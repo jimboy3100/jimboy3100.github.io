@@ -9,7 +9,9 @@ use bytes::{BufMut, Bytes, BytesMut};
 use futures_util::{SinkExt, StreamExt};
 use tokio::io::AsyncWriteExt;
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
+use tokio::task::JoinSet;
+use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
 use tokio_tungstenite::tungstenite::http::StatusCode;
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
@@ -24,6 +26,36 @@ const MAX_SPFX_BYTES: usize = 64;
 const MAX_ROOM_SNAPSHOT_PEERS: usize = 250;
 const SEND_QUEUE_CAP: usize = 128;
 const IDLE_TIMEOUT: Duration = Duration::from_secs(75);
+// Include negotiating/closing sockets and a small allowance for health requests.
+const MAX_CONNECTION_TASKS: usize = MAX_CONNECTIONS + 256;
+const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
+const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
+const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
+const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(8);
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[repr(usize)]
+enum ConnectionEnd {
+    Health,
+    HandshakeError,
+    HandshakeTimeout,
+    PeerClose,
+    PeerEof,
+    ReadError,
+    Idle,
+    WriteError,
+    WriteTimeout,
+    QueueClosed,
+    Shutdown,
+    Cancelled,
+    TaskError,
+}
+
+const END_NAMES: [&str; 13] = [
+    "health", "handshake_error", "handshake_timeout", "peer_close",
+    "peer_eof", "read_error", "idle", "write_error", "write_timeout",
+    "queue_closed", "shutdown", "cancelled", "task_error",
+];
 const TOKEN_BUCKET_CAP: f64 = 60.0;
 const TOKEN_BUCKET_REFILL_PER_SEC: f64 = 35.0;
 
@@ -89,6 +121,7 @@ struct RelayInner {
     rejected_capacity: u64,
     rejected_rate: u64,
     dropped_outbound: u64,
+    termination_counts: [u64; END_NAMES.len()],
     clients: HashMap<u32, ClientRecord>,
     per_ip: HashMap<IpAddr, usize>,
     rooms: HashMap<RoomKey, HashSet<u32>>,
@@ -98,6 +131,7 @@ struct RelayInner {
 pub struct RelayState {
     started_at: Instant,
     admin_key_hash: Option<[u8; 32]>,
+    trusted_proxy_ip: Option<IpAddr>,
     inner: Mutex<RelayInner>,
 }
 
@@ -120,13 +154,18 @@ pub struct HealthSnapshot {
     pub rejected_capacity: u64,
     pub rejected_rate: u64,
     pub dropped_outbound: u64,
+    pub termination_counts: [u64; END_NAMES.len()],
     pub uptime_sec: u64,
 }
 
 impl RelayState {
     pub fn new() -> Self {
         let env_key = std::env::var("LM_MODERATION_KEY").ok();
-        Self::with_admin_key(env_key.as_deref())
+        let mut state = Self::with_admin_key(env_key.as_deref());
+        state.trusted_proxy_ip = std::env::var("LM_TRUSTED_PROXY_IP")
+            .ok()
+            .and_then(|value| value.trim().parse().ok());
+        state
     }
 
     pub fn with_admin_key(admin_key: Option<&str>) -> Self {
@@ -137,6 +176,7 @@ impl RelayState {
         Self {
             started_at: Instant::now(),
             admin_key_hash,
+            trusted_proxy_ip: None,
             inner: Mutex::new(RelayInner {
                 next_pid: 1,
                 active_connections: 0,
@@ -144,6 +184,7 @@ impl RelayState {
                 rejected_capacity: 0,
                 rejected_rate: 0,
                 dropped_outbound: 0,
+                termination_counts: [0; END_NAMES.len()],
                 clients: HashMap::new(),
                 per_ip: HashMap::new(),
                 rooms: HashMap::new(),
@@ -161,25 +202,42 @@ impl RelayState {
             rejected_capacity: g.rejected_capacity,
             rejected_rate: g.rejected_rate,
             dropped_outbound: g.dropped_outbound,
+            termination_counts: g.termination_counts,
             uptime_sec: self.started_at.elapsed().as_secs(),
         }
     }
 
     pub fn health_json(&self) -> String {
         let h = self.health();
+        let endings = END_NAMES.iter()
+            .zip(h.termination_counts)
+            .map(|(name, count)| format!("\"{name}\":{count}"))
+            .collect::<Vec<_>>()
+            .join(",");
         format!(
-            "{{\"ok\":true,\"service\":\"lm-team-relay\",\"connections\":{},\"rooms\":{},\"rejected_per_ip\":{},\"rejected_capacity\":{},\"rejected_rate\":{},\"dropped_outbound\":{},\"uptime_sec\":{}}}",
+            "{{\"ok\":true,\"service\":\"lm-team-relay\",\"connections\":{},\"rooms\":{},\"rejected_per_ip\":{},\"rejected_capacity\":{},\"rejected_rate\":{},\"dropped_outbound\":{},\"uptime_sec\":{},\"termination\":{{{}}}}}",
             h.connections,
             h.rooms,
             h.rejected_per_ip,
             h.rejected_capacity,
             h.rejected_rate,
             h.dropped_outbound,
-            h.uptime_sec
+            h.uptime_sec,
+            endings
         )
     }
 
-    fn try_register(&self, ip: IpAddr, tx: mpsc::Sender<Message>) -> Result<u32, StatusCode> {
+    fn record_termination(&self, reason: ConnectionEnd) {
+        let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let count = &mut g.termination_counts[reason as usize];
+        *count = count.saturating_add(1);
+    }
+
+    fn try_register(
+        self: &Arc<Self>,
+        ip: IpAddr,
+        tx: mpsc::Sender<Message>,
+    ) -> Result<ClientGuard, StatusCode> {
         let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         if g.active_connections >= MAX_CONNECTIONS {
             g.rejected_capacity += 1;
@@ -227,7 +285,10 @@ impl RelayState {
                 rate: RateBucket::new(Instant::now()),
             },
         );
-        Ok(pid)
+        Ok(ClientGuard {
+            state: Arc::clone(self),
+            pid,
+        })
     }
 
     fn alloc_pid(g: &mut RelayInner) -> Option<u32> {
@@ -1312,53 +1373,144 @@ fn decode_utf16le_tail(slice: &[u8]) -> String {
     String::from_utf16_lossy(&units)
 }
 
+#[cfg(test)]
 pub async fn serve_loop(listener: TcpListener, state: Arc<RelayState>) {
+    serve_until(listener, state, std::future::pending()).await;
+}
+
+// One supervisor owns every accepted connection, including negotiation and close.
+pub async fn serve_until(
+    listener: TcpListener,
+    state: Arc<RelayState>,
+    shutdown: impl std::future::Future<Output = ()>,
+) {
+    let (stop, _) = watch::channel(false);
+    let mut tasks = JoinSet::new();
+    tokio::pin!(shutdown);
     loop {
-        match listener.accept().await {
-            Ok((stream, peer_addr)) => {
-                let st = Arc::clone(&state);
-                tokio::spawn(async move {
-                    let _ = handle_tcp_connection(stream, peer_addr, st).await;
+        tokio::select! {
+            biased;
+            _ = &mut shutdown => break,
+            result = tasks.join_next(), if !tasks.is_empty() => {
+                if let Some(Err(error)) = result {
+                    state.record_termination(if error.is_cancelled() {
+                        ConnectionEnd::Cancelled
+                    } else {
+                        ConnectionEnd::TaskError
+                    });
+                }
+            }
+            accepted = listener.accept(), if tasks.len() < MAX_CONNECTION_TASKS => {
+                match accepted {
+                    Ok((stream, peer_addr)) => {
+                        let st = Arc::clone(&state);
+                        let stop_rx = stop.subscribe();
+                        tasks.spawn(async move {
+                            let reason = handle_tcp_connection(stream, peer_addr, &st, stop_rx).await;
+                            st.record_termination(reason);
+                        });
+                    }
+                    Err(_) => tokio::time::sleep(Duration::from_millis(25)).await,
+                }
+            }
+        }
+    }
+
+    // Close the listening socket before notifying and draining current owners.
+    drop(listener);
+    let _ = stop.send(true);
+    let drain = async {
+        while let Some(result) = tasks.join_next().await {
+            if let Err(error) = result {
+                state.record_termination(if error.is_cancelled() {
+                    ConnectionEnd::Cancelled
+                } else {
+                    ConnectionEnd::TaskError
                 });
             }
-            Err(_) => {
-                tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+    };
+    if tokio::time::timeout(SHUTDOWN_TIMEOUT, drain).await.is_err() {
+        tasks.abort_all();
+        while let Some(result) = tasks.join_next().await {
+            if let Err(error) = result {
+                state.record_termination(if error.is_cancelled() {
+                    ConnectionEnd::Cancelled
+                } else {
+                    ConnectionEnd::TaskError
+                });
             }
         }
     }
 }
 
-pub async fn handle_tcp_connection(
-    mut stream: TcpStream,
-    peer_addr: SocketAddr,
-    state: Arc<RelayState>,
-) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    let _ = stream.set_nodelay(true);
+async fn shutdown_requested(stop: &mut watch::Receiver<bool>) {
+    let _ = stop.wait_for(|requested| *requested).await;
+}
 
-    // Lightweight HTTP /health check without interfering with WebSocket upgrade frames
-    let mut peek_buf = [0u8; 512];
-    if let Ok(n) = tokio::time::timeout(Duration::from_secs(5), stream.peek(&mut peek_buf)).await? {
-        let head = &peek_buf[..n];
-        if head.starts_with(b"GET /health") || head.starts_with(b"GET /team-ws/health") {
-            let lower = head.to_ascii_lowercase();
-            let is_ws = lower.windows(18).any(|w| w == b"upgrade: websocket");
-            if !is_ws {
-                let body = state.health_json();
-                let resp = format!(
-                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{}",
-                    body.len(),
-                    body
-                );
-                stream.write_all(resp.as_bytes()).await?;
-                let _ = stream.shutdown().await;
-                return Ok(());
+type ConnectionError = Box<dyn std::error::Error + Send + Sync>;
+
+// Peek without consuming the request; a fragmented health request remains
+// distinguishable from a WebSocket upgrade. The caller bounds negotiation.
+async fn is_health_request(stream: &TcpStream) -> std::io::Result<bool> {
+    let mut buf = [0u8; 4096];
+    loop {
+        let n = stream.peek(&mut buf).await?;
+        if n == 0 {
+            return Ok(false);
+        }
+        let head = &buf[..n];
+        if !b"GET ".starts_with(head) && !head.starts_with(b"GET ") {
+            return Ok(false);
+        }
+        if let Some(line_end) = head.windows(2).position(|w| w == b"\r\n") {
+            let line = std::str::from_utf8(&head[..line_end]).unwrap_or("");
+            let mut fields = line.split_ascii_whitespace();
+            let method = fields.next();
+            let path = fields.next().and_then(|target| target.split('?').next());
+            if method != Some("GET")
+                || !matches!(path, Some("/health" | "/team-ws/health"))
+            {
+                return Ok(false);
+            }
+            if let Some(end) = head.windows(4).position(|w| w == b"\r\n\r\n") {
+                let headers = String::from_utf8_lossy(&head[line_end + 2..end + 2]);
+                let is_ws = headers.lines().any(|line| {
+                    line.split_once(':').is_some_and(|(key, value)| {
+                        key.trim().eq_ignore_ascii_case("upgrade")
+                            && value.split(',').any(|v| v.trim().eq_ignore_ascii_case("websocket"))
+                    })
+                });
+                return Ok(!is_ws);
             }
         }
+        if n == buf.len() {
+            return Ok(false);
+        }
+        // Peek does not consume partial bytes, so avoid a readiness busy-loop.
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+async fn accept_connection(
+    mut stream: TcpStream,
+    peer_addr: SocketAddr,
+    state: &Arc<RelayState>,
+    tx: &mpsc::Sender<Message>,
+) -> Result<Option<(WebSocketStream<TcpStream>, ClientGuard)>, ConnectionError> {
+    if is_health_request(&stream).await? {
+        let body = state.health_json();
+        let resp = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{}",
+            body.len(),
+            body
+        );
+        tokio::time::timeout(WRITE_TIMEOUT, stream.write_all(resp.as_bytes())).await??;
+        let _ = tokio::time::timeout(CLOSE_TIMEOUT, stream.shutdown()).await;
+        return Ok(None);
     }
 
-    let (tx, mut rx) = mpsc::channel::<Message>(SEND_QUEUE_CAP);
-    let mut assigned_pid: Option<u32> = None;
-
+    let mut registration = None;
     let mut ws_config = WebSocketConfig::default();
     ws_config.max_message_size = Some(MAX_MESSAGE_BYTES);
     ws_config.max_frame_size = Some(MAX_MESSAGE_BYTES);
@@ -1366,11 +1518,12 @@ pub async fn handle_tcp_connection(
     let ws_stream = tokio_tungstenite::accept_hdr_async_with_config(
         stream,
         |req: &Request, mut resp: Response| -> Result<Response, ErrorResponse> {
-            let client_ip = extract_client_ip(req, peer_addr.ip());
+            let client_ip = extract_client_ip(req, peer_addr.ip(), state.trusted_proxy_ip);
             match state.try_register(client_ip, tx.clone()) {
-                Ok(pid) => {
-                    assigned_pid = Some(pid);
-                    // Echo offered subprotocol so browsers passing subprotocols complete WS handshake
+                Ok(guard) => {
+                    // Establish the cleanup owner before negotiation can yield or fail.
+                    registration = Some(guard);
+                    // Preserve existing browser/Delta subprotocol negotiation.
                     if let Some(proto_hdr) = req.headers().get("sec-websocket-protocol") {
                         if let Ok(proto_str) = proto_hdr.to_str() {
                             if let Some(first) =
@@ -1395,53 +1548,101 @@ pub async fn handle_tcp_connection(
     )
     .await?;
 
-    let Some(pid) = assigned_pid else {
-        return Ok(());
-    };
-    let _guard = ClientGuard {
-        state: Arc::clone(&state),
-        pid,
-    };
+    let guard = registration.ok_or_else(|| std::io::Error::other("missing registration"))?;
+    Ok(Some((ws_stream, guard)))
+}
 
+async fn handle_tcp_connection(
+    stream: TcpStream,
+    peer_addr: SocketAddr,
+    state: &Arc<RelayState>,
+    mut stop: watch::Receiver<bool>,
+) -> ConnectionEnd {
+    let _ = stream.set_nodelay(true);
+    let (tx, mut rx) = mpsc::channel::<Message>(SEND_QUEUE_CAP);
+
+    let (ws_stream, guard) = tokio::select! {
+        biased;
+        _ = shutdown_requested(&mut stop) => return ConnectionEnd::Shutdown,
+        result = tokio::time::timeout(
+            HANDSHAKE_TIMEOUT,
+            accept_connection(stream, peer_addr, state, &tx),
+        ) => match result {
+            Ok(Ok(Some(registered))) => registered,
+            Ok(Ok(None)) => return ConnectionEnd::Health,
+            Ok(Err(_)) => return ConnectionEnd::HandshakeError,
+            Err(_) => return ConnectionEnd::HandshakeTimeout,
+        }
+    };
+    let pid = guard.pid;
     state.send_greeting(pid);
 
     let (mut ws_sink, mut ws_source) = ws_stream.split();
 
-    let writer = tokio::spawn(async move {
-        while let Some(msg) = rx.recv().await {
-            if ws_sink.send(msg).await.is_err() {
-                break;
+    // Both directions are futures owned by this connection, not detached tasks.
+    // Leaving the select drops the losing future before bounded close handling.
+    let reason = {
+        let reader = async {
+            loop {
+                match tokio::time::timeout(IDLE_TIMEOUT, ws_source.next()).await {
+                    Ok(Some(Ok(msg))) => match msg {
+                        Message::Binary(bytes) => state.handle_binary(pid, &bytes),
+                        Message::Text(_) => {} // preserve text keepalive
+                        Message::Ping(payload) => {
+                            let _ = tx.try_send(Message::Pong(payload));
+                        }
+                        Message::Pong(_) => {}
+                        Message::Close(_) => return ConnectionEnd::PeerClose,
+                        _ => {}
+                    },
+                    Ok(Some(Err(_))) => return ConnectionEnd::ReadError,
+                    Ok(None) => return ConnectionEnd::PeerEof,
+                    Err(_) => return ConnectionEnd::Idle,
+                }
             }
+        };
+        let writer = async {
+            while let Some(msg) = rx.recv().await {
+                match tokio::time::timeout(WRITE_TIMEOUT, ws_sink.send(msg)).await {
+                    Ok(Ok(())) => {}
+                    Ok(Err(_)) => return ConnectionEnd::WriteError,
+                    Err(_) => return ConnectionEnd::WriteTimeout,
+                }
+            }
+            ConnectionEnd::QueueClosed
+        };
+        tokio::select! {
+            biased;
+            _ = shutdown_requested(&mut stop) => ConnectionEnd::Shutdown,
+            reason = reader => reason,
+            reason = writer => reason,
         }
-        let _ = ws_sink.close().await;
-    });
+    };
 
-    loop {
-        match tokio::time::timeout(IDLE_TIMEOUT, ws_source.next()).await {
-            Ok(Some(Ok(msg))) => match msg {
-                Message::Binary(bytes) => state.handle_binary(pid, &bytes),
-                Message::Text(text) => {
-                    if text.as_str() == "1" {
-                        // keepalive ignored cleanly
+    // No new relay records are processed after termination. A broken or timed-out
+    // write must not be retried on an uncertain stream. Graceful paths flush close
+    // and allow the peer a bounded opportunity to acknowledge it.
+    if matches!(reason, ConnectionEnd::PeerClose | ConnectionEnd::Idle
+        | ConnectionEnd::Shutdown | ConnectionEnd::QueueClosed)
+    {
+        let _ = tokio::time::timeout(CLOSE_TIMEOUT, async {
+            if ws_sink.close().await.is_ok() && reason != ConnectionEnd::PeerClose {
+                while let Some(Ok(msg)) = ws_source.next().await {
+                    if msg.is_close() {
+                        break;
                     }
                 }
-                Message::Ping(payload) => {
-                    let _ = tx.try_send(Message::Pong(payload));
-                }
-                Message::Pong(_) => {}
-                Message::Close(_) => break,
-                _ => {}
-            },
-            Ok(Some(Err(_))) | Ok(None) | Err(_) => break,
-        }
+            }
+        }).await;
     }
-
-    drop(tx);
-    writer.abort();
-    Ok(())
+    drop(guard);
+    reason
 }
 
-fn extract_client_ip(req: &Request, peer_ip: IpAddr) -> IpAddr {
+fn extract_client_ip(req: &Request, peer_ip: IpAddr, trusted_proxy: Option<IpAddr>) -> IpAddr {
+    if !peer_ip.is_loopback() && trusted_proxy != Some(peer_ip) {
+        return peer_ip;
+    }
     if let Some(val) = req.headers().get("x-real-ip").and_then(|v| v.to_str().ok()) {
         if let Ok(ip) = val.trim().parse::<IpAddr>() {
             return ip;
@@ -1452,8 +1653,8 @@ fn extract_client_ip(req: &Request, peer_ip: IpAddr) -> IpAddr {
         .get("x-forwarded-for")
         .and_then(|v| v.to_str().ok())
     {
-        if let Some(first) = val.split(',').next() {
-            if let Ok(ip) = first.trim().parse::<IpAddr>() {
+        if let Some(last) = val.rsplit(',').next() {
+            if let Ok(ip) = last.trim().parse::<IpAddr>() {
                 return ip;
             }
         }
@@ -2121,6 +2322,62 @@ mod tests {
         let extra = connect_async(&url).await;
         assert!(extra.is_err(), "17th same-IP connection should be rejected");
         assert!(state.health().rejected_per_ip >= 1);
+
+        // A normally closed connection releases its admission slot.
+        let mut closed = conns.pop().unwrap();
+        closed.close(None).await.unwrap();
+        tokio::time::timeout(Duration::from_secs(3), async {
+            while state.health().connections != MAX_PER_IP - 1 {
+                tokio::task::yield_now().await;
+            }
+        }).await.unwrap();
+        let (replacement, _) = connect_async(&url).await.unwrap();
+        conns.push(replacement);
+        assert_eq!(state.health().connections, MAX_PER_IP);
+        drop(conns);
+        tokio::time::timeout(Duration::from_secs(3), async {
+            while state.health().connections != 0 {
+                tokio::task::yield_now().await;
+            }
+        }).await.unwrap();
+        let g = state.inner.lock().unwrap();
+        assert!(g.clients.is_empty() && g.per_ip.is_empty());
+    }
+
+    #[tokio::test]
+    async fn graceful_shutdown_releases_connections_and_indexes() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let state = Arc::new(RelayState::with_admin_key(None));
+        let st = Arc::clone(&state);
+        let (stop_tx, stop_rx) = tokio::sync::oneshot::channel();
+        let server = tokio::spawn(serve_until(listener, st, async {
+            let _ = stop_rx.await;
+        }));
+
+        let (mut ws, _) = connect_async(format!("ws://{addr}/team-ws")).await.unwrap();
+        assert_eq!(read_bin(&mut ws).await[0], 0);
+        assert_eq!(read_bin(&mut ws).await, vec![1]);
+        ws.send(Message::Binary(build_write9("srv", "shutdown").into()))
+            .await.unwrap();
+        ws.send(Message::Binary(vec![246, 1, 0, 0, 0].into())).await.unwrap();
+        assert_eq!(read_bin(&mut ws).await, vec![247, 1, 0, 0, 0]);
+        assert_eq!(state.health().rooms, 1);
+
+        stop_tx.send(()).unwrap();
+        let close = tokio::time::timeout(Duration::from_secs(3), ws.next())
+            .await.unwrap().unwrap().unwrap();
+        assert!(close.is_close());
+        // Flush the protocol's automatic close response.
+        let _ = ws.flush().await;
+        tokio::time::timeout(SHUTDOWN_TIMEOUT + Duration::from_secs(1), server)
+            .await.unwrap().unwrap();
+
+        let g = state.inner.lock().unwrap();
+        assert_eq!(g.active_connections, 0);
+        assert!(g.clients.is_empty() && g.per_ip.is_empty());
+        assert!(g.rooms.is_empty() && g.servers.is_empty());
+        assert_eq!(g.termination_counts[ConnectionEnd::Shutdown as usize], 1);
     }
 
     #[tokio::test]
