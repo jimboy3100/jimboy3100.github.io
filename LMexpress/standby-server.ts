@@ -364,8 +364,25 @@ if (!(window as LmStandbyWindow).recovery) {
             if (view.byteLength < 3 || view.getUint8(0) !== 47) return false;
             var cmdType = view.getUint8(1);
             var plen = view.getUint8(2);
-            var maxPlen = cmdType === 6 || cmdType === 7 ? 255 : 64;
-            return cmdType >= 1 && cmdType <= 7 && plen <= maxPlen && view.byteLength === 3 + plen;
+            var maxPlen = (cmdType >= 6 && cmdType <= 7) || (cmdType >= 9 && cmdType <= 12) ? 255 : 64;
+            return cmdType >= 1 && cmdType <= 12 && plen <= maxPlen && view.byteLength === 3 + plen;
+        }
+        function chatRouteSockets(): LmInnerSocket[] {
+            if (_lmClosed || self._lmClosed) return [];
+            var head = self.sockets[0];
+            var masterCanRoute = typeof head === 'object' && head !== null && head.isOpened() && !self._lmAltFullMode;
+            var altFull = self._lmAltFullMode || !(typeof head === 'object' && head !== null && head.isOpened());
+            var out: LmInnerSocket[] = [];
+            socketsEach(function (entry, idx) {
+                if (typeof entry === 'string' || !entry) return;
+                var isAltSock = altIdx >= 0 && idx === altIdx;
+                if (!isAltSock && self._lmAltFullMode && !masterCanRoute) return;
+                if (isAltSock && (!altFull || !entry._lmProtoReady)) return;
+                if (entry.readyState !== 1 || !entry.isOpened()) return;
+                if (entry.queue.length >= 512 || (entry.bufferedAmount || 0) > 262144) return;
+                out.push(entry);
+            });
+            return out;
         }
         function hasRoomRegBuf(): boolean {
             return !!(altRoomBufs[16] || altRoomBufs[9] || (self.cached && self.cached[16]));
@@ -653,13 +670,26 @@ if (!(window as LmStandbyWindow).recovery) {
             }
             altBufferedCount = 0;
         }
+        function armAltProtoTimer(so: LmInnerSocket): void {
+            if (_lmClosed || so._lmProtoReady || (so._lmProtoTimer !== null && so._lmProtoTimer !== undefined)) return;
+            so._lmProtoTimer = setTimeout(function () {
+                so._lmProtoTimer = null;
+                if (_lmClosed || !self._lmAltFullMode || !so._lmAltFullActive || so.readyState !== 1 || so._lmProtoReady) return;
+                if (altIdx < 0 || self.sockets[altIdx] !== so) return;
+                try { so.close(); } catch (e) { }
+            }, 8000);
+        }
         function activateAltFull(so: LmInnerSocket): void {
             if (_lmClosed || so.readyState !== 1 || !self._lmAltFullMode || so._lmAltFullActive) return;
             so._lmAltFullActive = true;
             flushTrackedPeers(masterPeers);
-            if (!_lmAltToastShown) {
-                _lmAltToastShown = true;
-                lmNotifyAltRelayOpen();
+            if (so._lmProtoReady && so.playerID) {
+                if (!_lmAltToastShown) {
+                    _lmAltToastShown = true;
+                    lmNotifyAltRelayOpen();
+                }
+            } else {
+                armAltProtoTimer(so);
             }
             if (!_lmAppOpenFired && typeof self.onopen === 'function') {
                 _lmAppOpenFired = true;
@@ -670,6 +700,13 @@ if (!(window as LmStandbyWindow).recovery) {
                     if (altRoomBufs[43]) try { so.send(altOp43Packet(altRoomBufs[43])); } catch (e) { }
                     if (altRoomBufs[44]) try { so.send(altOp44Packet(altRoomBufs[44])); } catch (e) { }
                     if (altSpfxBuf) flushAltSpfx(so);
+                    if (so.playerID) {
+                        emitPlayerIdOrCached20(so);
+                        if (altRoomReadySeq === roomSeq) {
+                            try { so.send(new Uint8Array([4]).buffer); } catch (e) { }
+                        }
+                    }
+                    deliverAltBufferedPeers();
                 }
             } else {
                 if (so.playerID) emitPlayerIdOrCached20(so);
@@ -841,6 +878,10 @@ if (!(window as LmStandbyWindow).recovery) {
                                 if (restore20) try { this.send(restore20); } catch (e) { }
                             }
                             return;
+                        }
+                        if (isAltSock && self._lmAltFullMode && this._lmAltFullActive && !_lmAltToastShown) {
+                            _lmAltToastShown = true;
+                            lmNotifyAltRelayOpen();
                         }
                         if (typeof self.settedOnmsg === 'function' && !masterOpen) {
                             self.settedOnmsg(event);
@@ -1116,6 +1157,91 @@ if (!(window as LmStandbyWindow).recovery) {
 
         this.sendAltCmdNow = function (this: LmRelayWrapper, data: ArrayBuffer): boolean {
             return sendAltCmd47(data);
+        }.bind(this);
+
+        this.canSendChat = function (this: LmRelayWrapper): boolean {
+            return chatRouteSockets().length > 0;
+        }.bind(this);
+
+        this.getRelayState = function (this: LmRelayWrapper): LmRelayReadiness {
+            var head = typeof self.sockets[0] === 'object' ? self.sockets[0] as LmInnerSocket : null;
+            var altSock = altIdx >= 0 && typeof self.sockets[altIdx] === 'object' ? self.sockets[altIdx] as LmInnerSocket : null;
+            var usingAlt = !!self._lmAltFullMode;
+            var active = usingAlt ? altSock : head;
+            var mode: 'primary' | 'alt' | 'none' = _lmClosed || self._lmClosed ? 'none' : (usingAlt ? 'alt' : (head ? 'primary' : 'none'));
+            var transportOpen = !!(active && active.readyState === 1 && active._lmOpened);
+            var protoReady = !!(active && transportOpen && active._lmProtoReady && active.playerID);
+            var roomRegistered = !!(protoReady && roomSeq > 0 && hasRoomRegBuf() && (!usingAlt || altRoomReadySeq === roomSeq));
+            var peerCount = usingAlt ? Object.keys(altPeers).length : Object.keys(masterPeers).length;
+            return {
+                mode: mode,
+                transportOpen: transportOpen,
+                protoReady: protoReady,
+                roomRegistered: roomRegistered,
+                teammateSynced: peerCount > 0,
+                peerCount: peerCount,
+                playerID: active && active.playerID ? (active.playerID >>> 0) : 0
+            };
+        }.bind(this);
+
+        this.sendChatNow = function (this: LmRelayWrapper, data: ArrayBuffer): boolean {
+            if (_lmClosed || self._lmClosed || Object.prototype.toString.call(data) !== '[object ArrayBuffer]') return false;
+            var view = new DataView(data);
+            if (view.byteLength < 10 || view.getUint8(0) !== 100) return false;
+            var targets = chatRouteSockets();
+            if (!targets.length) return false;
+            for (var qi = 0; qi < targets.length; qi++) {
+                if (targets[qi]!.queue.length > 0) {
+                    this.sendAll();
+                    break;
+                }
+            }
+            var sentCount = 0;
+            for (var ti = 0; ti < targets.length; ti++) {
+                var s = targets[ti]!;
+                if (s.readyState !== 1 || !s.isOpened() || s.queue.length > 0 || (s.bufferedAmount || 0) > 262144) continue;
+                var pkt = packetForSocket(data, s);
+                if (!pkt) continue;
+                try {
+                    s.send(pkt);
+                    sentCount++;
+                    if (self.sockets[0] === s && s._lmProtoReady && !self._lmAltFullMode) {
+                        var sentView = new DataView(pkt);
+                        if (sentView.byteLength >= 10 && sentView.getUint32(6, true) === 0) {
+                            armEchoTimer(s);
+                        }
+                        if ((s.bufferedAmount || 0) > 0) armDrainTimer(s);
+                    }
+                } catch (e) {
+                    var brokenIdx = self.sockets.indexOf(s);
+                    if (brokenIdx === masterid && altUrl) {
+                        triggerPrimaryFailover();
+                    }
+                    if (s.readyState < 2) {
+                        try { s.close(); } catch (eClose) { }
+                    }
+                }
+            }
+            return sentCount > 0;
+        }.bind(this);
+
+        this.hasLegacyDeltaPeers = function (this: LmRelayWrapper): boolean {
+            if (_lmClosed || self._lmClosed || self._lmAltFullMode) return false;
+            var head = self.sockets[0];
+            if (typeof head !== 'object' || head === null || !head.isOpened()) return false;
+            var ownPid = head.playerID ? (head.playerID >>> 0) : 0;
+            var agileAliases: Record<number, true> = {};
+            var aliasKeys = Object.keys(altBufferedPeers);
+            for (var ak = 0; ak < aliasKeys.length; ak++) {
+                var rec = altBufferedPeers[Number(aliasKeys[ak])];
+                if (rec && rec.deltaAlias) agileAliases[rec.deltaAlias >>> 0] = true;
+            }
+            var mKeys = Object.keys(masterPeers);
+            for (var mk = 0; mk < mKeys.length; mk++) {
+                var mpid = Number(mKeys[mk]) >>> 0;
+                if (mpid && mpid !== ownPid && !agileAliases[mpid]) return true;
+            }
+            return false;
         }.bind(this);
 
         this.send = function (this: LmRelayWrapper, data: ArrayBuffer): void {
@@ -1562,6 +1688,15 @@ interface LmRelayWsCtor {
 interface LmRelayWsGuard {
     _lmBotGuardRestore?: (from: unknown, to: unknown) => boolean;
 }
+interface LmRelayReadiness {
+    mode: 'primary' | 'alt' | 'none';
+    transportOpen: boolean;
+    protoReady: boolean;
+    roomRegistered: boolean;
+    teammateSynced: boolean;
+    peerCount: number;
+    playerID: number;
+}
 interface LmRelayWrapper {
     isFake: boolean;
     WebSocket: typeof WebSocket;
@@ -1584,6 +1719,10 @@ interface LmRelayWrapper {
     sendExtPos30Now(data: ArrayBuffer): boolean;
     sendSpfxNow(data: ArrayBuffer): boolean;
     sendAltCmdNow(data: ArrayBuffer): boolean;
+    canSendChat(): boolean;
+    getRelayState(): LmRelayReadiness;
+    sendChatNow(data: ArrayBuffer): boolean;
+    hasLegacyDeltaPeers(): boolean;
     sendAll(): void;
 }
 interface LmStandbyWindow extends Window {

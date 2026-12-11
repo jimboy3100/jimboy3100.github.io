@@ -3337,7 +3337,7 @@ check('#132 batch 1: changelog, galleries, party/history HTML & locale integrity
     assert(!/<a><br>/.test(histHtml), 'WEB-063: malformed closing anchors fixed');
 
     const indexHtml = readRepo('index.html');
-    assert.match(indexHtml, /View iOS App source/, 'WEB-019: accurate iOS source label');
+    assert.match(indexHtml, /href="\/LMexpress\/mobileApp\/"[^>]*>.*Install iOS App/, 'WEB-019: easy iOS install page link');
     assert.match(indexHtml, /build-typescript\.js --write/, 'WEB-018: modern TS build step in Quick start');
 });
 

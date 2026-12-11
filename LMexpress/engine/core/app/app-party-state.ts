@@ -105,6 +105,7 @@
             this.lastSentCustomColor = '';
             this.lastSentPartyToken = '';
             this.lastSentServerToken = '';
+            this._lmMetaSentKey = null;
             this._lmRelayStale = fresh ? null : {
                 lastSentNick: true, lastSentClanTag: true, lastSentSkinURL: true,
                 lastSentCustomColor: true, lastSentPartyToken: true, lastSentServerToken: true

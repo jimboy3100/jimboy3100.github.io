@@ -497,7 +497,8 @@ class Spect {
         if (this._lmServerType !== 'expandingland' ||
             !this.player || this.closedByUser || !this.socket ||
             (this._lmDeadIdle && this._lmHasSpawned &&
-                (typeof defaultmapsettings === 'undefined' || defaultmapsettings.mbAutoRespawn !== true) &&
+                !(typeof lmEffectiveAutoRespawn === 'function' ? lmEffectiveAutoRespawn() :
+                    (typeof defaultmapsettings !== 'undefined' && defaultmapsettings.autoResp === true && defaultmapsettings.mbAutoRespawn === true)) &&
                 this._lmIdleReq !== this.connectionGeneration))
             return;
         const sock = this.socket;
@@ -1908,6 +1909,15 @@ class Spect {
         var wasAlive = this.player === true && this.active === true, wasActive = window.multiboxPlayerEnabled === this.number;
         var died = wasAlive && reason === 'death';
         this.active = false;
+        if (this.player === true && this.slotId && typeof window.legendmod !== 'undefined' && window.legendmod &&
+            typeof window.legendmod._lmFollowRetire === 'function') {
+            var _lmFk = (reason === 'removed' || reason === 'close')
+                ? ('u' + this.slotId + ':' + this.slotEpoch)
+                : ('u' + this.slotId + ':' + this.slotEpoch + ':' + (+this._lmLife || 0));
+            window.legendmod._lmFollowRetire(_lmFk);
+        }
+        if (wasAlive && window.application && window.application._lmMmView)
+            window.application._lmMmView.at = 0;
         if (this.player === true && typeof drawRender !== 'undefined' && drawRender && typeof drawRender._lmClearPendingUnit === 'function')
             drawRender._lmClearPendingUnit(this);
         this._lmElDecay = { active: false };

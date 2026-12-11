@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Legend Mod</string>
+    <string name="shortcut_agario_short">Agar.io</string>
+    <string name="shortcut_agario_long">Open Agar.io with Legend Mod</string>
+    <string name="shortcut_el_short">Expanding Land</string>
+    <string name="shortcut_el_long">Open Expanding Land</string>
+    <string name="shortcut_play_short">LMmobile Arena</string>
+    <string name="shortcut_play_long">Open Legend Mod Mobile Arena</string>
+</resources>

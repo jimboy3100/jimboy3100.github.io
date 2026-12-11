@@ -3464,7 +3464,7 @@ check('#132 batch 1: changelog, galleries, party/history HTML & locale integrity
     assert.match(histHtml, /youtube-nocookie\.com\/embed\/t1aCrp0vyZc/, 'WEB-063: privacy-friendly deferred YouTube embeds');
     assert(!/<a><br>/.test(histHtml), 'WEB-063: malformed closing anchors fixed');
     const indexHtml = readRepo('index.html');
-    assert.match(indexHtml, /View iOS App source/, 'WEB-019: accurate iOS source label');
+    assert.match(indexHtml, /href="\/LMexpress\/mobileApp\/"[^>]*>.*Install iOS App/, 'WEB-019: easy iOS install page link');
     assert.match(indexHtml, /build-typescript\.js --write/, 'WEB-018: modern TS build step in Quick start');
 });
 check('#132 batch 2a: Themes download (WEB-042..045) & Skin Rotator hardening (WEB-005..015)', () => {

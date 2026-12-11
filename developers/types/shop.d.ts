@@ -403,9 +403,6 @@ type LmShopMsg = (tag: string, key: string, vars?: LmShopI18nVars, html?: boolea
 interface LmPotionTiming { readyAt?: unknown; secondsRemaining?: unknown; expires?: { getTime?: () => number } | null; [field: string]: unknown; }
 /* window._lmActiveQuests: the running quests (expiresAt: ms) */
 interface LmActiveQuest { expiresAt: number; [field: string]: unknown; }
-/* window._lmQuestHud (quests.js): the quest box's counts of this game (life: application._lmLifeStartAt
- * they belong to; top: the best leaderboard place, 0 none yet), its element, last text and repaint timer */
-interface LmQuestHud { life: number; food: number; virus: number; cells: number; top: number; el: HTMLElement | null; sig: string; timer: number | null; }
 /* window._lmDailyChallenges (Expanding Land daily challenges, server JSON) */
 interface LmDailyChallenge { slot?: unknown; type?: unknown; completed?: boolean; claimed?: boolean; [field: string]: unknown; }
 /* window._lmUserGifts.claimable: a gift (server JSON) */

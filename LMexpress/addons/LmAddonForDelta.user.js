@@ -2103,24 +2103,33 @@
         }
         // ---------- youtube helpers ----------
         function extractYoutubeId(url) {
-            const u = String(url || "");
-            // watch?v=VIDEOID
-            let m = u.match(/[?&]v=([A-Za-z0-9_-]{6,})/);
-            if (m && m[1])
-                return m[1];
-            // youtu.be/VIDEOID
-            m = u.match(/youtu\.be\/([A-Za-z0-9_-]{6,})/);
-            if (m && m[1])
-                return m[1];
-            // shorts/VIDEOID
-            m = u.match(/youtube\.com\/shorts\/([A-Za-z0-9_-]{6,})/);
-            if (m && m[1])
-                return m[1];
-            // embed/VIDEOID
-            m = u.match(/youtube\.com\/embed\/([A-Za-z0-9_-]{6,})/);
-            if (m && m[1])
-                return m[1];
-            return null;
+            const u = normalizeUrl(url);
+            if (!u)
+                return null;
+            let parsed;
+            try {
+                parsed = new URL(u);
+            }
+            catch (_) {
+                return null;
+            }
+            const host = parsed.hostname.toLowerCase();
+            let vid = null;
+            if (host === "youtu.be") {
+                vid = parsed.pathname.replace(/^\/+/, "").split("/")[0] || null;
+            }
+            else if (/^(?:(?:www|m|music)\.)?youtube\.com$|^(?:www\.)?youtube-nocookie\.com$/.test(host)) {
+                const p = parsed.pathname;
+                if (/^\/watch$/i.test(p)) {
+                    vid = parsed.searchParams.get("v");
+                }
+                else {
+                    const m = p.match(/^\/(?:shorts|embed|live)\/([A-Za-z0-9_-]{6,32})/i);
+                    if (m && m[1])
+                        vid = m[1];
+                }
+            }
+            return vid && /^[A-Za-z0-9_-]{6,32}$/.test(vid) ? vid : null;
         }
         // ---------- command actions ----------
         function handleUrlCommand(payload, nick) {
@@ -2142,8 +2151,14 @@
                 bindCloseForToastRoot(tid);
             return shown;
         }
+        function hasActiveDeltaTag() {
+            const el = (lmDeltaInput(document, "tag") || document.getElementById("clantag"));
+            return !!(el && String(el.value || "").trim());
+        }
         function handleTagCommand(payload, nick) {
             const tag = String(payload || "").trim();
+            if (!tag || tag.length > 64 || /[\u0000-\u001f\u007f]/.test(tag))
+                return false;
             const tid = makeToastId();
             const shown = toast("warning", `<div id="${tid}">
                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
@@ -2201,8 +2216,24 @@
             const url = normalizeUrl(payload);
             if (!url)
                 return false;
-            if (!/(discord(app)?\.com\/invite|discord\.gg|discord\.com)/i.test(url))
+            let parsed;
+            try {
+                parsed = new URL(url);
+            }
+            catch (_) {
                 return false;
+            }
+            const host = parsed.hostname.toLowerCase();
+            const isDiscordHost = host === "discord.gg" || /^(?:(?:www|ptb|canary)\.)?discord(?:app)?\.com$/.test(host);
+            if (!isDiscordHost)
+                return false;
+            if (host === "discord.gg") {
+                if (!/^\/[A-Za-z0-9-]{2,64}(?:\/.*)?$/.test(parsed.pathname))
+                    return false;
+            }
+            else if (!/^\/invite\/[A-Za-z0-9-]{2,64}(?:\/.*)?$/i.test(parsed.pathname)) {
+                return false;
+            }
             const tid = makeToastId();
             const shown = toast("warning", `<div id="${tid}">
                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
@@ -2257,8 +2288,7 @@
                 return false;
             const vid = extractYoutubeId(url);
             if (!vid) {
-                // not a recognizable youtube link; just show as url
-                return handleUrlCommand(url, nick);
+                return false;
             }
             const tid = makeToastId();
             const shown = toast("warning", `<div id="${tid}">
@@ -2292,34 +2322,36 @@
             if (!shouldParse(text))
                 return false;
             let handled = false;
-            // [url]
-            if (/\[url\]/i.test(text) && /\[\/url\]/i.test(text)) {
-                const payload = extractBetween(text, "[url]", "[/url]");
-                const url = extractUrlPreferAnchor(textEl, payload || "");
-                handled = handleUrlCommand(url || payload, nick);
-            }
-            else if (/\[tag\]/i.test(text) && /\[\/tag\]/i.test(text)) {
-                // [tag]
-                const payload = extractBetween(text, "[tag]", "[/tag]");
-                handled = handleTagCommand(payload, nick);
-            }
-            else if (/\[yut\]/i.test(text) && /\[\/yut\]/i.test(text)) {
-                // [yut]
-                const payload = extractBetween(text, "[yut]", "[/yut]");
-                const url = extractUrlPreferAnchor(textEl, payload || "");
-                handled = handleYoutubeCommand(url || payload, nick);
-            }
-            else if (/\[img\]/i.test(text) && /\[\/img\]/i.test(text)) {
-                // [img]
+            const inDeltaTeam = hasActiveDeltaTag();
+            const trimmed = text.trim();
+            const invM = /^\[(url|tag|yut|discord)\]([\s\S]*?)\[\/\1\]$/i.exec(trimmed);
+            // [img] stays allowed in general Delta chat; team invites require exact closed shortcodes and an active clan tag
+            if (/\[img\]/i.test(text) && /\[\/img\]/i.test(text)) {
                 const payload = extractBetween(text, "[img]", "[/img]");
                 const url = extractUrlPreferAnchor(textEl, payload || "");
                 handled = handleImgCommand(url || payload, nick);
             }
-            else if (/\[discord\]/i.test(text) && /\[\/discord\]/i.test(text)) {
-                // [discord]
-                const payload = extractBetween(text, "[discord]", "[/discord]");
-                const url = extractUrlPreferAnchor(textEl, payload || "");
-                handled = handleDiscordCommand(url || payload, nick);
+            else if (!inDeltaTeam || !invM) {
+                return false;
+            }
+            else {
+                const invTag = invM[1].toLowerCase();
+                const payload = invM[2];
+                if (invTag === "url") {
+                    const url = extractUrlPreferAnchor(textEl, payload);
+                    handled = handleUrlCommand(url || payload, nick);
+                }
+                else if (invTag === "tag") {
+                    handled = handleTagCommand(payload, nick);
+                }
+                else if (invTag === "yut") {
+                    const url = extractUrlPreferAnchor(textEl, payload);
+                    handled = handleYoutubeCommand(url || payload, nick);
+                }
+                else if (invTag === "discord") {
+                    const url = extractUrlPreferAnchor(textEl, payload);
+                    handled = handleDiscordCommand(url || payload, nick);
+                }
             }
             if (handled && win.REMOVE_CHAT_MESSAGE_AFTER_PARSE && liToOptionallyRemove) {
                 try {
@@ -2432,32 +2464,6 @@
                 proxy: "https://images.weserv.nl/?url=" + encodeURIComponent(noProto)
             };
         }
-        // ---------- Optional: Hook toastr so commands inside toast messages also work ----------
-        function hookToastrIfPresent() {
-            if (!win.toastr || win.toastr.__LM_CHATCMD_HOOKED__)
-                return;
-            win.toastr.__LM_CHATCMD_HOOKED__ = true;
-            ['info', 'warning', 'error', 'success'].forEach((type) => {
-                const orig = win.toastr[type];
-                if (typeof orig !== "function")
-                    return;
-                win.toastr[type] = function (msg, title, opts) {
-                    try {
-                        if (typeof msg === "string" && shouldParse(msg)) {
-                            const t = String(msg);
-                            const sig = ((title || "").trim() || "System") + "||" + t;
-                            // If chat already processed it very recently, skip.
-                            if (!lmToastDedupHit("toastr::" + sig)) {
-                                LM_ParseChatCommand(t, (title || "").trim() || "System", null, null);
-                            }
-                        }
-                    }
-                    catch (_) { }
-                    return orig.call(this, msg, title, opts);
-                };
-            });
-            console.log(LOG + "toastr hook attached.");
-        }
         // ---------- boot ----------
         if (!win.__LM_DELTA_CHAT_OBS__) {
             win.__LM_DELTA_CHAT_OBS__ = true;
@@ -2465,7 +2471,6 @@
                 if (!observedChatContainer || !observedChatContainer.isConnected) {
                     attachDeltaChatObserver();
                 }
-                hookToastrIfPresent();
             }, 1000);
             window.addEventListener("pagehide", (e) => {
                 if (!e.persisted) {

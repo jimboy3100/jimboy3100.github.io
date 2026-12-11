@@ -151,6 +151,30 @@
                 }
                 console.log('[SPECT] Player cell is active (unit ' + this.number + ')');
                 this.active = true;
+                /* A living secondary player ends the all-dead session's automatic modal and holds a dead main client. */
+                if (legendmod._lmGameOverCard)
+                    legendmod._lmGameOverCard.retire();
+                if (window._elGameOverStatsTimer != null)
+                    clearTimeout(window._elGameOverStatsTimer);
+                window._elGameOverStatsTimer = null;
+                window._elPendingGameSessionStats = null;
+                window._elPendingGameSessionStatsForced = false;
+                window._forceGameOverStats = false;
+                if (typeof window.lmClearElDeathEffects === 'function')
+                    window.lmClearElDeathEffects();
+                else {
+                    if (typeof drawRender !== 'undefined' && drawRender && typeof drawRender.resetDeathScreen === 'function')
+                        drawRender.resetDeathScreen();
+                    window._elDeathUiLockedUntil = 0;
+                }
+                if (window.application && window.application._lmMmView)
+                    window.application._lmMmView.at = 0;
+                if (typeof legendmod !== 'undefined' && legendmod && !legendmod.play && window.lmMbPlayers && !window.mainPlayerDeadMbActive) {
+                    if (typeof legendmod._lmWorldReset === 'function')
+                        legendmod._lmWorldReset('main-only', 'unit spawn while main dead');
+                    window.lmMbPlayers.setMainHeld(true, 'unit spawn while main dead');
+                    legendmod._lmMultiCellsSeenAt = Date.now();
+                }
                 /* a new life of this unit (lifeGeneration) */
                 this._lmLife = (this._lmLife || 0) + 1;
                 this._lmDeadIdle = false;

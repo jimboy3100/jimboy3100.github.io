@@ -17,6 +17,7 @@ Every source of this folder has a row here, linked to its source rather than its
 | --- | --- | --- |
 | Extension packages | [packaging/extension-zip.ts](packaging/extension-zip.ts) | `node developers/tools/packaging/extension-zip.js` (`npm run package:extension`) |
 | Bot server package | [packaging/bots-zip.ts](packaging/bots-zip.ts) | `node developers/tools/packaging/bots-zip.js` (`npm run package:bots`) |
+| Mobile app extension bundle sync | [app-extension.ts](app-extension.ts) | `node developers/tools/app-extension.js` (`--check`) |
 | Shared userscript/extension bootstrap | [../loader/build.ts](../loader/build.ts) | `node developers/loader/build.js` (or `--check`; `npm run build:loader` / `check:loader`) |
 | Public knowledge MCP (local stdio) | [knowledge/knowledge-mcp.cts](knowledge/knowledge-mcp.cts) | `node developers/tools/knowledge/knowledge-mcp.cjs` (`npm run knowledge-mcp`) |
 | Manual IndexNow | [site/indexnow.py](site/indexnow.py) | `python developers/indexnow.py` (use `--dry-run` to preview) |

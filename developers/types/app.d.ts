@@ -401,7 +401,7 @@ interface LmRelaySocket extends WebSocket {
     sockets?: readonly (string | { readonly readyState: number; readonly isOpened?: () => boolean } | null | undefined)[];
 }
 /* a way to the team relay: window.ogarioWS (the standby-server wrapper, page global) or our socket */
-interface LmRelayRoute { readonly readyState: number; send(data: ArrayBuffer): void; sendWaveNow?(data: ArrayBuffer): LmWaveSubmission | null; sendExtPos30Now?(data: ArrayBuffer): boolean; sendSpfxNow?(data: ArrayBuffer): boolean; sendAltCmdNow?(data: ArrayBuffer): boolean }
+interface LmRelayRoute { readonly readyState: number; send(data: ArrayBuffer): void; sendWaveNow?(data: ArrayBuffer): LmWaveSubmission | null; sendExtPos30Now?(data: ArrayBuffer): boolean; sendSpfxNow?(data: ArrayBuffer): boolean; sendAltCmdNow?(data: ArrayBuffer): boolean; canSendChat?(): boolean; sendChatNow?(data: ArrayBuffer): boolean; hasLegacyDeltaPeers?(): boolean }
 interface LmRemoteSpfx { pid: number; deltaPid: number; verifiedDeltaPid?: number; extrasOnly?: boolean; agileFull?: boolean; nick: string; effect: string }
 /* a teammate of application.teamPlayers: a minimapCell (ui/gui-context-chat.js) plus what the relay
  * adds to it: quadrant (PPv7 flag 8: the sender's map fingerprint, a signed byte; opcode 42: its
@@ -467,13 +467,13 @@ interface LmApplication {
     reconnect(): void;
     isSocketOpen(): boolean;
     /* r can send now: open, and for the relay wrapper (isFake) one of its sockets open */
-    _lmRelayOpen(r: { readonly readyState: number; isFake?: boolean; sockets?: LmOgarioWs['sockets'] } | null | undefined): boolean;
+    _lmRelayOpen(r: { readonly readyState: number; isFake?: boolean; canSendChat?: () => boolean; sockets?: LmOgarioWs['sockets'] } | null | undefined): boolean;
     /* appends value as a varint (7 bits per byte) */
     writeUint32(data: number[], value: number): void;
     createView(value: number): DataView;
     /* opcode + UTF-16 string */
     strToBuff(offset: number, str: string): DataView;
-    sendBuffer(value: DataView): void;
+    sendBuffer(value: DataView): boolean;
     handleMessage(message: MessageEvent): void;
     readMessage(message: DataView, waveMeta?: { route?: LmWaveRouteName | undefined; altColorPid?: number | undefined; extPosOnly?: boolean | undefined; altExtrasOnly?: boolean | undefined; spfxReset?: boolean | undefined; spfxDemote?: boolean | undefined; waveRoomSeq?: number | undefined; waveRelayGen?: number | undefined }): void;
     readPlayerRemove(view: DataView): void;
@@ -542,7 +542,10 @@ interface LmApplication {
     sendServerData(): void;
     sendDeltaRoom(): void;
     sendPartyData(): void;
-    sendPlayerUpdate(): void;
+    _lmMetaSentKey?: string | null;
+    _lmRelaySockGen?: number;
+    _lmMetaSyncKey?(nick?: string, skinURL?: string, customColor?: string, playerColor?: string): string;
+    sendPlayerUpdate(): boolean | void;
     sendPlayerPosition(): void;
     _lmLocalSpfx?: string;
     _lmLocalSpfxNick?: string;

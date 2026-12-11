@@ -96,13 +96,18 @@
         },
     });
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-        window.addEventListener('blur', function () {
+        window.addEventListener('blur', function (e) {
+            if (e && e.target && e.target !== window) return;
             application._lmWindowBlur = true;
             application._lmSyncPauseHud();
         });
-        window.addEventListener('focus', function () {
+        window.addEventListener('focus', function (e) {
+            if (e && e.target && e.target !== window) return;
             application._lmWindowBlur = false;
             application._lmSyncPauseHud();
+            if (window.legendmod && typeof window.legendmod.getCursorPosition === 'function') {
+                window.legendmod.getCursorPosition();
+            }
         });
     }
     window._lmCore_app_spectator_controls = true;

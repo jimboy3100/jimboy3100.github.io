@@ -1800,8 +1800,9 @@ pending.push((async () => {
         check('Reason 14 refresh that never answers: the dropped token is the main account for 15 s at most, then lmMbAccMainId falls back to \'\'', asked && before.dropped === 'hung-tok' && before.id === 'f:42' && after.dropped === null && after.id === '', JSON.stringify({ asked, before, after }));
     }
     /* 11b. Reason 12 (bad request; owner report 2026-12-07: the menu stayed logged in and the reconnect sent the
-     * same login again): a logged-in player is logged out quietly with one toast and reconnects as a guest; a
-     * guest keeps the plain reconnect, with no logout and no toast. */
+     * same login again): a logged-in player is logged out quietly (packet-dispatcher already showed the disconnect
+     * toast, so master-client adds no second toast) and reconnects as a guest; a guest keeps the plain reconnect,
+     * with no logout and no toast. */
     {
         const h = createMasterHarness();
         h.m.region = 'US-Atlanta';
@@ -1818,9 +1819,8 @@ pending.push((async () => {
         h.s._lmLastDisconnect = { reason: 12, time: h.now() };
         h.m.onDisconnect();
         h.m.login();
-        const t12 = h.toasts.filter((t) => t.msg.indexOf('bad request') >= 0);
-        check('AUTH-12: reason 12 while logged in: one quiet logout (token, context, login state and stored account cleared), one warning toast, one reconnect that sends no token', h.m.accessToken === null && h.m.context === '' && !h.s.loggedIn && !h.storage.has('storeObjectInfo') &&
-            h.toasts.length === 1 && t12.length === 1 && t12[0].kind === 'warning' &&
+        check('AUTH-12: reason 12 while logged in: one quiet logout (token, context, login state and stored account cleared), no second toast from master-client, one reconnect that sends no token', h.m.accessToken === null && h.m.context === '' && !h.s.loggedIn && !h.storage.has('storeObjectInfo') &&
+            h.toasts.length === 0 &&
             h.xhrs.length + h.coreConnects.length > work0 && sent.length === 0 && h.fbGetLoginCalls.length === 0, JSON.stringify({ tok: h.m.accessToken, ctx: h.m.context, loggedIn: h.s.loggedIn, toasts: h.toasts, xhrs: h.xhrs.length, connects: h.coreConnects, sent }));
     }
     {
@@ -5243,11 +5243,17 @@ pending.push((async () => {
     bc.hello();
     bc.unit._lmRespAuth = { origin: 'selection', slotEpoch: 1, connectionGeneration: 1, life: 0 };
     bc.expire();
+    const bGlobalOff = scene({ p1: 'facebook' });
+    bGlobalOff.ctx.defaultmapsettings = { autoResp: false, mbAutoRespawn: true };
+    bGlobalOff.hello();
+    bGlobalOff.expire();
     const ba = scene({ p1: 'facebook' });
-    ba.ctx.defaultmapsettings = { mbAutoRespawn: true };
+    ba.ctx.defaultmapsettings = { autoResp: true, mbAutoRespawn: true };
     ba.hello();
     ba.expire();
-    check('    ... chosen during the wait, or Background auto-respawn on: the guest spawn goes at the end of the wait', bc.log.join() === 'spawn:hello' && !bc.unit._lmHoldGuest && ba.log.join() === 'spawn:hello' && !ba.unit._lmHoldGuest, JSON.stringify({ chosen: bc.log, auto: ba.log }));
+    check('    ... chosen during the wait, or effective auto-respawn on (autoResp+mbAutoRespawn): the guest spawn goes at the end of the wait (global off holds)', bc.log.join() === 'spawn:hello' && !bc.unit._lmHoldGuest &&
+        ba.log.join() === 'spawn:hello' && !ba.unit._lmHoldGuest &&
+        bGlobalOff.log.join() === '' && bGlobalOff.unit._lmHoldGuest === true, JSON.stringify({ chosen: bc.log, auto: ba.log, globalOff: bGlobalOff.log }));
     /* the old flow (no saved account): its popup opened from the hello, a socket message, which the browser
      * blocks without a click or key just now (gapi.auth2: popup_blocked_by_browser; FB.login: often no answer,
      * the 60 s wait and the "taking a long time to start" notice, then a guest). Without user activation
@@ -6810,13 +6816,13 @@ pending.push((async () => {
 (function miniMapConnectionViews() {
     const rd = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     const mapAst = sourceAst.symbols(rd('LMexpress/engine/core/render/render-2d-map.js'), 'render-2d-map.js');
-    const LMs = { srvViewMinX: -100, srvViewMinY: -50, srvViewMaxX: 100, srvViewMaxY: 50, foodMulti: [], multiBoxPlayerExists: true, _lmBorderKX: 1, _lmBorderKY: 1 };
+    const LMs = { play: true, srvViewMinX: -100, srvViewMinY: -50, srvViewMaxX: 100, srvViewMaxY: 50, foodMulti: [], multiBoxPlayerExists: true, _lmBorderKX: 1, _lmBorderKY: 1 };
     const spect = (number, stale, rect) => ({
         number, staticX: 0, staticY: 0, _lmTileArrived: () => true, _lmFeedOk: () => true, _lmFresh: () => !stale, _lmCoverageOk: () => true,
         _lmServerViewDisplay: (out) => { for (let q = 0; q < 4; q++)
             out[q] = rect[q]; return out; }
     });
-    const unit = { number: 2, player: true, playerCellIDs: [9], playerX: 500, playerY: 500, playerSize: 100 };
+    const unit = { number: 2, player: true, active: true, playerCellIDs: [9], playerX: 500, playerY: 500, playerSize: 100 };
     const win = { spects: [unit, spect(16, false, [1000, 1000, 3000, 2000]), spect(17, true, [-3000, -3000, -1000, -2000])], lmServerViewSize: () => [400, 200], lmPlayerViewScale: () => 1 };
     const R = new Function('LM', 'legendmod', 'window', 'defaultSettings', 'lmMbMainHeld', 'lmMbSlotColor', 'lmMbSlotOf', 'lmSrcContributes', 'spects', 'return ({' + mapAst.symbol('_lmEachView') + ',\n' + mapAst.symbol('_lmConnFoodBoxes') + '});')(LMs, LMs, win, { bordersColor: '#fff' }, () => false, () => '#0f0', () => 2, () => true, undefined);
     const calls = [];
@@ -7334,15 +7340,18 @@ pending.push((async () => {
             s1.onclose();
         }
         const stillNoToast = p.toasts.length === 0;
-        /* Alt retry succeeds */
+        /* Alt retry succeeds: WS 101 alone does NOT claim protocol readiness until [0, pid] arrives */
         p.fire(5000);
         const altRetry = p.made.filter((m) => m.url === 'wss://api.legendmod.ml/team-ws').pop();
         p.open(altRetry);
-        const toastAfterOpen = p.toasts.length === 1 && p.toasts[0] === 'Socket down, alternative socket open';
-        /* AG-01: wave before opcode 0 is rejected even in full failover; once opcode 0 arrives, registered room sends waves */
+        const rsPreId = p.relay.getRelayState();
+        const noToastBeforeProto = p.toasts.length === 0 && rsPreId.mode === 'alt' && rsPreId.transportOpen === true && rsPreId.protoReady === false;
+        /* AG-01: wave before opcode 0 is rejected even in full failover; once opcode 0 arrives, registered room sends waves & shows toast */
         p.relay.send(lmWave());
         const preIdWaveBlocked = !altRetry.sent.some((b) => hex(b).indexOf('2d') === 0);
         p.recv(altRetry, '00f9010000'); /* altPid = 505 */
+        const rsAfterId = p.relay.getRelayState();
+        const toastAfterOpen = noToastBeforeProto && p.toasts.length === 1 && p.toasts[0] === 'Socket down, alternative socket open' && rsAfterId.protoReady === true && rsAfterId.playerID === 505;
         p.relay.send(lmPos());
         p.relay.send(lmChat(101, 0, 'Legend: alt works'));
         p.relay.send(lmWave());
@@ -8456,14 +8465,27 @@ pending.push((async () => {
         const s1 = p.made[1];
         p.open(s1);
         p.recv(s1, '00f5010000');
-        /* Dispatch all 7 commands + manual relay.send(op 47): travel only over Agile s1, zero Delta s0 frames */
+        /* Dispatch all 12 commands/invites + manual relay.send(op 47): travel only over Agile s1, zero Delta s0 frames */
         const s1Before = s1.sent.length;
+        const longInviteUrl = 'https://example.com/' + 'p'.repeat(120);
         const allOk = [1, 2, 3, 4, 5].every((c) => app.sendAgileCommand(c, '')) &&
-            app.sendAgileCommand(6, 'EU-London') && app.sendAgileCommand(7, 'RU-Russia');
+            app.sendAgileCommand(6, 'EU-London') && app.sendAgileCommand(7, 'RU-Russia') &&
+            app.sendAgileCommand(8, 'ALLY') && app.sendAgileCommand(9, longInviteUrl) &&
+            app.sendAgileCommand(10, 'https://youtu.be/dQw4w9WgXcQ') &&
+            app.sendAgileCommand(11, 'https://discord.gg/abc123') &&
+            app.sendAgileCommand(12, 'agar.io/?sip=wss://x.y:1');
         p.relay.send(mkCmdOut(2, ''));
         const s1Cmds = s1.sent.slice(s1Before).map(hex);
-        const agileSentOk = allOk && s1Cmds.filter((h) => h.startsWith('2f')).length === 8 &&
+        const agileSentOk = allOk && s1Cmds.filter((h) => h.startsWith('2f')).length === 13 &&
             !s0.sent.some((b) => typeof b !== 'number' && new DataView(b).getUint8(0) === 47);
+        /* R02 & R01 relay helpers: canSendChat / sendChatNow reject closed & backpressured sockets; hasLegacyDeltaPeers detects unaliased Delta peers */
+        const chatBuf = new ArrayBuffer(12);
+        new DataView(chatBuf).setUint8(0, 100);
+        const rw = p.relay;
+        const chatLiveOk = rw.canSendChat() === true && rw.sendChatNow(chatBuf) === true;
+        s0.bufferedAmount = 300000;
+        const chatBackpressureRejected = rw.canSendChat() === false && rw.sendChatNow(chatBuf) === false;
+        s0.bufferedAmount = 0;
         /* Primary-only relay (no altUrl) refuses op 47 without touching Delta socket */
         const pOnly = page(false, ''), sOnly = pOnly.made[0];
         pOnly.open(sOnly);
@@ -8475,6 +8497,7 @@ pending.push((async () => {
         new DataView(pos777).setUint8(0, 30);
         new DataView(pos777).setUint32(1, 777, true);
         p.recv(s0, hex(pos777)); /* populates masterPeers[777] on primary */
+        const deltaPeersDetected = rw.hasLegacyDeltaPeers() === true;
         p.recv(s0, hex(mkCmdIn(888, 777, 1, 'SpoofDelta', '')));
         curSess = 'practice';
         p.recv(s1, hex(mkCmdIn(501, 0, 2, 'PracPeer', '')));
@@ -8484,7 +8507,466 @@ pending.push((async () => {
         const recvLiveOk = received.length === 2 &&
             received[0].cmd === 6 && received[0].nick === 'AltSender' && received[0].payload === 'EU-London' &&
             received[1].cmd === 7 && received[1].nick === 'Fallback505' && received[1].payload === 'RU-Russia';
-        check('#182 op 47 routing & domain isolation: Agile-only transmission for commands 1..7, zero Delta /ws leak, primary-only rejection, and Practice/domain gating', lazyAltOpened && agileSentOk && primaryRefused && recvLiveOk, JSON.stringify({ lazyAltOpened, agileSentOk, primaryRefused, recvLiveOk, received }));
+        check('#182 op 47 routing & domain isolation + R01/R02 readiness: Agile-only transmission for 1..12, canSendChat/sendChatNow backpressure gate, hasLegacyDeltaPeers, primary-only rejection, and Practice/domain gating', lazyAltOpened && agileSentOk && chatLiveOk && chatBackpressureRejected && deltaPeersDetected && primaryRefused && recvLiveOk, JSON.stringify({ lazyAltOpened, agileSentOk, chatLiveOk, chatBackpressureRejected, deltaPeersDetected, primaryRefused, recvLiveOk, received }));
+    }
+    /* #187 P0: End-to-end two-client (Player + Spectator) Rust failover & metadata synchronization test
+     * with real standby-server.js + ppv7.js + app-ppv7.js + app-party-state.js + app-life-events.js + app-hud.js */
+    {
+        const rd = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+        const standbyJs = rd('LMexpress/standby-server.js');
+        const ppv7CodecJs = rd('LMexpress/engine/core/protocols/ppv7.js');
+        const partyStateJs = rd('LMexpress/engine/core/app/app-party-state.js');
+        const ppv7Js = rd('LMexpress/engine/core/app/app-ppv7.js');
+        const lifeJs = rd('LMexpress/engine/core/app/app-life-events.js');
+        const hudJs = rd('LMexpress/engine/core/app/app-hud.js');
+        const hub = {
+            nextPid: 100,
+            clients: new Map(),
+            rooms: new Map(),
+            op1Acks: 0,
+            op20Count: 0,
+            op30Count: 0,
+            trace: [],
+            joinRoom(rec, nextRoom, clearWorld) {
+                if (rec.joined && rec.room === nextRoom)
+                    return;
+                if (rec.joined) {
+                    const prev = this.rooms.get(rec.room);
+                    if (prev)
+                        prev.delete(rec.pid);
+                    const leave = new Uint8Array(5);
+                    leave[0] = 12;
+                    new DataView(leave.buffer).setUint16(1, rec.pid & 0xFFFF, true);
+                    if (prev)
+                        prev.forEach((p) => { const peer = this.clients.get(p); if (peer)
+                            peer.deliver(leave.buffer.slice(0)); });
+                }
+                rec.room = nextRoom;
+                rec.joined = true;
+                if (clearWorld) {
+                    rec.alive = false;
+                    rec.pos = null;
+                }
+                let set = this.rooms.get(nextRoom);
+                if (!set) {
+                    set = new Set();
+                    this.rooms.set(nextRoom, set);
+                }
+                set.forEach((otherId) => {
+                    if (otherId === rec.pid)
+                        return;
+                    const peer = this.clients.get(otherId);
+                    if (!peer)
+                        return;
+                    if (peer.meta)
+                        rec.deliver(peer.meta.buffer.slice(0));
+                    if (peer.alive && peer.pos)
+                        rec.deliver(peer.pos.buffer.slice(0));
+                    if (rec.meta)
+                        peer.deliver(rec.meta.buffer.slice(0));
+                    if (rec.alive && rec.pos)
+                        peer.deliver(rec.pos.buffer.slice(0));
+                });
+                set.add(rec.pid);
+            },
+            broadcast(rec, data) {
+                if (!rec.joined)
+                    return;
+                const set = this.rooms.get(rec.room);
+                if (!set)
+                    return;
+                set.forEach((otherId) => {
+                    if (otherId === rec.pid)
+                        return;
+                    const peer = this.clients.get(otherId);
+                    if (peer)
+                        peer.deliver(data.buffer.slice(0));
+                });
+            },
+            disconnect(pid) {
+                const rec = this.clients.get(pid);
+                if (!rec)
+                    return;
+                this.clients.delete(pid);
+                if (rec.joined) {
+                    const prev = this.rooms.get(rec.room);
+                    if (prev) {
+                        prev.delete(pid);
+                        const leave = new Uint8Array(5);
+                        leave[0] = 12;
+                        new DataView(leave.buffer).setUint16(1, pid & 0xFFFF, true);
+                        prev.forEach((p) => { const peer = this.clients.get(p); if (peer)
+                            peer.deliver(leave.buffer.slice(0)); });
+                    }
+                }
+            }
+        };
+        function makeClient(nick, clanTag, dropAltHandshake) {
+            const toasts = [];
+            const top5Writes = [];
+            const timers = [];
+            let nowMs = 10000;
+            const socketsMade = [];
+            const clientSockets = new Set();
+            function mkInnerWs(url) {
+                this.url = url;
+                this.readyState = 0;
+                this.OPEN = 1;
+                this.binaryType = 'arraybuffer';
+                this.bufferedAmount = 0;
+                this.onopen = this.onmessage = this.onclose = this.onerror = null;
+                const isAlt = url.indexOf('/team-ws') >= 0;
+                let pid = 0;
+                let rec = null;
+                let sSrv = '', sTag = '';
+                this.send = (b) => {
+                    if (this.readyState !== 1 || !isAlt || !rec || !(b instanceof ArrayBuffer))
+                        return;
+                    const u8 = new Uint8Array(b);
+                    if (!u8.length)
+                        return;
+                    const op = u8[0];
+                    hub.trace.push({ pid, op });
+                    if (op === 1) {
+                        rec.alive = true;
+                        hub.op1Acks++;
+                        rec.deliver(new Uint8Array([1]).buffer);
+                    }
+                    else if (op === 2) {
+                        rec.alive = false;
+                        rec.pos = null;
+                    }
+                    else if (op === 3) {
+                        rec.alive = false;
+                    }
+                    else if (op === 9) {
+                        const dv = new DataView(b);
+                        let off = 1;
+                        const decField = () => {
+                            const n = dv.getUint8(off++);
+                            let out = '';
+                            for (let i = 0; i < n; i++) {
+                                out += String.fromCharCode(dv.getUint16(off, true));
+                                off += 2;
+                            }
+                            return out;
+                        };
+                        sSrv = decField();
+                        sTag = decField();
+                        hub.joinRoom(rec, sSrv + '\0' + sTag, false);
+                    }
+                    else if (op === 11) {
+                        let out = '';
+                        const dv = new DataView(b);
+                        for (let i = 1; i + 1 < u8.length; i += 2)
+                            out += String.fromCharCode(dv.getUint16(i, true));
+                        sTag = out;
+                        hub.joinRoom(rec, sSrv + '\0' + sTag, false);
+                    }
+                    else if (op === 16) {
+                        let out = '';
+                        const dv = new DataView(b);
+                        for (let i = 1; i + 1 < u8.length; i += 2)
+                            out += String.fromCharCode(dv.getUint16(i, true));
+                        const chg = sSrv !== out;
+                        sSrv = out;
+                        hub.joinRoom(rec, sSrv + '\0' + sTag, chg);
+                    }
+                    else if (op === 20) {
+                        const copy = new Uint8Array(b.slice(0));
+                        new DataView(copy.buffer).setUint32(1, pid, true);
+                        rec.meta = copy;
+                        hub.op20Count++;
+                        hub.broadcast(rec, copy);
+                    }
+                    else if (op === 30) {
+                        const copy = new Uint8Array(b.slice(0));
+                        new DataView(copy.buffer).setUint32(1, pid, true);
+                        rec.alive = true;
+                        rec.pos = copy;
+                        hub.op30Count++;
+                        hub.broadcast(rec, copy);
+                    }
+                };
+                this.close = () => {
+                    this.readyState = 3;
+                    if (pid) {
+                        hub.disconnect(pid);
+                        clientSockets.delete(pid);
+                        pid = 0;
+                    }
+                    if (this.onclose)
+                        this.onclose();
+                };
+                socketsMade.push(this);
+                /* Simulate primary chat.delt.io blocked immediately, Rust connecting cleanly */
+                timers.push({
+                    id: timers.length + 1, ms: 5, due: nowMs + 5, iv: false, done: false,
+                    fn: () => {
+                        if (this.readyState >= 2)
+                            return;
+                        if (!isAlt) {
+                            this.readyState = 3;
+                            if (this.onclose)
+                                this.onclose();
+                        }
+                        else {
+                            this.readyState = 1;
+                            if (!dropAltHandshake) {
+                                pid = ++hub.nextPid;
+                                clientSockets.add(pid);
+                                rec = {
+                                    pid, alive: false, joined: false, room: '', meta: null, pos: null,
+                                    deliver: (buf) => { if (this.readyState === 1 && this.onmessage)
+                                        this.onmessage({ data: buf }); }
+                                };
+                                hub.clients.set(pid, rec);
+                            }
+                            if (this.onopen)
+                                this.onopen();
+                            if (!dropAltHandshake && rec) {
+                                const hello = new ArrayBuffer(5);
+                                const hv = new DataView(hello);
+                                hv.setUint8(0, 0);
+                                hv.setUint32(1, pid, true);
+                                rec.deliver(hello);
+                                rec.deliver(new Uint8Array([1]).buffer);
+                            }
+                        }
+                    }
+                });
+            }
+            mkInnerWs.CONNECTING = 0;
+            mkInnerWs.OPEN = 1;
+            mkInnerWs.CLOSING = 2;
+            mkInnerWs.CLOSED = 3;
+            const jq = () => ({ val: () => '', length: 0, html() { }, text() { } });
+            const app = {
+                publicIP: 'wss://chat.delt.io/ws',
+                ws: 'wss://live-arena-7ef3txe.agar.io:443',
+                serverToken: '7ef3txe',
+                region: 'EU-London',
+                gameMode: ':ffa',
+                partyToken: '',
+                playerID: null,
+                playerMass: 0,
+                teamPlayers: [],
+                top5: [],
+                top5pos: { innerHTML: '' },
+                top5totalMass: { textContent: '' },
+                top5totalPlayers: { textContent: '' },
+                chatUsers: {},
+                parties: [],
+                cells: {},
+                targeting: false,
+                targetID: 0,
+                targetStatus: 0,
+                defaultColor: '#ff8800',
+                tokenNeedToBtoa: false,
+                lastSentNick: '', lastSentClanTag: null, lastSentSkinURL: '', lastSentCustomColor: '', lastSentPartyToken: '', lastSentServerToken: '',
+                createView: (n) => new DataView(new ArrayBuffer(n)),
+                setParty() { },
+                syncQuickPanels() { },
+                flushSkinsMap() { },
+                flushChatData() { },
+                cancelTargeting() { },
+                addChatUser(id, n) { app.chatUsers[id] = n; },
+                isChatUserMuted: () => false,
+                cacheCustomSkin() { },
+                clearOwnCustomSkin() { },
+                calculateMapSector: () => 'C3',
+                shortMassFormat: (m) => String(m),
+                escapeHTML: (s) => String(s),
+                _lmTeamSkinUrl: (u) => (typeof u === 'string' ? u : ''),
+                _lmTeamboardSkinUrl: () => '',
+                _lmTeamboardSkinSrc: () => '',
+                _lmTop5SectorHtml: () => '',
+                _lmTop5Write: (html, mass, count) => { top5Writes.push({ html, mass, count }); },
+                lmTeamWorldOut: (view) => {
+                    const lmObj = win.legendmod;
+                    view.setInt32(5, lmObj.viewXTrue, true);
+                    view.setInt32(9, lmObj.viewYTrue, true);
+                    return { x: lmObj.viewXTrue, y: lmObj.viewYTrue, mass: lmObj.playerMass };
+                },
+                lmTeamWorldXY: (x, y, xy) => { xy[0] = Math.round(x); xy[1] = Math.round(y); },
+                lmTeamWorldIn: () => false,
+                lmTeamScale: () => 1,
+                setTargetStatus() { },
+                updateDeathLocations() { },
+                unlockButtons() { },
+                autoResp() { },
+                displayTop5() { }
+            };
+            const og = { play: false, playerColor: null, playerMass: 0, playerScore: 0, playerSplitCells: 0, playerX: 0, playerY: 0, mapOffsetFixed: true, mapOffsetX: 0, mapOffsetY: 0, _lmBorderKX: 1, _lmBorderKY: 1, playerCellsMulti: [], ghostCells: [], delstate: -1, viewXTrue: 0, viewYTrue: 0 };
+            const oct = { nick, clanTag, skinURL: '', color: '#ff0000' };
+            class TeamCell {
+                constructor(id, n, sid, su) {
+                    this.color = '';
+                    this.customColor = '';
+                    this.x = 0;
+                    this.y = 0;
+                    this.mass = 0;
+                    this.alive = false;
+                    this.updateTime = 0;
+                    this.lbgpi = 0;
+                    this.quadrant = 0;
+                    this._lmGameSkin = '';
+                    this.id = id;
+                    this.nick = n;
+                    this.skinID = sid;
+                    this.skinURL = su;
+                }
+                setColor(c, cc) { this.color = c; this.customColor = cc; }
+                setPosition(x, y) { this.x = x; this.y = y; }
+            }
+            const win = {
+                console: { log() { }, warn() { }, error() { }, debug() { } },
+                Math, String, Number, Boolean, Object, Array, DataView, ArrayBuffer, Uint8Array, RegExp, JSON,
+                Date: { now: () => nowMs },
+                performance: { now: () => nowMs },
+                WebSocket: mkInnerWs,
+                localStorage: { fnp2: 'fp-187' },
+                document: { body: { innerText: '', innerHTML: '' } },
+                $: jq,
+                toastr: { info: (m) => toasts.push(m), warning() { }, success() { } },
+                lmT: (k) => (k === 'game1.relay.altOpen' ? 'Socket down, alternative socket open' : k),
+                application: app, ogario: og, legendmod: og, LM: og, ogarcopythelb: oct, profiles: [],
+                defaultmapsettings: { showTop5: true, top5skins: false, teamboardlimit: 10 },
+                defaultSettings: {},
+                LMEvents: { _has: () => false, emit() { } },
+                LMPractice: { on: false },
+                core: { registerSkin() { } },
+                master: { setRegionCopies() { } },
+                lmSetGameMode: Object.assign(() => { }, { copy() { } }),
+                lmSessionType: () => 'live',
+                lmMyPosition: () => ({ x: og.viewXTrue, y: og.viewYTrue, mass: og.playerMass }),
+                _lmElTeamsActive: () => false,
+                _isExpandingLandClient: () => false,
+                lmTimeAlive: () => 100,
+                pauseVideos() { },
+                lmKillerShown: () => null,
+                _lmMatchHistory() { },
+                _lmMatchHistoryRefreshOpen() { },
+                _lmHostOnly: () => '',
+                lmDeathScope: () => 'all',
+                resetonkeydown() { },
+                spects: [],
+                predictedGhostCells: [],
+                lmThemeEffective: () => ({ hudMainColor: '#01d9cc', hudTextColor: '#ffffff' }),
+                minimapCell: TeamCell,
+                consoleMsgLM: '[LM]',
+                LegendModSpawn() { },
+                _lmMergeDescriptors: (o, d) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d)),
+                setTimeout: (fn, ms) => {
+                    const id = timers.length + 1;
+                    timers.push({ id, fn, ms, due: nowMs + ms, iv: false, done: false });
+                    return id;
+                },
+                clearTimeout: (id) => { const t = timers[id - 1]; if (t)
+                    t.done = true; },
+                setInterval: () => 0, clearInterval() { }
+            };
+            win.window = win;
+            win.self = win;
+            const ctx = vm.createContext(win);
+            vm.runInContext('var application = window.application, ogario = window.ogario, legendmod = window.legendmod, LM = window.LM, ogarcopythelb = window.ogarcopythelb, defaultmapsettings = window.defaultmapsettings, defaultSettings = window.defaultSettings, lmPpv7Codec;\n' +
+                ppv7CodecJs + '\nwindow.lmPpv7Codec = lmPpv7Codec;\n' + standbyJs + '\n' + partyStateJs + '\n' + ppv7Js + '\n' + lifeJs + '\n' + hudJs, ctx);
+            const runMs = (ms) => {
+                const limit = nowMs + ms;
+                for (;;) {
+                    const next = timers.filter((t) => !t.done && t.due <= limit).sort((a, b) => a.due - b.due)[0];
+                    if (!next)
+                        break;
+                    nowMs = next.due;
+                    next.done = true;
+                    next.fn();
+                }
+                nowMs = limit;
+            };
+            return { app: app, og, oct, win, socketsMade, toasts, top5Writes, runMs };
+        }
+        /* Subcheck A: Dead alt handshake (WS 101 without [0, pid]) reports transportOpen=true, protoReady=false, zero false toast, and closes after 8s */
+        const silentAlt = makeClient('DeadAlt', 'TAG187', true);
+        silentAlt.app.connect();
+        silentAlt.runMs(20);
+        const sAltWs = silentAlt.socketsMade.find((s) => s.url.indexOf('/team-ws') >= 0);
+        const rSilent = silentAlt.app.socket.getRelayState();
+        const silentNoToast = silentAlt.toasts.length === 0 && rSilent.mode === 'alt' && rSilent.transportOpen && !rSilent.protoReady && !rSilent.teammateSynced;
+        silentAlt.runMs(8000);
+        const silentClosedOn8s = sAltWs.readyState === 3;
+        /* Subcheck B: Player A connects BEFORE spawning; Spectator B connects before Player spawns; A spawns with delayed playerColor -> B sees Nick, mass=60, pos */
+        const pA = makeClient('Hero187', 'TAG187');
+        const sB = makeClient('Spec187', 'TAG187');
+        const cOther = makeClient('OtherRoom', 'OTHER');
+        pA.app.connect();
+        sB.app.connect();
+        cOther.app.connect();
+        pA.runMs(20);
+        sB.runMs(20);
+        cOther.runMs(20);
+        const sBBefore = sB.app.top5.length;
+        /* Player A spawns (`onPlayerSpawn` runs before first own cell gives `playerColor`; color arrives 100ms later) */
+        pA.og.play = true;
+        pA.og.playerMass = 60;
+        pA.og.playerScore = 60;
+        pA.og.viewXTrue = 1234;
+        pA.og.viewYTrue = -567;
+        pA.app.onPlayerSpawn();
+        pA.runMs(40); /* op 1 -> relay returns [1], client still lacks playerColor */
+        pA.og.playerColor = '#00ff88';
+        pA.runMs(80); /* completeWithColor() at +100ms fires sendPlayerUpdate() -> sends op 20! */
+        const op20AfterSpawn = hub.op20Count;
+        pA.app.updateTeamPlayers();
+        pA.app.updateTeamPlayers(); /* second position tick must NOT re-spam op 20 */
+        const noRedundant20 = hub.op20Count === op20AfterSpawn;
+        sB.app.updateTeamPlayers();
+        cOther.app.updateTeamPlayers();
+        const bTop = sB.app.top5;
+        const sBState = sB.app.socket.getRelayState();
+        const specSeesPlayer = sBBefore === 0 && bTop.length === 1 && bTop[0].nick === 'Hero187' && bTop[0].mass === 60 &&
+            Math.abs(bTop[0].x - 1234) <= 1 && bTop[0].y === -567 &&
+            sB.app.top5totalPlayers.textContent === '1' && sB.app.top5totalMass.textContent === '60' &&
+            sB.app.top5pos.innerHTML.indexOf('Hero187') >= 0 &&
+            sBState.protoReady && sBState.roomRegistered && sBState.teammateSynced;
+        const isolated = cOther.app.top5.length === 0;
+        /* Late Spectator D joining AFTER A spawned receives snapshot 20 + 30 cleanly */
+        const sD = makeClient('LateSpec', 'TAG187');
+        sD.app.connect();
+        sD.runMs(20);
+        sD.app.updateTeamPlayers();
+        const dTop = sD.app.top5;
+        const lateSpecOk = dTop.length === 1 && dTop[0].nick === 'Hero187' && dTop[0].mass === 60;
+        /* Same-nick second player E joins room: independent PID, both visible cleanly on S */
+        const pE = makeClient('Hero187', 'TAG187');
+        pE.app.connect();
+        pE.runMs(20);
+        pE.og.play = true;
+        pE.og.playerColor = '#ff0099';
+        pE.og.playerMass = 95;
+        pE.og.viewXTrue = 200;
+        pE.og.viewYTrue = 300;
+        pE.app.onPlayerSpawn();
+        pE.app.updateTeamPlayers();
+        sB.app.updateTeamPlayers();
+        const sameNickBothVisible = sB.app.top5.length === 2 && sB.app.top5[0].id !== sB.app.top5[1].id;
+        /* Death & respawn on A updates S without stale row */
+        pA.og.play = false;
+        pA.og.playerColor = null;
+        pA.og.playerMass = 0;
+        pA.app.onPlayerDeath();
+        sB.runMs(3100); /* advance spectator clock past 3s stale timeout while A stays dead */
+        pE.app.updateTeamPlayers(); /* keep E fresh */
+        sB.app.updateTeamPlayers();
+        const afterDeathCount = sB.app.top5.length;
+        pA.og.play = true;
+        pA.og.playerMass = 120;
+        pA.og.playerScore = 120;
+        pA.og.playerColor = '#33aaff';
+        pA.app.onPlayerSpawn();
+        pA.app.updateTeamPlayers();
+        sB.app.updateTeamPlayers();
+        const respawnedRow = sB.app.top5.find((r) => r.mass === 120);
+        check('#187 two-client Rust relay sync (real standby-server + ppv7 + app-life-events + app-hud): WS 101 != protoReady, spawn-after-connect publishes op20 before op30 without per-tick spam, Spectator sees nick/mass/pos, late snapshot, same-nick distinct IDs, death/respawn, room isolation', silentNoToast && silentClosedOn8s && op20AfterSpawn >= 1 && noRedundant20 && specSeesPlayer && isolated && lateSpecOk && sameNickBothVisible && afterDeathCount === 1 && !!respawnedRow, JSON.stringify({ silentNoToast, silentClosedOn8s, op20AfterSpawn, noRedundant20, specSeesPlayer, isolated, lateSpecOk, sameNickBothVisible, afterDeathCount, respawnedRow, toastsA: pA.toasts, toastsB: sB.toasts }));
     }
 })();
 /* #137 gap 1 (multibox README "Main connection lost, server change"): the real onError / onClose of the main
@@ -10155,11 +10637,12 @@ pending.push((async () => {
         const prConn = {
             _connectSeq: 1, _lmLife: 1, socket: { id: 1 }, play: false, showSessionStats() { prShown++; }, updateProducts() { }, displayStats() { }
         };
+        let overlayShows = 0;
         const prCtx = {
             console: silent, Date: { now: () => 1000 }, Math, Number,
             setTimeout: (fn) => { const id = prTid++; prTimers.push({ id, fn }); return id; },
             clearTimeout() { },
-            $: () => ({ stop: () => ({ show() { } }) }),
+            $: () => ({ stop: () => ({ show() { overlayShows++; } }) }),
             defaultmapsettings: { gameOverStats: true, autoResp: false },
             _isExpandingLandClient: () => true,
             _rememberExpandingLandPlayerVisual() { }, _startExpandingLandDeathVisual() { },
@@ -10181,6 +10664,18 @@ pending.push((async () => {
         prOldCb.fn();
         check('spawn RA-02-07b / POST-03: unified Game Over controller & _elGameOverStatsTimer preserve replacement handles across obsolete manual/auto/EL dismissal', mrOrig12s === 1 && mrAdoptOk && mrConn._gameOverDismissTimer === 99 && !mrModal1.removed && !mrModal2.removed &&
             prShown === 0 && prCtx._elGameOverStatsTimer === 99 && prCtx._elPendingGameSessionStats === sentinelStats, JSON.stringify({ mrOrig12s, mrAdoptOk, mrAfter: mrConn._gameOverDismissTimer, rm1: mrModal1.removed, rm2: mrModal2.removed, prShown, prTimer: prCtx._elGameOverStatsTimer }));
+        const report = () => prConn._lmProtoGameOver({ gameSessionStats: { finalMass: 50 } }, false, true);
+        prCtx.lmDeathScope = () => 'unit';
+        prCtx._isExpandingLandClient = () => false;
+        report();
+        const immediateDispatched = prShown === 1 && overlayShows === 0;
+        prCtx._isExpandingLandClient = () => true;
+        prCtx.lmDeathScope = () => 'all';
+        report();
+        const delayed = prTimers[prTimers.length - 1];
+        prCtx.lmDeathScope = () => 'unit';
+        delayed.fn();
+        check('#186 / MB-R03 partial multibox death: immediate and delayed showSessionStats run for gameStats event while overlays/modal stay suppressed while P2 lives', immediateDispatched && prShown === 2 && overlayShows === 0, JSON.stringify({ prShown, overlayShows }));
     }
 })();
 /* #146 regression tests for LM-B05..B07, B09, B12, B13, B18..B20, B26..B28 */
@@ -12085,6 +12580,40 @@ pending.push((async () => {
             sup.atClose.join() === 'wss://c.arena.example:443' && sup.final.join() === 'wss://c.arena.example:443' &&
             can.final.length === 0 && cf.final.join() === 'wss://b.arena.example:443' &&
             ff.final.join() === 'wss://b.arena.example:443' && rep.preserved && rep.final.join() === 'wss://b.arena.example:443', JSON.stringify({ sup, can, cf, ff, rep }));
+    }
+    /* #186 MB-R04: single effective auto-respawn policy gates _lmGuestHolds and _lmTryElInitialSpawn */
+    {
+        const mbSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/multibox/mb-players.js'), 'utf8');
+        const usSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/spect/unit-spawn.js'), 'utf8');
+        const ms = { autoResp: false, mbAutoRespawn: true };
+        const fakeUnit = {
+            player: true, active: false, _lmHasSpawned: false, _lmServerType: 'expandingland',
+            integrity: false, closedByUser: false, mapOffsetFixed: true, _lmSpawnGen: 0,
+            connectionGeneration: 1, slotEpoch: 1, _lmDeadIdle: true, _lmIdleReq: 0,
+            _lmSpawnReady: () => true, _lmSpawn: () => true
+        };
+        const r04Ctx = {
+            window: null, legendmod: { play: false }, spects: [fakeUnit], LMEvents: { on() { }, emit() { } },
+            defaultmapsettings: ms, Spect: function () { },
+            _lmMergeDescriptors: (o, d) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d)),
+            Date, Math, Array, Object, Number, String, Boolean, Map, Set, setTimeout, clearTimeout
+        };
+        r04Ctx.window = r04Ctx;
+        vm.createContext(r04Ctx);
+        vm.runInContext(mbSrc, r04Ctx);
+        vm.runInContext(usSrc, r04Ctx);
+        const effOff = r04Ctx.lmEffectiveAutoRespawn();
+        const spProto = r04Ctx.Spect.prototype;
+        const guestHoldWhenGlobalOff = spProto._lmGuestHolds.call(fakeUnit);
+        fakeUnit._lmHasSpawned = true;
+        const initSpawnWhenGlobalOff = spProto._lmTryElInitialSpawn.call(fakeUnit);
+        ms.autoResp = true;
+        ms.mbAutoRespawn = false;
+        const soloP1 = { autoResp: true, mbAutoRespawn: false };
+        r04Ctx.defaultmapsettings = soloP1;
+        r04Ctx.spects = [];
+        const effSolo = r04Ctx.lmEffectiveAutoRespawn();
+        check('#186 MB-R04: global autoResp=false disables effective auto-respawn even with mbAutoRespawn=true, holds initial guest fallback and reconnect spawn', !effOff && guestHoldWhenGlobalOff && !initSpawnWhenGlobalOff && effSolo, JSON.stringify({ effOff, guestHoldWhenGlobalOff, initSpawnWhenGlobalOff, effSolo }));
     }
 })();
 testHelpers.finishPromise(Promise.all(pending).catch((e) => check('the checks that wait for promises ran to the end', false, e && typeof e === 'object' && 'stack' in e ? e.stack : String(e))), () => {

@@ -292,22 +292,280 @@
                 window.settrolling();
         }, true);
     }
+    var activeRejoinTimer = null;
+    function clearRejoinTimer() {
+        if (activeRejoinTimer !== null) {
+            try {
+                clearInterval(activeRejoinTimer);
+            }
+            catch (eC) { }
+            activeRejoinTimer = null;
+        }
+    }
+    function formatCountdown(secs) {
+        var s = Math.max(0, secs | 0);
+        return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2);
+    }
     function runReconnectPrompt(senderNick, urgent) {
         window.LegendClanSymbol = $('#nick').val();
         if (window.LegendClanSymbol && String(window.LegendClanSymbol).indexOf('℄') === 0)
             return;
+        clearRejoinTimer();
+        var secsLeft = urgent ? 0 : 120;
+        var accepted = false;
+        var cancelled = false;
+        var snapshot = actionContext();
         var modePrefix = urgent ? _lmxE('lmx.ex.adminRejoinNow') + '<br>' : '';
+        var cdHtml = urgent ? '' : '<div class="lm-rejoin-cd" data-lm-rejoin-cd="120" style="margin-top:4px;font-weight:bold;">2:00</div>';
         var rejoinHtml = modePrefix +
             _lmxE('lmx.ex.asksReconnect', ['\u0001']).replace('\u0001', function () { return '<b>' + esc(senderNick) + '</b>'; }) +
+            cdHtml +
             '<br><button class="btn btn-sm btn-primary btn-lm-rejoin" data-lm-rejoin="' + (urgent ? 'now' : '2min') + '" style="margin-top: 10px;border-color: darkblue;">' + _lmxE('lmx.ex.reconnect') + '</button>' +
             '<br><button class="btn btn-sm btn-warning btn-lm-norejoin" style="width: 100%;margin-top: 10px;">' + esc(window.Premadeletter25) + '</button>';
-        var tRejoin = toastr.warning(rejoinHtml, '', CMD_TOAST_OPTS).css('width', '210px');
-        bindAcceptance(tRejoin, '.btn-lm-rejoin', function () { $('#server-join').click(); }, true);
+        var toastOpts = urgent ? CMD_TOAST_OPTS : { timeOut: 130000, extendedTimeOut: 130000 };
+        var tRejoin = toastr.warning(rejoinHtml, '', toastOpts).css('width', '210px');
+        var executeRejoin = function () {
+            clearRejoinTimer();
+            if (cancelled || !contextMatches(snapshot))
+                return;
+            if (typeof window.lmReplayActive === 'function' && window.lmReplayActive())
+                return;
+            $('#server-join').click();
+            if (window.toastr && typeof window.toastr.clear === 'function')
+                window.toastr.clear(tRejoin, { force: true });
+        };
+        var updateCdUi = function () {
+            if (!tRejoin || typeof tRejoin.find !== 'function')
+                return;
+            var cdEl = tRejoin.find('.lm-rejoin-cd');
+            if (cdEl && typeof cdEl.text === 'function')
+                cdEl.text(formatCountdown(secsLeft));
+            if (cdEl && typeof cdEl.attr === 'function')
+                cdEl.attr('data-lm-rejoin-cd', String(secsLeft));
+        };
+        var cancelRejoin = function () {
+            cancelled = true;
+            clearRejoinTimer();
+        };
+        if (tRejoin && typeof tRejoin.find === 'function') {
+            var noBtn = tRejoin.find('.btn-lm-norejoin');
+            if (noBtn && typeof noBtn.click === 'function')
+                noBtn.click(cancelRejoin);
+        }
+        if (!urgent && typeof setInterval === 'function') {
+            activeRejoinTimer = setInterval(function () {
+                if (cancelled) {
+                    clearRejoinTimer();
+                    return;
+                }
+                secsLeft = Math.max(0, secsLeft - 1);
+                updateCdUi();
+                if (secsLeft <= 0) {
+                    clearRejoinTimer();
+                    if (accepted && !cancelled)
+                        executeRejoin();
+                }
+            }, 1000);
+        }
+        bindAcceptance(tRejoin, '.btn-lm-rejoin', function () {
+            if (cancelled)
+                return;
+            if (urgent || secsLeft <= 0) {
+                executeRejoin();
+                return;
+            }
+            accepted = true;
+        }, true);
     }
-    function receiveAgileCommand(cmdType, senderNick, _payload) {
+    var INVITE_CMD_TYPES = {
+        tag: 8,
+        url: 9,
+        yut: 10,
+        discord: 11,
+        srv: 12
+    };
+    var recentInvites = new Map();
+    function inviteSeenRecently(cmdType, senderNick, payload) {
+        var now = Date.now();
+        var key = cmdType + ':' + senderNick + ':' + payload;
+        var exp = recentInvites.get(key) || 0;
+        if (exp > now)
+            return true;
+        if (recentInvites.size >= 100) {
+            recentInvites.forEach(function (v, k) {
+                if (v <= now)
+                    recentInvites.delete(k);
+            });
+            while (recentInvites.size >= 100) {
+                var oldest = recentInvites.keys().next().value;
+                if (oldest === undefined)
+                    break;
+                recentInvites.delete(oldest);
+            }
+        }
+        recentInvites.set(key, now + 5000);
+        return false;
+    }
+    function normalizeInvitePayload(tag, raw) {
+        var val = String(raw || '').trim();
+        for (var i = 0; i < val.length; i++) {
+            var cc = val.charCodeAt(i);
+            if (cc < 0x20 || cc === 0x7F)
+                return null;
+        }
+        if (tag === 'tag') {
+            return val.length <= 64 ? val : null;
+        }
+        if (!val)
+            return null;
+        if (!/^https?:\/\//i.test(val))
+            val = 'https://' + val;
+        if (!_lmSafeChatUrl(val))
+            return null;
+        if (tag === 'url')
+            return val;
+        if (tag === 'yut') {
+            var yutId = _lmYoutubeId(val);
+            if (!yutId)
+                return null;
+            var yutList = typeof window.getParameterByName === 'function' ? window.getParameterByName('list', val) : '';
+            return 'https://www.youtube.com/watch?v=' + yutId +
+                (/^[A-Za-z0-9_-]{6,64}$/.test(String(yutList || '')) ? '&list=' + yutList : '');
+        }
+        if (tag === 'discord') {
+            return _lmHostIs(val, /(^|\.)(discord\.gg|discord\.com|discordapp\.com)$/) ? val : null;
+        }
+        if (tag === 'srv') {
+            if (val.includes('agar.io/#')) {
+                var code = String(val.split('#').pop() || '').trim();
+                return /^[A-Za-z0-9]{4,16}$/.test(code) ? 'https://agar.io/#' + code : null;
+            }
+            var sip = typeof window.getParameterByName === 'function' ? window.getParameterByName('sip', val) : '';
+            if (!sip) {
+                try {
+                    sip = new URL(val).searchParams.get('sip') || '';
+                }
+                catch (eS) {
+                    sip = '';
+                }
+            }
+            return sip ? val : null;
+        }
+        return null;
+    }
+    function parseInvite(text) {
+        var s = String(text == null ? '' : text).trim();
+        var m = /^\[(tag|url|yut|discord|srv)\]([\s\S]*?)\[\/\1\]$/.exec(s);
+        if (!m)
+            return null;
+        var tag = m[1];
+        var rawPayload = m[2];
+        var norm = normalizeInvitePayload(tag, rawPayload);
+        if (norm === null)
+            return null;
+        return { cmdType: INVITE_CMD_TYPES[tag], tag: tag, payload: norm, rawPayload: rawPayload };
+    }
+    function isLegacyProtocolMessage(text) {
+        var s = String(text == null ? '' : text);
+        var trimmed = s.trim();
+        if (!trimmed)
+            return false;
+        if (/^\[(tag|url|yut|discord|srv)\]([\s\S]*?)\[\/\1\]$/.test(trimmed))
+            return true;
+        if (s.includes('Legend.Mod&?player=') || s.includes('https://agar.io/sip=151.80.91.73:1511'))
+            return true;
+        return /^\[(DosAttack|DosFight|DosRun)\]([^,\[\]]+),([^,\[\]]+)\[\/\1\]$/.test(trimmed);
+    }
+    function runUrlInvite(senderNick, rawUrl) {
+        var url = normalizeInvitePayload('url', rawUrl);
+        if (!url || inviteSeenRecently(9, senderNick, url))
+            return;
+        var tUrl = toastr.warning(esc(window.Premadeletter22) + ' ' + esc(senderNick) + ' ' + esc(window.Premadeletter63) +
+            ': <a id="visiturl" href="' + esc(url) + '" target="_blank" rel="noopener"><font color="blue">' + esc(url) + '</font></a></br>' +
+            ' <button id="acceptURL" class="btn btn-block btn-info" style="margin-top: 10px;border-color: darkblue;">' + esc(window.Premadeletter24) + '</button>' +
+            '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: -10px;">' + esc(window.Premadeletter25) + '</button>', '', CMD_TOAST_OPTS).css('width', '250px');
+        bindAcceptance(tUrl, '#acceptURL', function () { window.open(url, '_blank', 'noopener'); });
+    }
+    function runTagInvite(senderNick, rawTag) {
+        var tag = normalizeInvitePayload('tag', rawTag);
+        if (tag === null || inviteSeenRecently(8, senderNick, tag))
+            return;
+        var tTag = toastr.warning(esc(window.Premadeletter22) + ' ' + esc(senderNick) + ' ' + (tag != '' ? _lmxE('pack.wantsYouToUse') : _lmxE('pack.wantsYouToRemove')) +
+            ': <i id="visiturl"><font color="blue">' + esc(tag) + '</font></i></br>' +
+            ' <button id="acceptURL" class="btn btn-block btn-info" style="margin-top: 10px;border-color: darkblue;">' + esc(window.Premadeletter24) + '</button>' +
+            '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: -10px;">' + esc(window.Premadeletter25) + '</button>', '', CMD_TOAST_OPTS).css('width', '250px');
+        bindAcceptance(tTag, '#acceptURL', function () {
+            $('#clantag').val(tag);
+            $('#clantag').css('background-color', '#ff6347');
+            if (typeof window.newsubmit === 'function')
+                window.newsubmit();
+        }, true);
+    }
+    function runYoutubeInvite(senderNick, rawUrl) {
+        var url = normalizeInvitePayload('yut', rawUrl);
+        if (!url || inviteSeenRecently(10, senderNick, url))
+            return;
+        var tYut = toastr.warning(esc(window.Premadeletter22) + ' ' + esc(senderNick) + ' ' + esc(window.Premadeletter63) +
+            ': <a id="visiturl" href="' + esc(url) + '" target="_blank" rel="noopener"><font color="blue">' + esc(url) + '</font></a></br>' +
+            ' <button id="acceptURL" class="btn btn-block btn-info" style="margin-top: 10px;border-color: darkblue;">' + esc(window.Premadeletter24) + '</button>' +
+            '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: -10px;">' + esc(window.Premadeletter25) + '</button>', '', CMD_TOAST_OPTS).css('width', '250px');
+        bindAcceptance(tYut, '#acceptURL', function () { window.open(url, '_blank', 'noopener'); });
+    }
+    function runDiscordInvite(senderNick, rawUrl) {
+        var url = normalizeInvitePayload('discord', rawUrl);
+        if (!url || inviteSeenRecently(11, senderNick, url))
+            return;
+        var tDc = toastr.warning('<img src="https://www.legendmod.ml/LMexpress/assets/icons/icondiscord.png" style="float:left;width:100px;height:100px;">' +
+            esc(window.Premadeletter22) + ' ' + esc(senderNick) + ' ' + esc(window.Premadeletter66) +
+            ': <a id="visiturl" href="' + esc(url) + '" target="_blank" rel="noopener"><font color="blue">' + esc(url) + '</font></a></br>' +
+            ' <button id="acceptURL" class="btn btn-block btn-info" style="margin-top: 10px;border-color: darkblue;">' + esc(window.Premadeletter24) + '</button>' +
+            '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: -10px;">' + esc(window.Premadeletter25) + '</button>', '', CMD_TOAST_OPTS).css('width', '300px');
+        bindAcceptance(tDc, '#acceptURL', function () { window.open(url, '_blank', 'noopener'); });
+    }
+    function runServerInvite(senderNick, rawSrv) {
+        var url = normalizeInvitePayload('srv', rawSrv);
+        if (!url || inviteSeenRecently(12, senderNick, url))
+            return;
+        window.MSGCOMMANDS2a = url;
+        var serverSip = window.getParameterByName('sip', url);
+        var serverRegion = window.getParameterByName('r', url);
+        var serverMode = window.getParameterByName('mode', url);
+        var serverPass = window.getParameterByName('pass', url);
+        if (url.includes('agar.io/#')) {
+            window.MSGCOMMANDSA = '#' + url.split('#').pop();
+            var tParty = toastr.warning('<div><img src="https://www.legendmod.ml/LMexpress/assets/icons/iconagario.png" style="float:left;width:100px;height:100px;">' +
+                esc(window.Premadeletter22) + ' ' + esc(senderNick) + ' ' + esc(window.Premadeletter67) +
+                '<br>' + _lmxE('lmx.ex.serverPartyMode') + ': ' + esc(String(window.MSGCOMMANDSA)) +
+                '<button id="acceptServer" class="btn btn-block btn-info" style="margin-top:10px;border-color:darkblue;">' + esc(window.Premadeletter24) + '</button><br>' +
+                '<button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width:100%;margin-top:-10px;">' + esc(window.Premadeletter25) + '</button></div>', '', { timeOut: 10000, extendedTimeOut: 10000 }).css('width', '300px');
+            _lmAcceptServer(tParty, String(window.MSGCOMMANDSA).replace(/^#/, ''), null, serverPass);
+            return;
+        }
+        if (!serverSip) {
+            console.warn('[LM] Rejected server command without sip:', url);
+            return;
+        }
+        var displayServer = _lmSipToken(serverSip);
+        var displayMode = serverMode || xT('lmx.ex.unknown');
+        var displayPass = serverPass || xT('lmx.ex.noPasswordLoaded');
+        var detailsHtml = '<div><img src="https://www.legendmod.ml/LMexpress/assets/icons/iconagario.png" style="float:left;width:100px;height:100px;">' +
+            esc(window.Premadeletter22) + ' ' + esc(senderNick) + ' ' + esc(window.Premadeletter67) +
+            '<br>' + _lmxE('mhServer') + ': ' + esc(displayServer);
+        if (serverRegion) {
+            detailsHtml += '<br>' + _lmxE('roomMode') + ': ' + esc(displayMode) + '<br>' + _lmxE('pack.region') + ': ' + esc(String(serverRegion));
+        }
+        detailsHtml +=
+            '<br>' + _lmxE('roomPass') + ': ' + esc(String(displayPass)) +
+                '<button id="acceptServer" class="btn btn-block btn-info" style="margin-top:10px;border-color:darkblue;">' + esc(window.Premadeletter24) + '</button><br>' +
+                '<button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width:100%;margin-top:-10px;">' + esc(window.Premadeletter25) + '</button></div>';
+        var tServer = toastr.warning(detailsHtml, '', { timeOut: 10000, extendedTimeOut: 10000 }).css('width', '300px');
+        _lmAcceptServer(tServer, null, displayServer, serverPass);
+    }
+    function receiveAgileCommand(cmdType, senderNick, payload) {
         if (typeof window.lmReplayActive === 'function' && window.lmReplayActive())
             return;
         var sender = String(senderNick || '');
+        var data = String(payload || '');
         switch (cmdType) {
             case 1:
                 runHelloNotice(sender);
@@ -330,9 +588,24 @@
             case 7:
                 runReconnectPrompt(sender, true);
                 break;
+            case 8:
+                runTagInvite(sender, data);
+                break;
+            case 9:
+                runUrlInvite(sender, data);
+                break;
+            case 10:
+                runYoutubeInvite(sender, data);
+                break;
+            case 11:
+                runDiscordInvite(sender, data);
+                break;
+            case 12:
+                runServerInvite(sender, data);
+                break;
         }
     }
-    /** Process incoming Legend Mod chat shortcodes ([url], [tag], [yut], [discord], Legend.Mod, [Dos*]).
+    /** Process incoming Legend Mod chat shortcodes ([url], [tag], [yut], [discord], [srv], Legend.Mod, [Dos*]).
      *  trusted: false = the line is not from the team (an AgarTool chat line, a replayed line);
      *  only explicit true from a known team input path permits team-only actions.
      *  @param {string} MSGCOMMANDS @param {string} MSGNICK
@@ -342,83 +615,15 @@
             if (MSGEL && MSGEL.length)
                 MSGEL.remove();
         }
-        var toastOpts = { timeOut: 20000, extendedTimeOut: 20000 };
-        /* below: split() returns at least one part, so pop() is a string */
-        if (MSGCOMMANDS.includes('[url]') && MSGCOMMANDS.includes('[/url]')) {
-            if (trusted !== true)
-                return;
-            MSGCOMMANDS = /** @type {string} */ (MSGCOMMANDS.split('[url]').pop()).split('[/url]')[0];
-            if (!/^https?:\/\//i.test(MSGCOMMANDS))
-                MSGCOMMANDS = 'https://' + MSGCOMMANDS;
-            if (!_lmSafeChatUrl(MSGCOMMANDS))
-                return;
-            if ($('#nick').val().includes('url') == false)
-                _lmRemoveCmdMsg();
-            var tUrl = toastr.warning(esc(window.Premadeletter22) + ' ' + esc(MSGNICK) + ' ' + esc(window.Premadeletter63) +
-                ': <a id="visiturl" href="' + esc(MSGCOMMANDS) + '" target="_blank" rel="noopener"><font color="blue">' + esc(MSGCOMMANDS) + '</font></a></br>' +
-                ' <button id="acceptURL" class="btn btn-block btn-info" style="margin-top: 10px;border-color: darkblue;">' + esc(window.Premadeletter24) + '</button>' +
-                '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: -10px;">' + esc(window.Premadeletter25) + '</button>', '', toastOpts).css('width', '250px');
-            bindAcceptance(tUrl, '#acceptURL', function () { window.open(MSGCOMMANDS, '_blank', 'noopener'); });
-        }
-        else if (MSGCOMMANDS.includes('[tag]') && MSGCOMMANDS.includes('[/tag]')) {
+        var invCmd = parseInvite(MSGCOMMANDS);
+        if (invCmd) {
             if (trusted !== true) {
                 _lmRemoveCmdMsg();
                 return;
             }
-            if ($('#nick').val().includes('tag') == false)
+            if ($('#nick').val().includes(invCmd.tag) == false)
                 _lmRemoveCmdMsg();
-            MSGCOMMANDS = /** @type {string} */ (MSGCOMMANDS.split('[tag]').pop()).split('[/tag]')[0];
-            var tTag = toastr.warning(esc(window.Premadeletter22) + ' ' + esc(MSGNICK) + ' ' + (MSGCOMMANDS != '' ? _lmxE('pack.wantsYouToUse') : _lmxE('pack.wantsYouToRemove')) +
-                ': <i id="visiturl"><font color="blue">' + esc(MSGCOMMANDS) + '</font></i></br>' +
-                ' <button id="acceptURL" class="btn btn-block btn-info" style="margin-top: 10px;border-color: darkblue;">' + esc(window.Premadeletter24) + '</button>' +
-                '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: -10px;">' + esc(window.Premadeletter25) + '</button>', '', toastOpts).css('width', '250px');
-            bindAcceptance(tTag, '#acceptURL', function () {
-                $('#clantag').val(MSGCOMMANDS);
-                $('#clantag').css('background-color', '#ff6347');
-                if (typeof window.newsubmit === 'function')
-                    window.newsubmit();
-            }, true);
-        }
-        else if (MSGCOMMANDS.includes('[yut]') && MSGCOMMANDS.includes('[/yut]')) {
-            if (trusted !== true)
-                return;
-            MSGCOMMANDS = /** @type {string} */ (MSGCOMMANDS.split('[yut]').pop()).split('[/yut]')[0];
-            if (!/^https?:\/\//i.test(MSGCOMMANDS))
-                MSGCOMMANDS = 'https://' + MSGCOMMANDS;
-            if (!_lmSafeChatUrl(MSGCOMMANDS))
-                return;
-            var yutId = _lmYoutubeId(MSGCOMMANDS);
-            if (!yutId)
-                return;
-            var yutList = typeof window.getParameterByName === 'function' ? window.getParameterByName('list', MSGCOMMANDS) : '';
-            MSGCOMMANDS = 'https://www.youtube.com/watch?v=' + yutId +
-                (/^[A-Za-z0-9_-]{6,64}$/.test(String(yutList || '')) ? '&list=' + yutList : '');
-            if ($('#nick').val().includes('yut') == false)
-                _lmRemoveCmdMsg();
-            var tYut = toastr.warning(esc(window.Premadeletter22) + ' ' + esc(MSGNICK) + ' ' + esc(window.Premadeletter63) +
-                ': <a id="visiturl" href="' + esc(MSGCOMMANDS) + '" target="_blank" rel="noopener"><font color="blue">' + esc(MSGCOMMANDS) + '</font></a></br>' +
-                ' <button id="acceptURL" class="btn btn-block btn-info" style="margin-top: 10px;border-color: darkblue;">' + esc(window.Premadeletter24) + '</button>' +
-                '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: -10px;">' + esc(window.Premadeletter25) + '</button>', '', toastOpts).css('width', '250px');
-            bindAcceptance(tYut, '#acceptURL', function () { window.open(MSGCOMMANDS, '_blank', 'noopener'); });
-        }
-        else if (MSGCOMMANDS.includes('[discord]') && MSGCOMMANDS.includes('[/discord]')) {
-            if (trusted !== true)
-                return;
-            MSGCOMMANDS = /** @type {string} */ (MSGCOMMANDS.split('[discord]').pop()).split('[/discord]')[0];
-            if (!/^https?:\/\//i.test(MSGCOMMANDS))
-                MSGCOMMANDS = 'https://' + MSGCOMMANDS;
-            if (!_lmSafeChatUrl(MSGCOMMANDS))
-                return;
-            if (_lmHostIs(MSGCOMMANDS, /(^|\.)(discord\.gg|discord\.com|discordapp\.com)$/)) {
-                if ($('#nick').val().includes('discord') == false)
-                    _lmRemoveCmdMsg();
-                var tDc = toastr.warning('<img src="https://www.legendmod.ml/LMexpress/assets/icons/icondiscord.png" style="float:left;width:100px;height:100px;">' +
-                    esc(window.Premadeletter22) + ' ' + esc(MSGNICK) + ' ' + esc(window.Premadeletter66) +
-                    ': <a id="visiturl" href="' + esc(MSGCOMMANDS) + '" target="_blank" rel="noopener"><font color="blue">' + esc(MSGCOMMANDS) + '</font></a></br>' +
-                    ' <button id="acceptURL" class="btn btn-block btn-info" style="margin-top: 10px;border-color: darkblue;">' + esc(window.Premadeletter24) + '</button>' +
-                    '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: -10px;">' + esc(window.Premadeletter25) + '</button>', '', toastOpts).css('width', '300px');
-                bindAcceptance(tDc, '#acceptURL', function () { window.open(MSGCOMMANDS, '_blank', 'noopener'); });
-            }
+            receiveAgileCommand(invCmd.cmdType, MSGNICK, invCmd.payload);
         }
         else if (MSGCOMMANDS.includes('Legend.Mod&?player=')) {
             /* the Script commands (Team5, Hello, HideAll, NamePerm, dTroll2): team mates only, as
@@ -450,15 +655,10 @@
             }
         }
         else if (MSGCOMMANDS.includes('https://agar.io/sip=151.80.91.73:1511')) {
-            /* the admin's reconnect: legacy receive-only compatibility (new outgoing admin sends use Agile op 47). */
-            if (trusted !== true) {
-                _lmRemoveCmdMsg();
-                return;
-            }
-            window.commandMsg = window.getParameterByName('com', MSGCOMMANDS);
-            window.otherMsg = window.getParameterByName('do', MSGCOMMANDS);
+            /* R03: unauthenticated chat lines (even from teammates) never grant admin reconnect authority;
+             * moderator reconnect notices require server-verified Agile opcode 47 (cmdType 6/7). */
             _lmRemoveCmdMsg();
-            runReconnectPrompt(MSGNICK, window.commandMsg === 'RU-Russia');
+            return;
         }
         else {
             var tacMatch = /^\[(DosAttack|DosFight|DosRun)\]([^,\[\]]+),([^,\[\]]+)\[\/\1\]$/.exec(String(MSGCOMMANDS || '').trim());
@@ -596,48 +796,14 @@
     function MsgServCommandsreturner() {
         window.MSGCOMMANDS2 = String(window.MSGCOMMANDS || '');
         window.MSGCOMMANDS3 = window.MSGCOMMANDS2;
-        /* split() gives at least one part, so pop() has one */
-        window.MSGCOMMANDS2 = /** @type {string} */ (window.MSGCOMMANDS2.split('[srv]').pop()).split('[/srv]')[0].trim();
-        if (!window.MSGCOMMANDS2)
-            return window.MSGCOMMANDS3;
-        if (!/^https?:\/\//i.test(window.MSGCOMMANDS2))
-            window.MSGCOMMANDS2 = 'https://' + window.MSGCOMMANDS2;
-        window.MSGCOMMANDS2a = window.MSGCOMMANDS2;
-        /* escaped once, where it is shown: escaping it here as well showed a nick "A&B" as "A&amp;B" */
-        var messageNick = String(window.MSGNICK || '');
-        var serverSip = window.getParameterByName('sip', window.MSGCOMMANDS2);
-        var serverRegion = window.getParameterByName('r', window.MSGCOMMANDS2);
-        var serverMode = window.getParameterByName('mode', window.MSGCOMMANDS2);
-        var serverPass = window.getParameterByName('pass', window.MSGCOMMANDS2);
-        if (window.MSGCOMMANDS2.includes('agar.io/#')) {
-            window.MSGCOMMANDSA = '#' + window.MSGCOMMANDS2a.split('#').pop();
-            var tParty = toastr.warning('<div><img src="https://www.legendmod.ml/LMexpress/assets/icons/iconagario.png" style="float:left;width:100px;height:100px;">' +
-                esc(window.Premadeletter22) + ' ' + esc(messageNick) + ' ' + esc(window.Premadeletter67) +
-                '<br>' + _lmxE('lmx.ex.serverPartyMode') + ': ' + esc(String(window.MSGCOMMANDSA)) +
-                '<button id="acceptServer" class="btn btn-block btn-info" style="margin-top:10px;border-color:darkblue;">' + esc(window.Premadeletter24) + '</button><br>' +
-                '<button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width:100%;margin-top:-10px;">' + esc(window.Premadeletter25) + '</button></div>', '', { timeOut: 10000, extendedTimeOut: 10000 }).css('width', '300px');
-            _lmAcceptServer(tParty, String(window.MSGCOMMANDSA).replace(/^#/, ''), null, serverPass);
+        if (typeof window.lmReplayActive === 'function' && window.lmReplayActive()) {
             return window.MSGCOMMANDS3;
         }
-        if (!serverSip) {
-            console.warn('[LM] Rejected server command without sip:', window.MSGCOMMANDS2);
+        var parsed = parseInvite(window.MSGCOMMANDS2);
+        if (!parsed || parsed.tag !== 'srv')
             return window.MSGCOMMANDS3;
-        }
-        var displayServer = _lmSipToken(serverSip);
-        var displayMode = serverMode || xT('lmx.ex.unknown');
-        var displayPass = serverPass || xT('lmx.ex.noPasswordLoaded');
-        var detailsHtml = '<div><img src="https://www.legendmod.ml/LMexpress/assets/icons/iconagario.png" style="float:left;width:100px;height:100px;">' +
-            esc(window.Premadeletter22) + ' ' + esc(messageNick) + ' ' + esc(window.Premadeletter67) +
-            '<br>' + _lmxE('mhServer') + ': ' + esc(displayServer);
-        if (serverRegion) {
-            detailsHtml += '<br>' + _lmxE('roomMode') + ': ' + esc(displayMode) + '<br>' + _lmxE('pack.region') + ': ' + esc(String(serverRegion));
-        }
-        detailsHtml +=
-            '<br>' + _lmxE('roomPass') + ': ' + esc(String(displayPass)) +
-                '<button id="acceptServer" class="btn btn-block btn-info" style="margin-top:10px;border-color:darkblue;">' + esc(window.Premadeletter24) + '</button><br>' +
-                '<button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width:100%;margin-top:-10px;">' + esc(window.Premadeletter25) + '</button></div>';
-        var tServer = toastr.warning(detailsHtml, '', { timeOut: 10000, extendedTimeOut: 10000 }).css('width', '300px');
-        _lmAcceptServer(tServer, null, displayServer, serverPass);
+        window.MSGCOMMANDS2 = parsed.payload;
+        runServerInvite(String(window.MSGNICK || ''), window.MSGCOMMANDS2);
         return window.MSGCOMMANDS3;
     }
     function Universalchatfix() {
@@ -744,6 +910,8 @@
     LM.chat.joinFromChat = _lmJoinFromChat;
     LM.chat.handleCommand = MsgCommands1;
     LM.chat.receiveAgileCommand = receiveAgileCommand;
+    LM.chat.parseInvite = parseInvite;
+    LM.chat.isLegacyProtocolMessage = isLegacyProtocolMessage;
     LM.chat.isLegendExpress = isLegendExpress;
     LM.chat.parseServerCommand = MsgServCommandsreturner;
     LM.chat.universalChatFix = Universalchatfix;

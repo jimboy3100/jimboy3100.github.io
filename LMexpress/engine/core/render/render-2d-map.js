@@ -391,7 +391,7 @@
             /* MB-R21: skip drawing the main viewport rectangle when the main player is dead
              * and multibox is active (its world updates are suppressed, so the rectangle
              * would show a stale position and clutter the viewport display) */
-            if (Number.isFinite(LM.srvViewMinX) && !(mbOn && window.mainPlayerDeadMbActive && lmMbMainHeld()))
+            if (Number.isFinite(LM.srvViewMinX) && (!mbOn || LM.play))
                 emit('P1', LM.srvViewMinX, LM.srvViewMinY, LM.srvViewMaxX, LM.srvViewMaxY, mbOn ? lmMbSlotColor(1) : seenColor, 0);
             var list = window.spects || (typeof spects !== "undefined" ? spects : null);
             if (!list || !list.length)
@@ -412,7 +412,7 @@
                 var v;
                 if (sp.player) {
                     /* 0 is a valid coordinate (the map centre): only a missing centre skips the unit */
-                    if (!legendmod.multiBoxPlayerExists || !sp.playerCellIDs || !sp.playerCellIDs.length ||
+                    if (!legendmod.multiBoxPlayerExists || sp.active !== true || !sp.playerCellIDs || !sp.playerCellIDs.length ||
                         !Number.isFinite(sp.playerX) || !Number.isFinite(sp.playerY))
                         continue;
                     var slot = lmMbSlotOf(sp), label = 'P' + slot, slotColor = lmMbSlotColor(slot) || seenColor;

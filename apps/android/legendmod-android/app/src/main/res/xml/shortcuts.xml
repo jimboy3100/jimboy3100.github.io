@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="agario"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_agario_short"
+        android:shortcutLongLabel="@string/shortcut_agario_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="ml.legendmod.android"
+            android:targetClass="ml.legendmod.android.MainActivity"
+            android:data="https://agar.io/" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="expanding_land"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_el_short"
+        android:shortcutLongLabel="@string/shortcut_el_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="ml.legendmod.android"
+            android:targetClass="ml.legendmod.android.MainActivity"
+            android:data="https://expanding.land/" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="lmmobile_play"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_play_short"
+        android:shortcutLongLabel="@string/shortcut_play_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="ml.legendmod.android"
+            android:targetClass="ml.legendmod.android.MainActivity"
+            android:data="https://www.legendmod.ml/play.html" />
+    </shortcut>
+</shortcuts>

@@ -153,7 +153,7 @@
             if (mb) bits |= FEATURE_MULTIBOX;
             /* window.autoPlay: written only by lmSetAutoPlay (lib-guard.js); polled here like Multibox */
             if (window.autoPlay === true) bits |= FEATURE_AUTOPLAY;
-            /* the Legend Mod Android app (expandingland apps/android/legendmod-android) adds its Java bridge
+            /* the Legend Mod Android app (apps/android/legendmod-android) adds its Java bridge
              * __lmxAndroid to the agar.io page the mod is written into; static per page, not the user agent */
             if ('__lmxAndroid' in window && !!window.__lmxAndroid) bits |= FEATURE_APP;
             return bits;

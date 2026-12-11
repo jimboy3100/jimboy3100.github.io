@@ -112,7 +112,8 @@
              * is a dead zone where the camera holds its current position.
              * Outside that zone the camera pans at a speed matching free
              * spectate, proportional to how far the mouse is from center. */
-            if (LM._isWorldSpectating && LM.isLegendWorld && !LM.play) {
+            var _mbAlive = typeof lmMbLiving === 'function' && lmMbLiving() > 0;
+            if (LM._isWorldSpectating && LM.isLegendWorld && !LM.play && !_mbAlive) {
                 var _wsCW = this.canvasWidth || window.innerWidth || 1;
                 var _wsCH = this.canvasHeight || window.innerHeight || 1;
                 var _wsMX = Number.isFinite(LM.clientX) ? LM.clientX : _wsCW * 0.5;
@@ -162,7 +163,7 @@
             /* Spectator director (LMexpress/modules/director.js) in World Spectate: its camera replaces the
              * mouse pan; the pan follows it, so handing the camera back does not jump */
             var _lmDirWS = null;
-            if (LM._isWorldSpectating && LM.isLegendWorld && !LM.play && window.LMDirector && window.LMDirector.enabled &&
+            if (LM._isWorldSpectating && LM.isLegendWorld && !LM.play && !_mbAlive && window.LMDirector && window.LMDirector.enabled &&
                 Number.isFinite(LM.viewX) && Number.isFinite(LM.viewY)) {
                 _lmDirWS = window.LMDirector.camPoint(LM);
                 if (_lmDirWS) {

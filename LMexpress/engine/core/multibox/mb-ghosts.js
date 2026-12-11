@@ -160,6 +160,8 @@ function lmSrcMainFresh(now) {
     /* MB-R24: when P1 is dead during multibox the main view is centred on
      * the death location — it must not count as authoritative coverage. */
     /* MB-R23: only while a living unit holds it (lmMbMainHeld), not a flag left set */
+    if (LMs && LMs.multiBoxPlayerExists && !LMs.play && typeof lmMbLiving === 'function' && lmMbLiving() > 0)
+        return false;
     if (window.mainPlayerDeadMbActive && (typeof lmMbMainHeld !== 'function' || lmMbMainHeld()))
         return false;
     return mw > 0 && now - mw <= LM_SRC_STALE_MS;

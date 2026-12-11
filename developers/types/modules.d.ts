@@ -604,8 +604,11 @@ interface LmVoice {
 interface LmChatModule {
     /* chat/chat-commands.js */
     sendCommand?: (commandMsg: string, otherMsg?: string) => void;
+    sendInvite?: (tag: string, payload: string) => boolean;
     msgcommand?: (n: number) => void;
     /* chat/chat-embeds.js: the chat message commands and their embeds */
+    parseInvite?: (text: unknown) => { cmdType: number; tag: 'tag' | 'url' | 'yut' | 'discord' | 'srv'; payload: string; rawPayload: string } | null;
+    isLegacyProtocolMessage?: (text: unknown) => boolean;
     youtubeId?: (url: string) => string | null;
     hostIs?: (value: string, re: RegExp) => boolean;
     safeChatUrl?: (value: unknown) => boolean;

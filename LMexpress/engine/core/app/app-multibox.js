@@ -155,7 +155,7 @@
         mbSelectAdjacent(dir) {
             dir = dir < 0 ? -1 : 1;
             var reg = lmMbPlayers, units = lmMbUnits().filter(function (u) { return lmMbUnitValid(u); });
-            var n = 1 + units.length, cur = 0, i, k, p, pend = lmMbPendingUnit(), dead = -1;
+            var n = 1 + units.length, cur = 0, i, k, p, pend = lmMbPendingUnit(), dead = -1, alive = -1;
             var at = pend ? +pend.number : +(window.multiboxPlayerEnabled) || 0;
             if (n < 2)
                 return false;
@@ -167,14 +167,30 @@
                     }
                 }
             }
+            /* #186 MB-AR02: with effective auto-respawn off, recover the next eligible dead slot first instead of skipping over dead slots. */
+            var deadFirst = !(typeof lmEffectiveAutoRespawn === 'function' ? lmEffectiveAutoRespawn() :
+                (typeof defaultmapsettings !== 'undefined' && defaultmapsettings.autoResp === true && defaultmapsettings.mbAutoRespawn === true));
             for (k = 1; k < n; k++) {
                 i = (cur + dir * k + n * k) % n;
                 p = i ? units[i - 1] : window.legendmod;
-                if (lmMbAlive(p))
-                    return reg.selectPlayer(i ? p : null, 'switch');
-                if (dead < 0 && reg.switchRecoverable(p))
-                    dead = i;
+                if (deadFirst) {
+                    if (!lmMbAlive(p)) {
+                        if (reg.switchRecoverable(p))
+                            return reg.selectPlayer(i ? p : null, 'switch-respawn');
+                    }
+                    else if (alive < 0) {
+                        alive = i;
+                    }
+                }
+                else {
+                    if (lmMbAlive(p))
+                        return reg.selectPlayer(i ? p : null, 'switch');
+                    if (dead < 0 && reg.switchRecoverable(p))
+                        dead = i;
+                }
             }
+            if (deadFirst)
+                return alive >= 0 ? reg.selectPlayer(alive ? units[alive - 1] : null, 'switch') : false;
             if (dead < 0)
                 return false;
             return reg.selectPlayer(dead ? units[dead - 1] : null, 'switch-respawn');
@@ -232,6 +248,8 @@
                     others[i]._lmFocusClaimed = true;
             }
             if (sp) {
+                if (typeof lmMbPlayers !== 'undefined' && lmMbPlayers && typeof lmMbPlayers.clearP1Focus === 'function')
+                    lmMbPlayers.clearP1Focus();
                 sp._lmFocusClaimed = false;
                 if (typeof this._lmQuickCancel === 'function')
                     this._lmQuickCancel('focus-switch');
@@ -239,9 +257,29 @@
             /* the focus leaves the dead unit in focus: the grace of its respawn goes with it */
             var pf = f ? getActiveSpect(f) : null;
             if (!sp) {
+                var keepAlive = !selectOnly && !legendmod.play && pf && lmMbAlive(pf);
+                if (keepAlive) {
+                    /* #186 MB-R01: keep controlling the living survivor until P1 actually spawns and is ready for input. */
+                    if (typeof lmMbChoicesEnd === 'function')
+                        lmMbChoicesEnd();
+                    if (typeof lmMbPlayers.noteP1Focus === 'function')
+                        lmMbPlayers.noteP1Focus();
+                    if (selOrigin)
+                        lmMbPlayers.noteP1Play();
+                    this._lmBackgroundPlayDispatch = true;
+                    try {
+                        play();
+                    }
+                    finally {
+                        this._lmBackgroundPlayDispatch = false;
+                    }
+                    return true;
+                }
                 if (pf)
                     pf._lmWantFocusAt = 0;
                 /* the choice's focus write (automatic 'chosen': lmSetMbUnit; selectWhy stays the user's) */
+                if (typeof lmMbPlayers.clearP1Focus === 'function')
+                    lmMbPlayers.clearP1Focus();
                 lmMbPlayers.selectPlayer(null, 'chosen');
                 if (selectOnly)
                     return true;

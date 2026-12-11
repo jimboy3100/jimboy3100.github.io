@@ -1,0 +1,62 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'ml.legendmod.android'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "ml.legendmod.android"
+        minSdk 24
+        targetSdk 35
+        versionCode 10
+        versionName "3.3.0"
+    }
+
+    signingConfigs {
+        release {
+            def spFile = rootProject.file("signing.properties")
+            if (spFile.exists()) {
+                def props = new Properties()
+                spFile.withInputStream { props.load(it) }
+                storeFile file(props.getProperty("storeFile", "../../signing.keystore"))
+                storePassword props.getProperty("storePassword")
+                keyAlias props.getProperty("keyAlias")
+                keyPassword props.getProperty("keyPassword")
+            } else if (System.getenv("LM_STORE_PASSWORD")) {
+                storeFile file(System.getenv("LM_STORE_FILE") ?: "../../signing.keystore")
+                storePassword System.getenv("LM_STORE_PASSWORD")
+                keyAlias System.getenv("LM_KEY_ALIAS") ?: "my-key-alias"
+                keyPassword System.getenv("LM_KEY_PASSWORD") ?: System.getenv("LM_STORE_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            shrinkResources false
+            if (signingConfigs.release.storeFile != null && signingConfigs.release.storeFile.exists()) {
+                signingConfig signingConfigs.release
+            }
+        }
+        debug {
+            if (signingConfigs.release.storeFile != null && signingConfigs.release.storeFile.exists()) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    lint {
+        abortOnError false
+    }
+}
+
+dependencies {
+}

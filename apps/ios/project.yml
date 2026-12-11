@@ -1,0 +1,33 @@
+name: LegendMod
+options:
+  bundleIdPrefix: ml.legendmod
+  deploymentTarget:
+    iOS: "15.0"
+  xcodeVersion: "15.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
+    ENABLE_BITCODE: "NO"
+targets:
+  LegendMod:
+    type: application
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources:
+      - path: LegendMod/Sources
+      - path: LegendMod/Assets.xcassets
+      - path: LegendMod/Resources/extension
+        type: folder
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ml.legendmod.ios
+        PRODUCT_NAME: LegendMod
+        MARKETING_VERSION: "3.3.0"
+        CURRENT_PROJECT_VERSION: "10"
+        INFOPLIST_FILE: LegendMod/Info.plist
+        CODE_SIGN_ENTITLEMENTS: LegendMod/LegendMod.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: "NO"
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: "NO"

@@ -16,23 +16,5 @@
     "id": "Tidak diizinkan oleh realm: keluar dan bergabung sebagai tamu. Masuk lagi untuk bermain dengan akunmu.",
     "ja": "realm に認証されませんでした：ログアウトしてゲストとして参加しました。アカウントでプレイするにはもう一度ログインしてください。",
     "it": "Non autorizzato dal realm: disconnesso ed entrato come ospite. Accedi di nuovo per giocare con il tuo account."
-  },
-  "pkg.realm11.badRequest": {
-    "en": "The server refused the login (bad request): logged out and joined as guest. Log in again to play with your account.",
-    "el": "Ο server απέρριψε τη σύνδεση (bad request): έγινε αποσύνδεση και μπήκες ως επισκέπτης. Συνδέσου ξανά για να παίξεις με τον λογαριασμό σου.",
-    "es": "El servidor rechazó el inicio de sesión (bad request): se cerró la sesión y entraste como invitado. Inicia sesión de nuevo para jugar con tu cuenta.",
-    "bg": "Сървърът отказа входа (bad request): излезе от акаунта и влезе като гост. Влез отново, за да играеш с акаунта си.",
-    "fr": "Le serveur a refusé la connexion (bad request) : déconnecté et rejoint en invité. Reconnecte-toi pour jouer avec ton compte.",
-    "ar": "رفض الخادم تسجيل الدخول (bad request): تم تسجيل الخروج والانضمام كضيف. سجّل الدخول مرة أخرى للعب بحسابك.",
-    "zh": "伺服器拒絕了登入（bad request）：已登出並以訪客身分加入。重新登入即可使用你的帳號遊玩。",
-    "ru": "Сервер отклонил вход (bad request): выполнен выход, вход как гость. Войди снова, чтобы играть со своим аккаунтом.",
-    "de": "Der Server hat die Anmeldung abgelehnt (bad request): abgemeldet und als Gast beigetreten. Melde dich erneut an, um mit deinem Konto zu spielen.",
-    "tr": "Sunucu girişi reddetti (bad request): çıkış yapıldı ve misafir olarak katıldın. Hesabınla oynamak için tekrar giriş yap.",
-    "pl": "Serwer odrzucił logowanie (bad request): wylogowano i dołączono jako gość. Zaloguj się ponownie, aby grać na swoim koncie.",
-    "nl": "De server heeft de login geweigerd (bad request): uitgelogd en als gast meegedaan. Log opnieuw in om met je account te spelen.",
-    "pt": "O servidor recusou o login (bad request): sessão encerrada e entrou como convidado. Entre de novo para jogar com sua conta.",
-    "id": "Server menolak login (bad request): keluar dan bergabung sebagai tamu. Masuk lagi untuk bermain dengan akunmu.",
-    "ja": "サーバーがログインを拒否しました（bad request）：ログアウトしてゲストとして参加しました。アカウントでプレイするにはもう一度ログインしてください。",
-    "it": "Il server ha rifiutato l'accesso (bad request): disconnesso ed entrato come ospite. Accedi di nuovo per giocare con il tuo account."
   }
 }

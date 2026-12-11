@@ -132,8 +132,17 @@
             }
             if (!sameSpawnOwner())
                 return;
-            if (window.lmMbPlayers)
+            if (window.legendmod) {
+                window.legendmod._lmPartialDeathLife = undefined;
+                window.legendmod._lmGameStatsSeen = null;
+            }
+            if (typeof window.lmClearElDeathEffects === 'function')
+                window.lmClearElDeathEffects();
+            if (window.lmMbPlayers) {
                 window.lmMbPlayers.setMainHeld(false, 'spawn'); // Re-enable main client cell updates
+                if (typeof window.lmMbPlayers.settleP1Focus === 'function')
+                    window.lmMbPlayers.settleP1Focus();
+            }
             if (!sameSpawnOwner())
                 return;
             app.sendPlayerSpawn();
@@ -159,6 +168,8 @@
                     return;
                 colorDone = true;
                 app._lmSpawnTries = 0;
+                if (typeof app.sendPlayerUpdate === 'function')
+                    app.sendPlayerUpdate();
                 if (!ogarcopythelb.skinURL)
                     app.clearOwnCustomSkin(ogarcopythelb.nick, ogario.playerColor);
                 if (!sameSpawnOwner())
@@ -238,6 +249,7 @@
         onPlayerDeath() {
             /* Cancels a pending onPlayerSpawn() retry and pending spawn effect from this life. */
             this._lmSpawnGen = (this._lmSpawnGen || 0) + 1;
+            this._lmMetaSentKey = null;
             this._lmSpawnEntryOwner = null;
             this._lmSpawnTries = 0;
             var _drDeath = (typeof drawRender !== 'undefined' && drawRender) || (typeof window !== 'undefined' && window.drawRender);
@@ -326,6 +338,8 @@
             var _lmSteerOn = !!(_lmSteer && lmMbAlive(_lmSteer));
             this._lmLifeStartAt = 0;
             ogario.play = false;
+            if (this._lmMmView)
+                this._lmMmView.at = 0;
             ogario.playerColor = null;
             ogario.foodIsHidden = false;
             ogario.playerMass = 0;
@@ -343,6 +357,32 @@
             /* the merge timer and the cell timer stop with the life (mergetimer.js, anti.js) */
             if (window._lmHooks)
                 window._lmHooks.emit('lifeEnded', { conn: window.legendmod });
+            /* #186 MB-R06: retire follow views bound to P1's ended life immediately on confirmed death. */
+            if (typeof legendmod !== 'undefined' && legendmod && typeof legendmod._lmFollowRetire === 'function') {
+                legendmod._lmFollowRetire('p1:' + (+legendmod._lmLife || 0));
+            }
+            /* P1 view eligibility follows its death, not the focus-switch preference. */
+            if (typeof lmDeathScope === 'function' && lmDeathScope(0) === 'unit') {
+                legendmod._lmPartialDeathLife = +legendmod._lmLife || 0;
+                // Flush main client's cells (spectator=0 or undefined) so its dead viewport stops
+                /* Its pellets and viruses go too (as the spawn flush in onPlay): left in LM.food /
+                 * LM.viruses without an index entry, the server's later remove records could not
+                 * find them (ghosts for good) and a pellet sent again was there twice.
+                 * The socket stays open and the server still counts the other cells as ours: it
+                 * sends them later as plain updates, without colour or name, so what they were
+                 * added with is kept in the connection's cell identities (updateCells _lmIdMem,
+                 * kept current while dropped by _lmCellIdentityScan). Expanding Land keeps them
+                 * anyway; on agar.io (same record format) they start here. */
+                /* The world reset's scope 'main-only' (world-session.js) applies that identity keep
+                 * rule, keeps the units' cells, pellets, viruses and fading removed cells, and drops
+                 * an empty entry (null hole) with the main connection's cells (it threw here and the
+                 * switch to the living unit stopped half way). */
+                legendmod._lmWorldReset('main-only', 'main death beside a living unit');
+                // Flag to suppress main client adding spectator cells
+                if (window.lmMbPlayers)
+                    window.lmMbPlayers.setMainHeld(true, 'main death, unit lives');
+                legendmod._lmMultiCellsSeenAt = Date.now();
+            }
             // Auto-switch to surviving multibox spect if any (only when "Auto-switch focus after death" is on)
             /* also with it off while you already steer a living unit (lmMbSteersLiving: a background
              * death of the main player): that unit keeps the focus and the dead main viewport is
@@ -368,26 +408,9 @@
                         else
                             lmMbFocusLater(_lmMbU[_i]);
                         console.log('[MB] Main player died, auto-switched to spect ' + window.multiboxPlayerEnabled);
-                        // Flush main client's cells (spectator=0 or undefined) so its dead viewport stops
-                        /* Its pellets and viruses go too (as the spawn flush in onPlay): left in LM.food /
-                         * LM.viruses without an index entry, the server's later remove records could not
-                         * find them (ghosts for good) and a pellet sent again was there twice.
-                         * The socket stays open and the server still counts the other cells as ours: it
-                         * sends them later as plain updates, without colour or name, so what they were
-                         * added with is kept in the connection's cell identities (updateCells _lmIdMem,
-                         * kept current while dropped by _lmCellIdentityScan). Expanding Land keeps them
-                         * anyway; on agar.io (same record format) they start here. */
-                        /* The world reset's scope 'main-only' (world-session.js) applies that identity keep
-                         * rule, keeps the units' cells, pellets, viruses and fading removed cells, and drops
-                         * an empty entry (null hole) with the main connection's cells (it threw here and the
-                         * switch to the living unit stopped half way). */
-                        legendmod._lmWorldReset('main-only', 'main death beside a living unit');
-                        // Flag to suppress main client adding spectator cells
-                        if (window.lmMbPlayers)
-                            window.lmMbPlayers.setMainHeld(true, 'main death, unit lives');
-                        legendmod._lmMultiCellsSeenAt = Date.now();
-                        if (typeof defaultmapsettings !== 'undefined' && defaultmapsettings.autoResp === true &&
-                            defaultmapsettings.mbAutoRespawn === true && !window._lmReplayQuiet &&
+                        if ((typeof lmEffectiveAutoRespawn === 'function' ? lmEffectiveAutoRespawn() :
+                            (typeof defaultmapsettings !== 'undefined' && defaultmapsettings.autoResp === true && defaultmapsettings.mbAutoRespawn === true)) &&
+                            !window._lmReplayQuiet &&
                             typeof this.autoResp === 'function') {
                             this.autoResp();
                         }

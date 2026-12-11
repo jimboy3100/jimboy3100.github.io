@@ -1166,12 +1166,11 @@
             }
             /* Reason 12 (bad request) for a logged-in player (owner report 2026-12-07: the toast "User
              * disconnected. Bad request" came while the menu stayed logged in, and the reconnect sent the same
-             * login again): a quiet logout with one toast, then the reconnect below joins as a guest. A guest
-             * keeps the plain reconnect. */
+             * login again): quiet logout only (packet-dispatcher already showed the disconnect toast), then
+             * the reconnect below joins as a guest. A guest keeps the plain reconnect. */
             if (serverReason === 12 && (this.accessToken || (window.legendmod && (window.legendmod.accessTokenSent || window.legendmod.loginConfirmed)))) {
                 console.warn("[Master] The server refused the login (reason 12, bad request): logging out, joining as guest");
                 this._lmRefusedLogout();
-                if (typeof toastr !== "undefined") toastr.warning(_lmMTag('server') + _lmMT("pkg.realm11.badRequest", "The server refused the login (bad request): logged out and joined as guest. Log in again to play with your account."));
             }
             var dropToken = serverReason === 14 || serverReason === 15;
             console.log("[Master] Unexpected disconnect; reconnecting");

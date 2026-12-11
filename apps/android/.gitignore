@@ -1,0 +1,17 @@
+# Signing keys & local machine config — NEVER commit these to git
+signing.keystore
+signing-key-info.txt
+legendmod-android/signing.properties
+legendmod-android/local.properties
+
+# Android Studio / Gradle local build & cache outputs
+legendmod-android/.gradle/
+legendmod-android/build/
+legendmod-android/app/build/
+legendmod-android/.idea/
+*.iml
+
+# Large binaries & local unpacked APKs — keep locally, publish release APKs to LMexpress/mobileApp/
+*.aab
+*.apk
+twa-build/

@@ -78,6 +78,7 @@ struct ClientRecord {
     spfx: String,
     meta_packet: Option<Bytes>,
     pos_packet: Option<Bytes>,
+    last_meta_req: Option<Instant>,
     rate: RateBucket,
 }
 
@@ -222,6 +223,7 @@ impl RelayState {
                 spfx: String::new(),
                 meta_packet: None,
                 pos_packet: None,
+                last_meta_req: None,
                 rate: RateBucket::new(Instant::now()),
             },
         );
@@ -399,8 +401,12 @@ impl RelayState {
                     }
                 }
                 1 => {
-                    if let Some(c) = g.clients.get_mut(&pid) {
+                    let tx_ack = g.clients.get_mut(&pid).map(|c| {
                         c.alive = true;
+                        c.tx.clone()
+                    });
+                    if let Some(tx) = tx_ack {
+                        outgoing.push((tx, Message::Binary(Bytes::from_static(&[1u8]))));
                     }
                 }
                 2 => {
@@ -540,6 +546,7 @@ impl RelayState {
                             return;
                         };
                         c.meta_packet = Some(pkt.clone());
+                        c.last_meta_req = None;
                         let mut spfx_upd = None;
                         if c.nick != parsed_nick {
                             c.nick = parsed_nick;
@@ -571,18 +578,32 @@ impl RelayState {
                     let mut buf = BytesMut::from(data);
                     buf[1..5].copy_from_slice(&pid.to_le_bytes());
                     let pkt = buf.freeze();
-                    let room_info = {
+                    let (room_info, meta_nudge) = {
                         let Some(c) = g.clients.get_mut(&pid) else {
                             return;
                         };
                         c.alive = true;
                         c.pos_packet = Some(pkt.clone());
-                        if c.joined {
+                        let nudge = if c.meta_packet.is_none()
+                            && c.last_meta_req
+                                .map(|t| now.duration_since(t) >= Duration::from_secs(2))
+                                .unwrap_or(true)
+                        {
+                            c.last_meta_req = Some(now);
+                            Some(c.tx.clone())
+                        } else {
+                            None
+                        };
+                        let rm = if c.joined {
                             Some(c.room.clone())
                         } else {
                             None
-                        }
+                        };
+                        (rm, nudge)
                     };
+                    if let Some(tx) = meta_nudge {
+                        outgoing.push((tx, Message::Binary(Bytes::from_static(&[1u8]))));
+                    }
                     if let Some(room) = room_info {
                         Self::collect_room_peers(&g, &room, Some(pid), Message::Binary(pkt), &mut outgoing);
                     }
@@ -793,26 +814,31 @@ impl RelayState {
                     }
                 }
                 47 => {
-                    // Clan-room agile tactical/admin UI commands (#182 command migration):
-                    // Client sends [47][u8 cmd_type (1..=7)][u8 payload_len][UTF-8 payload]
-                    // cmd_type 1..=5: max 64 bytes; cmd_type 6|7 (moderator notices): up to 255 bytes
-                    // carrying "<region>\t<adminKey>" verified against LM_MODERATION_KEY and stripped before broadcast.
+                    // Clan-room agile tactical/admin/invite UI commands (#182 command migration):
+                    // Client sends [47][u8 cmd_type (1..=12)][u8 payload_len][UTF-8 payload]
+                    // cmd_type 1..=5, 8 (tag): max 64 bytes; cmd_type 9..=12 (invites): max 255 bytes;
+                    // cmd_type 6|7 (moderator notices): up to 255 bytes carrying "<region>\t<adminKey>"
+                    // verified against LM_MODERATION_KEY and stripped before broadcast.
                     if data.len() < 3 {
                         return;
                     }
                     let cmd_type = data[1];
-                    if !(1..=7).contains(&cmd_type) {
+                    if !(1..=12).contains(&cmd_type) {
                         return;
                     }
                     let plen = data[2] as usize;
-                    let max_plen = if cmd_type >= 6 { 255 } else { MAX_SPFX_BYTES };
+                    let max_plen = if (6..=7).contains(&cmd_type) || (9..=12).contains(&cmd_type) {
+                        255
+                    } else {
+                        MAX_SPFX_BYTES
+                    };
                     if plen > max_plen || data.len() != 3 + plen {
                         return;
                     }
                     let Ok(raw_payload) = std::str::from_utf8(&data[3..]) else {
                         return;
                     };
-                    let out_payload: &str = if cmd_type >= 6 {
+                    let out_payload: &str = if cmd_type == 6 || cmd_type == 7 {
                         let Some(expected_hash) = self.admin_key_hash else {
                             return;
                         };
@@ -837,7 +863,7 @@ impl RelayState {
                         raw_payload
                     };
                     if let Some(c) = g.clients.get(&pid) {
-                        if c.joined && !c.room.is_empty() {
+                        if c.joined && (!c.room.0.is_empty() || !c.room.1.is_empty()) {
                             let pkt =
                                 build_opcode47(pid, c.delta_pid, cmd_type, &c.nick, out_payload);
                             Self::collect_room_peers(
@@ -942,7 +968,7 @@ impl RelayState {
             }
         }
 
-        let (cur_spfx, cur_dpid, cur_nick) = {
+        let (cur_spfx, cur_dpid, cur_nick, cur_meta, cur_alive_pos, cur_extras) = {
             let Some(c) = g.clients.get_mut(&pid) else {
                 return;
             };
@@ -954,39 +980,51 @@ impl RelayState {
                 c.quadrant = None;
                 c.spfx.clear();
             }
-            (c.spfx.clone(), c.delta_pid, c.nick.clone())
+            let pos = if c.alive { c.pos_packet.clone() } else { None };
+            (
+                c.spfx.clone(),
+                c.delta_pid,
+                c.nick.clone(),
+                c.meta_packet.clone(),
+                pos,
+                build_rich_opcode16(c, false),
+            )
         };
 
         let server_key = new_room.0.clone();
         let entering_server = !server_key.is_empty() && (!was_joined || old_room.0 != server_key);
 
-        let snapshot_peers: Vec<(Bytes, Option<Bytes>, Option<Bytes>)> = {
+        let (snapshot_peers, existing_peer_txs): (
+            Vec<(Bytes, Option<Bytes>, Option<Bytes>)>,
+            Vec<mpsc::Sender<Message>>,
+        ) = {
             let set = g.rooms.entry(new_room).or_default();
             let mut snaps = Vec::new();
+            let mut peer_txs = Vec::with_capacity(set.len());
             for &peer_id in set.iter() {
                 if peer_id == pid {
                     continue;
                 }
-                if snaps.len() >= MAX_ROOM_SNAPSHOT_PEERS {
-                    break;
-                }
                 if let Some(peer) = g.clients.get(&peer_id) {
-                    if let Some(meta) = &peer.meta_packet {
-                        let pos = if peer.alive {
-                            peer.pos_packet.clone()
-                        } else {
-                            None
-                        };
-                        let extras = build_rich_opcode16(peer, false);
-                        snaps.push((meta.clone(), pos, extras));
-                    } else if let Some(extras) = build_rich_opcode16(peer, false) {
-                        // Peers in Delta-primary extras mode still have valid quadrants/pSkin/clientID to share
-                        snaps.push((extras, None, None));
+                    peer_txs.push(peer.tx.clone());
+                    if snaps.len() < MAX_ROOM_SNAPSHOT_PEERS {
+                        if let Some(meta) = &peer.meta_packet {
+                            let pos = if peer.alive {
+                                peer.pos_packet.clone()
+                            } else {
+                                None
+                            };
+                            let extras = build_rich_opcode16(peer, false);
+                            snaps.push((meta.clone(), pos, extras));
+                        } else if let Some(extras) = build_rich_opcode16(peer, false) {
+                            // Peers in Delta-primary extras mode still have valid quadrants/pSkin/clientID to share
+                            snaps.push((extras, None, None));
+                        }
                     }
                 }
             }
             set.insert(pid);
-            snaps
+            (snaps, peer_txs)
         };
 
         for (first, second, third) in snapshot_peers {
@@ -996,6 +1034,22 @@ impl RelayState {
             }
             if let Some(quad) = third {
                 outgoing.push((self_tx.clone(), Message::Binary(quad)));
+            }
+        }
+
+        if !existing_peer_txs.is_empty()
+            && (cur_meta.is_some() || cur_alive_pos.is_some() || cur_extras.is_some())
+        {
+            for peer_tx in existing_peer_txs {
+                if let Some(ref m) = cur_meta {
+                    outgoing.push((peer_tx.clone(), Message::Binary(m.clone())));
+                }
+                if let Some(ref p) = cur_alive_pos {
+                    outgoing.push((peer_tx.clone(), Message::Binary(p.clone())));
+                }
+                if let Some(ref q) = cur_extras {
+                    outgoing.push((peer_tx, Message::Binary(q.clone())));
+                }
             }
         }
 
@@ -1034,7 +1088,7 @@ impl RelayState {
                     &server_key,
                     Some(pid),
                     Message::Binary(announce),
-                    &mut outgoing,
+                    outgoing,
                 );
             }
         }
@@ -1161,7 +1215,8 @@ fn build_opcode47(
     payload: &str,
 ) -> Bytes {
     let nick_bytes = clamp_utf8_len(nick, MAX_SPFX_BYTES);
-    let payload_bytes = clamp_utf8_len(payload, MAX_SPFX_BYTES);
+    let max_payload = if (9..=12).contains(&cmd_type) { 255 } else { MAX_SPFX_BYTES };
+    let payload_bytes = clamp_utf8_len(payload, max_payload);
     let mut b = BytesMut::with_capacity(12 + nick_bytes.len() + payload_bytes.len());
     b.put_u8(47);
     b.put_u32_le(pid);
@@ -1982,13 +2037,16 @@ mod tests {
             .unwrap();
         tokio::time::sleep(Duration::from_millis(30)).await;
 
-        // Invalid cmd_type (0 or 8), bad length, control bytes, or unauthenticated/wrong-key cmd 6|7 are dropped
+        // Invalid cmd_type (0 or 13), bad length, oversized tag (8 > 64B), control bytes, or unauthenticated/wrong-key cmd 6|7 are dropped
         a.send(Message::Binary(vec![47u8, 0u8, 0u8].into()))
             .await
             .unwrap();
-        a.send(Message::Binary(vec![47u8, 8u8, 0u8].into()))
+        a.send(Message::Binary(vec![47u8, 13u8, 0u8].into()))
             .await
             .unwrap();
+        let mut oversized_tag = vec![47u8, 8u8, 65u8];
+        oversized_tag.extend_from_slice(&[b'T'; 65]);
+        a.send(Message::Binary(oversized_tag.into())).await.unwrap();
         a.send(Message::Binary(vec![47u8, 1u8, 2u8, b'a'].into()))
             .await
             .unwrap();
@@ -2030,6 +2088,25 @@ mod tests {
         assert!(a_res.is_err(), "sender A must not receive its own op47");
         let ot_res = tokio::time::timeout(Duration::from_millis(60), other_tag.next()).await;
         assert!(ot_res.is_err(), "TAG2 must not receive TAG1 op47");
+
+        // Structured invitation commands 8..=12 (tag <=64B, url/yut/discord/srv <=255B) broadcast in-room without admin key
+        let invite_url = format!("https://example.com/{}", "a".repeat(80));
+        let mut inv9 = vec![47u8, 9u8, invite_url.len() as u8];
+        inv9.extend_from_slice(invite_url.as_bytes());
+        a.send(Message::Binary(inv9.into())).await.unwrap();
+        let b_inv9 = read_bin(&mut b).await;
+        assert_eq!(b_inv9[0], 47);
+        assert_eq!(b_inv9[9], 9);
+        let inlen = b_inv9[10] as usize;
+        let iplen = b_inv9[11 + inlen] as usize;
+        assert_eq!(&b_inv9[12 + inlen..12 + inlen + iplen], invite_url.as_bytes());
+
+        let mut inv8 = vec![47u8, 8u8, 4u8];
+        inv8.extend_from_slice(b"ALLY");
+        a.send(Message::Binary(inv8.into())).await.unwrap();
+        let b_inv8 = read_bin(&mut b).await;
+        assert_eq!(b_inv8[0], 47);
+        assert_eq!(b_inv8[9], 8);
     }
 
     #[tokio::test]
@@ -2044,5 +2121,113 @@ mod tests {
         let extra = connect_async(&url).await;
         assert!(extra.is_err(), "17th same-IP connection should be rejected");
         assert!(state.health().rejected_per_ip >= 1);
+    }
+
+    #[tokio::test]
+    async fn issue187_spawn_before_after_connect_spectator_and_room_switch_sync() {
+        let (addr, _state) = spawn_test_server().await;
+        let url = format!("ws://{addr}/team-ws");
+
+        // Player A and Spectator B connect BEFORE A spawns
+        let (mut player, _) = connect_async(&url).await.unwrap();
+        let p_f0 = read_bin(&mut player).await;
+        let p_pid = u32::from_le_bytes([p_f0[1], p_f0[2], p_f0[3], p_f0[4]]);
+        assert_eq!(read_bin(&mut player).await, vec![1]);
+
+        let (mut spec, _) = connect_async(&url).await.unwrap();
+        let s_f0 = read_bin(&mut spec).await;
+        let s_pid = u32::from_le_bytes([s_f0[1], s_f0[2], s_f0[3], s_f0[4]]);
+        assert_ne!(p_pid, s_pid);
+        assert_eq!(read_bin(&mut spec).await, vec![1]);
+
+        player
+            .send(Message::Binary(build_write9("srv187", "TAG").into()))
+            .await
+            .unwrap();
+        spec.send(Message::Binary(build_write9("srv187", "TAG").into()))
+            .await
+            .unwrap();
+        spec.send(Message::Binary(vec![3u8].into())).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(25)).await;
+
+        // Player spawns AFTER connecting -> sends opcode 1 and must receive opcode [1] ack requesting op 20
+        player.send(Message::Binary(vec![1u8].into())).await.unwrap();
+        let ack = read_bin(&mut player).await;
+        assert_eq!(ack, vec![1u8], "relay must answer incoming spawn opcode 1 with [1] metadata request");
+
+        // Player sends op 20 then op 30 -> Spectator immediately receives 20 then 30 stamped with p_pid
+        player
+            .send(Message::Binary(build_op20(0, "Hero").into()))
+            .await
+            .unwrap();
+        player
+            .send(Message::Binary(build_op30(0, 1200, -800, 60).into()))
+            .await
+            .unwrap();
+
+        let s20 = read_bin(&mut spec).await;
+        assert_eq!(s20[0], 20);
+        assert_eq!(u32::from_le_bytes([s20[1], s20[2], s20[3], s20[4]]), p_pid);
+        let s30 = read_bin(&mut spec).await;
+        assert_eq!(s30[0], 30);
+        assert_eq!(u32::from_le_bytes([s30[1], s30[2], s30[3], s30[4]]), p_pid);
+        assert_eq!(u32::from_le_bytes([s30[13], s30[14], s30[15], s30[16]]), 60);
+
+        // Late spectator C joins AFTER A already spawned -> receives snapshot (op 20 + alive op 30) and never spawns itself
+        let (mut late, _) = connect_async(&url).await.unwrap();
+        let _ = read_bin(&mut late).await;
+        assert_eq!(read_bin(&mut late).await, vec![1]);
+        late.send(Message::Binary(build_write9("srv187", "TAG").into()))
+            .await
+            .unwrap();
+        late.send(Message::Binary(vec![3u8].into())).await.unwrap();
+        let l20 = read_bin(&mut late).await;
+        assert_eq!(l20[0], 20);
+        assert_eq!(u32::from_le_bytes([l20[1], l20[2], l20[3], l20[4]]), p_pid);
+        let l30 = read_bin(&mut late).await;
+        assert_eq!(l30[0], 30);
+        assert_eq!(u32::from_le_bytes([l30[13], l30[14], l30[15], l30[16]]), 60);
+
+        // Same-nick second player gets an independent PID in the same room
+        let (mut dupe, _) = connect_async(&url).await.unwrap();
+        let d_f0 = read_bin(&mut dupe).await;
+        let d_pid = u32::from_le_bytes([d_f0[1], d_f0[2], d_f0[3], d_f0[4]]);
+        assert_ne!(d_pid, p_pid);
+        assert_eq!(read_bin(&mut dupe).await, vec![1]);
+        dupe.send(Message::Binary(build_write9("srv187", "TAG").into()))
+            .await
+            .unwrap();
+        let _ = read_bin(&mut dupe).await; // p's 20
+        let _ = read_bin(&mut dupe).await; // p's 30
+        dupe.send(Message::Binary(vec![1u8].into())).await.unwrap();
+        assert_eq!(read_bin(&mut dupe).await, vec![1u8]);
+        dupe.send(Message::Binary(build_op20(0, "Hero").into()))
+            .await
+            .unwrap();
+        let s_d20 = read_bin(&mut spec).await;
+        assert_eq!(s_d20[0], 20);
+        assert_eq!(u32::from_le_bytes([s_d20[1], s_d20[2], s_d20[3], s_d20[4]]), d_pid);
+        let p_d20 = read_bin(&mut player).await;
+        assert_eq!(p_d20[0], 20);
+
+        // Player dies (op 2) then respawns (op 1) -> late joiner sees cleared pos while dead; respawn triggers fresh [1] ack
+        player.send(Message::Binary(vec![2u8].into())).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let (mut mid_spec, _) = connect_async(&url).await.unwrap();
+        let _ = read_bin(&mut mid_spec).await;
+        assert_eq!(read_bin(&mut mid_spec).await, vec![1]);
+        mid_spec
+            .send(Message::Binary(build_write9("srv187", "TAG").into()))
+            .await
+            .unwrap();
+        let m20_1 = read_bin(&mut mid_spec).await;
+        assert_eq!(m20_1[0], 20);
+        let m20_2 = read_bin(&mut mid_spec).await;
+        assert_eq!(m20_2[0], 20);
+        let m_no_pos = tokio::time::timeout(Duration::from_millis(60), mid_spec.next()).await;
+        assert!(m_no_pos.is_err(), "dead player must not emit cached alive position to late joiner");
+
+        player.send(Message::Binary(vec![1u8].into())).await.unwrap();
+        assert_eq!(read_bin(&mut player).await, vec![1u8]);
     }
 }

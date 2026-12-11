@@ -93,6 +93,54 @@
     "it": "App Android (APK)"
   },
   "site.lmmobile.iosApp": {
-    "en": "Download iOS App"
+    "en": "Install iOS App"
+  },
+  "site.lmmobile.appsTitle": {
+    "en": "Legend Mod Mobile Apps"
+  },
+  "site.lmmobile.appsSubtitle": {
+    "en": "Install Legend Mod on iPhone, iPad, or Android with built-in Agar.io extension support and touch controls."
+  },
+  "site.lmmobile.iosTitle": {
+    "en": "iOS App (iPhone & iPad)"
+  },
+  "site.lmmobile.iosDesc": {
+    "en": "Native Safari WKWebView app with built-in Legend Mod, LMmobile touch controls, Taptic Engine haptics, and Agar.io / Expanding Land support."
+  },
+  "site.lmmobile.iosAltStore": {
+    "en": "Install with AltStore"
+  },
+  "site.lmmobile.iosSideStore": {
+    "en": "Install with SideStore"
+  },
+  "site.lmmobile.iosIpa": {
+    "en": "Download IPA"
+  },
+  "site.lmmobile.iosStep1": {
+    "en": "1. On iPhone or iPad, install AltStore or SideStore (or use Sideloadly on Windows/Mac)."
+  },
+  "site.lmmobile.iosStep2": {
+    "en": "2. Tap Install with AltStore or Install with SideStore above, or add this source URL:"
+  },
+  "site.lmmobile.iosStep3": {
+    "en": "3. Or download LegendMod-iOS.ipa directly and open it in AltStore, SideStore, or Sideloadly."
+  },
+  "site.lmmobile.androidTitle": {
+    "en": "Android App (APK)"
+  },
+  "site.lmmobile.androidDesc": {
+    "en": "Native Android WebView browser with built-in Legend Mod extension, LMmobile touch controls, haptics, and game shortcuts."
+  },
+  "site.lmmobile.androidStep1": {
+    "en": "1. Tap Android App (APK) above to download LegendMod-Android.apk."
+  },
+  "site.lmmobile.androidStep2": {
+    "en": "2. Open the downloaded APK and allow installs from your browser if Android asks."
+  },
+  "site.lmmobile.androidStep3": {
+    "en": "3. Open Legend Mod to launch Agar.io with Legend Mod built in."
+  },
+  "site.lmmobile.mobileGuideLink": {
+    "en": "Mobile Guide"
   }
 }

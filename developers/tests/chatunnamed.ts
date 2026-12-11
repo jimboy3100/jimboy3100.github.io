@@ -1861,22 +1861,31 @@ const msgText = (html: string): string | null => {
         nToasts.length === 1 && nToasts[0].indexOf('Player A&amp;B&lt;i&gt; invites') > 0, nToasts[0]);
     /* the admin's reconnect and a team mate's [DosAttack] put the nick into the text with replace(): a nick with
      * "$&" or "$$" was read as a replacement pattern ("$&x$$" was shown as "\u0001amp;x$") */
-    const handle = (nObj.LM as { chat: { handleCommand(c: string, n: string, el: null, trusted: boolean): void } }).chat.handleCommand;
+    const handle = (nObj.LM as { chat: { handleCommand(c: string, n: string, el: null, trusted: boolean): void; receiveAgileCommand(cmd: number, nick: string, p?: string): void } }).chat.handleCommand;
+    const recvAgile = (nObj.LM as { chat: { receiveAgileCommand(cmd: number, nick: string, p?: string): void } }).chat.receiveAgileCommand;
     nToasts.length = 0;
     handle('https://agar.io/sip=151.80.91.73:1511', '$&x$$', null, true);
+    const legacyAdminIgnored = nToasts.length === 0;
     handle('[DosAttack]100,200[/DosAttack]', '$&x$$', null, true);
-    check('reconnect and [DosAttack] toasts: a nick with $& or $$ is shown as it is',
-        nToasts.length === 2 && nToasts.every((h) => h.indexOf('<b>$&amp;x$$</b>') !== -1), JSON.stringify(nToasts));
+    recvAgile(6, '$&x$$', 'EU-London');
+    check('R03 admin reconnect + [DosAttack]: unauthenticated legacy sip reconnect ignored, Agile op 47 and [DosAttack] escape $&/$$ nick',
+        legacyAdminIgnored && nToasts.length === 2 && nToasts.every((h) => h.indexOf('<b>$&amp;x$$</b>') !== -1), JSON.stringify(nToasts));
     nToasts.length = 0;
     handle('[tag]EVIL[/tag]', 'Stranger', null, false);
     handle('[url]https://example.com[/url]', 'Stranger', null, false);
     handle('[yut]https://youtu.be/dQw4w9WgXcQ[/yut]', 'Stranger', null, false);
     handle('[discord]https://discord.gg/test[/discord]', 'Stranger', null, false);
+    handle('[srv]agar.io/?sip=wss://x.y:1[/srv]', 'Stranger', null, false);
     handle('[url]unclosed', 'Teammate', null, true);
+    handle('[srv]agar.io/?sip=wss://x.y:1', 'Teammate', null, true);
+    handle('prose [url]https://example.com[/url]', 'Teammate', null, true);
+    nObj.MSGCOMMANDS = 'prose [srv]agar.io/?sip=wss://x.y:1[/srv]';
+    (nObj.LM as { chat: { parseServerCommand(): unknown } }).chat.parseServerCommand();
     const blockedUntrusted = nToasts.length === 0;
     handle('[tag]ALLY[/tag]', 'Teammate', null, true);
-    const allowedTrustedTag = nToasts.length === 1 && nToasts[0].indexOf('ALLY') !== -1;
-    check('#182 chat-embeds trust boundary: untrusted/unclosed [tag]/[url]/[yut]/[discord] blocked, trusted [tag] allowed',
+    handle('[srv]agar.io/?sip=wss://x.y:1[/srv]', 'Teammate', null, true);
+    const allowedTrustedTag = nToasts.length === 2 && nToasts[0]!.indexOf('ALLY') !== -1 && nToasts[1]!.indexOf('Teammate') !== -1;
+    check('#182 R05 chat-embeds trust boundary: untrusted/unclosed [tag]/[url]/[yut]/[discord]/[srv] blocked, trusted closed [tag]/[srv] allowed',
         blockedUntrusted && allowedTrustedTag, JSON.stringify(nToasts));
 }
 /* #182 opcode 47 command migration: chat-commands (1..5) and admin disconnect2min/disconnectnow (6..7) dispatch exclusively via sendAgileCommand;
@@ -1894,7 +1903,7 @@ const msgText = (html: string): string | null => {
     let rejoinClicks = 0;
     let agileConnected = true;
     const cObj: Record<string, unknown> = {
-        console, String, Array, Number, Object, DataView, ArrayBuffer, Uint8Array, TextEncoder, TextDecoder,
+        console, String, Array, Number, Object, DataView, ArrayBuffer, Uint8Array, TextEncoder, TextDecoder, URL, Date, Math, RegExp, decodeURIComponent, encodeURIComponent,
         setTimeout: () => 1, clearTimeout() { },
         lmT: (k: string) => k,
         _lmxT: (k: string) => k,
@@ -1921,7 +1930,8 @@ const msgText = (html: string): string | null => {
         },
         toastr: {
             info: (m: string) => { toastsCmd.push({ type: 'info', html: m }); return { css: () => ({}), find: () => ({ click: () => { }, attr: () => { } }) }; },
-            warning: (m: string) => { toastsCmd.push({ type: 'warn', html: m }); return { css: () => ({}), find: () => ({ click: () => { }, attr: () => { } }) }; }
+            warning: (m: string) => { toastsCmd.push({ type: 'warn', html: m }); return { css: () => ({}), find: () => ({ click: () => { }, attr: () => { } }) }; },
+            success: (m: string) => { toastsCmd.push({ type: 'success', html: m }); return { css: () => ({}), find: () => ({ click: () => { }, attr: () => { } }) }; }
         },
         ogarioWS: {
             sendAltCmdNow: (buf: ArrayBuffer) => {
@@ -1942,6 +1952,7 @@ const msgText = (html: string): string | null => {
     }, {});
     const cctx = vm.createContext(cObj);
     vm.runInContext(
+        mainAst.symbol('getParameterByName') + '\nwindow.getParameterByName = getParameterByName;\n' +
         'application.socket = ogarioWS;\n' +
         'application.sendAgileCommand = ({' + mainAst.symbol('application/sendAgileCommand') + '}).sendAgileCommand;',
         cctx
@@ -1950,7 +1961,17 @@ const msgText = (html: string): string | null => {
         vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', f), 'utf8'), cctx);
     }
 
-    const msgCmd = cObj.LM as { chat: { sendCommand(c: string, o?: string): void; msgcommand(n: number): void; receiveAgileCommand(c: number, n: string, p?: string): void }; admin: { disconnect2min(): void; disconnectnow(): void; banAdminKey?: (f?: boolean) => string } };
+    const msgCmd = cObj.LM as {
+        chat: {
+            sendCommand(c: string, o?: string): void;
+            sendInvite(t: string, p: string): boolean;
+            parseInvite(raw: string): { tag: string; payload: string } | null;
+            isLegacyProtocolMessage(raw: string): boolean;
+            msgcommand(n: number): void;
+            receiveAgileCommand(c: number, n: string, p?: string): void;
+        };
+        admin: { disconnect2min(): void; disconnectnow(): void; banAdminKey?: (f?: boolean) => string };
+    };
     for (const n of [1, 2, 3, 4, 6]) msgCmd.chat.msgcommand(n);
     msgCmd.admin.disconnect2min();
     msgCmd.admin.disconnectnow();
@@ -1994,12 +2015,176 @@ const msgText = (html: string): string | null => {
     msgCmd.chat.receiveAgileCommand(7, 'AdminA', 'RU-Russia');
     const consentToastsOk = toastsCmd.length === 6 &&
         toastsCmd[4]!.html.indexOf('data-lm-rejoin="2min"') !== -1 &&
+        toastsCmd[4]!.html.indexOf('data-lm-rejoin-cd="120"') !== -1 &&
         toastsCmd[5]!.html.indexOf('data-lm-rejoin="now"') !== -1 &&
         rejoinClicks === 0;
 
-    check('#182 op 47 commands (chat-commands + admin + chat-embeds): all 7 outgoing senders use Agile op 47 cleanly, server admin key framing, non-mutating Hello, unavailable warning, zero chat/KeyEvent leaks',
-        sentTypes === '1,2,3,4,5,6,7' && adminPayloads === 'EU-London,RU-Russia' && adminAuthPayloadsOk && unavailWarned && surrOk && helloNonMutating && team5HudOk && consentToastsOk,
-        JSON.stringify({ sentTypes, adminPayloads, adminAuthPayloadsOk, unavailWarned, surrOk, helloNonMutating, team5HudOk, consentToastsOk, legacyChat101, keySimCount }));
+    /* #182 disconnect2min countdown & consent behavior vs disconnectnow immediate reconnect */
+    const cdIntervals = new Map<number, () => void>();
+    let cdNextId = 1;
+    const mkBtnMock = () => {
+        const handlers: Array<() => void> = [];
+        return {
+            click: (fn?: () => void) => { if (fn) handlers.push(fn); else handlers.slice().forEach((f) => f()); },
+            attr: () => ({}),
+            text: () => ''
+        };
+    };
+    const cdToasts: Array<{ rejoin: ReturnType<typeof mkBtnMock>; norejoin: ReturnType<typeof mkBtnMock>; cdAttr: string; cdText: string }> = [];
+    (cObj.window as Record<string, unknown>).setInterval = (fn: () => void) => { const id = cdNextId++; cdIntervals.set(id, fn); return id; };
+    (cObj.window as Record<string, unknown>).clearInterval = (id: number) => { cdIntervals.delete(id); };
+    (cObj as Record<string, unknown>).setInterval = (cObj.window as Record<string, unknown>).setInterval;
+    (cObj as Record<string, unknown>).clearInterval = (cObj.window as Record<string, unknown>).clearInterval;
+    ((cObj.toastr as Record<string, unknown>).warning as unknown) = (m: string) => {
+        toastsCmd.push({ type: 'warn', html: m });
+        const rec = { rejoin: mkBtnMock(), norejoin: mkBtnMock(), cdAttr: '120', cdText: '2:00' };
+        if (m.indexOf('btn-lm-rejoin') !== -1) cdToasts.push(rec);
+        return {
+            css: () => ({
+                find: (sel: string) => sel === '.btn-lm-rejoin' ? rec.rejoin
+                    : sel === '.btn-lm-norejoin' || sel.indexOf('.btn-lm-norejoin') !== -1 ? rec.norejoin
+                        : sel === '.lm-rejoin-cd' ? { text: (v: string) => { rec.cdText = v; }, attr: (_a: string, v: string) => { rec.cdAttr = v; } }
+                            : { click: () => { }, attr: () => { } }
+            })
+        };
+    };
+    rejoinClicks = 0;
+    msgCmd.chat.receiveAgileCommand(6, 'AdminA', 'EU-London');
+    const rec2Min = cdToasts[cdToasts.length - 1]!;
+    const tickAll = () => { cdIntervals.forEach((f) => f()); };
+    tickAll(); /* 119s without click -> must NOT auto-reconnect */
+    const cdTickedNoAuto = rec2Min.cdAttr === '119' && rec2Min.cdText === '1:59' && rejoinClicks === 0;
+    rec2Min.rejoin.click(); /* accepted while 119s remain -> scheduled, not immediate */
+    const cdAcceptedWaits = rejoinClicks === 0;
+    for (let s = 0; s < 119; s++) tickAll();
+    const cdExecutedAtZero = rejoinClicks === 1 && cdIntervals.size === 0;
+    /* Cancel on .btn-lm-norejoin aborts countdown cleanly even if accepted earlier */
+    msgCmd.chat.receiveAgileCommand(6, 'AdminA', 'EU-London');
+    const rec2Cancel = cdToasts[cdToasts.length - 1]!;
+    rec2Cancel.rejoin.click();
+    rec2Cancel.norejoin.click();
+    for (let s = 0; s < 120; s++) tickAll();
+    const cdCancelWorks = rejoinClicks === 1 && cdIntervals.size === 0;
+    /* Immediate reconnect (cmd 7) runs right on Accept */
+    msgCmd.chat.receiveAgileCommand(7, 'AdminA', 'RU-Russia');
+    cdToasts[cdToasts.length - 1]!.rejoin.click();
+    const nowImmediateOk = rejoinClicks === 2 && consentToastsOk && cdTickedNoAuto && cdAcceptedWaits && cdExecutedAtZero && cdCancelWorks;
+
+    /* R01 Invite migration (8..12) + Delta compatibility policy + Agile/Delta dedup */
+    let hasDeltaPeers = false;
+    const legacyInvitesSent: string[] = [];
+    (cObj.ogarioWS as Record<string, unknown>).hasLegacyDeltaPeers = () => hasDeltaPeers;
+    (cObj.application as Record<string, unknown>).sendChatMessage = (_t: number, m: string) => { legacyInvitesSent.push(m); return true; };
+    agileOut.length = 0;
+    const invAgileOnlyOk = msgCmd.chat.sendInvite('tag', 'ALLY') &&
+        msgCmd.chat.sendInvite('url', 'https://example.com/a') &&
+        msgCmd.chat.sendInvite('yut', 'https://youtu.be/dQw4w9WgXcQ') &&
+        msgCmd.chat.sendInvite('discord', 'https://discord.gg/abc123') &&
+        msgCmd.chat.sendInvite('srv', 'agar.io/?sip=wss://x.y:1') &&
+        agileOut.map((x) => x.cmd).join(',') === '8,9,10,11,12' &&
+        legacyInvitesSent.length === 0;
+    hasDeltaPeers = true;
+    agileOut.length = 0;
+    legacyInvitesSent.length = 0;
+    const invMixedOk = msgCmd.chat.sendInvite('url', 'https://example.com/b') &&
+        msgCmd.chat.sendInvite('srv', 'agar.io/?sip=wss://x.y:2') &&
+        agileOut.map((x) => x.cmd).join(',') === '9,12' &&
+        legacyInvitesSent.length === 1 && legacyInvitesSent[0] === '[url]https://example.com/b[/url]';
+    const toastBeforeInv = toastsCmd.length;
+    msgCmd.chat.receiveAgileCommand(8, 'Ally', 'DEDUPTAG');
+    msgCmd.chat.receiveAgileCommand(9, 'Ally', 'https://example.com/dedup');
+    msgCmd.chat.receiveAgileCommand(10, 'Ally', 'https://youtu.be/dQw4w9WgXcQ');
+    msgCmd.chat.receiveAgileCommand(11, 'Ally', 'https://discord.gg/abc123');
+    msgCmd.chat.receiveAgileCommand(12, 'Ally', 'agar.io/?sip=wss://x.y:1');
+    const invRecvCount = toastsCmd.length - toastBeforeInv;
+    msgCmd.chat.receiveAgileCommand(8, 'Ally', 'DEDUPTAG'); /* same window duplicate suppressed */
+    const invDedupOk = invRecvCount === 5 && toastsCmd.length - toastBeforeInv === 5;
+    const protoHelperOk = msgCmd.chat.isLegacyProtocolMessage('[tag]ALLY[/tag]') &&
+        msgCmd.chat.isLegacyProtocolMessage('[DosAttack]1,2[/DosAttack]') &&
+        !msgCmd.chat.isLegacyProtocolMessage('[img]https://example.com/a.png[/img]') &&
+        !msgCmd.chat.isLegacyProtocolMessage('[yt]dQw4w9WgXcQ[/yt]') &&
+        !msgCmd.chat.isLegacyProtocolMessage('hello world');
+
+    check('#182 op 47 commands + R01 invites (chat-commands + admin + chat-embeds): all 12 commands/invites route cleanly over Agile op 47, Delta compat only when legacy peers exist, server admin key framing, disconnect2min 120s countdown vs disconnectnow immediate, non-mutating Hello, unavailable warning, zero chat/KeyEvent leaks',
+        sentTypes === '1,2,3,4,5,6,7' && adminPayloads === 'EU-London,RU-Russia' && adminAuthPayloadsOk && unavailWarned && surrOk && helloNonMutating && team5HudOk && nowImmediateOk && invAgileOnlyOk && invMixedOk && invDedupOk && protoHelperOk,
+        JSON.stringify({ sentTypes, adminPayloads, adminAuthPayloadsOk, unavailWarned, surrOk, helloNonMutating, team5HudOk, nowImmediateOk, consentToastsOk, cdTickedNoAuto, cdAcceptedWaits, cdExecutedAtZero, cdCancelWorks, legacyChat101, keySimCount, invAgileOnlyOk, invMixedOk, invDedupOk, protoHelperOk }));
+
+    /* R01 enterChatMessage routes structured invites via sendInvite instead of chat 99 / AgarTool */
+    const ecmSrc = mainAst.members('enterChatMessage');
+    let invBoxVal = '[tag]ALLY[/tag]';
+    let inv99Calls = 0, invAtCalls = 0;
+    const invRouted: Array<[string, string]> = [];
+    let sendInvRet = true;
+    const invStateCtx: Record<string, unknown> = {
+        console, Date, Math, String, Number,
+        $: (sel: string) => sel === '#message-box' ? { is: () => true, hide() { } }
+            : sel === '#message' ? { val: (v?: string) => v !== undefined ? (invBoxVal = v) : invBoxVal, blur() { } }
+                : { val: () => '' },
+        toastr: { warning() { } },
+        _lmG1tag: (_a: unknown, t: string) => t,
+        _lmElTeamChat: () => false,
+        legendmod: { _connectSeq: 1, sendMessage: () => { inv99Calls++; return true; }, isSocketOpen: () => true },
+        LM: {
+            isLegendWorld: false, integrity: false, serverType: 'agar',
+            chat: {
+                parseInvite: msgCmd.chat.parseInvite,
+                sendInvite: (t: string, p: string) => { invRouted.push([t, p]); return sendInvRet; }
+            }
+        },
+        LMAgarTool: { sendChat: () => { invAtCalls++; return true; }, status: () => ({ ready: true, room: 'r' }) },
+        application: {
+            lastMessageSentTime: 0, lmLegendChatTooSoon: () => false, _lmRelayOpen: () => true, socket: {},
+            buildChat99View: () => ({}), sendChatMessage: () => { inv99Calls++; return true; }, _lmSendTranslated: () => null
+        }
+    };
+    invStateCtx.window = invStateCtx;
+    vm.createContext(invStateCtx);
+    vm.runInContext('(application.enterChatMessage = function ' + ecmSrc.replace(/^enterChatMessage/, '') + '); application.enterChatMessage();', invStateCtx);
+    const invClearedOk = invBoxVal === '' && invRouted.length === 1 && invRouted[0]![0] === 'tag' && invRouted[0]![1] === 'ALLY' && inv99Calls === 0 && invAtCalls === 0;
+    invBoxVal = '[url]https://example.com/z[/url]';
+    sendInvRet = false;
+    vm.runInContext('application.enterChatMessage();', invStateCtx);
+    const invKeptOnFail = invBoxVal === '[url]https://example.com/z[/url]' && invRouted.length === 2;
+    check('R01 enterChatMessage: structured invites route through LM.chat.sendInvite without public chat 99 / AgarTool fan-out and preserve input on failure',
+        invClearedOk && invKeptOnFail, JSON.stringify({ invClearedOk, invKeptOnFail, invBoxVal, invRouted, inv99Calls, invAtCalls }));
+}
+
+/* R02 ordinary chat transmission accuracy: sendChatMessage checks sendBuffer() boolean return and _lmRelayOpen honors canSendChat() */
+{
+    const scmSrc = mainAst.members('sendChatMessage');
+    const roSrc = mainAst.members('_lmRelayOpen');
+    let canChat = false, sendBufRet = true;
+    const scmCtx: Record<string, unknown> = {
+        console, Date, Math, DataView, ArrayBuffer,
+        LM: { isLegendWorld: false, teamChat: false },
+        _lmElTeamChat: () => false,
+        legendmod: { isSocketOpen: () => false },
+        ogarcopythelb: { nick: 'Sender' },
+        profiles: [],
+        getActiveSpect: () => null,
+        toastr: { warning() { } },
+        _lmG1tag: (_a: unknown, t: string) => t,
+        application: {
+            lastMessageSentTime: 0,
+            playerID: 7,
+            socket: { readyState: 1, OPEN: 1, isFake: true, canSendChat: () => canChat },
+            createView: (n: number) => new DataView(new ArrayBuffer(n)),
+            sendBuffer: () => sendBufRet,
+            _lmSendTranslated: () => null,
+            lmLegendChatTooSoon: () => false
+        }
+    };
+    scmCtx.window = scmCtx;
+    vm.createContext(scmCtx);
+    vm.runInContext('application._lmRelayOpen = function ' + roSrc.replace(/^_lmRelayOpen/, '') + '; application.sendChatMessage = function ' + scmSrc.replace(/^sendChatMessage/, '') + ';', scmCtx);
+    const scmApp = scmCtx.application as { lastMessageSentTime: number; sendChatMessage(t: number, m: string): boolean };
+    const blockedByCanChat = scmApp.sendChatMessage(101, 'hello') === false && scmApp.lastMessageSentTime === 0;
+    canChat = true; sendBufRet = false;
+    const blockedBySendBuf = scmApp.sendChatMessage(101, 'hello') === false && scmApp.lastMessageSentTime === 0;
+    sendBufRet = true;
+    const sentWhenDelivered = scmApp.sendChatMessage(101, 'hello') === true && scmApp.lastMessageSentTime > 0;
+    check('R02 sendChatMessage & _lmRelayOpen: false transmission prevents cooldown activation and returns false until sendBuffer delivers',
+        blockedByCanChat && blockedBySendBuf && sentWhenDelivered, JSON.stringify({ blockedByCanChat, blockedBySendBuf, sentWhenDelivered }));
 }
 
 /* #184 / #182 LM-SNEZ-TIMEOUT: stalled /lm-ws presence and search/lookup sockets time out cleanly, reconnect reconciles moderation state */
@@ -2913,10 +3098,11 @@ unnamedLeaderboard();
 /* The team command menu (right-click: Attack, Fight, Run, gui-context-chat.js openContextMenu, the real code)
  * opens in a live game, never in Practice or a replay: their points are on no teammate's server. */
 {
-    const opened = (session: string): number => {
+    const openMenuSyms = mainAst.symbol('captureContextOwner') + '\n' + mainAst.symbol('contextOwnerCurrent') + '\n' + mainAst.symbol('openContextMenu');
+    const opened = (session: string, hotkeys: Record<string, unknown> = {}): number => {
         let shown = 0;
         const ctx = vm.createContext({
-            window: { hotkeys: {}, canvasElem: { addEventListener() { } } },
+            window: { hotkeys, canvasElem: { addEventListener() { } } },
             legendmod: { play: true, gameMode: ':ffa', integrity: false, cursorX: 10, cursorY: 20 },
             $: () => ({ length: 0 }),
             menuLeft: { isOpen: () => false, hide() { }, show() { shown++; } },
@@ -2924,12 +3110,49 @@ unnamedLeaderboard();
             hideContextMenu() { },
             lmSessionType: () => session
         });
-        vm.runInContext(mainAst.symbol('openContextMenu') + '\nopenContextMenu({ preventDefault() { }, pageX: 1, pageY: 2 });', ctx);
+        vm.runInContext(openMenuSyms + '\nopenContextMenu({ preventDefault() { }, pageX: 1, pageY: 2 });', ctx);
         return shown;
     };
     const live = opened('live'), practice = opened('practice'), replay = opened('replay');
-    check('team command menu (Attack, Fight, Run): opens in a live game, not in Practice or a replay',
-        live === 1 && practice === 0 && replay === 0, JSON.stringify({ live, practice, replay }));
+    const leftBound = opened('live', { 'MOUSE LEFT': 'KeyW' });
+    /* R04 input isolation: clicking inside .context-menu-default / .context-menu-blue must not fire MOUSE LEFT hotkey */
+    const ihSrc = fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'input', 'input-handlers.js'), 'utf8');
+    let menuHotkeyFired = 0;
+    const ihCtx: Record<string, unknown> = {
+        console, Object, Number, String, Math, isFinite, parseFloat, performance: { now: () => 10000 },
+        setTimeout: () => 0, document: { hidden: false, addEventListener() { }, activeElement: null, getElementById: () => null },
+        addEventListener() { }, removeEventListener() { }, location: { pathname: '/' }, requestAnimationFrame: () => 0, screen: { height: 1000 },
+        keyBlind: {}, defaultSettings: {}, ogario: {},
+        $: () => ({ is: () => false, hide() { }, length: 0 }),
+        defaultmapsettings: { stickyCell: false },
+        drawRender: { LMB: false, RMB: false, resizeCanvas() { } },
+        LM: { _lmSpecClickAt() { } },
+        hotkeys: { 'MOUSE LEFT': 'hk-split' },
+        hotkeysCommand: { 'hk-split': { keyDown() { menuHotkeyFired++; }, keyUp() { } } },
+        hotkeysSetup: { inputClassName: 'custom-key-in', getPressedKey: () => '', mouseKey: (w: number) => (w === 1 ? 'MOUSE LEFT' : '') },
+        application: { protocolMode: true, showMenu() { } },
+        legendmod: { play: true, isSocketOpen: () => true, _lmSpecClickAt() { } }
+    };
+    ihCtx.window = ihCtx;
+    vm.createContext(ihCtx);
+    vm.runInContext(ihSrc, ihCtx);
+    (ihCtx.window as { _lmInitInputHandlers(): void })._lmInitInputHandlers();
+    (ihCtx.window as { onmousedown(e: unknown): void }).onmousedown({
+        which: 1, button: 0, preventDefault() { },
+        target: { tagName: 'SPAN', closest: (s: string) => s.indexOf('.context-menu-default') !== -1 ? {} : null }
+    });
+    (ihCtx.window as { onmousedown(e: unknown): void }).onmousedown({
+        which: 1, button: 0, preventDefault() { },
+        target: { tagName: 'SPAN', closest: (s: string) => s.indexOf('.context-menu-blue') !== -1 ? {} : null }
+    });
+    const menuBlocked = menuHotkeyFired === 0;
+    (ihCtx.window as { onmousedown(e: unknown): void }).onmousedown({
+        which: 1, button: 0, preventDefault() { },
+        target: { tagName: 'CANVAS', closest: () => null }
+    });
+    check('R04 team command menu (Attack, Fight, Run): opens in a live game even when MOUSE LEFT is bound, blocks Practice/Replay, and menu clicks isolate MOUSE LEFT hotkeys',
+        live === 1 && leftBound === 1 && practice === 0 && replay === 0 && menuBlocked && menuHotkeyFired === 1,
+        JSON.stringify({ live, leftBound, practice, replay, menuBlocked, menuHotkeyFired }));
     /* #146 RA-13-06: delayed show and menu item actions (leftClickAttack/Fight/Run) revalidate live
      * session type and connection ownership at execution time across mode/socket switches */
     const gcSrc = fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'ui', 'gui-context-chat.js'), 'utf8');
@@ -2942,13 +3165,15 @@ unnamedLeaderboard();
         const gcWin: { hotkeys: Record<string, unknown>; canvasElem: { addEventListener(): void }; _lmContextMenuX: number; _lmContextMenuY: number } =
             { hotkeys: {}, canvasElem: { addEventListener() { } }, _lmContextMenuX: 0, _lmContextMenuY: 0 };
         const gcLm = { play: true, gameMode: ':ffa', integrity: false, cursorX: 10, cursorY: 20, mapOffsetX: 5, mapOffsetY: -5, _connectSeq: 1, _lmLife: 1, vnr: 0, socket: sock1 };
+        const appGc = {
+            lastSentClanTag: 'TEAM1',
+            sendTeamWave: (x?: number, y?: number) => { sentCmds.push(['wave', 4, x, y]); },
+            sendTeamPing: (type: number, x?: number, y?: number) => { sentCmds.push(['ping', type, x, y]); }
+        };
         const gcCtx = vm.createContext({
             window: gcWin,
             legendmod: gcLm,
-            application: {
-                sendTeamWave: (x?: number, y?: number) => { sentCmds.push(['wave', 4, x, y]); },
-                sendTeamPing: (type: number, x?: number, y?: number) => { sentCmds.push(['ping', type, x, y]); }
-            },
+            application: appGc,
             $: () => ({ length: 0 }),
             menuLeft: { isOpen: () => false, hide() { }, show() { shownLate++; } },
             setTimeout: (f: () => void) => { const id = ++nextTid; timersCtx.set(id, f); return id; },
@@ -2992,6 +3217,19 @@ unnamedLeaderboard();
     runAtk();
     const blockedCancelled = shownLate === 2 && sentCmds.length === 0 && hiddenCount === 4;
 
+    /* #181 Clan-room / game-mode switch between menu open and selection blocks stale dispatch */
+    runOpen({ preventDefault() { }, pageX: 1, pageY: 2 });
+    flushTimers(); // shown (shownLate === 3)
+    appGc.lastSentClanTag = 'TEAM2';
+    runAtk();
+    appGc.lastSentClanTag = 'TEAM1';
+    runOpen({ preventDefault() { }, pageX: 1, pageY: 2 });
+    flushTimers(); // shown (shownLate === 4)
+    gcLm.gameMode = ':teams';
+    runAtk();
+    gcLm.gameMode = ':ffa';
+    const blockedClanOrMode = shownLate === 4 && sentCmds.length === 0 && hiddenCount === 6;
+
     /* Valid open -> Attack -> single-use consumption blocks un-reopened Fight -> reopen for Fight, Run, Wave & Help/Virus + MOUSE RIGHT precedence (AG-02) */
     runOpen({ preventDefault() { }, pageX: 1, pageY: 2 });
     flushTimers();
@@ -3020,9 +3258,9 @@ unnamedLeaderboard();
     flushTimers();
     runWave(); // MOUSE RIGHT bound -> menu did NOT open, so blocked!
     const expectedCmds = '[["ping",9,10,20],["ping",10,30,40],["ping",11,30,40],["wave",4,50,60],["ping",5,50,60],["ping",8,50,60]]';
-    check('#146 RA-13-06 + TAC-F05 + AG-02: team commander context menu supports Wave/Attack/Fight/Run/pings, single-use owner, MOUSE RIGHT precedence, and rejects stale actions',
-        blockedPractice && blockedReconnect && blockedRespawn && blockedCancelled && shownLate === 8 && JSON.stringify(sentCmds) === expectedCmds,
-        JSON.stringify({ blockedPractice, blockedReconnect, blockedRespawn, blockedCancelled, sentCmds, shownLate, hiddenCount }));
+    check('#146 RA-13-06 + TAC-F05 + AG-02 + #181: team commander context menu supports Wave/Attack/Fight/Run/pings, single-use owner, MOUSE RIGHT precedence, and rejects stale actions across practice/reconnect/respawn/clan/mode',
+        blockedPractice && blockedReconnect && blockedRespawn && blockedCancelled && blockedClanOrMode && shownLate === 10 && JSON.stringify(sentCmds) === expectedCmds,
+        JSON.stringify({ blockedPractice, blockedReconnect, blockedRespawn, blockedCancelled, blockedClanOrMode, sentCmds, shownLate, hiddenCount }));
 }
 /* #181 TAC-F06: trusted control-only [DosAttack] suppresses ordinary chat messageSound without silencing normal chat */
 {
@@ -3055,9 +3293,114 @@ unnamedLeaderboard();
         check('#181 TAC-F06: legacy [DosAttack] skips messageSound only for trusted exact control-only lines',
             silentTrusted && playsNormalMention && playsWhitespaceBad && playsUntrusted,
             JSON.stringify({ silentTrusted, playsNormalMention, playsWhitespaceBad, playsUntrusted }));
+
+        /* R07 with LM.chat loaded: legacy protocol lines never enter chatHistory/commandHistory or play sound while [img]/[yt]/normal chat stay intact */
+        const handledCmds: Array<[string, boolean]> = [];
+        const cuR7Win: Record<string, unknown> = {
+            _lmReplayQuiet: 0, _lmRpAt: -1, LMEvents: { _has: () => false }, chatLimit: 50,
+            LM: {}, URL, Date, RegExp, String, Number, Array, Object, decodeURIComponent, encodeURIComponent,
+            setTimeout: () => 1, clearTimeout() { },
+            Premadeletter123: 'S', Premadeletter39: 'T'
+        };
+        cuR7Win.window = cuR7Win;
+        cuR7Win.lmWinGet = (k: string) => cuR7Win[k];
+        cuR7Win.lmWinSet = (k: string, v: unknown) => { cuR7Win[k] = v; };
+        const cuR7Ctx = vm.createContext({
+            window: cuR7Win,
+            URL, Date, RegExp, String, Number, Array, Object, decodeURIComponent, encodeURIComponent,
+            setTimeout: () => 1, clearTimeout() { },
+            lmWinGet: (k: string) => cuR7Win[k],
+            lmWinSet: (k: string, v: unknown) => { cuR7Win[k] = v; },
+            Premadeletter123: 'S', Premadeletter39: 'T',
+            document: { getElementById: () => null, head: { appendChild() { } }, createElement: () => ({ id: '', textContent: '' }), hidden: false },
+            defaultmapsettings: { coloredNicks: false, showChatBox: false, hideChat: false, chatSounds: true, mentionNotify: false, chatShowId: false },
+            legendmod: { cellcolors: {} },
+            application: { teamPlayers: [] },
+            $: () => ({ val: () => '' }),
+            fancyCount2: (s: string) => s.length,
+            toastr: { info: () => ({ addClass() { } }), warning: () => ({ addClass() { } }), error: () => ({ addClass() { } }), success: () => ({ addClass() { } }) },
+            lmT: (k: string) => k,
+            _lmxT: (k: string) => k
+        });
+        vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'utils', 'html-escape.js'), 'utf8'), cuR7Ctx);
+        vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'i18n', 'i18n-bridge.js'), 'utf8'), cuR7Ctx);
+        vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'chat', 'chat-embeds.js'), 'utf8'), cuR7Ctx);
+        vm.runInContext('var LM = window.LM; LM.chat.handleCommand = function(c, _n, _el, t) { handledRef.push([String(c), !!t]); };', Object.assign(cuR7Ctx, { handledRef: handledCmds, soundR7: 0 }));
+        vm.runInContext('var objR7 = ({ ' + dcmMatch[0] + ' playerID: 42, chatHistory: [], commandHistory: [], escapeHTML: function(s){return String(s);}, parseMessage: function(s){return String(s);}, _lmChatText: function(s){return String(s);}, _lmChatRepeat: function(){return null;}, addChatUser: function(){}, messageSound: {}, playSound: function(){ soundR7++; } });', cuR7Ctx);
+        vm.runInContext(
+            'objR7.displayChatMessage("12:00", 101, 99, "Mate: [tag]ALLY[/tag]", null, null, true);' +
+            'objR7.displayChatMessage("12:00", 101, 99, "Mate: [srv]agar.io/?sip=wss://x.y:1[/srv]", null, null, true);' +
+            'objR7.displayChatMessage("12:00", 101, 99, "Mate: [img]https://example.com/a.png[/img]", null, null, false);' +
+            'objR7.displayChatMessage("12:00", 101, 99, "Mate: [yt]dQw4w9WgXcQ[/yt]", null, null, false);' +
+            'objR7.displayChatMessage("12:00", 101, 99, "Mate: hello world", null, null, false);',
+            cuR7Ctx
+        );
+        const r7State = cuR7Ctx as { objR7: { chatHistory: Array<{ message: string }>; commandHistory: unknown[] }; soundR7: number };
+        const r7SuppressedOk = r7State.objR7.chatHistory.length === 3 && r7State.objR7.commandHistory.length === 0 &&
+            r7State.soundR7 === 3 && handledCmds.length === 2 &&
+            r7State.objR7.chatHistory.map((h) => h.message).join('|') === '[img]https://example.com/a.png[/img]|[yt]dQw4w9WgXcQ[/yt]|hello world';
+        check('R07 displayChatMessage suppression: legacy protocol/invite lines bypass chatHistory/sound while [img]/[yt]/normal chat remain intact',
+            r7SuppressedOk, JSON.stringify({ histLen: r7State.objR7.chatHistory.length, soundR7: r7State.soundR7, handledCmds }));
     } else {
         check('#181 TAC-F06: displayChatMessage slice found', false, 'missing');
     }
+}
+
+/* R06 Delta compatibility add-on parser hardening (LmAddonForDelta.user.js) */
+{
+    const deltaSrc = fs.readFileSync(path.join(_root, 'ExampleScripts', 'LmAddonForDelta.user.js'), 'utf8').replace(/\r\n/g, '\n');
+    const iifeStart = deltaSrc.lastIndexOf('/*', deltaSrc.indexOf('[LM] Delta Chat Commands'));
+    const obsPos = deltaSrc.indexOf('__LM_DELTA_CHAT_OBS__', iifeStart);
+    const iifeEnd = deltaSrc.indexOf('})();', obsPos) + 5;
+    const dToasts: string[] = [];
+    let dTagVal = '';
+    const dCtx: Record<string, unknown> = {
+        console: { log() { }, warn() { } },
+        Date, Math, RegExp, URL, Array, String, Number, encodeURIComponent, Set, Map, Event,
+        setTimeout: () => 1, clearTimeout() { }, setInterval: () => 1, clearInterval() { },
+        addEventListener() { },
+        document: {
+            body: {},
+            querySelector: () => null,
+            querySelectorAll: () => [],
+            getElementById: (id: string) => id === 'clantag' ? { value: dTagVal } : null
+        },
+        MutationObserver: class { observe() { } disconnect() { } },
+        toastr: { info: (m: string) => dToasts.push(m), warning: (m: string) => dToasts.push(m), error: (m: string) => dToasts.push(m), success: (m: string) => dToasts.push(m) },
+        LOG_TAG: '[LM] ',
+        LM_IMG_EXTS: /\.(png|jpe?g|gif|webp|avif|bmp|ico|svg)(\?|#|$)/i,
+        lmEsc: (s: unknown) => String(s),
+        lmDeltaInput: (_d: unknown, k: string) => k === 'tag' ? { value: dTagVal } : null
+    };
+    dCtx.window = dCtx;
+    dCtx.win = dCtx;
+    vm.createContext(dCtx);
+    const exposedIife = deltaSrc.slice(iifeStart, iifeEnd).replace(
+        'if (!win.__LM_DELTA_CHAT_OBS__)',
+        'win.__testDeltaParse = LM_ParseChatCommand; if (!win.__LM_DELTA_CHAT_OBS__)'
+    );
+    vm.runInContext(exposedIife, dCtx);
+    const parseDelta = (dCtx as { __testDeltaParse(t: string, n: string, e: null, l: null): boolean }).__testDeltaParse;
+    dTagVal = '';
+    const noTagBlocksInvite = !parseDelta('[url]https://example.com[/url]', 'Ally', null, null) &&
+        !parseDelta('[tag]ALLY[/tag]', 'Ally', null, null) && dToasts.length === 0;
+    const imgAllowedWithoutTag = parseDelta('[img]https://example.com/a.png[/img]', 'Someone', null, null) && dToasts.length === 1;
+    dToasts.length = 0;
+    dTagVal = 'CLAN';
+    const spoofedBlocked = !parseDelta('[discord]https://evil.com/?discord.gg/abc[/discord]', 'Ally', null, null) &&
+        !parseDelta('[yut]https://evil.com/?v=dQw4w9WgXcQ[/yut]', 'Ally', null, null) &&
+        !parseDelta('[tag]' + 'X'.repeat(65) + '[/tag]', 'Ally', null, null) &&
+        !parseDelta('ignore [url]https://example.com[/url]', 'Ally', null, null) &&
+        !parseDelta('[url]https://example.com[/url] [tag]BAD[/tag]', 'Ally', null, null) &&
+        dToasts.length === 0;
+    const validAllowed = parseDelta('[discord]https://discord.gg/valid123[/discord]', 'Ally', null, null) &&
+        parseDelta('[yut]https://youtu.be/dQw4w9WgXcQ[/yut]', 'Ally', null, null) &&
+        parseDelta('[tag]ALLY[/tag]', 'Ally', null, null) &&
+        dToasts.length === 3 && dToasts[1]!.indexOf('https://www.youtube.com/embed/dQw4w9WgXcQ') !== -1;
+    const noToastrHook = !(dCtx.toastr as { __LM_CHATCMD_HOOKED__?: boolean }).__LM_CHATCMD_HOOKED__;
+    check('R06 LmAddonForDelta.user.js hardening: strict YouTube/Discord hosts, no [yut]->URL fallback, active tag gate for team invites, tag length bound, no toastr command hook',
+        noTagBlocksInvite && imgAllowedWithoutTag && spoofedBlocked && validAllowed && noToastrHook,
+        JSON.stringify({ noTagBlocksInvite, imgAllowedWithoutTag, spoofedBlocked, validAllowed, noToastrHook, dToastsLen: dToasts.length }));
 }
 
 async function a06ChatAndClipboardGuards(): Promise<void> {
