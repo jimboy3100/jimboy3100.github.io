@@ -837,8 +837,12 @@
         var right = 8, bottom = 8;
         if (r && r.width > 0 && r.height > 0) {
             right = Math.max(8, Math.round(vw - r.right));
-            /* above the minimap and its two button rows */
-            bottom = Math.max(8, Math.min(vh - 120, Math.round(vh - r.top + 76)));
+            /* just above its row (#scripting-hud, above the minimap; the toolbar is on the sector label's
+             * line, #199), or above the minimap when the row is not shown */
+            var row = document.getElementById('scripting-hud');
+            var rr = row && row.getClientRects().length ? row.getBoundingClientRect() : null;
+            var top = rr && rr.height > 0 ? Math.min(rr.top, r.top) : r.top;
+            bottom = Math.max(8, Math.min(vh - 120, Math.round(vh - top + 4)));
         }
         panel.style.right = right + 'px';
         panel.style.bottom = bottom + 'px';
@@ -911,7 +915,10 @@
             return panel;
         if (!document.body)
             return null;
-        var p = el('div', 'lm-mini-panel');
+        /* the menu's theme (theme/ui-kit.js: --lm-w-bg ..., .lm-w), as the toolbar's rows (#199) */
+        if (typeof window.lmUiKit === 'function')
+            window.lmUiKit();
+        var p = el('div', 'lm-mini-panel lm-w');
         p.id = 'lm-mini-panel';
         p.setAttribute('role', 'dialog');
         p.setAttribute('aria-modal', 'false');

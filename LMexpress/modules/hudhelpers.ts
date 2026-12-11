@@ -797,7 +797,9 @@
     function syncPipBtn(active: boolean) {
         if (typeof document === 'undefined') return;
         var btn = document.getElementById('lm-pip-btn');
-        if (btn) btn.classList.toggle('lm-pip-on', active);
+        if (!btn) return;
+        btn.classList.toggle('lm-pip-on', active);
+        if (typeof btn.setAttribute === 'function') btn.setAttribute('aria-pressed', String(active));
     }
     function releasePipState(cur: { video: PipVideo | null, stream: MediaStream, released?: boolean } | null) {
         if (!cur || cur.released) return;
@@ -886,7 +888,13 @@
         var b = document.createElement('button');
         b.type = 'button';
         b.id = 'lm-pip-btn';
-        b.textContent = '\ud83d\udcfa';
+        /* a direct toggle of the minimap toolbar (#199): its Font Awesome look and size, on the sector
+         * label's line just left of the label; the shortcut bar moves left of it (lm-mm-pip) */
+        b.setAttribute('aria-pressed', 'false');
+        var ic = document.createElement('i');
+        ic.className = 'fa fa-television';
+        ic.setAttribute('aria-hidden', 'true');
+        b.appendChild(ic);
         b.title = typeof window.lmT === 'function' ? window.lmT('modules.hudhelpers.pipToggle') : 'modules.hudhelpers.pipToggle';
         b.setAttribute('aria-label', b.title);
         var stopOnly = function (e: Event) { e.stopPropagation(); };
@@ -895,6 +903,7 @@
         b.addEventListener('touchstart', stopOnly, { passive: true });
         b.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); togglePiP(); });
         mm.appendChild(b);
+        mm.classList.add('lm-mm-pip');
     }
     function applyAura(act: { top1: boolean | null, pbPulse: boolean }) {
         if (typeof document === 'undefined') return;
@@ -938,11 +947,20 @@
             st.textContent =
                 '#leaderboard-hud.lm-top1-aura{box-shadow:0 0 18px rgba(255,215,0,.5),inset 0 0 8px rgba(255,215,0,.18);border:1px solid rgba(255,215,0,.75);}' +
                 '#leaderboard-hud.lm-pb-aura,#stats-hud.lm-pb-aura{box-shadow:0 0 22px rgba(1,217,204,.75);border:1px solid rgba(1,217,204,.9);transition:box-shadow .25s ease;}' +
-                '#lm-pip-btn{position:absolute;top:4px;right:4px;z-index:3;pointer-events:auto;width:22px;height:22px;padding:0;border-radius:4px;' +
+                /* #199: on the sector label's line, just left of the label (the toolbar's variables of
+                 * #minimap-hud: --lm-mm-band, --lm-mm-lbl from app-minimap.js, --lm-tb from ogario.v3.css);
+                 * it sat over the label in the top right corner before */
                 // i18n-ok: CSS
-                'border:1px solid rgba(255,255,255,.18);background:rgba(14,17,23,.65);color:#fff;font-size:11px;line-height:1;cursor:pointer;opacity:.5;transition:opacity .15s;}' +
-                '#lm-pip-btn:hover,#lm-pip-btn.lm-pip-on{opacity:1;}' +
-                '#lm-pip-btn.lm-pip-on{border-color:#01d9cc;box-shadow:0 0 8px rgba(1,217,204,.6);}';
+                '#lm-pip-btn{position:absolute;top:calc(var(--lm-mm-band,22px) - var(--lm-tb,22px));right:var(--lm-mm-lbl,calc(var(--lm-mm-band,22px) * 2 + 4px));' +
+                // i18n-ok: CSS
+                'z-index:3;pointer-events:auto;width:var(--lm-tb-w,26px);height:var(--lm-tb,22px);padding:0;border:0;border-radius:var(--lm-radius-s,4px);' +
+                // i18n-ok: CSS
+                'display:inline-flex;align-items:center;justify-content:center;background:transparent;color:inherit;font-size:calc(var(--lm-tb,22px) * .6);line-height:1;cursor:pointer;opacity:.7;touch-action:manipulation;transition:opacity .12s,background-color .12s;}' +
+                '#minimap-hud.lm-mm-circle>#lm-pip-btn{background:var(--lm-hud-bg,rgba(0,0,0,.4));}' +
+                '#lm-pip-btn:hover,#lm-pip-btn:focus-visible,#lm-pip-btn.lm-pip-on{opacity:1;outline:none;}' +
+                '#lm-pip-btn:hover{background-color:rgba(255,255,255,.12);}' +
+                '#lm-pip-btn.lm-pip-on{box-shadow:inset 0 -2px 0 var(--lm-hud-mc,#01d9cc);}' +
+                '#lm-pip-btn>i{pointer-events:none;}';
             document.head.appendChild(st);
         }
         mountPipBtn();

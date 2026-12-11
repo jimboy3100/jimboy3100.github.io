@@ -7239,7 +7239,9 @@ pending.push((async () => {
         const app = {
             _lmMmSpecPE() { }, _miniMapCircle: false, _lmMmDpr: () => 1, _lmMmFit: () => false, _lmMmK: 1, resetMiniMapSectors() { },
             miniMap: {}, miniMapCtx: gctx, miniMapSectors: {}, drawSelectedCell() { }, calculateMapSector: () => 'C3', _lmMmSectorsCurrent: () => true,
-            drawMiniMapSectors() { }, gameMode: ':ffa', pi2: 2 * Math.PI, teamPlayers: [], _lmTeamUnits: [], deathLocations: [], top5: []
+            drawMiniMapSectors() { }, gameMode: ':ffa', pi2: 2 * Math.PI, teamPlayers: [], _lmTeamUnits: [], deathLocations: [], top5: [],
+            /* the sector label's place (#199) */
+            ...new Function('return ({' + appAst.symbol('_lmMmSectorLabel') + '});')()
         };
         const D = new Function('LM', 'ogario', 'legendmod', 'application', 'defaultSettings', 'defaultmapsettings', 'document', 'drawRender', 'lmPlayerPoint', 'lmGhostListExpired', 'lmMiniMapTrail', 'lmMbMiniMapMarkers', 'lmMbSlotColor', 'LM_MINIMAP_TRAIL_MS', 'window', 'console', 'Date', 'return ({' + appAst.symbol('drawMiniMap') + '});');
         const dms2 = { showExtraMiniMapGuides: true, showMiniMapTrail: false };
@@ -7253,6 +7255,65 @@ pending.push((async () => {
         dm.drawMiniMap.call(app);
         const noScale = rects.length === 1 && rects[0].every((v) => Number.isFinite(v)) && rects[0][2] === 0 && rects[0][3] === 0;
         check('camera: the extra minimap guides box is the camera view at the dots\' scale on a non-square border (40 x 20 px around the player, not 40 x 40); no view scale draws no NaN', box === '80 40 40 20' && noScale && !errs.length, JSON.stringify({ box, noScale, errs: errs.map(String) }));
+        /* #199: the sector label is whole and the minimap toolbar never covers it. The placement rule
+         * (_lmMmSectorLabel) over every minimap width and grid, square and circle: the label inside the
+         * canvas (centred on the circle), the picture-in-picture button ending left of it with a gap and
+         * the bar left of that button; the real drawMiniMap draws the label there and writes the band and
+         * the label's room on #minimap-hud once (not per frame); the CSS places the bar, the button and
+         * the rows from those variables (the old top:4px;right:4px button and the -32 / -64 px rows are gone). */
+        {
+            const LF = new Function('return ({' + appAst.symbol('_lmMmSectorLabel') + '});')();
+            const bad = [];
+            for (let mw = 120; mw <= 400; mw += 2) {
+                const band = Math.round(20 * mw / 200), cw = (band - 6) * 0.7, tbw = Math.max(20, band) + 4;
+                for (let g = 2; g <= 10; g++) {
+                    const max = (1 + String(g).length) * cw;
+                    for (const circle of [false, true]) {
+                        for (const w of [2 * cw, max]) {
+                            const p = LF._lmMmSectorLabel(mw, w, max, circle);
+                            const pipLeft = mw - p.lbl - tbw, pipRight = mw - p.lbl, barRight = pipLeft - 1;
+                            const ok = p.x >= 0 && p.x + w <= mw && pipRight <= p.x - 3 && barRight < pipLeft && (!circle || Math.abs(p.x + w / 2 - mw / 2) <= 1);
+                            if (!ok && bad.length < 5)
+                                bad.push(JSON.stringify({ mw, g, circle, w, p }));
+                        }
+                    }
+                }
+            }
+            const props = {}, cls = {};
+            let sets = 0;
+            const hud = { style: { overflow: '', setProperty(k, v) { props[k] = v; sets++; } }, classList: { toggle(c, on) { cls[c] = on; } } };
+            const texts = [];
+            const lctx = new Proxy({}, {
+                get(t, k) {
+                    if (k === 'fillText')
+                        return (s, x, y) => { texts.push([s, x, y]); };
+                    if (k === 'measureText')
+                        return (s) => ({ width: s.length * 9 });
+                    return (typeof k === 'string' && k in t) ? t[k] : () => { };
+                },
+                set(t, k, v) { if (typeof k === 'string')
+                    t[k] = v; return true; }
+            });
+            const W2 = Object.assign({}, W, { arrowFB: null, _lmPings: null, play: false });
+            const app2 = Object.assign({}, app, { miniMapCtx: lctx, _lmMmLbl: undefined, _miniMapCircle: false }, LF);
+            const run = () => D(W2, W2, W2, app2, { miniMapWidth: 218, miniMapTop: 24, sectorsX: 5, sectorsY: 5 }, { showExtraMiniMapGuides: false, showMiniMapTrail: false }, { getElementById: (id) => id === 'minimap-hud' ? hud : null }, null, undefined, () => true, () => { }, () => true, () => '#fff', 500, { LM: null }, { error: (...a) => { errs.push(a); } }, { now: () => clk }).drawMiniMap.call(app2);
+            run();
+            run();
+            const sq = texts.filter((x) => x[0] === 'C3');
+            const square = sq.length === 2 && sq[0][1] === 194 && sq[0][2] === 24 && props['--lm-mm-band'] === '24px' && props['--lm-mm-lbl'] === '28px' && sets === 2 && cls['lm-mm-circle'] === undefined;
+            W2.isLegendWorld = true;
+            texts.length = 0;
+            run();
+            const circleOk = texts.length === 1 && texts[0][1] === 100 && props['--lm-mm-lbl'] === '122px' && cls['lm-mm-circle'] === true && hud.style.overflow === 'visible';
+            const css = rd('LMexpress/css/ogario.v3.css'), hh = rd('LMexpress/modules/hudhelpers.js');
+            const cssOk = css.indexOf('#shortcuts-hud.lm-shortcut-row{top:calc(var(--lm-mm-band,22px) - var(--lm-tb,22px));right:var(--lm-mm-lbl,') !== -1 &&
+                css.indexOf('#minimap-hud.lm-mm-pip>#shortcuts-hud.lm-shortcut-row{right:calc(var(--lm-mm-lbl,') !== -1 && css.indexOf('+ var(--lm-tb-w,26px) + 1px)}') !== -1 &&
+                css.indexOf('#minimap-hud>.lm-tb-sub.lm-shortcut-row{top:auto;bottom:calc(100% + 2px + max(0px,var(--lm-tb,22px) - var(--lm-mm-band,22px)))') !== -1 &&
+                css.indexOf('@media (pointer:coarse){#minimap-hud{--lm-tb:max(34px') !== -1 && !/lm-shortcut-row\{[^}]*top:-(32|36|64|72)px/.test(css) && !/\.lm-shortcut-row\{top:-/.test(css);
+            const pipOk = hh.indexOf("#lm-pip-btn{position:absolute;top:calc(var(--lm-mm-band,22px) - var(--lm-tb,22px));right:var(--lm-mm-lbl,") !== -1 &&
+                hh.indexOf('top:4px;right:4px') === -1 && hh.indexOf("mm.classList.add('lm-mm-pip')") !== -1;
+            check('#199 minimap toolbar: the sector label is whole and to the right of the picture-in-picture button and the bar at every minimap width and grid, square and circle (centred); drawMiniMap draws it there and writes --lm-mm-band / --lm-mm-lbl once; the CSS and the button use them', !bad.length && square && circleOk && cssOk && pipOk && !errs.length, JSON.stringify({ bad, square, circleOk, cssOk, pipOk, sq, props, sets, cls, errs: errs.map(String) }));
+        }
         /* the own minimap trail: a point every 500 ms; a clock set back an hour stopped the points for
          * an hour (now - last stayed negative). The same for a unit's trail (lmMbMiniMapTrailStep). */
         dms2.showExtraMiniMapGuides = false;

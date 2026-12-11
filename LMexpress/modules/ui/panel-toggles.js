@@ -13,7 +13,9 @@
  * Pattern: each panel has a global flag ("YES"/"NO"), a HUD selector, and
  * toggling one panel resets all others to "YES" (hidden).
  *
- * Exposes on LM.ui:  togglePanel(name), showPanel(name), hidePanel(name)
+ * One row is open at a time; an outside click or tap, Escape or a mode change closes it (#199).
+ *
+ * Exposes on LM.ui:  togglePanel(name), showPanel(name), hidePanel(name), closePanels()
  * Depends on: jQuery ($), LM namespace (_namespace.js)
  */
 (function () {
@@ -37,15 +39,22 @@
         scripting: { flag: 'setscriptingcom', sel: '#scripting-hud', btn: '#MiniScripts' }
     };
     var PANEL_NAMES = Object.keys(PANELS);
-    /** Show a panel (set flag = "NO", show element, sync trigger state). */
+    /** Show a panel (set flag = "NO", show element, sync trigger state): one row at a time, so the
+     * open one closes first (#199). */
     /** @param {string} name */
     function showPanel(name) {
         var p = PANELS[name];
         if (!p)
             return;
+        PANEL_NAMES.forEach(function (n) { if (n !== name && window[PANELS[n].flag] === 'NO')
+            hidePanel(n); });
+        /* the rows take the menu's theme (--lm-w-bg ...: theme/ui-kit.js) */
+        if (typeof window.lmUiKit === 'function')
+            window.lmUiKit();
         $(p.sel).show();
         $(p.btn).addClass('active').attr('aria-expanded', 'true');
         window[p.flag] = 'NO';
+        bindDismiss();
     }
     /** Hide a panel (set flag = "YES", hide element, sync trigger state). */
     /** @param {string} name */
@@ -59,6 +68,19 @@
         /* the Mini Scripts panel (#195) closes with its row; a recording in it goes on */
         if (name === 'scripting' && LM.ui && LM.ui.miniScripts)
             LM.ui.miniScripts.closeView();
+        /* a focused button of the row or its trigger gives the keys back to the game (Space must not
+         * press it again instead of splitting) */
+        if (typeof document !== 'undefined' && document.activeElement && typeof document.querySelector === 'function') {
+            var ae = document.activeElement;
+            var row = document.querySelector(p.sel), btn = document.querySelector(p.btn);
+            if ((row && row.contains(ae)) || ae === btn) {
+                try {
+                    ae.blur();
+                }
+                catch (e) { }
+            }
+        }
+        scheduleUnbind();
     }
     /**
      * Toggle a panel: hide all OTHER panels first, then toggle this one.
@@ -84,11 +106,143 @@
             hidePanel(name);
         }
     }
+    /* ---- dismissal (#199): an outside click or tap, Escape or a mode change closes the open row ----
+     * Bound only while a row is open (and for the swallow window after an outside close): nothing runs
+     * for the game's input otherwise. A click or tap on the game itself that closes a row is that row's
+     * only: it is stopped before the game's handlers (window.onmousedown, the phone joystick), so it
+     * never splits, feeds or moves; that press's mousedown / touchstart / click too (within SWALLOW_MS). */
+    var SWALLOW_MS = 500;
+    var INSIDE = '#minimap-hud > .lm-shortcut-row, #lm-mini-panel, #lm-pip-btn';
+    var dismissBound = false, swallowUntil = 0, unbindTimer = 0, eventsBound = false;
+    /** the open row's name, '' when none is open */
+    function openName() {
+        for (var i = 0; i < PANEL_NAMES.length; i++)
+            if (window[PANELS[PANEL_NAMES[i]].flag] === 'NO')
+                return PANEL_NAMES[i];
+        return '';
+    }
+    function closeAll() {
+        PANEL_NAMES.forEach(function (n) { if (window[PANELS[n].flag] === 'NO')
+            hidePanel(n); });
+    }
+    /** @param {EventTarget | null} t */
+    function asEl(t) {
+        return t && typeof t.closest === 'function' ? t : null;
+    }
+    /* the game's own surface: its canvases (not the minimap's) and the bare page */
+    /** @param {Element | null} t */
+    function gameSurface(t) {
+        if (!t)
+            return false;
+        if (t === document.body || t === document.documentElement)
+            return true;
+        return t.tagName === 'CANVAS' && !t.closest('#minimap-hud');
+    }
+    /** @param {Event} e */
+    function swallow(e) {
+        if (e.cancelable)
+            e.preventDefault();
+        e.stopImmediatePropagation();
+    }
+    /** @param {Event} e */
+    function onPointer(e) {
+        var t = asEl(e.target);
+        if (!openName()) {
+            /* the closing press's own mousedown / touchstart / click; a new press (pointerdown) or its
+             * click ends that */
+            if (e.type === 'pointerdown')
+                swallowUntil = 0;
+            else if (Date.now() < swallowUntil && gameSurface(t)) {
+                swallow(e);
+                if (e.type === 'click')
+                    swallowUntil = 0;
+            }
+            return;
+        }
+        if (e.type === 'click' || (t && t.closest(INSIDE)))
+            return;
+        var surface = gameSurface(t);
+        if (surface)
+            swallowUntil = Date.now() + SWALLOW_MS;
+        closeAll();
+        if (surface)
+            swallow(e);
+    }
+    /** @param {KeyboardEvent} e */
+    function onKey(e) {
+        if (!(e.key === 'Escape' || e.keyCode === 27))
+            return;
+        var name = openName();
+        if (!name)
+            return;
+        var t = asEl(e.target);
+        if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable))
+            return;
+        /* the Mini Scripts panel is closed first (its own Escape), then its row */
+        if (name === 'scripting' && LM.ui && LM.ui.miniScripts && LM.ui.miniScripts.current())
+            return;
+        var row = document.querySelector(PANELS[name].sel);
+        var ws = window.LMWinStack;
+        if (ws && typeof ws.escFor === 'function' && !ws.escFor(row, e))
+            return;
+        /* the menu takes its own Escape */
+        var ov = document.getElementById('overlays');
+        if (ov && ov.getClientRects().length)
+            return;
+        swallow(e);
+        closeAll();
+    }
+    function onModeChange() { if (openName())
+        closeAll(); }
+    var TYPES = ['pointerdown', 'mousedown', 'touchstart', 'click'];
+    function bindDismiss() {
+        if (unbindTimer) {
+            clearTimeout(unbindTimer);
+            unbindTimer = 0;
+        }
+        if (typeof window.addEventListener !== 'function' || typeof document === 'undefined')
+            return;
+        if (!dismissBound) {
+            dismissBound = true;
+            TYPES.forEach(function (ty) { window.addEventListener(ty, onPointer, { capture: true, passive: false }); });
+            window.addEventListener('keydown', onKey, true);
+        }
+        var ev = window.LMEvents;
+        if (!eventsBound && ev && typeof ev.on === 'function') {
+            eventsBound = true;
+            ev.on('serverChange', onModeChange);
+            ev.on('gameModeChange', onModeChange);
+            ev.on('disconnect', onModeChange);
+            ev.on('replayStart', onModeChange);
+            ev.on('replayStop', onModeChange);
+        }
+    }
+    function unbindDismiss() {
+        if (!dismissBound || openName())
+            return;
+        dismissBound = false;
+        TYPES.forEach(function (ty) { window.removeEventListener(ty, onPointer, true); });
+        window.removeEventListener('keydown', onKey, true);
+    }
+    /* after the last row closes: at once, or when the swallow window of an outside close ends */
+    function scheduleUnbind() {
+        if (!dismissBound || openName())
+            return;
+        if (unbindTimer)
+            clearTimeout(unbindTimer);
+        var wait = Math.max(0, swallowUntil - Date.now());
+        if (!wait) {
+            unbindDismiss();
+            return;
+        }
+        unbindTimer = window.setTimeout(function () { unbindTimer = 0; unbindDismiss(); }, wait + 20);
+    }
     /* ---- namespace registration ---------------------------------------- */
     LM.ui.togglePanel = togglePanel;
     LM.ui.showPanel = showPanel;
     LM.ui.hidePanel = hidePanel;
     LM.ui.PANELS = PANELS;
+    LM.ui.closePanels = closeAll;
     /* ---- backward-compat window globals -------------------------------- */
     /* The 4 toggle functions */
     if (typeof window.seticonfunction !== 'function')

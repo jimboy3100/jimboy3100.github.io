@@ -172,18 +172,21 @@
             '<div id="log" style="font-weight: normal; overflow-x: hidden; overflow-y: auto;height: 90%;"></div></div>'
         );
 
+        /* #199 the minimap toolbar: this bar on the sector label's line (direct toggles: speaker, microphone;
+         * the four others open one row each above the minimap, ui/panel-toggles.js), the rows in the menu
+         * theme (lm-tb-sub); placement and look in ogario.v3.css */
         $('#minimap-hud').prepend(
             '<div id="shortcuts-hud" class="hud lm-shortcut-row" style="display: block;">' +
-            '<button type="button" id="VoiceSpeakerBtn" class="btn-link" style="padding: 0px; color: #d6d3d3; width: 16%; height: 100%;" aria-pressed="true"><i id="VoiceSpeakerIcon" class="fa fa-volume-up" aria-hidden="true"></i></button>' +
-            '<button type="button" id="VoiceBtn" class="btn-link" style="padding: 0px; color: #d6d3d3; width: 16%; height: 100%; opacity: .45;" aria-pressed="false"><i id="VoiceMicIcon" class="fa fa-microphone-slash" aria-hidden="true"></i></button>' +
-            '<button type="button" id="MiniScripts" class="btn-link" aria-expanded="false" onclick="setscriptingfunction();" data-toggle="tooltip" data-original-title="' + _lmxE('pack.miniScripts') + '"><i id="MiniScripts1" class="fa fa-linode" aria-hidden="true"></i></button>' +
-            '<button type="button" id="SendCommands" class="btn-link" aria-expanded="false" onclick="setmessagecomfunction();" data-toggle="tooltip" data-original-title="' + _lmxE('pack.messageScriptCommands') + '"><i id="SendCommands1" class="fa fa-sitemap" aria-hidden="true"></i></button>' +
-            '<button type="button" id="Images" class="btn-link" aria-expanded="false" onclick="seticonfunction();" data-toggle="tooltip" data-original-title="' + _lmxE('pack.messageImgurIcons') + '"><i id="Images1" class="fa fa-picture-o" aria-hidden="true"></i></button>' +
-            '<button type="button" id="yout" class="btn-link" aria-expanded="false" onclick="setytfunction();" data-toggle="tooltip" data-original-title="' + _lmxE('pack.messageYoutubeVideos') + '"><i id="yout1" class="fa fa-youtube" aria-hidden="true"></i></button></div>'
+            '<button type="button" id="VoiceSpeakerBtn" class="btn-link" aria-pressed="true"><i id="VoiceSpeakerIcon" class="fa fa-volume-up" aria-hidden="true"></i></button>' +
+            '<button type="button" id="VoiceBtn" class="btn-link" style="opacity: .45;" aria-pressed="false"><i id="VoiceMicIcon" class="fa fa-microphone-slash" aria-hidden="true"></i></button>' +
+            '<button type="button" id="MiniScripts" class="btn-link" aria-expanded="false" aria-controls="scripting-hud" onclick="setscriptingfunction();" data-toggle="tooltip" data-original-title="' + _lmxE('pack.miniScripts') + '"><i id="MiniScripts1" class="fa fa-linode" aria-hidden="true"></i></button>' +
+            '<button type="button" id="SendCommands" class="btn-link" aria-expanded="false" aria-controls="msgcommands-hud" onclick="setmessagecomfunction();" data-toggle="tooltip" data-original-title="' + _lmxE('pack.messageScriptCommands') + '"><i id="SendCommands1" class="fa fa-sitemap" aria-hidden="true"></i></button>' +
+            '<button type="button" id="Images" class="btn-link" aria-expanded="false" aria-controls="images-hud" onclick="seticonfunction();" data-toggle="tooltip" data-original-title="' + _lmxE('pack.messageImgurIcons') + '"><i id="Images1" class="fa fa-picture-o" aria-hidden="true"></i></button>' +
+            '<button type="button" id="yout" class="btn-link" aria-expanded="false" aria-controls="yt-hud" onclick="setytfunction();" data-toggle="tooltip" data-original-title="' + _lmxE('pack.messageYoutubeVideos') + '"><i id="yout1" class="fa fa-youtube" aria-hidden="true"></i></button></div>'
         );
 
         $('#minimap-hud').prepend(
-            '<div id="images-hud" class="hud lm-shortcut-row" style="display: none;">' +
+            '<div id="images-hud" class="hud lm-shortcut-row lm-tb-sub lm-w" style="display: none;">' +
             '<button type="button" id="sendicon1" class="btn-link" onclick="sendicon1();" data-toggle="tooltip" data-original-title="' + _lmxE('lmx.ex.icon1') + '"><i id="sendicon11" class="fa fa-exclamation-triangle" aria-hidden="true"></i></button>' +
             '<button type="button" id="sendicon2" class="btn-link" onclick="sendicon2();" data-toggle="tooltip" data-original-title="' + _lmxE('lmx.ex.icon2') + '"><i id="sendicon21" class="fa fa-question-circle" aria-hidden="true"></i></button>' +
             '<button type="button" id="sendicon3" class="btn-link" onclick="sendicon3();" data-toggle="tooltip" data-original-title="' + _lmxE('lmx.ex.icon3') + '"><i id="sendicon31" class="fa fa-wheelchair" aria-hidden="true"></i></button>' +
@@ -193,7 +196,7 @@
         );
 
         $('#minimap-hud').prepend(
-            '<div id="yt-hud" class="hud lm-shortcut-row" style="display: none;">' +
+            '<div id="yt-hud" class="hud lm-shortcut-row lm-tb-sub lm-w" style="display: none;">' +
             '<button type="button" id="sendyt1" class="btn-link" onclick="sendyt1();" data-toggle="tooltip" data-original-title="Rick Astley - Never Gonna Give You Up"><i id="sendyt11" class="fa fa-music" aria-hidden="true"></i></button>' + // i18n-ok: song title (proper name), the player can change it
             '<button type="button" id="sendyt2" class="btn-link" onclick="sendyt2();" data-toggle="tooltip" data-original-title="Survivor - Eye Of The Tiger"><i id="sendyt21" class="fa fa-music" aria-hidden="true"></i></button>' + // i18n-ok: song title (proper name), the player can change it
             '<button type="button" id="sendyt3" class="btn-link" onclick="sendyt3();" data-toggle="tooltip" data-original-title="Lion king - The Lion Sleeps Tonight"><i id="sendyt31" class="fa fa-music" aria-hidden="true"></i></button>' + // i18n-ok: song title (proper name), the player can change it
@@ -203,7 +206,7 @@
         );
 
         $('#minimap-hud').prepend(
-            '<div id="msgcommands-hud" class="hud lm-shortcut-row" style="display: none;">' +
+            '<div id="msgcommands-hud" class="hud lm-shortcut-row lm-tb-sub lm-w" style="display: none;">' +
             '<button type="button" id="msgcommand1" class="btn-link" onclick="msgcommand1f();" data-toggle="tooltip" data-original-title="' + _lmxE('pack.helloTeam') + '"><i id="msgcommand11" class="fa fa-coffee" aria-hidden="true"></i></button>' +
             '<button type="button" id="msgcommand2" class="btn-link" onclick="msgcommand2f();" data-toggle="tooltip" data-original-title="' + _lmxE('pack.laughToTeam') + '"><i id="msgcommand21" class="fa fa-smile-o" aria-hidden="true"></i></button>' +
             '<button type="button" id="msgcommand3" class="btn-link" onclick="msgcommand3f();" data-toggle="tooltip" data-original-title="' + _lmxE('pack.teamChangeNameTo') + '"><i id="msgcommand31" class="fa fa-magic" aria-hidden="true"></i></button>' +
@@ -214,7 +217,7 @@
         /* Mini Scripts (#195, modules/ui/mini-scripts.js): Connection Diagnostics and Leaderboard History open
          * the one panel above the minimap, Streamer Mode switches its layer (aria-pressed) */
         $('#minimap-hud').prepend(
-            '<div id="scripting-hud" class="hud lm-shortcut-row" style="display: none;">' +
+            '<div id="scripting-hud" class="hud lm-shortcut-row lm-tb-sub lm-w" style="display: none;">' +
             '<button type="button" id="lm-mini-diagnostics" class="btn-link" aria-expanded="false" aria-label="' + _lmxE('lmx.mini.diag.tip') + '" data-toggle="tooltip" data-original-title="' + _lmxE('lmx.mini.diag.tip') + '"><i class="fa fa-heartbeat" aria-hidden="true"></i></button>' +
             '<button type="button" id="lm-mini-history" class="btn-link" aria-expanded="false" aria-label="' + _lmxE('lmx.mini.hist.tip') + '" data-toggle="tooltip" data-original-title="' + _lmxE('lmx.mini.hist.tip') + '"><i class="fa fa-history" aria-hidden="true"></i></button>' +
             '<button type="button" id="lm-mini-streamer" class="btn-link" aria-pressed="false" aria-label="' + _lmxE('lmx.mini.streamer.offTip') + '" data-toggle="tooltip" data-original-title="' + _lmxE('lmx.mini.streamer.offTip') + '"><i class="fa fa-eye-slash" aria-hidden="true"></i></button></div>'

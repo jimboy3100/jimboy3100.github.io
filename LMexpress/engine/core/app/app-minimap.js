@@ -171,6 +171,8 @@
                 var _lmMmHud = document.getElementById('minimap-hud');
                 if (_lmMmHud) {
                     _lmMmHud.style.setProperty('border-radius', _isCircle ? '50%' : '0', _isCircle ? 'important' : '');
+                    /* the toolbar on the sector label's line takes a background of its own outside the circle (#199) */
+                    _lmMmHud.classList.toggle('lm-mm-circle', _isCircle);
                     /* the circle clips the two minimap canvases, not the box: the button rows above the
                      * minimap (shortcuts, images...) are its children placed above its top
                      * edge, and overflow:hidden on the box cut them all away. The sectors canvas sits
@@ -235,12 +237,48 @@
                  * not the camera: with "View on middle of the players" it is between the players */
                 var _lmSecP = (typeof lmPlayerPoint === 'function' && lmPlayerPoint(false, false, this._lmSecPt || (this._lmSecPt = {}))) || { x: this.w, y: this.u };
                 this.currentSector = this.calculateMapSector(_lmSecP.x, _lmSecP.y, true);
-                this.miniMapCtx.font = defaultSettings.miniMapFontWeight + ' ' + (e - 6) + 'px ' + defaultSettings.miniMapFontFamily;
-                this.miniMapCtx.fillStyle = defaultSettings.miniMapMyCellColor;
+                var _lmLblFont = defaultSettings.miniMapFontWeight + ' ' + (e - 6) + 'px ' + defaultSettings.miniMapFontFamily;
+                this.miniMapCtx.font = _lmLblFont;
                 this.miniMapCtx.globalAlpha = 1;
                 this.miniMapCtx.fillStyle = defaultSettings.miniMapSectorColor;
-                this.miniMapCtx.fillText(this.currentSector, defaultSettings.miniMapWidth - 32, e);
                 var _lmSx = defaultSettings.sectorsX, _lmSy = defaultSettings.sectorsY;
+                /* #199: the sector label in the top band, whole: right-aligned in the square (it started at
+                 * width - 32, so a big minimap cut it), centred on the circle's top (the corner is outside
+                 * the circle). The toolbar (#shortcuts-hud, #lm-pip-btn) sits on its line to its left: the
+                 * band's height and the room the widest label of this grid takes are CSS variables of
+                 * #minimap-hud, written when they change (measured when the text, font or grid changes) */
+                var _lmLb = this._lmMmLbl || (this._lmMmLbl = { txt: '', font: '', w: 0, gridKey: '', max: 0, vars: '' });
+                var _lmLbCtx = this.miniMapCtx, _lmLbFs = e - 6;
+                var _lmLbW = function (str) {
+                    var m = _lmLbCtx.measureText(str);
+                    return m && m.width > 0 ? m.width : str.length * _lmLbFs * 0.65;
+                };
+                if (_lmLb.txt !== this.currentSector || _lmLb.font !== _lmLblFont) {
+                    _lmLb.txt = this.currentSector;
+                    _lmLb.font = _lmLblFont;
+                    _lmLb.w = _lmLbW(this.currentSector);
+                }
+                var _lmGridKey = _lmLblFont + '|' + _lmSx + '|' + _lmSy;
+                if (_lmLb.gridKey !== _lmGridKey) {
+                    _lmLb.gridKey = _lmGridKey;
+                    _lmLb.max = 0;
+                    var _lmRows = Math.max(1, Math.min(26, Number(_lmSy) || 5)), _lmNum = String(Math.max(1, Number(_lmSx) || 5));
+                    for (var _lmR = 0; _lmR < _lmRows; _lmR++)
+                        _lmLb.max = Math.max(_lmLb.max, _lmLbW(String.fromCharCode(65 + _lmR) + _lmNum));
+                }
+                var _lmPl = this._lmMmSectorLabel(t, _lmLb.w, Math.max(_lmLb.w, _lmLb.max), _isCircle);
+                this.miniMapCtx.textAlign = 'left';
+                this.miniMapCtx.textBaseline = 'alphabetic';
+                this.miniMapCtx.fillText(this.currentSector, _lmPl.x, e);
+                var _lmVars = e + '|' + _lmPl.lbl;
+                if (_lmLb.vars !== _lmVars) {
+                    var _lmTbHud = document.getElementById('minimap-hud');
+                    if (_lmTbHud) {
+                        _lmLb.vars = _lmVars;
+                        _lmTbHud.style.setProperty('--lm-mm-band', e + 'px');
+                        _lmTbHud.style.setProperty('--lm-mm-lbl', _lmPl.lbl + 'px');
+                    }
+                }
                 if (!this._lmMmSectorsCurrent(_lmSx, _lmSy, o, s, a))
                     this.drawMiniMapSectors(_lmSx, _lmSy, o, s, a);
                 this.miniMapCtx.save();
@@ -595,6 +633,16 @@
                 grid: !!defaultmapsettings.showMiniMapGrid, fixed: !!ogario.mapOffsetFixed, color: color,
                 fontWeight: defaultSettings.miniMapFontWeight, fontFamily: defaultSettings.miniMapFontFamily
             };
+        },
+        /* where the sector label of width w goes in a minimap t px wide (#199): x of its left edge, and
+         * lbl, the room from the box's right edge that the widest label of the grid (max) takes with a
+         * 4 px gap, so the toolbar ending at right: lbl never covers it. Square: right-aligned 6 px in;
+         * circle: centred (the top band's corners are outside the circle). */
+        _lmMmSectorLabel(t, w, max, circle) {
+            var PAD = 6, GAP = 4;
+            if (circle)
+                return { x: Math.round(t / 2 - w / 2), lbl: Math.ceil(t / 2 + max / 2 + GAP) };
+            return { x: Math.round(t - PAD - w), lbl: Math.ceil(PAD + max + GAP) };
         },
         resetMiniMapSectors() {
             this.miniMapSectors = null;
@@ -1090,17 +1138,20 @@
             }
             ctx.stroke();
         },
+        /* the selected cell's two dots (biggest / smallest) in the 9.5 px strip between the top band and
+         * the map: the band is the toolbar's line now (#199), which covered them at y 15 */
         drawSelectedCell(ctx) {
             if (ogario.play && ogario.playerSplitCells > 1 && (defaultmapsettings.splitRange || defaultmapsettings.oppColors || defaultmapsettings.oppRings || defaultmapsettings.showStatsSTE)) {
+                var dotY = defaultSettings.miniMapTop + 4.75;
                 ctx.fillStyle = '#FFFFFF';
                 ctx.globalAlpha = this.selectBiggestCell ? 0.6 : 0.3;
                 ctx.beginPath();
-                ctx.arc(48, 15, 6, 0, this.pi2, false);
+                ctx.arc(48, dotY, 4.5, 0, this.pi2, false);
                 ctx.closePath();
                 ctx.fill();
                 ctx.globalAlpha = this.selectBiggestCell ? 0.3 : 0.6;
                 ctx.beginPath();
-                ctx.arc(60, 15, 4, 0, this.pi2, false);
+                ctx.arc(59, dotY, 3, 0, this.pi2, false);
                 ctx.closePath();
                 ctx.fill();
             }

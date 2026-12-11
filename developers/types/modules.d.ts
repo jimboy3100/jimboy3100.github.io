@@ -402,6 +402,8 @@ interface LmUi {
     showPanel?: (name: string) => void;
     hidePanel?: (name: string) => void;
     PANELS?: Record<string, { flag: string; sel: string }>;
+    /* closes the open row (one at a time; an outside click, Escape or a mode change does it too, #199) */
+    closePanels?: () => void;
     /* ui/popup-queue.js: the agar.io config popups, one at a time by priority (the queue: window._lmConfigPopupQueue) */
     _lmDispatchConfigPopupEvent?: (eventName: string, detail: unknown) => void;
     _lmResolveConfigPopupPriority?: (popupId: unknown, stateId: unknown, explicitPriority: unknown, explicitShowImmediately: unknown) => LmUiPopupPriority;

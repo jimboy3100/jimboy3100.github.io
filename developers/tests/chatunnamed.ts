@@ -3953,6 +3953,101 @@ unnamedLeaderboard();
     check('#193 SH-R03 + SH-R05: media disposal clears iframes before removal; panel-toggles syncs active & aria-expanded; dom-setup cleans shortcut HUD markup',
         disposedOk && iconOpenOk && ytSwitchOk && domModernOk,
         JSON.stringify({ disposedOk, iconOpenOk, ytSwitchOk, domModernOk }));
+
+    /* #199: one row at a time; an outside click or tap, Escape or a mode change closes it; a click on the
+     * game that closes it is stopped before the game (no split / feed), its follow-up mousedown and click
+     * too; clicks in the toolbar (direct toggles: speaker, PiP) keep the row open; listeners only while open */
+    {
+        type Ev = { type: string; target: unknown; key: string | undefined; cancelable: boolean; prevented: boolean; stopped: boolean; preventDefault(): void; stopImmediatePropagation(): void };
+        const mkEv = (type: string, target: unknown, key?: string): Ev => ({ type, target, key, cancelable: true, prevented: false, stopped: false,
+            preventDefault() { this.prevented = true; }, stopImmediatePropagation() { this.stopped = true; } });
+        const mkEl = (tag: string, inToolbar: boolean, inMinimap = false) => {
+            const n = { tagName: tag, blurred: 0, isContentEditable: false, closest(sel: string) { return sel === '#minimap-hud' ? (inMinimap ? {} : null) : (inToolbar ? {} : null); }, blur() { n.blurred++; }, contains: (_x: unknown) => false };
+            return n;
+        };
+        const shown: Record<string, boolean> = {};
+        const listeners: Record<string, Array<(e: Ev) => void>> = {};
+        const evOn: Record<string, Array<() => void>> = {};
+        const timers: Array<() => void> = [];
+        const trigger = mkEl('BUTTON', true), canvas = mkEl('CANVAS', false), mmCanvas = mkEl('CANVAS', false, true), chatInput = mkEl('INPUT', false),
+            speaker = mkEl('BUTTON', true), body = mkEl('BODY', false);
+        let overlaysShown = false, miniView: string | null = null, miniClosed = 0;
+        const doc = {
+            body, documentElement: {}, activeElement: null as unknown,
+            querySelector: (sel: string) => sel === '#Images' ? trigger : { contains: (x: unknown) => x === speaker && false },
+            getElementById: (id: string) => id === 'overlays' ? { getClientRects: () => (overlaysShown ? [1] : []) } : null
+        };
+        const tc: Record<string, unknown> = {
+            LM: { ui: { miniScripts: { current: () => miniView, closeView() { miniClosed++; } } } }, seticon: 'YES', setmessagecom: 'YES', setyt: 'YES', setscriptingcom: 'YES',
+            $: (sel: string) => ({ show() { shown[sel] = true; return this; }, hide() { shown[sel] = false; return this; }, addClass() { return this; }, removeClass() { return this; }, attr() { return this; } }),
+            document: doc,
+            addEventListener(t: string, fn: (e: Ev) => void) { (listeners[t] = listeners[t] || []).push(fn); },
+            removeEventListener(t: string, fn: (e: Ev) => void) { listeners[t] = (listeners[t] || []).filter((f) => f !== fn); },
+            setTimeout(fn: () => void) { timers.push(fn); return timers.length; },
+            clearTimeout() { },
+            LMEvents: { on(n: string, fn: () => void) { (evOn[n] = evOn[n] || []).push(fn); } }
+        };
+        tc.window = tc;
+        vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'ui', 'panel-toggles.js'), 'utf8'), vm.createContext(tc));
+        const ui = (tc.LM as { ui: { showPanel(n: string): void; hidePanel(n: string): void; togglePanel(n: string): void } }).ui;
+        const fire = (t: string, e: Ev) => { (listeners[t] || []).slice().forEach((f) => f(e)); return e; };
+        const bound = () => ['pointerdown', 'mousedown', 'touchstart', 'click', 'keydown'].every((t) => (listeners[t] || []).length === 1);
+        const none = () => ['pointerdown', 'mousedown', 'touchstart', 'click', 'keydown'].every((t) => !(listeners[t] || []).length);
+
+        const idleNoListeners = none();
+        ui.showPanel('icon'); ui.showPanel('yt');
+        const oneAtATime = shown['#images-hud'] === false && shown['#yt-hud'] === true && tc.seticon === 'YES' && tc.setyt === 'NO' && bound();
+        ui.togglePanel('msgcom');
+        const toggleOne = shown['#yt-hud'] === false && shown['#msgcommands-hud'] === true && tc.setmessagecom === 'NO';
+        /* inside the toolbar: a direct toggle (speaker, PiP) and the open row keep it open, nothing stopped */
+        const inside = fire('pointerdown', mkEv('pointerdown', speaker));
+        const insideKeeps = tc.setmessagecom === 'NO' && !inside.stopped && !inside.prevented;
+        /* outside on another control (the chat input): closes, the control gets its click */
+        const onChat = fire('pointerdown', mkEv('pointerdown', chatInput));
+        const chatCloses = tc.setmessagecom === 'YES' && !onChat.stopped;
+        /* outside on the game: closes and the press never reaches the game, nor its mousedown / touchstart / click */
+        ui.showPanel('icon');
+        doc.activeElement = trigger;
+        const pd = fire('pointerdown', mkEv('pointerdown', canvas));
+        const md = fire('mousedown', mkEv('mousedown', canvas));
+        const ts = fire('touchstart', mkEv('touchstart', canvas));
+        const ck = fire('click', mkEv('click', canvas));
+        /* the next press on the game is the game's again */
+        const next = fire('pointerdown', mkEv('pointerdown', canvas)), nextMd = fire('mousedown', mkEv('mousedown', canvas));
+        const gameSwallowed = tc.seticon === 'YES' && shown['#images-hud'] === false && pd.stopped && pd.prevented && md.stopped && ts.stopped && ck.stopped && trigger.blurred === 1 &&
+            !next.stopped && !nextMd.stopped;
+        /* the minimap canvas is not the game surface: closes without stopping (its own click goes on) */
+        while (timers.length) timers.shift()!();
+        const unboundAfter = none();
+        ui.showPanel('icon');
+        const mmc = fire('pointerdown', mkEv('pointerdown', mmCanvas));
+        const minimapNotSwallowed = tc.seticon === 'YES' && !mmc.stopped;
+        /* Escape: closes and is taken (no menu toggle); not from a text field; not while the menu is open; the
+         * Mini Scripts panel closes first (its own Escape) */
+        ui.showPanel('yt');
+        const escField = fire('keydown', mkEv('keydown', chatInput, 'Escape'));
+        const fieldKeeps = tc.setyt === 'NO' && !escField.stopped;
+        overlaysShown = true;
+        const escMenu = fire('keydown', mkEv('keydown', body, 'Escape'));
+        const menuKeeps = tc.setyt === 'NO' && !escMenu.stopped;
+        overlaysShown = false;
+        const esc = fire('keydown', mkEv('keydown', body, 'Escape'));
+        const escCloses = tc.setyt === 'YES' && esc.stopped && esc.prevented;
+        ui.showPanel('scripting'); miniView = 'diagnostics';
+        const escMini = fire('keydown', mkEv('keydown', body, 'Escape'));
+        const miniFirst = tc.setscriptingcom === 'NO' && !escMini.stopped;
+        miniView = null;
+        /* a mode change (server, game mode, disconnect, replay) closes it; the row's panel with it */
+        const closedBefore = miniClosed;
+        (evOn['serverChange'] || []).forEach((f) => f());
+        const modeCloses = tc.setscriptingcom === 'YES' && miniClosed === closedBefore + 1;
+        ui.showPanel('icon');
+        (evOn['replayStart'] || []).forEach((f) => f());
+        const replayCloses = tc.seticon === 'YES' && ['serverChange', 'gameModeChange', 'disconnect', 'replayStart', 'replayStop'].every((n) => (evOn[n] || []).length === 1);
+        check('#199 toolbar rows: one at a time; outside click/tap, Escape and mode changes close the open row; a closing press on the game is stopped (pointerdown, mousedown, touchstart, click) and its trigger loses the focus; toolbar clicks (direct toggles) keep it; listeners only while open',
+            idleNoListeners && oneAtATime && toggleOne && insideKeeps && chatCloses && gameSwallowed && unboundAfter && minimapNotSwallowed && fieldKeeps && menuKeeps && escCloses && miniFirst && modeCloses && replayCloses,
+            JSON.stringify({ idleNoListeners, oneAtATime, toggleOne, insideKeeps, chatCloses, gameSwallowed, unboundAfter, minimapNotSwallowed, fieldKeeps, menuKeeps, escCloses, miniFirst, modeCloses, replayCloses }));
+    }
 }
 
 async function a06ChatAndClipboardGuards(): Promise<void> {
