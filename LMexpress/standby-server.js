@@ -841,12 +841,12 @@ if (!window.recovery) {
                 altPeers[pid] = true;
                 if (entry.meta)
                     emitSynthetic(entry.meta);
-                else if (entry.quad)
+                // Rich extras can carry the last life clear together with native skin.
+                // Apply them before any newer position; that position restores the life.
+                if (entry.quad)
                     emitSynthetic(entry.quad);
                 if (entry.pos)
                     emitSynthetic(entry.pos);
-                if (entry.meta && entry.quad)
-                    emitSynthetic(entry.quad);
             }
             altBufferedCount = 0;
         }
@@ -1231,10 +1231,6 @@ if (!window.recovery) {
                                                 buffered.meta = event.data.slice(0);
                                             else if (validExtPos30) {
                                                 buffered.pos = event.data.slice(0);
-                                                if (buffered.dead) {
-                                                    delete buffered.quad;
-                                                    buffered.dead = false;
-                                                }
                                             }
                                             else if (message.byteLength >= 17) {
                                                 // Preserve the last complete Multibox block when a
@@ -1244,10 +1240,6 @@ if (!window.recovery) {
                                                 }
                                                 else
                                                     buffered.pos = event.data.slice(0, 17);
-                                                if (buffered.dead) {
-                                                    delete buffered.quad;
-                                                    buffered.dead = false;
-                                                }
                                             }
                                         }
                                     }
@@ -1342,7 +1334,6 @@ if (!window.recovery) {
                                     entry.quad = canon.single;
                                     if (canon.rec.alive === false) {
                                         delete entry.pos;
-                                        entry.dead = true;
                                     }
                                     var nextAlias = walked.length === 2 ? walked[1].rec.playerID : 0;
                                     var oldAlias = entry.deltaAlias || 0;
@@ -1911,10 +1902,13 @@ if (!window.recovery) {
                         }
                     }, 25 * 1000);
                 };
+                var openedAt = 0;
                 so.onopen = function () {
                     if (_lmClosed || self.sockets[i] !== so)
                         return;
-                    _lmRetryDelay = 0;
+                    openedAt = Date.now();
+                    if (!isAlt)
+                        _lmRetryDelay = 0;
                     so._lmOpened = true;
                     if (isAlt) {
                         if (self._lmAltFullMode) {
@@ -2023,8 +2017,10 @@ if (!window.recovery) {
                     if (!isAlt && i === masterid && altUrl) {
                         triggerPrimaryFailover();
                     }
-                    /* back off while the relay is down (5 s, 10 s, 20 s ... 60 s) instead of
-                     * a failed connection every 5 s forever; reset after a successful open */
+                    /* An Agile socket may open and then be rejected during room replay.
+                     * Reset backoff only after a stable connection, not a TCP open. */
+                    if (isAlt && openedAt && Date.now() - openedAt >= 25000)
+                        _lmRetryDelay = 0;
                     var _lmDelay = Math.min(60000, (_lmRetryDelay || 2500) * 2);
                     _lmRetryDelay = _lmDelay;
                     if (so._lmRetryTimer !== null)

@@ -7488,6 +7488,16 @@ pending.push((async () => {
         // A peer may have rich extras before base metadata arrives.
         const extrasOnly = '105a0208020000';
         p.recv(s1, extrasOnly);
+        // A peer respawned just before promotion: its previous life clear must
+        // not erase cosmetics or overwrite the fresh living position.
+        p.recv(s1, hex(p.C.write20(603, 'Respawned', '', '', '').buffer as ArrayBuffer));
+        const retainedSkin = Buffer.from(rich16Fixture({ playerID: 603, clientID: 77, pSkin: '%doge', quadrant: -1 }));
+        retainedSkin[3] = retainedSkin[3]! | 4;
+        const deadSkin = Buffer.concat([retainedSkin.subarray(0, -3), Buffer.from([0]), retainedSkin.subarray(-3)]).toString('hex');
+        p.recv(s1, deadSkin);
+        const respawnPos = new DataView(lmPos());
+        respawnPos.setUint32(1, 603, true);
+        p.recv(s1, hex(respawnPos.buffer as ArrayBuffer));
         p.got.length = 0;
         const n1BeforeDrop = s1.sent.length;
         /* Mid-game Delta close while s1 is already open */
@@ -7498,6 +7508,9 @@ pending.push((async () => {
         const rustPeerDelivered = p.got.some((h) => h.indexOf('1459020000') === 0); /* 601 restored */
         check('AG-R02: promotion retains the explicit unit clear with the latest base position and extras-only peers',
             p.got.includes(hex(bufferedExt.buffer)) && p.got.includes(extrasOnly), JSON.stringify(p.got));
+        const skinAt = p.got.indexOf(deadSkin);
+        const respawnAt = p.got.indexOf(hex(respawnPos.buffer as ArrayBuffer));
+        check('AG-R04/R07: promotion preserves native skin while applying fresh position after death', skinAt >= 0 && respawnAt > skinAt, JSON.stringify(p.got));
         const stateAndSnapshotReq = promoHex.indexOf('04') >= 0 && promoHex.some((h) => h.indexOf('09') === 0) && promoHex.some((h) => h.indexOf('01') === 0);
         const singlePromoToast = p.toasts.length === 1 && p.toasts[0] === 'Socket down, alternative socket open';
         /* Also confirm room change during outage & recovery + repeated outage #2 */
@@ -7540,6 +7553,25 @@ pending.push((async () => {
         check('AG-R03: old-room batch removes every tracked peer; Agile close flushes remaining generation',
             batchDelivered && p.got.includes('0c5b020000') && !p.got.includes('0c59020000') && !p.got.includes('0c5a020000'),
             JSON.stringify(p.got));
+    }
+    {
+        /* #189: a socket that opens but repeatedly fails room admission must
+         * retain its bounded retry delay across short-lived Agile connections. */
+        const p = page(false), primary = p.made[0]!;
+        primary.readyState = 3; primary.onclose!();
+        const latestAlt = () => p.made.filter((s) => s.url === 'wss://api.legendmod.ml/team-ws').pop()!;
+        const first = latestAlt();
+        p.open(first); p.recv(first, '00f9010000');
+        first.readyState = 3; first.onclose!();
+        p.fire(5000);
+        const second = latestAlt();
+        p.open(second); p.recv(second, '00fa010000');
+        second.readyState = 3; second.onclose!();
+        p.fire(5000);
+        const noPrematureRetry = latestAlt() === second;
+        p.fire(10000);
+        check('#189: short-lived Agile connections preserve exponential retry backoff',
+            first !== second && noPrematureRetry && latestAlt() !== second);
     }
     {
         /* 5. REL-06: unresponsive still-open primary fails over after 8s without opcode 0 */
