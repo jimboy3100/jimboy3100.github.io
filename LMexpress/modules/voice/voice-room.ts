@@ -281,6 +281,7 @@
     class LegendVoiceMesh {
         peers = new Map<string, MeshPeer>();
         roster: VoiceRoster | null = null;
+        stalePreOffEpoch: string | null = null;
         capture = new VoiceCapture();
         mode: VoiceMode = 'off';
         operation = 0;
@@ -472,7 +473,7 @@
             this.onUpdateFn();
         }
 
-        reset(): void {
+        reset(keepStaleEpoch?: boolean): void {
             ++this.operation;
             this.clearConfirmTimer();
             this.membershipConfirmed = false;
@@ -485,6 +486,7 @@
             this.capture.close();
             this.closeAll();
             this.roster = null;
+            if (!keepStaleEpoch) this.stalePreOffEpoch = null;
         }
 
         private clearConfirmTimer(): void {
@@ -514,11 +516,16 @@
 
         applyRoster(next: VoiceRoster): void {
             if (next.phase === 'off' || !next.self || next.peers.length > MAX_VOICE_PARTICIPANTS) {
-                if (this.mode !== 'off') this.reset();
+                this.stalePreOffEpoch = null;
+                if (this.mode !== 'off' && (this.membershipConfirmed || this.roster !== null)) this.reset();
                 this.onUpdateFn();
                 return;
             }
             if (this.mode === 'off') return;
+            if (this.stalePreOffEpoch) {
+                if (next.epoch === this.stalePreOffEpoch && !this.membershipConfirmed && this.roster === null) return;
+                this.stalePreOffEpoch = null;
+            }
             var selfPeer: VoicePeerInfo | null = null;
             for (var si = 0; si < next.peers.length; si++) {
                 if (next.peers[si]!.id === next.self) { selfPeer = next.peers[si]!; break; }
@@ -1406,7 +1413,8 @@
             restoreAttempted = false;
             restorePending = false;
             ++restoreGeneration;
-            mesh.reset();
+            mesh.stalePreOffEpoch = kind === 'room' && mesh.roster && mesh.roster.epoch ? mesh.roster.epoch : null;
+            mesh.reset(kind === 'room');
             syncMicLease();
             renderHud();
         }

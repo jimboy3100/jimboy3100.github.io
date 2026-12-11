@@ -9118,13 +9118,28 @@ pending.push((async () => {
         vm.runInContext(rd('LMexpress/modules/voice/voice-room.js'), pS.win);
         sClicks.get(sMic)!();
         await new Promise((r) => setTimeout(r, 15));
-        const sMesh = (pS.win.LM as { voice: { _room: { mesh: { mode: string; capture: { track: unknown } } } } }).voice._room.mesh;
-        const spokeBeforeSwitch = sMesh.mode === 'speak' && confirmCalls === 1 && sPrefs.voiceMicrophone;
+        const mkRosS = (epoch: string, rev: number, phase: string, selfId: string) => {
+            const pay = new TextEncoder().encode(JSON.stringify({ epoch, revision: rev, self: selfId, active: phase === 'active', phase, trusted: true, peers: selfId ? [{ id: selfId, mode: 'speak', nick: 'Me' }] : [] }));
+            const b = new Uint8Array(2 + pay.length); b[0] = 48; b[1] = 2; b.set(pay, 2);
+            return Buffer.from(b).toString('hex');
+        };
+        pS.recv(ss1, mkRosS('v_old', 1, 'active', 's1'));
+        await new Promise((r) => setTimeout(r, 10));
+        const sMesh = (pS.win.LM as { voice: { _room: { mesh: { mode: string; membershipConfirmed: boolean; roster: { epoch: string } | null; capture: { track: unknown } } } } }).voice._room.mesh;
+        const spokeBeforeSwitch = sMesh.mode === 'speak' && sMesh.membershipConfirmed && confirmCalls === 1 && sPrefs.voiceMicrophone;
         /* Switch room (op 9) -> triggers onTransportReset('room') + onRoomReady() */
         const u9s2 = new ArrayBuffer(12); new DataView(u9s2).setUint8(0, 9);
         pS.relay.send(u9s2);
-        await new Promise((r) => setTimeout(r, 20));
-        const keptSpeakAfterSwitch = sMesh.mode === 'speak' && !!sMesh.capture.track && confirmCalls === 1 && sPrefs.voiceMicrophone;
+        await new Promise((r) => setTimeout(r, 15));
+        /* Trailing old-epoch revision & old-room phase:'off' leave must not cancel the new room's pending speak join */
+        pS.recv(ss1, mkRosS('v_old', 2, 'active', 's1'));
+        const ignoredStaleEpoch = sMesh.mode === 'speak' && sMesh.roster === null && !!sMesh.capture.track;
+        pS.recv(ss1, mkRosS('', 0, 'off', ''));
+        const survivedPhaseOff = sMesh.mode === 'speak' && !!sMesh.capture.track;
+        pS.recv(ss1, mkRosS('v_new', 1, 'active', 's1'));
+        await new Promise((r) => setTimeout(r, 15));
+        const keptSpeakAfterSwitch = ignoredStaleEpoch && survivedPhaseOff && sMesh.mode === 'speak' && sMesh.membershipConfirmed &&
+            sMesh.roster?.epoch === 'v_new' && !!sMesh.capture.track && confirmCalls === 1 && sPrefs.voiceMicrophone;
         /* Stopping clears in-tab session so next room join stays off */
         sClicks.get(sMic)!();
         await new Promise((r) => setTimeout(r, 10));
