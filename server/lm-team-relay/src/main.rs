@@ -16,9 +16,13 @@ async fn main() {
         .and_then(|v| v.parse().ok())
         .unwrap_or(63053);
 
-    let addr: SocketAddr = format!("{host}:{port}")
-        .parse()
-        .expect("invalid HOST:PORT bind address");
+    let addr: SocketAddr = if let Ok(ip) = host.parse::<std::net::IpAddr>() {
+        SocketAddr::new(ip, port)
+    } else {
+        format!("{host}:{port}")
+            .parse()
+            .expect("invalid HOST:PORT bind address")
+    };
 
     let listener = TcpListener::bind(addr)
         .await

@@ -40,7 +40,11 @@
         if (confirmedKey) verifiedAdminKey = confirmedKey;
         window.AdminRights = 1;
         keyStatus('lmx.ex.adminKeyAccepted');
-        toastr.warning('<b>' + xT('lmx.ex.adminWelcome', ['<font color="yellow">' + $('<div>').text(/** @type {HTMLInputElement} */ ((document.getElementById('nick')) as HTMLInputElement).value).html() + '</font>']) + '</b>');
+        var nickEl = document.getElementById('nick') as HTMLInputElement | null;
+        var nickVal = nickEl ? String(nickEl.value || '') : '';
+        if (window.toastr && typeof window.toastr.warning === 'function') {
+            toastr.warning('<b>' + xT('lmx.ex.adminWelcome', ['<font color="yellow">' + $('<div>').text(nickVal).html() + '</font>']) + '</b>');
+        }
         $('#main-menu').show();
         $('#skins-panel').show();
         $('#quick-menu').show();
@@ -78,7 +82,7 @@
                 verifiedAdminKey = '';
                 window.AdminRights = 0;
                 keyStatus('lmx.ex.adminKeyRejected');
-                toastr.info(xT('lmx.ex.accessDenied'));
+                if (window.toastr && typeof window.toastr.info === 'function') toastr.info(xT('lmx.ex.accessDenied'));
             } else if (state === 'unavailable') {
                 keyStatus('lmx.ex.adminKeyUnavailable');
             }
@@ -91,6 +95,7 @@
     }
 
     function adminstuff() {
+        if (document.getElementById('administrationtools')) return;
         /* once, through the one feature loader (feature-loaders.js) */
         var L = window._lmLoader;
         if (L && L.load) L.load('bannedUid', 'https://www.legendmod.ml/LMexpress/bannedUID.js?v=' + (window.OgVer || ''));
@@ -137,7 +142,7 @@
             var typed = String($('#AdminKey').val() || '').trim();
             if (!typed) return;
             if ($('#AdminClanSymbol').val() === '') {
-                toastr.info(xT('lmx.ex.registerClanFirst'));
+                if (window.toastr && typeof window.toastr.info === 'function') toastr.info(xT('lmx.ex.registerClanFirst'));
                 return;
             }
             $('#AdminKey').val('');

@@ -252,9 +252,9 @@
             }
         };
         modRequest('GET', '/me?provider=agar&subject=' + encodeURIComponent(who), null, '', '', function (status, data) {
-            if (ownPending !== pending || pending.gen !== ownGeneration) return;
-            ownPending = null;
+            if (ownPending !== pending || pending.gen !== ownGeneration) { settle(false); return; }
             if (status === 200 && data && data.subjectId === who && typeof data.restricted === 'boolean') {
+                ownPending = null;
                 ownStatus.delete(who);
                 ownStatus.set(who, { restricted: data.restricted, fresh: true });
                 if (ownStatus.size > OWN_CACHE_MAX) {
@@ -268,15 +268,17 @@
             }
             var known = ownStatus.get(who);
             if (known) {
+                ownPending = null;
                 known.fresh = false;
                 _lmCheckBannedUID();
                 settle(false);
                 return;
             }
             /* the moderation store never answered for this UID: the legacy list decides */
-            if (banFresh && !banPending) { _lmCheckBannedUID(); settle(true); return; }
+            if (banFresh && !banPending) { ownPending = null; _lmCheckBannedUID(); settle(true); return; }
             refreshBanList(function (ok) {
-                if (pending.gen !== ownGeneration) return;
+                if (ownPending === pending) ownPending = null;
+                if (pending.gen !== ownGeneration) { settle(false); return; }
                 _lmCheckBannedUID();
                 settle(ok);
             });
@@ -679,7 +681,7 @@
                 '<div class="modal-backdrop fade in"></div>' +
                 '<div class="modal-dialog" style="top: calc(50vh - 241.5px); width: 500px;">' +
                 '<div class="modal-content">' +
-                '<div id="CloseBannedUIDS2" class="modal-header"><button id="CloseBannedUIDS" type="button" class="close" data-dismiss="modal"><span aria-hidden="true">&#10005;</span><span class="sr-only">' + Premadeletter113 + '</span></button>' +
+                '<div id="CloseBannedUIDS2" class="modal-header"><button id="CloseBannedUIDS" type="button" class="close" data-dismiss="modal"><span aria-hidden="true">&#10005;</span><span class="sr-only">' + _lmEscHtml(typeof Premadeletter113 !== 'undefined' ? Premadeletter113 : 'Close') + '</span></button>' +
                 '<h4 class="modal-title" style="font-family: var(--lm-hud-font, Roboto Condensed, sans-serif)">' + _lmxE('lmx.ex.bannedIds') + '</h4>' +
                 '</div>' +
                 '<div class="modal-body"><input type="text" class="form-control" id="Bannedagario_uid_input" placeholder="*' + _lmxE('lmx.ex.uidToBan') + '" style="width: 85%; display: inline-block">' +

@@ -545,7 +545,7 @@
                 /* every connection runs its closing path (socket, timers, generation): one that
                  * throws left the ones after it open on the old server, still in spects. A copy is
                  * walked, and the same array is emptied after (lmSpects.clear, STATE-12) */
-                window.spects.slice().forEach((spect) => {
+                if (Array.isArray(window.spects)) window.spects.slice().forEach((spect) => {
                     if (!spect) return;
                     if (spect.player) { spect._lmRemoved = true; gone.push(spect); }
                     try { spect.closeConnection(); } catch (e) { console.error('[SPECT] close of connection ' + spect.number + ' failed:', e); }

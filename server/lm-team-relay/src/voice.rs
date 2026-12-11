@@ -453,7 +453,7 @@ fn scan_json_value<'a>(src: &'a str, bytes: &[u8], i: &mut usize, depth: u8) -> 
 }
 
 fn validate_description(raw: &str) -> bool {
-    if raw.len() > MAX_SDP_BYTES + 256 || !raw.starts_with('{') {
+    if raw.len() > MAX_VOICE_SIGNAL_BYTES || !raw.starts_with('{') {
         return false;
     }
     let bytes = raw.as_bytes();
@@ -475,6 +475,9 @@ fn validate_description(raw: &str) -> bool {
         i += 1;
         match key.as_str() {
             "type" => {
+                if has_type {
+                    return false;
+                }
                 let Some((val, _)) = parse_json_string_bounded(raw, bytes, &mut i, 16) else {
                     return false;
                 };
@@ -484,6 +487,9 @@ fn validate_description(raw: &str) -> bool {
                 has_type = true;
             }
             "sdp" => {
+                if has_sdp {
+                    return false;
+                }
                 let Some((val, _)) = parse_json_string_bounded(raw, bytes, &mut i, MAX_SDP_BYTES) else {
                     return false;
                 };
@@ -517,6 +523,9 @@ fn validate_candidate(raw: &str) -> bool {
     let bytes = raw.as_bytes();
     let mut i = 1;
     let mut has_candidate = false;
+    let mut has_mid = false;
+    let mut has_ufrag = false;
+    let mut has_mline = false;
     skip_ws(bytes, &mut i);
     if bytes.get(i) == Some(&b'}') {
         return false;
@@ -532,23 +541,58 @@ fn validate_candidate(raw: &str) -> bool {
         i += 1;
         match key.as_str() {
             "candidate" => {
-                if parse_json_string_bounded(raw, bytes, &mut i, MAX_CANDIDATE_BYTES).is_none() {
+                if has_candidate || parse_json_string_bounded(raw, bytes, &mut i, MAX_CANDIDATE_BYTES).is_none() {
                     return false;
                 }
                 has_candidate = true;
             }
-            "sdpMid" | "usernameFragment" => {
+            "sdpMid" => {
+                if has_mid {
+                    return false;
+                }
                 skip_ws(bytes, &mut i);
                 if bytes.get(i..i + 4) == Some(b"null") {
                     i += 4;
                 } else if parse_json_string_bounded(raw, bytes, &mut i, 256).is_none() {
                     return false;
                 }
+                has_mid = true;
             }
-            "sdpMLineIndex" => {
-                if scan_json_value(raw, bytes, &mut i, 1).is_none() {
+            "usernameFragment" => {
+                if has_ufrag {
                     return false;
                 }
+                skip_ws(bytes, &mut i);
+                if bytes.get(i..i + 4) == Some(b"null") {
+                    i += 4;
+                } else if parse_json_string_bounded(raw, bytes, &mut i, 256).is_none() {
+                    return false;
+                }
+                has_ufrag = true;
+            }
+            "sdpMLineIndex" => {
+                if has_mline {
+                    return false;
+                }
+                skip_ws(bytes, &mut i);
+                if bytes.get(i..i + 4) == Some(b"null") {
+                    i += 4;
+                } else {
+                    let start = i;
+                    while i < bytes.len() && bytes[i].is_ascii_digit() && i - start < 5 {
+                        i += 1;
+                    }
+                    if i == start || (i - start > 1 && bytes[start] == b'0') {
+                        return false;
+                    }
+                    let Ok(num_str) = std::str::from_utf8(&bytes[start..i]) else {
+                        return false;
+                    };
+                    if num_str.parse::<u16>().is_err() {
+                        return false;
+                    }
+                }
+                has_mline = true;
             }
             _ => return false,
         }
@@ -715,5 +759,16 @@ mod tests {
         assert!(fwd.contains("\"peer\":\"p1_7\""));
         assert!(parse_and_validate_signal(r#"{"epoch":"v3","peer":"p2_9","extra":1,"description":{"type":"offer","sdp":"x"}}"#).is_none());
         assert!(parse_and_validate_signal(r#"{"epoch":"v3","peer":"p2_9","description":{"type":"bad","sdp":"x"}}"#).is_none());
+        // Reject duplicate keys in nested objects and arbitrary JSON in sdpMLineIndex.
+        assert!(parse_and_validate_signal(r#"{"epoch":"v3","peer":"p2_9","description":{"type":"offer","type":"answer","sdp":"x"}}"#).is_none());
+        assert!(parse_and_validate_signal(r#"{"epoch":"v3","peer":"p2_9","candidate":{"candidate":"a","sdpMLineIndex":{"smuggle":1}}}"#).is_none());
+        assert!(parse_and_validate_signal(r#"{"epoch":"v3","peer":"p2_9","candidate":{"candidate":"a","sdpMLineIndex":0,"sdpMLineIndex":1}}"#).is_none());
+        assert!(parse_and_validate_signal(r#"{"epoch":"v3","peer":"p2_9","candidate":{"candidate":"a","sdpMLineIndex":0,"sdpMid":null}}"#).is_some());
+        // Accept multi-line escaped SDP whose decoded length is <= MAX_SDP_BYTES but raw JSON is slightly above MAX_SDP_BYTES + 256.
+        let escaped_sdp = "a=fmtp:111\\r\\n".repeat(1080);
+        assert!(escaped_sdp.len() > MAX_SDP_BYTES + 256);
+        let large_sig = format!(r#"{{"epoch":"v3","peer":"p2_9","description":{{"type":"offer","sdp":"{escaped_sdp}"}}}}"#);
+        assert!(large_sig.len() < MAX_VOICE_SIGNAL_BYTES);
+        assert!(parse_and_validate_signal(&large_sig).is_some());
     }
 }

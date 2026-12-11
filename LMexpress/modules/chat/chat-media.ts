@@ -98,7 +98,7 @@
     /** @param {number | string} n slot 1-6 */
     function sendYt(n: number | string) {
         var $: LmJQueryStatic | undefined = window.jQuery || window.$;
-        var clantag: string = $ ? $('#clantag').val() : '';
+        var clantag: string = $ ? String($('#clantag').val() || '') : '';
         if (clantag !== '') {
             var url = window.lmWinGet('yt' + n + 'url');
             /* only a video id the chat shows (YT_ID), as setYtUrl keeps it */

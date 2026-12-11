@@ -11,29 +11,42 @@
     var LM: LmModules = window.LM = window.LM || {};
     LM.chat = LM.chat || {};
 
+    var DISCORD_WEBHOOK_RE = /^https:\/\/(?:discord\.com|discordapp\.com|ptb\.discord\.com|canary\.discord\.com)\/api\/webhooks\/\d+\/[A-Za-z0-9_.-]+\/?$/i;
+
     /** @param {number} slot */
     function setDiscordWebhook(slot: number) {
-        var val: string = String($('#discwebhook' + slot).val() || '');
+        var val: string = String($('#discwebhook' + slot).val() || '').trim();
         var varName = 'discwebhook' + slot;
-        window.lmWinSet(varName, val);
-        if (~val.indexOf('discordapp.com/api/webhooks/') || ~val.indexOf('discord.com/api/webhooks/')) {
+        if (DISCORD_WEBHOOK_RE.test(val)) {
+            window.lmWinSet(varName, val);
             /* false when full or blocked: a throw here skipped the Discord SIP load */
             window.lmUtil.lsSet(varName, val);
             /* once per session, through the one feature loader (feature-loaders.js) */
             var L = window._lmLoader;
             if (slot === 1 && L && L.load) L.load('discordSip', 'https://www.legendmod.ml/LMexpress/utils/DiscordSIP.user.js?v=' + (window.OgVer || ''));
         } else if (val === '') {
+            window.lmWinSet(varName, val);
             window.lmUtil.lsSet(varName, val);
-        } else if (window.toastr && window.Premadeletter36) {
-            toastr.error(window.Premadeletter36).css('width', '210px');
+        } else if (window.toastr && typeof window.toastr.error === 'function' && window.Premadeletter36) {
+            var errToast = (window.toastr.error as unknown as (m: string) => { css?: (k: string, v: string) => void } | undefined)(window.Premadeletter36);
+            if (errToast && typeof errToast.css === 'function') errToast.css('width', '210px');
         }
     }
 
     function setdiscwebhook1() { setDiscordWebhook(1); }
     function setdiscwebhook2() { setDiscordWebhook(2); }
 
+    var activePreObs: MutationObserver | null = null;
+    var activeChatStat: { obs_hist?: MutationObserver | undefined, obs_inpt?: MutationObserver | undefined, histhide_timeID?: ReturnType<typeof setTimeout> | null, histhide_enable?: boolean } | null = null;
+
     /** Observe #chat-box and #message-box to emphasize newly arrived messages. */
     function emphasischat() {
+        if (activePreObs) { activePreObs.disconnect(); activePreObs = null; }
+        if (activeChatStat) {
+            if (activeChatStat.obs_hist) { activeChatStat.obs_hist.disconnect(); activeChatStat.obs_hist = undefined; }
+            if (activeChatStat.obs_inpt) { activeChatStat.obs_inpt.disconnect(); activeChatStat.obs_inpt = undefined; }
+            if (activeChatStat.histhide_timeID) { clearTimeout(activeChatStat.histhide_timeID); activeChatStat.histhide_timeID = null; }
+        }
         var global = window;
         /* the handlers below are added after the literal (hist_add ... inpt_hide) */
         /** @typedef {{ name: string, log: (msg: string) => void, hist_add: (nodes: NodeList) => void,
@@ -44,8 +57,9 @@
             name: 'OChatBetter', // i18n-ok: internal module name
             log: function (msg) { console.log(this.name + ':' + msg); }
         }) as OChatMy);
-        /** @type {{ obs_hist?: MutationObserver, obs_inpt?: MutationObserver, histhide_timeID?: number | null, histhide_enable?: boolean }} */
-        var stat: { obs_hist?: MutationObserver, obs_inpt?: MutationObserver, histhide_timeID?: number | null, histhide_enable?: boolean } = {};
+        /** @type {{ obs_hist?: MutationObserver | undefined, obs_inpt?: MutationObserver | undefined, histhide_timeID?: ReturnType<typeof setTimeout> | null, histhide_enable?: boolean }} */
+        var stat: { obs_hist?: MutationObserver | undefined, obs_inpt?: MutationObserver | undefined, histhide_timeID?: ReturnType<typeof setTimeout> | null, histhide_enable?: boolean } = {};
+        activeChatStat = stat;
         /** @type {{ emphasis_bgcolor?: string, emphasis_time?: number, histhide_time?: number, scroll_dulation?: number }} */
         var cfg: { emphasis_bgcolor?: string, emphasis_time?: number, histhide_time?: number, scroll_dulation?: number } = {};
         var cfgOrg = {
@@ -78,13 +92,23 @@
 
         function preLoop() {
             if (document.getElementById('top5-hud')) { initialize(); return; }
-            var obs = new MutationObserver(function (_m, observer) {
-                if (document.getElementById('top5-hud')) {
-                    observer.disconnect();
-                    initialize();
-                }
-            });
-            obs.observe(document.body, { childList: true, subtree: true });
+            var attach = function (): void {
+                if (document.getElementById('top5-hud')) { initialize(); return; }
+                if (!document.body) return;
+                var obs = new MutationObserver(function (_m, observer) {
+                    if (document.getElementById('top5-hud')) {
+                        observer.disconnect();
+                        if (activePreObs === observer) activePreObs = null;
+                        initialize();
+                    }
+                });
+                activePreObs = obs;
+                obs.observe(document.body, { childList: true, subtree: true });
+            };
+            if (document.body) attach();
+            else if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+                document.addEventListener('DOMContentLoaded', attach, { once: true });
+            }
         }
 
         my.hist_add = function (nodes) {
