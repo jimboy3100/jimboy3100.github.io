@@ -183,6 +183,9 @@ if (!(window as LmStandbyWindow).recovery) {
         var altBufferedPeers: Record<number, { meta?: ArrayBuffer; pos?: ArrayBuffer; quad?: ArrayBuffer; deltaAlias?: number }> = {};
         var altBufferedCount = 0;
         var roomSeq = 0;
+        /* changes only when the room itself changes (server token, clan tag or party token, as the
+         * relay keys it: voiceRoomKeyChanged); getRelayState().roomRev, read by the minimap drawings */
+        var roomRev = 0;
         var altRoomReadySeq = -1;
         var pendingMasterExtras: Record<number, ArrayBuffer> = {};
         var pendingMasterExtrasCount = 0;
@@ -366,8 +369,9 @@ if (!(window as LmStandbyWindow).recovery) {
             if (view.byteLength < 3 || view.getUint8(0) !== 47) return false;
             var cmdType = view.getUint8(1);
             var plen = view.getUint8(2);
-            var maxPlen = (cmdType >= 6 && cmdType <= 7) || (cmdType >= 9 && cmdType <= 13) ? 255 : 64;
-            return cmdType >= 1 && cmdType <= 14 && plen <= maxPlen && view.byteLength === 3 + plen;
+            /* 15: a team minimap drawing (application.lmMdSend), ASCII, up to 255 bytes */
+            var maxPlen = (cmdType >= 6 && cmdType <= 7) || (cmdType >= 9 && cmdType <= 13) || cmdType === 15 ? 255 : 64;
+            return cmdType >= 1 && cmdType <= 15 && plen <= maxPlen && view.byteLength === 3 + plen;
         }
         function chatRouteSockets(): LmInnerSocket[] {
             if (_lmClosed || self._lmClosed) return [];
@@ -1352,7 +1356,8 @@ if (!(window as LmStandbyWindow).recovery) {
                 roomRegistered: roomRegistered,
                 teammateSynced: peerCount > 0,
                 peerCount: peerCount,
-                playerID: active && active.playerID ? (active.playerID >>> 0) : 0
+                playerID: active && active.playerID ? (active.playerID >>> 0) : 0,
+                roomRev: roomRev
             };
         }.bind(this);
 
@@ -1499,6 +1504,7 @@ if (!(window as LmStandbyWindow).recovery) {
                 pendingMasterExtrasCount = 0;
                 if ((opcode === 9 || opcode === 11 || opcode === 15 || opcode === 16) &&
                     voiceRoomKeyChanged(opcode, message)) {
+                    roomRev++;
                     emitVoiceReset('room', relayGen);
                 }
             }
@@ -1902,6 +1908,7 @@ interface LmRelayReadiness {
     teammateSynced: boolean;
     peerCount: number;
     playerID: number;
+    roomRev: number;
 }
 interface LmRelayWrapper {
     isFake: boolean;

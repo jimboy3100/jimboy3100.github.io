@@ -807,6 +807,9 @@
         /* wave button: sends an ordinary team wave (the hand-wave, type 4) */
         var bWave = mkd('👋');
         bWave.classList.add('lm-nomenu');
+        /* minimap draw mode (the Hotkeys window's hk-minimapDraw): then a drag on the minimap draws */
+        var bDraw = mkd('\u270F');
+        bDraw.classList.add('lm-nomenu');
         drawer.appendChild(bAI);
         drawer.appendChild(bPaus);
         /* replay seek: shown only while a replay plays (see syncAiPause) */
@@ -817,6 +820,7 @@
         drawer.appendChild(bFwd);
         drawer.appendChild(bChat);
         drawer.appendChild(bWave);
+        drawer.appendChild(bDraw);
         /* ☰ menu button: leftmost, always visible, toggles helloContainer */
         var bMenu = mkb('☰', null, true);
         rootL.appendChild(bMenu);
@@ -2105,7 +2109,7 @@
         }
         syncRipple();
         /* Press effects */
-        [bMenu, bChat, bSplit, bFeed, bDbl, b16, bAI, bPaus, bRwd, bFwd, bWave].forEach(function (b) {
+        [bMenu, bChat, bSplit, bFeed, bDbl, b16, bAI, bPaus, bRwd, bFwd, bWave, bDraw].forEach(function (b) {
             b.addEventListener('touchstart', function () {
                 b.classList.add('p');
                 if (browserFeedback && b !== bSplit && b !== bDbl && b !== b16 && b !== bFeed)
@@ -2124,6 +2128,14 @@
                 if (typeof application !== 'undefined' && application && typeof application.sendTeamWave === 'function')
                     application.sendTeamWave();
             }, 'wave', 600);
+        }, { passive: false });
+        bDraw.addEventListener('touchstart', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (isMenuVisible())
+                return;
+            var on = typeof application !== 'undefined' && application && typeof application.lmMdToggle === 'function' ? application.lmMdToggle() : false;
+            bDraw.classList.toggle('lm-active', on);
         }, { passive: false });
         /* ═══════════════════════════════════════════════════════
          *  MENU — toggles helloContainer (show/hide game menu)
@@ -2251,6 +2263,7 @@
             window._lmHooks.on('pauseChange', syncAiPause).on('autoPlayChange', syncAiPause);
         function syncAiPause() {
             bAI.classList.toggle('lm-active', !!window.autoPlay);
+            bDraw.classList.toggle('lm-active', typeof application !== 'undefined' && !!(application && application._lmMd && application._lmMd.mode));
             bPaus.classList.toggle('lm-active', typeof application !== 'undefined' && !!application.pause);
             var rp = replayBarShown(), rd = rp ? '' : 'none';
             if (bRwd.style.display !== rd) {
@@ -4280,7 +4293,7 @@
             controls: function () {
                 return { split: bSplit, feed: bFeed, x4: bDbl, x16: b16, multibox: mbMod().button(),
                     q1: quickBtns[0] || null, q2: quickBtns[1] || null, q3: quickBtns[2] || null, q4: quickBtns[3] || null,
-                    chat: bChat, ping: bPing || null, tactical: bTactical, voiceTactical: bVoice, wave: bWave, autoplay: bAI, pause: bPaus,
+                    chat: bChat, ping: bPing || null, tactical: bTactical, voiceTactical: bVoice, wave: bWave, minimapDraw: bDraw, autoplay: bAI, pause: bPaus,
                     rewind: bRwd, forward: bFwd, gear: bCfg, menu: bMenu,
                     zoomIn: bZoomIn || null, zoomOut: bZoomOut || null, freeSpec: bFreeSpec || null,
                     respawn: bResp || null };

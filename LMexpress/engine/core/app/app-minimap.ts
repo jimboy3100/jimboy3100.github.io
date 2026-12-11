@@ -447,6 +447,8 @@
                         }
                     }
                     if (LM._lmPings && LM._lmPings.length) this.drawLmPingsMiniMap(this.miniMapCtx, r, l, n);
+                    /* the team minimap drawings (only while there are some, or draw mode is on) */
+                    if (this._lmMd) this.lmMdDraw(this.miniMapCtx, r, l, n);
                     if (this.deathLocations.length > 0) {
                         /* Expanding Land stores the raw position (updateDeathLocations): draw it
                          * with the own dot's offsets r/l, or it landed toward the top-left. */
@@ -592,6 +594,375 @@
             var app = this, reset = function () { app.resetMiniMapSectors(); };
             c.addEventListener('contextlost', reset);
             c.addEventListener('contextrestored', reset);
+        },
+        /* ─── Team minimap drawings: Agile opcode 47 command 15 ───
+         * In draw mode (Hotkeys > hk-minimapDraw, the phone drawer's pencil) a drag on the minimap
+         * sends a short line, arrow or ring that the teammates of the same relay room see on their
+         * minimaps for 4 s. Agile only: sendAgileCommand goes on the Agile socket, never on Delta's,
+         * and without Agile drawing says it is not available. The payload is ASCII (base64url digits):
+         * the kind (1 freehand line, 2 arrow, 3 circle), the sender's team colour in 4 digits (24 bits),
+         * then x and y of each point in world units (the frame of opcode 30 and the waves: lmWaveOffset,
+         * lmTeamScale), 3 digits each (value + 131072, |value| <= 100000). A line has 2 to 24 points, an
+         * arrow its start and end, a circle its centre and a point on its rim. Bounded: 12 strokes kept
+         * (the oldest goes), a sender at most one a second and 5 in 10 s (receivers allow 6 in 10 s, a
+         * half second apart, for network jitter), a draft of at most 64 points. Drawn only: nothing
+         * on the game's path waits for it. */
+        _lmMdState() {
+            return this._lmMd || (this._lmMd = { strokes: [], scope: '', ws: null, sent: [], recv: [], mode: false, cur: null, warnAt: -1e9, el: null });
+        },
+        lmMdEncode(kind, rgb, pts) {
+            var A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+            if (!(kind === 1 || kind === 2 || kind === 3) || !Array.isArray(pts) || (pts.length & 1)) return null;
+            var np = pts.length >> 1;
+            if (np < 2 || np > 24 || (kind !== 1 && np !== 2)) return null;
+            if (typeof rgb !== 'number' || (rgb >>> 0) !== rgb || rgb > 0xFFFFFF) return null;
+            var s = A.charAt(kind);
+            for (var c = 18; c >= 0; c -= 6) s += A.charAt((rgb >> c) & 63);
+            for (var i = 0; i < pts.length; i++) {
+                var v = pts[i];
+                if (typeof v !== 'number' || (v | 0) !== v || v < -100000 || v > 100000) return null;
+                var u = v + 131072;
+                s += A.charAt((u >> 12) & 63) + A.charAt((u >> 6) & 63) + A.charAt(u & 63);
+            }
+            if (kind === 3 && pts[0] === pts[2] && pts[1] === pts[3]) return null;
+            return s;
+        },
+        /* null for anything malformed: a wrong length, a digit outside the alphabet, an unknown kind,
+         * too many points or a coordinate out of range */
+        lmMdDecode(payload) {
+            var A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+            if (typeof payload !== 'string' || payload.length < 17 || payload.length > 5 + 24 * 6 || (payload.length - 5) % 6) return null;
+            var dg = function (i: number): number { return A.indexOf(payload.charAt(i)); };
+            var kind = dg(0);
+            if (kind < 1 || kind > 3) return null;
+            var rgb = 0;
+            for (var c = 1; c < 5; c++) {
+                var q = dg(c);
+                if (q < 0) return null;
+                rgb = rgb * 64 + q;
+            }
+            var pts: number[] = [];
+            for (var j = 5; j < payload.length; j += 3) {
+                var a = dg(j), b = dg(j + 1), e = dg(j + 2);
+                if (a < 0 || b < 0 || e < 0) return null;
+                var v = ((a << 12) | (b << 6) | e) - 131072;
+                if (v < -100000 || v > 100000) return null;
+                pts.push(v);
+            }
+            if (kind !== 1 && pts.length !== 4) return null;
+            if (kind === 3 && pts[0] === pts[2] && pts[1] === pts[3]) return null;
+            return { kind: kind, rgb: rgb, pts: pts };
+        },
+        /* a sliding window of send / receive times (at most max of them): true and the time kept when
+         * now is at least gap ms after the last one and fewer than max were in the last 10 s */
+        _lmMdRate(list, now, gap, max) {
+            while (list.length && (now - list[0]! >= 10000 || now < list[0]!)) list.shift();
+            if (list.length >= max || (list.length && now - list[list.length - 1]! < gap)) return false;
+            list.push(now);
+            return true;
+        },
+        /* the strokes belong to one game connection, relay wrapper, route and relay room: any change
+         * (a server change, a reconnect, another clan tag or party) clears them */
+        _lmMdScope(st) {
+            var ws = window.ogarioWS || null;
+            var rs = ws && typeof ws.getRelayState === 'function' ? ws.getRelayState() : null;
+            var key = ((LM && LM._connectSeq) || 0) + ':' + (rs ? rs.mode + ':' + rs.roomRev : '-');
+            if (st.ws === ws && st.scope === key) return;
+            st.strokes.length = 0;
+            st.ws = ws;
+            st.scope = key;
+        },
+        _lmMdAdd(st, stroke) {
+            this._lmMdScope(st);
+            st.strokes.push(stroke);
+            if (st.strokes.length > 12) st.strokes.splice(0, st.strokes.length - 12);
+        },
+        _lmMdOff() {
+            var sess = typeof lmSessionType === 'function' ? lmSessionType() : '';
+            return sess === 'practice' || sess === 'replay' || !!(window.LMPractice && window.LMPractice.on);
+        },
+        _lmMdWarn(key) {
+            var st = this._lmMdState(), now = Date.now();
+            if (now - st.warnAt < 3000 && now >= st.warnAt) return;
+            st.warnAt = now;
+            if (typeof toastr !== 'undefined' && toastr && typeof _lmG1tag === 'function') toastr.warning(_lmG1tag('game1.tag.chat', key));
+        },
+        /* a teammate's drawing (readAgileCommand, command 15): dropped in Practice and Replay, with
+         * Settings > Minimap "Show teammates' minimap drawings" off, from a muted chat user, when
+         * malformed or over the limits */
+        lmMdReceive(nick, payload, senderPid) {
+            if (this._lmMdOff() || !defaultmapsettings.showMiniMapDrawings) return false;
+            var pid = typeof senderPid === 'number' && senderPid > 0 ? senderPid >>> 0 : 0;
+            if (pid && typeof this.isChatUserMuted === 'function' && this.isChatUserMuted(pid)) return false;
+            if (typeof this.isChatNickMuted === 'function' && this.isChatNickMuted(pid || null, String(nick || ''))) return false;
+            var d = this.lmMdDecode(payload);
+            if (!d) return false;
+            var st = this._lmMdState(), now = Date.now(), rec: { pid: number; t: number[] } | null = null;
+            for (var i = 0; i < st.recv.length; i++) if (st.recv[i]!.pid === pid) rec = st.recv[i]!;
+            if (!rec) {
+                if (st.recv.length >= 16) st.recv.shift();
+                rec = { pid: pid, t: [] };
+                st.recv.push(rec);
+            }
+            if (!this._lmMdRate(rec.t, now, 500, 6)) return false;
+            this._lmMdAdd(st, { kind: d.kind, color: '#' + ('00000' + d.rgb.toString(16)).slice(-6), pts: d.pts, t: now, own: false });
+            return true;
+        },
+        /* sends a stroke (pts: world units, lmMdToWorld) as command 15 and shows it here too */
+        lmMdSend(kind, pts) {
+            if (this._lmMdOff()) { this._lmMdWarn('game1.mmDraw.unavailable'); return false; }
+            var col = typeof ogarcopythelb !== 'undefined' && ogarcopythelb ? ogarcopythelb.color : '';
+            var rgb = typeof col === 'string' && /^#[0-9a-fA-F]{6}$/.test(col) ? parseInt(col.slice(1), 16) : 0x00e6ff;
+            var payload = this.lmMdEncode(kind, rgb, pts);
+            if (!payload) return false;
+            var st = this._lmMdState(), now = Date.now();
+            if (!this._lmMdRate(st.sent, now, 1000, 5)) { this._lmMdWarn('game1.chat.slowDown'); return false; }
+            var ok = typeof this.sendAgileCommand === 'function' && this.sendAgileCommand(15, payload);
+            if (!ok) {
+                st.sent.pop();
+                this._lmMdWarn('game1.mmDraw.unavailable');
+                return false;
+            }
+            this._lmMdAdd(st, { kind: kind, color: '#' + ('00000' + rgb.toString(16)).slice(-6), pts: pts.slice(), t: now, own: true });
+            return true;
+        },
+        /* the minimap projection of drawMiniMap: [r, l, n] (offsets and scale), null without a map */
+        _lmMdFrame() {
+            var n = (defaultSettings.miniMapWidth - 18) / LM.mapSize;
+            if (!ogario.mapOffsetFixed || !(LM.mapSize > 0) || !(n > 0) || !Number.isFinite(n)) return null;
+            var off = LM.isLegendWorld ? 0 : (LM.mapOffset || 0);
+            var r = ogario.mapOffsetX + off, l = ogario.mapOffsetY + off;
+            return Number.isFinite(r) && Number.isFinite(l) ? [r, l, n] : null;
+        },
+        /* a minimap point (CSS px from the map's corner, drawMiniMap's translated frame) in world units
+         * (integers, as lmTeamWorldXY sends a position), and back */
+        lmMdToWorld(px, py, f, out) {
+            out[0] = Math.round((px / f[2] - f[0] + this.lmWaveOffsetX()) * this.lmTeamScale(0));
+            out[1] = Math.round((py / f[2] - f[1] + this.lmWaveOffsetY()) * this.lmTeamScale(1));
+            return out;
+        },
+        lmMdToMap(wx, wy, f, out) {
+            out[0] = (wx / this.lmTeamScale(0) - this.lmWaveOffsetX() + f[0]) * f[2];
+            out[1] = (wy / this.lmTeamScale(1) - this.lmWaveOffsetY() + f[1]) * f[2];
+            return out;
+        },
+        /* draw mode on / off (no argument: toggled). Only with the Agile relay, outside Practice and Replay. */
+        lmMdToggle(on) {
+            var st = this._lmMdState();
+            var want = typeof on === 'boolean' ? on : !st.mode;
+            if (want) {
+                var ws = window.ogarioWS;
+                if (this._lmMdOff() || !ws || this.socket !== ws || typeof ws.sendAltCmdNow !== 'function') {
+                    this._lmMdWarn('game1.mmDraw.unavailable');
+                    want = false;
+                }
+            }
+            if (want === st.mode) return want;
+            st.mode = want;
+            st.cur = null;
+            this._lmMdBind();
+            if (typeof toastr !== 'undefined' && toastr && typeof _lmG1tag === 'function') toastr.info(_lmG1tag('game1.tag.chat', want ? 'game1.mmDraw.on' : 'game1.mmDraw.off'));
+            return want;
+        },
+        /* in draw mode the minimap canvas takes the pointer (auto, no touch panning); its listeners are
+         * added once per canvas and do nothing outside draw mode */
+        _lmMdBind() {
+            var st = this._lmMdState();
+            var cv = typeof document !== 'undefined' ? document.getElementById('minimap') as HTMLCanvasElement | null : null;
+            var prev = st.el;
+            if (prev && (prev !== cv || !st.mode)) {
+                prev.style.removeProperty('pointer-events');
+                prev.style.removeProperty('touch-action');
+                prev.style.removeProperty('cursor');
+                st.el = null;
+            }
+            if (!st.mode || !cv || typeof cv.addEventListener !== 'function') return;
+            cv.style.setProperty('pointer-events', 'auto', 'important');
+            cv.style.setProperty('touch-action', 'none', 'important');
+            cv.style.setProperty('cursor', 'crosshair');
+            st.el = cv;
+            var bound = this._lmMdBound || (this._lmMdBound = new WeakSet());
+            if (bound.has(cv)) return;
+            bound.add(cv);
+            var app = this;
+            var ptr = function (ev: Event): void { app._lmMdPointer(ev as PointerEvent); };
+            cv.addEventListener('pointerdown', ptr);
+            cv.addEventListener('pointermove', ptr);
+            cv.addEventListener('pointerup', ptr);
+            cv.addEventListener('pointercancel', ptr);
+            /* the minimap's touches and presses are the drawing's: not the phone minimap's tap to
+             * enlarge, the joystick or a mouse-button command (window.onmousedown) */
+            var own = function (ev: Event): void {
+                var s = app._lmMd;
+                if (!s || !s.mode || s.el !== cv) return;
+                ev.stopPropagation();
+                if (ev.type !== 'mousedown' && ev.cancelable) ev.preventDefault();
+            };
+            cv.addEventListener('touchstart', own, { passive: false });
+            cv.addEventListener('touchmove', own, { passive: false });
+            cv.addEventListener('mousedown', own);
+        },
+        _lmMdPointer(ev) {
+            var st = this._lmMd;
+            if (!st || !st.mode || !st.el || ev.currentTarget !== st.el) return;
+            var cv = st.el, now = Date.now();
+            if (ev.type === 'pointercancel') { st.cur = null; return; }
+            var rect = cv.getBoundingClientRect(), W = defaultSettings.miniMapWidth, T = defaultSettings.miniMapTop;
+            if (!(rect.width > 0) || !(rect.height > 0) || !(W > 18)) return;
+            /* the map's corner is drawMiniMap's translate(9.5, top + 9.5); a point is kept on the map */
+            var o = W - 18;
+            var x = Math.max(0, Math.min(o, (ev.clientX - rect.left) * W / rect.width - 9.5));
+            var y = Math.max(0, Math.min(o, (ev.clientY - rect.top) * (W + T) / rect.height - T - 9.5));
+            if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+            var c = st.cur;
+            if (ev.type === 'pointerdown') {
+                if (ev.button > 0 || !this._lmMdFrame()) return;
+                ev.stopPropagation();
+                if (ev.cancelable) ev.preventDefault();
+                try { cv.setPointerCapture(ev.pointerId); } catch (eCap) { }
+                st.cur = { pts: [x, y], minD: 2, t0: now, moved: false, held: false, id: ev.pointerId };
+                return;
+            }
+            if (!c || c.id !== ev.pointerId) return;
+            ev.stopPropagation();
+            var p = c.pts, dx = x - p[0]!, dy = y - p[1]!;
+            /* a press held still for 450 ms then moved or let go is a circle; moved sooner, a stroke */
+            if (!c.moved && !c.held && dx * dx + dy * dy > 16) {
+                if (now - c.t0 >= 450) c.held = true;
+                else c.moved = true;
+            }
+            if (c.held) {
+                p.length = 2;
+                p.push(x, y);
+            } else {
+                var lx = p[p.length - 2]!, ly = p[p.length - 1]!;
+                if ((x - lx) * (x - lx) + (y - ly) * (y - ly) >= c.minD * c.minD || ev.type === 'pointerup') {
+                    p.push(x, y);
+                    /* at most 64 points: every other one goes and the spacing doubles */
+                    if (p.length >= 128) {
+                        for (var k = 2, w = 2; k < p.length; k += 4) { p[w++] = p[k]!; p[w++] = p[k + 1]!; }
+                        var keepX = x, keepY = y;
+                        p.length = w;
+                        if (p[w - 2] !== keepX || p[w - 1] !== keepY) p.push(keepX, keepY);
+                        c.minD *= 2;
+                    }
+                }
+            }
+            if (ev.type === 'pointerup') {
+                try { cv.releasePointerCapture(ev.pointerId); } catch (eRel) { }
+                if (!c.moved && now - c.t0 >= 450) c.held = true;
+                this._lmMdFinish();
+            }
+        },
+        /* the draft (minimap px) as a stroke: held still first, a circle (radius at least 6 px);
+         * nearly straight, an arrow from start to end; else a line of at most 24 points; a tap, nothing */
+        _lmMdFinish() {
+            var st = this._lmMdState(), c = st.cur;
+            st.cur = null;
+            var f = this._lmMdFrame();
+            if (!c || !f || c.pts.length < 2) return false;
+            var p = c.pts, x0 = p[0]!, y0 = p[1]!, x1 = p[p.length - 2]!, y1 = p[p.length - 1]!;
+            var kind: number, pick: number[];
+            if (c.held) {
+                kind = 3;
+                pick = Math.sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)) >= 6 ? [x0, y0, x1, y1] : [x0, y0, x0 + 6, y0];
+            } else {
+                var len = 0;
+                for (var i = 2; i < p.length; i += 2) len += Math.sqrt((p[i]! - p[i - 2]!) * (p[i]! - p[i - 2]!) + (p[i + 1]! - p[i - 1]!) * (p[i + 1]! - p[i - 1]!));
+                if (len < 6) return false;
+                if (Math.sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)) >= 0.9 * len) {
+                    kind = 2;
+                    pick = [x0, y0, x1, y1];
+                } else {
+                    kind = 1;
+                    var np = p.length >> 1, want = Math.min(24, np);
+                    pick = [];
+                    for (var j = 0; j < want; j++) {
+                        var at = Math.round(j * (np - 1) / (want - 1)) * 2;
+                        pick.push(p[at]!, p[at + 1]!);
+                    }
+                }
+            }
+            var xy: [number, number] = [0, 0], world: number[] = [];
+            for (var q = 0; q < pick.length; q += 2) {
+                this.lmMdToWorld(pick[q]!, pick[q + 1]!, f, xy);
+                world.push(xy[0], xy[1]);
+            }
+            return this.lmMdSend(kind, world);
+        },
+        /* the strokes on the minimap (ctx translated to the map's corner; r, l, n: drawMiniMap's
+         * offsets and scale) with the draft being drawn; expired ones (4 s) go */
+        lmMdDraw(ctx, r, l, n) {
+            var st = this._lmMd;
+            if (!st) return;
+            if (st.mode && st.el !== this.miniMap) this._lmMdBind();
+            if (!st.strokes.length && !st.cur) return;
+            if (this._lmMdOff()) {
+                st.strokes.length = 0;
+                st.cur = null;
+                if (st.mode) { st.mode = false; this._lmMdBind(); }
+                return;
+            }
+            var now = Date.now(), show = !!defaultmapsettings.showMiniMapDrawings;
+            if (st.strokes.length) {
+                this._lmMdScope(st);
+                for (var i = 0, k = 0; i < st.strokes.length; i++) {
+                    var age = now - st.strokes[i]!.t;
+                    if (age >= 4000 || age < -1000) continue;
+                    st.strokes[k++] = st.strokes[i]!;
+                }
+                st.strokes.length = k;
+            }
+            var f: [number, number, number] = [r, l, n], xy: [number, number] = [0, 0];
+            var buf = this._lmMdXY || (this._lmMdXY = []);
+            ctx.save();
+            try {
+                ctx.lineWidth = 2;
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+                for (var s = 0; s < st.strokes.length; s++) {
+                    var sk = st.strokes[s]!;
+                    if (!sk.own && !show) continue;
+                    var a = now - sk.t;
+                    ctx.globalAlpha = a < 3000 ? 0.9 : Math.max(0, 0.9 * (4000 - a) / 1000);
+                    ctx.strokeStyle = sk.color;
+                    buf.length = 0;
+                    for (var j = 0; j < sk.pts.length; j += 2) {
+                        this.lmMdToMap(sk.pts[j]!, sk.pts[j + 1]!, f, xy);
+                        buf.push(xy[0], xy[1]);
+                    }
+                    this._lmMdPath(ctx, sk.kind, buf);
+                }
+                var c = st.cur;
+                if (c && c.pts.length >= 4) {
+                    var col = typeof ogarcopythelb !== 'undefined' && ogarcopythelb ? ogarcopythelb.color : '';
+                    ctx.globalAlpha = 0.6;
+                    ctx.strokeStyle = typeof col === 'string' && /^#[0-9a-fA-F]{6}$/.test(col) ? col : '#00e6ff';
+                    this._lmMdPath(ctx, c.held ? 3 : 1, c.pts);
+                }
+            } finally {
+                ctx.restore();
+            }
+        },
+        _lmMdPath(ctx, kind, p) {
+            var len = p.length;
+            if (len < 4) return;
+            ctx.beginPath();
+            if (kind === 3) {
+                ctx.arc(p[0]!, p[1]!, Math.max(1, Math.sqrt((p[2]! - p[0]!) * (p[2]! - p[0]!) + (p[3]! - p[1]!) * (p[3]! - p[1]!))), 0, 2 * Math.PI, false);
+                ctx.stroke();
+                return;
+            }
+            ctx.moveTo(p[0]!, p[1]!);
+            for (var i = 2; i < len; i += 2) ctx.lineTo(p[i]!, p[i + 1]!);
+            if (kind === 2) {
+                var ex = p[len - 2]!, ey = p[len - 1]!, ang = Math.atan2(ey - p[len - 3]!, ex - p[len - 4]!);
+                ctx.moveTo(ex, ey);
+                ctx.lineTo(ex - 7 * Math.cos(ang - 0.5), ey - 7 * Math.sin(ang - 0.5));
+                ctx.moveTo(ex, ey);
+                ctx.lineTo(ex - 7 * Math.cos(ang + 0.5), ey - 7 * Math.sin(ang + 0.5));
+            }
+            ctx.stroke();
         },
         drawSelectedCell(ctx) {
             if (ogario.play && ogario.playerSplitCells > 1 && (defaultmapsettings.splitRange || defaultmapsettings.oppColors || defaultmapsettings.oppRings || defaultmapsettings.showStatsSTE)) {

@@ -35,7 +35,7 @@ The client wrapper in `LMexpress/standby-server.ts` supports two Agile modes:
 | 44 | Extended metadata (session tab identity and native skin; explicit skin clear supported), translated into rich server opcode 16 |
 | 45 | Waves and commander pings, with sender echo |
 | 46 | Server-scoped shop special effects; empty effect means clear |
-| 47 | Clan-room Agile commands: tactical/UI commands, moderator notices, invitations, and media shortcuts (`13` image URL, `14` YouTube ID) |
+| 47 | Clan-room Agile commands: tactical/UI commands, moderator notices, invitations, and media shortcuts (`13` image URL, `14` YouTube ID) and `15` team minimap drawings (ASCII, up to 255 bytes) |
 | 48 | Legend Voice room coordination and bounded WebRTC signaling (`1` membership, `2` roster, `3` availability, `4` ICE/SDP signal, `5` rejection, `6` ephemeral TURN config) |
 | 100 | Team chat, team commands and targeted DMs, with sender echo |
 | 246, 247 | Binary ping / pong |

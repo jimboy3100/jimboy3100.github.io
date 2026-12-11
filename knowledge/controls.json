@@ -706,6 +706,12 @@
       "type": "normal",
       "release": false
     },
+    "hk-minimapDraw": {
+      "label": "Draw on the minimap (team)",
+      "key": "",
+      "type": "normal",
+      "release": false
+    },
     "hk-zoom1": {
       "label": "Zoom level 1",
       "key": "ALT+1",

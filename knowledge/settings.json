@@ -832,6 +832,11 @@
       "owner": "minimap",
       "default": false
     },
+    "showMiniMapDrawings": {
+      "label": "Show teammates' minimap drawings",
+      "owner": "minimap",
+      "default": true
+    },
     "oneColoredTeammates": {
       "label": "One-colored teammates",
       "owner": "minimap",

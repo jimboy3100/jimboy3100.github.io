@@ -1772,7 +1772,7 @@
             var _lmSess = typeof lmSessionType === 'function' ? lmSessionType() : '';
             if (_lmSess === 'practice' || _lmSess === 'replay' || (window.LMPractice && window.LMPractice.on))
                 return false;
-            if (typeof cmdType !== 'number' || (cmdType | 0) !== cmdType || cmdType < 1 || cmdType > 14)
+            if (typeof cmdType !== 'number' || (cmdType | 0) !== cmdType || cmdType < 1 || cmdType > 15)
                 return false;
             var rawPayload = typeof payload === 'string' ? payload.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, function (m) {
                 return m.length === 2 ? m : '\uFFFD';
@@ -1794,7 +1794,8 @@
                 }
                 pBytes = new Uint8Array(arr);
             }
-            var maxBytes = (cmdType >= 6 && cmdType <= 7) || (cmdType >= 9 && cmdType <= 13) ? 255 : 64;
+            /* 15: a team minimap drawing (lmMdSend) */
+            var maxBytes = (cmdType >= 6 && cmdType <= 7) || (cmdType >= 9 && cmdType <= 13) || cmdType === 15 ? 255 : 64;
             var plen = pBytes.length;
             if (plen > maxBytes) {
                 plen = maxBytes;
@@ -1824,10 +1825,10 @@
             var senderPid = view.getUint32(1, true);
             var cmdType = view.getUint8(9);
             var nickLen = view.getUint8(10);
-            if (!senderPid || cmdType < 1 || cmdType > 14 || nickLen > 64 || 11 + nickLen + 1 > view.byteLength)
+            if (!senderPid || cmdType < 1 || cmdType > 15 || nickLen > 64 || 11 + nickLen + 1 > view.byteLength)
                 return;
             var payloadLen = view.getUint8(11 + nickLen);
-            var maxPayload = (cmdType >= 6 && cmdType <= 7) || (cmdType >= 9 && cmdType <= 13) ? 255 : 64;
+            var maxPayload = (cmdType >= 6 && cmdType <= 7) || (cmdType >= 9 && cmdType <= 13) || cmdType === 15 ? 255 : 64;
             if (payloadLen > maxPayload || 11 + nickLen + 1 + payloadLen !== view.byteLength)
                 return;
             var nickBytes = new Uint8Array(view.buffer, view.byteOffset + 11, nickLen);
@@ -1864,6 +1865,12 @@
                 if (ti !== null && this.teamPlayers && this.teamPlayers[ti] && this.teamPlayers[ti].nick) {
                     nick = String(this.teamPlayers[ti].nick);
                 }
+            }
+            /* 15: a teammate's minimap drawing (app-minimap.js), not a chat command */
+            if (cmdType === 15) {
+                if (typeof this.lmMdReceive === 'function')
+                    this.lmMdReceive(nick, payload, senderPid);
+                return;
             }
             if (window.LM && window.LM.chat && typeof window.LM.chat.receiveAgileCommand === 'function') {
                 window.LM.chat.receiveAgileCommand(cmdType, nick, payload, senderPid);

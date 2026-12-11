@@ -9951,6 +9951,7 @@ pending.push((async () => {
             'lmWaveSenderIndex', 'readWavePing', 'sendTeamWave', 'sendTeamPing', 'sendWavePing', 'lmWaveRoute', 'lmMarkerPoint'
         ];
         const received: Array<{ cmd: number; nick: string; payload: string }> = [];
+        const md15: Array<{ nick: string; payload: string; pid: number }> = [];
         let curSess = 'live';
         const p = page(false), s0 = p.made[0]!;
         p.open(s0);
@@ -9972,7 +9973,8 @@ pending.push((async () => {
             {}, {}, () => { }, null, '', [], { setRegionCopies() { } }, { copy() { } }, () => ({ val: () => 'EU-London' }), {}
         ), {
             socket: p.relay, lastSentNick: 'Commander', teamPlayers: [{ id: 777, nick: 'DeltaPeer777' }, { id: 505, nick: 'AgileFailover505' }],
-            playerID: 42, readSpecialEffect() { }, readPpv7() { }, updateTeamPlayer() { }, updateTeamPlayerPosition() { }, readPlayerRemove() { }, _lmReadExtTeamUnits() { }
+            playerID: 42, readSpecialEffect() { }, readPpv7() { }, updateTeamPlayer() { }, updateTeamPlayerPosition() { }, readPlayerRemove() { }, _lmReadExtTeamUnits() { },
+            lmMdReceive(nick: string, payload: string, pid?: number) { md15.push({ nick, payload, pid: pid || 0 }); return true; }
         }) as unknown as {
             sendAgileCommand(c: number, p?: string): boolean;
             handleMessage(ev: { data: ArrayBuffer }): void;
@@ -10042,6 +10044,184 @@ pending.push((async () => {
         check('#182 op 47 routing & domain isolation + R01/R02 readiness: Agile-only transmission for 1..12, canSendChat/sendChatNow backpressure gate, hasLegacyDeltaPeers, primary-only rejection, and Practice/domain gating',
             lazyAltOpened && agileSentOk && chatLiveOk && chatBackpressureRejected && deltaPeersDetected && primaryRefused && recvLiveOk,
             JSON.stringify({ lazyAltOpened, agileSentOk, chatLiveOk, chatBackpressureRejected, deltaPeersDetected, primaryRefused, recvLiveOk, received }));
+
+        /* minimap drawings (command 15, app-minimap.js lmMdSend): Agile only, up to 255 bytes; never on the
+         * Delta socket (isLegacyPrimaryPacket stays closed to op 47), not on a primary-only relay; received
+         * on Agile it goes to lmMdReceive and not to the chat, spoofed on Delta or in Practice it is dropped */
+        const draw15 = 'B' + 'A'.repeat(4 + 24 * 6);
+        const s0Draw = s0.sent.length, s1Draw = s1.sent.length;
+        const drawSent = app.sendAgileCommand(15, draw15);
+        p.relay.send(mkCmdOut(15, draw15));
+        const s1DrawHex = s1.sent.slice(s1Draw).map(hex);
+        const drawAgileOnly = drawSent && s1DrawHex.length === 2 && s1DrawHex.every((h) => h.startsWith('2f0f95')) &&
+            s0.sent.length === s0Draw && !s0.sent.some((b) => typeof b !== 'number' && new DataView(b).getUint8(0) === 47);
+        const drawTooLong = app.sendAgileCommand(15, draw15 + 'A'.repeat(110)) === true &&
+            hex(s1.sent[s1.sent.length - 1]!).startsWith('2f0fff');
+        const cmd16Refused = app.sendAgileCommand(16, 'x') === false;
+        const drawPrimaryRefused = (pOnly.relay as unknown as { sendAltCmdNow(b: ArrayBuffer): boolean }).sendAltCmdNow(mkCmdOut(15, draw15)) === false &&
+            sOnly.sent.length === beforeOnly;
+        const chatBefore15 = received.length;
+        p.recv(s0, hex(mkCmdIn(888, 777, 15, 'SpoofDelta', draw15)));
+        curSess = 'practice';
+        p.recv(s1, hex(mkCmdIn(501, 0, 15, 'PracPeer', draw15)));
+        curSess = 'live';
+        p.recv(s1, hex(mkCmdIn(502, 0, 15, 'Drawer', draw15)));
+        const drawRecvOk = md15.length === 1 && md15[0]!.nick === 'Drawer' && md15[0]!.payload === draw15 && md15[0]!.pid === 502 &&
+            received.length === chatBefore15;
+        check('minimap drawings: command 15 travels only on Agile (255 bytes at most, 16 refused), never on Delta or a primary-only relay; received on Agile it reaches lmMdReceive (not the chat), spoofed on Delta or in Practice it is dropped',
+            drawAgileOnly && drawTooLong && cmd16Refused && drawPrimaryRefused && drawRecvOk,
+            JSON.stringify({ drawSent, s1DrawHex, drawTooLong, cmd16Refused, drawPrimaryRefused, md15, chatBefore15 }));
+    }
+
+    /* team minimap drawings (app-minimap.js, Agile command 15): the payload round trip and its validation,
+     * the sender's rate limit, a send without Agile, the receivers' checks (muted user, setting off, Practice,
+     * per sender rate), the cap of 12 strokes, the 4 s expiry and fade, the scope (connection / room) and the
+     * projection: a point drawn on the minimap comes back to the same pixel, and in the teammates' frame
+     * (the reference Rotate Map corrects the local world against), so a mirrored local offset moves neither
+     * the strokes nor the teammate dots against each other. The real methods with stubs and a fake clock. */
+    {
+        const mmSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'app', 'app-minimap.js'), 'utf8').replace(/\r\n/g, '\n');
+        const mmAst = sourceAst.symbols(mmSrc, 'app-minimap.js');
+        const mdSyms = ['_lmMdState', 'lmMdEncode', 'lmMdDecode', '_lmMdRate', '_lmMdScope', '_lmMdAdd', '_lmMdOff', '_lmMdWarn',
+            'lmMdReceive', 'lmMdSend', '_lmMdFrame', 'lmMdToWorld', 'lmMdToMap', '_lmMdFinish', 'lmMdDraw', '_lmMdPath'];
+        let clock = 100000, sess = 'live';
+        const warns: string[] = [], sent: Array<[number, string]> = [];
+        const relayState = { mode: 'alt', roomRev: 1 };
+        const ws = { getRelayState: () => relayState };
+        const LMd = { _connectSeq: 3, mapSize: 14142, mapOffset: 7071, isLegendWorld: false };
+        const og = { mapOffsetFixed: true, mapOffsetX: 120, mapOffsetY: -80 };
+        const dms = { showMiniMapDrawings: true };
+        let K = 1.005, agileUp = true;
+        const muted = new Set<string>(['Muted']);
+        type MdApp = {
+            _lmMd?: { strokes: Array<{ kind: number; color: string; pts: number[]; t: number; own: boolean }>; cur: unknown; mode: boolean; sent: number[] };
+            lmMdEncode(k: number, rgb: number, pts: number[]): string | null;
+            lmMdDecode(s: string): { kind: number; rgb: number; pts: number[] } | null;
+            lmMdReceive(nick: string, payload: string, pid?: number): boolean;
+            lmMdSend(k: number, pts: number[]): boolean;
+            _lmMdFrame(): [number, number, number] | null;
+            lmMdToWorld(px: number, py: number, f: [number, number, number], out: [number, number]): [number, number];
+            lmMdToMap(wx: number, wy: number, f: [number, number, number], out: [number, number]): [number, number];
+            _lmMdState(): { strokes: unknown[]; cur: unknown; mode: boolean };
+            _lmMdFinish(): boolean;
+            lmMdDraw(ctx: unknown, r: number, l: number, n: number): void;
+        };
+        const md = Object.assign((new Function('LM', 'ogario', 'defaultSettings', 'defaultmapsettings', 'window', 'lmSessionType', 'toastr', '_lmG1tag', 'ogarcopythelb', 'Date',
+            'return ({' + mdSyms.map((n) => mmAst.symbol('application/' + n)).join(',\n') + '});'
+        ) as (...a: unknown[]) => Record<string, unknown>)(
+            LMd, og, { miniMapWidth: 158, miniMapTop: 24 }, dms, { ogarioWS: ws }, () => sess,
+            { warning: (m: string) => warns.push(m), info() { } }, (_t: string, k: string) => k, { color: '#12abef' }, { now: () => clock }
+        ), {
+            miniMap: null, _lmMdBind() { },
+            lmTeamScale: () => K, lmWaveOffsetX: () => og.mapOffsetX, lmWaveOffsetY: () => og.mapOffsetY,
+            isChatUserMuted: () => false, isChatNickMuted: (_id: unknown, nick: string) => muted.has(nick),
+            sendAgileCommand(c: number, p: string) { if (!agileUp) return false; sent.push([c, p]); return true; }
+        }) as unknown as MdApp;
+
+        /* the payload */
+        const pts = [-7071, 7071, 0, 0, 100000, -100000, 13, -13];
+        const enc = md.lmMdEncode(1, 0x12abef, pts)!;
+        const dec = md.lmMdDecode(enc);
+        const roundTrip = enc.length === 5 + 4 * 6 && /^[A-Za-z0-9_-]+$/.test(enc) && !!dec && dec.kind === 1 && dec.rgb === 0x12abef && dec.pts.join() === pts.join();
+        const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+        const d3 = (v: number): string => { const u = v + 131072; return A[(u >> 12) & 63]! + A[(u >> 6) & 63]! + A[u & 63]!; };
+        const head = enc.slice(0, 5), pt = d3(1) + d3(2);
+        const bad = [
+            enc + 'A', enc.slice(0, -1), '*' + enc.slice(1), 'A' + enc.slice(1), 'E' + enc.slice(1), enc.slice(0, 5) + '!' + enc.slice(6),
+            head + pt.repeat(25), head + d3(100001) + d3(0) + pt, head + pt, 'C' + enc.slice(1, 5) + pt + pt + pt,
+            'D' + enc.slice(1, 5) + pt + pt, ''
+        ];
+        const malformedDropped = bad.every((b) => md.lmMdDecode(b) === null) && md.lmMdDecode(head + pt.repeat(24)) !== null;
+        const encRefused = md.lmMdEncode(1, 1, new Array(50).fill(1)) === null && md.lmMdEncode(1, 1, [0, 0, 100001, 0]) === null &&
+            md.lmMdEncode(1, 1, [0.5, 0, 1, 1]) === null && md.lmMdEncode(2, 1, [0, 0, 1, 1, 2, 2]) === null &&
+            md.lmMdEncode(4, 1, [0, 0, 1, 1]) === null && md.lmMdEncode(1, 0x1000000, [0, 0, 1, 1]) === null && md.lmMdEncode(3, 1, [5, 5, 5, 5]) === null;
+
+        /* the sender: one a second, 5 in 10 s; without Agile nothing is sent or shown, with a warning */
+        const okAt: boolean[] = [];
+        for (const dt of [0, 500, 1000, 2000, 3000, 4000, 5000, 9999, 10000]) { clock = 200000 + dt; okAt.push(md.lmMdSend(2, [0, 0, 100, 100])); }
+        const rateOk = okAt.join() === 'true,false,true,true,true,true,false,false,true' && sent.length === 6 && sent.every((s) => s[0] === 15);
+        agileUp = false; clock = 220000; warns.length = 0;
+        const shownBefore = md._lmMd!.strokes.length;
+        const noAgile = md.lmMdSend(2, [0, 0, 100, 100]) === false && warns.join() === 'game1.mmDraw.unavailable' &&
+            md._lmMd!.strokes.length === shownBefore && md._lmMd!.sent.indexOf(220000) < 0 && sent.length === 6;
+        agileUp = true;
+
+        /* the receivers: muted, setting off, Practice, malformed, the same sender too fast */
+        md._lmMd!.strokes.length = 0;
+        clock = 300000;
+        const p1 = md.lmMdEncode(2, 0xff0000, [0, 0, 500, 500])!;
+        const rMuted = md.lmMdReceive('Muted', p1, 7);
+        dms.showMiniMapDrawings = false; const rOff = md.lmMdReceive('Mate', p1, 8); dms.showMiniMapDrawings = true;
+        sess = 'practice'; const rPrac = md.lmMdReceive('Mate', p1, 8); sess = 'replay'; const rRep = md.lmMdReceive('Mate', p1, 8); sess = 'live';
+        const rBad = md.lmMdReceive('Mate', p1 + 'A', 8);
+        const rOk = md.lmMdReceive('Mate', p1, 8);
+        clock += 300; const rFast = md.lmMdReceive('Mate', p1, 8);
+        const rOther = md.lmMdReceive('Other', p1, 9);
+        const recvOk = !rMuted && !rOff && !rPrac && !rRep && !rBad && rOk && !rFast && rOther && md._lmMd!.strokes.length === 2 &&
+            md._lmMd!.strokes[0]!.color === '#ff0000' && md._lmMd!.strokes.every((s) => !s.own);
+
+        /* 12 strokes at most (the oldest goes), gone after 4 s, faded in the last second, cleared on a room or connection change */
+        for (let i = 0; i < 14; i++) md.lmMdReceive('P' + i, md.lmMdEncode(2, i, [i, 0, i + 100, 100])!, 100 + i);
+        const capped = md._lmMd!.strokes.length === 12 && md._lmMd!.strokes[0]!.pts[0] === 2;
+        const alphas: number[] = [];
+        const ctx = new Proxy({} as Record<string, unknown>, {
+            get(t, k: string | symbol): unknown { if (typeof k === 'string' && k in t) return t[k]; return k === 'stroke' ? () => alphas.push(Number(t.globalAlpha)) : (): void => { }; },
+            set(t, k: string | symbol, v: unknown): boolean { if (typeof k === 'string') t[k] = v; return true; }
+        });
+        const f = md._lmMdFrame()!;
+        clock += 3500; md.lmMdDraw(ctx, f[0], f[1], f[2]);
+        const faded = alphas.length === 12 && alphas.every((a) => Math.abs(a - 0.45) < 1e-9);
+        clock += 600; alphas.length = 0; md.lmMdDraw(ctx, f[0], f[1], f[2]);
+        const expired = md._lmMd!.strokes.length === 0 && alphas.length === 0;
+        md.lmMdReceive('Q', p1, 200);
+        relayState.roomRev = 2; md.lmMdDraw(ctx, f[0], f[1], f[2]);
+        const roomCleared = md._lmMd!.strokes.length === 0;
+        clock += 1000; md.lmMdReceive('Q', p1, 200);
+        LMd._connectSeq = 4; md.lmMdDraw(ctx, f[0], f[1], f[2]);
+        const connCleared = md._lmMd!.strokes.length === 0;
+        dms.showMiniMapDrawings = false; clock += 1000;
+        md.lmMdSend(2, [0, 0, 100, 100]); alphas.length = 0; md.lmMdDraw(ctx, f[0], f[1], f[2]);
+        const ownStillShown = alphas.length === 1; dms.showMiniMapDrawings = true;
+
+        /* the projection: drawn point -> world -> minimap pixel; and the teammates' frame under a mirrored local offset */
+        const xy: [number, number] = [0, 0], back: [number, number] = [0, 0];
+        const fr = md._lmMdFrame()!;
+        md.lmMdToWorld(33.3, 101.7, fr, xy); md.lmMdToMap(xy[0], xy[1], fr, back);
+        const pixelBack = Math.abs(back[0] - 33.3) < 0.1 && Math.abs(back[1] - 101.7) < 0.1 && Number.isInteger(xy[0]) && Number.isInteger(xy[1]);
+        /* a teammate dot (opcode 30 world units W, drawn at (W / K + mapOffset) * n) and a stroke point at W land on
+         * the same pixel whatever our local offset (the flip state Rotate Map translates our own world by) */
+        const W = 4242, dot = (W / K + LMd.mapOffset) * fr[2];
+        const aligned = [120, -120, 7071, -7071].every((ox) => {
+            og.mapOffsetX = ox;
+            const f2 = md._lmMdFrame()!;
+            md.lmMdToMap(W, W, f2, back);
+            return Math.abs(back[0] - dot) < 1e-6;
+        });
+        og.mapOffsetX = 120;
+
+        /* the gesture: straight -> arrow (2 points), curved -> line (at most 24 points), held still -> circle, a tap -> nothing */
+        const lastSent = (): string => sent[sent.length - 1]![1];
+        const st = md._lmMdState() as unknown as { cur: { pts: number[]; minD: number; t0: number; moved: boolean; held: boolean; id: number } | null };
+        const draft = (p: number[], held: boolean): boolean => { clock += 1100; st.cur = { pts: p, minD: 2, t0: clock - 100, moved: !held, held, id: 1 }; return md._lmMdFinish(); };
+        const curve: number[] = [];
+        for (let i = 0; i < 60; i++) curve.push(10 + i, 50 + 30 * Math.sin(i / 6));
+        const arrowOk = draft([10, 10, 30, 11, 60, 12], false) && md.lmMdDecode(lastSent())!.kind === 2 && md.lmMdDecode(lastSent())!.pts.length === 4;
+        const lineOk = draft(curve, false) && md.lmMdDecode(lastSent())!.kind === 1 && md.lmMdDecode(lastSent())!.pts.length === 48;
+        const circleOk = draft([40, 40, 41, 40], true) && md.lmMdDecode(lastSent())!.kind === 3;
+        const tapOk = draft([40, 40, 41, 41], false) === false;
+
+        check('minimap drawings: payload round trip, malformed / too many points / out of range dropped, the encoder refuses the same',
+            roundTrip && malformedDropped && encRefused, JSON.stringify({ enc, roundTrip, malformedDropped, encRefused }));
+        check('minimap drawings: sender rate limit (1 a second, 5 in 10 s) and no Agile: not sent, not shown, a warning',
+            rateOk && noAgile, JSON.stringify({ okAt, sentN: sent.length, noAgile, warns }));
+        check('minimap drawings: receivers drop muted users, the setting off, Practice / Replay, malformed payloads and a too fast sender',
+            recvOk, JSON.stringify({ rMuted, rOff, rPrac, rRep, rBad, rOk, rFast, rOther }));
+        check('minimap drawings: 12 strokes at most, faded in the last second, gone after 4 s, cleared on a room or connection change; own strokes shown with the setting off',
+            capped && faded && expired && roomCleared && connCleared && ownStillShown, JSON.stringify({ capped, faded, alphas, expired, roomCleared, connCleared, ownStillShown }));
+        check('minimap drawings: a drawn point comes back to its pixel and stays on the teammates\' frame under a mirrored local offset (Rotate Map)',
+            pixelBack && aligned, JSON.stringify({ xy, back, pixelBack, aligned }));
+        check('minimap drawings: straight drag = arrow, curved = line of at most 24 points, held still = circle, a tap sends nothing',
+            arrowOk && lineOk && circleOk && tapOk, JSON.stringify({ arrowOk, lineOk, circleOk, tapOk }));
     }
 
     /* #194 AGV-04/05/07: Cold Agile-only startup without Delta + Delta recovery voice preservation */

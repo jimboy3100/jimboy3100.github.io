@@ -12,6 +12,24 @@
 interface LmApplication extends LmApplicationMultibox {
 }
 
+/* app-minimap.js team minimap drawings: a stroke (pts: x, y in world units; own: drawn here), the
+ * draft being drawn (pts: minimap px; moved: a stroke, held: a circle) and the state */
+interface LmMdStroke { kind: number; color: string; pts: number[]; t: number; own: boolean }
+interface LmMdDraft { pts: number[]; minD: number; t0: number; moved: boolean; held: boolean; id: number }
+interface LmMdState {
+    strokes: LmMdStroke[];
+    /* the connection, relay route and room the strokes belong to (_lmMdScope) */
+    scope: string;
+    ws: LmOgarioWs | null;
+    /* own send times and per sender receive times (relay ID), for the rate limits */
+    sent: number[];
+    recv: { pid: number; t: number[] }[];
+    mode: boolean;
+    cur: LmMdDraft | null;
+    warnAt: number;
+    el: HTMLCanvasElement | null;
+}
+
 /* engine/core/app/app-chat-upload.js */
 /* a toastr kind (toastr[type]) */
 type LmToastType = 'success' | 'info' | 'warning' | 'error';
@@ -770,6 +788,34 @@ interface LmApplication {
     _lmMmViews(ctx: CanvasRenderingContext2D, r: number, l: number, n: number, o: number): void;
     /* their boxes (b: n numbers, [minX, minY, maxX, maxY] each), gathered at `at` for connection seq */
     _lmMmView?: { at: number; seq: number; n: number; b: number[]; emit: LmViewEmit | null };
+    /* team minimap drawings (Agile opcode 47 command 15): the state, made on first use */
+    _lmMd?: LmMdState;
+    _lmMdBound?: WeakSet<HTMLCanvasElement>;
+    /* the projected points of the stroke being drawn (reused) */
+    _lmMdXY?: number[];
+    _lmMdState(): LmMdState;
+    /* the command 15 payload of a stroke (kind 1 line, 2 arrow, 3 circle; rgb 24 bits; pts x, y in world
+     * units), null when it breaks a limit */
+    lmMdEncode(kind: number, rgb: number, pts: number[]): string | null;
+    /* a payload back, null when malformed or over the limits */
+    lmMdDecode(payload: string): { kind: number; rgb: number; pts: number[] } | null;
+    _lmMdRate(list: number[], now: number, gap: number, max: number): boolean;
+    _lmMdScope(st: LmMdState): void;
+    _lmMdAdd(st: LmMdState, stroke: LmMdStroke): void;
+    /* true in Practice and Replay (no drawings there) */
+    _lmMdOff(): boolean;
+    _lmMdWarn(key: string): void;
+    lmMdReceive(nick: string, payload: string, senderPid?: number): boolean;
+    lmMdSend(kind: number, pts: number[]): boolean;
+    _lmMdFrame(): [number, number, number] | null;
+    lmMdToWorld(px: number, py: number, f: readonly [number, number, number], out: [number, number]): [number, number];
+    lmMdToMap(wx: number, wy: number, f: readonly [number, number, number], out: [number, number]): [number, number];
+    lmMdToggle(on?: boolean): boolean;
+    _lmMdBind(): void;
+    _lmMdPointer(ev: PointerEvent): void;
+    _lmMdFinish(): boolean;
+    lmMdDraw(ctx: CanvasRenderingContext2D, r: number, l: number, n: number): void;
+    _lmMdPath(ctx: CanvasRenderingContext2D, kind: number, p: readonly number[]): void;
     drawSelectedCell(ctx: CanvasRenderingContext2D): void;
     dTok(ctx: CanvasRenderingContext2D, size: number): void;
     setVirusColor(size: number): string;

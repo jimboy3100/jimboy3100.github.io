@@ -541,6 +541,16 @@
                 keyUp: null,
                 type: 'normal'
             },
+            /* draw mode for the team minimap drawings (app-minimap.js lmMdToggle); unbound by default */
+            'hk-minimapDraw': {
+                get label() { return lmT('settings.hk-minimapDraw'); },
+                defaultKey: '',
+                keyDown() {
+                    application && application.lmMdToggle && application.lmMdToggle();
+                },
+                keyUp: null,
+                type: 'normal'
+            },
             'hk-zoom1': {
                 get label() { return lmT('settings.hk-zoomLevel') + ' 1'; },
                 defaultKey: 'ALT+1',

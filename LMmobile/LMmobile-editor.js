@@ -52,6 +52,7 @@
         { id: 'tactical', lk: 'misc.mobile.tacticalRadial', icon: '\u2694', hide: true, act: true },
         { id: 'voiceTactical', lk: 'misc.mobile.voiceTactical', icon: '\uD83C\uDFA4', hide: true, act: true },
         { id: 'wave', lk: 'misc.editor.ctlWave', icon: '👋', hide: true, act: true },
+        { id: 'minimapDraw', lk: 'settings.hk-minimapDraw', icon: '\u270F', hide: true, act: true },
         { id: 'autoplay', lk: 'misc.editor.ctlAutoplay', icon: '►', hide: true, act: true },
         { id: 'pause', lk: 'misc.editor.ctlPause', icon: '❚❚', hide: true, act: true },
         { id: 'rewind', lk: 'misc.editor.ctlRewind', icon: '⏪', hide: true, act: true },

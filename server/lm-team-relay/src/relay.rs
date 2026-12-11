@@ -1242,20 +1242,24 @@ impl RelayState {
                 }
                 47 => {
                     // Clan-room agile tactical/admin/invite/media UI commands (#182, #193):
-                    // Client sends [47][u8 cmd_type (1..=14)][u8 payload_len][UTF-8 payload]
+                    // Client sends [47][u8 cmd_type (1..=15)][u8 payload_len][UTF-8 payload]
                     // cmd_type 1..=5, 8 (tag), 14 (YouTube ID): max 64 bytes;
-                    // cmd_type 9..=13 (invites & media image URL): max 255 bytes;
+                    // cmd_type 9..=13 (invites & media image URL), 15 (minimap drawing, ASCII
+                    // base64url digits validated by the receiving clients): max 255 bytes;
                     // cmd_type 6|7 (moderator notices): up to 255 bytes carrying "<region>\t<adminKey>"
                     // verified against LM_MODERATION_KEY and stripped before broadcast.
                     if data.len() < 3 {
                         return;
                     }
                     let cmd_type = data[1];
-                    if !(1..=14).contains(&cmd_type) {
+                    if !(1..=15).contains(&cmd_type) {
                         return;
                     }
                     let plen = data[2] as usize;
-                    let max_plen = if (6..=7).contains(&cmd_type) || (9..=13).contains(&cmd_type) {
+                    let max_plen = if (6..=7).contains(&cmd_type)
+                        || (9..=13).contains(&cmd_type)
+                        || cmd_type == 15
+                    {
                         255
                     } else {
                         MAX_SPFX_BYTES
@@ -2267,7 +2271,11 @@ fn build_opcode47(
     payload: &str,
 ) -> Bytes {
     let nick_bytes = clamp_utf8_len(nick, MAX_SPFX_BYTES);
-    let max_payload = if (9..=13).contains(&cmd_type) { 255 } else { MAX_SPFX_BYTES };
+    let max_payload = if (9..=13).contains(&cmd_type) || cmd_type == 15 {
+        255
+    } else {
+        MAX_SPFX_BYTES
+    };
     let payload_bytes = clamp_utf8_len(payload, max_payload);
     let mut b = BytesMut::with_capacity(12 + nick_bytes.len() + payload_bytes.len());
     b.put_u8(47);
@@ -3310,11 +3318,11 @@ mod tests {
             .unwrap();
         tokio::time::sleep(Duration::from_millis(30)).await;
 
-        // Invalid cmd_type (0 or 15), bad length, oversized tag (8 > 64B), control bytes, or unauthenticated/wrong-key cmd 6|7 are dropped
+        // Invalid cmd_type (0 or 16), bad length, oversized tag (8 > 64B), control bytes, or unauthenticated/wrong-key cmd 6|7 are dropped
         a.send(Message::Binary(vec![47u8, 0u8, 0u8].into()))
             .await
             .unwrap();
-        a.send(Message::Binary(vec![47u8, 15u8, 0u8].into()))
+        a.send(Message::Binary(vec![47u8, 16u8, 0u8].into()))
             .await
             .unwrap();
         let mut oversized_tag = vec![47u8, 8u8, 65u8];
@@ -3402,6 +3410,18 @@ mod tests {
         let b_inv8 = read_bin(&mut b).await;
         assert_eq!(b_inv8[0], 47);
         assert_eq!(b_inv8[9], 8);
+
+        // Minimap drawing 15 (<=255B ASCII) broadcast in-room without truncation
+        let drawing = format!("B{}", "A".repeat(4 + 24 * 6));
+        let mut draw15 = vec![47u8, 15u8, drawing.len() as u8];
+        draw15.extend_from_slice(drawing.as_bytes());
+        a.send(Message::Binary(draw15.into())).await.unwrap();
+        let b_draw15 = read_bin(&mut b).await;
+        assert_eq!(b_draw15[0], 47);
+        assert_eq!(b_draw15[9], 15);
+        let dn15 = b_draw15[10] as usize;
+        let dp15 = b_draw15[11 + dn15] as usize;
+        assert_eq!(&b_draw15[12 + dn15..12 + dn15 + dp15], drawing.as_bytes());
     }
 
     #[tokio::test]
