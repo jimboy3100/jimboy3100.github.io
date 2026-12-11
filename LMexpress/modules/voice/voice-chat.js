@@ -96,12 +96,21 @@
         var nextAttempt = 0;
         var activeAttempt = 0;
         var attemptTimer = null;
+        /* The mobile tactical button uses the same recognizer and attempt ownership.
+         * A one-shot result never goes through the normal dictation-to-chat path. */
+        var once = null;
+        var onceTimer = null;
         function ownsRun(attempt, rec) {
             return attempt === activeAttempt && !!window.voiceStarted && recognition === rec;
         }
         function indicator(on) {
             $('.voice-start').css('background-color', on ? 'green' : '');
             $('#VoiceBtn1').css('background-color', on ? 'green' : '');
+            var tactical = document.getElementById('lm-voice-tactical-btn');
+            if (tactical) {
+                tactical.classList.toggle('lm-active', on && !!once);
+                tactical.setAttribute('aria-pressed', String(on && !!once));
+            }
         }
         /* a start that cannot happen (no recognizer, start() throws) leaves both buttons and
          * voiceStarted idle, so the next click tries again (#146 B56) */
@@ -110,6 +119,11 @@
                 clearTimeout(attemptTimer);
                 attemptTimer = null;
             }
+            if (onceTimer !== null) {
+                clearTimeout(onceTimer);
+                onceTimer = null;
+            }
+            once = null;
             var old = recognition;
             recognition = undefined;
             activeAttempt = 0;
@@ -128,14 +142,21 @@
             if (typeof window.SpeechRecognition === 'undefined')
                 return undefined;
             var rec = /** @type {LmSpeechRecognition} */ (new window.SpeechRecognition());
-            if (cfg.lang && cfg.lang !== 'default') {
+            if (once)
+                rec.lang = once.lang;
+            else if (cfg.lang && cfg.lang !== 'default')
                 rec.lang = cfg.lang;
-            }
             rec.addEventListener('result', function (event) {
                 if (!ownsRun(attempt, rec))
                     return;
                 failsInRow = 0;
                 var textTo = event.results.item(0).item(0).transcript;
+                if (once) {
+                    var deliver = once.result;
+                    voiceIdle();
+                    deliver(String(textTo));
+                    return;
+                }
                 if (window.application && typeof window.application.sendChatMessage === 'function') {
                     window.application.sendChatMessage(101, (cfg.prefix ? cfg.prefix + ' ' : '🎤 ') + textTo);
                 }
@@ -143,6 +164,10 @@
             rec.addEventListener('end', function () {
                 if (!ownsRun(attempt, rec))
                     return;
+                if (once) {
+                    voiceIdle();
+                    return;
+                }
                 recognition = undefined;
                 indicator(false);
                 var scheduled = setTimeout(function () {
@@ -160,6 +185,9 @@
                     voiceIdle();
                     if (window.toastr)
                         toastr.warning(_lmvoE('lmx.vo.micBlocked'));
+                }
+                else if (once) {
+                    voiceIdle();
                 }
                 else if (event && event.error !== 'no-speech' && event.error !== 'aborted') {
                     failsInRow++;
@@ -198,6 +226,31 @@
                         toastr.warning(_lmvoE('lmx.vo.failed'));
                 }
             }
+        }
+        var voiceApi = LM.voice;
+        if (voiceApi) {
+            voiceApi.listenOnce = function (result, lang) {
+                if (!window.LM_IS_MOBILE || window.lmxNative || document.hidden || !window.SpeechRecognition)
+                    return false;
+                if (window.voiceStarted) {
+                    /* Tapping the tactical button again cancels its own listening session.
+                     * Never steal an existing dictation session. */
+                    if (once)
+                        voiceIdle();
+                    return false;
+                }
+                once = { result: result, lang: lang };
+                window.voiceStarted = true;
+                activeAttempt = ++nextAttempt;
+                failsInRow = 0;
+                var attempt = activeAttempt;
+                onceTimer = setTimeout(function () { if (once && activeAttempt === attempt)
+                    voiceIdle(); }, 6000);
+                fnRecognitionStart(attempt);
+                return !!once && activeAttempt === attempt;
+            };
+            voiceApi.cancelOnce = function () { if (once)
+                voiceIdle(); };
         }
         if (typeof window.SpeechRecognition === 'undefined') {
             console.warn('SpeechRecognition API is not supported in this browser.');
@@ -240,7 +293,8 @@
             }
             catch (e) { }
             if (recognition) {
-                recognition.lang = cfg.lang !== 'default' ? cfg.lang : '';
+                if (!once)
+                    recognition.lang = cfg.lang !== 'default' ? cfg.lang : '';
             }
         }
         var observObj = $('#og-settings');
@@ -275,6 +329,78 @@
         obs.observe(document.body, { childList: true, subtree: true });
     }
     waitForMessageBox();
+    var readTeam = false, spoken = null, lastRead = 0;
+    function canReadTeam() {
+        return !!window.LM_IS_MOBILE && !window.lmxNative && !document.hidden &&
+            typeof window.SpeechSynthesisUtterance === 'function' && !!window.speechSynthesis;
+    }
+    function stopTeamReading() {
+        var old = spoken;
+        spoken = null;
+        if (old && window.speechSynthesis) {
+            try {
+                window.speechSynthesis.cancel();
+            }
+            catch (e) { }
+        }
+    }
+    /* No cloud voice is selected: team text must not be sent to a synthesis provider.
+     * Drop while busy, rather than queueing an unbounded stream of teammate messages. */
+    function localTeamVoice() {
+        var lang = window.LMi18n && typeof window.LMi18n.lang === 'function' ? window.LMi18n.lang() : navigator.language;
+        var base = String(lang || 'en').toLowerCase().split('-')[0];
+        return window.speechSynthesis.getVoices().find(function (v) { return v.localService && v.lang.toLowerCase().split('-')[0] === base; });
+    }
+    function speakLocalTeam(text) {
+        try {
+            var synth = window.speechSynthesis;
+            if (synth.speaking || synth.pending || spoken)
+                return;
+            var voice = localTeamVoice();
+            if (!voice)
+                return;
+            var u = new SpeechSynthesisUtterance(text.replace(/[\u0000-\u001f\u007f]/g, ' '));
+            u.voice = voice;
+            u.lang = voice.lang;
+            u.onend = u.onerror = function () { if (spoken === u)
+                spoken = null; };
+            spoken = u;
+            lastRead = Date.now();
+            synth.speak(u);
+        }
+        catch (e) {
+            spoken = null;
+        }
+    }
+    LM.voice.setTeamReading = function (on) {
+        readTeam = on && canReadTeam();
+        if (!readTeam)
+            stopTeamReading();
+        else if (!window.voiceStarted)
+            speakLocalTeam(_lmvoT('misc.mobile.readTeamReady'));
+        return readTeam;
+    };
+    LM.voice.readTeamMessage = function (nick, text) {
+        if (!readTeam || !canReadTeam() || window.voiceStarted || spoken ||
+            Date.now() - lastRead < 1500 || !text || /https?:|www\.|[<>\[\]]/i.test(text))
+            return;
+        speakLocalTeam(nick.slice(0, 40) + ': ' + text.slice(0, 160));
+    };
+    if (typeof document.addEventListener === 'function')
+        document.addEventListener('visibilitychange', function () {
+            if (document.hidden) {
+                stopTeamReading();
+                if (LM.voice && LM.voice.cancelOnce)
+                    LM.voice.cancelOnce();
+            }
+        });
+    if (typeof window.addEventListener === 'function')
+        window.addEventListener('pagehide', function () {
+            readTeam = false;
+            stopTeamReading();
+            if (LM.voice && LM.voice.cancelOnce)
+                LM.voice.cancelOnce();
+        });
     LM.voice.init = initializeVoiceChat;
     window._lmvoT = _lmvoT;
     window._lmvoE = _lmvoE;

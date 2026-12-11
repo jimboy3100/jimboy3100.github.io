@@ -167,7 +167,7 @@
             var pr = mbPanel.getBoundingClientRect ? mbPanel.getBoundingClientRect() : mbPanelRect;
             if (!pr || !mbSameRect(pr, mbPanelRect, 2))
                 return false;
-            var v = mbViewport();
+            var v = mbViewport({ x: (mbAnchorRect.left + mbAnchorRect.right) / 2, y: (mbAnchorRect.top + mbAnchorRect.bottom) / 2 });
             if (!mbFits(pr, { left: v.left - 2, top: v.top - 2, right: v.right + 2, bottom: v.bottom + 2 }))
                 return false;
             var H = window._lmMobileHost;
@@ -703,7 +703,8 @@
         function mbPositionPanel() {
             if (!mbPanel || !bMb)
                 return false;
-            var v = mbViewport(), a = bMb.getBoundingClientRect();
+            var a = bMb.getBoundingClientRect();
+            var v = mbViewport({ x: (a.left + a.right) / 2, y: (a.top + a.bottom) / 2 });
             if (!a || !(a.right > a.left) || !(a.bottom > a.top))
                 return false;
             var n = mbChoices.length, maxCols = Math.min(3, n);
@@ -787,11 +788,12 @@
                 }
                 return;
             }
-            var v = mbViewport(), w = 48, h = 48, g = 8;
+            var w = 48, h = 48, g = 8;
             var H = window._lmMobileHost, c = H ? H.controls() : null;
             var obstacles = mbCollectObstacles(c, false);
             var f = mbVisibleRect(c && c.feed), s = mbVisibleRect(c && c.split);
             var a = f || s, cand = [];
+            var v = mbViewport(a ? { x: (a.left + a.right) / 2, y: (a.top + a.bottom) / 2 } : undefined);
             if (a) {
                 cand.push(mbRectAt(a.left - g - w, a.top + (a.height - h) / 2, w, h));
                 cand.push(mbRectAt(a.right + g, a.top + (a.height - h) / 2, w, h));

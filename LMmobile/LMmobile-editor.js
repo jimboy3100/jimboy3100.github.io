@@ -49,6 +49,8 @@
         { id: 'q4', lk: 'misc.editor.ctlQuick', lv: [4], icon: '4', hide: true, act: true },
         { id: 'chat', lk: 'misc.editor.ctlChat', icon: '💬', hide: true, act: true },
         { id: 'ping', lk: 'misc.editor.ctlPing', icon: '📍', hide: true, act: true },
+        { id: 'tactical', lk: 'misc.mobile.tacticalRadial', icon: '\u2694', hide: true, act: true },
+        { id: 'voiceTactical', lk: 'misc.mobile.voiceTactical', icon: '\uD83C\uDFA4', hide: true, act: true },
         { id: 'wave', lk: 'misc.editor.ctlWave', icon: '👋', hide: true, act: true },
         { id: 'autoplay', lk: 'misc.editor.ctlAutoplay', icon: '►', hide: true, act: true },
         { id: 'pause', lk: 'misc.editor.ctlPause', icon: '❚❚', hide: true, act: true },
@@ -441,7 +443,10 @@
             /* shown first: a hidden slot has no size to measure */
             setStyle(slot, 'display', e.hide ? 'none' : 'flex');
             var nat = e.hide ? (natCache[c.id] || defNatSize(c.id)) : natSize(c.id, el);
-            var r = entryRect(e, nat, v.w, v.h), s = r.w / nat.w;
+            var r = entryRect(e, nat, v.w, v.h);
+            if (H.fitRect)
+                r = H.fitRect(r);
+            var s = r.w / nat.w;
             setStyle(slot, 'width', nat.w + 'px');
             setStyle(slot, 'height', nat.h + 'px');
             setStyle(slot, 'left', (r.x + r.w / 2 - nat.w / 2).toFixed(1) + 'px');
@@ -452,6 +457,8 @@
         var z = lay && lay.controls.joystick;
         if (z) {
             var zr = entryRect(z, null, v.w, v.h);
+            if (H.fitRect)
+                zr = H.fitRect(zr);
             H.setJoyZone({ l: zr.x, t: zr.y, r: zr.x + zr.w, b: zr.y + zr.h });
         }
         else
@@ -554,7 +561,8 @@
         var v = vwh(), e = entryOf(id);
         if (!e)
             return defs[id];
-        return entryRect(e, CTL[id].zone ? null : natCache[id] || defNatSize(id), v.w, v.h);
+        var r = entryRect(e, CTL[id].zone ? null : natCache[id] || defNatSize(id), v.w, v.h);
+        return H.fitRect ? H.fitRect(r) : r;
     }
     /* a control the player has not touched yet gets an entry where it is now, at its current size */
     /* (the casts: a known control on a finite rectangle, which cleanEntry keeps) */
@@ -1266,6 +1274,18 @@
                 } } }
     ];
     api.PRESETS = PRESETS;
+    /* A shortcut into the existing preview, with the same Save/Cancel and
+     * per-orientation semantics as the named layouts dialog. */
+    api.openPreset = function (id) {
+        var preset = PRESETS.find(function (p) { return p.id === id; });
+        if (!preset)
+            return;
+        open();
+        if (!work)
+            return;
+        work[orient] = copy(preset[orient]);
+        render();
+    };
     /* a language change while the editor is open: the bar's marked texts follow (LMi18n.apply), the
      * texts render() writes (names, warnings, Snap, Show/Hide, the control list) are written again */
     if (W.LMi18n && typeof W.LMi18n.onChange === 'function')

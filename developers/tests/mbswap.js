@@ -6102,5 +6102,30 @@ const p1Lobby = (c) => {
     const e = LCW.end();
     check('LC end: every scenario of ' + e.contexts + ' contexts ends with 0 illegal unit steps and 0 drift (lmMbPlayers.unitTo enforcing)', e.contexts > 0 && !e.illegal && !e.drift, e.illegal + ' illegal, ' + e.drift + ' drift, last ' + e.last);
 }
+/* Browser-only mobile geometry and pen input use the real production helpers. */
+{
+    const src = fs.readFileSync(path.join(__dirname, '..', '..', 'LMmobile', 'LMmobile.js'), 'utf8');
+    const ast = sourceAst.symbols(src, 'LMmobile.js');
+    const ctx = vm.createContext({ _lmmTouchOnly: true, window: { innerWidth: 820, innerHeight: 400,
+            viewport: { segments: [{ left: 0, top: 0, right: 400, bottom: 400, width: 400, height: 400 },
+                    { left: 420, top: 0, right: 820, bottom: 400, width: 400, height: 400 }] }, visualViewport: null },
+        mbSafeInsets: () => ({ l: 0, t: 0, r: 0, b: 0 }) });
+    vm.runInContext(['mobileSegments', 'mbViewport', 'fitMobileSegment'].map(n => ast.symbol(n)).join('\n'), ctx);
+    const fitted = vm.runInContext('fitMobileSegment({x:375,y:40,w:100,h:50})', ctx);
+    const left = vm.runInContext('mbViewport({x:100,y:100})', ctx);
+    const right = vm.runInContext('mbViewport({x:700,y:100})', ctx);
+    const fallback = vm.runInContext('window.viewport = null; fitMobileSegment({x:375,y:40,w:100,h:50})', ctx);
+    check('mobile hinge: controls and anchored popup bounds avoid segmented gap, unsupported browsers keep original geometry', left.right <= 400 && right.left >= 420 && (fitted.x >= 420 || fitted.x + fitted.w <= 400) && fallback.x === 375 && fallback.w === 100, JSON.stringify({ left, right, fitted, fallback }));
+    const aims = [];
+    let cancels = 0, valid = true;
+    const pen = vm.createContext({ penId: 7, penStamp: {}, penMode: () => true, mbDeferredBlocked: () => false,
+        mbInputValid: () => valid, window: { innerWidth: 200, innerHeight: 100 }, mouseAt: (x, y) => aims.push([x, y]),
+        cancelPen: () => { cancels++; } });
+    vm.runInContext(ast.symbol('penMove'), pen);
+    vm.runInContext('penMove({pointerId:7,clientX:140,clientY:50,pressure:0.25,stopImmediatePropagation(){}}); penMove({pointerId:7,clientX:140,clientY:50,pressure:0.75,stopImmediatePropagation(){}})', pen);
+    valid = false;
+    vm.runInContext('penMove({pointerId:7,clientX:140,clientY:50,pressure:1,stopImmediatePropagation(){}})', pen);
+    check('mobile stylus: pressure scales aim distance, invalid session cancels without sending new aim', aims.length === 2 && aims[0]?.[0] === 130 && aims[1]?.[0] === 150 && cancels === 1, JSON.stringify(aims));
+}
 console.log(failed ? failed + ' failed' : 'all multiboxSwap checks passed');
 process.exit(failed ? 1 : 0);

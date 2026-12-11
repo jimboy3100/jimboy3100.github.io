@@ -599,6 +599,10 @@ interface LmUserscripts {
 /* window.LM.voice (voice/voice-chat.js) */
 interface LmVoice {
     init?: () => void;
+    listenOnce?: (result: (text: string) => void, lang: string) => boolean;
+    cancelOnce?: () => void;
+    setTeamReading?: (on: boolean) => boolean;
+    readTeamMessage?: (nick: string, text: string) => void;
 }
 /* window.LM.chat (n: a media slot, 1-6) */
 interface LmChatModule {

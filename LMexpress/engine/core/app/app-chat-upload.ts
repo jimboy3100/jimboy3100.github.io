@@ -477,6 +477,15 @@
                     /* the same line again from the same sender: its first line counts it (×N), nothing new is shown */
                     var _lmRep = 101 === caseof || 102 === caseof ? this._lmChatRepeat(caseof, plId, rawNick, rawText, _lmChatSource === 'replay') : null;
                     if (0 != plId && plId != null && plId != this.playerID && (this.addChatUser(plId, a), r = '<a href=\"#\" data-user-id=\"' + this.escapeHTML(plId) + '\" class=\"mute-user ogicon-user-minus\"></a> '), _lmRep && _lmRep.count > 1) return;
+                    /* Only accepted, non-repeated incoming team lines can be spoken.
+                     * The optional voice module owns synthesis and its mobile/privacy gates. */
+                    if (window.LM_IS_MOBILE && !window.lmxNative && _lmChatSource === 'team' &&
+                        (101 === caseof || 102 === caseof) && plId != null && plId != this.playerID &&
+                        !defaultmapsettings.disableChat) {
+                        var voice = window.LM && window.LM.voice;
+                        if (voice && voice.readTeamMessage && !this.isChatUserMuted(plId) &&
+                            !this.isChatNickMuted(plId, rawNick)) voice.readTeamMessage(rawNick, rawText);
+                    }
                     /* the chat links (_lmChatText) are not markup for the bubbles: a line or a command with
                      * a link keeps its bubble, in its raw text */
                     var _lmNoLinks = /** @param {string} h */ function (h: string) { return h.indexOf('lm-chat-link') === -1 ? h : h.replace(/<a class="lm-chat-link[^>]*>|<\/a>/g, ''); };

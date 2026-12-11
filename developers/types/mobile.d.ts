@@ -99,6 +99,7 @@ interface LmMobileEditorHost {
     /* run on every button placement (null: none) */
     setHook(fn: (() => void) | null): void;
     reposition(): void;
+    fitRect?: (r: LmMobileRect) => LmMobileRect;
     pauseInput(): void;
     syncMultibox?: () => void;
     openEditor?: () => void;
@@ -139,6 +140,7 @@ interface LmMobileEditorApi {
     open?: () => void;
     close?: (keep?: boolean) => void;
     PRESETS?: LmMobilePreset[];
+    openPreset?: (id: string) => void;
     isOpen?: () => boolean;
     reload?: () => LmMobileLayoutStore;
     store?: () => LmMobileLayoutStore | null;
@@ -173,7 +175,7 @@ interface LmMobilePrefs {
     [key: string]: number | boolean | string;
     jsSensitivity: number; btnOpacity: number; btnScale: number; hudFade: number;
     targetMode: boolean; swipeSplit: boolean; muteVibration: boolean; tapHaptic: boolean; quickCmds: boolean;
-    mbMode: string; mbSwipe: boolean; stopOnRelease: boolean; pingBtn: boolean; fixedJoystick: boolean; lbCompact: boolean;
+    mbMode: string; mbSwipe: boolean; tacticalRadial: boolean; penAim: boolean; touchRipple: boolean; voiceTactical: boolean; stopOnRelease: boolean; pingBtn: boolean; fixedJoystick: boolean; lbCompact: boolean;
     /* 'linear' | 'ease' | 'aggressive' (readPrefs checks a stored one) */
     jsResponseCurve: string;
     zoomBtns: boolean; freeSpecBtn: boolean; jsSize: number; jsOpacity: number; respawnBtn: boolean;
@@ -220,7 +222,7 @@ interface LmMobileMbHost {
     snapshotValid(k: LmMbSlotSnap | null | undefined): boolean;
     editorOpen(): boolean;
     visibleRect(el: HTMLElement | null): DOMRect | null;
-    viewport(): LmMbRect;
+    viewport(anchor?: { x: number; y: number }): LmMbRect;
     /* the utility drawer (null without one) and adding a control to it */
     drawer(): HTMLElement | null;
     drawerInsert(el: Node): void;

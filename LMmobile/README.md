@@ -12,4 +12,36 @@ Files for this script Legend mod mobile
 - LMmobile-mb.js: the multibox switcher and direct selector, loaded and installed by LMmobile.js
 - LMmobile-editor.js: the control editor, loaded by LMmobile.js when it is opened or a saved layout exists
 
+### Browser phone and tablet options
+
+The mobile gear panel offers the following browser features. The experimental controls are off
+by default and do not require an installed application. Existing desktop inputs and vibration
+settings are independent.
+
+| Option | Behaviour |
+| --- | --- |
+| Swipe Multibox button | Swipe left/right to select the next/previous attached player; tap and hold remain available. |
+| Tilt aiming | Enable during the current page session, then hold a neutral joystick grip to calibrate. Manual thumb movement takes precedence; re-grip after changing player. |
+| Shake to reset zoom | Two distinct motion peaks reset zoom; no split/feed action, and a cooldown prevents repeats. |
+| Stylus aiming | Supported pen pointers aim at the contact point; pressure changes aim distance, not cell speed. A finger on a separate action button remains usable. |
+| Tactical ping wheel | Separate from ordinary pings. Hold/slide up for Attack, left for Fight, right for Run; lift without a selection to cancel. The existing typed ping protocol and captured player/session guard are used. |
+| Voice tactical button | Tap to listen for one English command (Attack, Fight, Run); tap again to cancel. The same recognizer as voice chat is used, with a six-second timeout and no automatic restart. Browser speech recognition may use the browser provider's service. |
+| Read team messages | Enable for the current page. Reads accepted, non-repeated incoming team lines with a matching local system voice only; no cloud synthesis, links or queued flood. |
+| Touch ripple effects | Theme-coloured press rings, disabled for reduced-motion preference. |
+| Left-handed layout | Shortcut to the existing control editor's left-handed preset. Preview and Save/Cancel use the existing per-orientation layout store. |
+| Share settings | Opens the system share sheet where supported; the existing Export Code / Import Code remain unchanged. |
+
+Fullscreen and screen orientation depend on browser permissions. Tablets can retain portrait
+orientation. Safe-area insets, dynamic screen sizing and the existing keyboard handling remain
+active. On browsers exposing segmented viewports, mobile popups and editable controls are
+constrained to a visible pane; a continuous foldable display uses ordinary responsive layout.
+A device without a suitable sensor, pointer, speech or sharing API falls back to existing controls.
+
+The existing network recovery owners also receive hints from the Network Information API on
+supported mobile browsers. Healthy sockets are not disconnected; browsers without that API
+continue to use ordinary online recovery. Existing wake lock, positional audio, gamepad support
+and battery-saving behaviour remain in place. There is no FPS-based automatic graphics adaptation.
+
+Real Android/iOS/iPadOS devices, pens and segmented screens must still be checked in gameplay.
+
 ###### [Legend mod GitHub Library](https://github.com/jimboy3100/jimboy3100.github.io)
