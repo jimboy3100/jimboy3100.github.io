@@ -18,10 +18,10 @@
         {
           "version": "3.3.0",
           "buildVersion": "10",
-          "date": "2026-12-11T09:46:17Z",
+          "date": "2026-12-11T10:48:53Z",
           "localizedDescription": "v3.3.0: Native Taptic Engine haptics, Low Power & thermal auto-scaler, Bluetooth controller auto-dimming, Home Screen Quick Actions, and Universal Links.",
           "downloadURL": "https://github.com/jimboy3100/jimboy3100.github.io/raw/refs/heads/master/LMexpress/mobileApp/LegendMod-iOS.ipa",
-          "size": 1241489
+          "size": 1244168
         }
       ],
       "appPermissions": {
