@@ -383,12 +383,16 @@
                 if (!row) {
                     row = document.createElement('div');
                     row.id = 'lm-go-best';
-                    row.style.cssText = 'padding:0 12px 10px;font-size:11px;text-align:center;color:' + tc2 + ';';
+                    row.style.cssText = 'padding:0 12px 10px;font-size:11px;text-align:center;white-space:pre-line;color:' + tc2 + ';';
                     card.appendChild(row);
                 }
                 var rec = fresh && ((/** @type {LmNewBest} */ (((nb)) as LmNewBest)).mass || (/** @type {LmNewBest} */ (((nb)) as LmNewBest)).time);
+                var sess = '';
+                try { sess = _lmSessionStats(); } catch (eS) { sess = ''; }
                 row.textContent = (rec ? '\ud83c\udfc5 ' + ((/** @type {LmNewBest} */ (((nb)) as LmNewBest)).mass && (/** @type {LmNewBest} */ (((nb)) as LmNewBest)).time ? lmT('game2.newBestBoth') : ((/** @type {LmNewBest} */ (((nb)) as LmNewBest)).mass ? lmT('game2.newBestMass') : lmT('game2.newBestTime'))) + ' \u00b7 ' : '') +
-                    lmT('game2.allTime', [fmtMass(b.m), fmtTime(Math.round(b.t / 1000)), b.g]);
+                    lmT('game2.allTime', [fmtMass(b.m), fmtTime(Math.round(b.t / 1000)), b.g]) +
+                    /* the session line (owner 2026-12-11: here, no longer under the menu footer) */
+                    (sess ? '\n' + sess : '');
                 row.style.color = rec ? mc : tc2;
             };
             this._lmRefreshBestRow();

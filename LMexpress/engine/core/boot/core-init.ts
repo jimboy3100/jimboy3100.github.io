@@ -385,8 +385,6 @@
             } catch (e2) { }
         }, 1000);
     })();
-    /* session summary after a reload in the same tab */
-    setTimeout(function () { try { _lmSessionStats(); } catch (e) { } }, 3000);
     /* Initialize WASM acceleration modules (async, non-blocking) */
     if (!_lmBootStep('WasmQuadTree.init', function () { if (typeof WasmQuadTree !== 'undefined') WasmQuadTree.init().catch(function(e) { console.warn('[WASM] QuadTree init failed:', e); }); })) return;
     if (!_lmBootStep('ogarhusettings', function () { ogarhusettings(); })) return;

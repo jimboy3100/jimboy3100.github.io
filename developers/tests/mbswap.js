@@ -6325,6 +6325,23 @@ const p1Lobby = (c) => {
     tf._lmMbTeamFit(rosterEl);
     const fitPlaced = !('margin-top' in t5Props);
     check('team board: moved below the multibox roster only while it shows and covers it, back without it, never when a HUD layout places it', fitShift === '19px' && fitStable === '19px' && fitCleared && fitPlaced, JSON.stringify({ fitShift, fitStable, fitCleared, fitPlaced }));
+    /* Owner 2026-12-11: the session line is on the Game Over card, no longer under the menu footer */
+    const sessFn = sourceAst.symbols(fs.readFileSync('LMexpress/engine/core/stats/history-badges.js', 'utf8'), 'history-badges.js').symbol('_lmSessionStats');
+    const sessStore = {};
+    let sessOldRemoved = 0;
+    const sessOld = { parentNode: { removeChild() { sessOldRemoved++; sessOld.parentNode = null; } } };
+    const sessCtx = {
+        sessionStorage: { getItem: (k) => sessStore[k] ?? null, setItem: (k, v) => { sessStore[k] = v; } },
+        document: { getElementById: (id) => id === 'lm-session-stats' && sessOld.parentNode ? sessOld : null, createElement() { throw new Error('no menu element is made'); } },
+        lmT: (k, n) => k === 'sessionLine' ? 'S {0} {1} {2}' : k === 'game1.unit.m' ? n + 'm' : k === 'game1.unit.h' ? n + 'h' : k
+    };
+    vm.createContext(sessCtx);
+    vm.runInContext(sessFn + '; var _sessF = _lmSessionStats;', sessCtx);
+    const sessF = sessCtx._sessF;
+    const sessNone = sessF();
+    const sessOne = sessF({ best: 108, ms: 5 * 60000 });
+    const sessTwo = sessF({ best: 90, ms: 60000 });
+    check('session line: returned for the Game Over card (games, best mass, time played), empty before a game, no menu element made, an old one removed', sessNone === '' && sessOne === 'S 1 108 5m' && sessTwo === 'S 2 108 6m' && sessOldRemoved === 1, JSON.stringify({ sessNone, sessOne, sessTwo, sessOldRemoved }));
     /* R09: duplicate all-dead Game Over packet preserves existing live modal for same life without rebuilding */
     const mrSrc09 = fs.readFileSync('LMexpress/engine/core/ui/match-results.js', 'utf8');
     let mrCreated09 = 0, mrRetired09 = 0;

@@ -6257,6 +6257,26 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         fitShift === '19px' && fitStable === '19px' && fitCleared && fitPlaced,
         JSON.stringify({ fitShift, fitStable, fitCleared, fitPlaced }));
 
+    /* Owner 2026-12-11: the session line is on the Game Over card, no longer under the menu footer */
+    const sessFn = sourceAst.symbols(fs.readFileSync('LMexpress/engine/core/stats/history-badges.js', 'utf8'), 'history-badges.js').symbol('_lmSessionStats');
+    const sessStore: Record<string, string> = {};
+    let sessOldRemoved = 0;
+    const sessOld = { parentNode: { removeChild() { sessOldRemoved++; sessOld.parentNode = null as unknown as typeof sessOld.parentNode; } } };
+    const sessCtx: Record<string, unknown> = {
+        sessionStorage: { getItem: (k: string) => sessStore[k] ?? null, setItem: (k: string, v: string) => { sessStore[k] = v; } },
+        document: { getElementById: (id: string) => id === 'lm-session-stats' && sessOld.parentNode ? sessOld : null, createElement() { throw new Error('no menu element is made'); } },
+        lmT: (k: string, n?: number) => k === 'sessionLine' ? 'S {0} {1} {2}' : k === 'game1.unit.m' ? n + 'm' : k === 'game1.unit.h' ? n + 'h' : k
+    };
+    vm.createContext(sessCtx);
+    vm.runInContext(sessFn + '; var _sessF = _lmSessionStats;', sessCtx);
+    const sessF = sessCtx._sessF as (u?: { best: number, ms: number }) => string;
+    const sessNone = sessF();
+    const sessOne = sessF({ best: 108, ms: 5 * 60000 });
+    const sessTwo = sessF({ best: 90, ms: 60000 });
+    check('session line: returned for the Game Over card (games, best mass, time played), empty before a game, no menu element made, an old one removed',
+        sessNone === '' && sessOne === 'S 1 108 5m' && sessTwo === 'S 2 108 6m' && sessOldRemoved === 1,
+        JSON.stringify({ sessNone, sessOne, sessTwo, sessOldRemoved }));
+
     /* R09: duplicate all-dead Game Over packet preserves existing live modal for same life without rebuilding */
     const mrSrc09 = fs.readFileSync('LMexpress/engine/core/ui/match-results.js', 'utf8');
     let mrCreated09 = 0, mrRetired09 = 0;

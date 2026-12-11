@@ -153,9 +153,11 @@ function lmTimeAlive(p: LmConnection | LmMbUnit | null | undefined, n: number, n
     } else if (n < 0) p._lmAliveAt = p._lmAliveEnd = 0;
     return p._lmAliveAt ? Math.max(0, (p._lmAliveEnd || now) - p._lmAliveAt) : 0;
 }
-/* Session summary under the menu footer: games, best mass and time played in this tab
- * (sessionStorage: resets when the tab closes). Display only. */
-function _lmSessionStats(update?: { best: number, ms: number }) {
+/* Session summary: games, best mass and time played in this tab (sessionStorage: resets when the
+ * tab closes). update: a life ended, counted first. Returns the line ('' before the first game),
+ * shown on the Game Over card under the all-time row (match-results.js _lmRefreshBestRow); owner
+ * 2026-12-11: no longer under the menu footer, an old line there is removed. Display only. */
+function _lmSessionStats(update?: { best: number, ms: number }): string {
     var s = { g: 0, b: 0, t: 0 };
     try { var raw = sessionStorage.getItem('lmSessionStats'); if (raw) { var o: typeof s | null = /* what it stores below (a missing or edited field reads 0 through + and || 0) */ JSON.parse(raw); if (o && typeof o === 'object') s = { g: +o.g || 0, b: +o.b || 0, t: +o.t || 0 }; } } catch (e) { }
     if (update) {
@@ -164,21 +166,13 @@ function _lmSessionStats(update?: { best: number, ms: number }) {
         s.t += Math.max(0, Math.min(+update.ms || 0, 6 * 3600 * 1000));
         try { sessionStorage.setItem('lmSessionStats', JSON.stringify(s)); } catch (e) { }
     }
-    if (!s.g) return;
-    var el = document.getElementById('lm-session-stats');
-    if (!el) {
-        var foot = document.getElementById('menu-footer');
-        if (!foot || !foot.parentNode) return;
-        el = document.createElement('div');
-        el.id = 'lm-session-stats';
-        el.className = 'menu-main-color';
-        el.style.cssText = 'font-size:11px;opacity:.75;text-align:center;margin-top:2px;';
-        foot.parentNode.insertBefore(el, foot.nextSibling);
-    }
+    var old = typeof document !== 'undefined' ? document.getElementById('lm-session-stats') : null;
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    if (!s.g) return '';
     var mins = Math.round(s.t / 60000);
     var played = mins >= 60 ? lmT('game1.unit.h', Math.floor(mins / 60)) + ' ' + lmT('game1.unit.m', mins % 60) : lmT('game1.unit.m', mins);
     var line = String(lmT('sessionLine'));
-    el.textContent = line.replace('{0}', String(s.g)).replace('{1}', Math.round(s.b).toLocaleString()).replace('{2}', played);
+    return line.replace('{0}', String(s.g)).replace('{1}', Math.round(s.b).toLocaleString()).replace('{2}', played);
 }
 window._lmSessionStats = _lmSessionStats;
 /* Expanding Land scheduled events (opcode 102 type 196, sent only after our opcode 240 caps bit 0x04):
@@ -375,10 +369,9 @@ function lmMbUnitLifeEnd(sp: LmMbUnit | null | undefined, active: boolean, now?:
 window.lmMbUnitLifeEnd = lmMbUnitLifeEnd;
 /* * */
 function _lmMhT(k: string, en: string) { var s = window.lmT && window.lmT(k); return s && s !== k ? s : en; }
-/* another language: the session line and the private room link under the menu footer are
- * written again (they kept the language they were first written in) */
+/* another language: the private room link under the menu footer is written again (it kept the
+ * language it was first written in); the session line is written with each Game Over card */
 if (window.LMi18n && typeof window.LMi18n.onChange === 'function') window.LMi18n.onChange(function () {
-    try { _lmSessionStats(); } catch (e) { }
     try { _lmRoomButton(); } catch (e) { }
 });
 /* the chosen list ("This device" or "Account (server)"): kept while the window is drawn again
