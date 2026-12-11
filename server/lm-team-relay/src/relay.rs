@@ -22,7 +22,10 @@ const MAX_STRING_BYTES: usize = 256;
 const MAX_SPFX_BYTES: usize = 64;
 const MAX_ROOM_SNAPSHOT_PEERS: usize = 250;
 const SEND_QUEUE_CAP: usize = 128;
-const MAX_SNAPSHOT_FRAMES: usize = MAX_ROOM_SNAPSHOT_PEERS * 4;
+// Legacy replay may enter server, then clan, then request promotion refresh.
+// Reserve a bounded budget for these three complete snapshots, not a larger
+// general-purpose live queue.
+const MAX_SNAPSHOT_FRAMES: usize = MAX_ROOM_SNAPSHOT_PEERS * 4 * 3;
 const CONTROL_TOKEN_RESERVE: f64 = 12.0;
 
 #[path = "outbound.rs"]
@@ -387,9 +390,11 @@ impl RelayState {
         {
             let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
             let op = data[0];
-            // Extended positions include the complete Multibox state and
-            // explicit unit clears. Treat them as ordered, not plain positions.
-            let replaceable = op == 30 && data.len() == 17;
+            // Ordinary position traffic, including periodic unit lists, shares
+            // the gameplay budget. An explicit empty unit list is a clear and
+            // must retain access to the bounded control reserve.
+            let replaceable = op == 30
+                && (data.len() == 17 || (has_position_extension(data) && data[19] != 0));
             let Some(allowed) = g.clients.get_mut(&pid).map(|c| c.rate.take(now, replaceable)) else {
                 return;
             };
@@ -562,7 +567,10 @@ impl RelayState {
                             return;
                         };
                         c.alive = true;
-                        c.pos_packet = Some(pkt.clone());
+                        // A client sends the base position before its optional
+                        // complete unit list. A snapshot between them must not
+                        // lose the last known list or revert the base position.
+                        c.pos_packet = Some(snapshot_position(c.pos_packet.as_ref(), &pkt));
                         let nudge = if c.meta_packet.is_none()
                             && c.last_meta_req
                                 .map(|t| now.duration_since(t) >= Duration::from_secs(2))
@@ -1135,6 +1143,22 @@ fn send_outgoing(outgoing: &[(OutboundTx, Message)]) -> u64 {
         }
     }
     dropped
+}
+
+fn has_position_extension(data: &[u8]) -> bool {
+    data.len() >= 20 && data[0] == 30 && data[17] == 0x4c && data[18] == 1
+}
+
+fn snapshot_position(previous: Option<&Bytes>, latest: &Bytes) -> Bytes {
+    if latest.len() == 17 {
+        if let Some(old) = previous.filter(|old| has_position_extension(old)) {
+            let mut merged = BytesMut::with_capacity(old.len());
+            merged.put_slice(latest);
+            merged.put_slice(&old[17..]);
+            return merged.freeze();
+        }
+    }
+    latest.clone()
 }
 
 fn build_opcode12(pid: u32) -> Bytes {
@@ -1834,6 +1858,23 @@ mod tests {
         assert_eq!(u32::from_le_bytes([r30[1], r30[2], r30[3], r30[4]]), a_pid);
         assert_eq!(r16[0], 16);
         assert_eq!(r16[4], 2);
+
+        // A refresh between a base update and the next extended update must
+        // retain the explicit empty unit list while using the newest base.
+        let mut clear = build_op30(99, 100, -200, 1500);
+        clear.extend_from_slice(&[0x4c, 1, 0]);
+        a.send(Message::Binary(clear.into())).await.unwrap();
+        assert_eq!(read_bin(&mut b).await.len(), 20);
+        a.send(Message::Binary(build_op30(99, 900, -200, 1500).into()))
+            .await.unwrap();
+        assert_eq!(read_bin(&mut b).await.len(), 17);
+        b.send(Message::Binary(vec![4u8].into())).await.unwrap();
+        assert_eq!(read_bin(&mut b).await[0], 20);
+        let fresh = read_bin(&mut b).await;
+        assert_eq!(fresh.len(), 20);
+        assert_eq!(i32::from_le_bytes(fresh[5..9].try_into().unwrap()), 900);
+        assert_eq!(&fresh[17..], &[0x4c, 1, 0]);
+        assert_eq!(read_bin(&mut b).await[0], 16);
     }
 
     #[tokio::test]
