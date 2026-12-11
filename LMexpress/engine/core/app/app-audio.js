@@ -223,7 +223,8 @@
                 if (this._lmPlayPackOverrideForElement(audio, worldX, worldY, packOpts))
                     return;
             }
-            var spatial = this._lmComputeSpatial ? this._lmComputeSpatial(worldX, worldY, profile) : { pan: this._lmComputeStereoPan ? this._lmComputeStereoPan(worldX) : 0, dx: 0, dy: 0, distGain: 1, positional: typeof worldX === 'number' && isFinite(worldX), refRange: 1200 };
+            var teamAlert = !!(opts && opts.teamAlert && this._lmTeamAlertSpatial);
+            var spatial = teamAlert && this._lmTeamAlertSpatial ? this._lmTeamAlertSpatial(worldX, worldY) : this._lmComputeSpatial ? this._lmComputeSpatial(worldX, worldY, profile) : { pan: this._lmComputeStereoPan ? this._lmComputeStereoPan(worldX) : 0, dx: 0, dy: 0, distGain: 1, positional: typeof worldX === 'number' && isFinite(worldX), refRange: 1200 };
             /* Legacy Classic: preserve exact pause/reset/play/volume/pan semantics while tracking for session reset. */
             if (profile === 'classic' && !mono && !(opts && opts.bypassClassicRestart)) {
                 var cEl = audio;
@@ -240,8 +241,9 @@
                 }
                 catch (eVol2) { }
                 var _lmPan = spatial.pan;
+                /* a team alert keeps its small distance falloff (only while the element is routed through Web Audio) */
                 if (this._lmApplyElementPan)
-                    this._lmApplyElementPan(audio, _lmPan, spatial.positional, 1, spatial);
+                    this._lmApplyElementPan(audio, _lmPan, spatial.positional, teamAlert && spatial.positional ? spatial.distGain : 1, spatial);
                 var cDoneCalled = false;
                 var cDone = function () {
                     if (cDoneCalled)
@@ -553,17 +555,7 @@
             var dx = worldX - listener.x;
             var dy = typeof worldY === 'number' && isFinite(worldY) && isFinite(listener.y) ? worldY - listener.y : 0;
             if (profile === 'classic') {
-                var lg = typeof window !== 'undefined' ? window.legendmod : null;
-                var dr = typeof window !== 'undefined' ? window.drawRender : null;
-                var halfW = 0;
-                if (lg && typeof lg.camMaxX === 'number' && typeof lg.camMinX === 'number') {
-                    halfW = (lg.camMaxX - lg.camMinX) * 0.5;
-                }
-                if (!(halfW > 0) && dr && dr.canvasWidth && dr.scale) {
-                    halfW = (dr.canvasWidth / dr.scale) * 0.5;
-                }
-                if (!(halfW > 0))
-                    halfW = 960;
+                var halfW = this._lmViewHalfWidth ? this._lmViewHalfWidth() : 960;
                 var classicPan = mono ? 0 : Math.max(-0.85, Math.min(0.85, dx / halfW));
                 return { pan: isFinite(classicPan) ? classicPan : 0, dx: dx, dy: dy, distGain: 1, positional: true, refRange: refRange };
             }
@@ -573,6 +565,72 @@
             var d = Math.hypot(dx, dy) / refRange;
             var distGain = d > 6 ? 0 : Math.max(0, Math.min(1, 1 / (1 + d * d)));
             return { pan: isFinite(pan) ? pan : 0, dx: dx, dy: dy, distGain: distGain, positional: true, refRange: refRange };
+        },
+        /* half the width of the shown world (world units): the classic pan's full-side distance */
+        _lmViewHalfWidth() {
+            var lg = typeof window !== 'undefined' ? window.legendmod : null;
+            var dr = typeof window !== 'undefined' ? window.drawRender : null;
+            var halfW = 0;
+            if (lg && typeof lg.camMaxX === 'number' && typeof lg.camMinX === 'number') {
+                halfW = (lg.camMaxX - lg.camMinX) * 0.5;
+            }
+            if (!(halfW > 0) && dr && dr.canvasWidth && dr.scale) {
+                halfW = (dr.canvasWidth / dr.scale) * 0.5;
+            }
+            return halfW > 0 && isFinite(halfW) ? halfW : 960;
+        },
+        /* Directional team alerts (directionalTeamAlerts): the pan and loudness of a teammate's alert
+         * (a team command, a tactical ping) from the player you control (lmMyPosition: the controlled
+         * Multibox unit, else the main player, else the camera) towards the alert's point, both in the
+         * drawn world frame: Rotate Map's flip is in that frame, so the sound comes from the side where
+         * the point is drawn. Full side at half a screen, clamped to +-0.8 so neither ear goes silent
+         * (a far or off-screen teammate gives the side cue); loudness falls off a little with distance,
+         * never under 0.55. Every audio profile uses it (also Classic). The centre (not positional)
+         * when the setting is off, in mono, or when either point is not known. No allocation besides
+         * the returned record; called once per alert, never per frame. */
+        _lmTeamAlertSpatial(worldX, worldY) {
+            var refRange = 1200;
+            var centre = { pan: 0, dx: 0, dy: 0, distGain: 1, positional: false, refRange: refRange };
+            if (typeof defaultmapsettings === 'undefined' || !defaultmapsettings || !defaultmapsettings.directionalTeamAlerts)
+                return centre;
+            if (typeof worldX !== 'number' || !isFinite(worldX) || typeof worldY !== 'number' || !isFinite(worldY))
+                return centre;
+            if (this._lmAudioMono && this._lmAudioMono())
+                return centre;
+            var me = typeof window !== 'undefined' && typeof window.lmMyPosition === 'function' ? window.lmMyPosition() : null;
+            var lx = me && typeof me.x === 'number' ? me.x : NaN, ly = me && typeof me.y === 'number' ? me.y : NaN;
+            if (!isFinite(lx) || !isFinite(ly)) {
+                var li = this._lmGetAudioListener ? this._lmGetAudioListener('classic') : null;
+                lx = li ? li.x : NaN;
+                ly = li ? li.y : NaN;
+            }
+            if (!isFinite(lx) || !isFinite(ly))
+                return centre;
+            var dx = worldX - lx, dy = worldY - ly;
+            var halfW = this._lmViewHalfWidth ? this._lmViewHalfWidth() : 960;
+            var pan = Math.max(-0.8, Math.min(0.8, dx / halfW));
+            var d = Math.sqrt(dx * dx + dy * dy) / halfW;
+            var distGain = Math.max(0.55, Math.min(1, 1 / (1 + 0.08 * d * d)));
+            return { pan: isFinite(pan) ? pan : 0, dx: dx, dy: dy, distGain: isFinite(distGain) ? distGain : 1, positional: true, refRange: refRange };
+        },
+        /* Where a teammate is, for its alert's direction: its relay position (application.teamPlayers,
+         * alive) in the drawn world frame, as the teammate arrows place it (less the map offset, none for
+         * Expanding Land's raw coordinates); null when that teammate is not known. */
+        _lmTeammateAlertPos(playerId) {
+            var list = this.teamPlayers;
+            if (playerId == null || !list || !list.length)
+                return null;
+            for (var i = 0; i < list.length; i++) {
+                var tm = list[i];
+                if (!tm || tm.id != playerId || !tm.alive || !Number.isFinite(tm.x) || !Number.isFinite(tm.y))
+                    continue;
+                var lg = window.legendmod;
+                var raw = !!(lg && lg.isLegendWorld && (tm._elRawCoords || tm.x < 0 || tm.y < 0));
+                var offX = lg && !raw ? (+lg.mapOffsetX || 0) : 0;
+                var offY = lg && !raw ? (+lg.mapOffsetY || 0) : 0;
+                return { x: tm.x - offX, y: tm.y - offY };
+            }
+            return null;
         },
         _lmComputeStereoPan(worldX) {
             return this._lmComputeSpatial ? this._lmComputeSpatial(worldX).pan : 0;
@@ -1066,7 +1124,8 @@
                 if (this._lmCheckCueDedup && !this._lmCheckCueDedup(cdKey, cd))
                     return false;
             }
-            var spatial = this._lmComputeSpatial ? this._lmComputeSpatial(worldX, worldY, profile) : { pan: 0, dx: 0, dy: 0, distGain: 1, positional: false, refRange: 1200 };
+            var spatial = opts && opts.teamAlert && this._lmTeamAlertSpatial ? this._lmTeamAlertSpatial(worldX, worldY)
+                : this._lmComputeSpatial ? this._lmComputeSpatial(worldX, worldY, profile) : { pan: 0, dx: 0, dy: 0, distGain: 1, positional: false, refRange: 1200 };
             var distGain = spatial.positional ? (mono ? Math.min(1, 0.25 + 0.75 * spatial.distGain) : spatial.distGain) : 1;
             if (spatial.positional && distGain <= 0.005)
                 return false;

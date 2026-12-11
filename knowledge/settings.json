@@ -1531,6 +1531,11 @@
       "owner": "sounds",
       "default": false
     },
+    "directionalTeamAlerts": {
+      "label": "Directional team alerts",
+      "owner": "sounds",
+      "default": true
+    },
     "mobileVibration": {
       "label": "Mobile vibration",
       "owner": "sounds",

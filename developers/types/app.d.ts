@@ -49,6 +49,8 @@ interface LmAudioPlayOpts {
     obsAt?: number | undefined;
     maxAgeMs?: number | undefined;
     epoch?: number | undefined;
+    /* a teammate's alert: placed by _lmTeamAlertSpatial (directionalTeamAlerts) */
+    teamAlert?: boolean;
 }
 interface LmAudioRtVoice {
     id: number;
@@ -177,6 +179,9 @@ interface LmApplication {
     _lmAudioSrcTokens?: WeakMap<HTMLAudioElement, number> | null;
     _lmEnsureAudioCtx?(allowCreate?: boolean): AudioContext | null;
     _lmComputeStereoPan?(worldX?: number): number;
+    _lmViewHalfWidth?(): number;
+    _lmTeamAlertSpatial?(worldX?: number, worldY?: number): { pan: number; dx: number; dy: number; distGain: number; positional: boolean; refRange: number };
+    _lmTeammateAlertPos?(playerId: number | string | null | undefined): { x: number; y: number } | null;
     _lmComputeSpatial?(worldX?: number, worldY?: number, profileOverride?: string): { pan: number; dx: number; dy: number; distGain: number; positional: boolean; refRange: number };
     _lmCanPanSrc?(src: string): boolean;
     _lmCanPanElement?(audio: HTMLAudioElement): boolean;

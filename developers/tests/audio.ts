@@ -80,6 +80,7 @@ function createAudioEnv(opts?: {
     pack?: string;
     listener?: string;
     mono?: boolean;
+    noStereo?: boolean;
 }) {
     const o = opts || {};
     const nodes: MockAudioNode[] = [];
@@ -183,6 +184,8 @@ function createAudioEnv(opts?: {
             return osc;
         }
     }
+    /* a browser without StereoPannerNode (fallback: plain playback) */
+    if (o.noStereo) delete (MockAudioContext.prototype as unknown as { createStereoPanner?: unknown }).createStereoPanner;
     if (o.withHrtf !== false) {
         (MockAudioContext.prototype as unknown as { createPanner(): MockAudioNode }).createPanner = function () {
             return makeNode('hrtf', {
@@ -214,6 +217,7 @@ function createAudioEnv(opts?: {
         eatKillSound: false,
         massMilestoneSound: false,
         teammatePingSound: false,
+        directionalTeamAlerts: true,
         volMaster: 1,
         volChat: 1,
         volCommands: 1,
@@ -495,7 +499,10 @@ function createAudioEnv(opts?: {
         wuJs.includes('victimID.y') && wuJs.includes('eatKillSound') && !wuJs.includes('lmMbOwnUnitCell(victimID, victimRawID)) === false') &&
         pmJs.includes('splitMergeSound') && pmJs.includes('massMilestoneSound') && pmJs.includes('_lmSndSpawnAt') && pmJs.includes('_lmSndVirusPopAt') &&
         pxJs.includes("dedupKey: 'vir:'") && pxJs.includes('playVirusFeedSound(cell.x, cell.y, cell.id)') &&
-        chJs.includes('teammatePingSound') && chJs.includes('_lmTm.id == plId') &&
+        chJs.includes('teammatePingSound') && chJs.includes('_lmTeammateAlertPos(plId)') &&
+        /* directional team alerts: the command sound and the ping carry the teammate's point */
+        chJs.split('this.playSound(this.commandSound, _lmAlertX, _lmAlertY, { teamAlert: true })').length === 3 &&
+        chJs.includes("this._lmPlayAudioCue('ping', _lmAlertX, _lmAlertY,") &&
         wsJs.includes('_lmResetAudioSession') &&
         clJs.includes('this.x, this.y') &&
         /* merge ready: a notification of any owner, not positional (Classic parity) */
@@ -1690,6 +1697,97 @@ void sourcePaths;
     check('A21: legacy Classic bypassScheduler oscillators still bypass voice caps and are stopped/disconnected by _lmResetAudioSession',
         runningBeforeReset && stoppedOnReset,
         JSON.stringify({ runningBeforeReset, stoppedOnReset, forcedStops, oscs: oscs.length }));
+}
+
+/* 11. Directional team alerts (directionalTeamAlerts): a teammate's alert sounds from its side of the
+ * screen, relative to the player you control (lmMyPosition), clamped to +-0.8, the centre when the
+ * point is unknown or the setting is off, plain playback without StereoPannerNode */
+{
+    type AlertSpatial = { pan: number; dx: number; dy: number; distGain: number; positional: boolean };
+    const e = createAudioEnv({ profile: 'classic' });
+    const me = { x: 1000, y: 500, mass: 100 };
+    e.ctx.lmMyPosition = () => me;
+    const lg = e.ctx.legendmod as Record<string, unknown>;
+    lg.mapOffsetX = 7071;
+    lg.mapOffsetY = 7071;
+    (e.app as unknown as { teamPlayers: unknown[] }).teamPlayers = [
+        { id: 7, alive: true, x: 1000 - 480 + 7071, y: 500 + 7071 },
+        { id: 8, alive: false, x: 9000, y: 9000 }
+    ];
+    const spatial = (x?: number, y?: number) => e.app._lmTeamAlertSpatial(x, y) as AlertSpatial;
+    const pos7 = e.app._lmTeammateAlertPos(7) as { x: number; y: number } | null;
+    const left = spatial(pos7 ? pos7.x : undefined, pos7 ? pos7.y : undefined);
+    const right = spatial(me.x + 480, me.y);
+    const farRight = spatial(me.x + 99999, me.y + 99999);
+    check('directional alert: a teammate on the left pans left (-0.5), on the right right (+0.5), far off screen clamped to +0.8 and still audible (>= 0.55)',
+        !!pos7 && pos7.x === 520 && pos7.y === 500 && Math.abs(left.pan + 0.5) < 0.001 && left.positional &&
+        Math.abs(right.pan - 0.5) < 0.001 && farRight.pan === 0.8 && farRight.distGain >= 0.55 && farRight.distGain < 1 && right.distGain > 0.9,
+        JSON.stringify({ pos7, left, right, farRight }));
+    /* Rotate Map: the drawn frame is mirrored (LM.translateX on the player and on the drawn point), so the side flips */
+    const minX = -7071, maxX = 7071, flipX = (x: number) => maxX - (x - minX);
+    const meX = me.x;
+    me.x = flipX(meX);
+    const flipped = spatial(flipX(meX - 480), me.y);
+    me.x = meX;
+    check('directional alert: under Rotate Map the same teammate is heard on the other side (left -> right)',
+        Math.abs(flipped.pan - 0.5) < 0.001 && left.pan < 0 && flipped.pan > 0, JSON.stringify(flipped));
+    const unknownMate = e.app._lmTeammateAlertPos(99);
+    const deadMate = e.app._lmTeammateAlertPos(8);
+    const noPoint = spatial(undefined, undefined);
+    e.ctx.lmMyPosition = () => ({ x: NaN, y: NaN, mass: 0 });
+    (e.ctx.drawRender as Record<string, unknown>).camX = NaN;
+    lg.viewX = NaN;
+    lg.playerX = NaN;
+    const noMe = spatial(right.dx + me.x, me.y);
+    e.ctx.lmMyPosition = () => me;
+    check('directional alert: unknown or dead teammate and unknown own position give the centre (no pan)',
+        unknownMate === null && deadMate === null && noPoint.pan === 0 && !noPoint.positional && noMe.pan === 0 && !noMe.positional,
+        JSON.stringify({ unknownMate, deadMate, noPoint, noMe }));
+    e.defaults.directionalTeamAlerts = false;
+    const off = spatial(me.x - 480, me.y);
+    e.defaults.directionalTeamAlerts = true;
+    e.defaults.audioMono = true;
+    const mono = spatial(me.x - 480, me.y);
+    e.defaults.audioMono = false;
+    check('directional alert: setting off (and mono) gives the centre', off.pan === 0 && !off.positional && mono.pan === 0 && !mono.positional);
+
+    /* playback: the command sound (an HTMLAudioElement) and the ping cue go through one StereoPannerNode each */
+    const e2 = createAudioEnv({ profile: 'classic' });
+    e2.ctx.lmMyPosition = () => ({ x: 0, y: 0, mass: 100 });
+    const cmd = new e2.MockAudio();
+    cmd.src = 'data:audio/wav;base64,AA==';
+    e2.app.playSound(cmd, -480, 0, { teamAlert: true });
+    const cmdStereo = e2.nodes.filter((n) => n.kind === 'stereo');
+    const cmdGain = e2.nodes.filter((n) => n.kind === 'gain');
+    const leftPan = cmdStereo.length === 1 && cmdStereo[0]!.pan ? cmdStereo[0]!.pan.value : NaN;
+    e2.app.playSound(cmd, undefined, undefined, { teamAlert: true });
+    /* no point: the element's graph is reused and routed past the panner (the centre) */
+    const centreBypass = cmdStereo.length === 1 && !cmdStereo[0]!.connected && e2.nodes.filter((n) => n.kind === 'stereo').length === 1;
+    const okPing = e2.app._lmPlayAudioCue('ping', 960 * 3, 0, { channel: 'commands', family: 'ping', teamAlert: true });
+    const pingStereo = e2.nodes.filter((n) => n.kind === 'stereo');
+    check('directional alert playback: command sound panned left (-0.5) through one reused StereoPannerNode, back to the centre without a point; ping cue panned right (+0.8)',
+        cmd.playCalls === 2 && cmdStereo.length === 1 && cmdGain.length >= 1 && leftPan === -0.5 && centreBypass &&
+        okPing === true && pingStereo.length === 2 && !!pingStereo[1]!.pan && pingStereo[1]!.pan.value === 0.8,
+        JSON.stringify({ plays: cmd.playCalls, stereo: pingStereo.map((n) => n.pan && n.pan.value), leftPan, centreBypass }));
+
+    /* no StereoPannerNode: normal playback, no throw, no panner */
+    const e3 = createAudioEnv({ profile: 'classic', noStereo: true, withHrtf: false });
+    e3.ctx.lmMyPosition = () => ({ x: 0, y: 0, mass: 100 });
+    const cmd3 = new e3.MockAudio();
+    cmd3.src = 'data:audio/wav;base64,AA==';
+    let threw = false, okPing3: unknown = false;
+    try {
+        e3.app.playSound(cmd3, 480, 0, { teamAlert: true });
+        okPing3 = e3.app._lmPlayAudioCue('ping', 480, 0, { channel: 'commands', family: 'ping', teamAlert: true });
+    } catch (eNs) { threw = true; }
+    check('directional alert fallback: without StereoPannerNode the command sound and the ping still play, unpanned',
+        !threw && cmd3.playCalls === 1 && okPing3 === true && e3.nodes.filter((n) => n.kind === 'stereo').length === 0 &&
+        e3.nodes.filter((n) => n.kind === 'osc').length === 1);
+
+    /* opcode 45 typed pings: the existing ping cue at the wave point, gated by teammatePingSound */
+    const ppJs = fs.readFileSync(path.join(ROOT, 'LMexpress', 'engine', 'core', 'app', 'app-ppv7.js'), 'utf8');
+    check('directional alert: typed team pings (opcode 45) play the ping cue at the ping point when teammatePingSound is on',
+        /defaultmapsettings\.teammatePingSound && typeof this\._lmPlayAudioCue === 'function'\) \{\s*this\._lmPlayAudioCue\('ping', x, y, \{[^}]*teamAlert: true/.test(ppJs));
 }
 
 testHelpers.finishPromise(Promise.all([pipRun, audioReadRun, duckA06Run]), () => {

@@ -881,6 +881,11 @@
                 this.addLmPing(x, y, type, color);
                 if (window._lmMobileBrowserFeedback)
                     window._lmMobileBrowserFeedback('tactical', type);
+                /* the teammate command ping (teammatePingSound, off by default), from the ping's side of
+                 * the screen (directionalTeamAlerts); one per sender within 400 ms, in the existing voice limits */
+                if (defaultmapsettings.teammatePingSound && typeof this._lmPlayAudioCue === 'function') {
+                    this._lmPlayAudioCue('ping', x, y, { channel: 'commands', family: 'ping', priority: 65, cooldownMs: 400, dedupKey: 'ping:w' + (route === 'agile' ? 'a' : '') + playerID, teamAlert: true });
+                }
             }
         },
         /* Typed team pings: fixed labels and tactical colors chosen by type (network text is never shown) */

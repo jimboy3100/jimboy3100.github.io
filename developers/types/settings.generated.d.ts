@@ -230,6 +230,7 @@ interface LmSettingsValues {
     eatKillSound: boolean; /* owner sounds */
     massMilestoneSound: boolean; /* owner sounds */
     teammatePingSound: boolean; /* owner sounds */
+    directionalTeamAlerts: boolean; /* owner sounds */
     playerSwapSound: boolean; /* owner sounds */
     mobileVibration: boolean; /* owner sounds */
     leftClick: string; /* owner hotkeys (mouse buttons) */

@@ -11691,7 +11691,22 @@
     "it": "Suoni traguardi massa (1k, 5k, 10k...)"
   },
   "settings.mobileVibration": {
-    "en": "Mobile vibration"
+    "en": "Mobile vibration",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
   },
   "settings.teammatePingSound": {
     "en": "Teammate command pings (directional)",
@@ -11749,6 +11764,24 @@
   },
   "settings.hk-voiceMute": {
     "en": "Voice room mute microphone",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
+  },
+  "settings.directionalTeamAlerts": {
+    "en": "Directional team alerts",
     "el": "",
     "es": "",
     "bg": "",

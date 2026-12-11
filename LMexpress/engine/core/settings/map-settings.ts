@@ -301,6 +301,7 @@ var defaultmapsettings: LmSettingsValues = {
     eatKillSound: false,          /* confirmed eat/kill and visible virus cues */
     massMilestoneSound: false,    /* chimes when crossing major mass milestones */
     teammatePingSound: false,     /* directional cue for incoming teammate tactical commands */
+    directionalTeamAlerts: true,  /* team alert sounds (commands, tactical pings) come from the teammate's side of the screen */
     playerSwapSound: false,       /* cue when Multibox switches the controlled player */
     mobileVibration: true,        /* physical vibration on supported mobile browsers only */
     //
@@ -592,7 +593,8 @@ var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.f
     splitMergeSound: { owner: 'sounds', consumers: ['agar-world-updates', 'player-metrics'] },
     eatKillSound: { owner: 'sounds', consumers: ['agar-world-updates'] },
     massMilestoneSound: { owner: 'sounds', consumers: ['player-metrics'] },
-    teammatePingSound: { owner: 'sounds', consumers: ['app-chat-upload'] },
+    teammatePingSound: { owner: 'sounds', consumers: ['app-chat-upload', 'app-ppv7'] },
+    directionalTeamAlerts: { owner: 'sounds', consumers: ['app-audio'] },
     mobileVibration: { owner: 'sounds', consumers: ['LMmobile'] },
     playerSwapSound: { owner: 'sounds', consumers: ['app-audio'] },
     leftClick: { owner: 'hotkeys (mouse buttons)', from: ['mouseSplit'], consumers: ['hotkeys-setup'] },

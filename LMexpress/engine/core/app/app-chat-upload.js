@@ -803,25 +803,13 @@
                         var _lmBoxEl = document.getElementById('chat-box');
                         var _lmAtBottom = !_lmBoxEl || (_lmBoxEl.scrollHeight - _lmBoxEl.scrollTop - _lmBoxEl.clientHeight < 40);
                         var _lmCmdRowHtml = '<div class=\"message command\"' + _lmRpA + '><span class=\"command-time\">[' + this.escapeHTML(time) + '] </span>' + r + _lmIdTag + '<span class=\"command-nick\" style = "color:' + this.escapeHTML(mcolor) + '">' + _lmNickOut(a) + ': </span><span class=\"command-text\">' + n + '</span></div>';
+                        /* Directional team alerts: a teammate's command sounds from its side (its relay position,
+                         * _lmTeammateAlertPos; the centre when it is not known or the setting is off) */
+                        var _lmAlertPos = plId != null && plId != this.playerID && _lmChatSource !== 'replay' && typeof this._lmTeammateAlertPos === 'function' ? this._lmTeammateAlertPos(plId) : null;
+                        var _lmAlertX = _lmAlertPos ? _lmAlertPos.x : undefined, _lmAlertY = _lmAlertPos ? _lmAlertPos.y : undefined;
                         if (defaultmapsettings.teammatePingSound && !defaultmapsettings.hideChat && plId != null && plId != this.playerID &&
                             !window._lmReplayQuiet && _lmChatSource !== 'replay' && typeof this._lmPlayAudioCue === 'function') {
-                            var _lmPingX = undefined, _lmPingY = undefined;
-                            var _lmTpList = this.teamPlayers;
-                            if (_lmTpList && _lmTpList.length) {
-                                for (var _lmPi = 0; _lmPi < _lmTpList.length; _lmPi++) {
-                                    var _lmTm = _lmTpList[_lmPi];
-                                    if (_lmTm && _lmTm.id == plId && _lmTm.alive && Number.isFinite(_lmTm.x) && Number.isFinite(_lmTm.y)) {
-                                        var _lmLg = window.legendmod;
-                                        var _lmRawP = !!(_lmLg && _lmLg.isLegendWorld && (_lmTm._elRawCoords || _lmTm.x < 0 || _lmTm.y < 0));
-                                        var _lmOffX = _lmLg && !_lmRawP ? (+_lmLg.mapOffsetX || 0) : 0;
-                                        var _lmOffY = _lmLg && !_lmRawP ? (+_lmLg.mapOffsetY || 0) : 0;
-                                        _lmPingX = _lmTm.x - _lmOffX;
-                                        _lmPingY = _lmTm.y - _lmOffY;
-                                        break;
-                                    }
-                                }
-                            }
-                            this._lmPlayAudioCue('ping', _lmPingX, _lmPingY, { channel: 'commands', family: 'ping', priority: 65, cooldownMs: 400, dedupKey: 'ping:' + String(plId) });
+                            this._lmPlayAudioCue('ping', _lmAlertX, _lmAlertY, { channel: 'commands', family: 'ping', priority: 65, cooldownMs: 400, dedupKey: 'ping:' + String(plId), teamAlert: true });
                         }
                         if (defaultmapsettings.showChatBox)
                             return $('#chat-box').append(_lmCmdRowHtml),
@@ -839,10 +827,10 @@
                                 (_lmAtBottom ? $('#chat-box').stop(true).animate({
                                     'scrollTop': $('#chat-box').prop('scrollHeight')
                                 }, 200) : 0),
-                                void (defaultmapsettings.chatSounds && !defaultmapsettings.hideChat && this.playSound(this.commandSound));
+                                void (defaultmapsettings.chatSounds && !defaultmapsettings.hideChat && this.playSound(this.commandSound, _lmAlertX, _lmAlertY, { teamAlert: true }));
                         defaultmapsettings.hideChat || ((function (to) { if (_lmRep)
                             _lmRep.toast = to && to[0] ? to[0] : null; })(window.toastr && typeof window.toastr.warning === 'function' ? toastr.warning(_lmIdTag + '<span class=\"command-nick\" style = "color:' + mcolor + '">' + _lmNickOut(a) + ': </span><span class=\"command-text\">' + n + '</span>' + r) : null),
-                            defaultmapsettings.chatSounds && this.playSound(this.commandSound));
+                            defaultmapsettings.chatSounds && this.playSound(this.commandSound, _lmAlertX, _lmAlertY, { teamAlert: true }));
                         window._lmTrimChatToasts && window._lmTrimChatToasts();
                     }
                     else {
