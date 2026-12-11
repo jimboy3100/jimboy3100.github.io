@@ -158,6 +158,7 @@ if (!window.recovery) {
         var _lmClosed = false;
         this._lmClosed = false;
         var relayGen = ++_lmRelayWrapperSeq;
+        var maxInnerGen = relayGen;
         var altUrl = lmRelayAltUrl();
         var altIdx = -1;
         var altRoomBufs = {};
@@ -1048,7 +1049,7 @@ if (!window.recovery) {
             altSpfxRetries = 0;
             if (window.ogarioWS === self)
                 window.ogarioWS = null;
-            emitVoiceReset('transport', relayGen);
+            emitVoiceReset('transport', maxInnerGen);
         };
         this.newOnmsg = function (event) {
             if (_lmClosed || !this || self.sockets.indexOf(this) < 0)
@@ -1866,6 +1867,8 @@ if (!window.recovery) {
                 so._lmAliasSentPid = 0;
                 so._lmSpfxNickSent = false;
                 so._lmConnGen = ++_lmRelaySockSeq;
+                if (so._lmConnGen > maxInnerGen)
+                    maxInnerGen = so._lmConnGen;
                 so._lmProtoTimer = null;
                 so._lmEchoTimer = null;
                 so._lmPongTimer = null;

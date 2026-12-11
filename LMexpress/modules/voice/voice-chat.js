@@ -152,7 +152,7 @@
             }
             // Listening alone is not evidence that the player is speaking.
             rec.addEventListener('speechstart', function () {
-                if (ownsRun(attempt, rec))
+                if (!once && ownsRun(attempt, rec))
                     voice.speakingSince = Date.now();
             }, false);
             var speechIdle = function () {

@@ -1868,8 +1868,12 @@ const msgText = (html) => {
     const blockedUntrusted = nToasts.length === 0;
     handle('[tag]ALLY[/tag]', 'Teammate', null, true);
     handle('[srv]agar.io/?sip=wss://x.y:1[/srv]', 'Teammate', null, true);
-    const allowedTrustedTag = nToasts.length === 2 && nToasts[0].indexOf('ALLY') !== -1 && nToasts[1].indexOf('Teammate') !== -1;
-    check('#182 R05 chat-embeds trust boundary: untrusted/unclosed [tag]/[url]/[yut]/[discord]/[srv] blocked, trusted closed [tag]/[srv] allowed', blockedUntrusted && allowedTrustedTag, JSON.stringify(nToasts));
+    const savedJQuery = nObj.$;
+    nObj.$ = () => ({ val: () => undefined, length: 0, remove() { }, first() { return this; }, click() { }, attr() { return this; } });
+    handle('[tag]NO_NICK_DOM[/tag]', 'Teammate', null, true);
+    nObj.$ = savedJQuery;
+    const allowedTrustedTag = nToasts.length === 3 && nToasts[0].indexOf('ALLY') !== -1 && nToasts[1].indexOf('Teammate') !== -1 && nToasts[2].indexOf('NO_NICK_DOM') !== -1;
+    check('#182 R05 chat-embeds trust boundary: untrusted/unclosed [tag]/[url]/[yut]/[discord]/[srv] blocked, trusted closed [tag]/[srv] and undefined #nick allowed', blockedUntrusted && allowedTrustedTag, JSON.stringify(nToasts));
 }
 /* #182 opcode 47 command migration: chat-commands (1..5) and admin disconnect2min/disconnectnow (6..7) dispatch exclusively via sendAgileCommand;
  * Hello never mutates #nick or submits Play without consent; lone surrogates/emojis remain bounded UTF-8 without throws. */
@@ -3398,13 +3402,20 @@ unnamedLeaderboard();
     delete gcWin.hotkeys['MOUSE RIGHT'];
     gcWin.hotkeys['MOUSE LEFT'] = 'hk-split';
     gcLm.play = false;
-    let p2Alive = true;
-    gcWin.lmActiveUnit = () => (p2Alive ? { slotId: 2, gen: 1, life: 4, lifeGen: 1 } : null);
+    let p2Alive = 1;
+    gcWin.lmActiveUnit = () => (p2Alive === 1
+        ? { slotId: 2, gen: 1, life: 4, lifeGen: 1, alive: true }
+        : p2Alive === 0
+            ? { slotId: 0, gen: 0, life: 0, lifeGen: 0, alive: false }
+            : null);
     runOpen({ preventDefault() { }, pageX: 1, pageY: 2 });
     flushTimers();
     gcLm._lmLife = 3; // background P1 spawn/life does not invalidate living P2 owner
     runAtk();
-    p2Alive = false; // both dead -> menu must stay closed
+    p2Alive = 0; // dead unit object ({ alive: false }) -> menu must stay closed
+    runOpen({ preventDefault() { }, pageX: 1, pageY: 2 });
+    flushTimers();
+    p2Alive = -1; // both dead/null -> menu must stay closed
     runOpen({ preventDefault() { }, pageX: 1, pageY: 2 });
     flushTimers();
     const expectedCmds = '[["ping",9,10,20],["ping",10,30,40],["ping",11,30,40],["wave",4,50,60],["ping",5,50,60],["ping",8,50,60],["ping",9,50,60]]';

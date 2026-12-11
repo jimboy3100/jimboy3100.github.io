@@ -437,6 +437,8 @@
     function keyRejected() {
         storageDel('lmBanAdminKey');
         window.AdminRights = 0;
+        var hud = document.getElementById('administrationtool-hud');
+        if (hud) hud.style.display = 'none';
     }
 
     /* Does the server accept this admin key? The admin tools' unlock (admin.js): GET /moderation/bans (one

@@ -8328,8 +8328,16 @@ pending.push((async () => {
         press(mic);
         p.recv(s0, mkRosterHex('v9', 1, true, 'p9_1', [{ id: 'p9_1', mode: 'speak', nick: 'Spoof' }]));
         const deltaBlockedOp48 = LMv._room.mesh.peers.size === 0;
+        const pubMicDenied = gumCalls === gumBeforePub;
+        fakeTag.value = 'CLAN';
+        press(mic);
+        await new Promise((r) => setTimeout(r, 10));
+        p.recv(s2, mkRosterHex('v10', 1, true, 'p2_1', [{ id: 'p2_1', mode: 'speak', nick: 'Me' }, { id: 'p2_2', mode: 'speak', nick: 'Mate' }]));
+        await new Promise((r) => setTimeout(r, 10));
+        const activeBeforeClose = LMv._room.mesh.mode === 'speak' && LMv._room.mesh.peers.size === 1;
         p.relay.close();
-        check('#190 V7g: no upper-left HUD, inbound Delta voice ignored, public direct microphone denied', defaultsCorrect && deltaBlockedOp48 && gumCalls === gumBeforePub);
+        const resetOnClose = LMv._room.mesh.mode === 'off' && LMv._room.mesh.peers.size === 0 && !m.capture.track;
+        check('#190 V7g: no upper-left HUD, inbound Delta voice ignored, public direct microphone denied, and relay.close() resets active voice', defaultsCorrect && deltaBlockedOp48 && pubMicDenied && activeBeforeClose && resetOnClose);
     })());
     {
         /* 13. #182 spfc Agile cosmetic sync: lazy Agile open, latest-state buffering & overwrite (no history replay),

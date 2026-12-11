@@ -574,7 +574,7 @@
         var invCmd = parseInvite(MSGCOMMANDS);
         if (invCmd) {
             if (trusted !== true) { _lmRemoveCmdMsg(); return; }
-            if (($('#nick').val() as string).includes(invCmd.tag) == false) _lmRemoveCmdMsg();
+            if (String($('#nick').val() || '').includes(invCmd.tag) == false) _lmRemoveCmdMsg();
             receiveAgileCommand(invCmd.cmdType, MSGNICK, invCmd.payload);
         } else if (MSGCOMMANDS.includes('Legend.Mod&?player=')) {
             /* the Script commands (Team5, Hello, HideAll, NamePerm, dTroll2): team mates only, as
@@ -610,7 +610,7 @@
                 var item = tacTag === 'DosAttack' ? { tag: 'DosAttack', nickFlag: 'DosAttack', key: 'lmx.ex.cmdAttack', pingType: 9 }
                     : tacTag === 'DosFight' ? { tag: 'DosFight', nickFlag: 'DosFight', key: 'lmx.ex.cmdFight', pingType: 10 }
                     : { tag: 'DosRun', nickFlag: 'DosRun', key: 'lmx.ex.cmdRunFrom', pingType: 11 };
-                if (($('#nick').val() as string).includes(item.nickFlag) == false) _lmRemoveCmdMsg();
+                if (String($('#nick').val() || '').includes(item.nickFlag) == false) _lmRemoveCmdMsg();
                 /* team mates only (as Hello): a line not from the team (AgarTool, a replay) never draws or notifies */
                 if (trusted !== true) return;
                 var sxStr = tacMatch[2]!.trim(), syStr = tacMatch[3]!.trim();

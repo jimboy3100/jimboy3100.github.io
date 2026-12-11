@@ -42,7 +42,10 @@
         $('#quick-menu').show();
         $('#exp-bar').show();
         $('#administrationtools').hide();
-        if (!document.getElementById('administrationtool-hud'))
+        var existingHud = document.getElementById('administrationtool-hud');
+        if (existingHud)
+            existingHud.style.display = 'block';
+        else
             $('#minimap-hud').prepend('<div id="administrationtool-hud" class="hud" style="width: 55.5%; height: 30px; padding: 0px; pointer-events: auto; position: absolute; right: 0px; top: -120px; display: block;">' +
                 '<button id="administrationtool0" class="btn-link" style="padding: 0px; color: #d6d3d3; width: 20%; height: 100%;" onclick="banlistLM();"><i id="administrationtool01" class="fa fa-address-book" style="padding-left: 0px;"></i></button>' +
                 '<button id="administrationtool1" class="btn-link" style="padding: 0px; color: #d6d3d3; width: 20%; height: 100%;" onclick="disconnect2min();"><i id="administrationtool11" class="fa fa-bomb" style="padding-left: 0px;"></i></button>' +
@@ -149,6 +152,9 @@
             if (dosendadmincommand() && window.toastr)
                 toastr.info(xT('lmx.ex.adminRejoinAsk'));
         }
+        else if (window.toastr) {
+            toastr.info(xT('lmx.ex.somethingWrong'));
+        }
     }
     function disconnectnow() {
         if (window.AdminRights == 1) {
@@ -156,6 +162,9 @@
             window.otherMsg = '';
             if (dosendadmincommand() && window.toastr)
                 toastr.info(xT('lmx.ex.adminRejoinNow'));
+        }
+        else if (window.toastr) {
+            toastr.info(xT('lmx.ex.somethingWrong'));
         }
     }
     function showstatsphp2() {

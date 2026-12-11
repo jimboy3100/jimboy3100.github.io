@@ -621,7 +621,7 @@
                 _lmRemoveCmdMsg();
                 return;
             }
-            if ($('#nick').val().includes(invCmd.tag) == false)
+            if (String($('#nick').val() || '').includes(invCmd.tag) == false)
                 _lmRemoveCmdMsg();
             receiveAgileCommand(invCmd.cmdType, MSGNICK, invCmd.payload);
         }
@@ -667,7 +667,7 @@
                 var item = tacTag === 'DosAttack' ? { tag: 'DosAttack', nickFlag: 'DosAttack', key: 'lmx.ex.cmdAttack', pingType: 9 }
                     : tacTag === 'DosFight' ? { tag: 'DosFight', nickFlag: 'DosFight', key: 'lmx.ex.cmdFight', pingType: 10 }
                         : { tag: 'DosRun', nickFlag: 'DosRun', key: 'lmx.ex.cmdRunFrom', pingType: 11 };
-                if ($('#nick').val().includes(item.nickFlag) == false)
+                if (String($('#nick').val() || '').includes(item.nickFlag) == false)
                     _lmRemoveCmdMsg();
                 /* team mates only (as Hello): a line not from the team (AgarTool, a replay) never draws or notifies */
                 if (trusted !== true)

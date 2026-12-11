@@ -637,7 +637,8 @@ function captureContextOwner(sess: string, x: number, y: number): LmCtxOwner {
 function contextOwnerCurrent(o: LmCtxOwner | null): boolean {
     if (!o) return false;
     var curSess = typeof lmSessionType === 'function' ? lmSessionType() : '';
-    var canControl = typeof window.lmActiveUnit === 'function' ? !!window.lmActiveUnit(true) :
+    var _lmCtxUnit = typeof window.lmActiveUnit === 'function' ? window.lmActiveUnit(true) : null;
+    var canControl = _lmCtxUnit ? !!_lmCtxUnit.alive :
         !!(legendmod.play || (typeof lmMbAlive === 'function' && typeof lmMbFocused === 'function' && lmMbAlive(lmMbFocused())));
     if (curSess === 'practice' || curSess === 'replay' || !canControl) return false;
     if ((legendmod._connectSeq || 0) !== o.seq || (legendmod.socket || null) !== o.sock || curSess !== o.sess) return false;
@@ -698,7 +699,8 @@ function openContextMenu(evt: MouseEvent) {
     /* not in Practice or a replay: Attack, Fight and Run sent that world's point to the team relay,
      * which no teammate's server has (a practice position is never sent to teammates) */
     var _lmSess = typeof lmSessionType === 'function' ? lmSessionType() : '';
-    var _lmCtxCanControl = typeof window.lmActiveUnit === 'function' ? !!window.lmActiveUnit(true) :
+    var _lmCtxUnit = typeof window.lmActiveUnit === 'function' ? window.lmActiveUnit(true) : null;
+    var _lmCtxCanControl = _lmCtxUnit ? !!_lmCtxUnit.alive :
         !!(legendmod.play || (typeof lmMbAlive === 'function' && typeof lmMbFocused === 'function' && lmMbAlive(lmMbFocused())));
     if (_lmSess !== 'practice' && _lmSess !== 'replay' && _lmCtxCanControl && !$("#overlays:hover").length && !_lmHk['MOUSE RIGHT'] && (legendmod.gameMode === ":party" || !legendmod.integrity)) {
         var cx = legendmod.cursorX, cy = legendmod.cursorY;
