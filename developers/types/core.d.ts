@@ -39,7 +39,6 @@ interface LmCell extends ogarbasicassembly {
     _lmFbNick: string | undefined;
     _lmFbKey: string | undefined;
     _lmChatAt: number | undefined;
-    _lmChatText: string | undefined;
     _lmChatW: number | undefined;
     _lmChatH: number | undefined;
     _lmChatDy: number | undefined;

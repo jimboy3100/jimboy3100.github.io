@@ -52,69 +52,6 @@
     }
     /* Translate one incoming chat text node and append it inline.
  * * * */
-    /* Shared incoming translation: one request for a given text/language, at most
-     * eight outstanding browser jobs and 64 settled results. No network fallback. */
-    var incoming = new Map();
-    var incomingPending = new Map();
-    function incomingNow(bb, dst) {
-        if (!_lmDetector) {
-            _lmDetector = Promise.resolve().then(function () {
-                return self.LanguageDetector.create();
-            }).catch(function () {
-                _lmDetector = null;
-                return null;
-            });
-        }
-        return (_lmDetector).then(function (det) {
-            if (!det)
-                return null;
-            return det.detect(bb).then(function (res) {
-                var best = res && res[0];
-                var src = best && best.confidence >= 0.5 ? String(best.detectedLanguage || '').split('-')[0] : '';
-                if (!src || src === 'und' || src === dst)
-                    return null;
-                return _lmTrGet(src, dst);
-            });
-        }).then(function (tr) {
-            return tr ? tr.translate(bb) : null;
-        }).catch(function () { return null; });
-    }
-    function translateIncoming(bb, dst) {
-        if (!bb || bb.length > 500 || !dst || typeof self === 'undefined' || !self.Translator || !self.LanguageDetector)
-            return Promise.resolve(null);
-        var key = dst + '\0' + bb;
-        var cached = incoming.get(key);
-        if (cached !== undefined)
-            return Promise.resolve(cached);
-        var pending = incomingPending.get(key);
-        if (pending)
-            return pending;
-        if (incomingPending.size >= 8)
-            return Promise.resolve(null);
-        /* Bound waiting callers even if a browser model never settles. Keep the
-         * actual browser job counted until it settles: no replacement storm. */
-        var work = new Promise(function (resolve) {
-            var deadline = setTimeout(function () { resolve(null); }, 8000);
-            void incomingNow(bb, dst).then(function (text) {
-                if (text && text !== bb && text.length <= 500) {
-                    incoming.set(key, text);
-                    if (incoming.size > 64) {
-                        var first = incoming.keys().next().value;
-                        if (first !== undefined)
-                            incoming.delete(first);
-                    }
-                    resolve(text);
-                }
-                else
-                    resolve(null);
-            }).catch(function () { resolve(null); }).finally(function () {
-                clearTimeout(deadline);
-                incomingPending.delete(key);
-            });
-        });
-        incomingPending.set(key, work);
-        return work;
-    }
     function doMainTranslation(targetNode, bb, msgNode) {
         var dst = String(window.userLanguage || '').split('-')[0];
         if (!dst || !bb || typeof self === 'undefined' || !self.Translator || !self.LanguageDetector)
@@ -134,7 +71,27 @@
                 (msgNode ? msgTextOf(row) : row.lastChild) === trHost &&
                 trHost.textContent === originalText;
         }
-        translateIncoming(bb, dst).then(function (text) {
+        if (!_lmDetector) {
+            _lmDetector = Promise.resolve().then(function () {
+                return self.LanguageDetector.create();
+            }).catch(function () {
+                _lmDetector = null;
+                return null;
+            });
+        }
+        (_lmDetector).then(function (det) {
+            if (!det)
+                return null;
+            return det.detect(bb).then(function (res) {
+                var best = res && res[0];
+                var src = best && best.confidence >= 0.5 ? String(best.detectedLanguage || '').split('-')[0] : '';
+                if (!src || src === 'und' || src === dst)
+                    return null;
+                return _lmTrGet(src, dst);
+            });
+        }).then(function (tr) {
+            return tr ? tr.translate(bb) : null;
+        }).then(function (text) {
             if (!text || text === bb || !trHost || !stillCurrent())
                 return;
             var box = targetNode && targetNode.nodeType === 1 ? targetNode : null;
@@ -356,7 +313,6 @@
     LM.i18n.findUserLang = findUserLang;
     LM.i18n.startTranslating = startTranslating;
     LM.i18n.translateMessage = doMainTranslation;
-    LM.i18n.translateIncoming = translateIncoming;
     LM.i18n.translateOutgoing = translateOutgoing;
     LM.i18n.parseOutgoing = parseOutgoing;
     if (typeof window.findUserLang !== 'function')

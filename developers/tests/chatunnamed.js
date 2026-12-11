@@ -2416,7 +2416,7 @@ async function incomingTranslation() {
     let observe = null;
     const box = { nodeType: 1, scrollHeight: 0, scrollTop: 0, clientHeight: 0 };
     const ctx = {
-        console, setTimeout, clearTimeout, userLanguage: 'en', defaultmapsettings: { showChatTranslation: true },
+        console, setTimeout, userLanguage: 'en', defaultmapsettings: { showChatTranslation: true },
         MutationObserver: function (fn) { observe = fn; return { observe() { } }; },
         Translator: { create: () => Promise.resolve({ translate: (t) => Promise.resolve('EN(' + t + ')') }) },
         LanguageDetector: { create: () => Promise.resolve({ detect: (t) => { detected.push(t); return Promise.resolve([{ confidence: 1, detectedLanguage: 'es' }]); } }) },
@@ -2437,62 +2437,6 @@ async function incomingTranslation() {
     for (let i = 0; i < 50; i++)
         await Promise.resolve();
     check('incoming translation: a line with a link or an emoticon is translated whole', detected.join('|') === 'mira https://x.io es genial| hola amigo' && /\[EN\(mira https:\/\/x\.io es genial\)\]$/.test(a.textEl.textContent), JSON.stringify({ detected, a: a.textEl.textContent, emo: emo.textEl.textContent }));
-    const api = ctx.LM.i18n;
-    const before = detected.length;
-    const p = api.translateIncoming('buenos dias', 'en');
-    const q = api.translateIncoming('buenos dias', 'en');
-    const result = await p;
-    check('incoming cell translation: concurrent DOM and cell request can share one job and cached result', p === q && result === 'EN(buenos dias)' && await q === result &&
-        await api.translateIncoming('buenos dias', 'en') === result && detected.length === before + 1);
-    const b = boot();
-    const settings = b.ctx.defaultmapsettings;
-    const c = b.ctx;
-    let cellRequests = 0;
-    c.LM.i18n = { translateIncoming(t, dst) { cellRequests++; return api.translateIncoming(t, dst); } };
-    c.userLanguage = 'en';
-    settings.showChatTranslation = true;
-    b.app.displayChatMessage('12:00', 101, 8, 'Bob: buenos dias');
-    check('cell translation: existing chat-panel preference does not opt in to cells', cellRequests === 0 &&
-        b.bubbles().get('Bob')?.cellText === 'buenos dias');
-    settings.showCellChatTranslation = true;
-    b.app.displayChatMessage('12:00', 101, 9, 'Cid: buenos dias');
-    check('cell translation: original immediately available before asynchronous completion', b.bubbles().get('Cid')?.message === 'buenos dias');
-    for (let i = 0; i < 10; i++)
-        await Promise.resolve();
-    const cellText = () => b.bubbles().get('Cid')?.cellText;
-    check('cell translation: translated display, raw message preserved', cellText() === result && b.bubbles().get('Cid')?.message === 'buenos dias');
-    settings.showCellChatTranslation = false;
-    check('cell translation: disabling setting restores original immediately', cellText() === 'buenos dias');
-    settings.showCellChatTranslation = true;
-    c.userLanguage = 'el';
-    check('cell translation: language switch does not reuse an old translation', cellText() === 'buenos dias');
-    /* A hung browser job must not retain an unlimited number of waiting chat callbacks
-     * or admit more than eight jobs. Advance the deadline deterministically. */
-    const deadlines = [];
-    let jobs = 0;
-    let finish;
-    const stalled = {
-        console, setTimeout: (cb) => { deadlines.push(cb); return deadlines.length; }, clearTimeout() { },
-        Translator: { create: async () => ({ translate: () => { jobs++; return new Promise(resolve => { if (jobs === 1)
-                    finish = resolve; }); } }) },
-        LanguageDetector: { create: async () => ({ detect: async () => [{ confidence: 1, detectedLanguage: 'es' }] }) }
-    };
-    stalled.window = stalled;
-    stalled.self = stalled;
-    vm.createContext(stalled);
-    vm.runInContext(code, stalled);
-    const stalledApi = stalled.LM.i18n;
-    const requests = Array.from({ length: 8 }, (_, i) => stalledApi.translateIncoming('message ' + i, 'en'));
-    for (let i = 0; i < 50; i++)
-        await Promise.resolve();
-    check('incoming cell translation: admission bounded to eight outstanding browser jobs', jobs === 8 && deadlines.length === 8 && await stalledApi.translateIncoming('overflow', 'en') === null);
-    deadlines.forEach(deadline => deadline());
-    check('incoming cell translation: deadline releases every waiting caller but retains outstanding job limit', (await Promise.all(requests)).every(v => v === null) && await stalledApi.translateIncoming('overflow', 'en') === null &&
-        await stalledApi.translateIncoming('message 0', 'en') === null && jobs === 8);
-    finish('translated');
-    for (let i = 0; i < 10; i++)
-        await Promise.resolve();
-    check('incoming cell translation: late settlement caches result without changing expired callers', await stalledApi.translateIncoming('message 0', 'en') === 'translated' && jobs === 8);
 }
 /* enterChatMessage "/fr text": every copy of the line (chat 99 to the game server, the relay, AgarTool) is
  * the translation once it settles, not the typed "/fr text"; a translation that settles inside the 500 ms
@@ -3535,7 +3479,7 @@ async function a06ChatAndClipboardGuards() {
             get scrollTop() { return scroll; }, set scrollTop(v) { scroll = v; }
         };
         const tCtx = {
-            console, setTimeout, clearTimeout, userLanguage: 'fr', defaultmapsettings: { showChatTranslation: true },
+            console, userLanguage: 'fr', defaultmapsettings: { showChatTranslation: true },
             document: { createElement: () => ({ style: {} }) },
             Translator: { create: async () => ({ translate: () => { started(); return new Promise((r) => { finish = r; }); } }) },
             LanguageDetector: { create: async () => ({ detect: async () => [{ confidence: 1, detectedLanguage: 'en' }] }) }

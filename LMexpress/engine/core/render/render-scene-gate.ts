@@ -1195,7 +1195,7 @@
                 /* (a GL bubble with no overlay mark before it needs no box) */
                 if (ce && !(gl && (!n || this._lmPxOrd))) {
                     /* its size is known once Canvas2D has drawn this line */
-                    if (cell._lmChatAt !== ce.time || (ce.cellText && cell._lmChatText !== ce.cellText)) return this._lmFxFail(this.GLW.CHAT_NEW);
+                    if (cell._lmChatAt !== ce.time) return this._lmFxFail(this.GLW.CHAT_NEW);
                     /* (1 unit or less: drawChat draws nothing) */
                     var _cw = cell._lmChatW, _ch = cell._lmChatH, _cdy = cell._lmChatDy || 0;
                     if (_cw !== undefined && _cw > 1 && _ch !== undefined && _ch > 1) {

@@ -733,7 +733,6 @@ interface irenderfromagario {
                 var textureY = this.margin === 0 ? ~~(this.y + height * 1 / 2) : ~~this.y - 4 * this.margin;
                 /* where it went, for canUseWebGLScene (it keeps WebGL only while no later cell covers it) */
                 this._lmChatAt = _ce.time;
-                this._lmChatText = customTxt;
                 this._lmChatW = width;
                 this._lmChatH = height;
                 this._lmChatDy = textureY - this.y;
