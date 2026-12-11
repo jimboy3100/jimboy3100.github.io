@@ -651,10 +651,10 @@ function irenderfromagario() {
                 // so the bubble does not jump at 2 s and 13 s.
                 var chatBaseAlpha = context.globalAlpha;
                 var fadeIn = _ce.command ? 150 : 2000;
-                if (!_ce.voiceActivity && temp < fadeIn) {
+                if (!_ce.voiceActivity && !_ce.typingActivity && temp < fadeIn) {
                     context.globalAlpha = chatBaseAlpha * (temp / fadeIn);
                 }
-                else if (!_ce.voiceActivity && temp > 13000) {
+                else if (!_ce.voiceActivity && !_ce.typingActivity && temp > 13000) {
                     temp = 15000 - temp;
                     context.globalAlpha = chatBaseAlpha * (temp / 2000);
                 }

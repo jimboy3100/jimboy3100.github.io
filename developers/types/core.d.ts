@@ -149,7 +149,7 @@ type LmTxtCanvas = HTMLCanvasElement & { _lmDrawn?: number };
  * bound (_c a cell) or detached (_c null, the values in _x / _y / _rl) */
 interface LmJellyView extends LmJellyPoint { _c: LmCell | null; _i: number; _x: number; _y: number; _rl: number; parent: LmCell | null; }
 /* a chat line a cell shows as a bubble (render-frame.js _chatLookup entries) */
-interface LmChatBubbleLine { time: number; message: string; cellText?: string; command?: boolean; urgent?: boolean; voiceActivity?: boolean; }
+interface LmChatBubbleLine { time: number; message: string; cellText?: string; command?: boolean; urgent?: boolean; voiceActivity?: boolean; typingActivity?: boolean; }
 /* multibox/mb-ghosts.js (checked): the ghost verdict hold _lmGhostHold (mark notes a cell that left or
  * joined LM.cells) is typed by its JSDoc */
 /* checkVideos: app/video-skins.js (checked) */

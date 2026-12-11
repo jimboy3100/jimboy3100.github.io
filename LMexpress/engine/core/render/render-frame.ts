@@ -681,7 +681,15 @@
              * cursor, the cell sort, the multibox hide step, Dying Light, the opponent colours (compareCells) and the chat
              * lookup. The nick field's value is read here, each frame (one id lookup, no jQuery): the step does not touch the page. */
             var _nickEl =  ((document.getElementById('nick')) as HTMLInputElement | null);
-            lmWorldFrameStep(_now, LM.cells, this, (_nickEl && _nickEl.value) || null, _lmViewAt, this._lmMoveAt);
+            /* Read only the active chat input, and only during the short activity window.
+             * The world step receives a timestamp, not the draft. */
+            var typingAt = application && application._lmChatTypingAt || 0;
+            if (typingAt && (_now < typingAt || _now - typingAt >= 3000 ||
+                !_lmChatDraftFocused(document))) {
+                typingAt = 0;
+                application._lmChatTypingAt = 0;
+            }
+            lmWorldFrameStep(_now, LM.cells, this, (_nickEl && _nickEl.value) || null, _lmViewAt, this._lmMoveAt, typingAt);
             /* Precompute per-frame constants for cell draw (#2, #3) */
             this._skinHalf = (_now % 60000) >= 30000; /* animated skin frame toggle: 30 seconds per frame (vanilla Agar.io) */
             /* Reuse the same object instead of allocating a new one every frame */

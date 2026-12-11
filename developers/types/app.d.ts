@@ -372,6 +372,8 @@ interface LmApplication {
     /* app-core.js: the chat lines sent this session (Up / Down in an empty chat box) and the one
      * recalled (null: none) */
     _lmSentHist?: string[];
+    /** Timestamp of the latest local chat input event; never sent or persisted. */
+    _lmChatTypingAt?: number;
     _lmSentIdx?: number | null;
     /* app-chat-state.js: the sent chat lines (loaded once from localStorage lmChatSentHist) and their save */
     _lmSentHistory(): string[];

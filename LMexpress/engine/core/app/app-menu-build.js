@@ -921,6 +921,9 @@
             $("body").append('<div id="message-box"><div id="chat-emoticons"></div><div id="message-menu"><a href="#" class="chat-sound-notifications ogicon-volume-high"></a><a href="#" class="chat-active-users ogicon-user-check"></a><a href="#" class="chat-muted-users ogicon-user-minus"></a><a href="#" class="show-chat-emoticons ogicon-smile"></a></div><input type="text" id="message" class="form-control" placeholder="' +
                 this.escapeHTML(textLanguage.enterChatMsg) + '..." maxlength="80"></div>');
             $("body").append('<div id="chat-box"></div>');
+            var typingInput = document.getElementById('message');
+            if (typingInput)
+                _lmBindChatTypingInput(typingInput, this);
             //$("#chat-emoticons").disMojiPicker();
             if ($("#chat-emoticons").disMojiPicker)
                 $("#chat-emoticons").disMojiPicker();
@@ -994,6 +997,16 @@
             this.setHideUserForms();
         },
     });
+    function _lmBindChatTypingInput(input, app) {
+        // Bound once per element. Only the timestamp is retained, never the draft.
+        if (input._lmTypingBound)
+            return;
+        input._lmTypingBound = true;
+        input.addEventListener('input', function () {
+            app._lmChatTypingAt = input.value.trim() ? Date.now() : 0;
+        });
+        input.addEventListener('blur', function () { app._lmChatTypingAt = 0; });
+    }
     /* ── Persistent Agario Ad Suppression (called from setMenu) ──
      * One-time hide is not enough — agario's code re-shows ads dynamically.
      * This uses multiple layers: DOM removal + function nooping + MutationObserver + CSS.

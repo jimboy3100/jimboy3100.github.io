@@ -245,7 +245,7 @@ function boot(lang?: string) {
     const ctx = vm.createContext({ window: win, defaultmapsettings: settings,
         getActiveSpect: () => owner, lmMbUnitValid: () => true,
         _lmMbOwnLive: (c: { live?: boolean } | null) => !!c && c.live === true });
-    const helpers = ['lmWorldChatCellOwner', 'lmWorldChatBetterAnchor'].map(n => mainAst.symbol(n)).join('\n');
+    const helpers = ['lmWorldChatCellOwner', 'lmWorldChatBetterAnchor', 'lmWorldChatActivityAnchor'].map(n => mainAst.symbol(n)).join('\n');
     const fn = vm.runInContext(helpers + '\n' + mainAst.symbol('lmWorldChatAnchors') + '\nlmWorldChatAnchors', ctx) as
         (map: Map<string, { ownCellChat?: boolean }>, anchors: Map<string, unknown>, cells: unknown[]) => void;
     const c = (id: number, size: number, extra: Record<string, unknown> = {}) =>
@@ -295,6 +295,60 @@ function boot(lang?: string) {
     const expired = !voiceMap.size;
     voice.speakingSince = 0; frame([multi]);
     check('voice marker clears for settings, replay, timeout and stopped speech', hidden && replay && expired && !voiceMap.size);
+    const typingFn = vm.runInContext(mainAst.symbol('lmWorldTypingIndicator') + '\nlmWorldTypingIndicator', ctx) as
+        (map: Map<string, { typingActivity?: boolean; message?: string }>, anchors: Map<string, unknown>, cells: unknown[], now: number, since: number) => void;
+    const typingMap = new Map<string, { typingActivity?: boolean; message?: string; voiceActivity?: boolean }>();
+    const typeFrame = (cells: unknown[], now = 1100, since = 1000, line?: { message?: string; voiceActivity?: boolean }) => {
+        typingMap.clear(); anchors.clear();
+        if (line) typingMap.set('Me', line);
+        typingFn(typingMap, anchors, cells, now, since);
+    };
+    win.multiboxPlayerEnabled = 0;
+    typeFrame([a, bigger, enemy, multiOther]);
+    check('typing marker: only three dots on one verified local cell', typingMap.get('Me')?.typingActivity === true &&
+        typingMap.get('Me')?.message === '\u2026' && anchors.get('Me') === bigger);
+    win.multiboxPlayerEnabled = 2;
+    typeFrame([a, bigger, enemy, multi, multiOther, proxy]);
+    check('typing marker follows verified active multibox ownership', anchors.get('Me') === proxy);
+    typeFrame([multi], 1100, 1000, { message: 'actual chat' });
+    const preservesChat = typingMap.get('Me')?.message === 'actual chat' && !anchors.size;
+    typeFrame([multi], 1100, 1000, { voiceActivity: true });
+    check('typing cannot replace chat or speech', preservesChat && typingMap.get('Me')?.voiceActivity === true && !anchors.size);
+    typeFrame([multi], 4000); const inactive = !typingMap.size;
+    typeFrame([multi], 999); const backwards = !typingMap.size;
+    typeFrame([multi], 1100, 0); const stopped = !typingMap.size;
+    settings.showChatMyOwn = false; typeFrame([multi]); const disabled = !typingMap.size;
+    settings.showChatMyOwn = true; win._lmReplayQuiet = 1; typeFrame([multi]); const replayTyping = !typingMap.size;
+    win._lmReplayQuiet = 0; typeFrame([enemy, stale]);
+    check('typing clears after inactivity, time reversal, disabled settings, replay or missing owner',
+        inactive && backwards && stopped && disabled && replayTyping && !typingMap.size);
+
+    const draftFocused = vm.runInContext(mainAst.symbol('_lmChatDraftFocused') + '\n_lmChatDraftFocused', ctx) as (doc: unknown) => boolean;
+    const draft = { id: 'message', value: 'private draft', getClientRects: () => [1] };
+    const doc = { activeElement: draft, hidden: false, hasFocus: () => true };
+    const validDraft = draftFocused(doc);
+    draft.value = ''; const emptyDraft = !draftFocused(doc);
+    draft.value = 'private draft'; draft.id = 'nick'; const wrongField = !draftFocused(doc);
+    draft.id = 'message'; doc.hidden = true; const hiddenPage = !draftFocused(doc);
+    doc.hidden = false; doc.hasFocus = () => false; const unfocused = !draftFocused(doc);
+    doc.hasFocus = () => true; draft.getClientRects = () => [];
+    check('draft focus guard clears empty, unrelated, hidden and unfocused inputs',
+        validDraft && emptyDraft && wrongField && hiddenPage && unfocused && !draftFocused(doc));
+
+    const menuSrc = fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'app', 'app-menu-build.js'), 'utf8');
+    const bind = vm.runInNewContext(fnFrom(menuSrc, 'function _lmBindChatTypingInput(') + '\n_lmBindChatTypingInput') as
+        (input: unknown, app: Record<string, unknown>) => void;
+    const events: Record<string, () => void> = {};
+    let bound = 0;
+    const input = { value: '', addEventListener: (type: string, fn: () => void) => { bound++; events[type] = fn; } };
+    const local: Record<string, unknown> = {};
+    bind(input, local); bind(input, local);
+    check('typing input listeners are bound once per element', bound === 2);
+    input.value = 'private draft'; events.input!();
+    const recorded = Number(local._lmChatTypingAt) > 0 && Object.keys(local).join() === '_lmChatTypingAt';
+    input.value = '  '; events.input!(); const erased = local._lmChatTypingAt === 0;
+    input.value = 'private draft'; events.input!(); events.blur!();
+    check('typing input retains a timestamp only and clears on erase or blur', recorded && erased && local._lmChatTypingAt === 0);
 }
 
 const label = (lang?: string): string => i18n.t('pkg.z2.unnamedSender', null, lang);

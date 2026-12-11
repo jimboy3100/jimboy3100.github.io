@@ -34,9 +34,10 @@
  *   (setView); absent: setView reads the clock
  * @param {number} [moveAt] the time the cells move to (moveCell: LM._lmMoveT; the same timestamp on
  *   the Date.now() clock, never past now); absent or later than now: now
+ * @param {number} [typingAt] last local input event, only while the chat draft has focus
  * @returns {void}
  */
-function lmWorldFrameStep(now: number, cells: ArrayLike<LmCell | null | undefined>, view: LmFrameView, myNick: string | null, frameAt?: number, moveAt?: number): void {
+function lmWorldFrameStep(now: number, cells: ArrayLike<LmCell | null | undefined>, view: LmFrameView, myNick: string | null, frameAt?: number, moveAt?: number, typingAt?: number): void {
     var LM = window.legendmod, i, cell;
     var prof = window.clientProfiler && window.clientProfiler.isEnabled() ? window.clientProfiler : null;
     var t0 = prof ? performance.now() : 0, t = t0;
@@ -97,6 +98,7 @@ function lmWorldFrameStep(now: number, cells: ArrayLike<LmCell | null | undefine
     lmWorldChatLookup(view._chatLookup || (view._chatLookup = new Map()), now, myNick);
     lmWorldChatAnchors(view._chatLookup, view._chatAnchors || (view._chatAnchors = new Map()), cells);
     lmWorldVoiceIndicator(view._chatLookup, view._chatAnchors, cells, now);
+    lmWorldTypingIndicator(view._chatLookup, view._chatAnchors, cells, now, typingAt || 0);
     if (prof) prof.recordStep(prof.recordPhase('chat', t) - t0);
 }
 /* The chat lookup of the frame at now: nick -> its newest chat or command line of the last 15 s,
@@ -211,9 +213,34 @@ function lmWorldVoiceIndicator(map: LmFrameView['_chatLookup'], anchors: Map<str
     var since = voice && voice.speakingSince;
     // Fail closed after a lost terminal event or a backwards wall-clock change.
     if (!since || now < since || now - since >= 60000) return;
+    var best = lmWorldChatActivityAnchor(cells);
+    if (!best || map.has(best.targetNick)) return;
+    map.set(best.targetNick, { time: since, message: '\u{1F3A4}', voiceActivity: true });
+    anchors.set(best.targetNick, best);
+}
+/* Called by the renderer only while recent input exists. Focus, visibility and
+ * the actual input value also cover programmatic clearing and hiding. */
+function _lmChatDraftFocused(doc: Document): boolean {
+    var el = doc.activeElement as HTMLInputElement | null;
+    return defaultmapsettings.showChat && defaultmapsettings.showChatMyOwn && !doc.hidden && doc.hasFocus() &&
+        !!el && el.id === 'message' && typeof el.value === 'string' &&
+        !!el.value.trim() && el.getClientRects().length > 0;
+}
+function lmWorldTypingIndicator(map: LmFrameView['_chatLookup'], anchors: Map<string, LmCell | null>,
+    cells: ArrayLike<LmCell | null | undefined>, now: number, since: number): void {
+    if (!since || now < since || now - since >= 3000 ||
+        !defaultmapsettings.showChat || !defaultmapsettings.showChatMyOwn ||
+        window._lmReplayQuiet || (typeof window.lmReplayActive === 'function' && window.lmReplayActive())) return;
+    var best = lmWorldChatActivityAnchor(cells);
+    // Never replace an actual message or an already selected speech marker.
+    if (!best || map.has(best.targetNick)) return;
+    map.set(best.targetNick, { time: since, message: '\u2026', typingActivity: true });
+    anchors.set(best.targetNick, best);
+}
+function lmWorldChatActivityAnchor(cells: ArrayLike<LmCell | null | undefined>): LmCell | null {
     var lm = window.legendmod;
     var owner = window.multiboxPlayerEnabled ? getActiveSpect(window.multiboxPlayerEnabled) : lm;
-    if (!owner || (owner !== lm && !lmMbUnitValid(owner))) return;
+    if (!owner || (owner !== lm && !lmMbUnitValid(owner))) return null;
     var best: LmCell | null = null;
     for (var i = 0; i < cells.length; i++) {
         var c = cells[i];
@@ -222,8 +249,6 @@ function lmWorldVoiceIndicator(map: LmFrameView['_chatLookup'], anchors: Map<str
             lmWorldChatCellOwner(c, lm) !== owner) continue;
         if (lmWorldChatBetterAnchor(c, best, lm)) best = c;
     }
-    if (!best || map.has(best.targetNick)) return;
-    map.set(best.targetNick, { time: since, message: '\u{1F3A4}', voiceActivity: true });
-    anchors.set(best.targetNick, best);
+    return best;
 }
 window._lmCore_world_frame_step = true;
