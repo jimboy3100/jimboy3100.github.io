@@ -3222,8 +3222,21 @@ unnamedLeaderboard();
     runOpen({ preventDefault() { }, pageX: 1, pageY: 2 });
     flushTimers();
     runWave(); // MOUSE RIGHT bound -> menu did NOT open, so blocked!
-    const expectedCmds = '[["ping",9,10,20],["ping",10,30,40],["ping",11,30,40],["wave",4,50,60],["ping",5,50,60],["ping",8,50,60]]';
-    check('#146 RA-13-06 + TAC-F05 + AG-02 + #181: team commander context menu supports Wave/Attack/Fight/Run/pings, single-use owner, MOUSE RIGHT precedence, and rejects stale actions across practice/reconnect/respawn/clan/mode', blockedPractice && blockedReconnect && blockedRespawn && blockedCancelled && blockedClanOrMode && shownLate === 10 && JSON.stringify(sentCmds) === expectedCmds, JSON.stringify({ blockedPractice, blockedReconnect, blockedRespawn, blockedCancelled, blockedClanOrMode, sentCmds, shownLate, hiddenCount }));
+    /* #181 Multibox P2 living while P1 dead + MOUSE LEFT bound still opens tactical menu and ignores background P1 life change */
+    delete gcWin.hotkeys['MOUSE RIGHT'];
+    gcWin.hotkeys['MOUSE LEFT'] = 'hk-split';
+    gcLm.play = false;
+    let p2Alive = true;
+    gcWin.lmActiveUnit = () => (p2Alive ? { slotId: 2, gen: 1, life: 4, lifeGen: 1 } : null);
+    runOpen({ preventDefault() { }, pageX: 1, pageY: 2 });
+    flushTimers();
+    gcLm._lmLife = 3; // background P1 spawn/life does not invalidate living P2 owner
+    runAtk();
+    p2Alive = false; // both dead -> menu must stay closed
+    runOpen({ preventDefault() { }, pageX: 1, pageY: 2 });
+    flushTimers();
+    const expectedCmds = '[["ping",9,10,20],["ping",10,30,40],["ping",11,30,40],["wave",4,50,60],["ping",5,50,60],["ping",8,50,60],["ping",9,50,60]]';
+    check('#146 RA-13-06 + TAC-F05 + AG-02 + #181: team commander context menu supports Wave/Attack/Fight/Run/pings, single-use owner, MOUSE RIGHT precedence, P2 living while P1 dead, and rejects stale actions across practice/reconnect/respawn/clan/mode', blockedPractice && blockedReconnect && blockedRespawn && blockedCancelled && blockedClanOrMode && shownLate === 11 && JSON.stringify(sentCmds) === expectedCmds, JSON.stringify({ blockedPractice, blockedReconnect, blockedRespawn, blockedCancelled, blockedClanOrMode, sentCmds, shownLate, hiddenCount }));
 }
 /* #181 TAC-F06: trusted control-only [DosAttack] suppresses ordinary chat messageSound without silencing normal chat */
 {

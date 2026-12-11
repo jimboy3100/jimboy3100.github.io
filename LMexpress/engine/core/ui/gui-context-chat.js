@@ -624,11 +624,13 @@ function contextOwnerCurrent(o) {
     if (!o)
         return false;
     var curSess = typeof lmSessionType === 'function' ? lmSessionType() : '';
-    if (curSess === 'practice' || curSess === 'replay' || !legendmod.play)
+    var canControl = typeof window.lmActiveUnit === 'function' ? !!window.lmActiveUnit(true) :
+        !!(legendmod.play || (typeof lmMbAlive === 'function' && typeof lmMbFocused === 'function' && lmMbAlive(lmMbFocused())));
+    if (curSess === 'practice' || curSess === 'replay' || !canControl)
         return false;
     if ((legendmod._connectSeq || 0) !== o.seq || (legendmod.socket || null) !== o.sock || curSess !== o.sess)
         return false;
-    if ((legendmod._lmLife || 0) !== o.life)
+    if ((!o.mbKey || o.mbKey.indexOf('1:') === 0) && (legendmod._lmLife || 0) !== o.life)
         return false;
     var curWs = (typeof application !== 'undefined' && application && application.ws) || legendmod.ws || '';
     if (curWs !== o.ws)
@@ -686,7 +688,9 @@ function openContextMenu(evt) {
     /* not in Practice or a replay: Attack, Fight and Run sent that world's point to the team relay,
      * which no teammate's server has (a practice position is never sent to teammates) */
     var _lmSess = typeof lmSessionType === 'function' ? lmSessionType() : '';
-    if (_lmSess !== 'practice' && _lmSess !== 'replay' && legendmod.play && !$("#overlays:hover").length && !_lmHk['MOUSE RIGHT'] && (legendmod.gameMode === ":party" || !legendmod.integrity)) {
+    var _lmCtxCanControl = typeof window.lmActiveUnit === 'function' ? !!window.lmActiveUnit(true) :
+        !!(legendmod.play || (typeof lmMbAlive === 'function' && typeof lmMbFocused === 'function' && lmMbAlive(lmMbFocused())));
+    if (_lmSess !== 'practice' && _lmSess !== 'replay' && _lmCtxCanControl && !$("#overlays:hover").length && !_lmHk['MOUSE RIGHT'] && (legendmod.gameMode === ":party" || !legendmod.integrity)) {
         var cx = legendmod.cursorX, cy = legendmod.cursorY;
         if (!Number.isFinite(cx) || !Number.isFinite(cy))
             return;
