@@ -312,6 +312,8 @@ interface LmApplication {
     _lmMbRosterLast?: string | null;
     _lmMbRosterSize?: string | null;
     _lmMbRosterAt?: { left: number; top: number } | null;
+    _lmMbTeamFit(el: HTMLElement | null): void;
+    _lmMbTeamDy?: number;
     _lmMbRosterHeld?: LmMbRosterHeld | null;
     _lmMbRosterTap?: LmMbRosterTap | null;
     _lmMbRosterTapAt?: number;

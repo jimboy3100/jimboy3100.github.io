@@ -6182,6 +6182,33 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         rHtml.includes('data-lm-mb-slot="1"') && /lm-mb-dead lm-mb-pend" data-lm-mb-slot="1"/.test(rHtml) && !obsoleteBlocked && obs.ctx.multiboxPlayerEnabled === 1,
         JSON.stringify({ rHtml, obsoleteBlocked, focus: obs.ctx.multiboxPlayerEnabled }));
 
+    /* Owner 2026-12-11: the team board moves below the roster only while the roster shows and covers it */
+    const teamFitFn = sourceAst.symbols(rosterSrc, 'app-multibox-roster.js').members('_lmMbTeamFit');
+    const t5Props: Record<string, string> = {};
+    const t5 = {
+        style: { setProperty(k: string, v: string) { t5Props[k] = v; }, removeProperty(k: string) { delete t5Props[k]; } },
+        getClientRects: () => [1],
+        getBoundingClientRect() { const m = parseFloat(t5Props['margin-top'] || '0'); return { left: 10, right: 230, top: 55 + m, bottom: 155 + m, width: 220, height: 100 }; }
+    };
+    const tfCtx: Record<string, unknown> = { window: null, document: { getElementById: (id: string) => id === 'top5-hud' ? t5 : null } };
+    tfCtx.window = tfCtx;
+    vm.createContext(tfCtx);
+    vm.runInContext('var _lmTeamFitTest = { ' + teamFitFn + ' };', tfCtx);
+    const tf = tfCtx._lmTeamFitTest as { _lmMbTeamFit(el: unknown): void, _lmMbTeamDy?: number };
+    const rosterEl = { getBoundingClientRect: () => ({ left: 10, right: 280, top: 40, bottom: 70, width: 270, height: 30 }) };
+    tf._lmMbTeamFit(rosterEl);
+    const fitShift = t5Props['margin-top'];
+    tf._lmMbTeamFit(rosterEl);
+    const fitStable = t5Props['margin-top'];
+    tf._lmMbTeamFit(null);
+    const fitCleared = !('margin-top' in t5Props);
+    (tfCtx as { LMHudEditor?: unknown }).LMHudEditor = { owns: (id: string) => id === 'team', isEditing: () => false };
+    tf._lmMbTeamFit(rosterEl);
+    const fitPlaced = !('margin-top' in t5Props);
+    check('team board: moved below the multibox roster only while it shows and covers it, back without it, never when a HUD layout places it',
+        fitShift === '19px' && fitStable === '19px' && fitCleared && fitPlaced,
+        JSON.stringify({ fitShift, fitStable, fitCleared, fitPlaced }));
+
     /* R09: duplicate all-dead Game Over packet preserves existing live modal for same life without rebuilding */
     const mrSrc09 = fs.readFileSync('LMexpress/engine/core/ui/match-results.js', 'utf8');
     let mrCreated09 = 0, mrRetired09 = 0;

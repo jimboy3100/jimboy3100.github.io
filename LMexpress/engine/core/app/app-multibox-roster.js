@@ -338,6 +338,7 @@
                     this._lmMbRosterTapCancel();
                 if (el.style.display !== 'none')
                     el.style.display = 'none';
+                this._lmMbTeamFit(null);
                 return;
             }
             if (this._lmMbRosterTap) {
@@ -370,6 +371,7 @@
                     if (typeof ed.refresh === 'function')
                         ed.refresh();
                 }
+                this._lmMbTeamFit(el);
                 return;
             }
             this._lmMbRosterSize = null;
@@ -381,6 +383,7 @@
                     el.style.setProperty('left', al, 'important');
                 if (el.style.getPropertyValue('top') !== at2)
                     el.style.setProperty('top', at2, 'important');
+                this._lmMbTeamFit(el);
                 return;
             }
             var r = !mobileOn || (st && st.getClientRects && st.getClientRects().length) ? st.getBoundingClientRect() : null;
@@ -400,6 +403,32 @@
                 el.style.left = left;
             if (el.style.top !== top)
                 el.style.top = top;
+            this._lmMbTeamFit(el);
+        },
+        /* The team board (#top5-hud) moves down below the roster box only while the roster shows and
+         * covers it (owner 2026-12-11: the P1, P2, P3 chips sat on the Team board; with multibox off the
+         * board is back where it was): a margin-top of the overlap plus 4 px, measured from the board's
+         * place without that margin, so nothing is hidden and the board's own place is not changed.
+         * el null (the roster hidden), the board hidden, placed by a HUD layout (LMHudEditor owns 'team')
+         * or the HUD editor open: no margin. Called with each roster paint (every 250 ms). */
+        _lmMbTeamFit(el) {
+            var t5 = typeof document !== 'undefined' && document.getElementById ? document.getElementById('top5-hud') : null;
+            if (!t5)
+                return;
+            var cur = this._lmMbTeamDy || 0, dy = 0, ed = window.LMHudEditor;
+            var placed = !!(ed && ((typeof ed.owns === 'function' && ed.owns('team')) || (typeof ed.isEditing === 'function' && ed.isEditing())));
+            if (el && !placed && t5.getClientRects && t5.getClientRects().length) {
+                var r = el.getBoundingClientRect(), b = t5.getBoundingClientRect(), top = b.top - cur, bottom = b.bottom - cur;
+                if (r.width > 0 && r.height > 0 && r.left < b.right && b.left < r.right && r.top < bottom && top < r.bottom + 4)
+                    dy = Math.ceil(r.bottom + 4 - top);
+            }
+            if (dy === cur)
+                return;
+            this._lmMbTeamDy = dy;
+            if (dy)
+                t5.style.setProperty('margin-top', dy + 'px');
+            else
+                t5.style.removeProperty('margin-top');
         },
         /* The handle moves the roster box: it follows the pointer, kept on the screen, and on release
          * its place goes into the active HUD layout (LMHudEditor.place: the editor's store and
