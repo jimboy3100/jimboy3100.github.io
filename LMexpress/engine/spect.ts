@@ -1817,6 +1817,9 @@ class Spect {
         if (wasAlive && (wasActive || !anyAlive) && typeof application !== 'undefined' && application && typeof application._lmLifeInputEnd === 'function') application._lmLifeInputEnd(!died);
         /* a lost socket is no game over while something else of ours lives; the last living
          * player's lost socket left no menu at all (also when it never reconnected) */
+        if (wasAlive && !anyAlive && window.application && typeof window.application.sendPlayerDeath === 'function') {
+            window.application.sendPlayerDeath();
+        }
         if (reason === 'disconnect' && (anyAlive || !wasAlive)) return;
 
         if (!anyAlive) {

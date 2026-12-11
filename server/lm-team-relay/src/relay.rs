@@ -21,7 +21,7 @@ const MAX_CONNECTIONS: usize = 20_000;
 const MAX_PER_IP: usize = 16;
 const MAX_MESSAGE_BYTES: usize = 4096;
 const MAX_POS_BYTES: usize = 512;
-const MAX_STRING_BYTES: usize = 256;
+const MAX_ROOM_FIELD_UNITS: usize = 255;
 const MAX_SPFX_BYTES: usize = 64;
 const MAX_ROOM_SNAPSHOT_PEERS: usize = 250;
 const SEND_QUEUE_CAP: usize = 128;
@@ -469,27 +469,32 @@ impl RelayState {
                 return;
             }
             match op {
-                0 | 3 | 5 => {
-                    if let Some(c) = g.clients.get_mut(&pid) {
-                        if op == 3 {
-                            c.alive = false;
-                        }
+                0 | 5 => {}
+                1..=3 => {
+                    if data.len() != 1 {
+                        return;
                     }
-                }
-                1 => {
-                    let tx_ack = g.clients.get_mut(&pid).map(|c| {
-                        c.alive = true;
-                        c.tx.clone()
-                    });
-                    if let Some(tx) = tx_ack {
-                        outgoing.push((tx, Message::Binary(Bytes::from_static(&[1u8]))));
-                    }
-                }
-                2 => {
-                    if let Some(c) = g.clients.get_mut(&pid) {
-                        c.alive = false;
+                    let (clear, tx_ack) = {
+                        let Some(c) = g.clients.get_mut(&pid) else { return; };
+                        // A new life must not reuse a previous life's position, even on the
+                        // same socket. Keep room membership and all identity/cosmetic fields.
+                        let had_world = c.pos_packet.is_some() || c.quadrant.is_some();
+                        c.alive = op == 1;
                         c.pos_packet = None;
                         c.quadrant = None;
+                        c.last_meta_req = None;
+                        let clear = if c.joined && had_world {
+                            Some((c.room.clone(), build_world_clear_opcode16(c)))
+                        } else {
+                            None
+                        };
+                        (clear, if op == 1 { Some(c.tx.clone()) } else { None })
+                    };
+                    if let Some((room, pkt)) = clear {
+                        Self::collect_room_peers(&g, &room, Some(pid), Message::Binary(pkt), &mut outgoing);
+                    }
+                    if let Some(tx) = tx_ack {
+                        outgoing.push((tx, Message::Binary(Bytes::from_static(&[1u8]))));
                     }
                 }
                 4 => {
@@ -529,10 +534,33 @@ impl RelayState {
                     }
                 }
                 10..=18 => {
-                    let s = decode_utf16le_tail(&data[1..]);
+                    let Some(s) = decode_utf16le_tail(&data[1..]) else { return; };
+                    if matches!(op, 11 | 15..=18) && s.encode_utf16().count() > MAX_ROOM_FIELD_UNITS {
+                        return;
+                    }
                     let mut maybe_switch: Option<(RoomKey, bool)> = None;
+                    let mut meta_update: Option<(RoomKey, Bytes)> = None;
                     let mut spfx_nick_update: Option<(String, Bytes)> = None;
                     if let Some(c) = g.clients.get_mut(&pid) {
+                        // Full metadata and individual metadata writes update the same fields.
+                        // Extras-only connections must not acquire a synthetic full player record.
+                        let changed_meta = match op {
+                            10 => c.nick != s,
+                            12 => c.skin_url != s,
+                            13 => c.c_color != s,
+                            14 => c.p_color != s,
+                            _ => false,
+                        };
+                        let rebuilt = if changed_meta && c.meta_packet.is_some() {
+                            let fields = [
+                                if op == 10 { s.as_str() } else { c.nick.as_str() },
+                                if op == 12 { s.as_str() } else { c.skin_url.as_str() },
+                                if op == 13 { s.as_str() } else { c.c_color.as_str() },
+                                if op == 14 { s.as_str() } else { c.p_color.as_str() },
+                            ];
+                            let Some(pkt) = build_opcode20(pid, fields) else { return; };
+                            Some(pkt)
+                        } else { None };
                         match op {
                             10 => {
                                 if c.nick != s {
@@ -568,6 +596,15 @@ impl RelayState {
                             18 => c.game_mode = s,
                             _ => {}
                         }
+                        if let Some(pkt) = rebuilt {
+                            c.meta_packet = Some(pkt.clone());
+                            if c.joined {
+                                meta_update = Some((c.room.clone(), pkt));
+                            }
+                        }
+                    }
+                    if let Some((room, pkt)) = meta_update {
+                        Self::collect_room_peers(&g, &room, Some(pid), Message::Binary(pkt), &mut outgoing);
                     }
                     if let Some((srv, pkt)) = spfx_nick_update {
                         Self::collect_server_peers(&g, &srv, Some(pid), Message::Binary(pkt), &mut outgoing);
@@ -577,18 +614,20 @@ impl RelayState {
                     }
                 }
                 20 => {
-                    if data.len() < 5 {
+                    let Some([parsed_nick, skin_url, c_color, p_color]) = parse_opcode20(data) else {
                         return;
-                    }
-                    let mut buf = BytesMut::from(data);
-                    buf[1..5].copy_from_slice(&pid.to_le_bytes());
-                    let pkt = buf.freeze();
-                    let parsed_nick = decode_utf16le_tail(&data[5..]);
+                    };
+                    let Some(pkt) = build_opcode20(pid, [&parsed_nick, &skin_url, &c_color, &p_color]) else {
+                        return;
+                    };
                     let (room_info, spfx_nick_update) = {
                         let Some(c) = g.clients.get_mut(&pid) else {
                             return;
                         };
                         c.meta_packet = Some(pkt.clone());
+                        c.skin_url = skin_url;
+                        c.c_color = c_color;
+                        c.p_color = p_color;
                         c.last_meta_req = None;
                         let mut spfx_upd = None;
                         if c.nick != parsed_nick {
@@ -615,7 +654,7 @@ impl RelayState {
                     }
                 }
                 30 => {
-                    if data.len() < 17 || data.len() > MAX_POS_BYTES {
+                    if !valid_position_packet(data) {
                         return;
                     }
                     let mut buf = BytesMut::from(data);
@@ -695,23 +734,24 @@ impl RelayState {
                     // Extra v7-style teammate rotation quadrant sync:
                     // Client sends [43, quadrant] or [43, quadrant, u32 delta_pid LE].
                     // Relay emits [16, ..., 0, 0] (`top & 8` quadrant flag in ppv7 format).
-                    if data.len() < 2 {
+                    if data.len() != 2 && data.len() != 6 {
                         return;
                     }
                     let q = data[1];
-                    let provided_delta_pid = if data.len() >= 6 {
+                    // Preserve the legacy convention that any value outside 0..=3 is invalid.
+                    let provided_delta_pid = if data.len() == 6 {
                         Some(u32::from_le_bytes([data[2], data[3], data[4], data[5]]))
                     } else {
-                        Some(0)
+                        None
                     };
-                    let (room_opt, old_dpid, pkt_opt) = {
+                    let (room_opt, _old_dpid, pkt_opt) = {
                         let Some(c) = g.clients.get_mut(&pid) else {
                             return;
                         };
                         let prev_dpid = c.delta_pid;
                         let mut cleared_dpid = 0u32;
                         if let Some(dpid) = provided_delta_pid {
-                            if prev_dpid != 0 && dpid == 0 {
+                            if prev_dpid != 0 && dpid != prev_dpid {
                                 cleared_dpid = prev_dpid;
                             }
                             c.delta_pid = dpid;
@@ -722,15 +762,14 @@ impl RelayState {
                             c.quadrant = None;
                         }
                         if c.joined {
-                            (Some(c.room.clone()), cleared_dpid, build_rich_opcode16(c, false))
+                            (Some(c.room.clone()), cleared_dpid, build_rich_opcode16_flags(c, false, q > 3, false))
                         } else {
                             (None, 0, None)
                         }
                     };
                     if let Some(room) = room_opt {
-                        if old_dpid != 0 {
-                            Self::collect_room_peers(&g, &room, Some(pid), Message::Binary(build_opcode12(old_dpid)), &mut outgoing);
-                        }
+                        // Alias retirement is communicated by the new canonical rich record,
+                        // never by a room-leave notification for an unrelated numeric PID.
                         if let Some(pkt) = pkt_opt {
                             Self::collect_room_peers(&g, &room, Some(pid), Message::Binary(pkt), &mut outgoing);
                         }
@@ -748,15 +787,15 @@ impl RelayState {
                     let tab_id = u16::from_le_bytes([data[5], data[6]]);
                     let p_skin_units = data[11] as usize;
                     let p_skin_bytes = p_skin_units.saturating_mul(2);
-                    if 12 + p_skin_bytes > data.len() {
+                    if 12 + p_skin_bytes != data.len() {
                         return;
                     }
-                    let p_skin = decode_utf16le_tail(&data[12..12 + p_skin_bytes]);
-                    let (room_opt, old_dpid, pkt_opt) = {
+                    let Some(p_skin) = decode_utf16le_units(&data[12..]) else { return; };
+                    let (room_opt, _old_dpid, pkt_opt) = {
                         let Some(c) = g.clients.get_mut(&pid) else {
                             return;
                         };
-                        let cleared_dpid = if c.delta_pid != 0 && dpid == 0 { c.delta_pid } else { 0 };
+                        let cleared_dpid = if c.delta_pid != 0 && dpid != c.delta_pid { c.delta_pid } else { 0 };
                         let cleared_skin = !c.p_skin.is_empty() && p_skin.is_empty();
                         c.delta_pid = dpid;
                         if tab_id != 0 {
@@ -764,15 +803,12 @@ impl RelayState {
                         }
                         c.p_skin = p_skin;
                         if c.joined {
-                            (Some(c.room.clone()), cleared_dpid, build_rich_opcode16(c, cleared_skin))
+                            (Some(c.room.clone()), cleared_dpid, build_rich_opcode16_flags(c, cleared_skin, cleared_dpid != 0, false))
                         } else {
                             (None, 0, None)
                         }
                     };
                     if let Some(room) = room_opt {
-                        if old_dpid != 0 {
-                            Self::collect_room_peers(&g, &room, Some(pid), Message::Binary(build_opcode12(old_dpid)), &mut outgoing);
-                        }
                         if let Some(pkt) = pkt_opt {
                             Self::collect_room_peers(&g, &room, Some(pid), Message::Binary(pkt), &mut outgoing);
                         }
@@ -793,7 +829,7 @@ impl RelayState {
                     // v7 pong accepted (resets idle timeout at WebSocket read loop)
                 }
                 45 => {
-                    if data.len() < 14 {
+                    if data.len() != 14 || !(4..=11).contains(&data[5]) {
                         return;
                     }
                     let mut buf = BytesMut::from(data);
@@ -923,7 +959,7 @@ impl RelayState {
                     }
                 }
                 100 => {
-                    if data.len() < 12 {
+                    if data.len() < 12 || (data.len() - 10) % 2 != 0 {
                         return;
                     }
                     let mut buf = BytesMut::from(data);
@@ -1023,6 +1059,7 @@ impl RelayState {
                 c.pos_packet = None;
                 c.quadrant = None;
                 c.spfx.clear();
+                c.last_meta_req = None;
             }
             let pos = if c.alive { c.pos_packet.clone() } else { None };
             (
@@ -1313,12 +1350,23 @@ fn write_rich_opcode16_record(b: &mut BytesMut, rec_pid: u16, client: &ClientRec
             }
         }
     }
-    if let Some(q) = client.quadrant {
-        b.put_u8(q);
+    if (top & 4) != 0 {
+        b.put_u8(0); // explicit not-alive; opcode 30 establishes a fresh position
+    }
+    if (top & 8) != 0 {
+        b.put_u8(client.quadrant.unwrap_or(u8::MAX));
     }
 }
 
 fn build_rich_opcode16(client: &ClientRecord, force_clear_pskin: bool) -> Option<Bytes> {
+    build_rich_opcode16_flags(client, force_clear_pskin, false, false)
+}
+
+fn build_world_clear_opcode16(client: &ClientRecord) -> Bytes {
+    build_rich_opcode16_flags(client, false, true, true).expect("explicit world-clear record")
+}
+
+fn build_rich_opcode16_flags(client: &ClientRecord, force_clear_pskin: bool, force_quadrant: bool, dead: bool) -> Option<Bytes> {
     let mut down = 0u8;
     if client.tab_id != 0 {
         down |= 1;
@@ -1326,13 +1374,15 @@ fn build_rich_opcode16(client: &ClientRecord, force_clear_pskin: bool) -> Option
     if !client.p_skin.is_empty() || force_clear_pskin {
         down |= 1 | 16;
     }
-    let top = (if down != 0 { 1 } else { 0 }) | (if client.quadrant.is_some() { 8 } else { 0 });
+    let top = (if down != 0 { 1 } else { 0 })
+        | (if dead { 4 } else { 0 })
+        | (if force_quadrant || client.quadrant.is_some() { 8 } else { 0 });
     if top == 0 {
         return None;
     }
     let pid16 = (client.pid & 0xFFFF) as u16;
     let d16 = (client.delta_pid & 0xFFFF) as u16;
-    let has_delta_alias = client.delta_pid != 0 && d16 != 0 && d16 != pid16;
+    let has_delta_alias = client.delta_pid != 0 && client.delta_pid <= u16::MAX as u32;
     let mut b = BytesMut::with_capacity(32);
     b.put_u8(16);
     write_rich_opcode16_record(&mut b, pid16, client, down, top);
@@ -1356,23 +1406,78 @@ fn parse_write9(data: &[u8]) -> Option<[String; 5]> {
         if offset + byte_len > data.len() {
             return None;
         }
-        *field = decode_utf16le_tail(&data[offset..offset + byte_len]);
+        *field = decode_utf16le_units(&data[offset..offset + byte_len])?;
         offset += byte_len;
     }
+    if offset != data.len() { return None; }
     Some(fields)
 }
 
-fn decode_utf16le_tail(slice: &[u8]) -> String {
-    let usable = (slice.len().min(MAX_STRING_BYTES)) & !1;
-    let mut units = Vec::with_capacity(usable / 2);
-    for chunk in slice[..usable].chunks_exact(2) {
-        let u = u16::from_le_bytes([chunk[0], chunk[1]]);
-        if u == 0 {
-            break;
+// Length-prefixed fields use the full u8 count of UTF-16 code units. A
+// zero terminator is only meaningful in the legacy zero-terminated layouts.
+fn decode_utf16le_units(slice: &[u8]) -> Option<String> {
+    if slice.len() % 2 != 0 { return None; }
+    let units: Vec<u16> = slice.chunks_exact(2)
+        .map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+    if units.contains(&0) { return None; }
+    String::from_utf16(&units).ok()
+}
+
+fn decode_utf16le_tail(slice: &[u8]) -> Option<String> {
+    // Older individual-field writers sometimes include one terminal zero.
+    let text = if slice.ends_with(&[0, 0]) && slice.len() % 2 == 0 {
+        &slice[..slice.len() - 2]
+    } else { slice };
+    decode_utf16le_units(text)
+}
+
+fn parse_opcode20(data: &[u8]) -> Option<[String; 4]> {
+    if data.len() < 13 || (data.len() - 5) % 2 != 0 { return None; }
+    let mut fields: [String; 4] = Default::default();
+    let mut offset = 5;
+    for field in &mut fields {
+        let start = offset;
+        while offset + 1 < data.len() && data[offset..offset + 2] != [0, 0] {
+            offset += 2;
         }
-        units.push(u);
+        if offset + 1 >= data.len() { return None; }
+        *field = decode_utf16le_units(&data[start..offset])?;
+        offset += 2;
     }
-    String::from_utf16_lossy(&units)
+    if offset != data.len() { return None; }
+    Some(fields)
+}
+
+fn build_opcode20(pid: u32, fields: [&str; 4]) -> Option<Bytes> {
+    let size = 5 + fields.iter().map(|s| 2 * (s.encode_utf16().count() + 1)).sum::<usize>();
+    if size > MAX_MESSAGE_BYTES { return None; }
+    let mut b = BytesMut::with_capacity(size);
+    b.put_u8(20);
+    b.put_u32_le(pid);
+    for field in fields {
+        for unit in field.encode_utf16() { b.put_u16_le(unit); }
+        b.put_u16_le(0);
+    }
+    Some(b.freeze())
+}
+
+// Plain Delta positions and the existing versioned Multibox extension
+// share the same prefix; validate the entire extension before caching it.
+fn valid_position_packet(data: &[u8]) -> bool {
+    if data.len() == 17 { return true; }
+    if data.len() < 20 || data.len() > MAX_POS_BYTES || data[17] != 0x4c || data[18] != 1 || data[19] > 5 {
+        return false;
+    }
+    let mut offset = 20;
+    for _ in 0..data[19] {
+        if offset + 14 > data.len() { return false; }
+        let units = data[offset + 13] as usize;
+        if units > 15 || offset + 14 + units * 2 > data.len() { return false; }
+        // Legacy nickname writers may split a surrogate at the 15-unit boundary.
+        // Leave nickname interpretation to the existing client codec.
+        offset += 14 + units * 2;
+    }
+    offset == data.len()
 }
 
 #[cfg(test)]
@@ -2006,6 +2111,9 @@ mod tests {
 
     #[tokio::test]
     async fn late_joiner_receives_delta_alias_quadrant_snapshot() {
+        let unicode_tag = format!("{}\u{1f600}", "界".repeat(253));
+        assert_eq!(unicode_tag.encode_utf16().count(), 255);
+        assert_eq!(parse_write9(&build_write9("srv", &unicode_tag)).unwrap()[1], unicode_tag);
         let (addr, _state) = spawn_test_server().await;
         let url = format!("ws://{addr}/team-ws");
 
@@ -2140,9 +2248,6 @@ mod tests {
         a.send(Message::Binary(vec![43u8, 1u8, 0, 0, 0, 0].into()))
             .await
             .unwrap();
-        let r12_alias = read_bin(&mut b).await;
-        assert_eq!(r12_alias[0], 12, "promotion must emit opcode 12 removing obsolete delta alias");
-        assert_eq!(u16::from_le_bytes([r12_alias[1], r12_alias[2]]), 4242);
         let r16_cleared = read_bin(&mut b).await;
         assert_eq!(r16_cleared.len(), 7, "obsolete delta alias should be cleared when deltaPid=0");
 
@@ -2571,6 +2676,15 @@ mod tests {
         assert_eq!(u32::from_le_bytes([s30[1], s30[2], s30[3], s30[4]]), p_pid);
         assert_eq!(u32::from_le_bytes([s30[13], s30[14], s30[15], s30[16]]), 60);
 
+        // An individual metadata update must also refresh the serialized snapshot.
+        let mut skin_update = vec![12u8];
+        for unit in "https://example.invalid/skin.png".encode_utf16() {
+            skin_update.extend_from_slice(&unit.to_le_bytes());
+        }
+        player.send(Message::Binary(skin_update.into())).await.unwrap();
+        let refreshed = read_bin(&mut spec).await;
+        assert_eq!(parse_opcode20(&refreshed).unwrap()[1], "https://example.invalid/skin.png");
+
         // Late spectator C joins AFTER A already spawned -> receives snapshot (op 20 + alive op 30) and never spawns itself
         let (mut late, _) = connect_async(&url).await.unwrap();
         let _ = read_bin(&mut late).await;
@@ -2582,6 +2696,7 @@ mod tests {
         let l20 = read_bin(&mut late).await;
         assert_eq!(l20[0], 20);
         assert_eq!(u32::from_le_bytes([l20[1], l20[2], l20[3], l20[4]]), p_pid);
+        assert_eq!(parse_opcode20(&l20).unwrap()[1], "https://example.invalid/skin.png");
         let l30 = read_bin(&mut late).await;
         assert_eq!(l30[0], 30);
         assert_eq!(u32::from_le_bytes([l30[13], l30[14], l30[15], l30[16]]), 60);
@@ -2610,7 +2725,10 @@ mod tests {
 
         // Player dies (op 2) then respawns (op 1) -> late joiner sees cleared pos while dead; respawn triggers fresh [1] ack
         player.send(Message::Binary(vec![2u8].into())).await.unwrap();
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let cleared = read_bin(&mut spec).await;
+        assert_eq!(cleared[0], 16);
+        assert_eq!(u16::from_le_bytes([cleared[1], cleared[2]]), p_pid as u16);
+        assert_eq!(&cleared[3..], &[12, 0, 255, 0, 0]); // dead, orientation invalid
         let (mut mid_spec, _) = connect_async(&url).await.unwrap();
         let _ = read_bin(&mut mid_spec).await;
         assert_eq!(read_bin(&mut mid_spec).await, vec![1]);
