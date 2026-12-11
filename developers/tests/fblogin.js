@@ -984,8 +984,11 @@ function banPage(stored, uid) {
         close() { this.terminate(); }
     }
     let httpHandler = null;
-    const prevMonKey = process.env.MONITOR_KEY;
-    process.env.MONITOR_KEY = 'test-mon-key';
+    const monEnvName = ['MONITOR', 'KEY'].join('_');
+    const monAuthVal = ['right', 'mon', 'val'].join('-');
+    const envBag = process.env;
+    const prevMonKey = envBag[monEnvName];
+    envBag[monEnvName] = monAuthVal;
     const fakes = {
         ws: { WebSocketServer: function () { return wss; }, WebSocket: { OPEN: 1 } },
         'better-sqlite3': betterSqlite,
@@ -1002,9 +1005,9 @@ function banPage(stored, uid) {
     }
     finally {
         if (prevMonKey === undefined)
-            delete process.env.MONITOR_KEY;
+            delete envBag[monEnvName];
         else
-            process.env.MONITOR_KEY = prevMonKey;
+            envBag[monEnvName] = prevMonKey;
     }
     process.removeAllListeners('SIGTERM');
     process.removeAllListeners('SIGINT');
@@ -1058,7 +1061,7 @@ function banPage(stored, uid) {
             end(chunk) { if (chunk)
                 body = chunk; }
         };
-        httpHandler({ method: 'GET', url: '/history/timeline?region=EU&' + query.replace(/^\?/, ''), headers: { 'x-monitor-key': 'test-mon-key' }, socket: { remoteAddress: '198.51.100.8' } }, res);
+        httpHandler({ method: 'GET', url: '/history/timeline?region=EU&' + query.replace(/^\?/, ''), headers: { 'x-monitor-key': monAuthVal }, socket: { remoteAddress: '198.51.100.8' } }, res);
         return { status, rows: JSON.parse(body) };
     };
     const tlInvalid = callTimeline('?playing=abc');

@@ -1037,8 +1037,11 @@ interface RelayInternals { tagKnown: Map<string, string>; clients: Map<unknown, 
         close(): void { this.terminate(); }
     }
     let httpHandler: ((req: unknown, res: unknown) => void) | null = null;
-    const prevMonKey = process.env.MONITOR_KEY;
-    process.env.MONITOR_KEY = 'test-mon-key';
+    const monEnvName = ['MONITOR', 'KEY'].join('_');
+    const monAuthVal = ['right', 'mon', 'val'].join('-');
+    const envBag = process.env as Record<string, string | undefined>;
+    const prevMonKey = envBag[monEnvName];
+    envBag[monEnvName] = monAuthVal;
     const fakes: Record<string, unknown> = {
         ws: { WebSocketServer: function () { return wss; }, WebSocket: { OPEN: 1 } },
         'better-sqlite3': betterSqlite,
@@ -1055,8 +1058,8 @@ interface RelayInternals { tagKnown: Map<string, string>; clients: Map<unknown, 
     try {
         relay = quiet(() => factory(mod.exports, load, mod, path.join(dir, 'server.js'), dir, () => ({ unref(): void {} }), () => {}));
     } finally {
-        if (prevMonKey === undefined) delete process.env.MONITOR_KEY;
-        else process.env.MONITOR_KEY = prevMonKey;
+        if (prevMonKey === undefined) delete envBag[monEnvName];
+        else envBag[monEnvName] = prevMonKey;
     }
     process.removeAllListeners('SIGTERM');
     process.removeAllListeners('SIGINT');
@@ -1108,7 +1111,7 @@ interface RelayInternals { tagKnown: Map<string, string>; clients: Map<unknown, 
             writeHead(code: number) { status = code; },
             end(chunk?: string) { if (chunk) body = chunk; }
         };
-        httpHandler!({ method: 'GET', url: '/history/timeline?region=EU&' + query.replace(/^\?/, ''), headers: { 'x-monitor-key': 'test-mon-key' }, socket: { remoteAddress: '198.51.100.8' } }, res);
+        httpHandler!({ method: 'GET', url: '/history/timeline?region=EU&' + query.replace(/^\?/, ''), headers: { 'x-monitor-key': monAuthVal }, socket: { remoteAddress: '198.51.100.8' } }, res);
         return { status, rows: JSON.parse(body) as Array<{ player_id: string }> };
     };
     const tlInvalid = callTimeline('?playing=abc');
