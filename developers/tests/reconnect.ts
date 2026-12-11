@@ -7461,6 +7461,20 @@ pending.push((async () => {
         p.recv(s1, '01');
         /* Rust peer 601 meta+pos arrived while in extras-only mode (dropped initially, buffered for promotion) */
         p.recv(s1, '145902000052007500730074000000000000000000');
+        // Explicit empty Multibox list, followed by a newer ordinary position.
+        const bufferedExt = new Uint8Array(20);
+        bufferedExt.set(new Uint8Array(lmPos()));
+        new DataView(bufferedExt.buffer).setUint32(1, 601, true);
+        bufferedExt.set([0x4c, 1, 0], 17);
+        p.recv(s1, hex(bufferedExt.buffer));
+        const latestBase = new DataView(lmPos());
+        latestBase.setUint32(1, 601, true);
+        latestBase.setInt32(5, 900, true);
+        p.recv(s1, hex(latestBase.buffer as ArrayBuffer));
+        bufferedExt.set(new Uint8Array(latestBase.buffer), 0);
+        // A peer may have rich extras before base metadata arrives.
+        const extrasOnly = '105a0208020000';
+        p.recv(s1, extrasOnly);
         p.got.length = 0;
         const n1BeforeDrop = s1.sent.length;
         /* Mid-game Delta close while s1 is already open */
@@ -7469,6 +7483,8 @@ pending.push((async () => {
         const promotedId = p.got.some((h) => h === '00f9010000'); /* app switches playerID to 505 */
         const staleDeltaGone = p.got.some((h) => h.indexOf('0cf501') === 0); /* 501 removed */
         const rustPeerDelivered = p.got.some((h) => h.indexOf('1459020000') === 0); /* 601 restored */
+        check('AG-R02: promotion retains the explicit unit clear with the latest base position and extras-only peers',
+            p.got.includes(hex(bufferedExt.buffer)) && p.got.includes(extrasOnly), JSON.stringify(p.got));
         const stateAndSnapshotReq = promoHex.indexOf('04') >= 0 && promoHex.some((h) => h.indexOf('09') === 0) && promoHex.some((h) => h.indexOf('01') === 0);
         const singlePromoToast = p.toasts.length === 1 && p.toasts[0] === 'Socket down, alternative socket open';
         /* Also confirm room change during outage & recovery + repeated outage #2 */

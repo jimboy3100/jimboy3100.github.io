@@ -665,8 +665,9 @@ if (!(window as LmStandbyWindow).recovery) {
                 if (!entry) continue;
                 altPeers[pid] = true;
                 if (entry.meta) emitSynthetic(entry.meta);
+                else if (entry.quad) emitSynthetic(entry.quad);
                 if (entry.pos) emitSynthetic(entry.pos);
-                if (entry.quad) emitSynthetic(entry.quad);
+                if (entry.meta && entry.quad) emitSynthetic(entry.quad);
             }
             altBufferedCount = 0;
         }
@@ -941,8 +942,16 @@ if (!(window as LmStandbyWindow).recovery) {
                                             altBufferedCount++;
                                         }
                                         if (altBufferedPeers[pid32]) {
-                                            if (opcode === 20) altBufferedPeers[pid32]!.meta = event.data.slice(0);
-                                            else if (message.byteLength >= 17) altBufferedPeers[pid32]!.pos = event.data.slice(0, 17);
+                                            var buffered = altBufferedPeers[pid32]!;
+                                            if (opcode === 20) buffered.meta = event.data.slice(0);
+                                            else if (validExtPos30) buffered.pos = event.data.slice(0);
+                                            else if (message.byteLength >= 17) {
+                                                // Preserve the last complete Multibox block when a
+                                                // newer base position arrives before promotion.
+                                                if (buffered.pos && buffered.pos.byteLength > 17) {
+                                                    new Uint8Array(buffered.pos, 0, 17).set(new Uint8Array(event.data, 0, 17));
+                                                } else buffered.pos = event.data.slice(0, 17);
+                                            }
                                         }
                                     } else {
                                         altPeers[pid32] = true;
@@ -997,6 +1006,12 @@ if (!(window as LmStandbyWindow).recovery) {
                                 lmPpv7Codec.walk16(message, function (rec, start, end) {
                                     var single = buildSingleRecord16(event.data, start, end);
                                     if (rec.playerID) {
+                                        // The first record is the Agile identity. It can
+                                        // have extras before any base metadata arrives.
+                                        if (!walked.length && !altBufferedPeers[rec.playerID] && altBufferedCount < 250) {
+                                            altBufferedPeers[rec.playerID] = {};
+                                            altBufferedCount++;
+                                        }
                                         if (altBufferedPeers[rec.playerID]) {
                                             altBufferedPeers[rec.playerID]!.quad = single;
                                         }
