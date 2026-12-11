@@ -19,11 +19,6 @@ The client wrapper in `LMexpress/standby-server.ts` supports two Agile modes:
   uses the new connection's assigned identity; the client must not reuse
   obsolete transport PIDs.
 
-- Zero `unsafe` Rust code (`#![forbid(unsafe_code)]`).
-- Bounded per-connection FIFO (128 ordinary frames plus a separate bounded snapshot allowance). Queue admission is nonblocking; forced delivery recovery discards the obsolete queue and reconnects. Graceful service shutdown instead seals admission and drains existing frames within the shutdown budget.
-- Global connection cap (`20,000`), per-IP connection cap (`16`, `x-real-ip` / `x-forwarded-for` behind nginx), token-bucket ingress rate limiting (`60` burst, `35/s` refill), maximum frame/message size (`4096` bytes; position cap `512`), room snapshot cap (`250`), and `75s` idle timeout.
-- Rewrites sender PID on `20`, `30`, `42`, `45`, `100` from server-assigned state (`1..=65535`) to prevent ID spoofing across rooms.
-
 ### Legacy and Agile records
 
 | Opcode | Function |
@@ -53,41 +48,69 @@ client-supplied account identifiers are not stored or rebroadcast.
 
 ## Lifecycle and delivery
 
-Transport membership and in-game alive state are separate. A player dying does
-not leave the chat room. The starting implementation caches position and
-metadata, filters snapshot positions by alive state, and clears cached position
-and quadrant on death. A game-server change clears world-specific position,
-orientation and special effects; a same-server clan-tag switch preserves valid
-world state. The room snapshot includes cached metadata before position where
-available and can include extras-only peers. The explicit refresh path uses
-opcode 4.
+Transport membership and in-game alive state are separate. Death, spectator
+transition and a new life invalidate cached position and orientation and use
+existing opcode 16 fields to clear remote world state without leaving chat.
+A game-server change also clears server-specific effects; a same-server clan
+change retains valid world state. Partial Multibox death preserves other living
+units; a secondary-only team life restores owner metadata and fresh position
+on reconnect. An explicit empty unit list replaces the cached list; later base
+positions preserve the most recent complete Multibox suffix until it changes.
+The complete metadata record is updated when individual fields change.
 
-The starting delivery policy is bounded, nonblocking FIFO enqueue. A sender
-echo is not a recipient delivery acknowledgment. The starting implementation
-counts failed outbound enqueue attempts; it does not guarantee complete
-snapshots or recovery on every queue overflow. Likewise, the starting process
-shutdown stops accepting connections but does not yet guarantee a bounded
-connection-task drain. Prompt remote death/clear synchronization, complete
-snapshot-or-recover semantics, ordered dispatch and supervised shutdown are
-tracked in issue #189. Update these descriptions when the corresponding
-changes are integrated and verified; do not treat them as implemented merely
-because they appear in the acceptance criteria.
+The client distinguishes the canonical Agile PID from an associated Delta
+identity. Retirement of an association is not a room departure. Use the
+existing opcode 16 records and transport generation handling, not a second
+identity registry. Room registration and native-skin length-prefixed fields
+support up to 255 UTF-16 code units; the current client avoids splitting a
+surrogate pair at that boundary. Complete metadata retains the four
+zero-terminated UTF-16 fields within the existing message budget.
+
+Room snapshots use deterministic PID order. The room membership limit is 251
+connections, including the receiving client, matching the current client's
+250-remote-teammate ceiling. A full destination room refuses admission and
+requests connection recovery rather than silently dropping roster entries.
+The rejected connection retains its previous membership until cleanup. This
+limit applies to intermediate rooms during legacy registration as well;
+capacity is not guaranteed for an older client replaying individual fields.
+Current Agile clients back off after repeated short-lived connections,
+up to 60 seconds, even if a WebSocket handshake succeeded.
+
+Metadata precedes position where available; extras-only peers and alive-only
+positions are included. Server-wide effects are independent of clan membership
+and are not truncated at 250; an over-budget batch requests recovery rather
+than admitting a partial snapshot. A persistently oversized effect snapshot
+cannot converge until the number of records falls within the budget.
+Refresh uses opcode 4. Room changes queue old canonical departures and
+old-server effect clears before the new snapshot. This preserves server-side
+FIFO causality, not a cross-direction room-generation marker: old ephemeral
+messages already in flight cannot be retracted.
+
+The connection has one ordered FIFO with separate live and snapshot budgets.
+Snapshot admission is all-or-nothing within those budgets; an unadmittable
+batch requests connection recovery. Normal live updates are queued without
+coalescing. Only ordinary base positions may replace an older position in a
+contiguous replaceable tail under pressure. Extended Multibox records, clears,
+snapshots and other ordered events are barriers. An unadmittable ordered
+record causes connection recovery rather than silent continuation.
+A sender echo is not a recipient delivery acknowledgment. Reconnect restores
+authoritative state; ephemeral events are not guaranteed replay.
 
 ## Safety and resource bounds
 
 - Zero `unsafe` Rust code in this crate (`#![forbid(unsafe_code)]`).
-- Starting outbound queue: 128 frames per connection; nonblocking `try_send`.
-- Starting snapshot cap: 250 peer records, independently of queue capacity.
-- Starting global/per-IP connection limits: 20,000 / 16; token-bucket ingress
-  burst 60, refill 35/s; maximum frame/message 4096 bytes; position cap 512
-  bytes; idle timeout 75 seconds.
+- Bounded FIFO: 128 live records and 3,000 snapshot frames per connection,
+  allocated on demand. The separate snapshot budget accommodates the legacy
+  registration/replay sequence; it is not a larger live queue. No socket I/O
+  or async wait under the relay-state lock.
+- Registered connection cap 20,000, per-IP cap 16, room cap 251; supervised accepted-task
+  allowance includes negotiating and closing connections.
+- Aggregate ingress burst 60, refill 35/s; reserve 12 tokens for control
+  traffic. Maximum frame/message 4096 bytes; position cap 512 bytes.
 - Shared immutable binary buffers and existing room/server indexes are
   intentional. Preserve bounded memory and normal gameplay cadence.
-- The relay assigns the sender identity for applicable records. Do not rely on
+- The relay assigns sender identity for applicable records. Do not rely on
   client-supplied identifiers as authorization.
-- Configure trusted reverse-proxy boundaries, timeouts, admission limits and
-  restart behavior in the authorized deployment environment. Do not assume
-  these settings have been verified by the local source tests.
 
 ## Health and operational diagnostics
 
@@ -96,7 +119,7 @@ because they appear in the acceptance criteria.
 | Field | Meaning |
 | --- | --- |
 | `connections`, `rooms` | Current registered connections and indexed rooms |
-| `rejected_per_ip`, `rejected_capacity`, `rejected_rate` | Cumulative rejection counts since process start |
+| `rejected_per_ip`, `rejected_capacity`, `rejected_rate`, `rejected_room_capacity` | Cumulative rejection counts since process start |
 | `dropped_outbound` | Failed outbound enqueue attempts, not a confirmed count of user-visible missing messages |
 | `uptime_sec` | Seconds since relay state initialization |
 | `timing_sample_every` | Nominal per-worker sampling interval for binary processing (64) |
@@ -114,11 +137,32 @@ returns, are included. Lock timing covers the main binary-handler acquisition,
 not every relay lock, socket send or browser frame. No player names, room
 tokens, message bodies or credentials are recorded by these timing counters.
 
-Queue-pressure classifications, snapshot recovery and termination/write
-outcomes should be added at the existing dispatch and connection lifecycle
-boundaries by the corresponding #189 changes, with their meanings documented
-after integration. Avoid a second monitoring endpoint. Restrict additional
-operational data at the deployment boundary where appropriate.
+The `termination` object records fixed categories of connection outcomes,
+including health requests, negotiation failures/timeouts, peer close/EOF,
+read/write failures and deadlines, idle, queue closure, shutdown and cancellation.
+It is not a count of lost user messages.
+
+The `queue` object reports process-lifetime aggregates at the actual FIFO
+decision sites:
+
+| Field(s) | Meaning |
+| --- | --- |
+| `live_pressure`, `position_coalesced` | Live-cap admissions attempted; old replaceable positions removed |
+| `live_overflow_position`, `live_overflow_ordered` | Capacity failures causing recovery, classified by incoming record |
+| `live_closed_rejections` | Attempts refused after seal or close |
+| `snapshot_batches_admitted`, `snapshot_frames_admitted` | Complete batches/frames atomically accepted |
+| `snapshot_batches_rejected`, `snapshot_frames_rejected` | Refused batch and frame counts, including sealed/closed queues |
+| `snapshot_overflow_recovery` | Snapshot-cap failures that trigger recovery |
+| `snapshot_batches_dequeued`, `snapshot_frames_dequeued` | Batch ends/frames removed for the writer; empty accepted batches count as immediately dequeued |
+| `snapshot_batches_abandoned` | Incomplete queued batches discarded when a queue closes |
+| `discarded_live_frames`, `discarded_snapshot_frames` | Previously admitted records removed without dequeue at close |
+| `peak_live_frames`, `peak_snapshot_frames`, `peak_total_frames` | Lifetime highest occupancy observed in any individual connection, not aggregate current occupancy |
+
+Dequeue is not successful socket write or client receipt. A write failure may
+occur after dequeue. Counters are independently sampled/read and can differ
+briefly during concurrent activity. Peak counters update shared atomics only
+when a queue reaches a new local high; routine live dequeue does not increment
+a global per-frame counter. No user payloads or identifiers are logged.
 
 Moderation configuration is operator-managed and read at process start.
 Rotate it using the authorized secret-management and restart procedure.

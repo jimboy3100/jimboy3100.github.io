@@ -887,6 +887,12 @@ if (!(window as LmStandbyWindow).recovery) {
                         if (typeof self.settedOnmsg === 'function' && !masterOpen) {
                             self.settedOnmsg(event);
                         }
+                        // A new full Agile connection did not have a PID during replay.
+                        // Restore the complete current owner record now that its PID exists.
+                        if (isAltSock && self._lmAltFullMode && this._lmAltFullActive && self.cached[20]) {
+                            var restoreAlt20 = packetForSocket(self.cached[20].buffer, this);
+                            if (restoreAlt20) try { this.send(restoreAlt20); } catch (e) { }
+                        }
                         if (isAltSock && altSpfxDirty && altSpfxBuf && isCurrentReadyAlt(this)) {
                             flushAltSpfx(this);
                         }
@@ -955,16 +961,9 @@ if (!(window as LmStandbyWindow).recovery) {
                                         if (altBufferedPeers[pid32]) {
                                             var buffered = altBufferedPeers[pid32]!;
                                             if (opcode === 20) buffered.meta = event.data.slice(0);
-                                            else if (validExtPos30) {
-                                                buffered.pos = event.data.slice(0);
-                                                if (buffered.dead) {
-                                                    delete buffered.quad;
-                                                    buffered.dead = false;
-                                                }
-                                            } else if (message.byteLength >= 17) {
-                                                // Preserve the last complete Multibox block when a
-                                                // newer base position arrives before promotion.
-                                                if (buffered.pos && buffered.pos.byteLength > 17) {
+                                            else {
+                                                if (validExtPos30) buffered.pos = event.data.slice(0);
+                                                else if (buffered.pos && buffered.pos.byteLength > 17) {
                                                     new Uint8Array(buffered.pos, 0, 17).set(new Uint8Array(event.data, 0, 17));
                                                 } else buffered.pos = event.data.slice(0, 17);
                                                 if (buffered.dead) {
@@ -1316,6 +1315,22 @@ if (!(window as LmStandbyWindow).recovery) {
             }
             if (opcode !== 43 && opcode !== 44 && !isLegacyPrimaryPacket(message)) return;
             if (opcode === 3) delete altRoomBufs[43];
+            // Individual metadata updates must also amend an existing complete replay
+            // record, or promotion would overwrite the new fields with the old opcode 20.
+            if ((opcode === 10 || opcode === 12 || opcode === 13 || opcode === 14) &&
+                self.cached[20] && (message.byteLength - 1) % 2 === 0 &&
+                typeof lmPpv7Codec !== 'undefined') {
+                var completeMeta = lmPpv7Codec.read20(self.cached[20]);
+                if (completeMeta) {
+                    var value = display(1, message);
+                    if (opcode === 10) completeMeta.nick = value;
+                    else if (opcode === 12) completeMeta.skinURL = value;
+                    else if (opcode === 13) completeMeta.customColor = value;
+                    else completeMeta.defaultColor = value;
+                    self.cached[20] = lmPpv7Codec.write20(completeMeta.id, completeMeta.nick,
+                        completeMeta.skinURL, completeMeta.customColor, completeMeta.defaultColor);
+                }
+            }
             switch (opcode) {
                 case 0:
                 case 5:
@@ -1525,9 +1540,11 @@ if (!(window as LmStandbyWindow).recovery) {
                     }, 25 * 1000);
                 };
 
+                var openedAt = 0;
                 so.onopen = function (): void {
                     if (_lmClosed || self.sockets[i] !== so) return;
-                    _lmRetryDelay = 0;
+                    openedAt = Date.now();
+                    if (!isAlt) _lmRetryDelay = 0;
                     so._lmOpened = true;
                     if (isAlt) {
                         if (self._lmAltFullMode) {
@@ -1614,8 +1631,9 @@ if (!(window as LmStandbyWindow).recovery) {
                     if (!isAlt && i === masterid && altUrl) {
                         triggerPrimaryFailover();
                     }
-                    /* back off while the relay is down (5 s, 10 s, 20 s ... 60 s) instead of
-                     * a failed connection every 5 s forever; reset after a successful open */
+                    /* An Agile socket may open and then be rejected during room replay.
+                     * Reset backoff only after a stable connection, not a TCP open. */
+                    if (isAlt && openedAt && Date.now() - openedAt >= 25000) _lmRetryDelay = 0;
                     var _lmDelay = Math.min(60000, (_lmRetryDelay || 2500) * 2);
                     _lmRetryDelay = _lmDelay;
                     if (so._lmRetryTimer !== null) clearTimeout(so._lmRetryTimer);
