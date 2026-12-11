@@ -947,7 +947,9 @@ input.hide-url::selection,input.stream-mode::selection{
 #theme .slider-box{
     float:left 
 }
-#theme .restore-settings{
+/* the Theme and Hotkeys tabs: the row floats under their floated .submenu-panel (a block after
+   the float started at the panel's top and painted its colour over the menu picture, #197) */
+#theme .restore-settings,#hotkeys .restore-settings{
     width:100%;
     margin:0;
     float:left 
