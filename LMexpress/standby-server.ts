@@ -907,8 +907,9 @@ if (!(window as LmStandbyWindow).recovery) {
                         if (!isAltSock && !this._lmProtoReady && self._lmAltFullMode) return;
                         break;
                     case 12:
-                        if (message.byteLength >= 3) {
-                            var pid12 = message.getUint16(1, true);
+                        for (var leaveOff = 1; leaveOff + 1 < message.byteLength; leaveOff += 2) {
+                            var pid12 = message.getUint16(leaveOff, true);
+                            if (!pid12) break;
                             if (isAltSock) {
                                 delete altPeers[pid12];
                                 if (altBufferedPeers[pid12]) {
@@ -1559,8 +1560,14 @@ if (!(window as LmStandbyWindow).recovery) {
                         if (altSpfxBuf) altSpfxDirty = true;
                         altSpfxRetries = 0;
                         altRoomReadySeq = -1;
+                        // Recovery cannot keep the full Agile roster from a
+                        // disconnected generation. Extras mode must not flush Delta.
+                        if (self._lmAltFullMode) flushTrackedPeers(altPeers);
+                        else altPeers = {};
                         altBufferedPeers = {};
                         altBufferedCount = 0;
+                        pendingMasterExtras = {};
+                        pendingMasterExtrasCount = 0;
                         if (altIdx >= 0 && typeof self.sockets[altIdx] === 'object' && self.sockets[altIdx]) {
                             (self.sockets[altIdx] as LmInnerSocket)._lmAliasSentPid = 0;
                         }

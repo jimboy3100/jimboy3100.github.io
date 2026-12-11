@@ -928,7 +928,15 @@ impl RelayState {
             return;
         }
 
+        // The switching recipient may already have old-room records in its
+        // FIFO. Retire the old canonical identities *after* those records and
+        // before any new snapshot. This also repairs optimistic client clears.
+        let mut snapshot = Vec::new();
         if was_joined {
+            Self::append_room_departures(g, &old_room, pid, &mut snapshot);
+            if old_room.0 != new_room.0 {
+                Self::append_effect_clears(g, &old_room.0, pid, &mut snapshot);
+            }
             let inner = &mut *g;
             let old_peers = Self::remove_from_room(&mut inner.rooms, &old_room, pid, &inner.clients);
             if !old_peers.is_empty() {
@@ -987,7 +995,7 @@ impl RelayState {
             set.insert(pid);
             peers
         };
-        let mut snapshot = Self::room_snapshot(g, &new_room, pid);
+        snapshot.extend(Self::room_snapshot(g, &new_room, pid));
 
         if !existing_peer_txs.is_empty()
             && (cur_meta.is_some() || cur_alive_pos.is_some() || cur_extras.is_some())
@@ -1020,6 +1028,36 @@ impl RelayState {
             }
         }
         Self::enqueue_snapshot(g, &self_tx, snapshot);
+    }
+
+    fn append_room_departures(g: &RelayInner, room: &RoomKey, pid: u32, frames: &mut Vec<Message>) {
+        let Some(set) = g.rooms.get(room) else { return; };
+        let mut ids: Vec<_> = set.iter().copied().filter(|&id| id != pid).collect();
+        ids.sort_unstable();
+        // Existing opcode 12 is a zero-terminated list of u16 player IDs.
+        // Include all old members, not just those selected for the initial snapshot.
+        for chunk in ids.chunks((MAX_MESSAGE_BYTES - 3) / 2) {
+            let mut leave = BytesMut::with_capacity(3 + chunk.len() * 2);
+            leave.put_u8(12);
+            for &id in chunk { leave.put_u16_le(id as u16); }
+            leave.put_u16_le(0);
+            frames.push(Message::Binary(leave.freeze()));
+        }
+    }
+
+    fn append_effect_clears(g: &RelayInner, server: &str, pid: u32, frames: &mut Vec<Message>) {
+        if server.is_empty() { return; }
+        let Some(set) = g.servers.get(server) else { return; };
+        let mut ids: Vec<_> = set.iter().copied().filter(|&id| id != pid).collect();
+        ids.sort_unstable();
+        for id in ids {
+            let Some(peer) = g.clients.get(&id) else { continue; };
+            if peer.spfx.is_empty() { continue; }
+            frames.push(Message::Binary(build_opcode46(peer.pid, peer.delta_pid, &peer.nick, "")));
+            // A batch larger than the total budget cannot be admitted. Stop
+            // building it; enqueue_snapshot will request recovery atomically.
+            if frames.len() > MAX_SNAPSHOT_FRAMES { break; }
+        }
     }
 
     fn room_snapshot(g: &RelayInner, room: &RoomKey, pid: u32) -> Vec<Message> {
@@ -1701,7 +1739,7 @@ mod tests {
         assert_eq!(read_bin(&mut b).await, vec![1]);
 
         let c_f0 = read_bin(&mut c).await;
-        let _c_pid = u32::from_le_bytes([c_f0[1], c_f0[2], c_f0[3], c_f0[4]]);
+        let c_pid = u32::from_le_bytes([c_f0[1], c_f0[2], c_f0[3], c_f0[4]]);
         assert_eq!(read_bin(&mut c).await, vec![1]);
 
         // A and B join room R1; C joins R2
@@ -1771,6 +1809,21 @@ mod tests {
         let b_dm = read_bin(&mut b).await;
         assert_eq!(a_dm[0], 100);
         assert_eq!(b_dm[0], 100);
+
+        // A switching recipient must retire the old room's identities before
+        // applying the new snapshot, even if its own UI cleared optimistically.
+        c.send(Message::Binary(build_write9("srv1", "TAG1").into())).await.unwrap();
+        assert_eq!(read_bin(&mut c).await[0], 20);
+        assert_eq!(read_bin(&mut c).await[0], 30);
+        assert_eq!(read_bin(&mut c).await[0], 16);
+        c.send(Message::Binary(build_write9("srv1", "TAG2").into())).await.unwrap();
+        let departed = read_bin(&mut c).await;
+        assert_eq!(departed[0], 12);
+        assert_eq!(u16::from_le_bytes([departed[1], departed[2]]), a_pid as u16);
+        assert_eq!(u16::from_le_bytes([departed[3], departed[4]]), b_pid as u16);
+        assert_eq!(&departed[5..], &[0, 0]);
+        assert_eq!(read_bin(&mut a).await, build_opcode12(c_pid).to_vec());
+        assert_eq!(read_bin(&mut b).await, build_opcode12(c_pid).to_vec());
 
         // A disconnects -> B receives opcode 12 leave
         drop(a);
@@ -2026,7 +2079,15 @@ mod tests {
         assert_eq!(c46[0], 46);
         assert_eq!(u32::from_le_bytes([c46[1], c46[2], c46[3], c46[4]]), a_pid);
 
-        // Clan-tag switch on same server keeps A's spfx intact; Stop [46, 0] broadcasts clear
+        // The switching recipient must explicitly retire old-server effects
+        // that may have been queued before its local server-key change.
+        c.send(Message::Binary(build_write9("srv2", "TAG3").into())).await.unwrap();
+        let old_effect = read_bin(&mut c).await;
+        assert_eq!(old_effect[0], 46);
+        assert_eq!(u32::from_le_bytes(old_effect[1..5].try_into().unwrap()), a_pid);
+        assert_eq!(old_effect[10 + old_effect[9] as usize], 0);
+
+        // Stop [46, 0] still broadcasts clear to the original server.
         a.send(Message::Binary(vec![46u8, 0u8].into()))
             .await
             .unwrap();

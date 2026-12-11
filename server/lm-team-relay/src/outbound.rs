@@ -11,6 +11,7 @@ struct Queue {
     live: usize,
     snapshots: usize,
     closed: bool,
+    sealed: bool,
 }
 
 struct Shared {
@@ -33,6 +34,7 @@ pub(super) fn channel(live_cap: usize, snapshot_cap: usize) -> (OutboundTx, Outb
             live: 0,
             snapshots: 0,
             closed: false,
+            sealed: false,
         }),
         ready: Notify::new(),
         closed: Notify::new(),
@@ -56,6 +58,7 @@ impl OutboundTx {
     fn close_locked(&self, q: &mut Queue) {
         if !q.closed {
             q.closed = true;
+            q.sealed = true;
             q.frames.clear();
             q.live = 0;
             q.snapshots = 0;
@@ -71,7 +74,7 @@ impl OutboundTx {
 
     pub(super) async fn wait_closed(&self) {
         loop {
-            if self.0.queue.lock().unwrap_or_else(|e| e.into_inner()).closed {
+            if self.0.queue.lock().unwrap_or_else(|e| e.into_inner()).sealed {
                 return;
             }
             self.0.closed.notified().await;
@@ -80,7 +83,7 @@ impl OutboundTx {
 
     pub(super) fn try_send(&self, message: Message) -> Result<(), ()> {
         let mut q = self.0.queue.lock().unwrap_or_else(|e| e.into_inner());
-        if q.closed { return Err(()); }
+        if q.sealed { return Err(()); }
         if q.live >= self.0.live_cap {
             let mut replace = None;
             if let Some(pid) = position_pid(&message) {
@@ -112,7 +115,7 @@ impl OutboundTx {
 
     pub(super) fn try_send_snapshot(&self, messages: Vec<Message>) -> Result<(), ()> {
         let mut q = self.0.queue.lock().unwrap_or_else(|e| e.into_inner());
-        if q.closed { return Err(()); }
+        if q.sealed { return Err(()); }
         if messages.len() > self.0.snapshot_cap.saturating_sub(q.snapshots) {
             self.close_locked(&mut q);
             return Err(());
@@ -126,6 +129,15 @@ impl OutboundTx {
 }
 
 impl OutboundRx {
+    // Match Tokio receiver close semantics for the supervised shutdown owner:
+    // stop new admission but retain queued records for its bounded drain.
+    pub(super) fn close(&mut self) {
+        let mut q = self.0.0.queue.lock().unwrap_or_else(|e| e.into_inner());
+        q.sealed = true;
+        self.0.0.ready.notify_one();
+        self.0.0.closed.notify_one();
+    }
+
     pub(super) async fn recv(&mut self) -> Option<Message> {
         loop {
             {
@@ -135,6 +147,7 @@ impl OutboundRx {
                     if snapshot { q.snapshots -= 1; } else { q.live -= 1; }
                     return Some(message);
                 }
+                if q.sealed { return None; }
             }
             self.0.0.ready.notified().await;
         }
@@ -171,6 +184,20 @@ mod tests {
         for expected in [frame(1), frame(20), frame(16), frame(46), pos(7, 2)] {
             assert_eq!(rx.recv().await, Some(expected));
         }
+    }
+
+    #[tokio::test]
+    async fn receiver_close_preserves_accepted_records_for_shutdown_drain() {
+        let (tx, mut rx) = channel(2, 4);
+        tx.try_send(frame(1)).unwrap();
+        tx.try_send_snapshot(vec![frame(20), frame(16)]).unwrap();
+        rx.close();
+        assert!(tx.try_send(frame(100)).is_err());
+        assert!(tx.try_send_snapshot(vec![frame(46)]).is_err());
+        for expected in [frame(1), frame(20), frame(16)] {
+            assert_eq!(rx.recv().await, Some(expected));
+        }
+        assert!(rx.recv().await.is_none());
     }
 
     #[tokio::test]
