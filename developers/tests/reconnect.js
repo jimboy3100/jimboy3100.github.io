@@ -7434,8 +7434,7 @@ pending.push((async () => {
         const promotedId = p.got.some((h) => h === '00f9010000'); /* app switches playerID to 505 */
         const staleDeltaGone = p.got.some((h) => h.indexOf('0cf501') === 0); /* 501 removed */
         const rustPeerDelivered = p.got.some((h) => h.indexOf('1459020000') === 0); /* 601 restored */
-        check('AG-R02: promotion retains the explicit unit clear with the latest base position and extras-only peers',
-            p.got.includes(hex(bufferedExt.buffer)) && p.got.includes(extrasOnly), JSON.stringify(p.got));
+        check('AG-R02: promotion retains the explicit unit clear with the latest base position and extras-only peers', p.got.includes(hex(bufferedExt.buffer)) && p.got.includes(extrasOnly), JSON.stringify(p.got));
         const stateAndSnapshotReq = promoHex.indexOf('04') >= 0 && promoHex.some((h) => h.indexOf('09') === 0) && promoHex.some((h) => h.indexOf('01') === 0);
         const singlePromoToast = p.toasts.length === 1 && p.toasts[0] === 'Socket down, alternative socket open';
         /* Also confirm room change during outage & recovery + repeated outage #2 */
@@ -7474,9 +7473,7 @@ pending.push((async () => {
         p.got.length = 0;
         agile.readyState = 3;
         agile.onclose();
-        check('AG-R03: old-room batch removes every tracked peer; Agile close flushes remaining generation',
-            batchDelivered && p.got.includes('0c5b020000') && !p.got.includes('0c59020000') && !p.got.includes('0c5a020000'),
-            JSON.stringify(p.got));
+        check('AG-R03: old-room batch removes every tracked peer; Agile close flushes remaining generation', batchDelivered && p.got.includes('0c5b020000') && !p.got.includes('0c59020000') && !p.got.includes('0c5a020000'), JSON.stringify(p.got));
     }
     {
         /* 5. REL-06: unresponsive still-open primary fails over after 8s without opcode 0 */
