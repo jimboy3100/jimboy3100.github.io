@@ -1498,7 +1498,7 @@ function updateUI() {
             const buildTitle = [p.game_build ? 'Game ' + p.game_build : '', p.loader_version ? 'Loader ' + p.loader_version : ''].filter(Boolean).join(' · ');
 
             const modeColors: Record<string,string> = { ffa: '#00b894', 'teams': '#0984e3', 'experimental': '#6c5ce7', 'party': '#e17055', 'battleroyale': '#d63031' };
-            const modeColor = modeColors[srv.mode] || '#636e72';
+            const modeColor = Object.prototype.hasOwnProperty.call(modeColors, srv.mode) ? modeColors[srv.mode] : '#636e72';
 
             return `<tr>
                 <td style="color:#b2bec3;font-size:11px">${globalIdx}</td>
@@ -1537,7 +1537,7 @@ function updateUI() {
  * the hash, marked. */
 const LM_MON_TAG_KEY = 'lmMonTagHashes';
 let _lmMonTags: Record<string,string> = (function () {
-    const result: Record<string,string> = {};
+    const result: Record<string,string> = Object.create(null);
     try {
         const parsed = record(JSON.parse(localStorage.getItem(LM_MON_TAG_KEY)||'{}') as unknown);
         if (parsed) for (const [key,value] of Object.entries(parsed)) {
@@ -1554,7 +1554,7 @@ function lmMonLearnTags(rows: readonly LiveRow[]): void {
     if (changed) { try { localStorage.setItem(LM_MON_TAG_KEY, JSON.stringify(_lmMonTags)); } catch (e) { } }
 }
 function lmMonTagCell(p: LiveRow): string {
-    const learned = !p.tagPlain && p.tag ? _lmMonTags[p.tag] : '';
+    const learned = !p.tagPlain && p.tag && Object.prototype.hasOwnProperty.call(_lmMonTags, p.tag) ? _lmMonTags[p.tag] : '';
     const text = p.tagPlain || learned || p.tag || '';
     if (!text) return '';
     const title = p.tagPlain ? '' : learned ? ' title="This player\'s Legend Mod version sends only the hashed tag; the tag is known from another player with the same tag"' : ' title="Hashed tag: this player\'s Legend Mod version sends no plain tag, and no other player with this tag has been seen"';

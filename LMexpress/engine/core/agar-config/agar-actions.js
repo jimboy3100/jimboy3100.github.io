@@ -1208,7 +1208,15 @@ class LMBotsWorkerSocket {
                 return this._deliver(new Uint8Array([2]).buffer);
             if (op !== 0)
                 return;
-            var self = this, w = this._worker = new Worker(this._url);
+            var self = this, w;
+            try {
+                w = this._worker = new Worker(this._url);
+            }
+            catch (e) {
+                console.warn('[LM] Browser bots worker failed:', e);
+                this._end(false);
+                return;
+            }
             w.onmessage = function (e) {
                 if (self._worker !== w || !(e.data instanceof ArrayBuffer))
                     return;
@@ -1424,18 +1432,24 @@ window.connectionBots = {
                 /* The player may have spawned or died since Start; the server only knew the state at Start. */
                 this.send(new Uint8Array([5, window.userBots.isAlive ? 1 : 0]).buffer);
                 break;
-            case 1:
-                document.getElementById('stopBots').disabled = true;
-                _lmG1set(document.getElementById('stopBots'), 'game1.bots.stopping');
+            case 1: {
+                var stopBtn = document.getElementById('stopBots');
+                if (stopBtn)
+                    stopBtn.disabled = true;
+                _lmG1set(stopBtn, 'game1.bots.stopping');
                 break;
+            }
             case 2: {
                 /* the previous bots have stopped: a Start / Fill lobby pressed meanwhile runs now */
                 var next = window.userBots.stopSentAt ? this.pending : null;
                 window.userBots.stopSentAt = 0;
                 if (next)
                     this.pending = null;
-                document.getElementById('botsAI').style.color = '#DA0A00';
-                document.getElementById('botsAI').innerText = lmT('game1.bots.disabled');
+                var aiEl = document.getElementById('botsAI');
+                if (aiEl) {
+                    aiEl.style.color = '#DA0A00';
+                    aiEl.innerText = lmT('game1.bots.disabled');
+                }
                 this.buttons(false);
                 window.userBots.startedBots = false;
                 window.userBots.startSent = false;
@@ -1495,8 +1509,11 @@ window.connectionBots = {
         this.pending = null;
         window.userBots.stopSentAt = 0;
         this.setStatus('game1.bots.disconnected', '#DA0A00');
-        document.getElementById('botsAI').style.color = '#DA0A00';
-        document.getElementById('botsAI').innerText = lmT('game1.bots.disabled');
+        var aiCloseEl = document.getElementById('botsAI');
+        if (aiCloseEl) {
+            aiCloseEl.style.color = '#DA0A00';
+            aiCloseEl.innerText = lmT('game1.bots.disabled');
+        }
         this.buttons(false);
         window.userBots.startedBots = false;
         window.userBots.startSent = false;

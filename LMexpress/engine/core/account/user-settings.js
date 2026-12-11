@@ -133,7 +133,8 @@
                         break;
                     case 13:
                         //show quest (1,0)
-                        this.user.showOnline = s[i].valueInt32; //FIX IT
+                        if (this.user)
+                            this.user.showOnline = s[i].valueInt32; //FIX IT
                         break;
                     default:
                         console.log("unknown settings", s[i]);
@@ -225,8 +226,10 @@
             }
         },
         createSkinsHTML() {
-            const s = this.user.skins;
+            const s = this.user && this.user.skins;
             $("#player-skins").html(``);
+            if (!s || typeof s !== 'object')
+                return;
             /* Image callbacks of an earlier call must not append after this clear. */
             var app = this;
             var gen = this._skinsHtmlGen = (this._skinsHtmlGen || 0) + 1;
@@ -237,8 +240,8 @@
                 /** @type {{ style: unknown }} */ /** @type {unknown} */ (((img))).style = "display:inline-block;width:100px;height:100px;border-radius: 50px;";
                 $("#player-skins").append(img);
             };
-            var seen = /** @type {Record<string, boolean>} */ ({});
-            var seenUrl = /** @type {Record<string, boolean>} */ ({});
+            var seen = /** @type {Record<string, boolean>} */ Object.create(null);
+            var seenUrl = /** @type {Record<string, boolean>} */ Object.create(null);
             for (var [, value] of Object.entries(s)) {
                 if (!value || !value.productId)
                     continue;

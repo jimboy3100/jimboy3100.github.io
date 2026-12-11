@@ -810,14 +810,14 @@ function _lmBdgAcct(user, el) {
 }
 function _lmBdgLoad() { try {
     var o = JSON.parse(localStorage.getItem('lmBadges') || '{}');
-    return o && typeof o === 'object' ? o : {};
+    return o && typeof o === 'object' && !Array.isArray(o) ? o : {};
 }
 catch (e) {
     return {};
 } }
 function _lmBdgSave(o) {
     try {
-        var keys = Object.keys(o).sort(function (a, b) { return (o[b].t || 0) - (o[a].t || 0); });
+        var keys = Object.keys(o).sort(function (a, b) { return ((o[b] && o[b].t) || 0) - ((o[a] && o[a].t) || 0); });
         keys.slice(10).forEach(function (k) { delete o[k]; });
         localStorage.setItem('lmBadges', JSON.stringify(o));
     }
@@ -874,9 +874,9 @@ function _lmBadgesUpdate() {
     /* the login / game over handler and displayStats(s) live on legendmod (this.user) */
     var user = (window.legendmod && window.legendmod.user) || _lmBadgeStatsUser;
     var r = _lmBadgesMetrics(user), m = r.m;
-    var acct = _lmBdgAcct(user, r.el), store = _lmBdgLoad(), rec = acct ? store[acct] : null, first = !rec;
-    if (!rec)
-        rec = { e: [], f: [] };
+    var acct = _lmBdgAcct(user, r.el), store = _lmBdgLoad(), rawRec = acct ? store[acct] : null;
+    var validRec = !!(rawRec && Array.isArray(rawRec.e) && Array.isArray(rawRec.f));
+    var rec = rawRec && Array.isArray(rawRec.e) && Array.isArray(rawRec.f) ? rawRec : { e: [], f: [] }, first = !validRec;
     var fresh = [];
     _lmBadgeDefs.forEach(function (d) {
         if (m[d.m] !== null && /* null: checked just before */ (m[d.m]) >= d.n && /* above when missing */ (rec).e.indexOf(d.id) === -1)

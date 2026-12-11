@@ -324,7 +324,7 @@ function lmReplayCarryRestore(l, o, u, sameSocket) {
  * @param {unknown} [ticket] opaque here: the Studio compares it by identity
  */
 function playReplayLM(temp, startAt, ticket) {
-    if (temp && window.RecordedProtocol[temp]) {
+    if (temp && window.RecordedProtocol && Object.prototype.hasOwnProperty.call(window.RecordedProtocol, temp) && window.RecordedProtocol[temp]) {
         var rs = lmReplayStudioApi();
         if (ticket !== undefined && !(rs && typeof rs.acceptJoin === 'function' && rs.acceptJoin(temp, ticket)))
             return;
@@ -431,7 +431,8 @@ function lmReplayBarTick() {
         });
         document.body.appendChild(bar);
     }
-    var total = Math.max(1, window.RecordedProtocol[srv].length - 2);
+    var rec = window.RecordedProtocol && Object.prototype.hasOwnProperty.call(window.RecordedProtocol, srv) ? window.RecordedProtocol[srv] : null;
+    var total = Math.max(1, rec && rec.length ? rec.length - 2 : 0);
     var cur = Math.max(0, Math.min(total, window.legendmod.playingReplayRecord || 0));
     if (bar.style.display === 'none')
         bar.style.display = '';
@@ -522,6 +523,8 @@ function findOcc(arr, key) {
 Object.defineProperty(Array.prototype, 'stDev', {
     /** @this {number[]} */
     value: function stDev() {
+        if (!this.length)
+            return 0;
         const average = /** @param {number[]} data */ (data) => data.reduce((sum, value) => sum + value) / data.length;
         return Math.sqrt(average(this.map(value => Math.pow(value - average(this), 2))));
     },

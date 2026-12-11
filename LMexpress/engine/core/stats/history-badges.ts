@@ -640,10 +640,10 @@ function _lmBdgAcct(user: LmBadgeUserInput | null | undefined, el: boolean) {
     for (var i = 0; i < id.length; i++) { h ^= id.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
     return (el ? 'el' : 'ag') + h.toString(36);
 }
-function _lmBdgLoad(): Record<string, LmBadgeRec> { try { var o = JSON.parse(localStorage.getItem('lmBadges') || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
+function _lmBdgLoad(): Record<string, LmBadgeRec> { try { var o = JSON.parse(localStorage.getItem('lmBadges') || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (e) { return {}; } }
 function _lmBdgSave(o: Record<string, LmBadgeRec>) {
     try {
-        var keys = Object.keys(o).sort(function (a, b) { return (o[b].t || 0) - (o[a].t || 0); });
+        var keys = Object.keys(o).sort(function (a, b) { return ((o[b] && o[b].t) || 0) - ((o[a] && o[a].t) || 0); });
         keys.slice(10).forEach(function (k) { delete o[k]; });
         localStorage.setItem('lmBadges', JSON.stringify(o));
     } catch (e) { }
@@ -687,8 +687,9 @@ function _lmBadgesUpdate() {
     /* the login / game over handler and displayStats(s) live on legendmod (this.user) */
     var user: LmBadgeUserInput | null = (window.legendmod && window.legendmod.user) || _lmBadgeStatsUser;
     var r = _lmBadgesMetrics(user), m = r.m;
-    var acct = _lmBdgAcct(user, r.el), store = _lmBdgLoad(), rec = acct ? store[acct] : null, first = !rec;
-    if (!rec) rec = { e: [], f: [] };
+    var acct = _lmBdgAcct(user, r.el), store = _lmBdgLoad(), rawRec = acct ? store[acct] : null;
+    var validRec = !!(rawRec && Array.isArray(rawRec.e) && Array.isArray(rawRec.f));
+    var rec: LmBadgeRec = rawRec && Array.isArray(rawRec.e) && Array.isArray(rawRec.f) ? rawRec : { e: [], f: [] }, first = !validRec;
     var fresh: LmBadgeDef[] = [];
     _lmBadgeDefs.forEach(function (d) {
         if (m[d.m] !== null && /* null: checked just before */ ((m[d.m]) as number) >= d.n && /* above when missing */ ((rec) as LmBadgeRec).e.indexOf(d.id) === -1) fresh.push(d);

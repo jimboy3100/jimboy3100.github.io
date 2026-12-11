@@ -124,7 +124,7 @@
                         break;
                     case 13:
                         //show quest (1,0)
-                        this.user.showOnline = s[i].valueInt32; //FIX IT
+                        if (this.user) this.user.showOnline = s[i].valueInt32; //FIX IT
                         break;
                     default:
                         console.log("unknown settings", s[i])
@@ -211,8 +211,9 @@
             }
         },
         createSkinsHTML() {
-            const s = this.user.skins;
+            const s = this.user && this.user.skins;
             $("#player-skins").html(``);
+            if (!s || typeof s !== 'object') return;
             /* Image callbacks of an earlier call must not append after this clear. */
             var app = this;
             var gen = this._skinsHtmlGen = (this._skinsHtmlGen || 0) + 1;
@@ -222,8 +223,8 @@
                 (/** @type {{ style: unknown }} */ (((/** @type {unknown} */ ((((img))) as unknown))) as { style: unknown })).style = "display:inline-block;width:100px;height:100px;border-radius: 50px;";
                 $("#player-skins").append(img);
             };
-            var seen = /** @type {Record<string, boolean>} */ (({}) as Record<string, boolean>);
-            var seenUrl = /** @type {Record<string, boolean>} */ (({}) as Record<string, boolean>);
+            var seen = /** @type {Record<string, boolean>} */ (Object.create(null) as Record<string, boolean>);
+            var seenUrl = /** @type {Record<string, boolean>} */ (Object.create(null) as Record<string, boolean>);
             for (var [, value] of Object.entries<LmOwnedSkinItem & { url?: string } | null | undefined>(s)) {
                 if (!value || !value.productId) continue;
                 /* Skip duplicates (skins are dual-keyed by URL and productId; a replaced

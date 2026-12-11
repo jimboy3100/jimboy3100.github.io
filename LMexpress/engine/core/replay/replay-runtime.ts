@@ -262,7 +262,7 @@ function lmReplayCarryRestore(l: LmConnection, o: RsCarry, u: RsCarry, sameSocke
  * @param {unknown} [ticket] opaque here: the Studio compares it by identity
  */
 function playReplayLM(temp: string, startAt?: number, ticket?: unknown) {
-    if (temp && window.RecordedProtocol[temp]) {
+    if (temp && window.RecordedProtocol && Object.prototype.hasOwnProperty.call(window.RecordedProtocol, temp) && window.RecordedProtocol[temp]) {
         var rs = lmReplayStudioApi();
         if (ticket !== undefined && !(rs && typeof rs.acceptJoin === 'function' && rs.acceptJoin(temp, ticket))) return;
         lmSetReplayPaused(false);
@@ -356,7 +356,8 @@ function lmReplayBarTick() {
         });
         document.body.appendChild(bar);
     }
-    var total = Math.max(1, window.RecordedProtocol[srv].length - 2);
+    var rec = window.RecordedProtocol && Object.prototype.hasOwnProperty.call(window.RecordedProtocol, srv) ? window.RecordedProtocol[srv] : null;
+    var total = Math.max(1, rec && rec.length ? rec.length - 2 : 0);
     var cur = Math.max(0, Math.min(total, window.legendmod.playingReplayRecord || 0));
     if (bar.style.display === 'none') bar.style.display = '';
     /* higher while a HUD layout puts the stats line at the bottom centre, under the bar */
@@ -443,6 +444,7 @@ function findOcc(arr: Record<string, unknown>[], key: string) {
 Object.defineProperty(Array.prototype, 'stDev', {
     /** @this {number[]} */
     value: function stDev(this: number[]) {
+        if (!this.length) return 0;
         const average = /** @param {number[]} data */ (data: number[]) => data.reduce((sum, value) => sum + value) / data.length
         return Math.sqrt(average(this.map(value => Math.pow(value - average(this), 2))))
     },

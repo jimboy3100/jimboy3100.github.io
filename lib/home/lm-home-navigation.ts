@@ -78,9 +78,10 @@
             window.addEventListener('hashchange', onHistoryChange);
             window.addEventListener('popstate', onHistoryChange);
             document.addEventListener('click', function (event) {
-                const a = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href]') : null;
+                const a = event.target && typeof (event.target as Element).closest === 'function' ? (event.target as Element).closest<HTMLAnchorElement>('a[href]') : null;
                 if (!a || a.closest('#nav') || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0 || a.target === '_blank') return;
-                const url = new URL(a.href, location.href);
+                let url: URL;
+                try { url = new URL(a.href, location.href); } catch (_) { return; }
                 if (url.origin === location.origin && url.pathname === location.pathname &&
                     url.search === location.search && url.hash === location.hash) openHash();
             });
