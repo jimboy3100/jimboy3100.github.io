@@ -13,7 +13,7 @@
 
     /** @param {number} slot */
     function setDiscordWebhook(slot: number) {
-        var val: string = $('#discwebhook' + slot).val();
+        var val: string = String($('#discwebhook' + slot).val() || '');
         var varName = 'discwebhook' + slot;
         window.lmWinSet(varName, val);
         if (~val.indexOf('discordapp.com/api/webhooks/') || ~val.indexOf('discord.com/api/webhooks/')) {

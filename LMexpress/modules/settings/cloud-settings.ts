@@ -18,8 +18,9 @@
     LM.settings = LM.settings || {};
 
     function IdfromLegendmod() {
-        if (typeof _lmOnLegendWebsite === 'function' && _lmOnLegendWebsite() && $("#UserProfileID2a").val() != "") {
-            window.userid = /** @type {string} */ (($("#UserProfileID2a").val()) as string);
+        var rawId = typeof $ === 'function' ? $("#UserProfileID2a").val() : '';
+        if (typeof _lmOnLegendWebsite === 'function' && _lmOnLegendWebsite() && rawId != null && String(rawId) !== '') {
+            window.userid = String(rawId);
             /* a full or blocked storage keeps it for this page only: it threw, and the cloud upload
              * and download (which need no storage) did nothing at all */
             window.lmUtil.lsSet("userid", window.userid);
@@ -41,7 +42,7 @@
     function _lmCloudLogin(): LmCloudLogin | null {
         var m = window.master;
         if (!m || !m.accessToken || (m.context !== 'google' && m.context !== 'facebook')) return null;
-        var user = String(userid || '');
+        var user = String(window.userid || '');
         if (m.context === 'google') {
             try {
                 var part = String(m.accessToken).split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
@@ -157,6 +158,10 @@
         };
         var apply = /** @param {XMLHttpRequest} x */ function (x: XMLHttpRequest) {
             if (superseded()) return;
+            if (LM.settings && typeof LM.settings.isImportPending === 'function' && LM.settings.isImportPending() && typeof setTimeout === 'function') {
+                setTimeout(function () { apply(x); }, 30);
+                return;
+            }
             var _decoded;
             try { _decoded = decodeURIComponent(x.response); } catch (_e) { _decoded = unescape(x.response); }
             var filtered = _lmCloudSettingsFilter(_decoded);
@@ -165,7 +170,16 @@
                 return;
             }
             $('#import-settings').val(filtered);
-            $("#import-settings-btn2").click();
+            if (typeof document !== 'undefined' && document && typeof document.getElementById === 'function' && !document.getElementById('import-settings-btn2')) {
+                if (LM.settings && typeof LM.settings.importSettings === 'function') {
+                    LM.settings.importSettings(window.switcheryLegendSwitch2);
+                } else {
+                    window._lmCloudConfirmedScripts = {};
+                    $("#import-settings-btn2").click();
+                }
+            } else {
+                $("#import-settings-btn2").click();
+            }
         };
         /** @type {string[]} */
         var legacy: string[] = [];

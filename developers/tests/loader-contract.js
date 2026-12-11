@@ -2049,6 +2049,14 @@ async function verifyBootHardening() {
         assert.equal((awLateFail.winListeners.pagehide || []).length, 0, 'AW3: finally cleans wait when late requiredFailed occurs');
         assert.equal(awLateFail.observers[0].disconnected, true);
         assert.equal(awLateFail.timers[0].cleared, true);
+        const awEarlyEng = makeInitEnv({ msgBox: false, website: true });
+        awEarlyEng.ctx.loadersettings = () => { awEarlyEng.ctx._lmBootStatus = { stage: 'failed' }; };
+        awEarlyEng.ctx.LM.boot.runImmediateStartup();
+        assert.equal(awEarlyEng.ctx.LM.boot.initState, 'failed', 'AW3: early engineFailed during waiting transitions initState to failed');
+        assert(awEarlyEng.cancels.length >= 1, 'AW3: early engineFailed during waiting cancels server startup work');
+        assert.equal((awEarlyEng.winListeners.pagehide || []).length, 0, 'AW3: early engineFailed cleans pagehide listener');
+        assert.equal(awEarlyEng.observers[0].disconnected, true, 'AW3: early engineFailed disconnects observer');
+        assert.equal(awEarlyEng.timers[0].cleared, true, 'AW3: early engineFailed clears timer');
     }
     /* AU4 + AV4: feature-loaders idempotence guard, guard ordering, and PracticeSim readiness gate */
     const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -3516,6 +3524,22 @@ function verifyMenuBackground() {
     const plain = apply('https://i.example/bg.png');
     const refused = apply('javascript:alert(1)');
     assert.deepEqual([spaced, plain, refused], [['url("https://i.example/my bg (1)\'s.png")'], ['url("https://i.example/bg.png")'], []], 'bhsmall: the #legend menu background is the quoted _lmCssUrl value (' + JSON.stringify({ spaced, plain, refused }) + ')');
+    /* triggerLMbtns ignores literal 'null' values serialized into localStorage */
+    const ytEl = { value: '' };
+    let ytCalls = 0;
+    const ctxNull = {
+        console: { log() { }, warn() { } },
+        document: { getElementById: (id) => id === 'yt1url' ? ytEl : null },
+        lmUtil: { lsGet: (k) => (k === 'yt1urlimg' ? 'null' : '') },
+        lmWinGet: () => () => { ytCalls++; },
+        $: (sel) => ({ val: () => (sel === '#yt1url' ? String(ytEl.value || '') : ''), css() { }, blur() { } })
+    };
+    ctxNull.window = ctxNull;
+    vm.createContext(ctxNull);
+    vm.runInContext(testHelpers.needBlock(read('LMexpress/modules/boot/init.js'), 'function triggerLMbtns() {', 'init.js') + '\nwindow.triggerLMbtns = triggerLMbtns;', ctxNull);
+    ctxNull.triggerLMbtns();
+    assert.equal(ytEl.value, '', 'triggerLMbtns ignores literal "null" in localStorage');
+    assert.equal(ytCalls, 0, 'triggerLMbtns does not invoke slot setter on literal "null"');
     console.log('ok bhsmall menu background: #legend takes the quoted _lmCssUrl value (a path with a space, a parenthesis or a quote shows; a refused one sets nothing)');
 }
 function verifyOrderedRunnerPreload() {

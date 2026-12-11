@@ -143,7 +143,8 @@
             var el = /** @type {(HTMLElement & { value: string | null }) | null} */ (document.getElementById(item[0]));
             if (!el)
                 return;
-            el.value = window.lmUtil.lsGet(item[1]); /* null (blocked storage too): the field is empty */
+            var storedVal = window.lmUtil.lsGet(item[1]);
+            el.value = storedVal && storedVal !== 'null' ? storedVal : ''; /* null or serialized 'null': empty */
             var setter = $('#' + item[0]).val() !== '' ? window.lmWinGet(item[2]) : undefined;
             if (typeof setter === 'function')
                 setter.call(window);
@@ -152,7 +153,8 @@
             var el = /** @type {(HTMLElement & { value: string | null }) | null} */ (document.getElementById(id));
             if (!el)
                 return;
-            el.value = window.lmUtil.lsGet(id);
+            var storedHook = window.lmUtil.lsGet(id);
+            el.value = storedHook && storedHook !== 'null' ? storedHook : '';
             var val = $('#' + id).val();
             if (val !== '' && val != null) {
                 var fn = idx === 0 ? 'setdiscwebhook1' : 'setdiscwebhook2';
@@ -409,8 +411,14 @@
             failInitState(e);
         }
         finally {
-            if (boot.requiredFailed || engineFailed())
-                stopInitWait();
+            if (boot.requiredFailed || engineFailed()) {
+                if (initState !== 'failed') {
+                    failInitState(new Error(boot.requiredFailed ? 'Required module failed to load: ' + boot.requiredFailed : (boot.initError || 'Engine initialization failed')));
+                }
+                else {
+                    stopInitWait();
+                }
+            }
         }
     }
     LM.boot.triggerLMbtns = triggerLMbtns;

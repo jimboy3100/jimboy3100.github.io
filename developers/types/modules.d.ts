@@ -723,6 +723,7 @@ interface LmSettingsModule {
     };
     /* settings/settings-ui.js (switch: the Switchery of the Legend part) */
     initUI?: () => void;
+    isImportPending?: () => boolean;
     firstAPI?: (LegendJSON: unknown, switcheryLegendSwitch: { isChecked?(): boolean } | undefined) => object | undefined;
     importSettings?: (switcheryLegendSwitch2: { isChecked?(): boolean } | undefined) => void;
 }

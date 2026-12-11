@@ -2083,12 +2083,15 @@ const msgText = (html) => {
     const invRecvCount = toastsCmd.length - toastBeforeInv;
     msgCmd.chat.receiveAgileCommand(8, 'Ally', 'DEDUPTAG'); /* same window duplicate suppressed */
     const invDedupOk = invRecvCount === 5 && toastsCmd.length - toastBeforeInv === 5;
+    agileOut.length = 0;
+    msgCmd.chat.sendCommand('toString');
+    const protoCmdBlocked = agileOut.length === 0 && msgCmd.chat.sendInvite('constructor', 'abc') === false && agileOut.length === 0;
     const protoHelperOk = msgCmd.chat.isLegacyProtocolMessage('[tag]ALLY[/tag]') &&
         msgCmd.chat.isLegacyProtocolMessage('[DosAttack]1,2[/DosAttack]') &&
         !msgCmd.chat.isLegacyProtocolMessage('[img]https://example.com/a.png[/img]') &&
         !msgCmd.chat.isLegacyProtocolMessage('[yt]dQw4w9WgXcQ[/yt]') &&
         !msgCmd.chat.isLegacyProtocolMessage('hello world');
-    check('#182 op 47 commands + R01 invites (chat-commands + admin + chat-embeds): all 12 commands/invites route cleanly over Agile op 47, Delta compat only when legacy peers exist, server admin key framing, disconnect2min 120s countdown vs disconnectnow immediate, non-mutating Hello, unavailable warning, zero chat/KeyEvent leaks', sentTypes === '1,2,3,4,5,6,7' && adminPayloads === 'EU-London,RU-Russia' && adminAuthPayloadsOk && unavailWarned && surrOk && helloNonMutating && team5HudOk && nowImmediateOk && invAgileOnlyOk && invMixedOk && invDedupOk && protoHelperOk, JSON.stringify({ sentTypes, adminPayloads, adminAuthPayloadsOk, unavailWarned, surrOk, helloNonMutating, team5HudOk, nowImmediateOk, consentToastsOk, cdTickedNoAuto, cdAcceptedWaits, cdExecutedAtZero, cdCancelWorks, legacyChat101, keySimCount, invAgileOnlyOk, invMixedOk, invDedupOk, protoHelperOk }));
+    check('#182 op 47 commands + R01 invites (chat-commands + admin + chat-embeds): all 12 commands/invites route cleanly over Agile op 47, Delta compat only when legacy peers exist, server admin key framing, disconnect2min 120s countdown vs disconnectnow immediate, non-mutating Hello, unavailable warning, zero chat/KeyEvent leaks', sentTypes === '1,2,3,4,5,6,7' && adminPayloads === 'EU-London,RU-Russia' && adminAuthPayloadsOk && unavailWarned && surrOk && helloNonMutating && team5HudOk && nowImmediateOk && invAgileOnlyOk && invMixedOk && invDedupOk && protoCmdBlocked && protoHelperOk, JSON.stringify({ sentTypes, adminPayloads, adminAuthPayloadsOk, unavailWarned, surrOk, helloNonMutating, team5HudOk, nowImmediateOk, consentToastsOk, cdTickedNoAuto, cdAcceptedWaits, cdExecutedAtZero, cdCancelWorks, legacyChat101, keySimCount, invAgileOnlyOk, invMixedOk, invDedupOk, protoCmdBlocked, protoHelperOk }));
     /* R01 enterChatMessage routes structured invites via sendInvite instead of chat 99 / AgarTool */
     const ecmSrc = mainAst.members('enterChatMessage');
     let invBoxVal = '[tag]ALLY[/tag]';
@@ -3916,6 +3919,34 @@ async function subsystemBugAuditChecks() {
         if (modalReq)
             modalReq.cb(401, {});
         check('ban-system + admin: queued typed key completes after startup check, blocked storage sends without prompt, 401 hides HUD & closes modal', !!typedReq && sentCmds.length === 1 && sentCmds[0].payload.includes('typed-secret-key') && promptCount === 0 && hudDisplay === 'none' && removedModal, JSON.stringify({ typedFound: !!typedReq, sentCmds, promptCount, hudDisplay, removedModal }));
+    }
+    /* 5. chat-emphasis setDiscordWebhook + chat-media setPicData/setYtData safely handle missing DOM inputs */
+    {
+        const empLs = {};
+        const empWin = {
+            console: { warn() { } },
+            lmUtil: { lsSet: (k, v) => { empLs[k] = v; return true; }, lsGet: (k) => empLs[k] ?? null },
+            lmWinSet: (k, v) => { empWin[k] = v; },
+            lmWinGet: (k) => empWin[k],
+            $: () => ({ val: () => undefined, length: 0, attr() { } }),
+            document: { getElementById: () => null },
+            toastr: { error: () => ({ css() { } }), info() { }, warning() { } }
+        };
+        empWin.window = empWin;
+        empWin.self = empWin;
+        vm.createContext(empWin);
+        vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'chat', 'chat-emphasis.js'), 'utf8'), empWin);
+        vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'chat', 'chat-media.js'), 'utf8'), empWin);
+        let chatGuardThrew = false;
+        try {
+            empWin.LM.chat.setDiscordWebhook(1);
+            empWin.LM.chat.setPicData(1);
+            empWin.LM.chat.setYtData(1);
+        }
+        catch (_e) {
+            chatGuardThrew = true;
+        }
+        check('chat-emphasis + chat-media: missing webhook/media inputs never throw or write undefined to storage', !chatGuardThrew && empWin['discwebhook1'] === '' && !('pic1dataimg' in empLs) && !('yt1dataimg' in empLs), JSON.stringify({ chatGuardThrew, wh: empWin['discwebhook1'], empLs }));
     }
 }
 testHelpers.finishPromise(outgoingTranslation().then(incomingTranslation).then(translatedTypedLine).then(scriptTranslatedLine).then(a06ChatAndClipboardGuards).then(subsystemBugAuditChecks), () => {

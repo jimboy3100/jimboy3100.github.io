@@ -132,7 +132,8 @@
             /* value: null sets '' (the DOM's null-to-empty-string setter) */
             var el = /** @type {(HTMLElement & { value: string | null }) | null} */ ((document.getElementById(item[0])) as (HTMLElement & { value: string | null }) | null);
             if (!el) return;
-            el.value = window.lmUtil.lsGet(item[1]); /* null (blocked storage too): the field is empty */
+            var storedVal = window.lmUtil.lsGet(item[1]);
+            el.value = storedVal && storedVal !== 'null' ? storedVal : ''; /* null or serialized 'null': empty */
             var setter = $('#' + item[0]).val() !== '' ? window.lmWinGet(item[2]) : undefined;
             if (typeof setter === 'function') setter.call(window);
         });
@@ -140,7 +141,8 @@
         ['discwebhook1', 'discwebhook2'].forEach(function (id, idx) {
             var el = /** @type {(HTMLElement & { value: string | null }) | null} */ ((document.getElementById(id)) as (HTMLElement & { value: string | null }) | null);
             if (!el) return;
-            el.value = window.lmUtil.lsGet(id);
+            var storedHook = window.lmUtil.lsGet(id);
+            el.value = storedHook && storedHook !== 'null' ? storedHook : '';
             var val = $('#' + id).val();
             if (val !== '' && val != null) {
                 var fn = idx === 0 ? 'setdiscwebhook1' : 'setdiscwebhook2';
@@ -352,7 +354,13 @@
         } catch (e) {
             failInitState(e);
         } finally {
-            if (boot.requiredFailed || engineFailed()) stopInitWait();
+            if (boot.requiredFailed || engineFailed()) {
+                if (initState !== 'failed') {
+                    failInitState(new Error(boot.requiredFailed ? 'Required module failed to load: ' + boot.requiredFailed : (boot.initError || 'Engine initialization failed')));
+                } else {
+                    stopInitWait();
+                }
+            }
         }
     }
 

@@ -3766,5 +3766,130 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const noUiOption = menuSrc.indexOf('relayDeltaV7') < 0;
     check('#184 SOCK-13: relayDeltaV7 retired from defaults, schema, UI and stripped from loaded/imported settings', noDefaultOrSchema && foldedTrue && foldedFalse && loadedClean && noUiOption, J({ noDefaultOrSchema, foldedTrue, foldedFalse, loadedClean, noUiOption }));
 }
+// settings-ui openHistoryModal + cloud-settings IdfromLegendmod / _lmCloudLogin / concurrent SNEZOgarDownload + unchecked _lmCloudConfirmedScripts
+{
+    /* 1. openHistoryModal replaces existing backdrop via close() so keydown listener never leaks on document */
+    let docKeyListeners = 0;
+    let backdropNode = null;
+    const mkNode = () => {
+        const n = {
+            id: '', className: '', type: '', textContent: '', title: '', style: {}, parentNode: null, children: [],
+            addEventListener() { },
+            appendChild(c) { this.children.push(c); return c; },
+            remove() { if (backdropNode === this)
+                backdropNode = null; this.parentNode = null; }
+        };
+        return n;
+    };
+    let closeBtns = [];
+    const uiLs = makeStorage();
+    const uiDoc = {
+        head: { appendChild() { } },
+        body: { appendChild(el) { el.parentNode = uiDoc; if (el.id === 'lm-history-backdrop')
+                backdropNode = el; } },
+        querySelector: () => null,
+        getElementById: (id) => id === 'lm-history-backdrop' ? backdropNode : id === 'import-settings' ? importTa : id === 'import-settings-btn' ? { nodeType: 1 } : null,
+        createElement: (tag) => {
+            const n = mkNode();
+            if (tag === 'button') {
+                const cbs = [];
+                n.addEventListener = (_e, fn) => cbs.push(fn);
+                closeBtns.push({ clicks: cbs });
+            }
+            return n;
+        },
+        addEventListener: (ev) => { if (ev === 'keydown')
+            docKeyListeners++; },
+        removeEventListener: (ev) => { if (ev === 'keydown')
+            docKeyListeners--; }
+    };
+    const importTa = { value: JSON.stringify({ legendSettings: { Userscript1: 'https://example.com/a.js' } }) };
+    const uiTimers = [];
+    let mainImpClicks = 0;
+    let histBtnClick = null;
+    const uiCtx = {
+        JSON, Object, String, RegExp, Date, console, Math, Array,
+        document: uiDoc,
+        localStorage: uiLs,
+        setTimeout: (fn) => { uiTimers.push(fn); return uiTimers.length; },
+        clearTimeout() { },
+        toastr: { error() { }, warning() { }, info() { }, success() { } },
+        _lmxT: (k) => k, _lmxE: (k) => k,
+        LM: { settings: { getHistory: () => [], importTx: () => null } },
+        $: (sel) => {
+            const chain = {
+                before() { return chain; }, click() { if (sel === '#import-settings-btn')
+                    mainImpClicks++; return chain; },
+                clone() { return chain; }, insertAfter() { return chain; }, insertBefore() { return chain; },
+                on(ev, fn) { if (ev === 'click' && String(sel).includes('lm-settings-history-btn'))
+                    histBtnClick = fn; return chain; },
+                attr() { return chain; }, hide() { return chain; }, next() { return { css() { } }; },
+                val() { return ''; }, trigger() { return chain; }
+            };
+            return chain;
+        }
+    };
+    uiCtx.window = uiCtx;
+    vm.createContext(uiCtx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-ui.js'), 'utf8'), uiCtx, { filename: 'settings-ui.js' });
+    const lms = uiCtx.LM.settings;
+    lms.initUI();
+    histBtnClick();
+    histBtnClick();
+    closeBtns[closeBtns.length - 2]?.clicks[0]?.(); /* close button on second modal (earlier one was before foot/clear) */
+    const histNoLeak = docKeyListeners === 0 && backdropNode === null;
+    uiCtx._lmCloudConfirmedScripts = { Userscript1: 'x' };
+    lms.importSettings({ isChecked: () => false });
+    const clearedUnchecked = Object.keys(uiCtx._lmCloudConfirmedScripts).length === 0 && mainImpClicks === 1;
+    /* 2. cloud-settings IdfromLegendmod missing element + _lmCloudLogin without bare userid + concurrent SNEZOgarDownload */
+    const clXhrs = [];
+    const clTimers = [];
+    let clPending = true;
+    let clField = '';
+    const clLs = makeStorage();
+    clLs.setItem('userid', 'orig-uid');
+    const clCtx = {
+        JSON, Object, String, encodeURIComponent, decodeURIComponent, unescape,
+        setTimeout: (fn) => { clTimers.push(fn); return clTimers.length; },
+        _lmOnLegendWebsite: () => true,
+        master: { accessToken: 'fb-tok', context: 'facebook' },
+        lmUtil: { lsGet: (k) => clLs.getItem(k), lsSet: (k, v) => { clLs.setItem(k, v); return true; } },
+        localStorage: clLs,
+        toastr: { warning() { }, error() { }, info() { } }, _lmxT: (k) => k, confirm: () => true,
+        XMLHttpRequest: class {
+            constructor() {
+                this.onload = () => { };
+                this.onerror = () => { };
+                this.status = 0;
+                this.response = '';
+            }
+            open() { }
+            setRequestHeader() { }
+            send() { clXhrs.push(this); }
+        },
+        document: { getElementById: (id) => id === 'import-settings-btn2' ? { id } : null },
+        LM: { settings: { isImportPending: () => clPending } },
+        $: (sel) => ({ val(v) { if (v === undefined)
+                return sel === '#UserProfileID2a' ? undefined : clField; if (sel === '#import-settings')
+                clField = v; return this; }, click() { } })
+    };
+    clCtx.window = clCtx;
+    clCtx.lmWinGet = (n) => clCtx[n];
+    clCtx.lmWinSet = (n, v) => { clCtx[n] = v; };
+    vm.createContext(clCtx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/cloud-settings.js'), 'utf8'), clCtx, { filename: 'cloud-settings.js' });
+    clCtx.IdfromLegendmod();
+    const keptMissingUid = clLs.getItem('userid') === 'orig-uid' && clCtx.userid === undefined;
+    clCtx.userid = 'fb-user';
+    clCtx.SNEZOgarDownload();
+    clXhrs[0].status = 200;
+    clXhrs[0].response = encodeURIComponent(J({ note: 'deferred' }));
+    clXhrs[0].onload(); /* while isImportPending() === true -> must defer instead of clobbering */
+    const deferredBefore = clField === '' && clTimers.length === 1;
+    clPending = false;
+    clTimers[0]();
+    const appliedAfterClear = clField === J({ note: 'deferred' });
+    check('settings-ui & cloud-settings lifecycle: openHistoryModal cleans old keydown listener, unchecked import clears confirmed scripts, missing #UserProfileID2a preserves uid & pending import defers download', histNoLeak && clearedUnchecked && keptMissingUid && deferredBefore && appliedAfterClear, J({ histNoLeak, docKeyListeners, clearedUnchecked, keptMissingUid, deferredBefore, appliedAfterClear }));
+}
 console.log(fail ? fail + ' settings check(s) FAILED' : 'all settings checks passed');
 process.exit(fail ? 1 : 0);

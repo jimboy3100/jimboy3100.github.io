@@ -75,7 +75,8 @@
             warnNeedTag();
             return;
         }
-        var cmdType = commandMsg ? CMD_TYPES[String(commandMsg)] || 0 : 0;
+        var cmdKey = commandMsg ? String(commandMsg) : '';
+        var cmdType = cmdKey && Object.prototype.hasOwnProperty.call(CMD_TYPES, cmdKey) ? CMD_TYPES[cmdKey] || 0 : 0;
         var sent = cmdType && typeof window.application.sendAgileCommand === 'function'
             ? window.application.sendAgileCommand(cmdType, String(otherMsg))
             : false;
@@ -89,7 +90,7 @@
      */
     function sendInvite(tag, payload) {
         var normTag = String(tag || '').trim().toLowerCase();
-        var cmdType = INVITE_CMD_TYPES[normTag] || 0;
+        var cmdType = Object.prototype.hasOwnProperty.call(INVITE_CMD_TYPES, normTag) ? INVITE_CMD_TYPES[normTag] || 0 : 0;
         if (!cmdType)
             return false;
         var rawPayload = String(payload || '').trim();

@@ -71,7 +71,10 @@
     /** @param {number | string} n slot 1-6 */
     function setPicData(n) {
         var $ = window.jQuery || window.$;
-        var val = $ ? $('#pic' + n + 'data').val() : '';
+        if ($ && typeof document !== 'undefined' && document && typeof document.getElementById === 'function' && !document.getElementById('pic' + n + 'data') && !$('#pic' + n + 'data').length)
+            return;
+        var raw = $ ? $('#pic' + n + 'data').val() : '';
+        var val = raw != null ? String(raw) : '';
         window.lmWinSet('pic' + n + 'dataimg', val);
         window.lmUtil.lsSet('pic' + n + 'dataimg', val);
         if ($ && $('#sendicon' + n).length) {
@@ -109,7 +112,10 @@
     /** @param {number | string} n slot 1-6 */
     function setYtData(n) {
         var $ = window.jQuery || window.$;
-        var val = $ ? $('#yt' + n + 'data').val() : '';
+        if ($ && typeof document !== 'undefined' && document && typeof document.getElementById === 'function' && !document.getElementById('yt' + n + 'data') && !$('#yt' + n + 'data').length)
+            return;
+        var raw = $ ? $('#yt' + n + 'data').val() : '';
+        var val = raw != null ? String(raw) : '';
         window.lmWinSet('yt' + n + 'data', val);
         window.lmUtil.lsSet('yt' + n + 'dataimg', val);
         if ($ && $('#sendyt' + n).length) {

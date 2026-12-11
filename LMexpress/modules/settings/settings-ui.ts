@@ -186,8 +186,10 @@
                         return;
                     }
                     // Both import phases read the same snapshot in the same event-loop turn.
+                    var confirmedSnapshot = window._lmCloudConfirmedScripts;
                     window.LegendJSON = parsed;
                     window._lmImportReload = [];
+                    window._lmCloudConfirmedScripts = confirmedSnapshot;
                     if (typeof window.saveLegendJSONAPI === 'function' && window.saveLegendJSONAPI() === false) { window._lmImportReload = null; return; }
                     var afterConfirm =  ((document.getElementById('import-settings')) as HTMLTextAreaElement | null);
                     if (!afterConfirm || afterConfirm.value !== snapshot) {
@@ -204,6 +206,7 @@
             }, 100);
         } else {
             window._lmImportReload = null;
+            window._lmCloudConfirmedScripts = {};
             $('#import-settings-btn').click();
         }
     }
@@ -293,8 +296,10 @@
         document.head.appendChild(st);
     }
 
+    var activeHistoryClose: (() => void) | null = null;
     function openHistoryModal() {
         ensureHistoryStyle();
+        if (activeHistoryClose) activeHistoryClose();
         var old = document.getElementById('lm-history-backdrop');
         if (old) old.remove();
 
@@ -331,9 +336,11 @@
         document.body.appendChild(backdrop);
 
         function close() {
+            if (activeHistoryClose === close) activeHistoryClose = null;
             document.removeEventListener('keydown', onKey);
             backdrop.remove();
         }
+        activeHistoryClose = close;
         /** @param {KeyboardEvent} ev */
         function onKey(ev: KeyboardEvent) {
             if (ev.key === 'Escape') close();
@@ -454,6 +461,7 @@
     }
 
     LM.settings.initUI         = LegendSettingsfirst;
+    LM.settings.isImportPending = function () { return importPending; };
     LM.settings.firstAPI       = LegendSettingsfirstAPI;
     LM.settings.importSettings = LegendSettingsImport;
     if (typeof window.LegendSettingsfirst !== 'function')    window.LegendSettingsfirst    = LegendSettingsfirst;
