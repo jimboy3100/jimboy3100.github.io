@@ -58,7 +58,10 @@
      */
     function makeHudBgSetter(inputSel: string, storageKey: string, targetSel: string, globalVar: string, opts?: { isCanvas?: boolean }) {
         return function () {
-            var val = $(inputSel).val();
+            var $in = $(inputSel);
+            if (!$in.length) return;
+            var raw = $in.val();
+            var val = raw != null ? String(raw) : '';
             window.lmWinSet(globalVar, val);
             /* a full or blocked storage throws: the value still applies for this session */
             window.lmUtil.lsSet(storageKey, val);
@@ -81,7 +84,10 @@
      */
     function makeHudTextSetter(inputSel: string, storageKey: string, targetSel: string, globalVar: string) {
         return function () {
-            var val = $(inputSel).val();
+            var $in = $(inputSel);
+            if (!$in.length) return;
+            var raw = $in.val();
+            var val = raw != null ? String(raw) : '';
             window.lmWinSet(globalVar, val);
             /* a full or blocked storage throws: the value still applies for this session */
             window.lmUtil.lsSet(storageKey, val);

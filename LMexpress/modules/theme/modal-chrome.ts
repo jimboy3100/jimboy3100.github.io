@@ -358,18 +358,18 @@
                     }
                     return;
                 }
-                for (var i = 0; i < overlays.length; i++) {
-                    var overlay = overlays[i];
-                    if (!overlay || typeof overlay._lmCloseCallback !== 'function') continue;
+                var top = overlays[0];
+                if (!top) return;
+                if (typeof top._lmCloseCallback === 'function') {
                     try {
-                        overlay._lmCloseCallback('escape');
+                        top._lmCloseCallback('escape');
                     } catch (queueEscapeError) {
                         console.error('[LM MODAL] Queue ESC close failed:', queueEscapeError);
-                        $(overlay).remove();
+                        $(top).remove();
                     }
                     return;
                 }
-                $('.lm-modal-overlay').last().remove();
+                $(top).remove();
             });
     }
 })();

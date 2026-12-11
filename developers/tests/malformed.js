@@ -1034,6 +1034,37 @@ compressedLimits('');
         const plain = create('lm-plain');
         plain.listeners.forEach((fn) => fn({ target: plain }));
         check('modal LM-B85: a backdrop click leaves an overlay with a close callback to it (not removed first: ' + keptForCallback + ', callback: ' + why.join() + '); one without is removed (' + plain.removed + ')', keptForCallback && why.join() === 'backdrop' && ov.removed && plain.removed);
+        /* Without LMWinStack, Escape handles ONLY the topmost overlay instead of skipping past a plain top overlay to close an underlying callback overlay */
+        const escHandlers = [];
+        const docEsc = {
+            getElementById: (id) => (id === 'lm-extended-ui-styles' ? {} : null),
+            createElement: mk,
+            overlays: []
+        };
+        const $esc = (x) => {
+            const api = {
+                off: () => api,
+                on: (ev, fn) => {
+                    if (ev === 'keydown.lmModal' && typeof fn === 'function')
+                        escHandlers.push(fn);
+                    return api;
+                },
+                toArray: () => docEsc.overlays.slice(),
+                last: () => ({ remove() { const top = docEsc.overlays[docEsc.overlays.length - 1]; if (top)
+                        top.remove(); } }),
+                remove: () => { x.remove(); return api; }
+            };
+            return api;
+        };
+        const mcEsc = ui('theme/modal-chrome.js', { $: $esc, document: docEsc });
+        const createEsc = mcEsc.LM.ui.createModalOverlay;
+        const lower = createEsc('lm-lower');
+        const topPlain = createEsc('lm-top-plain');
+        docEsc.overlays = [lower, topPlain];
+        const lowerWhy = [];
+        lower._lmCloseCallback = (w) => { lowerWhy.push(w); lower.remove(); };
+        escHandlers.forEach((fn) => fn({ which: 27, key: 'Escape' }));
+        check('modal Escape fallback (no LMWinStack): closes only topmost overlay without skipping to underlying modal (' + JSON.stringify({ topRemoved: topPlain.removed, lowerRemoved: lower.removed, lowerWhy }) + ')', topPlain.removed && !lower.removed && lowerWhy.length === 0);
     }
 }
 /* ---- 5b2. the fake detector of the opcode 53 board (modules/ui/hud-logs.js): one entry per wire id

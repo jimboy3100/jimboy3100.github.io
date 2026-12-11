@@ -147,7 +147,7 @@
             $(sel).find('iframe').each(/** @this {HTMLIFrameElement} */ function () {
                 themeSend(this);
                 var el = this;
-                $(this).on('load', function () { themeSend(el); });
+                $(this).off('load.lmTheme').on('load.lmTheme', function () { themeSend(el); });
             });
         }, 200);
     }

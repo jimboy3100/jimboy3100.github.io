@@ -375,11 +375,16 @@
     var FONT_SMALL = '600 10px Ubuntu, Arial, sans-serif', FONT_NORMAL = '600 12px Ubuntu, Arial, sans-serif';
     /** @param {HhRender} render */
     function ensureEdgeCanvas(render) {
-        if (edgeCv)
-            return edgeCv;
         var parent = (render && render.canvas && render.canvas.parentNode) || document.body;
         if (!parent)
             return null;
+        if (edgeCv) {
+            if (edgeCv.isConnected === false || edgeCv.parentNode !== parent)
+                parent.appendChild(edgeCv);
+            if (!edgeCtx)
+                edgeCtx = edgeCv.getContext('2d');
+            return edgeCtx ? edgeCv : null;
+        }
         edgeCv = document.createElement('canvas');
         edgeCv.id = 'lm-hh-edge';
         var z = (render && Number.isFinite(render._renderLayerZ) ? render._renderLayerZ : 1) + 5;
@@ -388,13 +393,14 @@
         edgeCv.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;background:transparent;z-index:' + z + ';display:none';
         parent.appendChild(edgeCv);
         edgeCtx = edgeCv.getContext('2d');
-        return edgeCv;
+        return edgeCtx ? edgeCv : null;
     }
     function hideEdges() {
         if (edgeCv && edgeShown) {
-            /* made with edgeCv */
-            /** @type {CanvasRenderingContext2D} */ (edgeCtx).setTransform(1, 0, 0, 1, 0, 0);
-            /** @type {CanvasRenderingContext2D} */ (edgeCtx).clearRect(0, 0, edgeCv.width, edgeCv.height);
+            if (edgeCtx) {
+                edgeCtx.setTransform(1, 0, 0, 1, 0, 0);
+                edgeCtx.clearRect(0, 0, edgeCv.width, edgeCv.height);
+            }
             /* P1 fix #65: release the VRAM backing buffer when edges are off.
              * A hidden full-screen canvas still holds width × height × 4 bytes
              * of GPU memory. Setting dimensions to 0 releases it. */
@@ -626,7 +632,7 @@
      *  @param {HhOffscreen | null} own ownOffscreen's */
     function drawEdges(render, LM, now, s, own) {
         var cv = ensureEdgeCanvas(render);
-        if (!cv)
+        if (!cv || !edgeCtx)
             return;
         var W = render.canvasWidth || window.innerWidth, H = render.canvasHeight || window.innerHeight;
         var dpr = render.dpr || window.devicePixelRatio || 1;

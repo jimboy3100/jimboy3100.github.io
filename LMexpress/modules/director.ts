@@ -1624,7 +1624,6 @@
             root.addEventListener('input', function (e) { self.onInput(e); });
             root.addEventListener('change', function (e) { self.onInput(e); });
             root.addEventListener('keydown', function (e) {
-                if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); self.close(); return; }
                 if (e.key === 'Enter' && tagOf(e.target) === 'INPUT' && e.target && 'type' in e.target && e.target.type === 'text') {
                     e.preventDefault();
                     if (e.target === self.els.nick) self.addNick();

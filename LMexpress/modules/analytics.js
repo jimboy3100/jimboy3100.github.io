@@ -1219,7 +1219,7 @@
             return;
         var now = Date.now(), p = Math.max(0, +e.position || 0);
         if (life.prevPos === 1 && life.lbAt)
-            life.first += Math.min(now - life.lbAt, 5000);
+            life.first += Math.max(0, Math.min(now - life.lbAt, 5000));
         life.lbAt = now;
         life.prevPos = p;
         life.lastPos = p;
@@ -1242,7 +1242,7 @@
         if (peak <= 0 && ms < 1000)
             return;
         if (L.prevPos === 1 && L.lbAt)
-            L.first += Math.min(now - L.lbAt, 5000);
+            L.first += Math.max(0, Math.min(now - L.lbAt, 5000));
         settleSplits(L, now, true);
         /* final 20 s: the most mass held in that time minus the end mass, as a share of the peak */
         var top20 = maxOf(L.log.map(function (x) { return x[1]; }));
@@ -1636,7 +1636,7 @@
         sel(T('mapSize'), maps.map(function (m) { return [m, fmtNum(m) + ' (' + count[m] + ')']; }), heat.map, function (v) { heat.map = v; }).id = 'lm-analytics-heat-map';
         sel(T('heatFrame'), frames.map(function (frame) {
             return [frame === 'server' ? 1 : 0, T(frame === 'server' ? 'heatServerFrame' : 'heatLegacyFrame')];
-        }), heat.frame === 'server' ? 1 : 0, function (v) { heat.frame = v ? 'server' : 'legacy'; redraw(); }).id = 'lm-analytics-heat-frame';
+        }), heat.frame === 'server' ? 1 : 0, function (v) { heat.frame = v ? 'server' : 'legacy'; }).id = 'lm-analytics-heat-frame';
         var res = heat.layer === 'move' ? 32 : 16, h = binHeat(tracks, heat.layer, res);
         side.appendChild(el('div', 'color:' + t.tc2 + ';', T('heatInfo', [tracks.length, fmtNum(h.total)])));
         var ramp = heat.layer === 'death' ? RAMP_ORANGE : RAMP_BLUE;

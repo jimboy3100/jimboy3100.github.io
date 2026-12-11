@@ -1198,6 +1198,46 @@ let duckA06Run: Promise<void> = Promise.resolve();
         check('#146 RA-09-01: Rotate Map reprojects cached threat to opposite edge (x: ' + beforeFlipX + ' -> ' + afterFlipX + ') and clears when unconvertible',
             beforeFlipX > 400 && afterFlipX < 100 && labels.length === 0,
             JSON.stringify({ beforeFlipX, afterFlipX, cleared: labels }));
+        /* Detached or reparented edge canvas re-attaches; null 2D context skips drawing without throwing */
+        const parentB = { children: [] as unknown[], appendChild(el: unknown) { this.children.push(el); (el as { parentNode: unknown; isConnected: boolean }).parentNode = this; (el as { isConnected: boolean }).isConnected = true; } };
+        let fakeCv: { style: Record<string, string>; width: number; height: number; parentNode: unknown; isConnected: boolean; getContext: () => unknown } | null = null;
+        const docRe = {
+            readyState: 'complete',
+            addEventListener() { },
+            getElementById: () => null,
+            createElement: () => {
+                fakeCv = { style: {}, width: 0, height: 0, parentNode: null, isConnected: false, getContext: () => edgeCtx };
+                return fakeCv;
+            }
+        };
+        const ctxNull: Record<string, unknown> = {
+            console: silent, Math, Number, Object, performance: { now: () => t }, innerWidth: 500, innerHeight: 500, devicePixelRatio: 1,
+            legendmod5: { hudEdgeThreats: true },
+            document: { readyState: 'complete', addEventListener() { }, getElementById: () => null, createElement: () => ({ style: {}, width: 0, height: 0, getContext: () => null }) }
+        };
+        ctxNull.window = ctxNull;
+        vm.createContext(ctxNull);
+        vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress', 'modules', 'hudhelpers.js'), 'utf8'), ctxNull);
+        let nullCtxNoThrow = true;
+        try { (ctxNull.LMHudHelpers as { frame(r: unknown, c: unknown, lm: unknown): void }).frame({ canvas: { parentNode: parentB }, canvasWidth: 500, canvasHeight: 500, dpr: 1, camX: 0, camY: 0, scale: 1 }, null, conn); } catch (_e) { nullCtxNoThrow = false; }
+        /* New hudhelpers context using fakeCv: initial attach -> detach -> reparent */
+        const ctxRe: Record<string, unknown> = {
+            console: silent, Math, Number, Object, performance: { now: () => t }, innerWidth: 500, innerHeight: 500, devicePixelRatio: 1,
+            legendmod5: { hudEdgeThreats: true }, document: docRe
+        };
+        ctxRe.window = ctxRe;
+        vm.createContext(ctxRe);
+        vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress', 'modules', 'hudhelpers.js'), 'utf8'), ctxRe);
+        const parentA = { children: [] as unknown[], appendChild(el: unknown) { this.children.push(el); (el as { parentNode: unknown; isConnected: boolean }).parentNode = this; (el as { isConnected: boolean }).isConnected = true; } };
+        const rA = { canvas: { parentNode: parentA }, canvasWidth: 500, canvasHeight: 500, dpr: 1, camX: 0, camY: 0, scale: 1 };
+        const rB = { canvas: { parentNode: parentB }, canvasWidth: 500, canvasHeight: 500, dpr: 1, camX: 0, camY: 0, scale: 1 };
+        (ctxRe.LMHudHelpers as { frame(r: unknown, c: unknown, lm: unknown): void }).frame(rA, null, conn);
+        const attachedA = !!(fakeCv && (fakeCv as { parentNode: unknown }).parentNode === parentA);
+        (fakeCv as { isConnected: boolean } | null)!.isConnected = false;
+        (ctxRe.LMHudHelpers as { frame(r: unknown, c: unknown, lm: unknown): void }).frame(rB, null, conn);
+        const reparentedB = !!(fakeCv && (fakeCv as { parentNode: unknown }).parentNode === parentB && (fakeCv as { isConnected: boolean }).isConnected === true);
+        check('hudhelpers ensureEdgeCanvas re-attaches detached/reparented canvas and handles null 2D context',
+            nullCtxNoThrow && attachedA && reparentedB, JSON.stringify({ nullCtxNoThrow, attachedA, reparentedB }));
     }
 }
 

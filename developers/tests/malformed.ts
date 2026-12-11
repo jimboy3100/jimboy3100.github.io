@@ -1040,6 +1040,37 @@ compressedLimits('');
         plain.listeners.forEach((fn) => fn({ target: plain }));
         check('modal LM-B85: a backdrop click leaves an overlay with a close callback to it (not removed first: ' + keptForCallback + ', callback: ' + why.join() + '); one without is removed (' + plain.removed + ')',
             keptForCallback && why.join() === 'backdrop' && ov.removed && plain.removed);
+
+        /* Without LMWinStack, Escape handles ONLY the topmost overlay instead of skipping past a plain top overlay to close an underlying callback overlay */
+        const escHandlers: Array<(e: { which: number; key: string }) => void> = [];
+        const docEsc = {
+            getElementById: (id: string) => (id === 'lm-extended-ui-styles' ? {} : null),
+            createElement: mk,
+            overlays: [] as Ov[]
+        };
+        const $esc = (x: unknown) => {
+            const api = {
+                off: () => api,
+                on: (ev: string, fn?: (e: { which: number; key: string }) => void) => {
+                    if (ev === 'keydown.lmModal' && typeof fn === 'function') escHandlers.push(fn);
+                    return api;
+                },
+                toArray: () => docEsc.overlays.slice(),
+                last: () => ({ remove() { const top = docEsc.overlays[docEsc.overlays.length - 1]; if (top) top.remove(); } }),
+                remove: () => { (x as Ov).remove(); return api; }
+            };
+            return api;
+        };
+        const mcEsc = ui('theme/modal-chrome.js', { $: $esc, document: docEsc });
+        const createEsc = mcEsc.LM.ui.createModalOverlay as (id: string) => Ov;
+        const lower = createEsc('lm-lower');
+        const topPlain = createEsc('lm-top-plain');
+        docEsc.overlays = [lower, topPlain];
+        const lowerWhy: string[] = [];
+        lower._lmCloseCallback = (w) => { lowerWhy.push(w); lower.remove(); };
+        escHandlers.forEach((fn) => fn({ which: 27, key: 'Escape' }));
+        check('modal Escape fallback (no LMWinStack): closes only topmost overlay without skipping to underlying modal (' + JSON.stringify({ topRemoved: topPlain.removed, lowerRemoved: lower.removed, lowerWhy }) + ')',
+            topPlain.removed && !lower.removed && lowerWhy.length === 0);
     }
 }
 

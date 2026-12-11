@@ -2104,7 +2104,7 @@
             }
             if (inFlightProto)
                 return;
-            var t0 = performance.now(), toasts = hushToasts();
+            var t0 = performance.now(), toasts = hushToasts(), refusedAt = -1;
             try {
                 while (P.pos < job.target) {
                     if (P.ff !== job || !active())
@@ -2115,8 +2115,8 @@
                     if (P.ff !== job)
                         return;
                     if (res === 'refused') {
-                        abortRefusedPacket(at);
-                        return;
+                        refusedAt = at;
+                        break;
                     }
                     if (res !== 'sync') {
                         window._lmReplayHoldUntil = performance.now() + HOLD_MS;
@@ -2147,6 +2147,10 @@
             finally {
                 if (toasts)
                     window.toastr = toasts;
+            }
+            if (refusedAt >= 0) {
+                abortRefusedPacket(refusedAt);
+                return;
             }
             if (P.ff !== job)
                 return;

@@ -1706,6 +1706,27 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             check('replay bar: a click while a seek runs lands on the packet clicked', mid && e.st().pos === 20 && !e.st().seeking && e.l.playingReplayRecord === 20);
         }
         {
+            /* Synchronous packet refusal during seekTo restores window.toastr before emitting the warning toast */
+            const e = driverEnv();
+            const k = e.add('wss://r-refuse.example/1', big);
+            const warnMsgs = [];
+            e.g.toastr = { success() { }, info() { }, warning(s) { warnMsgs.push(String(s)); }, error() { }, clear() { }, options: {} };
+            e.start(k, 0, false);
+            let count = 0;
+            const origMsg = e.l.handleMessage;
+            e.l.handleMessage = function (ev) {
+                count++;
+                if (count === 4) {
+                    e.l._lmProtoEpoch = (e.l._lmProtoEpoch || 0) + 1;
+                    return;
+                }
+                return origMsg.call(this, ev);
+            };
+            e.RS.command('seekTo', 15);
+            e.advance(200);
+            check('replay seekTo: synchronous packet refusal still shows warning toast after toasts are un-hushed (' + JSON.stringify(warnMsgs) + ')', warnMsgs.length >= 1 && !e.st().seeking);
+        }
+        {
             /* R2: Sigmally and Senpa are not recorded (onMessage reads them, not handleMessage): no slot, and
              * nothing of that game goes to the recording before; other servers get theirs */
             const e = driverEnv();

@@ -57,7 +57,11 @@
      */
     function makeHudBgSetter(inputSel, storageKey, targetSel, globalVar, opts) {
         return function () {
-            var val = $(inputSel).val();
+            var $in = $(inputSel);
+            if (!$in.length)
+                return;
+            var raw = $in.val();
+            var val = raw != null ? String(raw) : '';
             window.lmWinSet(globalVar, val);
             /* a full or blocked storage throws: the value still applies for this session */
             window.lmUtil.lsSet(storageKey, val);
@@ -80,7 +84,11 @@
      */
     function makeHudTextSetter(inputSel, storageKey, targetSel, globalVar) {
         return function () {
-            var val = $(inputSel).val();
+            var $in = $(inputSel);
+            if (!$in.length)
+                return;
+            var raw = $in.val();
+            var val = raw != null ? String(raw) : '';
             window.lmWinSet(globalVar, val);
             /* a full or blocked storage throws: the value still applies for this session */
             window.lmUtil.lsSet(storageKey, val);
