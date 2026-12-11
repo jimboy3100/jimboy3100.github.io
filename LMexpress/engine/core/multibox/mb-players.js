@@ -1075,6 +1075,22 @@ window.lmMbTokenSlot = lmMbTokenSlot;
      * auto-respawn on this socket and life in the last 15 s, _lmP1Play: noteP1Play). The roster's
      * choice does not ask this: it recovers an offline unit too. Reads only; cold path (a switch key press).
      * @param {LmConnection | LmMbUnit | null | undefined} p @returns {boolean} */
+    function p1PlayInFlight(now) {
+        var lm = window.legendmod;
+        if (!lm || lm.play || lm._lmRemoved || lm.isSpectateEnabled || lm._isWorldSpectating)
+            return false;
+        if (lm._lmConnState !== 'practice' && !sockOpen(lm))
+            return false;
+        var app = window.application, q = app ? app._lmQuickReq : null;
+        if (app && q && q.target === lm && (typeof app._lmQuickValid !== 'function' || app._lmQuickValid(q)))
+            return true;
+        var m = reg._lmP1Play;
+        var refused = lm._lmLastSpawnDispatch && lm._lmLastSpawnDispatch.kind === 'refused' && lm._lmLastSpawnDispatch.reason !== 'alive';
+        now = now || Date.now();
+        /* a Play stamped before a wall clock set back (a negative age) holds nothing back: it did until the clock caught up */
+        var playAge = m ? now - m.at : -1;
+        return !!(m && !refused && m.socket === lm.socket && m.gen === (+(lm._connectSeq || 0) || 0) && m.life === (+lm._lmLife || 0) && playAge >= 0 && playAge < 15000);
+    }
     function switchRecoverable(p) {
         if (!p || lmMbAlive(p))
             return false;
@@ -1084,14 +1100,7 @@ window.lmMbTokenSlot = lmMbTokenSlot;
                 return false;
             if (typeof p._lmSpawnReady === 'function' && !p._lmSpawnReady())
                 return false;
-            var app = window.application, q = app ? app._lmQuickReq : null;
-            if (app && q && q.target === p && (typeof app._lmQuickValid !== 'function' || app._lmQuickValid(q)))
-                return false;
-            var m = reg._lmP1Play;
-            var refused = lm._lmLastSpawnDispatch && lm._lmLastSpawnDispatch.kind === 'refused' && lm._lmLastSpawnDispatch.reason !== 'alive';
-            /* a Play stamped before a wall clock set back (a negative age) holds nothing back: it did until the clock caught up */
-            var playAge = m ? Date.now() - m.at : -1;
-            return !(m && !refused && m.socket === p.socket && m.gen === (+(p._connectSeq || 0) || 0) && m.life === (+p._lmLife || 0) && playAge >= 0 && playAge < 15000);
+            return !p1PlayInFlight();
         }
         if (p.player !== true || !lmMbUnitValid(p))
             return false;
@@ -1115,22 +1124,43 @@ window.lmMbTokenSlot = lmMbTokenSlot;
         if (lm)
             reg._lmP1Play = { socket: lm.socket || null, gen: +(lm._connectSeq || 0) || 0, life: +lm._lmLife || 0, at: Date.now() };
     }
-    /** Pending focus choice for dead P1 while a living multibox survivor keeps control (#186 MB-R01). */
+    /** Pending focus choice for dead P1 while a living multibox survivor keeps control (#186 MB-R01 / R10). */
     function noteP1Focus() {
         var lm = window.legendmod;
-        if (lm)
-            reg._lmP1Focus = { gen: +(lm._connectSeq || 0) || 0, life: +lm._lmLife || 0, at: Date.now() };
+        if (!lm)
+            return;
+        var life = +lm._lmLife || 0;
+        reg._lmP1Focus = {
+            socket: lm.socket || null,
+            gen: +(lm._connectSeq || 0) || 0,
+            life: life,
+            nextLife: life + 1,
+            selSeq: reg.selectCount || 0,
+            at: Date.now()
+        };
     }
     function clearP1Focus() {
         reg._lmP1Focus = null;
     }
     function p1Pending(now) {
         var f = reg._lmP1Focus, lm = window.legendmod;
-        if (!f || !lm || lm.play)
+        if (!f || !lm || lm.play || lm._lmRemoved || lm.isSpectateEnabled || lm._isWorldSpectating) {
+            if (f && (!lm || lm._lmRemoved || lm.isSpectateEnabled || lm._isWorldSpectating))
+                reg._lmP1Focus = null;
             return false;
+        }
+        var sess = typeof window.lmSessionType === 'function' ? window.lmSessionType() : '';
+        if (sess === 'practice' || sess === 'replay') {
+            reg._lmP1Focus = null;
+            return false;
+        }
+        var refused = lm._lmLastSpawnDispatch && lm._lmLastSpawnDispatch.kind === 'refused' && lm._lmLastSpawnDispatch.reason !== 'alive';
         now = now || Date.now();
         var age = now - f.at;
-        if (age < 0 || age >= 25000 || f.gen !== (+(lm._connectSeq || 0) || 0) || f.life !== (+lm._lmLife || 0)) {
+        if (refused || age < 0 || age >= 25000 ||
+            f.socket !== (lm.socket || null) ||
+            f.gen !== (+(lm._connectSeq || 0) || 0) ||
+            f.life !== (+lm._lmLife || 0)) {
             reg._lmP1Focus = null;
             return false;
         }
@@ -1140,12 +1170,35 @@ window.lmMbTokenSlot = lmMbTokenSlot;
         var f = reg._lmP1Focus, lm = window.legendmod;
         if (!f)
             return false;
-        reg._lmP1Focus = null;
-        if (!lm || (!lm.play && !force))
-            return false;
+        var refused = lm && lm._lmLastSpawnDispatch && lm._lmLastSpawnDispatch.kind === 'refused' && lm._lmLastSpawnDispatch.reason !== 'alive';
         var age = Date.now() - f.at;
-        if (age < 0 || age >= 25000 || f.gen !== (+(lm._connectSeq || 0) || 0))
+        if (!lm || lm._lmRemoved || refused || age < 0 || age >= 25000 ||
+            f.socket !== (lm.socket || null) ||
+            f.gen !== (+(lm._connectSeq || 0) || 0)) {
+            reg._lmP1Focus = null;
             return false;
+        }
+        var sess = typeof window.lmSessionType === 'function' ? window.lmSessionType() : '';
+        if (sess === 'practice' || sess === 'replay') {
+            reg._lmP1Focus = null;
+            return false;
+        }
+        var curLife = +lm._lmLife || 0;
+        if (!force) {
+            if (!lm.play) {
+                if (curLife !== f.life)
+                    reg._lmP1Focus = null;
+                return false;
+            }
+            if (curLife !== f.nextLife) {
+                reg._lmP1Focus = null;
+                return false;
+            }
+            if (!lm.playerCells || !lm.playerCells.length) {
+                return false;
+            }
+        }
+        reg._lmP1Focus = null;
         return selectPlayer(null, 'chosen');
     }
     /** The one selection operation. target: a slot id (1 = P1, 2-6), a player object (a unit or
@@ -1183,6 +1236,9 @@ window.lmMbTokenSlot = lmMbTokenSlot;
         if (why !== 'chosen') {
             reg.selectWhy = why;
             reg.selectCount++;
+        }
+        if (why === 'switch' || why === 'stop' || why === 'session' || why === 'practice') {
+            clearP1Focus();
         }
         if (USER_WHY[why] === true) {
             var app = window.application;
@@ -1265,6 +1321,7 @@ window.lmMbTokenSlot = lmMbTokenSlot;
     reg.selectWhy = reg.selectWhy || '';
     reg.selectCount = reg.selectCount || 0;
     reg.selectPlayer = selectPlayer;
+    reg.p1PlayInFlight = p1PlayInFlight;
     reg.switchRecoverable = switchRecoverable;
     reg.noteP1Play = noteP1Play;
     reg.noteP1Focus = noteP1Focus;

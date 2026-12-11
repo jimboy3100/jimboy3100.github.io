@@ -156,7 +156,8 @@
             dir = dir < 0 ? -1 : 1;
             var reg = lmMbPlayers, units = lmMbUnits().filter(function (u) { return lmMbUnitValid(u); });
             var n = 1 + units.length, cur = 0, i, k, p, pend = lmMbPendingUnit(), dead = -1, alive = -1;
-            var at = pend ? +pend.number : +(window.multiboxPlayerEnabled) || 0;
+            var p1Pend = !pend && typeof reg.p1Pending === 'function' && reg.p1Pending();
+            var at = pend ? +pend.number : p1Pend ? 0 : +(window.multiboxPlayerEnabled) || 0;
             if (n < 2)
                 return false;
             if (at) {
@@ -259,19 +260,25 @@
             if (!sp) {
                 var keepAlive = !selectOnly && !legendmod.play && pf && lmMbAlive(pf);
                 if (keepAlive) {
-                    /* #186 MB-R01: keep controlling the living survivor until P1 actually spawns and is ready for input. */
+                    /* #186 MB-R01 / R08 / R10: keep controlling the living survivor until P1 actually spawns and has own cells,
+                     * and reuse any in-flight Play request instead of dispatching duplicate respawns. */
+                    var inFlight = typeof lmMbPlayers.p1PlayInFlight === 'function' && lmMbPlayers.p1PlayInFlight();
                     if (typeof lmMbChoicesEnd === 'function')
                         lmMbChoicesEnd();
                     if (typeof lmMbPlayers.noteP1Focus === 'function')
                         lmMbPlayers.noteP1Focus();
-                    if (selOrigin)
-                        lmMbPlayers.noteP1Play();
-                    this._lmBackgroundPlayDispatch = true;
-                    try {
-                        play();
-                    }
-                    finally {
-                        this._lmBackgroundPlayDispatch = false;
+                    if (!inFlight) {
+                        if (selOrigin)
+                            lmMbPlayers.noteP1Play();
+                        this._lmBackgroundPlayDispatch = true;
+                        this._lmManualPlayDispatch = true;
+                        try {
+                            play();
+                        }
+                        finally {
+                            this._lmManualPlayDispatch = false;
+                            this._lmBackgroundPlayDispatch = false;
+                        }
                     }
                     return true;
                 }
@@ -285,10 +292,19 @@
                     return true;
                 /* a listener of the swap that chose another player meanwhile keeps its choice */
                 if (!legendmod.play && !window.multiboxPlayerEnabled) {
-                    /* #118: this Play, on this socket and life: the switch keys press no second one for it */
-                    if (selOrigin)
-                        lmMbPlayers.noteP1Play();
-                    play();
+                    var inFlightSolo = typeof lmMbPlayers.p1PlayInFlight === 'function' && lmMbPlayers.p1PlayInFlight();
+                    if (!inFlightSolo) {
+                        /* #118 / #186 R08: this Play, on this socket and life: repeated selections press no second one */
+                        if (selOrigin)
+                            lmMbPlayers.noteP1Play();
+                        this._lmManualPlayDispatch = true;
+                        try {
+                            play();
+                        }
+                        finally {
+                            this._lmManualPlayDispatch = false;
+                        }
+                    }
                 }
                 return true;
             }

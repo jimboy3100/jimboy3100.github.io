@@ -8,6 +8,27 @@
     var application = window.application;
     window._lmMergeDescriptors(LM, {
         /** @param {LmSessionStats | null | undefined} u */
+        _lmEmitGameStats(u) {
+            if (!u || window._lmReplayQuiet || (typeof window !== 'undefined' && window.legendmod && window.legendmod !== this))
+                return false;
+            var _lmStSeq = +(this._connectSeq || 0) || 0, _lmStLife = +this._lmLife || 0;
+            var _lmStSeen = this._lmGameStatsSeen && this._lmGameStatsSeen.seq === _lmStSeq && this._lmGameStatsSeen.life === _lmStLife;
+            if (_lmStSeen)
+                return false;
+            this._lmGameStatsSeen = { seq: _lmStSeq, life: _lmStLife };
+            if (typeof window !== 'undefined' && window.LMEvents && window.LMEvents._has('gameStats')) {
+                window.LMEvents.emit('gameStats', {
+                    time: Date.now(),
+                    playersEaten: ~~(u.playersEaten),
+                    topPosition: ~~(u.topPosition),
+                    highestMass: ~~(u.highestMass),
+                    finalMass: ~~(u.finalMass),
+                    secondsAlive: ~~(u.timeTotal || u.longestTimeAlive)
+                });
+            }
+            return true;
+        },
+        /** @param {LmSessionStats | null | undefined} u */
         showSessionStats(u) {
             /* no Game Over card for a death Replay Studio handles again to rebuild (lmReplayChatCut) */
             if (!u || window._lmReplayQuiet || (typeof window !== 'undefined' && window.legendmod && window.legendmod !== this))
@@ -30,7 +51,7 @@
                         (typeof lmDeathScope !== 'function' || lmDeathScope(0) === 'all');
                 };
                 var isCurrent = function () {
-                    return sameSession() && !!card && !!card.parentNode &&
+                    return sameSession() && conn._lmLife === creationLife && !!card && !!card.parentNode &&
                         document.getElementById('lm-gameover-modal') === card;
                 };
                 function invalidate() {
@@ -133,22 +154,16 @@
                 return control;
             }
             var goSelf = this;
+            if (typeof goSelf._lmEmitGameStats === 'function')
+                goSelf._lmEmitGameStats(u);
             var previous = goSelf._lmGameOverCard;
+            if (previous && typeof previous.isCurrent === 'function' && previous.isCurrent()) {
+                return;
+            }
             if (previous)
                 previous.retire();
             var goControl = lmMakeGameOverCard(goSelf);
             goSelf._lmGameOverCard = goControl;
-            var _lmStSeq = +(goSelf._connectSeq || 0) || 0, _lmStLife = +goSelf._lmLife || 0;
-            var _lmStSeen = goSelf._lmGameStatsSeen && goSelf._lmGameStatsSeen.seq === _lmStSeq && goSelf._lmGameStatsSeen.life === _lmStLife;
-            if (!_lmStSeen) {
-                goSelf._lmGameStatsSeen = { seq: _lmStSeq, life: _lmStLife };
-                if (window.LMEvents._has('gameStats')) {
-                    window.LMEvents.emit('gameStats', {
-                        time: Date.now(), playersEaten: ~~(u.playersEaten), topPosition: ~~(u.topPosition), highestMass: ~~(u.highestMass),
-                        finalMass: ~~(u.finalMass), secondsAlive: ~~(u.timeTotal || u.longestTimeAlive)
-                    });
-                }
-            }
             if (!goControl.canBuild()) {
                 goControl.retire();
                 return;

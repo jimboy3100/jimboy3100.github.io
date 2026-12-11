@@ -12661,6 +12661,137 @@ pending.push((async () => {
             !effOff && guestHoldWhenGlobalOff && !initSpawnWhenGlobalOff && effSolo,
             JSON.stringify({ effOff, guestHoldWhenGlobalOff, initSpawnWhenGlobalOff, effSolo }));
     }
+
+    /* #186 R07: ws-spawn 1800ms retry rechecks lmEffectiveAutoRespawn on auto retries while preserving manual retries */
+    {
+        const spawnSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/ws-spawn.js'), 'utf8');
+        const spawnSyms = sourceAst.symbols(spawnSrc, 'ws-spawn.js');
+        const readyFn = spawnSyms.members('_lmSpawnReady');
+        const nickFn = spawnSyms.members('sendNick');
+        const timers07: Array<{ fn: () => void; ms: number }> = [];
+        const units07: Array<Record<string, unknown>> = [{ player: true, active: true }];
+        const ms07 = { autoResp: true, mbAutoRespawn: true };
+        const ctx07: Record<string, unknown> = {
+            console: { log() { }, warn() { }, error() { } }, TextEncoder, ArrayBuffer, DataView, Uint8Array, Date, Math, Object, Array, Number, String, Boolean,
+            setTimeout: (fn: () => void, ms: number) => { timers07.push({ fn, ms }); return timers07.length; },
+            clearTimeout() { },
+            LM: { integrity: true }, cookieCaptchaOK: false,
+            defaultmapsettings: ms07,
+            lmMbUnits: () => units07,
+            lmMbAlive: () => false,
+            lmMbFocused: () => null,
+            lmMbChoicesEnd() { },
+            lmSetMbUnit() { },
+            multiboxPlayerEnabled: null,
+            lmEffectiveAutoRespawn: () => ms07.autoResp === true && (!units07.length || ms07.mbAutoRespawn === true),
+            lmSessionType: () => '',
+            _isExpandingLandClient: () => false,
+            _isElTokenHost: () => false,
+            application: { _lmAutoRespDispatch: false, _lmBackgroundPlayDispatch: false, _lmManualPlayDispatch: false }
+        };
+        ctx07.window = ctx07;
+        vm.createContext(ctx07);
+        vm.runInContext(
+            'var ogario = window.ogario = window.legendmod = { play: false, _lmLife: 1, _connectSeq: 1, _lmConnState: "live", connectionOpened: true, connectionIntegrity: true, clientKey: 7, serverType: "official", socket: { readyState: 1, OPEN: 1 }, _lmConnIs: function (s) { return this._lmConnState === s; }, isSocketOpen: function () { return true; }, createView: function (n) { return new DataView(new ArrayBuffer(n)); }, sendMessage: function (v) { this._sent.push(v); return true; }, flushCellsData: function () {}, ' +
+            readyFn + ',\n' + nickFn + ' }; legendmod._sent = [];',
+            ctx07
+        );
+        const lm07 = ctx07.legendmod as { sendNick(n: string): boolean; _sent: unknown[]; _lmSpawnAutoRetry?: boolean };
+        const app07 = ctx07.application as { _lmAutoRespDispatch: boolean; _lmBackgroundPlayDispatch: boolean; _lmManualPlayDispatch: boolean };
+
+        /* Auto respawn cancelled after settings toggle OFF before 1800ms retry fires */
+        app07._lmAutoRespDispatch = true;
+        lm07.sendNick('AutoNick');
+        app07._lmAutoRespDispatch = false;
+        const autoArmed = lm07._lmSpawnAutoRetry === true && lm07._sent.length === 1 && timers07.length === 1;
+        ms07.autoResp = false;
+        timers07[0]!.fn();
+        const autoCancelledCount = lm07._sent.length;
+
+        /* Manual spawn still retries at 1800ms even when autoResp=false */
+        timers07.length = 0; lm07._sent.length = 0;
+        lm07.sendNick('ManualNick');
+        const manualFlagOff = lm07._lmSpawnAutoRetry === false;
+        timers07[0]!.fn();
+        const manualRetriedCount = lm07._sent.length;
+
+        /* Manual background P1 spawn (_lmManualPlayDispatch) still retries at 1800ms when autoResp=false */
+        timers07.length = 0; lm07._sent.length = 0;
+        app07._lmBackgroundPlayDispatch = true; app07._lmManualPlayDispatch = true;
+        lm07.sendNick('ManualBgNick');
+        app07._lmBackgroundPlayDispatch = false; app07._lmManualPlayDispatch = false;
+        timers07[0]!.fn();
+        const manualBgRetriedCount = lm07._sent.length;
+
+        check('#186 R07: ws-spawn 1800ms auto retry respects autoResp toggle while preserving manual and multibox manual retries',
+            autoArmed && autoCancelledCount === 1 && manualFlagOff && manualRetriedCount === 2 && manualBgRetriedCount === 2,
+            JSON.stringify({ autoArmed, autoCancelledCount, manualFlagOff, manualRetriedCount, manualBgRetriedCount }));
+    }
+
+    /* #186 R09: proto-arena + match-results emit gameStats even when P2 spawn cancels EL timer or packet arrives before last cell removal */
+    {
+        const mrSrc09 = fs.readFileSync(path.join(root, 'LMexpress/engine/core/ui/match-results.js'), 'utf8');
+        const prSrc09 = fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/proto-arena.js'), 'utf8');
+        const uoSrc09 = fs.readFileSync(path.join(root, 'LMexpress/engine/spect/unit-own.js'), 'utf8');
+        const goMethod09 = sourceAst.symbols(prSrc09, 'proto-arena.js').members('_lmProtoGameOver');
+        const emitted09: Array<Record<string, unknown>> = [];
+        const timers09: Array<{ id: number; fn: () => void; cleared: boolean }> = [];
+        let tid09 = 1, modalShows09 = 0;
+        const conn09: Record<string, unknown> = {
+            _connectSeq: 3, _lmLife: 1, socket: { id: 1 }, play: false,
+            _lmWorldReset() { }, updateProducts() { }, displayStats() { }
+        };
+        const ctx09: Record<string, unknown> = {
+            console: { log() { }, warn() { }, error() { } }, Date: { now: () => 5000 }, Math, Number, Array, Object, String, Boolean,
+            setTimeout: (fn: () => void) => { const entry = { id: tid09++, fn, cleared: false }; timers09.push(entry); return entry.id; },
+            clearTimeout: (id: number) => { const t = timers09.find((x) => x.id === id); if (t) t.cleared = true; },
+            $: () => ({ stop: () => ({ show() { modalShows09++; } }) }),
+            defaultmapsettings: { gameOverStats: true, autoResp: false },
+            lmDeathScope: () => 'all',
+            lmMbDeathMenuDue: () => true,
+            _isExpandingLandClient: () => true,
+            _rememberExpandingLandPlayerVisual() { }, _startExpandingLandDeathVisual() { },
+            lmClearElDeathEffects() { },
+            LMEvents: { _has: () => true, emit: (ev: string, d: Record<string, unknown>) => { if (ev === 'gameStats') emitted09.push(d); } },
+            lmT: (k: string) => k, lmThemeEffective: () => ({}),
+            profiles: [], lmUnitProfileIdx: () => 0,
+            _lmMergeDescriptors: (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d)),
+            document: { createElement: () => ({ innerHTML: '', firstChild: {}, querySelector: () => null, addEventListener() { }, remove() { } }), getElementById: () => null, body: { appendChild() { } } },
+            _elDeathUiLockedUntil: 7000,
+            Spect: function () { }, spects: [],
+            lmMbPlayers: { ST: { ALIVE: 'alive' }, unitCan: () => true, setMainHeld() { } },
+            lmSpectIdx: () => ({ push() { } }), lmCellIndex: { push() { } },
+            loadMultiCellSkin() { }, lmTimeAlive() { }, lmMbPlayerEvent() { }, lmSetMbUnit() { },
+            application: { _lmMmView: { at: 50 }, showMenu() { } },
+            legendmod: conn09
+        };
+        ctx09.window = ctx09;
+        vm.createContext(ctx09);
+        vm.runInContext(mrSrc09, ctx09);
+        vm.runInContext('Object.assign(legendmod, {' + goMethod09 + '});', ctx09);
+        vm.runInContext(uoSrc09, ctx09);
+
+        /* Case A: EL cinematic timer queued, then cancelled when P2 adopts its own cell */
+        (conn09 as { _lmProtoGameOver(u: unknown, f: boolean, a: boolean): void })._lmProtoGameOver({ gameSessionStats: { highestMass: 420, finalMass: 420, timeTotal: 30 } }, false, true);
+        const timerQueued = timers09.length === 1 && emitted09.length === 1 && emitted09[0]!.finalMass === 420;
+        const p2Unit: Record<string, unknown> = {
+            number: 1, connectionGeneration: 1, active: false, _lmLife: 0, _lmOwnCells: [], player: true,
+            _lmOwnsId: () => true, getOwnPlayerCells: () => [],
+            _lmClearElStartupTimer() { }, _lmUnitSync() { }, sendCursor() { }, _lmSyncOwnOrder() { }
+        };
+        (ctx09.Spect as { prototype: { _lmAdoptOwn(c: unknown): boolean } }).prototype._lmAdoptOwn.call(p2Unit, { id: 303, spectator: 1, _lmGen: 1, targetNick: '', skin: '' });
+        const timerCancelledCleanly = timers09[0]!.cleared === true && ctx09._elGameOverStatsTimer === null && modalShows09 === 0;
+
+        /* Case B: Early packet 62 while legendmod.play is still true (before final opcode-16 remove) */
+        conn09._lmLife = 2; conn09._lmGameStatsSeen = null; conn09.play = true;
+        ctx09._isExpandingLandClient = () => false;
+        (conn09 as { _lmProtoGameOver(u: unknown, f: boolean, a: boolean): void })._lmProtoGameOver({ gameSessionStats: { highestMass: 777, finalMass: 777, timeTotal: 60 } }, false, true);
+        const earlyPacketEmitted = emitted09.length === 2 && emitted09[1]!.finalMass === 777;
+
+        check('#186 R09: gameStats emits even when secondary spawn cancels EL stats timer or packet 62 beats last cell removal',
+            timerQueued && timerCancelledCleanly && earlyPacketEmitted,
+            JSON.stringify({ timerQueued, timerCancelledCleanly, earlyPacketEmitted, emittedCount: emitted09.length, modalShows09 }));
+    }
 })();
 
 testHelpers.finishPromise(

@@ -251,6 +251,12 @@
              * guaranteed delayed presentation.
              */
             if (!fromPrevLife &&
+                u.gameSessionStats &&
+                typeof this._lmEmitGameStats === 'function') {
+                /* #186 R09: emit gameStats immediately on authoritative receipt, independent of partial/EL modal gating or early play=true timing. */
+                this._lmEmitGameStats(u.gameSessionStats);
+            }
+            if (!fromPrevLife &&
                 (defaultmapsettings
                     .gameOverStats ||
                     window
@@ -266,7 +272,7 @@
                 var _lmPartialScope = (typeof lmDeathScope === 'function' && lmDeathScope(0) === 'unit') ||
                     (typeof legendmod !== 'undefined' && legendmod && legendmod._lmPartialDeathLife !== undefined && legendmod._lmPartialDeathLife === (+legendmod._lmLife || 0));
                 if (_lmPartialScope) {
-                    if (!legendmod || !legendmod.play)
+                    if (typeof this._lmEmitGameStats !== 'function' && (!legendmod || !legendmod.play))
                         this.showSessionStats(_gameOverStatsData);
                     return;
                 }
@@ -348,7 +354,7 @@
                         var _lmDelayedPartial = (typeof lmDeathScope === 'function' && lmDeathScope(0) === 'unit') ||
                             (conn._lmPartialDeathLife !== undefined && conn._lmPartialDeathLife === (+conn._lmLife || 0));
                         if (conn.play || _lmDelayedPartial || (!defaultmapsettings.gameOverStats && !forced)) {
-                            if (!conn.play && _lmDelayedPartial)
+                            if (typeof conn._lmEmitGameStats !== 'function' && !conn.play && _lmDelayedPartial)
                                 conn.showSessionStats(data);
                             return;
                         }

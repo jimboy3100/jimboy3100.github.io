@@ -274,6 +274,8 @@ interface Window {
     decodeMobileData: (data: Uint8Array) => LmProtoEnvelope;
     /* Native iOS WKWebView / Android WebView haptic + power telemetry bridge */
     lmxNative?: LmNativeBridge;
+    /* Installed only by touch-only browser controls. */
+    _lmMobileBrowserFeedback?: (kind: 'virus' | 'kill' | 'tactical', type?: number, x?: number, y?: number) => void;
     __lmxDeviceState?: LmDeviceState;
     __lmxOnDeviceState?: (state: LmDeviceState) => void;
 }

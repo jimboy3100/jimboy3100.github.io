@@ -22,7 +22,7 @@
         sendPosition(cell, target2, specialcommand, periodic, forAction) {
             /* _lmKeep: this send is a movement of the controlled main player, its offset is what
              * "Keep moving" runs on by once it is inactive (distX/Y) */
-            var cursorX, cursorY, _lmKeep = false, _lmCommitAim = false, _lmAimAttempt = 0;
+            var cursorX, cursorY, _lmKeep = false, _lmBlurHold = false, _lmCommitAim = false, _lmAimAttempt = 0;
             var _lmAimSock = this.socket, _lmAimGen = this._connectSeq || 0, _lmAimLife = this._lmLife || 0, _lmAimKey = this.protocolKey, _lmAimFocus = window.lmMbPlayers ? +window.lmMbPlayers.focusSeq || 0 : 0;
             /* inactive while the focus is on a unit (lmMbFocused: a focus left on a unit gone is
              * moved on first, so it is never a number this player and the roster disagree on) */
@@ -154,45 +154,56 @@
                         return forAction ? heldAim(this) : false;
                     }
                     if (!window.autoPlay) {
-                        if (this.play && !this.pause && window.application && window.application._lmWindowBlur) {
-                            return forAction ? heldAim(this) : false;
-                        }
-                        cursorX = window.legendmod.vector[window.legendmod.vnr][0] ? this.translateX(this.cursorX) : this.cursorX; //Sonia3
-                        cursorY = window.legendmod.vector[window.legendmod.vnr][1] ? this.translateY(this.cursorY) : this.cursorY; //Sonia3
-                        /* a free spectate follow (leaderboard / clicked player) wins over teammate targeting */
-                        var _lmSpFol = !this.play && this.isFreeSpectate && (this._lmSpecLb != null || !!this._lmSpecCell);
-                        /* Spectator director (LMexpress/modules/director.js): the point its camera looks at, local
-                         * coordinates like the follows below; null while it leaves the camera alone (always while
-                         * playing, and while one of the follows below runs) */
-                        var _lmDirP = !this.play && this.isFreeSpectate && this === window.legendmod && window.LMDirector && window.LMDirector.enabled ? window.LMDirector.camPoint(this) : null;
-                        if (_lmDirP) {
-                            cursorX = window.legendmod.vector[window.legendmod.vnr][0] ? this.translateX(_lmDirP.x) : _lmDirP.x;
-                            cursorY = window.legendmod.vector[window.legendmod.vnr][1] ? this.translateY(_lmDirP.y) : _lmDirP.y;
-                        }
-                        else if (!this.play && this.targeting && !_lmSpFol || this.pause) {
-                            /* targetX/Y are local (rotated) coordinates: translate like the cursor. */
-                            cursorX = window.legendmod.vector[window.legendmod.vnr][0] ? this.translateX(this.targetX) : this.targetX;
-                            cursorY = window.legendmod.vector[window.legendmod.vnr][1] ? this.translateY(this.targetY) : this.targetY;
-                        }
-                        /* free spectate following a leaderboard player: ghost cells are local
-                         * (rotated) coordinates like targetX/Y, so translate the same way */
-                        else if (this._lmSpecLb != null) {
-                            /* the ghost of the followed row's player, or his last place (_lmSpecLbGhost) */
-                            var _lmSpG = this._lmSpecLbGhost();
-                            if (_lmSpG) {
-                                cursorX = window.legendmod.vector[window.legendmod.vnr][0] ? this.translateX(_lmSpG.x) : _lmSpG.x;
-                                cursorY = window.legendmod.vector[window.legendmod.vnr][1] ? this.translateY(_lmSpG.y) : _lmSpG.y;
+                        _lmBlurHold = !!(this.play && !this.pause && window.application && window.application._lmWindowBlur);
+                        if (_lmBlurHold) {
+                            /* #186 NO FOCUS (C): hold active P1 at its own stationary centre while unfocused without mutating keep-moving/target aim */
+                            var _lmHoldOp = typeof lmPlayerPoint === 'function' ? lmPlayerPoint(true, false, this._lmOwnPt || (this._lmOwnPt = { x: 0, y: 0, mass: 0 })) : null;
+                            var _lmHoldX = _lmHoldOp ? _lmHoldOp.x : (Number.isFinite(this.viewXTrue) ? this.viewXTrue : this.playerX);
+                            var _lmHoldY = _lmHoldOp ? _lmHoldOp.y : (Number.isFinite(this.viewYTrue) ? this.viewYTrue : this.playerY);
+                            if (!Number.isFinite(_lmHoldX) || !Number.isFinite(_lmHoldY)) {
+                                return forAction ? heldAim(this) : false;
                             }
-                            else
-                                this._lmSpecLbCheck(); /* left free spectate, spawned or index gone: stop */
+                            cursorX = window.legendmod.vector[window.legendmod.vnr][0] ? this.translateX(_lmHoldX) : _lmHoldX;
+                            cursorY = window.legendmod.vector[window.legendmod.vnr][1] ? this.translateY(_lmHoldY) : _lmHoldY;
                         }
-                        /* free spectate following a clicked player: the mass-weighted
-                         * centre of its visible cells, local coordinates like the ghost cells above */
-                        else if (this._lmSpecCell) {
-                            var _lmSpC = this._lmSpecCellPos();
-                            if (_lmSpC) {
-                                cursorX = window.legendmod.vector[window.legendmod.vnr][0] ? this.translateX(_lmSpC.x) : _lmSpC.x;
-                                cursorY = window.legendmod.vector[window.legendmod.vnr][1] ? this.translateY(_lmSpC.y) : _lmSpC.y;
+                        else {
+                            cursorX = window.legendmod.vector[window.legendmod.vnr][0] ? this.translateX(this.cursorX) : this.cursorX; //Sonia3
+                            cursorY = window.legendmod.vector[window.legendmod.vnr][1] ? this.translateY(this.cursorY) : this.cursorY; //Sonia3
+                            /* a free spectate follow (leaderboard / clicked player) wins over teammate targeting */
+                            var _lmSpFol = !this.play && this.isFreeSpectate && (this._lmSpecLb != null || !!this._lmSpecCell);
+                            /* Spectator director (LMexpress/modules/director.js): the point its camera looks at, local
+                             * coordinates like the follows below; null while it leaves the camera alone (always while
+                             * playing, and while one of the follows below runs) */
+                            var _lmDirP = !this.play && this.isFreeSpectate && this === window.legendmod && window.LMDirector && window.LMDirector.enabled ? window.LMDirector.camPoint(this) : null;
+                            if (_lmDirP) {
+                                cursorX = window.legendmod.vector[window.legendmod.vnr][0] ? this.translateX(_lmDirP.x) : _lmDirP.x;
+                                cursorY = window.legendmod.vector[window.legendmod.vnr][1] ? this.translateY(_lmDirP.y) : _lmDirP.y;
+                            }
+                            else if (!this.play && this.targeting && !_lmSpFol || this.pause) {
+                                /* targetX/Y are local (rotated) coordinates: translate like the cursor. */
+                                cursorX = window.legendmod.vector[window.legendmod.vnr][0] ? this.translateX(this.targetX) : this.targetX;
+                                cursorY = window.legendmod.vector[window.legendmod.vnr][1] ? this.translateY(this.targetY) : this.targetY;
+                            }
+                            /* free spectate following a leaderboard player: ghost cells are local
+                             * (rotated) coordinates like targetX/Y, so translate the same way */
+                            else if (this._lmSpecLb != null) {
+                                /* the ghost of the followed row's player, or his last place (_lmSpecLbGhost) */
+                                var _lmSpG = this._lmSpecLbGhost();
+                                if (_lmSpG) {
+                                    cursorX = window.legendmod.vector[window.legendmod.vnr][0] ? this.translateX(_lmSpG.x) : _lmSpG.x;
+                                    cursorY = window.legendmod.vector[window.legendmod.vnr][1] ? this.translateY(_lmSpG.y) : _lmSpG.y;
+                                }
+                                else
+                                    this._lmSpecLbCheck(); /* left free spectate, spawned or index gone: stop */
+                            }
+                            /* free spectate following a clicked player: the mass-weighted
+                             * centre of its visible cells, local coordinates like the ghost cells above */
+                            else if (this._lmSpecCell) {
+                                var _lmSpC = this._lmSpecCellPos();
+                                if (_lmSpC) {
+                                    cursorX = window.legendmod.vector[window.legendmod.vnr][0] ? this.translateX(_lmSpC.x) : _lmSpC.x;
+                                    cursorY = window.legendmod.vector[window.legendmod.vnr][1] ? this.translateY(_lmSpC.y) : _lmSpC.y;
+                                }
                             }
                         }
                     }
@@ -223,10 +234,9 @@
                         }
                         //}
                     }
-                    /* Keep distX/distY in server space, matching cursorX/cursorY. Pause is a hold
-                     * of every player, not a direction: Keep moving goes on with the one from
-                     * before it (as the units, spect.js sendCursor). */
-                    _lmKeep = !this.pause;
+                    /* Keep distX/distY in server space, matching cursorX/cursorY. Pause and unfocused hold are holds
+                     * of the player, not a direction: Keep moving goes on with the one from before (#186). */
+                    _lmKeep = !this.pause && !_lmBlurHold;
                 }
                 /* The periodic timer now runs every 40 ms (the official client's rate). An unchanged
                  * cursor is skipped only if it went out less than 35 ms ago: with "< 40", timer
@@ -237,12 +247,9 @@
                     _lmCursorNow - (this._lmLastCursorAt || 0) < 35) {
                     return;
                 }
-                /* #125 NET-02: the inactive main player's hold, point or keep-moving target (_lmIdle): the
-                 * very same packet (the int32 target setInt32 writes, protocol key, connection and life of
-                 * the last one that went out) goes again only as a 1 s keepalive, as an inactive unit's
-                 * (spect sendPosition hold); a changed target goes at once. Not while the bots run: they
-                 * take the mouse from the end of this send. */
-                if (periodic && _lmIdle && this._lmLastCursorGen === (this._connectSeq || 0) && this._lmLastCursorLife === (this._lmLife || 0) &&
+                /* #125 NET-02 / #186 NO FOCUS: an inactive hold or unfocused stationary hold goes again only as a 1 s keepalive;
+                 * a changed target goes at once. Not while bots run. */
+                if (periodic && (_lmIdle || _lmBlurHold) && this._lmLastCursorGen === (this._connectSeq || 0) && this._lmLastCursorLife === (this._lmLife || 0) &&
                     this._lmLastCursorK === this.protocolKey && (Number(cursorX) | 0) === (Number(this._lmLastCursorX) | 0) &&
                     (Number(cursorY) | 0) === (Number(this._lmLastCursorY) | 0) && _lmCursorNow - (this._lmLastCursorAt || 0) < 1000 &&
                     !(window.userBots.startedBots && window.userBots.isAlive)) {

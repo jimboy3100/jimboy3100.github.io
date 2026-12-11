@@ -21,7 +21,7 @@
             var units = lmMbUnits(_lmMbList), cur = window.multiboxPlayerEnabled ? lmMultiboxControlledPlayer() : 1, h = '<div class="lm-mb-roster">', i, p, slot, st, mass;
             /* the player chosen that waits to take the control (application._lmMbFocus): marked apart
              * from the one controlled */
-            var pend = lmMbPendingUnit(), pendSlot = pend ? lmMbSlotOf(pend) : 0;
+            var pend = lmMbPendingUnit(), pendSlot = pend ? lmMbSlotOf(pend) : (typeof lmMbPlayers !== 'undefined' && lmMbPlayers && typeof lmMbPlayers.p1Pending === 'function' && lmMbPlayers.p1Pending() ? 1 : 0);
             for (i = -1; i < units.length; i++) {
                 p = i < 0 ? legendmod : units[i];
                 slot = lmMbSlotOf(p);

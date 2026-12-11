@@ -191,8 +191,8 @@ interface LmMbPlayersCore {
      * its auto-respawn, application.autoResp; written by noteP1Play): its socket, connection generation (_connectSeq), life
      * and time; switchRecoverable sends no second one for it within 15 s */
     _lmP1Play?: { socket: WebSocket | null; gen: number; life: number; at: number } | null;
-    /* #186 MB-R01: pending Tab/roster choice of dead P1 while a living unit keeps control until P1 spawns */
-    _lmP1Focus?: { gen: number; life: number; at: number } | null;
+    /* #186 MB-R01 / R10: pending Tab/roster choice of dead P1 while a living unit keeps control until P1 spawns */
+    _lmP1Focus?: { socket: WebSocket | null; gen: number; life: number; nextLife: number; selSeq: number; at: number } | null;
     /* ordered and revision made again from slots (attach / release / releaseAll) */
     _rebuild(): void;
     get(slot: number): LmConnection | LmMbUnit | null;
@@ -237,7 +237,8 @@ interface LmMbPlayers extends LmMbPlayersCore {
     switchRecoverable(p: LmConnection | LmMbUnit | null | undefined): boolean;
     /* the one writer of _lmP1Play: a Play of the dead P1 was pressed now (a user's choice, the menu's Play, its auto-respawn) */
     noteP1Play(): void;
-    /* #186 MB-R01: pending focus for P1 while a living multibox survivor keeps control until P1 spawns */
+    p1PlayInFlight(now?: number): boolean;
+    /* #186 MB-R01 / R10: pending focus for P1 while a living multibox survivor keeps control until P1 spawns */
     noteP1Focus(): void;
     clearP1Focus(): void;
     p1Pending(now?: number): boolean;

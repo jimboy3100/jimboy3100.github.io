@@ -52,6 +52,9 @@
                      * cursor (LMmobile.js lmIsEmulatedMouse); a real mouse and the joystick do */
                     if ((window.LM_TOUCH_CONTROLS || window.LM_IS_MOBILE) && (typeof window.lmIsEmulatedMouse === 'function' ? window.lmIsEmulatedMouse(event) : event.isTrusted))
                         return;
+                    /* #186 NO FOCUS (A): ignore canvas mousemove while the window lacks focus */
+                    if (window.application && window.application._lmWindowBlur)
+                        return;
                     LM.clientX =
                         event.clientX;
                     LM.clientY =

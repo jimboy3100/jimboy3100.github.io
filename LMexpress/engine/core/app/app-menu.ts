@@ -740,6 +740,10 @@
                         if (id === 'autoResp') this.setAutoResp();
                         if (!(typeof lmEffectiveAutoRespawn === 'function' ? lmEffectiveAutoRespawn() :
                             (defaultmapsettings.autoResp === true && defaultmapsettings.mbAutoRespawn === true))) {
+                            if (window.legendmod && legendmod._lmSpawnAutoRetry) {
+                                legendmod._lmSpawnRetrySeq = (legendmod._lmSpawnRetrySeq || 0) + 1;
+                                legendmod._lmSpawnAutoRetry = false;
+                            }
                             var _lmAuUnits = typeof lmMbUnits === 'function' ? lmMbUnits() : null;
                             for (var _lmAuI = 0; _lmAuUnits && _lmAuI < _lmAuUnits.length; _lmAuI++) {
                                 var _lmAuU = _lmAuUnits[_lmAuI];

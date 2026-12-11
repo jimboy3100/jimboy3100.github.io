@@ -964,7 +964,10 @@
             lm.Waves[lm.Waves.length - 1]._lmTeam = 1;
             st.shown++;
             /* typed pings (5..11): also a short-lived label and minimap marker */
-            if (this.lmPingLabel(type)) this.addLmPing(x, y, type, color);
+            if (this.lmPingLabel(type)) {
+                this.addLmPing(x, y, type, color);
+                if (window._lmMobileBrowserFeedback) window._lmMobileBrowserFeedback('tactical', type, x, y);
+            }
         },
         /* Typed team pings: fixed labels and tactical colors chosen by type (network text is never shown) */
         lmPingLabel(type) {

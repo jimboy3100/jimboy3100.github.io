@@ -2070,6 +2070,7 @@ class Spect {
         let eatEventsLength = view.readUInt16LE(offset);
         offset += 2;
         let mtPop = false; /* an own cell ate a virus (MergeTimerController: a pop, not a split) */
+        let mobileKill = false;
         /* the game mode and server kind, the same for every record of the packet (read once):
          * Teams keeps the server colours, Teams / Party take no nick colour (see FOR COLOR below);
          * split pieces come nameless on private servers and Expanding Land */
@@ -2097,6 +2098,11 @@ class Spect {
                 mtPop = true;
                 if (this.player) this._lmSndVirusPopAt = Date.now();
             }
+            if (!mobileKill && window._lmMobileBrowserFeedback && this.player && victimCell && eaterCell &&
+                eaterCell._lmOwner === this && !victimCell.isFood && !victimCell.isEjected &&
+                !victimCell.isVirus && !victimCell._lmOwner && !victimCell.isPlayerCell &&
+                !victimCell.isPlayerCellMulti && !victimCell._lmOwnProxy &&
+                !victimCell._lmMbTwin?.isPlayerCell && !victimCell._lmMbTwin?.isPlayerCellMulti) mobileKill = true;
             /* an own cell eaten leaves this unit's index, playerCellsMulti and playerCellIDs
              * (once: removeCell() below finds it gone); an id still waiting for its record goes too */
             let ownVictim = false;
@@ -2564,6 +2570,10 @@ class Spect {
         /* the merge timing state of this unit's own cells: only an update applied whole (a
          * refused one returned false above); its own state apart from every other owner's */
         if (window.MergeTimerController && typeof window.MergeTimerController.onWorldCommit === 'function') window.MergeTimerController.onWorldCommit(this, this.getOwnPlayerCells(), mtPop);
+        if (this.player && window._lmMobileBrowserFeedback) {
+            if (mtPop) window._lmMobileBrowserFeedback('virus');
+            if (mobileKill) window._lmMobileBrowserFeedback('kill');
+        }
         if (tApply >= 0) /** @type {LmClientProfiler} on: tApply was taken */ ((window.clientProfiler) as LmClientProfiler).net.apply(this, tApply);
         return true;
     }
