@@ -58,6 +58,7 @@ impl OutboundTx {
     fn close_locked(&self, q: &mut Queue) {
         if !q.closed {
             q.closed = true;
+            q.sealed = true;
             q.frames.clear();
             q.live = 0;
             q.snapshots = 0;
