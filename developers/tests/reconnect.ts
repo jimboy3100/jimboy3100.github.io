@@ -7439,6 +7439,10 @@ pending.push((async () => {
         /* Receive Delta teammate 501 */
         p.recv(s0, '14f50100004d006100740065000000000000000000');
         p.got.length = 0;
+        // Change individual fields after the complete metadata record, then promote.
+        p.relay.send(p.C.write20(0, 'Old', 'https://example.invalid/old.png', '#ff0000', '#ff8800').buffer as ArrayBuffer);
+        p.relay.send(str(10, 'Current'));
+        p.relay.send(str(12, 'https://example.invalid/new.png'));
         /* Mid-game Delta disconnect */
         s0.readyState = 3; s0.onclose!();
         const s1 = p.made[1];
@@ -7447,6 +7451,9 @@ pending.push((async () => {
             (p.relay as unknown as { _lmAltFullMode?: boolean })._lmAltFullMode === true && p.toasts.length === 0;
         p.open(s1!);
         p.recv(s1!, '00f9010000');
+        const restoredMeta = s1!.sent.map(hex).filter((h) => h.startsWith('14')).pop();
+        const currentMeta = hex(p.C.write20(505, 'Current', 'https://example.invalid/new.png', '#ff0000', '#ff8800').buffer as ArrayBuffer);
+        check('AG-R09: promotion replays the latest individual nickname and skin in complete metadata', restoredMeta === currentMeta);
         p.relay.send(lmChat(101, 0, 'Legend: after midgame drop'));
         const worksAfterOpen = p.toasts.length === 1 && p.toasts[0] === 'Socket down, alternative socket open' &&
             s1!.sent.map(hex).some((h) => h.indexOf('6465f9010000') === 0);
@@ -7481,6 +7488,16 @@ pending.push((async () => {
         // A peer may have rich extras before base metadata arrives.
         const extrasOnly = '105a0208020000';
         p.recv(s1, extrasOnly);
+        // A peer respawned just before promotion: its previous life clear must
+        // not erase cosmetics or overwrite the fresh living position.
+        p.recv(s1, hex(p.C.write20(603, 'Respawned', '', '', '').buffer as ArrayBuffer));
+        const retainedSkin = Buffer.from(rich16Fixture({ playerID: 603, clientID: 77, pSkin: '%doge', quadrant: -1 }));
+        retainedSkin[3] = retainedSkin[3]! | 4;
+        const deadSkin = Buffer.concat([retainedSkin.subarray(0, -3), Buffer.from([0]), retainedSkin.subarray(-3)]).toString('hex');
+        p.recv(s1, deadSkin);
+        const respawnPos = new DataView(lmPos());
+        respawnPos.setUint32(1, 603, true);
+        p.recv(s1, hex(respawnPos.buffer as ArrayBuffer));
         p.got.length = 0;
         const n1BeforeDrop = s1.sent.length;
         /* Mid-game Delta close while s1 is already open */
@@ -7491,6 +7508,9 @@ pending.push((async () => {
         const rustPeerDelivered = p.got.some((h) => h.indexOf('1459020000') === 0); /* 601 restored */
         check('AG-R02: promotion retains the explicit unit clear with the latest base position and extras-only peers',
             p.got.includes(hex(bufferedExt.buffer)) && p.got.includes(extrasOnly), JSON.stringify(p.got));
+        const skinAt = p.got.indexOf(deadSkin);
+        const respawnAt = p.got.indexOf(hex(respawnPos.buffer as ArrayBuffer));
+        check('AG-R04/R07: promotion preserves native skin while applying fresh position after death', skinAt >= 0 && respawnAt > skinAt, JSON.stringify(p.got));
         const stateAndSnapshotReq = promoHex.indexOf('04') >= 0 && promoHex.some((h) => h.indexOf('09') === 0) && promoHex.some((h) => h.indexOf('01') === 0);
         const singlePromoToast = p.toasts.length === 1 && p.toasts[0] === 'Socket down, alternative socket open';
         /* Also confirm room change during outage & recovery + repeated outage #2 */
@@ -7648,7 +7668,8 @@ pending.push((async () => {
         vm.createContext(appCtx);
         vm.runInContext(codecSrc, appCtx);
         const codec = appCtx.lmPpv7Codec as ReturnType<typeof page>['C'];
-        const A = (new Function('window', 'LM', 'lmPpv7Codec', 'ogario', 'ogarcopythelb', 'LMPractice', '$', 'minimapCell',
+        let deathScope: 'unit' | 'all' = 'all';
+        const A = (new Function('window', 'LM', 'lmPpv7Codec', 'ogario', 'ogarcopythelb', 'LMPractice', '$', 'minimapCell', 'lmDeathScope',
             'return ({' + [
                 ast.symbol('createView'),
                 ast.symbol('_lmSendTeamExtras'),
@@ -7656,6 +7677,10 @@ pending.push((async () => {
                 ast.symbol('sendPlayerData'),
                 ast.symbol('sendPlayerState'),
                 ast.symbol('sendPlayerSpawn'),
+                ast.symbol('sendPlayerDeath'),
+                ast.symbol('sendPlayerJoin'),
+                ast.symbol('sendPlayerUpdate'),
+                ast.symbol('_lmMetaSyncKey'),
                 ast.symbol('sendServerData'),
                 ast.symbol('_lmTeamRoom'),
                 ast.symbol('checkPlayerID'),
@@ -7663,10 +7688,11 @@ pending.push((async () => {
                 '_lmTeamSkinUrl: (u) => u || ""',
                 'cacheCustomSkin: () => {}'
             ].join(',\n') + '});') as (...a: unknown[]) => Record<string, unknown>)(
-            appCtx, appCtx.LM, codec, appCtx.ogario, appCtx.ogarcopythelb, appCtx.LMPractice, appCtx.$, appCtx.minimapCell
+            appCtx, appCtx.LM, codec, appCtx.ogario, appCtx.ogarcopythelb, appCtx.LMPractice, appCtx.$, appCtx.minimapCell, () => deathScope
         ) as {
-            isSocketOpen(): boolean; sendBuffer(v: DataView | { buffer: ArrayBuffer }): void; strToBuff(op: number, s: string): ArrayBuffer;
-            _lmSendTeamExtras(): void; sendPlayerSkinURL(): void; sendPlayerSpawn(): void; sendDeltaRoom(): void;
+            isSocketOpen(): boolean; sendBuffer(v: DataView | { buffer: ArrayBuffer }): boolean; strToBuff(op: number, s: string): ArrayBuffer;
+            _lmSendTeamExtras(): void; sendPlayerSkinURL(): void; sendPlayerSpawn(newTeamLife?: boolean): void;
+            sendPlayerDeath(): void; sendPlayerJoin(): void; sendPlayerUpdate(): boolean; sendDeltaRoom(): void;
             readPpv7(v: DataView): void;
             playerID: number; _lmSentExtras?: string; _lmSentBgpi?: number; teamPlayers: typeof tp;
             serverToken: string; region: string; gameMode: string; partyToken: string; user?: { userId?: string };
@@ -7677,7 +7703,7 @@ pending.push((async () => {
         A.user = { userId: '998877' };
         A.isSocketOpen = () => true;
         A.strToBuff = () => new ArrayBuffer(2);
-        A.sendBuffer = (v) => { sent.push(((v as DataView).buffer || v) as unknown as ArrayBuffer); };
+        A.sendBuffer = (v) => { sent.push(((v as DataView).buffer || v) as unknown as ArrayBuffer); return true; };
 
         /* First non-empty pSkin="%doge", REL-10: accountId must be 0 (never read userid/user.userId) */
         A._lmSendTeamExtras();
@@ -7709,6 +7735,22 @@ pending.push((async () => {
         const invalidated = tp[0]!.lbgpi === -1 && ownedUnits[0]!.lbgpi === -1;
         A.readPpv7(new DataView(Uint8Array.from([16, 146, 16, 12, 0, 255, 0, 0]).buffer));
         check("AG-R04/R07: death and invalid orientation clear world state, retain identity, skin and other owner", invalidated && tp.length === 1 && tp[0]!.alive === false && tp[0]!.mass === 0 && tp[0]!._lmGameSkin === "%doge" && ownedUnits.length === 1 && ownedUnits[0]!._lmTeamOwner === 3333);
+        sent.length = 0;
+        deathScope = 'unit';
+        A.sendPlayerSpawn(); A.sendPlayerDeath(); A.sendPlayerJoin();
+        const partialLifePreserved = sent.length === 0;
+        A.sendPlayerSpawn(true);
+        const freshTeamLife = sent.length === 1 && new Uint8Array(sent[0]!)[0] === 1;
+        const og = appCtx.ogario as { play: boolean; playerColor: string | null };
+        og.play = false; og.playerColor = null;
+        sent.length = 0;
+        const secondaryMeta = A.sendPlayerUpdate() && sent.some((buf) =>
+            hex(buf) === hex(codec.write20(4242, 'Me', '', '#ff0000', '').buffer as ArrayBuffer));
+        deathScope = 'all';
+        sent.length = 0;
+        A.sendPlayerDeath();
+        check('AG-R04/R05: partial life preserved, new relay life restored, secondary-only owner metadata, last death sent',
+            partialLifePreserved && freshTeamLife && secondaryMeta && sent.length === 1 && new Uint8Array(sent[0]!)[0] === 2);
         const unicode = codec.write9("srv", "a".repeat(254) + String.fromCodePoint(0x1f600), "EU", "FFA", "");
         check("AG-R08: room field truncation does not split a Unicode code point", unicode.getUint8(8) === 254);
 

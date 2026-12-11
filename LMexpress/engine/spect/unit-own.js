@@ -185,6 +185,11 @@
                 this._lmPendingSelAuth = null;
                 /* lifecycle: its first own cell, a life */
                 this._lmUnitSync('own cell');
+                // A first living secondary unit starts the team life while P1 stays dead.
+                if (typeof lmDeathScope === 'function' && lmDeathScope(this.number) === 'all' &&
+                    window.application && typeof window.application.sendPlayerSpawn === 'function') {
+                    window.application.sendPlayerSpawn(true);
+                }
                 /* its time alive starts with its first own cell (until terminate) */
                 if (typeof lmTimeAlive === 'function')
                     lmTimeAlive(this, 1);
