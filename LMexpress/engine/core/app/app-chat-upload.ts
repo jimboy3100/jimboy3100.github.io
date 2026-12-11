@@ -372,19 +372,38 @@
                     return ytText + ytSep + (ytAfter ? this._lmChatText(ytAfter) : '');
                 }
                 var vid = ytM[1]!;
-                var watchLabel = typeof window !== 'undefined' && window && typeof window.lmT === 'function' ? window.lmT('modules.chat.watchYoutube') : 'Watch on YouTube';
-                if (!watchLabel || watchLabel === 'modules.chat.watchYoutube') watchLabel = 'Watch on YouTube';
+                /* the embed only (the player has its own YouTube link); this src never autoplays: the chat
+                 * history shows it again (displayChatHistory). A new live line autoplays muted (_lmYtAutoplay) */
                 var ytTag = '<span class="lm-chat-yt-box">' +
                     '<span class="lm-chat-yt-wrap">' +
                     '<iframe width="100%" height="150" src="https://www.youtube.com/embed/' + this.escapeHTML(vid) + '?rel=0&amp;playsinline=1" ' +
                     'title="YouTube video player" referrerpolicy="strict-origin-when-cross-origin" ' +
                     'allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" ' +
                     'allowfullscreen loading="lazy" frameborder="0"></iframe></span>' +
-                    '<a class="lm-chat-link lm-chat-yt-link" href="https://www.youtube.com/watch?v=' + this.escapeHTML(vid) + '" target="_blank" rel="noopener noreferrer">' + this.escapeHTML(watchLabel) + '</a>' +
                     '</span>';
                 return ytText + ytTag + (ytAfter ? this._lmChatText(ytAfter) : '');
             }
             return this._lmChatText(string);
+        },
+        /* a new live chat line (displayChatMessage, never the history or a replay): its YouTube embed
+         * autoplays muted (browsers allow autoplay without a tap only muted; the player unmutes). One
+         * autoplaying video at a time: the embed that autoplayed before goes back to its plain src (it
+         * stops and shows its cover), unless it is the element in focus (the user clicked into it). */
+        _lmYtAutoplay(html) {
+            var embedSrc = /src="(https:\/\/www\.youtube\.com\/embed\/[\w-]{11}\?rel=0&amp;playsinline=1)"/;
+            if (typeof html !== 'string' || !embedSrc.test(html)) return html;
+            if (typeof document !== 'undefined' && document && typeof document.querySelectorAll === 'function') {
+                var prev = document.querySelectorAll('iframe[data-lm-yt-auto]');
+                for (var pi = 0; pi < prev.length; pi++) {
+                    var pf = prev[pi] as HTMLIFrameElement;
+                    try {
+                        pf.removeAttribute('data-lm-yt-auto');
+                        if (document.activeElement === pf) continue;
+                        pf.setAttribute('src', String(pf.getAttribute('src') || '').replace('&autoplay=1&mute=1', ''));
+                    } catch (_eYt) { }
+                }
+            }
+            return html.replace(embedSrc, 'src="$1&amp;autoplay=1&amp;mute=1" data-lm-yt-auto="1"');
         },
         /* chat text as HTML: escaped (escapeHTML), with emoticons when they are on; its links, party
          * links/codes and server addresses clickable (LM.chat.linkify, chat-embeds.js) when that is loaded */
@@ -636,7 +655,9 @@
                         /* scroll only if the reader is already at the bottom (it pulled readers back down) */
                         var _lmBoxEl = document.getElementById('chat-box');
                         var _lmAtBottom = !_lmBoxEl || (_lmBoxEl.scrollHeight - _lmBoxEl.scrollTop - _lmBoxEl.clientHeight < 40);
-                        var _lmMsgRowHtml = '<div class=\"message' + (_lmMention ? ' lm-mention' : '') + '\"' + _lmRpA + '><span class=\"message-time\">[' + this.escapeHTML(time) + '] </span>' + r + _lmIdTag + '<span class=\"message-nick\" style = "color:' + this.escapeHTML(mcolor) + '">' + _lmNickOut(a) + ': </span><span class=\"message-text\"' + _lmChatBodyAttr + '>' + n + '</span></div>';
+                        /* the shown line of a new live video autoplays muted (_lmYtAutoplay); the history keeps n */
+                        var _lmNLive = _lmChatSource !== 'replay' && !window._lmReplayQuiet && (defaultmapsettings.showChatBox || !defaultmapsettings.hideChat) && typeof this._lmYtAutoplay === 'function' ? this._lmYtAutoplay(n) : n;
+                        var _lmMsgRowHtml = '<div class=\"message' + (_lmMention ? ' lm-mention' : '') + '\"' + _lmRpA + '><span class=\"message-time\">[' + this.escapeHTML(time) + '] </span>' + r + _lmIdTag + '<span class=\"message-nick\" style = "color:' + this.escapeHTML(mcolor) + '">' + _lmNickOut(a) + ': </span><span class=\"message-text\"' + _lmChatBodyAttr + '>' + _lmNLive + '</span></div>';
                         if (defaultmapsettings.showChatBox) return $('#chat-box').append(_lmMsgRowHtml),
                             /* the row a repeat of this line counts on */
                             (_lmRep && (_lmRep.row = _lmBoxEl ? _lmBoxEl.lastElementChild : null)),
@@ -653,7 +674,7 @@
                             }, 200) : 0),
                             void (defaultmapsettings.chatSounds && !defaultmapsettings.hideChat && !_lmSkipLegacyCmdSound && this.playSound(this.messageSound)); /* hidden chat box: silent, like the popups */
                         /* the chat popups (the default chat) mark a mention too: only the chat box did */
-                        defaultmapsettings.hideChat || ((function (to) { if (_lmRep) _lmRep.toast = to && to[0] ? to[0] : null; if (_lmMention && to && to.addClass) to.addClass('lm-mention'); })(window.toastr && typeof window.toastr.success === 'function' ? toastr.success(_lmIdTag + '<span class=\"message-nick\" style = "color:' + mcolor + '">' + _lmNickOut(a) + ': </span><span class=\"message-text\"' + _lmChatBodyAttr + '>' + n + '</span>' + r) : null),
+                        defaultmapsettings.hideChat || ((function (to) { if (_lmRep) _lmRep.toast = to && to[0] ? to[0] : null; if (_lmMention && to && to.addClass) to.addClass('lm-mention'); })(window.toastr && typeof window.toastr.success === 'function' ? toastr.success(_lmIdTag + '<span class=\"message-nick\" style = "color:' + mcolor + '">' + _lmNickOut(a) + ': </span><span class=\"message-text\"' + _lmChatBodyAttr + '>' + _lmNLive + '</span>' + r) : null),
                             defaultmapsettings.chatSounds && !_lmSkipLegacyCmdSound && this.playSound(this.messageSound));
                         // this.chatHistory.length > 15 && this.chatHistory.shift();
                         window._lmTrimChatToasts && window._lmTrimChatToasts();

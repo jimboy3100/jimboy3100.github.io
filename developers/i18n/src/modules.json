@@ -13715,24 +13715,6 @@
     "ja": "",
     "it": ""
   },
-  "modules.chat.watchYoutube": {
-    "en": "Watch on YouTube",
-    "el": "",
-    "es": "",
-    "bg": "",
-    "fr": "",
-    "ar": "",
-    "zh": "",
-    "ru": "",
-    "de": "",
-    "tr": "",
-    "pl": "",
-    "nl": "",
-    "pt": "",
-    "id": "",
-    "ja": "",
-    "it": ""
-  },
   "modules.i18n.langLoadFailed": {
     "en": "The language could not be loaded: its texts show in English for now. Choose it again to retry.",
     "el": "",

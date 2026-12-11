@@ -104,7 +104,13 @@
             if (!parsed || parsed.tag !== normTag) return false;
             rawPayload = parsed.payload;
         }
-        if (!window.application || !hasActiveTeamScope()) {
+        /* a YouTube video ([yut]) needs no clan tag (as the video shortcuts, chat-media.js sendYt):
+         * it goes to the relay room the player is in; the other invites stay team-only */
+        if (!window.application) {
+            warnNotConnected();
+            return false;
+        }
+        if (normTag !== 'yut' && !hasActiveTeamScope()) {
             warnNeedTag();
             return false;
         }

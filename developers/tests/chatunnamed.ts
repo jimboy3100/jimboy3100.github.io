@@ -1784,6 +1784,22 @@ const msgText = (html: string): string | null => {
     check('#193 SH-R02 media shortcuts: Agile op 47 (13/14) primary without Delta leak, Delta compat when legacy peers exist, failure warning when disconnected',
         agileOnlyMediaOk && mixedMediaOk && failReportedOk,
         JSON.stringify({ agileOnlyMediaOk, mixedMediaOk, failReportedOk, warned: warned.slice(warnMediaBefore) }));
+
+    /* owner 2026-12-11: a video shortcut needs no clan tag (as a picture): no "Due to spamming issues"
+     * toast, the video goes over Agile op 47 (14) only, never as a Delta chat line */
+    const tagDollar = mObj.$ as (s: string) => unknown;
+    mObj.$ = mObj.jQuery = (sel: string) => sel === '#clantag' ? { val: () => '', length: 1 } : tagDollar(sel);
+    const infos: string[] = [];
+    mObj.toastr = { warning: (m: string) => { warned.push(m); }, info: (m: string) => { infos.push(m); } };
+    mObj.Premadeletter39 = 'TagReq';
+    agileAllow = true; legacyAllow = true; deltaPeers = false;
+    chat.length = 0; agileMedia.length = 0;
+    const noTagWarnBefore = warned.length;
+    const noTagYt = (store['sendyt1'] as () => boolean)();
+    check('owner 12-11 video shortcut without a clan tag: sent over Agile op 47 (14), no tag toast, no Delta chat line',
+        noTagYt === true && agileMedia.length === 1 && agileMedia[0]!.c === 14 && agileMedia[0]!.p === 'dQw4w9WgXcQ' &&
+        chat.length === 0 && infos.length === 0 && warned.length === noTagWarnBefore,
+        JSON.stringify({ noTagYt, agileMedia, chat, infos, warned: warned.slice(noTagWarnBefore) }));
 }
 
 /* chat pictures (parseMessage of app-chat-upload.js): the skin hosts (Imgur, Hizliresim, ImgBB,
@@ -1814,23 +1830,44 @@ const msgText = (html: string): string | null => {
     check('chat picture: pictures off keeps only the text around it', out5.indexOf('<img') < 0 && out5.indexOf('hi') === 0 && /there$/.test(out5), out5);
     check('chat picture: pictures off and no text gives nothing', pm.parseMessage('[img]https://i.imgur.com/abcdefg.png[/img]') === '');
 
-    /* #193 SH-R01: YouTube embed sets strict-origin-when-cross-origin referrer policy, Watch on YouTube fallback, no height="auto" or ?vq=tiny, preserves surrounding text */
+    /* #193 SH-R01: YouTube embed sets strict-origin-when-cross-origin referrer policy, no height="auto" or ?vq=tiny, preserves surrounding text;
+     * owner 12-11: no "Watch on YouTube" link under the embed, and the parsed (history) embed never autoplays */
     ms.showChatVideos = true;
-    const ytCtx = pmCtx as Record<string, unknown>;
-    ytCtx.lmT = (k: string) => k === 'modules.chat.watchYoutube' ? 'Watch on YouTube' : k;
     const ytOut = pm.parseMessage('look <b> [yt]dQw4w9WgXcQ[/yt] nice & loud');
     const ytEmbedOk = ytOut.indexOf('look &lt;b&gt; ') === 0 && / nice &amp; loud$/.test(ytOut) &&
         ytOut.indexOf('referrerpolicy="strict-origin-when-cross-origin"') !== -1 &&
         ytOut.indexOf('src="https://www.youtube.com/embed/dQw4w9WgXcQ?rel=0&amp;playsinline=1"') !== -1 &&
-        ytOut.indexOf('href="https://www.youtube.com/watch?v=dQw4w9WgXcQ"') !== -1 &&
-        ytOut.indexOf('>Watch on YouTube</a>') !== -1 &&
+        ytOut.indexOf('watch?v=') === -1 && ytOut.indexOf('<a ') === -1 && ytOut.indexOf('lm-chat-yt-link') === -1 &&
+        ytOut.indexOf('autoplay=1') === -1 && ytOut.indexOf('allow="accelerometer; autoplay;') !== -1 &&
         ytOut.indexOf('height="auto"') === -1 && ytOut.indexOf('vq=tiny') === -1;
     ms.showChatVideos = false;
     const ytOffOut = pm.parseMessage('look <b> [yt]dQw4w9WgXcQ[/yt] nice');
     const ytOffBare = pm.parseMessage('[yt]dQw4w9WgXcQ[/yt]');
-    check('#193 SH-R01 chat YouTube embed: strict referrer policy fixes Error 153, fallback link included, surrounding text preserved and disabled when off',
+    check('#193 SH-R01 chat YouTube embed: strict referrer policy fixes Error 153, no Watch on YouTube link, surrounding text preserved and disabled when off',
         ytEmbedOk && ytOffOut === 'look &lt;b&gt;  nice' && ytOffBare === '',
         JSON.stringify({ ytOut, ytOffOut, ytOffBare }));
+
+    /* owner 12-11: a new live video autoplays muted (_lmYtAutoplay); the one that autoplayed before
+     * goes back to its plain src unless the user is in it; other lines are unchanged */
+    const mkFrame = (src: string) => {
+        const attrs: Record<string, string> = { src, 'data-lm-yt-auto': '1' };
+        return { attrs, getAttribute: (k: string) => attrs[k] ?? null, setAttribute: (k: string, v: string) => { attrs[k] = v; }, removeAttribute: (k: string) => { delete attrs[k]; } };
+    };
+    const oldF = mkFrame('https://www.youtube.com/embed/btPJPFnesV4?rel=0&playsinline=1&autoplay=1&mute=1');
+    const focusF = mkFrame('https://www.youtube.com/embed/UD-MkihnOXg?rel=0&playsinline=1&autoplay=1&mute=1');
+    const auto = vm.runInContext('({' + mainAst.members('_lmYtAutoplay') + '})', vm.createContext({
+        String, document: { activeElement: focusF, querySelectorAll: (q: string) => q === 'iframe[data-lm-yt-auto]' ? [oldF, focusF] : [] }
+    })) as { _lmYtAutoplay(h: string): string };
+    ms.showChatVideos = true;
+    const liveOut = auto._lmYtAutoplay(pm.parseMessage('[yt]dQw4w9WgXcQ[/yt]'));
+    const plainOut = auto._lmYtAutoplay('hello &amp; bye');
+    check('owner 12-11 chat YouTube autoplay: newest embed autoplays muted (playsinline, referrer policy kept), the previous autoplay stops, a focused player is left alone, text lines unchanged',
+        liveOut.indexOf('src="https://www.youtube.com/embed/dQw4w9WgXcQ?rel=0&amp;playsinline=1&amp;autoplay=1&amp;mute=1" data-lm-yt-auto="1"') !== -1 &&
+        liveOut.indexOf('referrerpolicy="strict-origin-when-cross-origin"') !== -1 &&
+        oldF.attrs.src === 'https://www.youtube.com/embed/btPJPFnesV4?rel=0&playsinline=1' && !('data-lm-yt-auto' in oldF.attrs) &&
+        focusF.attrs.src === 'https://www.youtube.com/embed/UD-MkihnOXg?rel=0&playsinline=1&autoplay=1&mute=1' && !('data-lm-yt-auto' in focusF.attrs) &&
+        plainOut === 'hello &amp; bye',
+        JSON.stringify({ liveOut, oldF: oldF.attrs, focusF: focusF.attrs, plainOut }));
 }
 /* pictures off: the line keeps the text around the picture, and its bubble does not show the raw
  * [img] link (a shown picture has no bubble either); a plain line keeps its bubble */
@@ -2261,6 +2298,21 @@ const msgText = (html: string): string | null => {
     check('#182 op 47 commands + R01 invites + #193 media cmds (chat-commands + admin + chat-embeds): all 14 commands/invites/media route cleanly over Agile op 47, Delta compat only when legacy peers exist, server admin key framing, disconnect2min 120s countdown vs disconnectnow immediate, non-mutating Hello, unavailable warning, zero chat/KeyEvent leaks',
         sentTypes === '1,2,3,4,5,6,7' && adminPayloads === 'EU-London,RU-Russia' && adminAuthPayloadsOk && unavailWarned && surrOk && helloNonMutating && team5HudOk && nowImmediateOk && invAgileOnlyOk && invMixedOk && invDedupOk && protoCmdBlocked && protoHelperOk && agileMediaRecvOk,
         JSON.stringify({ sentTypes, adminPayloads, adminAuthPayloadsOk, unavailWarned, surrOk, helloNonMutating, team5HudOk, nowImmediateOk, consentToastsOk, cdTickedNoAuto, cdAcceptedWaits, cdExecutedAtZero, cdCancelWorks, legacyChat101, keySimCount, invAgileOnlyOk, invMixedOk, invDedupOk, protoCmdBlocked, protoHelperOk, agileMediaRecvOk, mediaChatShown }));
+
+    /* owner 12-11: a YouTube invite ([yut]) needs no clan tag; the other invites stay team-only */
+    const appRec = cObj.application as Record<string, unknown>;
+    const savedClan = clanVal, savedLast = appRec.lastSentClanTag, savedConn = agileConnected;
+    clanVal = ''; appRec.lastSentClanTag = ''; agileConnected = true; hasDeltaPeers = false;
+    agileOut.length = 0; legacyInvitesSent.length = 0;
+    const noTagToastBefore = toastsCmd.length;
+    const noTagYut = msgCmd.chat.sendInvite('yut', 'https://youtu.be/btPJPFnesV4');
+    const noTagUrl = msgCmd.chat.sendInvite('url', 'https://example.com/c');
+    const noTagToasts = toastsCmd.slice(noTagToastBefore);
+    clanVal = savedClan; appRec.lastSentClanTag = savedLast; agileConnected = savedConn;
+    check('owner 12-11 [yut] invite without a clan tag: sent over Agile op 47 (10) with no Delta line; [url] still needs the tag',
+        noTagYut === true && noTagUrl === false && agileOut.map((x) => x.cmd).join(',') === '10' && legacyInvitesSent.length === 0 &&
+        noTagToasts.length === 1 && noTagToasts[0]!.html.indexOf('TagReq') !== -1,
+        JSON.stringify({ noTagYut, noTagUrl, sent: agileOut.map((x) => x.cmd), legacyInvitesSent, noTagToasts }));
 
     /* R01 enterChatMessage routes structured invites via sendInvite instead of chat 99 / AgarTool */
     const ecmSrc = mainAst.members('enterChatMessage');

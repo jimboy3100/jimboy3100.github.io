@@ -172,25 +172,18 @@
 
     /** @param {number | string} n slot 1-6 */
     function sendYt(n: number | string): boolean {
-        var $: LmJQueryStatic | undefined = window.jQuery || window.$;
-        var clantag: string = $ ? String($('#clantag').val() || '') : '';
-        if (clantag !== '' || isElTeamChatMode()) {
-            var url = String(window.lmWinGet('yt' + n + 'url') || '').trim();
-            /* only a video id the chat shows (YT_ID), as setYtUrl keeps it */
-            if (url && YT_ID.test(url)) {
-                return sendMediaShortcut(14, 'yt', url);
-            }
-            if (window.toastr && typeof window.toastr.warning === 'function' && typeof window.lmT === 'function') {
-                window.toastr.warning(window.lmT('modules.chat.ytInvalid'));
-            }
-            return false;
-        } else {
-            var msg = window.Premadeletter39 || 'You need a clan tag to send YouTube links.'; // i18n-ok: fallback if packs not yet loaded
-            if (window.toastr && typeof window.toastr.info === 'function') {
-                window.toastr.info(msg);
-            }
-            return false;
+        /* no clan tag needed (as sendIcon): a player without a tag sends videos to the relay room it is
+         * in; the video-id check below, the relay's size and rate checks and the receivers' mute and
+         * repeat handling stay */
+        var url = String(window.lmWinGet('yt' + n + 'url') || '').trim();
+        /* only a video id the chat shows (YT_ID), as setYtUrl keeps it */
+        if (url && YT_ID.test(url)) {
+            return sendMediaShortcut(14, 'yt', url);
         }
+        if (window.toastr && typeof window.toastr.warning === 'function' && typeof window.lmT === 'function') {
+            window.toastr.warning(window.lmT('modules.chat.ytInvalid'));
+        }
+        return false;
     }
 
     /** @param {number | string} n slot 1-6 */
