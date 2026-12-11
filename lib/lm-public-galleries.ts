@@ -119,6 +119,7 @@
         // Capture image events once at the catalogue root instead of attaching
         // thousands of listeners to individual images.
         root.addEventListener('error',e => {
+            if (!e.target || typeof (e.target as Element).matches !== 'function') return;
             const target = e.target as Element;
             if (target.matches('img[data-original]')) {
                 target.parentElement!.classList.add('lm-skin-unavailable');
@@ -126,6 +127,7 @@
             }
         },true);
         root.addEventListener('load',e => {
+            if (!e.target || typeof (e.target as Element).matches !== 'function') return;
             const target = e.target as Element;
             if (target.matches('img[data-original]')) {
                 target.parentElement!.classList.remove('lm-skin-unavailable');
@@ -220,12 +222,18 @@
             copySelection();
         }
         root.addEventListener('click', e => {
-            const tile = (e.target as Element).closest<HTMLElement>('.skin-box');
+            if (!e.target || typeof (e.target as Element).closest !== 'function') return;
+            const target = e.target as Element;
+            const tile = target.closest<HTMLElement>('.skin-box');
             if (tile && tile.dataset.original) select(tile,tile.dataset.original);
-            const videoCopy = (e.target as Element).closest<HTMLElement>('.lm-video-copy');
-            if (videoCopy) select(videoCopy,videoCopy.closest('.lm-video-tile')!.querySelector('source')!.getAttribute('src')!);
+            const videoCopy = target.closest<HTMLElement>('.lm-video-copy');
+            if (videoCopy) {
+                const src = videoCopy.closest('.lm-video-tile')?.querySelector('source, video')?.getAttribute('src');
+                if (src) select(videoCopy, src);
+            }
         });
         root.addEventListener('keydown', e => {
+            if (!e.target || typeof (e.target as HTMLElement).matches !== 'function' || typeof (e.target as HTMLElement).click !== 'function') return;
             const target = e.target as HTMLElement;
             if (target.matches('.skin-box') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); target.click(); }
         });
@@ -264,6 +272,7 @@
         show(resolveTabIndex(), false);
         const timers = new WeakMap<Element, ReturnType<typeof setTimeout>>();
         catalog.addEventListener('click',async e => {
+            if (!e.target || typeof (e.target as Element).closest !== 'function') return;
             const button = (e.target as Element).closest<HTMLButtonElement>('button[id^="copyButton"]');
             if (!button) return;
             const field = doc.getElementById(button.id.replace('copyButton','copyTarget')) as HTMLInputElement | null;
@@ -287,6 +296,7 @@
         let opener: HTMLElement | null = null;
         function closePreview() { if (dialog.open) dialog.close(); }
         catalog.addEventListener('click', e => {
+            if (!e.target || typeof (e.target as Element).closest !== 'function') return;
             const link = (e.target as Element).closest<HTMLElement>('a[data-lm-preview]');
             if (!link || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
             // Keep the real image link working on browsers without native dialogs.

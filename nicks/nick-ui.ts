@@ -46,11 +46,11 @@
         nav.appendChild(b);
     });
     grid.addEventListener('click',e=>{
-        const b=(e.target as Element).closest<HTMLElement>('button[data-symbol]');
+        const b=e.target&&typeof (e.target as Element).closest==='function'?(e.target as Element).closest<HTMLElement>('button[data-symbol]'):null;
         if(b)insert(b.dataset.symbol!);
     });
     // Preserve the text selection when using a pointer to choose a symbol.
-    picker.addEventListener('mousedown',e=>{if((e.target as Element).closest('button[data-symbol]'))e.preventDefault();});
+    picker.addEventListener('mousedown',e=>{if(e.target&&typeof (e.target as Element).closest==='function'&&(e.target as Element).closest('button[data-symbol]'))e.preventDefault();});
     show(0);
     function count() {
         document.getElementById('lm-nick-count')!.textContent=Array.from(input.value).length+' / '+nickGenerator.maxLength;
@@ -79,7 +79,7 @@
     }
     let copyOpGen = 0;
     result.addEventListener('click',async e=>{
-        const button=(e.target as Element).closest<HTMLButtonElement>('button[data-copy]');
+        const button=e.target&&typeof (e.target as Element).closest==='function'?(e.target as Element).closest<HTMLButtonElement>('button[data-copy]'):null;
         if(!button)return;
         const myOp=++copyOpGen;
         const valueNode=button.parentElement?.querySelector('.lm-nick-value');

@@ -169,7 +169,8 @@
             if (p.id === id) {
                 loadPortraits(p);
                 p.querySelectorAll<ClanFrame>('iframe[data-src]').forEach(f => {
-                    if (!LMPublicMedia.load(f)) syncFrame(f);
+                    const loaded = typeof LMPublicMedia !== 'undefined' && LMPublicMedia && typeof LMPublicMedia.load === 'function' ? LMPublicMedia.load(f) : false;
+                    if (!loaded) syncFrame(f);
                 });
             }
         }
@@ -288,12 +289,16 @@
             trigger = null;
         });
     }
-    bindDialog(videoDialog, () => { LMPublicMedia.unload(frameElement); });
+    function unloadMediaFrame(f: HTMLIFrameElement): void {
+        if (typeof LMPublicMedia !== 'undefined' && LMPublicMedia && typeof LMPublicMedia.unload === 'function') LMPublicMedia.unload(f);
+        else f.removeAttribute('src');
+    }
+    bindDialog(videoDialog, () => { unloadMediaFrame(frameElement); });
     window.addEventListener('pagehide', () => {
         resetHoverPreviews();
         closingOnPagehide = true;
         try {
-            if (videoDialog.open) { LMPublicMedia.unload(frameElement); videoDialog.close(); }
+            if (videoDialog.open) { unloadMediaFrame(frameElement); videoDialog.close(); }
             if (galleryDialog.open) { imageElement.removeAttribute('src'); galleryDialog.close(); }
         } finally {
             closingOnPagehide = false;
@@ -308,7 +313,10 @@
         e.preventDefault();
         if (a.dataset.videoId) {
             openModal(videoDialog, a);
-            LMPublicMedia.load(frameElement, 'https://www.youtube-nocookie.com/embed/' + a.dataset.videoId + '?autoplay=1');
+            const embedUrl = 'https://www.youtube-nocookie.com/embed/' + a.dataset.videoId + '?autoplay=1';
+            if (!(typeof LMPublicMedia !== 'undefined' && LMPublicMedia && typeof LMPublicMedia.load === 'function' && LMPublicMedia.load(frameElement, embedUrl))) {
+                frameElement.src = embedUrl;
+            }
         } else {
             openModal(galleryDialog, a); imageElement.src = a.href;
         }

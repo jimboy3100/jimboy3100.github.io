@@ -398,15 +398,19 @@
                 defaultmapsettings.virColors || defaultmapsettings.splitRange || defaultmapsettings.oppColors || defaultmapsettings.oppRings || defaultmapsettings.showStatsSTE || defaultmapsettings.tripleSplitRange) {
                 const cells = ownCells || this.getOwnPlayerCells();
                 const CellLength = cells.length;
-                if (CellLength > 0) {
-                    let minS = Infinity, maxS = -Infinity;
-                    for (let i = 0; i < CellLength; i++) {
-                        const s = cells[i].size;
-                        if (s < minS)
-                            minS = s;
-                        if (s > maxS)
-                            maxS = s;
-                    }
+                let minS = Infinity, maxS = -Infinity, validCells = 0;
+                for (let i = 0; i < CellLength; i++) {
+                    const cell = cells[i];
+                    if (!cell || cell.removed || !Number.isFinite(cell.size))
+                        continue;
+                    const s = cell.size;
+                    if (s < minS)
+                        minS = s;
+                    if (s > maxS)
+                        maxS = s;
+                    validCells++;
+                }
+                if (validCells > 0) {
                     this.playerMinMass = ~~(minS * minS / 100);
                     this.playerMaxMass = ~~(maxS * maxS / 100);
                 }
@@ -414,7 +418,7 @@
                     this.playerMinMass = 0;
                     this.playerMaxMass = 0;
                 }
-                this.playerSplitCells = CellLength;
+                this.playerSplitCells = validCells;
             }
             const mass = (legendmod.selectBiggestCell ? this.playerMaxMass : this.playerMinMass) || 0;
             /* the main player's formula (recalculatePlayerMass in ogario.v4.js): the unit's HUD showed

@@ -2089,7 +2089,10 @@
     }
     if(typeof module==='object'&&module.exports){module.exports={collect,collectText,createIndex,search,planAnswer,guideGroups,conversationIntent,catalogCandidates,nextTopic,semanticQuestion,interactiveAction,followupActions,presetPreview,applyPresetCopy,presetDelta,presetFit,applyPresetSelection,quizChoices,themePalette,pageHelp,registeredNavigation,bindingsForKey,paletteContrast,visualDefaults,visualPatch,reviewHotkeyMap,releaseVersion,screenshotFileAllowed,discoverFeatures,dailyFeatureId,frameSummary,catalogueSkins,applyPaletteCopy,communityStart,communityCalendar};return;}
     if(window.top!==window.self || !document.body || document.getElementById('lm-help-assistant')) return;
-    const t = (key: string): string => window.lmT!('site.index.assistant'+key);
+    const t = (key: string): string => {
+        const full = 'site.index.assistant' + key;
+        return typeof window.lmT === 'function' ? window.lmT(full) : key;
+    };
     const toolTextKeys:Readonly<Record<string,string>>={
     "Install": "site.index.assistantToolInstall",
     "Configure": "site.index.assistantToolConfigure",
@@ -2490,8 +2493,8 @@
 };
     function ui(text:string,...args:string[]):string{
         const key=toolTextKeys[text];
-        const translated=key?window.lmT!(key):text;
-        return (translated===key?text:translated).replace(/\{(\d+)\}/g,(all,n)=>args[Number(n)]??all);
+        const translated=key&&typeof window.lmT==='function'?window.lmT(key):text;
+        return (!translated||translated===key?text:translated).replace(/\{(\d+)\}/g,(all,n)=>args[Number(n)]??all);
     }
     const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, content?: string): HTMLElementTagNameMap[K] => {const node=document.createElement(tag);if(cls)node.className=cls;if(content)node.textContent=content;return node;};
     const root=el('aside','lm-help-assistant');root.id='lm-help-assistant';
@@ -4049,7 +4052,7 @@
         const immediate=conversationIntent(question);
         if(immediate&&!technicalQuestion(question)){message(displayQuestion,true);input.value='';
             if(immediate.kind==='diagnostic'){previous='';showOptions(immediate, !sourceGroup);}else {if(immediate.intro==='Identity'||immediate.intro==='Capabilities')previous='';reveal(message(t(immediate.intro!)));}
-            updateSuggestions();return;
+            persistTopic();updateSuggestions();return;
         }
         const mySeq=++activeAskSeq;
         busy=true;toolsButton.disabled=true;reset.disabled=true;send.disabled=true;input.readOnly=true;for(const b of suggestions.children)(b as HTMLButtonElement).disabled=true;status.setAttribute('aria-busy','true');

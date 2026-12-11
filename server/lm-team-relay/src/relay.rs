@@ -1685,10 +1685,6 @@ impl RelayState {
                     return;
                 }
 
-                if old_mode != voice::VoiceMode::Off && old_pass_hash != pass_hash {
-                    Self::exit_voice_locked(g, pid, false, outgoing);
-                }
-
                 let mut members: Vec<voice::VoiceMember> = Vec::new();
                 if let Some(room_set) = g.rooms.get(&room) {
                     for &other_id in room_set {
@@ -1708,7 +1704,11 @@ impl RelayState {
                             continue;
                         };
                         let m_mode = if other_id == pid {
-                            peer.voice_mode
+                            if old_pass_hash == pass_hash {
+                                peer.voice_mode
+                            } else {
+                                voice::VoiceMode::Off
+                            }
                         } else {
                             peer.voice_mode
                         };
@@ -1737,6 +1737,12 @@ impl RelayState {
                         Message::Binary(Bytes::copy_from_slice(&[48u8, 5, code])),
                     ));
                     return;
+                }
+
+                // Exit the previous voice room only after target validation succeeds so a
+                // failed room switch never evicts the client from its current voice room.
+                if old_mode != voice::VoiceMode::Off && old_pass_hash != pass_hash {
+                    Self::exit_voice_locked(g, pid, false, outgoing);
                 }
 
                 let seq = g.next_voice_seq;
@@ -3723,5 +3729,37 @@ mod tests {
         state.handle_binary(next.pid, &build_write9("srv", "FULL"));
         assert_eq!(state.inner.lock().unwrap().rooms[&room].len(), MAX_ROOM_MEMBERS);
         drop(receivers);
+    }
+
+    #[tokio::test]
+    async fn failed_voice_passphrase_switch_keeps_existing_room() {
+        let (addr, state) = spawn_test_server().await;
+        let url = format!("ws://{addr}/team-ws");
+
+        let (mut a, _) = connect_async(&url).await.unwrap();
+        let (mut b, _) = connect_async(&url).await.unwrap();
+        let a_init = read_bin(&mut a).await;
+        let a_pid = u32::from_le_bytes(a_init[1..5].try_into().unwrap());
+        assert_eq!(read_bin(&mut a).await, vec![1]);
+        let _ = read_bin(&mut b).await;
+        assert_eq!(read_bin(&mut b).await, vec![1]);
+
+        a.send(Message::Binary(build_write9("srv", "TAG").into())).await.unwrap();
+        b.send(Message::Binary(build_write9("srv", "TAG").into())).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(20)).await;
+
+        a.send(Message::Binary(build_voice_join(2, false, "alpha").into())).await.unwrap();
+        let _ = parse_voice_roster(&read_bin(&mut a).await);
+        b.send(Message::Binary(build_voice_join(1, false, "alpha").into())).await.unwrap();
+        let _ = parse_voice_roster(&read_bin(&mut a).await);
+        let _ = parse_voice_roster(&read_bin(&mut b).await);
+
+        let prev_hash = state.inner.lock().unwrap().clients[&a_pid].voice_pass_hash;
+        a.send(Message::Binary(build_voice_join(1, false, "beta").into())).await.unwrap();
+        assert_eq!(read_bin(&mut a).await, vec![48, 5, 3]);
+
+        let g = state.inner.lock().unwrap();
+        assert_eq!(g.clients[&a_pid].voice_mode, voice::VoiceMode::Speak);
+        assert_eq!(g.clients[&a_pid].voice_pass_hash, prev_hash);
     }
 }

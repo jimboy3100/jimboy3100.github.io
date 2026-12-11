@@ -25,7 +25,7 @@
                 th.setAttribute('aria-sort',th.classList.contains('sorted') ? (window.sortAsc ? 'ascending' : 'descending') : 'none');
             });
         }
-        document.addEventListener('click',e=>{if((e.target as Element).closest('th[data-col]'))sortLabels();});
+        document.addEventListener('click',e=>{if(e.target&&typeof (e.target as Element).closest==='function'&&(e.target as Element).closest('th[data-col]'))sortLabels();});
         sortLabels();
     }
     function activity(total: number, playing: number) {

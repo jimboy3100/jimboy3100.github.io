@@ -33,7 +33,7 @@ function loadMultiCellSkin(spect: Spect) {
 function lmPreloadUnitSkin(url: string) {
     if (!url || typeof application === 'undefined' || !application || !application.loadSkin) return;
     var clean = application.checkSkinURL ? application.checkSkinURL(url) : url;
-    if (clean && application.customSkinsCache && !application.customSkinsCache.hasOwnProperty(clean)) {
+    if (clean && application.customSkinsCache && !Object.prototype.hasOwnProperty.call(application.customSkinsCache, clean)) {
         application.loadSkin(application.customSkinsCache, clean);
     }
 }

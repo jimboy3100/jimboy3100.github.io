@@ -81,7 +81,7 @@ if (window.top !== window.self)
 <link rel="stylesheet" href="/css/website/public-nicks.css?v=295c8336a390">
 <script src="/lib/lm-public-site.js?v=bbb22f382f4e" defer></script>
 <script src="/nicks/symbols.js?v=8c01684bcf3d" defer></script>
-<script src="/nicks/nick-ui.js?v=4c36f9a5d4aa" defer></script>
+<script src="/nicks/nick-ui.js?v=93737865341c" defer></script>
 </head>
 <body class="lm-public-utility lm-nicks">
 <main id="myModal">
@@ -1819,7 +1819,8 @@ if (window.top !== window.self)
                 copy.className = 'btn';
                 copy.dataset.copy = '';
                 copy.dataset.i18n = 'site.nicks.copy';
-                copy.textContent = lmT('site.nicks.copy');
+                const copyT = typeof window.lmT === 'function' ? lmT('site.nicks.copy') : '';
+                copy.textContent = copyT && copyT !== 'site.nicks.copy' ? copyT : 'Copy'; /* i18n-ok: English when the language files did not load */
                 paragraph.append(span, copy);
             }
             result.appendChild(paragraph);
@@ -1920,8 +1921,11 @@ if (window.top !== window.self)
             const reason = controller.signal.reason;
             const timedOut = typeof reason === 'object' && reason !== null &&
                 'name' in reason && reason.name === 'TimeoutError';
-            if (!controller.signal.aborted || randomRequest === controller && timedOut)
-                result.textContent = lmT('site.nicks.failedToGenerateName');
+            if (!controller.signal.aborted || randomRequest === controller && timedOut) {
+                const failT = typeof window.lmT === 'function' ? lmT('site.nicks.failedToGenerateName') : '';
+                result.textContent = failT && failT !== 'site.nicks.failedToGenerateName'
+                    ? failT : 'Failed to generate name'; /* i18n-ok: English when the language files did not load */
+            }
         }
         finally {
             clearTimeout(timeout);

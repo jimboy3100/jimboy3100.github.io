@@ -1800,7 +1800,8 @@
                 copy.className = 'btn';
                 copy.dataset.copy = '';
                 copy.dataset.i18n = 'site.nicks.copy';
-                copy.textContent = lmT('site.nicks.copy');
+                const copyT = typeof window.lmT === 'function' ? lmT('site.nicks.copy') : '';
+                copy.textContent = copyT && copyT !== 'site.nicks.copy' ? copyT : 'Copy'; /* i18n-ok: English when the language files did not load */
                 paragraph.append(span, copy);
             }
             result.appendChild(paragraph);
@@ -1901,8 +1902,11 @@
             const reason = controller.signal.reason;
             const timedOut = typeof reason === 'object' && reason !== null &&
                 'name' in reason && reason.name === 'TimeoutError';
-            if (!controller.signal.aborted || randomRequest === controller && timedOut)
-                result.textContent = lmT('site.nicks.failedToGenerateName');
+            if (!controller.signal.aborted || randomRequest === controller && timedOut) {
+                const failT = typeof window.lmT === 'function' ? lmT('site.nicks.failedToGenerateName') : '';
+                result.textContent = failT && failT !== 'site.nicks.failedToGenerateName'
+                    ? failT : 'Failed to generate name'; /* i18n-ok: English when the language files did not load */
+            }
         }
         finally {
             clearTimeout(timeout);

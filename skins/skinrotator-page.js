@@ -11,6 +11,13 @@
     var DEFAULT_SPEED_MS = 500;
     var FALLBACK_ICON_URL = 'https://www.legendmod.ml/LMexpress/skins/vanilla/iconImageNotFound.png';
     var AGAR_LIVE_BASE = 'https://configs-web.agario.miniclippt.com/live/';
+    function safeRotatorText(key, fallback, vars) {
+        var fullKey = 'site.skinrotator.' + key;
+        var w = typeof window !== 'undefined' ? window : null;
+        if (w && typeof w.lmT === 'function')
+            return w.lmT(fullKey, vars) || fallback; /* i18n-ok: local keys defined in site-skinrotator.json */
+        return fallback;
+    }
     var runtime = window;
     function element(id, ctor) {
         var node = document.getElementById(String(id));
@@ -214,7 +221,7 @@
             btn.type = 'button';
             btn.className = 'lm-rotator-retry';
             btn.style.marginLeft = '10px';
-            btn.textContent = lmT('site.skinrotator.retry') || 'Retry'; // i18n-ok: English fallback when language bundle not loaded
+            btn.textContent = safeRotatorText('retry', 'Retry'); // i18n-ok: English fallback when language bundle not loaded
             btn.addEventListener('click', function () {
                 if (pendingUrl) {
                     runtime.urlVersion = pendingUrl;
@@ -238,13 +245,13 @@
             a.setAttribute('target', '_blank');
             a.setAttribute('rel', 'noopener');
             a.setAttribute('data-i18n', 'site.skinrotator.destination');
-            a.textContent = lmT('site.skinrotator.destination');
+            a.textContent = safeRotatorText('destination', 'Destination'); // i18n-ok: English fallback when language bundle not loaded
             host.appendChild(a);
         }
         else {
             var fallbackSpan = document.createElement('span');
             fallbackSpan.setAttribute('data-i18n', 'site.skinrotator.destination');
-            fallbackSpan.textContent = lmT('site.skinrotator.destination');
+            fallbackSpan.textContent = safeRotatorText('destination', 'Destination'); // i18n-ok: English fallback when language bundle not loaded
             host.appendChild(fallbackSpan);
         }
         var trail = document.createElement('span');
@@ -641,7 +648,7 @@
         var requestUrl = pendingUrl || runtime.urlVersion || '';
         var targetVersion = pendingVersion || version;
         if (!requestUrl || !isSafeVersionPath(targetVersion)) {
-            setBanner('error', lmT('site.skinrotator.loadError'), false);
+            setBanner('error', safeRotatorText('loadError', 'Could not load catalogue'), false); // i18n-ok: English fallback when language bundle not loaded
             return;
         }
         pendingVersion = targetVersion;
@@ -657,12 +664,12 @@
         var req = new XMLHttpRequest();
         xmlhttp = req;
         req.timeout = CONFIG_TIMEOUT_MS;
-        setBanner('busy', lmT('site.skinrotator.loadingCatalogue'), false);
+        setBanner('busy', safeRotatorText('loadingCatalogue', 'Loading catalogue...'), false); // i18n-ok: English fallback when language bundle not loaded
         function handleFailure() {
             if (myGen !== cfgRequestGen)
                 return;
             /* Retain last valid catalogue (WEB-008); offer Retry without wiping saved state. */
-            setBanner('error', lmT('site.skinrotator.loadError'), true);
+            setBanner('error', safeRotatorText('loadError', 'Could not load catalogue'), true); // i18n-ok: English fallback when language bundle not loaded
         }
         req.onreadystatechange = function () {
             if (myGen !== cfgRequestGen || this.readyState !== 4)
@@ -705,10 +712,10 @@
             }
             syncSkinArrExport();
             if (catalog.length === 0) {
-                setBanner('warn', lmT('site.skinrotator.emptyCatalogue'), false);
+                setBanner('warn', safeRotatorText('emptyCatalogue', 'No skins found in catalogue'), false); // i18n-ok: English fallback when language bundle not loaded
             }
             else if (unresolvedNoticeCount > 0) {
-                setBanner('warn', lmT('site.skinrotator.unresolvedSelections', [unresolvedNoticeCount]), false);
+                setBanner('warn', safeRotatorText('unresolvedSelections', 'Some selected skins could not be resolved', [unresolvedNoticeCount]), false); // i18n-ok: English fallback when language bundle not loaded
             }
             else {
                 setBanner('idle', '', false);
@@ -731,7 +738,7 @@
         var ta = area(targetId);
         if (!copied) {
             copyBtn.style.background = '#FF5555';
-            setBanner('warn', lmT('site.skinrotator.copyFailed'), false);
+            setBanner('warn', safeRotatorText('copyFailed', 'Copy failed'), false); // i18n-ok: English fallback when language bundle not loaded
             setTimeout(function () {
                 if (gen !== copyFeedbackGen)
                     return;
@@ -743,7 +750,7 @@
         ta.style.color = '#000000';
         ta.style.background = '#CACACA';
         if (unresolvedNoticeCount === 0) {
-            setBanner('ok', lmT('site.skinrotator.copied'), false);
+            setBanner('ok', safeRotatorText('copied', 'Copied'), false); // i18n-ok: English fallback when language bundle not loaded
         }
         setTimeout(function () {
             if (gen !== copyFeedbackGen)
@@ -879,7 +886,7 @@
     }
     function showCode() {
         var t = new Date().getTime();
-        var em = lmT('site.skinrotator.codeOutdated');
+        var em = safeRotatorText('codeOutdated', 'Code outdated'); // i18n-ok: English fallback when language bundle not loaded
         var speedMs = clampSpeed(input('speed').value);
         input('speed').value = String(speedMs);
         var chosenEntries = [];

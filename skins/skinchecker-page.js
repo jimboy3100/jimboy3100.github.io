@@ -294,7 +294,13 @@
         return d.x > 0 && d.y > 0 && d.x <= MAX_SIDE && d.y <= MAX_SIDE && d.x * d.y <= MAX_PIXELS;
     }
     function note(message, warning = false) { setStatus('', warning); statusEl.textContent = message; }
-    function studioText(key, vars) { return lmT('site.skins.skinchecker.' + key, vars); } /* i18n-ok: local keys defined in site-skins-skinchecker.json */
+    function studioText(key, vars) {
+        var fullKey = 'site.skins.skinchecker.' + key;
+        var w = typeof window !== 'undefined' ? window : null;
+        if (w && typeof w.lmT === 'function')
+            return w.lmT(fullKey, vars); /* i18n-ok: local keys defined in site-skins-skinchecker.json */
+        return key;
+    }
     function videoLabel(key) { videoBtn.setAttribute('data-i18n', 'site.skins.skinchecker.' + key); videoBtn.textContent = studioText(key); }
     function gameProfileUrl(raw) {
         var url = validSrc(raw);
@@ -405,7 +411,7 @@
                 statusEl.setAttribute('data-i18n-vars', JSON.stringify(vars));
             else
                 statusEl.removeAttribute('data-i18n-vars');
-            statusEl.textContent = lmT('site.skins.skinchecker.' + key, vars); /* i18n-ok: the keys are the setStatus calls below */
+            statusEl.textContent = studioText(key, vars); /* i18n-ok: the keys are the setStatus calls below */
         }
         else {
             statusEl.removeAttribute('data-i18n');
@@ -793,7 +799,7 @@
             ctx.fillStyle = 'rgba(255,255,255,.55)';
             ctx.font = '14px Segoe UI, Ubuntu, sans-serif';
             ctx.textAlign = 'center';
-            ctx.fillText(lmT('site.skins.skinchecker.canvasHint'), css / 2, css / 2);
+            ctx.fillText(studioText('canvasHint'), css / 2, css / 2);
         }
         ctx.beginPath();
         ctx.arc(css / 2, css / 2, dia / 2, 0, Math.PI * 2);
@@ -2039,7 +2045,7 @@
             note(studioText('collectionFull'), true);
             return;
         }
-        var list = addToList(old, { n: snapNick ?? (nameIn.value || lmT('site.skins.skinchecker.defaultName')), d: d, t: Date.now() });
+        var list = addToList(old, { n: snapNick ?? (nameIn.value || studioText('defaultName')), d: d, t: Date.now() });
         if (storeList(list)) {
             setStatus('kept');
         }
@@ -2084,10 +2090,17 @@
     function copyPng() {
         if (!canExport() || typeof ClipboardItem === 'undefined' || !navigator.clipboard?.write)
             return;
+        var seq = loadSeq, sourceSnap = currentSource;
         try {
             // Pass the encoder promise directly, retaining the user gesture on strict browsers.
             var blob = encodePng(renderOut(exportSize()));
-            navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).then(function () { note(studioText('pngCopied')); }, function () { setStatus('copyBlocked', true); });
+            navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).then(function () {
+                if (seq === loadSeq && currentSource === sourceSnap)
+                    note(studioText('pngCopied'));
+            }, function () {
+                if (seq === loadSeq && currentSource === sourceSnap)
+                    setStatus('copyBlocked', true);
+            });
         }
         catch (_) {
             setStatus('copyBlocked', true);
@@ -2385,7 +2398,7 @@
             var empty = document.createElement('div');
             empty.className = 'status';
             empty.setAttribute('data-i18n', 'site.skins.skinchecker.nothingKeptYet');
-            empty.textContent = lmT('site.skins.skinchecker.nothingKeptYet');
+            empty.textContent = studioText('nothingKeptYet');
             listEl.appendChild(empty);
             return;
         }
@@ -2395,7 +2408,7 @@
             var im = document.createElement('img');
             im.alt = e.n;
             im.setAttribute('data-i18n-title', 'site.skins.skinchecker.openInEditor');
-            im.title = lmT('site.skins.skinchecker.openInEditor');
+            im.title = studioText('openInEditor');
             im.src = e.d;
             var open = document.createElement('button');
             open.type = 'button';
@@ -2410,7 +2423,7 @@
             var del = document.createElement('button');
             del.className = 'btn';
             del.setAttribute('data-i18n', 'site.skins.skinchecker.delete');
-            del.textContent = lmT('site.skins.skinchecker.delete');
+            del.textContent = studioText('delete');
             del.style.fontSize = '11px';
             del.style.padding = '2px 6px';
             del.style.minHeight = '24px';
@@ -3369,7 +3382,7 @@
         /* Snapshot rendered canvas, metadata, and project inputs at click time BEFORE awaiting IDB (WEB-099). */
         var requestSeq = loadSeq;
         var sourceSnap = img;
-        var nick = cleanName(nameIn.value) || lmT('site.skins.skinchecker.defaultName');
+        var nick = cleanName(nameIn.value) || studioText('defaultName');
         var color = colorSel.value;
         var size = exportSize();
         var wantEditable = editableIn.checked;
@@ -3533,7 +3546,7 @@
             items = items.filter(function (r) { return (!favoriteOnly.checked || r.favorite) && (!query || r.n.toLocaleLowerCase().includes(query)); });
             items.sort(function (a, b) { var order = collectionSort.value; return order === 'name' ? a.n.localeCompare(b.n) : order === 'oldest' ? a.t - b.t : Number(b.favorite) - Number(a.favorite) || b.t - a.t; });
             if (!items.length) {
-                listEl.textContent = query || favoriteOnly.checked ? studioText('noMatches') : lmT('site.skins.skinchecker.nothingKeptYet');
+                listEl.textContent = query || favoriteOnly.checked ? studioText('noMatches') : studioText('nothingKeptYet');
                 return;
             }
             items.forEach(function (item) {
@@ -3612,7 +3625,7 @@
                     catch (_) {
                         note(studioText('projectUnsupported'), true);
                     } });
-                itemAction(actions, lmT('site.skins.skinchecker.delete'), function () {
+                itemAction(actions, studioText('delete'), function () {
                     if (window.confirm(studioText('deleteConfirm')))
                         removeCollection(db, item.id).then(renderList, reportFailure);
                 });

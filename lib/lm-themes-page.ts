@@ -10,6 +10,13 @@ var _lmRunThemeDownload = (function () {
     var exportedOwnerId = '';
     var boundInput: HTMLTextAreaElement | null = null;
 
+    function safeThemeText(key: string, fallback: string, vars?: unknown): string {
+        var fullKey = 'site.themes.' + key;
+        var w = typeof window !== 'undefined' ? (window as Window & { lmT?: (k: string, v?: unknown) => string }) : null;
+        if (w && typeof w.lmT === 'function') return w.lmT(fullKey, vars) || fallback; /* i18n-ok: local keys defined in site-themes.json */
+        return fallback;
+    }
+
     function area(id: string): HTMLTextAreaElement {
         var el = document.getElementById(id);
         if (!(el instanceof HTMLTextAreaElement)) throw new TypeError('themes page: missing #' + id);
@@ -63,7 +70,7 @@ var _lmRunThemeDownload = (function () {
             retryBtn.type = 'button';
             retryBtn.className = 'btn btn-default btn-xs lm-theme-retry';
             retryBtn.style.marginLeft = '8px';
-            retryBtn.textContent = lmT('site.themes.retry') || 'Retry'; // i18n-ok: English fallback when language bundle not loaded
+            retryBtn.textContent = safeThemeText('retry', 'Retry'); // i18n-ok: English fallback when language bundle not loaded
             retryBtn.addEventListener('click', function () {
                 SNEZOgarDownload();
             });
@@ -141,11 +148,11 @@ var _lmRunThemeDownload = (function () {
         clearExportOutput();
 
         if (!userid) {
-            setThemeStatus('warn', lmT('site.themes.pleaseUseAValidSocialId'), false);
+            setThemeStatus('warn', safeThemeText('pleaseUseAValidSocialId', 'Please enter a valid Social ID'), false); // i18n-ok: English fallback when language bundle not loaded
             return;
         }
 
-        setThemeStatus('busy', lmT('site.themes.cloudDownloading'), false);
+        setThemeStatus('busy', safeThemeText('cloudDownloading', 'Downloading...'), false); // i18n-ok: English fallback when language bundle not loaded
         getSNEZ('https://api.legendmod.ml/lm-settings', userid, 'LMSettings', function (xhttp) {
             /* Ownership check (WEB-043): ignore stale responses or callbacks after input changed */
             var currentInput = document.getElementById('import-settings');
@@ -157,34 +164,34 @@ var _lmRunThemeDownload = (function () {
             var text = typeof xhttp.responseText === 'string' ? xhttp.responseText : '';
             if (status === 0) {
                 clearExportOutput();
-                setThemeStatus('error', lmT('site.themes.cloudDownloadNetwork'), true);
+                setThemeStatus('error', safeThemeText('cloudDownloadNetwork', 'Network error'), true); // i18n-ok: English fallback when language bundle not loaded
                 return;
             }
             if (status === 404) {
                 clearExportOutput();
-                setThemeStatus('warn', lmT('site.themes.cloudDownloadMoved'), false);
+                setThemeStatus('warn', safeThemeText('cloudDownloadMoved', 'No cloud theme found'), false); // i18n-ok: English fallback when language bundle not loaded
                 return;
             }
             if (status !== 200) {
                 clearExportOutput();
-                setThemeStatus('error', lmT('site.themes.cloudDownloadFailed', [status]), true);
+                setThemeStatus('error', safeThemeText('cloudDownloadFailed', 'Download failed (' + status + ')', [status]), true); // i18n-ok: English fallback when language bundle not loaded
                 return;
             }
 
             var parsed = parseThemePayload(text);
             if (parsed.kind === 'empty') {
                 clearExportOutput();
-                setThemeStatus('warn', lmT('site.themes.cloudDownloadMoved'), false);
+                setThemeStatus('warn', safeThemeText('cloudDownloadMoved', 'No cloud theme found'), false); // i18n-ok: English fallback when language bundle not loaded
                 return;
             }
             if (parsed.kind === 'invalid') {
                 clearExportOutput();
-                setThemeStatus('error', lmT('site.themes.cloudDownloadInvalid'), true);
+                setThemeStatus('error', safeThemeText('cloudDownloadInvalid', 'Invalid cloud theme data'), true); // i18n-ok: English fallback when language bundle not loaded
                 return;
             }
             exportEl.value = parsed.value;
             exportedOwnerId = userid;
-            setThemeStatus('ok', lmT('site.themes.cloudDownloadReady', [userid]), false);
+            setThemeStatus('ok', safeThemeText('cloudDownloadReady', 'Cloud theme ready for ' + userid, [userid]), false); // i18n-ok: English fallback when language bundle not loaded
         }, THEME_DOWNLOAD_TIMEOUT_MS);
     }
 

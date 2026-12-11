@@ -94,6 +94,8 @@
             /* the last world packet (_lmWorldStamp) was the old socket's */
             this.time = 0
             this._lmWorldAt = 0
+            this._lmResetGen = 0
+            this._lmResetAt = 0
             /* GQ-R02 (see _lmTQPut): when its last world update was applied, and the receive time of
              * the queued message being handled (0: none); the socket the tile queue renewed */
             this._lmWorldApplyAt = 0

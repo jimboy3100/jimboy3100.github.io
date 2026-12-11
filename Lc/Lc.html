@@ -1842,7 +1842,8 @@ html.lm-themed-root .lm-web-clan .lc-tagline .dud{color:var(--text-muted)}
             if (p.id === id) {
                 loadPortraits(p);
                 p.querySelectorAll('iframe[data-src]').forEach(f => {
-                    if (!LMPublicMedia.load(f))
+                    const loaded = typeof LMPublicMedia !== 'undefined' && LMPublicMedia && typeof LMPublicMedia.load === 'function' ? LMPublicMedia.load(f) : false;
+                    if (!loaded)
                         syncFrame(f);
                 });
             }
@@ -1999,13 +2000,19 @@ html.lm-themed-root .lm-web-clan .lc-tagline .dud{color:var(--text-muted)}
             trigger = null;
         });
     }
-    bindDialog(videoDialog, () => { LMPublicMedia.unload(frameElement); });
+    function unloadMediaFrame(f) {
+        if (typeof LMPublicMedia !== 'undefined' && LMPublicMedia && typeof LMPublicMedia.unload === 'function')
+            LMPublicMedia.unload(f);
+        else
+            f.removeAttribute('src');
+    }
+    bindDialog(videoDialog, () => { unloadMediaFrame(frameElement); });
     window.addEventListener('pagehide', () => {
         resetHoverPreviews();
         closingOnPagehide = true;
         try {
             if (videoDialog.open) {
-                LMPublicMedia.unload(frameElement);
+                unloadMediaFrame(frameElement);
                 videoDialog.close();
             }
             if (galleryDialog.open) {
@@ -2029,7 +2036,10 @@ html.lm-themed-root .lm-web-clan .lc-tagline .dud{color:var(--text-muted)}
         e.preventDefault();
         if (a.dataset.videoId) {
             openModal(videoDialog, a);
-            LMPublicMedia.load(frameElement, 'https://www.youtube-nocookie.com/embed/' + a.dataset.videoId + '?autoplay=1');
+            const embedUrl = 'https://www.youtube-nocookie.com/embed/' + a.dataset.videoId + '?autoplay=1';
+            if (!(typeof LMPublicMedia !== 'undefined' && LMPublicMedia && typeof LMPublicMedia.load === 'function' && LMPublicMedia.load(frameElement, embedUrl))) {
+                frameElement.src = embedUrl;
+            }
         }
         else {
             openModal(galleryDialog, a);
@@ -2040,7 +2050,7 @@ html.lm-themed-root .lm-web-clan .lc-tagline .dud{color:var(--text-muted)}
 </script>
 <!-- lm-clan-page:end -->
 <script src="/lib/lm-clan-quote.js?v=99859182e41b"></script>
-    <script src="/lib/lm-knowledge-assistant.js?v=b38e4f00f42d" defer></script>
+    <script src="/lib/lm-knowledge-assistant.js?v=8653dd608e20" defer></script>
 </body>
 
 </html>

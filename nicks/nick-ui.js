@@ -51,12 +51,12 @@
         nav.appendChild(b);
     });
     grid.addEventListener('click', e => {
-        const b = e.target.closest('button[data-symbol]');
+        const b = e.target && typeof e.target.closest === 'function' ? e.target.closest('button[data-symbol]') : null;
         if (b)
             insert(b.dataset.symbol);
     });
     // Preserve the text selection when using a pointer to choose a symbol.
-    picker.addEventListener('mousedown', e => { if (e.target.closest('button[data-symbol]'))
+    picker.addEventListener('mousedown', e => { if (e.target && typeof e.target.closest === 'function' && e.target.closest('button[data-symbol]'))
         e.preventDefault(); });
     show(0);
     function count() {
@@ -94,7 +94,7 @@
     }
     let copyOpGen = 0;
     result.addEventListener('click', async (e) => {
-        const button = e.target.closest('button[data-copy]');
+        const button = e.target && typeof e.target.closest === 'function' ? e.target.closest('button[data-copy]') : null;
         if (!button)
             return;
         const myOp = ++copyOpGen;
