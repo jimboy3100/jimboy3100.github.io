@@ -72,6 +72,10 @@
             try {
             var app = this;
 
+            function _lmIsEmulatedTouch(e: MouseEvent): boolean {
+                return !!((window.LM_TOUCH_CONTROLS || window.LM_IS_MOBILE) &&
+                    (typeof window.lmIsEmulatedMouse === 'function' ? window.lmIsEmulatedMouse(e) : e.isTrusted));
+            }
             /*
              * ═══════════════════════════════════════════════════════════════
              * SCAN TRICK / CURSOR EVENT LISTENERS
@@ -87,7 +91,7 @@
                      * tap turned the cell toward the tapped minimap, leaderboard or button; the
                      * joystick steers with its own (untrusted) mouseAt events; a real mouse still
                      * moves it (LMmobile.js lmIsEmulatedMouse) */
-                    if ((window.LM_TOUCH_CONTROLS || window.LM_IS_MOBILE) && (typeof window.lmIsEmulatedMouse === 'function' ? window.lmIsEmulatedMouse(e) : e.isTrusted)) return;
+                    if (_lmIsEmulatedTouch(e)) return;
                     /* #186 NO FOCUS: do not steer toward mouse movement while window lacks focus */
                     if (window.application && window.application._lmWindowBlur) return;
                     /* the role timing of an accepted move (profiler-net.js: dispatch, handler, the
@@ -111,6 +115,8 @@
             window.addEventListener(
                 'mousedown',
                 function (e) {
+                    /* #186 (B): emulated mobile touch taps on HUD/leaderboard/minimap must not move the cursor away from joystick */
+                    if (_lmIsEmulatedTouch(e)) return;
                     if (Number.isFinite(e.clientX) && Number.isFinite(e.clientY)) {
                         app._lmPointerOut = false;
                         app.clientX = e.clientX;
@@ -166,7 +172,7 @@
                 'mouseout',
                 function (e) {
                     if (e.relatedTarget) return;
-                    if ((window.LM_TOUCH_CONTROLS || window.LM_IS_MOBILE) && (typeof window.lmIsEmulatedMouse === 'function' ? window.lmIsEmulatedMouse(e) : e.isTrusted)) return;
+                    if (_lmIsEmulatedTouch(e)) return;
                     app._lmPointerOut = true;
                 },
                 true
@@ -192,11 +198,8 @@
                  * stamped _lmLastCursorAt) */
                 var net = window.clientProfiler && window.clientProfiler.netOn ? window.clientProfiler.net : null, at = net ? app._lmLastCursorAt : 0;
                 if (net) net.tick(app, !window.multiboxPlayerEnabled);
-                /* #186 NO FOCUS: suspend active P1 periodic mouse transmission while unfocused (Pause, Autoplay, and inactive Multibox modes remain active) */
-                var _lmBlurHold = !!(window.application && window.application._lmWindowBlur) &&
-                    !!app.play && !app.pause && !window.autoPlay &&
-                    (!window.multiboxPlayerEnabled || (typeof lmMbFocused === 'function' && lmMbFocused() === app) || !!window.multiboxFollowMouse);
-                if (!_lmBlurHold) app.sendPosition(undefined, undefined, undefined, true);
+                /* #186 NO FOCUS (C, D): keep periodic tick running so sendPosition sends stationary centre on blur while preserving Pause, Autoplay, inactive Multibox, and Dance/Follow Straight */
+                app.sendPosition(undefined, undefined, undefined, true);
                 if (net && !window.multiboxPlayerEnabled) net.sent(app._lmLastCursorAt !== at);
             }, 40, lmNetTick.RANK_MAIN);
             window.master && window.master.clientVersion && this.setClientVersion(window.master.clientVersion, window.master.clientVersionString);

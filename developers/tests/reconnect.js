@@ -7324,6 +7324,12 @@ pending.push((async () => {
             p.recv(s1, '1e55000000');
             p.recv(s1, '646555000000000000004100');
             p.recv(s1, '10780308020000');
+            // A canonical Agile record alone must not update an unrelated Delta identity.
+            const canonicalOnlyIgnored = p.got.length === 0;
+            p.recv(s0, Buffer.from(p.C.write20(888, 'Mate', '', '', '').buffer).toString('hex'));
+            p.got.length = 0;
+            p.recv(s1, '1009030802780308020000');
+            check('AG-R06: unassociated Agile canonical record is not a Delta identity', canonicalOnlyIgnored);
         }
         check('agile alt relay extras-only: opens lazily on opcode 43 to /team-ws, sends only room+43 (with deltaPid), ignores duplicate incoming 0/1/20/30/100, delivers opcode 16', openedOnDemand && onlyRoomAnd43 && noDupOut && p.got.join() === '10780308020000' && p.toasts.length === 0, JSON.stringify({ openedOnDemand, altSentHex, noDupOut, got: p.got, toasts: p.toasts }));
     }
@@ -7411,6 +7417,20 @@ pending.push((async () => {
         p.recv(s1, '01');
         /* Rust peer 601 meta+pos arrived while in extras-only mode (dropped initially, buffered for promotion) */
         p.recv(s1, '145902000052007500730074000000000000000000');
+        // Explicit empty Multibox list, followed by a newer ordinary position.
+        const bufferedExt = new Uint8Array(20);
+        bufferedExt.set(new Uint8Array(lmPos()));
+        new DataView(bufferedExt.buffer).setUint32(1, 601, true);
+        bufferedExt.set([0x4c, 1, 0], 17);
+        p.recv(s1, hex(bufferedExt.buffer));
+        const latestBase = new DataView(lmPos());
+        latestBase.setUint32(1, 601, true);
+        latestBase.setInt32(5, 900, true);
+        p.recv(s1, hex(latestBase.buffer));
+        bufferedExt.set(new Uint8Array(latestBase.buffer), 0);
+        // A peer may have rich extras before base metadata arrives.
+        const extrasOnly = '105a0208020000';
+        p.recv(s1, extrasOnly);
         p.got.length = 0;
         const n1BeforeDrop = s1.sent.length;
         /* Mid-game Delta close while s1 is already open */
@@ -7420,6 +7440,7 @@ pending.push((async () => {
         const promotedId = p.got.some((h) => h === '00f9010000'); /* app switches playerID to 505 */
         const staleDeltaGone = p.got.some((h) => h.indexOf('0cf501') === 0); /* 501 removed */
         const rustPeerDelivered = p.got.some((h) => h.indexOf('1459020000') === 0); /* 601 restored */
+        check('AG-R02: promotion retains the explicit unit clear with the latest base position and extras-only peers', p.got.includes(hex(bufferedExt.buffer)) && p.got.includes(extrasOnly), JSON.stringify(p.got));
         const stateAndSnapshotReq = promoHex.indexOf('04') >= 0 && promoHex.some((h) => h.indexOf('09') === 0) && promoHex.some((h) => h.indexOf('01') === 0);
         const singlePromoToast = p.toasts.length === 1 && p.toasts[0] === 'Socket down, alternative socket open';
         /* Also confirm room change during outage & recovery + repeated outage #2 */
@@ -7437,6 +7458,28 @@ pending.push((async () => {
         s2.onclose();
         const secondToast = p.toasts.length === 2 && p.toasts[1] === 'Socket down, alternative socket open';
         check('REL-01/02/03/05/07 Test B: promotes open extras socket to full (id 4242->505, state+0x04 snapshot, flushes 501, delivers 601), preserves room change across recovery & handles repeated outages', promotedId && staleDeltaGone && rustPeerDelivered && stateAndSnapshotReq && singlePromoToast && deltaGotNewRoom && rustFlushedOnRecovery && secondToast, JSON.stringify({ promotedId, staleDeltaGone, rustPeerDelivered, stateAndSnapshotReq, singlePromoToast, deltaGotNewRoom, rustFlushedOnRecovery, secondToast, toasts: p.toasts, promoHex }));
+    }
+    {
+        /* AG-R03: batched old-room departures retire every tracked identity;
+         * a subsequent full Agile disconnect clears only the remaining generation. */
+        const p = page(false), primary = p.made[0];
+        p.open(primary);
+        p.recv(primary, '0092100000');
+        primary.readyState = 3;
+        primary.onclose();
+        const agile = p.made[1];
+        p.open(agile);
+        p.recv(agile, '00f9010000');
+        for (const id of [601, 602, 603]) {
+            p.recv(agile, hex(p.C.write20(id, 'Peer' + id, '', '', '').buffer));
+        }
+        p.got.length = 0;
+        p.recv(agile, '0c59025a020000');
+        const batchDelivered = p.got.includes('0c59025a020000');
+        p.got.length = 0;
+        agile.readyState = 3;
+        agile.onclose();
+        check('AG-R03: old-room batch removes every tracked peer; Agile close flushes remaining generation', batchDelivered && p.got.includes('0c5b020000') && !p.got.includes('0c59020000') && !p.got.includes('0c5a020000'), JSON.stringify(p.got));
     }
     {
         /* 5. REL-06: unresponsive still-open primary fails over after 8s without opcode 0 */
@@ -7474,9 +7517,12 @@ pending.push((async () => {
         const nBeforePing = s1.sent.length;
         p.recv(s1, 'f678563412');
         const pongHex = hex(s1.sent[nBeforePing]);
+        p.recv(s0, Buffer.from(p.C.write20(501, 'Mate', '', '', '').buffer).toString('hex'));
+        p.got.length = 0;
         /* Incoming rich opcode 16 (pSkin="%doge", accountId=998877, quadrant=3, clientID=77) passes through to app in extras-only mode */
         const rich16 = Buffer.from(rich16Fixture({ playerID: 501, clientID: 77, pSkin: '%doge', accountId: 998877, quadrant: 3 }));
-        p.recv(s1, rich16.toString('hex'));
+        const canonical = Buffer.from(rich16Fixture({ playerID: 502, clientID: 77, pSkin: '%doge', accountId: 998877, quadrant: 3 }));
+        p.recv(s1, Buffer.concat([canonical.subarray(0, -2), rich16.subarray(1)]).toString('hex'));
         const dec16 = p.got.length === 1 ? p.C.read16(new DataView(bytes(p.got[0]))) : null;
         const rec16 = dec16 && dec16.records.length === 1 ? dec16.records[0] : null;
         check('agile alt relay v7 extras: opcode 44 sends deltaPid+tabId+accountId+pSkin to /team-ws only, 246 replies 247, and rich opcode 16 delivers pSkin+clientID+quadrant', stampedCorrectly && s0HasNo44 && pongHex === 'f778563412' && !!rec16 && rec16.playerID === 501 && rec16.clientID === 77 && rec16.pSkin === '%doge' && rec16.quadrant === 3, JSON.stringify({ stampedCorrectly, s0HasNo44, pongHex, rec16, op44Sent }));
@@ -7596,6 +7642,15 @@ pending.push((async () => {
         A._lmSentBgpi = 2;
         A.sendPlayerSpawn();
         const respawnResetsQ = A._lmSentBgpi === -1;
+        Object.assign(tp[0], { alive: true, mass: 100, lbgpi: 2, positionInitialized: true, _lmGameSkin: "%doge" });
+        const ownedUnits = [{ _lmTeamOwner: 4242, lbgpi: 2 }, { _lmTeamOwner: 3333, lbgpi: 1 }];
+        Object.assign(A, { _lmTeamUnits: ownedUnits });
+        A.readPpv7(new DataView(rich16Fixture({ playerID: 4242, clientID: 77, quadrant: -1 })));
+        const invalidated = tp[0].lbgpi === -1 && ownedUnits[0].lbgpi === -1;
+        A.readPpv7(new DataView(Uint8Array.from([16, 146, 16, 12, 0, 255, 0, 0]).buffer));
+        check("AG-R04/R07: death and invalid orientation clear world state, retain identity, skin and other owner", invalidated && tp.length === 1 && tp[0].alive === false && tp[0].mass === 0 && tp[0]._lmGameSkin === "%doge" && ownedUnits.length === 1 && ownedUnits[0]._lmTeamOwner === 3333);
+        const unicode = codec.write9("srv", "a".repeat(254) + String.fromCodePoint(0x1f600), "EU", "FFA", "");
+        check("AG-R08: room field truncation does not split a Unicode code point", unicode.getUint8(8) === 254);
         check('REL-09 + REL-10 + restore: native pSkin removal sends empty opcode 44 and clears _lmGameSkin, accountId stays 0, sendPlayerSpawn resets _lmSentBgpi', setOk && appliedSkin && clearSentOk && clearedOnPeer && respawnResetsQ, JSON.stringify({ setOk, appliedSkin, clearSentOk, clearedOnPeer, respawnResetsQ }));
     }
     {
@@ -12614,6 +12669,129 @@ pending.push((async () => {
         r04Ctx.spects = [];
         const effSolo = r04Ctx.lmEffectiveAutoRespawn();
         check('#186 MB-R04: global autoResp=false disables effective auto-respawn even with mbAutoRespawn=true, holds initial guest fallback and reconnect spawn', !effOff && guestHoldWhenGlobalOff && !initSpawnWhenGlobalOff && effSolo, JSON.stringify({ effOff, guestHoldWhenGlobalOff, initSpawnWhenGlobalOff, effSolo }));
+    }
+    /* #186 R07: ws-spawn 1800ms retry rechecks lmEffectiveAutoRespawn on auto retries while preserving manual retries */
+    {
+        const spawnSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/ws-spawn.js'), 'utf8');
+        const spawnSyms = sourceAst.symbols(spawnSrc, 'ws-spawn.js');
+        const readyFn = spawnSyms.members('_lmSpawnReady');
+        const nickFn = spawnSyms.members('sendNick');
+        const timers07 = [];
+        const units07 = [{ player: true, active: true }];
+        const ms07 = { autoResp: true, mbAutoRespawn: true };
+        const ctx07 = {
+            console: { log() { }, warn() { }, error() { } }, TextEncoder, ArrayBuffer, DataView, Uint8Array, Date, Math, Object, Array, Number, String, Boolean,
+            setTimeout: (fn, ms) => { timers07.push({ fn, ms }); return timers07.length; },
+            clearTimeout() { },
+            LM: { integrity: true }, cookieCaptchaOK: false,
+            defaultmapsettings: ms07,
+            lmMbUnits: () => units07,
+            lmMbAlive: () => false,
+            lmMbFocused: () => null,
+            lmMbChoicesEnd() { },
+            lmSetMbUnit() { },
+            multiboxPlayerEnabled: null,
+            lmEffectiveAutoRespawn: () => ms07.autoResp === true && (!units07.length || ms07.mbAutoRespawn === true),
+            lmSessionType: () => '',
+            _isExpandingLandClient: () => false,
+            _isElTokenHost: () => false,
+            application: { _lmAutoRespDispatch: false, _lmBackgroundPlayDispatch: false, _lmManualPlayDispatch: false }
+        };
+        ctx07.window = ctx07;
+        vm.createContext(ctx07);
+        vm.runInContext('var ogario = window.ogario = window.legendmod = { play: false, _lmLife: 1, _connectSeq: 1, _lmConnState: "live", connectionOpened: true, connectionIntegrity: true, clientKey: 7, serverType: "official", socket: { readyState: 1, OPEN: 1 }, _lmConnIs: function (s) { return this._lmConnState === s; }, isSocketOpen: function () { return true; }, createView: function (n) { return new DataView(new ArrayBuffer(n)); }, sendMessage: function (v) { this._sent.push(v); return true; }, flushCellsData: function () {}, ' +
+            readyFn + ',\n' + nickFn + ' }; legendmod._sent = [];', ctx07);
+        const lm07 = ctx07.legendmod;
+        const app07 = ctx07.application;
+        /* Auto respawn cancelled after settings toggle OFF before 1800ms retry fires */
+        app07._lmAutoRespDispatch = true;
+        lm07.sendNick('AutoNick');
+        app07._lmAutoRespDispatch = false;
+        const autoArmed = lm07._lmSpawnAutoRetry === true && lm07._sent.length === 1 && timers07.length === 1;
+        ms07.autoResp = false;
+        timers07[0].fn();
+        const autoCancelledCount = lm07._sent.length;
+        /* Manual spawn still retries at 1800ms even when autoResp=false */
+        timers07.length = 0;
+        lm07._sent.length = 0;
+        lm07.sendNick('ManualNick');
+        const manualFlagOff = lm07._lmSpawnAutoRetry === false;
+        timers07[0].fn();
+        const manualRetriedCount = lm07._sent.length;
+        /* Manual background P1 spawn (_lmManualPlayDispatch) still retries at 1800ms when autoResp=false */
+        timers07.length = 0;
+        lm07._sent.length = 0;
+        app07._lmBackgroundPlayDispatch = true;
+        app07._lmManualPlayDispatch = true;
+        lm07.sendNick('ManualBgNick');
+        app07._lmBackgroundPlayDispatch = false;
+        app07._lmManualPlayDispatch = false;
+        timers07[0].fn();
+        const manualBgRetriedCount = lm07._sent.length;
+        check('#186 R07: ws-spawn 1800ms auto retry respects autoResp toggle while preserving manual and multibox manual retries', autoArmed && autoCancelledCount === 1 && manualFlagOff && manualRetriedCount === 2 && manualBgRetriedCount === 2, JSON.stringify({ autoArmed, autoCancelledCount, manualFlagOff, manualRetriedCount, manualBgRetriedCount }));
+    }
+    /* #186 R09: proto-arena + match-results emit gameStats even when P2 spawn cancels EL timer or packet arrives before last cell removal */
+    {
+        const mrSrc09 = fs.readFileSync(path.join(root, 'LMexpress/engine/core/ui/match-results.js'), 'utf8');
+        const prSrc09 = fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/proto-arena.js'), 'utf8');
+        const uoSrc09 = fs.readFileSync(path.join(root, 'LMexpress/engine/spect/unit-own.js'), 'utf8');
+        const goMethod09 = sourceAst.symbols(prSrc09, 'proto-arena.js').members('_lmProtoGameOver');
+        const emitted09 = [];
+        const timers09 = [];
+        let tid09 = 1, modalShows09 = 0;
+        const conn09 = {
+            _connectSeq: 3, _lmLife: 1, socket: { id: 1 }, play: false,
+            _lmWorldReset() { }, updateProducts() { }, displayStats() { }
+        };
+        const ctx09 = {
+            console: { log() { }, warn() { }, error() { } }, Date: { now: () => 5000 }, Math, Number, Array, Object, String, Boolean,
+            setTimeout: (fn) => { const entry = { id: tid09++, fn, cleared: false }; timers09.push(entry); return entry.id; },
+            clearTimeout: (id) => { const t = timers09.find((x) => x.id === id); if (t)
+                t.cleared = true; },
+            $: () => ({ stop: () => ({ show() { modalShows09++; } }) }),
+            defaultmapsettings: { gameOverStats: true, autoResp: false },
+            lmDeathScope: () => 'all',
+            lmMbDeathMenuDue: () => true,
+            _isExpandingLandClient: () => true,
+            _rememberExpandingLandPlayerVisual() { }, _startExpandingLandDeathVisual() { },
+            lmClearElDeathEffects() { },
+            LMEvents: { _has: () => true, emit: (ev, d) => { if (ev === 'gameStats')
+                    emitted09.push(d); } },
+            lmT: (k) => k, lmThemeEffective: () => ({}),
+            profiles: [], lmUnitProfileIdx: () => 0,
+            _lmMergeDescriptors: (o, d) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d)),
+            document: { createElement: () => ({ innerHTML: '', firstChild: {}, querySelector: () => null, addEventListener() { }, remove() { } }), getElementById: () => null, body: { appendChild() { } } },
+            _elDeathUiLockedUntil: 7000,
+            Spect: function () { }, spects: [],
+            lmMbPlayers: { ST: { ALIVE: 'alive' }, unitCan: () => true, setMainHeld() { } },
+            lmSpectIdx: () => ({ push() { } }), lmCellIndex: { push() { } },
+            loadMultiCellSkin() { }, lmTimeAlive() { }, lmMbPlayerEvent() { }, lmSetMbUnit() { },
+            application: { _lmMmView: { at: 50 }, showMenu() { } },
+            legendmod: conn09
+        };
+        ctx09.window = ctx09;
+        vm.createContext(ctx09);
+        vm.runInContext(mrSrc09, ctx09);
+        vm.runInContext('Object.assign(legendmod, {' + goMethod09 + '});', ctx09);
+        vm.runInContext(uoSrc09, ctx09);
+        /* Case A: EL cinematic timer queued, then cancelled when P2 adopts its own cell */
+        conn09._lmProtoGameOver({ gameSessionStats: { highestMass: 420, finalMass: 420, timeTotal: 30 } }, false, true);
+        const timerQueued = timers09.length === 1 && emitted09.length === 1 && emitted09[0].finalMass === 420;
+        const p2Unit = {
+            number: 1, connectionGeneration: 1, active: false, _lmLife: 0, _lmOwnCells: [], player: true,
+            _lmOwnsId: () => true, getOwnPlayerCells: () => [],
+            _lmClearElStartupTimer() { }, _lmUnitSync() { }, sendCursor() { }, _lmSyncOwnOrder() { }
+        };
+        ctx09.Spect.prototype._lmAdoptOwn.call(p2Unit, { id: 303, spectator: 1, _lmGen: 1, targetNick: '', skin: '' });
+        const timerCancelledCleanly = timers09[0].cleared === true && ctx09._elGameOverStatsTimer === null && modalShows09 === 0;
+        /* Case B: Early packet 62 while legendmod.play is still true (before final opcode-16 remove) */
+        conn09._lmLife = 2;
+        conn09._lmGameStatsSeen = null;
+        conn09.play = true;
+        ctx09._isExpandingLandClient = () => false;
+        conn09._lmProtoGameOver({ gameSessionStats: { highestMass: 777, finalMass: 777, timeTotal: 60 } }, false, true);
+        const earlyPacketEmitted = emitted09.length === 2 && emitted09[1].finalMass === 777;
+        check('#186 R09: gameStats emits even when secondary spawn cancels EL stats timer or packet 62 beats last cell removal', timerQueued && timerCancelledCleanly && earlyPacketEmitted, JSON.stringify({ timerQueued, timerCancelledCleanly, earlyPacketEmitted, emittedCount: emitted09.length, modalShows09 }));
     }
 })();
 testHelpers.finishPromise(Promise.all(pending).catch((e) => check('the checks that wait for promises ran to the end', false, e && typeof e === 'object' && 'stack' in e ? e.stack : String(e))), () => {

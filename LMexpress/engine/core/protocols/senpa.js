@@ -665,6 +665,8 @@
                         /* the whole packet is applied, an accepted update: the merge timing follows it (mergetimer.js) */
                         if (window._lmHooks && window._lmHooks.has('worldCommitted'))
                             window._lmHooks.emit('worldCommitted', { conn: self, cells: self.playerCells, pop: senpaPop });
+                        if (senpaPop && window._lmMobileBrowserFeedback)
+                            window._lmMobileBrowserFeedback('virus');
                         // Anti-cheat answer the module stashes on CanvasCaptureMediaStreamTrack (Delta senpaModuleAlloc)
                         try {
                             var ccmst = /** @type {LmSenpaAcStash | undefined} */ (window.CanvasCaptureMediaStreamTrack);

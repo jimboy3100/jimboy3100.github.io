@@ -781,6 +781,8 @@ interface LmConnection {
     _lmFollowRetire?(keyPrefix?: string): number;
     _lmPartialDeathLife?: number | undefined;
     _lmGameStatsSeen?: { seq: number; life: number } | null | undefined;
+    _lmEmitGameStats?(u: LmSessionStats | null | undefined): boolean;
+    _lmSpawnAutoRetry?: boolean | undefined;
     _lmSpecHave?: boolean[] | undefined;
     _lmSpecLocal(): boolean;
     addSpect(): void;

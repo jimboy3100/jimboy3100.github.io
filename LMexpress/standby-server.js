@@ -805,9 +805,11 @@ if (!window.recovery) {
                 altPeers[pid] = true;
                 if (entry.meta)
                     emitSynthetic(entry.meta);
+                else if (entry.quad)
+                    emitSynthetic(entry.quad);
                 if (entry.pos)
                     emitSynthetic(entry.pos);
-                if (entry.quad)
+                if (entry.meta && entry.quad)
                     emitSynthetic(entry.quad);
             }
             altBufferedCount = 0;
@@ -1123,23 +1125,35 @@ if (!window.recovery) {
                             return;
                         break;
                     case 12:
-                        if (message.byteLength >= 3) {
-                            var pid12 = message.getUint16(1, true);
+                        for (var leaveOff = 1; leaveOff + 1 < message.byteLength; leaveOff += 2) {
+                            var pid12 = message.getUint16(leaveOff, true);
+                            if (!pid12)
+                                break;
                             if (isAltSock) {
                                 delete altPeers[pid12];
-                                if (altBufferedPeers[pid12]) {
+                                var left = altBufferedPeers[pid12];
+                                if (left) {
+                                    var alias = left.deltaAlias;
+                                    if (alias && pendingMasterExtras[alias]) {
+                                        delete pendingMasterExtras[alias];
+                                        pendingMasterExtrasCount--;
+                                    }
                                     delete altBufferedPeers[pid12];
                                     if (altBufferedCount > 0)
                                         altBufferedCount--;
                                 }
-                                if (pendingMasterExtras[pid12]) {
-                                    delete pendingMasterExtras[pid12];
-                                    if (pendingMasterExtrasCount > 0)
-                                        pendingMasterExtrasCount--;
-                                }
                             }
                             else {
                                 delete masterPeers[pid12];
+                                if (pendingMasterExtras[pid12]) {
+                                    delete pendingMasterExtras[pid12];
+                                    pendingMasterExtrasCount--;
+                                }
+                                for (var aid in altBufferedPeers) {
+                                    var aEntry = altBufferedPeers[aid];
+                                    if (aEntry && aEntry.deltaAlias === pid12)
+                                        delete aEntry.deltaAlias;
+                                }
                             }
                         }
                         if (isAltSock && masterOpen)
@@ -1165,10 +1179,29 @@ if (!window.recovery) {
                                             altBufferedCount++;
                                         }
                                         if (altBufferedPeers[pid32]) {
+                                            var buffered = altBufferedPeers[pid32];
                                             if (opcode === 20)
-                                                altBufferedPeers[pid32].meta = event.data.slice(0);
-                                            else if (message.byteLength >= 17)
-                                                altBufferedPeers[pid32].pos = event.data.slice(0, 17);
+                                                buffered.meta = event.data.slice(0);
+                                            else if (validExtPos30) {
+                                                buffered.pos = event.data.slice(0);
+                                                if (buffered.dead) {
+                                                    delete buffered.quad;
+                                                    buffered.dead = false;
+                                                }
+                                            }
+                                            else if (message.byteLength >= 17) {
+                                                // Preserve the last complete Multibox block when a
+                                                // newer base position arrives before promotion.
+                                                if (buffered.pos && buffered.pos.byteLength > 17) {
+                                                    new Uint8Array(buffered.pos, 0, 17).set(new Uint8Array(event.data, 0, 17));
+                                                }
+                                                else
+                                                    buffered.pos = event.data.slice(0, 17);
+                                                if (buffered.dead) {
+                                                    delete buffered.quad;
+                                                    buffered.dead = false;
+                                                }
+                                            }
                                         }
                                     }
                                     else {
@@ -1223,50 +1256,75 @@ if (!window.recovery) {
                             }
                         }
                         else if (!masterOpen && self._lmAltFullMode) {
-                            if (message.byteLength >= 3) {
-                                var ap16 = message.getUint16(1, true);
-                                if (ap16)
-                                    altPeers[ap16] = true;
+                            if (typeof lmPpv7Codec !== 'undefined') {
+                                // Agile batches carry canonical PID first; the second record is a
+                                // Delta alias, not a second Agile teammate.
+                                var canonical = null;
+                                var canonicalPid = 0;
+                                var fullBatch = lmPpv7Codec.walk16(message, function (rec, start, end) {
+                                    if (!canonical) {
+                                        canonical = buildSingleRecord16(event.data, start, end);
+                                        canonicalPid = rec.playerID;
+                                    }
+                                });
+                                if (!fullBatch || fullBatch.malformed || !canonical || !canonicalPid)
+                                    return;
+                                altPeers[canonicalPid] = true;
+                                emitSynthetic(canonical);
+                                return;
                             }
+                            return;
                         }
                         else if (masterActive) {
                             if (typeof lmPpv7Codec !== 'undefined' && typeof lmPpv7Codec.walk16 === 'function') {
                                 var walked = [];
-                                lmPpv7Codec.walk16(message, function (rec, start, end) {
-                                    var single = buildSingleRecord16(event.data, start, end);
-                                    if (rec.playerID) {
-                                        if (altBufferedPeers[rec.playerID]) {
-                                            altBufferedPeers[rec.playerID].quad = single;
-                                        }
-                                        walked.push({ rec: rec, single: single });
-                                    }
+                                var batch = lmPpv7Codec.walk16(message, function (rec, start, end) {
+                                    if (rec.playerID)
+                                        walked.push({ rec: rec, single: buildSingleRecord16(event.data, start, end) });
                                 });
-                                if (walked.length > 1) {
-                                    var rAlias16 = walked[0].rec.playerID & 0xFFFF;
-                                    var dAlias = walked[walked.length - 1].rec.playerID;
-                                    if (rAlias16 && dAlias && rAlias16 !== (dAlias & 0xFFFF)) {
-                                        if (!altBufferedPeers[rAlias16] && altBufferedCount < 250) {
-                                            altBufferedPeers[rAlias16] = {};
-                                            altBufferedCount++;
-                                        }
-                                        if (altBufferedPeers[rAlias16]) {
-                                            altBufferedPeers[rAlias16].deltaAlias = dAlias >>> 0;
-                                        }
+                                if (!batch || batch.malformed || !walked.length)
+                                    return;
+                                var canon = walked[0];
+                                var canonicalId = canon.rec.playerID;
+                                if (!altBufferedPeers[canonicalId] && altBufferedCount < 250) {
+                                    altBufferedPeers[canonicalId] = {};
+                                    altBufferedCount++;
+                                }
+                                var entry = altBufferedPeers[canonicalId];
+                                if (entry) {
+                                    entry.quad = canon.single;
+                                    if (canon.rec.alive === false) {
+                                        delete entry.pos;
+                                        entry.dead = true;
                                     }
-                                    var cand = walked[walked.length - 1];
+                                    var nextAlias = walked.length === 2 ? walked[1].rec.playerID : 0;
+                                    var oldAlias = entry.deltaAlias || 0;
+                                    if (oldAlias && oldAlias !== nextAlias && pendingMasterExtras[oldAlias]) {
+                                        delete pendingMasterExtras[oldAlias];
+                                        pendingMasterExtrasCount--;
+                                    }
+                                    if (nextAlias)
+                                        entry.deltaAlias = nextAlias;
+                                    else
+                                        delete entry.deltaAlias;
+                                }
+                                if (walked.length === 2) {
+                                    var cand = walked[1];
                                     if (cand.rec.playerID && masterPeers[cand.rec.playerID]) {
                                         emitSynthetic(cand.single);
                                         return;
                                     }
                                     /* Dual alias pair [rustPid, deltaPid] received before Delta 20/30: buffer Delta alias only
                                      * so app.teamPlayers never gets a ghost rustPid entry or corrupts a coinciding Delta peer. */
-                                    if (cand.rec.playerID && pendingMasterExtrasCount < 64) {
+                                    if (cand.rec.playerID && (pendingMasterExtras[cand.rec.playerID] || pendingMasterExtrasCount < 64)) {
                                         if (!pendingMasterExtras[cand.rec.playerID])
                                             pendingMasterExtrasCount++;
                                         pendingMasterExtras[cand.rec.playerID] = cand.single;
                                     }
                                     return;
                                 }
+                                // No proven Delta alias: keep canonical state for promotion only.
+                                return;
                             }
                             else if (message.byteLength >= 3) {
                                 var qp16 = message.getUint16(1, true);
@@ -1541,6 +1599,8 @@ if (!window.recovery) {
             }
             if (opcode !== 43 && opcode !== 44 && !isLegacyPrimaryPacket(message))
                 return;
+            if (opcode === 3)
+                delete altRoomBufs[43];
             switch (opcode) {
                 case 0:
                 case 5:
@@ -1558,6 +1618,7 @@ if (!window.recovery) {
                 case 2:
                     if (message.byteLength === 1) {
                         self.cached[3] = new DataView(message.buffer.slice(0));
+                        delete altRoomBufs[43];
                         stateSeq++;
                     }
                     break;
@@ -1603,7 +1664,7 @@ if (!window.recovery) {
                 if (!isAltSock && self._lmAltFullMode && !masterCanRoute)
                     return;
                 if (isAltSock && !altFull) {
-                    if (opcode !== 9 && opcode !== 11 && opcode !== 15 && opcode !== 16 && opcode !== 17 && opcode !== 18 && opcode !== 43 && opcode !== 44 && !(opcode === 10 && altSpfxBuf !== null))
+                    if (opcode !== 2 && opcode !== 3 && opcode !== 9 && opcode !== 11 && opcode !== 15 && opcode !== 16 && opcode !== 17 && opcode !== 18 && opcode !== 43 && opcode !== 44 && !(opcode === 10 && altSpfxBuf !== null))
                         return;
                 }
                 if (s.readyState !== undefined && s.readyState !== 1) {
@@ -1857,8 +1918,16 @@ if (!window.recovery) {
                             altSpfxDirty = true;
                         altSpfxRetries = 0;
                         altRoomReadySeq = -1;
+                        // Recovery cannot keep the full Agile roster from a
+                        // disconnected generation. Extras mode must not flush Delta.
+                        if (self._lmAltFullMode)
+                            flushTrackedPeers(altPeers);
+                        else
+                            altPeers = {};
                         altBufferedPeers = {};
                         altBufferedCount = 0;
+                        pendingMasterExtras = {};
+                        pendingMasterExtrasCount = 0;
                         if (altIdx >= 0 && typeof self.sockets[altIdx] === 'object' && self.sockets[altIdx]) {
                             self.sockets[altIdx]._lmAliasSentPid = 0;
                         }

@@ -661,6 +661,27 @@
          * ═══════════════════════════════════════════════════════ */
         var PREF_KEY = 'lm-mobile-prefs';
         var prefs = { jsSensitivity: 300, btnOpacity: 0.65, btnScale: 1.0, hudFade: 0.35, targetMode: false, swipeSplit: false, muteVibration: false, tapHaptic: false, quickCmds: false, mbMode: 'auto', stopOnRelease: false, pingBtn: false, fixedJoystick: false, lbCompact: false, jsResponseCurve: 'linear', zoomBtns: false, freeSpecBtn: false, jsSize: 1, jsOpacity: 1, respawnBtn: false, powerSaver: 'auto' };
+        /* Native wrappers retain their original feedback. Android's JS interface may
+         * exist before its telemetry helper arrives. */
+        function nativeFeedbackHost() {
+            const w = window;
+            return !!(w.lmxNative || '__lmxAndroid' in w || w.webkit?.messageHandlers?.lmxNativeBridge);
+        }
+        const browserFeedback = _lmmTouchOnly && !nativeFeedbackHost();
+        const feedbackOptions = [
+            ['hapticSplit', 'split', false], ['hapticFeed', 'feed', false],
+            ['hapticKill', 'kill', true], ['hapticDeath', 'death', true],
+            ['hapticVirus', 'virus', true], ['hapticSwap', 'swap', true],
+            ['hapticSpawn', 'spawn', true], ['hapticTactical', 'tactical', true],
+            ['hapticDisconnect', 'disconnect', true], ['hapticChat', 'chat', true],
+            ['hapticJoystick', 'joystick', false], ['hapticTap', 'tap', false],
+            ['hapticVisual', 'visual', false]
+        ];
+        if (browserFeedback) {
+            for (const [key, , value] of feedbackOptions)
+                prefs[key] = value;
+            prefs.hapticDuration = 'normal';
+        }
         /* removed option (a saved value is skipped): the joystick dead zone (always 8 px) */
         /* the built-in values; readPrefs() starts from them, so a key missing in storage (a
          * removed or older store) falls back to its default */
@@ -697,6 +718,16 @@
                         prefs.muteVibration = !!saved.muteVibration;
                     if (saved.tapHaptic !== undefined)
                         prefs.tapHaptic = !!saved.tapHaptic;
+                    if (browserFeedback) {
+                        prefs.hapticSplit = prefs.tapHaptic;
+                        prefs.hapticFeed = prefs.tapHaptic;
+                        for (const [key] of feedbackOptions) {
+                            if (typeof saved[key] === 'boolean')
+                                prefs[key] = saved[key];
+                        }
+                        if (typeof saved.hapticDuration === 'string' && /^(short|normal|long)$/.test(saved.hapticDuration))
+                            prefs.hapticDuration = saved.hapticDuration;
+                    }
                     if (saved.quickCmds !== undefined)
                         prefs.quickCmds = !!saved.quickCmds;
                     if (typeof saved.mbMode === 'string' && /^(auto|instant|hold)$/.test(saved.mbMode))
@@ -782,9 +813,20 @@
                 '<label>' + spLbl('misc.mobile.hudFade', 'lm-t') + ' <span id="lm-hf-v">' + Math.round(prefs.hudFade * 100) + '%</span></label>' +
                 '<input type="range" id="lm-hf" min="0" max="100" step="5" value="' + Math.round(prefs.hudFade * 100) + '">' +
                 '<label><input type="checkbox" id="lm-sw"' + (prefs.swipeSplit ? ' checked' : '') + '> ' + spLbl('misc.mobile.flickSplit', 'lm-t') + '</label>' +
-                '<label><input type="checkbox" id="lm-novib"' + (prefs.muteVibration ? ' checked' : '') + '> ' + spLbl('misc.mobile.noVibration', 'lm-t') + '</label>' +
+                '<label><input type="checkbox" id="lm-novib"' + (prefs.muteVibration ? ' checked' : '') + (browserFeedback && typeof navigator.vibrate !== 'function' ? ' disabled' : '') + '> ' + spLbl(browserFeedback ? 'misc.mobile.feedback.mute' : 'misc.mobile.noVibration', 'lm-t') + '</label>' +
                 '<label><input type="checkbox" id="lm-stoprel"' + (prefs.stopOnRelease ? ' checked' : '') + '> ' + spLbl('misc.mobile.stopRelease', 'lm-t') + '</label>' +
-                '<label><input type="checkbox" id="lm-taphap"' + (prefs.tapHaptic ? ' checked' : '') + '> ' + spLbl('misc.mobile.tapHaptic', 'lm-t') + '</label>' +
+                '<label' + (browserFeedback ? ' style="display:none"' : '') + '><input type="checkbox" id="lm-taphap"' + (prefs.tapHaptic ? ' checked' : '') + '> ' + spLbl('misc.mobile.tapHaptic', 'lm-t') + '</label>' +
+                (browserFeedback ? '<div id="lm-browser-feedback">' +
+                    '<label>' + spLbl('misc.mobile.feedback.title', 'lm-t') + '</label>' +
+                    (typeof navigator.vibrate !== 'function' ? '<label>' + spLbl('misc.mobile.feedback.unsupported', 'lm-t') + '</label>' : '') +
+                    '<label>' + spLbl('misc.mobile.feedback.duration', 'lm-t') + ' <select id="lm-haptic-duration"' + (typeof navigator.vibrate !== 'function' ? ' disabled' : '') + '>' +
+                    ['short', 'normal', 'long'].map(function (v) { return '<option data-i18n="misc.mobile.feedback.' + v + '" value="' + v + '"' + (prefs.hapticDuration === v ? ' selected' : '') + '>' + escH(T('misc.mobile.feedback.' + v)) + '</option>'; }).join('') + '</select></label>' +
+                    feedbackOptions.map(function ([key, label]) {
+                        const hapticOnly = /^(split|feed|swap|chat|joystick|tap)$/.test(label);
+                        return '<label><input type="checkbox" id="lm-' + key + '"' + (prefs[key] ? ' checked' : '') +
+                            (hapticOnly && typeof navigator.vibrate !== 'function' ? ' disabled' : '') + '> ' + spLbl('misc.mobile.feedback.' + label, 'lm-t') + '</label>';
+                    }).join('') +
+                    '</div>' : '') +
                 '<label><input type="checkbox" id="lm-qcmd"' + (prefs.quickCmds ? ' checked' : '') + '> ' + spLbl('misc.mobile.quickChat', 'lm-t') + '</label>' +
                 '<label><input type="checkbox" id="lm-pingbtn"' + (prefs.pingBtn ? ' checked' : '') + '> ' + spLbl('misc.mobile.pingButton', 'lm-t') + '</label>' +
                 '<label><input type="checkbox" id="lm-tdir"' + (prefs.targetMode ? ' checked' : '') + '> ' + spLbl('misc.mobile.touchDir', 'lm-t') + '</label>' +
@@ -1004,6 +1046,12 @@
             syncRange('#lm-hf', '#lm-hf-v', Math.round(prefs.hudFade * 100));
             ctl('#lm-lbc').checked = prefs.lbCompact;
             ctl('#lm-taphap').checked = prefs.tapHaptic;
+            if (browserFeedback && kind !== 'cmp') {
+                prefs.hapticSplit = prefs.tapHaptic;
+                prefs.hapticFeed = prefs.tapHaptic;
+                ctl('#lm-hapticSplit').checked = prefs.tapHaptic;
+                ctl('#lm-hapticFeed').checked = prefs.tapHaptic;
+            }
             ctl('#lm-zoombtn').checked = prefs.zoomBtns;
             ctl('#lm-fixjs').checked = prefs.fixedJoystick;
             mmNeed(mmAsType(sp.querySelector('#lm-jrc'), window.HTMLSelectElement)).value = prefs.jsResponseCurve;
@@ -1198,7 +1246,20 @@
             prefs.swipeSplit = this.checked;
             savePrefs();
         });
-        ctl('#lm-novib').addEventListener('change', function () { prefs.muteVibration = this.checked; savePrefs(); });
+        ctl('#lm-novib').addEventListener('change', function () { prefs.muteVibration = this.checked; if (browserFeedback && this.checked)
+            stopBrowserFeedback(); savePrefs(); });
+        if (browserFeedback) {
+            for (const [key] of feedbackOptions) {
+                ctl('#lm-' + key).addEventListener('change', function () {
+                    prefs[key] = this.checked;
+                    if (!this.checked)
+                        stopBrowserFeedback();
+                    savePrefs();
+                });
+            }
+            const durationEl = mmNeed(mmAsType(sp.querySelector('#lm-haptic-duration'), window.HTMLSelectElement));
+            durationEl.addEventListener('change', function () { prefs.hapticDuration = durationEl.value; savePrefs(); });
+        }
         ctl('#lm-stoprel').addEventListener('change', function () { prefs.stopOnRelease = this.checked; savePrefs(); });
         /* Direction on touch (like agar.io): the touch point is the cursor, no joystick
          * (prefs.targetMode, also read by the joystick) */
@@ -1758,6 +1819,17 @@
                 ['lm-respbtn', 'respawnBtn']
             ].forEach(function (c) { var el = q(c[0]); if (el)
                 el.checked = !!prefs[c[1]]; });
+            if (browserFeedback) {
+                for (const [key] of feedbackOptions) {
+                    const el = q('lm-' + key);
+                    if (el)
+                        el.checked = !!prefs[key];
+                }
+                const durationEl = mmAsType(sp.querySelector('#lm-haptic-duration'), window.HTMLSelectElement);
+                if (durationEl)
+                    durationEl.value = String(prefs.hapticDuration);
+                stopBrowserFeedback();
+            }
             /* sync response curve and power saver dropdowns */
             var jrcEl = mmAsType(sp.querySelector('#lm-jrc'), window.HTMLSelectElement);
             if (jrcEl)
@@ -1780,7 +1852,11 @@
         }
         /* ── Press effects ── */
         [bMenu, bChat, bSplit, bFeed, bDbl, b16, bAI, bPaus, bRwd, bFwd, bWave].forEach(function (b) {
-            b.addEventListener('touchstart', function () { b.classList.add('p'); }, { passive: true });
+            b.addEventListener('touchstart', function () {
+                b.classList.add('p');
+                if (browserFeedback && b !== bSplit && b !== bDbl && b !== b16 && b !== bFeed)
+                    browserPulse('tap', 10, 100);
+            }, { passive: true });
             b.addEventListener('touchend', function () { b.classList.remove('p'); }, { passive: true });
             b.addEventListener('touchcancel', function () { b.classList.remove('p'); }, { passive: true });
         });
@@ -1866,7 +1942,7 @@
             e.stopPropagation();
             if (isMenuVisible())
                 return; /* B6: no combat while menu is up */
-            if (prefs.tapHaptic)
+            if (!browserFeedback && prefs.tapHaptic)
                 vibrate(10);
             /* call the split command directly: Space follows the player's hotkey map, which
              * imported desktop settings may have changed */
@@ -1883,7 +1959,7 @@
             e.stopPropagation();
             if (isMenuVisible())
                 return; /* B6 */
-            if (prefs.tapHaptic)
+            if (!browserFeedback && prefs.tapHaptic)
                 vibrate(10);
             debounced(function () {
                 if (typeof application !== 'undefined' && application.doubleSplit)
@@ -1898,7 +1974,7 @@
             e.stopPropagation();
             if (isMenuVisible())
                 return; /* B6 */
-            if (prefs.tapHaptic)
+            if (!browserFeedback && prefs.tapHaptic)
                 vibrate(10);
             debounced(function () {
                 if (typeof application !== 'undefined' && application.split16)
@@ -2038,8 +2114,10 @@
             e.stopPropagation();
             if (isMenuVisible())
                 return; /* B6 */
-            if (prefs.tapHaptic)
+            if (!browserFeedback && prefs.tapHaptic)
                 vibrate(10);
+            if (browserFeedback && !feedMacroOn && window.LMEvents?.api.isPlaying())
+                browserPulse('feed', 10, 160);
             feedStart();
         }, { passive: false });
         bFeed.addEventListener('touchend', function (e) {
@@ -2472,6 +2550,8 @@
                 return;
             mbClearAim();
             jId = t.identifier;
+            if (browserFeedback && window.LMEvents?.api.isPlaying())
+                browserPulse('joystick', 12, 180);
             /* M4: Fixed joystick uses a constant origin at bottom-left quarter;
              * floating joystick appears where the thumb lands */
             if (prefs.fixedJoystick) {
@@ -2817,35 +2897,154 @@
             }
             catch (e) { }
         }
-        /* Death / losing — watch #stats becoming visible */
-        (function () {
-            var statsEl = document.getElementById('stats');
-            if (!statsEl)
+        /* Browser-only feedback: no render loop or packet polling. Priority prevents
+         * low-value taps from cutting short a death or a connection warning. */
+        let feedbackBusyUntil = 0, feedbackPriority = 0, feedbackVibratingUntil = 0;
+        const feedbackLast = Object.create(null);
+        let feedbackEdge = null, feedbackAnimation = null;
+        function stopBrowserFeedback() {
+            if (!browserFeedback || nativeFeedbackHost())
                 return;
-            var wasHidden = statsEl.style.display === 'none' || !statsEl.offsetParent;
-            new MutationObserver(function () {
-                /* (statsEl: checked above) */
-                var isVisible = mmNeed(statsEl).style.display !== 'none' && mmNeed(statsEl).offsetParent !== null;
-                if (isVisible && wasHidden) {
-                    vibrate([100, 50, 100]); // double buzz — "ouch"
+            try {
+                if (performance.now() < feedbackVibratingUntil && typeof navigator.vibrate === 'function')
+                    navigator.vibrate(0);
+            }
+            catch (e) { }
+            feedbackVibratingUntil = 0;
+            feedbackAnimation?.cancel();
+            feedbackAnimation = null;
+            feedbackBusyUntil = 0;
+            feedbackPriority = 0;
+        }
+        function browserPulse(kind, pattern, cooldown, priority = 1, color) {
+            if (!browserFeedback || nativeFeedbackHost() || document.hidden ||
+                window.LMEvents?.api.getContext() === 'replay')
+                return false;
+            const key = 'haptic' + kind.charAt(0).toUpperCase() + kind.slice(1);
+            if (!prefs[key])
+                return false;
+            const canBuzz = !prefs.muteVibration && typeof navigator.vibrate === 'function' &&
+                (!navigator.userActivation || navigator.userActivation.hasBeenActive);
+            const canFlash = !!color && !!prefs.hapticVisual &&
+                !window.matchMedia('(prefers-reduced-motion: reduce)').matches &&
+                typeof Element.prototype.animate === 'function';
+            if (!canBuzz && !canFlash)
+                return false;
+            const now = performance.now();
+            if ((feedbackLast[kind] !== undefined && now - feedbackLast[kind] < cooldown) ||
+                (now < feedbackBusyUntil && priority <= feedbackPriority))
+                return false;
+            const scale = prefs.hapticDuration === 'short' ? 0.6 : prefs.hapticDuration === 'long' ? 1.5 : 1;
+            const pulses = (Array.isArray(pattern) ? pattern : [pattern]).map(function (ms) { return Math.max(1, Math.round(ms * scale)); });
+            feedbackLast[kind] = now;
+            feedbackBusyUntil = now + pulses.reduce(function (a, b) { return a + b; }, 0);
+            feedbackPriority = priority;
+            if (canBuzz) {
+                try {
+                    if (navigator.vibrate(pulses))
+                        feedbackVibratingUntil = feedbackBusyUntil;
                 }
-                wasHidden = !isVisible;
-            }).observe(statsEl, { attributes: true, attributeFilter: ['style', 'class'] });
-        })();
-        /* New chat message — watch #messages for new children */
-        (function () {
-            var msgList = document.getElementById('messages');
-            if (!msgList)
-                return;
-            new MutationObserver(function (mutations) {
-                for (var i = 0; i < mutations.length; i++) {
-                    if (mutations[i].addedNodes.length > 0) {
-                        vibrate([30, 20, 30]); // light double tap
-                        break;
+                catch (e) { }
+            }
+            if (canFlash) {
+                if (!feedbackEdge) {
+                    feedbackEdge = document.createElement('div');
+                    feedbackEdge.setAttribute('aria-hidden', 'true');
+                    feedbackEdge.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483000;opacity:0';
+                    document.body.appendChild(feedbackEdge);
+                }
+                feedbackAnimation?.cancel();
+                feedbackEdge.style.boxShadow = 'inset 0 0 22px 4px ' + color;
+                feedbackAnimation = feedbackEdge.animate([{ opacity: 0.45 }, { opacity: 0 }], { duration: 180 });
+            }
+            return true;
+        }
+        if (browserFeedback) {
+            const E = window.LMEvents;
+            if (E) {
+                E.on('split', function (e) {
+                    // The split event confirms the sent command; private servers can have other cell caps.
+                    if (e.context === 'replay')
+                        return;
+                    browserPulse('split', e.count > 1 ? [25, 45, 25] : 25, 100, 1);
+                });
+                E.on('kill', function (e) { if (e.context !== 'replay')
+                    browserPulse('kill', 40, 350, 2, '#28b878'); });
+                E.on('playerDied', function (e) {
+                    if (e.context !== 'replay' && (e.active || e.scope === 'all'))
+                        browserPulse('death', [80, 60, 100], 400, 5, '#d64b55');
+                });
+                E.on('playerSpawned', function (e) { if (e.context !== 'replay' && e.active)
+                    browserPulse('spawn', 30, 180, 2, '#28b878'); });
+                E.on('multiboxSwap', function (e) { if (e.context !== 'replay' && E.api.isPlaying())
+                    browserPulse('swap', 15, 120, 1); });
+                E.on('disconnect', function (e) { if (e.context === 'live')
+                    browserPulse('disconnect', [100, 100, 100], 1500, 6, '#d64b55'); });
+                E.on('playerDisconnected', function (e) { if (e.context === 'live' && e.active)
+                    browserPulse('disconnect', [100, 100, 100], 1500, 6, '#d64b55'); });
+                E.on('chat', function (e) { if (e.context === 'live' && !e.own)
+                    browserPulse('chat', [30, 20, 30], 700, 1); });
+                E.on('serverChange', stopBrowserFeedback);
+                E.on('replayStart', stopBrowserFeedback);
+                E.on('replayStop', stopBrowserFeedback);
+            }
+            window._lmMobileBrowserFeedback = function (kind, type, x, y) {
+                // Optional feedback must never interrupt a game packet or team relay callback.
+                try {
+                    if (document.hidden || nativeFeedbackHost() || window.LMEvents?.api.getContext() === 'replay')
+                        return;
+                    if (kind === 'virus')
+                        browserPulse('virus', [30, 30, 30, 30, 30], 400, 3, '#d6a33d');
+                    else if (kind === 'kill')
+                        browserPulse('kill', 40, 350, 2, '#28b878');
+                    else if (kind === 'tactical') {
+                        const patterns = { 5: [60, 80, 60], 6: [80, 40, 80], 7: [25, 45, 25], 8: [20, 40, 20, 40, 20], 9: [60, 30, 30], 10: [40, 30, 40, 30, 40], 11: [100, 40, 20] };
+                        if (type !== undefined && patterns[type])
+                            browserPulse('tactical', patterns[type], 500, 4, '#d6a33d');
+                        if (typeof defaultmapsettings !== 'undefined' && defaultmapsettings.teammatePingSound &&
+                            window.application && typeof window.application._lmPlayAudioCue === 'function') {
+                            window.application._lmPlayAudioCue('ping', x, y, { channel: 'commands', family: 'ping', priority: 65, cooldownMs: 400, dedupKey: 'mobile-typed-ping' });
+                        }
                     }
                 }
-            }).observe(msgList, { childList: true });
-        })();
+                catch (e) { }
+            };
+            document.addEventListener('visibilitychange', function () { if (document.hidden)
+                stopBrowserFeedback(); });
+            window.addEventListener('pagehide', stopBrowserFeedback);
+            window.addEventListener('blur', stopBrowserFeedback);
+        }
+        /* Death / losing — watch #stats becoming visible */
+        if (!browserFeedback)
+            (function () {
+                var statsEl = document.getElementById('stats');
+                if (!statsEl)
+                    return;
+                var wasHidden = statsEl.style.display === 'none' || !statsEl.offsetParent;
+                new MutationObserver(function () {
+                    /* (statsEl: checked above) */
+                    var isVisible = mmNeed(statsEl).style.display !== 'none' && mmNeed(statsEl).offsetParent !== null;
+                    if (isVisible && wasHidden) {
+                        vibrate([100, 50, 100]); // double buzz — "ouch"
+                    }
+                    wasHidden = !isVisible;
+                }).observe(statsEl, { attributes: true, attributeFilter: ['style', 'class'] });
+            })();
+        /* New chat message — watch #messages for new children */
+        if (!browserFeedback)
+            (function () {
+                var msgList = document.getElementById('messages');
+                if (!msgList)
+                    return;
+                new MutationObserver(function (mutations) {
+                    for (var i = 0; i < mutations.length; i++) {
+                        if (mutations[i].addedNodes.length > 0) {
+                            vibrate([30, 20, 30]); // light double tap
+                            break;
+                        }
+                    }
+                }).observe(msgList, { childList: true });
+            })();
         /* ═══════════════════════════════════════════════════════
          *  MINIMAP TAP-TO-TOGGLE (small ↔ full size)
          *  Phones only: a touch laptop's minimap keeps its desktop size.

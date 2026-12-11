@@ -454,6 +454,10 @@
                 var pid = view.getUint16(offset, true);
                 offset += 2;
                 if (pid === 0) break;
+                var units = this._lmTeamUnits;
+                if (units) for (var ui = units.length - 1; ui >= 0; ui--) {
+                    if (units[ui]._lmTeamOwner === pid) units.splice(ui, 1);
+                }
                 var idx = this.checkPlayerID(pid);
                 if (idx !== null) {
                     var removedId = this.teamPlayers[idx] && this.teamPlayers[idx].id;
@@ -610,9 +614,19 @@
                     }
 
                     if (isAlive !== undefined) {
-                        this.teamPlayers[
-                            existingIdx
-                        ].alive = isAlive;
+                        var lifePeer = this.teamPlayers[existingIdx];
+                        lifePeer.alive = isAlive;
+                        if (!isAlive) {
+                            // A world-state clear is not a departure from team chat.
+                            lifePeer.mass = 0;
+                            lifePeer.positionInitialized = false;
+                            lifePeer.lbgpi = -1;
+                            lifePeer.quadrant = -1;
+                            var units = this._lmTeamUnits;
+                            if (units) for (var ui = units.length - 1; ui >= 0; ui--) {
+                                if (units[ui]._lmTeamOwner === playerID) units.splice(ui, 1);
+                            }
+                        }
                     }
 
                     /* Colours were parsed but never stored, so minimap dots used a leftover fillStyle. */
@@ -652,14 +666,11 @@
                         ].quadrant =
                             quadrant;
 
-                        if (
-                            quadrant >= 0 &&
-                            quadrant <= 3
-                        ) {
-                            this.teamPlayers[
-                                existingIdx
-                            ].lbgpi =
-                                quadrant;
+                        var orientationPeer = this.teamPlayers[existingIdx];
+                        orientationPeer.lbgpi = quadrant >= 0 && quadrant <= 3 ? quadrant : -1;
+                        var orientationUnits = this._lmTeamUnits;
+                        if (orientationUnits) for (var oi = 0; oi < orientationUnits.length; oi++) {
+                            if (orientationUnits[oi]._lmTeamOwner === playerID) orientationUnits[oi].lbgpi = orientationPeer.lbgpi;
                         }
                     }
                 } else if (activeNick) {
@@ -712,13 +723,7 @@
                         map.quadrant =
                             quadrant;
 
-                        if (
-                            quadrant >= 0 &&
-                            quadrant <= 3
-                        ) {
-                            map.lbgpi =
-                                quadrant;
-                        }
+                        map.lbgpi = quadrant >= 0 && quadrant <= 3 ? quadrant : -1;
                     }
 
                     this.teamPlayers.push(
@@ -829,6 +834,20 @@
         lmTeamWorldOut(view) {
             /* sent only while connected: window.legendmod exists (lmMyPosition is null only without it) */
             var me = /** @type {LmPlayerPoint} */ ((lmMyPosition()) as LmPlayerPoint);
+            // A dead focused unit can remain selected when auto-switch is disabled.
+            // Relay position still represents a surviving unit, without changing focus.
+            if (!(me.mass > 0) && typeof lmMbUnits === 'function') {
+                var living = lmMbUnits(this._lmTeamUnitList || (this._lmTeamUnitList = []));
+                for (var li = 0; li < living.length; li++) {
+                    var unit = living[li];
+                    if (unit && lmMbAlive(unit) && unit.playerCellIDs && unit.playerCellIDs.length &&
+                        unit.playerMass > 0 && Number.isFinite(unit.playerX) && Number.isFinite(unit.playerY) &&
+                        (typeof unit.transformReady !== 'function' || unit.transformReady())) {
+                        me = { x: unit.playerX, y: unit.playerY, mass: unit.playerMass };
+                        break;
+                    }
+                }
+            }
             var w = this.lmTeamWorldXY(me.x, me.y, this._lmTeamXY || (this._lmTeamXY = [0, 0]));
             view.setInt32(5, w[0], true);
             view.setInt32(9, w[1], true);
@@ -964,7 +983,10 @@
             lm.Waves[lm.Waves.length - 1]._lmTeam = 1;
             st.shown++;
             /* typed pings (5..11): also a short-lived label and minimap marker */
-            if (this.lmPingLabel(type)) this.addLmPing(x, y, type, color);
+            if (this.lmPingLabel(type)) {
+                this.addLmPing(x, y, type, color);
+                if (window._lmMobileBrowserFeedback) window._lmMobileBrowserFeedback('tactical', type, x, y);
+            }
         },
         /* Typed team pings: fixed labels and tactical colors chosen by type (network text is never shown) */
         lmPingLabel(type) {
@@ -1160,7 +1182,9 @@
         sendPlayerState(state) {
             /* Practice arena (LMexpress/modules/practice.js): its spawns and deaths are not the team's business */
             if (window.LMPractice && window.LMPractice.on) return;
-            if (state === 1) this._lmSentBgpi = -1;
+            this._lmSentBgpi = -1;
+            this._lmMetaSentKey = null;
+            if (state !== 1) this._lmTeamUnitsSent = false;
             if (this.isSocketOpen()) {
                 var view = this.createView(1);
                 view.setUint8(0, state);
@@ -1168,13 +1192,19 @@
             }
         },
         sendPlayerSpawn() {
+            this._lmMetaSentKey = null;
+            // P1 respawning while another playing unit lives is not a new team life.
+            if (typeof lmDeathScope === 'function' && lmDeathScope(0) === 'unit') return;
             this.sendPlayerState(1);
         },
         sendPlayerDeath() {
             this._lmMetaSentKey = null;
+            if (typeof lmDeathScope === 'function' && lmDeathScope(0) === 'unit') return;
             this.sendPlayerState(2);
         },
         sendPlayerJoin() {
+            // Joining/spectating with P1 must not mark living Multibox units dead.
+            if (typeof lmDeathScope === 'function' && lmDeathScope(0) === 'unit') return;
             this.sendPlayerState(3);
         },
         sendPlayerData(offset, name, str) {
@@ -1281,6 +1311,7 @@
              * relay kept the previous server's room until the next Play, Spectate or Join */
             this._lmSentBgpi = -1;
             this._lmSentExtras = undefined;
+            this._lmMetaSentKey = null;
             this.sendDeltaRoom();
             var nextSrv = String(this.serverToken || '');
             if (this._lmSpfxServerKey !== nextSrv) {
@@ -1376,6 +1407,8 @@
             if (LM.isLegendWorld || !this.isSocketOpen() || !this.playerID) return;
             var rawSkin = typeof window.UserVanillaSkin === 'string' && window.UserVanillaSkin && window.UserVanillaSkin !== 'empty' ? window.UserVanillaSkin : '';
             var pSkin = rawSkin && rawSkin.indexOf('custom') < 0 ? rawSkin.slice(0, 255) : '';
+            var lastSkinUnit = pSkin.charCodeAt(pSkin.length - 1);
+            if (lastSkinUnit >= 0xD800 && lastSkinUnit <= 0xDBFF) pSkin = pSkin.slice(0, -1);
             /* REL-09 / REL-10: do not skip empty pSkin when previously sent (explicit clear on removal/custom-skin switch),
              * and never transmit unauthenticated client userId / accountId fields. */
             if (this._lmSentExtras === undefined && !pSkin) return;
@@ -1393,7 +1426,8 @@
         sendPlayerPosition() {
             /* a practice arena position is not on any server: teammates must not see it */
             if (window.LMPractice && window.LMPractice.on) return;
-            if (this.isSocketOpen() && (ogario.play || LM.playerCellsMulti.length) && this.playerID) {
+            var otherAlive = typeof lmDeathScope === 'function' ? lmDeathScope(0) === 'unit' : !!LM.playerCellsMulti.length;
+            if (this.isSocketOpen() && (ogario.play || otherAlive) && this.playerID) {
                 var _isAltActive = !!(this.socket && (this.socket as { _lmAltFullMode?: boolean })._lmAltFullMode === true);
                 if (_isAltActive && ogario.play && ogario.playerColor &&
                     (!this._lmMetaSentKey || (typeof this._lmMetaSyncKey === 'function' && this._lmMetaSentKey !== this._lmMetaSyncKey()))) {
@@ -1406,6 +1440,7 @@
                 /* x, y at 5 and 9: world units (lmTeamWorldOut); the mass at 13 is the mass of
                  * the player whose position that is (a multibox unit you control: its own) */
                 var me = this.lmTeamWorldOut(view);
+                if (me && !(me.mass > 0)) return; // no fresh living position yet
 
                 if (me && typeof me.mass === 'number') {
                     view.setUint32(13, me.mass, true);
@@ -1417,15 +1452,15 @@
                 this.sendBuffer(view);
                 this._lmTeamUnitsOut(view);
                 if (typeof this._lmSendTeamExtras === 'function') this._lmSendTeamExtras();
-                var ownBgpi = Number(LM.bgpi);
-                if (!LM.isLegendWorld && Number.isFinite(ownBgpi) && ownBgpi >= 0 && ownBgpi <= 3) {
-                    var qOut = ownBgpi | 0;
-                    if (this._lmSentBgpi !== qOut) {
-                        this._lmSentBgpi = qOut;
+                var ownBgpi = LM.bgpi;
+                if (!LM.isLegendWorld) {
+                    // 255 encodes an explicit invalid orientation (read16 decodes it as -1).
+                    var qOut = Number.isInteger(ownBgpi) && ownBgpi >= 0 && ownBgpi <= 3 ? ownBgpi : 255;
+                    if (this._lmSentBgpi !== qOut && (qOut !== 255 || (this._lmSentBgpi !== undefined && this._lmSentBgpi >= 0 && this._lmSentBgpi <= 3))) {
                         var qv = this.createView(2);
                         qv.setUint8(0, 43);
                         qv.setUint8(1, qOut);
-                        this.sendBuffer(qv);
+                        if (this.sendBuffer(qv)) this._lmSentBgpi = qOut;
                     }
                 }
             }
@@ -3194,10 +3229,10 @@
                         "gameSkin": e._lmGameSkin || "",
                         "lbgpi": e.lbgpi
                     });
-                    /* relay teammates have numeric ids (opcodes 16 and 20) */
-                    if (!this.isChatUserMuted(/** @type {number} */ ((e.id) as number))) {
-                        this.addChatUser(/** @type {number} */ ((e.id) as number), e.nick);
-                    }
+                }
+                /* Relay identity and chat membership survive a game death. */
+                if (typeof e.id === 'number' && e.nick && !this.isChatUserMuted(e.id)) {
+                    this.addChatUser(e.id, e.nick);
                 }
             }
             this._lmTeamUnitsTick(Date.now());

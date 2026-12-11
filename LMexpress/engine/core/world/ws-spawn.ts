@@ -218,6 +218,13 @@
 
             var _lmReqSocket = this.socket;
             var _lmReqSeq = this._connectSeq || 0;
+            var _lmRetryApp = (typeof window !== 'undefined' && window.application) || null;
+            var _lmIsAutoRetry = !!(
+                (_lmRetryApp && _lmRetryApp._lmAutoRespDispatch) ||
+                ((this._lmPlayBackground || (_lmRetryApp && _lmRetryApp._lmBackgroundPlayDispatch)) &&
+                    !(_lmRetryApp && _lmRetryApp._lmManualPlayDispatch))
+            );
+            var _lmRetryLife = +this._lmLife || 0;
             var dispatched = !LM.integrity ? sendSpawnPrivateServer() : sendSpawn('0');
             if (this.socket !== _lmReqSocket || (this._connectSeq || 0) !== _lmReqSeq) return false;
             if (dispatched !== true) {
@@ -225,16 +232,30 @@
                     (this.connectionIntegrity && !this.clientKey) ||
                     (typeof this._lmSpawnReady === 'function' && !this._lmSpawnReady());
                 this._lmLastSpawnDispatch = waiting ? { kind: 'waiting-ready' } : { kind: 'refused', reason: 'send-failed' };
+                this._lmSpawnAutoRetry = false;
                 return false;
             }
             this._lmLastSpawnDispatch = { kind: 'sent' };
+            this._lmSpawnAutoRetry = _lmIsAutoRetry;
             /* Retry only on the same connection & socket, while still not playing and with no
              * newer spawn or spectate request (#146 RA-02-03). */
             var _lmRetrySocket = _lmReqSocket;
             var _lmRetrySeq = this._lmSpawnRetrySeq = (this._lmSpawnRetrySeq || 0) + 1;
             setTimeout(function () {
                 if (!window.cookieCaptchaOK && LM.integrity) {
-                    if (self.socket !== _lmRetrySocket || (self._connectSeq || 0) !== _lmReqSeq || !self.isSocketOpen() || ogario.play || self._lmSpawnRetrySeq !== _lmRetrySeq) return;
+                    if (self.socket !== _lmRetrySocket || (self._connectSeq || 0) !== _lmReqSeq || !self.isSocketOpen() || ogario.play || self._lmSpawnRetrySeq !== _lmRetrySeq || (+self._lmLife || 0) !== _lmRetryLife) return;
+                    if (_lmIsAutoRetry) {
+                        var _lmRetryMb = typeof lmMbUnits === 'function' ? lmMbUnits() : null;
+                        var _lmAutoOk = typeof window.lmEffectiveAutoRespawn === 'function'
+                            ? window.lmEffectiveAutoRespawn()
+                            : (typeof defaultmapsettings !== 'undefined' && defaultmapsettings.autoResp === true &&
+                                (!(_lmRetryMb && _lmRetryMb.length) || defaultmapsettings.mbAutoRespawn === true));
+                        if (!_lmAutoOk) {
+                            self._lmSpawnAutoRetry = false;
+                            return;
+                        }
+                    }
+                    self._lmSpawnAutoRetry = false;
                     if (typeof self._lmSpawnReady === 'function' && !self._lmSpawnReady()) return;
                     /* a multibox unit's login popup (window.MultiPending: always a unit, its token goes to
                      * that unit's socket only) does not hold P1's own retry: no P1 login, token or socket

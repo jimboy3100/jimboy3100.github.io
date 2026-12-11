@@ -146,6 +146,7 @@
                 window.lmMbPlayers.setMainHeld(false, 'spawn'); // Re-enable main client cell updates
                 if (typeof window.lmMbPlayers.settleP1Focus === 'function') window.lmMbPlayers.settleP1Focus();
             }
+            if (this._lmMmView) this._lmMmView.at = 0;
             if (!sameSpawnOwner()) return;
 
             app.sendPlayerSpawn();
@@ -308,6 +309,7 @@
             var _lmSteerOn = !!(_lmSteer && lmMbAlive(_lmSteer));
             this._lmLifeStartAt = 0;
             ogario.play = false;
+            if (window.lmMbPlayers && typeof window.lmMbPlayers.clearP1Focus === 'function') window.lmMbPlayers.clearP1Focus();
             if (this._lmMmView) this._lmMmView.at = 0;
             ogario.playerColor = null;
             ogario.foodIsHidden = false;

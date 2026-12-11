@@ -476,11 +476,13 @@
             var bg = !!(mbUnits && mbUnits.length);
             if (!bg) $('#overlays').stop().hide();
             this._lmBackgroundPlayDispatch = bg;
+            this._lmAutoRespDispatch = true;
             try {
                 /* a Play pressed is on the way: the switch keys press no second one for it before P1
                  * spawns (lmMbPlayers.noteP1Play, #120) */
                 if (this._lmTriggerMenuPlay() && typeof lmMbPlayers !== 'undefined' && lmMbPlayers && typeof lmMbPlayers.noteP1Play === 'function') lmMbPlayers.noteP1Play();
             } finally {
+                this._lmAutoRespDispatch = false;
                 this._lmBackgroundPlayDispatch = false;
             }
         },

@@ -629,6 +629,66 @@
     "ja": "離すと停止（ジョイスティックから指を離すとセルが止まる）",
     "it": "Fermati al rilascio (la cellula si ferma quando alzi il pollice dal joystick)"
   },
+  "misc.mobile.feedback.mute": {
+    "en": "Disable all vibration"
+  },
+  "misc.mobile.feedback.title": {
+    "en": "Mobile gameplay feedback"
+  },
+  "misc.mobile.feedback.unsupported": {
+    "en": "This browser does not support vibration. Optional screen-edge feedback still works."
+  },
+  "misc.mobile.feedback.duration": {
+    "en": "Vibration duration"
+  },
+  "misc.mobile.feedback.short": {
+    "en": "Short"
+  },
+  "misc.mobile.feedback.normal": {
+    "en": "Normal"
+  },
+  "misc.mobile.feedback.long": {
+    "en": "Long"
+  },
+  "misc.mobile.feedback.split": {
+    "en": "Split / multi-split"
+  },
+  "misc.mobile.feedback.feed": {
+    "en": "Feed button"
+  },
+  "misc.mobile.feedback.kill": {
+    "en": "Eat an opponent cell"
+  },
+  "misc.mobile.feedback.death": {
+    "en": "Player death"
+  },
+  "misc.mobile.feedback.virus": {
+    "en": "Eat a virus"
+  },
+  "misc.mobile.feedback.swap": {
+    "en": "Multibox player switch"
+  },
+  "misc.mobile.feedback.spawn": {
+    "en": "Spawn / respawn"
+  },
+  "misc.mobile.feedback.tactical": {
+    "en": "Incoming team tactical pings"
+  },
+  "misc.mobile.feedback.disconnect": {
+    "en": "Connection lost"
+  },
+  "misc.mobile.feedback.chat": {
+    "en": "Incoming chat"
+  },
+  "misc.mobile.feedback.joystick": {
+    "en": "Joystick touch"
+  },
+  "misc.mobile.feedback.tap": {
+    "en": "Other mobile button taps"
+  },
+  "misc.mobile.feedback.visual": {
+    "en": "Brief screen-edge feedback"
+  },
   "misc.mobile.tapHaptic": {
     "en": "Short vibration on Split / Feed",
     "el": "Σύντομη δόνηση σε Split / Feed",

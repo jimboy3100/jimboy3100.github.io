@@ -243,6 +243,8 @@ interface LmApplication {
     _lmQuickSeq?: number;
     _lmQuickConnecting?: boolean;
     _lmBackgroundPlayDispatch?: boolean;
+    _lmAutoRespDispatch?: boolean;
+    _lmManualPlayDispatch?: boolean;
     _lmPlayButton(sel: string): HTMLElement | null;
     _lmTriggerMenuPlay(): boolean;
     _lmQuickStart(r: LmQuickRequest): void;

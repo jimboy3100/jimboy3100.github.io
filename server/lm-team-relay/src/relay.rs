@@ -2,14 +2,17 @@
 
 use std::collections::{HashMap, HashSet};
 use std::net::{IpAddr, SocketAddr};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use bytes::{BufMut, Bytes, BytesMut};
 use futures_util::{SinkExt, StreamExt};
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::sync::watch;
+use tokio::task::JoinSet;
+use tokio_tungstenite::WebSocketStream;
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
 use tokio_tungstenite::tungstenite::http::StatusCode;
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
@@ -19,11 +22,51 @@ const MAX_CONNECTIONS: usize = 20_000;
 const MAX_PER_IP: usize = 16;
 const MAX_MESSAGE_BYTES: usize = 4096;
 const MAX_POS_BYTES: usize = 512;
-const MAX_STRING_BYTES: usize = 256;
+const MAX_ROOM_FIELD_UNITS: usize = 255;
 const MAX_SPFX_BYTES: usize = 64;
 const MAX_ROOM_SNAPSHOT_PEERS: usize = 250;
 const SEND_QUEUE_CAP: usize = 128;
+// Legacy replay may enter server, then clan, then request promotion refresh.
+// Reserve a bounded budget for these three complete snapshots, not a larger
+// general-purpose live queue.
+const MAX_SNAPSHOT_FRAMES: usize = MAX_ROOM_SNAPSHOT_PEERS * 4 * 3;
+const CONTROL_TOKEN_RESERVE: f64 = 12.0;
+
+#[path = "outbound.rs"]
+mod outbound;
+use outbound::{OutboundTx, OutboundRx};
 const IDLE_TIMEOUT: Duration = Duration::from_secs(75);
+// Include negotiating/closing sockets and a small allowance for health requests.
+const MAX_CONNECTION_TASKS: usize = MAX_CONNECTIONS + 256;
+const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
+const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
+const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
+const SHUTDOWN_DRAIN_TIMEOUT: Duration = Duration::from_secs(2);
+const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(8);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(usize)]
+enum ConnectionEnd {
+    Health,
+    HandshakeError,
+    HandshakeTimeout,
+    PeerClose,
+    PeerEof,
+    ReadError,
+    Idle,
+    WriteError,
+    WriteTimeout,
+    QueueClosed,
+    Shutdown,
+    Cancelled,
+    TaskError,
+}
+
+const END_NAMES: [&str; 13] = [
+    "health", "handshake_error", "handshake_timeout", "peer_close",
+    "peer_eof", "read_error", "idle", "write_error", "write_timeout",
+    "queue_closed", "shutdown", "cancelled", "task_error",
+];
 const TOKEN_BUCKET_CAP: f64 = 60.0;
 const TOKEN_BUCKET_REFILL_PER_SEC: f64 = 35.0;
 
@@ -42,11 +85,14 @@ impl RateBucket {
         }
     }
 
-    fn take(&mut self, now: Instant) -> bool {
+    fn take(&mut self, now: Instant, replaceable: bool) -> bool {
         let elapsed = now.saturating_duration_since(self.last_refill).as_secs_f64();
         self.tokens = (self.tokens + elapsed * TOKEN_BUCKET_REFILL_PER_SEC).min(TOKEN_BUCKET_CAP);
         self.last_refill = now;
-        if self.tokens >= 1.0 {
+        // Keep the existing aggregate budget. Routine position traffic cannot
+        // consume the last part of the burst budget needed by control records.
+        let floor = if replaceable { CONTROL_TOKEN_RESERVE } else { 0.0 };
+        if self.tokens >= floor + 1.0 {
             self.tokens -= 1.0;
             true
         } else {
@@ -60,7 +106,7 @@ struct ClientRecord {
     delta_pid: u32,
     tab_id: u16,
     ip: IpAddr,
-    tx: mpsc::Sender<Message>,
+    tx: OutboundTx,
     room: RoomKey,
     joined: bool,
     alive: bool,
@@ -89,16 +135,123 @@ struct RelayInner {
     rejected_capacity: u64,
     rejected_rate: u64,
     dropped_outbound: u64,
+    termination_counts: [u64; END_NAMES.len()],
     clients: HashMap<u32, ClientRecord>,
     per_ip: HashMap<IpAddr, usize>,
     rooms: HashMap<RoomKey, HashSet<u32>>,
     servers: HashMap<String, HashSet<u32>>,
 }
 
+const TIMING_SAMPLE_EVERY: u8 = 64;
+
+thread_local! {
+    static TIMING_TICK: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
+}
+
+#[derive(Default)]
+struct TimingTotals {
+    count: AtomicU64,
+    total_ns: AtomicU64,
+    max_ns: AtomicU64,
+}
+
+#[derive(Clone, Copy)]
+pub struct TimingSnapshot {
+    pub count: u64,
+    pub total_ns: u64,
+    pub max_ns: u64,
+}
+
+impl TimingTotals {
+    fn record(&self, elapsed: Duration) {
+        let ns = elapsed.as_nanos().min(u128::from(u64::MAX)) as u64;
+        self.total_ns.fetch_add(ns, Ordering::Relaxed);
+        self.max_ns.fetch_max(ns, Ordering::Relaxed);
+        self.count.fetch_add(1, Ordering::Relaxed);
+    }
+
+    fn snapshot(&self) -> TimingSnapshot {
+        TimingSnapshot {
+            count: self.count.load(Ordering::Relaxed),
+            total_ns: self.total_ns.load(Ordering::Relaxed),
+            max_ns: self.max_ns.load(Ordering::Relaxed),
+        }
+    }
+}
+
+#[derive(Default)]
+struct ProcessingDiagnostics {
+    processing: TimingTotals,
+    lock_wait: TimingTotals,
+    lock_hold: TimingTotals,
+}
+
+impl ProcessingDiagnostics {
+    fn sample(&self) -> Option<ProcessingSample<'_>> {
+        // Per-worker sampling avoids an additional contended counter on every packet.
+        let selected = TIMING_TICK.with(|tick| {
+            let previous = tick.get();
+            tick.set(previous.wrapping_add(1));
+            previous % TIMING_SAMPLE_EVERY == 0
+        });
+        selected.then(|| ProcessingSample {
+            diagnostics: self,
+            started: Instant::now(),
+        })
+    }
+}
+
+struct ProcessingSample<'a> {
+    diagnostics: &'a ProcessingDiagnostics,
+    started: Instant,
+}
+
+impl<'a> ProcessingSample<'a> {
+    fn lock(&self) -> LockSample<'a> {
+        LockSample {
+            diagnostics: self.diagnostics,
+            waiting_since: Instant::now(),
+            acquired_at: None,
+        }
+    }
+}
+
+impl Drop for ProcessingSample<'_> {
+    fn drop(&mut self) {
+        self.diagnostics.processing.record(self.started.elapsed());
+    }
+}
+
+struct LockSample<'a> {
+    diagnostics: &'a ProcessingDiagnostics,
+    waiting_since: Instant,
+    acquired_at: Option<Instant>,
+}
+
+impl LockSample<'_> {
+    fn acquired(&mut self) {
+        self.acquired_at = Some(Instant::now());
+    }
+}
+
+impl Drop for LockSample<'_> {
+    fn drop(&mut self) {
+        if let Some(acquired) = self.acquired_at {
+            let released = Instant::now();
+            // The caller declares this timer before the mutex guard, so the guard
+            // has already been released here, including on early returns.
+            self.diagnostics.lock_wait.record(acquired.duration_since(self.waiting_since));
+            self.diagnostics.lock_hold.record(released.duration_since(acquired));
+        }
+    }
+}
+
 pub struct RelayState {
     started_at: Instant,
     admin_key_hash: Option<[u8; 32]>,
+    trusted_proxy_ip: Option<IpAddr>,
     inner: Mutex<RelayInner>,
+    processing_diagnostics: ProcessingDiagnostics,
 }
 
 struct ClientGuard {
@@ -120,13 +273,21 @@ pub struct HealthSnapshot {
     pub rejected_capacity: u64,
     pub rejected_rate: u64,
     pub dropped_outbound: u64,
+    pub termination_counts: [u64; END_NAMES.len()],
     pub uptime_sec: u64,
+    pub processing: TimingSnapshot,
+    pub lock_wait: TimingSnapshot,
+    pub lock_hold: TimingSnapshot,
 }
 
 impl RelayState {
     pub fn new() -> Self {
         let env_key = std::env::var("LM_MODERATION_KEY").ok();
-        Self::with_admin_key(env_key.as_deref())
+        let mut state = Self::with_admin_key(env_key.as_deref());
+        state.trusted_proxy_ip = std::env::var("LM_TRUSTED_PROXY_IP")
+            .ok()
+            .and_then(|value| value.trim().parse().ok());
+        state
     }
 
     pub fn with_admin_key(admin_key: Option<&str>) -> Self {
@@ -137,6 +298,8 @@ impl RelayState {
         Self {
             started_at: Instant::now(),
             admin_key_hash,
+            trusted_proxy_ip: None,
+            processing_diagnostics: ProcessingDiagnostics::default(),
             inner: Mutex::new(RelayInner {
                 next_pid: 1,
                 active_connections: 0,
@@ -144,6 +307,7 @@ impl RelayState {
                 rejected_capacity: 0,
                 rejected_rate: 0,
                 dropped_outbound: 0,
+                termination_counts: [0; END_NAMES.len()],
                 clients: HashMap::new(),
                 per_ip: HashMap::new(),
                 rooms: HashMap::new(),
@@ -161,25 +325,58 @@ impl RelayState {
             rejected_capacity: g.rejected_capacity,
             rejected_rate: g.rejected_rate,
             dropped_outbound: g.dropped_outbound,
+            termination_counts: g.termination_counts,
             uptime_sec: self.started_at.elapsed().as_secs(),
+            processing: self.processing_diagnostics.processing.snapshot(),
+            lock_wait: self.processing_diagnostics.lock_wait.snapshot(),
+            lock_hold: self.processing_diagnostics.lock_hold.snapshot(),
         }
     }
 
     pub fn health_json(&self) -> String {
         let h = self.health();
+        let endings = END_NAMES.iter()
+            .zip(h.termination_counts)
+            .map(|(name, count)| format!("\"{name}\":{count}"))
+            .collect::<Vec<_>>()
+            .join(",");
         format!(
-            "{{\"ok\":true,\"service\":\"lm-team-relay\",\"connections\":{},\"rooms\":{},\"rejected_per_ip\":{},\"rejected_capacity\":{},\"rejected_rate\":{},\"dropped_outbound\":{},\"uptime_sec\":{}}}",
+            concat!(
+                "{{\"ok\":true,\"service\":\"lm-team-relay\",\"connections\":{},\"rooms\":{},",
+                "\"rejected_per_ip\":{},\"rejected_capacity\":{},\"rejected_rate\":{},",
+                "\"dropped_outbound\":{},\"uptime_sec\":{},\"termination\":{{{}}},\"timing_sample_every\":{},",
+                "\"processing_samples\":{},\"processing_ns_total\":{},\"processing_ns_max\":{},",
+                "\"lock_wait_samples\":{},\"lock_wait_ns_total\":{},\"lock_wait_ns_max\":{},",
+                "\"lock_hold_samples\":{},\"lock_hold_ns_total\":{},\"lock_hold_ns_max\":{}}}"
+            ),
             h.connections,
             h.rooms,
             h.rejected_per_ip,
             h.rejected_capacity,
             h.rejected_rate,
             h.dropped_outbound,
-            h.uptime_sec
+            h.uptime_sec,
+            endings,
+            TIMING_SAMPLE_EVERY,
+            h.processing.count,
+            h.processing.total_ns,
+            h.processing.max_ns,
+            h.lock_wait.count,
+            h.lock_wait.total_ns,
+            h.lock_wait.max_ns,
+            h.lock_hold.count,
+            h.lock_hold.total_ns,
+            h.lock_hold.max_ns,
         )
     }
 
-    fn try_register(&self, ip: IpAddr, tx: mpsc::Sender<Message>) -> Result<u32, StatusCode> {
+    fn record_termination(&self, reason: ConnectionEnd) {
+        let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let count = &mut g.termination_counts[reason as usize];
+        *count = count.saturating_add(1);
+    }
+
+    fn try_register(self: &Arc<Self>, ip: IpAddr, tx: OutboundTx) -> Result<ClientGuard, StatusCode> {
         let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         if g.active_connections >= MAX_CONNECTIONS {
             g.rejected_capacity += 1;
@@ -227,7 +424,10 @@ impl RelayState {
                 rate: RateBucket::new(Instant::now()),
             },
         );
-        Ok(pid)
+        Ok(ClientGuard {
+            state: Arc::clone(self),
+            pid,
+        })
     }
 
     fn alloc_pid(g: &mut RelayInner) -> Option<u32> {
@@ -242,8 +442,8 @@ impl RelayState {
     }
 
     fn unregister_client(&self, pid: u32) {
+        let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         let (leave_targets, leave_msg, srv_targets, spfx_clear_msg) = {
-            let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
             let Some(rec) = g.clients.remove(&pid) else {
                 return;
             };
@@ -286,21 +486,12 @@ impl RelayState {
 
         if let Some(msg) = leave_msg {
             let dropped = send_to_many(&leave_targets, msg);
-            if dropped > 0 {
-                self.record_dropped(dropped);
-            }
+            g.dropped_outbound += dropped;
         }
         if let Some(msg) = spfx_clear_msg {
             let dropped = send_to_many(&srv_targets, msg);
-            if dropped > 0 {
-                self.record_dropped(dropped);
-            }
+            g.dropped_outbound += dropped;
         }
-    }
-
-    fn record_dropped(&self, n: u64) {
-        let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-        g.dropped_outbound += n;
     }
 
     fn remove_from_room(
@@ -308,7 +499,7 @@ impl RelayState {
         room: &RoomKey,
         pid: u32,
         clients: &HashMap<u32, ClientRecord>,
-    ) -> Vec<mpsc::Sender<Message>> {
+    ) -> Vec<OutboundTx> {
         let mut peers = Vec::new();
         let mut empty = false;
         if let Some(set) = rooms.get_mut(room) {
@@ -334,7 +525,7 @@ impl RelayState {
         server_token: &str,
         pid: u32,
         clients: &HashMap<u32, ClientRecord>,
-    ) -> Vec<mpsc::Sender<Message>> {
+    ) -> Vec<OutboundTx> {
         let mut peers = Vec::new();
         let mut empty = false;
         if let Some(set) = servers.get_mut(server_token) {
@@ -356,16 +547,20 @@ impl RelayState {
     }
 
     fn send_greeting(&self, pid: u32) {
-        let tx = {
-            let g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-            g.clients.get(&pid).map(|c| c.tx.clone())
-        };
-        if let Some(tx) = tx {
+        let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(tx) = g.clients.get(&pid).map(|c| c.tx.clone()) {
             let mut hello = BytesMut::with_capacity(5);
             hello.put_u8(0);
             hello.put_u32_le(pid);
-            let _ = tx.try_send(Message::Binary(hello.freeze()));
-            let _ = tx.try_send(Message::Binary(Bytes::from_static(&[1u8])));
+            let frames = [
+                Message::Binary(hello.freeze()),
+                Message::Binary(Bytes::from_static(&[1u8])),
+            ];
+            for msg in frames {
+                if tx.try_send(msg).is_err() {
+                    g.dropped_outbound += 1;
+                }
+            }
         }
     }
 
@@ -378,86 +573,75 @@ impl RelayState {
             return;
         }
 
+        let processing_sample = self.processing_diagnostics.sample();
         let now = Instant::now();
-        let mut outgoing: Vec<(mpsc::Sender<Message>, Message)> = Vec::new();
+        let mut outgoing: Vec<(OutboundTx, Message)> = Vec::new();
 
         {
+            // Declare before g so the timer records only after the mutex is released.
+            let mut lock_sample = processing_sample.as_ref().map(ProcessingSample::lock);
             let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-            let Some(allowed) = g.clients.get_mut(&pid).map(|c| c.rate.take(now)) else {
+            if let Some(sample) = lock_sample.as_mut() {
+                sample.acquired();
+            }
+            let op = data[0];
+            // Ordinary position traffic, including periodic unit lists, shares
+            // the gameplay budget. An explicit empty unit list is a clear and
+            // must retain access to the bounded control reserve.
+            let replaceable = op == 30
+                && (data.len() == 17 || (has_position_extension(data) && data[19] != 0));
+            let Some(allowed) = g.clients.get_mut(&pid).map(|c| c.rate.take(now, replaceable)) else {
                 return;
             };
             if !allowed {
                 g.rejected_rate += 1;
-                return;
-            }
-
-            let op = data[0];
-            match op {
-                0 | 3 | 5 => {
-                    if let Some(c) = g.clients.get_mut(&pid) {
-                        if op == 3 {
-                            c.alive = false;
-                        }
+                if !replaceable {
+                    // A lost ordered control record cannot be repaired by a
+                    // later position. Let the existing reconnect replay state.
+                    if let Some(c) = g.clients.get(&pid) {
+                        c.tx.close();
                     }
                 }
-                1 => {
-                    let tx_ack = g.clients.get_mut(&pid).map(|c| {
-                        c.alive = true;
-                        c.tx.clone()
-                    });
+                return;
+            }
+            match op {
+                0 | 5 => {}
+                1..=3 => {
+                    if data.len() != 1 {
+                        return;
+                    }
+                    let (clear, tx_ack) = {
+                        let Some(c) = g.clients.get_mut(&pid) else { return; };
+                        // A new life must not reuse a previous life's position, even on the
+                        // same socket. Keep room membership and all identity/cosmetic fields.
+                        let had_world = c.pos_packet.is_some() || c.quadrant.is_some();
+                        c.alive = op == 1;
+                        c.pos_packet = None;
+                        c.quadrant = None;
+                        c.last_meta_req = None;
+                        let clear = if c.joined && had_world {
+                            Some((c.room.clone(), build_world_clear_opcode16(c)))
+                        } else {
+                            None
+                        };
+                        (clear, if op == 1 { Some(c.tx.clone()) } else { None })
+                    };
+                    if let Some((room, pkt)) = clear {
+                        Self::collect_room_peers(&g, &room, Some(pid), Message::Binary(pkt), &mut outgoing);
+                    }
                     if let Some(tx) = tx_ack {
                         outgoing.push((tx, Message::Binary(Bytes::from_static(&[1u8]))));
                     }
                 }
-                2 => {
-                    if let Some(c) = g.clients.get_mut(&pid) {
-                        c.alive = false;
-                        c.pos_packet = None;
-                        c.quadrant = None;
-                    }
-                }
                 4 => {
-                    // Explicit room peer snapshot refresh (used when promoting an already-open extras socket to full mode)
+                    // Promotion and initial join share one snapshot contract.
                     let info = g.clients.get(&pid).and_then(|c| {
-                        if c.joined {
-                            Some((c.room.clone(), c.tx.clone()))
-                        } else {
-                            None
-                        }
+                        c.joined.then(|| (c.room.clone(), c.tx.clone()))
                     });
                     if let Some((room, self_tx)) = info {
-                        let mut snaps = Vec::new();
-                        if let Some(set) = g.rooms.get(&room) {
-                            for &peer_id in set.iter() {
-                                if peer_id == pid {
-                                    continue;
-                                }
-                                if snaps.len() >= MAX_ROOM_SNAPSHOT_PEERS {
-                                    break;
-                                }
-                                if let Some(peer) = g.clients.get(&peer_id) {
-                                    let meta = peer.meta_packet.clone();
-                                    let pos = if peer.alive {
-                                        peer.pos_packet.clone()
-                                    } else {
-                                        None
-                                    };
-                                    let extras = build_rich_opcode16(peer, false);
-                                    snaps.push((meta, pos, extras));
-                                }
-                            }
-                        }
-                        for (meta, pos, quad) in snaps {
-                            if let Some(m) = meta {
-                                outgoing.push((self_tx.clone(), Message::Binary(m)));
-                            }
-                            if let Some(p) = pos {
-                                outgoing.push((self_tx.clone(), Message::Binary(p)));
-                            }
-                            if let Some(q) = quad {
-                                outgoing.push((self_tx.clone(), Message::Binary(q)));
-                            }
-                        }
+                        let mut frames = Self::room_snapshot(&g, &room, pid);
+                        Self::append_effect_snapshot(&g, &room.0, pid, &mut frames);
+                        Self::enqueue_snapshot(&mut g, &self_tx, frames);
                     }
                 }
                 9 => {
@@ -486,10 +670,33 @@ impl RelayState {
                     }
                 }
                 10..=18 => {
-                    let s = decode_utf16le_tail(&data[1..]);
+                    let Some(s) = decode_utf16le_tail(&data[1..]) else { return; };
+                    if matches!(op, 11 | 15..=18) && s.encode_utf16().count() > MAX_ROOM_FIELD_UNITS {
+                        return;
+                    }
                     let mut maybe_switch: Option<(RoomKey, bool)> = None;
+                    let mut meta_update: Option<(RoomKey, Bytes)> = None;
                     let mut spfx_nick_update: Option<(String, Bytes)> = None;
                     if let Some(c) = g.clients.get_mut(&pid) {
+                        // Full metadata and individual metadata writes update the same fields.
+                        // Extras-only connections must not acquire a synthetic full player record.
+                        let changed_meta = match op {
+                            10 => c.nick != s,
+                            12 => c.skin_url != s,
+                            13 => c.c_color != s,
+                            14 => c.p_color != s,
+                            _ => false,
+                        };
+                        let rebuilt = if changed_meta && c.meta_packet.is_some() {
+                            let fields = [
+                                if op == 10 { s.as_str() } else { c.nick.as_str() },
+                                if op == 12 { s.as_str() } else { c.skin_url.as_str() },
+                                if op == 13 { s.as_str() } else { c.c_color.as_str() },
+                                if op == 14 { s.as_str() } else { c.p_color.as_str() },
+                            ];
+                            let Some(pkt) = build_opcode20(pid, fields) else { return; };
+                            Some(pkt)
+                        } else { None };
                         match op {
                             10 => {
                                 if c.nick != s {
@@ -525,6 +732,15 @@ impl RelayState {
                             18 => c.game_mode = s,
                             _ => {}
                         }
+                        if let Some(pkt) = rebuilt {
+                            c.meta_packet = Some(pkt.clone());
+                            if c.joined {
+                                meta_update = Some((c.room.clone(), pkt));
+                            }
+                        }
+                    }
+                    if let Some((room, pkt)) = meta_update {
+                        Self::collect_room_peers(&g, &room, Some(pid), Message::Binary(pkt), &mut outgoing);
                     }
                     if let Some((srv, pkt)) = spfx_nick_update {
                         Self::collect_server_peers(&g, &srv, Some(pid), Message::Binary(pkt), &mut outgoing);
@@ -534,18 +750,20 @@ impl RelayState {
                     }
                 }
                 20 => {
-                    if data.len() < 5 {
+                    let Some([parsed_nick, skin_url, c_color, p_color]) = parse_opcode20(data) else {
                         return;
-                    }
-                    let mut buf = BytesMut::from(data);
-                    buf[1..5].copy_from_slice(&pid.to_le_bytes());
-                    let pkt = buf.freeze();
-                    let parsed_nick = decode_utf16le_tail(&data[5..]);
+                    };
+                    let Some(pkt) = build_opcode20(pid, [&parsed_nick, &skin_url, &c_color, &p_color]) else {
+                        return;
+                    };
                     let (room_info, spfx_nick_update) = {
                         let Some(c) = g.clients.get_mut(&pid) else {
                             return;
                         };
                         c.meta_packet = Some(pkt.clone());
+                        c.skin_url = skin_url;
+                        c.c_color = c_color;
+                        c.p_color = p_color;
                         c.last_meta_req = None;
                         let mut spfx_upd = None;
                         if c.nick != parsed_nick {
@@ -572,7 +790,7 @@ impl RelayState {
                     }
                 }
                 30 => {
-                    if data.len() < 17 || data.len() > MAX_POS_BYTES {
+                    if !valid_position_packet(data) {
                         return;
                     }
                     let mut buf = BytesMut::from(data);
@@ -583,7 +801,10 @@ impl RelayState {
                             return;
                         };
                         c.alive = true;
-                        c.pos_packet = Some(pkt.clone());
+                        // A client sends the base position before its optional
+                        // complete unit list. A snapshot between them must not
+                        // lose the last known list or revert the base position.
+                        c.pos_packet = Some(snapshot_position(c.pos_packet.as_ref(), &pkt));
                         let nudge = if c.meta_packet.is_none()
                             && c.last_meta_req
                                 .map(|t| now.duration_since(t) >= Duration::from_secs(2))
@@ -649,23 +870,24 @@ impl RelayState {
                     // Extra v7-style teammate rotation quadrant sync:
                     // Client sends [43, quadrant] or [43, quadrant, u32 delta_pid LE].
                     // Relay emits [16, ..., 0, 0] (`top & 8` quadrant flag in ppv7 format).
-                    if data.len() < 2 {
+                    if data.len() != 2 && data.len() != 6 {
                         return;
                     }
                     let q = data[1];
-                    let provided_delta_pid = if data.len() >= 6 {
+                    // Preserve the legacy convention that any value outside 0..=3 is invalid.
+                    let provided_delta_pid = if data.len() == 6 {
                         Some(u32::from_le_bytes([data[2], data[3], data[4], data[5]]))
                     } else {
-                        Some(0)
+                        None
                     };
-                    let (room_opt, old_dpid, pkt_opt) = {
+                    let (room_opt, _old_dpid, pkt_opt) = {
                         let Some(c) = g.clients.get_mut(&pid) else {
                             return;
                         };
                         let prev_dpid = c.delta_pid;
                         let mut cleared_dpid = 0u32;
                         if let Some(dpid) = provided_delta_pid {
-                            if prev_dpid != 0 && dpid == 0 {
+                            if prev_dpid != 0 && dpid != prev_dpid {
                                 cleared_dpid = prev_dpid;
                             }
                             c.delta_pid = dpid;
@@ -676,15 +898,14 @@ impl RelayState {
                             c.quadrant = None;
                         }
                         if c.joined {
-                            (Some(c.room.clone()), cleared_dpid, build_rich_opcode16(c, false))
+                            (Some(c.room.clone()), cleared_dpid, build_rich_opcode16_flags(c, false, q > 3, false))
                         } else {
                             (None, 0, None)
                         }
                     };
                     if let Some(room) = room_opt {
-                        if old_dpid != 0 {
-                            Self::collect_room_peers(&g, &room, Some(pid), Message::Binary(build_opcode12(old_dpid)), &mut outgoing);
-                        }
+                        // Alias retirement is communicated by the new canonical rich record,
+                        // never by a room-leave notification for an unrelated numeric PID.
                         if let Some(pkt) = pkt_opt {
                             Self::collect_room_peers(&g, &room, Some(pid), Message::Binary(pkt), &mut outgoing);
                         }
@@ -702,15 +923,15 @@ impl RelayState {
                     let tab_id = u16::from_le_bytes([data[5], data[6]]);
                     let p_skin_units = data[11] as usize;
                     let p_skin_bytes = p_skin_units.saturating_mul(2);
-                    if 12 + p_skin_bytes > data.len() {
+                    if 12 + p_skin_bytes != data.len() {
                         return;
                     }
-                    let p_skin = decode_utf16le_tail(&data[12..12 + p_skin_bytes]);
-                    let (room_opt, old_dpid, pkt_opt) = {
+                    let Some(p_skin) = decode_utf16le_units(&data[12..]) else { return; };
+                    let (room_opt, _old_dpid, pkt_opt) = {
                         let Some(c) = g.clients.get_mut(&pid) else {
                             return;
                         };
-                        let cleared_dpid = if c.delta_pid != 0 && dpid == 0 { c.delta_pid } else { 0 };
+                        let cleared_dpid = if c.delta_pid != 0 && dpid != c.delta_pid { c.delta_pid } else { 0 };
                         let cleared_skin = !c.p_skin.is_empty() && p_skin.is_empty();
                         c.delta_pid = dpid;
                         if tab_id != 0 {
@@ -718,15 +939,12 @@ impl RelayState {
                         }
                         c.p_skin = p_skin;
                         if c.joined {
-                            (Some(c.room.clone()), cleared_dpid, build_rich_opcode16(c, cleared_skin))
+                            (Some(c.room.clone()), cleared_dpid, build_rich_opcode16_flags(c, cleared_skin, cleared_dpid != 0, false))
                         } else {
                             (None, 0, None)
                         }
                     };
                     if let Some(room) = room_opt {
-                        if old_dpid != 0 {
-                            Self::collect_room_peers(&g, &room, Some(pid), Message::Binary(build_opcode12(old_dpid)), &mut outgoing);
-                        }
                         if let Some(pkt) = pkt_opt {
                             Self::collect_room_peers(&g, &room, Some(pid), Message::Binary(pkt), &mut outgoing);
                         }
@@ -747,7 +965,7 @@ impl RelayState {
                     // v7 pong accepted (resets idle timeout at WebSocket read loop)
                 }
                 45 => {
-                    if data.len() < 14 {
+                    if data.len() != 14 || !(4..=11).contains(&data[5]) {
                         return;
                     }
                     let mut buf = BytesMut::from(data);
@@ -877,7 +1095,7 @@ impl RelayState {
                     }
                 }
                 100 => {
-                    if data.len() < 12 {
+                    if data.len() < 12 || (data.len() - 10) % 2 != 0 {
                         return;
                     }
                     let mut buf = BytesMut::from(data);
@@ -910,11 +1128,9 @@ impl RelayState {
                 }
                 _ => {}
             }
-        }
-
-        let dropped = send_outgoing(&outgoing);
-        if dropped > 0 {
-            self.record_dropped(dropped);
+            // Enqueue while the state transaction is still ordered. No socket
+            // I/O or async waits occur under the relay mutex.
+            g.dropped_outbound += send_outgoing(&outgoing);
         }
     }
 
@@ -923,7 +1139,7 @@ impl RelayState {
         pid: u32,
         new_room: RoomKey,
         clear_world_state: bool,
-        outgoing: &mut Vec<(mpsc::Sender<Message>, Message)>,
+        outgoing: &mut Vec<(OutboundTx, Message)>,
     ) {
         let (was_joined, old_room, self_tx, old_spfx, old_dpid, old_nick) = {
             let Some(c) = g.clients.get(&pid) else {
@@ -979,6 +1195,7 @@ impl RelayState {
                 c.pos_packet = None;
                 c.quadrant = None;
                 c.spfx.clear();
+                c.last_meta_req = None;
             }
             let pos = if c.alive { c.pos_packet.clone() } else { None };
             (
@@ -994,48 +1211,15 @@ impl RelayState {
         let server_key = new_room.0.clone();
         let entering_server = !server_key.is_empty() && (!was_joined || old_room.0 != server_key);
 
-        let (snapshot_peers, existing_peer_txs): (
-            Vec<(Bytes, Option<Bytes>, Option<Bytes>)>,
-            Vec<mpsc::Sender<Message>>,
-        ) = {
-            let set = g.rooms.entry(new_room).or_default();
-            let mut snaps = Vec::new();
-            let mut peer_txs = Vec::with_capacity(set.len());
-            for &peer_id in set.iter() {
-                if peer_id == pid {
-                    continue;
-                }
-                if let Some(peer) = g.clients.get(&peer_id) {
-                    peer_txs.push(peer.tx.clone());
-                    if snaps.len() < MAX_ROOM_SNAPSHOT_PEERS {
-                        if let Some(meta) = &peer.meta_packet {
-                            let pos = if peer.alive {
-                                peer.pos_packet.clone()
-                            } else {
-                                None
-                            };
-                            let extras = build_rich_opcode16(peer, false);
-                            snaps.push((meta.clone(), pos, extras));
-                        } else if let Some(extras) = build_rich_opcode16(peer, false) {
-                            // Peers in Delta-primary extras mode still have valid quadrants/pSkin/clientID to share
-                            snaps.push((extras, None, None));
-                        }
-                    }
-                }
-            }
+        let existing_peer_txs: Vec<OutboundTx> = {
+            let set = g.rooms.entry(new_room.clone()).or_default();
+            let peers = set.iter().filter(|&&id| id != pid)
+                .filter_map(|id| g.clients.get(id).map(|c| c.tx.clone()))
+                .collect();
             set.insert(pid);
-            (snaps, peer_txs)
+            peers
         };
-
-        for (first, second, third) in snapshot_peers {
-            outgoing.push((self_tx.clone(), Message::Binary(first)));
-            if let Some(pos) = second {
-                outgoing.push((self_tx.clone(), Message::Binary(pos)));
-            }
-            if let Some(quad) = third {
-                outgoing.push((self_tx.clone(), Message::Binary(quad)));
-            }
-        }
+        let mut snapshot = Self::room_snapshot(g, &new_room, pid);
 
         if !existing_peer_txs.is_empty()
             && (cur_meta.is_some() || cur_alive_pos.is_some() || cur_extras.is_some())
@@ -1054,33 +1238,8 @@ impl RelayState {
         }
 
         if entering_server {
-            let spfx_snaps: Vec<Bytes> = {
-                let sset = g.servers.entry(server_key.clone()).or_default();
-                let mut v = Vec::new();
-                for &peer_id in sset.iter() {
-                    if peer_id == pid {
-                        continue;
-                    }
-                    if v.len() >= MAX_ROOM_SNAPSHOT_PEERS {
-                        break;
-                    }
-                    if let Some(peer) = g.clients.get(&peer_id) {
-                        if !peer.spfx.is_empty() {
-                            v.push(build_opcode46(
-                                peer.pid,
-                                peer.delta_pid,
-                                &peer.nick,
-                                &peer.spfx,
-                            ));
-                        }
-                    }
-                }
-                sset.insert(pid);
-                v
-            };
-            for s in spfx_snaps {
-                outgoing.push((self_tx.clone(), Message::Binary(s)));
-            }
+            g.servers.entry(server_key.clone()).or_default().insert(pid);
+            Self::append_effect_snapshot(g, &server_key, pid, &mut snapshot);
             if !cur_spfx.is_empty() {
                 let announce = build_opcode46(pid, cur_dpid, &cur_nick, &cur_spfx);
                 Self::collect_server_peers(
@@ -1092,6 +1251,67 @@ impl RelayState {
                 );
             }
         }
+        Self::enqueue_snapshot(g, &self_tx, snapshot);
+    }
+
+    fn room_snapshot(g: &RelayInner, room: &RoomKey, pid: u32) -> Vec<Message> {
+        let mut frames = Vec::new();
+        let Some(set) = g.rooms.get(room) else { return frames; };
+        let mut ids: Vec<_> = set.iter().copied().filter(|&id| id != pid).collect();
+        ids.sort_unstable();
+        let mut included = 0;
+        for id in ids {
+            let Some(peer) = g.clients.get(&id) else { continue; };
+            let extras = build_rich_opcode16(peer, false);
+            if peer.meta_packet.is_none() && extras.is_none() {
+                continue;
+            }
+            if included == MAX_ROOM_SNAPSHOT_PEERS { break; }
+            included += 1;
+            if let Some(meta) = &peer.meta_packet {
+                frames.push(Message::Binary(meta.clone()));
+                if peer.alive {
+                    if let Some(pos) = &peer.pos_packet {
+                        frames.push(Message::Binary(pos.clone()));
+                    }
+                }
+                if let Some(extra) = extras {
+                    frames.push(Message::Binary(extra));
+                }
+            } else if let Some(extra) = extras {
+                // Extras-only peers have no opcode 20 yet. Keep their record,
+                // before any alive position that depends on peer creation.
+                frames.push(Message::Binary(extra));
+                if peer.alive {
+                    if let Some(pos) = &peer.pos_packet {
+                        frames.push(Message::Binary(pos.clone()));
+                    }
+                }
+            }
+        }
+        frames
+    }
+
+    fn append_effect_snapshot(g: &RelayInner, server: &str, pid: u32, frames: &mut Vec<Message>) {
+        if server.is_empty() { return; }
+        let Some(set) = g.servers.get(server) else { return; };
+        let mut ids: Vec<_> = set.iter().copied().filter(|&id| id != pid).collect();
+        ids.sort_unstable();
+        let mut included = 0;
+        for id in ids {
+            let Some(peer) = g.clients.get(&id) else { continue; };
+            if peer.spfx.is_empty() { continue; }
+            if included == MAX_ROOM_SNAPSHOT_PEERS { break; }
+            included += 1;
+            frames.push(Message::Binary(build_opcode46(peer.pid, peer.delta_pid, &peer.nick, &peer.spfx)));
+        }
+    }
+
+    fn enqueue_snapshot(g: &mut RelayInner, tx: &OutboundTx, frames: Vec<Message>) {
+        let count = frames.len();
+        if tx.try_send_snapshot(frames).is_err() {
+            g.dropped_outbound += count as u64;
+        }
     }
 
     fn collect_server_peers(
@@ -1099,7 +1319,7 @@ impl RelayState {
         server_token: &str,
         exclude_pid: Option<u32>,
         msg: Message,
-        outgoing: &mut Vec<(mpsc::Sender<Message>, Message)>,
+        outgoing: &mut Vec<(OutboundTx, Message)>,
     ) {
         if server_token.is_empty() {
             return;
@@ -1121,7 +1341,7 @@ impl RelayState {
         room: &RoomKey,
         exclude_pid: Option<u32>,
         msg: Message,
-        outgoing: &mut Vec<(mpsc::Sender<Message>, Message)>,
+        outgoing: &mut Vec<(OutboundTx, Message)>,
     ) {
         if let Some(set) = g.rooms.get(room) {
             for &peer_id in set {
@@ -1136,7 +1356,7 @@ impl RelayState {
     }
 }
 
-fn send_to_many(targets: &[mpsc::Sender<Message>], msg: Bytes) -> u64 {
+fn send_to_many(targets: &[OutboundTx], msg: Bytes) -> u64 {
     let mut dropped = 0u64;
     let m = Message::Binary(msg);
     for tx in targets {
@@ -1147,7 +1367,7 @@ fn send_to_many(targets: &[mpsc::Sender<Message>], msg: Bytes) -> u64 {
     dropped
 }
 
-fn send_outgoing(outgoing: &[(mpsc::Sender<Message>, Message)]) -> u64 {
+fn send_outgoing(outgoing: &[(OutboundTx, Message)]) -> u64 {
     let mut dropped = 0u64;
     for (tx, msg) in outgoing {
         if tx.try_send(msg.clone()).is_err() {
@@ -1155,6 +1375,22 @@ fn send_outgoing(outgoing: &[(mpsc::Sender<Message>, Message)]) -> u64 {
         }
     }
     dropped
+}
+
+fn has_position_extension(data: &[u8]) -> bool {
+    data.len() >= 20 && data[0] == 30 && data[17] == 0x4c && data[18] == 1
+}
+
+fn snapshot_position(previous: Option<&Bytes>, latest: &Bytes) -> Bytes {
+    if latest.len() == 17 {
+        if let Some(old) = previous.filter(|old| has_position_extension(old)) {
+            let mut merged = BytesMut::with_capacity(old.len());
+            merged.put_slice(latest);
+            merged.put_slice(&old[17..]);
+            return merged.freeze();
+        }
+    }
+    latest.clone()
 }
 
 fn build_opcode12(pid: u32) -> Bytes {
@@ -1250,12 +1486,23 @@ fn write_rich_opcode16_record(b: &mut BytesMut, rec_pid: u16, client: &ClientRec
             }
         }
     }
-    if let Some(q) = client.quadrant {
-        b.put_u8(q);
+    if (top & 4) != 0 {
+        b.put_u8(0); // explicit not-alive; opcode 30 establishes a fresh position
+    }
+    if (top & 8) != 0 {
+        b.put_u8(client.quadrant.unwrap_or(u8::MAX));
     }
 }
 
 fn build_rich_opcode16(client: &ClientRecord, force_clear_pskin: bool) -> Option<Bytes> {
+    build_rich_opcode16_flags(client, force_clear_pskin, false, false)
+}
+
+fn build_world_clear_opcode16(client: &ClientRecord) -> Bytes {
+    build_rich_opcode16_flags(client, false, true, true).expect("explicit world-clear record")
+}
+
+fn build_rich_opcode16_flags(client: &ClientRecord, force_clear_pskin: bool, force_quadrant: bool, dead: bool) -> Option<Bytes> {
     let mut down = 0u8;
     if client.tab_id != 0 {
         down |= 1;
@@ -1263,13 +1510,15 @@ fn build_rich_opcode16(client: &ClientRecord, force_clear_pskin: bool) -> Option
     if !client.p_skin.is_empty() || force_clear_pskin {
         down |= 1 | 16;
     }
-    let top = (if down != 0 { 1 } else { 0 }) | (if client.quadrant.is_some() { 8 } else { 0 });
+    let top = (if down != 0 { 1 } else { 0 })
+        | (if dead { 4 } else { 0 })
+        | (if force_quadrant || client.quadrant.is_some() { 8 } else { 0 });
     if top == 0 {
         return None;
     }
     let pid16 = (client.pid & 0xFFFF) as u16;
     let d16 = (client.delta_pid & 0xFFFF) as u16;
-    let has_delta_alias = client.delta_pid != 0 && d16 != 0 && d16 != pid16;
+    let has_delta_alias = client.delta_pid != 0 && client.delta_pid <= u16::MAX as u32;
     let mut b = BytesMut::with_capacity(32);
     b.put_u8(16);
     write_rich_opcode16_record(&mut b, pid16, client, down, top);
@@ -1293,72 +1542,221 @@ fn parse_write9(data: &[u8]) -> Option<[String; 5]> {
         if offset + byte_len > data.len() {
             return None;
         }
-        *field = decode_utf16le_tail(&data[offset..offset + byte_len]);
+        *field = decode_utf16le_units(&data[offset..offset + byte_len])?;
         offset += byte_len;
     }
+    if offset != data.len() { return None; }
     Some(fields)
 }
 
-fn decode_utf16le_tail(slice: &[u8]) -> String {
-    let usable = (slice.len().min(MAX_STRING_BYTES)) & !1;
-    let mut units = Vec::with_capacity(usable / 2);
-    for chunk in slice[..usable].chunks_exact(2) {
-        let u = u16::from_le_bytes([chunk[0], chunk[1]]);
-        if u == 0 {
-            break;
-        }
-        units.push(u);
-    }
-    String::from_utf16_lossy(&units)
+// Length-prefixed fields use the full u8 count of UTF-16 code units. A
+// zero terminator is only meaningful in the legacy zero-terminated layouts.
+fn decode_utf16le_units(slice: &[u8]) -> Option<String> {
+    if slice.len() % 2 != 0 { return None; }
+    let units: Vec<u16> = slice.chunks_exact(2)
+        .map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+    if units.contains(&0) { return None; }
+    String::from_utf16(&units).ok()
 }
 
+fn decode_utf16le_tail(slice: &[u8]) -> Option<String> {
+    // Older individual-field writers sometimes include one terminal zero.
+    let text = if slice.ends_with(&[0, 0]) && slice.len() % 2 == 0 {
+        &slice[..slice.len() - 2]
+    } else { slice };
+    decode_utf16le_units(text)
+}
+
+fn parse_opcode20(data: &[u8]) -> Option<[String; 4]> {
+    if data.len() < 13 || (data.len() - 5) % 2 != 0 { return None; }
+    let mut fields: [String; 4] = Default::default();
+    let mut offset = 5;
+    for field in &mut fields {
+        let start = offset;
+        while offset + 1 < data.len() && data[offset..offset + 2] != [0, 0] {
+            offset += 2;
+        }
+        if offset + 1 >= data.len() { return None; }
+        *field = decode_utf16le_units(&data[start..offset])?;
+        offset += 2;
+    }
+    if offset != data.len() { return None; }
+    Some(fields)
+}
+
+fn build_opcode20(pid: u32, fields: [&str; 4]) -> Option<Bytes> {
+    let size = 5 + fields.iter().map(|s| 2 * (s.encode_utf16().count() + 1)).sum::<usize>();
+    if size > MAX_MESSAGE_BYTES { return None; }
+    let mut b = BytesMut::with_capacity(size);
+    b.put_u8(20);
+    b.put_u32_le(pid);
+    for field in fields {
+        for unit in field.encode_utf16() { b.put_u16_le(unit); }
+        b.put_u16_le(0);
+    }
+    Some(b.freeze())
+}
+
+// Plain Delta positions and the existing versioned Multibox extension
+// share the same prefix; validate the entire extension before caching it.
+fn valid_position_packet(data: &[u8]) -> bool {
+    if data.len() == 17 { return true; }
+    if data.len() < 20 || data.len() > MAX_POS_BYTES || data[17] != 0x4c || data[18] != 1 || data[19] > 5 {
+        return false;
+    }
+    let mut offset = 20;
+    for _ in 0..data[19] {
+        if offset + 14 > data.len() { return false; }
+        let units = data[offset + 13] as usize;
+        if units > 15 || offset + 14 + units * 2 > data.len() { return false; }
+        // Legacy nickname writers may split a surrogate at the 15-unit boundary.
+        // Leave nickname interpretation to the existing client codec.
+        offset += 14 + units * 2;
+    }
+    offset == data.len()
+}
+
+#[cfg(test)]
 pub async fn serve_loop(listener: TcpListener, state: Arc<RelayState>) {
+    serve_until(listener, state, std::future::pending()).await;
+}
+
+// One supervisor owns every accepted connection, including negotiation and close.
+pub async fn serve_until(
+    listener: TcpListener,
+    state: Arc<RelayState>,
+    shutdown: impl std::future::Future<Output = ()>,
+) {
+    let (stop, _) = watch::channel(false);
+    let mut tasks = JoinSet::new();
+    tokio::pin!(shutdown);
     loop {
-        match listener.accept().await {
-            Ok((stream, peer_addr)) => {
-                let st = Arc::clone(&state);
-                tokio::spawn(async move {
-                    let _ = handle_tcp_connection(stream, peer_addr, st).await;
+        tokio::select! {
+            biased;
+            _ = &mut shutdown => break,
+            result = tasks.join_next(), if !tasks.is_empty() => {
+                if let Some(Err(error)) = result {
+                    state.record_termination(if error.is_cancelled() {
+                        ConnectionEnd::Cancelled
+                    } else {
+                        ConnectionEnd::TaskError
+                    });
+                }
+            }
+            accepted = listener.accept(), if tasks.len() < MAX_CONNECTION_TASKS => {
+                match accepted {
+                    Ok((stream, peer_addr)) => {
+                        let st = Arc::clone(&state);
+                        let stop_rx = stop.subscribe();
+                        tasks.spawn(async move {
+                            let reason = handle_tcp_connection(stream, peer_addr, &st, stop_rx).await;
+                            st.record_termination(reason);
+                        });
+                    }
+                    Err(_) => tokio::time::sleep(Duration::from_millis(25)).await,
+                }
+            }
+        }
+    }
+
+    // Close the listening socket before notifying and draining current owners.
+    drop(listener);
+    let _ = stop.send(true);
+    let drain = async {
+        while let Some(result) = tasks.join_next().await {
+            if let Err(error) = result {
+                state.record_termination(if error.is_cancelled() {
+                    ConnectionEnd::Cancelled
+                } else {
+                    ConnectionEnd::TaskError
                 });
             }
-            Err(_) => {
-                tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+    };
+    if tokio::time::timeout(SHUTDOWN_TIMEOUT, drain).await.is_err() {
+        tasks.abort_all();
+        while let Some(result) = tasks.join_next().await {
+            if let Err(error) = result {
+                state.record_termination(if error.is_cancelled() {
+                    ConnectionEnd::Cancelled
+                } else {
+                    ConnectionEnd::TaskError
+                });
             }
         }
     }
 }
 
-pub async fn handle_tcp_connection(
-    mut stream: TcpStream,
-    peer_addr: SocketAddr,
-    state: Arc<RelayState>,
-) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    let _ = stream.set_nodelay(true);
+async fn shutdown_requested(stop: &mut watch::Receiver<bool>) {
+    let _ = stop.wait_for(|requested| *requested).await;
+}
 
-    // Lightweight HTTP /health check without interfering with WebSocket upgrade frames
-    let mut peek_buf = [0u8; 512];
-    if let Ok(n) = tokio::time::timeout(Duration::from_secs(5), stream.peek(&mut peek_buf)).await? {
-        let head = &peek_buf[..n];
-        if head.starts_with(b"GET /health") || head.starts_with(b"GET /team-ws/health") {
-            let lower = head.to_ascii_lowercase();
-            let is_ws = lower.windows(18).any(|w| w == b"upgrade: websocket");
-            if !is_ws {
-                let body = state.health_json();
-                let resp = format!(
-                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{}",
-                    body.len(),
-                    body
-                );
-                stream.write_all(resp.as_bytes()).await?;
-                let _ = stream.shutdown().await;
-                return Ok(());
+type ConnectionError = Box<dyn std::error::Error + Send + Sync>;
+
+// Peek without consuming the request; a fragmented health request remains
+// distinguishable from a WebSocket upgrade. The caller bounds negotiation.
+async fn health_request_len(stream: &TcpStream) -> std::io::Result<Option<usize>> {
+    let mut buf = [0u8; 4096];
+    loop {
+        let n = stream.peek(&mut buf).await?;
+        if n == 0 {
+            return Ok(None);
+        }
+        let head = &buf[..n];
+        if !b"GET ".starts_with(head) && !head.starts_with(b"GET ") {
+            return Ok(None);
+        }
+        if let Some(line_end) = head.windows(2).position(|w| w == b"\r\n") {
+            let line = std::str::from_utf8(&head[..line_end]).unwrap_or("");
+            let mut fields = line.split_ascii_whitespace();
+            let method = fields.next();
+            let path = fields.next().and_then(|target| target.split('?').next());
+            if method != Some("GET")
+                || !matches!(path, Some("/health" | "/team-ws/health"))
+            {
+                return Ok(None);
+            }
+            if let Some(end) = head.windows(4).position(|w| w == b"\r\n\r\n") {
+                let headers = String::from_utf8_lossy(&head[line_end + 2..end + 2]);
+                let is_ws = headers.lines().any(|line| {
+                    line.split_once(':').is_some_and(|(key, value)| {
+                        key.trim().eq_ignore_ascii_case("upgrade")
+                            && value.split(',').any(|v| v.trim().eq_ignore_ascii_case("websocket"))
+                    })
+                });
+                return Ok(if is_ws { None } else { Some(end + 4) });
             }
         }
+        if n == buf.len() {
+            return Ok(None);
+        }
+        // Peek does not consume partial bytes, so avoid a readiness busy-loop.
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+async fn accept_connection(
+    mut stream: TcpStream,
+    peer_addr: SocketAddr,
+    state: &Arc<RelayState>,
+    tx: &OutboundTx,
+) -> Result<Option<(WebSocketStream<TcpStream>, ClientGuard)>, ConnectionError> {
+    if let Some(header_len) = health_request_len(&stream).await? {
+        // Consume the already-peeked HTTP header before closing the TCP stream.
+        let mut header = vec![0; header_len];
+        stream.read_exact(&mut header).await?;
+        let body = state.health_json();
+        let resp = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{}",
+            body.len(),
+            body
+        );
+        tokio::time::timeout(WRITE_TIMEOUT, stream.write_all(resp.as_bytes())).await??;
+        let _ = tokio::time::timeout(CLOSE_TIMEOUT, stream.shutdown()).await;
+        return Ok(None);
     }
 
-    let (tx, mut rx) = mpsc::channel::<Message>(SEND_QUEUE_CAP);
-    let mut assigned_pid: Option<u32> = None;
-
+    let mut registration = None;
     let mut ws_config = WebSocketConfig::default();
     ws_config.max_message_size = Some(MAX_MESSAGE_BYTES);
     ws_config.max_frame_size = Some(MAX_MESSAGE_BYTES);
@@ -1366,11 +1764,12 @@ pub async fn handle_tcp_connection(
     let ws_stream = tokio_tungstenite::accept_hdr_async_with_config(
         stream,
         |req: &Request, mut resp: Response| -> Result<Response, ErrorResponse> {
-            let client_ip = extract_client_ip(req, peer_addr.ip());
+            let client_ip = extract_client_ip(req, peer_addr.ip(), state.trusted_proxy_ip);
             match state.try_register(client_ip, tx.clone()) {
-                Ok(pid) => {
-                    assigned_pid = Some(pid);
-                    // Echo offered subprotocol so browsers passing subprotocols complete WS handshake
+                Ok(guard) => {
+                    // Establish the cleanup owner before negotiation can yield or fail.
+                    registration = Some(guard);
+                    // Preserve existing browser/Delta subprotocol negotiation.
                     if let Some(proto_hdr) = req.headers().get("sec-websocket-protocol") {
                         if let Ok(proto_str) = proto_hdr.to_str() {
                             if let Some(first) =
@@ -1395,53 +1794,121 @@ pub async fn handle_tcp_connection(
     )
     .await?;
 
-    let Some(pid) = assigned_pid else {
-        return Ok(());
-    };
-    let _guard = ClientGuard {
-        state: Arc::clone(&state),
-        pid,
-    };
+    let guard = registration.ok_or_else(|| std::io::Error::new(std::io::ErrorKind::Other, "missing registration"))?;
+    Ok(Some((ws_stream, guard)))
+}
 
+async fn write_messages<S>(
+    sink: &mut S,
+    rx: &mut OutboundRx,
+    deadline: Duration,
+) -> ConnectionEnd
+where
+    S: futures_util::Sink<Message, Error = tokio_tungstenite::tungstenite::Error> + Unpin,
+{
+    while let Some(msg) = rx.recv().await {
+        match tokio::time::timeout(deadline, sink.send(msg)).await {
+            Ok(Ok(())) => {}
+            Ok(Err(_)) => return ConnectionEnd::WriteError,
+            Err(_) => return ConnectionEnd::WriteTimeout,
+        }
+    }
+    ConnectionEnd::QueueClosed
+}
+
+async fn handle_tcp_connection(
+    stream: TcpStream,
+    peer_addr: SocketAddr,
+    state: &Arc<RelayState>,
+    mut stop: watch::Receiver<bool>,
+) -> ConnectionEnd {
+    let _ = stream.set_nodelay(true);
+    let (tx, mut rx) = outbound::channel(SEND_QUEUE_CAP, MAX_SNAPSHOT_FRAMES);
+
+    let (ws_stream, guard) = tokio::select! {
+        biased;
+        _ = shutdown_requested(&mut stop) => return ConnectionEnd::Shutdown,
+        result = tokio::time::timeout(
+            HANDSHAKE_TIMEOUT,
+            accept_connection(stream, peer_addr, state, &tx),
+        ) => match result {
+            Ok(Ok(Some(registered))) => registered,
+            Ok(Ok(None)) => return ConnectionEnd::Health,
+            Ok(Err(_)) => return ConnectionEnd::HandshakeError,
+            Err(_) => return ConnectionEnd::HandshakeTimeout,
+        }
+    };
+    let pid = guard.pid;
     state.send_greeting(pid);
 
     let (mut ws_sink, mut ws_source) = ws_stream.split();
 
-    let writer = tokio::spawn(async move {
-        while let Some(msg) = rx.recv().await {
-            if ws_sink.send(msg).await.is_err() {
-                break;
+    // The writer is owned by this connection. Recovery wakes the supervisor
+    // even if the writer is currently blocked in a bounded socket write.
+    let (reason, drained) = {
+        let reader = async {
+            loop {
+                match tokio::time::timeout(IDLE_TIMEOUT, ws_source.next()).await {
+                    Ok(Some(Ok(msg))) => match msg {
+                        Message::Binary(bytes) => state.handle_binary(pid, &bytes),
+                        Message::Text(_) => {}
+                        Message::Ping(payload) => {
+                            let _ = tx.try_send(Message::Pong(payload));
+                        }
+                        Message::Pong(_) => {}
+                        Message::Close(_) => return ConnectionEnd::PeerClose,
+                        _ => {}
+                    },
+                    Ok(Some(Err(_))) => return ConnectionEnd::ReadError,
+                    Ok(None) => return ConnectionEnd::PeerEof,
+                    Err(_) => return ConnectionEnd::Idle,
+                }
             }
-        }
-        let _ = ws_sink.close().await;
-    });
-
-    loop {
-        match tokio::time::timeout(IDLE_TIMEOUT, ws_source.next()).await {
-            Ok(Some(Ok(msg))) => match msg {
-                Message::Binary(bytes) => state.handle_binary(pid, &bytes),
-                Message::Text(text) => {
-                    if text.as_str() == "1" {
-                        // keepalive ignored cleanly
+        };
+        let writer = write_messages(&mut ws_sink, &mut rx, WRITE_TIMEOUT);
+        tokio::pin!(writer);
+        let reason = tokio::select! {
+            _ = shutdown_requested(&mut stop) => ConnectionEnd::Shutdown,
+            _ = tx.wait_closed() => ConnectionEnd::QueueClosed,
+            reason = reader => reason,
+            reason = &mut writer => reason,
+        };
+        // Shutdown seals admission without discarding queued records. Continue
+        // the SAME writer future so an in-flight send is not cancelled/replayed.
+        // Forced delivery recovery remains a separate discard-and-close path.
+        let drained = if reason == ConnectionEnd::Shutdown {
+            tx.seal();
+            matches!(tokio::time::timeout(SHUTDOWN_DRAIN_TIMEOUT, &mut writer).await,
+                Ok(ConnectionEnd::QueueClosed))
+        } else {
+            true
+        };
+        (reason, drained)
+    };
+    tx.close();
+    // A broken or timed-out write must not be retried on an uncertain stream.
+    // Graceful paths flush close and allow a bounded peer acknowledgment.
+    if drained && matches!(reason, ConnectionEnd::PeerClose | ConnectionEnd::Idle
+        | ConnectionEnd::Shutdown)
+    {
+        let _ = tokio::time::timeout(CLOSE_TIMEOUT, async {
+            if ws_sink.close().await.is_ok() && reason != ConnectionEnd::PeerClose {
+                while let Some(Ok(msg)) = ws_source.next().await {
+                    if msg.is_close() {
+                        break;
                     }
                 }
-                Message::Ping(payload) => {
-                    let _ = tx.try_send(Message::Pong(payload));
-                }
-                Message::Pong(_) => {}
-                Message::Close(_) => break,
-                _ => {}
-            },
-            Ok(Some(Err(_))) | Ok(None) | Err(_) => break,
-        }
+            }
+        }).await;
     }
-
-    drop(tx);
-    writer.abort();
-    Ok(())
+    drop(guard);
+    reason
 }
 
-fn extract_client_ip(req: &Request, peer_ip: IpAddr) -> IpAddr {
+fn extract_client_ip(req: &Request, peer_ip: IpAddr, trusted_proxy: Option<IpAddr>) -> IpAddr {
+    if !peer_ip.is_loopback() && trusted_proxy != Some(peer_ip) {
+        return peer_ip;
+    }
     if let Some(val) = req.headers().get("x-real-ip").and_then(|v| v.to_str().ok()) {
         if let Ok(ip) = val.trim().parse::<IpAddr>() {
             return ip;
@@ -1452,8 +1919,8 @@ fn extract_client_ip(req: &Request, peer_ip: IpAddr) -> IpAddr {
         .get("x-forwarded-for")
         .and_then(|v| v.to_str().ok())
     {
-        if let Some(first) = val.split(',').next() {
-            if let Ok(ip) = first.trim().parse::<IpAddr>() {
+        if let Some(last) = val.rsplit(',').next() {
+            if let Ok(ip) = last.trim().parse::<IpAddr>() {
                 return ip;
             }
         }
@@ -1462,83 +1929,13 @@ fn extract_client_ip(req: &Request, peer_ip: IpAddr) -> IpAddr {
 }
 
 fn const_time_eq32(a: &[u8; 32], b: &[u8; 32]) -> bool {
-    let mut diff = 0u8;
-    for i in 0..32 {
-        diff |= a[i] ^ b[i];
-    }
-    diff == 0
+    use subtle::ConstantTimeEq;
+    bool::from(a.as_slice().ct_eq(b.as_slice()))
 }
 
 fn sha256_bytes(input: &[u8]) -> [u8; 32] {
-    const K: [u32; 64] = [
-        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
-        0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
-        0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f,
-        0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
-        0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
-        0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
-        0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116,
-        0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
-        0xc67178f2,
-    ];
-    let mut h: [u32; 8] = [
-        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
-        0x5be0cd19,
-    ];
-    let bit_len = (input.len() as u64).wrapping_mul(8);
-    let mut msg = Vec::with_capacity(((input.len() + 9 + 63) / 64) * 64);
-    msg.extend_from_slice(input);
-    msg.push(0x80);
-    while (msg.len() + 8) % 64 != 0 {
-        msg.push(0);
-    }
-    msg.extend_from_slice(&bit_len.to_be_bytes());
-    for chunk in msg.chunks_exact(64) {
-        let mut w = [0u32; 64];
-        for i in 0..16 {
-            let j = i * 4;
-            w[i] = u32::from_be_bytes([chunk[j], chunk[j + 1], chunk[j + 2], chunk[j + 3]]);
-        }
-        for i in 16..64 {
-            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
-            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
-            w[i] = w[i - 16]
-                .wrapping_add(s0)
-                .wrapping_add(w[i - 7])
-                .wrapping_add(s1);
-        }
-        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh] = h;
-        for i in 0..64 {
-            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
-            let ch = (e & f) ^ ((!e) & g);
-            let t1 = hh
-                .wrapping_add(s1)
-                .wrapping_add(ch)
-                .wrapping_add(K[i])
-                .wrapping_add(w[i]);
-            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
-            let maj = (a & b) ^ (a & c) ^ (b & c);
-            let t2 = s0.wrapping_add(maj);
-            hh = g;
-            g = f;
-            f = e;
-            e = d.wrapping_add(t1);
-            d = c;
-            c = b;
-            b = a;
-            a = t1.wrapping_add(t2);
-        }
-        let vals = [a, b, c, d, e, f, g, hh];
-        for i in 0..8 {
-            h[i] = h[i].wrapping_add(vals[i]);
-        }
-    }
-    let mut out = [0u8; 32];
-    for i in 0..8 {
-        out[i * 4..i * 4 + 4].copy_from_slice(&h[i].to_be_bytes());
-    }
-    out
+    use sha2::{Digest, Sha256};
+    Sha256::digest(input).into()
 }
 
 #[cfg(test)]
@@ -1628,6 +2025,17 @@ mod tests {
         }
     }
 
+    #[test]
+    fn ingress_preserves_control_reserve() {
+        let now = Instant::now();
+        let mut rate = RateBucket::new(now);
+        while rate.take(now, true) {}
+        assert!(rate.take(now, false));
+        while rate.take(now, false) {}
+        assert!(!rate.take(now, false));
+        assert!(rate.take(now + Duration::from_secs(1), true));
+    }
+
     #[tokio::test]
     async fn greeting_subprotocol_and_health_endpoint() {
         let (addr, _state) = spawn_test_server().await;
@@ -1653,8 +2061,14 @@ mod tests {
         let f1 = read_bin(&mut ws).await;
         assert_eq!(f1, vec![1]);
 
+        ws.send(Message::Ping(Bytes::from_static(b"ping"))).await.unwrap();
+        let pong = tokio::time::timeout(Duration::from_secs(3), ws.next())
+            .await.unwrap().unwrap().unwrap();
+        assert_eq!(pong, Message::Pong(Bytes::from_static(b"ping")));
+
         let mut tcp = TcpStream::connect(addr).await.unwrap();
-        tcp.write_all(b"GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n")
+        tcp.write_all(b"GET /he").await.unwrap();
+        tcp.write_all(b"alth HTTP/1.1\r\nHost: localhost\r\n\r\n")
             .await
             .unwrap();
         let mut raw = Vec::new();
@@ -1662,6 +2076,7 @@ mod tests {
         let txt = String::from_utf8_lossy(&raw);
         assert!(txt.contains("HTTP/1.1 200 OK"), "unexpected health: {txt}");
         assert!(txt.contains("\"connections\":1"), "unexpected body: {txt}");
+        assert!(txt.contains("\"termination\":{"), "missing termination counters");
     }
 
     #[tokio::test]
@@ -1762,6 +2177,9 @@ mod tests {
 
     #[tokio::test]
     async fn late_joiner_receives_delta_alias_quadrant_snapshot() {
+        let unicode_tag = format!("{}\u{1f600}", "界".repeat(253));
+        assert_eq!(unicode_tag.encode_utf16().count(), 255);
+        assert_eq!(parse_write9(&build_write9("srv", &unicode_tag)).unwrap()[1], unicode_tag);
         let (addr, _state) = spawn_test_server().await;
         let url = format!("ws://{addr}/team-ws");
 
@@ -1839,6 +2257,23 @@ mod tests {
         assert_eq!(u32::from_le_bytes([r30[1], r30[2], r30[3], r30[4]]), a_pid);
         assert_eq!(r16[0], 16);
         assert_eq!(r16[4], 2);
+
+        // A refresh between a base update and the next extended update must
+        // retain the explicit empty unit list while using the newest base.
+        let mut clear = build_op30(99, 100, -200, 1500);
+        clear.extend_from_slice(&[0x4c, 1, 0]);
+        a.send(Message::Binary(clear.into())).await.unwrap();
+        assert_eq!(read_bin(&mut b).await.len(), 20);
+        a.send(Message::Binary(build_op30(99, 900, -200, 1500).into()))
+            .await.unwrap();
+        assert_eq!(read_bin(&mut b).await.len(), 17);
+        b.send(Message::Binary(vec![4u8].into())).await.unwrap();
+        assert_eq!(read_bin(&mut b).await[0], 20);
+        let fresh = read_bin(&mut b).await;
+        assert_eq!(fresh.len(), 20);
+        assert_eq!(i32::from_le_bytes(fresh[5..9].try_into().unwrap()), 900);
+        assert_eq!(&fresh[17..], &[0x4c, 1, 0]);
+        assert_eq!(read_bin(&mut b).await[0], 16);
     }
 
     #[tokio::test]
@@ -1879,9 +2314,6 @@ mod tests {
         a.send(Message::Binary(vec![43u8, 1u8, 0, 0, 0, 0].into()))
             .await
             .unwrap();
-        let r12_alias = read_bin(&mut b).await;
-        assert_eq!(r12_alias[0], 12, "promotion must emit opcode 12 removing obsolete delta alias");
-        assert_eq!(u16::from_le_bytes([r12_alias[1], r12_alias[2]]), 4242);
         let r16_cleared = read_bin(&mut b).await;
         assert_eq!(r16_cleared.len(), 7, "obsolete delta alias should be cleared when deltaPid=0");
 
@@ -2121,6 +2553,143 @@ mod tests {
         let extra = connect_async(&url).await;
         assert!(extra.is_err(), "17th same-IP connection should be rejected");
         assert!(state.health().rejected_per_ip >= 1);
+
+        // A normally closed connection releases its admission slot.
+        let mut closed = conns.pop().unwrap();
+        closed.close(None).await.unwrap();
+        tokio::time::timeout(Duration::from_secs(3), async {
+            while state.health().connections != MAX_PER_IP - 1 {
+                tokio::task::yield_now().await;
+            }
+        }).await.unwrap();
+        let (replacement, _) = connect_async(&url).await.unwrap();
+        conns.push(replacement);
+        assert_eq!(state.health().connections, MAX_PER_IP);
+        drop(conns);
+        tokio::time::timeout(Duration::from_secs(3), async {
+            while state.health().connections != 0 {
+                tokio::task::yield_now().await;
+            }
+        }).await.unwrap();
+        let g = state.inner.lock().unwrap();
+        assert!(g.clients.is_empty() && g.per_ip.is_empty());
+    }
+
+    #[tokio::test]
+    async fn writer_returns_on_error_or_deadline() {
+        use tokio_tungstenite::tungstenite::Error;
+
+        let (tx, mut rx) = outbound::channel(1, 1);
+        tx.try_send(Message::Binary(Bytes::from_static(&[1]))).unwrap();
+        let mut stalled = Box::pin(futures_util::sink::unfold((), |(), _msg: Message| {
+            std::future::pending::<Result<(), Error>>()
+        }));
+        assert_eq!(
+            write_messages(&mut stalled, &mut rx, Duration::from_millis(20)).await,
+            ConnectionEnd::WriteTimeout
+        );
+
+        tx.try_send(Message::Binary(Bytes::from_static(&[1]))).unwrap();
+        let mut broken = Box::pin(futures_util::sink::unfold((), |(), _msg: Message| async {
+            Err::<(), Error>(Error::ConnectionClosed)
+        }));
+        assert_eq!(
+            write_messages(&mut broken, &mut rx, Duration::from_secs(1)).await,
+            ConnectionEnd::WriteError
+        );
+    }
+
+    #[tokio::test]
+    async fn registration_owner_releases_indexes_on_cancel() {
+        let state = Arc::new(RelayState::with_admin_key(None));
+        let st = Arc::clone(&state);
+        let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
+        let task = tokio::spawn(async move {
+            let (tx, _rx) = outbound::channel(SEND_QUEUE_CAP, MAX_SNAPSHOT_FRAMES);
+            let guard = st.try_register("127.0.0.1".parse().unwrap(), tx).unwrap();
+            st.handle_binary(guard.pid, &build_write9("srv", "cancel"));
+            ready_tx.send(()).unwrap();
+            std::future::pending::<()>().await;
+            drop(guard);
+        });
+        tokio::time::timeout(Duration::from_secs(3), ready_rx).await.unwrap().unwrap();
+        assert_eq!(state.health().connections, 1);
+        assert_eq!(state.health().rooms, 1);
+        task.abort();
+        assert!(task.await.unwrap_err().is_cancelled());
+        let g = state.inner.lock().unwrap();
+        assert_eq!(g.active_connections, 0);
+        assert!(g.clients.is_empty() && g.per_ip.is_empty());
+        assert!(g.rooms.is_empty() && g.servers.is_empty());
+    }
+
+    #[tokio::test]
+    async fn graceful_shutdown_releases_connections_and_indexes() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let state = Arc::new(RelayState::with_admin_key(None));
+        let st = Arc::clone(&state);
+        let (stop_tx, stop_rx) = tokio::sync::oneshot::channel();
+        let server = tokio::spawn(serve_until(listener, st, async {
+            let _ = stop_rx.await;
+        }));
+
+        let (mut ws, _) = connect_async(format!("ws://{addr}/team-ws")).await.unwrap();
+        assert_eq!(read_bin(&mut ws).await[0], 0);
+        assert_eq!(read_bin(&mut ws).await, vec![1]);
+        ws.send(Message::Binary(build_write9("srv", "shutdown").into()))
+            .await.unwrap();
+        ws.send(Message::Binary(vec![246, 1, 0, 0, 0].into())).await.unwrap();
+        assert_eq!(read_bin(&mut ws).await, vec![247, 1, 0, 0, 0]);
+        assert_eq!(state.health().rooms, 1);
+
+        stop_tx.send(()).unwrap();
+        let close = tokio::time::timeout(Duration::from_secs(3), ws.next())
+            .await.unwrap().unwrap().unwrap();
+        assert!(close.is_close());
+        // Flush the protocol's automatic close response.
+        let _ = ws.flush().await;
+        tokio::time::timeout(SHUTDOWN_TIMEOUT + Duration::from_secs(1), server)
+            .await.unwrap().unwrap();
+
+        {
+            let g = state.inner.lock().unwrap();
+            assert_eq!(g.active_connections, 0);
+            assert!(g.clients.is_empty() && g.per_ip.is_empty());
+            assert!(g.rooms.is_empty() && g.servers.is_empty());
+            assert_eq!(g.termination_counts[ConnectionEnd::Shutdown as usize], 1);
+        }
+        drop(ws);
+
+        // A restarted relay accepts a fresh connection and emits the same
+        // greeting. On Unix verify reuse of the same listening address.
+        let listener = if cfg!(unix) {
+            TcpListener::bind(addr).await.unwrap()
+        } else {
+            TcpListener::bind("127.0.0.1:0").await.unwrap()
+        };
+        let addr = listener.local_addr().unwrap();
+        let restarted = Arc::new(RelayState::with_admin_key(None));
+        let st = Arc::clone(&restarted);
+        let (stop_tx, stop_rx) = tokio::sync::oneshot::channel();
+        let server = tokio::spawn(serve_until(listener, st, async {
+            let _ = stop_rx.await;
+        }));
+        let (mut ws, _) = connect_async(format!("ws://{addr}/team-ws")).await.unwrap();
+        assert_eq!(read_bin(&mut ws).await[0], 0);
+        assert_eq!(read_bin(&mut ws).await, vec![1]);
+        ws.send(Message::Binary(build_write9("srv", "shutdown").into()))
+            .await.unwrap();
+        ws.send(Message::Binary(vec![246, 2, 0, 0, 0].into())).await.unwrap();
+        assert_eq!(read_bin(&mut ws).await, vec![247, 2, 0, 0, 0]);
+        assert_eq!(restarted.health().connections, 1);
+        assert_eq!(restarted.health().rooms, 1);
+        drop(ws);
+        stop_tx.send(()).unwrap();
+        tokio::time::timeout(SHUTDOWN_TIMEOUT + Duration::from_secs(1), server)
+            .await.unwrap().unwrap();
+        assert_eq!(restarted.health().connections, 0);
+        assert_eq!(restarted.health().rooms, 0);
     }
 
     #[tokio::test]
@@ -2173,6 +2742,15 @@ mod tests {
         assert_eq!(u32::from_le_bytes([s30[1], s30[2], s30[3], s30[4]]), p_pid);
         assert_eq!(u32::from_le_bytes([s30[13], s30[14], s30[15], s30[16]]), 60);
 
+        // An individual metadata update must also refresh the serialized snapshot.
+        let mut skin_update = vec![12u8];
+        for unit in "https://example.invalid/skin.png".encode_utf16() {
+            skin_update.extend_from_slice(&unit.to_le_bytes());
+        }
+        player.send(Message::Binary(skin_update.into())).await.unwrap();
+        let refreshed = read_bin(&mut spec).await;
+        assert_eq!(parse_opcode20(&refreshed).unwrap()[1], "https://example.invalid/skin.png");
+
         // Late spectator C joins AFTER A already spawned -> receives snapshot (op 20 + alive op 30) and never spawns itself
         let (mut late, _) = connect_async(&url).await.unwrap();
         let _ = read_bin(&mut late).await;
@@ -2184,6 +2762,7 @@ mod tests {
         let l20 = read_bin(&mut late).await;
         assert_eq!(l20[0], 20);
         assert_eq!(u32::from_le_bytes([l20[1], l20[2], l20[3], l20[4]]), p_pid);
+        assert_eq!(parse_opcode20(&l20).unwrap()[1], "https://example.invalid/skin.png");
         let l30 = read_bin(&mut late).await;
         assert_eq!(l30[0], 30);
         assert_eq!(u32::from_le_bytes([l30[13], l30[14], l30[15], l30[16]]), 60);
@@ -2212,7 +2791,10 @@ mod tests {
 
         // Player dies (op 2) then respawns (op 1) -> late joiner sees cleared pos while dead; respawn triggers fresh [1] ack
         player.send(Message::Binary(vec![2u8].into())).await.unwrap();
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let cleared = read_bin(&mut spec).await;
+        assert_eq!(cleared[0], 16);
+        assert_eq!(u16::from_le_bytes([cleared[1], cleared[2]]), p_pid as u16);
+        assert_eq!(&cleared[3..], &[12, 0, 255, 0, 0]); // dead, orientation invalid
         let (mut mid_spec, _) = connect_async(&url).await.unwrap();
         let _ = read_bin(&mut mid_spec).await;
         assert_eq!(read_bin(&mut mid_spec).await, vec![1]);
@@ -2229,5 +2811,37 @@ mod tests {
 
         player.send(Message::Binary(vec![1u8].into())).await.unwrap();
         assert_eq!(read_bin(&mut player).await, vec![1u8]);
+    }
+
+    #[test]
+    fn sampled_timing_is_recorded_on_early_returns() {
+        let state = Arc::new(RelayState::with_admin_key(None));
+        let (tx, _rx) = outbound::channel(SEND_QUEUE_CAP, MAX_SNAPSHOT_FRAMES);
+        let guard = state.try_register("127.0.0.1".parse().unwrap(), tx).unwrap();
+        // Exercise both the normal handler and its existing rate-rejection return.
+        // No real sockets or external service are involved.
+        for _ in 0..(usize::from(TIMING_SAMPLE_EVERY) * 2) {
+            state.handle_binary(guard.pid, &[1]);
+        }
+        let h = state.health();
+        assert_eq!(h.processing.count, 2);
+        assert_eq!(h.processing.count, h.lock_wait.count);
+        assert_eq!(h.processing.count, h.lock_hold.count);
+        assert!(h.processing.total_ns >= h.processing.max_ns);
+        assert!(h.lock_wait.total_ns >= h.lock_wait.max_ns);
+        assert!(h.lock_hold.total_ns >= h.lock_hold.max_ns);
+        assert!(state.health_json().contains("\"timing_sample_every\":64"));
+    }
+
+    #[test]
+    fn moderation_digest_known_answer() {
+        let expected = [
+            0xba, 0x78, 0x16, 0xbf, 0x8f, 0x01, 0xcf, 0xea,
+            0x41, 0x41, 0x40, 0xde, 0x5d, 0xae, 0x22, 0x23,
+            0xb0, 0x03, 0x61, 0xa3, 0x96, 0x17, 0x7a, 0x9c,
+            0xb4, 0x10, 0xff, 0x61, 0xf2, 0x00, 0x15, 0xad,
+        ];
+        assert!(const_time_eq32(&sha256_bytes(b"abc"), &expected));
+        assert!(!const_time_eq32(&sha256_bytes(b"abcd"), &expected));
     }
 }

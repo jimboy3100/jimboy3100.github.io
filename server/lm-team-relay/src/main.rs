@@ -48,10 +48,6 @@ async fn main() {
         }
     };
 
-    tokio::select! {
-        _ = shutdown => {
-            eprintln!("lm-team-relay shutting down gracefully");
-        }
-        _ = relay::serve_loop(listener, state) => {}
-    }
+    relay::serve_until(listener, state, shutdown).await;
+    eprintln!("lm-team-relay shutdown complete");
 }

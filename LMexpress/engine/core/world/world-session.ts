@@ -478,6 +478,16 @@
                 closed++;
                 return false;
             }, 'mb-stop');
+            for (var gi = 0; gi < gone.length; gi++) {
+                var gu = gone[gi];
+                var gSlot = +(gu && (gu.slotId || (typeof lmMbSlotOf === 'function' ? lmMbSlotOf(gu) : 0)) || 0);
+                if (gSlot && gu && gu.slotEpoch && typeof this._lmFollowRetire === 'function') {
+                    this._lmFollowRetire('u' + gSlot + ':' + gu.slotEpoch);
+                }
+            }
+            if (gone.length && window.application && window.application._lmMmView) {
+                window.application._lmMmView.at = 0;
+            }
             if (typeof lmMbPlayers !== 'undefined') lmMbPlayers.releaseAll();
             /* lmMbSyncExists: the one writer of multiBoxPlayerExists (no unit is left) */
             if (typeof lmMbSyncExists === 'function') lmMbSyncExists();

@@ -180,7 +180,11 @@ var lmPpv7Codec = {
      * @param {string} serverToken @param {string} clanTag @param {string} region @param {string} gamemode
      * @param {string} partyToken @returns {DataView} */
     write9(serverToken, clanTag, region, gamemode, partyToken) {
-        var strings = [serverToken, clanTag, region, gamemode, partyToken];
+        var strings = [serverToken, clanTag, region, gamemode, partyToken].map(function (value) {
+            var text = (value || "").slice(0, 255);
+            var last = text.charCodeAt(text.length - 1);
+            return last >= 0xD800 && last <= 0xDBFF ? text.slice(0, -1) : text;
+        });
         var size = 1;
         for (var s = 0; s < strings.length; s++)
             size += 1 + (strings[s] || '').length * 2;

@@ -336,6 +336,7 @@
 
             /* #146 RA-01-04: a commit listener may replace the session before the death check. */
             if (!this._lmWuSame(_lmTxSock, _lmTxSeq, _lmTxWorld)) return false;
+            if (_lmMtPop && window._lmMobileBrowserFeedback) window._lmMobileBrowserFeedback('virus');
             /* Normal own-death handling can intentionally replace the index on this socket.
              * Its committed evidence and readiness still belong to this connection. */
             this._lmOwnDeathCheck();

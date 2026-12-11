@@ -12,6 +12,25 @@
 
     window._lmMergeDescriptors(LM, {
         /** @param {LmSessionStats | null | undefined} u */
+        _lmEmitGameStats(u: LmSessionStats | null | undefined): boolean {
+            if (!u || window._lmReplayQuiet || (typeof window !== 'undefined' && window.legendmod && window.legendmod !== this)) return false;
+            var _lmStSeq = +(this._connectSeq || 0) || 0, _lmStLife = +this._lmLife || 0;
+            var _lmStSeen = this._lmGameStatsSeen && this._lmGameStatsSeen.seq === _lmStSeq && this._lmGameStatsSeen.life === _lmStLife;
+            if (_lmStSeen) return false;
+            this._lmGameStatsSeen = { seq: _lmStSeq, life: _lmStLife };
+            if (typeof window !== 'undefined' && window.LMEvents && window.LMEvents._has('gameStats')) {
+                window.LMEvents.emit('gameStats', {
+                    time: Date.now(),
+                    playersEaten: ~~/** @type {number} */ ((u.playersEaten) as number),
+                    topPosition: ~~/** @type {number} */ ((u.topPosition) as number),
+                    highestMass: ~~/** @type {number} */ ((u.highestMass) as number),
+                    finalMass: ~~/** @type {number} */ ((u.finalMass) as number),
+                    secondsAlive: ~~/** @type {number} */ ((u.timeTotal || u.longestTimeAlive) as number)
+                });
+            }
+            return true;
+        },
+        /** @param {LmSessionStats | null | undefined} u */
         showSessionStats(u: LmSessionStats | null | undefined) {
             /* no Game Over card for a death Replay Studio handles again to rebuild (lmReplayChatCut) */
             if (!u || window._lmReplayQuiet || (typeof window !== 'undefined' && window.legendmod && window.legendmod !== this)) return;
@@ -33,7 +52,7 @@
                         (typeof lmDeathScope !== 'function' || lmDeathScope(0) === 'all');
                 };
                 var isCurrent = function () {
-                    return sameSession() && !!card && !!card.parentNode &&
+                    return sameSession() && conn._lmLife === creationLife && !!card && !!card.parentNode &&
                         document.getElementById('lm-gameover-modal') === card;
                 };
 
@@ -120,21 +139,14 @@
                 return control;
             }
             var goSelf = this;
+            if (typeof goSelf._lmEmitGameStats === 'function') goSelf._lmEmitGameStats(u);
             var previous = goSelf._lmGameOverCard;
+            if (previous && typeof previous.isCurrent === 'function' && previous.isCurrent()) {
+                return;
+            }
             if (previous) previous.retire();
             var goControl = lmMakeGameOverCard(goSelf);
             goSelf._lmGameOverCard = goControl;
-            var _lmStSeq = +(goSelf._connectSeq || 0) || 0, _lmStLife = +goSelf._lmLife || 0;
-            var _lmStSeen = goSelf._lmGameStatsSeen && goSelf._lmGameStatsSeen.seq === _lmStSeq && goSelf._lmGameStatsSeen.life === _lmStLife;
-            if (!_lmStSeen) {
-                goSelf._lmGameStatsSeen = { seq: _lmStSeq, life: _lmStLife };
-                if (window.LMEvents._has('gameStats')) {
-                    window.LMEvents.emit('gameStats', {
-                        time: Date.now(), playersEaten: ~~/** @type {number} */ ((u.playersEaten) as number), topPosition: ~~/** @type {number} */ ((u.topPosition) as number), highestMass: ~~/** @type {number} */ ((u.highestMass) as number),
-                        finalMass: ~~/** @type {number} */ ((u.finalMass) as number), secondsAlive: ~~/** @type {number} */ ((u.timeTotal || u.longestTimeAlive) as number)
-                    });
-                }
-            }
             if (!goControl.canBuild()) {
                 goControl.retire();
                 return;
