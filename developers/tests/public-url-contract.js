@@ -33,6 +33,7 @@ function legendAiQuality() {
     assert.equal(tools.interactiveAction("Open replay review coach")?.id, "replayCoach");
     assert.equal(tools.interactiveAction("Open skin browser")?.id, "skins");
     assert.equal(tools.interactiveAction("Open media hub")?.id, "media");
+    assert.equal(tools.interactiveAction("Open community planner")?.id, "planner");
     assert.equal(tools.interactiveAction("Open practice coach")?.id, "practice");
     assert.equal(tools.interactiveAction("Open guided troubleshooting")?.id, "support");
     assert.equal(tools.interactiveAction('execute arbitrary JavaScript'), undefined);
@@ -55,6 +56,17 @@ function legendAiQuality() {
     assert(tools.followupActions('How do I install Legend Mod?').some(a => a.id === 'install'));
     assert.equal(tools.followupActions('capital of Antarctica').length, 0);
     const settingSchema = JSON.parse(read('knowledge/settings.json'));
+    const eventNow = Date.UTC(2026, 0, 1), eventStart = Date.UTC(2026, 0, 2, 12);
+    assert.equal(tools.communityStart('2026-02-30T12:00', eventNow), null);
+    assert.equal(tools.communityStart('2025-01-01T12:00', eventNow), null);
+    assert.equal(tools.communityStart('2026-01-02T12:00', eventNow), new Date('2026-01-02T12:00').getTime());
+    const ics = tools.communityCalendar('Training, friends', 'Test; line\r\nATTENDEE:ignored\n' + '?'.repeat(100), eventStart, 60, eventNow, 'test-uid-123');
+    assert(ics.includes('DTSTART:20260102T120000Z'));
+    assert(ics.includes('DTEND:20260102T130000Z'));
+    assert(ics.includes('SUMMARY:Training\\, friends'));
+    assert(!ics.includes('\r\nATTENDEE:'));
+    assert(ics.split('\r\n').every(l => Buffer.byteLength(l, 'utf8') <= 75));
+    assert.equal(tools.communityCalendar('Test', '', eventStart, 5, eventNow, 'test-uid-123'), null);
     const gallery = read('skins/index.html');
     assert(tools.catalogueSkins(gallery, 'vanillaskins', '').length > 200);
     assert(tools.catalogueSkins(gallery, 'lowres', '').length > 300);
@@ -5147,7 +5159,7 @@ checkAsync('#132 WEB-R01 post-audit regressions: R06, WEB-034, WEB-040, WEB-053,
         press(tabs.children[0]);
         assert.equal(toolsInTray().length, 6);
         press(choiceList.children[choiceList.children.length - 1]);
-        assert.equal(toolsInTray().length, 29);
+        assert.equal(toolsInTray().length, 30);
         press(choiceList.children[choiceList.children.length - 1]);
         assert.equal(toolsInTray().length, 6);
         for (let i = 0; i < 4; i++) {
