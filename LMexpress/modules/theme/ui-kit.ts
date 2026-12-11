@@ -100,9 +100,9 @@
              * panel colour, laid out as on the menu panels (the screen's size, fixed: setMenuBg of
              * app-theme-apply.js), so a window shows the picture, colours and texture the player chose.
              * It was the panel colour over the picture (a plain box). No picture: the panel colour. */
-            '--lm-w-bg:var(--lm-menu-bg, none) center/100vw 100vh no-repeat fixed,linear-gradient(' + s1 + ',' + s1 + ');' +
+            '--lm-w-bg:var(--lm-menu-bg, none) center/100vw 100vh no-repeat fixed,linear-gradient(' + s1 + ',' + s1 + ');' + /* i18n-ok: CSS */
             /* the title bar: panel colour 2 fading into the window (its picture shows through) */
-            '--lm-w-head:linear-gradient(180deg,' + s2 + ' 0%,transparent 100%);' +
+            '--lm-w-head:linear-gradient(180deg,' + s2 + ' 0%,transparent 100%);' + /* i18n-ok: CSS */
             '--lm-w-sep:' + (mix ? A('var(--lm-tc, #fff)', '10%') : 'rgba(255,255,255,.1)') + ';' +
             '--lm-w-btn:' + (mix ? A('var(--lm-tc, #fff)', '6%') : 'rgba(255,255,255,.06)') + ';' +
             '--lm-w-btn-h:' + (mix ? A('var(--lm-tc, #fff)', '14%') : 'rgba(255,255,255,.14)') + ';' +

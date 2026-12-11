@@ -1756,7 +1756,7 @@ check('mention notification: off by default', D.mentionNotify === false);
         defaultmapsettings: { mentionNotify: boolean };
         Notification: { (t: string, o: { body: string; tag: string }): void; permission?: string };
     }
-    const nctx = vm.createContext({ Date, String, window: {}, document: { hidden: true }, defaultmapsettings: { mentionNotify: true }, Notification: null }) as NotifCtx;
+    const nctx = vm.createContext({ Date, String, window: {}, document: { hidden: true }, defaultmapsettings: { mentionNotify: true }, Notification: null, _lmStreamerOn: false }) as NotifCtx;
     nctx.Notification = function (t: string, o: { body: string; tag: string }) { shown.push([t, o.body, o.tag]); };
     nctx.Notification.permission = 'granted';
     const line = vm.runInContext('(function (_lmMention, rawNick, rawText) {\n' + src + '\n})', nctx) as (this: { _lmMentionNotifAt?: number }, m: boolean, nick: string, text: string) => void;
