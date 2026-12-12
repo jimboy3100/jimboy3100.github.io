@@ -1569,6 +1569,11 @@ async function familyTests() {
         get _lmWorldApplyAt() { return Number(vm.runInContext('performance.now()', f.ctx)); },
         _lmPosX: 450, _lmPosY: 550, _lmPosAt: wall - 5, transformReady: () => true, rawToMainX: (x) => x + 10, rawToMainY: (y) => y - 20
     };
+    /* its own cells as its own connection committed them (#223 B1 units rule): adopted by it, on its socket, under its ids;
+     * radius 63 each: 2 x floor(63 * 63 / 100) = 78 committed mass (the HUD's playerMass 77.9 is not read) */
+    const u2Cells = [7, 8].map(id => ({ id, targetSize: 63, size: 63, removed: false, _lmOwner: u2Obj, _lmGen: 5, spectator: 2 }));
+    u2Obj['_lmOwnIds'] = new Set([7, 8]);
+    u2Obj['getOwnPlayerCells'] = () => u2Cells;
     f.ctx['spects'] = [u2Obj];
     f.ctx['multiboxPlayerEnabled'] = 2;
     f.emit('unitSplitSent', { unit: u2Obj });
@@ -1589,8 +1594,24 @@ async function familyTests() {
     await until(() => f.sink.slice(f1b).some(m => m['kind'] === 'frame'));
     const fr2b = f.sink.slice(f1b).find(m => m['kind'] === 'frame'), o2b = fr2b && fr2b.observed;
     const u2InB = (o2b && o2b.inputs) ? o2b.inputs.map(i => i.action + ':' + (i.life === u2Life) + ':' + (i.x === undefined ? '-' : i.x + ',' + i.y)).join() : '';
-    check('F3 a multibox unit: the earning life and the unit, each with its state, input focus, cells and mass; secondary unit split, eject and transformed aim inputs attributed to its own life (coords omitted before calibration), input family complete', u2 === 'true:alive:false:1:25:false false:alive:true:2:77:true' && !!o2 && !o2.incomplete.length &&
+    check('F3 a multibox unit: the earning life and the unit, each with its state, input focus, cells and mass; secondary unit split, eject and transformed aim inputs attributed to its own life (coords omitted before calibration), input family complete', u2 === 'true:alive:false:1:25:false false:alive:true:2:78:true' && !!o2 && !o2.incomplete.length &&
         u2In === 'split:true:460,530,eject:true:460,530,aim:true:460,530' && !!o2b && !o2b.incomplete.length && u2InB === 'split:true:-,aim:true:-', [u2, o2 && o2.incomplete, u2In, u2InB]);
+    /* #223 B1 units rule: a fresh world with an incomplete or foreign own-cell list is no alive evidence either */
+    const unitCase = async (edit, undo) => {
+        edit();
+        const from = f.sink.length;
+        f.packet();
+        await until(() => f.sink.slice(from).some(m => m['kind'] === 'frame'));
+        undo();
+        const fr = f.sink.slice(from).find(m => m['kind'] === 'frame'), ob = fr?.observed, unit = ob?.units?.[1];
+        return [!!ob && ob.incomplete.some(g => g.family === 'observe.units'), unit ? unit.state + ':' + unit.cells + ':' + unit.mass : '-'].join(':');
+    };
+    const shortList = await unitCase(() => { u2Obj['getOwnPlayerCells'] = () => u2Cells.slice(0, 1); }, () => { u2Obj['getOwnPlayerCells'] = () => u2Cells; });
+    const foreign = await unitCase(() => { u2Cells[1]['_lmOwner'] = {}; }, () => { u2Cells[1]['_lmOwner'] = u2Obj; });
+    const oldSocket = await unitCase(() => { u2Cells[0]['_lmGen'] = 4; }, () => { u2Cells[0]['_lmGen'] = 5; });
+    const removed = await unitCase(() => { u2Cells[0]['removed'] = true; }, () => { u2Cells[0]['removed'] = false; });
+    const whole = await unitCase(() => undefined, () => undefined);
+    check('F3 units rule: a playing unit counts only with a complete own-cell list of its socket (fewer cells than ids, a foreign, old-socket or removed cell: unknown, no mass, incomplete); then its committed mass again', [shortList, foreign, oldSocket, removed].every(x => x === 'true:unknown:0:0') && whole === 'false:alive:2:78', [shortList, foreign, oldSocket, removed, whole]);
     for (const [label, stamp] of [['stale', 1], ['missing', undefined], ['future', Number(vm.runInContext('performance.now()', f.ctx)) + 10000]]) {
         unitWorldAt = stamp;
         const from = f.sink.length;
@@ -1606,7 +1627,7 @@ async function familyTests() {
     f.packet();
     await until(() => f.sink.slice(recover).some(m => m['kind'] === 'frame'));
     const recovered = f.sink.slice(recover).find(m => m['kind'] === 'frame')?.observed;
-    check('F3 secondary world recovery restores fresh evidence', !!recovered && !recovered.incomplete.length && recovered.units?.[1]?.state === 'alive' && recovered.units[1].mass === 77, recovered);
+    check('F3 secondary world recovery restores fresh evidence', !!recovered && !recovered.incomplete.length && recovered.units?.[1]?.state === 'alive' && recovered.units[1].mass === 78, recovered);
     f.ctx['spects'] = [];
     f.ctx['multiboxPlayerEnabled'] = 0;
     /* a failed update hands over nothing of its families; the next one only its own */

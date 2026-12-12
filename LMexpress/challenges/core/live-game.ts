@@ -545,17 +545,31 @@
             for (let i = 0; i < sps.length; i++) {
                 const s = sps[i];
                 if (!s || s.player !== true) continue;
-                /* its own ids and mass as its own connection committed them (spect.js) */
-                const ids = s._lmOwnIdList, m = +s.playerMass, st = s._lmUnitState;
-                const state = st === undefined ? (s.active === true ? 1 : 0) : UNIT_STATE[st] || 0;
-                // Both stamps use performance.now(); _lmWorldStamp() converts to wall time.
-                const rx = s._lmWorldAt, applied = s._lmWorldApplyAt;
-                const stale = state === 1 && !(Number.isFinite(rx) && Number.isFinite(applied) &&
-                    rx > 0 && applied >= rx && applied <= txT && txT - rx <= 1000);
-                staleUnit = staleUnit || stale;
+                const st = s._lmUnitState;
+                let state = st === undefined ? (s.active === true ? 1 : 0) : UNIT_STATE[st] || 0, n = 0, m = 0;
+                if (state === 1) {
+                    /* one rule for a playing unit (#223 B1, reconciling Day 12 r2 and Day 13): its own connection's world
+                     * is fresh and applied (received at most GAP_MAX before this commit, applied after it was received
+                     * and not after this commit; both stamps on performance.now()), its own-cell list is complete (1-16
+                     * cells, as many as its own ids, each live, adopted by this unit on its current socket under one of
+                     * those ids) and its mass is the sum of floor(r² / 100) of those committed radii, never the HUD's
+                     * playerMass (refreshed by drawing). Anything else is unknown: state 0, no cells, no mass, and the
+                     * family incomplete for this update. Bounded: at most 16 cells per playing unit, only while
+                     * observe.units is requested; no world scan. */
+                    const rx = s._lmWorldAt, applied = s._lmWorldApplyAt, ids = s._lmOwnIds;
+                    const list = typeof s.getOwnPlayerCells === 'function' ? s.getOwnPlayerCells() : null;
+                    let ok = s.active === true && !(s._lmBadRun > 0) && Number.isFinite(rx) && Number.isFinite(applied) && rx > 0 &&
+                        applied >= rx && applied <= txT && txT - rx <= GAP_MAX && !!ids && !!list && list.length > 0 && list.length <= 16 && list.length === ids.size;
+                    if (ok && list && ids) for (let j = 0; j < list.length; j++) {
+                        const c = list[j];
+                        const cm = c && !c.removed && c._lmOwner === s && c._lmGen === s.connectionGeneration && c.spectator === s.number && ids.has(c.id) ? massOf(c) : NaN;
+                        if (!Number.isFinite(cm)) { ok = false; break; }
+                        n++; m += cm;
+                    }
+                    if (!ok || m > 1e9) { staleUnit = true; state = 0; n = 0; m = 0; }
+                }
                 unitKeys.push(unitKeyOf(s));
-                unitData.push(stale ? 0 : state, focus && s.number === focus ? 1 : 0,
-                    stale ? 0 : ids ? ids.length : 0, stale ? 0 : isFinite(m) && m >= 0 ? Math.floor(m) : 0);
+                unitData.push(state, focus && s.number === focus ? 1 : 0, n, m);
             }
             pushX({ kind: 'x.units', packet, keys: unitKeys, data: unitData });
             if (staleUnit) pushX({ kind: 'x.incomplete', packet, family: 'units', reason: 'unavailable' });
