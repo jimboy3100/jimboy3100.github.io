@@ -373,7 +373,13 @@
     // the HUD boxes by one page class, the menu stays; on again gives each box back as its own setting left it
     try {
         const hud = $('.hudGroup');
-        for (const k of ['showShortcuts', 'showEverything']) {
+        /* phones have no shortcut row and no Show Shortcuts switch (owner decision 2026-12-12) */
+        const phone = window.isMobile === true;
+        if (phone && hud.find('#showShortcuts').length)
+            fail.push('#203 a phone has a Show Shortcuts switch');
+        if (phone && $('#shortcuts-hud').css('display') !== 'none')
+            fail.push('#203 a phone shows the shortcut row');
+        for (const k of phone ? ['showEverything'] : ['showShortcuts', 'showEverything']) {
             if (!hud.find('#' + k).length)
                 fail.push('#203 ' + k + ' not in Settings > HUD');
             else if ($('#' + k).prop('checked') !== (sRec[k] !== false))

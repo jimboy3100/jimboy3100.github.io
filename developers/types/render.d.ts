@@ -1548,9 +1548,8 @@ interface DrawRender {
     averageRenderTime: number | string;
     renderingDelay: number;
     lastRenderingDelay: number;
-    /* the coloured pellet / cell sprites (render-2d-overlays.js preDrawPelletColors / preDrawCellsColors):
-     * arrays used as maps, read and written by colour string (render-el-map.js makes them) */
-    pelletColored: Record<string, HTMLImageElement | null>;
+    /* the coloured cell sprites (render-2d-overlays.js preDrawCellsColors): an array used as a map,
+     * read and written by colour string (render-el-map.js makes it) */
     cellsColored: Record<string, HTMLCanvasElement>;
     _elMapDeform: LmElMapDeform;
     _elMapDebris: LmElDebris[];
@@ -2758,7 +2757,6 @@ interface DrawRender {
     drawTextAlongArc(ctx: CanvasRenderingContext2D, str: string, centerX: number, centerY: number, radius: number, angle: number, stroke: boolean): void;
     drawGhostCells(fallbackCtx?: CanvasRenderingContext2D): void;
     preDrawPellet(): void;
-    preDrawPelletColors(color: string): void;
     preDrawCellsColors(color: string): void;
     preDrawIndicator(): void;
     preDrawSmileIndicator(): void;

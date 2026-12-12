@@ -49,7 +49,6 @@
         lastRenderingDelay: 0,
         /* arrays used as maps by colour string (render.d.ts); through unknown: an empty array
          * literal has no string index */
-        pelletColored: /** @type {Record<string, HTMLImageElement | null>} */ ((/** @type {unknown} */ ((([])) as unknown)) as Record<string, HTMLImageElement | null>),
         cellsColored: /** @type {Record<string, HTMLCanvasElement>} */ ((/** @type {unknown} */ ((([])) as unknown)) as Record<string, HTMLCanvasElement>),
 
 

@@ -377,22 +377,6 @@
             this.pellet.src = canvas.toDataURL();
             canvas = null;
         },
-        preDrawPelletColors(color) {
-            this.pelletColored[color] = null;
-            var size = 10 + defaultSettings.foodSize;
-            /** @type {HTMLCanvasElement | null} (dropped at the end) */
-            var canvas = document.createElement('canvas');
-            canvas.width = 2 * size;
-            canvas.height = 2 * size;
-            var ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d')); /* a new canvas */
-            ctx.beginPath();
-            ctx.arc(size, size, size, 0, this.pi2, false);
-            ctx.fillStyle = color;
-            ctx.fill();
-            this.pelletColored[color] = new Image();
-            /** @type {HTMLImageElement} */ (this.pelletColored[color]).src = canvas.toDataURL(); /* the Image just made */
-            canvas = null;
-        },
         preDrawCellsColors(color) {
             /* no disc for a string that is no colour: the canvas would ignore it and cache black */
             if (lmColorInt(color) < 0)
