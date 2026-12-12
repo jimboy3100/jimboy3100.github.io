@@ -131,16 +131,42 @@
             for (tk in kept) this._lmHudShown[tk] = String(ds[tk]);
             return folded;
         },
-        /* #212: after a theme save, the own key of each HUD picture or title this tab changed (t: the saved theme) */
+        /* #212: before a theme save, the own key of each HUD picture or title this tab changed (t: the theme to save).
+         * The own key wins at the next load (_lmHudFold), so the two are committed together (#212 F05): the own keys
+         * first, and when one cannot be written (a refused write, or a read refused so far and the key still there or
+         * unreadable) the ones written here are put back and it throws, before the theme is written (the save fails
+         * as with a full storage). Returns the undo of what it wrote, for a refused theme write. An own key is put back
+         * only while it still holds what this save wrote (another tab's newer value stays). */
         _lmHudKeep(t: LmThemeByName) {
             var kept = this._lmHudKept, unread = this._lmHudUnread || {};
-            if (!kept) return;
+            var done: { key: string, tk: string, v: string, prev: string | null, was: string, unread: boolean }[] = [];
+            var undo = function () {
+                for (var i = done.length - 1; i >= 0; i--) {
+                    var d = done[i];
+                    try {
+                        if (window.localStorage.getItem(d.key) === d.v) {
+                            if (d.prev === null) window.localStorage.removeItem(d.key);
+                            else window.localStorage.setItem(d.key, d.prev);
+                        }
+                    } catch (e) { }
+                    if (kept) kept[d.tk] = d.was;
+                    if (d.unread) unread[d.tk] = true;
+                }
+                done.length = 0;
+            };
+            if (!kept) return undo;
             for (var tk in LM_THEME_HUD_KEYS) {
                 var v = t[tk], key = LM_THEME_HUD_KEYS[tk];
                 if (typeof v !== 'string' || v === kept[tk]) continue;
-                if (unread[tk]) { if (!window.lmUtil.lsWritable(key)) continue; unread[tk] = false; }
-                if (window.lmUtil.lsSet(key, v)) kept[tk] = v;
+                var wasUnread = !!unread[tk];
+                if (wasUnread && !window.lmUtil.lsWritable(key)) { undo(); throw new Error('[LM] HUD picture key ' + key + ' was not read; the theme is not saved.'); }
+                var rd = window.lmUtil.lsRead(key);
+                if (!rd.ok || !window.lmUtil.lsSet(key, v)) { undo(); throw new Error('[LM] HUD picture key ' + key + ' cannot be written; the theme is not saved.'); }
+                done.push({ key: key, tk: tk, v: v, prev: rd.value, was: kept[tk], unread: wasUnread });
+                unread[tk] = false;
+                kept[tk] = v;
             }
+            return undo;
         },
         /* #212: a HUD picture or title field changed (hud-bg.js; it wrote its own key): the theme value follows and
          * the theme is saved. A value the theme does not take (too long, not a picture address) leaves the
@@ -181,16 +207,19 @@
             /* #212: another tab's changes stay (map-settings.js lmBagText); a refused read or write throws and notes nothing */
             if (typeof lmBagText === 'function') {
                 var _lmTsRows = lmBagRows(_lmTs), _lmTsW = lmBagText('ogarioThemeSettings', window.localStorage.getItem('ogarioThemeSettings'), _lmTs, _lmTsRows);
-                if (_lmTsW.text !== null) window.localStorage.setItem('ogarioThemeSettings', _lmTsW.text);
+                /* #212: the own keys of the HUD pictures and titles this tab changed (older versions read them), written
+                 * before the theme and put back when the theme write is refused (F05: committed together) */
+                var _lmHudUndo = this._lmHudKeep(_lmTs);
+                try { if (_lmTsW.text !== null) window.localStorage.setItem('ogarioThemeSettings', _lmTsW.text); }
+                catch (eTw) { _lmHudUndo(); throw eTw; }
                 lmBagNote('ogarioThemeSettings', _lmTsW.text, _lmTsRows, _lmTsW.kept, _lmTsW.gone, _lmTsW.extra);
-                /* #212: the own keys of the HUD pictures and titles this tab changed (older versions read them) */
-                this._lmHudKeep(_lmTs);
                 /* #212 review: the history records what was written (a merge: from the stored copy it went over) */
                 lmBagHistory('ogarioThemeSettings', _lmTsW, _lmTs);
                 return;
             }
-            window.localStorage.setItem('ogarioThemeSettings', JSON.stringify(_lmTs));
-            this._lmHudKeep(_lmTs);
+            var _lmHudUndo2 = this._lmHudKeep(_lmTs);
+            try { window.localStorage.setItem('ogarioThemeSettings', JSON.stringify(_lmTs)); }
+            catch (eTw2) { _lmHudUndo2(); throw eTw2; }
             var _histMod = window.LM && window.LM.settings;
             if (_histMod && typeof _histMod.recordHistory === 'function') _histMod.recordHistory('ogarioThemeSettings', _lmTs, true);
         },

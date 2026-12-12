@@ -66,7 +66,9 @@ interface LmSettingsTheme extends LmThemeCssSlots {
     _lmHudUnread: Record<string, boolean> | null;
     _lmHudShown: Record<string, string> | null;
     _lmHudFold(): boolean;
-    _lmHudKeep(t: LmThemeByName): void;
+    /* #212 F05: writes the changed own keys before the theme write; throws (nothing of its own left) when one cannot be
+     * written; returns the undo of what it wrote (a refused theme write) */
+    _lmHudKeep(t: LmThemeByName): () => void;
     _lmHudSet(key: string, val: string): void;
     setHudPictures(): void;
     lmToggleBigMinimap(): void;

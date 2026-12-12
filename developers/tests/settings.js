@@ -5026,7 +5026,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         ictx['reloadPrefs'] = () => { ictx['reloads']++; };
         ictx['savePrefs'] = () => { ictx['saves']++; };
         vm.createContext(ictx);
-        vm.runInContext(['lmIsRec', 'lmTouchLayoutsFit'].map((n) => mapAst.symbol(n)).join('\n') + '\n' + mob.symbol('/boot/mergeShareLayouts') + '\n' +
+        vm.runInContext(['lmIsRec', 'LM_TOUCH_CONTROL_IDS', 'lmTouchNum', 'lmTouchLayoutFits', 'lmTouchLayoutsFit'].map((n) => mapAst.symbol(n)).join('\n') + '\n' + mob.symbol('/boot/mergeShareLayouts') + '\n' +
             mob.symbol('/boot/importFromBox') + '\nimportFromBox();', ictx);
         return { store, toasts, box: ictx['shareBox'].value, reloads: ictx['reloads'], gen: ictx['shareGen'] };
     };
@@ -6888,7 +6888,20 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
             vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/hudeditor.js'), 'utf8'), he.t);
             const heI = he.t['LMHudEditor']._internal;
             const edS2 = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMmobile/LMmobile-editor.js'), 'utf8'), 'LMmobile-editor.js');
-            const edClean = vm.runInContext('(function (W) {\n' + edS2.through('/KEY', 'cleanStore') + '\nreturn cleanStore;\n})({})', tab().t);
+            const edOwn = vm.runInContext('(function (W) {\n' + edS2.through('/KEY', 'cleanStore') + '\nreturn { cleanStore: cleanStore, ids: CONTROLS.map(function (c) { return c.id + (c.zone ? 1 : 0); }).join() };\n})({})', tab().t);
+            const edClean = edOwn.cleanStore;
+            /* #212 F04: the import rule's control list is the editor's, and an entry fits only when the editor keeps it with every orientation it sets */
+            const ctlIds = Object.entries(ctx['LM_TOUCH_CONTROL_IDS']).map(([id, z]) => id + (z ? 1 : 0)).join();
+            const keptWhole = (v) => {
+                const nm = v.named, kept = edClean(v).named;
+                return Object.keys(kept).length === Object.keys(nm).length && Object.keys(nm).every((k) => {
+                    const e = nm[k], c = kept[k.trim()];
+                    return !!c && ['landscape', 'portrait'].every((o) => e[o] === null || e[o] === undefined || c[o] !== null);
+                });
+            };
+            const T1 = { controls: { split: { cx: 0.5, cy: '0.25' } } }, many = {};
+            for (let i = 0; i < 13; i++)
+                many['L' + i] = { landscape: T1 };
             const stS2 = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/modules/smalltools.js'), 'utf8'), 'smalltools.js');
             const radClean = vm.runInContext('(function () {\nvar own = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };\n' +
                 ['/isObj', '/HK_RE', '/RADIAL_MAX', '/RADIAL_SKIP', '/cleanRadial'].map((n) => stS2.symbol(n)).join('\n') + '\nreturn cleanRadial;\n})()', tab().t);
@@ -6898,8 +6911,12 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
             const contract = [
                 ['lmHudLayouts', [{ v: 1, list: [{ name: 'A', c: {} }, { name: 'B' }] }, { v: 1, list: [null] }, { v: 1, list: [{ name: '  <>' }] }, { v: 1, list: [[1]] }, { v: 1, list: [{ name: 5 }] }, { v: 1, list: [] }],
                     (v) => { mem.set('lmHudLayouts', J(v)); heI.reset(); return heI.load().list.length === v.list.length; }],
-                ['lm-mobile-layouts', [{ v: 1, named: { One: { landscape: null } } }, { v: 1, named: { '': {} } }, { v: 1, named: { ['x'.repeat(30)]: {} } }, { v: 1, named: { Two: 5 } }, { v: 1, named: { constructor: {} } }, { v: 1, named: {} }],
-                    (v) => Object.keys(edClean(v).named).length === Object.keys(v.named).length],
+                ['lm-mobile-layouts', [{ v: 1, named: { One: { landscape: null } } }, { v: 1, named: { '': {} } }, { v: 1, named: { ['x'.repeat(30)]: {} } }, { v: 1, named: { Two: 5 } }, { v: 1, named: { constructor: {} } }, { v: 1, named: {} },
+                        { v: 1, named: { Bad: { landscape: { controls: { split: { cx: 'bad', cy: 0.5 } } } } } }, { v: 1, named: { Good: { landscape: T1, portrait: null } } },
+                        { v: 1, named: { Joy: { portrait: { controls: { joystick: { cx: 0.2, cy: 0.8 } } } } } }, { v: 1, named: { Joy: { portrait: { controls: { joystick: { cx: 0.2, cy: 0.8, w: 0.3, h: '0.4' } } } } } },
+                        { v: 1, named: { Old: { landscape: { controls: { gone: { cx: 0.1, cy: 0.1 } } } } } }, { v: 1, named: { Mixed: { landscape: { controls: { gone: { cx: 0.1, cy: 0.1 }, feed: { cx: 0.9, cy: 0.9 } } } } } },
+                        { v: 1, named: { A: { landscape: T1 }, ' A ': { portrait: T1 } } }, { v: 1, named: many }, { v: 1, named: { Arr: { landscape: [T1] } } }],
+                    keptWhole],
                 ['lmRadialMenu', [{ v: 1, items: ['hk-split', 'hk-feed'] }, { v: 1, items: ['hk-radialMenu'] }, { v: 1, items: [5] }, { v: 1, items: ['split'] }, { v: 1, items: [] }],
                     (v) => radClean(v).length === v.items.length],
                 ['lmGamepad', [{ v: 1, map: { 0: 'hk-split', 1: 'split', 2: 'none', 3: 'menu' } }, { v: 1, map: { 0: 'boom' } }, { v: 1, map: { 0: 5 } }, { v: 1, map: {} }],
@@ -6912,10 +6929,10 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
                 !bm([{ x: 'a', y: 1 }]), !bm([{ x: 1, y: 2, zoom: 99 }]), !bm([{ x: 1, y: 2, vnr: 7 }]), bm([{ x: 1, y: 2 }]), bm([{ name: 'M', x: 1, y: 2, zoom: 0.5, vnr: 2 }]),
                 !mb({ v: 1, slots: [1.5] }), !mb({ v: 1, slots: ['1'] }), mb({ v: 1, slots: [0, null, 2] })];
             const setK = [];
-            xc.lmImportExtras({ lmThemeWorkshop: { v: 1, themes: [null] }, lmHudLayouts: { v: 1, list: [{ name: ' ' }] }, 'lm-mobile-layouts': { v: 1, named: { Two: 5 } }, lmRadialMenu: { v: 1, items: ['hk-radialMenu'] },
+            xc.lmImportExtras({ lmThemeWorkshop: { v: 1, themes: [null] }, lmHudLayouts: { v: 1, list: [{ name: ' ' }] }, 'lm-mobile-layouts': { v: 1, named: { Bad: { landscape: { controls: { split: { cx: 'bad', cy: 0.5 } } } } } }, lmRadialMenu: { v: 1, items: ['hk-radialMenu'] },
                 lmGamepad: { v: 1, map: { 0: 'boom' } }, 'lm-director-bookmarks': [{ x: 'a', y: 1 }], lmMbProfileSlots: { v: 1, slots: [1.5] }, lmSmallTools: { shot: { lb: true } } }, (k) => { setK.push(k); }, () => { }, undefined, () => null);
             const okIn = [];
-            xc.lmImportExtras({ lmThemeWorkshop: { v: 1, themes: [] }, lmHudLayouts: { v: 1, list: [] }, 'lm-mobile-layouts': { v: 1, named: {} }, lmRadialMenu: { v: 1, items: [] }, lmGamepad: { v: 1, map: { 0: 'split' } },
+            xc.lmImportExtras({ lmThemeWorkshop: { v: 1, themes: [] }, lmHudLayouts: { v: 1, list: [] }, 'lm-mobile-layouts': { v: 1, named: { Good: { landscape: T1, portrait: null } } }, lmRadialMenu: { v: 1, items: [] }, lmGamepad: { v: 1, map: { 0: 'split' } },
                 'lm-director-bookmarks': [{ x: 1, y: 2 }], lmMbProfileSlots: { v: 1, slots: [null, 0] } }, (k) => { okIn.push(k); }, () => { }, undefined, () => null);
             let exported = {};
             try {
@@ -6926,7 +6943,10 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
             }
             rv['importEntries'] = {
                 agree: agree.every((a) => !/false/.test(a)), fixtures: fixtures.every(Boolean), refusedAlone: J(setK) === J(['lmSmallTools']), emptyAndOlderIn: okIn.length === 7,
-                exportUnchanged: J(exported['lmThemeWorkshop']) === J({ v: 1, themes: [null] })
+                exportUnchanged: J(exported['lmThemeWorkshop']) === J({ v: 1, themes: [null] }), touchControlsSame: ctlIds === edOwn.ids,
+                touchRefused: !rule('lm-mobile-layouts')({ v: 1, named: { Bad: { landscape: { controls: { split: { cx: 'bad', cy: 0.5 } } } } } }) &&
+                    !rule('lm-mobile-layouts')({ v: 1, named: many }) && !rule('lm-mobile-layouts')({ v: 1, named: { A: { landscape: T1 }, ' A ': { portrait: T1 } } }) &&
+                    rule('lm-mobile-layouts')({ v: 1, named: { Good: { landscape: T1, portrait: null } } })
             };
             if (!rv['importEntries']['agree'])
                 rv['importEntries']['agreeDetail_' + contract.map(([k], i) => k + ':' + agree[i]).join('|')] = false;
@@ -7328,7 +7348,12 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
  * and no theme save writes over it; a preview shows them without writing anything. */
 {
     const mem = new Map();
-    const store = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => { mem.set(k, String(v)); }, removeItem: (k) => { mem.delete(k); } };
+    /* #212 F05: keys whose write (failW) or read (failR) is refused */
+    const failW = new Set(), failR = new Set();
+    const store = { getItem: (k) => { if (failR.has(k))
+            throw new Error('SecurityError'); return mem.has(k) ? mem.get(k) : null; },
+        setItem: (k, v) => { if (failW.has(k))
+            throw new Error('QuotaExceededError'); mem.set(k, String(v)); }, removeItem: (k) => { mem.delete(k); } };
     const shownCalls = [];
     const tab = () => {
         const t = { console: { warn() { }, log() { }, error() { } }, JSON, Math, Date, Object, Array, Number, String, isFinite, setTimeout() { return 0; }, clearTimeout() { } };
@@ -7399,8 +7424,52 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     a4.St.saveThemeSettings();
     a4.St._lmHudSet('canvasbimg', BIG);
     const big = a4.ds['hudScreenImage'] === '' && stored()['hudScreenImage'] === '' && mem.get('canvasbimg') === BIG && tab().ds['hudScreenImage'] === '' && mem.get('canvasbimg') === BIG;
-    const cases = { folded, reloadSame, preview, preset, exported, olderWins, field, big };
-    check('#212 HUD pictures and titles in the theme: an older user\'s own keys are folded in unchanged (own keys kept), a reload writes nothing, a preview writes nothing, a preset shows them and writes the own keys, the export carries them, an older version\'s later change wins, a field edit follows, a picture the theme does not take stays in its own key', Object.values(cases).every(Boolean), J({ cases, st1, shownCalls }));
+    /* #212 F05: the theme and the own keys are committed together. A refused own-key write: the save throws, nothing of it
+     * stays (the own keys written before it are put back, the theme is not written), and a reload shows the old title,
+     * not a mix; a refused theme write after the own keys: they are put back; an own key whose read was refused at the
+     * load and is still there: the save is refused (never written over unread); once it reads as not there it is
+     * written; an explicit clear ('') reaches the own key */
+    const thr = (f) => { try {
+        f();
+        return false;
+    }
+    catch (e) {
+        return true;
+    } };
+    mem.set('leadbtext', 'old');
+    mem.set('teambtext', 'oldT');
+    const f1 = tab();
+    const themeBefore = mem.get('ogarioThemeSettings');
+    f1.ds['hudTeamboardTitle'] = 'newT';
+    f1.ds['hudLeaderboardTitle'] = 'new';
+    failW.add('leadbtext');
+    const aliasRefused = thr(() => f1.St.saveThemeSettings());
+    failW.delete('leadbtext');
+    const f05alias = aliasRefused && mem.get('ogarioThemeSettings') === themeBefore && mem.get('leadbtext') === 'old' && mem.get('teambtext') === 'oldT' &&
+        tab().ds['hudLeaderboardTitle'] === 'old' && tab().ds['hudTeamboardTitle'] === 'oldT';
+    const f2 = tab();
+    f2.ds['hudLeaderboardTitle'] = 'new';
+    failW.add('ogarioThemeSettings');
+    const themeRefused = thr(() => f2.St.saveThemeSettings());
+    failW.delete('ogarioThemeSettings');
+    const f05theme = themeRefused && mem.get('leadbtext') === 'old' && tab().ds['hudLeaderboardTitle'] === 'old';
+    /* the same tab saves again once storage takes it: both are written */
+    f2.St.saveThemeSettings();
+    const f05retry = mem.get('leadbtext') === 'new' && stored()['hudLeaderboardTitle'] === 'new' && tab().ds['hudLeaderboardTitle'] === 'new';
+    failR.add('leadbtext');
+    const f3 = tab();
+    failR.delete('leadbtext');
+    f3.ds['hudLeaderboardTitle'] = 'other';
+    const f05unread = thr(() => f3.St.saveThemeSettings()) && mem.get('leadbtext') === 'new' && stored()['hudLeaderboardTitle'] === 'new';
+    mem.delete('leadbtext');
+    f3.St.saveThemeSettings();
+    const f05unreadGone = mem.get('leadbtext') === 'other' && stored()['hudLeaderboardTitle'] === 'other';
+    const f4 = tab();
+    f4.ds['hudLeaderboardTitle'] = '';
+    f4.St.saveThemeSettings();
+    const f05clear = mem.get('leadbtext') === '' && stored()['hudLeaderboardTitle'] === '' && tab().ds['hudLeaderboardTitle'] === '';
+    const cases = { folded, reloadSame, preview, preset, exported, olderWins, field, big, f05alias, f05theme, f05retry, f05unread, f05unreadGone, f05clear };
+    check('#212 HUD pictures and titles in the theme: an older user\'s own keys are folded in unchanged (own keys kept), a reload writes nothing, a preview writes nothing, a preset shows them and writes the own keys, the export carries them, an older version\'s later change wins, a field edit follows, a picture the theme does not take stays in its own key; F05: the theme and the own keys are committed together (a refused own-key or theme write leaves neither, a reload shows no mix; an unread own key is not written over; an explicit clear reaches the own key)', Object.values(cases).every(Boolean), J({ cases, st1, shownCalls }));
 }
 /* #212 bounded raw backup (owner decision 2026-12-12): before an owner replaces a stored value it could not
  * parse or that failed its check, lmUtil.lsKeepBroken keeps one raw copy '<key>.lmBroken' = { t, n, raw }

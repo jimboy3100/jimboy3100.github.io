@@ -1457,17 +1457,44 @@ function lmHudLayoutsFit(v: unknown): boolean {
     var list = lmIsRec(v) ? v['list'] : null;
     return Array.isArray(list) && list.every(function (l) { return lmIsRec(l) && lmLayoutNameFits(l['name']); });
 }
-/* the named touch layouts: a name the editor keeps (at most 24 characters, no __proto__ / constructor / prototype) and an object */
+/* the touch controls of LMmobile-editor.js CONTROLS (1: the joystick, a zone with a size); settings.js keeps them equal */
+var LM_TOUCH_CONTROL_IDS: Record<string, number> = { joystick: 1, split: 0, feed: 0, x4: 0, x16: 0, multibox: 0, q1: 0, q2: 0, q3: 0, q4: 0, chat: 0, ping: 0, tactical: 0, voiceTactical: 0,
+    wave: 0, minimapDraw: 0, autoplay: 0, pause: 0, rewind: 0, forward: 0, zoomIn: 0, zoomOut: 0, freeSpec: 0, respawn: 0, menu: 0 };
+/* a number as the editor's num() reads it: a finite number or a numeric string */
+/** @param {unknown} v @returns {boolean} */
+function lmTouchNum(v: unknown): boolean {
+    v = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
+    return typeof v === 'number' && isFinite(v);
+}
+/* one orientation as the editor's cleanLayout keeps it: none (null or absent), or controls of which at least one is kept
+ * (a known control with cx and cy, the joystick also w and h); anything else reads as no layout and would replace a saved one */
+/** @param {unknown} l @returns {boolean} */
+function lmTouchLayoutFits(l: unknown): boolean {
+    if (l === null || l === undefined) return true;
+    var c = lmIsRec(l) ? l['controls'] : null;
+    if (!lmIsRec(c)) return false;
+    const ctl: Record<string, unknown> = c;
+    return Object.keys(ctl).some(function (id) {
+        var e = ctl[id];
+        return Object.prototype.hasOwnProperty.call(LM_TOUCH_CONTROL_IDS, id) && lmIsRec(e) && lmTouchNum(e['cx']) && lmTouchNum(e['cy']) &&
+            (!LM_TOUCH_CONTROL_IDS[id] || (lmTouchNum(e['w']) && lmTouchNum(e['h'])));
+    });
+}
+/* the named touch layouts as the editor's cleanStore keeps every one of them (#212 F04): at most 12, a name it keeps (at most
+ * 24 characters, no __proto__ / constructor / prototype) that no other entry also cleans to, and each orientation kept */
 /** @param {unknown} v @returns {boolean} */
 function lmTouchLayoutsFit(v: unknown): boolean {
     if (!lmIsRec(v)) return false;
     var named = v['named'];
     if (named === undefined) return true;
     if (!lmIsRec(named)) return false;
-    const nm: Record<string, unknown> = named;
-    return Object.keys(nm).every(function (k) {
-        var n = k.replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim();
-        return !!n && n.length <= 24 && n !== '__proto__' && n !== 'constructor' && n !== 'prototype' && lmIsRec(nm[k]);
+    const nm: Record<string, unknown> = named, keys = Object.keys(nm), seen: Record<string, number> = {};
+    return keys.length <= 12 && keys.every(function (k) {
+        var n = k.replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim(), e = nm[k];
+        if (!n || n.length > 24 || n === '__proto__' || n === 'constructor' || n === 'prototype' || !lmIsRec(e)) return false;
+        if (Object.prototype.hasOwnProperty.call(seen, n)) return false;
+        seen[n] = 1;
+        return lmTouchLayoutFits(e['landscape']) && lmTouchLayoutFits(e['portrait']);
     });
 }
 /* the radial menu's commands: hotkey ids, never the ring itself */
