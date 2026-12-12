@@ -928,6 +928,152 @@
             };
             return api;
         })(),
+        /* #225 section 2: the one capture contract over the owners above (net: the role timing; gpu: its GPU scopes;
+         * the HUD rows; lmCounters), no profiler of its own. start({ ms?, gpu? }): a capture by hand (net.start(),
+         * independent of the HUD and the developer mode), bounded to ms when given (a one-shot timer, and every
+         * call checks the time), with a GPU capture too when gpu is true or its options; stop(); reset() (the data
+         * cleared, a running capture goes on from now); state; snapshot(): the versioned report (schema lm-profile,
+         * version 1), frozen once stopped: build, the renderer actually used, mode (live / practice / replay),
+         * workload (units and tiles in window.spects), visibility, relevant settings, DPR and canvas size, FPS cap
+         * and the refresh's source, at the start and at the end; the keys that changed between them or broke the
+         * capture (a hidden page, a Replay hold, a focus switch: incomparable) and lmCounters' deltas. No nick,
+         * server address, token, room, chat or position. The old APIs (net.*, gpu.*, printReport, the HUD) stay
+         * as they were. */
+        capture: (function () {
+            var state = 'idle', t0 = 0, t1 = 0, endAt = 0, tmr = 0, gpuMode = false;
+            var ctx0 = null, ctx1 = null, c0 = null, c1 = null;
+            var KEYS = ['renderer', 'mode', 'units', 'tiles', 'dpr', 'width', 'height', 'fpsCap', 'glGen', 'connection', 'settings'];
+            function P() { return window.clientProfiler; }
+            function disarm() { if (tmr && typeof window.clearTimeout === 'function')
+                window.clearTimeout(tmr); tmr = 0; }
+            /* a bounded capture past its end stops now (the timer, or the next call without one) */
+            function due() { if (state === 'capturing' && endAt && performance.now() >= endAt)
+                api.stop(); }
+            function context() {
+                var dr = window.drawRender, px = dr ? dr._lmPixi : null, sp = window.spects, units = 0, tiles = 0, dms = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null;
+                if (sp)
+                    for (var i = 0; i < sp.length; i++) {
+                        var s = sp[i];
+                        if (!s)
+                            continue;
+                        if (s.player === true)
+                            units++;
+                        else if (s.tile != null)
+                            tiles++;
+                    }
+                var hz = P().net.report().expectedRafHz, lm = window.legendmod;
+                return {
+                    renderer: px && !px.lost && dr && typeof dr._lmPixiBackendOf === 'function' ? 'pixi-' + dr._lmPixiBackendOf(px) : 'canvas2d',
+                    mode: window._lmEvReplayOn ? 'replay' : window.LMPractice && window.LMPractice.on ? 'practice' : 'live',
+                    units: units, tiles: tiles,
+                    visibility: typeof document !== 'undefined' && document.visibilityState ? document.visibilityState : 'unknown',
+                    dpr: +window.devicePixelRatio || 1, width: dr ? +dr.canvasWidth || 0 : 0, height: dr ? +dr.canvasHeight || 0 : 0,
+                    fpsCap: dms ? +dms.fpsLimit || 0 : 0, refreshHz: hz, refreshSource: hz ? 'configured' : 'unknown',
+                    glGen: dr ? +dr._lmGlGen || 0 : 0, connection: lm ? +(lm._connectSeq || 0) : 0,
+                    settings: dms ? [dms.renderBackend, !!dms.glAntialias, !!dms.jellyPhisycs, !!dms.dyingLight, !!dms.showGrid].join(',') : ''
+                };
+            }
+            var api = {
+                get state() { due(); return state; },
+                start: function (o) {
+                    var p = P(), ms = o && typeof o.ms === 'number' && o.ms > 0 ? Math.min(3600000, Math.max(100, Math.round(o.ms))) : 0, g = o ? o.gpu : undefined;
+                    disarm();
+                    p.net.start();
+                    gpuMode = !!g;
+                    if (g)
+                        p.gpu.start(typeof g === 'object' ? g : ms ? { ms: Math.min(60000, ms) } : undefined);
+                    state = 'capturing';
+                    t0 = performance.now();
+                    t1 = 0;
+                    endAt = ms ? t0 + ms : 0;
+                    ctx0 = context();
+                    ctx1 = null;
+                    c0 = p.counters.total();
+                    c1 = null;
+                    if (ms && typeof window.setTimeout === 'function')
+                        tmr = window.setTimeout(function () { tmr = 0; try {
+                            due();
+                        }
+                        catch (e) { } }, ms);
+                },
+                stop: function () {
+                    if (state !== 'capturing')
+                        return;
+                    var p = P();
+                    disarm();
+                    p.net.stop();
+                    if (gpuMode)
+                        p.gpu.stop();
+                    state = 'stopped';
+                    t1 = performance.now();
+                    ctx1 = context();
+                    c1 = p.counters.total();
+                },
+                reset: function () {
+                    var p = P();
+                    due();
+                    p.net.reset();
+                    if (gpuMode)
+                        p.gpu.reset();
+                    gpuMode = false;
+                    if (state === 'capturing') {
+                        t0 = performance.now();
+                        ctx0 = context();
+                        c0 = p.counters.total();
+                    }
+                    else {
+                        disarm();
+                        state = 'idle';
+                        t0 = 0;
+                        t1 = 0;
+                        endAt = 0;
+                        ctx0 = null;
+                        ctx1 = null;
+                        c0 = null;
+                        c1 = null;
+                    }
+                },
+                snapshot: function () {
+                    due();
+                    var p = P(), net = p.net.report(), end = ctx1 || context(), start = ctx0, cn = c1 || p.counters.total(), changed = [], k, d = {};
+                    if (start)
+                        for (var i = 0; i < KEYS.length; i++) {
+                            k = KEYS[i];
+                            if (start[k] !== end[k])
+                                changed.push(k);
+                        }
+                    if (net.rafBreaks && net.rafBreaks.visibility)
+                        changed.push('visibility');
+                    if (net.rafHeld)
+                        changed.push('replayHold');
+                    if (net.aimDiscardedBy && net.aimDiscardedBy.focus)
+                        changed.push('focus');
+                    for (var n in cn) {
+                        var v = cn[n] - (c0 ? c0[n] : 0);
+                        if (v)
+                            d[n] = v;
+                    }
+                    p._refreshAvgs();
+                    var legacy = null;
+                    if (p.stats.frameCount) {
+                        legacy = {};
+                        for (var c in p._avgKeys) {
+                            var a = parseFloat(p.stats[p._avgKeys[c]]), tm = c !== 'cpu';
+                            legacy[c] = { n: p.windowN[c] || 0, mean: a === a ? a : null, min: tm ? p.stats[(c + 'MinMs')] : null, max: tm ? p.stats[(c + 'MaxMs')] : null };
+                        }
+                    }
+                    return {
+                        schema: 'lm-profile', version: 1, state: state,
+                        durationMs: t0 ? Math.round((t1 || performance.now()) - t0) : null, boundedMs: endAt ? Math.round(endAt - t0) : null,
+                        build: typeof window.OgVer === 'number' ? window.OgVer : null,
+                        context: { start: start, end: end }, comparable: !!start && !changed.length, incomparable: changed,
+                        net: net, gpu: gpuMode ? p.gpu.report() : null, legacy: legacy, counters: d,
+                        notes: 'net: the role timing (its labels and units); gpu: partial WebGL2 scopes only; legacy: the HUD rows, the last 120 samples each (Render CPU Occupancy is not the total CPU load); counters: lmCounters during the capture. RAF and submission are not physical presentation; no server latency, packet loss, GPU load or GPU memory is measured.' // i18n-ok: developer report JSON
+                    };
+                }
+            };
+            return api;
+        })(),
         isEnabled() {
             return this.enabled || (typeof defaultmapsettings !== 'undefined' && !!defaultmapsettings.showDevConsole);
         },

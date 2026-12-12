@@ -262,7 +262,31 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   WebGPU and the canvas backend: unavailable, never 0). Partial, not a frame's whole GPU cost, and
   not comparable with the CPU rows (`webglMs` is CPU submit time). The queries are render-pixi-gl.js'
   (`_lmTimerBegin`): a ring of 8 that skips when full, never waits and never causes a renderer
-  fallback. The owner's checks: `node developers/bench/netbench.js --check`.
+  fallback. A result counts only for the issue it was made for (an id per issue, #225 PROF-04); the
+  window and its drain end by elapsed time also without frames (PROF-05); `report().status`:
+  `not-started`, `capturing`, `draining`, `unavailable`, `no-samples` or `sealed`.
+- One capture (#225 section 2), independent of the HUD and the developer mode:
+  `clientProfiler.capture.start({ ms: 30000, gpu: false })` (`ms`: optional bound; `gpu`: also a GPU
+  capture), `capture.stop()`, `capture.reset()`, `capture.snapshot()`: the versioned report (`schema:
+  'lm-profile'`, `version: 1`) with `net` (the role timing report), `gpu`, `legacy` (the HUD rows) and
+  `counters` (lmCounters' changes in the capture), its `context` at start and end (build, renderer
+  actually used, live / practice / replay, units and tiles, visibility, DPR and size, FPS cap, the
+  refresh's source, a few graphics settings; no nick, address, token, room, chat or position) and
+  `incomparable` (the keys that changed, and a hidden page, a Replay hold or a focus switch). A stopped
+  capture is frozen. The old calls (`net.start / report / stop`, `gpu.*`, `printClientProfile()`) stay.
+- Measurement rules of the role timing (#225 PROF-01..12): percentiles are the largest sample of the
+  bucket holding the q-th sample (8 buckets per octave, at most 9.05 % above the true value; `units`,
+  `histogram`, `invalid` in the report; a sample that is not a finite number >= 0 is invalid, never 0);
+  the committed-aim token, `inputToSend` and the Practice input are checked again at the send (age,
+  focus, socket, generation, life: `aimDiscardedBy`); `applyToSubmit` only in the accepted world's own
+  connection, from the newest of several (`applyCoalesced`, `applyToSubmitInvalidated`); a visible RAF
+  gap past the cadence is a stall (`rafStall`, `rafBreaks`), hidden and clock breaks apart, skips by kind
+  (`rafLimited`, `rafHeld`) and `rafFailed`; the loop probe leaves hidden ticks out (`loopInterrupted`);
+  a stopped capture's duration and uploads are frozen; the developer mode's switch never replaces a
+  capture made by hand; the frame step's phases are timed whenever a capture runs; a move LMmobile
+  synthesizes is timed from its touch / pen event (`inputSources`). The legacy HUD rows: Render CPU
+  Occupancy (frame CPU over its interval, not the CPU load) and per row one window of 120 samples
+  with its n. The checks: `node developers/bench/netbench.js --profiler` (seconds).
 
 ## Verification
 

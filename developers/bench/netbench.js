@@ -1650,6 +1650,53 @@ function profiler225Failures(root) {
         want('LMmobile mouseAt stamps its move from window.event (touch / pen) and dispatches that one event', /function mouseAt\([^)]*\) \{[\s\S]{0,900}?window\.event[\s\S]{0,600}?_lmSrcTs = src\.timeStamp[\s\S]{0,400}?dispatchEvent\(me\)/.test(txt));
         return true;
     });
+    /* section 2: clientProfiler.capture, one contract over the owners: bounded duration, frozen stopped snapshot,
+     * versioned report with its context at start and end, incomparable keys, counter deltas, GPU mode, the developer
+     * mode independent, no player-identifying data, the old APIs unchanged */
+    check('capture contract: bounded, frozen, versioned, context and comparability, GPU mode, privacy', (want) => {
+        const E = profEnv(root);
+        if (!E)
+            return false;
+        const { CP, clock, W, dms } = E, C = CP['capture'];
+        if (!C)
+            return false;
+        const dr = { _lmPixi: { lost: false }, _lmPixiBackendOf: () => 'webgl', canvasWidth: 800, canvasHeight: 600, _lmGlGen: 1 };
+        Object.assign(W, { drawRender: dr, devicePixelRatio: 1, OgVer: 3.6, spects: [] });
+        Object.assign(E.doc, { visibilityState: 'visible' });
+        Object.assign(W['legendmod'], { nick: 'SECRETNICK', ws: 'wss://secret.example:443', _connectSeq: 3 });
+        C.start({ ms: 1000 });
+        CP.net.tickRun(4);
+        CP.counters.inc('textureUploads', 2);
+        dms.showDevConsole = true;
+        CP.recordFrame(3);
+        dms.showDevConsole = false;
+        CP.recordFrame(3);
+        const on = [C.state, CP.netOn];
+        clock.t += 1000;
+        const a = C.snapshot(), ctx = a['context'];
+        want('bounded 1000 ms: capturing (the developer mode on and off left it), stopped at its end; schema lm-profile v1, build 3.6, duration 1000, comparable, textureUploads +2, pixi-webgl live', on.join() === 'capturing,true' && a['schema'] === 'lm-profile' && a['version'] === 1 && a['state'] === 'stopped' && a['build'] === 3.6 && a['durationMs'] === 1000 && a['boundedMs'] === 1000 &&
+            a['comparable'] === true && a['counters']['textureUploads'] === 2 && ctx.start['renderer'] === 'pixi-webgl' && ctx.end['mode'] === 'live' && ctx.start['refreshSource'] === 'unknown' && a['gpu'] === null, [on, a['state'], a['durationMs'], a['comparable'], a['incomparable'], a['counters'], ctx.start]);
+        const json = JSON.stringify(a);
+        want('no nick, server address or token in the report', !/SECRETNICK|secret\.example|wss:/.test(json));
+        clock.t += 5000;
+        CP.counters.inc('textureUploads', 9);
+        const b = C.snapshot();
+        want('stopped: the snapshot is frozen (duration, counters, net sinceMs and textureUploads)', b['durationMs'] === 1000 && b['counters']['textureUploads'] === 2 &&
+            b['net']['sinceMs'] === a['net']['sinceMs'] && b['net']['textureUploads'] === 2, [b['durationMs'], b['counters'], b['net']['sinceMs']]);
+        C.start({ gpu: true });
+        const gOn = CP.gpuOn;
+        dr.canvasWidth = 1024;
+        W['spects'].push({ player: true });
+        CP.net.rafBreak();
+        clock.t += 50;
+        C.stop();
+        const c = C.snapshot(), inc = c['incomparable'];
+        want('a capture across a resize, a new unit and a hidden page: incomparable [width, units, visibility]; GPU mode: GPU capture on, its report there', gOn === 1 && c['comparable'] === false &&
+            ['width', 'units', 'visibility'].every((k) => inc.indexOf(k) >= 0) && !!c['gpu'] && c['gpu']['status'] === 'draining', [gOn, inc, c['gpu'] && c['gpu']['status']]);
+        C.reset();
+        want('reset after a stop: idle, no duration; old APIs still answer (net.report, gpu.report, printReport)', C.state === 'idle' && C.snapshot()['durationMs'] === null && typeof CP.net.report().epoch === 'number' && !!CP.gpu.report() && (CP.printReport(), true), [C.state]);
+        return true;
+    });
     return out;
 }
 /* the profiler's in-memory checks (--check and --profiler): clientProfiler.net and clientProfiler.gpu on a fake

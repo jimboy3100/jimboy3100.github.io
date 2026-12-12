@@ -351,6 +351,8 @@ interface LmClientProfiler {
     /* 115 P22: 0 off, 1 capturing, 2 draining (no new query; the issued ones polled until sealed) */
     gpuOn: 0 | 1 | 2;
     gpu: LmClientGpu;
+    /* #225 section 2: the one capture contract and its versioned report */
+    capture: LmProfileCapture;
     isEnabled(): boolean;
     sync(): void;
     /* the developer mode's last switch state sync acted on (#225 PROF-06: on its changes only) */
@@ -386,6 +388,39 @@ interface LmClientProfiler {
     _createHUD(): void;
     _updateHUD(): void;
     printReport(): void;
+}
+
+/* #225 section 2: clientProfiler.capture, the one capture contract and its versioned report (schema lm-profile) */
+/* what a capture ran in, at its start and its end (no player-identifying data): the renderer actually used
+ * (pixi-webgl / pixi-webgpu / pixi-canvas / canvas2d), mode, units and tiles in window.spects, page visibility,
+ * DPR and canvas size, the FPS cap, the configured refresh (unknown without setExpectedRafHz), the GL context
+ * generation, the main connection's generation and the relevant settings (renderBackend, glAntialias,
+ * jellyPhisycs, dyingLight, showGrid joined) */
+interface LmProfileContext {
+    renderer: string; mode: 'live' | 'practice' | 'replay'; units: number; tiles: number; visibility: string;
+    dpr: number; width: number; height: number; fpsCap: number; refreshHz: number | null; refreshSource: 'configured' | 'unknown';
+    glGen: number; connection: number; settings: string;
+}
+/* a legacy HUD row in the report: its window's samples, mean, min, max (null: none) */
+interface LmProfileLegacyRow { n: number; mean: number | null; min: number | null; max: number | null; }
+interface LmProfileReport {
+    schema: 'lm-profile'; version: 1; state: 'idle' | 'capturing' | 'stopped';
+    durationMs: number | null; boundedMs: number | null; build: number | null;
+    context: { start: LmProfileContext | null; end: LmProfileContext };
+    /* comparable: a start context and no change; incomparable: the context keys that changed, and visibility / replayHold / focus breaks */
+    comparable: boolean; incomparable: string[];
+    net: LmNetReport; gpu: LmGpuReport | null; legacy: Record<string, LmProfileLegacyRow> | null;
+    /* lmCounters' changes during the capture (only the nonzero ones) */
+    counters: Record<string, number>;
+    notes: string;
+}
+interface LmProfileCapture {
+    readonly state: 'idle' | 'capturing' | 'stopped';
+    /* ms: a bounded capture (100 .. 3 600 000); gpu: also a GPU capture (true, or its own options) */
+    start(o?: { ms?: number; gpu?: boolean | { frames?: number; ms?: number } }): void;
+    stop(): void;
+    reset(): void;
+    snapshot(): LmProfileReport;
 }
 
 /* the globals profiler.js defines (absent before it loads, as lmCounters) */

@@ -119,7 +119,9 @@ such windows are UNKNOWN, not VALID.
 Real displays: 60, 120, 144 and 240 Hz are required where the hardware exists, 165 Hz is optional. A
 capture is a 30-60 s play session in a visible window (`node developers/tests/lib/bench-client.js
 --visible`, which writes no bench record) with `clientProfiler.net.start()`, `report()` and `stop()` in
-the console, labelled with the display's rate. A rate without hardware is recorded NOT RUN, never
+the console (or `clientProfiler.capture.start({ ms: 60000 })` and `capture.snapshot()`: the versioned
+report, which lists what made the capture incomparable: a hidden page, a Replay hold, a focus switch, a
+renderer, size or workload change), labelled with the display's rate. A rate without hardware is recorded NOT RUN, never
 simulated. The frame budgets 16.67 / 8.33 / 6.94 / 6.06 / 4.17 ms (60 / 120 / 144 / 165 / 240 Hz) are
 budgets, not FPS claims.
 
