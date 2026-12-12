@@ -11,6 +11,8 @@
  *   sccs(graph, order?)             the strongly connected groups of more than one node of a graph
  *   loadNamespace(ctx)              modules/utils/_namespace.js run in a vm context, as the first file of
  *                                   every module list: window.LM and window.lmWinGet / lmWinSet
+ *   realLmUtil(storage?, over?)     window.lmUtil of the real _namespace.js for a harness that stubs the
+ *                                   page: every helper over one storage stand-in, `over` replacing single ones
  * const { codeBlock } = require('./lib/test-helpers.js'); */
 'use strict';
 const fs = require("fs");
@@ -159,6 +161,32 @@ function sccs(g, order) {
 function loadNamespace(ctx) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'LMexpress', 'modules', 'utils', '_namespace.js'), 'utf8'), ctx);
 }
+/* window.lmUtil of the real modules/utils/_namespace.js, run in a context of its own, for a harness that
+ * stands in for the page around real module code: a helper added to _namespace.js reaches every such
+ * harness, so a module that starts calling it does not meet a stub without it. Every storage helper
+ * (lsGet, lsSet, lsRead, lsWritable, lsGetJson, lsSetJson) reads and writes `storage` at each call, as
+ * the page's helpers read localStorage: a storage stand-in, or a function that returns the one in use
+ * (a harness whose storage is swapped or blocked during a check); null, or a function that returns
+ * none, is a storage that cannot be used (reads null or { ok: false }, writes false); omitted, an empty
+ * storage of its own. `over` replaces only the helpers a check controls (a helper that throws, a time
+ * format); the storage helpers it leaves read the same storage. */
+function realLmUtil(storage, over) {
+    let use;
+    if (typeof storage === 'function')
+        use = storage;
+    else if (storage !== undefined)
+        use = () => storage;
+    else {
+        const own = new Map();
+        const mem = { getItem: (k) => (own.has(k) ? own.get(k) : null), setItem: (k, v) => { own.set(k, String(v)); } };
+        use = () => mem;
+    }
+    const win = Object.defineProperty({}, 'localStorage', { get: use });
+    loadNamespace(vm.createContext({ window: win }));
+    if (!win.lmUtil)
+        throw new Error('modules/utils/_namespace.js set no window.lmUtil');
+    return Object.assign(win.lmUtil, over);
+}
 /* fail loudly if a top-level async Promise chain never settles before Node drains its event loop */
 function finishPromise(p, onDone, label = 'async checks') {
     let settled = false;
@@ -177,5 +205,5 @@ function finishPromise(p, onDone, label = 'async checks') {
         process.exit(1);
     });
 }
-const api = { braceBlock, codeBlock, needBlock, TestCell, advanceClock, sccs, loadNamespace, finishPromise };
+const api = { braceBlock, codeBlock, needBlock, TestCell, advanceClock, sccs, loadNamespace, realLmUtil, finishPromise };
 module.exports = api;

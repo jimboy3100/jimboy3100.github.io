@@ -3831,7 +3831,7 @@ function verifyMenuBackground(): void {
     const ctxNull: Record<string, unknown> = {
         console: { log() { }, warn() { } },
         document: { getElementById: (id: string) => id === 'yt1url' ? ytEl : null },
-        lmUtil: { lsGet: (k: string) => (k === 'yt1urlimg' ? 'null' : ''), lsRead: (k: string) => ({ ok: true, value: k === 'yt1urlimg' ? 'null' : '' }) },
+        lmUtil: testHelpers.realLmUtil({ getItem: (k: string) => (k === 'yt1urlimg' ? 'null' : ''), setItem() { } }),
         lmWinGet: () => () => { ytCalls++; },
         $: (sel: string) => ({ val: () => (sel === '#yt1url' ? String(ytEl.value || '') : ''), css() { }, blur() { } })
     };
@@ -4004,7 +4004,7 @@ async function verifyUserscriptPluginLifecycle(): Promise<void> {
             setItem: (k: string, v: string) => { ls.set(k, String(v)); },
             removeItem: (k: string) => { ls.delete(k); },
         },
-        lmUtil: { lsGet: (k: string) => (ls.has(k) ? ls.get(k)! : ''), lsRead: (k: string) => ({ ok: true, value: ls.has(k) ? ls.get(k)! : '' }), lsSet: (k: string, v: string) => { ls.set(k, String(v)); return true; } },
+        lmUtil: testHelpers.realLmUtil({ getItem: (k: string) => (ls.has(k) ? ls.get(k)! : null), setItem: (k: string, v: string) => { ls.set(k, String(v)); } }), /* the real window.lmUtil over this localStorage */
         LM: { ui: { el: (tag: string, _c?: unknown, txt?: string) => { const e = makeDomEl(tag); e.textContent = String(txt || ''); return e; }, toast: (t: string, m: unknown) => { toasts.push([t, String(m)]); } }, utils: { escapeHtml: (s: unknown) => String(s) } },
         $: jq, jQuery: jq,
         fetch(url: string, init?: { signal?: { addEventListener?: (t: string, f: () => void) => void } }) {
@@ -4491,7 +4491,7 @@ async function verifyUserscriptPluginLifecycle(): Promise<void> {
                     querySelectorAll: () => [], addEventListener() { },
                 },
                 localStorage: { getItem: (k: string) => (fls.has(k) ? fls.get(k)! : null), setItem: (k: string, v: string) => { fls.set(k, String(v)); }, removeItem: (k: string) => { fls.delete(k); } },
-                lmUtil: { lsGet: (k: string) => (fls.has(k) ? fls.get(k)! : ''), lsRead: (k: string) => ({ ok: true, value: fls.has(k) ? fls.get(k)! : '' }), lsSet: (k: string, v: string) => { fls.set(k, String(v)); return true; } },
+                lmUtil: testHelpers.realLmUtil({ getItem: (k: string) => (fls.has(k) ? fls.get(k)! : null), setItem: (k: string, v: string) => { fls.set(k, String(v)); } }), /* the real window.lmUtil over this localStorage */
                 LM: { ui: { toast() { } } }, $: jq, jQuery: jq, setTimeout: () => 0, clearTimeout() { }, confirm: () => true, lmT: (k: string) => k, OgVer: '4',
                 console: { log() { }, warn() { }, error() { } }, _lmUsRan: {} as Record<number, string>,
             } as unknown as vm.Context & Record<string, unknown>;
@@ -4563,7 +4563,7 @@ function verifyLabFollowsPlugin(): void {
     const ctx = {
         document: doc,
         localStorage: { getItem: (k: string) => (ls.has(k) ? ls.get(k)! : null), setItem: (k: string, v: string) => { ls.set(k, String(v)); }, removeItem: (k: string) => { ls.delete(k); } },
-        lmUtil: { lsGet: (k: string) => (ls.has(k) ? ls.get(k)! : ''), lsRead: (k: string) => ({ ok: true, value: ls.has(k) ? ls.get(k)! : '' }), lsSet: (k: string, v: string) => { ls.set(k, String(v)); return true; } },
+        lmUtil: testHelpers.realLmUtil({ getItem: (k: string) => (ls.has(k) ? ls.get(k)! : null), setItem: (k: string, v: string) => { ls.set(k, String(v)); } }), /* the real window.lmUtil over this localStorage */
         LM: { ui: { toast() { } } }, setTimeout: () => 0, clearTimeout() { }, confirm: () => true, lmT: (k: string) => k, OgVer: '4',
         console: { log() { }, warn() { }, error() { } }, _lmUsRan: {} as Record<number, string>,
     } as unknown as vm.Context & Record<string, unknown>;

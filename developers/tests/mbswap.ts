@@ -4867,12 +4867,8 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
             navigator: { getGamepads: () => pads },
             localStorage: { getItem: (k: string) => (k in store ? store[k] : null), setItem: (k: string, v: string) => { store[k] = v; } },
             location: { pathname: '/' }, screen: { height: 1000 }, innerWidth: 1000, innerHeight: 800,
-            /* lsRead / lsWritable: the gamepad map read of #212 (ac2f0d7183), over this store as modules/utils/_namespace.js reads localStorage */
-            lmUtil: {
-                hasOwn: (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k),
-                lsRead: (k: string) => ({ ok: true, value: k in store ? store[k] : null }),
-                lsWritable: (k: string) => !(k in store)
-            },
+            /* the real window.lmUtil over this store, as its localStorage above */
+            lmUtil: testHelpers.realLmUtil({ getItem: (k: string) => (k in store ? store[k]! : null), setItem: (k: string, v: string) => { store[k] = v; } }),
             lmT: (k: string) => k, textLanguage: {},
             application: {
                 macroFeed(onF: boolean) { log.push((onF ? 'feed:down:' : 'feed:up:') + st.focus); },
