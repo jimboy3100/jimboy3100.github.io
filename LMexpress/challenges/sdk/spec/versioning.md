@@ -4,7 +4,7 @@
 
 | Thing | Version | Where |
 | --- | --- | --- |
-| the contract (messages, semantics, SDK API) | semantic `major.minor.patch`, now 1.3.0 | `DailyTrophies.contract`, `descriptor.contractMajor` / `supportedMinor` |
+| the contract (messages, semantics, SDK API) | semantic `major.minor.patch`, now 1.4.0 | `DailyTrophies.contract`, `descriptor.contractMajor` / `supportedMinor` |
 | the raw observation contract (observations.md) | integer, now 1 | `TrophyEvidenceBuilderOptions.version` |
 | a capability | integer revision per id | `capabilities.json` |
 | a day message | `version: 1` | every frame and boundary |

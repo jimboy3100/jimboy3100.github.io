@@ -1,5 +1,9 @@
 # Daily Trophy SDK changelog
 
+## 1.4.0 (2026-12-12, Party-local candidate)
+
+Additive capability: source.agario.party-local. A separate opt-in Legend Mod descriptor supports local evidence in official Party mode without claiming remote ownership. Existing FFA offers and strict cooperative capability semantics are unchanged. No new fields, protocol messages or transport.
+
 ## 1.3.0 (2026-12-09, #143)
 
 Additions only; every 1.0.0-1.2.2 adapter and day keeps working unchanged. No existing message,

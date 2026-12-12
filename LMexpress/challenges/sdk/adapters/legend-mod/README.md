@@ -197,3 +197,7 @@ translation of collector and detail records into canonical messages accepted by 
 and 2 objectives through the real adapter, negative cases) and `node developers/tests/live-trophies.js`
 (G5-G8: the real collector's detail records; W1-W6: the real recording above; G13: no adapter;
 F1-F7: the families, none read while none is requested, idle once every slot is awarded).
+
+## Opt-in Party-local descriptor (contract 1.4.0)
+
+Only API 3 days explicitly requiring source.agario.party-local select partyLocalDescriptor and mode agario.party. Own mass, own rank, consumption and sent input observations use the same collector, with a party token and a count of recent alive non-self relay entries. Claims are not game ownership. A token change ends the current observed life; the FFA and API 2 paths are unchanged. Strict cooperative capabilities remain unavailable. Official Party capture certification is pending.

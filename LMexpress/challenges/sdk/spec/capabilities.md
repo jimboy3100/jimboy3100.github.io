@@ -71,6 +71,10 @@ view (evidence.md "observed"). They report committed facts only; none proves a r
 A day requiring a family gets `observed` on every world frame, with `incomplete` listing what a packet
 lacks; a day that needs a family whole treats such a frame as it treats `continuity: false`.
 
+## Contract 1.4.0: local Party play
+
+source.agario.party-local (revision 1) requires source.agario.live and observe.party. It establishes local official Party context only; relay membership is a claim. It does not imply party.ownership or source.agario.party. A day requiring it must not award as if it knows remote owners, recipients or team ranks.
+
 ## API 2 ids
 
 The live API version 2 (`../../core/live-api.d.ts`) uses `source.agario.ffa`, `evidence.life`,

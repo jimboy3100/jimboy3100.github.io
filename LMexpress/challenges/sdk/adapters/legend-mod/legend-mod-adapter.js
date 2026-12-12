@@ -25,6 +25,13 @@ const LMTrophyAdapter = (function () {
             'source.agario.live', 'split.confirmed', 'virus.remote', 'world.cells', 'world.interval', 'world.mass'].map(offer)),
         unavailable: Object.freeze(UNAVAILABLE.map(([id, reason]) => Object.freeze({ id, reason })))
     });
+    /* Separate opt-in descriptor: FFA days and strict cooperative days keep their original offers. */
+    const PARTY_LOCAL_MODE = 'agario.party';
+    const partyLocalDescriptor = Object.freeze({
+        ...descriptor, adapterVersion: '5-party-local', supportedMinor: 4,
+        capabilities: Object.freeze(["consumption.own", "lifecycle", "observe.input", "observe.party", "observe.source", "observe.units", "ownership", "rank.fresh", "source.agario.live", "source.agario.party-local", "world.interval", "world.mass"].map(id => Object.freeze({ id, revision: REVISION[id] || 1, modes: Object.freeze([PARTY_LOCAL_MODE]) }))),
+        unavailable: Object.freeze(UNAVAILABLE.map(([id, reason]) => Object.freeze({ id, reason: id === 'source.agario.party' ? 'strict cooperative Party requires server-proven membership; local Party evidence does not establish it' : reason })))
+    });
     /* the API 2 collector: the main player (P1) of an official Agar.io FFA server */
     const v2Descriptor = Object.freeze({
         adapterId: 'legend-mod', adapterVersion: 'api2', contractMajor: 1, supportedMinor: 0, unavailable: Object.freeze([]),
@@ -36,7 +43,7 @@ const LMTrophyAdapter = (function () {
      * apart, live-game.ts) */
     const AGARIO = Object.freeze({ cellsMax: 16, splitMs: 1000, popMs: 500, rankFreshMs: 3000 });
     function createLegendModAdapter(o) {
-        const B = DailyTrophies.evidenceBuilder({ version: 1, descriptor, session: o.session, mono: o.mono, status: o.status, ...AGARIO });
+        const B = DailyTrophies.evidenceBuilder({ version: 1, descriptor: o.partyLocal ? partyLocalDescriptor : descriptor, session: o.session, mono: o.mono, status: o.status, ...AGARIO });
         /* the collector's records are observations but for the header's conn and four names (explicit
          * literals: one small object per record, no spread on the per-packet path) */
         function record(ev) {
@@ -115,5 +122,5 @@ const LMTrophyAdapter = (function () {
         }
         return Object.freeze({ adapter: B.adapter, record, detail, wants: B.wants, plan: B.plan, flush: B.flush, statusChanged: B.statusChanged });
     }
-    return Object.freeze({ mode: MODE, descriptor, v2Descriptor, createLegendModAdapter });
+    return Object.freeze({ mode: MODE, descriptor, partyLocalDescriptor, partyLocalMode: PARTY_LOCAL_MODE, v2Descriptor, createLegendModAdapter });
 })();

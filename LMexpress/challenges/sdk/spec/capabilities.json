@@ -1,6 +1,6 @@
 {
   "$schema": "./schemas/capability-registry.schema.json",
-  "contract": "1.3.0",
+  "contract": "1.4.0",
   "capabilities": [
     {
       "id": "source.agario.live",
@@ -15,6 +15,13 @@
       "view": null,
       "requires": ["source.agario.live", "party.ownership"],
       "revisions": [{ "revision": 1, "since": "1.0.0", "summary": "Official Agar.io Party play with verified cooperative evidence: the party and its members are identified by the server, not by names." }]
+    },
+    {
+      "id": "source.agario.party-local",
+      "family": "eligibility",
+      "view": null,
+      "requires": ["source.agario.live", "observe.party"],
+      "revisions": [{ "revision": 1, "since": "1.4.0", "summary": "Official Agar.io Party mode, local-player evidence only. A local party token and relay roster claims can establish context, never remote cell ownership, actual recipients or team ranks. The adapter must exclude non-Party and assisted play." }]
     },
     {
       "id": "lifecycle",

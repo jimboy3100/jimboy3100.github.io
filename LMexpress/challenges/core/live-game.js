@@ -89,12 +89,14 @@
     let srcProto = NaN, srcClient = NaN, srcMode = '', partyToken = false, partyClaims = -1, partyMode = '', aimAt = 0;
     const FEATURES = Object.freeze(['split', 'eject', 'virus', 'merge']);
     let hud = null, hudDirty = false, hudTimer = 0;
-    function ineligible(conn) {
+    function ineligible(conn, partyLocal = act?.partyLocal === true) {
         if (conn !== W.legendmod)
             return 'source';
         if (conn.serverType !== 'agario' || conn.isLegendWorld)
             return 'server';
-        if (conn.gameMode !== ':ffa')
+        if (conn.gameMode !== (partyLocal ? ':party' : ':ffa'))
+            return 'mode';
+        if (partyLocal && !(W.application && W.application.partyToken))
             return 'mode';
         if (W.LMPractice && W.LMPractice.on)
             return 'practice';
@@ -297,7 +299,20 @@
             pushX({ kind: 'x.source', game: 'agario', protocol: 'p' + srcProto + '.c' + srcClient, mode: srcMode, cellsMax: 16, features: FEATURES, border: null });
         }
         if (fam & F_PARTY) {
-            const app = W.application, token = !!(app && app.partyToken), claims = app && app.teamPlayers ? app.teamPlayers.length : 0;
+            const app = W.application, token = !!(app && app.partyToken);
+            let claims = app && app.teamPlayers ? app.teamPlayers.length : 0;
+            if (act?.partyLocal) {
+                // A fresh relay claim is context, not proof of a player's game-cell identity.
+                claims = 0;
+                if (token && app && app.playerID && app.teamPlayers) {
+                    const now = Date.now(), ownId = Number(app.playerID);
+                    for (const p of app.teamPlayers) {
+                        const age = now - Number(p.updateTime);
+                        if (Number(p.id) > 0 && Number(p.id) !== ownId && p.alive && p.mass > 0 && age >= 0 && age < 3000)
+                            claims++;
+                    }
+                }
+            }
             if (token !== partyToken || claims !== partyClaims || conn.gameMode !== partyMode) {
                 partyToken = token;
                 partyClaims = claims;
@@ -356,14 +371,15 @@
     }
     /* the API 3 status (sdk/spec/evidence.md "status"): the collector's own eligibility; between
      * lives 'idle' */
-    function statusNow() {
+    function statusNow(partyLocal = false) {
         const conn = W.legendmod;
-        const why = conn ? ineligible(conn) : 'source', playing = !!(conn && conn.play && life);
-        const mode = conn && conn.serverType === 'agario' && !conn.isLegendWorld && conn.gameMode === ':ffa' ? LMTrophyAdapter.mode : '';
+        const why = conn ? ineligible(conn, partyLocal) : 'source', playing = !!(conn && conn.play && life);
+        const mode = conn && conn.serverType === 'agario' && !conn.isLegendWorld && conn.gameMode === (partyLocal ? ':party' : ':ffa') ? (partyLocal ? LMTrophyAdapter.partyLocalMode : LMTrophyAdapter.mode) : '';
         return { scope: scopeOf(), mode, eligible: !why && playing, reason: why || (playing ? '' : 'idle') };
     }
     function stale(conn, l) {
-        return (conn._connectSeq || 0) !== l.connSeq || (conn._lmLife || 0) !== l.engineLife;
+        return (conn._connectSeq || 0) !== l.connSeq || (conn._lmLife || 0) !== l.engineLife ||
+            (act?.partyLocal === true && l.partyKey !== String(W.application?.partyToken || ''));
     }
     function endLife(cause, mass) {
         const l = life;
@@ -397,7 +413,7 @@
             connGen++;
             lastConnSeq = seq;
         }
-        life = { id: ++lifeCount, conn: connGen, connSeq: seq, engineLife: conn._lmLife || 0, lastT: 0, cadence: 40, mass: 0, fed: false, gaps: 0, lastRank: 0, lastRankT: 0, rankGaps: 0 };
+        life = { partyKey: act.partyLocal ? String(W.application?.partyToken || '') : '', id: ++lifeCount, conn: connGen, connSeq: seq, engineLife: conn._lmLife || 0, lastT: 0, cadence: 40, mass: 0, fed: false, gaps: 0, lastRank: 0, lastRankT: 0, rankGaps: 0 };
         prevOwn.clear();
         if (joined)
             life.mass = own(conn, prevOwn).mass;
@@ -861,7 +877,9 @@
         const B = DailyTrophiesBrowser, A = LMTrophyAdapter, today = DailyTrophies.utcDay(now);
         session = session || B.sessionId();
         familyBits();
-        if (!DailyTrophies.negotiate(meta.capabilities.map(id => ({ id, minimumRevision: 1 })), A.descriptor, A.mode).ok) {
+        const partyLocal = meta.capabilities.indexOf('source.agario.party-local') >= 0;
+        const descriptor = partyLocal ? A.partyLocalDescriptor : A.descriptor, mode = partyLocal ? A.partyLocalMode : A.mode;
+        if (!DailyTrophies.negotiate(meta.capabilities.map(id => ({ id, minimumRevision: 1 })), descriptor, mode).ok) {
             closedDay = today.date;
             reason = 'unsupported';
             tell('unsupported');
@@ -871,7 +889,7 @@
             return;
         const dir = 'LMexpress/challenges/days/' + meta.date + '/r' + meta.revision + '/';
         let attachment = null;
-        const handle = A.createLegendModAdapter({ session, mono: B.mono, status: statusNow });
+        const handle = A.createLegendModAdapter({ session, mono: B.mono, status: () => statusNow(partyLocal), partyLocal });
         const platform = B.platform({
             session,
             categoryDate: date => date === today.date ? meta.date : date,
@@ -903,7 +921,7 @@
             return;
         }
         track({
-            scope, year: today.year, date: today.date, dayEnd: today.end, push: handle.record, board: handle.flush, status: handle.statusChanged,
+            partyLocal, scope, year: today.year, date: today.date, dayEnd: today.end, push: handle.record, board: handle.flush, status: handle.statusChanged,
             detail: handle.detail, wants: handle.wants, plan: handle.plan,
             view() {
                 const d = at.diagnostics(), v = d.view;

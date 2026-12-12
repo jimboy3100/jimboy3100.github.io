@@ -19,7 +19,7 @@
  * Delivery to the day machine runs in bounded slices scheduled by the platform. */
 const DailyTrophies = (function () {
     'use strict';
-    const contract = Object.freeze({ major: 1, minor: 3, version: '1.3.0' });
+    const contract = Object.freeze({ major: 1, minor: 4, version: '1.4.0' });
     const limits = Object.freeze({
         budgetMs: 4, queueMax: 1024, ownCellsMax: 16, combatMax: 4096, splitMax: 4096, cooperativeMax: 256, consumptionMax: 256,
         ownersMax: 64, deltasMax: 512, eatsMax: 256, inputsMax: 32, groupCheckpointChars: 20480, stagesPerSlot: 64, objectivesPerSlot: 8, callMs: 50, costMs: 250, restartsMax: 3, saveEveryMs: 5000
@@ -43,6 +43,7 @@ const DailyTrophies = (function () {
     const REGISTRY = Object.freeze({
         'source.agario.live': entry(null, 'lifecycle'),
         'source.agario.party': entry(null, 'source.agario.live', 'party.ownership'),
+        'source.agario.party-local': entry(null, 'source.agario.live', 'observe.party'),
         'lifecycle': entry(null),
         'ownership': entry(null, 'lifecycle'),
         'world.mass': entry('world', 'lifecycle'),

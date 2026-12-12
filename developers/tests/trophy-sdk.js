@@ -351,7 +351,7 @@ function schemaTests() {
     for (const id of registry.api2.ids)
         inJson.set(id, 'null');
     const diff = [...new Set([...inCore.keys(), ...inJson.keys()])].filter(id => inCore.get(id) !== inJson.get(id));
-    check('S2 capabilities.json is valid and equals the core registry (views, requirements, API 2 ids)', !valid(registry, 'capability-registry.schema.json').length && !diff.length && inCore.size === 35, [valid(registry, 'capability-registry.schema.json'), diff, inCore.size]);
+    check('S2 capabilities.json is valid and equals the core registry (views, requirements, API 2 ids)', !valid(registry, 'capability-registry.schema.json').length && !diff.length && inCore.size === 36, [valid(registry, 'capability-registry.schema.json'), diff, inCore.size]);
     const cases = json(SDK + 'conformance/cases.json');
     check('S3 conformance/cases.json is valid', !valid(cases, 'conformance-case.schema.json').length, valid(cases, 'conformance-case.schema.json'));
     const A = lmAdapter(), ids = new Set(inJson.keys());

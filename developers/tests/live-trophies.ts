@@ -377,7 +377,7 @@ interface Page {
  * repository's own manifest, descriptions and day packages instead (manifestDays and grouped are
  * ignored), at the wall time given (a fake clock). spy: sees every detail record the collector hands
  * to the adapter (the adapter's global is made replaceable for it) */
-function page(manifestDays: object[], locks: 'free' | 'held' | 'none', grouped?: readonly string[], real?: { wall: number }, spy?: (x: { kind: string }) => void): Page {
+function page(manifestDays: object[], locks: 'free' | 'held' | 'none', grouped?: readonly string[], real?: { wall: number; partyCandidate?: boolean }, spy?: (x: { kind: string }) => void): Page {
     const files: Record<string, unknown> = {
         'LMexpress/challenges/manifest.json': { schemaVersion: 1, days: manifestDays },
         'LMexpress/challenges/days/06-15/r1/description.json': {
@@ -400,6 +400,10 @@ function page(manifestDays: object[], locks: 'free' | 'held' | 'none', grouped?:
         fetch: async (url: string) => {
             fetches.push(url);
             const rel = url.replace(BASE, '');
+            if (real?.partyCandidate) {
+                if (rel === 'LMexpress/challenges/manifest.json') return new Response(JSON.stringify({ schemaVersion: 1, days: [{ date: '01-08', revision: 2 }] }));
+                if (rel.endsWith('/01-08/r2/description.json')) return new Response(fs.readFileSync(path.join(root, 'LMexpress/challenges/sdk/candidates/01-08-r2/description.json'), 'utf8'));
+            }
             if (real) return fs.existsSync(path.join(root, rel)) ? new Response(fs.readFileSync(path.join(root, rel), 'utf8')) : new Response('', { status: 404 });
             const body = files[rel];
             return body ? new Response(JSON.stringify(body)) : new Response('', { status: 404 });
@@ -423,6 +427,7 @@ function page(manifestDays: object[], locks: 'free' | 'held' | 'none', grouped?:
                 if (loaded.has(id)) return Promise.resolve();
                 loaded.add(id);
                 let rel = url.replace(BASE, '').replace(/\?v=.*$/, '');
+                if (real?.partyCandidate && rel.endsWith('/01-08/r2/day.js')) rel = 'LMexpress/challenges/sdk/candidates/01-08-r2/day.js';
                 if (!real && /^LMexpress\/challenges\/days\//.test(rel)) rel = /\/day\.js$/.test(rel) ? FIXTURE3 : FIXTURE;
                 if (!fs.existsSync(path.join(root, rel))) return Promise.reject(new Error('404 ' + rel));
                 if (spy && id === 'trophyAdapter') { adapterSpy(ctx, rel, spy); return Promise.resolve(); }
@@ -809,6 +814,37 @@ async function collectorTests(): Promise<void> {
 /* ---- the published days (manifest.json): the repository's own manifest, descriptions and packages
  * on a fake clock. Each published day loads and negotiates on its UTC date only (the HUD shows its
  * running group); on a date with no day nothing but the metadata reader loads ---- */
+async function partyLocalCandidateTests(): Promise<void> {
+    const wall = Date.UTC(2027, 0, 8, 12);
+    const p = page([], 'free', undefined, { wall, partyCandidate: true });
+    const a = own(p, 91, 600);
+    const app = { partyToken: 'test-room', playerID: 1, teamPlayers: [{ id: 2, alive: true, mass: 1000, updateTime: wall }] };
+    p.ctx['application'] = app; p.conn.play = true; p.conn._lmLife = 1;
+    p.conn.gameMode = ':ffa'; p.game().spawn(p.conn);
+    await until(() => !!p.hooks());
+    await settle();
+    const capture = () => p.packet(h => {
+        for (let i=0;i<20;i++) h.eat(p.conn,91,a,900+i,{id:900+i,targetSize:160,size:160});
+    });
+    capture(); await settle();
+    check('P8-1 Party-local candidate rejects FFA before awards', !(p.idb.data.get('awards') || new Map()).size);
+    p.conn.gameMode=':party'; p.conn._lmLife=2; p.game().spawn(p.conn);
+    await until(() => p.loads.includes('trophyDay:01-08/r2'));
+    await new Promise(r=>setTimeout(r,30));
+    app.teamPlayers[0]!.updateTime=wall-5000; p.packet(); capture(); await settle();
+    check('P8-2 expired relay claims cannot earn a trophy', !(p.idb.data.get('awards') || new Map()).size);
+    app.teamPlayers[0]!.updateTime=wall; app.teamPlayers[0]!.id=1;
+    p.packet(); capture(); await settle();
+    check('P8-3 own relay entry cannot count as a teammate', !(p.idb.data.get('awards') || new Map()).size);
+    app.teamPlayers[0]!.id=2; app.partyToken='other-room';
+    p.packet(); capture(); await settle();
+    check('P8-4 changed token invalidates life before an award', !(p.idb.data.get('awards') || new Map()).size);
+    p.conn._lmLife=3; p.game().spawn(p.conn); await settle();
+    p.packet(); capture();
+    await until(() => (p.idb.data.get('awards') || new Map()).has('local|2027|01-08|3'));
+    check('P8-5 actual collector, adapter, SDK and ledger award local Party capture slot after new spawn', (p.idb.data.get('awards') || new Map()).size===1);
+    await p.game().stop();
+}
 async function publishedTests(): Promise<void> {
     const at = (date: string): number => Date.UTC(2027, Number(date.slice(0, 2)) - 1, Number(date.slice(3)), 12);
     for (const date of [...PUBLISHED, '02-01', '06-02', '12-01']) {
@@ -1501,6 +1537,7 @@ async function trophyDbCloseTests(): Promise<void> {
     await runtimeTests();
     await collectorTests();
     await publishedTests();
+    await partyLocalCandidateTests();
     await certificationTests();
     await profileTests();
     await trophyDbCloseTests();
