@@ -1523,7 +1523,7 @@
           "how": "the hub frame: a push of another site, only while this site's own sync is on, coupled with the profiles"
         }
       ],
-      "verdict": "no lost update inside one page: every writer either writes the whole current view or changes a field the view already holds. Known limit: two tabs of one site each write their whole view, so the last tab to save wins for every gameplay setting (no per-key merge between tabs); recorded as outstanding."
+      "verdict": "no lost update inside one page: every writer either writes the whole current view or changes a field the view already holds. Two tabs of one site: saveSettings writes the whole view only while the store still holds the text this tab last read or wrote; otherwise it reads the store again and puts only the keys this tab changed since then over it (map-settings.ts lmBagText), so the last tab to change a key wins that key and keeps the other tab's (#212). ogarioThemeSettings (saveThemeSettings) and ogarioHotkeys (_lmCommitBindings, per command) save the same way."
     },
     {
       "key": "languagemod",

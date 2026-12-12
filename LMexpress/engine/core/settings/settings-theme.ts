@@ -70,6 +70,10 @@
              * Theme > HUD "Rounded corners": the choice comes along once (a square one too, rounded is the
              * default now), then the old key goes (saved first: a full storage keeps both as they were) */
             if (this._lmThemeReadBlocked) return;
+            /* #212: the store and this tab's theme as read: what a save compares with (lmBagText) */
+            if (typeof lmBagNote === 'function') {
+                try { lmBagNote('ogarioThemeSettings', window.localStorage.getItem('ogarioThemeSettings'), lmBagRows(defaultSettings)); } catch (eNote) { }
+            }
             var _lmOldCorners = null;
             try { _lmOldCorners = window.localStorage.getItem('MAINBTBtn'); } catch (eOc) { }
             if (_lmOldCorners !== null) {
@@ -91,7 +95,12 @@
                 _lmTs.miniMapWidth = this._lmMiniBigOrig;
                 _lmTs.miniMapTop = Math.round(20 * this._lmMiniBigOrig / 200);
             }
-            window.localStorage.setItem('ogarioThemeSettings', JSON.stringify(_lmTs));
+            /* #212: another tab's changes stay (map-settings.js lmBagText); a refused read or write throws and notes nothing */
+            if (typeof lmBagText === 'function') {
+                var _lmTsRows = lmBagRows(_lmTs), _lmTsW = lmBagText('ogarioThemeSettings', window.localStorage.getItem('ogarioThemeSettings'), _lmTs, _lmTsRows);
+                if (_lmTsW.text !== null) window.localStorage.setItem('ogarioThemeSettings', _lmTsW.text);
+                lmBagNote('ogarioThemeSettings', _lmTsW.text, _lmTsRows, _lmTsW.kept, _lmTsW.gone);
+            } else window.localStorage.setItem('ogarioThemeSettings', JSON.stringify(_lmTs));
             var _histMod = window.LM && window.LM.settings;
             if (_histMod && typeof _histMod.recordHistory === 'function') _histMod.recordHistory('ogarioThemeSettings', _lmTs, true);
         },

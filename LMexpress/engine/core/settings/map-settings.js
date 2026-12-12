@@ -1317,6 +1317,92 @@ function lmSettingsCommit(view) {
         }
     }
 }
+/* #212 two tabs of the site: the stores written as one whole object (ogarioSettings, ogarioThemeSettings,
+ * ogarioHotkeys) were written whole by each tab, so the tab that saved last put its older copy over every
+ * change of the other. Their save owners (saveSettings, saveThemeSettings, _lmCommitBindings) note the
+ * stored text and this tab's rows (a value's JSON text; a command's keys for the hotkeys) when they read
+ * or write the store (lmBagNote), read the store again on a save and write lmBagText: the whole object as
+ * before while the store still holds the text the tab noted (one tab: the same bytes), else the stored copy
+ * with only the rows this tab changed since then put over it, so the tab that changes a row last wins that
+ * row. Synchronous: one more read of the key, nothing waits; a refused write notes nothing, so the next
+ * save still writes this tab's changes. */
+/** @type {Record<string, LmBagSeen>} the store as this tab last read or wrote it */
+var _lmBagSeen = Object.create(null);
+/** the rows of a flat object: each key's JSON text (a value JSON leaves out has none) */
+function lmBagRows(obj) {
+    var rows = Object.create(null);
+    if (!obj)
+        return rows;
+    /* any plain object: its own keys are read only */
+    var o = obj, keys = Object.keys(o);
+    for (var i = 0; i < keys.length; i++) {
+        var j = JSON.stringify(o[keys[i]]);
+        if (j !== undefined)
+            rows[keys[i]] = j;
+    }
+    return rows;
+}
+/** raw: the store's text now (null: none); rows: this tab's rows; kept: the store holds rows of another tab
+ * (a whole write would put this tab's over them); gone: rows a removal elsewhere took away (a Restore) */
+function lmBagNote(name, raw, rows, kept, gone) {
+    _lmBagSeen[name] = { raw: raw, rows: rows, kept: !!kept, gone: gone || null };
+}
+/** The text a save writes (null: nothing to write). raw: the store as just read; view: this tab's object and
+ * rows its rows; merge: the owner's own (the hotkeys), else the flat one: a row this tab changed is its own,
+ * another the stored one; a key the stored copy lacks (a version without it) this tab's, unless a removal
+ * took it away. A store that is gone (a Restore in another tab) gets this tab's changed rows only, a damaged
+ * one this tab's object. */
+function lmBagText(name, raw, viewObj, rows, merge) {
+    var seen = _lmBagSeen[name];
+    if (!seen || (raw === seen.raw && !seen.kept))
+        return { text: JSON.stringify(viewObj), kept: false, gone: null };
+    /* any plain object: its own keys are read only */
+    var view = viewObj;
+    var stored = null;
+    if (raw !== null) {
+        var parsed = null;
+        try {
+            parsed = JSON.parse(raw);
+        }
+        catch (e) {
+            parsed = null;
+        }
+        stored = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    }
+    if (merge)
+        return merge(stored, seen);
+    var out = Object.create(null), kept = false, n = 0;
+    var gone = stored === null || seen.gone ? Object.create(null) : null;
+    var keys = Object.keys(view);
+    for (var i = 0; i < keys.length; i++) {
+        var k = keys[i], j = rows[k];
+        if (j !== seen.rows[k]) {
+            if (j !== undefined) {
+                out[k] = view[k];
+                n++;
+            }
+        }
+        else if (stored && Object.prototype.hasOwnProperty.call(stored, k)) {
+            out[k] = stored[k];
+            n++;
+            if (!kept && JSON.stringify(stored[k]) !== j)
+                kept = true;
+        }
+        else if (gone && (stored === null || (seen.gone && seen.gone[k]))) {
+            if (j !== undefined) {
+                gone[k] = true;
+                kept = true;
+            }
+        }
+        else if (j !== undefined) {
+            out[k] = view[k];
+            n++;
+        }
+    }
+    /* the keys in this tab's order, as JSON.stringify(view) has them */
+    var text = stored === null && !n ? null : JSON.stringify(out);
+    return { text: text, kept: kept, gone: gone };
+}
 /* The settings export carries these stored keys with the gameplay settings: the configuration of
  * the phone controls, the gamepad and the add-on windows. Configuration only: never game history,
  * statistics, recordings, watch lists, backups, secrets or plugin code. type: 'o' an object, 'a' an

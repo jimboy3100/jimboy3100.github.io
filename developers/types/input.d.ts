@@ -127,6 +127,10 @@ interface LmHotkeysSetup {
     /* the stored hotkeys and chat commands not read yet (loadHotkeys): their saves are refused */
     _lmHotkeysLoadPending?: boolean;
     _lmCommitBindings(): boolean;
+    /* #212: the hotkeys' rows (a command's keys, the free spectate key) and the stored map with this tab's
+     * changed rows put over it (map-settings.js lmBagText); knownRaw: the stored ogarioHotkeysKnown */
+    _lmHotkeyRows(map: Readonly<Record<string, string>>): Record<string, string>;
+    _lmHotkeyMerge(stored: Record<string, unknown> | null, seen: LmBagSeen, rows: Record<string, string>, knownRaw: string | null): LmBagWrite;
     /* a pad button changed in this window: saveHotkeys commits the pad map */
     _lmPadDirty: boolean;
     defaultMessageKey: string;

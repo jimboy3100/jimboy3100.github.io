@@ -79,6 +79,10 @@
             /* the loaded values are the ones later changes are compared with (settingsChange) */
             _lmSettingsSeen = null;
             lmSettingsCommit(lmSettingsUserView());
+            /* #212: the store and this tab's values as read: what a save compares with (lmBagText) */
+            if (!this._lmSettingsReadBlocked && typeof lmBagNote === 'function') {
+                try { lmBagNote('ogarioSettings', window.localStorage.getItem('ogarioSettings'), lmBagRows(lmSettingsUserView())); } catch (eNote) { }
+            }
             /* a save with "Renderer: PixiJS" off: the renderer is Automatic now (lmFoldLegacySettings) */
             this._lmRenderBackendNotice(lmRenderBackendNote());
         },
@@ -129,7 +133,12 @@
                 if (_saveTw && typeof _saveTw.cleanGameplayView === 'function') view = _saveTw.cleanGameplayView(view);
                 try {
                     if (!this._lmSettingsReadBlocked) {
-                        window.localStorage.setItem(name, JSON.stringify(view));
+                        /* #212: another tab's changes stay (lmBagText); a refused read or write notes nothing */
+                        if (typeof lmBagText === 'function') {
+                            var rows = lmBagRows(view), w = lmBagText(name, window.localStorage.getItem(name), view, rows);
+                            if (w.text !== null) window.localStorage.setItem(name, w.text);
+                            lmBagNote(name, w.text, rows, w.kept, w.gone);
+                        } else window.localStorage.setItem(name, JSON.stringify(view));
                         saved = true;
                         var _histMod = window.LM && window.LM.settings;
                         if (_histMod && typeof _histMod.recordHistory === 'function') _histMod.recordHistory('ogarioSettings', view, true);

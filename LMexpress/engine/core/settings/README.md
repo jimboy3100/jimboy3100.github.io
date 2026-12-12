@@ -101,6 +101,14 @@ keys keep their established names; the catalogue records them, it moves nothing.
   removes or rewrites), `writers` (the keys more than one file writes, and why none loses another's change) and
   `backends` (`chrome.storage.local`, userscript manager storage, cookies, with schema, version and size) are
   kept true by S10.
+- Two tabs: the gameplay settings, the theme and the hotkeys are each stored as one object. Their save owners
+  (`saveSettings`, `saveThemeSettings`, `_lmCommitBindings`) note the stored text and the tab's values when they
+  read or write it (`lmBagNote`, `map-settings.ts`) and write `lmBagText`: the whole object as before while the
+  store still holds the noted text (one tab: the same bytes), else the stored object read again with only the
+  keys (for the hotkeys: the commands) this tab changed since then put over it. The tab that changes a key last
+  wins that key; a refused read or write notes nothing, so the next save still writes the tab's changes; a
+  Restore in another tab (the stored object removed) stays, the tab writes only what it changes after it. Other
+  tabs' changes take effect in a tab when it loads again (there is no live sync between tabs).
 - Sync: the hub page (`settings-sync-frame.js`) gives and takes settings only while its own site's
   Cross-domain settings sync is on (`settingsAutoSync`; unreadable or damaged stored settings count as off).
 - A new stored key: give it one owner, add its entry to `developers/audit/storage.json` (and to

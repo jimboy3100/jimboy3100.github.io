@@ -62,6 +62,10 @@
             try { storedCommands = readLocalStorageJSON('ogarioCommands', null, true); }
             catch (e) { this._lmCommandsReadBlocked = true; }
 
+            /* #212: the stored hotkeys and this tab's map as read: what a save compares with (lmBagText) */
+            if (!this._lmHotkeysReadBlocked && typeof lmBagNote === 'function') {
+                try { lmBagNote('ogarioHotkeys', window.localStorage.getItem('ogarioHotkeys'), this._lmHotkeyRows(hotkeys)); } catch (eNote) { }
+            }
             if (
                 storedCommands &&
                 typeof storedCommands === 'object' &&
@@ -234,8 +238,15 @@
             var values = [JSON.stringify(hotkeys), JSON.stringify(Object.keys(hotkeysCommand))];
             /** @type {(string | null)[]} */ var before: (string | null)[] = [];
             /** @type {number[]} */ var written: number[] = [];
+            /* #212: the rows (commands) another tab changed stay (map-settings.js lmBagText, _lmHotkeyMerge) */
+            var setup = this, bag = typeof lmBagText === 'function', rows = bag ? this._lmHotkeyRows(hotkeys) : null, w: LmBagWrite | null = null;
             try {
                 keys.forEach(function (k) { before.push(window.localStorage.getItem(k)); });
+                if (bag && rows) {
+                    var hkRows = rows;
+                    w = lmBagText('ogarioHotkeys', before[0], hotkeys, hkRows, function (stored, seen) { return setup._lmHotkeyMerge(stored, seen, hkRows, before[1]); });
+                    if (w.text !== null) values[0] = w.text;
+                }
                 for (var i = 0; i < keys.length; i++) {
                     if (before[i] === values[i]) continue;
                     window.localStorage.setItem(keys[i], values[i]);
@@ -244,6 +255,7 @@
                 if (written.length && window.LM && window.LM.settings && typeof window.LM.settings.recordHistory === 'function') {
                     window.LM.settings.recordHistory('ogarioHotkeys', hotkeys, true);
                 }
+                if (w && rows) lmBagNote('ogarioHotkeys', values[0], rows, w.kept, null);
                 return true;
             } catch (e) {
                 if (before.length !== keys.length) this._lmHotkeysReadBlocked = true;
@@ -256,6 +268,55 @@
                 }
                 return false;
             }
+        },
+        /* #212: the hotkeys' rows: each command's keys (sorted) and the free spectate key; the chat
+         * key (spec-messageKey) follows hk-chatMessage (syncMessageKey), so it has none */
+        _lmHotkeyRows(map) {
+            var lists = Object.create(null) as Record<string, string[]>, rows = Object.create(null) as Record<string, string>;
+            for (var k in map) {
+                if (!Object.prototype.hasOwnProperty.call(map, k) || k === 'spec-messageKey') continue;
+                if (k === 'spec-freeSpectate') { rows['=' + k] = JSON.stringify(map[k]); continue; }
+                var c = 'c:' + map[k];
+                (lists[c] || (lists[c] = [])).push(k);
+            }
+            for (var r in lists) rows[r] = JSON.stringify(lists[r].sort());
+            return rows;
+        },
+        /* #212: the stored hotkeys with this tab's changed commands put over them: such a command
+         * has this tab's keys only, and a key it took leaves the stored command that had it (the last
+         * tab to bind a key wins it, as setHotkey moves it). A command the store's writer did not know
+         * (an older version: not in its ogarioHotkeysKnown) keeps this tab's keys where they are free.
+         * Gone or damaged: this tab's map, as before. */
+        _lmHotkeyMerge(stored, seen, rows, knownRaw) {
+            if (!stored || !Object.keys(stored).length) return { text: JSON.stringify(hotkeys), kept: false, gone: null };
+            var own = function (o: object, k: string) { return Object.prototype.hasOwnProperty.call(o, k); };
+            var changed = function (r: string) { return rows[r] !== seen.rows[r]; };
+            var known: unknown = null;
+            try { known = knownRaw === null ? null : JSON.parse(knownRaw); } catch (e) { known = null; }
+            var out = Object.create(null) as Record<string, string>, taken = Object.create(null) as Record<string, true>, k: string, c: unknown;
+            for (k in hotkeys) if (own(hotkeys, k) && k !== 'spec-messageKey' && k !== 'spec-freeSpectate' && changed('c:' + hotkeys[k])) taken[k] = true;
+            for (k in stored) {
+                if (!own(stored, k) || k === 'spec-messageKey') continue;
+                c = stored[k];
+                if (typeof c !== 'string') continue;
+                if (k === 'spec-freeSpectate') { if (!changed('=' + k)) out[k] = c; continue; }
+                if (!changed('c:' + c) && !taken[k]) out[k] = c;
+            }
+            for (k in hotkeys) {
+                if (!own(hotkeys, k) || k === 'spec-messageKey') continue;
+                c = hotkeys[k];
+                if (k === 'spec-freeSpectate') { if (changed('=' + k) || !own(stored, k)) out[k] = hotkeys[k]; continue; }
+                if (changed('c:' + c) || (Array.isArray(known) && known.indexOf(c) === -1 && !own(out, k))) out[k] = hotkeys[k];
+            }
+            var msgKey = '';
+            for (k in out) {
+                if (k !== 'spec-freeSpectate' && out[k] === 'hk-chatMessage' && !this.isMouseKey(k)) { msgKey = k; break; }
+            }
+            out['spec-messageKey'] = msgKey;
+            var mine = this._lmHotkeyRows(out), kept = false, r: string;
+            for (r in mine) if (mine[r] !== rows[r]) kept = true;
+            for (r in rows) if (!own(mine, r)) kept = true;
+            return { text: JSON.stringify(out), kept: kept, gone: null };
         },
         saveHotkeys() {
             var saved = this._lmCommitBindings();

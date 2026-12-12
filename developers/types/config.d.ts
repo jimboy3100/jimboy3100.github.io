@@ -377,6 +377,13 @@ interface LmExportKeyBase {
 }
 type LmExportKey = (LmExportKeyBase & { type: 'o' | 'a' }) | (LmExportKeyBase & { type: 's'; max: number; re?: RegExp });
 
+/* #212 map-settings.js lmBagNote / lmBagText: a store written as one whole object, as this tab last read or wrote it */
+interface LmBagSeen { raw: string | null; rows: Record<string, string>; kept: boolean; gone: Record<string, true> | null; }
+/* what a save writes: text null when there is nothing to write; kept / gone as LmBagSeen has them */
+interface LmBagWrite { text: string | null; kept: boolean; gone: Record<string, true> | null; }
+/* an owner's own merge: stored, the store's object (null: gone; {}: damaged) */
+type LmBagMerge = (stored: Record<string, unknown> | null, seen: LmBagSeen) => LmBagWrite;
+
 /* the FB friends list (LM.fbOnline, opcode 5): server entries, any other field is the server's */
 interface LmFbFriend { id: unknown; [key: string]: unknown; }
 

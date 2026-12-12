@@ -4997,6 +4997,187 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         helperOk && allOk, J({ helperOk, results }));
 }
 
+/* #212 two tabs of the site: the real loadSettings / saveSettings, loadThemeSettings / saveThemeSettings and
+ * loadHotkeys / _lmCommitBindings of two tabs (two contexts) over one storage. A tab writes only what it
+ * changed since it last read or wrote the store: changes of different keys both stay, the same key changed in
+ * both tabs is the last tab's, and the first tab's later save of another key leaves it; a refused read or write
+ * at any step loses nothing and writes no part of an object; an older version's whole-object save, then this
+ * one, keeps both; a Restore in another tab stays; one tab alone writes the same bytes as before. */
+{
+    const mem = new Map<string, string>();
+    let failGet = false, failSet = false;
+    const store = {
+        getItem: (k: string): string | null => { if (failGet) throw new Error('SecurityError'); return mem.has(k) ? mem.get(k)! : null; },
+        setItem: (k: string, v: string): void => { if (failSet) throw new Error('QuotaExceededError'); mem.set(k, String(v)); },
+        removeItem: (k: string): void => { mem.delete(k); }
+    };
+    type Bag = Record<string, unknown>;
+    interface TabCtx extends vm.Context { defaultmapsettings: Bag; defaultSettings: Bag; hotkeys: Record<string, string>; lmThemeValue(k: string, v: unknown): unknown; }
+    const HK_CMDS = { 'hk-split': { defaultKey: 'SPACE' }, 'hk-feed': { defaultKey: 'W' }, 'hk-chatMessage': { defaultKey: 'ENTER' }, 'hk-new': { defaultKey: 'N' } };
+    /* a member the source may lack (the old save code of the mutation check): none */
+    const opt = (n: string): string => { try { return mainAst.symbol(n) + ',\n'; } catch (e) { return ''; } };
+    const tab = () => {
+        const t = { console: { warn() { }, log() { }, error() { } }, JSON, Math, Date, Object, Array, Number, String, isFinite, setTimeout() { return 0; }, clearTimeout() { } } as unknown as TabCtx;
+        Object.assign(t, hostHelpers.hostHelpers());
+        t.window = t; t.localStorage = store; t.ogario = {};
+        vm.createContext(t);
+        [(/^function _lmG1e\(s\) \{.*$/m.exec(_lmHistoryBadgesSrc) || [''])[0], (/^function _lmMhT\(k, en\) \{.*$/m.exec(_lmHistoryBadgesSrc) || [''])[0],
+            mainAst.span('readLocalStorageJSON'), mainAst.span('themePresets', 'defaultSettings'), mainAst.span('defaultSettings', 'cimg2'),
+            mainAst.span('defaultmapsettings', 'profiles'), mainAst.span('lmSettingSet', 'window._lmCore_setting_writer'),
+            mainAst.span('_lmRenderBackend', 'window._lmCore_render_backend_pref'),
+            'var profiles = [], chatCommand = {}, hotkeys = {}, hotkeysCommand = ' + J(HK_CMDS) + ';'].forEach((code) => vm.runInContext(code, t));
+        const app = vm.runInContext('({\n' + mainAst.span('loadSettings', 'exportSettings') + '\n})', t) as { loadSettings(): void; saveSettings(v: unknown, k: string): unknown };
+        const theme = vm.runInContext('({\n' + mainAst.symbol('loadThemeSettings') + ',\n' + mainAst.symbol('saveThemeSettings') + ',\n_lmThemeLoadPending: true })', t) as { loadThemeSettings(): void; saveThemeSettings(): void };
+        const hk = vm.runInContext('({\n' + mainAst.symbol('loadHotkeys') + ',\n' + mainAst.symbol('_lmCommitBindings') + ',\n' + opt('_lmHotkeyRows') + opt('_lmHotkeyMerge') +
+            mainAst.symbol('syncMessageKey') + ',\n' + mainAst.symbol('isMouseKey') + ',\n' + mainAst.symbol('loadDefaultHotkeys') +
+            ',\nmigrateBrowserSpecificHotkeys() { }, addMissingDefaultHotkeys() { }, migrateMouseControls() { return 0; }, defaultMessageKey: "ENTER", defaultFreeSpectateKey: "Q", _lmHotkeysLoadPending: true })', t) as { loadHotkeys(): void; _lmCommitBindings(): boolean };
+        return {
+            t, S: t.defaultmapsettings, T: t.defaultSettings,
+            load() { app.loadSettings(); theme.loadThemeSettings(); hk.loadHotkeys(); return this; },
+            /* a refused save throws to its caller (the change stays in effect) */
+            save() { try { return app.saveSettings(t.defaultmapsettings, 'ogarioSettings'); } catch (e) { return false; } },
+            saveTheme() { try { theme.saveThemeSettings(); return true; } catch (e) { return false; } },
+            saveHk() { return hk._lmCommitBindings(); }
+        };
+    };
+    const D0 = tab(), D = JSON.parse(J(D0.S)) as Bag, T0 = JSON.parse(J(D0.T)) as Bag;
+    const HK0 = { SPACE: 'hk-split', W: 'hk-feed', ENTER: 'hk-chatMessage', N: 'hk-new', 'spec-messageKey': 'ENTER', 'spec-freeSpectate': 'Q' };
+    const reset = () => {
+        mem.clear(); failGet = failSet = false;
+        mem.set('ogarioSettings', J(D)); mem.set('ogarioThemeSettings', J(T0));
+        mem.set('ogarioHotkeys', J(HK0)); mem.set('ogarioHotkeysKnown', J(Object.keys(HK_CMDS)));
+    };
+    const got = (k: string): Bag => JSON.parse(mem.get(k) || 'null') as Bag;
+    /* the same entries (a merged map's order is the stored one's) */
+    const sameMap = (a: Bag, b: Bag): boolean => J(Object.keys(a).sort().map((k) => [k, a[k]])) === J(Object.keys(b).sort().map((k) => [k, b[k]]));
+    /* two theme switches and a theme colour that take the values used here */
+    const tBool = Object.keys(T0).filter((k) => typeof T0[k] === 'boolean' && D0.t.lmThemeValue(k, !T0[k]) === !T0[k]);
+    const tCol = Object.keys(T0).filter((k) => typeof T0[k] === 'string' && /^#[0-9a-f]{6}$/i.test(String(T0[k])) && D0.t.lmThemeValue(k, '#123456') === '#123456' && D0.t.lmThemeValue(k, '#654321') === '#654321')[0];
+    const [t1, t2] = tBool;
+    const r: Record<string, Record<string, boolean>> = {};
+    /* different keys in each tab: both stay, also after a later save of the first tab and in a new tab */
+    {
+        reset();
+        const A = tab().load(), B = tab().load();
+        A.S.showMass = !D.showMass; A.save();
+        B.S.showGrid = !D.showGrid; B.save();
+        A.S.macroFeeding = 5; A.save();
+        const s = got('ogarioSettings'), C = tab().load();
+        A.T[t1] = !T0[t1]; A.saveTheme(); B.T[t2] = !T0[t2]; B.saveTheme();
+        const th = got('ogarioThemeSettings');
+        delete A.t.hotkeys.SPACE; A.t.hotkeys.E = 'hk-split'; delete A.t.hotkeys.ENTER; A.t.hotkeys.T = 'hk-chatMessage'; A.t.hotkeys['spec-messageKey'] = 'T'; A.saveHk();
+        delete B.t.hotkeys.W; B.t.hotkeys.F = 'hk-feed'; B.saveHk();
+        const h = got('ogarioHotkeys');
+        r.differentKeys = {
+            settings: s.showMass === !D.showMass && s.showGrid === !D.showGrid && s.macroFeeding === 5 && C.S.showMass === !D.showMass && C.S.showGrid === !D.showGrid && C.S.macroFeeding === 5,
+            theme: !!t1 && !!t2 && th[t1] === !T0[t1] && th[t2] === !T0[t2],
+            hotkeys: sameMap(h, { N: 'hk-new', 'spec-freeSpectate': 'Q', E: 'hk-split', T: 'hk-chatMessage', F: 'hk-feed', 'spec-messageKey': 'T' })
+        };
+    }
+    /* the same key in both tabs: the last tab's; the first tab's later save of another key keeps it */
+    {
+        reset();
+        const A = tab().load(), B = tab().load();
+        A.S.fpsLimit = 60; A.save();
+        B.S.fpsLimit = 90; B.save();
+        const last = got('ogarioSettings').fpsLimit === 90;
+        A.S.showMass = !D.showMass; A.save();
+        const s = got('ogarioSettings');
+        A.T[tCol] = '#123456'; A.saveTheme(); B.T[tCol] = '#654321'; B.saveTheme();
+        A.T[t1] = !T0[t1]; A.saveTheme();
+        const th = got('ogarioThemeSettings');
+        delete A.t.hotkeys.SPACE; A.t.hotkeys.R = 'hk-split'; A.saveHk();
+        delete B.t.hotkeys.W; B.t.hotkeys.R = 'hk-feed'; B.saveHk();
+        A.t.hotkeys['spec-freeSpectate'] = 'V'; A.saveHk();
+        const h = got('ogarioHotkeys');
+        r.sameKey = {
+            settings: last && s.fpsLimit === 90 && s.showMass === !D.showMass,
+            theme: !!tCol && th[tCol] === '#654321' && th[t1] === !T0[t1],
+            hotkeys: sameMap(h, { ENTER: 'hk-chatMessage', N: 'hk-new', 'spec-freeSpectate': 'V', R: 'hk-feed', 'spec-messageKey': 'ENTER' })
+        };
+    }
+    /* a refused read or write at each step: the store keeps its text exactly (no part of an object); the next
+     * save writes this tab's changes and keeps the other tab's */
+    {
+        reset();
+        const A = tab().load(), B = tab().load();
+        B.S.showGrid = !D.showGrid; B.save();
+        B.T[t2] = !T0[t2]; B.saveTheme();
+        delete B.t.hotkeys.W; B.t.hotkeys.F = 'hk-feed'; B.saveHk();
+        const before = ['ogarioSettings', 'ogarioThemeSettings', 'ogarioHotkeys'].map((k) => mem.get(k)).join('\n');
+        const same = () => ['ogarioSettings', 'ogarioThemeSettings', 'ogarioHotkeys'].map((k) => mem.get(k)).join('\n') === before;
+        A.S.showMass = !D.showMass; A.T[t1] = !T0[t1]; delete A.t.hotkeys.SPACE; A.t.hotkeys.E = 'hk-split';
+        failSet = true; A.save(); const thW = A.saveTheme(), hkW = A.saveHk(); failSet = false;
+        const writeKept = same() && !thW && !hkW;
+        /* B refused too */
+        B.S.macroFeeding = 5; failSet = true; B.save(); failSet = false;
+        const bKept = same();
+        const hkOk = A.saveHk(), h = got('ogarioHotkeys');
+        /* a refused read: nothing written (the hotkeys pause until a reload, as after a refused load) */
+        const before2 = ['ogarioSettings', 'ogarioThemeSettings', 'ogarioHotkeys'].map((k) => mem.get(k)).join('\n');
+        A.t.hotkeys.J = 'hk-new';
+        failGet = true; A.save(); const thR = A.saveTheme(), hkR = A.saveHk(); failGet = false;
+        const readKept = ['ogarioSettings', 'ogarioThemeSettings', 'ogarioHotkeys'].map((k) => mem.get(k)).join('\n') === before2 && !thR && !hkR && !A.saveHk();
+        A.save(); B.save();
+        const thOk = A.saveTheme();
+        const s = got('ogarioSettings'), th = got('ogarioThemeSettings');
+        r.refused = {
+            readKept, writeKept, bKept,
+            settings: s.showMass === !D.showMass && s.showGrid === !D.showGrid && s.macroFeeding === 5 && Object.keys(s).length === Object.keys(D).length,
+            theme: thOk && th[t1] === !T0[t1] && th[t2] === !T0[t2] && Object.keys(th).length === Object.keys(T0).length,
+            hotkeys: hkOk && h.E === 'hk-split' && h.F === 'hk-feed' && !('SPACE' in h) && !('W' in h)
+        };
+    }
+    /* stores of mixed versions: an older version's whole-object save (it lacks a newer key and binds no newer
+     * command), then this one: the older save's changes stay, and so do this tab's values of what it lacks */
+    {
+        reset();
+        const A = tab().load();
+        A.S.hudBlur = 3; A.save();
+        const older = JSON.parse(J(D)) as Bag;
+        delete older.hudBlur; older.showGrid = !D.showGrid;
+        mem.set('ogarioSettings', J(older));
+        A.S.showMass = !D.showMass; A.save();
+        const s = got('ogarioSettings');
+        mem.set('ogarioHotkeys', J({ SPACE: 'hk-split', G: 'hk-feed', ENTER: 'hk-chatMessage', 'spec-messageKey': 'ENTER' }));
+        mem.set('ogarioHotkeysKnown', J(['hk-split', 'hk-feed', 'hk-chatMessage']));
+        delete A.t.hotkeys.SPACE; A.t.hotkeys.H = 'hk-split'; A.saveHk();
+        const h = got('ogarioHotkeys');
+        r.mixedVersions = {
+            settings: s.showGrid === !D.showGrid && s.hudBlur === 3 && s.showMass === !D.showMass,
+            hotkeys: h.G === 'hk-feed' && h.H === 'hk-split' && h.N === 'hk-new' && !('W' in h) && !('SPACE' in h)
+        };
+    }
+    /* a Restore in another tab (its stored copy removed) stays: this tab writes only what it changes after it */
+    {
+        reset();
+        const A = tab().load();
+        mem.delete('ogarioSettings'); mem.delete('ogarioThemeSettings');
+        A.S.showGrid = !D.showGrid; A.save();
+        A.S.showMass = !D.showMass; A.save();
+        A.T[t1] = !T0[t1]; A.saveTheme();
+        const C = tab().load();
+        r.restoreElsewhere = {
+            settings: J(got('ogarioSettings')) === J({ showMass: !D.showMass, showGrid: !D.showGrid }) && C.S.fpsLimit === D.fpsLimit && C.S.showGrid === !D.showGrid,
+            theme: J(got('ogarioThemeSettings')) === J({ [t1]: !T0[t1] })
+        };
+    }
+    /* one tab: the same bytes as the whole-object save (JSON.stringify of its values, in their order) */
+    {
+        reset();
+        const A = tab().load();
+        let same = true;
+        for (const [k, v] of [['showMass', !D.showMass], ['fpsLimit', 60], ['showMass', D.showMass]] as [string, unknown][]) {
+            A.S[k] = v; A.save(); same = same && mem.get('ogarioSettings') === J(A.S);
+        }
+        A.T[t1] = !T0[t1]; A.saveTheme(); same = same && mem.get('ogarioThemeSettings') === J(A.T);
+        delete A.t.hotkeys.SPACE; A.t.hotkeys.E = 'hk-split'; A.saveHk(); same = same && mem.get('ogarioHotkeys') === J(A.t.hotkeys);
+        r.oneTab = { same };
+    }
+    check('#212 two tabs: settings, theme and hotkeys changed in two tabs both stay, the same key is the last tab\'s, a refused read or write at any step loses nothing and writes no part, an older version\'s whole save then this one keeps both, a Restore elsewhere stays, one tab writes the same bytes',
+        Object.keys(r).every((k) => Object.values(r[k]).every(Boolean)), J(r));
+}
+
 /* S10 #212: the persistence catalogue (developers/audit/storage.json) names every key, key family and
  * IndexedDB database the first-party sources use, with its one owner and its export / sync / sensitive
  * policy. A storage call whose key is a literal (or a key constant of its file) must name a listed key
