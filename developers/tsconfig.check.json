@@ -476,6 +476,7 @@
     "../LMexpress/challenges/sdk/candidates/01-05-r1/day.ts",
     "../LMexpress/challenges/sdk/candidates/01-05-r1/preview.ts",
     "../LMexpress/challenges/sdk/candidates/01-22-r1/day.ts",
+    "../LMexpress/challenges/sdk/candidates/01-12-r2/day.ts",
     "../LMexpress/challenges/sdk/adapters/legend-mod/legend-mod-adapter.ts"
   ]
 }

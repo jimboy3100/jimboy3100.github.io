@@ -1,0 +1,166 @@
+# Daily Challenges inventory (#223)
+
+The one maintained inventory of the monthly Daily Challenge calendar: every category 01-01 to 01-31, where
+its work is, what it needs, what the owner still has to decide and how far it is from release. Keep it
+current in the same commit as any change to a day package, a candidate, the manifest or the SDK version.
+
+Snapshot: 2026-12-12, after merging master `eee346a922` into `challenges` `1861b54d59` (#223 phase 1).
+Calendar rules: the UTC date maps to the reusable category `01-DD` every month (README.md); 5 slots and 15
+trophy points a day; a published revision never changes in place; only `manifest.json` publishes.
+
+Legend for the table:
+
+- **Status**: `published` (in master's manifest, served), `staged` (complete package in `days/`, not in the
+  manifest), `candidate` (`sdk/candidates/`, never loaded by the live calendar), `none` (nothing exists).
+- **Negotiates**: what the Legend Mod adapter (version 6, contract 1.5.0) offers for the package's required
+  capabilities, by mode: `ffa`, `party` (opt-in Party-local descriptor), `teams`, `br`. `unknown X` means
+  the package requires a capability id that is not in the registry (it can never run until X lands).
+- **Tests**: the package's own test and its result on this snapshot (all run with `node <file>` from the
+  repository root), plus the shared suites that cover it.
+- **Art / text**: `banner/` is a complete banner page (index.html, style.css, banner.webp); `art` is
+  artwork only (svg, tex or webp, no page). Every description is English only; the other languages fall
+  back to English (the description texts are not in `developers/i18n`).
+
+## The 31 categories
+
+| Day | Intended theme | Source (path @ SHA or place) | Candidates, alternatives, rejected | Required capabilities / negotiates | Tests | Art / text | Status | Integration gaps | Owner decisions | Release |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 01 | First Legend | `days/01-01/r1` (published 2026-12-08) | origin: `candidates/january-01-03-portable/january-01-r1` (archive) | combat.accounting, combat.eats, merge.natural, rank.fresh r2, world.cells; ffa OK | trophy-sdk.js (D, K, J), live-trophies.js J: pass | banner/ + page hero; EN | published | official-capture certification of the adapter offers pending | none | released (keep r1 and its awards) |
+| 02 | Popsplit | `days/01-02/r1` (published 2026-12-08) | archive in portable candidates | combat.eats, interference, split.confirmed, virus.remote, world.mass; ffa OK | trophy-sdk.js D7/D17, live-trophies.js: pass | banner/; EN | published | double-split ambiguity documented (uncredited); certification pending | none | released |
+| 03 | Tricksplit | `sdk/candidates/01-03-r1` @ e0c50dbda5 (FFA alternative, RULES.md) | original cooperative rules (portable `january-03-r1`): rejected, needs party.ownership, split.lineage, jump.motion, event.time-bounds (unprovable) | combat.eats, consumption.own, interference, split.confirmed, world.cells; ffa OK | trophy-sdk.js january3Tests: pass | art only in portable archive `january-03-r1/banner/` (not in the candidate); EN | candidate | no banner in the package; not in `days/`; certification | D3: approve the FFA alternative (semantic change from cooperative) | blocked on owner |
+| 04 | Reverse tricksplit / Counterattack | `sdk/candidates/01-04-r1` @ b43de29cb3 | none | combat.eats, split.confirmed, observe.own-cells, observe.cell-deltas, observe.consumption, world.mass; ffa OK | `developers/tests/trophy-jan04.js`: pass | art (svg); EN | candidate | banner page; `days/` package; fragment continuity on captures to certify | none beyond publication | not released |
+| 05 | Solo against the world | `sdk/candidates/01-05-r1` @ e5c4c44b64 | none | combat.eats, consumption.own, observe.party, observe.units, rank.fresh, world.interval, world.mass; ffa OK | candidate tests.js 35: pass | banner/ + preview; EN | candidate | solo = one local unit and no known party (absence of collusion is unprovable, documented); certification | publication | not released |
+| 06 | Clan FFA (owner, #221) | `days/01-06/r1` Clan Warfare @ 2a23a351bd (master) | PRO GAMING moved to 01-22 (decision D2); #221 candidate `feature/january-06-clan-ffa` f0065d4a85: superseded by 2a23a351bd | observe.clan-ffa (1.4.0) + ownership; ffa OK | trophy-sdk.js JAN6 R1-R26, N1-N2, P1-P4, S1-S9; reconnect.js (command 16); relay Rust test: pass | banner/ (+embed); EN | staged | relay redeploy with Agile op 47 command 16 pending; `clanTrophyReports` menu control at publication; thresholds need real clan play | D1: calibrate thresholds, approve publication | blocked on relay deploy + owner |
+| 07 | Experimental | `sdk/candidates/01-07-r1` @ 3c742d2ea1 | none | consumption.own, observe.source, rank.fresh, world.interval, world.mass; ffa OK, but the day needs Experimental: the adapter offers no `agario.experimental` mode and the collector accepts `:ffa` only | candidate tests.js 57: pass | art (tex + webp); Temp-only preview screenshots `lm-jan07-art/preview-*.png` (not needed) | candidate | Experimental mode offer and collector eligibility missing; spiked cells (virus vs mothercell) are a display heuristic | none | not released |
+| 08 | Party Domination | `sdk/candidates/01-08-r2` @ 83dff5e2b7 (Party-local, personal contributions) | r1 (strict cooperation): unavailable, needs party.ownership / source.agario.party | r2: source.agario.party-local (1.5.0), observe.input/party/source/units, consumption.own, rank.fresh, world.*; party OK | r1 40, r2 21: pass; live-trophies.js P8: pass | art (svg) + preview; EN | candidate | relay claims are context only (documented); certification in official Party | D4: approve r2 (personal contributions in Party context) | not released |
+| 09 | Teams / Battle Royale | `sdk/candidates/01-09-r1` @ dfc900654a | none | observe.mode-competition (1.5.0); teams OK, br OK | tests.js 27, competition-evidence-tests.js 36, integration-tests.js: pass | art (svg) + preview; EN | candidate | official Teams and BR captures (colour matching, opcode order, population bound) | none | not released |
+| 10 | Expanding Land (owner) | none for Expanding Land | `sdk/candidates/01-10-r1` Five-Minute Gauntlet @ 59f65c1e82 (FFA): alternative, not the intended theme | Gauntlet: combat.eats, consumption.own, observe.party/units, rank.fresh, split.confirmed, world.*; ffa OK. Expanding Land: no source capability exists | Gauntlet tests.js 48: pass | Gauntlet art (svg); EN | candidate (alternative only) | Expanding Land source capability and collector (LegendWorld protocol, read-only compatible; must not touch EL daily rewards) | D5: Expanding Land on Day 10; Gauntlet merged into Day 21 or retired | blocked |
+| 11 | Full Map + Legend Voice | `sdk/candidates/01-11-r1` @ 4d99b78d14 (remote guidance) | r2 local (measurable personal) in `jan11-candidate` worktree, staged only: preserved as `recovery/223/jan11-strategy-local` 59ac534f44 | r1: unknown observe.strategy-* (never runnable); r2: observe.strategy-local (proposed, not registered) | r1 27, source probe 31: pass | art (svg); EN | candidate | r2 + strategy-local + strategy source must land through the SDK owner (contract 1.7.0, family bit 11, see reconciliation) | D6: approve r2 (r1 cannot be proven: speech causation, remote identity) | blocked |
+| 12 | Two-player Multibox | `sdk/candidates/01-12-r1` @ d51e58dea7; `sdk/candidates/01-12-r2` recovered by #223 from `lm-day12-final-20261212` (uncommitted) | r1: requires observe.* revision 2 that nobody offers (captures/transfers of units unprovable) | r2: observe.input/party/units, world.interval/mass; ffa OK | r1 45, r2 54: pass | r2 banner/; EN | candidate | r2's collector correction (unit mass from committed own-cell radii) not taken: it competes with January 13's committed stale-unit fix in the same loop; reconcile once (recovery/223/jan12-r2 dc90f1ee9a) | D7: approve r2 objectives | not released |
+| 13 | Multibox up to six | `sdk/candidates/01-13-r1` @ 1861b54d59 | publication move in `lm-january13-candidate` (uncommitted, manifest + days/01-13/r1 + banner): `recovery/223/jan13-publication` 8ad5da4b0e | observe.input/party/units, world.interval/mass; ffa OK | tests.js 53: pass | banner/ only in the recovery snapshot; EN | candidate | banner into the package; units collector reconciliation (see 12) | D8: publication | not released |
+| 14 | Dying Light | `sdk/candidates/01-14-r1` @ 209cd96cec | evidence integration on local branch `jan14-integration-safety` 070af0f0c1 (observe.dyinglight, "1.4.0", bit 9) and `jan14-local-safety-429fc23a`: preserved as `recovery/223/jan14-*` | unknown theme.dyinglight.cycle (candidate); proposed observe.dyinglight | tests.js 38: pass | none; EN | candidate | observe.dyinglight must land as 1.6.0 with family bit 10; candidate must require it instead of theme.dyinglight.cycle | D9: accept "local scenery cycle" semantics (not a server game mode) | blocked |
+| 15 | Pure Skill / no helpers | `sdk/candidates/01-15-r1` @ b88c3e05c7 | assistance evidence in `lm-january15-candidate` (uncommitted: SDK, adapter, settings writers, gamepad, mobile): `recovery/223/jan15-assistance` 37a943d41a | unknown assistance.none (proposed "since 1.3.0": must be 1.8.0) | tests.js 24: pass | none; EN | candidate | assistance.none capability, view, collector and every helper writer audit | D10: helper list and "setting vs active effect" semantics | blocked |
+| 16 | Virus Warfare | `sdk/candidates/01-16-r1` @ 896a1b7dd5 | Master Your Mod `sdk/candidates/01-16-customization-r1` @ bfb960bd7d (alternate, needs unregistered presentation.configuration); publication staged in `jan16-virus-warfare` worktree and older main-checkout stash@{1}: `recovery/223/jan16-publication` 74096ff738 | Virus Warfare: combat.eats, consumption.own, merge.natural, observe.*, split.confirmed, virus.remote, world.*; ffa OK | tests.js 96, preview-tests.js: pass; Master Your Mod 41: pass | Virus Warfare art (webp + py); EN | candidate | banner page; publication only after certification | D11: Virus Warfare stays 16, Master Your Mod not a daily; D8: publication | not released |
+| 17 | Survival | `sdk/candidates/01-17-r1` @ 511b05b10b (Art of Survival) | r2 "Art of the Comeback" @ a858792460 (local commit aeee1b0613 in `day17-comeback-r2`: older, superseded; `recovery/223/jan17-r2-local`) | r1/r2: combat.eats, consumption.own, observe.*, rank.fresh, world.*; ffa OK | r1 44, r2 37: pass | none; EN | candidate | r2 changes the theme to comeback (overlaps Day 18 candidate and Day 26) | D12: Day 17 = r1 Survival; r2 ideas to Day 26 | not released |
+| 18 | The Art of Recombination | none for Recombination | `sdk/candidates/01-18-r1` "The Art of the Comeback" @ 1f47a3381c: wrong theme for 18, overlaps 17 r2 and 26 | comeback candidate: ffa OK | tests.js 78, preview-tests.js: pass | comeback art (svg); EN | candidate (off-theme) | Recombination package to write (merge.natural, world.cells) | D12: comeback candidate becomes Day 26 input | none |
+| 19 | Mass Economy | none | none | to design (issue #223 section 2) | - | - | none | package | none | none |
+| 20 | Territorial Control | none | none | needs canonical world position of own cells and map border (no capability offers positions; new capability via SDK owner) | - | - | none | position capability | none | none |
+| 21 | Against the Clock | none | Five-Minute Gauntlet (01-10-r1) overlaps | to design | - | - | none | package | D5 | none |
+| 22 | The Art of Precision | `sdk/candidates/01-22-r1` PRO GAMING (moved from 01-06 by #223; package of c497f614d9) | issue's Art of Precision draft (not written) | PRO GAMING: combat.eats, consumption.own, interference, merge.natural, rank.fresh, split.confirmed, world.*; ffa OK | tests.js 46: pass; trophy-sdk.js K4b | banner/; EN | candidate | decide PRO GAMING vs Precision; ratio objectives need pre-eat eater mass (combat.eats has it) | D2 | not released |
+| 23 | Mobile Legends | none | none | needs input-source evidence (touch vs keyboard/mouse/gamepad): new capability via SDK owner | - | - | none | input-source capability, accessibility equivalent | D13: desktop equivalent | none |
+| 24 | The Giant Killer | none | none | to design (exact-cell watch list on observe.cell-deltas) | - | - | none | package | none | none |
+| 25 | The Minimalist | none | none | to design (world.cells) | - | - | none | package | none | none |
+| 26 | The Comeback King | none | 17 r2 and 18 r1 comeback candidates are the natural input | to design (rank.fresh r2 outside marker) | - | - | none | package | D12 | none |
+| 27 | The Art of Defense | none | none | needs nearby threat geometry (positions): via SDK owner | - | - | none | position capability | none | none |
+| 28 | The Perfect Game | none | none | to design (combat.accounting) | - | - | none | package | none | none |
+| 29 | The Marathon | none | none | needs credited active time across lives (world.interval) | - | - | none | package | none | none |
+| 30 | The Ultimate Predator | none | none | to design (combat.eats, combat.accounting) | - | - | none | package | none | none |
+| 31 | The Legend of Legends | none | none | to design (capstone) | - | - | none | package | none | none |
+
+Summary: 2 published, 1 staged, 18 days with at least one candidate (3-5, 7-18, 22), 12 days with nothing
+(19-21, 23-31; 10 and 18 have only off-theme candidates). Every existing package and test passes on this
+snapshot; none of 3-31 is certified on official captures.
+
+## Where each artefact was found (2026-12-12)
+
+| Place | What | State | Disposition |
+| --- | --- | --- | --- |
+| `origin/master` eee346a922 | Clan Warfare 01-06 r1, observe.clan-ffa 1.4.0, clan source, relay command 16 | committed | merged into `challenges` (f52c208f52) |
+| `origin/challenges` 1861b54d59 | candidates 01-03 to 01-18, PRO GAMING in days/01-06 + manifest, monthly cadence, mode-competition and party-local as "1.4.0" | committed | merged; SDK renumbered to 1.5.0; PRO GAMING to 01-22 |
+| `feature/january-06-clan-ffa` f0065d4a85 (worktree `january-06-clan-ffa`) | first Clan Warfare candidate | local only | superseded by master 2a23a351bd (same work, finished) |
+| `jan14-integration-safety` 070af0f0c1, `jan14-local-safety-429fc23a` 429fc23a2c | Day 14 observe.dyinglight evidence ("1.4.0", bit 9), first 01-14 candidate | local branches | preserved as `recovery/223/jan14-integration-safety`, `recovery/223/jan14-local-safety` |
+| worktree `jan11-candidate` (staged) | 01-11-r2, observe.strategy-local ("1.4.0", bit 9), strategy source | local only | `recovery/223/jan11-strategy-local` 59ac534f44 |
+| `C:\Github_repos\lm-january15-candidate` (uncommitted) | assistance.none ("since 1.3.0"), Day 15 changes, helper writers | local only | `recovery/223/jan15-assistance` 37a943d41a |
+| `C:\Github_repos\lm-day12-final-20261212` (uncommitted) | 01-12-r2 candidate + units collector correction | local only | candidate recovered into `sdk/candidates/01-12-r2`; whole snapshot `recovery/223/jan12-r2` dc90f1ee9a |
+| `C:\Github_repos\lm-january13-candidate` (uncommitted) | Day 13 publication (days/01-13/r1, banner, manifest) | local only | `recovery/223/jan13-publication` 8ad5da4b0e (publication waits for the owner) |
+| worktree `jan16-virus-warfare` (staged) | Day 16 publication (days/01-16/r1, banner, manifest) | local only | `recovery/223/jan16-publication` 74096ff738 (publication waits for the owner) |
+| worktree `day17-comeback-r2` aeee1b0613 | 01-17-r2 first version | local commit | superseded by a858792460; `recovery/223/jan17-r2-local` |
+| worktree `jan05-solo-verify` (staged) | Day 5 banner and build registration | local only | identical to committed e5c4c44b64 (no recovery needed) |
+| worktrees `agent2-jan03`, `agent4-jan04`, `jan05-solo-integration`, `jan06-pro-gaming`, `jan14-dying-light`, `january-10`, `monthly-challenge-cycle`, `lm-january07-candidate` | clean checkouts of challenges commits | committed | nothing to recover (`monthly-challenge-cycle` holds an untracked test log only) |
+| `open-issues`, `lm-211-independent-review`, `lm-214-review-8a9c98f` | no challenge work | - | - |
+| main checkout stash@{0}, stash@{2} | Day 6 PRO GAMING release | stash | byte-identical to c497f614d9 (superseded) |
+| main checkout stash@{1} | older Day 16 publication | stash | older than the jan16 worktree copy (superseded) |
+| `%TEMP%\lm-jan06-compiled`, `lm-day17-*` | compiled day.js and trophy-core.js | Temp | intermediate builds (jan06 equals 4dc852786b; day17 older than a858792460) |
+| `%TEMP%\lm-jan07-art` | banner-art.tex/png, preview-desktop.png, preview-mobile.png | Temp | tex equals the committed one; the PNGs are a raster source and screenshots (Temp only, not needed: banner-art.webp is committed) |
+| `%TEMP%\lm-day8-review-*` | clone at c9572fb + Day 8 scripts and logs | Temp | same January 8 content as 83dff5e2b7 |
+| `%TEMP%\lm-jan09-review` | clone mid-rebase of the Day 9 integration | Temp | sources equal dfc900654a; its README is older |
+| `%TEMP%\*.cjs, *.py` (day12-final-push, day15-sdk-patch, jan11-*, jan13-*, jan16-*) and `*-sdk-global.d.ts`, `*.log` | the tabs' edit scripts, declaration copies and test logs | Temp | read as data only, not run; their results are in the worktrees above |
+| `C:\Github_repos\garbadge\Legend Mod` | handoff notes | - | no challenge content |
+
+The `recovery/223/*` branches are local refs of the main repository (the shared object store), not pushed.
+
+## SDK version reconciliation
+
+On 2026-12-12 five proposals each claimed contract 1.4.0, and three of them family bit 9:
+
+| Proposal | Where | Claimed | Reconciled |
+| --- | --- | --- | --- |
+| observe.clan-ffa (Day 6, #221) | master 2a23a351bd | 1.4.0, bit 9 | **1.4.0, bit 9** (first on master; adapter 5) |
+| observe.mode-competition (Day 9) | challenges | 1.4.0, view `competition` | **1.5.0**, no family bit; refused below minor 5 |
+| source.agario.party-local (Day 8 r2) | challenges | 1.4.0 | **1.5.0** (eligibility; opt-in descriptor `6-party-local`) |
+| observe.dyinglight (Day 14) | local branch `jan14-integration-safety` | 1.4.0, bit 9 | reserved **1.6.0, bit 10** |
+| observe.strategy-local (Day 11 r2) | jan11 worktree (staged) | 1.4.0, bit 9 | reserved **1.7.0, bit 11** |
+| assistance.none (Day 15) | lm-january15-candidate (uncommitted) | "since 1.3.0", view `assistance` | reserved **1.8.0**, new view, no family bit |
+| presentation.configuration (Master Your Mod) | candidate only | unregistered | only if the owner keeps Master Your Mod: next free minor |
+
+Contract now: 1.5.0, adapter version 6 (`supportedMinor` 5). Nothing existing moved: capability ids,
+revisions, family bits 0-9, messages and checkpoint schemas are unchanged, so every 1.0-1.4 adapter, day,
+checkpoint and award stays valid. The reserved minors are assigned in landing order by the SDK owner
+(batch B1); a proposal that lands out of order takes the next free minor and bit, never a used one.
+`sdk/spec/versioning.md` ("The 1.x version line") and `sdk/spec/CHANGELOG.md` record it;
+`developers/tests/trophy-sdk.js` S2b checks it.
+
+## Decision log
+
+| # | Date | Finding | Days | Decision | Evidence / tests | Affects released? |
+| --- | --- | --- | --- | --- | --- | --- |
+| L1 | 2026-12-12 | Three committed "1.4.0" contracts (clan-ffa on master; mode-competition and party-local on challenges) and two local ones, three on bit 9 | 6, 8, 9, 11, 14, 15 | one additive line: 1.4.0 clan-ffa, 1.5.0 the two challenges additions, 1.6-1.8 reserved (above) | trophy-sdk.js S2b, A1, D12, JAN6 N1 | no (no published day uses them) |
+| L2 | 2026-12-12 | Clan Warfare (#221, owner requested) and PRO GAMING both at `days/01-06/r1` | 6, 22 | Clan Warfare keeps 01-06 r1 (staged, unpublished); PRO GAMING moves to the unpublished candidate `sdk/candidates/01-22-r1` (rules and checkpoint unchanged, date and class renamed, banner kept) until the owner accepts the date | trophy-sdk.js K4b; 01-22-r1/tests.js 46 | no: PRO GAMING was in the challenges manifest only, never served by GitHub Pages, so no player award exists |
+| L3 | 2026-12-12 | The challenges manifest published 01-06 without owner acceptance of the slot | 6 | manifest lists 01-01 and 01-02 only, as master | live-trophies.js S5, S6, J (12-02 replaces 12-06) | no |
+| L4 | 2026-12-12 | `live.ts` award: master caps stage ids at 64, challenges records the actual UTC date of a monthly category | all | both kept | live-trophies.js | no (same keys for January) |
+| L5 | 2026-12-12 | Day 12 r2 existed only uncommitted; its collector correction competes with Day 13's committed stale-unit check | 12, 13 | candidate recovered; collector change left to the units-family owner (B1) to reconcile once | 01-12-r2/tests.js 54 | no |
+| L6 | 2026-12-12 | Day 18 candidate is "The Art of the Comeback", the issue's Day 18 is Recombination, and Day 17 r2 and Day 26 are comebacks too | 17, 18, 26 | not republished; proposed D12 | - | no |
+| L7 | 2026-12-12 | Day 7 negotiates on `agario.ffa` though it is an Experimental day; the adapter has no Experimental mode | 7 | must gain an Experimental mode offer before publication (B1) | neg check in this inventory | no |
+
+## Owner decisions needed
+
+| # | Question | Options | Recommendation |
+| --- | --- | --- | --- |
+| D1 | Clan Warfare publication | (a) redeploy the relay (command 16), calibrate in real clan play, publish; (b) keep staged | (a) |
+| D2 | PRO GAMING date | (a) PRO GAMING becomes Day 22 and absorbs only the distinct Art of Precision ideas (ratio captures); (b) write the issue's Art of Precision for 22 and retire PRO GAMING; (c) another free date | (a): it is finished, tested and has art; Precision overlaps it |
+| D3 | Day 3 rules | (a) publish the measurable FFA alternative (RULES.md); (b) keep the unprovable cooperative original (never runnable) | (a) |
+| D4 | Day 8 | (a) r2, personal contributions in Party context; (b) r1 strict cooperation (never runnable) | (a) |
+| D5 | Day 10 | (a) Expanding Land as intended (new source capability over the LegendWorld protocol, backward compatible, no change to EL daily rewards); Gauntlet folded into Day 21; (b) Gauntlet on 10 | (a) |
+| D6 | Day 11 | (a) r2 measurable personal performance with Full Map coverage and outgoing voice activity (strategy-local); (b) r1 (unprovable) | (a) |
+| D7 | Day 12 | (a) r2 focus/command objectives; (b) r1 (needs evidence nobody offers) | (a) |
+| D8 | Days 13 and 16 publication staged by the other session | (a) publish after certification and this review; (b) now | (a) |
+| D9 | Day 14 | (a) local scenery cycle evidence (observe.dyinglight), labelled as local, not a server mode; (b) drop Dying Light | (a) |
+| D10 | Day 15 | (a) assistance.none over an audited helper list, an active effect counts, a setting alone does not; (b) settings snapshot only | (a) |
+| D11 | Master Your Mod | (a) not a daily trophy (no gameplay skill); (b) give it a date | (a) |
+| D12 | Days 17, 18, 26 | (a) 17 = Survival r1; 18 = Recombination (new); the comeback candidates (17 r2, 18 r1) become Day 26 input; (b) keep comeback on 17 or 18 | (a) |
+| D13 | Day 23 | (a) touch day with an equivalent manual-control path for desktop; (b) mobile only | (a) |
+| D14 | Legacy profile badges | (a) read-only legacy section in the new Daily Challenges profile entry; (b) hide | (a) |
+| D15 | Certification | real official captures for every mode (FFA, Experimental, Party, Teams/BR, Expanding Land, mobile, Full Map/voice, Multibox) need the owner's gameplay sessions | schedule per batch |
+| D16 | Recovery refs | push `recovery/223/*` to origin as archive branches | yes, once reviewed |
+
+## Batches (phase 2)
+
+One writer per shared owner. Packages (`days/`, `sdk/candidates/`) are independent; the SDK, the collector,
+the manifest and the shared test harness are not.
+
+- **B1 SDK and collector owner (serial, one agent).** Files: `sdk/src/core/trophy-core.ts`,
+  `sdk/spec/*`, `sdk/adapters/legend-mod/*`, `core/live-game.ts`, `core/clan-ffa.ts`, `developers/tests/trophy-sdk.ts`.
+  Lands 1.6.0 observe.dyinglight, 1.7.0 observe.strategy-local, 1.8.0 assistance.none from the recovery
+  branches; an `agario.experimental` mode offer; the Expanding Land source; the units-family reconciliation
+  (Day 12 r2 vs Day 13); world-position and input-source capabilities if B4/B5 need them; conformance cases.
+- **B2 days 3-9 certification.** Packages 01-03 to 01-09 (not 01-06's SDK parts): banners into `banner/`,
+  `days/` packages, candidate tests, certification notes. Requests capability changes from B1.
+- **B3 days 10-17.** Packages 01-10 to 01-17 after D5-D12; switches 11, 14, 15 to their B1 capabilities.
+- **B4 days 18-24** and **B5 days 25-31.** New packages through `DailyTrophies.authoring.defineGroupedDay`,
+  existing capabilities first, with tests.js and description.json; Day 22 per D2.
+- **B6 profile and notifications.** `engine/core/stats/history-badges.ts`, `engine/core/account/user-info.ts`,
+  `modules/profile/`, `modules/notifications.ts`, the `awarded()` path of `core/live-game.ts` (coordinate with
+  B1), reading `lmLiveTrophies` stores `days` and `awards` only.
+- **B7 balancing audit.** The 155-slot matrix and threshold changes, as decisions in this file.
+- **Core integration (this owner).** `manifest.json`, `INVENTORY.md`, registrations, merges with master and the
+  PR.
