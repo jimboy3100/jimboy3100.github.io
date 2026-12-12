@@ -6017,6 +6017,11 @@ function skinBudgetChecks(check) {
         else
             win.navigator.deviceMemory = o.gb;
         win.LM_IS_MOBILE = !!o.mobile;
+        /* early: the boot's touch-only test (runtime-globals.js isMobile), before LMmobile.js ran */
+        if (o.early)
+            win.isMobile = true;
+        else
+            delete win.isMobile;
         app.depth = o.depth || 512;
         caps.tex = o.tex || 16384;
         caps.layers = o.layers || 2048;
@@ -6035,6 +6040,7 @@ function skinBudgetChecks(check) {
         ['desktop that does not tell its memory', {}, 512, 128, 10, 178956800],
         ['4 GB', { gb: 4 }, 512, 64, 10, 89478400],
         ['phone that does not tell its memory', { mobile: true }, 512, 64, 10, 89478400],
+        ['#214 phone that does not tell its memory, arrays made before LMmobile.js set LM_IS_MOBILE', { early: true }, 512, 64, 10, 89478400],
         ['2 GB phone', { gb: 2, mobile: true }, 256, 128, 9, 44739072],
         ['1 GB', { gb: 1 }, 256, 64, 9, 22369536],
         ['0.5 GB', { gb: 0.5 }, 256, 64, 9, 22369536],
@@ -6139,6 +6145,84 @@ function skinBudgetChecks(check) {
     app.depth = 128;
     const stale3 = R._lmSkinPlanStale();
     check('skin array budget, 4 GB, Graphics high -> medium: the array is stale once, made again at 256 px x 128 layers (the old 512 x 64 destroyed); medium -> low stale again', !stale0 && stale1 && !!old && old.destroyed && old.w === 512 && old.n === 64 && !!med && med.w === 256 && med.n === 128 && !stale2 && stale3, [stale0, stale1, stale2, stale3].join() + (med ? ' ' + med.w + ' px x ' + med.n : ' no array'));
+    /* #214: a phone that does not tell its memory, the arrays made while neither flag was set yet:
+     * LM_IS_MOBILE set later (LMmobile.js) makes them stale once, Graphics quality unchanged; they
+     * are made again at the phone size, and are not stale after */
+    const lateDesk = build({});
+    const lateStale0 = R._lmSkinPlanStale();
+    win.LM_IS_MOBILE = true;
+    const lateStale1 = R._lmSkinPlanStale();
+    R._lmGlSkinRelease();
+    const n2 = allocs.length;
+    R._lmPixiSkinsMake();
+    const latePhone = allocs.length === n2 + 1 ? allocs[n2] : undefined;
+    const lateStale2 = R._lmSkinPlanStale();
+    check('#214 skin array budget, LM_IS_MOBILE set after the arrays were made (memory not told, Graphics unchanged): stale once, made again at 512 px x 64 layers, then kept', !!lateDesk && lateDesk.w === 512 && lateDesk.n === 128 && !lateStale0 && lateStale1 && lateDesk.destroyed && !!latePhone && latePhone.w === 512 && latePhone.n === 64 && !lateStale2, [lateStale0, lateStale1, lateStale2].join() + (latePhone ? ' ' + latePhone.w + ' px x ' + latePhone.n : ' no array'));
+    /* #214: the read-back check of the first skins of an array (_lmSkinVerify). texels: what the
+     * GPU "holds" per mip level; a picture is a canvas stub of one colour */
+    const pic = (a) => ({ getContext: () => ({ getImageData: (_x, _y, w, h) => {
+                const d = new Uint8ClampedArray(w * h * 4);
+                for (let i = 0; i < d.length; i += 4) {
+                    d[i] = 200;
+                    d[i + 1] = 40;
+                    d[i + 2] = 90;
+                    d[i + 3] = a;
+                }
+                return { data: d };
+            } }) });
+    const fill = (n, rgba) => { const d = new Uint8Array(n * n * 4); for (let i = 0; i < d.length; i++)
+        d[i] = rgba[i % 4]; return d; };
+    let texels = () => null;
+    let reads = 0, noMips = 0;
+    R._lmRawGlLayerTexels = (_gl, _arr, level, _z, _x, _y, n) => { reads++; const t = texels(level); return t && t.length === n * n * 4 ? t : t ? fill(n, Array.from(t.slice(0, 4))) : null; };
+    R._lmRawGlArrayNoMips = () => { noMips++; };
+    const good = [200, 40, 90, 255], blank = [0, 0, 0, 0];
+    /* a transparent centre says nothing: nothing read back, the skin published */
+    build({ gb: 8 });
+    texels = () => fill(2, blank);
+    reads = 0;
+    const tLayer = R.uploadSkinTexture('t0', pic(0));
+    check('#214 skin read-back: a picture without an opaque centre is not compared (nothing read back) and is published', tLayer >= 0 && reads === 0 && R.glSkinMap['t0'] === tLayer && !!R.glSkinArray && !R.glSkinArray._lmSeen, 'layer ' + tLayer + ', reads ' + reads);
+    /* base level right, mip level 3 empty: the array is sampled without mip levels, the skin published */
+    texels = (l) => fill(2, l === 0 ? good : blank);
+    reads = 0;
+    noMips = 0;
+    const mLayer = R.uploadSkinTexture('t1', pic(255));
+    const mArr = R.glSkinArray;
+    check('#214 skin read-back: empty mip levels turn the array\'s mip levels off (base level only), the skin is published, the check is not asked again', mLayer >= 0 && reads === 2 && noMips === 1 && !!mArr && mArr._lmMipOk === false && !!mArr._lmSeen && R.glSkinMap['t1'] === mLayer &&
+        R.uploadSkinTexture('t2', pic(255)) >= 0 && reads === 2, 'layer ' + mLayer + ', reads ' + reads + ', noMips ' + noMips);
+    /* the GPU skin put leaves the layer empty, the upload from the canvas fills it: the put is turned off for the array */
+    build({ gb: 8 });
+    const pArr = R.glSkinArray;
+    let puts = 0;
+    const realPut = R._lmRawGlLayerPut;
+    R._lmRawGlLayerPut = (g, dst, z, size, src) => { puts++; realPut(g, dst, z, size, src); };
+    texels = () => fill(2, puts ? good : blank);
+    const pOk = R._lmSkinVerify(gl, pArr, 0, pic(255), true);
+    R._lmRawGlLayerPut = realPut;
+    check('#214 skin read-back: a layer the GPU skin put left empty is uploaded again from its canvas, the put turned off for the array (_lmPutOk false), the skin kept', pOk && puts === 1 && pArr._lmPutOk === false && !!R.glSkinArray, 'ok ' + pOk + ', puts ' + puts + ', putOk ' + pArr._lmPutOk);
+    /* the base level stays empty after the upload from the canvas too: the arrays go, none is made
+     * again in this context (Canvas2D draws the skins), a new context makes them again */
+    build({ gb: 8 });
+    const dead = R._lmSkinSrc && R._lmSkinSrc[0];
+    texels = () => fill(2, blank);
+    const warn = console.warn;
+    console.warn = () => undefined;
+    let dLayer = -2, n3 = 0, n4 = 0, again2;
+    try {
+        dLayer = R.uploadSkinTexture('t3', pic(255));
+        n3 = allocs.length;
+        R._lmPixiSkinsMake();
+        n4 = allocs.length;
+        R._lmGlGen++;
+        R._lmPixiSkinsMake();
+        again2 = allocs.length === n4 + 1 ? allocs[n4] : undefined;
+    }
+    finally {
+        console.warn = warn;
+    }
+    check('#214 skin read-back: a skin array that keeps no pictures is let go (nothing published, no array made again in this context), a new context makes one', dLayer === -1 && !!dead && dead.destroyed && R.glSkinMap['t3'] === undefined && n4 === n3 && R._lmSkinGpuNo === R._lmGlGen - 1 && !!again2 && !!R.glSkinArray, 'layer ' + dLayer + ', made again in the same context: ' + (n4 - n3) + ', after a new one: ' + !!again2);
+    texels = () => null;
 }
 function removedBodyChecks(check) {
     const NEW = rendererFactory(_lmReadSource('ogario/ogario.v4.js'));

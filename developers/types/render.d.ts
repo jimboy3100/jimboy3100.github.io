@@ -1367,7 +1367,10 @@ type LmSkinNode = LmMarkSource & {
 type LmSkinCanvas = HTMLCanvasElement & { _lmCtx?: CanvasRenderingContext2D | null };
 /* a skin texture array; _lmPutOk: its layers can be drawn into (_lmSkinGpuPut); _lmMipOk: its
  * mip levels can be made (_lmRawGlLayerMips; false: sampled from the base level only) */
-type LmSkinArray = WebGLTexture & { _lmPutOk?: boolean; _lmMipOk?: boolean };
+type LmSkinArray = WebGLTexture & { _lmPutOk?: boolean; _lmMipOk?: boolean;
+    /* #214 (_lmSkinVerify): the read-back check is done (_lmSeen), its base level showed a skin
+     * (_lmSeen0), skins asked so far (_lmSeenN, at most 8) */
+    _lmSeen?: boolean; _lmSeen0?: boolean; _lmSeenN?: number };
 /* one queued skin upload (_lmQueueSkinUpload) */
 interface LmVideoLayerState {
     gen: number; arr: LmSkinArray | null; url: string; layer: number;
@@ -1842,6 +1845,8 @@ interface DrawRender {
     _lmRawGlLayerMips(gl: WebGL2RenderingContext, arr: LmSkinArray, z: number, size: number, levels: number): boolean;
     /* tex sampled from its base level only (linear) */
     _lmRawGlArrayNoMips(gl: WebGL2RenderingContext, tex: WebGLTexture): void;
+    /* #214: n x n RGBA texels at (x, y) of a level of layer z, null when not readable */
+    _lmRawGlLayerTexels(gl: WebGL2RenderingContext, arr: WebGLTexture, level: number, z: number, x: number, y: number, n: number): Uint8Array | null;
     /* the read / draw framebuffer pair of the skin mip blits, of context gl in generation gen */
     _lmMipFb: { gl: WebGL2RenderingContext; gen: number; r: WebGLFramebuffer; d: WebGLFramebuffer } | null;
     /* the GPU skin put: src into layer z of arr through the put program g; false: not drawn */
@@ -2385,6 +2390,10 @@ interface DrawRender {
     _lmSkinPlanStale(): boolean;
     /* the skin canvas size the arrays were made for */
     _lmSkinPlanAt: number;
+    /* #214: a phone or tablet for the skin budget (LM_IS_MOBILE or the boot's isMobile), and the
+     * value the arrays were made for */
+    _lmSkinPlanMobile(): boolean;
+    _lmSkinPlanMob?: boolean;
     _lmGlSkinArrayMake(gl: WebGL2RenderingContext): void;
     _lmGlSkinRelease(): void;
     /* the local hour at now (Date.now()) */
@@ -2395,6 +2404,13 @@ interface DrawRender {
     _lmSkinGpuPut(src: LmSkinNode, layer: number, copy: boolean): boolean;
     /* the mip levels of a skin layer made again from its base level (after every write of it) */
     _lmSkinMips(layer: number): void;
+    /* #214: the first skins of arr read back once; false: the array keeps no pictures */
+    _lmSkinVerify(gl: WebGL2RenderingContext, arr: LmSkinArray, layer: number, src: LmSkinNode, viaPut: boolean): boolean;
+    _lmSkinSrcTexels(src: LmSkinNode, at: number, n: number): Uint8ClampedArray | null;
+    _lmSkinTexelsOpaque(px: ArrayLike<number>): boolean;
+    _lmSkinTexelsSame(got: ArrayLike<number>, want: ArrayLike<number>): boolean;
+    /* #214: the _lmGlGen whose skin array kept no pictures (no array is made again in it) */
+    _lmSkinGpuNo?: number;
     _lmSkinLayers(): LmSkinLayers;
     /* the layer the next upload may write, -1: none (peek: only whether there is one, no second array made) */
     _lmSkinLayerFree(peek?: boolean): number;

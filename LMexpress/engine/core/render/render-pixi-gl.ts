@@ -420,6 +420,29 @@
             }
             return ok;
         },
+        /* #214: the n x n texels at (x, y) of mip level `level` of layer z of the texture array arr
+         * (RGBA bytes), null when that level cannot be read (an incomplete framebuffer). One
+         * readPixels waits for the GPU: asked once per skin array (_lmSkinVerify), never per frame.
+         * No read framebuffer is bound after, as in _lmRawGlLayerMips (nothing else binds one). */
+        _lmRawGlLayerTexels(gl, arr, level, z, x, y, n) {
+            var fb = gl.createFramebuffer();
+            if (!fb) return null;
+            var out: Uint8Array | null = null;
+            try {
+                gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb);
+                gl.framebufferTextureLayer(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, arr, level, z);
+                if (gl.checkFramebufferStatus(gl.READ_FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) {
+                    var px = new Uint8Array(n * n * 4);
+                    gl.readPixels(x, y, n, n, gl.RGBA, gl.UNSIGNED_BYTE, px);
+                    out = px;
+                }
+            } finally {
+                try { gl.framebufferTextureLayer(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, null, 0, 0); } catch (e) { }
+                gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+                try { gl.deleteFramebuffer(fb); } catch (e) { }
+            }
+            return out;
+        },
         /* the skin array tex sampled from its base level only (linear, as before mip levels):
          * its mip levels cannot be made (_lmRawGlLayerMips) */
         _lmRawGlArrayNoMips(gl, tex) {

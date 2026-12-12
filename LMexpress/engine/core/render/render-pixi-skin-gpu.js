@@ -111,6 +111,11 @@
                 this._lmSkinLayerStore(layer, node, typeof sourceNode === 'string' ? [sourceNode] : []);
                 this._lmRawGlLayerPut(gl, dst, layer % (this.glSkinMaxLayers || 128), size, srcCanvas);
                 this._lmSkinMips(layer);
+                /* #214: read back once per array (_lmSkinVerify); no pictures kept: the arrays go */
+                if (!this._lmSkinVerify(gl, dst, layer, srcCanvas, false)) {
+                    this._lmGlSkinRelease();
+                    return -1;
+                }
                 /* a context lost or a skin array replaced meanwhile: nothing is published */
                 if (!this._lmSkinPutSame(gl, gen, base, dst, layer))
                     return -1;
@@ -303,9 +308,16 @@
                         /* job.sync: any other picture, uploaded from itself exactly as the synchronous path did */
                         window.lmCounters && window.lmCounters.inc('textureUploads');
                         /* cv is set: the scratch above with bmp, _lmSkinSized without */
-                        if (job.sync || !this._lmSkinGpuPut(/** @type {LmSkinNode} */ (cv), layer, !!bmp)) {
+                        var viaPut = !job.sync && this._lmSkinGpuPut(/** @type {LmSkinNode} */ (cv), layer, !!bmp);
+                        if (!viaPut) {
                             this._lmRawGlLayerPut(gl, dst, layer % (this.glSkinMaxLayers || 128), size, /** @type {LmSkinNode} */ (cv));
                             this._lmSkinMips(layer);
+                        }
+                        /* #214: the first skins of an array read back once; an array that keeps no
+                         * pictures is let go (Canvas2D draws the skins), nothing published */
+                        if (!this._lmSkinVerify(gl, dst, layer, /** @type {LmSkinNode} */ (cv), viaPut)) {
+                            this._lmGlSkinRelease();
+                            return;
                         }
                     }
                     catch (upErr) {
@@ -376,6 +388,13 @@
             }
             return d > 0 ? d : 512;
         },
+        /* a phone or tablet for the skin budget (#214): LMmobile's LM_IS_MOBILE, or the same
+         * touch-only test made at boot (isMobile, runtime-globals.js). LMmobile.js loads after the
+         * renderer may have made its arrays: with LM_IS_MOBILE alone a phone that does not tell its
+         * memory got the desktop arrays (512 px x 128 layers, ~171 MB instead of ~85 MB) */
+        _lmSkinPlanMobile() {
+            return !!window.LM_IS_MOBILE || window.isMobile === true;
+        },
         /* the size of the skin arrays on this device (lmSkinArrayBudget, app-helpers.js): the
          * device's memory, the Graphics quality and the GPU's limits of gl */
         _lmSkinArrayPlan(gl, depth) {
@@ -389,19 +408,21 @@
             catch (e) {
                 maxTex = maxLayers = 0;
             }
-            return lmSkinArrayBudget(nav ? Number(nav.deviceMemory) : NaN, !!window.LM_IS_MOBILE, depth, maxTex, maxLayers);
+            return lmSkinArrayBudget(nav ? Number(nav.deviceMemory) : NaN, this._lmSkinPlanMobile(), depth, maxTex, maxLayers);
         },
-        /* the Graphics quality changed since the arrays were made and gives them another size:
-         * they are let go (_lmGlSkinRelease) and made again at the next frame start, the skins
-         * uploaded again as after a context restore. One number compared per frame otherwise. */
+        /* the Graphics quality or the device class (_lmSkinPlanMobile) changed since the arrays
+         * were made and gives them another size: they are let go (_lmGlSkinRelease) and made again
+         * at the next frame start, the skins uploaded again as after a context restore. One number
+         * and one flag compared per frame otherwise. */
         _lmSkinPlanStale() {
             var gl = this._lmSkinGl(true);
             if (!this.glSkinArray || !gl)
                 return false;
-            var depth = this._lmSkinPlanDepth();
-            if (depth === this._lmSkinPlanAt)
+            var depth = this._lmSkinPlanDepth(), mobile = this._lmSkinPlanMobile();
+            if (depth === this._lmSkinPlanAt && mobile === this._lmSkinPlanMob)
                 return false;
             this._lmSkinPlanAt = depth;
+            this._lmSkinPlanMob = mobile;
             var plan = this._lmSkinArrayPlan(gl, depth);
             return plan.size !== this.glSkinTexSize || plan.layers !== this.glSkinMaxLayers;
         },
@@ -441,6 +462,7 @@
             this.glSkinArray = tex;
             this._lmSkinSrc = [px.src, null];
             this._lmSkinPlanAt = depth;
+            this._lmSkinPlanMob = this._lmSkinPlanMobile();
             this.glSkinTexSize = size;
             this.glSkinMipLevels = mips;
             /* below 128 layers no second array is made (_lmSkinBankCan): the layers are reused
@@ -553,6 +575,115 @@
                 this._lmRawGlArrayNoMips(gl, arr);
             }
             catch (e) { }
+        },
+        /*
+         * #214: WebGL reports a failed draw, blit or upload by an error flag, not by throwing, so a
+         * skin layer can be published as uploaded and still be empty (every cell drawn body-only
+         * by PixiJS while Canvas2D frames show the skins). The first skins written into each skin
+         * array are read back once (_lmRawGlLayerTexels: the 2 x 2 texels at the layer's centre,
+         * and those of mip level 3 below an opaque 16 x 16 block) and compared with their canvas
+         * src. A picture whose centre is not opaque says nothing and the next skin is asked; at
+         * most 8 skins per array, then the array is trusted. On a mismatch, each step falls back
+         * on its own: the GPU skin put (viaPut) to the upload from the canvas (_lmPutOk false), the
+         * mip levels to the base level (_lmRawGlArrayNoMips); a layer still empty after the upload
+         * from its canvas means the array keeps no pictures: false, and the caller lets the arrays
+         * go (_lmGlSkinRelease); they are not made again in this GPU context (_lmSkinGpuNo), and
+         * Canvas2D draws the skinned cells as before the arrays exist. Never per frame.
+         */
+        _lmSkinVerify(gl, arr, layer, src, viaPut) {
+            if (arr._lmSeen)
+                return true;
+            arr._lmSeenN = (arr._lmSeenN || 0) + 1;
+            if (arr._lmSeenN >= 8)
+                arr._lmSeen = true;
+            var size = this.glSkinTexSize || 512, z = layer % (this.glSkinMaxLayers || 128), h = (size >> 1) - 1;
+            if (!arr._lmSeen0) {
+                var want = this._lmSkinSrcTexels(src, h, 2);
+                if (!want || !this._lmSkinTexelsOpaque(want))
+                    return true;
+                var got = this._lmRawGlLayerTexels(gl, arr, 0, z, h, h, 2);
+                /* not readable: the layers cannot be drawn into either (_lmPutOk asks the same) */
+                if (!got) {
+                    arr._lmSeen = true;
+                    return true;
+                }
+                if (!this._lmSkinTexelsSame(got, want)) {
+                    if (viaPut) {
+                        arr._lmPutOk = false;
+                        console.warn('[LegendMod WebGL] skin layers drawn on the GPU stay empty; skins are uploaded from their canvas');
+                        this._lmRawGlLayerPut(gl, arr, z, size, src);
+                        this._lmSkinMips(layer);
+                        got = this._lmRawGlLayerTexels(gl, arr, 0, z, h, h, 2);
+                    }
+                    if (!got || !this._lmSkinTexelsSame(got, want)) {
+                        /* a lost context says nothing about the array (_lmSkinPutSame publishes nothing) */
+                        if (this._lmRawGlLost(gl))
+                            return true;
+                        console.warn('[LegendMod WebGL] the skin texture array keeps no pictures on this device; Canvas2D draws the skins');
+                        this._lmSkinGpuNo = this._lmGlGen || 0;
+                        return false;
+                    }
+                }
+                arr._lmSeen0 = true;
+            }
+            var levels = this.glSkinMipLevels || 1;
+            if (levels < 2 || arr._lmMipOk === false) {
+                arr._lmSeen = true;
+                return true;
+            }
+            /* level k's centre 2 x 2 texels are the average of the base level's centre block of 2^(k+1) */
+            var k = Math.min(3, levels - 1), kh = ((size >> k) >> 1) - 1;
+            var block = this._lmSkinSrcTexels(src, (size >> 1) - (1 << k), 2 << k);
+            if (!block || !this._lmSkinTexelsOpaque(block))
+                return true;
+            var mip = this._lmRawGlLayerTexels(gl, arr, k, z, kh, kh, 2);
+            arr._lmSeen = true;
+            if (mip && (mip[3] + mip[7] + mip[11] + mip[15]) < 4 * 128 && !this._lmRawGlLost(gl)) {
+                console.warn('[LegendMod WebGL] skin mip levels stay empty; skins are sampled without them');
+                arr._lmMipOk = false;
+                try {
+                    this._lmRawGlArrayNoMips(gl, arr);
+                }
+                catch (e) { }
+            }
+            return true;
+        },
+        /* the n x n pixels at (at, at) of the canvas src (RGBA bytes, not premultiplied), null when
+         * src is no canvas with a 2D context or cannot be read */
+        _lmSkinSrcTexels(src, at, n) {
+            try {
+                var cv = src;
+                var ctx = typeof cv.getContext === 'function' ? cv.getContext('2d') : null;
+                return ctx ? ctx.getImageData(at, at, n, n).data : null;
+            }
+            catch (e) {
+                return null;
+            }
+        },
+        /* every pixel of px opaque (alpha 250 or more): premultiplied or not, its bytes are the same */
+        _lmSkinTexelsOpaque(px) {
+            for (var i = 3; i < px.length; i += 4)
+                if (px[i] < 250)
+                    return false;
+            return true;
+        },
+        /* the texels got show the pixels want (as many): alpha 200 or more on average, and each
+         * colour's mean within 24 of the picture's. Means of the centre block: the same whether the
+         * rows were uploaded flipped or not */
+        _lmSkinTexelsSame(got, want) {
+            var n = got.length >> 2;
+            if (!n || want.length !== got.length)
+                return false;
+            for (var c = 0; c < 4; c++) {
+                var g = 0, w = 0;
+                for (var i = c; i < got.length; i += 4) {
+                    g += got[i];
+                    w += want[i];
+                }
+                if (c === 3 ? g < 200 * n : Math.abs(g - w) > 24 * n)
+                    return false;
+            }
+            return true;
         },
         /* Skin layer bookkeeping around lmSkinLayersNew / lmSkinLayerPick / lmSkinLayerTake.
          * Created again with the texture array (_lmGlSkinArrayMake, also after a context restore). */

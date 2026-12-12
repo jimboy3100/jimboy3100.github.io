@@ -255,6 +255,10 @@
             var P = this._lmPixi, gl = /** @type {WebGL2RenderingContext} */ (this._lmSkinGl());
             if (!gl)
                 return;
+            /* #214: this GPU context's skin array kept no pictures (_lmSkinVerify): none is made
+             * again in it, Canvas2D draws the skinned cells; a new context (restore) tries again */
+            if (this._lmSkinGpuNo === (this._lmGlGen || 0))
+                return;
             if (!this._lmSkinPut || this._lmSkinPutGl !== gl) {
                 this.initWebGLSkinPut(gl, this._lmGlLinkProgram);
                 this._lmSkinPutGl = gl;

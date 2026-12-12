@@ -3219,8 +3219,8 @@
         });
 
         /* ═══════════════════════════════════════════════════════
-         *  COMPACT STATS OVERLAY + CONNECTION DOT
-         *  Replaces verbose #stats-hud with "mass · cells/16 🟢 42ms"
+         *  COMPACT STATS OVERLAY + FPS DOT
+         *  Replaces verbose #stats-hud with "mass · cells/16 🟢 60 FPS"
          *  Tap to expand shows original full stats.
          *  Automatically positions below #top5-hud (teamboard)
          *  when it is visible, so they never overlap.
@@ -3286,6 +3286,9 @@
                 if (_prevTop !== newTop) { mStats.style.top = newTop; _prevTop = newTop; }
             }
 
+            /* the FPS dot (#214): count moves still to see before a value is shown again, and the
+             * count's window start seen last */
+            var fpsWait = 0, fpsSeen: number | null = null;
             setInterval(function () {
                 // Mass + cells
                 var mass = 0, cells = 0, maxCells = 16;
@@ -3304,21 +3307,21 @@
                 var massText = mass > 0 ? mass + ' \u00b7 ' + cells + '/' + maxCells : '';
                 if (massSpan.textContent !== massText) massSpan.textContent = massText;
 
-                /* Ping: the value the desktop stats line shows (the controlled multibox
-                 * unit's own ping, else the main connection's drawRender.ping); the
-                 * desktop stats line is hidden on phones, so this is their only ping */
-                var ping = 0;
-                var mbUnit = window.multiboxPlayerEnabled && typeof getActiveSpect === 'function' ? getActiveSpect(window.multiboxPlayerEnabled) : null;
-                if (mbUnit && mbUnit.ping != null) ping = +mbUnit.ping || 0;
-                else if (window.drawRender) ping = Number(window.drawRender.ping) || 0;
-                /* no ping while a replay plays, like the desktop stats line: the replay
-                 * socket answers no ping of this page (the value left is the old live one) */
-                if (window.legendmod && String(window.legendmod.ws || '').indexOf('replay') !== -1) ping = 0;
-
-                var dotText = '';
-                if (ping > 0) {
-                    var icon = ping <= 80 ? '\ud83d\udfe2' : ping <= 200 ? '\ud83d\udfe1' : '\ud83d\udd34';
-                    dotText = icon + ' ' + Math.round(ping) + 'ms';
+                /* #214: the frames the renderer shows per second (drawRender.fps, the desktop FPS
+                 * stat's own count: renderer caps, power saver and dropped frames included),
+                 * not the ping. "--" until a second is counted, while the page is hidden and
+                 * while no frame is counted (the window of the count older than 2 s); after
+                 * such a pause the old value is not shown again until the count has moved on
+                 * twice (a reset at the resume, then a counted second) */
+                var r = window.drawRender, start = r ? r.fpsLastRequest : null, fps = r ? Number(r.fps) || 0 : 0;
+                var live = !!r && !document.hidden && typeof start === 'number' && performance.now() - start < 2000 && fps > 0;
+                /* (a value that was never counted is no old one: shown from the first count on) */
+                if (!live) { if (fps > 0) fpsWait = 2; fpsSeen = start; }
+                else if (fpsWait > 0 && start !== fpsSeen) { fpsWait--; fpsSeen = start; }
+                var dotText = '-- FPS';
+                if (live && fpsWait === 0) {
+                    var icon = fps >= 50 ? '\ud83d\udfe2' : fps >= 30 ? '\ud83d\udfe1' : '\ud83d\udd34';
+                    dotText = icon + ' ' + Math.round(fps) + ' FPS';
                 }
                 if (dot.textContent !== dotText) dot.textContent = dotText;
 
