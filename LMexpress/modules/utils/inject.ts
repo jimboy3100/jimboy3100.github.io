@@ -1,8 +1,6 @@
 // @ts-check
-/* Inject Helper — shared inject(type, code) function from LMexpress.js (L3198-3212).
- * Used by StartEditGameNames and other places to inject JS/CSS into the page.
- *
- * Also includes CutNameConflictwithMessageFunction (L3194-3196).
+/* Inject Helper — shared inject(type, code) function from LMexpress.js (L3198-3212):
+ * injects JS/CSS into the page.
  *
  * Load order: after _namespace.js, before LMexpress.js.
  */
@@ -40,11 +38,6 @@
 
     /* ---- Backward compat globals ---- */
     if (typeof window.inject === 'undefined') window.inject = inject;
-    if (typeof window.CutNameConflictwithMessageFunction === 'undefined') {
-        window.CutNameConflictwithMessageFunction = function () {
-            return window.CutNameConflictwithMessage = true;
-        };
-    }
 
     /* ---- Public API ---- */
     LM.utils.inject = inject;

@@ -13,27 +13,14 @@
 
     /* the patched prototype's methods by name (a monkey-patch of CanvasRenderingContext2D.prototype) */
     /** @typedef {Record<string, (this: CanvasRenderingContext2D, ...args: unknown[]) => unknown>} LmProtoMethods */
-    /** @typedef {(ctx: CanvasRenderingContext2D, args: IArguments) => void} LmFillTextHook */
     type LmProtoMethods = Record<string, (this: CanvasRenderingContext2D, ...args: unknown[]) => unknown>;
-    type LmFillTextHook = (ctx: CanvasRenderingContext2D, args: IArguments) => void;
 
     /* Animated gradient canvas text override helper */
     var tcm2 = {
-        prototypes: /** @type {{ canvas: LmProtoMethods, old: Record<string, LmProtoMethods> }} */ (({
-            canvas: typeof CanvasRenderingContext2D !== 'undefined' ? CanvasRenderingContext2D.prototype : {},
-            old: {}
-        }) as { canvas: LmProtoMethods, old: Record<string, LmProtoMethods> }),
+        prototypes: /** @type {{ canvas: LmProtoMethods }} */ (({
+            canvas: typeof CanvasRenderingContext2D !== 'undefined' ? CanvasRenderingContext2D.prototype : {}
+        }) as { canvas: LmProtoMethods }),
         f: {
-            /** @param {'canvas'} type @param {string} name @param {string} runat @param {LmFillTextHook} callback */
-            prototype_override: function (type: 'canvas', name: string, runat: string, callback: LmFillTextHook) {
-                if (!(type in tcm2.prototypes.old)) tcm2.prototypes.old[type] = {};
-                if (!(name in tcm2.prototypes.old[type])) tcm2.prototypes.old[type][name] = tcm2.prototypes[type][name];
-                tcm2.prototypes[type][name] = /** @this {CanvasRenderingContext2D} */ function (this: CanvasRenderingContext2D) {
-                    if (runat === 'before') callback(this, arguments);
-                    tcm2.prototypes.old[type][name].apply(this, arguments as unknown as unknown[]);
-                    if (runat === 'after') callback(this, arguments);
-                };
-            },
             /** @param {CanvasRenderingContext2D} a */
             gradient: function (a: CanvasRenderingContext2D) {
                 var c = ['#ff0000', '#00ff00', '#0000ff', '#ffff00', '#00ffff', '#ff00ff'];

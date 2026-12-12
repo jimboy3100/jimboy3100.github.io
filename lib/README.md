@@ -90,7 +90,7 @@ not listed.
 | `lib/home/lm-home-analytics-compat.ts` | `ga` and `gtag` stubs that never replace existing ones | regions `lm-home-analytics-compat` in `index.html`, `lm-skins-analytics` in `skins/index.html` | `developers/tests/public-url-contract.js` |
 | `lib/home/lm-home-navigation.ts` | The homepage panels: tabs, URL hash and `nav` parameter | region `lm-home-navigation` in `index.html` | `developers/tests/public-url-contract.js` |
 | `lib/home/lm-home-status.ts` | Expanding Land status on the homepage (uses `LMServerStatus`) | region `lm-home-status` in `index.html` | `developers/tests/public-url-contract.js` |
-| `lib/home/lm-home-referral.ts` | Stores a `?ref=` referrer and shows its welcome banner | region `lm-home-referral` in `index.html` | `developers/tests/public-url-contract.js` |
+| `lib/home/lm-home-referral.ts` | Shows the welcome banner of a `?ref=` invitation (stores nothing since #216) | region `lm-home-referral` in `index.html` | `developers/tests/public-url-contract.js` |
 
 Run a test with `node <file>`, a `.test.cjs` one with `node --test <file>`. The page scripts of the skin pages and
 of the nickname pages are listed in [skins/README.md](../skins/README.md#page-scripts) and

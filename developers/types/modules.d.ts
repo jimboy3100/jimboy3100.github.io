@@ -546,9 +546,8 @@ interface LmMiniScriptsUi {
 /* ui/copy-tools.js tcm2: the animated canvas text hooks (a patch of CanvasRenderingContext2D.prototype) */
 type LmUiProtoMethods = Record<string, (this: CanvasRenderingContext2D, ...args: unknown[]) => unknown>;
 interface LmUiTextHooks {
-    prototypes: { canvas: LmUiProtoMethods; old: Record<string, LmUiProtoMethods> };
+    prototypes: { canvas: LmUiProtoMethods };
     f: {
-        prototype_override: (type: 'canvas', name: string, runat: string, callback: (ctx: CanvasRenderingContext2D, args: IArguments) => void) => void;
         gradient: (a: CanvasRenderingContext2D) => CanvasGradient;
         override: () => void;
         restore: () => void;
@@ -1934,8 +1933,6 @@ interface Window {
     _lmEscapeHtmlLoaded?: boolean;
     /* modules/utils/inject.js */
     _lmInjectLoaded?: boolean;
-    CutNameConflictwithMessage?: boolean;
-    CutNameConflictwithMessageFunction?: () => boolean;
     /* modules/utils/object.js */
     _lmObjectUtilsLoaded?: boolean;
     isEquivalent?: (a: Record<string, unknown>, b: Record<string, unknown>) => boolean;

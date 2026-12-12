@@ -2501,6 +2501,7 @@ check('homepage regions behave like the pinned index.html scripts (synthetic DOM
             const shownBeforeTimer = x.root.getElementById('lm-ref-banner');
             const validRef = ref === '?ref=abc_DEF-1' || ref === '?ref=' + 'a'.repeat(40);
             assert.equal(Boolean(shownBeforeTimer), validRef, ref + ' denied=' + denied);
+            assert.deepEqual([...x.store.keys()], [], '#216: the invitation is not stored (lm_referrer, lm_ref_time were write-only)');
             if (shownBeforeTimer) {
                 assert.equal(shownBeforeTimer.attrs.get('role'), 'status', 'WEB-076: status role');
                 const btn = shownBeforeTimer.querySelector('.lm-ref-close');

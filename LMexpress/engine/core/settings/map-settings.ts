@@ -29,7 +29,6 @@ var defaultmapsettings: LmSettingsValues = {
     /* any login (agar.io Facebook/Google, Expanding Land Discord/Google/Facebook): brew an obtained potion as soon as no slot is brewing
      * (economy/potions.js newPotion / autobrew; opcode 122, free: only starts the slot's timer) */
     autobrewing: false,
-    //massBooster: false,
     quickResp: true,
     autoResp: false,
     deathParticles: true,         /* particle burst when a cell is eaten */

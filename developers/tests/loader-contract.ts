@@ -2897,7 +2897,13 @@ function verifyStartupModeRegions(): void {
         run('lm-startup-facebook-sdk', sdkDoc(false));
         assert.deepEqual(inserted, [{ id: 'facebook-jssdk', src: 'https://connect.facebook.net/en_US/sdk.js' }], rel + ': SDK URL');
     }
-    console.log('ok startup regions: storage reset and Facebook SDK URL of the game page (other modes do nothing)');
+    /* #216: the referral region only removes the two write-only invitation keys an older visit stored */
+    const referral = inlineFixture.requiredInline(inlineFixture.readInlineFixtures(root, 'play.html', fs.readFileSync(path.join(root, 'play.html'), 'utf8')), 'lm-startup-referral-compat');
+    const refStore: Record<string, string> = { lm_referrer: 'abc', lm_ref_time: '1', keep: 'y' };
+    vm.runInNewContext(referral.code, { location: { search: '?ref=abc' }, localStorage: { setItem: (k: string, v: string) => { refStore[k] = v; }, removeItem: (k: string) => { delete refStore[k]; } } });
+    assert.deepEqual(refStore, { keep: 'y' }, 'play.html: referral keys removed, nothing written');
+    vm.runInNewContext(referral.code, { localStorage: { removeItem: () => { throw new Error('storage blocked'); } } });
+    console.log('ok startup regions: storage reset and Facebook SDK URL of the game page (other modes do nothing); referral keys removed');
 }
 
 /* #114 AL: launch auto-join (modules/server/auto-join.js) with the typed SNEZ search records

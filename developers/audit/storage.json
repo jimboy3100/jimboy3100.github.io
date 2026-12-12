@@ -398,14 +398,18 @@
     {
       "key": "lm_ref_time",
       "owner": "LMexpress/modules/boot/inline/referral-compat.ts",
-      "domain": "session",
-      "export": "no"
+      "domain": "retired",
+      "export": "no",
+      "status": "cleanup",
+      "note": "retired (#216): the ?ref= invitation was written by the game page and the homepage and never read; neither writes it, the game page removes it at start"
     },
     {
       "key": "lm_referrer",
       "owner": "LMexpress/modules/boot/inline/referral-compat.ts",
-      "domain": "session",
-      "export": "no"
+      "domain": "retired",
+      "export": "no",
+      "status": "cleanup",
+      "note": "retired (#216): the ?ref= invitation was written by the game page and the homepage and never read; neither writes it, the game page removes it at start"
     },
     {
       "key": "LM_Server_History",
