@@ -2863,6 +2863,17 @@ pending.push((async () => {
     check('connect: the Battle Royale state, ring, target and ranks of the old server are reset (maxRadius kept)', !b.joined && !b.started && !b.countdown && b.state === 0 && b.players === 0 && b.startTime === 0 && b.shrinkTime === 0 && b.timeLeft === 0 &&
         b.x === 0 && b.y === 0 && b.radius === 0 && b.targetX === 0 && b.targetY === 0 && b.targetRadius === 0 && b.rank.length === 0 && b.playerRank === 0 && b.maxRadius === 11313, JSON.stringify(b));
 })();
+/* a new server has no teams pie until its first opcode 50: from one Teams server to another (agar.io
+ * Teams to Expanding Land Teams) connect() drops the old shares, their colours and the drawn pie */
+(() => {
+    const w = world({});
+    const shares = [0.5, 0.3, 0.2], drawn = { width: 200, height: 240 };
+    w.win['drawRender'] = { pieChart: drawn };
+    Object.assign(w.LM, { gameMode: ':teams', pieChart: shares, pieChartRgb: ['rgb(255,0,0)', 'rgb(0,255,0)', 'rgb(0,0,255)'], _lmPieRgbOf: shares });
+    w.LM.connect(EL);
+    const L = w.LM;
+    check('connect: the teams pie of the old server goes (shares, colours, the drawn pie emptied until the next opcode 50)', L['pieChart'] === undefined && L['pieChartRgb'] === null && L['_lmPieRgbOf'] === undefined && drawn.width === 0, JSON.stringify({ pie: L['pieChart'], rgb: L['pieChartRgb'], width: drawn.width }));
+})();
 /* Play and the spawn packets after a disconnect or without the page boxes: the real LM.sendNick,
  * sendNick2, sendFBIDS and closeConnection with stubs (no TypeError reaches the Play button) */
 (() => {

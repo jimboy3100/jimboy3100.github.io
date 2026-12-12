@@ -465,6 +465,14 @@
             this.leaderboard = [];
             /* LB-R15: a new server has no rank for us until its first board */
             this.playerPosition = 0;
+            /* a new server has no teams pie until its first opcode 50: its shares and colours go, and the
+             * main client's drawn pie is emptied (a canvas of width 0 is not drawn; drawPieChart draws
+             * it again). From one Teams server to another the old pie stayed until then */
+            this.pieChart = undefined;
+            this.pieChartRgb = null;
+            this._lmPieRgbOf = undefined;
+            if (this === window.legendmod && window.drawRender && window.drawRender.pieChart)
+                window.drawRender.pieChart.width = 0;
             /* a new server: Full Map waits for its player count (_lmFullMapCrowdCheck) */
             this._lmFullMapCrowd = undefined;
             /* Clear leaderboard/team-board DOM immediately so stale
