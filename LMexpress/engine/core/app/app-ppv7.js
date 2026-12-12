@@ -1926,7 +1926,7 @@
             /* 15: a teammate's minimap drawing (app-minimap.js), not a chat command */
             if (cmdType === 15) {
                 if (typeof this.lmMdReceive === 'function')
-                    this.lmMdReceive(nick, payload, senderPid);
+                    this.lmMdReceive(nick, payload, senderPid, chatPid);
                 return;
             }
             if (window.LM && window.LM.chat && typeof window.LM.chat.receiveAgileCommand === 'function') {

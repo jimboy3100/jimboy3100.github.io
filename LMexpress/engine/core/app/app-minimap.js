@@ -832,14 +832,17 @@
         },
         /* a teammate's drawing (readAgileCommand, command 15): dropped in Practice and Replay, with
          * Settings > Minimap "Show teammates' minimap drawings" off, from a muted chat user, when
-         * malformed or over the limits */
-        lmMdReceive(nick, payload, senderPid) {
+         * malformed or over the limits. senderPid (the relay's id) keys the per-sender rate; chatPid is the
+         * sender's id in the chat's id space for the mutes (readAgileCommand: while Delta carries the chat,
+         * the verified Delta alias or 0 for none); without chatPid both are senderPid (full Agile) */
+        lmMdReceive(nick, payload, senderPid, chatPid) {
             if (this._lmMdOff() || !defaultmapsettings.showMiniMapDrawings)
                 return false;
             var pid = typeof senderPid === 'number' && senderPid > 0 ? senderPid >>> 0 : 0;
-            if (pid && typeof this.isChatUserMuted === 'function' && this.isChatUserMuted(pid))
+            var mutePid = chatPid === undefined ? pid : (typeof chatPid === 'number' && chatPid > 0 ? chatPid >>> 0 : 0);
+            if (mutePid && typeof this.isChatUserMuted === 'function' && this.isChatUserMuted(mutePid))
                 return false;
-            if (typeof this.isChatNickMuted === 'function' && this.isChatNickMuted(pid || null, String(nick || '')))
+            if (typeof this.isChatNickMuted === 'function' && this.isChatNickMuted(mutePid || null, String(nick || '')))
                 return false;
             var d = this.lmMdDecode(payload);
             if (!d)

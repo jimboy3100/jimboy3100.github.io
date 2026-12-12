@@ -389,6 +389,37 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   disconnects; `recovered` with `recovery`, the close to open again; `gaveUp`; `connectToOpen`) and its
   state now. `milestones`: per connection opened in the capture (the last 8) its first world update, first
   world frame and play allowed in ms after its open, from the page's own user timing marks.
+- Rendering resources (#225 3F). GPU scopes: `gpu.report()` says why they are unavailable (`reason`:
+  `webgpu` and `canvas`, whose PixiJS paths have no safe timestamp query; `no-extension` without
+  EXT_disjoint_timer_query_webgl2), never 0, with the skip / disjoint / loss / stale / timeout counters
+  as before; no synchronous wait or readback. Draw calls, instances, uploads and visible cells per frame
+  stay with the bench (bench-client.js counts, bench-scene.js `instrumentGL` / its WebGPU twin); a live
+  page has no per-frame draw counter. `clientProfiler.resources`: `snapshot(label)` by hand (no timer,
+  listener or per-frame work; at most 32 records, the oldest dropped and counted) records the main
+  connection's lists, `window.spects` by kind with their open sockets and send backlog, the Full Map tile
+  queue (`Spect._lmTQ`), `_lmPixiTexMemEstimate` (an RGBA8 estimate, not GPU memory), the text, mass,
+  picture and skin caches' sizes, the PixiJS stage's nodes and shown nodes (a walk bounded to 20000),
+  lmCounters' texture uploads and `performance.memory` where Chromium has it (else null); `compare()`
+  judges each key: `stable` (within its slack: 8 for counts, 256 KiB for bytes), `potentialLeak` (the
+  lowest value of each third of the records rises by more than half the slack each time), otherwise
+  `boundedRetention`, `insufficient` below 3 values. Take them at comparable points of join / play /
+  leave cycles; a hint where to look, not a proof. Counts and bytes only; the comparison goes into
+  `capture.snapshot().resources` and `printReport()` once a snapshot was taken.
+- Stopped captures and ownership (#225 review PROF-R13..R16). A stopped capture's `scale` and `transport`
+  are made once at the stop and stay (`endpoint: 'stop'`: the unit and tile counts, the duplicate estimate,
+  the relay and connection state and the timing marks up to the stop); idle (`endpoint: 'none'`) shows no
+  live state. Per unit and per tile costs divide by the exposure (`exposureS`: unit and tile seconds present,
+  sampled by the 50 ms loop probe), not by the count at the end; each slot lists its last 4 connection
+  generations (`byGeneration`); the duplicate estimate is `eligible` only with 2 or more connections on
+  agar.io's shared ids (else the hide step's count is the estimate). A stop of no running capture changes
+  nothing (a stopped manual capture keeps its report and ownership). The freeze recorder stops only the
+  capture it started (any other start takes it over). `maxIncidents` applies at the recorder's start (the
+  smallest stalls give way, counted in `dropped`); incidents stay across runs, each with its `run`, until
+  `freeze.reset()`. A new or closing connection starts a new round-trip baseline. The capture wrapper
+  checks its context once a second (a change and back is incomparable), freezes the HUD rows' windows and
+  the freeze summary at its stop, ends with a direct `net.stop()`, restarts its GPU capture on a reset and
+  stops it when the next capture has no GPU. Voice deltas start again on a new capture or counters that went
+  back (a replaced stream).
 
 ## Verification
 

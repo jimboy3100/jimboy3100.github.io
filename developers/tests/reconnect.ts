@@ -10817,6 +10817,59 @@ pending.push((async () => {
             oneRequest && latched && turnBounded && joined && offAfterTimeout && listenBounded && rejoin,
             JSON.stringify({ oneRequest, latched, turnBounded, joined, offAfterTimeout, listenBounded, rejoin, reqs: turnReqs(), joins: joins(), toasts: b.p.toasts }));
 
+        /* VR-N18: the same public room, but the first TURN request cannot be sent at all (the Agile socket's send
+         * buffer is full). It takes the bounded listen retry of VR-N14: identical availability adds no attempt, two
+         * retries after 5 and 10 s, then told once; a speaker OFF cancels the retry; once the buffer drains a retry
+         * sends the request and the reply resumes the listen join */
+        {
+            const e = rig({ voiceMicrophone: false, voiceSpeaker: true });
+            const e0 = e.p.made[0]!; e.p.open(e0); e.p.recv(e0, '0092100000');
+            e.p.relay.send(new Uint8Array([43, 2]).buffer);
+            const eA = e.p.made[1]!; e.p.open(eA); e.p.recv(eA, '0058000000'); e.p.recv(eA, '01');
+            vm.runInContext(rd('LMexpress/modules/voice/voice-room.js'), e.p.win);
+            await tick();
+            const relayW = e.p.relay as unknown as { sendVoiceNow(d: ArrayBuffer): boolean };
+            const realSend = relayW.sendVoiceNow;
+            let attempts = 0;
+            relayW.sendVoiceNow = (d: ArrayBuffer) => {
+                if (d.byteLength >= 2 && new DataView(d).getUint8(0) === 48 && new DataView(d).getUint8(1) === 6) attempts++;
+                return realSend(d);
+            };
+            const full = (on: boolean) => { (eA as unknown as { bufferedAmount: number }).bufferedAmount = on ? 300000 : 0; };
+            const eAvail = (on: boolean) => e.p.recv(eA, on ? '3003010000' : '3003000000');
+            const eTold = () => e.p.toasts.filter((t: string) => t === 'lmx.vr.publicNeedsTurn').length;
+            full(true);
+            eAvail(true); eAvail(true); eAvail(true);
+            const refusedOnce = attempts === 1 && eTold() === 0;
+            e.p.fire(5000); eAvail(true);
+            const retriedOnce = attempts === 2;
+            e.p.fire(10000);
+            eAvail(true); e.p.fire(5000); e.p.fire(10000);
+            const exhausted = attempts === 3 && eTold() === 1 && frames48(eA, 6) === 0;
+            /* a fresh episode, cancelled by the speaker OFF: its retry never runs */
+            eAvail(false); eAvail(true);
+            const fresh = attempts === 4;
+            e.clicks.get(e.spk)!();
+            e.p.fire(5000); e.p.fire(10000);
+            const cancelled = attempts === 4 && eTold() === 1;
+            /* the speaker setting ON again: refused once, the buffer drains, the retry sends it, the reply joins */
+            (e.p.win['defaultmapsettings'] as VPrefs).voiceSpeaker = true;
+            e.events.get('settingsChange')!({ key: 'voiceSpeaker' });
+            const refusedAgain = attempts === 5;
+            full(false);
+            e.p.fire(5000);
+            const sent = attempts === 6 && frames48(eA, 6) === 1;
+            const eb = new TextEncoder().encode(JSON.stringify({ urls: ['turns:api.legendmod.ml:5349?transport=tcp'],
+                username: String(Math.floor(Date.now() / 1000) + 3600) + ':lm1', credential: 'c=', expiresAt: Date.now() + 3600000 }));
+            const ef = new Uint8Array(2 + eb.length); ef[0] = 48; ef[1] = 6; ef.set(eb, 2);
+            e.p.recv(eA, Buffer.from(ef).toString('hex'));
+            const eJoined = frames48(eA, 1, 1) === 1 && eTold() === 1;
+            check('#192 VR-N18: a listen whose first TURN request cannot be sent is retried twice with a backoff and then told once; identical availability adds nothing; a speaker OFF cancels the retry; a retry after the buffer drains sends the request and the reply joins',
+                refusedOnce && retriedOnce && exhausted && fresh && cancelled && refusedAgain && sent && eJoined,
+                JSON.stringify({ refusedOnce, retriedOnce, exhausted, fresh, cancelled, refusedAgain, sent, eJoined, attempts, toasts: e.p.toasts }));
+            (e.p.relay as unknown as { close(): void }).close();
+        }
+
         /* #192 voice hunt: a clan room (direct route), the speaker ON and no direct-route consent yet. The relay's
          * availability packets (on room join and on every teammate's voice change) never open the blocking consent
          * window.confirm (it froze the game, and came back on every later packet after a No); no join is sent. A press
@@ -11565,7 +11618,7 @@ pending.push((async () => {
             'lmWaveSenderIndex', 'readWavePing', 'sendTeamWave', 'sendTeamPing', 'sendWavePing', 'lmWaveRoute', 'lmMarkerPoint'
         ];
         const received: Array<{ cmd: number; nick: string; payload: string; pid?: number | undefined }> = [];
-        const md15: Array<{ nick: string; payload: string; pid: number }> = [];
+        const md15: Array<{ nick: string; payload: string; pid: number; chatPid: number }> = [];
         let curSess = 'live';
         const p = page(false), s0 = p.made[0]!;
         p.open(s0);
@@ -11588,7 +11641,7 @@ pending.push((async () => {
         ), {
             socket: p.relay, lastSentNick: 'Commander', teamPlayers: [{ id: 777, nick: 'DeltaPeer777' }, { id: 505, nick: 'AgileFailover505' }],
             playerID: 42, readSpecialEffect() { }, readPpv7() { }, updateTeamPlayer() { }, updateTeamPlayerPosition() { }, readPlayerRemove() { }, _lmReadExtTeamUnits() { },
-            lmMdReceive(nick: string, payload: string, pid?: number) { md15.push({ nick, payload, pid: pid || 0 }); return true; }
+            lmMdReceive(nick: string, payload: string, pid?: number, chatPid?: number) { md15.push({ nick, payload, pid: pid || 0, chatPid: chatPid === undefined ? -1 : chatPid }); return true; }
         }) as unknown as {
             sendAgileCommand(c: number, p?: string): boolean;
             handleMessage(ev: { data: ArrayBuffer }): void;
@@ -11700,7 +11753,12 @@ pending.push((async () => {
         p.recv(s0, hex(mkCmdIn(889, 777, 16, 'SpoofDelta', clan16)));
         p.recv(s1, hex(mkCmdIn(504, 0, 16, 'Member', clan16)));
         delete (p.win as { _lmClanFfa?: { receive(pid: number, payload: string): void } })._lmClanFfa;
-        const drawRecvOk = md15.length === 1 && md15[0]!.nick === 'Drawer' && md15[0]!.payload === draw15 && md15[0]!.pid === 502 &&
+        /* #194 AGV-R14: a drawing keeps the relay's id for its rate bucket and gets the chat-space id for the mutes
+         * apart: none for the unverified extras sender 502 (its Agile id is no Delta id), the verified Delta alias
+         * 777 (op 16 pair above) with its Delta nick for the Agile sender 501 */
+        p.recv(s1, hex(mkCmdIn(501, 0, 15, 'Alias501', draw15)));
+        const drawRecvOk = md15.length === 2 && md15[0]!.nick === 'Drawer' && md15[0]!.payload === draw15 && md15[0]!.pid === 502 &&
+            md15[0]!.chatPid === 0 && md15[1]!.pid === 501 && md15[1]!.chatPid === 777 && md15[1]!.nick === 'DeltaPeer777' &&
             received.length === chatBefore15 && clanGot.length === 1 && clanGot[0]![0] === 504 && clanGot[0]![1] === clan16;
         check('minimap drawings: command 15 travels only on Agile (255 bytes at most), never on Delta or a primary-only relay; received on Agile it reaches lmMdReceive (not the chat), spoofed on Delta or in Practice it is dropped. Clan Warfare reports (#221): command 16 goes on Agile only (64 bytes at most, 17 refused) and a received one reaches only window._lmClanFfa, never the chat',
             drawAgileOnly && drawTooLong && cmd16Refused && drawPrimaryRefused && drawRecvOk,
@@ -11727,11 +11785,12 @@ pending.push((async () => {
         const dms = { showMiniMapDrawings: true };
         let K = 1.005, agileUp = true;
         const muted = new Set<string>(['Muted']);
+        const mutedIds = new Set<number>();
         type MdApp = {
             _lmMd?: { strokes: Array<{ kind: number; color: string; pts: number[]; t: number; own: boolean }>; cur: unknown; mode: boolean; sent: number[] };
             lmMdEncode(k: number, rgb: number, pts: number[]): string | null;
             lmMdDecode(s: string): { kind: number; rgb: number; pts: number[] } | null;
-            lmMdReceive(nick: string, payload: string, pid?: number): boolean;
+            lmMdReceive(nick: string, payload: string, pid?: number, chatPid?: number): boolean;
             lmMdSend(k: number, pts: number[]): boolean;
             _lmMdFrame(): [number, number, number] | null;
             lmMdToWorld(px: number, py: number, f: [number, number, number], out: [number, number]): [number, number];
@@ -11748,7 +11807,7 @@ pending.push((async () => {
         ), {
             miniMap: null, _lmMdBind() { },
             lmTeamScale: () => K, lmWaveOffsetX: () => og.mapOffsetX, lmWaveOffsetY: () => og.mapOffsetY,
-            isChatUserMuted: () => false, isChatNickMuted: (_id: unknown, nick: string) => muted.has(nick),
+            isChatUserMuted: (id: number) => mutedIds.has(id), isChatNickMuted: (_id: unknown, nick: string) => muted.has(nick),
             sendAgileCommand(c: number, p: string) { if (!agileUp) return false; sent.push([c, p]); return true; }
         }) as unknown as MdApp;
 
@@ -11793,6 +11852,20 @@ pending.push((async () => {
         const rOther = md.lmMdReceive('Other', p1, 9);
         const recvOk = !rMuted && !rOff && !rPrac && !rRep && !rBad && rOk && !rFast && rOther && md._lmMd!.strokes.length === 2 &&
             md._lmMd!.strokes[0]!.color === '#ff0000' && md._lmMd!.strokes.every((s) => !s.own);
+        /* #194 AGV-R14: the mutes look at the chat-space id (chatPid), the rate at the relay's id: a verified alias
+         * (Agile 501 -> Delta 777) muted as 777 is dropped; an unverified extras sender (no chat id) whose Agile id 505
+         * equals a muted Delta player's is shown; its nick mute still holds; full Agile (no chatPid) mutes its own id;
+         * two unverified senders keep their own rate buckets */
+        mutedIds.add(777); mutedIds.add(505); mutedIds.add(600);
+        clock += 1000;
+        const r14Alias = md.lmMdReceive('Mate777', p1, 501, 777);
+        const r14Collide = md.lmMdReceive('Agile505', p1, 505, 0);
+        const r14Nick = md.lmMdReceive('Muted', p1, 506, 0);
+        const r14Full = md.lmMdReceive('Full600', p1, 600);
+        const r14A = md.lmMdReceive('U701', p1, 701, 0), r14B = md.lmMdReceive('U702', p1, 702, 0);
+        clock += 100; const r14AFast = md.lmMdReceive('U701', p1, 701, 0);
+        const r14 = !r14Alias && r14Collide && !r14Nick && !r14Full && r14A && r14B && !r14AFast;
+        mutedIds.clear();
 
         /* 12 strokes at most (the oldest goes), gone after 4 s, faded in the last second, cleared on a room or connection change */
         for (let i = 0; i < 14; i++) md.lmMdReceive('P' + i, md.lmMdEncode(2, i, [i, 0, i + 100, 100])!, 100 + i);
@@ -11861,6 +11934,8 @@ pending.push((async () => {
             rateOk && noAgile, JSON.stringify({ okAt, sentN: sent.length, noAgile, warns }));
         check('minimap drawings: receivers drop muted users, the setting off, Practice / Replay, malformed payloads and a too fast sender',
             recvOk, JSON.stringify({ rMuted, rOff, rPrac, rRep, rBad, rOk, rFast, rOther }));
+        check('#194 AGV-R14: minimap drawings check mutes by the chat-space id and rate by the relay id: a verified alias muted by its Delta id is dropped, an unverified Agile id equal to a muted Delta id is shown, nick mutes and full Agile id mutes hold, unverified senders keep separate rate buckets',
+            r14, JSON.stringify({ r14Alias, r14Collide, r14Nick, r14Full, r14A, r14B, r14AFast }));
         check('minimap drawings: 12 strokes at most, faded in the last second, gone after 4 s, cleared on a room or connection change; own strokes shown with the setting off',
             capped && faded && expired && roomCleared && connCleared && ownStillShown, JSON.stringify({ capped, faded, alphas, expired, roomCleared, connCleared, ownStillShown }));
         check('minimap drawings: a drawn point comes back to its pixel and stays on the teammates\' frame under a mirrored local offset (Rotate Map)',

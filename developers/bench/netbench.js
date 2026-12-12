@@ -2035,6 +2035,8 @@ function profiler225Failures(root) {
         Object.assign(lm, { socket: sock });
         const msg = (c, ms, bytes = 10) => { const t0 = net.receive(c); clock.t += ms; net.packet(c, t0, { byteLength: bytes }); };
         const upd = (c, ms) => { const a0 = clock.t; clock.t += ms; net.apply(c, a0); };
+        /* present for the whole capture: 2 units and 1 tile (the exposure: 120 unit-seconds and 60 tile-seconds in 60 s) */
+        W['spects'] = [p2, p3, tile];
         net.start();
         W['multiboxPlayerEnabled'] = 12;
         for (let k = 0; k < 3; k++)
@@ -2086,8 +2088,12 @@ function profiler225Failures(root) {
             P2['cbMs'] === 15 && P2['inactiveCbMs'] === 3 && P2['updates'] === 1 && P2['msPerUpdate'] === 1 && P2['generations'] === 1 && P2['bytes'] === 60, P2);
         want('world age at the aim run: P2 30 (n 1: none across its new generation), P1 25 from its accepted world', P2['worldAge'].n === 1 && P2['worldAge'].max === 30 &&
             !!P1 && P1['worldAge'].max === 25 && P1['updates'] === 1, [P2['worldAge'], P1 && P1['worldAge']]);
-        want('per second of a 60 s capture: P2 0.25 ms/s (active 0.2); units: 2 measured, per unit 0.142 ms/s', P2['msPerSecond'] === 0.25 && P2['activeMsPerSecond'] === 0.2 &&
-            s['units']['measured'] === 2 && s['units']['perUnitMsPerSecond'] === 0.142, [P2['msPerSecond'], s['units']]);
+        const un = s['units'];
+        want('per second of a 60 s capture: P2 0.25 ms/s (active 0.2); units: 2 measured, 120 unit-seconds, 0.142 ms per unit-second; tiles 1 (60 s), 0.333 ms per tile-second', P2['msPerSecond'] === 0.25 && P2['activeMsPerSecond'] === 0.2 && un['measured'] === 2 && un['now'] === 2 && un['start'] === 2 && un['exposureS'] === 120 && un['perUnitMsPerSecond'] === 0.142 &&
+            s['tileQueue']['perTileMsPerSecond'] === 0.333 && s['tileQueue']['exposureS'] === 60 && s['endpoint'] === 'live', [P2['msPerSecond'], un, s['tileQueue']]);
+        const gens = P2['byGeneration'];
+        want('P2 by generation: generation 1 (5 messages, 1 update), then 2 (1 message)', gens.length === 2 && gens[0].generation === 1 && gens[0].messages === 5 && gens[0].updates === 1 &&
+            gens[1].generation === 2 && gens[1].messages === 1 && P2['generationsDropped'] === 0, gens);
         const w = s['tick']['wait'];
         want('the real net-tick.js: the entry wait per rank, main 0, P2 1, tile 4', ticked && !!w['main'] && w['main'].max === 0 && w['P2'].max === 1 && w['tile'].max === 4, [ticked, w]);
         const h = s['handoffs'], tq = s['tileQueue'];
@@ -2097,7 +2103,7 @@ function profiler225Failures(root) {
         lm['cells'] = [{ id: 5, spectator: false }, { id: 5 + 12 * 4294967296, spectator: 12, _lmRawId: 5 }, { spectator: 13, _lmRawId: 5 }, { id: 6, spectator: false },
             { spectator: 12, _lmRawId: 7, _lmMbPosDup: true }, { spectator: 13, _lmRawId: 6, removed: true }];
         const d = S()['duplicates'];
-        want('duplicates: 5 cells of 3 connections, 1 shared id, 2 copies (ratio 0.4), 1 hidden twin', d['available'] === true && d['cells'] === 5 && d['sources'] === 3 && d['sharedIds'] === 1 && d['copies'] === 2 &&
+        want('duplicates: 5 cells of 3 connections (eligible: agar.io ids), 1 shared id, 2 copies (ratio 0.4), 1 hidden twin', d['available'] === true && d['eligible'] === true && d['cells'] === 5 && d['sources'] === 3 && d['sharedIds'] === 1 && d['copies'] === 2 &&
             d['ratio'] === 0.4 && d['hidden'] === 1, d);
         net.stop();
         vals['mbHandoffGaps'] += 50;
@@ -2235,6 +2241,231 @@ function profiler225Failures(root) {
     /* section 2: clientProfiler.capture, one contract over the owners: bounded duration, frozen stopped snapshot,
      * versioned report with its context at start and end, incomparable keys, counter deltas, GPU mode, the developer
      * mode independent, no player-identifying data, the old APIs unchanged */
+    /* #225 review 2026-12-12 PROF-R13..R16 on the generated profiler-net.js (each fails on d3996ba495): R13 a stopped capture's scale
+     * and transport reports stay as they were at the stop (live units, cells, connection and relay state and a later timing
+     * mark change nothing), idle shows no live state; R14 a second stop keeps a manual capture's ownership (the developer
+     * mode's start does not replace it); R15 the freeze recorder stops only the capture it started; R16 a lower incident cap
+     * applies at once, the dropped counted; and the 3E baselines: a new connection starts a new round-trip baseline */
+    check('PROF-R13..R16 frozen stopped scale / transport, idempotent stop, freeze recorder ownership and incident cap', (want) => {
+        const E = netEnv(root);
+        if (!E)
+            return false;
+        const { net, clock, W } = E, R = () => net.report();
+        const Z = net.freeze;
+        if (!Z || !R()['scale'])
+            return false;
+        const marks = [];
+        E.perf.getEntriesByType = () => marks.slice();
+        let cs = 'open', rs = { mode: 'agile', transportOpen: true, protoReady: true, roomRegistered: true };
+        Object.assign(W, { lmConnState: () => ({ state: cs }), ogarioWS: { getRelayState: () => rs }, spects: [] });
+        const lm = W['legendmod'];
+        lm['cells'] = [{ id: 5, spectator: false }];
+        clock.t = 1000;
+        net.start();
+        clock.t = 1100;
+        marks.push({ name: 'lm:connection-open', startTime: 1100 });
+        clock.t = 2000;
+        net.stop();
+        const a = JSON.stringify([R()['scale'], R()['transport']]);
+        W['spects'].push({ player: true, slotId: 2, number: 12 });
+        lm['cells'] = [{ id: 5, spectator: false }, { spectator: 12, _lmRawId: 5 }];
+        cs = 'idle';
+        rs = { mode: 'off', transportOpen: false, protoReady: false, roomRegistered: false };
+        marks.push({ name: 'lm:first-world-frame', startTime: 2500 });
+        clock.t = 3000;
+        const b = JSON.stringify([R()['scale'], R()['transport']]), b2 = JSON.stringify([R()['scale'], R()['transport']]);
+        const tr = R()['transport'];
+        want('R13 stopped: scale and transport equal after live units, cells, connection, relay and a later mark changed, and on repeated reads; endpoint stop; no milestone after the stop', a === b && b === b2 && R()['scale']['endpoint'] === 'stop' && tr['connection']['state'] === 'open' &&
+            (tr['milestones'][0] || {})['firstWorldFrameMs'] === null, a === b ? '' : [a, b]);
+        net.reset();
+        const sc = R()['scale'], tr2 = R()['transport'];
+        want('R13 idle after a reset: endpoint none, no unit count, no estimate, no connection or relay state, no milestones', sc['endpoint'] === 'none' && sc['units']['now'] === null &&
+            sc['duplicates']['available'] === false && tr2['connection']['state'] === null && tr2['relay']['mode'] === null && tr2['milestones'] === null, [sc['units'], tr2['connection'], tr2['relay']]);
+        /* R14 */
+        net.start();
+        net.stop();
+        const ep1 = net.epoch, m1 = R()['manual'];
+        net.stop();
+        const m2 = R()['manual'];
+        net.start(true);
+        want('R14 a second stop keeps the stopped manual capture (manual), the developer mode start leaves it (same epoch, stopped)', m1 === true && m2 === true && net.epoch === ep1 && R()['state'] === 'stopped', [m1, m2, net.epoch - ep1, R()['state']]);
+        net.stop(true);
+        net.reset();
+        /* R15 */
+        Z.start();
+        const e1 = net.epoch, own = R()['state'];
+        net.start();
+        const e2 = net.epoch;
+        Z.stop();
+        want('R15 the recorder started a capture, a later net.start took it over: freeze.stop leaves that one capturing', own === 'capturing' && e2 > e1 && R()['state'] === 'capturing' && !Z.on, [own, e2 - e1, R()['state']]);
+        net.stop();
+        net.reset();
+        Z.start();
+        Z.stop();
+        want('R15 the recorder alone: its stop ends the capture it started', R()['state'] === 'stopped', R()['state']);
+        net.reset();
+        /* R16: four incidents by hand (each mark seals the one before), a lower cap of 1 at the next start */
+        const tm = new Map();
+        let nextId = 1;
+        W['setTimeout'] = (fn, d) => { tm.set(nextId, { fn, at: clock.t + d }); return nextId++; };
+        W['clearTimeout'] = (id) => { tm.delete(id); };
+        Z.reset();
+        Z.start({ maxIncidents: 4 });
+        for (let k = 0; k < 4; k++) {
+            clock.t += 3000;
+            Z.mark();
+        }
+        Z.stop();
+        const n4 = Z.report()['incidents'].length;
+        Z.start({ maxIncidents: 1 });
+        const rp = Z.report(), n1 = rp['incidents'].length;
+        clock.t += 3000;
+        Z.mark();
+        clock.t += 10000;
+        Z.stop();
+        const rq = Z.report(), runs = rq['incidents'].map((i) => i['run']);
+        want('R16 4 kept, then the cap of 1 applies at the start (3 dropped) and after a new incident (1 kept, 4 dropped); each incident names its run', n4 === 4 && n1 === 1 && rp['dropped'] === 3 && rq['incidents'].length === 1 && rq['dropped'] === 4 && runs.length === 1 && typeof runs[0] === 'number', [n4, n1, rp['dropped'], rq['dropped'], runs]);
+        Z.reset();
+        net.stop();
+        net.reset();
+        /* 3E: the main round trip's variation does not span a new connection */
+        const N = net;
+        net.start();
+        N['out'](lm, 10);
+        N['rtt'](0, 50);
+        N['conn']('connecting', 'connect');
+        N['rtt'](0, 150);
+        N['rtt'](0, 160);
+        const ms = R()['transport']['scopes']['main'];
+        const vrow = ms && ms['rtt'] ? ms['rtt']['variation'] : null;
+        want('3E a new connection starts a new round-trip baseline: one variation (10), not 100', !!vrow && vrow.n === 1 && vrow.max === 10, vrow);
+        return true;
+    });
+    /* #225 review 2026-12-12 (capture wrapper): a context key changed and changed back is still incomparable (the once-a-second
+     * watch); the legacy rows and the freeze summary are those of the stop; a direct net.stop() ends the wrapper capture; a
+     * capture without GPU after one with it stops that GPU capture; a reset while capturing keeps its GPU capture; the watch
+     * interval goes with the stop */
+    check('review capture wrapper: A to B to A incomparable, frozen legacy rows, direct net stop, GPU mode across start and reset, no interval left', (want) => {
+        const E = profEnv(root);
+        if (!E)
+            return false;
+        const { CP, clock, W, dms } = E, C = CP['capture'];
+        if (!C)
+            return false;
+        const iv = new Map();
+        let nid = 1;
+        Object.assign(W, { setInterval: (fn) => { iv.set(nid, fn); return nid++; }, clearInterval: (id) => { iv.delete(id); } });
+        const tick = () => { for (const fn of [...iv.values()])
+            fn(); };
+        const dr = { _lmPixi: { lost: false }, _lmPixiBackendOf: () => 'webgl', canvasWidth: 800, canvasHeight: 600, _lmGlGen: 1 };
+        Object.assign(W, { drawRender: dr, devicePixelRatio: 1, OgVer: 3.6, spects: [] });
+        Object.assign(E.doc, { visibilityState: 'visible' });
+        C.start();
+        const watching = iv.size;
+        clock.t += 1000;
+        dr.canvasWidth = 1024;
+        tick();
+        clock.t += 1000;
+        dr.canvasWidth = 800;
+        tick();
+        dms.showDevConsole = true;
+        CP.recordFrame(5);
+        dms.showDevConsole = false;
+        C.stop();
+        const a = C.snapshot(), leg0 = JSON.stringify(a['legacy']);
+        want('a resize and back while capturing: incomparable [width]', a['comparable'] === false && JSON.stringify(a['incomparable']) === '["width"]', [a['comparable'], a['incomparable']]);
+        dms.showDevConsole = true;
+        for (let k = 0; k < 5; k++)
+            CP.recordFrame(40);
+        dms.showDevConsole = false;
+        want('stopped: the legacy rows are those of the stop, the watch interval is gone', JSON.stringify(C.snapshot()['legacy']) === leg0 && watching === 1 && iv.size === 0, [leg0, JSON.stringify(C.snapshot()['legacy']), watching, iv.size]);
+        C.reset();
+        C.start();
+        CP.net.stop();
+        want('a direct net.stop() ends the wrapper capture', C.state === 'stopped' && iv.size === 0, [C.state, iv.size]);
+        C.reset();
+        C.start({ gpu: true });
+        C.reset();
+        const g1 = CP.gpuOn;
+        C.stop();
+        C.start({});
+        want('a reset while capturing keeps its GPU capture; the next capture without GPU stops it', g1 === 1 && CP.gpuOn === 0 && C.snapshot()['gpu'] === null, [g1, CP.gpuOn]);
+        C.stop();
+        C.reset();
+        return true;
+    });
+    /* #225 3F: the GPU scopes say why they are unavailable (WebGPU and the canvas backend: no safe timestamps, the
+     * renderer's own query path refuses them; no extension), never 0; the on-demand resource snapshots: bounded to 32,
+     * the stage walk bounded, the verdicts (a floor that keeps rising: potentialLeak; a cache that fills and stays:
+     * boundedRetention; stable), no timer or listener after repeated cycles, counts only (no skin name or nick), the
+     * comparison in the capture's snapshot only once taken */
+    check('3F GPU availability reasons and resource snapshots: bounded, verdicts per key, no timers or listeners, privacy, in the capture', (want) => {
+        const E = profEnv(root);
+        if (!E)
+            return false;
+        const { CP, W } = E, R = CP['resources'];
+        if (!R)
+            return false;
+        const G = CP.gpu;
+        G.start({ ms: 1000 });
+        G.unavailable('webgpu');
+        const gr = G.report(), sc = gr['scopes'];
+        want('GPU on WebGPU: status unavailable, reason webgpu, not available, every scope null (never 0), counted once', gr['reason'] === 'webgpu' && gr['available'] === false && sc['grid'] === null && sc['stage'] === null &&
+            gr['counters']['unavailable'] === 1, [gr['status'], gr['reason'], sc]);
+        G.reset();
+        const glSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-pixi-gl.js'), 'utf8');
+        want('the renderer refuses timer queries on a backend other than WebGL2 (unavailable with its kind) and without the extension', /if \(k !== 'webgl'\) \{\s*g\.unavailable\(k\);\s*return -1;\s*\}/.test(glSrc) && /g\.unavailable\('no-extension'\)/.test(glSrc));
+        /* timers and listeners the resources may add (none expected) */
+        let timers = 0, listeners = 0;
+        Object.assign(W, { setTimeout: () => ++timers, addEventListener: () => { listeners++; } });
+        const probes0 = E.probes.length;
+        const tree = (n) => { const root0 = { children: [] }; for (let i = 0; i < n; i++)
+            root0.children.push({ visible: i % 2 === 0, children: [] }); return root0; };
+        const glText = new Map(), skins = {}, lm = W['legendmod'];
+        Object.assign(lm, { cells: new Array(50), food: new Array(200), foodMulti: [], removedCells: [], viruses: new Array(5), indexedCells: { 1: {}, 2: {} }, playerCells: [{}], socket: { readyState: 1, bufferedAmount: 64 }, nick: 'SECRETNICK' });
+        const px = { lost: false, stage: tree(99), bigTex: new Map(), removedTex: new Map() };
+        Object.assign(W, {
+            drawRender: { _lmPixi: px, glTextCache: glText, _lmMassTex: new Map(), _lmPixiTexMemEstimate: () => ({ labelAtlas: 4194304, labels: 0, skins: 1048576, slots: 0, fx: 0, virusShadows: 0, renderTargets: 0, total: 5242880 }) },
+            application: { customSkinsCache: skins }, spects: [{ player: true, socket: { readyState: 1, bufferedAmount: 10 } }, { tile: 3, socket: { readyState: 3, bufferedAmount: 99 } }]
+        });
+        /* six join / play / leave cycles: glText grows by 30 each cycle even after the leave (a floor that rises),
+         * the skins fill to 40 and stay, the cells come back to 50 */
+        for (let cyc = 0; cyc < 6; cyc++) {
+            for (const ph of ['join', 'play', 'leave']) {
+                const add = ph === 'play' ? 40 : 30;
+                for (let i = 0; i < add; i++)
+                    glText.set('t' + glText.size, 1);
+                for (let i = 0; i < 40; i++)
+                    skins['SECRETSKIN' + i] = 1;
+                lm['cells'].length = ph === 'play' ? 400 : 50;
+                R.snapshot(ph + cyc);
+            }
+        }
+        const one = R.list()[0];
+        want('a record: world, sockets (open ones and their backlog), texture estimate, caches, stage nodes, uploads; heap null without performance.memory; tile queue null without Spect', one.values['world.food'] === 200 && one.values['world.indexed'] === 2 && one.values['sockets.open'] === 2 && one.values['sockets.bufferedBytes'] === 74 && one.values['spects.tiles'] === 1 &&
+            one.values['tex.totalBytes'] === 5242880 && one.values['cache.skins'] === 40 && one.values['pixi.nodes'] === 100 && one.values['pixi.shown'] === 51 && one.values['pixi.walkCut'] === 0 &&
+            one.values['heap.usedBytes'] === null && one.values['tileQ.depth'] === null && one.playing === true && one.conn === 'idle', [one.values, one.playing, one.conn]);
+        const cmp = R.compare(), keys = cmp['keys'];
+        want('verdicts: glText potentialLeak (its floor rises), skins and cells boundedRetention / stable as they are, food stable; potentialLeaks lists only glText', keys['cache.glText'].verdict === 'potentialLeak' && keys['cache.skins'].verdict === 'stable' && keys['world.cells'].verdict === 'boundedRetention' && keys['world.food'].verdict === 'stable' &&
+            JSON.stringify(cmp['potentialLeaks']) === '["cache.glText"]' && cmp['schema'] === 'lm-resources' && cmp['version'] === 1, [keys['cache.glText'], keys['world.cells'], cmp['potentialLeaks']]);
+        for (let i = 0; i < 30; i++)
+            R.snapshot('x' + i);
+        const c2 = R.compare();
+        want('bounded: at most 32 records, the oldest dropped and counted', R.list().length === 32 && R.max === 32 && c2['snapshots'] === 32 && c2['dropped'] === 16, [R.list().length, c2['dropped']]);
+        px.stage = tree(25000);
+        const big = R.snapshot('big');
+        want('the stage walk stops at 20000 nodes and says so', big.values['pixi.nodes'] === 20000 && big.values['pixi.walkCut'] === 1, big.values);
+        want('no timer, interval or listener added by the snapshots', timers === 0 && listeners === 0 && E.probes.length === probes0, [timers, listeners, E.probes.length - probes0]);
+        want('counts only: no skin name, cache key or nick in the records or the comparison', !/SECRETSKIN|SECRETNICK|"t1"/.test(JSON.stringify([R.list(), R.compare()])));
+        const C = CP['capture'];
+        C.start();
+        C.stop();
+        const withR = C.snapshot()['resources'];
+        R.reset();
+        const noR = C.snapshot()['resources'];
+        want('the capture snapshot carries the comparison once snapshots were taken, null after a reset', !!withR && withR['schema'] === 'lm-resources' && noR === null && R.list().length === 0, [!!withR, noR]);
+        return true;
+    });
     check('capture contract: bounded, frozen, versioned, context and comparability, GPU mode, privacy', (want) => {
         const E = profEnv(root);
         if (!E)

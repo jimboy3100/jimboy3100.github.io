@@ -557,6 +557,9 @@
         var prevSnap = base && typeof base === 'object' ? snapshotHistBag(base) : _histBaseline[bag];
         if (!prevSnap) {
             _histBaseline[bag] = nextSnap;
+            /* #210: the first copy of this bag stored here (none at load, a first change of a new player) is this
+             * site's change all the same: sent on (held, and so kept over a peer's copy, before the start's pull) */
+            syncPushNow(false);
             return;
         }
         /** @type {Record<string, [unknown, unknown]>} */
@@ -1165,11 +1168,17 @@
             if (had === has && (!has || base[k] === now[k])) continue;
             var shape = Object.prototype.hasOwnProperty.call(SYNC_JSON_SHAPE, k) ? SYNC_JSON_SHAPE[k] : null;
             var prev = edits[k];
-            if (had && has && (shape === 'object' || shape === 'dict') && !(prev && prev.whole !== undefined)) {
+            /* #210: the settings or theme stored here for the first time (none when the pull began, a new player's first
+             * change): the change is counted from the defaults it was made over, so only the changed rows are kept over
+             * the peer's copy (the whole first copy put this site's defaults over every other value of the peer) */
+            var defs = had || !has ? null : k === 'ogarioSettings' ? (typeof LM_SETTINGS_DEFAULTS !== 'undefined' ? (LM_SETTINGS_DEFAULTS as Record<string, unknown>) : null)
+                : k === 'ogarioThemeSettings' ? (typeof LM_THEME_DEFAULTS !== 'undefined' ? (LM_THEME_DEFAULTS as Record<string, unknown>) : null) : null;
+            if ((had || defs) && has && (shape === 'object' || shape === 'dict') && !(prev && prev.whole !== undefined)) {
                 /* both texts passed syncValueUsable (collectSyncPayload): plain objects */
-                var b = JSON.parse(base[k]) as Record<string, unknown>, n = JSON.parse(now[k]) as Record<string, unknown>;
+                var b = defs ? defs : JSON.parse(base[k]) as Record<string, unknown>, n = JSON.parse(now[k]) as Record<string, unknown>;
                 var rows = prev && prev.rows ? prev.rows : Object.create(null) as Record<string, { v: unknown } | null>;
-                var names = Object.keys(b).concat(Object.keys(n));
+                /* from the defaults: a default the copy has no row for is no change */
+                var names = (defs ? [] : Object.keys(b)).concat(Object.keys(n));
                 for (var j = 0; j < names.length; j++) {
                     var p = names[j];
                     if (JSON.stringify(b[p]) === JSON.stringify(n[p])) continue;

@@ -126,6 +126,8 @@
         qRecv: number;
         qJbd: number;
         qJbe: number;
+        /* the profiler capture (net.epoch) those counters were read in (-1: none) */
+        qEp: number;
     }
 
     interface VoiceSpeaker {
@@ -246,7 +248,7 @@
     }
 
     function newSpeakState(): SpeakState {
-        return { speaking: false, since: 0, above: 0, below: 0, energy: 0, duration: -1, unsupported: false, qLost: -1, qRecv: -1, qJbd: -1, qJbe: -1 };
+        return { speaking: false, since: 0, above: 0, below: 0, energy: 0, duration: -1, unsupported: false, qLost: -1, qRecv: -1, qJbd: -1, qJbe: -1, qEp: -1 };
     }
 
     function clearSpeaking(st: SpeakState): void {
@@ -299,9 +301,12 @@
             }
         });
         if (!seen) { net.voiceNone(); return; }
-        var dl = lost >= 0 && st.qLost >= 0 ? lost - st.qLost : 0, dr = rcv >= 0 && st.qRecv >= 0 ? rcv - st.qRecv : 0;
-        var jb = jbd >= 0 && st.qJbd >= 0 && jbe > st.qJbe && st.qJbe >= 0 ? (jbd - st.qJbd) / (jbe - st.qJbe) * 1000 : -1;
-        st.qLost = lost; st.qRecv = rcv; st.qJbd = jbd; st.qJbe = jbe;
+        /* #225 review: a new capture, or counters that went back (the inbound stream replaced, its counters reset), only set
+         * the baseline: no delta from another capture or another stream; a lost count corrected down adds nothing */
+        var fresh = st.qEp !== net.epoch || (rcv >= 0 && st.qRecv >= 0 && rcv < st.qRecv) || (jbe >= 0 && st.qJbe >= 0 && jbe < st.qJbe) || (jbd >= 0 && st.qJbd >= 0 && jbd < st.qJbd);
+        var dl = !fresh && lost >= 0 && st.qLost >= 0 && lost > st.qLost ? lost - st.qLost : 0, dr = !fresh && rcv >= 0 && st.qRecv >= 0 ? rcv - st.qRecv : 0;
+        var jb = !fresh && jbd >= 0 && st.qJbd >= 0 && jbe > st.qJbe && st.qJbe >= 0 ? (jbd - st.qJbd) / (jbe - st.qJbe) * 1000 : -1;
+        st.qLost = lost; st.qRecv = rcv; st.qJbd = jbd; st.qJbe = jbe; st.qEp = net.epoch;
         net.voice(jit, rt, dl, dr, jb);
     }
 
@@ -1779,8 +1784,11 @@
                         (t as unknown as { unref: () => void }).unref();
                     }
                     pendingTurnTimer = t;
-                } else if (interactive) {
-                    warn(tr(trusted ? 'lmx.vr.needTurnRelay' : 'lmx.vr.publicNeedsTurn'));
+                } else {
+                    if (interactive) warn(tr(trusted ? 'lmx.vr.needTurnRelay' : 'lmx.vr.publicNeedsTurn'));
+                    // A listen whose TURN request could not be sent takes the same bounded retry as one
+                    // whose request got no reply: the latch holds, so availability packets add nothing.
+                    if (waitKind === 'listen') onListenFailed(trusted ? 'lmx.vr.needTurnRelay' : 'lmx.vr.publicNeedsTurn');
                 }
                 return 'turn';
             }

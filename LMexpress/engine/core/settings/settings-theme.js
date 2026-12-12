@@ -206,27 +206,31 @@
         },
         /* #212: a HUD picture or title field changed (hud-bg.js; it wrote its own key): the theme value follows and
          * the theme is saved. A value the theme does not take (too long, not a picture address) leaves the
-         * theme value empty: the own key keeps it, and no theme save writes over it. */
+         * theme value empty: the own key keeps it, and no theme save writes over it. false: the theme save was
+         * refused (full or blocked storage, the theme not read), so the field's own setter tells the player. */
         _lmHudSet(key, val) {
             var kept = this._lmHudKept, shown = this._lmHudShown, ds = defaultSettings, tk = '';
             if (!kept || !shown)
-                return;
+                return true;
             for (var k in LM_THEME_HUD_KEYS)
                 if (LM_THEME_HUD_KEYS[k] === key)
                     tk = k;
             if (!tk)
-                return;
+                return true;
             var fit = lmThemeValue(tk, val), v = typeof fit === 'string' ? fit : '';
             shown[tk] = v;
             if (window.lmUtil.lsGet(key) === val || typeof fit !== 'string')
                 kept[tk] = v;
             if (ds[tk] === v)
-                return;
+                return true;
             ds[tk] = v;
             try {
                 this.saveThemeSettings();
             }
-            catch (e) { }
+            catch (e) {
+                return false;
+            }
+            return true;
         },
         /* #212: the fields and the HUD show the theme's pictures and titles (a preset, an import, the Theme
          * Workshop, its preview): only one that differs from what they show; nothing is stored here */

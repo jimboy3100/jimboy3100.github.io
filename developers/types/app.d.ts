@@ -847,7 +847,7 @@ interface LmApplication {
     /* true in Practice and Replay (no drawings there) */
     _lmMdOff(): boolean;
     _lmMdWarn(key: string): void;
-    lmMdReceive(nick: string, payload: string, senderPid?: number): boolean;
+    lmMdReceive(nick: string, payload: string, senderPid?: number, chatPid?: number): boolean;
     lmMdSend(kind: number, pts: number[]): boolean;
     _lmMdFrame(): [number, number, number] | null;
     lmMdToWorld(px: number, py: number, f: readonly [number, number, number], out: [number, number]): [number, number];
