@@ -372,8 +372,8 @@ for (const how of ['terminate', 'beforecalculation'] as const) {
             const e = env({ focus: null, mainAlive: true, units: 1 }), c = e.ctx, sent: string[] = [];
             c.defaultmapsettings = choice === undefined ? {} : { mbInactive: choice };
             c.sent = sent;
-            c.setInterval = (f: () => void) => { c.tick = f; return 1; };
-            c.clearInterval = () => { };
+            c['setInterval'] = (f: () => void) => { c.tick = f; return 1; };
+            c['clearInterval'] = () => { };
             vm.runInContext(rule.join('\n') + '\nObject.assign(legendmod, { ' + sendPos + ',\n' +
                 ' isSocketOpen() { return true; }, connectionOpened: true, _lmConnIs() { return true; }, clientKey: 1, integrity: false, vector: [[0, 0]], vnr: 0, serverType: "garix", pause: false,\n' +
                 ' createView(n) { return new DataView(new ArrayBuffer(n)); }, sendBuffer(v) { sent.push("P1 " + v.getInt32(3, true) + "," + v.getInt32(7, true)); return true; },\n' +
@@ -416,7 +416,7 @@ for (const how of ['terminate', 'beforecalculation'] as const) {
         {
             const diff = (on: boolean): string[] => {
                 const { c, sent } = mk('move'), aims: string[] = [], lm = c.legendmod;
-                if (on) c.clientProfiler = { netOn: true, net: { tick: () => 0, sent: () => { }, aim: (s: { number?: number }, o: number) => { aims.push((s.number ? 'P' + (s.number + 1) : 'P1') + ':' + o); } } };
+                if (on) c['clientProfiler'] = { netOn: true, net: { tick: () => 0, sent: () => { }, aim: (s: { number?: number }, o: number) => { aims.push((s.number ? 'P' + (s.number + 1) : 'P1') + ':' + o); } } };
                 const u = c.spects[0];
                 u.sendCursor(); c.tick!(); lm.sendPosition();
                 lm.serverType = 'agario'; lm.protocolKey = 0;
@@ -459,11 +459,11 @@ for (const how of ['terminate', 'beforecalculation'] as const) {
             lm.pause = true;
             check('    ... Pause: it holds at its view centre', out(() => lm.sendPosition()) === 'P1 1700,1400', sent.join());
             lm.pause = false;
-            c.defaultmapsettings!.mbInactive = 'move'; lm.distX = 3000; lm.distY = 0;
+            c.defaultmapsettings!['mbInactive'] = 'move'; lm.distX = 3000; lm.distY = 0;
             const mvP1 = out(() => lm.sendPosition());
-            c.defaultmapsettings!.mbInactive = 'stay';
+            c.defaultmapsettings!['mbInactive'] = 'stay';
             const stP1 = out(() => lm.sendPosition());
-            c.defaultmapsettings!.mbInactive = 'target';
+            c.defaultmapsettings!['mbInactive'] = 'target';
             check('    ... Keep moving and Stay still unchanged next to it (4700,1400 / 1700,1400)', mvP1 === 'P1 4700,1400' && stP1 === 'P1 1700,1400', mvP1 + ' ' + stP1);
             /* back to P1: P2 goes to its last point */
             c.application.multiboxchange();
@@ -476,11 +476,11 @@ for (const how of ['terminate', 'beforecalculation'] as const) {
             lm.pause = true;
             check('    ... Pause: it holds on its centre', out(tick) === 'P2 2900,2600', sent.join());
             lm.pause = false;
-            c.defaultmapsettings!.mbInactive = 'move';
+            c.defaultmapsettings!['mbInactive'] = 'move';
             const mvP2 = out(tick);
-            c.defaultmapsettings!.mbInactive = 'stay';
+            c.defaultmapsettings!['mbInactive'] = 'stay';
             const stP2 = out(tick);
-            c.defaultmapsettings!.mbInactive = 'target';
+            c.defaultmapsettings!['mbInactive'] = 'target';
             check('    ... Keep moving (its offset 1100,800 from the moved centre) and Stay still unchanged next to it', mvP2 === 'P2 4000,3400' && stP2 === 'P2 2900,2600', mvP2 + ' ' + stP2);
             /* a new life (respawn) of P2: the point of the last one is never sent */
             u._lmLife = 5; u._lmCentreLife = 5;
@@ -625,7 +625,7 @@ for (const how of ['terminate', 'beforecalculation'] as const) {
         {
             const e = env({ focus: null, mainAlive: true, units: 5, slots: true }), c = e.ctx, lm = c.legendmod, sent: string[] = [];
             c.defaultmapsettings = { mbInactive: 'target' };
-            c.sent = sent; c.setInterval = (f: () => void) => { c.tick = f; return 1; }; c.clearInterval = () => { };
+            c.sent = sent; c['setInterval'] = (f: () => void) => { c.tick = f; return 1; }; c['clearInterval'] = () => { };
             vm.runInContext(rule.join('\n') + '\nwindow.userBots = {};\n' +
                 'var _lmC = (class { ' + cursorM + '\n' + aimM.join('\n') + ' }).prototype;\n' +
                 'Unit.prototype.sendCursor = _lmC.sendCursor; Unit.prototype._lmAimSend = _lmC._lmAimSend; Unit.prototype._lmAimLined = _lmC._lmAimLined;\n' +
@@ -684,7 +684,7 @@ for (const how of ['terminate', 'beforecalculation'] as const) {
             c.defaultmapsettings = { mbInactive: 'target' };
             c._now = 10000;
             c.Date = class extends Date { static override now() { return c._now!; } };
-            c.setInterval = (f: () => void) => { c.tick = f; return 1; }; c.clearInterval = () => { };
+            c['setInterval'] = (f: () => void) => { c.tick = f; return 1; }; c['clearInterval'] = () => { };
             const realSendPos = block(sp, '    sendPosition(x, y, hold) {');
             const createV = block(sp, '    createView(value) {');
             vm.runInContext(rule.join('\n') + '\nwindow.userBots = {};\nwindow.__views = [];\n' +
@@ -721,7 +721,7 @@ for (const how of ['terminate', 'beforecalculation'] as const) {
             lm.cursorX = 3200; lm.cursorY = -1400;
             const actDv = stepDv(p6Tick);
             c.application.mbSelectPlayer(1);
-            c.fullSpectator = true;
+            c['fullSpectator'] = true;
             const fmOnDv = stepDv(p6Tick);
             tile.playerX = -900; tile.playerY = 700;
             const tileOnDv = stepDv(tileTick);
@@ -730,7 +730,7 @@ for (const how of ['terminate', 'beforecalculation'] as const) {
             tile.socket!.readyState = 1; // tile recovers
             tile.playerX = -450; tile.playerY = 350;
             const tileRecDv = stepDv(tileTick);
-            c.fullSpectator = false;
+            c['fullSpectator'] = false;
             p6.playerX = 4000; p6.playerY = 1200;
             const fmOffDv = stepDv(p6Tick);
 
@@ -1093,8 +1093,8 @@ const p1Lobby = (c: SwapCtx): { n: number } => {
             const e = env({ focus: null, mainAlive: true, units: n - 1, slots: true });
             const c = e.ctx, R = c.lmMbPlayers, us = c.spects.slice();
             const dms = c.defaultmapsettings || (c.defaultmapsettings = {});
-            dms.autoResp = autoPolicy;
-            dms.mbAutoRespawn = autoPolicy;
+            dms['autoResp'] = autoPolicy;
+            dms['mbAutoRespawn'] = autoPolicy;
             let plays = 0;
             c.play = () => { plays++; };
             for (let mask = 0; mask < (1 << n); mask++) {
@@ -1509,7 +1509,7 @@ const p1Lobby = (c: SwapCtx): { n: number } => {
                 s.ctx.legendmod.play = true; s.ctx.legendmod._lmLife = 2;
                 s.ctx.application._lmQuickNotifySpawn(s.ctx.legendmod);
                 check('#106 1/7. solo dead on open socket: single Play on same socket, re-press deduplicated, spawn ACK ends request',
-                    clicks1 === 1 && s.log.every(x => !x.startsWith('reconnect')) && s.counters.quickRespSpawned === 1 && !s.ctx.application._lmQuickReq,
+                    clicks1 === 1 && s.log.every(x => !x.startsWith('reconnect')) && s.counters['quickRespSpawned'] === 1 && !s.ctx.application._lmQuickReq,
                     JSON.stringify({ clicks1, log: s.log, cnt: s.counters }));
             }
             /* 3 & 4. delayed handshake >500ms & >2s (no 500ms spam) + _connectSeq binding across identical URL */
@@ -1573,7 +1573,7 @@ const p1Lobby = (c: SwapCtx): { n: number } => {
                 s.ctx.legendmod.play = true; s.ctx.legendmod._lmLife = 2;
                 s.ctx.application._lmQuickNotifySpawn(s.ctx.legendmod);
                 check('#106 s5 8. Full Map on, P1 dead on the same socket: one Play, no reconnect, the Full Map tile stays',
-                    s.ctx.clicks === 1 && !s.log.some((x) => x.startsWith('reconnect')) && s.ctx.spects.length === 1 && s.ctx.spects[0] === tile && s.counters.quickRespSpawned === 1,
+                    s.ctx.clicks === 1 && !s.log.some((x) => x.startsWith('reconnect')) && s.ctx.spects.length === 1 && s.ctx.spects[0] === tile && s.counters['quickRespSpawned'] === 1,
                     JSON.stringify({ clicks: s.ctx.clicks, log: s.log, spects: s.ctx.spects.length }));
             }
             /* 6. 15s deadline recovery unlocks buttons & shows menu, with the reason (s2.3) translated */
@@ -1590,7 +1590,7 @@ const p1Lobby = (c: SwapCtx): { n: number } => {
                 s.ctx.application.quickResp();
                 s.advance(16000);
                 check('#106 6. 15s Quick Respawn timeout finishes failed, unlocks buttons, and restores menu',
-                    s.ctx.clicks === 0 && s.counters.quickRespFailed === 1 && !s.ctx.application._lmQuickReq &&
+                    s.ctx.clicks === 0 && s.counters['quickRespFailed'] === 1 && !s.ctx.application._lmQuickReq &&
                     s.log.includes('unlock') && s.log.includes('showMenu 0'),
                     JSON.stringify({ clicks: s.ctx.clicks, cnt: s.counters, log: s.log }));
                 check('#106 s2.3. the failed Quick Respawn says why in the player language (no spawn in time)', shown.join() === 'T:game1.qresp.timeout', shown.join());
@@ -1606,7 +1606,7 @@ const p1Lobby = (c: SwapCtx): { n: number } => {
                 (s3.ctx as ToastEnv).lmMbUnits = () => [{}];
                 (s3.ctx as ToastEnv).lmMbLiving = () => true;
                 s3.advance(16000);
-                check('#106 s2.3. ... a multibox unit alive meanwhile: no menu and no message over it', s3.counters.quickRespFailed === 1 && shown3.length === 0 && !s3.log.includes('showMenu 0'), shown3.join() + ' ' + s3.log.join());
+                check('#106 s2.3. ... a multibox unit alive meanwhile: no menu and no message over it', s3.counters['quickRespFailed'] === 1 && shown3.length === 0 && !s3.log.includes('showMenu 0'), shown3.join() + ' ' + s3.log.join());
             }
             /* s2.1 / s2.2: a captcha the server asks for after the Play went out takes the request
              * (auth-pending): no Play again, no 15 s deadline back to the menu mid-captcha; its answer,
@@ -1621,23 +1621,23 @@ const p1Lobby = (c: SwapCtx): { n: number } => {
                 s.advance(20000);
                 app.quickResp();
                 s.advance(1000);
-                const held = !!doneA && notOther && s.ctx.clicks === 1 && !!app._lmQuickReq && !s.counters.quickRespFailed && !s.log.includes('showMenu 0');
+                const held = !!doneA && notOther && s.ctx.clicks === 1 && !!app._lmQuickReq && !s.counters['quickRespFailed'] && !s.log.includes('showMenu 0');
                 doneA!(true);
                 s.advance(1000);
                 const back = !!app._lmQuickReq && s.ctx.clicks === 1;
                 lm.play = true; lm._lmLife = 2;
                 app._lmQuickNotifySpawn(lm);
-                const spawned = s.counters.quickRespSpawned === 1 && !app._lmQuickReq;
+                const spawned = s.counters['quickRespSpawned'] === 1 && !app._lmQuickReq;
                 /* the next life: a new request; the old answer (another id) does nothing to it */
                 lm.play = false;
                 app.quickResp();
                 const doneB = app._lmQuickAuthPending(lm);
                 doneA!(false);
-                const idOk = !!app._lmQuickReq && !s.counters.quickRespFailed && s.ctx.clicks === 2;
+                const idOk = !!app._lmQuickReq && !s.counters['quickRespFailed'] && s.ctx.clicks === 2;
                 const lmA = lm as unknown as { _lmCaptchaDone?: ((ok: boolean) => void) | null };
                 lmA._lmCaptchaDone = doneB;
                 doneB!(false);
-                const failed = s.counters.quickRespFailed === 1 && !app._lmQuickReq && s.log.includes('showMenu 0') && s.ctx.clicks === 2 && lmA._lmCaptchaDone === null;
+                const failed = s.counters['quickRespFailed'] === 1 && !app._lmQuickReq && s.log.includes('showMenu 0') && s.ctx.clicks === 2 && lmA._lmCaptchaDone === null;
                 check('#106 s2.1/s2.2 auth-pending: a captcha after Play holds the request (no second Play, no deadline menu at 20 s), its token hands it back to wait for the spawn, an old answer is ignored, a failed captcha fails it with the menu back',
                     held && back && spawned && idOk && failed, JSON.stringify({ held, back, spawned, idOk, failed, clicks: s.ctx.clicks, cnt: s.counters, log: s.log }));
             }
@@ -1650,7 +1650,7 @@ const p1Lobby = (c: SwapCtx): { n: number } => {
                 const c1 = s1.ctx as PlayEnv;
                 c1.__playBtn.disabled = true;
                 c1.application.quickResp();
-                const disabledOk = c1.clicks === 0 && s1.counters.quickRespFailed === 1 && s1.log.includes('showMenu 0');
+                const disabledOk = c1.clicks === 0 && s1.counters['quickRespFailed'] === 1 && s1.log.includes('showMenu 0');
                 const s2 = makeSched({ mainAlive: false, seq: 1 });
                 const c2 = s2.ctx as PlayEnv;
                 let gate = 'stalled';
@@ -1692,7 +1692,7 @@ const p1Lobby = (c: SwapCtx): { n: number } => {
                         const c = s.ctx as GateEnv, lm = c.legendmod as GateLm;
                         c.performance = { now: () => s.clockNow() };
                         c.lmT = (k: string) => k;
-                        c.console = Object.assign(Object.create(console) as Console, { log() { } });
+                        c['console'] = Object.assign(Object.create(console) as Console, { log() { } });
                         lm.serverType = 'agario'; lm.gameMode = ':ffa';
                         const now = s.clockNow();
                         lm._lmND = { live: true, t0: now - 20000, hidden: false, visAt: 0, msgAt: now - o.msgAge, wMsgAt: now - 4000, seq: o.seq || 3 };
@@ -1710,10 +1710,10 @@ const p1Lobby = (c: SwapCtx): { n: number } => {
                     a.c.application.quickResp();
                     const pressedAtOnce = a.c.clicks === 1;
                     a.tick(5000, true);
-                    const onePlay = a.c.clicks === 1 && !!a.c.application._lmQuickReq && !a.s.counters.quickRespFailed;
+                    const onePlay = a.c.clicks === 1 && !!a.c.application._lmQuickReq && !a.s.counters['quickRespFailed'];
                     a.lm.play = true; a.lm._lmLife = 2;
                     a.c.application._lmQuickNotifySpawn(a.lm);
-                    const spawned = a.s.counters.quickRespSpawned === 1 && !a.c.application._lmQuickReq && a.c.clicks === 1;
+                    const spawned = a.s.counters['quickRespSpawned'] === 1 && !a.c.application._lmQuickReq && a.c.clicks === 1;
                     const strictKept = a.c.lmPlayGate(false) === 'stalled';
                     /* a silent socket (no message for 3.5 s): held, the strict reason; its next message
                      * lets the one Play go within one 150 ms step of the bounded wait */
@@ -1730,7 +1730,7 @@ const p1Lobby = (c: SwapCtx): { n: number } => {
                     const d = mk({ msgAge: 100, seq: 2 });
                     d.c.application.quickResp();
                     d.tick(16000, true);
-                    const staleHeld = d.c.clicks === 0 && d.s.counters.quickRespFailed === 1 && !d.c.application._lmQuickReq;
+                    const staleHeld = d.c.clicks === 0 && d.s.counters['quickRespFailed'] === 1 && !d.c.application._lmQuickReq;
                     /* not ready to spawn (no 241 key): held; the key and its connectionKeyed wake press once */
                     const e = mk({ msgAge: 100, integrity: true });
                     e.c.application.quickResp();
@@ -1932,8 +1932,8 @@ const p1Lobby = (c: SwapCtx): { n: number } => {
             const spawn = (u: SwapUnit): void => { u.active = true; u.cells = 3; u.openSecond = false; u._lmUnitSync('own cell'); u.beforecalculation(); };
             const res = Object.assign(e, { c, p2, p3, timers, run, spawn, clock: 1e6 });
             c.Date = class extends Date { static override now() { return res.clock; } };
-            c.setTimeout = (fn: () => void, ms?: number) => { timers.set(++tid, { fn, ms }); return tid; };
-            c.clearTimeout = (id: number) => { timers.delete(id); };
+            c['setTimeout'] = (fn: () => void, ms?: number) => { timers.set(++tid, { fn, ms }); return tid; };
+            c['clearTimeout'] = (id: number) => { timers.delete(id); };
             vm.runInContext(consts.join('\n') + '\nvar defaultmapsettings = window.defaultmapsettings = { mbAutoRespawn: false };\n' +
                 'var _lmR = (class { ' + real.join('\n') + ' }).prototype;\n' +
                 'Object.getOwnPropertyNames(_lmR).forEach(function (k) { if (k !== "constructor") Unit.prototype[k] = _lmR[k]; });\n' +
@@ -2187,8 +2187,8 @@ const p1Lobby = (c: SwapCtx): { n: number } => {
         for (const [ar, mbar] of [[false, false], [false, true], [true, false], [true, true]] as const) {
             const sc = scene({ auto: false, lived: true });
             const scDms = sc.c.defaultmapsettings || (sc.c.defaultmapsettings = {});
-            scDms.autoResp = ar;
-            scDms.mbAutoRespawn = mbar;
+            scDms['autoResp'] = ar;
+            scDms['mbAutoRespawn'] = mbar;
             const u = sc.p2 as HoldUnit & { _lmSpawn(k: string): boolean; _lmDeadIdle?: boolean; _lmHasSpawned?: boolean; _lmLastSpawnReq?: number; _lmAutoRespFor?: unknown };
             u.active = false;
             u._lmDeadIdle = false; /* simulate prior un-acked spawn where _lmDeadIdle was cleared */
@@ -2236,11 +2236,11 @@ const p1Lobby = (c: SwapCtx): { n: number } => {
             /* the virtual clock (lib/test-helpers.ts advanceClock) */
             const clk: { now: number; timers: Array<{ f: () => void; at: number }>; frames: Array<(ts: number) => void> } = { now: 0, timers: [], frames: [] };
             const sent: string[] = [];
-            c.performance = { now: () => clk.now };
-            c.setTimeout = (f: () => void, d?: number) => { clk.timers.push({ f, at: clk.now + Math.max(0, d || 0) }); return clk.timers.length; };
-            c.clearTimeout = () => { };
-            c.requestAnimationFrame = (f: (ts: number) => void) => { clk.frames.push(f); return clk.frames.length; };
-            c.cancelAnimationFrame = () => { clk.frames = []; };
+            c['performance'] = { now: () => clk.now };
+            c['setTimeout'] = (f: () => void, d?: number) => { clk.timers.push({ f, at: clk.now + Math.max(0, d || 0) }); return clk.timers.length; };
+            c['clearTimeout'] = () => { };
+            c['requestAnimationFrame'] = (f: (ts: number) => void) => { clk.frames.push(f); return clk.frames.length; };
+            c['cancelAnimationFrame'] = () => { clk.frames = []; };
             const clockFn = block(v4, 'function lmClockMs(') || '';
             vm.runInContext(au + '\n' + clockFn + '\nwindow.core = {' + v4.slice(ca, cb) + '\n};\nObject.assign(application, {\n' + ms.map((m) => m!.trim()).join(',\n') + '\n});\n' +
                 'var defaultmapsettings = { macroFeeding: 10 }, ogario = legendmod; function resetonkeydown() { } function $() { return { show() { }, hide() { } }; }\n' +
@@ -2529,15 +2529,15 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
          * game ('move'): the units stay in their slots, each drops its socket once (Spect#_lmServerMove), P1
          * takes the focus ('session'), no slot is released */
         const units0 = s.ctx.spects.filter((u): u is NonNullable<typeof u> => !!u && u.player), count0 = R.count(), focus0 = s.focus(), seln0 = R.selectCount || 0;
-        const sameUnits = (): boolean => R.count() === count0 && units0.every((u) => s.ctx.spects.indexOf(u) >= 0 && (R.get(Number(u.slotId)) as unknown) === u && !u._lmRemoved);
+        const sameUnits = (): boolean => R.count() === count0 && units0.every((u) => s.ctx.spects.indexOf(u) >= 0 && (R.get(Number(u['slotId'])) as unknown) === u && !u['_lmRemoved']);
         at('P1 socket lost, units kept', () => c.legendmod.flushSpecsData('keep'));
-        const keptOk = sameUnits() && s.focus() === focus0 && (R.selectCount || 0) === seln0 && !s.ctx.spects.some((u) => u && !u.player) && units0.every((u) => !u.moves);
+        const keptOk = sameUnits() && s.focus() === focus0 && (R.selectCount || 0) === seln0 && !s.ctx.spects.some((u) => u && !u.player) && units0.every((u) => !u['moves']);
         at('server change, units move', () => c.legendmod.flushSpecsData('move'));
-        const movedOk = sameUnits() && s.focus() === 0 && R.activeSlot === 1 && R.selectWhy === 'session' && units0.every((u) => u.moves === 1);
+        const movedOk = sameUnits() && s.focus() === 0 && R.activeSlot === 1 && R.selectWhy === 'session' && units0.every((u) => u['moves'] === 1);
         check('CARRY (#137 gap 1) P1 socket lost: the ' + count0 + ' units keep their slots and the focus (' + focus0 + '), no selection is made, the spectators close' + tag,
             count0 > 0 && focus0 > 0 && keptOk, 'units ' + R.count() + '/' + count0 + ', focus ' + s.focus() + ', spects ' + s.ctx.spects.map((u) => u && (u.player ? 'P' : 'T') + u.number).join());
         check('    ... a server change of the same game: every unit stays in its slot and reconnects once (_lmServerMove), P1 takes the focus (session)' + tag, movedOk,
-            'focus ' + s.focus() + ', why ' + R.selectWhy + ', moves ' + units0.map((u) => u.moves).join());
+            'focus ' + s.focus() + ', why ' + R.selectWhy + ', moves ' + units0.map((u) => u['moves']).join());
         at('select P3 after the server change', () => app.mbSelectPlayer(3));
         /* STATE-12: multibox off and the server change empty the same window.spects (lmSpects) */
         const list0 = s.ctx.spects;
@@ -2613,10 +2613,10 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         setInterval: (fn: () => void) => { ivs.push(fn); return ivs.length; }, clearInterval: () => { ivs.length = 0; },
         performance: { now: () => { reads++; return clock; } }, Map, Error
     };
-    nctx.window = Object.assign(nctx, { clientProfiler: prof });
+    nctx['window'] = Object.assign(nctx, { clientProfiler: prof });
     vm.createContext(nctx);
     vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'spect', 'net-tick.js'), 'utf8') + '\nwindow.lmNetTick = lmNetTick;', nctx);
-    const NT = nctx.lmNetTick as { RANK_MAIN: number; RANK_SPECT: number; RANK_TILE: number; add(fn: () => void, every: number, rank: number): number; remove(id: number): void };
+    const NT = nctx['lmNetTick'] as { RANK_MAIN: number; RANK_SPECT: number; RANK_TILE: number; add(fn: () => void, every: number, rank: number): number; remove(id: number): void };
     const log: string[] = [];
     const tick = (): void => { clock += 40; try { ivs[0]!(); } catch (e) { log.push('threw:' + (e as Error).message); } };
     const idTile = NT.add(() => log.push('tile'), 100, NT.RANK_TILE);
@@ -2657,10 +2657,10 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         setInterval: (fn: () => void) => { ivs.push(fn); return ivs.length; }, clearInterval: () => { ivs.length = 0; },
         performance: { now: () => now }, Map, Error
     };
-    dctx.window = Object.assign(dctx, { clientProfiler: { netOn: false } });
+    dctx['window'] = Object.assign(dctx, { clientProfiler: { netOn: false } });
     vm.createContext(dctx);
     vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'spect', 'net-tick.js'), 'utf8') + '\nwindow.lmNetTick = lmNetTick;', dctx);
-    const NT = dctx.lmNetTick as { RANK_MAIN: number; add(fn: () => void, every: number, rank: number): number; remove(id: number): void; due(): boolean };
+    const NT = dctx['lmNetTick'] as { RANK_MAIN: number; add(fn: () => void, every: number, rank: number): number; remove(id: number): void; due(): boolean };
     const runs: number[] = [];
     const timer = (): void => { ivs[0]!(); };
     const flags: boolean[] = [];
@@ -2740,11 +2740,11 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         P('P2 and P3 swap profiles', () => { const a2 = app.mbSlots[1]!, b2 = app.mbSlots[2]!; app.assignMbSlot(2, b2); app.assignMbSlot(3, a2); });
         P('P1 takes P4\'s profile', () => app.assignMbSlot(1, app.mbSlots[3]!));
         P('P1 selectProfile', () => app.selectProfile(0));
-        P('the maximum 2: none closed', () => { c.defaultmapsettings.multiboxAmount = 2; app.ensureMbSlots(); });
+        P('the maximum 2: none closed', () => { c['defaultmapsettings'].multiboxAmount = 2; app.ensureMbSlots(); });
         let added: SwapUnit | null = null;
         P('Add Player over the maximum: refused', () => { added = app.mbAddPlayer(); });
         const kept = units().length;
-        rec.step('the maximum 6: Add Player', () => { c.defaultmapsettings.multiboxAmount = 6; app.ensureMbSlots(); app.mbAddPlayer(); s.step(2); });
+        rec.step('the maximum 6: Add Player', () => { c['defaultmapsettings'].multiboxAmount = 6; app.ensureMbSlots(); app.mbAddPlayer(); s.step(2); });
         P('the new slot given P2\'s profile', () => app.assignMbSlot(5, app.mbSlots[1]!));
         rec.step('P3 chosen: its respawn', () => { app.mbSelectPlayer(3); s.step(2); });
         const r = rec.report('mbswap' + tag);
@@ -2774,12 +2774,12 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         S('P2 dies', () => s.kill(2));
         S('P2 respawns', () => s.respawn(2));
         S('P2 reconnects', () => s.reconnect(2));
-        S('the maximum 6', () => { c.defaultmapsettings.multiboxAmount = 6; app.ensureMbSlots(); });
-        S('the maximum 4', () => { c.defaultmapsettings.multiboxAmount = 4; app.ensureMbSlots(); });
+        S('the maximum 6', () => { c['defaultmapsettings'].multiboxAmount = 6; app.ensureMbSlots(); });
+        S('the maximum 4', () => { c['defaultmapsettings'].multiboxAmount = 4; app.ensureMbSlots(); });
         const rm = app.mbRemovePlayer(3);
         app.ensureMbSlots();
         const gone = idx(), p4kept = R.get(4) === p4;
-        c.defaultmapsettings.multiboxAmount = 6;
+        c['defaultmapsettings'].multiboxAmount = 6;
         const back = app.mbAddPlayer();
         s.step(2);
         check('MB-UI stable profiles' + tag + ': Tab, a death, its respawn, a reconnect and the maximum changed reassign nothing (' + before + ')', !moved && before === '[0,1,2,3,-1,-1]', moved);
@@ -2856,12 +2856,12 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         a2.ensureMbSlots();
         a2.selectProfile(4);
         const prom2 = JSON.stringify(a2.mbSlots);
-        c2.defaultmapsettings.multiboxAmount = 6;
+        c2['defaultmapsettings'].multiboxAmount = 6;
         const u3 = a2.mbAddPlayer();
         const sAsk = MB.scene({ players: 2, fullMap, v4: process.argv[2], sp: process.argv[3], app: true });
         const cAsk = sAsk.ctx as unknown as ExtendedSceneCtx, aAsk = cAsk.application;
         aAsk.ensureMbSlots();
-        cAsk.defaultmapsettings.multiboxAmount = 6;
+        cAsk['defaultmapsettings'].multiboxAmount = 6;
         aAsk._lmMbAskSlot = 3;
         aAsk.selectProfile(5);
         const askPick = JSON.stringify([aAsk.mbSlots, aAsk.selectedProfile, aAsk._lmMbAskSlot, cAsk.lmMbPlayers.count()]);
@@ -2999,7 +2999,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         ['E held, the window loses focus (Alt+Tab): one feed up; the late keyup none', (h) => { h.down(69); h.fire('win:blur'); h.up(69); }, 'feed:down,feed:up'],
         ['E held, the tab hidden: one feed up; the late keyup none', (h) => { h.down(69); h.c.document.hidden = true; h.fire('doc:visibilitychange'); h.up(69); }, 'feed:down,feed:up'],
         ['E held, Cmd pressed and let go (macOS sends no E keyup): released at the Cmd keyup', (h) => { h.down(69); h.down(91, { metaKey: true }); h.up(91, { key: 'Meta' }); h.up(69); }, 'feed:down,feed:up'],
-        ['E held and rebound meanwhile: its keyup ends the feed, not the new command', (h) => { h.down(69); h.c.hotkeys.E = 'hk-other'; h.up(69); }, 'feed:down,feed:up'],
+        ['E held and rebound meanwhile: its keyup ends the feed, not the new command', (h) => { h.down(69); h.c.hotkeys['E'] = 'hk-other'; h.up(69); }, 'feed:down,feed:up'],
         ['E held, Shift pressed, E let go with Shift down: the feed ends once', (h) => { h.down(69); h.down(16, { shiftKey: true }); h.up(69, { shiftKey: true }); h.up(16); }, 'feed:down,feed:up'],
         ['E held, its keyup kept from the document (a dialog): the capture listener releases it once', (h) => { h.down(69); h.fire('win:keyup', { keyCode: 69 }); h.flush(); h.up(69); }, 'feed:down,feed:up'],
         ['E held, the switch key pressed and auto-repeating: one switch, the feed stays held until E goes', (h) => { h.down(69); h.down(9); h.down(9, { repeat: true }); h.up(9); h.log.push(h.held()); h.up(69); }, 'feed:down,tab:down,E,feed:up'],
@@ -3035,14 +3035,14 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
             addEventListener: (t: string, f: (e: unknown) => void) => { (won[t] = won[t] || []).push(f); },
             _lmMergeDescriptors: (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d))
         };
-        wc.window = wc;
+        wc['window'] = wc;
         vm.createContext(wc);
         vm.runInContext(wiSrc, wc);
-        (lm.init as () => void).call(lm);
+        (lm['init'] as () => void).call(lm);
         const wfire = (t: string, e: object) => (won[t] || []).forEach((f) => f(e));
         const move = { clientX: 1900, clientY: 540, isTrusted: true };
         const seen: string[] = [];
-        const out = () => seen.push(lm._lmPointerOut ? 'out' : 'in');
+        const out = () => seen.push(lm['_lmPointerOut'] ? 'out' : 'in');
         wfire('mousemove', move); out();
         wfire('mouseout', { relatedTarget: {}, isTrusted: true }); out();
         wfire('mouseout', { relatedTarget: null, isTrusted: true }); out();
@@ -3081,7 +3081,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         h.down(17, C); h.down(88, C); h.up(88, C); h.up(17);
         check('#137 gap 7: Ctrl+Alt+X runs the CTRL+ALT+X command, not CTRL+X\'s; Ctrl+X still runs CTRL+X',
             h.log.join() === 'other:down,other:up,tab:down' && !h.held(), h.log.join() + ' held ' + h.held());
-        h.c.hotkeys.F3 = 'hk-other';
+        h.c.hotkeys['F3'] = 'hk-other';
         let menu = false;
         (h.c as unknown as { $: unknown }).$ = () => ({ is: () => menu, hide() { }, length: 0 });
         const cancelled = (k: number, o?: IhEv): boolean => {
@@ -3127,19 +3127,19 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         toastr: { warning: (m: string) => toasts.push(m), error: (m: string) => toasts.push(m) },
         lmT: (k: string) => k
     };
-    sc.window = sc;
+    sc['window'] = sc;
     vm.createContext(sc);
     vm.runInContext(scSrc, sc, { filename: 'spect-controller.js' });
-    lmo._lmSpecReconcile = () => { reconciles++; return 0; };
+    lmo['_lmSpecReconcile'] = () => { reconciles++; return 0; };
     lmo._lmSpecSetMode('ingame');
-    const ingame = sc.lmSpecMode === 'ingame' && sc.ingameSpectator === true;
+    const ingame = sc['lmSpecMode'] === 'ingame' && sc['ingameSpectator'] === true;
     lmo._lmSpecSetMode('full');
-    const full = sc.lmSpecMode === 'full' && sc.fullSpectator === true;
+    const full = sc['lmSpecMode'] === 'full' && sc['fullSpectator'] === true;
     lmo.addSpect();
     check('spectators for everyone: no licence, no clan tag: the in-game spectator and Full Map turn on (real _lmSpecSetMode), addSpect shows the buttons and opens them, no toast, no gate left',
-        ingame && full && sc.lmSpecMode === 'full' && reconciles === 3 && dom.join() === 'specShow,specShow,specShow' &&
+        ingame && full && sc['lmSpecMode'] === 'full' && reconciles === 3 && dom.join() === 'specShow,specShow,specShow' &&
         !toasts.length && !('_lmSpecEligible' in lmo),
-        JSON.stringify({ ingame, full, mode: sc.lmSpecMode, reconciles, dom, toasts }));
+        JSON.stringify({ ingame, full, mode: sc['lmSpecMode'], reconciles, dom, toasts }));
 }
 
 /* #137 gap 2, follow views: the real LM._lmFollowSync / _lmFollowWhere of spectator/spect-controller.js
@@ -3190,7 +3190,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         addSpectator: () => { spects.push({ staticX: null, staticY: null, player: false, tile: null, closed: false, ingame: true, closeConnection() { this.closed = true; } }); },
         lmT: (k: string) => k, toastr: { warning() { }, error() { } }
     };
-    sc.window = sc;
+    sc['window'] = sc;
     vm.createContext(sc);
     vm.runInContext(vpSrc, sc, { filename: 'viewport-plan.js' });
     vm.runInContext(scSrc, sc, { filename: 'spect-controller.js' });
@@ -3318,7 +3318,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     const coords = ['function lmRawToWorld(', 'function lmWorldToRaw(', 'function lmMainCentre(', 'function lmMainScale(', 'function lmDisplayFlip(', 'function lmXfFwd(', 'function lmXfInv('].map((h) => need(h, sp));
     const HOST = hostHelpers.hostHelpers();
     const ctx: Record<string, unknown> = { console: { log() { }, warn() { }, error() { } }, _lmAddrParts: HOST._lmAddrParts };
-    ctx.window = ctx;
+    ctx['window'] = ctx;
     vm.createContext(ctx);
     vm.runInContext([coords.join('\n'), need('    function lmIdxFilter(', v4), need('    function lmIdxClear(', v4),
         'var calls = window.calls = [], drawRender = window.drawRender = { camX: 5, camY: 6 }, spects = window.spects = [], units = window.units = [];',
@@ -3336,8 +3336,8 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         'Object.defineProperties(LM, Object.getOwnPropertyDescriptors(_lmM));',
         'var _lmXfHost = {' + need('        _lmXf() {', sp) + '};',
         'window.xfOf = function (u) { return _lmXfHost._lmXf.call(u); };'].join('\n'), ctx, { filename: 'mbswap-carry.js' });
-    const LM = ctx.legendmod as CLM, calls = ctx.calls as string[], units = ctx.units as CUnit[], xfOf = ctx.xfOf as (u: CUnit) => CXf;
-    const fwd = ctx.lmXfFwd as (v: number, axis: number, T: CXf) => number, inv = ctx.lmXfInv as (v: number, axis: number, T: CXf) => number;
+    const LM = ctx['legendmod'] as CLM, calls = ctx['calls'] as string[], units = ctx['units'] as CUnit[], xfOf = ctx['xfOf'] as (u: CUnit) => CXf;
+    const fwd = ctx['lmXfFwd'] as (v: number, axis: number, T: CXf) => number, inv = ctx['lmXfInv'] as (v: number, axis: number, T: CXf) => number;
     Object.assign(LM, { ws: 'wss://arena-1.agar.io:443', serverType: 'agario', isLegendWorld: false, connectionIntegrity: true, play: false, _connectSeq: 3,
         mapOffsetFixed: true, mapMinX: -7000, mapMinY: -7100, mapMaxX: 7100, mapMaxY: 7000, mapOffsetX: -50, mapOffsetY: 50, _lmBorderCX: 50, _lmBorderCY: -50, _lmBorderKX: 0.99, _lmBorderKY: 1.01 });
     const mkUnit = (n: number, fixed: boolean, removed?: boolean): CUnit => {
@@ -3359,8 +3359,8 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     LM.serverType = 'imsolo';
     d.push(LM._lmMbCarryFor('wss://imsolo.pro.replay', 'imsolo'));
     LM.serverType = 'agario';
-    ctx.noUnit = 'room'; d.push(LM._lmMbCarryFor()); ctx.noUnit = '';
-    ctx._lmReplayQuiet = 1; d.push(LM._lmMbCarryFor()); ctx._lmReplayQuiet = 0;
+    ctx['noUnit'] = 'room'; d.push(LM._lmMbCarryFor()); ctx['noUnit'] = '';
+    ctx['_lmReplayQuiet'] = 1; d.push(LM._lmMbCarryFor()); ctx['_lmReplayQuiet'] = 0;
     check('CARRY (#137 gap 1) the decision: no unit / only a removed one: end; lost: keep; the same URL: keep; another arena: move; another game, Sigmally, a private room, a replay, a server without units, a replay rebuilt: end',
         d.join() === ',,keep,keep,move,,,,,,', d.join());
     /* a version change (master._lmVersionReconnect -> _lmMbHandshakeChanged): the next connect to the same URL moves
@@ -3376,7 +3376,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     calls.length = 0;
     LM._lmFlushConnection('keep');
     const kept = !LM.indexedCells[1] && LM.indexedCells[uc.id] === uc && LM.cells.length === 1 && LM.cells[0] === uc && LM.mapMinX === -7000 && LM.mapOffsetFixed === true &&
-        (ctx.drawRender as { camX: number }).camX === 5 && calls.join() === 'specs:keep' && LM._lmMbCarry === '' && !!LM._lmWorldResetLast && LM._lmWorldResetLast.scope === 'main-lost' &&
+        (ctx['drawRender'] as { camX: number }).camX === 5 && calls.join() === 'specs:keep' && LM._lmMbCarry === '' && !!LM._lmWorldResetLast && LM._lmWorldResetLast.scope === 'main-lost' &&
         LM.cellcolors === colours && !!LM._lmMbAnchor && LM._lmMbAnchor.cx === 50 && LM._lmMbAnchor.cy === -50 && LM._lmMbAnchor.kx === 0.99 && LM._lmMbAnchor.ky === 1.01;
     check('CARRY flush with the units kept: the main cell goes, the unit\'s stays, the map geometry, mapOffsetFixed, the camera and the colours stay, no session selection, the anchor recorded (main-lost)',
         kept, calls.join() + ' ' + JSON.stringify({ anchor: LM._lmMbAnchor, last: LM._lmWorldResetLast, minX: LM.mapMinX, n: LM.cells.length }));
@@ -3401,24 +3401,24 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     LM._lmMbAnchor = { cx: 1, cy: 1, kx: 1, ky: 1 };
     LM.flushCellsData();
     check('CARRY the plain connection-level flush: P1 selected (session), every world cell and the map geometry go, the camera resets, the anchor goes, flushSpecsData without a carry',
-        calls.join() === 'select:null:session,obsReset,specs:' && LM.mapMinX === 0 && !LM.indexedCells[uc.id] && (ctx.drawRender as { camX: number }).camX === 0 && LM._lmMbAnchor === null,
+        calls.join() === 'select:null:session,obsReset,specs:' && LM.mapMinX === 0 && !LM.indexedCells[uc.id] && (ctx['drawRender'] as { camX: number }).camX === 0 && LM._lmMbAnchor === null,
         calls.join() + ' minX ' + LM.mapMinX);
     /* P1's lost life */
-    calls.length = 0; ctx.multiboxPlayerEnabled = 0; ctx.fallbackTo = 5; ctx.anyAlive = true;
+    calls.length = 0; ctx['multiboxPlayerEnabled'] = 0; ctx['fallbackTo'] = 5; ctx['anyAlive'] = true;
     const lost1 = LM._lmMbMainLost(), c1 = calls.join();
-    calls.length = 0; ctx.multiboxPlayerEnabled = 3; ctx.activeSpect = { alive: true };
+    calls.length = 0; ctx['multiboxPlayerEnabled'] = 3; ctx['activeSpect'] = { alive: true };
     const lost2 = LM._lmMbMainLost(), c2 = calls.join();
-    ctx.anyAlive = false;
+    ctx['anyAlive'] = false;
     const lost3 = LM._lmMbMainLost();
     check('CARRY P1 lost beside a living unit: the focus on P1 goes to it (disconnect), a unit in focus keeps it, no menu while one lives',
         lost1 === true && c1 === 'fallback:disconnect,select:5:disconnect' && lost2 === true && c2 === '' && lost3 === false, [lost1, c1, lost2, c2, lost3].join(' | '));
     /* P1's life input (Pause, permanent feed, aim lock) ends with its lost life unless the focus moved (the focus
      * change ended it) or you steer a living unit */
-    calls.length = 0; ctx.multiboxPlayerEnabled = 0; ctx.fallbackTo = 0; ctx.anyAlive = true;
+    calls.length = 0; ctx['multiboxPlayerEnabled'] = 0; ctx['fallbackTo'] = 0; ctx['anyAlive'] = true;
     LM._lmMbMainLost(); const c4 = calls.join();
-    calls.length = 0; ctx.multiboxPlayerEnabled = 3; ctx.activeSpect = { alive: false };
+    calls.length = 0; ctx['multiboxPlayerEnabled'] = 3; ctx['activeSpect'] = { alive: false };
     LM._lmMbMainLost(); const c5 = calls.join();
-    ctx.activeSpect = null; ctx.multiboxPlayerEnabled = 0;
+    ctx['activeSpect'] = null; ctx['multiboxPlayerEnabled'] = 0;
     check('CARRY P1 lost with the focus on it and no unit to take it, or on a dead unit: its life input ends (lost); moved or steering a living unit: not here',
         c4 === 'fallback:disconnect,lifeEnd:true' && c5 === 'lifeEnd:true' && c1.indexOf('lifeEnd') < 0 && c2 === '', c4 + ' | ' + c5);
     /* the real Spect#_lmServerMove (unit-socket.js): an open unit's socket is dropped as a lost one (its handlers
@@ -3523,8 +3523,8 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         const gaveUp = mkN({ number: 5, socket: null, _reconnectAttempts: 9 });
         const c0 = nwin.spects.map((u) => u.connects);
         nav.onLine = true;
-        const back = typeof S._lmNetworkBack === 'function' ? (S._lmNetworkBack as () => number)() : -1;
-        const again = typeof S._lmNetworkBack === 'function' ? (S._lmNetworkBack as () => number)() : -1;
+        const back = typeof S['_lmNetworkBack'] === 'function' ? (S['_lmNetworkBack'] as () => number)() : -1;
+        const again = typeof S['_lmNetworkBack'] === 'function' ? (S['_lmNetworkBack'] as () => number)() : -1;
         const armed = nwin.spects.map((u) => { const t = timers.find((x) => x.id === u.reconnectTimer); return t ? t.at - now : -1; });
         /* units in 1 s, tiles at 2, 3, 4, 5 s (one per LM_TILE_RENEW_GAP_MS); healthy, removed and closed: none */
         const plan = [-1, 1000, -1, 2000, 3000, 4000, 5000, -1, 1000].join();
@@ -3787,7 +3787,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         r.draws = [['u2', 'B', 2], ['u3', 'A', 1]];
         r.run(100);
         const v3 = r.videos.get('u3') as VsVideo;
-        players.u3 = v3;
+        players['u3'] = v3;
         r.run(800);
         check('video skins: P1\'s death pauses a second later only its own video no longer drawn; a surviving unit\'s video and one made after the death play on (#146 LM-COMB-MEDIA-01)',
             v1.pauses === 1 && v2.pauses === 0 && !v2.paused && !!v3 && v3.pauses === 0 && !v3.paused,
@@ -3894,8 +3894,8 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
             legendmod: conn,
             ogario: conn
         };
-        sCtx.window = sCtx;
-        sCtx.LM = conn;
+        sCtx['window'] = sCtx;
+        sCtx['LM'] = conn;
         vm.createContext(sCtx);
         vm.runInContext(elMapJs, sCtx);
         vm.runInContext(ownJs, sCtx);
@@ -3903,12 +3903,12 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         vm.runInContext(uXfJs, sCtx);
         vm.runInContext(leJs, sCtx);
 
-        const dr = sCtx.drawRender as {
+        const dr = sCtx['drawRender'] as {
             _spawnEffects: { getEffects(): Array<{ slot?: number; life?: number; x: number; y: number; color: string; startTime: number }>; getPending(s: number): unknown; prune(t: number): void; rotate(fn: (x: number, y: number) => { x: number; y: number }): void; reset(): void };
             _lmResetSpawnEffects(): void;
         };
-        const appObj = sCtx.application as { selectedProfile: number; _lmSpawnGen: number; _lmLifeStartAt: number; onPlayerSpawn(): void; onPlayerDeath?(): void };
-        const SpecProto = (sCtx.Spect as { prototype: Record<string, unknown> }).prototype;
+        const appObj = sCtx['application'] as { selectedProfile: number; _lmSpawnGen: number; _lmLifeStartAt: number; onPlayerSpawn(): void; onPlayerDeath?(): void };
+        const SpecProto = (sCtx['Spect'] as { prototype: Record<string, unknown> }).prototype;
 
         /* 1. Ownership-before-cell, >150 ms delay, nonzero mapOffsetX/Y, valid (0,0) */
         conn._lmLife = 1;
@@ -3978,8 +3978,8 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
                 sendCursor() { }, _lmUnitSync() { }, _lmClearElStartupTimer() { }
             });
             const uc = { id: 1000 + slot, x, y, spectator: source, _lmGen: 1, _lmRawColor: color, color };
-            conn.indexedCells = conn.indexedCells || {};
-            (conn.indexedCells as Record<string, unknown>)[String(uc.id)] = uc;
+            conn['indexedCells'] = conn['indexedCells'] || {};
+            (conn['indexedCells'] as Record<string, unknown>)[String(uc.id)] = uc;
             u._lmAdoptOwn(uc);
             return { u, uc };
         };
@@ -3997,7 +3997,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         /* Passive spectator (player: false) + another unit with same colour as P1 */
         const specPassive = makeUnit(2, 9, false, 'VERIFIED', 777, 888, '#abcdef');
         void specPassive;
-        sCtx.multiboxPlayerEnabled = 3; /* focus switch must not alter or cancel active bursts */
+        sCtx['multiboxPlayerEnabled'] = 3; /* focus switch must not alter or cancel active bursts */
         const allSix = dr._spawnEffects.getEffects().slice();
         const coloursDistinct = new Set(allSix.map((e) => e.color)).size === 6;
         const p2AtVerified = allSix.some((e) => e.slot === 2 && e.x === 200 && e.y === -300 && e.color === '#0088ff');
@@ -4010,7 +4010,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         /* Rotate Map flip across active bursts */
         const rotSrc = testHelpers.needBlock(ppv7Js, '        _retranslateAllOnFlip(', 'app-ppv7.js');
         const rotFn = vm.runInContext('(function(){ return ({' + rotSrc + '})._retranslateAllOnFlip; })()', sCtx) as (ox: boolean, oy: boolean, m: number[]) => void;
-        sCtx._lmMbTrails = [];
+        sCtx['_lmMbTrails'] = [];
         rotFn.call({ targetStatus: 0 }, false, false, [1, 1]);
         const afterRot = dr._spawnEffects.getEffects().slice();
         const rotOk = afterRot.some((e) => e.slot === 2 && e.x === -200 && e.y === 300) && afterRot.some((e) => e.slot === 6 && e.x === -600 && e.y === 700);
@@ -4069,8 +4069,8 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
             },
             legendmod: conn, ogario: conn
         };
-        spCtx.window = spCtx;
-        spCtx.LM = conn;
+        spCtx['window'] = spCtx;
+        spCtx['LM'] = conn;
         vm.createContext(spCtx);
         vm.runInContext(elMapJs, spCtx);
         vm.runInContext(ownJs, spCtx);
@@ -4080,16 +4080,16 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         const closeSrc = testHelpers.needBlock(ppv7Js, '        closeConnection(', 'app-ppv7.js');
         const closeFn = vm.runInContext('(function(){ return ({' + closeSrc + '}).closeConnection; })()', spCtx) as () => void;
 
-        const dr = spCtx.drawRender as {
+        const dr = spCtx['drawRender'] as {
             _spawnEffects: { getEffects(): Array<{ slot?: number; x: number; y: number }>; getPending(s: number): unknown; reset(): void };
             _lmOnUnitSpawn(sp: unknown): boolean;
         };
-        const appObj = spCtx.application as { _lmLifeStartAt: number; onPlayerSpawn(): void; onPlayerDeath(): void };
-        const SpecProto = (spCtx.Spect as { prototype: Record<string, unknown> }).prototype;
+        const appObj = spCtx['application'] as { _lmLifeStartAt: number; onPlayerSpawn(): void; onPlayerDeath(): void };
+        const SpecProto = (spCtx['Spect'] as { prototype: Record<string, unknown> }).prototype;
 
         /* SP-10: relay closeConnection() during pending P1 spawn must NOT cancel P1 burst */
-        conn._lmLife = 1;
-        conn.play = true;
+        conn['_lmLife'] = 1;
+        conn['play'] = true;
         appObj.onPlayerSpawn();
         const pendBeforeRelayClose = dr._spawnEffects.getPending(1) !== null;
         closeFn.call(appObj);
@@ -4122,7 +4122,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         u2Cell._lmRawX = 820; u2Cell._lmRawY = -380;
         u2Cell.x = 820; u2Cell.y = -380;
         /* Calibration completes: fixX=-1, fixY=-1, residual=(12,-8); original raw (500,-700) -> (-500+12, 700-8) = (-488, 692) */
-        u2.fixX = -1; u2.fixY = -1; u2.fix3x = 12; u2.fix3y = -8;
+        u2['fixX'] = -1; u2['fixY'] = -1; u2['fix3x'] = 12; u2['fix3y'] = -8;
         u2._lmOriSet('VERIFIED');
         /* Duplicate _lmOnUnitSpawn after spawn must not recreate pending */
         dr._lmOnUnitSpawn(u2);
@@ -4130,14 +4130,14 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         const sp11Ok = !!u2Eff && u2Eff.x === -488 && u2Eff.y === 692 && dr._spawnEffects.getPending(2) === null;
 
         /* SP-10 sanity: real gameplay onPlayerDeath still cancels an unspawned pending entry */
-        conn._lmLife = 2;
-        conn.play = true;
-        (conn.playerCells as unknown[]).length = 0;
+        conn['_lmLife'] = 2;
+        conn['play'] = true;
+        (conn['playerCells'] as unknown[]).length = 0;
         appObj.onPlayerSpawn();
         const hadPendBeforeDeath = dr._spawnEffects.getPending(1) !== null;
-        spCtx._lmReplayQuiet = true;
+        spCtx['_lmReplayQuiet'] = true;
         appObj.onPlayerDeath();
-        spCtx._lmReplayQuiet = false;
+        spCtx['_lmReplayQuiet'] = false;
         const clearedOnRealDeath = hadPendBeforeDeath && dr._spawnEffects.getPending(1) === null;
 
         check('#169 SP-10..SP-12: relay disconnect keeps pending spawn, delayed calibration preserves raw spawn coords, duplicate notify leaves no stale pending, real death clears',
@@ -4165,7 +4165,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
                 this.port1 = { onmessage: null }; this.port2 = { postMessage() { } };
             }
         };
-        rCtx.window = rCtx;
+        rCtx['window'] = rCtx;
         vm.createContext(rCtx);
         vm.runInContext(sourcePaths.readStateTable(), rCtx);
         vm.runInContext([
@@ -4214,7 +4214,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
             onmessage(ev: { data: ArrayBuffer }): void;
             _lmOriSet(s: string): void;
         };
-        const dr = rCtx.drawRender as {
+        const dr = rCtx['drawRender'] as {
             _spawnEffects: { getEffects(): Array<{ slot?: number; x: number; y: number }>; getPending(s: number): { rawX?: number; rawY?: number } | null };
         };
         const mkWu16 = (id: number, rx: number, ry: number): { data: ArrayBuffer } => {
@@ -4239,7 +4239,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         const capturedInitialRaw = !!pendAfterSpawn && pendAfterSpawn.rawX === 500 && pendAfterSpawn.rawY === -700;
         clock += 100;
         u2.onmessage(mkWu16(2002, 820, -380)); /* unit moves +320 before calibration resolves */
-        u2.fixX = -1; u2.fixY = -1; u2.fix3x = 12; u2.fix3y = -8;
+        u2['fixX'] = -1; u2['fixY'] = -1; u2['fix3x'] = 12; u2['fix3y'] = -8;
         u2._lmOriSet('VERIFIED');
         const fx = dr._spawnEffects.getEffects().find((e) => e.slot === 2);
         const exactCoords = !!fx && fx.x === -488 && fx.y === 692;
@@ -4292,8 +4292,8 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         cells: [] as FlipCell[], food: [] as FlipCell[], removedCells: [] as FlipCell[], ghostCells: [] as FlipCell[],
         indexedCells: {} as Record<number, FlipCell>, play: false, isFreeSpectate: true, isSpectateEnabled: true
     };
-    rCtxObj.legendmod = rCtxObj.LM = rCtxObj.ogario = rLM;
-    rCtxObj.window = rCtxObj;
+    rCtxObj['legendmod'] = rCtxObj['LM'] = rCtxObj['ogario'] = rLM;
+    rCtxObj['window'] = rCtxObj;
     const rCtx = vm.createContext(rCtxObj);
     const wcuAst = sourceAst.symbols(wcuJs, 'world-cell-updates.js');
     const ppAst = sourceAst.symbols(appPpv7, 'app-ppv7.js');
@@ -4319,7 +4319,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         cells: FlipCell[]; food: FlipCell[]; indexedCells: Record<number, FlipCell>; _lmCoordRev: number; vnr: number;
     };
     const flm = rLM as FollowLM;
-    const fApp = rCtxObj.application as { _applyAbsoluteVnr(n: number): boolean };
+    const fApp = rCtxObj['application'] as { _applyAbsoluteVnr(n: number): boolean };
     const mkCell = (o: Partial<FlipCell> & { id: number; x: number; y: number; size: number }): FlipCell =>
         Object.assign({ targetX: o.x, targetY: o.y, targetSize: o.size, nick: 'Target', color: '#f00', removed: false, isFood: false, isVirus: false, isEjected: false }, o);
 
@@ -4548,7 +4548,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         fn.lmObsResetAll();
         const pelA = mkCell({ id: 1, x: 4000, y: 0, size: 10, isFood: true });
         const pelS = mkCell({ id: 2, x: 0, y: 2000, size: 10, isFood: true, spectator: 1, _lmGen: 1 });
-        (rCtxObj.spects as unknown[]).push({ number: 1, connectionGeneration: 1, getX: (x: number) => flm.vnr === 1 ? -x : x, getY: (y: number) => y, _lmFeedOk: () => true });
+        (rCtxObj['spects'] as unknown[]).push({ number: 1, connectionGeneration: 1, getX: (x: number) => flm.vnr === 1 ? -x : x, getY: (y: number) => y, _lmFeedOk: () => true });
         flm.cells = [pelA, pelS]; flm.food = [pelA]; flm.indexedCells = { 1: pelA, 2: pelS };
         fn.lmObsTrack(pelA, 0); fn.lmObsTrack(pelS, 1);
         fn.lmFoodAdd(pelA); fn.lmFoodAdd(pelS);
@@ -4573,12 +4573,12 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
      * the map and the tile's placed cells; a teammate's ping, wave and position (the team's frame, the one we turn
      * into) stay where the teammate marked them; turning back restores ours */
     {
-        const tApp = rCtxObj.application as { teamPlayers?: { x: number; y: number }[] };
+        const tApp = rCtxObj['application'] as { teamPlayers?: { x: number; y: number }[] };
         const tLm = rLM as { _lmPings?: { x: number; y: number; own?: boolean }[]; Waves?: { x: number; y: number; sender: string }[] };
         tApp.teamPlayers = [{ x: 1500, y: -800 }];
         tLm._lmPings = [{ x: 2000, y: 300, own: true }, { x: 2000, y: 300 }];
         tLm.Waves = [{ x: -900, y: 50, sender: 'wave:self' }, { x: -900, y: 50, sender: 'wave:a:7' }];
-        (rCtxObj.spects as unknown[]).push({ number: 2, connectionGeneration: 1, mapOffsetFixed: true, playerX: 3000, playerY: 100 });
+        (rCtxObj['spects'] as unknown[]).push({ number: 2, connectionGeneration: 1, mapOffsetFixed: true, playerX: 3000, playerY: 100 });
         const tileCell = mkCell({ id: 50, x: 3000, y: 100, size: 50, spectator: 2, _lmGen: 1 });
         flm.cells = [tileCell]; flm.indexedCells = { 50: tileCell };
         fApp._applyAbsoluteVnr(1);
@@ -4587,7 +4587,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         fApp._applyAbsoluteVnr(0);
         const back = tLm._lmPings[0]!.x === 2000 && tLm.Waves[0]!.x === -900 && tLm._lmPings[1]!.x === 2000 && tileCell.x === 3000;
         tLm._lmPings = []; tLm.Waves = []; tApp.teamPlayers = [];
-        (rCtxObj.spects as unknown[]).pop();
+        (rCtxObj['spects'] as unknown[]).pop();
         flm.cells = []; flm.indexedCells = {};
         check('Rotate Map with Full Map: own ping and wave turn with the map and the tile cells, a teammate\'s ping, wave and position stay in the team frame',
             ownPing === -2000 && matePing === 2000 && ownWave === 900 && mateWave === -900 && mate === 1500 && tile === -3000 && back,
@@ -4596,7 +4596,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     /* RA-06-01: actual food store, feed eligibility and orientation state, without a render
      * between demotion and eat. Positive controls preserve valid local/duplicate eats. */
     {
-        rCtxObj.performance = { now: () => 1000 };
+        rCtxObj['performance'] = { now: () => 1000 };
         vm.runInContext('var lmRA06OriMethods = {' +
             ['_lmOriSet', '_lmFeedOk'].map(n => uxfAst.symbol(n)).join(',\n') + '};', rCtx);
         const rows = vm.runInContext(`
@@ -4727,7 +4727,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
                 _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
                 drawRender: {}
             };
-            fCtx.window = fCtx;
+            fCtx['window'] = fCtx;
             vm.createContext(fCtx);
             const prepBlock = fAstPx.symbol('_lmFoodPrep') + ',\n' + fAstPx.symbol('_lmFoodFlat') + ',\n' + fAst2d.symbol('drawCachedFood');
             const dr = vm.runInContext('const _lmFoodPrepMeta = new WeakMap();\n({' + prepBlock + '})', fCtx) as Record<string, unknown> & {
@@ -4738,25 +4738,25 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
             const pAlive = { x: 10, y: 10, size: 10, color: '#ff0000' };
             const pEaten = { x: 20, y: 20, size: 10, color: '#ff0000', _lmFoodEaten: true };
             const listA = [pAlive, pEaten];
-            (fCtx._lmFood as { list: unknown[] }).list = listA;
+            (fCtx['_lmFood'] as { list: unknown[] }).list = listA;
             const t1 = dr._lmFoodPrep(listA);
             const v1 = t1 ? t1.ver : 0;
             const n1 = t1 ? t1.n : -1;
             const listB = [pAlive];
-            (fCtx._lmFood as { list: unknown[] }).list = listB;
+            (fCtx['_lmFood'] as { list: unknown[] }).list = listB;
             const t2 = dr._lmFoodPrep(listB);
             const v2 = t2 ? t2.ver : 0;
-            (fCtx._lmFood as { on: boolean }).on = false;
+            (fCtx['_lmFood'] as { on: boolean }).on = false;
             const t3 = dr._lmFoodPrep(listB);
             const v3 = t3 ? t3.ver : 0;
-            (fCtx._lmFood as { drawRev: number }).drawRev = 2;
+            (fCtx['_lmFood'] as { drawRev: number }).drawRev = 2;
             const t4 = dr._lmFoodPrep(listB);
             const v4Ver = t4 ? t4.ver : 0;
             let moves = 0, arcs = 0;
             const ctx2d = { save() { }, restore() { }, beginPath() { }, moveTo() { moves++; }, lineTo() { }, arc() { arcs++; }, stroke() { }, fill() { } };
             dr.drawCachedFood(ctx2d, listA, 1);
             const monoSkips = moves === 1;
-            (fCtx.defaultmapsettings as { rainbowFood: boolean }).rainbowFood = true;
+            (fCtx['defaultmapsettings'] as { rainbowFood: boolean }).rainbowFood = true;
             moves = 0; arcs = 0;
             dr.drawCachedFood(ctx2d, listA, 1);
             const rbSkips = arcs === 1;
@@ -4768,8 +4768,8 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     /* RA-06-02: real packed views, real affine coordinate functions and actual held-to-step
      * placement. The plain-point B48 check alone never exercised the angular slots. */
     {
-        rCtxObj.drawRender = { scale: .061, _jellyFrameId: 2 };
-        rCtxObj.defaultSettings = { virusSpikesSize: 6 };
+        rCtxObj['drawRender'] = { scale: .061, _jellyFrameId: 2 };
+        rCtxObj['defaultSettings'] = { virusSpikesSize: 6 };
         vm.runInContext('function ogarbasicassembly() {}', rCtx);
         const readEngine = (relative: string): string => fs.readFileSync(path.join(_lmResolvePath('LMexpress'), 'engine', relative), 'utf8');
         vm.runInContext(readEngine('spect/coords.js') + '\n' + readEngine('core/world/cell-jelly.js'), rCtx);
@@ -4851,7 +4851,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         };
         const ov = { style: { display: 'none' }, offsetParent: null as unknown, offsetHeight: 0 };
         const store: Record<string, string> = {};
-        if (padMap) store.lmGamepad = JSON.stringify({ v: 1, map: padMap });
+        if (padMap) store['lmGamepad'] = JSON.stringify({ v: 1, map: padMap });
         const names: Record<number, string> = { 69: 'E', 68: 'D', 78: 'N', 76: 'L', 90: 'Z', 67: 'C', 66: 'B' };
         const st = { focus: 'P1', dance: false, scan: false, zoom: false, hist: false, bots: false, ring: false };
         const c: Record<string, unknown> = {
@@ -4893,17 +4893,17 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
             legendmod: { play: true, ws: 'wss://imsolo.pro/', setScanTrickHeld(onS: boolean) { st.scan = !!onS; } }, drawRender: { resizeCanvas() { } },
             $: () => ({ is: () => false, hide() { }, length: 0 }), defaultmapsettings: {}, defaultSettings: {}, ogario: {}
         };
-        c.window = c;
+        c['window'] = c;
         vm.createContext(c);
         const rdE = (rel: string) => fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', rel), 'utf8');
         vm.runInContext(rdE('hotkeysCommand.js'), c, { filename: 'hotkeysCommand.js' });
-        c.hotkeys = { E: 'hk-macroFeed', D: 'hk-dance', N: 'hk-scanTrick', L: 'hk-limitposition', Z: 'hk-resetZoom', C: 'hk-clearChat', B: 'hk-bots-macrofeed' };
+        c['hotkeys'] = { E: 'hk-macroFeed', D: 'hk-dance', N: 'hk-scanTrick', L: 'hk-limitposition', Z: 'hk-resetZoom', C: 'hk-clearChat', B: 'hk-bots-macrofeed' };
         vm.runInContext(rdE('core/input/input-handlers.js'), c, { filename: 'input-handlers.js' });
-        (c._lmInitInputHandlers as () => void)();
+        (c['_lmInitInputHandlers'] as () => void)();
         vm.runInContext(rdE('gamepad.js'), c, { filename: 'gamepad.js' });
         (on['win:gamepadconnected'] || []).forEach((f) => f({ gamepad: pad }));
         const tgt = { tagName: 'CANVAS', className: '' };
-        const doc = c.document as { onkeydown(e: unknown): void; onkeyup(e: unknown): void };
+        const doc = c['document'] as { onkeydown(e: unknown): void; onkeyup(e: unknown): void };
         return {
             log, st, pad, ov, ctx: c,
             press,
@@ -4950,7 +4950,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
      * held) and the bots' macro feed ended at the first of a key and a pad button let go */
     const holds: Array<[string, number, (b: ReturnType<typeof build>) => boolean]> = [
         ['hk-scanTrick', 78, (b) => b.st.scan],
-        ['hk-limitposition', 76, (b) => !!b.ctx.followStraight],
+        ['hk-limitposition', 76, (b) => !!b.ctx['followStraight']],
         ['hk-resetZoom', 90, (b) => b.st.zoom],
         ['hk-clearChat', 67, (b) => b.st.hist],
         ['hk-bots-macrofeed', 66, (b) => b.st.bots]
@@ -4983,7 +4983,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     const rr = [
         'menu:' + radial((b) => b.menu(true)),
         'start:' + radial((b) => b.btn(9, true)),
-        'window:' + radial((b) => (b.ctx.LMGamepad as { setSuspended(on: boolean): void }).setSuspended(true)),
+        'window:' + radial((b) => (b.ctx['LMGamepad'] as { setSuspended(on: boolean): void }).setSuspended(true)),
         'release:' + radial(() => { })
     ].join(' ');
     check('gamepad: a radial menu held by a pad button closes without running its command when the menu, Start or the Gamepad window cuts the hold; letting the button go runs it',
@@ -4995,9 +4995,9 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     {
         const h = build({ 2: 'hk-dance' });
         const reg = { focusSeq: 0 };
-        h.ctx.lmMbPlayers = reg;
+        h.ctx['lmMbPlayers'] = reg;
         const switchTo = () => { reg.focusSeq++; h.st.dance = false; }; /* Tab: _lmFocusInputEnd ends Dance */
-        const fed = h.ctx._lmMacroFeedHeld as () => boolean;
+        const fed = h.ctx['_lmMacroFeedHeld'] as () => boolean;
         h.key(68, true);                          /* D: Dance on P1 */
         switchTo();
         h.btn(2, true); h.frame();                /* pad X pressed for P2 */
@@ -5033,8 +5033,8 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     /* RA-08-02: the physical press, not the command aggregate, owns its focus. */
     for (let target = 2; target <= 6; target++) {
         for (const oldFirst of [true, false]) {
-            const h = build(null); const reg = { focusSeq: 1 }; h.ctx.lmMbPlayers = reg;
-            const fed = h.ctx._lmMacroFeedHeld as () => boolean;
+            const h = build(null); const reg = { focusSeq: 1 }; h.ctx['lmMbPlayers'] = reg;
+            const fed = h.ctx['_lmMacroFeedHeld'] as () => boolean;
             h.connect(1); h.press(0, 1, true); h.frame();
             reg.focusSeq = target; h.st.focus = 'P' + target; // authoritative focus end stops old feed
             h.press(1, 1, true); h.frame();
@@ -5047,7 +5047,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         }
     }
     {
-        const h = build({ 2: 'hk-resetZoom' }); const reg = { focusSeq: 1 }; h.ctx.lmMbPlayers = reg;
+        const h = build({ 2: 'hk-resetZoom' }); const reg = { focusSeq: 1 }; h.ctx['lmMbPlayers'] = reg;
         h.connect(1); h.press(0, 2, true); h.frame(); reg.focusSeq++;
         h.press(1, 2, true); h.frame(); h.press(0, 2, false); h.frame();
         const survived = h.st.zoom;
@@ -5066,7 +5066,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     }
     for (const mode of ['suspend', 'remap', 'restore', 'free', 'reset']) {
         const h = build({ 4: 'hk-radialMenu' });
-        const g = h.ctx.LMGamepad as { setSuspended(on: boolean): void; setButton(i: number, cmd: string): boolean; restore(s: Record<number, string>): void; free(cmd: string): void; resetMap(temp: boolean): void };
+        const g = h.ctx['LMGamepad'] as { setSuspended(on: boolean): void; setButton(i: number, cmd: string): boolean; restore(s: Record<number, string>): void; free(cmd: string): void; resetMap(temp: boolean): void };
         h.btn(4, true); h.frame();
         if (mode === 'suspend') { g.setSuspended(true); g.setSuspended(false); }
         else if (mode === 'remap') { g.setButton(4, 'hk-macroFeed'); g.setButton(4, 'hk-radialMenu'); }
@@ -5089,8 +5089,8 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
      * generation, not a player slot number, owns each press (switch away and back to P1). */
     {
         const h = build({ 1: 'hk-macroFeed', 2: 'hk-macroFeed' });
-        const reg = { focusSeq: 1 }; h.ctx.lmMbPlayers = reg;
-        const fed = h.ctx._lmMacroFeedHeld as () => boolean;
+        const reg = { focusSeq: 1 }; h.ctx['lmMbPlayers'] = reg;
+        const fed = h.ctx['_lmMacroFeedHeld'] as () => boolean;
         h.btn(1, true); h.frame();
         reg.focusSeq++; h.st.focus = 'P2'; h.btn(2, true); h.frame();
         const newOwner = fed() && h.log.join() === 'feed:down:P1,feed:down:P2';
@@ -5106,8 +5106,8 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     /* Exercise the real mouse handlers and command-level ownership guard with both release orders. */
     for (const mouseFirst of [true, false]) {
         const h = build({ 2: 'hk-dance' });
-        (h.ctx.hotkeysSetup as { mouseKey(which: number): string }).mouseKey = (which) => which === 2 ? 'MOUSE MIDDLE' : '';
-        (h.ctx.hotkeys as Record<string, string>)['MOUSE MIDDLE'] = 'hk-dance';
+        (h.ctx['hotkeysSetup'] as { mouseKey(which: number): string }).mouseKey = (which) => which === 2 ? 'MOUSE MIDDLE' : '';
+        (h.ctx['hotkeys'] as Record<string, string>)['MOUSE MIDDLE'] = 'hk-dance';
         const mouse = (down: boolean) => (h.ctx[down ? 'onmousedown' : 'onmouseup'] as (event: unknown) => void)({
             which: 2, button: 1, target: { tagName: 'CANVAS' }, preventDefault() { }
         });
@@ -5120,8 +5120,8 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     }
     {
         const h = build(null); let phone = true;
-        h.ctx._lmMobileFeedHeld = () => phone;
-        const fed = h.ctx._lmMacroFeedHeld as () => boolean;
+        h.ctx['_lmMobileFeedHeld'] = () => phone;
+        const fed = h.ctx['_lmMacroFeedHeld'] as () => boolean;
         h.btn(1, true); h.frame(); h.btn(1, false); h.frame();
         const phoneSurvived = fed();
         phone = false;
@@ -5137,20 +5137,20 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     /* Owner decision: ordinary held feed belongs to the physical press's life. Use the actual
      * input handlers, application feed loop and life-end owner, with a stub bound transport. */
     const lifeFeed = (old: 'key' | 'mouse' | 'pad', fresh: 'key' | 'mouse' | 'pad', endOldFirst: boolean) => {
-        const h = build(null), app = h.ctx.application as Record<string, unknown>;
+        const h = build(null), app = h.ctx['application'] as Record<string, unknown>;
         const t = { target: {}, life: 1 };
         let sends = 0;
-        h.ctx.lmActiveUnit = () => ({ ...t });
-        h.ctx.core = { eject: () => { sends++; return true; } };
-        h.ctx.lmClockMs = () => 0;
-        h.ctx._lmMergeDescriptors = (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d));
+        h.ctx['lmActiveUnit'] = () => ({ ...t });
+        h.ctx['core'] = { eject: () => { sends++; return true; } };
+        h.ctx['lmClockMs'] = () => 0;
+        h.ctx['_lmMergeDescriptors'] = (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d));
         const rd = (p: string) => fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'app', p), 'utf8');
         vm.runInContext(rd('app-input-actions.js'), h.ctx);
         vm.runInContext(rd('app-life-events.js'), h.ctx);
         /* The complete application descriptor replaces the fixture's dance stub. */
-        const lm = h.ctx.legendmod as { dance?: boolean };
-        (h.ctx.hotkeysSetup as { mouseKey(which: number): string }).mouseKey = (which) => which === 2 ? 'MOUSE MIDDLE' : '';
-        (h.ctx.hotkeys as Record<string, string>)['MOUSE MIDDLE'] = 'hk-macroFeed';
+        const lm = h.ctx['legendmod'] as { dance?: boolean };
+        (h.ctx['hotkeysSetup'] as { mouseKey(which: number): string }).mouseKey = (which) => which === 2 ? 'MOUSE MIDDLE' : '';
+        (h.ctx['hotkeys'] as Record<string, string>)['MOUSE MIDDLE'] = 'hk-macroFeed';
         const physical = (kind: 'key' | 'mouse' | 'pad', down: boolean) => {
             if (kind === 'key') h.key(69, down);
             else if (kind === 'pad') { h.btn(1, down); h.frame(); }
@@ -5158,20 +5158,20 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
                 which: 2, button: 1, target: { tagName: 'CANVAS' }, preventDefault() {}
             });
         };
-        const end = app._lmLifeInputEnd as (lost?: boolean) => void;
-        const fed = h.ctx._lmMacroFeedHeld as () => boolean;
-        physical(old, true); const initial = sends === 1 && app.macroFeedActive && fed();
+        const end = app['_lmLifeInputEnd'] as (lost?: boolean) => void;
+        const fed = h.ctx['_lmMacroFeedHeld'] as () => boolean;
+        physical(old, true); const initial = sends === 1 && app['macroFeedActive'] && fed();
         h.key(68, true);
         end.call(app, false); t.life++;
-        const oldExpired = !fed() && !app.macroFeedActive && lm.dance === true;
+        const oldExpired = !fed() && !app['macroFeedActive'] && lm.dance === true;
         physical(fresh, true);
-        const newStarted = sends === 2 && app.macroFeedActive && fed();
+        const newStarted = sends === 2 && app['macroFeedActive'] && fed();
         physical(endOldFirst ? old : fresh, false);
-        const correct = !!app.macroFeedActive === endOldFirst && fed() === endOldFirst;
+        const correct = !!app['macroFeedActive'] === endOldFirst && fed() === endOldFirst;
         physical(endOldFirst ? fresh : old, false);
         check('life-scoped feed: ' + old + '→' + fresh + ', old released first=' + endOldFirst,
-            initial && oldExpired && newStarted && correct && !app.macroFeedActive && !fed() && lm.dance === true,
-            [initial, oldExpired, newStarted, correct, app.macroFeedActive, fed(), lm.dance, sends].join());
+            initial && oldExpired && newStarted && correct && !app['macroFeedActive'] && !fed() && lm.dance === true,
+            [initial, oldExpired, newStarted, correct, app['macroFeedActive'], fed(), lm.dance, sends].join());
     };
     for (const old of ['key', 'mouse', 'pad'] as const) {
         for (const fresh of ['key', 'mouse', 'pad'] as const) {
@@ -5179,44 +5179,44 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         }
     }
     {
-        const h = build(null), app = h.ctx.application as Record<string, unknown>;
+        const h = build(null), app = h.ctx['application'] as Record<string, unknown>;
         let phone = true;
-        h.ctx._lmMobileFeedHeld = () => phone;
-        h.ctx.lmActiveUnit = () => ({ target: {} });
-        h.ctx.core = { eject: () => true };
-        h.ctx.lmClockMs = () => 0;
-        h.ctx._lmMergeDescriptors = (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d));
+        h.ctx['_lmMobileFeedHeld'] = () => phone;
+        h.ctx['lmActiveUnit'] = () => ({ target: {} });
+        h.ctx['core'] = { eject: () => true };
+        h.ctx['lmClockMs'] = () => 0;
+        h.ctx['_lmMergeDescriptors'] = (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d));
         const rd = (p: string) => fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'app', p), 'utf8');
         vm.runInContext(rd('app-input-actions.js'), h.ctx); vm.runInContext(rd('app-life-events.js'), h.ctx);
         const call = (name: string, arg: boolean) => (app[name] as (v: boolean) => void)(arg);
         call('macroFeed', true); call('_lmLifeInputEnd', false);
-        const survives = app.macroFeedActive === true;
+        const survives = app['macroFeedActive'] === true;
         phone = false; call('macroFeed', false);
-        check('life-scoped physical feed leaves intentional phone continuation unchanged', survives && !app.macroFeedActive);
+        check('life-scoped physical feed leaves intentional phone continuation unchanged', survives && !app['macroFeedActive']);
     }
 
     /* Reproduce the original owner decision after the old bound callback has already stopped:
      * a new feed starts successfully, then its release must not count an old physical press. */
     for (const transition of ['death', 'reconnect', 'same-pad', 'mobile']) {
         const h = build({ 1: 'hk-macroFeed', 2: 'hk-macroFeed' });
-        const app = h.ctx.application as Record<string, unknown>;
+        const app = h.ctx['application'] as Record<string, unknown>;
         let life = 1, socket = {}, now = 0, phone = transition === 'mobile';
         const callbacks: Array<() => void> = [], sends: number[] = [];
-        const target = h.ctx.legendmod;
-        h.ctx.lmActiveUnit = () => ({ target, sock: socket, life, focus: 1 });
-        h.ctx.core = { eject: (bound: { life: number; sock: object }) => {
+        const target = h.ctx['legendmod'];
+        h.ctx['lmActiveUnit'] = () => ({ target, sock: socket, life, focus: 1 });
+        h.ctx['core'] = { eject: (bound: { life: number; sock: object }) => {
             if (bound.life !== life || bound.sock !== socket) return false;
             sends.push(life); return true;
         } };
-        h.ctx.lmClockMs = () => now;
-        h.ctx.setTimeout = (f: () => void) => { callbacks.push(f); return callbacks.length; };
-        h.ctx.clearTimeout = () => {};
-        h.ctx._lmMobileFeedHeld = () => phone;
-        h.ctx._lmMergeDescriptors = (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d));
+        h.ctx['lmClockMs'] = () => now;
+        h.ctx['setTimeout'] = (f: () => void) => { callbacks.push(f); return callbacks.length; };
+        h.ctx['clearTimeout'] = () => {};
+        h.ctx['_lmMobileFeedHeld'] = () => phone;
+        h.ctx['_lmMergeDescriptors'] = (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d));
         const rd = (p: string) => fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'app', p), 'utf8');
         vm.runInContext(rd('app-input-actions.js'), h.ctx); vm.runInContext(rd('app-life-events.js'), h.ctx);
-        (h.ctx.hotkeysSetup as { mouseKey(which: number): string }).mouseKey = (which) => which === 2 ? 'MOUSE MIDDLE' : '';
-        (h.ctx.hotkeys as Record<string, string>)['MOUSE MIDDLE'] = 'hk-macroFeed';
+        (h.ctx['hotkeysSetup'] as { mouseKey(which: number): string }).mouseKey = (which) => which === 2 ? 'MOUSE MIDDLE' : '';
+        (h.ctx['hotkeys'] as Record<string, string>)['MOUSE MIDDLE'] = 'hk-macroFeed';
         const mouse = (down: boolean) => (h.ctx[down ? 'onmousedown' : 'onmouseup'] as (event: unknown) => void)({
             which: 2, button: 1, target: { tagName: 'CANVAS' }, preventDefault() {}
         });
@@ -5229,19 +5229,19 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         else life++;
         now = 10; callbacks[0](); // old callback already queued, even if cancellation cleared it
         if (transition === 'mobile') {
-            const continued = app.macroFeedActive && sends.join() === '1,2' && callbacks.length === 2;
+            const continued = app['macroFeedActive'] && sends.join() === '1,2' && callbacks.length === 2;
             phone = false; call('macroFeed', false); now = 20; callbacks[1]();
             check('intentional mobile feed rebinds within the same focus and ends on release',
-                continued && !app.macroFeedActive && sends.join() === '1,2', sends.join());
+                continued && !app['macroFeedActive'] && sends.join() === '1,2', sends.join());
         } else {
-            const quiet = !app.macroFeedActive && sends.join() === '1';
+            const quiet = !app['macroFeedActive'] && sends.join() === '1';
             if (transition === 'same-pad') { h.btn(2, true); h.frame(); }
             else mouse(true);
-            const fresh = app.macroFeedActive && sends.length === 2;
+            const fresh = app['macroFeedActive'] && sends.length === 2;
             if (transition === 'same-pad') { h.btn(2, false); h.frame(); }
             else mouse(false);
             check('old-life press cannot sustain fresh feed after old loop ended: ' + transition,
-                quiet && fresh && !app.macroFeedActive && !(h.ctx._lmMacroFeedHeld as () => boolean)(), sends.join());
+                quiet && fresh && !app['macroFeedActive'] && !(h.ctx['_lmMacroFeedHeld'] as () => boolean)(), sends.join());
         }
     }
 
@@ -5249,15 +5249,15 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     {
         const h = build(null);
         h.btn(1, true); h.frame();
-        (h.ctx._lmFeedInputEpoch as number) = ((h.ctx._lmFeedInputEpoch as number) || 0) + 1; /* simulate new life */
+        (h.ctx['_lmFeedInputEpoch'] as number) = ((h.ctx['_lmFeedInputEpoch'] as number) || 0) + 1; /* simulate new life */
         h.blur();
         h.frame();
-        const heldCheck = h.ctx._lmMacroFeedHeld as () => boolean;
+        const heldCheck = h.ctx['_lmMacroFeedHeld'] as () => boolean;
         const blurSuppressed = !heldCheck() && h.log.filter((x) => x === 'feed:down:P1').length === 1;
         h.btn(1, false); h.frame();
         h.btn(1, true); h.frame();
         const rearmedAfterRelease = heldCheck() && h.log.filter((x) => x === 'feed:down:P1').length === 2;
-        (h.ctx.LMGamepad as { cancelHolds(): void }).cancelHolds();
+        (h.ctx['LMGamepad'] as { cancelHolds(): void }).cancelHolds();
         const canceled = !heldCheck();
         check('#146 RA-08-V01 / V04: cross-life pad hold stays suppressed after blur until release, then rearms on fresh press; cancelHolds revokes active holds',
             blurSuppressed && rearmedAfterRelease && canceled, JSON.stringify({ blurSuppressed, rearmedAfterRelease, canceled, log: h.log }));
@@ -5285,51 +5285,51 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
             setTimeout: (f: () => void) => { callbacks.push(f); return callbacks.length; },
             clearTimeout: (id: number) => { cancelled.add(id); }
         };
-        c.window = c;
+        c['window'] = c;
         vm.createContext(c); vm.runInContext(appSrc, c); vm.runInContext(lifeSrc, c);
         const busy = block(autoSrc, 'function _apMacroBusy(');
         if (!busy) throw new Error('missing _apMacroBusy');
         vm.runInContext(busy + '\nwindow.busy = _apMacroBusy;', c);
         const call = (name: string, arg?: boolean) => (app[name] as (v?: boolean) => void)(arg);
-        return { app, callbacks, cancelled, call, busy: c.busy as () => boolean };
+        return { app, callbacks, cancelled, call, busy: c['busy'] as () => boolean };
     };
     {
         const h = build(); let busyDuring = false;
-        h.app.feed = () => { busyDuring = h.busy(); h.call('_lmLifeInputEnd', true); return true; };
+        h.app['feed'] = () => { busyDuring = h.busy(); h.call('_lmLifeInputEnd', true); return true; };
         h.call('macroFeedPerm', true);
         check('permanent feed: life end during first send leaves no timer; autoplay protected during send',
-            busyDuring && h.callbacks.length === 0 && !h.app.feedIntervalPerm && !h.busy());
+            busyDuring && h.callbacks.length === 0 && !h.app['feedIntervalPerm'] && !h.busy());
     }
     {
         const h = build(); let sends = 0;
-        h.app.feed = () => { sends++; if (sends === 1) h.call('macroFeedPerm', true); return true; };
+        h.app['feed'] = () => { sends++; if (sends === 1) h.call('macroFeedPerm', true); return true; };
         h.call('macroFeedPerm', true);
         check('permanent feed: toggle off during first send neither recurses nor schedules',
             sends === 1 && h.callbacks.length === 0 && !h.busy(), String(sends));
     }
     for (const throws of [false, true]) {
-        const h = build(); h.app.feed = () => true;
+        const h = build(); h.app['feed'] = () => true;
         h.call('macroFeedPerm', true);
-        h.app._lmFeedTick = () => {
+        h.app['_lmFeedTick'] = () => {
             h.call('macroFeedPerm', true); h.call('macroFeedPerm', true);
             if (throws) throw new Error('old callback');
             return true;
         };
         try { h.callbacks[0](); } catch (e) { if (!throws) throw e; }
-        const next = h.app.feedIntervalPerm;
+        const next = h.app['feedIntervalPerm'];
         let staleThrew = false;
         try { h.callbacks[0](); } catch (e) { staleThrew = true; }
         check('permanent feed: stale timer cannot rearm/clear replacement, throw=' + throws,
-            !staleThrew && h.callbacks.length === 2 && next === 2 && h.app.feedIntervalPerm === 2 && !h.cancelled.has(2) && h.busy(),
-            String(h.callbacks.length) + '/' + String(h.app.feedIntervalPerm));
+            !staleThrew && h.callbacks.length === 2 && next === 2 && h.app['feedIntervalPerm'] === 2 && !h.cancelled.has(2) && h.busy(),
+            String(h.callbacks.length) + '/' + String(h.app['feedIntervalPerm']));
     }
     {
-        const h = build(); h.app.feed = () => true;
+        const h = build(); h.app['feed'] = () => true;
         h.call('macroFeedPerm', true);
-        h.app._lmFeedTick = () => { h.call('_lmLifeInputEnd', true); return true; };
+        h.app['_lmFeedTick'] = () => { h.call('_lmLifeInputEnd', true); return true; };
         h.callbacks[0]();
         check('permanent feed: life end during recurring send leaves no rearmed timer',
-            h.callbacks.length === 1 && !h.app.feedIntervalPerm && !h.busy());
+            h.callbacks.length === 1 && !h.app['feedIntervalPerm'] && !h.busy());
     }
 }
 
@@ -5343,19 +5343,19 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     else {
         const unit = { player: true, number: 1, connectionGeneration: 5, _lmOwnsId: (id: number) => id === 80 };
         const ctx: Record<string, unknown> = { console, spects: [unit], legendmod: { integrity: true, serverType: 'agario', indexedCells: {} } };
-        ctx.window = ctx;
+        ctx['window'] = ctx;
         vm.createContext(ctx);
         vm.runInContext(fns.join('\n') + '\nfunction lmMbUnitValid() { return true; }\nfunction lmUnitCellId(raw, n) { return raw + n * 4294967296; }\n' +
             'window.own = lmMbOwnUnitCell;', ctx);
-        const own = ctx.own as (c: Record<string, unknown>, raw?: number) => boolean;
+        const own = ctx['own'] as (c: Record<string, unknown>, raw?: number) => boolean;
         const twin = { id: 80, spectator: 1, isPlayerCellMulti: true, _lmOwner: unit, _lmGen: 5, accID: 111 };
         const main: Record<string, unknown> = { id: 50, spectator: 0, _lmMbTwin: twin, accID: 0 };
         const unknown = own(main, 50);
-        main.accID = 111;
+        main['accID'] = 111;
         const same = own(main, 50);
-        main.accID = 222;
+        main['accID'] = 222;
         const other = own(main, 50);
-        (ctx.legendmod as Record<string, unknown>).serverType = 'private';
+        (ctx['legendmod'] as Record<string, unknown>)['serverType'] = 'private';
         const otherPrivate = own(main, 50);
         check('#146 LM-COMBO-OWN-EVIDENCE: a copy linked to a unit\'s own cell is ours with an unknown or the same account, not once its account is another (agar.io)',
             unknown && same && !other && otherPrivate, [unknown, same, other, otherPrivate].join());
@@ -5381,22 +5381,22 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         legendmod: { multiBoxPlayerExists: false },
         lmSpects: { add() { }, remove(s: unknown) { removedUnits.push(s); } },
         Spect: Object.assign(function (this: Record<string, unknown>) {
-            this.closeConnection = () => { if (spectClosedThrows) throw new Error('close threw'); };
+            this['closeConnection'] = () => { if (spectClosedThrows) throw new Error('close threw'); };
         }, { _lmNoUnitServer: () => '' }),
         application: {
-            ensureMbSlots() { innerRet = (fCtx.addBox as () => unknown)(); },
+            ensureMbSlots() { innerRet = (fCtx['addBox'] as () => unknown)(); },
             _lmMbPlain: { slot: 2 },
             _lmMbPick() { throw new Error('must not pick while busy or full'); }
         },
         _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s))
     };
-    fCtx.window = fCtx;
+    fCtx['window'] = fCtx;
     vm.createContext(fCtx);
     vm.runInContext(facSrc + '\n' + mbSrc, fCtx);
     spectClosedThrows = true;
-    const outerRet = (fCtx.addBox as () => unknown)();
+    const outerRet = (fCtx['addBox'] as () => unknown)();
     const rollbackOk = outerRet === null && innerRet === null && reg.reserved[2] === 0 && reg._busy === false && removedUnits.length === 1;
-    const appMb = fCtx.application as { _lmMbAskFirst(): boolean; _lmMbPlain: unknown };
+    const appMb = fCtx['application'] as { _lmMbAskFirst(): boolean; _lmMbPlain: unknown };
     reg._busy = true;
     const busyRefused = appMb._lmMbAskFirst() === false && !!appMb._lmMbPlain;
     reg._busy = false;
@@ -5594,7 +5594,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
             'ori=' + f.u._lmOri + ' focus=' + f.ctx.multiboxPlayerEnabled);
         f.flushReady();
         const reprojectedOk = f.u.playerX === -500 && f.u.playerY === 700 &&
-            (f.u._lmOwn[0].x as number) === -500 && (f.u._lmOwn[0].y as number) === 700 &&
+            (f.u._lmOwn[0]['x'] as number) === -500 && (f.u._lmOwn[0]['y'] as number) === 700 &&
             f.u._lmCentreOk();
         check('#136 LAT-08: readiness microtask settles selected focus without new world packet & preserves reprojected centre/aim',
             f.ctx.multiboxPlayerEnabled === f.u.number && f.got.join() === '1<0' &&
@@ -5756,16 +5756,16 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         _lmMergeDescriptors: (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d)),
         addEventListener: (t: string, fn: (e?: unknown) => void) => { (scOn[t] = scOn[t] || []).push(fn); }
     };
-    scCtx.window = scCtx;
+    scCtx['window'] = scCtx;
     vm.createContext(scCtx);
     vm.runInContext(scSrc, scCtx);
     const scWin = vm.runInContext('window', scCtx);
     (scOn['blur'] || []).forEach((f) => f({ target: { id: 'chat-input' } })); /* internal element blur must NOT show NO FOCUS */
-    const ignoreInnerBlur = !scApp._lmWindowBlur && !scState.hudVisible;
+    const ignoreInnerBlur = !scApp['_lmWindowBlur'] && !scState.hudVisible;
     (scOn['blur'] || []).forEach((f) => f({ target: scWin }));
-    const winBlurOk = scApp._lmWindowBlur === true && scState.hudVisible === true && scState.hudText === 'settings.noFocus' && scApp.pause === false && scState.pauseCalled === 0;
+    const winBlurOk = scApp['_lmWindowBlur'] === true && scState.hudVisible === true && scState.hudText === 'settings.noFocus' && scApp['pause'] === false && scState.pauseCalled === 0;
     (scOn['focus'] || []).forEach((f) => f({ target: scWin }));
-    const winFocusOk = scApp._lmWindowBlur === false && scState.hudVisible === false && scState.cursorRefreshed === 1;
+    const winFocusOk = scApp['_lmWindowBlur'] === false && scState.hudVisible === false && scState.cursorRefreshed === 1;
 
     /* 2. world-init.js + render-scene-gate.js: mousemove still steers on both global & canvas handlers while blurred, the periodic tick keeps sending, mousedown ignores mobile emulated taps while keeping desktop focus click without LMB scanTrick */
     const wiSrc2 = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'world', 'world-init.js'), 'utf8');
@@ -5793,10 +5793,10 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         addEventListener: (t: string, fn: (e: Record<string, unknown>) => void) => { (wiOn[t] = wiOn[t] || []).push(fn); },
         _lmMergeDescriptors: (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d))
     };
-    wiCtx.window = wiCtx;
+    wiCtx['window'] = wiCtx;
     vm.createContext(wiCtx);
     vm.runInContext(wiSrc2, wiCtx);
-    (wiLm.init as () => void).call(wiLm);
+    (wiLm['init'] as () => void).call(wiLm);
 
     /* render-scene-gate.js canvas.onmousemove binding */
     const rsgInitCanvas = sourceAst.symbols(rsgSrc, 'render-scene-gate.js').members('setCanvas');
@@ -5813,35 +5813,35 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         LM_TOUCH_CONTROLS: false, LM_IS_MOBILE: false,
         document: { getElementById: () => rsgCanvas }
     };
-    rsgCtx.window = rsgCtx;
+    rsgCtx['window'] = rsgCtx;
     vm.createContext(rsgCtx);
     vm.runInContext('var _rsgTest = {' + rsgInitCanvas + '}; _rsgTest.setCanvas.call(LM);', rsgCtx);
-    (rsgCanvas.onmousemove as (e: Record<string, unknown>) => void)({ clientX: 999, clientY: 888, isTrusted: true });
-    const canvasBlurSteers = rsgLm.clientX === 999 && rsgLm.clientY === 888 && rsgCursorUpdates === 1;
-    rsgApp._lmWindowBlur = false;
-    (rsgCanvas.onmousemove as (e: Record<string, unknown>) => void)({ clientX: 444, clientY: 555, isTrusted: true });
-    const canvasFocusSteers = rsgLm.clientX === 444 && rsgLm.clientY === 555 && rsgCursorUpdates === 2;
+    (rsgCanvas['onmousemove'] as (e: Record<string, unknown>) => void)({ clientX: 999, clientY: 888, isTrusted: true });
+    const canvasBlurSteers = rsgLm['clientX'] === 999 && rsgLm['clientY'] === 888 && rsgCursorUpdates === 1;
+    rsgApp['_lmWindowBlur'] = false;
+    (rsgCanvas['onmousemove'] as (e: Record<string, unknown>) => void)({ clientX: 444, clientY: 555, isTrusted: true });
+    const canvasFocusSteers = rsgLm['clientX'] === 444 && rsgLm['clientY'] === 555 && rsgCursorUpdates === 2;
 
-    wiApp._lmWindowBlur = true; wiLm.play = true; wiLm.pause = false;
+    wiApp['_lmWindowBlur'] = true; wiLm['play'] = true; wiLm['pause'] = false;
     (wiOn['mousemove'] || []).forEach((f) => f({ clientX: 999, clientY: 888, isTrusted: true }));
-    const moveSteersWhileBlur = wiLm.clientX === 999 && wiLm.clientY === 888 && wiCursorUpdates === 1 && canvasBlurSteers && canvasFocusSteers;
+    const moveSteersWhileBlur = wiLm['clientX'] === 999 && wiLm['clientY'] === 888 && wiCursorUpdates === 1 && canvasBlurSteers && canvasFocusSteers;
     wiTickFn();
     const tickSendsWhileBlur = wiSentPos === 1;
-    wiLm.pause = true; wiTickFn(); wiLm.pause = false;
-    wiCtx.autoPlay = true; wiTickFn(); wiCtx.autoPlay = false;
-    wiLm.play = false; wiTickFn(); wiLm.play = true;
+    wiLm['pause'] = true; wiTickFn(); wiLm['pause'] = false;
+    wiCtx['autoPlay'] = true; wiTickFn(); wiCtx['autoPlay'] = false;
+    wiLm['play'] = false; wiTickFn(); wiLm['play'] = true;
     const exceptionsRunWhileBlur = wiSentPos === 4;
     /* Mobile emulated touch mousedown must not move cursor away from joystick */
-    wiCtx.LM_IS_MOBILE = true;
+    wiCtx['LM_IS_MOBILE'] = true;
     (wiOn['mousedown'] || []).forEach((f) => f({ button: 0, clientX: 777, clientY: 666, isTrusted: true }));
-    const mobileTapIgnored = wiLm.clientX === 999 && wiLm.clientY === 888 && wiCursorUpdates === 1 && wiLmbCalls.length === 0;
-    wiCtx.LM_IS_MOBILE = false;
+    const mobileTapIgnored = wiLm['clientX'] === 999 && wiLm['clientY'] === 888 && wiCursorUpdates === 1 && wiLmbCalls.length === 0;
+    wiCtx['LM_IS_MOBILE'] = false;
     (wiOn['mousedown'] || []).forEach((f) => f({ button: 0, clientX: 320, clientY: 240 })); /* desktop focus click records coords without LMB scan trick */
-    const focusClickOk = mobileTapIgnored && wiLm.clientX === 320 && wiLm.clientY === 240 && wiCursorUpdates === 2 && wiLmbCalls.length === 0;
-    wiApp._lmWindowBlur = false;
+    const focusClickOk = mobileTapIgnored && wiLm['clientX'] === 320 && wiLm['clientY'] === 240 && wiCursorUpdates === 2 && wiLmbCalls.length === 0;
+    wiApp['_lmWindowBlur'] = false;
     (wiOn['mousemove'] || []).forEach((f) => f({ clientX: 400, clientY: 300, isTrusted: true }));
     wiTickFn();
-    const restoredOnFocus = wiLm.clientX === 400 && wiCursorUpdates === 3 && wiSentPos === 5;
+    const restoredOnFocus = wiLm['clientX'] === 400 && wiCursorUpdates === 3 && wiSentPos === 5;
 
     /* 3. ws-aim-auth.js: blurred P1 keeps sending its cursor aim (periodic at the normal 40 ms rate, not the 1 s hold
      * keepalive, and actions) and Keep moving follows it; Dance / Follow Straight / Pause / Autoplay / Inactive P1 intact */
@@ -5866,17 +5866,17 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         lmMbInactiveMode: () => 'stay',
         _lmMergeDescriptors: (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d))
     };
-    waCtx.window = waCtx;
+    waCtx['window'] = waCtx;
     vm.createContext(waCtx);
     vm.runInContext(waSrc, waCtx);
-    const sendPos = waLm.sendPosition as (c?: unknown, t?: unknown, sc?: unknown, p?: boolean, fa?: boolean) => unknown;
+    const sendPos = waLm['sendPosition'] as (c?: unknown, t?: unknown, sc?: unknown, p?: boolean, fa?: boolean) => unknown;
     sendPos.call(waLm, undefined, undefined, undefined, false, false); /* seed aim (250, 350) while focused */
-    const dxBeforeBlur = waLm.distX, dyBeforeBlur = waLm.distY;
-    waApp._lmWindowBlur = true;
-    waLm.cursorX = 9999; waLm.cursorY = 8888;
+    const dxBeforeBlur = waLm['distX'], dyBeforeBlur = waLm['distY'];
+    waApp['_lmWindowBlur'] = true;
+    waLm['cursorX'] = 9999; waLm['cursorY'] = 8888;
     sendPos.call(waLm, undefined, undefined, undefined, true, false); /* 1st blurred periodic -> sends the cursor aim (9999, 8888) */
     const p1Dedup = sendPos.call(waLm, undefined, undefined, undefined, true, false); /* same aim again within 35 ms: the normal dedup */
-    waLm._lmLastCursorAt = Date.now() - 40; /* the next 40 ms tick: the unchanged aim goes out again (no 1 s hold keepalive) */
+    waLm['_lmLastCursorAt'] = Date.now() - 40; /* the next 40 ms tick: the unchanged aim goes out again (no 1 s hold keepalive) */
     sendPos.call(waLm, undefined, undefined, undefined, true, false);
     const p1ActRet = sendPos.call(waLm, undefined, undefined, undefined, false, true); /* action goes toward the cursor */
     const p1KeepsMovingOk = waSent.length === 4 &&
@@ -5884,17 +5884,17 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         waSent[2]![0] === 9999 && waSent[2]![1] === 8888 &&
         waSent[3]![0] === 9999 && waSent[3]![1] === 8888 &&
         p1Dedup === undefined && p1ActRet === 'sent' &&
-        waLm.distX === 9999 - 100 && waLm.distY === 8888 - 200 && waLm.distX !== dxBeforeBlur && waLm.distY !== dyBeforeBlur;
-    waCtx.followStraight = true; waLm.cursorX = 600; waLm.cursorY = 200;
+        waLm['distX'] === 9999 - 100 && waLm['distY'] === 8888 - 200 && waLm['distX'] !== dxBeforeBlur && waLm['distY'] !== dyBeforeBlur;
+    waCtx['followStraight'] = true; waLm['cursorX'] = 600; waLm['cursorY'] = 200;
     sendPos.call(waLm, undefined, undefined, undefined, false, false);
     const p1LinedOk = waSent.length === 5 && waSent[4]![0] > 1000 && waSent[4]![1] === 200;
-    waCtx.followStraight = false;
-    waLm.pause = true; sendPos.call(waLm, undefined, undefined, undefined, false, false); waLm.pause = false;
-    waCtx.autoPlay = true; sendPos.call(waLm, { x: 55, y: 66 }, null, false, false, false); waCtx.autoPlay = false;
-    waCtx.multiboxPlayerEnabled = 1; sendPos.call(waLm, undefined, undefined, undefined, false, false); waCtx.multiboxPlayerEnabled = 0;
+    waCtx['followStraight'] = false;
+    waLm['pause'] = true; sendPos.call(waLm, undefined, undefined, undefined, false, false); waLm['pause'] = false;
+    waCtx['autoPlay'] = true; sendPos.call(waLm, { x: 55, y: 66 }, null, false, false, false); waCtx['autoPlay'] = false;
+    waCtx['multiboxPlayerEnabled'] = 1; sendPos.call(waLm, undefined, undefined, undefined, false, false); waCtx['multiboxPlayerEnabled'] = 0;
     const waNonMouseIntact = p1LinedOk && waSent.length === 8;
-    waApp._lmWindowBlur = false;
-    waLm.cursorX = 500; waLm.cursorY = 600;
+    waApp['_lmWindowBlur'] = false;
+    waLm['cursorX'] = 500; waLm['cursorY'] = 600;
     sendPos.call(waLm, undefined, undefined, undefined, false, false);
     const waResumed = waSent.length === 9 && waSent[8]![0] === 500 && waSent[8]![1] === 600;
 
@@ -5914,7 +5914,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         lmNetTick: { add: (fn: () => void) => { capTick = fn; return 1; }, remove() { }, RANK_SPECT: 1 },
         _lmMergeDescriptors: (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d))
     };
-    usCtx.window = usCtx;
+    usCtx['window'] = usCtx;
     vm.createContext(usCtx);
     vm.runInContext(usSrc, usCtx);
     const uUnit = Object.assign(new (UsCtor as unknown as { new(): Record<string, unknown> })(), {
@@ -5925,24 +5925,24 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         rawToWorldX: (x: number) => x, rawToWorldY: (y: number) => y,
         sendPosition: (x: number, y: number) => { usSent.push([x, y]); return true; }
     });
-    const aimSendFn = uUnit._lmAimSend as () => boolean;
-    usApp._lmWindowBlur = true;
+    const aimSendFn = uUnit['_lmAimSend'] as () => boolean;
+    usApp['_lmWindowBlur'] = true;
     const mbSteersBlur = aimSendFn.call(uUnit) === true && usSent.length === 1 && usSent[0]![0] === 777 && usSent[0]![1] === 888;
-    usLm.dance = true; const mbDanceRes = aimSendFn.call(uUnit) === true && usSent.length === 2 && (Math.abs(usSent[1]![0] - 100) > 1000 || Math.abs(usSent[1]![1] - 200) > 1000); usLm.dance = false;
-    usCtx.followStraight = true; usLm.cursorX = 600; usLm.cursorY = 200;
+    usLm['dance'] = true; const mbDanceRes = aimSendFn.call(uUnit) === true && usSent.length === 2 && (Math.abs(usSent[1]![0] - 100) > 1000 || Math.abs(usSent[1]![1] - 200) > 1000); usLm['dance'] = false;
+    usCtx['followStraight'] = true; usLm['cursorX'] = 600; usLm['cursorY'] = 200;
     const mbStraightRes = aimSendFn.call(uUnit) === true && usSent.length === 3 && usSent[2]![0] > 1000 && usSent[2]![1] === 200;
-    usCtx.followStraight = false; usLm.cursorX = 777; usLm.cursorY = 888;
+    usCtx['followStraight'] = false; usLm['cursorX'] = 777; usLm['cursorY'] = 888;
     const mbLinedOk = mbDanceRes && mbStraightRes;
-    usLm.pause = true; const mbPausedOk = aimSendFn.call(uUnit) === true && usSent.length === 4; usLm.pause = false;
-    uUnit.player = false; uUnit.isFreeSpectate = true; uUnit.number = 2;
+    usLm['pause'] = true; const mbPausedOk = aimSendFn.call(uUnit) === true && usSent.length === 4; usLm['pause'] = false;
+    uUnit.player = false; uUnit['isFreeSpectate'] = true; uUnit.number = 2;
     const mbSpecOk = aimSendFn.call(uUnit) === true && usSent.length === 5;
-    usLm.pause = true;
+    usLm['pause'] = true;
     const mbSpecPauseOk = aimSendFn.call(uUnit) === true && usSent.length === 6 && usSent[5]![0] === 777 && usSent[5]![1] === 888;
-    (uUnit.sendCursor as () => void).call(uUnit);
+    (uUnit['sendCursor'] as () => void).call(uUnit);
     if (capTick) (capTick as () => void)();
     const mbSpecCursorPauseOk = usSent.length === 7 && usSent[6]![0] === 777 && usSent[6]![1] === 888;
-    usLm.pause = false; uUnit.isFreeSpectate = false; uUnit.player = true; uUnit.number = 1;
-    usApp._lmWindowBlur = false;
+    usLm['pause'] = false; uUnit['isFreeSpectate'] = false; uUnit.player = true; uUnit.number = 1;
+    usApp['_lmWindowBlur'] = false;
     const mbResumed = aimSendFn.call(uUnit) === true && usSent.length === 8 && usSent[7]![0] === 777 && usSent[7]![1] === 888;
 
     check('#186 NO FOCUS: blur shows the HUD only, P1/Multibox keep moving and sending at the normal rate across global & canvas listeners, preserves Dance/Follow Straight, Pause/Autoplay/Inactive/Spectate & mobile emulated touch guards',
@@ -5984,10 +5984,10 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         lmServerViewSize: () => [500, 500],
         lmPlayerViewScale: () => 1
     };
-    r2Ctx.window = r2Ctx;
+    r2Ctx['window'] = r2Ctx;
     vm.createContext(r2Ctx);
     vm.runInContext('var obj = ({ ' + eachViewSym + ', _lmConnFoodBoxes: function() { return {}; } });', r2Ctx);
-    (r2Ctx.obj as { _lmEachView(fn: (n: string) => void): void })._lmEachView((n) => emitted.push(n));
+    (r2Ctx['obj'] as { _lmEachView(fn: (n: string) => void): void })._lmEachView((n) => emitted.push(n));
     const vpOk = emitted.length === 1 && emitted[0] === 'P3 est.';
 
     /* Dead P1 with _isWorldSpectating does NOT pan/override camera while lmMbLiving() > 0 */
@@ -6022,7 +6022,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         lmMbPlayers: {
             ST: { ALIVE: 'alive' },
             unitCan: () => true,
-            setMainHeld: (v: boolean) => { uoState.held = v; uoCtx.mainPlayerDeadMbActive = v; }
+            setMainHeld: (v: boolean) => { uoState.held = v; uoCtx['mainPlayerDeadMbActive'] = v; }
         },
         lmCellIndex: { push() { } },
         loadMultiCellSkin() { },
@@ -6030,10 +6030,10 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         lmMbPlayerEvent() { },
         _lmMergeDescriptors: (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d))
     };
-    uoCtx.window = uoCtx;
+    uoCtx['window'] = uoCtx;
     vm.createContext(uoCtx);
     vm.runInContext(uoSrc, uoCtx);
-    const uoFn = (uoCtx.Spect as { prototype: { _lmAdoptOwn(c: unknown): boolean } }).prototype._lmAdoptOwn;
+    const uoFn = (uoCtx['Spect'] as { prototype: { _lmAdoptOwn(c: unknown): boolean } }).prototype._lmAdoptOwn;
     const uoInst: Record<string, unknown> = {
         number: 1, connectionGeneration: 1, active: false, _lmLife: 0, _lmOwnCells: [], player: true,
         _lmOwnsId: () => true,
@@ -6041,8 +6041,8 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         _lmClearElStartupTimer() { }, _lmUnitSync() { }, sendCursor() { }, _lmSyncOwnOrder() { }
     };
     uoFn.call(uoInst, { id: 101, spectator: 1, _lmGen: 1, targetNick: '', skin: '' });
-    const uoMmAt = (uoCtx.application as { _lmMmView: { at: number } })._lmMmView.at;
-    const lateSpawnHoldsOk = uoInst.active === true && uoState.resets === 1 && uoState.held === true && uoState.retired === 1 && uoMmAt === 0;
+    const uoMmAt = (uoCtx['application'] as { _lmMmView: { at: number } })._lmMmView.at;
+    const lateSpawnHoldsOk = uoInst['active'] === true && uoState.resets === 1 && uoState.held === true && uoState.retired === 1 && uoMmAt === 0;
 
     check('#186 MB-VP01/02 + render-frame + unit-own: dead P1 & inactive unit excluded from _lmEachView, stale world-spectate pan skipped while unit lives, P2 spawn holds dead P1',
         vpOk && panAlive === 0 && panAllDead > 0 && lateSpawnHoldsOk,
@@ -6078,24 +6078,24 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     const u02 = e02.unit(1);
     const ST02 = e02.ctx.lmMbPlayers.ST!;
     u02.socket = { readyState: 1 }; u02.connectionOpened = true; u02.connectionGeneration = 1; u02.reconnectTimer = null;
-    e02.ctx.lmMbPlayers.unitTo!(u02, ST02.CONNECTING, 'add');
-    e02.ctx.lmMbPlayers.unitTo!(u02, ST02.LOBBY, 'socket open');
+    e02.ctx.lmMbPlayers.unitTo!(u02, ST02['CONNECTING'], 'add');
+    e02.ctx.lmMbPlayers.unitTo!(u02, ST02['LOBBY'], 'socket open');
     u02.active = true; u02._lmHasSpawned = true; u02._lmLife = 1;
-    e02.ctx.lmMbPlayers.unitTo!(u02, ST02.ALIVE, 'own cell');
+    e02.ctx.lmMbPlayers.unitTo!(u02, ST02['ALIVE'], 'own cell');
     u02.active = false; u02._lmDeadIdle = false; u02._lmRespKind = 'auto'; u02._lmAutoRespTimer = 999;
     u02._lmCancelAutoResp = () => { u02._lmAutoRespTimer = null; u02._lmRespKind = ''; };
-    e02.ctx.lmMbPlayers.unitTo!(u02, ST02.RESPAWN_REQUESTED, 'death');
+    e02.ctx.lmMbPlayers.unitTo!(u02, ST02['RESPAWN_REQUESTED'], 'death');
     e02.ctx.defaultmapsettings = { autoResp: true, mbAutoRespawn: true };
     const menuSrc = fs.readFileSync('LMexpress/engine/core/app/app-menu.js', 'utf8');
     const setSettingsBody = sourceAst.symbols(menuSrc, 'app-menu.js').symbol('setSettings');
     const menuRec = e02.ctx as unknown as Record<string, unknown>;
-    menuRec.lmEffectiveAutoRespawn = () => (e02.ctx.defaultmapsettings as { autoResp: boolean; mbAutoRespawn: boolean }).autoResp && (e02.ctx.defaultmapsettings as { autoResp: boolean; mbAutoRespawn: boolean }).mbAutoRespawn;
-    menuRec.LM_SETTINGS_DEFAULTS = { autoResp: false, mbAutoRespawn: false };
-    menuRec.lmSettingValue = (_k: string, v: unknown) => v;
-    menuRec.ogario = {};
-    menuRec.lmT = (k: string) => k;
+    menuRec['lmEffectiveAutoRespawn'] = () => (e02.ctx.defaultmapsettings as { autoResp: boolean; mbAutoRespawn: boolean }).autoResp && (e02.ctx.defaultmapsettings as { autoResp: boolean; mbAutoRespawn: boolean }).mbAutoRespawn;
+    menuRec['LM_SETTINGS_DEFAULTS'] = { autoResp: false, mbAutoRespawn: false };
+    menuRec['lmSettingValue'] = (_k: string, v: unknown) => v;
+    menuRec['ogario'] = {};
+    menuRec['lmT'] = (k: string) => k;
     vm.runInContext('var appMenuTest = { setAutoResp() {}, _lmOptionUi() {}, _lmSettingsSaveSoon() {}, saveSettings() {},\n' + setSettingsBody + ' };', e02.ctx);
-    (menuRec.appMenuTest as { setSettings(id: string, val: boolean): void }).setSettings('autoResp', false);
+    (menuRec['appMenuTest'] as { setSettings(id: string, val: boolean): void }).setSettings('autoResp', false);
     const driftAfterCancel = e02.ctx.lmMbPlayers.stateDrift();
     const stateAfterCancel = e02.ctx.lmMbPlayers.stateName!(u02);
     check('#186 MB-R02: disabling Auto-respawn cancels pending auto-respawn timer and syncs unit back to DEAD_IDLE with 0 drift',
@@ -6119,7 +6119,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         document: { createElement: () => { modalCreated++; return { innerHTML: '', firstChild: {} }; }, getElementById: () => null, body: { appendChild() { } } },
         setTimeout, clearTimeout
     };
-    mrCtx.window = mrCtx;
+    mrCtx['window'] = mrCtx;
     vm.createContext(mrCtx);
     vm.runInContext(mrSrc, mrCtx);
     const statsPayload = { playersEaten: 2, topPosition: 4, highestMass: 1200, finalMass: 900, timeTotal: 45 };
@@ -6127,7 +6127,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     scopeMode = 'all'; /* P2 died before delayed retry or duplicate packet */
     (mrLm as { showSessionStats(u: unknown): void }).showSessionStats(statsPayload);
     check('#186 MB-R03: partial multibox death still emits gameStats once per life without opening Game Over modal, even after last survivor dies',
-        emittedStats.length === 1 && (emittedStats[0].highestMass === 1200) && modalCreated === 0,
+        emittedStats.length === 1 && (emittedStats[0]['highestMass'] === 1200) && modalCreated === 0,
         JSON.stringify({ emitted: emittedStats.length, modalCreated }));
 
     /* MB-R05: running EL death cinematic is immediately cancelled when P2 first own cell activates in _lmAdoptOwn */
@@ -6139,18 +6139,18 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         drawRender: { overlayCanvas: { width: 100, height: 100 }, overlayCtx: { clearRect: () => { clearedRects++; } } },
         requestAnimationFrame: () => 0, Date, Math, Array, Object, Number, String, Boolean
     };
-    fxCtx.window = fxCtx;
+    fxCtx['window'] = fxCtx;
     vm.createContext(fxCtx);
     vm.runInContext(fxSrc, fxCtx);
-    fxCtx._elDeathVisual = { active: true, startTime: 100, duration: 1500 };
-    fxCtx._screenShakeStart = 100;
-    fxCtx._elDeathUiLockedUntil = Date.now() + 2000;
+    fxCtx['_elDeathVisual'] = { active: true, startTime: 100, duration: 1500 };
+    fxCtx['_screenShakeStart'] = 100;
+    fxCtx['_elDeathUiLockedUntil'] = Date.now() + 2000;
     const uo05Ctx: Record<string, unknown> = {
         window: null, Spect: function () { }, spects: [],
         legendmod: { play: false, _lmWorldReset() { } },
         lmMbPlayers: { setMainHeld() { } },
-        drawRender: fxCtx.drawRender,
-        lmClearElDeathEffects: fxCtx.lmClearElDeathEffects,
+        drawRender: fxCtx['drawRender'],
+        lmClearElDeathEffects: fxCtx['lmClearElDeathEffects'],
         lmSpectIdx: () => ({ push() { } }),
         lmCellIndex: { push() { } },
         loadMultiCellSkin() { },
@@ -6163,7 +6163,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         _lmMergeDescriptors: (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d)),
         Date, Math, Array, Object, Number
     };
-    uo05Ctx.window = uo05Ctx;
+    uo05Ctx['window'] = uo05Ctx;
     vm.createContext(uo05Ctx);
     vm.runInContext(fs.readFileSync('LMexpress/engine/spect/unit-own.js', 'utf8'), uo05Ctx);
     const uo05Inst: Record<string, unknown> = {
@@ -6171,10 +6171,10 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         _lmOwnsId: () => true, getOwnPlayerCells: () => [],
         _lmClearElStartupTimer() { }, _lmUnitSync() { }, sendCursor() { }, _lmSyncOwnOrder() { }
     };
-    (uo05Ctx.Spect as { prototype: { _lmAdoptOwn(c: unknown): boolean } }).prototype._lmAdoptOwn.call(uo05Inst, { id: 202, spectator: 1, _lmGen: 1, targetNick: '', skin: '' });
+    (uo05Ctx['Spect'] as { prototype: { _lmAdoptOwn(c: unknown): boolean } }).prototype._lmAdoptOwn.call(uo05Inst, { id: 202, spectator: 1, _lmGen: 1, targetNick: '', skin: '' });
     check('#186 MB-R05: P2 activation immediately cancels running Expanding Land death visual, screen shake, overlay canvas and UI lock',
-        fxCtx._elDeathVisual === null && fxCtx._screenShakeStart === 0 && fxCtx._elDeathUiLockedUntil === 0 && clearedRects === 1,
-        JSON.stringify({ vis: fxCtx._elDeathVisual, shake: fxCtx._screenShakeStart, lock: fxCtx._elDeathUiLockedUntil, clearedRects }));
+        fxCtx['_elDeathVisual'] === null && fxCtx['_screenShakeStart'] === 0 && fxCtx['_elDeathUiLockedUntil'] === 0 && clearedRects === 1,
+        JSON.stringify({ vis: fxCtx['_elDeathVisual'], shake: fxCtx['_screenShakeStart'], lock: fxCtx['_elDeathUiLockedUntil'], clearedRects }));
 }
 
 /* #186 R08 / R09 / R10 / R11 follow-up regression coverage */
@@ -6218,10 +6218,10 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         _lmMbSignalBars: () => 3,
         _lmMbSignalHtml: () => ''
     };
-    rCtx.window = rCtx;
+    rCtx['window'] = rCtx;
     vm.createContext(rCtx);
     vm.runInContext('var _lmRosterTest = { _lmMbRosterBind() {}, ' + rosterHtmlFn + ' };', rCtx);
-    const rHtml = (rCtx._lmRosterTest as { _lmMbRosterHtml(): string })._lmMbRosterHtml();
+    const rHtml = (rCtx['_lmRosterTest'] as { _lmMbRosterHtml(): string })._lmMbRosterHtml();
     const obs = env({ focus: 1, mainAlive: true, units: 1, slots: true });
     p1Lobby(obs.ctx);
     obs.ctx.application.mbSelectPlayer(1);
@@ -6240,10 +6240,10 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         getBoundingClientRect() { const m = parseFloat(t5Props['margin-top'] || '0'); return { left: 10, right: 230, top: 55 + m, bottom: 155 + m, width: 220, height: 100 }; }
     };
     const tfCtx: Record<string, unknown> = { window: null, document: { getElementById: (id: string) => id === 'top5-hud' ? t5 : null } };
-    tfCtx.window = tfCtx;
+    tfCtx['window'] = tfCtx;
     vm.createContext(tfCtx);
     vm.runInContext('var _lmTeamFitTest = { ' + teamFitFn + ' };', tfCtx);
-    const tf = tfCtx._lmTeamFitTest as { _lmMbTeamFit(el: unknown): void, _lmMbTeamDy?: number };
+    const tf = tfCtx['_lmTeamFitTest'] as { _lmMbTeamFit(el: unknown): void, _lmMbTeamDy?: number };
     const rosterEl = { getBoundingClientRect: () => ({ left: 10, right: 280, top: 40, bottom: 70, width: 270, height: 30 }) };
     tf._lmMbTeamFit(rosterEl);
     const fitShift = t5Props['margin-top'];
@@ -6270,7 +6270,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     };
     vm.createContext(sessCtx);
     vm.runInContext(sessFn + '; var _sessF = _lmSessionStats;', sessCtx);
-    const sessF = sessCtx._sessF as (u?: { best: number, ms: number }) => string;
+    const sessF = sessCtx['_sessF'] as (u?: { best: number, ms: number }) => string;
     const sessNone = sessF();
     const sessOne = sessF({ best: 108, ms: 5 * 60000 });
     const sessTwo = sessF({ best: 90, ms: 60000 });
@@ -6286,7 +6286,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         querySelector: () => null,
         querySelectorAll: () => [],
         addEventListener() { },
-        remove() { mrRetired09++; this.parentNode = null; }
+        remove() { mrRetired09++; this['parentNode'] = null; }
     };
     const mrLm09: Record<string, unknown> = { _connectSeq: 4, socket: {}, _lmLife: 2, play: false };
     const mrEmitted09: unknown[] = [];
@@ -6307,12 +6307,12 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         document: {
             head: { appendChild() { } },
             createElement: () => { mrCreated09++; return { firstChild: mrEl09, style: {}, textContent: '', id: '' }; },
-            getElementById: (id: string) => id === 'lm-gameover-modal' && mrEl09.parentNode ? mrEl09 : (id === 'lm-go-keyframes' ? {} : null),
+            getElementById: (id: string) => id === 'lm-gameover-modal' && mrEl09['parentNode'] ? mrEl09 : (id === 'lm-go-keyframes' ? {} : null),
             body: { appendChild(el: { parentNode?: unknown }) { el.parentNode = mrCtx09; } }
         },
         setTimeout: () => 1, clearTimeout() { }
     };
-    mrCtx09.window = mrCtx09;
+    mrCtx09['window'] = mrCtx09;
     vm.createContext(mrCtx09);
     vm.runInContext(mrSrc09, mrCtx09);
     (mrLm09 as { showSessionStats(u: unknown): void }).showSessionStats({ highestMass: 300, finalMass: 250, timeTotal: 15 });
@@ -6352,16 +6352,16 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         _lmFollowRetire(prefix: string) { retiredPrefixes.push(prefix); return 1; },
         _lmStopObj: null
     };
-    wsStopCtx.window = wsStopCtx;
+    wsStopCtx['window'] = wsStopCtx;
     vm.createContext(wsStopCtx);
     vm.runInContext('Object.assign(window, { legendmod: null });', wsStopCtx);
-    wsStopCtx.legendmod = wsLmInst;
+    wsStopCtx['legendmod'] = wsLmInst;
     vm.runInContext('Object.assign(legendmod, {' + mbStopFn + '});', wsStopCtx);
     (wsLmInst as { _lmMbStop(): number })._lmMbStop();
     check('#186 R11: disabling Multibox immediately retires unit follow views and resets _lmMmView.at while keeping Full Map tiles',
-        retiredPrefixes.join() === 'u2:9' && (wsStopCtx.application as { _lmMmView: { at: number } })._lmMmView.at === 0 &&
+        retiredPrefixes.join() === 'u2:9' && (wsStopCtx['application'] as { _lmMmView: { at: number } })._lmMmView.at === 0 &&
         spectArr.length === 1 && spectArr[0] === tileObj,
-        JSON.stringify({ retiredPrefixes, mmAt: (wsStopCtx.application as { _lmMmView: { at: number } })._lmMmView.at, left: spectArr.length }));
+        JSON.stringify({ retiredPrefixes, mmAt: (wsStopCtx['application'] as { _lmMmView: { at: number } })._lmMmView.at, left: spectArr.length }));
 }
 
 /* Spect.respawn / unit-socket.connect refusal (unitCan false or _lmNoUnitServer) drops pending focus flags */
@@ -6380,7 +6380,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         lmSpectNextGen: () => 2,
         _lmMergeDescriptors: (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d))
     };
-    spCtx.window = spCtx;
+    spCtx['window'] = spCtx;
     vm.createContext(spCtx);
     const respawnFn = sourceAst.symbols(spSrc, 'spect.js').members('respawn');
     const connectFn = sourceAst.symbols(usktSrc, 'unit-socket.js').members('connect');
@@ -6393,11 +6393,11 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         _lmElInitialPending: () => false, _lmSpawnReady: () => true, _lmLoginWaits: () => false
     });
     const uCan = mkUnit();
-    (uCan.respawn as () => void).call(uCan);
+    (uCan['respawn'] as () => void).call(uCan);
     const canDropOk = uCan._lmFocusOnSpawn === false && uCan._lmWantFocusAt === 0;
     allowCan = true; noSrv = true;
     const uSrv = mkUnit();
-    (uSrv.respawn as () => void).call(uSrv);
+    (uSrv['respawn'] as () => void).call(uSrv);
     const srvDropOk = uSrv._lmFocusOnSpawn === false && uSrv._lmWantFocusAt === 0;
     check('respawn/connect refusal (unitCan=false or _lmNoUnitServer) drops _lmFocusOnSpawn and _lmWantFocusAt',
         canDropOk && srvDropOk, JSON.stringify({ canDropOk, srvDropOk }));
