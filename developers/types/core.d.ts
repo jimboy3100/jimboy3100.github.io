@@ -95,6 +95,8 @@ interface LmCell extends ogarbasicassembly {
     _lmEmFont: string | undefined;
     _lmEmGen: number | undefined;
     _lmNickKey: LmTextMemo | undefined;
+    /* the PixiJS mass text memo (drawPixiCellText): t is the text of mass value v with Short mass k */
+    _lmMassKey: { v: number; k: boolean; t: string } | undefined;
     /* the screen cull's normalised nick (_lmCellOffScreen: the registry's normNick) and the targetNick it was made from */
     _lmCcNk: string | undefined;
     _lmCcNn: string | undefined;

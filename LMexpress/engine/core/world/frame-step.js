@@ -194,8 +194,13 @@ function lmWorldChatAnchors(map, anchors, cells) {
     if (!anchors.size)
         return;
     var lm = window.legendmod;
-    var owners = new Map();
-    var ambiguous = new Set();
+    /* one Map and one Set for every frame (emptied after use: no cell or owner kept between frames) */
+    var owners = lmWorldChatAnchors._lmOwners || (lmWorldChatAnchors._lmOwners = new Map());
+    var ambiguous = lmWorldChatAnchors._lmAmbiguous || (lmWorldChatAnchors._lmAmbiguous = new Set());
+    if (owners.size)
+        owners.clear();
+    if (ambiguous.size)
+        ambiguous.clear();
     for (var i = 0; i < cells.length; i++) {
         var c = cells[i];
         if (!c || c.removed || c.isFood || c.isVirus || c.isEjected || !anchors.has(c.targetNick))
@@ -217,7 +222,14 @@ function lmWorldChatAnchors(map, anchors, cells) {
     }
     for (var name of ambiguous)
         anchors.delete(name);
+    if (owners.size)
+        owners.clear();
+    if (ambiguous.size)
+        ambiguous.clear();
 }
+/* the reused collections of lmWorldChatAnchors (made at its first use) */
+lmWorldChatAnchors._lmOwners = null;
+lmWorldChatAnchors._lmAmbiguous = null;
 function lmWorldChatCellOwner(c, lm) {
     if (c.isPlayerCell && (lm._playerCellIDSet ? lm._playerCellIDSet.has(c.id) :
         lm.playerCellIDs && lm.playerCellIDs.indexOf(c.id) !== -1))
@@ -293,7 +305,10 @@ function lmWorldRemoteVoiceIndicator(map, anchors, cells, now) {
     if (!list || !list.length || now < at || now - at >= 2000)
         return;
     // false: wanted, no cell yet; a cell: the only one so far; null: ambiguous or own.
-    var match = new Map();
+    // One Map for every frame, emptied after use (no cell kept between frames).
+    var match = lmWorldRemoteVoiceIndicator._lmMatch || (lmWorldRemoteVoiceIndicator._lmMatch = new Map());
+    if (match.size)
+        match.clear();
     for (var s = 0; s < list.length; s++) {
         var nick = list[s].nick;
         if (nick && !map.has(nick))
@@ -319,7 +334,12 @@ function lmWorldRemoteVoiceIndicator(map, anchors, cells, now) {
         map.set(sp.nick, { time: Math.min(sp.since, now), message: '\u{1F3A4}', voiceActivity: true });
         anchors.set(sp.nick, cell);
     }
+    /* emptied by key: Map.clear would make a new table every frame */
+    for (var e = 0; e < list.length; e++)
+        match.delete(list[e].nick);
 }
+/* the reused nick -> cell Map of lmWorldRemoteVoiceIndicator (made at its first use) */
+lmWorldRemoteVoiceIndicator._lmMatch = null;
 function lmWorldChatActivityAnchor(cells) {
     var lm = window.legendmod;
     var owner = window.multiboxPlayerEnabled ? getActiveSpect(window.multiboxPlayerEnabled) : lm;

@@ -1727,8 +1727,14 @@
                         );
                 }
                 var massStr;
-                if (
-                    defaultmapsettings.shortMass &&
+                /* the text is made again only when the value or Short mass changed (it was a new
+                 * string for every cell of 1000 or more in every frame) */
+                var massMemo = cell._lmMassKey || (cell._lmMassKey = { v: NaN, k: false, t: '' });
+                var massShort = !!defaultmapsettings.shortMass;
+                if (massMemo.v === massVal && massMemo.k === massShort) {
+                    massStr = massMemo.t;
+                } else if (
+                    massShort &&
                     massVal >= 1000
                 ) {
                     massStr =
@@ -1745,6 +1751,9 @@
                         '' +
                         massVal;
                 }
+                massMemo.v = massVal;
+                massMemo.k = massShort;
+                massMemo.t = massStr;
                 /* HUD helpers: Mass format auto and relative enemy mass (same text as the Canvas path) */
                 if (!cell.isVirus && (defaultmapsettings.massFormat === 3 || defaultmapsettings.hudRelativeMass) && window.LMHudHelpers) {
                     massStr = window.LMHudHelpers.massText(massVal, cell);

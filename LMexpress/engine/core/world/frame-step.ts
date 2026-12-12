@@ -178,8 +178,11 @@ function lmWorldChatAnchors(map: LmFrameView['_chatLookup'], anchors: Map<string
     }
     if (!anchors.size) return;
     var lm = window.legendmod;
-    var owners = new Map<string, LmMbUnit | LmConnection>();
-    var ambiguous = new Set<string>();
+    /* one Map and one Set for every frame (emptied after use: no cell or owner kept between frames) */
+    var owners = lmWorldChatAnchors._lmOwners || (lmWorldChatAnchors._lmOwners = new Map<string, LmMbUnit | LmConnection>());
+    var ambiguous = lmWorldChatAnchors._lmAmbiguous || (lmWorldChatAnchors._lmAmbiguous = new Set<string>());
+    if (owners.size) owners.clear();
+    if (ambiguous.size) ambiguous.clear();
     for (var i = 0; i < cells.length; i++) {
         var c = cells[i];
         if (!c || c.removed || c.isFood || c.isVirus || c.isEjected || !anchors.has(c.targetNick)) continue;
@@ -196,7 +199,12 @@ function lmWorldChatAnchors(map: LmFrameView['_chatLookup'], anchors: Map<string
         if (lmWorldChatBetterAnchor(c, best, lm)) anchors.set(c.targetNick, c);
     }
     for (var name of ambiguous) anchors.delete(name);
+    if (owners.size) owners.clear();
+    if (ambiguous.size) ambiguous.clear();
 }
+/* the reused collections of lmWorldChatAnchors (made at its first use) */
+lmWorldChatAnchors._lmOwners = null as Map<string, LmMbUnit | LmConnection> | null;
+lmWorldChatAnchors._lmAmbiguous = null as Set<string> | null;
 function lmWorldChatCellOwner(c: LmCell, lm: LmConnection): LmMbUnit | LmConnection | null {
     if (c.isPlayerCell && (lm._playerCellIDSet ? lm._playerCellIDSet.has(c.id) :
         lm.playerCellIDs && lm.playerCellIDs.indexOf(c.id) !== -1)) return lm;
@@ -264,7 +272,9 @@ function lmWorldRemoteVoiceIndicator(map: LmFrameView['_chatLookup'], anchors: M
     var at = (voice && voice.remoteSpeakersAt) || 0;
     if (!list || !list.length || now < at || now - at >= 2000) return;
     // false: wanted, no cell yet; a cell: the only one so far; null: ambiguous or own.
-    var match = new Map<string, LmCell | null | false>();
+    // One Map for every frame, emptied after use (no cell kept between frames).
+    var match = lmWorldRemoteVoiceIndicator._lmMatch || (lmWorldRemoteVoiceIndicator._lmMatch = new Map<string, LmCell | null | false>());
+    if (match.size) match.clear();
     for (var s = 0; s < list.length; s++) {
         var nick = list[s]!.nick;
         if (nick && !map.has(nick)) match.set(nick, false);
@@ -285,7 +295,11 @@ function lmWorldRemoteVoiceIndicator(map: LmFrameView['_chatLookup'], anchors: M
         map.set(sp.nick, { time: Math.min(sp.since, now), message: '\u{1F3A4}', voiceActivity: true });
         anchors.set(sp.nick, cell);
     }
+    /* emptied by key: Map.clear would make a new table every frame */
+    for (var e = 0; e < list.length; e++) match.delete(list[e]!.nick);
 }
+/* the reused nick -> cell Map of lmWorldRemoteVoiceIndicator (made at its first use) */
+lmWorldRemoteVoiceIndicator._lmMatch = null as Map<string, LmCell | null | false> | null;
 function lmWorldChatActivityAnchor(cells: ArrayLike<LmCell | null | undefined>): LmCell | null {
     var lm = window.legendmod;
     var owner = window.multiboxPlayerEnabled ? getActiveSpect(window.multiboxPlayerEnabled) : lm;

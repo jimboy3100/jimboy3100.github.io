@@ -209,8 +209,8 @@
         /* the overlay / label frames and the PixiJS slot (render-scene-gate.js, render-pixi-cell-pack.js, render-pixi-label-atlas.js, render-pixi-cells.js) */
         this._lmFgLab = this._lmFgLab; this._lmFgOk = this._lmFgOk; this._lmFgAt = this._lmFgAt; this._lmMkOk = this._lmMkOk; this._lmMkAt = this._lmMkAt;
         this._lmMgOk = this._lmMgOk; this._lmMgAt = this._lmMgAt; this._lmPxSlotF = this._lmPxSlotF; this._lmPxSlotK = this._lmPxSlotK;
-        /* label caches (nick key, em widths, the merge label box of drawMerge, a removed cell without text) */
-        this._lmNickKey = this._lmNickKey; this._lmCcNk = this._lmCcNk; this._lmCcNn = this._lmCcNn; this._lmEm = this._lmEm; this._lmEmNick = this._lmEmNick; this._lmEmFont = this._lmEmFont; this._lmEmGen = this._lmEmGen;
+        /* label caches (nick key, em widths, the PixiJS mass text, the merge label box of drawMerge, a removed cell without text) */
+        this._lmNickKey = this._lmNickKey; this._lmCcNk = this._lmCcNk; this._lmCcNn = this._lmCcNn; this._lmEm = this._lmEm; this._lmEmNick = this._lmEmNick; this._lmEmFont = this._lmEmFont; this._lmEmGen = this._lmEmGen; this._lmMassKey = this._lmMassKey;
         this._lmMgW = this._lmMgW; this._lmMgH = this._lmMgH; this._lmMgDy = this._lmMgDy; this._lmMgLen = this._lmMgLen;
         this._lmMgS = this._lmMgS; this._lmMgZ = this._lmMgZ; this._lmMgF = this._lmMgF; this._lmDrawNoText = this._lmDrawNoText;
         /* skins and packets (profile / server skin, account, Facebook friend, imsolo owner, potion), the

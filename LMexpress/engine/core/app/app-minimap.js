@@ -237,7 +237,18 @@
                  * not the camera: with "View on middle of the players" it is between the players */
                 var _lmSecP = (typeof lmPlayerPoint === 'function' && lmPlayerPoint(false, false, this._lmSecPt || (this._lmSecPt = {}))) || { x: this.w, y: this.u };
                 this.currentSector = this.calculateMapSector(_lmSecP.x, _lmSecP.y, true);
-                var _lmLblFont = defaultSettings.miniMapFontWeight + ' ' + (e - 6) + 'px ' + defaultSettings.miniMapFontFamily;
+                var _lmLb = this._lmMmLbl || (this._lmMmLbl = { txt: '', font: '', w: 0, gridKey: '', max: 0, vars: '', fonts: false,
+                    lf: '', lfW: '', lfE: NaN, lfF: '', gx: '', gy: '', ve: NaN, vl: NaN, pl: { x: 0, lbl: 0 } });
+                /* the label font, the grid key and the CSS variables below are strings made again only
+                 * when their inputs change (they were new strings in every frame) */
+                var _lmFw = defaultSettings.miniMapFontWeight, _lmFf = defaultSettings.miniMapFontFamily;
+                if (_lmLb.lfW !== _lmFw || _lmLb.lfE !== e || _lmLb.lfF !== _lmFf || !_lmLb.lf) {
+                    _lmLb.lfW = _lmFw;
+                    _lmLb.lfE = e;
+                    _lmLb.lfF = _lmFf;
+                    _lmLb.lf = _lmFw + ' ' + (e - 6) + 'px ' + _lmFf;
+                }
+                var _lmLblFont = _lmLb.lf;
                 this.miniMapCtx.font = _lmLblFont;
                 this.miniMapCtx.globalAlpha = 1;
                 this.miniMapCtx.fillStyle = defaultSettings.miniMapSectorColor;
@@ -247,7 +258,6 @@
                  * the circle). The toolbar (#shortcuts-hud, #lm-pip-btn) sits on its line to its left: the
                  * band's height and the room the widest label of this grid takes are CSS variables of
                  * #minimap-hud, written when they change (measured when the text, font or grid changes) */
-                var _lmLb = this._lmMmLbl || (this._lmMmLbl = { txt: '', font: '', w: 0, gridKey: '', max: 0, vars: '', fonts: false });
                 /* MM-R06: a web font that finishes loading changes the glyphs' widths under the same font name, so
                  * a loaded font (document.fonts loadingdone, and its ready once) measures the label again on the
                  * next draw: no per-frame measuring */
@@ -261,17 +271,22 @@
                             _lmFs.ready.then(_lmLbAgain, function () { });
                     }
                 }
+                var _lmLbNew = _lmLb.txt !== this.currentSector || _lmLb.font !== _lmLblFont;
+                var _lmGridNew = !_lmLb.gridKey || _lmLb.font !== _lmLblFont || _lmLb.gx !== _lmSx || _lmLb.gy !== _lmSy;
                 var _lmLbCtx = this.miniMapCtx, _lmLbFs = e - 6;
-                var _lmLbW = function (str) {
+                /* (made only in a frame that measures) */
+                var _lmLbW = _lmLbNew || _lmGridNew ? function (str) {
                     var m = _lmLbCtx.measureText(str);
                     return m && m.width > 0 ? m.width : str.length * _lmLbFs * 0.65;
-                };
-                if (_lmLb.txt !== this.currentSector || _lmLb.font !== _lmLblFont) {
+                } : null;
+                if (_lmLbNew) {
                     _lmLb.txt = this.currentSector;
                     _lmLb.font = _lmLblFont;
                     _lmLb.w = _lmLbW(this.currentSector);
                 }
-                var _lmGridKey = _lmLblFont + '|' + _lmSx + '|' + _lmSy;
+                var _lmGridKey = _lmGridNew ? _lmLblFont + '|' + _lmSx + '|' + _lmSy : _lmLb.gridKey;
+                _lmLb.gx = _lmSx;
+                _lmLb.gy = _lmSy;
                 if (_lmLb.gridKey !== _lmGridKey) {
                     _lmLb.gridKey = _lmGridKey;
                     _lmLb.max = 0;
@@ -279,15 +294,17 @@
                     for (var _lmR = 0; _lmR < _lmRows; _lmR++)
                         _lmLb.max = Math.max(_lmLb.max, _lmLbW(String.fromCharCode(65 + _lmR) + _lmNum));
                 }
-                var _lmPl = this._lmMmSectorLabel(t, _lmLb.w, Math.max(_lmLb.w, _lmLb.max), _isCircle);
+                var _lmPl = this._lmMmSectorLabel(t, _lmLb.w, Math.max(_lmLb.w, _lmLb.max), _isCircle, _lmLb.pl);
                 this.miniMapCtx.textAlign = 'left';
                 this.miniMapCtx.textBaseline = 'alphabetic';
                 this.miniMapCtx.fillText(this.currentSector, _lmPl.x, e);
-                var _lmVars = e + '|' + _lmPl.lbl;
+                var _lmVars = _lmLb.ve !== e || _lmLb.vl !== _lmPl.lbl ? e + '|' + _lmPl.lbl : _lmLb.vars;
                 if (_lmLb.vars !== _lmVars) {
                     var _lmTbHud = document.getElementById('minimap-hud');
                     if (_lmTbHud) {
                         _lmLb.vars = _lmVars;
+                        _lmLb.ve = e;
+                        _lmLb.vl = _lmPl.lbl;
                         _lmTbHud.style.setProperty('--lm-mm-band', e + 'px');
                         _lmTbHud.style.setProperty('--lm-mm-lbl', _lmPl.lbl + 'px');
                         /* the toolbar's room on its line changed (#199 MM-R02): placed again, once, after this frame */
@@ -658,11 +675,19 @@
          * lbl, the room from the box's right edge that the widest label of the grid (max) takes with a
          * 4 px gap, so the toolbar ending at right: lbl never covers it. Square: right-aligned 6 px in;
          * circle: centred (the top band's corners are outside the circle). */
-        _lmMmSectorLabel(t, w, max, circle) {
+        _lmMmSectorLabel(t, w, max, circle, out) {
             var PAD = 6, GAP = 4;
-            if (circle)
-                return { x: Math.round(t / 2 - w / 2), lbl: Math.ceil(t / 2 + max / 2 + GAP) };
-            return { x: Math.round(t - PAD - w), lbl: Math.ceil(PAD + max + GAP) };
+            /* out: an object to fill and return (drawMiniMap's, reused every frame); else a new one */
+            var p = out || { x: 0, lbl: 0 };
+            if (circle) {
+                p.x = Math.round(t / 2 - w / 2);
+                p.lbl = Math.ceil(t / 2 + max / 2 + GAP);
+            }
+            else {
+                p.x = Math.round(t - PAD - w);
+                p.lbl = Math.ceil(PAD + max + GAP);
+            }
+            return p;
         },
         resetMiniMapSectors() {
             this.miniMapSectors = null;

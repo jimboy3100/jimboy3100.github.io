@@ -798,9 +798,11 @@ interface LmApplication {
     drawMiniMapSectors(x: number, y: number, size: number, height: number, scale: number): void;
     resetMiniMapSectors(): void;
     /* the sector label's left edge (x) and the room the widest label takes from the right edge (lbl), #199 */
-    _lmMmSectorLabel(t: number, w: number, max: number, circle: boolean): { x: number; lbl: number };
+    _lmMmSectorLabel(t: number, w: number, max: number, circle: boolean, out?: { x: number; lbl: number }): { x: number; lbl: number };
     /* the sector label's measured widths and the toolbar variables last written (drawMiniMap, #199) */
-    _lmMmLbl?: { txt: string; font: string; w: number; gridKey: string; max: number; vars: string; fonts: boolean };
+    _lmMmLbl?: { txt: string; font: string; w: number; gridKey: string; max: number; vars: string; fonts: boolean;
+        /* the label font of these inputs, the grid of gridKey, the inputs of vars and the reused label place */
+        lf: string; lfW: unknown; lfE: number; lfF: unknown; gx: unknown; gy: unknown; ve: number; vl: number; pl: { x: number; lbl: number } };
     /* the connection views on the minimap (r, l: the map offsets, n: its scale, o: its map size in px) */
     _lmMmViews(ctx: CanvasRenderingContext2D, r: number, l: number, n: number, o: number): void;
     /* their boxes (b: n numbers, [minX, minY, maxX, maxY] each), gathered at `at` for connection seq */

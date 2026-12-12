@@ -177,9 +177,12 @@
                     g.set(d);
                     d = P.bandData = g;
                 }
-                var rgb = this.parseWebGLOverlayColor(col, '#ffffff'), outer = (jelly ? c.size : (c._lmGpuR || c.size)) + 10, o = n * 8;
+                /* parseWebGLOverlayColor(col, '#ffffff') without its array (one per band per frame) */
+                var rgb = this._lmGlColorInt(col), outer = (jelly ? c.size : (c._lmGpuR || c.size)) + 10, o = n * 8;
+                if (rgb < 0) rgb = this._lmGlColorInt('#ffffff');
+                if (rgb < 0) rgb = 0xffffff;
                 d[o] = c.x; d[o + 1] = c.y; d[o + 2] = outer;
-                d[o + 3] = rgb[0]; d[o + 4] = rgb[1]; d[o + 5] = rgb[2]; d[o + 6] = 0.45;
+                d[o + 3] = ((rgb >> 16) & 255) / 255; d[o + 4] = ((rgb >> 8) & 255) / 255; d[o + 5] = (rgb & 255) / 255; d[o + 6] = 0.45;
                 d[o + 7] = 10 / outer;
                 n++;
             }

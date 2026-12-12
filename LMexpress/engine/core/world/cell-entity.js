@@ -221,7 +221,7 @@ function ogarbasicassembly(id, e, s, size, color, isFood, isVirus, isPlayer, sho
     this._lmMgAt = this._lmMgAt;
     this._lmPxSlotF = this._lmPxSlotF;
     this._lmPxSlotK = this._lmPxSlotK;
-    /* label caches (nick key, em widths, the merge label box of drawMerge, a removed cell without text) */
+    /* label caches (nick key, em widths, the PixiJS mass text, the merge label box of drawMerge, a removed cell without text) */
     this._lmNickKey = this._lmNickKey;
     this._lmCcNk = this._lmCcNk;
     this._lmCcNn = this._lmCcNn;
@@ -229,6 +229,7 @@ function ogarbasicassembly(id, e, s, size, color, isFood, isVirus, isPlayer, sho
     this._lmEmNick = this._lmEmNick;
     this._lmEmFont = this._lmEmFont;
     this._lmEmGen = this._lmEmGen;
+    this._lmMassKey = this._lmMassKey;
     this._lmMgW = this._lmMgW;
     this._lmMgH = this._lmMgH;
     this._lmMgDy = this._lmMgDy;
