@@ -219,12 +219,12 @@ function world(opts: { loggedIn?: boolean }): WorldResult {
      * reset that is lost */
     const setters: { window: unknown; lmSetLegendWorld?: unknown; lmSetGameMode?: unknown } = { window: win };
     vm.runInNewContext(sourcePaths.readWorldSetters(), setters);
-    base.lmSetLegendWorld = setters.lmSetLegendWorld;
-    base.lmSetGameMode = setters.lmSetGameMode;
+    base['lmSetLegendWorld'] = setters.lmSetLegendWorld;
+    base['lmSetGameMode'] = setters.lmSetGameMode;
     /* the live recording flag's one writer (ws-replay.js lmSetRecLive, STATE-14) over this window */
-    base.lmSetRecLive = (on: boolean): void => { win._lmRecLive = !!on; };
+    base['lmSetRecLive'] = (on: boolean): void => { win['_lmRecLive'] = !!on; };
     const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (typeof k === 'string' && k in t ? t[k] : stub) });
-    win.lmProtocolAdapters = undefined; /* own, not the stub of a missing key: the adapters make their own */
+    win['lmProtocolAdapters'] = undefined; /* own, not the stub of a missing key: the adapters make their own */
     installAdapters(scope);
     const noop = (): void => { };
     const makeMethods = new Function('scope', 'with (scope) { return ({' + methods + '}); }') as (sc: unknown) => Record<string, unknown>;
@@ -233,7 +233,7 @@ function world(opts: { loggedIn?: boolean }): WorldResult {
         _lmResetFreezeDetector: noop, _lmNetDiagEnd: noop, createView: () => stub, sendMessage: () => true, onOpen: noop, onMessage: noop,
         onError(this: WorldLM) { this.flushCellsData(); }, mapEvent: {}, decayInfo: {}
     }) as unknown as WorldLM;
-    base.LM = LM;
+    base['LM'] = LM;
     w.LM = LM;
     w.win = win;
     /* the main connection is window.legendmod, whose game mode lmSetGameMode writes */
@@ -406,19 +406,19 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
 (() => {
     const w = world({ loggedIn: false }), L = w.LM;
     w.win.legendmod = L;
-    L.replayfunctions = (): void => { w.win._lmRecLive = true; };
+    L['replayfunctions'] = (): void => { w.win['_lmRecLive'] = true; };
     L.connect(EL); const s = L.socket!; s.readyState = 1;
-    const recording = w.win._lmRecLive === true;
+    const recording = w.win['_lmRecLive'] === true;
     w.now = 10000; s.readyState = 3; s.onclose!({ code: 1006 });
-    const closed = w.win._lmRecLive;
+    const closed = w.win['_lmRecLive'];
     const x = world({ loggedIn: false }), X = x.LM;
     x.win.legendmod = X;
-    X.replayfunctions = (): void => { x.win._lmRecLive = true; };
+    X['replayfunctions'] = (): void => { x.win['_lmRecLive'] = true; };
     X.connect(EL); const xs = X.socket!; xs.readyState = 1;
     x.win.LMEvents = { _has: () => true, emit: () => { x.win.LMEvents = undefined; X.connect('wss://picked.legendmod.ml:8080'); } };
     x.now = 10000; xs.readyState = 3; xs.onclose!({ code: 1006 });
-    check('a connection the server closed is no longer recorded; a connect inside its disconnect handler records its own (' + [recording, closed, x.win._lmRecLive].join() + ')',
-        recording && closed === false && x.win._lmRecLive === true && X.ws === 'wss://picked.legendmod.ml:8080');
+    check('a connection the server closed is no longer recorded; a connect inside its disconnect handler records its own (' + [recording, closed, x.win['_lmRecLive']].join() + ')',
+        recording && closed === false && x.win['_lmRecLive'] === true && X.ws === 'wss://picked.legendmod.ml:8080');
 })();
 
 /* 4c. Connection state (ws-client _lmConnTable): the real connect, _finishConnect, onOpen, onMessage
@@ -437,15 +437,15 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
     /* 115 P07: the real onMessage gives the main socket's receipt and cb to the role timing around the
      * family's reading (a reading that throws is still reported, and throws); off, nothing */
     const pnet = (): string => {
-        const calls: string[] = [], ad = w.win.lmProtocolAdapterFor, sk = L.socket!;
+        const calls: string[] = [], ad = w.win['lmProtocolAdapterFor'], sk = L.socket!;
         const prof = { netOn: true, net: { receive: (c: unknown) => { calls.push(c === L ? 'rx' : 'rx?'); return 7; }, packet: (c: unknown, t0: number, v: { byteLength?: number } | null) => { calls.push('pk' + (c === L ? '' : '?') + ':' + t0 + ':' + (v ? v.byteLength : -1)); } } };
-        w.win.clientProfiler = prof;
+        w.win['clientProfiler'] = prof;
         sk.onmessage!({ data: new ArrayBuffer(5) });
-        w.win.lmProtocolAdapterFor = () => ({ onMessage: () => { calls.push('read'); throw new Error('read'); } });
+        w.win['lmProtocolAdapterFor'] = () => ({ onMessage: () => { calls.push('read'); throw new Error('read'); } });
         try { sk.onmessage!({ data: new ArrayBuffer(6) }); calls.push('no throw'); } catch (_e) { calls.push('threw'); }
-        w.win.lmProtocolAdapterFor = ad; prof.netOn = false;
+        w.win['lmProtocolAdapterFor'] = ad; prof.netOn = false;
         sk.onmessage!({ data: new ArrayBuffer(3) });
-        w.win.clientProfiler = undefined;
+        w.win['clientProfiler'] = undefined;
         return calls.join();
     };
     const to = L._lmConnTo;
@@ -476,29 +476,29 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
     /* the server rejected the client version on this connection (opcode 128), no reconnect path */
     L._lmClientOutdated = L._connectSeq; const u = L.socket!; u.readyState = 3; u.onclose!({ code: 1000 });
     check('state: a close after opcode 128 of this connection is outdated', L._lmConnState === 'outdated', L._lmConnState);
-    check('state: no illegal transition in all of the above', !counts.illegalConnTransitions, JSON.stringify(counts));
+    check('state: no illegal transition in all of the above', !counts['illegalConnTransitions'], JSON.stringify(counts));
     L.connect(EL);
     w.warns.length = 0;
     const refused = L._lmConnTo('open', 'server data');
-    check('state: an illegal step (connecting > open) is refused, counted once and warned', refused === false && counts.illegalConnTransitions === 1 && L._lmConnState === 'connecting' &&
+    check('state: an illegal step (connecting > open) is refused, counted once and warned', refused === false && counts['illegalConnTransitions'] === 1 && L._lmConnState === 'connecting' &&
         w.warns.length === 1 && /connecting > open .*refused/.test(w.warns[0]), w.warns.join(' | '));
     L._lmConnTo('open', 'server data');
-    check('state: the same illegal pair again is refused and counted, not warned again', L._lmConnState === 'connecting' && counts.illegalConnTransitions === 2 && w.warns.length === 1);
+    check('state: the same illegal pair again is refused and counted, not warned again', L._lmConnState === 'connecting' && counts['illegalConnTransitions'] === 2 && w.warns.length === 1);
     check('state: a master give-up only applies in reconnect-wait', L._lmConnTo('gave-up', 'master gave up', 'reconnect-wait') === false && L._lmConnState === 'connecting');
-    check('state: a known pair with another event is illegal too', L._lmConnTo('reconnect-wait', 'master gave up') === false && counts.illegalConnTransitions === 3 && L._lmConnState === 'connecting');
+    check('state: a known pair with another event is illegal too', L._lmConnTo('reconnect-wait', 'master gave up') === false && counts['illegalConnTransitions'] === 3 && L._lmConnState === 'connecting');
     /* the escape: window._lmConnLenient = true counts and applies, as before enforcement */
     w.win._lmConnLenient = true;
     const applied = L._lmConnTo('open', 'server data');
-    check('state: escape window._lmConnLenient: an illegal step is counted and applied', applied === true && counts.illegalConnTransitions === 4 && L._lmConnState === 'open');
+    check('state: escape window._lmConnLenient: an illegal step is counted and applied', applied === true && counts['illegalConnTransitions'] === 4 && L._lmConnState === 'open');
     w.win._lmConnLenient = false;
-    check('state: escape off again: refused', L._lmConnTo('replay', 'replay url') === false && L._lmConnState === 'open' && counts.illegalConnTransitions === 5);
+    check('state: escape off again: refused', L._lmConnTo('replay', 'replay url') === false && L._lmConnState === 'open' && counts['illegalConnTransitions'] === 5);
     /* a script's 'disconnect' handler (LMEvents, emitted inside onClose) connects elsewhere: the new
      * connect owns the connection, onClose arms no retry for it and makes no state step after it */
     w.win.LMEvents = { _has: () => true, emit: () => L.connect('wss://picked.legendmod.ml:8080') };
     w.win.legendmod = L; /* LMEvents disconnect is the main connection's */
     L.connect(EL); const ev = L.socket!; ev.readyState = 1; L._lmConnTo('handshaking', 'socket open'); L._lmConnTo('open', 'server data');
     w.now = 60000; ev.readyState = 3; ev.onclose!({ code: 1006 });
-    check('state: a connect inside onClose keeps connecting (onClose tries no retry step after it)', L._lmConnState === 'connecting' && L.ws === 'wss://picked.legendmod.ml:8080' && counts.illegalConnTransitions === 5 && !L._reconnTimer, L._lmConnState + ' ' + L.ws + ' ' + counts.illegalConnTransitions);
+    check('state: a connect inside onClose keeps connecting (onClose tries no retry step after it)', L._lmConnState === 'connecting' && L.ws === 'wss://picked.legendmod.ml:8080' && counts['illegalConnTransitions'] === 5 && !L._reconnTimer, L._lmConnState + ' ' + L.ws + ' ' + counts['illegalConnTransitions']);
     w.win.LMEvents = undefined; w.win.legendmod = undefined;
 })();
 
@@ -589,7 +589,7 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
     m.mode = 'none'; w.win.master = undefined;
     seq.length = 0; L.connect('wss://imsolo.pro.replay:2000'); practiceStart(); practiceEnd(); L.connect('wss://imsolo.pro.replay:2000'); disconnect();
     check('state: a replay, Practice over it, a disconnect over it', seq.join() === 'connecting,replay,practice,idle,connecting,replay,idle', seq.join());
-    check('state: no illegal transition in any of these flows', !counts.illegalConnTransitions, JSON.stringify(counts));
+    check('state: no illegal transition in any of these flows', !counts['illegalConnTransitions'], JSON.stringify(counts));
     check("state: _lmConnIs('live') next to an open socket equals connectionOpened in all of these flows", !diff.length, diff.join(' | '));
     const kinds = ['idle', 'connecting', 'replay', 'handshaking', 'open', 'closing', 'reconnect-wait', 'gave-up', 'outdated', 'practice'].filter((st) => { L._lmConnState = st; return L._lmConnIs('live'); });
     check("state: _lmConnIs('live') is handshaking, open and practice only", kinds.join() === 'handshaking,open,practice', kinds.join());
@@ -715,7 +715,7 @@ pending.push((async () => {
     check('a WebSocket constructor that throws: connect() does not throw; connecting > closing > reconnect-wait, onClose once, no socket or watchdog, a retry; gave-up after the retries',
         !ctorThrew && ctorSeq === 'connecting,closing,reconnect-wait' && ctorCloses === 1 && ctorRetry && !ctorSock && !ctorWatch && L._lmConnState === 'gave-up' && !L._reconnTimer,
         [ctorThrew, ctorSeq, ctorCloses, ctorRetry, !!ctorSock, ctorWatch, L._lmConnState].join(' / '));
-    check('watchdog: no illegal transition in these flows', !counts.illegalConnTransitions, JSON.stringify(counts));
+    check('watchdog: no illegal transition in these flows', !counts['illegalConnTransitions'], JSON.stringify(counts));
 })());
 
 /* 2. agar.io: after 8 failed reconnects Play is enabled and reconnects */
@@ -931,13 +931,13 @@ pending.push((async () => {
     const bf = new Function('window', '$', 'document', 'navigator', 'isMobile', 'console', 'data',
         'var LM_REC_PKT_OVERHEAD = 64;\n' + rf + '\n' + budgetSrc + '\n' + step) as (w: typeof bw, jq: typeof $, d: typeof doc, nav: unknown, mob: boolean, con: unknown, data: DataView) => void;
     const brec = (): void => bf(bw, $, doc, {}, false, { info() { } }, pkt(10));
-    const rp = bw.RecordedProtocol as Record<string, unknown[]>;
+    const rp = bw['RecordedProtocol'] as Record<string, unknown[]>;
     for (let i = 0; i < 5; i++) brec();
-    const keptEarly = !!rp['old.example'] && (bw.RecordedProtocolArenas as string[]).indexOf('old.example') === 0;
+    const keptEarly = !!rp['old.example'] && (bw['RecordedProtocolArenas'] as string[]).indexOf('old.example') === 0;
     for (let i = 0; i < 7; i++) brec();
     check('memory budget: a connection of 10 packets or fewer keeps the last game that reached the budget; the 11th frees it, the new one goes on (' +
-        [keptEarly, !rp['old.example'], rp['new.example'].length, bw._lmRecFull].join() + ')',
-        keptEarly && !rp['old.example'] && rp['new.example'].length === 12 && bw._lmRecFull === false);
+        [keptEarly, !rp['old.example'], rp['new.example'].length, bw['_lmRecFull']].join() + ')',
+        keptEarly && !rp['old.example'] && rp['new.example'].length === 12 && bw['_lmRecFull'] === false);
 })();
 
 /* 6-10. Realm rejection (reason 11), direct-join logout, party rejoin, scoped disconnect, and stale OAuth callbacks */
@@ -1358,9 +1358,9 @@ pending.push((async () => {
             oneFind && h.coreConnects.indexOf('wss://arena-2.agar.io:443') >= 0 && sentTokens.join() === 'fresh-fb' && h.s.loggedIn === true && h.toasts.length === 0,
             JSON.stringify({ xhrs: h.xhrs.map((x) => x.key), connects: h.coreConnects, sentTokens, toasts: h.toasts }));
         /* refused again, while an auto-login retry chain runs (that guard blocks the SDK's logouts) */
-        h.s._lwAuthRetrying = true;
+        h.s['_lwAuthRetrying'] = true;
         dc();
-        h.s._lwAuthRetrying = false;
+        h.s['_lwAuthRetrying'] = false;
         const guestToasts = h.toasts.filter((t) => t.msg.indexOf('logged out and joined as guest') >= 0);
         check('AUTH-REALM11: 2nd reason 11 (the fresh token refused too): exactly one quiet logout (no "Logged out!"), one toast, one guest reconnect, no 2nd refresh',
             h.m.accessToken === null && h.m.context === '' && !h.s.loggedIn && !h.storage.has('storeObjectInfo') &&
@@ -1448,7 +1448,7 @@ pending.push((async () => {
         const prefix = source.slice(0, source.indexOf('    /* Protocol inventory')) + '\n})();';
         let now = 10000, calls = 0;
         const handlers: Record<string, () => void> = {};
-        const connection = { type: 'wifi', effectiveType: '4g', addEventListener(_n: string, f: () => void) { handlers.change = f; } };
+        const connection = { type: 'wifi', effectiveType: '4g', addEventListener(_n: string, f: () => void) { handlers['change'] = f; } };
         const c = { legendmod: { _lmReopenLost() { calls++; } }, application: {},
             master: { _lmNetworkBack() { calls++; } }, Spect: Object.assign(function () { }, { _lmNetworkBack() { calls++; } }),
             LM_IS_MOBILE: true, lmxNative: undefined as object | undefined, document: { hidden: false },
@@ -1457,15 +1457,15 @@ pending.push((async () => {
             window: null as unknown };
         c.window = c;
         vm.runInNewContext(prefix, c);
-        handlers.change!(); const unchanged = calls === 0;
-        connection.type = 'cellular'; handlers.change!(); const mobile = calls === 3;
-        connection.type = 'wifi'; now += 100; handlers.change!(); const limited = calls === 3;
-        now += 2000; c.document.hidden = true; connection.type = 'cellular'; handlers.change!();
-        c.document.hidden = false; c.lmxNative = {}; connection.type = 'wifi'; handlers.change!();
-        c.lmxNative = undefined; c.navigator.onLine = false; connection.type = 'cellular'; handlers.change!();
-        c.navigator.onLine = true; c.LM_IS_MOBILE = false; connection.type = 'wifi'; handlers.change!();
+        handlers['change']!(); const unchanged = calls === 0;
+        connection.type = 'cellular'; handlers['change']!(); const mobile = calls === 3;
+        connection.type = 'wifi'; now += 100; handlers['change']!(); const limited = calls === 3;
+        now += 2000; c.document.hidden = true; connection.type = 'cellular'; handlers['change']!();
+        c.document.hidden = false; c.lmxNative = {}; connection.type = 'wifi'; handlers['change']!();
+        c.lmxNative = undefined; c.navigator.onLine = false; connection.type = 'cellular'; handlers['change']!();
+        c.navigator.onLine = true; c.LM_IS_MOBILE = false; connection.type = 'wifi'; handlers['change']!();
         const ignored = calls === 3;
-        handlers.online!();
+        handlers['online']!();
         check('mobile handover: changed transport calls existing owners once; unchanged, rapid, hidden, native, offline, desktop hints ignored; normal online still works',
             unchanged && mobile && limited && ignored && calls === 6, calls);
     }
@@ -1482,13 +1482,13 @@ pending.push((async () => {
         const mk = () => {
             const h = createMasterHarness();
             h.m.region = 'EU-London'; h.m.gameMode = ':ffa'; h.m.serverIP = 'arena-1.agar.io:443'; h.m.ws = ARENA;
-            h.s.legendmod.ws = ARENA; h.s.legendmod._lmConnState = 'reconnect-wait'; h.s.legendmod._lmReopenLost = () => false;
+            h.s.legendmod.ws = ARENA; h.s.legendmod['_lmConnState'] = 'reconnect-wait'; h.s.legendmod['_lmReopenLost'] = () => false;
             h.m._lastConnectAt = h.now();
-            h.s.navigator = { onLine: true };
+            h.s['navigator'] = { onLine: true };
             const online = (new Function('scope', 'with (scope) { return function () {' + onlineBody + '}; }') as (sc: unknown) => () => void)(
                 new Proxy({ LM: h.s.legendmod, window: h.s, console: { log() { }, warn() { }, error: (...a: unknown[]) => errs.push(a.join(' ')) } } as Record<string, unknown>,
                     { has: () => true, get: (t, k) => (k === Symbol.unscopables ? undefined : typeof k === 'string' ? t[k] : undefined) }));
-            return { h, online, offline: (v: boolean) => { (h.s.navigator as { onLine: boolean }).onLine = !v; } };
+            return { h, online, offline: (v: boolean) => { (h.s['navigator'] as { onLine: boolean }).onLine = !v; } };
         };
         /* 12 drops while offline, 16 s apart */
         const a = mk();
@@ -1509,21 +1509,21 @@ pending.push((async () => {
         check("network: 'online' reconnects P1 to the same arena at once, once (the pending retry cancelled; a second 'online' connects nothing)",
             atOnce && noLate && a.h.coreConnects.length === c0 + 1 && !errs.length, JSON.stringify({ connects: a.h.coreConnects.slice(c0), errs }));
         /* a healthy connection, a connect on its way, the player gone idle or into Practice: nothing */
-        const b = mk(); b.h.s.legendmod._lmConnState = 'open'; b.online();
+        const b = mk(); b.h.s.legendmod['_lmConnState'] = 'open'; b.online();
         const c = mk(); c.offline(true); c.h.m.onDisconnect(); c.offline(false);
         const cBefore = c.h.coreConnects.length, states = ['connecting', 'handshaking', 'open', 'idle', 'practice', 'replay'];
-        states.forEach((st) => { c.h.s.legendmod._lmConnState = st; c.online(); });
+        states.forEach((st) => { c.h.s.legendmod['_lmConnState'] = st; c.online(); });
         check("network: 'online' leaves an open or connecting main socket, an idle connection, Practice and a replay alone",
             b.h.coreConnects.length === 0 && c.h.coreConnects.length === cBefore && !c.h.xhrs.length, JSON.stringify({ b: b.h.coreConnects, c: c.h.coreConnects.slice(cBefore) }));
         /* gave up during the outage (findServer's 3 or the realm watchdog): 'online' reconnects that arena with a new budget */
         const d = mk(); d.offline(true); d.h.m.onDisconnect(); d.offline(false);
-        d.h.m._lmFindGaveUp = true; d.h.s.legendmod._lmConnState = 'gave-up';
+        d.h.m._lmFindGaveUp = true; d.h.s.legendmod['_lmConnState'] = 'gave-up';
         const d0 = d.h.coreConnects.length; d.online();
         check("network: given up after an offline failure: 'online' reconnects the same arena and clears the give-up",
             d.h.coreConnects.length === d0 + 1 && d.h.coreConnects[d0] === ARENA && !(d.h.m as { _lmFindGaveUp?: boolean })._lmFindGaveUp, JSON.stringify(d.h.coreConnects.slice(d0)));
         /* the player picked another server meanwhile (core.connect -> master._lmSupersede): 'online' leaves it to that connection */
         const e = mk(); e.offline(true); e.h.m.onDisconnect(); e.offline(false);
-        e.h.s.core.connect(EL); const e0 = e.h.coreConnects.length; e.h.s.legendmod._lmConnState = 'reconnect-wait';
+        e.h.s.core.connect(EL); const e0 = e.h.coreConnects.length; e.h.s.legendmod['_lmConnState'] = 'reconnect-wait';
         e.online(); e.h.advance(60000);
         check("network: a server the player picked during the outage: 'online' does not take P1 back to the agar.io arena",
             e.h.coreConnects.length === e0 && e.h.coreConnects[e0 - 1] === EL, JSON.stringify(e.h.coreConnects));
@@ -1567,13 +1567,13 @@ pending.push((async () => {
         h.xhrs[0].okCb({ endpoints: { https: 'arena-w1.agar.io:443' } });
         h.m.onConnect();
         const connects0 = h.coreConnects.length;
-        h.s._lwAuthRetrying = true;
+        h.s['_lwAuthRetrying'] = true;
         dc();
         check('AUTH-REALM11: through agar-auth\'s logout wrapper: an intended logout during an auto-login retry, one toast (no "Logged out!"), master\'s one guest findServer and no reconnect of the wrapper',
-            h.m.accessToken === null && h.m.context === '' && !h.s.loggedIn && h.s._lwAuthRetrying === false &&
+            h.m.accessToken === null && h.m.context === '' && !h.s.loggedIn && h.s['_lwAuthRetrying'] === false &&
             h.toasts.length === 1 && h.toasts[0].msg.indexOf('joined as guest') >= 0 &&
-            h.xhrs.length === 2 && h.coreConnects.length === connects0 && h.s._isUserManualLogout === false && h.s._lmQuietLogout === false,
-            JSON.stringify({ tok: h.m.accessToken, ctx: h.m.context, retrying: h.s._lwAuthRetrying, toasts: h.toasts, xhrs: h.xhrs.length, connects: h.coreConnects.slice(connects0) }));
+            h.xhrs.length === 2 && h.coreConnects.length === connects0 && h.s._isUserManualLogout === false && h.s['_lmQuietLogout'] === false,
+            JSON.stringify({ tok: h.m.accessToken, ctx: h.m.context, retrying: h.s['_lwAuthRetrying'], toasts: h.toasts, xhrs: h.xhrs.length, connects: h.coreConnects.slice(connects0) }));
         check('    ... the logout forgets the account\'s agar.io level and XP (the guest\'s XP bar showed the old level again)',
             h.s.agarioLEVEL === 0 && h.s.agarioXP === 0 && h.s.agarioNextXP === 0, JSON.stringify({ level: h.s.agarioLEVEL, xp: h.s.agarioXP, next: h.s.agarioNextXP }));
     }
@@ -1589,7 +1589,7 @@ pending.push((async () => {
         const h = createMasterHarness();
         h.m.region = 'EU-London';
         h.m.gameMode = ':ffa';
-        h.s.legendmod.integrity = true;
+        h.s.legendmod['integrity'] = true;
         const app: { gameServerConnect(ws: string): void; gameServerReconnect(): void } = vm.runInNewContext('({' + joinSrc + '})',
             { window: h.s, legendmod: h.s.legendmod, $: h.s.$, console: h.s.console, clearTimeout: h.s.clearTimeout, _lmTokenBoxDone() { } });
         /* findServer runs at most every 500 ms (else it waits on a timer): each step 600 ms apart */
@@ -1741,7 +1741,7 @@ pending.push((async () => {
         h.s.gapiAsyncInit!();
         h.s._lastScript!.onload!();
         const gisCfg = h.getGisCfg()!;
-        h.elemMap['gplusLogin'].listeners.click[0]();
+        h.elemMap['gplusLogin'].listeners['click'][0]();
         h.s._isUserManualLogout = true;
         h.s.logout!();
         h.s._isUserManualLogout = false;
@@ -1826,10 +1826,10 @@ pending.push((async () => {
             localStorage: { getItem: () => null, setItem() { }, removeItem() { } },
             document: { getElementById: () => null, addEventListener() { } }
         };
-        mbCtx.window = mbCtx;
+        mbCtx['window'] = mbCtx;
         vm.createContext(mbCtx);
         vm.runInContext(mbSrc, mbCtx);
-        const mainId = mbCtx.lmMbAccMainId as () => string;
+        const mainId = mbCtx['lmMbAccMainId'] as () => string;
         h.s._lmLastDisconnect = { reason: 14, time: h.now() };
         h.m.onDisconnect();
         const asked = h.fbGetLoginCalls.length === 1;
@@ -1974,11 +1974,11 @@ pending.push((async () => {
         const gisCfg = h.getGisCfg()!;
 
         /* Click Google -> One Tap skipped -> fallback #lm-gis-btn shown */
-        h.elemMap['gplusLogin'].listeners.click[0]();
+        h.elemMap['gplusLogin'].listeners['click'][0]();
         h.gisPrompts[0]({ isSkippedMoment: () => true });
         const fbEl = h.createdEls.find((el) => el.id === 'lm-gis-btn')!;
         check('GIS One Tap skip creates & shows #lm-gis-btn fallback button',
-            !!fbEl && fbEl.style.display === 'flex');
+            !!fbEl && fbEl.style['display'] === 'flex');
 
         /* _lmGisRefresh must NOT steal interactive login from the prior skipped click */
         let refreshedTok = null as string | null;
@@ -1995,7 +1995,7 @@ pending.push((async () => {
         /* Logout hides #lm-gis-btn, clears MultiPending, and blocks stale fallback credential */
         h.s.logout!();
         h.m.accessToken = null; h.m.context = ''; h.s.loggedIn = false;
-        h.elemMap['gplusLogin'].listeners.click[0]();
+        h.elemMap['gplusLogin'].listeners['click'][0]();
         h.gisPrompts[h.gisPrompts.length - 1]({ isSkippedMoment: () => true });
         h.s.MultiPending = { unit: 'mb1' };
         h.s._isUserManualLogout = true;
@@ -2003,7 +2003,7 @@ pending.push((async () => {
         h.s._isUserManualLogout = false;
         gisCfg.callback({ credential: 'stale-fallback-after-logout' });
         check('GIS logout hides #lm-gis-btn, clears MultiPending, and blocks post-logout fallback credential',
-            fbEl.style.display === 'none' && h.s.MultiPending === null && h.m.accessToken === null && h.s.loggedIn === false);
+            fbEl.style['display'] === 'none' && h.s.MultiPending === null && h.m.accessToken === null && h.s.loggedIn === false);
 
         h.s.MultiPending = { unit: 'mb2' };
         h.m.logout();
@@ -2074,7 +2074,7 @@ pending.push((async () => {
         const h = createMasterHarness({ gisHost: 'agar.io' });
         h.s.localStorage.setItem('storeObjectInfo', JSON.stringify({ loginIntent: '1', context: 'facebook', userInfo: {} }));
         h.s.gapiAsyncInit!();
-        h.elemMap['gplusLogin'].listeners.click[0]();
+        h.elemMap['gplusLogin'].listeners['click'][0]();
         h.s._isUserManualLogout = true;
         h.s.logout!();
         h.s._isUserManualLogout = false;
@@ -2270,7 +2270,7 @@ pending.push((async () => {
         h.m.onDisconnect();
         h.fbRefresh('fresh-fb');   /* AUTH-REALM11: refreshed token, then the one reconnect */
         h.xhrs[0].okCb({ endpoints: { https: 'arena-r01-auth.agar.io:443' } });
-        (h.s.legendmod.onOpen as () => void)();
+        (h.s.legendmod['onOpen'] as () => void)();
         h.m.onConnect();
         h.advance(200);
         h.s.legendmod._lmLastWorldUpdate = h.now();
@@ -2294,7 +2294,7 @@ pending.push((async () => {
         h.s._lmLastDisconnect = { reason: 11, time: h.now() };
         h.m.onDisconnect();
         h.xhrs[gx0].okCb({ endpoints: { https: 'arena-r01-guest.agar.io:443' } });
-        (h.s.legendmod.onOpen as () => void)();
+        (h.s.legendmod['onOpen'] as () => void)();
         h.m.onConnect();
         h.advance(6000);
         check('AUTH-R01 (guest idle): 5s open with zero world updates does NOT reset _lmRealmTries',
@@ -2310,7 +2310,7 @@ pending.push((async () => {
         h.s._lmLastDisconnect = { reason: 11, time: h.now() };
         h.m.onDisconnect();
         h.xhrs[gx1].okCb({ endpoints: { https: 'arena-r01-ok.agar.io:443' } });
-        (h.s.legendmod.onOpen as () => void)();
+        (h.s.legendmod['onOpen'] as () => void)();
         h.m.onConnect();
         h.advance(300);
         h.s.legendmod._lmLastWorldUpdate = h.now();
@@ -2523,8 +2523,8 @@ pending.push((async () => {
             const w = world({ loggedIn: !!(opts && opts.loggedIn) });
             const masterDisc: unknown[] = [], roomClosed: unknown[] = [], roomOpened: unknown[] = [];
             w.win.master = { onDisconnect: (info: unknown) => masterDisc.push(info) };
-            w.win._lmRoomOnOpen = (u: unknown) => roomOpened.push(u);
-            w.win._lmRoomOnClose = (u: unknown) => roomClosed.push(u);
+            w.win['_lmRoomOnOpen'] = (u: unknown) => roomOpened.push(u);
+            w.win['_lmRoomOnClose'] = (u: unknown) => roomClosed.push(u);
             w.win.logout = () => { w.logouts.push(w.now); w.win.agarioUID = ''; };
             w.LM.connect(url);
             w.run(600);
@@ -2634,7 +2634,7 @@ pending.push((async () => {
             const connects: string[] = [];
             const lm: Record<string, unknown> = { serverType: 'agario', isLegendWorld: false, play: true, ws: wsUrl, cells: [], indexedCells: {}, removedCells: [], food: [], viruses: [], playerCells: [], isSocketOpen: () => false, _lmConnIs: () => false, connectionOpened: false, sendAction() {}, flushCellsData() {},
                 /* the world reset the spawn gate empties the main connection's world through (world-session.js) */
-                _lmWorldReset(scope: string) { lm._lmResetScope = scope; } };
+                _lmWorldReset(scope: string) { lm['_lmResetScope'] = scope; } };
             const docObj = {
                 on(ev: string, sel: string, fn: () => void) { handlers[ev + ' ' + sel] = fn; }
             };
@@ -2670,11 +2670,11 @@ pending.push((async () => {
             handlers['click #statsContinue2'].call({});
             const contTriggered = played - playTriggered - guestTriggered;
             handlers['click .btn-full-map-spec'].call({});
-            wsCalls = lm._worldSpectatePending ? 1 : 0;
-            const pendingUrl = String(lm._worldSpectatePendingUrl || '');
-            lm.play = false; lm._spawnTransitGate = false;
+            wsCalls = lm['_worldSpectatePending'] ? 1 : 0;
+            const pendingUrl = String(lm['_worldSpectatePendingUrl'] || '');
+            lm['play'] = false; lm['_spawnTransitGate'] = false;
             app.onPlay();
-            return { playHidMenu, playTriggered, guestTriggered, contTriggered, statsToggled, worldSpecShown, wsCalls, gate: !!lm._spawnTransitGate, reset: lm._lmResetScope || '', connects: connects.join(), pendingUrl };
+            return { playHidMenu, playTriggered, guestTriggered, contTriggered, statsToggled, worldSpecShown, wsCalls, gate: !!lm['_spawnTransitGate'], reset: lm['_lmResetScope'] || '', connects: connects.join(), pendingUrl };
         };
         const mSpoofQ = testMenu('wss://live-arena-123.agar.io:443/?sip=expanding.land', 'wss://evil.tld/?sip=legendmod.ml', '');
         const mSpoofTok = testMenu('wss://live-arena-123.agar.io:443/', '', 'wss://evil.tld/?sip=expanding.land');
@@ -2717,7 +2717,7 @@ pending.push((async () => {
         fbOk.s.fbAsyncInit!(); fbOk.advance(20000);
         check('    ... the SDK loaded in time: nothing changed, no warning', hello(fbOk) === '1' && !blocked(fbOk, /facebook/i), JSON.stringify(fbOk.toasts));
         const err = createMasterHarness({ stored: { loginIntent: '1', context: 'facebook', userInfo: {} }, noFb: true });
-        (err.s.document.docListeners.error || []).forEach((fn) => fn({ target: { src: 'https://connect.facebook.net/en_US/sdk.js' } }));
+        (err.s.document.docListeners['error'] || []).forEach((fn) => fn({ target: { src: 'https://connect.facebook.net/en_US/sdk.js' } }));
         check('    ... its script failed: at once, not after 10 s', hello(err) === '0' && blocked(err, /facebook/i) === 1);
         const gis = createMasterHarness({ stored: { loginIntent: '1', context: 'google', userInfo: {} } });
         gis.s.gapiAsyncInit!();
@@ -2726,20 +2726,20 @@ pending.push((async () => {
         check('    ... Google Identity Services failed (our sites): the login buttons again, one "blocked" warning',
             !!gScript && hello(gis) === '0' && blocked(gis, /google/i) === 1, JSON.stringify(gis.toasts));
         const g = createMasterHarness({ gisHost: 'agar.io' });
-        const click = (): void => (g.s.document.docListeners.click || []).forEach((fn) => fn({ target: { closest: (sel: string) => (sel === '#gplusLogin' ? {} : null) } }));
+        const click = (): void => (g.s.document.docListeners['click'] || []).forEach((fn) => fn({ target: { closest: (sel: string) => (sel === '#gplusLogin' ? {} : null) } }));
         click();
         const loading = g.toasts.filter((t) => /loading/i.test(t.msg)).length;
-        (g.s.document.docListeners.error || []).forEach((fn) => fn({ target: { src: 'https://apis.google.com/js/client:platform.js?onload=gapiAsyncInit' } }));
+        (g.s.document.docListeners['error'] || []).forEach((fn) => fn({ target: { src: 'https://apis.google.com/js/client:platform.js?onload=gapiAsyncInit' } }));
         click();
         const blockedClick = blocked(g, /blocked/i);
         const g2 = createMasterHarness({ gisHost: 'agar.io' });
         g2.s.gapiAsyncInit!();
-        (g2.s.document.docListeners.click || []).forEach((fn) => fn({ target: { closest: (sel: string) => (sel === '#gplusLogin' ? {} : null) } }));
+        (g2.s.document.docListeners['click'] || []).forEach((fn) => fn({ target: { closest: (sel: string) => (sel === '#gplusLogin' ? {} : null) } }));
         check('    ... the Google button before its setup says "still loading", "blocked" once gapi\'s script failed, nothing more once set up',
             loading === 1 && blockedClick === 1 && !g2.toasts.length, [loading, blockedClick, JSON.stringify(g2.toasts)].join(' / '));
         /* #136 DEP-05: _lmGoogleLoginReady (a multibox unit asks it before it waits for a Google popup) is
          * true only when a click starts a sign-in: gapi set up, not failed; GIS set up and its library loaded */
-        const ready = (h: ReturnType<typeof createMasterHarness>): boolean => typeof h.s._lmGoogleLoginReady === 'function' && (h.s._lmGoogleLoginReady as () => boolean)();
+        const ready = (h: ReturnType<typeof createMasterHarness>): boolean => typeof h.s['_lmGoogleLoginReady'] === 'function' && (h.s['_lmGoogleLoginReady'] as () => boolean)();
         const g0 = createMasterHarness({ gisHost: 'agar.io' });
         const gapiBefore = ready(g0);
         const gl = createMasterHarness({});
@@ -3010,7 +3010,7 @@ pending.push((async () => {
             base.ogarcopythelb.skinURL = skin;
             base.LM = { integrity: how !== 'nickPrivate' };
             /* the real one (the stub scope's Boolean is a truthy stub: every server would be Expanding Land) */
-            (base as Record<string, unknown>).Boolean = Boolean;
+            (base as Record<string, unknown>)['Boolean'] = Boolean;
             const fn = how === 'nick2' ? () => lm.sendNick2(nick) : () => lm.sendNick(nick);
             let ret: unknown, err = '';
             try { ret = (fn as () => unknown)(); } catch (e) { err = String(e); }
@@ -3074,8 +3074,8 @@ pending.push((async () => {
                 }
             });
             base.LM = { integrity: true };
-            (base as Record<string, unknown>).Boolean = Boolean;
-            (base as Record<string, unknown>).setTimeout = (fn: () => void) => { timers2.push(fn); return timers2.length; };
+            (base as Record<string, unknown>)['Boolean'] = Boolean;
+            (base as Record<string, unknown>)['setTimeout'] = (fn: () => void) => { timers2.push(fn); return timers2.length; };
             const rRet: unknown = lm.sendNick('Nick');
             const lmObj = lm as unknown as { _lmLastSpawnDispatch?: { kind?: string }; _lmSpawnRetrySeq?: number };
             const dispatchKept = !!(lmObj._lmLastSpawnDispatch && lmObj._lmLastSpawnDispatch.kind === 'keep-B');
@@ -3150,9 +3150,9 @@ const roomPage = (): RoomPage => {
         click(id: string) {
             const el = env.doc.getElementById(id);
             if (!el) throw new Error('no #' + id);
-            (el._ls.click || []).slice().forEach((f) => f(ev));
+            (el._ls['click'] || []).slice().forEach((f) => f(ev));
         },
-        state() { const s = env.ctx._lmRoomState as { code: string; url: string; lost: boolean }; return { code: s.code, url: s.url, lost: s.lost }; }
+        state() { const s = env.ctx['_lmRoomState'] as { code: string; url: string; lost: boolean }; return { code: s.code, url: s.url, lost: s.lost }; }
     };
 };
 
@@ -3162,15 +3162,15 @@ const roomPage = (): RoomPage => {
 pending.push((async () => {
     const URL1 = 'wss://api.legendmod.ml/el-room/ABCDEF?t=tk';
     const run = async (status: number, socketEnd: 'during' | 'after'): Promise<string> => {
-        const p = roomPage(), s = p.ctx._lmRoomState as Record<string, unknown>, store = p.ctx.localStorage as Storage;
+        const p = roomPage(), s = p.ctx['_lmRoomState'] as Record<string, unknown>, store = p.ctx['localStorage'] as Storage;
         Object.assign(s, { code: 'ABCDEF', url: URL1, mode: 'ffa', name: '' });
         store.setItem('lmLastRoom', 'ABCDEF');
         store.setItem('lmRoomOwnerKeys', JSON.stringify({ ABCDEF: { k: 'abcdefghijklmnop1234', t: Date.now() } }));
-        (p.ctx._lmRoomOpen as () => unknown)();
+        (p.ctx['_lmRoomOpen'] as () => unknown)();
         p.click('lm-room-closeroom');
         p.click('lm-room-closeyes');
         p.click('lm-room-close');
-        const closeOnClose = p.ctx._lmRoomOnClose as (ws: string) => void;
+        const closeOnClose = p.ctx['_lmRoomOnClose'] as (ws: string) => void;
         if (socketEnd === 'during') closeOnClose(URL1);
         const ask = p.asks.find((a) => a.path === 'close');
         if (!ask) return 'no close request';
@@ -3195,10 +3195,10 @@ pending.push((async () => {
  * that owns a newer room meanwhile makes the Yes close nothing and ask again (before: the newer room
  * DEF567 was closed); asked again, it closes that room */
 (() => {
-    const p = roomPage(), store = p.ctx.localStorage as Storage;
+    const p = roomPage(), store = p.ctx['localStorage'] as Storage;
     const keyA = { k: 'abcdefghijklmnop1234', t: Date.now() - 2000 };
     store.setItem('lmRoomOwnerKeys', JSON.stringify({ ABC234: keyA }));
-    (p.ctx._lmRoomOpen as () => unknown)();
+    (p.ctx['_lmRoomOpen'] as () => unknown)();
     p.click('lm-room-closeroom');
     const named = (p.env.doc.getElementById('lm-room-ownname') as { textContent: string; style: { display: string } } | null);
     const shown = !!named && named.style.display !== 'none' && named.textContent.indexOf('ABC234') >= 0;
@@ -3220,11 +3220,11 @@ pending.push((async () => {
     /* the 8 format words of level M (ISO 18004 table C.1, masks 0-7), bit 14 first */
     const M = ['101010000010010', '101000100100101', '101111001111100', '101101101001011', '100010111111001', '100000011001110', '100111110010111', '100101010100000'].map((b) => parseInt(b, 2));
     const read = (text: string): string => {
-        const svg = (p.ctx._lmQrSvg as (t: string) => { attrs: Record<string, string>; children: { attrs: Record<string, string> }[] })(text);
-        const size = +svg.attrs.viewBox.split(' ')[2];
+        const svg = (p.ctx['_lmQrSvg'] as (t: string) => { attrs: Record<string, string>; children: { attrs: Record<string, string> }[] })(text);
+        const size = +svg.attrs['viewBox'].split(' ')[2];
         const g: number[][] = [];
         for (let r = 0; r < size; r++) g.push(new Array<number>(size).fill(0));
-        String(svg.children[0].attrs.d).replace(/M(\d+),(\d+)/g, (_m, c: string, r: string) => { g[+r][+c] = 1; return ''; });
+        String(svg.children[0].attrs['d']).replace(/M(\d+),(\d+)/g, (_m, c: string, r: string) => { g[+r][+c] = 1; return ''; });
         let a = 0, b = 0;
         /* grid[row][col]; bit i of the word */
         for (let i = 0; i < 6; i++) a |= g[i][8] << i;
@@ -3331,7 +3331,7 @@ pending.push((async () => {
             sendMessage() { return true; }, onMessage() { }, mapEvent: {}, decayInfo: {}, _lmNetDiagStart() { },
             protocolVersion: 23, clientVersion: 31200
         }) as unknown as WorldLM;
-        base.LM = LM;
+        base['LM'] = LM;
         win.legendmod = LM;
         const coreObj = (new Function('scope', 'with (scope) { return ({' + discSrc + '}); }') as (s: unknown) => { disconnect(): void; connect(u: string): void })(scope);
         coreObj.connect = (u) => LM.connect(u);
@@ -3413,12 +3413,12 @@ pending.push((async () => {
         const lzEnv = fxEnv(false), LZ = lzEnv.LM as typeof L & { _lmLz4WasmInit?: () => void };
         const lw = lzEnv.win as unknown as Record<string, unknown>;
         let inits = 0;
-        lw._lz4wasm = undefined; lw._lz4wasmLoading = undefined;
-        LZ._lmLz4WasmInit = () => { inits++; lw._lz4wasmLoading = true; };
+        lw['_lz4wasm'] = undefined; lw['_lz4wasmLoading'] = undefined;
+        LZ._lmLz4WasmInit = () => { inits++; lw['_lz4wasmLoading'] = true; };
         LZ.connect('wss://one.example:8080'); LZ.onOpen();
         const once = inits;
         LZ.onOpen();
-        lw._lz4wasmLoading = false; lw._lz4wasm = {};
+        lw['_lz4wasmLoading'] = false; lw['_lz4wasm'] = {};
         LZ.onOpen();
         check('#136 LAT-06 onOpen starts the LZ4 WASM init once; not again while it loads or once ready', once === 1 && inits === 1, once + '/' + inits);
     }
@@ -3528,7 +3528,7 @@ pending.push((async () => {
     const setters: { window: Record<string, unknown> } = { window: {} };
     vm.runInNewContext(sourcePaths.readWorldSetters(), setters);
     if (i >= 0 && j > i) new Function('$', 'document', 'app', 'LM', 'ogario', 'changeregion', 'master', 'lmSetLegendWorld', src.slice(i, j))(
-        (t: unknown) => ({ on(ev: string, sel: string, fn: (this: { value: string }) => void) { if (t === 'DOC' && ev === 'change' && sel === '#region') handlers.push(fn); } }), 'DOC', app, LM, ogario, () => { runs++; }, master, setters.window.lmSetLegendWorld);
+        (t: unknown) => ({ on(ev: string, sel: string, fn: (this: { value: string }) => void) { if (t === 'DOC' && ev === 'change' && sel === '#region') handlers.push(fn); } }), 'DOC', app, LM, ogario, () => { runs++; }, master, setters.window['lmSetLegendWorld']);
     const regionSel = { value: 'Private' };
     handlers.forEach((fn) => fn.call(regionSel));
     check('AM-2: one change of #region runs changeregion once (no inline onchange on play.html, one delegated handler)',
@@ -3564,7 +3564,7 @@ pending.push((async () => {
         const sock = { readyState: 1, OPEN: 1, onopen: noop as (() => void) | null, onmessage: noop as (() => void) | null, onerror: noop as (() => void) | null, onclose: noop as (() => void) | null, close() { sock.readyState = 2; log.push('close'); } };
         const LM: Record<string, unknown> = {
             ws: 'wss://arena.example', socket: sock, _connectSeq: 5, _lmProtoEpoch: 0, _lmProtoTailKey: '5:0', _lmProtoTailLen: 256, _lmProtoTail: Promise.resolve(),
-            isSocketOpen() { return LM.socket === sock && sock.readyState === 1; },
+            isSocketOpen() { return LM['socket'] === sock && sock.readyState === 1; },
             onClose(t: { code: number; target: unknown }) { log.push('onClose ' + t.code + (t.target === sock ? ' own' : '')); },
             closeConnection() { log.push('closeConnection'); },
             connect() { log.push('connect'); }
@@ -3572,10 +3572,10 @@ pending.push((async () => {
         const win: Record<string, unknown> = { legendmod: LM, decodeMobileData: () => ({ compressedData: [1] }),
             _lmMergeDescriptors: (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d)) };
         vm.runInNewContext(code, { window: win, console: { warn: noop, log: noop, error: noop }, setTimeout, Promise });
-        (LM.onMobileData as (m: Uint8Array) => void)(new Uint8Array([8]));
+        (LM['onMobileData'] as (m: Uint8Array) => void)(new Uint8Array([8]));
         const gone = sock.onopen === null && sock.onmessage === null && sock.onerror === null && sock.onclose === null;
         const before = log.join();
-        if (moveOn) LM._connectSeq = 6;
+        if (moveOn) LM['_connectSeq'] = 6;
         await new Promise((r) => setTimeout(r, 80));
         return (gone ? '' : 'handlers kept;') + before + '|' + log.join();
     };
@@ -3591,7 +3591,7 @@ pending.push((async () => {
         const sock = { readyState: 1, OPEN: 1, onopen: noop as (() => void) | null, onmessage: noop as (() => void) | null, onerror: noop as (() => void) | null, onclose: noop as (() => void) | null, close() { sock.readyState = 2; log.push('close'); } };
         const LMq: Record<string, unknown> = {
             ws: 'wss://arena.example', socket: sock, _connectSeq: 5, _lmProtoEpoch: 0,
-            isSocketOpen() { return LMq.socket === sock && sock.readyState === 1; },
+            isSocketOpen() { return LMq['socket'] === sock && sock.readyState === 1; },
             onClose(t: { code: number }) { log.push('onClose ' + t.code); }
         };
         let n = 0;
@@ -3602,9 +3602,9 @@ pending.push((async () => {
             _lmMergeDescriptors: (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d))
         };
         vm.runInNewContext(code, { window: win, console: { warn: noop, log: noop, error: noop }, setTimeout, Promise });
-        LMq._lmAccountResponseContext = () => () => true;
-        LMq.unpackageMessage = (r: { uncompressedData: { id: number } }) => { log.push('apply ' + r.uncompressedData.id); };
-        for (let i = 0; i < 4; i++) (LMq.onMobileData as (m: Uint8Array) => void)(new Uint8Array([8]));
+        LMq['_lmAccountResponseContext'] = () => () => true;
+        LMq['unpackageMessage'] = (r: { uncompressedData: { id: number } }) => { log.push('apply ' + r.uncompressedData.id); };
+        for (let i = 0; i < 4; i++) (LMq['onMobileData'] as (m: Uint8Array) => void)(new Uint8Array([8]));
         await new Promise((r) => setTimeout(r, 30));
         return log.join();
     };
@@ -3634,15 +3634,15 @@ pending.push((async () => {
         death + '\nreturn { serverType: \'agario\', user: null, updateWalletInfo() { this._wallet(); }, ' + login + ', ' + gameOver + ' };') as (...a: unknown[]) => {
             _wallet(): void; _lmProtoLogin(u: unknown): void; _lmOp102GameOver(node: unknown): void;
         };
-    const pd = make(win, {}, { totalPlayerMass: 1234 }, win.application, storage, () => { calls.push('skin map'); }, () => false, (k: string) => k,
+    const pd = make(win, {}, { totalPlayerMass: 1234 }, win['application'], storage, () => { calls.push('skin map'); }, () => false, (k: string) => k,
         { log: noop, warn: noop, error: noop }, () => 0, noop);
     pd._wallet = () => { calls.push('wallet'); };
     const thrown: string[] = [];
     try { pd._lmProtoLogin({ latestConfiguration: 12345, userInfo: { userId: 'facebook$1' } }); } catch (e) { thrown.push('login: ' + (e as Error).name); }
     try { pd._lmOp102GameOver({}); } catch (e) { thrown.push('game over: ' + (e as Error).name); }
     check('a full storage on the agar.io login and Game Over: the login goes on (config id in effect, skin map, wallet) and the death screen shows',
-        !thrown.length && calls.join() === 'skin map,wallet,death screen' && win.agarversion === 'v15/12345/',
-        JSON.stringify({ thrown, calls, agarversion: win.agarversion }));
+        !thrown.length && calls.join() === 'skin map,wallet,death screen' && win['agarversion'] === 'v15/12345/',
+        JSON.stringify({ thrown, calls, agarversion: win['agarversion'] }));
 })();
 
 /* Load L7 on the game page: the Google sign-in setup (gapiAsyncInit) of our own sites runs on DOMContentLoaded
@@ -3850,7 +3850,7 @@ pending.push((async () => {
         lmT: (k: string) => k
     };
     const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (typeof k === 'string' && k in t ? t[k] : stub) });
-    win.lmProtocolAdapters = undefined; /* own key: the adapters make their own (onClose: the cleared keepalives) */
+    win['lmProtocolAdapters'] = undefined; /* own key: the adapters make their own (onClose: the cleared keepalives) */
     installAdapters(scope);
     const noop = (): void => { };
     lm = Object.assign((new Function('scope', 'with (scope) { return ({' + methods + '}); }') as (s: unknown) => Record<string, unknown>)(scope), {
@@ -3881,7 +3881,7 @@ pending.push((async () => {
         _lmConnWatch: noop
     }) as unknown as typeof lm;
     winRaw.legendmod = lm;
-    base.LM = winRaw.LM;
+    base['LM'] = winRaw.LM;
     lm.onClose({ code: 1006, wasClean: false });
     const oldCleared = [101, 102, 103, 104, 105, 106].every((id) => clearedIntervals.includes(id)) && clearedTimeouts.includes(107);
     const newPreserved =
@@ -3963,7 +3963,7 @@ pending.push((async () => {
             lmSetLegendWorld: (on: boolean, _why: string, conn?: { isLegendWorld?: boolean }) => { (conn || lm).isLegendWorld = on; }
         };
         const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (typeof k === 'string' && k in t ? t[k] : stub) });
-        win.lmProtocolAdapters = undefined;
+        win['lmProtocolAdapters'] = undefined;
         installAdapters(scope);
         const noop = (): void => { };
         lm = Object.assign((new Function('scope', 'with (scope) { return ({' + methods + '}); }') as (s: unknown) => Record<string, unknown>)(scope), {
@@ -3976,10 +3976,10 @@ pending.push((async () => {
             _lmReconnWs: null,
             _lmConnTo: noop, _lmConnCloseStart: noop, _lmResetFreezeDetector: noop, _lmNetDiagEnd: noop,
             /* the flush's worldFlush hook (world-session.js), the one hook it raises on the way */
-            flushCellsData() { if (winRaw._lmHooks) (winRaw._lmHooks as { emit(n: string): void }).emit('worldFlush'); },
+            flushCellsData() { if (winRaw['_lmHooks']) (winRaw['_lmHooks'] as { emit(n: string): void }).emit('worldFlush'); },
             replayfunctions: noop, flushMegaFFAscore: noop, _lmConnWatch: noop
         }) as unknown as B01LM;
-        winRaw.legendmod = lm;
+        winRaw['legendmod'] = lm;
         lm.onClose({ code: 1006, wasClean: false });
         return { lm, clearedT, clearedI, ogario, border, winRaw, hooks };
     };
@@ -4014,12 +4014,12 @@ pending.push((async () => {
     const A = 'wss://imsolo.pro:2102/';
     {
         const w = world({ loggedIn: false }), L = w.LM;
-        L.connect(EL); L.socket!.readyState = 1; L.play = true;
-        (w.win as HookWin)._lmHooks = { emit(n) { if (n === 'connectionClosed') { L.connect(A); L.play = true; } }, has: () => true, on() { } };
+        L.connect(EL); L.socket!.readyState = 1; L['play'] = true;
+        (w.win as HookWin)._lmHooks = { emit(n) { if (n === 'connectionClosed') { L.connect(A); L['play'] = true; } }, has: () => true, on() { } };
         w.now = 20000; L.socket!.readyState = 3; L.socket!.onclose!({ code: 1006 });
         check('#146 B01 follow-up: a replacement made playable inside connectionClosed keeps play (the closed connection ends neither its life nor schedules a retry)',
-            L.play === true && L._connectSeq === 2 && L.ws === A && !L._reconnTimer && L._lmConnState === 'connecting',
-            JSON.stringify({ play: L.play, seq: L._connectSeq, ws: L.ws, st: L._lmConnState }));
+            L['play'] === true && L._connectSeq === 2 && L.ws === A && !L._reconnTimer && L._lmConnState === 'connecting',
+            JSON.stringify({ play: L['play'], seq: L._connectSeq, ws: L.ws, st: L._lmConnState }));
     }
     {
         const ends = (timedOut: boolean): string => {
@@ -4125,24 +4125,24 @@ pending.push((async () => {
             _reconnAttempts: 6, _reconnStartTime: 1000, _connOpenTime: 10000, _lmLqRt: null, playerCells: [],
             megaFFAscore() {}, _lmWuOwnIds() {}, _lmWuTeamColours() {},
             _lmWuEats() {
-                if (scenario === 'same-world-eat-reset') lm.indexedCells = {};
+                if (scenario === 'same-world-eat-reset') lm['indexedCells'] = {};
                 if (scenario === 'new-socket-eat') replaceOwner();
                 if (scenario === 'range-after-new-socket') { replaceOwner(); throw new RangeError('obsolete'); }
                 if (scenario === 'error-after-new-socket') { replaceOwner(); throw new Error('unexpected'); }
                 return false;
             },
             _lmWuRecords(_v: unknown, o: number) { return o + 4; }, _lmWuRemovals() {},
-            _lmOwnDeathCheck() { if (scenario === 'own-death-index') lm.indexedCells = {}; },
-            _lmConnRx() { lm._lmConnState = 'ready'; },
+            _lmOwnDeathCheck() { if (scenario === 'own-death-index') lm['indexedCells'] = {}; },
+            _lmConnRx() { lm['_lmConnState'] = 'ready'; },
             _lmKeepMainSuppressed() { return true; },
             _lmOnServerBorder(x1: number, y1: number, x2: number, y2: number) { return x1 < x2 && y1 < y2; }
         });
-        win._lmHooks = { has: (n: string) => n === 'worldCommitted', emit() {
-            if (scenario === 'same-world-commit-reset') lm.indexedCells = {};
+        win['_lmHooks'] = { has: (n: string) => n === 'worldCommitted', emit() {
+            if (scenario === 'same-world-commit-reset') lm['indexedCells'] = {};
             if (scenario === 'new-socket-commit') replaceOwner();
         } };
-        if (scenario === 'counted-false') lm.updateCells = () => { lm._lmWuBadN = Number(lm._lmWuBadN) + 1; return false; };
-        if (scenario.startsWith('held')) lm._spawnTransitGate = true;
+        if (scenario === 'counted-false') lm['updateCells'] = () => { lm['_lmWuBadN'] = Number(lm['_lmWuBadN']) + 1; return false; };
+        if (scenario.startsWith('held')) lm['_spawnTransitGate'] = true;
         let inner = new Uint8Array(scenario === 'short-world' || scenario === 'held-short' ? [16] : [16,0,0,0,0,0,0,0,0]);
         if (scenario === 'unknown-inner') inner = new Uint8Array([99]);
         if (scenario === 'short-border') inner = new Uint8Array([64,0]);
@@ -4163,22 +4163,22 @@ pending.push((async () => {
             if (scenario === 'corrupt-lz4') packet[5] = 0xf0;
         }
         let thrown = '';
-        try { (lm.onMessage as (this: unknown, m: {data: ArrayBuffer}) => void).call(lm, { data: packet.buffer as ArrayBuffer }); }
+        try { (lm['onMessage'] as (this: unknown, m: {data: ArrayBuffer}) => void).call(lm, { data: packet.buffer as ArrayBuffer }); }
         catch (err) { thrown = err instanceof Error ? err.message : String(err); }
         const expectReplaced = ['new-socket-eat', 'new-socket-commit', 'range-after-new-socket', 'error-after-new-socket'].includes(scenario);
-        const replaced = lm.socket !== origin;
+        const replaced = lm['socket'] !== origin;
         const valid = ['normal', 'own-death-index', 'held-good', 'valid-border'].includes(scenario);
         const expectedLast = expectReplaced ? 777 : valid ? 20000 : 123;
         const expectedTimer = expectReplaced ? 88 : valid ? null : 77;
         const expectedApplied = ['normal', 'own-death-index', 'held-good'].includes(scenario);
-        const applied = (lm._lmND as {worldApplied: boolean}).worldApplied;
-        const pass = replaced === expectReplaced && lm._connectSeq === (expectReplaced ? 2 : 1) &&
-            lm.lastValidPacket === expectedLast && lm._lmConnWatchTimer === expectedTimer && applied === expectedApplied &&
-            lm._reconnAttempts === (expectedApplied ? 0 : 6) && marks.length === (expectedApplied ? 1 : 0) &&
-            (!expectReplaced || lm._lmBadPktN === 0) && (scenario === 'error-after-new-socket' ? thrown === 'unexpected' : !thrown) &&
-            (scenario !== 'counted-false' || (lm._lmWuBadN === 1 && lm._lmIgnPktN === 0));
-        check('#146 foundation packet ' + mode + ' ' + scenario, pass, JSON.stringify({ last: lm.lastValidPacket,
-            watchdog: lm._lmConnWatchTimer, worldApplied: applied, attempts: lm._reconnAttempts, marks, counts: [lm._lmWuBadN, lm._lmBadPktN, lm._lmIgnPktN], thrown, timerClears }));
+        const applied = (lm['_lmND'] as {worldApplied: boolean}).worldApplied;
+        const pass = replaced === expectReplaced && lm['_connectSeq'] === (expectReplaced ? 2 : 1) &&
+            lm['lastValidPacket'] === expectedLast && lm['_lmConnWatchTimer'] === expectedTimer && applied === expectedApplied &&
+            lm['_reconnAttempts'] === (expectedApplied ? 0 : 6) && marks.length === (expectedApplied ? 1 : 0) &&
+            (!expectReplaced || lm['_lmBadPktN'] === 0) && (scenario === 'error-after-new-socket' ? thrown === 'unexpected' : !thrown) &&
+            (scenario !== 'counted-false' || (lm['_lmWuBadN'] === 1 && lm['_lmIgnPktN'] === 0));
+        check('#146 foundation packet ' + mode + ' ' + scenario, pass, JSON.stringify({ last: lm['lastValidPacket'],
+            watchdog: lm['_lmConnWatchTimer'], worldApplied: applied, attempts: lm['_reconnAttempts'], marks, counts: [lm['_lmWuBadN'], lm['_lmBadPktN'], lm['_lmIgnPktN']], thrown, timerClears }));
     }
 })();
 
@@ -4188,7 +4188,7 @@ pending.push((async () => {
         const noop = (): void => { };
         const conn: Record<string, unknown> = {
             _connectSeq: 1, socket: {}, _lmWorldReset: noop, connectionIntegrity: false,
-            flushSpecsData() { conn.specFlush = true; }
+            flushSpecsData() { conn['specFlush'] = true; }
         };
         const w = { legendmod: conn, _lmHooks: { emit(n: string) {
             if (n !== 'worldFlush') return;
@@ -4201,8 +4201,8 @@ pending.push((async () => {
         if (packet) host.flushCellsData.call(conn, true);
         else host.flushCellsData.call(conn);
         check('#146 RA-01-01: reentry in worldFlush preserves replacement world (packet=' + packet + ')',
-            (conn.ghostCells as number[]).length === 1 && (conn._colorByRawMap as Map<string, string>).size === 1 &&
-            conn.srvViewMinX === 123 && (conn.Waves as number[]).length === 1 && conn.mapMaxX === 9999 && !conn.specFlush);
+            (conn['ghostCells'] as number[]).length === 1 && (conn['_colorByRawMap'] as Map<string, string>).size === 1 &&
+            conn['srvViewMinX'] === 123 && (conn['Waves'] as number[]).length === 1 && conn['mapMaxX'] === 9999 && !conn['specFlush']);
     }
     const w = world({ loggedIn: false }), L = w.LM;
     const A = 'wss://imsolo.pro:2102/';
@@ -4215,11 +4215,11 @@ pending.push((async () => {
             _lmAuthSentSeq: L._connectSeq, _lmND: { seq: L._connectSeq, live: true, worldApplied: true }, _lmServerBorder: { owner: 'B' } });
     };
     L.connect(A);
-    const d = L._lmND as { seq: number; live: boolean; worldApplied: boolean };
+    const d = L['_lmND'] as { seq: number; live: boolean; worldApplied: boolean };
     check('#146 RA-01-02: real nested connect during link flush keeps replacement keys, auth, diagnostics and border',
         entered && L._connectSeq === 2 && L.ws === EL && w.sockets.length === 1 &&
-        L.clientKey === 44 && L.protocolKey === 55 && L.loginConfirmed === true && L.connectionIntegrity === true &&
-        L._lmAuthSentSeq === 2 && d.seq === 2 && d.live && d.worldApplied && !!L._lmServerBorder);
+        L['clientKey'] === 44 && L['protocolKey'] === 55 && L['loginConfirmed'] === true && L.connectionIntegrity === true &&
+        L['_lmAuthSentSeq'] === 2 && d.seq === 2 && d.live && d.worldApplied && !!L['_lmServerBorder']);
 })();
 
 /* #81 CE-11: handshake phase tracking, bounded close log, and stability timer identity/readiness gate */
@@ -4243,7 +4243,7 @@ pending.push((async () => {
         ReqPing() { }, _lmHostOnly: () => '', _lmAddrParts: HOST._lmAddrParts, _lmAddrHostIs: HOST._lmAddrHostIs
     };
     const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (typeof k === 'string' && k in t ? t[k] : stub) });
-    win.lmProtocolAdapters = undefined; /* own key: the adapters make their own (onOpen: the agar.io handshake) */
+    win['lmProtocolAdapters'] = undefined; /* own key: the adapters make their own (onOpen: the agar.io handshake) */
     installAdapters(scope);
     const parts = [
         srcAst.members('LM/onOpen', 'onError'),
@@ -4267,7 +4267,7 @@ pending.push((async () => {
         _lmWuRx(): void;
         sendMessage?: () => boolean;
     };
-    win.legendmod = lm; base.LM = Object.assign(lm, { loginConfirmed: false });
+    win['legendmod'] = lm; base['LM'] = Object.assign(lm, { loginConfirmed: false });
     lm._connOpenTime = 0;
     const phConnecting = lm._lmConnPhase();
     lm.socket = { readyState: 1, close() { } };
@@ -4319,24 +4319,24 @@ pending.push((async () => {
     const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (typeof k === 'string' && k in t ? t[k] : stub) });
     installAdapters(scope);
     type Ad = { name: string; onOpen(c: unknown): void };
-    const ads = win.lmProtocolAdapters as Record<string, Ad>;
-    const pick = win.lmProtocolAdapterFor as (c: { serverType: string; connectionIntegrity: boolean }) => Ad;
+    const ads = win['lmProtocolAdapters'] as Record<string, Ad>;
+    const pick = win['lmProtocolAdapterFor'] as (c: { serverType: string; connectionIntegrity: boolean }) => Ad;
     const sent: number[][] = [];
     const conn: Record<string, unknown> = {
         serverType: 'raga', protocolVersion: 0, clientVersion: 31415, connectionOpened: false, pingInterval: null,
         createView: (n: number) => new DataView(new ArrayBuffer(n)),
         sendMessage(v: DataView) { sent.push(Array.from(new Uint8Array(v.buffer, v.byteOffset, v.byteLength))); return true; }
     };
-    ads.raga.onOpen(conn);
-    const host = String(conn._lmRagaHost || '');
+    ads['raga'].onOpen(conn);
+    const host = String(conn['_lmRagaHost'] || '');
     const hello = sent[0] || [];
     const helloOk = hello[0] === 102 && hello[1] === 1 && hello[hello.length - 1] === 0 &&
         String.fromCharCode(...hello.slice(2, -1)) === host && /^live-arena-[a-z0-9]{1,6}WVdkaGNpNXBidz09$/.test(host);
     const u32 = (b: number[]) => new DataView(new Uint8Array(b).buffer).getUint32(1, true);
     const versionsOk = sent.length === 3 && sent[1][0] === 254 && u32(sent[1]) === 23 && sent[2][0] === 255 && u32(sent[2]) === 31415 &&
-        conn.connectionOpened === true && conn.pingInterval === null;
-    ads.raga.onOpen(conn);
-    const newHost = typeof conn._lmRagaHost === 'string' && conn._lmRagaHost !== '' && sent.length === 6;
+        conn['connectionOpened'] === true && conn['pingInterval'] === null;
+    ads['raga'].onOpen(conn);
+    const newHost = typeof conn['_lmRagaHost'] === 'string' && conn['_lmRagaHost'] !== '' && sent.length === 6;
     const picks = [['raga', true], ['raga', false], ['agario', true], ['deltio', true], ['private', false], ['garix', false], ['sigmally', false], ['senpa', false]]
         .map(([t, i]) => pick({ serverType: t as string, connectionIntegrity: i as boolean }).name).join();
     check('#141 item 15: the Raga.pw hello (102, 1, host, 0) goes first, then 254 / 255 with the agar.io versions; its host is kept per open; only Raga servers get its adapter',
@@ -4385,21 +4385,21 @@ pending.push((async () => {
     attempt = win._lwBeginLogin!('discord');
     const send = (): boolean => { sends++; return true; };
     harness.schedule('fixture', attempt, 'discord', 500, send);
-    const old = harness.state.retryTimers.fixture;
+    const old = harness.state.retryTimers['fixture'];
     harness.schedule('fixture', attempt, 'discord', 500, send);
-    const current = harness.state.retryTimers.fixture;
+    const current = harness.state.retryTimers['fixture'];
     fire(old);
-    check('auth retry: superseded same-key callback cannot send or delete replacement', sends === 0 && harness.state.retryTimers.fixture === current);
+    check('auth retry: superseded same-key callback cannot send or delete replacement', sends === 0 && harness.state.retryTimers['fixture'] === current);
     fire(current);
-    check('auth retry: current same-key callback runs once', sends === 1 && !harness.state.retryTimers.fixture);
+    check('auth retry: current same-key callback runs once', sends === 1 && !harness.state.retryTimers['fixture']);
     harness.schedule('fixture', attempt, 'discord', 500, send);
-    const canceled = harness.state.retryTimers.fixture;
+    const canceled = harness.state.retryTimers['fixture'];
     win._lwCancelAuthAsync!();
     fire(canceled);
     check('auth retry: canceled callback remains inert even within same auth attempt', sends === 1 && Object.keys(harness.state.retryTimers).length === 0);
     harness.schedule('discard', attempt, 'discord', 500, send);
     harness.schedule('keep', attempt, 'discord', 500, send);
-    const discard = harness.state.retryTimers.discard, keep = harness.state.retryTimers.keep;
+    const discard = harness.state.retryTimers['discard'], keep = harness.state.retryTimers['keep'];
     win._lwCancelAuthAsync!(['keep']);
     fire(discard); fire(keep);
     check('auth retry: selective cancellation preserves only explicitly retained key', sends === 2 && Object.keys(harness.state.retryTimers).length === 0);
@@ -4493,11 +4493,11 @@ pending.push((async () => {
         const user = { id: '123', token: 'fixture-token', username: 'player', globalName: 'name', avatar: avatar ? 'https://example.test/avatar.png' : null };
         const sdk: Record<string, unknown> = {};
         if (mode !== 'none' && mode !== 'modern') {
-            sdk.doLoginWithGPlus = function (this: unknown, v: unknown) { events.push(['login', this === sdk, JSON.stringify(v)]); };
-            if (mode !== 'missing-picture') sdk.setProfilePicture = function (this: unknown, v: unknown) { events.push(['pic', this === sdk, v]); };
-            if (mode !== 'missing-social') sdk.setSocialId = function (this: unknown, v: unknown) { events.push(['id', this === sdk, v]); };
+            sdk['doLoginWithGPlus'] = function (this: unknown, v: unknown) { events.push(['login', this === sdk, JSON.stringify(v)]); };
+            if (mode !== 'missing-picture') sdk['setProfilePicture'] = function (this: unknown, v: unknown) { events.push(['pic', this === sdk, v]); };
+            if (mode !== 'missing-social') sdk['setSocialId'] = function (this: unknown, v: unknown) { events.push(['id', this === sdk, v]); };
         }
-        if (mode === 'modern') sdk.doLoginWithGoogle = () => { events.push(['google']); };
+        if (mode === 'modern') sdk['doLoginWithGoogle'] = () => { events.push(['google']); };
         const w: Record<string, unknown> & { _lwAuth: { discordAttemptId: number; state: string; provider: string }; gplusRelogin?: (cb: (ok: boolean) => void) => boolean; _lw_applyDiscordLogin?: (u: unknown) => void } = {
             _lwAuth: { discordAttemptId: 8, state: 'authenticating', provider: 'discord' },
             _lwIsCurrentAuthAttempt: (id: number, p: string) => current && id === w._lwAuth.discordAttemptId && p === 'discord',
@@ -4513,7 +4513,7 @@ pending.push((async () => {
             w._lw_applyDiscordLogin!(user);
             if (relogin && w.gplusRelogin) w.gplusRelogin((ok) => { events.push(['callback', ok]); });
         } catch (e) { errors.push((e as Error).name); }
-        return { events, errors, state: w._lwAuth.state, pic: w.googlePic };
+        return { events, errors, state: w._lwAuth.state, pic: w['googlePic'] };
     };
     const count = (r: { events: Ev[] }, k: string) => r.events.filter((e) => e[0] === k).length;
     let r = run('legacy', true, true, true);
@@ -4781,7 +4781,7 @@ pending.push((async () => {
     }) as unknown as RelayApp;
     /* Play while the relay is down (closed, no retry pending): a new relay socket */
     app.connect();
-    const lifeKept = ogario.play === true && ogario.playerColor === '#ff0000' && app.customSkinsMap.Nick === 'https://skin.example/a.png';
+    const lifeKept = ogario.play === true && ogario.playerColor === '#ff0000' && app.customSkinsMap['Nick'] === 'https://skin.example/a.png';
     const relayReset = app.teamPlayers.length === 0 && app.parties.length === 0 && Object.keys(app.chatUsers).length === 0 && log.includes('untarget') && made.length === 1;
     /* Play again while that socket still connects: kept, still no game reset */
     app.connect();
@@ -4793,7 +4793,7 @@ pending.push((async () => {
     const openOk = log.filter((x) => x === 'spawn').length === 1 && log.includes('party');
     /* a real game reset (server change, createServerToken) still ends play and empties the skins map */
     app.flushData();
-    const gameReset = ogario.play === false && ogario.playerColor === null && !app.customSkinsMap.Nick;
+    const gameReset = ogario.play === false && ogario.playerColor === null && !app.customSkinsMap['Nick'];
     check('#136 DEP-03 relay connect: Play/Spectate with the relay down or still connecting keeps P1\'s life, colour and skins (relay roster, chat users and target reset); its onopen sends the spawn once; flushData still ends play',
         lifeKept && relayReset && connectingKept && openOk && gameReset, JSON.stringify({ lifeKept, relayReset, connectingKept, openOk, gameReset, log }));
 })();
@@ -4929,7 +4929,7 @@ pending.push((async () => {
     const A = mk(11, 0, 3000);
     let pendingSent = false;
     for (let i = 0; i < 8; i++) { tick([A], 0); if (!A.lm.setrot && A.out.some((v) => v.getUint8(0) === 43)) pendingSent = true; }
-    r.founder = ori(A).why === 'founder' && A.lm.vnr === 0 && A.st.vnrChanges === 0 && !pendingSent;
+    r['founder'] = ori(A).why === 'founder' && A.lm.vnr === 0 && A.st.vnrChanges === 0 && !pendingSent;
     /* 2. newcomers with all four raw mirrors join one at a time: each turns at most once into A's frame; the
      * one with A's mirror turns not at all; corrected ones are references for the next */
     const newcomers = [mk(22, 1, 9000), mk(33, 2, 500), mk(44, 3, 12000), mk(55, 0, 100)];
@@ -4940,7 +4940,7 @@ pending.push((async () => {
         for (let i = 0; i < 6; i++) tick(team, 0);
         joinsOk = joinsOk && n.lm.setrot === 1 && ori(n).why === 'peer' && ori(n).commits === 1 && n.st.vnrChanges === (n.mirror === A.mirror ? 0 : 1);
     }
-    r.joins = joinsOk && sameFrame(team) && A.st.vnrChanges === 0 && ori(A).joined;
+    r['joins'] = joinsOk && sameFrame(team) && A.st.vnrChanges === 0 && ori(A).joined;
     /* 3. after the lock nothing turns again: masses change (a bigger teammate), the top player moves through every
      * quadrant with its ambiguous crossing (bgpi 4) seen at different moments, a late quadrant (one teammate's
      * opcode 43 held back) and a contradicting fingerprint */
@@ -4951,9 +4951,9 @@ pending.push((async () => {
         tick(team, tqs[i]!, i % 2 ? { bgpi: { 22: 4, 44: 4 } } : { hold43: 33 });
         tick(team, tqs[i]!, { bgpi: { 55: qFlip(tqs[i]!, 1) } });
     }
-    r.stable = team.map((c) => c.st.vnrChanges).join() === before && sameFrame(team) && team.every((c) => ori(c).commits === 1);
+    r['stable'] = team.map((c) => c.st.vnrChanges).join() === before && sameFrame(team) && team.every((c) => ori(c).commits === 1);
     /* 4. pings land on the same map spot between teammates of every raw mirror */
-    r.pings = pingLands(A, newcomers[0]!, [2500, 1500]) && pingLands(newcomers[1]!, newcomers[2]!, [-1200, -300]) && pingLands(newcomers[3]!, A, [700, -2100]);
+    r['pings'] = pingLands(A, newcomers[0]!, [2500, 1500]) && pingLands(newcomers[1]!, newcomers[2]!, [-1200, -300]) && pingLands(newcomers[3]!, A, [700, -2100]);
     /* 5. the founder dies and leaves, a teammate spectates: the survivors keep the frame, and a newcomer turns into
      * a corrected survivor's frame */
     A.lm.play = false;
@@ -4964,7 +4964,7 @@ pending.push((async () => {
     const F = mk(66, 3, 800);
     survivors.push(F);
     for (let i = 0; i < 6; i++) tick(survivors, 2);
-    r.founderGone = survivors.filter((c) => c !== F).every((c) => ori(c).commits === 1) && ori(F).why === 'peer' && F.st.vnrChanges === 1 &&
+    r['founderGone'] = survivors.filter((c) => c !== F).every((c) => ori(c).commits === 1) && ori(F).why === 'peer' && F.st.vnrChanges === 1 &&
         frame(F) === frame(A) && sameFrame(survivors);
     newcomers[1]!.lm.play = true;
     /* 6. the relay is lost and comes back: locked players keep their frame; a pending player without the relay sets
@@ -4978,14 +4978,14 @@ pending.push((async () => {
     /* the relay's onopen sends our state again (_lmSentBgpi -1) */
     for (const c of all) { c.st.relay = true; (c.app as unknown as { _lmSentBgpi: number })._lmSentBgpi = -1; }
     for (let i = 0; i < 6; i++) tick(all, 3);
-    r.relay = waited && survivors.map((c) => c.st.vnrChanges).join() === lockedBefore && ori(G).why === 'peer' && frame(G) === frame(A) && G.st.vnrChanges === 1;
+    r['relay'] = waited && survivors.map((c) => c.st.vnrChanges).join() === lockedBefore && ori(G).why === 'peer' && frame(G) === frame(A) && G.st.vnrChanges === 1;
     /* 7. two players found at once (nobody in a frame, raw mirrors differ): the higher relay id gives way once, the
      * lower never turns; then nothing turns again */
     const P = mk(5, 0, 100), Q = mk(9, 3, 99999);
     for (let i = 0; i < 7; i++) tick([P, Q], 1);
     const bothFounders = ori(P).why === 'founder' && ori(Q).why === 'founder';
     for (let i = 0; i < 12; i++) tick([P, Q], i < 6 ? 1 : 0);
-    r.founders = bothFounders && P.st.vnrChanges === 0 && Q.st.vnrChanges === 1 && ori(Q).why === 'merge' && ori(P).joined && frame(P) === frame(Q);
+    r['founders'] = bothFounders && P.st.vnrChanges === 0 && Q.st.vnrChanges === 1 && ori(Q).why === 'merge' && ori(P).joined && frame(P) === frame(Q);
     /* 7b. a newcomer arrives while the only teammate in a frame shows no quadrant for a moment (its top player
      * crosses a centre line: bgpi 4, opcode 43 255) but ours is known: it does not set a frame of its own, it
      * waits and turns into the teammate's once */
@@ -4994,7 +4994,7 @@ pending.push((async () => {
     for (let i = 0; i < 4; i++) tick([K, L], 0, { bgpi: { 3: 4 } });
     const noRival = !L.lm.setrot;
     for (let i = 0; i < 4; i++) tick([K, L], 0);
-    r.waitForFrame = noRival && ori(L).why === 'peer' && L.st.vnrChanges === 1 && K.st.vnrChanges === 0 && frame(K) === frame(L);
+    r['waitForFrame'] = noRival && ori(L).why === 'peer' && L.st.vnrChanges === 1 && K.st.vnrChanges === 0 && frame(K) === frame(L);
     /* 7c. a late founder: every teammate is dead for 6 ticks and more, so a newcomer with a lower relay id founds
      * its own frame; the teammates come back (a spawn sends the quadrant again: sendPlayerState, _lmSentBgpi -1)
      * in their frame. Two teammates sharing it (a frame with joiners): the founder gives way once, at once. One
@@ -5022,14 +5022,14 @@ pending.push((async () => {
         for (const j of joiners) { t.push(j); for (let i = 0; i < 6; i++) tick(t, 2); }
         return t;
     };
-    r.lateFounderJoined = lateFounder(settle(mk(30, 0, 100), [mk(31, 2, 100)]), mk(2, 1, 100), true);
-    r.lateFounderPeer = (() => {
+    r['lateFounderJoined'] = lateFounder(settle(mk(30, 0, 100), [mk(31, 2, 100)]), mk(2, 1, 100), true);
+    r['lateFounderPeer'] = (() => {
         /* the teammate is a peer of a founder that left, then dies: alone in a frame with joiners behind it */
         const t = settle(mk(40, 0, 100), [mk(41, 3, 100)]), T = t[1]!;
         T.app.teamPlayers = [];
         return ori(T).why === 'peer' && lateFounder([T], mk(1, 1, 100), true);
     })();
-    r.lateFounderTieBreak = lateFounder(settle(mk(50, 0, 100), []), mk(3, 1, 100), false);
+    r['lateFounderTieBreak'] = lateFounder(settle(mk(50, 0, 100), []), mk(3, 1, 100), false);
     /* 8. a stale generation: a new game connection (_lmConnResetOrientation: vnr 0, setrot false, _lmOriGen + 1) with
      * another raw mirror drops what was counted before: no commit on the first tick, then one alignment into the team frame */
     const H = survivors[1]!;
@@ -5038,12 +5038,12 @@ pending.push((async () => {
     tick(hTeam, 3);
     const noStaleCommit = !H.lm.setrot && ori(H).commits === 0 && ori(H).gen === H.lm._lmOriGen;
     for (let i = 0; i < 4; i++) tick(hTeam, 3);
-    r.reconnect = noStaleCommit && !!H.lm.setrot && ori(H).commits === 1 && frame(H) === frame(A) && sameFrame(hTeam);
+    r['reconnect'] = noStaleCommit && !!H.lm.setrot && ori(H).commits === 1 && frame(H) === frame(A) && sameFrame(hTeam);
     /* 9. a teammate without opcode 43 (a Delta player, lbgpi -1) gives no orientation: we set our own, nothing turns */
     const E = mk(88, 2, 1000);
     E.app.teamPlayers = [{ id: 99, alive: true, mass: 9000, lbgpi: -1, color: '#123456' }];
     for (let i = 0; i < 8; i++) { E.lm.bgpi = 1; E.app.updatevnr(); }
-    r.delta = E.lm.vnr === 0 && E.st.vnrChanges === 0 && ori(E).why === 'founder';
+    r['delta'] = E.lm.vnr === 0 && E.st.vnrChanges === 0 && ori(E).why === 'founder';
     check('#213 one team orientation: the first player sets it without turning; newcomers of all four raw mirrors turn once (none when already in it); no turn after the lock (masses, moving top player, late/contradicting quadrants); founder gone; lost relay; two founders at once; new connection; Delta teammate; pings land',
         Object.keys(r).every((k) => r[k] === true), JSON.stringify(r));
 })();
@@ -5199,10 +5199,10 @@ pending.push((async () => {
             execute(_id: number, p: { action: string }) { const r = { action: p.action, then: null as unknown as Then }; runs.push(r); return { then(ok: (t: string) => void, bad: (e: unknown) => void) { r.then = { ok, bad }; } }; }
         }
     };
-    ctx.window = ctx;
+    ctx['window'] = ctx;
     vm.createContext(ctx);
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'captcha.js'), 'utf8'), ctx);
-    const router = ctx.agarCaptcha as { requestCaptchaV3(t: string, e: (tok: string) => void, n?: number, r?: boolean, o?: { alive(): boolean; quiet?: boolean; prio?(): number; failed?(): void }): void };
+    const router = ctx['agarCaptcha'] as { requestCaptchaV3(t: string, e: (tok: string) => void, n?: number, r?: boolean, o?: { alive(): boolean; quiet?: boolean; prio?(): number; failed?(): void }): void };
     const got: string[] = [];
     const ask = (name: string, prio: number, live?: { on: boolean }, failed?: () => void): void => {
         const o: { alive(): boolean; quiet: boolean; prio(): number; failed?(): void } = { alive: () => !live || live.on, quiet: prio === 2, prio: () => prio };
@@ -5217,7 +5217,7 @@ pending.push((async () => {
     answer(); order.push(runs[runs.length - 1]!.action);
     answer(); order.push(runs[runs.length - 1]!.action);
     answer();
-    const orderOk = order.join() === 'A,P1,B,C' && got.join() === 'A:tok-A,P1:tok-P1,B:tok-B,C:tok-C' && runs.length === 4 && counts.captchaAhead === 1;
+    const orderOk = order.join() === 'A,P1,B,C' && got.join() === 'A:tok-A,P1:tok-P1,B:tok-B,C:tok-C' && runs.length === 4 && counts['captchaAhead'] === 1;
     /* a playing unit (1) before passive, after the controlled one; a gone socket's waiting request is skipped */
     const gone = { on: true };
     ask('X', 2); ask('Y', 2); ask('U2', 1, gone); ask('U3', 1); ask('P1b', 0);
@@ -5225,7 +5225,7 @@ pending.push((async () => {
     const seen: string[] = [runs[runs.length - 1]!.action];
     for (let i = 0; i < 4; i++) { answer(); seen.push(runs[runs.length - 1]!.action); }
     answer();
-    const classOk = seen.join() === 'X,P1b,U3,Y,Y' && runs.length === 8 && counts.captchaStaleSkip === 1 && !got.some((g) => g.startsWith('U2'));
+    const classOk = seen.join() === 'X,P1b,U3,Y,Y' && runs.length === 8 && counts['captchaStaleSkip'] === 1 && !got.some((g) => g.startsWith('U2'));
     /* fairness: passive D is passed over by a stream of controlled requests at most 4 times */
     const runs0 = runs.length;
     ask('F0', 0); ask('D', 2);
@@ -5240,14 +5240,14 @@ pending.push((async () => {
     const hang = [...timers.entries()].find(([, t]) => t.ms === 15000);
     if (hang) { timers.delete(hang[0]); hang[1].fn(); }
     tRun.then.ok('late');
-    const timeoutOk = !!hang && runs[runs1 + 1] && runs[runs1 + 1]!.action === 'N' && !got.includes('T:late') && counts.captchaTimeout === 1;
+    const timeoutOk = !!hang && runs[runs1 + 1] && runs[runs1 + 1]!.action === 'N' && !got.includes('T:late') && counts['captchaTimeout'] === 1;
     answer();
     /* the bound: 40 passive requests waiting keep at most 32, the dropped ones are told (failed) */
     let failedN = 0;
     ask('B0', 0);
     for (let i = 0; i < 40; i++) ask('S' + i, 2, undefined, () => { failedN++; });
     ask('Q', 0);
-    const boundOk = failedN === 9 && counts.captchaShed === 9;
+    const boundOk = failedN === 9 && counts['captchaShed'] === 9;
     answer();
     const nextAfterBound = runs[runs.length - 1]!.action;
     check('#136 DEP-01 captcha queue: controlled before playing before passive (FIFO within), passive passed over at most 4 times, gone sockets skipped, a timed-out request\'s late answer ignored, the queue bounded',
@@ -5259,17 +5259,17 @@ pending.push((async () => {
     const t2 = new Map<number, () => void>();
     let tid2 = 0;
     const ctx2: Record<string, unknown> = {
-        console: ctx.console, Object, Math, JSON, Error, document: ctx.document, toastr: ctx.toastr, lmT: ctx.lmT,
+        console: ctx['console'], Object, Math, JSON, Error, document: ctx['document'], toastr: ctx['toastr'], lmT: ctx['lmT'],
         setTimeout(fn: () => void) { t2.set(++tid2, fn); return tid2; }, clearTimeout(id: number) { t2.delete(id); },
         grecaptcha: { render: () => 1, reset() { }, execute(_id: number, p: { action: string }) { exec2.push(p.action); return { then() { } }; } }
     };
-    ctx2.window = ctx2;
+    ctx2['window'] = ctx2;
     vm.createContext(ctx2);
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'captcha.js'), 'utf8'), ctx2);
-    const r2 = ctx2.agarCaptcha as typeof router;
+    const r2 = ctx2['agarCaptcha'] as typeof router;
     r2.requestCaptchaV3('W', () => { }, 0, false, { alive: () => true, prio: () => 0 });
     const polls = t2.size;
-    (ctx2.onloadCallbackV3 as () => void)();
+    (ctx2['onloadCallbackV3'] as () => void)();
     const wokeNow = exec2.join() === 'W';
     [...t2.values()].forEach((fn) => fn());
     check('#136 DEP-01 captcha: a request waiting for reCAPTCHA v3 to load runs at its load (onloadCallbackV3), not at its next 1 s poll, and only once',
@@ -5280,18 +5280,18 @@ pending.push((async () => {
     const t3 = new Map<number, () => void>();
     let tid3 = 0;
     const ctx3: Record<string, unknown> = {
-        console: ctx.console, Object, Math, JSON, Error, document: ctx.document, toastr: ctx.toastr, lmT: ctx.lmT,
+        console: ctx['console'], Object, Math, JSON, Error, document: ctx['document'], toastr: ctx['toastr'], lmT: ctx['lmT'],
         setTimeout(fn: () => void) { t3.set(++tid3, fn); return tid3; }, clearTimeout(id: number) { t3.delete(id); },
         grecaptcha: { render: () => 1, reset() { }, execute(_id: number, p: { action: string }) { exec3.push(p.action); return { then() { } }; } }
     };
-    ctx3.window = ctx3;
+    ctx3['window'] = ctx3;
     vm.createContext(ctx3);
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'captcha.js'), 'utf8'), ctx3);
-    const r3 = ctx3.agarCaptcha as typeof router;
+    const r3 = ctx3['agarCaptcha'] as typeof router;
     r3.requestCaptchaV3('TILE', () => { }, 0, false, { alive: () => true, quiet: true, prio: () => 2 });
     r3.requestCaptchaV3('UNIT', () => { }, 0, false, { alive: () => true, prio: () => 1 });
     r3.requestCaptchaV3('P1', () => { }, 0, false, { alive: () => true, prio: () => 0 });
-    (ctx3.onloadCallbackV3 as () => void)();
+    (ctx3['onloadCallbackV3'] as () => void)();
     check('#136 DEP-01 captcha: of the requests that waited for reCAPTCHA v3 to load, the load runs the most urgent first (controlled before playing before passive), one at a time',
         exec3.join() === 'P1', JSON.stringify({ exec3 }));
     /* a check whose socket is gone when it fails (a reconnect or server change while it ran): no retry, no
@@ -5301,7 +5301,7 @@ pending.push((async () => {
     let tid4 = 0;
     const toasts: string[] = [], c4: Record<string, number> = {};
     const ctx4: Record<string, unknown> = {
-        console: ctx.console, Object, Math, JSON, Error, document: ctx.document, lmT: ctx.lmT,
+        console: ctx['console'], Object, Math, JSON, Error, document: ctx['document'], lmT: ctx['lmT'],
         toastr: { error(m: string) { toasts.push(m); } },
         lmCounters: { inc(n: string) { c4[n] = (c4[n] || 0) + 1; } },
         setTimeout(fn: () => void, ms: number) { t4.set(++tid4, { fn, ms }); return tid4; }, clearTimeout(id: number) { t4.delete(id); },
@@ -5310,10 +5310,10 @@ pending.push((async () => {
             execute(_id: number, p: { action: string }) { const r = { action: p.action, then: null as unknown as Then }; runs4.push(r); return { then(ok: (t: string) => void, bad: (e: unknown) => void) { r.then = { ok, bad }; } }; }
         }
     };
-    ctx4.window = ctx4;
+    ctx4['window'] = ctx4;
     vm.createContext(ctx4);
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'captcha.js'), 'utf8'), ctx4);
-    const r4 = ctx4.agarCaptcha as typeof router;
+    const r4 = ctx4['agarCaptcha'] as typeof router;
     const told: string[] = [];
     const own = (name: string, live: { on: boolean }) => ({ alive: () => live.on, prio: () => 1, failed: () => { told.push(name); } });
     /* the retry of a playing unit's check fails after its socket was replaced */
@@ -5321,14 +5321,14 @@ pending.push((async () => {
     r4.requestCaptchaV3('A', () => { }, 0, true, own('A', goneA));
     goneA.on = false;
     runs4[0]!.then.bad('x');
-    const staleErr = told.length === 0 && toasts.length === 0 && c4.captchaStaleSkip === 1;
+    const staleErr = told.length === 0 && toasts.length === 0 && c4['captchaStaleSkip'] === 1;
     /* a first try times out (15 s) after its socket was replaced: no 500 ms retry is armed */
     const goneB = { on: true };
     r4.requestCaptchaV3('B', () => { }, 0, false, own('B', goneB));
     goneB.on = false;
     const hangB = [...t4.entries()].find(([, t]) => t.ms === 15000);
     if (hangB) { t4.delete(hangB[0]); hangB[1].fn(); }
-    const staleHang = !!hangB && runs4.length === 2 && ![...t4.values()].some((t) => t.ms === 500) && told.length === 0 && toasts.length === 0 && c4.captchaStaleSkip === 2;
+    const staleHang = !!hangB && runs4.length === 2 && ![...t4.values()].some((t) => t.ms === 500) && told.length === 0 && toasts.length === 0 && c4['captchaStaleSkip'] === 2;
     /* a live retry that fails still tells its owner once and toasts */
     r4.requestCaptchaV3('L', () => { }, 0, true, own('L', { on: true }));
     runs4[2]!.then.bad('x');
@@ -5367,7 +5367,7 @@ pending.push((async () => {
         }
     };
     const ctx5: Record<string, unknown> = {
-        console: ctx.console, Object, Math, JSON, Error, document: ctx.document, lmT: ctx.lmT, toastr: ctx.toastr,
+        console: ctx['console'], Object, Math, JSON, Error, document: ctx['document'], lmT: ctx['lmT'], toastr: ctx['toastr'],
         performance: { now: () => clk.t }, clientProfiler: prof5,
         setTimeout() { return 1; }, clearTimeout() { },
         grecaptchaV3: {
@@ -5375,10 +5375,10 @@ pending.push((async () => {
             execute(_id: number, p: { action: string }) { const r = { action: p.action, then: null as unknown as Then }; runs5.push(r); return { then(ok: (t: string) => void, bad: (e: unknown) => void) { r.then = { ok, bad }; } }; }
         }
     };
-    ctx5.window = ctx5;
+    ctx5['window'] = ctx5;
     vm.createContext(ctx5);
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'captcha.js'), 'utf8'), ctx5);
-    const r5 = ctx5.agarCaptcha as typeof router;
+    const r5 = ctx5['agarCaptcha'] as typeof router;
     const live5 = { alive: () => true };
     r5.requestCaptchaV3('A', () => { }, 0, false, { ...live5, quiet: true, prio: () => 2 });
     clk.t = 10; r5.requestCaptchaV3('P1', () => { }, 0, false, { ...live5, prio: () => 0 });
@@ -5402,7 +5402,7 @@ pending.push((async () => {
         agarCaptcha: { requestCaptcha() { asked.push('v2'); }, requestCaptchaV3() { asked.push('v3'); } },
         lmIsReplayConn: (l: { _lmConnState?: string }) => !!l && l._lmConnState === 'replay'
     };
-    ctx.window = ctx;
+    ctx['window'] = ctx;
     vm.createContext(ctx);
     const ops = vm.runInContext('({' + pd.members('_lmOp85') + ',\n' + pd.members('_lmOp87') + '})', ctx) as { _lmOp85(d: DataView): void; _lmOp87(d: DataView): void };
     const run = (state: string, ws: string): string => {
@@ -5429,7 +5429,7 @@ pending.push((async () => {
         agarCaptcha: { requestCaptcha() { } },
         lmIsReplayConn: () => false
     };
-    ctx1.window = ctx1;
+    ctx1['window'] = ctx1;
     vm.createContext(ctx1);
     const ops1 = vm.runInContext('({' + pd.members('_lmOp85') + '})', ctx1) as { _lmOp85(d: DataView): void };
     const conn1 = Object.assign(Object.create(ops1) as typeof ops1, { _lmConnState: 'open', ws: 'wss://live-arena-x.agar.io:443', _connectSeq: 1, socket: {} });
@@ -5443,7 +5443,7 @@ pending.push((async () => {
         lmIsReplayConn: () => false,
         lmNativeServerNow: () => 1000
     };
-    ctx2.window = ctx2;
+    ctx2['window'] = ctx2;
     vm.createContext(ctx2);
     const ops2 = vm.runInContext('({' + pd.members('_lmOp85') + ',\n' + pd.members('_lmOp178') + '})', ctx2) as { _lmOp85(d: DataView): void; _lmOp178(d: DataView): void };
     let noThrow = true;
@@ -5471,7 +5471,7 @@ pending.push((async () => {
         console: { log() { }, warn() { }, error() { } }, consoleMsgLM: '',
         agarCaptcha: { requestCaptchaV3(_t: string, cb: (tok: string) => void, _n: number, _r: boolean, owner: { alive(): boolean; failed?: () => void }) { reqs.push({ cb, owner }); } }
     };
-    ctx.window = ctx;
+    ctx['window'] = ctx;
     vm.createContext(ctx);
     const ops = vm.runInContext('({' + pd.members('_lmOp87') + '})', ctx) as { _lmOp87(d: DataView): void };
     const sock = { readyState: 1 };
@@ -5519,7 +5519,7 @@ pending.push((async () => {
         const store: Record<string, string> = { lmMbAccounts: JSON.stringify((o.accounts || []).map((a) => ({
             id: 'g:' + a.sub, provider: 'google', name: a.sub, email: a.sub + '@example.com', token: 'jwt.' + a.sub, exp: (nowS + 3600) * 1000, used: 1 }))) };
         const master: Record<string, unknown> = { context: 'facebook', accessToken: 'fb-p1', _lmFbUserId: '7', accessTokenGPlus: null, accessTokenFB: null };
-        const reg = { slots, tokenSlot: 0, isCurrent: (u: LUnit | null) => !!u && slots[u.slotId as number] === u };
+        const reg = { slots, tokenSlot: 0, isCurrent: (u: LUnit | null) => !!u && slots[u['slotId'] as number] === u };
         const ctx: Record<string, unknown> = {
             master, console: { log() { }, warn() { }, error() { } }, JSON, Date, Math, Array, Number, Object, String, isFinite,
             setInterval() { return 0; }, addEventListener() { },
@@ -5534,7 +5534,7 @@ pending.push((async () => {
             Spect: function Spect() { },
             _lmMergeDescriptors: (obj: object, d: object) => Object.defineProperties(obj, Object.getOwnPropertyDescriptors(d))
         };
-        ctx.window = ctx;
+        ctx['window'] = ctx;
         vm.createContext(ctx);
         vm.runInContext(src, ctx);
         const fn = <T>(n: string) => ctx[n] as T;
@@ -5544,7 +5544,7 @@ pending.push((async () => {
             return a ? a.id : '';
         };
         const unit = (slot: number, ws = 'wss://arena-1'): LUnit => {
-            const u = Object.assign(Object.create((ctx.Spect as { prototype: object }).prototype) as LUnit, {
+            const u = Object.assign(Object.create((ctx['Spect'] as { prototype: object }).prototype) as LUnit, {
                 integrity: true, connectionGeneration: 1, slotEpoch: slot, slotId: slot, number: slot, ws, closedByUser: false, accessTokenSent: false,
                 _lmSpawnGen: 0, active: false, player: true, _lmServerType: 'official', _lmUnitSync() { },
                 _lmSpawn(this: LUnit, k: string) { log.push('P' + slot + ' spawn:' + k); this._lmSpawnGen = this.connectionGeneration; return true; },
@@ -5569,7 +5569,7 @@ pending.push((async () => {
         /* the popup's answer (master-oauth.js, gapi's multibox branch): saved to the bank, then lmMbLoginDone */
         const answer = (token: string): boolean => {
             const req = fn<(p: string) => unknown>('lmMbLoginReq')('google');
-            master.accessTokenGPlus = token;
+            master['accessTokenGPlus'] = token;
             fn<(p: string, t: string) => unknown>('lmMbAccSave')('google', token);
             return fn<(r: unknown) => boolean>('lmMbLoginDone')(req);
         };
@@ -5584,14 +5584,14 @@ pending.push((async () => {
         const s = scene({ ready: false });
         const p2 = s.unit(2);
         p2.getTheOppositeSocialToken();
-        const waits = s.ctx.MultiPending === p2 && s.log.length === 0 && s.reg.tokenSlot === 2;
+        const waits = s.ctx['MultiPending'] === p2 && s.log.length === 0 && s.reg.tokenSlot === 2;
         s.advance(2000);
         s.setReady(true);
         s.advance(250);
         const done = s.answer('jwt.p2acc');
         s.advance(10000);
         check('BUG 2 login: Google not ready at P2\'s hello, ready within the bound: P2 waits (no guest spawn), then its popup and its answer log P2 in on this socket (saved, reserved)',
-            waits && done && s.log.join() === 'click,P2 token:jwt.p2acc@1 reserved' && s.ctx.MultiPending === null && s.accOf(p2) === 'g:p2acc',
+            waits && done && s.log.join() === 'click,P2 token:jwt.p2acc@1 reserved' && s.ctx['MultiPending'] === null && s.accOf(p2) === 'g:p2acc',
             JSON.stringify({ waits, done, log: s.log }));
     }
     /* never ready: the bound (6 s) ends the wait, P2 a guest now with a notice; its click (Google ready by
@@ -5603,7 +5603,7 @@ pending.push((async () => {
         s.advance(5750);
         const before = s.log.join();
         s.advance(250);
-        const guest = s.log.join() === 'P2 spawn:hello' && s.ctx.MultiPending === null;
+        const guest = s.log.join() === 'P2 spawn:hello' && s.ctx['MultiPending'] === null;
         const n = notices(s);
         const said = n.length === 1 && n[0].msg.indexOf('game2.mbAcc.guestClick:P2|Google') >= 0;
         p2.active = true;
@@ -5621,12 +5621,12 @@ pending.push((async () => {
         const s = scene({ ready: false });
         const p2 = s.unit(2), p3 = s.unit(3);
         p3.getTheOppositeSocialToken();
-        const firstQuiet = s.log.join() === 'P3 spawn:hello' && s.ctx.MultiPending === null && s.reg.tokenSlot === 0 && s.toasts.length === 0;
+        const firstQuiet = s.log.join() === 'P3 spawn:hello' && s.ctx['MultiPending'] === null && s.reg.tokenSlot === 0 && s.toasts.length === 0;
         p2.getTheOppositeSocialToken();
         p3.connectionGeneration = 2;
         p3.getTheOppositeSocialToken();
         check('BUG 2 login: P3 is never asked while P2 can still log in (P3\'s hello first, and during P2\'s wait): a quiet guest, tokenSlot stays P2\'s, P2 keeps its wait',
-            firstQuiet && s.log.join() === 'P3 spawn:hello,P3 spawn:hello' && s.ctx.MultiPending === p2 && s.reg.tokenSlot === 2 && s.toasts.length === 0,
+            firstQuiet && s.log.join() === 'P3 spawn:hello,P3 spawn:hello' && s.ctx['MultiPending'] === p2 && s.reg.tokenSlot === 2 && s.toasts.length === 0,
             JSON.stringify({ firstQuiet, log: s.log, tokenSlot: s.reg.tokenSlot }));
     }
     /* once per arena: P2 asked (popup) and cancelled plays as a guest; its reconnect in the same arena and
@@ -5656,7 +5656,7 @@ pending.push((async () => {
         const p3Before = s.log.length;
         p3.getTheOppositeSocialToken();
         check('BUG 2 login: a free saved account of the bank logs P2 in (reserved before it is sent, nobody asked); P3 never gets that account and, the bank empty for it, plays as a quiet guest (only P2 is ever asked)',
-            s.log[0] === 'P2 token:jwt.free@1 reserved' && p3Before === 1 && s.log.slice(1).join() === 'P3 spawn:hello' && s.toasts.length === 0 && s.ctx.MultiPending === null && s.accOf(p2) === 'g:free' && s.accOf(p3) === '' && s.log.indexOf('P3 token:jwt.free@1 reserved') < 0,
+            s.log[0] === 'P2 token:jwt.free@1 reserved' && p3Before === 1 && s.log.slice(1).join() === 'P3 spawn:hello' && s.toasts.length === 0 && s.ctx['MultiPending'] === null && s.accOf(p2) === 'g:free' && s.accOf(p3) === '' && s.log.indexOf('P3 token:jwt.free@1 reserved') < 0,
             JSON.stringify({ log: s.log }));
     }
 })();
@@ -5680,10 +5680,10 @@ pending.push((async () => {
             document: { getElementById: () => null, addEventListener() { } },
             _lmDecodeJwtPayload: (t: unknown) => (typeof t === 'string' && t.indexOf('jwt.') === 0 ? { sub: t.slice(4), exp: far } : null)
         };
-        ctx.window = ctx;
+        ctx['window'] = ctx;
         vm.createContext(ctx);
         vm.runInContext(src, ctx);
-        const a = (ctx.lmMbAccPick as (u: object) => { id: string } | null)({ integrity: true, connectionGeneration: 1 });
+        const a = (ctx['lmMbAccPick'] as (u: object) => { id: string } | null)({ integrity: true, connectionGeneration: 1 });
         return a ? a.id : 'none';
     };
     const refreshing = pick(stored, { context: 'google', accessToken: null, _lmTokenDropped: tok('main') });
@@ -5728,11 +5728,11 @@ pending.push((async () => {
             Spect: function Spect() { },
             _lmMergeDescriptors: (obj: object, d: object) => Object.defineProperties(obj, Object.getOwnPropertyDescriptors(d))
         };
-        if (o.gis) ctx._lmGisRefresh = (cb: (t: string | null) => void) => { log.push('gis'); cb(null); };
-        ctx.window = ctx;
+        if (o.gis) ctx['_lmGisRefresh'] = (cb: (t: string | null) => void) => { log.push('gis'); cb(null); };
+        ctx['window'] = ctx;
         vm.createContext(ctx);
         vm.runInContext(spawnSrc + '\n' + mbSrc, ctx);
-        const unit = Object.assign(Object.create((ctx.Spect as { prototype: object }).prototype) as Record<string, unknown>, {
+        const unit = Object.assign(Object.create((ctx['Spect'] as { prototype: object }).prototype) as Record<string, unknown>, {
             integrity: true, connectionGeneration: 1, slotEpoch: 1, slotId: 2, number: 2, closedByUser: false, accessTokenSent: false, _lmSpawnGen: 0, ws: 'wss://arena-1',
             _lmSpawn(k: string) { log.push('spawn:' + k); return true; }, _lmUnitSync() { },
             /* as sendAccessToken: a sent token marks the socket (accessTokenSent) */
@@ -5752,20 +5752,20 @@ pending.push((async () => {
     const a = scene({ p1: 'facebook' });
     const helloA = a.hello();
     const offer = a.toasts.filter((t) => !!t.onclick);
-    const waiting = a.ctx.MultiPending === a.unit && a.log.length === 0 && offer.length === 1 && offer[0].msg.indexOf('game2.mbAcc.reloginClick:P2|Unit') >= 0 &&
+    const waiting = a.ctx['MultiPending'] === a.unit && a.log.length === 0 && offer.length === 1 && offer[0].msg.indexOf('game2.mbAcc.reloginClick:P2|Unit') >= 0 &&
         [...a.timers.values()].some((t) => t.ms === 60000);
-    const waitsAuto = !!(a.unit._lmLoginWaits as () => boolean).call(a.unit);
+    const waitsAuto = !!(a.unit['_lmLoginWaits'] as () => boolean).call(a.unit);
     if (offer[0] && offer[0].onclick) offer[0].onclick();
     /* master-oauth.js (gapi transform, the multibox branch): the request of that click, the token saved, then lmMbLoginDone */
     const req = a.fn<(p: string) => unknown>('lmMbLoginReq')('google');
-    a.master.accessTokenGPlus = 'jwt.unit';
+    a.master['accessTokenGPlus'] = 'jwt.unit';
     a.fn<(p: string, t: string) => unknown>('lmMbAccSave')('google', 'jwt.unit');
     const done = a.fn<(r: unknown) => boolean>('lmMbLoginDone')(req);
     check('mbgis agar.io (no silent Google refresh), P1 on Facebook: an expired saved Google account waits for the login (60 s) with a notice, nothing sent or clicked before the player\'s click',
         helloA === 'ask' && waiting && waitsAuto, JSON.stringify({ helloA, log: a.log, toasts: a.toasts.map((t) => t.msg), timers: [...a.timers.values()].map((t) => t.ms) }));
     check('    ... the notice\'s click opens Google\'s popup for P2, its answer logs P2 in with that account; P1\'s login untouched, no guest spawn, the wait\'s timer gone',
-        done && a.log.join() === 'click,gtoken:jwt.unit' && a.ctx.MultiPending === null && a.master.context === 'facebook' && a.master.accessToken === 'fb-p1' &&
-        ![...a.timers.values()].some((t) => t.ms === 60000), JSON.stringify({ done, log: a.log, mp: a.ctx.MultiPending === null, master: a.master }));
+        done && a.log.join() === 'click,gtoken:jwt.unit' && a.ctx['MultiPending'] === null && a.master['context'] === 'facebook' && a.master['accessToken'] === 'fb-p1' &&
+        ![...a.timers.values()].some((t) => t.ms === 60000), JSON.stringify({ done, log: a.log, mp: a.ctx['MultiPending'] === null, master: a.master }));
 
     /* no click: after 60 s the wait ends without a spawn (owner report 2026-12-08: P2 spawned by itself as a
      * guest); P2, which never lived, waits for the player (_lmHoldGuest) with a notice saying so; the next hello
@@ -5773,30 +5773,30 @@ pending.push((async () => {
     const b = scene({ p1: 'facebook' });
     b.hello();
     b.expire();
-    const held = b.log.join() === '' && b.ctx.MultiPending === null && b.unit._lmHoldGuest === true &&
+    const held = b.log.join() === '' && b.ctx['MultiPending'] === null && b.unit['_lmHoldGuest'] === true &&
         b.toasts.some((t) => t.msg.indexOf('game2.mbAcc.loginHold:P2') >= 0);
     b.unit.connectionGeneration = 2;
     const again = b.hello();
     check('    ... no click: when the 60 s wait ends P2 (never lived) spawns nothing and waits for the player, a notice says so; its next hello in that arena is not asked again (a guest)',
-        held && again === 'guest' && b.toasts.filter((t) => !!t.onclick).length === 1, JSON.stringify({ log: b.log, again, hold: b.unit._lmHoldGuest, toasts: b.toasts.map((t) => t.msg) }));
+        held && again === 'guest' && b.toasts.filter((t) => !!t.onclick).length === 1, JSON.stringify({ log: b.log, again, hold: b.unit['_lmHoldGuest'], toasts: b.toasts.map((t) => t.msg) }));
     /* chosen during the wait (the roster chip: respawn's _lmRespAuth of this slot) or Background auto-respawn on:
      * the guest spawn at the end of the wait is the player's, as before */
     const bc = scene({ p1: 'facebook' });
     bc.hello();
-    bc.unit._lmRespAuth = { origin: 'selection', slotEpoch: 1, connectionGeneration: 1, life: 0 };
+    bc.unit['_lmRespAuth'] = { origin: 'selection', slotEpoch: 1, connectionGeneration: 1, life: 0 };
     bc.expire();
     const bGlobalOff = scene({ p1: 'facebook' });
-    bGlobalOff.ctx.defaultmapsettings = { autoResp: false, mbAutoRespawn: true };
+    bGlobalOff.ctx['defaultmapsettings'] = { autoResp: false, mbAutoRespawn: true };
     bGlobalOff.hello();
     bGlobalOff.expire();
     const ba = scene({ p1: 'facebook' });
-    ba.ctx.defaultmapsettings = { autoResp: true, mbAutoRespawn: true };
+    ba.ctx['defaultmapsettings'] = { autoResp: true, mbAutoRespawn: true };
     ba.hello();
     ba.expire();
     check('    ... chosen during the wait, or effective auto-respawn on (autoResp+mbAutoRespawn): the guest spawn goes at the end of the wait (global off holds)',
-        bc.log.join() === 'spawn:hello' && !bc.unit._lmHoldGuest &&
-        ba.log.join() === 'spawn:hello' && !ba.unit._lmHoldGuest &&
-        bGlobalOff.log.join() === '' && bGlobalOff.unit._lmHoldGuest === true,
+        bc.log.join() === 'spawn:hello' && !bc.unit['_lmHoldGuest'] &&
+        ba.log.join() === 'spawn:hello' && !ba.unit['_lmHoldGuest'] &&
+        bGlobalOff.log.join() === '' && bGlobalOff.unit['_lmHoldGuest'] === true,
         JSON.stringify({ chosen: bc.log, auto: ba.log, globalOff: bGlobalOff.log }));
 
     /* the old flow (no saved account): its popup opened from the hello, a socket message, which the browser
@@ -5807,15 +5807,15 @@ pending.push((async () => {
      * a browser without the API) the popup opens at once as before. Fails on the old code (no lmMbLoginAskClick). */
     const oldFlow = (provider: 'google' | 'facebook', active: boolean | null) => {
         const s = scene({ p1: provider === 'google' ? 'facebook' : 'google' });
-        if (active !== null) s.ctx.navigator = { userActivation: { isActive: active } };
-        s.ctx.FB = { login() { } };
-        s.ctx.facebookRelogin = () => { };
-        s.master.facebookLogin = (w: string) => { s.log.push('fb:' + w); };
+        if (active !== null) s.ctx['navigator'] = { userActivation: { isActive: active } };
+        s.ctx['FB'] = { login() { } };
+        s.ctx['facebookRelogin'] = () => { };
+        s.master['facebookLogin'] = (w: string) => { s.log.push('fb:' + w); };
         const ask = s.fn<((u: unknown, p: string) => boolean) | undefined>('lmMbLoginAskClick');
         const asked = typeof ask === 'function' ? ask(s.unit, provider) : 'missing';
         const notice = s.toasts.filter((t) => !!t.onclick);
         const before = s.log.join();
-        const waits = s.ctx.MultiPending === s.unit && [...s.timers.values()].some((t) => t.ms === 60000);
+        const waits = s.ctx['MultiPending'] === s.unit && [...s.timers.values()].some((t) => t.ms === 60000);
         if (notice[0] && notice[0].onclick) notice[0].onclick();
         return { asked, notice: notice.map((t) => t.msg), before, waits, after: s.log.join(), s };
     };
@@ -5826,16 +5826,16 @@ pending.push((async () => {
         JSON.stringify({ g: [g.asked, g.waits, g.before, g.notice, g.after], f: [f.asked, f.waits, f.before, f.notice, f.after] }));
     /* the popup's answer goes to P2 through the old flow (lmMbLoginDone -> MultiTokenReady), not the saved-account path */
     const gReq = g.s.fn<(p: string) => unknown>('lmMbLoginReq')('google');
-    const ownsG = !!gReq && (gReq as { unit?: unknown }).unit === g.s.unit && g.s.unit._lmAccClick !== (gReq as { id?: number }).id;
+    const ownsG = !!gReq && (gReq as { unit?: unknown }).unit === g.s.unit && g.s.unit['_lmAccClick'] !== (gReq as { id?: number }).id;
     check('    ... with user activation (a click or key just now) or a browser without navigator.userActivation: no notice, the popup opens at once as before; the click\'s request is P2\'s (old flow answer)',
-        live.asked === false && live.notice.length === 0 && live.s.ctx.MultiPending === null && noApi.asked === false && noApi.notice.length === 0 && ownsG,
+        live.asked === false && live.notice.length === 0 && live.s.ctx['MultiPending'] === null && noApi.asked === false && noApi.notice.length === 0 && ownsG,
         JSON.stringify({ live: [live.asked, live.notice], noApi: [noApi.asked, noApi.notice], ownsG }));
 
     /* P1 on Google: gapi.auth2's one user is P1's, so no Google for the unit (its login is Facebook's, here
      * not loaded: the bounded wait); our sites: the silent refresh, no click */
     const c = scene({ p1: 'google' });
     const helloC = c.hello();
-    const cProv = c.ctx.MultiPending === c.unit ? c.unit._lmPendProv : null;
+    const cProv = c.ctx['MultiPending'] === c.unit ? c.unit['_lmPendProv'] : null;
     const d = scene({ p1: 'facebook', gis: true });
     const helloD = d.hello();
     check('    ... P1 on Google: no Google wait, notice or popup for the unit (its login is Facebook\'s); with GIS (our sites): the silent refresh instead of a click',
@@ -5852,7 +5852,7 @@ pending.push((async () => {
     e.hello();
     const spSyms = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'spect.js'), 'utf8').replace(/\r\n/g, '\n'), 'spect.js');
     const realGet = vm.runInContext('({' + spSyms.symbol('Spect/getTheOppositeSocialToken') + '})', e.ctx) as { getTheOppositeSocialToken(): void };
-    const p3 = Object.assign(Object.create((e.ctx.Spect as { prototype: object }).prototype) as Record<string, unknown>, {
+    const p3 = Object.assign(Object.create((e.ctx['Spect'] as { prototype: object }).prototype) as Record<string, unknown>, {
         integrity: true, connectionGeneration: 4, slotEpoch: 2, slotId: 3, number: 3, closedByUser: false, accessTokenSent: false, _lmSpawnGen: 0, _lmServerType: 'official',
         _lmSpawn(k: string) { e.log.push('p3 spawn:' + k); return true; }, _lmUnitSync() { },
         getTheOppositeSocialToken: realGet.getTheOppositeSocialToken
@@ -5860,8 +5860,8 @@ pending.push((async () => {
     (p3.getTheOppositeSocialToken as () => void).call(p3);
     const p2Offer = e.toasts.filter((t) => !!t.onclick);
     check('bhmbiso (LM-R01): P2 waiting for its saved account\'s sign-in click keeps its wait when P3\'s hello runs the old flow: P3 plays as guest, P2 is not spawned as a guest and its notice still signs it in',
-        e.ctx.MultiPending === e.unit && e.log.join() === 'p3 spawn:hello' && p2Offer.length === 1 && [...e.timers.values()].some((t) => t.ms === 60000),
-        JSON.stringify({ log: e.log, p2Waits: e.ctx.MultiPending === e.unit }));
+        e.ctx['MultiPending'] === e.unit && e.log.join() === 'p3 spawn:hello' && p2Offer.length === 1 && [...e.timers.values()].some((t) => t.ms === 60000),
+        JSON.stringify({ log: e.log, p2Waits: e.ctx['MultiPending'] === e.unit }));
 })();
 
 /* mbacc: the saved multibox accounts in Settings > MultiBox (owner request 2026-12-09: "saved when someone
@@ -5906,7 +5906,7 @@ pending.push((async () => {
             document: doc, lmT: (k: string, a?: string[]) => k + (a ? ':' + a.join('|') : ''), _lmG1e: (s: unknown) => String(s),
             _lmDecodeJwtPayload: (t: unknown) => (typeof t === 'string' && t.indexOf('jwt.') === 0 ? { sub: t.split('.')[1], exp: nowS + 3600, name: t.split('.')[1].toUpperCase() } : null)
         };
-        ctx.window = ctx;
+        ctx['window'] = ctx;
         vm.createContext(ctx);
         vm.runInContext(mbSrc, ctx);
         const fn = <T>(n: string) => ctx[n] as T;
@@ -5924,15 +5924,15 @@ pending.push((async () => {
     };
     const s = boot();
     const save = s.fn<(p: string, t: string, id?: string, e?: number) => { id: string } | null>('lmMbAccSave');
-    const list = (): Array<{ id: string; token: string; by: string; used: number }> => JSON.parse(store.lmMbAccounts || '[]');
+    const list = (): Array<{ id: string; token: string; by: string; used: number }> => JSON.parse(store['lmMbAccounts'] || '[]');
     /* P2 (P1 on Facebook) logs in with Google's popup (master-oauth.js: the token kept in master, saved, then the unit's MultiTokenReady) */
     const p2 = unit(2);
-    s.master.accessTokenGPlus = 'jwt.u2.a';
+    s.master['accessTokenGPlus'] = 'jwt.u2.a';
     save('google', 'jwt.u2.a');
     s.fn<(u: unknown) => void>('MultiTokenReady')(p2.u);
     /* the same account again with a new token; a Facebook account twice (its user id) */
     save('google', 'jwt.u2.b');
-    s.master.accessTokenGPlus = 'jwt.u2.b';
+    s.master['accessTokenGPlus'] = 'jwt.u2.b';
     save('facebook', 'fbtok.1', '99', 3600);
     save('facebook', 'fbtok.2', '99', 7200);
     const l1 = list(), g2 = l1.filter((a) => a.id === 'g:u2'), f99 = l1.filter((a) => a.id === 'f:99');
@@ -5957,8 +5957,8 @@ pending.push((async () => {
     const after = pick(p4.u), l2 = list();
     check('mbacc the remove button drops the account: gone from the list and the store, no unit picks it again, the old flow\'s cached token of it goes too; P2 plays on',
         !!before && before.id === 'f:99' && after === null && l2.length === 1 && l2[0].id === 'g:old' && s.rows().length === 1 &&
-        s.master.accessTokenGPlus === null && p2.log.join() === 'g:jwt.u2.a',
-        JSON.stringify({ before, after, l2: l2.map((a) => a.id), cached: s.master.accessTokenGPlus, p2: p2.log }));
+        s.master['accessTokenGPlus'] === null && p2.log.join() === 'g:jwt.u2.a',
+        JSON.stringify({ before, after, l2: l2.map((a) => a.id), cached: s.master['accessTokenGPlus'], p2: p2.log }));
 })();
 
 /* #146 LM-ACC-01..03: the saved multibox accounts' send result, token revision and unit wait (the real
@@ -5989,7 +5989,7 @@ pending.push((async () => {
             },
             _lmGisRefresh: (cb: (t: string | null) => void, email: string) => { held.push({ email, cb }); }
         };
-        ctx.window = ctx;
+        ctx['window'] = ctx;
         vm.createContext(ctx);
         vm.runInContext(mbSrc, ctx);
         const advance = (ms: number) => {
@@ -6208,11 +6208,11 @@ pending.push((async () => {
         elLm, mkStub(), elOg, { selectPlayer: noop }, noop, noop, [], { legendmod: null }, undefined, { error: noop });
     const elConn = recObj({ mapOffsetFixed: true, _lmMbCarry: '' });
     elHost.flushCellsData.call(elConn, true);
-    const elPacketKept = elConn.mapOffsetFixed === true && elLm.mapOffsetFixed === true && elOg.mapOffsetFixed === true;
+    const elPacketKept = elConn['mapOffsetFixed'] === true && elLm['mapOffsetFixed'] === true && elOg.mapOffsetFixed === true;
     elHost.flushCellsData.call(elConn);
     check('Expanding Land: the connection-level flush (socket close / error) ends the fixed border on the connection, legendmod and ogario; a packet flush keeps it',
-        elPacketKept && elConn.mapOffsetFixed === false && elLm.mapOffsetFixed === false && elOg.mapOffsetFixed === false,
-        elPacketKept + '/' + elConn.mapOffsetFixed + '/' + elLm.mapOffsetFixed + '/' + elOg.mapOffsetFixed);
+        elPacketKept && elConn['mapOffsetFixed'] === false && elLm['mapOffsetFixed'] === false && elOg.mapOffsetFixed === false,
+        elPacketKept + '/' + elConn['mapOffsetFixed'] + '/' + elLm['mapOffsetFixed'] + '/' + elOg.mapOffsetFixed);
 })();
 
 /* 115 P13 B008: the spectator Director (modules/director.js, the real code in a vm with a stub page and a fake
@@ -6263,7 +6263,7 @@ pending.push((async () => {
                 has: (n: string) => rt.hooks.has(n), emit(n: string, d: unknown) { rt.emits++; const f = rt.hooks.get(n); if (f) f(d); }
             }
         };
-        ctx.window = ctx;
+        ctx['window'] = ctx;
         vm.createContext(ctx);
         for (const code of libs) vm.runInContext(code, ctx);
         const LM: DLM = {
@@ -6376,12 +6376,12 @@ pending.push((async () => {
             /* two groups with the same nick: the auto camera follows red (100); the HUD mass was the biggest (blue 400) */
             const r = mk(), { LM, ctx } = r, D = r.D as DApiX;
             const masses: number[] = [];
-            ctx.application = { shortMassFormat: (m: number) => { masses.push(m); return String(m); } };
-            const doc = ctx.document as { createTextNode?: (s: string) => unknown; createElement?: () => unknown };
+            ctx['application'] = { shortMassFormat: (m: number) => { masses.push(m); return String(m); } };
+            const doc = ctx['document'] as { createTextNode?: (s: string) => unknown; createElement?: () => unknown };
             doc.createTextNode = (s: string) => ({ textContent: s });
             doc.createElement = () => ({ style: { setProperty() { } }, setAttribute() { }, appendChild() { }, removeChild() { }, firstChild: null, classList: { toggle() { }, add() { } }, offsetWidth: 100, offsetHeight: 20 });
             const pl: Record<string, (e: unknown) => void> = {};
-            ctx.addEventListener = (n: string, f: (e: unknown) => void) => { pl[n] = f; };
+            ctx['addEventListener'] = (n: string, f: (e: unknown) => void) => { pl[n] = f; };
             LM.cells = [cell('Twin', 1, 10, 20)];
             D.setAuto(true); r.run(20);
             LM.cells = [cell('Twin', 1, 10, 20), cell('Twin', 2, 900, 20, 200, '#0000ff')];
@@ -6394,12 +6394,12 @@ pending.push((async () => {
             /* a manual override (pointer down on the canvas while the Director steers) yields the camera: no followed player
              * until the override ends, then the auto choice again */
             const before = D.followed();
-            if (pl.pointerdown) pl.pointerdown({ target: { tagName: 'CANVAS' } });
+            if (pl['pointerdown']) pl['pointerdown']({ target: { tagName: 'CANVAS' } });
             const during = D.followed(), camDuring = r.cam(LM);
             r.rt.clock += D.config().overrideSec * 1000 + 16; r.frame(16);
             const after = D.followed();
             check('#146 LM-COMB-DIR-03 a manual override yields the followed player (HUD) with the camera: before / during / after',
-                before === 'Twin' && !!pl.pointerdown && during === null && camDuring === null && after === 'Twin', JSON.stringify([before, during, camDuring, after]));
+                before === 'Twin' && !!pl['pointerdown'] && during === null && camDuring === null && after === 'Twin', JSON.stringify([before, during, camDuring, after]));
         }
         {
             const r = mk(), D = r.D as DApiX;
@@ -6441,16 +6441,16 @@ pending.push((async () => {
                 };
                 return node;
             };
-            (ctx.document as { createElement(tag: string): unknown; createTextNode(t: string): unknown }).createElement = () => {
+            (ctx['document'] as { createElement(tag: string): unknown; createTextNode(t: string): unknown }).createElement = () => {
                 const el = mkBcEl();
                 return new Proxy(el, {
                     set(t, k, v) { (t as Record<string, unknown>)[String(k)] = v; if (k === 'className' && v === 'lmd-bc-main') bcMainEl = t; if (k === 'id' && v === 'lm-dir-bc') bcRootEl = t; return true; }
                 });
             };
-            (ctx.document as { createTextNode(t: string): unknown }).createTextNode = (t: string) => ({ textContent: String(t) });
-            const bcRootDisplay = (): unknown => bcRootEl ? bcRootEl.style.display : undefined;
+            (ctx['document'] as { createTextNode(t: string): unknown }).createTextNode = (t: string) => ({ textContent: String(t) });
+            const bcRootDisplay = (): unknown => bcRootEl ? bcRootEl.style['display'] : undefined;
             const bcMainText = (): string => bcMainEl ? bcMainEl.children.map((c) => c.textContent || '').join('') : '';
-            ctx.application = { shortMassFormat: (m: number) => String(Math.round(m)) };
+            ctx['application'] = { shortMassFormat: (m: number) => String(Math.round(m)) };
             LM.cells = [mkAcc(10, 'Target', '#00ff00', 200, 200, 200, 0)];
             const liveAt = Date.now();
             (LM as unknown as { _lmSpecCell: unknown })._lmSpecCell = { id: 0, nick: 'Target', x: 50, y: 60, mass: 75, at: liveAt, liveMassAt: liveAt, seq: LM._connectSeq, provisional: false };
@@ -6764,8 +6764,8 @@ pending.push((async () => {
         addEventListener(n: string, f: (e: { key: string | null }) => void): void { winLs[n] = f; }
     });
     env.run(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'ui', 'server-browser.js'), 'utf8'));
-    const B = env.ctx.LMServerBrowser as SbApi, H = B.helpers;
-    const store = env.ctx.localStorage as { getItem(k: string): string | null; setItem(k: string, v: string): void };
+    const B = env.ctx['LMServerBrowser'] as SbApi, H = B.helpers;
+    const store = env.ctx['localStorage'] as { getItem(k: string): string | null; setItem(k: string, v: string): void };
     const listenersAtLoad = env.doc.listenerCount();
 
     /* compareMetric and the sort */
@@ -6814,7 +6814,7 @@ pending.push((async () => {
     check('123 scan (the existing finder): at most 12 findServer requests, the arenas listed; no recent arena before connectionReady',
         requests.length > 0 && requests.length <= 12 && !!list && list.servers.has('arena-b.agar.io') && H.prefsLoad().recent.length === 0,
         requests.length + ' ' + (list ? Array.from(list.servers.keys()).join() : ''));
-    (env.ctx.LMEvents as { emit(n: string, d?: unknown): void }).emit('connectionReady', {});
+    (env.ctx['LMEvents'] as { emit(n: string, d?: unknown): void }).emit('connectionReady', {});
     const afterReady = H.prefsLoad();
     check('123 connectionReady: the arena you are on is the newest recent one with an ok sample (saved)',
         afterReady.recent.length === 1 && afterReady.recent[0].k === 'agario:arena-a.agar.io' && afterReady.hist['agario:arena-a.agar.io'][0].o === 'ok' &&
@@ -6834,11 +6834,11 @@ pending.push((async () => {
     const joined = B.join('arena-b.agar.io');
     living.n = 0;
     const busy = B.join('arena-c.agar.io');
-    (env.ctx.LMEvents as { emit(n: string, d?: unknown): void }).emit('connectionReady', {});   /* still arena-a */
+    (env.ctx['LMEvents'] as { emit(n: string, d?: unknown): void }).emit('connectionReady', {});   /* still arena-a */
     H.tick();
     const stillBusy = B.join('arena-c.agar.io');
     lm.ws = 'wss://arena-b.agar.io:443';
-    (env.ctx.LMEvents as { emit(n: string, d?: unknown): void }).emit('connectionReady', {});
+    (env.ctx['LMEvents'] as { emit(n: string, d?: unknown): void }).emit('connectionReady', {});
     H.tick();
     check('123 join: confirmed, one connect with a new generation; a second pick waits; another arena\'s connectionReady does not end it, its own does (recent: arena-b first)',
         joined && connects.join() === 'arena-b.agar.io:443@' + (gen0 + 1) && !busy && !stillBusy && H.prefsLoad().recent[0].k === 'agario:arena-b.agar.io',
@@ -6855,15 +6855,15 @@ pending.push((async () => {
      * timeout (no warning, and the join held the count refreshes back) until the clock caught up; the
      * timeout now starts again from then and comes 15 s later */
     {
-        const realDate = env.ctx.Date as DateConstructor;
+        const realDate = env.ctx['Date'] as DateConstructor;
         let wall = realDate.now() - 60000;
-        env.ctx.Date = class extends realDate { static override now(): number { return wall; } };
+        env.ctx['Date'] = class extends realDate { static override now(): number { return wall; } };
         const w0 = warnings.length;
         H.tick();
         const quietAtJump = warnings.length === w0;
         wall += 16000;
         H.tick();
-        env.ctx.Date = realDate;
+        env.ctx['Date'] = realDate;
         check('bh17: a wall clock set back during a join restarts its 15 s timeout from then: no warning at the jump, the join-failed warning 16 s later',
             quietAtJump && warnings.length === w0 + 1 && warnings[w0].indexOf('game2.sbJoinFailed') === 0, JSON.stringify(warnings.slice(w0)));
     }
@@ -6874,12 +6874,12 @@ pending.push((async () => {
     master._lmDirectGen = master.connectionGeneration;
     H.tick();
     const entryC = list ? list.servers.get('arena-c.agar.io') : undefined;
-    const vis = (env.doc._ls.visibilitychange || [])[0];
+    const vis = (env.doc._ls['visibilitychange'] || [])[0];
     if (entryC) entryC.lastAttempt = 0;
-    hooks.menuVisibility({ visible: false });
+    hooks['menuVisibility']({ visible: false });
     if (vis) vis();
     const hiddenAttempt = entryC ? entryC.lastAttempt : -1;
-    hooks.menuVisibility({ visible: true });
+    hooks['menuVisibility']({ visible: true });
     check('123 count refresh: none while the menu (and the Browse window) is hidden; showing the menu refreshes at once',
         !!entryC && !!vis && hiddenAttempt === 0 && entryC.lastAttempt > 0, hiddenAttempt + ' ' + (entryC ? entryC.lastAttempt : ''));
     /* a count in progress when the menu hides (Spectate): its spectator socket closes; probes run in a fake realm */
@@ -6893,18 +6893,18 @@ pending.push((async () => {
     if (list) list.servers.forEach((e) => { e.lastAttempt = 0; });
     (B as unknown as { refresh(): void }).refresh();
     const opened = sockets.length;
-    hooks.menuVisibility({ visible: false });
+    hooks['menuVisibility']({ visible: false });
     check('123 menu hidden while counts run: every open spectator socket of the finder is closed',
         !!frame && opened > 0 && sockets.every((s) => s.readyState === 3), opened + ' ' + JSON.stringify(sockets));
-    hooks.menuVisibility({ visible: true });
+    hooks['menuVisibility']({ visible: true });
 
     /* another tab stars an arena: this tab reads it again instead of saving its older copy over it */
     H.prefsLoad();
     const other = H.prefsSanitize({ v: 1, favs: [fav('other-tab.agar.io')], recent: [], hist: {} });
     store.setItem('lmServerBrowser', JSON.stringify(other));
-    if (winLs.storage) winLs.storage({ key: 'lmServerBrowser' });
+    if (winLs['storage']) winLs['storage']({ key: 'lmServerBrowser' });
     check('123 favourites saved by another tab: read again (storage event), not overwritten by this tab\'s copy',
-        !!winLs.storage && H.prefsLoad().favs.some((f) => f.k === 'agario:other-tab.agar.io'));
+        !!winLs['storage'] && H.prefsLoad().favs.some((f) => f.k === 'agario:other-tab.agar.io'));
 
     check('123 closed Browse window: no element, timer or listener of its own (one 1 s tick, the load-time document listeners)',
         env.doc.getElementById('lm-sbv') === null && env.intervals.size === 1 && env.doc.listenerCount() === listenersAtLoad && listenersAtLoad === 2,
@@ -7584,9 +7584,9 @@ pending.push((async () => {
                                         _lmMobileHost: colR ? { controls: () => ({ split: { getBoundingClientRect: () => colR } }) } : undefined,
                                         addEventListener() { }, setTimeout: () => 1, clearTimeout() { }
                                     };
-                                    ctx.window = ctx;
+                                    ctx['window'] = ctx;
                                     vm.runInContext(ptSrc, vm.createContext(ctx));
-                                    const fit = (ctx.LM as { ui: { fitToolbar(): void } }).ui.fitToolbar;
+                                    const fit = (ctx['LM'] as { ui: { fitToolbar(): void } }).ui.fitToolbar;
                                     fit(); fit(); /* the scale first, then the size it gives (the phone's layout pass runs it every 2.5 s) */
                                     const b = bar.geo(), p = pip.geo(), u = sub.geo();
                                     const tb = b.tb, tbw = b.tbw;
@@ -7658,11 +7658,11 @@ pending.push((async () => {
                 () => ({ show() { return this; }, hide() { return this; }, toggle() { return this; } }), ms3,
                 { getElementById: () => ({}), createElement: () => ({}), head: { appendChild() { } }, documentElement: html },
                 { LM: { ui: { closePanels() { closes++; }, fitToolbarSoon() { } } }, localStorage: { getItem: () => 'true', setItem() { } }, LMSmallTools: { shotToggle() { } } });
-            V.setShowEverything!(); V.setShortcutsRow!(); V.setMiniMap!(); const c0 = closes;
-            ms3.showEverything = false; V.setShowEverything!(); const c1 = closes;
-            ms3.showShortcuts = false; V.setShortcutsRow!(); const c2 = closes;
-            ms3.showMiniMap = false; V.setMiniMap!(); const c3 = closes;
-            V.setShowHUD!(); const c4 = closes;
+            V['setShowEverything']!(); V['setShortcutsRow']!(); V['setMiniMap']!(); const c0 = closes;
+            ms3['showEverything'] = false; V['setShowEverything']!(); const c1 = closes;
+            ms3['showShortcuts'] = false; V['setShortcutsRow']!(); const c2 = closes;
+            ms3['showMiniMap'] = false; V['setMiniMap']!(); const c3 = closes;
+            V['setShowHUD']!(); const c4 = closes;
             const hideOk = c0 === 0 && c1 === 1 && c2 === 2 && c3 === 3 && c4 === 4;
 
             const mob = rd('LMmobile/LMmobile.js');
@@ -7714,11 +7714,11 @@ pending.push((async () => {
     const back = M._lmMmFit(cv, c2d, 200, 220, 1) && cv.width === 200 && cv.style.width === '200px' && tr === '1,1';
     check('141 item 4 minimap canvas: backing store at the ratio, CSS size unchanged, drawn in CSS px; set only on a change (or forced)', fit1 && !set2 && forced && back);
     M._lmMmCtxWatch(cv); M._lmMmCtxWatch(cv);
-    M.miniMapSectors = {}; M._lmMmSectorsMemo = {}; cv.on.contextlost!.forEach((f) => f());
+    M.miniMapSectors = {}; M._lmMmSectorsMemo = {}; cv.on['contextlost']!.forEach((f) => f());
     const lost = M.miniMapSectors === null && M._lmMmSectorsMemo === null;
-    M.miniMapSectors = {}; M._lmMmSectorsMemo = {}; cv.on.contextrestored!.forEach((f) => f());
+    M.miniMapSectors = {}; M._lmMmSectorsMemo = {}; cv.on['contextrestored']!.forEach((f) => f());
     const restored = M.miniMapSectors === null && M._lmMmSectorsMemo === null;
-    check('141 item 6 minimap: contextlost and contextrestored reset the sectors (listened once per canvas)', lost && restored && cv.on.contextlost!.length === 1 && cv.on.contextrestored!.length === 1);
+    check('141 item 6 minimap: contextlost and contextrestored reset the sectors (listened once per canvas)', lost && restored && cv.on['contextlost']!.length === 1 && cv.on['contextrestored']!.length === 1);
 
     /* #146 LM-SOFT-MAP-01 / 02: the World Spectate minimap click (the real _lmMmSpecPE / _lmMmSpecClick): a click
      * on a shortcut row above the map or on a button pans nothing, a click on the map pans; a rebuilt minimap node
@@ -7744,7 +7744,7 @@ pending.push((async () => {
         const map = Number.isFinite(LMw._worldSpecPanX) && Number.isFinite(LMw._worldSpecPanY);
         check('#146 LM-SOFT-MAP-01 World Spectate minimap: a click above the map (shortcut row) or on a button pans nothing; on the map it pans',
             above && button && map, JSON.stringify({ above, button, map, pan: [LMw._worldSpecPanX, LMw._worldSpecPanY] }));
-        nA.on.mouseenter![0]!();
+        nA.on['mouseenter']![0]!();
         const hovered = LMw._lmMmHover === true;
         const nB = node('B'); cur = nB;
         S._lmMmSpecPE();
@@ -7759,12 +7759,12 @@ pending.push((async () => {
         let imp = '';
         const nC: MmNode = { id: 'C', on: {}, style: { pointerEvents: '', cursor: '', getPropertyPriority: () => imp }, addEventListener(t: string, f: (e?: unknown) => void) { (this.on[t] || (this.on[t] = [])).push(f); } };
         cur = nC; S._lmMmSpecPE();
-        nC.on.mouseenter![0]!();
+        nC.on['mouseenter']![0]!();
         const impBefore = LMw._lmMmHover;
         cur = null as unknown as MmNode;
         S._lmMmSpecPE();
         const missingCleared = nC.style.pointerEvents === '' && nC.style.cursor === '' && LMw._lmMmHover === false;
-        nC.on.mouseenter![0]!();
+        nC.on['mouseenter']![0]!();
         const obsoleteIgnored = LMw._lmMmHover === false;
         cur = nC; imp = 'important'; S._lmMmSpecPE();
         const touchUntouched = nC.style.pointerEvents === '' && LMw._lmMmHover === false;
@@ -7788,7 +7788,7 @@ pending.push((async () => {
     const made: Made[] = [];
     function NativeWs(this: Record<string, unknown>, url: string, protocols?: unknown): void {
         made.push({ url: String(url), protocols, argc: arguments.length });
-        this.readyState = 0; this.send = (): void => { }; this.close = (): void => { };
+        this['readyState'] = 0; this['send'] = (): void => { }; this['close'] = (): void => { };
     }
     Object.assign(NativeWs, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 });
     const noop = (): number => 0;
@@ -7798,7 +7798,7 @@ pending.push((async () => {
         document: { body: { innerText: '', innerHTML: '' } },
         console: { log: noop, warn: noop, error: noop }, setTimeout: noop, clearTimeout: noop, setInterval: noop, clearInterval: noop
     };
-    win.window = win; win.self = win;
+    win['window'] = win; win['self'] = win;
     const ctx = vm.createContext(win);
     const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     const rg = rd('LMexpress/engine/core/boot/runtime-globals.js');
@@ -7809,10 +7809,10 @@ pending.push((async () => {
         vm.runInContext(rg.slice(at, end), ctx);
     } catch (e) { check('standby relay + bot guard: both scripts run on the fake window', false, e instanceof Error ? e.stack : String(e)); return; }
     type Ctor = new (url: string, protocols?: unknown) => Record<string, unknown>;
-    const Guard = win.WebSocket as Ctor;
+    const Guard = win['WebSocket'] as Ctor;
     check('standby relay + bot guard: the guard is window.WebSocket', (Guard as unknown) !== NativeWs && (Guard as unknown as { _lmBotGuard?: boolean })._lmBotGuard === true);
     const relay = new Guard('wss://wss.ogario.eu:3443');
-    check('standby relay + bot guard: the first relay socket is the standby relay wrapper', relay === win.ogarioWS && relay.isFake === true);
+    check('standby relay + bot guard: the first relay socket is the standby relay wrapper', relay === win['ogarioWS'] && relay['isFake'] === true);
     made.length = 0;
     new Guard('wss://ffa.legendmod.ml:8080');
     new Guard('wss://ffa.legendmod.ml:8080', []);
@@ -7825,14 +7825,14 @@ pending.push((async () => {
     /* app-ppv7.js reuses the wrapper's own constructor for relay reconnects (window.WebSocket is the guard) */
     const RelayCtor = relay.constructor as Ctor;
     const again = new RelayCtor('wss://wss.ogario.eu:3443');
-    check('standby relay + bot guard: the relay wrapper\'s constructor still makes a relay wrapper for a reconnect', again.isFake === true && again === win.ogarioWS);
+    check('standby relay + bot guard: the relay wrapper\'s constructor still makes a relay wrapper for a reconnect', again['isFake'] === true && again === win['ogarioWS']);
 
     /* #184 SOCK-10 & SOCK-11: canonical endpoint wss://chat.delt.io/ws + explicit _lmRelayWrapperCtor ownership + snez.dev removal */
     const madeCanon: { url: string; protocols: unknown }[] = [];
     function NativeWsCanon(this: Record<string, unknown>, url: string, protocols?: unknown): void {
         madeCanon.push({ url: String(url), protocols });
-        this.url = String(url); this.protocols = protocols; this.readyState = 0; this.OPEN = 1;
-        this.close = () => { this.readyState = 3; }; this.send = () => { };
+        this['url'] = String(url); this['protocols'] = protocols; this['readyState'] = 0; this['OPEN'] = 1;
+        this['close'] = () => { this['readyState'] = 3; }; this['send'] = () => { };
     }
     Object.assign(NativeWsCanon, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 });
     const win2: Record<string, unknown> = {
@@ -7841,21 +7841,21 @@ pending.push((async () => {
         document: { body: { innerText: 'legendmod.ml', innerHTML: '' } },
         console: { log: noop, warn: noop, error: noop }, setTimeout: noop, clearTimeout: noop, setInterval: noop, clearInterval: noop
     };
-    win2.window = win2; win2.self = win2;
+    win2['window'] = win2; win2['self'] = win2;
     const ctx2 = vm.createContext(win2);
     vm.runInContext(rd('LMexpress/standby-server.js'), ctx2);
     vm.runInContext(rg.slice(at, end), ctx2);
-    const Guard2 = win2.WebSocket as Ctor;
-    const WrapperCtor = win2._lmRelayWrapperCtor as Ctor;
+    const Guard2 = win2['WebSocket'] as Ctor;
+    const WrapperCtor = win2['_lmRelayWrapperCtor'] as Ctor;
     const canonFirst = new Guard2('wss://chat.delt.io/ws');
-    const canonFirstOk = canonFirst.isFake === true && canonFirst === win2.ogarioWS;
+    const canonFirstOk = canonFirst['isFake'] === true && canonFirst === win2['ogarioWS'];
     const canonUrlOk = madeCanon.length === 1 && madeCanon[0]!.url === 'wss://chat.delt.io/ws?020' && madeCanon[0]!.protocols === 'fp-test';
     madeCanon.length = 0;
     new Guard2('wss://ffa.legendmod.ml:8080'); /* restored native constructor: zero fingerprint leak */
     const restoredAfterCanonOk = madeCanon.length === 1 && madeCanon[0]!.url === 'wss://ffa.legendmod.ml:8080' && madeCanon[0]!.protocols === undefined;
     madeCanon.length = 0;
     const canonReconnect = typeof WrapperCtor === 'function' ? new WrapperCtor('wss://chat.delt.io/ws') : null;
-    const wrapperReconOk = !!canonReconnect && canonReconnect.isFake === true && canonReconnect === win2.ogarioWS &&
+    const wrapperReconOk = !!canonReconnect && canonReconnect['isFake'] === true && canonReconnect === win2['ogarioWS'] &&
         madeCanon.length === 1 && madeCanon[0]!.url === 'wss://chat.delt.io/ws?020';
     const appCoreJs = rd('LMexpress/engine/core/app/app-core.js');
     const standbyTs = rd('LMexpress/standby-server.ts');
@@ -7937,13 +7937,13 @@ pending.push((async () => {
             setTimeout: (fn: () => void, ms: number) => { timers.push({ fn, ms, done: false }); return timers.length; },
             clearTimeout: (id: number) => { if (timers[id - 1]) timers[id - 1]!.done = true; }, setInterval: () => 0, clearInterval() { }
         };
-        if (altUrl !== undefined) win._lmAltRelayUrl = altUrl;
-        win.window = win; win.self = win;
+        if (altUrl !== undefined) win['_lmAltRelayUrl'] = altUrl;
+        win['window'] = win; win['self'] = win;
         const ctx = vm.createContext(win);
         vm.runInContext(ppv7, ctx);
         vm.runInContext(standby, ctx);
         const C = vm.runInContext('lmPpv7Codec', ctx) as Codec;
-        const relay = new (win.WebSocket as new (u: string) => Relay)('wss://wss.ogario.eu:3443');
+        const relay = new (win['WebSocket'] as new (u: string) => Relay)('wss://wss.ogario.eu:3443');
         relay.onmessage = (e) => { got.push(hex(e.data)); };
         /* what application.connect's onopen sends (app-ppv7.ts): LM's handshake and party data, the spawn */
         relay.onopen = () => {
@@ -8354,14 +8354,14 @@ pending.push((async () => {
             UserVanillaSkin: '%doge',
             userid: '998877',
             minimapCell: function (this: Record<string, unknown>, id: number, nick: string, skinID: string, skinURL: string) {
-                this.id = id; this.nick = nick; this.skinID = skinID; this.skinURL = skinURL;
-                this.setColor = () => { }; this.setPosition = () => { };
+                this['id'] = id; this['nick'] = nick; this['skinID'] = skinID; this['skinURL'] = skinURL;
+                this['setColor'] = () => { }; this['setPosition'] = () => { };
             }
         };
-        appCtx.window = appCtx;
+        appCtx['window'] = appCtx;
         vm.createContext(appCtx);
         vm.runInContext(codecSrc, appCtx);
-        const codec = appCtx.lmPpv7Codec as ReturnType<typeof page>['C'];
+        const codec = appCtx['lmPpv7Codec'] as ReturnType<typeof page>['C'];
         let deathScope: 'unit' | 'all' = 'all';
         const A = (new Function('window', 'LM', 'lmPpv7Codec', 'ogario', 'ogarcopythelb', 'LMPractice', '$', 'minimapCell', 'lmDeathScope',
             'return ({' + [
@@ -8382,7 +8382,7 @@ pending.push((async () => {
                 '_lmTeamSkinUrl: (u) => u || ""',
                 'cacheCustomSkin: () => {}'
             ].join(',\n') + '});') as (...a: unknown[]) => Record<string, unknown>)(
-            appCtx, appCtx.LM, codec, appCtx.ogario, appCtx.ogarcopythelb, appCtx.LMPractice, appCtx.$, appCtx.minimapCell, () => deathScope
+            appCtx, appCtx['LM'], codec, appCtx['ogario'], appCtx['ogarcopythelb'], appCtx['LMPractice'], appCtx['$'], appCtx['minimapCell'], () => deathScope
         ) as {
             isSocketOpen(): boolean; sendBuffer(v: DataView | { buffer: ArrayBuffer }): boolean; strToBuff(op: number, s: string): ArrayBuffer;
             _lmSendTeamExtras(): void; sendPlayerSkinURL(): void; sendPlayerSpawn(newTeamLife?: boolean): void;
@@ -8407,7 +8407,7 @@ pending.push((async () => {
         /* Receive rich op 16 setting _lmGameSkin="%doge", then remove skin -> sends explicit empty pSkin and readPpv7 clears _lmGameSkin */
         const pktSet = rich16Fixture({ playerID: 4242, clientID: 77, pSkin: '%doge' });
         A.readPpv7(new DataView(pktSet));
-        const appliedSkin = tp[0]!._lmGameSkin === '%doge';
+        const appliedSkin = tp[0]!['_lmGameSkin'] === '%doge';
         (appCtx as { UserVanillaSkin: string }).UserVanillaSkin = '';
         sent.length = 0;
         A.sendPlayerSkinURL(); /* skin change in lobby/game immediately triggers empty op 44 */
@@ -8416,7 +8416,7 @@ pending.push((async () => {
         /* Server broadcasts op16 with down & 16 and len=0 -> readPpv7 clears _lmGameSkin */
         const pktClear = rich16Fixture({ playerID: 4242, clientID: 77, pSkin: '' });
         A.readPpv7(new DataView(pktClear));
-        const clearedOnPeer = tp[0]!._lmGameSkin === '';
+        const clearedOnPeer = tp[0]!['_lmGameSkin'] === '';
 
         /* Death + respawn (sendPlayerSpawn) resets _lmSentBgpi so quadrant restores */
         A._lmSentBgpi = 2;
@@ -8426,16 +8426,16 @@ pending.push((async () => {
         const ownedUnits = [{ _lmTeamOwner: 4242, lbgpi: 2 }, { _lmTeamOwner: 3333, lbgpi: 1 }];
         Object.assign(A, { _lmTeamUnits: ownedUnits });
         A.readPpv7(new DataView(rich16Fixture({ playerID: 4242, clientID: 77, quadrant: -1 })));
-        const invalidated = tp[0]!.lbgpi === -1 && ownedUnits[0]!.lbgpi === -1;
+        const invalidated = tp[0]!['lbgpi'] === -1 && ownedUnits[0]!.lbgpi === -1;
         A.readPpv7(new DataView(Uint8Array.from([16, 146, 16, 12, 0, 255, 0, 0]).buffer));
-        check("AG-R04/R07: death and invalid orientation clear world state, retain identity, skin and other owner", invalidated && tp.length === 1 && tp[0]!.alive === false && tp[0]!.mass === 0 && tp[0]!._lmGameSkin === "%doge" && ownedUnits.length === 1 && ownedUnits[0]!._lmTeamOwner === 3333);
+        check("AG-R04/R07: death and invalid orientation clear world state, retain identity, skin and other owner", invalidated && tp.length === 1 && tp[0]!['alive'] === false && tp[0]!['mass'] === 0 && tp[0]!['_lmGameSkin'] === "%doge" && ownedUnits.length === 1 && ownedUnits[0]!._lmTeamOwner === 3333);
         sent.length = 0;
         deathScope = 'unit';
         A.sendPlayerSpawn(); A.sendPlayerDeath(); A.sendPlayerJoin();
         const partialLifePreserved = sent.length === 0;
         A.sendPlayerSpawn(true);
         const freshTeamLife = sent.length === 1 && new Uint8Array(sent[0]!)[0] === 1;
-        const og = appCtx.ogario as { play: boolean; playerColor: string | null };
+        const og = appCtx['ogario'] as { play: boolean; playerColor: string | null };
         og.play = false; og.playerColor = null;
         sent.length = 0;
         const secondaryMeta = A.sendPlayerUpdate() && sent.some((buf) =>
@@ -8832,10 +8832,10 @@ pending.push((async () => {
                 tagName: tag.toUpperCase(), id: '', className: '', textContent: '', value: '', checked: false,
                 style: {}, children: [], attrs: new Map<string, string>(),
                 autoplay: false, hidden: false, muted: false, volume: 1, srcObject: null,
-                setAttribute(k: string, v: string) { (this.attrs as Map<string, string>).set(k, v); },
-                getAttribute(k: string) { return (this.attrs as Map<string, string>).get(k) ?? null; },
-                append(...nodes: unknown[]) { (this.children as unknown[]).push(...nodes); },
-                appendChild(n: unknown) { (this.children as unknown[]).push(n); return n; },
+                setAttribute(k: string, v: string) { (this['attrs'] as Map<string, string>).set(k, v); },
+                getAttribute(k: string) { return (this['attrs'] as Map<string, string>).get(k) ?? null; },
+                append(...nodes: unknown[]) { (this['children'] as unknown[]).push(...nodes); },
+                appendChild(n: unknown) { (this['children'] as unknown[]).push(n); return n; },
                 pause() {}, remove() {}, play: async () => {}, addEventListener(kind: string, fn: (ev: unknown) => void) {
                     if (kind === 'click') buttonClicks.set(this, () => fn({ preventDefault() {}, stopPropagation() {} }));
                 }
@@ -8844,12 +8844,12 @@ pending.push((async () => {
             return el;
         };
         const fakeBody = makeEl('body');
-        const fakeTop5 = makeEl('div'); fakeTop5.id = 'top5-hud';
+        const fakeTop5 = makeEl('div'); fakeTop5['id'] = 'top5-hud';
         const fakeTag = { value: 'TAG1' };
-        const mic = makeEl('button'); mic.id = 'VoiceBtn';
-        const micIcon = makeEl('i'); micIcon.id = 'VoiceMicIcon';
-        const speaker = makeEl('button'); speaker.id = 'VoiceSpeakerBtn';
-        const speakerIcon = makeEl('i'); speakerIcon.id = 'VoiceSpeakerIcon';
+        const mic = makeEl('button'); mic['id'] = 'VoiceBtn';
+        const micIcon = makeEl('i'); micIcon['id'] = 'VoiceMicIcon';
+        const speaker = makeEl('button'); speaker['id'] = 'VoiceSpeakerBtn';
+        const speakerIcon = makeEl('i'); speakerIcon['id'] = 'VoiceSpeakerIcon';
         const prefs = { voiceMicrophone: false, voiceSpeaker: true };
         const press = (b: Record<string, unknown>) => buttonClicks.get(b)!();
         let storageReadsAtLoad = 0;
@@ -8913,9 +8913,9 @@ pending.push((async () => {
             },
             addEventListener(ev: string, fn: (e?: unknown) => void) { (winListeners[ev] ||= []).push(fn); }
         });
-        Object.assign(p.win.document as Record<string, unknown>, {
+        Object.assign(p.win['document'] as Record<string, unknown>, {
             readyState: 'complete', hidden: false, body: fakeBody, head: makeEl('head'),
-            getElementById: (id: string) => id === 'top5-hud' ? fakeTop5 : (id === 'clantag' ? fakeTag : createdEls.find((e) => e.id === id) || null),
+            getElementById: (id: string) => id === 'top5-hud' ? fakeTop5 : (id === 'clantag' ? fakeTag : createdEls.find((e) => e['id'] === id) || null),
             createElement: makeEl,
             addEventListener(ev: string, fn: (e?: unknown) => void) { (docListeners[ev] ||= []).push(fn); }
         });
@@ -8930,7 +8930,7 @@ pending.push((async () => {
         p.recv(s1, '01');
 
         vm.runInContext(rd('LMexpress/modules/voice/voice-room.js'), p.win);
-        const LMv = (p.win.LM as { voice: {
+        const LMv = (p.win['LM'] as { voice: {
             onRelayPacket(b: ArrayBuffer, g?: number): void;
             onTransportReset(k?: 'transport' | 'room', g?: number): void;
             onRoomReady(): void;
@@ -9002,11 +9002,11 @@ pending.push((async () => {
         LMv._room.mesh.setPushToTalk(true);
         LMv.setPttHeld(true);
         const heldTransmitting = LMv._room.mesh.capture.track!.enabled === true;
-        (winListeners.blur || []).forEach((fn) => fn());
+        (winListeners['blur'] || []).forEach((fn) => fn());
         const blurClearedPtt = !LMv._room.mesh.txState.keyHeld && LMv._room.mesh.txState.inputSuppressed && LMv._room.mesh.capture.track!.enabled === false;
-        (winListeners.focus || []).forEach((fn) => fn());
+        (winListeners['focus'] || []).forEach((fn) => fn());
         LMv.setPttHeld(true);
-        (docListeners.focusin || []).forEach((fn) => fn({ target: { tagName: 'INPUT' } }));
+        (docListeners['focusin'] || []).forEach((fn) => fn({ target: { tagName: 'INPUT' } }));
         const inputClearedPtt = !LMv._room.mesh.txState.keyHeld && LMv._room.mesh.capture.track!.enabled === false;
         check('#190 V4: Push-to-Talk clears held state on blur and input focus', heldTransmitting && blurClearedPtt && inputClearedPtt);
 
@@ -9030,8 +9030,8 @@ pending.push((async () => {
             r1 && r2 && !r3 && meshEst.peerPairs === 9500 && meshEst.aggregateUploadMbps === 760);
 
         const m = LMv._room.mesh;
-        const defaultsCorrect = micIcon.className === 'fa fa-microphone-slash' && speakerIcon.className === 'fa fa-volume-up' &&
-            !createdEls.some((e) => e.id === 'lm-voice-hud' || e.id === 'lm-voice-pill' || e.id === 'lm-voice-panel');
+        const defaultsCorrect = micIcon['className'] === 'fa fa-microphone-slash' && speakerIcon['className'] === 'fa fa-volume-up' &&
+            !createdEls.some((e) => e['id'] === 'lm-voice-hud' || e['id'] === 'lm-voice-pill' || e['id'] === 'lm-voice-panel');
         const gumBeforeListen = gumCalls;
         p.recv(s2, '3003010101');
         check('#190 V7a: default speaker joins active private voice without opening the microphone',
@@ -9039,10 +9039,10 @@ pending.push((async () => {
         press(mic);
         await new Promise((r) => setTimeout(r, 10));
         check('#190 V7b: microphone toggle captures and saves On while preserving speaker On',
-            m.mode === 'speak' && prefs.voiceMicrophone && prefs.voiceSpeaker && micIcon.className === 'fa fa-microphone');
+            m.mode === 'speak' && prefs.voiceMicrophone && prefs.voiceSpeaker && micIcon['className'] === 'fa fa-microphone');
         press(speaker);
         check('#190 V7c: speaker Off is independent of transmitting and is saved',
-            m.mode === 'speak' && m.deafened && prefs.voiceMicrophone && !prefs.voiceSpeaker && speakerIcon.className === 'fa fa-volume-off');
+            m.mode === 'speak' && m.deafened && prefs.voiceMicrophone && !prefs.voiceSpeaker && speakerIcon['className'] === 'fa fa-volume-off');
         press(speaker);
         press(mic);
         check('#190 V7d: microphone Off releases capture and retains listener mode with speaker On',
@@ -9089,10 +9089,10 @@ pending.push((async () => {
                 tagName: tag.toUpperCase(), id: '', className: '', textContent: '', value: '', checked: false,
                 style: {}, children: [], attrs: new Map<string, string>(),
                 autoplay: false, hidden: false, muted: false, volume: 1, srcObject: null,
-                setAttribute(k: string, v: string) { (this.attrs as Map<string, string>).set(k, v); },
-                getAttribute(k: string) { return (this.attrs as Map<string, string>).get(k) ?? null; },
-                append(...nodes: unknown[]) { (this.children as unknown[]).push(...nodes); },
-                appendChild(n: unknown) { (this.children as unknown[]).push(n); return n; },
+                setAttribute(k: string, v: string) { (this['attrs'] as Map<string, string>).set(k, v); },
+                getAttribute(k: string) { return (this['attrs'] as Map<string, string>).get(k) ?? null; },
+                append(...nodes: unknown[]) { (this['children'] as unknown[]).push(...nodes); },
+                appendChild(n: unknown) { (this['children'] as unknown[]).push(n); return n; },
                 pause() {}, remove() {}, play: async () => {}, addEventListener(kind: string, fn: (ev: unknown) => void) {
                     if (kind === 'click') buttonClicks.set(this, () => fn({ preventDefault() {}, stopPropagation() {} }));
                 }
@@ -9102,10 +9102,10 @@ pending.push((async () => {
         };
         const fakeBody = makeEl('body');
         const fakeTag = { value: '' };
-        const mic = makeEl('button'); mic.id = 'VoiceBtn';
-        const micIcon = makeEl('i'); micIcon.id = 'VoiceMicIcon';
-        const speaker = makeEl('button'); speaker.id = 'VoiceSpeakerBtn';
-        const speakerIcon = makeEl('i'); speakerIcon.id = 'VoiceSpeakerIcon';
+        const mic = makeEl('button'); mic['id'] = 'VoiceBtn';
+        const micIcon = makeEl('i'); micIcon['id'] = 'VoiceMicIcon';
+        const speaker = makeEl('button'); speaker['id'] = 'VoiceSpeakerBtn';
+        const speakerIcon = makeEl('i'); speakerIcon['id'] = 'VoiceSpeakerIcon';
         const prefs = { voiceMicrophone: false, voiceSpeaker: true };
         class FakePc2 {
             iceConnectionState = 'new';
@@ -9152,9 +9152,9 @@ pending.push((async () => {
             },
             addEventListener(ev: string, fn: (e?: unknown) => void) { (winListeners[ev] ||= []).push(fn); }
         });
-        Object.assign(p2.win.document as Record<string, unknown>, {
+        Object.assign(p2.win['document'] as Record<string, unknown>, {
             readyState: 'complete', hidden: false, body: fakeBody, head: makeEl('head'),
-            getElementById: (id: string) => id === 'clantag' ? fakeTag : createdEls.find((e) => e.id === id) || null,
+            getElementById: (id: string) => id === 'clantag' ? fakeTag : createdEls.find((e) => e['id'] === id) || null,
             createElement: makeEl,
             addEventListener(ev: string, fn: (e?: unknown) => void) { (docListeners[ev] ||= []).push(fn); }
         });
@@ -9162,7 +9162,7 @@ pending.push((async () => {
         p2.relay.send(new Uint8Array([43, 2]).buffer);
         const s3 = p2.made[1]!; p2.open(s3); p2.recv(s3, '0057000000'); p2.recv(s3, '01');
         vm.runInContext(rd('LMexpress/modules/voice/voice-room.js'), p2.win);
-        const LMv2 = (p2.win.LM as { voice: { _room: { mesh: { mode: string; membershipConfirmed: boolean; capture: { track: { enabled: boolean } | null }; txState: { inputSuppressed: boolean }; peers: Map<string, unknown> } } } }).voice;
+        const LMv2 = (p2.win['LM'] as { voice: { _room: { mesh: { mode: string; membershipConfirmed: boolean; capture: { track: { enabled: boolean } | null }; txState: { inputSuppressed: boolean }; peers: Map<string, unknown> } } } }).voice;
         const m = LMv2._room.mesh;
         const press = (b: Record<string, unknown>) => buttonClicks.get(b)!();
         const mkRosterHex = (ep: string, rev: number, active: boolean, selfId: string, peers: Array<{ id: string; mode: string; nick: string }>) => {
@@ -9184,24 +9184,24 @@ pending.push((async () => {
         press(mic);
         await new Promise((r) => setTimeout(r, 10));
         const unconfirmedBusy = m.mode === 'speak' && !m.membershipConfirmed &&
-            (mic.attrs as Map<string, string>).get('aria-busy') === 'true' && (mic.style as Record<string, string>).opacity === '.65';
+            (mic['attrs'] as Map<string, string>).get('aria-busy') === 'true' && (mic['style'] as Record<string, string>)['opacity'] === '.65';
 
-        (winListeners.blur || []).forEach((fn) => fn());
-        (p2.win.document as Record<string, unknown>).hidden = true;
-        (docListeners.visibilitychange || []).forEach((fn) => fn());
+        (winListeners['blur'] || []).forEach((fn) => fn());
+        (p2.win['document'] as Record<string, unknown>)['hidden'] = true;
+        (docListeners['visibilitychange'] || []).forEach((fn) => fn());
         const tabSwitchUnmuted = !m.txState.inputSuppressed && m.capture.track!.enabled === true;
-        (p2.win.document as Record<string, unknown>).hidden = false;
-        (docListeners.visibilitychange || []).forEach((fn) => fn());
-        (winListeners.focus || []).forEach((fn) => fn());
+        (p2.win['document'] as Record<string, unknown>)['hidden'] = false;
+        (docListeners['visibilitychange'] || []).forEach((fn) => fn());
+        (winListeners['focus'] || []).forEach((fn) => fn());
 
         p2.recv(s3, mkRosterHex('v192', 1, true, 'p3_1', [{ id: 'p3_1', mode: 'speak', nick: 'Me' }, { id: 'p3_2', mode: 'speak', nick: 'Mate' }]));
         await new Promise((r) => setTimeout(r, 10));
         const confirmedSolid = m.membershipConfirmed &&
-            (mic.attrs as Map<string, string>).get('aria-busy') === 'false' && (mic.style as Record<string, string>).opacity === '1';
+            (mic['attrs'] as Map<string, string>).get('aria-busy') === 'false' && (mic['style'] as Record<string, string>)['opacity'] === '1';
         const turnRec = fakePeersCreated[0];
-        const autoTurnApplied = !!turnRec && turnRec.config.iceTransportPolicy === 'relay' &&
-            Array.isArray(turnRec.config.iceServers) && turnRec.config.iceServers.length === 1 &&
-            (turnRec.config.iceServers[0] as { credential?: string }).credential === 'testHmacCred=';
+        const autoTurnApplied = !!turnRec && turnRec.config['iceTransportPolicy'] === 'relay' &&
+            Array.isArray(turnRec.config['iceServers']) && turnRec.config['iceServers'].length === 1 &&
+            (turnRec.config['iceServers'][0] as { credential?: string }).credential === 'testHmacCred=';
 
         if (turnRec) {
             turnRec.pc.connectionState = 'failed';
@@ -9236,10 +9236,10 @@ pending.push((async () => {
                 tagName: tag.toUpperCase(), id: '', className: '', textContent: '', value: '', checked: false,
                 style: {}, children: [], attrs: new Map<string, string>(),
                 autoplay: false, hidden: false, muted: false, volume: 1, srcObject: null,
-                setAttribute(k: string, v: string) { (this.attrs as Map<string, string>).set(k, v); },
-                getAttribute(k: string) { return (this.attrs as Map<string, string>).get(k) ?? null; },
-                append(...nodes: unknown[]) { (this.children as unknown[]).push(...nodes); },
-                appendChild(n: unknown) { (this.children as unknown[]).push(n); return n; },
+                setAttribute(k: string, v: string) { (this['attrs'] as Map<string, string>).set(k, v); },
+                getAttribute(k: string) { return (this['attrs'] as Map<string, string>).get(k) ?? null; },
+                append(...nodes: unknown[]) { (this['children'] as unknown[]).push(...nodes); },
+                appendChild(n: unknown) { (this['children'] as unknown[]).push(n); return n; },
                 pause() {}, remove() {}, play: async () => {}, addEventListener(kind: string, fn: (ev: unknown) => void) {
                     if (kind === 'click') buttonClicks.set(this, () => fn({ preventDefault() {}, stopPropagation() {} }));
                 }
@@ -9249,10 +9249,10 @@ pending.push((async () => {
         };
         const fakeBody = makeEl('body');
         const fakeTag = { value: '' };
-        const mic = makeEl('button'); mic.id = 'VoiceBtn';
-        const micIcon = makeEl('i'); micIcon.id = 'VoiceMicIcon';
-        const speaker = makeEl('button'); speaker.id = 'VoiceSpeakerBtn';
-        const speakerIcon = makeEl('i'); speakerIcon.id = 'VoiceSpeakerIcon';
+        const mic = makeEl('button'); mic['id'] = 'VoiceBtn';
+        const micIcon = makeEl('i'); micIcon['id'] = 'VoiceMicIcon';
+        const speaker = makeEl('button'); speaker['id'] = 'VoiceSpeakerBtn';
+        const speakerIcon = makeEl('i'); speakerIcon['id'] = 'VoiceSpeakerIcon';
         const prefs = { voiceMicrophone: false, voiceSpeaker: true };
         const uplanPcs: FakeUPlanPc[] = [];
         class FakeUPlanPc {
@@ -9320,9 +9320,9 @@ pending.push((async () => {
             },
             addEventListener() {}
         });
-        Object.assign(pU.win.document as Record<string, unknown>, {
+        Object.assign(pU.win['document'] as Record<string, unknown>, {
             readyState: 'complete', hidden: false, body: fakeBody, head: makeEl('head'),
-            getElementById: (id: string) => id === 'clantag' ? fakeTag : createdEls.find((e) => e.id === id) || null,
+            getElementById: (id: string) => id === 'clantag' ? fakeTag : createdEls.find((e) => e['id'] === id) || null,
             createElement: makeEl,
             addEventListener() {}
         });
@@ -9394,10 +9394,10 @@ pending.push((async () => {
                 tagName: tag.toUpperCase(), id: '', className: '', textContent: '', value: '', checked: false,
                 style: {}, children: [], attrs: new Map<string, string>(),
                 autoplay: false, hidden: false, muted: false, volume: 1, srcObject: null,
-                setAttribute(k: string, v: string) { (this.attrs as Map<string, string>).set(k, v); },
-                getAttribute(k: string) { return (this.attrs as Map<string, string>).get(k) ?? null; },
-                append(...nodes: unknown[]) { (this.children as unknown[]).push(...nodes); },
-                appendChild(n: unknown) { (this.children as unknown[]).push(n); return n; },
+                setAttribute(k: string, v: string) { (this['attrs'] as Map<string, string>).set(k, v); },
+                getAttribute(k: string) { return (this['attrs'] as Map<string, string>).get(k) ?? null; },
+                append(...nodes: unknown[]) { (this['children'] as unknown[]).push(...nodes); },
+                appendChild(n: unknown) { (this['children'] as unknown[]).push(n); return n; },
                 pause() {}, remove() {}, play: async () => {}, addEventListener(kind: string, fn: (ev: unknown) => void) {
                     if (kind === 'click') buttonClicks.set(this, () => fn({ preventDefault() {}, stopPropagation() {} }));
                 }
@@ -9407,10 +9407,10 @@ pending.push((async () => {
         };
         const fakeBody = makeEl('body');
         const fakeTag = { value: '' };
-        const mic = makeEl('button'); mic.id = 'VoiceBtn';
-        const micIcon = makeEl('i'); micIcon.id = 'VoiceMicIcon';
-        const speaker = makeEl('button'); speaker.id = 'VoiceSpeakerBtn';
-        const speakerIcon = makeEl('i'); speakerIcon.id = 'VoiceSpeakerIcon';
+        const mic = makeEl('button'); mic['id'] = 'VoiceBtn';
+        const micIcon = makeEl('i'); micIcon['id'] = 'VoiceMicIcon';
+        const speaker = makeEl('button'); speaker['id'] = 'VoiceSpeakerBtn';
+        const speakerIcon = makeEl('i'); speakerIcon['id'] = 'VoiceSpeakerIcon';
         const prefs = { voiceMicrophone: true, voiceSpeaker: true };
         const lsStore: Record<string, string> = { lmVoiceMicLease: 'other_tab:' + String(Date.now() + 30000) };
         const pL = page(false);
@@ -9444,9 +9444,9 @@ pending.push((async () => {
             },
             addEventListener() {}
         });
-        Object.assign(pL.win.document as Record<string, unknown>, {
+        Object.assign(pL.win['document'] as Record<string, unknown>, {
             readyState: 'complete', hidden: false, body: fakeBody, head: makeEl('head'),
-            getElementById: (id: string) => id === 'clantag' ? fakeTag : createdEls.find((e) => e.id === id) || null,
+            getElementById: (id: string) => id === 'clantag' ? fakeTag : createdEls.find((e) => e['id'] === id) || null,
             createElement: makeEl,
             addEventListener() {}
         });
@@ -9465,7 +9465,7 @@ pending.push((async () => {
         const press = (b: Record<string, unknown>) => buttonClicks.get(b)!();
         /* 1 click when dimmed despite saved voiceMicrophone:true opens alt socket & marks busy */
         press(mic);
-        const openedLazyAlt = pL.made.length === 2 && (mic.attrs as Map<string, string>).get('aria-busy') === 'true';
+        const openedLazyAlt = pL.made.length === 2 && (mic['attrs'] as Map<string, string>).get('aria-busy') === 'true';
         const sAlt = pL.made[1]!; pL.open(sAlt);
         const turnBytes = new TextEncoder().encode(JSON.stringify({
             urls: ['turns:api.legendmod.ml:5349?transport=tcp'],
@@ -9478,7 +9478,7 @@ pending.push((async () => {
         pL.recv(sAlt, Buffer.from(turnFrame).toString('hex'));
         pL.recv(sAlt, '0059000000');
         await new Promise((r) => setTimeout(r, 25));
-        const LMvL = (pL.win.LM as { voice: { _room: { mesh: { mode: string } } } }).voice;
+        const LMvL = (pL.win['LM'] as { voice: { _room: { mesh: { mode: string } } } }).voice;
         const sentNickOnVoiceReady = sAlt.sent.some((b: Frame) => typeof b !== 'number' && new DataView(b).getUint8(0) === 10 &&
             Buffer.from(b).includes(Buffer.from('Alice', 'utf16le')));
         const speakingAfterOneClick = LMvL._room.mesh.mode === 'speak' &&
@@ -9488,7 +9488,7 @@ pending.push((async () => {
             Buffer.from(b).includes(Buffer.from('Alice2', 'utf16le')));
         /* Availability [48,3] while pendingTurnAction === 'mic' must not overwrite 'mic' -> 'listen',
          * and unconfirmed 'speak' must ignore an earlier in-flight 'listen' roster before server confirmation. */
-        const turnExpired = pL.win.LM as { voice: { _room: { mesh: { mode: string; membershipConfirmed: boolean; applyRoster(r: unknown): void } } } };
+        const turnExpired = pL.win['LM'] as { voice: { _room: { mesh: { mode: string; membershipConfirmed: boolean; applyRoster(r: unknown): void } } } };
         const pR = page(false);
         const rEls: Array<Record<string, unknown>> = [];
         const rClicks = new Map<Record<string, unknown>, () => void>();
@@ -9497,33 +9497,33 @@ pending.push((async () => {
                 tagName: tag.toUpperCase(), id: '', className: '', textContent: '', value: '', checked: false,
                 style: {}, children: [], attrs: new Map<string, string>(),
                 autoplay: false, hidden: false, muted: false, volume: 1, srcObject: null,
-                setAttribute(k: string, v: string) { (this.attrs as Map<string, string>).set(k, v); },
-                getAttribute(k: string) { return (this.attrs as Map<string, string>).get(k) ?? null; },
-                append(...nodes: unknown[]) { (this.children as unknown[]).push(...nodes); },
-                appendChild(n: unknown) { (this.children as unknown[]).push(n); return n; },
+                setAttribute(k: string, v: string) { (this['attrs'] as Map<string, string>).set(k, v); },
+                getAttribute(k: string) { return (this['attrs'] as Map<string, string>).get(k) ?? null; },
+                append(...nodes: unknown[]) { (this['children'] as unknown[]).push(...nodes); },
+                appendChild(n: unknown) { (this['children'] as unknown[]).push(n); return n; },
                 pause() {}, remove() {}, play: async () => {}, addEventListener(kind: string, fn: (ev: unknown) => void) {
                     if (kind === 'click') rClicks.set(this, () => fn({ preventDefault() {}, stopPropagation() {} }));
                 }
             };
             rEls.push(el); return el;
         };
-        const rMic = mkR('button'); rMic.id = 'VoiceBtn';
-        const rMicIcon = mkR('i'); rMicIcon.id = 'VoiceMicIcon';
-        const rSpk = mkR('button'); rSpk.id = 'VoiceSpeakerBtn';
-        const rSpkIcon = mkR('i'); rSpkIcon.id = 'VoiceSpeakerIcon';
+        const rMic = mkR('button'); rMic['id'] = 'VoiceBtn';
+        const rMicIcon = mkR('i'); rMicIcon['id'] = 'VoiceMicIcon';
+        const rSpk = mkR('button'); rSpk['id'] = 'VoiceSpeakerBtn';
+        const rSpkIcon = mkR('i'); rSpkIcon['id'] = 'VoiceSpeakerIcon';
         const rPrefs = { voiceMicrophone: false, voiceSpeaker: true };
         Object.assign(pR.win, {
-            RTCPeerConnection: (pL.win as Record<string, unknown>).RTCPeerConnection,
+            RTCPeerConnection: (pL.win as Record<string, unknown>)['RTCPeerConnection'],
             TextEncoder, TextDecoder, Promise, RangeError,
             ogarioWS: pR.relay, defaultmapsettings: rPrefs,
             lmSettingSet(k: keyof typeof rPrefs, v: boolean) { rPrefs[k] = v; return true; },
             lmUtil: testHelpers.realLmUtil({ getItem: () => null, setItem() { } }),
-            navigator: (pL.win as Record<string, unknown>).navigator,
+            navigator: (pL.win as Record<string, unknown>)['navigator'],
             addEventListener() {}
         });
-        Object.assign(pR.win.document as Record<string, unknown>, {
+        Object.assign(pR.win['document'] as Record<string, unknown>, {
             readyState: 'complete', hidden: false, body: mkR('body'), head: mkR('head'),
-            getElementById: (id: string) => id === 'clantag' ? { value: '' } : rEls.find((e) => e.id === id) || null,
+            getElementById: (id: string) => id === 'clantag' ? { value: '' } : rEls.find((e) => e['id'] === id) || null,
             createElement: mkR, addEventListener() {}
         });
         const rs0 = pR.made[0]!; pR.open(rs0); rs0.readyState = 3; rs0.onclose && rs0.onclose();
@@ -9535,7 +9535,7 @@ pending.push((async () => {
         pR.recv(rs1, '3003010101');
         pR.recv(rs1, Buffer.from(turnFrame).toString('hex'));
         await new Promise((r) => setTimeout(r, 20));
-        const rMesh = (pR.win.LM as { voice: { _room: { mesh: { mode: string; membershipConfirmed: boolean; capture: { track: unknown } } } } }).voice._room.mesh;
+        const rMesh = (pR.win['LM'] as { voice: { _room: { mesh: { mode: string; membershipConfirmed: boolean; capture: { track: unknown } } } } }).voice._room.mesh;
         const spokeAfterAvailRace = rMesh.mode === 'speak' && !rMesh.membershipConfirmed && !!rMesh.capture.track;
         /* In-flight 'listen' roster before 'speak' confirmation must NOT cancel active capture */
         const mkRosHex = (rev: number, mode: string) => {
@@ -9569,10 +9569,10 @@ pending.push((async () => {
                 tagName: tag.toUpperCase(), id: '', className: '', textContent: '', value: '', checked: false,
                 style: {}, children: [], attrs: new Map<string, string>(),
                 autoplay: false, hidden: false, muted: false, volume: 1, srcObject: null,
-                setAttribute(k: string, v: string) { (this.attrs as Map<string, string>).set(k, v); },
-                getAttribute(k: string) { return (this.attrs as Map<string, string>).get(k) ?? null; },
-                append(...nodes: unknown[]) { (this.children as unknown[]).push(...nodes); },
-                appendChild(n: unknown) { (this.children as unknown[]).push(n); return n; },
+                setAttribute(k: string, v: string) { (this['attrs'] as Map<string, string>).set(k, v); },
+                getAttribute(k: string) { return (this['attrs'] as Map<string, string>).get(k) ?? null; },
+                append(...nodes: unknown[]) { (this['children'] as unknown[]).push(...nodes); },
+                appendChild(n: unknown) { (this['children'] as unknown[]).push(n); return n; },
                 pause() {}, remove() {}, play: async () => {}, addEventListener() {}
             };
             mEls.push(el); return el;
@@ -9583,10 +9583,10 @@ pending.push((async () => {
             has(n: string) { return !!(hookListeners[n] && hookListeners[n]!.length); },
             emit(n: string, d: unknown) { (hookListeners[n] || []).forEach((fn) => fn(d)); }
         };
-        const mSpk = mkM('button'); mSpk.id = 'VoiceSpeakerBtn';
-        const mSpkI = mkM('i'); mSpkI.id = 'VoiceSpeakerIcon';
-        const mMic = mkM('button'); mMic.id = 'VoiceBtn';
-        const mMicI = mkM('i'); mMicI.id = 'VoiceMicIcon';
+        const mSpk = mkM('button'); mSpk['id'] = 'VoiceSpeakerBtn';
+        const mSpkI = mkM('i'); mSpkI['id'] = 'VoiceSpeakerIcon';
+        const mMic = mkM('button'); mMic['id'] = 'VoiceBtn';
+        const mMicI = mkM('i'); mMicI['id'] = 'VoiceMicIcon';
         const pM = page(false);
         const appChat = (new Function(
             'window', 'textLanguage', 'toastr',
@@ -9626,9 +9626,9 @@ pending.push((async () => {
             navigator: { permissions: { query: async () => ({ state: 'granted' }) }, mediaDevices: { async getUserMedia() { return { getTracks: () => [], getAudioTracks: () => [] }; } } },
             addEventListener() {}
         });
-        Object.assign(pM.win.document as Record<string, unknown>, {
+        Object.assign(pM.win['document'] as Record<string, unknown>, {
             readyState: 'complete', hidden: false, body: mkM('body'), head: mkM('head'),
-            getElementById: (id: string) => id === 'clantag' ? { value: 'CLAN' } : mEls.find((e) => e.id === id) || null,
+            getElementById: (id: string) => id === 'clantag' ? { value: 'CLAN' } : mEls.find((e) => e['id'] === id) || null,
             createElement: mkM, addEventListener() {}
         });
         const ms0 = pM.made[0]!; pM.open(ms0); ms0.readyState = 3; ms0.onclose && ms0.onclose();
@@ -9641,12 +9641,12 @@ pending.push((async () => {
         const rosM = new Uint8Array(2 + payM.length); rosM[0] = 48; rosM[1] = 2; rosM.set(payM, 2);
         pM.recv(ms1, Buffer.from(rosM).toString('hex'));
         await new Promise((r) => setTimeout(r, 15));
-        const mMesh = (pM.win.LM as { voice: { _room: { mesh: { peers: Map<string, { audio: { muted: boolean } }> } } } }).voice._room.mesh;
+        const mMesh = (pM.win['LM'] as { voice: { _room: { mesh: { peers: Map<string, { audio: { muted: boolean } }> } } } }).voice._room.mesh;
         const peerAudio = mMesh.peers.get('p_b')!.audio;
         const initiallyUnmuted = peerAudio.muted === false;
-        (appChat.muteChatUser as (id: number) => void)(55);
+        (appChat['muteChatUser'] as (id: number) => void)(55);
         const mutedImmediately = peerAudio.muted === true;
-        (appChat.unmuteChatUser as (id: number) => void)(55);
+        (appChat['unmuteChatUser'] as (id: number) => void)(55);
         const unmutedImmediately = peerAudio.muted === false;
         (pM.relay as unknown as { close(): void }).close();
         check('#192 / #194: muteChatUser / unmuteChatUser immediately syncs active voice peer audio.muted via chatMuteChanged hook',
@@ -9663,20 +9663,20 @@ pending.push((async () => {
                 tagName: tag.toUpperCase(), id: '', className: '', textContent: '', value: '', checked: false,
                 style: {}, children: [], attrs: new Map<string, string>(),
                 autoplay: false, hidden: false, muted: false, volume: 1, srcObject: null,
-                setAttribute(k: string, v: string) { (this.attrs as Map<string, string>).set(k, v); },
-                getAttribute(k: string) { return (this.attrs as Map<string, string>).get(k) ?? null; },
-                append(...nodes: unknown[]) { (this.children as unknown[]).push(...nodes); },
-                appendChild(n: unknown) { (this.children as unknown[]).push(n); return n; },
+                setAttribute(k: string, v: string) { (this['attrs'] as Map<string, string>).set(k, v); },
+                getAttribute(k: string) { return (this['attrs'] as Map<string, string>).get(k) ?? null; },
+                append(...nodes: unknown[]) { (this['children'] as unknown[]).push(...nodes); },
+                appendChild(n: unknown) { (this['children'] as unknown[]).push(n); return n; },
                 pause() {}, remove() {}, play: async () => {}, addEventListener(kind: string, fn: (ev: unknown) => void) {
                     if (kind === 'click') sClicks.set(this, () => fn({ preventDefault() {}, stopPropagation() {} }));
                 }
             };
             sEls.push(el); return el;
         };
-        const sMic = mkS('button'); sMic.id = 'VoiceBtn';
-        const sMicI = mkS('i'); sMicI.id = 'VoiceMicIcon';
-        const sSpk = mkS('button'); sSpk.id = 'VoiceSpeakerBtn';
-        const sSpkI = mkS('i'); sSpkI.id = 'VoiceSpeakerIcon';
+        const sMic = mkS('button'); sMic['id'] = 'VoiceBtn';
+        const sMicI = mkS('i'); sMicI['id'] = 'VoiceMicIcon';
+        const sSpk = mkS('button'); sSpk['id'] = 'VoiceSpeakerBtn';
+        const sSpkI = mkS('i'); sSpkI['id'] = 'VoiceSpeakerIcon';
         const sPrefs = { voiceMicrophone: false, voiceSpeaker: true };
         let confirmCalls = 0;
         const pS = page(false);
@@ -9711,9 +9711,9 @@ pending.push((async () => {
             },
             addEventListener() {}
         });
-        Object.assign(pS.win.document as Record<string, unknown>, {
+        Object.assign(pS.win['document'] as Record<string, unknown>, {
             readyState: 'complete', hidden: false, body: mkS('body'), head: mkS('head'),
-            getElementById: (id: string) => id === 'clantag' ? { value: 'CLAN1' } : sEls.find((e) => e.id === id) || null,
+            getElementById: (id: string) => id === 'clantag' ? { value: 'CLAN1' } : sEls.find((e) => e['id'] === id) || null,
             createElement: mkS, addEventListener() {}
         });
         const ss0 = pS.made[0]!; pS.open(ss0); ss0.readyState = 3; ss0.onclose && ss0.onclose();
@@ -9739,7 +9739,7 @@ pending.push((async () => {
         };
         pS.recv(ss1, mkRosS('v_old', 1, 'active', 's1'));
         await new Promise((r) => setTimeout(r, 10));
-        const sMesh = (pS.win.LM as { voice: { _room: { mesh: { mode: string; membershipConfirmed: boolean; roster: { epoch: string } | null; capture: { track: unknown } } } } }).voice._room.mesh;
+        const sMesh = (pS.win['LM'] as { voice: { _room: { mesh: { mode: string; membershipConfirmed: boolean; roster: { epoch: string } | null; capture: { track: unknown } } } } }).voice._room.mesh;
         const spokeBeforeSwitch = sMesh.mode === 'speak' && sMesh.membershipConfirmed && confirmCalls === 1 && sPrefs.voiceMicrophone;
         /* Switch room (op 9) -> triggers onTransportReset('room') + onRoomReady() */
         const u9s2 = mk9(['srv', 'CLAN2', 'EU', 'ffa', '']);
@@ -9783,7 +9783,7 @@ pending.push((async () => {
             mode: string; membershipConfirmed: boolean; roster: { revision: number } | null;
             listen(): void; leave(): void; applyRoster(r: unknown): void;
         };
-        const RoomApi = (pS.win.LM as { voice: { _room: { LegendVoiceMesh: new (o: unknown) => TestMesh } } }).voice._room;
+        const RoomApi = (pS.win['LM'] as { voice: { _room: { LegendVoiceMesh: new (o: unknown) => TestMesh } } }).voice._room;
         const sentModes: string[] = [];
         let offDelivers = false;
         const tm = new RoomApi.LegendVoiceMesh({
@@ -9825,7 +9825,7 @@ pending.push((async () => {
             setPeerMuted(id: string, m: boolean): void; setDeafened(d: boolean): void; syncBlockedPeers(): void; syncSpeaking(): void;
         };
         type SpkState = { speaking: boolean };
-        const SpkApi = (pS.win.LM as { voice: { _room: {
+        const SpkApi = (pS.win['LM'] as { voice: { _room: {
             LegendVoiceMesh: new (o: unknown) => SpkMesh; newSpeakState(): SpkState;
             readInboundLevel(s: SpkStats, st: SpkState): number | null;
         } } }).voice._room;
@@ -9976,20 +9976,20 @@ pending.push((async () => {
                 tagName: tag.toUpperCase(), id: '', className: '', textContent: '', value: '', checked: false,
                 style: {}, children: [], attrs: new Map<string, string>(),
                 autoplay: false, hidden: false, muted: false, volume: 1, srcObject: null,
-                setAttribute(k: string, v: string) { (this.attrs as Map<string, string>).set(k, v); },
-                getAttribute(k: string) { return (this.attrs as Map<string, string>).get(k) ?? null; },
-                append(...nodes: unknown[]) { (this.children as unknown[]).push(...nodes); },
-                appendChild(n: unknown) { (this.children as unknown[]).push(n); return n; },
+                setAttribute(k: string, v: string) { (this['attrs'] as Map<string, string>).set(k, v); },
+                getAttribute(k: string) { return (this['attrs'] as Map<string, string>).get(k) ?? null; },
+                append(...nodes: unknown[]) { (this['children'] as unknown[]).push(...nodes); },
+                appendChild(n: unknown) { (this['children'] as unknown[]).push(n); return n; },
                 pause() {}, remove() {}, play: async () => {}, addEventListener(kind: string, fn: (ev: unknown) => void) {
                     if (kind === 'click') nClicks.set(this, () => fn({ preventDefault() {}, stopPropagation() {} }));
                 }
             };
             nEls.push(el); return el;
         };
-        const nMic = mkN('button'); nMic.id = 'VoiceBtn';
-        const nMicI = mkN('i'); nMicI.id = 'VoiceMicIcon';
-        const nSpk = mkN('button'); nSpk.id = 'VoiceSpeakerBtn';
-        const nSpkI = mkN('i'); nSpkI.id = 'VoiceSpeakerIcon';
+        const nMic = mkN('button'); nMic['id'] = 'VoiceBtn';
+        const nMicI = mkN('i'); nMicI['id'] = 'VoiceMicIcon';
+        const nSpk = mkN('button'); nSpk['id'] = 'VoiceSpeakerBtn';
+        const nSpkI = mkN('i'); nSpkI['id'] = 'VoiceSpeakerIcon';
         const nPrefs = { voiceMicrophone: true, voiceSpeaker: true };
         const store = new Map<string, string>();
         const docL: Record<string, Array<() => void>> = {};
@@ -10031,9 +10031,9 @@ pending.push((async () => {
             },
             addEventListener() {}
         });
-        Object.assign(pN.win.document as Record<string, unknown>, {
+        Object.assign(pN.win['document'] as Record<string, unknown>, {
             readyState: 'complete', hidden: false, body: mkN('body'), head: mkN('head'),
-            getElementById: (id: string) => id === 'clantag' ? { value: '' } : nEls.find((e) => e.id === id) || null,
+            getElementById: (id: string) => id === 'clantag' ? { value: '' } : nEls.find((e) => e['id'] === id) || null,
             createElement: mkN,
             addEventListener(ev: string, fn: () => void) { (docL[ev] ||= []).push(fn); }
         });
@@ -10056,7 +10056,7 @@ pending.push((async () => {
             peers: Map<string, unknown>; listen(): void; leave(): void; applyRoster(r: unknown): void; receive(s: unknown): void;
         };
         vm.runInContext(rd('LMexpress/modules/voice/voice-room.js'), pN.win);
-        const NV = (pN.win.LM as { voice: { onTransportReset(k?: 'transport' | 'room'): void; onRoomReady(): void;
+        const NV = (pN.win['LM'] as { voice: { onTransportReset(k?: 'transport' | 'room'): void; onRoomReady(): void;
             _room: { mesh: NMesh; LegendVoiceMesh: new (o: unknown) => NMesh } } }).voice;
         const nMesh = NV._room.mesh;
         await tick();
@@ -10064,7 +10064,7 @@ pending.push((async () => {
         /* VR-N04: a remembered ON with granted permission asks for server TURN and keeps the preference
          * while waiting; a TURN timeout keeps it too (no capture); the next restore resumes on the reply. */
         const waitingKept = nPrefs.voiceMicrophone && turnReqs() === 1 && gum === 0 && nMesh.mode === 'off' &&
-            (nMic.attrs as Map<string, string>).get('aria-busy') === 'true';
+            (nMic['attrs'] as Map<string, string>).get('aria-busy') === 'true';
         pN.fire(1500);
         const timeoutKept = nPrefs.voiceMicrophone && gum === 0 && pN.toasts.indexOf('lmx.vr.publicNeedsTurn') !== -1;
         NV.onTransportReset('room');
@@ -10091,7 +10091,7 @@ pending.push((async () => {
         const owner = lease0.slice(0, lease0.indexOf(':'));
         const longLease = !!owner && Number(lease0.slice(lease0.indexOf(':') + 1)) - Date.now() > 170000;
         store.set('lmVoiceMicLease', 'otherTab:1');
-        (docL.visibilitychange || []).forEach((fn) => fn());
+        (docL['visibilitychange'] || []).forEach((fn) => fn());
         const refreshed = leaseOf().indexOf(owner + ':') === 0;
         nClicks.get(nMic)!();
         const released = leaseOf() === '' && !nPrefs.voiceMicrophone;
@@ -10275,18 +10275,18 @@ pending.push((async () => {
             'lmWaveSenderIndex', 'readWavePing', 'sendTeamWave', 'sendTeamPing', 'sendWavePing', 'lmWaveRoute', 'lmMarkerPoint'
         ];
         const mkApp = (win: Record<string, unknown>, extra: Record<string, unknown>) => {
-            const winArg = Object.assign(win, extra.winFields || {});
+            const winArg = Object.assign(win, extra['winFields'] || {});
             const inst = Object.assign((new Function(
                 'window', 'LM', 'ogario', 'ogarcopythelb', 'defaultSettings', 'LMPractice', 'lmSessionType', 'lmT',
                 'SpecialEffectPlayers', 'animatedskins', 'animateCustomSkin', 'proLicenceUID', 'clanTagLc', 'tempAnimatedCoolArray',
                 'master', 'lmSetGameMode', '$', 'application',
                 'return ({' + spfxSyms.map((n) => ppv7Ast.symbol('application/' + n)).join(',\n') + '});'
             ) as (...a: unknown[]) => Record<string, unknown>)(
-                winArg, extra.lm, extra.ogario, extra.ogar, { splitRangeColor: '#00cc88' }, { on: false },
-                extra.sessFn, (k: string) => k, extra.SpecialEffectPlayers, extra.animatedskins, extra.animateCustomSkin,
-                extra.proLicenceUID, extra.clanTagLc, extra.tempAnimatedCoolArray,
-                { setRegionCopies() { } }, { copy() { } }, () => ({ val: () => 'EU-London' }), extra.appRef || {}
-            ), extra.appFields || {}) as unknown as {
+                winArg, extra['lm'], extra['ogario'], extra['ogar'], { splitRangeColor: '#00cc88' }, { on: false },
+                extra['sessFn'], (k: string) => k, extra['SpecialEffectPlayers'], extra['animatedskins'], extra['animateCustomSkin'],
+                extra['proLicenceUID'], extra['clanTagLc'], extra['tempAnimatedCoolArray'],
+                { setRegionCopies() { } }, { copy() { } }, () => ({ val: () => 'EU-London' }), extra['appRef'] || {}
+            ), extra['appFields'] || {}) as unknown as {
                 socket: unknown;
                 lastSentNick: string;
                 serverIP: string;
@@ -10307,7 +10307,7 @@ pending.push((async () => {
                 handleMessage(ev: unknown): void;
                 _lmCanUseSpecialEffect(id: string): boolean;
             };
-            if (extra.appRef && typeof extra.appRef === 'object') Object.assign(extra.appRef, inst);
+            if (extra['appRef'] && typeof extra['appRef'] === 'object') Object.assign(extra['appRef'], inst);
             return inst;
         };
 
@@ -10581,17 +10581,17 @@ pending.push((async () => {
         let handlerErrs15 = 0;
         let sess15 = 'live';
         const mkApp = (win: Record<string, unknown>, extra: Record<string, unknown>) => {
-            const winArg = Object.assign(win, extra.winFields || {});
+            const winArg = Object.assign(win, extra['winFields'] || {});
             const inst = Object.assign((new Function(
                 'window', 'LM', 'ogario', 'ogarcopythelb', 'defaultSettings', 'LMPractice', 'lmSessionType', 'lmT',
                 'SpecialEffectPlayers', 'animatedskins', 'animateCustomSkin', 'proLicenceUID', 'clanTagLc', 'tempAnimatedCoolArray',
                 'master', 'lmSetGameMode', '$', 'application',
                 'return ({' + spfxSyms.map((n) => ppv7Ast.symbol('application/' + n)).join(',\n') + '});'
             ) as (...a: unknown[]) => Record<string, unknown>)(
-                winArg, extra.lm, extra.ogario, extra.ogar, { splitRangeColor: '#00cc88' }, { on: false },
-                () => sess15, (k: string) => k, extra.SpecialEffectPlayers, {}, () => { },
-                null, '', [], { setRegionCopies() { } }, { copy() { } }, () => ({ val: () => 'EU-London' }), extra.appRef || {}
-            ), extra.appFields || {}) as unknown as {
+                winArg, extra['lm'], extra['ogario'], extra['ogar'], { splitRangeColor: '#00cc88' }, { on: false },
+                () => sess15, (k: string) => k, extra['SpecialEffectPlayers'], {}, () => { },
+                null, '', [], { setRegionCopies() { } }, { copy() { } }, () => ({ val: () => 'EU-London' }), extra['appRef'] || {}
+            ), extra['appFields'] || {}) as unknown as {
                 teamPlayers: Array<{ id: number; nick?: string; color?: string }>;
                 _lmLocalSpfx?: string;
                 _lmRemoteEffects?: Record<number, { pid: number; deltaPid: number; verifiedDeltaPid?: number; extrasOnly?: boolean; agileFull?: boolean; nick: string; effect: string }>;
@@ -10600,7 +10600,7 @@ pending.push((async () => {
                 readSpecialEffect(v: DataView, m?: unknown): void;
                 handleMessage(ev: unknown): void;
             };
-            if (extra.appRef && typeof extra.appRef === 'object') Object.assign(extra.appRef, inst);
+            if (extra['appRef'] && typeof extra['appRef'] === 'object') Object.assign(extra['appRef'], inst);
             return inst;
         };
 
@@ -10701,7 +10701,7 @@ pending.push((async () => {
             lmSetReplayPaused() { },
             RecordedProtocol: {}, legendmod: {}
         };
-        rrWin.window = rrWin;
+        rrWin['window'] = rrWin;
         const rrFns = new Function('window', 'lmSetReplayPaused',
             rrAst.symbol('lmReplayStudioApi') + '\n' + rrAst.symbol('_lmEvReplay') + '\n' + rrAst.symbol('lmReplayLeave') + '\nreturn { _lmEvReplay: _lmEvReplay, lmReplayLeave: lmReplayLeave };'
         )(rrWin, () => { }) as { _lmEvReplay(on: boolean, reason?: string): void; lmReplayLeave(lm: unknown): void };
@@ -10996,7 +10996,7 @@ pending.push((async () => {
         const capped = md._lmMd!.strokes.length === 12 && md._lmMd!.strokes[0]!.pts[0] === 2;
         const alphas: number[] = [];
         const ctx = new Proxy({} as Record<string, unknown>, {
-            get(t, k: string | symbol): unknown { if (typeof k === 'string' && k in t) return t[k]; return k === 'stroke' ? () => alphas.push(Number(t.globalAlpha)) : (): void => { }; },
+            get(t, k: string | symbol): unknown { if (typeof k === 'string' && k in t) return t[k]; return k === 'stroke' ? () => alphas.push(Number(t['globalAlpha'])) : (): void => { }; },
             set(t, k: string | symbol, v: unknown): boolean { if (typeof k === 'string') t[k] = v; return true; }
         });
         const f = md._lmMdFrame()!;
@@ -11092,7 +11092,7 @@ pending.push((async () => {
                 lmSessionType: () => 'live',
                 lmPpv7Codec: { read16() { return null; } }
             };
-            tm.window = tm; tm.self = tm;
+            tm['window'] = tm; tm['self'] = tm;
             const ctx = vm.createContext(tm);
             vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/standby-server.js'), 'utf8'), ctx);
             const relay = vm.runInContext('new window.WebSocket("wss://chat.delt.io/ws")', ctx) as {
@@ -11353,7 +11353,7 @@ pending.push((async () => {
                 flushSkinsMap() { },
                 flushChatData() { },
                 cancelTargeting() { },
-                addChatUser(id: number, n: string) { (app.chatUsers as Record<number, string>)[id] = n; },
+                addChatUser(id: number, n: string) { (app['chatUsers'] as Record<number, string>)[id] = n; },
                 isChatUserMuted: () => false,
                 cacheCustomSkin() { },
                 clearOwnCustomSkin() { },
@@ -11366,7 +11366,7 @@ pending.push((async () => {
                 _lmTop5SectorHtml: () => '',
                 _lmTop5Write: (html: string, mass: number, count: number) => { top5Writes.push({ html, mass, count }); },
                 lmTeamWorldOut: (view: DataView) => {
-                    const lmObj = win.legendmod as { viewXTrue: number; viewYTrue: number; playerMass: number };
+                    const lmObj = win['legendmod'] as { viewXTrue: number; viewYTrue: number; playerMass: number };
                     view.setInt32(5, lmObj.viewXTrue, true);
                     view.setInt32(9, lmObj.viewYTrue, true);
                     return { x: lmObj.viewXTrue, y: lmObj.viewYTrue, mass: lmObj.playerMass };
@@ -11435,7 +11435,7 @@ pending.push((async () => {
                 clearTimeout: (id: number) => { const t = timers[id - 1]; if (t) t.done = true; },
                 setInterval: () => 0, clearInterval() { }
             };
-            win.window = win; win.self = win;
+            win['window'] = win; win['self'] = win;
             const ctx = vm.createContext(win);
             vm.runInContext('var application = window.application, ogario = window.ogario, legendmod = window.legendmod, LM = window.LM, ogarcopythelb = window.ogarcopythelb, defaultmapsettings = window.defaultmapsettings, defaultSettings = window.defaultSettings, lmPpv7Codec;\n' +
                 ppv7CodecJs + '\nwindow.lmPpv7Codec = lmPpv7Codec;\n' + standbyJs + '\n' + partyStateJs + '\n' + ppv7Js + '\n' + lifeJs + '\n' + hudJs, ctx);
@@ -11568,7 +11568,7 @@ pending.push((async () => {
         _lmHostOnly: () => '', _lmAddrParts: HOST._lmAddrParts, _lmAddrHostIs: HOST._lmAddrHostIs
     };
     const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (typeof k === 'string' && k in t ? t[k] : stub) });
-    win.lmProtocolAdapters = undefined;
+    win['lmProtocolAdapters'] = undefined;
     installAdapters(scope);
     const parts = [srcAst.members('LM/onError'), srcAst.members('LM/onClose', 'replayfunctions'), srcAst.members('LM/_lmNetDiagEnd'), srcAst.members('LM/_lmClearServerCounts')];
     interface CarryLm { play: boolean; _reconnTimer: unknown; _reconnAttempts: number; _reconnStartTime: number; onClose(t: { code: number; wasClean: boolean }): void; onError(t: unknown): void }
@@ -11579,7 +11579,7 @@ pending.push((async () => {
         _lmMbCarryFor() { return carry; }, _lmFlushConnection(c: string) { log.push('carry:' + c); }, flushCellsData() { log.push('flush'); },
         _lmMbMainLost() { log.push('lost'); return unitLives; }
     }) as unknown as CarryLm;
-    win.legendmod = lm;
+    win['legendmod'] = lm;
     const run = (c: string, lives: boolean): string => {
         carry = c; unitLives = lives; log.length = 0; shown.length = 0; timers.length = 0;
         Object.assign(lm, { play: true, _reconnTimer: null, _reconnAttempts: 0, _reconnStartTime: 0 });
@@ -11620,7 +11620,7 @@ pending.push((async () => {
             play: alive, closeConnection() { log.push('close'); }, _lmFlushConnection(cc: string) { log.push('carry:' + cc); }, flushCellsData() { log.push('flush'); },
             _lmMbMainLost(this: LifeLm) { log.push('lost:' + this.play); return true; }
         }) as unknown as LifeLm;
-        w.legendmod = o;
+        w['legendmod'] = o;
         log.length = 0; o._lmConnResetLink(7, c);
         return log.join() + ' ' + o.play;
     };
@@ -11634,11 +11634,11 @@ pending.push((async () => {
     const oriRun = (c: string, vnr: number): string => {
         const calls: string[] = [];
         const lmo: Record<string, unknown> = { vnr };
-        const w: Record<string, unknown> = { legendmod: lmo, application: { _applyAbsoluteVnr(v: number) { calls.push('abs:' + v + '@' + lmo.vnr); lmo.vnr = v; return true; } } };
+        const w: Record<string, unknown> = { legendmod: lmo, application: { _applyAbsoluteVnr(v: number) { calls.push('abs:' + v + '@' + lmo['vnr']); lmo['vnr'] = v; return true; } } };
         const o = (new Function('window', 'console', 'return ({' + srcAst.members('LM/_lmConnResetOrientation') + '});') as
             (w: unknown, c: unknown) => { _lmConnResetOrientation(c: string): void })(w, { error() { calls.push('err'); } });
         o._lmConnResetOrientation(c);
-        return calls.join() + ' vnr ' + lmo.vnr;
+        return calls.join() + ' vnr ' + lmo['vnr'];
     };
     const oriKeep = oriRun('keep', 2), oriKeep0 = oriRun('keep', 0), oriMove = oriRun('move', 3), oriPlain = oriRun('', 1);
     check('#137 gap 1 _lmConnResetOrientation: kept units with vnr 2 turn through application._applyAbsoluteVnr(0) (cells, pellets, held boxes); vnr 0, move or no units: the bare reset',
@@ -11669,9 +11669,9 @@ pending.push((async () => {
     let threw = 0;
     for (let i = 0; i < 3; i++) { try { R.drawSpawnEffect(ctx); } catch { threw++; } clock += 16; }
     const fx = R._spawnEffect;
-    const rebased = fx.active === true && fx.startTime === 100000 - 60000;
+    const rebased = fx['active'] === true && fx['startTime'] === 100000 - 60000;
     clock += 1400; try { R.drawSpawnEffect(ctx); } catch { threw++; }
-    const ended = fx.active === false;
+    const ended = fx['active'] === false;
     R.startSpawnBurst(10, 20); throwAll = true; let leaked = false;
     try { R.drawSpawnEffect(ctx); } catch { leaked = depth !== 0; }
     check('drawSpawnEffect: a clock set back during the spawn burst restarts it from then (no negative radius, no throw, ended 1.4 s later); a throwing paint restores its save',
@@ -11699,7 +11699,7 @@ pending.push((async () => {
         LMDyingLight: {
             isEnabled: () => dlEnabled,
             effect: (k: string) => k === 'spawn' ? dlSpawnFx : true,
-            spawnStyle: () => (dlEnabled && dlSpawnFx && !prefReduced && !ms.reducedMotion) ? { numRays: 16, glow: true } : null
+            spawnStyle: () => (dlEnabled && dlSpawnFx && !prefReduced && !ms['reducedMotion']) ? { numRays: 16, glow: true } : null
         },
         legendmod: lm,
         LM: lm,
@@ -11709,11 +11709,11 @@ pending.push((async () => {
         _lmReplayQuiet: false,
         _elDeathVisual: { active: true }
     };
-    gCtx.window = gCtx;
+    gCtx['window'] = gCtx;
     vm.createContext(gCtx);
     vm.runInContext(rd('LMexpress/engine/core/render/render-el-map.js'), gCtx);
 
-    const dr = gCtx.drawRender as {
+    const dr = gCtx['drawRender'] as {
         _spawnEffects: {
             spawn(p: { slot: number; source: number; slotEpoch: number; socketGeneration: number; life: number; x: number; y: number; color: string }, enabled: boolean, now?: number): boolean;
             hasActive(now?: number): boolean;
@@ -11728,7 +11728,7 @@ pending.push((async () => {
 
     /* 1. Dying Light enabled must NOT override player cell colour and must NOT cancel when toggled off */
     dlEnabled = true;
-    ms.reducedMotion = false;
+    ms['reducedMotion'] = false;
     dr.triggerSpawnEffect(120, -240, '#22dd88', { slot: 1, source: 0, slotEpoch: 0, socketGeneration: 1, life: 1 });
     dr.triggerSpawnEffect(340, 560, '#ff44aa', { slot: 2, source: 2, slotEpoch: 1, socketGeneration: 1, life: 1 });
     dlEnabled = false;
@@ -11758,23 +11758,23 @@ pending.push((async () => {
     /* 3. spawnWaveEffect=false suppresses burst even with Dying Light on, but still cleans EL death visual */
     dr._spawnEffects.reset();
     dlEnabled = true; dlSpawnFx = true;
-    ms.spawnWaveEffect = false;
-    lm.serverType = 'expandingland';
-    gCtx._elDeathVisual = { active: true };
+    ms['spawnWaveEffect'] = false;
+    lm['serverType'] = 'expandingland';
+    gCtx['_elDeathVisual'] = { active: true };
     dr.triggerSpawnEffect(50, 60, '#00ccff', { slot: 1, source: 0, slotEpoch: 0, socketGeneration: 1, life: 2 });
-    const elCleaned = gCtx._elDeathVisual === null && dr._spawnEffects.getEffects().length === 0;
+    const elCleaned = gCtx['_elDeathVisual'] === null && dr._spawnEffects.getEffects().length === 0;
 
     /* 4. Reduced motion, Practice, and Replay suppress at the single entrypoint */
-    ms.spawnWaveEffect = true;
+    ms['spawnWaveEffect'] = true;
     prefReduced = true;
     const rmBlocked = !dr._lmSpawnFxEnabled(false);
     prefReduced = false;
-    (gCtx.LMPractice as { on: boolean }).on = true;
+    (gCtx['LMPractice'] as { on: boolean }).on = true;
     const pracBlocked = !dr._lmSpawnFxEnabled(false);
-    (gCtx.LMPractice as { on: boolean }).on = false;
-    gCtx._lmEvReplayOn = true;
+    (gCtx['LMPractice'] as { on: boolean }).on = false;
+    gCtx['_lmEvReplayOn'] = true;
     const repBlocked = !dr._lmSpawnFxEnabled(false);
-    gCtx._lmEvReplayOn = false;
+    gCtx['_lmEvReplayOn'] = false;
 
     /* 5. Bounded capacity (48) on rapid respawns */
     dr._spawnEffects.reset();
@@ -11829,7 +11829,7 @@ pending.push((async () => {
     let threw = '';
     try { R._lmFrameOverCells(ctx, null); } catch (e) { threw = String(e); }
     check('_lmFrameOverCells: a death particle born after now (clock set back) ends like an expired one; the live one is drawn',
-        !threw && parts.length === 1 && parts[0].color === '#00ff00' && drawn.join() === '#00ff00', JSON.stringify({ threw, left: parts.map((p) => p.color), drawn }));
+        !threw && parts.length === 1 && parts[0]['color'] === '#00ff00' && drawn.join() === '#00ff00', JSON.stringify({ threw, left: parts.map((p) => p['color']), drawn }));
 })();
 
 /* the Expanding Land join entrance (render/render-frame-layers.js _lmFrameEntrance, the real code): a start
@@ -11902,8 +11902,8 @@ pending.push((async () => {
     let threw = '';
     try { R.drawWaves(); } catch (e) { threw = String(e); }
     check('drawWaves: a wave started after now (clock set back) is dropped (a team wave counted expired); the running one is drawn and kept',
-        !threw && waves.length === 1 && waves[0].color === '#00ff00' && arcs.join() === '2,2' && stats.expired === 1 && stats.rendered === 0,
-        JSON.stringify({ threw, left: waves.map((w) => w.color), arcs, stats }));
+        !threw && waves.length === 1 && waves[0]['color'] === '#00ff00' && arcs.join() === '2,2' && stats.expired === 1 && stats.rendered === 0,
+        JSON.stringify({ threw, left: waves.map((w) => w['color']), arcs, stats }));
 })();
 
 /* the Game Over match card (ui/match-results.js _lmRenderMatchCard, the real code): Share and the camera button
@@ -11983,12 +11983,12 @@ pending.push((async () => {
         lmT: (k: string, a?: string[]) => k + (a ? ':' + a.join(',') : ''),
         LM: { ui: { toast: (kind: string, t: string) => { toasts.push(kind + ' ' + t); } } }
     });
-    ctx.window = ctx;
-    ctx.lmWinGet = (n: string): unknown => ctx[n];
-    ctx.lmWinSet = (n: string, v: unknown): void => { ctx[n] = v; };
+    ctx['window'] = ctx;
+    ctx['lmWinGet'] = (n: string): unknown => ctx[n];
+    ctx['lmWinSet'] = (n: string, v: unknown): void => { ctx[n] = v; };
     vm.createContext(ctx);
     vm.runInContext(rd('LMexpress/modules/ui/leaderboard-skins.js'), ctx);
-    const report = (ctx.LM as { ui: { fakeSkinReport(n: unknown): unknown; skinBtnsPut(): void } }).ui;
+    const report = (ctx['LM'] as { ui: { fakeSkinReport(n: unknown): unknown; skinBtnsPut(): void } }).ui;
     report.skinBtnsPut();
     const btn = placed.find((b) => b.id === 'LeaderboardIconFake1');
     const noInline = placed.length === 2 && placed.every((b) => !/onclick/i.test(b.html) && typeof b.click === 'function');
@@ -11998,8 +11998,8 @@ pending.push((async () => {
     const first = ops20[0], last = ops20[ops20.length - 1];
     const sentOk = ops20.length === 2 && !!first && first.nick === 'Fake ★' && /iconfake1\.png$/.test(String(first.skin)) &&
         !!last && last.nick === 'Me' && last.skin === 'https://skin.example/me.png';
-    const restored = oc.nick === 'Me' && oc.skinURL === 'https://skin.example/me.png' && og.play === false && og.playerColor === '#ff0000' &&
-        oc.nickBefore === null && oc.skinURLBefore === null;
+    const restored = oc['nick'] === 'Me' && oc['skinURL'] === 'https://skin.example/me.png' && og.play === false && og.playerColor === '#ff0000' &&
+        oc['nickBefore'] === null && oc['skinURLBefore'] === null;
     const toldOk = toasts.length === 1 && toasts[0] === 'success lmx.ex.fakeReportSent:Fake ★';
     /* nothing sent, a warning why */
     const quiet = (fn: () => unknown, want: string, key: string): boolean => {
@@ -12014,7 +12014,7 @@ pending.push((async () => {
     const offline = quiet(() => report.fakeSkinReport('Fake'), 'offline', 'lmx.ex.fakeReportOffline');
     app.socket!.readyState = 1; app.playerID = 0;
     const noId = quiet(() => report.fakeSkinReport('Fake'), 'offline', 'lmx.ex.fakeReportOffline');
-    app.playerID = 7; win.LMPractice = { on: true };
+    app.playerID = 7; win['LMPractice'] = { on: true };
     const practice = quiet(() => report.fakeSkinReport('Fake'), 'practice', 'lmx.ex.fakeReportPractice');
     check('Report as fake: the report button is a click listener reaching Leader11 (no inline onclick); on the team relay it sends the reported nick with the fake icon, then our own nick and skin again, restores the profile and shows "reported"; an empty nick, no relay, no relay ID or the practice arena send nothing and warn why',
         noInline && prevented && sentOk && restored && toldOk && empty && offline && noId && practice,
@@ -12061,7 +12061,7 @@ pending.push((async () => {
             const ctl = { focus: 1, session: 'live' };
             const me = () => {
                 const u = ctl.focus > 1 ? units.find((x) => x.slotId === ctl.focus) : null;
-                return u ? { x: u.playerX, y: u.playerY, mass: u.playerMass } : { x: LM.viewXTrue as number, y: LM.viewYTrue as number, mass: LM.playerMass as number };
+                return u ? { x: u.playerX, y: u.playerY, mass: u.playerMass } : { x: LM['viewXTrue'] as number, y: LM['viewYTrue'] as number, mass: LM['playerMass'] as number };
             };
             const app = Object.assign((new Function('window', 'LM', 'ogario', 'ogarcopythelb', 'lmMyPosition', 'lmSessionType', 'lmMbUnits', 'lmMbAlive', 'lmMbSlotOf', 'minimapCell', 'console',
                 'return ({' + body + '});') as (...a: unknown[]) => object)(win, LM, ogario, { nick: 'Owner' }, me, () => ctl.session,
@@ -12232,7 +12232,7 @@ pending.push((async () => {
         (new Function('prot', 'Date', fn + ';') as (p: unknown, d: unknown) => void)(prot, { now: () => 123456 });
         const mk = () => ({ teamPlayers: [{ id: 42, x: 0, y: 0, mass: 0, alive: false, updateTime: 0 }], checkPlayerID(this: { teamPlayers: Array<{ id: number }> }, id: number) { const i = this.teamPlayers.findIndex((p) => p.id === id); return i < 0 ? null : i; } });
         const a = mk(), b = mk();
-        const upd = prot.updateTeamPlayerPosition as (this: unknown, v: DataView) => void;
+        const upd = prot['updateTeamPlayerPosition'] as (this: unknown, v: DataView) => void;
         upd.call(a, new DataView(pkts[0]!));
         for (const x of pkts) upd.call(b, new DataView(x));
         libInfo = { a: a.teamPlayers, b: b.teamPlayers };
@@ -12280,17 +12280,17 @@ pending.push((async () => {
             console, setTimeout: () => 0, clearTimeout() { }, legendmod: LMc, application: {}, ogario: { play: false }, defaultmapsettings: settings, predictedGhostCells: ghosts,
             externalScriptMassBar: [], LM_THEME_COLOR: /^#[0-9a-f]{3,8}$/i, lmThemeEffective: () => ({}), lmGhostListExpired: () => false
         };
-        g.window = g;
+        g['window'] = g;
         const ctx = vm.createContext(g);
         vm.runInContext(sourcePaths.readMergeDescriptors(), ctx);
         vm.runInContext(tpCode, ctx);
         vm.runInContext(rd('LMexpress/engine/core/app/app-hud.js'), ctx, { filename: 'app-hud.js' });
         vm.runInContext(rd('LMexpress/engine/core/app/app-skin-lookup.js'), ctx, { filename: 'app-skin-lookup.js' });
         vm.runInContext(rd('LMexpress/engine/core/app/app-party-state.js'), ctx, { filename: 'app-party-state.js' });
-        g.LM = LMc; g._RE_CLAN_TAG = /\{[^}]*\}/g;
+        g['LM'] = LMc; g['_RE_CLAN_TAG'] = /\{[^}]*\}/g;
         const ppv7 = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
         vm.runInContext('application.updateTeamPlayers = ({' + ppv7.symbol('application/updateTeamPlayers') + '}).updateTeamPlayers;', ctx);
-        const app = g.application as HudApp;
+        const app = g['application'] as HudApp;
         Object.assign(app, {
             top5: [], teamPlayers: [], targetStatus: 0, targetID: 0, targeting: false,
             calculateMapSector: (x: number) => (x < 0 ? 'A1' : 'E5'),
@@ -12309,7 +12309,7 @@ pending.push((async () => {
     const mate = (): Row => ({ id: 7, nick: 'X', x: 100, y: 0, mass: 500, lbgpi: 0 });
     const sectors: string[] = [];
     for (const skins of [false, true]) {
-        settings.top5skins = skins;
+        settings['top5skins'] = skins;
         for (const list of [[-100, 100], [100, -100], [-100]]) {
             ghosts.length = 0;
             for (const x of list) ghosts.push({ nick: 'X', x, y: 0 });
@@ -12324,7 +12324,7 @@ pending.push((async () => {
      * physical ghost's sector to both teammate rows; both use their own relay coordinates instead */
     const twoMatesSectors: string[] = [];
     for (const skins of [false, true]) {
-        settings.top5skins = skins;
+        settings['top5skins'] = skins;
         ghosts.length = 0;
         ghosts.push({ nick: 'X', x: -100, y: 0 }); // single ghost at A1
         app.teamPlayers = [];
@@ -12340,8 +12340,8 @@ pending.push((async () => {
     check('#146 RA-13-03: one ghost cannot overwrite two distinct same-nick teammate sectors (both keep own E5)',
         twoMatesSectors.join(';') === '[E5],[E5];[E5],[E5]', twoMatesSectors.join(';'));
 
-    const map = g.lmTeamSkinMap as (top5: Row[], check?: null, blank?: null) => SkinMap;
-    const skinFor = g.lmTeamSkinFor as (team: SkinMap, nick: string, loose?: boolean) => string | null;
+    const map = g['lmTeamSkinMap'] as (top5: Row[], check?: null, blank?: null) => SkinMap;
+    const skinFor = g['lmTeamSkinFor'] as (team: SkinMap, nick: string, loose?: boolean) => string | null;
     const two = (a: string, b: string) => [{ ...mate(), skinURL: a }, { ...mate(), id: 8, skinURL: b }];
     const ab = map(two('https://s.example/a.png', 'https://s.example/b.png')), ba = map(two('https://s.example/b.png', 'https://s.example/a.png'));
     const shared = map(two('https://s.example/a.png', 'https://s.example/a.png'));
@@ -12365,38 +12365,38 @@ pending.push((async () => {
         customSkinsCache: { [skinA]: {}, [skinB]: {}, [relaySkin]: {}, [ownSkin]: {} },
         checkSkinURL: (u: string) => u, loadSkin() { }
     });
-    settings.customSkins = true; settings.vanillaSkins = true;
+    settings['customSkins'] = true; settings['vanillaSkins'] = true;
     const row = { ...mate(), skin: relaySkin, gameSkin: '%a', color: '#ff0000' };
     const get = (id: string | null, color = '#ff0000', own = false): string | null => lookup.customSkinKey('X', color, id, !id, own);
-    g._lmTeamSkins = map([{ ...row, gameSkin: '' }]);
+    g['_lmTeamSkins'] = map([{ ...row, gameSkin: '' }]);
     const generic = [get('%a'), get('%b'), get(null)];
-    g._lmTeamSkins = map([row]);
+    g['_lmTeamSkins'] = map([row]);
     const matched = [get('%a'), get('%b'), get('%a', '#00ff00'), get(ownSkin, '#ff0000', true)];
-    g._lmTeamSkins = map([{ ...row, skin: '', skinURL: relaySkin }]);
+    g['_lmTeamSkins'] = map([{ ...row, skin: '', skinURL: relaySkin }]);
     const derivedOnly = get('%a');
-    g._lmTeamSkins = map([row, { ...mate(), id: 8 }]);
+    g['_lmTeamSkins'] = map([row, { ...mate(), id: 8 }]);
     const ambiguous = get('%a');
-    g._lmTeamSkins = map([row]);
-    settings.customSkins = false;
+    g['_lmTeamSkins'] = map([row]);
+    settings['customSkins'] = false;
     const vanillaOnly = get('%a');
-    settings.customSkins = true;
+    settings['customSkins'] = true;
     check('RA-13-02: explicit game IDs win over generic aliases; only matching unambiguous relay evidence may override; own URL and name-only behavior stay',
         generic.join() === [skinA, skinB, relaySkin].join() && matched.join() === [relaySkin, skinB, skinA, ownSkin].join() && ambiguous === skinA && derivedOnly === skinA && vanillaOnly === skinA,
         JSON.stringify({ generic, matched, ambiguous, derivedOnly, vanillaOnly }));
-    lookup.top5 = [row]; g._lmTeamSkins = map(lookup.top5);
+    lookup.top5 = [row]; g['_lmTeamSkins'] = map(lookup.top5);
     const liveMap = lookup.customSkinsMap, liveCache = lookup.customSkinsCache;
     lookup.flushPartyData();
-    const relayReset = !g._lmTeamSkins && lookup.top5.length === 0 && lookup.customSkinsMap === liveMap && lookup.customSkinsCache === liveCache && get('%a') === skinA;
-    lookup.top5 = [row]; g._lmTeamSkins = map(lookup.top5);
+    const relayReset = !g['_lmTeamSkins'] && lookup.top5.length === 0 && lookup.customSkinsMap === liveMap && lookup.customSkinsCache === liveCache && get('%a') === skinA;
+    lookup.top5 = [row]; g['_lmTeamSkins'] = map(lookup.top5);
     lookup.flushSkinsMap();
     check('RA-13-02: relay roster reset invalidates derived aliases without dropping game bindings or image cache; skin-map reset invalidates derived aliases',
-        relayReset && !g._lmTeamSkins && lookup.top5.length === 0 && lookup.customSkinsCache === liveCache,
-        JSON.stringify({ relayReset, derived: !!g._lmTeamSkins }));
+        relayReset && !g['_lmTeamSkins'] && lookup.top5.length === 0 && lookup.customSkinsCache === liveCache,
+        JSON.stringify({ relayReset, derived: !!g['_lmTeamSkins'] }));
 
     ghosts.length = 0;
     const expired: string[] = [];
     for (const skins of [false, true]) {
-        settings.top5skins = skins;
+        settings['top5skins'] = skins;
         const temp: Row = { id: 1, nick: 'T', x: 100, y: 0, mass: 500, alive: true, lbgpi: -2, lastUpdatedTime: Date.now() - 7000, color: '#ffffff' };
         const fresh: Row = { id: 2, nick: 'F', x: 100, y: 0, mass: 300, alive: true, lbgpi: -2, lastUpdatedTime: Date.now() - 1000, color: '#ffffff' };
         app.teamPlayers = [temp, fresh];
@@ -12432,7 +12432,7 @@ pending.push((async () => {
             _lmElTeamsActive: () => false, lmSetGameMode: Object.assign(() => { }, { copy(v: string, _w: unknown, a: { gameMode: string }) { a.gameMode = v; } }),
             LMEvents: { _has: () => false }, _lmHostOnly: (w: string) => w, changeUrl: () => { }, RecordedArenasSpecifications: {}
         };
-        g.window = g;
+        g['window'] = g;
         const ctx = vm.createContext(g);
         vm.runInContext(sourcePaths.readMergeDescriptors(), ctx);
         const rg = rd('LMexpress/engine/core/boot/runtime-globals.js'), ss = rd('LMexpress/engine/core/app/app-server-session.js');
@@ -12442,7 +12442,7 @@ pending.push((async () => {
         vm.runInContext(rg.slice(ra, rb) + '\n' + ss.slice(ca, cb) + '\nwindow.deriveServerIdentity = deriveServerIdentity;', ctx);
         vm.runInContext(rd('LMexpress/engine/core/app/app-party-state.js'), ctx, { filename: 'app-party-state.js' });
         vm.runInContext('application.createServerToken = ({' + sourceAst.symbols(ss, 'app-server-session.js').symbol('application/createServerToken') + '}).createServerToken;', ctx);
-        app = g.application as PApp;
+        app = g['application'] as PApp;
         Object.assign(app, {
             serverToken: '', partyToken: '', teamPlayers: [], chatUsers: {}, cells: {}, customSkinsMap: {},
             syncQuickPanels() { }, cancelTargeting() { events.push('cancelTargeting'); }
@@ -12471,7 +12471,7 @@ pending.push((async () => {
     join('wss://live-arena-abc.agar.io/?party_id=ZZZZZZ');
     const same = a.teamPlayers.length === 1 && events.length === 0;
     join('wss://live-arena-abc.agar.io/');
-    const left = { party: a.partyToken, stale: !!(a._lmRelayStale && a._lmRelayStale.lastSentPartyToken), sent: a.lastSentPartyToken, roster: a.teamPlayers.length };
+    const left = { party: a.partyToken, stale: !!(a._lmRelayStale && a._lmRelayStale['lastSentPartyToken']), sent: a.lastSentPartyToken, roster: a.teamPlayers.length };
     check('#146 LM-CONCEPT-PARTY-02: leaving the party on the same arena marks the relay\'s party stale (the empty party goes out once); a reconnect to the same party resets nothing',
         same && left.party === '' && left.stale && left.sent === '' && left.roster === 0, JSON.stringify({ same, left }));
     join('wss://live-arena-abc.agar.io/?party_id=ABCDEF');
@@ -12513,7 +12513,7 @@ pending.push((async () => {
             console: { log() { }, warn() { }, error() { }, debug() { } }, defaultSettings: { miniMapTeammatesColor: '#ffffff' }, defaultmapsettings: {},
             LM: { isLegendWorld: false }, lmSessionType: () => 'live'
         };
-        g.window = g;
+        g['window'] = g;
         const ctx = vm.createContext(g);
         vm.runInContext(rd('LMexpress/engine/core/protocols/ppv7.js'), ctx);
         vm.runInContext(cellSrc, ctx);
@@ -12676,14 +12676,14 @@ pending.push((async () => {
             defaultSettings: { splitRangeColor: '#00e6ff', miniMapTeammatesColor: '#ffffff' }, defaultmapsettings: { disableChat: false },
             chatCommand: { comm1: 'Need backup at %currentSector%!' }, toastr: { warning: noop, info: noop, error: noop }, lmT: (k: string) => k, $,
             master: { setRegionCopies(v: string, _w: unknown, app: { region: string }) { app.region = v; } },
-            lmSetGameMode: Object.assign((v: string) => { (LM as Record<string, unknown>).gameMode = v; }, { copy(v: string, _w: unknown, app: { gameMode: string }) { app.gameMode = v; } }),
+            lmSetGameMode: Object.assign((v: string) => { (LM as Record<string, unknown>)['gameMode'] = v; }, { copy(v: string, _w: unknown, app: { gameMode: string }) { app.gameMode = v; } }),
             _lmElTeamsActive: () => false, _lmElTeamChat: () => ctl.el, _isExpandingLandClient: () => LM.isLegendWorld,
             lmMyPosition: () => ({ x: LM.viewXTrue, y: LM.viewYTrue, mass: LM.playerMass }), lmPlayerPoint: () => null,
             lmSessionType: () => ctl.session, lmMbUnits: (out: RgUnit[]) => { out.length = 0; for (const u of units) out.push(u); return out; },
             lmMbAlive: (u: RgUnit) => u.player === true && u.active === true, lmMbSlotOf: (u: RgUnit) => u.slotId, lmMbProfileIdx: () => 1, getActiveSpect: () => null,
             profiles: [], RecordedArenasSpecifications: {}, changeUrl: noop, _lmHostOnly: (w: string) => String(w), LMEvents: { _has: () => false, emit: noop }, _lmBlankSkins: {}
         };
-        g.window = g; g.self = g;
+        g['window'] = g; g['self'] = g;
         const ctx = vm.createContext(g);
         vm.runInContext('Date.now = function () { return __clock.t; };\nlegendmod.createView = function (n) { return new DataView(new ArrayBuffer(n)); };', ctx);
         vm.runInContext(sourcePaths.readMergeDescriptors(), ctx);
@@ -12703,7 +12703,7 @@ pending.push((async () => {
             'application._lmSendTranslated = ({' + csAst.symbol('application/_lmSendTranslated') + '})._lmSendTranslated;\n' +
             'application._lmTeamSkinUrl = ({' + skAst.symbol('application/_lmTeamSkinUrl') + '})._lmTeamSkinUrl;\n' +
             'application.checkSkinURL = ({' + testHelpers.needBlock(rd('LMexpress/engine/core/app/app-menu-visibility.js'), 'checkSkinURL: function (url) {', 'app-menu-visibility.js') + '}).checkSkinURL;', ctx);
-        const app = g.application as RgApp;
+        const app = g['application'] as RgApp;
         Object.assign(app, {
             syncQuickPanels: noop, updateTarget: noop, updatevnr: noop, lmLegendChatTooSoon: () => false,
             cancelTargeting() { events.push('cancelTargeting'); }, setTargetStatus(s: number) { events.push('targetStatus ' + s); },
@@ -12766,19 +12766,19 @@ pending.push((async () => {
             recv(0, [100, 102].concat(le(502, 4), le(0, 4), u16('Other: Need backup at B2!'), [0, 0]));
             recv(0, [100, 101].concat(le(501, 4), le(4242, 4), u16('Mate: just you'), [0, 0]));
             recv(0, [100, 101].concat(le(502, 4), le(9999, 4), u16('Other: not for you'), [0, 0]));
-            state.minimapTeammates = app.teamPlayers.map((p) => ({
+            state['minimapTeammates'] = app.teamPlayers.map((p) => ({
                 id: p.id, nick: p.nick, skinURL: p.skinURL, skinID: p.skinID, x: p.x, y: p.y, mass: p.mass, alive: p.alive, color: p.color,
                 customColor: p.customColor, lbgpi: p.lbgpi, quadrant: p.quadrant === undefined ? null : p.quadrant, gameSkin: p._lmGameSkin || ''
             }));
-            state.chatLines = chat.slice();
-            state.skinCache = skins.slice();
-            state.waves = LM.Waves.slice();
-            state.pings = LM._lmPings.map((p) => ({ x: p.x, y: p.y, type: p.type, label: p.label, color: p.color }));
+            state['chatLines'] = chat.slice();
+            state['skinCache'] = skins.slice();
+            state['waves'] = LM.Waves.slice();
+            state['pings'] = LM._lmPings.map((p) => ({ x: p.x, y: p.y, type: p.type, label: p.label, color: p.color }));
             app.updateTeamPlayers();
-            state.teamboardRows = top5s.length ? top5s[top5s.length - 1] : null;
+            state['teamboardRows'] = top5s.length ? top5s[top5s.length - 1] : null;
             recv(0, [12].concat(le(503, 2), [0, 0]));
-            state.afterRemove12 = app.teamPlayers.map((p) => p.id);
-            state.events = events.slice();
+            state['afterRemove12'] = app.teamPlayers.map((p) => p.id);
+            state['events'] = events.slice();
         });
         step('inner socket drop: the wrapper reconnects after 5 s (handshake, server, party data), a wave before the new ID (not sent), new ID, a wave', () => {
             drop(0); advance(4999); log.push('-- 5 s'); advance(1); open(1);
@@ -12886,7 +12886,7 @@ pending.push((async () => {
                 lmActiveUnit: () => ({ unit: 1 }), lmT: (k: string) => k, autoPlay: false,
                 core: { split: () => { splits++; return true; } }
             };
-            ctx.window = ctx;
+            ctx['window'] = ctx;
             vm.createContext(ctx);
             const app = vm.runInContext('({' + methods + '})', ctx) as Record<string, unknown> & { lineSplit(): void; lineSplitActive: boolean };
             Object.assign(app, {
@@ -12898,8 +12898,8 @@ pending.push((async () => {
             });
             app.lineSplit();
             const first = splits;
-            if (mode === 'pause') app.pause = true;
-            if (mode === 'ai') ctx.autoPlay = true;
+            if (mode === 'pause') app['pause'] = true;
+            if (mode === 'ai') ctx['autoPlay'] = true;
             const t = timers.shift();
             if (t) t.fn();
             return { splits: first, after: splits, active: app.lineSplitActive, timers: timers.length, sentPos };
@@ -12921,7 +12921,7 @@ pending.push((async () => {
             console: silent, Math, Object,
             lmSetFreeSpectate: (c: { isFreeSpectate: boolean }, v: boolean) => { c.isFreeSpectate = !!v; }
         };
-        ctx.window = ctx;
+        ctx['window'] = ctx;
         vm.createContext(ctx);
         const lm = vm.runInContext('({' + helpers + '})', ctx) as Record<string, unknown> & { sendSpectate(): boolean; _lmWorldSpectateFlush(): boolean; _lmWorldSpectateSend(): boolean };
         Object.assign(lm, {
@@ -12929,23 +12929,23 @@ pending.push((async () => {
             _worldSpecPanX: 12, _worldSpecPanY: 34, _worldSpectatePending: true, _worldSpectatePendingUrl: 'wss://ffa.legendmod.ml:8080',
             isSocketOpen: () => true, _lmConnIs: (s: string) => s === 'live',
             sendAction: (op: number) => { if (!wire) return false; sent.push(op); return true; },
-            _lmClearWorldSpectatePending() { lm._worldSpectatePending = false; lm._worldSpectatePendingUrl = null; lm._lmWorldSpectateOnSend = null; }
+            _lmClearWorldSpectatePending() { lm['_worldSpectatePending'] = false; lm['_worldSpectatePendingUrl'] = null; lm['_lmWorldSpectateOnSend'] = null; }
         });
         const refused = lm._lmWorldSpectateFlush();
-        const keptAfterRefusal = !refused && lm._isWorldSpectating === false && lm.isFreeSpectate === true &&
-            lm._worldSpecPanX === 12 && lm._worldSpecPanY === 34 && lm._worldSpectatePending === true && sent.length === 0;
+        const keptAfterRefusal = !refused && lm['_isWorldSpectating'] === false && lm['isFreeSpectate'] === true &&
+            lm['_worldSpecPanX'] === 12 && lm['_worldSpecPanY'] === 34 && lm['_worldSpectatePending'] === true && sent.length === 0;
         wire = true; /* the key arrived (_lmOp241) */
         const ok = lm._lmWorldSpectateFlush();
         const again = lm._lmWorldSpectateFlush();
-        const entered = ok && !again && lm._isWorldSpectating === true && lm.isFreeSpectate === false &&
-            lm._worldSpecPanX === 0 && lm._worldSpectatePending === false && sent.join() === '55';
+        const entered = ok && !again && lm['_isWorldSpectating'] === true && lm['isFreeSpectate'] === false &&
+            lm['_worldSpecPanX'] === 0 && lm['_worldSpectatePending'] === false && sent.join() === '55';
 
         /* RA-07-03: leaving World Spectate via sendSpectate on a refusing socket keeps World Spectate active and returns false */
         wire = false;
-        lm._worldSpecPanX = 12;
-        const specRefused = lm.sendSpectate() === false && lm._isWorldSpectating === true && lm._worldSpecPanX === 12;
+        lm['_worldSpecPanX'] = 12;
+        const specRefused = lm.sendSpectate() === false && lm['_isWorldSpectating'] === true && lm['_worldSpecPanX'] === 12;
         wire = true;
-        const specAccepted = lm.sendSpectate() === true && lm._isWorldSpectating === false && lm._worldSpecPanX === 0 && sent.join() === '55,1';
+        const specAccepted = lm.sendSpectate() === true && lm['_isWorldSpectating'] === false && lm['_worldSpecPanX'] === 0 && sent.join() === '55,1';
 
         /* the button: the real click handler on a live socket whose 55 is refused (#146 LM-B75 / RA-07-04) */
         const pcSrc = rd('LMexpress/engine/core/app/app-play-controls.js');
@@ -12957,31 +12957,31 @@ pending.push((async () => {
         Object.assign(lm, { isFreeSpectate: true, _isWorldSpectating: false, _worldSpecPanX: 5, _worldSpectatePending: false, _worldSpectatePendingUrl: null, _connectSeq: 1, play: false, socket: sock1 });
         const bctx: Record<string, unknown> = {
             console: silent, legendmod: lm, ogario: { showFood: true, _lmFoodAutoHid: false }, defaultmapsettings: { autoHideFood: true },
-            app: { serverType: 'expandingland', ws: lm.ws, gameServerAddress: (u: string) => u, hideMenu() { hidden++; } },
+            app: { serverType: 'expandingland', ws: lm['ws'], gameServerAddress: (u: string) => u, hideMenu() { hidden++; } },
             core: { connect() { } }, WebSocket: { CLOSING: 2, CLOSED: 3 },
-            _lmAddrHostIs: () => true, lmSetFreeSpectate: ctx.lmSetFreeSpectate,
-            $: (sel: unknown) => sel === ctx.document
+            _lmAddrHostIs: () => true, lmSetFreeSpectate: ctx['lmSetFreeSpectate'],
+            $: (sel: unknown) => sel === ctx['document']
                 ? { on: (_ev: string, _s: string, fn: () => void) => { handler = fn; } }
                 : { val: () => '' }
         };
-        ctx.document = {};
-        bctx.document = ctx.document;
-        bctx.window = bctx;
+        ctx['document'] = {};
+        bctx['document'] = ctx['document'];
+        bctx['window'] = bctx;
         vm.createContext(bctx);
         vm.runInContext(btn, bctx);
         const h = handler as (() => void) | null;
         if (h) h();
-        const og = bctx.ogario as { showFood: boolean; _lmFoodAutoHid: boolean };
+        const og = bctx['ogario'] as { showFood: boolean; _lmFoodAutoHid: boolean };
         const btnKept = hidden === 0 && og.showFood === true && og._lmFoodAutoHid === false &&
-            lm._isWorldSpectating === false && lm.isFreeSpectate === true && lm._worldSpecPanX === 5 &&
-            lm._worldSpectatePending === true && lm._worldSpectatePendingUrl === lm.ws && sent.length === 0;
+            lm['_isWorldSpectating'] === false && lm['isFreeSpectate'] === true && lm['_worldSpecPanX'] === 5 &&
+            lm['_worldSpectatePending'] === true && lm['_worldSpectatePendingUrl'] === lm['ws'] && sent.length === 0;
         wire = true;
-        const staleGuard = lm._connectSeq;
-        lm._connectSeq = 2; /* wrong generation refuses UI commit even if flushed manually */
+        const staleGuard = lm['_connectSeq'];
+        lm['_connectSeq'] = 2; /* wrong generation refuses UI commit even if flushed manually */
         lm._lmWorldSpectateFlush();
         const staleBlocked = hidden === 0 && og.showFood === true;
-        lm._connectSeq = staleGuard;
-        lm._worldSpectatePending = true; lm._worldSpectatePendingUrl = lm.ws; lm._lmWorldSpectateOnSend = null;
+        lm['_connectSeq'] = staleGuard;
+        lm['_worldSpectatePending'] = true; lm['_worldSpectatePendingUrl'] = lm['ws']; lm['_lmWorldSpectateOnSend'] = null;
         wire = false; if (h) h(); wire = true;
         const flushedOk = lm._lmWorldSpectateFlush();
         const committedOnFlush = flushedOk && hidden === 1 && og.showFood === false && og._lmFoodAutoHid === true;
@@ -13017,7 +13017,7 @@ pending.push((async () => {
                 LegendModSpawn: () => { spawnSent++; },
                 lmMbPlayerEvent() { }
             };
-            ctx.window = ctx;
+            ctx['window'] = ctx;
             vm.createContext(ctx);
             const app = vm.runInContext('({' + spawn + '})', ctx) as Record<string, unknown> & { onPlayerSpawn(): void };
             Object.assign(app, {
@@ -13048,7 +13048,7 @@ pending.push((async () => {
                 lateLb = conn._lmSpecLb;
                 timers.length = 0; /* clear post-spawn 200ms profile skin timer before reading count */
             }
-            return { play: conn.play, notes, held, acks, spawnSent, skins, lb: lateLb, timers: timers.length, tries: app._lmSpawnTries as number };
+            return { play: conn.play, notes, held, acks, spawnSent, skins, lb: lateLb, timers: timers.length, tries: app['_lmSpawnTries'] as number };
         };
         const same = run(false), rep = run(true);
         /* A01 POST-02 nuance: obsolete retry after replacement spawned must preserve replacement _lmSpawnTries = 7 */
@@ -13062,7 +13062,7 @@ pending.push((async () => {
             lmMbPlayers: { setMainHeld() { } }, LMEvents: { _has: () => false, emit() { } },
             LegendModSpawn() { }, lmMbPlayerEvent() { }
         };
-        a01Ctx.window = a01Ctx;
+        a01Ctx['window'] = a01Ctx;
         vm.createContext(a01Ctx);
         const a01App = vm.runInContext('({' + spawn + '})', a01Ctx) as Record<string, unknown> & { onPlayerSpawn(): void };
         Object.assign(a01App, { _lmSpawnGen: 4, _lmSpawnTries: 0, _lmLifeStartAt: 0, sendPlayerSpawn() { } });
@@ -13070,7 +13070,7 @@ pending.push((async () => {
         a01Conn._connectSeq = 2;
         a01Conn.socket = { id: 2 };
         a01Conn.play = true;
-        a01App._lmSpawnTries = 7;
+        a01App['_lmSpawnTries'] = 7;
         const a01Retry = a01Timers.shift();
         if (a01Retry) a01Retry.fn();
         /* A01 POST-02 re-entrancy: synchronous connection replacement inside quick notify stops downstream calls */
@@ -13087,7 +13087,7 @@ pending.push((async () => {
             LMEvents: { _has: () => false, emit() { } },
             LegendModSpawn: () => { reSpawns++; }, lmMbPlayerEvent() { }
         };
-        reCtx.window = reCtx;
+        reCtx['window'] = reCtx;
         vm.createContext(reCtx);
         const reApp = vm.runInContext('({' + spawn + '})', reCtx) as Record<string, unknown> & { onPlayerSpawn(): void };
         Object.assign(reApp, {
@@ -13099,8 +13099,8 @@ pending.push((async () => {
         check('spawn LM-B81 / RA-02-07a / POST-02: single-shot life entry (notes=1, acks=1, held=1, late follow kept), obsolete retry preserves _lmSpawnTries=7, and re-entrancy stops downstream work',
             same.play === true && same.notes === 1 && same.acks === 1 && same.held === 1 && same.lb === 'late-follow' && same.spawnSent === 2 && same.skins === 1 && same.timers === 0 && same.tries === 0 &&
             rep.play === false && rep.notes === 1 && rep.acks === 1 && rep.held === 1 && rep.lb === 'new target' && rep.spawnSent === 2 && rep.skins === 0 && rep.timers === 0 && rep.tries === 1 &&
-            a01App._lmSpawnTries === 7 && reAcks === 0 && reSpawns === 0 && reTimers.length === 0,
-            JSON.stringify({ same, rep, a01Tries: a01App._lmSpawnTries, reAcks, reSpawns, reTimers: reTimers.length }));
+            a01App['_lmSpawnTries'] === 7 && reAcks === 0 && reSpawns === 0 && reTimers.length === 0,
+            JSON.stringify({ same, rep, a01Tries: a01App['_lmSpawnTries'], reAcks, reSpawns, reTimers: reTimers.length }));
 
         /* RA-02-07b / POST-03: unified LmGameOverCardControl across match-results.ts & app-life-events.ts */
         const mrSrc = rd('LMexpress/engine/core/ui/match-results.js');
@@ -13118,10 +13118,10 @@ pending.push((async () => {
             };
             const m: Record<string, unknown> = {
                 id: 'lm-gameover-modal', dataset: {} as Record<string, string>, style: {} as Record<string, string>, removed: false,
-                parentNode: { removeChild(el: unknown) { if (el === m) m.removed = true; } },
+                parentNode: { removeChild(el: unknown) { if (el === m) m['removed'] = true; } },
                 querySelectorAll: () => [],
                 querySelector: (sel: string) => sel === '#lm-go-close' ? closeEl : null,
-                remove() { m.removed = true; },
+                remove() { m['removed'] = true; },
                 closeEl
             };
             return m;
@@ -13144,13 +13144,13 @@ pending.push((async () => {
                 head: { appendChild() { } },
                 body: { appendChild(el: Record<string, unknown>) { activeDomModal = el; } },
                 getElementById: (id: string) => id === 'lm-gameover-modal' ? activeDomModal :
-                    id === 'lm-go-close' ? (activeDomModal ? (activeDomModal.closeEl as unknown) : null) :
+                    id === 'lm-go-close' ? (activeDomModal ? (activeDomModal['closeEl'] as unknown) : null) :
                     id === 'lm-go-keyframes' ? {} : null,
                 createElement: () => ({ firstChild: mrModal1, style: {}, textContent: '', id: '' })
             },
             legendmod: mrConn, ogario: mrConn, application: {}
         };
-        mrCtx.window = mrCtx;
+        mrCtx['window'] = mrCtx;
         vm.createContext(mrCtx);
         vm.runInContext(mrSrc, mrCtx);
         const mrSpawnApp = vm.runInContext('({' + spawn + '})', mrCtx) as Record<string, unknown> & { onPlayerSpawn(): void };
@@ -13161,10 +13161,10 @@ pending.push((async () => {
         mrSpawnApp.onPlayerSpawn();
         const mrSpawnTimer = mrConn._gameOverDismissTimer;
         const mrAdoptOk = mrSpawnTimer !== null && mrSpawnTimer !== mrOrig12s &&
-            (mrModal1.style as Record<string, string>).pointerEvents === 'none' &&
-            ((mrModal1.closeEl as { style: Record<string, string> }).style.pointerEvents === 'auto');
+            (mrModal1['style'] as Record<string, string>)['pointerEvents'] === 'none' &&
+            ((mrModal1['closeEl'] as { style: Record<string, string> }).style['pointerEvents'] === 'auto');
         const mr3sCb = mrTimers.find((t) => t.id === mrSpawnTimer);
-        const mrOldClose = mrModal1.closeEl as { click(): void };
+        const mrOldClose = mrModal1['closeEl'] as { click(): void };
         /* Replacement session + modal takes over with handle 99; clicking old manual close & old 3s callback preserve handle 99 */
         mrConn._connectSeq = 2;
         mrConn._lmLife = 2;
@@ -13195,30 +13195,30 @@ pending.push((async () => {
             _elDeathUiLockedUntil: 2000,
             legendmod: prConn
         };
-        prCtx.window = prCtx;
+        prCtx['window'] = prCtx;
         vm.createContext(prCtx);
         vm.runInContext('Object.assign(legendmod, {' + goMethod + '});', prCtx);
         (prConn as unknown as { _lmProtoGameOver(u: unknown, f: boolean, a: boolean): void })._lmProtoGameOver({ gameSessionStats: { finalMass: 50 } }, false, true);
         const prOldCb = prTimers[0]!;
         prConn._connectSeq = 2; prConn._lmLife = 2; prConn.socket = { id: 2 };
-        prCtx._elGameOverStatsTimer = 99;
+        prCtx['_elGameOverStatsTimer'] = 99;
         const sentinelStats = { finalMass: 999 };
-        prCtx._elPendingGameSessionStats = sentinelStats;
+        prCtx['_elPendingGameSessionStats'] = sentinelStats;
         prOldCb.fn();
         check('spawn RA-02-07b / POST-03: unified Game Over controller & _elGameOverStatsTimer preserve replacement handles across obsolete manual/auto/EL dismissal',
-            mrOrig12s === 1 && mrAdoptOk && mrConn._gameOverDismissTimer === 99 && !mrModal1.removed && !mrModal2.removed &&
-            prShown === 0 && prCtx._elGameOverStatsTimer === 99 && prCtx._elPendingGameSessionStats === sentinelStats,
-            JSON.stringify({ mrOrig12s, mrAdoptOk, mrAfter: mrConn._gameOverDismissTimer, rm1: mrModal1.removed, rm2: mrModal2.removed, prShown, prTimer: prCtx._elGameOverStatsTimer }));
+            mrOrig12s === 1 && mrAdoptOk && mrConn._gameOverDismissTimer === 99 && !mrModal1['removed'] && !mrModal2['removed'] &&
+            prShown === 0 && prCtx['_elGameOverStatsTimer'] === 99 && prCtx['_elPendingGameSessionStats'] === sentinelStats,
+            JSON.stringify({ mrOrig12s, mrAdoptOk, mrAfter: mrConn._gameOverDismissTimer, rm1: mrModal1['removed'], rm2: mrModal2['removed'], prShown, prTimer: prCtx['_elGameOverStatsTimer'] }));
         const report = () => (prConn as unknown as { _lmProtoGameOver(u: unknown, f: boolean, a: boolean): void })._lmProtoGameOver({ gameSessionStats: { finalMass: 50 } }, false, true);
-        prCtx.lmDeathScope = () => 'unit';
-        prCtx._isExpandingLandClient = () => false;
+        prCtx['lmDeathScope'] = () => 'unit';
+        prCtx['_isExpandingLandClient'] = () => false;
         report();
         const immediateDispatched = prShown === 1 && overlayShows === 0;
-        prCtx._isExpandingLandClient = () => true;
-        prCtx.lmDeathScope = () => 'all';
+        prCtx['_isExpandingLandClient'] = () => true;
+        prCtx['lmDeathScope'] = () => 'all';
         report();
         const delayed = prTimers[prTimers.length - 1]!;
-        prCtx.lmDeathScope = () => 'unit';
+        prCtx['lmDeathScope'] = () => 'unit';
         delayed.fn();
         check('#186 / MB-R03 partial multibox death: immediate and delayed showSessionStats run for gameStats event while overlays/modal stay suppressed while P2 lives',
             immediateDispatched && prShown === 2 && overlayShows === 0, JSON.stringify({ prShown, overlayShows }));
@@ -13254,14 +13254,14 @@ pending.push((async () => {
             createView: (n: number) => new DataView(new ArrayBuffer(n)),
             sendMessage: (v: DataView) => { sent.push(v.getUint8(0)); return wireOk; }
         };
-        b5Ctx.legendmod = b5Ctx.LM = b5Ctx.ogario = lm5;
-        b5Ctx.core = {};
-        b5Ctx.lmActiveUnit = () => ({ target: lm5, sock: lm5.socket, gen: 1, life: 1, lifeGen: 1, focus: 1, alive: true, transport: 'main' });
-        b5Ctx.window = b5Ctx;
+        b5Ctx['legendmod'] = b5Ctx['LM'] = b5Ctx['ogario'] = lm5;
+        b5Ctx['core'] = {};
+        b5Ctx['lmActiveUnit'] = () => ({ target: lm5, sock: lm5['socket'], gen: 1, life: 1, lifeGen: 1, focus: 1, alive: true, transport: 'main' });
+        b5Ctx['window'] = b5Ctx;
         vm.createContext(b5Ctx);
         vm.runInContext(rd('LMexpress/engine/core/world/ws-actions.js'), b5Ctx);
         vm.runInContext(rd('LMexpress/engine/core/boot/core-init.js'), b5Ctx);
-        const coreApi = b5Ctx.core as { split(): boolean; doubleSplit(): boolean };
+        const coreApi = b5Ctx['core'] as { split(): boolean; doubleSplit(): boolean };
         const actObj = lm5 as { sendEject(): boolean; sendDoubleSplit(): boolean; sendFreeSpectate(): boolean; isFreeSpectate: boolean };
         const failSplit = coreApi.split(), failDbl = coreApi.doubleSplit(), failEj = actObj.sendEject();
         const failFree = actObj.sendFreeSpectate();
@@ -13279,7 +13279,7 @@ pending.push((async () => {
             console: { log() { }, warn() { }, error() { } }, Date, Math, Object, Array,
             legendmod: { serverType: 'imsolo' }
         };
-        uCtx.window = uCtx;
+        uCtx['window'] = uCtx;
         vm.createContext(uCtx);
         const usSrc = rd('LMexpress/engine/spect/unit-send.js');
         const protoMethods = ['sendEject', 'sendSplit', '_usesMultiSplitOpcodes', 'sendDoubleSplit', 'sendTripleSplit', 'sendQuadSplit', 'sendPlayerFreeze',
@@ -13313,12 +13313,12 @@ pending.push((async () => {
             _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
             spects: [spObj], application: { spectatorFollow: true }, ogario: { spectatorFollow: true }
         };
-        aCtx.window = aCtx;
+        aCtx['window'] = aCtx;
         vm.createContext(aCtx);
         vm.runInContext(rd('LMexpress/engine/core/app/app-spectator-controls.js'), aCtx);
-        const app = aCtx.application as { changeSpectatorMode(): void; spectatorFollow: boolean };
+        const app = aCtx['application'] as { changeSpectatorMode(): void; spectatorFollow: boolean };
         app.changeSpectatorMode();
-        const keptBefore = app.spectatorFollow === true && (aCtx.ogario as { spectatorFollow: boolean }).spectatorFollow === true;
+        const keptBefore = app.spectatorFollow === true && (aCtx['ogario'] as { spectatorFollow: boolean }).spectatorFollow === true;
         spWire = true;
         app.changeSpectatorMode();
         const toggledOff = app.spectatorFollow === false && spObj.isFreeSpectate === false;
@@ -13338,7 +13338,7 @@ pending.push((async () => {
         const u: Record<string, unknown> = {
             number: 2, _lmAccClick: 1, _lmPendProv: 'google', MultiTokenReady: (t: string, ty: number) => logins.push(ty + ':' + t),
             /* as sendAccessToken: a sent token marks the socket (accessTokenSent) */
-            sendGplusToken: (t: string) => { logins.push('g:' + t); u.accessTokenSent = true; }, sendFbToken: (t: string) => { logins.push('f:' + t); u.accessTokenSent = true; },
+            sendGplusToken: (t: string) => { logins.push('g:' + t); u['accessTokenSent'] = true; }, sendFbToken: (t: string) => { logins.push('f:' + t); u['accessTokenSent'] = true; },
             _lmSpawn: (w: string) => spawns.push(w), _lmPendBound: () => true, facebook2: '', google2: ''
         };
         const store: Record<string, string> = {};
@@ -13354,20 +13354,20 @@ pending.push((async () => {
             spects: [u], legendmod: { userID: '' }, LM: { userID: '' },
             MultiPending: u, MultiTokenReady: 0, master: { context: 'facebook', accessTokenGPlus: gToken, userID: 'p1-fb' }
         };
-        mCtx.window = mCtx;
+        mCtx['window'] = mCtx;
         vm.createContext(mCtx);
         vm.runInContext(mbLogJs, mCtx);
-        const wrongReq = (mCtx.lmMbLoginReq as (p: string) => unknown)('facebook');
-        const gReq = (mCtx.lmMbLoginReq as (p: string) => { id?: number } | null)('google');
-        (mCtx.lmMbAccSave as (p: string, t: string) => unknown)('google', gToken);
-        (mCtx.master as { context: string }).context = 'google';
-        (mCtx.lmMbAccClickDone as (u: unknown) => void)(u);
+        const wrongReq = (mCtx['lmMbLoginReq'] as (p: string) => unknown)('facebook');
+        const gReq = (mCtx['lmMbLoginReq'] as (p: string) => { id?: number } | null)('google');
+        (mCtx['lmMbAccSave'] as (p: string, t: string) => unknown)('google', gToken);
+        (mCtx['master'] as { context: string }).context = 'google';
+        (mCtx['lmMbAccClickDone'] as (u: unknown) => void)(u);
         const blockedByGoogle = spawns.join() === 'hello' && logins.length === 0 && toasts.some((s) => s.indexOf('game2.mbAcc.taken:P1') >= 0);
         spawns.length = 0;
-        u._lmAccClick = 1;
-        mCtx.MultiPending = u;
-        (mCtx.master as { context: string }).context = 'facebook';
-        (mCtx.lmMbAccClickDone as (u: unknown) => void)(u);
+        u['_lmAccClick'] = 1;
+        mCtx['MultiPending'] = u;
+        (mCtx['master'] as { context: string }).context = 'facebook';
+        (mCtx['lmMbAccClickDone'] as (u: unknown) => void)(u);
         const allowedWithFb = spawns.length === 0 && logins.length === 1;
         const gapiGuardOk = /if\s*\(\s*gapiMultiReq\s*\)/.test(moJs) && !/MultiPending\s*\|\|\s*gapiMultiReq/.test(moJs);
         /* the saved-account notice clicked after P1 changed to Google: the unit plays as a guest with the
@@ -13378,12 +13378,12 @@ pending.push((async () => {
             _lmPendId: 5, _lmLoginClick: 5, _lmAccClick: 5, _lmPendProv: 'google',
             _lmLoginEnd: (g: boolean) => { endArgs.push(g); return true; }
         });
-        mCtx.MultiPending = u7;
-        (mCtx.master as { context: string }).context = 'google';
-        mCtx.document = { getElementById: (id: string) => (id === 'gplusLogin' ? { click() { gClicks++; } } : null), head: { appendChild() { } }, createElement: () => ({}) };
-        mCtx._lmGoogleLoginReady = () => true;
+        mCtx['MultiPending'] = u7;
+        (mCtx['master'] as { context: string }).context = 'google';
+        mCtx['document'] = { getElementById: (id: string) => (id === 'gplusLogin' ? { click() { gClicks++; } } : null), head: { appendChild() { } }, createElement: () => ({}) };
+        mCtx['_lmGoogleLoginReady'] = () => true;
         toasts.length = 0;
-        const clicked7 = (mCtx.lmMbAccClick as (u: unknown, id: number, p: string) => boolean)(u7, 5, 'google');
+        const clicked7 = (mCtx['lmMbAccClick'] as (u: unknown, id: number, p: string) => boolean)(u7, 5, 'google');
         const reauthGuest = clicked7 === false && endArgs.join() === 'true' && gClicks === 0 && toasts.some((s) => s.indexOf('game2.mbAcc.taken:P1') >= 0);
         check('login LM-B07: lmMbLoginReq enforces pending provider, lmMbAccClickDone blocks Google conflict, master-oauth checks gapiMultiReq, a stale reauth click plays the unit as a guest',
             wrongReq === null && !!gReq && blockedByGoogle && allowedWithFb && gapiGuardOk && reauthGuest,
@@ -13399,10 +13399,10 @@ pending.push((async () => {
         const scCtx: Record<string, unknown> = {
             console: { log() { }, warn() { }, error() { } }, Date, Math, Object, Array,
             spects: [] as unknown[], lmFmGrid: () => [], lmMbCanRunFullMap: () => ({ ok: true }),
-            lmFollowPlans: () => [], lmSetSpecMode(m: string) { scCtx.lmSpecMode = m; }, lmSpecMode: 'off',
-            lmSpects: { retain(fn: (s: unknown) => boolean) { const arr = scCtx.spects as unknown[]; for (let i = arr.length - 1; i >= 0; i--) if (!fn(arr[i])) arr.splice(i, 1); } },
+            lmFollowPlans: () => [], lmSetSpecMode(m: string) { scCtx['lmSpecMode'] = m; }, lmSpecMode: 'off',
+            lmSpects: { retain(fn: (s: unknown) => boolean) { const arr = scCtx['spects'] as unknown[]; for (let i = arr.length - 1; i >= 0; i--) if (!fn(arr[i])) arr.splice(i, 1); } },
             _lmSpecKeepOwn: () => true, _lmSpecKeepUnits: () => true, _lmSpecClose() { },
-            addSpectator() { added++; (scCtx.spects as unknown[]).push({ player: false, tile: null }); return true; },
+            addSpectator() { added++; (scCtx['spects'] as unknown[]).push({ player: false, tile: null }); return true; },
             lmReplayActive: () => false, lmReplayPlaybackPaused: () => false,
             defaultmapsettings: {}, application: {}, toastr: { info() { }, warning() { } },
             _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
@@ -13414,11 +13414,11 @@ pending.push((async () => {
                 disableFullSpectator() { }
             }
         };
-        scCtx.window = scCtx;
+        scCtx['window'] = scCtx;
         vm.createContext(scCtx);
         vm.runInContext(scJs, scCtx);
         vm.runInContext('window._lmMergeDescriptors(legendmod, {' + connIsSrc + '});', scCtx);
-        const lmSc = scCtx.legendmod as { _lmSpecSetMode(m: string): void; _lmSpecReconcile(): void; _lmConnState: string };
+        const lmSc = scCtx['legendmod'] as { _lmSpecSetMode(m: string): void; _lmSpecReconcile(): void; _lmConnState: string };
         lmSc._lmSpecSetMode('ingame');
         lmSc._lmSpecReconcile();
         const blockedClosed = added === 0;
@@ -13460,45 +13460,45 @@ pending.push((async () => {
         const r12Lm: Record<string, unknown> = {
             serverType: 'agario', socket: { readyState: 1 }, _connectSeq: 1, _lmConnWatchTimer: 99, _lmConnState: 'handshaking',
             _lmBadPktN: 0, _lmIgnPktN: 0, _lmAbortedPktN: 0, _lmWuBadN: 0, lastValidPacket: 123, _lmND: { msgAt: 0 },
-            _lmConnRx() { rxCalls++; r12Lm._lmConnState = 'open'; },
+            _lmConnRx() { rxCalls++; r12Lm['_lmConnState'] = 'open'; },
             onMobileData() { }
         };
-        r12Ctx.legendmod = r12Ctx.LM = r12Ctx.ogario = r12Lm;
-        r12Ctx.window = r12Ctx;
+        r12Ctx['legendmod'] = r12Ctx['LM'] = r12Ctx['ogario'] = r12Lm;
+        r12Ctx['window'] = r12Ctx;
         vm.createContext(r12Ctx);
         vm.runInContext(pdJs + '\n' + recJs + '\n' + guardJs, r12Ctx);
-        r12Lm._lmOp18 = () => { handleCalls++; };
+        r12Lm['_lmOp18'] = () => { handleCalls++; };
         const onMsg = (r12Lm as { onMessage(m: { data: ArrayBuffer }): void }).onMessage.bind(r12Lm);
         onMsg({ data: new ArrayBuffer(0) });
-        const afterEmpty = cleared === 0 && rxCalls === 0 && r12Lm._lmConnWatchTimer === 99 && r12Lm.lastValidPacket === 123;
+        const afterEmpty = cleared === 0 && rxCalls === 0 && r12Lm['_lmConnWatchTimer'] === 99 && r12Lm['lastValidPacket'] === 123;
         onMsg({ data: new Uint8Array([239]).buffer }); /* unknown opcode -> ignored */
         onMsg({ data: new Uint8Array([250]).buffer }); /* unsupported opcode -> ignored */
         onMsg({ data: new Uint8Array([102]).buffer }); /* truncated 102 -> rejected */
         onMsg({ data: new Uint8Array([160, 1]).buffer }); /* malformed 160 -> rejected */
         /* B20: malformed longer 102 ([102, 255], [102, 255, 255]) throwing in decodeMobileData also rejects via _lmRejectPkt */
-        r12Ctx.decodeMobileData = () => { throw new Error('bad protobuf'); };
+        r12Ctx['decodeMobileData'] = () => { throw new Error('bad protobuf'); };
         const pdAccJs = rd('LMexpress/engine/core/world/proto-account.js');
         vm.runInContext(pdAccJs, r12Ctx);
-        r12Lm._lmProtoEpoch = 1;
+        r12Lm['_lmProtoEpoch'] = 1;
         onMsg({ data: new Uint8Array([102, 255]).buffer });
         onMsg({ data: new Uint8Array([102, 255, 255]).buffer });
-        const afterBad = cleared === 0 && rxCalls === 0 && r12Lm._lmConnWatchTimer === 99 &&
-            (r12Lm._lmIgnPktN as number) >= 2 && (r12Lm._lmBadPktN as number) >= 4 && r12Lm.lastValidPacket === 123;
+        const afterBad = cleared === 0 && rxCalls === 0 && r12Lm['_lmConnWatchTimer'] === 99 &&
+            (r12Lm['_lmIgnPktN'] as number) >= 2 && (r12Lm['_lmBadPktN'] as number) >= 4 && r12Lm['lastValidPacket'] === 123;
         onMsg({ data: new Uint8Array([18]).buffer });
-        const afterValid = cleared === 1 && rxCalls === 1 && r12Lm._lmConnWatchTimer === null && r12Lm._lmConnState === 'open' &&
-            handleCalls === 1 && r12Lm.lastValidPacket === 20000;
+        const afterValid = cleared === 1 && rxCalls === 1 && r12Lm['_lmConnWatchTimer'] === null && r12Lm['_lmConnState'] === 'open' &&
+            handleCalls === 1 && r12Lm['lastValidPacket'] === 20000;
         /* RA-04-02: a handler that connects again synchronously (opcode 85's bots auto-respawn, a script hook):
          * neither the replacement's watchdog nor its lastValidPacket is stamped by the retiring message */
         nowMs = 30000;
-        r12Lm._connectSeq = 1; r12Lm.socket = { readyState: 1 }; r12Lm._lmConnState = 'handshaking'; r12Lm._lmConnWatchTimer = 99; r12Lm.lastValidPacket = 123;
-        r12Lm._lmOp18 = () => {
-            r12Lm._connectSeq = 2; r12Lm.socket = { readyState: 0 };
-            r12Lm._lmConnWatchTimer = 55; r12Lm._lmConnState = 'connecting'; r12Lm.lastValidPacket = 0;
+        r12Lm['_connectSeq'] = 1; r12Lm['socket'] = { readyState: 1 }; r12Lm['_lmConnState'] = 'handshaking'; r12Lm['_lmConnWatchTimer'] = 99; r12Lm['lastValidPacket'] = 123;
+        r12Lm['_lmOp18'] = () => {
+            r12Lm['_connectSeq'] = 2; r12Lm['socket'] = { readyState: 0 };
+            r12Lm['_lmConnWatchTimer'] = 55; r12Lm['_lmConnState'] = 'connecting'; r12Lm['lastValidPacket'] = 0;
         };
         onMsg({ data: new Uint8Array([18]).buffer });
-        const reentryKept = cleared === 1 && rxCalls === 1 && r12Lm._lmConnWatchTimer === 55 && r12Lm._lmConnState === 'connecting' && r12Lm.lastValidPacket === 0;
+        const reentryKept = cleared === 1 && rxCalls === 1 && r12Lm['_lmConnWatchTimer'] === 55 && r12Lm['_lmConnState'] === 'connecting' && r12Lm['lastValidPacket'] === 0;
         check('handshake LM-B12, LM-B20 & RA-04-02: real handleMessage keeps lastValidPacket and watchdog untouched across empty, unknown, malformed and generation-replacing messages',
-            afterEmpty && afterBad && afterValid && reentryKept, JSON.stringify({ afterEmpty, afterBad, afterValid, reentryKept, cleared, rxCalls, ign: r12Lm._lmIgnPktN, bad: r12Lm._lmBadPktN, lastValid: r12Lm.lastValidPacket }));
+            afterEmpty && afterBad && afterValid && reentryKept, JSON.stringify({ afterEmpty, afterBad, afterValid, reentryKept, cleared, rxCalls, ign: r12Lm['_lmIgnPktN'], bad: r12Lm['_lmBadPktN'], lastValid: r12Lm['lastValidPacket'] }));
     }
 
     /* RA-04-04, RA-04-04-R1, RA-04-04-R2: Sigmally & Senpa enforce ArrayBuffer contract, reject invalid borders/layouts and report ignored opcodes before clearing watchdog */
@@ -13517,7 +13517,7 @@ pending.push((async () => {
             lmCounters: { inc() { } },
             _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
             lmProtocolAdapters: {} as Record<string, { onMessage(c: unknown, m: { data: unknown }): void }>,
-            lmProtocolAdapterFor: (c: { serverType: string }) => (aCtx.lmProtocolAdapters as Record<string, { onMessage(c: unknown, m: { data: unknown }): void }>)[c.serverType],
+            lmProtocolAdapterFor: (c: { serverType: string }) => (aCtx['lmProtocolAdapters'] as Record<string, { onMessage(c: unknown, m: { data: unknown }): void }>)[c.serverType],
             LMEvents: { _has: () => false, emit() { } }, ogario: {}, application: {}, drawRender: {}, core: {}, master: {}, userBots: { startedBots: false },
             defaultmapsettings: {}, _lmHooks: null
         };
@@ -13529,10 +13529,10 @@ pending.push((async () => {
             vector: [[0, 0]], vnr: 0, viewX: 0, viewY: 0, viewXTrue: 0, viewYTrue: 0, play: true,
             setMapOffset() { },
             addSpect() { },
-            _lmConnRx() { rxCalls++; conn._lmConnState = 'open'; }
+            _lmConnRx() { rxCalls++; conn['_lmConnState'] = 'open'; }
         };
-        aCtx.legendmod = aCtx.LM = conn;
-        aCtx.window = aCtx;
+        aCtx['legendmod'] = aCtx['LM'] = conn;
+        aCtx['window'] = aCtx;
         vm.createContext(aCtx);
         vm.runInContext(mbJs + '\n' + recJs + '\n' + guardJs + '\n' + sigJs + '\n' + spJs, aCtx);
         const onMsg = (conn as { onMessage(m: { data: unknown }): void }).onMessage.bind(conn);
@@ -13552,13 +13552,13 @@ pending.push((async () => {
         onMsg({ data: mkBorder(100, 0, 50, 100) });
         onMsg({ data: mkBorder(-1e308, -100, 1e308, 100) });
         onMsg({ data: mkBorder(-1e308, 0, -9.7e307, 100) });
-        const sigPreserved = cleared === 0 && rxCalls === 0 && conn._lmConnWatchTimer === 11 && conn._lmConnState === 'handshaking' &&
-            (conn._lmBadPktN as number) === 4 && (conn._lmIgnPktN as number) >= 5;
+        const sigPreserved = cleared === 0 && rxCalls === 0 && conn['_lmConnWatchTimer'] === 11 && conn['_lmConnState'] === 'handshaking' &&
+            (conn['_lmBadPktN'] as number) === 4 && (conn['_lmIgnPktN'] as number) >= 5;
 
         /* Senpa (RA-04-04 & R1/R2): text/Uint16Array([8])/unknown 199/worldSize=0 init & resize/truncated [23] while play=true keep watchdog 11 and block auth/clientID */
-        conn.serverType = 'senpa';
-        conn._senpaMyClientID = 999;
-        conn._senpaAuthSent = false;
+        conn['serverType'] = 'senpa';
+        conn['_senpaMyClientID'] = 999;
+        conn['_senpaAuthSent'] = false;
         onMsg({ data: 'abc' });
         onMsg({ data: new Uint16Array([8]) }); /* R2: element view must NOT trigger auth opcode 8! */
         onMsg({ data: new Uint8Array([199]).buffer });
@@ -13568,21 +13568,21 @@ pending.push((async () => {
         const resz0 = new DataView(new ArrayBuffer(5));
         resz0.setUint8(0, 1); resz0.setUint32(1, 0, true);
         onMsg({ data: resz0.buffer });
-        conn.play = true;
+        conn['play'] = true;
         onMsg({ data: new Uint8Array([23]).buffer }); /* R1: truncated [23] while playing must reject */
-        const senpaBlockedBad = cleared === 0 && rxCalls === 0 && conn._lmConnWatchTimer === 11 &&
-            conn._senpaMyClientID === 999 && sentAuth === 0 && (conn._lmBadPktN as number) === 7 && sigCloses === 0;
+        const senpaBlockedBad = cleared === 0 && rxCalls === 0 && conn['_lmConnWatchTimer'] === 11 &&
+            conn['_senpaMyClientID'] === 999 && sentAuth === 0 && (conn['_lmBadPktN'] as number) === 7 && sigCloses === 0;
 
         /* Valid Senpa Init control (worldSize=14142, clientID=5) accepts, sets clientID=5, sends auth once, and clears watchdog */
         const initOk = new DataView(new ArrayBuffer(8));
         initOk.setUint8(0, 0); initOk.setUint32(1, 14142, true); initOk.setUint16(5, 5, true); initOk.setUint8(7, 0);
         onMsg({ data: initOk.buffer });
-        const senpaValidCtrl = cleared === 1 && rxCalls === 1 && conn._lmConnWatchTimer === null && conn._lmConnState === 'open' &&
-            conn._senpaMyClientID === 5 && sentAuth === 1;
+        const senpaValidCtrl = cleared === 1 && rxCalls === 1 && conn['_lmConnWatchTimer'] === null && conn['_lmConnState'] === 'open' &&
+            conn['_senpaMyClientID'] === 5 && sentAuth === 1;
 
         check('handshake RA-04-04 & R1/R2: Sigmally & Senpa reject invalid borders/init-zero/truncated-23, enforce ArrayBuffer contract and keep watchdog until valid frame',
             sigPreserved && senpaBlockedBad && senpaValidCtrl,
-            JSON.stringify({ sigPreserved, senpaBlockedBad, senpaValidCtrl, cleared, rxCalls, sentAuth, clientID: conn._senpaMyClientID, bad: conn._lmBadPktN, ign: conn._lmIgnPktN }));
+            JSON.stringify({ sigPreserved, senpaBlockedBad, senpaValidCtrl, cleared, rxCalls, sentAuth, clientID: conn['_senpaMyClientID'], bad: conn['_lmBadPktN'], ign: conn['_lmIgnPktN'] }));
     }
 
     /* LM-B13: agario / legacy / raga adapters keep connectionOpened=false when mandatory sends fail */
@@ -13594,21 +13594,21 @@ pending.push((async () => {
             setInterval: () => 1, ReqPing() { }, gameBots: { protocolVersion: 0, clientVersion: 0 }, master: { protocolVersion: 22 },
             customProtol: 5, customClient: 1, legendmod: { ws: 'wss://eu.arena' }
         };
-        aCtx.window = aCtx;
+        aCtx['window'] = aCtx;
         vm.createContext(aCtx);
         vm.runInContext(agJs, aCtx);
-        const adps = aCtx.lmProtocolAdapters as Record<string, { onOpen(c: Record<string, unknown>): void }>;
+        const adps = aCtx['lmProtocolAdapters'] as Record<string, { onOpen(c: Record<string, unknown>): void }>;
         const mkConn = () => ({
             protocolVersion: 22, clientVersion: 31200, connectionOpened: false, _connectSeq: 1, _lmND: { seq: 1 }, pingInterval: 0,
             createView: (n: number) => new DataView(new ArrayBuffer(n)),
             sendMessage: () => sendOk
         });
         const ca = mkConn(), cl = mkConn(), cr = mkConn();
-        adps.agario.onOpen(ca); adps.legacy.onOpen(cl); adps.raga.onOpen(cr);
+        adps['agario'].onOpen(ca); adps['legacy'].onOpen(cl); adps['raga'].onOpen(cr);
         const stayedClosed = !ca.connectionOpened && !cl.connectionOpened && !cr.connectionOpened;
         sendOk = true;
         const ca2 = mkConn(), cl2 = mkConn(), cr2 = mkConn();
-        adps.agario.onOpen(ca2); adps.legacy.onOpen(cl2); adps.raga.onOpen(cr2);
+        adps['agario'].onOpen(ca2); adps['legacy'].onOpen(cl2); adps['raga'].onOpen(cr2);
         const openedOk = ca2.connectionOpened && cl2.connectionOpened && cr2.connectionOpened;
         check('handshake LM-B13: agario, legacy, and raga adapters do not mark connectionOpened when mandatory sends fail',
             stayedClosed && openedOk, JSON.stringify({ stayedClosed, openedOk }));
@@ -13644,8 +13644,8 @@ pending.push((async () => {
             createView: (n: number) => new DataView(new ArrayBuffer(n)),
             sendMessage: (v: DataView) => { sentOps.push(v.getUint8(0)); return true; }
         };
-        pdCtx.legendmod = pdCtx.LM = pdLm;
-        pdCtx.window = pdCtx;
+        pdCtx['legendmod'] = pdCtx['LM'] = pdLm;
+        pdCtx['window'] = pdCtx;
         vm.createContext(pdCtx);
         vm.runInContext(pdJs + '\n' + aaJs, pdCtx);
         const lma = pdLm as {
@@ -13653,11 +13653,11 @@ pending.push((async () => {
             _lmOp32(dv: DataView): void; _lmOp21(): void;
         };
         lma._lmOp85(new DataView(new Uint8Array([85, 107, 101, 121, 0]).buffer));
-        pdLm._connectSeq = 2; /* Reconnect invalidated opcode 85 session */
+        pdLm['_connectSeq'] = 2; /* Reconnect invalidated opcode 85 session */
         lma.sendRecaptcha('staleTok');
         /* Repeated callback on already-settled stale v2 must still reject even on second call */
         lma.sendRecaptcha('staleTokRepeat');
-        const rejectedStale = sentOps.length === 0 && (ctrs.obsoleteAsyncProto || 0) === 2;
+        const rejectedStale = sentOps.length === 0 && (ctrs['obsoleteAsyncProto'] || 0) === 2;
         lma._lmOp85(new DataView(new Uint8Array([85, 107, 101, 121, 0]).buffer));
         lma.sendRecaptcha('freshTok');
         const acceptedFresh = sentOps.length === 1 && sentOps[0] === 86;
@@ -13687,15 +13687,15 @@ pending.push((async () => {
             createView: (n: number) => new DataView(new ArrayBuffer(n)),
             sendMessage: (v: DataView) => { sentB18.push(v.getUint8(0)); return true; }
         };
-        capCtx.legendmod = capCtx.LM = capCtx.ogario = capLm;
-        capCtx.core = { recaptchaResponse: (tok: string) => { (capLm as { sendRecaptcha(t: string): void }).sendRecaptcha(tok); } };
-        capCtx.window = capCtx;
+        capCtx['legendmod'] = capCtx['LM'] = capCtx['ogario'] = capLm;
+        capCtx['core'] = { recaptchaResponse: (tok: string) => { (capLm as { sendRecaptcha(t: string): void }).sendRecaptcha(tok); } };
+        capCtx['window'] = capCtx;
         vm.createContext(capCtx);
         vm.runInContext(capJs + '\n' + pdJs + '\n' + aaJs, capCtx);
         /* Trigger socket A request, capture its bound onToken before B overwrites active challenge */
         let hookDoneCb: ((ok: boolean) => void) | null = (ok) => reqFails.push('A:' + ok);
-        (capCtx._lmHooks as unknown) = { emit(_n: string, q: { done: unknown }) { q.done = hookDoneCb; } };
-        const acRouter = capCtx.agarCaptcha as { requestCaptcha(f?: () => void, t?: (tok: string) => void): boolean; load(): void };
+        (capCtx['_lmHooks'] as unknown) = { emit(_n: string, q: { done: unknown }) { q.done = hookDoneCb; } };
+        const acRouter = capCtx['agarCaptcha'] as { requestCaptcha(f?: () => void, t?: (tok: string) => void): boolean; load(): void };
         const origReqCap = acRouter.requestCaptcha;
         const capturedTokens: Array<((tok: string) => void) | undefined> = [];
         acRouter.requestCaptcha = function (onFail?: () => void, onTok?: (tok: string) => void) {
@@ -13704,9 +13704,9 @@ pending.push((async () => {
         };
         (capLm as { _lmOp85(dv: DataView): void })._lmOp85(new DataView(new Uint8Array([85, 1]).buffer));
         /* Switch to B and open B's challenge while A was still pending */
-        capLm._connectSeq = 2; capLm.socket = { id: 'B', readyState: 1 };
+        capLm['_connectSeq'] = 2; capLm['socket'] = { id: 'B', readyState: 1 };
         hookDoneCb = (ok) => reqFails.push('B:' + ok);
-        (capCtx.myCaptcha as { ready: boolean }).ready = true;
+        (capCtx['myCaptcha'] as { ready: boolean }).ready = true;
         acRouter.load = () => { };
         (capLm as { _lmOp85(dv: DataView): void })._lmOp85(new DataView(new Uint8Array([85, 2]).buffer));
         /* Fire A's bound onToken callback after B opened, and repeated onRender */
@@ -13731,14 +13731,14 @@ pending.push((async () => {
                 grecaptcha: { render() { renders.push('render'); return 1; } },
                 lmT: (k: string) => k, toastr: { error() { } }, lmReopenMenu() { }
             };
-            wCtx.window = wCtx;
+            wCtx['window'] = wCtx;
             vm.createContext(wCtx);
             vm.runInContext(capJs, wCtx);
-            const router = wCtx.agarCaptcha as { requestCaptcha(f?: () => void, t?: (tok: string) => void): boolean };
+            const router = wCtx['agarCaptcha'] as { requestCaptcha(f?: () => void, t?: (tok: string) => void): boolean };
             router.requestCaptcha(() => fails.push('A'), () => { });
             router.requestCaptcha(() => fails.push('B'), () => { });
             for (let i = 0; i < 20 && timers.length; i++) {
-                if (i === loadAfter) (wCtx.myCaptcha as { ready: boolean }).ready = true;
+                if (i === loadAfter) (wCtx['myCaptcha'] as { ready: boolean }).ready = true;
                 timers.shift()!();
             }
             return { renders: renders.length, fails: fails.join() };
@@ -13750,12 +13750,12 @@ pending.push((async () => {
 
         /* LM-B19: replayQuiet suppresses spawn / op21 live UI & bot side effects */
         sideFx.length = 0;
-        pdCtx._lmReplayQuiet = 1;
+        pdCtx['_lmReplayQuiet'] = 1;
         lma._lmOp32(new DataView(new Uint8Array([32, 5, 0, 0, 0]).buffer));
-        pdLm.serverType = 'imsolo';
+        pdLm['serverType'] = 'imsolo';
         lma._lmOp21();
-        const quietClean = sideFx.length === 0 && (pdCtx.userBots as { isAlive: boolean }).isAlive === true;
-        pdCtx._lmReplayQuiet = 0;
+        const quietClean = sideFx.length === 0 && (pdCtx['userBots'] as { isAlive: boolean }).isAlive === true;
+        pdCtx['_lmReplayQuiet'] = 0;
         check('captcha/replay LM-B18 & LM-B19: stale/overlapping/repeated v2 captcha token rejected; _lmReplayQuiet suppresses op32/op21 live side effects',
             rejectedStale && acceptedFresh && aBlockedOnB && bSingleSend && quietClean,
             JSON.stringify({ rejectedStale, acceptedFresh, aBlockedOnB, bSingleSend, sentB18, reqFails, quietClean, sideFx, sentOps, ctrs }));
@@ -13782,19 +13782,19 @@ pending.push((async () => {
                 _lmHooks: {
                     emit(ev: string) {
                         spFx.push('hook:' + ev);
-                        spCtx.legendmod = spLmB;
+                        spCtx['legendmod'] = spLmB;
                     }
                 },
                 legendmod: spLmA, LM: spLmA, ogario: spLmA, core: {}, defaultmapsettings: {}
             };
-            spCtx.window = spCtx;
+            spCtx['window'] = spCtx;
             vm.createContext(spCtx);
             vm.runInContext(pdJs, spCtx);
             (spLmA as { _lmOp32(d: DataView): void })._lmOp32(new DataView(new Uint8Array([32, 9, 0, 0, 0]).buffer));
             check('#146 RA-02-01: connection replacement during spawnAcked hook skips onPlayerSpawn and bots live mark on B',
                 spFx.indexOf('onSpawn') === -1 && spFx.indexOf('botsSend') === -1 &&
-                (spCtx.userBots as { isAlive: boolean }).isAlive === false && spLmB.play === false,
-                JSON.stringify({ spFx, alive: (spCtx.userBots as { isAlive: boolean }).isAlive, playB: spLmB.play }));
+                (spCtx['userBots'] as { isAlive: boolean }).isAlive === false && spLmB['play'] === false,
+                JSON.stringify({ spFx, alive: (spCtx['userBots'] as { isAlive: boolean }).isAlive, playB: spLmB['play'] }));
 
             /* RA-02-02: DOM widget isolation binds grecaptcha callback per request even when A already rendered */
             const regCbs: Array<(t: string) => void> = [];
@@ -13822,16 +13822,16 @@ pending.push((async () => {
                 createView: (n: number) => new DataView(new ArrayBuffer(n)),
                 sendMessage: (v: DataView) => { ops22.push(v.getUint8(0)); return true; }
             };
-            r22Ctx.legendmod = r22Ctx.LM = r22Ctx.ogario = r22Lm;
-            r22Ctx.core = { recaptchaResponse: (t: string) => { (r22Lm as { sendRecaptcha(x: string): void }).sendRecaptcha(t); } };
-            r22Ctx.window = r22Ctx;
+            r22Ctx['legendmod'] = r22Ctx['LM'] = r22Ctx['ogario'] = r22Lm;
+            r22Ctx['core'] = { recaptchaResponse: (t: string) => { (r22Lm as { sendRecaptcha(x: string): void }).sendRecaptcha(t); } };
+            r22Ctx['window'] = r22Ctx;
             vm.createContext(r22Ctx);
             vm.runInContext(capJs + '\n' + pdJs + '\n' + aaJs, r22Ctx);
-            (r22Ctx.myCaptcha as { ready: boolean }).ready = true;
+            (r22Ctx['myCaptcha'] as { ready: boolean }).ready = true;
             let curDone22: (ok: boolean) => void = (ok) => fails22.push('A:' + ok);
-            (r22Ctx._lmHooks as unknown) = { emit(_n: string, q: { done: unknown }) { q.done = curDone22; } };
+            (r22Ctx['_lmHooks'] as unknown) = { emit(_n: string, q: { done: unknown }) { q.done = curDone22; } };
             (r22Lm as { _lmOp85(d: DataView): void })._lmOp85(new DataView(new Uint8Array([85, 1]).buffer));
-            r22Lm._connectSeq = 2; r22Lm.socket = { id: 'B' };
+            r22Lm['_connectSeq'] = 2; r22Lm['socket'] = { id: 'B' };
             curDone22 = (ok) => fails22.push('B:' + ok);
             (r22Lm as { _lmOp85(d: DataView): void })._lmOp85(new DataView(new Uint8Array([85, 2]).buffer));
             regCbs[0]!('lateWidgetA');
@@ -13859,7 +13859,7 @@ pending.push((async () => {
                 _lmHooks: { emit(_n: string, q: { done: unknown }) { const id = ++seq87; q.done = (ok: boolean) => v3Auth.push(id + ':' + ok); } },
                 legendmod: v3Lm, LM: v3Lm, ogario: v3Lm, application: {}, drawRender: {}, defaultmapsettings: {}
             };
-            v3Ctx.window = v3Ctx;
+            v3Ctx['window'] = v3Ctx;
             vm.createContext(v3Ctx);
             vm.runInContext(pdJs, v3Ctx);
             (v3Lm as { _lmOp87(d: DataView): void })._lmOp87(new DataView(new Uint8Array([87, 1]).buffer));
@@ -13881,11 +13881,11 @@ pending.push((async () => {
                 grecaptcha: { render() { return 1; } },
                 lmT: (k: string) => k, toastr: { error() { waitErrors++; } }, lmReopenMenu() { waitReopens++; }
             };
-            w25Ctx.window = w25Ctx;
+            w25Ctx['window'] = w25Ctx;
             vm.createContext(w25Ctx);
             vm.runInContext(capJs, w25Ctx);
             let failCalledA = false;
-            (w25Ctx.agarCaptcha as { requestCaptcha(f: () => void, t: () => void, a: () => boolean): void })
+            (w25Ctx['agarCaptcha'] as { requestCaptcha(f: () => void, t: () => void, a: () => boolean): void })
                 .requestCaptcha(() => { failCalledA = true; }, () => { }, () => aliveA);
             aliveA = false; // replaced with dead session B before SDK loads or poll expires
             for (let k = 0; k < 20 && waitTimers.length; k++) waitTimers.shift()!();
@@ -13911,32 +13911,32 @@ pending.push((async () => {
             _lmProtoRoot: { lookupType(n: string) { return n === 'Data' ? {} : { decode: (buf: Uint8Array) => ({ decodedLen: buf.byteLength }) }; } },
             decodeMobileData: () => ({ compressedData: new Uint8Array([1, 2, 3]) }),
             master: { accessToken: 'tok', userID: 'u1' },
-            lmIdentitySet() { npCtx._idCalls = ((npCtx._idCalls as number) || 0) + 1; },
-            updateOfficialXpPanel() { npCtx._xpCalls = ((npCtx._xpCalls as number) || 0) + 1; },
-            evaluateAgarChallenges() { npCtx._chCalls = ((npCtx._chCalls as number) || 0) + 1; },
+            lmIdentitySet() { npCtx['_idCalls'] = ((npCtx['_idCalls'] as number) || 0) + 1; },
+            updateOfficialXpPanel() { npCtx['_xpCalls'] = ((npCtx['_xpCalls'] as number) || 0) + 1; },
+            evaluateAgarChallenges() { npCtx['_chCalls'] = ((npCtx['_chCalls'] as number) || 0) + 1; },
             application: { userStats: null },
-            lmAccountEpoch: () => npCtx._lmAccountEpoch as number,
+            lmAccountEpoch: () => npCtx['_lmAccountEpoch'] as number,
             lmProtocolAudit: null, lmCounters: { inc(k: string) { npCtx[k] = ((npCtx[k] as number) || 0) + 1; } }
         };
         const unpTrace: Array<{ q: unknown; at: unknown; sess: unknown }> = [];
         const npLm: Record<string, unknown> = {
             _connectSeq: 1, _lmProtoEpoch: 1, _lmAccountResponseEpoch: 1, _lmLife: 1, socket: { readyState: 1 }, isLegendWorld: false,
             user: { stats: null, level: 1, xp: 0 },
-            displayStats(s: unknown) { (npCtx.application as { userStats: unknown }).userStats = s; },
+            displayStats(s: unknown) { (npCtx['application'] as { userStats: unknown }).userStats = s; },
             agarExp: () => 100,
-            updateProducts() { npCtx._prCalls = ((npCtx._prCalls as number) || 0) + 1; },
-            newPotion() { npCtx._potCalls = ((npCtx._potCalls as number) || 0) + 1; },
-            _lmProtoStillCurrent: (seq: number, sock: unknown, ep: number) => seq === npLm._connectSeq && sock === npLm.socket && ep === npLm._lmProtoEpoch,
+            updateProducts() { npCtx['_prCalls'] = ((npCtx['_prCalls'] as number) || 0) + 1; },
+            newPotion() { npCtx['_potCalls'] = ((npCtx['_potCalls'] as number) || 0) + 1; },
+            _lmProtoStillCurrent: (seq: number, sock: unknown, ep: number) => seq === npLm['_connectSeq'] && sock === npLm['socket'] && ep === npLm['_lmProtoEpoch'],
             _lmAccountResponseContext() {
-                const startEp = npCtx._lmAccountEpoch;
-                return () => startEp === npCtx._lmAccountEpoch;
+                const startEp = npCtx['_lmAccountEpoch'];
+                return () => startEp === npCtx['_lmAccountEpoch'];
             }
         };
-        npCtx.legendmod = npCtx.LM = npCtx.ogario = npLm;
-        npCtx.window = npCtx;
+        npCtx['legendmod'] = npCtx['LM'] = npCtx['ogario'] = npLm;
+        npCtx['window'] = npCtx;
         vm.createContext(npCtx);
         vm.runInContext(npJs + '\n' + paJs + '\n' + prJs, npCtx);
-        const origDecode = npCtx.decodeMobileData;
+        const origDecode = npCtx['decodeMobileData'];
         /* Override decodeCompressedMobileData temporarily via global window.inflate gate */
         const npApi = npCtx as {
             decodeCompressedMobileData(b: Uint8Array, valid?: () => boolean): Promise<unknown>;
@@ -13958,14 +13958,14 @@ pending.push((async () => {
                 };
             }
         });
-        npCtx.Blob = class {
+        npCtx['Blob'] = class {
             stream() {
                 activeReaders++;
                 if (activeReaders > peakActiveReaders) peakActiveReaders = activeReaders;
                 return { pipeThrough: makeInflateReader, pipeTo: () => Promise.resolve() };
             }
         };
-        npCtx.DecompressionStream = class {
+        npCtx['DecompressionStream'] = class {
             writable = {};
             readable = makeInflateReader();
         };
@@ -14012,7 +14012,7 @@ pending.push((async () => {
          * and observe settlement after tick() rather than await a potentially orphaned waiter. */
         const inflateFixture = (extra: Record<string, unknown> = {}) => {
             const ctx: Record<string, unknown> = { console, Promise, Error, Uint8Array, ...extra };
-            ctx.window = ctx;
+            ctx['window'] = ctx;
             vm.createContext(ctx);
             vm.runInContext(npJs, ctx);
             return ctx as unknown as {
@@ -14252,26 +14252,26 @@ pending.push((async () => {
         }
 
         /* LM-B26: async onMobileData preserves quiet=2, rpAt=42, rpSess=7 across resolution and restores after throw */
-        npCtx.decodeCompressedMobileData = () => new Promise((res) => { gates.push(() => res({ type: 999 })); });
+        npCtx['decodeCompressedMobileData'] = () => new Promise((res) => { gates.push(() => res({ type: 999 })); });
         void origDecode;
         const origUnp = (npLm as { unpackageMessage(r: unknown): void }).unpackageMessage;
         (npLm as { unpackageMessage(r: unknown): void }).unpackageMessage = function (this: unknown, _r: { uncompressedData?: { type?: number } }) {
-            unpTrace.push({ q: npCtx._lmReplayQuiet, at: npCtx._lmRpAt, sess: npCtx._lmRpSess });
+            unpTrace.push({ q: npCtx['_lmReplayQuiet'], at: npCtx['_lmRpAt'], sess: npCtx['_lmRpSess'] });
             throw new Error('simulated unpackage throw');
         };
-        npCtx._lmReplayQuiet = 2; npCtx._lmRpAt = 42; npCtx._lmRpSess = 7;
+        npCtx['_lmReplayQuiet'] = 2; npCtx['_lmRpAt'] = 42; npCtx['_lmRpSess'] = 7;
         (npLm as { onMobileData(m: Uint8Array): void }).onMobileData(new Uint8Array([1]));
-        npCtx._lmReplayQuiet = 0; npCtx._lmRpAt = -1; npCtx._lmRpSess = 0;
+        npCtx['_lmReplayQuiet'] = 0; npCtx['_lmRpAt'] = -1; npCtx['_lmRpSess'] = 0;
         if (gates.length) gates.pop()!();
         await tick(); await tick();
         (npLm as { unpackageMessage(r: unknown): void }).unpackageMessage = origUnp;
         check('proto LM-B26: async compressed 102 restores captured _lmReplayQuiet/_lmRpAt/_lmRpSess for unpackageMessage and unwinds safely',
             unpTrace.length === 1 && unpTrace[0].q === 2 && unpTrace[0].at === 42 && unpTrace[0].sess === 7 &&
-            npCtx._lmReplayQuiet === 0 && npCtx._lmRpAt === -1 && npCtx._lmRpSess === 0,
-            JSON.stringify({ unpTrace, after: [npCtx._lmReplayQuiet, npCtx._lmRpAt, npCtx._lmRpSess] }));
+            npCtx['_lmReplayQuiet'] === 0 && npCtx['_lmRpAt'] === -1 && npCtx['_lmRpSess'] === 0,
+            JSON.stringify({ unpTrace, after: [npCtx['_lmReplayQuiet'], npCtx['_lmRpAt'], npCtx['_lmRpSess']] }));
 
         /* LM-B27: delayed type 62 game-over after account epoch switch preserves gameplay killer but blocks account mutations */
-        npLm._lmKiller = null;
+        npLm['_lmKiller'] = null;
         const goMsg = {
             type: 62,
             gameOverField: {
@@ -14282,44 +14282,44 @@ pending.push((async () => {
                 potionInfo: { newUserPotion: {} }
             }
         };
-        npCtx.decodeCompressedMobileData = () => new Promise((res) => { gates.push(() => res(goMsg)); });
+        npCtx['decodeCompressedMobileData'] = () => new Promise((res) => { gates.push(() => res(goMsg)); });
         (npLm as { onMobileData(m: Uint8Array): void }).onMobileData(new Uint8Array([1]));
-        npLm._lmAccountResponseEpoch = 2; /* account changed before inflate resolved */
-        npCtx._lmAccountEpoch = 2;
+        npLm['_lmAccountResponseEpoch'] = 2; /* account changed before inflate resolved */
+        npCtx['_lmAccountEpoch'] = 2;
         if (gates.length) gates.pop()!();
         await tick(); await tick();
-        const killerSet = !!(npLm._lmKiller && (npLm._lmKiller as { cellId?: number }).cellId === 777);
-        const accountClean = (npCtx.application as { userStats: unknown }).userStats === null &&
-            (npLm.user as { level: number }).level === 1 && !npCtx._xpCalls && !npCtx._idCalls && !npCtx._chCalls && !npCtx._prCalls && !npCtx._potCalls;
+        const killerSet = !!(npLm['_lmKiller'] && (npLm['_lmKiller'] as { cellId?: number }).cellId === 777);
+        const accountClean = (npCtx['application'] as { userStats: unknown }).userStats === null &&
+            (npLm['user'] as { level: number }).level === 1 && !npCtx['_xpCalls'] && !npCtx['_idCalls'] && !npCtx['_chCalls'] && !npCtx['_prCalls'] && !npCtx['_potCalls'];
         check('proto LM-B27: delayed game over with mismatched account preserves gameplay killer but blocks account stats/XP/challenges/products',
-            killerSet && accountClean, JSON.stringify({ killerSet, accountClean, killer: npLm._lmKiller, level: (npLm.user as { level: number }).level }));
+            killerSet && accountClean, JSON.stringify({ killerSet, accountClean, killer: npLm['_lmKiller'], level: (npLm['user'] as { level: number }).level }));
 
         /* A 102 of a recording played back (the replay connection): the recorded login (type 11, plain) and a
          * wallet update (75, compressed) replaced the live account's (logged in, its user, coins, level); its game
          * over (62) keeps the gameplay part (the killer) without the account part. A live connection's login and
          * wallet still apply (the control). */
         const rpCalls: string[] = [];
-        npLm._lmProtoLogin = () => { rpCalls.push((npLm.ws as string).indexOf('replay') !== -1 ? 'replay login' : 'live login'); };
-        npLm._lmProtoWalletUpdate = () => { rpCalls.push((npLm.ws as string).indexOf('replay') !== -1 ? 'replay wallet' : 'live wallet'); };
+        npLm['_lmProtoLogin'] = () => { rpCalls.push((npLm['ws'] as string).indexOf('replay') !== -1 ? 'replay login' : 'live login'); };
+        npLm['_lmProtoWalletUpdate'] = () => { rpCalls.push((npLm['ws'] as string).indexOf('replay') !== -1 ? 'replay wallet' : 'live wallet'); };
         const rpFeed = async (ws: string): Promise<void> => {
-            npLm.ws = ws;
-            npCtx.decodeMobileData = () => ({ contentType: 1, uncompressedData: { type: 11, loginResponseField: {} } });
+            npLm['ws'] = ws;
+            npCtx['decodeMobileData'] = () => ({ contentType: 1, uncompressedData: { type: 11, loginResponseField: {} } });
             (npLm as { onMobileData(m: Uint8Array): void }).onMobileData(new Uint8Array([1]));
-            npCtx.decodeMobileData = origDecode;
-            npCtx.decodeCompressedMobileData = () => Promise.resolve({ type: 75, walletUpdatesField: {} });
+            npCtx['decodeMobileData'] = origDecode;
+            npCtx['decodeCompressedMobileData'] = () => Promise.resolve({ type: 75, walletUpdatesField: {} });
             (npLm as { onMobileData(m: Uint8Array): void }).onMobileData(new Uint8Array([1]));
             await tick(); await tick(); await tick();
         };
         await rpFeed('wss://imsolo.pro.replay/rec');
-        npLm._lmKiller = null; npCtx._xpCalls = npCtx._idCalls = npCtx._chCalls = npCtx._prCalls = npCtx._potCalls = 0;
-        (npCtx.application as { userStats: unknown }).userStats = null;
-        npCtx.decodeCompressedMobileData = () => Promise.resolve(goMsg);
+        npLm['_lmKiller'] = null; npCtx['_xpCalls'] = npCtx['_idCalls'] = npCtx['_chCalls'] = npCtx['_prCalls'] = npCtx['_potCalls'] = 0;
+        (npCtx['application'] as { userStats: unknown }).userStats = null;
+        npCtx['decodeCompressedMobileData'] = () => Promise.resolve(goMsg);
         (npLm as { onMobileData(m: Uint8Array): void }).onMobileData(new Uint8Array([1]));
         await tick(); await tick(); await tick();
-        const rpKiller = !!(npLm._lmKiller && (npLm._lmKiller as { cellId?: number }).cellId === 777);
-        const rpAccountClean = (npCtx.application as { userStats: unknown }).userStats === null && !npCtx._xpCalls && !npCtx._idCalls && !npCtx._chCalls && !npCtx._prCalls && !npCtx._potCalls;
+        const rpKiller = !!(npLm['_lmKiller'] && (npLm['_lmKiller'] as { cellId?: number }).cellId === 777);
+        const rpAccountClean = (npCtx['application'] as { userStats: unknown }).userStats === null && !npCtx['_xpCalls'] && !npCtx['_idCalls'] && !npCtx['_chCalls'] && !npCtx['_prCalls'] && !npCtx['_potCalls'];
         await rpFeed('wss://live-arena-x.agar.io:443');
-        npLm.ws = undefined;
+        npLm['ws'] = undefined;
         check('proto: a replay\'s recorded 102 login and wallet update are not applied to the live account, its game over keeps the killer without stats/XP/challenges/products (a live connection\'s login and wallet still apply)',
             rpCalls.join() === 'live login,live wallet' && rpKiller && rpAccountClean, JSON.stringify({ rpCalls, rpKiller, rpAccountClean }));
     })());
@@ -14365,7 +14365,7 @@ pending.push((async () => {
                 },
                 application: { showMenu() { menu = true; log.push('menu'); }, hideMenu() { menu = false; log.push('hide'); } }
             };
-            ctx.window = ctx;
+            ctx['window'] = ctx;
             vm.createContext(ctx);
             vm.runInContext(gpSrc, ctx);
             for (let f = 0; f < frames && raf; f++) { const r: () => void = raf; raf = null; r(); }
@@ -14400,8 +14400,8 @@ pending.push((async () => {
         };
         const sock = { readyState: 1 };
         const lmS: Record<string, unknown> = { serverType: 'sigmally', sigOpcodeMap: {}, isFreeSpectate: false, play: false, _connectSeq: 1, socket: sock };
-        sCtx.legendmod = lmS;
-        sCtx.window = sCtx;
+        sCtx['legendmod'] = lmS;
+        sCtx['window'] = sCtx;
         vm.createContext(sCtx);
         vm.runInContext(rd('LMexpress/engine/core/world/ws-actions.js'), sCtx);
         const S = lmS as { sendFreeSpectate(): boolean; _lmSpawnEndsSpectate(): void; sendAction(op: number): boolean; isFreeSpectate: boolean };
@@ -14441,7 +14441,7 @@ pending.push((async () => {
             sendFreeSpectate: (): boolean => false, sendSpectate: (): boolean | void => false,
             _lmSpawnEndsSpectate: (): void => { }, _lmResetSigHandshake: (): void => { }
         };
-        ctx.legendmod = c; ctx.window = ctx; vm.createContext(ctx);
+        ctx['legendmod'] = c; ctx['window'] = ctx; vm.createContext(ctx);
         vm.runInContext(rd('LMexpress/engine/core/world/ws-actions.js') + '\n' + rd('LMexpress/engine/core/world/ws-close.js'), ctx);
         const flush = () => { while (timers.length) timers.shift()!(); };
         const normal = (op: number) => { sends.push(op); return true; };
@@ -14510,7 +14510,7 @@ pending.push((async () => {
             lmMbSteersLiving: () => false,
             document: { getElementById: () => null, addEventListener() { } }
         };
-        mCtx.window = mCtx;
+        mCtx['window'] = mCtx;
         vm.createContext(mCtx);
         vm.runInContext(rd('LMexpress/engine/core/app/app-menu-visibility.js'), mCtx);
         const A = app as { showMenu(v?: number): void; hideMenu(v?: number): void; _lmAutoRespAt: number };
@@ -14526,7 +14526,7 @@ pending.push((async () => {
         const solo = death(() => { });
         const hidden = death(() => { sess = 'replay'; A.hideMenu(); });
         const replay = death(() => { sess = 'replay'; });
-        const sameKindReconnect = death(() => { ((mCtx.legendmod as { _connectSeq: number })._connectSeq)++; });
+        const sameKindReconnect = death(() => { ((mCtx['legendmod'] as { _connectSeq: number })._connectSeq)++; });
         const mbLiving = death(() => { (mCtx as { lmMbSteersLiving: () => boolean }).lmMbSteersLiving = () => true; });
         check('app LM-B49 (pass 13): a death menu put off by auto-respawn comes back for a still-dead solo player, not after a hideMenu (replay started) nor in a session of another kind',
             solo === 'deferred:fadeIn:#overlays+show:#helloContainer' && hidden === 'deferred:' && replay === 'deferred:',
@@ -14543,7 +14543,7 @@ pending.push((async () => {
         const usSrc = rd('LMexpress/engine/spect/unit-send.js');
         const names = ['sendEject', 'sendSplit', '_usesMultiSplitOpcodes', 'sendDoubleSplit', '_lmAimForAct', '_lmAimLined', '_lmAimHeld', '_lmAimSend', '_lmCentreOk'];
         const uCtx: Record<string, unknown> = { console: quiet, Date, Math, Object, Array, Number, legendmod: { serverType: 'imsolo', pause: false, dance: false } };
-        uCtx.window = uCtx;
+        uCtx['window'] = uCtx;
         vm.createContext(uCtx);
         type AimUnit = {
             sendEject(): boolean; sendSplit(): boolean; sendDoubleSplit(): boolean;
@@ -14563,12 +14563,12 @@ pending.push((async () => {
             return u;
         };
         const runAll = (posOk: boolean, centreLife: number, hold: boolean): string => {
-            uCtx.lockPosition = hold;
+            uCtx['lockPosition'] = hold;
             const out: string[] = [];
             const u = mkUnit(posOk, centreLife, out);
-            uCtx._lmLockBy = hold ? { to: u } : null;
+            uCtx['_lmLockBy'] = hold ? { to: u } : null;
             const r = [u.sendSplit(), u.sendEject(), u.sendDoubleSplit()].join();
-            uCtx.lockPosition = false; uCtx._lmLockBy = null;
+            uCtx['lockPosition'] = false; uCtx['_lmLockBy'] = null;
             return r + '|' + out.join();
         };
         const normal = runAll(true, 2, false), stale = runAll(true, 1, false), refused = runAll(false, 2, false), held = runAll(true, 2, true);
@@ -14592,7 +14592,7 @@ pending.push((async () => {
                 vector: [[false, false]], vnr: 0, cursorX: 100, cursorY: 200,
                 viewXTrue: 0, viewYTrue: 0, targetX: 0, targetY: 0, playerCells: [{}],
                 translateX: (x: number) => -x, translateY: (y: number) => -y,
-                _lmConnIs: () => state.live, isSocketOpen: () => !!lm.socket,
+                _lmConnIs: () => state.live, isSocketOpen: () => !!lm['socket'],
                 _senpaCanSend: () => true
             };
             const wire = (v: DataView) => {
@@ -14605,7 +14605,7 @@ pending.push((async () => {
                 }
                 return state.actionOk;
             };
-            if (server === 'sigmally') lm.sigOpcodeMap = { 16: 16, 17: 17, 21: 21 };
+            if (server === 'sigmally') lm['sigOpcodeMap'] = { 16: 16, 17: 17, 21: 21 };
             const reg = { focusSeq: 1 };
             const c: Record<string, unknown> = {
                 legendmod: lm, application: {}, lmMbPlayers: reg,
@@ -14618,11 +14618,11 @@ pending.push((async () => {
                 _lmHooks: { has: () => true, emit: (n: string) => { events.push(n); } },
                 _lmRecLive: true, _lmRecCur() {}, _lmRecEv: (n: string) => { events.push('rec:' + n); }
             };
-            c.window = c; vm.createContext(c); vm.runInContext(aimSrc, c); vm.runInContext(actSrc, c);
+            c['window'] = c; vm.createContext(c); vm.runInContext(aimSrc, c); vm.runInContext(actSrc, c);
             const action = (name: string) => (lm[name] as () => boolean).call(lm);
             const aim = (target?: { x: number; y: number }, actionAim = false) =>
-                (lm.sendPosition as (a?: unknown, b?: unknown, cc?: unknown, periodic?: boolean, forAction?: boolean) => unknown).call(lm, undefined, target, undefined, false, actionAim);
-            const reset = () => { out.length = 0; coords.length = 0; events.length = 0; lm._lmRecFeedAt = 0; };
+                (lm['sendPosition'] as (a?: unknown, b?: unknown, cc?: unknown, periodic?: boolean, forAction?: boolean) => unknown).call(lm, undefined, target, undefined, false, actionAim);
+            const reset = () => { out.length = 0; coords.length = 0; events.length = 0; lm['_lmRecFeedAt'] = 0; };
             return { lm, c, reg, state, out, coords, events, action, aim, reset };
         };
         for (const [name, op] of [['sendSplit', 17], ['sendEject', 21], ['sendDoubleSplit', 28], ['sendTripleSplit', 26], ['sendQuadSplit', 27]] as const) {
@@ -14650,55 +14650,55 @@ pending.push((async () => {
         }
         for (const mode of ['crazy', 'autoplay']) {
             const h = build();
-            if (mode === 'autoplay') h.c.autoPlay = true;
+            if (mode === 'autoplay') h.c['autoPlay'] = true;
             const initial = h.aim(mode === 'autoplay' ? { x: 100, y: 200 } : undefined);
-            if (mode === 'crazy') { h.c.lockPosition = true; h.c._lmLockBy = { to: h.lm }; }
+            if (mode === 'crazy') { h.c['lockPosition'] = true; h.c['_lmLockBy'] = { to: h.lm }; }
             h.reset();
             const heldResult = h.aim(undefined, true);
             const valid = initial === undefined && heldResult === 'held' && h.action('sendSplit') === true && h.out.join() === '17';
-            h.reset(); h.lm._lmLife = 2;
+            h.reset(); h.lm['_lmLife'] = 2;
             const staleLife = h.action('sendSplit') === false && h.out.length === 0;
-            h.lm._lmLife = 1; h.lm._connectSeq = 2;
+            h.lm['_lmLife'] = 1; h.lm['_connectSeq'] = 2;
             const staleGen = h.action('sendSplit') === false && h.out.length === 0;
-            h.lm._connectSeq = 1; h.lm.socket = {};
+            h.lm['_connectSeq'] = 1; h.lm['socket'] = {};
             const staleSocket = h.action('sendSplit') === false && h.out.length === 0;
-            const cold = build(); cold.c.autoPlay = mode === 'autoplay'; cold.c.lockPosition = mode === 'crazy';
+            const cold = build(); cold.c['autoPlay'] = mode === 'autoplay'; cold.c['lockPosition'] = mode === 'crazy';
             const noAim = cold.action('sendSplit') === false && cold.out.length === 0;
             check('LM-B50 ' + mode + ': intentional committed hold accepted; old life/socket/generation and missing aim refused',
                 valid && staleLife && staleGen && staleSocket && noAim, [valid, staleLife, staleGen, staleSocket, noAim].join());
         }
         {
-            const h = build(); h.lm.pause = true; h.lm.targetX = 12; h.lm.targetY = 34; h.lm.vector = [[true, true]];
+            const h = build(); h.lm['pause'] = true; h.lm['targetX'] = 12; h.lm['targetY'] = 34; h.lm['vector'] = [[true, true]];
             const pause = h.action('sendEject') && h.coords[0].join() === '-12,-34';
-            h.reset(); h.lm.pause = false; h.lm.lineSplitActive = true; h.c.followStraight = true;
+            h.reset(); h.lm['pause'] = false; h.lm['lineSplitActive'] = true; h.c['followStraight'] = true;
             const line = h.action('sendSplit') && h.coords[0].join() === '-100,-200';
-            h.reset(); h.lm.cursorX = NaN;
+            h.reset(); h.lm['cursorX'] = NaN;
             const invalid = h.action('sendSplit') === false && !h.out.length;
             check('LM-B50 Pause, Rotate Map, Line Split priority and invalid coordinates', pause && line && invalid);
         }
         for (const transition of ['socket', 'generation', 'life', 'focus', 'dead', 'closed']) {
             const h = build();
             h.state.afterAim = () => {
-                if (transition === 'socket') h.lm.socket = {};
-                else if (transition === 'generation') h.lm._connectSeq = 2;
-                else if (transition === 'life') h.lm._lmLife = 2;
+                if (transition === 'socket') h.lm['socket'] = {};
+                else if (transition === 'generation') h.lm['_connectSeq'] = 2;
+                else if (transition === 'life') h.lm['_lmLife'] = 2;
                 else if (transition === 'focus') h.reg.focusSeq++;
-                else if (transition === 'dead') h.lm.play = false;
+                else if (transition === 'dead') h.lm['play'] = false;
                 else h.state.live = false;
             };
             check('LM-B50 aim accepted but owner changed before action: ' + transition,
                 h.action('sendSplit') === false && h.out.join() === '16' && h.events.length === 0, h.out.join());
         }
         {
-            const h = build(); h.c.multiboxPlayerEnabled = 2; h.c.lmFullMapEnabled = true;
-            h.lm.viewXTrue = 33; h.lm.viewYTrue = 44;
+            const h = build(); h.c['multiboxPlayerEnabled'] = 2; h.c['lmFullMapEnabled'] = true;
+            h.lm['viewXTrue'] = 33; h.lm['viewYTrue'] = 44;
             check('LM-B50 existing inactive main aim path remains available to explicit main action with Full Map flag',
                 h.action('sendEject') === true && h.coords[0].join() === '33,44');
         }
         {
             const h = build(); h.state.live = false;
             const notLive = h.action('sendSplit') === false && h.out.length === 0;
-            h.state.live = true; h.lm.integrity = true; h.lm.clientKey = 0;
+            h.state.live = true; h.lm['integrity'] = true; h.lm['clientKey'] = 0;
             const noKey = h.action('sendSplit') === false && h.out.length === 0;
             check('LM-B50 handshake and non-live socket refuse gameplay action', notLive && noKey);
         }
@@ -14729,15 +14729,15 @@ pending.push((async () => {
             _isExpandingLandClient: () => false
         };
         const lmW: Record<string, unknown> = {};
-        wCtx.legendmod = lmW;
-        wCtx.window = wCtx;
+        wCtx['legendmod'] = lmW;
+        wCtx['window'] = wCtx;
         vm.createContext(wCtx);
         vm.runInContext(rd('LMexpress/engine/core/world/cell-index.js') + '\n' + rd('LMexpress/engine/core/world/world-session.js'), wCtx);
         const reset = (scope: string): { list: string; main: number; p2: number } => {
             const main: Fade = { id: 1, spectator: 0, _removedIdx: 0 }, p2: Fade = { id: 99, spectator: 2, _removedIdx: 1 };
             Object.assign(lmW, { indexedCells: {}, cells: [], food: [], viruses: [], playerCells: [], playerCellsMulti: [], playerCellIDs: [], removedCells: [main, p2] });
             (lmW as { _lmWorldReset(s: string, w: string): void })._lmWorldReset(scope, 'test');
-            return { list: (lmW.removedCells as Fade[]).map((c) => c.id + ':' + c._removedIdx).join(), main: main._removedIdx, p2: p2._removedIdx };
+            return { list: (lmW['removedCells'] as Fade[]).map((c) => c.id + ':' + c._removedIdx).join(), main: main._removedIdx, p2: p2._removedIdx };
         };
         const packet = reset('connection-keep-spect'), conn = reset('connection');
         check('world LM-B44 (pass 11): a packet flush of the main socket keeps P2\'s fade (slot 0) and marks the main one absent; a connection change marks every dropped fade absent',
@@ -14768,7 +14768,7 @@ pending.push((async () => {
         const apSrc = rd('LMexpress/engine/core/app/app-profiles.js');
         const og = { play: true };
         const aCtx: Record<string, unknown> = { console: quiet, ogario: og, document: {}, $: () => ({ off() { return this; } }) };
-        aCtx.window = aCtx;
+        aCtx['window'] = aCtx;
         vm.createContext(aCtx);
         const endObj = vm.runInContext('({' + sourceAst.symbols(apSrc, 'app-profiles.js').members('_lmMbAskEnd') + '})', aCtx) as {
             _lmMbAskEnd(open: boolean): void; _lmMbAskMenu: boolean; _lmMbAskSlot: number; _lmMbAskToast: unknown; mbAddPlayer(): unknown; hideMenu(): void;
@@ -14797,7 +14797,7 @@ pending.push((async () => {
                 lmMbPlayers: { count: () => 1, slots: {}, reserved: {}, get: () => null, setDeathMenuAt() { } },
                 lmMbCapacity: () => 6, lmSettingSet() { }
             };
-            a32Ctx.window = a32Ctx;
+            a32Ctx['window'] = a32Ctx;
             const askSrc = sourceAst.symbols(apSrc, 'app-profiles.js').through('_lmMbAsk', '_lmMbAskEnd');
             vm.createContext(a32Ctx);
             const app32 = vm.runInContext('({' + askSrc + '})', a32Ctx) as {
@@ -14841,7 +14841,7 @@ pending.push((async () => {
                 _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
                 _isExpandingLandClient: () => false
             };
-            cCtx.window = cCtx;
+            cCtx['window'] = cCtx;
             vm.createContext(cCtx);
             vm.runInContext(rd('LMexpress/engine/core/world/cell-index.js') + '\n' + rd('LMexpress/engine/core/world/world-session.js'), cCtx);
             Object.assign(lmC, { indexedCells: {}, cells: [], food: [], viruses: [], playerCells: [], playerCellsMulti: [], playerCellIDs: [], removedCells: [], playerSize: 100 });
@@ -14855,15 +14855,15 @@ pending.push((async () => {
             console: quiet, Object, Math, Number, drawRender: dr2, legendmod: lm2, application: {},
             _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s))
         };
-        rCtx.window = rCtx;
+        rCtx['window'] = rCtx;
         vm.createContext(rCtx);
         vm.runInContext(rd('LMexpress/engine/core/render/render-2d-overlays.js'), rCtx);
         (dr2 as { _lmResumeCam(): void })._lmResumeCam();
-        const resumed = dr2.camX + ',' + dr2.camY + '|' + lm2.viewX + ',' + lm2.viewY;
-        dr2.getMultiboxFrame = () => null;
-        lm2.viewX = 50; lm2.viewY = 60;
+        const resumed = dr2['camX'] + ',' + dr2['camY'] + '|' + lm2['viewX'] + ',' + lm2['viewY'];
+        dr2['getMultiboxFrame'] = () => null;
+        lm2['viewX'] = 50; lm2['viewY'] = 60;
         (dr2 as { _lmResumeCam(): void })._lmResumeCam();
-        const resumedAlone = dr2.camX + ',' + dr2.camY;
+        const resumedAlone = dr2['camX'] + ',' + dr2['camY'];
         check('render LM-B43 (pass 11): a P1 packet flush keeps the multibox camera (origin without units); tab resume snaps to the multibox frame and the view centre follows (the main view without units)',
             withUnits === '900,600' && alone === '0,0' && resumed === '100,100|100,100' && resumedAlone === '50,60',
             JSON.stringify({ withUnits, alone, resumed, resumedAlone }));
@@ -14879,7 +14879,7 @@ pending.push((async () => {
             lmXfFwd: (v: number, axis: number, T: { s: number[] }) => v * T.s[axis]!,
             lmXfInv: (v: number, axis: number, T: { s: number[] }) => v * T.s[axis]!
         };
-        xCtx.window = xCtx;
+        xCtx['window'] = xCtx;
         vm.createContext(xCtx);
         const rp = vm.runInContext('({' + sourceAst.symbols(uxSrc, 'unit-transform.js').members('_lmReproject') + '})', xCtx) as { _lmReproject(o: unknown): void };
         const cell = { x: 1000, y: 0, targetX: 1000, targetY: 0, _lmGen: 1, removed: false, points: [{ x: 1100, y: 0 }, { x: 1000, y: 100 }], _lmJellyCX: 1000, _lmJellyCY: 0 };
@@ -14913,12 +14913,12 @@ pending.push((async () => {
             lmXfFwd: (v: number, axis: number, T: { mx: number; my: number }) => v + (axis ? T.my : T.mx),
             lmXfInv: (v: number, axis: number, T: { mx: number; my: number }) => v - (axis ? T.my : T.mx)
         };
-        rCtx2.window = rCtx2;
+        rCtx2['window'] = rCtx2;
         vm.createContext(rCtx2);
         vm.runInContext(rd('LMexpress/engine/core/world/cell-index.js') + '\n' + rd('LMexpress/engine/core/world/world-session.js'), rCtx2);
         Object.assign(lmR, { _lmMbAnchor: { cx: 0, cy: 0, kx: 1, ky: 1 }, cursorX: 1200, cursorY: 200, viewX: 1000, viewY: 0 });
         const n = (lmR as { _lmMbReattach(): number })._lmMbReattach();
-        const got = [n, reproj, lmR.cursorX, lmR.cursorY, lmR.viewX, dr.camX].join();
+        const got = [n, reproj, lmR['cursorX'], lmR['cursorY'], lmR['viewX'], dr.camX].join();
         check('multibox LM-B47 (pass 12): re-anchoring the kept units moves the cursor, the view centre and the camera with them (a cursor send before the next frame aims at the same place)',
             got === '1,1,1800,200,1600,1600', got);
     }
@@ -14964,7 +14964,7 @@ pending.push((async () => {
                 cells: [liveCell], indexedCells: { 91: liveCell },
                 vanillaskins: (n: string, s: string | null | undefined, c: string | null | undefined) => {
                     vanillaskinsCalls.push([n, s, c]);
-                    (skCtx.application as { customSkinsMap: Record<string, string> }).customSkinsMap[String(s)] = 'https://configs.agario.miniclippt.com/v2/' + String(s) + '.png';
+                    (skCtx['application'] as { customSkinsMap: Record<string, string> }).customSkinsMap[String(s)] = 'https://configs.agario.miniclippt.com/v2/' + String(s) + '.png';
                 }
             },
             application: {
@@ -14977,36 +14977,36 @@ pending.push((async () => {
             _lmSkinEquipEpoch: 7,
             _lmSkinCreatePending: { createdAt: 1000, skinName: 'old', timeoutId: null, ownerCurrent: () => false }
         };
-        skCtx.LM = skCtx.legendmod;
-        skCtx.window = skCtx; skCtx.self = skCtx;
+        skCtx['LM'] = skCtx['legendmod'];
+        skCtx['window'] = skCtx; skCtx['self'] = skCtx;
         vm.createContext(skCtx);
         vm.runInContext(rd('LMexpress/engine/core/app/app-skin-lookup.js'), skCtx, { filename: 'app-skin-lookup.js' });
         vm.runInContext(rd('LMexpress/engine/core/app/app-skin-upload.js'), skCtx, { filename: 'app-skin-upload.js' });
         const aaReset = /document\.addEventListener\('accountDomainRuntimeReset',[\s\S]*?\}\);/.exec(rd('LMexpress/engine/core/agar-config/agar-actions.js'));
         if (!aaReset) throw new Error('agar-actions.js accountDomainRuntimeReset handler not found');
         vm.runInContext(aaReset[0], skCtx, { filename: 'agar-actions.js#reset' });
-        const appSk = skCtx.application as {
+        const appSk = skCtx['application'] as {
             customSkinsMap: Record<string, string>; vanillaSkinKeys: Record<string, string>;
             _lmSkinMarkConfig(k: string[], u: string, id: string, kind: 'map' | 'free'): void;
             _lmRefreshConfigSkins(): void; _lmScheduleSkinRecovery(): void;
         };
-        appSk.customSkinsMap.skin_cfg = 'https://v1.example/cfg1.png';
-        appSk.vanillaSkinKeys.skin_cfg = 'https://v1.example/cfg1.png';
+        appSk.customSkinsMap['skin_cfg'] = 'https://v1.example/cfg1.png';
+        appSk.vanillaSkinKeys['skin_cfg'] = 'https://v1.example/cfg1.png';
         appSk._lmSkinMarkConfig(['skin_cfg'], 'https://v1.example/cfg1.png', 'skin_cfg', 'map');
-        appSk.customSkinsMap.user_override = 'https://v1.example/cfg1.png';
-        (skCtx.VanillaSkinUrlMap as Record<string, string>).skin_cfg = 'https://v2.example/cfg1.png';
+        appSk.customSkinsMap['user_override'] = 'https://v1.example/cfg1.png';
+        (skCtx['VanillaSkinUrlMap'] as Record<string, string>)['skin_cfg'] = 'https://v2.example/cfg1.png';
         appSk._lmRefreshConfigSkins();
-        const cfgRefreshed = appSk.customSkinsMap.skin_cfg === 'https://v2.example/cfg1.png' && appSk.customSkinsMap.user_override === 'https://v1.example/cfg1.png';
+        const cfgRefreshed = appSk.customSkinsMap['skin_cfg'] === 'https://v2.example/cfg1.png' && appSk.customSkinsMap['user_override'] === 'https://v1.example/cfg1.png';
 
         appSk._lmScheduleSkinRecovery();
         const recTimer = timers.find((t) => t.ms === 0);
         if (recTimer) recTimer.fn();
-        const recoveredOk = appSk.customSkinsMap.skin_late === 'https://configs.agario.miniclippt.com/v2/skin_late.png' &&
+        const recoveredOk = appSk.customSkinsMap['skin_late'] === 'https://configs.agario.miniclippt.com/v2/skin_late.png' &&
             liveCell._lmProfileSkin === true && liveCell.skin === 'https://user-profile.example/keep.png';
 
-        (docListeners.accountDomainRuntimeReset || []).forEach((f) => f());
-        const resetOk = !(skCtx._lmSkinUploadState as { busy: boolean }).busy &&
-            skCtx._lmSkinEquipEpoch === undefined && skCtx._lmSkinCreatePending === null;
+        (docListeners['accountDomainRuntimeReset'] || []).forEach((f) => f());
+        const resetOk = !(skCtx['_lmSkinUploadState'] as { busy: boolean }).busy &&
+            skCtx['_lmSkinEquipEpoch'] === undefined && skCtx['_lmSkinCreatePending'] === null;
         check('#146 INT-RUNTIME-02 / US03 / RA-17-03: config provenance refreshes safely, coalesced recovery resolves _lmSrvSkin keeping _lmProfileSkin, account reset clears upload & pending state',
             cfgRefreshed && recoveredOk && resetOk, JSON.stringify({ cfgRefreshed, recoveredOk, resetOk, vanillaskinsCalls }));
     }
@@ -15040,7 +15040,7 @@ pending.push((async () => {
                 lmProtocolAdapterFor: () => ({}),
                 pauseVideos() { }
             };
-            ctx7.window = ctx7;
+            ctx7['window'] = ctx7;
             vm.createContext(ctx7);
             vm.runInContext(clientJs, ctx7, { filename: 'ws-client.js' });
             vm.runInContext(closeJs, ctx7, { filename: 'ws-close.js' });
@@ -15121,20 +15121,20 @@ pending.push((async () => {
             _lmMergeDescriptors: (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d)),
             Date, Math, Array, Object, Number, String, Boolean, Map, Set, setTimeout, clearTimeout
         };
-        r04Ctx.window = r04Ctx;
+        r04Ctx['window'] = r04Ctx;
         vm.createContext(r04Ctx);
         vm.runInContext(mbSrc, r04Ctx);
         vm.runInContext(usSrc, r04Ctx);
-        const effOff = (r04Ctx.lmEffectiveAutoRespawn as () => boolean)();
-        const spProto = (r04Ctx.Spect as { prototype: Record<string, () => boolean> }).prototype;
-        const guestHoldWhenGlobalOff = spProto._lmGuestHolds.call(fakeUnit);
-        fakeUnit._lmHasSpawned = true;
-        const initSpawnWhenGlobalOff = spProto._lmTryElInitialSpawn.call(fakeUnit);
+        const effOff = (r04Ctx['lmEffectiveAutoRespawn'] as () => boolean)();
+        const spProto = (r04Ctx['Spect'] as { prototype: Record<string, () => boolean> }).prototype;
+        const guestHoldWhenGlobalOff = spProto['_lmGuestHolds'].call(fakeUnit);
+        fakeUnit['_lmHasSpawned'] = true;
+        const initSpawnWhenGlobalOff = spProto['_lmTryElInitialSpawn'].call(fakeUnit);
         ms.autoResp = true; ms.mbAutoRespawn = false;
         const soloP1 = { autoResp: true, mbAutoRespawn: false };
-        r04Ctx.defaultmapsettings = soloP1;
-        r04Ctx.spects = [];
-        const effSolo = (r04Ctx.lmEffectiveAutoRespawn as () => boolean)();
+        r04Ctx['defaultmapsettings'] = soloP1;
+        r04Ctx['spects'] = [];
+        const effSolo = (r04Ctx['lmEffectiveAutoRespawn'] as () => boolean)();
         check('#186 MB-R04: global autoResp=false disables effective auto-respawn even with mbAutoRespawn=true, holds initial guest fallback and reconnect spawn',
             !effOff && guestHoldWhenGlobalOff && !initSpawnWhenGlobalOff && effSolo,
             JSON.stringify({ effOff, guestHoldWhenGlobalOff, initSpawnWhenGlobalOff, effSolo }));
@@ -15167,15 +15167,15 @@ pending.push((async () => {
             _isElTokenHost: () => false,
             application: { _lmAutoRespDispatch: false, _lmBackgroundPlayDispatch: false, _lmManualPlayDispatch: false }
         };
-        ctx07.window = ctx07;
+        ctx07['window'] = ctx07;
         vm.createContext(ctx07);
         vm.runInContext(
             'var ogario = window.ogario = window.legendmod = { play: false, _lmLife: 1, _connectSeq: 1, _lmConnState: "live", connectionOpened: true, connectionIntegrity: true, clientKey: 7, serverType: "official", socket: { readyState: 1, OPEN: 1 }, _lmConnIs: function (s) { return this._lmConnState === s; }, isSocketOpen: function () { return true; }, createView: function (n) { return new DataView(new ArrayBuffer(n)); }, sendMessage: function (v) { this._sent.push(v); return true; }, flushCellsData: function () {}, ' +
             readyFn + ',\n' + nickFn + ' }; legendmod._sent = [];',
             ctx07
         );
-        const lm07 = ctx07.legendmod as { sendNick(n: string): boolean; _sent: unknown[]; _lmSpawnAutoRetry?: boolean };
-        const app07 = ctx07.application as { _lmAutoRespDispatch: boolean; _lmBackgroundPlayDispatch: boolean; _lmManualPlayDispatch: boolean };
+        const lm07 = ctx07['legendmod'] as { sendNick(n: string): boolean; _sent: unknown[]; _lmSpawnAutoRetry?: boolean };
+        const app07 = ctx07['application'] as { _lmAutoRespDispatch: boolean; _lmBackgroundPlayDispatch: boolean; _lmManualPlayDispatch: boolean };
 
         /* Auto respawn cancelled after settings toggle OFF before 1800ms retry fires */
         app07._lmAutoRespDispatch = true;
@@ -15243,7 +15243,7 @@ pending.push((async () => {
             application: { _lmMmView: { at: 50 }, showMenu() { } },
             legendmod: conn09
         };
-        ctx09.window = ctx09;
+        ctx09['window'] = ctx09;
         vm.createContext(ctx09);
         vm.runInContext(mrSrc09, ctx09);
         vm.runInContext('Object.assign(legendmod, {' + goMethod09 + '});', ctx09);
@@ -15251,20 +15251,20 @@ pending.push((async () => {
 
         /* Case A: EL cinematic timer queued, then cancelled when P2 adopts its own cell */
         (conn09 as { _lmProtoGameOver(u: unknown, f: boolean, a: boolean): void })._lmProtoGameOver({ gameSessionStats: { highestMass: 420, finalMass: 420, timeTotal: 30 } }, false, true);
-        const timerQueued = timers09.length === 1 && emitted09.length === 1 && emitted09[0]!.finalMass === 420;
+        const timerQueued = timers09.length === 1 && emitted09.length === 1 && emitted09[0]!['finalMass'] === 420;
         const p2Unit: Record<string, unknown> = {
             number: 1, connectionGeneration: 1, active: false, _lmLife: 0, _lmOwnCells: [], player: true,
             _lmOwnsId: () => true, getOwnPlayerCells: () => [],
             _lmClearElStartupTimer() { }, _lmUnitSync() { }, sendCursor() { }, _lmSyncOwnOrder() { }
         };
-        (ctx09.Spect as { prototype: { _lmAdoptOwn(c: unknown): boolean } }).prototype._lmAdoptOwn.call(p2Unit, { id: 303, spectator: 1, _lmGen: 1, targetNick: '', skin: '' });
-        const timerCancelledCleanly = timers09[0]!.cleared === true && ctx09._elGameOverStatsTimer === null && modalShows09 === 0;
+        (ctx09['Spect'] as { prototype: { _lmAdoptOwn(c: unknown): boolean } }).prototype._lmAdoptOwn.call(p2Unit, { id: 303, spectator: 1, _lmGen: 1, targetNick: '', skin: '' });
+        const timerCancelledCleanly = timers09[0]!.cleared === true && ctx09['_elGameOverStatsTimer'] === null && modalShows09 === 0;
 
         /* Case B: Early packet 62 while legendmod.play is still true (before final opcode-16 remove) */
-        conn09._lmLife = 2; conn09._lmGameStatsSeen = null; conn09.play = true;
-        ctx09._isExpandingLandClient = () => false;
+        conn09['_lmLife'] = 2; conn09['_lmGameStatsSeen'] = null; conn09['play'] = true;
+        ctx09['_isExpandingLandClient'] = () => false;
         (conn09 as { _lmProtoGameOver(u: unknown, f: boolean, a: boolean): void })._lmProtoGameOver({ gameSessionStats: { highestMass: 777, finalMass: 777, timeTotal: 60 } }, false, true);
-        const earlyPacketEmitted = emitted09.length === 2 && emitted09[1]!.finalMass === 777;
+        const earlyPacketEmitted = emitted09.length === 2 && emitted09[1]!['finalMass'] === 777;
 
         check('#186 R09: gameStats emits even when secondary spawn cancels EL stats timer or packet 62 beats last cell removal',
             timerQueued && timerCancelledCleanly && earlyPacketEmitted,
