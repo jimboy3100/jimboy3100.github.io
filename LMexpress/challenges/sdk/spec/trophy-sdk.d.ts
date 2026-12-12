@@ -732,7 +732,9 @@ interface TrophyGroupCheckpoint {
 
 /** One objective row of a slot. id: /^[a-z0-9][a-z0-9_-]{0,31}$/, stable across revisions when the
  * meaning is the same (a done id is stored as a completed stage); label: 1-80 characters of plain
- * text; current may exceed target; unit: 'count', 'mass', 'ms', 'ratio' or another short word. */
+ * text; current may exceed target; unit: 'count', 'mass', 'ms', 'seconds', 'ratio' or another short
+ * word (at most 16 characters). A time row must say 'ms' or 'seconds': the generic HUD shows those
+ * two as a clock time and every other unit as a number (TrophyHudObjective). */
 interface TrophyObjective {
     readonly id: string;
     readonly label: string;
@@ -1048,6 +1050,16 @@ interface TrophyLimits {
 
 /* ---------------------------------------------------------------- browser services (sdk/src/platform/browser) */
 
+/** One objective row as the HUD model shows it. unit (optional; API 2 rows have none): a
+ * TrophyObjective unit; 'ms' and 'seconds' are shown as a clock time (m:ss, h:mm:ss from an hour),
+ * any other unit or none as the whole number. */
+interface TrophyHudObjective {
+    readonly label: string;
+    readonly current: number;
+    readonly target: number;
+    readonly done: boolean;
+    readonly unit?: string;
+}
 /** What the generic HUD model renders: a day's status and its slots' objective rows. */
 interface TrophyHudInput {
     readonly date: string;
@@ -1058,7 +1070,7 @@ interface TrophyHudInput {
         completed: boolean;
         /** '' or why the slot is not evaluated */
         disabled: string;
-        progress: readonly Readonly<{ label: string; current: number; target: number; done: boolean }>[];
+        progress: readonly TrophyHudObjective[];
     }>[];
 }
 /** The host's localized texts for the HUD model. */
@@ -1099,6 +1111,9 @@ interface TrophyBrowserServices {
     /** the IndexedDB ledger (database 'lmLiveTrophies': stores days and awards) */
     indexedDbStore(name?: string): Promise<TrophyLedgerStore>;
     notices(show: (reason: string) => void): TrophyNotices;
+    /** one objective row as text: "label: current / target" in its unit, a check mark when done (the HUD
+     * lines and a host's other views of the same rows) */
+    objectiveText(row: TrophyHudObjective): string;
     /** the HUD text lines of a view (the host only places them) */
     hudLines(view: TrophyHudInput, labels: TrophyHudLabels): string[];
     /** a TrophyPlatform from these services and the host's day resolver and callbacks */

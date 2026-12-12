@@ -138,6 +138,20 @@ const DailyTrophiesBrowser: TrophyBrowserServices = (function (): TrophyBrowserS
             told(reason: string): boolean { return told.has(reason); }
         });
     }
+    /* one objective row as text, in the row's unit (TrophyObjective.unit): 'ms' and 'seconds' as a
+     * clock time (m:ss, h:mm:ss from an hour), every other unit (count, mass, ratio, ...) and a row
+     * without one (API 2) as the whole number; never a percentage. The HUD and the profile's Today
+     * view both show rows through it. */
+    function clock(seconds: number): string {
+        const s = Math.max(0, Math.floor(seconds)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, r = s % 60;
+        return (h ? h + ':' + (m < 10 ? '0' : '') : '') + m + ':' + (r < 10 ? '0' : '') + r;
+    }
+    function objectiveValue(n: number, unit: string | undefined): string {
+        return unit === 'ms' ? clock(n / 1000) : unit === 'seconds' ? clock(n) : String(Math.floor(n));
+    }
+    function objectiveText(p: TrophyHudObjective): string {
+        return p.label + ': ' + objectiveValue(p.current, p.unit) + ' / ' + objectiveValue(p.target, p.unit) + (p.done ? ' ✓' : '');
+    }
     /* the generic HUD: what the evaluators report, never a rule of a day and never a percentage */
     function hudLines(v: TrophyHudInput, labels: TrophyHudLabels): string[] {
         const lines: string[] = [labels.title + ' ' + v.date];
@@ -148,7 +162,7 @@ const DailyTrophiesBrowser: TrophyBrowserServices = (function (): TrophyBrowserS
             const head = s.slot + '★ ';
             if (s.completed) { lines.push(head + '✓'); continue; }
             if (s.disabled) { lines.push(head + labels.slotOff); continue; }
-            for (const p of s.progress) lines.push(head + p.label + ': ' + Math.floor(p.current) + ' / ' + p.target + (p.done ? ' ✓' : ''));
+            for (const p of s.progress) lines.push(head + objectiveText(p));
         }
         return lines;
     }
@@ -171,5 +185,5 @@ const DailyTrophiesBrowser: TrophyBrowserServices = (function (): TrophyBrowserS
             resolveDay: o.resolveDay, onAward: o.onAward, onChange: o.onChange
         });
     }
-    return Object.freeze({ sessionId, mono, wall, schedule, lease, indexedDbStore, notices, hudLines, platform });
+    return Object.freeze({ sessionId, mono, wall, schedule, lease, indexedDbStore, notices, objectiveText, hudLines, platform });
 })();

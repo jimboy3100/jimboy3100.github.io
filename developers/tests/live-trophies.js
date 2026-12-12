@@ -758,7 +758,7 @@ async function collectorTests() {
         gAwards.join() === 'local|2027|06-15|1' && !!gRecord && !!gRecord.group && gRecord.group.api === 3 && gRecord.group.checkpoint.data.food === 3, [g.loads, frames.length, gAwards, gRecord]);
     g.intervals.forEach(f => f());
     const gHud = g.created[g.created.length - 1], gText = gHud ? String(gHud['textContent']) : '';
-    check('G3 the HUD shows the grouped day: slot 1 done, slot 2\'s objective', /modules\.live\.title 06-15/.test(gText) && /1★ ✓/.test(gText) && /2★ Time in the top 3: 0 \/ 1000/.test(gText), gText);
+    check('G3 the HUD shows the grouped day: slot 1 done, slot 2\'s objective (its unit ms as a time, never the raw milliseconds)', /modules\.live\.title 06-15/.test(gText) && /1★ ✓/.test(gText) && /2★ Time in the top 3: 0:00 \/ 0:01/.test(gText) && !/0 \/ 1000/.test(gText), gText);
     await g.game().stop();
     check('G4 stopping detaches: no collector, nothing more is written', !g.hooks() && g.game().reason() === 'stop', g.game().reason());
     /* #223 B1: UTC midnight in a live game starts the next day's category in the same game (no respawn); the next day
@@ -1543,6 +1543,16 @@ async function profileTests() {
         th.indexOf(inHtml('modules.daily.entryToday', { done: 2, trophies: 4, max: 15 })) >= 0 && /modules\.live\.not\.mode/.test(th) &&
         [1, 2, 3, 4, 5].every(s => th.indexOf('<b>T' + s + '</b>') >= 0) && (th.match(/modules\.daily\.completed/g) || []).length === 2 &&
         th.indexOf('<b>' + 'modules.daily.next') >= 0 && th.indexOf('<b>T2</b>') < th.indexOf('modules.daily.next'), th.slice(0, 400));
+    /* Today's counters while this page tracks the day: the rows as the HUD shows them, a time row
+     * (Day 6's unit ms) as a time, never the raw milliseconds (#223 HUD time) */
+    if (vm.runInContext('typeof DailyTrophiesBrowser', o.ctx) === 'undefined')
+        run(o.ctx, 'LMexpress/challenges/sdk/src/platform/browser/trophy-browser.js');
+    const tracked = Object.assign({}, today, { awarded: [], reason: '', state: 'tracking', live: [
+            { slot: 1, completed: false, disabled: '', progress: [{ label: 'Qualified clan play', current: 125400, target: 1800000, done: false, unit: 'ms' }] },
+            { slot: 2, completed: false, disabled: '', progress: [{ label: 'Three-minute growth hold', current: 0, target: 1, done: false, unit: 'count' }] }
+        ] });
+    const tt = vm.runInContext('_lmDcToday', o.ctx)(G, tracked, sum);
+    check('P13b Today\'s counters show a time objective as a time (2:05 / 30:00), a count as a number, never the raw milliseconds', tt.indexOf('Qualified clan play: 2:05 / 30:00') >= 0 && tt.indexOf('Three-minute growth hold: 0 / 1') >= 0 && !/1800000|125400/.test(tt), tt.slice(0, 600));
     const col = vm.runInContext('_lmDcCollection', o.ctx)(G, sum, null);
     check('P14 Collection: earned of 155, the month / year / all-time totals, the day and earned / locked filters, the 31 days with their 5 badges', col.indexOf(inHtml('modules.daily.earnedOf', { n: 4, max: 155 })) >= 0 && /data-lm-filter="day"/.test(col) && /data-lm-filter="show"/.test(col) &&
         (col.match(/lm-dc-badge/g) || []).length === 155 && (col.match(/lm-dc-on/g) || []).length === 4, col.slice(0, 300));
@@ -2075,6 +2085,25 @@ async function harness(args) {
 /* #146 LM-MED-TROPHY-DB: the real trophy-browser.js platform(): a ledger connection closed by another
  * tab's upgrade (versionchange) or by the browser (close) is not handed out again; the next openStore
  * opens a live connection, a still-open store stays cached */
+/* ---- the HUD's objective rows in their unit (#223, found by the #221 run of the staged Day 6) ---- */
+function hudUnitTests() {
+    const ctx = newContext({});
+    run(ctx, 'LMexpress/challenges/sdk/src/platform/browser/trophy-browser.js');
+    const B = vm.runInContext('DailyTrophiesBrowser', ctx);
+    const labels = { title: 'T', saveFailed: 'S', otherWriter: 'O', storage: 'D', slotOff: 'X' };
+    const row = (label, current, target, unit) => unit === undefined ? { label, current, target, done: current >= target } : { label, current, target, done: current >= target, unit };
+    /* Day 6 (unit ms), Day 1 slot 5 (an hour and a half), Day 10 / 11 / 17 (unit seconds), a count, a mass and an API 2 row (no unit) */
+    const lines = B.hudLines({ date: '01-06', status: 'tracking', slots: [
+            { slot: 1, completed: false, disabled: '', progress: [row('Qualified clan play', 0, 1800000, 'ms')] },
+            { slot: 4, completed: false, disabled: '', progress: [row('Four members in top ten', 59999, 600000, 'ms'), row('Clan member in first place', 600000, 600000, 'ms')] },
+            { slot: 5, completed: false, disabled: '', progress: [row('Time in the Top 10', 3725000, 5400000, 'ms'), row('Best continuous Top 5 time', 61, 300, 'seconds'),
+                    row('Enemy cells', 7, 100, 'count'), row('Enemy mass', 1234.6, 50000, 'mass'), row('Food eaten', 3.7, 10)] }
+        ] }, labels).join('\n');
+    const want = ['1★ Qualified clan play: 0:00 / 30:00', '4★ Four members in top ten: 0:59 / 10:00', '4★ Clan member in first place: 10:00 / 10:00 ✓',
+        '5★ Time in the Top 10: 1:02:05 / 1:30:00', '5★ Best continuous Top 5 time: 1:01 / 5:00', '5★ Enemy cells: 7 / 100', '5★ Enemy mass: 1234 / 50000', '5★ Food eaten: 3 / 10'];
+    check('HU1 the HUD shows a time objective (unit ms or seconds) as m:ss or h:mm:ss, every other unit and an API 2 row as the whole number; never the raw milliseconds', want.every(w => lines.indexOf(w) >= 0) && !/1800000|600000|5400000/.test(lines), lines);
+    check('HU2 the profile\'s Today view and the HUD share one row text (objectiveText)', B.objectiveText(row('Qualified clan play', 0, 1800000, 'ms')) === 'Qualified clan play: 0:00 / 30:00', B.objectiveText(row('Qualified clan play', 0, 1800000, 'ms')));
+}
 async function trophyDbCloseTests() {
     const idb = fakeIndexedDB({ fail: false });
     let opens = 0;
@@ -2107,6 +2136,7 @@ async function trophyDbCloseTests() {
     await profileTests();
     await noticeTests();
     await trophyDbCloseTests();
+    hudUnitTests();
     await familyTests();
     await deviceTests();
     sourceTests();

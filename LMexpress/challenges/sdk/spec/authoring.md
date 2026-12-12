@@ -58,6 +58,10 @@ Register it exactly once while the SDK loads that date and revision:
   again.
 - `progress(slot)` returns at most `limits.objectivesPerSlot` rows `{ id, label, current, target,
   done, unit }`; computed on demand, never stored except the ids of `done` rows (completed stages).
+  `unit` says how the generic HUD and the profile's Today view show `current / target`
+  (`DailyTrophiesBrowser.objectiveText`): `ms` and `seconds` as a clock time (`0:00 / 30:00`,
+  `1:02:05 / 1:30:00` from an hour), every other unit (`count`, `mass`, `ratio`) as the whole number.
+  A time objective must declare `ms` or `seconds`; as `count` it would show raw milliseconds.
 - Determinism: the same messages from the same checkpoint give the same masks, checkpoints and
   progress on every adapter and machine.
 

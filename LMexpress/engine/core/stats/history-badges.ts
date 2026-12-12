@@ -751,8 +751,10 @@ function _lmDcToday(G: LmLiveGameApi, d: LmDailyToday, s: LmDailySummary) {
         if (!on && !next && !(lv && lv.disabled)) next = tr.slot;
         var state = on ? '<b style="color:var(--lm-mc,#01d9cc);">' + _lmDcE('completed') + '</b>' : lv && lv.disabled ? _lmG1e(lmT('modules.live.slotOff')) :
             next === tr.slot ? '<b>' + _lmDcE('next') + '</b>' : _lmDcE('pending');
-        var counters = !on && lv && lv.progress.length ? '<span style="display:block;font-size:11px;">' + lv.progress.map(function (p) {
-            return _lmG1e(p.label) + ': ' + Math.floor(p.current) + ' / ' + Math.floor(p.target) + (p.done ? ' ✓' : '');
+        /* the rows as the HUD shows them (DailyTrophiesBrowser.objectiveText: a time in its unit), loaded
+         * whenever d.live is set (the tracking day's runtime) */
+        var counters = !on && lv && lv.progress.length && typeof DailyTrophiesBrowser !== 'undefined' ? '<span style="display:block;font-size:11px;">' + lv.progress.map(function (p) {
+            return _lmG1e(DailyTrophiesBrowser.objectiveText(p));
         }).join('<br>') + '</span>' : '';
         html += _lmDcRow(G.daily.badge(dd, tr.slot, on), '<b>' + _lmG1e(tr.title) + '</b> · ' + _lmDcPlus(tr.trophies) + ' · ' + state +
             '<span style="display:block;font-size:11px;opacity:0.75;">' + _lmG1e(tr.instructions) + '</span>' + counters, !on && next !== tr.slot);

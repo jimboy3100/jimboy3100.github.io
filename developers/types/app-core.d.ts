@@ -606,7 +606,7 @@ interface LmDailySlotView {
     readonly slot: number;
     readonly completed: boolean;
     readonly disabled: string;
-    readonly progress: readonly Readonly<{ label: string; current: number; target: number; done: boolean }>[];
+    readonly progress: readonly Readonly<{ label: string; current: number; target: number; done: boolean; unit?: string }>[];
 }
 interface LmDailyToday {
     readonly scope: string;
