@@ -485,6 +485,9 @@
     var D = W.document;
     /** @type {{ c: HeComps, editing: boolean } | null} */
     var preview = null; /* the editor's draft { c, editing } while it is open */
+    /* #211 TH-R05: a saved layout shown for a while without being chosen (the Theme Workshop's preview, showLayout):
+     * drawn in place of the active one and never stored; the next applyLayout (a choice, or the Workshop's Keep) ends it */
+    var shown = '';
     /** @type {Record<string, number>} */
     var boosts = {}; /* temporary size factors (phone minimap tap) */
     /** @type {Record<string, HeEntry | null | undefined>} */
@@ -493,7 +496,7 @@
     function comps() {
         if (preview)
             return preview.c;
-        var l = layoutByName(load().active);
+        var l = (shown ? layoutByName(shown) : null) || layoutByName(load().active);
         return l ? l.c : null;
     }
     /** @param {HeComps} c */
@@ -735,6 +738,7 @@
             st.active = prev;
             return false;
         }
+        shown = '';
         boosts = {};
         if (!preview) {
             eff = {};
@@ -748,6 +752,25 @@
             u.toast('info', tx('applied', l ? l.name : tx('defaultHud')));
         return true;
     };
+    /* #211 TH-R05: shows a saved layout by name without choosing it (nothing is stored; a reload shows the active
+     * one); '' or null ends the showing. false when there is no such layout. For the Theme Workshop's preview. */
+    api.showLayout = function (name) {
+        var l = name ? layoutByName(name) : null;
+        if (name && !l)
+            return false;
+        var next = l ? l.name : '';
+        if (next === shown)
+            return true;
+        shown = next;
+        boosts = {};
+        if (!preview) {
+            eff = {};
+            render();
+        }
+        return true;
+    };
+    /* the layout showLayout shows now ('' none) */
+    api.shownLayout = function () { return shown; };
     /* Saves (or replaces) a layout; returns its stored name or '' (bad name, full list, storage full). */
     api.saveLayout = function (name, c) {
         var st = load(), n = cleanName(name);

@@ -3970,38 +3970,79 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const storedAfterKeep = JSON.parse(st.getItem('ogarioSettings'))['messageSound'];
     const themeAfterKeep = JSON.parse(st.getItem('ogarioThemeSettings'))['mainColor'];
     check('#146 LM-ORG-12: active Theme Workshop preview does not leak unconfirmed sounds or theme into saveSettings or exportSettings', started && liveDuringPv && storedSoundDuringPv === 'https://example.com/confirmed.mp3' && storedGridDuringPv === true && expClean && storedAfterKeep === 'https://example.com/preview.mp3' && themeAfterKeep === '#222222', J({ started, liveDuringPv, storedSoundDuringPv, storedGridDuringPv, expClean, storedAfterKeep, themeAfterKeep }));
-    /* a theme's hudLayout goes through the HUD layout owner (LMHudEditor.applyLayout): applied with the theme,
-     * Revert puts the previous layout back, Keep keeps it; a theme without one or naming a layout the player
-     * does not have leaves the current layout */
-    let heActive = 'Mine';
-    const heCalls = [];
-    twCtx['LMHudEditor'] = {
-        active: () => heActive,
-        applyLayout: (n, quiet) => {
-            heCalls.push(n + (quiet ? ':quiet' : ''));
-            const f = ['Mine', 'Wide'].filter((x) => x.toLowerCase() === String(n || '').toLowerCase())[0];
-            if (n && !f)
-                return false;
-            heActive = f || '';
-            return true;
-        }
-    };
+    /* a theme's hudLayout goes through the real HUD layout owner (hudeditor.js over the same storage). #211 TH-R05:
+     * the preview only shows it (the stored active layout stays, a reload shows the player's); Keep chooses and
+     * stores it; Revert, the timer and a newer preview end the showing; a layout the player chose during the preview
+     * stays (Revert and Keep leave it); a theme without one, or naming a layout the player does not have, leaves
+     * the layout; a refused save on Keep stores nothing, ends the showing and is told */
+    const HEK = 'lmHudLayouts';
+    const heStore = (active) => st.setItem(HEK, J({ v: 1, active, list: [{ name: 'Mine', c: { leaderboard: { lock: true } } }, { name: 'Wide', c: { minimap: { hide: true } } }], prefs: { snap: true, grid: 0 } }));
+    const heActiveStored = () => JSON.parse(st.getItem(HEK)).active;
+    heStore('Mine');
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/hudeditor.js'), 'utf8'), twCtx, { filename: 'hudeditor.js' });
+    const heR = twCtx['LMHudEditor'];
+    /* a reload: the owner reads the store again */
+    const reloadActive = () => { heR._internal.reset(); return heR.active(); };
     const twL = twApi;
+    const rl = {};
     twL.preview({ theme: { mainColor: '#333333' }, hudLayout: 'Wide' }, 'L1', 15000);
-    const appliedWithTheme = heActive === 'Wide';
+    rl['shownNotStored'] = heR.shownLayout() === 'Wide' && heR.active() === 'Mine' && heActiveStored() === 'Mine';
+    /* a reload before Keep: the player's layout */
+    rl['reloadBeforeKeep'] = reloadActive() === 'Mine' && heActiveStored() === 'Mine';
     twL.revert();
-    const backOnRevert = heActive === 'Mine';
+    rl['revert'] = heR.shownLayout() === '' && heR.active() === 'Mine' && heActiveStored() === 'Mine';
     twL.preview({ theme: { mainColor: '#444444' }, hudLayout: 'Wide' }, 'L2', 15000);
     twL.keep();
-    const keptLayout = heActive === 'Wide';
-    heActive = 'Mine';
-    const callsBefore = heCalls.length;
+    rl['keep'] = heR.shownLayout() === '' && heR.active() === 'Wide' && heActiveStored() === 'Wide' && reloadActive() === 'Wide';
+    heR.applyLayout('Mine', true);
+    /* a newer preview ends the earlier one's showing; the timer too */
+    twL.preview({ theme: { mainColor: '#454545' }, hudLayout: 'Wide' }, 'L2b', 15000);
+    twL.preview({ theme: { mainColor: '#464646' } }, 'L2c', 15000);
+    rl['newerPreview'] = heR.shownLayout() === '' && heActiveStored() === 'Mine';
+    twL.revert();
+    /* the preview's timer (its setInterval callback, run with the clock past the deadline) */
+    const ticks = [];
+    const setInterval0 = twCtx['setInterval'], Date0 = twCtx['Date'];
+    twCtx['setInterval'] = (f) => { ticks.push(f); return 1; };
+    twL.preview({ theme: { mainColor: '#474747' }, hudLayout: 'Wide' }, 'L2d', 1000);
+    twCtx['setInterval'] = setInterval0;
+    const shownBeforeTimer = heR.shownLayout() === 'Wide';
+    twCtx['Date'] = { now: () => Date.now() + 60000 };
+    ticks.forEach((f) => f());
+    twCtx['Date'] = Date0;
+    rl['timer'] = shownBeforeTimer && ticks.length === 1 && !twApi.previewing() && heR.shownLayout() === '' && heActiveStored() === 'Mine';
+    /* the player chooses a layout during the preview: that choice stays on Revert and on Keep */
+    heStore('Mine');
+    heR._internal.reset();
+    twL.preview({ theme: { mainColor: '#484848' }, hudLayout: 'Wide' }, 'L2e', 15000);
+    heR.applyLayout('', true);
+    twL.revert();
+    const choiceOnRevert = heR.active() === '' && heActiveStored() === '' && heR.shownLayout() === '';
+    twL.preview({ theme: { mainColor: '#494949' }, hudLayout: 'Wide' }, 'L2f', 15000);
+    heR.applyLayout('Mine', true);
+    twL.keep();
+    rl['newerChoice'] = choiceOnRevert && heR.active() === 'Mine' && heActiveStored() === 'Mine';
+    /* no hudLayout, or one the player does not have: nothing shown, nothing stored */
+    const before = st.getItem(HEK);
     twL.preview({ theme: { mainColor: '#555555' } }, 'L3', 15000);
+    const noneShown = heR.shownLayout() === '';
     twL.revert();
     twL.preview({ theme: { mainColor: '#666666' }, hudLayout: 'Missing' }, 'L4', 15000);
+    rl['untouched'] = noneShown && heR.shownLayout() === '' && st.getItem(HEK) === before;
     twL.revert();
-    const untouched = heActive === 'Mine' && J(heCalls.slice(callsBefore)) === J(['Missing:quiet']);
-    check('Theme Workshop: applying a theme applies its HUD layout through LMHudEditor.applyLayout, Revert restores the previous layout, Keep keeps it; no hudLayout or an unknown one leaves the layout', appliedWithTheme && backOnRevert && keptLayout && untouched, J({ appliedWithTheme, backOnRevert, keptLayout, untouched, heCalls }));
+    /* a refused save on Keep: the stored layout stays, the showing ends, the Keep is told as failed */
+    twL.preview({ theme: { mainColor: '#777777' }, hudLayout: 'Wide' }, 'L5', 15000);
+    const setItem = st.setItem.bind(st);
+    st.setItem = (k, v) => { if (k === HEK)
+        throw new Error('QuotaExceededError'); setItem(k, v); };
+    const twToasts = [];
+    const toastr0 = twCtx['toastr'];
+    twCtx['toastr'] = { success: () => twToasts.push('success'), warning: () => twToasts.push('warning'), info: () => twToasts.push('info'), error: () => twToasts.push('error') };
+    twL.keep();
+    st.setItem = setItem;
+    twCtx['toastr'] = toastr0;
+    rl['refused'] = heActiveStored() === 'Mine' && heR.active() === 'Mine' && heR.shownLayout() === '' && reloadActive() === 'Mine' && J(twToasts) === J(['warning']);
+    check('Theme Workshop (#211 TH-R05): a theme\'s HUD layout is only shown during the preview (not stored: a reload keeps the player\'s), Keep chooses and stores it, Revert / a newer preview / the timer end the showing, a layout chosen during the preview stays, no or an unknown hudLayout changes nothing, a refused save on Keep stores nothing', Object.keys(rl).every((k) => rl[k] === true), J(rl));
 }
 // #184 SOCK-13: retired relayDeltaV7 removed from defaults, schema, storage loader & UI; old saved/imported true/false discarded cleanly
 {

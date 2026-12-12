@@ -991,6 +991,9 @@ type HeApi = {
     /* p: from the editor or a script; each field is checked before use */
     setPrefs(p: unknown): boolean;
     applyLayout(name: string | null | undefined, quiet?: boolean): boolean;
+    /* #211 TH-R05: a saved layout shown without being chosen or stored ('' / null: none) */
+    showLayout(name: string | null | undefined): boolean;
+    shownLayout(): string;
     saveLayout(name: unknown, c: unknown): string;
     deleteLayout(name: unknown): boolean;
     owns(id: string): boolean;

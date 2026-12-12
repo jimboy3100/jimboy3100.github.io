@@ -18,8 +18,8 @@
  * applied.
  * A theme stands for the whole look: settings it leaves out get their shipped defaults, except
  * the cursor, the background and the sounds, which stay as they are. Its hudLayout names a saved HUD
- * layout: applied with the theme when the player has it (Revert puts the previous one back); a theme
- * without one keeps the current layout.
+ * layout: shown with the preview when the player has it (not stored), chosen and saved on Keep; Revert
+ * ends the showing. A theme without one keeps the current layout.
  */
 (function () {
     'use strict';
@@ -60,7 +60,7 @@
     /** @typedef {{ body: TwBody, name: string, urls: TwUrl[] }} TwPending  a preview waiting for the URL review */
     /** @typedef {{ t: Record<string, unknown>, s: Record<string, unknown>, stored: string | null }} TwSnap  the theme and sounds before a preview (snapshot) */
     /** @typedef {{ snap: TwSnap, name: string, deadline: number, timer: number | null, sounds: string[], applied: Record<string, unknown>, appliedS: Record<string, unknown>, layout: TwLayoutBack | null }} TwPreview  the running preview */
-    /** @typedef {{ prev: string, set: string }} TwLayoutBack  the HUD layout a preview replaced (prev) and the one it set (setLayout) */
+    /** @typedef {{ prev: string, name: string }} TwLayoutBack  the active HUD layout when a preview started (prev) and the one it shows (setLayout) */
 
     type TwValue = string | number | boolean;
     type TwTheme = Record<string, TwValue>;
@@ -79,7 +79,7 @@
     type TwPending = { body: TwBody, name: string, urls: TwUrl[] };
     type TwSnap = { t: Record<string, unknown>, s: Record<string, unknown>, stored: string | null };
     type TwPreview = { snap: TwSnap, name: string, deadline: number, timer: number | null, sounds: string[], applied: Record<string, unknown>, appliedS: Record<string, unknown>, keys: string[], layout: TwLayoutBack | null };
-    type TwLayoutBack = { prev: string, set: string };
+    type TwLayoutBack = { prev: string, name: string };
     var own = Object.prototype.hasOwnProperty;
     function has(o: unknown, k: string): o is Record<string, unknown> { return !!o && own.call(o, k); }
     /* v: a plain object; its values are unchecked (stored or downloaded JSON). The test of
@@ -786,27 +786,43 @@
         });
         return changed;
     }
-    /* The theme's HUD layout through its owner (hudeditor.js LMHudEditor.applyLayout, which saves the active
-     * layout). A theme without one, a layout the player does not have or the one already active change nothing.
-     * Returns what Revert puts back, or null. */
+    /* The theme's HUD layout through its owner (hudeditor.js). The preview only shows it (showLayout: nothing
+     * stored, so a reload or a closed tab before Keep keeps the player's layout, #211 TH-R05); Keep chooses it
+     * (applyLayout, which saves the active layout). A theme without one, a layout the player does not have or the
+     * one already active change nothing. Returns what Keep and Revert need, or null. */
     /** @param {string | undefined} name @returns {TwLayoutBack | null} */
     function setLayout(name: string | undefined): TwLayoutBack | null {
         var he = W.LMHudEditor;
-        if (!name || !he || typeof he.applyLayout !== 'function' || typeof he.active !== 'function') return null;
+        if (!name || !he || typeof he.showLayout !== 'function' || typeof he.shownLayout !== 'function' || typeof he.active !== 'function') return null;
         try {
             var prev = he.active();
-            if (!he.applyLayout(name, true)) return null;
-            var set = he.active();
-            return set !== prev ? { prev: prev, set: set } : null;
+            if (!he.showLayout(name)) return null;
+            var set = he.shownLayout();
+            if (set && set !== prev) return { prev: prev, name: set };
+            he.showLayout('');
+            return null;
         } catch (e) { return null; }
     }
-    /* Revert: the layout from before the preview, unless the active layout changed after the preview set it
-     * (the player's newer choice stays, as for the theme values) */
+    /* Revert (also the timer, a newer preview and a settings change that settles it): the shown layout ends,
+     * unless the player chose a layout meanwhile (applyLayout ended the showing: that choice stays) */
     /** @param {TwLayoutBack | null} back */
     function restoreLayout(back: TwLayoutBack | null) {
         var he = W.LMHudEditor;
-        if (!back || !he || typeof he.applyLayout !== 'function' || typeof he.active !== 'function') return;
-        try { if (he.active() === back.set) he.applyLayout(back.prev, true); } catch (e) { }
+        if (!back || !he || typeof he.showLayout !== 'function' || typeof he.shownLayout !== 'function') return;
+        try { if (he.shownLayout() === back.name) he.showLayout(''); } catch (e) { }
+    }
+    /* Keep: the shown layout is chosen and saved through its owner. A layout the player chose meanwhile stays (true);
+     * a refused save ends the showing and is false (the stored layout is unchanged) */
+    /** @param {TwLayoutBack | null} back @returns {boolean} */
+    function keepLayout(back: TwLayoutBack | null): boolean {
+        var he = W.LMHudEditor;
+        if (!back || !he || typeof he.shownLayout !== 'function' || typeof he.applyLayout !== 'function') return true;
+        try {
+            if (he.shownLayout() !== back.name) return true;
+            if (he.applyLayout(back.name, true)) return true;
+        } catch (e) { }
+        try { he.showLayout(''); } catch (e) { }
+        return false;
     }
     /* true when the gameplay settings with the sounds were saved: a refused save (a full
      * storage throws, unreadable stored settings return false) is not taken as saved */
@@ -890,6 +906,7 @@
             if (typeof lmBagTouch === 'function') lmBagTouch('ogarioThemeSettings', p.keys);
             try { St.saveThemeSettings(); } catch (e) { ok = false; }
             if (p.sounds.length && !saveSounds()) ok = false;
+            if (!keepLayout(p.layout)) ok = false;
             if (!quiet) toast(ok ? 'success' : 'warning', esc(ok ? tx('kept', p.name) : tx('saveFailed')));
         } else {
             var d = T(), back: Record<string, unknown> = {}, s = S(), sback: Record<string, unknown> = {}, k;
