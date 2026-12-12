@@ -337,6 +337,40 @@ function loadCineVm(withDom) {
         env.tracked.tracksStopped >= 1 && env.tracked.recStopped >= 1 && env.tracked.downloads === 0);
     check('UI repaint & runtime restore: repeated 250ms paint preserves DOM nodes, cancel restores replay dir/speed/inMs/outMs/privacy flags', preservedDomOnRepaint && restoredTransport);
 }
+/* 7b. A session ended mid-export (replay left for a live server, Back to game): the transport is not
+ * touched, but the speed the export's clock trim set (not saved) goes back to the player's */
+{
+    const env = loadCineVm(true);
+    const doc = env.ctx.document;
+    const origCreate = doc.createElement;
+    const btns = [];
+    doc.createElement = function (tag) {
+        const node = origCreate.call(this, tag);
+        if (tag === 'button') {
+            node._cbs = [];
+            node.addEventListener = function (_ev, fn) { node._cbs.push(fn); };
+            node.click = function () { node._cbs.forEach((f) => f({ preventDefault() { }, stopPropagation() { } })); };
+            btns.push(node);
+        }
+        return node;
+    };
+    const host = doc.createElement('div');
+    const P = env.coreObj['P'];
+    P.speed = 1.75;
+    env.cine.mount(host);
+    const expBtn = btns.find((b) => String(b.textContent || '').includes('cineExportVideo'));
+    if (expBtn)
+        expBtn.click();
+    const busy = env.cine.isBusy();
+    const firstRaf = env.rafQueue.values().next().value;
+    if (firstRaf)
+        firstRaf();
+    P.speed = 1.37; /* the export's trimmed speed */
+    let playCalls = 0;
+    env.coreObj['play'] = () => { playCalls++; P.playing = true; };
+    env.cine.onDispose('left');
+    check('session end mid-export: speed set by the export goes back to the player\'s, no play restarted', busy && !env.cine.isBusy() && P.speed === 1.75 && playCalls === 0 && !P.playing);
+}
 /* 8. Stalled seek timeout aborts export instead of recording torn state */
 {
     const env = loadCineVm(true);

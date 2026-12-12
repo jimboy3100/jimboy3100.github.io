@@ -880,6 +880,11 @@
                 core.pause();
             return;
         }
+        /* the transport stays as it is (a session ended or left: a play or pause would join the replay
+         * again), but the speed the preview or export set (not saved) goes back to the player's: it
+         * stayed for the next replay, also a speed the speed list does not have */
+        if (bak && bak.speed !== undefined && Number.isFinite(bak.speed) && core.P.speed !== bak.speed)
+            core.setSpeed(bak.speed, true);
         if (shouldPause && canEnterCinematic().ok)
             core.pause();
     }
