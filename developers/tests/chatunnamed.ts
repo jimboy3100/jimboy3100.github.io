@@ -1830,6 +1830,10 @@ const msgText = (html: string): string | null => {
         const css = fs.readFileSync(path.join(_root, 'LMexpress', 'css', 'ogario.v3.css'), 'utf8');
         check('#199 tooltips never take a press (pointer-events:none on .tooltip): a press on a button a tooltip covers reaches it',
             /(^|\n)\.tooltip\{[^}]*pointer-events:none/.test(css.replace(/\r/g, '')), 'no pointer-events:none in the .tooltip rule');
+        /* #193 review 7657291984: YouTube's embedded player needs a viewport of at least 200 x 200 px; a 16:9 box in the
+         * narrow (260 px) portrait chat is only 146 px tall, so the box keeps 200 px at least (the video letterboxed) */
+        check('#193 chat YouTube box: at least 200 px tall (YouTube\'s minimum player viewport) also in a narrow chat',
+            /(^|\n)\.lm-chat-yt-wrap\{[^}]*aspect-ratio:16\/9;[^}]*min-height:200px/.test(css.replace(/\r/g, '')), 'no min-height:200px in the .lm-chat-yt-wrap rule');
     }
     /* the minimap tap (the real tap-to-toggle section): it enlarges what is drawn small and shrinks what is
      * drawn enlarged. A flag kept from the last tap was the wrong way round after a HUD layout took the
