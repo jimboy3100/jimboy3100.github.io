@@ -60,7 +60,9 @@
  * life, or a page hidden before the submission, gives none (applyToSubmitInvalidated). Nothing in the game reads
  * these rows.
  * Input (world-init.js mousemove, after the phone rejection): inputDispatch (event timeStamp to the
- * handler), inputHandler (the handler's own ms); a missing or future stamp is an invalidInputStamp;
+ * handler), inputHandler (the handler's own ms); a missing or future stamp is an invalidInputStamp; a
+ * move LMmobile synthesized is timed from the touch / pen event it was made in, counted once by its
+ * source (inputSources; one made with no source event has no dispatch sample: #225 PROF-12);
  * inputDelay stays the legacy row. The committed aim: the first accepted input opens a token on the
  * player in control (lmActiveUnit(true): its source, socket, generation, life and focus), the next
  * ones only move its latest stamp; a send of that source consumes it (net.aim): sent and verified,
@@ -137,6 +139,9 @@ window._lmProfilerNet = (function () {
      * (prSrc, prSock, prDisc) */
     var AIM_WHY = ['age', 'focus', 'socket', 'generation', 'life'], aimWhy = new Uint32Array(AIM_WHY.length);
     var inFocus = 0, i2sDisc = 0, prSrc = null, prSock = null, prDisc = 0;
+    /* #225 PROF-12: accepted moves by source: 0 a trusted mouse, 1 touch, 2 pen, 3 another source event (a move
+     * LMmobile made in its handler, with that event's time), 4 synthetic with no source event (no dispatch time) */
+    var srcN = new Uint32Array(5);
     /** @param {LmNetExtraName} n @returns {number} its metric */
     function xi(n) { return X + EXTRA.indexOf(n); }
     var IDSP = xi('inputDispatch'), IHND = xi('inputHandler'), I2A = xi('inputToCommittedAim'), PRA = xi('practiceInputToApply');
@@ -423,15 +428,30 @@ window._lmProfilerNet = (function () {
         },
         /* an accepted mousemove e whose handler started at t0 */
         input: function (e, t0) {
-            var now = performance.now(), ts = e && e.timeStamp, h = t0 !== undefined && t0 >= 0 ? t0 : now;
-            /* the legacy row, the same samples as before */
-            if (ts > 0 && ts <= now)
-                put(X + 2, now - ts);
-            if (ts > 0 && ts <= h)
-                put(IDSP, h - ts);
-            else {
-                probs[2]++;
+            var now = performance.now(), ts = e && e.timeStamp, h = t0 !== undefined && t0 >= 0 ? t0 : now, se = e, k = 0;
+            /* PROF-12: a synthesized move (LMmobile's mouseAt) is timed from the touch / pen event it was made in;
+             * one without a source event has no input time of its own (its stamp is its own construction) */
+            if (e && e.isTrusted === false) {
+                if (se._lmSrcTs !== undefined && se._lmSrcTs > 0) {
+                    ts = se._lmSrcTs;
+                    k = se._lmSrcKind === 'touch' ? 1 : se._lmSrcKind === 'pen' ? 2 : 3;
+                }
+                else
+                    k = 4;
+            }
+            srcN[k]++;
+            if (k === 4)
                 ts = h;
+            else {
+                /* the legacy row, the same samples as before */
+                if (ts > 0 && ts <= now)
+                    put(X + 2, now - ts);
+                if (ts > 0 && ts <= h)
+                    put(IDSP, h - ts);
+                else {
+                    probs[2]++;
+                    ts = h;
+                }
             }
             put(IHND, now - h);
             if (!inAt) {
@@ -689,6 +709,7 @@ window._lmProfilerNet = (function () {
                 aimDiscarded: aimDisc, aimUnverified: aimUnv, aimPractice: aimPr,
                 aimDiscardedBy: { age: aimWhy[0], focus: aimWhy[1], socket: aimWhy[2], generation: aimWhy[3], life: aimWhy[4] },
                 inputToSendDiscarded: i2sDisc, practiceInputDiscarded: prDisc,
+                inputSources: { mouse: srcN[0], touch: srcN[1], pen: srcN[2], other: srcN[3], synthetic: srcN[4] },
                 labels: LABELS, units: UNITS, histogram: HISTO, invalid: hInvalid(HS, MNAMES)
             };
             for (var r = 0; r < ROLES.length; r++) {
@@ -746,6 +767,7 @@ window._lmProfilerNet = (function () {
             cmN = 0;
             a2sCoal = 0;
             a2sInv = 0;
+            srcN.fill(0);
             tkClear();
             aimDisc = 0;
             aimUnv = 0;

@@ -1435,6 +1435,33 @@ function profiler225Failures(root: string): [string, string[] | null][] {
         want('switched off and on: the windows start again (frame n 1, max 7, frameCount 1, packet n 0)', hn('frame') === 1 && S['frameMaxMs'] === 7 && S['frameCount'] === 1 && hn('packet') === 0, [hn('frame'), S['frameMaxMs'], S['frameCount']]);
         return true;
     });
+    /* PROF-12: a move LMmobile synthesized in a touch / pen handler is timed from that event (its own stamp was
+     * the synthetic event's creation: a 0 ms dispatch), counted once by its source; one made with no source event
+     * (a deferred aim) has no dispatch sample and is no invalid stamp */
+    check('PROF-12 synthesized moves: the source event\'s time and kind, no double counting', (want) => {
+        const E = netEnv(root);
+        if (!E) return false;
+        const { net, clock, act } = E, R = (): PNetReport => net.report();
+        const sock = { readyState: 1 }, me: PNetSrc = { player: true, number: 2, connectionGeneration: 1, socket: sock, _lmLife: 0 };
+        act.v = { target: me, sock, gen: 1, lifeGen: 0, focus: 0 };
+        net.start();
+        clock.t = 2002; net.input({ timeStamp: 2001.5, isTrusted: false, _lmSrcTs: 1990, _lmSrcKind: 'touch' } as unknown as { timeStamp: number }, 2001);
+        const d = R()['inputDispatch'] as PNetRow | null;
+        clock.t = 2010; net.aim(me, 1);
+        const a = R()['inputToCommittedAim'] as PNetRow | null;
+        want('a touch-made move: dispatch 11 from the touch (not 0.5 from the synthetic stamp), its aim 20 from the touch', !!d && d.n === 1 && d.max === 11 && !!a && a.max === 20, [d, a]);
+        clock.t = 2020; net.input({ timeStamp: 2019, isTrusted: false } as unknown as { timeStamp: number }, 2019.5);
+        clock.t = 2030; net.input({ timeStamp: 2025, isTrusted: false, _lmSrcTs: 2024, _lmSrcKind: 'pen' } as unknown as { timeStamp: number }, 2029);
+        clock.t = 2040; net.input({ timeStamp: 2038, isTrusted: true } as unknown as { timeStamp: number }, 2039);
+        const src = R()['inputSources'] as Record<string, number>;
+        want('sources: mouse 1, touch 1, pen 1, synthetic 1 (no dispatch sample, no invalid stamp): dispatch n 3', !!src && src['mouse'] === 1 && src['touch'] === 1 && src['pen'] === 1 && src['synthetic'] === 1 &&
+            (R()['inputDispatch'] as PNetRow).n === 3 && R().problems['invalidInputStamp'] === 0 && (R()['inputHandler'] as PNetRow).n === 4, [src, R()['inputDispatch'], R().problems]);
+        /* LMmobile's mouseAt: the source event's time and kind put on the move it dispatches (window.event) */
+        const mob = path.join(root, 'LMmobile', 'LMmobile.ts');
+        const txt = fs.existsSync(mob) ? fs.readFileSync(mob, 'utf8') : '';
+        want('LMmobile mouseAt stamps its move from window.event (touch / pen) and dispatches that one event', /function mouseAt\([^)]*\) \{[\s\S]{0,900}?window\.event[\s\S]{0,600}?_lmSrcTs = src\.timeStamp[\s\S]{0,400}?dispatchEvent\(me\)/.test(txt));
+        return true;
+    });
     return out;
 }
 /* the profiler's in-memory checks (--check and --profiler): clientProfiler.net and clientProfiler.gpu on a fake

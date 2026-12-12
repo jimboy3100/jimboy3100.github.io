@@ -3996,10 +3996,17 @@
         }
         /** @param {number} x @param {number} y */
         function mouseAt(x, y) {
+            var me = new MouseEvent('mousemove', { clientX: x, clientY: y, bubbles: true, cancelable: true });
+            /* #225 PROF-12: the touch or pen event this move is made in (window.event while its handler runs) gives
+             * the move its own time and kind, so the role timing measures from the real input; a move made later
+             * (a timer, a deferred aim) has none and is counted as synthetic, never as a 0 ms dispatch */
+            var src = window.event;
+            if (src && src.timeStamp > 0 && src.type !== 'mousemove') {
+                me._lmSrcTs = src.timeStamp;
+                me._lmSrcKind = src.type.indexOf('touch') === 0 ? 'touch' : src.pointerType === 'pen' ? 'pen' : src.pointerType === 'touch' ? 'touch' : 'other';
+            }
             /* (canvas: boot() returns without one) */
-            mmNeed(canvas).dispatchEvent(new MouseEvent('mousemove', {
-                clientX: x, clientY: y, bubbles: true, cancelable: true
-            }));
+            mmNeed(canvas).dispatchEvent(me);
         }
         /* the cell you control on screen (the core's lmPlayerPoint), filled again at each use */
         var cellPt = { x: 0, y: 0, mass: 0 };

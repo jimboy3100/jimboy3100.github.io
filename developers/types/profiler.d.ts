@@ -139,6 +139,9 @@ interface LmProtocolAudit {
 
 /* clientProfiler.net: the role timing */
 
+/* a mousemove LMmobile synthesized (mouseAt) inside a touch / pen handler: that event's time and kind (#225 PROF-12) */
+type LmSourcedMouse = MouseEvent & { _lmSrcTs?: number; _lmSrcKind?: 'touch' | 'pen' | 'other' };
+
 /* a connection the role timing reads: window.legendmod (role main) or a spect.js socket (player
  * true: unitCtl / unit by number; else tile when it has one, else spect). Its baselines live in the
  * capture's WeakMap (LmNetSrcState), keyed by the source; a new generation (main: _connectSeq, else
@@ -208,6 +211,8 @@ type LmNetReport = {
     inputToSendDiscarded: number; practiceInputDiscarded: number;
     /* #225 PROF-02: accepted main worlds coalesced into a later one's applyToSubmit sample, and ones not timed (a transition first) */
     applyCoalesced: number; applyToSubmitInvalidated: number;
+    /* #225 PROF-12: accepted moves by source (synthetic: made with no source event, not timed from an input) */
+    inputSources: { mouse: number; touch: number; pen: number; other: number; synthetic: number };
     labels: Readonly<Record<string, string>>;
     /* #225 PROF-03: each row's unit (default: ms), the histogram's resolution, the invalid samples per metric */
     units: Readonly<Record<string, string>>; histogram: Readonly<LmNetHistInfo>; invalid: Record<string, number>;
