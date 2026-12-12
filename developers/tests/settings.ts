@@ -4013,6 +4013,90 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     st.setItem = setItem;
     twCtx['toastr'] = toastr0;
     rl['refused'] = heActiveStored() === 'Mine' && heR.active() === 'Mine' && heR.shownLayout() === '' && reloadActive() === 'Mine' && J(twToasts) === J(['warning']);
+    /* #211 TH-R06: the phone minimap's enlargement (the owner's temporary boost of a layout-owned minimap) is the
+     * player's: a preview naming the active layout is no showing at all; a preview of another layout, its Revert, its
+     * timer and a newer preview leave the enlargement; a tap during the preview (a newer adjustment) stays; Keep (a
+     * layout chosen) ends it as applyLayout always did */
+    type HeMore = HeReal & { boost(id: string, f: number): void; boosted(id: string): boolean; deleteLayout(n: string): boolean; saveLayout(n: string, c: unknown): string;
+        setPreview(p: unknown): void; showLayout(n: string): boolean };
+    const he6 = heR as HeMore;
+    heStore('Mine'); heR._internal.reset();
+    he6.boost('minimap', 2);
+    const r6: Record<string, boolean> = { boostSet: he6.boosted('minimap') };
+    twL.preview({ theme: { mainColor: '#808080' }, hudLayout: 'Mine' }, 'B1', 15000);
+    r6['sameIsNoop'] = heR.shownLayout() === '' && he6.boosted('minimap') && heActiveStored() === 'Mine';
+    twL.revert();
+    twL.preview({ theme: { mainColor: '#818181' }, hudLayout: 'Wide' }, 'B2', 15000);
+    r6['shownKeepsBoost'] = heR.shownLayout() === 'Wide' && he6.boosted('minimap');
+    twL.revert();
+    r6['revertKeepsBoost'] = heR.shownLayout() === '' && he6.boosted('minimap') && heR.active() === 'Mine';
+    twL.preview({ theme: { mainColor: '#828282' }, hudLayout: 'Wide' }, 'B3', 15000);
+    twL.preview({ theme: { mainColor: '#838383' }, hudLayout: 'Mine' }, 'B4', 15000);
+    r6['replacedKeepsBoost'] = heR.shownLayout() === '' && he6.boosted('minimap');
+    twL.revert();
+    const ticks6: (() => void)[] = [];
+    twCtx['setInterval'] = (f: () => void) => { ticks6.push(f); return 1; };
+    twL.preview({ theme: { mainColor: '#848484' }, hudLayout: 'Wide' }, 'B5', 1000);
+    twCtx['setInterval'] = setInterval0;
+    twCtx['Date'] = { now: () => Date.now() + 60000 };
+    ticks6.forEach((f) => f());
+    twCtx['Date'] = Date0;
+    r6['timerKeepsBoost'] = ticks6.length === 1 && !twApi.previewing() && heR.shownLayout() === '' && he6.boosted('minimap');
+    twL.preview({ theme: { mainColor: '#858585' }, hudLayout: 'Wide' }, 'B6', 15000);
+    he6.boost('minimap', 0);
+    twL.revert();
+    r6['newerTapStays'] = !he6.boosted('minimap') && heR.shownLayout() === '';
+    he6.boost('minimap', 2);
+    twL.preview({ theme: { mainColor: '#868686' }, hudLayout: 'Wide' }, 'B7', 15000);
+    twL.keep();
+    r6['keepEndsBoost'] = heR.active() === 'Wide' && !he6.boosted('minimap') && !st.getItem(HEK)!.includes('boost');
+    check('Theme Workshop (#211 TH-R06): a preview of the active HUD layout changes nothing; the minimap enlargement stays through a preview of another layout, its Revert, the timer and a newer preview; a tap during the preview stays; Keep (a layout chosen) ends it; nothing of it is stored',
+        Object.values(r6).every(Boolean), J(r6));
+    /* #211 TH-R07: a deletion of the active layout during a preview is a newer choice: Keep and Revert leave the normal
+     * HUD; a deletion of the shown layout ends the showing (Keep then chooses nothing, also after the name is saved
+     * again); a refused deletion and an unrelated one leave the preview, whose Keep still chooses it; the editor's own
+     * draft (setPreview) does not touch the showing */
+    const heStore3 = (active: string) => st.setItem(HEK, J({ v: 1, active, list: [{ name: 'Mine', c: { leaderboard: { lock: true } } }, { name: 'Wide', c: { minimap: { hide: true } } },
+        { name: 'Other', c: { minimap: { lock: true } } }], prefs: { snap: true, grid: 0 } }));
+    const r7: Record<string, boolean> = {};
+    const fresh7 = () => { heStore3('Mine'); heR._internal.reset(); };
+    fresh7();
+    twL.preview({ theme: { mainColor: '#909090' }, hudLayout: 'Wide' }, 'D1', 15000);
+    const del1 = he6.deleteLayout('Mine');
+    r7['activeDeletedEndsShowing'] = del1 && heR.shownLayout() === '' && heR.active() === '' && heActiveStored() === '';
+    twL.keep();
+    r7['activeDeletedKeep'] = heR.active() === '' && heActiveStored() === '' && reloadActive() === '';
+    fresh7();
+    twL.preview({ theme: { mainColor: '#919191' }, hudLayout: 'Wide' }, 'D2', 15000);
+    he6.deleteLayout('Mine');
+    twL.revert();
+    r7['activeDeletedRevert'] = heR.active() === '' && heActiveStored() === '' && heR.shownLayout() === '';
+    fresh7();
+    twL.preview({ theme: { mainColor: '#929292' }, hudLayout: 'Wide' }, 'D3', 15000);
+    he6.deleteLayout('Wide');
+    r7['shownDeleted'] = heR.shownLayout() === '';
+    he6.saveLayout('Wide', { minimap: { lock: true } });
+    twL.keep();
+    r7['shownDeletedRecreatedKeep'] = heR.active() === 'Mine' && heActiveStored() === 'Mine';
+    fresh7();
+    twL.preview({ theme: { mainColor: '#939393' }, hudLayout: 'Wide' }, 'D4', 15000);
+    st.setItem = (k: string, v: string) => { if (k === HEK) throw new Error('QuotaExceededError'); setItem(k, v); };
+    const del4 = he6.deleteLayout('Mine');
+    st.setItem = setItem;
+    r7['failedDeletionLeavesPreview'] = !del4 && heR.shownLayout() === 'Wide' && heR.active() === 'Mine';
+    twL.keep();
+    r7['failedDeletionKeep'] = heR.active() === 'Wide' && heActiveStored() === 'Wide';
+    fresh7();
+    twL.preview({ theme: { mainColor: '#949494' }, hudLayout: 'Wide' }, 'D5', 15000);
+    he6.deleteLayout('Other');
+    r7['unrelatedDeletion'] = heR.shownLayout() === 'Wide';
+    he6.setPreview({ c: { minimap: { lock: true } }, editing: true });
+    he6.setPreview(null);
+    r7['editorDraftLeavesShowing'] = heR.shownLayout() === 'Wide';
+    twL.keep();
+    r7['unrelatedKeep'] = heR.active() === 'Wide' && heActiveStored() === 'Wide';
+    check('Theme Workshop (#211 TH-R07): deleting the active HUD layout during a preview ends the showing (Keep and Revert leave the normal HUD); deleting the shown one ends it (Keep chooses nothing, also once the name is saved again); a refused or unrelated deletion and the editor\'s own draft leave the preview',
+        Object.values(r7).every(Boolean), J(r7));
     check('Theme Workshop (#211 TH-R05): a theme\'s HUD layout is only shown during the preview (not stored: a reload keeps the player\'s), Keep chooses and stores it, Revert / a newer preview / the timer end the showing, a layout chosen during the preview stays, no or an unknown hudLayout changes nothing, a refused save on Keep stores nothing',
         Object.keys(rl).every((k) => rl[k] === true), J(rl));
 }
