@@ -1766,9 +1766,17 @@ async function noticeTests() {
     foods(w, wa, 10, 1100);
     await quiet();
     const whileFailing = success(w).length, storedWhileFailing = (w.idb.data.get('awards') || new Map()).size, refreshWhileFailing = wRefresh;
+    /* the commit comes while the main player is dead and a multibox unit plays on (lmMbLiving 1): still a game */
+    const wOpts = [], wTsr = w.ctx['toastr'];
+    const wSuccess0 = wTsr.success;
+    wTsr.success = (m, t2, o2) => { wOpts.push(o2 || {}); return wSuccess0(m, t2, o2); };
+    w.conn.play = false;
+    w.ctx['lmMbLiving'] = () => 1;
     w.idb.state.fail = false;
     await until(() => success(w).length > 0);
     await quiet();
+    check('N1c the main player dead and a multibox unit playing on (lmMbLiving): the notice lets the pointer through and is not tapped away, as while the main player plays', wOpts.length === 1 && / lm-dc-passive$/.test(String(wOpts[0]['positionClass'])) && wOpts[0]['tapToDismiss'] === false, wOpts);
+    w.ctx['lmMbLiving'] = undefined;
     check('N3 a failed write announces nothing (no award stored); the retry that commits announces the badge once', whileFailing === 0 && storedWhileFailing === 0 && success(w).length === 1 && success(w)[0].indexOf(inToast('modules.daily.unlocked', { name: 'T1' })) >= 0 &&
         success(w)[0].indexOf('modules.daily.plusOne') >= 0 && (w.idb.data.get('awards') || new Map()).size === 1, [whileFailing, storedWhileFailing, success(w)]);
     check('N3b #224 review P2: the commit (not the failed write) moves the ledger epoch and refreshes the profile views once', refreshWhileFailing === 0 && wRefresh === 1 && daily(w).epoch() === wEpoch + 1, [refreshWhileFailing, wRefresh, wEpoch, daily(w).epoch()]);

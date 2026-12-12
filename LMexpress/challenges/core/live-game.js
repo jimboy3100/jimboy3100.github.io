@@ -1909,9 +1909,11 @@
             html += '<div class="lm-dc-t-done">' + esc(text('modules.daily.dayComplete')) + '</div>';
         /* its own container at the top centre (toastr containerId), styled by toastCss: never in the bottom-left
          * column of the chat and the other toasts, where a phone's left thumb steers; while a game is played the
-         * pointer passes through it (no tap or mouse aim is taken), in the menu a click opens Today */
+         * pointer passes through it (no tap or mouse aim is taken), in the menu a click opens Today. A game is
+         * played while any player of ours lives (lmMbLiving, mb-players.js): with the main player dead or
+         * spectating, a multibox unit plays on and takes the taps, and no menu is shown over it */
         toastCss();
-        const playing = !!(W.legendmod && W.legendmod.play);
+        const playing = !!(W.legendmod && W.legendmod.play) || (typeof lmMbLiving === 'function' && lmMbLiving() > 0);
         const opts = {
             lmCategory: 'achievements', containerId: 'lm-dc-toasts', positionClass: 'lm-dc-toasts' + (playing ? ' lm-dc-passive' : ''), toastClass: 'toast lm-dc-toast',
             newestOnTop: false, closeButton: false, progressBar: false, timeOut: 7000, extendedTimeOut: 2000, tapToDismiss: !playing,
