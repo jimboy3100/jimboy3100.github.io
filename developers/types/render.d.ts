@@ -972,6 +972,8 @@ interface LmPixiCellRun<A = LmPixiTextArena> {
 interface LmPixiJellyBatch {
     mesh: LmPixiCellMesh; geom: LmPixiWorldGeometry;
     vb: LmPixiWorldBuffer<Float32Array>; ib: LmPixiWorldBuffer<Uint32Array>;
+    /* #222: the fill's orientation stream (named only by the 3D fill program; null for the bands) */
+    ori: LmPixiWorldBuffer<Float32Array> | null;
 }
 interface LmPixiBodyRuns { body: LmPixiCellRun; glow: LmPixiCellRun }
 interface LmPixiJellyRuns { fill: LmPixiCellRun<LmPixiIndexedArena>; band: LmPixiCellRun<LmPixiIndexedArena> }
@@ -1037,8 +1039,25 @@ interface LmGlTilt {
     tex: WebGLTexture | null; w: number; h: number; uK: WebGLUniformLocation | null; rgb: boolean;
 }
 interface LmSphereState { on: boolean; why: string; frames: number; classic: number }
+/* #222 Legend 3D: the 3D Graphics variants of a context (_lm3dMake): the body and jelly fill programs
+ * as the sphere experiment's, the nick program on the label atlas, its uniforms and its run */
+interface LmPixiSphere3d extends LmPixiSphere {
+    text: LmPixiWorldShader | null; textU: LmPixiWorldUniformGroup<LmPixiTextUniforms> | null; textRun: LmPixiTextBaseRun | null;
+}
+/* #222: what the 3D Graphics setting asks (want) and what was drawn: on in the last cell scene, why
+ * not ('off', 'backend', 'preparing', 'shader', 'ordered'), frames drawn 3D and left classic */
+interface LmLegend3dState { want: boolean; on: boolean; why: string; frames: number; classic: number }
+/* #222: one ball's roll (_lm3dRoll): the cell id and frame it was stepped in, its time, drawn place
+ * and radius, the coordinate revision (Rotate Map), the orientation quaternion (w >= 0) and whether
+ * the frame drew it still (an animated skin keeps the upright mapping) */
+interface LmRoll3d {
+    id: CellId | number; f: number; t: number; x: number; y: number; r: number; rev: number;
+    qx: number; qy: number; qz: number; qw: number; s: boolean;
+}
 interface LmPixiCellState extends LmPixiTextState, LmPixiFxBatchState {
     lm25?: LmPixiSphere | null; lm25T?: LmGlTilt | null;
+    /* #222: the 3D Graphics variants and the body mesh's orientation stream */
+    lm3d?: LmPixiSphere3d | null; cellOri?: LmPixiWorldBuffer<Float32Array>;
     /* #201: PixiJS's program build of the WebGL backend (_lm25Ready hands it a linked program) */
     renderer: LmPixiTextState['renderer'] & { shader?: { _getProgramData?(program: LmPixiWorldProgram): unknown } };
     fxProg: LmPixiFxBatchState['fxProg'];
@@ -1336,6 +1355,10 @@ interface LmPixiInitState extends LmPixiState {
     lm25?: { cell?: LmPixiDestroyable | null; jelly?: LmPixiDestroyable | null; cell0?: LmPixiDestroyable | null; jelly0?: LmPixiDestroyable | null;
         /* #201: the raw programs still linking (_lm25Unlink lets them go with the state) */
         links?: readonly unknown[] | null } | null;
+    /* #222: the 3D Graphics variant shaders and the classic ones (as lm25), the nick program; the orientation stream */
+    lm3d?: { cell?: LmPixiDestroyable | null; jelly?: LmPixiDestroyable | null; cell0?: LmPixiDestroyable | null; jelly0?: LmPixiDestroyable | null;
+        text?: LmPixiDestroyable | null; links?: readonly unknown[] | null } | null;
+    cellOri?: LmPixiDestroyable | null;
     /* #196: the angled view's raw objects (_lmRawGlTiltFree) */
     lm25T?: LmGlTilt | null;
     cellGeom?: LmPixiOwnedGeometry | null; bandGeom?: LmPixiOwnedGeometry | null;
@@ -1463,6 +1486,8 @@ interface LmCellUniforms {
 }
 interface LmJellySkinResult {
     requested: boolean; layer: number; alpha: number; arrayChanged: boolean; video: boolean; canvasOnly: boolean;
+    /* #222: an animated picture skin (asked only in a 3D Graphics frame) */
+    anim: boolean;
 }
 /* ---- the multibox camera (render-frame.js getMultiboxFrame, multibox/mb-camera-hud.js) ---- */
 /* one player's box (lmMultiboxPlayerBox): its centre (world frame), size and the box around its cells */
@@ -1695,7 +1720,7 @@ interface DrawRender {
     /* ---- render-pixi-label-atlas.js: the label atlas, nick / mass textures, marks (teammate indicator,
      * chat bubble, FB badge, special effects, merge timer) drawn with the cell labels ---- */
     /* the atlas GLSL for that many banks (texture arrays) */
-    _lmGlslTextAtlas(banks: number): LmGlslPair;
+    _lmGlslTextAtlas(banks: number, sphere?: boolean): LmGlslPair;
     _lmGlslTextOwn(vs: string): LmGlslPair;
     /* the context of the label atlas and text textures: the PixiJS renderer's */
     _lmTextGl(peek?: boolean): WebGL2RenderingContext | null;
@@ -2029,6 +2054,26 @@ interface DrawRender {
     _lm25TReq?: boolean; _lm25TWhy?: string;
     _lm25TP?: LmPixiCellState | null; _lm25TGen?: number; _lm25TSeq?: number;
     _lm25TN?: { on: number; classic: number }; _lm25TOn?: boolean; _lm25Uv?: { x: number; y: number }; _lmTiltCaps?: number[];
+    /* #222 Legend 3D (render-pixi-cells.js): the 3D Graphics setting's mode (see lm3dState there) */
+    lm3dState(): LmLegend3dState;
+    _lm3dMake(P: LmPixiCellState): LmPixiSphere3d | null;
+    _lm3dPut(P: LmPixiCellState): void;
+    _lm3dPrep(P: LmPixiCellState, jelly: boolean): boolean;
+    _lm3dFrame(P: LmPixiCellState, jelly: boolean, ord: boolean, n: number): void;
+    _lm3dRoll(cell: LmCell): LmRoll3d;
+    _lm3dCells(max: number): Float32Array;
+    _lm3dJelly(cap: number): Float32Array;
+    _lm3dPut4(o: Float32Array, k: number, cell: LmCell, lit: boolean, still: boolean): void;
+    _lm3dJellyPut(o: Float32Array, v0: number, fill: number, v1: number, cell: LmCell, lit: boolean, still: boolean): void;
+    /* the nick printed on its ball (render-pixi-text.js) */
+    _lm3dNick(e: LmTextEntry, cell: LmCell, offY: number, worldH: number, z: number): boolean;
+    _lm3dNickFlush(P: LmPixiCellState): void;
+    _lmVariantLink(gl: WebGL2RenderingContext, S: LmPixiSphere, progs: LmPixiWorldProgram[]): boolean;
+    /* the frame (_glSkinFrame) the packers write orientations in and the nicks are printed in (0:
+     * none); why the last scene was classic; frames drawn 3D and classic; the one console note */
+    _lm3dOnF?: number; _lm3dText?: number; _lm3dWhy?: string; _lm3dN?: { on: number; classic: number }; _lm3dNoted?: boolean;
+    /* the orientation arrays (body instances, jelly fill vertices) and the queued nicks */
+    _lm3dCO?: Float32Array; _lm3dJO?: Float32Array; _lm3dNickN?: number; _lm3dNickData?: Float32Array;
     _lmPixiAbortCellScene?(P: LmPixiState): void;
     _lmPixiTextBeginOnce?(): boolean;
     _lmTextOwnFree(e: LmTextEntry): void;
@@ -2367,7 +2412,9 @@ interface DrawRender {
     /* ---- render-pixi-gl.js (shader linking), render-pixi-glsl.js (the GLSL of the PixiJS meshes),
      * render-pixi-skin-gpu.js (the skin texture arrays and their uploads), render-pixi-world.js (the grid) ---- */
     _lmGlLinkProgram: LmGlLinkProgram;
-    _lmGlslCell(): LmGlslPair;
+    _lmGlslCell(sphere?: boolean): LmGlslPair;
+    /* #222: the GLSL functions of the sphere variants */
+    _lmGlsl3d(): string;
     /* the skin layer of a node (sourceNode: the node, or its URL with keyNode the node), -1: not
      * (yet) uploaded; own: a skin of one of our players (uploaded first) */
     uploadSkinTexture(sourceNode: LmSkinNode | string, keyNode?: LmSkinNode | null, own?: boolean): number;
@@ -2518,7 +2565,7 @@ interface DrawRender {
     _lmJellyBuildIndices(from: number, to: number, reuse?: LmJellyIndexRange): LmJellyIndexRange;
     _lmAbortCellBatch(cellsArray: ArrayLike<LmCell | null | undefined>, prefix?: number): number;
     /* the GLSL of the jelly fill and band programs (shared with the PixiJS jelly meshes) */
-    _lmGlslJelly(): { fillVs: string, fillFs: string, strokeVs: string, strokeFs: string };
+    _lmGlslJelly(sphere?: boolean): { fillVs: string, fillFs: string, strokeVs: string, strokeFs: string };
     /* the vertex / index writer of the jelly batch: 1, 0 (no body), -1 (Canvas2D) */
     _lmJellyPack(cellsArray: ArrayLike<LmCell | null | undefined>): number;
     _lmJellyU: LmJellyFrame | undefined;

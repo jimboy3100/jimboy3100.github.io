@@ -23,6 +23,9 @@ var defaultmapsettings = {
     /* Accessory physics (#208): with Jelly or Liquid physics, Shop accessories swing with their cell's
      * motion (cell-model.js lmAccessoryFrame; visual only); off: drawn as before */
     accessoryPhysics: false,
+    /* 3D Graphics (#222 Legend 3D): cells drawn as rolling, lit spheres by the PixiJS WebGL2 renderer
+     * (render-pixi-cells.js _lm3dPrep; visual only); off: drawn as before */
+    graphics3d: false,
     virusSound: false,
     virusFeedSound: false,
     onlineStatus: true,
@@ -373,6 +376,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     menuSounds: { owner: 'sounds', consumers: ['app-audio', 'app-ui-bindings'] },
     cellPhysicsMode: { owner: 'graphics', choices: ['classic', 'jelly', 'liquid'], from: ['jellyPhisycs'], consumers: ['app-menu', 'app-menu-build', 'map-settings', 'setting-writer', 'auto-join', 'render-2d-pixi-removed', 'render-el-map', 'render-pixi-cells', 'render-pixi-label-atlas', 'render-pixi-shape-pack', 'render-pixi-skin-gpu', 'render-scene-gate', 'cell-model', 'mergetimer'] },
     accessoryPhysics: { owner: 'effects', consumers: ['cell-model', 'app-menu-build'] },
+    graphics3d: { owner: 'graphics', consumers: ['render-pixi-cells', 'app-menu-build'] },
     virusSound: { owner: 'sounds', from: ['virusPopSound', 'virusEatSound'], consumers: ['app-core', 'app-menu-build', 'render-pixi-cell-pack', 'map-settings', 'cell-labels', 'agar-world-updates'] },
     virusFeedSound: { owner: 'sounds', consumers: ['app-audio', 'render-pixi-cell-pack', 'cell-labels'] },
     onlineStatus: { owner: 'helpers', consumers: ['app-menu', 'app-theme-apply'] },

@@ -555,8 +555,58 @@
                 }`
             };
         },
-        /* GLSL of the cell / virus program: the PixiJS body mesh (render-pixi-cells.js) */
-        _lmGlslCell() {
+        /* Legend 3D (#222): the GLSL functions of the sphere variants (the body, jelly and nick programs;
+         * _lmGlslCell(true), _lmGlslJelly(true), _lmGlslTextAtlas(banks, true)). An overhead view of
+         * an analytic sphere on the disc of each cell: frame x right, y down (the world's), z into the
+         * arena (the viewer looks along +z, so a normal facing the viewer has z < 0). q: a unit
+         * orientation (x, y, z; w >= 0 rebuilt) that turns the material into the view.
+         * The material: lit in linear light (the colour squared, the square root back), one fixed
+         * directional light from the upper left in front (L), a wrapped Lambert diffuse (a soft
+         * terminator, no hard shadow line), a hemispheric ambient darker towards the ground contact,
+         * a small Blinn-Phong highlight (exponent 48, 0.18 of the light) and a faint Fresnel rim
+         * (0.05). Measured on the facing centre the body keeps 98% of its colour, so theme colours
+         * stay what they are; the side away from the light keeps 55% of it. The light does not
+         * turn with the material (it is applied to the view normal). */
+        _lmGlsl3d() {
+            return `
+                vec3 lm3dNormal(vec2 u) {
+                    float d = dot(u, u);
+                    if (d > 1.0) {
+                        u *= inversesqrt(d);
+                        d = 1.0;
+                    }
+                    return vec3(u, -sqrt(max(1.0 - d, 0.0)));
+                }
+                /* the material point under the view normal n: n turned by the inverse of q */
+                vec3 lm3dToMaterial(vec3 q, vec3 n) {
+                    float w = sqrt(max(1.0 - dot(q, q), 0.0));
+                    vec3 c = -q;
+                    return n + 2.0 * cross(c, cross(c, n) + w * n);
+                }
+                vec3 lm3dShade(vec3 albedo, vec3 n) {
+                    const vec3 L = vec3(-0.3815, -0.5220, -0.7629);
+                    const vec3 H = vec3(-0.2032, -0.2780, -0.9388);
+                    vec3 lin = albedo * albedo;
+                    float nl = dot(n, L);
+                    float diffuse = clamp((nl + 0.3) / 1.3, 0.0, 1.0);
+                    float facing = clamp(-n.z, 0.0, 1.0);
+                    float ambient = 0.30 + 0.16 * facing;
+                    float spec = pow(max(dot(n, H), 0.0), 48.0) * 0.18 * clamp(nl * 4.0, 0.0, 1.0);
+                    float rim = (1.0 - facing) * (1.0 - facing) * (1.0 - facing) * 0.05;
+                    return sqrt(clamp(lin * (ambient + 0.62 * diffuse) + vec3(spec + rim), 0.0, 1.0));
+                }
+`;
+        },
+        /* GLSL of the cell / virus program: the PixiJS body mesh (render-pixi-cells.js). sphere (#222
+         * Legend 3D): the variant of the 3D Graphics setting, composed from the same source: an
+         * orientation per instance (a_orient: x, y, z of the turn, w 1 for a lit ball), the skin
+         * sampled from the turned ball (a print on both sides: the back shows the picture mirrored,
+         * one continuous seam at the material's equator, so no part of the ball is left blank) and
+         * the composed body lit (_lmGlsl3d). Viruses keep their classic look. Without it the source
+         * is the classic one, unchanged (the inserts below are empty). */
+        _lmGlslCell(sphere) {
+            var S = sphere === true, add = function (s) { return S ? s : ''; };
+            var gx = S ? 'lm3dGx' : 'skinGx', gy = S ? 'lm3dGy' : 'skinGy';
             return {
                 vs: `#version 300 es
 
@@ -568,7 +618,8 @@
                 in vec4 a_color;
                 in float a_skinLayer;
                 in float a_skinAlpha;
-                in float a_z;
+                in float a_z;${add(`
+                in vec4 a_orient;`)}
 
                 uniform vec2 u_viewCenter;
                 uniform vec2 u_viewScale;
@@ -604,7 +655,8 @@
                 flat out float v_skinLayer;
                 flat out float v_skinAlpha;
                 flat out float v_radius;
-                flat out float v_isVirus;
+                flat out float v_isVirus;${add(`
+                flat out vec4 v_orient;`)}
 
                 void main() {
                     float isVirus =
@@ -636,7 +688,9 @@
                         a_radius;
 
                     v_isVirus =
-                        isVirus;
+                        isVirus;${add(`
+
+                    v_orient = a_orient;`)}
 
                     vec2 worldPos =
                         a_cellPos +
@@ -682,7 +736,8 @@
                 flat in float v_skinLayer;
                 flat in float v_skinAlpha;
                 flat in float v_radius;
-                flat in float v_isVirus;
+                flat in float v_isVirus;${add(`
+                flat in vec4 v_orient;`)}
 
                 uniform sampler2DArray u_skinArray;
                 uniform sampler2DArray u_skinArray2;
@@ -889,7 +944,7 @@
                             0.000001
                         );
                 }
-
+${add(this._lmGlsl3d())}
                 void main() {
                     /*
                      * The skin's texture coordinate gradients (uv = local / radius
@@ -920,7 +975,13 @@
                                 v_radius,
                                 0.0001
                             )
-                        );
+                        );${add(`
+                    /* #222: the view normal of the ball, the turned skin coordinates and their
+                     * gradients (uniform control flow, before any discard) */
+                    vec3 lm3dN = lm3dNormal(v_localWorld / max(v_radius, 0.0001));
+                    vec2 lm3dUv = lm3dToMaterial(v_orient.xyz, lm3dN).xy * 0.5 + 0.5;
+                    vec2 lm3dGx = dFdx(lm3dUv);
+                    vec2 lm3dGy = dFdy(lm3dUv);`)}
 
                     /*
                      * ========================================================
@@ -1300,13 +1361,13 @@
                             0.0
                         ) {
                             vec2 cUV =
-                                v_localWorld /
+                                ${S ? 'lm3dUv' : `v_localWorld /
                                 max(
                                     v_radius,
                                     0.0001
                                 ) *
                                 0.5 +
-                                0.5;
+                                0.5`};
 
                             vec4 cSkin =
                                 v_skinLayer >= 128.0 ?
@@ -1316,8 +1377,8 @@
                                         cUV,
                                         v_skinLayer - 128.0
                                     ),
-                                    skinGx,
-                                    skinGy
+                                    ${gx},
+                                    ${gy}
                                 ) :
                                 textureGrad(
                                     u_skinArray,
@@ -1325,9 +1386,10 @@
                                         cUV,
                                         v_skinLayer
                                     ),
-                                    skinGx,
-                                    skinGy
-                                );
+                                    ${gx},
+                                    ${gy}
+                                );${add(`
+                            if (v_orient.w > 0.5) cSkin.rgb = lm3dShade(cSkin.rgb, lm3dN);`)}
 
                             float cSkinA =
                                 clamp(
@@ -1448,9 +1510,9 @@
                         0.0
                     ) {
                         vec2 skinUV =
-                            unitPos *
+                            ${S ? 'lm3dUv' : `unitPos *
                             0.5 +
-                            0.5;
+                            0.5`};
 
                         /* layers from 128 on: the second texture array (_lmSkinBankAdd) */
                         vec4 skinSample =
@@ -1461,8 +1523,8 @@
                                     skinUV,
                                     v_skinLayer - 128.0
                                 ),
-                                skinGx,
-                                skinGy
+                                ${gx},
+                                ${gy}
                             ) :
                             textureGrad(
                                 u_skinArray,
@@ -1470,8 +1532,8 @@
                                     skinUV,
                                     v_skinLayer
                                 ),
-                                skinGx,
-                                skinGy
+                                ${gx},
+                                ${gy}
                             );
 
                         float skinAlpha =
@@ -1513,7 +1575,8 @@
                         }
                     }
 
-                    fragColor =
+${add(`                    if (v_orient.w > 0.5) outRgb = lm3dShade(outRgb, lm3dN);
+`)}                    fragColor =
                         vec4(
                             outRgb,
                             outAlpha *

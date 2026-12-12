@@ -8,10 +8,84 @@
     window._lmMergeDescriptors(drawRender, {
         /* GLSL of the label atlas program for banks texture arrays: the PixiJS label meshes
          * (render-pixi-text.js) */
-        _lmGlslTextAtlas(banks) {
+        _lmGlslTextAtlas(banks, sphere) {
             var pick = '';
             for (var b = 0; b < banks; b++) {
                 pick += (b ? ' else if (b == ' + b + ') ' : 'if (b == 0) ') + 'fragColor = textureLod(u_atlas' + b + ', p, 0.0);';
+            }
+            var samplers = Array.from({ length: banks }, function (_x, k) { return 'u_atlas' + k; }).join(', ');
+            /* sphere (#222 Legend 3D, owner direction 2026-12-12: the name rolls with its ball): a nick
+             * printed on the front of its turned ball. One quad per nick covers the ball (a_orient.w
+             * its radius), the label is found where the material's front plane holds it (at rest exactly
+             * where the flat label is: the same rectangle, offset and texels), lit as the ball and faded
+             * out as it turns to the far side (not drawn there: a name on the back is not shown through
+             * the ball). The same atlas, banks and texel rectangles as the flat labels. */
+            if (sphere === true) {
+                return {
+                    vs: `#version 300 es
+            in vec2 a_pos;      // [-1,1] unit quad
+            in vec4 a_quad;     // the ball's world x, y (deformed), the label's half width, half height
+            in vec2 a_offZ;     // the label's offset below the ball's centre, depth
+            in vec4 a_rect;     // texel rectangle in the atlas page: x, y, w, h
+            in float a_layer;   // bank * 4096 + page (-1 - that: premultiplied texels)
+            in vec4 a_orient;   // the ball's orientation x, y, z and its radius
+            uniform vec2 u_viewCenter;
+            uniform vec2 u_viewScale;
+            uniform vec2 u_res;
+            out vec2 v_u;
+            flat out vec4 v_rect;
+            flat out float v_layer;
+            flat out float v_premul;
+            flat out vec3 v_turn;
+            flat out vec3 v_label;
+            void main() {
+                float r = max(a_orient.w, 0.0001);
+                /* a pixel and a half past the ball for its antialiased edge */
+                float s = r + 3.0 / max(abs(u_viewScale.x) * u_res.x, 0.0001);
+                v_u = a_pos * (s / r);
+                vec2 clipPos = (a_quad.xy + a_pos * s - u_viewCenter) * u_viewScale;
+                gl_Position = vec4(clipPos.x, -clipPos.y, a_offZ.y, 1.0);
+                v_rect = a_rect;
+                v_premul = a_layer < -0.5 ? 1.0 : 0.0;
+                v_layer = a_layer < -0.5 ? -1.0 - a_layer : a_layer;
+                v_turn = a_orient.xyz;
+                v_label = vec3(a_quad.zw, a_offZ.x) / r;
+            }`,
+                    fs: `#version 300 es
+            precision highp float;
+            precision highp int;
+            precision highp sampler2DArray;
+            in vec2 v_u;
+            flat in vec4 v_rect;
+            flat in float v_layer;
+            flat in float v_premul;
+            flat in vec3 v_turn;
+            flat in vec3 v_label;
+            uniform sampler2DArray ` + samplers + `;
+            uniform vec2 u_atlasInv;
+            uniform float u_alpha;
+            out vec4 fragColor;
+            ` + this._lmGlsl3d() + `
+            void main() {
+                float d = length(v_u);
+                float edge = clamp((1.0 - d) / max(fwidth(d), 0.0001) + 0.5, 0.0, 1.0);
+                vec3 n = lm3dNormal(v_u);
+                vec3 m = lm3dToMaterial(v_turn, n);
+                float front = clamp(-m.z * 6.0, 0.0, 1.0);
+                vec2 lp = (m.xy - vec2(0.0, v_label.z)) / max(v_label.xy, vec2(0.0001));
+                if (edge <= 0.0 || front <= 0.0 || abs(lp.x) > 1.0 || abs(lp.y) > 1.0) discard;
+                vec2 t = v_rect.xy + clamp((lp * 0.5 + 0.5) * v_rect.zw, vec2(0.5), v_rect.zw - vec2(0.5));
+                int code = int(v_layer + 0.5);
+                int b = code >> 12;
+                vec3 p = vec3(t * u_atlasInv, float(code & 4095));
+                fragColor = vec4(0.0);
+                ` + pick + `
+                if (fragColor.a < 0.01) discard;
+                if (v_premul > 0.5) fragColor.rgb /= fragColor.a;
+                fragColor.rgb = mix(fragColor.rgb, lm3dShade(fragColor.rgb, n), 0.6);
+                fragColor.a *= u_alpha * front * edge;
+            }`
+                };
             }
             var vs = `#version 300 es
             in vec2 a_pos;      // [-1,1] unit quad
@@ -1738,7 +1812,10 @@
                     }
                     /* the Canvas2D baseline less the texture's (_lmRasterText) */
                     var nickDy = this._lmLabelBase(nickPxFit) / viewScale - this._lmLabelBase(nickRasterPx) * nickWorldH / Math.ceil(nickRasterPx * 1.4);
-                    this.drawPixiTextQuad(nickEntry, cell.x, cell.y, nickDy, nickWorldH, z);
+                    /* #222 Legend 3D: printed on its rolling ball when the 3D bodies draw this frame */
+                    if (!(this._lm3dText && this._lm3dText === this._glSkinFrame && this._lm3dNick(nickEntry, cell, nickDy, nickWorldH, z))) {
+                        this.drawPixiTextQuad(nickEntry, cell.x, cell.y, nickDy, nickWorldH, z);
+                    }
                 }
                 else if (this._lmPixi) {
                     /* showNick already passed visibility rules: a missing required

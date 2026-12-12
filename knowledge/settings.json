@@ -395,6 +395,11 @@
       "owner": "effects",
       "default": false
     },
+    "graphics3d": {
+      "label": "3D Graphics (rolling spheres with realistic lighting)",
+      "owner": "graphics",
+      "default": false
+    },
     "virusSound": {
       "label": "Virus sound (a virus is shot, you pop or eat one)",
       "owner": "sounds",
