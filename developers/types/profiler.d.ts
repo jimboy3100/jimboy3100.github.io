@@ -535,6 +535,8 @@ interface LmClientProfiler {
     capture: LmProfileCapture;
     /* #225 3B: the freeze recorder (= net.freeze) */
     freeze: LmFreezeRecorder;
+    /* #225 3F: the on-demand resource snapshots */
+    resources: LmResourceSnapshots;
     isEnabled(): boolean;
     sync(): void;
     /* the developer mode's last switch state sync acted on (#225 PROF-06: on its changes only) */
@@ -596,6 +598,8 @@ interface LmProfileReport {
     counters: Record<string, number>;
     /* #225 3B: the freeze recorder's report when it is on or holds incidents (else null) */
     freeze: LmFreezeReport | null;
+    /* #225 3F: the resource snapshots' comparison when any was taken (else null) */
+    resources: LmResourceCompare | null;
     notes: string;
 }
 interface LmProfileCapture {
@@ -607,6 +611,33 @@ interface LmProfileCapture {
     stop(): void;
     reset(): void;
     snapshot(): LmProfileReport;
+}
+
+/* #225 3F: clientProfiler.resources, low-frequency resource snapshots taken by hand (one call, one record,
+ * at most 32 kept), from the existing owners only: world lists, connections and their send backlog, the
+ * Full Map tile queue, the PixiJS texture estimate and caches, the scene graph's node count (a bounded
+ * walk), lmCounters' texture uploads and the JS heap where the browser reports it. null: not available */
+type LmResourceVerdict = 'stable' | 'boundedRetention' | 'potentialLeak' | 'insufficient';
+interface LmResourceRecord {
+    label: string; atMs: number; mode: 'live' | 'practice' | 'replay'; conn: string; playing: boolean;
+    values: Record<string, number | null>;
+}
+interface LmResourceKeyCompare {
+    n: number; first: number | null; last: number | null; min: number | null; max: number | null;
+    /* the lowest value of each third of the snapshots in order (a floor that keeps rising: potentialLeak) */
+    floors: (number | null)[]; slack: number; verdict: LmResourceVerdict;
+}
+interface LmResourceCompare {
+    schema: 'lm-resources'; version: 1; snapshots: number; dropped: number;
+    labels: string[]; keys: Record<string, LmResourceKeyCompare>;
+    potentialLeaks: string[]; notes: string;
+}
+interface LmResourceSnapshots {
+    readonly max: number;
+    snapshot(label?: string): LmResourceRecord;
+    list(): LmResourceRecord[];
+    compare(): LmResourceCompare;
+    reset(): void;
 }
 
 /* the globals profiler.js defines (absent before it loads, as lmCounters) */

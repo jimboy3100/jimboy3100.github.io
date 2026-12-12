@@ -389,6 +389,22 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   disconnects; `recovered` with `recovery`, the close to open again; `gaveUp`; `connectToOpen`) and its
   state now. `milestones`: per connection opened in the capture (the last 8) its first world update, first
   world frame and play allowed in ms after its open, from the page's own user timing marks.
+- Rendering resources (#225 3F). GPU scopes: `gpu.report()` says why they are unavailable (`reason`:
+  `webgpu` and `canvas`, whose PixiJS paths have no safe timestamp query; `no-extension` without
+  EXT_disjoint_timer_query_webgl2), never 0, with the skip / disjoint / loss / stale / timeout counters
+  as before; no synchronous wait or readback. Draw calls, instances, uploads and visible cells per frame
+  stay with the bench (bench-client.js counts, bench-scene.js `instrumentGL` / its WebGPU twin); a live
+  page has no per-frame draw counter. `clientProfiler.resources`: `snapshot(label)` by hand (no timer,
+  listener or per-frame work; at most 32 records, the oldest dropped and counted) records the main
+  connection's lists, `window.spects` by kind with their open sockets and send backlog, the Full Map tile
+  queue (`Spect._lmTQ`), `_lmPixiTexMemEstimate` (an RGBA8 estimate, not GPU memory), the text, mass,
+  picture and skin caches' sizes, the PixiJS stage's nodes and shown nodes (a walk bounded to 20000),
+  lmCounters' texture uploads and `performance.memory` where Chromium has it (else null); `compare()`
+  judges each key: `stable` (within its slack: 8 for counts, 256 KiB for bytes), `potentialLeak` (the
+  lowest value of each third of the records rises by more than half the slack each time), otherwise
+  `boundedRetention`, `insufficient` below 3 values. Take them at comparable points of join / play /
+  leave cycles; a hint where to look, not a proof. Counts and bytes only; the comparison goes into
+  `capture.snapshot().resources` and `printReport()` once a snapshot was taken.
 
 ## Verification
 

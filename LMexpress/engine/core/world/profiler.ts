@@ -800,9 +800,119 @@
                         net: net, gpu: gpuMode ? p.gpu.report() : null, legacy: legacy, counters: d,
                         /* #225 3B: the freeze recorder's summary (its incidents' analyses; the raw rings only in freeze.export()) */
                         freeze: p.freeze && (p.freeze.on || p.freeze.report().incidents.length) ? p.freeze.report() : null,
+                        /* #225 3F: the resource snapshots' comparison (only when some were taken by hand) */
+                        resources: p.resources && p.resources.list().length ? p.resources.compare() : null,
                         notes: 'net: the role timing (its labels and units); gpu: partial WebGL2 scopes only; legacy: the HUD rows, the last 120 samples each (Render CPU Occupancy is not the total CPU load); counters: lmCounters during the capture. RAF and submission are not physical presentation; no server latency, packet loss, GPU load or GPU memory is measured.' // i18n-ok: developer report JSON
                     };
                 }
+            };
+            return api;
+        })(),
+        /* #225 3F: low-frequency resource snapshots, taken by hand only (no timer, no listener, nothing per
+         * frame): resources.snapshot(label) records one set of counts from the existing owners (the main
+         * connection's lists, window.spects and their sockets' send backlog, the Full Map tile queue
+         * Spect._lmTQ, drawRender's texture estimate _lmPixiTexMemEstimate (an RGBA8 estimate, not GPU
+         * memory) and caches, the PixiJS stage's nodes (a walk bounded to 20000), lmCounters' texture
+         * uploads, performance.memory where Chromium reports it); at most 32 records, the oldest dropped.
+         * compare() judges each key over the records in order: stable (its range within the key's slack),
+         * potentialLeak (the lowest value of each third of the records rises by more than the slack each
+         * time: it grows even at the low points, as after each leave), boundedRetention otherwise (a cache
+         * that fills and stays, or is released), insufficient below 3 values. Take them at comparable
+         * points (after each join, each play, each leave): a heuristic for where to look, not a proof. No
+         * nick, server, skin name, chat or position: counts and bytes only. */
+        resources: (function () {
+            var MAX = 32, WALK = 20000, recs: LmResourceRecord[] = [], dropped = 0, t0 = 0;
+            /* bytes keys: a slack of 256 KiB; counts: 8 */
+            function slackOf(k: string) { return /bytes|Bytes|tex\.|heap/.test(k) ? 262144 : 8; }
+            function walk(root: LmPixiWorldContainer | null | undefined): [number, number, boolean] {
+                if (!root) return [0, 0, false];
+                var st: LmPixiWorldContainer[] = [root], n = 0, shown = 0;
+                while (st.length && n < WALK) {
+                    var c = st.pop() as LmPixiWorldContainer; n++;
+                    if (c.visible !== false && c.renderable !== false) shown++;
+                    var ch = c.children;
+                    if (ch) for (var i = 0; i < ch.length; i++) st.push(ch[i] as LmPixiWorldContainer);
+                }
+                return [n, shown, st.length > 0];
+            }
+            function take(): Record<string, number | null> {
+                var v: Record<string, number | null> = {}, lm = window.legendmod, dr = window.drawRender, sp = window.spects;
+                v['world.cells'] = lm && lm.cells ? lm.cells.length : null;
+                v['world.food'] = lm && lm.food ? lm.food.length : null;
+                v['world.foodMulti'] = lm && lm.foodMulti ? lm.foodMulti.length : null;
+                v['world.removed'] = lm && lm.removedCells ? lm.removedCells.length : null;
+                v['world.viruses'] = lm && lm.viruses ? lm.viruses.length : null;
+                v['world.indexed'] = lm && lm.indexedCells ? Object.keys(lm.indexedCells).length : null;
+                var units = 0, tiles = 0, other = 0, open = lm && lm.socket && lm.socket.readyState === 1 ? 1 : 0, buf = lm && lm.socket ? +lm.socket.bufferedAmount || 0 : 0;
+                if (sp) for (var i = 0; i < sp.length; i++) {
+                    var s = sp[i]; if (!s) continue;
+                    if (s.player === true) units++; else if (s.tile != null) tiles++; else other++;
+                    if (s.socket && s.socket.readyState === 1) { open++; buf += +s.socket.bufferedAmount || 0; }
+                }
+                v['spects.units'] = units; v['spects.tiles'] = tiles; v['spects.other'] = other;
+                v['sockets.open'] = open; v['sockets.bufferedBytes'] = buf;
+                var Q = typeof Spect !== 'undefined' ? Spect._lmTQ : null;
+                v['tileQ.depth'] = Q ? Q.n : null; v['tileQ.bytes'] = Q ? Q.bytes : null; v['tileQ.peakBytes'] = Q ? Q.peakBytes : null;
+                var px = dr ? dr._lmPixi : null, est: LmTexMemEstimate | null = null;
+                try { est = dr && typeof dr._lmPixiTexMemEstimate === 'function' ? dr._lmPixiTexMemEstimate() : null; } catch (e) { est = null; }
+                var ek: (keyof LmTexMemEstimate)[] = ['labelAtlas', 'labels', 'skins', 'slots', 'fx', 'virusShadows', 'renderTargets', 'total'];
+                for (var j = 0; j < ek.length; j++) v['tex.' + ek[j] + 'Bytes'] = est ? +est[ek[j]] || 0 : null;
+                v['cache.glText'] = dr && dr.glTextCache ? dr.glTextCache.size : null;
+                v['cache.massTex'] = dr && dr._lmMassTex ? dr._lmMassTex.size : null;
+                v['cache.bigTex'] = px && px.bigTex ? px.bigTex.size : null;
+                v['cache.removedTex'] = px && px.removedTex ? px.removedTex.size : null;
+                var app = window.application, sk = app ? app.customSkinsCache : null;
+                v['cache.skins'] = sk ? Object.keys(sk).length : null;
+                var w = walk(px && !px.lost ? (px as LmPixiInitState).stage : null);
+                v['pixi.nodes'] = px ? w[0] : null; v['pixi.shown'] = px ? w[1] : null; v['pixi.walkCut'] = px ? (w[2] ? 1 : 0) : null;
+                v['counters.textureUploads'] = window.lmCounters ? window.lmCounters.value('textureUploads') : null;
+                var mem = typeof performance !== 'undefined' ? performance.memory : undefined;
+                v['heap.usedBytes'] = mem && mem.usedJSHeapSize > 0 ? mem.usedJSHeapSize : null;
+                return v;
+            }
+            var api: LmResourceSnapshots = {
+                max: MAX,
+                snapshot: function (label) {
+                    var now = performance.now(), lm = window.legendmod, cs: LmConnStateInfo | null = null;
+                    if (!recs.length) t0 = now;
+                    try { cs = typeof window.lmConnState === 'function' ? window.lmConnState() : null; } catch (e) { cs = null; }
+                    var r: LmResourceRecord = {
+                        label: typeof label === 'string' ? label.slice(0, 32) : '', atMs: Math.round(now - t0),
+                        mode: window._lmEvReplayOn ? 'replay' : window.LMPractice && window.LMPractice.on ? 'practice' : 'live',
+                        conn: cs ? String(cs.state) : 'unknown', playing: !!(lm && lm.playerCells && lm.playerCells.length),
+                        values: take()
+                    };
+                    recs.push(r);
+                    if (recs.length > MAX) { recs.shift(); dropped++; }
+                    return r;
+                },
+                list: function () { return recs.slice(); },
+                compare: function () {
+                    var keys: Record<string, LmResourceKeyCompare> = {}, leaks: string[] = [], names: Record<string, true> = {};
+                    for (var i = 0; i < recs.length; i++) for (var k in recs[i].values) names[k] = true;
+                    for (var key in names) {
+                        var xs: number[] = [];
+                        for (var a = 0; a < recs.length; a++) { var x = recs[a].values[key]; if (typeof x === 'number' && x === x) xs.push(x); }
+                        var sl = slackOf(key), o: LmResourceKeyCompare = { n: xs.length, first: null, last: null, min: null, max: null, floors: [], slack: sl, verdict: 'insufficient' };
+                        if (xs.length) {
+                            o.first = xs[0]; o.last = xs[xs.length - 1]; o.min = Math.min.apply(null, xs); o.max = Math.max.apply(null, xs);
+                        }
+                        if (xs.length >= 3) {
+                            var t = xs.length / 3;
+                            for (var p = 0; p < 3; p++) o.floors.push(Math.min.apply(null, xs.slice(Math.floor(p * t), Math.max(Math.floor(p * t) + 1, Math.floor((p + 1) * t)))));
+                            var f = o.floors as number[];
+                            o.verdict = (o.max as number) - (o.min as number) <= sl ? 'stable' : f[1] - f[0] > sl / 2 && f[2] - f[1] > sl / 2 ? 'potentialLeak' : 'boundedRetention';
+                            if (o.verdict === 'potentialLeak') leaks.push(key);
+                        }
+                        keys[key] = o;
+                    }
+                    return {
+                        schema: 'lm-resources', version: 1, snapshots: recs.length, dropped: dropped,
+                        labels: recs.map(function (r) { return r.label; }), keys: keys, potentialLeaks: leaks,
+                        notes: 'counts and bytes from the existing owners at the snapshots taken by hand; tex.*: an RGBA8 estimate of the live textures, not GPU memory; heap: Chromium only; potentialLeak: the floor of each third of the snapshots rises past the slack (a hint, not a proof); boundedRetention: it varies but its floor does not keep rising' // i18n-ok: developer report JSON
+                    };
+                },
+                reset: function () { recs = []; dropped = 0; t0 = 0; }
             };
             return api;
         })(),
@@ -1017,6 +1127,8 @@
                 for (var k in tm) mb[k] = (tm[k as keyof LmTexMemEstimate] / 1048576).toFixed(1);
                 console.log('Texture memory estimate (MB, width x height x 4 of the live PixiJS textures; not measured GPU memory):', mb);
             }
+            /* #225 3F: the resource snapshots taken by hand (clientProfiler.resources.snapshot(label)) */
+            if (this.resources.list().length) console.log('Resources (snapshots taken by hand):', this.resources.compare());
             console.groupEnd();
         }
     };

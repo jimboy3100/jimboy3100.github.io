@@ -2235,6 +2235,78 @@ function profiler225Failures(root) {
     /* section 2: clientProfiler.capture, one contract over the owners: bounded duration, frozen stopped snapshot,
      * versioned report with its context at start and end, incomparable keys, counter deltas, GPU mode, the developer
      * mode independent, no player-identifying data, the old APIs unchanged */
+    /* #225 3F: the GPU scopes say why they are unavailable (WebGPU and the canvas backend: no safe timestamps, the
+     * renderer's own query path refuses them; no extension), never 0; the on-demand resource snapshots: bounded to 32,
+     * the stage walk bounded, the verdicts (a floor that keeps rising: potentialLeak; a cache that fills and stays:
+     * boundedRetention; stable), no timer or listener after repeated cycles, counts only (no skin name or nick), the
+     * comparison in the capture's snapshot only once taken */
+    check('3F GPU availability reasons and resource snapshots: bounded, verdicts per key, no timers or listeners, privacy, in the capture', (want) => {
+        const E = profEnv(root);
+        if (!E)
+            return false;
+        const { CP, W } = E, R = CP['resources'];
+        if (!R)
+            return false;
+        const G = CP.gpu;
+        G.start({ ms: 1000 });
+        G.unavailable('webgpu');
+        const gr = G.report(), sc = gr['scopes'];
+        want('GPU on WebGPU: status unavailable, reason webgpu, not available, every scope null (never 0), counted once', gr['reason'] === 'webgpu' && gr['available'] === false && sc['grid'] === null && sc['stage'] === null &&
+            gr['counters']['unavailable'] === 1, [gr['status'], gr['reason'], sc]);
+        G.reset();
+        const glSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-pixi-gl.js'), 'utf8');
+        want('the renderer refuses timer queries on a backend other than WebGL2 (unavailable with its kind) and without the extension', /if \(k !== 'webgl'\) \{\s*g\.unavailable\(k\);\s*return -1;\s*\}/.test(glSrc) && /g\.unavailable\('no-extension'\)/.test(glSrc));
+        /* timers and listeners the resources may add (none expected) */
+        let timers = 0, listeners = 0;
+        Object.assign(W, { setTimeout: () => ++timers, addEventListener: () => { listeners++; } });
+        const probes0 = E.probes.length;
+        const tree = (n) => { const root0 = { children: [] }; for (let i = 0; i < n; i++)
+            root0.children.push({ visible: i % 2 === 0, children: [] }); return root0; };
+        const glText = new Map(), skins = {}, lm = W['legendmod'];
+        Object.assign(lm, { cells: new Array(50), food: new Array(200), foodMulti: [], removedCells: [], viruses: new Array(5), indexedCells: { 1: {}, 2: {} }, playerCells: [{}], socket: { readyState: 1, bufferedAmount: 64 }, nick: 'SECRETNICK' });
+        const px = { lost: false, stage: tree(99), bigTex: new Map(), removedTex: new Map() };
+        Object.assign(W, {
+            drawRender: { _lmPixi: px, glTextCache: glText, _lmMassTex: new Map(), _lmPixiTexMemEstimate: () => ({ labelAtlas: 4194304, labels: 0, skins: 1048576, slots: 0, fx: 0, virusShadows: 0, renderTargets: 0, total: 5242880 }) },
+            application: { customSkinsCache: skins }, spects: [{ player: true, socket: { readyState: 1, bufferedAmount: 10 } }, { tile: 3, socket: { readyState: 3, bufferedAmount: 99 } }]
+        });
+        /* six join / play / leave cycles: glText grows by 30 each cycle even after the leave (a floor that rises),
+         * the skins fill to 40 and stay, the cells come back to 50 */
+        for (let cyc = 0; cyc < 6; cyc++) {
+            for (const ph of ['join', 'play', 'leave']) {
+                const add = ph === 'play' ? 40 : 30;
+                for (let i = 0; i < add; i++)
+                    glText.set('t' + glText.size, 1);
+                for (let i = 0; i < 40; i++)
+                    skins['SECRETSKIN' + i] = 1;
+                lm['cells'].length = ph === 'play' ? 400 : 50;
+                R.snapshot(ph + cyc);
+            }
+        }
+        const one = R.list()[0];
+        want('a record: world, sockets (open ones and their backlog), texture estimate, caches, stage nodes, uploads; heap null without performance.memory; tile queue null without Spect', one.values['world.food'] === 200 && one.values['world.indexed'] === 2 && one.values['sockets.open'] === 2 && one.values['sockets.bufferedBytes'] === 74 && one.values['spects.tiles'] === 1 &&
+            one.values['tex.totalBytes'] === 5242880 && one.values['cache.skins'] === 40 && one.values['pixi.nodes'] === 100 && one.values['pixi.shown'] === 51 && one.values['pixi.walkCut'] === 0 &&
+            one.values['heap.usedBytes'] === null && one.values['tileQ.depth'] === null && one.playing === true && one.conn === 'idle', [one.values, one.playing, one.conn]);
+        const cmp = R.compare(), keys = cmp['keys'];
+        want('verdicts: glText potentialLeak (its floor rises), skins and cells boundedRetention / stable as they are, food stable; potentialLeaks lists only glText', keys['cache.glText'].verdict === 'potentialLeak' && keys['cache.skins'].verdict === 'stable' && keys['world.cells'].verdict === 'boundedRetention' && keys['world.food'].verdict === 'stable' &&
+            JSON.stringify(cmp['potentialLeaks']) === '["cache.glText"]' && cmp['schema'] === 'lm-resources' && cmp['version'] === 1, [keys['cache.glText'], keys['world.cells'], cmp['potentialLeaks']]);
+        for (let i = 0; i < 30; i++)
+            R.snapshot('x' + i);
+        const c2 = R.compare();
+        want('bounded: at most 32 records, the oldest dropped and counted', R.list().length === 32 && R.max === 32 && c2['snapshots'] === 32 && c2['dropped'] === 16, [R.list().length, c2['dropped']]);
+        px.stage = tree(25000);
+        const big = R.snapshot('big');
+        want('the stage walk stops at 20000 nodes and says so', big.values['pixi.nodes'] === 20000 && big.values['pixi.walkCut'] === 1, big.values);
+        want('no timer, interval or listener added by the snapshots', timers === 0 && listeners === 0 && E.probes.length === probes0, [timers, listeners, E.probes.length - probes0]);
+        want('counts only: no skin name, cache key or nick in the records or the comparison', !/SECRETSKIN|SECRETNICK|"t1"/.test(JSON.stringify([R.list(), R.compare()])));
+        const C = CP['capture'];
+        C.start();
+        C.stop();
+        const withR = C.snapshot()['resources'];
+        R.reset();
+        const noR = C.snapshot()['resources'];
+        want('the capture snapshot carries the comparison once snapshots were taken, null after a reset', !!withR && withR['schema'] === 'lm-resources' && noR === null && R.list().length === 0, [!!withR, noR]);
+        return true;
+    });
     check('capture contract: bounded, frozen, versioned, context and comparability, GPU mode, privacy', (want) => {
         const E = profEnv(root);
         if (!E)
