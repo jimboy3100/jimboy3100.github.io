@@ -151,7 +151,10 @@
                 toastr.error(_lmxT('lmx.ex.shopLoadFailed'));
         };
         script.src = 'https://www.legendmod.ml/LMexpress/shop/shop.js?v=' + (window.OgVer || '');
-        $('body').append(script);
+        /* added by the DOM, not jQuery: jQuery's append() inserts a script element disabled and fetches its
+         * src itself (_evalUrl), so the browser never loads the element and its load / error handlers never
+         * ran: the tag stayed marked loading and every later click returned at once (the shop opened once) */
+        (document.body || document.documentElement).appendChild(script);
     }
     /* ---- Public API ---- */
     LM.shop.beforeSpecialDeals = BeforeSpecialDeals;

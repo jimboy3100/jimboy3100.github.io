@@ -4756,6 +4756,55 @@ async function runRest() {
         r1['emptyDefsKeep'] = J(sctx['tempAnimatedCoolArray']) === J(keepArr) && keepArr.length > 0;
         check('#209 review R1/R2/R4/R6 shop.js per open: Esc on window in capture and the keys kept in the window from its insertion, the shield, a stale load initialises nothing, a failed load closes the window and tells it, no definitions keep the free list, its own backdrop class', Object.values(r1).every(Boolean), r1);
     }
+    /* The Shop button (BeforeLegendmodShop, shop-loader.js) runs shop.js again on every click, one request at
+     * a time. jQuery's append() never lets the browser load a script element: it inserts it disabled and
+     * fetches the src itself (_evalUrl, checked in the vendored jQuery below), so the element's load / error
+     * handlers never ran and its loading mark stayed: every click after the first returned at once. The tag
+     * is added by the DOM; its load clears the mark, its error is told and the next click asks again. */
+    {
+        const J = (v) => JSON.stringify(v);
+        const jq = rd('lib/jquery-3.8.0.min.js');
+        const added = [], jqAppended = [], toasts = [];
+        const body = { appendChild(el) { el.parentNode = body; added.push(el); return el; } };
+        const bctx = {
+            console, Promise, LM: {}, _lmxT: (k) => k, OgVer: 3.5,
+            toastr: { error: (m) => { toasts.push(m); } },
+            $: () => ({ append: (x) => { jqAppended.push(x); } }),
+            document: {
+                body, documentElement: body,
+                getElementById: (id) => added.find((t) => t.id === id && t.parentNode) || null,
+                createElement: () => {
+                    const t = {
+                        id: '', type: '', src: '', attrs: {}, onload: null, onerror: null, parentNode: null,
+                        setAttribute(k, v) { t.attrs[k] = v; },
+                        getAttribute(k) { return Object.prototype.hasOwnProperty.call(t.attrs, k) ? t.attrs[k] : null; },
+                        removeAttribute(k) { delete t.attrs[k]; },
+                        remove() { t.parentNode = null; }
+                    };
+                    return t;
+                }
+            }
+        };
+        bctx['window'] = bctx;
+        vm.createContext(bctx);
+        vm.runInContext(rd('LMexpress/modules/shop/shop-loader.js'), bctx, { filename: 'shop-loader.js' });
+        const open = bctx['BeforeLegendmodShop'];
+        open();
+        open(); /* while the first request loads: nothing more */
+        const r = {
+            jqueryEvaluatesItself: /_evalUrl\(\w+\.src/.test(jq),
+            byDom: added.length === 1 && jqAppended.length === 0 && /\/LMexpress\/shop\/shop\.js\?v=3\.5$/.test(added[0]?.src || ''),
+            oneAtATime: added.length === 1
+        };
+        added[0]?.onload?.();
+        open(); /* loaded: the next click runs shop.js again */
+        r['againAfterLoad'] = added.length === 2 && !added[0]?.parentNode && !!added[1]?.parentNode;
+        added[1]?.onerror?.();
+        r['failTold'] = J(toasts) === J(['lmx.ex.shopLoadFailed']) && !added[1]?.parentNode;
+        open(); /* failed: the next click asks again */
+        r['againAfterError'] = added.length === 3;
+        check('Shop button: shop.js is added by the DOM (jQuery append fetched it itself, so its load never cleared the loading mark and the shop opened once); one request at a time, again after a load, a failure told and asked again on the next click', Object.values(r).every(Boolean), r);
+    }
     console.log(fail ? fail + ' FAILED' : 'all shop entry & validation checks passed');
     process.exit(fail ? 1 : 0);
 }
