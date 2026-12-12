@@ -1,6 +1,6 @@
 # January 3: Legend Mod FFA alternative (unpublished)
 
-**Owner approval required for material rule changes.** This candidate does not certify the original cooperative tricksplit. The archived original specification, evaluator, and artwork remain at `../../../candidates/january-01-03-portable/january-03-r1/`. The candidate metadata is `description.json`, with a static preview in `preview.html` referencing the existing original artwork (no new or duplicated images). The artwork illustrates the original 16-piece cooperative concept, not a proof of these alternative rules. Nothing is in the publication manifest.
+**Owner approval required for material rule changes.** This candidate does not certify the original cooperative tricksplit. The archived original specification, evaluator, and artwork remain at `../../../candidates/january-01-03-portable/january-03-r1/`. The candidate metadata is `description.json`, with a static alternative preview in `../../../candidates/january-01-03-portable/january-03-r1/alternative-preview.html` referencing the existing original artwork (no new or duplicated images). The artwork illustrates the original 16-piece cooperative concept, not a proof of these alternative rules. Nothing is in the publication manifest.
 
 ## Observable sequence
 

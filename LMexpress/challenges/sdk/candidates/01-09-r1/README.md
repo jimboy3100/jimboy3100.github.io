@@ -1,0 +1,18 @@
+# January 9 candidate — Conquer & Survive
+
+Unpublished API 3 rules, five slots / 15 trophies, based on the January 5 candidate layout. Canonical objectives: description.json. Tests: `node developers/../LMexpress/challenges/sdk/candidates/01-09-r1/tests.js` from repository root.
+
+## Explicit integration blocker
+
+The existing SDK registry and Legend Mod adapter offer official FFA only. This candidate deliberately requires the proposed `observe.mode-competition` capability; the current registry rejects it. No FFA or mock facts are treated as Teams or Battle Royale, and the manifest remains unchanged. The typed candidate frame extension is not part of the current production contract.
+
+Before activation, register the new capability (including its dependencies, schema, runtime canonical validation/projection and demand plan) and offer it in BOTH official Teams and Battle Royale. It must provide a discriminated complete competition view; unrelated modes remain ineligible. Preserve the same daily ledger scope across mode switches. No day code may access engine globals, networking or storage.
+
+- Teams: use committed personal mass/count and bounded credited interval; fresh server team shares (opcode 50), own team and hostile victim classification from certified server observations, not rendered colors, nicknames or a guessed relationship. The capture list contains each qualifying hostile victim's mass once, not a count of distinct people. Unknown evidence, multibox, packet loss or an unverified team change interrupts attempts. Team comeback is credited once per observed life; 60% dominance requires both adjacent samples and credited intervals.
+- Battle Royale: use authoritative round-start (opcode 177), lobby/remaining player state (178) and complete own final position (180). A start includes an authoritative initial population and a unique round token. Never infer a final place from remaining players. The adapter must deliver the final result before closing the competition life/stream (even if the player's cells died earlier); otherwise the candidate deliberately refuses it. An aborted or uncertain observed round breaks the win streak. Low-population rounds (under 20) earn nothing; they are not eligible matches. Two consecutive eligible wins must be observed in the same running evaluator; the in-progress streak is not saved across reloads. Completed counters only are persisted. Prevent duplicate start/result observations at the adapter and ensure unique IDs within a stream.
+- Exclude private servers, bots/autoplay, Practice, replay, spectators, Multibox and ineligible accounts. No new network traffic. Do not change January 1–8 packages or their capability semantics.
+- Reconcile branch changes before shared registry/build registration. Capture official sessions in both modes, check participant threshold and mass targets against real rounds, test result ordering, mode switches, ledger reload, malformed packets, no false awards, and before publication run the repository TypeScript/generated and SDK suites. Original preview SVG is candidate artwork, not the published WebP banner.
+
+## Verification
+
+27 synthetic checks passed in an isolated JS execution against the actual challenges branch trophy-core.js and adapter descriptor (candidate load, five slot paths, threshold near misses, duplicate/latest result, abort, gaps, ownership, checkpoint and actual negotiation rejection). These are not a live adapter integration or full repository compilation. day.js is a candidate JavaScript counterpart of day.ts; official build registration and compilation remain pending. No manifest entry.
