@@ -1,0 +1,52 @@
+{
+  "date": "01-20",
+  "revision": 1,
+  "apiVersion": 3,
+  "title": "Territorial Control",
+  "introduction": "Earn up to 15 trophies in eligible live official Agar.io FFA on UTC day 20 of each month by covering the whole map. The map is cut into a 3 x 3 grid of sectors, placed with the server's own map border (never the screen, the camera, a rotated view or the minimap). Your position is the mass-weighted centre of your cells; a capture is placed where your eating cell stood before the eat. The 300 units next to an inner sector line belong to no sector. A sector is held after five seconds in it; a connection gap of more than two seconds, a reset or a death ends a running hold or circuit. Completed trials carry across lives and servers. No Practice, Replay, bots or autoplay. The original banner shows a cell crossing the grid of the map.",
+  "capabilities": [
+    "combat.eats",
+    "consumption.own",
+    "interference",
+    "lifecycle",
+    "observe.consumption",
+    "observe.own-cells",
+    "observe.source",
+    "ownership",
+    "rank.fresh",
+    "source.agario.live",
+    "world.mass"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "Explorer",
+      "instructions": "Hold all nine sectors in one life, each for five seconds.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "Border Patrol",
+      "instructions": "Capture three enemy cells in each of the four corner sectors.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "Cross-Country Hunter",
+      "instructions": "Capture at least 1,000 enemy mass in each of the nine sectors in one life.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "World Traveller",
+      "instructions": "Hold the eight outer sectors one after the other around the map (either way round) within ten minutes, never falling below 3,000 mass.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "Master of the Map",
+      "instructions": "In one life, complete a World Traveller circuit, then hold the centre, capture 15,000 enemy mass with at least 1,000 in each of six sectors, and be in the top three of a fresh leaderboard listing at least ten players.",
+      "trophies": 5
+    }
+  ]
+}

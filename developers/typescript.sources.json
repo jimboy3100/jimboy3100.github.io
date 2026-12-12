@@ -1798,6 +1798,10 @@
       "output": "LMexpress/challenges/days/01-03/r1/day.js"
     },
     {
+      "source": "LMexpress/challenges/days/01-20/r1/day.ts",
+      "output": "LMexpress/challenges/days/01-20/r1/day.js"
+    },
+    {
       "source": "LMexpress/challenges/days/01-21/r1/day.ts",
       "output": "LMexpress/challenges/days/01-21/r1/day.js"
     },
