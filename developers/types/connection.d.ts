@@ -316,8 +316,6 @@ interface LmConnection {
     handleMapEvent(eventType: number, currentSize: number, targetSize: number, centerX: number, centerY: number, transitionDur: number, warningDur: number, currentTier: number): void;
     /* no map event any more (zone, decay notice, map deformation): connect and lmReplayResetWorld */
     _lmResetMapEvent(): void;
-    /* ms since the map event began; in a replay on the recording's clock (lmReplayClockMs) */
-    _lmMapEventElapsed(): number;
     /* every game packet (live and replay), after the cipher */
     handleMessage(data: DataView): void;
     /* a parser threw: a RangeError (cut-short packet) is counted and logged, anything else rethrown */

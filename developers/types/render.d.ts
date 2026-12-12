@@ -508,12 +508,11 @@ interface LmElMapEvent {
     targetSize: number;
     centerX: number;
     centerY: number;
-    /* the transition and warning (ms), when it started (Date.now(); replayStart: the recording's time
-     * in a replay, null: none) and the border before the resize (map-event.js) */
+    /* the transition and warning (ms), when it started (Date.now()) and the border before the
+     * resize (map-event.js) */
     transitionDuration: number;
     warningDuration: number;
     startTime: number;
-    replayStart?: number | null;
     prevMinX: number;
     prevMinY: number;
     prevMaxX: number;

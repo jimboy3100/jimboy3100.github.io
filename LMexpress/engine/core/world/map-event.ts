@@ -18,23 +18,8 @@
             if (me) {
                 me.active = false;
                 me.phase = 0;
-                me.replayStart = null;
             }
             if (this.decayInfo) this.decayInfo.active = false;
-        },
-        /* ms since the current map event began (the zone's progress). In a replay it is the recording's
-         * time (lmReplayClockMs) since the opcode 200 packet, so a pause stops it, the speed scales it and
-         * a seek puts it where the recording was; live (or a recording without packet times) Date.now(). */
-        _lmMapEventElapsed() {
-            var me = this.mapEvent;
-            if (!me) return 0;
-            if (typeof me.replayStart === 'number') {
-                var rp = typeof lmReplayClockMs === 'function' ? lmReplayClockMs(this) : null;
-                if (rp !== null) return rp - me.replayStart;
-            }
-            /* known limitation (115 P14, RP-LIMITS): a recording without packet times has no clock here, so
-             * a replay falls back to the wall clock too; no time is made up */
-            return Date.now() - me.startTime;
         },
         /* ── Expanding Land: Handle map resize events (opcode 200) ── */
         handleMapEvent(eventType, currentSize, targetSize, centerX, centerY, transitionDur, warningDur, currentTier) {
@@ -58,10 +43,7 @@
                     : 0;
 
             me.startTime = Date.now();
-            /* in a replay also the recording's time of this packet (_lmMapEventElapsed) */
-            me.replayStart = typeof lmReplayClockMs === 'function' ? lmReplayClockMs(this) : null;
-            /* The server sends both durations in 25 Hz ticks (40 ms each); store ms,
-             * because the zone overlay divides the elapsed time (_lmMapEventElapsed) by them. */
+            /* The server sends both durations in 25 Hz ticks (40 ms each); store ms */
             me.transitionDuration = transitionDur * 40;
             me.warningDuration = warningDur * 40;
             me.prevMinX = this.mapMinX;

@@ -56,7 +56,7 @@
  * part). The fields after VERSION are the other ones the checked files use: isLegendWorld (reset by
  * ws-client.js, master-client.js, runtime-globals.js, app-menu.js), user (profile-sync.js makes it
  * with potionsStatus), and legacy fallbacks that the code reads but nothing in this repository
- * writes (gameMode, safeAreaRing, lastGameOver, playerCells: their live copies are on legendmod /
+ * writes (gameMode, lastGameOver, playerCells: their live copies are on legendmod /
  * window._lmLastGameOverField). A field not listed here is a type error: declare it with its writer. */
 /* window.lmUtil (modules/utils/_namespace.js, first on every page): the one copy of the small helpers
  * the feature scripts share; LM.utils carries the same functions */
@@ -209,7 +209,6 @@ interface LmModules {
     /* a stand-in account (the real one: application.user / legendmod.user); product id -> count */
     user?: { potionsStatus?: Record<string, LmPotionSlot | null | undefined>; boosts?: Record<string, number>; rushBoosts?: Record<string, number> };
     gameMode?: string;                            /* read by config-evaluators.js before legendmod.gameMode */
-    safeAreaRing?: { x: number; y: number; radius: number }; /* app-minimap.js minimap ring */
     lastGameOver?: LmProtoFields;                 /* challenges.js, before window._lmLastGameOverField (the same Game Over message) */
     playerCells?: LmCell[];                       /* LMmobile.js, after legendmod.playerCells */
     /* spect-controller.js & agar-actions.js publish Full Map / Bots flags; modules/server/snez-relay.js reads them */

@@ -319,21 +319,6 @@
                         mmCtx.stroke();
                         mmCtx.restore();
                     }
-                    if (window.LM && window.LM.safeAreaRing && window.LM.safeAreaRing.radius > 0) {
-                        var sr = window.LM.safeAreaRing;
-                        var srx = Math.round((sr.x + r) * n);
-                        var sry = Math.round((sr.y + l) * n);
-                        var srr = Math.round(sr.radius * n);
-                        this.miniMapCtx.save();
-                        this.miniMapCtx.beginPath();
-                        this.miniMapCtx.arc(srx, sry, srr, 0, this.pi2, false);
-                        this.miniMapCtx.strokeStyle = '#ff2244';
-                        this.miniMapCtx.lineWidth = 2;
-                        this.miniMapCtx.fillStyle = 'rgba(255, 34, 68, 0.15)';
-                        this.miniMapCtx.fill();
-                        this.miniMapCtx.stroke();
-                        this.miniMapCtx.restore();
-                    }
                     /* optional: what each connection sees, under the ghost cells and dots */
                     if (defaultmapsettings.showMiniMapViews) this._lmMmViews(this.miniMapCtx, r, l, n, o);
                     /* the same list age as the game canvas: a list that stopped coming is not drawn

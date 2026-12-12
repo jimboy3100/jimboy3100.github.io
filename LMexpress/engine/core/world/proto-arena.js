@@ -103,9 +103,8 @@
             /* Battle Royale current safe area. The original client's type is 66 (there is
              * no type 24, so the old case never ran) and the circle is nested:
              * area.center.x / .y and area.radius. Kept as data only: whether web servers
-             * send it and in which coordinates is not verified, so LM.safeAreaRing (the
-             * minimap ring) stays fed by nothing, as before; the BR ring of opcode 178 is
-             * the one drawn. */
+             * send it and in which coordinates is not verified, so nothing draws it; the BR
+             * ring of opcode 178 is the one drawn. */
             try {
                 var saArea = saMsg && saMsg.area, saCenter = saArea && saArea.center;
                 /* AP-13: protobufjs reads a field that is not on the wire from the prototype
