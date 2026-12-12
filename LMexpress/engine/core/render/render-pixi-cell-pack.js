@@ -1036,8 +1036,6 @@ ${add(`                    if (lm3dOn) rgb = lm3dShade(rgb, lm3dN);
             var _pxJPack = this._lmPixi, _pxJSlotCell = !!(_pxJPack && this._lmPxOrd);
             if (_pxJPack)
                 _pxJPack['packSlot'] = false;
-            /* #201: viruses and ejected mass keep their flat look in the sphere mode (skin layer -1.25) */
-            var _lm25Ej = this._lm25Req === true;
             var showSkins = lmSkinsShown();
             var isParty = ':party' ===
                 application.gameMode;
@@ -1515,8 +1513,7 @@ ${add(`                    if (lm3dOn) rgb = lm3dShade(rgb, lm3dN);
                 }
                 var fillAlpha = dlVirusLayer >= 0 ? bodyAlpha * LM_DL_VIRUS_A : skinRes.alpha;
                 var packedSkinAlpha = nativeVideo ? -2 : Math.max(0, Math.min(1, fillAlpha));
-                var fillStart = this._lmJellyWriteFill(cell, points, textureRadius, bodyRGB, jellyRing ? 0 : bodyAlpha, dlVirusLayer >= 0 ? dlVirusLayer :
-                    _lm25Ej && skinRes.layer < 0 && (cell.isVirus || cell.isEjected) ? -1.25 : skinRes.layer, packedSkinAlpha, z);
+                var fillStart = this._lmJellyWriteFill(cell, points, textureRadius, bodyRGB, jellyRing ? 0 : bodyAlpha, dlVirusLayer >= 0 ? dlVirusLayer : skinRes.layer, packedSkinAlpha, z);
                 if (_l3o)
                     this._lm3dJellyPut(_l3o, _l3v0, fillStart, this._glJellyVertexCount, cell, !cell.isVirus, nativeVideo || skinRes.anim === true);
                 var strokeStart = this
@@ -1652,8 +1649,6 @@ ${add(`                    if (lm3dOn) rgb = lm3dShade(rgb, lm3dN);
             var _pxPack = this._lmPixi, _pxSlotCell = !!(_pxPack && this._lmPxOrd);
             if (_pxPack)
                 _pxPack['packSlot'] = false;
-            /* #201: ejected mass keeps its flat look in the sphere mode (skin layer -1.25: no skin, no virus) */
-            var _lm25Ej = this._lm25Req === true;
             /* #222 Legend 3D: each instance's orientation, in a frame the 3D bodies draw (_lm3dPrep);
              * still: this cell's skin is animated (its frames keep the upright mapping) */
             var _l3 = this._lm3dOnF && this._lm3dOnF === this._glSkinFrame ? this._lm3dCells(max) : null, _l3still = false;
@@ -1940,7 +1935,7 @@ ${add(`                    if (lm3dOn) rgb = lm3dShade(rgb, lm3dN);
                         defaultSettings
                             .cellsAlpha;
                 }
-                var skinLayer = _lm25Ej && cell.isEjected ? -1.25 : -1.0;
+                var skinLayer = -1.0;
                 var skinAlpha = 1.0;
                 var skinRequested = false;
                 /* A provisional main observation may not yet have the owner's name. */

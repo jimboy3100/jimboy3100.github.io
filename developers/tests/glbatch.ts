@@ -6632,284 +6632,6 @@ function accessoryChecks(check: (name: string, ok: boolean, info?: string) => vo
     const motionSrc = parts.join('\n');
     check('#208 the motion reads no camera, zoom, cursor or screen value (world place and frame time only)', !/camX|camY|\.scale\b|cursor|mouse|canvasWidth|viewX/.test(motionSrc));
 }
-/* #201 (experimental Spherical Spectator cells, render-pixi-cells.js): on the real renderer methods in
- * Node, the variant GLSL keeps the classic sources and adds its light once per program; asking needs a
- * ready PixiJS WebGL2 scene and a real spectator view; a frame puts the variant on the body mesh only
- * when it covers the frame (an ordered one stays classic), the next frame starts classic, and a spawn
- * or another server turns it off before anything is drawn with it. */
-function sphereChecks(check: (name: string, ok: boolean, info?: string) => void): void {
-    interface SpShader { id: string; resources?: Record<string, object> }
-    interface SpJob { prog: object; vs: object | null; fs: object | null; par: boolean }
-    interface SpLm25 { cell: SpShader; jelly: SpShader; cell0: SpShader; jelly0: SpShader; cellOn: boolean; jellyOn: boolean; gen: number; links: { gp: SpShader; job: SpJob }[] | null; fail: boolean }
-    interface SpP {
-        state: string; lost: boolean; jelly: boolean; cells: { shader: SpShader }; jellyFill: { mesh: { shader: SpShader } }; lm25: SpLm25 | null;
-        gl: object; rawGl?: boolean; renderer: { shader: { _getProgramData(p: SpShader): void } }; lm25T?: object | null;
-    }
-    interface SpState { on: boolean; why: string; frames: number; classic: number }
-    interface SpR {
-        _lmPixi: SpP | null; _lmGlGen: number;
-        _lmGlslCell(): { vs: string; fs: string }; _lmGlslJelly(): { fillFs: string };
-        _lm25Glsl(): { cellVs: string; cellFs: string; jellyVs: string; jellyFs: string } | null;
-        lm25Set(on: boolean): string; lm25State(): SpState;
-        _lm25Frame(P: SpP, jelly: boolean, ord: boolean): void; _lm25Put(P: SpP): void;
-        lm25TiltSet(on: boolean): string; lm25TiltState(): SpState; _lm25TiltFrame(P: SpP): void;
-        lm25Unmap(nx: number, ny: number): { x: number; y: number } | null; _lm25TOn?: boolean;
-        _lm25Req?: boolean; _lm25TReq?: boolean;
-        _lmPixiFreeOwnedDraws?(P: SpP): void;
-    }
-    const LM = { play: false, playerCellsMulti: [] as unknown[], isLegendWorld: false, _connectSeq: 3 };
-    let session = 'spectate';
-    /* the raw GL owner (render-pixi-gl.js) as stubs: a link answers linkState when asked */
-    let linkState = 0, polls = 0, adopted = 0, tiltReady = 0, tilted = 0, tiltFreed = 0, tiltOk = true, starts = 0;
-    /* (#201 review: link starts that fail as planned, adoptions that throw as planned, the programs freed) */
-    const startPlan: string[] = [], adoptPlan: string[] = [], freedProgs: object[] = [];
-    const dr = {
-        _lmPixi: null, _lmGlGen: 1, _lmPixiActive: (): boolean => true, _lmRawGlLost: (): boolean => false,
-        _lmRawGlLinkFree: (_gl: object, j: SpJob): void => { freedProgs.push(j.prog); },
-        _lmRawGlLinkStart: (): SpJob | null => {
-            starts++;
-            const p = startPlan.shift() || 'ok';
-            if (p === 'throw') throw new Error('link start');
-            return p === 'null' ? null : { prog: { n: starts }, vs: {}, fs: {}, par: true };
-        },
-        _lmRawGlLinkPoll: (): number => { polls++; return linkState; },
-        _lmRawGlAdoptProgram: (_gl: object, _prog: object, make: () => void): boolean => {
-            if ((adoptPlan.shift() || 'ok') === 'throw') throw new Error('adopt');
-            make(); adopted++; return true;
-        },
-        _lmRawGlTiltMake: (_gl: object, gen: number): object => ({ gen: gen, job: {}, prog: null }),
-        _lmRawGlTiltReady: (): number => tiltReady, _lmRawGlTilt: (): boolean => { tilted++; return tiltOk; },
-        _lmRawGlTiltFree: (): void => { tiltFreed++; }
-    };
-    const sb: Record<string, unknown> = {
-        legendmod: LM, drawRender: dr, defaultmapsettings: { cellContours: false, cellPhysicsMode: 'classic' }, _lmDlVirus: null, LM_DL_VIRUS_A: 0.55,
-        lmSessionType: (): string => session,
-        _lmMergeDescriptors: (t: object, s2: object): object => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s2)),
-        PIXI: {
-            Shader: class { glProgram: object; constructor(o: { glProgram: object }) { this.glProgram = o.glProgram; } },
-            GlProgram: class { vertex: string; fragment: string; constructor(o: { vertex: string; fragment: string }) { this.vertex = o.vertex; this.fragment = o.fragment; } }
-        }
-    };
-    sb['window'] = sb;
-    vm.createContext(sb);
-    for (const f of ['render-pixi-glsl.js', 'render-pixi-cell-pack.js', 'render-pixi-cells.js']) {
-        vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', f), 'utf8'), sb, { filename: f });
-    }
-    const R = dr as unknown as SpR;
-    const G = R._lm25Glsl();
-    const calls = (src: string): number => src.split('lm25Sphere(').length - 1;
-    check('#201 sphere GLSL: one light function and one call in each variant, classic sources unchanged',
-        !!G && calls(G.cellFs) === 2 && calls(G.jellyFs) === 2 && G.cellVs.indexOf(R._lmGlslCell().vs) === 0 &&
-        calls(R._lmGlslCell().fs) === 0 && calls(R._lmGlslJelly().fillFs) === 0, G ? '' : 'no variant source');
-    check('#201 sphere: refused without a PixiJS WebGL2 scene', R.lm25Set(true) === 'backend' && !R.lm25State().on);
-    const sh = (id: string): SpShader => ({ id: id });
-    const c0 = sh('cell'), j0 = sh('jelly');
-    let made = 0;
-    const P: SpP = { state: 'ready', lost: false, jelly: true, cells: { shader: c0 }, jellyFill: { mesh: { shader: j0 } }, lm25: null,
-        gl: {}, renderer: { shader: { _getProgramData: (): void => { made++; } } } };
-    P.lm25 = { cell: sh('cell-sphere'), jelly: sh('jelly-sphere'), cell0: c0, jelly0: j0, cellOn: false, jellyOn: false, gen: 1, links: null, fail: false };
-    R._lmPixi = P;
-    session = 'live';
-    check('#201 sphere: refused while a cell is played', R.lm25Set(true) === 'spectator' && !R.lm25State().on);
-    session = 'spectate';
-    const ok = R.lm25Set(true);
-    R._lm25Frame(P, false, false);
-    const on = P.cells.shader.id === 'cell-sphere' && P.jellyFill.mesh.shader === j0;
-    R._lm25Put(P);
-    R._lm25Frame(P, false, true);
-    const ord = P.cells.shader === c0 && R.lm25State().why === 'ordered' && R.lm25State().classic === 1;
-    R._lm25Frame(P, true, false);
-    const jel = P.jellyFill.mesh.shader.id === 'jelly-sphere';
-    R._lm25Put(P);
-    check('#201 sphere: a covered frame draws the variant, an ordered one stays classic, the next starts classic',
-        ok === '' && on && ord && jel && P.cells.shader === c0 && P.jellyFill.mesh.shader === j0, JSON.stringify(R.lm25State()));
-    session = 'live';
-    R._lm25Frame(P, false, false);
-    const spawn = !R.lm25State().on && R.lm25State().why === 'spectator' && P.cells.shader === c0;
-    session = 'spectate';
-    R.lm25Set(true);
-    LM._connectSeq++;
-    R._lm25Frame(P, false, false);
-    const server = !R.lm25State().on && R.lm25State().why === 'server' && P.cells.shader === c0;
-    R.lm25Set(true);
-    dr._lmGlGen++;
-    R._lm25Frame(P, false, false);
-    const lost = !R.lm25State().on && R.lm25State().why === 'backend' && P.cells.shader === c0;
-    check('#201 sphere: a spawn, another server or a lost context turn it off before a frame uses it', spawn && server && lost, JSON.stringify({ spawn, server, lost }));
-    /* first activation: the variant programs link without waiting; the frames stay classic until both
-     * are linked, then PixiJS takes each once (no second link); a failed link declines for good */
-    const job = (): SpJob => ({ prog: {}, vs: {}, fs: {}, par: true });
-    P.lm25.gen = dr._lmGlGen;
-    P.lm25.links = [{ gp: sh('a'), job: job() }, { gp: sh('b'), job: job() }];
-    R.lm25Set(true);
-    R._lm25Frame(P, false, false);
-    R._lm25Frame(P, false, false);
-    const prep = P.cells.shader === c0 && R.lm25State().on && R.lm25State().why === 'preparing' && R.lm25State().classic === 2 && polls === 2 && adopted === 0;
-    linkState = 1;
-    R._lm25Frame(P, false, false);
-    const took = adopted === 2 && made === 2 && P.lm25.links === null && P.cells.shader.id === 'cell-sphere';
-    R._lm25Put(P);
-    R._lm25Frame(P, false, false);
-    const once = adopted === 2 && made === 2 && P.cells.shader.id === 'cell-sphere';
-    R._lm25Put(P);
-    P.lm25.links = [{ gp: sh('c'), job: job() }];
-    linkState = -1;
-    R._lm25Frame(P, false, false);
-    const failed = !R.lm25State().on && R.lm25State().why === 'shader' && P.cells.shader === c0 && R.lm25Set(true) === 'shader';
-    check('#201 sphere: first activation does not wait for the link (classic while preparing, adopted once, a failed link declines)',
-        prep && took && once && failed, JSON.stringify({ prep, took, once, failed, polls, adopted, made }));
-    /* #196 angled arena view: lm25Unmap inverts the tilt's homography (m = 1.18 / cos 35, p = 0.18:
-     * X = m x / (1 + p y), Y = 1.18 y / (1 + p y), y up), and is null while the last frame was not tilted */
-    const m = 1.18 / Math.cos(35 * Math.PI / 180), p = 0.18;
-    const off0 = R.lm25Unmap(0.3, 0.4) === null;
-    session = 'live';
-    const refused = R.lm25TiltSet(true) === 'spectator' && !R.lm25TiltState().on;
-    session = 'spectate';
-    const asked = R.lm25TiltSet(true) === '' && R.lm25TiltState().on;
-    R._lm25TiltFrame(P);
-    const tprep = !R._lm25TOn && R.lm25TiltState().why === 'preparing' && tilted === 0 && R.lm25Unmap(0, 0) === null;
-    tiltReady = 1;
-    R._lm25TiltFrame(P);
-    let err = 0;
-    for (let ny = -1; ny <= 1; ny += 0.25) for (let nx = -1; nx <= 1; nx += 0.25) {
-        const u = R.lm25Unmap(nx, ny);
-        if (!u) { err = Infinity; continue; }
-        const x = u.x, y = -u.y, X = m * x / (1 + p * y), Y = 1.18 * y / (1 + p * y);
-        err = Math.max(err, Math.abs(X - nx), Math.abs(-Y - ny));
-        if (Math.abs(u.x) > 1 || Math.abs(u.y) > 1) err = Infinity;
-    }
-    const c = R.lm25Unmap(0, 0), centre = !!c && Math.abs(c.x) < 1e-12 && Math.abs(c.y) < 1e-12;
-    const drawn = tilted === 1 && !!R._lm25TOn && R.lm25TiltState().frames === 1;
-    session = 'live';
-    R._lm25TiltFrame(P);
-    const tspawn = !R.lm25TiltState().on && R.lm25TiltState().why === 'spectator' && !R._lm25TOn && tiltFreed === 1 && tilted === 1 && R.lm25Unmap(0, 0) === null;
-    session = 'spectate';
-    check('#196 angled view: asked only while spectating, flat while preparing, the inverse maps every screen point into the flat frame, a spawn turns it off',
-        off0 && refused && asked && tprep && drawn && err < 1e-9 && centre && tspawn, JSON.stringify({ off0, refused, asked, tprep, drawn, err, centre, tspawn }));
-
-    /* #201 review R201-01: a link that cannot be started (null, or a throw) declines the ask and publishes
-     * nothing as linked (the started one let go); the next ask starts both again and prepares; without
-     * PixiJS's program build the mode declines before any link */
-    const rs = { lmPass: {}, u_skinArray: {}, u_skinArray2: {} };
-    const P2: SpP = { state: 'ready', lost: false, jelly: true, cells: { shader: { id: 'cell2', resources: rs } }, jellyFill: { mesh: { shader: { id: 'jelly2', resources: rs } } },
-        lm25: null, gl: {}, renderer: { shader: { _getProgramData: (): void => { made++; } } } };
-    R._lmPixi = P2;
-    linkState = 0;
-    freedProgs.length = 0; starts = 0;
-    startPlan.push('ok', 'null');
-    const r1 = R.lm25Set(true), pub1 = P2.lm25 ? P2.lm25.gen + '/' + (P2.lm25.links === null) : 'none', free1 = freedProgs.length, st1 = starts;
-    startPlan.push('throw');
-    const r2 = R.lm25Set(true), free2 = freedProgs.length;
-    const r3 = R.lm25Set(true), links3 = P2.lm25 && P2.lm25.links ? P2.lm25.links.length : 0, st3 = starts;
-    R._lm25Frame(P2, false, false);
-    const prep3 = R.lm25State().on && R.lm25State().why === 'preparing' && P2.cells.shader.id === 'cell2';
-    const P3: SpP = { ...P2, lm25: null, renderer: { shader: {} as { _getProgramData(p: SpShader): void } } };
-    R._lmPixi = P3;
-    const st4 = starts, r4 = R.lm25Set(true), noBuild = r4 === 'shader' && starts === st4 && !R.lm25State().on;
-    R._lmPixi = P2;
-    /* (asked again on P2: its links are still the pending ones) */
-    R.lm25Set(true);
-    check('#201 sphere: a link that cannot start (null or a throw) declines and publishes nothing; the next ask links both again; no PixiJS program build: declined before linking',
-        r1 === 'shader' && pub1 === '-1/true' && free1 === 1 && st1 === 2 && r2 === 'shader' && free2 === 1 && r3 === '' && links3 === 2 && st3 === 5 && prep3 && noBuild,
-        JSON.stringify({ r1, pub1, free1, st1, r2, free2, r3, links3, st3, prep3, r4 }));
-
-    /* #201 review R201-02: PixiJS's adoption throws for the first of two linked programs: both are let go
-     * (none is PixiJS's); for the second: only that one (the first is PixiJS's now); the state's teardown
-     * (_lmPixiFreeOwnedDraws) lets the links still pending go */
-    const pend = P2.lm25!.links!.map((l) => l.job.prog);
-    linkState = 1;
-    freedProgs.length = 0;
-    adoptPlan.push('throw');
-    R._lm25Frame(P2, false, false);
-    const both = !R.lm25State().on && R.lm25State().why === 'shader' && freedProgs.length === 2 && freedProgs[0] === pend[0] && freedProgs[1] === pend[1] && P2.lm25!.links === null;
-    P2.lm25 = null;
-    linkState = 0;
-    R.lm25Set(true);
-    const pend2 = P2.lm25!.links!.map((l) => l.job.prog);
-    linkState = 1;
-    freedProgs.length = 0;
-    const ad0 = adopted;
-    adoptPlan.push('ok', 'throw');
-    R._lm25Frame(P2, false, false);
-    const second = !R.lm25State().on && adopted === ad0 + 1 && freedProgs.length === 1 && freedProgs[0] === pend2[1];
-    /* (a state of its own: the teardown empties it) */
-    const P4: SpP = { ...P2, cells: { shader: P2.cells.shader }, jellyFill: { mesh: { shader: P2.jellyFill.mesh.shader } }, lm25: null };
-    R._lmPixi = P4;
-    linkState = 0;
-    R.lm25Set(true);
-    const pend3 = P4.lm25!.links!.map((l) => l.job.prog);
-    freedProgs.length = 0;
-    const isb: Record<string, unknown> = { drawRender: {}, _lmMergeDescriptors: sb['_lmMergeDescriptors'] };
-    isb['window'] = isb;
-    vm.createContext(isb);
-    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-pixi-init.js'), 'utf8'), isb, { filename: 'render-pixi-init.js' });
-    R._lmPixiFreeOwnedDraws = (isb['drawRender'] as { _lmPixiFreeOwnedDraws(P: SpP): void })._lmPixiFreeOwnedDraws;
-    /* (the other owners it asks: not under test here) */
-    const none = (): void => undefined;
-    Object.assign(R, { _lmGlSkinRelease: none, _lmPixiBridgeFree: none, _lmPixiCachesReset: none, _lmPixiInkOff: none, _lmPixiRemovedFiltersFree: none });
-    const S4 = P4.lm25!;
-    R._lmPixiFreeOwnedDraws(P4);
-    const teardown = freedProgs.length === 2 && freedProgs[0] === pend3[0] && freedProgs[1] === pend3[1] && S4.links === null;
-    R.lm25Set(false);
-    R._lmPixi = P2;
-    check('#201 sphere: an adoption that throws lets every program not taken by PixiJS go (first: both, second: only it); the teardown lets pending links go',
-        both && second && teardown, JSON.stringify({ both, second, teardown }));
-
-    /* #201 review R201-03 / #196 R2: the tilt draw reports nothing drawn (no copy texture): the frame stays
-     * flat, the view turns off ('shader'), the mouse maps flat */
-    P2.lm25 = null;
-    R._lm25Put(P2);
-    tiltReady = 1;
-    tiltOk = false;
-    const tAsk = R.lm25TiltSet(true);
-    R._lm25TiltFrame(P2);
-    const notDrawn = tAsk === '' && !R._lm25TOn && !R.lm25TiltState().on && R.lm25TiltState().why === 'shader' && R.lm25Unmap(0, 0) === null;
-    tiltOk = true;
-    check('#196 angled view: a tilt that drew nothing keeps the frame flat and turns the view off (no inverse mapping)', notDrawn,
-        JSON.stringify({ tAsk, on: R._lm25TOn, state: R.lm25TiltState() }));
-
-    /* #196 review R1: the terms are checked also without a frame of the mode: Practice entered and left
-     * again before a frame ran turns both modes off for good (state, input and a frame PixiJS did not
-     * present ask them); the same terms still holding keep them */
-    linkState = 1;
-    R.lm25Set(true);
-    R._lm25Frame(P2, false, false);
-    R._lm25Put(P2);
-    R.lm25TiltSet(true);
-    R._lm25TiltFrame(P2);
-    const bothOn = R.lm25State().on && R.lm25TiltState().on && !!R._lm25TOn;
-    const keep = !!R.lm25Unmap(0.2, 0.1) && R.lm25TiltState().on;
-    session = 'practice';
-    const unmapOff = R.lm25Unmap(0.2, 0.1) === null;
-    session = 'spectate';
-    const viaInput = !R.lm25TiltState().on && R.lm25TiltState().why === 'spectator' && !R._lm25TOn && R.lm25State().on === false;
-    R.lm25Set(true);
-    R.lm25TiltSet(true);
-    session = 'replay';
-    const viaState = !R.lm25State().on && !R.lm25TiltState().on;
-    session = 'spectate';
-    R.lm25Set(true);
-    R.lm25TiltSet(true);
-    session = 'practice';
-    const pr = isb['drawRender'] as { _lmPixiPresent(this: SpR): boolean };
-    const present = sb['drawRender'] as SpR & { _lmPixiPollLost(): boolean; _lmPixiActive(): boolean; _lmPixiExtras(): void };
-    present._lmPixiPollLost = (): boolean => false;
-    present._lmPixiExtras = (): void => undefined;
-    const act = present._lmPixiActive;
-    present._lmPixiActive = (): boolean => false;
-    let viaFrame = false;
-    try {
-        (P2 as unknown as { textOwnPreparing: boolean }).textOwnPreparing = false;
-        pr._lmPixiPresent.call(present);
-        viaFrame = !present._lm25Req && !present._lm25TReq;
-    } finally { present._lmPixiActive = act; }
-    session = 'spectate';
-    R._lm25Frame(P2, false, false);
-    R._lm25TiltFrame(P2);
-    const noReturn = !R.lm25State().on && !R.lm25TiltState().on && P2.cells.shader.id === 'cell2';
-    check('#196 sphere and angled view: their terms are checked without a frame of theirs (input, Director state, a frame not presented); Practice or a replay in between turns them off, they do not come back',
-        bothOn && keep && unmapOff && viaInput && viaState && viaFrame && noReturn, JSON.stringify({ bothOn, keep, unmapOff, viaInput, viaState, viaFrame, noReturn }));
-}
 
 /* #222 Legend 3D (the 3D Graphics setting): on the real renderer methods in Node (render-pixi-glsl.js,
  * render-pixi-cell-pack.js, render-pixi-label-atlas.js, render-pixi-text.js, render-pixi-cells.js).
@@ -6944,7 +6666,6 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
         _lm3dPut4(o: Float32Array, k: number, c: L3Cell, lit: boolean, still: boolean): void;
         _lm3dJellyPut(o: Float32Array, v0: number, fill: number, v1: number, c: L3Cell, lit: boolean, still: boolean): void;
         _lm3dNick(e: object, c: L3Cell, offY: number, h: number, z: number): boolean; lm3dState(): L3State;
-        _lm25Lost(fresh: boolean, P0: null, g: number, s: number): string;
         _lm3dOnF?: number; _lm3dCO?: Float32Array; _lm3dNickN?: number; _lm3dNickData?: Float32Array; _lmTextAtlas?: object;
     }
     const LM = { _lmMoveT: 1000, _lmCoordRev: 0, play: false, playerCellsMulti: [] as unknown[], isLegendWorld: false, _connectSeq: 1 };
@@ -7164,15 +6885,18 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
         jv.slice(8, 16).join() === '0,0,0,0,0,0,0,0' && jv.slice(16, 20).join() === o.slice(8, 12).join() && jv.slice(24, 28).join() === o.slice(8, 12).join() &&
         jv[28] === 9 && jv[7] === 9, Array.from(o).join() + ' / ' + Array.from(jv).join());
     /* the mode: asked apart from what is drawn */
-    check('#222 off: the state says off, the experiments of #196 / #201 keep their terms',
-        !R.lm3dState().want && R.lm3dState().why === 'off' && R._lm25Lost(true, null, 0, 0) !== '3d');
+    check('#222 off: the state says off', !R.lm3dState().want && R.lm3dState().why === 'off');
+    /* stage 8: the #196 / #201 experiments 3D Graphics replaces are gone (no Director switch, full-frame copy, tilt pass or aim unmap) */
+    const retired = ['render-pixi-cells.js', 'render-pixi-cell-pack.js', 'render-pixi-gl.js', 'render-pixi-init.js'].map((f) => path.join(root, 'LMexpress', 'engine', 'core', 'render', f))
+        .concat([path.join(root, 'LMexpress', 'engine', 'core', 'world', 'aim-controller.js'), path.join(root, 'LMexpress', 'modules', 'director.js')])
+        .filter((f) => /lm25|_lmRawGlTilt|data-exp|expSphere|expTilt/.test(fs.readFileSync(f, 'utf8'))).map((f) => path.basename(f));
+    check('#222 stage 8: the Spherical Spectator and angled view experiments are retired (no lm25 state, tilt pass, aim unmap or Director switch left)', retired.length === 0, retired.join());
     const packSrc = srcs['render-pixi-cell-pack.js']!, sceneSrc = srcs['render-pixi-cells.js']!;
     const calls = packSrc.match(/[^\n]*\n[^\n]*this\._lm3d(Put4|JellyPut|Cells|Jelly)\([^\n]*/g) || [];
     const gated = calls.length === 4 && calls.every((l) => /(if \(_l3o?\)\s*\n\s*this\._lm3d(Put4|JellyPut)\(|var _l3o? = this\._lm3dOnF && this\._lm3dOnF === this\._glSkinFrame \? this\._lm3d(Cells|Jelly)\()/.test(l));
     check('#222 off: the packers write and allocate orientations only in a frame _lm3dPrep let draw 3D; the cell scene asks it only with the setting on',
         gated && /if \(defaultmapsettings\.graphics3d\)\s*this\._lm3dPrep\(/.test(sceneSrc) && /if \(this\._lm3dOnF\)\s*this\._lm3dFrame\(P, false, ord, n\)/.test(sceneSrc), calls.join(' | '));
     ms['graphics3d'] = true;
-    check('#222 on: the experiments of #196 / #201 are refused (3D Graphics replaces them, no full-frame copy)', R._lm25Lost(true, null, 0, 0) === '3d');
     const c0: L3Shader = { id: 'cell', resources: { lmPass: {}, u_skinArray: {}, u_skinArray2: {} } };
     const ups: number[] = [];
     const P: L3P = { state: 'ready', lost: false, gl: null, jelly: false, text: false, cellMax: 64, cells: { shader: c0 }, cellU: {},
@@ -7317,52 +7041,6 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
         n2 && Math.abs(d2[2]! - 86) < 1e-4 && Math.abs(d2[3]! - 15 * k2) < 1e-4 && Math.abs(d2[4]! - 2 * k2) < 1e-4 &&
         !n3 && !n4 && !n5 && R._lm3dNickN === 2, JSON.stringify({ n1, d1, n2, n3, n4, n5, N: R._lm3dNickN }));
     ms['graphics3d'] = false;
-}
-/* #196 review R201-03: the real tilt draw (_lmRawGlTilt) on a stub WebGL2 context: no copy texture, or
- * storage of a new size not allocated (an error after texImage2D; errors from before it taken first):
- * false and nothing copied or drawn; a good allocation draws (true); the same size again asks no error
- * (never per frame) */
-function tiltDrawChecks(check: (name: string, ok: boolean, info?: string) => void): void {
-    const sb: Record<string, unknown> = { drawRender: {}, _lmMergeDescriptors: (t: object, s: object): object => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)) };
-    sb['window'] = sb;
-    vm.createContext(sb);
-    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-pixi-gl.js'), 'utf8'), sb, { filename: 'render-pixi-gl.js' });
-    interface TiltT { tex: object | null; w: number; h: number; prog: object; vao: object; uK: object; rgb: boolean }
-    const D = sb['drawRender'] as { _lmRawGlTilt(gl: object, T: TiltT, k: number[]): boolean; _lmGlStReset(gl: object): void };
-    D._lmGlStReset = (): void => undefined;
-    const log: string[] = [];
-    let texNull = false, allocFail = false, err = 0, errAsked = 0;
-    const base: Record<string, unknown> = {
-        NO_ERROR: 0, drawingBufferWidth: 800, drawingBufferHeight: 600,
-        getParameter: (): null => null, activeTexture: (): void => undefined, bindTexture: (): void => undefined,
-        createTexture: (): object | null => texNull ? null : {},
-        texImage2D: (): void => { log.push('alloc'); if (allocFail) err = 0x505; },
-        getError: (): number => { errAsked++; const e = err; err = 0; return e; },
-        texParameteri: (): void => undefined, bindFramebuffer: (): void => undefined,
-        copyTexSubImage2D: (): void => { log.push('copy'); }, isEnabled: (): boolean => false, disable: (): void => undefined, enable: (): void => undefined,
-        viewport: (): void => undefined, useProgram: (): void => undefined, uniform3f: (): void => undefined, bindVertexArray: (): void => undefined,
-        drawArrays: (): void => { log.push('draw'); }
-    };
-    /* (the GL constants: any other name reads 1) */
-    const gl = new Proxy(base, { get: (t, k): unknown => typeof k === 'string' && k in t ? t[k] : 1 });
-    const T = (): TiltT => ({ tex: null, w: 0, h: 0, prog: {}, vao: {}, uK: {}, rgb: false });
-    texNull = true;
-    const t1 = T(), a = D._lmRawGlTilt(gl, t1, [1, 1, 0]), la = log.join('+');
-    texNull = false;
-    log.length = 0;
-    allocFail = true;
-    err = 0x502;
-    const t2 = T(), b = D._lmRawGlTilt(gl, t2, [1, 1, 0]), lb = log.join('+'), wb = t2.w;
-    allocFail = false;
-    log.length = 0;
-    err = 0x502;
-    const c = D._lmRawGlTilt(gl, t2, [1, 1, 0]), lc = log.join('+'), wc = t2.w + 'x' + t2.h;
-    log.length = 0;
-    const asked = errAsked;
-    const d = D._lmRawGlTilt(gl, t2, [1, 1, 0]), ld = log.join('+'), perFrame = errAsked - asked;
-    check('#196 tilt draw: no copy texture or a failed allocation draws nothing (false); a good one draws; no error asked per frame',
-        !a && la === '' && !b && lb === 'alloc' && wb === 0 && c && lc === 'alloc+copy+draw' && wc === '800x600' && d && ld === 'copy+draw' && perFrame === 0,
-        JSON.stringify({ a, la, b, lb, wb, c, lc, wc, d, ld, perFrame }));
 }
 function frameClockChecks(check: (name: string, ok: boolean, info?: string) => void): void {
     const clk = { perf: 0, wall: 0 };
@@ -7564,8 +7242,6 @@ async function selfTest(): Promise<number> {
     try { removedBodyChecks(check); } catch (e: unknown) { check('removed fade body checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     try { pieSpriteChecks(check); } catch (e: unknown) { check('teams pie sprite checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     try { frameClockChecks(check); } catch (e: unknown) { check('frame clock checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
-    try { sphereChecks(check); } catch (e: unknown) { check('#201 sphere checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
-    try { tiltDrawChecks(check); } catch (e: unknown) { check('#196 tilt draw checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     try { accessoryChecks(check); } catch (e: unknown) { check('#208 accessory physics checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     try { legend3dChecks(check); } catch (e: unknown) { check('#222 Legend 3D checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     const tmp = os.tmpdir();

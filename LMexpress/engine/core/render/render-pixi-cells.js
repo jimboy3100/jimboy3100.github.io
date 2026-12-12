@@ -2,11 +2,6 @@
 /* PixiJS cell renderer: fixed and jelly geometry, ordered runs, replay filters and raster slots. Shared packing with WebGL. */
 (function () {
     var drawRender = window.drawRender;
-    /* #196: the angled arena view's homography (_lmRawGlTilt, lm25Unmap): a 35 degree tilt (cos 35:
-     * the vertical scale at the centre) and a perspective of 0.18 (the near edge 1.18 / 0.82 times
-     * the far one); m, the zoom at the centre, the least that keeps the whole screen covered by the
-     * flat frame: (1 + p) / cos(tilt). [m, m cos(tilt), p] */
-    var LM25_P = 0.18, LM25_M = (1 + LM25_P) / Math.cos(35 * Math.PI / 180), LM25_K = [LM25_M, 1 + LM25_P, LM25_P];
     /* #222 Legend 3D: the fastest turn (rad/s) and the longest frame gap rolled over (s): _lm3dRoll */
     var LM3D_SPIN = 30, LM3D_GAP = 0.25;
     window._lmMergeDescriptors(drawRender, {
@@ -1395,10 +1390,6 @@
             /* (no cells: still a PixiJS frame, nothing packed, #74 C11) */
             if (!P || !P.cells || !this._lmPixiActive() || !cellsArray)
                 return false;
-            /* #201: the classic body shaders first (_lm25Put); the mode puts its own back below */
-            var S25 = P.lm25;
-            if (S25 && (S25.cellOn || S25.jellyOn))
-                this._lm25Put(P);
             /* #222 Legend 3D: the classic shaders first too (_lm3dPut); the packers write orientations
              * only in a frame the 3D variants can draw (_lm3dPrep; off: one read) */
             var S3 = P.lm3d;
@@ -1454,8 +1445,6 @@
                     this._glJellyIdxCells = 0;
                     return false;
                 }
-                if (this._lm25Req)
-                    this._lm25Frame(P, true, ordJ);
                 if (this._lm3dOnF)
                     this._lm3dFrame(P, true, ordJ, jn);
                 if (jn > 0)
@@ -1545,8 +1534,6 @@
             /* (u_glowShift: _lmPixiCellsBuild's uniform group, the C1 glow shift of _lmGlslCell) */
             this._lmPixiVirusGlowShift(u.u_glowShift, s * (P.canvas.width / (this.canvasWidth || P.canvas.width)));
             P.cellU.update();
-            if (this._lm25Req)
-                this._lm25Frame(P, false, ord);
             if (this._lm3dOnF)
                 this._lm3dFrame(P, false, ord, n);
             /* the skin arrays as the two samplers of both meshes (a placeholder while there is none) */
@@ -4553,169 +4540,7 @@
                 });
             P.vshSprites = null;
         },
-        /* #201 Stage 1 (experimental, issues 196 and 201): Spherical Spectator cells. A developer opt-in
-         * of the Spectator Director (lm25Set), off by default and never stored. While it is asked and
-         * the page really spectates (lmSessionType 'spectate', no own or Multibox cell alive, not
-         * Expanding Land, the connection and PixiJS WebGL2 context it was asked in), the ordinary
-         * body meshes draw with a variant of their own GLSL (_lm25Glsl) that lights the composed body
-         * or skin colour as a sphere: the same geometry, instances, skin arrays, depth and alpha, no
-         * extra draw, texture or pass. Viruses, ejected mass (packed skin layer -1.25 while it is
-         * asked: _lmCellPack, _lmJellyPack), food, ghosts and labels keep their look; a frame it does
-         * not cover (ordered frames, Liquid, contours, the Dying Light virus picture, frames of the
-         * Canvas2D painters) is drawn classic as a whole, never mixed. Leaving the spectator view, a
-         * spawn, another server, a lost context or another backend turn it off (asked again by hand).
-         * Off: one read in drawPixiCellScene and one in each packer; nothing is made before it is asked.
-         * The variant programs are linked once, without waiting (_lm25Make, _lm25Ready): the frames
-         * stay classic ('preparing') until both are linked, then PixiJS takes them as they are. */
-        lm25Set(on) {
-            if (!on) {
-                this._lm25Drop('');
-                return '';
-            }
-            var why = this._lm25Lost(true, null, 0, 0);
-            var P = this._lmPixi;
-            if (!why && !this._lm25Make(P))
-                why = 'shader';
-            if (why) {
-                this._lm25Drop(why);
-                return why;
-            }
-            var LM = window.legendmod;
-            this._lm25Req = true;
-            this._lm25Why = '';
-            this._lm25P = P;
-            this._lm25Gen = this._lmGlGen || 0;
-            this._lm25Seq = LM ? +(LM._connectSeq || 0) : 0;
-            this._lm25N = { on: 0, classic: 0 };
-            return '';
-        },
-        lm25State() {
-            this._lm25Check();
-            var N = this._lm25N;
-            return { on: !!this._lm25Req, why: this._lm25Why || '', frames: N ? N.on : 0, classic: N ? N.classic : 0 };
-        },
-        _lm25Drop(why) {
-            this._lm25Req = false;
-            this._lm25Why = why;
-            this._lm25P = null;
-        },
-        /* #196: the terms of both modes checked now, not only by the frames that draw them: a mode whose
-         * terms ended (Practice, a replay, a spawn, another server, context or backend) is turned off
-         * at once, so it never comes back by itself when they hold again before one of its frames
-         * ran. Asked by the Director's state, the input (lm25Unmap) and a frame PixiJS did not
-         * present (_lmPixiPresent); only while a mode is asked. True: the angled view is still on */
-        _lm25Check() {
-            var why;
-            if (this._lm25Req && (why = this._lm25Lost(false, this._lm25P, this._lm25Gen, this._lm25Seq)))
-                this._lm25Drop(why);
-            if (!this._lm25TReq)
-                return false;
-            why = this._lm25Lost(false, this._lm25TP, this._lm25TGen, this._lm25TSeq);
-            if (why) {
-                this._lm25TiltDrop(why);
-                return false;
-            }
-            return true;
-        },
-        /* '' while a mode (the spheres, the angled view) may stay on, else why not; fresh: asked now (no
-         * earlier context or connection), else P0 / gen0 / seq0: the PixiJS state, context generation
-         * and connection it was asked in */
-        _lm25Lost(fresh, P0, gen0, seq0) {
-            /* #222: the 3D Graphics setting replaces both experiments (no full-frame copy in its mode) */
-            if (defaultmapsettings.graphics3d)
-                return '3d';
-            var P = this._lmPixi;
-            if (!P || !P.cells || P.state !== 'ready' || P.lost || !this._lmPixiActive())
-                return 'backend';
-            if (!fresh && (P !== P0 || (this._lmGlGen || 0) !== gen0))
-                return 'backend';
-            var LM = window.legendmod;
-            if (!LM || LM.play || (LM.playerCellsMulti && LM.playerCellsMulti.length))
-                return 'spectator';
-            if (LM.isLegendWorld)
-                return 'el';
-            if ((typeof lmSessionType === 'function' ? lmSessionType() : '') !== 'spectate')
-                return 'spectator';
-            if (!fresh && +(LM._connectSeq || 0) !== seq0)
-                return 'server';
-            return '';
-        },
-        /* the variant fragment sources: the classic ones with the light added after the body and skin
-         * are composed (null: a source no longer has the one place it goes to) */
-        _lm25Glsl() {
-            var C = this._lmGlslCell(), J = this._lmGlslJelly();
-            /* q: the unit disc position (y down, as the world), k: how much of the light (less on a skin) */
-            var fn = `
-                vec3 lm25Sphere(vec3 rgb, vec2 q, float k) {
-                    /* polynomial terms only (no sqrt, pow or normalize: dense scenes are fill bound):
-                     * the light from the upper left, darker towards the rim, a soft highlight */
-                    float r2 = min(dot(q, q), 1.0);
-                    float shade = 0.84 + 0.20 * dot(q, vec2(-0.55, -0.68)) + 0.10 * (1.0 - r2) - 0.22 * r2 * r2;
-                    vec2 h = q - vec2(-0.36, -0.42);
-                    float shine = max(0.0, 1.0 - 5.0 * dot(h, h));
-                    vec3 lit = rgb * shade + vec3(0.16 * shine * shine);
-                    return mix(rgb, clamp(lit, 0.0, 1.0), k);
-                }
-                void main()`;
-            var put = function (fs, end, stmt) {
-                if (fs.split('void main()').length !== 2)
-                    return null;
-                var m = fs.match(end);
-                if (!m || fs.split(m[0]).length !== 2)
-                    return null;
-                return fs.replace('void main()', fn).replace(m[0], stmt + '\n' + m[0]);
-            };
-            var cellFs = put(C.fs, /fragColor\s*=\s*vec4\(\s*outRgb\s*,\s*outAlpha\s*\*\s*edgeAlpha\s*\)\s*;/, 'if (v_isVirus < 0.5 && abs(v_skinLayer + 1.25) > 0.01) outRgb = lm25Sphere(outRgb, unitPos, v_skinLayer >= 0.0 ? 0.75 : 1.0);');
-            var jellyFs = put(J.fillFs, /fragColor\s*=\s*vec4\(\s*rgb\s*,\s*outA\s*\)\s*;/, 'if (abs(v_skinLayer + 1.25) > 0.01) rgb = lm25Sphere(rgb, v_uv * 2.0 - 1.0, v_skinLayer >= 0.0 ? 0.75 : 1.0);');
-            if (!cellFs || !jellyFs)
-                return null;
-            /* (a comment keeps the vertex source, so the program key, apart from the classic one) */
-            return { cellVs: C.vs + '\n/* lm-cell-sphere */\n', cellFs: cellFs, jellyVs: J.fillVs + '\n/* lm-jelly-sphere */\n', jellyFs: jellyFs };
-        },
-        /* the variant shaders of this context, made once when first asked (again after a lost
-         * context); they share the meshes' uniform groups and skin arrays. Their programs are linked
-         * here from PixiJS's own processed sources without waiting (_lmRawGlLinkStart), so the ask
-         * does not block; _lm25Ready hands them to PixiJS once linked. null: no variant (a link that
-         * failed before declines at once). Taken as a whole or not at all: S.gen is the context's
-         * only once every link is started (S.gen of another context: links not started, asked again
-         * by the next ask), and without PixiJS's program build (_getProgramData) the mode declines,
-         * so PixiJS never links a variant itself on a frame (it would wait for it there) */
-        _lm25Make(P) {
-            var gen = this._lmGlGen || 0, S = P.lm25, gl = P.gl;
-            if (S && (S.fail || S.gen === gen))
-                return S.fail ? null : S;
-            if (!gl || this._lmRawGlLost(gl))
-                return null;
-            var sys = P.renderer ? P.renderer.shader : null;
-            if (!sys || typeof sys._getProgramData !== 'function')
-                return null;
-            try {
-                if (!S) {
-                    var G = this._lm25Glsl();
-                    if (!G)
-                        return null;
-                    var X = window.PIXI, c0 = P.cells.shader, r0 = c0.resources;
-                    var cell = new X.Shader({ glProgram: new X.GlProgram({ vertex: G.cellVs, fragment: G.cellFs, name: 'lm-cell-sphere' }),
-                        resources: { lmCell: P.cellU, lmPass: r0['lmPass'], u_skinArray: r0['u_skinArray'], u_skinArray2: r0['u_skinArray2'] } });
-                    var j0 = P.jelly && P.jellyFill ? P.jellyFill.mesh.shader : null, jelly = null;
-                    if (j0) {
-                        jelly = new X.Shader({ glProgram: new X.GlProgram({ vertex: G.jellyVs, fragment: G.jellyFs, name: 'lm-jelly-sphere' }),
-                            resources: { lmJelly: P.jellyU, u_skinArray: j0.resources['u_skinArray'], u_skinArray2: j0.resources['u_skinArray2'] } });
-                    }
-                    /* (gen -1: no link started yet) */
-                    S = P.lm25 = { cell: cell, jelly: jelly, cell0: c0, jelly0: j0, cellOn: false, jellyOn: false, gen: -1, links: null, fail: false };
-                }
-            }
-            catch (e) {
-                /* (a variant PixiJS would not make: declined, the renderer stays) */
-                return null;
-            }
-            if (!this._lmVariantLink(gl, S, S.jelly ? [S.cell.glProgram, S.jelly.glProgram] : [S.cell.glProgram]))
-                return null;
-            P.rawGl = true;
-            return S;
-        },
-        /* #201, #222: the links of a variant state's programs started without waiting (PixiJS's
+        /* #222: the links of a variant state's programs started without waiting (PixiJS's
          * processed sources, the ones its own build would link), S.gen the context's once every one
          * is started; false: not all could be (the ones that were are let go, S keeps no link) */
         _lmVariantLink(gl, S, progs) {
@@ -4741,7 +4566,7 @@
             return true;
         },
         /* the links of S not handed to PixiJS let go (lost context, a failed link) */
-        _lm25Unlink(S, gl) {
+        _lmVariantUnlink(S, gl) {
             var L = S.links;
             S.links = null;
             if (!L || this._lmRawGlLost(gl))
@@ -4752,7 +4577,7 @@
         /* once per frame while the variants are linked: 1 all handed to PixiJS, 0 not yet (the frame
          * stays classic), -1 a link failed (the mode declines, also when asked again). Without
          * KHR_parallel_shader_compile one program is asked per frame, and the question waits for it */
-        _lm25Ready(P, S) {
+        _lmVariantReady(P, S) {
             var L = S.links, gl = P.gl;
             if (!L)
                 return 1;
@@ -4767,7 +4592,7 @@
                 }
                 if (done < 0) {
                     S.fail = true;
-                    this._lm25Unlink(S, gl);
+                    this._lmVariantUnlink(S, gl);
                     return -1;
                 }
                 if (!done)
@@ -4792,182 +4617,13 @@
                     /* (the program as PixiJS would not take it, or no build to take it: the mode
                      * declines, the renderer stays) */
                     S.links = L.slice(i);
-                    this._lm25Unlink(S, gl);
+                    this._lmVariantUnlink(S, gl);
                     S.fail = true;
                     return -1;
                 }
             }
             S.links = null;
             return 1;
-        },
-        /* the classic shaders back on the meshes (every frame starts with them: the ordered runs take theirs from there) */
-        _lm25Put(P) {
-            var S = P.lm25;
-            if (!S)
-                return;
-            if (S.cellOn) {
-                P.cells.shader = S.cell0;
-                S.cellOn = false;
-            }
-            if (S.jellyOn && S.jelly0) {
-                P.jellyFill.mesh.shader = S.jelly0;
-                S.jellyOn = false;
-            }
-        },
-        /* a frame of drawPixiCellScene while the mode is asked, before its meshes are submitted */
-        _lm25Frame(P, jelly, ord) {
-            var why = this._lm25Lost(false, this._lm25P, this._lm25Gen, this._lm25Seq);
-            if (why) {
-                this._lm25Drop(why);
-                return;
-            }
-            var N = this._lm25N, ms = defaultmapsettings, S = P.lm25;
-            /* the variants still linking: this frame classic; a failed link turns the mode off (S without
-             * links: handed to PixiJS in this context, else never started here: off) */
-            var rd = !S ? 1 : S.links ? this._lm25Ready(P, S) : !S.fail && S.gen === (this._lmGlGen || 0) ? 1 : -1;
-            if (rd < 0) {
-                this._lm25Drop('shader');
-                return;
-            }
-            if (!rd) {
-                N.classic++;
-                this._lm25Why = 'preparing';
-                return;
-            }
-            var skip = !S || (jelly && !S.jelly) ? 'shader' : ord ? 'ordered' : ms.cellContours ? 'contours' :
-                jelly && ms.cellPhysicsMode === 'liquid' ? 'liquid' : jelly && _lmDlVirus ? 'dyingLight' : '';
-            if (skip || !S) {
-                N.classic++;
-                this._lm25Why = skip;
-                return;
-            }
-            if (jelly) {
-                P.jellyFill.mesh.shader = S.jelly;
-                S.jellyOn = true;
-            }
-            else {
-                P.cells.shader = S.cell;
-                S.cellOn = true;
-            }
-            N.on++;
-            this._lm25Why = '';
-        },
-        /* #196, #201 Stage 2 (experimental): the angled arena view. A second developer opt-in of the
-         * Spectator Director (lm25TiltSet), off by default and never stored, with the same terms as
-         * the spheres (_lm25Lost: really spectating on PixiJS WebGL2, not Expanding Land; a spawn,
-         * another server, leaving the spectator view, a lost context or another backend turn it off).
-         * After the stage is presented, the whole frame is drawn again as the flat arena seen at an
-         * angle (_lmRawGlTilt: one homography, LM25_K): nothing of the world, the camera, the input
-         * or the server changes, and each frame is tilted as a whole or not at all. The view is
-         * closer than the flat one (LM25_M at the centre) and shows nothing the flat frame does not.
-         * Clicks and the mouse aim at what is under them through lm25Unmap (getCursorPosition and the
-         * Director's pick, spectating only). Off: one read in _lmPixiPresent and in getCursorPosition;
-         * nothing is made before it is asked, the copy texture goes when it is turned off. */
-        lm25TiltSet(on) {
-            if (!on) {
-                this._lm25TiltDrop('');
-                return '';
-            }
-            var why = this._lm25Lost(true, null, 0, 0);
-            var P = this._lmPixi;
-            if (!why && !this._lm25TiltMake(P))
-                why = 'shader';
-            if (why) {
-                this._lm25TiltDrop(why);
-                return why;
-            }
-            var LM = window.legendmod;
-            this._lm25TReq = true;
-            this._lm25TWhy = '';
-            this._lm25TP = P;
-            this._lm25TGen = this._lmGlGen || 0;
-            this._lm25TSeq = LM ? +(LM._connectSeq || 0) : 0;
-            this._lm25TN = { on: 0, classic: 0 };
-            return '';
-        },
-        lm25TiltState() {
-            this._lm25Check();
-            var N = this._lm25TN;
-            return { on: !!this._lm25TReq, why: this._lm25TWhy || '', frames: N ? N.on : 0, classic: N ? N.classic : 0 };
-        },
-        _lm25TiltDrop(why) {
-            var P = this._lm25TP;
-            this._lm25TReq = false;
-            this._lm25TOn = false;
-            this._lm25TWhy = why;
-            this._lm25TP = null;
-            /* the copy texture goes (a screen-sized texture is not kept for a view that is off) */
-            if (P && P.lm25T && P.gl)
-                this._lmRawGlTiltFree(P.gl, P.lm25T, false);
-        },
-        /* the program and vertex array of this context, made when first asked (again after a lost
-         * context); the program links without waiting (_lmRawGlTiltReady). null: not possible */
-        _lm25TiltMake(P) {
-            var gen = this._lmGlGen || 0, T = P.lm25T, gl = P.gl;
-            if (T && T.gen === gen)
-                return T.prog || T.job ? T : null;
-            if (!gl || this._lmRawGlLost(gl))
-                return null;
-            T = P.lm25T = this._lmRawGlTiltMake(gl, gen);
-            P.rawGl = true;
-            return T;
-        },
-        /* _lmPixiPresent, after the stage is drawn, while the view is asked: the frame tilted, or the
-         * view off (why) or still preparing (the frame stays flat). A failure turns only the view off */
-        _lm25TiltFrame(P) {
-            this._lm25TOn = false;
-            var why = this._lm25Lost(false, this._lm25TP, this._lm25TGen, this._lm25TSeq);
-            if (why) {
-                this._lm25TiltDrop(why);
-                return;
-            }
-            var T = P.lm25T, gl = P.gl, N = this._lm25TN;
-            if (!T || !gl || T.gen !== (this._lmGlGen || 0)) {
-                this._lm25TiltDrop('shader');
-                return;
-            }
-            P.rawGl = true;
-            try {
-                var rd = this._lmRawGlTiltReady(gl, T);
-                if (rd < 0) {
-                    this._lm25TiltDrop('shader');
-                    return;
-                }
-                if (!rd) {
-                    N.classic++;
-                    this._lm25TWhy = 'preparing';
-                    return;
-                }
-                /* (false: the copy texture could not be made; nothing drawn, the frame stays flat) */
-                if (!this._lmRawGlTilt(gl, T, LM25_K)) {
-                    this._lm25TiltDrop('shader');
-                    return;
-                }
-            }
-            catch (e) {
-                this._lm25TiltDrop('shader');
-                return;
-            }
-            this._lm25TOn = true;
-            N.on++;
-            this._lm25TWhy = '';
-        },
-        /* a point of the tilted screen (nx, ny: from the canvas centre, -1 .. 1 of its half width and
-         * half height, y down) as the point of the flat frame drawn under it (same units), or null
-         * while the last frame was not tilted or the view's terms no longer hold (_lm25Check: turned
-         * off then). The inverse of _lmRawGlTilt's homography; one object reused (no allocation) */
-        lm25Unmap(nx, ny) {
-            if (!this._lm25TOn || !this._lm25TReq || this._lmPixi !== this._lm25TP || !Number.isFinite(nx) || !Number.isFinite(ny))
-                return null;
-            if (!this._lm25Check())
-                return null;
-            var Y = -ny, d = LM25_K[1] - LM25_P * Y;
-            if (!(d > 0))
-                return null;
-            var y = Y / d, o = this._lm25Uv || (this._lm25Uv = { x: 0, y: 0 });
-            o.x = nx * (1 + LM25_P * y) / LM25_M;
-            o.y = -y;
-            return o;
         },
         /* #222 Legend 3D: the 3D Graphics setting (graphics3d, off by default, stored with the other
          * settings). While it is on and the frame's cell scene is drawn by PixiJS WebGL2, the body or
@@ -4991,7 +4647,7 @@
         },
         /* the variant shaders of this context, made when first needed and linked again in each new
          * context generation (_lmGlGen: a restored context retries); they share the meshes' uniform
-         * groups and skin arrays. Their programs link without waiting (_lmVariantLink); _lm25Ready
+         * groups and skin arrays. Their programs link without waiting (_lmVariantLink); _lmVariantReady
          * hands them to PixiJS once linked. A string: no variant this frame, 'backend' for a passing
          * state (no context, lost, no shader system: asked again), 'shader' for a failure of this
          * generation (a variant PixiJS would not make, a link that could not start or failed), kept
@@ -5125,7 +4781,7 @@
             else if (typeof (S = this._lm3dMake(P)) === 'string')
                 why = S;
             else {
-                var rd = S.links ? this._lm25Ready(P, S) : !S.fail && S.gen === (this._lmGlGen || 0) ? 1 : -1;
+                var rd = S.links ? this._lmVariantReady(P, S) : !S.fail && S.gen === (this._lmGlGen || 0) ? 1 : -1;
                 why = rd < 0 ? 'shader' : !rd ? 'preparing' : jelly && !S.jelly ? 'shader' : '';
             }
             this._lm3dWhy = why;

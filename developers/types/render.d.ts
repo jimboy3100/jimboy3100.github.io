@@ -1024,8 +1024,8 @@ interface LmPixiFxBatchState {
     fxViewAt: number; fxViewCam?: LmPixiFxCamera;
     canvas: HTMLCanvasElement; frameN?: number;
 }
-/* #201: the Spherical Spectator variant shaders of a PixiJS WebGL2 context (made when first asked),
- * the classic ones they replace and whether a variant is on its mesh now */
+/* #222: variant shaders of a PixiJS WebGL2 context (made when first needed), the classic ones they
+ * replace and whether a variant is on its mesh now */
 interface LmPixiSphere {
     cell: LmPixiCellShader; jelly: LmPixiCellShader | null; cell0: LmPixiCellShader; jelly0: LmPixiCellShader | null;
     cellOn: boolean; jellyOn: boolean;
@@ -1036,15 +1036,8 @@ interface LmPixiSphere {
 /* #201: a program link that does not wait (_lmRawGlLinkStart): its shaders until it is done (null
  * after), par: asked with KHR_parallel_shader_compile */
 interface LmGlLinkJob { prog: WebGLProgram; vs: WebGLShader | null; fs: WebGLShader | null; par: boolean }
-/* #196: the angled arena view of a context (_lmRawGlTiltMake): its program (a link job until it is
- * linked), vertex array, copy texture and its size, the u_k location; rgb: the drawing buffer has no alpha */
-interface LmGlTilt {
-    gen: number; job: LmGlLinkJob | null; prog: WebGLProgram | null; vao: WebGLVertexArrayObject | null;
-    tex: WebGLTexture | null; w: number; h: number; uK: WebGLUniformLocation | null; rgb: boolean;
-}
-interface LmSphereState { on: boolean; why: string; frames: number; classic: number }
 /* #222 Legend 3D: the 3D Graphics variants of a context (_lm3dMake): the body and jelly fill programs
- * as the sphere experiment's, the nick program on the label atlas, its uniforms and its run */
+ * (LmPixiSphere), the nick program on the label atlas, its uniforms and its run */
 interface LmPixiSphere3d extends LmPixiSphere {
     text: LmPixiWorldShader | null; textU: LmPixiWorldUniformGroup<LmPixiTextUniforms> | null; textRun: LmPixiTextBaseRun | null;
 }
@@ -1060,12 +1053,11 @@ interface LmRoll3d {
     qx: number; qy: number; qz: number; qw: number; s: boolean;
 }
 interface LmPixiCellState extends LmPixiTextState, LmPixiFxBatchState {
-    lm25?: LmPixiSphere | null; lm25T?: LmGlTilt | null;
     /* #222: the 3D Graphics variants and the body mesh's orientation stream */
     lm3d?: LmPixiSphere3d | null; cellOri?: LmPixiWorldBuffer<Float32Array>;
     /* #222: the context generation whose 3D variants failed (not tried again until a new one) */
     lm3dBad?: number;
-    /* #201: PixiJS's program build of the WebGL backend (_lm25Ready hands it a linked program) */
+    /* #222: PixiJS's program build of the WebGL backend (_lmVariantReady hands it a linked program) */
     renderer: LmPixiTextState['renderer'] & { shader?: { _getProgramData?(program: LmPixiWorldProgram): unknown } };
     fxProg: LmPixiFxBatchState['fxProg'];
     layers: { text: LmPixiCellContainer; cells: LmPixiWorldContainer; bands: LmPixiCellContainer };
@@ -1358,16 +1350,11 @@ interface LmPixiInitState extends LmPixiState {
     ordSh?: LmPixiOwnedRun[] | null; ringOne?: LmPixiOwnedRun[] | null;
     textSegs?: LmPixiOwnedRun[] | null; textOwnSegs?: LmPixiOwnedRun[] | null;
     ordShSh?: LmPixiDestroyable[] | null; ring1Sh?: LmPixiDestroyable[] | null;
-    /* #201: the sphere variant shaders and the classic ones (one of them is not on its mesh) */
-    lm25?: { cell?: LmPixiDestroyable | null; jelly?: LmPixiDestroyable | null; cell0?: LmPixiDestroyable | null; jelly0?: LmPixiDestroyable | null;
-        /* #201: the raw programs still linking (_lm25Unlink lets them go with the state) */
-        links?: readonly unknown[] | null } | null;
-    /* #222: the 3D Graphics variant shaders and the classic ones (as lm25), the nick program; the orientation stream */
+    /* #222: the 3D Graphics variant shaders and the classic ones, the nick program, the raw programs
+     * still linking (_lmVariantUnlink lets them go with the state); the orientation stream */
     lm3d?: { cell?: LmPixiDestroyable | null; jelly?: LmPixiDestroyable | null; cell0?: LmPixiDestroyable | null; jelly0?: LmPixiDestroyable | null;
         text?: LmPixiDestroyable | null; textRun?: LmPixiOwnedRun | null; links?: readonly unknown[] | null } | null;
     cellOri?: LmPixiDestroyable | null;
-    /* #196: the angled view's raw objects (_lmRawGlTiltFree) */
-    lm25T?: LmGlTilt | null;
     cellGeom?: LmPixiOwnedGeometry | null; bandGeom?: LmPixiOwnedGeometry | null;
     cellBuf?: LmPixiDestroyable | null; cellQuad?: LmPixiDestroyable | null; bandBuf?: LmPixiDestroyable | null;
     fxQuad?: LmPixiDestroyable | null; textQuad?: LmPixiDestroyable | null; foodQuad?: LmPixiDestroyable | null;
@@ -1854,13 +1841,8 @@ interface DrawRender {
     _lmRawGlLinkStart(gl: WebGL2RenderingContext, vsSource: string, fsSource: string): LmGlLinkJob | null;
     _lmRawGlLinkPoll(gl: WebGL2RenderingContext, job: LmGlLinkJob, wait: boolean): number;
     _lmRawGlLinkFree(gl: WebGL2RenderingContext, job: LmGlLinkJob): void;
-    /* #201: PixiJS takes the linked prog while make runs its program build (false: not taken, deleted) */
+    /* #222: PixiJS takes the linked prog while make runs its program build (false: not taken, deleted) */
     _lmRawGlAdoptProgram(gl: WebGL2RenderingContext, prog: WebGLProgram, make: () => void): boolean;
-    /* #196: the angled arena view's raw program and pass (render-pixi-gl.js) */
-    _lmRawGlTiltMake(gl: WebGL2RenderingContext, gen: number): LmGlTilt | null;
-    _lmRawGlTiltReady(gl: WebGL2RenderingContext, T: LmGlTilt): number;
-    _lmRawGlTilt(gl: WebGL2RenderingContext, T: LmGlTilt, k: number[]): boolean;
-    _lmRawGlTiltFree(gl: WebGL2RenderingContext, T: LmGlTilt, all: boolean): void;
     /* 115 P19: PixiJS's state cache reset after raw GL calls (P.rawGl), counted in lmCounters pixiResets */
     _lmPixiRawReset(P: { rawGl?: boolean; renderer?: { resetState?: () => void } | null } | null | undefined): void;
     /* MAX_TEXTURE_SIZE (0: not known) / MAX_ARRAY_TEXTURE_LAYERS (0: not known) */
@@ -2029,38 +2011,6 @@ interface DrawRender {
     _lmPixiSettingChanged(): void;
     _lmPixiPresent(): boolean;
     drawPixiCellScene(cellsArray: ArrayLike<LmCell | null | undefined>): boolean;
-    /* #201 (experimental): the Spherical Spectator cells of render-pixi-cells.js. lm25Set: asked on or
-     * off by the Spectator Director ('' taken, else why not); lm25State: what the Director shows */
-    lm25Set(on: boolean): string;
-    lm25State(): LmSphereState;
-    _lm25Drop(why: string): void;
-    _lm25Check(): boolean;
-    _lm25Lost(fresh: boolean, P0: LmPixiCellState | null | undefined, gen0: number | undefined, seq0: number | undefined): string;
-    _lm25Unlink(S: LmPixiSphere, gl: WebGL2RenderingContext): void;
-    _lm25Ready(P: LmPixiCellState, S: LmPixiSphere): number;
-    _lm25Glsl(): { cellVs: string; cellFs: string; jellyVs: string; jellyFs: string } | null;
-    _lm25Make(P: LmPixiCellState): LmPixiSphere | null;
-    _lm25Put(P: LmPixiCellState): void;
-    _lm25Frame(P: LmPixiCellState, jelly: boolean, ord: boolean): void;
-    /* asked (never stored); why it was declined or turned off, or why the last frame stayed classic */
-    _lm25Req?: boolean; _lm25Why?: string;
-    /* the PixiJS state, context generation (_lmGlGen) and connection (_connectSeq) it was asked in */
-    _lm25P?: LmPixiCellState | null; _lm25Gen?: number; _lm25Seq?: number;
-    /* frames drawn with it and frames left classic since it was asked */
-    _lm25N?: { on: number; classic: number };
-    /* #196 (experimental): the angled arena view of render-pixi-cells.js, asked by the Spectator
-     * Director like the spheres; lm25Unmap: a tilted screen point as the flat frame's (input) */
-    lm25TiltSet(on: boolean): string;
-    lm25TiltState(): LmSphereState;
-    _lm25TiltDrop(why: string): void;
-    _lm25TiltMake(P: LmPixiCellState): LmGlTilt | null;
-    _lm25TiltFrame(P: LmPixiCellState): void;
-    lm25Unmap(nx: number, ny: number): { x: number; y: number } | null;
-    /* asked, why not or why flat, its PixiJS state, generation and connection, its frame counts;
-     * TOn: the last presented frame was tilted; Uv: lm25Unmap's reused result */
-    _lm25TReq?: boolean; _lm25TWhy?: string;
-    _lm25TP?: LmPixiCellState | null; _lm25TGen?: number; _lm25TSeq?: number;
-    _lm25TN?: { on: number; classic: number }; _lm25TOn?: boolean; _lm25Uv?: { x: number; y: number }; _lmTiltCaps?: number[];
     /* #222 Legend 3D (render-pixi-cells.js): the 3D Graphics setting's mode (see lm3dState there) */
     lm3dState(): LmLegend3dState;
     _lm3dMake(P: LmPixiCellState): LmPixiSphere3d | string;
@@ -2078,6 +2028,8 @@ interface DrawRender {
     _lm3dNick(e: LmTextEntry, cell: LmCell, offY: number, worldH: number, z: number): boolean;
     _lm3dNickFlush(P: LmPixiCellState): void;
     _lmVariantLink(gl: WebGL2RenderingContext, S: LmPixiSphere, progs: LmPixiWorldProgram[]): boolean;
+    _lmVariantUnlink(S: LmPixiSphere, gl: WebGL2RenderingContext): void;
+    _lmVariantReady(P: LmPixiCellState, S: LmPixiSphere): number;
     /* the frame (_glSkinFrame) the packers write orientations in and the nicks are printed in (0:
      * none); why the last scene was classic; frames drawn 3D and classic; the one console note */
     _lm3dOnF?: number; _lm3dText?: number; _lm3dWhy?: string; _lm3dN?: { on: number; classic: number; ordered: number; made: number };

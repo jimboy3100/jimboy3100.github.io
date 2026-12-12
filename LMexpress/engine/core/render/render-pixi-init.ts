@@ -557,28 +557,17 @@
             each(P.textSegs, run);
             each(P.textOwnSegs, run);
             each(P.ordShSh, function (s) { add(shaders, s); });
-            /* #201: the sphere variants and the classic shaders they stand in for (a Set: each once) */
-            if (P.lm25) {
-                add(shaders, P.lm25.cell); add(shaders, P.lm25.jelly); add(shaders, P.lm25.cell0); add(shaders, P.lm25.jelly0);
-                /* (and their raw programs still linking, not PixiJS's yet) */
-                if (P.lm25.links && P.gl) this._lm25Unlink(P.lm25 as LmPixiSphere, P.gl);
-            }
             /* #222: the 3D Graphics variants (the nick program's run and its arena's geometry too), their
              * raw programs still linking and the orientation streams (each once: Sets) */
             if (P.lm3d) {
                 add(shaders, P.lm3d.cell); add(shaders, P.lm3d.jelly); add(shaders, P.lm3d.cell0); add(shaders, P.lm3d.jelly0); add(shaders, P.lm3d.text);
                 run(P.lm3d.textRun);
-                if (P.lm3d.links && P.gl) this._lm25Unlink(P.lm3d as LmPixiSphere, P.gl);
+                if (P.lm3d.links && P.gl) this._lmVariantUnlink(P.lm3d as LmPixiSphere, P.gl);
             }
             add(bufs, P.cellOri);
             if (P.jellyFill) add(bufs, P.jellyFill.ori);
             P.lm3d = null;
             P.cellOri = null;
-            /* #196: the angled view's raw program, vertex array and copy texture */
-            if (P.lm25T) {
-                if (P.gl) this._lmRawGlTiltFree(P.gl, P.lm25T, true);
-                P.lm25T = null;
-            }
             each(P.ring1Sh, function (s) { add(shaders, s); });
 
             each(P.fx, function (ly) {
@@ -1631,9 +1620,6 @@
                     /* the main stage's GPU scope while clientProfiler.gpu captures (render-pixi-gl.js; off: one read) */
                     var cpg = window.clientProfiler, gq = cpg && (cpg.gpuOn || P.timerQ) ? this._lmTimerBegin(P, 'stage') : -1;
                     P.renderer!.render({ container: P.stage!, clear: true });
-                    /* #196 (experimental): the angled arena view tilts the frame just drawn (render-pixi-cells.js; off: one read),
-                     * inside the stage's GPU scope (its copy and draw are part of the frame's GPU time) */
-                    if (this._lm25TReq) this._lm25TiltFrame(P as unknown as LmPixiCellState);
                     if (gq >= 0) this._lmTimerEnd(P, gq);
                     if (this._lmPixiPollLost(P)) throw new Error('Pixi context lost during presentation');
                     if (P.linkFail) throw new Error(P.linkFail);
@@ -1669,12 +1655,6 @@
                 }
             }
             P.textOwnPreparing = false;
-            /* #196: a frame not presented by PixiJS is not tilted (the mouse maps flat again: lm25Unmap);
-             * the modes' terms are checked then too (no frame of theirs ran: _lm25Check) */
-            if (!on) {
-                if (this._lm25TOn) this._lm25TOn = false;
-                if (this._lm25Req || this._lm25TReq) this._lm25Check();
-            }
             if (typeof this._lmPixiOwnRetire === 'function') this._lmPixiOwnRetire(P);
             var f = on ? 'opacity(0)' : '';
             if (this.canvas && this.canvas.style.filter !== f) this.canvas.style.filter = f;

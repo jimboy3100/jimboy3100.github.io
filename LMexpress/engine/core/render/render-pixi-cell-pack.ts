@@ -1166,8 +1166,6 @@ ${add(`                    if (lm3dOn) rgb = lm3dShade(rgb, lm3dN);
                 /* PixiJS (#74 C3): see _lmCellPack */
                 var _pxJPack = this._lmPixi, _pxJSlotCell = !!(_pxJPack && this._lmPxOrd);
                 if (_pxJPack) _pxJPack['packSlot'] = false;
-                /* #201: viruses and ejected mass keep their flat look in the sphere mode (skin layer -1.25) */
-                var _lm25Ej = this._lm25Req === true;
                 var showSkins =
                     lmSkinsShown();
                 var isParty =
@@ -1826,8 +1824,7 @@ ${add(`                    if (lm3dOn) rgb = lm3dShade(rgb, lm3dN);
                             textureRadius,
                             bodyRGB,
                             jellyRing ? 0 : bodyAlpha,
-                            dlVirusLayer >= 0 ? dlVirusLayer :
-                                _lm25Ej && skinRes.layer < 0 && (cell.isVirus || cell.isEjected) ? -1.25 : skinRes.layer,
+                            dlVirusLayer >= 0 ? dlVirusLayer : skinRes.layer,
                             packedSkinAlpha,
                             z
                         );
@@ -2023,8 +2020,6 @@ ${add(`                    if (lm3dOn) rgb = lm3dShade(rgb, lm3dN);
              * of _lmPixiCanScene was still needed (#115 G01). */
             var _pxPack = this._lmPixi, _pxSlotCell = !!(_pxPack && this._lmPxOrd);
             if (_pxPack) _pxPack['packSlot'] = false;
-            /* #201: ejected mass keeps its flat look in the sphere mode (skin layer -1.25: no skin, no virus) */
-            var _lm25Ej = this._lm25Req === true;
             /* #222 Legend 3D: each instance's orientation, in a frame the 3D bodies draw (_lm3dPrep);
              * still: this cell's skin is animated (its frames keep the upright mapping) */
             var _l3 = this._lm3dOnF && this._lm3dOnF === this._glSkinFrame ? this._lm3dCells(max) : null, _l3still = false;
@@ -2401,7 +2396,7 @@ ${add(`                    if (lm3dOn) rgb = lm3dShade(rgb, lm3dN);
                             .cellsAlpha;
                 }
                 var skinLayer =
-                    _lm25Ej && cell.isEjected ? -1.25 : -1.0;
+                    -1.0;
                 var skinAlpha =
                     1.0;
                 var skinRequested =
