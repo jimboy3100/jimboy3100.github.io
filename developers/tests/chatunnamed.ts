@@ -1901,11 +1901,11 @@ const msgText = (html: string): string | null => {
     const pmSrc = mainAst.members('parseMessage') + ',\n' + mainAst.members('_lmChatText');
     const ms: Record<string, boolean> = { showChatImages: true, chatEmoticons: false, imgurProxy: false };
     const pmCtx = vm.createContext({
-        defaultmapsettings: ms, String, window: {},
+        defaultmapsettings: ms, String, window: {}, encodeURIComponent, location: { origin: 'https://agar.io' },
         _lmSkinRes: () => ({ resolve: (u: string) => ({ kind: 'proxy', cands: ['https://wsrv.nl/?url=' + u] }) })
     });
     const pm = vm.runInContext('({' + pmSrc + ',\n escapeHTML: function (t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); },\n' +
-        ' parseEmoticons: function (t) { return t; }, _lmChatImgFallback: function () { } })', pmCtx) as { parseMessage: (s: string) => string };
+        ' parseEmoticons: function (t) { return t; }, _lmChatImgFallback: function () { }, _lmYtWatch: function () { this.ytWatched = (this.ytWatched || 0) + 1; } })', pmCtx) as { parseMessage: (s: string) => string; ytWatched?: number };
     const out1 = pm.parseMessage('look <b> [img]https://i.ibb.co/AbC12xy/my-skin.webp[/img] nice & big');
     check('chat picture: ImgBB webp shown, the text before and after kept and escaped',
         out1.indexOf('look &lt;b&gt; <img src="https://i.ibb.co/AbC12xy/my-skin.webp"') === 0 && / nice &amp; big$/.test(out1), out1);
@@ -1928,7 +1928,8 @@ const msgText = (html: string): string | null => {
     const ytOut = pm.parseMessage('look <b> [yt]dQw4w9WgXcQ[/yt] nice & loud');
     const ytEmbedOk = ytOut.indexOf('look &lt;b&gt; ') === 0 && / nice &amp; loud$/.test(ytOut) &&
         ytOut.indexOf('referrerpolicy="strict-origin-when-cross-origin"') !== -1 &&
-        ytOut.indexOf('src="https://www.youtube.com/embed/dQw4w9WgXcQ?rel=0&amp;playsinline=1"') !== -1 &&
+        ytOut.indexOf('src="https://www.youtube.com/embed/dQw4w9WgXcQ?rel=0&amp;playsinline=1&amp;enablejsapi=1&amp;origin=https%3A%2F%2Fagar.io"') !== -1 &&
+        (pm.ytWatched || 0) >= 1 &&
         ytOut.indexOf('watch?v=') === -1 && ytOut.indexOf('<a ') === -1 && ytOut.indexOf('lm-chat-yt-link') === -1 &&
         ytOut.indexOf('autoplay=1') === -1 && ytOut.indexOf('allow="accelerometer; autoplay;') !== -1 &&
         ytOut.indexOf('height="auto"') === -1 && ytOut.indexOf('vq=tiny') === -1;
@@ -1949,29 +1950,133 @@ const msgText = (html: string): string | null => {
     const focusF = mkFrame('https://www.youtube.com/embed/UD-MkihnOXg?rel=0&playsinline=1&autoplay=1&mute=1');
     const autoFrames = [oldF, focusF];
     const autoDoc: { activeElement: unknown; querySelectorAll(q: string): unknown[] } = {
-        activeElement: focusF, querySelectorAll: (q: string) => q === 'iframe[data-lm-yt-auto]' ? autoFrames.filter((f) => 'data-lm-yt-auto' in f.attrs) : []
+        activeElement: focusF, querySelectorAll: (q: string) => q === 'iframe[data-lm-yt-auto], iframe[data-lm-yt-user]' ? autoFrames.filter((f) => 'data-lm-yt-auto' in f.attrs || 'data-lm-yt-user' in f.attrs) : []
     };
     const auto = vm.runInContext('({' + mainAst.members('_lmYtAutoplay') + '})', vm.createContext({ String, document: autoDoc })) as { _lmYtAutoplay(h: string): string };
     ms['showChatVideos'] = true;
     const liveOut = auto._lmYtAutoplay(pm.parseMessage('[yt]dQw4w9WgXcQ[/yt]'));
     const plainOut = auto._lmYtAutoplay('hello &amp; bye');
     check('owner 12-11 chat YouTube autoplay: newest embed autoplays muted (playsinline, referrer policy kept), the previous autoplay stops, a focused player is left alone, text lines unchanged',
-        liveOut.indexOf('src="https://www.youtube.com/embed/dQw4w9WgXcQ?rel=0&amp;playsinline=1&amp;autoplay=1&amp;mute=1" data-lm-yt-auto="1"') !== -1 &&
+        liveOut.indexOf('src="https://www.youtube.com/embed/dQw4w9WgXcQ?rel=0&amp;playsinline=1&amp;autoplay=1&amp;mute=1&amp;enablejsapi=1&amp;origin=https%3A%2F%2Fagar.io" data-lm-yt-auto="1"') !== -1 &&
         liveOut.indexOf('referrerpolicy="strict-origin-when-cross-origin"') !== -1 &&
         oldF.attrs['src'] === 'https://www.youtube.com/embed/btPJPFnesV4?rel=0&playsinline=1' && !('data-lm-yt-auto' in oldF.attrs) &&
-        focusF.attrs['src'] === 'https://www.youtube.com/embed/UD-MkihnOXg?rel=0&playsinline=1&autoplay=1&mute=1' && !('data-lm-yt-auto' in focusF.attrs) &&
+        focusF.attrs['src'] === 'https://www.youtube.com/embed/UD-MkihnOXg?rel=0&playsinline=1&autoplay=1&mute=1' && focusF.attrs['data-lm-yt-user'] === '1' &&
         plainOut === 'hello &amp; bye',
         JSON.stringify({ liveOut, oldF: oldF.attrs, focusF: focusF.attrs, plainOut }));
-    /* #193 SH-V02 (review 7644391626), kept by design: the player the user clicked into is the user's playback
-     * from then on. After the user leaves it (blur) the next arrival stops the newest autoplay, not that one */
+    /* #193 SH-V02 (owner 2026-12-12): one playing video. The player the user clicked into is kept only while the
+     * user is in it; after the user clicked away (blur) the next video stops it too, also a plain (history) player
+     * the watcher marked data-lm-yt-user: its src is set again (a reload stops it) */
     const newF = mkFrame('https://www.youtube.com/embed/dQw4w9WgXcQ?rel=0&playsinline=1&autoplay=1&mute=1');
-    autoFrames.push(newF);
+    const userSrcSets: string[] = [];
+    const userAttrs: Record<string, string> = { src: 'https://www.youtube.com/embed/9jK-NcRmVcw?rel=0&playsinline=1&enablejsapi=1', 'data-lm-yt-user': '1' };
+    const userF = { attrs: userAttrs, getAttribute: (k: string) => userAttrs[k] ?? null,
+        setAttribute: (k: string, v: string) => { if (k === 'src') userSrcSets.push(v); userAttrs[k] = v; }, removeAttribute: (k: string) => { delete userAttrs[k]; } };
+    autoFrames.push(newF, userF);
     autoDoc.activeElement = null;
     auto._lmYtAutoplay(pm.parseMessage('[yt]btPJPFnesV4[/yt]'));
-    check('#193 SH-V02: after blur the next video stops the previous autoplay; the player the user clicked into keeps playing',
+    check('#193 SH-V02: after the user clicked away the next video stops the player the user had clicked into (and the previous autoplay); one playing video',
         newF.attrs['src'] === 'https://www.youtube.com/embed/dQw4w9WgXcQ?rel=0&playsinline=1' && !('data-lm-yt-auto' in newF.attrs) &&
-        focusF.attrs['src'] === 'https://www.youtube.com/embed/UD-MkihnOXg?rel=0&playsinline=1&autoplay=1&mute=1',
-        JSON.stringify({ newF: newF.attrs, focusF: focusF.attrs }));
+        focusF.attrs['src'] === 'https://www.youtube.com/embed/UD-MkihnOXg?rel=0&playsinline=1' && !('data-lm-yt-auto' in focusF.attrs) && !('data-lm-yt-user' in focusF.attrs) &&
+        userSrcSets.length === 1 && userSrcSets[0] === 'https://www.youtube.com/embed/9jK-NcRmVcw?rel=0&playsinline=1&enablejsapi=1' && !('data-lm-yt-user' in userAttrs),
+        JSON.stringify({ newF: newF.attrs, focusF: focusF.attrs, userAttrs, userSrcSets }));
+
+    /* #193 SH-V02 / SH-V03 (owner 2026-12-12): the chat players' watcher (_lmYtWatch). A focus into a chat player
+     * marks it; a player that reports onError, or never answers the player API's handshake (10 tries, 1 s apart),
+     * gets one Watch on YouTube link to the same video (noopener noreferrer, new tab); a player that answers, a
+     * message of another origin, a removed or reloaded player, videos off or Streamer Mode get none */
+    {
+        const timers: Array<() => void> = [];
+        const docL: Record<string, (e: unknown) => void> = {}, winL: Record<string, (e: unknown) => void> = {};
+        const wmSettings: Record<string, boolean> = { showChatVideos: true };
+        let streamerActive = false;
+        const wdoc = {
+            activeElement: null as unknown,
+            addEventListener: (t: string, fn: (e: unknown) => void, cap?: boolean) => { if (t === 'load' && cap) docL[t] = fn; },
+            querySelectorAll: () => allFrames,
+            createElement: (tag: string) => { const a: Record<string, unknown> = { tag, attrs: {} as Record<string, string> }; a['setAttribute'] = (k: string, v: string) => { (a['attrs'] as Record<string, string>)[k] = v; }; return a; }
+        };
+        const allFrames: unknown[] = [];
+        const mkWatchFrame = (id: string) => {
+            const posts: Array<{ m: string; o: string }> = [];
+            const kids: Array<Record<string, unknown>> = [];
+            const box = { kids, querySelector: (q: string) => q === '.lm-chat-yt-fallback' ? kids.find((k) => k['className'] === 'lm-chat-yt-fallback') || null : null, appendChild: (n: Record<string, unknown>) => { kids.push(n); } };
+            const attrs: Record<string, string> = { src: 'https://www.youtube.com/embed/' + id + '?rel=0&playsinline=1&enablejsapi=1&origin=https%3A%2F%2Fagar.io' };
+            const f = { tagName: 'IFRAME', isConnected: true, attrs, box, posts, contentWindow: { postMessage: (m: string, o: string) => { posts.push({ m, o }); } },
+                getAttribute: (k: string) => attrs[k] ?? null, setAttribute: (k: string, v: string) => { attrs[k] = v; },
+                closest: (q: string) => q === '.lm-chat-yt-box' ? box : null };
+            allFrames.push(f);
+            return f;
+        };
+        const watcher = vm.runInContext('({' + mainAst.members('_lmYtWatch') + ',\n' + mainAst.members('_lmYtFallback') + '})', vm.createContext({
+            String, JSON, WeakMap, defaultmapsettings: wmSettings, document: wdoc,
+            setTimeout: (fn: () => void) => { timers.push(fn); return timers.length; },
+            window: { addEventListener: (t: string, fn: (e: unknown) => void) => { winL[t] = fn; }, lmT: (k: string) => k === 'modules.chat.ytWatch' ? 'Watch on YouTube' : k,
+                LM: { ui: { streamer: { isActive: () => streamerActive } } } }
+        })) as { _lmYtWatch(): void; _lmYtWatchOn?: boolean };
+        const runTimers = () => { for (let n = 0; n < 50 && timers.length; n++) timers.shift()!(); };
+        const yt = (f: { contentWindow: unknown }, data: string, origin = 'https://www.youtube.com') => winL['message']!({ origin, data, source: f.contentWindow });
+        const linkOf = (f: { box: { kids: Array<Record<string, unknown>> } }) => f.box.kids.filter((k) => k['className'] === 'lm-chat-yt-fallback');
+        watcher._lmYtWatch(); watcher._lmYtWatch();
+        const once = !!docL['load'] && !!winL['message'] && !!winL['blur'] && watcher._lmYtWatchOn === true;
+        /* answers: no link */
+        const okF = mkWatchFrame('dQw4w9WgXcQ');
+        docL['load']!({ target: okF });
+        yt(okF, '{"event":"onReady","id":1,"channel":"widget"}');
+        runTimers();
+        const handshake = okF.posts.length === 1 && okF.posts[0]!.o === 'https://www.youtube.com' && /"event":"listening"/.test(okF.posts[0]!.m) && linkOf(okF).length === 0;
+        /* onError (private, deleted, not embeddable): one link to the same video; a second error adds none;
+         * an onError from another origin does nothing */
+        const errF = mkWatchFrame('btPJPFnesV4');
+        docL['load']!({ target: errF });
+        yt(errF, '{"event":"onError","info":150,"id":2,"channel":"widget"}', 'https://evil.example');
+        const foreignIgnored = linkOf(errF).length === 0;
+        yt(errF, '{"event":"onError","info":150,"id":2,"channel":"widget"}');
+        yt(errF, '{"event":"onError","info":150,"id":2,"channel":"widget"}');
+        const errLinks = linkOf(errF);
+        const errLink = errLinks[0] || {};
+        const onErrorLink = errLinks.length === 1 && errLink['href'] === 'https://www.youtube.com/watch?v=btPJPFnesV4' && errLink['target'] === '_blank' &&
+            errLink['rel'] === 'noopener noreferrer' && errLink['textContent'] === 'Watch on YouTube' &&
+            (errLink['attrs'] as Record<string, string>)['data-i18n'] === 'modules.chat.ytWatch';
+        /* refused or blocked (no answer): the link after the 10th try, never before */
+        runTimers();
+        const silentF = mkWatchFrame('UD-MkihnOXg');
+        docL['load']!({ target: silentF });
+        for (let n = 0; n < 9; n++) timers.shift()!();
+        const noEarlyLink = linkOf(silentF).length === 0 && silentF.posts.length === 10;
+        runTimers();
+        const silentLink = linkOf(silentF).length === 1 && silentF.posts.length === 10 && linkOf(silentF)[0]!['href'] === 'https://www.youtube.com/watch?v=UD-MkihnOXg';
+        /* removed before the end: no link; reloaded: the old tries stop (one chain per load) */
+        const goneF = mkWatchFrame('9jK-NcRmVcw');
+        docL['load']!({ target: goneF });
+        goneF.isConnected = false;
+        runTimers();
+        const reF = mkWatchFrame('aaaaaaaaaaa');
+        docL['load']!({ target: reF });
+        docL['load']!({ target: reF });
+        yt(reF, '{"event":"initialDelivery","id":5,"channel":"widget"}');
+        runTimers();
+        const lifecycle = linkOf(goneF).length === 0 && goneF.posts.length === 1 && linkOf(reF).length === 0 && reF.posts.length === 2 && timers.length === 0;
+        /* videos off, Streamer Mode: no link */
+        wmSettings['showChatVideos'] = false;
+        const offF = mkWatchFrame('bbbbbbbbbbb');
+        docL['load']!({ target: offF });
+        yt(offF, '{"event":"onError","info":100}');
+        wmSettings['showChatVideos'] = true; streamerActive = true;
+        const strF = mkWatchFrame('ccccccccccc');
+        docL['load']!({ target: strF });
+        yt(strF, '{"event":"onError","info":101}');
+        streamerActive = false;
+        runTimers();
+        const respected = linkOf(offF).length === 0 && linkOf(strF).length === 0;
+        /* SH-V02: the focus goes into a chat player: it is marked for the next video */
+        wdoc.activeElement = okF;
+        winL['blur']!({});
+        runTimers();
+        const focusMarked = okF.attrs['data-lm-yt-user'] === '1';
+        check('#193 SH-V03: a chat player whose embed fails (onError, or no answer to the handshake) gets one Watch on YouTube link to the same video; none when it answers, for another origin, a removed or reloaded player, videos off or Streamer Mode; SH-V02: a focus into a player marks it',
+            once && handshake && foreignIgnored && onErrorLink && noEarlyLink && silentLink && lifecycle && respected && focusMarked,
+            JSON.stringify({ once, handshake, foreignIgnored, onErrorLink, noEarlyLink, silentLink, lifecycle, respected, focusMarked, errLinks }));
+    }
 
     /* #193 SH-V01 (review 7644391626): media switched off after the lines came. The history (displayChatHistory)
      * parses such a line again with the settings of now: its text only; switched on again, the media come back

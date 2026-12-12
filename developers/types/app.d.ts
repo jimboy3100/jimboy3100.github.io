@@ -147,6 +147,10 @@ interface LmApplication {
     /* the parsed HTML of a new live chat line with its YouTube embed set to autoplay muted; the embed
      * that autoplayed before stops (one autoplaying video at a time) */
     _lmYtAutoplay?(html: string): string;
+    /* #193 SH-V02/SH-V03: the chat players' one watcher (focus into a player, the player API's errors), added once */
+    _lmYtWatch?(): void;
+    /* #193 SH-V03: the Watch on YouTube link under a chat player whose embed failed */
+    _lmYtFallback(frame: HTMLIFrameElement): void;
     /* chat text as HTML: escaped, with emoticons when they are on (the text around a picture too) */
     _lmChatText(string: string): string;
     /* imgurProxy: the capture listener that gives a chat picture its own URL back when the proxy fails (added once) */
@@ -284,6 +288,7 @@ interface LmApplication {
     _lmChatRepeats?: Map<string, LmChatRepeat>;
     _lmChatRepeatSeq?: number;
     _lmChatImgFb?: boolean;
+    _lmYtWatchOn?: boolean;
     _lmIntervalsSet?: boolean;
     _lmAppInitState?: 'starting' | 'complete' | 'failed';
     _lmSecPt?: { x?: number; y?: number };

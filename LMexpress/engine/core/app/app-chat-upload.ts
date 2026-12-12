@@ -391,10 +391,15 @@
                 }
                 var vid = ytM[1]!;
                 /* the embed only (the player has its own YouTube link); this src never autoplays: the chat
-                 * history shows it again (displayChatHistory). A new live line autoplays muted (_lmYtAutoplay) */
+                 * history shows it again (displayChatHistory). A new live line autoplays muted (_lmYtAutoplay).
+                 * #193 SH-V03: enablejsapi and this page's origin (origin only, as the referrer policy sends it)
+                 * let the player report an error to _lmYtWatch, which then shows the Watch on YouTube link */
+                var ytOrigin = typeof location !== 'undefined' && location && /^https?:\/\/[^\/\s"]+$/.test(String(location.origin))
+                    ? '&amp;origin=' + encodeURIComponent(String(location.origin)) : '';
+                if (typeof this._lmYtWatch === 'function') this._lmYtWatch();
                 var ytTag = '<span class="lm-chat-yt-box">' +
                     '<span class="lm-chat-yt-wrap">' +
-                    '<iframe width="100%" height="150" src="https://www.youtube.com/embed/' + this.escapeHTML(vid) + '?rel=0&amp;playsinline=1" ' +
+                    '<iframe width="100%" height="150" src="https://www.youtube.com/embed/' + this.escapeHTML(vid) + '?rel=0&amp;playsinline=1&amp;enablejsapi=1' + ytOrigin + '" ' +
                     'title="YouTube video player" referrerpolicy="strict-origin-when-cross-origin" ' +
                     'allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" ' +
                     'allowfullscreen loading="lazy" frameborder="0"></iframe></span>' +
@@ -407,24 +412,121 @@
          * autoplays muted (browsers allow autoplay without a tap only muted; the player unmutes). One
          * autoplaying video at a time: the embed that autoplayed before goes back to its plain src (it
          * stops and shows its cover), unless it is the element in focus (the user clicked into it).
-         * #193 SH-V02: a player the user clicked into is the user's playback from then on: it loses its
-         * autoplay mark here and no later video stops it, also after the user left it; the chat teardown
-         * (_lmDisposeChatMedia, _lmHideChatMedia) still disposes of it with every chat player. */
+         * #193 SH-V02 (owner 2026-12-12): one playing video. A player the user clicked into
+         * (data-lm-yt-user, set by _lmYtWatch when the focus goes into it, or here while it has the
+         * focus) is left alone only while the user is in it; once the user clicked away, the next video
+         * stops it as well: its src is set again without autoplay (setting the src reloads the player).
+         * The chat teardown (_lmDisposeChatMedia, _lmHideChatMedia) still disposes of every chat player. */
         _lmYtAutoplay(html) {
-            var embedSrc = /src="(https:\/\/www\.youtube\.com\/embed\/[\w-]{11}\?rel=0&amp;playsinline=1)"/;
+            var embedSrc = /src="(https:\/\/www\.youtube\.com\/embed\/[\w-]{11}\?rel=0&amp;playsinline=1)((?:&amp;[\w-]+=[^"&]*)*)"/;
             if (typeof html !== 'string' || !embedSrc.test(html)) return html;
             if (typeof document !== 'undefined' && document && typeof document.querySelectorAll === 'function') {
-                var prev = document.querySelectorAll('iframe[data-lm-yt-auto]');
+                var prev = document.querySelectorAll('iframe[data-lm-yt-auto], iframe[data-lm-yt-user]');
                 for (var pi = 0; pi < prev.length; pi++) {
                     var pf = prev[pi] as HTMLIFrameElement;
                     try {
+                        if (document.activeElement === pf) {
+                            /* the user is in it now: kept, and still tracked for the next video */
+                            pf.setAttribute('data-lm-yt-user', '1');
+                            continue;
+                        }
                         pf.removeAttribute('data-lm-yt-auto');
-                        if (document.activeElement === pf) continue;
+                        pf.removeAttribute('data-lm-yt-user');
                         pf.setAttribute('src', String(pf.getAttribute('src') || '').replace('&autoplay=1&mute=1', ''));
                     } catch (_eYt) { }
                 }
             }
-            return html.replace(embedSrc, 'src="$1&amp;autoplay=1&amp;mute=1" data-lm-yt-auto="1"');
+            return html.replace(embedSrc, 'src="$1&amp;autoplay=1&amp;mute=1$2" data-lm-yt-auto="1"');
+        },
+        /* #193 SH-V02 / SH-V03: the chat players' one watcher, added with the first chat video (once).
+         * - focus: a focus that goes into a chat player (the window blurs, the player is the active
+         *   element) marks it data-lm-yt-user, so a later video stops it after the user left it.
+         * - errors: each load of a chat player (enablejsapi) is asked for its events ("listening", the
+         *   player API's handshake) at most 10 times, 1 s apart, until it answers. An onError from it
+         *   (private, deleted, not embeddable, configuration error) or no answer at all after the last
+         *   try (the embed was refused or blocked) shows the Watch on YouTube link (_lmYtFallback).
+         *   A reload or a removed player ends its tries (generation per load); nothing waits on it. */
+        _lmYtWatch() {
+            if (this._lmYtWatchOn || typeof document === 'undefined' || !document || typeof document.addEventListener !== 'function' ||
+                typeof window === 'undefined' || !window || typeof window.addEventListener !== 'function') return;
+            this._lmYtWatchOn = true;
+            var self = this;
+            var YT_ORIGIN = 'https://www.youtube.com', TRIES = 10, STEP_MS = 1000;
+            var seq = 0;
+            var genOf = new WeakMap<Element, number>();
+            /* the chat players that loaded and did not answer yet (one entry per player) */
+            var pending: Array<{ frame: HTMLIFrameElement; gen: number; tries: number }> = [];
+            var isChatYt = function (el: unknown): el is HTMLIFrameElement {
+                var f = el as HTMLIFrameElement | null;
+                return !!f && typeof f.tagName === 'string' && f.tagName.toUpperCase() === 'IFRAME' && typeof f.closest === 'function' &&
+                    !!f.closest('.lm-chat-yt-box') && /^https:\/\/www\.youtube\.com\/embed\/[\w-]{11}\?/.test(String(f.getAttribute('src') || ''));
+            };
+            var drop = function (frame: Element) {
+                for (var di = pending.length - 1; di >= 0; di--) if (pending[di]!.frame === frame) pending.splice(di, 1);
+            };
+            var tick = function (entry: { frame: HTMLIFrameElement; gen: number; tries: number }) {
+                if (pending.indexOf(entry) === -1) return;
+                var f = entry.frame;
+                if (f.isConnected === false || genOf.get(f) !== entry.gen) { drop(f); return; }
+                if (entry.tries >= TRIES) { drop(f); self._lmYtFallback(f); return; }
+                entry.tries++;
+                try { if (f.contentWindow) f.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: entry.gen, channel: 'widget' }), YT_ORIGIN); } catch (_ePm) { }
+                setTimeout(function () { tick(entry); }, STEP_MS);
+            };
+            /* load does not bubble: captured on the document */
+            document.addEventListener('load', function (e) {
+                var f = e.target;
+                if (!isChatYt(f)) return;
+                var gen = ++seq;
+                genOf.set(f, gen);
+                drop(f);
+                var entry = { frame: f, gen: gen, tries: 0 };
+                pending.push(entry);
+                tick(entry);
+            }, true);
+            window.addEventListener('message', function (e) {
+                if (e.origin !== YT_ORIGIN || typeof e.data !== 'string' || e.data.charAt(0) !== '{') return;
+                var isErr = e.data.indexOf('"onError"') !== -1;
+                /* the playing players' updates: nothing to do */
+                if (!isErr && !pending.length) return;
+                var msg: { event?: unknown } | null = null;
+                try { msg = JSON.parse(e.data) as { event?: unknown }; } catch (_eJ) { return; }
+                if (!msg || typeof msg.event !== 'string') return;
+                var found: HTMLIFrameElement | null = null;
+                for (var qi = 0; qi < pending.length && !found; qi++) if (pending[qi]!.frame.contentWindow === e.source) found = pending[qi]!.frame;
+                if (!found && msg.event === 'onError' && typeof document.querySelectorAll === 'function') {
+                    var all = document.querySelectorAll('.lm-chat-yt-box iframe');
+                    for (var ai = 0; ai < all.length && !found; ai++) if ((all[ai] as HTMLIFrameElement).contentWindow === e.source) found = all[ai] as HTMLIFrameElement;
+                }
+                if (!found) return;
+                drop(found);
+                if (msg.event === 'onError') self._lmYtFallback(found);
+            });
+            window.addEventListener('blur', function () {
+                setTimeout(function () {
+                    var a = document.activeElement;
+                    if (isChatYt(a)) a.setAttribute('data-lm-yt-user', '1');
+                }, 0);
+            });
+        },
+        /* #193 SH-V03 (owner 2026-12-12): a chat player whose embed failed gets one Watch on YouTube link
+         * under it, to the same video (the id the embed was built from), in a new tab without a referrer.
+         * Only when chat videos are on and Streamer Mode is off; the link goes with the player's box. */
+        _lmYtFallback(frame) {
+            if (!frame || !defaultmapsettings.showChatVideos || typeof window.lmT !== 'function') return;
+            var streamer = window.LM && window.LM.ui && window.LM.ui.streamer;
+            if (streamer && typeof streamer.isActive === 'function' && streamer.isActive()) return;
+            var m = /^https:\/\/www\.youtube\.com\/embed\/([\w-]{11})\?/.exec(String(frame.getAttribute('src') || ''));
+            var box = typeof frame.closest === 'function' ? frame.closest('.lm-chat-yt-box') : null;
+            if (!m || !box || box.querySelector('.lm-chat-yt-fallback')) return;
+            var link = document.createElement('a');
+            link.className = 'lm-chat-yt-fallback';
+            link.href = 'https://www.youtube.com/watch?v=' + m[1];
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            link.setAttribute('data-i18n', 'modules.chat.ytWatch');
+            link.textContent = window.lmT('modules.chat.ytWatch');
+            box.appendChild(link);
         },
         /* chat text as HTML: escaped (escapeHTML), with emoticons when they are on; its links, party
          * links/codes and server addresses clickable (LM.chat.linkify, chat-embeds.js) when that is loaded */
