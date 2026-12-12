@@ -1,0 +1,49 @@
+{
+  "date": "01-30",
+  "revision": 2,
+  "apiVersion": 3,
+  "title": "The Ultimate Predator",
+  "introduction": "Earn up to 15 trophies in eligible live official Agar.io FFA on UTC day 30 of each month by hunting ever bigger prey. A catch is one enemy player cell, weighed by its mass the moment before you ate it: these are cells, not eliminated players. Counts carry across lives and servers; a one-life trial counts only that life. Combat efficiency is the enemy mass you consumed against the mass other players or unseen eaters took from you; it is confirmed only when the game has delivered every loss, at your death or when the connection stalls. A short stall does not end the stretch; a break the game cannot settle complete starts it again. Ranks are fresh leaderboard ranks with at least ten listed rows. No Practice, Replay, bots or autoplay. The original banner shows a giant cell closing in on prey of rising size.",
+  "capabilities": [
+    "combat.accounting",
+    "combat.eats",
+    "interference",
+    "lifecycle",
+    "ownership",
+    "rank.fresh",
+    "source.agario.live",
+    "world.mass"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "Bloodline",
+      "instructions": "Eat 25 enemy cells of at least 500 mass.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "Apex Hunter",
+      "instructions": "Eat 10 enemy cells of at least 1,000 mass.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "Monster Hunter",
+      "instructions": "Eat three enemy cells of at least 5,000 mass.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "Unstoppable Predator",
+      "instructions": "In one life, consume 50,000 enemy mass while losing at most a fifth of that (5:1 or better).",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "Apex Legend",
+      "instructions": "In one life, consume 100,000 enemy mass including 10 cells of at least 3,000 mass, then take first place.",
+      "trophies": 5
+    }
+  ]
+}

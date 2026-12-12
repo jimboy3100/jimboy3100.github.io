@@ -1,0 +1,49 @@
+{
+  "date": "01-25",
+  "revision": 2,
+  "apiVersion": 3,
+  "title": "The Minimalist",
+  "introduction": "Earn up to 15 trophies in eligible live official Agar.io FFA on UTC day 25 of each month by winning with as few cells as possible: never more than two. A third cell, even from a virus pop, ends the run, and a whole-life trial counts only a life followed from its confirmed spawn without a break and without a third cell. A short stall of the connection that the game settles complete is no break; a disconnect or a missing update is. Counts and best results carry across lives and servers. Ranks are fresh leaderboard ranks with at least ten listed rows. No Practice, Replay, bots or autoplay. The original banner shows a pair of cells holding the centre of an empty arena.",
+  "capabilities": [
+    "combat.accounting",
+    "combat.eats",
+    "lifecycle",
+    "ownership",
+    "rank.fresh",
+    "source.agario.live",
+    "world.cells",
+    "world.interval"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "Less Is More",
+      "instructions": "Catch 20 enemy player cells of at least 100 mass while you have one or two cells, before and after each catch.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "Controlled Power",
+      "instructions": "In one life, grow from your spawn to 3,000 mass without ever having more than two cells.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "Perfect Pair",
+      "instructions": "In one run that never has a third cell, spend two minutes in total as exactly two cells of at least 2,000 mass each. Splitting and merging again inside the run is allowed.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "Minimal Destruction",
+      "instructions": "Consume 20,000 enemy mass in one life that never has more than two cells.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "Two-Cell Legend",
+      "instructions": "In one life that never has more than two cells, reach 20,000 mass and spend five minutes in total in the Top 3.",
+      "trophies": 5
+    }
+  ]
+}
