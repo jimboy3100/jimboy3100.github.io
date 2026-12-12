@@ -145,7 +145,7 @@
             if (p.indexOf('/LMexpress/') !== 0 && p.indexOf('/lib/jquery-') !== 0 && !/^\/languages\/lm-(?:i18n|en)\.js$/i.test(p)) return false;
             if (p.indexOf('/LMexpress/addons/') === 0 || p === '/LMexpress/lm_extended_ui.js') return false;
             if (/\/LMexpress\/engine\/(?:skinregistry|skinresolver|quadtree|wasm_quadtree|mergetimer)\.js$/i.test(p)) return false;
-            if (/\/LMexpress\/modules\/(?:dyinglight\/dyinglight|ui\/(?:promo|effects)|voice\/voice-room)\.js$/i.test(p)) return false;
+            if (/\/LMexpress\/modules\/(?:dyinglight\/dyinglight|ui\/(?:promo|effects|leaderboard-skins|skin-changer|button-hover|copy-tools)|voice\/voice-room|i18n\/chat-translation|server\/agar-versions|shop\/shop-loader)\.js$/i.test(p)) return false;
             return true;
         } catch (e) { return false; }
     };

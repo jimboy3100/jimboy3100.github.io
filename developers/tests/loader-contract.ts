@@ -841,6 +841,13 @@ interface PlayBootContext extends vm.Context {
     };
 }
 
+/* LM-R01 optional-subsystem audit: the MODULES of LMexpress.js no gameplay path waits for (OPTIONAL_MODULES and
+ * the boot screen's optional list) and play.html's static tags marked data-optional; every reader checks them */
+const OPTIONAL_EXTRA_MODULES = ['i18n/chat-translation.js', 'ui/leaderboard-skins.js', 'ui/skin-changer.js', 'ui/button-hover.js',
+    'ui/copy-tools.js', 'server/agar-versions.js', 'shop/shop-loader.js'];
+const OPTIONAL_STATIC_SCRIPTS = ['utils/foggy.js', 'vendor/DisMojiPicker.js', 'utils/ProLicenceUsersTableJS.js',
+    'modules/voice/voice-chat.js', 'modules/boot/post-boot.js'];
+
 /* CE-08 / CE-03: required module failure survives stub replacement via LM.boot; play.html boot screen ignores
  * optional outages, keeps error state when #main-menu is missing even at failed === 0, and guards host mount. */
 function verifyBootBarrier(): void {
@@ -880,6 +887,15 @@ function verifyBootBarrier(): void {
     assert(voiceTag, 'LMexpress.js schedules voice/voice-room.js');
     voiceTag.fire('error');
     assert(!lctx.LM || !lctx.LM.boot || !lctx.LM.boot.requiredFailed, 'a voice-room.js failure does not block boot');
+    /* LM-R01: the optional extras of MODULES (no gameplay path waits for them, every reader checks them) are in
+     * OPTIONAL_MODULES: a failed download of each does not fail the boot */
+    for (const opt of OPTIONAL_EXTRA_MODULES) {
+        const optModTag = tags['https://www.legendmod.ml/LMexpress/modules/' + opt + '?v=3.709'];
+        assert(optModTag, 'LMexpress.js schedules ' + opt);
+        assert.equal((loaderSrc.match(new RegExp("'" + opt.replace(/[./]/g, '\\$&') + "'", 'g')) || []).length, 2, opt + ' is in MODULES once and in OPTIONAL_MODULES');
+        optModTag.fire('error');
+        assert(!lctx.LM || !lctx.LM.boot || !lctx.LM.boot.requiredFailed, 'a ' + opt + ' failure does not block boot');
+    }
     reqTag.fire('error');
     assert.equal(lctx.LM!.boot!.requiredFailed, 'utils/html-escape.js');
     assert.equal(lctx.LM!.boot!.initState, 'failed');
@@ -889,6 +905,27 @@ function verifyBootBarrier(): void {
     assert.equal((html.match(/<script\b[^>]*modules\/voice\/voice-room\.js/gi) || []).length, 0,
         'play.html has no static voice-room.js tag (LMexpress.js MODULES loads it once)');
     assert.equal((loaderSrc.match(/'voice\/voice-room\.js'/g) || []).length, 2, 'voice-room.js is in MODULES once and in OPTIONAL_MODULES');
+    /* LM-R01: the optional static tags of play.html carry data-optional (the boot screen and the loaders' ordered
+     * runner, lmxIsOptionalScriptUrl, read it); the gameplay scripts around them stay required */
+    const staticTag = (file: string): string => {
+        const found = html.match(new RegExp('<script\\b[^>]*/LMexpress/' + file.replace(/[./]/g, '\\$&') + '\\?[^>]*>', 'gi')) || [];
+        assert.equal(found.length, 1, 'play.html has one static ' + file + ' tag');
+        return found[0]!;
+    };
+    for (const file of OPTIONAL_STATIC_SCRIPTS) assert(/\sdata-optional[\s>]/.test(staticTag(file)), 'play.html marks ' + file + ' data-optional');
+    for (const file of ['LMexpress.js', 'engine/ogario.v4.js', 'engine/core/boot/core-init.js', 'vendor/context-menu.min.js']) {
+        assert(!/\sdata-optional[\s>]/.test(staticTag(file)), 'play.html keeps ' + file + ' required');
+    }
+    const optSharedCtx = vm.createContext({ performance: { now: () => 0, timeOrigin: 1 }, sessionStorage: { getItem: () => null, setItem() { } }, document: {}, window: {} }) as vm.Context & { lmxPrepareOrderedWrite(h: string): string };
+    vm.runInContext(fs.readFileSync(path.join(root, 'developers/loader/shared.js'), 'utf8'), optSharedCtx);
+    const optSteps = JSON.parse((/var steps=(\[[\s\S]*?\]),markers=/.exec(optSharedCtx.lmxPrepareOrderedWrite(html)) ?? ['', '[]'])[1] ?? '[]') as Array<{ s?: string; o?: number }>;
+    const stepOf = (file: string) => {
+        const found = optSteps.filter((st) => typeof st.s === 'string' && st.s.split('?')[0]!.endsWith('/LMexpress/' + file));
+        assert.equal(found.length, 1, 'the ordered runner has one ' + file + ' step');
+        return found[0]!;
+    };
+    for (const file of OPTIONAL_STATIC_SCRIPTS) assert.equal(stepOf(file).o, 1, 'the loaders\' ordered runner takes ' + file + ' as optional');
+    assert.equal(stepOf('LMexpress.js').o, 0, 'the loaders\' ordered runner keeps LMexpress.js required');
     /* the generated translation table and the controller, run in one realm as the page runs them */
     const bootCode = inlineFixture.bootFixtures(inlineFixture.readInlineFixtures(root, 'play.html', html));
     function runPlayBoot(opts?: { mainMenu?: boolean; detached?: boolean; disconnected?: boolean; notContained?: boolean; lang?: string; browserLang?: string; theme?: string; blockedStorage?: boolean }) {
@@ -1043,7 +1080,15 @@ function verifyBootBarrier(): void {
         optErr.fire('error', 'https://www.legendmod.ml/LMexpress/engine/' + optEng + '?v=3.7091', false);
     }
     optErr.fire('error', 'https://www.legendmod.ml/LMexpress/modules/voice/voice-room.js?v=3.7091', false);
+    for (const opt of OPTIONAL_EXTRA_MODULES) optErr.fire('error', 'https://www.legendmod.ml/LMexpress/modules/' + opt + '?v=3.7091', false);
+    /* the static optional tags as play.html writes them (data-optional read from the page) */
+    for (const file of OPTIONAL_STATIC_SCRIPTS) {
+        const tagText = staticTag(file);
+        optErr.fire('error', /\ssrc="([^"]+)"/.exec(tagText)![1]!, false, /\sdata-optional[\s>]/.test(tagText));
+    }
     optErr.tickTimeout();
+    assert.equal(optErr.pctx._lmBootStatus!.failed, 0, 'an optional outage counts no required failure');
+    assert(!('requiredFailed' in optErr.pctx.LM.boot), 'an optional outage sets no requiredFailed');
     assert.equal(optErr.bootEl.style['opacity'], '0', 'optional outage does not block boot hide when main-menu exists');
     const lookalikeErr = runPlayBoot({ mainMenu: true });
     lookalikeErr.fire('error', 'https://www.legendmod.ml/LMexpress/engine/fake/skinresolver.js?v=3.7091', false);

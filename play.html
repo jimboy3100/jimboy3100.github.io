@@ -242,7 +242,7 @@ var _lmBootMessages = {
                 return false;
             if (/\/LMexpress\/engine\/(?:skinregistry|skinresolver|quadtree|wasm_quadtree|mergetimer)\.js$/i.test(p))
                 return false;
-            if (/\/LMexpress\/modules\/(?:dyinglight\/dyinglight|ui\/(?:promo|effects)|voice\/voice-room)\.js$/i.test(p))
+            if (/\/LMexpress\/modules\/(?:dyinglight\/dyinglight|ui\/(?:promo|effects|leaderboard-skins|skin-changer|button-hover|copy-tools)|voice\/voice-room|i18n\/chat-translation|server\/agar-versions|shop\/shop-loader)\.js$/i.test(p))
                 return false;
             return true;
         }
@@ -883,7 +883,9 @@ var _lmBootMessages = {
     <script src="https://www.legendmod.ml/LMexpress/vendor/rangeslider.min.js?v=3.7093"></script>
     <script src="https://www.legendmod.ml/LMexpress/vendor/perfect-scrollbar.jquery.min.js?v=3.7093"></script>
     <script src="https://www.legendmod.ml/LMexpress/utils/key-event.js?v=3.7093"></script>
-    <script src="https://www.legendmod.ml/LMexpress/utils/foggy.js?v=3.7093"></script>
+    <!-- data-optional (LM-R01): a failed download of foggy.js (the old Stream mode blur, mini-scripts.js checks
+         $.fn.foggy) does not fail the boot -->
+    <script src="https://www.legendmod.ml/LMexpress/utils/foggy.js?v=3.7093" data-optional></script>
     <!-- Texts in the language chosen in Legend Mod (built from developers/i18n/src): lm-i18n.js writes the
          chosen language's file right after itself; English (lm-en.js) is the fallback for missing texts.
          These two stay parser-blocking on purpose (not async / defer): the scripts after them read the texts
@@ -993,7 +995,8 @@ var _lmBootMessages = {
     <script src="https://cdn.jsdelivr.net/npm/@twemoji/api@17.0.3/dist/twemoji.min.js"
         integrity="sha384-Y5xukbGJwykbHHkTbLJykYLcBPFxrwipTbEh0puxhkz9CZ90raTPGe2Ks4vCxsYU"
         crossorigin="anonymous" async></script>
-    <script src="https://www.legendmod.ml/LMexpress/vendor/DisMojiPicker.js?v=3.7093"></script>
+    <!-- data-optional (LM-R01): the chat emoji picker; app-menu-build.js checks $.fn.disMojiPicker -->
+    <script src="https://www.legendmod.ml/LMexpress/vendor/DisMojiPicker.js?v=3.7093" data-optional></script>
     <script src="https://www.legendmod.ml/LMexpress/vendor/context-menu.min.js?v=3.7093"></script>
     <script type="application/ld+json">
     {
@@ -1430,10 +1433,14 @@ var _lmBootMessages = {
     <script src="https://www.legendmod.ml/LMexpress/engine/mergetimer.js?v=3.7093" charset="utf-8"></script>
     <script src="https://www.legendmod.ml/LMexpress/engine/anti.js?v=3.7093" charset="utf-8"></script>
     <script src="https://www.legendmod.ml/LMexpress/engine/ogario.v4.static.js?v=3.7093" charset="utf-8"></script>
-    <script src="https://www.legendmod.ml/LMexpress/utils/ProLicenceUsersTableJS.js?v=3.7093"></script>
+    <!-- data-optional (LM-R01): the premium licence table (premium.js and shop.js check ProLicenceUsersTable),
+         speech to text (voice-chat.js: every caller checks LM.voice and its members) and the post-boot extras
+         (the opt-in legacy gamepad and the lazy twemoji parsing, nothing calls them): a failed download of one
+         does not fail the boot -->
+    <script src="https://www.legendmod.ml/LMexpress/utils/ProLicenceUsersTableJS.js?v=3.7093" data-optional></script>
     <script src="https://www.legendmod.ml/LMexpress/LMexpress.js?v=3.7093"></script>
-    <script src="https://www.legendmod.ml/LMexpress/modules/voice/voice-chat.js?v=3.7093"></script>
-    <script src="https://www.legendmod.ml/LMexpress/modules/boot/post-boot.js?v=3.7093"></script>
+    <script src="https://www.legendmod.ml/LMexpress/modules/voice/voice-chat.js?v=3.7093" data-optional></script>
+    <script src="https://www.legendmod.ml/LMexpress/modules/boot/post-boot.js?v=3.7093" data-optional></script>
 
     <!-- lm-startup-captcha-callback:start -->
 <script>

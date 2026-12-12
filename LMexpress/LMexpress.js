@@ -137,7 +137,18 @@
         'ui/effects.js': true,
         /* Legend Voice is optional (LM-R01): a failed download does not fail the boot. MODULES is
          * its one load path (play.html has no static tag for it); every caller checks LM.voice */
-        'voice/voice-room.js': true
+        'voice/voice-room.js': true,
+        /* LM-R01: extras no gameplay path waits for; every reader checks what it uses (init.js: findUserLang,
+         * startTranslating and LM.ui.bluebtns; hud-logs.js: LM.ui.fakeSkinReport; app-visual-controls.js: tcm2;
+         * proto-account.js and the shop: _lmAddAgarVersion, AgarVersionDestinations and agarversionDestinations;
+         * the shop buttons and the shop hub: BeforeSpecialDeals and BeforeLegendmodShop) */
+        'i18n/chat-translation.js': true,
+        'ui/leaderboard-skins.js': true,
+        'ui/skin-changer.js': true,
+        'ui/button-hover.js': true,
+        'ui/copy-tools.js': true,
+        'server/agar-versions.js': true,
+        'shop/shop-loader.js': true
     };
     /* lm-required-failure:begin */
     /* generated region: edit it only in engine/core/loader/feature-loaders.ts, then build.js --core */

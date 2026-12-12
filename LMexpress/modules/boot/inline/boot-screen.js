@@ -158,7 +158,7 @@
                 return false;
             if (/\/LMexpress\/engine\/(?:skinregistry|skinresolver|quadtree|wasm_quadtree|mergetimer)\.js$/i.test(p))
                 return false;
-            if (/\/LMexpress\/modules\/(?:dyinglight\/dyinglight|ui\/(?:promo|effects)|voice\/voice-room)\.js$/i.test(p))
+            if (/\/LMexpress\/modules\/(?:dyinglight\/dyinglight|ui\/(?:promo|effects|leaderboard-skins|skin-changer|button-hover|copy-tools)|voice\/voice-room|i18n\/chat-translation|server\/agar-versions|shop\/shop-loader)\.js$/i.test(p))
                 return false;
             return true;
         }
