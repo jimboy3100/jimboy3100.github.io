@@ -104,6 +104,17 @@ keys keep their established names; the catalogue records them, it moves nothing.
   copies before it removes invalid JSON; the other owners call it where they fall back (gamepad, Practice,
   Theme Workshop, Director, analytics, small tools, touch preferences and layouts, HUD layouts, notifications,
   personal bests, match history, badges).
+- HUD pictures and titles (#212, owner decision 2026-12-12): theme values `hudMinimapImage`, `hudLeaderboardImage`,
+  `hudTeamboardImage`, `hudScreenImage`, `hudLeaderboardTitle` and `hudTeamboardTitle` (`theme-presets.ts`), so
+  presets, the theme export and the Theme Workshop carry them. Each keeps its own older key (`LM_THEME_HUD_KEYS`:
+  `minimapbckimg`, `leadbimg`, `teambimg`, `canvasbimg`, `leadbtext`, `teambtext`), which older versions, the
+  legendSettings export and the HUD start read. `settings-theme.ts` owns both: at the load an own key that is
+  there wins and is folded into the theme (saved once; nothing else written); a theme save writes the own key
+  of a value this tab changed (a preset, an import, the Workshop, a field: `_lmHudKeep`); `setHudPictures`
+  (from `setTheme`) shows a changed theme value through `LM.theme.hudApply` (`hud-bg.ts`) without storing it, so
+  a Workshop preview writes nothing. A picture over 8192 characters or a title over 200 is not taken into the
+  theme: it stays in its own key, shown from there as before, and no theme save writes over it. A Workshop
+  theme without these values leaves the player's.
 - Import: an `LM_EXPORT_KEYS` entry's `need` names the fields without which its owner reads the value as empty;
   an import that lacks one is refused for that key alone, before anything is written.
   `check` is the owner's rule for the whole value (refused alone the same way), `lax` leaves a damaged stored

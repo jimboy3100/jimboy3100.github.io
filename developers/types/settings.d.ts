@@ -61,6 +61,14 @@ interface LmSettingsTheme extends LmThemeCssSlots {
     lmFlushThemeSave?: () => void;
     loadThemeSettings(): void;
     saveThemeSettings(): void;
+    /* #212 settings-theme.js: the HUD pictures and titles in the theme and their own keys */
+    _lmHudKept: Record<string, string> | null;
+    _lmHudUnread: Record<string, boolean> | null;
+    _lmHudShown: Record<string, string> | null;
+    _lmHudFold(): boolean;
+    _lmHudKeep(t: LmThemeByName): void;
+    _lmHudSet(key: string, val: string): void;
+    setHudPictures(): void;
     lmToggleBigMinimap(): void;
     restoreThemeSettings(): void;
     addCustomCSS(name: LmThemeCssName, css: string): void;

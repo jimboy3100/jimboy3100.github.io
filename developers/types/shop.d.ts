@@ -55,6 +55,8 @@ interface LmTheme {
     /* theme/hud-bg.js */
     hudBgImage?: (sel: string, url: string) => void;
     hudBgSaved?: (key: string) => string;
+    /* #212: a theme value put into its HUD field and shown, nothing stored (Settings.setHudPictures) */
+    hudApply?: (key: string, val: string) => void;
 }
 interface LmShopStoreHeaderOptions {
     theme?: LmModalTheme; title?: string; onBack?: () => void; backTitle?: string; backColor?: string;

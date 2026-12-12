@@ -81,9 +81,14 @@
     /* not part of a theme: a one-time flag, the marker LMexpress reads, the commander images */
     /** @param {string} k */
     function excluded(k) { return k === 'checkonetimeLc2' || k === 'lbTeammateColor' || /^commanderImage/.test(k); }
-    var URL_KEYS = { menuBg: 1, customBackground: 1, customCursor: 1 };
+    var URL_KEYS = { menuBg: 1, customBackground: 1, customCursor: 1, hudMinimapImage: 1, hudLeaderboardImage: 1, hudTeamboardImage: 1, hudScreenImage: 1 };
     /* kept as they are when a theme leaves them out (optional parts of a package) */
     var KEEP_KEYS = { customBackground: 1, customCursor: 1 };
+    /* #212: the HUD pictures and titles (theme values since 2026-12, LM_THEME_HUD_KEYS): a theme that has none
+     * (every older one) leaves the player's; a saved theme carries them only when they are set */
+    var HUD_KEYS = { hudMinimapImage: 1, hudLeaderboardImage: 1, hudTeamboardImage: 1, hudScreenImage: 1, hudLeaderboardTitle: 1, hudTeamboardTitle: 1 };
+    /* the titles: free text */
+    var TEXT_KEYS = { hudLeaderboardTitle: 1, hudTeamboardTitle: 1 };
     var SOUND_KEYS = ['messageSound', 'commandSound', 'virusSoundurl'];
     /** @type {Record<string, 'setMessageSound' | 'setCommandSound' | 'setvirusSound'>} the application method of each sound */
     var SOUND_SETTERS = { messageSound: 'setMessageSound', commandSound: 'setCommandSound', virusSoundurl: 'setvirusSound' };
@@ -140,6 +145,8 @@
             return t.length <= 60 ? t : undefined;
         if (own.call(URL_KEYS, k))
             return cleanUrl(t);
+        if (own.call(TEXT_KEYS, k))
+            return cleanText(t, 60);
         /* any other text setting is left out: only values of a known kind are accepted */
         return undefined;
     }
@@ -352,7 +359,7 @@
                 return;
             if (own.call(t, k))
                 out[k] = t[k];
-            else if (own.call(KEEP_KEYS, k)) {
+            else if (own.call(KEEP_KEYS, k) || own.call(HUD_KEYS, k)) {
                 if (has(current, k))
                     out[k] = twNeed(current)[k];
             }

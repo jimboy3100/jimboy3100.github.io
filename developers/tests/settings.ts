@@ -12,6 +12,7 @@ import childProcess = require('child_process');
 import hostHelpers = require('./lib/host-helpers');
 import jsscan = require('./lib/jsscan');
 import sourceAst = require('./lib/source-ast');
+import testHelpers = require('./lib/test-helpers');
 
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 const root = path.join(__dirname, '..', '..');
@@ -3253,7 +3254,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         window: { innerWidth: 1600, innerHeight: 900, localStorage: { setItem(k: string, v: string) { store[k] = v; } } },
         $: Object.assign(() => ({ css() { } }), { extend: Object.assign }), document: { getElementById: () => null }
     });
-    const BT = vm.runInContext('({\n' + mainAst.symbol('saveThemeSettings') + ',\n' + mainAst.symbol('lmToggleBigMinimap') + ',\n' +
+    const BT = vm.runInContext('({\n' + mainAst.symbol('saveThemeSettings') + ',\n' + mainAst.symbol('_lmHudKeep') + ',\n_lmHudKept: null,\n' + mainAst.symbol('lmToggleBigMinimap') + ',\n' +
         mainAst.symbol('Settings/setMiniMap') + ',\n' + mainAst.symbol('setMiniMapWidth') +
         ',\nsetMiniMapFont() { }, setGameFilter() { }, setMiniMapSectorsOpacity() { }, _lmThemeLoadPending: false })', bctx) as {
         saveThemeSettings(): void; lmToggleBigMinimap(): void; setMiniMap(): void; setMiniMapWidth(): void; _lmMiniBigOrig?: number;
@@ -5253,7 +5254,10 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
             mainAst.span('_lmRenderBackend', 'window._lmCore_render_backend_pref'),
             'var profiles = [], chatCommand = ' + J(CMD0) + ', hotkeys = {}, hotkeysCommand = ' + J(HK_CMDS) + ';\nfunction defineChatCommand() { }\nfunction $() { return { each: function () { } }; }'].forEach((code) => vm.runInContext(code, t));
         const app = vm.runInContext('({\n' + mainAst.span('loadSettings', 'exportSettings') + '\n})', t) as { loadSettings(): void; saveSettings(v: unknown, k: string): unknown };
-        const theme = vm.runInContext('({\n' + mainAst.symbol('loadThemeSettings') + ',\n' + mainAst.symbol('saveThemeSettings') + ',\n_lmThemeLoadPending: true })', t) as { loadThemeSettings(): void; saveThemeSettings(): void };
+        /* #212 the HUD pictures and titles in the theme: their fold and write-back run with the real lmUtil */
+        if (!t.lmUtil) t.lmUtil = testHelpers.realLmUtil(store);
+        const theme = vm.runInContext('({\n' + mainAst.symbol('loadThemeSettings') + ',\n' + mainAst.symbol('saveThemeSettings') + ',\n' + opt('_lmHudFold') + opt('_lmHudKeep') +
+            '_lmHudKept: null, _lmHudUnread: null, _lmHudShown: null,\n_lmThemeLoadPending: true })', t) as { loadThemeSettings(): void; saveThemeSettings(): void };
         const hk = vm.runInContext('({\n' + mainAst.symbol('loadHotkeys') + ',\n' + mainAst.symbol('_lmCommitBindings') + ',\n' + opt('_lmHotkeyRows') + opt('_lmHotkeyMerge') +
             mainAst.symbol('saveCommands') + ',\n' + mainAst.symbol('syncMessageKey') + ',\n' + mainAst.symbol('isMouseKey') + ',\n' + mainAst.symbol('loadDefaultHotkeys') +
             ',\nmigrateBrowserSpecificHotkeys() { }, addMissingDefaultHotkeys() { }, migrateMouseControls() { return 0; }, defaultMessageKey: "ENTER", defaultFreeSpectateKey: "Q", _lmHotkeysLoadPending: true })', t) as { loadHotkeys(): void; _lmCommitBindings(): boolean; saveCommands(): void };
@@ -5775,6 +5779,86 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const cases = { exported, roundTrip, oldKept, badRefused, lax };
     check('#212 portability: the Director watch list, the chosen special effect and the Practice bests are exported and imported (the run history stays on the device); an older export keeps the device\'s; an unusable value is refused for its key alone; a damaged stored one is left out and the export still works',
         Object.values(cases).every(Boolean), J({ cases, out, b: b.m, threw }));
+}
+
+/* #212 HUD pictures and titles in the theme (owner decision 2026-12-12): the real loadThemeSettings /
+ * saveThemeSettings / _lmHudFold / _lmHudKeep / _lmHudSet / setHudPictures over one storage. An older user's
+ * own keys (minimapbckimg, leadbimg, teambimg, canvasbimg, leadbtext, teambtext) are folded into the theme
+ * unchanged and saved there, the own keys stay; a preset (theme values set, then saved) shows them and
+ * writes the own keys for older versions; the export (defaultSettings) carries them; an older version's
+ * later change of an own key wins at the next load; a value the theme does not take stays in its own key
+ * and no theme save writes over it; a preview shows them without writing anything. */
+{
+    const mem = new Map<string, string>();
+    const store = { getItem: (k: string): string | null => (mem.has(k) ? mem.get(k)! : null), setItem: (k: string, v: string): void => { mem.set(k, String(v)); }, removeItem: (k: string): void => { mem.delete(k); } };
+    type Bag = Record<string, unknown>;
+    const shownCalls: string[] = [];
+    const tab = () => {
+        const t = { console: { warn() { }, log() { }, error() { } }, JSON, Math, Date, Object, Array, Number, String, isFinite, setTimeout() { return 0; }, clearTimeout() { } } as unknown as vm.Context & { defaultSettings: Bag };
+        Object.assign(t, hostHelpers.hostHelpers());
+        t.window = t; t.localStorage = store; t.ogario = {};
+        t.LM = { theme: { hudApply: (k: string, v: string) => { shownCalls.push(k + '=' + v); } } };
+        vm.createContext(t);
+        t.lmUtil = testHelpers.realLmUtil(store);
+        [mainAst.span('readLocalStorageJSON'), mainAst.span('themePresets', 'defaultSettings'), mainAst.span('defaultSettings', 'cimg2'),
+            mainAst.span('defaultmapsettings', 'profiles')].forEach((code) => vm.runInContext(code, t));
+        const St = vm.runInContext('({\n' + ['loadThemeSettings', 'saveThemeSettings', '_lmHudFold', '_lmHudKeep', '_lmHudSet', 'setHudPictures'].map((n) => mainAst.symbol(n)).join(',\n') +
+            ',\n_lmHudKept: null, _lmHudUnread: null, _lmHudShown: null, _lmThemeLoadPending: true })', t) as { loadThemeSettings(): void; saveThemeSettings(): void; _lmHudSet(k: string, v: string): void; setHudPictures(): void };
+        St.loadThemeSettings();
+        return { St, ds: t.defaultSettings };
+    };
+    const stored = (): Bag => JSON.parse(mem.get('ogarioThemeSettings') || '{}') as Bag;
+    const LEAD = 'https://i.imgur.com/lead.png', SCREEN = 'data:image/png;base64,iVBORw0KGgo=';
+    /* an older user: a theme without the new values and the own keys of an older version */
+    mem.set('ogarioThemeSettings', J({ mainColor: '#123456' }));
+    mem.set('leadbimg', LEAD); mem.set('leadbtext', 'My Clan'); mem.set('canvasbimg', SCREEN); mem.set('teambimg', 'null');
+    const ownBefore = J(['leadbimg', 'leadbtext', 'canvasbimg', 'teambimg', 'minimapbckimg'].map((k) => mem.get(k)));
+    const a = tab();
+    const st1 = stored();
+    const folded = a.ds.hudLeaderboardImage === LEAD && a.ds.hudLeaderboardTitle === 'My Clan' && a.ds.hudScreenImage === SCREEN && a.ds.hudTeamboardImage === '' && a.ds.hudMinimapImage === '' &&
+        st1.hudLeaderboardImage === LEAD && st1.hudLeaderboardTitle === 'My Clan' && st1.hudScreenImage === SCREEN && st1.mainColor === '#123456' &&
+        J(['leadbimg', 'leadbtext', 'canvasbimg', 'teambimg', 'minimapbckimg'].map((k) => mem.get(k))) === ownBefore;
+    /* a reload: the same values, nothing written */
+    const textBefore = mem.get('ogarioThemeSettings');
+    const a2 = tab();
+    const reloadSame = a2.ds.hudLeaderboardImage === LEAD && a2.ds.hudLeaderboardTitle === 'My Clan' && mem.get('ogarioThemeSettings') === textBefore;
+    /* a preview (theme values set and shown, never saved): shown, nothing written */
+    shownCalls.length = 0;
+    a2.ds.hudMinimapImage = 'https://i.imgur.com/preview.png';
+    a2.St.setHudPictures();
+    a2.ds.hudMinimapImage = '';
+    a2.St.setHudPictures();
+    const preview = J(shownCalls) === J(['minimapbckimg=https://i.imgur.com/preview.png', 'minimapbckimg=']) && !mem.has('minimapbckimg') && mem.get('ogarioThemeSettings') === textBefore;
+    /* a preset: its values set, shown and saved; the own keys follow (older versions read them) */
+    shownCalls.length = 0;
+    const TEAM = 'https://i.imgur.com/team.png';
+    a2.ds.hudTeamboardImage = TEAM; a2.ds.hudLeaderboardTitle = 'Preset';
+    a2.St.setHudPictures();
+    a2.St.saveThemeSettings();
+    const preset = J(shownCalls.sort()) === J(['leadbtext=Preset', 'teambimg=' + TEAM]) && mem.get('teambimg') === TEAM && mem.get('leadbtext') === 'Preset' &&
+        mem.get('leadbimg') === LEAD && mem.get('canvasbimg') === SCREEN && stored().hudTeamboardImage === TEAM && stored().hudLeaderboardTitle === 'Preset';
+    /* the export (the theme part is defaultSettings) carries them */
+    const exp = JSON.parse(J(a2.ds)) as Bag;
+    const exported = exp.hudTeamboardImage === TEAM && exp.hudLeaderboardImage === LEAD && exp.hudLeaderboardTitle === 'Preset' && exp.hudScreenImage === SCREEN;
+    /* an older version changes an own key later: it wins at the next load */
+    mem.set('leadbimg', 'https://i.imgur.com/newer.png');
+    const a3 = tab();
+    const olderWins = a3.ds.hudLeaderboardImage === 'https://i.imgur.com/newer.png' && stored().hudLeaderboardImage === 'https://i.imgur.com/newer.png';
+    /* a field edited (hud-bg.js wrote its own key, then _lmHudSet): the theme follows and is saved */
+    mem.set('teambtext', 'Typed');
+    a3.St._lmHudSet('teambtext', 'Typed');
+    const field = a3.ds.hudTeamboardTitle === 'Typed' && stored().hudTeamboardTitle === 'Typed' && mem.get('teambtext') === 'Typed';
+    /* a picture the theme does not take (a large data: picture): its own key keeps it through loads and saves */
+    const BIG = 'data:image/png;base64,' + 'A'.repeat(9000);
+    mem.set('canvasbimg', BIG);
+    const a4 = tab();
+    a4.ds.mainColor = '#654321';
+    a4.St.saveThemeSettings();
+    a4.St._lmHudSet('canvasbimg', BIG);
+    const big = a4.ds.hudScreenImage === '' && stored().hudScreenImage === '' && mem.get('canvasbimg') === BIG && tab().ds.hudScreenImage === '' && mem.get('canvasbimg') === BIG;
+    const cases = { folded, reloadSame, preview, preset, exported, olderWins, field, big };
+    check('#212 HUD pictures and titles in the theme: an older user\'s own keys are folded in unchanged (own keys kept), a reload writes nothing, a preview writes nothing, a preset shows them and writes the own keys, the export carries them, an older version\'s later change wins, a field edit follows, a picture the theme does not take stays in its own key',
+        Object.values(cases).every(Boolean), J({ cases, st1, shownCalls }));
 }
 
 /* #212 bounded raw backup (owner decision 2026-12-12): before an owner replaces a stored value it could not

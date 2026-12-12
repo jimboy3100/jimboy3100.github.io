@@ -70,7 +70,7 @@
       "owner": "LMexpress/modules/settings/settings-io.ts",
       "domain": "theme",
       "export": "legend",
-      "note": "HUD pictures and titles: kept as their own keys (#212: no migration into ogarioThemeSettings)"
+      "note": "HUD pictures and titles: also the theme value hudScreenImage of ogarioThemeSettings (#212 owner decision 2026-12-12, LM_THEME_HUD_KEYS): this key wins at the load when it holds another usable value and is written by a theme save of a changed value (settings-theme.ts); kept for older versions"
     },
     {
       "key": "checkonlyonce",
@@ -279,14 +279,14 @@
       "owner": "LMexpress/modules/settings/settings-io.ts",
       "domain": "theme",
       "export": "legend",
-      "note": "HUD pictures and titles: kept as their own keys (#212: no migration into ogarioThemeSettings)"
+      "note": "HUD pictures and titles: also the theme value hudLeaderboardImage of ogarioThemeSettings (#212 owner decision 2026-12-12, LM_THEME_HUD_KEYS): this key wins at the load when it holds another usable value and is written by a theme save of a changed value (settings-theme.ts); kept for older versions"
     },
     {
       "key": "leadbtext",
       "owner": "LMexpress/modules/settings/settings-io.ts",
       "domain": "theme",
       "export": "legend",
-      "note": "HUD pictures and titles: kept as their own keys (#212: no migration into ogarioThemeSettings)"
+      "note": "HUD pictures and titles: also the theme value hudLeaderboardTitle of ogarioThemeSettings (#212 owner decision 2026-12-12, LM_THEME_HUD_KEYS): this key wins at the load when it holds another usable value and is written by a theme save of a changed value (settings-theme.ts); kept for older versions"
     },
     {
       "key": "legendmod_discord",
@@ -1066,7 +1066,7 @@
       "owner": "LMexpress/modules/settings/settings-io.ts",
       "domain": "theme",
       "export": "legend",
-      "note": "HUD pictures and titles: kept as their own keys (#212: no migration into ogarioThemeSettings)"
+      "note": "HUD pictures and titles: also the theme value hudMinimapImage of ogarioThemeSettings (#212 owner decision 2026-12-12, LM_THEME_HUD_KEYS): this key wins at the load when it holds another usable value and is written by a theme save of a changed value (settings-theme.ts); kept for older versions"
     },
     {
       "key": "nebula-hotkeys",
@@ -1264,14 +1264,14 @@
       "owner": "LMexpress/modules/settings/settings-io.ts",
       "domain": "theme",
       "export": "legend",
-      "note": "HUD pictures and titles: kept as their own keys (#212: no migration into ogarioThemeSettings)"
+      "note": "HUD pictures and titles: also the theme value hudTeamboardImage of ogarioThemeSettings (#212 owner decision 2026-12-12, LM_THEME_HUD_KEYS): this key wins at the load when it holds another usable value and is written by a theme save of a changed value (settings-theme.ts); kept for older versions"
     },
     {
       "key": "teambtext",
       "owner": "LMexpress/modules/settings/settings-io.ts",
       "domain": "theme",
       "export": "legend",
-      "note": "HUD pictures and titles: kept as their own keys (#212: no migration into ogarioThemeSettings)"
+      "note": "HUD pictures and titles: also the theme value hudTeamboardTitle of ogarioThemeSettings (#212 owner decision 2026-12-12, LM_THEME_HUD_KEYS): this key wins at the load when it holds another usable value and is written by a theme save of a changed value (settings-theme.ts); kept for older versions"
     },
     {
       "key": "TIMEcalBtn",
@@ -1412,7 +1412,8 @@
     "LMexpress/modules/settings/cloud-settings.ts": "export keys by list",
     "LMexpress/modules/settings/settings-io.ts": "legendSettings registry, import transaction and sync allowlist",
     "LMexpress/modules/settings/settings-sync-frame.ts": "its SYNC_KEYS allowlist",
-    "LMexpress/modules/theme/hud-bg.ts": "HUD picture keys (minimapbckimg, leadbimg, teambimg, canvasbimg)",
+    "LMexpress/modules/theme/hud-bg.ts": "HUD picture and title keys (minimapbckimg, leadbimg, teambimg, canvasbimg, leadbtext, teambtext) by field",
+    "LMexpress/engine/core/settings/settings-theme.ts": "the own keys of the HUD pictures and titles (LM_THEME_HUD_KEYS of theme-presets.ts, #212)",
     "LMexpress/modules/themeworkshop.ts": "readText / writeText helpers (lmThemeWorkshop, ogarioThemeSettings, hudLayout)",
     "LMexpress/modules/userscripts/userscripts.ts": "Userscript families",
     "LMexpress/modules/utils/_namespace.ts": "the shared helpers lsGet / lsSet / lsRead / lsWritable / lsKeepBroken (its <key>.lmBroken copy)",

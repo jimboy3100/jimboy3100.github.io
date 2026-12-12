@@ -422,4 +422,10 @@ type LmThemeValues = {
     customMapLogo: string;
     customCursor: string;
     hudRoundedCorners: boolean;
+    hudMinimapImage: string;
+    hudLeaderboardImage: string;
+    hudTeamboardImage: string;
+    hudScreenImage: string;
+    hudLeaderboardTitle: string;
+    hudTeamboardTitle: string;
 };

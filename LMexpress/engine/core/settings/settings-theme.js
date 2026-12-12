@@ -20,6 +20,13 @@
         chatCSS: null,
         chatScaleCSS: null,
         cursorCSS: null,
+        /* #212 the HUD pictures and titles (LM_THEME_HUD_KEYS): per theme key, the value its own key holds as
+         * far as this tab knows (read or written: a save writes the own key only for another value), the own
+         * keys whose read was refused (written only once they read as not there, lmUtil.lsWritable) and the
+         * value the fields and the HUD show (setHudPictures applies only another one) */
+        _lmHudKept: null,
+        _lmHudUnread: null,
+        _lmHudShown: null,
         /* true until loadThemeSettings reads the stored theme: a save before that wrote the
          * default theme over it, so it is refused (saveThemeSettings throws, as when unreadable) */
         _lmThemeLoadPending: true,
@@ -75,6 +82,8 @@
                     }
                 }
             }
+            /* #212: the HUD pictures and titles, theme values now: an own key with another usable value wins */
+            var _lmHudFolded = this._lmHudFold();
             /* the Tools tab button Rounded / Square HUD (localStorage MAINBTBtn, "true" = rounded) became
              * Theme > HUD "Rounded corners": the choice comes along once (a square one too, rounded is the
              * default now), then the old key goes (saved first: a full storage keeps both as they were) */
@@ -102,6 +111,98 @@
                 }
                 catch (eOc2) { }
             }
+            /* the folded pictures and titles saved once into the stored theme (the own keys stay as they are) */
+            if (_lmHudFolded) {
+                try {
+                    this.saveThemeSettings();
+                }
+                catch (eHf) { }
+            }
+        },
+        /* #212: the own keys of the HUD pictures and titles read into the theme (defaultSettings): an own key
+         * that is there wins (an older version or an older import wrote it, or this version with the theme);
+         * a missing one or a refused read leaves the theme value.
+         * Writes nothing; true when a theme value changed. */
+        _lmHudFold() {
+            var ds = defaultSettings, kept = {}, unread = {}, folded = false;
+            for (var tk in LM_THEME_HUD_KEYS) {
+                var rd = window.lmUtil.lsRead(LM_THEME_HUD_KEYS[tk]);
+                if (!rd.ok)
+                    unread[tk] = true;
+                else if (rd.value !== null) {
+                    /* one the theme does not take (lmThemeValue): the theme value is empty and the own key
+                     * keeps it (shown from there as before, never written over by a theme save) */
+                    var fit = lmThemeValue(tk, rd.value === 'null' ? '' : rd.value), v = typeof fit === 'string' ? fit : '';
+                    if (ds[tk] !== v) {
+                        ds[tk] = v;
+                        folded = true;
+                    }
+                }
+                /* a missing own key holds nothing: a theme value that is not empty is written there at the next save */
+                kept[tk] = rd.ok && rd.value === null ? '' : String(ds[tk]);
+            }
+            this._lmHudKept = kept;
+            this._lmHudUnread = unread;
+            this._lmHudShown = Object.assign({}, kept);
+            for (tk in kept)
+                this._lmHudShown[tk] = String(ds[tk]);
+            return folded;
+        },
+        /* #212: after a theme save, the own key of each HUD picture or title this tab changed (t: the saved theme) */
+        _lmHudKeep(t) {
+            var kept = this._lmHudKept, unread = this._lmHudUnread || {};
+            if (!kept)
+                return;
+            for (var tk in LM_THEME_HUD_KEYS) {
+                var v = t[tk], key = LM_THEME_HUD_KEYS[tk];
+                if (typeof v !== 'string' || v === kept[tk])
+                    continue;
+                if (unread[tk]) {
+                    if (!window.lmUtil.lsWritable(key))
+                        continue;
+                    unread[tk] = false;
+                }
+                if (window.lmUtil.lsSet(key, v))
+                    kept[tk] = v;
+            }
+        },
+        /* #212: a HUD picture or title field changed (hud-bg.js; it wrote its own key): the theme value follows and
+         * the theme is saved. A value the theme does not take (too long, not a picture address) leaves the
+         * theme value empty: the own key keeps it, and no theme save writes over it. */
+        _lmHudSet(key, val) {
+            var kept = this._lmHudKept, shown = this._lmHudShown, ds = defaultSettings, tk = '';
+            if (!kept || !shown)
+                return;
+            for (var k in LM_THEME_HUD_KEYS)
+                if (LM_THEME_HUD_KEYS[k] === key)
+                    tk = k;
+            if (!tk)
+                return;
+            var fit = lmThemeValue(tk, val), v = typeof fit === 'string' ? fit : '';
+            shown[tk] = v;
+            if (window.lmUtil.lsGet(key) === val || typeof fit !== 'string')
+                kept[tk] = v;
+            if (ds[tk] === v)
+                return;
+            ds[tk] = v;
+            try {
+                this.saveThemeSettings();
+            }
+            catch (e) { }
+        },
+        /* #212: the fields and the HUD show the theme's pictures and titles (a preset, an import, the Theme
+         * Workshop, its preview): only one that differs from what they show; nothing is stored here */
+        setHudPictures() {
+            var shown = this._lmHudShown, ds = defaultSettings, th = window.LM && window.LM.theme;
+            if (!shown || !th || typeof th.hudApply !== 'function')
+                return;
+            for (var tk in LM_THEME_HUD_KEYS) {
+                var v = ds[tk];
+                if (typeof v !== 'string' || v === shown[tk])
+                    continue;
+                shown[tk] = v;
+                th.hudApply(LM_THEME_HUD_KEYS[tk], v);
+            }
         },
         saveThemeSettings() {
             if (this._lmThemeReadBlocked || this._lmThemeLoadPending)
@@ -122,6 +223,8 @@
             }
             else
                 window.localStorage.setItem('ogarioThemeSettings', JSON.stringify(_lmTs));
+            /* #212: the own keys of the HUD pictures and titles this tab changed (older versions read them) */
+            this._lmHudKeep(_lmTs);
             var _histMod = window.LM && window.LM.settings;
             if (_histMod && typeof _histMod.recordHistory === 'function')
                 _histMod.recordHistory('ogarioThemeSettings', _lmTs, true);
@@ -215,6 +318,7 @@
             this.setChat();
             this.setMiniMap();
             this.setIndicatorColor();
+            this.setHudPictures();
         },
         init() {
             this.loadThemeSettings();

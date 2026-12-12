@@ -928,7 +928,16 @@ var defaultSettings = {
     customMapLogo: '',
     customCursor: 'https://www.legendmod.ml/LMexpress/assets/cursors/cursor_02.cur',
     /* Theme > HUD: rounded menu and HUD corners (was the Tools tab button Rounded / Square HUD) */
-    hudRoundedCorners: true
+    hudRoundedCorners: true,
+    /* #212 (owner decision 2026-12-12): the Theme > Minimap / HUD / Images pictures and the leaderboard and
+     * team list titles, part of the theme (presets, the theme export, the Theme Workshop) since 2026-12;
+     * each keeps its own older key too (LM_THEME_HUD_KEYS) */
+    hudMinimapImage: '',
+    hudLeaderboardImage: '',
+    hudTeamboardImage: '',
+    hudScreenImage: '',
+    hudLeaderboardTitle: '',
+    hudTeamboardTitle: ''
 };
 /* The shipped theme defaults, frozen before the stored theme is loaded: the schema for
  * stored and imported theme values (see LM_SETTINGS_DEFAULTS for the gameplay ones). A key it no
@@ -937,6 +946,16 @@ var defaultSettings = {
  * save drops it. Retired: foodGlowSize (Food glow, #211 TH-R02, owner decision 2026-12-12: any
  * glow kept the food on the Canvas2D path, 2-4x slower; food is always drawn without a shadow). */
 var LM_THEME_DEFAULTS = Object.freeze(Object.assign({}, defaultSettings));
+/* #212: the HUD pictures and titles of the theme and the key each had before (and keeps: older versions, the
+ * legendSettings export, lmHudBg and the boot fields read it). settings-theme.js owns both: the own key, when
+ * it holds another usable value, wins at the load (an older version or an import of the old format wrote
+ * it) and is folded into the theme; a theme save writes the own key of a value this tab changed (a preset,
+ * an import, the Theme Workshop, a field). A value the theme does not take (see lmThemeValue) stays in the
+ * own key only and is never written over by the theme. */
+var LM_THEME_HUD_KEYS = Object.freeze({
+    hudMinimapImage: 'minimapbckimg', hudLeaderboardImage: 'leadbimg', hudTeamboardImage: 'teambimg',
+    hudScreenImage: 'canvasbimg', hudLeaderboardTitle: 'leadbtext', hudTeamboardTitle: 'teambtext'
+});
 /* A colour value as the colour boxes store it (#hex, rgb()/rgba() or a colour name): colours end
  * up in CSS and in inline style attributes of HTML strings (shop, chat, extended UI). */
 var LM_THEME_COLOR = /^(#[0-9a-f]{3,8}|rgba?\([0-9.,%\s]+\)|[a-z]+)$/i;
@@ -1102,7 +1121,14 @@ function lmThemeValue(key, value) {
          * imported "colour" of any length of letters or digits was kept, saved and put into the CSS */
         if (rule && rule.color)
             return s.length <= 60 && LM_THEME_COLOR.test(s) ? s : undefined;
-        if (/^(?:menuBg|customBackground|customMapLogo|customCursor|commanderImage.*)$/.test(key) && s && _lmCssUrl(s) === 'none')
+        if (/^(?:menuBg|customBackground|customMapLogo|customCursor|commanderImage.*|hud(?:Minimap|Leaderboard|Teamboard|Screen)Image)$/.test(key) && s && _lmCssUrl(s) === 'none')
+            return undefined;
+        /* #212: a HUD picture of more than 8192 characters (a large data: picture) or a title of more than 200
+         * is not taken into the theme (it is saved, synced and kept in the history with every change): it
+         * stays in its own key only (LM_THEME_HUD_KEYS), which shows it as before */
+        if (/^hud(?:Minimap|Leaderboard|Teamboard|Screen)Image$/.test(key) && s.length > 8192)
+            return undefined;
+        if (/^hud(?:Leaderboard|Teamboard)Title$/.test(key) && s.length > 200)
             return undefined;
         return s;
     }
