@@ -125,25 +125,42 @@
         });
     }
 
+    /* A shop.js request that has neither loaded nor failed after this long counts as failed (LM-R01: every
+     * request settles), the same limit as the feature loader's L.load; shopGen names the current request */
+    var SHOP_LOAD_TIMEOUT_MS = 20000;
+    var shopGen = 0;
+
     /**
      * Load the legacy shop.js (non-deals shop). Replaces the script tag each time: shop.js builds the
      * shop when it runs, so every click runs it again (not the once-only feature loader).
      */
     function BeforeLegendmodShop() {
         /* #209 review R2: one request at a time (a second click while shop.js loads asks for nothing more); a
-         * failed download is told and the next click tries again */
+         * failed or timed-out download is told and the next click tries again */
         var old = document.getElementById('lm-shop-script');
         if (old && old.getAttribute('data-lm-loading') === '1') return;
         if (old) old.remove();
+        var gen = ++shopGen;
         var script = document.createElement('script');
-        script.id = 'lm-shop-script';
-        script.type = 'text/javascript';
-        script.setAttribute('data-lm-loading', '1');
-        script.onload = function () { script.removeAttribute('data-lm-loading'); };
-        script.onerror = function () {
+        var timer: number | undefined;
+        /* the first of load, error and timeout of the current request ends it; a superseded or ended
+         * request changes nothing (its tag is no longer the one a click looks at) */
+        var settle = function (failed: boolean): void {
+            if (gen !== shopGen || script.getAttribute('data-lm-loading') !== '1') return;
+            if (timer !== undefined) window.clearTimeout(timer);
+            timer = undefined;
+            script.onload = script.onerror = null;
+            script.removeAttribute('data-lm-loading');
+            if (!failed) return;
             script.remove();
             if (window.toastr) toastr.error(_lmxT('lmx.ex.shopLoadFailed'));
         };
+        script.id = 'lm-shop-script';
+        script.type = 'text/javascript';
+        script.setAttribute('data-lm-loading', '1');
+        script.onload = function () { settle(false); };
+        script.onerror = function () { settle(true); };
+        timer = window.setTimeout(function () { timer = undefined; settle(true); }, SHOP_LOAD_TIMEOUT_MS);
         script.src = 'https://www.legendmod.ml/LMexpress/shop/shop.js?v=' + (window.OgVer || '');
         /* added by the DOM, not jQuery: jQuery's append() inserts a script element disabled and fetches its
          * src itself (_evalUrl), so the browser never loads the element and its load / error handlers never

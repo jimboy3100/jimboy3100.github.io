@@ -5323,8 +5323,12 @@ async function runRest(): Promise<void> {
         interface ShopTag { id: string; type: string; src: string; attrs: Record<string, string>; onload: (() => void) | null; onerror: (() => void) | null; parentNode: unknown; setAttribute(k: string, v: string): void; getAttribute(k: string): string | null; removeAttribute(k: string): void; remove(): void }
         const added: ShopTag[] = [], jqAppended: unknown[] = [], toasts: string[] = [];
         const body = { appendChild(el: ShopTag) { el.parentNode = body; added.push(el); return el; } };
+        /* timers run by hand: timers[i] is the i-th setTimeout, live until it fires or is cleared */
+        const timers: Array<{ fn: () => void; ms: number; live: boolean }> = [];
         const bctx: Record<string, unknown> = {
             console, Promise, LM: {}, _lmxT: (k: string) => k, OgVer: 3.5,
+            setTimeout: (fn: () => void, ms: number) => timers.push({ fn, ms, live: true }),
+            clearTimeout: (id: number) => { const t = timers[id - 1]; if (t) t.live = false; },
             toastr: { error: (m: string) => { toasts.push(m); } },
             $: () => ({ append: (x: unknown) => { jqAppended.push(x); } }),
             document: {
@@ -5362,6 +5366,37 @@ async function runRest(): Promise<void> {
         r['againAfterError'] = added.length === 3;
         check('Shop button: shop.js is added by the DOM (jQuery append fetched it itself, so its load never cleared the loading mark and the shop opened once); one request at a time, again after a load, a failure told and asked again on the next click',
             Object.values(r).every(Boolean), r);
+
+        /* LM-R01: a stalled shop.js request ends after 20 s (the feature loader's limit): it is told, its tag
+         * goes and the next click asks again; a late load or error of the stalled tag changes nothing */
+        const fire = (i: number): void => { const x = timers[i]; if (x && x.live) { x.live = false; x.fn(); } };
+        const t: Record<string, boolean> = {
+            oneTimerEach: timers.length === 3 && timers.every((x) => x.ms === 20000),
+            settledClearTimer: !timers[0]!.live && !timers[1]!.live
+        };
+        fire(2); /* the third request stalls */
+        const stalled = added[2]!;
+        t['timeoutTold'] = J(toasts) === J(['lmx.ex.shopLoadFailed', 'lmx.ex.shopLoadFailed']) && !stalled.parentNode &&
+            stalled.getAttribute('data-lm-loading') === null && stalled.onload === null && stalled.onerror === null;
+        open(); /* timed out: the next click asks again */
+        t['againAfterTimeout'] = added.length === 4 && added[3]!.getAttribute('data-lm-loading') === '1';
+        added[3]!.onload?.();
+        t['loadClearsTimer'] = !timers[3]!.live && added[3]!.getAttribute('data-lm-loading') === null;
+        timers[3]!.fn(); /* an ended request's timer, had it run anyway: nothing */
+        t['endedTimerNoop'] = toasts.length === 2 && !!added[3]!.parentNode;
+        /* a loading tag taken out of the page by something else: the next click starts a new request, and the
+         * orphan's late error or timer (an older generation) neither tells a failure nor touches the new one */
+        open();
+        const orphan = added[4]!, orphanErr = orphan.onerror, orphanTimer = timers[4]!;
+        orphan.remove();
+        open();
+        orphanErr?.();
+        orphanTimer.fn();
+        t['supersededIgnored'] = added.length === 6 && toasts.length === 2 && added[5]!.getAttribute('data-lm-loading') === '1' && !!added[5]!.parentNode;
+        fire(5);
+        t['currentStillTimesOut'] = toasts.length === 3 && !added[5]!.parentNode;
+        check('Shop button (LM-R01): each shop.js request has a 20 s limit; a stall is told, its tag removed and the next click asks again; an ended or superseded request\'s late error or timer changes nothing',
+            Object.values(t).every(Boolean), t);
     }
 
     console.log(fail ? fail + ' FAILED' : 'all shop entry & validation checks passed');
