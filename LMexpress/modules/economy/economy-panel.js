@@ -83,7 +83,8 @@
                 clear: 'both',
                 margin: '10px 0',
                 padding: '10px',
-                borderRadius: '7px',
+                /* #200: Rounded / Square HUD (--lm-radius) as the other panels */
+                borderRadius: 'var(--lm-radius,6px)',
                 border: '1px solid rgba(255,255,255,0.12)'
             });
             /*

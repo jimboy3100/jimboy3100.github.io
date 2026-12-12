@@ -265,21 +265,22 @@
                 ' onmouseover="this.style.color=\'' + mc + '\';this.style.background=\'rgba(255,255,255,0.1)\'"' +
                 ' onmouseout="this.style.color=\'' + tc2 + '\';this.style.background=\'rgba(255,255,255,0.05)\'"' +
                 '>✕</div>' +
+                /* #200: the copy, share and picture buttons are Font Awesome 4.7 icons (the bundled set), not emoji */
                 '<div id="lm-go-copy" data-i18n-title="copyStats" title="' + _lmTH('copyStats', '') + '" style="' +
                 'position:absolute;top:8px;left:12px;cursor:pointer;' +
                 'font-size:13px;color:' + tc2 + ';line-height:1;' +
                 'width:24px;height:24px;display:flex;align-items:center;justify-content:center;' +
-                'border-radius:var(--lm-radius-s,4px);background:rgba(255,255,255,0.05);">📋</div>' +
+                'border-radius:var(--lm-radius-s,4px);background:rgba(255,255,255,0.05);"><i class="fa fa-clipboard" aria-hidden="true"></i></div>' +
                 '<div id="lm-go-share" data-i18n-title="shareStats" title="' + _lmTH('shareStats', '') + '" style="' +
                 'position:absolute;top:8px;left:40px;cursor:pointer;' +
                 'font-size:13px;color:' + tc2 + ';line-height:1;' +
                 'width:24px;height:24px;display:flex;align-items:center;justify-content:center;' +
-                'border-radius:var(--lm-radius-s,4px);background:rgba(255,255,255,0.05);">\ud83d\udd17</div>' + // i18n-ok: an icon
+                'border-radius:var(--lm-radius-s,4px);background:rgba(255,255,255,0.05);"><i class="fa fa-link" aria-hidden="true"></i></div>' +
                 '<div id="lm-go-dlcard" data-i18n-title="game2.downloadCard" title="' + _lmTH('game2.downloadCard', '') + '" style="' +
                 'position:absolute;top:8px;left:68px;cursor:pointer;' +
                 'font-size:13px;color:' + tc2 + ';line-height:1;' +
                 'width:24px;height:24px;display:flex;align-items:center;justify-content:center;' +
-                'border-radius:var(--lm-radius-s,4px);background:rgba(255,255,255,0.05);">📸</div>' +
+                'border-radius:var(--lm-radius-s,4px);background:rgba(255,255,255,0.05);"><i class="fa fa-camera" aria-hidden="true"></i></div>' +
                 '<div style="font-size:18px;font-weight:700;color:' + mc + ';letter-spacing:1px;text-transform:uppercase;">' +
                 '☠️ ' + '<span data-i18n="gameOver">' + _lmTH('gameOver', '') + '</span></div>' +
                 '</div>' +
@@ -692,7 +693,7 @@
                 ctx.closePath();
             }
 
-            /* Download card button (📸 icon in header) */
+            /* Download card button (camera icon in header) */
             /** @type {LmShareBtn | null} */
             var dlCardBtn: LmShareBtn | null = document.getElementById('lm-go-dlcard');
             if (dlCardBtn) dlCardBtn.addEventListener('click', function (e) {

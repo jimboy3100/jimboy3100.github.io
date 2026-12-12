@@ -3840,6 +3840,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         const n = {
             id: '', className: '', type: '', textContent: '', title: '', style: {}, parentNode: null, children: [],
             addEventListener() { },
+            setAttribute() { },
             appendChild(c) { this.children.push(c); return c; },
             remove() { if (backdropNode === this)
                 backdropNode = null; this.parentNode = null; }
@@ -4200,7 +4201,8 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         'LMexpress/modules/admin/ban-system.ts': 'background:var(--lm-w-bg,transparent)',
         'LMexpress/modules/shop/shop-modal.ts': "background: var(--lm-w-bg, ' + t.pc + ') !important",
         'LMexpress/modules/shop/shop-payment.ts': "'background:var(--lm-w-bg,' + t.pc + ');'",
-        'LMexpress/modules/ui/promo.ts': '.modal-content{background:var(--lm-w-bg,var(--lm-pc,#00243e))'
+        'LMexpress/modules/ui/promo.ts': '.modal-content{background:var(--lm-w-bg,var(--lm-pc,#00243e))',
+        'LMexpress/modules/settings/settings-ui.ts': "'#lm-history-box{width:min(620px,96vw);max-height:82vh;display:flex;flex-direction:column;background:var(--lm-w-bg,var(--lm-pc,#00243e));"
     };
     const ownBad = Object.keys(own).filter(p => {
         const s = fs.readFileSync(path.join(root, p), 'utf8');
@@ -4212,7 +4214,16 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         const s = fs.readFileSync(path.join(root, p), 'utf8').replace(/var\(--lm-w-head,\s*linear-gradient\((?:[^()]|\([^()]*\))*\)\)/g, '');
         return /linear-gradient\(180deg,\s*(?:' \+ (?:t\.)?pc2 \+ '|var\(--lm-pc2,#002f52\)) 0%,\s*(?:' \+ (?:t\.)?pc \+ '|var\(--lm-pc,#00243e\)) 100%\)/.test(s);
     });
-    check('#200 the windows #198 left out follow the main menu theme (room, game over, ban notice, skins shop, payment warning, promo) and title bars use --lm-w-head', !ownBad.length && !headBad.length, J({ ownBad, headBad }));
+    /* the Settings History window had fixed GitHub-like colours; the game over card's buttons were emoji */
+    const hist = fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-ui.ts'), 'utf8');
+    const go = fs.readFileSync(path.join(root, 'LMexpress/engine/core/ui/match-results.ts'), 'utf8');
+    const fixedLook = {
+        history: !/#161b22|#79c0ff|--lm-bg-panel|--lm-text\b/.test(hist) && hist.indexOf("closeBtn.className = 'lm-hist-x';") >= 0,
+        /* compact Settings / Themes rows with a mouse only; touch screens keep the larger rows */
+        compact: /@media \(hover:hover\) and \(pointer:fine\)\{\r?\n#og-options label\{padding:4px 12px\}/.test(fs.readFileSync(path.join(root, 'LMexpress/css/ogario.v3.css'), 'utf8')),
+        gameOverIcons: ['fa-clipboard', 'fa-link', 'fa-camera'].every(c => go.indexOf('<i class="fa ' + c + '" aria-hidden="true"></i>') >= 0) && !/>(?:📋|📸|\\ud83d\\udd17)<\/div>/.test(go)
+    };
+    check('#200 the windows #198 left out follow the main menu theme (room, game over, ban notice, skins shop, payment warning, promo, Settings History) and title bars use --lm-w-head; game over buttons are Font Awesome icons', !ownBad.length && !headBad.length && Object.values(fixedLook).every(Boolean), J({ ownBad, headBad, fixedLook }));
     /* UI198-R01: the settings search filters each direct child of the section by its own text; the textless share-code
      * box is in the same child as its Export / Share / Import buttons, so a search for them never hides the box alone */
     const voidTag = /^(input|br|img|hr|meta|link)$/;

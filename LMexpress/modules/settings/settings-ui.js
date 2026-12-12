@@ -322,25 +322,32 @@
             return;
         var st = document.createElement('style');
         st.id = 'lm-history-style';
+        /* #200: the window has the main menu panel's look and the shared window chrome (ui-kit.js --lm-w-*: the
+         * menu picture over the panel colour, title bar, separators, buttons, accent; --lm-radius: Rounded / Square
+         * HUD). It had fixed dark grey and blue colours of its own. */
+        if (typeof window.lmUiKit === 'function')
+            window.lmUiKit();
         st.textContent =
             '#lm-history-backdrop{position:fixed;inset:0;z-index:10050;background:rgba(0,0,0,.68);display:flex;align-items:center;justify-content:center;padding:16px}' +
-                '#lm-history-box{width:min(620px,96vw);max-height:82vh;display:flex;flex-direction:column;background:var(--lm-bg-panel,#161b22);color:var(--lm-text,#e6edf3);border:1px solid rgba(255,255,255,.14);border-radius:8px;box-shadow:0 16px 48px rgba(0,0,0,.55);overflow:hidden}' +
-                '#lm-history-head{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid rgba(255,255,255,.1)}' +
-                '#lm-history-head h3{margin:0;font-size:15px;font-weight:600}' +
-                '#lm-history-list{flex:1;overflow:auto;padding:10px 14px;display:flex;flex-direction:column;gap:8px}' +
-                '.lm-hist-row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:9px 11px;border-radius:6px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)}' +
+                '#lm-history-box{width:min(620px,96vw);max-height:82vh;display:flex;flex-direction:column;background:var(--lm-w-bg,var(--lm-pc,#00243e));color:var(--lm-tc,#fff);font-size:var(--lm-w-fs,12px);border:1px solid var(--lm-pc2,#002f52);border-top:3px solid var(--lm-mc,#01d9cc);border-radius:var(--lm-radius,6px);box-shadow:0 8px 32px rgba(0,0,0,.5);overflow:hidden}' +
+                '#lm-history-head{display:flex;align-items:center;justify-content:space-between;padding:var(--lm-w-hpad,4px 6px 4px 12px);background:var(--lm-w-head,transparent);border-bottom:1px solid var(--lm-w-sep,rgba(255,255,255,.1))}' +
+                '#lm-history-head h3{margin:0;font-size:var(--lm-w-title,14px);font-weight:700;color:var(--lm-w-acc,var(--lm-mc,#01d9cc))}' +
+                '#lm-history-head .lm-hist-x{min-width:var(--lm-w-x,36px);min-height:28px;padding:0;border:0;border-radius:var(--lm-radius-s,4px);background:var(--lm-w-btn,rgba(255,255,255,.06));color:var(--lm-tc2,#8096a7);font-size:18px;line-height:1;cursor:pointer}' +
+                '#lm-history-head .lm-hist-x:hover{background:var(--lm-w-btn-h,rgba(255,255,255,.14));color:var(--lm-tc,#fff)}' +
+                '#lm-history-list{flex:1;overflow:auto;padding:var(--lm-w-pad,8px 12px);display:flex;flex-direction:column;gap:var(--lm-w-gap,6px)}' +
+                '.lm-hist-row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:6px 10px;border-radius:var(--lm-radius-s,4px);background:var(--lm-w-btn,rgba(255,255,255,.04));border:1px solid var(--lm-w-sep,rgba(255,255,255,.08))}' +
                 '.lm-hist-meta{font-size:11px;opacity:.75;display:flex;align-items:center;gap:6px;margin-bottom:4px}' +
-                '.lm-hist-bag{padding:1px 6px;border-radius:4px;background:rgba(88,166,255,.18);color:#79c0ff;font-weight:600;text-transform:uppercase;font-size:10px}' +
+                '.lm-hist-bag{padding:1px 6px;border-radius:var(--lm-radius-s,4px);background:var(--lm-w-btn-h,rgba(255,255,255,.14));color:var(--lm-w-acc,var(--lm-mc,#01d9cc));font-weight:700;text-transform:uppercase;font-size:10px}' +
                 '.lm-hist-diffs{font-size:12px;line-height:1.45;word-break:break-word}' +
                 '.lm-hist-key{opacity:.8}' +
                 '.lm-hist-sw{display:inline-block;width:11px;height:11px;margin-right:3px;border-radius:2px;border:1px solid rgba(255,255,255,.45);vertical-align:-1px}' +
-                '.lm-hist-more{background:none;border:0;padding:0;color:#79c0ff;cursor:pointer;font-size:11px}' +
-                '.lm-hist-preview{margin-top:7px;padding:7px 9px;border-radius:5px;background:rgba(255,193,7,.08);border:1px solid rgba(255,193,7,.35);font-size:12px}' +
+                '.lm-hist-more{background:none;border:0;padding:0;color:var(--lm-w-acc,var(--lm-mc,#01d9cc));cursor:pointer;font-size:11px}' +
+                '.lm-hist-preview{margin-top:7px;padding:7px 9px;border-radius:var(--lm-radius-s,4px);background:rgba(255,193,7,.08);border:1px solid rgba(255,193,7,.35);font-size:12px}' +
                 '.lm-hist-preview-head{font-weight:600;margin-bottom:4px}' +
                 '.lm-hist-plist{max-height:180px;overflow:auto;margin-bottom:6px}' +
                 '.lm-hist-pbtns{display:flex;gap:6px;justify-content:flex-end}' +
                 '.lm-hist-empty{padding:26px 12px;text-align:center;opacity:.7;font-size:13px}' +
-                '#lm-history-foot{display:flex;justify-content:flex-end;gap:8px;padding:10px 16px;border-top:1px solid rgba(255,255,255,.1)}';
+                '#lm-history-foot{display:flex;justify-content:flex-end;gap:var(--lm-w-gap,6px);padding:var(--lm-w-pad,8px 12px);border-top:1px solid var(--lm-w-sep,rgba(255,255,255,.1))}';
         document.head.appendChild(st);
     }
     var activeHistoryClose = null;
@@ -355,14 +362,18 @@
         backdrop.id = 'lm-history-backdrop';
         var box = document.createElement('div');
         box.id = 'lm-history-box';
+        box.className = 'lm-w';
         var head = document.createElement('div');
         head.id = 'lm-history-head';
         var title = document.createElement('h3');
         title.textContent = xT('lmx.ex.historyTitle');
         var closeBtn = document.createElement('button');
         closeBtn.type = 'button';
-        closeBtn.className = 'btn btn-xs btn-danger';
-        closeBtn.textContent = '×';
+        /* the close button of the other windows (a plain ✕ in the title bar) */
+        closeBtn.className = 'lm-hist-x';
+        closeBtn.textContent = '✕';
+        closeBtn.title = xT('core.close');
+        closeBtn.setAttribute('aria-label', closeBtn.title);
         head.appendChild(title);
         head.appendChild(closeBtn);
         var listEl = document.createElement('div');

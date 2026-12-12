@@ -120,8 +120,9 @@
                     '10px 0',
                 padding:
                     '10px',
+                /* #200: Rounded / Square HUD (--lm-radius) as the other panels */
                 borderRadius:
-                    '7px',
+                    'var(--lm-radius,6px)',
                 border:
                     '1px solid rgba(255,255,255,0.12)'
             });
