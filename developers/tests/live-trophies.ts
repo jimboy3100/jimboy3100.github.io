@@ -1719,10 +1719,12 @@ function sourceTests(): void {
         manifest.cadence === 'monthly' && JSON.stringify(manifest.days) === JSON.stringify(PUBLISHED.map(date => ({ date, revision: REVISION(date) }))), manifest.days);
     const daysDir = path.join(root, 'LMexpress/challenges/days');
     let dirs = 0;
-    const other: string[] = [], published: Record<string, string[]> = {};
+    const other: string[] = [], stray: string[] = [], published: Record<string, string[]> = {};
     for (const d of fs.readdirSync(daysDir)) {
         if (d === 'README.md') continue;
+        /* the monthly layout: only the 31 category folders 01-DD (the reserved folders of the other 334 dates were removed) */
         if (/^01-(0[1-9]|[12][0-9]|3[01])$/.test(d)) dirs++;
+        else stray.push(d);
         const files: string[] = [];
         const walk = (p: string): void => { for (const f of fs.readdirSync(p)) { const q = path.join(p, f); if (fs.statSync(q).isDirectory()) walk(q); else if (f !== '.gitkeep') files.push(path.relative(path.join(daysDir, d), q).replace(/\\/g, '/')); } };
         walk(path.join(daysDir, d));
@@ -1737,12 +1739,12 @@ function sourceTests(): void {
         files.filter(f => f.split('/')[0] === r).every(f => /^r[1-9]\/(day\.(ts|js)|description\.json|banner\/|README\.md$|tests\.js$)/.test(f));
     /* a revised category keeps its superseded revision (released URLs stay served, LIVE.md "Publication"): a
      * complete package below the manifest revision, never one above it */
-    check('S6 31 active monthly categories, each holding a complete package of its manifest revision (day, description, banner; a README and tests.js allowed) and only complete superseded revisions below it; no other file under days/ (.gitkeep aside)',
-        dirs === 31 && other.length === 0 && PUBLISHED.every(d => {
+    check('S6 31 active monthly categories, each holding a complete package of its manifest revision (day, description, banner; a README and tests.js allowed) and only complete superseded revisions below it; no folder under days/ but the 31 01-DD categories and no other file (.gitkeep aside)',
+        dirs === 31 && stray.length === 0 && other.length === 0 && PUBLISHED.every(d => {
             const files = published[d] || [], rev = REVISION(d);
             const revs = [...new Set(files.map(f => f.split('/')[0] as string))];
             return complete(files, 'r' + rev) && revs.every(r => /^r[1-9][0-9]*$/.test(r) && Number(r.slice(1)) <= rev && complete(files, r));
-        }), [other.slice(0, 5), published]);
+        }), [stray.slice(0, 5), other.slice(0, 5), published]);
 }
 
 /* ---- the collector's observation families (contract 1.3.0, sdk/adapters/legend-mod/README.md
