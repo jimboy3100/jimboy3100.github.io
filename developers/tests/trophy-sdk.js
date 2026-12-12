@@ -1169,6 +1169,28 @@ async function candidateTests() {
         }
     }
     check('K4c every published day (31) gives progress rows the runtime accepts in all five slots (ids, labels, units, row count)', rowBad.length === 0 && manifest.days.length === 31, rowBad);
+    /* the monthly cycle (#223, owner 2026-12-12): day N of every month plays category 01-N of the real manifest at its
+     * published revision (12-13 -> 01-13 from 2026-12-13 00:00 UTC; 11 and 12 at revision 2); 29-31 only where the
+     * month has them (02-29 a leap day; 02-30, 04-31 are no date); the UTC day changes exactly at midnight */
+    const S = new Function(read('LMexpress/challenges/core/sdk.js') + '\nreturn LMChallengeSDK;')();
+    const fileT = { readJson: async (p) => json(p), loadScript: async () => { throw new Error('no code'); } }, sig = new AbortController().signal;
+    const cycle = [];
+    for (const [date, want] of [['12-13', '01-13/r1'], ['12-12', '01-12/r2'], ['11-11', '01-11/r2'], ['01-31', '01-31/r1'], ['02-01', '01-01/r1'], ['02-28', '01-28/r1'], ['02-29', '01-29/r1'], ['03-31', '01-31/r1'], ['04-30', '01-30/r1'], ['12-31', '01-31/r1']]) {
+        const d = await S.readDay(fileT, date, sig);
+        if (!d || d.date + '/r' + d.revision !== want || d.monthly !== true)
+            cycle.push(date + ' -> ' + (d ? d.date + '/r' + d.revision : 'null'));
+    }
+    for (const date of ['02-30', '04-31', '06-31', '13-01']) {
+        try {
+            await S.readDay(fileT, date, sig);
+            cycle.push(date + ' accepted');
+        }
+        catch (e) { /* no such date */ }
+    }
+    const mid = Date.UTC(2026, 11, 13);
+    if (S.today(new Date(mid - 1)) !== '12-12' || S.today(new Date(mid)) !== '12-13' || S.today(new Date(Date.UTC(2027, 0, 1) - 1)) !== '12-31' || S.today(new Date(Date.UTC(2027, 0, 1))) !== '01-01')
+        cycle.push('utc midnight');
+    check('K4d the monthly cycle: day N of any month resolves category 01-N of the manifest at its revision (12-13 -> 01-13, 11 and 12 at r2, February, 29-31, year end); no category for a date a month lacks; the day changes at 00:00 UTC', cycle.length === 0, cycle);
     /* through the SDK runtime with an adapter that offers everything they need: frames they accept */
     for (let i = 0; i < 3; i++) {
         const day = days[i], ids = JAN[i];

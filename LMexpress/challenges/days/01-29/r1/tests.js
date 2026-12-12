@@ -64,10 +64,13 @@ async function run() {
     d = driver(); d.spawn(); d.play(60 * MIN + 1000); for (let i = 0; i < 50; i++) d.eat(1000); eq('long-distance predator', (d.m.checkpoint(), d.m.progress(3).every(o => o.done)), true);
     d = driver(); d.spawn(); d.play(59 * MIN); for (let i = 0; i < 50; i++) d.eat(1000); eq('59 minutes', d.m.progress(3).every(o => o.done), false);
     // Slot 4: 30 minutes in the Top 5 and 75,000 enemy mass.
-    d = driver(); d.spawn(); d.setRank(5); d.frame(); d.play(30 * MIN, { every: 0 }); for (let i = 0; i < 75; i++) d.eat(1000); eq('sustained excellence', d.m.progress(4).every(o => o.done), true);
+    d = driver(); d.spawn(); d.setRank(5); d.frame(); d.play(30 * MIN + 1000); for (let i = 0; i < 75; i++) d.eat(1000); eq('sustained excellence', d.m.progress(4).every(o => o.done), true);
+    // #223-R2: rank time counts only while active (an own eat within the previous 15 s), as active play does.
+    d = driver(); d.spawn(); d.setRank(1); d.frame(); d.play(40000, { every: 0 }); eq('rank 1 without eating: no rank time', [d.p().top5Ms, d.p().firstMs, d.p().activeMs].join(), '0,0,0');
+    d = driver(); d.spawn(); d.setRank(1); d.frame(); d.play(1000); d.play(60000, { every: 0 }); eq('rank time stops 15 s after the last eat', [d.p().top5Ms, d.p().firstMs].join(), '15000,15000');
     d = driver(); d.spawn(); d.setRank(6); d.frame(); d.play(30 * MIN, { every: 0 }); eq('rank 6 is not Top 5', d.p().top5Ms, 0);
     d = driver(); d.spawn(); d.setRank(2, { listed: 9 }); d.frame(); d.play(MIN, { every: 0 }); eq('nine listed rows', d.p().top5Ms, 0);
-    d = driver(); d.spawn(); d.setRank(2); d.frame(); d.play(MIN, { every: 0 }); d.setRank(3); d.play(MIN, { every: 0 }); eq('a rank change loses one interval', d.p().top5Ms, 2 * MIN - 1000);
+    d = driver(); d.spawn(); d.setRank(2); d.frame(); d.play(MIN); d.setRank(3); d.play(MIN); eq('a rank change loses one interval', d.p().top5Ms, 2 * MIN - 2000);
     // Slot 5: everything.
     d = driver(); d.spawn(); d.setRank(1); d.frame(); d.play(90 * MIN + 1000); for (let i = 0; i < 150; i++) d.eat(1000); for (let i = 0; i < 50; i++) d.eat(100);
     eq('marathon legend', d.m.progress(5).every(o => o.done), true); eq('first-place time capped at 15 minutes', d.p().firstMs, 15 * MIN);

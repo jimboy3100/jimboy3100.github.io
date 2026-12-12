@@ -696,11 +696,10 @@ async function collectorTests(): Promise<void> {
     p.game().spawn(p.conn);
     await until(() => sink.length > s0);
     p.intervals.forEach(f => f());
-    const hud = p.created[p.created.length - 1];
-    const hudText = hud ? String(hud['textContent']) : '';
-    const hudCss = String((hud && hud['style'] as Record<string, string> || {})['cssText']);
-    check('C15 the HUD repaints from the progress descriptors (one interval, taps pass through, beside the toast and chat column, which ends at 290 px)', p.intervals.length === 1 && /modules\.live\.title 06-15/.test(hudText) &&
-        /1★ Food eaten: 1 \/ 10/.test(hudText) && /4★ modules\.live\.slotOff/.test(hudText) && /pointer-events:none/.test(hudCss) && /left:calc\(min\(300px, 100vw - 160px\)\)/.test(hudCss), [hudText, hudCss]);
+    /* #223 (owner 2026-12-12): no trophy progress on the game screen; the counters are the profile's (daily.today) */
+    const cToday = await daily(p).today(), cs1 = cToday.live ? cToday.live.find(x => x.slot === 1) : undefined, cs4 = cToday.live ? cToday.live.find(x => x.slot === 4) : undefined;
+    check('C15 no game-screen HUD (one 500 ms tick, no element made): the profile\'s Today reads the evaluators\' counters (slot 1 food 1 / 10, slot 4 off)', p.intervals.length === 1 && !p.created.some(e => e['id'] === 'lm-live-trophies') &&
+        !!cs1 && cs1.progress[0]?.label === 'Food eaten' && cs1.progress[0]?.current === 1 && cs1.progress[0]?.target === 10 && !!cs4 && cs4.disabled !== '', [cToday, p.created.map(e => e['id'])]);
     /* UTC midnight: the life ends, tracking stops, nothing after it counts */
     s0 = at();
     p.setWall(Date.UTC(2027, 5, 16, 0, 0, 0, 5));
@@ -753,8 +752,9 @@ async function collectorTests(): Promise<void> {
         frames.every(f => Array.isArray(f['consumption']) && (f['world'] as { intervalMs?: number } | undefined)?.intervalMs !== undefined && f['eligible'] === true) &&
         gAwards.join() === 'local|2027|06-15|1' && !!gRecord && !!gRecord.group && gRecord.group.api === 3 && gRecord.group.checkpoint.data.food === 3, [g.loads, frames.length, gAwards, gRecord]);
     g.intervals.forEach(f => f());
-    const gHud = g.created[g.created.length - 1], gText = gHud ? String(gHud['textContent']) : '';
-    check('G3 the HUD shows the grouped day: slot 1 done, slot 2\'s objective (its unit ms as a time, never the raw milliseconds)', /modules\.live\.title 06-15/.test(gText) && /1★ ✓/.test(gText) && /2★ Time in the top 3: 0:00 \/ 0:01/.test(gText) && !/0 \/ 1000/.test(gText), gText);
+    const gToday = await daily(g).today(), g1 = gToday.live ? gToday.live.find(x => x.slot === 1) : undefined, g2 = gToday.live ? gToday.live.find(x => x.slot === 2) : undefined;
+    check('G3 the grouped day in the profile\'s Today (no game-screen HUD): slot 1 done, slot 2\'s objective in its unit (ms), tracking, no reason', !g.created.some(e => e['id'] === 'lm-live-trophies') &&
+        gToday.state === 'tracking' && gToday.reason === '' && !!g1 && g1.completed && g1.disabled === '' && !!g2 && g2.progress[0]?.label === 'Time in the top 3' && g2.progress[0]?.unit === 'ms' && g2.progress[0]?.target === 1000, gToday);
     await g.game().stop();
     check('G4 stopping detaches: no collector, nothing more is written', !g.hooks() && g.game().reason() === 'stop', g.game().reason());
     /* #223 B1: UTC midnight in a live game starts the next day's category in the same game (no respawn); the next day
@@ -875,9 +875,9 @@ async function collectorTests(): Promise<void> {
     if (cfDays) cfDays.set(cfKey, otherRecord);
     for (let i = 0; i < 3; i++) cf.packet(h => { h.eat(cf.conn, 71, cfa, 710 + i, { id: 710 + i, targetSize: 10, size: 10, isFood: true }); });
     await until(() => cf.toasts.some(t => /not\.otherTab/.test(t)) && !cf.hooks());
-    const cfRec = cfDays ? cfDays.get(cfKey) : undefined, cfHud = cf.created[cf.created.length - 1];
-    const cfShown = cfHud ? (cfHud['style'] as Record<string, string>)['display'] : '';
-    check('G9 a second writer without Web Locks: the seq conflict stops it, the player is told (as another tab), the collector is uninstalled and the HUD hidden, nothing is overwritten or awarded',
+    const cfRec = cfDays ? cfDays.get(cfKey) : undefined;
+    const cfShown = cf.created.some(e => e['id'] === 'lm-live-trophies') ? 'block' : '';
+    check('G9 a second writer without Web Locks: the seq conflict stops it, the player is told (as another tab), the collector is uninstalled, no game-screen HUD, nothing is overwritten or awarded',
         cf.toasts.some(t => /info:modules\.live\.not\.otherTab/.test(t)) && !cf.toasts.some(t => /success:/.test(t)) && !cf.hooks() && cf.game().reason() === 'otherTab' && cfShown !== 'block' &&
         !!cfRec && cfRec['other'] === true && cfRec['seq'] === 1 && (cf.idb.data.get('awards') || new Map()).size === 0, [cf.toasts, cf.game().reason(), cfShown, cfRec]);
     /* the next life activates again: tracking continues from the other writer's record (food 1 + 2) */
@@ -1034,12 +1034,12 @@ async function publishedTests(): Promise<void> {
         for (let i = 0; i < 3; i++) p.packet(h => { h.eat(p.conn, 91, a, 750 + i, { id: 750 + i, targetSize: 10, size: 10, isFood: true }); });
         await quiet();
         p.intervals.forEach(f => f());
-        const hud = p.created[p.created.length - 1], text = hud ? String(hud['textContent']) : '';
+        const loads0 = p.loads.join(), jt = await daily(p).today();
         const desc = JSON.parse(fs.readFileSync(path.join(root, 'LMexpress/challenges/days/' + category + '/' + rev + '/description.json'), 'utf8')) as { apiVersion: number };
-        check('J' + date + ' on ' + date + ' (UTC) the published day loads (SDK, adapter, its day.js; no API 2 runtime), negotiates with Legend Mod and tracks: the collector is on, the HUD shows its five slots',
-            desc.apiVersion === 3 && p.loads.join() === 'challengeSdk,trophyCore,trophyBrowser,trophyAdapter,trophyDay:' + category + '/' + rev && p.game().reason() === '' &&
-            !p.toasts.some(t => /not\./.test(t)) && new RegExp('modules\\.live\\.title ' + date).test(text) && [1, 2, 3, 4, 5].every(s => text.indexOf(s + '★ ') >= 0),
-            [p.loads, p.game().reason(), p.toasts, text]);
+        check('J' + date + ' on ' + date + ' (UTC) the published day loads (SDK, adapter, its day.js; no API 2 runtime), negotiates with Legend Mod and tracks: the collector is on, the profile\'s Today has its five slots (no game-screen HUD)',
+            desc.apiVersion === 3 && loads0 === 'challengeSdk,trophyCore,trophyBrowser,trophyAdapter,trophyDay:' + category + '/' + rev && p.game().reason() === '' &&
+            !p.toasts.some(t => /not\./.test(t)) && jt.date === date && jt.state === 'tracking' && !!jt.live && jt.live.length === 5 && !p.created.some(e => e['id'] === 'lm-live-trophies'),
+            [p.loads, p.game().reason(), p.toasts, jt]);
         await p.game().stop();
     }
     /* every UTC date has a published category now (the empty manifest is C1); a manifest that does not
@@ -1312,7 +1312,7 @@ const entryText = (done: number, trophies: number, month: number, yearTotal: num
     vars('modules.daily.entryToday', { done, trophies, max: 15 }) + '\n' + vars('modules.daily.entryTotals', { month, year: 2027, yearTotal, all });
 interface DailyPage { scope: string; awards: { id: string }[]; next: string | null }
 interface DailySummaryT { scope: string; all: { trophies: number; awards: number }; capped: boolean; badges: Record<string, { n: number; dates: string[] }>; todaySlots: number[] }
-interface DailyToday { live: { slot: number; progress: { current: number }[] }[] | null }
+interface DailyToday { date: string; state: string; reason: string; live: { slot: number; completed: boolean; disabled: string; progress: { label: string; current: number; target: number; unit?: string }[] }[] | null }
 interface DailyT { scope(): string; today(): Promise<DailyToday>; summary(): Promise<DailySummaryT>; history(before: string | null, limit: number): Promise<DailyPage>; badge(d: number, s: number, e: boolean): string }
 function profilePage(): Page {
     const p = page([], 'free');

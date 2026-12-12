@@ -3,7 +3,7 @@
   "revision": 1,
   "apiVersion": 3,
   "title": "The Marathon",
-  "introduction": "Earn up to 15 trophies in eligible live official Agar.io FFA on UTC day 29 of each month (and on February 29 in leap years) by staying in the game through the whole day. Everything adds up over the UTC day across lives, servers and sessions, so take breaks whenever you like. Active play is time alive while you keep eating: food, viruses, ejected mass or other players' cells, never your own units. Time stops counting 15 seconds after your last eat, so idle, background or away time does not count. Enemy cells count from 100 mass. Ranks are fresh leaderboard ranks with at least ten listed rows. No Practice, Replay, bots or autoplay. The original banner shows a cell's long trail winding across the arena from dawn to night.",
+  "introduction": "Earn up to 15 trophies in eligible live official Agar.io FFA on UTC day 29 of each month (and on February 29 in leap years) by staying in the game through the whole day. Everything adds up over the UTC day across lives, servers and sessions, so take breaks whenever you like. Active play is time alive while you keep eating: food, viruses, ejected mass or other players' cells, never your own units. Time stops counting 15 seconds after your last eat, so idle, background or away time does not count. Enemy cells count from 100 mass. Ranks are fresh leaderboard ranks with at least ten listed rows; time in the Top 5 and in first place counts like active play, only while you keep eating. No Practice, Replay, bots or autoplay. The original banner shows a cell's long trail winding across the arena from dawn to night.",
   "capabilities": [
     "combat.eats",
     "consumption.own",

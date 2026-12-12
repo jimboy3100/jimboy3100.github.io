@@ -23,7 +23,7 @@ This supersedes the Practice-only assumption of [README.md](README.md) for live 
 | --- | --- | --- |
 | `core/live-api.d.ts` | this API | the exact declarations a package is checked against (no engine types) |
 | `core/live.ts` | runtime | `LMLiveTrophies`: registration, evaluator runtime over the shared ledger |
-| `core/live-game.ts` | game adapter | Legend Mod only: the evidence collector (`window._lmLive`), eligibility, scope, its capability offers, where the HUD and notices appear |
+| `core/live-game.ts` | game adapter | Legend Mod only: the evidence collector (`window._lmLive`), eligibility, scope, its capability offers, the unlock notices (no progress on the game screen: the profile window shows it, owner 2026-12-12) |
 | `sdk/src/core/trophy-core.ts` | Daily Trophy SDK | engine-neutral calendar, ledger keys, totals, capability negotiation ([sdk/](sdk/README.md)) |
 | `sdk/src/platform/browser/trophy-browser.ts` | Daily Trophy SDK | browser services: IndexedDB ledger, Web Locks lease, clock, scheduler, notices and HUD models |
 | `sdk/adapters/legend-mod/legend-mod-adapter.ts` | game adapter | Legend Mod's offers (API 2 and API 3) and the translation of the collector's records into the SDK's canonical evidence ([README](sdk/adapters/legend-mod/README.md)) |
@@ -214,8 +214,8 @@ update (own cell incarnations, eat roles, Multibox units, P1 split sends; adapte
 records"). While no day is tracked, the world update and
 the leaderboard pay one property check each. While one is, the work per update is proportional to
 the own cells and the eat records (at most 256 staged per update), evaluation runs later in 4 ms
-slices from a queue of at most 1024 records (an overflow becomes one `gap`), the HUD repaints at
-most every 500 ms, and storage is asynchronous. Collector errors never reach the parser.
+slices from a queue of at most 1024 records (an overflow becomes one `gap`), an open Today view is told of a
+change at most every 500 ms (no game-screen HUD since 2026-12-12), and storage is asynchronous. Collector errors never reach the parser.
 
 ## Testing a package
 
@@ -244,8 +244,8 @@ LMLiveGame.stage(null)         // ends it (a reload ends it too)
 The page then tracks that package with the same collector, adapter, SDK and sources (the clan relay of
 `observe.clan-ffa` included) in place of today's published day. `manifest.json` is neither changed nor read for
 it, the ledger is the separate IndexedDB database `lmLiveTrophiesStaging` (the Profile and the production
-`lmLiveTrophies` are untouched), and an award shows no toast: it is no production trophy. The HUD shows the
-progress. A malformed date or revision is refused (`false`). Nothing exposes it in the menus.
+`lmLiveTrophies` are untouched), and an award shows no toast: it is no production trophy. Its progress is shown neither on the game screen nor in the
+profile. A malformed date or revision is refused (`false`). Nothing exposes it in the menus.
 
 ## Publication
 
