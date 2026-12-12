@@ -4213,6 +4213,94 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         return /linear-gradient\(180deg,\s*(?:' \+ (?:t\.)?pc2 \+ '|var\(--lm-pc2,#002f52\)) 0%,\s*(?:' \+ (?:t\.)?pc \+ '|var\(--lm-pc,#00243e\)) 100%\)/.test(s);
     });
     check('#200 the windows #198 left out follow the main menu theme (room, game over, ban notice, skins shop, payment warning, promo) and title bars use --lm-w-head', !ownBad.length && !headBad.length, J({ ownBad, headBad }));
+    /* UI198-R01: the settings search filters each direct child of the section by its own text; the textless share-code
+     * box is in the same child as its Export / Share / Import buttons, so a search for them never hides the box alone */
+    const voidTag = /^(input|br|img|hr|meta|link)$/;
+    const topChildren = [];
+    {
+        let depth = 0, start = -1;
+        const re = /<(\/?)([a-z0-9]+)[^>]*>/gi;
+        let m;
+        while ((m = re.exec(html))) {
+            const closing = m[1] === '/', tag = m[2].toLowerCase();
+            if (!closing && voidTag.test(tag)) {
+                if (depth === 0)
+                    topChildren.push(m[0]);
+                continue;
+            }
+            if (!closing) {
+                if (depth === 0)
+                    start = m.index;
+                depth++;
+            }
+            else if (--depth === 0)
+                topChildren.push(html.slice(start, re.lastIndex));
+        }
+    }
+    const shareChild = topChildren.filter((c) => c.indexOf('id="lm-share-box"') >= 0);
+    const grouped = shareChild.length === 1 && ['lm-share-exp', 'lm-share-native', 'lm-share-imp'].every((id) => shareChild[0].indexOf('id="' + id + '"') >= 0) &&
+        /^<div class="lm-sp-share">/.test(shareChild[0]);
+    check('UI198-R01 the share-code box and its Export / Share / Import buttons are one searchable row of the section', grouped, J({ children: topChildren.length, shareChild: shareChild.map((c) => c.slice(0, 40)) }));
+    /* UI198-R02/R03: a section left in a replaced #og-options is moved into the current one (the same node, once); a
+     * mount while the search or Modified only filters the tab refreshes the filter through the search box's input */
+    class FakeInput {
+        constructor() {
+            this.value = '';
+            this.events = [];
+        }
+        dispatchEvent(e) { this.events.push(e.type); return true; }
+    }
+    const mkOpts = (name) => { const o = { name, firstChild: name + '-first', ins: 0, insertBefore(n, ref) { o.ins++; void ref; n.parentNode = o; } }; return o; };
+    const optsA = mkOpts('A'), optsB = mkOpts('B');
+    const ssInp = new FakeInput();
+    const modEl = { pressed: 'false', getAttribute() { return this.pressed; } };
+    let curOpts = optsA;
+    const rctx = { sp: { parentNode: null }, HTMLInputElement: FakeInput, Event: class {
+            constructor(t) { this.type = t; }
+        },
+        document: { getElementById: (id) => (id === 'og-options' ? curOpts : id === 'lm-settings-search' ? ssInp : id === 'lm-ss-modified' ? modEl : null) } };
+    vm.createContext(rctx);
+    vm.runInContext(mob.symbol('/boot/mountMobileSettings'), rctx);
+    const mount = () => vm.runInContext('mountMobileSettings()', rctx);
+    const r = { first: mount(), noFilterEvent: ssInp.events.length === 0, again: mount() && optsA.ins === 1 };
+    curOpts = optsB;
+    ssInp.value = 'import';
+    const moved = mount() && optsB.ins === 1 && rctx.sp.parentNode === optsB && ssInp.events.join() === 'input';
+    const steady = mount() && optsB.ins === 1 && ssInp.events.length === 1;
+    curOpts = optsA;
+    ssInp.value = '';
+    modEl.pressed = 'true';
+    const modRefresh = mount() && optsA.ins === 2 && ssInp.events.length === 2;
+    curOpts = null;
+    const gone = mount() === false;
+    check('UI198-R02/R03 Mobile / Touch is moved into a replaced #og-options once (same node), and a late mount re-runs an active search or Modified only', r.first && r.noFilterEvent && r.again && moved && steady && modRefresh && gone, J({ r, moved, steady, modRefresh, gone }));
+    /* UI198-R04: a failed native share shows and focuses the code box only while the section is on screen */
+    const gctx = { document: { hidden: false }, menu: true, rects: 1, sp: { isConnected: true, getClientRects() { return { length: gctx.rects }; } } };
+    gctx.isMenuVisible = () => gctx.menu;
+    vm.createContext(gctx);
+    vm.runInContext(mob.symbol('/boot/shareSectionShown'), gctx);
+    const shown = () => vm.runInContext('shareSectionShown()', gctx);
+    const g = { visible: shown() };
+    gctx.rects = 0;
+    const tabLeft = !shown();
+    gctx.rects = 1;
+    gctx.menu = false;
+    const menuClosed = !shown();
+    gctx.menu = true;
+    gctx.document.hidden = true;
+    const pageHidden = !shown();
+    gctx.document.hidden = false;
+    gctx.sp.isConnected = false;
+    const detached = !shown();
+    const wired = /if \(shareSectionShown\(\)\) showShareCode\(code\);/.test(boot) && !/isMenuVisible\(\)\) showShareCode/.test(boot);
+    check('UI198-R04 the native share fallback needs the Mobile / Touch section on screen (tab, menu, page, attached)', g.visible && tabLeft && menuClosed && pageHidden && detached && wired, J({ g, tabLeft, menuClosed, pageHidden, detached, wired }));
+    /* UI198-R05: the section's buttons, lists and code box use the theme (menu text colour, ui-kit button / field
+     * colours), not the fixed dark blue and white */
+    const spCss = boot.slice(boot.indexOf("'#lm-sp{display:flex"), boot.indexOf("'.lm-jo{"));
+    const fixed = /rgba\(0,24,44|color:#fff[;}]/.test(spCss);
+    const themedCtl = spCss.length > 0 && spCss.indexOf('var(--lm-w-btn,') > 0 && spCss.indexOf('#lm-sp select{background:var(--lm-w-field,') >= 0 &&
+        spCss.indexOf('color:var(--lm-tc,#fff)') > 0 && /#lm-sp button:focus-visible,#lm-sp select:focus-visible/.test(spCss);
+    check('UI198-R05 Mobile / Touch buttons, lists and the share box follow the theme (no fixed dark blue / white), with a visible focus', !fixed && themedCtl, J({ fixed, themedCtl }));
 }
 /* #210 SET-R01: every stats line value is computed with only its own switch on (no helper, no STE):
  * the smallest / biggest cell and the cell count of the main player (player-metrics.js) and of a

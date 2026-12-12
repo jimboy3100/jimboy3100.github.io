@@ -348,7 +348,8 @@
             '#lm-sp label{display:flex;gap:8px;min-width:0;min-height:44px;box-sizing:border-box;padding:6px 12px;margin:0;' +
             'justify-content:space-between;align-items:center;cursor:pointer}' +
             '#lm-sp label>input[type=checkbox]{order:2;flex:0 0 auto;-webkit-appearance:none;appearance:none;position:relative;' +
-            'width:33px;height:20px;margin:0;border-radius:10px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.12);cursor:pointer;transition:background .2s}' +
+            'width:33px;height:20px;margin:0;border-radius:10px;border:1px solid rgba(255,255,255,.3);border:1px solid color-mix(in srgb,var(--lm-tc,#fff) 30%,transparent);' +
+            'background:rgba(255,255,255,.12);background:color-mix(in srgb,var(--lm-tc,#fff) 12%,transparent);cursor:pointer;transition:background .2s}' +
             '#lm-sp label>input[type=checkbox]::before{content:"";position:absolute;top:1px;left:1px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .2s}' +
             '#lm-sp label>input[type=checkbox]:checked{background:var(--lm-mc,#01d9cc);border-color:var(--lm-mc,#01d9cc)}' +
             '#lm-sp label>input[type=checkbox]:checked::before{left:14px}' +
@@ -367,14 +368,20 @@
             '#lm-sp input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;margin-top:-9px;' +
             'width:22px;height:22px;border-radius:50%;background:var(--lm-mc,#01d9cc);border:0;cursor:pointer}' +
             '#lm-sp input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:var(--lm-mc,#01d9cc);border:0;cursor:pointer}' +
-            '#lm-sp input[type=range]:focus-visible::-webkit-slider-thumb{outline:2px solid #fff}' +
+            '#lm-sp input[type=range]:focus-visible::-webkit-slider-thumb{outline:2px solid var(--lm-tc,#fff)}' +
+            '#lm-sp input[type=range]:focus-visible::-moz-range-thumb{outline:2px solid var(--lm-tc,#fff)}' +
             '#lm-sp #lm-ed-open{margin:6px 12px;min-height:44px;border-radius:var(--lm-radius,6px);border:1.5px solid rgba(1,217,204,.55);border:1.5px solid color-mix(in srgb,var(--lm-mc,#01d9cc) 55%,transparent);' +
-            'background:rgba(1,217,204,.16);background:color-mix(in srgb,var(--lm-mc,#01d9cc) 16%,transparent);color:#fff;font:700 12px/1 var(--lm-hud-font,Ubuntu\,Roboto\,sans-serif);cursor:pointer}' +
+            'background:rgba(1,217,204,.16);background:color-mix(in srgb,var(--lm-mc,#01d9cc) 16%,transparent);color:var(--lm-tc,#fff);font:700 12px/1 var(--lm-hud-font,Ubuntu\,Roboto\,sans-serif);cursor:pointer}' +
             '#lm-sp .lm-presets{display:flex;gap:6px;padding:4px 12px}' +
-            '#lm-sp .lm-presets button{flex:1;min-width:0;min-height:44px;border-radius:var(--lm-radius,6px);border:1px solid rgba(1,217,204,.4);background:rgba(0,24,44,.75);color:#fff;font:600 11px/1.2 var(--lm-hud-font,Ubuntu\,Roboto\,sans-serif);cursor:pointer;white-space:normal}' +
-            '#lm-sp #lm-share-box{margin:4px 12px 0;width:calc(100% - 24px)!important;min-height:36px}' +
+            '#lm-sp .lm-presets button{flex:1;min-width:0;min-height:44px;border-radius:var(--lm-radius,6px);border:1px solid rgba(1,217,204,.4);border:1px solid color-mix(in srgb,var(--lm-mc,#01d9cc) 40%,transparent);' +
+            'background:var(--lm-w-btn,rgba(255,255,255,.06));color:var(--lm-tc,#fff);font:600 11px/1.2 var(--lm-hud-font,Ubuntu\,Roboto\,sans-serif);cursor:pointer;white-space:normal}' +
+            '#lm-sp .lm-presets button:hover{background:var(--lm-w-btn-h,rgba(255,255,255,.14))}' +
+            '#lm-sp button:focus-visible,#lm-sp select:focus-visible,#lm-sp #lm-share-box:focus{outline:2px solid var(--lm-mc,#01d9cc);outline-offset:1px}' +
+            /* the share buttons and the code box are one block (.lm-sp-share): the settings search shows or hides them together */
+            '#lm-sp #lm-share-box{margin:4px 12px 0;width:calc(100% - 24px)!important;min-height:36px;background:var(--lm-w-field,rgba(0,0,0,.22));color:var(--lm-tc,#fff);' +
+            'border:1px solid rgba(1,217,204,.4);border:1px solid color-mix(in srgb,var(--lm-mc,#01d9cc) 40%,transparent);border-radius:4px}' +
             '#lm-mb-manage[hidden]{display:none!important}' +
-            '#lm-sp select{background:rgba(0,24,44,.9);color:#fff;border:1px solid rgba(1,217,204,.4);border-radius:4px;font-family:inherit;font-size:12px;line-height:1.2;min-width:0;min-height:32px;flex:0 1 130px;max-width:50%;padding:2px 4px;order:2}' +
+            '#lm-sp select{background:var(--lm-w-field,rgba(0,0,0,.22));color:var(--lm-tc,#fff);border:1px solid rgba(1,217,204,.4);border:1px solid color-mix(in srgb,var(--lm-mc,#01d9cc) 40%,transparent);border-radius:4px;font-family:inherit;font-size:12px;line-height:1.2;min-width:0;min-height:32px;flex:0 1 130px;max-width:50%;padding:2px 4px;order:2}' +
             'body.lm-low-power .lm-b,body.lm-low-power .lm-u,body.lm-low-power .lm-s{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}' +
             'body.lm-gp-on #lm-mc-r,body.lm-gp-on #lm-mc-s{opacity:.25!important;transition:opacity .2s}' +
             '.lm-jo{width:120px;height:120px;border-radius:50%;' +
@@ -927,13 +934,13 @@
                 '<button type="button" id="lm-preset-cmp">' + spLbl('misc.mobile.presetCompact') + '</button>' +
                 '<button type="button" id="lm-preset-pro">' + spLbl('misc.mobile.presetPro') + '</button>' +
                 '</div>' +
-                '<div class="lm-presets">' +
+                '<div class="lm-sp-share"><div class="lm-presets">' +
                 '<button type="button" id="lm-share-exp">' + spLbl('misc.mobile.shareExport') + '</button>' +
                 (_lmmTouchOnly && !window.lmxNative && typeof navigator.share === 'function' ?
                     '<button type="button" id="lm-share-native">' + spLbl('misc.mobile.shareNative') + '</button>' : '') +
                 '<button type="button" id="lm-share-imp">' + spLbl('misc.mobile.shareImport') + '</button>' +
                 '</div>' +
-                '<input type="text" id="lm-share-box" style="display:none;width:100%;margin-top:4px;font-size:11px;padding:3px 6px;box-sizing:border-box;" placeholder="' + escH(T('misc.mobile.sharePh')) + '" aria-label="' + escH(T('misc.mobile.sharePh')) + '">' +
+                '<input type="text" id="lm-share-box" style="display:none;width:100%;margin-top:4px;font-size:11px;padding:3px 6px;box-sizing:border-box;" placeholder="' + escH(T('misc.mobile.sharePh')) + '" aria-label="' + escH(T('misc.mobile.sharePh')) + '"></div>' +
                 '<button type="button" id="lm-ed-open">' + spLbl('misc.mobile.editControls') + '</button>' +
                 (_lmmTouchOnly && !window.lmxNative ? '<div class="lm-presets"><button type="button" id="lm-left-preset">' + spLbl('pkg.agm.presetLeft') + '</button></div>' : '');
         }
@@ -944,14 +951,21 @@
         sp.addEventListener('change', function (e) { e.stopPropagation(); });
         /* Settings > Mobile / Touch: the first section of the Settings tab (#198; the gear button and its
          * floating panel are gone). The menu may be built after the controls: tried now, on every menu
-         * change and every 500 ms for 2 minutes at most (a stop once it is there). */
+         * change and every 500 ms for 2 minutes at most (a stop once it is there).
+         * The section belongs to the current #og-options: a section left in a removed or replaced
+         * container is moved back (the same node: its handlers and values stay, never a second copy).
+         * A mount while the settings search or Modified only filters the tab runs that filter again
+         * through the search box's own input path, so a late section is filtered like the others. */
         function mountMobileSettings() {
-            if (sp.parentNode)
-                return true;
             var opts = document.getElementById('og-options');
             if (!opts)
                 return false;
+            if (sp.parentNode === opts)
+                return true;
             opts.insertBefore(sp, opts.firstChild);
+            var ss = document.getElementById('lm-settings-search'), mod = document.getElementById('lm-ss-modified');
+            if (ss && ss instanceof HTMLInputElement && (ss.value.trim() || (mod && mod.getAttribute('aria-pressed') === 'true')))
+                ss.dispatchEvent(new Event('input', { bubbles: true }));
             return true;
         }
         if (!mountMobileSettings()) {
@@ -1239,8 +1253,9 @@
                         navigator.share(data).catch(function (err) {
                             if (err instanceof DOMException && err.name === 'AbortError')
                                 return;
-                            /* No stale panel/keyboard changes after leaving the page or closing settings. */
-                            if (!document.hidden && isMenuVisible())
+                            /* No stale panel/keyboard changes after leaving the page, closing the menu or
+                             * leaving the Settings tab (or the section filtered out) while the sheet was open. */
+                            if (shareSectionShown())
                                 showShareCode(code);
                         });
                         return;
@@ -1249,6 +1264,11 @@
                 catch (e) { /* Fall back to the existing export control. */ }
                 showShareCode(code);
             });
+        /* the Mobile / Touch section is on screen: the page shown, the menu open, the Settings tab
+         * active and the section not filtered out (no box from a display:none ancestor) */
+        function shareSectionShown() {
+            return !document.hidden && isMenuVisible() && sp.isConnected && sp.getClientRects().length > 0;
+        }
         function showShareCode(code) {
             shareBox.style.display = 'block';
             shareBox.value = code;
