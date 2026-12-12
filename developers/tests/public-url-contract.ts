@@ -4294,6 +4294,14 @@ checkAsync('#132 batch 3a: i18n, Theme Bridge, Knowledge Assistant & Nicknames (
             ['What is the Skin Checker?','/skins/skinchecker.html',/skin/i],
             ['Where is the Expanding Land help guide?','help.expanding.land/',/game|guide|expanding land/i]
         ];
+        /* #220: a FAQ entry's own question that names Legend Clan gets that entry, not a clan page (the clan lookup
+         * answered "Which Legend Clan Discord room should I use?" with a clan history article) */
+        {
+            const withFaq=api.createIndex([...docs,...api.collect(JSON.parse(readRepo('knowledge/faq.json')),'/knowledge/faq.json')]);
+            const lcRoom=api.planAnswer(withFaq,'Which Legend Clan Discord room should I use?','');
+            assert.equal(lcRoom.docs[0]?.source,'/knowledge/faq.json','#220 Legend Clan Discord room FAQ: '+(lcRoom.docs[0]?.title||lcRoom.kind));
+            assert(api.planAnswer(withFaq,'What are the rules of Legend Clan?','').docs.some(d=>d.link.includes('/Lc/rules.html')),'#220 clan questions keep the clan pages');
+        }
         for(const [q,source,pattern] of queries){
             const answer=api.planAnswer(idx,q,'');
             assert(answer.docs.some(d=>d.link.includes(source)&&pattern.test(d.body)),q+' has a sourced answer');

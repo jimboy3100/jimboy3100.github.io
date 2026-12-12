@@ -1007,6 +1007,9 @@
         const navigation=resourceNavigationAnswer(index,question);if(navigation)return navigation;
         const comparison=projectComparison(index,question);if(comparison)return comparison;
         const resource=projectResourceAnswer(index,question);if(resource)return resource;
+        /* #220: a question that is a FAQ entry's own question gets that entry: the Legend Clan lookup below answered
+         * "Which Legend Clan Discord room should I use?" with a clan history article instead of its FAQ answer */
+        const faqTitle=index.docs.find(d=>d.source==='/knowledge/faq.json'&&norm(d.title)===q);if(faqTitle)return {kind:'retrieval',docs:[faqTitle]};
         const project=projectSearch(index,question,previous);
         if(project.length)return {kind:'retrieval',docs:project};
         const setup=setupAnswer(index,q);if(setup)return setup;
