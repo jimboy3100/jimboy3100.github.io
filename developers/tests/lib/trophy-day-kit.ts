@@ -212,7 +212,7 @@ export async function ledger(k: Kit, mode: string, runs: readonly (readonly Fixt
     };
     let counters: TrophyIngressCounters | null = null;
     for (const run of runs) {
-        let sink: TrophyEvidenceSink | null = null, gen = '', seq = 0, packet = 0, life = '', stream = '', offset: number | null = null;
+        let sink: TrophyEvidenceSink | null = null, gen = '', seq = 0, packet = 0, life = '', stream = '', offset: number | null = null, wanted = true;
         /* a fixture with a time keeps its spacing (a day may compare world.intervalMs with the elapsed
          * time), shifted once per run so that the clock never goes back across runs */
         const header = (at?: number): TrophyMessageHeader => {
@@ -223,7 +223,8 @@ export async function ledger(k: Kit, mode: string, runs: readonly (readonly Fixt
         const adapter: TrophyGameEvidenceAdapter = {
             descriptor,
             subscribe(req, s) {
-                gen = req.generation; seq = 0; sink = s;
+                /* a request without capabilities (every slot awarded) wants status and lifecycle only */
+                gen = req.generation; seq = 0; sink = s; wanted = req.capabilities.length > 0;
                 s.publish({ ...header(), kind: 'status', session: 's', scope: 'u', mode, eligible: true, reason: '' });
                 return { close() { /* idempotent */ } };
             }
@@ -237,6 +238,7 @@ export async function ledger(k: Kit, mode: string, runs: readonly (readonly Fixt
                 life = f.life; stream = st;
                 send({ ...header(f.at), kind: 'lifecycle', transition: 'life.start', stream, life, spawnConfirmed: f.spawnConfirmed === true });
             }
+            if (!wanted) continue;
             const h = header(f.at);
             const body: Record<string, unknown> = {
                 ...h, kind: 'transaction', source: f.competition ? 'competition' : 'world', session: 's', scope: 'u', server: 'srv', connection: 1, epoch: 1,
