@@ -82,7 +82,8 @@ centred on it. Design:
 - Budget: `LM_FOLLOW_MAX` (8) views together, given in slot order (a player whose 4 do not fit gets 1,
   then none); slot order, not the player in control, so a Tab never moves sockets between players.
 - Life: opened at a player's spawn (the first round that sees it alive with a centre); a dead player's
-  views stay where it died for 5 s, then close; a unit whose socket is not open (lost, reconnecting,
+  views close on the next round (#186 MB-R06); a living player whose centre is briefly unknown keeps its
+  views at its last place for up to 5 s (`LM_FOLLOW_LINGER_MS`); a unit whose socket is not open (lost, reconnecting,
   removed) closes its views at once; the server change / lost connection flush (`flushSpecsData`) closes
   them all, and the state of the last connection (`_lmFollowSeen`) is not reused on the next one.
 - Independence: no spectator mode closes a follow view (`_lmSpecSetMode`; `_lmMbStart` turning the
