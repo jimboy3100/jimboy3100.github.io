@@ -135,9 +135,11 @@
             if (!document.getElementById('lm-input-reset-style')) {
                 var st = document.createElement('style');
                 st.id = 'lm-input-reset-style';
+                /* #217: the button clears the tab's scroll rail (perfect-scrollbar, 15 px at the panel's right edge,
+                 * shown over the boxes while the pointer is in the panel): at right:3px a click on it hit the rail */
                 st.textContent = '.lm-input-reset-wrap{position:relative;display:block}' +
-                    '.lm-input-reset-wrap>input.form-control{padding-right:24px}' +
-                    '.lm-input-reset{position:absolute;right:3px;top:50%;transform:translateY(-50%);padding:1px 5px;margin:0;border:0;background:none;color:inherit;opacity:.5;font-size:13px;line-height:1;cursor:pointer}' +
+                    '.lm-input-reset-wrap>input.form-control{padding-right:40px}' +
+                    '.lm-input-reset{position:absolute;right:18px;top:50%;transform:translateY(-50%);padding:1px 5px;margin:0;border:0;background:none;color:inherit;opacity:.5;font-size:13px;line-height:1;cursor:pointer}' +
                     '.lm-input-reset:hover,.lm-input-reset:focus{opacity:1}';
                 document.head.appendChild(st);
             }
