@@ -983,6 +983,13 @@
       "owner": { "cite": "apps/", "doc": "developers/REPOSITORY.md" },
       "why": "bundled extension writer script inside apps/android and apps/ios synced from LMexpress/extension (generated.json app-extension)",
       "gates": { "reproducibility": { "status": "pass", "evidence": ["generated:app-extension"] } } },
+    { "glob": "apps/**/extension/*.js", "profiles": { "js": "plain-js-source" },
+      "owner": { "cite": "apps/", "doc": "developers/REPOSITORY.md" },
+      "why": "the hand-written WebView shims the native apps inject before the bundled extension (chrome_shim.js / chrome_shim_ios.js: chrome.runtime and chrome.storage.local over the native bridge; vanilla_controls.js: the touch controls of vanilla agar.io), read by MainActivity.java readAsset and WebViewController.swift readBundledExtensionJS",
+      "gates": {
+        "sourceLanguage": { "status": "outstanding", "phase": 1, "why": "no TypeScript source yet: build-typescript.js admits no source under apps/, a .ts beside the shims would ship inside the APK assets and the iOS extension folder, and a push under apps/ios/** starts build-ios.yml, which rebuilds and republishes LMexpress/mobileApp/LegendMod-iOS.ipa and the AltStore feed; the source location and that republish need an owner decision" },
+        "strictTypes": { "status": "outstanding", "phase": 1, "why": "not type checked until the shims have a TypeScript source (see sourceLanguage); they need their own bridge declarations (window.__lmxAndroid, window.webkit.messageHandlers.lmxBridge), not the page globals" }
+      } },
     { "glob": "apps/**", "profiles": { "gitignore": "plain-text", "md": "markdown-doc", "json": "json-data", "gradle": "plain-text", "properties": "plain-text", "xml": "plain-text", "plist": "plain-text", "entitlements": "plain-text", "yml": "plain-text", "png": "binary-asset", "py": "python-script", "java": "plain-text", "swift": "plain-text", "js": "plain-js-source" },
       "owner": { "cite": "apps/", "doc": "developers/REPOSITORY.md" },
       "why": "native Android (ml.legendmod.android) and iOS (ml.legendmod.ios) WebView wrapper sources moved from expandingland; the apps open agar.io and load the bundled extension and play.html" },

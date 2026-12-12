@@ -120,7 +120,7 @@
         "developers/tools/app-extension.js",
         "--check"
       ],
-      "fix": "run: node developers/tools/packaging/app-extension.js to sync apps/android and apps/ios bundled extension scripts from LMexpress/extension"
+      "fix": "run: node developers/tools/app-extension.js to sync apps/android and apps/ios bundled extension scripts from LMexpress/extension"
     },
     {
       "id": "extension-zip",
