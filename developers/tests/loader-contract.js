@@ -762,11 +762,19 @@ function verifyBootBarrier() {
     assert(reqTag && optTag, 'LMexpress.js scheduled required and optional modules');
     optTag.fire('error');
     assert(!lctx.LM || !lctx.LM.boot || !lctx.LM.boot.requiredFailed, 'optional module failure does not block boot');
+    /* LM-R01: Legend Voice is optional and LMexpress.js MODULES is its one load path (play.html had a second,
+     * static and required, tag for it): its failed download does not fail the boot */
+    const voiceTag = tags['https://www.legendmod.ml/LMexpress/modules/voice/voice-room.js?v=3.709'];
+    assert(voiceTag, 'LMexpress.js schedules voice/voice-room.js');
+    voiceTag.fire('error');
+    assert(!lctx.LM || !lctx.LM.boot || !lctx.LM.boot.requiredFailed, 'a voice-room.js failure does not block boot');
     reqTag.fire('error');
     assert.equal(lctx.LM.boot.requiredFailed, 'utils/html-escape.js');
     assert.equal(lctx.LM.boot.initState, 'failed');
     assert.equal(lctx.init._lmStubFailed, true);
     const html = fs.readFileSync(path.join(root, 'play.html'), 'utf8');
+    assert.equal((html.match(/<script\b[^>]*modules\/voice\/voice-room\.js/gi) || []).length, 0, 'play.html has no static voice-room.js tag (LMexpress.js MODULES loads it once)');
+    assert.equal((loaderSrc.match(/'voice\/voice-room\.js'/g) || []).length, 2, 'voice-room.js is in MODULES once and in OPTIONAL_MODULES');
     /* the generated translation table and the controller, run in one realm as the page runs them */
     const bootCode = inlineFixture.bootFixtures(inlineFixture.readInlineFixtures(root, 'play.html', html));
     function runPlayBoot(opts) {
@@ -932,6 +940,7 @@ function verifyBootBarrier() {
     for (const optEng of ['skinregistry.js', 'skinresolver.js', 'quadtree.js', 'wasm_quadtree.js', 'mergetimer.js']) {
         optErr.fire('error', 'https://www.legendmod.ml/LMexpress/engine/' + optEng + '?v=3.7091', false);
     }
+    optErr.fire('error', 'https://www.legendmod.ml/LMexpress/modules/voice/voice-room.js?v=3.7091', false);
     optErr.tickTimeout();
     assert.equal(optErr.bootEl.style['opacity'], '0', 'optional outage does not block boot hide when main-menu exists');
     const lookalikeErr = runPlayBoot({ mainMenu: true });

@@ -134,7 +134,10 @@
     var OPTIONAL_MODULES = {
         'dyinglight/dyinglight.js': true,
         'ui/promo.js': true,
-        'ui/effects.js': true
+        'ui/effects.js': true,
+        /* Legend Voice is optional (LM-R01): a failed download does not fail the boot. MODULES is
+         * its one load path (play.html has no static tag for it); every caller checks LM.voice */
+        'voice/voice-room.js': true
     };
     /* lm-required-failure:begin */
     /* generated region: edit it only in engine/core/loader/feature-loaders.ts, then build.js --core */
