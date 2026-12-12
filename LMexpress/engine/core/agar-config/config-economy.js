@@ -103,6 +103,7 @@ function _initGameConfigSectionsBody(gc) {
     try {
         window.LeaguesTiersConfig =
             getAgarConfigSection("Leagues - Tiers");
+        /* server JSON: potions-help uses it only when it has a length */
         window.PotionHelpConfig =
             getAgarConfigSection("Visual - Potion Help");
         window.MysterySkinTypesConfig =

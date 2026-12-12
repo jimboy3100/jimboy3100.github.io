@@ -1084,6 +1084,26 @@ function _lmBadgesOpen() {
         window.lmPromoChrome('#lm-badges-modal');
 }
 window._lmBadgesOpen = _lmBadgesOpen;
+/* A logout (master-oauth.js continuelogout, every logout and account-domain switch passes it): the last
+ * account's badge numbers and earned list are forgotten, a pending evaluation is dropped, and the Badges
+ * button, an open badge window and the daily trophy line leave the profile stats. They stayed there with
+ * the previous account's badges and trophies (a click opened its badge window, a language change drew it
+ * again) until the next account's stats came. The next displayStats or profile open makes them again. */
+function _lmBadgesReset() {
+    if (_lmBadgeTimer) {
+        clearTimeout(_lmBadgeTimer);
+        _lmBadgeTimer = 0;
+    }
+    _lmBadgeStats = null;
+    _lmBadgeStatsUser = null;
+    _lmBadgesState = { m: null, earned: [] };
+    ['lm-badges', 'lm-badges-modal', 'lm-live-trophies-profile'].forEach(function (id) {
+        var e = document.getElementById(id);
+        if (e && e.parentNode)
+            e.parentNode.removeChild(e);
+    });
+}
+window._lmBadgesReset = _lmBadgesReset;
 /* Legend Mod daily trophies (#140) in the profile stats (#user-stats), below the badges: one read-only
  * line with this browser's trophies of the current account, today (of 15), this year and all time.
  * Separate from the official trophy wallet (#trophy). Filled each time the stats open (the profile

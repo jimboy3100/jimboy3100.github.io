@@ -646,6 +646,8 @@
         delete eff[id];
         render();
     };
+    /* true while a temporary size factor is set for a box (the phone minimap tap asks whether it is enlarged) */
+    api.boosted = function (id) { return own.call(boosts, id) && !!boosts[id]; };
     api.refresh = refreshSoon;
     api.refreshNow = refresh;
     /* the editor's live draft (hudeditor-ui.js); null ends the preview */

@@ -34,6 +34,7 @@ var defaultmapsettings = {
     autoResp: false,
     deathParticles: true, /* particle burst when a cell is eaten */
     eatPulse: true, /* brief size pulse on the eater cell */
+    clanTrophyReports: false, /* #221 opt-in: on a tracked day requiring observe.clan-ffa (January 6, Clan Warfare), send this player's Clan Warfare report to the clan room of the Agile relay (core/clan-ffa.js); no menu control before the day is published */
     animatedRainbowColor: false,
     autoZoom: false,
     highDPI: true, /* backing store at the screen's pixel ratio, at most 2x (resizeCanvas); off: CSS pixels, stretched (soft edges at 125-150 % scaling). The Battery saver preset turns it off; phones use the ratio either way */
@@ -381,6 +382,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     autoResp: { owner: 'respawn', consumers: ['app-menu-visibility', 'app-respawn', 'app-menu', 'app-life-events', 'mb-players', 'spect', 'unit-spawn', 'ws-spawn', 'packet-dispatcher', 'own-cell-lifecycle', 'hotkeysCommand', 'auto-join', 'proto-arena'] },
     deathParticles: { owner: 'effects', consumers: ['render-pixi-deathfx'] },
     eatPulse: { owner: 'effects', consumers: ['map-settings', 'render-pixi-deathfx', 'agar-world-updates'] },
+    clanTrophyReports: { owner: 'daily trophies (challenges/core/live-game, clan-ffa)', consumers: ['live-game'] },
     animatedRainbowColor: { owner: 'cells', consumers: ['app-visual-controls', 'app-menu', 'app-menu-build', 'map-settings'] },
     autoZoom: { owner: 'camera', consumers: ['app-visibility', 'render-frame', 'world-state'] },
     highDPI: { owner: 'graphics', consumers: ['app-menu', 'app-minimap', 'render-scene-gate', 'map-settings'] },

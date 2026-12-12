@@ -4,11 +4,11 @@ const read=p=>fs.readFileSync(path.join(__dirname,p),'utf8');
 async function run(){
  const sdk=new Function(read('../../src/core/trophy-core.js')+'\nreturn DailyTrophies;')();
  const adapter=new Function('DailyTrophies',read('../../adapters/legend-mod/legend-mod-adapter.js')+'\nreturn LMTrophyAdapter;')(sdk);
- const day=await sdk.loadDay('01-06',1,async()=>new Function('DailyTrophies',read('../../../days/01-06/r1/day.js'))(sdk));
+ const day=await sdk.loadDay('01-22',1,async()=>new Function('DailyTrophies',read('day.js'))(sdk));
  let passed=0;
  function eq(label,actual,expected){if(actual!==expected)throw Error(label+': '+actual+' != '+expected);passed++;}
  eq('Legend Mod negotiation',sdk.negotiate(day.requiredCapabilities,adapter.descriptor,adapter.mode).ok,true);
- eq('description capability parity',JSON.stringify(day.requiredCapabilities.map(x=>x.id)),JSON.stringify(JSON.parse(read('../../../days/01-06/r1/description.json')).capabilities));
+ eq('description capability parity',JSON.stringify(day.requiredCapabilities.map(x=>x.id)),JSON.stringify(JSON.parse(read('description.json')).capabilities));
  function driver(cp=null){
   const m=day.create(cp);let seq=0,at=0,life=0,next=0,mass=2000,ids=[],stream=1;
   const newId=()=> 'c'+(++next);
@@ -87,7 +87,7 @@ async function run(){
   async write(w){if((days.get(w.key)?.seq||0)!==w.expectSeq)return 'conflict';days.set(w.key,structuredClone(w.record));for(const a of w.awards)if(!awards.has(a.id))awards.set(a.id,structuredClone(a));return 'ok';},
   async awards(scope){return [...awards.values()].filter(a=>a.scope===scope);}
  };
- const platform={session:'platform-jan06',mono:()=>mono,wall:()=>Date.UTC(2026,0,6,12),schedule(fn,ms){const task={fn,ms,off:false};tasks.push(task);return ()=>task.off=true;},openStore:async()=>store,lease:async()=>()=>{},resolveDay:async date=>date===day.date?day:null,onAward(){},onChange(){}};
+ const platform={session:'platform-jan22',mono:()=>mono,wall:()=>Date.UTC(2026,0,22,12),schedule(fn,ms){const task={fn,ms,off:false};tasks.push(task);return ()=>task.off=true;},openStore:async()=>store,lease:async()=>()=>{},resolveDay:async date=>date===day.date?day:null,onAward(){},onChange(){}};
  async function flush(){
   for(let i=0;i<2000;i++){
    await new Promise(r=>setImmediate(r));
@@ -126,6 +126,6 @@ async function run(){
  eq('real adapter to ledger double',checkpoint?.double,1);
  eq('real adapter to ledger chaos',checkpoint?.chaos,1);
  eq('real adapter to ledger sixteen',checkpoint?.sixteen,1);
- console.log('January 6 PRO GAMING: '+passed+' checks passed');
+ console.log('PRO GAMING (candidate 01-22): '+passed+' checks passed');
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});

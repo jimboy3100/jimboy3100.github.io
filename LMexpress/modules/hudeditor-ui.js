@@ -225,6 +225,13 @@
             e.hide = true;
         return e;
     }
+    /* The size a resize starts from: the saved one, or the drawn one when the screen keeps the box smaller
+     * (clampEntry: a layout made on a bigger screen). From the saved size a smaller step changed nothing
+     * that was seen until it went below the drawn size, and the rect it computed was that much too big,
+     * so the box jumped. A temporary boost (phone minimap tap) draws it bigger: the saved size then. A move
+     * (startDrag, nudge) keeps the saved size: back on the bigger screen the box has it again. */
+    /** @param {HeEntry | null} e @param {HeMeasure} m */
+    function baseScale(e, m) { return e && e.h ? Math.min(e.s || 1, m.scale) : m.scale; }
     /** @param {string} id @param {number} f */
     function scaleBy(id, f) {
         var comp = byId(id), m = comp && measure(comp);
@@ -233,7 +240,7 @@
         var e = entry(id);
         if (e && e.lock)
             return;
-        var s0 = e && e.h ? e.s : m.scale;
+        var s0 = baseScale(e, m);
         var s = Math.min(core.S_MAX, Math.max(core.S_MIN, Math.round(s0 * f * 100) / 100));
         var k = s / (m.scale || 1);
         /* keep the centre where it is */
@@ -390,7 +397,7 @@
         catch (x) { }
         /* the corner handle inside the frame (box at the screen edge) grows towards the top left */
         var inside = /** @type {HTMLElement} */ (ev.currentTarget).classList.contains('rs-in');
-        drag = { comp: comp, mode: mode, id: ev.pointerId, x0: ev.clientX, y0: ev.clientY, m: m, s0: e && e.h ? e.s : m.scale, others: otherRects(comp.id), dir: inside ? -1 : 1 };
+        drag = { comp: comp, mode: mode, id: ev.pointerId, x0: ev.clientX, y0: ev.clientY, m: m, s0: mode === 'size' ? baseScale(e, m) : e && e.h ? e.s : m.scale, others: otherRects(comp.id), dir: inside ? -1 : 1 };
         heUiNeed(panel).style.opacity = '.55';
     }
     /** @param {PointerEvent} ev */

@@ -3094,6 +3094,11 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         check('#146 RA-11-01: materialize reuses exact packet/spec/sidecar match, rejects byte/fractional-timing divergence and clears stale _lmLib (' +
             JSON.stringify({ k1, kSame, kChangedByte, kChangedSide, oldLib1: rp[k1]?._lmLib, oldLib2: rp[kChangedByte]?._lmLib }) + ')', !!k1 && kSame === k1 && !!kChangedByte && kChangedByte !== k1 && !rp[k1]?._lmLib &&
             !!kChangedSide && kChangedSide !== kChangedByte && !rp[kChangedByte]?._lmLib);
+        const build = s.RS.core.buildEntry;
+        const pk = vm.runInContext('[new DataView(new Uint8Array([16, 1]).buffer), new DataView(new Uint8Array([16, 2]).buffer)]', s.e.ctx);
+        const t0 = Date.now();
+        const dates = [JSON.parse('[1e400]')[0], 1e300, 1700000000000].map((d) => build({ packets: pk, spec: [d, ':ffa'], side: { lmrs: 1 }, key: 'x.lm', name: 'x' }).meta.date);
+        check('library entry: a game info date that is no date takes now (' + dates.join() + ')', dates[0] >= t0 && dates[1] >= t0 && dates[1] <= Date.now() && dates[2] === 1700000000000 && !!L.validateRecord({ id: 'r1abc', name: 'x', date: dates[0], packets: 2, duration: 1, peakMass: 0, bytes: 4 }));
     }
 }
 /* IndexedDB connection/transaction ownership: exercise the canonical helpers
@@ -4080,6 +4085,35 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         check('#205 R2 badges: malformed numbers are unknown (no badge), digit strings and Longs count; each new tier at its threshold -1 / exact; the exact mass consumed digits first', malformedOk && bounds && junk.length === 0 && exact);
         if (!(malformedOk && bounds && junk.length === 0 && exact))
             console.log('  ' + JSON.stringify({ malformedOk, bad, good, bounds, junk, exact }));
+    }
+    /* a logout (continuelogout calls _lmBadgesReset): the previous account's Badges button, its open badge window
+     * and the daily trophy line leave #user-stats, its numbers are forgotten (a language change draws nothing) and
+     * an evaluation scheduled before the logout does not run */
+    {
+        const host = new Map();
+        const put = (id) => { const e = { id, parentNode: { removeChild: (x) => { host.delete(x.id); x.parentNode = null; } } }; host.set(id, e); };
+        ['lm-badges', 'lm-badges-modal', 'lm-live-trophies-profile', 'stats-content'].forEach(put);
+        const pending = [];
+        let cleared = 0;
+        const doc = hb['document'], st = hb['setTimeout'], ct = hb['clearTimeout'];
+        hb['document'] = { getElementById: (id) => host.get(id) || null };
+        hb['setTimeout'] = (fn) => { pending.push(fn); return pending.length; };
+        hb['clearTimeout'] = () => { cleared++; pending.length = 0; };
+        lm.user = { userId: 'owner', level: 80, stats: { gamesPlayed: 100000 } };
+        vm.runInContext('_lmBadgesSchedule', hb)({ gamesPlayed: 100000 }, lm.user);
+        const scheduled = pending.length === 1;
+        lm.user = null;
+        hb['_lmBadgesReset']();
+        const state = vm.runInContext('_lmBadgesState', hb);
+        const gone = !host.has('lm-badges') && !host.has('lm-badges-modal') && !host.has('lm-live-trophies-profile') && host.has('stats-content');
+        const forgotten = state.m === null && state.earned.length === 0 && vm.runInContext('_lmBadgeStats === null && _lmBadgeStatsUser === null && _lmBadgeTimer === 0', hb) === true;
+        const noRun = scheduled && cleared === 1 && pending.length === 0;
+        hb['document'] = doc;
+        hb['setTimeout'] = st;
+        hb['clearTimeout'] = ct;
+        check('#205 badges after a logout: the previous account\'s Badges button, badge window and daily trophy line removed, its numbers forgotten, a scheduled evaluation dropped', gone && forgotten && noRun);
+        if (!(gone && forgotten && noRun))
+            console.log('  ' + JSON.stringify({ gone, forgotten, noRun, left: [...host.keys()], state }));
     }
 }
 /* #146 LM-MED-CLIP-OWNER / LM-MED-CLIP-END: the real pickVideoMime, stopVideoClip and toggleVideoClip of

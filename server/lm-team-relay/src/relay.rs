@@ -24,6 +24,8 @@ const MAX_MESSAGE_BYTES: usize = 4096;
 const MAX_POS_BYTES: usize = 512;
 const MAX_ROOM_FIELD_UNITS: usize = 255;
 const MAX_SPFX_BYTES: usize = 64;
+/// Opcode 47 command 16 (#221): a Clan Warfare trophy report, at most one per connection in this time.
+const CLAN_REPORT_MIN_GAP: Duration = Duration::from_millis(400);
 const MAX_ROOM_SNAPSHOT_PEERS: usize = 250;
 // The current client supports 250 remote teammates; include the local member.
 const MAX_ROOM_MEMBERS: usize = MAX_ROOM_SNAPSHOT_PEERS + 1;
@@ -129,6 +131,7 @@ struct ClientRecord {
     meta_packet: Option<Bytes>,
     pos_packet: Option<Bytes>,
     last_meta_req: Option<Instant>,
+    last_clan_report: Option<Instant>,
     rate: RateBucket,
     voice_mode: voice::VoiceMode,
     voice_pass_hash: [u8; 32],
@@ -506,6 +509,7 @@ impl RelayState {
                 meta_packet: None,
                 pos_packet: None,
                 last_meta_req: None,
+                last_clan_report: None,
                 rate: RateBucket::new(Instant::now()),
                 voice_mode: voice::VoiceMode::Off,
                 voice_pass_hash: [0u8; 32],
@@ -1248,11 +1252,15 @@ impl RelayState {
                     // base64url digits validated by the receiving clients): max 255 bytes;
                     // cmd_type 6|7 (moderator notices): up to 255 bytes carrying "<region>\t<adminKey>"
                     // verified against LM_MODERATION_KEY and stripped before broadcast.
+                    // cmd_type 16 (#221): a Clan Warfare trophy report, 1..=64 bytes, only in a room with
+                    // both a server token and a clan tag, at most one per CLAN_REPORT_MIN_GAP per
+                    // connection; the receiving clients validate its content (client claims, relayed
+                    // with the relay-assigned sender PID like every other command).
                     if data.len() < 3 {
                         return;
                     }
                     let cmd_type = data[1];
-                    if !(1..=15).contains(&cmd_type) {
+                    if !(1..=16).contains(&cmd_type) {
                         return;
                     }
                     let plen = data[2] as usize;
@@ -1266,6 +1274,24 @@ impl RelayState {
                     };
                     if plen > max_plen || data.len() != 3 + plen {
                         return;
+                    }
+                    if cmd_type == 16 {
+                        if plen == 0 {
+                            return;
+                        }
+                        let now = Instant::now();
+                        let Some(c) = g.clients.get_mut(&pid) else {
+                            return;
+                        };
+                        if !c.joined || c.room.0.is_empty() || c.room.1.is_empty() {
+                            return;
+                        }
+                        if let Some(last) = c.last_clan_report {
+                            if now.duration_since(last) < CLAN_REPORT_MIN_GAP {
+                                return;
+                            }
+                        }
+                        c.last_clan_report = Some(now);
                     }
                     let Ok(raw_payload) = std::str::from_utf8(&data[3..]) else {
                         return;
@@ -3318,11 +3344,14 @@ mod tests {
             .unwrap();
         tokio::time::sleep(Duration::from_millis(30)).await;
 
-        // Invalid cmd_type (0 or 16), bad length, oversized tag (8 > 64B), control bytes, or unauthenticated/wrong-key cmd 6|7 are dropped
+        // Invalid cmd_type (0 or 17), an empty report 16, bad length, oversized tag (8 > 64B), control bytes, or unauthenticated/wrong-key cmd 6|7 are dropped
         a.send(Message::Binary(vec![47u8, 0u8, 0u8].into()))
             .await
             .unwrap();
         a.send(Message::Binary(vec![47u8, 16u8, 0u8].into()))
+            .await
+            .unwrap();
+        a.send(Message::Binary(vec![47u8, 17u8, 0u8].into()))
             .await
             .unwrap();
         let mut oversized_tag = vec![47u8, 8u8, 65u8];
@@ -3422,6 +3451,56 @@ mod tests {
         let dn15 = b_draw15[10] as usize;
         let dp15 = b_draw15[11 + dn15] as usize;
         assert_eq!(&b_draw15[12 + dn15..12 + dn15 + dp15], drawing.as_bytes());
+    }
+
+    #[tokio::test]
+    async fn opcode47_clan_report_room_and_rate_bounds() {
+        let (addr, _state) = spawn_test_server().await;
+        let url = format!("ws://{addr}/team-ws");
+        let (mut a, _) = connect_async(&url).await.unwrap();
+        let a_f0 = read_bin(&mut a).await;
+        let a_pid = u32::from_le_bytes([a_f0[1], a_f0[2], a_f0[3], a_f0[4]]);
+        assert_eq!(read_bin(&mut a).await, vec![1]);
+        let (mut b, _) = connect_async(&url).await.unwrap();
+        let _ = read_bin(&mut b).await;
+        assert_eq!(read_bin(&mut b).await, vec![1]);
+        let (mut c, _) = connect_async(&url).await.unwrap();
+        let _ = read_bin(&mut c).await;
+        assert_eq!(read_bin(&mut c).await, vec![1]);
+        let report = b"c1.0123abcd.0123456789abcdef.1.1.7.ab.0.0";
+        let mut r16 = vec![47u8, 16u8, report.len() as u8];
+        r16.extend_from_slice(report);
+
+        // A and B in (srv1, TAG1): A's report reaches B with A's relay PID, not A itself
+        a.send(Message::Binary(build_write9("srv1", "TAG1").into())).await.unwrap();
+        b.send(Message::Binary(build_write9("srv1", "TAG1").into())).await.unwrap();
+        // C in a room without a clan tag: its reports are dropped
+        c.send(Message::Binary(build_write9("srv1", "").into())).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        a.send(Message::Binary(r16.clone().into())).await.unwrap();
+        let got = read_bin(&mut b).await;
+        assert_eq!(got[0], 47);
+        assert_eq!(u32::from_le_bytes([got[1], got[2], got[3], got[4]]), a_pid);
+        assert_eq!(got[9], 16);
+        let nlen = got[10] as usize;
+        let plen = got[11 + nlen] as usize;
+        assert_eq!(&got[12 + nlen..12 + nlen + plen], &report[..]);
+        assert!(tokio::time::timeout(Duration::from_millis(60), a.next()).await.is_err(), "no echo of a report");
+
+        // A second report sooner than CLAN_REPORT_MIN_GAP is dropped, a later one passes
+        a.send(Message::Binary(r16.clone().into())).await.unwrap();
+        assert!(tokio::time::timeout(Duration::from_millis(100), b.next()).await.is_err(), "a report burst must be dropped");
+        tokio::time::sleep(CLAN_REPORT_MIN_GAP).await;
+        a.send(Message::Binary(r16.clone().into())).await.unwrap();
+        assert_eq!(read_bin(&mut b).await[9], 16);
+
+        // Oversized (65 bytes) and tagless-room reports are dropped
+        let mut big = vec![47u8, 16u8, 65u8];
+        big.extend_from_slice(&[b'c'; 65]);
+        tokio::time::sleep(CLAN_REPORT_MIN_GAP).await;
+        a.send(Message::Binary(big.into())).await.unwrap();
+        c.send(Message::Binary(r16.into())).await.unwrap();
+        assert!(tokio::time::timeout(Duration::from_millis(100), b.next()).await.is_err(), "oversized or tagless reports must be dropped");
     }
 
     #[tokio::test]

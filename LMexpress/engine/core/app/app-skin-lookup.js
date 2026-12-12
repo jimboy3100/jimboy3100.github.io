@@ -408,7 +408,12 @@
                 var canon = res.key;
                 if (cache) {
                     var curEntry = Object.prototype.hasOwnProperty.call(cache, u) ? cache[u] : undefined;
-                    if (curEntry && !curEntry._failed && !Object.prototype.hasOwnProperty.call(cache, canon)) {
+                    /* only a finished picture: an image still loading under u (loadSkin's direct Image
+                     * placeholder) stayed under canon after its load failed (only u's entry is removed),
+                     * and customSkinKey never asked canon again (a key it holds); loaded, canon kept the
+                     * bare picture without its canvases. canon then loads on its own when drawn */
+                    if (curEntry && !curEntry._failed && !('complete' in curEntry && curEntry.complete !== true) &&
+                        !Object.prototype.hasOwnProperty.call(cache, canon)) {
                         for (var s = 0; s < suffixes.length; s++) {
                             var sv = cache[u + suffixes[s]];
                             if (sv)

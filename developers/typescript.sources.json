@@ -1742,6 +1742,10 @@
       "output": "LMexpress/challenges/core/live-game.js"
     },
     {
+      "source": "LMexpress/challenges/core/clan-ffa.ts",
+      "output": "LMexpress/challenges/core/clan-ffa.js"
+    },
+    {
       "source": "LMexpress/challenges/sdk/src/core/trophy-core.ts",
       "output": "LMexpress/challenges/sdk/src/core/trophy-core.js"
     },
@@ -1776,6 +1780,10 @@
     {
       "source": "LMexpress/challenges/sdk/candidates/01-05-r1/preview.ts",
       "output": "LMexpress/challenges/sdk/candidates/01-05-r1/preview.js"
+    },
+    {
+      "source": "LMexpress/challenges/sdk/candidates/01-22-r1/day.ts",
+      "output": "LMexpress/challenges/sdk/candidates/01-22-r1/day.js"
     },
     {
       "source": "LMexpress/challenges/sdk/adapters/legend-mod/legend-mod-adapter.ts",

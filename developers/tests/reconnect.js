@@ -192,6 +192,24 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
     w.online();
     check("'online' afterwards opens nothing", w.sockets.length === 2);
 })();
+/* 1b. a private server picked from agar.io (logout wait): the old arena's socket closing during the
+ * wait starts no master reconnect (it reopened the arena and cancelled the pick); the pick is joined */
+(() => {
+    const w = world({ loggedIn: true });
+    let mDisc = 0;
+    w.win.master = { onDisconnect: () => { mDisc++; } };
+    w.LM.connect(AG);
+    const s = w.LM.socket;
+    s.readyState = 1;
+    w.now = 5000;
+    w.LM.connect(EL);
+    const waiting = !!w.LM._accountDomainSwitchTimer && w.LM.socket === s;
+    w.now = 5200;
+    s.readyState = 3;
+    s.onclose({ code: 1006 });
+    w.run(6000);
+    check('logout wait: the old agar.io socket closing starts no reconnect, the picked server is joined', waiting && mDisc === 0 && !w.LM._reconnTimer && w.LM.ws === EL && w.sockets[w.sockets.length - 1].url === EL, JSON.stringify({ waiting, mDisc, ws: w.LM.ws, urls: w.sockets.map((x) => x.url) }));
+})();
 /* 3. private server: retries last about 2 minutes; 'online' after the give-up reopens it */
 (() => {
     const w = world({ loggedIn: false });
@@ -1071,7 +1089,7 @@ pending.push((async () => {
         const elemMap = {};
         const mkEl = (id) => (elemMap[id] || (elemMap[id] = {
             id, value: '', listeners: {}, style: {}, parentNode: { insertBefore() { } }, nextSibling: null,
-            addEventListener(t, fn) { (this.listeners[t] = this.listeners[t] || []).push(fn); }
+            addEventListener(t, fn) { (this.listeners[t] = this.listeners[t] || []).push(fn); }, remove() { delete elemMap[id]; }
         }));
         const $ = (sel) => ({
             val(v) { if (v === undefined)
@@ -1731,6 +1749,27 @@ pending.push((async () => {
         h.s._lmLastDisconnect = { reason: 11, time: h.now() };
         h.m.onDisconnect();
         check('Party reason 11: calls getToken rejoin (not findServer), preserves PARTY_TEST, and stops on 2nd rejection', after1.length === 1 && after1[0] === 'v4/getToken:PARTY_TEST' && h.xhrs.length === 1 && h.m.partyToken === 'PARTY_TEST' && h.m._lmFindGaveUp === true, JSON.stringify({ xhrs: h.xhrs.map((x) => x.key), token: h.m.partyToken, gaveUp: h.m._lmFindGaveUp }));
+    }
+    /* 8b. A party rejoin round superseded by a server pick does not shorten the next round */
+    {
+        const h = createMasterHarness();
+        h.m.region = 'EU-London';
+        h.m.gameMode = ':party';
+        h.m.partyToken = 'PARTY_RJ';
+        const round = () => { for (let i = 0; i < 3; i++) {
+            const x = h.xhrs[h.xhrs.length - 1];
+            x.errCb();
+            h.advance(2000 * (i + 1));
+        } };
+        h.m.reconnect(false, 'drop');
+        round();
+        const firstToasts = h.toasts.length;
+        h.m.connectionGeneration++; /* a server picked: the round's pending retry stops */
+        h.advance(10000);
+        const n = h.xhrs.length;
+        h.m.reconnect(false, 'drop again');
+        h.xhrs[h.xhrs.length - 1].errCb();
+        check('party rejoin: a new round starts its retries from 0 (toast again, still in the party)', h.xhrs.length === n + 1 && h.toasts.length === firstToasts + 1 && h.m.partyToken === 'PARTY_RJ' && h.m.gameMode === ':party', JSON.stringify({ xhrs: h.xhrs.length - n, toasts: h.toasts.length - firstToasts, token: h.m.partyToken, mode: h.m.gameMode }));
     }
     /* 9. AUTH-05: Stale Facebook (startup getLoginStatus, FB.login, /me, /me/picture), GIS, gapi, and refreshSocialToken callbacks cannot undo logout */
     {
@@ -5523,6 +5562,105 @@ pending.push((async () => {
     conn2._lmOp178(new DataView(new Uint8Array([178]).buffer));
     check('_lmOp85 resets widget 0 & tolerates missing grecaptcha; _lmOp178 clears stale timeLeft when shrinkTime is 0', resetZeroOk && noThrow && conn2.battleRoyale.timeLeft === 0, JSON.stringify({ resets, noThrow, timeLeft: conn2.battleRoyale.timeLeft }));
 })();
+/* opcode 85 with the bots' limited mode and auto-respawn (_lmOp85 smartbotslimited): it reconnects and presses
+ * Play 2 s later for that new connection only; a connect() within the 2 s (a server picked, a reconnect)
+ * owns the connection and gets no Play from it (it pressed Play on whatever connection was there) */
+(() => {
+    const pd = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'packet-dispatcher.js'), 'utf8').replace(/\r\n/g, '\n'), 'packet-dispatcher.js');
+    const timers = [];
+    let plays = 0;
+    const lm = { ws: 'wss://live-arena-x.agar.io:443', _connectSeq: 4 };
+    const ctx = {
+        console: { log() { }, warn() { }, error() { } }, consoleMsgLM: '', smartbotslimited: true,
+        legendmod5: { autoResp: true }, legendmod: lm, lmIsReplayConn: () => false,
+        core: { connect() { lm._connectSeq++; } },
+        application: { autoResp() { plays++; } },
+        setTimeout(fn) { timers.push(fn); return timers.length; }
+    };
+    ctx['window'] = ctx;
+    vm.createContext(ctx);
+    const ops = vm.runInContext('({' + pd.members('_lmOp85') + '})', ctx);
+    const conn = Object.assign(Object.create(ops), { _lmConnState: 'open', ws: lm.ws, _connectSeq: 4, socket: {} });
+    conn._lmOp85(new DataView(new Uint8Array([85]).buffer));
+    timers.splice(0).forEach((f) => f());
+    const ownPlay = plays;
+    conn._lmOp85(new DataView(new Uint8Array([85]).buffer));
+    lm._connectSeq++; /* another connect() before its 2 s */
+    timers.splice(0).forEach((f) => f());
+    check('opcode 85 (bots limited, auto-respawn): its 2 s Play goes only to the connection it opened, not to a newer one', ownPlay === 1 && plays === 1, JSON.stringify({ ownPlay, plays }));
+})();
+/* a unit's v3 check (spect.js opcode 87, the real case with the real captcha.js queue) that fails twice: the
+ * "press Play again" toast and the main menu are the controlled player's; a unit playing in the background
+ * (P1 dead or spectating, the focus on P1 or another unit) is quiet as a spectator (its toast and P1's menu
+ * came up, and Play spawned P1); the unit in control still tells */
+(() => {
+    const spJs = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'spect.js'), 'utf8').replace(/\r\n/g, '\n');
+    const c0 = spJs.indexOf('            case 87:'), c1 = spJs.indexOf('break;', c0);
+    const caseSrc = spJs.slice(c0, c1 + 6);
+    const runs = [];
+    const timers = [];
+    const shown = [];
+    const ctx = {
+        console: { log() { }, warn() { }, error() { } }, Object, Math, JSON, Error, performance: { now: () => 0 },
+        document: { getElementById: () => ({ style: {} }) },
+        setTimeout(fn) { timers.push(fn); return timers.length; }, clearTimeout() { },
+        toastr: { error() { shown.push('toast'); } }, lmT: (k) => k, lmCounters: { inc() { } },
+        grecaptchaV3: { render: () => 1, reset() { }, execute() { return { then(ok, bad) { runs.push({ ok, bad }); } }; } },
+        application: { showMenu() { shown.push('menu'); } }, legendmod: { play: false }, lmMbSteersLiving: () => false
+    };
+    ctx['window'] = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'captcha.js'), 'utf8'), ctx);
+    const on87 = vm.runInContext('(function () { switch (87) {\n' + caseSrc + '\n} })', ctx);
+    const failTwice = (unit, focus) => {
+        shown.length = 0;
+        ctx['multiboxPlayerEnabled'] = focus;
+        on87.call(unit);
+        runs.splice(0).forEach((r) => r.bad('x'));
+        timers.splice(0).forEach((f) => f()); /* the one retry (500 ms) and the hang timers */
+        runs.splice(0).forEach((r) => r.bad('x'));
+        return shown.join();
+    };
+    const mk = (n, player) => ({ number: n, player, socket: {}, connectionGeneration: 1 });
+    const background = failTwice(mk(3, true), null);
+    const otherUnit = failTwice(mk(3, true), 2);
+    const controlled = failTwice(mk(3, true), 3);
+    const tile = failTwice(mk(5, false), null);
+    check('a background unit\'s failed v3 check opens no main menu and no "press Play again" toast over P1; the controlled unit still tells', background === '' && otherUnit === '' && controlled === 'toast,menu' && tile === '', JSON.stringify({ background, otherUnit, controlled, tile }));
+    /* its pending focus and respawn request end at once (_lmFocusDrop, once) when the check fails or gives no
+     * token, as P1's (owner.failed): they waited for their 25 s grace; a token, a tile, a living unit or a
+     * socket replaced meanwhile drop nothing */
+    const mkU = (n, player, extra) => {
+        const u = Object.assign(mk(n, player), { drops: 0, sent: 0, _lmFocusDrop() { u.drops++; } }, extra || {});
+        u['createView'] = (len) => new DataView(new ArrayBuffer(len));
+        u['sendMessage'] = () => { u['sent'] = 1; };
+        return u;
+    };
+    const failed = mkU(3, true);
+    failTwice(failed, null);
+    const ctl = mkU(3, true);
+    failTwice(ctl, 3);
+    const tileU = mkU(5, false);
+    failTwice(tileU, null);
+    const living = mkU(3, true, { active: true });
+    failTwice(living, null);
+    const moved = mkU(3, true);
+    on87.call(moved);
+    moved['connectionGeneration'] = 2;
+    runs.splice(0).forEach((r) => r.bad('x'));
+    timers.splice(0).forEach((f) => f());
+    runs.splice(0).forEach((r) => r.bad('x'));
+    const empty = mkU(3, true);
+    on87.call(empty);
+    runs.splice(0).forEach((r) => r.ok(''));
+    timers.splice(0).forEach((f) => f());
+    const token = mkU(3, true);
+    on87.call(token);
+    runs.splice(0).forEach((r) => r.ok('tok'));
+    timers.splice(0).forEach((f) => f());
+    const drops = [failed, ctl, tileU, living, moved, empty, token].map((u) => u.drops).join();
+    check('a unit\'s failed or empty v3 check ends its pending focus and respawn request at once, exactly once (a token, a tile, a living unit or a replaced socket: none)', drops === '1,1,0,0,0,1,0' && token['sent'] === 1, drops);
+})();
 /* #136 (DEP-01/DEP-02, as #146 LM-B51 for v2): the real _lmOp87 keeps this socket's v3 challenge open
  * (_lmV3CaptchaReq, the socket and sequence that asked) until its token or its failure (owner.failed, also
  * without a Quick Respawn) settles it; ws-spawn's 1800 ms retry of an ordinary Play reads it (checked with
@@ -5568,7 +5706,7 @@ pending.push((async () => {
     const rd = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     const sp = sourceAst.symbols(rd('LMexpress/engine/spect.js'), 'spect.js');
     const mbp = sourceAst.symbols(rd('LMexpress/engine/core/multibox/mb-players.js'), 'mb-players.js');
-    const src = rd('LMexpress/engine/spect/unit-spawn.js') + '\n' + rd('LMexpress/engine/spect/mb-login.js') + '\n' + mbp.symbol('lmMbTokenSlot') +
+    const src = rd('LMexpress/engine/spect/unit-spawn.js') + '\n' + rd('LMexpress/engine/spect/mb-login.js') + '\n' + rd('LMexpress/engine/spect/unit-send.js') + '\n' + mbp.symbol('lmMbTokenSlot') +
         '\nObject.assign(Spect.prototype, {' + sp.symbol('Spect/getTheOppositeSocialToken') + '});';
     const nowS = Math.floor(Date.now() / 1000);
     const scene = (o) => {
@@ -5713,6 +5851,34 @@ pending.push((async () => {
         const p3Before = s.log.length;
         p3.getTheOppositeSocialToken();
         check('BUG 2 login: a free saved account of the bank logs P2 in (reserved before it is sent, nobody asked); P3 never gets that account and, the bank empty for it, plays as a quiet guest (only P2 is ever asked)', s.log[0] === 'P2 token:jwt.free@1 reserved' && p3Before === 1 && s.log.slice(1).join() === 'P3 spawn:hello' && s.toasts.length === 0 && s.ctx['MultiPending'] === null && s.accOf(p2) === 'g:free' && s.accOf(p3) === '' && s.log.indexOf('P3 token:jwt.free@1 reserved') < 0, JSON.stringify({ log: s.log }));
+    }
+    /* a refused token (102 type 20 before the login answer, _lm102) drops only the token that socket sent (the
+     * real sendAccessToken records it): P2's saved account's token refused leaves master's cached token of
+     * another account (a later popup's) and P1's login as they are (it cleared the cache by P1's provider
+     * alone); the cached token sent and refused is dropped from master and from its saved account */
+    {
+        const s = scene({ ready: true, accounts: [{ sub: 'bank' }, { sub: 'cache' }] });
+        const master = s.ctx['master'];
+        s.ctx['legendmod'] = { clientVersionString: '3.11.20' };
+        s.ctx['application'] = { writeUint32(a, n) { a.push(n & 127); } };
+        const real = (u) => {
+            delete u['sendGplusToken'];
+            return Object.assign(u, { socket: {}, connectionOpened: true, clientKey: 1, isSocketOpen: () => true, sendMessage: () => true, _lmLoginAnswered: false });
+        };
+        const listOf = () => JSON.parse(String(s.ctx['localStorage'].getItem('lmMbAccounts') || '[]'));
+        const p2 = real(s.unit(2));
+        s.ctx['lmMbAccSend'](p2, s.ctx['lmMbAccById']('g:bank'));
+        master['accessTokenGPlus'] = 'jwt.cache';
+        const sent2 = p2['_lmSentToken'];
+        p2['_lm102'].call(p2, 20);
+        const bankLeft = listOf().map((a) => a.id + '=' + a.token).join();
+        const keptCache = master['accessTokenGPlus'] === 'jwt.cache' && master['accessToken'] === 'fb-p1' && bankLeft === 'g:bank=,g:cache=jwt.cache';
+        const p3 = real(s.unit(3));
+        p3['sendGplusToken'].call(p3, String(master['accessTokenGPlus']));
+        s.ctx['lmMbAccAttach'](p3, 'jwt.cache');
+        p3['_lm102'].call(p3, 20);
+        const cacheGone = master['accessTokenGPlus'] === null && master['accessToken'] === 'fb-p1' && listOf().every((a) => a.token === '');
+        check('MB refused token (102 type 20): only the token the socket sent is dropped: a saved account\'s leaves master\'s cached token of another account and P1\'s login; the cached one sent goes from master and its account', sent2 === 'jwt.bank' && keptCache && cacheGone && p2['_lmGuestNext'] === true && p3['_lmGuestNext'] === true, JSON.stringify({ sent2, keptCache, bankLeft, cacheGone, cached: master['accessTokenGPlus'] }));
     }
 })();
 /* Saved multibox accounts (spect/mb-login.js, the real file): while a forced refresh of the main Google login
@@ -8067,7 +8233,7 @@ pending.push((async () => {
     };
     const lmWave = () => { const v = new DataView(new ArrayBuffer(14)); v.setUint8(0, 45); v.setUint16(1, 777, true); v.setUint16(3, 777, true); v.setUint8(5, 4); v.setInt32(6, -3500, true); v.setInt32(10, 1200, true); return v.buffer; };
     const lmPos = () => { const v = new DataView(new ArrayBuffer(17)); v.setUint8(0, 30); v.setInt32(5, 100, true); v.setInt32(9, -200, true); v.setUint32(13, 1500, true); return v.buffer; };
-    function page(on, altUrl) {
+    function page(on, altUrl, clock) {
         const made = [], timers = [], logs = [], toasts = [], got = [];
         function NativeWs(url, protocols) {
             this.url = String(url);
@@ -8092,6 +8258,8 @@ pending.push((async () => {
         };
         if (altUrl !== undefined)
             win['_lmAltRelayUrl'] = altUrl;
+        if (clock)
+            win['Date'] = { now: () => clock.now };
         win['window'] = win;
         win['self'] = win;
         const ctx = vm.createContext(win);
@@ -8415,6 +8583,32 @@ pending.push((async () => {
         const noPrematureRetry = latestAlt() === second;
         p.fire(10000);
         check('#189: short-lived Agile connections preserve exponential retry backoff', first !== second && noPrematureRetry && latestAlt() !== second);
+    }
+    {
+        /* #194: the primary relay socket starts its backoff again only after it stayed open over 60 s
+         * (as the Spect units, d3cccee177); its open reset it, so a server that accepts and closes at
+         * once was retried every 5 s for good. Here 5 s, then 10 s; a 61 s connection: 5 s again. */
+        const clock = { now: 1e12 };
+        const p = page(false, '', clock), s0 = p.made[0];
+        const primary = () => p.made.filter((s) => s.url === s0.url);
+        p.open(s0);
+        s0.readyState = 3;
+        s0.onclose();
+        p.fire(5000);
+        const s1 = primary()[1];
+        p.open(s1);
+        s1.readyState = 3;
+        s1.onclose(); /* opened and closed at once */
+        p.fire(5000);
+        const noEarlyRetry = primary().length === 2;
+        p.fire(10000);
+        const s2 = primary()[2];
+        p.open(s2);
+        clock.now += 61000;
+        s2.readyState = 3;
+        s2.onclose(); /* closed after a stable minute */
+        p.fire(5000);
+        check('#194 relay backoff: a primary relay socket that opens and closes at once keeps the growing delay (10 s, not 5 s); one open over 60 s starts it again at 5 s', !!s1 && noEarlyRetry && !!s2 && primary().length === 4, JSON.stringify({ primaries: primary().length, noEarlyRetry }));
     }
     {
         /* 5. REL-06: unresponsive still-open primary fails over after 8s without opcode 0 */
@@ -11247,7 +11441,7 @@ pending.push((async () => {
         p.recv(s0, '0042000000');
         p.relay.send(mkStr16(16, 'ws://1.2.3.4:443'));
         p.relay.send(mkStr16(15, 'roomCmd'));
-        const app = Object.assign(new Function('window', 'LM', 'ogario', 'ogarcopythelb', 'defaultSettings', 'LMPractice', 'lmSessionType', 'lmT', 'SpecialEffectPlayers', 'animatedskins', 'animateCustomSkin', 'proLicenceUID', 'clanTagLc', 'tempAnimatedCoolArray', 'master', 'lmSetGameMode', '$', 'application', 'return ({' + cmdSyms.map((n) => ppv7Ast.symbol('application/' + n)).join(',\n') + '});')(Object.assign(p.win, { LM: { chat: { receiveAgileCommand: (cmd, nick, payload) => received.push({ cmd, nick, payload }) } } }), { isLegendWorld: false, chat: { receiveAgileCommand: (cmd, nick, payload) => received.push({ cmd, nick, payload }) } }, { serverIP: 'ws://1.2.3.4:443', serverToken: 'roomCmd', gameMode: ':ffa', ws: 'ws://1.2.3.4:443', region: 'EU-London', play: false, socket: p.relay }, { nick: 'Commander', clanTag: 'T', customColor: '#ff0000', customSkin: '' }, { splitRangeColor: '#00cc88' }, { on: false }, () => curSess, (k) => k, {}, {}, () => { }, null, '', [], { setRegionCopies() { } }, { copy() { } }, () => ({ val: () => 'EU-London' }), {}), {
+        const app = Object.assign(new Function('window', 'LM', 'ogario', 'ogarcopythelb', 'defaultSettings', 'LMPractice', 'lmSessionType', 'lmT', 'SpecialEffectPlayers', 'animatedskins', 'animateCustomSkin', 'proLicenceUID', 'clanTagLc', 'tempAnimatedCoolArray', 'master', 'lmSetGameMode', '$', 'application', 'return ({' + cmdSyms.map((n) => ppv7Ast.symbol('application/' + n)).join(',\n') + '});')(Object.assign(p.win, { LM: { chat: { receiveAgileCommand: (cmd, nick, payload, pid) => received.push({ cmd, nick, payload, pid }) } } }), { isLegendWorld: false, chat: { receiveAgileCommand: (cmd, nick, payload) => received.push({ cmd, nick, payload }) } }, { serverIP: 'ws://1.2.3.4:443', serverToken: 'roomCmd', gameMode: ':ffa', ws: 'ws://1.2.3.4:443', region: 'EU-London', play: false, socket: p.relay }, { nick: 'Commander', clanTag: 'T', customColor: '#ff0000', customSkin: '' }, { splitRangeColor: '#00cc88' }, { on: false }, () => curSess, (k) => k, {}, {}, () => { }, null, '', [], { setRegionCopies() { } }, { copy() { } }, () => ({ val: () => 'EU-London' }), {}), {
             socket: p.relay, lastSentNick: 'Commander', teamPlayers: [{ id: 777, nick: 'DeltaPeer777' }, { id: 505, nick: 'AgileFailover505' }],
             playerID: 42, readSpecialEffect() { }, readPpv7() { }, updateTeamPlayer() { }, updateTeamPlayerPosition() { }, readPlayerRemove() { }, _lmReadExtTeamUnits() { },
             lmMdReceive(nick, payload, pid) { md15.push({ nick, payload, pid: pid || 0 }); return true; }
@@ -11303,8 +11497,15 @@ pending.push((async () => {
         p.recv(s1, hex(mkCmdIn(505, 0, 7, 'Fallback505', 'RU-Russia'))); /* before failover -> must NOT match Delta player 505 */
         const recvLiveOk = received.length === 2 &&
             received[0].cmd === 6 && received[0].nick === 'AltSender' && received[0].payload === 'EU-London' &&
-            received[1].cmd === 7 && received[1].nick === 'Fallback505' && received[1].payload === 'RU-Russia';
-        check('#182 op 47 routing & domain isolation + R01/R02 readiness: Agile-only transmission for 1..12, canSendChat/sendChatNow backpressure gate, hasLegacyDeltaPeers, primary-only rejection, and Practice/domain gating', lazyAltOpened && agileSentOk && chatLiveOk && chatBackpressureRejected && deltaPeersDetected && primaryRefused && recvLiveOk, JSON.stringify({ lazyAltOpened, agileSentOk, chatLiveOk, chatBackpressureRejected, deltaPeersDetected, primaryRefused, recvLiveOk, received }));
+            received[1].cmd === 7 && received[1].nick === 'Fallback505' && received[1].payload === 'RU-Russia' &&
+            /* while Delta carries the chat, an unverified Agile sender has no chat id: its Agile id 505 is
+             * the Delta player AgileFailover505's (its mutes, its chat user name, its mute button) */
+            received[0].pid === undefined && received[1].pid === undefined;
+        /* a verified alias (Agile 501 -> Delta 777, op 16 pair): the Delta id and its Delta nick */
+        p.recv(s1, hex(new Uint8Array([16, 501 & 0xff, 501 >> 8, 8, 2, 777 & 0xff, 777 >> 8, 8, 2, 0, 0]).buffer));
+        p.recv(s1, hex(mkCmdIn(501, 0, 9, 'Alias501', 'https://example.com/v')));
+        const aliasPidOk = received.length === 3 && received[2].cmd === 9 && received[2].pid === 777 && received[2].nick === 'DeltaPeer777';
+        check('#182 op 47 routing & domain isolation + R01/R02 readiness: Agile-only transmission for 1..12, canSendChat/sendChatNow backpressure gate, hasLegacyDeltaPeers, primary-only rejection, and Practice/domain gating', lazyAltOpened && agileSentOk && chatLiveOk && chatBackpressureRejected && deltaPeersDetected && primaryRefused && recvLiveOk && aliasPidOk, JSON.stringify({ lazyAltOpened, agileSentOk, chatLiveOk, chatBackpressureRejected, deltaPeersDetected, primaryRefused, recvLiveOk, aliasPidOk, received }));
         /* minimap drawings (command 15, app-minimap.js lmMdSend): Agile only, up to 255 bytes; never on the
          * Delta socket (isLegacyPrimaryPacket stays closed to op 47), not on a primary-only relay; received
          * on Agile it goes to lmMdReceive and not to the chat, spoofed on Delta or in Practice it is dropped */
@@ -11317,7 +11518,12 @@ pending.push((async () => {
             s0.sent.length === s0Draw && !s0.sent.some((b) => typeof b !== 'number' && new DataView(b).getUint8(0) === 47);
         const drawTooLong = app.sendAgileCommand(15, draw15 + 'A'.repeat(110)) === true &&
             hex(s1.sent[s1.sent.length - 1]).startsWith('2f0fff');
-        const cmd16Refused = app.sendAgileCommand(16, 'x') === false;
+        /* 16: a Clan Warfare report (#221): Agile only, at most 64 bytes; 17 is no command */
+        const s1Clan = s1.sent.length;
+        const clan16 = 'c1.0123abcd.0123456789abcdef.1.1.7.ab.0.0';
+        const clanSent = app.sendAgileCommand(16, clan16) === true && s1.sent.length === s1Clan + 1 && hex(s1.sent[s1.sent.length - 1]).startsWith('2f10' + clan16.length.toString(16).padStart(2, '0')) &&
+            app.sendAgileCommand(16, 'x'.repeat(80)) === true && hex(s1.sent[s1.sent.length - 1]).startsWith('2f1040');
+        const cmd16Refused = clanSent && app.sendAgileCommand(17, 'x') === false;
         const drawPrimaryRefused = pOnly.relay.sendAltCmdNow(mkCmdOut(15, draw15)) === false &&
             sOnly.sent.length === beforeOnly;
         const chatBefore15 = received.length;
@@ -11326,9 +11532,17 @@ pending.push((async () => {
         p.recv(s1, hex(mkCmdIn(501, 0, 15, 'PracPeer', draw15)));
         curSess = 'live';
         p.recv(s1, hex(mkCmdIn(502, 0, 15, 'Drawer', draw15)));
+        /* a received command 16 reaches only the Clan Warfare source of a tracked day (none: dropped),
+         * never the chat or the drawings */
+        const clanGot = [];
+        p.recv(s1, hex(mkCmdIn(503, 0, 16, 'Member', clan16)));
+        p.win._lmClanFfa = { receive(pid, payload) { clanGot.push([pid, payload]); } };
+        p.recv(s0, hex(mkCmdIn(889, 777, 16, 'SpoofDelta', clan16)));
+        p.recv(s1, hex(mkCmdIn(504, 0, 16, 'Member', clan16)));
+        delete p.win._lmClanFfa;
         const drawRecvOk = md15.length === 1 && md15[0].nick === 'Drawer' && md15[0].payload === draw15 && md15[0].pid === 502 &&
-            received.length === chatBefore15;
-        check('minimap drawings: command 15 travels only on Agile (255 bytes at most, 16 refused), never on Delta or a primary-only relay; received on Agile it reaches lmMdReceive (not the chat), spoofed on Delta or in Practice it is dropped', drawAgileOnly && drawTooLong && cmd16Refused && drawPrimaryRefused && drawRecvOk, JSON.stringify({ drawSent, s1DrawHex, drawTooLong, cmd16Refused, drawPrimaryRefused, md15, chatBefore15 }));
+            received.length === chatBefore15 && clanGot.length === 1 && clanGot[0][0] === 504 && clanGot[0][1] === clan16;
+        check('minimap drawings: command 15 travels only on Agile (255 bytes at most), never on Delta or a primary-only relay; received on Agile it reaches lmMdReceive (not the chat), spoofed on Delta or in Practice it is dropped. Clan Warfare reports (#221): command 16 goes on Agile only (64 bytes at most, 17 refused) and a received one reaches only window._lmClanFfa, never the chat', drawAgileOnly && drawTooLong && cmd16Refused && drawPrimaryRefused && drawRecvOk, JSON.stringify({ drawSent, s1DrawHex, drawTooLong, clanSent, cmd16Refused, drawPrimaryRefused, md15, chatBefore15, clanGot }));
     }
     /* team minimap drawings (app-minimap.js, Agile command 15): the payload round trip and its validation,
      * the sender's rate limit, a send without Agile, the receivers' checks (muted user, setting off, Practice,
@@ -11493,6 +11707,46 @@ pending.push((async () => {
         check('minimap drawings: a drawn point comes back to its pixel and stays on the teammates\' frame under a mirrored local offset (Rotate Map)', pixelBack && aligned, JSON.stringify({ xy, back, pixelBack, aligned }));
         check('minimap drawings: straight drag = arrow, curved = line of at most 24 points, held still = circle, a tap sends nothing', arrowOk && lineOk && circleOk && tapOk, JSON.stringify({ arrowOk, lineOk, circleOk, tapOk }));
         check('minimap drawings: draw mode with no stroke shown ends in Practice and Replay, and stays on in a live game', modeEnds && modeKeptLive, JSON.stringify({ modeEnds, modeKeptLive }));
+        /* draw mode with the main menu up (the real _lmMdBind / _lmMdPointer): the minimap canvas leaves the
+         * pointer to the menu (on a phone the minimap lies over it and the touch stylesheet takes its taps
+         * there; the canvas' inline pointer-events:auto!important took them back, so the skin slots under
+         * it got no tap and a drag drew a stroke); the menu hidden, it takes the pointer again; the menu
+         * shown mid-stroke drops the draft */
+        {
+            const css = { props: {}, setProperty(n, v) { this.props[n] = v; }, removeProperty(n) { delete this.props[n]; } };
+            const on = {};
+            const cv = {
+                style: css, addEventListener(n, f) { on[n] = f; },
+                getBoundingClientRect: () => ({ left: 0, top: 0, width: 158, height: 182 }), setPointerCapture() { }, releasePointerCapture() { }
+            };
+            const hooks = {};
+            let menu = true, finished = 0;
+            const mb = Object.assign(new Function('document', 'window', 'defaultSettings', 'Date', 'return ({' + ['_lmMdState', '_lmMdBind', '_lmMdPointer'].map((n) => mmAst.symbol('application/' + n)).join(',\n') + '});')({ getElementById: (id) => (id === 'minimap' ? cv : null) }, { _lmHooks: { on(n, f) { hooks[n] = f; } } }, { miniMapWidth: 158, miniMapTop: 24 }, { now: () => 1000 }), {
+                _lmMenuVisibleNow: () => menu, _lmMdFrame: () => [0, 0, 1], _lmMdFinish() { finished++; return true; }
+            });
+            const down = () => mb._lmMdPointer({ type: 'pointerdown', button: 0, pointerId: 5, clientX: 40, clientY: 70, currentTarget: cv, stopPropagation() { }, preventDefault() { }, cancelable: true });
+            let stopped = 0;
+            const tap = () => { if (on['touchstart'])
+                on['touchstart']({ type: 'touchstart', cancelable: true, stopPropagation() { stopped++; }, preventDefault() { } }); };
+            const menuHook = () => { if (hooks['menuVisibility'])
+                hooks['menuVisibility']({ visible: menu }); };
+            mb._lmMdState().mode = true;
+            mb._lmMdBind();
+            down();
+            const inMenu = css.props['pointer-events'] !== 'auto' && mb._lmMd.cur === null;
+            menu = false;
+            menuHook();
+            down();
+            tap();
+            const playing = css.props['pointer-events'] === 'auto' && mb._lmMd.cur !== null && stopped === 1;
+            menu = true;
+            menuHook();
+            tap();
+            const menuAgain = css.props['pointer-events'] !== 'auto' && mb._lmMd.cur === null && stopped === 1;
+            mb._lmMdPointer({ type: 'pointerup', button: 0, pointerId: 5, clientX: 60, clientY: 70, currentTarget: cv, stopPropagation() { }, preventDefault() { } });
+            const noStroke = finished === 0;
+            check('minimap drawings: draw mode leaves the pointer to the open menu (the canvas took the menu\'s taps over it and a drag there drew), takes it again when the menu hides, and the menu shown mid-stroke drops it', inMenu && playing && menuAgain && noStroke, JSON.stringify({ inMenu, playing, menuAgain, noStroke, pe: css.props['pointer-events'] || '', stopped, finished }));
+        }
     }
     /* #194 AGV-04/05/07: Cold Agile-only startup without Delta + Delta recovery voice preservation */
     {
@@ -15550,6 +15804,40 @@ pending.push((async () => {
         const resetOk = !skCtx['_lmSkinUploadState'].busy &&
             skCtx['_lmSkinEquipEpoch'] === undefined && skCtx['_lmSkinCreatePending'] === null;
         check('#146 INT-RUNTIME-02 / US03 / RA-17-03: config provenance refreshes safely, coalesced recovery resolves _lmSrvSkin keeping _lmProfileSkin, account reset clears upload & pending state', cfgRefreshed && recoveredOk && resetOk, JSON.stringify({ cfgRefreshed, recoveredOk, resetOk, vanillaskinsCalls }));
+    }
+    /* #146 US03-03: the registry's canonical key takes a finished picture of an older spelling with its
+     * canvases, never one still loading (loadSkin's direct Image placeholder): that stayed under the
+     * canonical key once its load failed, and customSkinKey never asked that key again */
+    {
+        const loading = 'https://old.example/a.png', done = 'https://old.example/b.png';
+        const canon = (u) => u.replace('old.example', 'new.example');
+        const raCtx = {
+            console: quiet, Object, Array, String, JSON, Map, Set, WeakMap, Math, Number, Date, RegExp,
+            setTimeout: () => 0, clearTimeout() { },
+            _lmSkinRes: () => ({
+                registryLoaded: () => true,
+                resolve: (u) => ({ key: canon(u), cands: [u], path: u.indexOf('old.example') >= 0 ? 'p' : '', kind: 'other' })
+            }),
+            _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            legendmod: {},
+            application: {
+                customSkinsMap: Object.assign(Object.create(null), { a: loading, b: done }), vanillaSkinKeys: Object.create(null),
+                customSkinsCache: { [loading]: { complete: false }, [done]: { complete: true, naturalWidth: 8, naturalHeight: 8 }, [done + '_cached']: { width: 8, height: 8 } },
+                nickSkinSeen: Object.create(null)
+            }
+        };
+        raCtx['window'] = raCtx;
+        vm.createContext(raCtx);
+        vm.runInContext(rd('LMexpress/engine/core/app/app-skin-lookup.js'), raCtx, { filename: 'app-skin-lookup.js' });
+        const raApp = raCtx['application'];
+        raApp._lmReconcileSkinAliases();
+        const c = raApp.customSkinsCache;
+        const got = {
+            loadingCopied: Object.prototype.hasOwnProperty.call(c, canon(loading)),
+            doneCopied: c[canon(done)] === c[done] && c[canon(done) + '_cached'] === c[done + '_cached'],
+            mapped: raApp.customSkinsMap['a'] === canon(loading) && raApp.customSkinsMap['b'] === canon(done)
+        };
+        check('#146 US03-03: alias reconcile copies a finished picture with its canvases to the canonical key, not one still loading', !got.loadingCopied && got.doneCopied && got.mapped, JSON.stringify(got));
     }
     /* #136 LAT-07: close-wait continuation ownership across A->B->C closing-socket reuse, direct cancel & listener replacement */
     {

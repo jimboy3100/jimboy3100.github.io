@@ -183,6 +183,7 @@
                 catch (e) { return socket.reconnect(); }
                 socket.client = ws;
                 var opened = false;
+                var openedAt = 0;
                 if (connectTimer !== null) { clearTimeout(connectTimer); connectTimer = null; }
                 connectTimer = setTimeout(function () {
                     connectTimer = null;
@@ -197,7 +198,7 @@
                     if (socket.client !== ws || opened) return;
                     opened = true;
                     if (connectTimer !== null) { clearTimeout(connectTimer); connectTimer = null; }
-                    socket._retryDelay = 5000;
+                    openedAt = Date.now();
                     socket.updateDetails(true);
                     if (reconnectedOnce && window.agarioUID && window.LM && window.LM.admin && typeof window.LM.admin.refreshOwnStatus === 'function') {
                         window.LM.admin.refreshOwnStatus(window.agarioUID, true);
@@ -207,6 +208,9 @@
                 ws.onclose = function () {
                     if (socket.client !== ws) return;
                     if (connectTimer !== null) { clearTimeout(connectTimer); connectTimer = null; }
+                    /* the backoff starts again only after a stable connection (open over 60 s), not at
+                     * the open: a server that accepts and closes at once is retried at the growing delay */
+                    if (openedAt && Date.now() - openedAt > 60000) socket._retryDelay = 5000;
                     socket.client = null;
                     presenceDirty = true;
                     socket.reconnect();

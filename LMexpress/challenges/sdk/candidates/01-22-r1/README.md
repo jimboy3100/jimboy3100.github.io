@@ -1,4 +1,10 @@
-# January 6 — PRO GAMING (unpublished candidate)
+# PRO GAMING, candidate for monthly category 01-22 (unpublished)
+
+Moved here from 01-06 by #223 (decision log in ../../../INVENTORY.md). January 6 is Clan Warfare (#221, owner requested,
+`../../../days/01-06/r1/`). PRO GAMING was published only in the `challenges` branch manifest, which GitHub Pages never
+served, so no player ever earned it and no award or URL depends on 01-06 holding it. It is proposed for the 22nd, whose
+planned theme (The Art of Precision) it overlaps; the owner decides whether it becomes Day 22, merges with that design or
+moves elsewhere. Until then it stays out of the manifest (`publicationStatus` in description.json).
 
 Five trials, 15 trophies. API 3 grouped day; no SDK, collector, gameplay, network or published calendar changes. The package uses existing confirmed split, independent combat, own-cell identity, natural merge and fresh rank capabilities.
 
@@ -6,7 +12,7 @@ Conservative recognition: a split is confirmed only when its new incarnations ma
 
 Only bounded state (two own-cell sets of at most 16 during processing, fixed counters and one attempt per type). Durable checkpoint holds only capped completed counters. Enemy cells are not assumed to be distinct people. No claims of human-only opponents, server-authoritative awards or detection of all cooperation. The candidate must be calibrated on real official FFA captures; rapid double splits may remain uncredited when both steps arrive together. Banner and publication approval pending.
 
-Run `node LMexpress/challenges/sdk/candidates/01-06-r1/tests.js` from the repository root.
+Run `node LMexpress/challenges/sdk/candidates/01-22-r1/tests.js` from the repository root.
 
 ## Verification
 
@@ -14,4 +20,6 @@ Run `node LMexpress/challenges/sdk/candidates/01-06-r1/tests.js` from the reposi
 
 ## Release integration
 
-The active revision is now in ../../../days/01-06/r1. The original candidate source and JavaScript are retained as an inactive historical snapshot; tests.js loads the active revision. Day 6 uses the monthly calendar. Live official-server capture certification and balance measurements remain outstanding, as for the other approved live days.
+The source is the package that was activated at `days/01-06/r1` on the challenges branch (c497f614d9), with its date
+changed to 01-22 and its class renamed; the rules, thresholds and checkpoint schema are unchanged. Its banner is in
+`banner/`. Live official-server capture certification and balance measurements remain outstanding.

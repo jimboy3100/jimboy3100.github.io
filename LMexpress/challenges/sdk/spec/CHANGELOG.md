@@ -1,8 +1,41 @@
 # Daily Trophy SDK changelog
 
-## 1.4.0 (2026-12-12, Party-local candidate)
+## 1.5.0 (2026-12-12, #223)
 
-Additive capability: source.agario.party-local. A separate opt-in Legend Mod descriptor supports local evidence in official Party mode without claiming remote ownership. Existing FFA offers and strict cooperative capability semantics are unchanged. No new fields, protocol messages or transport.
+Additions only; every 1.0.0-1.4.0 adapter and day keeps working unchanged (no existing message,
+field, capability, capability revision, family bit or checkpoint changed). Both capabilities were first
+proposed on the challenges branch as a second and third "1.4.0"; #223 reconciled the three into one
+additive line: 1.4.0 stays `observe.clan-ffa` (#221, on master first), and these two become 1.5.0.
+
+- `observe.mode-competition` (view `competition`, requires `ownership` and `source.agario.live`):
+  committed Teams facts (own mass and count, interval, team colour affiliation, fresh team share,
+  hostile captures) or a verified Battle Royale round (start population bound, own final place).
+  Transactions with `source: 'competition'`; negotiation and the demand request refuse it below
+  minor 5. It takes no observation family bit. January 9 (candidate) requires it.
+- `source.agario.party-local` (eligibility, requires `source.agario.live` and `observe.party`):
+  official Party mode with local-player evidence only; a party token and relay roster claims are
+  context, never remote cell ownership. Offered only by the separate opt-in Legend Mod descriptor
+  (`partyLocalDescriptor`, mode `agario.party`); FFA days and the strict cooperative
+  `source.agario.party` / `party.ownership` keep their semantics. January 8 r2 (candidate) requires it.
+- The Legend Mod adapter is version 6 (`supportedMinor` 5; Party-local descriptor `6-party-local`).
+
+## 1.4.0 (2026-12-12, #221)
+
+Additions only; every 1.0.0-1.3.0 adapter and day keeps working unchanged (no existing message,
+field, capability, capability revision or checkpoint changed).
+
+- `observe.clan-ffa` (view `observed`, requires `ownership`): the same-room clan participants of the
+  earning player on one FFA arena, as relay-carried client claims (`provenance: 'relay-claimed'`,
+  never server proof). Raw observation `clan` (observations.md "Families"), view `clanFfa`
+  (evidence.md "observed"), bit 9 of `DailyTrophies.families`. The builder binds the local
+  participant to the earning life, refuses replayed or out-of-scope samples, gives an `intervalMs`
+  only between consecutive complete samples of the same scope and life at most 2 s apart, and
+  canonical validation (`copyObserved`) rejects duplicate participants or lives, a missing or second
+  local participant, ranks outside `1..listed` and more than 32 members. `observe.party` and
+  `party.ownership` stay unrelated: neither is clan identity.
+- The Legend Mod adapter (version 5, `supportedMinor` 4) offers it on `agario.ffa`
+  (`../adapters/legend-mod/README.md` "Clan"); January 6 (`../../days/01-06/r1/`) requires it and is
+  staged, not published.
 
 ## 1.3.0 (2026-12-09, #143)
 

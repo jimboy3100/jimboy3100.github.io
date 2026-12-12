@@ -28,6 +28,8 @@ interface LmMdState {
     cur: LmMdDraft | null;
     warnAt: number;
     el: HTMLCanvasElement | null;
+    /* the main menu is up: the canvas does not take the pointer then (_lmMdBind) */
+    menu: boolean;
 }
 
 /* engine/core/app/app-chat-upload.js */
@@ -822,6 +824,8 @@ interface LmApplication {
     /* team minimap drawings (Agile opcode 47 command 15): the state, made on first use */
     _lmMd?: LmMdState;
     _lmMdBound?: WeakSet<HTMLCanvasElement>;
+    /* the menuVisibility hook of the drawings is listened to (once) */
+    _lmMdMenuHook?: boolean;
     /* the projected points of the stroke being drawn (reused) */
     _lmMdXY?: number[];
     _lmMdState(): LmMdState;
@@ -1445,6 +1449,8 @@ interface Window {
     _lmPopSplitDelay: () => number;
     lmHudBg: LmHudBgApi;
     _lmBadgesLast?: { earned: string[]; toasted: string[] };
+    /* a logout forgets the last account's badges and removes its Badges button, window and trophy line */
+    _lmBadgesReset: () => void;
     _lmEventState: LmElEventState | null;
     _lmEventTimer: number | null;
 }

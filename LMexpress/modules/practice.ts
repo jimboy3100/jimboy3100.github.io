@@ -334,8 +334,9 @@
             saveCfg(cfg);
         }
         /* alive in the live game: the main player or a multibox unit (main dead, a unit still plays;
-         * lmMbLiving of mb-players.js, never a Full Map tile); the main player without the multibox core */
-        if (!ses && l.socket && (typeof lmMbLiving === 'function' ? lmMbLiving() > 0 : l.play) && !opts.confirm && Date.now() - leaveArmed > 6000) {
+         * lmMbLiving of mb-players.js, never a Full Map tile); the main player without the multibox core.
+         * A replay is not a server played on: its recorded life starts Practice at once */
+        if (!ses && l.socket && !(typeof lmIsReplayConn === 'function' && lmIsReplayConn(l)) && (typeof lmMbLiving === 'function' ? lmMbLiving() > 0 : l.play) && !opts.confirm && Date.now() - leaveArmed > 6000) {
             leaveArmed = Date.now();
             toast('info', T('leave'));
             ui();
@@ -380,6 +381,10 @@
             if (rs && typeof rs.rejectPendingJoin === 'function') { try { rs.rejectPendingJoin(); } catch (e) { } }
             if (window.application && typeof application.cancelReplayJoin === 'function') application.cancelReplayJoin();
             try { l.closeConnection(); } catch (e) { }
+            /* party bots stop as connect() stops them for a new server (ws-client.js _lmConnResetServer):
+             * else the practice spawn marks them alive and its cursor steers them on the old server */
+            if (typeof window._lmBotsStop === 'function') window._lmBotsStop(true);
+            if (window.userBots) window.userBots.isAlive = false;
             if (tok) tok.value = '';
         }
         /* keepOpen with the window open: the run waits, paused, until it closes (as open() pauses it) */

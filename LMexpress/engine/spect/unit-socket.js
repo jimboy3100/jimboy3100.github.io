@@ -66,6 +66,7 @@
             this.ws = null;
             this.nick = null;
             this.accessTokenSent = false;
+            this._lmSentToken = '';
             /* the server answered this socket's login (102 type 11): a later disconnect (20) is no
              * refused token (_lm102) */
             this._lmLoginAnswered = false;

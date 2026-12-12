@@ -61,8 +61,10 @@
             if (this.sendMessage(raw_basefont) !== true) return;
             /* Servers no longer send 103, so mark the token as sent here (as the main
              * client does); re-sending it on an authenticated socket gets it kicked.
-             * resetConnectionState() clears it for the next connection. */
+             * resetConnectionState() clears it for the next connection. The token itself: a refusal
+             * (_lm102, 102 type 20) drops that one only. */
             this.accessTokenSent = true;
+            this._lmSentToken = shapes;
         },
 
         sendCursor() {

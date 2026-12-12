@@ -174,6 +174,8 @@ interface Spect {
     _lmFoodPool: LmCell[];
     /* the token went out on this socket; the server answered its login (102 type 11); its hello (242) */
     accessTokenSent: boolean;
+    /* the token sendAccessToken sent on this socket ('' none): the one a refusal (_lm102 type 20) drops */
+    _lmSentToken: string;
     _lmLoginAnswered: boolean;
     /* the server's hello (242) on this socket (_lmSpawnReady), socket-scoped EL classification,
      * beacon reply tracking, bounded spawn refusal notice, and startup deadline timer */

@@ -20,7 +20,10 @@ const root = path.join(__dirname, '..', '..');
 const BASE = 'https://www.legendmod.ml/';
 const FIXTURE = 'developers/tests/fixtures/live-day-fixture.js', FIXTURE3 = 'developers/tests/fixtures/trophy-day-fixture.js';
 /* the published days (manifest.json, owner approval 2026-12-08) */
-const PUBLISHED = ['01-01', '01-02', '01-06'];
+const PUBLISHED = ['01-01', '01-02'];
+/* staged in its date folder, complete but not in the manifest: January 6, Clan Warfare (#221: its
+ * thresholds need real clan play first) */
+const STAGED = ['01-06'];
 let fail = 0;
 const check = (n, c, info) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || info === undefined ? '' : '  [' + JSON.stringify(info) + ']')); if (!c)
     fail++; };
@@ -316,6 +319,34 @@ async function runtimeTests() {
     const after = shared.days.get(gk);
     check('T21 an API 2 write keeps the API 3 group of the record', !!after && after.seq === 5 && JSON.stringify(after.group) === JSON.stringify(group) &&
         JSON.stringify(after.slots[0] && after.slots[0].checkpoint) === '{"food":1}', after);
+    /* the award adds the finished stage ids under the same 64 cap as the save: a slot whose stages reached 64
+     * before its completion stored 72 at the award, and the next load refused the record ("Corrupt live record") */
+    const manyDay = await L.load('06-18', 1, async () => {
+        const many = L.evaluator({
+            initial: () => 0,
+            restore: (cp) => (typeof cp.data === 'number' ? cp.data : 0),
+            reduce: (n, e) => (e.kind === 'eat' ? { state: n + 1, completed: n + 1 >= 9 } : { state: n, completed: false }),
+            progress: (n) => [0, 1, 2, 3, 4, 5, 6, 7].map(i => ({ id: 's' + (n * 8 + i), label: 'Stage', current: 1, target: 1, done: true })),
+            checkpoint: (n) => n
+        });
+        L.register({ apiVersion: 2, date: '06-18', revision: 1, checkpointSchema: 1, requiredCapabilities: ['evidence.eat'], create: (slot) => (slot === 1 ? many : null) });
+    });
+    const capStore = memoryStore(), capSched = scheduler(), capAwards = [];
+    const tc = trackerFor(L, manyDay, capStore, capSched, capAwards);
+    await tc.ready;
+    for (let r = 0; r < 9; r++) {
+        tc.push(ev({ kind: 'eat', target: 'food', id: 1000 + r, mass: 1, eater: 1 }));
+        tc.push(ev({ kind: 'life.end', cause: 'disconnect', mass: 30 }));
+        await capSched.flush();
+    }
+    await tc.stop();
+    const capRec = capStore.days.get(L.key('agario:test', 2027, '06-18'));
+    const capStages = capRec && capRec.slots[0] ? capRec.slots[0].stages.length : -1;
+    const tc2 = trackerFor(L, manyDay, capStore, scheduler(), []);
+    await tc2.ready;
+    const reload = tc2.view();
+    check('T22 an award keeps at most 64 stage ids (as the save), so the record loads again', capAwards.length === 1 && capStages === 64 && reload.status === 'tracking' && reload.slots[0].completed, { awards: capAwards.length, capStages, status: reload.status, reason: reload.reason });
+    await tc2.stop();
 }
 class FakeReq {
     constructor() {
@@ -900,7 +931,7 @@ async function partyLocalCandidateTests() {
 }
 async function publishedTests() {
     const at = (date) => Date.UTC(2027, Number(date.slice(0, 2)) - 1, Number(date.slice(3)), 12);
-    for (const date of [...PUBLISHED, '02-01', '06-02', '12-01', '12-06']) {
+    for (const date of [...PUBLISHED, '02-01', '06-02', '12-01', '12-02']) {
         const category = '01-' + date.slice(3);
         const p = page([], 'free', undefined, { wall: at(date) });
         const a = own(p, 91, 60);
@@ -1293,10 +1324,10 @@ function sourceTests() {
     check('S7 the Profile line loads live-game.js as the spawn loader does and is read only when the profile stats open', fl.indexOf("L.load('liveGame', 'https://www.legendmod.ml/LMexpress/challenges/core/live-game.js?v=' + v())") > 0 && /var v = function \(\) \{ return window\.OgVer \|\| ''; \}/.test(fl) &&
         show > 0 && call > show && call - show < 300);
     const manifest = JSON.parse(fs.readFileSync(path.join(root, 'LMexpress/challenges/manifest.json'), 'utf8'));
-    check('S5 the publication manifest lists exactly the owner-approved days: January 1, 2 and 6, revision 1', manifest.cadence === 'monthly' && JSON.stringify(manifest.days) === JSON.stringify(PUBLISHED.map(date => ({ date, revision: 1 }))), manifest.days);
+    check('S5 the publication manifest lists exactly the owner-approved days: January 1 and 2, revision 1 (monthly cadence)', manifest.cadence === 'monthly' && JSON.stringify(manifest.days) === JSON.stringify(PUBLISHED.map(date => ({ date, revision: 1 }))), manifest.days);
     const daysDir = path.join(root, 'LMexpress/challenges/days');
     let dirs = 0;
-    const other = [], published = {};
+    const other = [], published = {}, staged = {};
     for (const d of fs.readdirSync(daysDir)) {
         if (d === 'README.md')
             continue;
@@ -1313,12 +1344,15 @@ function sourceTests() {
         walk(path.join(daysDir, d));
         if (PUBLISHED.indexOf(d) >= 0)
             published[d] = files;
+        else if (STAGED.indexOf(d) >= 0)
+            staged[d] = files;
         else
             other.push(...files.map(f => d + '/' + f));
     }
-    const complete = (files) => ['r1/day.ts', 'r1/day.js', 'r1/description.json', 'r1/banner/index.html', 'r1/banner/style.css', 'r1/banner/banner.webp'].every(f => files.indexOf(f) >= 0) &&
-        files.every(f => /^r1\/(day\.(ts|js)|description\.json|banner\/)/.test(f));
-    check('S6 31 active monthly categories: published days have complete packages', dirs === 31 && other.length === 0 && PUBLISHED.every(d => complete(published[d] || [])), [other.slice(0, 5), published]);
+    const complete = (files, readme) => ['r1/day.ts', 'r1/day.js', 'r1/description.json', 'r1/banner/index.html', 'r1/banner/style.css', 'r1/banner/banner.webp'].every(f => files.indexOf(f) >= 0) &&
+        files.every(f => /^r1\/(day\.(ts|js)|description\.json|banner\/)/.test(f) || (!!readme && f === 'r1/README.md'));
+    const listed = manifest.days.map(x => x.date);
+    check('S6 31 active monthly categories: only the published January 1 and 2 and the staged January 6 hold a package (day, description, banner; the staged one a README too, and no manifest entry); every other day folder only .gitkeep', dirs === 31 && other.length === 0 && PUBLISHED.every(d => complete(published[d] || [])) && STAGED.every(d => complete(staged[d] || [], true) && listed.indexOf(d) < 0), [other.slice(0, 5), published, staged]);
 }
 /* ---- the collector's observation families (contract 1.3.0, sdk/adapters/legend-mod/README.md
  * "Families"): built only while the day's plan requests them, from the existing hooks ---- */

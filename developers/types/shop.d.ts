@@ -509,7 +509,8 @@ interface LmPremiumPotionInfo {
     orderInShop: number; visibility: string; coinText: string; skinPieces: number; minSpecialPieces: number;
     rawType: unknown; rawShop: unknown; rawPurchase: unknown; rawVisualHelp: unknown;
 }
-/* window.getAgarBoostCatalog (config-economy.js): an XP / mass boost; category*: the 'Shop - Boost Category' row (server JSON) */
+/* window.getAgarBoostCatalog (config-products.js): an XP / mass boost, a getAgarBoostInfo result (productId: its
+ * 'Gameplay - Boosts' productId as a string); category*: the 'Shop - Boost Category' row (server JSON) */
 interface LmBoostInfo {
     productId: string; purchaseId: string; type: string; multiplier: number; durationMins: number;
     price: number | null; currency: LmGcField; bestDeal: boolean;

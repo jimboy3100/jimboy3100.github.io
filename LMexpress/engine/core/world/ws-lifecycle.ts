@@ -216,7 +216,11 @@
              * A connect made inside this onClose (a 'disconnect' handler) owns the connection:
              * neither reconnect runs for the closed one.
              */
-            var _lmSuperseded = (this._connectSeq || 0) !== (closeSeq || 0);
+            /* A server picked during the account-domain logout wait (_lmConnAccountSwitch: its 500 ms
+             * resume timer still pending) owns the connection too: the old socket closing in that wait
+             * reconnects neither way (master.onDisconnect's reconnect to the old agar.io arena called
+             * connect(), which cancelled the resume, and the player stayed on the server he left) */
+            var _lmSuperseded = (this._connectSeq || 0) !== (closeSeq || 0) || !!this._accountDomainSwitchTimer;
             var _lastAddr = _lmAddrParts(lastWs), _lastHost = _lastAddr.host;
             var _lmRoomWs = _lastAddr.path.indexOf('/el-room/') !== -1;
             var _lmCloseProxyTail = !_lmAddrHostIs(lastWs, ['agar.io', 'miniclippt.com'])

@@ -727,9 +727,22 @@
         }
     }
     function refreshHotkeysLive() {
+        /* restored or pulled bindings (an older version's or device's) get the migrations of the stored
+         * hotkeys' load (loadHotkeys): keys of merged or removed commands, old browser key names */
+        var liveHk = window.hotkeys;
+        try {
+            if (liveHk && typeof lmRenameOldHotkeys === 'function')
+                lmRenameOldHotkeys(liveHk);
+        }
+        catch (eRn) { }
         var hs = window.legendmod6 || window.hotkeysSetup;
         if (!hs)
             return;
+        try {
+            if (typeof hs.migrateBrowserSpecificHotkeys === 'function')
+                hs.migrateBrowserSpecificHotkeys();
+        }
+        catch (eMb) { }
         try {
             if (typeof hs.syncMessageKey === 'function')
                 hs.syncMessageKey();

@@ -174,14 +174,32 @@ whole. Then, per requested family:
 | `eats` (`observe.consumption`) | the packet's eats before it changed anything: `victim`, `eater` (`null`: not in view), `victimType`, `eaterType`, `victimOwner`, `eaterOwner`, `mass`, `eaterMass` (`null`: unknown), and `vx`, `vy`, `ex`, `ey` when known |
 | `inputs` (`observe.input`) | the inputs sent since the previous world transaction: `action` (`split`, `eject`, `aim`), `life`, `t`, and the target `x`, `y` when known |
 | `party` (`observe.party`) | `mode`, `token`, `relayClaims`, `membership` (`claimed` when a relay lists members, else `unknown`) |
+| `clanFfa` (`observe.clan-ffa`) | `mode`, `provenance` (`relay-claimed`), `scope` and `localParticipant` tokens, `serial`, `at`, `intervalMs` (0 unless the previous sample was of the same scope and life, serial one less, both `complete`, at most 2,000 ms before), `complete`, `members` (at most 32: `participant`, `life`, `primary`, `eligible`, `alive`, `mass`, `ageMs`, `rank` 1..`listed` or `null`, `rankAgeMs`, `listed`; exactly one is the `localParticipant`, whose `life` is the earning life) |
 
 Owners are the earning life's token or `null`: `null` is unknown, never "independent" (a day proves
 independence with `ownership` and `combat`). An input is an intent: nothing proves that the server
 acted on it. A family is never derived from another, and a position is never a drawing.
 Counterexamples: a `removed` cell was not eaten (it left the view or ended: a source that cannot tell
 them apart, as Agar.io, never says which); `relayClaims` never proves a party
-member; an `eats` entry with an `eater` of `type` `player` and owner `null` may still be a local unit's
+member; a `clanFfa` member other than the local participant is a client claim carried by a relay (its
+account, clan and arena are what its own client reported; nothing proves it played honestly), and a
+day must treat stale (`ageMs`), incomplete or conflicting samples as no evidence; an `eats` entry with an `eater` of `type` `player` and owner `null` may still be a local unit's
 cell when the frame's `ownedLives` lists units.
+
+### competition (`observe.mode-competition`, contract 1.5.0)
+
+A transaction with `source: 'competition'` carries `competition` and no world, board or observed view;
+a day requiring the capability gets only these frames (any other source breaks continuity).
+
+- `mode: 'agario.teams'`: `team` (the server colour of all own cells), `share` (0..1, the team's part of
+  the committed team pie, at most 3 s old), `captures` (masses of enemy-team cells eaten in this update,
+  at most 256), `mass` and `count` (1..16) of the own cells, `intervalMs` (at most 1000; 0 after a gap).
+- `mode: 'agario.battleroyale'`: `round` (opaque), `phase` (`start`, `playing`, `result`, `abort`),
+  `startPlayers` (2..10000, the population when the round started), `place` (1..`startPlayers` only on
+  `result`, else 0). A round may outlive the own cells; a reconnect or a world reset aborts it.
+
+Both are committed facts of the main connection, never read from an FFA leaderboard; `complete` is always
+true (an incomplete update is a gap). Negotiation refuses the capability to an adapter below minor 5.
 
 ## Day messages (SDK to day)
 

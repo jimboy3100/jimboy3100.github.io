@@ -403,12 +403,13 @@ function lmMbAccAttach(unit, token) {
     lmMbAccUsedBy(a, unit);
     lmMbAccStore();
 }
-/** @param {Spect} unit */
-/* the server refused the token unit sent (spect/unit-spawn.js _lm102): its account's token is dropped */
-function lmMbAccRefused(unit) {
+/** @param {Spect} unit @param {string} token the token it sent */
+/* the server refused the token unit sent (spect/unit-spawn.js _lm102): its account's token is dropped
+ * (only the account that holds that token: another one the unit used before keeps its own) */
+function lmMbAccRefused(unit, token) {
     var list = lmMbAccList(), changed = false;
     for (var i = 0; i < list.length; i++)
-        if (list[i].unit === unit && list[i].token) {
+        if (list[i].unit === unit && list[i].token && list[i].token === token) {
             list[i].token = '';
             list[i].exp = 0;
             changed = true;

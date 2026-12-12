@@ -2239,6 +2239,12 @@
         if (!q) console.warn('[Replay Studio] library:', e);
     }
     function newId() { return 'r' + Date.now().toString(36) + Math.floor(Math.random() * 1e8).toString(36); }
+    /* the game info's start time (spec[0]) when it is a date (a file's 1e400 or 1e300 is not: the library
+     * refuses a non-finite date and the names would read NaN), else 0 */
+    function specDate(spec: RsSpec) {
+        var v = Number(spec[0]);
+        return isFinite(v) && v > 0 && v <= 8.64e15 ? v : 0;
+    }
     /* a library entry from packets + Studio data */
     function buildEntry(o: RsEntryIn) {
         var side = o.side, packed = packPackets(o.packets);
@@ -2246,7 +2252,7 @@
         var rs = readSidecar(side, n);
         var spec = Array.isArray(o.spec) ? o.spec.filter(function (v) { return !(v && typeof v === 'object'); }) : [];
         var meta = {
-            id: newId(), name: o.name, tags: o.tags || [], date: Number(spec[0]) > 0 ? Number(spec[0]) : Date.now(),
+            id: newId(), name: o.name, tags: o.tags || [], date: specDate(spec) || Date.now(),
             server: serverLabel(o.key), key: o.key, nick: typeof spec[3] === 'string' ? spec[3] : '',
             duration: t ? t[n - 1] : n * EST_MS, peakMass: peakMass(rs), packets: n,
             bytes: packed.buf.byteLength + packed.lens.byteLength, marks: detectBookmarks(rs, {}).length, est: !t, clip: !!o.clip
@@ -2265,7 +2271,7 @@
         try { return !!d && sameBytes(d.buf, b.buf) && sameBytes(d.lens, b.lens) && JSON.stringify(d.spec) === JSON.stringify(b.spec) && JSON.stringify(d.side) === JSON.stringify(b.side); } catch (e) { return false; }
     }
     function defaultName(key: string, spec: RsSpec) {
-        var d = new Date(Number(spec[0]) > 0 ? Number(spec[0]) : Date.now());
+        var d = new Date(specDate(spec) || Date.now());
         var p = window.lmUtil.pad2;
         var nick = typeof spec[3] === 'string' && spec[3] ? ' ' + spec[3] : '';
         return (d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ' ' + serverLabel(key) + nick).slice(0, 80);

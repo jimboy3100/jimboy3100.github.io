@@ -369,9 +369,10 @@ if (!(window as LmStandbyWindow).recovery) {
             if (view.byteLength < 3 || view.getUint8(0) !== 47) return false;
             var cmdType = view.getUint8(1);
             var plen = view.getUint8(2);
-            /* 15: a team minimap drawing (application.lmMdSend), ASCII, up to 255 bytes */
+            /* 15: a team minimap drawing (application.lmMdSend), ASCII, up to 255 bytes; 16: a Clan Warfare
+             * trophy report (challenges/core/clan-ffa.js, #221), ASCII, up to 64 bytes */
             var maxPlen = (cmdType >= 6 && cmdType <= 7) || (cmdType >= 9 && cmdType <= 13) || cmdType === 15 ? 255 : 64;
-            return cmdType >= 1 && cmdType <= 15 && plen <= maxPlen && view.byteLength === 3 + plen;
+            return cmdType >= 1 && cmdType <= 16 && plen <= maxPlen && view.byteLength === 3 + plen;
         }
         function chatRouteSockets(): LmInnerSocket[] {
             if (_lmClosed || self._lmClosed) return [];
@@ -1679,7 +1680,6 @@ if (!(window as LmStandbyWindow).recovery) {
                 so.onopen = function (): void {
                     if (_lmClosed || self.sockets[i] !== so) return;
                     openedAt = Date.now();
-                    if (!isAlt) _lmRetryDelay = 0;
                     so._lmOpened = true;
                     if (isAlt) {
                         if (self._lmAltFullMode) {
@@ -1767,9 +1767,10 @@ if (!(window as LmStandbyWindow).recovery) {
                     if (!isAlt && i === masterid && altUrl) {
                         triggerPrimaryFailover();
                     }
-                    /* An Agile socket may open and then be rejected during room replay.
-                     * Reset backoff only after a stable connection, not a TCP open. */
-                    if (isAlt && openedAt && Date.now() - openedAt >= 25000) _lmRetryDelay = 0;
+                    /* Reset backoff only after a stable connection, not a TCP open: an Agile socket may
+                     * open and then be rejected during room replay (25 s), a primary relay that accepts and
+                     * closes at once was retried every 5 s for good (60 s, as the Spect units) */
+                    if (openedAt && Date.now() - openedAt >= (isAlt ? 25000 : 60000)) _lmRetryDelay = 0;
                     var _lmDelay = Math.min(60000, (_lmRetryDelay || 2500) * 2);
                     _lmRetryDelay = _lmDelay;
                     if (so._lmRetryTimer !== null) clearTimeout(so._lmRetryTimer);

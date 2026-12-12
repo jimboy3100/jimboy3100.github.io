@@ -1014,7 +1014,6 @@ interface LmConnection {
     _lmMePt?: { x: number; y: number; mass: number; } | undefined;
     init(): void;
     resetTargetPosition(): void;
-    setKeys(): void;
     setTargetPosition(t: number, e: number): void;
     setZoom(t: Event & { wheelDelta?: number | undefined; detail?: number | undefined; }): void;
     /* LMexpress/engine/core/world/world-session.ts */

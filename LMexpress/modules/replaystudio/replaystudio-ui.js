@@ -1084,6 +1084,8 @@
         W.revB.disabled = false;
         W.nextHlB.disabled = !C.REC.marks.length;
         var spec = C.REC.spec, d = Number(spec[0]) > 0 ? new Date(Number(spec[0])) : null;
+        if (d && isNaN(d.getTime()))
+            d = null;
         /* game info of the recording: region and mode as the old replay window showed them, then the nick */
         /** @param {unknown} v */
         var si = function (v) { return typeof v === 'string' && v ? ' \u00b7 ' + v.slice(0, 40) : ''; };

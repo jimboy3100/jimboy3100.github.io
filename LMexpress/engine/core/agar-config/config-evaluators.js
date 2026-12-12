@@ -572,7 +572,7 @@ window.refreshAgarVipStatus =
             next = { known: false, active: false, source: '', subscription: null, raw: null };
         }
         var previous = window._lmVipStatusCache;
-        function getPurchaseId(/** @type {{ subscription?: { purchaseId?: unknown } } | null | undefined} */ s) {
+        function getPurchaseId(/** @type {{ subscription?: { purchaseId?: unknown } | null } | null | undefined} */ s) {
             return (s && s.subscription && s.subscription.purchaseId)
                 ? String(s.subscription.purchaseId) : '';
         }

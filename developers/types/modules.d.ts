@@ -493,7 +493,23 @@ interface LmMiniDiagRecorder {
 /* modules/director.js boardChanges (#195): one top-10 change between two boards (ranks 1-based, 0 not in the top;
  * group: a repeated or empty nick, from / to are how many of its rows were in the top) */
 interface LmBoardChange { kind: 'entry' | 'exit' | 'rank' | 'group'; nick: string; from: number; to: number }
-interface LmMiniBoardHelpers { boardChanges(prev: readonly string[], next: readonly string[], depth?: number): LmBoardChange[] }
+/* modules/director.js (#195 MS-R05, owner decision 2026-12-12): the one leaderboard recorder, window.LMDirector.boards.
+ * A board of the main connection as every view sees it: seq, prevSeq (the board before it on the same
+ * connection; 0: a baseline), gen (that connection's _connectSeq), the whole board's raw nicks, and its
+ * top-10 changes against prevSeq's board (worked out once, shared: read only) */
+interface LmBoardObservation {
+    readonly seq: number;
+    readonly prevSeq: number;
+    readonly gen: number;
+    readonly names: readonly string[];
+    changes(): readonly LmBoardChange[];
+}
+/* subscribe: null when the page has no LMEvents yet; the function it returns unsubscribes (the last one
+ * removes the recorder's one 'leaderboard' listener) */
+interface LmBoardSource {
+    subscribe(fn: (obs: LmBoardObservation) => void): (() => void) | null;
+    _counts(): { subs: number; attached: boolean; last: boolean; seq: number };
+}
 /* ui/mini-scripts.js Leaderboard History: the timeline (pure, env injected) */
 type LmMiniHistoryState = 'idle' | 'waiting' | 'recording' | 'stopped';
 interface LmMiniHistoryEvent extends LmBoardChange { at: number; seq: number }
@@ -501,8 +517,8 @@ interface LmMiniHistoryEnv {
     now(): number;
     live(): boolean;
     generation(): number;
-    helpers(): LmMiniBoardHelpers | null;
-    attach(h: LmMiniHistory): () => void;
+    /* subscribes h to the board recorder (and its own context listeners); null: no recorder */
+    attach(h: LmMiniHistory): (() => void) | null;
     changed(): void;
 }
 interface LmMiniHistory {
@@ -513,7 +529,7 @@ interface LmMiniHistory {
     clear(): void;
     reset(): void;
     gap(): void;
-    accept(names: readonly string[] | null, generation: number): void;
+    accept(obs: LmBoardObservation): void;
     read(): LmMiniHistoryEvent[];
     elapsed(at?: number): number;
     _counts(): { items: number; attached: boolean; baseline: boolean };
@@ -779,7 +795,6 @@ interface LmChatModule {
     initEmbedObserver?: () => void;
     /* chat/chat-emphasis.js */
     setDiscordWebhook?: (slot: number) => void;
-    emphasisChat?: () => void;
     /* chat/chat-media.js: the default picture and video of each slot ('pic<n>urlimg', 'yt<n>...') */
     DEFAULT_MEDIA?: Record<string, string>;
     sendIcon?: (n: number | string) => boolean;
@@ -980,6 +995,7 @@ type HeApi = {
     deleteLayout(name: unknown): boolean;
     owns(id: string): boolean;
     boost(id: string, f: number): void;
+    boosted(id: string): boolean;
     refresh(): void;
     refreshNow(): void;
     setPreview(p: { c?: unknown; editing?: boolean } | null): void;
@@ -1239,6 +1255,7 @@ interface LmDirectorApi {
     _pure: object;
     enabled: boolean;
     camPoint: (LM?: LmConnection | null) => { x: number; y: number } | null;
+    boards?: LmBoardSource;
 }
 /* window.LMObsStats (#124): the stand-in of engine/core/loader/feature-loaders.js (open() loads
  * modules/obs-stats.js and opens its panel), then the API that file puts in its place (developers/tests/settings.js
@@ -1556,7 +1573,6 @@ interface Window {
     targetingLeadclientY?: string;
     /* modules/chat/chat-emphasis.js */
     _lmChatEmphasisLoaded?: boolean;
-    emphasischat?: () => void;
     setdiscwebhook1?: () => void;
     setdiscwebhook2?: () => void;
     /* modules/chat/chat-media.js */

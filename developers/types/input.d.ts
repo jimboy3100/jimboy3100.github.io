@@ -164,7 +164,7 @@ interface LmHotkeysSetup {
     pad(): LmHotkeyPad | null;
     setHotkeysMenu(): void;
     /* the key name of a key event ('CTRL+E', 'NUM1', 'F13', '' for a bare modifier release and for any key but Meta with Cmd held ...) */
-    getPressedKey(key: Pick<KeyboardEvent, 'keyCode' | 'ctrlKey' | 'altKey' | 'shiftKey' | 'metaKey' | 'key'> & { code?: string }): string;
+    getPressedKey(key: Pick<KeyboardEvent, 'keyCode' | 'ctrlKey' | 'altKey' | 'shiftKey' | 'metaKey' | 'key'> & { code?: string; isComposing?: boolean }): string;
     /* mouse button (event.which 1-5) -> its key name */
     mouseKeys: Record<number, string>;
     mouseKey(which: number): string;
@@ -172,7 +172,6 @@ interface LmHotkeysSetup {
     keysOf(id: string): string[];
     keysText(id: string): string;
     showKeys(id: string): void;
-    deleteHotkey(name: string, id: string): void;
     /* the default key it bound, false when it is taken or there is none */
     setDefaultHotkey(id: string): string | false;
     setHotkey(key: string, id: string): void;

@@ -486,6 +486,27 @@ check('the label is in the language packs (English and Greek differ)', label() &
     timers.splice(0).forEach((f) => f());
     check('#146 B37: a restart notice reconnects nothing after the server rejected the client version or a newer connect owns the connection',
         connects.length === 0, JSON.stringify(connects));
+    /* master's own delayed reconnect after the drop (onDisconnect's backoff, master._lmDropTimer) is pending: the
+     * restart timer leaves the connection to it (it connected beside it, and master's retry then replaced
+     * that connection); none pending: it still reconnects */
+    connects.length = 0;
+    const dropped = Object.assign({}, b.client, { serverType: 'imsolo', isLegendWorld: false, ws: 'wss://imsolo.pro:2102', _connectSeq: 6, socket: { readyState: 1 } as { readyState: number } });
+    fn99.call(dropped, new DataView(new Uint8Array(restart).buffer));
+    dropped.socket = { readyState: 3 };
+    b.ctx.window['master'] = { _lmDropTimer: 77 };
+    timers.splice(0).forEach((f) => f());
+    const withMaster = connects.length;
+    /* the same for master's realm refusal recovery (reason 11, _lmRealmTimer: the token refresh or the
+     * recovery server): core.connect superseded it and went back to the restarting server */
+    fn99.call(dropped, new DataView(new Uint8Array(restart).buffer));
+    b.ctx.window['master'] = { _lmDropTimer: null, _lmRealmTimer: 78 };
+    timers.splice(0).forEach((f) => f());
+    const withRealm = connects.length;
+    fn99.call(dropped, new DataView(new Uint8Array(restart).buffer));
+    b.ctx.window['master'] = { _lmDropTimer: null, _lmRealmTimer: null };
+    timers.splice(0).forEach((f) => f());
+    check('a restart notice\'s reconnect defers to master\'s pending delayed reconnect or realm recovery (none pending: it reconnects)',
+        withMaster === 0 && withRealm === 0 && connects.join() === 'wss://imsolo.pro:2102', JSON.stringify({ withMaster, withRealm, connects }));
 }
 {
     const b = boot();
@@ -943,7 +964,8 @@ const msgText = (html: string): string | null => {
         capture.forEach((f) => f(ev));
         if (delegated) delegated.call(box, ev);
     };
-    ['a', 'b', 'c'].forEach((m) => { box.value = m; key(13); appObj.enterChatMessage!(); });
+    /* each line outside the previous one's 500 ms window (a chat 99 line starts it too) */
+    ['a', 'b', 'c'].forEach((m) => { appObj.lastMessageSentTime = 0; box.value = m; key(13); appObj.enterChatMessage!(); });
     check('EN-4: lines sent in a private room are kept for Up/Down (sent as opcode 99), the box is cleared',
         sent.join() === 'a,b,c' && JSON.stringify(appObj._lmSentHist) === '["a","b","c"]' && box.value === '', JSON.stringify([sent, appObj._lmSentHist, box.value]));
     check('EN-4: the code after the room window adds no keydown listener of its own for the chat box', capture.length === 0, capture.length);
@@ -979,6 +1001,37 @@ const msgText = (html: string): string | null => {
     delete happ._lmSentHist;
     const h2 = happ._lmSentHistory();
     check('chat history: at most the newest 100 lines are loaded', h2.length === 100 && h2[0] === 'm50' && h2[99] === 'm149', h2.length + ' ' + h2[0]);
+}
+
+{
+    /* a click on a chat nick adds it to the chat box only within the box's 80 characters (maxlength): a
+     * value set by script is not cut, so a long line got past the limit */
+    const nickClick = mainAst.members('/$(document).on(\'click\',\'#chat-box .message-nick, #chat-box .command-nick\')');
+    const box = { value: '', maxLength: 80 };
+    let handler: ((this: unknown) => void) | null = null;
+    let nickText = 'Bob';
+    const jq = (sel: unknown) => {
+        if (sel === '#message-box') return { length: 1, is: () => true };
+        if (sel === '#message') return Object.assign([box], { length: 1, val: (v?: unknown) => v === undefined ? box.value : (box.value = String(v), { focus() { } }), focus() { } });
+        if (sel === document) return { on: (_t: string, _s: string, f: (this: unknown) => void) => { handler = f; } };
+        return { text: () => nickText };
+    };
+    const document = {};
+    vm.runInContext(nickClick, vm.createContext({ $: jq, document, window: { getSelection: () => '' }, String }));
+    box.value = 'hi';
+    handler!.call({});
+    const short = box.value;
+    box.value = 'x'.repeat(76);
+    nickText = 'Bobby:';
+    handler!.call({});
+    check('chat nick click: the nick is added to the chat box, and not past its 80 characters', short === 'hi Bob ' && box.value === 'x'.repeat(76), JSON.stringify([short, box.value.length]));
+    /* a quick chat row's name follows its command text (the "lost its key" notice, the settings history) */
+    const hkSrc = fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'hotkeysCommand.js'), 'utf8');
+    const hctx = vm.createContext({ window: {}, chatCommand: { comm1: 'Hello' }, textLanguage: {}, keyBlind: {}, hotkeys: {}, hotkeysCommand: {}, lmT: (k: string) => k });
+    vm.runInContext(hkSrc, hctx);
+    vm.runInContext('chatCommand = { comm1: "Split now" };', hctx);
+    const lbl = vm.runInContext('hotkeysCommand["hk-comm1"].label', hctx) as unknown;
+    check('quick chat row: its name is its command text now, not the text when the file loaded', lbl === 'Split now', String(lbl));
 }
 
 /* ── #60, #61, #62, #66: sendChatMessage failed send, sendCommand rate limit/cooldown,
@@ -1697,6 +1750,38 @@ const msgText = (html: string): string | null => {
         vm.runInContext('repositionButtons()', ctx);
         check('#146 LM-C08: no minimap, Split / Feed drawn 231px high (150%): 4x / 16x go above them (bottom 241px, it was a fixed 160px inside the column)',
             smallR.style['bottom'] === '241px' && rootR.style['bottom'] === '4px', smallR.style['bottom']);
+    }
+    /* the minimap tap (the real tap-to-toggle section): it enlarges what is drawn small and shrinks what is
+     * drawn enlarged. A flag kept from the last tap was the wrong way round after a HUD layout took the
+     * minimap (its inline enlargement put aside) or a layout picked ended the boost: that tap did nothing */
+    {
+        const from = mob.indexOf('MINIMAP TAP-TO-TOGGLE'), to = mob.indexOf('/* HUD auto-fade removed', from);
+        const sect = mob.slice(mob.lastIndexOf('/*', from), to);
+        let tapFn: ((e: unknown) => void) | null = null, owned = false, boost = 0;
+        const mm = { style: mkStyle(), dataset: {} as Record<string, string>, addEventListener: (t: string, f: (e: unknown) => void) => { if (t === 'touchstart') tapFn = f; } };
+        const he = { owns: (id: string) => owned && id === 'minimap', boost: (_id: string, f: number) => { boost = f || 0; }, boosted: (id: string) => id === 'minimap' && boost > 0 };
+        const ctx: Record<string, unknown> = {
+            _lmmTouchOnly: true, Element: class { }, LMHudEditor: he, hudTaps() { }, repositionButtons() { }, uiScaleTf: (b: number) => 'scale(' + b + ')',
+            setTimeout: () => 0, clearTimeout() { }, document: { getElementById: (id: string) => (id === 'minimap-hud' ? mm : null) }
+        };
+        ctx['window'] = ctx;
+        vm.createContext(ctx);
+        vm.runInContext(helpers + sect, ctx);
+        const tap = () => (tapFn as unknown as (e: unknown) => void)({ target: null, stopPropagation() { } });
+        tap();
+        const big = mm.style['transform'] === 'scale(1)';
+        /* a HUD layout takes the minimap: its inline enlargement goes aside (stashInline) */
+        owned = true; delete mm.style['transform'];
+        tap();
+        const layoutTap = boost === 2;
+        /* a layout picked again (applyLayout empties the boosts) */
+        boost = 0;
+        tap();
+        const afterPick = boost === 2;
+        tap();
+        const shrinks = boost === 0;
+        check('phone minimap tap: enlarges what is drawn small also after a HUD layout took the minimap or a layout picked ended its boost (a kept flag made that tap do nothing), and shrinks what is enlarged',
+            !!tapFn && big && layoutTap && afterPick && shrinks, JSON.stringify({ big, layoutTap, afterPick, shrinks, boost }));
     }
 }
 
@@ -2548,6 +2633,29 @@ const msgText = (html: string): string | null => {
         msgCmd.chat.consumeAgileMediaSeen!('Ally', '[yt]dQw4w9WgXcQ[/yt]') === true &&
         msgCmd.chat.consumeAgileMediaSeen!('Ally', '[yt]dQw4w9WgXcQ[/yt]') === false;
 
+    /* a muted chat user (by its id or its nick) sends no prompt, invite, Hello, banner or media through
+     * op 47 either: its chat lines, pictures, videos and drawings are already held back */
+    const appMute = cObj['application'] as Record<string, unknown>;
+    const savedUserMuted = appMute['isChatUserMuted'], savedNickMuted = appMute['isChatNickMuted'];
+    appMute['isChatUserMuted'] = (id: unknown) => id === 913;
+    appMute['isChatNickMuted'] = (_id: unknown, n: string) => n === 'MutedNick';
+    const muteToastsBefore = toastsCmd.length, muteMediaBefore = mediaChatShown.length, muteHudBefore = hudBg;
+    hudBg = '';
+    for (const [c, p] of [[1, ''], [2, ''], [3, ''], [4, ''], [5, ''], [6, 'EU-London'], [7, 'RU-Russia'], [8, 'MUTETAG'],
+        [9, 'https://example.com/muted'], [10, 'https://youtu.be/btPJPFnesV4'], [11, 'https://discord.gg/muted1'],
+        [12, 'agar.io/?sip=wss://m.u:1'], [13, 'https://i.imgur.com/mutedim.png'], [14, 'btPJPFnesV4']] as Array<[number, string]>) {
+        msgCmd.chat.receiveAgileCommand(c, 'ById', p, 913);
+        msgCmd.chat.receiveAgileCommand(c, 'MutedNick', p, 914);
+        msgCmd.chat.receiveAgileCommand(c, 'MutedNick', p);
+    }
+    const mutedSilent = toastsCmd.length === muteToastsBefore && mediaChatShown.length === muteMediaBefore && hudBg === '';
+    msgCmd.chat.receiveAgileCommand(9, 'Unmuted', 'https://example.com/unmuted', 915);
+    const unmutedShown = toastsCmd.length === muteToastsBefore + 1;
+    hudBg = muteHudBefore;
+    appMute['isChatUserMuted'] = savedUserMuted; appMute['isChatNickMuted'] = savedNickMuted;
+    check('op 47 from a muted chat user (id or nick): none of the 14 commands, prompts, invites or media is shown; an unmuted sender still is',
+        mutedSilent && unmutedShown, JSON.stringify({ toasts: toastsCmd.slice(muteToastsBefore), media: mediaChatShown.slice(muteMediaBefore), hudBg }));
+
     check('#182 op 47 commands + R01 invites + #193 media cmds (chat-commands + admin + chat-embeds): all 14 commands/invites/media route cleanly over Agile op 47, Delta compat only when legacy peers exist, server admin key framing, disconnect2min 120s countdown vs disconnectnow immediate, non-mutating Hello, unavailable warning, zero chat/KeyEvent leaks',
         sentTypes === '1,2,3,4,5,6,7' && adminPayloads === 'EU-London,RU-Russia' && adminAuthPayloadsOk && unavailWarned && surrOk && helloNonMutating && team5HudOk && nowImmediateOk && invAgileOnlyOk && invMixedOk && invDedupOk && protoCmdBlocked && protoHelperOk && agileMediaRecvOk,
         JSON.stringify({ sentTypes, adminPayloads, adminAuthPayloadsOk, unavailWarned, surrOk, helloNonMutating, team5HudOk, nowImmediateOk, consentToastsOk, cdTickedNoAuto, cdAcceptedWaits, cdExecutedAtZero, cdCancelWorks, legacyChat101, keySimCount, invAgileOnlyOk, invMixedOk, invDedupOk, protoCmdBlocked, protoHelperOk, agileMediaRecvOk, mediaChatShown }));
@@ -2654,6 +2762,7 @@ const msgText = (html: string): string | null => {
     const sIntervals: Array<() => void> = [];
     let sTimerId = 1;
     let refreshCalls = 0;
+    const sClock = { now: 1e12 };
     const sSearchClosed: number[] = [];
     const sWsCtor = class {
         static OPEN = 1;
@@ -2664,7 +2773,7 @@ const msgText = (html: string): string | null => {
         close() { this.closed++; this.readyState = 3; }
     };
     const sCtx: Record<string, unknown> = {
-        console, String, Array, Number, Object, JSON, Date, Math, RegExp, encodeURIComponent,
+        console, String, Array, Number, Object, JSON, Date: { now: () => sClock.now }, Math, RegExp, encodeURIComponent,
         URL, WebSocket: sWsCtor,
         agarioUID: 'uid-test-1234',
         localStorage: { getItem: () => 'sess-1', setItem() { } },
@@ -2714,6 +2823,24 @@ const msgText = (html: string): string | null => {
     check('#184 / #182 LM-SNEZ-TIMEOUT: presence CONNECTING watchdog recovers, reconnect reconciles refreshOwnStatus, stalled search closes after 15s',
         pSock1.closed === 1 && sSocks.length >= 3 && refreshCalls === 1 && searchSock.closed === 1 && sSearchClosed.length === 1,
         JSON.stringify({ p1Closed: pSock1.closed, sockCount: sSocks.length, refreshCalls, sClosed: searchSock.closed, sSearchClosed }));
+
+    /* #194: the presence socket starts its backoff again only after it stayed open over 60 s (as the
+     * Spect units, d3cccee177). A server that accepts and closes at once was retried every 5-8 s for
+     * good, because the open reset the delay. Here 5 s, 10 s, then 20 s; a 61 s connection: 5 s again. */
+    const retryAfter = (fromId: number) => sTimers.find((t) => !t.cleared && t.id >= fromId && t.ms >= 5000 && t.ms !== 10000 && t.ms !== 15000);
+    let mark = sTimerId;
+    pSock3.readyState = 3; pSock3.onclose!(); /* opened and closed at once */
+    const shortRetry = retryAfter(mark);
+    shortRetry!.fn();
+    const pSock4 = sSocks[sSocks.length - 1]!;
+    pSock4.readyState = 1; pSock4.onopen!();
+    sClock.now += 61000;
+    mark = sTimerId;
+    pSock4.readyState = 3; pSock4.onclose!(); /* closed after a stable minute */
+    const stableRetry = retryAfter(mark);
+    check('#194 presence backoff: a connection that opens and closes at once keeps the growing delay (20 s, not 5 s); one open over 60 s starts it again at 5 s',
+        !!shortRetry && shortRetry.ms >= 20000 && shortRetry.ms < 23000 && pSock4 !== pSock3 && !!stableRetry && stableRetry.ms >= 5000 && stableRetry.ms < 8000,
+        JSON.stringify({ shortMs: shortRetry && shortRetry.ms, stableMs: stableRetry && stableRetry.ms }));
 }
 /* a chat line with a link keeps its bubble, in its raw text (the link markup is not shown on the cell) */
 {
@@ -3770,6 +3897,11 @@ unnamedLeaderboard();
             preventCalled && emptyIgnored && sharedLines.join() === '🎤 go left' && relayCalls === 1 && noOwnSender &&
             sent99Views.length === 1 && sent99Views[0]!.getUint8(0) === 99 && greenKeptOnEnd && voiceBtnMock['untouched'] === 'yes' && !('#VoiceBtn1 background-color' in cssSolo),
             JSON.stringify({ preventCalled, emptyIgnored, sharedLines, relayCalls, noOwnSender, sent99: sent99Views.length, greenKeptOnEnd, cssSolo }));
+        /* the line only chat 99 took (relay closed) started the 500 ms window, as a relay line and sendCommand do */
+        const soloAt = (cSolo['application'] as { lastMessageSentTime: number }).lastMessageSentTime;
+        const againKept = realSend.call(cSolo['application'], 'again') === false && sent99Views.length === 1 && relayCalls === 1;
+        check('lmSendChatLine: a line sent only as the game server\'s chat 99 (relay closed) sets lastMessageSentTime; the next line within 500 ms is kept, not sent',
+            soloAt > 0 && againKept, JSON.stringify({ soloAt, againKept, sent99: sent99Views.length, relayCalls }));
     }
 }
 
@@ -4703,6 +4835,16 @@ async function subsystemBugAuditChecks() {
         check('chat-emphasis + chat-media: missing webhook/media inputs never throw or write undefined to storage',
             !chatGuardThrew && empWin['discwebhook1'] === '' && !('pic1dataimg' in empLs) && !('yt1dataimg' in empLs),
             JSON.stringify({ chatGuardThrew, wh: empWin['discwebhook1'], empLs }));
+        /* three functions nothing called are gone (owner decision 2026-12-12): the chat emphasis (emphasischat),
+         * the hard-coded document.onkeydown of world-init.js (setKeys) and hotkeysSetup.deleteHotkey, with their types */
+        const rdRoot = (p: string) => fs.readFileSync(path.join(_root, p), 'utf8');
+        const gone = {
+            emphasis: !('emphasischat' in empWin) && !('emphasisChat' in (empWin['LM'] as { chat: object }).chat),
+            setKeys: !/\bsetKeys\b/.test(rdRoot('LMexpress/engine/core/world/world-init.ts')),
+            deleteHotkey: !/\bdeleteHotkey\b/.test(rdRoot('LMexpress/engine/core/input/hotkeys-setup.ts')),
+            types: !/\b(setKeys|deleteHotkey|emphasischat|emphasisChat)\b/.test(['connection', 'input', 'modules'].map((n) => rdRoot('developers/types/' + n + '.d.ts')).join('\n'))
+        };
+        check('unused functions removed: emphasischat, setKeys and deleteHotkey and their declarations', Object.values(gone).every(Boolean), JSON.stringify(gone));
     }
 }
 
@@ -4719,15 +4861,23 @@ interface MiniDiag {
     _counts(): { samples: number; events: number; overflow: number; fps: number; ping: number; pps: number; timer: boolean; attached: boolean };
 }
 interface MiniBoardChange { kind: string; nick: string; from: number; to: number }
+/* #195 MS-R05: a board of the Director's one leaderboard recorder (createBoardRecorder) */
+interface MiniBoardObs {
+    seq: number; prevSeq: number; gen: number; names: readonly string[];
+    changes(): readonly MiniBoardChange[]; top(): readonly string[]; passes(): ReadonlyArray<{ nick: string; passed: string; rank: number }>;
+}
+interface MiniBoardRec { subscribe(fn: (o: MiniBoardObs) => void): (() => void) | null; _counts(): { subs: number; attached: boolean; last: boolean; seq: number } }
+interface MiniBoardEnv { board(): string[] | null; generation(): number; listen(fn: () => void): (() => void) | null }
 interface MiniDirectorPure {
     boardChanges(prev: readonly string[], next: readonly string[], depth?: number): MiniBoardChange[];
     rankSeries(hist: Array<{ t: number; r: string[] }>, nick: string): Array<[number, number]>;
+    createBoardRecorder(env: MiniBoardEnv): MiniBoardRec;
 }
 interface MiniHistory {
-    state(): string; start(): boolean; stop(): void; accept(names: readonly string[] | null, generation: number): void;
+    state(): string; start(): boolean; stop(): void; accept(obs: MiniBoardObs): void;
     read(): MiniBoardChange[]; _counts(): { items: number; attached: boolean; baseline: boolean };
 }
-interface MiniHistoryEnv { now(): number; live(): boolean; generation(): number; helpers(): MiniDirectorPure | null; attach(): () => void; changed(): void }
+interface MiniHistoryEnv { now(): number; live(): boolean; generation(): number; attach(h: MiniHistory): (() => void) | null; changed(): void }
 interface MiniUi {
     miniScripts?: { _core: { createDiagRecorder(env: MiniDiagEnv): MiniDiag; createHistory(env: MiniHistoryEnv): MiniHistory } };
     streamer?: { isActive(): boolean; setActive(on: boolean): boolean; toggle(): boolean; sync(): void };
@@ -4912,8 +5062,14 @@ function miniScriptsChecks(): void {
     const dctx: Record<string, unknown> = {
         addEventListener() { }, removeEventListener() { }, requestAnimationFrame: () => 0, setTimeout: () => 0, clearTimeout() { },
         document: { addEventListener() { }, createElement: () => ({ style: {}, appendChild() { }, setAttribute() { } }), getElementById: () => null, body: { appendChild() { } } },
-        localStorage: { getItem: () => null, setItem() { }, removeItem() { } }, LMEvents: { on() { }, off() { } }, performance: { now: () => 0 },
+        localStorage: { getItem: () => null, setItem() { }, removeItem() { } }, performance: { now: () => 0 },
         lmT: (k: string) => k
+    };
+    /* the page's 'leaderboard' listeners (the Director's one recorder adds its one while anyone subscribes) */
+    const lbListeners: Array<() => void> = [];
+    dctx['LMEvents'] = {
+        on(n: string, fn: () => void) { if (n === 'leaderboard') lbListeners.push(fn); },
+        off(n: string, fn: () => void) { const i = lbListeners.indexOf(fn); if (n === 'leaderboard' && i >= 0) lbListeners.splice(i, 1); }
     };
     dctx['window'] = dctx;
     let dPure: MiniDirectorPure | null = null;
@@ -4941,23 +5097,33 @@ function miniScriptsChecks(): void {
         check('#195 Director boardChanges: unique names move, enter and leave; a repeated or empty name is only counted (also when repeated outside the top 10); rankSeries leaves a repeated name out',
             pureOk, JSON.stringify({ swap, enterExit, dupOutside, groupCount, blank, proto, series }));
 
-        let hNow = 0, hLive = true, gen = 1, hAttached = 0, hDetached = 0;
+        /* #195 MS-R05 (owner decision 2026-12-12: one shared recorder): the real recorder in a fake page */
+        let board: string[] | null = null, gen = 1, listens = 0, unlistens = 0;
+        let fire: (() => void) | null = null;
+        const rec = dPure.createBoardRecorder({
+            board: () => board && board.slice(), generation: () => gen,
+            listen: (fn) => { listens++; fire = fn; return () => { unlistens++; fire = null; }; }
+        });
+        /* a 'leaderboard' event with this board (of the connection g, by default the current one) */
+        const feed = (names: string[] | null, g?: number) => { const keep = gen; if (g !== undefined) gen = g; board = names; if (fire) fire(); gen = keep; };
+        let hNow = 0, hLive = true, hAttached = 0, hDetached = 0;
         const hist = core.createHistory({
-            now: () => hNow, live: () => hLive, generation: () => gen, helpers: () => dPure,
-            attach: () => { hAttached++; return () => { hDetached++; }; }, changed: () => { }
+            now: () => hNow, live: () => hLive, generation: () => gen,
+            attach: (h) => { const off = rec.subscribe((o) => h.accept(o)); if (!off) return null; hAttached++; return () => { hDetached++; off(); }; },
+            changed: () => { }
         });
         hist.start();
-        hist.accept(['A', 'B'], 1);
+        feed(['A', 'B']);
         const baselineQuiet = hist.read().length === 0 && hist.state() === 'recording';
         /* churn: 600 boards, each two changes; at most 256 kept */
-        for (let i = 0; i < 600; i++) { hNow = i * 100; hist.accept(i % 2 ? ['A', 'B'] : ['B', 'A'], 1); }
+        for (let i = 0; i < 600; i++) { hNow = i * 100; feed(i % 2 ? ['A', 'B'] : ['B', 'A']); }
         const capped = hist.read().length === 256;
         hNow += 15 * 60 * 1000 + 1;
         const expired = hist.read().length === 0;
-        hist.accept(['A'], 1);
-        hist.accept(['B', 'A'], 2); /* a board of a new connection */
+        feed(['A']);
+        feed(['B', 'A'], 2); /* a board of a new connection */
         const resetOnNewConn = hist.state() === 'idle' && hist.read().length === 0 && hDetached === 1 && !hist._counts().attached;
-        hist.start(); hist.accept(['A'], 1); /* gen() is still 1 here: started on 1 */
+        hist.start(); feed(['A']); /* gen() is still 1 here: started on 1 */
         gen = 2;
         hist.stop(); hist.start();
         const restartNewGen = hist.read().length === 0 && hist.state() === 'waiting';
@@ -4973,7 +5139,7 @@ function miniScriptsChecks(): void {
         /* #195 review MS-R03: a stopped history is dropped when read after a reconnect or outside the live game */
         const staleRun = (change: () => void) => {
             gen = 1; hLive = true; hNow = 0;
-            hist.start(); hist.accept(['A', 'B'], 1); hNow = 1000; hist.accept(['B', 'A'], 1); hist.stop();
+            hist.start(); feed(['A', 'B']); hNow = 1000; feed(['B', 'A']); hist.stop();
             const kept = hist.read().length === 2 && hist.state() === 'stopped';
             change();
             const out = kept && hist.read().length === 0 && hist.state() === 'idle';
@@ -4981,9 +5147,67 @@ function miniScriptsChecks(): void {
             return out;
         };
         const staleGen = staleRun(() => { gen = 2; }), staleCtx = staleRun(() => { hLive = false; });
-        const sameCtxKept = (() => { hist.start(); hist.accept(['A', 'B'], 1); hist.accept(['B', 'A'], 1); hist.stop(); return hist.read().length === 2 && hist.state() === 'stopped'; })();
+        const sameCtxKept = (() => { hist.start(); feed(['A', 'B']); feed(['B', 'A']); hist.stop(); return hist.read().length === 2 && hist.state() === 'stopped'; })();
         check('#195 review MS-R03: a stopped Leaderboard History is dropped when read after a new connection or a replay / practice, and kept in the same live game',
             staleGen && staleCtx && sameCtxKept, JSON.stringify({ staleGen, staleCtx, sameCtxKept }));
+
+        /* #195 MS-R05: one recorder, two views. The Mini Scripts history and a second view (the Director's
+         * onBoard reads top() and passes()) see the same boards through one listener; each board is read and
+         * compared once; repeats, empty and oversized boards and a new connection are handled once for both */
+        listens = unlistens = 0;
+        hist.stop(); hist.start();
+        const histBefore = hist.read().length;
+        const seen: MiniBoardObs[] = [], mine: MiniBoardObs[] = [];
+        let thrown = 0;
+        const offA = rec.subscribe(() => { thrown++; throw new Error('a broken view'); });
+        const offB = rec.subscribe((o) => { seen.push(o); });
+        const offC = rec.subscribe((o) => { mine.push(o); });
+        const oneListener = listens === 1 && rec._counts().subs === 4 && rec._counts().attached;
+        feed(['A', 'B', 'C']);
+        feed(['A', 'B', 'C']);                 /* the same whole board again (another unit's event): no board */
+        feed(['B', 'A', 'C']);
+        feed([]);                              /* an empty board says nothing: the next one still follows */
+        feed(['B', 'C', 'A']);
+        const big: string[] = []; for (let i = 0; i < 257; i++) big.push('n' + i);
+        feed(big);                             /* over 256 rows: no board, the next one is a baseline */
+        feed(['C', 'B', 'A']);
+        const histSaw = hist.read().length === histBefore + 4 && hist._counts().attached;
+        feed(['A', 'C', 'B'], 3);              /* another connection: a baseline (the history, started on 1, drops what it saw) */
+        const histReset = hist.state() === 'idle' && !hist._counts().attached;
+        const seqs = seen.map((o) => o.prevSeq ? o.prevSeq + '>' + o.seq : 'base' + o.seq).join(',');
+        const sameObs = seen.length === 5 && mine.length === 5 && seen.every((o, i) => o === mine[i]) && thrown === 5;
+        const s0 = seen[0]!, s1 = seen[1]!, s2 = seen[2]!, s3 = seen[3]!, s4 = seen[4]!;
+        const chain = !s0.prevSeq && s1.prevSeq === s0.seq && s2.prevSeq === s1.seq && !s3.prevSeq && !s4.prevSeq && s4.gen === 3;
+        const onceCompared = s1.changes() === s1.changes() && s1.passes() === s1.passes() && s1.top() === s1.top() &&
+            s1.changes().map((c) => c.kind + ':' + c.nick + ':' + c.from + '>' + c.to).join(',') === 'rank:B:2>1,rank:A:1>2' &&
+            s1.passes().map((e) => e.nick + '>' + e.passed + '@' + e.rank).join(',') === 'B>A@1' && s0.changes().length === 0 && s0.passes().length === 0;
+        const frozen = Object.isFrozen(s1.names) && s1.names.join() === 'B,A,C';
+        offA!(); offB!();
+        const stillOne = listens === 1 && unlistens === 0 && rec._counts().subs === 1;
+        offC!(); offC!();
+        const released = unlistens === 1 && !rec._counts().attached && !rec._counts().last && rec._counts().subs === 0;
+        check('#195 MS-R05 one shared leaderboard recorder: one listener for every view, the same board objects to each (a throwing view stops none), each board compared once (changes, passes), a repeated whole board and an empty one are no board, over 256 rows or a new connection start a baseline, the last view leaves no listener and no board',
+            oneListener && sameObs && chain && onceCompared && frozen && histSaw && histReset && stillOne && released,
+            JSON.stringify({ oneListener, sameObs, seqs, chain, onceCompared, frozen, histSaw, histReset, stillOne, released, counts: rec._counts() }));
+
+        /* the live recorder (LMDirector.boards): the main connection's whole board, raw, one page listener */
+        const live = (dctx['LMDirector'] as { boards?: MiniBoardRec }).boards;
+        dctx['legendmod'] = { _connectSeq: 7, leaderboard: [{ nick: 'Al' }, { nick: 'B\u0007ob' }, { nick: 5 }] };
+        const got: MiniBoardObs[] = [];
+        const l1 = live ? live.subscribe((o) => { got.push(o); }) : null;
+        const l2 = live ? live.subscribe(() => { }) : null;
+        const oneLive = lbListeners.length === 1;
+        lbListeners.slice().forEach((fn) => fn());
+        if (l1) l1();
+        if (l2) l2();
+        const liveOk = !!live && oneLive && got.length === 1 && got[0]!.gen === 7 && got[0]!.names.join('|') === 'Al|B\u0007ob|' &&
+            got[0]!.top().join('|') === 'Al|Bob|' && lbListeners.length === 0;
+        /* the Director and Mini Scripts subscribe to the recorder, never to the event themselves */
+        const dirJs = fs.readFileSync(path.join(modDir, 'director.js'), 'utf8'), miniJs = fs.readFileSync(path.join(modDir, 'ui', 'mini-scripts.js'), 'utf8');
+        const oneSubscriber = (dirJs.match(/\.on\('leaderboard'/g) || []).length === 1 && !/'leaderboard'/.test(miniJs) &&
+            /boards\.subscribe\(onBoard\)/.test(dirJs) && /src\.subscribe\(/.test(miniJs) && !/_onLeaderboard|boardChanges\(/.test(miniJs);
+        check('#195 MS-R05 LMDirector.boards reads the main connection\'s whole board (raw nicks, its _connectSeq) with one page listener for two views; director.js has the one leaderboard subscription, mini-scripts.js none',
+            liveOk && oneSubscriber, JSON.stringify({ live: !!live, oneLive, got: got.map((o) => o.names), liveOk, oneSubscriber }));
     }
 
     /* --- the one Streamer Mode (owner decision 2026-12-12): the saved streamMode is its state --- */
@@ -5179,6 +5403,22 @@ function miniScriptsChecks(): void {
         copySrc.indexOf('fonts.googleapis') < 0 && /lm-mini-diagnostics[\s\S]*lm-mini-history[\s\S]*lm-mini-streamer/.test(domSrc);
     check('#195 Mini Scripts row: hiding the row closes its panel (opening does not); the Copy Names button, its binding, collector and web font are gone, the three actions are in the row',
         openNoClose && closedWithRow && retired, JSON.stringify({ openNoClose, closedWithRow, retired, closed }));
+}
+
+/* getPressedKey (hotkeys-setup.js, the real method): an IME or Android soft keyboard key (keyCode 229,
+ * key 'Process', a composition) names no key (it was 'å', so a hotkey field bound 'å'); a real 'å' key
+ * of a Nordic layout keeps its own keyCode's name */
+{
+    const gpCtx: Record<string, unknown> = { hotkeys: {} };
+    vm.createContext(gpCtx);
+    vm.runInContext('var hs = {' + mainAst.symbol('getPressedKey') + '};', gpCtx);
+    const gp = (ev: Record<string, unknown>): string => (gpCtx['hs'] as { getPressedKey(e: unknown): string }).getPressedKey(ev);
+    const got = [
+        gp({ keyCode: 229, key: 'Process' }), gp({ keyCode: 229, key: 'Unidentified' }), gp({ keyCode: 229, ctrlKey: true }),
+        gp({ keyCode: 65, key: 'a', isComposing: true }), gp({ keyCode: 221, key: 'å', code: 'BracketRight' }), gp({ keyCode: 65, key: 'a' })
+    ];
+    check('getPressedKey: keyCode 229 / Process / a composition is no key (no \'å\' binding or command); a real å key (221) and A stay',
+        JSON.stringify(got) === JSON.stringify(['', '', '', '', ']', 'A']), JSON.stringify(got));
 }
 
 testHelpers.finishPromise(

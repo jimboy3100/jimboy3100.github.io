@@ -67,11 +67,19 @@ view (evidence.md "observed"). They report committed facts only; none proves a r
 | `observe.consumption` | observed | ownership, observe.source | the update's eats before it changed anything, local and remote: incarnations, types, owners, masses and positions |
 | `observe.input` | observed | ownership | split, eject and aim requests of local lives as sent (intents), with their targets; `incomplete` when a local life's inputs are not observable |
 | `observe.party` | observed | observe.source | the local party state: a token is set, relay membership claims (never proof) |
+| `observe.clan-ffa` | observed | ownership | (contract 1.4.0) the earning player's same-room clan participants on one FFA arena: one primary player per account with life, eligibility, mass, report age and rank; client claims carried by a relay (`provenance: 'relay-claimed'`), never server-certified membership, and never derived from `observe.party` or `party.ownership` |
 
 A day requiring a family gets `observed` on every world frame, with `incomplete` listing what a packet
 lacks; a day that needs a family whole treats such a frame as it treats `continuity: false`.
 
-## Contract 1.4.0: local Party play
+## Contract 1.5.0: Teams and Battle Royale (#223)
+
+observe.mode-competition (revision 1, view `competition`) requires ownership and source.agario.live. It is offered in
+the modes `agario.teams` and `agario.battleroyale` only, never `agario.ffa` (evidence.md "competition"). Team
+affiliation is the server colour of the own cells and the team share is the committed pie: neither is a
+nickname, skin or claim. A Battle Royale place is the server's result for the own player.
+
+## Contract 1.5.0: local Party play (#223)
 
 source.agario.party-local (revision 1) requires source.agario.live and observe.party. It establishes local official Party context only; relay membership is a claim. It does not imply party.ownership or source.agario.party. A day requiring it must not award as if it knows remote owners, recipients or team ranks.
 

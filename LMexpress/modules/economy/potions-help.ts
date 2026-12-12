@@ -92,9 +92,9 @@
                 );
             }
 
-            /* a 'Visual - Potion Help' row (server JSON): the fields read here. window.PotionHelpConfig (that section)
-             * and window.LMAgarGameConfiguration (the envelope, its gameConfig indexed only after the truthy check below)
-             * are LmGcField on Window (config.d.ts) */
+            /* a 'Visual - Potion Help' row (server JSON): the fields read here. window.PotionHelpConfig: that section's
+             * rows (config.d.ts); window.LMAgarGameConfiguration: the envelope, its gameConfig indexed only after the
+             * truthy check below */
             interface LmPotionHelpRow { potionId?: string; minSpecialPieces?: string | number; coinText?: string; skinPieces?: string | number; [field: string]: unknown; }
             type LmPotionHelpEnvelope = { gameConfig: LmGcSections };
             var potionGc: LmGcSections = Object(window.GameConfiguration && window.GameConfiguration.gameConfig);

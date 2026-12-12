@@ -658,6 +658,14 @@
             return;
         var sender = String(senderNick || '');
         var data = String(payload || '');
+        /* a muted chat user (by id or nick, as its chat lines, pictures, videos and drawings): none of
+         * its commands, prompts or invites either */
+        var pid = typeof senderPid === 'number' && senderPid > 0 ? senderPid : undefined;
+        var appObj = window.application;
+        if (appObj && pid !== undefined && typeof appObj.isChatUserMuted === 'function' && appObj.isChatUserMuted(pid))
+            return;
+        if (appObj && typeof appObj.isChatNickMuted === 'function' && appObj.isChatNickMuted(pid === undefined ? null : pid, sender))
+            return;
         switch (cmdType) {
             case 1:
                 runHelloNotice(sender);
@@ -697,7 +705,7 @@
                 break;
             case 13:
             case 14:
-                runMediaCommand(cmdType, sender, data, senderPid);
+                runMediaCommand(cmdType, sender, data, pid);
                 break;
         }
     }

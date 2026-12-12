@@ -3,7 +3,9 @@
 Status (#143): `manifest.json` lists January 1 and January 2 (`days/01-01/r1/`, `days/01-02/r1/`),
 both grouped days of the Daily Trophy SDK (API 3, `sdk/`), published with the owner's approval of
 2026-12-08 while the certification of the Legend Mod adapter's offers on official captures is still
-pending (`sdk/adapters/legend-mod/README.md`). No version 2 day is published. Each day's package
+pending (`sdk/adapters/legend-mod/README.md`). January 6 (Clan Warfare, #221, `days/01-06/r1/`,
+`observe.clan-ffa`) is staged in its folder but not listed: its thresholds wait for calibration in
+real clan play. No version 2 day is published. Each day's package
 (rules, thresholds, tests, texts, banner) is authored separately and published only after owner
 approval.
 

@@ -1000,7 +1000,7 @@ window.refreshAgarVipStatus =
 
         var previous = window._lmVipStatusCache;
 
-        function getPurchaseId(/** @type {{ subscription?: { purchaseId?: unknown } } | null | undefined} */ s: { subscription?: { purchaseId?: unknown } } | null | undefined) {
+        function getPurchaseId(/** @type {{ subscription?: { purchaseId?: unknown } | null } | null | undefined} */ s: { subscription?: { purchaseId?: unknown } | null } | null | undefined) {
             return (s && s.subscription && s.subscription.purchaseId)
                 ? String(s.subscription.purchaseId) : '';
         }

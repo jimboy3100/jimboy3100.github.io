@@ -16,6 +16,7 @@ interface LmSettingsValues {
     autoResp: boolean; /* owner respawn */
     deathParticles: boolean; /* owner effects */
     eatPulse: boolean; /* owner effects */
+    clanTrophyReports: boolean; /* owner daily trophies (challenges/core/live-game, clan-ffa) */
     animatedRainbowColor: boolean; /* owner cells */
     autoZoom: boolean; /* owner camera */
     highDPI: boolean; /* owner graphics */

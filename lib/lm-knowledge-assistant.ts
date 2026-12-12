@@ -2087,7 +2087,98 @@
         if(/\b(?:blue|ocean|cool)\b/.test(q))return {mainColor:'#53aaff',bgColor:'#101d32',gridColor:'#284460',foodColor:'#71e2dd'};
         return {mainColor:'#01d9cc',bgColor:'#000a11',gridColor:'#00243e',foodColor:'#5000ff'};
     }
-    if(typeof module==='object'&&module.exports){module.exports={collect,collectText,createIndex,search,planAnswer,guideGroups,conversationIntent,catalogCandidates,nextTopic,semanticQuestion,interactiveAction,followupActions,presetPreview,applyPresetCopy,presetDelta,presetFit,applyPresetSelection,quizChoices,themePalette,pageHelp,registeredNavigation,bindingsForKey,paletteContrast,visualDefaults,visualPatch,reviewHotkeyMap,releaseVersion,screenshotFileAllowed,discoverFeatures,dailyFeatureId,frameSummary,catalogueSkins,applyPaletteCopy,communityStart,communityCalendar};return;}
+    /* Browser-independent core shared with other deterministic clients such as the Discord bot (#220): question handling,
+       knowledge resource selection and validation, retrieval and answer composition. No DOM, storage or model access above this line. */
+    function immediateIntent(question: string): KaAnswer | null {
+        const intent=conversationIntent(question);
+        return intent&&!technicalQuestion(question)?intent:null;
+    }
+    function retrievalAnswer(index: KaIndex, question: string, prior: string): {answer: KaAnswer; passages: KaRecord[]} {
+        const answer=planAnswer(index,question,prior), results=answer.docs;
+        const contextualActions=results.length?supportActions(contextualQuestion(question,prior)):[];
+        if(contextualActions.length)answer.actions=[...(answer.actions||[]),...contextualActions.filter(a=>!answer.actions?.some(v=>v.url===a.url))];
+        const passages=!results.length&&answer.kind==='retrieval'?bodyEvidence(index,question,prior):[];
+        return {answer,passages};
+    }
+    const EXPECTED_JSON_PATHS = [
+        '/knowledge/features.json', '/knowledge/game.json', '/knowledge/mechanics.json',
+        '/knowledge/modes.json', '/knowledge/controls.json', '/knowledge/faq.json',
+        '/knowledge/glossary.json', '/knowledge/techniques.json', '/knowledge/settings.json',
+        '/knowledge/resources.json', '/knowledge/graph.jsonld', '/knowledge/extension.json',
+        '/knowledge/presets.json', '/knowledge/changelog.json', '/knowledge/modules.json',
+        '/knowledge/languages.json', '/knowledge/compatibility.json', '/knowledge/project-pages.json'
+    ];
+    function isValidJsonDoc(value: unknown, path?: string | boolean): boolean {
+        if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+        const obj = value as Record<string, unknown>;
+        if (path === true || path === '/knowledge/api.json') return Array.isArray(obj['resources']) && obj['resources'].length > 0;
+        switch (path) {
+            case '/knowledge/project-pages.json': return validProjectPages(obj);
+            case '/knowledge/changelog.json': return Array.isArray(obj['changelog']);
+            case '/knowledge/compatibility.json': return Array.isArray(obj['supportedGames']) && Array.isArray(obj['platforms']);
+            case '/knowledge/controls.json': return Array.isArray(obj['controls']);
+            case '/knowledge/extension.json': return typeof obj['version'] === 'string' && Array.isArray(obj['features']);
+            case '/knowledge/faq.json': return Array.isArray(obj['faq']);
+            case '/knowledge/features.json': return Array.isArray(obj['features']);
+            case '/knowledge/game.json': return typeof obj['version'] === 'string' && typeof obj['officialWebsite'] === 'string';
+            case '/knowledge/glossary.json': return Array.isArray(obj['glossary']);
+            case '/knowledge/graph.jsonld': return Array.isArray(obj['@graph']);
+            case '/knowledge/languages.json': return Array.isArray(obj['languages']);
+            case '/knowledge/mechanics.json': return Array.isArray(obj['mechanics']);
+            case '/knowledge/modes.json': return Array.isArray(obj['modes']);
+            case '/knowledge/modules.json': return Array.isArray(obj['modules']);
+            case '/knowledge/presets.json': return !!obj['presets'] && typeof obj['presets'] === 'object' && !Array.isArray(obj['presets']);
+            case '/knowledge/resources.json': return Array.isArray(obj['resources']);
+            case '/knowledge/settings.json': return Array.isArray(obj['categories']);
+            case '/knowledge/techniques.json': return Array.isArray(obj['techniques']);
+            default: return Object.keys(obj).length > 0;
+        }
+    }
+    function knowledgePaths(manifest: KaRawData | null): {paths: string[]; defects: number} {
+        let defects=0;
+        const seen=new Set<string>();
+        const paths: string[]=[];
+        for(const r of (Array.isArray(manifest?.resources)?manifest!.resources:[])){
+            const rawUrl = r && typeof r.url === 'string' ? r.url : '';
+            if(!rawUrl){defects++;continue;}
+            try {
+                const u=new URL(rawUrl);
+                if(u.hostname!=='www.legendmod.ml'){defects++;continue;}
+                if(/^\/knowledge\/[a-z-]+\.(?:ttl|rdf)$/.test(u.pathname))continue; /* intentional non-JSON exclusions */
+                if(!/^\/knowledge\/[a-z-]+\.json(?:ld)?$/.test(u.pathname)){defects++;continue;}
+                if(seen.has(u.pathname)){defects++;continue;}
+                seen.add(u.pathname);
+                paths.push(u.pathname);
+            }catch(_){defects++;}
+        }
+        return {paths,defects};
+    }
+    function safeSplitCut(body: string): number {
+        const limit=420;
+        if(body.length<=480)return body.length;
+        // Prefer clean paragraph break not inside a contiguous table or numbered/bullet list.
+        let pos=body.indexOf('\n\n');
+        let bestPara=-1;
+        while(pos!==-1&&pos<=limit){bestPara=pos;pos=body.indexOf('\n\n',pos+2);}
+        if(bestPara>180)return bestPara;
+        const lines=body.split(/\r?\n/);
+        let offset=0, safeLineEnd=-1;
+        for(let i=0;i<lines.length;i++){
+            const line=lines[i].trim(), nextLine=(lines[i+1]||'').trim();
+            offset+=lines[i].length+1;
+            const inListOrTable=/^(?:\||[-*]\s+|\d+[.)]\s+)/.test(line)||/^(?:\||[-*]\s+|\d+[.)]\s+)/.test(nextLine);
+            if(!inListOrTable&&offset<=limit&&offset>180)safeLineEnd=offset;
+        }
+        if(safeLineEnd>180)return safeLineEnd;
+        const sentence=body.lastIndexOf('. ',limit), space=body.lastIndexOf(' ',limit);
+        const rawCut=sentence>180?sentence+1:space>180?space:body.length;
+        // Do not split mid-list/mid-table line
+        const lineStart=body.lastIndexOf('\n',rawCut)+1;
+        if(/^(?:\||[-*]\s+|\d+[.)]\s+)/.test(body.slice(lineStart,rawCut).trim()))return body.length;
+        return rawCut;
+    }
+    if(typeof module==='object'&&module.exports){module.exports={collect,collectText,createIndex,search,planAnswer,guideGroups,conversationIntent,catalogCandidates,nextTopic,semanticQuestion,interactiveAction,followupActions,presetPreview,applyPresetCopy,presetDelta,presetFit,applyPresetSelection,quizChoices,themePalette,pageHelp,registeredNavigation,bindingsForKey,paletteContrast,visualDefaults,visualPatch,reviewHotkeyMap,releaseVersion,screenshotFileAllowed,discoverFeatures,dailyFeatureId,frameSummary,catalogueSkins,applyPaletteCopy,communityStart,communityCalendar,immediateIntent,retrievalAnswer,knowledgePaths,isValidJsonDoc,safeSplitCut,EXPECTED_JSON_PATHS};return;}
+    /* End of the browser-independent core. The browser-only panel follows. */
     if(window.top!==window.self || !document.body || document.getElementById('lm-help-assistant')) return;
     const t = (key: string): string => {
         const full = 'site.index.assistant' + key;
@@ -2661,40 +2752,6 @@
             const a=el('a','',title);a.href=u.href;a.target='_blank';a.rel='noopener noreferrer';parent.append(a);
         } catch(_) { /* Invalid resource link. */ }
     }
-    const EXPECTED_JSON_PATHS = [
-        '/knowledge/features.json', '/knowledge/game.json', '/knowledge/mechanics.json',
-        '/knowledge/modes.json', '/knowledge/controls.json', '/knowledge/faq.json',
-        '/knowledge/glossary.json', '/knowledge/techniques.json', '/knowledge/settings.json',
-        '/knowledge/resources.json', '/knowledge/graph.jsonld', '/knowledge/extension.json',
-        '/knowledge/presets.json', '/knowledge/changelog.json', '/knowledge/modules.json',
-        '/knowledge/languages.json', '/knowledge/compatibility.json', '/knowledge/project-pages.json'
-    ];
-    function isValidJsonDoc(value: unknown, path?: string | boolean): boolean {
-        if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
-        const obj = value as Record<string, unknown>;
-        if (path === true || path === '/knowledge/api.json') return Array.isArray(obj['resources']) && obj['resources'].length > 0;
-        switch (path) {
-            case '/knowledge/project-pages.json': return validProjectPages(obj);
-            case '/knowledge/changelog.json': return Array.isArray(obj['changelog']);
-            case '/knowledge/compatibility.json': return Array.isArray(obj['supportedGames']) && Array.isArray(obj['platforms']);
-            case '/knowledge/controls.json': return Array.isArray(obj['controls']);
-            case '/knowledge/extension.json': return typeof obj['version'] === 'string' && Array.isArray(obj['features']);
-            case '/knowledge/faq.json': return Array.isArray(obj['faq']);
-            case '/knowledge/features.json': return Array.isArray(obj['features']);
-            case '/knowledge/game.json': return typeof obj['version'] === 'string' && typeof obj['officialWebsite'] === 'string';
-            case '/knowledge/glossary.json': return Array.isArray(obj['glossary']);
-            case '/knowledge/graph.jsonld': return Array.isArray(obj['@graph']);
-            case '/knowledge/languages.json': return Array.isArray(obj['languages']);
-            case '/knowledge/mechanics.json': return Array.isArray(obj['mechanics']);
-            case '/knowledge/modes.json': return Array.isArray(obj['modes']);
-            case '/knowledge/modules.json': return Array.isArray(obj['modules']);
-            case '/knowledge/presets.json': return !!obj['presets'] && typeof obj['presets'] === 'object' && !Array.isArray(obj['presets']);
-            case '/knowledge/resources.json': return Array.isArray(obj['resources']);
-            case '/knowledge/settings.json': return Array.isArray(obj['categories']);
-            case '/knowledge/techniques.json': return Array.isArray(obj['techniques']);
-            default: return Object.keys(obj).length > 0;
-        }
-    }
     async function get(path: string, json?: true): Promise<KaRawData>;
     async function get(path: string, json: false): Promise<string>;
     async function get(path: string, json=true): Promise<KaRawData | string> {
@@ -2757,21 +2814,8 @@
                 let manifest: KaRawData | null=null;
                 let manifestDefect=0;
                 try{manifest=await cached('/knowledge/api.json', true, v => isValidJsonDoc(v, true));}catch(_){manifestDefect++;}
-                const seen=new Set<string>();
-                const paths: string[]=[];
-                for(const r of (Array.isArray(manifest?.resources)?manifest!.resources:[])){
-                    const rawUrl = r && typeof r.url === 'string' ? r.url : '';
-                    if(!rawUrl){manifestDefect++;continue;}
-                    try {
-                        const u=new URL(rawUrl);
-                        if(u.hostname!=='www.legendmod.ml'){manifestDefect++;continue;}
-                        if(/^\/knowledge\/[a-z-]+\.(?:ttl|rdf)$/.test(u.pathname))continue; /* intentional non-JSON exclusions */
-                        if(!/^\/knowledge\/[a-z-]+\.json(?:ld)?$/.test(u.pathname)){manifestDefect++;continue;}
-                        if(seen.has(u.pathname)){manifestDefect++;continue;}
-                        seen.add(u.pathname);
-                        paths.push(u.pathname);
-                    }catch(_){manifestDefect++;}
-                }
+                const selected=knowledgePaths(manifest), paths=selected.paths, seen=new Set(paths);
+                manifestDefect+=selected.defects;
                 const results=await Promise.allSettled([...paths.map(async p=>collect(await cached(p, true, v=>isValidJsonDoc(v, p)),p)),cached('/llms-full.txt',false).then(collectText)]);
                 const docs=[...localDocs];
                 const expectedMissing = EXPECTED_JSON_PATHS.filter(p => !seen.has(p)).length;
@@ -2826,30 +2870,6 @@
             }
             list=null;const p=el('p','lm-help-answer');appendText(p,line);parent.append(p);
         }
-    }
-    function safeSplitCut(body: string): number {
-        const limit=420;
-        if(body.length<=480)return body.length;
-        // Prefer clean paragraph break not inside a contiguous table or numbered/bullet list.
-        let pos=body.indexOf('\n\n');
-        let bestPara=-1;
-        while(pos!==-1&&pos<=limit){bestPara=pos;pos=body.indexOf('\n\n',pos+2);}
-        if(bestPara>180)return bestPara;
-        const lines=body.split(/\r?\n/);
-        let offset=0, safeLineEnd=-1;
-        for(let i=0;i<lines.length;i++){
-            const line=lines[i].trim(), nextLine=(lines[i+1]||'').trim();
-            offset+=lines[i].length+1;
-            const inListOrTable=/^(?:\||[-*]\s+|\d+[.)]\s+)/.test(line)||/^(?:\||[-*]\s+|\d+[.)]\s+)/.test(nextLine);
-            if(!inListOrTable&&offset<=limit&&offset>180)safeLineEnd=offset;
-        }
-        if(safeLineEnd>180)return safeLineEnd;
-        const sentence=body.lastIndexOf('. ',limit), space=body.lastIndexOf(' ',limit);
-        const rawCut=sentence>180?sentence+1:space>180?space:body.length;
-        // Do not split mid-list/mid-table line
-        const lineStart=body.lastIndexOf('\n',rawCut)+1;
-        if(/^(?:\||[-*]\s+|\d+[.)]\s+)/.test(body.slice(lineStart,rawCut).trim()))return body.length;
-        return rawCut;
     }
     function renderRecord(section: Element,d: KaRecord,collapsible: boolean,showTitle=true) {
         if(collapsible||showTitle)section.append(el(collapsible?'summary':'h3','',d.title));
@@ -4049,8 +4069,8 @@
         if(chosen){question=chosen.query;displayQuestion=t(chosen.label);}
         clearOptions(sourceGroup);
         retireTool();
-        const immediate=conversationIntent(question);
-        if(immediate&&!technicalQuestion(question)){message(displayQuestion,true);input.value='';
+        const immediate=immediateIntent(question);
+        if(immediate){message(displayQuestion,true);input.value='';
             if(immediate.kind==='diagnostic'){previous='';showOptions(immediate, !sourceGroup);}else {if(immediate.intro==='Identity'||immediate.intro==='Capabilities')previous='';reveal(message(t(immediate.intro!)));}
             persistTopic();updateSuggestions();return;
         }
@@ -4104,9 +4124,7 @@
                 m.append(retry);reveal(m);return;
             }
             const prior=previous;
-            const answer=planAnswer(idx,question,previous), results=answer.docs;
-            const contextualActions=results.length?supportActions(contextualQuestion(question,prior)):[];
-            if(contextualActions.length)answer.actions=[...(answer.actions||[]),...contextualActions.filter(a=>!answer.actions?.some(v=>v.url===a.url))];
+            const {answer,passages}=retrievalAnswer(idx,question,prior), results=answer.docs;
             if(results.length&&answer.kind!=='parts'){previous=nextTopic(question,prior,answer);if(!guideGroup||displayQuestion===question&&!guideGroup.items.some(item=>norm(item.query)===norm(question)))guideGroup=guideGroups.find(g=>new RegExp(g.pattern,'i').test(previous))||guideGroups.find(g=>new RegExp(g.pattern,'i').test(question))||guideGroup;}
             status.textContent=failures?t('Partial'):'';
             const developer=technicalQuestion(question)&&answer.kind!=='composition'&&!panel.hidden&&typeof AbortController!=='undefined';
@@ -4115,7 +4133,6 @@
             const useNative=nativeReady&&!panel.hidden&&!!nativeModel()&&(answer.kind==='retrieval'||developer&&answer.kind==='diagnostic');
             if(answer.kind==='diagnostic'&&!developer){showOptions(answer, !sourceGroup);return;}
             let generated: string | null=null;
-            const passages=!results.length&&answer.kind==='retrieval'?bodyEvidence(idx,question,prior):[];
             let aiDocs: KaRecord[]=[];
             let codeDocs: KaRecord[]=[];
             if(useNative||discover){

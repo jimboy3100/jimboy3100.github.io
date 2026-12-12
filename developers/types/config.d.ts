@@ -1083,7 +1083,7 @@ interface LmAgarChallengeEvaluation {
     types: object[]; byType: LmGcField; metThresholds: object[]; knownThresholdCount: number; metThresholdCount: number;
 }
 /* agar-config/config-evaluators.js getAgarVipStatus (window._lmVipStatusCache): the VIP subscription */
-interface LmAgarVipStatus { known: boolean; active: boolean; source: string; subscription: LmGcField; raw: unknown; }
+interface LmAgarVipStatus { known: boolean; active: boolean; source: string; subscription: LmAgarConfigRow | null; raw: unknown; }
 /* agar-actions.js window.userBots: the bot session (gui-context-chat.js starts it; world/map-bounds.js
  * fixes the map offset and scale the bot server's coordinates use) */
 interface LmUserBots {
@@ -1155,7 +1155,7 @@ type LmAgarBoostDetail = {
     productId: string | number; purchaseId: LmGcField; type: LmGcField; multiplier: number; durationMins: number;
     price: number | null; currency: LmGcField; bestDeal: boolean;
     categoryTitle: LmGcField; categoryDescription: LmGcField; categoryImage: LmGcField; categoryPosition: number | null;
-    rawGameplay: LmGcField; rawShop: LmGcField; rawPurchase: LmGcField; rawCategory: LmGcField;
+    rawGameplay: LmAgarConfigRow; rawShop: LmAgarConfigRow; rawPurchase: LmAgarConfigRow | null; rawCategory: LmAgarConfigRow | null;
 };
 /* config-evaluators.js window.getAgarRushBoostInfo: one Rush boost from its gameplay, shop and purchase
  * rows (an LmRushBoostInfo of getAgarRushBoostCatalog) */
@@ -1293,8 +1293,8 @@ interface Window {
             raw: LmGcField;
         }[];
     } | null;
-    getAgarBundleConditions: (bundleId: unknown) => LmGcField;
-    getAgarLiveProductBalance: (productId: unknown) => LmGcField;
+    getAgarBundleConditions: (bundleId: unknown) => LmAgarConfigRows;
+    getAgarLiveProductBalance: (productId: unknown) => unknown;
     getAgarProductCatalog: () => LmGcField[];
     getAgarProductInfo: (productId: unknown) => {
         productId: string;
@@ -1308,15 +1308,15 @@ interface Window {
         rawWallet: LmGcField;
         rawVisual: LmGcField;
     } | null;
-    getAgarVisualProductInfo: (productId: unknown) => LmGcField;
-    getAgarWalletProductInfo: (productId: unknown) => LmGcField;
+    getAgarVisualProductInfo: (productId: unknown) => LmAgarConfigRow | null;
+    getAgarWalletProductInfo: (productId: unknown) => LmAgarConfigRow | null;
     /* engine/core/agar-config/config-challenges.js */
     _lmLastChallengeEvaluation: LmAgarChallengeEvaluation | null;
     _lmReadChallengeNumber: (object: unknown, fieldNames: string | string[], positiveOnly?: boolean) => { known: boolean; value: null; field: string; } | { known: boolean; value: number; field: string; };
     evaluateAgarChallenges: (gameSessionStats: unknown, context?: LmChallengeContext | null) => LmAgarChallengeEvaluation;
     getAgarAchievementTypes: () => string[];
-    getAgarAchievements: (type: unknown) => LmGcField;
-    getAgarBRKillReasonMessages: (reason: unknown) => LmGcField;
+    getAgarAchievements: (type: unknown) => LmAgarConfigRows;
+    getAgarBRKillReasonMessages: (reason: unknown) => LmAgarConfigRows;
     getAgarBRKillReasonTypes: () => string[];
     getAgarChallengeDirection: (type: unknown) => "lower" | "higher";
     getAgarChallengeMetric: (type: string, gameSessionStats: unknown, context?: LmChallengeContext | null) => {
@@ -1331,12 +1331,13 @@ interface Window {
     /* the "Gameplay - Equippable Skins" section of the GameConfiguration (boot/runtime-globals.js builds
      * VanillaSkinUrlMap from it) */
     EquippableSkins?: unknown;
-    FreeSkins: LmGcField;
+    FreeSkins: unknown;
     FreskinsMap: unknown[];
-    LMAgarGameConfiguration: LmGcField;
+    LMAgarGameConfiguration?: LmGameConfiguration;
     LeaguesTiersConfig: unknown;
     MysterySkinTypesConfig: unknown;
-    PotionHelpConfig: LmGcField;
+    /* the 'Visual - Potion Help' rows (server JSON; null without a configuration) */
+    PotionHelpConfig: LmAgarConfigRows | null;
     SpineSkinMap: Record<string, LmGcField>;
     WalletSoftPurchasesConfig: unknown;
     _lmCore_config_economy?: boolean;
@@ -1346,9 +1347,9 @@ interface Window {
     _lmCore_config_evaluators?: boolean;
     _lmVipRuntimeListenersInstalled?: boolean;
     _lmVipStatusCache: LmAgarVipStatus | null;
-    buyAgarRushBoost: (productId: unknown) => LmGcField;
-    buyAgarSubscription: (type: unknown) => LmGcField;
-    getAgarSubscription: (type: unknown) => LmGcField;
+    buyAgarRushBoost: (productId: unknown) => boolean;
+    buyAgarSubscription: (type: unknown) => boolean;
+    getAgarSubscription: (type: unknown) => LmAgarConfigRow | null;
     getAgarSubscriptionRule: (ruleId: unknown, type: unknown) => {
         ruleId: string;
         subscriptionType: string;
@@ -1361,7 +1362,7 @@ interface Window {
     } | null;
     getAgarRushBoostCatalog: () => LmRushBoostInfo[];
     getAgarRushBoostInfo: (productId: unknown) => LmAgarRushBoostDetail | null;
-    getAgarSubscriptions: () => LmGcField[];
+    getAgarSubscriptions: () => LmAgarConfigRows;
     getAgarVipInfo: (type: unknown) => {
         type: string;
         configured: boolean;
@@ -1376,12 +1377,13 @@ interface Window {
     };
     getAgarVipStatus: () => {
         known: boolean;
-        active: LmGcField;
+        active: boolean;
         source: string;
-        subscription: LmGcField;
-        raw: LmGcField;
+        /* getAgarSubscription('vip_weekly'): the 'Subscriptions' row */
+        subscription: LmAgarConfigRow | null;
+        raw: LmAgarOfficialUser | null;
     };
-    refreshAgarVipStatus: (force: unknown) => LmGcField;
+    refreshAgarVipStatus: (force: unknown) => LmAgarVipStatus;
     /* engine/core/agar-config/config-events.js */
     getAgarLeagueTierFromLevel: (level: unknown) => {
         id: string;
@@ -1411,7 +1413,7 @@ interface Window {
         rawVariablePrice: LmGcField;
         rawPurchase: LmGcField;
     } | null;
-    getAgarVisualQuest: (type: string) => LmGcField;
+    getAgarVisualQuest: (type: string) => LmAgarConfigRow | null;
     /* engine/core/agar-config/config-index.js */
     _agarConfigIndexSource: unknown;
     _lmCore_config_index?: boolean;
@@ -1421,26 +1423,29 @@ interface Window {
     _lmLastPartyTokenMobile?: boolean;
     buildAgarPartyDirectUrl: (partyToken: unknown) => string;
     buildAgarPartyInviteUrl: (partyToken: unknown) => string;
-    getAgarPartySetting: (key: string, fallbackValue: unknown) => LmGcField;
-    getAgarPartySettings: () => LmGcField;
+    getAgarPartySetting: (key: string, fallbackValue: unknown) => unknown;
+    getAgarPartySettings: () => Record<string, unknown>;
     joinAgarPartyToken: (partyToken: unknown, onSuccess?: ((token: string) => void) | undefined, onError?: ((reason: unknown) => void) | undefined) => boolean;
     normalizeAgarPartyToken: (partyToken: unknown) => string;
     /* engine/core/agar-config/config-products.js */
-    buyAgarPremiumPotion: (productId: unknown) => LmGcField;
+    buyAgarPremiumPotion: (productId: unknown) => boolean;
     formatAgarCurrency: (amount: unknown, currency: unknown) => string;
     formatAgarDurationSeconds: (seconds: unknown, compact: unknown) => string;
     formatAgarProduct: (productId: unknown, quantity: unknown) => string;
     formatAgarReward: (bonusId: unknown) => string;
-    getAgarBoostCatalog: () => LmGcField[];
-    getAgarBoostCategories: (boostType: unknown) => LmGcField;
+    /* the getAgarBoostInfo entries that have a purchase, a currency and a price (shop.d.ts) */
+    getAgarBoostCatalog: () => LmBoostInfo[];
+    getAgarBoostCategories: (boostType: unknown) => LmAgarConfigRows;
     /* a method: its callers pass a configuration field or a caller's argument (unknown), it takes a
      * string or number id */
     getAgarBoostInfo(productId: unknown): LmAgarBoostDetail | null;
-    getAgarBundleProducts: (bundleId: string | number) => LmGcField;
-    getAgarCustomSkinPurchaseId: () => LmGcField;
+    getAgarBundleProducts: (bundleId: string | number) => LmAgarConfigRows;
+    /* createUserSkinsPurchaseID (a string, or an experiment's string default) through the Amount
+     * Variable Prices; null without a configuration or a value */
+    getAgarCustomSkinPurchaseId: () => string | null;
     getAgarPotionInfo: (potionId: string | number, slot: unknown, secondsRemaining: unknown) => {
         potionId: string | number;
-        slot: LmGcField;
+        slot: string;
         totalBrewSeconds: number;
         purchaseId: LmGcField;
         basePrice: number | null;
@@ -1448,10 +1453,10 @@ interface Window {
         currency: LmGcField;
         priceDecreaseEveryMins: number;
         priceDecreaseAmount: number;
-        rawTimer: LmGcField;
-        rawSlotPurchase: LmGcField;
-        rawPurchase: LmGcField;
-        rawVariablePrice: LmGcField;
+        rawTimer: LmAgarConfigRow;
+        rawSlotPurchase: LmAgarConfigRow | null;
+        rawPurchase: LmAgarConfigRow | null;
+        rawVariablePrice: LmAgarConfigRow | null;
     } | null;
     getAgarPremiumPotionCatalog: () => LmPremiumPotionInfo[];
     getAgarPremiumPotionInfo: (potionId: unknown) => LmPremiumPotionInfo | null;
@@ -1462,10 +1467,12 @@ interface Window {
         products: LmGcField;
         raw: LmGcField;
     } | null;
-    getAgarSoftPurchaseInfo: (purchaseId: string | number) => LmGcField;
+    getAgarSoftPurchaseInfo: (purchaseId: string | number) => LmAgarConfigRow | null;
     normalizeAgarPotionSlot(slot: unknown): string;
-    resolveAmountVariablePrice: (referencePurchaseId: string | number) => string | number;
-    resolveLocalizationKey: (key: string) => LmGcField;
+    /* a purchase id (proto softPurchaseRequestField.purchaseId is a string): the matching rule's
+     * purchaseId, else the reference itself */
+    resolveAmountVariablePrice: (referencePurchaseId: string) => string;
+    resolveLocalizationKey: (key: string) => unknown;
     /* engine/core/agar-config/config-values.js */
     canAgarConfigShootMass: (mass: unknown, mode: unknown) => boolean | null;
     canAgarConfigSplitMass: (mass: unknown, mode: unknown) => boolean | null;
@@ -1500,9 +1507,9 @@ interface Window {
         mysterySkinAnimationFramesToSkip: number | null;
         spineTextureCacheCapacity: number | null;
     };
-    getAgarGameplaySetting: (key: string, mode: string | undefined) => LmGcField;
-    getAgarHelpSetting: (key: string, fallback: unknown) => LmGcField;
-    getAgarMinimapSetting: (key: string, fallback: unknown) => LmGcField;
+    getAgarGameplaySetting: (key: string, mode: string | undefined) => unknown;
+    getAgarHelpSetting: (key: string, fallback: unknown) => unknown;
+    getAgarMinimapSetting: (key: string, fallback: unknown) => unknown;
     getAgarMinimapVisuals: () => {
         minimapFillColor: LmAgarMinimapColor;
         minimapOutlineColor: LmAgarMinimapColor;
@@ -1512,10 +1519,10 @@ interface Window {
         playerDotColor: LmAgarMinimapColor;
         playerDotRadius: number;
     } | null;
-    getAgarPopupPriority: (popupId: unknown, stateId: unknown) => LmGcField;
-    getAgarSpineAnimations: (productId: string) => LmGcField;
-    getAgarSpineFile: (productId: string) => LmGcField;
-    getAgarUserSetting: (key: string, fallback: unknown) => LmGcField;
+    getAgarPopupPriority: (popupId: unknown, stateId: unknown) => LmAgarConfigRow | null;
+    getAgarSpineAnimations: (productId: string) => LmAgarConfigRows | null;
+    getAgarSpineFile: (productId: string) => unknown;
+    getAgarUserSetting: (key: string, fallback: unknown) => unknown;
     getAgarVisualLeague: (leagueName: unknown) => {
         leagueName: LmGcField;
         localeTag: LmGcField;

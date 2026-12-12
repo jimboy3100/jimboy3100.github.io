@@ -230,7 +230,8 @@ const LMLiveTrophies: LmLiveRuntimeApi = (function (): LmLiveRuntimeApi {
         }
         function award(s: Slot): void {
             s.done = true;
-            try { if (s.inst) progressOf(s.inst).forEach(p => { if (p.done && s.stages.indexOf(p.id) < 0) s.stages.push(p.id); }); } catch (e) { }
+            /* at most 64 stage ids, as the save path keeps and the load accepts (more: "Corrupt live record") */
+            try { if (s.inst) progressOf(s.inst).forEach(p => { if (p.done && s.stages.indexOf(p.id) < 0 && s.stages.length < 64) s.stages.push(p.id); }); } catch (e) { }
             awards.push(Object.freeze({ id: id + '|' + s.slot, scope: o.scope, year: o.year, date, slot: s.slot, trophies: s.slot, revision: day.revision, at: o.wall() }));
             void save();
         }

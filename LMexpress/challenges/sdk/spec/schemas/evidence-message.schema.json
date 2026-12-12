@@ -214,7 +214,7 @@
     "ownerOrNull": { "oneOf": [{ "$ref": "#/$defs/token" }, { "type": "null" }] },
     "observed": {
       "type": "object",
-      "description": "contract 1.3.0, the observe.* families (evidence.md \"observed\"): each family only when requested; a family the adapter could not send is absent (source, party) or empty only with its gap in incomplete",
+      "description": "contracts 1.3.0 and 1.4.0, the observe.* families (evidence.md \"observed\"): each family only when requested; a family the adapter could not send is absent (source, party) or empty only with its gap in incomplete",
       "required": ["incomplete"],
       "additionalProperties": false,
       "properties": {
@@ -222,7 +222,7 @@
           "type": "array", "maxItems": 16,
           "items": { "type": "object", "required": ["family", "reason"], "additionalProperties": false,
             "properties": {
-              "family": { "enum": ["observe.source", "observe.units", "observe.own-cells", "observe.cell-deltas", "observe.consumption", "observe.input", "observe.party"] },
+              "family": { "enum": ["observe.source", "observe.units", "observe.own-cells", "observe.cell-deltas", "observe.consumption", "observe.input", "observe.party", "observe.clan-ffa"] },
               "reason": { "enum": ["unavailable", "overflow", "missing"] } } }
         },
         "source": {
@@ -275,6 +275,28 @@
         "party": {
           "type": "object", "required": ["mode", "token", "relayClaims", "membership"], "additionalProperties": false,
           "properties": { "mode": { "type": "string", "maxLength": 64 }, "token": { "type": "boolean" }, "relayClaims": { "type": "integer", "minimum": 0 }, "membership": { "enum": ["claimed", "unknown"] } }
+        },
+        "clanFfa": {
+          "type": "object", "description": "contract 1.4.0, observe.clan-ffa: relay-claimed same-room clan participants, exactly one of them the localParticipant",
+          "required": ["mode", "provenance", "scope", "localParticipant", "serial", "at", "intervalMs", "complete", "members"], "additionalProperties": false,
+          "properties": {
+            "mode": { "type": "string", "maxLength": 64 }, "provenance": { "enum": ["relay-claimed"] },
+            "scope": { "$ref": "#/$defs/token" }, "localParticipant": { "$ref": "#/$defs/token" },
+            "serial": { "type": "integer", "minimum": 1 }, "at": { "$ref": "#/$defs/time" },
+            "intervalMs": { "type": "number", "minimum": 0, "maximum": 2000 }, "complete": { "type": "boolean" },
+            "members": {
+              "type": "array", "maxItems": 32,
+              "items": { "type": "object", "required": ["participant", "life", "primary", "eligible", "alive", "mass", "ageMs", "rank", "rankAgeMs", "listed"], "additionalProperties": false,
+                "properties": {
+                  "participant": { "$ref": "#/$defs/token" }, "life": { "$ref": "#/$defs/token" },
+                  "primary": { "type": "boolean" }, "eligible": { "type": "boolean" }, "alive": { "type": "boolean" },
+                  "mass": { "type": "integer", "minimum": 0, "maximum": 1000000000 },
+                  "ageMs": { "type": "integer", "minimum": 0, "maximum": 86400000 },
+                  "rank": { "oneOf": [{ "type": "integer", "minimum": 1, "maximum": 100 }, { "type": "null" }] },
+                  "rankAgeMs": { "type": "integer", "minimum": 0, "maximum": 86400000 },
+                  "listed": { "type": "integer", "minimum": 0, "maximum": 100 } } }
+            }
+          }
         }
       }
     }

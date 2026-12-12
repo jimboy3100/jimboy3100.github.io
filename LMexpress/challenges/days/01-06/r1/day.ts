@@ -1,195 +1,172 @@
-/* January 6 revision 1. Pure grouped-day rules; no shared SDK changes. */
+/* January 6 r1, Clan Warfare (#221): a grouped day (API 3) on observe.clan-ffa (contract 1.4.0), the
+ * relay-claimed same-room clan participants. Not in the publication manifest: the thresholds need
+ * calibration in real clan play first (README.md). No live side effects. */
 (function () {
 'use strict';
-type Progress = { surgical:number; double:number; chaos:number; sixteen:number; pro:number };
-type Skill = Exclude<keyof Progress,'pro'>;
-type Split = Extract<TrophySplitInteraction,{kind:'split'}>;
-type Prev = {at:number; mass:number; count:number; ids:Set<string>};
-type Attack = {start:number; last:number; mass:number; steps:number; initialCount:number; children:Set<string>; gained:number; captured:number|null};
-type Sixteen = {reached:boolean; mass:number};
-const A = DailyTrophies.authoring;
-const limits = {surgical:15,double:10,chaos:5,sixteen:3,pro:1};
-const keys = Object.keys(limits) as (keyof Progress)[];
-const empty = (): Progress => ({surgical:0,double:0,chaos:0,sixteen:0,pro:0});
+const { identity, independent } = DailyTrophies.authoring;
+const MIN = 60000, GAP = 2000, MAX_MEMBERS = 32;
+/* The sample (TrophyClanFfaView): all times on the receiver's monotonic clock, never a peer clock;
+ * remote members are client claims carried by the relay, not server proof. */
+type Member = TrophyClanMember;
+type ClanSample = TrophyClanFfaView;
+type CandidateFrame = TrophyDayFrame;
+/* the frame's sample: only when the family is present and not listed as incomplete */
+function sampleOf(f: CandidateFrame): ClanSample | undefined {
+    const o = f.observed;
+    if (!o || !o.clanFfa) return undefined;
+    for (const g of o.incomplete) if (g.family === 'observe.clan-ffa') return undefined;
+    return o.clanFfa;
+}
+interface Progress {
+    gatheringMs: number; growth: number; survival: number;
+    topTenMs: number; firstMs: number; empire: number;
+}
+const caps: Readonly<Progress> = { gatheringMs:30*MIN, growth:1, survival:3, topTenMs:30*MIN, firstMs:10*MIN, empire:3 };
+const keys = Object.keys(caps) as (keyof Progress)[];
+const empty = (): Progress => ({gatheringMs:0,growth:0,survival:0,topTenMs:0,firstMs:0,empire:0});
 function restore(raw: unknown): Progress {
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw Error('Invalid pro checkpoint');
-    const r = raw as Record<string,unknown>, p = empty();
-    if (Object.keys(r).length !== keys.length) throw Error('Invalid pro checkpoint keys');
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw Error('Invalid clan checkpoint');
+    const r = raw as Record<string, unknown>, p = empty();
+    if (Object.keys(r).length !== keys.length) throw Error('Invalid clan checkpoint fields');
     for (const k of keys) {
         const v = r[k];
-        if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < 0 || v > limits[k]) throw Error('Invalid pro counter '+k);
+        if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < 0 || v > caps[k]) throw Error('Invalid clan progress '+k);
         p[k] = v;
     }
+    if (p.firstMs > p.topTenMs) throw Error('Invalid first-place duration');
     return p;
 }
-const mask = (p:Progress) => keys.reduce((m,k,i) => m | (p[k] >= limits[k] ? 1<<i : 0),0);
-const validMass = (n:number) => Number.isFinite(n) && n >= 0 && n <= 1e9;
+function mask(p: Progress): number {
+    return (p.gatheringMs >= caps.gatheringMs ? 1 : 0) |
+        (p.growth ? 2 : 0) | (p.survival >= 3 ? 4 : 0) |
+        (p.topTenMs >= caps.topTenMs && p.firstMs >= caps.firstMs ? 8 : 0) |
+        (p.empire >= 3 ? 16 : 0);
+}
+function objectives(p: Progress, slot: TrophySlot): readonly TrophyObjective[] {
+    const row = (id: string, label: string, current: number, target: number, unit='count'): TrophyObjective =>
+        ({id,label,current,target,done:current>=target,unit});
+    switch(slot) {
+        case 1:return [row('gathering','Qualified clan play',p.gatheringMs,caps.gatheringMs,'ms')];
+        case 2:return [row('growth','Three-minute growth hold',p.growth,1)];
+        case 3:return [row('survival','Twenty-minute survival sessions',p.survival,3)];
+        case 4:return [row('top-ten','Four members in top ten',p.topTenMs,caps.topTenMs,'ms'),row('first','Clan member in first place',p.firstMs,caps.firstMs,'ms')];
+        case 5:return [row('empire','Five-minute top-three dominance',p.empire,3)];
+    }
+}
+const integer = (n: unknown, min: number, max: number): n is number =>
+    typeof n === 'number' && Number.isSafeInteger(n) && n >= min && n <= max;
+function validSample(s: ClanSample, f: CandidateFrame): boolean {
+    if (!s || s.mode !== 'agario.ffa' || s.provenance !== 'relay-claimed' || s.complete !== true ||
+        !identity(s.scope) || !identity(s.localParticipant) || !integer(s.serial,1,Number.MAX_SAFE_INTEGER) ||
+        !Number.isFinite(s.at) || s.at < 0 || s.at > f.at || f.at-s.at > GAP ||
+        !integer(s.intervalMs,0,GAP) || !Array.isArray(s.members) || s.members.length > MAX_MEMBERS) return false;
+    const ids = new Set<string>(), lives = new Set<string>();
+    let local = false;
+    for (const m of s.members as readonly Member[]) {
+        if (!m || !identity(m.participant) || !identity(m.life) || ids.has(m.participant) || lives.has(m.life) ||
+            typeof m.primary !== 'boolean' || typeof m.eligible !== 'boolean' || typeof m.alive !== 'boolean' ||
+            !integer(m.mass,0,1e9) || !integer(m.ageMs,0,86400000) ||
+            !(m.rank === null || integer(m.rank,1,10)) || !integer(m.rankAgeMs,0,86400000) ||
+            !integer(m.listed,0,10) || (m.rank !== null && m.rank > m.listed)) return false;
+        ids.add(m.participant); lives.add(m.life);
+        if (m.participant === s.localParticipant) {
+            if (m.life !== f.localLife || !m.primary || !m.eligible || !m.alive || m.mass <= 0 || m.ageMs > GAP) return false;
+            local = true;
+        } else if (!independent(f,m.life)) return false;
+    }
+    return local;
+}
+type Cohort = { members: string[]; reached: Set<string>; ms: number; qualified: boolean };
+const memberKey = (m: Member): string => JSON.stringify([m.participant,m.life]);
 class January06 {
-    p:Progress;
-    life = empty();
-    enemy = 0;
-    prev:Prev|null = null;
-    attack:Attack|null = null;
-    chaos:{at:number; mass:number}|null = null;
-    sixteen:Sixteen|null = null;
-    constructor(initial:Progress=empty()) { this.p=restore(initial); }
-    snapshot() { return {...this.p}; }
-    resetContinuity() {
-        this.life=empty(); this.enemy=0; this.prev=null;
-        this.attack=null; this.chaos=null; this.sixteen=null;
+    private p: Progress;
+    private previous: {scope:string;participant:string;serial:number;at:number;growth:boolean;top:boolean;first:boolean;empire:boolean}|null=null;
+    private gathering: Cohort|null=null;
+    private survival: Cohort|null=null;
+    private growthMs=0; private empireMs=0;
+    private sampleScope:string|null=null; private sampleSerial=0;
+    private spawned=false; private survivalCredited=false; private empireCredited=false;
+    constructor(initial?: Progress) {this.p=initial?restore(initial):empty();}
+    snapshot(): Progress {return {...this.p};}
+    private resetAttempts(): void {
+        this.previous=null; this.gathering=null; this.survival=null;
+        this.growthMs=0; this.empireMs=0;
     }
-    credit(k:Skill) {
-        this.p[k]=Math.min(limits[k],this.p[k]+1);
-        this.life[k]=Math.min(limits[k],this.life[k]+1);
+    resetContinuity(): void {
+        this.resetAttempts(); this.sampleScope=null; this.sampleSerial=0;
+        // A joined life (including reload/gap) cannot earn another repeated episode.
+        this.spawned=false; this.survivalCredited=false; this.empireCredited=false;
     }
-    acceptMask(f:TrophyDayFrame) {
-        const w=f.world, rank=f.rank, combat=f.combat, con=f.consumption, interactions=f.splitInteractions;
-        if (!w || !w.cells || w.births===undefined || !rank || !combat || !con || !interactions) throw Error('Missing pro evidence');
-        if (!validMass(w.mass) || !Number.isInteger(w.count) || w.count<0 || w.count>16 ||
-            !Number.isInteger(w.births) || w.births<0 || w.births>16 || w.cells.length!==w.count ||
-            combat.length>4096 || con.length>4096 || interactions.length>4096 ||
-            !Number.isSafeInteger(rank.epoch) || rank.epoch<0 ||
-            !Number.isInteger(rank.population) || rank.population<0 ||
-            (rank.rank!==null && (!Number.isInteger(rank.rank) || rank.rank<1))) throw Error('Invalid pro world');
-        const ids=new Set<string>(), victims=new Set<string>(), merges=new Set<string>(), losses=new Set<string>();
-        let invalid=false, lost=false, virus=false, enemy=0;
-        const captures:TrophyCombatEat[]=[], splits:Split[]=[];
-        for (const c of w.cells) {
-            if (!A.identity(c.id) || ids.has(c.id) || !validMass(c.mass) || c.mass<=0 || c.owner!==f.localLife) throw Error('Invalid own cell');
-            ids.add(c.id);
+    private add(k:keyof Progress,n:number):void {this.p[k]=Math.min(caps[k],this.p[k]+n);}
+    private advanceCohort(old:Cohort|null, active:Member[], local:Member, threshold:number, dt:number):Cohort|null {
+        if(active.length<3)return null;
+        const byKey=new Map(active.map(m=>[memberKey(m),m]));
+        if(!old || !old.members.every(k=>byKey.has(k))){
+            const others=active.filter(m=>m!==local).sort((a,b)=>b.mass-a.mass || (a.participant<b.participant?-1:a.participant>b.participant?1:0));
+            old={members:[memberKey(local),memberKey(others[0]!),memberKey(others[1]!)],reached:new Set(),ms:0,qualified:false};
+            dt=0;
         }
-        for (const e of combat) {
-            if (!A.identity(e.victim) || !A.identity(e.eater) || e.victim===e.eater || victims.has(e.victim) ||
-                !validMass(e.mass) || e.mass<=0) throw Error('Invalid pro combat');
-            victims.add(e.victim);
-            if (e.kind==='enemy') {
-                if (e.eaterOwner!==f.localLife || !A.independent(f,e.victimOwner)) invalid=true;
-                else { captures.push(e); enemy+=e.mass; }
-            } else if (e.kind==='merge') {
-                if (e.victimOwner!==f.localLife || e.eaterOwner!==f.localLife) invalid=true;
-                merges.add(e.victim);
-            } else if (e.kind==='loss') {
-                if (e.victimOwner!==f.localLife || !A.independent(f,e.eaterOwner)) invalid=true;
-                losses.add(e.victim); lost=true;
-            } else if (e.kind==='unknown-loss') invalid=true;
-            else throw Error('Unknown pro combat kind');
+        old.ms+=dt;
+        for(const k of old.members)if(byKey.get(k)!.mass>=threshold)old.reached.add(k);
+        old.qualified=old.reached.size===3;
+        return old;
+    }
+    acceptMask(f:CandidateFrame):number {
+        const s=sampleOf(f);
+        if(!s || !validSample(s,f)){
+            this.resetAttempts();
+            // The first committed frame may precede the first clan sample.
+            if(f.spawnConfirmed)this.spawned=true;
+            return mask(this.p);
         }
-        for (const c of con) {
-            if (!validMass(c.mass)) throw Error('Invalid pro consumption');
-            if (c.kind==='eat') {
-                if (c.target==='ownUnit') invalid=true;
-                if (c.target==='virus') virus=true;
-            } else if (c.kind==='loss') {
-                lost=true;
-                if (c.by==='unknown' || c.by==='ownUnit') invalid=true;
-            } else if (c.kind==='own.removed') invalid=true;
-            else if (c.kind!=='merge' && c.kind!=='own.added') throw Error('Unknown pro consumption');
+        const prev=this.previous;
+        if(s.scope===this.sampleScope && s.serial<=this.sampleSerial){
+            if(s.serial<this.sampleSerial)this.resetAttempts();
+            return mask(this.p);
         }
-        for (const s of interactions) {
-            if (s.kind==='split') {
-                if (!A.identity(s.action) || s.owner!==f.localLife || !validMass(s.beforeMass) ||
-                    !Number.isInteger(s.beforeCount) || s.beforeCount<1 || s.beforeCount>16 ||
-                    !s.children.length || s.children.length>16 ||
-                    new Set(s.children).size!==s.children.length || s.children.some(id=>!A.identity(id))) throw Error('Invalid split');
-                splits.push(s);
-            } else if (s.kind==='unknown-loss') invalid=true;
-            else if (s.kind==='loss') lost=true;
-            else if (s.kind!=='capture' && s.kind!=='virus') throw Error('Unknown split interaction');
+        this.sampleScope=s.scope; this.sampleSerial=s.serial;
+        if(prev && (s.scope!==prev.scope || s.localParticipant!==prev.participant || s.serial!==prev.serial+1 || s.at<=prev.at || s.at-prev.at>GAP || s.intervalMs===0 || s.intervalMs>s.at-prev.at)){
+            this.resetAttempts();
         }
-        if (!f.eligible || !f.continuity || !A.validOwnership(f) || f.ownedLives.length!==1 || invalid || !w.count) {
-            this.resetContinuity(); return mask(this.p);
+        if(f.spawnConfirmed)this.spawned=true;
+        const before=this.previous;
+        const dt=before && before.scope===s.scope ? s.intervalMs : 0;
+        const active=s.members.filter(m=>m.primary && m.eligible && m.alive && m.mass>0 && m.ageMs<=GAP);
+        const local=active.find(m=>m.participant===s.localParticipant)!;
+        const total=active.reduce((a,m)=>a+m.mass,0);
+        const oldGather=this.gathering;
+        const wasQualified=oldGather?.qualified===true;
+        const oldGatherMs=oldGather?.ms||0;
+        this.gathering=this.advanceCohort(oldGather,active,local,2000,dt);
+        if(this.gathering?.qualified){
+            // Commit the qualifying prefix once all three members have reached 2k.
+            this.add('gatheringMs',this.gathering===oldGather&&wasQualified?this.gathering.ms-oldGatherMs:this.gathering.ms);
+            this.gathering.ms=0;
         }
-        const now=f.at, old=this.prev, next={at:now,mass:w.mass,count:w.count,ids};
-        if (!old || now<=old.at || now-old.at>1000) {
-            this.resetContinuity(); this.prev=next; return mask(this.p);
+        const growth=active.filter(m=>m.mass>=5000).length>=3 && total>=30000;
+        this.growthMs=growth?(before?.growth?this.growthMs+dt:0):0;
+        if(this.growthMs>=3*MIN)this.p.growth=1;
+        this.survival=this.advanceCohort(this.survival,active,local,5000,dt);
+        if(this.spawned && !this.survivalCredited && this.survival?.qualified && this.survival.ms>=20*MIN){
+            this.add('survival',1);this.survivalCredited=true;
         }
-        const born=Array.from(ids).filter(id=>!old.ids.has(id));
-        const gone=Array.from(old.ids).filter(id=>!ids.has(id));
-        const split=splits.length===1 ? splits[0] : null;
-        const confirmed=!!split && !virus && !lost && merges.size===0 &&
-            split.beforeCount===old.count && split.beforeMass===old.mass &&
-            split.children.length===born.length && born.length===w.births &&
-            born.length<=old.count && split.children.every(id=>born.includes(id)) &&
-            gone.length===0 && w.count===old.count+born.length;
-        // Never credit unexplained births/removals, ambiguous steps or same-packet split captures.
-        if (born.length!==w.births || (born.length>0 && !confirmed) || (splits.length>0 && !confirmed) ||
-            gone.some(id=>!merges.has(id) && !losses.has(id)) ||
-            Array.from(merges).some(id=>!old.ids.has(id) || ids.has(id)) ||
-            Array.from(losses).some(id=>!old.ids.has(id) || ids.has(id)) || virus) {
-            this.resetContinuity(); this.prev=next; return mask(this.p);
-        }
-        this.enemy=Math.min(15000,this.enemy+enemy);
-        if (lost) { this.attack=null; this.chaos=null; this.sixteen=null; }
-        else {
-            // A second confirmed split turns the first attempt into a double, never a second award.
-            if (confirmed && split) {
-                const a=this.attack;
-                if (a && a.steps===1 && a.initialCount===1 && a.captured===null && now-a.start<=2000 &&
-                    old.count===2 && w.count===4 && split.children.length===2) {
-                    a.steps=2; a.last=now; a.children=new Set(split.children); a.gained=0;
-                } else {
-                    this.attack=null;
-                    if (split.beforeMass>=800) {
-                        this.attack={start:now,last:now,mass:split.beforeMass,steps:1,initialCount:split.beforeCount,
-                            children:new Set(split.children),gained:0,captured:null};
-                    }
-                }
-            } else if (this.attack) {
-                const a=this.attack;
-                if (a.captured===null) {
-                    if (now-a.last>2000) this.attack=null;
-                    else {
-                        const qualifying=captures.filter(e=>a.children.has(e.eater)&&old.ids.has(e.eater));
-                        if (a.steps===1 ? qualifying.some(e=>e.mass>=a.mass*.15) :
-                            (a.gained+=qualifying.reduce((sum,e)=>sum+e.mass,0))>=a.mass*.15) a.captured=now;
-                    }
-                }
-                if (this.attack && a.captured!==null && now-a.captured>=(a.steps===1?3000:5000)) {
-                    this.credit(a.steps===1?'surgical':'double'); this.attack=null;
-                }
-            }
-            // Both bounding commits must contain at least eight own cells.
-            if (old.count<8 || w.count<8 || confirmed || merges.size>0) this.chaos=null;
-            else {
-                if (this.chaos && now-this.chaos.at>20000) this.chaos=null;
-                if (enemy>0) {
-                    if (!this.chaos) this.chaos={at:now,mass:0};
-                    this.chaos.mass+=enemy;
-                    if (this.chaos.mass>=1000) { this.credit('chaos'); this.chaos=null; }
-                }
-            }
-            // Four full confirmed doubling steps from one cell, combat while at sixteen,
-            // then only proven natural merges down to four or fewer.
-            if (confirmed && split) {
-                if (old.count===1 && w.count===2) this.sixteen={reached:false,mass:0};
-                else if (!this.sixteen || this.sixteen.reached || w.count!==old.count*2) this.sixteen=null;
-                if (this.sixteen && w.count===16) this.sixteen.reached=true;
-            } else if (this.sixteen) {
-                const s=this.sixteen;
-                if (!s.reached && w.count!==old.count) this.sixteen=null;
-                else if (s.reached) {
-                    if (old.count===16 && w.count===16 && merges.size===0) s.mass=Math.min(2000,s.mass+enemy);
-                    if (w.count<old.count && s.mass<2000) this.sixteen=null;
-                    else if (w.count<=4 && s.mass>=2000 && merges.size===old.count-w.count) {
-                        this.credit('sixteen'); this.sixteen=null;
-                    }
-                }
-            }
-        }
-        if (this.life.surgical>=5 && this.life.double>=2 && this.life.chaos>=1 && this.life.sixteen>=1 &&
-            this.enemy>=15000 && rank.fresh && rank.owner===f.localLife && rank.rank!==null && rank.rank<=3 &&
-            rank.population>=3) this.p.pro=1;
-        this.prev=next;
+        const ranked=active.filter(m=>m.rank!==null && m.rankAgeMs<=GAP && m.listed===10);
+        const distinct=new Set(ranked.map(m=>m.rank)).size===ranked.length;
+        const localRank=ranked.includes(local)?local.rank:null;
+        const top=distinct && localRank!==null && ranked.length>=4;
+        const first=top && ranked.some(m=>m.rank===1);
+        if(top && before?.top)this.add('topTenMs',dt);
+        if(first && before?.first)this.add('firstMs',dt);
+        const empire=distinct && localRank!==null && localRank<=3 && total>=100000 && [1,2,3].every(r=>ranked.some(m=>m.rank===r));
+        this.empireMs=empire?(before?.empire?this.empireMs+dt:0):0;
+        if(this.spawned && !this.empireCredited && this.empireMs>=5*MIN){this.add('empire',1);this.empireCredited=true;}
+        this.previous={scope:s.scope,participant:s.localParticipant,serial:s.serial,at:s.at,growth,top,first,empire};
         return mask(this.p);
     }
 }
-const capabilities=['combat.eats','consumption.own','interference','lifecycle','merge.natural','ownership','rank.fresh','source.agario.live','split.confirmed','world.cells','world.mass'];
-const names=['Precision attacks','Offensive double splits','Fragmented attacks','Sixteen-cell sequences','Professional performances'];
-DailyTrophies.registerDay(A.defineGroupedDay<Progress,TrophyDayFrame>({
-    date:'01-06',revision:1,schema:1,capabilities,create:p=>new January06(p),restore,project:f=>f,
-    objectives:(p,s)=>{
-        const k=keys[s-1], current=p[k], target=limits[k];
-        return [{id:k,label:names[s-1],current,target,done:current>=target,unit:'count'}];
-    }
+DailyTrophies.registerDay(DailyTrophies.authoring.defineGroupedDay<Progress,CandidateFrame>({
+    date:'01-06',revision:1,schema:1,
+    capabilities:['lifecycle','observe.clan-ffa','ownership','source.agario.live'],
+    create:p=>new January06(p),restore,project:f=>f,objectives
 }));
 })();

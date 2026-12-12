@@ -46,10 +46,10 @@ window.getAgarSoftPurchaseInfo =
  *     → "1_create_skin_token_variable"     (when skinsCreated >= 1)
  */
 window.resolveAmountVariablePrice =
-    /** @param {string | number} referencePurchaseId */
+    /** @param {string} referencePurchaseId */
     function (
-        referencePurchaseId: string | number
-    ) {
+        referencePurchaseId: string
+    ): string {
         if (
             !referencePurchaseId
         ) {
@@ -754,10 +754,16 @@ window.getAgarBoostCatalog =
                 continue;
             }
 
+            /* the readers use the id as a string (a configured productId is one) */
+            var productId =
+                String(
+                    gameplay[i]['productId']
+                );
+
             var info =
                 window
                     .getAgarBoostInfo(
-                        gameplay[i]['productId']
+                        productId
                     );
 
             if (
@@ -766,8 +772,12 @@ window.getAgarBoostCatalog =
                 info.currency != null &&
                 info.price != null
             ) {
+                /* getAgarBoostInfo returns the id it was asked for */
                 result.push(
-                    info
+                    Object.assign(
+                        info,
+                        { productId: productId }
+                    )
                 );
             }
         }

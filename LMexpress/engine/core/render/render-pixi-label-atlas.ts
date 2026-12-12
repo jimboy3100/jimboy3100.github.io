@@ -1286,7 +1286,8 @@
             var ms = defaultmapsettings, c = this._lmMarkCtx();
             var deform = this._lmMarkAt(cell, c);
             try {
-                var lab = cell.lmLabels(cell.size, (ms.hideTeammatesNames && lmSkinsShown() && !cell.isEjected)
+                /* MB-R02: a unit whose profile chose no skin has none (as Cell.draw): not its nick's */
+                var lab = cell.lmLabels(cell.size, (ms.hideTeammatesNames && lmSkinsShown() && !cell.isEjected && !(cell._lmProfileSkin && !cell.skin))
                     ? application.getCustomSkin(cell.targetNick, cell.color, cell.skin, false, !!(cell.isPlayerCell || cell.isPlayerCellMulti)) : null);
                 if (!(lab & 1)) return;
                 cell.setDrawing();
@@ -1482,7 +1483,9 @@
             /* Check if cell has a skin (for hideTeammatesNames, matching Canvas2D's `node`) */
             var hasSkin = false;
             /* only read together with hideTeammatesNames: skip the per-cell skin lookup otherwise */
-            if (defaultmapsettings.hideTeammatesNames && lmSkinsShown()) {
+            /* MB-R02: a unit whose profile chose no skin has none (Cell.draw's guard): its nick's skin
+             * hid its name here only, and was downloaded for nothing */
+            if (defaultmapsettings.hideTeammatesNames && lmSkinsShown() && !(cell._lmProfileSkin && !cell.skin)) {
                 hasSkin = !!application.getCustomSkin(cell.targetNick, cell.color, cell.skin, false, !!(cell.isPlayerCell || cell.isPlayerCellMulti));
             }
             /* Preserve the Canvas2D sizing formula in world units. Only the

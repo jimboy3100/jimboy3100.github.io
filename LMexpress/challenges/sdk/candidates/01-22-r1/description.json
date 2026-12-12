@@ -1,9 +1,9 @@
 {
-  "date": "01-06",
+  "date": "01-22",
   "revision": 1,
   "apiVersion": 3,
   "title": "PRO GAMING",
-  "introduction": "Every split counts. Earn up to 15 trophies in eligible official Agar.io FFA on January 6 UTC. Confirmed server updates, independent enemy cells and natural merges are required. No Practice, Replay, bots, autoplay or multiple local lives. Ambiguous or interrupted attempts do not count. Completed sequences carry between lives; The Professional requires one uninterrupted observed life segment.",
+  "introduction": "Every split counts. Earn up to 15 trophies in eligible official Agar.io FFA on UTC day 22 of each month. Confirmed server updates, independent enemy cells and natural merges are required. No Practice, Replay, bots, autoplay or multiple local lives. Ambiguous or interrupted attempts do not count. Completed sequences carry between lives; The Professional requires one uninterrupted observed life segment. The original arena artwork depicts sixteen cells, split trajectories and a championship trophy.",
   "capabilities": [
     "combat.eats",
     "consumption.own",
@@ -48,5 +48,6 @@
       "instructions": "Within one uninterrupted observed life segment, complete five Surgical Strikes, two Double Impacts, one Controlled Chaos and one The Sixteen sequence, consume at least 15,000 total enemy mass, and finish while ranked in the fresh top three.",
       "trophies": 5
     }
-  ]
+  ],
+  "publicationStatus": "inactive-candidate-date-move-01-06-to-01-22-owner-approval-required"
 }

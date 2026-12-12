@@ -1,4 +1,6 @@
-/* January 6 candidate, revision 1. Pure grouped-day rules; no shared SDK changes. */
+/* PRO GAMING, candidate revision 1 for monthly category 01-22 (#223: moved from 01-06, where Clan Warfare
+ * of #221 is the owner-requested day; unpublished until the owner accepts the date). Pure grouped-day
+ * rules; no shared SDK changes. */
 (function () {
 'use strict';
 type Progress = { surgical:number; double:number; chaos:number; sixteen:number; pro:number };
@@ -24,7 +26,7 @@ function restore(raw: unknown): Progress {
 }
 const mask = (p:Progress) => keys.reduce((m,k,i) => m | (p[k] >= limits[k] ? 1<<i : 0),0);
 const validMass = (n:number) => Number.isFinite(n) && n >= 0 && n <= 1e9;
-class January06 {
+class ProGaming {
     p:Progress;
     life = empty();
     enemy = 0;
@@ -186,7 +188,7 @@ class January06 {
 const capabilities=['combat.eats','consumption.own','interference','lifecycle','merge.natural','ownership','rank.fresh','source.agario.live','split.confirmed','world.cells','world.mass'];
 const names=['Precision attacks','Offensive double splits','Fragmented attacks','Sixteen-cell sequences','Professional performances'];
 DailyTrophies.registerDay(A.defineGroupedDay<Progress,TrophyDayFrame>({
-    date:'01-06',revision:1,schema:1,capabilities,create:p=>new January06(p),restore,project:f=>f,
+    date:'01-22',revision:1,schema:1,capabilities,create:p=>new ProGaming(p),restore,project:f=>f,
     objectives:(p,s)=>{
         const k=keys[s-1], current=p[k], target=limits[k];
         return [{id:k,label:names[s-1],current,target,done:current>=target,unit:'count'}];

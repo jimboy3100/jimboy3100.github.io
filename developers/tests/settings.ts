@@ -2926,6 +2926,12 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         rejHkOk && rejKnownOk && rev() === 20.1 && store.getItem('ogarioHotkeys') === J({ Q: 'hk-split' }) &&
         store.getItem('ogarioHotkeysKnown') === J(['hk-split', 'hk-feed']),
         J({ rejHkOk, rejKnownOk, rev: rev(), hk: store.getItem('ogarioHotkeys'), known: store.getItem('ogarioHotkeysKnown') }));
+    /* bindings pulled from an older version's device: the live ones get the stored hotkeys' load migrations
+     * (the real lmRenameOldHotkeys and migrateBrowserSpecificHotkeys) */
+    vm.runInContext(mainAst.symbol('lmRenameOldHotkeys') + '\nvar hotkeysCommand = {};\nvar hotkeysSetup = {' + mainAst.symbol('migrateBrowserSpecificHotkeys') + '};', sctx);
+    sio.applyPulledSync({ ogarioHotkeys: J({ Q: 'hk-screenshotMode', p: 'hk-feed' }), ogarioHotkeysKnown: J(['hk-split', 'hk-feed']) }, 20.2, from);
+    check('sync pull: the pulled bindings get the load migrations (a merged command\'s key moves, an old key name is renamed)',
+        J(sctx['hotkeys']) === J({ Q: 'hk-showHUD', F1: 'hk-feed' }) && rev() === 20.2, J([sctx['hotkeys'], rev()]));
     store.setItem('_lmSyncMeta', J({ updatedAt: 20 }));
 
     /* LM-ORG-13 / RA-16-03: settlement follows a durable write, but precedes the live load. */
@@ -3410,6 +3416,61 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         seq.join(',') === '1/0,1/0,1/0,2/0,2/1', seq.join(','));
 }
 
+/* #219 HUD layouts on a smaller screen: a box the screen keeps smaller than its saved size (clampEntry, a layout made on
+ * a bigger screen) is resized from the size it is drawn at (the real scaleBy / startDrag of hudeditor-ui.js): from the
+ * saved size a smaller step showed nothing and computed a rect too big (the box jumped). A boosted box (phone minimap
+ * tap) still starts from its saved size, and a move keeps the saved size */
+{
+    const hs = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'hudeditor-ui.js'), 'utf8'), 'hudeditor-ui.js');
+    const sCtx: Record<string, unknown> = {};
+    vm.createContext(sCtx);
+    vm.runInContext('var core = { S_MIN: 0.3, S_MAX: 3 }, cur = null, got = [], drag = null, panel = { style: {} }, M = null;\n' +
+        'function byId(id) { return { id: id }; } function measure() { return M; } function entry() { return cur; }\n' +
+        'function positioned(id, r, s) { return { r: r, s: s }; } function setEntry(id, e) { got.push(e); } function update() { }\n' +
+        'function select() { } function otherRects() { return []; } function heUiNeed(v) { return v; }\n' +
+        ['baseScale', 'scaleBy', 'startDrag'].map((n) => hs.symbol(n)).join('\n'), sCtx, { filename: 'hudeditor-ui.js#scaleBy' });
+    const box = { left: 100, top: 50, width: 80, height: 160 };
+    const run = (drawn: number, saved: number, how: string): { s: number; w: number } => {
+        sCtx['M'] = { main: box, union: box, scale: drawn }; sCtx['cur'] = { h: 'r', x: 10, v: 't', y: 10, s: saved }; sCtx['got'] = [];
+        if (how === 'smaller') { vm.runInContext('scaleBy("leaderboard", 1 / 1.1)', sCtx); const g = (sCtx['got'] as Array<{ s: number; r: { width: number } }>)[0]!; return { s: g.s, w: Math.round(g.r.width) }; }
+        vm.runInContext('startDrag({ button: 0, pointerId: 1, clientX: 0, clientY: 0, preventDefault() { }, stopPropagation() { }, currentTarget: { setPointerCapture() { }, classList: { contains() { return false; } } } }, { id: "leaderboard" }, ' + J(how) + ')', sCtx);
+        return { s: vm.runInContext('drag.s0', sCtx) as number, w: 0 };
+    };
+    const r = { clamped: run(0.8, 1.5, 'smaller'), boosted: run(3, 1.5, 'smaller'), sizeDrag: run(0.8, 1.5, 'size'), moveDrag: run(0.8, 1.5, 'move') };
+    check('#219 HUD editor: a box drawn smaller than its saved size (smaller screen) is resized from its drawn size (- and the corner drag); a boosted box from its saved size; a move keeps the saved size',
+        r.clamped.s === 0.73 && r.clamped.w === 73 && r.boosted.s === 1.36 && r.sizeDrag.s === 0.8 && r.moveDrag.s === 1.5, J(r));
+}
+
+/* the touch controls editor's Save (the real close of LMmobile-editor.js): a refused write keeps the editor open with the
+ * edits (it closed and the edits were gone), and a named layout loaded in the dialog becomes the active one with the Save
+ * (#77 deferred it from the Load to the Save, which never recorded it: the dialog kept the old one's check mark and its
+ * name in the Save as field, so Save as overwrote that layout); Cancel records nothing */
+{
+    const edJs2 = fs.readFileSync(path.join(root, 'LMmobile', 'LMmobile-editor.js'), 'utf8');
+    const es = sourceAst.symbols(edJs2, 'LMmobile-editor.js');
+    const L = { controls: { split: { cx: 0.5, cy: 0.5, s: 1 } } }, N = { landscape: null, portrait: null };
+    type EdClose = { active: unknown; current: string; open: boolean; removed: number; work: boolean; loaded: unknown };
+    const closeRun = (keep: boolean, saveOk: boolean): EdClose => {
+        const c: Record<string, unknown> = {};
+        vm.createContext(c);
+        vm.runInContext('var editing = true, ORIENTS = ["landscape", "portrait"], orient = "landscape", loadedName = "B", saveOk = ' + saveOk + ', removed = 0;\n' +
+            'var store = { current: { landscape: null, portrait: null }, named: { A: ' + J(N) + ', B: ' + J(N) + ' }, active: "A" }, work = { landscape: ' + J(L) + ', portrait: null };\n' +
+            'var ov = { parentNode: { removeChild: function () { removed++; } } }, bar = {}, layDlg = null, px = {}, sel = null, drag = null;\n' +
+            'function cleanLayout(l) { return l ? JSON.parse(JSON.stringify(l)) : null; } function edNeed(v) { return v; } function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }\n' +
+            'function save() { return saveOk; } function toast() { } function T(k) { return k; } function clearDragState() { } function onResize() { } function syncHook() { }\n' +
+            'var W = { removeEventListener: function () { } }, D = { removeEventListener: function () { }, body: { classList: { remove: function () { } } } };\n' +
+            'var H = { controls: function () { return {}; }, syncMultibox: function () { }, reposition: function () { } };\n' + es.symbol('/close') +
+            '\nclose(' + keep + ');', c, { filename: 'LMmobile-editor.js#close' });
+        return vm.runInContext('({ active: store.active, current: JSON.stringify(store.current.landscape), open: editing, removed: removed, work: !!work, loaded: loadedName })', c) as EdClose;
+    };
+    const r = { saved: closeRun(true, true), refused: closeRun(true, false), cancel: closeRun(false, true) };
+    const loadSets = /loadedName = n;/.test(es.symbol('/showLayouts'));
+    check('touch controls editor Save: a refused write keeps the editor open with the edits and the stored layouts as they were; a named layout loaded in the dialog is the active one after the Save, not after a Cancel',
+        r.saved.active === 'B' && r.saved.current === J(L) && r.saved.open === false && r.saved.loaded === null &&
+        r.refused.active === 'A' && r.refused.current === 'null' && r.refused.open === true && r.refused.removed === 0 && r.refused.work === true &&
+        r.cancel.active === 'A' && r.cancel.open === false && r.cancel.loaded === null && loadSets, J({ r, loadSets }));
+}
+
 /* #146 LM-ORG-05: an explicit user choice equal to a forced override updates held.user and survives override clear */
 {
     const run = (code: string) => vm.runInContext(code, ctx) as unknown;
@@ -3508,6 +3569,17 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
 
     check('#146 LM-ORG-07: rollbackHistory rolls back all domains on storage or history write failure',
         keyFailClean && histFailClean && okClean, J({ keyFailClean, histFailClean, okClean }));
+
+    /* a restored entry of an older version: the live bindings get the stored hotkeys' load migrations
+     * (the real lmRenameOldHotkeys and migrateBrowserSpecificHotkeys), once more changing nothing */
+    vm.runInContext(mainAst.symbol('lmRenameOldHotkeys') + '\nvar hotkeysCommand = {};\nvar legendmod6 = {' + mainAst.symbol('migrateBrowserSpecificHotkeys') + '};', rCtx);
+    seed();
+    ls.setItem('lmSettingsHistory', J([{ id: 'm1', t: Date.now(), bag: 'ogarioHotkeys', diff: { Q: ['hk-screenshotMode', 'hk-split'], p: ['hk-feed', null] } }]));
+    const resMig = io.rollbackHistory('m1');
+    const migHk = J(rCtx['hotkeys']);
+    vm.runInContext('lmRenameOldHotkeys(hotkeys); legendmod6.migrateBrowserSpecificHotkeys();', rCtx);
+    check('history restore: the restored bindings get the load migrations (a merged command\'s key moves, an old key name is renamed), idempotently',
+        resMig && migHk === J({ Q: 'hk-showHUD', F1: 'hk-feed' }) && J(rCtx['hotkeys']) === migHk, J({ resMig, migHk }));
 
     /* A05-3 (LM-ORG-07 peer-owned rollback) & A05-4 (LM-ORG-07 / STATE-10 held.user restore) */
     const peerBacking = new Map<string, string>();
@@ -3829,6 +3901,39 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     check('#146 LM-ORG-12: active Theme Workshop preview does not leak unconfirmed sounds or theme into saveSettings or exportSettings',
         started && liveDuringPv && storedSoundDuringPv === 'https://example.com/confirmed.mp3' && storedGridDuringPv === true && expClean && storedAfterKeep === 'https://example.com/preview.mp3' && themeAfterKeep === '#222222',
         J({ started, liveDuringPv, storedSoundDuringPv, storedGridDuringPv, expClean, storedAfterKeep, themeAfterKeep }));
+
+    /* a theme's hudLayout goes through the HUD layout owner (LMHudEditor.applyLayout): applied with the theme,
+     * Revert puts the previous layout back, Keep keeps it; a theme without one or naming a layout the player
+     * does not have leaves the current layout */
+    let heActive = 'Mine';
+    const heCalls: string[] = [];
+    twCtx['LMHudEditor'] = {
+        active: () => heActive,
+        applyLayout: (n: string, quiet?: boolean) => {
+            heCalls.push(n + (quiet ? ':quiet' : ''));
+            const f = ['Mine', 'Wide'].filter((x) => x.toLowerCase() === String(n || '').toLowerCase())[0];
+            if (n && !f) return false;
+            heActive = f || '';
+            return true;
+        }
+    };
+    const twL = twApi as typeof twApi & { revert(): void };
+    twL.preview({ theme: { mainColor: '#333333' }, hudLayout: 'Wide' }, 'L1', 15000);
+    const appliedWithTheme = heActive === 'Wide';
+    twL.revert();
+    const backOnRevert = heActive === 'Mine';
+    twL.preview({ theme: { mainColor: '#444444' }, hudLayout: 'Wide' }, 'L2', 15000);
+    twL.keep();
+    const keptLayout = heActive === 'Wide';
+    heActive = 'Mine';
+    const callsBefore = heCalls.length;
+    twL.preview({ theme: { mainColor: '#555555' } }, 'L3', 15000);
+    twL.revert();
+    twL.preview({ theme: { mainColor: '#666666' }, hudLayout: 'Missing' }, 'L4', 15000);
+    twL.revert();
+    const untouched = heActive === 'Mine' && J(heCalls.slice(callsBefore)) === J(['Missing:quiet']);
+    check('Theme Workshop: applying a theme applies its HUD layout through LMHudEditor.applyLayout, Revert restores the previous layout, Keep keeps it; no hudLayout or an unknown one leaves the layout',
+        appliedWithTheme && backOnRevert && keptLayout && untouched, J({ appliedWithTheme, backOnRevert, keptLayout, untouched, heCalls }));
 }
 
 // #184 SOCK-13: retired relayDeltaV7 removed from defaults, schema, storage loader & UI; old saved/imported true/false discarded cleanly
@@ -4560,13 +4665,15 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         copyFail: /shareToast\(ok \? 'success' : 'warning', ok \? 'misc\.mobile\.shareCopied' : 'game2\.copyFailed'\)/.test(boot)
     };
     /* UI198-R14: the real importFromBox: preferences and layouts are stored together or not at all */
-    const impRun = (failKey: string | null) => {
-        const store: Record<string, string> = { 'lm-mobile-prefs': '{"old":1}', 'lm-mobile-layouts': '{"oldL":1}' };
+    /* #212: the code's layouts by the settings import's own rule (map-settings.js lmTouchLayoutsFit, the real one) */
+    const mapAst = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/settings/map-settings.js'), 'utf8'), 'map-settings.js');
+    const impRun = (failKey: string | null, code: Record<string, unknown> = { neuL: 2 }, storedL = '{"oldL":1}') => {
+        const store: Record<string, string> = { 'lm-mobile-prefs': '{"old":1}', 'lm-mobile-layouts': storedL };
         const toasts: string[] = [];
         const ictx: Record<string, unknown> = {
             JSON, PREF_KEY: 'lm-mobile-prefs', shareGen: 0,
             shareBox: { value: 'CODE', style: { display: 'block' }, focus() { } },
-            decodeShareCode: () => ({ p: { neu: 2 }, l: { neuL: 2 } }),
+            decodeShareCode: () => ({ p: { neu: 2 }, l: code }),
             localStorage: {
                 getItem: (k: string) => (k in store ? store[k] : null),
                 setItem: (k: string, v: string) => { if (k === failKey) throw new Error('quota'); store[k] = v; },
@@ -4579,7 +4686,8 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         ictx['reloadPrefs'] = () => { (ictx['reloads'] as number)++; };
         ictx['savePrefs'] = () => { (ictx['saves'] as number)++; };
         vm.createContext(ictx);
-        vm.runInContext(mob.symbol('/boot/importFromBox') + '\nimportFromBox();', ictx);
+        vm.runInContext(['lmIsRec', 'lmTouchLayoutsFit'].map((n) => mapAst.symbol(n)).join('\n') + '\n' + mob.symbol('/boot/mergeShareLayouts') + '\n' +
+            mob.symbol('/boot/importFromBox') + '\nimportFromBox();', ictx);
         return { store, toasts, box: (ictx['shareBox'] as { value: string }).value, reloads: ictx['reloads'] as number };
     };
     const layFail = impRun('lm-mobile-layouts'), prefFail = impRun('lm-mobile-prefs'), impOk = impRun(null);
@@ -4589,7 +4697,27 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         prefFail: prefFail.store['lm-mobile-prefs'] === '{"old":1}' && prefFail.store['lm-mobile-layouts'] === '{"oldL":1}' && prefFail.box === 'CODE' &&
             J(prefFail.toasts) === J(['warning:misc.mobile.shareImportFailed']),
         ok: impOk.store['lm-mobile-prefs'] === '{"neu":2}' && impOk.store['lm-mobile-layouts'] === '{"neuL":2}' && impOk.box === '' && impOk.reloads === 1 &&
-            J(impOk.toasts) === J(['success:misc.mobile.shareImported'])
+            J(impOk.toasts) === J(['success:misc.mobile.shareImported']),
+        /* #212: a code from a device without named layouts (an empty set) or from an older version (none) keeps this
+         * device's named layouts; the code's current layout and active name apply; the code's named ones are added first
+         * and win a name both have; a named layout the editor drops refuses the whole code, nothing written */
+        ...(() => {
+            const pair = (cx: number) => ({ landscape: { controls: { split: { cx, cy: 0.5, s: 1 } } }, portrait: null });
+            const dev = J({ v: 1, current: pair(0.1), named: { Mine: pair(0.2), Both: pair(0.3) }, active: 'Mine', snap: true });
+            const lay = (r: { store: Record<string, string> }) => JSON.parse(r.store['lm-mobile-layouts'] || 'null') as Record<string, unknown>;
+            const empty = impRun(null, { v: 1, current: pair(0.5), named: {}, active: null, snap: false }, dev);
+            const older = impRun(null, { v: 1, current: pair(0.6) }, dev);
+            const both = impRun(null, { v: 1, current: pair(0.7), named: { Theirs: pair(0.8), Both: pair(0.9) }, active: 'Theirs' }, dev);
+            const bad = impRun(null, { v: 1, current: pair(0.7), named: { Two: 5 } }, dev);
+            const e = lay(empty), o = lay(older), b = lay(both);
+            return {
+                shareEmptyKeeps: J(e['named']) === J({ Mine: pair(0.2), Both: pair(0.3) }) && J(e['current']) === J(pair(0.5)) && e['active'] === null && e['snap'] === false,
+                shareOlderKeeps: J(o['named']) === J({ Mine: pair(0.2), Both: pair(0.3) }) && J(o['current']) === J(pair(0.6)),
+                shareAddsFirst: J(b['named']) === J({ Theirs: pair(0.8), Both: pair(0.9), Mine: pair(0.2) }) && b['active'] === 'Theirs',
+                shareBadRefused: bad.store['lm-mobile-layouts'] === dev && bad.store['lm-mobile-prefs'] === '{"old":1}' && bad.box === 'CODE' &&
+                    J(bad.toasts) === J(['warning:misc.mobile.shareInvalid'])
+            };
+        })()
     };
     /* UI198-R15: the real loadEditor and settingsEditor: two quick taps open once, a menu closed while it loads opens
      * nothing, a failed download is told and the next tap loads again */
@@ -4624,7 +4752,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     se('e');
     const retried = scripts.length === 4;
     const r15 = { oneScript, dupOnce, closedNothing, failTold, retried };
-    check('#198 review UI198-R13/R14/R15: the share fallback needs the share row and the newest request, a failed copy is told; a share import stores both parts or nothing (restored, told, code kept); a Settings editor request opens once, not after the menu closed, a failed load is told and retried',
+    check('#198 review UI198-R13/R14/R15: the share fallback needs the share row and the newest request, a failed copy is told; a share import stores both parts or nothing (restored, told, code kept); a Settings editor request opens once, not after the menu closed, a failed load is told and retried; #212 share code layouts are checked per entry by the settings import rule and keep the named layouts of the device (an empty or missing set erased them)',
         Object.values(r13).every(Boolean) && Object.values(r14).every(Boolean) && Object.values(r15).every(Boolean), J({ r13, r14, r15 }));
     /* UI198-R05: the section's buttons, lists and code box use the theme (menu text colour, ui-kit button / field
      * colours), not the fixed dark blue and white */
@@ -5206,6 +5334,36 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     };
     check('#203 Show Shortcuts / Show Everything: on by default, an old button value ("false" too) shows the row once (load and import), a saved switch-off stays, no value keeps the default, Settings > HUD rows, Tools buttons gone, phones never show the row, its switch or its reminder',
         Object.values(cases).every(Boolean) && Object.values(wiring).every(Boolean), J(Object.assign({}, cases, wiring)));
+}
+
+/* Backspace opens the server search as a key of the Hotkeys window (hk-serverSearch, default BACKSPACE):
+ * the real command runs the search button, getPressedKey names the key, a saved hotkey map without the
+ * command gets its default, and event-bindings.js has no listener of its own any more */
+{
+    const clicks: string[] = [];
+    const hcCtx = vm.createContext({ window: {}, chatCommand: {}, textLanguage: {}, keyBlind: {}, hotkeys: {}, hotkeysCommand: {}, application: null, lmT: (k: string) => k,
+        $: (sel: string) => ({ click() { clicks.push(sel); } }) });
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/hotkeysCommand.js'), 'utf8'), hcCtx);
+    const cmd = vm.runInContext('hotkeysCommand["hk-serverSearch"]', hcCtx) as { label: string; defaultKey: string; keyDown(): void; type: string } | undefined;
+    if (cmd) cmd.keyDown();
+    const command = !!cmd && cmd.defaultKey === 'BACKSPACE' && cmd.type === 'normal' && cmd.label === 'settings.hk-serverSearch' && J(clicks) === J(['#searchShortcut']);
+    const hsAst2 = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/input/hotkeys-setup.js'), 'utf8'), 'hotkeys-setup.js');
+    const hsCtx = vm.createContext({ hotkeys: { W: 'hk-feed' } as Record<string, string>, hotkeysCommand: vm.runInContext('hotkeysCommand', hcCtx), window: { localStorage: { setItem() { } } } });
+    const hs2 = vm.runInContext('({\n' + hsAst2.members('getPressedKey') + ',\n' + hsAst2.members('addMissingDefaultHotkeys') + ', _lmHotkeysReadBlocked: false })', hsCtx) as {
+        getPressedKey(e: Record<string, unknown>): string; addMissingDefaultHotkeys(known: unknown): void;
+    };
+    const keyName = hs2.getPressedKey({ keyCode: 8, key: 'Backspace', code: 'Backspace' });
+    /* a map saved before the command existed (its known list lacks it): it gets Backspace; one that knew it and left it unbound keeps it unbound */
+    const knownBefore = (Object.keys(vm.runInContext('hotkeysCommand', hcCtx) as object)).filter((k) => k !== 'hk-serverSearch');
+    hs2.addMissingDefaultHotkeys(knownBefore);
+    const added = (vm.runInContext('hotkeys', hsCtx) as Record<string, string>)['BACKSPACE'] === 'hk-serverSearch';
+    vm.runInContext('hotkeys = { W: "hk-feed" }', hsCtx);
+    hs2.addMissingDefaultHotkeys(knownBefore.concat(['hk-serverSearch']));
+    const keptUnbound = !('BACKSPACE' in (vm.runInContext('hotkeys', hsCtx) as Record<string, string>));
+    const eb = fs.readFileSync(path.join(root, 'LMexpress/modules/boot/event-bindings.ts'), 'utf8');
+    const noListener = !/which === 8|keyCode === 8/.test(eb) && (eb.match(/\$\('#searchShortcut'\)\.click\(\)/g) || []).length === 0;
+    check('Server search hotkey: hk-serverSearch (default BACKSPACE) clicks the search button, Backspace is named BACKSPACE, an older saved map gets the default, an unbound one stays unbound, no own Backspace listener in event-bindings',
+        command && keyName === 'BACKSPACE' && added && keptUnbound && noListener, J({ command, clicks, keyName, added, keptUnbound, noListener }));
 }
 
 /* #212: a read that failed (the storage threw) never lets a later save replace the data that was not
@@ -5843,7 +6001,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         const edS = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMmobile/LMmobile-editor.js'), 'utf8'), 'LMmobile-editor.js');
         let hasDel = true;
         try { edS.symbol('/deleteNamed'); } catch (e) { hasDel = false; }
-        const edCode = '(function (W) {\nfunction edNeed(v) { return v; }\nfunction toast() { }\nfunction T(k) { return k; }\nvar work = null;\n' + edS.through('/KEY', 'cleanStore') + '\n' +
+        const edCode = '(function (W) {\nfunction edNeed(v) { return v; }\nfunction toast() { }\nfunction T(k) { return k; }\nvar work = null, loadedName = null;\n' + edS.through('/KEY', 'cleanStore') + '\n' +
             edS.through('/storeUnread', 'save') + '\n' + (hasDel ? edS.symbol('/deleteNamed') : 'function deleteNamed(n) { delete store.named[n]; if (store.active === n) store.active = null; save(); }') + '\n' + edS.symbol('/saveNamed') +
             '\nreturn { saveNamed: function (n, p) { work = JSON.parse(JSON.stringify(p)); return saveNamed(n); }, del: deleteNamed, snap: function (v) { store.snap = v; return save(); },' +
             ' current: function (o, l) { store.current[o] = l; return save(); }, whole: function () { return JSON.stringify(store); } };\n})';
