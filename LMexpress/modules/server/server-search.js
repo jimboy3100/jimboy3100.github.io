@@ -47,6 +47,9 @@
         var ms = window.defaultmapsettings, app = window.application;
         if (ms && ms.showShortcuts === false && app && typeof app.setSettings === 'function')
             app.setSettings('showShortcuts', true);
+        /* the row is shown as the toast says: also when Show Everything is off (#203 review) */
+        if (ms && ms.showEverything === false && app && typeof app.setSettings === 'function')
+            app.setSettings('showEverything', true);
     }
     /** @param {string} sel @param {unknown} value */
     function _lmSelectHasValue(sel, value) {

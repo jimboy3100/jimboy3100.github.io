@@ -4797,6 +4797,8 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const bw: Record<string, unknown> = { defaultSettings: ds, defaultmapsettings: { borderGlow: true }, Math, Number, String };
     bw.window = bw;
     bw.legendmod = {}; bw.ogario = {}; bw.drawRender = {};
+    /* the settings' number reader (the real map-settings.js), loaded before the renderer */
+    bw.lmSchemaNumber = vm.runInContext('lmSchemaNumber', ctx);
     bw._lmMergeDescriptors = (o: object, f: object) => Object.assign(o, f);
     vm.createContext(bw);
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/render/render-2d-borders-food.js'), 'utf8'), bw, { filename: 'render-2d-borders-food.js' });
@@ -4812,10 +4814,12 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         seen.push(c.shadowBlur as number);
         return seen;
     };
-    const r01 = { zero: blurAt(0), ten: blurAt(10), max: blurAt(40), none: blurAt(undefined), bad: blurAt('x'), neg: blurAt(-3) };
+    const r01 = { zero: blurAt(0), ten: blurAt(10), max: blurAt(40), none: blurAt(undefined), bad: blurAt('x'), neg: blurAt(-3),
+        /* #211 review: null, '', blanks, false and true are invalid too (Number() made them 0 or 1); a numeric string is kept */
+        nul: blurAt(null), empty: blurAt(''), blank: blurAt('  '), no: blurAt(false), yes: blurAt(true), str: blurAt('12') };
     const pxPath = fs.readFileSync(path.join(root, 'LMexpress/engine/core/render/render-2d-pixi-path.js'), 'utf8');
     check('#211 TH-R01 Border Glow Size 0 draws the plain border (Canvas2D; PixiJS map layer as with the glow off), sizes kept, only missing / invalid values use 15, the PixiJS preflight reads the same value',
-        J(r01) === J({ zero: [0, 0], ten: [10, 0], max: [40, 0], none: [15, 0], bad: [15, 0], neg: [15, 0] }) && /if \(blur === 0\)\s*return P \? this\._lmPixiCtxFor\(1\) : null;/.test(pxPath) &&
+        J(r01) === J({ zero: [0, 0], ten: [10, 0], max: [40, 0], none: [15, 0], bad: [15, 0], neg: [15, 0], nul: [15, 0], empty: [15, 0], blank: [15, 0], no: [15, 0], yes: [15, 0], str: [12, 0] }) && /if \(blur === 0\)\s*return P \? this\._lmPixiCtxFor\(1\) : null;/.test(pxPath) &&
         /var blur = this\._lmBorderGlowBlur\(\);/.test(pxPath) && !/borderGlowSize \|\| 15/.test(pxPath), J(r01));
 
     /* TH-R03: setTheme (import, Theme Workshop preset, Undo, start) makes the teammate indicators again
@@ -4839,6 +4843,34 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     check('#211 TH-R03 a theme applied live (setTheme) refreshes the teammate indicators once; import / Undo / Theme Workshop rely on it',
         calls.filter((c) => c === 'setIndicatorColor').length === 1 && calls.includes('setMiniMap') &&
         !/st\.setIndicatorColor\(\)/.test(io) && !/'setIndicatorColor'\]/.test(ws), J(calls));
+    /* #211 review (TH-R03): the optional indicator pictures never stop setTheme (the start, an import and its save).
+     * Without a 2D context the real preDrawIndicator (render-2d-overlays.js) keeps the three pictures there are and
+     * throws nothing; a failing one is only logged by the real setIndicatorColor (app-theme-apply.js) */
+    {
+        const merge = (o: object, f: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(f));
+        const warns: unknown[] = [];
+        const quiet = { warn: (...a: unknown[]) => { warns.push(a.length); } };
+        const oldPic = { old: 1 };
+        const dr: Record<string, unknown> = { indicator: oldPic, heartIndicator: oldPic, smileIndicator: oldPic };
+        const ow: Record<string, unknown> = { drawRender: dr, application: {}, legendmod: {}, _lmMergeDescriptors: merge, console: quiet,
+            defaultSettings: { teammatesIndColor: '#ff0044' }, document: { createElement: () => ({ width: 0, height: 0, getContext: () => null }) } };
+        ow.window = ow;
+        vm.createContext(ow);
+        vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/render/render-2d-overlays.js'), 'utf8'), ow, { filename: 'render-2d-overlays.js' });
+        let noCtx = '';
+        try { (dr.preDrawIndicator as () => void).call(dr); } catch (e) { noCtx = String(e); }
+        const kept = dr.indicator === oldPic && dr.heartIndicator === oldPic && dr.smileIndicator === oldPic;
+        const S2: Record<string, unknown> = {};
+        const aw: Record<string, unknown> = { Settings: S2, application: {}, _lmMergeDescriptors: merge, console: quiet,
+            drawRender: { preDrawIndicator() { throw new TypeError('no 2D context'); } } };
+        aw.window = aw;
+        vm.createContext(aw);
+        vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-theme-apply.js'), 'utf8'), aw, { filename: 'app-theme-apply.js' });
+        let thrown = '';
+        try { (S2.setIndicatorColor as () => void).call(S2); } catch (e) { thrown = String(e); }
+        check('#211 review TH-R03 an unavailable 2D context keeps the indicator pictures and a failing preparation is only logged: setTheme (start, import, save) goes on',
+            noCtx === '' && kept && thrown === '' && warns.length === 1, J({ noCtx, kept, thrown, warns }));
+    }
 
     /* TH-R04: Minimap "my cell stroke" 0 draws no outline on the friend arrow marker too (Canvas2D ignores
      * lineWidth 0 and kept the last width) */

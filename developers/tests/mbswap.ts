@@ -6455,9 +6455,54 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     const penPhoneUi = run("_lmmTouchOnly = true; fine = false; _lmLastPtrType = 'pen'; penId = 3; var r = phoneOnlyUi(); penId = null; r");
     const sPenFineUi = run('_lmmTouchOnly = true; fine = true; hover = false; phoneOnlyUi()');
     const dexUi = run('fine = true; hover = true; !phoneOnlyUi()');
-    check('#202 stylus on hybrid pen devices and in the native apps, barrel/eraser buttons reach mouse bindings, mouse untouched; phone-only UI off with a mouse (DeX), kept with a stylus (also an S Pen counted as a fine pointer)',
-        hybridPen && owns && barrel && mouseFree && native && off && hybridNoPhoneUi && phoneUi && penPhoneUi && sPenFineUi && dexUi,
-        JSON.stringify({ hybridPen, owns, barrel, mouseFree, native, off, hybridNoPhoneUi, phoneUi, penPhoneUi, sPenFineUi, dexUi }));
+    /* #202 review R01: a real mouse is never the pen's, also while the pen is down (its pointer event set
+     * _lmLastPtrType first; a click carries its own pointerType): its moves and its left release pass; the
+     * pen's own compatibility events stay owned */
+    const mouseWhilePen = run("penId = 3; _lmLastPtrType = 'mouse'; var r = !penOwnsMouse({isTrusted:true,type:'mousemove',button:0}) && !penOwnsMouse({isTrusted:true,type:'mousedown',button:0}) && " +
+        "!penOwnsMouse({isTrusted:true,type:'mouseup',button:0}); _lmLastPtrType = 'pen'; r = r && penOwnsMouse({isTrusted:true,type:'mousemove',button:0}) && " +
+        "!penOwnsMouse({isTrusted:true,type:'click',button:0,pointerType:'mouse'}) && penOwnsMouse({isTrusted:true,type:'click',button:0,pointerType:'pen'}); penId = null; r");
+    check('#202 stylus on hybrid pen devices and in the native apps, barrel/eraser buttons reach mouse bindings, mouse untouched (also while the pen is down); phone-only UI off with a mouse (DeX), kept with a stylus (also an S Pen counted as a fine pointer)',
+        hybridPen && owns && barrel && mouseFree && mouseWhilePen && native && off && hybridNoPhoneUi && phoneUi && penPhoneUi && sPenFineUi && dexUi,
+        JSON.stringify({ hybridPen, owns, barrel, mouseFree, mouseWhilePen, native, off, hybridNoPhoneUi, phoneUi, penPhoneUi, sPenFineUi, dexUi }));
+    /* #202 review R02: the landscape lock is asked only if the device is still a phone when the fullscreen
+     * arrives (a mouse or DeX may come meanwhile), and a lock this page asked is released when a mouse comes;
+     * the fullscreen itself stays (the real goFullscreenLandscape / hoverChanged, a synchronous promise stand-in) */
+    type Def = { then(f?: (v: unknown) => unknown): Def; catch(): Def; resolve(v?: unknown): void };
+    const def = (): Def => {
+        const cbs: ((v: unknown) => void)[] = [];
+        let settled = false, value: unknown;
+        const self: Def = {
+            then(f) {
+                const n = def();
+                const go = (v: unknown) => { let r: unknown; try { r = f ? f(v) : v; } catch (e) { r = undefined; } if (r && typeof (r as Def).then === 'function') (r as Def).then((x) => { n.resolve(x); return x; }); else n.resolve(r); };
+                if (settled) go(value); else cbs.push(go);
+                return n;
+            },
+            catch() { return self; },
+            resolve(v) { if (settled) return; settled = true; value = v; cbs.splice(0).forEach((c) => c(v)); }
+        };
+        return self;
+    };
+    let fsArrive: (() => void) | null = null;
+    const fsDoc = { hidden: false, fullscreenElement: null as unknown, exits: 0, exitFullscreen() { this.exits++; },
+        documentElement: { requestFullscreen() { const d = def(); fsArrive = () => { fsDoc.fullscreenElement = {}; d.resolve(); }; return d; } } };
+    const orient = { locks: 0, unlocks: 0, lock() { this.locks++; const d = def(); d.resolve(); return d; }, unlock() { this.unlocks++; } };
+    const fsc = vm.createContext({ _lmmTouchOnly: true, fullscreenPending: false, landscapeLocked: false, hover: false, document: fsDoc,
+        screen: { orientation: orient }, window: { innerWidth: 400, innerHeight: 800 }, Math, Promise: { resolve: (v: unknown) => v }, checkOrientation: () => { },
+        matchMedia: (q: string) => ({ matches: q === '(any-hover: hover)' ? vm.runInContext('hover', fsc) === true : false }) });
+    (fsc as { window: Record<string, unknown> }).window.matchMedia = (fsc as { matchMedia: unknown }).matchMedia;
+    vm.runInContext(['phoneOnlyUi', 'goFullscreenLandscape', 'hoverChanged'].map(n => ast.symbol(n)).join('\n'), fsc);
+    vm.runInContext('goFullscreenLandscape(); hover = true;', fsc);
+    (fsArrive as (() => void) | null)?.();
+    const raced = orient.locks === 0 && vm.runInContext('landscapeLocked', fsc) === false && vm.runInContext('fullscreenPending', fsc) === false;
+    vm.runInContext('hover = false;', fsc); fsDoc.fullscreenElement = null;
+    vm.runInContext('goFullscreenLandscape();', fsc);
+    (fsArrive as (() => void) | null)?.();
+    const locked = orient.locks === 1 && vm.runInContext('landscapeLocked', fsc) === true;
+    vm.runInContext('hover = true; hoverChanged(); hoverChanged();', fsc);
+    const released = orient.unlocks === 1 && vm.runInContext('landscapeLocked', fsc) === false && fsDoc.exits === 0 && fsDoc.fullscreenElement !== null;
+    check('#202 review R02: no landscape lock when a mouse or DeX arrives while the fullscreen is asked; a mouse releases the lock this page asked, the fullscreen stays',
+        raced && locked && released, JSON.stringify({ raced, locked, released, locks: orient.locks, unlocks: orient.unlocks }));
 }
 console.log(failed ? failed + ' failed' : 'all multiboxSwap checks passed');
 process.exit(failed ? 1 : 0);

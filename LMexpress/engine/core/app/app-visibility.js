@@ -140,6 +140,13 @@
             document.documentElement.classList.toggle('lm-hide-everything', defaultmapsettings.showEverything === false);
             if (defaultmapsettings.showEverything === false)
                 this._lmClosePanels();
+            else {
+                /* shown again: the shortcut row is placed anew (panel-toggles.js fitToolbar skips a hidden minimap,
+                 * so a resize or a minimap change made meanwhile was not fitted, #203 review) */
+                var ui = window.LM && window.LM.ui;
+                if (ui && typeof ui.fitToolbarSoon === 'function')
+                    ui.fitToolbarSoon();
+            }
         },
         /* #199 MM-R05: a hide of the minimap's rows from code (Show Shortcuts / Show Everything / Minimap off, Show/hide
          * HUD) closes the open row through panel-toggles.js (LM.ui.closePanels): its flag, its trigger's state and its

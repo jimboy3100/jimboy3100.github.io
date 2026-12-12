@@ -524,7 +524,7 @@ var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.f
     showChatVideos: { owner: 'chat', consumers: ['app-chat-upload', 'app-menu-build', 'auto-join'] },
     showTop5: { owner: 'hud', consumers: ['app-hud', 'app-visibility', 'app-menu', 'app-menu-build', 'hotkeysCommand'] },
     showShortcuts: { owner: 'hud', consumers: ['app-visibility', 'app-menu', 'app-settings-storage', 'boot-state', 'server-search'] },
-    showEverything: { owner: 'hud', consumers: ['app-visibility', 'app-menu', 'chat-embeds'] },
+    showEverything: { owner: 'hud', consumers: ['app-visibility', 'app-menu', 'chat-embeds', 'server-search'] },
     showTargeting: { owner: 'hud', consumers: ['app-hud', 'app-visibility', 'app-menu', 'app-menu-build', 'app-ui-bindings', 'app-targeting'] },
     showLbData: { owner: 'hud', consumers: ['app-menu-build', 'leaderboard'] },
     showLbSectors: { owner: 'hud', consumers: ['leaderboard'] },

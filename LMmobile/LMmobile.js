@@ -600,6 +600,8 @@
          * where fullscreen/orientation are handled by AndroidManifest instead.
          * Phones only: a touch laptop is never forced into fullscreen or landscape. */
         var fullscreenPending = false;
+        /* the landscape lock asked by goFullscreenLandscape, released when a mouse makes it a desktop window */
+        var landscapeLocked = false;
         /* The phone-only parts (forced fullscreen landscape, the portrait overlay) only while no mouse or
          * trackpad is connected (any-hover, as _lmmTouchOnly; a stylus does not hover): a phone moved to
          * Samsung DeX or given a Bluetooth mouse plays in a desktop-style window of any shape (#202). Read
@@ -627,11 +629,12 @@
             fullscreenPending = true;
             try {
                 Promise.resolve(rfs.call(el)).then(function () {
-                    if (!phone || document.hidden || !document.fullscreenElement)
+                    /* read again: a mouse or DeX may have come while the fullscreen was asked (#202 review) */
+                    if (!phone || document.hidden || !document.fullscreenElement || !phoneOnlyUi())
                         return;
                     var orientation = screen.orientation;
                     if (orientation && typeof orientation.lock === 'function') {
-                        return orientation.lock('landscape');
+                        return orientation.lock('landscape').then(function () { landscapeLocked = true; });
                     }
                     return undefined;
                 }).catch(function () { }).then(function () {
@@ -705,14 +708,27 @@
         }
         window.addEventListener('resize', checkOrientation);
         window.addEventListener('orientationchange', function () { requestAnimationFrame(checkOrientation); });
-        /* a mouse connected or removed (DeX, Bluetooth) without a resize */
+        /* a mouse connected or removed (DeX, Bluetooth) without a resize: the overlay follows, and the landscape
+         * lock this page asked is released (the fullscreen stays: the player may have asked for it, #202 review) */
+        function hoverChanged() {
+            checkOrientation();
+            if (landscapeLocked && !phoneOnlyUi()) {
+                landscapeLocked = false;
+                try {
+                    var orientation = screen.orientation;
+                    if (orientation && typeof orientation.unlock === 'function')
+                        orientation.unlock();
+                }
+                catch (e) { }
+            }
+        }
         if (_lmmTouchOnly)
             try {
                 var hoverMq = window.matchMedia ? matchMedia('(any-hover: hover)') : null;
                 if (hoverMq && typeof hoverMq.addEventListener === 'function')
-                    hoverMq.addEventListener('change', checkOrientation);
+                    hoverMq.addEventListener('change', hoverChanged);
                 else if (hoverMq && typeof hoverMq.addListener === 'function')
-                    hoverMq.addListener(checkOrientation);
+                    hoverMq.addListener(hoverChanged);
             }
             catch (e) { }
         /* No recurring fallback needed — resize + orientationchange events cover it */
@@ -735,11 +751,11 @@
         function canVibrate() {
             return typeof navigator.vibrate === 'function' || typeof window.lmxNative?.haptic === 'function';
         }
-        /* Phones and tablets: the primary pointer is a finger. A phone with a built-in pen (S Pen) or a
-         * Bluetooth mouse also reports any-pointer: fine, so it is not _lmmTouchOnly, and it got no
-         * vibration at all (#202); a touch laptop's primary pointer is its trackpad. The native apps
-         * take this same path, settings and events (#202, owner 2026-12-12: the phone features belong
-         * to the general mobile code, also in the Android app). */
+        /* Phones and tablets: the primary pointer is a finger. A phone with a Bluetooth mouse (or in DeX)
+         * hovers, so it is not _lmmTouchOnly, and it got no vibration at all (#202); an S Pen phone is
+         * _lmmTouchOnly since 0966d37e58 (a stylus does not hover). A touch laptop's primary pointer is
+         * its trackpad. The native apps take this same path, settings and events (#202, owner 2026-12-12:
+         * the phone features belong to the general mobile code, also in the Android app). */
         const browserFeedback = _lmmTouchOnly ||
             !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
         const feedbackOptions = [
@@ -3029,13 +3045,19 @@
         /* a compatibility mouse event of the pen on the canvas, which pen aiming owns: it must not steer
          * or run a second command. The pen's barrel (side) button reaches the page as the right mouse
          * button and the eraser end as another button: those presses pass on to the existing
-         * mouse-button bindings of the Hotkeys window (MOUSE RIGHT ...), as a mouse's would. */
+         * mouse-button bindings of the Hotkeys window (MOUSE RIGHT ...), as a mouse's would. A real mouse
+         * is never the pen's, also while the pen is down (#202 review): its pointer event comes before its
+         * mouse event and sets _lmLastPtrType (a click carries its own pointerType), so its moves, presses
+         * and releases reach their handlers; the pointer that moved last aims. */
         function penOwnsMouse(e) {
             if (!penMode() || !e.isTrusted)
                 return false;
             if ((e.type === 'mousedown' || e.type === 'mouseup') && e.button !== 0)
                 return false;
-            return _lmLastPtrType === 'pen' || penId !== null || e.pointerType === 'pen';
+            var pt = e.pointerType || _lmLastPtrType;
+            if (pt === 'mouse')
+                return false;
+            return pt === 'pen' || penId !== null;
         }
         function cancelPen() {
             var id = penId;

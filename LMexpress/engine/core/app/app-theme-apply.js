@@ -32,10 +32,17 @@
         setFoodColor() { },
         /* the teammate indicator pictures (normal, heart, smile) in teammatesIndColor; setTheme makes
          * them again, so an import, a Theme Workshop preset or an Undo changes them at once (TH-R03:
-         * only the colour picker did, an imported colour showed after a reload) */
+         * only the colour picker did, an imported colour showed after a reload). Optional pictures: a
+         * failure is only logged, as in drawRender.init, so it never stops the start, a theme import or
+         * its save (#211 review) */
         setIndicatorColor() {
             if (drawRender && typeof drawRender.preDrawIndicator === 'function') {
-                drawRender.preDrawIndicator();
+                try {
+                    drawRender.preDrawIndicator();
+                }
+                catch (e) {
+                    console.warn('[LM] Teammate indicator preparation failed:', e);
+                }
             }
         },
         setCustomBackground() {

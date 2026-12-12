@@ -419,13 +419,16 @@
                 delete this.cellsColored[ /** @type {string} */(this._cellsColoredKeys.shift())]; /* length > 256 */
             }
         },
+        /* the teammate indicator pictures; a canvas without a 2D context (refused or lost) keeps the
+         * pictures there are and draws none (#211 review: setTheme calls this at the start) */
         preDrawIndicator() {
-            this.indicator = null;
             /** @type {HTMLCanvasElement | null} (dropped at the end) */
             var canvas = document.createElement('canvas');
             canvas.width = 90;
             canvas.height = 50;
-            var ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d')); /* a new canvas */
+            var ctx = canvas.getContext('2d');
+            if (!ctx)
+                return;
             ctx.lineWidth = 2;
             ctx.fillStyle = defaultSettings.teammatesIndColor;
             ctx.strokeStyle = '#000000';
@@ -449,7 +452,9 @@
             var canvas = document.createElement('canvas');
             canvas.width = 150;
             canvas.height = 150;
-            var ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d')); /* a new canvas */
+            var ctx = canvas.getContext('2d');
+            if (!ctx)
+                return;
             ctx.lineWidth = 2;
             ctx.fillStyle = defaultSettings.teammatesIndColor;
             ctx.strokeStyle = defaultSettings.teammatesIndColor;
@@ -467,12 +472,13 @@
             canvas = null;
         },
         preDrawHeartIndicator() {
-            this.heartIndicator = null;
             /** @type {HTMLCanvasElement | null} (dropped at the end) */
             var canvas = document.createElement('canvas');
             canvas.width = 50;
             canvas.height = 50;
-            var ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d')); /* a new canvas */
+            var ctx = canvas.getContext('2d');
+            if (!ctx)
+                return;
             ctx.lineWidth = 2;
             ctx.fillStyle = defaultSettings.teammatesIndColor;
             ctx.strokeStyle = '#000000';

@@ -186,8 +186,10 @@
          * drawn); only a missing or invalid value takes the old fallback 15 (Canvas2D, its PixiJS
          * preflight). */
         _lmBorderGlowBlur(): number {
-            var b = Number(defaultSettings.borderGlowSize);
-            return Number.isFinite(b) && b >= 0 ? b : 15;
+            /* the settings' number reader (map-settings.js): a number or a numeric string; null, '', true
+             * or false are invalid too, not 0 or 1 (#211 review) */
+            var b = lmSchemaNumber(defaultSettings.borderGlowSize);
+            return b !== undefined && b >= 0 ? b : 15;
         },
         drawMapBorders(ctx, macros, text, x1, x0, y0, radius, canvas) {
             if (this._lmPixiFeature?.(ctx, (c) => this.drawMapBorders(c, macros, text, x1, x0, y0, radius, canvas))) return;

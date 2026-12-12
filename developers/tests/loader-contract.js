@@ -3466,6 +3466,7 @@ function verifyHudToggles() {
     const htmlCls = new Set();
     const styles = [];
     const closed = [];
+    let fits = 0;
     const ms = { showShortcuts: true, showEverything: true };
     const ctx = {
         console: { log() { }, warn() { } },
@@ -3474,7 +3475,7 @@ function verifyHudToggles() {
                 throw new Error('QuotaExceededError'); stored[k] = v; } },
         $: (s) => jq(typeof s === 'string' ? idsOf(s).map(el) : []),
         /* #199 MM-R05: the hide paths close the open row through LM.ui.closePanels (panel-toggles.js closeAll) */
-        LM: { ui: { closePanels: () => { closed.push('open rows'); } } },
+        LM: { ui: { closePanels: () => { closed.push('open rows'); }, fitToolbarSoon: () => { fits++; } } },
         document: {
             getElementById: (id) => styles.find((st) => st.id === id) || null,
             createElement: () => ({ id: '', textContent: '' }),
@@ -3545,6 +3546,28 @@ function verifyHudToggles() {
     ms['showEverything'] = true;
     apply();
     const rowBack = seen('shortcuts-hud');
+    /* #203 review: everything shown again places the shortcut row anew (panel-toggles.js fitToolbar skips a hidden
+     * minimap, so a resize made meanwhile was not fitted); hiding fits nothing */
+    const f0 = fits;
+    ms['showEverything'] = false;
+    app.setShowEverything();
+    const fOff = fits === f0;
+    ms['showEverything'] = true;
+    app.setShowEverything();
+    const refit = fOff && fits === f0 + 1;
+    /* #203 review: the Enable Shortcuts toast (the real server-search.js enableshortcuts) shows the row also when
+     * Show Everything is off, through the normal setter */
+    const ss = fs.readFileSync(path.join(root, 'LMexpress/modules/server/server-search.js'), 'utf8');
+    ctx['application'] = { setSettings: (k, v) => { ms[k] = v; if (k === 'showShortcuts')
+            app.setShortcutsRow();
+        else
+            app.setShowEverything(); } };
+    vm.runInContext(testHelpers.needBlock(ss, 'function enableshortcuts() {', 'server-search.js'), ctx);
+    ms['showShortcuts'] = false;
+    ms['showEverything'] = false;
+    apply();
+    vm.runInContext('enableshortcuts()', ctx);
+    const toastShows = seen('shortcuts-hud') && ms['showShortcuts'] === true && ms['showEverything'] === true;
     /* the old key is written only when it changes; the style only once */
     const w0 = writes;
     apply();
@@ -3552,8 +3575,8 @@ function verifyHudToggles() {
     const quiet = writes === w0 && styles.length === 1;
     /* the menu and Settings are never in the hidden list (the switch stays reachable) */
     const menuFree = ['main-menu', 'og-options', 'overlays', 'quick-menu'].every((id) => hiddenByAll().indexOf(id) < 0);
-    assert(!err1 && rowOnFull && !combos.length && allHidden && back && rowBack && quiet && menuFree, '#146 LM-SOFT-HUD-01/02, #203: Show Shortcuts and Show Everything (' + JSON.stringify({ err1, rowOnFull, combos, allHidden, back, rowBack, quiet, menuFree }) + ')');
-    console.log('ok #146 LM-SOFT-HUD-01/02, #203 Show Shortcuts / Show Everything: four combinations, a full storage stops nothing, boxes turned off while everything is hidden stay off');
+    assert(!err1 && rowOnFull && !combos.length && allHidden && back && rowBack && refit && toastShows && quiet && menuFree, '#146 LM-SOFT-HUD-01/02, #203: Show Shortcuts and Show Everything (' + JSON.stringify({ err1, rowOnFull, combos, allHidden, back, rowBack, refit, toastShows, quiet, menuFree }) + ')');
+    console.log('ok #146 LM-SOFT-HUD-01/02, #203 Show Shortcuts / Show Everything: four combinations, a full storage stops nothing, boxes turned off while everything is hidden stay off, the row is refitted when shown again, the Enable Shortcuts toast shows it');
 }
 /* the menu background on #legend (init.js triggerLMbtns) goes through the theme's _lmCssUrl (theme-presets.js)
  * as the menu panels' copy: it was set as an unquoted url(...), so a path with a space, a parenthesis or a quote
