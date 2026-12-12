@@ -362,7 +362,7 @@ function loadCineVm(withDom?: boolean) {
  * touched, but the speed the export's clock trim set (not saved) goes back to the player's */
 {
     const env = loadCineVm(true);
-    const doc = env.ctx.document as { createElement: (t: string) => unknown };
+    const doc = env.ctx['document'] as { createElement: (t: string) => unknown };
     const origCreate = doc.createElement;
     const btns: Array<{ click(): void; textContent?: string }> = [];
     doc.createElement = function (tag: string) {
