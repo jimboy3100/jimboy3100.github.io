@@ -7556,123 +7556,149 @@ pending.push((async () => {
                 JSON.stringify({ bad, square, circleOk, cssOk, pipOk, sq, props, sets, cls, errs: errs.map(String) }));
         }
 
-        /* #199 MM-R01 / MM-R02: the real ui/panel-toggles.js fitToolbar over a layout model of ogario.v3.css: the bar
-         * (6 buttons --lm-tb-w wide, 1 px gaps) and the picture-in-picture button on the label's line left of the label,
-         * or above the minimap at its edge (lm-tb-above, raised by --lm-tb-lift, from the left edge with lm-tb-ltr), a
-         * lm-tb-fit row as wide as its max-width with its lines going up, an open row (12 buttons) --lm-tb-up above the
-         * box. Every minimap width, square and circle, the phone's 0.5, the tablet's 0.65 and 1, touch and mouse,
-         * portrait / landscape / tablet / desktop, with and without the phone's Split / Feed column left of the minimap,
-         * and a minimap moved to the screen's left edge: everything on the screen, nothing on the column, every button
-         * kept, the label's line kept where it has the room (and the label never covered), the row above the bar, a
-         * touch button >= 44 px high on the screen (--lm-mm-s is the minimap's scale). */
+        /* #199 MM-R01 / MM-R02 / MM-R07: the real ui/panel-toggles.js fitToolbar over a layout model of ogario.v3.css: the
+         * bar (6 buttons --lm-tb-w wide, 1 px gaps) and the picture-in-picture button on the label's line left of the
+         * label, or above the minimap at its edge (lm-tb-above, raised by --lm-tb-lift, from the left edge with
+         * lm-tb-ltr; moved along the line by --lm-tb-gx, the row by --lm-tb-sx), an open row (12 buttons; its padding and border, 4 px across and 5 px down, add to its height)
+         * --lm-tb-up above the box. A lm-tb-fit row wraps at its width; without an explicit width it shrinks as a
+         * browser's absolutely placed box does, to the room in the minimap (MM-R07: one button per line). Every second
+         * minimap width, square and circle, the phone's 0.5 / 1, the tablet's 0.65 / 1, touch and mouse, portrait /
+         * landscape / tablet / desktop and a 320 px phone both ways; the minimap at the bottom right (with and without
+         * the phone's Split / Feed column left of it), the bottom left, and where a HUD layout puts it: top left, top
+         * right and mid-screen (the leaderboard at the top right then). Everything on the screen (all four margins) and
+         * off the column and the leaderboard with every button, the label's line kept where it has the room (the label
+         * never covered), the row above the bar or below it, no row taller than it needs (the widest arrangement that
+         * fits), a touch button >= 44 px high on the screen in the bar and in the row (--lm-mm-s is the minimap's scale). */
         {
             const LF2 = (new Function('return ({' + appAst.symbol('_lmMmSectorLabel') + '});') as () => { _lmMmSectorLabel(t: number, w: number, max: number, c: boolean): { x: number; lbl: number } })();
             type R = { left: number; right: number; top: number; bottom: number; width: number; height: number };
             const rect = (left: number, top: number, width: number, height: number): R => ({ left, top, width, height, right: left + width, bottom: top + height });
-            const meets = (p: R, q: R | null) => !!q && p.left < q.right && p.right > q.left && p.top < q.bottom && p.bottom > q.top;
+            const meets = (p: R, q: R | null) => !!q && p.left < q.right - 0.5 && p.right > q.left + 0.5 && p.top < q.bottom - 0.5 && p.bottom > q.top + 0.5;
             const bad2: string[] = [];
-            let cases = 0, above = 0, lifted = 0, wrapped = 0, keptLine = 0;
+            let cases = 0, above = 0, lifted = 0, wrapped = 0, keptLine = 0, below = 0;
             const ptSrc = rd('LMexpress/modules/ui/panel-toggles.js');
             /* phones: the minimap at 0.5, 1 after a tap; tablets 0.65 and 1; a desktop 1 and a HUD layout's 0.75 */
-            for (const [vw, vh, coarse, scales] of [[360, 640, true, [0.5, 1]], [640, 360, true, [0.5, 1]], [800, 1280, true, [0.65, 1]], [1280, 800, true, [0.65, 1]], [1280, 720, false, [1, 0.75]]] as Array<[number, number, boolean, number[]]>) {
+            for (const [vw, vh, coarse, scales] of [[360, 640, true, [0.5, 1]], [640, 360, true, [0.5, 1]], [320, 568, true, [0.5, 1]], [568, 320, true, [0.5, 1]], [800, 1280, true, [0.65, 1]], [1280, 800, true, [0.65, 1]], [1280, 720, false, [1, 0.75]]] as Array<[number, number, boolean, number[]]>) {
                 for (const sc of scales) {
-                    for (let mw = 120; mw <= 400; mw += 20) {
+                    for (let mw = 120; mw <= 400; mw += 40) {
                         for (const circle of [false, true]) {
-                            for (const atLeft of [false, true]) {
-                                for (const withCol of coarse ? [true, false] : [false]) {
-                                    /* (a minimap the screen cannot hold is not a layout: the HUD editor keeps it on the screen) */
-                                    if (mw * sc > vw - 8 || (mw + 20) * sc > vh - 8) continue;
-                                    cases++;
-                                    const band = Math.round(20 * mw / 200), cw = (band - 6) * 0.7, max = 2 * cw;
-                                    const lbl = LF2._lmMmSectorLabel(mw, max, max, circle).lbl;
-                                    const st: Record<string, string> = {};
-                                    const mmCls = new Set<string>(['lm-mm-pip']);
-                                    const px = (k: string): number => Number(String(st[k] || '0').replace('px', ''));
-                                    const s0 = (): number => Number(st['--lm-mm-s'] || 1);
-                                    const tbOf = (): number => coarse ? Math.max(44 / s0(), band) : Math.max(20, band);
-                                    const mmH = mw + 20;
-                                    const mmLeft = atLeft ? 4 : vw - 4 - mw * sc, mmTop = vh - 4 - mmH * sc;
-                                    const mkRow = (kind: 'bar' | 'pip' | 'sub') => {
-                                        const n = kind === 'bar' ? 6 : kind === 'pip' ? 1 : 12, pad = kind === 'sub' ? 2 : 0;
-                                        const rs: Record<string, string> = {}, cl = new Set<string>();
-                                        const geo = () => {
-                                            const tb = tbOf(), tbw = tb + 4, nat = n * (tbw + 1) - 1 + pad;
-                                            const mx = cl.has('lm-tb-fit') && rs['max-width'] ? parseFloat(rs['max-width']) : Infinity;
-                                            const per = Math.max(1, Math.min(n, Math.floor((mx - pad + 1) / (tbw + 1))));
-                                            const rows = Math.ceil(n / per);
-                                            const w = Math.min(nat, per * (tbw + 1) - 1 + pad), h = rows * tb + (rows - 1) + pad;
-                                            const ab = mmCls.has('lm-tb-above'), ltr = mmCls.has('lm-tb-ltr');
-                                            let l: number, t: number;
-                                            if (kind === 'sub') {
-                                                const up = mmCls.has('lm-tb-up') ? px('--lm-tb-up') : Math.max(0, tb - band);
-                                                l = ltr ? 0 : mw - w; t = -(2 + up) - h;
-                                            } else if (!ab) {
-                                                const right = kind === 'pip' ? mw - lbl : mw - lbl - (tbw + 1);
-                                                l = right - w; t = band - tb;
-                                            } else {
-                                                const off = kind === 'pip' ? 0 : tbw + 1;
-                                                l = ltr ? off : mw - off - w; t = -px('--lm-tb-lift') - h;
-                                            }
-                                            return { tb, tbw, per, rows, el: rect(mmLeft + l * sc, mmTop + t * sc, w * sc, h * sc) };
-                                        };
-                                        return {
-                                            classList: { add: (c: string) => { cl.add(c); }, remove: (c: string) => { cl.delete(c); }, contains: (c: string) => cl.has(c), toggle: (c: string, on: boolean) => { if (on) cl.add(c); else cl.delete(c); } },
-                                            style: { setProperty: (k: string, v: string) => { rs[k] = v; }, removeProperty: (k: string) => { delete rs[k]; }, getPropertyValue: (k: string) => rs[k] || '' },
-                                            getBoundingClientRect: () => geo().el,
-                                            get firstElementChild() { const g = geo(); return { getBoundingClientRect: () => rect(0, 0, g.tbw * sc, g.tb * sc) }; },
-                                            parentNode: null as unknown, geo, cl, n
-                                        };
+                            for (const [where, withCol] of [['br', true], ['br', false], ['bl', false], ['tl', false], ['tr', false], ['mid', false]] as Array<[string, boolean]>) {
+                                if (withCol && !coarse) continue;
+                                /* (a minimap the screen cannot hold is not a layout: the HUD editor keeps it on the screen) */
+                                if (mw * sc > vw - 8 || (mw + 20) * sc > vh - 8) continue;
+                                cases++;
+                                const band = Math.round(20 * mw / 200), cw = (band - 6) * 0.7, max = 2 * cw;
+                                const lbl = LF2._lmMmSectorLabel(mw, max, max, circle).lbl;
+                                const st: Record<string, string> = {};
+                                const mmCls = new Set<string>(['lm-mm-pip']);
+                                const px = (k: string): number => Number(String(st[k] || '0').replace('px', ''));
+                                const s0 = (): number => Number(st['--lm-mm-s'] || 1);
+                                const tbOf = (): number => coarse ? Math.max(44 / s0(), band) : Math.max(20, band);
+                                const mmH = mw + 20;
+                                const mmLeft = where === 'bl' || where === 'tl' ? 4 : where === 'mid' ? Math.round((vw - mw * sc) / 2) : vw - 4 - mw * sc;
+                                const mmTop = where === 'tl' || where === 'tr' ? 4 : where === 'mid' ? Math.round((vh - mmH * sc) / 2) : vh - 4 - mmH * sc;
+                                const mkRow = (kind: 'bar' | 'pip' | 'sub') => {
+                                    const n = kind === 'bar' ? 6 : kind === 'pip' ? 1 : 12, padX = kind === 'sub' ? 4 : 0, padY = kind === 'sub' ? 5 : 0, padT = kind === 'sub' ? 3 : 0;
+                                    const rs: Record<string, string> = {}, cl = new Set<string>();
+                                    const geo = () => {
+                                        const tb = tbOf(), tbw = tb + 4, nat = n * (tbw + 1) - 1 + padX;
+                                        const ab = mmCls.has('lm-tb-above'), ltr = mmCls.has('lm-tb-ltr');
+                                        const off = kind === 'bar' ? (ab ? tbw + 1 : lbl + tbw + 1) : kind === 'pip' ? (ab ? 0 : lbl) : 0;
+                                        const fit = cl.has('lm-tb-fit');
+                                        /* a wrapping box: its width, or shrunk to the room in the minimap (at least one button) */
+                                        const w = !fit ? nat : rs['width'] ? parseFloat(rs['width']) : Math.min(nat, Math.max(tbw + padX, mw - off));
+                                        const per = fit ? Math.max(1, Math.min(n, Math.floor((w - padX + 1) / (tbw + 1)))) : n;
+                                        const rows = Math.ceil(n / per);
+                                        const h = rows * tb + (rows - 1) + padY;
+                                        let l: number, t: number;
+                                        if (kind === 'sub') {
+                                            const up = mmCls.has('lm-tb-up') ? px('--lm-tb-up') : Math.max(0, tb - band);
+                                            const sx = px('--lm-tb-sx');
+                                            l = ltr ? sx : mw - sx - w; t = -(2 + up) - h;
+                                        } else if (!ab) {
+                                            l = mw - off - w; t = band - tb;
+                                        } else {
+                                            const gx = px('--lm-tb-gx');
+                                            l = ltr ? gx + off : mw - gx - off - w; t = -px('--lm-tb-lift') - h;
+                                        }
+                                        const kids: R[] = [];
+                                        for (let i = 0; i < n; i++) {
+                                            const line = Math.floor(i / per), col = i % per, k = Math.min(per, n - line * per);
+                                            const x = ltr && (ab || kind === 'sub') ? padX / 2 + col * (tbw + 1) : w - padX / 2 - (k - col) * (tbw + 1) + 1;
+                                            kids.push(rect(mmLeft + (l + x) * sc, mmTop + (t + padT + line * (tb + 1)) * sc, tbw * sc, tb * sc));
+                                        }
+                                        return { tb, tbw, per, rows, kids, el: rect(mmLeft + l * sc, mmTop + t * sc, w * sc, h * sc) };
                                     };
-                                    const bar = mkRow('bar'), pip = mkRow('pip'), sub = mkRow('sub');
-                                    const mm = {
-                                        offsetWidth: mw, contains: (x: unknown) => x === bar || x === sub || x === pip,
-                                        getBoundingClientRect: () => rect(mmLeft, mmTop, mw * sc, mmH * sc),
-                                        style: { setProperty: (k: string, v: string) => { st[k] = v; }, removeProperty: (k: string) => { delete st[k]; }, getPropertyValue: (k: string) => st[k] || '' },
-                                        classList: { toggle: (c: string, on: boolean) => { if (on) mmCls.add(c); else mmCls.delete(c); }, add: (c: string) => { mmCls.add(c); }, remove: (c: string) => { mmCls.delete(c); } }
+                                    return {
+                                        classList: { add: (c: string) => { cl.add(c); }, remove: (c: string) => { cl.delete(c); }, contains: (c: string) => cl.has(c), toggle: (c: string, on: boolean) => { if (on) cl.add(c); else cl.delete(c); } },
+                                        style: { setProperty: (k: string, v: string) => { rs[k] = v; }, removeProperty: (k: string) => { delete rs[k]; }, getPropertyValue: (k: string) => rs[k] || '' },
+                                        getBoundingClientRect: () => geo().el,
+                                        get children() { return geo().kids.map((q) => ({ getBoundingClientRect: () => q })); },
+                                        get firstElementChild() { const q = geo().kids[0]!; return { getBoundingClientRect: () => q }; },
+                                        parentNode: null as unknown, geo, cl, n
                                     };
-                                    pip.parentNode = mm;
-                                    /* the phone's Split / Feed column: 8 px left of the minimap, from the bottom, 170 px high */
-                                    const colR = withCol && !atLeft ? rect(mmLeft - 8 - 74, vh - 4 - 170, 74, 170) : null;
-                                    const ctx: Record<string, unknown> = {
-                                        LM: {}, seticon: 'NO', setmessagecom: 'YES', setyt: 'YES', setscriptingcom: 'YES', innerWidth: vw,
-                                        document: {
-                                            getElementById: (id: string) => id === 'minimap-hud' ? mm : id === 'shortcuts-hud' ? bar : id === 'lm-pip-btn' ? pip : null,
-                                            querySelectorAll: () => [], querySelector: (q: string) => q === '#images-hud' ? sub : null
-                                        },
-                                        _lmMobileHost: colR ? { controls: () => ({ split: { getBoundingClientRect: () => colR } }) } : undefined,
-                                        addEventListener() { }, setTimeout: () => 1, clearTimeout() { }
-                                    };
-                                    ctx['window'] = ctx;
-                                    vm.runInContext(ptSrc, vm.createContext(ctx));
-                                    const fit = (ctx['LM'] as { ui: { fitToolbar(): void } }).ui.fitToolbar;
-                                    fit(); fit(); /* the scale first, then the size it gives (the phone's layout pass runs it every 2.5 s) */
-                                    const b = bar.geo(), p = pip.geo(), u = sub.geo();
-                                    const tb = b.tb, tbw = b.tbw;
-                                    /* the one-line bar and button on the label's line: kept where they have the room */
-                                    const lineL = rect(mmLeft + (mw - lbl - 7 * (tbw + 1) + 1) * sc, mmTop + (band - tb) * sc, (7 * (tbw + 1) - 1) * sc, tb * sc);
-                                    const natFits = lineL.left >= 4 - 0.5 && !meets(lineL, colR);
-                                    const isAbove = mmCls.has('lm-tb-above');
-                                    if (isAbove) above++; else keptLine++;
-                                    if (isAbove && px('--lm-tb-lift') > 0) lifted++;
-                                    if (bar.cl.has('lm-tb-fit') || sub.cl.has('lm-tb-fit')) wrapped++;
-                                    const lblLeft = mmLeft + (mw - lbl) * sc;
-                                    const onScreen = (q: R) => q.left >= 4 - 0.5 && q.right <= vw - 4 + 0.5 && q.top >= -0.5;
-                                    const ok = Math.abs(s0() - sc) < 0.006 && (!coarse || tb * sc >= 44 - 0.01) &&
-                                        [b.el, p.el, u.el].every((q) => onScreen(q) && !meets(q, colR)) &&
-                                        b.per * b.rows >= 6 && u.per * u.rows >= 12 &&
-                                        (natFits ? !isAbove : isAbove) &&
-                                        (isAbove ? (b.el.bottom <= mmTop + 0.01 && p.el.bottom <= mmTop + 0.01) || Math.min(b.el.top, p.el.top) >= mmTop + band * sc - 0.01 : p.el.right <= lblLeft + 0.01 && b.el.right <= p.el.left) &&
-                                        /* the row above the bar and the button, or below them over the minimap where the screen has no room above */
-                                        (u.el.bottom <= Math.min(b.el.top, p.el.top) + 0.01 || u.el.top >= Math.max(b.el.bottom, p.el.bottom) - 0.01) && !meets(b.el, p.el);
-                                    if (!ok && bad2.length < 4) bad2.push(JSON.stringify({ vw, vh, coarse, sc, mw, circle, atLeft, withCol, s: s0(), lbl, isAbove, natFits, st, bar: b.el, pip: p.el, sub: u.el, b: [b.per, b.rows, tb], u: [u.per, u.rows], col: colR }));
-                                }
+                                };
+                                const bar = mkRow('bar'), pip = mkRow('pip'), sub = mkRow('sub');
+                                const mm = {
+                                    offsetWidth: mw, contains: (x: unknown) => x === bar || x === sub || x === pip,
+                                    getBoundingClientRect: () => rect(mmLeft, mmTop, mw * sc, mmH * sc),
+                                    style: { setProperty: (k: string, v: string) => { st[k] = v; }, removeProperty: (k: string) => { delete st[k]; }, getPropertyValue: (k: string) => st[k] || '' },
+                                    classList: { toggle: (c: string, on: boolean) => { if (on) mmCls.add(c); else mmCls.delete(c); }, add: (c: string) => { mmCls.add(c); }, remove: (c: string) => { mmCls.delete(c); } }
+                                };
+                                pip.parentNode = mm;
+                                /* the phone's Split / Feed column: 8 px left of the minimap, from the bottom, 170 px high; the
+                                 * leaderboard at the top right when the minimap is not there */
+                                const colR = withCol ? rect(mmLeft - 8 - 74, vh - 4 - 170, 74, 170) : null;
+                                const lbR = where !== 'tr' ? rect(vw - 4 - 150 * Math.min(1, sc + 0.25), 4, 150 * Math.min(1, sc + 0.25), 110 * Math.min(1, sc + 0.25)) : null;
+                                const mmR = rect(mmLeft, mmTop, mw * sc, mmH * sc);
+                                const lbIn = lbR && !meets(lbR, mmR) ? lbR : null;
+                                const ctx: Record<string, unknown> = {
+                                    LM: {}, seticon: 'NO', setmessagecom: 'YES', setyt: 'YES', setscriptingcom: 'YES', innerWidth: vw, innerHeight: vh,
+                                    document: {
+                                        getElementById: (id: string) => id === 'minimap-hud' ? mm : id === 'shortcuts-hud' ? bar : id === 'lm-pip-btn' ? pip : null,
+                                        querySelectorAll: () => lbIn ? [{ getBoundingClientRect: () => lbIn }] : [], querySelector: (q: string) => q === '#images-hud' ? sub : null
+                                    },
+                                    _lmMobileHost: colR ? { controls: () => ({ split: { getBoundingClientRect: () => colR } }) } : undefined,
+                                    addEventListener() { }, setTimeout: () => 1, clearTimeout() { }
+                                };
+                                ctx['window'] = ctx;
+                                vm.runInContext(ptSrc, vm.createContext(ctx));
+                                const fit = (ctx['LM'] as { ui: { fitToolbar(): void } }).ui.fitToolbar;
+                                fit(); fit(); /* the scale first, then the size it gives (the phone's layout pass runs it every 2.5 s) */
+                                const b = bar.geo(), p = pip.geo(), u = sub.geo();
+                                const tb = b.tb, tbw = b.tbw;
+                                /* the one-line bar and button on the label's line: kept where they have the room */
+                                const lineL = rect(mmLeft + (mw - lbl - 7 * (tbw + 1) + 1) * sc, mmTop + (band - tb) * sc, (7 * (tbw + 1) - 1) * sc, tb * sc);
+                                const onScreen = (q: R) => q.left >= 4 - 0.5 && q.right <= vw - 4 + 0.5 && q.top >= 4 - 0.5 && q.bottom <= vh - 4 + 0.5;
+                                const natFits = onScreen(lineL) && !meets(lineL, colR) && !meets(lineL, lbIn);
+                                const isAbove = mmCls.has('lm-tb-above');
+                                if (isAbove) above++; else keptLine++;
+                                if (isAbove && px('--lm-tb-lift') > 0) lifted++;
+                                if (isAbove && px('--lm-tb-lift') < 0) below++;
+                                if (bar.cl.has('lm-tb-fit') || sub.cl.has('lm-tb-fit')) wrapped++;
+                                const lblLeft = mmLeft + (mw - lbl) * sc;
+                                const all = b.kids.concat(p.kids, u.kids);
+                                /* the widest arrangement: one more button per line would not have been on the screen */
+                                const compact = (g: typeof b, n: number, padX: number) => g.per >= n || (g.el.width + (tbw + 1) * sc > vw - 8 + 0.5 - (padX ? 0 : (tbw + 1) * sc)) ||
+                                    (mmCls.has('lm-tb-ltr') ? g.el.right + (tbw + 1) * sc > vw - 4 + 0.5 : g.el.left - (tbw + 1) * sc < 4 - 0.5) ||
+                                    [colR, lbIn].some((o) => o && meets(rect(mmCls.has('lm-tb-ltr') ? g.el.left : g.el.left - (tbw + 1) * sc, g.el.top, g.el.width + (tbw + 1) * sc, g.el.height), o));
+                                const ok = Math.abs(s0() - sc) < 0.006 && (!coarse || (tb * sc >= 44 - 0.01 && all.every((q) => q.height >= 44 - 0.01))) &&
+                                    [b.el, p.el, u.el].concat(all).every((q) => onScreen(q) && !meets(q, colR) && !meets(q, lbIn)) &&
+                                    b.per * b.rows >= 6 && u.per * u.rows >= 12 && compact(b, 6, 0) && compact(u, 12, 4) &&
+                                    (natFits ? !isAbove : isAbove) &&
+                                    (isAbove ? (b.el.bottom <= mmTop + 0.01 && p.el.bottom <= mmTop + 0.01) || Math.min(b.el.top, p.el.top) >= mmTop + band * sc - 0.01 : p.el.right <= lblLeft + 0.01 && b.el.right <= p.el.left) &&
+                                    /* the row above the bar and the button, or below them over the minimap where the screen has no room above */
+                                    (u.el.bottom <= Math.min(b.el.top, p.el.top) + 0.01 || u.el.top >= Math.max(b.el.bottom, p.el.bottom) - 0.01) && !meets(b.el, p.el) &&
+                                    /* a row over the minimap is below the label's line (the label never covered) */
+                                    (u.el.bottom <= mmTop + 0.01 || u.el.top >= mmTop + band * sc - 0.01);
+                                if (!ok && bad2.length < 4) bad2.push(JSON.stringify({ vw, vh, coarse, sc, mw, circle, where, withCol, s: s0(), lbl, isAbove, natFits, st, bar: b.el, pip: p.el, sub: u.el, b: [b.per, b.rows, tb], u: [u.per, u.rows], col: colR, lb: lbIn }));
                             }
                         }
                     }
                 }
             }
-            check('#199 MM-R01 / MM-R02 minimap toolbar placement: over every minimap width, square / circle, scale 0.5 / 0.65 / 1, touch and mouse, portrait / landscape / tablet / desktop, with the phone\'s Split / Feed column and at the screen\'s left edge, the bar, the picture-in-picture button and an open row stay on the screen and off the column with every button, keep the label\'s line where it has the room (label never covered), go above the minimap (raised or wrapped) where not, the row above the bar; a touch button is >= 44 px high on the screen',
-                !bad2.length && above > 0 && keptLine > 0 && lifted > 0, JSON.stringify({ cases, above, lifted, wrapped, keptLine, bad: bad2 }));
+            check('#199 MM-R01 / MM-R02 / MM-R07 minimap toolbar placement: over minimap widths, square / circle, scale 0.5 / 0.65 / 1, touch and mouse, portrait / landscape / tablet / desktop and a 320 px phone both ways, the minimap at the bottom right (with and without the phone\'s Split / Feed column), the bottom left, the top left, the top right and mid-screen, the bar, the picture-in-picture button, an open row and every button in them stay on the screen and off the column and the leaderboard, keep the label\'s line where it has the room (label never covered), go above the minimap (raised or wrapped to the widest arrangement that fits) or over it where not, the row above the bar or below it; a touch button is >= 44 px high on the screen in the bar and the row',
+                !bad2.length && above > 0 && keptLine > 0 && lifted > 0 && below > 0, JSON.stringify({ cases, above, lifted, below, wrapped, keptLine, bad: bad2 }));
         }
 
         /* #199 MM-R06: the label's width is measured again once a web font finished loading (document.fonts

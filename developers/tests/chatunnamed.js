@@ -4103,22 +4103,40 @@ unnamedLeaderboard();
          * while the closing press is held and go after it */
         let clk = 1000;
         const l2 = {};
+        /* timers with their due time (the hold watchdog, MM-R09, is due after 4 s: runT runs those due within 2 s) */
         const t2 = [];
+        const dl2 = {};
+        const doc2 = Object.assign({}, doc, {
+            hidden: false,
+            addEventListener(t, fn) { (dl2[t] = dl2[t] || []).push(fn); },
+            removeEventListener(t, fn) { dl2[t] = (dl2[t] || []).filter((f) => f !== fn); }
+        });
         const tc2 = Object.assign({}, tc, {
-            seticon: 'YES', setmessagecom: 'YES', setyt: 'YES', setscriptingcom: 'YES', _lmPanelTogglesLoaded: false,
+            seticon: 'YES', setmessagecom: 'YES', setyt: 'YES', setscriptingcom: 'YES', _lmPanelTogglesLoaded: false, document: doc2,
             addEventListener(t, fn) { (l2[t] = l2[t] || []).push(fn); },
             removeEventListener(t, fn) { l2[t] = (l2[t] || []).filter((f) => f !== fn); },
-            setTimeout(fn) { t2.push(fn); return t2.length; },
+            setTimeout(fn, ms) { t2.push({ fn, at: clk + (ms || 0), live: true }); return t2.length; },
+            clearTimeout(id) { const e = t2[id - 1]; if (e)
+                e.live = false; },
             Date: { now: () => clk }
         });
         tc2['window'] = tc2;
         vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'ui', 'panel-toggles.js'), 'utf8'), vm.createContext(tc2));
         const ui2 = tc2['LM'].ui;
         const f2 = (t, target, pointerId) => { const e = Object.assign(mkEv(t, target), pointerId === undefined ? {} : { pointerId }); (l2[t] || []).slice().forEach((f) => f(e)); return e; };
-        const types2 = ['pointerdown', 'mousedown', 'touchstart', 'click', 'contextmenu', 'pointerup', 'pointercancel', 'keydown'];
-        const none2 = () => types2.every((t) => !(l2[t] || []).length);
-        const runT = () => { while (t2.length)
-            t2.shift()(); };
+        const types2 = ['pointerdown', 'mousedown', 'touchstart', 'click', 'contextmenu', 'pointerup', 'pointercancel', 'keydown', 'blur'];
+        const none2 = () => types2.every((t) => !(l2[t] || []).length) && !(dl2['visibilitychange'] || []).length;
+        const runT = (within = 2000) => {
+            for (let more = true; more;) {
+                more = false;
+                for (const e of t2)
+                    if (e.live && e.at <= clk + within) {
+                        e.live = false;
+                        more = true;
+                        e.fn();
+                    }
+            }
+        };
         /* a right click on the game: its mousedown and its contextmenu (after the mouseup on Windows) */
         ui2.showPanel('icon');
         const rPd = f2('pointerdown', canvas, 1), rMd = f2('mousedown', canvas);
@@ -4155,12 +4173,47 @@ unnamedLeaderboard();
         ui2.showPanel('msgcom');
         const mPd = f2('pointerdown', canvas, 8), m2Pd = f2('pointerdown', canvas, 9), m2Ts = f2('touchstart', canvas);
         runT();
-        const multiOk = mPd.stopped && !m2Pd.stopped && !m2Ts.stopped && none2();
+        /* MM-R08: the first finger keeps its own events (its contextmenu) after the second one's press; the second's are
+         * the game's; the listeners stay until the first finger is up */
+        const m8Cm = f2('contextmenu', canvas, 8), m9Cm = f2('contextmenu', canvas, 9), mMd = f2('mousedown', canvas);
+        const mHeld = (l2['contextmenu'] || []).length === 1;
+        f2('pointerup', canvas, 9);
+        const m8Still = f2('contextmenu', canvas, 8);
+        f2('pointerup', canvas, 8);
+        clk += 50;
+        const m8Ck = f2('click', canvas, 8), m9Ck = f2('click', canvas, 9);
+        runT();
+        const multiOk = mPd.stopped && !m2Pd.stopped && !m2Ts.stopped && m8Cm.stopped && !m9Cm.stopped && !mMd.stopped && mHeld && m8Still.stopped && m8Ck.stopped && !m9Ck.stopped && none2();
+        /* MM-R09: a closing press that never ends (no pointerup / pointercancel) is given up when the window loses the
+         * focus, when the page is hidden and after 4 s: its later events and a new press are the game's, the listeners go */
+        ui2.showPanel('icon');
+        f2('pointerdown', canvas, 13);
+        (l2['blur'] || []).slice().forEach((f) => f(mkEv('blur', tc2)));
+        const bCm = f2('contextmenu', canvas, 13);
+        runT();
+        const blurOk = !bCm.stopped && none2();
+        ui2.showPanel('yt');
+        f2('pointerdown', canvas, 14);
+        doc2.hidden = true;
+        (dl2['visibilitychange'] || []).slice().forEach((f) => f(mkEv('visibilitychange', doc2)));
+        doc2.hidden = false;
+        const hCm = f2('contextmenu', canvas, 14);
+        runT();
+        const hiddenOk = !hCm.stopped && none2();
+        ui2.showPanel('msgcom');
+        f2('pointerdown', canvas, 15);
+        runT();
+        const wHeld = (l2['contextmenu'] || []).length === 1;
+        clk += 4100;
+        runT(0);
+        const wCm = f2('contextmenu', canvas, 15), wPd = f2('pointerdown', canvas, 16);
+        const watchOk = wHeld && !wCm.stopped && !wPd.stopped && none2();
         /* a contextmenu inside the toolbar or while a row is open (keyboard menu key) does not close it */
         ui2.showPanel('icon');
         const kCm = f2('contextmenu', canvas);
         const keepOk = tc2['seticon'] === 'NO' && !kCm.stopped;
         check('#199 MM-R04 toolbar dismissal: the closing press\'s contextmenu (right click, long press) is swallowed, also past 500 ms while that press is held and its click after the release; pointercancel ends it; another finger\'s press and the next press are the game\'s; listeners stay while the press is held and go after', rightOk && rightUnbound && longOk && longUnbound && cancelOk && multiOk && keepOk, JSON.stringify({ rightOk, rightUnbound, longOk, longUnbound, cancelOk, multiOk, keepOk }));
+        check('#199 review MM-R08 / MM-R09 toolbar dismissal: a second finger\'s press does not take the closing press\'s ownership (its contextmenu and click are still swallowed until it ends, the second finger\'s events are the game\'s); a closing press that never ends is given up on a focus loss, a hidden page or after 4 s, and the listeners go', multiOk && blurOk && hiddenOk && watchOk, JSON.stringify({ multiOk, blurOk, hiddenOk, watchOk }));
     }
 }
 async function a06ChatAndClipboardGuards() {

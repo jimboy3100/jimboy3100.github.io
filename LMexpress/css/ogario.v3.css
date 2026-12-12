@@ -1870,7 +1870,9 @@ input.hide-url::selection,input.stream-mode::selection{
  * band, to the left of the label: app-minimap.js writes the band's height (--lm-mm-band) and the room the label
  * takes from the right edge (--lm-mm-lbl) on #minimap-hud, so neither covers it (square and circle). Buttons are
  * --lm-tb high (the band, at least 20 px; 44 px on the screen for touch, the bar then reaches above the box), --lm-tb-w wide.
- * One row at a time (ui/panel-toggles.js) opens just above the minimap, in the menu's theme (theme/ui-kit.js). */
+ * One row at a time (ui/panel-toggles.js) opens just above the minimap, in the menu's theme (theme/ui-kit.js); its padding and
+ * border add to its height (MM-R07: its buttons are --lm-tb high too). A wrapped row (lm-tb-fit) has its width set by
+ * panel-toggles.js: a wrapping box would shrink to the minimap's width. */
 #minimap-hud{--lm-tb:max(20px,var(--lm-mm-band,22px));--lm-tb-w:calc(var(--lm-tb) + 4px)}
 /* MM-R01: a touch's button is 44 px high on the screen: divided by the minimap's scale (--lm-mm-s, ui/panel-toggles.js;
  * the phones draw the minimap at 0.5, 34 px were 17 px there) */
@@ -1879,20 +1881,21 @@ input.hide-url::selection,input.stream-mode::selection{
 #shortcuts-hud.lm-shortcut-row{top:calc(var(--lm-mm-band,22px) - var(--lm-tb,22px));right:var(--lm-mm-lbl,calc(var(--lm-mm-band,22px) * 2 + 4px));background:transparent;border:0}
 #minimap-hud.lm-mm-pip>#shortcuts-hud.lm-shortcut-row{right:calc(var(--lm-mm-lbl,calc(var(--lm-mm-band,22px) * 2 + 4px)) + var(--lm-tb-w,26px) + 1px)}
 #minimap-hud.lm-mm-circle>#shortcuts-hud.lm-shortcut-row{background:var(--lm-hud-bg,rgba(0,0,0,.4))}
-#minimap-hud>.lm-tb-sub.lm-shortcut-row{top:auto;bottom:calc(100% + 2px + max(0px,var(--lm-tb,22px) - var(--lm-mm-band,22px)));padding:1px;background:var(--lm-w-bg,var(--lm-pc,#00243e));color:var(--lm-tc,#fff);border:1px solid var(--lm-pc2,#002f52);border-top:2px solid var(--lm-mc,#01d9cc);box-shadow:0 4px 14px rgba(0,0,0,.4);--lm-tb-acc:var(--lm-w-acc,var(--lm-mc,#01d9cc))}
+#minimap-hud>.lm-tb-sub.lm-shortcut-row{top:auto;bottom:calc(100% + 2px + max(0px,var(--lm-tb,22px) - var(--lm-mm-band,22px)));right:var(--lm-tb-sx,0px);height:calc(var(--lm-tb,22px) + 5px);padding:1px;background:var(--lm-w-bg,var(--lm-pc,#00243e));color:var(--lm-tc,#fff);border:1px solid var(--lm-pc2,#002f52);border-top:2px solid var(--lm-mc,#01d9cc);box-shadow:0 4px 14px rgba(0,0,0,.4);--lm-tb-acc:var(--lm-w-acc,var(--lm-mc,#01d9cc))}
 /* MM-R02 (ui/panel-toggles.js fitToolbar): no room on the label's line (the screen's edge, a control left of the
  * minimap on it): the bar and the picture-in-picture button above the minimap at its edge, raised by --lm-tb-lift;
  * lm-tb-ltr: from its left edge, growing to the right; lm-tb-fit: wrapped to the room, its lines going up; the
- * rows open --lm-tb-up above the minimap's box (above the bar and the button) */
-#minimap-hud.lm-tb-above>#shortcuts-hud.lm-shortcut-row{top:auto;bottom:calc(100% + var(--lm-tb-lift,0px));right:0}
-#minimap-hud.lm-tb-above.lm-mm-pip>#shortcuts-hud.lm-shortcut-row{right:calc(var(--lm-tb-w,26px) + 1px)}
-#minimap-hud.lm-tb-above>#lm-pip-btn{top:auto;bottom:calc(100% + var(--lm-tb-lift,0px));right:0}
-#minimap-hud.lm-tb-above.lm-tb-ltr>#shortcuts-hud.lm-shortcut-row{right:auto;left:0}
-#minimap-hud.lm-tb-above.lm-tb-ltr.lm-mm-pip>#shortcuts-hud.lm-shortcut-row{right:auto;left:calc(var(--lm-tb-w,26px) + 1px)}
-#minimap-hud.lm-tb-above.lm-tb-ltr>#lm-pip-btn{right:auto;left:0}
-#minimap-hud.lm-tb-ltr>.lm-tb-sub.lm-shortcut-row{right:auto;left:0}
+ * rows open --lm-tb-up above the minimap's box (above the bar and the button); --lm-tb-gx / --lm-tb-sx move the bar
+ * with the button / the open row along their line past what is in the way (MM-R07) */
+#minimap-hud.lm-tb-above>#shortcuts-hud.lm-shortcut-row{top:auto;bottom:calc(100% + var(--lm-tb-lift,0px));right:var(--lm-tb-gx,0px)}
+#minimap-hud.lm-tb-above.lm-mm-pip>#shortcuts-hud.lm-shortcut-row{right:calc(var(--lm-tb-w,26px) + 1px + var(--lm-tb-gx,0px))}
+#minimap-hud.lm-tb-above>#lm-pip-btn{top:auto;bottom:calc(100% + var(--lm-tb-lift,0px));right:var(--lm-tb-gx,0px)}
+#minimap-hud.lm-tb-above.lm-tb-ltr>#shortcuts-hud.lm-shortcut-row{right:auto;left:var(--lm-tb-gx,0px)}
+#minimap-hud.lm-tb-above.lm-tb-ltr.lm-mm-pip>#shortcuts-hud.lm-shortcut-row{right:auto;left:calc(var(--lm-tb-w,26px) + 1px + var(--lm-tb-gx,0px))}
+#minimap-hud.lm-tb-above.lm-tb-ltr>#lm-pip-btn{right:auto;left:var(--lm-tb-gx,0px)}
+#minimap-hud.lm-tb-ltr>.lm-tb-sub.lm-shortcut-row{right:auto;left:var(--lm-tb-sx,0px)}
 #minimap-hud.lm-tb-ltr>.lm-shortcut-row{justify-content:flex-start}
-.lm-shortcut-row.lm-tb-fit{height:auto;flex-wrap:wrap;row-gap:1px}
+.lm-shortcut-row.lm-tb-fit,#minimap-hud>.lm-tb-sub.lm-shortcut-row.lm-tb-fit{height:auto;flex-wrap:wrap;row-gap:1px}
 .lm-shortcut-row.lm-tb-fit>.btn-link{height:var(--lm-tb,22px)}
 #minimap-hud.lm-tb-up>.lm-tb-sub.lm-shortcut-row{bottom:calc(100% + 2px + var(--lm-tb-up,0px))}
 .lm-shortcut-row[style*="display: block"],.lm-shortcut-row[style*="display:block"],.lm-shortcut-row[style*="display: flex"]{display:flex !important;align-items:stretch;justify-content:flex-end}

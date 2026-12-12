@@ -266,6 +266,63 @@
       if (!hidden || document.documentElement.classList.contains('lm-hide-everything') || $('#leaderboard-hud').css('display') !== lbShown) fail.push('#203 Show Everything off/on does not hide and give back the HUD');
     }
   } catch (e) { fail.push('#203 probe: ' + e); }
+  // #199 review MM-R07: the minimap toolbar and an open row (Icons) as the browser lays them out, where a HUD layout can put
+  // the minimap (as drawn, its four corners, mid-screen): every button on the screen, the row off the bar and the
+  // picture-in-picture button, a touch button >= 44 px high in the bar and the row. The minimap's place and the row are
+  // restored after
+  try {
+    const ui = window.LM && window.LM.ui;
+    const mm = document.getElementById('minimap-hud');
+    if (ui && mm && typeof ui.fitToolbar === 'function' && typeof ui.showPanel === 'function' && typeof ui.hidePanel === 'function') {
+      const w8 = (ms: number) => new Promise((r) => { setTimeout(r, ms); });
+      const st0 = mm.getAttribute('style');
+      const vw = window.innerWidth, vh = window.innerHeight;
+      const coarse = window.matchMedia('(pointer:coarse)').matches;
+      if (mm.getBoundingClientRect().width < 1) mm.style.display = 'block';
+      /* the bar as with Show Shortcuts on (the menu's state may hide it); its style restored after */
+      const barEl = document.getElementById('shortcuts-hud'), barSt0 = barEl ? barEl.getAttribute('style') : null;
+      if (barEl && barEl.getBoundingClientRect().width < 1) $(barEl).show();
+      ui.showPanel('icon'); await w8(100);
+      const shown = (el: Element | null) => { if (!el) return null; const q = el.getBoundingClientRect(); return q.width >= 1 && q.height >= 1 ? q : null; };
+      const kids = (el: Element | null) => el ? Array.prototype.slice.call(el.children).map((k: Element) => shown(k)).filter((q: DOMRect | null): q is DOMRect => !!q) : [];
+      const meets = (p: DOMRect, q: DOMRect | null) => !!q && p.left < q.right - 0.5 && p.right > q.left + 0.5 && p.top < q.bottom - 0.5 && p.bottom > q.top + 0.5;
+      const r0 = mm.getBoundingClientRect();
+      const spots: Array<[string, number, number]> = [['drawn', NaN, NaN], ['bottom-right', vw - 4 - r0.width, vh - 4 - r0.height], ['bottom-left', 4, vh - 4 - r0.height],
+        ['top-left', 4, 4], ['top-right', vw - 4 - r0.width, 4], ['mid', Math.round((vw - r0.width) / 2), Math.round((vh - r0.height) / 2)]];
+      const seen: Record<string, string> = {};
+      for (const [name, x, y] of spots) {
+        if (!isNaN(x)) {
+          mm.style.setProperty('position', 'fixed'); mm.style.setProperty('right', 'auto'); mm.style.setProperty('bottom', 'auto');
+          mm.style.setProperty('left', x + 'px'); mm.style.setProperty('top', y + 'px');
+          /* (a scaled minimap is drawn off its box: moved by the difference) */
+          const q = mm.getBoundingClientRect();
+          mm.style.setProperty('left', (x + x - q.left) + 'px'); mm.style.setProperty('top', (y + y - q.top) + 'px');
+        }
+        /* (opened again where the page closed it meanwhile: the offline page's failed connections are a disconnect, which
+         * closes an open row) */
+        const bar = document.getElementById('shortcuts-hud'), pip = document.getElementById('lm-pip-btn'), row = document.getElementById('images-hud');
+        let rq: DOMRect | null = null;
+        for (let k = 0; k < 3 && !rq; k++) {
+          if (window.seticon !== 'NO' || !shown(row)) ui.showPanel('icon');
+          ui.fitToolbar(); await w8(60);
+          rq = shown(row);
+        }
+        const bq = shown(bar), pq = pip && pip.parentNode === mm ? shown(pip) : null;
+        const all = kids(bar).concat(kids(row), pq ? [pq] : []);
+        if (!rq) { fail.push('#199 R07 ' + name + ': the Icons row is not shown'); continue; }
+        const off = all.filter((q) => q.left < -0.5 || q.top < -0.5 || q.right > vw + 0.5 || q.bottom > vh + 0.5);
+        if (off.length) fail.push('#199 R07 ' + name + ': ' + off.length + ' button(s) off the ' + vw + 'x' + vh + ' screen');
+        if (coarse) { const low = all.filter((q) => q.height < 44 - 0.5); if (low.length) fail.push('#199 R07 ' + name + ': ' + low.length + ' touch button(s) under 44 px high (' + Math.round(low[0]!.height * 10) / 10 + ')'); }
+        if (meets(rq, bq) || meets(rq, pq)) fail.push('#199 R07 ' + name + ': the Icons row covers the bar or the picture-in-picture button');
+        const box = (q: DOMRect | null) => q ? [Math.round(q.left), Math.round(q.top), Math.round(q.right), Math.round(q.bottom)].join(',') : '-';
+        seen[name] = 'mm ' + box(mm.getBoundingClientRect()) + ' bar ' + box(bq) + ' pip ' + box(pq) + ' row ' + box(rq);
+      }
+      info['toolbar199'] = { viewport: vw + 'x' + vh, coarse, spots: seen };
+      if (st0 === null) mm.removeAttribute('style'); else mm.setAttribute('style', st0);
+      if (barEl) { if (barSt0 === null) barEl.removeAttribute('style'); else barEl.setAttribute('style', barSt0); }
+      ui.hidePanel('icon'); ui.fitToolbar();
+    } else info['toolbar199Skipped'] = 'no LM.ui toolbar';
+  } catch (e) { fail.push('#199 R07 probe: ' + e); }
   // #200 review UI200-R04: Settings History is a dialog with the focus in it; a language change rewrites its title; Esc
   // (pressed in it, a real keydown) closes it before the game's handler, the menu stays and the focus goes back
   try {

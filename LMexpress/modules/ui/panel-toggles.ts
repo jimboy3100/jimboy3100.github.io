@@ -111,12 +111,23 @@
      * MM-R04: also its contextmenu (a right click or a long press opened the team's tactical menu at the
      * press) and for as long as that press is held (a long press outlasts SWALLOW_MS): until its pointerup
      * or pointercancel and TAIL_MS after it (the click, and Windows' contextmenu after the mouseup). A new
-     * press (another pointerdown: a second finger, the next click) is never swallowed. */
-    var SWALLOW_MS = 500, TAIL_MS = 300;
+     * press (another pointerdown: a second finger, the next click) is never swallowed.
+     * MM-R08: a new press does not take the closing press's ownership: that press's own later events (its
+     * contextmenu, its click) are still swallowed until it ends. An event is the closing press's by its pointerId
+     * (pointer events, and click / contextmenu in current browsers), else (the compatibility mousedown / touchstart
+     * that follow their pointerdown at once, an older browser's click) when the latest press is the closing one.
+     * MM-R09: the closing press is given up when the window loses the focus or the page is hidden (no pointerup comes
+     * then: the input owner, input-handlers.js, releases its held inputs on the same events) and after HOLD_MAX_MS
+     * without its pointerup / pointercancel, so the listeners always go. */
+    var SWALLOW_MS = 500, TAIL_MS = 300, HOLD_MAX_MS = 4000;
     var INSIDE = '#minimap-hud > .lm-shortcut-row, #lm-mini-panel, #lm-pip-btn';
-    var dismissBound = false, swallowUntil = 0, unbindTimer = 0, eventsBound = false;
-    /** the pointer of the press on the game that closed the row while it is held, null otherwise */
+    var dismissBound = false, swallowUntil = 0, unbindTimer = 0, eventsBound = false, holdTimer = 0;
+    /** the pointer of the press on the game that closed the row, until that press and its tail end; null otherwise */
     var pressId: number | null = null;
+    /** that press is still held (no pointerup / pointercancel yet) */
+    var held = false;
+    /** the latest press (pointerdown) is the closing one: its compatibility events and pointerId-less ones are its */
+    var lastOwn = false;
 
     /** the open row's name, '' when none is open */
     function openName(): string {
@@ -148,28 +159,35 @@
         var pid = typeof (e as PointerEvent).pointerId === 'number' ? (e as PointerEvent).pointerId : null;
         if (ty === 'pointerup' || ty === 'pointercancel') {
             /* the closing press ends: its click / contextmenu may follow shortly */
-            if (pressId !== null && pid === pressId) {
-                pressId = null;
+            if (held && pid === pressId) {
+                endHold();
                 swallowUntil = Math.max(swallowUntil, Date.now() + TAIL_MS);
                 scheduleUnbind();
             }
             return;
         }
         if (!openName()) {
-            /* the closing press's own mousedown / touchstart / click / contextmenu; a new press
-             * (pointerdown) or its click / contextmenu ends that */
-            if (ty === 'pointerdown') { swallowUntil = 0; pressId = null; scheduleUnbind(); }
-            else if ((pressId !== null || Date.now() < swallowUntil) && gameSurface(t)) {
-                swallow(e);
-                if ((ty === 'click' || ty === 'contextmenu') && pressId === null) swallowUntil = 0;
+            if (ty === 'pointerdown') {
+                /* a new press is the game's; without a pointerId (no closing pointer) it ends the swallow window */
+                lastOwn = false;
+                if (pressId === null) swallowUntil = 0;
+                scheduleUnbind();
+                return;
             }
+            /* the closing press's own mousedown / touchstart / click / contextmenu; its click or contextmenu after
+             * its release ends that */
+            if (!(held || Date.now() < swallowUntil) || !gameSurface(t)) return;
+            if (!(pid !== null ? pressId !== null && pid === pressId : lastOwn)) return;
+            swallow(e);
+            if ((ty === 'click' || ty === 'contextmenu') && !held) { swallowUntil = 0; scheduleUnbind(); }
             return;
         }
         if (ty === 'click' || ty === 'contextmenu' || (t && t.closest(INSIDE))) return;
         var surface = gameSurface(t);
         if (surface) {
             swallowUntil = Date.now() + SWALLOW_MS;
-            if (ty === 'pointerdown' && pid !== null) pressId = pid;
+            lastOwn = true;
+            if (ty === 'pointerdown' && pid !== null) { pressId = pid; held = true; armHold(); }
         }
         closeAll();
         if (surface) swallow(e);
@@ -193,6 +211,25 @@
         closeAll();
     }
     function onModeChange() { if (openName()) closeAll(); }
+    function endHold() {
+        held = false;
+        if (holdTimer) { clearTimeout(holdTimer); holdTimer = 0; }
+    }
+    function armHold() {
+        if (holdTimer) clearTimeout(holdTimer);
+        holdTimer = window.setTimeout(function () { holdTimer = 0; releasePress(); }, HOLD_MAX_MS);
+    }
+    /** MM-R09: the closing press is given up: nothing more is swallowed, and the listeners go once no row is open */
+    function releasePress() {
+        endHold();
+        pressId = null; lastOwn = false; swallowUntil = 0;
+        scheduleUnbind();
+    }
+    /** @param {Event} e */
+    function onFocusLoss(e: Event) {
+        if (e.type === 'visibilitychange' && !document.hidden) return;
+        if (held || pressId !== null || swallowUntil) releasePress();
+    }
     var TYPES = ['pointerdown', 'mousedown', 'touchstart', 'click', 'contextmenu', 'pointerup', 'pointercancel'];
     function bindDismiss() {
         if (unbindTimer) { clearTimeout(unbindTimer); unbindTimer = 0; }
@@ -201,6 +238,8 @@
             dismissBound = true;
             TYPES.forEach(function (ty) { window.addEventListener(ty, onPointer, { capture: true, passive: false }); });
             window.addEventListener('keydown', onKey, true);
+            window.addEventListener('blur', onFocusLoss);
+            if (typeof document.addEventListener === 'function') document.addEventListener('visibilitychange', onFocusLoss);
         }
         var ev = window.LMEvents;
         if (!eventsBound && ev && typeof ev.on === 'function') {
@@ -213,14 +252,17 @@
         }
     }
     function unbindDismiss() {
-        if (!dismissBound || openName() || pressId !== null) return;
+        if (!dismissBound || openName() || held) return;
         dismissBound = false;
+        pressId = null; lastOwn = false; swallowUntil = 0;
         TYPES.forEach(function (ty) { window.removeEventListener(ty, onPointer, true); });
         window.removeEventListener('keydown', onKey, true);
+        window.removeEventListener('blur', onFocusLoss);
+        if (typeof document.removeEventListener === 'function') document.removeEventListener('visibilitychange', onFocusLoss);
     }
     /* after the last row closes: at once, or when the swallow window of an outside close ends */
     function scheduleUnbind() {
-        if (!dismissBound || openName() || pressId !== null) return;
+        if (!dismissBound || openName() || held) return;
         if (unbindTimer) clearTimeout(unbindTimer);
         var wait = Math.max(0, swallowUntil - Date.now());
         if (!wait) { unbindDismiss(); return; }
@@ -239,60 +281,124 @@
      * same way (--lm-tb-up). A minimap in the screen's left half has them grow to the right (lm-tb-ltr). Where the
      * line has the room, nothing changes. Controls over the minimap's own width (4x / 16x) are placed above these
      * by their owner (LMmobile.js repositionButtons), so they are not in the way here. Runs on a show, a resize, a
-     * change of the label's band and in the phone's layout pass: never per frame; a fixed few measurements. */
+     * change of the label's band and in the phone's layout pass: never per frame; a fixed few measurements.
+     * MM-R07: the arrangements are computed from the buttons' measured size in both axes (a wrapped row is as many
+     * lines high as it has, and gets an explicit width: a wrapping box would shrink to the minimap's width, one button
+     * per line), the widest that fits first; the HUD boxes and the phone's controls on any side are in the way, the
+     * screen's margins on all four; a row moves along its line past one in the way (--lm-tb-gx for the bar and the
+     * button, --lm-tb-sx for the open row); the open row likewise above the bar or below it. The boxes as drawn are measured
+     * after: one off the screen tries the next arrangement (at most 8), else the least off one stays. */
     var FIT_MARGIN = 4;
+    /** css px a wrapped row is wider than its c buttons: rounding never pushes the last one to the next line */
+    var WRAP_SLACK = 0.5;
     var OBSTACLES = '#leaderboard-hud, #top5-hud, #stats-hud, #time-hud, #target-panel-hud';
     var fitTimer = 0;
     type LmTbBox = { left: number; right: number; top: number; bottom: number; width: number; height: number };
+    /** a row's buttons on the screen: n of them bw x bh, gap g, the row's frame fw / fh (padding and border), and a
+     * column ew x eh beside them at the anchor (the picture-in-picture button and its gap) */
+    type LmTbMetrics = { n: number; bw: number; bh: number; g: number; fw: number; fh: number; ew: number; eh: number };
+    /** an arrangement: c buttons per line, the box on the screen, growing from its anchor to the right (ltr), moved dx
+     * (screen px) further that way past what is in the way on its line */
+    type LmTbPlan = { c: number; box: LmTbBox; ltr: boolean; dx: number };
     /** @param {Element | null} el */
     function shownRect(el: Element | null): LmTbBox | null {
         if (!el || typeof el.getBoundingClientRect !== 'function') return null;
         var q = el.getBoundingClientRect();
         return q.width >= 1 && q.height >= 1 ? q : null;
     }
-    /** the HUD boxes and the phone's controls shown outside the minimap, entirely on one side of it */
-    function obstacles(mm: Element, r: LmTbBox, ltr: boolean): LmTbBox[] {
+    function boxOf(left: number, top: number, width: number, height: number): LmTbBox {
+        return { left: left, top: top, width: width, height: height, right: left + width, bottom: top + height };
+    }
+    function meets(p: LmTbBox, q: LmTbBox): boolean {
+        return p.left < q.right - 0.5 && p.right > q.left + 0.5 && p.top < q.bottom - 0.5 && p.bottom > q.top + 0.5;
+    }
+    /** MM-R07: what the toolbar must not cover: the HUD boxes and the phone's controls shown outside the minimap (not
+     * 4x / 16x: their owner places them above the toolbar after it; not one over the minimap itself) */
+    function obstacles(mm: Element, r: LmTbBox): LmTbBox[] {
         var out: LmTbBox[] = [], els: Element[] = [];
         document.querySelectorAll(OBSTACLES).forEach(function (el) { els.push(el); });
         var host = window._lmMobileHost;
         var c: Record<string, Element | null | undefined> = host && typeof host.controls === 'function' ? host.controls() as Record<string, Element | null | undefined> : {};
-        for (var k in c) { var el = c[k]; if (el) els.push(el); }
+        for (var k in c) { var el = c[k]; if (el && k !== 'x4' && k !== 'x16') els.push(el); }
         els.forEach(function (el) {
             if (mm.contains(el)) return;
             var q = shownRect(el);
-            if (q && (ltr ? q.left >= r.right - 1 : q.right <= r.left + 1)) out.push(q);
+            if (q && !meets(q, r)) out.push(q);
         });
         return out;
     }
-    /** the room from the anchor a (the minimap's edge) to the screen's edge or the nearest obstacle on the band */
-    function roomAt(obs: LmTbBox[], top: number, bottom: number, a: number, ltr: boolean, vw: number): number {
-        var lim = ltr ? vw - FIT_MARGIN : FIT_MARGIN;
-        obs.forEach(function (o) {
-            if (o.bottom <= top || o.top >= bottom) return;
-            lim = ltr ? Math.min(lim, o.left - 2) : Math.max(lim, o.right + 2);
-        });
-        return ltr ? lim - a : a - lim;
+    /** a row's metrics, measured on one line (before any wrap) @param {HTMLElement} row */
+    function metricsOf(row: HTMLElement, q: LmTbBox, s: number, extra: LmTbBox | null): LmTbMetrics | null {
+        var kids: LmTbBox[] = [], ch = row.children;
+        for (var i = 0; ch && i < ch.length; i++) { var k = shownRect(ch[i] || null); if (k) kids.push(k); }
+        if (!kids.length) return null;
+        var n = kids.length, first = kids[0]!, last = kids[n - 1]!, span = last.right - first.left;
+        var g = n > 1 ? Math.max(0, (span - n * first.width) / (n - 1)) : s;
+        return { n: n, bw: first.width, bh: first.height, g: g, fw: Math.max(0, q.width - span), fh: Math.max(0, q.height - first.height),
+            ew: extra ? extra.width + g : 0, eh: extra ? extra.height : 0 };
     }
-    /** a row w x h (screen px) whose bottom starts at b0: there, or raised above what is in its way (at most 4 steps,
-     * never off the top), or wrapped at b0 to the room there */
-    function placeRow(obs: LmTbBox[], w: number, h: number, b0: number, a: number, ltr: boolean, vw: number): { b: number; room: number; wrap: boolean } {
-        var b = b0;
-        for (var i = 0; i < 4; i++) {
-            if (roomAt(obs, b - h, b, a, ltr, vw) >= w - 0.5) return { b: b, room: Infinity, wrap: false };
-            var up = Infinity;
-            obs.forEach(function (o) {
-                if (o.bottom <= b - h || o.top >= b) return;
-                if (ltr ? o.left - 2 < a + w : o.right + 2 > a - w) up = Math.min(up, o.top - 2);
+    /** the widest arrangement (the fewest lines) of m from the anchor a, its bottom at y (its top at y with fromTop), on the
+     * screen and, with avoid, off every obstacle: at the anchor, or moved along its line past an obstacle in the way (the
+     * nearest first); null when there is none */
+    function fitBlock(m: LmTbMetrics, obs: LmTbBox[], a: number, ltr: boolean, y: number, fromTop: boolean, avoid: boolean, shift: boolean, vw: number, vh: number, s: number): LmTbPlan | null {
+        for (var c = m.n; c >= 1; c--) {
+            var lines = Math.ceil(m.n / c);
+            var w = c * m.bw + (c - 1) * m.g + m.fw + m.ew + (c < m.n ? WRAP_SLACK * s : 0), h = Math.max(lines * m.bh + (lines - 1) * m.g + m.fh, m.eh);
+            var top = fromTop ? y : y - h, x0 = ltr ? a : a - w, xs = [x0];
+            if (avoid && shift) obs.forEach(function (o) {
+                if (o.bottom <= top + 0.5 || o.top >= top + h - 0.5) return;
+                var x = ltr ? o.right + 2 : o.left - 2 - w;
+                if (ltr ? x > x0 : x < x0) xs.push(x);
             });
-            if (!(up < Infinity) || up - h < FIT_MARGIN) break;
-            b = up;
+            xs.sort(function (p, q) { return Math.abs(p - x0) - Math.abs(q - x0); });
+            for (var i = 0; i < xs.length; i++) {
+                var q = boxOf(xs[i]!, top, w, h);
+                if (q.left < FIT_MARGIN - 0.5 || q.right > vw - FIT_MARGIN + 0.5 || q.top < FIT_MARGIN - 0.5 || q.bottom > vh - FIT_MARGIN + 0.5) continue;
+                if (avoid && obs.some(function (o) { return meets(o, q); })) continue;
+                return { c: c, box: q, ltr: ltr, dx: Math.abs(xs[i]! - x0) };
+            }
         }
-        return { b: b0, room: roomAt(obs, b0 - h, b0, a, ltr, vw), wrap: true };
+        return null;
     }
-    /** @param {HTMLElement} row @param {number} px */
-    function wrapTo(row: HTMLElement, px: number) {
-        row.style.setProperty('max-width', px + 'px');
+    /** the arrangements above a line at y0 (its bottom there, then raised above what is in the way: at most 4 steps), the
+     * widest first (the lowest of equals, at the edge before moved along the line), then below the line from y1 (over the minimap), on each side, the preferred
+     * side first; off the obstacles first, then on the screen only */
+    function plansFor(m: LmTbMetrics, obs: LmTbBox[], r: LmTbBox, y0: number, y1: number, pref: boolean, vw: number, vh: number, s: number): LmTbPlan[] {
+        var out: LmTbPlan[] = [];
+        [true, false].forEach(function (avoid) {
+            [pref, !pref].forEach(function (ltr) {
+                var a = ltr ? r.left : r.right, ys = [y0];
+                obs.forEach(function (o) { if (o.top - 2 < y0) ys.push(o.top - 2); });
+                ys.sort(function (p, q) { return q - p; });
+                /* at the minimap's edge (raised if need be), moved along the line only for more buttons per line */
+                var best: LmTbPlan | null = null;
+                [false, true].forEach(function (shift) {
+                    for (var i = 0; i < ys.length && i < 5; i++) {
+                        var p = fitBlock(m, obs, a, ltr, ys[i]!, false, avoid, shift, vw, vh, s);
+                        if (p && (!best || p.c > best.c)) best = p;
+                    }
+                });
+                if (best) out.push(best);
+            });
+            [pref, !pref].forEach(function (ltr) {
+                var p = fitBlock(m, obs, ltr ? r.left : r.right, ltr, y1, true, avoid, true, vw, vh, s);
+                if (p) out.push(p);
+            });
+        });
+        return out;
+    }
+    /** a wrap to c buttons per line (an explicit width: a wrapping box would shrink to the minimap's) @param {HTMLElement} row */
+    function wrapTo(row: HTMLElement, m: LmTbMetrics, c: number, s: number) {
+        if (c >= m.n) return;
+        var px = ((c * m.bw + (c - 1) * m.g + m.fw) / s + WRAP_SLACK).toFixed(2) + 'px';
+        row.style.setProperty('width', px);
+        row.style.setProperty('max-width', px);
         row.classList.add('lm-tb-fit');
+    }
+    /** how far a box is off the screen (0 when on it) */
+    function offBy(q: LmTbBox | null, vw: number, vh: number): number {
+        if (!q) return 0;
+        return Math.max(0, FIT_MARGIN - 1 - q.left) + Math.max(0, q.right - vw + FIT_MARGIN - 1) + Math.max(0, FIT_MARGIN - 1 - q.top) + Math.max(0, q.bottom - vh + FIT_MARGIN - 1);
     }
     function fitToolbar() {
         if (fitTimer) { clearTimeout(fitTimer); fitTimer = 0; }
@@ -304,72 +410,84 @@
         var s = ow > 0 ? Math.round(r.width / ow * 100) / 100 : 1;
         if (!(s > 0.05) || !isFinite(s)) s = 1;
         if (mm.style.getPropertyValue('--lm-mm-s') !== String(s)) mm.style.setProperty('--lm-mm-s', String(s));
-        var vw = window.innerWidth || (document.documentElement && document.documentElement.clientWidth) || 0;
-        var ltr = !!vw && r.left + r.width / 2 < vw / 2;
+        var de = document.documentElement;
+        var vw = window.innerWidth || (de && de.clientWidth) || 0, vh = window.innerHeight || (de && de.clientHeight) || 0;
+        if (!vh) vh = Infinity;
+        var pref = !!vw && r.left + r.width / 2 < vw / 2;
         var bar = document.getElementById('shortcuts-hud');
         var pip = document.getElementById('lm-pip-btn');
         if (pip && pip.parentNode !== mm) pip = null;
-        /* the natural place first: the label's line */
-        ['lm-tb-above', 'lm-tb-ltr', 'lm-tb-up'].forEach(function (c) { mm!.classList.remove(c); });
-        mm.style.removeProperty('--lm-tb-lift');
-        mm.style.removeProperty('--lm-tb-up');
-        var rows: HTMLElement[] = [];
-        if (bar) rows.push(bar);
+        var sub: HTMLElement | null = null;
         PANEL_NAMES.forEach(function (n) {
-            if (window[PANELS[n].flag] !== 'NO') return;
-            var row = document.querySelector(PANELS[n].sel) as HTMLElement | null;
-            if (row) rows.push(row);
+            if (window[PANELS[n].flag] === 'NO') sub = document.querySelector(PANELS[n].sel) as HTMLElement | null;
         });
-        rows.forEach(function (row) { row.classList.remove('lm-tb-fit'); row.style.removeProperty('max-width'); });
-        var bq = shownRect(bar), pq = shownRect(pip);
-        var top = r.top, below = r.top;
-        if (bq) {
-            var lineTop = pq ? Math.min(bq.top, pq.top) : bq.top;
-            var leftObs = obstacles(mm, r, false);
-            /* (the room from 0 is minus the left limit: the screen's edge or a control on the line) */
-            if (bq.left < -roomAt(leftObs, lineTop, bq.bottom, 0, false, vw) - 0.5) {
-                /* no room on the line: above the minimap, at its side's edge */
-                var obs = ltr ? obstacles(mm, r, true) : leftObs;
-                var pw = pq ? pq.width + s : 0, w = bq.width + pw, h = Math.max(bq.height, pq ? pq.height : 0);
-                var a = ltr ? r.left : r.right;
-                var p = placeRow(obs, w, h, r.top, a, ltr, vw);
-                /* no room above it either (a big minimap near the screen's top: an enlarged one on a landscape
-                 * phone): just below the label's line, over the minimap */
-                if (p.b - h < FIT_MARGIN) {
-                    var bIn = bq.bottom + 2 * s + h, roomIn = roomAt(obs, bIn - h, bIn, a, ltr, vw);
-                    p = { b: bIn, room: roomIn, wrap: roomIn < w - 0.5 };
-                }
-                mm.classList.add('lm-tb-above');
-                if (ltr) mm.classList.add('lm-tb-ltr');
-                mm.style.setProperty('--lm-tb-lift', Math.round((r.top - p.b) / s) + 'px');
-                if (p.wrap && bar) {
-                    var one = bar.firstElementChild ? shownRect(bar.firstElementChild) : null;
-                    wrapTo(bar, Math.max(one ? Math.ceil(one.width / s) : 0, Math.floor((p.room - pw) / s)));
-                }
-                bq = shownRect(bar); pq = shownRect(pip);
-            }
-            if (bq) { top = pq ? Math.min(bq.top, pq.top) : bq.top; below = pq ? Math.max(bq.bottom, pq.bottom) : bq.bottom; }
+        var mmEl = mm, rr = r;
+        /* the natural place first: the label's line, every row on one line */
+        function reset() {
+            ['lm-tb-above', 'lm-tb-ltr', 'lm-tb-up'].forEach(function (c) { mmEl.classList.remove(c); });
+            ['--lm-tb-lift', '--lm-tb-up', '--lm-tb-gx', '--lm-tb-sx'].forEach(function (k) { mmEl.style.removeProperty(k); });
+            [bar, sub].forEach(function (row) {
+                if (!row) return;
+                row.classList.remove('lm-tb-fit');
+                row.style.removeProperty('max-width');
+                row.style.removeProperty('width');
+            });
         }
-        /* the open row above them */
-        var sub = rows.length && rows[rows.length - 1] !== bar ? rows[rows.length - 1]! : null;
-        var sq = shownRect(sub);
-        var b0 = top - 2 * s;
-        if (sub && sq) {
-            if (ltr) mm.classList.add('lm-tb-ltr');
-            sq = shownRect(sub) || sq;
-            var sobs = obstacles(mm, r, ltr);
-            var ps = placeRow(sobs, sq.width, sq.height, b0, ltr ? r.left : r.right, ltr, vw);
-            b0 = ps.b;
-            /* no room above them (a big minimap near the screen's top: an enlarged one on a landscape phone): the
-             * row opens below them, over the minimap, while it is open */
-            if (b0 - sq.height < FIT_MARGIN) b0 = below + 2 * s + sq.height;
-            else if (ps.wrap) {
-                var one2 = sub.firstElementChild ? shownRect(sub.firstElementChild) : null;
-                wrapTo(sub, Math.max(one2 ? Math.ceil(one2.width / s) : 0, Math.floor(ps.room / s)));
+        reset();
+        var bq = shownRect(bar), pq = shownRect(pip), sq = shownRect(sub);
+        var obs = obstacles(mm, r);
+        /* (the button alone when the bar is hidden) */
+        var bm = bar && bq ? metricsOf(bar, bq, s, pq) : pq ? { n: 1, bw: pq.width, bh: pq.height, g: s, fw: 0, fh: 0, ew: 0, eh: 0 } : null;
+        var sm = sub && sq ? metricsOf(sub, sq, s, null) : null;
+        /* MM-R02 / MM-R07: the bar and the button: their line where it has the room, else above the minimap at its edge
+         * (raised above what is in the way, wrapped to the fewest lines the room allows), else over it below the line */
+        var gq: LmTbBox[] = [];
+        if (bq) gq.push(bq);
+        if (pq) gq.push(pq);
+        var line = gq.length ? boxOf(Math.min.apply(null, gq.map(function (q) { return q.left; })), Math.min.apply(null, gq.map(function (q) { return q.top; })), 0, 0) : null;
+        if (line) line = boxOf(line.left, line.top, Math.max.apply(null, gq.map(function (q) { return q.right; })) - line.left, Math.max.apply(null, gq.map(function (q) { return q.bottom; })) - line.top);
+        var lineFits = !!line && !offBy(line, vw, vh) && !obs.some(function (o) { return meets(o, line!); });
+        var groups: Array<LmTbPlan | null> = [];
+        if (!bm || !line || lineFits) groups.push(null);
+        if (bm && line) groups = groups.concat(plansFor(bm, obs, r, r.top, line.bottom + 2 * s, pref, vw, vh, s));
+        if (!groups.length) groups.push(null);
+        /* the open row above them the same way (else below them, over the minimap) */
+        var best: { off: number; apply: () => void } | null = null;
+        for (var gi = 0; gi < groups.length && gi < 8; gi++) {
+            var gp = groups[gi]!;
+            var gBox: LmTbBox = gp ? gp.box : line || boxOf(r.left, r.top, r.width, 0);
+            var sp: LmTbPlan | null = null;
+            if (sm) {
+                /* (nor over the minimap's label band: the bar may be below it) */
+                var sobs = obs.concat([gBox], line && line.bottom > r.top ? [boxOf(r.left, r.top, r.width, line.bottom - r.top)] : []);
+                /* (below them: under the label's line too, never over the label) */
+                var sps = plansFor(sm, sobs, r, gBox.top - 2 * s, Math.max(gBox.bottom, line ? line.bottom : r.top) + 2 * s, gp ? gp.ltr : pref, vw, vh, s);
+                sp = sps.length ? sps[0]! : null;
             }
+            var apply = (function (g: LmTbPlan | null, u: LmTbPlan | null, top: number) {
+                return function () {
+                    reset();
+                    if (g) {
+                        mmEl.classList.add('lm-tb-above');
+                        mmEl.style.setProperty('--lm-tb-lift', Math.round((rr.top - g.box.bottom) / s) + 'px');
+                        if (g.dx) mmEl.style.setProperty('--lm-tb-gx', Math.round(g.dx / s) + 'px');
+                        if (bar && bq && bm) wrapTo(bar, bm, g.c, s);
+                    }
+                    if (g ? g.ltr : u ? u.ltr : pref) mmEl.classList.add('lm-tb-ltr');
+                    var b0 = u ? u.box.bottom : top - 2 * s;
+                    if (u && sub && sm) wrapTo(sub, sm, u.c, s);
+                    if (u && u.dx) mmEl.style.setProperty('--lm-tb-sx', Math.round(u.dx / s) + 'px');
+                    mmEl.style.setProperty('--lm-tb-up', Math.round((rr.top - b0) / s - 2) + 'px');
+                    mmEl.classList.add('lm-tb-up');
+                };
+            })(gp, sp, gBox.top);
+            apply();
+            /* the boxes as drawn: every one on the screen, or the next arrangement */
+            var off = offBy(shownRect(bar), vw, vh) + offBy(shownRect(pip), vw, vh) + offBy(shownRect(sub), vw, vh) + (sm && !sp ? 1 : 0);
+            if (!best || off < best.off) best = { off: off, apply: apply };
+            if (!off) break;
         }
-        mm.style.setProperty('--lm-tb-up', Math.round((r.top - b0) / s - 2) + 'px');
-        mm.classList.add('lm-tb-up');
+        if (best && best.off && groups.length > 1) best.apply();
     }
     /* coalesced: a resize or a band change places them once */
     function fitToolbarSoon() {
