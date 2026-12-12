@@ -1083,7 +1083,7 @@ interface LmAgarChallengeEvaluation {
     types: object[]; byType: LmGcField; metThresholds: object[]; knownThresholdCount: number; metThresholdCount: number;
 }
 /* agar-config/config-evaluators.js getAgarVipStatus (window._lmVipStatusCache): the VIP subscription */
-interface LmAgarVipStatus { known: boolean; active: boolean; source: string; subscription: LmGcField; raw: unknown; }
+interface LmAgarVipStatus { known: boolean; active: boolean; source: string; subscription: LmAgarConfigRow | null; raw: unknown; }
 /* agar-actions.js window.userBots: the bot session (gui-context-chat.js starts it; world/map-bounds.js
  * fixes the map offset and scale the bot server's coordinates use) */
 interface LmUserBots {
@@ -1336,7 +1336,8 @@ interface Window {
     LMAgarGameConfiguration?: LmGameConfiguration;
     LeaguesTiersConfig: unknown;
     MysterySkinTypesConfig: unknown;
-    PotionHelpConfig: LmGcField;
+    /* the 'Visual - Potion Help' rows (server JSON; null without a configuration) */
+    PotionHelpConfig: LmAgarConfigRows | null;
     SpineSkinMap: Record<string, LmGcField>;
     WalletSoftPurchasesConfig: unknown;
     _lmCore_config_economy?: boolean;
@@ -1378,7 +1379,8 @@ interface Window {
         known: boolean;
         active: boolean;
         source: string;
-        subscription: LmGcField;
+        /* getAgarSubscription('vip_weekly'): the 'Subscriptions' row */
+        subscription: LmAgarConfigRow | null;
         raw: LmAgarOfficialUser | null;
     };
     refreshAgarVipStatus: (force: unknown) => LmAgarVipStatus;
@@ -1431,13 +1433,16 @@ interface Window {
     formatAgarDurationSeconds: (seconds: unknown, compact: unknown) => string;
     formatAgarProduct: (productId: unknown, quantity: unknown) => string;
     formatAgarReward: (bonusId: unknown) => string;
-    getAgarBoostCatalog: () => LmGcField[];
+    /* the getAgarBoostInfo entries that have a purchase, a currency and a price (shop.d.ts) */
+    getAgarBoostCatalog: () => LmBoostInfo[];
     getAgarBoostCategories: (boostType: unknown) => LmAgarConfigRows;
     /* a method: its callers pass a configuration field or a caller's argument (unknown), it takes a
      * string or number id */
     getAgarBoostInfo(productId: unknown): LmAgarBoostDetail | null;
     getAgarBundleProducts: (bundleId: string | number) => LmAgarConfigRows;
-    getAgarCustomSkinPurchaseId: () => LmGcField;
+    /* createUserSkinsPurchaseID (a string, or an experiment's string default) through the Amount
+     * Variable Prices; null without a configuration or a value */
+    getAgarCustomSkinPurchaseId: () => string | null;
     getAgarPotionInfo: (potionId: string | number, slot: unknown, secondsRemaining: unknown) => {
         potionId: string | number;
         slot: string;
@@ -1464,7 +1469,9 @@ interface Window {
     } | null;
     getAgarSoftPurchaseInfo: (purchaseId: string | number) => LmAgarConfigRow | null;
     normalizeAgarPotionSlot(slot: unknown): string;
-    resolveAmountVariablePrice: (referencePurchaseId: string | number) => string | number;
+    /* a purchase id (proto softPurchaseRequestField.purchaseId is a string): the matching rule's
+     * purchaseId, else the reference itself */
+    resolveAmountVariablePrice: (referencePurchaseId: string) => string;
     resolveLocalizationKey: (key: string) => unknown;
     /* engine/core/agar-config/config-values.js */
     canAgarConfigShootMass: (mass: unknown, mode: unknown) => boolean | null;

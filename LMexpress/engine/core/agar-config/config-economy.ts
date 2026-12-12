@@ -110,10 +110,11 @@ function _initGameConfigSectionsBody(gc: LmGameConfiguration) {
             getAgarConfigSection(
                 "Leagues - Tiers"
             );
+        /* server JSON: potions-help uses it only when it has a length */
         window.PotionHelpConfig =
             getAgarConfigSection(
                 "Visual - Potion Help"
-            );
+            ) as LmAgarConfigRows | null;
         window.MysterySkinTypesConfig =
             getAgarConfigSection(
                 "Mystery Skins - Types"
