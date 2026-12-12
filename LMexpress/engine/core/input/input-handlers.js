@@ -467,8 +467,12 @@
         if (!e.matches('button, a[href], summary, [role="button"], [tabindex]:not([tabindex="-1"])'))
             return false;
         var ov = e.closest('#overlays');
-        if (!ov)
-            return false;
+        /* #218: Mod Info (#legendhelper, a modal over the page that stands in for the menu while it is open) owns
+         * its controls' Tab / Enter / Space too: Tab moved no focus there and ran the multibox swap, which hid the menu */
+        if (!ov) {
+            var mi = e.closest('#legendhelper');
+            return !!mi && mi.getClientRects().length > 0;
+        }
         if (application && typeof application._lmMenuVisibleNow === 'function')
             return application._lmMenuVisibleNow();
         return ov.style.display !== 'none' && ov.getClientRects().length > 0;

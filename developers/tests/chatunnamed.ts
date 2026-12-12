@@ -3651,6 +3651,29 @@ unnamedLeaderboard();
         const tabEff = fireOn('Tab', 9); fireOn(' ', 32);
         const effOwns = !tabEff && cmdsFired.length === 0;
         delete appMv._lmMenuVisibleNow;
+        /* #218: a control of the open Mod Info (#legendhelper, outside #overlays) owns Tab / Enter / Space; Mod Info closed, every key plays */
+        const miMock = { rects: 1, getClientRects() { return { length: this.rects }; } };
+        const miBtn = {
+            id: '', tagName: 'BUTTON',
+            matches: (sel: string) => /button/.test(sel),
+            closest: (sel: string) => (sel === '#legendhelper' ? miMock : null)
+        };
+        const fireMi = (key: string, keyCode: number) => {
+            let defPrev = false;
+            ihDown({ key, keyCode, target: miBtn, repeat: false, preventDefault() { defPrev = true; }, stopPropagation() { } });
+            for (const k of Object.keys(ihCtx['keyBlind'] as Record<string, boolean>)) delete (ihCtx['keyBlind'] as Record<string, boolean>)[k];
+            ihCtx['_lmHeldByCode'] = {}; ihCtx['_lmHeldCmd'] = {};
+            return defPrev;
+        };
+        cmdsFired.length = 0;
+        const tabMi = fireMi('Tab', 9); fireMi(' ', 32); fireMi('Enter', 13);
+        const miOwns = !tabMi && cmdsFired.length === 0;
+        miMock.rects = 0; cmdsFired.length = 0;
+        const tabMiClosed = fireMi('Tab', 9);
+        const miClosedPlays = tabMiClosed && cmdsFired.join() === 'mb';
+        cmdsFired.length = 0;
+        check('#218: a focused control of the open Mod Info owns Tab / Enter / Space (no multibox swap, Tab not cancelled); Mod Info closed, Tab plays',
+            miOwns && miClosedPlays, JSON.stringify({ tabMi, miOwns, tabMiClosed, miClosedPlays }));
         delete (ihCtx['hotkeys'] as Record<string, string>)['W'];
         cmdsFired.length = 0;
         check('#197 review R06: a focused keyboard control of the shown menu owns Tab / Enter / Space (no gameplay command, Tab not cancelled), another bound key still plays, the menu hidden every key plays',
