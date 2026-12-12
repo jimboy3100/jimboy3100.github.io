@@ -283,6 +283,15 @@
                 if (o === r) break;
                 if (closesOnEsc(o) && o.isConnected && visible(o)) { mine = false; break; }
             }
+        } else if (r) {
+            /* #218: a window this stack does not track (Mod Info: a Bootstrap modal at z-index 1040) is behind every
+             * tracked one with a higher z-index: such a window that closes on Esc takes it first (the Esc closed Mod
+             * Info under a Small Tools window, which stayed open) */
+            var rz = baseZ(r);
+            for (var j = stack.length - 1; j >= 0; j--) {
+                var t = stack[j];
+                if (closesOnEsc(t) && t.isConnected && visible(t) && baseZ(t) > rz) { mine = false; break; }
+            }
         }
         if (mine && e) e._lmEscTaken = true;
         return mine;

@@ -2806,6 +2806,19 @@ async function runRest(): Promise<void> {
         check('#146 B58 (winstack): a window hidden in the page when winstack.js loads is observed and, shown later, comes in front of the open one',
             watched && stackIds.join(',') === 'old,late' && zOf(late) > zOf(old),
             { watched, stackIds, zOld: zOf(old), zLate: zOf(late) });
+        /* #218: a window the stack does not track (Mod Info, a Bootstrap modal at 1040) gives the Esc to a tracked window
+         * in front of it that closes on Esc (the Esc closed Mod Info and left the Small Tools window over it open), and
+         * takes it once that window is gone */
+        const mi = Object.assign(mk('mi', 1040, 'block'), { classList: { contains: () => false } });
+        body.children.unshift(mi);
+        (old as WEl & { _lmEsc?: boolean })._lmEsc = true;
+        late.display = 'none';
+        const escFor = (wCtx['LMWinStack'] as { escFor(el: unknown): boolean }).escFor;
+        const miYields = escFor(mi) === false, frontTakes = escFor(old) === true;
+        old.display = 'none';
+        const miTakes = escFor(mi) === true;
+        check('#218 (winstack): Esc for a window the stack does not track goes to a tracked window in front of it first, then to it',
+            miYields && frontTakes && miTakes, { miYields, frontTakes, miTakes });
     }
 
     /* ═══ 15. the deals search: the real shop-deals-grid.js filters the deal cards by their text and
