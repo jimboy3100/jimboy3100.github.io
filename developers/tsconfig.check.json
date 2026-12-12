@@ -470,6 +470,8 @@
     "../LMexpress/challenges/days/01-01/r1/day.ts",
     "../LMexpress/challenges/days/01-02/r1/day.ts",
     "../LMexpress/challenges/sdk/candidates/01-03-r1/day.ts",
+    "../LMexpress/challenges/sdk/candidates/01-05-r1/day.ts",
+    "../LMexpress/challenges/sdk/candidates/01-05-r1/preview.ts",
     "../LMexpress/challenges/sdk/adapters/legend-mod/legend-mod-adapter.ts"
   ]
 }

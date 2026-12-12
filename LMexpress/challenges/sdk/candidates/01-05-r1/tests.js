@@ -73,15 +73,69 @@ async function runTests(core, dayCode, adapterCode) {
     const att=await C.create(p).attach(spy);await att.ready;await flush();
     let life=0,packet=0,inc=0;
     const rec=(o)=>{clock+=40;h.record({t:clock,conn:1,life,epoch:1,packet:0,...o});};
-    function world(mass,enemyMass=0,party=false){
-        const n=++packet,own=life*1000;
-        if(enemyMass){const victim=++inc+10000;rec({kind:'eat',packet:n,target:'cell',id:victim,eater:own,mass:enemyMass});h.detail({kind:'x.eat',packet:n,victim,eater:own,victimRole:'player',eaterRole:'own',mass:enemyMass,eaterMass:mass-enemyMass,ordinary:false});}
-        h.detail({kind:'x.units',packet:n,keys:[''],data:[1,1,1,mass]});
+    function world(mass,enemyMass=0,party=false,options={}){
+        const n=++packet,own=life*1000, ownCells=options.cells||[own,mass], count=ownCells.length/2;
+        const captures=options.captures|| (enemyMass ? [{mass:enemyMass}] : []);
+        for (const e of captures) {
+            const victim=e.id||++inc+100000, eater=e.eater||own;
+            rec({kind:'eat',packet:n,target:'cell',id:victim,eater,mass:e.mass});
+            h.detail({kind:'x.eat',packet:n,victim,eater,victimRole:'player',eaterRole:'own',mass:e.mass,eaterMass:Math.max(1,mass-e.mass),ordinary:false});
+        }
+        for(const e of options.losses||[]) {
+            rec({kind:'loss',packet:n,by:'cell',id:e.victim,mass:e.mass});
+            h.detail({kind:'x.eat',packet:n,victim:e.victim,eater:e.eater,victimRole:'own',eaterRole:'player',mass:e.mass,eaterMass:e.eaterMass||5000,ordinary:false});
+        }
+        h.detail({kind:'x.units',packet:n,keys:[''],data:[1,1,count,mass]});
         h.detail({kind:'x.party',mode:':ffa',token:party,relayClaims:party?1:0});
-        h.detail({kind:'x.world',packet:n,cells:[own,mass],units:[],multibox:false,unexplained:false});
-        rec({kind:'world',packet:n,mass,cells:1,dt:40,fed:false});
+        h.detail({kind:'x.world',packet:n,cells:ownCells,units:[],multibox:false,unexplained:false});
+        const dt=options.dt||40;
+        clock+=dt-40;
+        rec({kind:'world',packet:n,mass,cells:count,dt,fed:false});
     }
-    for(let i=0;i<3;i++){life++;rec({kind:'life.start',joined:false});world(300);world(5000,3000);rec({kind:'life.end',cause:'death'});await flush();}
+    function spawn(){life++;rec({kind:'life.start',joined:false});}
+    function endLife(){rec({kind:'life.end',cause:'death'});}
+    for(let i=0;i<3;i++){spawn();world(300);world(5000,3000);endLife();await flush();}
+    // Ten distinct cells per clean window, five windows.
+    spawn();world(5000);let mass=5000;
+    for(let i=0;i<50;i++){mass+=500;world(mass,500);if(i%10===9)await flush();}
+    endLife();await flush();
+    // Five independent exact-incarnation counterattacks; the victim is an owned split cell.
+    spawn();world(10000);
+    for(let i=0;i<5;i++){
+        const own=life*1000, child=own+1, enemy=200000+i;
+        h.detail({kind:'x.split',t:clock});
+        world(10000,0,false,{cells:[own,5500,child,4500]});
+        world(5500,0,false,{losses:[{victim:child,eater:enemy,mass:4500}]});
+        world(11000,0,false,{captures:[{id:enemy,mass:5500}]});
+        // Use the recovered baseline for the next observed life.
+        endLife();await flush();
+        if(i!==4){spawn();world(10000);}
+    }
+    // Three 10k fragmented combat sequences.
+    spawn();
+    const root=life*1000;world(16000);
+    for(const count of [2,4,8]){
+        h.detail({kind:'x.split',t:clock});
+        world(16000,0,false,{cells:Array.from({length:count},(_,i)=>[root+i,16000/count]).flat()});
+    }
+    mass=16000;
+    for(let i=0;i<3;i++){
+        mass+=10000;
+        world(mass,10000,false,{cells:[root,mass-7*2000,...Array.from({length:7},(_,i)=>[root+i+1,2000]).flat()]});
+    }
+    endLife();await flush();
+    // Five consecutive credited minutes on a fresh first-place leaderboard, three lives.
+    for(let k=0;k<3;k++){
+        spawn();world(300);
+        rec({kind:'rank',rank:0,listed:10});world(300);
+        world(30300,30000);rec({kind:'rank',rank:1,listed:10});world(30300);
+        for(let i=0;i<1200;i++){
+            if(i%4===0)rec({kind:'rank',rank:1,listed:10});
+            world(30300,0,false,{dt:250});
+            if(i%30===29)await flush();
+        }
+        endLife();await flush();
+    }
     await flush();
     const diag=att.diagnostics();
     const cpData=[...days.values()][0]?.group?.checkpoint?.data;
@@ -90,6 +144,12 @@ async function runTests(core, dayCode, adapterCode) {
     const saved=[...days.values()][0]?.group?.checkpoint?.data || cpData;
     eq('adapter -> SDK -> durable wolf progress',saved?.wolf,3);
     eq('adapter -> SDK -> actual trophy award',[...awards.values()].filter(a=>a.slot===1).length,1);
+    eq('adapter -> SDK -> clean attack progress',saved?.outnumbered,5);
+    eq('adapter -> SDK -> counterattack progress',saved?.revenge,5);
+    eq('adapter -> SDK -> fragmentation progress',saved?.army,3);
+    eq('adapter -> SDK -> fresh first-place progress',saved?.king,3);
+    eq('adapter -> SDK -> all five awards',[...awards.values()].length,5);
+    eq('adapter -> SDK -> fifteen trophies',[...awards.values()].reduce((sum,a)=>sum+a.slot,0),15);
     eq('adapter -> SDK no malformed messages',diag.counters.malformed,0);
     eq('adapter -> SDK no evaluator faults',diag.counters.faults,0);
 
