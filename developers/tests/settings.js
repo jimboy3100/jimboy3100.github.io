@@ -5360,8 +5360,21 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const dead = line();
     Object.assign(unitP2, { playerMass: 300, playerSplitCells: 3 });
     const alive = line();
+    /* #210 SET-R03 (review 7657327246): a unit's ping is its own only as a measurement of its open connection (pingAt
+     * after _openedAt, at most 9000 ms old); without pingAt (unknown freshness), from before a reconnect, silent for
+     * longer or with the socket closed: the main one's, named P1 */
     unitP2['ping'] = 77;
+    const unknown = line();
+    let open = true;
+    Object.assign(unitP2, { pingAt: 18000, _openedAt: 15000, isSocketOpen: () => open });
     const own = line();
+    unitP2['_openedAt'] = 18500;
+    const reconnected = line();
+    Object.assign(unitP2, { _openedAt: 15000, pingAt: 10000 });
+    const silent = line();
+    unitP2['pingAt'] = 18000;
+    open = false;
+    const closed = line();
     hctx['multiboxPlayerEnabled'] = 0;
     hctx['drawRender']['pingAt'] = 1000;
     const main = line();
@@ -5369,8 +5382,8 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const known = line();
     check('#210 SET-R03/R04 stats line: a controlled unit without its own ping shows PING P1 / PPS P1 (never as its own), its own ping plainly, no value of a dead unit; P1 alone: PING / PPS with the stale mark; inferred limit n/~16', !/Mass|\/~?16/.test(dead) && /PING P1: 42/.test(dead) && /PPS P1: /.test(dead) &&
         /Mass: 300/.test(alive) && /3\/~16/.test(alive) && /PING P1: 42(?!\?)/.test(alive) &&
-        /PING: 77/.test(own) && !/PING P1/.test(own) &&
-        /Mass: 900/.test(main) && /4\/~16/.test(main) && /PING: 42\?/.test(main) && /PPS: /.test(main) && !/P1/.test(main) && /4\/16/.test(known), J([dead, alive, own, main, known]));
+        /PING: 77/.test(own) && !/PING P1/.test(own) && [unknown, reconnected, silent, closed].every((l) => /PING P1: 42/.test(l) && !/77/.test(l)) &&
+        /Mass: 900/.test(main) && /4\/~16/.test(main) && /PING: 42\?/.test(main) && /PPS: /.test(main) && !/P1/.test(main) && /4\/16/.test(known), J([dead, alive, own, unknown, reconnected, silent, closed, main, known]));
 }
 /* #210 SET-R07: Copy debug info is privacy-safe by construction: without the redaction (missing,
  * throwing or returning nothing) only the fixed-field report goes out; synthetic private values only */
@@ -5430,6 +5443,8 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     rctx['lmWinSet'] = (n, v) => { rctx[n] = v; };
     vm.createContext(rctx);
     st.setItem('_lmSyncMeta', J({ updatedAt: 50 }));
+    /* the stored settings a copy needs (#210 SET-R16: none and none to store: nothing is sent) */
+    st.setItem('ogarioSettings', J({ showGrid: true }));
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), rctx, { filename: 'settings-io.js' });
     const ls = rctx['LM'].settings;
     const rev = () => JSON.parse(st.getItem('_lmSyncMeta') || '{"updatedAt":0}').updatedAt;
@@ -5625,6 +5640,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         c2['lmWinSet'] = (n, v) => { c2[n] = v; };
         vm.createContext(c2);
         st2.setItem('_lmSyncMeta', J({ updatedAt: 50 }));
+        st2.setItem('ogarioSettings', J({ showGrid: true }));
         vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), c2, { filename: 'settings-io.js' });
         const ls2 = c2['LM'].settings;
         const rev2 = () => JSON.parse(st2.getItem('_lmSyncMeta') || '{"updatedAt":0}').updatedAt;
@@ -5799,6 +5815,84 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         const stampRefused = e.io.syncNoteReset() === false && e.rev() === 50;
         failSet.clear();
         rv210['r15io'] = optOutRefused && optOutOk && stampRefused;
+    }
+    /* review 7657327246: SET-R16 a copy without the settings a reset needs is never sent (a push, the copy a pull sends an
+     * older peer) and goes once they can be stored; a refused stamp sends nothing. SET-R17 an ack below the revision sent
+     * is a refusing peer (one with sync off is not); a peer told an older revision before a newer copy came from another
+     * is sent the stored newest copy once (no new revision), and no exchange follows that one */
+    {
+        const helpers = (c) => c['LM'].settings._syncHelpers;
+        const posts = (f) => f.contentWindow.posted.filter((m) => m['type'] === 'push');
+        const r16 = {};
+        /* the reset: no stored settings, their save refused */
+        const g = freshIo({ settingsAutoSync: true }, 'complete'), gh = helpers(g.c);
+        let saves = 0, refuse = true;
+        g.c['application'] = { saveSettings(o, n) { saves++; if (refuse)
+                throw new Error('quota'); g.st.setItem(n, J({ settingsAutoSync: true, d: 1 })); return o ? undefined : false; } };
+        gh.runBridgeExchange('push');
+        r16['pushNotSent'] = g.all.length === 0 && saves === 1 && g.rev() === 50;
+        gh.runBridgeExchange('pull');
+        const gp = g.live();
+        gp.forEach((f) => g.say(f, { type: 'ready', updatedAt: 10 }));
+        r16['pullSendsNothing'] = gp.length === 3 && gp.every((f) => posts(f).length === 0 && f.removed) && g.rev() === 50;
+        refuse = false;
+        gh.runBridgeExchange('push');
+        const gq = g.live();
+        gq.forEach((f) => g.say(f, { type: 'ready', updatedAt: 10 }));
+        r16['recovered'] = gq.length === 3 && gq.every((f) => posts(f).length === 1 && posts(f)[0]['updatedAt'] === 50 &&
+            posts(f)[0]['payload']['ogarioSettings'] === J({ settingsAutoSync: true, d: 1 }));
+        gq.forEach((f) => g.say(f, { type: 'ack', updatedAt: 50 }));
+        /* a refused stamp: nothing planned or sent; the next save stamps and sends */
+        const h = freshIo({ settingsAutoSync: true }, 'complete'), hh = helpers(h.c);
+        h.st.setItem('ogarioSettings', J({ showGrid: true }));
+        h.timers.shift()();
+        h.timers.splice(0);
+        h.live().forEach((f) => h.say(f, { type: 'ready', updatedAt: 50 }));
+        failSet.add('_lmSyncMeta');
+        h.io.syncPushNow(true);
+        r16['stampRefused'] = h.live().length === 0 && h.timers.length === 0 && h.rev() === 50 && hh.refusals().stamp === 1;
+        failSet.clear();
+        h.io.syncPushNow(true);
+        r16['stampAgain'] = h.live().length === 3 && h.rev() > 50;
+        check('#210 SET-R16 a copy without the settings a reset needs is not sent (push, or the copy a pull sends an older peer); once the defaults can be stored it goes with them; a refused stamp sends nothing and the next save stamps and sends', Object.values(r16).every(Boolean), J(r16));
+        const r17 = {};
+        /* acks: below the revision sent (refused), with sync off, at it */
+        const k = freshIo({ settingsAutoSync: true }, 'complete'), kh = helpers(k.c);
+        k.st.setItem('ogarioSettings', J({ showGrid: true }));
+        kh.runBridgeExchange('push');
+        const kp = k.live();
+        kp.forEach((f) => k.say(f, { type: 'ready', updatedAt: 10 }));
+        k.say(kp[0], { type: 'ack', updatedAt: 10 });
+        k.say(kp[1], { type: 'ack', updatedAt: 0, off: true });
+        k.say(kp[2], { type: 'ack', updatedAt: 50 });
+        r17['ackRefusal'] = kh.refusals().peer === 1 && k.live().length === 0;
+        /* three peers: A older answers first (sent this site's 50, stores it), B has a newer copy (90, taken), C has it too */
+        const m = freshIo({ settingsAutoSync: true }, 'complete'), mh = helpers(m.c);
+        m.st.setItem('ogarioSettings', J({ showGrid: true }));
+        mh.runBridgeExchange('pull');
+        const mp = m.live();
+        m.say(mp[0], { type: 'ready', updatedAt: 10 });
+        r17['olderSentFirst'] = posts(mp[0]).length === 1 && posts(mp[0])[0]['updatedAt'] === 50;
+        m.say(mp[0], { type: 'ack', updatedAt: 50 });
+        m.say(mp[1], { type: 'ready', updatedAt: 90, payload: { languagemod: '9', ogarioSettings: J({ showGrid: false }) } });
+        m.say(mp[2], { type: 'ready', updatedAt: 90, payload: { languagemod: '9', ogarioSettings: J({ showGrid: false }) } });
+        const fan = m.live();
+        r17['fanOutOnce'] = m.rev() === 90 && fan.length === 3 && m.all.length === 6;
+        fan.forEach((f) => m.say(f, { type: 'ready', updatedAt: f === fan[0] ? 50 : 90 }));
+        r17['newestToAll'] = fan.every((f) => posts(f).length === 1 && posts(f)[0]['updatedAt'] === 90 &&
+            posts(f)[0]['payload']['languagemod'] === '9') && m.rev() === 90;
+        /* A cannot store it: told, no further exchange (A takes it at its own next pull) */
+        m.say(fan[0], { type: 'ack', updatedAt: 50 });
+        m.say(fan[1], { type: 'ack', updatedAt: 90 });
+        m.say(fan[2], { type: 'ack', updatedAt: 90 });
+        r17['refusedNoLoop'] = mh.refusals().peer === 1 && m.live().length === 0 && m.all.length === 6;
+        /* every peer already at the newest copy: no fan-out */
+        const n = freshIo({ settingsAutoSync: true }, 'complete'), nh = helpers(n.c);
+        n.st.setItem('ogarioSettings', J({ showGrid: true }));
+        nh.runBridgeExchange('pull');
+        n.live().forEach((f) => n.say(f, { type: 'ready', updatedAt: 90, payload: { languagemod: '9' } }));
+        r17['noFanOutWhenEqual'] = n.rev() === 90 && n.live().length === 0 && n.all.length === 3;
+        check('#210 SET-R17 an ack below the revision sent counts as a refusing peer (sync off does not); a peer told an older revision before another peer\'s newer copy was taken gets the stored newest copy once (no new revision, the others ignore it); a refusal then starts nothing more; no fan-out when every peer has it', Object.values(r17).every(Boolean), J(r17));
     }
     const appMenuSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-menu.js'), 'utf8');
     const rs = vm.runInContext('({' + sourceAst.symbols(appMenuSrc, 'app-menu.js').symbol('_lmResetStoredSettings') + '})', (() => {

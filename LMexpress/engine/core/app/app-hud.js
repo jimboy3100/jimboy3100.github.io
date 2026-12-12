@@ -213,7 +213,14 @@
                 }
                 if (defaultmapsettings.showStatsPING) {
                     var activeSpect = typeof spects !== 'undefined' ? controlledUnit : null;
-                    var unitPing = !!(activeSpect && activeSpect.ping != null);
+                    /* #210 SET-R03: a unit's ping is its own only as a measurement of its current connection: pingAt
+                     * (performance.now() of the pong) after its socket opened (_openedAt), at most 9000 ms old (as the
+                     * main ping's ? mark) and the socket open. No unit measures one today (a unit sends no ping): a
+                     * value without pingAt has unknown freshness, and one of a closed, reconnected or silent unit is
+                     * old; neither is shown as the unit's (the main connection's then, named PING P1, below) */
+                    var unitPing = !!(activeSpect && activeSpect.ping != null && typeof activeSpect.pingAt === 'number' &&
+                        activeSpect.pingAt > (activeSpect._openedAt || 0) && performance.now() - activeSpect.pingAt <= 9000 &&
+                        typeof activeSpect.isSocketOpen === 'function' && activeSpect.isSocketOpen());
                     var currentPing = unitPing && activeSpect ? activeSpect.ping : drawRender.ping;
                     /* no ping while a replay plays: its recorded pongs answer no ping of this page
                      * (they read e.g. 31349 ms); AP-03: ~ when the main ping is approximate (a pong

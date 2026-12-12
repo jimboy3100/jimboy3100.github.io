@@ -1197,6 +1197,8 @@
      * stored values when it ended) */
     var _syncPendingAt = 0;
     var _syncRetry = null;
+    /* #210 SET-R16/R17: refused local stamps (not sent) and peers that did not store what was sent (counts) */
+    var _syncStampRefused = 0, _syncPeerRefused = 0;
     /** @param {unknown} origin */
     function isAllowedSyncOrigin(origin) {
         return typeof origin === 'string' && SYNC_ORIGINS.indexOf(origin) >= 0;
@@ -1751,10 +1753,27 @@
                 else
                     syncPushNow(false);
             }
+            else if (mode === 'pull' && tookAt > 0 && !interrupted && syncEnabled() && !_syncPushDeferred && !syncPullPending()) {
+                /* #210 SET-R17: a peer that answered with (or was sent) an older revision before a newer copy came
+                 * from another peer, or did not store what it was sent: the stored newest copy is sent once to the
+                 * peers as it is (no new revision: the others have it and ignore it). One exchange, never repeated
+                 * by itself; a peer that cannot store it takes it at its own next pull */
+                var nowAt = readSyncUpdatedAt();
+                if (nowAt >= tookAt && peerRevs.some(function (r) { return r < nowAt; }))
+                    runBridgeExchange('push');
+            }
             if (onDone)
                 onDone(interrupted);
         };
         var payload = mode === 'push' ? syncPushPayload() : null;
+        /* #210 SET-R16: a copy without the settings a reset needs (syncPushPayload null) is not sent: a peer would
+         * take its revision and keep its old settings. The revision stays this site's newest, so the next push or
+         * pull sends it again */
+        if (mode === 'push' && !payload) {
+            if (onDone)
+                onDone(false);
+            return;
+        }
         /* #210 SET-R12: this site's stored values as the pull began, and what was saved here since */
         var base = mode === 'pull' ? collectSyncPayload() : null;
         var edits = Object.create(null);
@@ -1771,13 +1790,19 @@
             _syncBootBase = null;
         }
         var keptLocal = false, failedAt = 0;
+        /* #210 SET-R17: the revision each answering peer holds after its exchange, and the newest copy stored here */
+        var peerRevs = [], tookAt = 0;
         var takePulled = function (remote, at, from) {
             if (!base)
                 return;
             syncNoteLocalEdits(base, edits);
             var mine = Object.keys(edits).length > 0;
-            if (!applyPulledSync(mine ? syncKeepLocalEdits(remote, edits) : remote, at, from) && at > failedAt)
-                failedAt = at;
+            if (!applyPulledSync(mine ? syncKeepLocalEdits(remote, edits) : remote, at, from)) {
+                if (at > failedAt)
+                    failedAt = at;
+            }
+            else if (at > tookAt)
+                tookAt = at;
             base = collectSyncPayload();
             if (mine)
                 keptLocal = true;
@@ -1785,7 +1810,12 @@
         var updatedAt = readSyncUpdatedAt();
         if (mode === 'push' && !updatedAt) {
             updatedAt = Date.now();
-            touchSyncTimestamp(updatedAt, myOrigin);
+            /* SET-R16: an unstamped copy is not sent (its revision would not be this site's) */
+            if (!touchSyncTimestamp(updatedAt, myOrigin)) {
+                if (onDone)
+                    onDone(false);
+                return;
+            }
         }
         for (var i = 0; i < SYNC_ORIGINS.length; i++) {
             (function (peerOrigin) {
@@ -1796,6 +1826,8 @@
                 frame.setAttribute('aria-hidden', 'true');
                 frame.tabIndex = -1;
                 var done = false;
+                /* SET-R17: the revision sent to this peer (0: none) and the one it holds as far as known (-1: no answer) */
+                var sentAt = 0, peerAt = -1;
                 var cleanupTimer = null;
                 pending++;
                 var abort = function () { interrupted = true; finish(); };
@@ -1814,6 +1846,8 @@
                         frame.remove();
                     }
                     catch (eRm) { }
+                    if (peerAt >= 0)
+                        peerRevs.push(peerAt);
                     peerEnded();
                 }
                 function onMsg(ev) {
@@ -1836,21 +1870,26 @@
                         return;
                     }
                     if (msg.type === 'ready') {
+                        var rAt = typeof msg.updatedAt === 'number' && Number.isFinite(msg.updatedAt) ? msg.updatedAt : 0;
+                        peerAt = rAt;
                         if (mode === 'pull') {
-                            var rAt = typeof msg.updatedAt === 'number' && Number.isFinite(msg.updatedAt) ? msg.updatedAt : 0;
                             var lAt = readSyncUpdatedAt();
                             if (rAt > lAt && msg.payload && typeof msg.payload === 'object' && !Array.isArray(msg.payload)) {
                                 takePulled(msg.payload, rAt, peerOrigin);
                             }
                             else if (lAt > rAt && frame.contentWindow && !failedAt && !syncPullPending()) {
-                                frame.contentWindow.postMessage({
-                                    ns: 'lm-sync', type: 'push', updatedAt: lAt, payload: syncPushPayload()
-                                }, peerOrigin);
-                                return;
+                                /* SET-R16: only a complete copy (else the peer stays as it is until the next exchange) */
+                                var back = syncPushPayload();
+                                if (back) {
+                                    sentAt = lAt;
+                                    frame.contentWindow.postMessage({ ns: 'lm-sync', type: 'push', updatedAt: lAt, payload: back }, peerOrigin);
+                                    return;
+                                }
                             }
                             finish();
                         }
                         else if (frame.contentWindow) {
+                            sentAt = updatedAt;
                             frame.contentWindow.postMessage({
                                 ns: 'lm-sync', type: 'push', updatedAt: updatedAt, payload: payload
                             }, peerOrigin);
@@ -1864,6 +1903,15 @@
                         finish();
                     }
                     else if (msg.type === 'ack') {
+                        /* SET-R17: the ack names the revision the peer holds now: below the one sent, its storage
+                         * refused the copy (a peer with sync off answers off, above, and is not one) */
+                        var kAt = typeof msg.updatedAt === 'number' && Number.isFinite(msg.updatedAt) ? msg.updatedAt : 0;
+                        if (sentAt > 0)
+                            peerAt = kAt;
+                        if (sentAt > 0 && kAt < sentAt) {
+                            _syncPeerRefused++;
+                            console.warn('[LM] Settings sync: ' + peerOrigin + ' did not store the settings sent (it takes them at its next pull).');
+                        }
                         finish();
                     }
                 }
@@ -1882,6 +1930,9 @@
      * not stored until the next save; a copy without them took the newer revision at the peer and left its old
      * settings there (and its next change brought them back here). The defaults now in effect are stored
      * first (the normal save), so the reset reaches the other sites. */
+    /* #210 SET-R16: null when the settings stay missing (not stored and the save of the defaults refused, or not
+     * readable): a copy without them is not sent (runBridgeExchange), so no peer takes the reset's revision with
+     * its old settings; the revision stays this site's newest and the next exchange tries again */
     function syncPushPayload() {
         var out = collectSyncPayload();
         if (Object.prototype.hasOwnProperty.call(out, 'ogarioSettings'))
@@ -1892,11 +1943,14 @@
             stored = localStorage.getItem('ogarioSettings');
         }
         catch (eGet) {
-            return out;
+            return null;
         }
-        if (stored !== null || !app || app._lmSettingsReadBlocked || app._lmSettingsLoadPending ||
-            typeof app.saveSettings !== 'function' || !window.defaultmapsettings)
+        /* stored but not usable (syncValueUsable): no reset, sent without it as before */
+        if (stored !== null)
             return out;
+        if (!app || app._lmSettingsReadBlocked || app._lmSettingsLoadPending ||
+            typeof app.saveSettings !== 'function' || !window.defaultmapsettings)
+            return null;
         var wasR = _syncReceiving;
         _syncReceiving = true;
         try {
@@ -1906,7 +1960,8 @@
         finally {
             _syncReceiving = wasR;
         }
-        return collectSyncPayload();
+        var full = collectSyncPayload();
+        return Object.prototype.hasOwnProperty.call(full, 'ogarioSettings') ? full : null;
     }
     function syncPushNow(immediate) {
         if (_syncReceiving || !syncEnabled())
@@ -1922,7 +1977,12 @@
             initAutoSync();
             return;
         }
-        touchSyncTimestamp();
+        /* #210 SET-R16: a refused stamp is no publication: nothing is sent under the old revision (a planned push
+         * of an earlier stamp still goes); the next save stamps and sends again */
+        if (!touchSyncTimestamp()) {
+            _syncStampRefused++;
+            return;
+        }
         if (_syncTimer) {
             clearTimeout(_syncTimer);
             _syncTimer = null;
@@ -2085,6 +2145,8 @@
         applyPulledSync: applyPulledSync,
         /* developers/tests/settings.js: an exchange with a peer frame (pull or push) */
         runBridgeExchange: runBridgeExchange,
+        /* SET-R16/R17: refused stamps and refusing peers so far */
+        refusals: function () { return { stamp: _syncStampRefused, peer: _syncPeerRefused }; },
         ALLOWED_ORIGINS: SYNC_ORIGINS
     };
     /* ---- backward-compat window globals -------------------------------- */
