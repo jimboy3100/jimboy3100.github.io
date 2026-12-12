@@ -249,7 +249,7 @@
             var tok = ++mbToken;
             /* Swiping is opt-in. With multiple attached slots, delay the tap until
              * release so a swipe cannot first commit a different slot. */
-            var swipe = !window.lmxNative && !!host.prefs().mbSwipe && !!mbRegistry() && mbAttachedCount() >= 2 &&
+            var swipe = !!host.prefs().mbSwipe && !!mbRegistry() && mbAttachedCount() >= 2 &&
                 !!window.application && typeof window.application.mbSelectAdjacent === 'function';
             var instant = !swipe && mbInstant();
             /** @type {LmMbGesture} */

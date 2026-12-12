@@ -269,7 +269,7 @@
         var voiceApi = LM.voice;
         if (voiceApi) {
             voiceApi.listenOnce = function (result, lang) {
-                if (!window.LM_IS_MOBILE || window.lmxNative || document.hidden || !window.SpeechRecognition)
+                if (!window.LM_IS_MOBILE || document.hidden || !window.SpeechRecognition)
                     return false;
                 if (window.voiceStarted) {
                     /* Tapping the tactical button again cancels its own listening session.
@@ -380,7 +380,7 @@
     waitForMessageBox();
     var readTeam = false, spoken = null, lastRead = 0;
     function canReadTeam() {
-        return !!window.LM_IS_MOBILE && !window.lmxNative && !document.hidden &&
+        return !!window.LM_IS_MOBILE && !document.hidden &&
             typeof window.SpeechSynthesisUtterance === 'function' && !!window.speechSynthesis;
     }
     function stopTeamReading() {

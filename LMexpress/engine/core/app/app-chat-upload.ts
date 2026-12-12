@@ -601,7 +601,7 @@
                     if (0 != plId && plId != null && plId != this.playerID && (this.addChatUser(plId, a), r = '<a href=\"#\" data-user-id=\"' + this.escapeHTML(plId) + '\" class=\"mute-user ogicon-user-minus\"></a> '), _lmRep && _lmRep.count > 1) return;
                     /* Only accepted, non-repeated incoming team lines can be spoken.
                      * The optional voice module owns synthesis and its mobile/privacy gates. */
-                    if (window.LM_IS_MOBILE && !window.lmxNative && _lmChatSource === 'team' &&
+                    if (window.LM_IS_MOBILE && _lmChatSource === 'team' &&
                         (101 === caseof || 102 === caseof) && plId != null && plId != this.playerID &&
                         !defaultmapsettings.disableChat) {
                         var voice = window.LM && window.LM.voice;

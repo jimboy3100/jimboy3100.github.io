@@ -53,7 +53,7 @@
                 if (kind === previousKind)
                     return;
                 previousKind = kind;
-                if (!kind || kind === 'none' || !window.LM_IS_MOBILE || window.lmxNative || document.hidden || !navigator.onLine)
+                if (!kind || kind === 'none' || !window.LM_IS_MOBILE || document.hidden || !navigator.onLine)
                     return;
                 var now = Date.now();
                 if (now - lastHint < 1000)

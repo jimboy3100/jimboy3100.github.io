@@ -20,6 +20,12 @@ The mobile gear panel offers the following browser features. The experimental co
 by default and do not require an installed application. Existing desktop inputs and vibration
 settings are independent.
 
+The Android and iOS apps load this same code and get the same options, vibration settings and events
+(#202, owner 2026-12-12): their WebViews are treated as phone browsers. Vibration goes through
+`navigator.vibrate` (the Android app's WebView has it); only a WebView without it (iOS WebKit) uses the
+app's `lmxNative.haptic` bridge. The apps keep their own back button, battery and thermal state (Power
+saver), deep links and storage bridge.
+
 | Option | Behaviour |
 | --- | --- |
 | Swipe Multibox button | Swipe left/right to select the next/previous attached player; tap and hold remain available. |

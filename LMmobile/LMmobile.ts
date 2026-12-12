@@ -477,7 +477,7 @@
         /* A pen fires no touch events on Windows: with Stylus aiming turned on (boot's PREF_KEY), a pen
          * contact starts them too, so it aims at once after a reload; otherwise a pen stays a mouse. */
         var firstPen = function (e: PointerEvent) {
-            if (!e.isTrusted || e.pointerType !== 'pen' || window.lmxNative) return;
+            if (!e.isTrusted || e.pointerType !== 'pen') return;
             try {
                 var saved = JSON.parse(localStorage.getItem('lm-mobile-prefs') || 'null') as { penAim?: unknown } | null;
                 if (saved && saved.penAim === true) firstTouch();
@@ -707,17 +707,18 @@
          * ═══════════════════════════════════════════════════════ */
         var PREF_KEY = 'lm-mobile-prefs';
         var prefs: LmMobilePrefs = { jsSensitivity: 300, btnOpacity: 0.65, btnScale: 1.0, hudFade: 0.35, targetMode: false, swipeSplit: false, muteVibration: false, tapHaptic: false, quickCmds: false, mbMode: 'auto', mbSwipe: false, tacticalRadial: false, penAim: false, touchRipple: false, voiceTactical: false, stopOnRelease: false, pingBtn: false, fixedJoystick: false, lbCompact: false, jsResponseCurve: 'linear', zoomBtns: false, freeSpecBtn: false, jsSize: 1, jsOpacity: 1, respawnBtn: false, powerSaver: 'auto' };
-        /* Native wrappers retain their original feedback. Android's JS interface may
-         * exist before its telemetry helper arrives. */
-        function nativeFeedbackHost(): boolean {
-            const w = window as Window & { webkit?: { messageHandlers?: { lmxNativeBridge?: unknown } } };
-            return !!(w.lmxNative || '__lmxAndroid' in w || w.webkit?.messageHandlers?.lmxNativeBridge);
+        /* Vibration is possible: navigator.vibrate (phone browsers and the Android app's WebView), else the
+         * haptic bridge of a native app whose WebView has none (iOS WebKit). */
+        function canVibrate(): boolean {
+            return typeof navigator.vibrate === 'function' || typeof window.lmxNative?.haptic === 'function';
         }
         /* Phones and tablets: the primary pointer is a finger. A phone with a built-in pen (S Pen) or a
          * Bluetooth mouse also reports any-pointer: fine, so it is not _lmmTouchOnly, and it got no
-         * vibration at all (#202); a touch laptop's primary pointer is its trackpad. */
-        const browserFeedback = !nativeFeedbackHost() && (_lmmTouchOnly ||
-            !!((window as { matchMedia?: Window['matchMedia'] }).matchMedia && matchMedia('(pointer: coarse)').matches));
+         * vibration at all (#202); a touch laptop's primary pointer is its trackpad. The native apps
+         * take this same path, settings and events (#202, owner 2026-12-12: the phone features belong
+         * to the general mobile code, also in the Android app). */
+        const browserFeedback = _lmmTouchOnly ||
+            !!((window as { matchMedia?: Window['matchMedia'] }).matchMedia && matchMedia('(pointer: coarse)').matches);
         const feedbackOptions = [
             ['hapticSplit', 'split', false], ['hapticFeed', 'feed', false],
             ['hapticKill', 'kill', true], ['hapticDeath', 'death', true],
@@ -764,6 +765,9 @@
                     if (browserFeedback) {
                         prefs.hapticSplit = prefs.tapHaptic;
                         prefs.hapticFeed = prefs.tapHaptic;
+                        /* "No vibration" chosen on the old path (the native apps until #202, pen phones): its
+                         * events stay silent here too until switched on one by one (Split / Feed followed Tap vibration) */
+                        if (prefs.muteVibration) for (const [key] of feedbackOptions) if (key !== 'hapticSplit' && key !== 'hapticFeed') prefs[key] = false;
                         for (const [key] of feedbackOptions) {
                             if (typeof saved[key] === 'boolean') prefs[key] = saved[key];
                         }
@@ -861,28 +865,28 @@
                 spRange('misc.mobile.btnSize', 'lm-bs', 50, 150, 5, Math.round(prefs.btnScale * 100), '%') +
                 spRange('misc.mobile.hudFade', 'lm-hf', 0, 100, 5, Math.round(prefs.hudFade * 100), '%') +
                 '<label><input type="checkbox" id="lm-sw"' + (prefs.swipeSplit ? ' checked' : '') + '> ' + spLbl('misc.mobile.flickSplit', 'lm-t') + '</label>' +
-                (_lmmTouchOnly && !window.lmxNative ?
+                (_lmmTouchOnly ?
                     '<label><input type="checkbox" id="lm-mbswipe"' + (prefs.mbSwipe ? ' checked' : '') + '> ' + spLbl('misc.mobile.mbSwipe', 'lm-t') + '</label>' : '') +
-                (_lmmTouchOnly && !window.lmxNative && typeof window.DeviceOrientationEvent === 'function' ?
+                (_lmmTouchOnly && typeof window.DeviceOrientationEvent === 'function' ?
                     '<label><input type="checkbox" id="lm-tiltaim"> ' + spLbl('misc.mobile.tiltAim', 'lm-t') + '</label>' : '') +
-                (_lmmTouchOnly && !window.lmxNative && typeof window.DeviceMotionEvent === 'function' ?
+                (_lmmTouchOnly && typeof window.DeviceMotionEvent === 'function' ?
                     '<label><input type="checkbox" id="lm-shakezoom"> ' + spLbl('misc.mobile.shakeZoom', 'lm-t') + '</label>' : '') +
                 '<label' + (browserFeedback ? ' style="display:none"' : '') + '><input type="checkbox" id="lm-novib"' + (prefs.muteVibration ? ' checked' : '') + '> ' + spLbl('misc.mobile.noVibration', 'lm-t') + '</label>' +
                 '<label><input type="checkbox" id="lm-stoprel"' + (prefs.stopOnRelease ? ' checked' : '') + '> ' + spLbl('misc.mobile.stopRelease', 'lm-t') + '</label>' +
                 '<label' + (browserFeedback ? ' style="display:none"' : '') + '><input type="checkbox" id="lm-taphap"' + (prefs.tapHaptic ? ' checked' : '') + '> ' + spLbl('misc.mobile.tapHaptic', 'lm-t') + '</label>' +
                 (browserFeedback ? '<div id="lm-browser-feedback">' +
                     '<label>' + spLbl('misc.mobile.feedback.title', 'lm-t') + '</label>' +
-                    (typeof navigator.vibrate !== 'function' ? '<label>' + spLbl('misc.mobile.feedback.unsupported', 'lm-t') + '</label>' : '') +
-                    '<label>' + spLbl('misc.mobile.feedback.duration', 'lm-t') + ' <select id="lm-haptic-duration"' + (typeof navigator.vibrate !== 'function' ? ' disabled' : '') + '>' +
+                    (!canVibrate() ? '<label>' + spLbl('misc.mobile.feedback.unsupported', 'lm-t') + '</label>' : '') +
+                    '<label>' + spLbl('misc.mobile.feedback.duration', 'lm-t') + ' <select id="lm-haptic-duration"' + (!canVibrate() ? ' disabled' : '') + '>' +
                     ['short', 'normal', 'long'].map(function (v) { return '<option data-i18n="misc.mobile.feedback.' + v + '" value="' + v + '"' + (prefs.hapticDuration === v ? ' selected' : '') + '>' + escH(T('misc.mobile.feedback.' + v)) + '</option>'; }).join('') + '</select></label>' +
                     feedbackOptions.map(function ([key, label]) {
                         return '<label><input type="checkbox" id="lm-' + key + '"' + (prefs[key] ? ' checked' : '') +
-                            (typeof navigator.vibrate !== 'function' ? ' disabled' : '') + '> ' + spLbl('misc.mobile.feedback.' + label, 'lm-t') + '</label>';
+                            (!canVibrate() ? ' disabled' : '') + '> ' + spLbl('misc.mobile.feedback.' + label, 'lm-t') + '</label>';
                     }).join('') +
                     '</div>' : '') +
                 '<label><input type="checkbox" id="lm-qcmd"' + (prefs.quickCmds ? ' checked' : '') + '> ' + spLbl('misc.mobile.quickChat', 'lm-t') + '</label>' +
                 '<label><input type="checkbox" id="lm-pingbtn"' + (prefs.pingBtn ? ' checked' : '') + '> ' + spLbl('misc.mobile.pingButton', 'lm-t') + '</label>' +
-                (_lmmTouchOnly && !window.lmxNative ?
+                (_lmmTouchOnly ?
                     '<label><input type="checkbox" id="lm-tactical-radial"' + (prefs.tacticalRadial ? ' checked' : '') + '> ' + spLbl('misc.mobile.tacticalRadial', 'lm-t') + '</label>' +
                     '<label><input type="checkbox" id="lm-touch-ripple"' + (prefs.touchRipple ? ' checked' : '') + '> ' + spLbl('misc.mobile.touchRipple', 'lm-t') + '</label>' +
                     (window.SpeechRecognition || window.webkitSpeechRecognition ?
@@ -890,7 +894,7 @@
                     (typeof window.SpeechSynthesisUtterance === 'function' && window.speechSynthesis ?
                         '<label><input type="checkbox" id="lm-read-team"> ' + spLbl('misc.mobile.readTeam', 'lm-t') + '</label>' : '') : '') +
                 /* stylus aiming on phones and on hybrid pen devices (penMode) */
-                (!window.lmxNative && typeof window.PointerEvent === 'function' ?
+                (typeof window.PointerEvent === 'function' ?
                     '<label><input type="checkbox" id="lm-pen-aim"' + (prefs.penAim ? ' checked' : '') + '> ' + spLbl('misc.mobile.penAim', 'lm-t') + '</label>' : '') +
                 '<label><input type="checkbox" id="lm-tdir"' + (prefs.targetMode ? ' checked' : '') + '> ' + spLbl('misc.mobile.touchDir', 'lm-t') + '</label>' +
                 '<label><input type="checkbox" id="lm-fixjs"' + (prefs.fixedJoystick ? ' checked' : '') + '> ' + spLbl('misc.mobile.fixedJoystick', 'lm-t') + '</label>' +
@@ -909,13 +913,13 @@
                 '</div>' +
                 '<div class="lm-sp-share"><div class="lm-presets">' +
                 '<button type="button" id="lm-share-exp">' + spLbl('misc.mobile.shareExport') + '</button>' +
-                (_lmmTouchOnly && !window.lmxNative && typeof navigator.share === 'function' ?
+                (_lmmTouchOnly && typeof navigator.share === 'function' ?
                     '<button type="button" id="lm-share-native">' + spLbl('misc.mobile.shareNative') + '</button>' : '') +
                 '<button type="button" id="lm-share-imp">' + spLbl('misc.mobile.shareImport') + '</button>' +
                 '</div>' +
                 '<input type="text" id="lm-share-box" style="display:none;width:100%;margin-top:4px;font-size:11px;padding:3px 6px;box-sizing:border-box;" placeholder="' + escH(T('misc.mobile.sharePh')) + '" aria-label="' + escH(T('misc.mobile.sharePh')) + '"></div>' +
                 '<button type="button" id="lm-ed-open">' + spLbl('misc.mobile.editControls') + '</button>' +
-                (_lmmTouchOnly && !window.lmxNative ? '<div class="lm-presets"><button type="button" id="lm-left-preset">' + spLbl('pkg.agm.presetLeft') + '</button></div>' : '');
+                (_lmmTouchOnly ? '<div class="lm-presets"><button type="button" id="lm-left-preset">' + spLbl('pkg.agm.presetLeft') + '</button></div>' : '');
         }
         sp.innerHTML = buildSettingsHtml();
         /* a change here is a phone preference (lm-mobile-prefs, saved by its own handler below), not a
@@ -1416,7 +1420,7 @@
             return sa;
         }
         function mobileSegments(): DOMRectReadOnly[] {
-            if (!_lmmTouchOnly || window.lmxNative) return [];
+            if (!_lmmTouchOnly) return [];
             var v = (window as Window & { viewport?: { segments?: readonly DOMRectReadOnly[] | null } }).viewport;
             var old = window.visualViewport as (VisualViewport & { segments?: readonly DOMRectReadOnly[] | null }) | null;
             var segments = v && v.segments || old && old.segments;
@@ -1543,7 +1547,7 @@
             pingWheels.forEach(function (w) { w.cancel(); w.button.remove(); w.panel.remove(); });
             pingWheels = [];
             bPing = prefs.pingBtn ? buildPingWheel(false) : null;
-            bTactical = _lmmTouchOnly && !window.lmxNative && prefs.tacticalRadial ? buildPingWheel(true) : null;
+            bTactical = _lmmTouchOnly && prefs.tacticalRadial ? buildPingWheel(true) : null;
         }
         function buildPingWheel(tactical: boolean): HTMLElement {
             var b = mkd(tactical ? '\u2694' : '\uD83D\uDCCD');
@@ -1674,7 +1678,7 @@
                 if (voice && voice.cancelOnce) voice.cancelOnce();
                 bVoice.remove(); bVoice = null;
             }
-            if (!_lmmTouchOnly || window.lmxNative || !prefs.voiceTactical || !(window.SpeechRecognition || window.webkitSpeechRecognition)) return;
+            if (!_lmmTouchOnly || !prefs.voiceTactical || !(window.SpeechRecognition || window.webkitSpeechRecognition)) return;
             var b = bVoice = mk('button');
             b.type = 'button'; b.id = 'lm-voice-tactical-btn'; b.className = 'lm-d lm-b lm-nomenu'; b.textContent = '\uD83C\uDFA4';
             b.setAttribute('aria-pressed', 'false');
@@ -1870,7 +1874,7 @@
         }
 
         function syncRipple() {
-            document.body.classList.toggle('lm-touch-ripple', _lmmTouchOnly && !window.lmxNative && prefs.touchRipple);
+            document.body.classList.toggle('lm-touch-ripple', _lmmTouchOnly && prefs.touchRipple);
         }
         syncRipple();
         /* Press effects */
@@ -1960,7 +1964,7 @@
         bSplit.addEventListener('touchstart', function (e) {
             e.preventDefault(); e.stopPropagation();
             if (isMenuVisible()) return; /* B6: no combat while menu is up */
-            if (!browserFeedback && prefs.tapHaptic) vibrate(10);
+            if (!browserFeedback && prefs.tapHaptic) laptopVibrate(10);
             /* call the split command directly: Space follows the player's hotkey map, which
              * imported desktop settings may have changed */
             debounced(function () {
@@ -1974,7 +1978,7 @@
         bDbl.addEventListener('touchstart', function (e) {
             e.preventDefault(); e.stopPropagation();
             if (isMenuVisible()) return; /* B6 */
-            if (!browserFeedback && prefs.tapHaptic) vibrate(10);
+            if (!browserFeedback && prefs.tapHaptic) laptopVibrate(10);
             debounced(function () {
                 if (typeof application !== 'undefined' && application.doubleSplit)
                     application.doubleSplit();
@@ -1987,7 +1991,7 @@
         b16.addEventListener('touchstart', function (e) {
             e.preventDefault(); e.stopPropagation();
             if (isMenuVisible()) return; /* B6 */
-            if (!browserFeedback && prefs.tapHaptic) vibrate(10);
+            if (!browserFeedback && prefs.tapHaptic) laptopVibrate(10);
             debounced(function () {
                 if (typeof application !== 'undefined' && application.split16)
                     application.split16();
@@ -2105,7 +2109,7 @@
         bFeed.addEventListener('touchstart', function (e) {
             e.preventDefault(); e.stopPropagation();
             if (isMenuVisible()) return; /* B6 */
-            if (!browserFeedback && prefs.tapHaptic) vibrate(10);
+            if (!browserFeedback && prefs.tapHaptic) laptopVibrate(10);
             if (browserFeedback && !feedMacroOn && window.LMEvents?.api.isPlaying()) browserPulse('feed', 10, 160);
             feedStart();
         }, { passive: false });
@@ -2593,9 +2597,9 @@
         var JR = 55 * (prefs.jsSize || 1); /* the knob's travel (joystickLook) */
         var penId: number | null = null, penStamp: LmMbInputStamp | null = null;
         /* Stylus aiming (opt-in) on touch-only devices and on hybrid touchscreen laptops and tablets
-         * (Surface and other pen-capable Windows, ChromeOS or Android devices, #202); never in the
-         * native wrappers, which handle their own input */
-        function penMode() { return (_lmmTouchOnly || !!window._lmTouchHybrid) && !window.lmxNative && prefs.penAim; }
+         * (Surface and other pen-capable Windows, ChromeOS or Android devices, #202); the native apps
+         * too: their WebViews pass the pen's pointer events on and add no pen input of their own */
+        function penMode() { return (_lmmTouchOnly || !!window._lmTouchHybrid) && prefs.penAim; }
         /* a compatibility mouse event of the pen on the canvas, which pen aiming owns: it must not steer
          * or run a second command. The pen's barrel (side) button reaches the page as the right mouse
          * button and the eraser end as another button: those presses pass on to the existing
@@ -2625,7 +2629,7 @@
             var gain = Math.min(1.5, 0.5 + force);
             mouseAt(x + (e.clientX - x) * gain, y + (e.clientY - y) * gain);
         }
-        if (!window.lmxNative && typeof window.PointerEvent === 'function') {
+        if (typeof window.PointerEvent === 'function') {
             canvas.addEventListener('pointerdown', function (e: PointerEvent) {
                 if (!penMode() || e.pointerType !== 'pen' || e.button !== 0 || jId !== null || pOn || mbDeferredBlocked()) return;
                 if (penId !== null) return;
@@ -2974,50 +2978,56 @@
         /* ═══════════════════════════════════════════════════════
          *  HAPTIC FEEDBACK
          * ═══════════════════════════════════════════════════════ */
-        /** @param {number | number[]} pattern */
-        function vibrate(pattern: number | number[]) {
-            /* "No vibration": the phone buzzed on every death and chat message with no way to stop it */
-            if (prefs.muteVibration && pattern !== 10) return; /* 10 ms = the opt-in Split/Feed tap */
+        /* The one vibration call (#202, owner 2026-12-12: the same in the browser and the native apps):
+         * navigator.vibrate, which the Android app's WebView has too (VIBRATE permission); a WebView without
+         * it (the iOS app's WebKit) hands the pattern to its haptic bridge. The callers own the settings,
+         * cooldowns and events. */
+        function vibrate(pattern: number | number[]): boolean {
+            if (typeof navigator.vibrate === 'function') {
+                try { return navigator.vibrate(pattern); } catch (e) { return false; }
+            }
             try {
                 var nat = window.lmxNative;
-                if (nat && typeof nat.haptic === 'function') {
-                    if (Array.isArray(pattern)) {
-                        var heavy = (pattern[0] || 0) >= 60;
-                        nat.haptic(heavy ? 'heavy' : 'medium');
-                        if (pattern.length >= 3) {
-                            var delay = Math.min(250, Math.max(40, (pattern[0] || 40) + (pattern[1] || 30)));
-                            setTimeout(function () {
-                                try { if (window.lmxNative && typeof window.lmxNative.haptic === 'function') window.lmxNative.haptic(heavy ? 'heavy' : 'light'); } catch (e2) { }
-                            }, delay);
-                        }
-                    } else {
-                        nat.haptic(pattern >= 50 ? 'heavy' : (pattern >= 20 ? 'medium' : 'light'));
-                    }
-                    return;
+                if (!nat || typeof nat.haptic !== 'function') return false;
+                var p = Array.isArray(pattern) ? pattern : [pattern];
+                var strength = function (ms: number) { return ms >= 50 ? 'heavy' : (ms >= 20 ? 'medium' : 'light'); };
+                nat.haptic(strength(p[0] || 0));
+                if (p.length >= 3) {
+                    var second = strength(p[2] || 0);
+                    var delay = Math.min(250, Math.max(40, (p[0] || 40) + (p[1] || 30)));
+                    setTimeout(function () {
+                        try { if (window.lmxNative && typeof window.lmxNative.haptic === 'function') window.lmxNative.haptic(second); } catch (e2) { }
+                    }, delay);
                 }
-            } catch (e) { }
-            /* the browser: Settings > Sounds > Mobile vibration, as browserPulse */
+                return true;
+            } catch (e) { return false; }
+        }
+        /* A touch laptop (the primary pointer is its trackpad, no phone feedback section): "No vibration"
+         * (the phone buzzed on every death and chat message with no way to stop it; 10 ms = the opt-in
+         * Split/Feed tap) and Settings > Sounds > Mobile vibration, as browserPulse */
+        function laptopVibrate(pattern: number | number[]) {
+            if (prefs.muteVibration && pattern !== 10) return;
             if (typeof defaultmapsettings !== 'undefined' && defaultmapsettings.mobileVibration === false) return;
-            try { if (navigator.vibrate) navigator.vibrate(pattern); } catch (e) { }
+            vibrate(pattern);
         }
 
-        /* Browser-only feedback: no render loop or packet polling. Priority prevents
+        /* Phone feedback (browsers and the native apps): no render loop or packet polling. Priority prevents
          * low-value taps from cutting short a death or a connection warning. */
         let feedbackBusyUntil = 0, feedbackPriority = 0, feedbackVibratingUntil = 0;
         const feedbackLast: Record<string, number> = Object.create(null);
         function stopBrowserFeedback() {
-            if (!browserFeedback || nativeFeedbackHost()) return;
+            if (!browserFeedback) return;
             try { if (performance.now() < feedbackVibratingUntil && typeof navigator.vibrate === 'function') navigator.vibrate(0); } catch (e) { }
             feedbackVibratingUntil = 0;
             feedbackBusyUntil = 0;
             feedbackPriority = 0;
         }
         function browserPulse(kind: string, pattern: number | number[], cooldown: number, priority = 1): boolean {
-            if (!browserFeedback || nativeFeedbackHost() || document.hidden ||
+            if (!browserFeedback || document.hidden ||
                 window.LMEvents?.api.getContext() === 'replay') return false;
             const key = 'haptic' + kind.charAt(0).toUpperCase() + kind.slice(1);
             if (!prefs[key]) return false;
-            const canBuzz = (typeof defaultmapsettings === 'undefined' || defaultmapsettings.mobileVibration !== false) && typeof navigator.vibrate === 'function' &&
+            const canBuzz = (typeof defaultmapsettings === 'undefined' || defaultmapsettings.mobileVibration !== false) && canVibrate() &&
                 (!navigator.userActivation || navigator.userActivation.hasBeenActive);
             if (!canBuzz) return false;
             const now = performance.now();
@@ -3028,7 +3038,7 @@
             feedbackLast[kind] = now;
             feedbackBusyUntil = now + pulses.reduce(function (a, b) { return a + b; }, 0);
             feedbackPriority = priority;
-            try { if (navigator.vibrate(pulses)) feedbackVibratingUntil = feedbackBusyUntil; } catch (e) { }
+            if (vibrate(pulses)) feedbackVibratingUntil = feedbackBusyUntil;
             return true;
         }
         if (browserFeedback) {
@@ -3059,7 +3069,7 @@
             window._lmMobileBrowserFeedback = function (kind, type) {
                 // Optional feedback must never interrupt a game packet or team relay callback.
                 try {
-                if (document.hidden || nativeFeedbackHost() || window.LMEvents?.api.getContext() === 'replay') return;
+                if (document.hidden || window.LMEvents?.api.getContext() === 'replay') return;
                 if (kind === 'virus') browserPulse('virus', [30, 30, 30, 30, 30], 400, 3);
                 else if (kind === 'kill') browserPulse('kill', 40, 350, 2);
                 else if (kind === 'tactical') {
@@ -3076,7 +3086,7 @@
         /* Death: the player you control died (LMEvents playerDied, as browserPulse's). The #stats box
          * this watched no longer exists, so a death never vibrated here. */
         if (!browserFeedback && window.LMEvents) window.LMEvents.on('playerDied', function (e) {
-            if (e.context !== 'replay' && (e.active || e.scope === 'all')) vibrate([100, 50, 100]); // double buzz — "ouch"
+            if (e.context !== 'replay' && (e.active || e.scope === 'all')) laptopVibrate([100, 50, 100]); // double buzz — "ouch"
         });
 
         /* New chat message — watch #messages for new children */
@@ -3086,7 +3096,7 @@
             new MutationObserver(function (mutations) {
                 for (var i = 0; i < mutations.length; i++) {
                     if (mutations[i].addedNodes.length > 0) {
-                        vibrate([30, 20, 30]); // light double tap
+                        laptopVibrate([30, 20, 30]); // light double tap
                         break;
                     }
                 }

@@ -688,7 +688,7 @@
                         return;
                     /* Only accepted, non-repeated incoming team lines can be spoken.
                      * The optional voice module owns synthesis and its mobile/privacy gates. */
-                    if (window.LM_IS_MOBILE && !window.lmxNative && _lmChatSource === 'team' &&
+                    if (window.LM_IS_MOBILE && _lmChatSource === 'team' &&
                         (101 === caseof || 102 === caseof) && plId != null && plId != this.playerID &&
                         !defaultmapsettings.disableChat) {
                         var voice = window.LM && window.LM.voice;

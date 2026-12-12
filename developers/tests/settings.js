@@ -4203,7 +4203,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         navigator: { vibrate() { return true; }, share() { return Promise.resolve(); } }
     };
     vm.createContext(ctx);
-    vm.runInContext([mob.symbol('/boot/T'), mob.symbol('/boot/escH'), mob.symbol('/boot/feedbackOptions'), mob.symbol('/boot/prefs'),
+    vm.runInContext([mob.symbol('/boot/T'), mob.symbol('/boot/escH'), mob.symbol('/boot/canVibrate'), mob.symbol('/boot/feedbackOptions'), mob.symbol('/boot/prefs'),
         'for (const [key, , value] of feedbackOptions) prefs[key] = value; prefs.hapticDuration = "normal";',
         mob.symbol('/boot/buildSettingsHtml')].join('\n'), ctx);
     const prefs = vm.runInContext('prefs', ctx);
@@ -4218,6 +4218,23 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         'lm-ed-open', 'lm-left-preset'].concat(vm.runInContext('feedbackOptions.map(function (o) { return "lm-" + o[0]; })', ctx));
     const missing = want.filter((id) => !once(id));
     check('#198 Settings > Mobile / Touch: every phone setting of the old gear panel once (' + want.length + ' controls), under its heading', missing.length === 0 && /^<h5 class="menu-main-color" data-i18n="misc\.mobile\.section">/.test(html), 'missing or twice: ' + missing.join(', '));
+    /* the native apps (#202, owner 2026-12-12: the phone features are the general mobile code's): the Android app's WebView
+     * (its bridges present) shows the same rows; the iOS app's WebKit (no navigator.vibrate) offers the vibration switches
+     * through its haptic bridge, enabled, where a browser without vibration says it is not supported */
+    const win = ctx['window'], nav = ctx['navigator'];
+    win['lmxNative'] = { platform: 'android', haptic() { }, getDeviceState() { return {}; } };
+    win['__lmxAndroid'] = {};
+    const appHtml = vm.runInContext('buildSettingsHtml()', ctx);
+    const vib = nav['vibrate'];
+    delete nav['vibrate'];
+    win['lmxNative'] = { platform: 'ios', haptic() { }, getDeviceState() { return {}; } };
+    delete win['__lmxAndroid'];
+    const iosHtml = vm.runInContext('buildSettingsHtml()', ctx);
+    delete win['lmxNative'];
+    const noVibHtml = vm.runInContext('buildSettingsHtml()', ctx);
+    nav['vibrate'] = vib;
+    const appSame = { android: appHtml === html, ios: iosHtml === html, noVib: /misc\.mobile\.feedback\.unsupported/.test(noVibHtml) && /id="lm-hapticDeath"[^>]* disabled/.test(noVibHtml) };
+    check('#202 Mobile / Touch in the native apps: the Android app shows every row a phone browser shows; the iOS app keeps the vibration switches through its haptic bridge', Object.values(appSame).every(Boolean), J(appSame));
     /* the stored key and the defaults the controls start from, and the slider ranges readPrefs checks */
     const defaults = { jsSensitivity: 300, btnOpacity: 0.65, btnScale: 1.0, hudFade: 0.35, targetMode: false, swipeSplit: false, muteVibration: false, tapHaptic: false, quickCmds: false, mbMode: 'auto', mbSwipe: false, tacticalRadial: false, penAim: false, touchRipple: false, voiceTactical: false, stopOnRelease: false, pingBtn: false, fixedJoystick: false, lbCompact: false, jsResponseCurve: 'linear', zoomBtns: false, freeSpecBtn: false, jsSize: 1, jsOpacity: 1, respawnBtn: false, powerSaver: 'auto' };
     const defOk = Object.keys(defaults).every((k) => prefs[k] === defaults[k]);
@@ -4246,37 +4263,47 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         /settingsOpen/.test(fs.readFileSync(path.join(root, 'developers/types/mobile.d.ts'), 'utf8')),
         /ctlGear/.test(fs.readFileSync(path.join(root, 'developers/i18n/src/misc.json'), 'utf8'))];
     check('#198 the gear button, its floating panel and their references are gone (LMmobile, multibox, editor, director, types, texts)', gearLeft.every((x) => !x), J(gearLeft));
-    /* phone vibration (#202, owner 2026-12-12: "there is no vibration"): the real nativeFeedbackHost, prefs,
-     * browserFeedback, vibrate and the feedback section (browserPulse, its LMEvents hooks, the death fallback) with a
-     * fake navigator.vibrate. A phone whose S Pen or mouse makes any-pointer: fine (not _lmmTouchOnly) vibrates; a
-     * touch laptop does not take the phone path; the native app's death haptic fires (the #stats box it watched is gone) */
+    /* phone vibration (#202, owner 2026-12-12: "there is no vibration"): the real canVibrate, prefs, browserFeedback,
+     * readPrefs, vibrate and the feedback section (browserPulse, its LMEvents hooks, the touch laptop's death fallback)
+     * with a fake navigator.vibrate. A phone whose S Pen or mouse makes any-pointer: fine (not _lmmTouchOnly) vibrates;
+     * a touch laptop does not take the phone path. The native apps (owner 2026-12-12: "we don't want the vibrations and
+     * stuff to be there but on general for mobiles code") take the same path, settings, cooldowns and events: the
+     * Android app's WebView calls navigator.vibrate, the iOS app's WebKit (no navigator.vibrate) its haptic bridge. */
     {
         const vFrom = mobJs.indexOf('let feedbackBusyUntil'), vTo = mobJs.indexOf('/* New chat message');
-        const vibSrc = [mob.symbol('/boot/nativeFeedbackHost'), mob.symbol('/boot/prefs'), mob.symbol('/boot/feedbackOptions'),
+        const vibSrc = [mob.symbol('/boot/canVibrate'), mob.symbol('/boot/prefs'), mob.symbol('/boot/feedbackOptions'),
             mob.symbol('/boot/browserFeedback'),
             'if (browserFeedback) { for (const [key, , value] of feedbackOptions) prefs[key] = value; prefs.hapticDuration = "normal"; }',
-            mob.symbol('/boot/vibrate'), mobJs.slice(vFrom, vTo), 'this.__bf = browserFeedback;'].join('\n');
+            'var PREF_KEY = "lm-mobile-prefs", PREF_DEFAULTS = JSON.parse(JSON.stringify(prefs)), prefsUnread = false;', mob.symbol('/boot/readPrefs'),
+            'readPrefs();', mob.symbol('/boot/vibrate'), mob.symbol('/boot/laptopVibrate'), mobJs.slice(vFrom, vTo), 'this.__bf = browserFeedback; this.__prefs = prefs;'].join('\n');
         const vibRun = (o) => {
             const buzz = [], haptic = [], L = {};
             let now = 1000;
             const mm = (q) => ({ matches: q === '(pointer: coarse)' ? o.coarse : q === '(any-pointer: fine)' ? o.fine : false });
             const win = {
                 matchMedia: mm, addEventListener() { },
+                lmUtil: { lsRead: () => ({ ok: true, value: o.saved ? JSON.stringify(o.saved) : null }) },
                 LMEvents: { on(n, f) { (L[n] || (L[n] = [])).push(f); }, api: { getContext: () => o.context || 'live', isPlaying: () => true } }
             };
+            /* the apps' bridges as MainActivity.java / WebViewController.swift inject them */
             if (o.native)
-                win['lmxNative'] = { haptic(k) { haptic.push(k); } };
+                win['lmxNative'] = { platform: o.native, haptic(k) { haptic.push(k); }, getDeviceState() { return {}; } };
+            if (o.native === 'android')
+                win['__lmxAndroid'] = { nativeHaptic() { } };
+            const nav = { userActivation: { hasBeenActive: o.active !== false } };
+            if (o.native !== 'ios')
+                nav['vibrate'] = function (p) { buzz.push(p); return true; };
             const vctx = {
-                _lmmTouchOnly: o.touchOnly, window: win, matchMedia: mm, JSON, Math, Object, Array, setTimeout() { },
+                _lmmTouchOnly: o.touchOnly, window: win, matchMedia: mm, JSON, Math, Object, Array, setTimeout(f) { f(); },
                 performance: { now: () => now },
                 document: { hidden: false, addEventListener() { }, getElementById() { return null; } },
-                navigator: { vibrate(p) { buzz.push(p); return true; }, userActivation: { hasBeenActive: o.active !== false } },
+                navigator: nav,
                 defaultmapsettings: { mobileVibration: o.setting !== false }
             };
             vm.createContext(vctx);
             vm.runInContext(vibSrc, vctx);
             return {
-                bf: vctx['__bf'] === true, buzz, haptic, hook: win['_lmMobileBrowserFeedback'],
+                bf: vctx['__bf'] === true, prefs: vctx['__prefs'], buzz, haptic, hook: win['_lmMobileBrowserFeedback'],
                 emit: (n, d) => { (L[n] || []).forEach((f) => f(Object.assign({ context: o.context || 'live' }, d))); },
                 at: (t) => { now = t; }
             };
@@ -4304,11 +4331,36 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         lap.emit('playerDied', { active: true });
         lapOff.emit('playerDied', { active: true });
         const lapOk = !lap.bf && J(lap.buzz) === J([[100, 50, 100]]) && lapOff.buzz.length === 0;
-        /* the native app: its own haptic on death, never navigator.vibrate */
-        const nat = vibRun({ touchOnly: true, coarse: true, fine: false, native: true });
-        nat.emit('playerDied', { active: true });
-        const natOk = !nat.bf && J(nat.haptic) === J(['heavy']) && nat.buzz.length === 0;
-        check('#202 phone vibration: a phone vibrates on death, kill and spawn also with an S Pen or mouse (any-pointer: fine); none with Settings > Sounds > Mobile vibration off, before a tap or in a replay; a touch laptop keeps the old path; the native app gets its death haptic', penOk && phoneOk && quiet.every((n) => n === 0) && lapOk && natOk, J({ pen: [pen.bf, pen.buzz], phone: [phone.bf, phone.buzz], quiet, lap: [lap.bf, lap.buzz, lapOff.buzz], nat: [nat.bf, nat.haptic, nat.buzz] }));
+        /* the Android app: the phone path through navigator.vibrate, never its haptic bridge; the death cooldown, a
+         * per-event switch (Kill off), Settings > Sounds > Mobile vibration and the userActivation gate apply as in Chrome */
+        const and = vibRun({ touchOnly: true, coarse: true, fine: false, native: 'android', saved: { hapticKill: false } });
+        and.emit('playerDied', { active: true });
+        and.at(1200);
+        and.emit('playerDied', { active: true });
+        and.at(2000);
+        if (and.hook)
+            and.hook('kill');
+        and.at(3000);
+        if (and.hook)
+            and.hook('virus');
+        const andQuiet = [vibRun({ touchOnly: true, coarse: true, fine: false, native: 'android', setting: false }),
+            vibRun({ touchOnly: true, coarse: true, fine: false, native: 'android', active: false })].map((r) => { r.emit('playerDied', { active: true }); return r.buzz.length + r.haptic.length; });
+        const andOk = and.bf && J(and.buzz) === J([[80, 60, 100], [30, 30, 30, 30, 30]]) && and.haptic.length === 0 && andQuiet.every((n) => n === 0);
+        /* the iOS app (no navigator.vibrate): the same events through lmxNative.haptic (a death: two heavy pulses, a kill: medium) */
+        const ios = vibRun({ touchOnly: true, coarse: true, fine: false, native: 'ios' });
+        ios.emit('playerDied', { active: true });
+        ios.at(2000);
+        if (ios.hook)
+            ios.hook('kill');
+        const iosOff = vibRun({ touchOnly: true, coarse: true, fine: false, native: 'ios', setting: false });
+        iosOff.emit('playerDied', { active: true });
+        const iosOk = ios.bf && J(ios.haptic) === J(['heavy', 'heavy', 'medium']) && iosOff.haptic.length === 0;
+        /* "No vibration" chosen on the old path (the apps until now) keeps the events silent; Split / Feed follow Tap vibration */
+        const muted = vibRun({ touchOnly: true, coarse: true, fine: false, native: 'android', saved: { muteVibration: true, tapHaptic: true } });
+        muted.emit('playerDied', { active: true });
+        const mutedOk = muted.buzz.length === 0 && muted.prefs['hapticDeath'] === false && muted.prefs['hapticSplit'] === true &&
+            vibRun({ touchOnly: true, coarse: true, fine: false, saved: { muteVibration: true, hapticDeath: true } }).prefs['hapticDeath'] === true;
+        check('#202 phone vibration: a phone vibrates on death, kill and spawn also with an S Pen or mouse (any-pointer: fine); none with Settings > Sounds > Mobile vibration off, before a tap or in a replay; a touch laptop keeps the old path; the Android app takes the same path, settings and cooldowns through navigator.vibrate, the iOS app through its haptic bridge; a stored No vibration stays silent', penOk && phoneOk && quiet.every((n) => n === 0) && lapOk && andOk && iosOk && mutedOk, J({ pen: [pen.bf, pen.buzz], phone: [phone.bf, phone.buzz], quiet, lap: [lap.bf, lap.buzz, lapOff.buzz], and: [and.bf, and.buzz, and.haptic, andQuiet], ios: [ios.bf, ios.haptic, iosOff.haptic], muted: [muted.buzz, muted.prefs['hapticDeath'], muted.prefs['hapticSplit']] }));
     }
     /* save (each control saves lm-mobile-prefs; #212: another tab's changes stay, lmBagText), reset (Settings reset link), export / import (LM_EXPORT_KEYS and the
      * import's live reload), the editor (Edit controls, the left-handed preset) */

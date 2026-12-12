@@ -1409,7 +1409,8 @@ pending.push((async () => {
             !u.toasts.some((t) => t.msg.indexOf('joined as guest') >= 0), JSON.stringify({ refreshes: u.fbGetLoginCalls.length, tok: u.m.accessToken, toasts: u.toasts }));
     }
     /* Mobile NetworkInformation is just a hint to the same guarded recovery owners.
-     * Unchanged transport, native shell, desktop, hidden and offline states do not trigger it. */
+     * Unchanged transport, desktop, hidden and offline states do not trigger it; the native apps' WebViews
+     * take it as a browser does (#202, owner 2026-12-12). */
     {
         const source = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'profiler.js'), 'utf8');
         const prefix = source.slice(0, source.indexOf('    /* Protocol inventory')) + '\n})();';
@@ -1441,7 +1442,9 @@ pending.push((async () => {
         c.lmxNative = {};
         connection.type = 'wifi';
         handlers['change']();
+        const native = calls === 6;
         c.lmxNative = undefined;
+        now += 2000;
         c.navigator.onLine = false;
         connection.type = 'cellular';
         handlers['change']();
@@ -1449,9 +1452,9 @@ pending.push((async () => {
         c.LM_IS_MOBILE = false;
         connection.type = 'wifi';
         handlers['change']();
-        const ignored = calls === 3;
+        const ignored = calls === 6;
         handlers['online']();
-        check('mobile handover: changed transport calls existing owners once; unchanged, rapid, hidden, native, offline, desktop hints ignored; normal online still works', unchanged && mobile && limited && ignored && calls === 6, calls);
+        check('mobile handover: changed transport calls existing owners once, also in the native app; unchanged, rapid, hidden, offline, desktop hints ignored; normal online still works', unchanged && mobile && limited && native && ignored && calls === 9, calls);
     }
     /* 6n. The network away and back on agar.io (a Wi-Fi drop, a phone between networks). While the device is
      * offline (navigator.onLine false) a reconnect fails at once: it counted toward the new arena (after 2) and
