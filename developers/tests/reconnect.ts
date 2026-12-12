@@ -10940,6 +10940,24 @@ pending.push((async () => {
                 speaking && offAtOnce && retried && superseded, JSON.stringify({ speaking, offAtOnce, retried, superseded, sends }));
         }
 
+        /* #192 voice hunt: a connection whose ICE candidates cannot be sent (a full or not yet ready Agile socket)
+         * warns once, not once per candidate (each was a 15 s toast of the same text); a rebuilt connection may warn again */
+        {
+            const warned: string[] = [];
+            let signalOk = true;
+            const m = new V.LegendVoiceMesh({
+                getConfig: () => ({ iceServers: [] }), sendMembership: () => true, sendSignal: () => signalOk,
+                isRelayOnly: () => false, isBlockedNick: () => false, onUpdate() {}, onError(e: string) { warned.push(e); }
+            });
+            m.listen(); m.applyRoster(roster(1, [['x1', 'speak']])); await tick();
+            const pc = m.peers.get('x1')!.pc as unknown as { onicecandidate: ((ev: unknown) => void) | null };
+            signalOk = false;
+            for (let i = 0; i < 6; i++) pc.onicecandidate!({ candidate: { candidate: 'candidate:' + i, sdpMid: '0', sdpMLineIndex: 0 } });
+            const once = warned.length === 1;
+            m.leave();
+            check('#192 voice hunt: ICE candidates that cannot be sent warn once per connection, not once per candidate', once, JSON.stringify({ warned }));
+        }
+
         /* VR-N17: a blocked peer that leaves does not keep the mesh blocked; the healthy peer is untouched */
         {
             const m = meshWith(() => true);

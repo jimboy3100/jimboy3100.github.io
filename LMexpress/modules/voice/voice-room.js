@@ -1043,7 +1043,8 @@
                     playbackBlocked: false,
                     playAttempt: 0,
                     negotiationTimer: null,
-                    talk: newSpeakState()
+                    talk: newSpeakState(),
+                    candidateWarned: false
                 };
                 this.syncAudioOutput(p);
             }
@@ -1113,7 +1114,10 @@
                 catch (_) {
                     sent = false;
                 }
-                if (!sent && self.peers.get(info.id) === p) {
+                // One warning per connection: a connection gathers many candidates, and a full or not yet
+                // ready socket refuses them all (each was a 15 s toast of the same text).
+                if (!sent && self.peers.get(info.id) === p && !p.candidateWarned) {
+                    p.candidateWarned = true;
                     self.onErrorFn(tr('lmx.vr.signalFailed'));
                 }
             };
