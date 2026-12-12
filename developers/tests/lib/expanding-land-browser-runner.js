@@ -56,9 +56,9 @@ function record(value) {
         ? value : null;
 }
 function passed(code, value) {
-    const result = record(value), probe = record(result?.probe), offline = record(result?.offline);
-    return code === 0 && probe?.ok === true && Array.isArray(result?.errors) && result.errors.length === 0 &&
-        offline?.on === true && Array.isArray(offline.nonLocalSockets) && offline.nonLocalSockets.length === 0;
+    const result = record(value), probe = record(result?.['probe']), offline = record(result?.['offline']);
+    return code === 0 && probe?.['ok'] === true && Array.isArray(result?.['errors']) && result['errors'].length === 0 &&
+        offline?.['on'] === true && Array.isArray(offline['nonLocalSockets']) && offline['nonLocalSockets'].length === 0;
 }
 const MIME = {
     '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.json': 'application/json',
@@ -131,7 +131,7 @@ async function run(mode, repoArg, exeArg) {
         const env = { ...process.env,
             SMOKE_BLOCK: 'fonts.googleapis.com,fonts.gstatic.com,cdnjs.cloudflare.com,cdn.jsdelivr.net',
             SMOKE_PROBE_LIMIT: String(selected.limit) };
-        delete env.LM_TEST_ONLINE;
+        delete env['LM_TEST_ONLINE'];
         const child = cp.spawn(process.execPath, ['developers/tests/smoke.js', repo, out, '10',
             'http://127.0.0.1:' + webPort + '/play.html'], { cwd: repo, env, stdio: 'inherit' });
         const smoke = supervision.watchChild(child);
@@ -147,7 +147,7 @@ async function run(mode, repoArg, exeArg) {
         const value = JSON.parse(fs.readFileSync(resultFile, 'utf8'));
         const result = record(value);
         if (result)
-            console.log('RESULT', JSON.stringify({ probe: result.probe, errors: result.errors, served: result.served, offline: result.offline }));
+            console.log('RESULT', JSON.stringify({ probe: result['probe'], errors: result['errors'], served: result['served'], offline: result['offline'] }));
         fixture.assertAlive('Fixture server stopped before result acceptance');
         return passed(code, value) ? 0 : 1;
     }

@@ -69,7 +69,7 @@ interface OfflineGuard {
     summary(): string;
 }
 
-const ONLINE = process.env.LM_TEST_ONLINE === '1';
+const ONLINE = process.env['LM_TEST_ONLINE'] === '1';
 /* the hosts a test page may still load from: the local test servers and the libraries / fonts of play.html */
 const ALLOW = ['localhost', '127.0.0.1', 'cdnjs.cloudflare.com', 'cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 const DEAD = 'lm-offline.invalid:9';

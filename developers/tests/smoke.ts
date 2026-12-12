@@ -108,28 +108,28 @@ interface TimedOutState {
 const repo = process.argv[2] ? path.resolve(process.argv[2]) : '';
 const out = process.argv[3] ? path.resolve(process.argv[3]) : '';
 const secs = Number(process.argv[4] || 25);
-const startUrl = process.argv[5] || process.env.SMOKE_URL || 'https://www.legendmod.ml/play.html';
-const extraFlags = String(process.env.SMOKE_CHROME_FLAGS || '').split(/\s+/).filter(Boolean);
+const startUrl = process.argv[5] || process.env['SMOKE_URL'] || 'https://www.legendmod.ml/play.html';
+const extraFlags = String(process.env['SMOKE_CHROME_FLAGS'] || '').split(/\s+/).filter(Boolean);
 const badFlag = extraFlags.find(f => !/^--[a-z0-9][a-z0-9-]*(=\S*)?$/i.test(f));
 if (badFlag) { console.log('SMOKE_CHROME_FLAGS: not a Chrome flag: ' + badFlag); process.exit(1); }
 const mobile = process.argv[6] === 'mobile';
 const swaps: Record<string, string> = {};
-String(process.env.SMOKE_SWAP || '').split(';').forEach(p => { const i = p.indexOf('='); if (i > 0) swaps[p.slice(0, i).trim().replace(/^\//, '')] = p.slice(i + 1).trim(); });
-const blocked = String(process.env.SMOKE_BLOCK || '').split(',').map(h => h.trim().toLowerCase()).filter(h => /^[a-z0-9.-]+$/.test(h));
+String(process.env['SMOKE_SWAP'] || '').split(';').forEach(p => { const i = p.indexOf('='); if (i > 0) swaps[p.slice(0, i).trim().replace(/^\//, '')] = p.slice(i + 1).trim(); });
+const blocked = String(process.env['SMOKE_BLOCK'] || '').split(',').map(h => h.trim().toLowerCase()).filter(h => /^[a-z0-9.-]+$/.test(h));
 if (!repo || !out) { console.log('usage: node smoke.js <repoDir> <outDir> [seconds] [url] [mobile]'); process.exit(1); }
 const WsCtor = (globalThis as unknown as { WebSocket?: MinimalWebSocketCtor }).WebSocket;
 if (typeof fetch !== 'function' || typeof WsCtor !== 'function') { console.log('Node 22+ is required (global fetch and WebSocket)'); process.exit(1); }
 function findChrome(): string | undefined {
-  if (process.env.CHROME_PATH) return process.env.CHROME_PATH;
+  if (process.env['CHROME_PATH']) return process.env['CHROME_PATH'];
   const cands: string[] = [];
   if (process.platform === 'win32') {
-    for (const base of [process.env['ProgramFiles'], process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA, 'C:/Program Files', 'C:/Program Files (x86)']) {
+    for (const base of [process.env['ProgramFiles'], process.env['ProgramFiles(x86)'], process.env['LOCALAPPDATA'], 'C:/Program Files', 'C:/Program Files (x86)']) {
       if (base) cands.push(path.join(base, 'Google/Chrome/Application/chrome.exe'), path.join(base, 'Chromium/Application/chrome.exe'));
     }
   } else if (process.platform === 'darwin') {
     cands.push('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium');
   } else {
-    const dirs = (process.env.PATH || '').split(path.delimiter).concat(['/usr/bin', '/usr/local/bin', '/snap/bin']);
+    const dirs = (process.env['PATH'] || '').split(path.delimiter).concat(['/usr/bin', '/usr/local/bin', '/snap/bin']);
     for (const n of ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser']) for (const d of dirs) if (d) cands.push(path.join(d, n));
   }
   return cands.find(f => { try { return fs.statSync(f).isFile(); } catch (_e) { return false; } });
@@ -151,7 +151,7 @@ const types: Record<string, string> = { '.js': 'application/javascript', '.css':
 const proc = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + profile,
   '--no-first-run', '--no-default-browser-check', '--window-size=1600,900', '--autoplay-policy=no-user-gesture-required',
   /* the browser language: English unless SMOKE_LANG says otherwise (the mod follows it when no language is chosen) */
-  '--lang=' + (process.env.SMOKE_LANG || 'en-US'),
+  '--lang=' + (process.env['SMOKE_LANG'] || 'en-US'),
   ...(process.platform === 'linux' ? ['--no-sandbox', '--disable-dev-shm-usage', '--enable-unsafe-swiftshader'] : []),
   ...guard.args, ...extraFlags, 'about:blank'], { stdio: 'ignore' });
 proc.on('error', e => { console.log('chrome failed to start:', e.message); finish(2); });
@@ -164,7 +164,7 @@ function finish(code: number): never {
   if (finishing) return process.exit(code);
   finishing = true;
   try { if (ws) ws.close(); } catch (_e) { }
-  testChrome.cleanupProfile(profile, { pid: procExit === null ? proc.pid : 0, keep: process.env.SMOKE_KEEP_PROFILE === '1' });
+  testChrome.cleanupProfile(profile, { pid: procExit === null ? proc.pid : 0, keep: process.env['SMOKE_KEEP_PROFILE'] === '1' });
   process.exit(code);
 }
 /* Ctrl+C, or the console closed */
@@ -241,7 +241,7 @@ function probeMark(name: string): void {
         served++;
         if (!swap) servedPaths.add(rel);
         let buf = fs.readFileSync(file);
-        if (process.env.JQMIGRATE && rel.endsWith('lib/jquery-3.8.0.min.js')) buf = Buffer.concat([buf, Buffer.from('\n'), fs.readFileSync(process.env.JQMIGRATE)]);
+        if (process.env['JQMIGRATE'] && rel.endsWith('lib/jquery-3.8.0.min.js')) buf = Buffer.concat([buf, Buffer.from('\n'), fs.readFileSync(process.env['JQMIGRATE'])]);
         const body = buf.toString('base64');
         const ct = types[path.extname(file).toLowerCase()] || 'application/octet-stream';
         send('Fetch.fulfillRequest', { requestId: params.requestId, responseCode: 200,
@@ -307,12 +307,12 @@ function probeMark(name: string): void {
   await new Promise<void>(r => { sock.onopen = r; });
   await send('Runtime.enable'); await send('Log.enable'); await send('Page.enable');
   await send('Runtime.addBinding', { name: '__lmInput' });
-  await send('Emulation.setUserAgentOverride', { userAgent: ver['User-Agent'] || '', acceptLanguage: process.env.SMOKE_LANG || 'en-US' });
-  await send('Emulation.setLocaleOverride', { locale: process.env.SMOKE_LANG || 'en-US' });
+  await send('Emulation.setUserAgentOverride', { userAgent: ver['User-Agent'] || '', acceptLanguage: process.env['SMOKE_LANG'] || 'en-US' });
+  await send('Emulation.setLocaleOverride', { locale: process.env['SMOKE_LANG'] || 'en-US' });
   /* SMOKE_STORAGE='{"key":"value"}': localStorage set before the page's scripts run (only where it is empty) */
-  if (process.env.SMOKE_STORAGE) await send('Page.addScriptToEvaluateOnNewDocument', { source: 'try { var o = ' + process.env.SMOKE_STORAGE + '; for (var k in o) if (localStorage.getItem(k) == null) localStorage.setItem(k, o[k]); } catch (e) { }' });
+  if (process.env['SMOKE_STORAGE']) await send('Page.addScriptToEvaluateOnNewDocument', { source: 'try { var o = ' + process.env['SMOKE_STORAGE'] + '; for (var k in o) if (localStorage.getItem(k) == null) localStorage.setItem(k, o[k]); } catch (e) { }' });
   /* like --no-first-run: the one-time language window stays away unless SMOKE_FIRSTRUN asks for it */
-  if (!process.env.SMOKE_FIRSTRUN) await send('Page.addScriptToEvaluateOnNewDocument', { source: "try { if (!localStorage.getItem('lmLangAsked')) localStorage.setItem('lmLangAsked', '1'); } catch (e) { }" });
+  if (!process.env['SMOKE_FIRSTRUN']) await send('Page.addScriptToEvaluateOnNewDocument', { source: "try { if (!localStorage.getItem('lmLangAsked')) localStorage.setItem('lmLangAsked', '1'); } catch (e) { }" });
   /* no Player Monitor entry for this test browser (lib/nopresence.js) */
   await send('Page.addScriptToEvaluateOnNewDocument', { source: (require('./lib/nopresence') as typeof NopresenceMod).source });
   await guard.install(send, { sessions: true });
@@ -323,8 +323,8 @@ function probeMark(name: string): void {
   await send('Fetch.enable', { patterns: [{ urlPattern: '*://jimboy3100.github.io/*' }, { urlPattern: '*://www.legendmod.ml/*' }, { urlPattern: '*://legendmod.ml/*' }]
     .concat(blocked.map(h => ({ urlPattern: '*://' + h + '/*' }))) });
   if (mobile) {
-    const vp = /^(\d{3,4})x(\d{3,4})$/.exec(process.env.SMOKE_VIEWPORT || '');
-    await send('Emulation.setDeviceMetricsOverride', { width: vp ? +vp[1] : 915, height: vp ? +vp[2] : 412, deviceScaleFactor: Number(process.env.SMOKE_DPR) > 0 ? Number(process.env.SMOKE_DPR) : 2.6, mobile: true });
+    const vp = /^(\d{3,4})x(\d{3,4})$/.exec(process.env['SMOKE_VIEWPORT'] || '');
+    await send('Emulation.setDeviceMetricsOverride', { width: vp ? +vp[1] : 915, height: vp ? +vp[2] : 412, deviceScaleFactor: Number(process.env['SMOKE_DPR']) > 0 ? Number(process.env['SMOKE_DPR']) : 2.6, mobile: true });
     await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
     await send('Emulation.setEmulatedMedia', { features: [{ name: 'pointer', value: 'coarse' }, { name: 'any-pointer', value: 'coarse' }, { name: 'hover', value: 'none' }, { name: 'any-hover', value: 'none' }] });
   }
@@ -341,7 +341,7 @@ function probeMark(name: string): void {
     probeStart = Date.now();
     /* SMOKE_PROBE_LIMIT (seconds, 0 = none): the probes stop there; the results so far
      * (window.__lmProbeRes, run.js) are kept and the probe that was running is named */
-    const lim = Number(process.env.SMOKE_PROBE_LIMIT) || 0;
+    const lim = Number(process.env['SMOKE_PROBE_LIMIT']) || 0;
     const ev = send('Runtime.evaluate', { expression: fs.readFileSync(probeFile, 'utf8'), awaitPromise: true, returnByValue: true });
     const r = await (lim > 0 ? Promise.race([ev, sleep(lim * 1000).then(() => 'timeout' as const)]) : ev);
     if (r === 'timeout') {

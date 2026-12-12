@@ -625,11 +625,11 @@ function liquidChecks(J: LoadedJelly, check: (n: string, c: boolean) => void): v
     check('liquid: clearly, the widest contour over 10 % out of round (' + ((a.spread - 1) * 100).toFixed(1) + ' %)', a.spread > 1.1);
     const b = run(90);
     check('liquid: two runs give identical contours', a.snap.length === b.snap.length && a.snap.every((v, i) => v === b.snap[i]));
-    win._lmReplayPaused = true;
+    win['_lmReplayPaused'] = true;
     const before = snapshot();
     for (let f = 0; f < 5; f++) frame();
     const after = snapshot();
-    win._lmReplayPaused = false;
+    win['_lmReplayPaused'] = false;
     check('liquid: a paused replay freezes the contours', before.length === after.length && before.every((v, i) => v === after[i]));
     for (let f = 0; f < 300; f++) frame();
     const live = LM._lmLqRt ? LM._lmLqRt.live : [];
@@ -664,9 +664,9 @@ function liquidChecks(J: LoadedJelly, check: (n: string, c: boolean) => void): v
     const s = asleep.find((x) => !!x.cell && !x.cell.isVirus);
     const food = J.LM.cells.find((c) => c.isFood);
     /* a replay seek re-handles old packets (_lmReplayQuiet): their eats give nothing */
-    win._lmReplayQuiet = 1;
+    win['_lmReplayQuiet'] = 1;
     if (s && s.cell && food) LM.liquidEat(s.cell, food, s.cell.x + s.cell.size, s.cell.y, 12, false);
-    win._lmReplayQuiet = 0;
+    win['_lmReplayQuiet'] = 0;
     check('liquid: an eat during a replay seek gives no impulse', !!s && s.impulseCount === 0 && !s.awake);
     if (s && s.cell && food) LM.liquidEat(s.cell, food, s.cell.x + s.cell.size, s.cell.y, 12, false);
     check('liquid: an eat gives the eater an impulse', !!s && s.impulseCount === 1 && s.awake);
@@ -684,7 +684,7 @@ function liquidChecks(J: LoadedJelly, check: (n: string, c: boolean) => void): v
         const dev = (): number => { if (!c) return 0; let lo = Infinity, hi = 0; for (const p of c.points as Array<JellyPoint & { rl: number }>) { lo = Math.min(lo, p.rl); hi = Math.max(hi, p.rl); } return hi / lo - 1; };
         let quiet = -1, small = -1, peak = 0, after = -1, still = false, quietFeed = -1, feed = -1, feedAmp = 0;
         if (rs && c) {
-            win._lmReplayQuiet = 1; LM.liquidSplit(c, 1, 0); win._lmReplayQuiet = 0;
+            win['_lmReplayQuiet'] = 1; LM.liquidSplit(c, 1, 0); win['_lmReplayQuiet'] = 0;
             quiet = rs.impulseCount;
             const sc = d.scale; d.scale = (K.reactMinDiameter - 1) / (2 * c.size); LM.liquidSplit(c, 1, 0); d.scale = sc;
             small = rs.impulseCount;
@@ -703,7 +703,7 @@ function liquidChecks(J: LoadedJelly, check: (n: string, c: boolean) => void): v
             LM.liquidFeedSeen(ej); LM.liquidFeeds([c]);
             const refusedFeed = rs.impulseCount;
             c.startSize = Math.sqrt(c.size * c.size + ej.targetSize * ej.targetSize);
-            win._lmReplayQuiet = 1; LM.liquidFeedSeen(ej); LM.liquidFeeds([c]); win._lmReplayQuiet = 0;
+            win['_lmReplayQuiet'] = 1; LM.liquidFeedSeen(ej); LM.liquidFeeds([c]); win['_lmReplayQuiet'] = 0;
             quietFeed = rs.impulseCount;
             LM.liquidFeedSeen(ej); LM.liquidFeeds([c]);
             feed = rs.impulseCount; feedAmp = feed === 1 ? rs.impulses[0].strength : -1;
@@ -746,9 +746,9 @@ function liquidChecks(J: LoadedJelly, check: (n: string, c: boolean) => void): v
     if (anyCell) { LM.liquidSplit(anyCell, 1, 0); LM.liquidFeedSeen(anyCell); LM.liquidFeeds([anyCell]); }
     check('liquid: no split or feed reaction while Liquid does not run', !!anyCell && !LM._lmLqRt && !anyCell._lmLq);
     /* the system asks for reduced motion: round contours, no slot */
-    win.matchMedia = (): { matches: boolean } => ({ matches: true });
+    win['matchMedia'] = (): { matches: boolean } => ({ matches: true });
     const calm = run(30);
-    win.matchMedia = undefined;
+    win['matchMedia'] = undefined;
     check('liquid: reduced motion draws every contour round without slots', calm.deformed === 0 &&
         !!LM._lmLqRt && LM._lmLqRt.live.length === 0 && out.length > 100);
     LM.clearLiquid(LM.cells);
@@ -1133,8 +1133,8 @@ function liquidChecks(J: LoadedJelly, check: (n: string, c: boolean) => void): v
         potion.isPotion = true;
         const vn = mk(-1200, 900, 100), vm = mk(1200, 900, 100);
         vn.isVirus = vm.isVirus = true;
-        const ds = J.defaultSettings, keepV = ds.virusColor, keepM = ds.mVirusColor;
-        ds.virusColor = '#33ff33'; ds.mVirusColor = '#ff3333';
+        const ds = J.defaultSettings, keepV = ds['virusColor'], keepM = ds['mVirusColor'];
+        ds['virusColor'] = '#33ff33'; ds['mVirusColor'] = '#ff3333';
         vn.virusColor = '#33ff33'; vm.virusColor = '#ff3333';
         LM.cells = [one, oneL, two, twoL, twoR, all, allL, allR, allT, allB, potion, vn, vm];
         t = 1000;
@@ -1166,7 +1166,7 @@ function liquidChecks(J: LoadedJelly, check: (n: string, c: boolean) => void): v
                 pn = sn.qx; pm = sm.qx;
             }
         }
-        ds.virusColor = keepV; ds.mVirusColor = keepM;
+        ds['virusColor'] = keepV; ds['mVirusColor'] = keepM;
         check('liquid modes: a mother virus (the renderer\'s class) rings slower than a normal one (turns back at step ' + turnM + ' vs ' + turnN + ')',
             turnN > 0 && turnM > turnN);
     }
@@ -1183,12 +1183,12 @@ function liquidChecks(J: LoadedJelly, check: (n: string, c: boolean) => void): v
         const a = held[0], b = held[1];
         let feedOut = false, genOut = false, back = false;
         if (a && b) {
-            a.spectator = 3; win._tNoFeed = 3;
-            b._lmGen = 77; win._tOldGen = 77;
+            a.spectator = 3; win['_tNoFeed'] = 3;
+            b._lmGen = 77; win['_tOldGen'] = 77;
             frame();
             feedOut = !a._lmLq && out.indexOf(a) >= 0;
             genOut = !b._lmLq && out.indexOf(b) >= 0;
-            win._tNoFeed = undefined; win._tOldGen = undefined;
+            win['_tNoFeed'] = undefined; win['_tOldGen'] = undefined;
             frame();
             back = !!a._lmLq && !!b._lmLq;
             delete a.spectator; delete b._lmGen;
@@ -1225,7 +1225,7 @@ function liquidChecks(J: LoadedJelly, check: (n: string, c: boolean) => void): v
      * no slot) */
     function replayChecks(): void {
         const rp: { ms: number | null } = { ms: 5000 };
-        win._tReplay = rp;
+        win['_tReplay'] = rp;
         const cells = makeScene(J, 400, 100, 777);
         t = 1000;
         for (let f = 0; f < 90; f++) {
@@ -1270,12 +1270,12 @@ function liquidChecks(J: LoadedJelly, check: (n: string, c: boolean) => void): v
         frame();
         const unknown = !!LM._lmLqRt && LM._lmLqRt.live.length === 0 && round();
         rp.ms = 20000;
-        win._lmReplayQuiet = 1;
+        win['_lmReplayQuiet'] = 1;
         frame();
-        win._lmReplayQuiet = 0;
+        win['_lmReplayQuiet'] = 0;
         const quiet = !!LM._lmLqRt && LM._lmLqRt.live.length === 0 && round();
         check('liquid: a replay without a recorded time or during a seek is neutral (round, no slot)', unknown && quiet);
-        win._tReplay = undefined;
+        win['_tReplay'] = undefined;
     }
 
     /* #126 A28 §7: a world reset of the main connection beside living units (a ClearAll, Expanding
@@ -1525,7 +1525,7 @@ function liquidChecks(J: LoadedJelly, check: (n: string, c: boolean) => void): v
         const pr: { ms: number | null } = { ms: 0 };
         const L = LM as JellyLm & { socket?: { _lmPractice: boolean } | null };
         L.socket = { _lmPractice: true };
-        win.LMPractice = { liquidClockMs: (lm: unknown): number | null => (lm === LM ? pr.ms : null) };
+        win['LMPractice'] = { liquidClockMs: (lm: unknown): number | null => (lm === LM ? pr.ms : null) };
         const cells = makeScene(J, 400, 100, 778);
         t = 1000;
         for (let f = 0; f < 90; f++) {
@@ -1566,7 +1566,7 @@ function liquidChecks(J: LoadedJelly, check: (n: string, c: boolean) => void): v
         check('liquid: Practice deforms on its simulation ticks (' + deformed + ' bodies), a paused run freezes, a restart starts at rest, no run is neutral',
             deformed > 10 && before.length === after.length && before.every((v, i) => v === after[i]) && rest && neutral);
         L.socket = null;
-        win.LMPractice = undefined;
+        win['LMPractice'] = undefined;
     }
 }
 

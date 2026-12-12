@@ -888,16 +888,16 @@ function noSelectedCases(): boolean {
 }
 
 function findChrome(): string | undefined {
-    if (process.env.CHROME_PATH) return process.env.CHROME_PATH;
+    if (process.env['CHROME_PATH']) return process.env['CHROME_PATH'];
     const cands: string[] = [];
     if (process.platform === 'win32') {
-        for (const base of [process.env['ProgramFiles'], process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA, 'C:/Program Files', 'C:/Program Files (x86)']) {
+        for (const base of [process.env['ProgramFiles'], process.env['ProgramFiles(x86)'], process.env['LOCALAPPDATA'], 'C:/Program Files', 'C:/Program Files (x86)']) {
             if (base) cands.push(path.join(base, 'Google/Chrome/Application/chrome.exe'), path.join(base, 'Chromium/Application/chrome.exe'));
         }
     } else if (process.platform === 'darwin') {
         cands.push('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium');
     } else {
-        const dirs = (process.env.PATH || '').split(path.delimiter).concat(['/usr/bin', '/usr/local/bin', '/snap/bin']);
+        const dirs = (process.env['PATH'] || '').split(path.delimiter).concat(['/usr/bin', '/usr/local/bin', '/snap/bin']);
         for (const n of ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser']) for (const d of dirs) if (d) cands.push(path.join(d, n));
     }
     return cands.find((f) => { try { return fs.statSync(f).isFile(); } catch (_e) { return false; } });
@@ -1288,7 +1288,7 @@ async function cellGoldens(evaluate: (expr: string) => Promise<GoldenFrameRes>, 
             if (wrong.length) console.log('     ' + wrong.slice(0, 6).join('\n     '));
             const listed = wrong.length === 0;
             check(nm + ': every body of the scene\'s list in its colour at its place and size (' + sc.bodies.length + ' bodies, ' + wrong.length + ' points wrong)', listed);
-            const colorsOK = r.colors.join() === sc.cells.map((c) => c.color).join();
+            const colorsOK = r.colors.join() === sc.cells.map((c) => c['color']).join();
             check(nm + ': no cell\'s colour changed by the renderer', colorsOK);
             /* (the FFA run of the Teams scene has no golden: its body colours above are its check) */
             if (sc.cfg.mode !== ':ffa') {
@@ -1398,7 +1398,7 @@ function pageLib() {
             getCustomSkin: function (nick: string) { return this.customSkinsMap[nick] || null; },
             /* stand-in for the shared lookup (application.customSkinKey): the name map only */
             customSkinKey: function (nick: string) { return (nick && this.customSkinsMap[nick]) || null; },
-            setVirusColor: function () { return ds.virusColor; }, setVirusStrokeColor: function () { return ds.virusStrokeColor; },
+            setVirusColor: function () { return ds['virusColor']; }, setVirusStrokeColor: function () { return ds['virusStrokeColor']; },
             playSound: function () { } };
         var win: GlWindow = { navigator: { deviceMemory: 8 }, devicePixelRatio: 1, __glbSkinned: window.__glbSkinned, __glbSpecialFactory: window.__glbSpecialFactory };
         win.legendmod = Lm;
@@ -1881,14 +1881,14 @@ function pageLib() {
             for (var k = 1; k < cell.points.length; k++) x.lineTo(cell.points[k].x, cell.points[k].y);
         } else x.arc(cell.x, cell.y, r, 0, 2 * Math.PI, false);
         x.closePath();
-        x.globalAlpha = fade * (dm.transparentViruses && (ds.virusAlpha as number) < 0.99 ? (ds.virusAlpha as number) : 1);
-        x.fillStyle = ds.virusColor;
+        x.globalAlpha = fade * (dm['transparentViruses'] && (ds['virusAlpha'] as number) < 0.99 ? (ds['virusAlpha'] as number) : 1);
+        x.fillStyle = ds['virusColor'];
         x.fill();
         R.__dl!.draw(x, cell, r, !!cfg.jelly);
         var ref = x.getImageData(0, 0, W, H).data;
         /* the plain body colour (premultiplied), to tell that the picture is there */
         var b = document.createElement('canvas').getContext('2d');
-        b.fillStyle = ds.virusColor; b.fillRect(0, 0, 1, 1);
+        b.fillStyle = ds['virusColor']; b.fillRect(0, 0, 1, 1);
         var bc = b.getImageData(0, 0, 1, 1).data, ba = Math.round(x.globalAlpha * 255);
         var res: { n: number; over8: number; max: number; sum: number; pictured: number; glPictured: number; mean: number; pngRef?: string } =
             { n: 0, over8: 0, max: 0, sum: 0, pictured: 0, glPictured: 0, mean: 0 };
@@ -1970,12 +1970,12 @@ function pageLib() {
                     if (!t) { why = 'the removed Dying Light virus rejected by _lmPixiRemovedCtx (O3)'; ok = false; }
                     else {
                         t.save();
-                        t.globalAlpha = fade * (env.defaultmapsettings.transparentViruses && (env.defaultSettings.virusAlpha as number) < 0.99 ? (env.defaultSettings.virusAlpha as number) : 1);
+                        t.globalAlpha = fade * (env.defaultmapsettings['transparentViruses'] && (env.defaultSettings['virusAlpha'] as number) < 0.99 ? (env.defaultSettings['virusAlpha'] as number) : 1);
                         t.beginPath();
                         if (cfg.jelly && c.points) { t.moveTo(c.points[0].x, c.points[0].y); for (var q = 1; q < c.points.length; q++) t.lineTo(c.points[q].x, c.points[q].y); }
                         else t.arc(c.x, c.y, DL_R, 0, 2 * Math.PI, false);
                         t.closePath();
-                        t.fillStyle = env.defaultSettings.virusColor as string;
+                        t.fillStyle = env.defaultSettings['virusColor'] as string;
                         ok = !!t._lmRemovedVirusFill!(c);
                         R.__dl!.draw(t, c, DL_R, !!cfg.jelly);
                         t.restore();
@@ -2222,7 +2222,7 @@ function pageLib() {
         ix.fillStyle = g; ix.fillRect(45, 0, 45, 50);
         ix.clearRect(60, 15, 12, 12);
         R.indicator = ind;
-        env.defaultSettings.indicators = 'normal';
+        env.defaultSettings['indicators'] = 'normal';
         env.window.teammatenicks = ['mate'];
         env.window._lmTeammateNickSet = new Set(['mate']);
         /* the bubble raster and the cell side of drawChat (lmChatBubble draws it at 0.5 alpha) */
@@ -2253,7 +2253,7 @@ function pageLib() {
             mate.setMass = function () { return true; };
             mate.drawMerge = function (ctx: GlCanvas2D) { ctx.drawImage(mg, MB[0], MB[1], MB[2], MB[3]); };
         }
-        if (cfg.textAlpha != null) env.defaultSettings.textAlpha = cfg.textAlpha;
+        if (cfg.textAlpha != null) env.defaultSettings['textAlpha'] = cfg.textAlpha;
         function shot(marks: boolean) {
             R._glSkinFrame = (R._glSkinFrame || 0) + 1;
             mate._lmMkOk = marks ? R._glSkinFrame : 0;
@@ -2278,7 +2278,7 @@ function pageLib() {
         x.putImageData(im, 0, 0);
         var sc = cfg.scale * dpr;
         x.setTransform(sc, 0, 0, sc, W / 2 - R.camX * sc, H / 2 - R.camY * sc);
-        var ta = env.defaultSettings.textAlpha != null ? (env.defaultSettings.textAlpha as number) : 1;
+        var ta = env.defaultSettings['textAlpha'] != null ? (env.defaultSettings['textAlpha'] as number) : 1;
         x.drawImage(ind, mate.x - 45, mate.y - mate.size - 90);
         /* the timer after the (hidden) labels, with the label alpha, before the bubble */
         x.globalAlpha = ta;
@@ -2405,7 +2405,7 @@ function pageLib() {
         }
         var scene = [disc(1, 40, -150, 45, 'under'), disc(2, 0, 0, 151, 'mate', 1), disc(3, -200, -230, 150, 'big')];
         var map: Record<string, unknown> = { noNames: true, showMass: false, FBTracking: true };
-        if (cfg.skinAlpha) { map.transparentSkins = true; map.myTransparentSkin = true; }
+        if (cfg.skinAlpha) { map['transparentSkins'] = true; map['myTransparentSkin'] = true; }
         var o = await pxSetup(src, defaults, { scale: cfg.scale, dpr: cfg.dpr, jelly: cfg.jelly, map: map, settings: cfg.skinAlpha ? { skinsAlpha: cfg.skinAlpha } : {} }, scene);
         var R = o.R, env = o.env, dpr = cfg.dpr || 1;
         R.canvasWidth = W / dpr; R.canvasHeight = H / dpr;
@@ -2524,7 +2524,7 @@ function pageLib() {
             disc(3, -40, 190, 130, '#cc33ff', 'sk1n'), disc(4, -200, 40, 260, '#33ff66', '')];
         var map = { noNames: !cfg.labels, showMass: false, cellContours: !cfg.fill };
         var settings: Record<string, unknown> = {};
-        if (cfg.alpha) { map['noNames'] = !cfg.labels; (map as Record<string, unknown>).transparentCells = true; settings.cellsAlpha = cfg.alpha; }
+        if (cfg.alpha) { map['noNames'] = !cfg.labels; (map as Record<string, unknown>)['transparentCells'] = true; settings['cellsAlpha'] = cfg.alpha; }
         var o = await pxSetup(src, defaults, { scale: cfg.scale, dpr: cfg.dpr, jelly: cfg.jelly, map: map, settings: settings }, scene);
         var R = o.R, env = o.env, dpr = cfg.dpr || 1;
         R.canvasWidth = W / dpr; R.canvasHeight = H / dpr;
@@ -2536,7 +2536,7 @@ function pageLib() {
         var sc = cfg.scale * dpr, cells = env.LM.cells, skins = window.__glbSkinned;
         if (cfg.labels) {
             /* the same frame without the nick: pixels inside the earlier cell must differ */
-            env.defaultmapsettings.noNames = true;
+            env.defaultmapsettings['noNames'] = true;
             frame(o); frame(o);
             var p0 = gpuPixels(o), c1 = cells[0];
             for (var ly = 0; ly < H; ly++) for (var lx = 0; lx < W; lx++) {
@@ -2742,10 +2742,10 @@ function pageLib() {
             }
             c.setDrawing();
             c.setDrawingScale();
-            var ta = cfg.massPixelCheck && env.defaultSettings.textAlpha != null ? (env.defaultSettings.textAlpha as number) : 1;
+            var ta = cfg.massPixelCheck && env.defaultSettings['textAlpha'] != null ? (env.defaultSettings['textAlpha'] as number) : 1;
             x.globalAlpha = ta;
-            if (!env.defaultmapsettings.noNames && c.setNick(c.targetNick)) c.drawNick(x);
-            if (env.defaultmapsettings.showMass && c.setMass(c.size)) c.drawMass(x);
+            if (!env.defaultmapsettings['noNames'] && c.setNick(c.targetNick)) c.drawNick(x);
+            if (env.defaultmapsettings['showMass'] && c.setMass(c.size)) c.drawMass(x);
             x.globalAlpha = 1;
             x.setTransform(1, 0, 0, 1, 0, 0);
             var p = x.getImageData(0, 0, W, H).data;
@@ -3082,7 +3082,7 @@ function pageLib() {
                         g.closePath();
                     };
                     var spikePath = function (g: GlCanvas2D, c: GlPageCell): void {
-                        var zr = c.size - 2, sp = vds.virusSpikesSize as number, n = Math.max(3, ~~(zr * (vds.virusSpikesRatio as number)) || 0);
+                        var zr = c.size - 2, sp = vds['virusSpikesSize'] as number, n = Math.max(3, ~~(zr * (vds['virusSpikesRatio'] as number)) || 0);
                         var G = Math.PI * 2 / n, rx = zr - sp, th = rx + sp, end = Math.PI * 2 + G;
                         for (var si2 = 0, sj = G / 2; si2 <= end; sj = (si2 = si2 + G) + G / 2) {
                             g.lineTo(~~(c.x + rx * Math.sin(si2)), ~~(c.y + rx * Math.cos(si2)));
@@ -3095,16 +3095,16 @@ function pageLib() {
                     vx.setTransform(vs, 0, 0, vs, W / 2 - R.camX * vs, H / 2 - R.camY * vs);
                     env.LM.cells.forEach(function (c) {
                         vx.save();
-                        if (vdm.showCellShadows) {
-                            vx.shadowColor = vds.cellShadowColor as string; vx.shadowBlur = vds.cellShadowBlur as number;
-                            vx.shadowOffsetX = vds.cellShadowOffsetX as number; vx.shadowOffsetY = vds.cellShadowOffsetY as number;
+                        if (vdm['showCellShadows']) {
+                            vx.shadowColor = vds['cellShadowColor'] as string; vx.shadowBlur = vds['cellShadowBlur'] as number;
+                            vx.shadowOffsetX = vds['cellShadowOffsetX'] as number; vx.shadowOffsetY = vds['cellShadowOffsetY'] as number;
                         }
                         vx.lineJoin = 'miter';
                         vx.beginPath(); bodyPath(vx, c);
-                        vx.fillStyle = vds.virusColor as string; vx.fill();
-                        vx.lineWidth = vds.virusStrokeSize as number; vx.strokeStyle = vds.virusStrokeColor as string;
-                        if (vdm.virusGlow) { vx.shadowBlur = vds.virusGlowSize as number; vx.shadowColor = vds.virusGlowColor as string; }
-                        if (vdm.virusSpikes) { vx.beginPath(); spikePath(vx, c); }
+                        vx.fillStyle = vds['virusColor'] as string; vx.fill();
+                        vx.lineWidth = vds['virusStrokeSize'] as number; vx.strokeStyle = vds['virusStrokeColor'] as string;
+                        if (vdm['virusGlow']) { vx.shadowBlur = vds['virusGlowSize'] as number; vx.shadowColor = vds['virusGlowColor'] as string; }
+                        if (vdm['virusSpikes']) { vx.beginPath(); spikePath(vx, c); }
                         vx.stroke();
                         vx.restore();
                     });
@@ -3121,10 +3121,10 @@ function pageLib() {
                     var vmx = vm.getContext('2d');
                     vmx.setTransform(vs, 0, 0, vs, W / 2 - R.camX * vs, H / 2 - R.camY * vs);
                     vmx.lineJoin = 'miter';
-                    vmx.lineWidth = (vds.virusStrokeSize as number) + 6 / vs;
+                    vmx.lineWidth = (vds['virusStrokeSize'] as number) + 6 / vs;
                     env.LM.cells.forEach(function (c) {
                         vmx.beginPath(); bodyPath(vmx, c); vmx.fill(); vmx.stroke();
-                        if (vdm.virusSpikes) { vmx.beginPath(); spikePath(vmx, c); vmx.stroke(); }
+                        if (vdm['virusSpikes']) { vmx.beginPath(); spikePath(vmx, c); vmx.stroke(); }
                     });
                     var vmd = vmx.getImageData(0, 0, W, H).data;
                     mask = new Uint8Array(W * H);
@@ -3135,7 +3135,7 @@ function pageLib() {
                      * (cell contours: Cell.draw's stroke of lineWidth 20 instead of the fill, and its shadow) */
                     var c2 = document.createElement('canvas');
                     c2.width = W; c2.height = H;
-                    var x = c2.getContext('2d'), ds = env.defaultSettings, s = cfg.scale, cont = !!env.defaultmapsettings.cellContours;
+                    var x = c2.getContext('2d'), ds = env.defaultSettings, s = cfg.scale, cont = !!env.defaultmapsettings['cellContours'];
                     var jellyPath = function (g: GlCanvas2D, c: GlPageCell): boolean {
                         var k = c._lmJellyI!, jv = R.glJellyVertexData, st = R.glJellyStride;
                         if (!cfg.jelly || !(k >= 0) || !c._webglRendered) return false;
@@ -3147,10 +3147,10 @@ function pageLib() {
                     x.setTransform(s, 0, 0, s, W / 2 - R.camX * s, H / 2 - R.camY * s);
                     env.LM.cells.forEach(function (c) {
                         x.save();
-                        x.shadowColor = ds.cellShadowColor as string;
-                        x.shadowBlur = ds.cellShadowBlur as number;
-                        x.shadowOffsetX = ds.cellShadowOffsetX as number;
-                        x.shadowOffsetY = ds.cellShadowOffsetY as number;
+                        x.shadowColor = ds['cellShadowColor'] as string;
+                        x.shadowBlur = ds['cellShadowBlur'] as number;
+                        x.shadowOffsetX = ds['cellShadowOffsetX'] as number;
+                        x.shadowOffsetY = ds['cellShadowOffsetY'] as number;
                         x.fillStyle = c.color;
                         x.beginPath();
                         /* jelly: the perimeter the jelly batch drew (_lmJellyPack; its outline itself is compared
@@ -3831,8 +3831,8 @@ function pageLib() {
                     R._lmPixiFrameStart();
                     R.scale = fm ? 0.13 : 0.35; R.camX = 0; R.camY = 0;
                     env.LM.cells = cells;
-                    env.defaultmapsettings.transparentCells = !!ord;
-                    env.defaultSettings.cellsAlpha = ord ? 0.6 : 1;
+                    env.defaultmapsettings['transparentCells'] = !!ord;
+                    env.defaultSettings['cellsAlpha'] = ord ? 0.6 : 1;
                     R._lmPxOrd = !!ord;
                     var ok: boolean;
                     /* (the slots are the ordered mode's: the cells marked only there; their boxes from the
@@ -3862,7 +3862,7 @@ function pageLib() {
                     (P!.fx || []).forEach(function (L) { for (var k in L.pools) fxm += L.pools[k].length; fxm += L.tgt.segs.length + L.groups.length; });
                     var a = R._lmTextAtlas, ok = true, keys = 0;
                     for (var k in R.glSkinMap) { var l = R.glSkinMap[k]!; if (l < 0) continue; keys++; var o = R._glSkinLayers && R._glSkinLayers.owner[l]; if (!o || o.keys.indexOf(k) < 0) ok = false; }
-                    return { tex: live.Texture.size, buf: live.Buffer.size, vao: live.VertexArray.size, fb: live.Framebuffer.size, rb: live.Renderbuffer.size,
+                    return { tex: live['Texture'].size, buf: live['Buffer'].size, vao: live['VertexArray'].size, fb: live['Framebuffer'].size, rb: live['Renderbuffer'].size,
                         managed: P!.renderer.texture.managedTextures ? P!.renderer.texture.managedTextures.length : -1,
                         meshes: n(P!.textSegs) + n(P!.ordSegs) + n(P!.ordSh) + n(P!.ringOne) + fxm, slots: n(P!.slots), banks: a ? a.banks.length : 0, pages: a ? a.layers : 0,
                         nicks: R.glTextCache.size, mass: R._lmMassTex ? R._lmMassTex.size : 0, skinArrays: (R.glSkinArray ? 1 : 0) + (R.glSkinArray2 ? 1 : 0), skinKeys: keys, skinOk: ok,
@@ -3935,7 +3935,7 @@ function pageLib() {
             if (!Ra.gridGl || !Ra.ensureLegendWorldMapMaterialWebGL()) return { why: 'no gridGl / food program' };
             Ra.gridCanvas.width = W; Ra.gridCanvas.height = H;
             Ra._lmGlViewport(Ra.gridGl, W, H);
-            var noGrid = !!(cfg.map && cfg.map.showGrid === false);
+            var noGrid = !!(cfg.map && cfg.map['showGrid'] === false);
             /* rings: helper rings (solid, dashed, threat alpha) between the grid and the food, as drawHelpers */
             var ringRecs: Array<Record<string, unknown>> = [];
             for (var ri = 0; ri < 60; ri++) ringRecs.push({ x: (rnd() - 0.5) * 5000, y: (rnd() - 0.5) * 3000, size: 60 + rnd() * 300, threatLevel: ri % 3, motionConfidence: 0.5 });
@@ -4453,7 +4453,7 @@ function pageLib() {
                 var proto: object = (0, eval)(protoSrc)(Object.assign({ drawRender: R }, env));
                 var list = cells.map(function (s): GlPageCell {
                     return Object.assign(Object.create(proto), { isFood: false, isEjected: false, isVirus: false, invisible: false, removed: false, alpha: 0, redrawed: 0,
-                        _eatPulseTime: 0, targetNick: '', nick: '', skin: '', mass: 0, pi2: 2 * Math.PI, points: [], maxPointRad: s.size,
+                        _eatPulseTime: 0, targetNick: '', nick: '', skin: '', mass: 0, pi2: 2 * Math.PI, points: [], maxPointRad: s['size'],
                         isInView: function () { return true; }, lmChatLine: function () { return null; } }, s);
                 });
                 env.LM.cells = list;
@@ -6324,7 +6324,7 @@ function accessoryChecks(check: (name: string, ok: boolean, info?: string) => vo
         iconSpecialSkinEffectsChristmasHat: img, iconSpecialSkinEffectsVip: img,
         loadIconSpecialSkins: (): void => { throw new Error('unexpected asset load'); }
     };
-    sb.window = sb;
+    sb['window'] = sb;
     vm.createContext(sb);
     vm.runInContext(parts.join('\n') + '\n' + vars.join('\n') + '\nvar drawRender = window.drawRender;\nvar drawImageSpecialSkin = ' + drawFn + ';\n', sb, { filename: 'cell-model.js (accessory)' });
     const S = sb as unknown as AcSandbox;
@@ -6587,7 +6587,7 @@ function sphereChecks(check: (name: string, ok: boolean, info?: string) => void)
             GlProgram: class { vertex: string; fragment: string; constructor(o: { vertex: string; fragment: string }) { this.vertex = o.vertex; this.fragment = o.fragment; } }
         }
     };
-    sb.window = sb;
+    sb['window'] = sb;
     vm.createContext(sb);
     for (const f of ['render-pixi-glsl.js', 'render-pixi-cell-pack.js', 'render-pixi-cells.js']) {
         vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', f), 'utf8'), sb, { filename: f });
@@ -6736,11 +6736,11 @@ function sphereChecks(check: (name: string, ok: boolean, info?: string) => void)
     R.lm25Set(true);
     const pend3 = P4.lm25!.links!.map((l) => l.job.prog);
     freedProgs.length = 0;
-    const isb: Record<string, unknown> = { drawRender: {}, _lmMergeDescriptors: sb._lmMergeDescriptors };
-    isb.window = isb;
+    const isb: Record<string, unknown> = { drawRender: {}, _lmMergeDescriptors: sb['_lmMergeDescriptors'] };
+    isb['window'] = isb;
     vm.createContext(isb);
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-pixi-init.js'), 'utf8'), isb, { filename: 'render-pixi-init.js' });
-    R._lmPixiFreeOwnedDraws = (isb.drawRender as { _lmPixiFreeOwnedDraws(P: SpP): void })._lmPixiFreeOwnedDraws;
+    R._lmPixiFreeOwnedDraws = (isb['drawRender'] as { _lmPixiFreeOwnedDraws(P: SpP): void })._lmPixiFreeOwnedDraws;
     /* (the other owners it asks: not under test here) */
     const none = (): void => undefined;
     Object.assign(R, { _lmGlSkinRelease: none, _lmPixiBridgeFree: none, _lmPixiCachesReset: none, _lmPixiInkOff: none, _lmPixiRemovedFiltersFree: none });
@@ -6788,8 +6788,8 @@ function sphereChecks(check: (name: string, ok: boolean, info?: string) => void)
     R.lm25Set(true);
     R.lm25TiltSet(true);
     session = 'practice';
-    const pr = isb.drawRender as { _lmPixiPresent(this: SpR): boolean };
-    const present = sb.drawRender as SpR & { _lmPixiPollLost(): boolean; _lmPixiActive(): boolean; _lmPixiExtras(): void };
+    const pr = isb['drawRender'] as { _lmPixiPresent(this: SpR): boolean };
+    const present = sb['drawRender'] as SpR & { _lmPixiPollLost(): boolean; _lmPixiActive(): boolean; _lmPixiExtras(): void };
     present._lmPixiPollLost = (): boolean => false;
     present._lmPixiExtras = (): void => undefined;
     const act = present._lmPixiActive;
@@ -6814,11 +6814,11 @@ function sphereChecks(check: (name: string, ok: boolean, info?: string) => void)
  * (never per frame) */
 function tiltDrawChecks(check: (name: string, ok: boolean, info?: string) => void): void {
     const sb: Record<string, unknown> = { drawRender: {}, _lmMergeDescriptors: (t: object, s: object): object => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)) };
-    sb.window = sb;
+    sb['window'] = sb;
     vm.createContext(sb);
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-pixi-gl.js'), 'utf8'), sb, { filename: 'render-pixi-gl.js' });
     interface TiltT { tex: object | null; w: number; h: number; prog: object; vao: object; uK: object; rgb: boolean }
-    const D = sb.drawRender as { _lmRawGlTilt(gl: object, T: TiltT, k: number[]): boolean; _lmGlStReset(gl: object): void };
+    const D = sb['drawRender'] as { _lmRawGlTilt(gl: object, T: TiltT, k: number[]): boolean; _lmGlStReset(gl: object): void };
     D._lmGlStReset = (): void => undefined;
     const log: string[] = [];
     let texNull = false, allocFail = false, err = 0, errAsked = 0;
@@ -6865,13 +6865,13 @@ function frameClockChecks(check: (name: string, ok: boolean, info?: string) => v
         document: { getElementById: (): null => null }, lmMbFrameHide(): void { }, lmDlSync(): void { },
         ogarbasicassembly: function (): void { }
     };
-    sb.window = sb;
+    sb['window'] = sb;
     vm.createContext(sb);
     for (const f of ['world/frame-step.js', 'world/cell-motion.js', 'render/render-frame.js']) {
         vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', f), 'utf8'), sb, { filename: f });
     }
     const V = dr as unknown as FcView, L = LM as unknown as FcLm;
-    const Cell = sb.ogarbasicassembly as new () => FcCell;
+    const Cell = sb['ogarbasicassembly'] as new () => FcCell;
     const cell = (x: number, at: number): FcCell => Object.assign(new Cell(), { x: x, y: 0, size: 50, startX: x, startY: 0, startSize: 50, targetX: x + 1200, targetY: 0, targetSize: 50, updateTime: at, time: at, removed: false });
     /* one frame: the refresh's timestamp ts, its callback started lag ms later; the wall clock is the
      * performance clock plus off, in whole ms as Date.now() gives it */
@@ -7153,7 +7153,7 @@ async function selfTest(): Promise<number> {
         const tile = Buffer.alloc(mut === 'short' ? want - 4 : want, 0x80);
         const pts: number[][] = [];
         for (const b of team.bodies) for (let k = 0; k < 5; k++) pts.push(b.rgb.concat([255]));
-        const colors = team.cells.map((c) => String(c.color));
+        const colors = team.cells.map((c) => String(c['color']));
         if (mut === 'colour') colors[0] = '#000000';
         return { ok: true, backend: mut === 'backend' ? (backend === 'webgl' ? 'canvas' : 'webgl') : backend, glError: mut === 'glerror' ? 1 : 0,
             tile: tile.toString('base64'), tileLit: mut === 'unlit' ? 0 : GOLDEN_TILE[2] * GOLDEN_TILE[3], pts: pts, colors: colors };
@@ -7342,7 +7342,7 @@ async function main(): Promise<void> {
                     console.log('     ' + nm + ' size ' + r.size + ' (nick ' + r.font + ' px): nick ink centre GPU ' + r.nickGl + ' / Canvas2D ' + r.nick2d + ' (dy ' + r.nickDy + ', ink rows ' + r.nickH.join('/') +
                         '), mass GPU ' + r.massGl + ' / Canvas2D ' + r.mass2d + ' (dy ' + r.massDy + ', ink rows ' + r.massH.join('/') + ')' +
                         (r.pixDiff ? ', pixels max ' + r.pixDiff.max + ' >8: ' + r.pixDiff.over8 + ' >32: ' + r.pixDiff.over32 : ''));
-                    if (!lc.virus && !(lc.map && lc.map.noNames)) { if (r.nickDy == null) drawn = false; else worst = Math.max(worst, Math.abs(r.nickDy)); }
+                    if (!lc.virus && !(lc.map && lc.map['noNames'])) { if (r.nickDy == null) drawn = false; else worst = Math.max(worst, Math.abs(r.nickDy)); }
                     if (r.massDy == null) drawn = false; else worst = Math.max(worst, Math.abs(r.massDy));
                     if (lc.massPixelCheck && (!r.pixDiff || r.pixDiff.max > (lc.maxDiff ?? 8) || r.pixDiff.over8 > (lc.maxOver8 ?? 0))) drawn = false;
                 }
@@ -7843,7 +7843,7 @@ async function main(): Promise<void> {
                 for (const lc of cfgs) {
                     const base = 'B4 standalone labels ' + JSON.stringify(Object.assign({}, lc, { sizes: undefined }));
                     /* labels a cell has: the mass always (showMass), the nick unless a virus or noNames */
-                    const want = (lc.virus || (lc.map && lc.map.noNames)) ? 1 : 2;
+                    const want = (lc.virus || (lc.map && lc.map['noNames'])) ? 1 : 2;
                     let atlas: LabelAlignRes | null = null;
                     for (const own of [null, 'direct', 'staged'] as const) {
                         const nm = base + ' ' + (own || 'atlas (the oracle)');
@@ -7865,7 +7865,7 @@ async function main(): Promise<void> {
                             if (!own) { if (r.ownN !== 0) bad.push(r.size + ': the atlas frame drew own textures'); return; }
                             if (r.ownN < want) bad.push(r.size + ': ' + r.ownN + ' own-texture labels, ' + want + ' wanted');
                             /* cold entries: frame 0 fills >= want; subsequent sizes reuse shared mass glyphs (#141) so only newly scaled nicks must fill */
-                            const minFilled = k === 0 ? want : (!lc.virus && !(lc.map && lc.map.noNames) ? 1 : 0);
+                            const minFilled = k === 0 ? want : (!lc.virus && !(lc.map && lc.map['noNames']) ? 1 : 0);
                             if (r.ownWay[own] < minFilled || r.ownWay[own === 'direct' ? 'staged' : 'direct'] !== 0) bad.push(r.size + ': filled ' + JSON.stringify(r.ownWay) + ', ' + own + ' wanted');
                             if (!r.diff || r.diff.max > 2) bad.push(r.size + ': differs from the atlas frame');
                             if (!a || !centre(r.massGl, a.massGl) || (want === 2 && !centre(r.nickGl, a.nickGl))) bad.push(r.size + ': ink centres moved from the atlas frame');
@@ -7884,17 +7884,17 @@ async function main(): Promise<void> {
              * cells as that frame leaves them go to the page (videoReconcile). */
             const reconcileScene = (): { why?: string; [k: string]: unknown } => {
                 const s = MB.scene({ players: 6, fullMap: true }), LMs = s.LM as typeof s.LM & Record<string, unknown>;
-                LMs.mapMinX = LMs.mapMinY = -7071; LMs.mapMaxX = LMs.mapMaxY = 7071;
+                LMs['mapMinX'] = LMs['mapMinY'] = -7071; LMs['mapMaxX'] = LMs['mapMaxY'] = 7071;
                 const p2 = s.player(2)!, u = p2.unit!;
-                u._lmFeedOk = () => false; u.transformReady = () => false; u._lmOwnCellVote = () => { };
+                u['_lmFeedOk'] = () => false; u['transformReady'] = () => false; u['_lmOwnCellVote'] = () => { };
                 const pos: Array<[number, number]> = [[-1400, -500], [-1200, 350], [0, -500], [600, -500], [1400, -500], [200, 500]];
                 for (let slot = 1; slot <= 6; slot++) s.own(slot, { x: pos[slot - 1]![0], y: pos[slot - 1]![1], size: 170, seenBy: slot === 2 ? [0] : [] });
                 /* spect.js: a unit owns the ids it was told are its own */
                 for (const p of s.players) {
                     const un = p && p.unit;
                     if (!un) continue;
-                    un._lmOwnsId = (id: number) => un.playerCellIDs.indexOf(id) >= 0;
-                    for (const c of un.getOwnPlayerCells()) (c as unknown as Record<string, unknown>)._lmOwner = un;
+                    un['_lmOwnsId'] = (id: number) => un.playerCellIDs.indexOf(id) >= 0;
+                    for (const c of un.getOwnPlayerCells()) (c as unknown as Record<string, unknown>)['_lmOwner'] = un;
                 }
                 const ent = s.ents.find((e) => e.owner === p2.src)!, main = ent.copies.get(0)!, own = ent.copies.get(p2.src)!;
                 main.x = main.targetX = -own.x;
@@ -7902,10 +7902,10 @@ async function main(): Promise<void> {
                 const list = s.LM.cells.filter((c) => c && !c.removed && !c.isFood);
                 const iOwn = list.indexOf(own), iMain = list.indexOf(main);
                 const mainR = main as unknown as Record<string, unknown>;
-                if (iOwn < 0 || iMain < 0 || mainR._lmOwnProxy !== own || !own.invisible || main.invisible) return { why: 'the hide step made no own proxy (own hidden ' + own.invisible + ', copy hidden ' + main.invisible + ', proxy ' + (mainR._lmOwnProxy === own) + ')' };
+                if (iOwn < 0 || iMain < 0 || mainR['_lmOwnProxy'] !== own || !own.invisible || main.invisible) return { why: 'the hide step made no own proxy (own hidden ' + own.invisible + ', copy hidden ' + main.invisible + ', proxy ' + (mainR['_lmOwnProxy'] === own) + ')' };
                 const units = s.players.filter((p) => p && p.unit).map((p) => ({ number: p!.unit!.number, slotId: p!.slot, gen: p!.unit!.connectionGeneration, ids: p!.unit!.playerCellIDs.slice() }));
                 const cells = list.map((c) => {
-                    const r = c as unknown as Record<string, unknown>, o = r._lmOwner as { number: number } | undefined, px = r._lmOwnProxy as object | undefined;
+                    const r = c as unknown as Record<string, unknown>, o = r['_lmOwner'] as { number: number } | undefined, px = r['_lmOwnProxy'] as object | undefined;
                     return { id: c.id, x: c.x, y: c.y, size: c.size, color: c.color, nick: c.targetNick, spectator: c.spectator || 0, isPlayerCell: c.isPlayerCell, isPlayerCellMulti: c.isPlayerCellMulti,
                         invisible: !!c.invisible, gen: c._lmGen, owner: o ? o.number : 0, proxyOf: px ? list.indexOf(px as typeof c) : -1 };
                 });

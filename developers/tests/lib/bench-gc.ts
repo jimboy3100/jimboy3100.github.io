@@ -91,7 +91,7 @@ class GcTrace {
 }
 
 function usedOf(h: Record<string, unknown> | undefined): number {
-    const u = h ? h.usedSize : undefined;
+    const u = h ? h['usedSize'] : undefined;
     return typeof u === 'number' ? u : 0;
 }
 

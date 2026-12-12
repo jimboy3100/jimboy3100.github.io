@@ -98,7 +98,7 @@ class GcTrace {
     }
 }
 function usedOf(h) {
-    const u = h ? h.usedSize : undefined;
+    const u = h ? h['usedSize'] : undefined;
     return typeof u === 'number' ? u : 0;
 }
 /* the window itself (the scene keeps running); dump: a file the GC-named raw events of each scene are

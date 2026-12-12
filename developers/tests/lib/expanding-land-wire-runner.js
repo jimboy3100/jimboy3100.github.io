@@ -98,7 +98,7 @@ async function run(mode, exeArg) {
     const exe = fs.realpathSync(exeArg);
     assert(fs.statSync(exe).isFile());
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lw-wire-isolated-'));
-    const port = await local.freePort(), tier = tierFor(mode, process.env.LW_WIRE_TIER);
+    const port = await local.freePort(), tier = tierFor(mode, process.env['LW_WIRE_TIER']);
     const password = mode === 'smoke' ? '' : crypto.randomBytes(20).toString('hex');
     const peers = [];
     let child;

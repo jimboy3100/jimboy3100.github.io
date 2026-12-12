@@ -85,16 +85,16 @@ if (args.includes('--help') || args.includes('-h')) {
   console.log(fs.readFileSync(__filename, 'utf8').split('\n').filter(l => l.startsWith('//') && !/^\/\/\s*GENERATED\s+by\b/i.test(l)).map(l => l.slice(3)).join('\n'));
   process.exit(0);
 }
-const secs = Number(argVal('--secs', process.env.SMOKE_SECS || '14'));
+const secs = Number(argVal('--secs', process.env['SMOKE_SECS'] || '14'));
 const only = argVal('--only', '');
 /* --require-probes: every probe named with --probes must pass (a browser acceptance run) */
 const requireProbes = args.includes('--require-probes');
 const onlyPresent = args.includes('--only') || args.some(a => a.startsWith('--only='));
 const explicitPick = String(argVal('--probes', '')).split(',').map(s => s.trim().replace(/\.js$/, '')).filter(Boolean);
 /* only these probes (names without .js), e.g. --probes hotkeys,zzz-practice (--require-probes: --probes only) */
-const pick = requireProbes ? explicitPick : String(argVal('--probes', process.env.SMOKE_PROBES || '')).split(',').map(s => s.trim().replace(/\.js$/, '')).filter(Boolean);
+const pick = requireProbes ? explicitPick : String(argVal('--probes', process.env['SMOKE_PROBES'] || '')).split(',').map(s => s.trim().replace(/\.js$/, '')).filter(Boolean);
 /* the fast set is the default (owner: the updates waited on the tests); --full runs every probe */
-const quick = !(args.includes('--full') || process.env.SMOKE_FULL === '1');
+const quick = !(args.includes('--full') || process.env['SMOKE_FULL'] === '1');
 const nodeTests = args.includes('--node');
 /* only these node tests (names with or without their extension), e.g. --tests settings,public-theme.test */
 const testPick = String(argVal('--tests', '')).split(',').map(s => s.trim()).filter(Boolean);
@@ -107,7 +107,7 @@ if ((!nodeTests && onlyPresent && only !== 'desktop' && only !== 'mobile') ||
   (requireProbes && (nodeTests || !onlyPresent || !explicitPick.length))) {
   console.log('Invalid browser acceptance selection'); process.exit(1);
 }
-const jobs = nodeRun.jobCount(argVal('--jobs', process.env.SMOKE_JOBS || ''), nodeTests ? 4 : 2);
+const jobs = nodeRun.jobCount(argVal('--jobs', process.env['SMOKE_JOBS'] || ''), nodeTests ? 4 : 2);
 const keep = args.includes('--keep');
 const pruneDays = argVal('--prune', '');
 
@@ -274,7 +274,7 @@ async function runNodeTests(n: number): Promise<void> {
   async function runTask(t: RunTask, ti: number): Promise<TaskOutcome> {
     /* the time the probes may take grows with their number (a slow machine runs each one longer);
      * smoke.js stops there and says which probe was running, run.js waits a little longer than that */
-    const limit = Number(argVal('--limit', process.env.SMOKE_LIMIT || String(Math.max(240, t.list.length * 15))));
+    const limit = Number(argVal('--limit', process.env['SMOKE_LIMIT'] || String(Math.max(240, t.list.length * 15))));
     const out = path.join(outRoot, t.mode + '-' + Date.now() + (tasks.length > modes.length ? '-' + ti : ''));
     fs.mkdirSync(out, { recursive: true });
     fs.writeFileSync(path.join(out, 'probe.js'), combine(t.list));

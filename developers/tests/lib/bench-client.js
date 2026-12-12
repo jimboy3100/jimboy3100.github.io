@@ -252,7 +252,7 @@ function parseProfiler(v) {
 function envMeta(v) {
     const o = v && typeof v === 'object' ? { ...v } : {};
     const s = (x) => (typeof x === 'string' && x ? x : null), n = (x) => (typeof x === 'number' && x > 0 ? x : null);
-    return { pixi: { version: s(o.pixiVersion), renderer: s(o.pixiRenderer) }, cpu: { cores: n(o.cores), memoryGB: n(o.memoryGB) } };
+    return { pixi: { version: s(o['pixiVersion']), renderer: s(o['pixiRenderer']) }, cpu: { cores: n(o['cores']), memoryGB: n(o['memoryGB']) } };
 }
 function profilerOn(p) {
     return !!(p && (p.hud || p.net));
@@ -572,7 +572,7 @@ async function main(argv) {
                 await send('HeapProfiler.collectGarbage');
                 await send('HeapProfiler.startSampling', { samplingInterval: 1024, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true });
                 const fr = await evalJs('new Promise(function (r) { var n = 0, t0 = performance.now(); function f() { n++; var t = performance.now() - t0; if (t < ' + measure + ') requestAnimationFrame(f); else r({ frames: n, ms: t }); } requestAnimationFrame(f); })');
-                const sp = await send('HeapProfiler.stopSampling'), prof = sp ? sp.profile : null;
+                const sp = await send('HeapProfiler.stopSampling'), prof = sp ? sp['profile'] : null;
                 await send('HeapProfiler.disable');
                 await evalJs('LMBenchDense.pause(false), true');
                 const secs = fr.ms / 1000, a = topAllocations(prof && typeof prof === 'object' && 'head' in prof ? prof.head : null, secs, 25);

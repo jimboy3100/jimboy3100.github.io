@@ -67,7 +67,7 @@ export async function run(mode:Mode,exeArg:string):Promise<void>{
     assert(path.isAbsolute(exeArg),'Absolute candidate executable path required');
     const exe=fs.realpathSync(exeArg);assert(fs.statSync(exe).isFile());
     const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lw-wire-isolated-'));
-    const port=await local.freePort(),tier=tierFor(mode,process.env.LW_WIRE_TIER);
+    const port=await local.freePort(),tier=tierFor(mode,process.env['LW_WIRE_TIER']);
     const password=mode==='smoke'?'':crypto.randomBytes(20).toString('hex');
     const peers:Peer[]=[];let child:cp.ChildProcess|undefined;let failure:Error|undefined;
     let fixture:supervision.ChildWatch|undefined;let passSummary:string|undefined;let primary:{error:unknown}|undefined;
