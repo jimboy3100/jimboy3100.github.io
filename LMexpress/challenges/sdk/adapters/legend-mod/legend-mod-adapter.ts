@@ -28,6 +28,9 @@ interface LmTrophyObservation {
     readonly partyLocal?: boolean;
     mono(): number;
     status(): LmTrophyStatus;
+    /* assistance.none (contract 1.8.0): the collector's latched helper audit (README.md "Assistance");
+     * without it the handle does not offer assistance.none */
+    assistance?(): TrophyAssistanceView;
 }
 /* The collector's API 3 detail (README.md "Detail"), built only while wants() is true: plain numbers
  * and keys, never an engine object. A cell number is the collector's incarnation number of one cell
@@ -53,7 +56,7 @@ interface LmTrophySplitDetail {
 }
 /* the collector's observation families (contract 1.3.0, sdk/spec/observations.md "Families"), each
  * built only while the plan requests it: the observation of the same name with an 'x.' kind */
-type LmTrophyFamilyKind = 'source' | 'units' | 'own.cells' | 'cell.deltas' | 'eats' | 'input' | 'party' | 'clan' | 'incomplete';
+type LmTrophyFamilyKind = 'source' | 'units' | 'own.cells' | 'cell.deltas' | 'eats' | 'input' | 'party' | 'clan' | 'dyinglight' | 'strategy.local' | 'incomplete';
 type LmTrophyFamilyDetail = Extract<TrophyObservation, { kind: LmTrophyFamilyKind }> extends infer O ? O extends { kind: infer K } ? Omit<O, 'kind'> & { readonly kind: `x.${K & string}` } : never : never;
 type LmTrophyDetailInput = LmTrophyEatDetail | LmTrophyWorldDetail | LmTrophySplitDetail | LmTrophyFamilyDetail;
 interface LmTrophyAdapterHandle {
@@ -107,12 +110,16 @@ const LMTrophyAdapter: LmTrophyAdapterApi = (function () {
      * (README.md "Families": what each holds and cannot hold); contract 1.4.0: observe.clan-ffa, the
      * opted-in same-room clan participants of the Agile relay (core/clan-ffa.ts, README.md "Clan"),
      * relay-claimed client reports; contract 1.5.0 (#223): observe.mode-competition on agario.teams and
-     * agario.battleroyale, and the separate opt-in Party-local descriptor below (source.agario.party-local) */
+     * agario.battleroyale, and the separate opt-in Party-local descriptor below (source.agario.party-local);
+     * contract 1.6.0: observe.dyinglight, the local scenery cycle (utils/dyinglight.ts trophyCycle);
+     * 1.7.0: observe.strategy-local, the sampled Full Map coverage and voice activity (strategy-source.ts);
+     * 1.8.0: assistance.none, the collector's latched helper audit (README.md "Assistance") */
     const descriptor: TrophyAdapterDescriptor = Object.freeze({
-        adapterId: 'legend-mod', adapterVersion: '6', contractMajor: 1, supportedMinor: 5,
+        adapterId: 'legend-mod', adapterVersion: '7', contractMajor: 1, supportedMinor: 8,
         capabilities: Object.freeze(['combat.accounting', 'combat.eats', 'consumption.own', 'interference', 'lifecycle', 'merge.natural', 'observe.cell-deltas', 'observe.clan-ffa', 'observe.consumption',
             'observe.input', 'observe.own-cells', 'observe.party', 'observe.source', 'observe.units', 'ownership', 'rank.fresh', 'rank.listed',
-            'source.agario.live', 'split.confirmed', 'virus.remote', 'world.cells', 'world.interval', 'world.mass', 'observe.mode-competition'].map(offer)),
+            'source.agario.live', 'split.confirmed', 'virus.remote', 'world.cells', 'world.interval', 'world.mass', 'observe.mode-competition',
+            'observe.dyinglight', 'observe.strategy-local', 'assistance.none'].map(offer)),
         unavailable: Object.freeze(UNAVAILABLE.map(([id, reason]) => Object.freeze({ id, reason })))
     });
     /* Separate opt-in descriptor: FFA days and strict cooperative days keep their original offers. */
@@ -134,7 +141,10 @@ const LMTrophyAdapter: LmTrophyAdapterApi = (function () {
     const AGARIO = Object.freeze({ cellsMax: 16, splitMs: 1000, popMs: 500, rankFreshMs: 3000 });
 
     function createLegendModAdapter(o: LmTrophyObservation): LmTrophyAdapterHandle {
-        const B = DailyTrophies.evidenceBuilder({ version: 1, descriptor: o.partyLocal ? partyLocalDescriptor : descriptor, session: o.session, mono: o.mono, status: o.status, ...AGARIO });
+        /* assistance.none only with the collector's probe */
+        const base = o.partyLocal ? partyLocalDescriptor : descriptor;
+        const offered = o.assistance ? base : Object.freeze({ ...base, capabilities: Object.freeze(base.capabilities.filter(c => c.id !== 'assistance.none')) });
+        const B = DailyTrophies.evidenceBuilder({ version: 1, descriptor: offered, session: o.session, mono: o.mono, status: o.status, ...(o.assistance ? { assistance: o.assistance } : {}), ...AGARIO });
         /* the collector's records are observations but for the header's conn and four names (explicit
          * literals: one small object per record, no spread on the per-packet path) */
         function record(ev: LmLiveEvidenceInputV2): void {
@@ -167,6 +177,8 @@ const LMTrophyAdapter: LmTrophyAdapterApi = (function () {
                 case 'x.input': B.observe({ kind: 'input', t: x.t, action: x.action, unit: x.unit, x: x.x, y: x.y }); return;
                 case 'x.party': B.observe({ kind: 'party', mode: x.mode, token: x.token, relayClaims: x.relayClaims }); return;
                 case 'x.clan': B.observe({ kind: 'clan', mode: x.mode, scope: x.scope, serial: x.serial, t: x.t, complete: x.complete, keys: x.keys, data: x.data }); return;
+                case 'x.dyinglight': B.observe({ kind: 'dyinglight', packet: x.packet, active: x.active, generation: x.generation, clockMs: x.clockMs }); return;
+                case 'x.strategy.local': B.observe({ kind: 'strategy.local', packet: x.packet, sample: x.sample }); return;
                 case 'x.incomplete': B.observe({ kind: 'incomplete', packet: x.packet, family: x.family, reason: x.reason }); return;
             }
         }

@@ -1,5 +1,29 @@
 # Daily Trophy SDK changelog
 
+## 1.6.0, 1.7.0 and 1.8.0 (2026-12-12, #223)
+
+Additions only; every 1.0.0-1.5.0 adapter and day keeps working unchanged (no existing message, field,
+capability, capability revision, family bit or checkpoint changed). The three were reserved in local
+recovery refs of #223 and land in this order; negotiation refuses each to an adapter whose
+`supportedMinor` is lower, and `subscribe` refuses a request whose `contractMinor` is lower.
+
+- 1.6.0 `observe.dyinglight` (view `observed`, requires `lifecycle`, family bit 10): the local Dying Light
+  scenery cycle of the committed update (`active`, `generation`, `clockMs`; evidence.md "observed"). One
+  sample per update; a second or malformed one is a `missing` gap. January 14 (candidate) requires it.
+- 1.7.0 `observe.strategy-local` (view `observed`, requires `lifecycle`, family bit 11): a local Full Map and
+  voice sample at most 1,000 ms old at the commit (`sampleAt`, `mapReady`, `voiceConnected`, `audioActive`;
+  `audioActive` only with both others). A future, older or duplicate sample is a `missing` gap. January 11 r2
+  (candidate) requires it.
+- 1.8.0 `assistance.none` (eligibility, view `assistance`, requires `lifecycle` and `ownership`): every world
+  transaction of a day requiring it carries `assistance` (`complete`, `unassistedSinceSpawn`): whether the
+  earning life has played with no audited helper, spectator, locked position or feed macro since its
+  own spawn. Latched: once broken it stays broken for the life; a joined life, a gap or a hidden tab is
+  `complete: false`. The builder fails closed (`complete: false`) when the adapter's probe throws or
+  contradicts itself. January 15 (candidate) requires it. Its recovered draft said "since 1.3.0"; the
+  view did not exist before 1.8.0.
+- The Legend Mod adapter is version 7 (`supportedMinor` 8); the Party-local descriptor stays
+  `6-party-local` (minor 5).
+
 ## 1.5.0 (2026-12-12, #223)
 
 Additions only; every 1.0.0-1.4.0 adapter and day keeps working unchanged (no existing message,

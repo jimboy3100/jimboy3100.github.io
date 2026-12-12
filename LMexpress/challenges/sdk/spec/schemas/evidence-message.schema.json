@@ -205,9 +205,17 @@
         },
         "consumption": { "type": "array", "maxItems": 256, "items": { "$ref": "#/$defs/consumption" } },
         "board": { "$ref": "#/$defs/board" },
+        "assistance": { "$ref": "#/$defs/assistance" },
         "observed": { "$ref": "#/$defs/observed" },
         "competition": { "$ref": "#/$defs/competition" }
       }
+    },
+    "assistance": {
+      "description": "contract 1.8.0, assistance.none: unassistedSinceSpawn true only with complete true",
+      "oneOf": [
+        { "type": "object", "required": ["complete", "unassistedSinceSpawn"], "additionalProperties": false, "properties": { "complete": { "const": true }, "unassistedSinceSpawn": { "type": "boolean" } } },
+        { "type": "object", "required": ["complete", "unassistedSinceSpawn"], "additionalProperties": false, "properties": { "complete": { "const": false }, "unassistedSinceSpawn": { "const": false } } }
+      ]
     },
     "coord": { "type": "number", "minimum": -1000000000, "maximum": 1000000000 },
     "cellType": { "enum": ["player", "virus", "ejected", "food", "other"] },
@@ -222,7 +230,7 @@
           "type": "array", "maxItems": 16,
           "items": { "type": "object", "required": ["family", "reason"], "additionalProperties": false,
             "properties": {
-              "family": { "enum": ["observe.source", "observe.units", "observe.own-cells", "observe.cell-deltas", "observe.consumption", "observe.input", "observe.party", "observe.clan-ffa"] },
+              "family": { "enum": ["observe.source", "observe.units", "observe.own-cells", "observe.cell-deltas", "observe.consumption", "observe.input", "observe.party", "observe.clan-ffa", "observe.dyinglight", "observe.strategy-local"] },
               "reason": { "enum": ["unavailable", "overflow", "missing"] } } }
         },
         "source": {
@@ -275,6 +283,16 @@
         "party": {
           "type": "object", "required": ["mode", "token", "relayClaims", "membership"], "additionalProperties": false,
           "properties": { "mode": { "type": "string", "maxLength": 64 }, "token": { "type": "boolean" }, "relayClaims": { "type": "integer", "minimum": 0 }, "membership": { "enum": ["claimed", "unknown"] } }
+        },
+        "dyingLight": {
+          "type": "object", "description": "contract 1.6.0, observe.dyinglight: the local scenery cycle of this committed update",
+          "required": ["active", "generation", "clockMs"], "additionalProperties": false,
+          "properties": { "active": { "type": "boolean" }, "generation": { "type": "integer", "minimum": 0 }, "clockMs": { "$ref": "#/$defs/time" } }
+        },
+        "localStrategy": {
+          "type": "object", "description": "contract 1.7.0, observe.strategy-local: sampled local Full Map coverage, voice readiness and outgoing audio energy",
+          "required": ["sampleAt", "mapReady", "voiceConnected", "audioActive"], "additionalProperties": false,
+          "properties": { "sampleAt": { "$ref": "#/$defs/time" }, "mapReady": { "type": "boolean" }, "voiceConnected": { "type": "boolean" }, "audioActive": { "type": "boolean" } }
         },
         "clanFfa": {
           "type": "object", "description": "contract 1.4.0, observe.clan-ffa: relay-claimed same-room clan participants, exactly one of them the localParticipant",

@@ -136,6 +136,10 @@ interface TrophyEvidenceBuilderOptions {
     /** rank.fresh: a board observation is fresh for rankFreshMs. Without it, a request for rank.fresh is
      * refused */
     readonly rankFreshMs?: number;
+    /** assistance.none (contract 1.8.0): the adapter's latched local assistance probe, read at every
+     * world transaction while assistance.none is requested (cheap: no scan). Without it, a request for
+     * assistance.none is refused */
+    assistance?(): TrophyAssistanceView;
 }
 
 /** The header of an observation of the game's committed state: commit time (monotonic ms), the
@@ -216,6 +220,13 @@ type TrophyObservation =
      * committed mass, ageMs (sample time minus the receipt of that report), rank (0: none), rankAgeMs,
      * listed. Remote values are client claims carried by a relay, never server proof */
     | Readonly<{ kind: 'clan'; mode: string; scope: string; serial: number; t: number; complete: boolean; keys: readonly string[]; data: readonly number[] }>
+    /** family 'dyinglight' (contract 1.6.0): the local Dying Light scenery clock at this committed update
+     * packet. active: the visible, live, non-replay local cycle runs; generation changes at every
+     * interruption of its continuity; clockMs its visible-time clock (never a server time) */
+    | Readonly<{ kind: 'dyinglight'; packet: number; active: boolean; generation: number; clockMs: number }>
+    /** family 'strategy-local' (contract 1.7.0): the last local sample of Full Map coverage, voice
+     * readiness and outgoing audio energy, attached to update packet (sampled off the packet path) */
+    | Readonly<{ kind: 'strategy.local'; packet: number; sample: TrophyLocalStrategyView }>
     /** any family: what the adapter could not observe for update packet ('unavailable': the source
      * has no such facts now; 'overflow': it dropped some) */
     | Readonly<{ kind: 'incomplete'; packet: number; family: TrophyObservationFamily; reason: 'unavailable' | 'overflow' }>;
@@ -223,7 +234,7 @@ type TrophyObservation =
 /** The observation families of the demand plan, in bit order (DailyTrophies.families): records (the
  * headed observations of a world update or board), detail (eat.detail, cells, split.sent), then the
  * contract 1.3.0 families. */
-type TrophyObservationFamily = 'records' | 'detail' | 'source' | 'units' | 'own-cells' | 'cell-deltas' | 'consumption' | 'input' | 'party' | 'clan-ffa';
+type TrophyObservationFamily = 'records' | 'detail' | 'source' | 'units' | 'own-cells' | 'cell-deltas' | 'consumption' | 'input' | 'party' | 'clan-ffa' | 'dyinglight' | 'strategy-local';
 
 /** The builder's demand plan, made once per subscription (contract 1.3.0). generation: changes with
  * every subscription (0: none); families: bit i set = DailyTrophies.families[i] is requested. An
@@ -373,6 +384,8 @@ interface TrophyTransactionMessage extends TrophyMessageHeader {
     readonly spawnConfirmed: boolean;
     readonly time: TrophyTimeBounds | null;
     readonly world?: TrophyWorldView;
+    /** assistance.none (contract 1.8.0): positive local proof for the observed life, never inferred from silence */
+    readonly assistance?: TrophyAssistanceView;
     readonly rank?: TrophyRankView;
     readonly combat?: readonly TrophyCombatEat[];
     readonly splitInteractions?: readonly TrophySplitInteraction[];
@@ -512,6 +525,31 @@ interface TrophyObservedView {
     readonly party?: TrophyPartyView;
     /** observe.clan-ffa (contract 1.4.0) */
     readonly clanFfa?: TrophyClanFfaView;
+    /** observe.dyinglight (contract 1.6.0): the local scenery cycle, not a server mechanic */
+    readonly dyingLight?: TrophyDyingLightView;
+    /** observe.strategy-local (contract 1.7.0): sampled local conditions, never remote identity or speech */
+    readonly localStrategy?: TrophyLocalStrategyView;
+}
+/** observe.dyinglight (evidence.md "dyingLight") */
+interface TrophyDyingLightView {
+    readonly active: boolean;
+    readonly generation: number;
+    readonly clockMs: number;
+}
+/** observe.strategy-local (evidence.md "localStrategy"): sampleAt on the monotonic clock; audioActive
+ * true only with both readiness flags (outgoing audio energy, not speech or its reception) */
+interface TrophyLocalStrategyView {
+    readonly sampleAt: number;
+    readonly mapReady: boolean;
+    readonly voiceConnected: boolean;
+    readonly audioActive: boolean;
+}
+/** assistance.none (evidence.md "assistance"): complete, the adapter observed the life from its spawn
+ * with its audited helper list; unassistedSinceSpawn true only with complete and no active helper,
+ * automation or interruption since the confirmed spawn (latched false for the rest of the life) */
+interface TrophyAssistanceView {
+    readonly complete: boolean;
+    readonly unassistedSinceSpawn: boolean;
 }
 /** family: the observe.* capability id; missing: the adapter sent nothing for it this update */
 interface TrophyFamilyGap {
@@ -646,6 +684,8 @@ interface TrophyDayFrame {
     readonly continuity: boolean;
     readonly spawnConfirmed: boolean;
     readonly world?: TrophyWorldView;
+    /** assistance.none (contract 1.8.0): positive local proof for the observed life, never inferred from silence */
+    readonly assistance?: TrophyAssistanceView;
     readonly rank?: TrophyRankView;
     readonly combat?: readonly TrophyCombatEat[];
     readonly splitInteractions?: readonly TrophySplitInteraction[];

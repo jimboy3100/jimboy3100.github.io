@@ -48,6 +48,8 @@
     const SDK_ADAPTER = 'LMexpress/challenges/sdk/adapters/legend-mod/legend-mod-adapter.js';
     /* observe.clan-ffa: the same-room clan participants (loaded only for a day that requires them) */
     const CLAN_FFA = 'LMexpress/challenges/core/clan-ffa.js';
+    /* observe.strategy-local (contract 1.7.0): the sampled Full Map coverage and voice activity (loaded only for a day that requires it) */
+    const STRATEGY_SOURCE = 'LMexpress/challenges/sdk/adapters/legend-mod/strategy-source.js';
     /* this page's observation session (random, never reused after a reload): made at the first activation */
     let session = '';
     let notices: TrophyNotices | null = null;
@@ -234,7 +236,33 @@
      * leaves the collector idle: the world update then pays the plan check only (idled: the next
      * observed update starts from the own cells then, as a joined life does). The bits come from
      * DailyTrophies.families once the SDK is loaded (familyBits). */
-    let F_SOURCE = 0, F_UNITS = 0, F_OWN = 0, F_DELTAS = 0, F_EATS = 0, F_INPUT = 0, F_PARTY = 0, F_CLAN = 0;
+    let F_SOURCE = 0, F_UNITS = 0, F_OWN = 0, F_DELTAS = 0, F_EATS = 0, F_INPUT = 0, F_PARTY = 0, F_CLAN = 0, F_DYING = 0, F_STRATEGY = 0;
+    /* observe.strategy-local: the sampler of the tracked day (null: none); pageHidden: the page's
+     * visibility as the last visibilitychange told it (the packet path reads no DOM) */
+    let strategyProbe: ReturnType<typeof LMStrategySource.fromWindow> | null = null, pageHidden = false;
+    /* assistance.none (contract 1.8.0, D10 of #223): the audited helper list, each with its unassisted
+     * value. A helper counts while its effect applies: its setting differs from that value and, for a
+     * minimap detail, the minimap itself is shown (a setting alone, without its effect, does not).
+     * Runtime assistance (Full Map or another spectator view, multibox units, macro or permanent feed,
+     * a locked position) is read at every committed update (a few flags, no scan); the settings at the
+     * life's confirmed spawn, at every settingApplied of a listed key and on the 500 ms HUD tick. Any
+     * finding, a gap or a hidden page latches the life as assisted; a joined life is never complete. */
+    const HELPERS: Readonly<Record<string, unknown>> = Object.freeze({
+        splitRange: false, qdsplitRange: false, sdsplitRange: false, tripleSplitRange: false, mbMultiSplitRange: false,
+        oppColors: false, oppRings: false, bubbleInd: false, virColors: false, virusesRange: false, virMassShots: false, virMassType: 0,
+        mergeTimer: false, mergeRings: false, hudMergeSound: false, hudRelativeMass: false,
+        cursorTracking: false, bubbleCursorTracker: false, mbMultiCursorTracking: false,
+        showGhostCells: false, showMiniMap: false, showMiniMapGhostCells: false, showMiniMapGuides: false,
+        showExtraMiniMapGuides: false, showMiniMapViews: false, showMiniMapDrawings: false, showMiniMapTrail: false,
+        showTop5: false, teammatesInd: false, hudEdgeTeammates: false, hudEdgeThreats: false, showTargeting: false,
+        showLbData: false, showLbSectors: false, showLbTotal: false, showLbBots: false, showStatsESTE: false,
+        showStatsEMTE: false, showStatsMTE: false, showStatsSTE: false, showStatsTTE: false, showStatsPTE: false,
+        hudMoveDir: false, autoZoom: false, autoResp: false, stickyCell: false, spectFollowViews: 0, middleMultiView: false,
+        hideEnemiesMass: true, virusSound: false, virusFeedSound: false, fakeDetector: false, showStatsDecayInfo: false
+    });
+    const HELPER_KEYS: readonly string[] = Object.freeze(Object.keys(HELPERS));
+    const MINIMAP_DETAIL = /^showMiniMap./;
+    let assistOn = false, assistComplete = false, assistClean = false;
     /* observe.clan-ffa: the participants source of the tracked day (null: none), and whether the last
      * update found it unavailable (told to the adapter once per change) */
     let clan: LmClanFfaSource | null = null, clanOff = false;
@@ -374,6 +402,7 @@
         const f = DailyTrophies.families, bit = (n: TrophyObservationFamily): number => { const i = f.indexOf(n); return i >= 0 ? 1 << i : 0; };
         F_SOURCE = bit('source'); F_UNITS = bit('units'); F_OWN = bit('own-cells'); F_DELTAS = bit('cell-deltas');
         F_EATS = bit('consumption'); F_INPUT = bit('input'); F_PARTY = bit('party'); F_CLAN = bit('clan-ffa');
+        F_DYING = bit('dyinglight'); F_STRATEGY = bit('strategy-local');
     }
     /* observe.clan-ffa at a committed update of the earning life: the player's facts to the source,
      * its sample (about once a second) to the adapter; unavailable once per change */
@@ -479,6 +508,19 @@
                 pushX({ kind: 'x.party', mode: partyMode, token, relayClaims: claims });
             }
         }
+        if (fam & F_DYING) {
+            /* the local scenery cycle (utils/dyinglight.ts trophyCycle: a few fields, no scan); none: unavailable */
+            let v: Readonly<{ active: boolean; generation: number; clockMs: number }> | null = null;
+            try { const d = W.LMDyingLightDirector; v = d && d.trophyCycle ? d.trophyCycle() : null; } catch (e) { v = null; }
+            if (v) pushX({ kind: 'x.dyinglight', packet, active: alive && v.active, generation: v.generation, clockMs: v.clockMs });
+            else pushX({ kind: 'x.incomplete', packet, family: 'dyinglight', reason: 'unavailable' });
+        }
+        if (fam & F_STRATEGY) {
+            /* the cached sample only (sampled on the HUD tick, never awaited here) */
+            const sample = alive && !pageHidden && strategyProbe ? strategyProbe.read(txT) : null;
+            if (sample) pushX({ kind: 'x.strategy.local', packet, sample });
+            else pushX({ kind: 'x.incomplete', packet, family: 'strategy-local', reason: 'unavailable' });
+        }
         const sps = (fam & (F_UNITS | F_INPUT)) ? W.spects || [] : null;
         if (sps && (fam & F_UNITS)) {
             const focus = +(W.multiboxPlayerEnabled as number) || 0;
@@ -538,6 +580,31 @@
         const mode = conn && conn.serverType === 'agario' && !conn.isLegendWorld ? (competitionDay ? competitionMode(conn) : conn.gameMode === (partyLocal ? ':party' : ':ffa') ? (partyLocal ? LMTrophyAdapter.partyLocalMode : LMTrophyAdapter.mode) : '') : '';
         return { scope: scopeOf(), mode, eligible: !why && playing, reason: why || (playing ? '' : 'idle') };
     }
+    /* ---- assistance.none ---- */
+    function helpersActive(): boolean {
+        const live = typeof defaultmapsettings !== 'undefined' && defaultmapsettings ? defaultmapsettings as LmSettingsByName : null;
+        if (!live) return true;
+        const minimap = live['showMiniMap'] !== HELPERS['showMiniMap'];
+        for (let i = 0; i < HELPER_KEYS.length; i++) {
+            const k = HELPER_KEYS[i] as string;
+            if (live[k] !== HELPERS[k] && (minimap || !MINIMAP_DETAIL.test(k))) return true;
+        }
+        return false;
+    }
+    function runtimeAssisted(): boolean {
+        const a = W.application, sps = W.spects;
+        return (W.lmSpecMode !== undefined && W.lmSpecMode !== 'off') || !!W.fullSpectator || !!W.ingameSpectator || !!W.lockPosition ||
+            !!(sps && sps.length) || !!(a && (a.macroFeedActive || a.macrobotFeedActive || a._lmPermFeedTok));
+    }
+    function assistBreak(): void { if (assistClean) { assistClean = false; hudDirty = true; } }
+    /* the builder's probe (every world transaction of a day requiring assistance.none): a few flags */
+    function assistance(): TrophyAssistanceView {
+        if (assistClean && (runtimeAssisted() || pageHidden)) assistBreak();
+        return { complete: assistComplete, unassistedSinceSpawn: assistComplete && assistClean };
+    }
+    function onSettingApplied(d: LmHookMap['settingApplied']): void {
+        if (assistOn && assistClean && d && !d.same && Object.prototype.hasOwnProperty.call(HELPERS, d.key) && helpersActive()) assistBreak();
+    }
     function stale(conn: LmConnection, l: Life): boolean {
         return (conn._connectSeq || 0) !== l.connSeq || (conn._lmLife || 0) !== l.engineLife ||
             (act?.partyLocal === true && l.partyKey !== String(W.application?.partyToken || ''));
@@ -559,6 +626,8 @@
     }
     function gap(reasonOf: LmLiveGapV2['reason']): void {
         if (!life) return;
+        assistBreak();
+        if (strategyProbe) strategyProbe.reset();
         life.gaps++;
         life.lastT = 0;
         push(Object.assign(hdr(performance.now(), 0), { kind: 'gap' as const, reason: reasonOf }));
@@ -573,6 +642,7 @@
         life = { partyKey: act.partyLocal ? String(W.application?.partyToken || '') : '', id: ++lifeCount, conn: connGen, connSeq: seq, engineLife: conn._lmLife || 0, lastT: 0, cadence: 40, mass: 0, fed: false, gaps: 0, lastRank: 0, lastRankT: 0, lastListed: 0, rankGaps: 0 };
         clanOff = false;
         prevOwn.clear();
+        if (assistOn) { assistComplete = !joined; assistClean = !joined && !pageHidden && !helpersActive() && !runtimeAssisted(); }
         if (joined) life.mass = own(conn, prevOwn).mass;
         if (competitionDay) { teamSpawn = !joined; teamInterrupted = false; act.status(); }
         else push(Object.assign(hdr(performance.now(), 0), { kind: 'life.start' as const, joined }));
@@ -825,7 +895,13 @@
     /* the same account logging in again (a reconnect) keeps its identity and tracking */
     function onAccount(): void { if (act && scopeOf() !== act.scope) { endLife('ineligible'); void deactivate('account'); } }
     function onAutoPlay(d: { readonly on: boolean }): void { if (d.on && (life || brRound)) { endLife('ineligible'); tell('assisted'); } }
-    function onHide(): void { if (act && document.visibilityState === 'hidden') act.save(); }
+    function onHide(): void {
+        pageHidden = document.visibilityState === 'hidden';
+        if (!pageHidden) return;
+        assistBreak();
+        if (strategyProbe) strategyProbe.reset();
+        if (act) act.save();
+    }
     /* a split request of the main connection went out (an intent: the adapter matches it with the
      * new own cells of the next updates, split.confirmed); one bounded push, never on the input's way */
     function onSplit(d: { readonly conn: LmConnection }): void {
@@ -871,6 +947,7 @@
             hook(h, on, 'ejectSent', onEject);
             hook(h, on, 'unitSplitSent', onUnitSplit);
             hook(h, on, 'unitEjectSent', onUnitEject);
+            if (assistOn) hook(h, on, 'settingApplied', onSettingApplied);
         }
         if (on) document.addEventListener('visibilitychange', onHide);
         else document.removeEventListener('visibilitychange', onHide);
@@ -898,6 +975,7 @@
         reason = '';
         lastWall = Date.now();
         W._lmLive = safeHooks;
+        pageHidden = document.visibilityState === 'hidden';
         listen(true);
         hudTimer = window.setInterval(paint, 500);
         if (conn.play && conn === W.legendmod) startLife(conn, true);
@@ -927,8 +1005,17 @@
             if (g !== gen || scopeOf() !== scope) return;
             if (typeof LMClanFfa !== 'undefined') clanSrc = LMClanFfa.create(clanEnv());
         }
+        /* observe.strategy-local: the sampler; a missing script leaves the family unavailable */
+        if (meta.capabilities.indexOf('observe.strategy-local') >= 0) {
+            try { await load('trophyStrategySource', STRATEGY_SOURCE); } catch (e) { /* unavailable */ }
+            if (g !== gen || scopeOf() !== scope) return;
+            strategyProbe = typeof LMStrategySource !== 'undefined' ? LMStrategySource.fromWindow(W) : null;
+        }
+        /* assistance.none: the collector's helper audit is the adapter's probe */
+        assistOn = meta.capabilities.indexOf('assistance.none') >= 0;
+        assistComplete = false; assistClean = false;
         let attachment: TrophyAttachment | null = null;
-        const handle = A.createLegendModAdapter({ session, mono: B.mono, status: () => statusNow(partyLocal), partyLocal });
+        const handle = A.createLegendModAdapter({ session, mono: B.mono, status: () => statusNow(partyLocal), partyLocal, ...(assistOn ? { assistance } : {}) });
         const platform = B.platform({
             session,
             categoryDate: date => date === today.date ? meta.date : date,
@@ -1030,6 +1117,8 @@
         staged.length = 0;
         txFam = 0; idled = false; planGen = -1;
         listen(false);
+        assistOn = false; assistComplete = false; assistClean = false;
+        if (strategyProbe) { strategyProbe.reset(); strategyProbe = null; }
         if (clan) { if (W._lmClanFfa === clan) W._lmClanFfa = undefined; clan.stop(); clan = null; }
         if (hudTimer) { clearInterval(hudTimer); hudTimer = 0; }
         if (hud) hud.style.display = 'none';
@@ -1091,6 +1180,12 @@
     }
     /* repainted at most every 500 ms, only when something changed and the page is visible */
     function paint(): void {
+        /* off the gameplay path (this 500 ms tick): the strategy sample and the helper settings */
+        if (strategyProbe) {
+            if (life && act && !pageHidden && (planOf(act) & F_STRATEGY)) void strategyProbe.sample();
+            else strategyProbe.reset();
+        }
+        if (assistOn && assistClean && life && helpersActive()) assistBreak();
         if (!hudDirty || !act || document.hidden) return;
         hudDirty = false;
         const el = box(), view = act.view();

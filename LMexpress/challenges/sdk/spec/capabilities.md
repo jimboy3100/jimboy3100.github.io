@@ -83,6 +83,16 @@ nickname, skin or claim. A Battle Royale place is the server's result for the ow
 
 source.agario.party-local (revision 1) requires source.agario.live and observe.party. It establishes local official Party context only; relay membership is a claim. It does not imply party.ownership or source.agario.party. A day requiring it must not award as if it knows remote owners, recipients or team ranks.
 
+## Contract 1.6.0-1.8.0: local scenery, local strategy and unassisted play (#223)
+
+| id | View | Requires | Guarantee |
+| --- | --- | --- | --- |
+| `observe.dyinglight` | observed | lifecycle | (contract 1.6.0, bit 10) the local Dying Light cycle at the commit: whether it runs, its generation (it changes on every start, stop, pause, resume, replay or setting change) and its clock; a local scenery fact, never a server one |
+| `observe.strategy-local` | observed | lifecycle | (contract 1.7.0, bit 11) a local sample at most 1,000 ms old: Full Map ready, voice connected, voice audio active; never server proof of coordination |
+| `assistance.none` | assistance | lifecycle, ownership | (contract 1.8.0, eligibility) the earning life has had no audited helper setting, spectator view, locked position or feed macro since its own spawn; `complete: false` when the adapter cannot tell (joined life, gap, hidden tab, no probe) |
+
+A day must treat `assistance.complete: false` as "not proven unassisted", never as assisted or as unassisted.
+
 ## API 2 ids
 
 The live API version 2 (`../../core/live-api.d.ts`) uses `source.agario.ffa`, `evidence.life`,

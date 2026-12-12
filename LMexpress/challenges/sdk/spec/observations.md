@@ -133,7 +133,8 @@ the derived views above: what the adapter saw, never what it inferred. Each fami
 (`observe.*`, capabilities.md, view `observed`) and one bit of the demand plan, in the order of
 `DailyTrophies.families`: `records` (bit 0: the headed observations), `detail` (bit 1: `eat.detail`,
 `cells`, `split.sent`), then `source`, `units`, `own-cells`, `cell-deltas`, `consumption`, `input`,
-`party` (bits 2-8), `clan-ffa` (bit 9, contract 1.4.0).
+`party` (bits 2-8), `clan-ffa` (bit 9, contract 1.4.0), `dyinglight` (bit 10, contract 1.6.0), `strategy-local`
+(bit 11, contract 1.7.0).
 
 **Demand.** The SDK subscribes with what the day still needs. A day may list per slot the capabilities
 only that slot needs (`slotCapabilities`, authoring.md); once a slot is awarded its own families are
@@ -164,6 +165,8 @@ view; never 0.
 | `input` (input) | `t`, `action`, `unit`, `x`, `y` | a split, eject or aim of a local life went out at `t` (`unit` `''`: the earning life); `x`, `y` its target (NaN: none). Collected until the next world transaction |
 | `party` (party) | `mode`, `token`, `relayClaims` | the local party state whenever it may have changed: a party token is set locally; `relayClaims`: players a relay lists as party members (claims, never proof) |
 | `clan` (clan-ffa) | `mode`, `scope`, `serial`, `t`, `complete`, `keys`, `data` | one sample of the earning player's same-room clan participants whenever a new one exists (about 1 Hz): `scope` an opaque key (1-40 of `A-Za-z0-9_-`) of the exact clan, arena and relay generation, never a raw tag or server token; `serial` rising per scope; `t` the sample time; `keys` `''` for the earning player (exactly once) and an opaque key for each other participant (at most 31); `data` 7 numbers per key: life number (0 for the earning player), flags (1 primary, 2 eligible, 4 alive), committed mass, age of that report at `t` (the receiver's clock), rank (0: none), rank age, players listed. `complete: false`: the source excluded conflicting reports or could not send its own. Remote values are client claims |
+| `dyinglight` (dyinglight) | `packet`, `active`, `generation`, `clockMs` | the local Dying Light cycle at the commit, once per update (a second one voids it) |
+| `strategy.local` (strategy-local) | `packet`, `sample` (`sampleAt`, `mapReady`, `voiceConnected`, `audioActive`) | the last local Full Map and voice sample, once per update; older than 1,000 ms at the commit, from the future or a second one is no sample (`missing`) |
 | `incomplete` (any) | `packet`, `family`, `reason` | the source has no such facts for this update (`unavailable`) or dropped some (`overflow`) |
 
 The update's `world` transaction then carries `observed`: `incomplete` (every requested family the

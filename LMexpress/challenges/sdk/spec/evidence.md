@@ -186,6 +186,20 @@ account, clan and arena are what its own client reported; nothing proves it play
 day must treat stale (`ageMs`), incomplete or conflicting samples as no evidence; an `eats` entry with an `eater` of `type` `player` and owner `null` may still be a local unit's
 cell when the frame's `ownedLives` lists units.
 
+Contract 1.6.0 and 1.7.0 add two fields:
+
+| Field (capability) | Content |
+| --- | --- |
+| `dyingLight` (`observe.dyinglight`) | `active`, `generation` (a non-negative integer), `clockMs` (the cycle's own clock): the local cycle at the commit |
+| `localStrategy` (`observe.strategy-local`) | `sampleAt` (`mono()` time, at most 1,000 ms before the commit, never after it), `mapReady`, `voiceConnected`, `audioActive` (true only with both others) |
+
+### assistance (`assistance.none`, contract 1.8.0)
+
+World transactions of a subscription requiring `assistance.none` carry `assistance`: `complete` and
+`unassistedSinceSpawn`; `unassistedSinceSpawn` is true only with `complete`. `complete: false` is unknown
+(no probe, a probe that threw or contradicted itself, a joined life, a gap, a hidden tab), never proof
+either way. Frames of such a day carry the same `assistance`. No other day receives it.
+
 ### competition (`observe.mode-competition`, contract 1.5.0)
 
 A transaction with `source: 'competition'` carries `competition` and no world, board or observed view;

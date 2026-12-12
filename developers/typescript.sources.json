@@ -1792,6 +1792,10 @@
     {
       "source": "LMexpress/challenges/sdk/adapters/legend-mod/legend-mod-adapter.ts",
       "output": "LMexpress/challenges/sdk/adapters/legend-mod/legend-mod-adapter.js"
+    },
+    {
+      "source": "LMexpress/challenges/sdk/adapters/legend-mod/strategy-source.ts",
+      "output": "LMexpress/challenges/sdk/adapters/legend-mod/strategy-source.js"
     }
   ]
 }

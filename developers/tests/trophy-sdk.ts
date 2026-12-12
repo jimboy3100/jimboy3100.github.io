@@ -42,7 +42,7 @@ type LmDetail =
     | { kind: 'x.split'; t: number }
     | LmFamilyX;
 /* the observation families as the collector hands them over (contract 1.3.0: the observation of the same name, kind 'x.' + its kind) */
-type LmFamilyKind = 'source' | 'units' | 'own.cells' | 'cell.deltas' | 'eats' | 'input' | 'party' | 'clan' | 'incomplete';
+type LmFamilyKind = 'source' | 'units' | 'own.cells' | 'cell.deltas' | 'eats' | 'input' | 'party' | 'clan' | 'dyinglight' | 'strategy.local' | 'incomplete';
 type LmFamilyX = Extract<TrophyObservation, { kind: LmFamilyKind }> extends infer O ? O extends { kind: infer K } ? Omit<O, 'kind'> & { readonly kind: `x.${K & string}` } : never : never;
 interface LmHandle {
     readonly adapter: TrophyGameEvidenceAdapter; record(e: LmRecord): void; detail(x: LmDetail): void; wants(family?: TrophyObservationFamily): boolean; plan(): TrophyObservationPlan;
@@ -54,9 +54,11 @@ const LM_OFFERS: readonly string[] = ['combat.accounting', 'combat.eats', 'consu
 const LM_OBSERVE: readonly string[] = ['observe.cell-deltas', 'observe.consumption', 'observe.input', 'observe.own-cells', 'observe.party', 'observe.source', 'observe.units'];
 /* contract 1.4.0 (#221): the same-room clan participants */
 const LM_CLAN: readonly string[] = ['observe.clan-ffa'];
+/* contracts 1.6.0-1.8.0 (#223, batch B1): the scenery cycle, the local strategy sample and the helper audit */
+const LM_B1: readonly string[] = ['assistance.none', 'observe.dyinglight', 'observe.strategy-local'];
 interface LmAdapterApi {
     readonly mode: string; readonly descriptor: TrophyAdapterDescriptor; readonly v2Descriptor: TrophyAdapterDescriptor;
-    createLegendModAdapter(o: { session: string; mono(): number; status(): LmStatus }): LmHandle;
+    createLegendModAdapter(o: { session: string; mono(): number; status(): LmStatus; assistance?(): TrophyAssistanceView }): LmHandle;
 }
 /* the adapter with the core it builds on (one realm); while trace is set every message an adapter
  * publishes is appended to it in canonical form (E: the equivalence golden) */
@@ -65,7 +67,7 @@ function lmAdapter(): LmAdapterApi {
     const A = (new Function(read(CORE + '.js') + '\n' + read(ADAPTER + '.js') + '\nreturn LMTrophyAdapter;') as () => unknown)() as LmAdapterApi;
     return Object.freeze({
         ...A,
-        createLegendModAdapter(o: { session: string; mono(): number; status(): LmStatus }): LmHandle {
+        createLegendModAdapter(o: { session: string; mono(): number; status(): LmStatus; assistance?(): TrophyAssistanceView }): LmHandle {
             const h = A.createLegendModAdapter(o), tag = 'h' + (++traced) + ' ';
             const adapter: TrophyGameEvidenceAdapter = Object.freeze({
                 descriptor: h.adapter.descriptor,
@@ -318,14 +320,15 @@ function schemaTests(): void {
     const inJson = new Map<string, string>(registry.capabilities.map(c => [c.id, [c.view === null ? 'null' : c.view, ...c.requires].join(',')]));
     for (const id of registry.api2.ids) inJson.set(id, 'null');
     const diff = [...new Set([...inCore.keys(), ...inJson.keys()])].filter(id => inCore.get(id) !== inJson.get(id));
-    check('S2 capabilities.json is valid and equals the core registry (views, requirements, API 2 ids)', !valid(registry, 'capability-registry.schema.json').length && !diff.length && inCore.size === 38,
+    check('S2 capabilities.json is valid and equals the core registry (views, requirements, API 2 ids)', !valid(registry, 'capability-registry.schema.json').length && !diff.length && inCore.size === 41,
         [valid(registry, 'capability-registry.schema.json'), diff, inCore.size]);
     /* #223: one additive version line; each addition keeps its minor and no family bit moves */
     const since = (id: string): string => { const c = (registry.capabilities as { id: string; revisions?: { since: string }[] }[]).find(x => x.id === id); return c && c.revisions && c.revisions[0] ? c.revisions[0].since : ''; };
     const Cv = core(), famBits = Cv.families.join();
-    check('S2b contract 1.5.0 is one additive line (#223): observe.clan-ffa since 1.4.0 keeps family bit 9; observe.mode-competition and source.agario.party-local since 1.5.0 take no family bit; competition needs an adapter of minor 5',
-        Cv.contract.version === '1.5.0' && (registry as unknown as { contract: string }).contract === '1.5.0' && since('observe.clan-ffa') === '1.4.0' && since('observe.mode-competition') === '1.5.0' && since('source.agario.party-local') === '1.5.0' &&
-        famBits === 'records,detail,source,units,own-cells,cell-deltas,consumption,input,party,clan-ffa' &&
+    check('S2b contract 1.8.0 is one additive line (#223): observe.clan-ffa since 1.4.0 keeps family bit 9; observe.mode-competition and source.agario.party-local since 1.5.0 take no family bit; observe.dyinglight 1.6.0 bit 10, observe.strategy-local 1.7.0 bit 11, assistance.none 1.8.0 view assistance and no bit; competition needs an adapter of minor 5',
+        Cv.contract.version === '1.8.0' && (registry as unknown as { contract: string }).contract === '1.8.0' && since('observe.clan-ffa') === '1.4.0' && since('observe.mode-competition') === '1.5.0' && since('source.agario.party-local') === '1.5.0' &&
+        since('observe.dyinglight') === '1.6.0' && since('observe.strategy-local') === '1.7.0' && since('assistance.none') === '1.8.0' &&
+        famBits === 'records,detail,source,units,own-cells,cell-deltas,consumption,input,party,clan-ffa,dyinglight,strategy-local' &&
         Cv.negotiate([{ id: 'observe.mode-competition', minimumRevision: 1 }], { adapterId: 'v', adapterVersion: '1', contractMajor: 1, supportedMinor: 4, capabilities: [{ id: 'observe.mode-competition', revision: 1, modes: ['agario.teams'] }, { id: 'ownership', revision: 1, modes: ['agario.teams'] }, { id: 'lifecycle', revision: 1, modes: ['agario.teams'] }, { id: 'source.agario.live', revision: 1, modes: ['agario.teams'] }], unavailable: [] }, 'agario.teams').ok === false,
         [Cv.contract, famBits]);
     const cases = json(SDK + 'conformance/cases.json');
@@ -1090,8 +1093,8 @@ async function january3Tests(): Promise<void> {
 /* ---------------------------------------------------------------- A: the Legend Mod adapter */
 async function adapterTests(): Promise<void> {
     const A = lmAdapter();
-    check('A1 Legend Mod offers 23 agario.ffa capabilities (15, the 7 observation families of 1.3.0 and observe.clan-ffa of 1.4.0) and separate competition evidence in Teams and Battle Royale (1.5.0), each with its requirements offered; 5 declared gaps: party, donor lineage, jump motion, time bounds',
-        A.descriptor.capabilities.filter(c => c.modes.includes('agario.ffa')).map(c => c.id + '@' + c.revision).sort().join() === LM_OFFERS.concat(LM_OBSERVE, LM_CLAN).sort().map(id => id + '@' + (id === 'rank.fresh' ? 2 : 1)).join() && ['agario.teams','agario.battleroyale'].every(mode => A.descriptor.capabilities.filter(c => c.modes.includes(mode)).map(c => c.id).sort().join() === 'lifecycle,observe.mode-competition,ownership,source.agario.live') &&
+    check('A1 Legend Mod offers 26 agario.ffa capabilities (15, the 7 observation families of 1.3.0, observe.clan-ffa of 1.4.0 and the 1.6.0-1.8.0 additions) and separate competition evidence in Teams and Battle Royale (1.5.0), each with its requirements offered; 5 declared gaps: party, donor lineage, jump motion, time bounds',
+        A.descriptor.capabilities.filter(c => c.modes.includes('agario.ffa')).map(c => c.id + '@' + c.revision).sort().join() === LM_OFFERS.concat(LM_OBSERVE, LM_CLAN, LM_B1).sort().map(id => id + '@' + (id === 'rank.fresh' ? 2 : 1)).join() && ['agario.teams','agario.battleroyale'].every(mode => A.descriptor.capabilities.filter(c => c.modes.includes(mode)).map(c => c.id).sort().join() === 'lifecycle,observe.mode-competition,ownership,source.agario.live') &&
         withImplied(LM_OFFERS).join() === LM_OFFERS.join() && withImplied(LM_OFFERS.concat(LM_OBSERVE, LM_CLAN)).join() === LM_OFFERS.concat(LM_OBSERVE, LM_CLAN).sort().join() && A.descriptor.unavailable.map(u => u.id).sort().join() === 'event.time-bounds,jump.motion,party.ownership,source.agario.party,split.lineage' &&
         A.mode === 'agario.ffa', A.descriptor);
     const C = core(), log: string[] = [], messages: TrophyDayMessage[] = [], raw: TrophyEvidenceMessage[] = [];
@@ -1430,7 +1433,7 @@ async function climbTests(): Promise<void> {
     const old = { ...A.descriptor, capabilities: A.descriptor.capabilities.map(c => c.id === 'rank.fresh' ? { ...c, revision: 1 } : c) };
     const gap = C.negotiate(day.requiredCapabilities, old, A.mode).missing;
     check('D12 January 1 requires rank.fresh revision 2 and Legend Mod offers it; on an adapter offering revision 1 the day is unavailable (reason revision), never run without the marker',
-        !!rf && rf.minimumRevision === 2 && !!offer && offer.revision === 2 && A.descriptor.supportedMinor === 5 && C.negotiate(day.requiredCapabilities, A.descriptor, A.mode).ok &&
+        !!rf && rf.minimumRevision === 2 && !!offer && offer.revision === 2 && A.descriptor.supportedMinor === 8 && C.negotiate(day.requiredCapabilities, A.descriptor, A.mode).ok &&
         gap.length === 1 && gap[0] !== undefined && gap[0].id === 'rank.fresh' && gap[0].reason === 'revision' && gap[0].offered === 1, [rf, offer, gap]);
     /* unlisted (alive, fresh, 10 rows) then rank 1 in the same life: the climb, slot 5 awarded */
     const ok = await climbRun([['pk'], ['board', 0, 10], ['pk'], ['board', 1, 10], ['pk']]);
@@ -2032,7 +2035,7 @@ async function popsplitCoverageTests(): Promise<void> {
         d.counters.faults === 0 && d.counters.malformed === 0 && d.counters.stale === 0 && d.counters.duplicate === 0, d.counters);
 }
 /* ---------------------------------------------------------------- F: the observation families (contract 1.3.0) */
-const FAMILY_ORDER = 'records,detail,source,units,own-cells,cell-deltas,consumption,input,party,clan-ffa';
+const FAMILY_ORDER = 'records,detail,source,units,own-cells,cell-deltas,consumption,input,party,clan-ffa,dyinglight,strategy-local';
 /* F7: one story in two engine shapes, each reporting the families itself. The story: a spawn with
  * five cells in view (own O, enemies E1 and E2, a pellet, a remote R); O eats the pellet, E1 eats E2,
  * O and E1 move, R leaves the view; E1 eats O (the death). Codes as observations.md "Families" */
@@ -2743,7 +2746,7 @@ async function clanFfaNegotiationTests(): Promise<void> {
     const declared = C.negotiate(day.requiredCapabilities, { ...A.descriptor, unavailable: [...A.descriptor.unavailable, { id: 'observe.clan-ffa', reason: 'no relay' }] }, A.mode);
     const otherMode = C.negotiate(day.requiredCapabilities, A.descriptor, 'agario.party');
     check('JAN6 N1 negotiation: Legend Mod (contract 1.4.0 and later) offers observe.clan-ffa and the day negotiates; a 1.3.0 adapter, a declared gap or another mode leaves it unavailable naming observe.clan-ffa',
-        C.contract.version === '1.5.0' && ok.ok && !gone.ok && gone.missing.length === 1 && gone.missing[0]!.id === 'observe.clan-ffa' && gone.missing[0]!.reason === 'missing' &&
+        C.contract.version === '1.8.0' && ok.ok && !gone.ok && gone.missing.length === 1 && gone.missing[0]!.id === 'observe.clan-ffa' && gone.missing[0]!.reason === 'missing' &&
         !declared.ok && declared.missing.some(m => m.id === 'observe.clan-ffa' && m.reason === 'declared') && !otherMode.ok, [ok, gone, declared.missing]);
     /* the older days keep their plans: the family is requested only by a day requiring it */
     const st: LmStatus = { scope: 'local', mode: 'agario.ffa', eligible: true, reason: '' };
@@ -2979,6 +2982,93 @@ async function clanFfaSourceTests(): Promise<void> {
     check('JAN6 S9 the player\'s rank older than 2 s is no rank in the report or the sample', !!s9 && s9.data[4] === 0 && /\.0\.0$/.test(rk.w.sent[0] || ''), [s9, rk.w.sent]);
 }
 
+/* ---------------------------------------------------------------- B1: contracts 1.6.0-1.8.0 (#223) */
+interface B1Run { r: LmRun; clock: { t: number }; e: Env; att: TrophyAttachment; raw: TrophyEvidenceMessage[]; messages: TrophyDayMessage[]; h: LmHandle }
+async function b1Run(req: readonly string[], probe?: () => TrophyAssistanceView): Promise<B1Run> {
+    const C = core(), A = lmAdapter(), log: string[] = [], messages: TrophyDayMessage[] = [];
+    const day = probeDay(C, REQ(req), log, { messages });
+    const e = env(date => date === day.date ? day : null);
+    const clock = { t: 1000 }, raw: TrophyEvidenceMessage[] = [];
+    const st: LmStatus = { scope: 'local', mode: 'agario.ffa', eligible: true, reason: '' };
+    const h = A.createLegendModAdapter({ session: 'B1', mono: () => clock.t, status: () => st, ...(probe ? { assistance: probe } : {}) });
+    const spy: TrophyGameEvidenceAdapter = { descriptor: h.adapter.descriptor, subscribe(q, sink) { return h.adapter.subscribe(q, { publish(m) { raw.push(m); sink.publish(m); } }); } };
+    const att = await C.create(e.P).attach(spy);
+    await att.ready;
+    await e.flush();
+    const r = lmDriver(h, raw, clock);
+    r.rec({ kind: 'life.start', joined: false });
+    return { r, clock, e, att, raw, messages, h };
+}
+const b1Frames = (b: B1Run): TrophyDayFrame[] => b.messages.filter((m): m is TrophyDayFrame => m.kind === 'frame');
+const b1Gaps = (v: TrophyObservedView | undefined, id: string): string => v ? v.incomplete.filter(g => g.family === id).map(g => g.reason).join() : 'none';
+async function b1CapabilityTests(): Promise<void> {
+    const C = core(), A = lmAdapter();
+    /* registry, version line and negotiation by contract minor */
+    const offer = (ids: readonly string[], minor: number): TrophyAdapterDescriptor => ({ adapterId: 'v', adapterVersion: '1', contractMajor: 1, supportedMinor: minor, capabilities: offers(ids.concat(['lifecycle', 'ownership'])), unavailable: [] });
+    const neg = (id: string, minor: number): boolean => C.negotiate(REQ([id]), offer([id], minor), 'm').ok;
+    const refused = (id: string, minor: number): boolean => {
+        const B = C.evidenceBuilder({ version: 1, descriptor: offer([id], 8), session: 'v', mono: () => 0, status: () => ({ scope: 'u', mode: 'm', eligible: true, reason: '' }), assistance: () => ({ complete: true, unassistedSinceSpawn: true }) });
+        try { B.adapter.subscribe({ contractMajor: 1, contractMinor: minor, generation: 'g', capabilities: REQ([id]) }, { publish() { /* nothing */ } }); return false; } catch (e) { return true; }
+    };
+    check('B1-1 observe.dyinglight needs an adapter of minor 6, observe.strategy-local 7, assistance.none 8 (negotiation and subscription); the earlier capabilities keep their minors',
+        neg('observe.dyinglight', 6) && !neg('observe.dyinglight', 5) && neg('observe.strategy-local', 7) && !neg('observe.strategy-local', 6) && neg('assistance.none', 8) && !neg('assistance.none', 7) &&
+        refused('observe.dyinglight', 5) && !refused('observe.dyinglight', 6) && refused('observe.strategy-local', 6) && refused('assistance.none', 7) && !refused('assistance.none', 8) &&
+        C.families.indexOf('dyinglight') === 10 && C.families.indexOf('strategy-local') === 11 && C.families.indexOf('clan-ffa') === 9);
+    /* every older day still negotiates with an adapter of contract 1.5 (no family bit or meaning moved) */
+    const v6: TrophyAdapterDescriptor = { ...A.descriptor, adapterVersion: '6', supportedMinor: 5, capabilities: A.descriptor.capabilities.filter(c => LM_B1.indexOf(c.id) < 0) };
+    const olds = await Promise.all([0, 1].map(i => loadCandidate(core(), i)));
+    check('B1-2 January 1 and 2 still negotiate on a contract 1.5 adapter (version 6) and on version 7', olds.every(d => C.negotiate(d.requiredCapabilities, v6, A.mode).ok && C.negotiate(d.requiredCapabilities, A.descriptor, A.mode).ok));
+    /* observe.dyinglight: one sample per packet, never kept; missing, duplicate and unavailable are gaps */
+    const d = await b1Run(['lifecycle', 'observe.dyinglight']);
+    d.r.x({ kind: 'x.dyinglight', packet: 1, active: true, generation: 3, clockMs: 5000 }); pk(d.r, 1, [1, 100]);
+    pk(d.r, 2, [1, 100]);
+    d.r.x({ kind: 'x.dyinglight', packet: 3, active: true, generation: 3, clockMs: 5040 }); d.r.x({ kind: 'x.dyinglight', packet: 3, active: true, generation: 3, clockMs: 5040 }); pk(d.r, 3, [1, 100]);
+    d.r.x({ kind: 'x.incomplete', packet: 4, family: 'dyinglight', reason: 'unavailable' }); pk(d.r, 4, [1, 100]);
+    d.r.x({ kind: 'x.dyinglight', packet: 5, active: false, generation: -1, clockMs: 1 }); pk(d.r, 5, [1, 100]);
+    await d.e.flush();
+    const df = b1Frames(d).map(f => f.observed);
+    check('B1-3 observe.dyinglight: the packet\'s sample reaches the day; a missing, duplicate, unavailable or malformed one is a gap, never the previous sample; every message schema-valid',
+        df.length === 5 && JSON.stringify(df[0] && df[0].dyingLight) === '{"active":true,"generation":3,"clockMs":5000}' && b1Gaps(df[0], 'observe.dyinglight') === '' &&
+        !(df[1] && df[1].dyingLight) && b1Gaps(df[1], 'observe.dyinglight') === 'missing' && !(df[2] && df[2].dyingLight) && b1Gaps(df[2], 'observe.dyinglight') === 'missing' &&
+        b1Gaps(df[3], 'observe.dyinglight') === 'unavailable' && b1Gaps(df[4], 'observe.dyinglight') === 'missing' &&
+        d.raw.every(m => !valid(m, 'evidence-message.schema.json').length) && d.messages.every(m => !valid(m, 'day-message.schema.json').length), [df, d.raw.flatMap(m => valid(m, 'evidence-message.schema.json')).slice(0, 4)]);
+    await detachAll(d.att, d.e);
+    /* observe.strategy-local: fresh samples only, audio only with both readiness flags */
+    const s = await b1Run(['lifecycle', 'observe.strategy-local']);
+    const sample = (at: number, audio: boolean, map = true): TrophyLocalStrategyView => ({ sampleAt: at, mapReady: map, voiceConnected: true, audioActive: audio });
+    s.r.x({ kind: 'x.strategy.local', packet: 1, sample: sample(s.clock.t, true) }); pk(s.r, 1, [1, 100]);
+    s.r.x({ kind: 'x.strategy.local', packet: 2, sample: sample(s.clock.t - 1500, false) }); pk(s.r, 2, [1, 100]);
+    s.r.x({ kind: 'x.strategy.local', packet: 3, sample: sample(s.clock.t, true, false) }); pk(s.r, 3, [1, 100]);
+    s.r.x({ kind: 'x.strategy.local', packet: 4, sample: sample(s.clock.t + 500, false) }); pk(s.r, 4, [1, 100]);
+    s.r.x({ kind: 'x.strategy.local', packet: 5, sample: sample(s.clock.t - 200, false) }); pk(s.r, 5, [1, 100]);
+    await s.e.flush();
+    const sf = b1Frames(s).map(f => f.observed);
+    check('B1-4 observe.strategy-local: a fresh sample reaches the day; one older than 1 s, from the future, or audio without map coverage is a gap',
+        sf.length === 5 && !!(sf[0] && sf[0].localStrategy && sf[0].localStrategy.audioActive) && b1Gaps(sf[1], 'observe.strategy-local') === 'missing' && !(sf[1] && sf[1].localStrategy) &&
+        b1Gaps(sf[2], 'observe.strategy-local') === 'missing' && b1Gaps(sf[3], 'observe.strategy-local') === 'missing' && !!(sf[4] && sf[4].localStrategy && !sf[4].localStrategy.audioActive) &&
+        s.raw.every(m => !valid(m, 'evidence-message.schema.json').length), sf);
+    await detachAll(s.att, s.e);
+    /* assistance.none: the adapter's probe on every world transaction, fail closed */
+    let probe: () => TrophyAssistanceView = () => ({ complete: true, unassistedSinceSpawn: true });
+    const a = await b1Run(['assistance.none', 'lifecycle', 'ownership'], () => probe());
+    pk(a.r, 1, [1, 100]);
+    probe = () => { throw new Error('probe'); }; pk(a.r, 2, [1, 100]);
+    probe = () => ({ complete: false, unassistedSinceSpawn: true }); pk(a.r, 3, [1, 100]);
+    probe = () => ({ complete: true, unassistedSinceSpawn: false }); pk(a.r, 4, [1, 100]);
+    await a.e.flush();
+    const af = b1Frames(a).map(f => f.assistance ? f.assistance.complete + ':' + f.assistance.unassistedSinceSpawn : '-').join();
+    const noProbe = await b1Run(['assistance.none', 'lifecycle', 'ownership']);
+    const other = await b1Run(['consumption.own', 'lifecycle', 'world.mass'], () => ({ complete: true, unassistedSinceSpawn: true }));
+    pk(other.r, 1, [1, 100]);
+    await other.e.flush();
+    check('B1-5 assistance.none: the probe\'s proof on every frame; a throwing or contradictory probe is unknown (complete false); without a probe the handle does not offer it (unavailable); a day not requiring it gets no assistance and no new family bit',
+        af === 'true:true,false:false,false:false,true:false' && a.raw.every(m => !valid(m, 'evidence-message.schema.json').length) && a.messages.every(m => !valid(m, 'day-message.schema.json').length) &&
+        !noProbe.h.adapter.descriptor.capabilities.some(c => c.id === 'assistance.none') && noProbe.att.diagnostics().state === 'unavailable' &&
+        b1Frames(other).length === 1 && b1Frames(other).every(f => f.assistance === undefined && f.observed === undefined) && (other.h.plan().families & (1024 | 2048)) === 0,
+        [af, noProbe.att.diagnostics().state, a.raw.flatMap(m => valid(m, 'evidence-message.schema.json')).slice(0, 4)]);
+    for (const b of [a, noProbe, other]) await detachAll(b.att, b.e);
+}
+
 async function main(): Promise<void> {
     const started = Date.now();
     neutralTests();
@@ -3006,6 +3096,7 @@ async function main(): Promise<void> {
     await january3AdapterTests();
     await popsplitCoverageTests();
     await familyTests();
+    await b1CapabilityTests();
     await trustedTxParityTests();
     console.log((failures ? failures + ' FAILED' : 'all trophy SDK checks passed') + ' (' + (Date.now() - started) + ' ms)');
     process.exitCode = failures ? 1 : 0;

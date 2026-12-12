@@ -13,7 +13,7 @@ It reports raw observations (`../../spec/observations.md`) to the core's evidenc
 (`DailyTrophies.evidenceBuilder`), which builds every canonical message. What stays here is Legend
 Mod's and Agar.io's:
 
-- the descriptor (offers, mode `agario.ffa` plus `agario.teams` and `agario.battleroyale` for competition, adapter version 6, `supportedMinor` 5) and the reasons
+- the descriptor (offers, mode `agario.ffa` plus `agario.teams` and `agario.battleroyale` for competition, adapter version 7, `supportedMinor` 8) and the reasons
   for what is unavailable (below);
 - Agar.io's numbers: at most 16 own cells, a split request's new cells within 1 s, a virus pop's
   within 500 ms, the own row of a leaderboard fresh for 3 s (the collector's `RANK_GAP`);
@@ -34,7 +34,7 @@ one transaction in each of two seeded sessions, and D17's new steps).
 `LMTrophyAdapter.v2Descriptor` holds the API 2 collector's offers (`source.agario.ffa`, `evidence.*`),
 negotiated by `live-game.ts` for API 2 days, so Legend Mod's offers have one place.
 
-## Offers (mode `agario.ffa`, revision 1 except `rank.fresh` revision 2, adapter version 6, `supportedMinor` 5)
+## Offers (mode `agario.ffa`, revision 1 except `rank.fresh` revision 2, adapter version 7, `supportedMinor` 8)
 
 | Capability | From the collector |
 | --- | --- |
@@ -226,6 +226,24 @@ translation of collector and detail records into canonical messages accepted by 
 and 2 objectives through the real adapter, negative cases) and `node developers/tests/live-trophies.js`
 (G5-G8: the real collector's detail records; W1-W6: the real recording above; G13: no adapter;
 F1-F7: the families, none read while none is requested, idle once every slot is awarded).
+
+## Local scenery, local strategy and unassisted play (contracts 1.6.0-1.8.0, #223)
+
+Offered on `agario.ffa` only by adapter version 7; the collector builds each only for a day requiring it.
+
+- `observe.dyinglight`: read at the commit from `LMDyingLightDirector.trophyCycle()` (`../../../../utils/dyinglight.ts`:
+  running, generation, clock). Without the director the update is `incomplete` (`unavailable`).
+- `observe.strategy-local`: `strategy-source.ts` (global `LMStrategySource`, loaded on demand only for a day
+  requiring it) samples Full Map readiness and voice state on the HUD tick (the voice statistics are
+  asynchronous, off the world update) and the commit reads the cached sample in O(1). A dead life or a
+  hidden tab, no sample or one older than 1 s is `unavailable`; the builder also refuses a sample older
+  than 1 s (`missing`).
+- `assistance.none`: the collector audits a fixed list of helper settings (split ranges, opponent and virus
+  helpers, merge timers and rings, the Full Map and minimap details while the minimap is on, ...) with their
+  unassisted values, plus spectator modes, locked position, other spectators and feed macros. A life is
+  `complete` only from its own spawn (a joined life is not) and is latched broken by any helper turned on,
+  a gap or a hidden tab. The settings are checked at the spawn, on each changed setting and on the 500 ms HUD
+  tick; the per-update probe reads only a few runtime flags (no scan, no storage). Without the probe the capability is not offered.
 
 ## Opt-in Party-local descriptor (contract 1.5.0, #223)
 

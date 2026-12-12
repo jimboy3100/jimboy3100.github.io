@@ -1,6 +1,6 @@
 {
   "$schema": "./schemas/capability-registry.schema.json",
-  "contract": "1.5.0",
+  "contract": "1.8.0",
   "capabilities": [
     {
       "id": "observe.mode-competition",
@@ -214,6 +214,27 @@
       "view": "observed",
       "requires": ["ownership"],
       "revisions": [{ "revision": 1, "since": "1.4.0", "summary": "observed.clanFfa: the last sample of the opted-in players reporting in the earning player's clan room on the same arena (one primary report per account, at most 32), bound to the earning life: opaque scope, participant and life tokens, mass, life, rank and receiver-side ages, the sample interval. Relay-claimed client reports, never official server identity; neither observe.party nor party.ownership." }]
+    },
+    {
+      "id": "observe.dyinglight",
+      "family": "observation",
+      "view": "observed",
+      "requires": ["lifecycle"],
+      "revisions": [{ "revision": 1, "since": "1.6.0", "summary": "observed.dyingLight: the local Dying Light scenery clock at each committed world update, with active (the visible, live, non-replay local cycle runs) and a generation that changes at every interruption of its continuity; a missing or malformed sample is a gap, never the previous packet's. Local scenery, not a server mode or server time." }]
+    },
+    {
+      "id": "observe.strategy-local",
+      "family": "observation",
+      "view": "observed",
+      "requires": ["lifecycle"],
+      "revisions": [{ "revision": 1, "since": "1.7.0", "summary": "observed.localStrategy: the last local sample (at most 1 s old, taken off the gameplay path) of complete Full Map coverage, a connected transmitting voice room and outgoing audio energy, with its monotonic sample time; audioActive only with both readiness flags. No remote identity, speech recognition, reception or causality; a missing or stale sample is a gap." }]
+    },
+    {
+      "id": "assistance.none",
+      "family": "eligibility",
+      "view": "assistance",
+      "requires": ["lifecycle", "ownership"],
+      "revisions": [{ "revision": 1, "since": "1.8.0", "summary": "assistance on every world transaction: complete when the adapter observed the life from its confirmed spawn with its audited helper list; unassistedSinceSpawn true only when no listed helper effect, automation, spectator view, gap or hidden page occurred since that spawn (latched for the life). An enabled setting counts only while its effect applies. Local policy, never remote anti-cheat; missing evidence never certifies a life." }]
     }
   ],
   "api2": {

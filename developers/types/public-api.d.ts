@@ -160,6 +160,8 @@ interface LmDyingLightDirector {
     /* the phase id at ms of the cycle */
     phaseAt(ms: number): string;
     info(): LmDyingLightDirectorInfo;
+    /** Demand-driven committed-game telemetry. Optional for older public scripts. */
+    trophyCycle?(): Readonly<{ active: boolean; generation: number; clockMs: number }>;
 }
 
 /* window.LMPractice (modules/practice.js): the practice arena; sim and config() are its own records */
