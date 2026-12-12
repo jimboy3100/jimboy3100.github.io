@@ -1,0 +1,104 @@
+'use strict';
+/* Against the Clock (category 01-21 r1): positive and negative fixtures for all five trials.
+ * Run from the repository root: node LMexpress/challenges/days/01-21/r1/tests.js */
+const fs = require('node:fs'), path = require('node:path');
+const read = p => fs.readFileSync(path.join(__dirname, p), 'utf8');
+async function run() {
+    const sdk = new Function(read('../../../sdk/src/core/trophy-core.js') + '\nreturn DailyTrophies;')();
+    const adapter = new Function('DailyTrophies', read('../../../sdk/adapters/legend-mod/legend-mod-adapter.js') + '\nreturn LMTrophyAdapter;')(sdk);
+    const day = await sdk.loadDay('01-21', 1, async () => new Function('DailyTrophies', read('day.js'))(sdk));
+    const desc = JSON.parse(read('description.json'));
+    let passed = 0;
+    function eq(label, actual, expected) { if (actual !== expected) throw Error(label + ': ' + actual + ' != ' + expected); passed++; }
+    eq('Legend Mod negotiation', sdk.negotiate(day.requiredCapabilities, adapter.descriptor, adapter.mode).ok, true);
+    eq('rank.fresh revision 2 required', day.requiredCapabilities.find(c => c.id === 'rank.fresh').minimumRevision, 2);
+    eq('description capability parity', JSON.stringify(day.requiredCapabilities.map(x => x.id)), JSON.stringify(desc.capabilities));
+    eq('description api 3, five trials', desc.apiVersion === 3 && desc.date === '01-21' && desc.revision === 1 && desc.trials.length === 5 &&
+        desc.trials.every((t, i) => t.slot === i + 1 && t.trophies === i + 1 && t.title && t.instructions), true);
+
+    function driver(cp = null) {
+        const m = day.create(cp);
+        let seq = 0, at = 0, life = 0, next = 0, stream = 1, mass = 0, count = 0;
+        const local = () => 'life' + life;
+        function frame({ combat = [], consumption = [], dt = 1000, cont = true, eligible = true, spawn = false, skip = false, newStream = false, repeat = false, mutate = null, rank = null, listed = 10, fresh = true, owner = null } = {}) {
+            if (newStream) stream++;
+            if (skip) seq++;
+            if (!repeat) { seq++; at += dt; }
+            const l = local();
+            const msg = { kind: 'frame', version: 1, stream: 's' + stream, life: l, localLife: l, ownedLives: [l], seq, at, eligible, continuity: cont, spawnConfirmed: spawn,
+                world: { mass, count }, combat, consumption,
+                rank: { owner: rank === null ? null : (owner || l), rank, fresh: rank === null ? false : fresh, population: listed, epoch: 1, listed: rank === null ? 0 : listed, outside: false } };
+            if (mutate) mutate(msg);
+            return m.acceptMask(msg);
+        }
+        function boundary(reason) { seq++; const l = local(); return m.acceptMask({ kind: 'boundary', version: 1, stream: 's' + stream, life: l, localLife: l, ownedLives: [l], seq, at, reason }); }
+        function spawn(n = 20) { life++; mass = n; count = 1; return frame({ spawn: true, dt: 1000 }); }
+        function join(n) { life++; mass = n; count = 1; return frame({ dt: 1000 }); }
+        const cap = (n, owner) => ({ kind: 'enemy', victim: 'v' + (++next), eater: 'c1', victimOwner: owner || 'remote' + next, eaterOwner: local(), mass: n });
+        function eat(masses, opts = {}) { const list = [].concat(masses); for (const n of list) mass += n; return frame({ combat: list.map(n => cap(n)), consumption: list.map(n => ({ kind: 'eat', target: 'cell', mass: n })), ...opts }); }
+        function grow(n, opts = {}) { mass += n; return frame(opts); }
+        function eject(n, opts = {}) { mass += n; return frame({ consumption: [{ kind: 'eat', target: 'ejected', mass: n }], ...opts }); }
+        function wait(ms) { let left = ms; while (left > 0) { const step = Math.min(1000, left); left -= step; frame({ dt: step }); } }
+        function die() { mass = 0; count = 0; return frame(); }
+        return { m, frame, boundary, spawn, join, eat, grow, eject, wait, die, p: () => m.checkpoint().data, mass: () => mass };
+    }
+    let d;
+    // Slot 1: three lives 300 -> 1,000 within 120 s (below/at/above the deadline and the mass).
+    d = driver(); for (let i = 0; i < 3; i++) { d.spawn(20); d.wait(119000); d.grow(980); } eq('three fast starts at exactly 120 s', d.p().fast, 3);
+    d = driver(); d.spawn(20); d.wait(119000); d.grow(980, { dt: 1001 }); eq('120.001 s too late', d.p().fast, 0);
+    d = driver(); d.spawn(20); d.grow(979); d.wait(5000); eq('999 mass', d.p().fast, 0); d.grow(1); eq('1,000 mass', d.p().fast, 1); d.grow(500); eq('once per life', d.p().fast, 1);
+    d = driver(); d.spawn(300); d.grow(700); eq('spawn at 300', d.p().fast, 1);
+    d = driver(); d.spawn(301); d.grow(1000); eq('spawn at 301', d.p().fast, 0);
+    d = driver(); d.join(20); d.grow(1000); eq('joined life', d.p().fast, 0);
+    d = driver(); d.spawn(20); d.eject(500); d.grow(979); eq('ejected mass excluded (999 + 500)', d.p().fast, 0); d.grow(1); eq('1,000 + 500 ejected', d.p().fast, 1);
+    d = driver(); d.spawn(20); d.grow(500); d.frame({ dt: 2001 }); d.grow(500); eq('time gap > 2 s ends the run', d.p().fast, 0);
+    d = driver(); d.spawn(20); d.grow(500); d.frame({ skip: true }); d.grow(500); eq('sequence gap ends the run', d.p().fast, 0);
+    d = driver(); d.spawn(20); d.grow(500); d.boundary('reset'); d.grow(500); eq('reset ends the run', d.p().fast, 0);
+    d = driver(); d.spawn(20); d.grow(500); d.frame({ consumption: [{ kind: 'eat', target: 'ownUnit', mass: 1 }] }); d.grow(500); eq('own unit feeding ends the run', d.p().fast, 0);
+    d = driver(); d.spawn(20); d.grow(500); d.frame({ eligible: false }); d.grow(500); eq('ineligible ends the run', d.p().fast, 0);
+    // Slot 2: four captures >= 100 within 20 s, five times, non-overlapping.
+    d = driver(); d.join(3000); for (let i = 0; i < 5; i++) { d.eat(100); d.wait(4000); d.eat(100); d.wait(4000); d.eat(100); d.wait(9000); d.eat(100); d.wait(3000); } eq('five bursts at exactly 20 s', d.p().rapid, 5);
+    d = driver(); d.join(3000); d.eat(100); d.wait(4000); d.eat(100); d.wait(4000); d.eat(100); d.wait(9001); d.eat(100); eq('20.001 s too slow', d.p().rapid, 0);
+    d = driver(); d.join(3000); d.eat([100, 100, 100, 99]); eq('99 mass does not count', d.p().rapid, 0); d.eat(100); eq('fourth qualifying capture', d.p().rapid, 1);
+    d = driver(); d.join(3000); d.eat([100, 100, 100, 100, 100, 100, 100]); eq('seven in one packet: one burst, three left', d.p().rapid, 1); d.eat(100); eq('non-overlapping second burst', d.p().rapid, 2);
+    d = driver(); d.join(3000); d.eat([100, 100, 100]); d.frame({ skip: true }); d.eat(100); eq('gap splits a burst', d.p().rapid, 0);
+    d = driver(); d.join(3000); d.eat([100, 100, 100]); d.die(); d.join(3000); d.eat(100); eq('death splits a burst', d.p().rapid, 0);
+    d = driver(); d.join(3000); d.frame({ combat: [{ kind: 'enemy', victim: 'own', eater: 'c1', victimOwner: 'life1', eaterOwner: 'life1', mass: 500 }] }); d.eat([100, 100, 100]); eq('own cell is not a capture', d.p().rapid, 0);
+    // Slot 3: 3,000 within 30 s (below/at), three times.
+    d = driver(); d.join(5000); for (let i = 0; i < 3; i++) { d.eat(1500); d.wait(29000); d.eat(1500); d.wait(2000); } eq('three hunts at exactly 30 s', d.p().hunter, 3);
+    d = driver(); d.join(5000); d.eat(1500); d.wait(29001); d.eat(1500); eq('30.001 s', d.p().hunter, 0);
+    d = driver(); d.join(5000); d.eat(1500); d.eat(1499); eq('2,999 mass', d.p().hunter, 0); d.eat(1); eq('3,000 mass', d.p().hunter, 1); d.eat(2999); eq('hunts do not overlap', d.p().hunter, 1);
+    d = driver(); d.join(5000); d.eat(1500); d.frame({ dt: 2500 }); d.eat(1500); eq('a 2.5 s stall splits the hunt', d.p().hunter, 0);
+    // Slot 4: the Five-Minute Gauntlet.
+    d = driver(); d.spawn(20); d.wait(293000); d.eat(5000); d.wait(5000); d.grow(4980); eq('10,000 at 300 s with 5,000 enemy', d.p().gauntlet, 1);
+    d = driver(); d.spawn(20); d.wait(293000); d.eat(5000); d.wait(5000); d.grow(4980, { dt: 1001 }); eq('300.001 s', d.p().gauntlet, 0);
+    d = driver(); d.spawn(20); d.eat(4999); d.grow(4981); eq('4,999 enemy', d.p().gauntlet, 0); d.eat(1); eq('5,000 enemy', d.p().gauntlet, 1);
+    d = driver(); d.spawn(20); d.eat(5000); d.eject(1000); d.grow(3980); eq('ejected excluded', d.p().gauntlet, 0); d.grow(1000); eq('ejected excluded, then reached', d.p().gauntlet, 1);
+    d = driver(); d.spawn(20); d.eat(5000); d.frame({ newStream: true }); d.grow(5000); eq('new stream ends the gauntlet', d.p().gauntlet, 0);
+    d = driver(); d.join(20); d.eat(5000); d.grow(5000); eq('joined life no gauntlet', d.p().gauntlet, 0);
+    // Slot 5: Lightning Legend.
+    d = driver(); d.join(5000); d.eat(3750, { dt: 1000 }); d.grow(1250, { dt: 1000, rank: 3 }); eq('double with 75% from captures, top three', d.p().lightning, 1);
+    d = driver(); d.join(5000); d.eat(3749); d.grow(1251, { rank: 1 }); eq('74.98% from captures', d.p().lightning, 0);
+    d = driver(); d.join(5000); d.eat(3750); d.grow(1249, { rank: 1 }); eq('9,999 is not double', d.p().lightning, 0); d.grow(1, { rank: 1 }); eq('10,000 is double', d.p().lightning, 1);
+    d = driver(); d.join(5000); d.eat(3750); d.grow(1250, { rank: 4 }); eq('rank four', d.p().lightning, 0);
+    d = driver(); d.join(5000); d.eat(3750); d.grow(1250, { rank: 2, listed: 9 }); eq('nine listed rows', d.p().lightning, 0);
+    d = driver(); d.join(5000); d.eat(3750); d.grow(1250, { rank: 1, fresh: false }); eq('stale rank', d.p().lightning, 0);
+    d = driver(); d.join(5000); d.eat(3750); d.grow(1250, { rank: 1, owner: 'someone' }); eq('rank of another life', d.p().lightning, 0);
+    d = driver(); d.join(5000); d.eat(3750); d.wait(87000); d.grow(1250); d.frame({ rank: 2 }); eq('top three at exactly 90 s', d.p().lightning, 1);
+    d = driver(); d.join(5000); d.eat(3750); d.wait(87000); d.grow(1250); d.frame({ rank: 2, dt: 1001 }); eq('90.001 s too late', d.p().lightning, 0);
+    d = driver(); d.join(4999); d.eat(3750); d.grow(1250, { rank: 1 }); eq('start below 5,000', d.p().lightning, 0);
+    d = driver(); d.join(5000); d.eat(3750); d.eject(1250, { rank: 1 }); eq('ejected does not double', d.p().lightning, 0);
+    d = driver(); d.join(5000); d.eat(2000); d.frame({ skip: true }); d.eat(1750); d.grow(1250, { rank: 1 }); eq('gap ends lightning', d.p().lightning, 0);
+    // Reload, faults and order.
+    d = driver(); d.spawn(20); d.grow(980); d.spawn(20); d.grow(500); const cp = d.m.checkpoint();
+    d = driver(cp); eq('restored fast', d.p().fast, 1); d.join(520); d.grow(500); eq('running start not restored', d.p().fast, 1);
+    let rejected = 0;
+    for (const bad of [{ ...cp.data, fast: 4 }, { ...cp.data, x: 1 }, { ...cp.data, rapid: 1.5 }, 'x']) { try { day.create({ ...cp, data: bad }); } catch (e) { rejected++; } }
+    eq('bad checkpoints rejected', rejected, 4);
+    let faulted = false; d = driver(); d.join(100); try { d.frame({ mutate: x => { delete x.rank; } }); } catch (e) { faulted = true; } eq('missing rank faults', faulted, true);
+    faulted = false; d = driver(); d.join(100); try { d.frame({ mutate: x => { x.rank.listed = undefined; } }); } catch (e) { faulted = true; } eq('revision 1 rank view faults', faulted, true);
+    faulted = false; d = driver(); d.join(100); try { d.frame({ mutate: x => { x.combat = [{ kind: 'enemy', victim: 'a', eater: 'a', victimOwner: 'r', eaterOwner: 'life1', mass: 5 }]; } }); } catch (e) { faulted = true; } eq('self eat faults', faulted, true);
+    d = driver(); d.join(3000); d.eat([100, 100, 100]); eq('duplicate ignored', d.frame({ repeat: true, combat: [{ kind: 'enemy', victim: 'dup', eater: 'c1', victimOwner: 'r9', eaterOwner: 'life1', mass: 100 }] }), 0); eq('duplicate capture not counted', d.p().rapid, 0);
+    console.log('Against the Clock (01-21 r1): ' + passed + ' checks passed');
+}
+run().catch(e => { console.error(e); process.exitCode = 1; });
