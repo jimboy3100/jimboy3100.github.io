@@ -691,7 +691,8 @@
         hint = toast('info', t('hint'), HINT_OPTS);
     }
     if (W.LMi18n && typeof W.LMi18n.onChange === 'function') W.LMi18n.onChange(relabel);
-    function onResize() { if (isOpen()) { HE.refreshNow(); placeFrames(); renderList(); clampPanel(); dockPanel(); } }
+    /* a box drag ends here: its start (drag.m) was measured in the old viewport (the touch editor's #79) */
+    function onResize() { if (isOpen()) { endDrag(); HE.refreshNow(); placeFrames(); renderList(); clampPanel(); dockPanel(); } }
 
     function open() {
         if (isOpen()) return;

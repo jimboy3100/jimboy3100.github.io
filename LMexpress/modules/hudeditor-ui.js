@@ -806,7 +806,9 @@
     }
     if (W.LMi18n && typeof W.LMi18n.onChange === 'function')
         W.LMi18n.onChange(relabel);
+    /* a box drag ends here: its start (drag.m) was measured in the old viewport (the touch editor's #79) */
     function onResize() { if (isOpen()) {
+        endDrag();
         HE.refreshNow();
         placeFrames();
         renderList();

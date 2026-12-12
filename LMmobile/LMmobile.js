@@ -2559,6 +2559,9 @@
             _cancelPing();
             if (window.application && typeof window.application._lmMbRosterTapCancel === 'function')
                 window.application._lmMbRosterTapCancel();
+            /* the press look of the left and right buttons: their touchend may never come */
+            [rootL, rootR].forEach(function (g) { var ps = g.querySelectorAll('.p'); for (var i = 0; i < ps.length; i++)
+                ps[i].classList.remove('p'); });
         }
         document.addEventListener('visibilitychange', function () { if (document.hidden)
             releaseHeld(); });
@@ -4110,10 +4113,14 @@
                 if (!el)
                     return;
                 if (he && he.owns && he.owns(comp)) {
-                    /* preserve HUD Editor transform; clear only mobile-applied override (#146 RA-19-01) */
+                    /* preserve HUD Editor transform; clear only mobile-applied override (#146 RA-19-01).
+                     * The flag stays while the editor holds that override aside (hudeditor.js stashInline,
+                     * lmHeT): it puts it back when the layout ends and the pass after it (phoneRefit) must
+                     * still know it as the tablet size, or a scale(0.9) stayed on a phone-sized screen */
                     if (el.dataset && el.dataset['lmMobileTabTransform'] === '1') {
                         el.style.removeProperty('transform');
-                        delete el.dataset['lmMobileTabTransform'];
+                        if (el.dataset['lmHeT'] == null)
+                            delete el.dataset['lmMobileTabTransform'];
                     }
                     return;
                 }
@@ -4145,7 +4152,8 @@
                 if (he && he.owns && he.owns('minimap')) {
                     if (mm.dataset && mm.dataset['lmMobileTabTransform'] === '1') {
                         mm.style.removeProperty('transform');
-                        delete mm.dataset['lmMobileTabTransform'];
+                        if (mm.dataset['lmHeT'] == null)
+                            delete mm.dataset['lmMobileTabTransform'];
                     }
                     return;
                 }
