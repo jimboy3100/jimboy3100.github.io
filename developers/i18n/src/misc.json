@@ -2813,6 +2813,12 @@
   "misc.mobile.shareInvalid": {
     "en": "Invalid share code"
   },
+  "misc.mobile.shareImportFailed": {
+    "en": "The code could not be saved on this device, so nothing was changed. Try again."
+  },
+  "misc.mobile.editorLoadFailed": {
+    "en": "The controls editor could not be loaded. Try again."
+  },
   "misc.modAnnivTitle": {
     "en": "Legend Mod turns 10!"
   },

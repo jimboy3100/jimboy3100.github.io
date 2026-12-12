@@ -1091,11 +1091,29 @@
             applyPrefs();
         });
         mmNeed(sp.querySelector('#lm-op')).addEventListener('change', function () { savePrefs(); });
-        mmNeed(sp.querySelector('#lm-ed-open')).addEventListener('click', function () { openEditor(); });
+        /* #198 review UI198-R15: an editor asked for in Settings opens only while that request is the newest one and
+         * the menu is still open (back in the game while it loads: nothing opens over the play); a failed download is
+         * told and the next tap tries again. The triple tap of the menu button (gameplay) keeps its own route */
+        var edAsk = 0;
+        function settingsEditor(run) {
+            var gen = ++edAsk;
+            loadEditor(function () {
+                if (gen !== edAsk || !isMenuVisible())
+                    return;
+                run();
+            }, function () {
+                if (gen === edAsk)
+                    shareToast('warning', 'misc.mobile.editorLoadFailed');
+            });
+        }
+        mmNeed(sp.querySelector('#lm-ed-open')).addEventListener('click', function () {
+            settingsEditor(function () { if (window.LMMobileEditor && window.LMMobileEditor.open)
+                window.LMMobileEditor.open(); });
+        });
         var leftPreset = sp.querySelector('#lm-left-preset');
         if (leftPreset)
             leftPreset.addEventListener('click', function () {
-                loadEditor(function () {
+                settingsEditor(function () {
                     var ed = window.LMMobileEditor;
                     if (ed && ed.openPreset)
                         ed.openPreset('left');
@@ -1244,6 +1262,7 @@
             }
         }
         var shareBox = mmNeed(mmAsType(sp.querySelector('#lm-share-box'), window.HTMLInputElement));
+        var shareGen = 0;
         shareBox.addEventListener('keydown', function (e) {
             e.stopPropagation();
             if (e.key === 'Enter') {
@@ -1274,15 +1293,44 @@
                 shareToast('warning', 'misc.mobile.shareInvalid');
                 return;
             }
+            shareGen++;
+            /* #198 review UI198-R14: the preferences and the layouts are stored together or not at all: a refused
+             * write (quota, blocked storage) puts back what was stored, says so and keeps the code to try again */
+            var oldP = null;
+            try {
+                oldP = localStorage.getItem(PREF_KEY);
+            }
+            catch (e) { }
+            var okP = true, okL = true;
             try {
                 localStorage.setItem(PREF_KEY, JSON.stringify(dec.p));
             }
-            catch (e) { }
-            if (dec.l) {
+            catch (e) {
+                okP = false;
+            }
+            /* a refused layouts write left the stored layouts as they were */
+            if (okP && dec.l) {
                 try {
                     localStorage.setItem('lm-mobile-layouts', JSON.stringify(dec.l));
                 }
-                catch (e) { }
+                catch (e) {
+                    okL = false;
+                }
+            }
+            if (!okP || !okL) {
+                if (okP) {
+                    try {
+                        if (oldP === null)
+                            localStorage.removeItem(PREF_KEY);
+                        else
+                            localStorage.setItem(PREF_KEY, oldP);
+                    }
+                    catch (e) { }
+                }
+                shareToast('warning', 'misc.mobile.shareImportFailed');
+                return;
+            }
+            if (dec.l) {
                 if (window.LMMobileEditor && typeof window.LMMobileEditor.reload === 'function')
                     window.LMMobileEditor.reload();
                 else
@@ -1298,11 +1346,15 @@
             shareToast('success', 'misc.mobile.shareImported');
         }
         mmNeed(sp.querySelector('#lm-share-exp')).addEventListener('click', function () {
+            shareGen++;
             showShareCode(encodeShareCode(prefs, readSavedLayout()));
         });
         var nativeShare = sp.querySelector('#lm-share-native');
         if (nativeShare)
             nativeShare.addEventListener('click', function () {
+                /* #198 review UI198-R13: this share's own number: a later share, an export, an import or the menu closing
+                 * (menuVisibility) makes its late answer stale */
+                var gen = ++shareGen;
                 var code = encodeShareCode(prefs, readSavedLayout());
                 /* Invoke the share sheet before any focus or asynchronous operation. */
                 try {
@@ -1313,7 +1365,7 @@
                                 return;
                             /* No stale panel/keyboard changes after leaving the page, closing the menu or
                              * leaving the Settings tab (or the section filtered out) while the sheet was open. */
-                            if (shareSectionShown())
+                            if (gen === shareGen && shareSectionShown())
                                 showShareCode(code);
                         });
                         return;
@@ -1322,10 +1374,11 @@
                 catch (e) { /* Fall back to the existing export control. */ }
                 showShareCode(code);
             });
-        /* the Mobile / Touch section is on screen: the page shown, the menu open, the Settings tab
-         * active and the section not filtered out (no box from a display:none ancestor) */
+        /* the share row is on screen: the page shown, the menu open, the Settings tab active and the share
+         * block itself not filtered out by the settings search (no box from a display:none ancestor) */
         function shareSectionShown() {
-            return !document.hidden && isMenuVisible() && sp.isConnected && sp.getClientRects().length > 0;
+            var row = sp.querySelector('.lm-sp-share');
+            return !document.hidden && isMenuVisible() && sp.isConnected && !!row && row.getClientRects().length > 0;
         }
         function showShareCode(code) {
             shareBox.style.display = 'block';
@@ -1334,11 +1387,11 @@
             shareBox.select();
             var copy = window.LM && window.LM.utils && window.LM.utils.copyText;
             if (typeof copy === 'function') {
-                copy(code, function (ok) { if (ok)
-                    shareToast('success', 'misc.mobile.shareCopied'); });
+                /* not copied: the code stays selected in its box to copy by hand, and that is said */
+                copy(code, function (ok) { shareToast(ok ? 'success' : 'warning', ok ? 'misc.mobile.shareCopied' : 'game2.copyFailed'); });
             }
             else if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-                navigator.clipboard.writeText(code).then(function () { shareToast('success', 'misc.mobile.shareCopied'); }, function () { });
+                navigator.clipboard.writeText(code).then(function () { shareToast('success', 'misc.mobile.shareCopied'); }, function () { shareToast('warning', 'game2.copyFailed'); });
             }
         }
         mmNeed(sp.querySelector('#lm-share-imp')).addEventListener('click', importFromBox);
@@ -4334,9 +4387,9 @@
             else
                 drawerInsert(el);
         }
-        var edLoading = false, edQueue = [];
-        /** @param {() => void} [cb] */
-        function loadEditor(cb) {
+        var edLoading = false, edQueue = [], edFail = [];
+        /** @param {() => void} [cb] @param {() => void} [onFail] a failed download (the next call loads again) */
+        function loadEditor(cb, onFail) {
             if (window.LMMobileEditor && window.LMMobileEditor.ready) {
                 if (cb)
                     cb();
@@ -4344,6 +4397,8 @@
             }
             if (cb)
                 edQueue.push(cb);
+            if (onFail)
+                edFail.push(onFail);
             if (edLoading)
                 return;
             edLoading = true;
@@ -4355,12 +4410,24 @@
                 edLoading = false;
                 var q = edQueue;
                 edQueue = [];
+                edFail = [];
                 q.forEach(function (f) { try {
                     f();
                 }
                 catch (e) { } });
             };
-            s.onerror = function () { edLoading = false; edQueue = []; };
+            s.onerror = function () {
+                edLoading = false;
+                edQueue = [];
+                var fq = edFail;
+                edFail = [];
+                if (s.parentNode)
+                    s.parentNode.removeChild(s);
+                fq.forEach(function (f) { try {
+                    f();
+                }
+                catch (e) { } });
+            };
             document.head.appendChild(s);
         }
         function openEditor() {
@@ -4479,7 +4546,10 @@
         }
         /* EVT-5: the core detector sends menuVisibility once per real change of the menu */
         if (window._lmHooks)
-            window._lmHooks.on('menuVisibility', function () { mountMobileSettings(); _syncMenuState(); syncPowerSaver(); });
+            window._lmHooks.on('menuVisibility', function () { mountMobileSettings(); _syncMenuState(); syncPowerSaver(); /* #198 review: the menu closed: a pending share answer or Settings editor request is stale */ /* #198 review: the menu closed: a pending share answer or Settings editor request is stale */ if (!isMenuVisible()) {
+                shareGen++;
+                edAsk++;
+            } });
         /* tilt aim and shake zoom stop when the tab is hidden (the wake lock is asked again by the core) */
         document.addEventListener('visibilitychange', function () {
             if (document.hidden) {

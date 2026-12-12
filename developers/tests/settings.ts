@@ -4310,7 +4310,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         reset: /_lmResetStoredSettings\(\[[^\]]*'lm-mobile-prefs'\][,)]/.test(appMenu),
         exp: /\{ key: 'lm-mobile-prefs', type: 'o' \}/.test(mapSet) && /\{ key: 'lm-mobile-layouts', type: 'o' \}/.test(mapSet),
         imp: /changed\('lm-mobile-prefs'\) && MH/.test(appMenu) && /MH\.reloadPrefs\(\)/.test(appMenu),
-        editor: /#lm-ed-open'\)\)\.addEventListener\('click', function \(\) \{ openEditor\(\); \}\)/.test(boot) && /function openEditor\(\) \{\s*loadEditor\(function \(\) \{ if \(window\.LMMobileEditor && window\.LMMobileEditor\.open\) window\.LMMobileEditor\.open\(\); \}\);/.test(boot) &&
+        editor: /#lm-ed-open'\)\)\.addEventListener\('click', function \(\) \{\s*settingsEditor\(function \(\) \{ if \(window\.LMMobileEditor && window\.LMMobileEditor\.open\) window\.LMMobileEditor\.open\(\); \}\);/.test(boot) && /function openEditor\(\) \{\s*loadEditor\(function \(\) \{ if \(window\.LMMobileEditor && window\.LMMobileEditor\.open\) window\.LMMobileEditor\.open\(\); \}\);/.test(boot) &&
             /ed\.openPreset\('left'\)/.test(boot)
     };
     check('#198 Mobile / Touch keeps save, the Settings reset, export / import with live reload and the touch controls editor',
@@ -4508,7 +4508,9 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     check('UI198-R02/R03 Mobile / Touch is moved into a replaced #og-options once (same node), and a late mount re-runs an active search or Modified only',
         r.first && r.noFilterEvent && r.again && moved && steady && modRefresh && gone, J({ r, moved, steady, modRefresh, gone }));
     /* UI198-R04: a failed native share shows and focuses the code box only while the section is on screen */
-    const gctx: Record<string, unknown> = { document: { hidden: false }, menu: true, rects: 1, sp: { isConnected: true, getClientRects() { return { length: gctx.rects }; } } };
+    const gctx: Record<string, unknown> = { document: { hidden: false }, menu: true, rects: 1, rowRects: 1,
+        sp: { isConnected: true, getClientRects() { return { length: gctx.rects }; },
+            querySelector: (sel: string) => (sel === '.lm-sp-share' ? { getClientRects: () => ({ length: (gctx.rects as number) && (gctx.rowRects as number) }) } : null) } };
     gctx.isMenuVisible = () => gctx.menu;
     vm.createContext(gctx);
     vm.runInContext(mob.symbol('/boot/shareSectionShown'), gctx);
@@ -4518,9 +4520,84 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     gctx.menu = false; const menuClosed = !shown(); gctx.menu = true;
     (gctx.document as { hidden: boolean }).hidden = true; const pageHidden = !shown(); (gctx.document as { hidden: boolean }).hidden = false;
     (gctx.sp as { isConnected: boolean }).isConnected = false; const detached = !shown();
-    const wired = /if \(shareSectionShown\(\)\) showShareCode\(code\);/.test(boot) && !/isMenuVisible\(\)\) showShareCode/.test(boot);
+    const wired = /&& shareSectionShown\(\)\) showShareCode\(code\);/.test(boot) && !/isMenuVisible\(\)\) showShareCode/.test(boot);
     check('UI198-R04 the native share fallback needs the Mobile / Touch section on screen (tab, menu, page, attached)',
         g.visible && tabLeft && menuClosed && pageHidden && detached && wired, J({ g, tabLeft, menuClosed, pageHidden, detached, wired }));
+    /* #198 review 7644363711 UI198-R13: the share row itself (a search can hide it while the section stays), and the
+     * late answer of a share only for the newest share request (a new share, export, import or the menu closing) */
+    const r13 = {
+        rowHidden: (() => { gctx.rowRects = 0; const v = !shown(); gctx.rowRects = 1; return v; })(),
+        genGuard: /var gen = \+\+shareGen;/.test(boot) && /if \(gen === shareGen && shareSectionShown\(\)\) showShareCode\(code\);/.test(boot) &&
+            /if \(!isMenuVisible\(\)\) \{ shareGen\+\+; edAsk\+\+; \}/.test(boot) && (boot.match(/shareGen\+\+;/g) || []).length >= 3,
+        copyFail: /shareToast\(ok \? 'success' : 'warning', ok \? 'misc\.mobile\.shareCopied' : 'game2\.copyFailed'\)/.test(boot)
+    };
+    /* UI198-R14: the real importFromBox: preferences and layouts are stored together or not at all */
+    const impRun = (failKey: string | null) => {
+        const store: Record<string, string> = { 'lm-mobile-prefs': '{"old":1}', 'lm-mobile-layouts': '{"oldL":1}' };
+        const toasts: string[] = [];
+        const ictx: Record<string, unknown> = {
+            JSON, PREF_KEY: 'lm-mobile-prefs', shareGen: 0,
+            shareBox: { value: 'CODE', style: { display: 'block' }, focus() { } },
+            decodeShareCode: () => ({ p: { neu: 2 }, l: { neuL: 2 } }),
+            localStorage: {
+                getItem: (k: string) => (k in store ? store[k] : null),
+                setItem: (k: string, v: string) => { if (k === failKey) throw new Error('quota'); store[k] = v; },
+                removeItem: (k: string) => { delete store[k]; }
+            },
+            shareToast: (kind: string, key: string) => { toasts.push(kind + ':' + key); },
+            reloads: 0, saves: 0, psSel: { value: '' }, prefs: { powerSaver: 'off' }, syncPowerSaver() { },
+            window: { LMMobileEditor: { reload() { } } }, loadEditor() { }
+        };
+        ictx['reloadPrefs'] = () => { (ictx['reloads'] as number)++; };
+        ictx['savePrefs'] = () => { (ictx['saves'] as number)++; };
+        vm.createContext(ictx);
+        vm.runInContext(mob.symbol('/boot/importFromBox') + '\nimportFromBox();', ictx);
+        return { store, toasts, box: (ictx['shareBox'] as { value: string }).value, reloads: ictx['reloads'] as number };
+    };
+    const layFail = impRun('lm-mobile-layouts'), prefFail = impRun('lm-mobile-prefs'), impOk = impRun(null);
+    const r14 = {
+        layoutFail: layFail.store['lm-mobile-prefs'] === '{"old":1}' && layFail.store['lm-mobile-layouts'] === '{"oldL":1}' && layFail.box === 'CODE' &&
+            layFail.reloads === 0 && J(layFail.toasts) === J(['warning:misc.mobile.shareImportFailed']),
+        prefFail: prefFail.store['lm-mobile-prefs'] === '{"old":1}' && prefFail.store['lm-mobile-layouts'] === '{"oldL":1}' && prefFail.box === 'CODE' &&
+            J(prefFail.toasts) === J(['warning:misc.mobile.shareImportFailed']),
+        ok: impOk.store['lm-mobile-prefs'] === '{"neu":2}' && impOk.store['lm-mobile-layouts'] === '{"neuL":2}' && impOk.box === '' && impOk.reloads === 1 &&
+            J(impOk.toasts) === J(['success:misc.mobile.shareImported'])
+    };
+    /* UI198-R15: the real loadEditor and settingsEditor: two quick taps open once, a menu closed while it loads opens
+     * nothing, a failed download is told and the next tap loads again */
+    const scripts: Array<Record<string, unknown>> = [];
+    const edToasts: string[] = [];
+    const ectx: Record<string, unknown> = {
+        window: { OgVer: '1' }, _lmmSrc: '', edLoading: false, edQueue: [], edFail: [], edAsk: 0, menuOpen: true,
+        mk: () => { const s: Record<string, unknown> = { parentNode: null }; return s; },
+        document: { head: { appendChild: (s: Record<string, unknown>) => { s['parentNode'] = { removeChild: () => { s['parentNode'] = null; } }; scripts.push(s); } } },
+        shareToast: (kind: string, key: string) => { edToasts.push(kind + ':' + key); }
+    };
+    ectx['isMenuVisible'] = () => ectx['menuOpen'];
+    vm.createContext(ectx);
+    vm.runInContext(mob.symbol('/boot/loadEditor') + '\n' + mob.symbol('/boot/settingsEditor'), ectx);
+    const runs: string[] = [];
+    const se = (n: string): void => { (ectx['settingsEditor'] as (f: () => void) => void)(() => { runs.push(n); }); };
+    se('a'); se('b');
+    const oneScript = scripts.length === 1;
+    (ectx['window'] as Record<string, unknown>)['LMMobileEditor'] = { ready: true };
+    (scripts[0]!['onload'] as () => void)();
+    const dupOnce = J(runs) === J(['b']);
+    (ectx['window'] as Record<string, unknown>)['LMMobileEditor'] = undefined;
+    se('c'); ectx['menuOpen'] = false;
+    (ectx['window'] as Record<string, unknown>)['LMMobileEditor'] = { ready: true };
+    (scripts[1]!['onload'] as () => void)();
+    const closedNothing = J(runs) === J(['b']);
+    ectx['menuOpen'] = true;
+    (ectx['window'] as Record<string, unknown>)['LMMobileEditor'] = undefined;
+    se('d');
+    (scripts[2]!['onerror'] as () => void)();
+    const failTold = J(edToasts) === J(['warning:misc.mobile.editorLoadFailed']) && scripts[2]!['parentNode'] === null;
+    se('e');
+    const retried = scripts.length === 4;
+    const r15 = { oneScript, dupOnce, closedNothing, failTold, retried };
+    check('#198 review UI198-R13/R14/R15: the share fallback needs the share row and the newest request, a failed copy is told; a share import stores both parts or nothing (restored, told, code kept); a Settings editor request opens once, not after the menu closed, a failed load is told and retried',
+        Object.values(r13).every(Boolean) && Object.values(r14).every(Boolean) && Object.values(r15).every(Boolean), J({ r13, r14, r15 }));
     /* UI198-R05: the section's buttons, lists and code box use the theme (menu text colour, ui-kit button / field
      * colours), not the fixed dark blue and white */
     const spCss = boot.slice(boot.indexOf("'#lm-sp{display:flex"), boot.indexOf("'.lm-jo{"));
