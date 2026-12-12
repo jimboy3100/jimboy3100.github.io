@@ -625,11 +625,15 @@
                         /* one outcome per drawn frame (D-14): submitted by PixiJS, shown by Canvas
                          * (PixiJS off or lost; no repaint is claimed), or failed (no second frame) */
                         drawRender._lmFrameOutcome = !_lmPrepared ? 'failed' : (_lmP && drawRender._lmPixi === _lmP && (_lmP.frames || 0) !== _lmF0) ? 'submitted' : 'canvas';
+                        /* the role timing (a throwing profiler never fails the frame, LM-R01) */
                         if (_lmN) {
-                            if (_lmPrepared)
-                                _lmN.rafSubmit(drawRender._lmRafTs, drawRender._lmFrameOutcome === 'submitted' ? _lmTb : -1);
-                            else
-                                _lmN.rafFail();
+                            try {
+                                if (_lmPrepared)
+                                    _lmN.rafSubmit(drawRender._lmRafTs, drawRender._lmFrameOutcome === 'submitted' ? _lmTb : -1);
+                                else
+                                    _lmN.rafFail();
+                            }
+                            catch (_lmNsE) { }
                         }
                         /* #121: the first frame shown after the main connection's first world update
                          * (user timing mark, once per connection: _lmND.worldShown) */
