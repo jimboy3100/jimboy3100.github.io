@@ -1,0 +1,52 @@
+{
+  "date": "01-06",
+  "revision": 1,
+  "apiVersion": 3,
+  "title": "PRO GAMING",
+  "introduction": "Every split counts. Earn up to 15 trophies in eligible official Agar.io FFA on January 6 UTC. Confirmed server updates, independent enemy cells and natural merges are required. No Practice, Replay, bots, autoplay or multiple local lives. Ambiguous or interrupted attempts do not count. Completed sequences carry between lives; The Professional requires one uninterrupted observed life segment.",
+  "capabilities": [
+    "combat.eats",
+    "consumption.own",
+    "interference",
+    "lifecycle",
+    "merge.natural",
+    "ownership",
+    "rank.fresh",
+    "source.agario.live",
+    "split.confirmed",
+    "world.cells",
+    "world.mass"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "Surgical Strike",
+      "instructions": "Complete 15 distinct precision attacks. Start at 800 mass or more, make one confirmed split, then consume an enemy cell worth at least 15% of your starting mass with a newly split cell within two seconds of confirmation. Lose no cells and make no further split for three seconds after the capture.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "Double Impact",
+      "instructions": "Complete ten distinct offensive double splits, starting with one cell and at least 800 mass. Confirm one-to-two and two-to-four steps within two seconds of each other. Within two seconds of the second step, consume enemy cells worth at least 15% of starting mass with its new cells. Lose no cells and make no further split for five seconds after reaching the target.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "Controlled Chaos",
+      "instructions": "Complete five distinct sequences consuming at least 1,000 enemy mass within 20 seconds of the first qualifying capture. Retain at least eight own cells on both sides of each committed update. No splits, merges or losses during the sequence.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "The Sixteen",
+      "instructions": "Complete three sequences: go from one to sixteen cells via four full confirmed doubling steps, consume at least 2,000 enemy mass while retaining all sixteen, then naturally recombine to four or fewer cells. No cell losses, virus pops or additional splits after reaching sixteen.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "The Professional",
+      "instructions": "Within one uninterrupted observed life segment, complete five Surgical Strikes, two Double Impacts, one Controlled Chaos and one The Sixteen sequence, consume at least 15,000 total enemy mass, and finish while ranked in the fresh top three.",
+      "trophies": 5
+    }
+  ]
+}
