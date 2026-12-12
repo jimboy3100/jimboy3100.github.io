@@ -2472,6 +2472,11 @@ interface DrawRender {
     _lmSkinUpTick: (stamp: number) => void;
     _lmSkinLane: { starved: boolean; lastVideo?: boolean };
     _lmSkinJobMs: number;
+    /* #214: the static skin uploads wait for this fence while a skin array is not trusted (_lmSkinQuietWait) */
+    _lmSkinQuiet?: { gl: WebGL2RenderingContext; gen: number; sync: WebGLSync; at: number } | null;
+    _lmSkinQuietMs: number;
+    _lmSkinQuietWait(q: LmSkinJob[]): boolean;
+    _lmSkinQuietFree(): void;
     /* the canvas every WebGL label / mark is drawn on before its upload */
     _textCanvas: HTMLCanvasElement;
     _textCtx: CanvasRenderingContext2D | null;

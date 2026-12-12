@@ -5775,6 +5775,12 @@ interface SkinR {
     _lmSkinVerify(gl: unknown, arr: SkinArr, layer: number, src: object, viaPut: boolean): boolean;
     _lmSkinGpuNo?: number;
     _lmSkinLayerUsed(layer: number): void;
+    _lmRawGlFence(gl: unknown): object | null;
+    _lmRawGlSyncDone(gl: unknown, sync: object): boolean;
+    _lmRawGlSyncFree(gl: unknown, sync: object): void;
+    _lmSkinQuiet?: { at: number } | null;
+    _lmSkinQuietMs: number;
+    _lmSkinQuietWait(q: { video?: boolean }[]): boolean;
 }
 function skinBudgetChecks(check: (name: string, ok: boolean, info?: string) => void): void {
     const NEW = rendererFactory(_lmReadSource('ogario/ogario.v4.js'));
@@ -6014,6 +6020,38 @@ function skinBudgetChecks(check: (name: string, ok: boolean, info?: string) => v
         dLayer === -1 && !!dead && dead.destroyed && R.glSkinMap['t3'] === undefined && n4 === n3 && R._lmSkinGpuNo === R._lmGlGen - 1 && !!again2 && !!R.glSkinArray,
         'layer ' + dLayer + ', made again in the same context: ' + (n4 - n3) + ', after a new one: ' + !!again2);
     texels = () => null;
+
+    /* #214: while an array is not trusted, the static skin uploads of a frame wait for a fence of an
+     * earlier frame (_lmSkinQuietWait), so the read-back does not wait for the frames the GPU is
+     * behind with; bounded by _lmSkinQuietMs; videos, a trusted array, a lost context never wait */
+    build({ gb: 8 });
+    let fences = 0, freed = 0, signalled = false;
+    R._lmRawGlFence = () => ({ id: ++fences });
+    R._lmRawGlSyncDone = () => signalled;
+    R._lmRawGlSyncFree = (): void => { freed++; };
+    const stat = [{ video: false }], vid = [{ video: true }];
+    const q1 = R._lmSkinQuietWait(stat), q2 = R._lmSkinQuietWait(stat);
+    signalled = true;
+    const q3 = R._lmSkinQuietWait(stat), q4 = R._lmSkinQuietWait(stat);
+    const order = [q1, q2, q3, q4, fences, freed].join();
+    const qv = R._lmSkinQuietWait(vid), afterVid = freed;
+    signalled = false;
+    const qd1 = R._lmSkinQuietWait(stat);
+    if (R._lmSkinQuiet) R._lmSkinQuiet.at -= R._lmSkinQuietMs + 1;
+    const qd2 = R._lmSkinQuietWait(stat);
+    R._lmSkinQuietWait(stat);
+    const genFences = fences;
+    R._lmGlGen++;
+    const qg = R._lmSkinQuietWait(stat), genNew = fences === genFences + 1;
+    const lostGl = gl.isContextLost, freedLost = freed;
+    gl.isContextLost = () => true;
+    const ql = R._lmSkinQuietWait(stat), lostFreeSkipped = freed === freedLost && !R._lmSkinQuiet;
+    gl.isContextLost = lostGl;
+    R.glSkinArray!._lmSeen = true;
+    const fTrusted = fences, qt = R._lmSkinQuietWait(stat);
+    check('#214 skin uploads wait for a fence while the array is not trusted: asked, waited, used once signalled, asked again; videos, a trusted array and a lost context never wait; at most _lmSkinQuietMs',
+        order === 'true,true,false,true,2,1' && !qv && afterVid === 2 && qd1 && !qd2 && qg && genNew && !ql && lostFreeSkipped && !qt && fences === fTrusted,
+        'order ' + order + ', video ' + qv + '/' + afterVid + ', deadline ' + qd1 + '/' + qd2 + ', generation ' + qg + '/' + genNew + ', lost ' + ql + '/' + lostFreeSkipped + ', trusted ' + qt);
 }
 
 /* #142: a removed (fading) cell body over 128 physical pixels of radius is the analytical disc of

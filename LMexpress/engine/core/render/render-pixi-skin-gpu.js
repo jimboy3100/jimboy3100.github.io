@@ -219,6 +219,9 @@
                  * (#74 PX-SKIN-SCHEDULER); the error itself is not caught */
                 try {
                     self._lmSkinPurge(q);
+                    /* #214: an array not trusted yet waits for the GPU to catch up (_lmSkinQuietWait) */
+                    if (self._lmSkinQuietWait(q))
+                        return;
                     var lane = self._lmSkinLane || (self._lmSkinLane = { starved: false, lastVideo: false });
                     var hasVideo = false;
                     for (var qi = 0; qi < q.length; qi++) {
@@ -236,6 +239,74 @@
                 }
             });
             this._lmSkinRaf = requestAnimationFrame(tick);
+        },
+        /*
+         * #214: while a skin array is not trusted yet (_lmSkinVerify reads its first skins back), the
+         * static skin uploads of a frame run only once a fence asked in an earlier frame is signalled.
+         * The read-back and the put and mip checks before it wait for the GPU; asked at once, they
+         * waited for every frame the GPU was still behind with as well (165-225 ms for the first skin
+         * after a scene start on an Intel UHD), now only for about one frame. The skin appears that
+         * much later instead. Each fence waits at most _lmSkinQuietMs, then the uploads run as
+         * before. True: no upload in this frame. Video uploads, which are not read back, never wait;
+         * a lost context or one without fences waits for nothing.
+         */
+        _lmSkinQuietMs: 1000,
+        _lmSkinQuietWait(q) {
+            var a1 = this.glSkinArray, a2 = this.glSkinArray2, gl = this._lmSkinGl(true), gen = this._lmGlGen || 0;
+            var need = !!gl && ((!!a1 && !a1._lmSeen) || (!!a2 && !a2._lmSeen)) && !this._lmRawGlLost(gl);
+            if (need) {
+                need = false;
+                for (var i = 0; i < q.length; i++) {
+                    if (q[i] && !q[i].video) {
+                        need = true;
+                        break;
+                    }
+                }
+            }
+            var w = this._lmSkinQuiet;
+            if (w && (!need || w.gl !== gl || w.gen !== gen)) {
+                this._lmSkinQuietFree();
+                w = null;
+            }
+            if (!need || !gl)
+                return false;
+            if (!w) {
+                var sync = null;
+                try {
+                    sync = this._lmRawGlFence(gl);
+                }
+                catch (e) {
+                    sync = null;
+                }
+                if (!sync)
+                    return false;
+                this._lmSkinQuiet = { gl: gl, gen: gen, sync: sync, at: lmClockMs() };
+                return true;
+            }
+            var done = true;
+            try {
+                done = this._lmRawGlSyncDone(gl, w.sync);
+            }
+            catch (e) {
+                done = true;
+            }
+            if (!done && lmClockMs() - w.at < this._lmSkinQuietMs)
+                return true;
+            /* used: the next frame that still finds an array not trusted asks a new fence */
+            this._lmSkinQuietFree();
+            return false;
+        },
+        /* the fence of _lmSkinQuietWait let go (not on a lost context: its objects are gone) */
+        _lmSkinQuietFree() {
+            var w = this._lmSkinQuiet;
+            this._lmSkinQuiet = null;
+            if (!w)
+                return;
+            try {
+                if (!this._lmRawGlLost(w.gl))
+                    this._lmRawGlSyncFree(w.gl, w.sync);
+            }
+            catch (e) { }
         },
         _lmUploadSkinJob(job, bmp) {
             /* from here on the finally closes the handed-over bitmap whatever throws */
