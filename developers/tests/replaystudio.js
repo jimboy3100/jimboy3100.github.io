@@ -3094,6 +3094,11 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         check('#146 RA-11-01: materialize reuses exact packet/spec/sidecar match, rejects byte/fractional-timing divergence and clears stale _lmLib (' +
             JSON.stringify({ k1, kSame, kChangedByte, kChangedSide, oldLib1: rp[k1]?._lmLib, oldLib2: rp[kChangedByte]?._lmLib }) + ')', !!k1 && kSame === k1 && !!kChangedByte && kChangedByte !== k1 && !rp[k1]?._lmLib &&
             !!kChangedSide && kChangedSide !== kChangedByte && !rp[kChangedByte]?._lmLib);
+        const build = s.RS.core.buildEntry;
+        const pk = vm.runInContext('[new DataView(new Uint8Array([16, 1]).buffer), new DataView(new Uint8Array([16, 2]).buffer)]', s.e.ctx);
+        const t0 = Date.now();
+        const dates = [JSON.parse('[1e400]')[0], 1e300, 1700000000000].map((d) => build({ packets: pk, spec: [d, ':ffa'], side: { lmrs: 1 }, key: 'x.lm', name: 'x' }).meta.date);
+        check('library entry: a game info date that is no date takes now (' + dates.join() + ')', dates[0] >= t0 && dates[1] >= t0 && dates[1] <= Date.now() && dates[2] === 1700000000000 && !!L.validateRecord({ id: 'r1abc', name: 'x', date: dates[0], packets: 2, duration: 1, peakMass: 0, bytes: 4 }));
     }
 }
 /* IndexedDB connection/transaction ownership: exercise the canonical helpers

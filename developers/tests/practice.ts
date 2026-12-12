@@ -701,6 +701,7 @@ S.SPLIT_MODES.forEach(mode => {
         serverType?: string;
         isLegendWorld?: boolean;
         gameMode?: string;
+        _lmConnState?: string;
         closeConnection(): void;
         flushCellsData(): void;
     }
@@ -750,6 +751,8 @@ S.SPLIT_MODES.forEach(mode => {
         legendmod?: PracticeLM;
         spects?: { number: number; player: boolean; active: boolean }[];
         _isExpandingLandClient?: (lm: PracticeLM) => boolean;
+        _lmBotsStop?: (serverChange?: boolean) => void;
+        userBots?: { isAlive: boolean };
         LMi18n?: { setLang(lang: string, opts?: { save?: boolean }): void };
     }
     const wObj: Record<string, unknown> = {
@@ -801,6 +804,27 @@ S.SPLIT_MODES.forEach(mode => {
     calls.length = 0;
     try { P.stop(); } catch (e) { calls.push('threw'); }
     check('practice end: the connection flush again (' + calls.join() + ')', calls.some((c) => /^flush0:/.test(c)) && P.on === false);
+    /* watching a replay whose recorded player lives: no server is left, so no question; party bots of
+     * the live server stop as connect() stops them (else the practice spawn and cursor drive them) */
+    toasts.length = 0;
+    {
+        /* the one replay-connection check (replay-runtime.js lmIsReplayConn) */
+        const rt = fs.readFileSync(path.join(root, 'LMexpress/engine/core/replay/replay-runtime.js'), 'utf8').replace(/\r\n/g, '\n');
+        const rcA = rt.indexOf('function lmIsReplayConn('), rcB = rt.indexOf('window.lmIsReplayConn = lmIsReplayConn;', rcA);
+        if (rcA < 0 || rcB < rcA) throw new Error('replay-runtime.js: lmIsReplayConn not found');
+        vm.runInContext(rt.slice(rcA, rcB), wObj);
+    }
+    const botStops: string[] = [];
+    w._lmBotsStop = function (serverChange?: boolean) { botStops.push(String(serverChange)); };
+    w.userBots = { isAlive: true };
+    w.spects = [];
+    w.legendmod = { handleMessage() {}, play: true, socket: { readyState: 1, send() {} }, ws: 'wss://imsolo.pro.replay', _lmConnState: 'replay', closeConnection() {}, flushCellsData() {} };
+    let r3: unknown;
+    try { r3 = P.start({}); } catch (e) { r3 = 'threw: ' + (e as Error).message; }
+    check('practice from a playing replay: starts at once (' + String(r3) + ', ' + toasts.join() + ')', r3 !== false && P.on === true && toasts.indexOf(i18n.t('modules.practice.leave')) === -1);
+    check('practice start: party bots stop as on a server change (' + botStops.join() + ')', botStops.join() === 'true' && w.userBots.isAlive === false);
+    try { P.stop(); } catch (e) { }
+    delete w._lmBotsStop; delete w.userBots;
     /* a live settings import (app-menu.js _lmImportLive) wrote lmPracticeCfg: read again, and the
      * next Start keeps it instead of writing the old settings back */
     const ls: Record<string, string> = {};

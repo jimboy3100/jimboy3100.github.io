@@ -3112,6 +3112,15 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             JSON.stringify({ k1, kSame, kChangedByte, kChangedSide, oldLib1: rp[k1!]?._lmLib, oldLib2: rp[kChangedByte!]?._lmLib }) + ')',
             !!k1 && kSame === k1 && !!kChangedByte && kChangedByte !== k1 && !rp[k1!]?._lmLib &&
             !!kChangedSide && kChangedSide !== kChangedByte && !rp[kChangedByte!]?._lmLib);
+        /* a file's game info date that is no date (1e400 parses as Infinity, 1e300 is past the Date range):
+         * the library entry takes the time of now, which the library accepts, as a missing date does */
+        type CoreBuild = { buildEntry(o: { packets: DataView[]; spec: unknown[]; side: unknown; key: string; name: string }): { meta: { date: number } } };
+        const build = (s.RS as unknown as { core: CoreBuild }).core.buildEntry;
+        const pk = vm.runInContext('[new DataView(new Uint8Array([16, 1]).buffer), new DataView(new Uint8Array([16, 2]).buffer)]', s.e.ctx) as DataView[];
+        const t0 = Date.now();
+        const dates = [JSON.parse('[1e400]')[0] as number, 1e300, 1700000000000].map((d) => build({ packets: pk, spec: [d, ':ffa'], side: { lmrs: 1 }, key: 'x.lm', name: 'x' }).meta.date);
+        check('library entry: a game info date that is no date takes now (' + dates.join() + ')',
+            dates[0]! >= t0 && dates[1]! >= t0 && dates[1]! <= Date.now() && dates[2] === 1700000000000 && !!L.validateRecord({ id: 'r1abc', name: 'x', date: dates[0], packets: 2, duration: 1, peakMass: 0, bytes: 4 }));
     }
 }
 /* IndexedDB connection/transaction ownership: exercise the canonical helpers
