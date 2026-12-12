@@ -318,9 +318,9 @@ function verifyLoaders() {
                                 }
                             }
                         };
-                        tpCtx.window = tpCtx;
+                        tpCtx['window'] = tpCtx;
                         vm.runInNewContext(tpBlock[0], tpCtx);
-                        tpCtx.openhelper();
+                        tpCtx['openhelper']();
                         await new Promise((r) => setTimeout(r, 0));
                         assert.deepEqual(calls, kind === 'timeout' ? ['legendHelper'] : ['legendHelper', 'legendHelperMirror'], 'openhelper mirror behavior on ' + kind);
                         assert.deepEqual(toasts, ['game2.helperFailed'], 'openhelper clearing loading and notifying once on ' + kind);
@@ -412,10 +412,10 @@ function verifyPhoneLoader() {
                 _lmLoader: { load: (id) => { calls.push(id); return Promise.resolve(); }, retry: () => Promise.resolve() }
             };
             vm.runInNewContext(loader.code, {
-                document: doc, window: win, matchMedia: laptop, toastr: win.toastr, lmT: (k) => k,
+                document: doc, window: win, matchMedia: laptop, toastr: win['toastr'], lmT: (k) => k,
                 navigator: { maxTouchPoints: c.touch }, localStorage: { getItem: (k) => (k === 'ogarioSettings' ? c.stored : null) }
             });
-            assert(calls.join() === (c.want ? 'mobile' : '') && !!win._lmTouchHybrid === c.want, 'play.html: touch laptop ' + JSON.stringify(c) + ': ' + JSON.stringify([calls, win._lmTouchHybrid]));
+            assert(calls.join() === (c.want ? 'mobile' : '') && !!win['_lmTouchHybrid'] === c.want, 'play.html: touch laptop ' + JSON.stringify(c) + ': ' + JSON.stringify([calls, win['_lmTouchHybrid']]));
         }
         console.log('ok play.html: touchscreen laptops automatically load LMmobile in hybrid mode regardless of stored settings, never without a touchscreen');
         verifyTouchLaptopHud();
@@ -461,15 +461,15 @@ function verifyTouchLaptopHud() {
         Date: { now: () => fakeNow },
         addEventListener: (t, fn) => { (listeners[t] || (listeners[t] = [])).push(fn); }
     };
-    emCtx.window = emCtx;
+    emCtx['window'] = emCtx;
     vm.runInNewContext(code.slice(emStart, emEnd2), emCtx);
-    const fn = emCtx.lmIsEmulatedMouse;
-    (listeners.touchstart || []).forEach(f => f({ isTrusted: true }));
+    const fn = emCtx['lmIsEmulatedMouse'];
+    (listeners['touchstart'] || []).forEach(f => f({ isTrusted: true }));
     assert(fn({ isTrusted: true }) === true, 'LMmobile.js: synthetic mouse right after touch is blocked when no sourceCapabilities');
     fakeNow += 5;
-    (listeners.pointermove || []).forEach(f => f({ isTrusted: true, pointerType: 'mouse' }));
+    (listeners['pointermove'] || []).forEach(f => f({ isTrusted: true, pointerType: 'mouse' }));
     assert(fn({ isTrusted: true }) === false, 'LMmobile.js: real mouse pointermove clears touch suppression immediately (< 700 ms)');
-    (listeners.pointerdown || []).forEach(f => f({ isTrusted: true, pointerType: 'touch' }));
+    (listeners['pointerdown'] || []).forEach(f => f({ isTrusted: true, pointerType: 'touch' }));
     assert(fn({ isTrusted: true }) === true, 'LMmobile.js: subsequent touch pointerdown restores synthetic-mouse suppression');
     fakeNow += 800;
     assert(fn({ isTrusted: true }) === false, 'LMmobile.js: expired touch suppression allows mouse');
@@ -828,11 +828,11 @@ function verifyBootBarrier() {
                 const target = typeof src === 'string' ? this.add(src, isAsync, optional) : src;
                 (listeners[type] || []).slice().forEach(fn => fn({ type, target }));
             },
-            executionError(filename) { if (windowListeners.error)
-                windowListeners.error({ filename }); },
+            executionError(filename) { if (windowListeners['error'])
+                windowListeners['error']({ filename }); },
             tickInterval(ms) { clock += ms || 0; intervals.forEach(t => { if (t.fn)
                 t.fn(); }); },
-            dcl() { (listeners.DOMContentLoaded || []).slice().forEach(fn => fn()); },
+            dcl() { (listeners['DOMContentLoaded'] || []).slice().forEach(fn => fn()); },
             tickTimeout() { timeouts.slice().forEach((t) => { if (t.fn) {
                 const f = t.fn;
                 t.fn = null;
@@ -847,10 +847,10 @@ function verifyBootBarrier() {
             menuBg: 'https://www.legendmod.ml/images/a b(1).png', hudRoundedCorners: false,
             menuOpacity: 0.75, menuBlur: 4
         }) });
-    assert.equal(themed.bootStyle.backgroundColor, '#f0f0f0');
-    assert.equal(themed.bootStyle.backgroundImage, 'url("https://www.legendmod.ml/images/a b(1).png")');
-    assert.equal(themed.bootStyle.color, '#222');
-    assert.equal(themed.barEl.style.background, '#123456');
+    assert.equal(themed.bootStyle['backgroundColor'], '#f0f0f0');
+    assert.equal(themed.bootStyle['backgroundImage'], 'url("https://www.legendmod.ml/images/a b(1).png")');
+    assert.equal(themed.bootStyle['color'], '#222');
+    assert.equal(themed.barEl.style['background'], '#123456');
     assert.equal(themed.bootStyle['--lm-boot-secondary'], '#ccc');
     assert.equal(themed.bootStyle['--lm-boot-muted'], 'rgb(30, 40, 50)');
     assert.equal(themed.bootStyle['--lm-boot-loaded'], '#008800');
@@ -869,14 +869,14 @@ function verifyBootBarrier() {
     themed.fire('load', custom);
     assert.equal(themed.bootRows.get('#lm-boot-recent-0-state').textContent, 'Φορτώθηκε');
     const invalidTheme = runPlayBoot({ theme: JSON.stringify({ menuPanelColor: 'red;display:none', menuBg: 'javascript:invalid', menuOpacity: 99, menuBlur: -1 }) });
-    assert.equal(invalidTheme.bootStyle.backgroundColor, '#282a33');
-    assert.equal(invalidTheme.bootStyle.backgroundImage, undefined);
+    assert.equal(invalidTheme.bootStyle['backgroundColor'], '#282a33');
+    assert.equal(invalidTheme.bootStyle['backgroundImage'], undefined);
     assert.equal(invalidTheme.bootStyle['--lm-boot-opacity'], '1');
     assert.equal(invalidTheme.bootStyle['--lm-boot-blur'], 'blur(0px)');
-    assert.equal(runPlayBoot({ theme: '{"menuBg":""}' }).bootStyle.backgroundImage, undefined);
+    assert.equal(runPlayBoot({ theme: '{"menuBg":""}' }).bootStyle['backgroundImage'], undefined);
     for (const fallback of [runPlayBoot({ theme: '{bad' }), runPlayBoot({ blockedStorage: true })]) {
-        assert.equal(fallback.bootStyle.backgroundColor, '#282a33');
-        assert.equal(fallback.barEl.style.background, '#505a85');
+        assert.equal(fallback.bootStyle['backgroundColor'], '#282a33');
+        assert.equal(fallback.barEl.style['background'], '#505a85');
     }
     const optErr = runPlayBoot({ mainMenu: true });
     optErr.fire('error', 'https://delt.io/v7/js/P2PWebSocket.js', false);
@@ -886,7 +886,7 @@ function verifyBootBarrier() {
         optErr.fire('error', 'https://www.legendmod.ml/LMexpress/engine/' + optEng + '?v=3.7091', false);
     }
     optErr.tickTimeout();
-    assert.equal(optErr.bootEl.style.opacity, '0', 'optional outage does not block boot hide when main-menu exists');
+    assert.equal(optErr.bootEl.style['opacity'], '0', 'optional outage does not block boot hide when main-menu exists');
     const lookalikeErr = runPlayBoot({ mainMenu: true });
     lookalikeErr.fire('error', 'https://www.legendmod.ml/LMexpress/engine/fake/skinresolver.js?v=3.7091', false);
     lookalikeErr.tickTimeout();
@@ -912,7 +912,7 @@ function verifyBootBarrier() {
     assert.equal(errors.fileEl.textContent, 'init.js, dom-setup.js');
     const progress = runPlayBoot({ mainMenu: true });
     progress.pctx.LM.boot.initState = 'running';
-    assert.equal(progress.barEl.style.width, '0%', 'startup begins at zero without an indeterminate sweep');
+    assert.equal(progress.barEl.style['width'], '0%', 'startup begins at zero without an indeterminate sweep');
     const first = progress.add('https://www.legendmod.ml/LMexpress/engine/a.js?v=1');
     const second = progress.add('https://www.legendmod.ml/LMexpress/engine/b.js?v=1');
     progress.fire('load', first);
@@ -922,44 +922,44 @@ function verifyBootBarrier() {
     assert.equal(progress.bootRows.get('#lm-boot-recent-0-name').textContent, 'a.js', 'display only actual successful completion');
     assert.equal(progress.bootRows.get('#lm-boot-recent-1').dataset.state, 'empty', 'duplicate event cannot add a duplicate recent row');
     assert.equal(progress.bootRows.get('#lm-boot-pending-0-name').textContent, 'b.js', 'pending row is the actual observed script');
-    assert.equal(progress.barEl.style.width, '0%', 'unknown denominator does not fabricate progress');
+    assert.equal(progress.barEl.style['width'], '0%', 'unknown denominator does not fabricate progress');
     progress.dcl();
-    assert.equal(progress.barEl.style.width, '33%', 'one of two required files plus readiness completed');
+    assert.equal(progress.barEl.style['width'], '33%', 'one of two required files plus readiness completed');
     assert.equal(progress.bootRows.get('#lm-boot-pending-0-name').title, 'www.legendmod.ml/LMexpress/engine/b.js', 'display path omits query parameters');
     progress.fire('load', 'https://www.legendmod.ml/LMexpress/modules/profile/profile-sync.js', true);
     assert.equal(progress.bootRows.get('#lm-boot-recent-0-name').textContent, 'a.js', 'optional completion does not enter required list');
     progress.tickInterval();
-    assert.notEqual(progress.bootEl.style.opacity, '0', 'menu alone is not ready');
+    assert.notEqual(progress.bootEl.style['opacity'], '0', 'menu alone is not ready');
     progress.pctx.LM.boot.initState = 'ready';
     progress.tickInterval();
-    assert.notEqual(progress.bootEl.style.opacity, '0', 'ready state cannot hide pending required script');
+    assert.notEqual(progress.bootEl.style['opacity'], '0', 'ready state cannot hide pending required script');
     progress.fire('load', second);
     assert.equal(progress.bootRows.get('#lm-boot-recent-0-name').textContent, 'b.js', 'newest completion displayed first');
     assert.equal(progress.bootRows.get('#lm-boot-recent-1-name').textContent, 'a.js');
     assert.equal(progress.bootRows.get('#lm-boot-pending-0').dataset.state, 'empty');
     progress.tickInterval();
     assert.equal(progress.pctx._lmBootStatus.stage, 'ready');
-    assert.equal(progress.barEl.style.width, '100%');
+    assert.equal(progress.barEl.style['width'], '100%');
     assert(progress.fileEl.textContent.endsWith('100%'), 'only the ready barrier publishes 100%');
     const monotonic = runPlayBoot({ mainMenu: true });
     monotonic.pctx.LM.boot.initState = 'running';
     const original = monotonic.add('https://www.legendmod.ml/LMexpress/engine/original.js');
     monotonic.dcl();
     monotonic.fire('load', original);
-    assert.equal(monotonic.barEl.style.width, '50%');
+    assert.equal(monotonic.barEl.style['width'], '50%');
     const late = monotonic.add('https://www.legendmod.ml/LMexpress/engine/late.js');
     monotonic.tickInterval();
-    assert.equal(monotonic.barEl.style.width, '50%', 'newly discovered work never rewinds the bar');
+    assert.equal(monotonic.barEl.style['width'], '50%', 'newly discovered work never rewinds the bar');
     assert(monotonic.fileEl.textContent.startsWith('1/2'), 'raw resource counts remain truthful');
     monotonic.tickInterval(1000);
-    assert.equal(monotonic.barEl.style.width, '50%', 'elapsed time alone never advances progress');
+    assert.equal(monotonic.barEl.style['width'], '50%', 'elapsed time alone never advances progress');
     monotonic.fire('load', late);
-    assert.equal(monotonic.barEl.style.width, '66%', 'real completion advances progress');
+    assert.equal(monotonic.barEl.style['width'], '66%', 'real completion advances progress');
     monotonic.pctx.LM.boot.initState = 'ready';
     monotonic.tickInterval();
-    assert.equal(monotonic.barEl.style.width, '100%');
+    assert.equal(monotonic.barEl.style['width'], '100%');
     monotonic.tickInterval();
-    assert.equal(monotonic.barEl.style.width, '100%', 'no restart after readiness');
+    assert.equal(monotonic.barEl.style['width'], '100%', 'no restart after readiness');
     assert.equal(progress.pctx._lmBootStatus.loaded, 2);
     assert.equal(JSON.parse(progress.session['lmx-boot-resources']).stage, 'ready');
     const orderedProgress = runPlayBoot();
@@ -968,9 +968,9 @@ function verifyBootBarrier() {
     const originalLookup = orderedProgress.pctx.document.getElementById;
     orderedProgress.pctx.document.getElementById = (id) => id === 'lmx-script-runner' ? {} : originalLookup(id);
     orderedProgress.fire('load', orderedA);
-    assert.equal(orderedProgress.barEl.style.width, '33%', 'ordered runner can report real progress before DOMContentLoaded');
+    assert.equal(orderedProgress.barEl.style['width'], '33%', 'ordered runner can report real progress before DOMContentLoaded');
     orderedProgress.fire('load', orderedB);
-    assert.equal(orderedProgress.barEl.style.width, '66%', 'all known resources are not yet full readiness');
+    assert.equal(orderedProgress.barEl.style['width'], '66%', 'all known resources are not yet full readiness');
     const slow = runPlayBoot();
     const a = slow.add('https://www.legendmod.ml/LMexpress/engine/slow.js?v=1');
     slow.dcl();
@@ -1058,11 +1058,11 @@ function verifyBootBarrier() {
     assert.equal(queued.pctx._lmBootStatus.queued, 1, 'runner placeholder counted as undiscovered');
     assert.equal(queued.pctx._lmBootStatus.stage, 'loading', 'discovery not reported complete while a batch is queued');
     assert.equal(queued.pctx._lmBootStatus.reason, 'required-resources-pending');
-    assert.equal(queued.barEl.style.width, '33%', 'queued work counts toward the remaining startup work');
+    assert.equal(queued.barEl.style['width'], '33%', 'queued work counts toward the remaining startup work');
     // WEB-030: required queued placeholder blocks ready() even if initState === ready
     queued.pctx.LM.boot.initState = 'ready';
     queued.tickInterval();
-    assert.notEqual(queued.bootEl.style.opacity, '0', 'WEB-030: queued required placeholder blocks ready()');
+    assert.notEqual(queued.bootEl.style['opacity'], '0', 'WEB-030: queued required placeholder blocks ready()');
     queued.pctx.LM.boot.initState = 'running';
     // WEB-030: optional queued placeholder does not count as required queued work
     const optPlaceholder = { tagName: 'SCRIPT', src: '', async: false, type: 'application/x-lmx-pending', hasAttribute: (k) => k === 'data-lmx-script' || k === 'data-optional' };
@@ -1070,7 +1070,7 @@ function verifyBootBarrier() {
     queued.pctx.LM.boot.initState = 'ready';
     queued.tickInterval();
     assert.equal(queued.pctx._lmBootStatus.stage, 'ready', 'WEB-030: queued optional placeholder does not stall boot');
-    assert.equal(queued.bootEl.style.opacity, '0', 'WEB-030: ready ignores optional queued placeholders');
+    assert.equal(queued.bootEl.style['opacity'], '0', 'WEB-030: ready ignores optional queued placeholders');
     // Required later batch transition: initializing after all required batches load, then ready
     const queuedBatch = runPlayBoot({ mainMenu: true });
     queuedBatch.pctx.LM.boot.initState = 'running';
@@ -1087,7 +1087,7 @@ function verifyBootBarrier() {
     queuedBatch.fire('load', secondBatch);
     queuedBatch.tickInterval();
     assert.equal(queuedBatch.pctx._lmBootStatus.stage, 'initializing', 'all batches inserted and loaded');
-    assert.notEqual(queuedBatch.bootEl.style.opacity, '0', 'not ready before init');
+    assert.notEqual(queuedBatch.bootEl.style['opacity'], '0', 'not ready before init');
     queuedBatch.pctx.LM.boot.initState = 'ready';
     queuedBatch.tickInterval();
     assert.equal(queuedBatch.pctx._lmBootStatus.stage, 'ready');
@@ -1103,7 +1103,7 @@ function verifyBootBarrier() {
     lateRecover.pctx.LM.boot.initState = 'ready';
     lateRecover.tickInterval();
     assert.equal(lateRecover.pctx._lmBootStatus.stage, 'ready', 'WEB-031: late terminal readiness clears stalled overlay');
-    assert.equal(lateRecover.bootEl.style.opacity, '0');
+    assert.equal(lateRecover.bootEl.style['opacity'], '0');
     // WEB-031: non-fatal stall that turns fatal later updates UI text and stays latched
     const stallToFatal = runPlayBoot({ mainMenu: false });
     const slowThenFail = stallToFatal.add('https://www.legendmod.ml/LMexpress/engine/latefail.js?v=1');
@@ -1117,7 +1117,7 @@ function verifyBootBarrier() {
     stallToFatal.pctx.document.getElementById = (id) => (id === 'main-menu' ? {} : null);
     stallToFatal.pctx.LM.boot.initState = 'ready';
     stallToFatal.tickInterval();
-    assert.notEqual(stallToFatal.bootEl.style.opacity, '0');
+    assert.notEqual(stallToFatal.bootEl.style['opacity'], '0');
     // R02 (execution error during non-fatal stall escalates immediately to stage=failed)
     const stallToExecFail = runPlayBoot({ mainMenu: false });
     const slowThenExecErr = stallToExecFail.add('https://www.legendmod.ml/LMexpress/engine/lateexec.js?v=1');
@@ -1135,7 +1135,7 @@ function verifyBootBarrier() {
     fatalStuck.pctx.document.getElementById = (id) => (id === 'main-menu' ? {} : null);
     fatalStuck.pctx.LM.boot.initState = 'ready';
     fatalStuck.tickInterval();
-    assert.notEqual(fatalStuck.bootEl.style.opacity, '0', 'WEB-031: fatal failure never auto-hides on partial readiness');
+    assert.notEqual(fatalStuck.bootEl.style['opacity'], '0', 'WEB-031: fatal failure never auto-hides on partial readiness');
     /* the loading text in the saved language (1-16, the Choose Language list), else the browser's, else English;
      * the texts are the generated table the page serves */
     const textCtx = vm.createContext({});
@@ -1388,7 +1388,7 @@ function verifyStartupCoordination() {
     drObj.setCanvas = function () { this.canvas = {}; this.ctx = {}; };
     drObj.preDrawPellet = function () { this.pellet = { stale: true }; throw new Error('img'); };
     drObj.preDrawIndicator = function () { this.indicator = { stale: true }; throw new Error('ind'); };
-    renderEnv.document.addEventListener = () => { throw new Error('vis'); };
+    renderEnv['document'].addEventListener = () => { throw new Error('vis'); };
     drObj.init();
     assert.equal(drObj._lmRenderInitState, 'scheduled');
     assert.equal(drObj.pellet, null, 'AJ: failed preDrawPellet clears stale pellet');
@@ -1507,10 +1507,10 @@ function verifyStartupCoordination() {
             window: null,
             console: { error() { }, warn() { }, log() { } },
             LM: { boot: readyBoot },
-            document: pipeCtx.document,
+            document: pipeCtx['document'],
             setTimeout() { return 1; },
             clearTimeout() { },
-            $: pipeCtx.$,
+            $: pipeCtx['$'],
             jQuery: {},
             localStorage: { getItem: () => null, setItem() { } },
             _lmBootHide() { hides.push(readyBoot.initState || ''); throw new Error('hide'); }
@@ -1966,18 +1966,18 @@ async function verifyBootHardening() {
             return {
                 ctx, winListeners, docListeners, observers, timers, warns, errors, cancels, modeChanges, initCalls,
                 setMsgBox(v) { msgBox = v; },
-                firePagehide() { (winListeners.pagehide || []).slice().forEach((fn) => { winListeners.pagehide = (winListeners.pagehide || []).filter((f) => f !== fn); fn(); }); }
+                firePagehide() { (winListeners['pagehide'] || []).slice().forEach((fn) => { winListeners['pagehide'] = (winListeners['pagehide'] || []).filter((f) => f !== fn); fn(); }); }
             };
         }
         /* AW2: pagehide cleaned on successful wait completion, timeout/error, pagehide, and skipped without removeEventListener */
         const awOk = makeInitEnv({ msgBox: false });
         awOk.ctx.init('1.9');
         assert.equal(awOk.ctx.LM.boot.initState, 'waiting');
-        assert.equal((awOk.winListeners.pagehide || []).length, 1, 'AW2: pagehide attached while waiting');
+        assert.equal((awOk.winListeners['pagehide'] || []).length, 1, 'AW2: pagehide attached while waiting');
         awOk.setMsgBox(true);
         awOk.observers[0].cb();
         assert.equal(awOk.ctx.LM.boot.initState, 'ready');
-        assert.equal((awOk.winListeners.pagehide || []).length, 0, 'AW2: stopInitWait removes pagehide listener on ready');
+        assert.equal((awOk.winListeners['pagehide'] || []).length, 0, 'AW2: stopInitWait removes pagehide listener on ready');
         assert.equal((awOk.docListeners['lm-engine-startup-settled'] || []).length, 0);
         assert.equal(awOk.observers[0].disconnected, true);
         assert.equal(awOk.timers[0].cleared, true);
@@ -1985,15 +1985,15 @@ async function verifyBootHardening() {
         awObsErr.ctx.init('1.9');
         assert.equal(awObsErr.ctx.LM.boot.initState, 'failed');
         assert(/observe boom/.test(awObsErr.ctx.LM.boot.initError || ''));
-        assert.equal((awObsErr.winListeners.pagehide || []).length, 0, 'AW2: failed wait acquisition leaks 0 listeners');
+        assert.equal((awObsErr.winListeners['pagehide'] || []).length, 0, 'AW2: failed wait acquisition leaks 0 listeners');
         assert.equal((awObsErr.docListeners['lm-engine-startup-settled'] || []).length, 0);
         const awNoRemove = makeInitEnv({ msgBox: false, noRemoveListener: true });
         awNoRemove.ctx.init('1.9');
-        assert.equal((awNoRemove.winListeners.pagehide || []).length, 0, 'AW2: skips pagehide without removeEventListener');
+        assert.equal((awNoRemove.winListeners['pagehide'] || []).length, 0, 'AW2: skips pagehide without removeEventListener');
         const awHide = makeInitEnv({ msgBox: false });
         awHide.ctx.init('1.9');
         awHide.firePagehide();
-        assert.equal((awHide.winListeners.pagehide || []).length, 0);
+        assert.equal((awHide.winListeners['pagehide'] || []).length, 0);
         assert.equal(awHide.observers[0].disconnected, true);
         assert.equal(awHide.timers[0].cleared, true);
         assert.deepEqual(awHide.cancels, ['addr', 'launch'], 'AW2: pagehide cancels wait and server startup work');
@@ -2001,15 +2001,15 @@ async function verifyBootHardening() {
          * finishes its start (it stayed on Loading for good: no observer, no timer, initState 'waiting') */
         const awBf = makeInitEnv({ msgBox: false });
         awBf.ctx.init('1.9');
-        (awBf.winListeners.pagehide || []).slice().forEach((fn) => fn({ persisted: true }));
-        assert.equal((awBf.winListeners.pagehide || []).length, 1, 'N9: a persisted pagehide keeps the pagehide listener');
+        (awBf.winListeners['pagehide'] || []).slice().forEach((fn) => fn({ persisted: true }));
+        assert.equal((awBf.winListeners['pagehide'] || []).length, 1, 'N9: a persisted pagehide keeps the pagehide listener');
         assert.equal(awBf.observers[0].disconnected, false, 'N9: a persisted pagehide keeps the DOM wait');
         assert.equal(awBf.timers[0].cleared, false, 'N9: a persisted pagehide keeps the wait timer');
         assert.deepEqual(awBf.cancels, [], 'N9: a persisted pagehide cancels no server startup work');
         awBf.setMsgBox(true);
         awBf.observers[0].cb();
         assert.equal(awBf.ctx.LM.boot.initState, 'ready', 'N9: the restored page starts');
-        assert.equal((awBf.winListeners.pagehide || []).length, 0, 'N9: ready removes the pagehide listener');
+        assert.equal((awBf.winListeners['pagehide'] || []).length, 0, 'N9: ready removes the pagehide listener');
         /* AW3: optional immediate startup exceptions isolated; functional failures remain fatal */
         const awOpt = makeInitEnv({
             msgBox: true, website: true,
@@ -2040,21 +2040,21 @@ async function verifyBootHardening() {
             const awFatal = makeInitEnv({ msgBox: false, website: true, [flag]: true });
             awFatal.ctx.LM.boot.runImmediateStartup();
             assert.equal(awFatal.ctx.LM.boot.initState, 'failed', 'AW3: ' + label + ' error is fatal');
-            assert.equal((awFatal.winListeners.pagehide || []).length, 0, 'AW3: ' + label + ' failure cleans wait listeners');
+            assert.equal((awFatal.winListeners['pagehide'] || []).length, 0, 'AW3: ' + label + ' failure cleans wait listeners');
             assert(awFatal.cancels.length >= 2, 'AW3: ' + label + ' failure cancels server startup work');
         }
         const awLateFail = makeInitEnv({ msgBox: false, website: true, failDuringSettings: true });
         awLateFail.ctx.LM.boot.runImmediateStartup();
         assert.equal(awLateFail.ctx.LM.boot.initState, 'failed');
-        assert.equal((awLateFail.winListeners.pagehide || []).length, 0, 'AW3: finally cleans wait when late requiredFailed occurs');
+        assert.equal((awLateFail.winListeners['pagehide'] || []).length, 0, 'AW3: finally cleans wait when late requiredFailed occurs');
         assert.equal(awLateFail.observers[0].disconnected, true);
         assert.equal(awLateFail.timers[0].cleared, true);
         const awEarlyEng = makeInitEnv({ msgBox: false, website: true });
-        awEarlyEng.ctx.loadersettings = () => { awEarlyEng.ctx._lmBootStatus = { stage: 'failed' }; };
+        awEarlyEng.ctx['loadersettings'] = () => { awEarlyEng.ctx._lmBootStatus = { stage: 'failed' }; };
         awEarlyEng.ctx.LM.boot.runImmediateStartup();
         assert.equal(awEarlyEng.ctx.LM.boot.initState, 'failed', 'AW3: early engineFailed during waiting transitions initState to failed');
         assert(awEarlyEng.cancels.length >= 1, 'AW3: early engineFailed during waiting cancels server startup work');
-        assert.equal((awEarlyEng.winListeners.pagehide || []).length, 0, 'AW3: early engineFailed cleans pagehide listener');
+        assert.equal((awEarlyEng.winListeners['pagehide'] || []).length, 0, 'AW3: early engineFailed cleans pagehide listener');
         assert.equal(awEarlyEng.observers[0].disconnected, true, 'AW3: early engineFailed disconnects observer');
         assert.equal(awEarlyEng.timers[0].cleared, true, 'AW3: early engineFailed clears timer');
     }
@@ -2431,7 +2431,7 @@ function verifyStartupModeRegions() {
             const region = inlineFixture.requiredInline(regions, id);
             assert.equal(region.attributes['data-lm-startup'], 'current', rel + ' ' + id + ': page mode');
             const attr = (n) => n === 'data-lm-startup' ? mode : region.attributes[n] ?? null;
-            const doc = Object.assign({ currentScript: { getAttribute: attr } }, sandbox.document);
+            const doc = Object.assign({ currentScript: { getAttribute: attr } }, sandbox['document']);
             vm.runInNewContext(region.code, Object.assign({}, sandbox, { document: doc }));
         };
         if (mode !== 'current') {
@@ -2577,7 +2577,7 @@ function verifyAutoJoinLifecycle() {
         ['pagehide cancels', {}, (f) => {
                 f.ctx.joinPLAYERonstart();
                 const cb = f.clients[0].onDataReady;
-                f.listeners.pagehide({ persisted: false });
+                f.listeners['pagehide']({ persisted: false });
                 cb(1, [record()]);
                 f.ctx.joinPLAYERonstart();
             }, (f) => {
@@ -2585,7 +2585,7 @@ function verifyAutoJoinLifecycle() {
                 assert.equal(f.log.filter((x) => x[0] === 'lookup').length, 1);
                 assert.deepEqual(active(f), [false]);
             }],
-        ['bfcache keeps the lookup', {}, (f) => { f.ctx.joinPLAYERonstart(); f.listeners.pagehide({ persisted: true }); f.clients[0].finish([record()]); }, (f) => assert.equal(connections(f).length, 1)],
+        ['bfcache keeps the lookup', {}, (f) => { f.ctx.joinPLAYERonstart(); f.listeners['pagehide']({ persisted: true }); f.clients[0].finish([record()]); }, (f) => assert.equal(connections(f).length, 1)],
         ['boot failure', {}, (f) => { f.ctx.LM.boot = { initState: 'failed' }; f.ctx.joinPLAYERonstart(); f.ctx.joinSERVERfindinfo(); }, (f) => assert.equal(f.log.length, 0)],
         ['connect exception', { connectFail: true }, (f) => assert.throws(() => f.ctx.joinPLAYERonstart(), /failed/), (f) => {
                 assert.deepEqual(active(f), [false]);
@@ -2751,7 +2751,7 @@ function verifyAutoJoinLifecycle() {
                 assert.deepEqual([...f.timers.values()].map((t) => t.ms), [1500]);
                 [...f.timers.values()][0].fn();
             }, (f) => assert.deepEqual(f.log, [['room', 'join', 'ABC234']])],
-        ['room canceled on pagehide', {}, (f) => { f.ctx.joinROOMonstart(); f.listeners.pagehide({ persisted: false }); }, (f) => {
+        ['room canceled on pagehide', {}, (f) => { f.ctx.joinROOMonstart(); f.listeners['pagehide']({ persisted: false }); }, (f) => {
                 assert.equal(f.timers.size, 0);
                 assert.equal(f.log.length, 0);
             }],
@@ -3221,10 +3221,10 @@ function verifyServerSearch() {
     timers.clear();
     /* LM-SEARCH-14: the join notice reads the session's server, not the token box; only the newest join
      * speaks (before: a replaced join said its server was not available) */
-    const connectto = ctx.connectto;
+    const connectto = ctx['connectto'];
     const notAvail = () => toasts.filter((t) => t === 'error:lmx.ex.serverNotAvailable').length;
     const app = { serverToken: 'old' };
-    ctx.application = app;
+    ctx['application'] = app;
     reset();
     connectto('arenaA');
     connectto('arenaB');
@@ -3240,7 +3240,7 @@ function verifyServerSearch() {
     app.serverToken = 'elsewhere';
     fire(1500);
     assert.equal(notAvail(), 0, 'LM-SEARCH-14: another server joined meanwhile: no notice');
-    delete ctx.application;
+    delete ctx['application'];
     /* LM-SEARCH-05: an address is connected, not searched as a nickname with server hops */
     reset();
     realSearch('wss://example.test:8443/arena-a');
@@ -3376,7 +3376,7 @@ function runOrderedRunner(html, preload) {
         document: { documentElement: root0, head: { appendChild(l) { log.push(l); } }, createElement: make, querySelectorAll: () => markers },
         setTimeout: () => 1, clearTimeout() { }
     };
-    ctx.window = ctx;
+    ctx['window'] = ctx;
     vm.runInNewContext(runner[1] ?? '', ctx);
     /* every added script loads, batch after batch */
     const drain = () => {
@@ -3438,13 +3438,13 @@ function verifyHudToggles() {
                         htmlCls.delete(c); } } }
         }
     };
-    ctx.window = ctx;
+    ctx['window'] = ctx;
     vm.createContext(ctx);
     const js = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-visibility.js'), 'utf8');
     vm.runInContext('var app = { ' + testHelpers.needBlock(js, 'setShortcutsRow() {', 'app-visibility.js') + ', ' +
         testHelpers.needBlock(js, 'setShowEverything() {', 'app-visibility.js') + ', ' +
         testHelpers.needBlock(js, '_lmClosePanels() {', 'app-visibility.js') + ' };', ctx);
-    const app = ctx.app;
+    const app = ctx['app'];
     const apply = () => { try {
         app.setShortcutsRow();
         app.setShowEverything();
@@ -3468,34 +3468,34 @@ function verifyHudToggles() {
     const combos = [];
     for (const sc of [true, false])
         for (const ev of [true, false]) {
-            ms.showShortcuts = sc;
-            ms.showEverything = ev;
+            ms['showShortcuts'] = sc;
+            ms['showEverything'] = ev;
             const err = apply();
             const ok = !err && seen('shortcuts-hud') === (sc && ev) && seen('minimap-hud') === ev && seen('leaderboard-hud') === ev && !seen('target-hud') &&
-                stored.SHOSHOBtn === String(sc) && (sc || (el('images-hud').display === 'none' && closed.indexOf('open rows') >= 0));
+                stored['SHOSHOBtn'] === String(sc) && (sc || (el('images-hud').display === 'none' && closed.indexOf('open rows') >= 0));
             if (!ok)
                 combos.push(sc + '/' + ev + (err ? ' ' + err : ''));
             el('images-hud').display = 'block';
         }
     /* HUD-02: everything off, then the row and the teamboard turned off, everything on: both stay off, the rest comes back */
-    ms.showShortcuts = true;
-    ms.showEverything = true;
+    ms['showShortcuts'] = true;
+    ms['showEverything'] = true;
     apply();
     const c0 = closed.length;
-    ms.showEverything = false;
+    ms['showEverything'] = false;
     apply();
     const allHidden = huds.every((id) => !seen(id)) && closed.length > c0;
-    ms.showShortcuts = false;
+    ms['showShortcuts'] = false;
     app.setShortcutsRow();
     el('top5-hud').display = 'none';
-    ms.showEverything = true;
+    ms['showEverything'] = true;
     app.setShowEverything();
     const back = !seen('shortcuts-hud') && !seen('top5-hud') && seen('minimap-hud') && seen('leaderboard-hud') && !seen('target-hud');
     /* with the row on, everything on gives it back */
-    ms.showShortcuts = true;
-    ms.showEverything = false;
+    ms['showShortcuts'] = true;
+    ms['showEverything'] = false;
     apply();
-    ms.showEverything = true;
+    ms['showEverything'] = true;
     apply();
     const rowBack = seen('shortcuts-hud');
     /* the old key is written only when it changes; the style only once */
@@ -3524,12 +3524,12 @@ function verifyMenuBackground() {
             blur: () => undefined
         })
     };
-    ctx.window = ctx;
+    ctx['window'] = ctx;
     vm.createContext(ctx);
     const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     vm.runInContext(testHelpers.needBlock(read('LMexpress/engine/core/settings/theme-presets.js'), 'function _lmCssUrl(u) {', 'theme-presets.js'), ctx);
     vm.runInContext(testHelpers.needBlock(read('LMexpress/modules/boot/init.js'), 'function triggerLMbtns() {', 'init.js') + '\nwindow.triggerLMbtns = triggerLMbtns;', ctx);
-    const apply = (v) => { menuBg = v; set.length = 0; ctx.triggerLMbtns(); return set.slice(); };
+    const apply = (v) => { menuBg = v; set.length = 0; ctx['triggerLMbtns'](); return set.slice(); };
     const spaced = apply('https://i.example/my bg (1)\'s.png');
     const plain = apply('https://i.example/bg.png');
     const refused = apply('javascript:alert(1)');
@@ -3544,10 +3544,10 @@ function verifyMenuBackground() {
         lmWinGet: () => () => { ytCalls++; },
         $: (sel) => ({ val: () => (sel === '#yt1url' ? String(ytEl.value || '') : ''), css() { }, blur() { } })
     };
-    ctxNull.window = ctxNull;
+    ctxNull['window'] = ctxNull;
     vm.createContext(ctxNull);
     vm.runInContext(testHelpers.needBlock(read('LMexpress/modules/boot/init.js'), 'function triggerLMbtns() {', 'init.js') + '\nwindow.triggerLMbtns = triggerLMbtns;', ctxNull);
-    ctxNull.triggerLMbtns();
+    ctxNull['triggerLMbtns']();
     assert.equal(ytEl.value, '', 'triggerLMbtns ignores literal "null" in localStorage');
     assert.equal(ytCalls, 0, 'triggerLMbtns does not invoke slot setter on literal "null"');
     console.log('ok bhsmall menu background: #legend takes the quoted _lmCssUrl value (a path with a space, a parenthesis or a quote shows; a refused one sets nothing)');
@@ -3655,29 +3655,29 @@ async function verifyUserscriptPluginLifecycle() {
                     els[id] = { id, value: '', checked: false, style: {}, children: [], _ev: {} };
             }
             const node = typeof sel === 'string' && sel.startsWith('#') ? els[sel.slice(1)] : (typeof sel === 'object' && sel !== null ? sel : { _ev: {} });
-            const evMap = (node._ev || (node._ev = {}));
+            const evMap = (node['_ev'] || (node['_ev'] = {}));
             return {
                 0: node,
                 length: 1,
                 val(v) { if (arguments.length) {
-                    node.value = String(v == null ? '' : v);
+                    node['value'] = String(v == null ? '' : v);
                     return this;
-                } return String(node.value || ''); },
+                } return String(node['value'] || ''); },
                 text(v) { if (arguments.length) {
-                    node.textContent = String(v);
+                    node['textContent'] = String(v);
                     return this;
-                } return String(node.textContent || ''); },
+                } return String(node['textContent'] || ''); },
                 toggle() { return this; }, show() { return this; }, hide() { return this; }, tooltip() { return this; },
                 append() { return this; }, after() { return this; }, before() { return this; },
                 click(fn) { if (fn) {
-                    (evMap.click || (evMap.click = [])).push(fn);
+                    (evMap['click'] || (evMap['click'] = [])).push(fn);
                     return this;
-                } for (const h of evMap.click || [])
+                } for (const h of evMap['click'] || [])
                     h({}); return this; },
                 blur(fn) { if (fn) {
-                    (evMap.blur || (evMap.blur = [])).push(fn);
+                    (evMap['blur'] || (evMap['blur'] = [])).push(fn);
                     return this;
-                } for (const h of evMap.blur || [])
+                } for (const h of evMap['blur'] || [])
                     h({}); return this; },
                 trigger(ev) {
                     const name = typeof ev === 'string' ? ev : String(ev.type || 'click');
@@ -3758,7 +3758,7 @@ async function verifyUserscriptPluginLifecycle() {
     vm.createContext(ctx);
     vm.runInContext(pluginsSrc, ctx);
     vm.runInContext(usSrc, ctx);
-    const LMPlugins = ctx.window.LMPlugins;
+    const LMPlugins = ctx.window['LMPlugins'];
     /* I7: schema bounds reject inverted numbers and clamp sub-1 text maxLength */
     const sch = LMPlugins._pure.validateSchema([
         { key: 'txt', type: 'text', maxLength: 0.5, default: 'abcdef' },
@@ -3767,7 +3767,7 @@ async function verifyUserscriptPluginLifecycle() {
     ]);
     assert.equal(sch.length, 2, 'I7: inverted min>max rejected rather than widened');
     assert.equal(sch[0].maxLength, 1, 'I7: fractional maxLength normalized to >= 1');
-    assert.equal(LMPlugins._pure.cleanValues(sch, { txt: 'xyz' }).txt, 'x', 'I7: text truncated cleanly');
+    assert.equal(LMPlugins._pure.cleanValues(sch, { txt: 'xyz' })['txt'], 'x', 'I7: text truncated cleanly');
     /* M2 & M3: empty mounted editor vs unmounted + non-integer slot rejection */
     els['Userscripttexture1'] = Object.assign(makeDomEl('textarea'), { value: '' });
     ls.set('Userscripttexture1', 'saved code');
@@ -3776,7 +3776,7 @@ async function verifyUserscriptPluginLifecycle() {
     /* A6, I6, M3 & A5: identical code in two slots + idempotent toggles + throwing hook + sync erase */
     const sharedCode = '// ==LMPlugin==\n// @name Same\n// @id same-pl\n// ==/LMPlugin==\n';
     ls.set('Userscripttexture1', sharedCode);
-    els['Userscripttexture1'].value = sharedCode;
+    els['Userscripttexture1']['value'] = sharedCode;
     ls.set('Userscripttexture2', sharedCode);
     els['Userscripttexture2'] = Object.assign(makeDomEl('textarea'), { value: sharedCode });
     let enCalls = 0, disCalls = 0;
@@ -3788,9 +3788,9 @@ async function verifyUserscriptPluginLifecycle() {
         LMPlugins.ready({ onEnable: onEn, onDisable() { disCalls++; } });
         ctx.document.currentScript = null;
     };
-    ctx.window._lmUsRan[1] = sharedCode;
+    ctx.window['_lmUsRan'][1] = sharedCode;
     fakeReady(1, () => { enCalls++; });
-    ctx.window._lmUsRan[2] = sharedCode;
+    ctx.window['_lmUsRan'][2] = sharedCode;
     fakeReady(2, () => { throw new Error('enable boom'); });
     const listBoth = LMPlugins.list();
     assert.equal(listBoth[0].id, 'same-pl', 'A6: slot 1 bound');
@@ -3813,31 +3813,31 @@ async function verifyUserscriptPluginLifecycle() {
     LMPlugins.setEnabled(1, true, true);
     const disBeforeErase = disCalls;
     els['Userscriptpages3'] = Object.assign(makeDomEl('select'), { value: '1' });
-    ctx.window.erasescripter();
+    ctx.window['erasescripter']();
     assert.equal(disCalls, disBeforeErase + 1, 'A5: erase triggers onDisable synchronously before clearing runtime');
     assert.equal(executed.length, 0);
     /* A2: manual load waits for gate and fails closed when gate absent */
-    const gateSaved = ctx.window._lmUsGate;
-    ctx.window._lmUsGate = undefined;
+    const gateSaved = ctx.window['_lmUsGate'];
+    ctx.window['_lmUsGate'] = undefined;
     let manualRan = 0;
-    ctx.window._lmUsGateRun(3, {}, () => { manualRan++; });
+    ctx.window['_lmUsGateRun'](3, {}, () => { manualRan++; });
     assert.equal(manualRan, 0, 'A2: manual load does not bypass missing gate synchronously');
     currentClock += 9000;
     while (timers.length)
         timers.shift().f();
     assert.equal(manualRan, 0, 'A2: manual load fails closed if gate stays absent');
-    ctx.window._lmUsGate = gateSaved;
+    ctx.window['_lmUsGate'] = gateSaved;
     /* M1 & A1: empty response rejected without running stale editor text; slow URL A rejected after URL B */
     ls.set('Userscript1', 'https://example.com/a.js');
     ls.set('UserscriptEnabled1', '1');
-    els['Userscripttexture1'].value = 'old stale body';
+    els['Userscripttexture1']['value'] = 'old stale body';
     els['UserscriptA'] = Object.assign(makeDomEl('input'), { value: 'https://example.com/a.js' });
     ctx.window.lmWinSet('Userscript1', '');
     LMPlugins.setEnabled(1, true, true);
     assert.equal(fetches.length, 1, 'A1/M1: fetch initiated for slot 1');
     /* Switch slot 1 to URL B before URL A finishes */
     ls.set('Userscript1', 'https://example.com/b.js');
-    els['UserscriptA'].value = 'https://example.com/b.js';
+    els['UserscriptA']['value'] = 'https://example.com/b.js';
     LMPlugins.setEnabled(1, false, true);
     LMPlugins.setEnabled(1, true, true);
     assert.equal(fetches.length, 2, 'A1: URL B starts second fetch');
@@ -3847,15 +3847,15 @@ async function verifyUserscriptPluginLifecycle() {
     await Promise.resolve();
     await Promise.resolve();
     await Promise.resolve();
-    assert.equal(els['Userscripttexture1'].value, 'old stale body', 'M1/A1: empty B and stale A never overwrite editor');
-    assert.equal(ctx.window._lmUsRan[1], undefined, 'M1/A1: empty B and stale A never execute');
+    assert.equal(els['Userscripttexture1']['value'], 'old stale body', 'M1/A1: empty B and stale A never overwrite editor');
+    assert.equal(ctx.window['_lmUsRan'][1], undefined, 'M1/A1: empty B and stale A never execute');
     /* A6: LMPlugins.instance() keeps the slot and run for a later (async) ready(); a stale run gets defaults */
     const asyncCode = '// ==LMPlugin==\n// @name Later\n// @id later-pl\n// ==/LMPlugin==\n';
     ls.set('Userscripttexture3', asyncCode);
     els['Userscripttexture3'] = Object.assign(makeDomEl('textarea'), { value: asyncCode });
     ls.set('UserscriptEnabled3', '1');
-    ctx.window._lmUsRan[3] = asyncCode;
-    const LMPi = ctx.window.LMPlugins;
+    ctx.window['_lmUsRan'][3] = asyncCode;
+    const LMPi = ctx.window['LMPlugins'];
     const takeInstance = (gen) => {
         ctx.document.currentScript = Object.assign(makeDomEl('script'), {
             text: asyncCode,
@@ -3865,7 +3865,7 @@ async function verifyUserscriptPluginLifecycle() {
         ctx.document.currentScript = null;
         return inst;
     };
-    const onSlotResult = ctx.window._lmUsOnSlotResult;
+    const onSlotResult = ctx.window['_lmUsOnSlotResult'];
     const instOld = takeInstance(70);
     onSlotResult(3, true, 70);
     assert.equal(instOld.slot, 3, 'A6: instance() keeps the running slot');
@@ -3900,14 +3900,14 @@ async function verifyUserscriptPluginLifecycle() {
     asyncEnable = () => Promise.resolve();
     assert.equal(LMPlugins.setEnabled(3, true, true), true, 'R1 setup: re-enable slot 3 before testing replacement fetch');
     await Promise.resolve();
-    ctx.window._lmUsSetFetchState(3, 'loading');
+    ctx.window['_lmUsSetFetchState'](3, 'loading');
     assert.equal(LMPlugins.list()[2].status, 'running', 'R1: replacement fetch loading preserves running status');
     const repCode = '// ==LMPlugin==\n// @name Rep\n// @id rep-pl\n// ==/LMPlugin==\n';
-    const gateReplaced = ctx.window._lmUsGate(3, repCode, false);
+    const gateReplaced = ctx.window['_lmUsGate'](3, repCode, false);
     assert.equal(gateReplaced, true, 'R1: gate runs replacement cleanly');
     ls.set('Userscripttexture3', repCode);
-    els['Userscripttexture3'].value = repCode;
-    ctx.window._lmUsRan[3] = repCode;
+    els['Userscripttexture3']['value'] = repCode;
+    ctx.window['_lmUsRan'][3] = repCode;
     let r2Reject;
     const r2Opts = { onEnable: () => new Promise((_res, rej) => { r2Reject = rej; }), onDisable() { } };
     ctx.document.currentScript = Object.assign(makeDomEl('script'), {
@@ -3935,77 +3935,77 @@ async function verifyUserscriptPluginLifecycle() {
         if (!els['Userscripttexture' + (idx + 1)])
             els['Userscripttexture' + (idx + 1)] = makeDomEl('textarea');
     });
-    ctx.window._setupUserscripts();
-    els['Userscripttexture4'].value = 'window.__x = 1;';
+    ctx.window['_setupUserscripts']();
+    els['Userscripttexture4']['value'] = 'window.__x = 1;';
     const origHead = ctx.document.head;
     const origDollar = ctx.$;
     ctx.$ = (sel) => sel === 'head' ? { length: 0, append() { } } : origDollar(sel);
     ctx.document.head = null;
-    ctx.window._lmUsRan[4] = 'stale';
-    ctx.jQuery('#userscriptBtn4').click();
+    ctx.window['_lmUsRan'][4] = 'stale';
+    ctx['jQuery']('#userscriptBtn4').click();
     assert.equal(LMPlugins.list()[3].status, 'error', 'R11: missing head marks failed script slot error cleanly');
     ctx.document.head = origHead;
     ctx.$ = origDollar;
     /* R11 follow-up / S4: self-removing legacy script executes as injected (distinct from verified registered 'running'),
      * and unrelated external error / securitypolicyviolation scopes behave safely */
-    els['Userscripttexture4'].value = 'window.__x = 1;';
-    ctx.jQuery('#userscriptBtn4').click();
+    els['Userscripttexture4']['value'] = 'window.__x = 1;';
+    ctx['jQuery']('#userscriptBtn4').click();
     assert.equal(LMPlugins.list()[3].status, 'injected', 'R11/S4: self-removing legacy script settles as injected (unverified)');
     /* #146 LM-MED-US-DRAFT: the code edited (and saved) while its URL downloads is newer than the download,
      * which replaces nothing and runs nothing (before: box, saved code and runtime copy overwritten, Run clicked) */
     {
         const fetchesBefore = fetches.length;
-        els['Userscripttexture1'].value = 'saved draft';
-        els['UserscriptA'].value = 'https://example.com/draft.js';
+        els['Userscripttexture1']['value'] = 'saved draft';
+        els['UserscriptA']['value'] = 'https://example.com/draft.js';
         jq('#UserscriptA').blur();
         assert.equal(fetches.length, fetchesBefore + 1, 'US-DRAFT setup: the download started');
-        els['Userscripttexture1'].value = '// newer user draft';
+        els['Userscripttexture1']['value'] = '// newer user draft';
         jq('#Userscripttexture1').blur();
-        delete ctx.window._lmUsRan[1];
+        delete ctx.window['_lmUsRan'][1];
         fetches[fetches.length - 1].resolve({ ok: true, status: 200, text: async () => '// fetched older intent' });
         for (let i = 0; i < 6; i++)
             await Promise.resolve();
-        assert.equal(els['Userscripttexture1'].value, '// newer user draft', 'LM-MED-US-DRAFT: the newer draft stays in the box');
+        assert.equal(els['Userscripttexture1']['value'], '// newer user draft', 'LM-MED-US-DRAFT: the newer draft stays in the box');
         assert.equal(ls.get('Userscripttexture1'), '// newer user draft', 'LM-MED-US-DRAFT: the newer draft stays saved');
         assert.equal(ls.get('win:Userscripttexture1'), '// newer user draft', 'LM-MED-US-DRAFT: the runtime copy keeps the newer draft');
-        assert.equal(ctx.window._lmUsRan[1], undefined, 'LM-MED-US-DRAFT: the download runs nothing');
+        assert.equal(ctx.window['_lmUsRan'][1], undefined, 'LM-MED-US-DRAFT: the download runs nothing');
         /* #146 RA-20-05: ABA edit (A -> B -> A) while URL download is pending AND plugin-list runNow fetch still reject stale download */
-        els['Userscripttexture1'].value = '// draft A';
+        els['Userscripttexture1']['value'] = '// draft A';
         jq('#Userscripttexture1').blur();
         const abaFetchBefore = fetches.length;
-        els['UserscriptA'].value = 'https://example.com/aba.js';
+        els['UserscriptA']['value'] = 'https://example.com/aba.js';
         jq('#UserscriptA').blur();
         assert.equal(fetches.length, abaFetchBefore + 1, 'RA-20-05 ABA setup: download started');
-        els['Userscripttexture1'].value = '// draft B';
+        els['Userscripttexture1']['value'] = '// draft B';
         jq('#Userscripttexture1').blur();
-        els['Userscripttexture1'].value = '// draft A';
+        els['Userscripttexture1']['value'] = '// draft A';
         jq('#Userscripttexture1').blur();
-        delete ctx.window._lmUsRan[1];
+        delete ctx.window['_lmUsRan'][1];
         fetches[fetches.length - 1].resolve({ ok: true, status: 200, text: async () => '// fetched ABA stale' });
         for (let i = 0; i < 6; i++)
             await Promise.resolve();
-        assert.equal(els['Userscripttexture1'].value, '// draft A', 'RA-20-05: ABA edit retains editor value');
-        assert.equal(ctx.window._lmUsRan[1], undefined, 'RA-20-05: ABA edit prevents stale execution');
+        assert.equal(els['Userscripttexture1']['value'], '// draft A', 'RA-20-05: ABA edit retains editor value');
+        assert.equal(ctx.window['_lmUsRan'][1], undefined, 'RA-20-05: ABA edit prevents stale execution');
         /* Plugin-list fetch (setEnabled -> runNow) ignored when draft edited during pending fetch */
         const savedUrl1 = ls.get('Userscript1');
         const savedEn1 = ls.get('UserscriptEnabled1');
-        const savedValA = els['UserscriptA'].value;
+        const savedValA = els['UserscriptA']['value'];
         const ctxF2 = ctx;
         const fetchSaved2 = ctxF2.fetch;
         let resolvePlFetch;
         ctxF2.fetch = () => new Promise((res) => { resolvePlFetch = res; });
         ls.set('Userscript1', 'https://example.com/pl-draft.js');
         ls.set('UserscriptEnabled1', '0');
-        els['Userscripttexture1'].value = '// initial A';
+        els['Userscripttexture1']['value'] = '// initial A';
         jq('#Userscripttexture1').blur();
         LMPlugins.setEnabled(1, true, true);
-        els['Userscripttexture1'].value = '// plugin draft B';
+        els['Userscripttexture1']['value'] = '// plugin draft B';
         jq('#Userscripttexture1').blur();
         resolvePlFetch({ ok: true, status: 200, text: async () => '// fetched C' });
         for (let i = 0; i < 6; i++)
             await Promise.resolve();
-        assert.equal(els['Userscripttexture1'].value, '// plugin draft B', 'RA-20-05: plugin-list runNow preserves newer draft');
-        assert.equal(ctx.window._lmUsRan[1], undefined, 'RA-20-05: plugin-list runNow does not execute stale fetch over newer draft');
+        assert.equal(els['Userscripttexture1']['value'], '// plugin draft B', 'RA-20-05: plugin-list runNow preserves newer draft');
+        assert.equal(ctx.window['_lmUsRan'][1], undefined, 'RA-20-05: plugin-list runNow does not execute stale fetch over newer draft');
         LMPlugins.setEnabled(1, false, true);
         if (savedUrl1 !== undefined)
             ls.set('Userscript1', savedUrl1);
@@ -4015,15 +4015,15 @@ async function verifyUserscriptPluginLifecycle() {
             ls.set('UserscriptEnabled1', savedEn1);
         else
             ls.delete('UserscriptEnabled1');
-        els['UserscriptA'].value = savedValA;
+        els['UserscriptA']['value'] = savedValA;
         ctxF2.fetch = fetchSaved2;
     }
     /* S1 & S2 (#133): throwing onDisable OR async Promise onDisable locks slot reloadRequired across retries */
     const s1Code = '// ==LMPlugin==\n// @name S1\n// @id s1-pl\n// ==/LMPlugin==\n';
-    els['Userscripttexture2'].value = s1Code;
+    els['Userscripttexture2']['value'] = s1Code;
     ls.set('Userscripttexture2', s1Code);
     ls.set('UserscriptEnabled2', '1');
-    ctx.window._lmUsRan[2] = s1Code;
+    ctx.window['_lmUsRan'][2] = s1Code;
     ctx.document.currentScript = Object.assign(makeDomEl('script'), {
         text: s1Code,
         getAttribute(k) { return k === 'data-lm-slot' ? '2' : k === 'data-lm-gen' ? '74' : null; },
@@ -4032,15 +4032,15 @@ async function verifyUserscriptPluginLifecycle() {
     ctx.document.currentScript = null;
     onSlotResult(2, true, 74);
     assert.equal(s1Inst.ready({ onDisable() { throw new Error('boom disable'); } }).id, 's1-pl', 'S1 setup: registers on slot 2');
-    assert.equal(ctx.window._lmUsGate(2, repCode, false), false, 'S1: throwing onDisable refuses 1st replacement');
+    assert.equal(ctx.window['_lmUsGate'](2, repCode, false), false, 'S1: throwing onDisable refuses 1st replacement');
     assert.equal(LMPlugins.list()[1].status, 'reloadOn', 'S1: throwing onDisable sets reloadOn');
-    assert.equal(ctx.window._lmUsGate(2, repCode, false), false, 'S1: durable reloadRequired blocks 2nd replacement attempt');
+    assert.equal(ctx.window['_lmUsGate'](2, repCode, false), false, 'S1: durable reloadRequired blocks 2nd replacement attempt');
     assert.equal(LMPlugins.setEnabled(2, true, true), false, 'S1: durable reloadRequired blocks re-enable until reload');
     const s2Code = '// ==LMPlugin==\n// @name S2\n// @id s2-pl\n// ==/LMPlugin==\n';
-    els['Userscripttexture3'].value = s2Code;
+    els['Userscripttexture3']['value'] = s2Code;
     ls.set('Userscripttexture3', s2Code);
     ls.set('UserscriptEnabled3', '1');
-    ctx.window._lmUsRan[3] = s2Code;
+    ctx.window['_lmUsRan'][3] = s2Code;
     ctx.document.currentScript = Object.assign(makeDomEl('script'), {
         text: s2Code,
         getAttribute(k) { return k === 'data-lm-slot' ? '3' : k === 'data-lm-gen' ? '75' : null; },
@@ -4049,28 +4049,28 @@ async function verifyUserscriptPluginLifecycle() {
     ctx.document.currentScript = null;
     onSlotResult(3, true, 75);
     assert.equal(s2Inst.ready({ onDisable: () => new Promise(() => { }) }).id, 's2-pl', 'S2 setup: registers on slot 3');
-    assert.equal(ctx.window._lmUsGate(3, repCode, false), false, 'S2: pending async onDisable refuses hot replacement');
+    assert.equal(ctx.window['_lmUsGate'](3, repCode, false), false, 'S2: pending async onDisable refuses hot replacement');
     assert.equal(LMPlugins.list()[2].status, 'reloadOn', 'S2: pending async onDisable locks slot to reloadOn');
-    assert.equal(ctx.window._lmUsGate(3, repCode, false), false, 'S2: reloadRequired stays enforced on retry');
+    assert.equal(ctx.window['_lmUsGate'](3, repCode, false), false, 'S2: reloadRequired stays enforced on retry');
     /* T1 (#133): hookless injected slot and plugin missing onDisable lock reloadRequired on disable/replace/erase */
     els['Userscripttexture5'] = Object.assign(makeDomEl('textarea'), { value: 'window.__leg = 1;' });
     ls.set('Userscripttexture5', 'window.__leg = 1;');
     ls.set('UserscriptEnabled5', '1');
-    ctx.window._lmUsRan[5] = 'window.__leg = 1;';
+    ctx.window['_lmUsRan'][5] = 'window.__leg = 1;';
     onSlotResult(5, true, 80);
     assert.equal(LMPlugins.list()[4].status, 'injected', 'T1/T5 setup: legacy script settles as injected');
-    assert.equal(ctx.window._lmUsGate(5, repCode, false), false, 'T1: legacy injected slot refuses hot replacement and locks reload');
+    assert.equal(ctx.window['_lmUsGate'](5, repCode, false), false, 'T1: legacy injected slot refuses hot replacement and locks reload');
     assert.equal(LMPlugins.list()[4].status, 'reloadOn', 'T1: legacy slot locks to reloadOn');
-    assert.equal(ctx.window._lmUsGate(5, repCode, false), false, 'T1: erase/retry stays locked to reloadOn');
-    ctx.window._lmUsOnSlotErase(5);
+    assert.equal(ctx.window['_lmUsGate'](5, repCode, false), false, 'T1: erase/retry stays locked to reloadOn');
+    ctx.window['_lmUsOnSlotErase'](5);
     assert.equal(LMPlugins.setEnabled(5, true, true), false, 'T1: reloadRequired survives erase');
     /* T2 (#133): cleanly stopped plugin does NOT invoke onDisable a 2nd time on replacement */
     let t2DisCalls = 0;
     const t2Code = '// ==LMPlugin==\n// @name T2\n// @id t2-pl\n// ==/LMPlugin==\n';
-    els['Userscripttexture4'].value = t2Code;
+    els['Userscripttexture4']['value'] = t2Code;
     ls.set('Userscripttexture4', t2Code);
     ls.set('UserscriptEnabled4', '1');
-    ctx.window._lmUsRan[4] = t2Code;
+    ctx.window['_lmUsRan'][4] = t2Code;
     ctx.document.currentScript = Object.assign(makeDomEl('script'), {
         text: t2Code,
         getAttribute(k) { return k === 'data-lm-slot' ? '4' : k === 'data-lm-gen' ? '81' : null; },
@@ -4081,15 +4081,15 @@ async function verifyUserscriptPluginLifecycle() {
     assert.equal(t2Inst.ready({ onDisable() { t2DisCalls++; } }).id, 't2-pl', 'T2 setup: registers slot 4');
     LMPlugins.setEnabled(4, false, true);
     assert.equal(t2DisCalls, 1, 'T2: disable invokes onDisable once');
-    assert.equal(ctx.window._lmUsGate(4, repCode, false), true, 'T2: replacement after clean disable is allowed');
+    assert.equal(ctx.window['_lmUsGate'](4, repCode, false), true, 'T2: replacement after clean disable is allowed');
     assert.equal(t2DisCalls, 1, 'T2: replacement after clean disable does NOT invoke onDisable a 2nd time');
     /* Re-enabling a cleanly disposed paste-only plugin without onEnable re-executes it rather than locking reloadOn */
     {
         const disOnlyCode = '// ==LMPlugin==\n// @name DisOnly\n// @id disonly-pl\n// ==/LMPlugin==\n';
-        els['Userscripttexture4'].value = disOnlyCode;
+        els['Userscripttexture4']['value'] = disOnlyCode;
         ls.set('Userscripttexture4', disOnlyCode);
         ls.set('UserscriptEnabled4', '1');
-        ctx.window._lmUsRan[4] = disOnlyCode;
+        ctx.window['_lmUsRan'][4] = disOnlyCode;
         ctx.document.currentScript = Object.assign(makeDomEl('script'), {
             text: disOnlyCode,
             getAttribute(k) { return k === 'data-lm-slot' ? '4' : k === 'data-lm-gen' ? '82' : null; },
@@ -4137,10 +4137,10 @@ async function verifyUserscriptPluginLifecycle() {
     {
         let p1Dis = 0;
         const p1Code = '// ==LMPlugin==\n// @name P146\n// @id p146-pl\n// ==/LMPlugin==\n';
-        els['Userscripttexture4'].value = p1Code;
+        els['Userscripttexture4']['value'] = p1Code;
         ls.set('Userscripttexture4', p1Code);
         ls.set('UserscriptEnabled4', '1');
-        ctx.window._lmUsRan[4] = p1Code;
+        ctx.window['_lmUsRan'][4] = p1Code;
         const readyIn = (gen, opts) => {
             ctx.document.currentScript = Object.assign(makeDomEl('script'), { text: p1Code, getAttribute(k) { return k === 'data-lm-slot' ? '4' : k === 'data-lm-gen' ? String(gen) : null; } });
             const id = LMPlugins.ready(opts).id;
@@ -4161,7 +4161,7 @@ async function verifyUserscriptPluginLifecycle() {
     {
         const made = [];
         const doc = ctx.document;
-        const ui = ctx.LM.ui;
+        const ui = ctx['LM'].ui;
         const mkSaved = doc.createElement, elSaved = ui.el, byIdSaved = doc.getElementById, qsaSaved = doc.querySelectorAll;
         doc.createElement = (t) => { const e = mkSaved(t); made.push(e); return e; };
         ui.el = (t, c, x) => { const e = elSaved(t, c, x); made.push(e); return e; };
@@ -4177,10 +4177,10 @@ async function verifyUserscriptPluginLifecycle() {
         const act = (a, n) => { const b = { disabled: false, getAttribute: (k) => (k === 'data-act' ? a : k === 'data-n' ? String(n) : null) }; clicks.forEach((f) => f({ target: { closest: (s) => (/data-act/.test(s) ? b : null) }, preventDefault() { } })); };
         const setCode = (id) => '// ==LMPlugin==\n// @name ' + id + '\n// @id ' + id + '\n// ==/LMPlugin==\n';
         const regOn = (code, opts) => {
-            els['Userscripttexture1'].value = code;
+            els['Userscripttexture1']['value'] = code;
             ls.set('Userscripttexture1', code);
             ls.delete('Userscript1');
-            ctx.window._lmUsRan[1] = code;
+            ctx.window['_lmUsRan'][1] = code;
             ctx.document.currentScript = Object.assign(makeDomEl('script'), { text: code, getAttribute(k) { return k === 'data-lm-slot' ? '1' : k === 'data-lm-gen' ? '95' : null; } });
             const id = LMPlugins.ready(opts).id;
             ctx.document.currentScript = null;
@@ -4189,7 +4189,7 @@ async function verifyUserscriptPluginLifecycle() {
         const settings = [{ key: 'volume', type: 'number', label: 'Volume', min: 0, max: 100, default: 10 }];
         const changed = [];
         regOn(setCode('orig-pl'), { settings });
-        ctx.window.LMPlugins.open();
+        ctx.window['LMPlugins'].open();
         formFrom = made.length;
         act('settings', 1);
         const oldInput = made.slice(formFrom).find((e) => e.attrs['data-key'] === 'volume');
@@ -4230,22 +4230,22 @@ async function verifyUserscriptPluginLifecycle() {
                 LM: { ui: { toast() { } } }, $: jq, jQuery: jq, setTimeout: () => 0, clearTimeout() { }, confirm: () => true, lmT: (k) => k, OgVer: '4',
                 console: { log() { }, warn() { }, error() { } }, _lmUsRan: {},
             };
-            fCtx.window = fCtx;
+            fCtx['window'] = fCtx;
             vm.createContext(fCtx);
             vm.runInContext(pluginsSrc, fCtx);
             fls.set('Userscripttexture1', code);
             fls.set('UserscriptEnabled1', '1');
-            fCtx._lmUsRan[1] = code;
-            return { fCtx, fPl: fCtx.LMPlugins };
+            fCtx['_lmUsRan'][1] = code;
+            return { fCtx, fPl: fCtx['LMPlugins'] };
         };
         /* Part A: async onEnable rejection rolls back via onDisable; failing rollback locks reloadOn */
         let p1Rb = 0, rej1, rbThrow = false, enableAsync1 = false;
         const p1AsyncCode = '// ==LMPlugin==\n// @name P1A\n// @id p1a-pl\n// ==/LMPlugin==\n';
         const { fCtx: aCtx, fPl: aPl } = makeFreshPl(p1AsyncCode);
-        aCtx.document.currentScript = Object.assign(makeDomEl('script'), { text: p1AsyncCode, getAttribute: (k) => (k === 'data-lm-slot' ? '1' : k === 'data-lm-gen' ? '92' : null) });
+        aCtx['document'].currentScript = Object.assign(makeDomEl('script'), { text: p1AsyncCode, getAttribute: (k) => (k === 'data-lm-slot' ? '1' : k === 'data-lm-gen' ? '92' : null) });
         const inst1 = aPl.instance();
-        aCtx.document.currentScript = null;
-        aCtx._lmUsOnSlotResult(1, true, 92);
+        aCtx['document'].currentScript = null;
+        aCtx['_lmUsOnSlotResult'](1, true, 92);
         inst1.ready({
             onEnable: () => enableAsync1 ? new Promise((_res, rej) => { rej1 = rej; }) : undefined,
             onDisable: () => { p1Rb++; if (rbThrow)
@@ -4268,14 +4268,14 @@ async function verifyUserscriptPluginLifecycle() {
         const p6Code = '// ==LMPlugin==\n// @name P6\n// @id p6-pl\n// ==/LMPlugin==\n';
         const { fCtx: bCtx, fPl: bPl } = makeFreshPl(p6Code);
         let p6Fx = 0, bDisFail = false;
-        bCtx.document.currentScript = Object.assign(makeDomEl('script'), { text: p6Code, getAttribute: (k) => (k === 'data-lm-slot' ? '1' : k === 'data-lm-gen' ? '1' : null) });
+        bCtx['document'].currentScript = Object.assign(makeDomEl('script'), { text: p6Code, getAttribute: (k) => (k === 'data-lm-slot' ? '1' : k === 'data-lm-gen' ? '1' : null) });
         bPl.ready({
             onEnable() { p6Fx++; throw new Error('half enable'); },
             onDisable() { if (bDisFail)
                 throw new Error('rollback fail'); },
         });
-        bCtx.document.currentScript = null;
-        bCtx._lmUsOnSlotResult(1, true, 1);
+        bCtx['document'].currentScript = null;
+        bCtx['_lmUsOnSlotResult'](1, true, 1);
         bPl.setEnabled(1, false, true);
         bDisFail = true;
         const failNoDis = bPl.setEnabled(1, true, true);
@@ -4304,14 +4304,14 @@ function verifyLabFollowsPlugin() {
         LM: { ui: { toast() { } } }, setTimeout: () => 0, clearTimeout() { }, confirm: () => true, lmT: (k) => k, OgVer: '4',
         console: { log() { }, warn() { }, error() { } }, _lmUsRan: {},
     };
-    ctx.window = ctx;
+    ctx['window'] = ctx;
     vm.createContext(ctx);
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/plugins.js'), 'utf8'), ctx);
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/lab.js'), 'utf8'), ctx);
-    const Pl = ctx.LMPlugins;
-    const Lab = ctx.LMLab;
-    const gate = ctx._lmUsGate;
-    const onSlotResult = ctx._lmUsOnSlotResult;
+    const Pl = ctx['LMPlugins'];
+    const Lab = ctx['LMLab'];
+    const gate = ctx['_lmUsGate'];
+    const onSlotResult = ctx['_lmUsOnSlotResult'];
     const log = [];
     /* #146 RA-20-07: Object.prototype keys ('constructor', 'toString', 'hasOwnProperty') never masquerade as active/registered IDs */
     assert.equal(Lab.isEnabled('constructor'), false, 'RA-20-07: isEnabled("constructor") is false before registration');
@@ -4332,7 +4332,7 @@ function verifyLabFollowsPlugin() {
         ls.set('UserscriptEnabled1', '1');
         if (!gate(1, code, false))
             return false;
-        ctx._lmUsRan[1] = code;
+        ctx['_lmUsRan'][1] = code;
         doc.currentScript = { text: code, getAttribute: (k) => (k === 'data-lm-slot' ? '1' : k === 'data-lm-gen' ? String(gen) : null) };
         Pl.ready({ onEnable() { }, onDisable() { } });
         Lab.register({ id: 'labX', name: 'X', onEnable() { log.push(tag + '+'); }, onDisable() { log.push(tag + '-'); } });
@@ -4352,7 +4352,7 @@ function verifyLabFollowsPlugin() {
     Lab.set('labX', false);
     const newCode = log[log.length - 1] === 'v2-';
     Lab.set('labX', true);
-    ctx._lmUsOnSlotErase(1);
+    ctx['_lmUsOnSlotErase'](1);
     const erased = log[log.length - 1] === 'v2-' && !Lab.isEnabled('labX') && !Lab.list().some((x) => x.id === 'labX');
     assert(ran1 && offEnded && onBack && ran2 && replaced && newCode && erased, 'Lab: a plugin\'s experiment ends when it is turned off, comes back with it, ' +
         'is replaced by a new run and ends with Erase (' + JSON.stringify({ ran1, offEnded, onBack, ran2, replaced, newCode, erased, log }) + ')');
@@ -4363,7 +4363,7 @@ function verifyLabFollowsPlugin() {
         ls.set('Userscripttexture' + slot, code);
         ls.set('UserscriptEnabled' + slot, '1');
         gate(slot, code, false);
-        ctx._lmUsRan[slot] = code;
+        ctx['_lmUsRan'][slot] = code;
         doc.currentScript = { text: code, getAttribute: (k) => (k === 'data-lm-slot' ? String(slot) : k === 'data-lm-gen' ? String(gen) : null) };
         Pl.ready({ onEnable() { }, onDisable() { } });
         Lab.register({ id, name: 'S' + slot, onEnable: onEn, onDisable: onDis });
@@ -4376,18 +4376,18 @@ function verifyLabFollowsPlugin() {
     runSlot(2, head + '// s2', 11, 'sameId', () => { s2En++; }, () => { s2Dis++; });
     Pl.setEnabled(1, true, true);
     assert(s2En === 1 && Lab.isEnabled('sameId'), 'RA-20-02: active slot 2 owns "sameId" while slot 1 is blocked');
-    ctx._lmUsOnSlotErase(2);
+    ctx['_lmUsOnSlotErase'](2);
     Pl.setEnabled(1, false, true);
     Pl.setEnabled(1, true, true);
     assert(s1En === 2 && s1Dis === 1 && s2Dis === 1 && Lab.isEnabled('sameId'), 'RA-20-02: blocked parked experiment is preserved and restored after collision clears (' + JSON.stringify({ s1En, s1Dis, s2En, s2Dis }) + ')');
-    ctx._lmUsOnSlotErase(1);
+    ctx['_lmUsOnSlotErase'](1);
     /* #146 RA-20-01: throwing onDisable AND pre-ready throw both end Lab experiments instead of leaving them active */
     let throwDisLab = 0;
     const plThrowDis = '// ==LMPlugin==\n// @name PlTD\n// @id pl-td\n// ==/LMPlugin==\n';
     ls.set('Userscripttexture2', plThrowDis);
     ls.set('UserscriptEnabled2', '1');
     gate(2, plThrowDis, false);
-    ctx._lmUsRan[2] = plThrowDis;
+    ctx['_lmUsRan'][2] = plThrowDis;
     doc.currentScript = { text: plThrowDis, getAttribute: (k) => (k === 'data-lm-slot' ? '2' : k === 'data-lm-gen' ? '20' : null) };
     Pl.ready({ onDisable() { throw new Error('plugin disable fail'); } });
     Lab.register({ id: 'labThrowDis', name: 'TD', onEnable() { }, onDisable() { throwDisLab++; } });
@@ -4402,12 +4402,12 @@ function verifyLabFollowsPlugin() {
     ls.set('Userscripttexture3', plPreFail);
     ls.set('UserscriptEnabled3', '1');
     gate(3, plPreFail, false);
-    ctx._lmUsRan[3] = plPreFail;
+    ctx['_lmUsRan'][3] = plPreFail;
     doc.currentScript = { text: plPreFail, getAttribute: (k) => (k === 'data-lm-slot' ? '3' : k === 'data-lm-gen' ? '30' : null) };
     Lab.register({ id: 'labPreFail', name: 'PF', onEnable() { }, onDisable() { preReadyDis++; } });
     doc.currentScript = null;
     Lab.set('labPreFail', true);
-    delete ctx._lmUsRan[3];
+    delete ctx['_lmUsRan'][3];
     onSlotResult(3, false, 30);
     assert(preReadyDis === 1 && !Lab.isEnabled('labPreFail'), 'RA-20-01: pre-ready script throw ends owned Lab experiment');
 }
@@ -4483,7 +4483,7 @@ async function verifyLoaderUserscriptSecurity() {
             console: { log() { }, warn() { }, error() { } },
             JSON, Date, Math, RegExp, Object, Array, String, Number, Error, URL, Promise, Function,
         };
-        ctx.window = ctx;
+        ctx['window'] = ctx;
         vm.createContext(ctx);
         vm.runInContext(usLoaderSrc, ctx);
         return { ctx, ss, ls, docListeners, winListeners, timers, getWritten: () => writtenHtml };
@@ -4492,7 +4492,7 @@ async function verifyLoaderUserscriptSecurity() {
     let hsloFetched = false;
     const h1 = bootUs({
         pathname: '/hslo',
-        gmXhr(req) { hsloFetched = true; req.onload({ status: 200, finalUrl: req.url, responseText: '/* noop */' }); }
+        gmXhr(req) { hsloFetched = true; req['onload']({ status: 200, finalUrl: req['url'], responseText: '/* noop */' }); }
     });
     const h1States = JSON.parse(h1.ss['lmx-boot']).states.map(s => s[0]);
     assert.ok(hsloFetched && !h1States.includes('READY'), 'H1: external script path does not mark READY on sync execution');
@@ -4510,7 +4510,7 @@ async function verifyLoaderUserscriptSecurity() {
         gmObj: { getValue: () => new Promise(() => { }) },
         gmXhr() { throw new Error('must not fetch after pagehide'); }
     });
-    for (const h of n9.winListeners.pagehide || [])
+    for (const h of n9.winListeners['pagehide'] || [])
         h();
     while (n9.timers.length)
         n9.timers.shift().f();
@@ -4521,7 +4521,7 @@ async function verifyLoaderUserscriptSecurity() {
         gmObj: { getValue: () => new Promise((r) => { n9bResolve = r; }) },
         gmXhr() { n9bFetched++; return { abort() { } }; }
     });
-    for (const h of n9b.winListeners.pagehide || [])
+    for (const h of n9b.winListeners['pagehide'] || [])
         h({ persisted: true });
     n9bResolve(null);
     await new Promise((r) => setImmediate(r));
@@ -4530,7 +4530,7 @@ async function verifyLoaderUserscriptSecurity() {
     const n7 = bootUs({
         gmGet: () => null,
         throwOnWrite: true,
-        gmXhr(req) { req.onload({ status: 200, finalUrl: req.url, responseText: validHtml }); }
+        gmXhr(req) { req['onload']({ status: 200, finalUrl: req['url'], responseText: validHtml }); }
     });
     assert.equal((n7.docListeners['lmx-init-ok'] || []).length, 0, 'N7: failed document write detaches ok listener');
     assert.equal((n7.docListeners['lmx-init-missing'] || []).length, 0, 'N7: failed document write detaches missing listener');
@@ -4542,7 +4542,7 @@ async function verifyLoaderUserscriptSecurity() {
         gmGet: () => goodRel,
         gmSet: () => { lsWrites++; },
         ssPreset: { 'lmx-failed-release': JSON.stringify({ format: relA.format, page: relA.page, sum: relA.sum, length: relA.length }) },
-        gmXhr(req) { req.onload({ status: 200, finalUrl: req.url, responseText: validHtml }); }
+        gmXhr(req) { req['onload']({ status: 200, finalUrl: req['url'], responseText: validHtml }); }
     });
     assert.ok(i1.getWritten().includes('3.6999'), 'I1: known-failed network release does not displace good cached release');
     assert.equal(lsWrites, 0, 'I1: blocked failed release is not persisted');
@@ -4581,7 +4581,7 @@ async function verifyLoaderUserscriptSecurity() {
         const runAsyncBoot = async (htmlResp) => {
             const b = bootUs({
                 gmObj: gmAsyncObj,
-                gmXhr: htmlResp ? (req) => { req.onload({ status: 200, finalUrl: String(req.url), responseText: htmlResp }); } : () => ({ abort() { } }),
+                gmXhr: htmlResp ? (req) => { req.onload({ status: 200, finalUrl: String(req['url']), responseText: htmlResp }); } : () => ({ abort() { } }),
             });
             for (let t = 0; t < 12; t++) {
                 await new Promise(r => setImmediate(r));
@@ -4620,24 +4620,24 @@ function verifyUserscriptBatch3a() {
     const origInc = String.prototype.includes;
     function FakeWsNeo() { }
     const neoCtx = { String, Object, WebSocket: FakeWsNeo, setTimeout, window: null };
-    neoCtx.window = neoCtx;
+    neoCtx['window'] = neoCtx;
     vm.runInNewContext(neoSrc, neoCtx);
-    assert.equal(neoCtx.String.prototype.includes, origInc, 'B2: Neoprivate must not mutate String.prototype.includes');
+    assert.equal(neoCtx['String'].prototype.includes, origInc, 'B2: Neoprivate must not mutate String.prototype.includes');
     const ogDesc = Object.getOwnPropertyDescriptor(FakeWsNeo.prototype, 'ogarioWS');
     assert.ok(ogDesc && ogDesc.configurable === true, 'B2: WebSocket.prototype.ogarioWS must be configurable');
     /* B1: AgarPacketSniffer is safely retired without replacing WebSocket or mutating buffers */
     const snifferSrc = fs.readFileSync(path.join(root, 'LMexpress/addons/packet-sniffer/AgarPacketSniffer/AgarPacketSniffer.user.js'), 'utf8');
     function FakeWsSniff() { }
     const sniffCtx = { WebSocket: FakeWsSniff, Uint8Array, Math, console: { info() { }, log() { } }, window: null };
-    sniffCtx.window = sniffCtx;
+    sniffCtx['window'] = sniffCtx;
     vm.runInNewContext(snifferSrc, sniffCtx);
-    assert.equal(sniffCtx.WebSocket, FakeWsSniff, 'B1: retired sniffer leaves global WebSocket untouched');
+    assert.equal(sniffCtx['WebSocket'], FakeWsSniff, 'B1: retired sniffer leaves global WebSocket untouched');
     assert.deepEqual(Object.keys(sniffCtx).sort(), ['Math', 'Uint8Array', 'WebSocket', 'console', 'window'], 'B1: the retired sniffer sets no page globals');
     assert.doesNotMatch(snifferSrc, /@require|@resource/, 'B1: the retired sniffer pulls nothing into the page');
     /* B3: free-agario-bots.vanilla handles zero-length & short WebSocket sends without throwing */
     const vanillaSrc = fs.readFileSync(path.join(root, 'LMexpress/bots/agario-bots2/free-agario-bots.vanilla.user.js'), 'utf8');
     let vanillaSentCount = 0;
-    function FakeWsVan() { this.url = 'wss://live-arena-abc.agar.io:443'; }
+    function FakeWsVan() { this['url'] = 'wss://live-arena-abc.agar.io:443'; }
     FakeWsVan.prototype.send = function () { vanillaSentCount++; return 'sent-ok'; };
     const vanObs = [];
     class FakeObs {
@@ -4660,7 +4660,7 @@ function verifyUserscriptBatch3a() {
         localStorage: { getItem: () => null, setItem: () => { } },
         document: vanDoc, console: { warn() { }, log() { } }, window: null
     };
-    vanCtx.window = vanCtx;
+    vanCtx['window'] = vanCtx;
     vm.runInNewContext(vanillaSrc, vanCtx);
     const vanSock = new FakeWsVan();
     assert.equal(vanSock.send(new Uint8Array(0)), 'sent-ok', 'B3: preserves native send return on empty buffer');
@@ -4684,7 +4684,7 @@ function verifyUserscriptBatch3a() {
     let sipCmdCount = 0;
     const gmSent = [];
     let origSipSent = 0;
-    function FakeWsSip() { this.url = 'wss://live-arena-3qvqyb5.agar.io:443'; }
+    function FakeWsSip() { this['url'] = 'wss://live-arena-3qvqyb5.agar.io:443'; }
     FakeWsSip.prototype.send = function () { origSipSent++; return 'ws-ok'; };
     const jqFn = Object.assign(function (sel) {
         if (sel === '#menu-footer')
@@ -4713,13 +4713,13 @@ function verifyUserscriptBatch3a() {
         console: { log() { }, warn() { }, error() { } },
         window: null
     };
-    sipCtx.window = sipCtx;
+    sipCtx['window'] = sipCtx;
     vm.runInNewContext(sipSrc, sipCtx);
     assert.equal(sipCmdCount, 1, 'M6: menu command registered even without #agario-main-buttons mounted');
-    assert.equal(sipCtx.discordsip, undefined, 'M6: discordsip flag not set before actual mount');
-    sipCtx.generalChannel = 'https://discord.com/api/webhooks/123456/secretToken';
-    sipCtx.serverChannel = 'HTTPS://discord.com/api/webhooks/123456/secretToken';
-    sipCtx._lmPostServerToDiscord();
+    assert.equal(sipCtx['discordsip'], undefined, 'M6: discordsip flag not set before actual mount');
+    sipCtx['generalChannel'] = 'https://discord.com/api/webhooks/123456/secretToken';
+    sipCtx['serverChannel'] = 'HTTPS://discord.com/api/webhooks/123456/secretToken';
+    sipCtx['_lmPostServerToDiscord']();
     const sipSock = new FakeWsSip();
     assert.equal(sipSock.send('x'), 'ws-ok', 'M5: DOM failure in capture does not block native send');
     assert.equal(origSipSent, 1);
@@ -4744,7 +4744,7 @@ function verifyUserscriptBatch3a() {
         clearInterval: (id) => { c4Intervals[id - 1] = () => { }; },
         addEventListener: () => { }, console: { log() { }, warn() { }, error() { } }, window: null
     };
-    c4Ctx.window = c4Ctx;
+    c4Ctx['window'] = c4Ctx;
     vm.runInNewContext(sipSrc, c4Ctx);
     c4Intervals[0]();
     assert.ok(c4Dom['lm-discord-post-server'], 'C4: button mounted');
@@ -4781,7 +4781,7 @@ function verifyUserscriptBatch3a() {
         addEventListener: () => { },
         window: null
     };
-    bleedCtx.window = bleedCtx;
+    bleedCtx['window'] = bleedCtx;
     vm.runInNewContext(bleedSrc, bleedCtx);
     assert.ok(injectedJs && injectedJs !== 'undefined' && injectedJs.includes('(window);'), 'D3: BleedingMod injects valid JS instead of undefined');
     vm.runInNewContext(injectedJs, bleedCtx);
@@ -4799,7 +4799,7 @@ function verifyUserscriptBatch3a() {
     mockCtxProto.fillText.call(otherTarget, 'menu', 0, 0);
     assert.equal(bleedDrawStyles[1], '#112233', 'L9: another canvas of the page keeps its own style');
     assert.equal(bleedAudioMade, 0, 'L9: no music without the opt-in');
-    bleedCtx.__lmBleedingModState.disable();
+    bleedCtx['__lmBleedingModState'].disable();
     assert.equal(mockCtxProto.fillText, origFillText, 'D3: disable restores original Canvas2D prototype method');
     /* K10, D1, D2: source guards (LMTiny and the gamepad need the agar.io / Legend Mod page to run) */
     const tinySrc = fs.readFileSync(path.join(root, 'LMexpress/addons/LMTiny.user.js'), 'utf8');
@@ -4825,7 +4825,7 @@ function verifyUserscriptBatch3a() {
                 document: padDoc, setInterval: (fn) => { padIntervals.push(fn); return padIntervals.length; }, clearInterval: () => { },
                 setTimeout: () => 0, alert: () => { padAlerts++; }, addEventListener: () => { }, console
             };
-            ctx.window = ctx;
+            ctx['window'] = ctx;
             vm.runInNewContext(padSrc, ctx);
         };
         runPad();
@@ -4854,7 +4854,7 @@ function verifyUserscriptBatch3a() {
         },
         window: null
     };
-    vidCtx.window = vidCtx;
+    vidCtx['window'] = vidCtx;
     vm.runInNewContext(vidSrc, vidCtx);
     while (vidTimers.length)
         vidTimers.shift()();
@@ -4886,9 +4886,9 @@ function verifyUserscriptBatch3a() {
         console: { log() { }, warn() { }, error() { } },
         window: null
     };
-    elCtx.window = elCtx;
+    elCtx['window'] = elCtx;
     vm.runInNewContext(elSrc, elCtx);
-    assert.ok(fpsEl.textContent !== undefined && elCtx.onbeforeunload === undefined, 'I8 & E1: late injection boots immediately without clobbering window.onbeforeunload');
+    assert.ok(fpsEl['textContent'] !== undefined && elCtx['onbeforeunload'] === undefined, 'I8 & E1: late injection boots immediately without clobbering window.onbeforeunload');
     /* E3: Expanding Land userscript, DOM readiness, host-specific start and a second injection */
     const runEl = (o) => {
         const appended = [];
@@ -4920,13 +4920,13 @@ function verifyUserscriptBatch3a() {
             setTimeout: () => 1, clearTimeout: () => { }, setInterval: () => 1, clearInterval: () => { },
             console: { log() { }, warn() { }, error() { } }, window: null
         };
-        c.window = c;
+        c['window'] = c;
         vm.runInNewContext(elSrc, c);
         return { appended, winEv, observers: () => observers };
     };
     const elEarly = runEl({ readyState: 'loading', hostname: 'agar.io' });
     assert.deepEqual(elEarly.appended, [], 'E3: nothing is added before the DOM is ready');
-    for (const f of elEarly.winEv.DOMContentLoaded || [])
+    for (const f of elEarly.winEv['DOMContentLoaded'] || [])
         f();
     assert.deepEqual(elEarly.appended, ['io-fps'], 'E3: the toolkit starts on DOMContentLoaded');
     assert.ok(elEarly.observers() >= 1, 'E3: on agar.io the skin observer starts');
@@ -4984,18 +4984,18 @@ async function verifyUserscriptBatch3b() {
         },
         window: null
     };
-    libCtx.window = libCtx;
+    libCtx['window'] = libCtx;
     vm.runInNewContext(libLmSrc, libCtx);
-    const cli = libCtx.lib_ogar.create({ serverToken: 'S1', nick: 'Alpha', skinURL: '' });
+    const cli = libCtx['lib_ogar'].create({ serverToken: 'S1', nick: 'Alpha', skinURL: '' });
     assert.equal(libWsList.length, 1);
     const subBuf = new Uint8Array([99, 98, 10, 20, 30, 97]).subarray(2, 5);
     assert.equal(cli.sendBuffer(subBuf), true);
     assert.deepEqual(libWsList[0].sent.at(-1), [10, 20, 30], 'G2: sendBuffer slices exact typed-array view range');
     /* G4: an existing window.stat of another script is not replaced; K5: the skin picture cache is bounded */
     const statCtx = Object.assign({}, libCtx, { stat: { owner: 'other' } });
-    statCtx.window = statCtx;
+    statCtx['window'] = statCtx;
     vm.runInNewContext(libLmSrc, statCtx);
-    assert.deepEqual(statCtx.stat, { owner: 'other' }, 'G4: a foreign window.stat is left alone');
+    assert.deepEqual(statCtx['stat'], { owner: 'other' }, 'G4: a foreign window.stat is left alone');
     const skinCli = cli;
     skinCli.customSkinsMap = Object.assign(Object.create(null), { keep: 'https://i.imgur.com/s0.png' });
     for (let i = 0; i < 320; i++)
@@ -5016,7 +5016,7 @@ async function verifyUserscriptBatch3b() {
         cli.readMessage(new DataView(new Uint8Array([0x60, 2, 0x41, 0]).buffer));
         cli.readMessage(new DataView(new Uint8Array([0x64, 0, 1, 2]).buffer));
     }, 'G1: truncated binary packets do not throw');
-    assert.ok(cli.parties.EXISTING, 'G1: truncated 0x60 preserves existing parties map');
+    assert.ok(cli.parties['EXISTING'], 'G1: truncated 0x60 preserves existing parties map');
     /* 0x14 packet for player 7 with skinURL set, then a second 0x14 packet with empty rawSkin clears it */
     const mk0x14 = (pid, nick, skin) => {
         const bytes = 1 + 4 + (nick.length + 1) * 2 + (skin.length + 1) * 2 + 2 + 2;
@@ -5125,8 +5125,8 @@ async function verifyUserscriptBatch3b() {
         const totalCached = Object.keys(skinCli.customSkinsCache).filter((k) => !k.endsWith('_cached')).length;
         assert.ok(totalCached <= 300, 'R4: libLM keeps cache bounded at <= 300 even when all entries are referenced (got ' + totalCached + ')');
         const failUrl = 'https://i.imgur.com/ctxFail.png';
-        const prevCreateEl = libCtx.document.createElement;
-        libCtx.document.createElement = (t) => t === 'canvas' ? { width: 512, height: 512, getContext: () => null } : prevCreateEl(t);
+        const prevCreateEl = libCtx['document'].createElement;
+        libCtx['document'].createElement = (t) => t === 'canvas' ? { width: 512, height: 512, getContext: () => null } : prevCreateEl(t);
         skinCli.loadSkin(skinCli.customSkinsCache, failUrl);
         const imgObj = skinCli.customSkinsCache[failUrl];
         imgObj.complete = true;
@@ -5136,7 +5136,7 @@ async function verifyUserscriptBatch3b() {
         const metaFail = skinCli._skinMeta[failUrl];
         assert.equal(metaFail.state, 'failed', 'R5: null 2d context during cacheSkin transitions state to failed, not ready');
         /* S5 (#133): converted Image onerror marks failed instead of ready; eviction cancels in-flight timer/handlers */
-        libCtx.document.createElement = (t) => t === 'canvas' ? {
+        libCtx['document'].createElement = (t) => t === 'canvas' ? {
             width: 512, height: 512,
             getContext: () => ({ beginPath() { }, arc() { }, clip() { }, drawImage() { } }),
             toDataURL: () => 'data:image/png;base64,BAD'
@@ -5147,9 +5147,9 @@ async function verifyUserscriptBatch3b() {
         rawConv.complete = true;
         rawConv.width = 64;
         rawConv.height = 64;
-        const OrigImg = libCtx.Image;
+        const OrigImg = libCtx['Image'];
         let convImgOut = null;
-        libCtx.Image = function () {
+        libCtx['Image'] = function () {
             const inst = new OrigImg();
             convImgOut = inst;
             return inst;
@@ -5159,8 +5159,8 @@ async function verifyUserscriptBatch3b() {
         const metaConvErr = skinCli._skinMeta[s5ConvErrUrl];
         assert.equal(metaConvErr.state, 'failed', 'S5: failed converted image decode sets state failed, never ready');
         assert.equal(skinCli.customSkinsCache[s5ConvErrUrl + '_cached'], undefined, 'S5: failed converted image removes _cached entry');
-        libCtx.Image = OrigImg;
-        libCtx.document.createElement = prevCreateEl;
+        libCtx['Image'] = OrigImg;
+        libCtx['document'].createElement = prevCreateEl;
         /* S5 eviction cancels in-flight image handlers */
         const evictUrl = 'https://i.imgur.com/evictInflight.png';
         skinCli.loadSkin(skinCli.customSkinsCache, evictUrl);
@@ -5174,7 +5174,7 @@ async function verifyUserscriptBatch3b() {
         assert.equal(evictImg.src, '', 'S5: evicted in-flight skin clears src');
         /* T6 (#133): converted image decode timeout transitions 'converting' -> 'failed'; raw load timeout cancels handler without double increment */
         const t6HangUrl = 'https://i.imgur.com/t6ConvHang.png';
-        libCtx.document.createElement = (t) => t === 'canvas' ? {
+        libCtx['document'].createElement = (t) => t === 'canvas' ? {
             width: 512, height: 512,
             getContext: () => ({ beginPath() { }, arc() { }, clip() { }, drawImage() { } }),
             toDataURL: () => 'data:image/png;base64,HANG'
@@ -5202,7 +5202,7 @@ async function verifyUserscriptBatch3b() {
         assert.equal(metaRawTime.attempts, 1, 'T6: raw load timeout counts 1 attempt');
         assert.equal(rawTimeImg.onerror, null, 'T6: raw load timeout detaches onerror to prevent duplicate attempt count');
         libCtx.setTimeout = prevLibSetTo;
-        libCtx.document.createElement = prevCreateEl;
+        libCtx['document'].createElement = prevCreateEl;
     }
     /* R7 (#133): Voicechat supersedes unnavigated about:blank placeholder without leaking windows */
     {
@@ -5232,10 +5232,10 @@ async function verifyUserscriptBatch3b() {
             clearInterval() { },
             TextEncoder, Uint8Array, Promise, Math, String, encodeURIComponent, URL, console: { warn() { }, log() { } }
         };
-        vcCtx.window = vcCtx;
+        vcCtx['window'] = vcCtx;
         vm.runInNewContext(vcCode, vcCtx);
         /* the game socket sends once (the wrapped send keeps it as the room's socket) */
-        vcCtx.WebSocket.prototype.send.call({ url: 'wss://live-arena-xyz123.agar.io:443', readyState: 1 });
+        vcCtx['WebSocket'].prototype.send.call({ url: 'wss://live-arena-xyz123.agar.io:443', readyState: 1 });
         vcIntervals.forEach((fn) => fn());
         const triggerOpen = vcBtnListeners[0] || fakeVoiceBtn.onclick;
         if (triggerOpen) {
@@ -5270,7 +5270,7 @@ async function verifyUserscriptBatch3b() {
                 setInterval: (fn) => { ticks.push(fn); return 1; }, clearInterval: () => { cleared = true; },
                 addEventListener() { }, console: { warn() { }, log() { } }
             };
-            ctx.window = ctx;
+            ctx['window'] = ctx;
             vm.runInNewContext(vcCode, ctx);
             return { tick: () => { if (!cleared)
                     ticks[0](); }, inserted: () => inserts, redraw: () => { btnInDom = false; }, stopped: () => cleared };
@@ -5310,11 +5310,11 @@ async function verifyUserscriptBatch3b() {
             clearTimeout() { }, console: { error() { }, log() { } },
             window: null
         };
-        initCtx.window = initCtx;
+        initCtx['window'] = initCtx;
         vm.runInNewContext(inlineInitScript, initCtx);
         assert.equal(rootAttrs.get('data-lmx-init'), undefined, 'R05: stalled boot does not prematurely latch lmx-init-missing');
-        initCtx._lmBootStatus.stage = 'ready';
-        (initCtx.LM.boot).initState = 'ready';
+        initCtx['_lmBootStatus'].stage = 'ready';
+        (initCtx['LM'].boot).initState = 'ready';
         initTimers.shift()?.();
         assert.equal(rootAttrs.get('data-lmx-init'), 'ok', 'R05: recovered boot resolves lmx-init-ok cleanly');
         assert.ok(events.includes('lmx-init-ok'), 'R05: lmx-init-ok event dispatched');
@@ -5457,12 +5457,12 @@ async function verifyUserscriptBatch3b() {
         console: { log() { }, warn() { }, error() { } },
         window: null
     };
-    deltaCtx.window = deltaCtx;
+    deltaCtx['window'] = deltaCtx;
     vm.runInNewContext(deltaSrc, deltaCtx);
-    assert.equal(deltaCtx.url, 'https://agar.io/', 'O1: expired URL_VAULT is ignored on non-sip load');
+    assert.equal(deltaCtx['url'], 'https://agar.io/', 'O1: expired URL_VAULT is ignored on non-sip load');
     assert.equal(sessionStore.has('LM_OVERLORD_VAULT_FINAL'), false, 'O1: stale vault removed on non-sip navigation');
     assert.equal(Object.getOwnPropertyDescriptor(deltaCtx, 'url')?.configurable, true, 'O1: window.url descriptor stays configurable');
-    assert.deepEqual(JSON.parse(JSON.stringify(deltaCtx.LM_Session.history)), [], 'J9: malformed history JSON degrades cleanly');
+    assert.deepEqual(JSON.parse(JSON.stringify(deltaCtx['LM_Session'].history)), [], 'J9: malformed history JSON degrades cleanly');
     /* R3 & R12 (#133): Delta ignores fresh vault on clean visit and restricts private-server match to exact hosts */
     assert.match(deltaSrc, /host\.endsWith\('\.legendmod\.ml'\)/, 'R12: Delta uses parsed hostname comparison');
     {
@@ -5476,11 +5476,11 @@ async function verifyUserscriptBatch3b() {
             Date: Object.assign(function () { return new Date(10000000); }, { now: () => 10000000 }),
             window: null
         });
-        cleanDeltaCtx.window = cleanDeltaCtx;
+        cleanDeltaCtx['window'] = cleanDeltaCtx;
         vm.runInNewContext(deltaSrc, cleanDeltaCtx);
-        assert.equal(cleanDeltaCtx.url, 'https://agar.io/', 'R3: clean navigation ignores fresh prior ?sip= vault');
+        assert.equal(cleanDeltaCtx['url'], 'https://agar.io/', 'R3: clean navigation ignores fresh prior ?sip= vault');
     }
-    const connectFn = deltaCtx.connectPrivateServer;
+    const connectFn = deltaCtx['connectPrivateServer'];
     connectFn('javascript:alert(1)');
     assert.equal(serverInputEl.value, '', 'O3: non-ws URL rejected');
     connectFn('ws://example.com:8080');
@@ -5488,7 +5488,7 @@ async function verifyUserscriptBatch3b() {
     while (createdTimers.length)
         createdTimers.shift().fn();
     assert.equal(serverInputEl.value, 'ws://localhost:8080/', 'O3: rapid private connect keeps loopback localhost without wss upgrade');
-    const discordFn = deltaCtx.sendServerToDiscord;
+    const discordFn = deltaCtx['sendServerToDiscord'];
     discordFn('TOK1', 'EU-London', ':ffa');
     assert.equal(discordPosts.length, 1, 'O6: rejects insecure http webhook and posts only valid HTTPS webhook');
     assert.equal(discordPosts[0].url, 'https://discord.com/api/webhooks/123456/validToken');
@@ -5499,7 +5499,7 @@ async function verifyUserscriptBatch3b() {
     assert.ok(setUnitPoll, 'O7: the ApiDelta poll exists');
     let connects = 0;
     const apiProto = { setUnit(_u) { return 42; } };
-    deltaCtx.ApiDelta = { prototype: apiProto };
+    deltaCtx['ApiDelta'] = { prototype: apiProto };
     setUnitPoll[1]();
     setUnitPoll[1]();
     const apiTab = Object.assign(Object.create(apiProto), { RootSocket: { established: true }, playerID: 0, connect() { connects++; } });
@@ -5510,17 +5510,17 @@ async function verifyUserscriptBatch3b() {
     const nativeLb = () => 'native-lb';
     const hudProto = { setLeaderboardData: nativeLb, setGhostCellsdData: nativeLb, emit: () => 'native-emit' };
     const hud = Object.assign(Object.create(hudProto), { _compileLeaderboard() { } });
-    deltaCtx.leaderboard = hud;
-    const PrivWs = deltaCtx.WebSocket;
+    deltaCtx['leaderboard'] = hud;
+    const PrivWs = deltaCtx['WebSocket'];
     const privWs = new PrivWs('wss://ffa.legendmod.ml:8080');
-    for (const f of privWs._ls.message || [])
+    for (const f of privWs._ls['message'] || [])
         f({ data: new Uint8Array([0x31, 0, 0, 0, 0]).buffer });
     assert.notEqual(hud.setLeaderboardData, nativeLb, 'J6: patched while the private server is open');
-    for (const f of privWs._ls.close || [])
+    for (const f of privWs._ls['close'] || [])
         f({});
     assert.equal(hud.setLeaderboardData, nativeLb, 'J6: native setter back after the private socket closed');
     assert.equal(Object.prototype.hasOwnProperty.call(hud, 'emit'), false, 'J6: the emit wrapper is removed');
-    const snezDown = deltaCtx.SNEZDeltaDownload;
+    const snezDown = deltaCtx['SNEZDeltaDownload'];
     assert.equal(await settleWithIntervals(snezDown, 'F6'), false, 'F6: HTTP 500 download returns false');
     nextSnezResp = {
         status: 200,
@@ -5664,7 +5664,7 @@ function verifyModAnniversary() {
             return q;
         };
         const lcCtx = { $: lcQ, lmT: (k) => k, lmMenuPanelsHide() { lcLog.push('owner hide'); }, lmMenuPanelsRestore() { lcLog.push('owner restore'); } };
-        lcCtx.window = lcCtx;
+        lcCtx['window'] = lcCtx;
         vm.createContext(lcCtx);
         vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/utils/LcHistory/LcHistoryBanner.js'), 'utf8'), lcCtx);
         vm.runInContext('closeLcHistoryBanner()', lcCtx);
@@ -5685,8 +5685,8 @@ function verifyModAnniversary() {
             }
         };
         const jq = Object.assign((x) => ({ get: () => x }), { fn: {} });
-        keCtx.jQuery = jq;
-        keCtx.window = keCtx;
+        keCtx['jQuery'] = jq;
+        keCtx['window'] = keCtx;
         vm.createContext(keCtx);
         vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/utils/key-event.js'), 'utf8'), keCtx);
         const run = (texts, finder, repl) => {
@@ -5697,7 +5697,7 @@ function verifyModAnniversary() {
                 n.parentNode = box;
                 box.childNodes.push(n);
             }
-            jq.fn.replace.call({ each(f) { f.call(box); } }, finder, repl);
+            jq.fn['replace'].call({ each(f) { f.call(box); } }, finder, repl);
             return htmls.slice().reverse().join(' | ');
         };
         const named = run(['Name: <img src=x onerror=alert(1)> & co'], 'Name', '<b>Όνομα</b>');
@@ -5725,13 +5725,13 @@ function verifyModAnniversary() {
         });
         const ov = env.doc.createElement('div');
         ov.id = 'overlays';
-        ov.offsetHeight = 300;
+        ov['offsetHeight'] = 300;
         env.doc.body.appendChild(ov);
         env.run(owner.slice(0, owner.indexOf('function LmModAnniversaryCelebration')));
-        const menu = (visible) => { (hooks.menuVisibility || []).slice().forEach(f => f({ visible })); };
+        const menu = (visible) => { (hooks['menuVisibility'] || []).slice().forEach(f => f({ visible })); };
         const panel = () => env.doc.getElementById('lmModAnniversary');
         const count = () => env.doc.body.children.filter(c => 'id' in c && c.id === 'lmModAnniversary').length;
-        const listening = () => (hooks.menuVisibility || []).length + env.doc.listenerCount('visibilitychange');
+        const listening = () => (hooks['menuVisibility'] || []).length + env.doc.listenerCount('visibilitychange');
         return { env, legendmod, ov, menu, panel, count, listening, load: () => env.run(bannerSrc) };
     };
     const noon = athens('2027-02-19T12:00:00');
@@ -5746,10 +5746,10 @@ function verifyModAnniversary() {
     b.menu(true);
     assert.equal(b.count(), 0, 'not under the boot screen');
     b.env.doc.body.removeChild(boot);
-    b.ov.style.display = 'none';
+    b.ov.style['display'] = 'none';
     b.menu(true);
     assert.equal(b.count(), 0, 'not while the menu is hidden');
-    b.ov.style.display = '';
+    b.ov.style['display'] = '';
     b.menu(true);
     b.menu(true);
     b.load();
@@ -5763,16 +5763,16 @@ function verifyModAnniversary() {
     assert.equal(byTag('H2')[0].textContent, 'Legend Mod turns 10!', 'the title from the language pack');
     assert.equal(byTag('H2')[0].getAttribute('data-i18n'), 'misc.modAnnivTitle');
     const link = byTag('A')[0];
-    assert.ok(link.href === 'https://www.legendmod.ml/news/legend-mod-10-years.html' && link.target === '_blank' && /noopener/.test(String(link.rel)), 'a link to the anniversary page in a new tab');
+    assert.ok(link['href'] === 'https://www.legendmod.ml/news/legend-mod-10-years.html' && link['target'] === '_blank' && /noopener/.test(String(link['rel'])), 'a link to the anniversary page in a new tab');
     const img = byTag('IMG')[0];
-    img._ls.error[0]();
+    img._ls['error'][0]();
     assert.equal(flat(p).filter(e => e.tagName === 'IMG').length, 0, 'a failed logo is dropped, the banner stays');
     const closeBtn = byTag('BUTTON')[0];
     assert.equal(closeBtn.getAttribute('data-i18n'), 'misc.close');
     let stopped = false;
-    p._ls.keydown[0]({ key: 'Enter', stopPropagation() { stopped = true; } });
+    p._ls['keydown'][0]({ key: 'Enter', stopPropagation() { stopped = true; } });
     assert.equal(b.count(), 1, 'other keys do nothing');
-    p._ls.keydown[0]({ key: 'Escape', stopPropagation() { stopped = true; } });
+    p._ls['keydown'][0]({ key: 'Escape', stopPropagation() { stopped = true; } });
     assert.ok(b.count() === 0 && stopped, 'Escape closes it (the menu\'s own Escape does not run as well)');
     assert.equal(b.listening() + p.listenerCount('keydown'), 0, 'closed: no hook or listener left');
     b.menu(true);
@@ -5782,7 +5782,7 @@ function verifyModAnniversary() {
     const c = banner(noon, false);
     c.load();
     assert.equal(c.count(), 1, 'shown in the menu');
-    flat(c.panel()).filter(e => e.tagName === 'BUTTON')[0]._ls.click[0]();
+    flat(c.panel()).filter(e => e.tagName === 'BUTTON')[0]._ls['click'][0]();
     assert.equal(c.count() + c.listening(), 0, 'Close removes it and its listeners');
     const g = banner(noon, false);
     g.load();
@@ -5949,7 +5949,7 @@ function verifyBlockedStorage() {
         if (ns)
             testHelpers.loadNamespace(vm.createContext({ window: own }));
         else
-            own.lmUtil = undefined;
+            own['lmUtil'] = undefined;
         Object.assign(own, extra);
         const scope = new Proxy(own, {
             has: () => true,
@@ -5957,7 +5957,7 @@ function verifyBlockedStorage() {
                 typeof k === 'string' && /(Loaded|Done)$/.test(k) ? undefined : any,
             set: (t, k, v) => { t[k] = v; return true; }
         });
-        own.window = own.self = own.globalThis = scope;
+        own['window'] = own['self'] = own['globalThis'] = scope;
         return scope;
     };
     const js = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
@@ -5966,12 +5966,12 @@ function verifyBlockedStorage() {
     const method = (rel, head) => '({' + testHelpers.needBlock(js(rel), head, rel).trim() + '})';
     /* [name, step, extra globals, alone: the files can run before utils/_namespace.js, so also without window.lmUtil] */
     const steps = [
-        ['standby-server.js at load', (s) => { run(s, js('LMexpress/standby-server.js')); assert.equal(s.recovery, true); },
+        ['standby-server.js at load', (s) => { run(s, js('LMexpress/standby-server.js')); assert.equal(s['recovery'], true); },
             { recovery: undefined, wsinjected: undefined, WebSocket: function WebSocket() { }, FingerprintJS: { sources: {}, load: () => Promise.resolve({ get: () => Promise.resolve({ visitorId: 'fp-1' }) }) } }, true],
-        ['master-config.js at load', (s) => { run(s, js('LMexpress/engine/master/master-config.js')); assert.equal(s.EnvConfig.master_url, null); }, {}, true],
-        ['agar-actions.js at load', (s) => { run(s, js('LMexpress/engine/core/agar-config/agar-actions.js')); assert.equal(s.agarversion, 'v15/10935/'); }, { XMLHttpRequest: undefined }, true],
-        ['cell-model.js at load', (s) => { run(s, js('LMexpress/engine/core/world/cell-model.js')); assert.equal(s._lmCore_cell_model, true); }, {}, true],
-        ['premium.js at load', (s) => { run(s, js('LMexpress/modules/boot/premium.js')); assert.equal(s.proLicenceUID, null); }, {}, false],
+        ['master-config.js at load', (s) => { run(s, js('LMexpress/engine/master/master-config.js')); assert.equal(s['EnvConfig']['master_url'], null); }, {}, true],
+        ['agar-actions.js at load', (s) => { run(s, js('LMexpress/engine/core/agar-config/agar-actions.js')); assert.equal(s['agarversion'], 'v15/10935/'); }, { XMLHttpRequest: undefined }, true],
+        ['cell-model.js at load', (s) => { run(s, js('LMexpress/engine/core/world/cell-model.js')); assert.equal(s['_lmCore_cell_model'], true); }, {}, true],
+        ['premium.js at load', (s) => { run(s, js('LMexpress/modules/boot/premium.js')); assert.equal(s['proLicenceUID'], null); }, {}, false],
         ['master getClientVersion, getRegionCode, checkRegion', (s) => {
                 for (const m of ['getClientVersion', 'getRegionCode', 'checkRegion']) {
                     const o = run(s, 'return ' + method('LMexpress/engine/master/master-client.js', '        ' + m + '() {'));
@@ -5982,7 +5982,7 @@ function verifyBlockedStorage() {
         ['first connect: _lmConnAfterSocket', (s) => {
                 const t = { replayfunctions() { } };
                 run(s, 'return ' + method('LMexpress/engine/core/world/ws-client.js', '        _lmConnAfterSocket(masterNow) {'))._lmConnAfterSocket.call(t, false);
-                assert.equal(t.totalPlayerMass, 0);
+                assert.equal(t['totalPlayerMass'], 0);
             }, {}, true],
         ['setGUIEvents, repeatSendingSpecialSkins', (s) => {
                 run(s, testHelpers.needBlock(js('LMexpress/engine/core/ui/gui-context-chat.js'), 'function setGUIEvents() {', 'gui-context-chat.js') + '\nsetGUIEvents();');
@@ -5999,12 +5999,12 @@ function verifyBlockedStorage() {
                     run(s, js('LMexpress/modules/' + f));
                 /* LM.admin.adminStuff: admin.js sets window.adminstuff only when no function is there, and the
                  * scope's stand-in for a missing global is one (s.adminstuff ran the stand-in, not adminstuff) */
-                (s.LM.admin.adminStuff)();
-                (s.LM.boot.initializeLM)('3.7');
+                (s['LM'].admin.adminStuff)();
+                (s['LM'].boot.initializeLM)('3.7');
             }, {}, false],
         ['voice chat (run without utils/_namespace.js)', (s) => {
                 run(s, js('LMexpress/modules/voice/voice-chat.js'));
-                (s.LM.voice.init)();
+                (s['LM'].voice.init)();
             }, { document: new Proxy({}, { get: (_t, k) => k === 'getElementById' ? (id) => (id === 'voice-prefix' ? null : any) : any }) }, true]
     ];
     let runs = 0;
@@ -6040,8 +6040,8 @@ function verifyBlockedStorage() {
         ['the startLM handlers (admin.js, dom-setup.js, event-bindings.js)', (s) => {
                 for (const f of ['admin/admin.js', 'boot/dom-setup.js', 'boot/event-bindings.js', 'boot/init.js'])
                     run(s, js('LMexpress/modules/' + f));
-                (s.LM.admin.adminStuff)();
-                (s.LM.boot.initializeLM)('3.7');
+                (s['LM'].admin.adminStuff)();
+                (s['LM'].boot.initializeLM)('3.7');
                 return 0;
             }],
         ['the Bots panel handlers (gui-context-chat.js setGUIEvents)', (s) => {
@@ -6050,7 +6050,7 @@ function verifyBlockedStorage() {
             }],
         ['the Discord webhook fields (chat-emphasis.js)', (s) => {
                 run(s, js('LMexpress/modules/chat/chat-emphasis.js'));
-                const set = s.LM.chat.setDiscordWebhook;
+                const set = s['LM'].chat.setDiscordWebhook;
                 set(1);
                 set(2);
                 return 2;
@@ -6113,7 +6113,7 @@ async function verifyServiceWorkerRetirement() {
             },
             caches: { delete: (name) => { deleted.push(name); return Promise.resolve(true); } }
         };
-        ctx.window = ctx;
+        ctx['window'] = ctx;
         vm.runInNewContext(retireCode, ctx);
         for (const fn of loadListeners)
             fn();
