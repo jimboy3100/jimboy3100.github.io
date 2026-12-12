@@ -4278,8 +4278,10 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     const tip = vm.runInContext('_lmBdgTip', hb)(byId('life1'));
     const progOk = next['games'].id === 'games6' && next['mass'].id === 'mass5' && next['life'].id === 'life4' && !next['eat'] && !next['level'] && !next['top'] &&
         pGames.includes('67,996 / 100,000') && pGames.includes('aria-valuenow="67"') && pGames.includes('width:67%') &&
+        /* #205 review 7657330812: the progressbar is named after its badge */
+        pGames.includes('role="progressbar" aria-label="' + vm.runInContext('_lmBdgName', hb)(next['games']) + '"') &&
         pLife.includes('1 h 20 min / 2 h') && pLife.includes('aria-valuenow="66"') && prog(byId('games6'), 99999.9).includes('aria-valuenow="99"') && tip === 'Survivor I: Stay alive 10 min in one life';
-    check('#205 badges: the next tier per family, its progress (grouped, time units, below 100 % until earned), unknown numbers show none', progOk);
+    check('#205 badges: the next tier per family, its progress (grouped, time units, below 100 % until earned, the bar named after its badge), unknown numbers show none', progOk);
     if (!progOk)
         console.log('  ' + JSON.stringify({ next: Object.keys(next).map((k) => next[k].id), pGames, pLife, tip }));
     /* review 7644340530 R1: the first update after the upgrade lacks some numbers (mass, consumed, longest life); when

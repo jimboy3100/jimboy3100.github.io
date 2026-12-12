@@ -857,12 +857,13 @@ function _lmBdgNext(m, earned) {
     });
     return next;
 }
-/* "67,996 / 100,000" and a bar of the share reached (below 100 % until it is earned) */
+/* "67,996 / 100,000" and a bar of the share reached (below 100 % until it is earned); the bar is named after its
+ * badge (#205 review 7657330812: a progressbar needs an accessible name, its value text alone is not one) */
 function _lmBdgProgress(d, cur) {
     var pct = Math.max(0, Math.min(99, Math.floor(cur / d.n * 100))) || 0;
     var text = _lmBdgVal(d, cur) + ' / ' + _lmBdgVal(d, d.n);
     return '<span class="lm-badge-progress" style="display:block;margin-top:3px;">' +
-        '<span role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '" aria-valuetext="' + _lmG1e(text) + '" style="display:block;height:4px;border-radius:2px;background:rgba(255,255,255,0.15);overflow:hidden;">' +
+        '<span role="progressbar" aria-label="' + _lmG1e(_lmBdgName(d)) + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '" aria-valuetext="' + _lmG1e(text) + '" style="display:block;height:4px;border-radius:2px;background:rgba(255,255,255,0.15);overflow:hidden;">' +
         '<span style="display:block;height:100%;width:' + pct + '%;background:var(--lm-mc,#01d9cc);"></span></span>' +
         '<span style="font-size:10px;opacity:0.85;">' + _lmG1e(text) + '</span></span>';
 }
