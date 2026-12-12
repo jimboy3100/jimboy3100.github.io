@@ -6572,7 +6572,53 @@ function accessoryChecks(check: (name: string, ok: boolean, info?: string) => vo
         for (let i = 0; i < 30; i++) { c.x += i < 10 ? 15 : i < 20 ? 30 : 0; out.push(frame(60, c, [HAT])[0]!); }
         return out;
     };
+    /* #208 review 7657320121 ACC-R07: reverse playback (each step back a rebuild: a new epoch) draws the rest pose;
+     * a new direction or rate without a new epoch holds the swing for one frame and goes on settling (no kick); the same
+     * time again changes nothing; a new epoch between two draws of one frame draws the second at rest; a pause
+     * with no frame drawn starts at rest (a stall, documented); leaving the replay starts at rest */
+    const r07: Record<string, number | boolean> = {};
+    sb['_lmReplayPaused'] = false; rpP.playing = true; rpP.speed = 1; rpP.dir = 1;
+    /* (a start from standing: the accessory swings) */
+    const swingUp = (): void => { rpPace = 0; rpRun(30); rpPace = 20; rpRun(6); };
+    swingUp();
+    const backs: number[] = [];
+    rpP.dir = -1;
+    for (let i = 0; i < 12; i++) { rpCore.epoch++; rpCell.x -= 20; backs.push(frame(60, rpCell, [HAT])[0]!); }
+    r07['reverseAtRest'] = backs.every((v) => v === 0);
+    rpP.dir = 1; rpCore.epoch++;
+    swingUp();
+    const beforeTurn = rpCell._lmAcc!.s0.a;
+    rpP.dir = -1;
+    const atTurn = frame(60, rpCell, [HAT])[0]!;
+    rpCell.x -= 20;
+    const afterTurn = frame(60, rpCell, [HAT])[0]!;
+    r07['directionHolds'] = beforeTurn !== 0 && atTurn === beforeTurn && Math.sign(afterTurn) === Math.sign(atTurn) && Math.abs(afterTurn) <= Math.abs(atTurn);
+    rpP.dir = 1; swingUp();
+    const beforeRate = rpCell._lmAcc!.s0.a;
+    rpP.speed = 2;
+    r07['rateHolds'] = beforeRate !== 0 && frame(60, rpCell, [HAT])[0] === beforeRate;
+    rpP.speed = 1; swingUp();
+    const held0 = rpCell._lmAcc!.s0.a;
+    dr._jellyFrameId++;
+    const sameTime = S.lmAccessoryAngle(rpCell, HAT, ctx);
+    r07['repeatedTime'] = held0 !== 0 && sameTime === held0;
+    swingUp();
+    const inFrame = S.lmAccessoryAngle(rpCell, HAT, ctx);
+    rpCore.epoch++;
+    const inFrameNewEpoch = S.lmAccessoryAngle(rpCell, HAT, ctx);
+    r07['epochWithinFrame'] = inFrame !== 0 && inFrameNewEpoch === 0;
+    rpRun(10);
+    sb['_lmReplayPaused'] = true; rpP.playing = false;
+    rpRun(3);
+    dr._jellyFrameId += 300; LM._lmMoveT += 5000;
+    r07['pauseNoFramesRest'] = frame(60, rpCell, [HAT])[0] === 0;
+    sb['_lmReplayPaused'] = false; rpP.playing = true;
+    swingUp();
+    r07['swingBeforeExit'] = rpCell._lmAcc!.s0.a !== 0;
     rpP.driving = false;
+    r07['exitAtRest'] = frame(60, rpCell, [HAT])[0] === 0;
+    check('#208 review ACC-R07: reverse playback (a rebuild per step back) draws the rest pose; a new direction or rate holds the swing one frame; the same time again changes nothing; a new epoch within a frame, a pause with no frame drawn and leaving the replay start at rest',
+        Object.values(r07).every((v) => v === true), JSON.stringify(Object.assign({ backs: backs.slice(0, 4), beforeTurn, atTurn, afterTurn, beforeRate, held0, sameTime, inFrame, inFrameNewEpoch }, r07)));
     const noStudio = plain(undefined), notDriven = plain({ isDriving: (): boolean => false, core: rpCore });
     r01['notInReplaySame'] = noStudio.some((v) => v !== 0) && JSON.stringify(noStudio) === JSON.stringify(notDriven);
     delete sb['LMReplayStudio'];

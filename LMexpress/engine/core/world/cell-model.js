@@ -94,22 +94,27 @@ function lmAccessoryFrame(cell) {
         };
     }
     var LM = window.legendmod, r = LM ? +LM.vnr || 0 : 0;
-    /* #208 review 7650843101 ACC-R02: this frame's state is reused only for the same life and the same world
-     * orientation (a change between two draws of one frame starts at rest below, as one between frames) */
-    if (st.f === f && st.id === cell.id && st.r === r)
-        return st;
-    var now = LM && typeof LM._lmMoveT === 'number' ? LM._lmMoveT : Date.now();
-    var x = cell.x, y = cell.y, dt = (now - st.t) / 1000, dvx = 0, dvy = 0;
     /* #208 review ACC-R01: while Replay Studio plays the main client's replay, the springs run on the
      * replay's time, not the wall clock's: its seek / session generation (a seek, a step back, a restart)
      * starts them at rest, a pause (or a seek being rebuilt) holds the swing where it is, a new speed or
      * direction measures the velocity again from the place (no kick from the jump in pace) and the time
-     * between frames counts at the playback speed. Outside a replay: generation -1, rate 1, as before */
+     * between frames counts at the playback speed. Outside a replay: generation -1, rate 1, as before.
+     * Reverse playback rebuilds the world from an earlier point at each step back (replaystudio.js
+     * seekTo(back, true, true): a new generation), so it draws the rest pose, not a swing played backwards.
+     * A pause holds the swing only while frames are drawn: a pause with no frame drawn (a hidden tab) starts at
+     * rest, as any frame not drawn does */
     var g = -1, rk = 1, rs = window.LMReplayStudio, rc = rs ? rs.core : undefined;
     if (rs && rc && rc.P.driving && typeof rs.isDriving === 'function' && rs.isDriving()) {
         g = rc.epoch;
         rk = window._lmReplayPaused || !rc.P.playing ? 0 : rc.P.speed * rc.P.dir;
     }
+    /* #208 review 7650843101 ACC-R02: this frame's state is reused only for the same life, the same world
+     * orientation and (ACC-R07) the same replay generation (a change between two draws of one frame starts at
+     * rest below, as one between frames); a new pace within the frame counts from the next frame */
+    if (st.f === f && st.id === cell.id && st.r === r && st.g === g)
+        return st;
+    var now = LM && typeof LM._lmMoveT === 'number' ? LM._lmMoveT : Date.now();
+    var x = cell.x, y = cell.y, dt = (now - st.t) / 1000, dvx = 0, dvy = 0;
     if (st.n && st.id === cell.id && st.r === r && st.g === g && st.k === rk && st.f === f - 1 && dt === 0) {
         /* (the same time again: nothing moved) */
         st.f = f;
