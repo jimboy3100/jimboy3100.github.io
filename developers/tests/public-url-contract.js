@@ -4211,6 +4211,20 @@ checkAsync('#132 batch 3a: i18n, Theme Bridge, Knowledge Assistant & Nicknames (
     const apkRes = resources.resources.find(r => r.name === 'Android APK')?.url;
     const apkCompat = compat.platforms?.find(e => e.name === 'Android')?.downloadUrl;
     assert.equal(apkRes, apkCompat, 'WEB-115: resources.json APK URL aligned with verified compatibility.json APK URL');
+    /* #207 review 7657314742: the adapter note claims no live interoperability nobody checked, and the audit matrix
+     * records each named removal of 2026-12-12 with its commit and the residual risk of its window-reachable names */
+    {
+        const compatText = readRepo('knowledge/compatibility.json');
+        assert(!/connect and play/.test(compatText) && compatText.includes('Client-side protocol adapters are implemented; current live interoperability is not independently verified for every provider.'), '#207: compatibility.json says live provider interoperability is not independently verified');
+        const audit = JSON.parse(readRepo('developers/audit/manifest.json')).featureAudits['issue-207'];
+        const named = [['setKeys', 'a451ac589c'], ['deleteHotkey', 'a451ac589c'], ['emphasischat', 'a451ac589c'], ['claimFreeCoins', 'ce29e37aca'], ['_lmMapEventElapsed', 'd1cf55d00b'], ['safeAreaRing', 'd1cf55d00b']];
+        for (const [id, commit] of named) {
+            assert(!!audit && audit.rows.some((r) => r.ref.includes(id) && r.decision.includes(commit)), '#207: the audit matrix records the removal of ' + id + ' (' + commit + ')');
+        }
+        for (const g of ['window.emphasischat', 'LM.chat.emphasisChat', 'window.claimFreeCoins', 'LM.shop.claimFreeCoins', 'LM.safeAreaRing']) {
+            assert(!!audit && audit.verification.residualRisk.includes(g), '#207: the residual risk names ' + g);
+        }
+    }
     const kaJs = readRepo('lib/lm-knowledge-assistant.js');
     assert.match(kaJs, /AbortController/, 'WEB-034: AbortController fallback present when AbortSignal.timeout missing');
     assert.match(kaJs, /isValidJsonDoc/, 'WEB-110: validates JSON resources before resourceCache.set');

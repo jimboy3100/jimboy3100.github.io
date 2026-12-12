@@ -4011,7 +4011,7 @@ unnamedLeaderboard();
             window: { hotkeys, canvasElem: { addEventListener() { } } },
             legendmod: { play: true, gameMode, integrity, cursorX: 10, cursorY: 20 },
             $: () => ({ length: 0 }),
-            menuLeftItems: [], lmCtxFresh() { }, menuLeft: { isOpen: () => false, hide() { }, show() { shown++; } },
+            menuLeftItems: [], lmCtxFresh() { }, lmCtxPlace() { }, menuLeft: { isOpen: () => false, hide() { }, show() { shown++; } },
             setTimeout: (f: () => void) => { f(); return 0; },
             hideContextMenu() { },
             lmSessionType: () => session
@@ -4064,7 +4064,7 @@ unnamedLeaderboard();
     const agarModes = [':ffa', ':experimental', ':teams', ':party', ':battleroyale'].map((m) => opened('live', {}, m, true));
     const spectating = (() => { let shown = 0; const ctx = vm.createContext({
         window: { hotkeys: {}, canvasElem: { addEventListener() { } } }, legendmod: { play: false, gameMode: ':ffa', integrity: true, cursorX: 10, cursorY: 20 },
-        $: () => ({ length: 0 }), menuLeftItems: [], lmCtxFresh() { }, menuLeft: { isOpen: () => false, hide() { }, show() { shown++; } }, setTimeout: (f: () => void) => { f(); return 0; },
+        $: () => ({ length: 0 }), menuLeftItems: [], lmCtxFresh() { }, lmCtxPlace() { }, menuLeft: { isOpen: () => false, hide() { }, show() { shown++; } }, setTimeout: (f: () => void) => { f(); return 0; },
         hideContextMenu() { }, lmSessionType: () => 'live' });
         vm.runInContext(openMenuSyms + '\nopenContextMenu({ preventDefault() { }, pageX: 1, pageY: 2 });', ctx); return shown; })();
     check('Rotate Map: the team command menu opens in every agar.io mode (FFA, Experimental, Teams, Party, Battle Royale), still not while only spectating',
@@ -4091,7 +4091,7 @@ unnamedLeaderboard();
             legendmod: gcLm,
             application: appGc,
             $: () => ({ length: 0 }),
-            menuLeftItems: [], lmCtxFresh() { }, menuLeft: { isOpen: () => false, hide() { }, show() { shownLate++; } },
+            menuLeftItems: [], lmCtxFresh() { }, lmCtxPlace() { }, menuLeft: { isOpen: () => false, hide() { }, show() { shownLate++; } },
             setTimeout: (f: () => void) => { const id = ++nextTid; timersCtx.set(id, f); return id; },
             clearTimeout: (id: number) => { timersCtx.delete(id); },
             hideContextMenu() { hiddenCount++; },

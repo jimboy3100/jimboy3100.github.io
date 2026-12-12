@@ -4165,6 +4165,67 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     const g0 = games()[0];
     check('match history: a new request keeps the last reply\'s games', sent && !!g0 && g0.topPosition === 1 && g0.playersEaten === 6);
 }
+/* #205 review 7657330812 P2: account A asks, the account switches, B logs in, A's late answer. The request and its
+ * answer travel on one ordered socket, the server (LegendWorld client.c, type 1080) answers in order with the account
+ * it holds then, and B may ask only once the server confirmed B's login (type 11 sets _lwAuth 'logged_in', its one
+ * writer), which it sends after A's answer. So A's answer reaches the client before B can ask, finds no request (the
+ * logout cleared it) and is dropped: B's badges never get A's games. A fake ordered socket and server, the real
+ * request / reply / availability functions */
+{
+    type Msg = { type: number, uid?: string, games?: unknown[] };
+    const toServer: Msg[] = [], toClient: Msg[] = [];
+    const games: Record<string, unknown[]> = { A: [{ topPosition: 1, playersEaten: 25 }], B: [{ topPosition: 3, playersEaten: 2 }] };
+    let serverUid: string | null = 'A';
+    const serve = () => {
+        while (toServer.length) {
+            const q = toServer.shift() as Msg;
+            if (q.type === 1080 && serverUid) toClient.push({ type: 1081, games: games[serverUid] || [] });
+            else if (q.type === 207) serverUid = null;
+            else if (q.type === 102) { serverUid = q.uid || null; toClient.push({ type: 11 }); }
+        }
+    };
+    const hb: Record<string, unknown> = {
+        console: { log() { }, warn() { }, error() { } }, Date, Math, JSON, Number, String, Array, Object, isFinite,
+        setTimeout: () => 0, clearTimeout() { }, addEventListener() { },
+        location: { hostname: 'x' }, document: { getElementById: () => null },
+        legendmod: { isLegendWorld: true, isSocketOpen: () => true }, _lwAuth: { state: 'logged_in' },
+        application: { sendProto: (type: number) => { toServer.push({ type }); return true; } }
+    };
+    hb['window'] = hb;
+    vm.createContext(hb);
+    vm.runInContext(_lmReadSource('LMexpress/engine/core/stats/history-badges.js'), hb);
+    const request = hb['_lmMatchHistoryServerRequest'] as () => boolean;
+    const reply = hb['_lmMatchHistoryServerReply'] as (m: unknown) => void;
+    const hist = (): { topPosition: number, playersEaten: number }[] => { const h = hb['_lmServerMatchHistory'] as { games?: { topPosition: number, playersEaten: number }[] } | null | undefined; return h && h.games ? h.games : []; };
+    const deliver = () => { while (toClient.length) { const a = toClient.shift() as Msg; if (a.type === 1081) reply({ games: a.games }); else if (a.type === 11) (hb['_lwAuth'] as { state: string }).state = 'logged_in'; } };
+    const askedA = request();
+    /* logout (agar-auth.js: opcode 207, then _lwResetAuthState, then _clearAccountDomainRuntime clears the history),
+     * B's login sent, the login not confirmed yet */
+    toServer.push({ type: 207 }); hb['_lwAuth'] = { state: 'idle' }; hb['_lmServerMatchHistory'] = null;
+    toServer.push({ type: 102, uid: 'B' }); (hb['_lwAuth'] as { state: string }).state = 'waiting_server';
+    const bEarly = request();
+    serve();
+    const order = toClient.map((x) => x.type).join();
+    deliver();
+    const afterA = hb['_lmServerMatchHistory'] === null && hist().length === 0;
+    const askedB = request(); serve(); deliver();
+    const mB = hist();
+    const bOwn = askedB && mB.length === 1 && !!mB[0] && mB[0].topPosition === 3 && mB[0].playersEaten === 2; /* B's own game only (A: a win, 25 eaten) */
+    /* the source rules this rests on: one writer of 'logged_in' (the type 11 login reply), the logout sends 207 before
+     * it resets the login state, and the request needs that state */
+    const tsFiles: string[] = [];
+    const walk = (d: string) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory()) walk(f); else if (f.endsWith('.ts')) tsFiles.push(f); } };
+    walk(path.join(__dirname, '..', '..', 'LMexpress'));
+    const writers = tsFiles.filter((f) => /_lwAuth\.state\s*=\s*['"]logged_in['"]/.test(fs.readFileSync(f, 'utf8'))).map((f) => path.basename(f));
+    const protoSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'world', 'proto-account.ts'), 'utf8');
+    const oneWriter = writers.join() === 'proto-account.ts' && /_lmProtoLogin\(u\)[\s\S]{0,900}_lwAuth\.state = 'logged_in'/.test(protoSrc);
+    const authSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'agar-config', 'agar-auth.ts'), 'utf8');
+    const logoutOrder = /setUint8\(0, 207\)[\s\S]{0,200}sendMessage\(logoutView\);\s*\}\s*window\._lwResetAuthState\(\);/.test(authSrc);
+    const gate = /function _lmMhServerAvailable\(\)[\s\S]{0,200}_lwAuth\.state === 'logged_in'/.test(_lmReadSource('LMexpress/engine/core/stats/history-badges.js'));
+    check('#205 review P2 match history across an account switch: A asks, logs out, B logs in; B cannot ask before the server confirms its login (type 11, after A\'s answer on the ordered socket), A\'s answer finds no request and is dropped, B gets only its own games; one writer of logged_in, 207 sent before the reset',
+        askedA && !bEarly && order === '1081,11' && afterA && bOwn && oneWriter && logoutOrder && gate);
+    if (!(askedA && !bEarly && order === '1081,11' && afterA && bOwn && oneWriter && logoutOrder && gate)) console.log('  ' + JSON.stringify({ askedA, bEarly, order, afterA, bOwn, mB, writers, oneWriter, logoutOrder, gate }));
+}
 /* #223 B6 (owner decision D14): the legacy badges (stats/history-badges.js) are read only. Their ids, needs and
  * tiers stay (#205); the stats of a login or game over no longer evaluate, write or toast anything; lmBadges keeps
  * every account's record byte for byte (never converted into Daily Challenge awards); the Legacy badges tab of the

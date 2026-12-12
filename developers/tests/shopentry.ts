@@ -5661,7 +5661,7 @@ async function runRest(): Promise<void> {
          * opener; the focus goes into the window when it is inserted */
         const keepClose = sctx['_lmShopClose'];
         delete sctx['_lmShopClose'];
-        const shopOpener = { isConnected: true, focus: (): void => { sdoc.activeElement = shopOpener; } };
+        const shopOpener = { isConnected: true, getClientRects: (): unknown[] => [1], focus: (): void => { sdoc.activeElement = shopOpener; } };
         const f02 = { closeButton: true, focusIn: true, focusBack: true, replaced: false, noLeft: false };
         for (let i = 0; i < 5; i++) {
             sdoc.activeElement = shopOpener;
@@ -5708,6 +5708,174 @@ async function runRest(): Promise<void> {
             Object.values(f03).every(Boolean), f03);
         check('#209 review 7650841371 SHOP-F02/F03: before shopscript.js loaded, a close or a newer open removes the window\'s Esc listener at once (5 opens and closes, no key) and gives the focus back; the focus is in the window from its insertion',
             Object.values(f02).every(Boolean), f02);
+
+        /* #209 review 7657326433 SHOP-F07/F08 in one page with the real window stack (winstack.js escFor, the Esc and
+         * Tab arbiter) and the real shared Tab trap (modal-chrome.js trapFocus): an older Esc window, opened first,
+         * with its own Esc listener and Tab trap; then the Shop while shopscript.js is still loading. Esc closes the
+         * Shop only (not the older window under it), Tab / Shift+Tab cycle in the Shop and the older trap does not
+         * act, the focus goes back to the opener. The same with a rejected and a replaced load. A load that fails
+         * while another dialog is in front leaves that dialog's focus alone; a removed or hidden opener gets none */
+        {
+            type FN = {
+                id: string; nodeType: number; parentElement: unknown; isConnected: boolean; display: string; z: number; tabIndex: number;
+                _lmEsc?: boolean; kids: FN[]; ls: Record<string, Array<(e: unknown) => void>>; classes: string[]; rects: boolean;
+                style: { props: Record<string, [string, string]>; getPropertyValue(k: string): string; getPropertyPriority(k: string): string; setProperty(k: string, v: string, p?: string): void; removeProperty(k: string): void };
+                classList: { contains(c: string): boolean }; children: FN[]; previousElementSibling: null;
+                querySelector(q: string): FN | null; querySelectorAll(q: string): FN[]; getClientRects(): unknown[]; contains(o: unknown): boolean;
+                focus(o?: unknown): void; addEventListener(t: string, f: (e: unknown) => void): void; dispatchEvent(ev: { type: string }): boolean;
+            };
+            const body2: { children: FN[] } = { children: [] };
+            type L2 = { t: string; fn: (e: unknown) => void; cap: boolean };
+            const winLs: L2[] = [], docLs: L2[] = [];
+            const doc2: Record<string, unknown> = {
+                body: body2, documentElement: {}, activeElement: null, currentScript: null,
+                addEventListener: (t: string, fn: (e: unknown) => void, cap?: boolean) => { docLs.push({ t, fn, cap: !!cap }); },
+                removeEventListener: (t: string, fn: (e: unknown) => void, cap?: boolean) => { const i = docLs.findIndex((l) => l.t === t && l.fn === fn && l.cap === !!cap); if (i >= 0) docLs.splice(i, 1); },
+                getElementById: (id: string) => body2.children.find((c) => c.id === id && c.isConnected) || null
+            };
+            let focusCalls: string[] = [];
+            const mkN = (id: string, z: number, classes: string[], kids: FN[] = []): FN => {
+                const props: Record<string, [string, string]> = {};
+                const e: FN = {
+                    id, nodeType: 1, parentElement: null, isConnected: true, display: 'block', z, tabIndex: classes.includes('stop') ? 0 : -1, kids, ls: {}, classes, rects: true,
+                    style: { props, getPropertyValue: (k) => (props[k] ? props[k][0] : ''), getPropertyPriority: (k) => (props[k] ? props[k][1] : ''),
+                        setProperty: (k, v, p) => { props[k] = [v, p || '']; }, removeProperty: (k) => { delete props[k]; } },
+                    classList: { contains: (c: string) => e.classes.includes(c) },
+                    children: kids, previousElementSibling: null,
+                    querySelector: (q: string) => { const all = deep(e); const m = q.charAt(0) === '#' ? all.find((n) => n.id === q.slice(1)) : all.find((n) => n.classes.includes(q.slice(1))); return m || null; },
+                    querySelectorAll: () => deep(e).filter((n) => n.classes.includes('stop')),
+                    getClientRects: () => (e.rects && e.display !== 'none' ? [1] : []),
+                    contains: (o: unknown) => o === e || deep(e).includes(o as FN),
+                    focus: () => { focusCalls.push(e.id); doc2['activeElement'] = e; },
+                    addEventListener: (t, f) => { (e.ls[t] = e.ls[t] || []).push(f); },
+                    dispatchEvent: (ev) => { (e.ls[ev.type] || []).slice().forEach((f) => f(ev)); return true; }
+                };
+                kids.forEach((k) => { k.parentElement = e; });
+                return e;
+            };
+            const deep = (n: FN): FN[] => n.kids.reduce((a: FN[], k) => a.concat([k], deep(k)), []);
+            let mo2: ((list: unknown[]) => void) | null = null;
+            const addRoot = (n: FN) => { n.parentElement = body2; n.isConnected = true; body2.children.push(n); if (mo2) mo2([{ type: 'childList', addedNodes: [n], removedNodes: [] }]); };
+            const dropRoot = (n: FN) => { const i = body2.children.indexOf(n); if (i >= 0) body2.children.splice(i, 1); n.isConnected = false; deep(n).forEach((k) => { k.isConnected = false; }); if (mo2) mo2([{ type: 'childList', addedNodes: [], removedNodes: [n] }]); };
+            let shopN: FN | null = null;
+            const shopCloses: Array<(e: unknown) => void> = [];
+            const pend2: Array<{ res: () => void; rej: (e: unknown) => void }> = [];
+            const toasts2: string[] = [];
+            const sjq2 = (sel: unknown): Record<string, unknown> => {
+                const o: Record<string, unknown> = {
+                    val: () => '', css: () => o, children: () => o, length: 0, after: () => o,
+                    append: () => {
+                        if (sel === 'body') {
+                            const close = mkN('CloseLMShop', 0, ['stop']), tile = mkN('tile', 0, ['stop']);
+                            const content = mkN('content', 1051, ['modal-content', 'lm-modal-container'], [close, tile]);
+                            shopN = mkN('LMShop', 1050, ['modal'], [content]);
+                            addRoot(shopN);
+                        }
+                        return o;
+                    },
+                    remove: () => { if (sel && typeof sel === 'object') dropRoot(sel as FN); return o; },
+                    on: (_t: string, fn: (e: unknown) => void) => { if (sel === '#CloseLMShop') shopCloses.push(fn); return o; }
+                };
+                return o;
+            };
+            const p2: Record<string, unknown> = {
+                console, Object, Array, String, JSON, Promise, encodeURIComponent, parseInt, isNaN, Math,
+                $: sjq2, jQuery: sjq2, animatedskins: {}, tempAnimatedCoolArray: [],
+                _lmShopInit: () => { }, _lmLoader: { load: () => new Promise<void>((res, rej) => { pend2.push({ res, rej }); }) },
+                document: doc2, Event: function (this: { type: string }, t: string) { this.type = t; },
+                addEventListener: (t: string, fn: (e: unknown) => void, cap?: boolean) => { winLs.push({ t, fn, cap: !!cap }); },
+                removeEventListener: (t: string, fn: (e: unknown) => void, cap?: boolean) => { const i = winLs.findIndex((l) => l.t === t && l.fn === fn && l.cap === !!cap); if (i >= 0) winLs.splice(i, 1); },
+                getComputedStyle: (n: FN) => ({ zIndex: n.style.props['z-index'] ? n.style.props['z-index'][0] : String(n.z), position: 'fixed', display: n.display, visibility: 'visible', pointerEvents: 'auto' }),
+                MutationObserver: function (this: { observe(): void }, cb: (list: unknown[]) => void) { mo2 = cb; this.observe = () => { }; },
+                toastr: { error: (m: string) => { toasts2.push(m); } }, lmT: (k: string) => k, OgVer: '9.9', innerWidth: 1200, innerHeight: 800
+            };
+            p2['window'] = p2;
+            vm.createContext(p2);
+            /* the older window, in the page before the stack loads (tracked first) */
+            const lowerBtn = mkN('lowerBtn', 0, ['stop']), lowerBtn2 = mkN('lowerBtn2', 0, ['stop']);
+            const lower = mkN('lower', 1060, ['lm-modal-container'], [lowerBtn, lowerBtn2]);
+            lower._lmEsc = true;
+            addRoot(lower);
+            vm.runInContext(rd('LMexpress/modules/winstack.js'), p2, { filename: 'winstack.js' });
+            const mcAst = sourceAst.symbols(rd('LMexpress/modules/theme/modal-chrome.js'), 'modal-chrome.js');
+            vm.runInContext('var ' + mcAst.symbol('TAB_STOPS').replace(/^var\s+/, '') + ';\n' + mcAst.symbol('trapFocus') + '\nwindow.LM = { ui: { trapFocus: trapFocus, shield: function () { } } };', p2, { filename: 'modal-chrome.js#trapFocus' });
+            const ws2 = p2['LMWinStack'] as { escFor(el: unknown, e?: unknown): boolean };
+            let lowerEscs = 0;
+            p2['addEventListener'] && (p2['addEventListener'] as (t: string, f: (e: unknown) => void, c: boolean) => void)('keydown', (e: unknown) => {
+                const k = e as { key?: string };
+                if (k.key === 'Escape' && lower.isConnected && ws2.escFor(lower, e)) lowerEscs++;
+            }, true);
+            const untrapLower = (p2['LM'] as { ui: { trapFocus(b: unknown, w: unknown): () => void } }).ui.trapFocus(lower, lower);
+            /* a key press: window capture listeners, then document capture ones unless stopped (all on one target run) */
+            const press = (key: string, shift?: boolean): void => {
+                let stopped = false;
+                const ev = { key, keyCode: key === 'Escape' ? 27 : key === 'Tab' ? 9 : 0, shiftKey: !!shift, preventDefault() { }, stopPropagation() { stopped = true; } };
+                winLs.filter((l) => l.t === 'keydown' && l.cap).slice().forEach((l) => l.fn(ev));
+                if (stopped) return;
+                docLs.filter((l) => l.t === 'keydown' && l.cap).slice().forEach((l) => l.fn(ev));
+            };
+            const shopEsc = (): number => winLs.filter((l) => l.t === 'keydown').length;
+            const baseEsc = shopEsc();
+            const open = (): FN | null => { vm.runInContext(shopJs, p2, { filename: 'shop.js' }); return shopN; };
+            const f07: Record<string, boolean> = {};
+            lowerBtn.focus();
+            const s1 = open();
+            f07['flagAtInsert'] = !!s1 && s1._lmEsc === true && pend2.length === 1;
+            f07['focusIn'] = doc2['activeElement'] === (s1 && s1.querySelector('#CloseLMShop'));
+            f07['shopInFront'] = !!s1 && ws2.escFor(s1) === true && ws2.escFor(lower) === false;
+            focusCalls = [];
+            const tileN = s1 && s1.querySelector('#tile');
+            if (tileN) doc2['activeElement'] = tileN;
+            press('Tab');
+            f07['tabWraps'] = doc2['activeElement'] === (s1 && s1.querySelector('#CloseLMShop')) && !focusCalls.includes('lowerBtn');
+            press('Tab', true);
+            f07['shiftTabWraps'] = doc2['activeElement'] === tileN && !focusCalls.includes('lowerBtn2');
+            press('Escape');
+            f07['escShopOnly'] = lowerEscs === 0 && !!s1 && !s1.isConnected && lower.isConnected && shopEsc() === baseEsc;
+            f07['focusBack'] = doc2['activeElement'] === lowerBtn;
+            /* a rejected load: the Shop goes, the older window stays and gets its focus back */
+            const s2 = open();
+            pend2[pend2.length - 1]?.rej(new Error('offline'));
+            await Promise.resolve(); await Promise.resolve();
+            f07['rejected'] = !!s2 && !s2.isConnected && lower.isConnected && lowerEscs === 0 && toasts2.length === 1 && doc2['activeElement'] === lowerBtn && shopEsc() === baseEsc;
+            /* a replaced load: Esc closes the newer Shop only */
+            const s3 = open(), s4 = open();
+            press('Escape');
+            f07['replaced'] = !!s3 && !s3.isConnected && !!s4 && !s4.isConnected && lower.isConnected && lowerEscs === 0 && shopEsc() === baseEsc;
+            /* a load that succeeds (shopscript.js's init would set the flag again): Esc still the Shop's */
+            const s5 = open();
+            pend2[pend2.length - 1]?.res();
+            await Promise.resolve(); await Promise.resolve();
+            press('Escape');
+            f07['loaded'] = !!s5 && !s5.isConnected && lower.isConnected && lowerEscs === 0;
+            /* the older window's own Esc after the Shop went: its own again */
+            press('Escape');
+            f07['lowerAfter'] = lowerEscs === 1;
+            /* F08: a dialog opened over the pending Shop has the focus when the Shop's load fails: it keeps it */
+            const s6 = open();
+            const upBtn = mkN('upBtn', 0, ['stop']), upper = mkN('upper', 1070, ['lm-modal-container'], [upBtn]);
+            upper._lmEsc = true; addRoot(upper); upBtn.focus();
+            focusCalls = [];
+            pend2[pend2.length - 1]?.rej(new Error('offline'));
+            await Promise.resolve(); await Promise.resolve();
+            const f08: Record<string, boolean> = { underAnother: !!s6 && !s6.isConnected && doc2['activeElement'] === upBtn && focusCalls.length === 0 };
+            dropRoot(upper);
+            /* a removed opener and a hidden opener get no focus */
+            const gone = mkN('gone', 0, ['stop']); gone.focus();
+            const s7 = open(); gone.isConnected = false; focusCalls = [];
+            if (shopCloses.length) shopCloses[shopCloses.length - 1]!({ preventDefault() { } });
+            f08['removedOpener'] = !!s7 && !s7.isConnected && !focusCalls.includes('gone');
+            lowerBtn.rects = false; lowerBtn.focus();
+            const s8 = open(); focusCalls = [];
+            if (shopCloses.length) shopCloses[shopCloses.length - 1]!({ preventDefault() { } });
+            f08['hiddenOpener'] = !!s8 && !s8.isConnected && !focusCalls.includes('lowerBtn');
+            lowerBtn.rects = true;
+            untrapLower();
+            check('#209 review 7657326433 SHOP-F07: with an older Esc window open (its Esc listener and Tab trap first), the Shop opened while shopscript.js loads owns Esc and Tab from its insertion (the real winstack.js escFor and modal-chrome.js trapFocus): Esc closes the Shop only, Tab / Shift+Tab cycle in it, the focus goes back to the opener; the same after a rejected, a replaced and a successful load',
+                Object.values(f07).every(Boolean), f07);
+            check('#209 review 7657326433 SHOP-F08: a Shop load that fails under another dialog leaves that dialog\'s focus alone; a removed or hidden opener gets no focus',
+                Object.values(f08).every(Boolean), f08);
+        }
 
         /* SHOP-F06: the definitions of the free animated effects (animated-skins.js) are a blocking script of
          * play.html, run before any Shop can open: the category is complete when it is built */

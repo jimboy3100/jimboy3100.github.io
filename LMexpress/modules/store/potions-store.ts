@@ -30,6 +30,12 @@
         potion_mythical:  { accent: '#ffb300', bg: 'rgba(255,179,0,0.12)',  border: '#ffb300', gradient: 'linear-gradient(180deg,#ffca28,#ff8f00)' }
     };
 
+    /* #200 review 7657309104 (UI200-R01/R02): a theme colour as the live variable app-theme-apply.js sets on the page
+     * (--lm-tc, --lm-tc2, --lm-pc, --lm-pc2, --lm-mc), the snapshot only its fallback: the windows' backing (--lm-w-bg,
+     * --lm-w-head, --lm-w-field) follows a theme change while a window is open, so its text and boxes do too */
+    /** @param {string} k the variable's name after --lm- @param {string} v the snapshot @returns {string} */
+    function live(k: string, v: string): string { return 'var(--lm-' + k + ',' + v + ')'; }
+
     /** @param {unknown} productId @returns {string} */
     function formatPotionBaseName(productId: unknown): string {
         return String(productId || '').replace(/^potion_/i, '').replace(/_/g, ' ')
@@ -64,22 +70,22 @@
 
         var container = document.createElement('div');
         container.className = 'lm-modal-container';
-        container.style.cssText = 'background:' + t.pc + ';border-radius:var(--lm-radius,6px);width:440px;padding:24px;position:relative;box-shadow:0 12px 48px rgba(0,0,0,.5);text-align:center;border:1px solid ' + t.pc2 + ';border-top:3px solid ' + t.mc + ';';
+        container.style.cssText = 'background:' + live('pc', t.pc) + ';border-radius:var(--lm-radius,6px);width:440px;padding:24px;position:relative;box-shadow:0 12px 48px rgba(0,0,0,.5);text-align:center;border:1px solid ' + live('pc2', t.pc2) + ';border-top:3px solid ' + live('mc', t.mc) + ';';
 
         var closeBtn = document.createElement('button');
         closeBtn.type = 'button';
-        closeBtn.style.cssText = 'position:absolute;right:16px;top:16px;background:rgba(255,255,255,.05);border:none;font-size:22px;color:' + t.tc2 + ';cursor:pointer;font-weight:400;width:28px;height:28px;border-radius:var(--lm-radius,6px);display:flex;align-items:center;justify-content:center;';
+        closeBtn.style.cssText = 'position:absolute;right:16px;top:16px;background:rgba(255,255,255,.05);border:none;font-size:22px;color:' + live('tc2', t.tc2) + ';cursor:pointer;font-weight:400;width:28px;height:28px;border-radius:var(--lm-radius,6px);display:flex;align-items:center;justify-content:center;';
         closeBtn.textContent = '\u00D7';
         closeBtn.onclick = function () { modal.remove(); };
         container.appendChild(closeBtn);
 
         var titleEl = document.createElement('div');
-        titleEl.style.cssText = 'font-size:22px;font-weight:900;color:' + t.mc + ';margin-bottom:16px;';
+        titleEl.style.cssText = 'font-size:22px;font-weight:900;color:' + live('mc', t.mc) + ';margin-bottom:16px;';
         titleEl.textContent = name;
         container.appendChild(titleEl);
 
         var card = document.createElement('div');
-        card.style.cssText = 'background:' + t.pc2 + ';border-radius:var(--lm-radius,6px);padding:20px;margin-bottom:18px;';
+        card.style.cssText = 'background:' + live('pc2', t.pc2) + ';border-radius:var(--lm-radius,6px);padding:20px;margin-bottom:18px;';
 
         var iconEl = document.createElement('div');
         iconEl.style.cssText = 'width:90px;height:90px;border-radius:50%;margin:0 auto 14px;display:flex;align-items:center;justify-content:center;font-size:42px;background:radial-gradient(circle,' + potionColor + '22,' + potionColor + '44);border:3px solid ' + potionColor + ';box-shadow:0 4px 12px rgba(0,0,0,.12);';
@@ -92,10 +98,10 @@
             var col = document.createElement('div');
             col.style.textAlign = 'center';
             var lbl = document.createElement('div');
-            lbl.style.cssText = 'font-size:11px;font-weight:700;color:' + t.tc2 + ';text-transform:uppercase;';
+            lbl.style.cssText = 'font-size:11px;font-weight:700;color:' + live('tc2', t.tc2) + ';text-transform:uppercase;';
             lbl.textContent = pair[0];
             var val = document.createElement('div');
-            val.style.cssText = 'font-size:16px;font-weight:900;color:' + t.tc + ';';
+            val.style.cssText = 'font-size:16px;font-weight:900;color:' + live('tc', t.tc) + ';';
             val.textContent = pair[1];
             col.appendChild(lbl);
             col.appendChild(val);
@@ -105,9 +111,9 @@
 
         if (specialPiecesText) {
             var spBox = document.createElement('div');
-            spBox.style.cssText = 'background:' + t.pc2 + ';border-radius:var(--lm-radius,6px);padding:10px 16px;margin-bottom:12px;border:1px solid rgba(255,255,255,.1);text-align:center;';
+            spBox.style.cssText = 'background:' + live('pc2', t.pc2) + ';border-radius:var(--lm-radius,6px);padding:10px 16px;margin-bottom:12px;border:1px solid rgba(255,255,255,.1);text-align:center;';
             var spLbl = document.createElement('div');
-            spLbl.style.cssText = 'font-size:11px;font-weight:700;color:' + t.tc2 + ';text-transform:uppercase;margin-bottom:4px;';
+            spLbl.style.cssText = 'font-size:11px;font-weight:700;color:' + live('tc2', t.tc2) + ';text-transform:uppercase;margin-bottom:4px;';
             spLbl.textContent = _ur('lmx.ui.atLeast');
             var spRow = document.createElement('div');
             spRow.style.cssText = 'font-size:16px;font-weight:900;color:#f57f17;display:flex;align-items:center;justify-content:center;gap:8px;';
@@ -124,7 +130,7 @@
         container.appendChild(card);
 
         var priceEl = document.createElement('div');
-        priceEl.style.cssText = 'font-size:13px;font-weight:700;color:' + t.tc2 + ';margin-bottom:8px;';
+        priceEl.style.cssText = 'font-size:13px;font-weight:700;color:' + live('tc2', t.tc2) + ';margin-bottom:8px;';
         priceEl.textContent = _ur('lmx.ui.priceIs', [priceText]);
         container.appendChild(priceEl);
 
@@ -147,9 +153,9 @@
         var shell = document.createElement('div');
         shell.className = 'lm-modal-container';
         shell.style.cssText =
-            'background:' + t.bg + ';border-radius:var(--lm-radius,6px);width:720px;max-width:94vw;' +
+            'background:' + live('pc', t.bg) + ';border-radius:var(--lm-radius,6px);width:720px;max-width:94vw;' +
             'padding:0;overflow:hidden;box-shadow:0 8px 32px rgba(0,0,0,.5);' +
-            'border:1px solid ' + t.border + ';border-top:3px solid ' + t.mc + ';';
+            'border:1px solid ' + t.border + ';border-top:3px solid ' + live('mc', t.mc) + ';';
 
         shell.appendChild(LM.ui.createStoreHeader({
             theme: t,
@@ -163,14 +169,14 @@
 
         var infoBar = document.createElement('div');
         infoBar.style.cssText =
-            'margin:16px 20px 0;background:' + t.panelBg + ';border-radius:var(--lm-radius,6px);' +
-            'padding:12px;text-align:center;font-size:13px;font-weight:700;color:' + t.tc2 + ';';
+            'margin:16px 20px 0;background:' + live('pc2', t.panelBg) + ';border-radius:var(--lm-radius,6px);' +
+            'padding:12px;text-align:center;font-size:13px;font-weight:700;color:' + live('tc2', t.tc2) + ';';
         infoBar.textContent = _ur('lmx.ui.potionsOpenNow');
         shell.appendChild(infoBar);
 
         var cardsHtml = '';
         if (catalog.length === 0) {
-            cardsHtml = '<div style="padding:35px;text-align:center;color:' + t.tc2 + ';font-size:14px;width:100%;">' + _lmUE('lmx.ui.noPotionCatalogue') + '</div>';
+            cardsHtml = '<div style="padding:35px;text-align:center;color:' + live('tc2', t.tc2) + ';font-size:14px;width:100%;">' + _lmUE('lmx.ui.noPotionCatalogue') + '</div>';
         } else {
             catalog.forEach(/** @param {LmPremiumPotionInfo} info */ function (info: LmPremiumPotionInfo) {
                 var pid = info.productId;
@@ -187,7 +193,7 @@
                     '<div style="position:relative;flex:1;min-width:140px;max-width:180px;border-radius:var(--lm-radius,6px);padding:16px 12px;border:2px solid ' + colors.border + ';background:linear-gradient(' + colors.bg + ',' + colors.bg + '),var(--lm-w-field,' + t.pc2 + ');display:flex;flex-direction:column;align-items:center;text-align:center;">' +
                         '<button class="lm-premium-potion-info" data-product-id="' + _esc(pid) + '" style="position:absolute;right:8px;top:8px;width:22px;height:22px;border-radius:50%;background:#00d3ff;color:#fff;border:none;font-weight:900;cursor:pointer;font-size:12px;" title="' + _lmUE('lmx.ui.potionInfo') + '">?</button>' +
                         '<div style="width:80px;height:80px;border-radius:50%;margin:8px 0 10px;display:flex;align-items:center;justify-content:center;font-size:38px;background:radial-gradient(circle,' + colors.border + '22,' + colors.border + '44);border:3px solid ' + colors.border + ';box-shadow:0 4px 12px rgba(0,0,0,.12);">\uD83E\uDDEA</div>' + // i18n-ok: emoji icon and CSS; the texts come from the packs
-                        '<div style="font-size:15px;font-weight:900;color:' + t.tc + ';margin-bottom:4px;">' + _esc(baseName) + '</div>' +
+                        '<div style="font-size:15px;font-weight:900;color:' + live('tc', t.tc) + ';margin-bottom:4px;">' + _esc(baseName) + '</div>' +
                         '<button class="btn lm-buy-premium-potion" data-product-id="' + _esc(pid) + '" style="background:' + colors.gradient + ';color:#fff;font-weight:900;font-size:14px;padding:10px 0;border-radius:var(--lm-radius,6px);border:none;' + (buyDisabled ? 'opacity:.45;cursor:not-allowed;filter:grayscale(40%);' : 'cursor:pointer;') + 'width:100%;margin-top:auto;box-shadow:0 3px 8px rgba(0,0,0,.2);display:flex;align-items:center;justify-content:center;gap:6px;"' + buyDisabled + '>' + _esc(priceText) + '</button>' +
                     '</div>';
             });

@@ -260,7 +260,12 @@ if (!(_lmShopReqTag && _lmShopReqTag.id === 'lm-shop-script' && _lmShopReqTag.ha
 			(function (openId: number) {
 				var el = document.getElementById('LMShop');
 				if (!el) return;
-				var shopEl: HTMLElement = el;
+				var shopEl: HTMLElement & { _lmEsc?: boolean } = el;
+				/* #209 review 7657326433 SHOP-F07: the window closes on Esc from its insertion, so the window stack
+				 * (winstack.js escFor, also the shared Tab trap's arbiter) counts it in front of an older window while
+				 * shopscript.js is still loading: before, only shopscript.js set the flag, and the older window took
+				 * the Esc and the Tab of the newly opened Shop */
+				shopEl._lmEsc = true;
 				/* review 7650841371 SHOP-F02/F03: the element that had the focus before this open (the Shop button) */
 				var act = document.activeElement as HTMLElement | null;
 				var back = act && act !== document.body && !shopEl.contains(act) ? act : null;
@@ -274,7 +279,14 @@ if (!(_lmShopReqTag && _lmShopReqTag.id === 'lm-shop-script' && _lmShopReqTag.ha
 					released = true;
 					window.removeEventListener('keydown', onEsc, true);
 					if (untrap) { untrap(); untrap = null; }
-					if (back && back.isConnected && typeof back.focus === 'function') { try { back.focus(); } catch (e) { console.warn('[LM SHOP] focus:', e); } }
+					/* #209 review 7657326433 SHOP-F08: only while the focus is still this window's (in it, or nowhere) and no
+					 * other window is in front of it: a late failure or close under another dialog leaves that dialog's
+					 * focus alone; an opener that is gone or hidden gets nothing */
+					var at = document.activeElement;
+					var ownsFocus = !at || at === document.body || shopEl.contains(at);
+					var ws = window.LMWinStack;
+					var inFront = !shopEl.isConnected || !ws || typeof ws.escFor !== 'function' || ws.escFor(shopEl);
+					if (ownsFocus && inFront && back && back.isConnected && back.getClientRects().length > 0 && typeof back.focus === 'function') { try { back.focus(); } catch (e) { console.warn('[LM SHOP] focus:', e); } }
 				};
 				var close = function () {
 					if (typeof window._lmShopClose === 'function') window._lmShopClose();

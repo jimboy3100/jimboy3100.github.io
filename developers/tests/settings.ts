@@ -4936,6 +4936,96 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
             Object.values(trap).every(Boolean) && Object.keys(trap).length === 9 && histFocus && goTouch && goRefKeys && fieldBacking && restBacking,
             J({ trap, histFocus, goTouch, goRefKeys, fieldBacking, restBacking }));
     }
+    /* #200 review 7657309104 */
+    {
+        const rdJs = (p: string): string => fs.readFileSync(path.join(root, p), 'utf8');
+        /* UI200-R01/R02 follow-up: the potion windows and the shared store header take their text and boxes from the
+         * live theme variables (the snapshot only as the fallback), like their live backing, so an open window follows a
+         * dark to light change and back. The real potions-store.js: catalogue and detail built on a dark snapshot, then
+         * every theme colour it wrote must resolve through var(--lm-...), the snapshot only inside the fallback */
+        const potJs = rdJs('LMexpress/modules/store/potions-store.js'), chromeJs = rdJs('LMexpress/modules/theme/modal-chrome.js');
+        const dark = { mc: '#01d9cc', pc: '#00243e', pc2: '#002f52', tc: '#fafafb', tc1: '#fafafb', tc2: '#8096a7', bg: '#00243e', panelBg: '#002f52', cardBg: '#00243e', border: 'rgba(255,255,255,0.12)', b1: '#018cf6', b1h: '#0176ce', b2: '#00b9e8', b3: '#8d5fe6', b4: '#bf00aa', b4h: '#a80096', btc: '#ffffff' };
+        type PEl = { tagName: string; style: { cssText: string }; children: PEl[]; innerHTML: string; textContent: string; [k: string]: unknown };
+        const made: PEl[] = [];
+        const mkP = (tag: string): PEl => {
+            const e: PEl = { tagName: tag.toUpperCase(), style: { cssText: '' }, children: [], innerHTML: '', textContent: '' };
+            e['appendChild'] = (c: PEl) => { e.children.push(c); return c; };
+            e['addEventListener'] = () => { };
+            e['setAttribute'] = () => { };
+            e['querySelector'] = () => null;
+            e['querySelectorAll'] = () => [];
+            e['remove'] = () => { };
+            e['closest'] = () => null;
+            made.push(e);
+            return e;
+        };
+        const pCtx: Record<string, unknown> = {
+            console, document: { createElement: mkP, body: mkP('body'), addEventListener() { }, getElementById: () => null, querySelector: () => null },
+            addEventListener() { }, setTimeout: () => 0, clearTimeout() { }
+        };
+        pCtx['window'] = pCtx;
+        const potInfo = { productId: 'potion_superior', purchaseId: 'p1', price: 100, currency: 'coins', coinText: '100', skinPieces: 2, minSpecialPieces: 3 };
+        pCtx['getAgarPremiumPotionCatalog'] = () => [potInfo];
+        pCtx['getAgarPremiumPotionInfo'] = () => potInfo;
+        pCtx['LM'] = {
+            theme: { getModalTheme: () => Object.assign({}, dark), formatPrice: (v: unknown) => String(v) },
+            ui: { createModalOverlay: () => mkP('div'), createStoreHeader: () => mkP('header') },
+            utils: {}
+        };
+        vm.createContext(pCtx);
+        let potRan = true;
+        try {
+            vm.runInContext(potJs, pCtx, { filename: 'potions-store.js' });
+            const store = (pCtx['LM'] as { store: { showPremiumPotionsModal(): unknown; showPotionDetailModal(t: string): unknown } }).store;
+            store.showPremiumPotionsModal();
+            potRan = store.showPotionDetailModal('potion_superior') === true;
+        } catch (e) { potRan = false; }
+        const styles = made.map((e) => e.style.cssText + ' ' + e.innerHTML).join('\n');
+        const snapHex = new Set([dark.tc, dark.tc2, dark.mc, dark.pc, dark.pc2]);
+        /* a snapshot colour is allowed only as a var(--lm-x, fallback) */
+        const bare = (styles.replace(/var\(--lm-[a-z0-9-]+,\s*(#[0-9a-f]{3,8})\)/gi, '').match(/#[0-9a-f]{6}\b/gi) || []).filter((h) => snapHex.has(h.toLowerCase()));
+        const potLive = { ran: potRan && made.length > 5, noBare: bare.length === 0, nameLive: styles.indexOf('color:var(--lm-tc,' + dark.tc + ')') >= 0 };
+        /* the shared store header (boost and potion stores): the title and the close button follow the live title bar */
+        const header = /heading\.style\.cssText = 'font-size:22px;font-weight:900;color:var\(--lm-tc,' \+ t\.tc1 \+ '\);';/.test(chromeJs) &&
+            /color:var\(--lm-tc2,' \+ t\.tc2 \+ '\);' \+/.test(chromeJs) && !/color:' \+ t\.tc[12]? \+ '/.test(chromeJs);
+        /* UI200-R03: the real lmCtxPlace (gui-context-chat.js) after the real vendor show(): the reviewer's cases on a
+         * 320 x 360 screen stay inside it with the 8 px margin; a box taller than the screen scrolls inside; a scrolled
+         * page places in page coordinates; a centred click keeps its point */
+        const gcc = rdJs('LMexpress/engine/core/ui/gui-context-chat.js');
+        const placeSrc = (gcc.match(/function lmCtxPlace\([\s\S]*?\n\}/) || [''])[0];
+        const place = (vw: number, vh: number, sx: number, sy: number, mw: number, mh: number, x: number, y: number): { l: number; t: number; mh: string; ov: string } => {
+            const el = { style: {} as Record<string, string>, offsetWidth: mw, get offsetHeight() { return el.style['maxHeight'] ? Math.min(mh, parseFloat(el.style['maxHeight'])) : mh; } };
+            const c: Record<string, unknown> = { window: { innerWidth: vw, innerHeight: vh, pageXOffset: sx, pageYOffset: sy }, parseFloat, Math };
+            vm.createContext(c);
+            vm.runInContext(placeSrc + '\n;this.lmCtxPlace = typeof lmCtxPlace === "function" ? lmCtxPlace : null;', c);
+            const f = c['lmCtxPlace'] as ((m: unknown, x: number, y: number) => void) | null;
+            /* the vendor's own placement first (show), then LM's */
+            el.style['left'] = (x + mw > vw ? x - mw : x) + 'px';
+            el.style['top'] = (y + mh > vh ? y - mh : y) + 'px';
+            if (f) f({ menu: el }, x, y);
+            return { l: parseFloat(el.style['left'] || '0'), t: parseFloat(el.style['top'] || '0'), mh: el.style['maxHeight'] || '', ov: el.style['overflowY'] || '' };
+        };
+        const inside = (r: { l: number; t: number }, vw: number, vh: number, sx: number, sy: number, mw: number, mh: number): boolean =>
+            r.l >= sx + 8 && r.l + mw <= sx + vw - 8 && r.t >= sy + 8 && r.t + mh <= sy + vh - 8;
+        const a = place(320, 360, 0, 0, 180, 120, 150, 50), b = place(320, 360, 0, 0, 304, 120, 100, 50), c2 = place(320, 360, 0, 0, 180, 250, 60, 180);
+        const tall = place(320, 360, 0, 0, 200, 600, 40, 40), scrolled = place(320, 360, 0, 900, 180, 120, 300, 1200), mid = place(1000, 800, 0, 0, 180, 120, 400, 300);
+        const r03 = {
+            w180: inside(a, 320, 360, 0, 0, 180, 120), w304: inside(b, 320, 360, 0, 0, 304, 120), h250: inside(c2, 320, 360, 0, 0, 180, 250),
+            tall: tall.mh === '344px' && tall.ov === 'auto' && tall.t === 8, scrolled: inside(scrolled, 320, 360, 0, 900, 180, 120), centre: mid.l === 400 && mid.t === 300,
+            bothMenus: /menuLeft\.show\(evt\.pageX, evt\.pageY\);\s*lmCtxPlace\(menuLeft, evt\.pageX, evt\.pageY\);/.test(gcc) &&
+                /menuLeft4\.show\(evt\.pageX, evt\.pageY\);\s*lmCtxPlace\(menuLeft4, evt\.pageX, evt\.pageY\);/.test(gcc),
+            wraps: /menu\.context-menu-default \.context-menu-default-item,menu\.context-menu-default \.context-menu-default-btn\{white-space:normal;overflow-wrap:anywhere\}/.test(rdJs('LMexpress/css/ogario.v3.css'))
+        };
+        /* the game over graph: drawn in the live --lm-mc / --lm-tc2 and drawn again on a theme change while its card is
+         * open; one redraw hooked at a time (the previous card's goes), it unhooks once its canvas left the page */
+        const goJs = rdJs('LMexpress/engine/core/ui/match-results.ts');
+        const graph = /getPropertyValue\('--lm-mc'\)/.test(goJs) && /getPropertyValue\('--lm-tc2'\)/.test(goJs) &&
+            /hooks\.off\('themeChange', self\._lmGoGraphRedraw\)/.test(goJs) && /hooks\.on\('themeChange', drawGraph\);\s*self\._lmGoGraphRedraw = drawGraph;/.test(goJs) &&
+            /if \(!gc \|\| !gc\.isConnected\) \{\s*if \(hooks\) hooks\.off\('themeChange', drawGraph\);/.test(goJs);
+        check('#200 review 7657309104: potion windows and the store header follow a live theme change (no bare snapshot colour), the context menu stays on a 320 px screen (8 px margin, scrolls when too tall, page coordinates, both menus), the game over graph redraws on a theme change',
+            Object.values(potLive).every(Boolean) && header && Object.values(r03).every(Boolean) && graph,
+            J({ potLive, bare, header, r03, a, b, c2, tall, scrolled, mid, graph }));
+    }
     /* UI198-R01: the settings search filters each direct child of the section by its own text; the textless share-code
      * box is in the same child as its Export / Share / Import buttons, so a search for them never hides the box alone */
     const voidTag = /^(input|br|img|hr|meta|link)$/;

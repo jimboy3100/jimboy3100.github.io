@@ -659,6 +659,8 @@ interface LmConnection {
     /* LMexpress/engine/core/app/app-life-events.ts */
     _lmAliveEnd?: number | undefined;
     _lmRefreshBestRow?: (() => void) | undefined;
+    /* match-results.js: the open game over card's graph drawn again on a theme change (themeChange hook), one at a time */
+    _lmGoGraphRedraw?: (() => void) | null | undefined;
     /* LMexpress/engine/core/app/app-menu-panels.ts */
     gameReady?: boolean | undefined;
     targetCanvasScale?: number | undefined;

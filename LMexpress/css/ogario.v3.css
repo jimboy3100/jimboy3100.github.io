@@ -1958,4 +1958,7 @@ menu.context-menu-default{width:auto;min-width:180px;max-width:calc(100vw - 16px
 menu.context-menu-default .context-menu-default-btn{padding:6px 12px;color:var(--lm-tc,#fff);font-family:var(--lm-hud-font,'Ubuntu',sans-serif);font-size:var(--lm-w-fs,12px)}
 menu.context-menu-default .context-menu-default-icon{width:16px;text-align:center;font-size:14px;color:var(--lm-w-acc,var(--lm-mc,#01d9cc))}
 menu.context-menu-default .context-menu-default-text{font-size:inherit;margin-left:10px}
+/* #200 review UI200-R03: a label longer than the screen wraps beside its icon instead of running out of the box (the vendor sets nowrap); lmCtxPlace (gui-context-chat.js) keeps the box on screen */
+menu.context-menu-default .context-menu-default-item,menu.context-menu-default .context-menu-default-btn{white-space:normal;overflow-wrap:anywhere}
+menu.context-menu-default .context-menu-default-btn{display:flex;align-items:baseline}
 menu.context-menu-default .context-menu-default-item:hover>.context-menu-default-btn{background:var(--lm-w-btn-h,rgba(255,255,255,.14))}
