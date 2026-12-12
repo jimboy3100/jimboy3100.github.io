@@ -911,16 +911,17 @@
             /* the HUD 4 times a second */
             if (now - this._hudAt >= 250) { this._hudAt = now; this._updateHUD(); }
         },
-        recordWebGL(ms) { if (this.isEnabled()) this._recordMetric('webgl', 'webglMs', ms); },
+        /* with a role timing capture on, the renderFrame scopes also feed its per-frame exclusive CPU (#225 3A, net.scope) */
+        recordWebGL(ms) { if (this.netOn) this.net.scope(2, ms); if (this.isEnabled()) this._recordMetric('webgl', 'webglMs', ms); },
         recordPacket(ms) {
             if (!this.isEnabled()) return;
             this.stats.packetCount++;
             this._recordMetric('packet', 'packetMs', ms);
         },
-        recordPhysics(ms) { if (this.isEnabled()) this._recordMetric('physics', 'physicsMs', ms); },
-        recordGrid(ms) { if (this.isEnabled()) this._recordMetric('grid', 'gridMs', ms); },
+        recordPhysics(ms) { if (this.netOn) this.net.scope(1, ms); if (this.isEnabled()) this._recordMetric('physics', 'physicsMs', ms); },
+        recordGrid(ms) { if (this.netOn) this.net.scope(0, ms); if (this.isEnabled()) this._recordMetric('grid', 'gridMs', ms); },
         recordText(ms) { if (this.isEnabled()) this._recordMetric('text', 'textMs', ms); },
-        recordMinimap(ms) { if (this.isEnabled()) this._recordMetric('minimap', 'minimapMs', ms); },
+        recordMinimap(ms) { if (this.netOn) this.net.scope(3, ms); if (this.isEnabled()) this._recordMetric('minimap', 'minimapMs', ms); },
         recordLeaderboard(ms) { if (this.isEnabled()) this._recordMetric('lb', 'lbMs', ms); },
         /* a phase of the world frame step that started at start (performance.now()): its time
          * goes to phases (and, with the role timing on, its histogram: no clock read of its own);

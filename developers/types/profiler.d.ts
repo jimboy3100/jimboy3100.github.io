@@ -188,7 +188,7 @@ type LmNetExtraName = 'cursorLate' | 'inputToSend' | 'inputDelay' | 'loopLag' | 
     | 'overlay' | 'pixiSubmit' | 'afterFrame' | 'rafGap' | 'rafCallbackLag' | 'rafCpu' | 'submitGap' | 'commitGap' | 'applyToSubmit'
     | 'inputDispatch' | 'inputHandler' | 'inputToCommittedAim' | 'latestInputToCommittedAim' | 'practiceInputToApply'
     | 'tickRun' | 'tickEntry'
-    | 'captchaWait' | 'captchaFgWait' | 'captchaExec' | 'rafStall';
+    | 'captchaWait' | 'captchaFgWait' | 'captchaExec' | 'rafStall' | 'fgRaf' | 'fgSubmit';
 /* the world frame step's phases and the whole step (clientProfiler.recordPhase / recordStep) */
 type LmNetPhaseName = LmFramePhase | 'step';
 /* tileQOverdue: the Full Map tile queue's messages handled past a slice's budget in this capture;
@@ -216,7 +216,33 @@ type LmNetReport = {
     labels: Readonly<Record<string, string>>;
     /* #225 PROF-03: each row's unit (default: ms), the histogram's resolution, the invalid samples per metric */
     units: Readonly<Record<string, string>>; histogram: Readonly<LmNetHistInfo>; invalid: Record<string, number>;
+    /* #225 3A: frame stability and refresh-aware performance */
+    frames: LmNetFramesReport;
 } & Record<LmNetExtraName, LmNetRow | null>;
+/* #225 3A: one refresh class's budget (class: 60 / 120 / 144 / 165 / 240 Hz; fpsCap: the FPS limit; configured:
+ * setExpectedRafHz): the foreground submission intervals past budget + min(1 ms, 15 %) of intervals, and the
+ * callbacks whose CPU exceeded the budget of callbacks (hz / budgetMs null: that budget is not set now) */
+interface LmNetBudgetRow { hz: number | null; kind: 'class' | 'fpsCap' | 'configured'; budgetMs: number | null; intervals: number; intervalOver: number; callbacks: number; cpuOver: number; }
+/* one exclusive scope over the measured frames: its ms, mean per frame (null: no frame), max, share of the callback CPU */
+interface LmNetExcRow { ms: number; mean: number | null; max: number; share: number | null; }
+interface LmNetFramesReport {
+    /* fgRaf / fgSubmit (stalls included), the callback CPU (rafCpu) and render CPU (renderCpu) */
+    rafInterval: LmNetRow | null; submitInterval: LmNetRow | null; callbackCpu: LmNetRow | null; renderCpu: LmNetRow | null;
+    /* 1 % / 0.1 % low FPS: 1000 / the P99 / P99.9 foreground submission interval, null below minN1 / minN01 intervals */
+    lows: { fps1: number | null; fps01: number | null; n: number; minN1: number; minN01: number };
+    budgets: LmNetBudgetRow[];
+    /* estimatedHz: 1000 / the median steady RAF interval (2..50 ms, 0.05 ms bins, 30 or more; whole Hz); onClass: within 3 % of nearestClass (else a cap,
+     * variable refresh or a throttled display) */
+    refresh: { configuredHz: number | null; capHz: number | null; estimatedHz: number | null; nearestClass: number | null; onClass: boolean | null };
+    /* foreground RAF intervals over 50 / 100 / 250 / 500 ms, the worst, the eligible foreground time and the intervals
+     * over 250 ms per minute of it (null under 1 s) */
+    stalls: { over50: number; over100: number; over250: number; over500: number; worstMs: number | null; eligibleMs: number; freezesPerMinute: number | null };
+    /* the callbacks' outcomes: submitted by PixiJS, shown by Canvas, failed (no prepared scene), FPS-limit skips, Replay holds */
+    outcomes: { submitted: number; canvas: number; failed: number; limited: number; held: number };
+    /* per-scope exclusive CPU of the measured frame callbacks; unattributedMs: renderOther + callbackOther; clamped:
+     * a parent shorter than its children */
+    exclusive: { frames: number; callbackMs: number; unattributedMs: number; clamped: number; scopes: Record<string, LmNetExcRow> };
+}
 interface LmClientNet {
     roles: string[];
     extra: LmNetExtraName[];
@@ -252,6 +278,8 @@ interface LmClientNet {
     sent(went: boolean): void;
     frame(ms: number): void;
     phase(name: LmNetPhaseName, ms: number): void;
+    /* a renderFrame scope of a legacy row (0 grid, 1 physics, 2 cellScene, 3 ringsHud): the frame's exclusive CPU (#225 3A) */
+    scope(k: 0 | 1 | 2 | 3, ms: number): void;
     /* 0 prepSceneCaught, 1 prepNoContext, 2 invalidInputStamp */
     prob(i: 0 | 1 | 2): void;
     /* an outer scope of the frame: 0 overlay, 1 pixiSubmit, 2 afterFrame */

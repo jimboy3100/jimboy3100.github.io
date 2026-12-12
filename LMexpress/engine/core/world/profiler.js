@@ -1235,7 +1235,9 @@
                 this._updateHUD();
             }
         },
-        recordWebGL(ms) { if (this.isEnabled())
+        /* with a role timing capture on, the renderFrame scopes also feed its per-frame exclusive CPU (#225 3A, net.scope) */
+        recordWebGL(ms) { if (this.netOn)
+            this.net.scope(2, ms); if (this.isEnabled())
             this._recordMetric('webgl', 'webglMs', ms); },
         recordPacket(ms) {
             if (!this.isEnabled())
@@ -1243,13 +1245,16 @@
             this.stats.packetCount++;
             this._recordMetric('packet', 'packetMs', ms);
         },
-        recordPhysics(ms) { if (this.isEnabled())
+        recordPhysics(ms) { if (this.netOn)
+            this.net.scope(1, ms); if (this.isEnabled())
             this._recordMetric('physics', 'physicsMs', ms); },
-        recordGrid(ms) { if (this.isEnabled())
+        recordGrid(ms) { if (this.netOn)
+            this.net.scope(0, ms); if (this.isEnabled())
             this._recordMetric('grid', 'gridMs', ms); },
         recordText(ms) { if (this.isEnabled())
             this._recordMetric('text', 'textMs', ms); },
-        recordMinimap(ms) { if (this.isEnabled())
+        recordMinimap(ms) { if (this.netOn)
+            this.net.scope(3, ms); if (this.isEnabled())
             this._recordMetric('minimap', 'minimapMs', ms); },
         recordLeaderboard(ms) { if (this.isEnabled())
             this._recordMetric('lb', 'lbMs', ms); },

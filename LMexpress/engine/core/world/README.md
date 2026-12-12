@@ -287,6 +287,27 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   synthesizes is timed from its touch / pen event (`inputSources`). The legacy HUD rows: Render CPU
   Occupancy (frame CPU over its interval, not the CPU load) and per row one window of 120 samples
   with its n. The checks: `node developers/bench/netbench.js --profiler` (seconds).
+- Frame stability (#225 3A, `net.report().frames`, so also in `capture.snapshot().net`), from the
+  existing measurement points: `rafInterval` and `submitInterval` (`fgRaf`, `fgSubmit`: the visible
+  forward intervals of the RAF callbacks and of the submitted or Canvas-shown frames, stalls included;
+  a hidden page and a clock going backwards cut them, a Replay hold cuts the submission one),
+  `callbackCpu` (`rafCpu`) and `renderCpu` apart, each with n / mean / P50 / P95 / P99 / max. `lows`:
+  1 % and 0.1 % low FPS = 1000 / the P99 and P99.9 submission interval, null below 100 and 1000
+  intervals (the percentile's bucket rule makes them a lower bound, at most 9.05 % low). `budgets`:
+  per refresh class (60 / 120 / 144 / 165 / 240 Hz: 16.67 / 8.33 / 6.94 / 6.06 / 4.17 ms), the FPS cap
+  (`fpsCap`) and the configured refresh (`setExpectedRafHz`): the submission intervals past the budget
+  + min(1 ms, 15 %) and the callbacks whose CPU exceeded it, each with its denominator. `refresh`: the
+  estimate is 1000 / the median steady RAF interval; `onClass` false means between classes (a cap,
+  variable refresh or a throttled display); RAF and submission are never the physical presentation.
+  `stalls`: foreground RAF intervals over 50 / 100 / 250 / 500 ms, the worst, the eligible foreground
+  time (the sum of those intervals; a hidden page is not eligible) and `freezesPerMinute` (intervals
+  over 250 ms per minute of it, null under 1 s). `outcomes`: submitted, Canvas, failed, FPS-limit
+  skips and Replay holds apart. `exclusive`: per measured callback its exclusive CPU by scope (the net
+  tick run inside it, the frame step's phases and `stepOther`, `grid`, `physics`, `cellScene`,
+  `ringsHud`, `overlay`, `pixiSubmit`, `renderOther`, `afterFrame`, `callbackOther`: they add up to the
+  callback CPU), `unattributedMs` = `renderOther` + `callbackOther` (the profiler's own cost included)
+  and `clamped` (a parent shorter than its children). Socket messages, the Full Map tile queue and
+  timers run in tasks of their own, never inside a frame callback.
 
 ## Verification
 

@@ -1650,6 +1650,88 @@ function profiler225Failures(root) {
         want('LMmobile mouseAt stamps its move from window.event (touch / pen) and dispatches that one event', /function mouseAt\([^)]*\) \{[\s\S]{0,900}?window\.event[\s\S]{0,600}?_lmSrcTs = src\.timeStamp[\s\S]{0,400}?dispatchEvent\(me\)/.test(txt));
         return true;
     });
+    /* #225 3A: frame stability. The foreground RAF and submission intervals keep their stalls (rafGap / submitGap leave them
+     * out); 1 % / 0.1 % lows only with enough intervals; budget overruns per refresh class, the FPS cap and the configured
+     * refresh, each with its denominator; stalls over 50 / 100 / 250 / 500 ms, the worst, freezes per minute of eligible
+     * foreground time (a hidden page is not eligible); skips, holds, failures and Canvas frames apart from submissions; and
+     * each callback's exclusive scopes add up to its CPU, the unattributed rest explicit */
+    check('3A frame stability: intervals with stalls, lows and coverage, budgets per class, stalls per minute, outcomes, exclusive CPU', (want) => {
+        const E = netEnv(root);
+        if (!E)
+            return false;
+        const { net, clock, doc } = E, R = () => net.report(), F = () => R()['frames'];
+        if (!F)
+            return false;
+        net.start();
+        net.setExpectedRafHz(144);
+        let ts = 10000;
+        /* one drawn frame dt after the last: its scopes (ms, exact in binary), a 4 ms render and a 6 ms callback */
+        const frame = (dt, tB = 0, cap = 0) => {
+            ts += dt;
+            clock.t = ts + 0.25;
+            const t0 = net.rafIn(ts, cap);
+            net.tickRun(0.25);
+            net.phase('move', 0.5);
+            net.phase('step', 0.75);
+            net.scope(0, 0.5);
+            net.scope(2, 1);
+            net.span(1, clock.t, clock.t + 0.5);
+            net.frame(4);
+            net.span(2, clock.t, clock.t + 0.25);
+            net.rafSubmit(ts, tB < 0 ? -1 : clock.t);
+            clock.t += 6;
+            net.rafOut(t0, false);
+        };
+        frame(0);
+        for (let k = 0; k < 100; k++)
+            frame(1000 / 144);
+        frame(120);
+        frame(600);
+        const f = F(), lows = f['lows'], st = f['stalls'], si = f['submitInterval'];
+        want('submitInterval keeps the stalls (n 102, max 600) while rafGap leaves them out', !!si && si.n === 102 && si.max === 600 && R()['rafGap'].n === 101, [si, R()['rafGap']]);
+        want('1 % low: 1000 / P99 = 1000 / 120 (the stall shows); 0.1 % low null under 1000 intervals', lows['fps1'] === 8.333 && lows['fps01'] === null && lows['n'] === 102 && lows['minN01'] === 1000, lows);
+        want('stalls: over50 2, over100 2, over250 1, over500 1, worst 600; eligible 1414.444 ms; freezes per minute 42.419', st['over50'] === 2 && st['over100'] === 2 && st['over250'] === 1 && st['over500'] === 1 && st['worstMs'] === 600 &&
+            st['eligibleMs'] === 1414.444 && st['freezesPerMinute'] === 42.419, st);
+        const b = f['budgets'];
+        const at = (hz, kind = 'class') => b.find((x) => x.hz === hz && x.kind === kind);
+        want('budgets: 60 Hz 2 of 102 intervals over (the stalls), 240 Hz all 102; 6 ms callbacks over 240 Hz only (103 of 103); 165 Hz none; the configured 144 Hz as 144', !!at(60) && at(60).intervals === 102 && at(60).intervalOver === 2 && at(240).intervalOver === 102 && at(240).cpuOver === 103 && at(240).callbacks === 103 && at(165).cpuOver === 0 &&
+            at(165).intervalOver === 2 && !!at(144, 'configured') && at(144, 'configured').intervalOver === 2 && !b.some((x) => x.kind === 'fpsCap'), b);
+        const rf = f['refresh'];
+        want('refresh: configured 144, estimated 144 from the steady cadence (the stalls left out), on its class', rf['configuredHz'] === 144 && rf['estimatedHz'] === 144 && rf['nearestClass'] === 144 && rf['onClass'] === true, rf);
+        const ex = f['exclusive'];
+        const sum = Object.keys(ex.scopes).reduce((a, k) => a + ex.scopes[k].ms, 0), m = (k) => ex.scopes[k].mean;
+        want('exclusive: 103 frames of 6 ms; tick .25, move .5, stepOther .25, grid .5, cellScene 1, pixiSubmit .5, renderOther 1.25, afterFrame .25, callbackOther 1.5; all add up to the callback CPU; unattributed 2.75 per frame', ex.frames === 103 && ex.callbackMs === 618 && m('tick') === 0.25 && m('move') === 0.5 && m('stepOther') === 0.25 && m('grid') === 0.5 && m('cellScene') === 1 && m('pixiSubmit') === 0.5 &&
+            m('renderOther') === 1.25 && m('afterFrame') === 0.25 && m('callbackOther') === 1.5 && Math.abs(sum - 618) < 0.01 && ex.unattributedMs === 283.25 && ex.clamped === 0, [ex.frames, ex.callbackMs, ex.unattributedMs, ex.scopes]);
+        /* a hidden page is no foreground time; a Replay hold cuts the submission interval; a Canvas frame and a failure apart; the FPS cap's budget */
+        const el0 = st['eligibleMs'];
+        doc.hidden = true;
+        net.rafBreak();
+        ts += 5000;
+        doc.hidden = false;
+        net.rafBreak();
+        frame(0);
+        frame(1000 / 144);
+        const el1 = F()['stalls']['eligibleMs'];
+        net.rafOut(net.rafIn(ts += 1000 / 144, 0), 2);
+        frame(1000 / 144, -1);
+        net.rafFail();
+        frame(1000 / 60, 0, 60);
+        frame(1000 / 60, 0, 60);
+        const f2 = F(), oc = f2['outcomes'], si2 = f2['submitInterval'], cap = f2['budgets'].find((x) => x.kind === 'fpsCap');
+        want('a hidden page: no foreground time (eligible + one 6.944 ms interval); a hold: no submission interval across it (n 103 + 2)', Math.abs(el1 - el0 - 1000 / 144) < 0.01 && si2.n === 105, [el0, el1, si2]);
+        want('outcomes: submitted 107, canvas 1, failed 1, held 1, limited 0; the FPS cap 60 has its own budget row', oc['submitted'] === 107 && oc['canvas'] === 1 && oc['failed'] === 1 && oc['held'] === 1 && oc['limited'] === 0 &&
+            !!cap && cap.hz === 60 && cap.intervals === 2 && cap.intervalOver === 0, [oc, cap]);
+        net.reset();
+        for (let k = 0; k < 51; k++)
+            frame(1000 / 144);
+        const f3 = F();
+        want('after a reset, 50 intervals: lows null (coverage under 100), no stall, exclusive frames 51', f3['lows']['fps1'] === null && f3['stalls']['over50'] === 0 &&
+            f3['exclusive']['frames'] === 51, f3['lows']);
+        /* the frame's entry: a throwing rafIn costs only the timing of that frame (render-2d-overlays.ts) */
+        const ov = path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-2d-overlays.ts');
+        want('render(): rafIn runs in a try that drops only the timing', fs.existsSync(ov) && /if \(_lmN\) \{ try \{ _lmT0 = _lmN\.rafIn\([^)]*\); \} catch \(\w+\) \{ _lmN = null; \} \}/.test(fs.readFileSync(ov, 'utf8')));
+        return true;
+    });
     /* section 2: clientProfiler.capture, one contract over the owners: bounded duration, frozen stopped snapshot,
      * versioned report with its context at start and end, incomparable keys, counter deltas, GPU mode, the developer
      * mode independent, no player-identifying data, the old APIs unchanged */

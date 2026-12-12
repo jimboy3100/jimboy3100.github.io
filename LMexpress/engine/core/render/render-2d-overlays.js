@@ -530,7 +530,16 @@
              * display refresh, the time the callback starts drifts with main thread work */
             drawRender._lmRafTs = +arguments[0] || 0;
             /* the role timing's RAF rows and outer scopes (core/world/profiler-net.js; off: this one check) */
-            var _lmN = window.clientProfiler && window.clientProfiler.netOn ? window.clientProfiler.net : null, _lmT0 = _lmN ? _lmN.rafIn(drawRender._lmRafTs, +defaultmapsettings.fpsLimit) : -1;
+            var _lmN = window.clientProfiler && window.clientProfiler.netOn ? window.clientProfiler.net : null, _lmT0 = -1;
+            /* a throwing profiler never costs the frame (LM-R01, #225 3A): this frame is then not timed */
+            if (_lmN) {
+                try {
+                    _lmT0 = _lmN.rafIn(drawRender._lmRafTs, +defaultmapsettings.fpsLimit);
+                }
+                catch (_lmNiE) {
+                    _lmN = null;
+                }
+            }
             /* #136 LAT-01: the shared 40 ms net tick's slot when a busy main thread held its timer
              * back (spect/net-tick.js due; on time: one clock read). An entry's error goes the
              * timer's way (thrown in a task of its own), not through this frame. */

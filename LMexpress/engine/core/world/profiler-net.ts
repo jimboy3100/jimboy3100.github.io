@@ -85,7 +85,7 @@ window._lmProfilerNet = (function () {
     var EXTRA: LmNetExtraName[] = ['cursorLate', 'inputToSend', 'inputDelay', 'loopLag', 'renderCpu', 'frameGap', 'tileQWait', 'tileQDepth', 'tileQSlice', 'tileQSlices',
         'overlay', 'pixiSubmit', 'afterFrame', 'rafGap', 'rafCallbackLag', 'rafCpu', 'submitGap', 'commitGap', 'applyToSubmit',
         'inputDispatch', 'inputHandler', 'inputToCommittedAim', 'latestInputToCommittedAim', 'practiceInputToApply', 'tickRun', 'tickEntry',
-        'captchaWait', 'captchaFgWait', 'captchaExec', 'rafStall'];
+        'captchaWait', 'captchaFgWait', 'captchaExec', 'rafStall', 'fgRaf', 'fgSubmit'];
     var STAGES = ['shift', 'lz4', 'check'], Y = X + EXTRA.length;
     /* the world frame step's phases (frame-step.js) and the whole step, after the stages */
     var PH: LmNetPhaseName[] = ['move', 'camera', 'cursor', 'sort', 'hide', 'dl', 'compare', 'chat', 'step'], Z = Y + ROLES.length * STAGES.length;
@@ -141,9 +141,36 @@ window._lmProfilerNet = (function () {
     /* #225 PROF-12: accepted moves by source: 0 a trusted mouse, 1 touch, 2 pen, 3 another source event (a move
      * LMmobile made in its handler, with that event's time), 4 synthetic with no source event (no dispatch time) */
     var srcN = new Uint32Array(5);
+    /* #225 3A, frame stability. fgRaf / fgSubmit: the visible forward intervals of the RAF callbacks and of the
+     * submitted (or Canvas-shown) frames, stalls included (rafGap / submitGap leave them out); only a hidden page
+     * (visibilitychange) or a clock going backwards cuts them, and a Replay Studio hold cuts the submission one
+     * (an intentional gap). fgTs / fgSubTs: their last timestamps (0: none). Stalls: fgRaf intervals over
+     * STH ms (stN), the worst one and the eligible foreground time (fgMs, the sum of fgRaf). Budgets: per
+     * refresh class (BHZ, then the FPS cap, then the configured refresh) the submission intervals past the
+     * budget (+ min(1 ms, 15 %), the rafAligned tolerance) and the callbacks whose CPU exceeded it, each with
+     * its denominator. nSub / nCanvas: frames submitted by PixiJS / shown by Canvas. */
+    var BHZ = [60, 120, 144, 165, 240], NB2 = BHZ.length + 2, STH = [50, 100, 250, 500];
+    var ivOver = new Uint32Array(NB2), ivN = new Uint32Array(NB2), cpuOver = new Uint32Array(NB2), cpuN = new Uint32Array(NB2), stN = new Uint32Array(STH.length);
+    var fgTs = 0, fgSubTs = 0, fgMs = 0, fgWorst = 0, nSub = 0, nCanvas = 0;
+    /* the refresh estimate: the steady RAF intervals (rafGap's) from 2 to 50 ms in 0.05 ms bins; their median is the
+     * dominant cadence, a few late frames do not move it (the mean did) */
+    var RH = new Uint32Array(960), rhN = 0;
+    /* per-scope exclusive CPU of a frame callback (#225 3A) from the existing measurement points, in EXC's
+     * order: the net tick run inside the callback, the world frame step's phases and the rest of the step,
+     * the renderFrame scopes of the legacy rows (grid, physics: jelly / liquid, cellScene: the PixiJS cell
+     * scene, ringsHud: the rings & HUD pass), the overlays, the PixiJS present, renderOther (the render
+     * time none of them covers), afterFrame and callbackOther (the callback's time outside render, tick and
+     * afterFrame, the profiler's own included). exA: the frame being measured (inF: inside a callback),
+     * exStep: its whole step, exRender: its render CPU (renderCpu, -1: none); exSum / exMax over the
+     * capture's exN measured frames (exCb: their callback CPU); exClamp: a parent shorter than its
+     * children (clock granularity), its rest counted 0 */
+    var EXC = ['tick', 'move', 'camera', 'cursor', 'sort', 'hide', 'dl', 'compare', 'chat', 'stepOther', 'grid', 'physics', 'cellScene', 'ringsHud',
+        'overlay', 'pixiSubmit', 'renderOther', 'afterFrame', 'callbackOther'], EXN = EXC.length;
+    var exA = new Float64Array(EXN), exSum = new Float64Array(EXN), exMax = new Float64Array(EXN), exStep = 0, exRender = -1, exN = 0, exCb = 0, exClamp = 0, inF = false;
     /** @param {LmNetExtraName} n @returns {number} its metric */
     function xi(n: LmNetExtraName): number { return X + EXTRA.indexOf(n); }
     var IDSP = xi('inputDispatch'), IHND = xi('inputHandler'), I2A = xi('inputToCommittedAim'), PRA = xi('practiceInputToApply');
+    var FGR = xi('fgRaf'), FGS = xi('fgSubmit');
     var RSTALL = xi('rafStall'), CWAIT = xi('captchaWait'), TRUN = xi('tickRun'), SPAN = xi('overlay'), RGAP = xi('rafGap'), RLAG = xi('rafCallbackLag'), RCPU = xi('rafCpu'), SGAP = xi('submitGap'), CGAP = xi('commitGap'), A2S = xi('applyToSubmit');
     /* what each ambiguous row measures (report().labels, one object) */
     var LABELS: Readonly<Record<string, string>> = {
@@ -269,6 +296,61 @@ window._lmProfilerNet = (function () {
         if (hidden()) { loopInt++; probeAt = 0; return; }
         if (probeAt > 0) put(X + 3, now - probeAt - 50 > 0 ? now - probeAt - 50 : 0);
         probeAt = now;
+    }
+    /* the budget of class i (BHZ, then the FPS cap, then the configured refresh; 0: none now) */
+    function budget(i: number) { return i < BHZ.length ? 1000 / BHZ[i] : i === BHZ.length ? lastIv : expHz > 0 ? 1000 / expHz : 0; }
+    /* a submission interval iv and (cb >= 0) a callback's CPU against every class's budget */
+    function overBudget(iv: number, cb: number) {
+        for (var i = 0; i < NB2; i++) {
+            var b = budget(i);
+            if (!(b > 0)) continue;
+            if (iv >= 0) { ivN[i]++; if (iv > b + Math.min(1, 0.15 * b)) ivOver[i]++; }
+            if (cb >= 0) { cpuN[i]++; if (cb > b) cpuOver[i]++; }
+        }
+    }
+    /* the end of a measured frame callback of cb ms: its exclusive scopes (#225 3A, EXC) into exSum / exMax;
+     * returns exA (its scopes, read by the freeze recorder before the next frame) */
+    function excEnd(cb: number) {
+        var ph = 0, i;
+        for (i = 1; i <= 8; i++) ph += exA[i];
+        exA[9] = exStep > ph ? exStep - ph : 0;
+        var rc = (exStep > ph ? exStep : ph) + exA[10] + exA[11] + exA[12] + exA[13] + exA[14] + exA[15], rt = rc;
+        exA[16] = 0;
+        if (exRender >= 0) { if (exRender >= rc) { exA[16] = exRender - rc; rt = exRender; } else exClamp++; }
+        var co = cb - rt - exA[0] - exA[17];
+        if (co >= 0) exA[18] = co; else { exA[18] = 0; exClamp++; }
+        for (i = 0; i < EXN; i++) { exSum[i] += exA[i]; if (exA[i] > exMax[i]) exMax[i] = exA[i]; }
+        exN++; exCb += cb; inF = false;
+        return exA;
+    }
+    function r3(v: number) { return Math.round(v * 1000) / 1000; }
+    /* the frame stability report (#225 3A): its definitions in the world README */
+    function framesReport(): LmNetFramesReport {
+        var nS = HS.a[FGS * AW], q1 = nS >= 100 ? hQ(HS, FGS, 0.99) : 0, q01 = nS >= 1000 ? hQ(HS, FGS, 0.999) : 0;
+        var med = 0, c = 0, i, near = 0;
+        if (rhN >= 30) for (i = 0; i < RH.length; i++) if ((c += RH[i]) * 2 >= rhN) { med = 2 + (i + 0.5) * 0.05; break; }
+        var est = med > 0 ? 1000 / med : 0;
+        for (i = 0; i < BHZ.length; i++) if (!near || Math.abs(est - BHZ[i]) < Math.abs(est - near)) near = BHZ[i];
+        var budgets: LmNetBudgetRow[] = [];
+        for (i = 0; i < NB2; i++) {
+            var b = budget(i);
+            if (!(b > 0) && !ivN[i] && !cpuN[i]) continue;
+            budgets.push({ hz: b > 0 ? r3(1000 / b) : null, kind: i < BHZ.length ? 'class' : i === BHZ.length ? 'fpsCap' : 'configured', budgetMs: b > 0 ? r3(b) : null,
+                intervals: ivN[i], intervalOver: ivOver[i], callbacks: cpuN[i], cpuOver: cpuOver[i] });
+        }
+        var scopes: Record<string, LmNetExcRow> = {};
+        for (i = 0; i < EXN; i++) scopes[EXC[i]] = { ms: r3(exSum[i]), mean: exN ? r3(exSum[i] / exN) : null, max: r3(exMax[i]), share: exCb > 0 ? r3(exSum[i] / exCb) : null };
+        return {
+            rafInterval: row(FGR), submitInterval: row(FGS), callbackCpu: row(RCPU), renderCpu: row(X + 4),
+            lows: { fps1: q1 > 0 ? r3(1000 / q1) : null, fps01: q01 > 0 ? r3(1000 / q01) : null, n: nS, minN1: 100, minN01: 1000 },
+            budgets: budgets,
+            refresh: { configuredHz: expHz > 0 ? expHz : null, capHz: lastIv > 0 ? r3(1000 / lastIv) : null, estimatedHz: est > 0 ? Math.round(est) : null, nearestClass: est > 0 ? near : null,
+                onClass: est > 0 ? Math.abs(est - near) <= 0.03 * near : null },
+            stalls: { over50: stN[0], over100: stN[1], over250: stN[2], over500: stN[3], worstMs: fgWorst > 0 ? r3(fgWorst) : null, eligibleMs: r3(fgMs),
+                freezesPerMinute: fgMs >= 1000 ? r3(stN[2] / (fgMs / 60000)) : null },
+            outcomes: { submitted: nSub, canvas: nCanvas, failed: rafFail, limited: rafLim, held: rafHold },
+            exclusive: { frames: exN, callbackMs: r3(exCb), unattributedMs: r3(exSum[16] + exSum[18]), clamped: exClamp, scopes: scopes }
+        };
     }
     /** @type {LmClientNet} */
     var api: LmClientNet = {
@@ -415,22 +497,48 @@ window._lmProfilerNet = (function () {
         frame: function (ms) {
             var now = performance.now();
             put(X + 4, ms);
+            if (inF) exRender = ms;
             if (lastFrame > since) put(X + 5, now - lastFrame);
             if (lastFrame > since && HS.a[(X + 8) * AW] > 0) put(X + 9, tqSlices);
             tqSlices = 0;
             lastFrame = now;
         },
         /* a world frame step phase's ms (or the whole step's: 'step') */
-        phase: function (name, ms) { var i = PHI[name]; if (i !== undefined) put(Z + i, ms); },
+        phase: function (name, ms) {
+            var i = PHI[name];
+            if (i === undefined) return;
+            put(Z + i, ms);
+            /* #225 3A: inside a frame callback, its exclusive scopes (the whole step apart) */
+            if (inF) { if (i === 8) exStep += ms; else exA[i + 1] += ms; }
+        },
+        /* a renderFrame scope of a legacy row while a capture is on (0 grid, 1 physics, 2 cellScene: the
+         * webgl row, 3 ringsHud: the minimap row; profiler.js record*): only its share of the frame (#225 3A) */
+        scope: function (k, ms) { if (inF && k >= 0 && k < 4 && ms >= 0 && ms < Infinity) exA[10 + k] += ms; },
         /* a problem: 0 prepSceneCaught, 1 prepNoContext, 2 invalidInputStamp */
         prob: function (i) { if (i >= 0 && i < 3) probs[i]++; },
         /* an outer scope of the frame (0 overlay, 1 pixiSubmit, 2 afterFrame) from t0 to t1 */
-        span: function (k, t0, t1) { if (k >= 0 && k < 3 && t0 >= since) put(SPAN + k, t1 - t0); },
+        span: function (k, t0, t1) {
+            if (!(k >= 0 && k < 3 && t0 >= since)) return;
+            put(SPAN + k, t1 - t0);
+            if (inF && t1 - t0 >= 0) exA[k === 2 ? 17 : 14 + k] += t1 - t0;
+        },
         /* a frame callback's entry: ts its requestAnimationFrame time (0: no callback, a direct
          * render()), cap the FPS limit (0: none); returns the entry time, the start of rafCpu */
         rafIn: function (ts, cap) {
             var now = performance.now();
+            /* #225 3A: this callback's exclusive scopes start empty */
+            exA.fill(0); exStep = 0; exRender = -1; inF = true;
             if (!(ts > 0)) return now;
+            if (fgTs > 0) {
+                var fg = ts - fgTs;
+                /* a visible forward interval, a stall included (a hidden page: rafBreak cut the chain) */
+                if (fg >= 0 && !hidden()) {
+                    put(FGR, fg); fgMs += fg;
+                    if (fg > fgWorst) fgWorst = fg;
+                    for (var si = 0; si < STH.length; si++) if (fg > STH[si]) stN[si]++;
+                }
+            }
+            fgTs = ts;
             if (ts <= now) put(RLAG, now - ts);
             lastIv = cap > 0 ? 1000 / cap : 0;
             if (lastTs > 0) {
@@ -442,6 +550,7 @@ window._lmProfilerNet = (function () {
                 else if (g > rafLimit()) { rafStl++; put(RSTALL, g); rafCut(); }
                 else {
                     put(RGAP, g);
+                    if (g >= 2 && g < 50) { RH[((g - 2) * 20) | 0]++; rhN++; }
                     if (expHz > 0) {
                         /* diagnostic only (D-01): a whole number of expected periods, within min(1 ms, 15 %) */
                         var p = 1000 / expHz, k = Math.max(1, Math.round(g / p));
@@ -466,22 +575,27 @@ window._lmProfilerNet = (function () {
                 } else a2sInv += cmN;
                 cmN = 0; cmSrc = null;
             }
+            if (tB >= 0) nSub++; else nCanvas++;
             if (!(ts > 0)) return;
             if (lastSubTs > 0 && rafNext(ts - lastSubTs)) put(SGAP, ts - lastSubTs);
             lastSubTs = ts;
+            /* #225 3A: the foreground submission interval, a stall included, against every budget */
+            if (fgSubTs > 0 && ts >= fgSubTs && !hidden()) { put(FGS, ts - fgSubTs); overBudget(ts - fgSubTs, -1); }
+            fgSubTs = ts;
         },
         /* the callback that entered at t0 (rafIn) ends: its CPU when it attempted a frame, else
          * (skipped: 1 not due under the FPS limit, 2 held by Replay Studio, true: either) a count */
         rafOut: function (t0, skipped) {
-            if (!(t0 >= since) || !isOn()) return;
-            if (skipped) { rafSkip++; if (skipped === 1) rafLim++; else if (skipped === 2) rafHold++; }
-            else put(RCPU, performance.now() - t0);
+            if (!(t0 >= since) || !isOn()) { inF = false; return; }
+            /* a Replay Studio hold is an intentional gap: the foreground submission interval starts again after it */
+            if (skipped) { rafSkip++; inF = false; if (skipped === 1) rafLim++; else if (skipped === 2) { rafHold++; fgSubTs = 0; } }
+            else { var cb = performance.now() - t0; put(RCPU, cb); overBudget(-1, cb); excEnd(cb); }
         },
         /* a drawn frame that failed (no prepared scene): no submission (#225 PROF-09) */
         rafFail: function () { rafFail++; },
         /* the page was hidden or shown: the RAF chain broke (a visibility break), the loop probe's baseline too */
         rafBreak: function () {
-            rafCut(); rafVis++;
+            rafCut(); rafVis++; fgTs = 0; fgSubTs = 0;
             probeAt = 0;
             /* PROF-02: an accepted world before the page was hidden is not timed to a frame after it */
             if (cmN) { a2sInv += cmN; cmN = 0; cmSrc = null; }
@@ -501,7 +615,7 @@ window._lmProfilerNet = (function () {
         tileQSlice: function (depth, ms, late) { put(X + 7, depth); put(X + 8, ms); tqSlices++; tqLate += late; },
         /* the shared 40 ms net tick (net-tick.js, #136 LAT-00): a whole run's ms and one entry's ms (the
          * delay a later rank waits for, and which entry is expensive); called only while a capture is on */
-        tickRun: function (ms) { put(TRUN, ms); },
+        tickRun: function (ms) { put(TRUN, ms); if (inF && ms >= 0) exA[0] += ms; },
         tickEntry: function (ms) { put(TRUN + 1, ms); },
         /* the one reCAPTCHA v3 widget (engine/captcha.js, #136 DEP-01): a check's wait from its request to
          * its execute() now (t0: the request; cls: its queue class, 0 the player you control), and an
@@ -522,7 +636,7 @@ window._lmProfilerNet = (function () {
                 overlay: row(SPAN), pixiSubmit: row(SPAN + 1), afterFrame: row(SPAN + 2),
                 rafGap: row(RGAP), rafCallbackLag: row(RLAG), rafCpu: row(RCPU), submitGap: row(SGAP), commitGap: row(CGAP), applyToSubmit: row(A2S),
                 inputDispatch: row(IDSP), inputHandler: row(IHND), inputToCommittedAim: row(I2A), latestInputToCommittedAim: row(I2A + 1), practiceInputToApply: row(PRA),
-                tickRun: row(TRUN), tickEntry: row(TRUN + 1),
+                tickRun: row(TRUN), tickEntry: row(TRUN + 1), fgRaf: row(FGR), fgSubmit: row(FGS), frames: framesReport(),
                 captchaWait: row(CWAIT), captchaFgWait: row(CWAIT + 1), captchaExec: row(CWAIT + 2),
                 phases: { move: row(Z), camera: row(Z + 1), cursor: row(Z + 2), sort: row(Z + 3), hide: row(Z + 4), dl: row(Z + 5), compare: row(Z + 6), chat: row(Z + 7) },
                 step: row(Z + 8),
@@ -558,6 +672,8 @@ window._lmProfilerNet = (function () {
             rafVis = 0; rafClk = 0; rafStl = 0; rafLim = 0; rafHold = 0; rafFail = 0; loopInt = 0;
             recv.fill(0); qdrop.fill(0); obOver.fill(0); cur = null; lastCommit = 0;
             cmSrc = null; cmSock = null; cmN = 0; a2sCoal = 0; a2sInv = 0;
+            RH.fill(0); rhN = 0; ivOver.fill(0); ivN.fill(0); cpuOver.fill(0); cpuN.fill(0); stN.fill(0); fgTs = 0; fgSubTs = 0; fgMs = 0; fgWorst = 0; nSub = 0; nCanvas = 0;
+            exSum.fill(0); exMax.fill(0); exN = 0; exCb = 0; exClamp = 0; inF = false;
             srcN.fill(0); tkClear(); aimDisc = 0; aimUnv = 0; aimPr = 0; prClear(); aimWhy.fill(0); i2sDisc = 0; prDisc = 0; inFocus = 0;
         }
     };
