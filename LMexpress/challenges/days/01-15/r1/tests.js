@@ -1,4 +1,5 @@
 'use strict';
+const __cov = require('../../../../../developers/tests/lib/trophy-day-kit.js').coverage(); // #223: every slot completed by an executed scenario
 /* Pure Skill (category 01-15 r1): positive and negative fixtures for all five trials, negotiation against the actual
  * adapter, then committed records through the actual adapter, scheduler and monthly ledger.
  * Run from the repository root: node LMexpress/challenges/days/01-15/r1/tests.js */
@@ -7,7 +8,7 @@ const read=p=>fs.readFileSync(path.join(__dirname,p),'utf8');
 (async()=>{
  const core=read('../../../sdk/src/core/trophy-core.js');
  const sdk=new Function(core+'\nreturn DailyTrophies;')();
- const day=await sdk.loadDay('01-15',1,()=>new Function('DailyTrophies',read('day.js'))(sdk));
+ const day=await sdk.loadDay('01-15',1,()=>new Function('DailyTrophies',read('day.js'))(__cov.proxy(sdk)));
  let n=0;
  function eq(a,b,label){assert.equal(a,b,label);n++;}
  const meta=JSON.parse(read('description.json'));

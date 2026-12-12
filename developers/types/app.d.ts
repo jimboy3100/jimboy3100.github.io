@@ -1462,6 +1462,8 @@ interface Window {
     _lmDailyOpen?: (tab?: string) => void;
     /* #223 B6: an open Daily Challenges window reads the ledger again (an award of this page, a language change) */
     _lmDailyRefresh?: () => void;
+    /* #223: an open Today view updates its counters in place (live-game.ts calls it from its 500 ms tick, only when the tracked day changed and the page is visible; no ledger read) */
+    _lmDailyProgress?: () => void;
     _lmEventState: LmElEventState | null;
     _lmEventTimer: number | null;
 }

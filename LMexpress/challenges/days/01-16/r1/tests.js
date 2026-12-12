@@ -1,11 +1,12 @@
 /* The Art of Virus Warfare (category 01-16 r1): positive and negative fixtures for all five trials, then the
  * real Legend Mod adapter and SDK award runtime. Run from the repository root: node LMexpress/challenges/days/01-16/r1/tests.js */
 'use strict';
+const __cov = require('../../../../../developers/tests/lib/trophy-day-kit.js').coverage(); // #223: every slot completed by an executed scenario
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const read=p=>fs.readFileSync(path.join(__dirname,p),'utf8');
 (async()=>{
  const {C,A}=new Function(read('../../../sdk/src/core/trophy-core.js')+'\n'+read('../../../sdk/adapters/legend-mod/legend-mod-adapter.js')+'\nreturn {C:DailyTrophies,A:LMTrophyAdapter};')();
- const day=await C.loadDay('01-16',1,async()=>new Function('DailyTrophies',read('day.js'))(C));
+ const day=await C.loadDay('01-16',1,async()=>new Function('DailyTrophies',read('day.js'))(__cov.proxy(C)));
  const desc=JSON.parse(read('description.json'));
  let n=0;
  const eq=(actual,expected,label)=>{assert.deepEqual(actual,expected,label);n++;};

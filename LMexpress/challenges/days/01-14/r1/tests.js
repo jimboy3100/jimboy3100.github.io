@@ -1,4 +1,5 @@
 'use strict';
+const __cov = require('../../../../../developers/tests/lib/trophy-day-kit.js').coverage(); // #223: every slot completed by an executed scenario
 /* Survive the Darkness (category 01-14 r1): positive and negative fixtures for all five trials, the actual adapter's
  * observe.dyinglight family, the actual Dying Light director, then the real SDK runtime and ledger.
  * Run from the repository root: node LMexpress/challenges/days/01-14/r1/tests.js */
@@ -6,7 +7,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const read=p=>fs.readFileSync(path.join(__dirname,p),'utf8');
 const {sdk,A}=new Function(read('../../../sdk/src/core/trophy-core.js')+'\n'+read('../../../sdk/adapters/legend-mod/legend-mod-adapter.js')+'\nreturn {sdk:DailyTrophies,A:LMTrophyAdapter};')();
 (async()=>{
- const day=await sdk.loadDay('01-14',1,()=>new Function('DailyTrophies',read('day.js'))(sdk));
+ const day=await sdk.loadDay('01-14',1,()=>new Function('DailyTrophies',read('day.js'))(__cov.proxy(sdk)));
  const meta=JSON.parse(read('description.json'));
  let checks=0;
  const eq=(name,a,b)=>{assert.deepEqual(a,b,name);checks++;};

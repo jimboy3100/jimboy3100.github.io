@@ -16,6 +16,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const childProcess = require("node:child_process");
+const dayKit = require("./lib/trophy-day-kit");
 const root = path.resolve(__dirname, '..', '..');
 const SDK = 'LMexpress/challenges/sdk/';
 const CORE = SDK + 'src/core/trophy-core', BROWSER = SDK + 'src/platform/browser/trophy-browser', ADAPTER = SDK + 'adapters/legend-mod/legend-mod-adapter';
@@ -73,9 +75,16 @@ function canon(v) {
     const o = v;
     return f + '{' + Object.keys(o).map(k => JSON.stringify(k) + ':' + canon(o[k])).join(',') + '}';
 }
+/* slot coverage of 01-06, whose tests are here (every other published day: its package tests; #223 certification,
+ * K4e): every machine the day makes reports the slots completed */
+const covers = new Map();
+const coverOf = (d) => { let c = covers.get(d); if (!c) {
+    c = dayKit.coverage(false);
+    covers.set(d, c);
+} return c; };
 async function loadCandidate(C, i) {
     const d = ['01-01', '01-02', '01-03'][i], src = read(CANDIDATES[i] + '.js');
-    return C.loadDay(d, 1, async () => { new Function('DailyTrophies', src)(C); });
+    return C.loadDay(d, 1, async () => { new Function('DailyTrophies', src)(coverOf(d).proxy(C)); });
 }
 const settle = () => new Promise(r => setImmediate(r));
 function memStore() {
@@ -1169,6 +1178,28 @@ async function candidateTests() {
         }
     }
     check('K4c every published day (31) gives progress rows the runtime accepts in all five slots (ids, labels, units, row count)', rowBad.length === 0 && manifest.days.length === 31, rowBad);
+    /* the monthly cycle (#223, owner 2026-12-12): day N of every month plays category 01-N of the real manifest at its
+     * published revision (12-13 -> 01-13 from 2026-12-13 00:00 UTC; 11 and 12 at revision 2); 29-31 only where the
+     * month has them (02-29 a leap day; 02-30, 04-31 are no date); the UTC day changes exactly at midnight */
+    const S = new Function(read('LMexpress/challenges/core/sdk.js') + '\nreturn LMChallengeSDK;')();
+    const fileT = { readJson: async (p) => json(p), loadScript: async () => { throw new Error('no code'); } }, sig = new AbortController().signal;
+    const cycle = [];
+    for (const [date, want] of [['12-13', '01-13/r1'], ['12-12', '01-12/r2'], ['11-11', '01-11/r2'], ['01-31', '01-31/r1'], ['02-01', '01-01/r1'], ['02-28', '01-28/r1'], ['02-29', '01-29/r1'], ['03-31', '01-31/r1'], ['04-30', '01-30/r1'], ['12-31', '01-31/r1']]) {
+        const d = await S.readDay(fileT, date, sig);
+        if (!d || d.date + '/r' + d.revision !== want || d.monthly !== true)
+            cycle.push(date + ' -> ' + (d ? d.date + '/r' + d.revision : 'null'));
+    }
+    for (const date of ['02-30', '04-31', '06-31', '13-01']) {
+        try {
+            await S.readDay(fileT, date, sig);
+            cycle.push(date + ' accepted');
+        }
+        catch (e) { /* no such date */ }
+    }
+    const mid = Date.UTC(2026, 11, 13);
+    if (S.today(new Date(mid - 1)) !== '12-12' || S.today(new Date(mid)) !== '12-13' || S.today(new Date(Date.UTC(2027, 0, 1) - 1)) !== '12-31' || S.today(new Date(Date.UTC(2027, 0, 1))) !== '01-01')
+        cycle.push('utc midnight');
+    check('K4d the monthly cycle: day N of any month resolves category 01-N of the manifest at its revision (12-13 -> 01-13, 11 and 12 at r2, February, 29-31, year end); no category for a date a month lacks; the day changes at 00:00 UTC', cycle.length === 0, cycle);
     /* through the SDK runtime with an adapter that offers everything they need: frames they accept */
     for (let i = 0; i < 3; i++) {
         const day = days[i], ids = JAN[i];
@@ -3048,7 +3079,7 @@ async function trustedTxParityTests() {
 }
 async function loadJan6(C) {
     const src = read(JAN6 + '.js');
-    return C.loadDay('01-06', 1, async () => { new Function('DailyTrophies', src)(C); });
+    return C.loadDay('01-06', 1, async () => { new Function('DailyTrophies', src)(coverOf('01-06').proxy(C)); });
 }
 async function clanFfaRuleTests() {
     const C = core(), day = await loadJan6(C);
@@ -3640,6 +3671,26 @@ async function main() {
     await familyTests();
     await b1CapabilityTests();
     await trustedTxParityTests();
+    /* K4e (#223 certification): every slot of every published day is completed by at least one executed scenario of
+     * the real SDK machine: 01-06 here (its pipeline tests), every other day by its package tests (days/01-DD/rN/tests.js,
+     * which fail when a slot was never completed), run here, each in its own process (about 10 s for all) */
+    const pubDays = json('LMexpress/challenges/manifest.json').days;
+    const pkgBad = [];
+    for (const d of pubDays) {
+        if (d.date === '01-06')
+            continue;
+        const rel = 'LMexpress/challenges/days/' + d.date + '/r' + d.revision + '/tests.js';
+        if (!fs.existsSync(path.join(root, rel))) {
+            pkgBad.push(d.date + ': no tests.js');
+            continue;
+        }
+        const r = childProcess.spawnSync(process.execPath, [path.join(root, rel)], { cwd: root, encoding: 'utf8', timeout: 60000 });
+        const out = String(r.stdout || '') + String(r.stderr || '');
+        if (r.status !== 0 || !/slot coverage/.test(out) || /FAIL/.test(out))
+            pkgBad.push(d.date + ': ' + (out.split('\n').find(l => /FAIL/.test(l)) || 'exit ' + r.status));
+    }
+    const six = covers.get('01-06')?.missing() ?? [1, 2, 3, 4, 5];
+    check('K4e slot coverage: every slot of the 31 published days is completed by an executed scenario of the SDK machine (01-06 here, the others by their package tests, all passing)', pkgBad.length === 0 && six.length === 0 && pubDays.length === 31, { pkgBad, six });
     console.log((failures ? failures + ' FAILED' : 'all trophy SDK checks passed') + ' (' + (Date.now() - started) + ' ms)');
     process.exitCode = failures ? 1 : 0;
 }

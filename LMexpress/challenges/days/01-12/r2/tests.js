@@ -1,4 +1,5 @@
 'use strict';
+const __cov = require('../../../../../developers/tests/lib/trophy-day-kit.js').coverage(); // #223: every slot completed by an executed scenario
 /* The Art of Multibox (category 01-12 r2): positive and negative fixtures for all five trials, then the actual adapter ->
  * SDK -> ledger with synthetic observations. Run from the repository root: node LMexpress/challenges/days/01-12/r2/tests.js */
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
@@ -8,7 +9,7 @@ let passes=0;
 const eq=(name,a,b)=>{assert.deepEqual(a,b,name);passes++;};
 const rejects=(name,fn)=>{assert.throws(fn,undefined,name);passes++;};
 (async()=>{
-    const day=await sdk.loadDay('01-12',2,async()=>new Function('DailyTrophies',read('day.js'))(sdk));
+    const day=await sdk.loadDay('01-12',2,async()=>new Function('DailyTrophies',read('day.js'))(__cov.proxy(sdk)));
     const meta=JSON.parse(read('description.json'));
     eq('metadata requirements',meta.capabilities,day.requiredCapabilities.map(x=>x.id));
     eq('15 trophies',meta.trials.reduce((n,t)=>n+t.trophies,0),15);

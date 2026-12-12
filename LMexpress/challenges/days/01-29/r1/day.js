@@ -8,11 +8,11 @@
  * Active time is the eligible interval world.interval credits between two adjacent committed updates of
  * a living earning life (one stream, at most 2 s apart) that ends at most 15 s after an earlier update in
  * which the life ate something itself (food, a virus, ejected mass or a player cell; never a cell of one
- * of the player's own units). A cell that stops moving eats nothing, so idle,
- * background or away time stops counting after 15 s; a break forgets the last eat. Captures are enemy
- * player cells of 100 mass or more (combat.eats). Rank time is the interval between two adjacent updates
- * of one rank epoch with a fresh rank of at least ten listed rows. Durable progress: five capped
- * counters; nothing is extrapolated. */
+ * of the player's own units). Recent eating is the evidence of play (a proxy, not proof of input): idle,
+ * background or away time that eats nothing stops counting after 15 s; a break forgets the last eat. Captures
+ * are enemy player cells of 100 mass or more (combat.eats). Rank time is the same active interval (#223-R2:
+ * no rank time while inactive) between two adjacent updates of one rank epoch with a fresh rank of at least
+ * ten listed rows. Durable progress: five capped counters; nothing is extrapolated. */
 (function () {
     'use strict';
     const A = DailyTrophies.authoring;
@@ -130,12 +130,13 @@
             const credit = adjacent && old && w.intervalMs > 0 && w.intervalMs <= dt ? w.intervalMs : 0;
             // The interval since the previous update counts when it ends at most 15 s after an earlier own eat
             // (an eat in this update counts from the next interval on).
-            if (credit && this.lastEat >= 0 && f.at - this.lastEat <= ACTIVE_MS)
+            const active = credit > 0 && this.lastEat >= 0 && f.at - this.lastEat <= ACTIVE_MS;
+            if (active)
                 this.add('activeMs', credit);
             if (ate)
                 this.lastEat = f.at;
             const rank = r.fresh && r.rank !== null && r.listed >= 10 && r.rank <= r.listed ? r.rank : 0;
-            if (credit && old && old.epoch === r.epoch && rank >= 1 && old.rank === rank) {
+            if (active && old && old.epoch === r.epoch && rank >= 1 && old.rank === rank) {
                 if (rank <= 5)
                     this.add('top5Ms', credit);
                 if (rank === 1)

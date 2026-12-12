@@ -17,7 +17,7 @@
  * DailyTrophies.create(platform).attach(adapter): the SDK leases, loads the day's day.js, keeps the
  * ledger and evaluates; the adapter translates the same collector records into canonical evidence.
  * This file keeps only what is Legend Mod's: the collector, eligibility, the account scope, and
- * where the HUD and the notices appear.
+ * where the notices appear (no progress on the game screen: the profile window shows it).
  *
  * Collector (window._lmLive, set only while a day is tracked): passive evidence of the main
  * connection (P1) of an official Agar.io FFA server. The world update stages its eats in a
@@ -277,7 +277,7 @@
      * minimap detail, the minimap itself is shown (a setting alone, without its effect, does not).
      * Runtime assistance (Full Map or another spectator view, multibox units, macro or permanent feed,
      * a locked position) is read at every committed update (a few flags, no scan); the settings at the
-     * life's confirmed spawn, at every settingApplied of a listed key and on the 500 ms HUD tick. Any
+     * life's confirmed spawn, at every settingApplied of a listed key and on the 500 ms tick. Any
      * finding, a gap or a hidden page latches the life as assisted; a joined life is never complete. */
     const HELPERS = Object.freeze({
         splitRange: false, qdsplitRange: false, sdsplitRange: false, tripleSplitRange: false, mbMultiSplitRange: false,
@@ -306,7 +306,7 @@
     const unitAimAt = new WeakMap();
     let srcBorder = null, srcProto = NaN, srcClient = NaN, srcMode = '', partyToken = false, partyClaims = -1, partyMode = '', aimAt = 0;
     const FEATURES = Object.freeze(['split', 'eject', 'virus', 'merge']);
-    let hud = null, hudDirty = false, hudTimer = 0;
+    let viewDirty = false, tickTimer = 0;
     function ineligible(conn, partyLocal = act?.partyLocal === true) {
         if (conn !== W.legendmod)
             return 'source';
@@ -651,7 +651,7 @@
                 pushX({ kind: 'x.incomplete', packet, family: 'dyinglight', reason: 'unavailable' });
         }
         if (fam & F_STRATEGY) {
-            /* the cached sample only (sampled on the HUD tick, never awaited here) */
+            /* the cached sample only (sampled on the 500 ms tick, never awaited here) */
             const sample = alive && !pageHidden && strategyProbe ? strategyProbe.read(txT) : null;
             if (sample)
                 pushX({ kind: 'x.strategy.local', packet, sample });
@@ -772,7 +772,7 @@
     }
     function assistBreak() { if (assistClean) {
         assistClean = false;
-        hudDirty = true;
+        viewDirty = true;
     } }
     /* the builder's probe (every world transaction of a day requiring assistance.none): a few flags */
     function assistance() {
@@ -851,8 +851,8 @@
         }
         else
             push(Object.assign(hdr(performance.now(), 0), { kind: 'life.start', joined }));
-        /* the HUD shows while a life runs: repainted at the next tick even when the day sends no change */
-        hudDirty = true;
+        /* an open Today view updates at the next tick even when the day sends no change */
+        viewDirty = true;
     }
     /* ---- the collector (window._lmLive) ---- */
     const hooks = {
@@ -1356,7 +1356,7 @@
         if (typeof DailyTrophies === 'undefined' || typeof DailyTrophiesBrowser === 'undefined' || (adapter && typeof LMTrophyAdapter === 'undefined'))
             throw new Error('Trophy SDK missing');
     }
-    /* collector on: the engine calls window._lmLive, the lifecycle hooks are on, the HUD repaints */
+    /* collector on: the engine calls window._lmLive, the lifecycle hooks are on, the 500 ms tick runs */
     function track(a, conn) {
         act = a;
         reason = '';
@@ -1364,7 +1364,7 @@
         W._lmLive = safeHooks;
         pageHidden = document.visibilityState === 'hidden';
         listen(true);
-        hudTimer = window.setInterval(paint, 500);
+        tickTimer = window.setInterval(tick, 500);
         if (conn.play && conn === W.legendmod)
             startLife(conn, true);
         a.status();
@@ -1430,9 +1430,9 @@
             ...(stagedRun ? { database: STAGE_DB } : {}),
             categoryDate: date => date === today.date ? meta.date : date,
             resolveDay: date => date === meta.date ? DailyTrophies.loadDay(meta.date, meta.revision, () => load('trophyDay:' + meta.date + '/r' + meta.revision, dir + 'day.js')) : Promise.resolve(null),
-            onAward: stagedRun ? function () { hudDirty = true; } : awarded,
+            onAward: stagedRun ? function () { viewDirty = true; } : awarded,
             onChange() {
-                hudDirty = true;
+                viewDirty = true;
                 const d = attachment ? attachment.diagnostics() : null;
                 if (d && (d.state === 'otherTab' || d.state === 'storage'))
                     tell(d.state);
@@ -1469,7 +1469,10 @@
                 /* no day running (another tab's: the collector is uninstalled at once, idle) */
                 if (!v)
                     return null;
-                return { date: v.date, status: d.state, slots: v.slots.map(s => ({ slot: s.slot, completed: s.completed, disabled: '', progress: s.progress })) };
+                /* #224: an API 3 day stops as a whole (faulted, storage, conflict, another tab...): every slot not completed
+                 * then names that state, so no view offers it as the next attainable trial */
+                const off = d.state === 'tracking' || d.state === 'attaching' || d.state === 'idle' ? '' : d.state;
+                return { date: v.date, status: d.state, slots: v.slots.map(s => ({ slot: s.slot, completed: s.completed, disabled: s.completed ? '' : off, progress: s.progress })) };
             },
             save() { },
             stop: () => at.detach()
@@ -1553,7 +1556,7 @@
                 day, scope, year: today.year, date: today.date, session, store,
                 schedule: B.schedule, mono: B.mono, wall: B.wall,
                 onAward: awarded,
-                onChange() { hudDirty = true; }
+                onChange() { viewDirty = true; }
             });
             track({
                 scope, year: today.year, date: today.date, dayEnd: today.end,
@@ -1622,12 +1625,10 @@
             clan.stop();
             clan = null;
         }
-        if (hudTimer) {
-            clearInterval(hudTimer);
-            hudTimer = 0;
+        if (tickTimer) {
+            clearInterval(tickTimer);
+            tickTimer = 0;
         }
-        if (hud)
-            hud.style.display = 'none';
         reason = why;
         try {
             await a.stop();
@@ -1713,7 +1714,7 @@
     const announced = [];
     let queued = [];
     function awarded(a) {
-        hudDirty = true;
+        viewDirty = true;
         /* the cached profile totals are older than this award */
         summaries.clear();
         if (!a || typeof a.id !== 'string' || announced.indexOf(a.id) >= 0 || queued.some(q => q.id === a.id))
@@ -1851,6 +1852,9 @@
             announced.push(a.id);
         if (announced.length > ANNOUNCED_MAX)
             announced.splice(0, announced.length - ANNOUNCED_MAX);
+        /* the views first, apart from the notice (#224): the mounted profile entry and an open Daily Challenges window
+         * read the ledger again even when no toast is shown (muted achievements, no toastr, an older award) */
+        refreshViews();
         const fresh = list.filter(a => a.scope === scope && a.slot >= 1 && a.slot <= 5 && Math.abs(now - a.at) <= FRESH_MS).sort((x, y) => x.slot - y.slot);
         if (!fresh.length || typeof toastr === 'undefined')
             return;
@@ -1885,34 +1889,24 @@
             toastr.success(html, '', opts);
         }
         catch (e) { /* a notice never reaches the game */ }
-        /* an open Daily Challenges window reads the ledger again (history-badges.js) */
+    }
+    /* after a commit: the profile entry this page mounted (still in the page) and an open Daily Challenges window
+     * (history-badges.js) read the ledger again; each read keeps its own generation and scope checks */
+    function refreshViews() {
+        if (profileEl && profileEl.isConnected)
+            void profile(profileEl);
         try {
             if (typeof W._lmDailyRefresh === 'function')
                 W._lmDailyRefresh();
         }
         catch (e) { }
     }
-    function box() {
-        if (hud && hud.isConnected)
-            return hud;
-        const host = document.getElementById('overlays-hud') || document.body;
-        if (!host)
-            return null;
-        hud = document.createElement('div');
-        hud.id = 'lm-live-trophies';
-        hud.className = 'hud stats-hud-color';
-        hud.setAttribute('role', 'status');
-        hud.setAttribute('aria-live', 'polite');
-        /* taps pass through it (it never blocks the game). Beside the bottom-left column of the toasts and the
-         * chat (#toast-container, #chat-box: 280 px from 10 px, ogario.v3.css), not in it: an unlock notice
-         * there was drawn over these lines (#223 B6 browser check, phones most) */
-        hud.style.cssText = 'display:none;left:calc(min(300px, 100vw - 160px));top:62%;transform:none;font-size:13px;line-height:1.3;text-align:left;max-width:40vw;pointer-events:none';
-        host.appendChild(hud);
-        return hud;
-    }
-    /* repainted at most every 500 ms, only when something changed and the page is visible */
-    function paint() {
-        /* off the gameplay path (this 500 ms tick): the strategy sample and the helper settings */
+    /* The 500 ms tick while a day is tracked (#223, owner 2026-12-12: no trophy progress on the game screen; the
+     * progress lives in the profile's Daily Challenges window and an achieved goal is announced). Off the
+     * gameplay path: the strategy sample, the helper settings and, only when the day's counters changed and the
+     * page is visible, one call of the open Today view's in-place update (history-badges.ts _lmDailyProgress:
+     * it updates its counters without reading the ledger again; absent while the window is closed). */
+    function tick() {
         if (strategyProbe) {
             if (life && act && !pageHidden && (planOf(act) & F_STRATEGY))
                 void strategyProbe.sample();
@@ -1921,19 +1915,14 @@
         }
         if (assistOn && assistClean && life && helpersActive())
             assistBreak();
-        if (!hudDirty || !act || document.hidden)
+        if (!viewDirty || !act || document.hidden)
             return;
-        hudDirty = false;
-        const el = box(), view = act.view();
-        if (!el || !view)
-            return;
-        const lines = DailyTrophiesBrowser.hudLines(view, {
-            title: text('modules.live.title'), saveFailed: text('modules.live.saveFailed'), otherWriter: text('modules.live.not.otherTab'),
-            storage: text('modules.live.not.storage'), slotOff: text('modules.live.slotOff')
-        });
-        el.textContent = lines.join('\n');
-        el.style.whiteSpace = 'pre-line';
-        el.style.display = life ? 'block' : 'none';
+        viewDirty = false;
+        try {
+            if (typeof W._lmDailyProgress === 'function')
+                W._lmDailyProgress();
+        }
+        catch (e) { /* a view never reaches the game */ }
     }
     /* The Profile's Daily Challenges entry (history-badges.js _lmLiveTrophiesProfile, each time the
      * profile stats open, and its window _lmDailyOpen). Everything is read from this browser's ledger
@@ -2120,7 +2109,9 @@
         return Object.freeze({
             scope, year: d.year, date: d.date, resetAt: d.end, day, live, state,
             awarded: Object.freeze(read.awarded.filter(s => s >= 1 && s <= 5).slice().sort()),
-            reason: live ? '' : (reason || (day ? '' : 'unpublished'))
+            /* #224: a tracked day that stopped (faulted, save failed, storage, another writer) keeps its reason;
+             * live slot completion is this page's evaluation, awarded is the ledger's commit */
+            reason: live && (state === 'tracking' || state === 'attaching' || state === 'idle') ? '' : (reason || (live ? state : '') || (day ? '' : 'unpublished'))
         });
     }
     async function history(before, limit) {
@@ -2131,7 +2122,9 @@
     }
     /* The entry's two lines (the latest request only; never another scope's: when the account changed
      * while the ledger was read, the line is read again for the current one) */
+    let profileEl = null;
     async function profile(el) {
+        profileEl = el;
         const g = ++profileGen, scope = scopeOf();
         let line;
         try {

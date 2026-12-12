@@ -1,4 +1,5 @@
 'use strict';
+const __cov = require('../../../../../developers/tests/lib/trophy-day-kit.js').coverage(); // #223: every slot completed by an executed scenario
 /* The Marathon (category 01-29 r1): positive and negative fixtures for all five trials.
  * Run from the repository root: node LMexpress/challenges/days/01-29/r1/tests.js */
 const fs = require('node:fs'), path = require('node:path');
@@ -6,7 +7,7 @@ const read = p => fs.readFileSync(path.join(__dirname, p), 'utf8');
 async function run() {
     const sdk = new Function(read('../../../sdk/src/core/trophy-core.js') + '\nreturn DailyTrophies;')();
     const adapter = new Function('DailyTrophies', read('../../../sdk/adapters/legend-mod/legend-mod-adapter.js') + '\nreturn LMTrophyAdapter;')(sdk);
-    const day = await sdk.loadDay('01-29', 1, async () => new Function('DailyTrophies', read('day.js'))(sdk));
+    const day = await sdk.loadDay('01-29', 1, async () => new Function('DailyTrophies', read('day.js'))(__cov.proxy(sdk)));
     const desc = JSON.parse(read('description.json'));
     let passed = 0;
     function eq(label, actual, expected) { if (actual !== expected) throw Error(label + ': ' + actual + ' != ' + expected); passed++; }
@@ -64,10 +65,13 @@ async function run() {
     d = driver(); d.spawn(); d.play(60 * MIN + 1000); for (let i = 0; i < 50; i++) d.eat(1000); eq('long-distance predator', (d.m.checkpoint(), d.m.progress(3).every(o => o.done)), true);
     d = driver(); d.spawn(); d.play(59 * MIN); for (let i = 0; i < 50; i++) d.eat(1000); eq('59 minutes', d.m.progress(3).every(o => o.done), false);
     // Slot 4: 30 minutes in the Top 5 and 75,000 enemy mass.
-    d = driver(); d.spawn(); d.setRank(5); d.frame(); d.play(30 * MIN, { every: 0 }); for (let i = 0; i < 75; i++) d.eat(1000); eq('sustained excellence', d.m.progress(4).every(o => o.done), true);
+    d = driver(); d.spawn(); d.setRank(5); d.frame(); d.play(30 * MIN + 1000); for (let i = 0; i < 75; i++) d.eat(1000); eq('sustained excellence', d.m.progress(4).every(o => o.done), true);
+    // #223-R2: rank time counts only while active (an own eat within the previous 15 s), as active play does.
+    d = driver(); d.spawn(); d.setRank(1); d.frame(); d.play(40000, { every: 0 }); eq('rank 1 without eating: no rank time', [d.p().top5Ms, d.p().firstMs, d.p().activeMs].join(), '0,0,0');
+    d = driver(); d.spawn(); d.setRank(1); d.frame(); d.play(1000); d.play(60000, { every: 0 }); eq('rank time stops 15 s after the last eat', [d.p().top5Ms, d.p().firstMs].join(), '15000,15000');
     d = driver(); d.spawn(); d.setRank(6); d.frame(); d.play(30 * MIN, { every: 0 }); eq('rank 6 is not Top 5', d.p().top5Ms, 0);
     d = driver(); d.spawn(); d.setRank(2, { listed: 9 }); d.frame(); d.play(MIN, { every: 0 }); eq('nine listed rows', d.p().top5Ms, 0);
-    d = driver(); d.spawn(); d.setRank(2); d.frame(); d.play(MIN, { every: 0 }); d.setRank(3); d.play(MIN, { every: 0 }); eq('a rank change loses one interval', d.p().top5Ms, 2 * MIN - 1000);
+    d = driver(); d.spawn(); d.setRank(2); d.frame(); d.play(MIN); d.setRank(3); d.play(MIN); eq('a rank change loses one interval', d.p().top5Ms, 2 * MIN - 2000);
     // Slot 5: everything.
     d = driver(); d.spawn(); d.setRank(1); d.frame(); d.play(90 * MIN + 1000); for (let i = 0; i < 150; i++) d.eat(1000); for (let i = 0; i < 50; i++) d.eat(100);
     eq('marathon legend', d.m.progress(5).every(o => o.done), true); eq('first-place time capped at 15 minutes', d.p().firstMs, 15 * MIN);

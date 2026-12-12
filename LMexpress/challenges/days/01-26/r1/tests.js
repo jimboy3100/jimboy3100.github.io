@@ -1,4 +1,5 @@
 'use strict';
+const __cov = require('../../../../../developers/tests/lib/trophy-day-kit.js').coverage(); // #223: every slot completed by an executed scenario
 /* The Comeback King (category 01-26 r1): positive and negative fixtures for all five trials.
  * Run from the repository root: node LMexpress/challenges/days/01-26/r1/tests.js */
 const fs = require('node:fs'), path = require('node:path');
@@ -6,7 +7,7 @@ const read = p => fs.readFileSync(path.join(__dirname, p), 'utf8');
 async function run() {
     const sdk = new Function(read('../../../sdk/src/core/trophy-core.js') + '\nreturn DailyTrophies;')();
     const adapter = new Function('DailyTrophies', read('../../../sdk/adapters/legend-mod/legend-mod-adapter.js') + '\nreturn LMTrophyAdapter;')(sdk);
-    const day = await sdk.loadDay('01-26', 1, async () => new Function('DailyTrophies', read('day.js'))(sdk));
+    const day = await sdk.loadDay('01-26', 1, async () => new Function('DailyTrophies', read('day.js'))(__cov.proxy(sdk)));
     const desc = JSON.parse(read('description.json'));
     let passed = 0;
     function eq(label, actual, expected) { if (actual !== expected) throw Error(label + ': ' + actual + ' != ' + expected); passed++; }
