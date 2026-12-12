@@ -4537,6 +4537,7 @@
             return '';
         },
         lm25State() {
+            this._lm25Check();
             var N = this._lm25N;
             return { on: !!this._lm25Req, why: this._lm25Why || '', frames: N ? N.on : 0, classic: N ? N.classic : 0 };
         },
@@ -4544,6 +4545,24 @@
             this._lm25Req = false;
             this._lm25Why = why;
             this._lm25P = null;
+        },
+        /* #196: the terms of both modes checked now, not only by the frames that draw them: a mode whose
+         * terms ended (Practice, a replay, a spawn, another server, context or backend) is turned off
+         * at once, so it never comes back by itself when they hold again before one of its frames
+         * ran. Asked by the Director's state, the input (lm25Unmap) and a frame PixiJS did not
+         * present (_lmPixiPresent); only while a mode is asked. True: the angled view is still on */
+        _lm25Check() {
+            var why;
+            if (this._lm25Req && (why = this._lm25Lost(false, this._lm25P, this._lm25Gen, this._lm25Seq)))
+                this._lm25Drop(why);
+            if (!this._lm25TReq)
+                return false;
+            why = this._lm25Lost(false, this._lm25TP, this._lm25TGen, this._lm25TSeq);
+            if (why) {
+                this._lm25TiltDrop(why);
+                return false;
+            }
+            return true;
         },
         /* '' while a mode (the spheres, the angled view) may stay on, else why not; fresh: asked now (no
          * earlier context or connection), else P0 / gen0 / seq0: the PixiJS state, context generation
@@ -4601,39 +4620,56 @@
          * context); they share the meshes' uniform groups and skin arrays. Their programs are linked
          * here from PixiJS's own processed sources without waiting (_lmRawGlLinkStart), so the ask
          * does not block; _lm25Ready hands them to PixiJS once linked. null: no variant (a link that
-         * failed before declines at once) */
+         * failed before declines at once). Taken as a whole or not at all: S.gen is the context's
+         * only once every link is started (S.gen of another context: links not started, asked again
+         * by the next ask), and without PixiJS's program build (_getProgramData) the mode declines,
+         * so PixiJS never links a variant itself on a frame (it would wait for it there) */
         _lm25Make(P) {
             var gen = this._lmGlGen || 0, S = P.lm25, gl = P.gl;
             if (S && (S.fail || S.gen === gen))
                 return S.fail ? null : S;
             if (!gl || this._lmRawGlLost(gl))
                 return null;
-            if (!S) {
-                var G = this._lm25Glsl();
-                if (!G)
-                    return null;
-                var X = window.PIXI, c0 = P.cells.shader, r0 = c0.resources;
-                var cell = new X.Shader({ glProgram: new X.GlProgram({ vertex: G.cellVs, fragment: G.cellFs, name: 'lm-cell-sphere' }),
-                    resources: { lmCell: P.cellU, lmPass: r0.lmPass, u_skinArray: r0.u_skinArray, u_skinArray2: r0.u_skinArray2 } });
-                var j0 = P.jelly && P.jellyFill ? P.jellyFill.mesh.shader : null, jelly = null;
-                if (j0) {
-                    jelly = new X.Shader({ glProgram: new X.GlProgram({ vertex: G.jellyVs, fragment: G.jellyFs, name: 'lm-jelly-sphere' }),
-                        resources: { lmJelly: P.jellyU, u_skinArray: j0.resources.u_skinArray, u_skinArray2: j0.resources.u_skinArray2 } });
+            var sys = P.renderer ? P.renderer.shader : null;
+            if (!sys || typeof sys._getProgramData !== 'function')
+                return null;
+            var links = [], i;
+            try {
+                if (!S) {
+                    var G = this._lm25Glsl();
+                    if (!G)
+                        return null;
+                    var X = window.PIXI, c0 = P.cells.shader, r0 = c0.resources;
+                    var cell = new X.Shader({ glProgram: new X.GlProgram({ vertex: G.cellVs, fragment: G.cellFs, name: 'lm-cell-sphere' }),
+                        resources: { lmCell: P.cellU, lmPass: r0.lmPass, u_skinArray: r0.u_skinArray, u_skinArray2: r0.u_skinArray2 } });
+                    var j0 = P.jelly && P.jellyFill ? P.jellyFill.mesh.shader : null, jelly = null;
+                    if (j0) {
+                        jelly = new X.Shader({ glProgram: new X.GlProgram({ vertex: G.jellyVs, fragment: G.jellyFs, name: 'lm-jelly-sphere' }),
+                            resources: { lmJelly: P.jellyU, u_skinArray: j0.resources.u_skinArray, u_skinArray2: j0.resources.u_skinArray2 } });
+                    }
+                    /* (gen -1: no link started yet) */
+                    S = P.lm25 = { cell: cell, jelly: jelly, cell0: c0, jelly0: j0, cellOn: false, jellyOn: false, gen: -1, links: null, fail: false };
                 }
-                S = P.lm25 = { cell: cell, jelly: jelly, cell0: c0, jelly0: j0, cellOn: false, jellyOn: false, gen: gen, links: [], fail: false };
+                var progs = S.jelly ? [S.cell.glProgram, S.jelly.glProgram] : [S.cell.glProgram];
+                for (i = 0; i < progs.length; i++) {
+                    /* (PixiJS's processed sources, the ones its own build would link) */
+                    var gp = progs[i], job = this._lmRawGlLinkStart(gl, gp.vertex || '', gp.fragment || '');
+                    if (!job)
+                        break;
+                    links.push({ gp: gp, job: job });
+                }
+            }
+            catch (e) {
+                /* (a variant PixiJS would not make: declined, the renderer stays) */
+                i = -1;
+            }
+            if (!S || links.length !== (S.jelly ? 2 : 1)) {
+                for (i = 0; i < links.length; i++)
+                    this._lmRawGlLinkFree(gl, links[i].job);
+                return null;
             }
             S.gen = gen;
-            S.links = [];
-            var progs = S.jelly ? [S.cell.glProgram, S.jelly.glProgram] : [S.cell.glProgram];
-            for (var i = 0; i < progs.length; i++) {
-                /* (PixiJS's processed sources, the ones its own build would link) */
-                var gp = progs[i], job = this._lmRawGlLinkStart(gl, gp.vertex || '', gp.fragment || '');
-                if (!job) {
-                    this._lm25Unlink(S, gl);
-                    return null;
-                }
-                S.links.push({ gp: gp, job: job });
-            }
+            S.links = links;
             P.rawGl = true;
             return S;
         },
@@ -4670,27 +4706,31 @@
                 if (!done)
                     return 0;
             }
-            /* all linked: PixiJS takes them (its own build reads their attributes and uniforms) */
-            S.links = null;
+            /* all linked: PixiJS takes them (its own build reads their attributes and uniforms). A
+             * program taken is PixiJS's from then on; one not taken yet is still S's: on a failure
+             * every one not taken is let go (S.links keeps them until they are) */
             P.rawGl = true;
             for (i = 0; i < L.length; i++) {
-                var gp = L[i].gp, prog = L[i].job.prog;
+                var gp = L[i].gp, prog = L[i].job.prog, ok = false;
                 if (sys && typeof sys._getProgramData === 'function') {
                     try {
                         this._lmRawGlAdoptProgram(gl, prog, function () { sys._getProgramData(gp); });
+                        ok = true;
                     }
                     catch (e) {
-                        /* (the program as PixiJS would not take it: the mode declines, the renderer stays) */
-                        this._lmRawGlLinkFree(gl, L[i].job);
-                        S.fail = true;
-                        return -1;
+                        ok = false;
                     }
                 }
-                else {
-                    /* (no such build: PixiJS links the same sources itself on the first frame) */
-                    this._lmRawGlLinkFree(gl, L[i].job);
+                if (!ok) {
+                    /* (the program as PixiJS would not take it, or no build to take it: the mode
+                     * declines, the renderer stays) */
+                    S.links = L.slice(i);
+                    this._lm25Unlink(S, gl);
+                    S.fail = true;
+                    return -1;
                 }
             }
+            S.links = null;
             return 1;
         },
         /* the classic shaders back on the meshes (every frame starts with them: the ordered runs take theirs from there) */
@@ -4715,8 +4755,9 @@
                 return;
             }
             var N = this._lm25N, ms = defaultmapsettings, S = P.lm25;
-            /* the variants still linking: this frame classic; a failed link turns the mode off */
-            var rd = S && S.links ? this._lm25Ready(P, S) : 1;
+            /* the variants still linking: this frame classic; a failed link turns the mode off (S without
+             * links: handed to PixiJS in this context, else never started here: off) */
+            var rd = !S ? 1 : S.links ? this._lm25Ready(P, S) : !S.fail && S.gen === (this._lmGlGen || 0) ? 1 : -1;
             if (rd < 0) {
                 this._lm25Drop('shader');
                 return;
@@ -4778,6 +4819,7 @@
             return '';
         },
         lm25TiltState() {
+            this._lm25Check();
             var N = this._lm25TN;
             return { on: !!this._lm25TReq, why: this._lm25TWhy || '', frames: N ? N.on : 0, classic: N ? N.classic : 0 };
         },
@@ -4829,7 +4871,11 @@
                     this._lm25TWhy = 'preparing';
                     return;
                 }
-                this._lmRawGlTilt(gl, T, LM25_K);
+                /* (false: the copy texture could not be made; nothing drawn, the frame stays flat) */
+                if (!this._lmRawGlTilt(gl, T, LM25_K)) {
+                    this._lm25TiltDrop('shader');
+                    return;
+                }
             }
             catch (e) {
                 this._lm25TiltDrop('shader');
@@ -4841,10 +4887,12 @@
         },
         /* a point of the tilted screen (nx, ny: from the canvas centre, -1 .. 1 of its half width and
          * half height, y down) as the point of the flat frame drawn under it (same units), or null
-         * while the last frame was not tilted. The inverse of _lmRawGlTilt's homography; one object
-         * reused (no allocation) */
+         * while the last frame was not tilted or the view's terms no longer hold (_lm25Check: turned
+         * off then). The inverse of _lmRawGlTilt's homography; one object reused (no allocation) */
         lm25Unmap(nx, ny) {
             if (!this._lm25TOn || !this._lm25TReq || this._lmPixi !== this._lm25TP || !Number.isFinite(nx) || !Number.isFinite(ny))
+                return null;
+            if (!this._lm25Check())
                 return null;
             var Y = -ny, d = LM25_K[1] - LM25_P * Y;
             if (!(d > 0))

@@ -89,21 +89,22 @@ function lmAccessoryFrame(cell) {
     var st = cell._lmAcc;
     if (!st) {
         st = cell._lmAcc = {
-            id: -1, f: -1, t: 0, x: 0, y: 0, vx: 0, vy: 0, ux: 0, uy: 0, n: 0, tilt: false,
+            id: -1, r: 0, f: -1, t: 0, x: 0, y: 0, vx: 0, vy: 0, ux: 0, uy: 0, n: 0, tilt: false,
             s0: { n: '', a: 0, w: 0, f: -1 }, s1: { n: '', a: 0, w: 0, f: -1 }
         };
     }
     if (st.f === f)
         return st;
     var LM = window.legendmod, now = LM && typeof LM._lmMoveT === 'number' ? LM._lmMoveT : Date.now();
-    var x = cell.x, y = cell.y, dt = (now - st.t) / 1000, dvx = 0, dvy = 0;
-    if (st.n && st.id === cell.id && st.f === f - 1 && dt === 0) {
+    var x = cell.x, y = cell.y, dt = (now - st.t) / 1000, dvx = 0, dvy = 0, r = LM ? +LM.vnr || 0 : 0;
+    if (st.n && st.id === cell.id && st.r === r && st.f === f - 1 && dt === 0) {
         /* (the same time again: nothing moved) */
         st.f = f;
         return st;
     }
-    if (st.id !== cell.id || st.f !== f - 1 || !(dt > 0 && dt <= 0.25) || !(Number.isFinite(x) && Number.isFinite(y))) {
+    if (st.id !== cell.id || st.r !== r || st.f !== f - 1 || !(dt > 0 && dt <= 0.25) || !(Number.isFinite(x) && Number.isFinite(y))) {
         st.id = cell.id;
+        st.r = r;
         st.n = 0;
         lmAccessorySlotFree(st.s0);
         lmAccessorySlotFree(st.s1);

@@ -336,9 +336,11 @@ window.ogarbasicassembly = ogarbasicassembly as LmCellConstructor;
  * other effect, badge and arrow keeps its place.
  * State: one object per cell object (_lmAcc), made when it first draws a moving accessory, kept in
  * its two accessory slots (a cell shows at most two effects); updated once per frame by whichever
- * asks first (the WebGL scene gate or the draw); started again at rest for a new or recycled cell, a
- * cell not drawn in the previous frame, a stall over 250 ms, time going back (a replay seek) or a
- * jump; a slot not drawn in the previous frame is let go. A removed (fading) cell, a preview and a
+ * asks first (the WebGL scene gate or the draw); started again at rest for a new or recycled cell
+ * (also under the same id: Cell.reset lets the state go), a cell not drawn in the previous frame, a
+ * stall over 250 ms, time going back (a replay seek), a jump, or a new world orientation (LM.vnr: the
+ * team's map alignment mirrors every place, which is no motion); a slot not drawn in the previous
+ * frame is let go. A removed (fading) cell, a preview and a
  * context that cannot turn a picture (the PixiJS text pass and stand-in) draw the rest pose. */
 interface LmAccessorySpec {
     /* attachment point: a fraction of the rectangle drawSpecialSkin draws the picture in */
@@ -364,8 +366,10 @@ interface LmAccessorySlot {
 interface LmAccessoryState {
     /* the cell id it belongs to, the frame and time (ms) of its last sample, the drawn centre then,
      * the smoothed velocity (world units/s), the velocity the springs last followed (ux, uy) and how
-     * many samples it has (0, 1: a place, 2: a velocity) */
+     * many samples it has (0, 1: a place, 2: a velocity); r: the world orientation (LM.vnr) of the
+     * samples */
     id: CellId | -1;
+    r: number;
     f: number;
     t: number;
     x: number;
@@ -438,20 +442,21 @@ function lmAccessoryFrame(cell: LmCell): LmAccessoryState | null {
     var st = cell._lmAcc;
     if (!st) {
         st = cell._lmAcc = {
-            id: -1, f: -1, t: 0, x: 0, y: 0, vx: 0, vy: 0, ux: 0, uy: 0, n: 0, tilt: false,
+            id: -1, r: 0, f: -1, t: 0, x: 0, y: 0, vx: 0, vy: 0, ux: 0, uy: 0, n: 0, tilt: false,
             s0: { n: '', a: 0, w: 0, f: -1 }, s1: { n: '', a: 0, w: 0, f: -1 }
         };
     }
     if (st.f === f) return st;
     var LM = window.legendmod, now = LM && typeof LM._lmMoveT === 'number' ? LM._lmMoveT : Date.now();
-    var x = cell.x, y = cell.y, dt = (now - st.t) / 1000, dvx = 0, dvy = 0;
-    if (st.n && st.id === cell.id && st.f === f - 1 && dt === 0) {
+    var x = cell.x, y = cell.y, dt = (now - st.t) / 1000, dvx = 0, dvy = 0, r = LM ? +LM.vnr || 0 : 0;
+    if (st.n && st.id === cell.id && st.r === r && st.f === f - 1 && dt === 0) {
         /* (the same time again: nothing moved) */
         st.f = f;
         return st;
     }
-    if (st.id !== cell.id || st.f !== f - 1 || !(dt > 0 && dt <= 0.25) || !(Number.isFinite(x) && Number.isFinite(y))) {
+    if (st.id !== cell.id || st.r !== r || st.f !== f - 1 || !(dt > 0 && dt <= 0.25) || !(Number.isFinite(x) && Number.isFinite(y))) {
         st.id = cell.id;
+        st.r = r;
         st.n = 0;
         lmAccessorySlotFree(st.s0);
         lmAccessorySlotFree(st.s1);

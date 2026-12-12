@@ -671,6 +671,9 @@
                 add(shaders, P.lm25.jelly);
                 add(shaders, P.lm25.cell0);
                 add(shaders, P.lm25.jelly0);
+                /* (and their raw programs still linking, not PixiJS's yet) */
+                if (P.lm25.links && P.gl)
+                    this._lm25Unlink(P.lm25, P.gl);
             }
             /* #196: the angled view's raw program, vertex array and copy texture */
             if (P.lm25T) {
@@ -2007,11 +2010,12 @@
                     /* the main stage's GPU scope while clientProfiler.gpu captures (render-pixi-gl.js; off: one read) */
                     var cpg = window.clientProfiler, gq = cpg && (cpg.gpuOn || P.timerQ) ? this._lmTimerBegin(P, 'stage') : -1;
                     P.renderer.render({ container: P.stage, clear: true });
-                    if (gq >= 0)
-                        this._lmTimerEnd(P, gq);
-                    /* #196 (experimental): the angled arena view tilts the frame just drawn (render-pixi-cells.js; off: one read) */
+                    /* #196 (experimental): the angled arena view tilts the frame just drawn (render-pixi-cells.js; off: one read),
+                     * inside the stage's GPU scope (its copy and draw are part of the frame's GPU time) */
                     if (this._lm25TReq)
                         this._lm25TiltFrame(P);
+                    if (gq >= 0)
+                        this._lmTimerEnd(P, gq);
                     if (this._lmPixiPollLost(P))
                         throw new Error('Pixi context lost during presentation');
                     if (P.linkFail)
@@ -2060,9 +2064,14 @@
                 }
             }
             P.textOwnPreparing = false;
-            /* #196: a frame not presented by PixiJS is not tilted (the mouse maps flat again: lm25Unmap) */
-            if (!on && this._lm25TOn)
-                this._lm25TOn = false;
+            /* #196: a frame not presented by PixiJS is not tilted (the mouse maps flat again: lm25Unmap);
+             * the modes' terms are checked then too (no frame of theirs ran: _lm25Check) */
+            if (!on) {
+                if (this._lm25TOn)
+                    this._lm25TOn = false;
+                if (this._lm25Req || this._lm25TReq)
+                    this._lm25Check();
+            }
             if (typeof this._lmPixiOwnRetire === 'function')
                 this._lmPixiOwnRetire(P);
             var f = on ? 'opacity(0)' : '';

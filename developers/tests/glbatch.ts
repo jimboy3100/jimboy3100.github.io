@@ -5743,7 +5743,9 @@ const VIDEO_PAGE = String.raw`
  * budget (no stale layer shown, an evicted skin uploaded again), a context restore and a changed
  * Graphics quality making the array again at the same / the new size. */
 interface SkinSrc { w: number; n: number; mips: number; destroyed: boolean; destroy(): void }
-interface SkinArr { id: number; _lmPutOk?: boolean; _lmMipOk?: boolean; _lmSeen?: boolean }
+interface SkinArr { id: number; _lmPutOk?: boolean; _lmMipOk?: boolean; _lmSeen?: boolean; _lmSeen0?: boolean; _lmSeenN?: number; _lmSeenBy?: string }
+/* a queued skin upload as the frame job sees it (render-pixi-skin-gpu.js _lmScheduleSkinUploads) */
+interface SkinJobStub { video: boolean; seen: number; own?: boolean; name: string }
 interface SkinGl { MAX_TEXTURE_SIZE: number; MAX_ARRAY_TEXTURE_LAYERS: number; getParameter(p: number): number; isContextLost(): boolean }
 interface SkinR {
     _lmPixi: { skins: boolean; lost: boolean; gl: SkinGl; rawGl: boolean; renderer: { resetState(): void } } | null;
@@ -5781,6 +5783,18 @@ interface SkinR {
     _lmSkinQuiet?: { at: number } | null;
     _lmSkinQuietMs: number;
     _lmSkinQuietWait(q: { video?: boolean }[]): boolean;
+    _lmSkinReady?: SkinJobStub[];
+    _lmSkinRaf?: number;
+    _lmSkinPurge(q: SkinJobStub[]): void;
+    _lmUploadSkinJob(job: SkinJobStub, bmp: unknown): void;
+    _lmUploadVideoJob(job: SkinJobStub): void;
+    _lmScheduleSkinUploads(): void;
+    countFps(): void;
+    fpsShown(): number;
+    fps: number;
+    fpsAt: number | null;
+    fpsLastRequest: number | null;
+    renderedFrames: number;
 }
 function skinBudgetChecks(check: (name: string, ok: boolean, info?: string) => void): void {
     const NEW = rendererFactory(_lmReadSource('ogario/ogario.v4.js'));
@@ -6052,6 +6066,124 @@ function skinBudgetChecks(check: (name: string, ok: boolean, info?: string) => v
     check('#214 skin uploads wait for a fence while the array is not trusted: asked, waited, used once signalled, asked again; videos, a trusted array and a lost context never wait; at most _lmSkinQuietMs',
         order === 'true,true,false,true,2,1' && !qv && afterVid === 2 && qd1 && !qd2 && qg && genNew && !ql && lostFreeSkipped && !qt && fences === fTrusted,
         'order ' + order + ', video ' + qv + '/' + afterVid + ', deadline ' + qd1 + '/' + qd2 + ', generation ' + qg + '/' + genNew + ', lost ' + ql + '/' + lostFreeSkipped + ', trusted ' + qt);
+
+    /* #214 review MS-R02: a queue with static and video jobs while the static ones wait for a fence:
+     * the video jobs run in the frame job (the real _lmScheduleSkinUploads tick, its real budget and
+     * pick), the static ones only once the fence is signalled or its deadline passed */
+    build({ gb: 8 });
+    signalled = false;
+    const ran: string[] = [];
+    R._lmSkinPurge = (): void => undefined;
+    R._lmUploadSkinJob = (j): void => { ran.push(j.name); };
+    R._lmUploadVideoJob = (j): void => { ran.push(j.name); };
+    const g = globalThis as unknown as { requestAnimationFrame?: (cb: (t: number) => void) => number };
+    const rafBefore = g.requestAnimationFrame;
+    let raf: ((t: number) => void) | null = null, stampN = 0;
+    g.requestAnimationFrame = (cb): number => { raf = cb; return 1; };
+    const tick = (): void => { const cb = raf; raf = null; if (cb) cb(++stampN * 16); };
+    const ticks: string[] = [];
+    try {
+        R._lmSkinRaf = 0;
+        R._lmSkinReady = [{ video: false, seen: 0, name: 's1' }, { video: true, seen: 0, name: 'v1' }];
+        R._lmScheduleSkinUploads();
+        tick();
+        ticks.push(ran.join('+'));
+        R._lmSkinReady!.push({ video: true, seen: 0, name: 'v2' });
+        tick();
+        ticks.push(ran.join('+'));
+        tick();
+        ticks.push(ran.join('+'));
+        signalled = true;
+        tick();
+        ticks.push(ran.join('+'));
+    } finally {
+        if (rafBefore) g.requestAnimationFrame = rafBefore; else delete g.requestAnimationFrame;
+        R._lmSkinReady = [];
+        R._lmSkinRaf = 0;
+    }
+    check('#214 a fence wait holds only the static uploads: the video jobs of a mixed queue still run (same frame job and budget), the static one once the fence is signalled',
+        ticks.join(' | ') === 'v1 | v1+v2 | v1+v2 | v1+v2+s1' && !raf, ticks.join(' | '));
+
+    /* #214 review MS-R03: a level that cannot be read back (null: an incomplete read framebuffer) is no
+     * pass: the next skin is asked; 8 skins without a readable or opaque centre leave the array
+     * trusted but marked not verified ('unread'); unreadable mip levels behind a readable base level
+     * turn the mip levels off; a lost context changes nothing */
+    build({ gb: 8 });
+    const uArr = R.glSkinArray!;
+    texels = () => null;
+    reads = 0; noMips = 0;
+    const u1 = R._lmSkinVerify(gl, uArr, 0, pic(255), false);
+    const afterOne = [!!uArr._lmSeen, !!uArr._lmSeen0, uArr._lmSeenBy || '', reads].join();
+    for (let i = 1; i < 8; i++) R._lmSkinVerify(gl, uArr, i, pic(i % 2 ? 0 : 255), false);
+    const afterCap = [!!uArr._lmSeen, !!uArr._lmSeen0, uArr._lmSeenBy || '', uArr._lmSeenN].join();
+    build({ gb: 8 });
+    const mArr2 = R.glSkinArray!;
+    texels = (l) => l === 0 ? fill(2, good) : null;
+    reads = 0; noMips = 0;
+    const warn2 = console.warn;
+    console.warn = (): void => undefined;
+    let m1 = false;
+    try { m1 = R._lmSkinVerify(gl, mArr2, 0, pic(255), false); } finally { console.warn = warn2; }
+    const mipNull = [m1, !!mArr2._lmSeen, !!mArr2._lmSeen0, mArr2._lmSeenBy || '', mArr2._lmMipOk, noMips, reads].join();
+    build({ gb: 8 });
+    const lArr = R.glSkinArray!;
+    noMips = 0;
+    const lost2 = gl.isContextLost;
+    gl.isContextLost = () => true;
+    try { R._lmSkinVerify(gl, lArr, 0, pic(255), false); } finally { gl.isContextLost = lost2; }
+    const lostMip = lArr._lmMipOk !== false && noMips === 0;
+    texels = () => null;
+    check('#214 skin read-back: an unreadable level is not a pass (the next skin is asked; after 8 the array is marked not verified), unreadable mip levels turn them off, a lost context changes nothing',
+        u1 && afterOne === 'false,false,,1' && afterCap === 'true,false,unread,8' && mipNull === 'true,true,true,read,false,1,2' && lostMip,
+        'one ' + afterOne + ', cap ' + afterCap + ', mip ' + mipNull + ', lost ' + lostMip);
+}
+
+/* #214 review MS-R01: the phone stats line shows drawRender.fpsShown(): the renderer's own count
+ * (countFps), 0 ("-- FPS") until a second is counted, after a resume reset of the count until a new
+ * second is counted (also when no timer ran while the page was hidden), while the page is hidden,
+ * when the count is older than 2 s and after the clock went back; then the new count (a capped one
+ * too). On the real renderer methods (performance and document stubbed) */
+function fpsShownChecks(check: (name: string, ok: boolean, info?: string) => void): void {
+    const NEW = rendererFactory(_lmReadSource('ogario/ogario.v4.js'));
+    const defaults = (new Function('return ' + NEW.defaults) as () => { defaultSettings: object; defaultmapsettings: object })();
+    const make = (new Function('return ' + NEW.factory) as () => (env: object) => unknown)();
+    const R = make({ window: {}, LM: {}, application: {}, defaultSettings: defaults.defaultSettings, defaultmapsettings: defaults.defaultmapsettings, ogarcopythelb: {}, ogario: {} }) as SkinR;
+    const g = globalThis as unknown as Record<string, unknown>;
+    const perf = Object.getOwnPropertyDescriptor(g, 'performance'), doc = Object.getOwnPropertyDescriptor(g, 'document');
+    let t = 1000;
+    const page = { hidden: false };
+    Object.defineProperty(g, 'performance', { value: { now: (): number => t }, configurable: true, writable: true });
+    Object.defineProperty(g, 'document', { value: page, configurable: true, writable: true });
+    const seen: number[] = [];
+    try {
+        /* frames every ms for span ms, then what the stats line would show */
+        const frames = (ms: number, span: number): number => { const end = t + span; while (t < end) { R.countFps(); t += ms; } return R.fpsShown(); };
+        seen.push(R.fpsShown());
+        seen.push(frames(1000 / 60, 500));
+        seen.push(frames(1000 / 60, 700));
+        /* hidden 400 ms, no timer ran meanwhile; the resume resets the count (render-2d-overlays.js) */
+        page.hidden = true;
+        seen.push(R.fpsShown());
+        t += 400;
+        page.hidden = false;
+        R.fpsLastRequest = null;
+        R.renderedFrames = 0;
+        seen.push(frames(1000 / 30, 100));
+        seen.push(frames(1000 / 30, 1000));
+        /* no frame counted for over 2 s */
+        t += 2100;
+        seen.push(R.fpsShown());
+        seen.push(frames(1000 / 30, 1100));
+        /* the clock goes back: a new window, the old value not shown */
+        t -= 5000;
+        R.countFps();
+        seen.push(R.fpsShown());
+    } finally {
+        if (perf) Object.defineProperty(g, 'performance', perf); else delete g['performance'];
+        if (doc) Object.defineProperty(g, 'document', doc); else delete g['document'];
+    }
+    check('#214 phone stats FPS (fpsShown): "--" until counted, the count, "--" while hidden and after a resume until a new second is counted (no timer while hidden), the capped count, "--" when stale or the clock went back',
+        seen.join() === '0,0,60,0,0,30,0,30,0', seen.join());
 }
 
 /* #142: a removed (fading) cell body over 128 physical pixels of radius is the analytical disc of
@@ -6185,7 +6317,7 @@ function accessoryChecks(check: (name: string, ok: boolean, info?: string) => vo
     }
     const ms = { accessoryPhysics: false, jellyPhisycs: true, cellPhysicsMode: 'jelly' };
     const dr = { _jellyFrameId: 0, suffix: 0, barrier: 0, _lmPixiSuffixPaintSpecial: (): boolean => { dr.suffix++; return false; }, _lmPixiSuffixBarrier: (): void => { dr.barrier++; } };
-    const LM = { _lmMoveT: 1e6 };
+    const LM = { _lmMoveT: 1e6, vnr: 0 };
     const img = { naturalWidth: 64, naturalHeight: 64, width: 64, height: 64 };
     const sb: Record<string, unknown> = {
         defaultmapsettings: ms, legendmod: LM, drawRender: dr, CanvasRenderingContext2D: Ctx2D, Math: Math, Number: Number, Object: Object, Date: Date,
@@ -6320,6 +6452,30 @@ function accessoryChecks(check: (name: string, ok: boolean, info?: string) => vo
     const removed = frame(60, cr, [HAT])[0];
     check('#208 a jump, a stall over 250 ms, a recycled id and a removed cell: drawn at rest, no swing from them',
         jump === 0 && jump2 === 0 && stall === 0 && tiltedBefore && recycled === 0 && removed === 0, [jump, jump2, stall, tiltedBefore, recycled, removed].join());
+    /* #208 review: the team's map alignment (LM.vnr) mirrors every place, which is no motion: a stationary
+     * cell near the axis (x 50 -> -50, under the jump limit) stays at rest; the real Cell.reset of the same
+     * object under the same id (a new life) starts it at rest */
+    const cv = mk(51);
+    cv.x = 50;
+    cv.y = 0;
+    for (let i = 0; i < 8; i++) frame(60, cv, [HAT]);
+    LM.vnr = 1;
+    cv.x = -50;
+    const rot = [frame(60, cv, [HAT])[0], frame(60, cv, [HAT])[0], frame(60, cv, [HAT])[0]];
+    LM.vnr = 0;
+    const resetSrc = cellMethods(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'cell-entity.js'), 'utf8'), ['reset'], '');
+    if (!resetSrc) throw new Error('cell-entity.js: reset not found');
+    const giveReset = vm.runInContext('(' + resetSrc + ')', sb) as (env: object) => (cell: AcCell) => AcCell & { reset(...a: unknown[]): AcCell };
+    const ce = giveReset({ window: sb, defaultSettings: {}, defaultmapsettings: ms, application: {}, ogario: {} })(mk(52));
+    for (let i = 0; i < 6; i++) frame(60, ce, [HAT]);
+    for (let i = 0; i < 4; i++) { ce.x += 15; frame(60, ce, [HAT]); }
+    const swung = ce._lmAcc!.s0.a !== 0, accObj = ce._lmAcc;
+    ce.reset(52, ce.x, ce.y, 80, '#ffffff', false, false, true, false, false);
+    const sameFrame = S.lmAccessoryAngle(ce, HAT, ctx);
+    const afterReset = frame(60, ce, [HAT])[0];
+    check('#208 a new map orientation (LM.vnr) swings nothing; Cell.reset under the same id starts the accessories at rest (same state object)',
+        rot.every((v) => v === 0) && swung && sameFrame === 0 && afterReset === 0 && ce._lmAcc === accObj,
+        JSON.stringify({ rot, swung, sameFrame, afterReset }));
     /* a context that cannot turn a picture: upright, the slot kept (it swings again on a 2D canvas) */
     const cm = mk(40), mark = { drawImage: (): void => { } };
     for (let i = 0; i < 6; i++) frame(60, cm, [HAT]);
@@ -6379,7 +6535,7 @@ function accessoryChecks(check: (name: string, ok: boolean, info?: string) => vo
  * when it covers the frame (an ordered one stays classic), the next frame starts classic, and a spawn
  * or another server turns it off before anything is drawn with it. */
 function sphereChecks(check: (name: string, ok: boolean, info?: string) => void): void {
-    interface SpShader { id: string }
+    interface SpShader { id: string; resources?: Record<string, object> }
     interface SpJob { prog: object; vs: object | null; fs: object | null; par: boolean }
     interface SpLm25 { cell: SpShader; jelly: SpShader; cell0: SpShader; jelly0: SpShader; cellOn: boolean; jellyOn: boolean; gen: number; links: { gp: SpShader; job: SpJob }[] | null; fail: boolean }
     interface SpP {
@@ -6395,23 +6551,41 @@ function sphereChecks(check: (name: string, ok: boolean, info?: string) => void)
         _lm25Frame(P: SpP, jelly: boolean, ord: boolean): void; _lm25Put(P: SpP): void;
         lm25TiltSet(on: boolean): string; lm25TiltState(): SpState; _lm25TiltFrame(P: SpP): void;
         lm25Unmap(nx: number, ny: number): { x: number; y: number } | null; _lm25TOn?: boolean;
+        _lm25Req?: boolean; _lm25TReq?: boolean;
+        _lmPixiFreeOwnedDraws?(P: SpP): void;
     }
     const LM = { play: false, playerCellsMulti: [] as unknown[], isLegendWorld: false, _connectSeq: 3 };
     let session = 'spectate';
     /* the raw GL owner (render-pixi-gl.js) as stubs: a link answers linkState when asked */
-    let linkState = 0, polls = 0, adopted = 0, tiltReady = 0, tilted = 0, tiltFreed = 0;
+    let linkState = 0, polls = 0, adopted = 0, tiltReady = 0, tilted = 0, tiltFreed = 0, tiltOk = true, starts = 0;
+    /* (#201 review: link starts that fail as planned, adoptions that throw as planned, the programs freed) */
+    const startPlan: string[] = [], adoptPlan: string[] = [], freedProgs: object[] = [];
     const dr = {
-        _lmPixi: null, _lmGlGen: 1, _lmPixiActive: (): boolean => true, _lmRawGlLost: (): boolean => false, _lmRawGlLinkFree: (): void => { },
+        _lmPixi: null, _lmGlGen: 1, _lmPixiActive: (): boolean => true, _lmRawGlLost: (): boolean => false,
+        _lmRawGlLinkFree: (_gl: object, j: SpJob): void => { freedProgs.push(j.prog); },
+        _lmRawGlLinkStart: (): SpJob | null => {
+            starts++;
+            const p = startPlan.shift() || 'ok';
+            if (p === 'throw') throw new Error('link start');
+            return p === 'null' ? null : { prog: { n: starts }, vs: {}, fs: {}, par: true };
+        },
         _lmRawGlLinkPoll: (): number => { polls++; return linkState; },
-        _lmRawGlAdoptProgram: (_gl: object, _prog: object, make: () => void): boolean => { make(); adopted++; return true; },
+        _lmRawGlAdoptProgram: (_gl: object, _prog: object, make: () => void): boolean => {
+            if ((adoptPlan.shift() || 'ok') === 'throw') throw new Error('adopt');
+            make(); adopted++; return true;
+        },
         _lmRawGlTiltMake: (_gl: object, gen: number): object => ({ gen: gen, job: {}, prog: null }),
-        _lmRawGlTiltReady: (): number => tiltReady, _lmRawGlTilt: (): void => { tilted++; },
+        _lmRawGlTiltReady: (): number => tiltReady, _lmRawGlTilt: (): boolean => { tilted++; return tiltOk; },
         _lmRawGlTiltFree: (): void => { tiltFreed++; }
     };
     const sb: Record<string, unknown> = {
         legendmod: LM, drawRender: dr, defaultmapsettings: { cellContours: false, cellPhysicsMode: 'classic' }, _lmDlVirus: null, LM_DL_VIRUS_A: 0.55,
         lmSessionType: (): string => session,
-        _lmMergeDescriptors: (t: object, s2: object): object => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s2))
+        _lmMergeDescriptors: (t: object, s2: object): object => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s2)),
+        PIXI: {
+            Shader: class { glProgram: object; constructor(o: { glProgram: object }) { this.glProgram = o.glProgram; } },
+            GlProgram: class { vertex: string; fragment: string; constructor(o: { vertex: string; fragment: string }) { this.vertex = o.vertex; this.fragment = o.fragment; } }
+        }
     };
     sb.window = sb;
     vm.createContext(sb);
@@ -6509,6 +6683,176 @@ function sphereChecks(check: (name: string, ok: boolean, info?: string) => void)
     session = 'spectate';
     check('#196 angled view: asked only while spectating, flat while preparing, the inverse maps every screen point into the flat frame, a spawn turns it off',
         off0 && refused && asked && tprep && drawn && err < 1e-9 && centre && tspawn, JSON.stringify({ off0, refused, asked, tprep, drawn, err, centre, tspawn }));
+
+    /* #201 review R201-01: a link that cannot be started (null, or a throw) declines the ask and publishes
+     * nothing as linked (the started one let go); the next ask starts both again and prepares; without
+     * PixiJS's program build the mode declines before any link */
+    const rs = { lmPass: {}, u_skinArray: {}, u_skinArray2: {} };
+    const P2: SpP = { state: 'ready', lost: false, jelly: true, cells: { shader: { id: 'cell2', resources: rs } }, jellyFill: { mesh: { shader: { id: 'jelly2', resources: rs } } },
+        lm25: null, gl: {}, renderer: { shader: { _getProgramData: (): void => { made++; } } } };
+    R._lmPixi = P2;
+    linkState = 0;
+    freedProgs.length = 0; starts = 0;
+    startPlan.push('ok', 'null');
+    const r1 = R.lm25Set(true), pub1 = P2.lm25 ? P2.lm25.gen + '/' + (P2.lm25.links === null) : 'none', free1 = freedProgs.length, st1 = starts;
+    startPlan.push('throw');
+    const r2 = R.lm25Set(true), free2 = freedProgs.length;
+    const r3 = R.lm25Set(true), links3 = P2.lm25 && P2.lm25.links ? P2.lm25.links.length : 0, st3 = starts;
+    R._lm25Frame(P2, false, false);
+    const prep3 = R.lm25State().on && R.lm25State().why === 'preparing' && P2.cells.shader.id === 'cell2';
+    const P3: SpP = { ...P2, lm25: null, renderer: { shader: {} as { _getProgramData(p: SpShader): void } } };
+    R._lmPixi = P3;
+    const st4 = starts, r4 = R.lm25Set(true), noBuild = r4 === 'shader' && starts === st4 && !R.lm25State().on;
+    R._lmPixi = P2;
+    /* (asked again on P2: its links are still the pending ones) */
+    R.lm25Set(true);
+    check('#201 sphere: a link that cannot start (null or a throw) declines and publishes nothing; the next ask links both again; no PixiJS program build: declined before linking',
+        r1 === 'shader' && pub1 === '-1/true' && free1 === 1 && st1 === 2 && r2 === 'shader' && free2 === 1 && r3 === '' && links3 === 2 && st3 === 5 && prep3 && noBuild,
+        JSON.stringify({ r1, pub1, free1, st1, r2, free2, r3, links3, st3, prep3, r4 }));
+
+    /* #201 review R201-02: PixiJS's adoption throws for the first of two linked programs: both are let go
+     * (none is PixiJS's); for the second: only that one (the first is PixiJS's now); the state's teardown
+     * (_lmPixiFreeOwnedDraws) lets the links still pending go */
+    const pend = P2.lm25!.links!.map((l) => l.job.prog);
+    linkState = 1;
+    freedProgs.length = 0;
+    adoptPlan.push('throw');
+    R._lm25Frame(P2, false, false);
+    const both = !R.lm25State().on && R.lm25State().why === 'shader' && freedProgs.length === 2 && freedProgs[0] === pend[0] && freedProgs[1] === pend[1] && P2.lm25!.links === null;
+    P2.lm25 = null;
+    linkState = 0;
+    R.lm25Set(true);
+    const pend2 = P2.lm25!.links!.map((l) => l.job.prog);
+    linkState = 1;
+    freedProgs.length = 0;
+    const ad0 = adopted;
+    adoptPlan.push('ok', 'throw');
+    R._lm25Frame(P2, false, false);
+    const second = !R.lm25State().on && adopted === ad0 + 1 && freedProgs.length === 1 && freedProgs[0] === pend2[1];
+    /* (a state of its own: the teardown empties it) */
+    const P4: SpP = { ...P2, cells: { shader: P2.cells.shader }, jellyFill: { mesh: { shader: P2.jellyFill.mesh.shader } }, lm25: null };
+    R._lmPixi = P4;
+    linkState = 0;
+    R.lm25Set(true);
+    const pend3 = P4.lm25!.links!.map((l) => l.job.prog);
+    freedProgs.length = 0;
+    const isb: Record<string, unknown> = { drawRender: {}, _lmMergeDescriptors: sb._lmMergeDescriptors };
+    isb.window = isb;
+    vm.createContext(isb);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-pixi-init.js'), 'utf8'), isb, { filename: 'render-pixi-init.js' });
+    R._lmPixiFreeOwnedDraws = (isb.drawRender as { _lmPixiFreeOwnedDraws(P: SpP): void })._lmPixiFreeOwnedDraws;
+    /* (the other owners it asks: not under test here) */
+    const none = (): void => undefined;
+    Object.assign(R, { _lmGlSkinRelease: none, _lmPixiBridgeFree: none, _lmPixiCachesReset: none, _lmPixiInkOff: none, _lmPixiRemovedFiltersFree: none });
+    const S4 = P4.lm25!;
+    R._lmPixiFreeOwnedDraws(P4);
+    const teardown = freedProgs.length === 2 && freedProgs[0] === pend3[0] && freedProgs[1] === pend3[1] && S4.links === null;
+    R.lm25Set(false);
+    R._lmPixi = P2;
+    check('#201 sphere: an adoption that throws lets every program not taken by PixiJS go (first: both, second: only it); the teardown lets pending links go',
+        both && second && teardown, JSON.stringify({ both, second, teardown }));
+
+    /* #201 review R201-03 / #196 R2: the tilt draw reports nothing drawn (no copy texture): the frame stays
+     * flat, the view turns off ('shader'), the mouse maps flat */
+    P2.lm25 = null;
+    R._lm25Put(P2);
+    tiltReady = 1;
+    tiltOk = false;
+    const tAsk = R.lm25TiltSet(true);
+    R._lm25TiltFrame(P2);
+    const notDrawn = tAsk === '' && !R._lm25TOn && !R.lm25TiltState().on && R.lm25TiltState().why === 'shader' && R.lm25Unmap(0, 0) === null;
+    tiltOk = true;
+    check('#196 angled view: a tilt that drew nothing keeps the frame flat and turns the view off (no inverse mapping)', notDrawn,
+        JSON.stringify({ tAsk, on: R._lm25TOn, state: R.lm25TiltState() }));
+
+    /* #196 review R1: the terms are checked also without a frame of the mode: Practice entered and left
+     * again before a frame ran turns both modes off for good (state, input and a frame PixiJS did not
+     * present ask them); the same terms still holding keep them */
+    linkState = 1;
+    R.lm25Set(true);
+    R._lm25Frame(P2, false, false);
+    R._lm25Put(P2);
+    R.lm25TiltSet(true);
+    R._lm25TiltFrame(P2);
+    const bothOn = R.lm25State().on && R.lm25TiltState().on && !!R._lm25TOn;
+    const keep = !!R.lm25Unmap(0.2, 0.1) && R.lm25TiltState().on;
+    session = 'practice';
+    const unmapOff = R.lm25Unmap(0.2, 0.1) === null;
+    session = 'spectate';
+    const viaInput = !R.lm25TiltState().on && R.lm25TiltState().why === 'spectator' && !R._lm25TOn && R.lm25State().on === false;
+    R.lm25Set(true);
+    R.lm25TiltSet(true);
+    session = 'replay';
+    const viaState = !R.lm25State().on && !R.lm25TiltState().on;
+    session = 'spectate';
+    R.lm25Set(true);
+    R.lm25TiltSet(true);
+    session = 'practice';
+    const pr = isb.drawRender as { _lmPixiPresent(this: SpR): boolean };
+    const present = sb.drawRender as SpR & { _lmPixiPollLost(): boolean; _lmPixiActive(): boolean; _lmPixiExtras(): void };
+    present._lmPixiPollLost = (): boolean => false;
+    present._lmPixiExtras = (): void => undefined;
+    const act = present._lmPixiActive;
+    present._lmPixiActive = (): boolean => false;
+    let viaFrame = false;
+    try {
+        (P2 as unknown as { textOwnPreparing: boolean }).textOwnPreparing = false;
+        pr._lmPixiPresent.call(present);
+        viaFrame = !present._lm25Req && !present._lm25TReq;
+    } finally { present._lmPixiActive = act; }
+    session = 'spectate';
+    R._lm25Frame(P2, false, false);
+    R._lm25TiltFrame(P2);
+    const noReturn = !R.lm25State().on && !R.lm25TiltState().on && P2.cells.shader.id === 'cell2';
+    check('#196 sphere and angled view: their terms are checked without a frame of theirs (input, Director state, a frame not presented); Practice or a replay in between turns them off, they do not come back',
+        bothOn && keep && unmapOff && viaInput && viaState && viaFrame && noReturn, JSON.stringify({ bothOn, keep, unmapOff, viaInput, viaState, viaFrame, noReturn }));
+}
+
+/* #196 review R201-03: the real tilt draw (_lmRawGlTilt) on a stub WebGL2 context: no copy texture, or
+ * storage of a new size not allocated (an error after texImage2D; errors from before it taken first):
+ * false and nothing copied or drawn; a good allocation draws (true); the same size again asks no error
+ * (never per frame) */
+function tiltDrawChecks(check: (name: string, ok: boolean, info?: string) => void): void {
+    const sb: Record<string, unknown> = { drawRender: {}, _lmMergeDescriptors: (t: object, s: object): object => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)) };
+    sb.window = sb;
+    vm.createContext(sb);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-pixi-gl.js'), 'utf8'), sb, { filename: 'render-pixi-gl.js' });
+    interface TiltT { tex: object | null; w: number; h: number; prog: object; vao: object; uK: object; rgb: boolean }
+    const D = sb.drawRender as { _lmRawGlTilt(gl: object, T: TiltT, k: number[]): boolean; _lmGlStReset(gl: object): void };
+    D._lmGlStReset = (): void => undefined;
+    const log: string[] = [];
+    let texNull = false, allocFail = false, err = 0, errAsked = 0;
+    const base: Record<string, unknown> = {
+        NO_ERROR: 0, drawingBufferWidth: 800, drawingBufferHeight: 600,
+        getParameter: (): null => null, activeTexture: (): void => undefined, bindTexture: (): void => undefined,
+        createTexture: (): object | null => texNull ? null : {},
+        texImage2D: (): void => { log.push('alloc'); if (allocFail) err = 0x505; },
+        getError: (): number => { errAsked++; const e = err; err = 0; return e; },
+        texParameteri: (): void => undefined, bindFramebuffer: (): void => undefined,
+        copyTexSubImage2D: (): void => { log.push('copy'); }, isEnabled: (): boolean => false, disable: (): void => undefined, enable: (): void => undefined,
+        viewport: (): void => undefined, useProgram: (): void => undefined, uniform3f: (): void => undefined, bindVertexArray: (): void => undefined,
+        drawArrays: (): void => { log.push('draw'); }
+    };
+    /* (the GL constants: any other name reads 1) */
+    const gl = new Proxy(base, { get: (t, k): unknown => typeof k === 'string' && k in t ? t[k] : 1 });
+    const T = (): TiltT => ({ tex: null, w: 0, h: 0, prog: {}, vao: {}, uK: {}, rgb: false });
+    texNull = true;
+    const t1 = T(), a = D._lmRawGlTilt(gl, t1, [1, 1, 0]), la = log.join('+');
+    texNull = false;
+    log.length = 0;
+    allocFail = true;
+    err = 0x502;
+    const t2 = T(), b = D._lmRawGlTilt(gl, t2, [1, 1, 0]), lb = log.join('+'), wb = t2.w;
+    allocFail = false;
+    log.length = 0;
+    err = 0x502;
+    const c = D._lmRawGlTilt(gl, t2, [1, 1, 0]), lc = log.join('+'), wc = t2.w + 'x' + t2.h;
+    log.length = 0;
+    const asked = errAsked;
+    const d = D._lmRawGlTilt(gl, t2, [1, 1, 0]), ld = log.join('+'), perFrame = errAsked - asked;
+    check('#196 tilt draw: no copy texture or a failed allocation draws nothing (false); a good one draws; no error asked per frame',
+        !a && la === '' && !b && lb === 'alloc' && wb === 0 && c && lc === 'alloc+copy+draw' && wc === '800x600' && d && ld === 'copy+draw' && perFrame === 0,
+        JSON.stringify({ a, la, b, lb, wb, c, lc, wc, d, ld, perFrame }));
 }
 function frameClockChecks(check: (name: string, ok: boolean, info?: string) => void): void {
     const clk = { perf: 0, wall: 0 };
@@ -6706,10 +7050,12 @@ async function selfTest(): Promise<number> {
         if (!ok) failed++;
     };
     try { skinBudgetChecks(check); } catch (e: unknown) { check('skin array budget checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
+    try { fpsShownChecks(check); } catch (e: unknown) { check('#214 phone stats FPS checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     try { removedBodyChecks(check); } catch (e: unknown) { check('removed fade body checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     try { pieSpriteChecks(check); } catch (e: unknown) { check('teams pie sprite checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     try { frameClockChecks(check); } catch (e: unknown) { check('frame clock checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     try { sphereChecks(check); } catch (e: unknown) { check('#201 sphere checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
+    try { tiltDrawChecks(check); } catch (e: unknown) { check('#196 tilt draw checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     try { accessoryChecks(check); } catch (e: unknown) { check('#208 accessory physics checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     const tmp = os.tmpdir();
     const profiles = (): string[] => fs.readdirSync(tmp).filter((n) => n.startsWith('lm-glbatch-'));

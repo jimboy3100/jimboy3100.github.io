@@ -487,9 +487,21 @@
                 this.fps = Math.round(this.renderedFrames * 1000 / el);
                 this.renderedFrames = 0;
                 this.renderingDelay = 0;
-                this.fpsLastRequest = now;
+                this.fpsLastRequest = this.fpsAt = now;
             }
             this.renderedFrames++;
+        },
+        /* #214: fps while it is a live count, else 0 (the phone stats line shows "--" then): its window
+         * closed less than 2 s ago, the window counted now is the one that followed it (fpsAt, set
+         * only with fps: a reset of the count at a resume, or a clock going back, starts a window that
+         * did not make fps, so the value of before the pause is not shown again before a new second
+         * is counted) and the page is not hidden. No count of its own: countFps's */
+        fpsShown() {
+            var at = this.fpsAt, fps = Number(this.fps) || 0;
+            if (typeof at !== 'number' || this.fpsLastRequest !== at || !(fps > 0)) return 0;
+            if (typeof document !== 'undefined' && document.hidden) return 0;
+            var age = performance.now() - at;
+            return age >= 0 && age < 2000 ? fps : 0;
         },
         //'renderFrame': async function() { //Sonia5
         //await this.sleep(4); //Sonia5				

@@ -1334,7 +1334,9 @@ interface LmPixiInitState extends LmPixiState {
     textSegs?: LmPixiOwnedRun[] | null; textOwnSegs?: LmPixiOwnedRun[] | null;
     ordShSh?: LmPixiDestroyable[] | null; ring1Sh?: LmPixiDestroyable[] | null;
     /* #201: the sphere variant shaders and the classic ones (one of them is not on its mesh) */
-    lm25?: { cell?: LmPixiDestroyable | null; jelly?: LmPixiDestroyable | null; cell0?: LmPixiDestroyable | null; jelly0?: LmPixiDestroyable | null } | null;
+    lm25?: { cell?: LmPixiDestroyable | null; jelly?: LmPixiDestroyable | null; cell0?: LmPixiDestroyable | null; jelly0?: LmPixiDestroyable | null;
+        /* #201: the raw programs still linking (_lm25Unlink lets them go with the state) */
+        links?: readonly unknown[] | null } | null;
     /* #196: the angled view's raw objects (_lmRawGlTiltFree) */
     lm25T?: LmGlTilt | null;
     cellGeom?: LmPixiOwnedGeometry | null; bandGeom?: LmPixiOwnedGeometry | null;
@@ -1371,8 +1373,10 @@ type LmSkinCanvas = HTMLCanvasElement & { _lmCtx?: CanvasRenderingContext2D | nu
  * mip levels can be made (_lmRawGlLayerMips; false: sampled from the base level only) */
 type LmSkinArray = WebGLTexture & { _lmPutOk?: boolean; _lmMipOk?: boolean;
     /* #214 (_lmSkinVerify): the read-back check is done (_lmSeen), its base level showed a skin
-     * (_lmSeen0), skins asked so far (_lmSeenN, at most 8) */
-    _lmSeen?: boolean; _lmSeen0?: boolean; _lmSeenN?: number };
+     * (_lmSeen0), skins asked so far (_lmSeenN, at most 8); _lmSeenBy: how the check ended, 'read'
+     * (the base level read back and right), 'unread' (8 skins asked, none could be read back or
+     * had an opaque centre: trusted as before #214, not verified) */
+    _lmSeen?: boolean; _lmSeen0?: boolean; _lmSeenN?: number; _lmSeenBy?: 'read' | 'unread' };
 /* one queued skin upload (_lmQueueSkinUpload) */
 interface LmVideoLayerState {
     gen: number; arr: LmSkinArray | null; url: string; layer: number;
@@ -1526,6 +1530,8 @@ interface DrawRender {
     fpsLastRequest: number | null;
     renderedFrames: number;
     fps: number;
+    /* #214: when fps was last counted (countFps; null before), what fpsShown checks it against */
+    fpsAt: number | null;
     pi2: number;
     battleAreaMap: HTMLCanvasElement | null;
     battleAreaMapCtx: CanvasRenderingContext2D | null;
@@ -1823,7 +1829,7 @@ interface DrawRender {
     /* #196: the angled arena view's raw program and pass (render-pixi-gl.js) */
     _lmRawGlTiltMake(gl: WebGL2RenderingContext, gen: number): LmGlTilt | null;
     _lmRawGlTiltReady(gl: WebGL2RenderingContext, T: LmGlTilt): number;
-    _lmRawGlTilt(gl: WebGL2RenderingContext, T: LmGlTilt, k: number[]): void;
+    _lmRawGlTilt(gl: WebGL2RenderingContext, T: LmGlTilt, k: number[]): boolean;
     _lmRawGlTiltFree(gl: WebGL2RenderingContext, T: LmGlTilt, all: boolean): void;
     /* 115 P19: PixiJS's state cache reset after raw GL calls (P.rawGl), counted in lmCounters pixiResets */
     _lmPixiRawReset(P: { rawGl?: boolean; renderer?: { resetState?: () => void } | null } | null | undefined): void;
@@ -1998,6 +2004,7 @@ interface DrawRender {
     lm25Set(on: boolean): string;
     lm25State(): LmSphereState;
     _lm25Drop(why: string): void;
+    _lm25Check(): boolean;
     _lm25Lost(fresh: boolean, P0: LmPixiCellState | null | undefined, gen0: number | undefined, seq0: number | undefined): string;
     _lm25Unlink(S: LmPixiSphere, gl: WebGL2RenderingContext): void;
     _lm25Ready(P: LmPixiCellState, S: LmPixiSphere): number;
@@ -2437,6 +2444,9 @@ interface DrawRender {
     _lmVideoJobCurrent(j: LmSkinJob): boolean;
     _lmUploadVideoJob(j: LmSkinJob): void;
     _lmSkinUpPick?: (q: LmSkinJob[], now: number, seenMs: number) => number;
+    /* #214: the video jobs only, while the static uploads wait for a fence (_lmSkinQuietWait) */
+    _lmSkinUpVideo?: (j: LmSkinJob) => boolean;
+    _lmSkinUpPickVideo?: (q: LmSkinJob[], now: number, seenMs: number) => number;
     /* [r, g, b, 1] in 0..1 (fallbackHex, else white, when colorHex is no colour) */
     parseWebGLOverlayColor(colorHex: unknown, fallbackHex?: unknown): number[];
     /* 0xRRGGBB, -1: no colour */
@@ -2755,6 +2765,7 @@ interface DrawRender {
     preDrawHeartIndicator(): void;
     /* one shown frame (submitted or Canvas) into the FPS window */
     countFps(): void;
+    fpsShown(): number;
     /* the frame callback's work (rafTs: the time requestAnimationFrame passed) */
     render(rafTs?: number): void;
     /* the game loop's only requestAnimationFrame, one pending at a time, and its callback */

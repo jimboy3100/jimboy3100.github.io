@@ -266,6 +266,12 @@ function ogarbasicassembly(id, e, s, size, color, isFood, isVirus, isPlayer, sho
              * under the same id (mergetimer.js) */
             if (this.isPlayerCell && window._lmHooks && window._lmHooks.has('ownCellForgotten'))
                 window._lmHooks.emit('ownCellForgotten', { cell: this });
+            /* #208: a new life of the object, also under the same id: its accessories start at rest
+             * (the state object is kept; cell-model.js lmAccessoryFrame starts it again) */
+            if (this._lmAcc) {
+                this._lmAcc.id = -1;
+                this._lmAcc.f = -1;
+            }
             this.id = id;
             this.x = e;
             this.y = s;

@@ -3295,9 +3295,6 @@
                 if (_prevTop !== newTop) { mStats.style.top = newTop; _prevTop = newTop; }
             }
 
-            /* the FPS dot (#214): count moves still to see before a value is shown again, and the
-             * count's window start seen last */
-            var fpsWait = 0, fpsSeen: number | null = null;
             setInterval(function () {
                 // Mass + cells
                 var mass = 0, cells = 0, maxCells = 16;
@@ -3318,17 +3315,13 @@
 
                 /* #214: the frames the renderer shows per second (drawRender.fps, the desktop FPS
                  * stat's own count: renderer caps, power saver and dropped frames included),
-                 * not the ping. "--" until a second is counted, while the page is hidden and
-                 * while no frame is counted (the window of the count older than 2 s); after
-                 * such a pause the old value is not shown again until the count has moved on
-                 * twice (a reset at the resume, then a counted second) */
-                var r = window.drawRender, start = r ? r.fpsLastRequest : null, fps = r ? Number(r.fps) || 0 : 0;
-                var live = !!r && !document.hidden && typeof start === 'number' && performance.now() - start < 2000 && fps > 0;
-                /* (a value that was never counted is no old one: shown from the first count on) */
-                if (!live) { if (fps > 0) fpsWait = 2; fpsSeen = start; }
-                else if (fpsWait > 0 && start !== fpsSeen) { fpsWait--; fpsSeen = start; }
+                 * not the ping. "--" until a second is counted, while the page is hidden, while
+                 * no frame is counted and after a pause until a new second is counted: the
+                 * count's owner says whether its value is live (fpsShown), also when this timer
+                 * did not run while the page was hidden */
+                var r = window.drawRender, fps = r && typeof r.fpsShown === 'function' ? r.fpsShown() : 0;
                 var dotText = '-- FPS';
-                if (live && fpsWait === 0) {
+                if (fps > 0) {
                     var icon = fps >= 50 ? '\ud83d\udfe2' : fps >= 30 ? '\ud83d\udfe1' : '\ud83d\udd34';
                     dotText = icon + ' ' + Math.round(fps) + ' FPS';
                 }

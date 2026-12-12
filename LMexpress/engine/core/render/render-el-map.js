@@ -36,6 +36,7 @@
         fpsLastRequest: null,
         renderedFrames: 0,
         fps: 0,
+        fpsAt: null,
         pi2: 2 * Math.PI,
         battleAreaMap: null,
         battleAreaMapCtx: null,

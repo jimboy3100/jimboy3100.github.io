@@ -208,6 +208,11 @@
                 var lane = self._lmSkinLane || (self._lmSkinLane = { starved: false, lastVideo: false });
                 return lmSkinJobPick(q, now, seenMs, lane);
             });
+            /* while the static uploads wait for a fence (_lmSkinQuietWait): the video jobs only */
+            var videoOnly = this._lmSkinUpVideo || (this._lmSkinUpVideo = function (j) { return !!(j && j.video); });
+            var pickVideo = this._lmSkinUpPickVideo || (this._lmSkinUpPickVideo = function (q, now, seenMs) {
+                return lmSkinJobPick(q, now, seenMs, videoOnly);
+            });
             var tick = this._lmSkinUpTick || (this._lmSkinUpTick = function (stamp) {
                 self._lmSkinRaf = 0;
                 var q = self._lmSkinReady || [];
@@ -215,14 +220,17 @@
                  * (#74 PX-SKIN-SCHEDULER); the error itself is not caught */
                 try {
                     self._lmSkinPurge(q);
-                    /* #214: an array not trusted yet waits for the GPU to catch up (_lmSkinQuietWait) */
-                    if (self._lmSkinQuietWait(q)) return;
                     var lane = self._lmSkinLane || (self._lmSkinLane = { starved: false, lastVideo: false });
                     var hasVideo = false;
                     for (var qi = 0; qi < q.length; qi++) {
                         if (q[qi] && q[qi].video) { hasVideo = true; break; }
                     }
-                    self._lmSkinJobMs = lmSkinJobsRun(q, 4, self._lmSkinJobMs || 0, lmClockMs, self._glSkinFrame || 0, 2, run, lmSkinSlack(), stamp, lane, hasVideo ? pick : undefined);
+                    /* #214: an array not trusted yet makes the static uploads wait for the GPU to catch
+                     * up (_lmSkinQuietWait); the video uploads of the queue go on meanwhile, in the
+                     * same budget (they are never read back) */
+                    var quiet = self._lmSkinQuietWait(q);
+                    if (quiet && !hasVideo) return;
+                    self._lmSkinJobMs = lmSkinJobsRun(q, 4, self._lmSkinJobMs || 0, lmClockMs, self._glSkinFrame || 0, 2, run, lmSkinSlack(), stamp, lane, quiet ? pickVideo : hasVideo ? pick : undefined);
                 } finally {
                     /* the queue read again: its owner may have replaced it */
                     if ((self._lmSkinReady || []).length) self._lmScheduleSkinUploads();
@@ -562,8 +570,11 @@
          * by PixiJS while Canvas2D frames show the skins). The first skins written into each skin
          * array are read back once (_lmRawGlLayerTexels: the 2 x 2 texels at the layer's centre,
          * and those of mip level 3 below an opaque 16 x 16 block) and compared with their canvas
-         * src. A picture whose centre is not opaque says nothing and the next skin is asked; at
-         * most 8 skins per array, then the array is trusted. On a mismatch, each step falls back
+         * src. A picture whose centre is not opaque, and a level that cannot be read back (an
+         * incomplete read framebuffer), say nothing: no pass, the next skin is asked; at most 8
+         * skins per array, then the array is trusted as before #214, marked not verified
+         * (_lmSeenBy 'unread'). Mip levels that cannot be read back while the base level could are
+         * not trusted: sampled from the base level. On a mismatch, each step falls back
          * on its own: the GPU skin put (viaPut) to the upload from the canvas (_lmPutOk false), the
          * mip levels to the base level (_lmRawGlArrayNoMips); a layer still empty after the upload
          * from its canvas means the array keeps no pictures: false, and the caller lets the arrays
@@ -573,15 +584,15 @@
         _lmSkinVerify(gl, arr, layer, src, viaPut) {
             if (arr._lmSeen) return true;
             arr._lmSeenN = (arr._lmSeenN || 0) + 1;
-            if (arr._lmSeenN >= 8) arr._lmSeen = true;
+            /* the 8th skin ends the check: a skin that says nothing then leaves it not verified */
+            var cap = arr._lmSeenN >= 8;
             var size = this.glSkinTexSize || 512, z = layer % (this.glSkinMaxLayers || 128), h = (size >> 1) - 1;
             if (!arr._lmSeen0) {
                 var want = this._lmSkinSrcTexels(src, h, 2);
-                if (!want || !this._lmSkinTexelsOpaque(want)) return true;
-                var got = this._lmRawGlLayerTexels(gl, arr, 0, z, h, h, 2);
-                /* not readable: the layers cannot be drawn into either (_lmPutOk asks the same) */
-                if (!got) {
-                    arr._lmSeen = true;
+                var got = want && this._lmSkinTexelsOpaque(want) ? this._lmRawGlLayerTexels(gl, arr, 0, z, h, h, 2) : null;
+                /* nothing to compare (no opaque centre) or not readable: no pass, the next skin is asked */
+                if (!want || !got) {
+                    if (cap) { arr._lmSeen = true; arr._lmSeenBy = 'unread'; }
                     return true;
                 }
                 if (!this._lmSkinTexelsSame(got, want)) {
@@ -605,16 +616,25 @@
             var levels = this.glSkinMipLevels || 1;
             if (levels < 2 || arr._lmMipOk === false) {
                 arr._lmSeen = true;
+                arr._lmSeenBy = 'read';
                 return true;
             }
             /* level k's centre 2 x 2 texels are the average of the base level's centre block of 2^(k+1) */
             var k = Math.min(3, levels - 1), kh = ((size >> k) >> 1) - 1;
             var block = this._lmSkinSrcTexels(src, (size >> 1) - (1 << k), 2 << k);
-            if (!block || !this._lmSkinTexelsOpaque(block)) return true;
+            if (!block || !this._lmSkinTexelsOpaque(block)) {
+                if (cap) { arr._lmSeen = true; arr._lmSeenBy = 'unread'; }
+                return true;
+            }
             var mip = this._lmRawGlLayerTexels(gl, arr, k, z, kh, kh, 2);
             arr._lmSeen = true;
-            if (mip && (mip[3]! + mip[7]! + mip[11]! + mip[15]!) < 4 * 128 && !this._lmRawGlLost(gl)) {
-                console.warn('[LegendMod WebGL] skin mip levels stay empty; skins are sampled without them');
+            arr._lmSeenBy = 'read';
+            /* a lost context says nothing about the array (a restored one makes new arrays) */
+            if (this._lmRawGlLost(gl)) return true;
+            /* empty, or not readable while the base level was: sampled from the base level (the look
+             * of before mip levels), the skins themselves stay on the GPU */
+            if (!mip || (mip[3]! + mip[7]! + mip[11]! + mip[15]!) < 4 * 128) {
+                console.warn(mip ? '[LegendMod WebGL] skin mip levels stay empty; skins are sampled without them' : '[LegendMod WebGL] skin mip levels cannot be read back; skins are sampled without them');
                 arr._lmMipOk = false;
                 try { this._lmRawGlArrayNoMips(gl, arr); } catch (e) { }
             }

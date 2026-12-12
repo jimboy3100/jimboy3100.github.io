@@ -331,7 +331,11 @@
             return 1;
         },
         /* the frame PixiJS just presented on gl's canvas, drawn again tilted (k: m, mc, p). The
-         * frame's GL state comes back after (PixiJS's state cache is reset anyway: P.rawGl) */
+         * frame's GL state comes back after (PixiJS's state cache is reset anyway: P.rawGl). False:
+         * nothing drawn (the frame stays flat): the copy texture could not be made, or its storage
+         * of a new size could not be allocated. That is asked once per new size (getError after
+         * texImage2D, the errors before it taken first, at most 8), never per frame: a failure of
+         * the copy or the draw itself is not seen (WebGL does not throw for it) */
         _lmRawGlTilt(gl, T, k) {
             var w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
             var unit = gl.getParameter(gl.ACTIVE_TEXTURE), prog = gl.getParameter(gl.CURRENT_PROGRAM), vao = gl.getParameter(gl.VERTEX_ARRAY_BINDING);
@@ -344,10 +348,16 @@
                 tex0 = gl.getParameter(gl.TEXTURE_BINDING_2D);
                 if (!T.tex)
                     T.tex = gl.createTexture();
+                if (!T.tex || !(w > 0 && h > 0))
+                    return false;
                 gl.bindTexture(gl.TEXTURE_2D, T.tex);
                 if (T.w !== w || T.h !== h) {
+                    T.w = T.h = 0;
+                    for (i = 0; i < 8 && gl.getError() !== gl.NO_ERROR; i++) { }
                     /* (the copy keeps the colour components of the drawing buffer: RGB without alpha) */
                     gl.texImage2D(gl.TEXTURE_2D, 0, T.rgb ? gl.RGB8 : gl.RGBA8, w, h, 0, T.rgb ? gl.RGB : gl.RGBA, gl.UNSIGNED_BYTE, null);
+                    if (gl.getError() !== gl.NO_ERROR)
+                        return false;
                     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
                     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
                     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -368,6 +378,7 @@
                 gl.uniform3f(T.uK, k[0], k[1], k[2]);
                 gl.bindVertexArray(T.vao);
                 gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+                return true;
             }
             finally {
                 gl.bindVertexArray(vao);
