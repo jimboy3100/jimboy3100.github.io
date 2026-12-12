@@ -701,9 +701,13 @@
             if (!document.getElementById('lm-mb-slot-tag-css')) {
                 var css = document.createElement('style');
                 css.id = 'lm-mb-slot-tag-css';
-                css.textContent = '.lm-mb-slot-tag{position:absolute;top:3px;right:3px;z-index:3;pointer-events:none;padding:1px 4px;border-radius:4px;background:rgba(12,16,24,.84);border:1px solid currentColor;font-family:Ubuntu,Arial,sans-serif;font-size:10px;font-weight:700;line-height:1.15;letter-spacing:.2px;user-select:none}' +
-                    '.lm-mb-slot-menu{position:fixed;z-index:1200;display:flex;gap:4px;padding:4px 5px;border-radius:6px;background:rgba(16,20,28,.96);border:1px solid rgba(255,255,255,.18);box-shadow:0 4px 12px rgba(0,0,0,.45)}' +
-                    '.lm-mb-slot-btn{appearance:none;background:transparent;border:1px solid rgba(255,255,255,.22);border-radius:4px;padding:2px 6px;font-family:Ubuntu,Arial,sans-serif;font-size:11px;font-weight:700;line-height:1.2;cursor:pointer}' +
+                /* #200: the slot menu has the main menu panel's look (ui-kit.js --lm-w-bg) and the Rounded / Square
+                 * HUD corners; the slot badges keep their dark backing (a coloured label over a skin picture) */
+                if (typeof window.lmUiKit === 'function')
+                    window.lmUiKit();
+                css.textContent = '.lm-mb-slot-tag{position:absolute;top:3px;right:3px;z-index:3;pointer-events:none;padding:1px 4px;border-radius:var(--lm-radius-s,4px);background:rgba(12,16,24,.84);border:1px solid currentColor;font-family:Ubuntu,Arial,sans-serif;font-size:10px;font-weight:700;line-height:1.15;letter-spacing:.2px;user-select:none}' +
+                    '.lm-mb-slot-menu{position:fixed;z-index:1200;display:flex;gap:4px;padding:4px 5px;border-radius:var(--lm-radius,6px);background:var(--lm-w-bg,rgba(16,20,28,.96));border:1px solid var(--lm-pc2,rgba(255,255,255,.18));box-shadow:0 4px 12px rgba(0,0,0,.45)}' +
+                    '.lm-mb-slot-btn{appearance:none;background:transparent;border:1px solid rgba(255,255,255,.22);border-radius:var(--lm-radius-s,4px);padding:2px 6px;font-family:Ubuntu,Arial,sans-serif;font-size:11px;font-weight:700;line-height:1.2;cursor:pointer}' +
                     '.lm-mb-slot-btn:hover,.lm-mb-slot-btn.active{background:rgba(255,255,255,.14);border-color:currentColor}' +
                     /* the three states of a slot (_lmMbSlotState), badges and menu buttons alike */
                     '.lm-mb-slot-off{opacity:.55;border-style:dashed}.lm-mb-slot-ctl{border:2px solid currentColor;box-shadow:0 0 5px currentColor}' +

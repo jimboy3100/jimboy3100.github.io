@@ -76,7 +76,8 @@
             if (!$(e.target).is('input, textarea, select')) e.preventDefault();
         });
         $('.team-top-menu').mousedown(function () { return false; });
-        $('#message-menu').append('<a href="#" class="chatbox-hide icon-close" style="float:right;">X</a>');
+        /* #200: the chat toolbar's buttons are icons as its other buttons (Font Awesome 4.7, the bundled set), not text or emoji */
+        $('#message-menu').append('<a href="#" class="chatbox-hide icon-close" style="float:right;" title="' + _lmvoE('core.close') + '" aria-label="' + _lmvoE('core.close') + '"><i class="fa fa-times" aria-hidden="true"></i></a>');
         $('.chatbox-hide').click(function (e?: { preventDefault?: () => void }) {
             if (e && typeof e.preventDefault === 'function') e.preventDefault();
             $('#message-box').css('display', 'none');
@@ -253,7 +254,7 @@
             console.warn('SpeechRecognition API is not supported in this browser.');
         }
 
-        $('#message-menu').append('<a href="#" class="voice-start icon-mic" style="float:right;" aria-pressed="false" title="' + _lmvoE('settings.hk-voiceChat') + '">🎤</a>');
+        $('#message-menu').append('<a href="#" class="voice-start icon-mic" style="float:right;" aria-pressed="false" title="' + _lmvoE('settings.hk-voiceChat') + '"><i class="fa fa-microphone" aria-hidden="true"></i></a>');
         $('.voice-start').click(function (e?: { preventDefault?: () => void }) {
             if (e && typeof e.preventDefault === 'function') e.preventDefault();
             if (window.voiceStarted) { voiceIdle(); return; }

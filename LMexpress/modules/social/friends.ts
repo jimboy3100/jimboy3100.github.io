@@ -312,7 +312,12 @@
         var refreshBtn = document.createElement('button');
         refreshBtn.id = 'lm-friends-refresh-btn';
         refreshBtn.style.cssText = 'background:' + t.b1 + ';color:' + t.btc + ';font-weight:800;padding:8px 20px;border-radius:var(--lm-radius,6px);border:none;cursor:pointer;font-size:12px;';
-        refreshBtn.textContent = '🔄 ' + _ur('roomRefresh');
+        /* #200: a Font Awesome 4.7 icon (the bundled set), not an emoji */
+        var refreshIcon = document.createElement('i');
+        refreshIcon.className = 'fa fa-refresh';
+        refreshIcon.setAttribute('aria-hidden', 'true');
+        refreshBtn.appendChild(refreshIcon);
+        refreshBtn.appendChild(document.createTextNode(' ' + _ur('roomRefresh')));
         refreshBtn.onclick = function () { refreshFriendsList(); };
         var footerCloseBtn = document.createElement('button');
         footerCloseBtn.style.cssText = 'background:rgba(255,255,255,0.08);color:' + t.tc + ';font-weight:800;padding:8px 20px;border-radius:var(--lm-radius,6px);border:1px solid rgba(255,255,255,0.15);cursor:pointer;font-size:12px;';

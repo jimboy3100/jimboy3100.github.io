@@ -4221,6 +4221,10 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         history: !/#161b22|#79c0ff|--lm-bg-panel|--lm-text\b/.test(hist) && hist.indexOf("closeBtn.className = 'lm-hist-x';") >= 0,
         /* compact Settings / Themes rows with a mouse only; touch screens keep the larger rows */
         compact: /@media \(hover:hover\) and \(pointer:fine\)\{\r?\n#og-options label\{padding:4px 12px\}/.test(fs.readFileSync(path.join(root, 'LMexpress/css/ogario.v3.css'), 'utf8')),
+        /* the chat toolbar's close and voice buttons, the friends' refresh: icons, not text or emoji */
+        chatIcons: ((v) => v.indexOf('<i class="fa fa-times" aria-hidden="true"></i></a>') > 0 && v.indexOf('<i class="fa fa-microphone" aria-hidden="true"></i></a>') > 0 &&
+            !/>X<\/a>|>🎤<\/a>/.test(v))(fs.readFileSync(path.join(root, 'LMexpress/modules/voice/voice-chat.ts'), 'utf8')) &&
+            fs.readFileSync(path.join(root, 'LMexpress/modules/social/friends.ts'), 'utf8').indexOf("refreshIcon.className = 'fa fa-refresh';") > 0,
         gameOverIcons: ['fa-clipboard', 'fa-link', 'fa-camera'].every(c => go.indexOf('<i class="fa ' + c + '" aria-hidden="true"></i>') >= 0) && !/>(?:📋|📸|\\ud83d\\udd17)<\/div>/.test(go)
     };
     check('#200 the windows #198 left out follow the main menu theme (room, game over, ban notice, skins shop, payment warning, promo, Settings History) and title bars use --lm-w-head; game over buttons are Font Awesome icons', !ownBad.length && !headBad.length && Object.values(fixedLook).every(Boolean), J({ ownBad, headBad, fixedLook }));

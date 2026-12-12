@@ -1028,7 +1028,8 @@
                 return;
             var el = document.createElement('div');
             el.id = 'client-profiler-hud';
-            el.style.cssText = 'position:fixed;top:12px;left:12px;z-index:999999;background:rgba(15,15,25,0.88);color:#00ffcc;font-family:Consolas,monospace;font-size:11px;line-height:1.4;padding:8px 12px;border-radius:var(--lm-radius,6px);border:1px solid rgba(0,255,204,0.4);pointer-events:none;box-shadow:0 4px 15px rgba(0,0,0,0.5);min-width:210px;';
+            /* #200: the HUD's colours (Themes > HUD: --lm-hud-bg / --lm-hud-tc / --lm-hud-mc), as the other HUD boxes */
+            el.style.cssText = 'position:fixed;top:12px;left:12px;z-index:999999;background:var(--lm-hud-bg,rgba(15,15,25,0.88));color:var(--lm-hud-tc,#00ffcc);font-family:Consolas,monospace;font-size:11px;line-height:1.4;padding:8px 12px;border-radius:var(--lm-radius,6px);border:1px solid var(--lm-hud-mc,rgba(0,255,204,0.4));pointer-events:none;box-shadow:0 4px 15px rgba(0,0,0,0.5);min-width:210px;';
             document.body.appendChild(el);
             this.hudEl = el;
             this._updateHUD();

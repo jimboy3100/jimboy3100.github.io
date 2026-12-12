@@ -312,7 +312,7 @@
                 'transition:background 0.15s;" ' +
                 'onmouseover="this.style.background=\'rgba(0,0,0,0.35)\'" ' +
                 'onmouseout="this.style.background=\'rgba(0,0,0,0.2)\'">' +
-                '<span style="font-size:11px;">🔗</span>' +
+                '<span style="font-size:11px;"><i class="fa fa-link" aria-hidden="true"></i></span>' +
                 '<input id="lm-go-refurl" readonly style="' +
                 'flex:1;background:transparent;border:0;color:' + tc2 + ';' +
                 'font-size:10px;font-family:monospace;cursor:pointer;outline:0;' +
