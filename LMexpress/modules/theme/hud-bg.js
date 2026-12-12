@@ -38,13 +38,14 @@
     }
     /**
      * Retrieve a saved HUD background from localStorage.
-     * Returns '' for missing, null, or the literal string "null".
+     * Returns '' for missing, null, or the literal string "null" or "undefined" (the settings import of
+     * before 2026 wrote it for a field the imported file did not have).
      * @param {string} key
      * @returns {string}
      */
     function hudBgSaved(key) {
         var v = window.lmUtil.lsGet(key);
-        return v && v !== 'null' ? v : '';
+        return v && v !== 'null' && v !== 'undefined' ? v : '';
     }
     /**
      * Store a field's value (#212). The fields are written on blur: a field marked data-lm-unread holds

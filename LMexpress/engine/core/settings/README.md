@@ -70,8 +70,8 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
 - Control bindings are not settings: they live in the Hotkeys tab only.
 - Theme values follow the same pattern with `LM_THEME_SCHEMA` and `lmThemeValue`. Old picture and sound
   addresses go through one map, `lmAssetAddress` (`theme-presets.ts`), which `lmThemeValue` (theme
-  pictures), `lmSettingValue` (the sounds) and `application.checkSkinURL` (skins) use: `cursors/`, `banners/` and
-  `banners/dyinglight/` (moved under `LMexpress/assets/` on 2026-11-29), the dead
+  pictures), `lmSettingValue` (the sounds) and `application.checkSkinURL` (skins) use: `cursors/`, `banners/`,
+  `banners/dyinglight/` and `sounds/` (moved under `LMexpress/assets/` on 2026-11-29), the dead
   `cdn.ogario.ovh` cursors and menu pattern (to the local copies), the duplicate pictures removed
   from `assets/icons/` (`iconJustWatchPro.png`, `iconexpanding-land.png`, `expanding-land-50bots.png`,
   `Lcclan33.jpg`: to the byte-identical copy that stays) and the 32 Dying Light originals deleted on

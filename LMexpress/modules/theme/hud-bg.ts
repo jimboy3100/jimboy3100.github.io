@@ -37,13 +37,14 @@
 
     /**
      * Retrieve a saved HUD background from localStorage.
-     * Returns '' for missing, null, or the literal string "null".
+     * Returns '' for missing, null, or the literal string "null" or "undefined" (the settings import of
+     * before 2026 wrote it for a field the imported file did not have).
      * @param {string} key
      * @returns {string}
      */
     function hudBgSaved(key: string): string {
         var v = window.lmUtil.lsGet(key);
-        return v && v !== 'null' ? v : '';
+        return v && v !== 'null' && v !== 'undefined' ? v : '';
     }
 
     /**

@@ -136,7 +136,9 @@
             var el = /** @type {(HTMLElement & { value: string | null }) | null} */ ((document.getElementById(item[0])) as (HTMLElement & { value: string | null }) | null);
             if (!el) return;
             var storedRd = window.lmUtil.lsRead(item[1]), storedVal = storedRd.value;
-            el.value = storedVal && storedVal !== 'null' ? storedVal : ''; /* null or serialized 'null': empty */
+            /* null, serialized 'null' or 'undefined' (the settings import of before 2026 wrote it for a field the
+             * imported file did not have; a picture field asked the site for /undefined at every load): empty */
+            el.value = storedVal && storedVal !== 'null' && storedVal !== 'undefined' ? storedVal : '';
             /* #212: a refused read is marked on the field: its blur setter (hud-bg.js, chat-media.js) keeps
              * the value for this session and writes the key only once it reads as not there */
             if (!storedRd.ok) el.setAttribute('data-lm-unread', '1');

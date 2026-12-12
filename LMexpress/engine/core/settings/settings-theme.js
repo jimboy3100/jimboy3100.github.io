@@ -137,8 +137,10 @@
                     unread[tk] = true;
                 else if (rd.value !== null) {
                     /* one the theme does not take (lmThemeValue): the theme value is empty and the own key
-                     * keeps it (shown from there as before, never written over by a theme save) */
-                    var fit = lmThemeValue(tk, rd.value === 'null' ? '' : rd.value), v = typeof fit === 'string' ? fit : '';
+                     * keeps it (shown from there as before, never written over by a theme save); a serialized
+                     * 'null' or 'undefined' (the settings import of before 2026 wrote it for a field the imported
+                     * file did not have) is empty */
+                    var fit = lmThemeValue(tk, rd.value === 'null' || rd.value === 'undefined' ? '' : rd.value), v = typeof fit === 'string' ? fit : '';
                     if (ds[tk] !== v) {
                         ds[tk] = v;
                         folded = true;

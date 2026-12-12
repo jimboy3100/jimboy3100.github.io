@@ -283,6 +283,15 @@ const D = ctx.LM_SETTINGS_DEFAULTS, SCH = ctx.LM_SETTINGS_SCHEMA, V = ctx.lmSett
             A('https://jimboy3100.github.io/banners/testvideodyinglight2.mp4') === 'https://jimboy3100.github.io/LMexpress/assets/icons/testvideodyinglight2.mp4' &&
             A('https://example.com/banners/dyinglightback0.jpg') === 'https://example.com/banners/dyinglightback0.jpg' &&
             V('commandSound', 'https://example.com/s.mp3') === 'https://example.com/s.mp3');
+        /* every settings save of before the 2026-11-29 move holds the shipped sounds at sounds/ (removed from the
+         * site root): they were requested there and stayed silent */
+        const snd = (s) => V('messageSound', s);
+        check('Old installs: the shipped chat, command and virus sounds saved at sounds/ play from LMexpress/assets/sounds/', snd('https://www.legendmod.ml/sounds/notification_01.mp3') === 'https://www.legendmod.ml/LMexpress/assets/sounds/notification_01.mp3' &&
+            snd('https://legendmod.ml/sounds/chat-message.mp3') === 'https://legendmod.ml/LMexpress/assets/sounds/chat-message.mp3' &&
+            V('virusSoundurl', 'https://jimboy3100.github.io/sounds/sound-gunshot.mp3') === 'https://jimboy3100.github.io/LMexpress/assets/sounds/sound-gunshot.mp3' &&
+            snd('https://www.legendmod.ml/sounds/dyinglight/confirm.mp3') === 'https://www.legendmod.ml/LMexpress/assets/sounds/dyinglight/confirm.mp3' &&
+            snd('https://example.com/sounds/a.mp3') === 'https://example.com/sounds/a.mp3' &&
+            fs.existsSync(path.join(root, 'LMexpress', 'assets', 'sounds', 'notification_01.mp3')));
     }
     /* a stored or imported theme colour is at most 60 characters (the Theme Workshop's limit): one of any
      * length of letters ("x" x 100000) or of an rgba() was kept, saved and put into the CSS */
@@ -8081,11 +8090,15 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     mem.set('leadbtext', 'My Clan');
     mem.set('canvasbimg', SCREEN);
     mem.set('teambimg', 'null');
+    /* the settings import of before 2026 wrote 'undefined' for a field the imported file did not have: empty,
+     * not folded into the theme (it was saved there and exported as the picture address and title "undefined") */
+    mem.set('minimapbckimg', 'undefined');
+    mem.set('teambtext', 'undefined');
     const ownBefore = J(['leadbimg', 'leadbtext', 'canvasbimg', 'teambimg', 'minimapbckimg'].map((k) => mem.get(k)));
     const a = tab();
     const st1 = stored();
-    const folded = a.ds['hudLeaderboardImage'] === LEAD && a.ds['hudLeaderboardTitle'] === 'My Clan' && a.ds['hudScreenImage'] === SCREEN && a.ds['hudTeamboardImage'] === '' && a.ds['hudMinimapImage'] === '' &&
-        st1['hudLeaderboardImage'] === LEAD && st1['hudLeaderboardTitle'] === 'My Clan' && st1['hudScreenImage'] === SCREEN && st1['mainColor'] === '#123456' &&
+    const folded = a.ds['hudLeaderboardImage'] === LEAD && a.ds['hudLeaderboardTitle'] === 'My Clan' && a.ds['hudScreenImage'] === SCREEN && a.ds['hudTeamboardImage'] === '' && a.ds['hudMinimapImage'] === '' && a.ds['hudTeamboardTitle'] === '' &&
+        st1['hudMinimapImage'] !== 'undefined' && st1['hudTeamboardTitle'] !== 'undefined' && st1['hudLeaderboardImage'] === LEAD && st1['hudLeaderboardTitle'] === 'My Clan' && st1['hudScreenImage'] === SCREEN && st1['mainColor'] === '#123456' &&
         J(['leadbimg', 'leadbtext', 'canvasbimg', 'teambimg', 'minimapbckimg'].map((k) => mem.get(k))) === ownBefore;
     /* a reload: the same values, nothing written */
     const textBefore = mem.get('ogarioThemeSettings');
@@ -8097,7 +8110,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     a2.St.setHudPictures();
     a2.ds['hudMinimapImage'] = '';
     a2.St.setHudPictures();
-    const preview = J(shownCalls) === J(['minimapbckimg=https://i.imgur.com/preview.png', 'minimapbckimg=']) && !mem.has('minimapbckimg') && mem.get('ogarioThemeSettings') === textBefore;
+    const preview = J(shownCalls) === J(['minimapbckimg=https://i.imgur.com/preview.png', 'minimapbckimg=']) && mem.get('minimapbckimg') === 'undefined' && mem.get('ogarioThemeSettings') === textBefore;
     /* a preset: its values set, shown and saved; the own keys follow (older versions read them) */
     shownCalls.length = 0;
     const TEAM = 'https://i.imgur.com/team.png';
@@ -8195,6 +8208,12 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const f05clear = mem.get('leadbtext') === '' && stored()['hudLeaderboardTitle'] === '' && tab().ds['hudLeaderboardTitle'] === '';
     const cases = { folded, reloadSame, preview, preset, exported, olderWins, field, big, f05alias, f05theme, f05retry, f05combined, f05unread, f05unreadGone, f05clear };
     check('#212 HUD pictures and titles in the theme: an older user\'s own keys are folded in unchanged (own keys kept), a reload writes nothing, a preview writes nothing, a preset shows them and writes the own keys, the export carries them, an older version\'s later change wins, a field edit follows, a picture the theme does not take stays in its own key; F05: the theme and the own keys are committed together (a refused own-key or theme write leaves neither, a reload shows no mix; an unread own key is not written over; an explicit clear reaches the own key)', Object.values(cases).every(Boolean), J({ cases, st1, shownCalls }));
+    /* the same stored 'undefined' in the fields and the HUD pictures: the picture fields (pic1url... and the HUD
+     * ones) were filled with it and their setters asked the site for /undefined at every load */
+    const initJs = fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'boot', 'init.js'), 'utf8');
+    const hudJs = fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'theme', 'hud-bg.js'), 'utf8');
+    check('#212 old import: a stored \'undefined\' fills no field (init.js) and shows no HUD picture (hud-bg.js hudBgSaved)', initJs.indexOf("el.value = storedVal && storedVal !== 'null' && storedVal !== 'undefined' ? storedVal : '';") >= 0 &&
+        hudJs.indexOf("return v && v !== 'null' && v !== 'undefined' ? v : '';") >= 0);
 }
 /* #212 bounded raw backup (owner decision 2026-12-12): before an owner replaces a stored value it could not
  * parse or that failed its check, lmUtil.lsKeepBroken keeps one raw copy '<key>.lmBroken' = { t, n, raw }

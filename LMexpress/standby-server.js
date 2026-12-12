@@ -74,7 +74,10 @@ var weirdoitem = undefined;
         }
     }
     catch (e) { }
-    if (stored) {
+    /* the id is the subprotocol of the relay and other non-official sockets: a stored value that is not a
+     * subprotocol token (damaged or hand edited) made each of their constructors throw at every boot, so it
+     * is computed again and stored over */
+    if (stored && /^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/.test(stored)) {
         weirdoitem = stored;
     }
     else if (typeof FingerprintJS !== 'undefined') {

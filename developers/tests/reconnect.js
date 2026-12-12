@@ -8396,6 +8396,35 @@ pending.push((async () => {
         appPpv7Js.indexOf('_lmRelayWrapperCtor') >= 0;
     check('#184 SOCK-10 & SOCK-11: canonical wss://chat.delt.io/ws, explicit _lmRelayWrapperCtor ownership, and snez.dev literal removal', canonFirstOk && canonUrlOk && restoredAfterCanonOk && wrapperReconOk && canonicalDefaultsOk, JSON.stringify({ canonFirstOk, canonUrlOk, restoredAfterCanonOk, wrapperReconOk, canonicalDefaultsOk }));
 })();
+/* old or damaged storage (#212): the stored fingerprint id (fnp2) is the subprotocol of the relay and other
+ * non-official sockets. A stored value that is not a subprotocol token ('{broken', seeded in Chrome) made
+ * every one of those constructors throw at each boot ("[Boot] application.connect failed: SyntaxError: Failed
+ * to construct 'WebSocket': The subprotocol '{broken' is invalid"). The real standby-server.js on a fake window. */
+(function standbyStoredFingerprintToken() {
+    const rd = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
+    /* (the file carries its own FingerprintJS, which computes a new id when none is used) */
+    const run = (fnp2) => {
+        const noop = () => 0;
+        const win = {
+            WebSocket: function () { }, URL, localStorage: { fnp2 },
+            location: { hostname: 'www.legendmod.ml', href: 'https://www.legendmod.ml/play.html' },
+            document: { body: { innerText: '', innerHTML: '' } },
+            console: { log: noop, warn: noop, error: noop }, setTimeout: noop, clearTimeout: noop, setInterval: noop, clearInterval: noop
+        };
+        win['window'] = win;
+        win['self'] = win;
+        const ctx = vm.createContext(win);
+        vm.runInContext(rd('LMexpress/standby-server.js'), ctx);
+        return vm.runInContext('weirdoitem', ctx);
+    };
+    try {
+        const good = run('0123456789abcdef0123456789abcdef'), broken = run('{broken'), spaced = run('a b');
+        check('#212 old storage: a stored fingerprint id that is no subprotocol token is not used (computed again); a valid one is kept', good === '0123456789abcdef0123456789abcdef' && broken === undefined && spaced === undefined, JSON.stringify({ good, broken, spaced }));
+    }
+    catch (e) {
+        check('#212 old storage: standby-server.js runs with a damaged stored fingerprint id', false, e instanceof Error ? e.stack : String(e));
+    }
+})();
 /* Team relay transports (standby-server.js + protocols/ppv7.js on a fake window, no network):
  * standard Delta /ws (byte-identical whether obsolete relayDeltaV7 was false or true), retired /delta7
  * never constructed, and Agile auxiliary / failover (/team-ws). */

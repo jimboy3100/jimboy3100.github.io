@@ -1064,9 +1064,11 @@ var LM_DL_ORIGINALS: Readonly<Record<string, string>> = Object.freeze({
 /** @param {string} value @returns {string} */
 function lmAssetAddress(value: string): string {
     /* old addresses saved themes and imported settings may hold: files moved into LMexpress/ on 2026-11-29 under
-     * the same names (cursors/ -> assets/cursors/, banners/dyinglight/ -> assets/dyinglight/, banners/ -> assets/icons/) */
-    return value.replace(/^(https?:\/\/(?:www\.)?(?:legendmod\.ml|jimboy3100\.github\.io))\/(cursors|banners\/dyinglight|banners)\//,
-        function (_m: string, site: string, dir: string) { return site + '/LMexpress/assets/' + (dir === 'banners' ? 'icons' : dir === 'cursors' ? 'cursors' : 'dyinglight') + '/'; })
+     * the same names (cursors/ -> assets/cursors/, banners/dyinglight/ -> assets/dyinglight/, banners/ -> assets/icons/,
+     * sounds/ -> assets/sounds/: the shipped messageSound, commandSound and virusSoundurl of every older version,
+     * which every settings save holds) */
+    return value.replace(/^(https?:\/\/(?:www\.)?(?:legendmod\.ml|jimboy3100\.github\.io))\/(cursors|banners\/dyinglight|banners|sounds)\//,
+        function (_m: string, site: string, dir: string) { return site + '/LMexpress/assets/' + (dir === 'banners' ? 'icons' : dir === 'banners/dyinglight' ? 'dyinglight' : dir) + '/'; })
         /* the old OGARio host (cdn.ogario.ovh) no longer resolves: its cursors 01-42 and the menu
          * pattern have local copies under the same names */
         .replace(/^https?:\/\/cdn\.ogario\.ovh\/static\/img\/(?:cursors\/(cursor_(?:0[1-9]|[1-3]\d|4[0-2])\.cur)|pattern\.png)$/,
