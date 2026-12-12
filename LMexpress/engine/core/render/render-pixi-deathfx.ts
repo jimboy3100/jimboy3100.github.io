@@ -106,7 +106,11 @@ function _elResolveDeathSkinNode(
                 .getCustomSkin(
                     cell.targetNick,
                     cell.color,
-                    cell.skin
+                    cell.skin,
+                    false,
+                    /* our cells (the pieces are the player's own): as Cell.draw, "Own vanilla skin
+                     * when no custom" shows their agar.io skin with Vanilla skins off */
+                    !!(cell.isPlayerCell || cell.isPlayerCellMulti)
                 );
         return _elCanDrawImageNode(
             node

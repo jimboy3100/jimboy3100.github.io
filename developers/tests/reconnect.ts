@@ -15440,6 +15440,42 @@ pending.push((async () => {
             cfgRefreshed && recoveredOk && resetOk, JSON.stringify({ cfgRefreshed, recoveredOk, resetOk, vanillaskinsCalls }));
     }
 
+    /* #146 US03-03: the registry's canonical key takes a finished picture of an older spelling with its
+     * canvases, never one still loading (loadSkin's direct Image placeholder): that stayed under the
+     * canonical key once its load failed, and customSkinKey never asked that key again */
+    {
+        const loading = 'https://old.example/a.png', done = 'https://old.example/b.png';
+        const canon = (u: string) => u.replace('old.example', 'new.example');
+        const raCtx: Record<string, unknown> = {
+            console: quiet, Object, Array, String, JSON, Map, Set, WeakMap, Math, Number, Date, RegExp,
+            setTimeout: () => 0, clearTimeout() { },
+            _lmSkinRes: () => ({
+                registryLoaded: () => true,
+                resolve: (u: string) => ({ key: canon(u), cands: [u], path: u.indexOf('old.example') >= 0 ? 'p' : '', kind: 'other' })
+            }),
+            _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            legendmod: {},
+            application: {
+                customSkinsMap: Object.assign(Object.create(null), { a: loading, b: done }), vanillaSkinKeys: Object.create(null),
+                customSkinsCache: { [loading]: { complete: false }, [done]: { complete: true, naturalWidth: 8, naturalHeight: 8 }, [done + '_cached']: { width: 8, height: 8 } },
+                nickSkinSeen: Object.create(null)
+            }
+        };
+        raCtx['window'] = raCtx;
+        vm.createContext(raCtx);
+        vm.runInContext(rd('LMexpress/engine/core/app/app-skin-lookup.js'), raCtx, { filename: 'app-skin-lookup.js' });
+        const raApp = raCtx['application'] as { customSkinsMap: Record<string, string>; customSkinsCache: Record<string, unknown>; _lmReconcileSkinAliases(): void };
+        raApp._lmReconcileSkinAliases();
+        const c = raApp.customSkinsCache;
+        const got = {
+            loadingCopied: Object.prototype.hasOwnProperty.call(c, canon(loading)),
+            doneCopied: c[canon(done)] === c[done] && c[canon(done) + '_cached'] === c[done + '_cached'],
+            mapped: raApp.customSkinsMap['a'] === canon(loading) && raApp.customSkinsMap['b'] === canon(done)
+        };
+        check('#146 US03-03: alias reconcile copies a finished picture with its canvases to the canonical key, not one still loading',
+            !got.loadingCopied && got.doneCopied && got.mapped, JSON.stringify(got));
+    }
+
     /* #136 LAT-07: close-wait continuation ownership across A->B->C closing-socket reuse, direct cancel & listener replacement */
     {
         const clientJs = rd('LMexpress/engine/core/world/ws-client.js');

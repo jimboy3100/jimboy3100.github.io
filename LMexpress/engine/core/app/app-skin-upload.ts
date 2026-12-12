@@ -1075,9 +1075,10 @@
                                 ) {
                                     return;
                                 }
-                                if (pendingUpload && pendingUpload.ownerCurrent && !pendingUpload.ownerCurrent()) {
-                                    return;
-                                }
+                                /* also when its owner is no longer current (a reconnect, a token refresh):
+                                 * the answer is not taken for it then (_lmProtoSkinCreate) and only an
+                                 * account reset released it, so every later upload was refused as pending
+                                 * and the save button stayed busy. An account reset clears this timer. */
 
                                 if (
                                     typeof window
