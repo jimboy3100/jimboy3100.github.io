@@ -1387,6 +1387,54 @@ function profiler225Failures(root: string): [string, string[] | null][] {
         delete W['setTimeout']; delete W['clearTimeout'];
         return true;
     });
+    /* PROF-07: the legacy CPU row is Render CPU Occupancy (frame CPU over the interval since the last recorded
+     * frame), with no sample at the first frame or across a gap (the audit: ~0.1 % for a 10 ms frame after a
+     * pause); its label says it is not the total CPU load */
+    check('PROF-07 Render CPU Occupancy: no sample across a pause, named for what it is', (want) => {
+        const E = profEnv(root);
+        if (!E) return false;
+        const { CP, clock } = E, hn = (c: string): number => (CP['_history'] as Record<string, { n: number }>)[c]!.n;
+        CP.enabled = true;
+        CP.recordFrame(10); clock.t += 10000; CP.recordFrame(10);
+        const afterPause = [hn('cpu'), CP.stats['cpuPct']];
+        (CP['_refreshAvgs'] as () => void).call(CP);
+        const n0 = hn('cpu');
+        clock.t += 16; CP.recordFrame(8);
+        (CP['_refreshAvgs'] as () => void).call(CP);
+        want('first frame and the frame after a 10 s pause: no sample; then 8 ms in 16 ms: 50 %', n0 === 0 && CP.stats['cpuPct'] === 50 && hn('cpu') === 1 && CP.stats['cpuAvgPct'] === '50.0', [afterPause, n0, CP.stats['cpuPct'], CP.stats['cpuAvgPct']]);
+        E.logs.length = 0; CP.printReport();
+        const table = E.logs.find((l) => l.length === 1 && typeof l[0] === 'object' && l[0] !== null && !Array.isArray(l[0])) as [Record<string, Record<string, unknown>>] | undefined;
+        const keys = table ? Object.keys(table[0]) : [];
+        want('printReport: the row is Render CPU Occupancy (not Main Thread CPU Load) and says it is not the total CPU load', keys.some((k) => /Render CPU Occupancy/.test(k)) && !keys.some((k) => /Main Thread CPU Load/.test(k)) &&
+            /not the total CPU load/.test(String(table![0][keys.find((k) => /Render CPU/.test(k))!]!['of mean frame'])), keys);
+        return true;
+    });
+    /* PROF-10: the legacy rows' mean, min and max over one window (the last 120 samples) with its n, null / '-'
+     * without a sample (the audit: a 1500 ms first sample left min at the 999 sentinel; means over 120 against
+     * lifetime min / max), a clean restart when the profiler is switched on again, and no per-packet or
+     * per-update row divided by the frame mean */
+    check('PROF-10 legacy windows: one window per row, unsampled null, clean restart, no cross-window shares', (want) => {
+        const E = profEnv(root);
+        if (!E) return false;
+        const { CP, clock } = E, S = CP.stats, ref = (): void => { (CP['_refreshAvgs'] as () => void).call(CP); }, hn = (c: string): number => (CP['_history'] as Record<string, { n: number }>)[c]!.n;
+        CP.enabled = true;
+        CP.recordFrame(1500); ref();
+        const first = [S['frameMinMs'], S['frameMaxMs'], hn('frame')];
+        want('a 1500 ms first sample: min = max = 1500, n 1 (no 999 sentinel)', first.join() === '1500,1500,1', first);
+        for (let k = 0; k < 130; k++) { clock.t += 16; CP.recordFrame(5); }
+        ref();
+        want('130 more frames of 5 ms: the window of 120 has mean 5, min 5, max 5 (the 1500 ms left it), n 120', S['frameAvgMs'] === '5.00' && S['frameMinMs'] === 5 && S['frameMaxMs'] === 5 && hn('frame') === 120, [S['frameAvgMs'], S['frameMinMs'], S['frameMaxMs'], hn('frame')]);
+        want('a row without a sample: min and max null, mean -', S['webglMinMs'] === null && S['webglMaxMs'] === null && S['webglAvgMs'] === '-', [S['webglMinMs'], S['webglAvgMs']]);
+        CP.recordPacket(3); CP.recordLeaderboard(2);
+        E.logs.length = 0; CP.printReport();
+        const table = E.logs.find((l) => l.length === 1 && typeof l[0] === 'object' && l[0] !== null && !Array.isArray(l[0])) as [Record<string, Record<string, unknown>>] | undefined;
+        const rowOf = (re: RegExp): Record<string, unknown> => { const k = table ? Object.keys(table[0]).find((x) => re.test(x)) : undefined; return k ? table![0][k]! : {}; };
+        want('packet and leaderboard rows are per packet / per update, never a share of the frame; the WebGL row without samples shows -', rowOf(/Packet/)['of mean frame'] === 'per packet' && rowOf(/Leaderboard/)['of mean frame'] === 'per update' &&
+            rowOf(/WebGL2/)['Min'] === '-' && rowOf(/Packet/)['n'] === 1, [rowOf(/Packet/), rowOf(/WebGL2/)]);
+        CP.enabled = false; CP.recordFrame(5); CP.enabled = true; CP.recordFrame(7); ref();
+        want('switched off and on: the windows start again (frame n 1, max 7, frameCount 1, packet n 0)', hn('frame') === 1 && S['frameMaxMs'] === 7 && S['frameCount'] === 1 && hn('packet') === 0, [hn('frame'), S['frameMaxMs'], S['frameCount']]);
+        return true;
+    });
     return out;
 }
 /* the profiler's in-memory checks (--check and --profiler): clientProfiler.net and clientProfiler.gpu on a fake

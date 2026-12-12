@@ -325,8 +325,10 @@ interface LmClientGpu {
 type LmProfPart = 'frame' | 'cpu' | 'webgl' | 'packet' | 'physics' | 'grid' | 'text' | 'minimap' | 'lb' | 'step';
 type LmProfTimed = Exclude<LmProfPart, 'cpu'>;
 type LmProfAvgKey = `${LmProfTimed}AvgMs` | 'cpuAvgPct';
-/* the averages are strings (toFixed), the rest numbers (min 999: no sample yet) */
-type LmProfStats = { [P in LmProfTimed as `${P}Ms` | `${P}MinMs` | `${P}MaxMs`]: number }
+/* the averages are strings (toFixed; '-': no sample in the window), the last values numbers, min / max of the
+ * same window (null: no sample; #225 PROF-10) */
+type LmProfStats = { [P in LmProfTimed as `${P}Ms`]: number }
+    & { [P in LmProfTimed as `${P}MinMs` | `${P}MaxMs`]: number | null }
     & { [P in LmProfTimed as `${P}AvgMs`]: string }
     & { cpuPct: number; cpuAvgPct: string; frameCount: number; packetCount: number };
 /* a ring of the last 120 samples (oldest at head - n) */
@@ -349,6 +351,8 @@ interface LmClientProfiler {
     /* the developer mode's last switch state sync acted on (#225 PROF-06: on its changes only) */
     _autoNet: boolean;
     stats: LmProfStats;
+    /* the samples in each part's window (PROF-10), made with the averages */
+    windowN: Record<string, number>;
     /* the last time (ms) of each phase of the world frame step */
     phases: Record<LmFramePhase, number>;
     _history: Record<string, LmProfRing>;
@@ -358,7 +362,9 @@ interface LmClientProfiler {
     _push(cat: LmProfPart, ms: number): void;
     _avg(cat: string): string;
     _refreshAvgs(): void;
-    _recordMetric(cat: LmProfTimed, msKey: `${LmProfTimed}Ms`, avgKey: `${LmProfTimed}AvgMs`, minKey: `${LmProfTimed}MinMs`, maxKey: `${LmProfTimed}MaxMs`, ms: number): void;
+    _recordMetric(cat: LmProfTimed, msKey: `${LmProfTimed}Ms`, ms: number): void;
+    /* the profiler switched on: every window, last value and count empty again (PROF-10) */
+    _legacyReset(): void;
     recordFrame(ms: number): void;
     recordWebGL(ms: number): void;
     recordPacket(ms: number): void;

@@ -697,7 +697,7 @@
 "game2.friends": "Friends",
 "game2.shrinkTime": "Shrink time",
 "game2.profTitle": "CLIENT PROFILER",
-"game2.profCpu": "CPU Load",
+"game2.profCpu": "Render CPU",
 "game2.profFrame": "Frame Time",
 "game2.profWebgl": "WebGL Draw",
 "game2.profText": "Text Pass",

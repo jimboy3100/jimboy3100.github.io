@@ -948,26 +948,33 @@
              * started by hand stays on, and one stopped by hand keeps its report (net.start(true) leaves both) */
             if (want !== this._autoNet) {
                 this._autoNet = want;
-                if (want)
+                if (want) {
+                    this._legacyReset();
                     this.net.start(true);
+                }
                 else
                     this.net.stop(true);
             }
         },
         _autoNet: false,
+        /* #225 PROF-10: last (the newest sample), and over the same window of the last 120 samples of each
+         * part: the average ('-'), min and max (null) without a sample, n; frameCount / packetCount since the
+         * profiler was switched on. Made by _refreshAvgs (HUD 4 times a second, printReport, capture snapshot) */
         stats: {
-            frameMs: 0, frameAvgMs: '0.00', frameMinMs: 999, frameMaxMs: 0,
-            cpuPct: 0, cpuAvgPct: '0.0',
-            webglMs: 0, webglAvgMs: '0.00', webglMinMs: 999, webglMaxMs: 0,
-            packetMs: 0, packetAvgMs: '0.00', packetMinMs: 999, packetMaxMs: 0,
-            physicsMs: 0, physicsAvgMs: '0.00', physicsMinMs: 999, physicsMaxMs: 0,
-            gridMs: 0, gridAvgMs: '0.00', gridMinMs: 999, gridMaxMs: 0,
-            textMs: 0, textAvgMs: '0.00', textMinMs: 999, textMaxMs: 0,
-            minimapMs: 0, minimapAvgMs: '0.00', minimapMinMs: 999, minimapMaxMs: 0,
-            lbMs: 0, lbAvgMs: '0.00', lbMinMs: 999, lbMaxMs: 0,
-            stepMs: 0, stepAvgMs: '0.00', stepMinMs: 999, stepMaxMs: 0,
+            frameMs: 0, frameAvgMs: '-', frameMinMs: null, frameMaxMs: null,
+            cpuPct: 0, cpuAvgPct: '-',
+            webglMs: 0, webglAvgMs: '-', webglMinMs: null, webglMaxMs: null,
+            packetMs: 0, packetAvgMs: '-', packetMinMs: null, packetMaxMs: null,
+            physicsMs: 0, physicsAvgMs: '-', physicsMinMs: null, physicsMaxMs: null,
+            gridMs: 0, gridAvgMs: '-', gridMinMs: null, gridMaxMs: null,
+            textMs: 0, textAvgMs: '-', textMinMs: null, textMaxMs: null,
+            minimapMs: 0, minimapAvgMs: '-', minimapMinMs: null, minimapMaxMs: null,
+            lbMs: 0, lbAvgMs: '-', lbMinMs: null, lbMaxMs: null,
+            stepMs: 0, stepAvgMs: '-', stepMinMs: null, stepMaxMs: null,
             frameCount: 0, packetCount: 0
         },
+        /* the samples in each part's window (PROF-10), made with the averages */
+        windowN: {},
         /* the last time (ms) of each phase of the world frame step (core/world/frame-step.js
          * lmWorldFrameStep, in its order), set while the profiler is on */
         phases: { move: 0, camera: 0, cursor: 0, sort: 0, hide: 0, dl: 0, compare: 0, chat: 0 },
@@ -1005,19 +1012,52 @@
             }
             return (sum / r.n).toFixed(cat === 'cpu' ? 1 : 2);
         },
+        /* the averages, and (PROF-10) min, max and n of the same window */
         _refreshAvgs() {
-            for (var c in this._avgKeys)
-                if (this._history[c].n)
-                    this.stats[this._avgKeys[c]] = this._avg(c);
+            for (var c in this._avgKeys) {
+                var r = this._history[c], n = r.n, mn = Infinity, mx = -Infinity;
+                this.stats[this._avgKeys[c]] = n ? this._avg(c) : '-';
+                this.windowN[c] = n;
+                if (c === 'cpu')
+                    continue;
+                for (var k = 0; k < n; k++) {
+                    var v = r.buf[k];
+                    if (v < mn)
+                        mn = v;
+                    if (v > mx)
+                        mx = v;
+                }
+                this.stats[(c + 'MinMs')] = n ? mn : null;
+                this.stats[(c + 'MaxMs')] = n ? mx : null;
+            }
         },
-        _recordMetric(cat, msKey, _avgKey, minKey, maxKey, ms) {
+        /* the profiler switched on (sync): every window, last value and count starts empty (PROF-10) */
+        _legacyReset() {
+            for (var c in this._history) {
+                this._history[c].head = 0;
+                this._history[c].n = 0;
+            }
+            var s = this.stats;
+            for (var a in this._avgKeys) {
+                s[this._avgKeys[a]] = '-';
+                if (a === 'cpu') {
+                    s.cpuPct = 0;
+                    continue;
+                }
+                s[(a + 'Ms')] = 0;
+                s[(a + 'MinMs')] = null;
+                s[(a + 'MaxMs')] = null;
+            }
+            s.frameCount = 0;
+            s.packetCount = 0;
+            this.windowN = {};
+            this._lastFrameTs = 0;
+            this._hudAt = -Infinity;
+        },
+        _recordMetric(cat, msKey, ms) {
             if (!this.isEnabled())
                 return;
             this.stats[msKey] = ms;
-            if (ms < this.stats[minKey])
-                this.stats[minKey] = ms;
-            if (ms > this.stats[maxKey])
-                this.stats[maxKey] = ms;
             this._push(cat, ms);
         },
         recordFrame(ms) {
@@ -1029,13 +1069,18 @@
             if (!this.isEnabled())
                 return;
             var now = performance.now();
-            var delta = this._lastFrameTs > 0 ? (now - this._lastFrameTs) : 16.67;
+            var delta = this._lastFrameTs > 0 ? now - this._lastFrameTs : 0;
             this._lastFrameTs = now;
-            var cpu = Math.min(100, (ms / delta) * 100);
-            this.stats.cpuPct = cpu;
-            this._push('cpu', cpu);
+            /* #225 PROF-07: Render CPU Occupancy, the frame's render CPU over the interval since the last recorded
+             * frame (not the page's or the main thread's CPU load); no sample at the first frame or after a gap
+             * past 250 ms (a hidden page, a pause, a stall: its baseline starts again) */
+            if (delta > 0 && delta <= 250) {
+                var cpu = Math.min(100, (ms / delta) * 100);
+                this.stats.cpuPct = cpu;
+                this._push('cpu', cpu);
+            }
             this.stats.frameCount++;
-            this._recordMetric('frame', 'frameMs', 'frameAvgMs', 'frameMinMs', 'frameMaxMs', ms);
+            this._recordMetric('frame', 'frameMs', ms);
             if (!this.hudEl)
                 this._createHUD();
             /* the HUD 4 times a second */
@@ -1045,23 +1090,23 @@
             }
         },
         recordWebGL(ms) { if (this.isEnabled())
-            this._recordMetric('webgl', 'webglMs', 'webglAvgMs', 'webglMinMs', 'webglMaxMs', ms); },
+            this._recordMetric('webgl', 'webglMs', ms); },
         recordPacket(ms) {
             if (!this.isEnabled())
                 return;
             this.stats.packetCount++;
-            this._recordMetric('packet', 'packetMs', 'packetAvgMs', 'packetMinMs', 'packetMaxMs', ms);
+            this._recordMetric('packet', 'packetMs', ms);
         },
         recordPhysics(ms) { if (this.isEnabled())
-            this._recordMetric('physics', 'physicsMs', 'physicsAvgMs', 'physicsMinMs', 'physicsMaxMs', ms); },
+            this._recordMetric('physics', 'physicsMs', ms); },
         recordGrid(ms) { if (this.isEnabled())
-            this._recordMetric('grid', 'gridMs', 'gridAvgMs', 'gridMinMs', 'gridMaxMs', ms); },
+            this._recordMetric('grid', 'gridMs', ms); },
         recordText(ms) { if (this.isEnabled())
-            this._recordMetric('text', 'textMs', 'textAvgMs', 'textMinMs', 'textMaxMs', ms); },
+            this._recordMetric('text', 'textMs', ms); },
         recordMinimap(ms) { if (this.isEnabled())
-            this._recordMetric('minimap', 'minimapMs', 'minimapAvgMs', 'minimapMinMs', 'minimapMaxMs', ms); },
+            this._recordMetric('minimap', 'minimapMs', ms); },
         recordLeaderboard(ms) { if (this.isEnabled())
-            this._recordMetric('lb', 'lbMs', 'lbAvgMs', 'lbMinMs', 'lbMaxMs', ms); },
+            this._recordMetric('lb', 'lbMs', ms); },
         /* a phase of the world frame step that started at start (performance.now()): its time
          * goes to phases (and, with the role timing on, its histogram: no clock read of its own);
          * returns its end, the next phase's start (the caller checked isEnabled) */
@@ -1077,7 +1122,7 @@
             if (this.netOn)
                 this.net.phase('step', ms);
             if (this.isEnabled())
-                this._recordMetric('step', 'stepMs', 'stepAvgMs', 'stepMinMs', 'stepMaxMs', ms);
+                this._recordMetric('step', 'stepMs', ms);
         },
         toggleHUD() {
             this.enabled = !this.enabled;
@@ -1108,7 +1153,7 @@
             var s = this.stats;
             this.hudEl.innerHTML =
                 '<div style="font-weight:bold;color:#fff;border-bottom:1px solid #334;margin-bottom:4px;padding-bottom:2px;">⚡ ' + lmT('game2.profTitle') + '</div>' +
-                    '<div><b>' + lmT('game2.profCpu') + ':</b> <span style="color:#ffcc00;font-weight:bold;">' + s.cpuAvgPct + '%</span></div>' +
+                    '<div><b>' + lmT('game2.profCpu') + ':</b> <span style="color:#ffcc00;font-weight:bold;">' + (s.cpuAvgPct === '-' ? '-' : s.cpuAvgPct + '%') + '</span></div>' +
                     '<div><b>' + lmT('game2.profFrame') + ':</b> ' + lmT('game2.profMs', [s.frameMs.toFixed(2), s.frameAvgMs]) + '</div>' +
                     '<div><b>' + lmT('game2.profWebgl') + ':</b> ' + lmT('game2.profMs', [s.webglMs.toFixed(2), s.webglAvgMs]) + '</div>' +
                     '<div><b>' + lmT('game2.profText') + ':</b> ' + lmT('game2.profMs', [s.textMs.toFixed(2), s.textAvgMs]) + '</div>' +
@@ -1118,25 +1163,30 @@
         },
         printReport() {
             this._refreshAvgs();
-            var frameAvg = parseFloat(this.stats.frameAvgMs) || 0.001;
-            /** @param {string} catAvg */
-            function calcPct(catAvg) {
-                var val = parseFloat(catAvg) || 0;
-                return frameAvg > 0 ? ((val / frameAvg) * 100).toFixed(1) + '%' : '0%';
-            }
+            var S = this.stats, W = this.windowN, frameAvg = parseFloat(S.frameAvgMs);
+            /* #225 PROF-07 / PROF-10: one window per part (its last 120 samples, n of them); a share of the
+             * mean frame only for the scopes inside each frame (they nest: never summed); the packet and the
+             * leaderboard are sampled per message / update, never divided by a frame */
+            var row = function (c, perFrame, label) {
+                var avg = parseFloat(S[(c + 'AvgMs')]), mn = S[(c + 'MinMs')], mx = S[(c + 'MaxMs')];
+                return { 'Last': S[(c + 'Ms')].toFixed(2) + 'ms', 'Avg': avg === avg ? avg.toFixed(2) + 'ms' : '-', 'Min': mn === null ? '-' : mn.toFixed(2) + 'ms', 'Max': mx === null ? '-' : mx.toFixed(2) + 'ms',
+                    'n': W[c] || 0, 'of mean frame': label || (perFrame && avg === avg && frameAvg > 0 ? ((avg / frameAvg) * 100).toFixed(1) + '%' : '-') };
+            };
+            var cpuAvg = parseFloat(S.cpuAvgPct);
             console.group('%c ⚡ LegendMod Subsystem Performance Profiler ⚡ ', 'background: #1e1e2e; color: #00e5ff; font-weight: bold; font-size: 14px; padding: 4px;');
             console.table({
-                '0. Main Thread CPU Load': { 'Last': this.stats.cpuPct.toFixed(1) + '%', 'Avg': this.stats.cpuAvgPct + '%', 'Min': '-', 'Max': '-', '% Frame': 'Main Thread %' },
-                '1. Total Frame Draw': { 'Last': this.stats.frameMs.toFixed(2) + 'ms', 'Avg': this.stats.frameAvgMs + 'ms', 'Min': (this.stats.frameMinMs === 999 ? 0 : this.stats.frameMinMs).toFixed(2) + 'ms', 'Max': this.stats.frameMaxMs.toFixed(2) + 'ms', '% Frame': '100%' },
-                '2. WebGL2 Batch Submit (CPU)': { 'Last': this.stats.webglMs.toFixed(2) + 'ms', 'Avg': this.stats.webglAvgMs + 'ms', 'Min': (this.stats.webglMinMs === 999 ? 0 : this.stats.webglMinMs).toFixed(2) + 'ms', 'Max': this.stats.webglMaxMs.toFixed(2) + 'ms', '% Frame': calcPct(this.stats.webglAvgMs) },
-                '3. Grid & Map Borders': { 'Last': this.stats.gridMs.toFixed(2) + 'ms', 'Avg': this.stats.gridAvgMs + 'ms', 'Min': (this.stats.gridMinMs === 999 ? 0 : this.stats.gridMinMs).toFixed(2) + 'ms', 'Max': this.stats.gridMaxMs.toFixed(2) + 'ms', '% Frame': calcPct(this.stats.gridAvgMs) },
-                '4. Nick & Mass Text': { 'Last': this.stats.textMs.toFixed(2) + 'ms', 'Avg': this.stats.textAvgMs + 'ms', 'Min': (this.stats.textMinMs === 999 ? 0 : this.stats.textMinMs).toFixed(2) + 'ms', 'Max': this.stats.textMaxMs.toFixed(2) + 'ms', '% Frame': calcPct(this.stats.textAvgMs) },
-                '5. Rings & HUD pass (minimapMs)': { 'Last': this.stats.minimapMs.toFixed(2) + 'ms', 'Avg': this.stats.minimapAvgMs + 'ms', 'Min': (this.stats.minimapMinMs === 999 ? 0 : this.stats.minimapMinMs).toFixed(2) + 'ms', 'Max': this.stats.minimapMaxMs.toFixed(2) + 'ms', '% Frame': calcPct(this.stats.minimapAvgMs) },
-                '6. Leaderboard Processing': { 'Last': this.stats.lbMs.toFixed(2) + 'ms', 'Avg': this.stats.lbAvgMs + 'ms', 'Min': (this.stats.lbMinMs === 999 ? 0 : this.stats.lbMinMs).toFixed(2) + 'ms', 'Max': this.stats.lbMaxMs.toFixed(2) + 'ms', '% Frame': calcPct(this.stats.lbAvgMs) },
-                '7. Packet 16 Decode (WS)': { 'Last': this.stats.packetMs.toFixed(2) + 'ms', 'Avg': this.stats.packetAvgMs + 'ms', 'Min': (this.stats.packetMinMs === 999 ? 0 : this.stats.packetMinMs).toFixed(2) + 'ms', 'Max': this.stats.packetMaxMs.toFixed(2) + 'ms', '% Frame': 'Async' },
-                '8. Physics & Jelly Motion': { 'Last': this.stats.physicsMs.toFixed(2) + 'ms', 'Avg': this.stats.physicsAvgMs + 'ms', 'Min': (this.stats.physicsMinMs === 999 ? 0 : this.stats.physicsMinMs).toFixed(2) + 'ms', 'Max': this.stats.physicsMaxMs.toFixed(2) + 'ms', '% Frame': calcPct(this.stats.physicsAvgMs) },
-                '9. World Frame Step': { 'Last': this.stats.stepMs.toFixed(2) + 'ms', 'Avg': this.stats.stepAvgMs + 'ms', 'Min': (this.stats.stepMinMs === 999 ? 0 : this.stats.stepMinMs).toFixed(2) + 'ms', 'Max': this.stats.stepMaxMs.toFixed(2) + 'ms', '% Frame': calcPct(this.stats.stepAvgMs) }
+                '0. Render CPU Occupancy (frame CPU / frame interval)': { 'Last': W['cpu'] ? S.cpuPct.toFixed(1) + '%' : '-', 'Avg': cpuAvg === cpuAvg ? cpuAvg.toFixed(1) + '%' : '-', 'Min': '-', 'Max': '-', 'n': W['cpu'] || 0, 'of mean frame': 'not the total CPU load' },
+                '1. Total Frame Draw': row('frame', false, '100%'),
+                '2. WebGL2 Batch Submit (CPU)': row('webgl', true),
+                '3. Grid & Map Borders': row('grid', true),
+                '4. Nick & Mass Text': row('text', true),
+                '5. Rings & HUD pass (minimapMs)': row('minimap', true),
+                '6. Leaderboard Processing (per update)': row('lb', false, 'per update'),
+                '7. Packet 16 Decode (WS, per packet)': row('packet', false, 'per packet'),
+                '8. Physics & Jelly Motion': row('physics', true),
+                '9. World Frame Step': row('step', true)
             });
+            console.log('Each row: its own last 120 samples (n); min and max of the same window. The scopes nest (do not add them up); per update / per packet rows are not frame shares.'); // i18n-ok: developer console report
             console.log('World frame step phases (ms, last frame):', Object.assign({}, this.phases));
             console.log('Total Frames Sampled:', this.stats.frameCount, '| Packets Processed:', this.stats.packetCount);
             console.log('Counters:', this.counters.report());
