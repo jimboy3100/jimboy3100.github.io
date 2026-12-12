@@ -520,6 +520,7 @@
                             lifePeer.positionInitialized = false;
                             lifePeer.lbgpi = -1;
                             lifePeer.quadrant = -1;
+                            lifePeer._lmQAsk = 0;
                             var units = this._lmTeamUnits;
                             if (units)
                                 for (var ui = units.length - 1; ui >= 0; ui--) {
@@ -558,7 +559,14 @@
                         this.teamPlayers[existingIdx].quadrant =
                             quadrant;
                         var orientationPeer = this.teamPlayers[existingIdx];
+                        var priorQ = orientationPeer.lbgpi;
                         orientationPeer.lbgpi = quadrant >= 0 && quadrant <= 3 ? quadrant : -1;
+                        /* #213 ORI-R06: one more record that carries a quadrant (updatevnr counts these, not
+                         * position packets). A changed quadrant starts the budget of our refresh to this teammate
+                         * again (sendPlayerPosition); its own refresh of an unchanged one does not */
+                        orientationPeer._lmQSeq = (orientationPeer._lmQSeq || 0) + 1;
+                        if (orientationPeer.lbgpi !== priorQ)
+                            orientationPeer._lmQAsk = 0;
                         var orientationUnits = this._lmTeamUnits;
                         if (orientationUnits)
                             for (var oi = 0; oi < orientationUnits.length; oi++) {
@@ -601,6 +609,7 @@
                         map.quadrant =
                             quadrant;
                         map.lbgpi = quadrant >= 0 && quadrant <= 3 ? quadrant : -1;
+                        map._lmQSeq = 1;
                     }
                     this.teamPlayers.push(map);
                 }
@@ -1377,6 +1386,35 @@
                         qv.setUint8(1, qOut);
                         if (this.sendBuffer(qv))
                             this._lmSentBgpi = qOut;
+                    }
+                    else if (qOut !== 255 && this._lmSentBgpi === qOut) {
+                        /* #213 ORI-R06: updatevnr counts a quadrant once per record that carries one, and 43 goes
+                         * out on a change only. A teammate that may still turn into our frame (_lmQNeeds: no quadrant,
+                         * or one in another frame) gets ours again: at most once a second for 8 times, then once in
+                         * 10 s. The same 2 bytes, to the Agile relay only (never the Delta socket) */
+                        var nowQ = Date.now(), dueQ = false;
+                        for (var qi = 0; qi < this.teamPlayers.length; qi++) {
+                            var tq = this.teamPlayers[qi];
+                            if (!this._lmQNeeds(tq, nowQ))
+                                continue;
+                            var askN = tq._lmQAsk || 0, askAt = tq._lmQAskAt || 0;
+                            if (nowQ < askAt || nowQ - askAt >= (askN < 8 ? 900 : 10000))
+                                dueQ = true;
+                        }
+                        if (dueQ) {
+                            var qr = this.createView(2);
+                            qr.setUint8(0, 43);
+                            qr.setUint8(1, qOut);
+                            if (this.sendBuffer(qr)) {
+                                for (var qj = 0; qj < this.teamPlayers.length; qj++) {
+                                    var tr = this.teamPlayers[qj];
+                                    if (!this._lmQNeeds(tr, nowQ))
+                                        continue;
+                                    tr._lmQAsk = (tr._lmQAsk || 0) + 1;
+                                    tr._lmQAskAt = nowQ;
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -2817,6 +2855,19 @@
             }
             return o;
         },
+        /* #213 ORI-R06: a teammate heard alive in the last 3 s (the evidence window of updatevnr) that may
+         * still turn into our frame: one with no quadrant (a newcomer still pending, or a Delta or older one
+         * that sends none), or one whose quadrant is in another frame than ours (a founder nobody joined,
+         * which gives way once) */
+        _lmQNeeds(p, now) {
+            if (!p || !p.alive || !(p.mass > 0) || typeof p.updateTime !== 'number' || !(now - p.updateTime < 3000))
+                return false;
+            var q = Number(p.lbgpi);
+            if (!(Number.isInteger(q) && q >= 0 && q <= 3))
+                return true;
+            var lm = window.legendmod, t = this._lmVnrFor(q, lm.bgpi);
+            return t >= 0 && t !== lm.vnr;
+        },
         /* #213 the one alignment of a pending (or a founder's merge): q, a teammate's quadrant, through
          * setvnr (absolute, locks setrot); a no-op when we are already in its frame */
         _lmOriCommit(q, why) {
@@ -2844,8 +2895,11 @@
          *   row, on two ticks in a row, setvnr turns us into it and locks.
          *   Evidence is a fresh observation only: a living teammate whose
          *   last packet is under 3 s old, the relay open, and a quadrant
-         *   counts once per packet received after our own quadrant last
-         *   changed (a cached value read again is no second sample).
+         *   counts once per record that carries one (_lmQSeq, readPpv7;
+         *   a position packet is no orientation sample, ORI-R06) received
+         *   after our own quadrant last changed (a cached value read again
+         *   is no second sample). Locked teammates send theirs again while
+         *   a teammate shows none (sendPlayerPosition, bounded).
          *   Teammates that disagree: we wait. Nobody with a quadrant for six
          *   ticks in a row with the relay open and our own fingerprint known
          *   on each: our frame is the team's (founder), locked as it is,
@@ -2925,9 +2979,11 @@
                 var q = Number(p.lbgpi);
                 var at = typeof p.updateTime === 'number' ? p.updateTime : 0;
                 var fresh = relayOpen && !!p.alive && p.mass > 0 && at > 0 && now - at < 3000;
+                /* ORI-R06: the records that carried a quadrant, not every packet (updateTime) */
+                var qSeq = p._lmQSeq || 0;
                 var ok = fresh && Number.isInteger(q) && q >= 0 && q <= 3;
                 var seenQ = ok ? q : -1;
-                /* a sample is one packet (updateTime moves), counted after our quadrant last changed
+                /* a sample is one record with a quadrant (_lmQSeq moves), counted after our quadrant last changed
                  * (ownSeq): both observations then refer to the same reference at compatible times. A
                  * new quadrant came in a packet of its own and counts; the one held when our quadrant
                  * changed, or from an older connection, waits for the next packet */
@@ -2936,25 +2992,29 @@
                     p._lmOriG = ori.gen;
                     p._lmOriQ = seenQ;
                     p._lmOriS = ori.ownSeq;
-                    p._lmOriT = at;
+                    p._lmOriT = qSeq;
                 }
-                else if (ok && at !== p._lmOriT) {
-                    p._lmOriT = at;
+                else if (ok && qSeq !== p._lmOriT) {
+                    p._lmOriT = qSeq;
                     p._lmOriN = (p._lmOriN || 0) + 1;
                 }
                 if (!ok)
                     continue;
                 anyValid = true;
-                if ((p._lmOriN || 0) < 2 || ori.ownN < 2)
+                if ((p._lmOriN || 0) < 1 || ori.ownN < 2)
                     continue;
                 var t = this._lmVnrFor(q, own);
                 if (t < 0)
                     continue;
+                /* a teammate in our frame (one fresh record is enough: it only marks a founder joined, which
+                 * then never turns; a turn needs two) */
+                if (locked && t === lm.vnr) {
+                    agree = true;
+                    continue;
+                }
+                if ((p._lmOriN || 0) < 2)
+                    continue;
                 if (locked) {
-                    if (t === lm.vnr) {
-                        agree = true;
-                        continue;
-                    }
                     if (!(myId > 0 && Number(p.id) > 0 && Number(p.id) < myId)) {
                         if (hiCand < 0) {
                             hiCand = t;

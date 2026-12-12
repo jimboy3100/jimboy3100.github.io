@@ -462,10 +462,15 @@ interface LmTeamMateExtra {
     _lmOriG?: number;
     _lmOriQ?: number;
     _lmOriN?: number;
-    /* the ownSeq of our quadrant (LmOriState) and the updateTime of the last packet that counted: a sample counts
+    /* the ownSeq of our quadrant (LmOriState) and the _lmQSeq of the last record that counted: a sample counts
      * once, after our quadrant last changed */
     _lmOriS?: number;
     _lmOriT?: number;
+    /* #213 ORI-R06: records received that carried a quadrant (readPpv7; a position packet is none), and how often and
+     * when (Date.now()) ours was sent again while this teammate showed none (sendPlayerPosition) */
+    _lmQSeq?: number;
+    _lmQAsk?: number;
+    _lmQAskAt?: number;
     /* an AgarTool player (modules/agartool.js), not a relay teammate */
     _lmAgarTool?: boolean;
     /* the colour is the teammate's own (gui-context-chat.js): only then it colours cells (world-cell-updates.js, spect.js) */
@@ -643,6 +648,8 @@ interface LmApplication {
     _lmOriState(): LmOriState;
     /* #213 the one alignment commit: q a teammate's quadrant, why its reason; false: not usable */
     _lmOriCommit(q: number, why: LmOriState['why']): boolean;
+    /* #213 ORI-R06: a teammate heard alive in the last 3 s with no quadrant or one in another frame (gets ours sent again, bounded) */
+    _lmQNeeds(p: LmTeamMate | undefined, now: number): boolean;
     updatevnr(): void;
     updateTeamPlayers(): void;
     updateParties(t: DataView): void;

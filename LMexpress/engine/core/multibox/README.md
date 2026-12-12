@@ -443,9 +443,13 @@ world transform under it (`spect.js` `getX` / `convertX` read `vnr`). Nothing el
 - Who follows (#213): one frame per team, set once per game connection. A pending player (`setrot` false: a new
   connection, `_lmConnResetOrientation`, which also counts `_lmOriGen` up) sends no quadrant (opcode 43 255), so
   only teammates in the team frame give evidence. Evidence is fresh only: the relay open, a living teammate
-  heard in the last 3 s, its quadrant counted once per packet that came after our own `bgpi` last changed (a
-  cached value read again, a dead or silent teammate's old quadrant and one from before our reference moved are
-  no samples). When every such teammate leads to the same `vnr`, theirs in two packets in a row and our `bgpi`
+  heard in the last 3 s, its quadrant counted once per relay record that carried one (`_lmQSeq`, readPpv7) and came
+  after our own `bgpi` last changed (a position packet or a record without a quadrant, a cached value read again,
+  a dead or silent teammate's old quadrant and one from before our reference moved are no samples, ORI-R06).
+  Opcode 43 goes out on a change; a locked player sends its unchanged quadrant again while a teammate heard alive
+  shows none or one in another frame (`_lmQNeeds`: a pending newcomer, a founder nobody joined, a Delta player):
+  once a second for 8 times, then once in 10 s per such teammate, restarted when its quadrant changes. One fresh
+  record of a teammate in our frame marks a founder joined. When every such teammate leads to the same `vnr`, theirs in two records and our `bgpi`
   the same on two team ticks, on two ticks in a row, `setvnr` turns us into it once and locks (a no-op when we
   are in it already). Nobody with a quadrant for six ticks in a row while the relay is open and our `bgpi` is
   known on each: our frame is the team's (founder), nothing turns. Once locked nothing turns again
