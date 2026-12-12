@@ -1,0 +1,49 @@
+{
+  "date": "01-13",
+  "revision": 1,
+  "apiVersion": 3,
+  "title": "Multibox Mastery",
+  "introduction": "Earn up to 15 trophies in eligible live official Agar.io FFA on January 13 UTC. The same living roster must remain observable during an attempt. Focused split/eject requests prove control, not successful attacks. Known party participation and interrupted evidence invalidate unfinished attempts. Completed counters persist. Local trophies cannot prove opponents are humans or exclude collusion.",
+  "capabilities": [
+    "lifecycle",
+    "observe.input",
+    "observe.party",
+    "observe.units",
+    "ownership",
+    "source.agario.live",
+    "world.interval",
+    "world.mass"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "Double Trouble",
+      "instructions": "Keep at least two of the same living players at 500 mass each for 120 consecutive credited seconds.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "Double Switch",
+      "instructions": "Complete three non-overlapping pairs of focused split/eject requests on different living players, each pair within 15 seconds and both players at least 500 mass when credited.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "Quad Control",
+      "instructions": "Within five minutes, send focused split/eject requests on two separate committed updates for each of at least four living players, with at least 500 mass on the acting player. Keep the roster alive.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "Perfect Balance",
+      "instructions": "Maintain at least four of the same players at 2,500 mass each for 60 consecutive credited seconds and send a focused split/eject request with at least four during that hold.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "Sixfold Dominance",
+      "instructions": "Maintain six living players with at least 1,000 mass each and at least 20,000 combined mass for 90 consecutive credited seconds; send a focused split/eject request with every player during the hold.",
+      "trophies": 5
+    }
+  ]
+}
