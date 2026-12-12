@@ -261,11 +261,19 @@
         if (!wrap.length || !inp.length)
             fail.push('#217 settings search missing');
         else {
+            /* RM217-R02: measured with the Settings tab open and the box on screen (a hidden panel measures nothing) */
+            const ssTabWas = $('.menu-tabs > li.active > a').attr('href') || '#main-panel';
+            const toSettings = () => { $('.menu-tabs a[href="#og-settings"]').first().trigger('click'); };
+            toSettings();
+            await wait(150);
             const w = wrap[0], cs = getComputedStyle(w);
             const inner = w.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-            const iw = inp[0].getBoundingClientRect().width;
-            info['searchWidth'] = Math.round(iw) + '/' + Math.round(inner);
-            if (inner > 0 && Math.abs(iw - inner) > 2)
+            /* layout widths (offsetWidth, clientWidth): the menu may be drawn at a scale */
+            const ir = inp[0].getBoundingClientRect(), iw = inp[0].offsetWidth;
+            info['searchWidth'] = Math.round(iw) + '/' + Math.round(inner) + ' at ' + innerWidth + 'x' + innerHeight + (window.isMobile === true ? ' phone' : '');
+            if (!inp.is(':visible') || !(inner > 0) || !(iw > 0) || !(ir.height > 0))
+                fail.push('#217 the search box is not on screen with Settings open: ' + info['searchWidth']);
+            else if (Math.abs(iw - inner) > 2)
                 fail.push('#217 the search box does not take the full width: ' + info['searchWidth']);
             const vis = () => $('#og-options > .options-box').not('.lm-ss-hide').length;
             const allGroups = vis();
@@ -282,10 +290,76 @@
                 if ($('#lm-ss-hk').css('display') === 'none' || (vis() === 0 && $('#lm-ss-empty').css('display') !== 'none'))
                     fail.push('#217 a Theme-tab hit is not a result: ' + thLab);
             }
+            /* the hint buttons open their tab at the option: a Hotkeys label opens the Hotkeys tab, a Theme label the Theme tab */
+            const activeTab = () => $('.menu-tabs > li.active > a').attr('href') || '';
+            const hkRow = $('#lm-hk-controls .lm-hk-ctl').first(), hkLab = $.trim(hkRow.children('.key-label').text() || hkRow.find('.btn').text());
+            for (const [lab, tab] of [[hkLab, '#hotkeys'], [thLab, '#theme']]) {
+                if (!lab) {
+                    fail.push('#217 no ' + tab + ' label to search for');
+                    continue;
+                }
+                toSettings();
+                await wait(100);
+                inp.val(lab).trigger('input');
+                await wait(300);
+                const go = $('#lm-ss-hk .lm-ss-hk-go').filter(function () { return $.trim($(this).text()) === lab; }).first();
+                if (!go.length) {
+                    fail.push('#217 no hint button for ' + tab + ' label ' + lab);
+                    continue;
+                }
+                go.trigger('click');
+                await wait(250);
+                if (activeTab() !== tab)
+                    fail.push('#217 the ' + tab + ' hint opened ' + activeTab());
+            }
+            toSettings();
+            await wait(100);
+            /* RM217-R01: a language change with a query typed: the results equal a fresh search in the new language
+             * (Greek, Arabic right to left, and back), the box keeps the query and its full width */
+            const L = window.LMi18n;
+            if (L && typeof L.setLang === 'function') {
+                const lang0 = L.lang();
+                const sig = () => $('#og-options > .options-box').map(function () { return $(this).hasClass('lm-ss-hide') ? 0 : $(this).children().not('h5').not('.lm-ss-hide').length; }).get().join() +
+                    '|' + $('#lm-ss-hk .lm-ss-hk-go').map(function () { return $.trim($(this).text()); }).get().join('/') + '|' + ($('#lm-ss-empty').css('display') !== 'none');
+                const setLang = (c) => new Promise((res) => { const t = setTimeout(() => { res(false); }, 8000); L.setLang(c, { save: false }, (_c, ok) => { clearTimeout(t); res(ok !== false); }); });
+                /* a row label of the Settings tab that the language renames (its English text as the query) */
+                const row = $('#og-options [data-lm-key]').filter(function () { return $.trim($(this).text()).length > 3; }).first();
+                const q0 = $.trim(row.text()).replace(/:$/, '').split(/\s+/).slice(0, 2).join(' ');
+                inp.val(q0).trigger('input');
+                await wait(300);
+                const langRes = { q0 };
+                for (const c of ['el', 'ar', lang0]) {
+                    const before = sig();
+                    const ok = await setLang(c);
+                    await wait(400);
+                    const after = sig();
+                    inp.trigger('input');
+                    await wait(300);
+                    const fresh = sig();
+                    const r = { width: inp[0].offsetWidth }, w2 = wrap[0].clientWidth - parseFloat(getComputedStyle(wrap[0]).paddingLeft) - parseFloat(getComputedStyle(wrap[0]).paddingRight);
+                    langRes[c] = { ok, staleWouldDiffer: before !== fresh, dir: document.documentElement.getAttribute('dir') || getComputedStyle(inp[0]).direction, width: Math.round(r.width) + '/' + Math.round(w2) };
+                    if (!ok)
+                        fail.push('#217 language ' + c + ' did not load');
+                    else if (after !== fresh)
+                        fail.push('#217 a language change (' + c + ') left the search results of the old language: ' + after + ' / fresh ' + fresh);
+                    if (inp.val() !== q0)
+                        fail.push('#217 a language change lost the query');
+                    if (Math.abs(r.width - w2) > 2 || !(r.width > 0))
+                        fail.push('#217 the search box is not full width in ' + c + ': ' + JSON.stringify(langRes[c]));
+                    if (c === 'ar' && L.dir() !== 'rtl')
+                        fail.push('#217 Arabic is not right to left');
+                }
+                info['searchLang'] = langRes;
+                if (L.lang() !== lang0)
+                    fail.push('#217 the probe did not restore the language ' + lang0);
+            }
+            else
+                fail.push('#217 no LMi18n.setLang for the language check');
             inp.val('').trigger('input');
             await wait(300);
             if (vis() !== allGroups || $('#lm-ss-empty').css('display') !== 'none')
                 fail.push('#217 clearing the search does not show every group');
+            $('.menu-tabs a[href="' + ssTabWas + '"]').first().trigger('click');
         }
     }
     catch (e) {
