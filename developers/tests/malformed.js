@@ -113,7 +113,7 @@ function client(src) {
         atob: (s) => Buffer.from(s, 'base64').toString('latin1'),
         LMEvents: { _has: () => false, emit: noop, on: noop, off: noop },
         defaultmapsettings: {},
-        $: () => new Proxy({}, { get: (_t, k) => k === 'val' ? () => '' : () => gObj.$() }),
+        $: () => new Proxy({}, { get: (_t, k) => k === 'val' ? () => '' : () => gObj['$']() }),
         application: new Proxy({ teamPlayers: [], customSkinsMap: {}, deaths: 0 }, { get: (t, k) => k in t ? t[k] : noop }),
         drawRender: new Proxy({}, { get: () => noop }),
         core: new Proxy({}, { get: () => noop }),
@@ -135,14 +135,14 @@ function client(src) {
         },
         __h: null
     };
-    gObj.window = gObj;
-    gObj.self = gObj;
-    gObj.global = gObj;
+    gObj['window'] = gObj;
+    gObj['self'] = gObj;
+    gObj['global'] = gObj;
     vm.createContext(gObj);
     /* the packet reader the source wraps its bytes in: LmByteReader, or window.buffer.Buffer before it */
     vm.runInContext(/window\.buffer\.Buffer\b/.test(src) ? bufferSrc() : byteReaderSrc, gObj);
     vm.runInContext(p.helpers + '\n' + p.helperFns.map(f => 'this.' + f + ' = ' + f + ';').join(' ') + '\n' + p.isEl + '\nthis._isExpandingLandClient = _isExpandingLandClient;', gObj);
-    gObj.__env = new Proxy({}, { has: (_t, k) => typeof k === 'string' && !(k in gObj), get: (t, k) => k in t ? t[k] : noop });
+    gObj['__env'] = new Proxy({}, { has: (_t, k) => typeof k === 'string' && !(k in gObj), get: (t, k) => k in t ? t[k] : noop });
     if (p.rd)
         vm.runInContext(p.rd, gObj);
     if (p.or)
@@ -181,7 +181,7 @@ function state(L) {
     const idm = L._lmCellIdentity ? [...L._lmCellIdentity.entries()].sort((a, b) => a[0] - b[0]) : null;
     return JSON.stringify({
         cells, n: [L.cells.length, L.food.length, L.viruses.length, L.playerCells.length], pc: L.playerCellIDs.slice(), idm,
-        lb: L.leaderboard, lbShown: L.lbShown, play: L.play, pps: L.pps
+        lb: L.leaderboard, lbShown: L.lbShown, play: L['play'], pps: L.pps
     });
 }
 const digest = (s) => crypto.createHash('sha256').update(s).digest('hex').slice(0, 16);
@@ -350,8 +350,8 @@ const run = (kind, pkts) => { reset(L, kind); const out = []; for (const p of pk
  * a refused one reports neither */
 {
     const seq = [];
-    L.g.clientProfiler = { netOn: true, net: { commit: (c) => { seq.push(c === L ? 'net' : 'net?'); } } };
-    L.g._lmHooks = { has: (n) => n === 'worldCommitted', emit: (n, d) => { seq.push(n === 'worldCommitted' && d.conn === L && d.cells === L.playerCells && d.pop === false ? 'mt' : 'mt?'); } };
+    L.g['clientProfiler'] = { netOn: true, net: { commit: (c) => { seq.push(c === L ? 'net' : 'net?'); } } };
+    L.g['_lmHooks'] = { has: (n) => n === 'worldCommitted', emit: (n, d) => { seq.push(n === 'worldCommitted' && d.conn === L && d.cells === L.playerCells && d.pop === false ? 'mt' : 'mt?'); } };
     const out = [];
     reset(L, 'agario');
     feed(AG[0]);
@@ -363,8 +363,8 @@ const run = (kind, pkts) => { reset(L, kind); const out = []; for (const p of pk
     reset(L, 'private');
     feed(LEG[0]);
     out.push(seq.splice(0).join('.'));
-    delete L.g.clientProfiler;
-    delete L.g._lmHooks;
+    delete L.g['clientProfiler'];
+    delete L.g['_lmHooks'];
     check('115 P07: an accepted world update reports net.commit before worldCommitted (agar.io, legacy); a refused one nothing (' + out.join('|') + ')', out.join('|') === 'net.mt||net.mt');
 }
 /* ---- 1. golden packets: the same world as the parser before these checks ---- */
@@ -383,8 +383,8 @@ const GOLDEN = {
 const goldens = {};
 {
     const jim = run('private', JIM);
-    goldens.jim = digest(jim.join('\n'));
-    check('jim.lm (' + JIM.length + ' real packets, ' + JIM.filter(p => p[0] === 16).length + ' world updates) builds the golden world (' + goldens.jim + ')', goldens.jim === GOLDEN.jim);
+    goldens['jim'] = digest(jim.join('\n'));
+    check('jim.lm (' + JIM.length + ' real packets, ' + JIM.filter(p => p[0] === 16).length + ' world updates) builds the golden world (' + goldens['jim'] + ')', goldens['jim'] === GOLDEN['jim']);
     check('jim.lm: nothing logged as an error', L.g.errors.length === 0 && L.cells.length > 0);
     for (const [kind, pkts] of SETS) {
         const plain = run(kind, pkts);
@@ -395,11 +395,11 @@ const goldens = {};
         check(kind + ': nothing logged as an error', L.g.errors.length === 0);
     }
     const jimPacked = run('private', JIM.map(p => p[0] === 16 ? compressed(p) : p));
-    check('jim.lm compressed: the same world', digest(jimPacked.join('\n')) === goldens.jim);
+    check('jim.lm compressed: the same world', digest(jimPacked.join('\n')) === goldens['jim']);
     reset(L, 'expandingland');
     feed(board49([[0, 'Bot ★ A'], [1, 'Me'], [0, 'Bot B']]));
-    goldens.board = digest(state(L));
-    check('opcode 49 board (Expanding Land layout) is the golden one (' + goldens.board + ')', goldens.board === GOLDEN.board && L.leaderboard.length === 3 && L.lbShown === 1);
+    goldens['board'] = digest(state(L));
+    check('opcode 49 board (Expanding Land layout) is the golden one (' + goldens['board'] + ')', goldens['board'] === GOLDEN['board'] && L.leaderboard.length === 3 && L.lbShown === 1);
 }
 /* ---- 2. every truncation of every golden packet, plain and compressed ---- */
 /* Expected after a cut at byte n: all or nothing (updateCells walks the packet whole first), so a
@@ -572,14 +572,14 @@ function same(kind, pre, bad) {
     };
     const me200Calls = [];
     reset(L, 'expandingland');
-    L.handleMapEvent = (...a) => { me200Calls.push(a); };
+    L['handleMapEvent'] = (...a) => { me200Calls.push(a); };
     feed(me200(20000, -14142));
     feed(me200(NaN, 14142));
     feed(me200(0, 14142));
     feed(me200(20000, Infinity));
     const me200Bad = me200Calls.length;
     feed(me200(20000, 14142));
-    delete L.handleMapEvent;
+    delete L['handleMapEvent'];
     check('opcode 200 with a NaN, infinite or not positive map size changes nothing; a valid one is taken', me200Bad === 0 && L.g.errors.length === 0 && me200Calls.length === 1 && me200Calls[0][0] === 4 && me200Calls[0][2] === 14142 && me200Calls[0][7] === 3);
     /* Expanding Land beacon (opcode 240 'L' 'W'): the join entrance runs once per connection (connect()
      * clears LM._elWorldEntrance); a repeated beacon on the same socket, or a Replay Studio seek handling
@@ -718,8 +718,8 @@ compressedLimits('');
     {
         const g = L.g;
         const coreObj = {};
-        g.core = coreObj;
-        g.customskinsarray = Object.create(null);
+        g['core'] = coreObj;
+        g['customskinsarray'] = Object.create(null);
         vm.runInContext('core.registerSkin = ({' + sourceAst.symbols(_lmReadSource(srcFile).replace(/\r\n/g, '\n'), 'ogario.v4.js').members('registerSkin') + '}).registerSkin;', g);
         reset(L, 'expandingland');
         for (let b = 0; b < 3; b++) {
@@ -728,10 +728,10 @@ compressedLimits('');
                 rows.push([0, '{s' + b + '_' + i + '}Bot' + b + '_' + i]);
             feed(board49(rows));
         }
-        const regs = g.customskinsarray;
+        const regs = g['customskinsarray'];
         const names = Object.keys(regs);
-        check('bhskinurl opcode 49: the "{skin}nick" rows of 3 boards (150 names) leave one registered skin, the last (the one the leaderboard reads)', L.leaderboard.length === 50 && names.length === 1 && g.customskinsname === 'Bot2_49' && names[0] === 'Bot2_49' &&
-            regs.Bot2_49.customskinsurl === 'https://dkyriak.github.io/imsolo/s2_49.png');
+        check('bhskinurl opcode 49: the "{skin}nick" rows of 3 boards (150 names) leave one registered skin, the last (the one the leaderboard reads)', L.leaderboard.length === 50 && names.length === 1 && g['customskinsname'] === 'Bot2_49' && names[0] === 'Bot2_49' &&
+            regs['Bot2_49'].customskinsurl === 'https://dkyriak.github.io/imsolo/s2_49.png');
     }
 }
 /* ---- 5a'. Garix board (opcode 49: {u16 pID, name , colour } until pID 0, then u16 ghost count):
@@ -833,9 +833,9 @@ compressedLimits('');
     const silent = { log() { }, warn() { }, error() { } };
     const ui = (rel, extra) => {
         const c = { console: silent, Math, Number, String, Object, Array, Date, setTimeout: () => 1, clearTimeout() { }, ...extra };
-        c.window = c;
-        c.lmWinGet = (n) => c[n];
-        c.lmWinSet = (n, v) => { c[n] = v; };
+        c['window'] = c;
+        c['lmWinGet'] = (n) => c[n];
+        c['lmWinSet'] = (n, v) => { c[n] = v; };
         vm.createContext(c);
         vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/' + rel)), c);
         return c;
@@ -847,9 +847,9 @@ compressedLimits('');
             constructor(t) { this.type = t; }
         }
         const pq = ui('ui/popup-queue.js', { CustomEvent, document: { dispatchEvent: (e) => { events.push(e.type.replace('lm-config-popup-', '')); return true; }, querySelector: () => null, querySelectorAll: () => [], body: null } });
-        const enqueue = pq.LM.ui.enqueueAgarConfigPopup;
+        const enqueue = pq.LM.ui['enqueueAgarConfigPopup'];
         enqueue({ open: (done) => { done('immediate'); return true; } });
-        const sync = events.join(), syncActive = pq._lmConfigPopupActive;
+        const sync = events.join(), syncActive = pq['_lmConfigPopupActive'];
         events.length = 0;
         let close = null;
         enqueue({ open: (done) => { close = done; return true; } });
@@ -881,20 +881,20 @@ compressedLimits('');
         const stc = ui('smalltools.js', {
             lmUtil: { hasOwn: (o, k) => Object.prototype.hasOwnProperty.call(o, k), lsGetJson: () => null, lsSetJson() { }, pad2: (n) => String(n).padStart(2, '0') },
             drawRender: { canvas: main, glCanvas: gl },
-            getComputedStyle: (n) => ({ display: n.style ? n.style.display : 'block', opacity: n.style ? n.style.opacity : '1', visibility: n.style ? n.style.visibility : 'visible', filter: 'none', backgroundColor: '#000' }),
+            getComputedStyle: (n) => ({ display: n.style ? n.style['display'] : 'block', opacity: n.style ? n.style['opacity'] : '1', visibility: n.style ? n.style['visibility'] : 'visible', filter: 'none', backgroundColor: '#000' }),
             document: {
                 body: { style: {} }, getElementById: () => null,
                 createElement: () => ({ width: 0, height: 0, getContext: () => ({ save() { }, restore() { }, fillRect() { }, drawImage: (c) => { drawn.push(c.id); } }), toBlob: (cb) => { blobCb = cb; } })
             }
         });
-        const st = stc.LMSmallTools;
+        const st = stc['LMSmallTools'];
         st.compose();
         const layers = drawn.join();
         const got = [];
         st.capture((e) => { got.push('first:' + (e ? 'err' : 'ok')); });
         st.capture((e) => { got.push('second:' + (e && typeof e === 'object' ? String(e.message) : String(e))); });
         const refusedAtOnce = got.join();
-        const frameHook = stc._lmAfterFrame;
+        const frameHook = stc['_lmAfterFrame'];
         if (frameHook)
             frameHook();
         const bcb = blobCb;
@@ -914,8 +914,8 @@ compressedLimits('');
             createLinearGradient() { return { grad: 1, addColorStop() { } }; }
         }
         const proto = CanvasRenderingContext2D.prototype;
-        proto.fillText = function (s) { native.push([s, this.fillStyle]); };
-        proto.fillRect = function () { rects.push(this.fillStyle); };
+        proto['fillText'] = function (s) { native.push([s, this.fillStyle]); };
+        proto['fillRect'] = function () { rects.push(this.fillStyle); };
         const ctc = ui('ui/copy-tools.js', {
             CanvasRenderingContext2D, LM: { utils: { escapeHtml: String, escapeBasic: String } }, inject: () => { styles++; },
             document: {
@@ -958,7 +958,7 @@ compressedLimits('');
             return api;
         };
         const bh = ui('ui/button-hover.js', { $ });
-        const blue = bh.LM.ui.bluebtns;
+        const blue = bh.LM.ui['bluebtns'];
         blue();
         blue();
         const mine = handlers.filter((h) => h.sel === '#searchShortcut');
@@ -995,12 +995,12 @@ compressedLimits('');
         if (pf)
             pf({ detail: { phaseId: 5 } });
         const b0 = banner;
-        const redFirst = b0 ? b0.style.background : '';
+        const redFirst = b0 ? b0.style['background'] : '';
         cfg = { dangerAreaFillColor: 'blue' };
-        vc.LM.ui.applyAgarVisualConfiguration();
+        vc.LM.ui['applyAgarVisualConfiguration']();
         const b1 = banner;
         check('GameConfiguration LM-B82 / LM-B83: a radius the configuration no longer has takes its variable off (' + radiusFirst + ' -> ' + vars['--lm-agar-minimap-player-dot-radius'] +
-            '); the shrinking banner shown takes the new colour (' + redFirst + ' -> ' + (b1 ? b1.style.background : '') + ')', radiusFirst === '7px' && !('--lm-agar-minimap-player-dot-radius' in vars) && redFirst === 'red' && !!b1 && b1.style.background === 'blue');
+            '); the shrinking banner shown takes the new colour (' + redFirst + ' -> ' + (b1 ? b1.style['background'] : '') + ')', radiusFirst === '7px' && !('--lm-agar-minimap-player-dot-radius' in vars) && redFirst === 'red' && !!b1 && b1.style['background'] === 'blue');
     }
     /* LM-B85: a modal overlay with a close callback closes through it on a backdrop click */
     {
@@ -1017,7 +1017,7 @@ compressedLimits('');
             return api;
         };
         const mc = ui('theme/modal-chrome.js', { $, document: docObj });
-        const create = mc.LM.ui.createModalOverlay;
+        const create = mc.LM.ui['createModalOverlay'];
         const ov = create('lm-test');
         const why = [];
         ov._lmCloseCallback = (w) => { why.push(w); ov.remove(); };
@@ -1052,7 +1052,7 @@ compressedLimits('');
             return api;
         };
         const mcEsc = ui('theme/modal-chrome.js', { $: $esc, document: docEsc });
-        const createEsc = mcEsc.LM.ui.createModalOverlay;
+        const createEsc = mcEsc.LM.ui['createModalOverlay'];
         const lower = createEsc('lm-lower');
         const topPlain = createEsc('lm-top-plain');
         docEsc.overlays = [lower, topPlain];
@@ -1543,7 +1543,7 @@ let fmInflateProbe = () => Promise.resolve();
             /* the tile queue's port: its slices run when the test says (Spect._lmTQRun) */
             MessageChannel: function () { this.port1 = { onmessage: null }; this.port2 = { postMessage() { } }; ctx._ports.push(this.port1); }
         };
-        ctx.window = ctx;
+        ctx['window'] = ctx;
         vm.createContext(ctx);
         vm.runInContext(sourcePaths.readStateTable(), ctx);
         vm.runInContext([
@@ -2407,8 +2407,8 @@ let fmInflateProbe = () => Promise.resolve();
         Sp.LM_TILE_Q_MAX = max0;
         Sp._lmTQShed = shed0;
         const sum = keys.reduce((n, k) => n + (renew[k] || 0), 0);
-        check('bhmb 2 (GQ-R01): mixed tile and follow-view shedding: one source per shed (' + perShed + '), renewals ' + JSON.stringify(renew) + ', handled ' + JSON.stringify(handled) + ', served after the overload ' + served.trim(), perShed === 1 && sum === Q.renewed && Q.renewed > 0 && renew.u === 0 && handled.u === 12 && direct.u === 12 && u.socket.closed === 0 && !u._lmPassiveView() &&
-            f._lmPassiveView() && direct.a === 0 && direct.b === 0 && direct.f === 0 && served.trim() === 'a6 b2 f4' && Q.bytes === 0);
+        check('bhmb 2 (GQ-R01): mixed tile and follow-view shedding: one source per shed (' + perShed + '), renewals ' + JSON.stringify(renew) + ', handled ' + JSON.stringify(handled) + ', served after the overload ' + served.trim(), perShed === 1 && sum === Q.renewed && Q.renewed > 0 && renew['u'] === 0 && handled['u'] === 12 && direct['u'] === 12 && u.socket.closed === 0 && !u._lmPassiveView() &&
+            f._lmPassiveView() && direct['a'] === 0 && direct['b'] === 0 && direct['f'] === 0 && served.trim() === 'a6 b2 f4' && Q.bytes === 0);
     }
     const mbEnv = (more) => {
         const ctx = fmEnv();
@@ -2469,7 +2469,7 @@ let fmInflateProbe = () => Promise.resolve();
         setImmediate(() => {
             check('bhmb 3: slot reuse: the new occupant has slot 2 and source ' + p3.number + ' again (epoch ' + p3.slotEpoch + ' > ' + p2.slotEpoch + '); the old socket\'s late message and close, its reconnect timer and its late inflate change nothing of it (' + seen.join() + '); a game over of its life before, inflated after its respawn, ends nothing', removed && p3.number === p2.number && p3.slotId === 2 && p3.slotEpoch > p2.slotEpoch && ctx.lmMbPlayers.slots[2] === p3 &&
                 of(ctx, p3, 200) === cell && !!cell && !cell.removed && !of(ctx, p3, 300) && p3.socket === sock && p3.connectionGeneration === gen && ctx._sockets.length === nSock &&
-                died && p3.active === true && p3._lmLife === 2 && !p3._lmDeadIdle && seen.join() === 'new62:false' && ctx.lmCounters.n.obsoleteAsyncProto === 1 && ctx._errs.length === 0);
+                died && p3.active === true && p3._lmLife === 2 && !p3._lmDeadIdle && seen.join() === 'new62:false' && ctx.lmCounters.n['obsoleteAsyncProto'] === 1 && ctx._errs.length === 0);
         });
     }
     /* bhmb 4 (LM-R01): a unit removed during its own compressed 102 inflate, through the real shared
@@ -2513,7 +2513,7 @@ let fmInflateProbe = () => Promise.resolve();
         }
         await tick();
         await tick();
-        const running = started.join() === '7' && seen.length === 0 && ctx.lmCounters.n.obsoleteAsyncProto === 1 && inQueue() === '0/0';
+        const running = started.join() === '7' && seen.length === 0 && ctx.lmCounters.n['obsoleteAsyncProto'] === 1 && inQueue() === '0/0';
         /* waiting */
         started.length = 0;
         const p3 = unit(), mains = [];
@@ -2536,7 +2536,7 @@ let fmInflateProbe = () => Promise.resolve();
             await tick();
         }
         await Promise.all(mains);
-        check('bhmb 4 (LM-R01): a unit removed during its own inflate: running, nothing of it applies and its slot is freed (' + (running ? 'ok' : started.join() + ' ' + seen.join() + ' ' + inQueue()) + '); waiting, the main connection\'s inflate takes the next free slot, the removed unit\'s never runs (next ' + next + ', started ' + started.join() + ')', running && next === '2' && started.join() === '1,1,1,1,2' && ctx.lmCounters.n.obsoleteAsyncProto === 2 && inQueue() === '0/0');
+        check('bhmb 4 (LM-R01): a unit removed during its own inflate: running, nothing of it applies and its slot is freed (' + (running ? 'ok' : started.join() + ' ' + seen.join() + ' ' + inQueue()) + '); waiting, the main connection\'s inflate takes the next free slot, the removed unit\'s never runs (next ' + next + ', started ' + started.join() + ')', running && next === '2' && started.join() === '1,1,1,1,2' && ctx.lmCounters.n['obsoleteAsyncProto'] === 2 && inQueue() === '0/0');
         /* bhmb 5 (LM-R01): one live unit's burst of 80 compressed 102s (its server, or inflates slowed by a
          * busy page) against the shared queue's 4 running and 64 waiting places. It filled them, so the main
          * connection's next compressed 102 was refused there (lmOverload: proto-account.js drops its socket)
@@ -2565,7 +2565,7 @@ let fmInflateProbe = () => Promise.resolve();
         await tick();
         await tick();
         const cap = vm.runInContext('typeof LM_SPECT_INFLATE_MAX === "number" ? LM_SPECT_INFLATE_MAX : 0', ctx);
-        check('bhmb 5 (LM-R01): a burst of 80 compressed 102s of one unit leaves the main connection\'s next inflate and another unit\'s their place in the shared queue (main ' + mainRes + (mainErr ? ': ' + mainErr : '') + ', unit P' + p5.slotId + ' ' + seen5.length + ', bursting unit ' + seen4.length + ' inflated, ' + (ctx.lmCounters.n.protoQueueOverflow || 0) + ' counted, queue held ' + held + ')', mainRes === 'ok' && seen5.length === 1 && seen4.length === cap && (ctx.lmCounters.n.protoQueueOverflow || 0) === 80 - cap && started.indexOf(3) >= 0 && inQueue() === '0/0');
+        check('bhmb 5 (LM-R01): a burst of 80 compressed 102s of one unit leaves the main connection\'s next inflate and another unit\'s their place in the shared queue (main ' + mainRes + (mainErr ? ': ' + mainErr : '') + ', unit P' + p5.slotId + ' ' + seen5.length + ', bursting unit ' + seen4.length + ' inflated, ' + (ctx.lmCounters.n['protoQueueOverflow'] || 0) + ' counted, queue held ' + held + ')', mainRes === 'ok' && seen5.length === 1 && seen4.length === cap && (ctx.lmCounters.n['protoQueueOverflow'] || 0) === 80 - cap && started.indexOf(3) >= 0 && inQueue() === '0/0');
         /* Actual passive spectator caller and actual shared scheduler. Diagnostic jobs
          * stay optional, while P1 and P2-P6 use the existing mandatory decoder path. */
         started.length = 0;
@@ -2578,7 +2578,7 @@ let fmInflateProbe = () => Promise.resolve();
                 t._lmOnProto102(p102(8));
         await tick();
         const optionalBound = inQueue() === '1/8' && started.join() === '8' &&
-            (ctx.lmCounters.n.protoAuditDropped || 0) === 3;
+            (ctx.lmCounters.n['protoAuditDropped'] || 0) === 3;
         const primary = ctx.decodeCompressedMobileData(new Uint8Array([3]));
         p5._lmOnProto102(p102(5));
         await tick();
@@ -2595,7 +2595,7 @@ let fmInflateProbe = () => Promise.resolve();
         await tick();
         check('RA-05-01: actual passive 102 path is optional, loss counted separately; P1 and P5 proceed, old audit epoch cannot publish ' +
             JSON.stringify({ optionalBound, direct, mandatoryFirst, auditCalls, counters: ctx.lmCounters.n, queue: inQueue() }), optionalBound && direct && mandatoryFirst && auditCalls.length === 1 &&
-            (ctx.lmCounters.n.protoAuditDropped || 0) === 3 && inQueue() === '0/0');
+            (ctx.lmCounters.n['protoAuditDropped'] || 0) === 3 && inQueue() === '0/0');
         /* RA-05-02: actual Spect submission with controlled decoder settlement.
          * Change one owner key at a time; no artificial reset of shared counters. */
         const quotaProbe = () => {
@@ -2688,7 +2688,7 @@ let fmInflateProbe = () => Promise.resolve();
 }
 {
     const lx = { console: { log() { }, warn() { } }, dev: false, scCalls: 0, keptSaid: null };
-    lx.window = lx;
+    lx['window'] = lx;
     vm.createContext(lx);
     vm.runInContext('var legendmod = window.legendmod = { serverType: "agario", integrity: true, gameMode: ":ffa", time: 1000, cells: [], indexedCells: {} };' +
         'window.lmCounters = { n: {}, inc(k) { this.n[k] = (this.n[k] || 0) + 1; } }; window.clientProfiler = { isEnabled() { return window.dev === true; } }; window.spects = [];', lx);
@@ -2845,11 +2845,11 @@ let fmInflateProbe = () => Promise.resolve();
         const inv2 = inv();
         check('PERF-05 b: after the churn and after a ClearAll each pellet of LM.food is listed once, not removed, its id in indexedCells, none in LM.cells (' + (inv1 || inv2 || 'ok') + ')', !inv1 && !inv2);
         const mk = () => { const c = new g.ogarbasicassembly(5, 0, 0, 10, '#fff', true, false, false, false, false); c.removed = true; return c; };
-        const held = [['live', (c) => { c.removed = false; }], ['_lmFoodEnt', (c) => { c._lmFoodEnt = {}; }], ['_lmMbSeenF', (c) => { c._lmMbSeenF = 1; }],
-            ['accID', (c) => { c.accID = 7; }], ['redrawed', (c) => { c.redrawed = 1; }], ['removedCells', (c) => { c._removedIdx = P.removedCells.push(c) - 1; }]];
+        const held = [['live', (c) => { c.removed = false; }], ['_lmFoodEnt', (c) => { c['_lmFoodEnt'] = {}; }], ['_lmMbSeenF', (c) => { c['_lmMbSeenF'] = 1; }],
+            ['accID', (c) => { c['accID'] = 7; }], ['redrawed', (c) => { c['redrawed'] = 1; }], ['removedCells', (c) => { c['_removedIdx'] = P.removedCells.push(c) - 1; }]];
         const kept = held.filter(([, f]) => { const c = mk(); f(c); return g.lmPelletPut([], c); }).map(([k]) => k);
         P.removedCells.length = 0;
-        const clean = mk(), mine = [], cleanOk = g.lmPelletPut(mine, clean) && clean.spectator === 0;
+        const clean = mk(), mine = [], cleanOk = g.lmPelletPut(mine, clean) && clean['spectator'] === 0;
         check('PERF-05 c: a pellet something holds is not kept (' + (kept.join() || 'none kept') + '), a free one is (no connection\'s after)', !kept.length && cleanOk);
         Object.assign(clean, { x: 9, targetNick: 'n', _lmFoodX: 4, _lmMbLook: 'look', _lmEaten: true, time: 5 });
         const re = g.lmPelletTake(mine, 6, 1, 2, 11, '#abc', true, false, false, false), fresh = new g.ogarbasicassembly(6, 1, 2, 11, '#abc', true, false, false, false, false);
@@ -2875,26 +2875,26 @@ let fmInflateProbe = () => Promise.resolve();
  * healthy. Expanding Land asks for its resync (opcode 206: ClearAll and every cell added again). */
 {
     const out = [];
-    const app = L.g.application;
+    const app = L.g['application'];
     let resync = 0;
-    app.sendResyncRequest = () => { resync++; };
+    app['sendResyncRequest'] = () => { resync++; };
     /* the Full Map diagnostics' fault ring (mb-feed-match.js lmFmFault): kind, source, deletions left */
     const faults = [];
-    L.g.lmFmFault = (kind, source, _gen, _raw, left) => { faults.push(kind + ':' + source + ':' + left); };
+    L.g['lmFmFault'] = (kind, source, _gen, _raw, left) => { faults.push(kind + ':' + source + ':' + left); };
     for (const [kind, legacy] of [['agario', false], ['expandingland', false], ['private', true]]) {
         reset(L, kind);
         resync = 0;
-        L._lmWuFaultAt = 0;
-        L.lastValidPacket = 1;
+        L['_lmWuFaultAt'] = 0;
+        L['lastValidPacket'] = 1;
         feed(world([], [
             { id: 31, x: 10, y: 10, size: 150, color: [9, 1, 1], name: 'Big' },
             { id: 32, x: 20, y: 20, size: 40, color: [1, 9, 1], name: 'Small' },
             { id: 33, x: 30, y: 30, size: 60, color: [1, 1, 9], name: 'Gone' },
             { id: 34, x: 40, y: 40, size: 60, color: [9, 9, 1], name: 'Gone too' }
         ], [], legacy));
-        const stamp = L._lmLastWorldUpdate = 7, valid = L.lastValidPacket;
-        const skins = L.vanillaskins;
-        L.vanillaskins = (name) => { if (name === 'Boom')
+        const stamp = L._lmLastWorldUpdate = 7, valid = L['lastValidPacket'];
+        const skins = L['vanillaskins'];
+        L['vanillaskins'] = (name) => { if (name === 'Boom')
             throw new Error('injected record fault'); };
         let threw = '';
         try {
@@ -2903,9 +2903,9 @@ let fmInflateProbe = () => Promise.resolve();
         catch (e) {
             threw = e.message;
         }
-        L.vanillaskins = skins;
+        L['vanillaskins'] = skins;
         const ids = Object.keys(L.indexedCells).join();
-        const a = [threw === 'injected record fault', !L.indexedCells[32] && !L.indexedCells[33] && !L.indexedCells[34], L._lmLastWorldUpdate === stamp, L.lastValidPacket === valid, resync === (kind === 'expandingland' ? 1 : 0)];
+        const a = [threw === 'injected record fault', !L.indexedCells[32] && !L.indexedCells[33] && !L.indexedCells[34], L._lmLastWorldUpdate === stamp, L['lastValidPacket'] === valid, resync === (kind === 'expandingland' ? 1 : 0)];
         /* a fault in the eats or the remove list itself: the other eats and removals of the packet still go */
         feed(world([], [{ id: 36, x: 50, y: 50, size: 60, color: [2, 2, 2], name: 'Stuck' }, { id: 37, x: 60, y: 60, size: 60, color: [3, 3, 3], name: 'Next' },
             { id: 38, x: 11, y: 11, size: 40, color: [4, 4, 4], name: 'Stuck eat' }, { id: 39, x: 12, y: 12, size: 40, color: [5, 5, 4], name: 'Next eat' }], [], legacy));
@@ -2921,7 +2921,7 @@ let fmInflateProbe = () => Promise.resolve();
         a.push(threw === 'injected removal fault', [37, 39].every((id) => !L.indexedCells[id] && L.cells.every((c) => c.id !== id)) && !!L.indexedCells[36]);
         /* an eaten id a record of the same packet added again stays (the eats are not applied again
          * after the records began) */
-        L.vanillaskins = (name) => { if (name === 'Boom')
+        L['vanillaskins'] = (name) => { if (name === 'Boom')
             throw new Error('injected record fault'); };
         try {
             feed(world([[31, 39]], [{ id: 39, x: 12, y: 12, size: 40, color: [5, 5, 4], name: 'Again' }, { id: 40, x: 1, y: 1, size: 50, color: [5, 5, 5], name: 'Boom' }], [], legacy));
@@ -2929,7 +2929,7 @@ let fmInflateProbe = () => Promise.resolve();
         catch (e) {
             threw = e.message;
         }
-        L.vanillaskins = skins;
+        L['vanillaskins'] = skins;
         a.push(!!L.indexedCells[39] && !L.indexedCells[39].removed);
         /* the next update applies and commits as before */
         feed(world([], [{ id: 31, x: 14, y: 14, size: 152 }], [], legacy));
@@ -2938,9 +2938,9 @@ let fmInflateProbe = () => Promise.resolve();
         a.push(resync === (kind === 'expandingland' ? 1 : 0));
         out.push(kind + ':' + a.map((v) => v ? 1 : 0).join('') + ' [' + ids + ']');
     }
-    delete app.sendResyncRequest;
+    delete app['sendResyncRequest'];
     check('#119: a fault while a valid world update is applied is not committed and still throws, and the packet\'s eat victims and removals are applied (also past a removal that throws); Expanding Land asks for its resync, once within 5 s (' + out.join(' | ') + ')', out.every((s) => /:1111111111 /.test(s)));
-    delete L.g.lmFmFault;
+    delete L.g['lmFmFault'];
     check('#119: each fault is one delta-apply-fault entry of the fault ring (source 0, the deletions that could not be applied: ' + faults.join() + ')', faults.join() === Array(3).fill('delta-apply-fault:0:0,delta-apply-fault:0:2,delta-apply-fault:0:0').join());
     /* #146 LM-B53 (pass 14a): the 5 s are the asked connection's own: a fault of another server (or a replay)
      * just before does not hold back the first request of the Expanding Land connection after it, nor
@@ -2949,20 +2949,20 @@ let fmInflateProbe = () => Promise.resolve();
         const boom = (kind, seq) => {
             if (kind) {
                 reset(L, kind);
-                L._connectSeq = seq;
+                L['_connectSeq'] = seq;
             }
-            const skins = L.vanillaskins;
-            L.vanillaskins = (name) => { if (name === 'Boom')
+            const skins = L['vanillaskins'];
+            L['vanillaskins'] = (name) => { if (name === 'Boom')
                 throw new Error('injected record fault'); };
             try {
                 feed(world([], [{ id: 35, x: 1, y: 1, size: 50, color: [5, 5, 5], name: 'Boom' }], [], false));
             }
             catch (e) { /* the injected fault */ }
-            L.vanillaskins = skins;
+            L['vanillaskins'] = skins;
         };
-        app.sendResyncRequest = () => { resync++; };
+        app['sendResyncRequest'] = () => { resync++; };
         resync = 0;
-        L._lmWuFaultAt = 0;
+        L['_lmWuFaultAt'] = 0;
         boom('agario', 1);
         const afterOther = resync;
         boom('expandingland', 2);
@@ -2971,36 +2971,36 @@ let fmInflateProbe = () => Promise.resolve();
         const sameConn = resync;
         boom('expandingland', 3);
         check('#146 LM-B53 (pass 14a): a fault of another server just before does not throttle the first Expanding Land resync; the next Expanding Land connection asks again, the same one once in 5 s (' + [afterOther, afterEl, sameConn, resync].join() + ')', afterOther === 0 && afterEl === 1 && sameConn === 1 && resync === 2);
-        delete app.sendResyncRequest;
+        delete app['sendResyncRequest'];
     }
     /* #146 RA-04-06: failed EL sendResyncRequest does not consume the 5 s resync cooldown; real app-party-state helper returns boolean and retries after 1 s backoff while throttling sub-second bursts */
     {
         const partySrc = _lmReadSource(path.join(_root, 'LMexpress/engine/core/app/app-party-state.js'));
-        const appObj = L.g.application;
+        const appObj = L.g['application'];
         const sendResync = vm.runInContext('({' + testHelpers.needBlock(partySrc, 'sendResyncRequest() {', 'app-party-state.js') + '}).sendResyncRequest', L.g);
-        appObj.sendResyncRequest = sendResync;
+        appObj['sendResyncRequest'] = sendResync;
         let sendSucceeds = false, sendCalls = 0, nowMs = 20000;
-        const origDate = L.g.Date;
-        L.g.Date = { now: () => nowMs };
+        const origDate = L.g['Date'];
+        L.g['Date'] = { now: () => nowMs };
         reset(L, 'expandingland');
-        L._connectSeq = 10;
-        L._lmWuFaultAt = 0;
-        L._lmWuFaultKey = 0;
-        L._lmWuFaultTryAt = 0;
-        L._lmWuFaultTryKey = 0;
-        L.createView = (n) => new DataView(new ArrayBuffer(n));
-        L.isSocketOpen = () => true;
-        L.sendMessage = () => { sendCalls++; return sendSucceeds; };
+        L['_connectSeq'] = 10;
+        L['_lmWuFaultAt'] = 0;
+        L['_lmWuFaultKey'] = 0;
+        L['_lmWuFaultTryAt'] = 0;
+        L['_lmWuFaultTryKey'] = 0;
+        L['createView'] = (n) => new DataView(new ArrayBuffer(n));
+        L['isSocketOpen'] = () => true;
+        L['sendMessage'] = () => { sendCalls++; return sendSucceeds; };
         const boomAt = (t) => {
             nowMs = t;
-            const skins = L.vanillaskins;
-            L.vanillaskins = (name) => { if (name === 'Boom')
+            const skins = L['vanillaskins'];
+            L['vanillaskins'] = (name) => { if (name === 'Boom')
                 throw new Error('injected record fault'); };
             try {
                 feed(world([], [{ id: 35, x: 1, y: 1, size: 50, color: [5, 5, 5], name: 'Boom' }], [], false));
             }
             catch (e) { /* injected fault */ }
-            L.vanillaskins = skins;
+            L['vanillaskins'] = skins;
         };
         boomAt(20000); /* fails */
         const at20k = sendCalls;
@@ -3013,11 +3013,11 @@ let fmInflateProbe = () => Promise.resolve();
         const at25k = sendCalls;
         boomAt(26001); /* > 5 s after 21000 -> allowed again */
         const at26k = sendCalls;
-        L.g.Date = origDate;
-        delete L.isSocketOpen;
-        delete L.sendMessage;
-        delete L.createView;
-        delete appObj.sendResyncRequest;
+        L.g['Date'] = origDate;
+        delete L['isSocketOpen'];
+        delete L['sendMessage'];
+        delete L['createView'];
+        delete appObj['sendResyncRequest'];
         check('#146 RA-04-06: failed Expanding Land resync attempt retries after 1 s backoff instead of consuming 5 s cooldown (' + [at20k, at20500, at21k, at25k, at26k].join() + ')', at20k === 1 && at20500 === 1 && at21k === 2 && at25k === 2 && at26k === 3);
     }
     /* #146 RA-04-03, RA-04-05 & RE-AUDIT TAB 04 same-socket abort: invalid compressed inner packets (cut [64], NaN 33-byte 64, unknown 199), failed-key 241 close and same-socket uncommitted world replacement never stamp lastValidPacket or clear handshake watchdog */
@@ -3047,13 +3047,13 @@ let fmInflateProbe = () => Promise.resolve();
             ws: 'wss://live-arena-test.agar.io:443', indexedCells: Object.create(null), cells: [], food: [], viruses: [], removedCells: [],
             playerCells: [], playerCellIDs: [], leaderboard: [], vector: [[0, 0]], vnr: 0, play: false,
             setMapOffset: noop, addSpect: noop, countPps: noop,
-            _lmConnRx() { rxConn++; wLm._lmConnState = 'open'; },
+            _lmConnRx() { rxConn++; wLm['_lmConnState'] = 'open'; },
             _lmWuRx() { wuRx++; },
             onMobileData: noop
         };
-        wCtx.lmProtocolAdapterFor = () => ({ onMessage(c, m) { c.handleMessage(new DataView(m.data)); } });
-        wCtx.legendmod = wCtx.LM = wCtx.ogario = wLm;
-        wCtx.window = wCtx;
+        wCtx['lmProtocolAdapterFor'] = () => ({ onMessage(c, m) { c.handleMessage(new DataView(m.data)); } });
+        wCtx['legendmod'] = wCtx['LM'] = wCtx['ogario'] = wLm;
+        wCtx['window'] = wCtx;
         vm.createContext(wCtx);
         vm.runInContext(byteReaderSrc, wCtx);
         for (const rel of [
@@ -3070,37 +3070,37 @@ let fmInflateProbe = () => Promise.resolve();
         }
         const onMsg = wLm.onMessage.bind(wLm);
         let innerBytes = new Uint8Array([64]);
-        wLm.decompressMessage = () => Object.assign(innerBytes, {
+        wLm['decompressMessage'] = () => Object.assign(innerBytes, {
             readUInt8: (o) => innerBytes[o],
             readDoubleLE: (o) => new DataView(innerBytes.buffer, innerBytes.byteOffset, innerBytes.byteLength).getFloat64(o, true)
         });
         const feed255 = (u8) => { innerBytes = u8; onMsg({ data: new Uint8Array([255, 1, 0, 0, 0, 1]).buffer }); };
-        const bad0 = Number(wLm._lmBadPktN || 0), ign0 = Number(wLm._lmIgnPktN || 0);
+        const bad0 = Number(wLm['_lmBadPktN'] || 0), ign0 = Number(wLm['_lmIgnPktN'] || 0);
         feed255(new Uint8Array([64]));
         const nanB = new Uint8Array(33);
         nanB[0] = 64;
         new DataView(nanB.buffer).setFloat64(1, NaN, true);
         feed255(nanB);
-        const badAfterBorders = Number(wLm._lmBadPktN || 0) - bad0;
+        const badAfterBorders = Number(wLm['_lmBadPktN'] || 0) - bad0;
         feed255(new Uint8Array([199]));
-        const ignAfterUnknown = Number(wLm._lmIgnPktN || 0) - ign0;
-        const after03 = wLm.lastValidPacket === 123 && wLm._lmConnWatchTimer === 77 && clearedWatch === 0 && rxConn === 0 &&
-            badAfterBorders === 2 && ignAfterUnknown === 1 && ctrs.invalidPackets === 2;
+        const ignAfterUnknown = Number(wLm['_lmIgnPktN'] || 0) - ign0;
+        const after03 = wLm['lastValidPacket'] === 123 && wLm['_lmConnWatchTimer'] === 77 && clearedWatch === 0 && rxConn === 0 &&
+            badAfterBorders === 2 && ignAfterUnknown === 1 && ctrs['invalidPackets'] === 2;
         /* RA-04-05: 241 with connectionIntegrity=true and generateClientKey returning null closes socket once and rejects packet */
-        wLm.connectionIntegrity = true;
-        wLm.generateClientKey = () => null;
+        wLm['connectionIntegrity'] = true;
+        wLm['generateClientKey'] = () => null;
         onMsg({ data: new Uint8Array([241, 1, 0, 0, 0]).buffer });
-        const badAfter241 = Number(wLm._lmBadPktN || 0) - bad0;
-        const after05 = closed241 === 1 && wLm.lastValidPacket === 123 && wLm._lmConnWatchTimer === 77 &&
+        const badAfter241 = Number(wLm['_lmBadPktN'] || 0) - bad0;
+        const after05 = closed241 === 1 && wLm['lastValidPacket'] === 123 && wLm['_lmConnWatchTimer'] === 77 &&
             clearedWatch === 0 && rxConn === 0 && badAfter241 === 3;
-        wLm.connectionIntegrity = false;
+        wLm['connectionIntegrity'] = false;
         /* Same-socket world abort (RE-AUDIT TAB 04): updateCells replaces indexedCells on same sock/seq and returns false */
-        const origUpdate = wLm.updateCells;
-        wLm.updateCells = function () { wLm.indexedCells = Object.create(null); return false; };
+        const origUpdate = wLm['updateCells'];
+        wLm['updateCells'] = function () { wLm['indexedCells'] = Object.create(null); return false; };
         onMsg({ data: new Uint8Array([16, 0, 0]).buffer });
         feed255(new Uint8Array([16, 0, 0]));
-        wLm.updateCells = origUpdate;
-        const afterAbort = wLm.lastValidPacket === 123 && wLm._lmConnWatchTimer === 77 && clearedWatch === 0 && rxConn === 0 && wuRx === 0 && Number(wLm._lmAbortedPktN || 0) === 2;
+        wLm['updateCells'] = origUpdate;
+        const afterAbort = wLm['lastValidPacket'] === 123 && wLm['_lmConnWatchTimer'] === 77 && clearedWatch === 0 && rxConn === 0 && wuRx === 0 && Number(wLm['_lmAbortedPktN'] || 0) === 2;
         /* Normal valid control: ClearAll (18) / valid compressed 64 advances lastValidPacket and clears watchdog */
         nowMs = 25000;
         const okB = new Uint8Array(33);
@@ -3111,10 +3111,10 @@ let fmInflateProbe = () => Promise.resolve();
         od.setFloat64(17, 7000, true);
         od.setFloat64(25, 7000, true);
         feed255(okB);
-        const afterCommit = wLm.lastValidPacket === 25000 && wLm._lmConnWatchTimer === null && clearedWatch === 1 && rxConn === 1;
+        const afterCommit = wLm['lastValidPacket'] === 25000 && wLm['_lmConnWatchTimer'] === null && clearedWatch === 1 && rxConn === 1;
         const okTab04 = after03 && after05 && afterAbort && afterCommit;
         check('#146 RA-04-03, RA-04-05 & same-socket abort: compressed bad/unknown inner packets, null-key 241 close and aborted world updates never stamp lastValidPacket or clear handshake watchdog' +
-            (okTab04 ? '' : ' (' + JSON.stringify({ after03, after05, afterAbort, afterCommit, badAfterBorders, ignAfterUnknown, badAfter241, closed241, lastValid: wLm.lastValidPacket, timer: wLm._lmConnWatchTimer, wuRx, clearedWatch, rxConn, ctrs }) + ')'), okTab04);
+            (okTab04 ? '' : ' (' + JSON.stringify({ after03, after05, afterAbort, afterCommit, badAfterBorders, ignAfterUnknown, badAfter241, closed241, lastValid: wLm['lastValidPacket'], timer: wLm['_lmConnWatchTimer'], wuRx, clearedWatch, rxConn, ctrs }) + ')'), okTab04);
     }
 }
 /* #146 LM-COMBO-WORLD-REENTRY: an event of a world update's apply (here the free spectate follow's eat
@@ -3132,14 +3132,14 @@ let fmInflateProbe = () => Promise.resolve();
     const stamp = L._lmLastWorldUpdate = 7;
     let fresh = null;
     let readiness = 0;
-    Lx._lmND = { live: true, seq: 1, msgAt: 0, wMsgAt: 0, worldApplied: false };
-    Lx._lmWuRx = () => { readiness++; };
-    Lx._lmSpecCell = {};
-    Lx._lmSpecCellEaten = () => {
-        Lx.socket = {};
-        Lx._connectSeq = (+(Lx._connectSeq || 0)) + 1;
+    Lx['_lmND'] = { live: true, seq: 1, msgAt: 0, wMsgAt: 0, worldApplied: false };
+    Lx['_lmWuRx'] = () => { readiness++; };
+    Lx['_lmSpecCell'] = {};
+    Lx['_lmSpecCellEaten'] = () => {
+        Lx['socket'] = {};
+        Lx['_connectSeq'] = (+(Lx['_connectSeq'] || 0)) + 1;
         Object.assign(L, { cells: [], food: [], viruses: [], removedCells: [], playerCells: [], playerCellIDs: [], indexedCells: {} });
-        const Ctor = L.g.ogarbasicassembly;
+        const Ctor = L.g['ogarbasicassembly'];
         fresh = new Ctor(33, 500, 500, 80, '#abcdef', false, false);
         L.cells.push(fresh);
         L.indexedCells[33] = fresh;
@@ -3151,96 +3151,96 @@ let fmInflateProbe = () => Promise.resolve();
     catch (e) {
         threw = e.message;
     }
-    delete Lx._lmSpecCell;
-    delete Lx._lmSpecCellEaten;
+    delete Lx['_lmSpecCell'];
+    delete Lx['_lmSpecCellEaten'];
     const ids = Object.keys(L.indexedCells).join();
     check('#146 LM-COMBO-WORLD-REENTRY: a world started by an eat event during an update keeps its own cells (' + ids + ', ' + L.cells.length +
         ' cell, stamp ' + L._lmLastWorldUpdate + (threw ? ', threw ' + threw : '') + '), gets none of the old update\'s records or removals and no commit stamp', !threw && !!fresh && ids === '33' && L.indexedCells[33] === fresh && !fresh.removed && L.cells.length === 1 && L._lmLastWorldUpdate === stamp);
     check('#146 RA-01-03: aborted eat update never marks replacement world ready', readiness === 0);
-    delete Lx._lmND;
-    delete Lx._lmWuRx;
-    delete Lx.socket;
-    delete Lx._connectSeq;
+    delete Lx['_lmND'];
+    delete Lx['_lmWuRx'];
+    delete Lx['socket'];
+    delete Lx['_connectSeq'];
 }
 /* #146 RA-01-03: a held update needs a complete layout even without a retained identity map. */
 {
     for (const pack of [(p) => p, compressed]) {
         reset(L, 'agario');
-        L._spawnTransitGate = true;
+        L['_spawnTransitGate'] = true;
         let readiness = 0;
-        L._lmND = { live: true, seq: 1, msgAt: 0, wMsgAt: 0, worldApplied: false };
-        L._lmWuRx = () => { readiness++; };
+        L['_lmND'] = { live: true, seq: 1, msgAt: 0, wMsgAt: 0, worldApplied: false };
+        L['_lmWuRx'] = () => { readiness++; };
         feed(pack([16]));
         const rejected = readiness === 0;
         feed(pack(world([], [], [])));
         check('#146 RA-01-03: held malformed opcode 16 cannot grant readiness; valid held update can', rejected && Number(readiness) === 1);
-        delete L._lmND;
-        delete L._lmWuRx;
+        delete L['_lmND'];
+        delete L['_lmWuRx'];
     }
     /* A private layout with a zero sentinel ends its remove list early. It is valid
      * held traffic but must never be scanned as an agar/legacy identity list. */
     reset(L, 'garix');
-    L._spawnTransitGate = true;
+    L['_spawnTransitGate'] = true;
     const retained = new Map([[123, { name: 'kept' }]]);
     L._lmCellIdentity = retained;
     let privateReady = 0;
-    L._lmND = { live: true, seq: 1, msgAt: 0, wMsgAt: 0, worldApplied: false };
-    L._lmWuRx = () => { privateReady++; };
+    L['_lmND'] = { live: true, seq: 1, msgAt: 0, wMsgAt: 0, worldApplied: false };
+    L['_lmWuRx'] = () => { privateReady++; };
     feed([16]);
     const privateRejected = privateReady === 0;
     feed([16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0]);
     check('#146 RA-01-03: held private sentinel layout validates without touching the agar identity map', privateRejected && Number(privateReady) === 1 && retained.size === 1 && retained.has(123));
-    delete L._lmND;
-    delete L._lmWuRx;
+    delete L['_lmND'];
+    delete L['_lmWuRx'];
     reset(L, 'agario');
 }
 /* #146 RA-01-04: a replacement created in the commit hook must not receive the old death check. */
 {
     reset(L, 'agario');
     let deaths = 0, readiness = 0, hooks = 0;
-    const oldDeath = L._lmOwnDeathCheck, oldHooks = L.g._lmHooks;
-    L._lmOwnDeathCheck = () => { deaths++; };
-    L._lmND = { live: true, seq: 1, msgAt: 0, wMsgAt: 0, worldApplied: false };
-    L._lmWuRx = () => { readiness++; };
-    L.g._lmHooks = { has: (n) => n === 'worldCommitted', emit(n) {
+    const oldDeath = L['_lmOwnDeathCheck'], oldHooks = L.g['_lmHooks'];
+    L['_lmOwnDeathCheck'] = () => { deaths++; };
+    L['_lmND'] = { live: true, seq: 1, msgAt: 0, wMsgAt: 0, worldApplied: false };
+    L['_lmWuRx'] = () => { readiness++; };
+    L.g['_lmHooks'] = { has: (n) => n === 'worldCommitted', emit(n) {
             if (n !== 'worldCommitted')
                 return;
             hooks++;
-            L.socket = {};
-            L._connectSeq = (+(L._connectSeq || 0)) + 1;
+            L['socket'] = {};
+            L['_connectSeq'] = (+(L['_connectSeq'] || 0)) + 1;
         } };
     try {
         feed(world([], [], []));
         check('#146 RA-01-04: commit callback replacement receives no stale death check or readiness', hooks === 1 && deaths === 0 && readiness === 0);
     }
     finally {
-        L._lmOwnDeathCheck = oldDeath;
-        L.g._lmHooks = oldHooks;
-        delete L._lmND;
-        delete L._lmWuRx;
-        delete L.socket;
-        delete L._connectSeq;
+        L['_lmOwnDeathCheck'] = oldDeath;
+        L.g['_lmHooks'] = oldHooks;
+        delete L['_lmND'];
+        delete L['_lmWuRx'];
+        delete L['socket'];
+        delete L['_connectSeq'];
     }
 }
 /* #146 Tab 01 re-audit: ClearAll must not restore a superseded world's saved own ids or camera. */
 {
     reset(L, 'expandingland');
-    const oldFlush = L.flushCellsData;
-    const oldDr = L.g.drawRender;
+    const oldFlush = L['flushCellsData'];
+    const oldDr = L.g['drawRender'];
     const dr = { camX: 7, camY: 8 };
-    L.g.drawRender = dr;
-    L.play = true;
-    L.socket = {};
-    L._connectSeq = 1;
+    L.g['drawRender'] = dr;
+    L['play'] = true;
+    L['socket'] = {};
+    L['_connectSeq'] = 1;
     L.playerCellIDs = [11];
-    L._playerCellIDSet = new Set([11]);
+    L['_playerCellIDSet'] = new Set([11]);
     dr.camX = 7;
     dr.camY = 8;
-    L.flushCellsData = () => {
-        L.socket = {};
-        L._connectSeq = 2;
+    L['flushCellsData'] = () => {
+        L['socket'] = {};
+        L['_connectSeq'] = 2;
         L.playerCellIDs = [22];
-        L._playerCellIDSet = new Set([22]);
+        L['_playerCellIDSet'] = new Set([22]);
         L._lmCellIdentity = new Map([[22, { name: 'new' }]]);
         dr.camX = 99;
         dr.camY = 100;
@@ -3250,75 +3250,75 @@ let fmInflateProbe = () => Promise.resolve();
         check('#146 re-audit: ClearAll replacement keeps new IDs, identity and camera', L.playerCellIDs.join() === '22' && L._lmCellIdentity?.has(22) && dr.camX === 99 && dr.camY === 100);
     }
     finally {
-        L.flushCellsData = oldFlush;
-        L.g.drawRender = oldDr;
-        delete L.socket;
-        delete L._connectSeq;
+        L['flushCellsData'] = oldFlush;
+        L.g['drawRender'] = oldDr;
+        delete L['socket'];
+        delete L['_connectSeq'];
         reset(L, 'agario');
     }
 }
 /* Same-socket worldFlush reentry, using the real flush and ClearAll methods. */
 {
     reset(L, 'expandingland');
-    const oldDr = L.g.drawRender, oldHooks = L.g._lmHooks;
+    const oldDr = L.g['drawRender'], oldHooks = L.g['_lmHooks'];
     const dr = { camX: 7, camY: 8 };
-    L.g.drawRender = dr;
-    L.socket = {};
-    L._connectSeq = 1;
-    L.play = true;
+    L.g['drawRender'] = dr;
+    L['socket'] = {};
+    L['_connectSeq'] = 1;
+    L['play'] = true;
     L.playerCellIDs = [11];
-    L._playerCellIDSet = new Set([11]);
+    L['_playerCellIDSet'] = new Set([11]);
     L._lmCellIdentity = new Map([[11, { name: 'old' }]]);
-    const resetWorld = L._lmWorldReset;
-    L.g._lmHooks = { has: () => false, emit(n) {
+    const resetWorld = L['_lmWorldReset'];
+    L.g['_lmHooks'] = { has: () => false, emit(n) {
             if (n !== 'worldFlush')
                 return;
             resetWorld.call(L, 'replay', 'nested same-socket reset');
             L.playerCellIDs = [22];
-            L._playerCellIDSet = new Set([22]);
+            L['_playerCellIDSet'] = new Set([22]);
             L._lmCellIdentity = new Map([[22, { name: 'new' }]]);
-            L.ghostCells = [{ id: 22 }];
-            L.Waves = [22];
-            L.srvViewMinX = 123;
+            L['ghostCells'] = [{ id: 22 }];
+            L['Waves'] = [22];
+            L['srvViewMinX'] = 123;
             dr.camX = 99;
             dr.camY = 100;
         } };
     try {
         feed([18]);
         check('#146 re-audit: real ClearAll and flush stop at a nested same-socket world reset', L.playerCellIDs.join() === '22' && L._lmCellIdentity?.has(22) &&
-            L.ghostCells.length === 1 && L.Waves.length === 1 &&
-            L.srvViewMinX === 123 && dr.camX === 99 && dr.camY === 100);
+            L['ghostCells'].length === 1 && L['Waves'].length === 1 &&
+            L['srvViewMinX'] === 123 && dr.camX === 99 && dr.camY === 100);
     }
     finally {
-        L.g.drawRender = oldDr;
-        L.g._lmHooks = oldHooks;
-        delete L.socket;
-        delete L._connectSeq;
+        L.g['drawRender'] = oldDr;
+        L.g['_lmHooks'] = oldHooks;
+        delete L['socket'];
+        delete L['_connectSeq'];
         reset(L, 'agario');
     }
 }
 /* Removal callbacks can replace the index on the same socket (replay reset) or a new connection.
  * Both the normal remove loop and the shared fault loop must stop before touching a reused id. */
 {
-    const R = L.g.LmByteReader;
+    const R = L.g['LmByteReader'];
     const raw = Uint8Array.from([2, 0, 1, 0, 0, 0, 2, 0, 0, 0]);
-    const resetWorld = L._lmWorldReset;
-    const fault = L._lmWuFault;
-    const remove = L._lmWuRemovals;
+    const resetWorld = L['_lmWorldReset'];
+    const fault = L['_lmWuFault'];
+    const remove = L['_lmWuRemovals'];
     for (const isFault of [false, true])
         for (const same of [false, true]) {
             reset(L, 'agario');
-            L.socket = {};
-            L._connectSeq = 1;
-            L._lmWuStep = 1;
+            L['socket'] = {};
+            L['_connectSeq'] = 1;
+            L['_lmWuStep'] = 1;
             let newRemoved = 0, oldRemoved = 0;
             const second = { removeCell() { newRemoved++; } };
             L.indexedCells = {
                 1: { removeCell() {
                         oldRemoved++;
                         if (!same) {
-                            L.socket = {};
-                            L._connectSeq = 2;
+                            L['socket'] = {};
+                            L['_connectSeq'] = 2;
                         }
                         resetWorld.call(L, 'replay', 'test reentry');
                         L.indexedCells[2] = second;
@@ -3332,86 +3332,86 @@ let fmInflateProbe = () => Promise.resolve();
                 remove.call(L, v, 0, null);
             check('#146 re-audit: ' + (isFault ? 'fault' : 'normal') + ' remove loop stops on ' + (same ? 'same-socket reset' : 'new socket'), oldRemoved === 1 && newRemoved === 0 && L.indexedCells[2] === second);
         }
-    delete L.socket;
-    delete L._connectSeq;
+    delete L['socket'];
+    delete L['_connectSeq'];
     reset(L, 'agario');
 }
 /* A same-socket world replacement during an eat must not apply the later records or commit. */
 {
     reset(L, 'agario');
-    const oldEats = L._lmWuEats;
-    const resetWorld = L._lmWorldReset;
-    L.socket = {};
-    L._connectSeq = 1;
+    const oldEats = L['_lmWuEats'];
+    const resetWorld = L['_lmWorldReset'];
+    L['socket'] = {};
+    L['_connectSeq'] = 1;
     L._lmLastWorldUpdate = 7;
-    L._lmWuEats = () => { resetWorld.call(L, 'replay', 'test same socket reset'); return false; };
+    L['_lmWuEats'] = () => { resetWorld.call(L, 'replay', 'test same socket reset'); return false; };
     try {
         feed(world([], [{ id: 34, x: 1, y: 1, size: 50, color: [5, 5, 5], name: 'Old34' }], []));
         check('#146 re-audit: same-socket reset during eat aborts old records and commit', Object.keys(L.indexedCells).length === 0 && L._lmLastWorldUpdate === 7);
     }
     finally {
-        L._lmWuEats = oldEats;
-        delete L.socket;
-        delete L._connectSeq;
+        L['_lmWuEats'] = oldEats;
+        delete L['socket'];
+        delete L['_connectSeq'];
         reset(L, 'agario');
     }
 }
 /* #146 Tab 01: a listener can replace the session within one eat event, before recording
  * bookkeeping. Preserve the normal notification and suppress only obsolete effects. */
 {
-    const oldEvents = L.g.LMEvents, oldLive = L.g._lmRecLive, oldRec = L.g._lmRecEv;
-    const oldFollow = L._lmSpecCellEaten, oldSpec = L._lmSpecCell;
-    const eatEvents = L._lmWuEatEvents;
+    const oldEvents = L.g['LMEvents'], oldLive = L.g['_lmRecLive'], oldRec = L.g['_lmRecEv'];
+    const oldFollow = L['_lmSpecCellEaten'], oldSpec = L['_lmSpecCell'];
+    const eatEvents = L['_lmWuEatEvents'];
     try {
         for (const mode of ['normal', 'follow', 'kill']) {
             reset(L, 'agario');
-            L.socket = {};
-            L._connectSeq = 1;
-            L._lmSpecCell = {};
+            L['socket'] = {};
+            L['_connectSeq'] = 1;
+            L['_lmSpecCell'] = {};
             let kills = 0, recs = 0;
-            const swap = () => { L.socket = {}; L._connectSeq = 2; L.indexedCells = {}; };
-            L._lmSpecCellEaten = () => { if (mode === 'follow')
+            const swap = () => { L['socket'] = {}; L['_connectSeq'] = 2; L.indexedCells = {}; };
+            L['_lmSpecCellEaten'] = () => { if (mode === 'follow')
                 swap(); };
-            L.g.LMEvents = { _has: (n) => n === 'kill', emit(n) { if (n === 'kill') {
+            L.g['LMEvents'] = { _has: (n) => n === 'kill', emit(n) { if (n === 'kill') {
                     kills++;
                     if (mode === 'kill')
                         swap();
                 } } };
-            L.g._lmRecLive = true;
-            L.g._lmRecEv = () => { recs++; };
+            L.g['_lmRecLive'] = true;
+            L.g['_lmRecEv'] = () => { recs++; };
             eatEvents.call(L, 1, { isPlayerCell: true, size: 100 }, 2, { size: 80, targetNick: 'Victim' }, false, 80);
             check('#146 re-audit: eat effects belong to the original session (' + mode + ')', mode === 'normal' ? kills === 1 && recs === 1 :
                 kills === (mode === 'kill' ? 1 : 0) && recs === 0);
         }
     }
     finally {
-        L.g.LMEvents = oldEvents;
-        L.g._lmRecLive = oldLive;
-        L.g._lmRecEv = oldRec;
-        L._lmSpecCellEaten = oldFollow;
-        L._lmSpecCell = oldSpec;
-        delete L.socket;
-        delete L._connectSeq;
+        L.g['LMEvents'] = oldEvents;
+        L.g['_lmRecLive'] = oldLive;
+        L.g['_lmRecEv'] = oldRec;
+        L['_lmSpecCellEaten'] = oldFollow;
+        L['_lmSpecCell'] = oldSpec;
+        delete L['socket'];
+        delete L['_connectSeq'];
         reset(L, 'agario');
     }
 }
 /* A record phase that invokes an extension callback must not continue publishing later records. */
 {
-    const R = L.g.LmByteReader;
-    const oldId = L._lmWuRecIdentity, oldLook = L._lmWuRecLook, oldCell = L._lmWuRecCell, oldApply = L._lmWuRecApply;
-    const records = L._lmWuRecords;
+    const R = L.g['LmByteReader'];
+    const oldId = L['_lmWuRecIdentity'], oldLook = L['_lmWuRecLook'], oldCell = L['_lmWuRecCell'], oldApply = L['_lmWuRecApply'];
+    const records = L['_lmWuRecords'];
     try {
         for (const mode of ['normal', 'look', 'apply']) {
             reset(L, 'agario');
-            L.socket = {};
-            L._connectSeq = 1;
+            L['socket'] = {};
+            L['_connectSeq'] = 1;
             const seen = [];
-            const swap = () => { L.socket = {}; L._connectSeq = 2; L.indexedCells = {}; };
-            L._lmWuRecIdentity = () => { };
-            L._lmWuRecLook = (_rec, id) => { if (mode === 'look' && id === 1)
+            const swap = () => { L['socket'] = {}; L['_connectSeq'] = 2; L.indexedCells = {}; };
+            L['_lmWuRecIdentity'] = () => { };
+            L['_lmWuRecLook'] = (_rec, id) => { if (mode === 'look' && id === 1)
                 swap(); };
-            L._lmWuRecCell = (_rec, id) => { seen.push('cell:' + L._connectSeq + ':' + id); return {}; };
-            L._lmWuRecApply = (_rec, id) => { seen.push('apply:' + L._connectSeq + ':' + id); if (mode === 'apply' && id === 1)
+            L['_lmWuRecCell'] = (_rec, id) => { seen.push('cell:' + L['_connectSeq'] + ':' + id); return {}; };
+            L['_lmWuRecApply'] = (_rec, id) => { seen.push('apply:' + L['_connectSeq'] + ':' + id); if (mode === 'apply' && id === 1)
                 swap(); };
             const raw = Uint8Array.from(world([], [{ id: 1, x: 1, y: 1, size: 50 }, { id: 2, x: 2, y: 2, size: 50 }], []));
             records.call(L, new R(raw.buffer, 0, raw.length), 3, null, 0);
@@ -3420,12 +3420,12 @@ let fmInflateProbe = () => Promise.resolve();
         }
     }
     finally {
-        L._lmWuRecIdentity = oldId;
-        L._lmWuRecLook = oldLook;
-        L._lmWuRecCell = oldCell;
-        L._lmWuRecApply = oldApply;
-        delete L.socket;
-        delete L._connectSeq;
+        L['_lmWuRecIdentity'] = oldId;
+        L['_lmWuRecLook'] = oldLook;
+        L['_lmWuRecCell'] = oldCell;
+        L['_lmWuRecApply'] = oldApply;
+        delete L['socket'];
+        delete L['_connectSeq'];
         reset(L, 'agario');
     }
 }
@@ -3437,7 +3437,7 @@ let fmInflateProbe = () => Promise.resolve();
     reset(L, 'agario');
     const log = [];
     const lq = { feed: [], en: 0, mtk: 0 };
-    const skins = L.vanillaskins;
+    const skins = L['vanillaskins'];
     Object.assign(L, {
         _lmLqRt: lq, _connectSeq: 3,
         liquidEatsDrop() { }, liquidFeedSeen() { }, liquidFeeds() { }, liquidEatsCommit() { },
@@ -3453,7 +3453,7 @@ let fmInflateProbe = () => Promise.resolve();
     L.indexedCells[61]._lmLq = {};
     feed(world([], [{ id: 61, x: 7, y: 8, size: 100 }, { id: 62, x: 1, y: 1, size: 10, food: true }], []));
     const stamp = L._lmLastWorldUpdate = 7;
-    L.vanillaskins = (name) => { if (name === 'Boom')
+    L['vanillaskins'] = (name) => { if (name === 'Boom')
         throw new Error('injected record fault'); };
     let threw = '';
     try {
@@ -3462,9 +3462,9 @@ let fmInflateProbe = () => Promise.resolve();
     catch (e) {
         threw = e.message;
     }
-    L.vanillaskins = skins;
+    L['vanillaskins'] = skins;
     const faulted = threw === 'injected record fault' && L._lmLastWorldUpdate === stamp;
-    L._lmLqRt = null;
+    L['_lmLqRt'] = null;
     const n = log.length;
     feed(world([], [{ id: 61, x: 11, y: 11, size: 100 }], []));
     const want = ['open:0:3:true:null', 'commit:0:3:null', 'open:0:3:true:null', 'stage:9:61:7:8', 'commit:0:3:null', 'open:0:3:true:null', 'stage:9:61:9:9', 'drop:9'];
@@ -3474,7 +3474,7 @@ let fmInflateProbe = () => Promise.resolve();
  * opened by a synchronous commit callback in the same socket, generation and cell index. */
 {
     reset(L, 'agario');
-    const oldHooks = L.g._lmHooks;
+    const oldHooks = L.g['_lmHooks'];
     const keys = ['_lmLqRt', 'liquidMotionOpen', 'liquidMotionCommit', 'liquidMotionDrop',
         'liquidEatsDrop', 'liquidEatsCommit', 'liquidFeeds'];
     const saved = keys.map(k => L[k]);
@@ -3492,13 +3492,13 @@ let fmInflateProbe = () => Promise.resolve();
         liquidFeeds() { rt.feed.length = 0; }
     });
     try {
-        L.g._lmHooks = { has: (n) => n === 'worldCommitted', emit() { } };
+        L.g['_lmHooks'] = { has: (n) => n === 'worldCommitted', emit() { } };
         feed(world([], [], []));
         const healthy = rt.mtk === 0 && rt.en === 0 && rt.feed.length === 0;
-        L.g._lmHooks = { has: (n) => n === 'worldCommitted', emit(n) {
+        L.g['_lmHooks'] = { has: (n) => n === 'worldCommitted', emit(n) {
                 if (n !== 'worldCommitted')
                     return;
-                L.liquidMotionOpen();
+                L['liquidMotionOpen']();
                 rt.feed.push('replacement');
                 rt.en = 1;
             } };
@@ -3506,7 +3506,7 @@ let fmInflateProbe = () => Promise.resolve();
         check('#146 final audit: old Liquid cleanup preserves a newer same-world token and its staging', healthy && Number(rt.mtk) === 3 && Number(rt.en) === 1 && rt.feed.join() === 'replacement');
     }
     finally {
-        L.g._lmHooks = oldHooks;
+        L.g['_lmHooks'] = oldHooks;
         keys.forEach((k, i) => { L[k] = saved[i]; });
         reset(L, 'agario');
     }
@@ -3531,8 +3531,8 @@ let fmInflateProbe = () => Promise.resolve();
         reset(L, 'sigmally');
         const upd = (b) => L._handleSigmallyCellUpdate(view(b));
         upd(sig([], [{ id: 51, name: 'Big' }, { id: 52, name: 'Eaten' }, { id: 53, name: 'Gone' }], []));
-        const stamp = L._lmLastWorldUpdate = 7, skins = L.vanillaskins;
-        L.vanillaskins = (name) => { if (name === 'Boom')
+        const stamp = L._lmLastWorldUpdate = 7, skins = L['vanillaskins'];
+        L['vanillaskins'] = (name) => { if (name === 'Boom')
             throw new Error('injected record fault'); };
         let threw = '';
         try {
@@ -3545,7 +3545,7 @@ let fmInflateProbe = () => Promise.resolve();
         /* a fault in the eats: the later eat (before the eater 0 end) and the removals still go */
         upd(sig([], [{ id: 55, name: 'Stuck' }, { id: 56, name: 'Next' }, { id: 57, name: 'Gone' }], []));
         L.indexedCells[55].removeCell = () => { throw new Error('injected removal fault'); };
-        L.vanillaskins = skins;
+        L['vanillaskins'] = skins;
         threw = '';
         try {
             upd(sig([[51, 55], [51, 56], [0]], [], [57]));
@@ -3565,11 +3565,11 @@ let fmInflateProbe = () => Promise.resolve();
  * camera and the zoom (the sigmally.js adapter in a vm) */
 {
     const ctx = { window: {}, Number, Math, Uint8Array, DataView, ArrayBuffer, Date, console: { log() { }, warn() { } } };
-    ctx.window.legendmod = { vector: [[0, 0]], vnr: 0 };
-    ctx.window.application = {};
+    ctx.window['legendmod'] = { vector: [[0, 0]], vnr: 0 };
+    ctx.window['application'] = {};
     vm.createContext(ctx);
     vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'protocols', 'sigmally.js'), 'utf8'), ctx);
-    const ad = ctx.window.lmProtocolAdapters.sigmally;
+    const ad = ctx.window['lmProtocolAdapters'].sigmally;
     const conn = { sigHandshakeDone: true, sigOpcodeMapInverse: Uint8Array.from({ length: 256 }, (_v, i) => i), viewX: 5, viewY: 6, viewXTrue: 5, viewYTrue: 6, scale: 0.5, _lmMbFramed: false, bad: 0, _lmBadPacket() { this.bad++; } };
     const cam = (x, y, sc) => { const b = new ArrayBuffer(13), d = new DataView(b); d.setUint8(0, 17); d.setFloat32(1, x, true); d.setFloat32(5, y, true); d.setFloat32(9, sc, true); return { data: b }; };
     for (const m of [cam(NaN, 1, 1), cam(1, Infinity, 1), cam(1, 1, NaN), cam(1, 1, 0), cam(1, 1, -2), cam(1, 1, Infinity)])
@@ -3583,17 +3583,17 @@ let fmInflateProbe = () => Promise.resolve();
     const P = client(src), g = P.g;
     vm.runInContext('var _lmMbFrame = 0;\n' + src.slice(src.indexOf('    function quickSwapDelete('), src.indexOf(END) + END.length), g);
     let alive = -1;
-    g.lmTimeAlive = (_c, n) => { alive = n; };
+    g['lmTimeAlive'] = (_c, n) => { alive = n; };
     const out = [];
     for (const [what, set] of [
-        ['look', (c) => { c._lmMbLookE = true; g.lmMbLookLeave = () => { throw new Error('injected leave fault'); }; }],
-        ['food list', (c) => { c._lmFoodEnt = {}; g.lmFoodRemove = () => { throw new Error('injected leave fault'); }; }],
-        ['observation', (c) => { c._lmObsSet = {}; g.lmObsUntrack = () => { throw new Error('injected leave fault'); }; }]
+        ['look', (c) => { c['_lmMbLookE'] = true; g['lmMbLookLeave'] = () => { throw new Error('injected leave fault'); }; }],
+        ['food list', (c) => { c['_lmFoodEnt'] = {}; g['lmFoodRemove'] = () => { throw new Error('injected leave fault'); }; }],
+        ['observation', (c) => { c['_lmObsSet'] = {}; g['lmObsUntrack'] = () => { throw new Error('injected leave fault'); }; }]
     ]) {
         reset(P, 'agario');
-        delete g.lmMbLookLeave;
-        delete g.lmFoodRemove;
-        delete g.lmObsUntrack;
+        delete g['lmMbLookLeave'];
+        delete g['lmFoodRemove'];
+        delete g['lmObsUntrack'];
         P.playerCellIDs.push(61);
         P.handleMessage(view(world([], [{ id: 61, x: 10, y: 10, size: 100, color: [9, 1, 1], name: 'Me' }, { id: 62, x: 90, y: 90, size: 100, color: [1, 9, 1], name: 'Other' }], [])));
         const own = P.indexedCells[61], other = P.indexedCells[62];
@@ -3608,35 +3608,35 @@ let fmInflateProbe = () => Promise.resolve();
             threw = e.message;
         }
         const gone = (c) => c.removed && !P.cells.includes(c) && !P.playerCells.includes(c) && P.indexedCells[c.id] !== c;
-        out.push(what + ':' + [was, threw === 'injected leave fault', gone(own), gone(other), !P.playerCellIDs.includes(61), alive === 0, P.removePlayerCell === true].map((v) => v ? 1 : 0).join(''));
+        out.push(what + ':' + [was, threw === 'injected leave fault', gone(own), gone(other), !P.playerCellIDs.includes(61), alive === 0, P['removePlayerCell'] === true].map((v) => v ? 1 : 0).join(''));
         alive = -1;
     }
-    delete g.lmMbLookLeave;
-    delete g.lmFoodRemove;
-    delete g.lmObsUntrack;
+    delete g['lmMbLookLeave'];
+    delete g['lmFoodRemove'];
+    delete g['lmObsUntrack'];
     check('#119 F2: a removeCell callback that always throws (' + out.join(', ') + ') still takes the cell out of LM.cells, playerCells, playerCellIDs and indexedCells (the life ends) and throws', out.every((s) => /:1111111$/.test(s)));
 }
 {
     const src = _lmReadSource(srcFile).replace(/\r\n/g, '\n'), END = '    }).call(ogarbasicassembly.prototype);\n';
     const P = client(src), g = P.g;
     vm.runInContext('var _lmMbFrame = 0;\n' + src.slice(src.indexOf('    function quickSwapDelete('), src.indexOf(END) + END.length), g);
-    g._DEATH_SLOWMO_ANIM = 600;
-    g.lmTimeAlive = () => 0;
+    g['_DEATH_SLOWMO_ANIM'] = 600;
+    g['lmTimeAlive'] = () => 0;
     const code = sourceAst.symbols(src, 'ogario.v4.js');
     const mkCell = (id, x) => {
-        const c = new g.ogarbasicassembly(id, x, 0, 100, '#123456', false, false, false, false, false);
-        g.indexedPush(P.cells, c, '_cellsIdx');
+        const c = new g['ogarbasicassembly'](id, x, 0, 100, '#123456', false, false, false, false, false);
+        g['indexedPush'](P.cells, c, '_cellsIdx');
         P.indexedCells[id] = c;
-        c.redrawed = 1;
-        c.time = c.updateTime = P.time;
+        c['redrawed'] = 1;
+        c['time'] = c['updateTime'] = P['time'];
         return c;
     };
     /* a */
     const orders = ['ABC', 'BCA', 'BAC', 'CBA', 'ACB', 'CAB'], res = [];
     for (const order of orders) {
         reset(P, 'agario');
-        P.time = 1000;
-        g._lmMbFrame = 5;
+        P['time'] = 1000;
+        g['_lmMbFrame'] = 5;
         const A = mkCell(91, 0), B = mkCell(92, 1), C = mkCell(93, 2), by = { A, B, C };
         for (const h of [B, C])
             Object.assign(h, { _lmMbPosDup: true, _lmMbTwin: A, invisible: true });
@@ -3655,20 +3655,20 @@ let fmInflateProbe = () => Promise.resolve();
         /* the frame's cull state (render-frame _lmCellCullFrame): on false, nothing culled */
         Object.assign(fr, { ctx: {}, drawLegendWorldDeformedCanvasCell() { }, _lmCellCullFrame() { return { on: false }; } });
         reset(P, 'agario');
-        P.time = 1000;
-        g._lmMbFrame = 6;
+        P['time'] = 1000;
+        g['_lmMbFrame'] = 6;
         const D = mkCell(94, 0), E = mkCell(95, 1), H = mkCell(96, 2);
         for (const h of [D, H])
             Object.assign(h, { _lmMbPosDup: true, _lmMbTwin: E, invisible: true });
-        D._deathSlowMo = true;
+        D['_deathSlowMo'] = true;
         D.removeCell(true);
         H.removeCell();
         const list = P.removedCells;
         const first = list.length === 1 && list[0] === D && D.invisible === true;
-        P.time = 1599;
+        P['time'] = 1599;
         fr._lmFrameRemoved();
         const kept = list.length === 1;
-        P.time = 1600;
+        P['time'] = 1600;
         fr._lmFrameRemoved();
         bRes = [first, kept, list.length === 0].map((v) => v ? 1 : 0).join('');
     }
@@ -3686,16 +3686,16 @@ let fmInflateProbe = () => Promise.resolve();
         const kept = !!own && !!other && own.targetSize === 65535 && other.targetSize === 65535 && own.size === 65535 && P.playerCells.length === 1;
         const env = 'with (__env) { (function (LM) { return ({' + code.members('calculatePlayerMassAndPosition', 'compareCells') + '}); }) }';
         Object.assign(P, vm.runInContext(env, g)(P));
-        g.lmPieceSound = () => { };
+        g['lmPieceSound'] = () => { };
         P.calculatePlayerMassAndPosition();
         const fin = (v) => typeof v === 'number' && v > 0 && v < Infinity;
         const cam = vm.runInContext('(function (LM) { return ({' + code.through('getTargetScale', 'setScale') + '}); })', g)(P);
         Object.assign(cam, { scale: 1, _lmFrameF: 1, getZoom: () => 1 });
         Object.assign(P, { autoZoom: true, play: true });
-        const target = cam.getTargetScale(P.playerSize, false);
+        const target = cam.getTargetScale(P['playerSize'], false);
         for (let i = 0; i < 200; i++)
-            cam.setScale(P.playerSize, 1, false);
-        cRes = [kept, fin(P.playerMass) && P.playerMass === Math.floor(65535 * 65535 / 100), fin(P.playerSize), fin(target) && target < 1, fin(cam.scale) && Math.abs(cam.scale - target) < 1e-6, fin(P.viewScale)].map((v) => v ? 1 : 0).join('');
+            cam.setScale(P['playerSize'], 1, false);
+        cRes = [kept, fin(P['playerMass']) && P['playerMass'] === Math.floor(65535 * 65535 / 100), fin(P['playerSize']), fin(target) && target < 1, fin(cam.scale) && Math.abs(cam.scale - target) < 1e-6, fin(P['viewScale'])].map((v) => v ? 1 : 0).join('');
     }
     check('#119 F3 c: a cell of size 65535 (u16 max) is kept as sent; as an own cell its mass, size, zoom target and scale stay finite and positive (' + cRes + ')', cRes === '111111');
 }
@@ -3750,17 +3750,17 @@ let fmInflateProbe = () => Promise.resolve();
     if (L.garixUpdateCells) {
         // Cell added as non-own first (DualInfo hasn't matched its accountID 555 yet)
         L.garixUpdateCells(view(gx([], [], [{ id: 801, color: [90, 90, 90], name: 'Me', acc: 555 }], [])), 1);
-        b12a = !L.play && !L.indexedCells[801].isPlayerCell;
+        b12a = !L['play'] && !L.indexedCells[801].isPlayerCell;
         // Now DualInfo gives tabID1 = 555 -> reconciles existing cell 801 immediately
         L._lmOp161(view(writer().u8(161).u8(1).u32(555).b));
-        b12b = !!L.play && !!L.indexedCells[801].isPlayerCell && L.playerCells.length === 1;
+        b12b = !!L['play'] && !!L.indexedCells[801].isPlayerCell && L.playerCells.length === 1;
         // Also an existing cell receiving own accountID via updated record gets adopted
-        L.play = false;
+        L['play'] = false;
         L.playerCells.length = 0;
         L.playerCellIDs.length = 0;
         L.garixUpdateCells(view(gx([], [], [{ id: 802, color: [90, 90, 90], name: 'Other' }], [])), 1);
         L.garixUpdateCells(view(gx([], [{ id: 802, acc: 555 }], [], [])), 1);
-        b12b = b12b && !!L.play && !!L.indexedCells[802].isPlayerCell;
+        b12b = b12b && !!L['play'] && !!L.indexedCells[802].isPlayerCell;
     }
     check('#134 LM-B15/B12: truncated Garix DualInfo leaves tab IDs untouched; late DualInfo or accountID adopts existing own cells (' + [b15, b12a, b12b].join() + ')', b15 && b12a && b12b);
     /* LM-B12 gap: ejected mass carrying our account is never adopted (not by its record, not by a
@@ -3769,13 +3769,13 @@ let fmInflateProbe = () => Promise.resolve();
     if (L.garixUpdateCells) {
         reset(L, 'garix');
         L.garixTabID1 = 555;
-        L._connectSeq = 1;
-        L._lmLife = 1;
+        L['_connectSeq'] = 1;
+        L['_lmLife'] = 1;
         L.garixUpdateCells(view(gx([], [], [{ id: 804, color: [90, 90, 90], name: 'Me', acc: 555 }, { id: 805, color: [9, 9, 9], acc: 555, ejected: true }], [])), 1);
         L._lmOp161(view(writer().u8(161).u8(1).u32(555).b));
-        b12c = !!L.play && !!L.indexedCells[804].isPlayerCell && !L.indexedCells[805].isPlayerCell && L.playerCells.length === 1;
+        b12c = !!L['play'] && !!L.indexedCells[804].isPlayerCell && !L.indexedCells[805].isPlayerCell && L.playerCells.length === 1;
         L.garixUpdateCells(view(gx([], [{ id: 804, acc: 999 }], [], [])), 1);
-        b12d = !L.play && !L.indexedCells[804].isPlayerCell && L.playerCells.length === 0 && L.playerCellIDs.indexOf(804) === -1;
+        b12d = !L['play'] && !L.indexedCells[804].isPlayerCell && L.playerCells.length === 0 && L.playerCellIDs.indexOf(804) === -1;
     }
     check('#134 LM-B12: Garix ejected mass of our account stays foreign after DualInfo; an account change revokes the own cell (' + [b12c, b12d].join() + ')', b12c && b12d);
     /* #134 LM-B33: explicit foreign account on an existing/new nonowned cell with stale queued id is never adopted and retires stale id */
@@ -3783,21 +3783,21 @@ let fmInflateProbe = () => Promise.resolve();
     if (L.garixUpdateCells) {
         reset(L, 'garix');
         L.garixTabID1 = 555;
-        L._connectSeq = 1;
-        L._lmLife = 1;
+        L['_connectSeq'] = 1;
+        L['_lmLife'] = 1;
         L.garixUpdateCells(view(gx([], [], [{ id: 806, color: [50, 50, 50], name: 'Foreign', acc: 999 }], [])), 1);
         L.playerCellIDs = [806];
-        L._playerCellIDSet = new Set([806]);
+        L['_playerCellIDSet'] = new Set([806]);
         L.garixUpdateCells(view(gx([], [{ id: 806, acc: 999 }], [], [])), 1);
-        const existingRejected = !L.indexedCells[806].isPlayerCell && !L.play && L.playerCells.length === 0 && L.playerCellIDs.indexOf(806) === -1;
+        const existingRejected = !L.indexedCells[806].isPlayerCell && !L['play'] && L.playerCells.length === 0 && L.playerCellIDs.indexOf(806) === -1;
         /* Subsequent record with omitted accountID must not flip-flop */
         L.garixUpdateCells(view(gx([], [{ id: 806 }], [], [])), 1);
-        const noFlipFlop = !L.indexedCells[806].isPlayerCell && !L.play && L.playerCells.length === 0;
+        const noFlipFlop = !L.indexedCells[806].isPlayerCell && !L['play'] && L.playerCells.length === 0;
         /* New cell carrying foreign account with queued id also rejected */
         L.playerCellIDs = [807];
-        L._playerCellIDSet = new Set([807]);
+        L['_playerCellIDSet'] = new Set([807]);
         L.garixUpdateCells(view(gx([], [], [{ id: 807, color: [50, 50, 50], name: 'ForeignNew', acc: 999 }], [])), 1);
-        const newRejected = !L.indexedCells[807].isPlayerCell && !L.play && L.playerCellIDs.indexOf(807) === -1;
+        const newRejected = !L.indexedCells[807].isPlayerCell && !L['play'] && L.playerCellIDs.indexOf(807) === -1;
         b33Ok = existingRejected && noFlipFlop && newRejected;
     }
     check('#134 LM-B33: Garix rejects foreign account even with stale conflicting queued ID (' + b33Ok + ')', b33Ok);
@@ -3808,14 +3808,14 @@ let fmInflateProbe = () => Promise.resolve();
     if (L.garixUpdateCells) {
         reset(L, 'garix');
         L.garixTabID1 = 555;
-        L._connectSeq = 1;
-        L._lmLife = 1;
+        L['_connectSeq'] = 1;
+        L['_lmLife'] = 1;
         L.garixUpdateCells(view(gx([], [], [{ id: 821, color: [90, 90, 90], name: 'Me', acc: 555 }, { id: 822, color: [9, 9, 9], ejected: true }], [])), 1);
-        const owned = !!L.play && !!L.indexedCells[821].isPlayerCell && L.playerCells.length === 1;
+        const owned = !!L['play'] && !!L.indexedCells[821].isPlayerCell && L.playerCells.length === 1;
         const freshEj = L.indexedCells[822].isEjected === true && !L.indexedCells[822].isFood && L.indexedCells[821].isEjected === false;
         L.garixUpdateCells(view(gx([], [{ id: 821, ejected: true }], [], [])), 1);
         const c821 = L.indexedCells[821];
-        const revoked = c821.isEjected === true && !c821.isPlayerCell && L.playerCells.length === 0 && L.playerCellIDs.indexOf(821) === -1 && !L.play;
+        const revoked = c821.isEjected === true && !c821.isPlayerCell && L.playerCells.length === 0 && L.playerCellIDs.indexOf(821) === -1 && !L['play'];
         g146 = [owned, freshEj, revoked].map((v) => v ? 1 : 0).join('');
     }
     if (L._handleSigmallyCellUpdate) {
@@ -3827,21 +3827,21 @@ let fmInflateProbe = () => Promise.resolve();
             return w.b;
         };
         reset(L, 'sigmally');
-        L._connectSeq = 2;
-        L._lmLife = 2;
+        L['_connectSeq'] = 2;
+        L['_lmLife'] = 2;
         const set931 = new Set([931]);
         L.playerCellIDs = [931];
-        L._playerCellIDSet = set931;
+        L['_playerCellIDSet'] = set931;
         L._handleSigmallyCellUpdate(view(sigRec(931, false)));
         const ownedS = !!L.indexedCells[931].isPlayerCell && L.playerCells.length === 1;
-        L.play = true;
+        L['play'] = true;
         L._handleSigmallyCellUpdate(view(sigRec(931, true)));
         const c931 = L.indexedCells[931];
-        const revokedS = c931.isEjected === true && !c931.isPlayerCell && L.playerCells.length === 0 && L.playerCellIDs.indexOf(931) === -1 && !set931.has(931) && !L.play;
+        const revokedS = c931.isEjected === true && !c931.isPlayerCell && L.playerCells.length === 0 && L.playerCellIDs.indexOf(931) === -1 && !set931.has(931) && !L['play'];
         /* a queued own id whose first record is ejected mass: forgotten from both id lists */
         const set932 = new Set([932]);
         L.playerCellIDs = [932];
-        L._playerCellIDSet = set932;
+        L['_playerCellIDSet'] = set932;
         L._handleSigmallyCellUpdate(view(sigRec(932, true)));
         const queuedS = L.playerCellIDs.indexOf(932) === -1 && !set932.has(932) && !L.indexedCells[932].isPlayerCell;
         s146 = [ownedS, revokedS, queuedS].map((v) => v ? 1 : 0).join('');
@@ -3852,13 +3852,13 @@ let fmInflateProbe = () => Promise.resolve();
     if (L.garixUpdateCells) {
         reset(L, 'garix');
         L.garixTabID1 = 77;
-        L._connectSeq = 1;
-        L._lmLife = 1;
-        const skins = L.vanillaskins;
+        L['_connectSeq'] = 1;
+        L['_lmLife'] = 1;
+        const skins = L['vanillaskins'];
         L.garixUpdateCells(view(gx([], [], [{ id: 811, color: [10, 20, 30], name: 'Mine', acc: 77 }, { id: 812, color: [40, 50, 60], name: 'Other' }], [])), 1);
         const c811 = L.indexedCells[811];
-        c811.removeCell = function () { L.indexedCells[811].removed = true; L.playerCells.length = 0; delete L.indexedCells[811]; L.removePlayerCell = true; };
-        L.vanillaskins = (name) => { if (name === 'Boom')
+        c811.removeCell = function () { L.indexedCells[811].removed = true; L.playerCells.length = 0; delete L.indexedCells[811]; L['removePlayerCell'] = true; };
+        L['vanillaskins'] = (name) => { if (name === 'Boom')
             throw new Error('gx fault'); };
         const stamp = L._lmLastWorldUpdate = 42;
         let caught = false;
@@ -3868,52 +3868,52 @@ let fmInflateProbe = () => Promise.resolve();
         catch (e) {
             caught = e.message === 'gx fault';
         }
-        L.vanillaskins = skins;
-        const faultOk = caught && !L.indexedCells[812] && !L.indexedCells[811] && L._lmLastWorldUpdate === stamp && !!L._lmPendingFaultDeath;
+        L['vanillaskins'] = skins;
+        const faultOk = caught && !L.indexedCells[812] && !L.indexedCells[811] && L._lmLastWorldUpdate === stamp && !!L['_lmPendingFaultDeath'];
         L.garixUpdateCells(view(gx([], [], [], [])), 1);
-        const carryOk = !L.play && !L._lmPendingFaultDeath;
+        const carryOk = !L['play'] && !L['_lmPendingFaultDeath'];
         // Absent pending own ID in Garix eat/remove finalizes death
-        L.play = true;
+        L['play'] = true;
         L.playerCells.length = 0;
         L.playerCellIDs = [9001, 9002];
         L.garixUpdateCells(view(gx([[1, 9001]], [], [], [9002])), 1);
-        const absentOwnOk = L.playerCellIDs.length === 0 && !L.play;
+        const absentOwnOk = L.playerCellIDs.length === 0 && !L['play'];
         gxRes = [faultOk, carryOk, absentOwnOk].map((v) => v ? 1 : 0).join('');
     }
     if (L._handleSigmallyCellUpdate) {
         reset(L, 'sigmally');
-        L._connectSeq = 2;
-        L._lmLife = 2;
-        L.play = true;
-        L._lmPendingFaultDeath = true;
-        L._lmFaultDeathGen = 2;
-        L._lmFaultDeathLife = 2;
+        L['_connectSeq'] = 2;
+        L['_lmLife'] = 2;
+        L['play'] = true;
+        L['_lmPendingFaultDeath'] = true;
+        L['_lmFaultDeathGen'] = 2;
+        L['_lmFaultDeathLife'] = 2;
         L._handleSigmallyCellUpdate(view(sig([], [], [])));
-        const carrySig = !L.play && !L._lmPendingFaultDeath;
-        L.play = true;
+        const carrySig = !L['play'] && !L['_lmPendingFaultDeath'];
+        L['play'] = true;
         L.playerCells.length = 0;
         L.playerCellIDs = [9101, 9102];
         L._handleSigmallyCellUpdate(view(sig([[1, 9101]], [], [9102])));
-        const absentSig = L.playerCellIDs.length === 0 && !L.play;
+        const absentSig = L.playerCellIDs.length === 0 && !L['play'];
         sigRes = [carrySig, absentSig].map((v) => v ? 1 : 0).join('');
     }
     // Agar pending un-indexed own ID death + fault carry-over
     reset(L, 'agario');
-    L._connectSeq = 3;
-    L._lmLife = 3;
-    L.play = true;
+    L['_connectSeq'] = 3;
+    L['_lmLife'] = 3;
+    L['play'] = true;
     L.playerCells.length = 0;
     L.playerCellIDs = [9201, 9202];
-    L._playerCellIDSet = new Set([9201, 9202]);
+    L['_playerCellIDSet'] = new Set([9201, 9202]);
     let ownDeathCalled = 0;
-    const origCheck = L._lmOwnDeathCheck;
-    L._lmOwnDeathCheck = function () { if (this.removePlayerCell && !this.playerCells.length) {
+    const origCheck = L['_lmOwnDeathCheck'];
+    L['_lmOwnDeathCheck'] = function () { if (this['removePlayerCell'] && !this.playerCells.length) {
         ownDeathCalled++;
-        this.play = false;
+        this['play'] = false;
     } };
     feed(world([[1, 9201]], [], [9202]));
-    L._lmOwnDeathCheck = origCheck;
-    const agarAbsentOk = L.playerCellIDs.length === 0 && !L.play && ownDeathCalled === 1;
+    L['_lmOwnDeathCheck'] = origCheck;
+    const agarAbsentOk = L.playerCellIDs.length === 0 && !L['play'] && ownDeathCalled === 1;
     check('#134 LM-B08/B09/B11/B16: Garix fault isolation, Sigmally/Garix fault-death carry & absent own ID cleanup (' + gxRes + '/' + sigRes + '/' + agarAbsentOk + ')', gxRes === '111' && sigRes === '11' && agarAbsentOk);
 }
 /* ---- 15. #134 Batches 5-6 regressions (LM-B18..B27) ---- */
@@ -3927,12 +3927,12 @@ let fmInflateProbe = () => Promise.resolve();
         console: { log() { }, warn() { }, error() { } },
         Uint8Array, DataView, ArrayBuffer, TextDecoder, Number, Math, Date, Map, Set, Object, Array, Promise,
     };
-    sigCtx.window.legendmod = { vector: [[0, 0]], vnr: 0 };
-    sigCtx.window.application = sigCtx.application;
-    sigCtx.window.userBots = sigCtx.userBots;
+    sigCtx.window['legendmod'] = { vector: [[0, 0]], vnr: 0 };
+    sigCtx.window['application'] = sigCtx['application'];
+    sigCtx.window['userBots'] = sigCtx['userBots'];
     vm.createContext(sigCtx);
     vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'protocols', 'sigmally.js'), 'utf8'), sigCtx);
-    const sigAd = sigCtx.window.lmProtocolAdapters.sigmally;
+    const sigAd = sigCtx.window['lmProtocolAdapters'].sigmally;
     const helloHdr = Array.from(Buffer.from('SIG 0.0.1\0', 'utf8'));
     const badPerm = new Uint8Array(helloHdr.concat(new Array(256).fill(0)));
     const goodPerm = new Uint8Array(helloHdr.concat(Array.from({ length: 256 }, (_v, i) => i)));
@@ -3943,25 +3943,25 @@ let fmInflateProbe = () => Promise.resolve();
         playerCellIDs: [], _playerCellIDSet: new Set(),
         indexedCells: {},
         play: false, _lmSpawnEndsSpectate() { },
-        adopted: [], _lmOwnCellAdopt(c) { c.isPlayerCell = true; this.adopted.push(c); },
-        badN: 0, _lmRejectPkt() { this.badN++; },
+        adopted: [], _lmOwnCellAdopt(c) { c['isPlayerCell'] = true; this['adopted'].push(c); },
+        badN: 0, _lmRejectPkt() { this['badN']++; },
         _lmBadPacket() { }, _lmND: false
     };
     sigAd.onMessage(sc, { data: badPerm.buffer });
-    const b20Reject = !sc.sigHandshakeDone && closedCnt === 1 && !sc.sigOpcodeMap && !sc.sigOpcodeMapInverse;
+    const b20Reject = !sc['sigHandshakeDone'] && closedCnt === 1 && !sc['sigOpcodeMap'] && !sc['sigOpcodeMapInverse'];
     sigAd.onMessage(sc, { data: goodPerm.buffer });
-    const b20Accept = !!sc.sigHandshakeDone && closedCnt === 1;
+    const b20Accept = !!sc['sigHandshakeDone'] && closedCnt === 1;
     // Duplicate opcode 32 & existing cell adoption + invalid opcode 17 rejection
     const liveCell = { id: 7, removed: false, isFood: false, isVirus: false, isEjected: false, spectator: false, color: '#112233' };
-    sc.indexedCells[7] = liveCell;
+    sc['indexedCells'][7] = liveCell;
     const op32 = new Uint8Array([32, 7, 0, 0, 0]).buffer;
     sigAd.onMessage(sc, { data: op32 });
     sigAd.onMessage(sc, { data: op32 });
     sigAd.onMessage(sc, { data: new Uint8Array([17]).buffer });
-    check('#134 LM-B18/B19/B20/B27: Sigmally bijection check, deduped opcode 32, late adoption & reject count', b20Reject && b20Accept && sc.playerCellIDs.length === 1 && sc.adopted.length === 1 && sc.badN === 1);
+    check('#134 LM-B18/B19/B20/B27: Sigmally bijection check, deduped opcode 32, late adoption & reject count', b20Reject && b20Accept && sc['playerCellIDs'].length === 1 && sc['adopted'].length === 1 && sc['badN'] === 1);
     /* a cut Sigmally border (opcode 64 under 33 bytes) is a rejected packet too, as agar.io's _lmOp64 */
     sigAd.onMessage(sc, { data: new Uint8Array([64, 0, 0, 0, 0]).buffer });
-    check('#134 LM-B27: Sigmally cut opcode 64 counts as rejected', sc.badN === 2);
+    check('#134 LM-B27: Sigmally cut opcode 64 counts as rejected', sc['badN'] === 2);
     /* the stream step of the agar.io family (protocols/registry.js lmProtocolStreamMessage): a text frame (a
      * string) threw a TypeError (new DataView) out of the socket's message handler; it is ignored and counted
      * now, and a binary frame still reaches handleMessage */
@@ -3969,7 +3969,7 @@ let fmInflateProbe = () => Promise.resolve();
         const rgCtx = { window: {}, DataView };
         vm.createContext(rgCtx);
         vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'protocols', 'registry.js'), 'utf8'), rgCtx);
-        const stream = rgCtx.window.lmProtocolStreamMessage;
+        const stream = rgCtx.window['lmProtocolStreamMessage'];
         const handled = [];
         const conn = { protocolKey: 0, ign: 0, _lmIgnorePkt() { this.ign++; }, handleMessage(v) { handled.push(v.getUint8(0)); } };
         const thrown = [];
@@ -3998,17 +3998,17 @@ let fmInflateProbe = () => Promise.resolve();
         };
         vm.createContext(bCtx);
         vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'world', 'map-bounds.js'), 'utf8'), bCtx);
-        const onB = bLM._lmOnServerBorder;
+        const onB = bLM['_lmOnServerBorder'];
         const ovf = onB.call(bLM, -1e308, -1e308, 1e308, 1e308, 'packet');
-        const ovfKept = !ovf && bLM.mapSize === 14142 && bLM._lmServerBorder === undefined && bLM.mapOffsetFixed === false;
+        const ovfKept = !ovf && bLM['mapSize'] === 14142 && bLM['_lmServerBorder'] === undefined && bLM['mapOffsetFixed'] === false;
         const okB = onB.call(bLM, -7071, -7071, 7071, 7071, 'packet');
-        check('main border: a span that overflows is refused, a normal border taken', ovfKept && okB === true && bLM.mapSize === 14142 && Number.isFinite(bLM.mapOffset));
+        check('main border: a span that overflows is refused, a normal border taken', ovfKept && okB === true && bLM['mapSize'] === 14142 && Number.isFinite(bLM['mapOffset']));
         /* a finite span whose centre overflows (-1e308 .. -9.7e307: min + max is -Infinity) is no border either:
          * it passed the span check and set mapOffsetX/Y to Infinity (the camera and every cell followed) */
         const cOvf = onB.call(bLM, -1e308, -1e308, -9.7e307, -9.7e307, 'packet');
-        const cKept = !cOvf && bLM.mapOffsetX === 0 && bLM.mapOffsetY === 0 && bLM._lmServerBorder.minX === -7071;
+        const cKept = !cOvf && bLM['mapOffsetX'] === 0 && bLM['mapOffsetY'] === 0 && bLM['_lmServerBorder'].minX === -7071;
         if (!cKept)
-            console.log(JSON.stringify({ cOvf, ox: String(bLM.mapOffsetX), oy: String(bLM.mapOffsetY) }));
+            console.log(JSON.stringify({ cOvf, ox: String(bLM['mapOffsetX']), oy: String(bLM['mapOffsetY']) }));
         check('main border: a finite span whose centre overflows is refused (mapOffsetX/Y stay finite, the last border kept)', cKept);
         const tProto = {};
         const tCtx = { window: { _lmMergeDescriptors: (t, s) => Object.assign(t, s) }, Spect: { prototype: tProto }, legendmod: { isLegendWorld: false, serverType: '', mapOffsetFixed: false }, Number, Math, Object };
@@ -4016,14 +4016,14 @@ let fmInflateProbe = () => Promise.resolve();
         vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'spect', 'unit-transform.js'), 'utf8'), tCtx);
         let tSet = 0;
         const tUnit = { setMapOffset() { tSet++; } };
-        const tAcc = tProto._lmAcceptBorder;
+        const tAcc = tProto['_lmAcceptBorder'];
         const tOvf = tAcc.call(tUnit, -1e308, -1e308, 1e308, 1e308);
         const tOk = tAcc.call(tUnit, -7071, -7071, 7071, 7071);
-        const tSm = tProto.setMapOffset;
+        const tSm = tProto['setMapOffset'];
         /* an agar.io unit whose main border is not fixed yet keeps a full border as pending (old: this one) */
         const tFixed = { mapOffsetFixed: false, _lmServerType: null, integrity: true };
         tSm.call(tFixed, -1e308, -1e308, 1e308, 1e308);
-        check('unit / tile border: a span that overflows is refused (_lmAcceptBorder, setMapOffset)', !tOvf && tOk === true && tSet === 1 && tFixed._lmPendingBorder === undefined && tFixed.mapOffsetFixed === false);
+        check('unit / tile border: a span that overflows is refused (_lmAcceptBorder, setMapOffset)', !tOvf && tOk === true && tSet === 1 && tFixed['_lmPendingBorder'] === undefined && tFixed['mapOffsetFixed'] === false);
     }
     /* bh27: the Canvas grid of an Expanding Land map event (render-2d-guides.js drawGrid, the fallback
      * when the PixiJS map material cannot draw) walked the whole server border in steps of 50: a
@@ -4053,7 +4053,7 @@ let fmInflateProbe = () => Promise.resolve();
             Object.assign(gLM, { mapMinX: minX, mapMinY: minX, mapSize: size });
             gMoves = [];
             try {
-                gDr.drawGrid.call(gDr, gCtxRun);
+                gDr['drawGrid'].call(gDr, gCtxRun);
             }
             catch (e) {
                 return e === gStop ? 'unbounded' : String(e);
@@ -4078,38 +4078,38 @@ let fmInflateProbe = () => Promise.resolve();
         window: { legendmod: { vector: [[1, 0]], vnr: 0 } },
         application: { hideMenu() { }, onPlayerSpawn() { }, onPlayerDeath() { }, showMenu() { } },
         ogarbasicassembly: function (id, x, y, size, color) {
-            Object.assign(this, { id, x, y, size, color, targetX: x, targetY: y, targetSize: size, removed: false, isPlayerCell: false, removeCell() { this.removed = true; delete spConn.indexedCells[id]; } });
+            Object.assign(this, { id, x, y, size, color, targetX: x, targetY: y, targetSize: size, removed: false, isPlayerCell: false, removeCell() { this['removed'] = true; delete spConn['indexedCells'][id]; } });
         },
         defaultmapsettings: {}, indexedPush: (a, c) => a.push(c), lmIdxOf: () => -1, lmTimeAlive() { }, lmFmFault() { },
         userBots: { startedBots: false, isAlive: false }, lmT: (k) => k, console: { log() { }, warn() { }, error() { } },
         Uint8Array, DataView, ArrayBuffer, TextDecoder, Number, Math, Date, Map, Set, Object, Array, RangeError, Error, Promise, String,
     };
-    spCtx.window.application = spCtx.application;
-    spCtx.window.userBots = spCtx.userBots;
+    spCtx.window['application'] = spCtx['application'];
+    spCtx.window['userBots'] = spCtx['userBots'];
     vm.createContext(spCtx);
     const wsRxSrc = fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'world', 'ws-receive.js'), 'utf8');
     const spWalkCode = wsRxSrc.slice(wsRxSrc.indexOf('_lmSenpaWorldWalk('), wsRxSrc.indexOf('},', wsRxSrc.indexOf('_lmSenpaWorldWalk(')) + 1).replace('_lmSenpaWorldWalk(', 'window.legendmod._lmSenpaWorldWalk = function (');
     vm.runInContext(spWalkCode + ';', spCtx);
     vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'protocols', 'senpa.js'), 'utf8'), spCtx);
-    const spAd = spCtx.window.lmProtocolAdapters.senpa;
-    const vic = { id: 7, removed: false, removeCell() { this.removed = true; delete spConn.indexedCells[7]; } };
+    const spAd = spCtx.window['lmProtocolAdapters'].senpa;
+    const vic = { id: 7, removed: false, removeCell() { this.removed = true; delete spConn['indexedCells'][7]; } };
     const spConn = {
         _senpaClients: { 1: { name: 'old', color: 0, team: '', isBot: false } },
         _senpaPlayers: { 1: { clientID: 1, color: 1, skin: '' } },
-        _lmSenpaWorldWalk: spCtx.window.legendmod._lmSenpaWorldWalk,
+        _lmSenpaWorldWalk: spCtx.window['legendmod']['_lmSenpaWorldWalk'],
         megaFFAscore() { }, translateX() { throw new Error('injected transform fault'); }, translateY: (v) => v,
         indexedCells: { 7: vic }, cells: [], food: [], viruses: [], playerCells: [], playerCellIDs: [], _playerCellIDSet: new Set(),
         removePlayerCell: false, countPps() { }, rgb2Hex: () => '#000',
-        _lmConsumeFaultDeath: () => false, _lmOwnForgetId(id) { this._playerCellIDSet.delete(id); },
+        _lmConsumeFaultDeath: () => false, _lmOwnForgetId(id) { this['_playerCellIDSet'].delete(id); },
         badPkts: 0, _lmBadPacket(_t, _op, _b, e) { if (e instanceof RangeError)
-            this.badPkts++;
+            this['badPkts']++;
         else
             throw e; }
     };
     spAd.onMessage(spConn, { data: new Uint8Array([10, 0, 2, 1, 0, 1, 1, 65, 0, 2, 0]).buffer });
     spAd.onMessage(spConn, { data: new Uint8Array([11, 0, 2, 1, 0, 1, 18, 52, 86, 2, 0]).buffer });
-    const b21Ok = spConn._senpaClients[1].name === 'old' &&
-        spConn._senpaPlayers[1].color === 1 && spConn.badPkts === 2;
+    const b21Ok = spConn['_senpaClients'][1].name === 'old' &&
+        spConn['_senpaPlayers'][1].color === 1 && spConn['badPkts'] === 2;
     // Senpa case 20 fault during add/transform still applies removal of ID 7
     const w20 = writer().u8(20).u16(0).u16(1).u32(8).u32(100).u32(100).u16(50).u8(1).u16(0).u16(1).u32(7).b;
     let b22Caught = '';
@@ -4119,7 +4119,7 @@ let fmInflateProbe = () => Promise.resolve();
     catch (e) {
         b22Caught = e.message;
     }
-    check('#134 LM-B21/B22: Senpa metadata atomic rejection and world fault deletion recovery', b21Ok && b22Caught === 'injected transform fault' && !spConn.indexedCells[7] && !!vic.removed);
+    check('#134 LM-B21/B22: Senpa metadata atomic rejection and world fault deletion recovery', b21Ok && b22Caught === 'injected transform fault' && !spConn['indexedCells'][7] && !!vic.removed);
     /* LM-B26: Spect._lmAdoptOwn rejects virus & ejected mass + LM-B23 flush fault isolation */
     const uCtx = {
         window: { _lmMergeDescriptors: (t, s) => Object.assign(t, s), legendmod: { indexedCells: {}, viruses: [], playerCellsMulti: [] }, profiles: [{ nick: 'P', color: '#111' }] },
@@ -4130,10 +4130,10 @@ let fmInflateProbe = () => Promise.resolve();
         Date, Set, Map, Array, Object,
     };
     const obsSet = new Set();
-    Object.assign(uCtx.window, { lmSpectIdx: uCtx.lmSpectIdx, lmObsOfSource: uCtx.lmObsOfSource, lmObsUntrack: uCtx.lmObsUntrack, lmSetFreeSpectate: uCtx.lmSetFreeSpectate });
-    uCtx.legendmod = uCtx.window.legendmod;
-    uCtx.profiles = uCtx.window.profiles;
-    uCtx.defaultmapsettings = uCtx.window.defaultmapsettings;
+    Object.assign(uCtx.window, { lmSpectIdx: uCtx['lmSpectIdx'], lmObsOfSource: uCtx['lmObsOfSource'], lmObsUntrack: uCtx['lmObsUntrack'], lmSetFreeSpectate: uCtx['lmSetFreeSpectate'] });
+    uCtx['legendmod'] = uCtx.window['legendmod'];
+    uCtx['profiles'] = uCtx.window['profiles'];
+    uCtx['defaultmapsettings'] = uCtx.window['defaultmapsettings'];
     vm.createContext(uCtx);
     vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'spect', 'unit-own.js'), 'utf8'), uCtx);
     const spProto = uCtx.Spect.prototype;
@@ -4146,9 +4146,9 @@ let fmInflateProbe = () => Promise.resolve();
     const mkSc = (id, fl) => ({
         id, removed: false, _lmOwner: null, isFood: !!fl.food, isVirus: !!fl.virus, isEjected: !!fl.ejected, spectator: 2, _lmGen: 3, _lmOwnIdx: -1, _playerMultiIdx: -1
     });
-    const rejVir = !spProto._lmAdoptOwn.call(unitMock, mkSc(10, { virus: true }));
-    const rejEj = !spProto._lmAdoptOwn.call(unitMock, mkSc(11, { ejected: true }));
-    const accNorm = !!spProto._lmAdoptOwn.call(unitMock, mkSc(12, {}));
+    const rejVir = !spProto['_lmAdoptOwn'].call(unitMock, mkSc(10, { virus: true }));
+    const rejEj = !spProto['_lmAdoptOwn'].call(unitMock, mkSc(11, { ejected: true }));
+    const accNorm = !!spProto['_lmAdoptOwn'].call(unitMock, mkSc(12, {}));
     // Verify flushCellsData keeps cleaning after first removeCell throw via unit-socket methods
     const clearFnBlock = spSockSrc.slice(spSockSrc.indexOf('_lmClearSourceObservations('), spSockSrc.indexOf('/** @param {number} value'));
     const sockObj = vm.runInContext('({ ' + clearFnBlock + ' })', uCtx);
@@ -4160,12 +4160,12 @@ let fmInflateProbe = () => Promise.resolve();
     Object.assign(unitMock, sockObj);
     let flushErr = '';
     try {
-        unitMock.flushCellsData.call(unitMock);
+        unitMock['flushCellsData'].call(unitMock);
     }
     catch (e) {
         flushErr = e.message;
     }
-    check('#134 LM-B23/B26: _lmAdoptOwn rejects virus/ejected and flushCellsData removes remaining cells after fault', rejVir && rejEj && accNorm && flushErr === 'obs1 fault' && c2Removed && obsSet.size === 0 && uCtx._lmFood.feed.size === 0);
+    check('#134 LM-B23/B26: _lmAdoptOwn rejects virus/ejected and flushCellsData removes remaining cells after fault', rejVir && rejEj && accNorm && flushErr === 'obs1 fault' && c2Removed && obsSet.size === 0 && uCtx['_lmFood'].feed.size === 0);
     /* LM-B24 (frame-step) + LM-B27 (ws-packet-guard) + LM-B28/B29 (app-input-actions) */
     const fsCtx = {
         window: { legendmod: { _lmRenderAt: 1000, time: 0, viewX: 0, viewY: 0, getCursorPosition() { }, sortCells() { }, compareCells() { }, camMinX: 0, camMinY: 0, camMaxX: 0, camMaxY: 0 } },
@@ -4177,7 +4177,7 @@ let fmInflateProbe = () => Promise.resolve();
     const snapCell = {
         x: 100, y: 100, size: 500, startX: 100, startY: 100, startSize: 500, targetX: 1000, targetY: 1000, targetSize: 50,
         time: 1000, updateTime: 2990, removed: false,
-        moveCell() { const d = Math.max(0, Math.min(1, (fsCtx.window.legendmod.time - this.updateTime) / 120)); this.x = this.startX + (this.targetX - this.startX) * d; }
+        moveCell() { const d = Math.max(0, Math.min(1, (fsCtx.window['legendmod'].time - this.updateTime) / 120)); this.x = this.startX + (this.targetX - this.startX) * d; }
     };
     fsCtx.lmWorldFrameStep(3000, [snapCell], { camX: 0, camY: 0, scale: 1, canvasWidth: 800, canvasHeight: 600, setView() { } }, 'Me');
     const b24Ok = snapCell.x === 1000 && snapCell.startX === 1000 && snapCell.startSize === 50 && snapCell.updateTime === 2990;
@@ -4187,7 +4187,7 @@ let fmInflateProbe = () => Promise.resolve();
     };
     vm.createContext(pgCtx);
     vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'world', 'ws-packet-guard.js'), 'utf8'), pgCtx);
-    const pgLm = pgCtx.window.legendmod;
+    const pgLm = pgCtx.window['legendmod'];
     pgLm._lmHandlePacket = function (d) { if (d.getUint8(0) === 17)
         this._lmRejectPkt(); };
     pgLm.lastValidPacket = 0;
@@ -4215,26 +4215,26 @@ let fmInflateProbe = () => Promise.resolve();
         setTimeout, clearTimeout,
         Number, Math, Error,
     };
-    Object.assign(appActCtx.window, { lmActiveUnit: appActCtx.lmActiveUnit, lmActiveSocket: () => ({}), lmActiveConnGen: () => 1, lmActiveLifeGen: () => 1 });
+    Object.assign(appActCtx.window, { lmActiveUnit: appActCtx['lmActiveUnit'], lmActiveSocket: () => ({}), lmActiveConnGen: () => 1, lmActiveLifeGen: () => 1 });
     vm.createContext(appActCtx);
     vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'app', 'app-input-actions.js'), 'utf8'), appActCtx);
-    const appAct = appActCtx.window.application;
+    const appAct = appActCtx.window['application'];
     let b28Err = '';
     try {
-        appAct.crazyDoubleSplit();
+        appAct['crazyDoubleSplit']();
     }
     catch (e) {
         b28Err = e.message;
     }
-    const b28Ok = b28Err === 'send boom' && !appActCtx.window.lockPosition && !appActCtx.window._lmLockBy;
+    const b28Ok = b28Err === 'send boom' && !appActCtx.window['lockPosition'] && !appActCtx.window['_lmLockBy'];
     let b29Err = '';
     try {
-        appAct.macroFeed(true);
+        appAct['macroFeed'](true);
     }
     catch (e) {
         b29Err = e.message;
     }
-    const b29Ok = b29Err === 'eject boom' && !appAct.macroFeedActive && appAct.macroFeedTimer == null;
+    const b29Ok = b29Err === 'eject boom' && !appAct['macroFeedActive'] && appAct['macroFeedTimer'] == null;
     check('#134 LM-B28/B29: throwing split/macro-feed clears lockPosition and active loop state', b28Ok && b29Ok);
     /* LM-B30/B31: input-handlers press tokens & press-time held command identity */
     const ihTimers = [];
@@ -4273,23 +4273,23 @@ let fmInflateProbe = () => Promise.resolve();
     Object.assign(ihCtx.window, { hotkeys: ihHotkeys, keyBlind: ihKeyBlind, hotkeysCommand: ihHotkeysCmd });
     vm.createContext(ihCtx);
     vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'input', 'input-handlers.js'), 'utf8'), ihCtx);
-    ihCtx.window._lmInitInputHandlers();
-    const onkd = ihCtx.document.onkeydown;
-    const onku = ihCtx.document.onkeyup;
+    ihCtx.window['_lmInitInputHandlers']();
+    const onkd = ihCtx.document['onkeydown'];
+    const onku = ihCtx.document['onkeyup'];
     const kdEv1 = { keyCode: 69, target: { tagName: 'DIV' }, preventDefault() { } };
     const kuEv1 = { keyCode: 69, target: { tagName: 'DIV' }, preventDefault() { } };
     onkd(kdEv1);
     /* Queue capture keyup fallback, simulate normal keyup + immediate re-press before timer fires */
-    for (const fn of ihWinListeners.keyup || [])
+    for (const fn of ihWinListeners['keyup'] || [])
         fn(kuEv1);
     onku(kuEv1);
     onkd(kdEv1);
     /* Rebind live key while held: press-time identity must remain hk-macroFeed */
-    ihHotkeys.E = 'hk-other';
+    ihHotkeys['E'] = 'hk-other';
     while (ihTimers.length)
         ihTimers.shift()();
-    const b30Ok = ihKeyBlind.E === true && feedUpCalls === 1;
-    const b31Ok = ihCtx.window._lmMacroFeedHeld() === true && ihCtx.window._lmHotkeyHeld('hk-other') === false;
+    const b30Ok = ihKeyBlind['E'] === true && feedUpCalls === 1;
+    const b31Ok = ihCtx.window['_lmMacroFeedHeld']() === true && ihCtx.window['_lmHotkeyHeld']('hk-other') === false;
     onku({ keyCode: 69, target: { tagName: 'DIV' }, preventDefault() { } });
     check('#134 LM-B30/B31: stale keyup fallback does not release newer press and held check tracks press-time command', b30Ok && b31Ok && feedUpCalls === 2 && otherUpCalls === 0);
 }
@@ -4569,9 +4569,9 @@ async function themeGalleryDeadline() {
         f(); });
     for (let i = 0; i < 5; i++)
         await tick();
-    const ok = armed === 1 && g.galleryState === 'fail';
+    const ok = armed === 1 && g['galleryState'] === 'fail';
     if (!ok)
-        console.log(JSON.stringify({ armed, state: g.galleryState }));
+        console.log(JSON.stringify({ armed, state: g['galleryState'] }));
     check('theme workshop: a gallery catalogue that stalls after its headers ends at the deadline as a failure (Retry shown)', ok);
 }
 /* Browser bots (agar-actions.js LMBotsWorkerSocket): a bot core download that stalls after its headers ends at the
@@ -4599,7 +4599,7 @@ async function botsCoreDeadline() {
         }
     });
     vm.runInContext(rg.slice(f0, f1) + '\n' + aa.slice(c0, c1) + '\nthis.LMBotsWorkerSocket = LMBotsWorkerSocket;', g);
-    const ws = new g.LMBotsWorkerSocket('https://example.invalid/botcore.js');
+    const ws = new g['LMBotsWorkerSocket']('https://example.invalid/botcore.js');
     let closed = 0;
     ws.onclose = () => { closed++; };
     const tick = () => new Promise((r) => setImmediate(r));
@@ -4625,7 +4625,7 @@ async function botsCoreDeadline() {
     const app = {};
     const actx = vm.createContext({
         AbortController: globalThis.AbortController, Promise, console: { warn: () => undefined },
-        setTimeout: g.setTimeout, clearTimeout: g.clearTimeout, fetch: g.fetch,
+        setTimeout: g['setTimeout'], clearTimeout: g['clearTimeout'], fetch: g['fetch'],
         Audio: class {
             constructor() {
                 this.src = '';
@@ -4640,7 +4640,7 @@ async function botsCoreDeadline() {
     });
     vm.runInContext(rg.slice(f0, f1), actx);
     vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'app', 'app-audio.js'), 'utf8'), actx);
-    const sound = app.setSound('https://example.invalid/a.mp3');
+    const sound = app['setSound']('https://example.invalid/a.mp3');
     await fire();
     const soundOk = sound.src === 'https://example.invalid/a.mp3';
     if (!soundOk)
@@ -4660,14 +4660,14 @@ async function botsCoreDeadline() {
     const from = src.indexOf('/* Raga.pw (LMexpress/protocols/Raga.md): its game modes'), to = src.indexOf('/* restoreLast: only from the region picker');
     const P = client(src), g = P.g;
     const fetched = [];
-    g.fetch = (u) => { fetched.push(u); return new Promise(() => { }); };
+    g['fetch'] = (u) => { fetched.push(u); return new Promise(() => { }); };
     if (from < 0 || to < from)
         check('#141 item 15: the Raga.pw block of runtime-globals.js is found', false);
     else
         vm.runInContext(src.slice(from, to), g);
     const fn = (name) => g[name];
     reset(P, 'raga');
-    P.connectionIntegrity = true;
+    P['connectionIntegrity'] = true;
     P.handleMessage(view(world([], [
         { id: 71, x: 10, y: 10, size: 100, color: [9, 1, 1], skin: '%rm_lmtest', name: 'R', acc: 5 },
         { id: 72, x: 30, y: 30, size: 100, color: [1, 9, 1], skin: '%skin_b', name: 'S' }
@@ -4694,7 +4694,7 @@ async function botsCoreDeadline() {
     reset(P, 'agario');
     P.handleMessage(view(k241));
     const keyOk = keyArgs.length === 2 && keyArgs[0][0] === 'wss://eu1.raga.pw:8443' && keyArgs[0][2] === 'live-arena-ab12WVdkaGNpNXBidz09' &&
-        keyArgs[1].length === 2 && lmK.clientKey === 1234 && lmK.protocolKey === 7;
+        keyArgs[1].length === 2 && lmK['clientKey'] === 1234 && lmK['protocolKey'] === 7;
     /* d */
     const parse = fn('lmRagaParseConfig');
     const cfg = parse({
@@ -4704,7 +4704,7 @@ async function botsCoreDeadline() {
     });
     const parseOk = !!cfg && JSON.stringify(cfg.modes) === '[{"id":1,"type":"ffa-16x","label":"FFA 16x"},{"id":3,"type":"party","label":"PTY"}]' &&
         JSON.stringify(Object.keys(cfg.skins)) === '["a"]' && parse(null) === null && parse({}) === null && parse({ gameModes: 'x' }) === null;
-    g._lmRagaCfg = cfg;
+    g['_lmRagaCfg'] = cfg;
     const listMode = fn('lmRagaListMode'), skinUrl = fn('lmRagaSkinUrl');
     const loadedOk = listMode('11003') === 'party' && listMode(11001) === 'ffa-16x' && listMode(11002) === '' && listMode(10022) === '' &&
         skinUrl('%a') === 'https://i.example/a.png' && skinUrl('%zz') === '%zz' && skinUrl('plain') === 'plain' && skinUrl('%rm_a b') === '%rm_a b' && fetched.length === 1;
@@ -4722,7 +4722,7 @@ async function botsCoreDeadline() {
     const code = sourceAst.symbols(src, 'ogario.v4.js');
     const P = client(src), g = P.g;
     const modes = [];
-    g.lmSetGameMode = (m) => { modes.push(m); };
+    g['lmSetGameMode'] = (m) => { modes.push(m); };
     vm.runInContext(code.symbol('_lmElTeamsActive') + '\nthis._lmElTeamsActive = _lmElTeamsActive;', g);
     /* the real border check and store (map-bounds.js), over the client's stubs (setMapOffset) */
     vm.runInContext('with (__env) { Object.defineProperties(__h, Object.getOwnPropertyDescriptors({' + code.members('_lmBorderValid', '_lmServerBorderNow') + '})); }', g);
@@ -4739,7 +4739,7 @@ async function botsCoreDeadline() {
         Object.assign(P, { socket: sock, _lmElTeamsSocket: null, _lmBadPktN: 0 });
         modes.length = 0;
         P.handleMessage(view(pkt));
-        return { teams: P._lmElTeamsSocket === sock, modes: modes.join(), bad: P._lmBadPktN };
+        return { teams: P['_lmElTeamsSocket'] === sock, modes: modes.join(), bad: P['_lmBadPktN'] };
     };
     const nan = run64(border(NaN, -7071, 7071, 7071, 1)), rev = run64(border(7071, -7071, -7071, 7071, 1)), ok = run64(border(-7071, -7071, 7071, 7071, 1));
     const op64Ok = !nan.teams && nan.modes === '' && nan.bad === 1 && !rev.teams && rev.modes === '' && rev.bad === 1 &&
@@ -4750,13 +4750,13 @@ async function botsCoreDeadline() {
     /* a finite span whose centre overflows (-1e308 .. -9.7e307: min + max is -Infinity) passed _lmBorderValid,
      * was stored and set the frame at an infinite offset; it is dropped whole and counted, also when it comes
      * compressed (opcode 255, inner 64), and nothing of it is stored (the last valid border stays) */
-    const ctr = run64(border(-1e308, -1e308, -9.7e307, -9.7e307, 1)), ctrStored = P._lmServerBorder;
+    const ctr = run64(border(-1e308, -1e308, -9.7e307, -9.7e307, 1)), ctrStored = P['_lmServerBorder'];
     reset(P, 'private');
     Object.assign(P, { _lmServerBorder: undefined, viewMinX: 5 });
     P.handleMessage(view(compressed(border(-1e308, -1e308, -9.7e307, -9.7e307, 1).slice(0, 33))));
-    const ctr255 = { stored: P._lmServerBorder, viewMinX: P.viewMinX };
+    const ctr255 = { stored: P['_lmServerBorder'], viewMinX: P['viewMinX'] };
     P.handleMessage(view(compressed(border(-7071, -7071, 7071, 7071, 1).slice(0, 33))));
-    const ok255 = (P._lmServerBorder || {}).minX;
+    const ok255 = (P['_lmServerBorder'] || {}).minX;
     const ctrOk = !ctr.teams && ctr.modes === '' && ctr.bad === 1 && (ctrStored || {}).minX === -7071 && ctr255.stored === undefined && ctr255.viewMinX === 5 && ok255 === -7071;
     if (!ctrOk)
         console.log(JSON.stringify({ ctr, ctrStored: String(ctrStored && JSON.stringify(ctrStored)), ctr255: String(JSON.stringify(ctr255)), ok255 }));
@@ -4765,15 +4765,15 @@ async function botsCoreDeadline() {
      * on the replay connection (it wrote the recorded account over the live one); the decoder and the node
      * still get it (onMobileData reads its gameplay types). The replay test of the connection stands in for
      * replay-runtime.js lmIsReplayConn (its host check). */
-    g.lmIsReplayConn = (c) => /^wss?:\/\/imsolo\.pro\.replay\b/.test(String(c && c.ws));
+    g['lmIsReplayConn'] = (c) => /^wss?:\/\/imsolo\.pro\.replay\b/.test(String(c && c.ws));
     const seen = [];
     Object.assign(P, { onMobileData() { seen.push('decode'); }, _lmOp102Raw() { seen.push('raw'); }, _lmOp102Node() { seen.push('node'); } });
     reset(P, 'agario');
-    P.ws = 'wss://imsolo.pro.replay/rec';
+    P['ws'] = 'wss://imsolo.pro.replay/rec';
     P.handleMessage(view([102, 8, 1, 18, 3, 1, 2, 3]));
     const replay102 = seen.join();
     seen.length = 0;
-    P.ws = 'wss://live-arena-x.agar.io:443';
+    P['ws'] = 'wss://live-arena-x.agar.io:443';
     P.handleMessage(view([102, 8, 1, 18, 3, 1, 2, 3]));
     const live102 = seen.join();
     if (replay102 !== 'decode,node' || live102 !== 'decode,raw,node')
@@ -4784,13 +4784,13 @@ async function botsCoreDeadline() {
      * nothing without one); it is closed now as a failed key, as a throwing one is. With a version the key is
      * made (lmGenerateClientKey stands in) and the socket stays. */
     vm.runInContext('with (__env) { Object.defineProperties(__h, Object.getOwnPropertyDescriptors({' + code.members('generateClientKey', 'shiftKey') + '})); }', g);
-    g.lmGenerateClientKey = () => 4321;
+    g['lmGenerateClientKey'] = () => 4321;
     let closed241 = 0;
     const key241 = (pkt) => {
         reset(P, 'agario');
         Object.assign(P, { ws: 'wss://live-arena-x.agar.io:443', socket: { close() { closed241++; } }, clientKey: 99, protocolKey: 0 });
         P.handleMessage(view(pkt));
-        return P.clientKey;
+        return P['clientKey'];
     };
     const bareKey = key241([241, 7, 0, 0, 0]), bareClosed = closed241;
     const fullKey = key241([241, 7, 0, 0, 0, 49, 46, 48]);
@@ -4842,8 +4842,8 @@ async function ragaFetchDeadline() {
     });
     vm.runInContext(src.slice(from, to), g);
     let cfgDone = 'pending', srvDone = 'pending';
-    g.lmRagaConfig().then((v) => { cfgDone = v; });
-    g.lmRagaFindServer('ffa').then(() => { srvDone = 'resolved'; }, () => { srvDone = 'rejected'; });
+    g['lmRagaConfig']().then((v) => { cfgDone = v; });
+    g['lmRagaFindServer']('ffa').then(() => { srvDone = 'resolved'; }, () => { srvDone = 'rejected'; });
     const tick = () => new Promise((r) => setImmediate(r));
     await tick();
     await tick();
@@ -4852,9 +4852,9 @@ async function ragaFetchDeadline() {
         f(); });
     for (let i = 0; i < 5; i++)
         await tick();
-    const ok = armed === 2 && cfgDone === null && srvDone === 'rejected' && g._lmRagaCfgReq === null;
+    const ok = armed === 2 && cfgDone === null && srvDone === 'rejected' && g['_lmRagaCfgReq'] === null;
     if (!ok)
-        console.log(JSON.stringify({ armed, cfgDone, srvDone, req: g._lmRagaCfgReq === null }));
+        console.log(JSON.stringify({ armed, cfgDone, srvDone, req: g['_lmRagaCfgReq'] === null }));
     check('#141 item 15: a Raga.pw config or findServer body that stalls after the headers ends at the 8 s deadline (the config is asked again later)', ok);
     /* the ImSolo load balancer of the Private list goes through the same deadline: one that never answered
      * left the pick without a connection and its fallback server unused */

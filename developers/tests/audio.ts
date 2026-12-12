@@ -123,7 +123,7 @@ function createAudioEnv(opts?: {
         emitEnded() {
             this.ended = true;
             this.paused = true;
-            for (const fn of (this._listeners.ended || []).splice(0)) fn();
+            for (const fn of (this._listeners['ended'] || []).splice(0)) fn();
         }
     }
 
@@ -253,7 +253,7 @@ function createAudioEnv(opts?: {
         defaultmapsettings: defaults,
         LM_SETTINGS_DEFAULTS: Object.freeze(Object.assign({}, defaults)),
         lmSoundVolume(k: string) {
-            const m = Number(defaults.volMaster);
+            const m = Number(defaults['volMaster']);
             const c = k && k in defaults ? Number(defaults[k]) : 1;
             return Math.max(0, Math.min(1, m * c));
         },
@@ -261,7 +261,7 @@ function createAudioEnv(opts?: {
             soundVolume(c: string) {
                 const map: Record<string, string> = { chat: 'volChat', commands: 'volCommands', gameplay: 'volGameplay', notifications: 'volNotifications' };
                 const kv = Number(defaults[map[c] || 'volNotifications']);
-                return Math.max(0, Math.min(1, kv * Number(defaults.volMaster)));
+                return Math.max(0, Math.min(1, kv * Number(defaults['volMaster'])));
             },
             duckPlayback(_a: unknown, ch: string) {
                 duckCalls.push(ch);
@@ -281,7 +281,7 @@ function createAudioEnv(opts?: {
         addEventListener() { },
         setFailPlay(v: boolean) { failPlay = v; }
     };
-    ctxObj.window = ctxObj;
+    ctxObj['window'] = ctxObj;
     vm.createContext(ctxObj);
     const audioJs = fs.readFileSync(path.join(ROOT, 'LMexpress', 'engine', 'core', 'app', 'app-audio.js'), 'utf8');
     vm.runInContext(audioJs, ctxObj);
@@ -294,14 +294,14 @@ function createAudioEnv(opts?: {
     const sfx = new e.MockAudio();
     sfx.src = 'data:audio/wav;base64,AA==';
     (e.app as unknown as { virusSoundurl: unknown }).virusSoundurl = sfx;
-    const lg = e.ctx.legendmod as Record<string, unknown>;
-    (e.ctx.drawRender as Record<string, unknown>).camX = 1000;
-    (e.ctx.drawRender as Record<string, unknown>).canvasWidth = 1920;
-    (e.ctx.drawRender as Record<string, unknown>).scale = 1;
-    const pLeft = e.app._lmComputeStereoPan(1000 - 480);
-    const pClamp = e.app._lmComputeStereoPan(1000 + 99999);
-    const pNan = e.app._lmComputeStereoPan(NaN);
-    e.app.playSound(sfx, 1000 + 2000, 5000);
+    const lg = e.ctx['legendmod'] as Record<string, unknown>;
+    (e.ctx['drawRender'] as Record<string, unknown>)['camX'] = 1000;
+    (e.ctx['drawRender'] as Record<string, unknown>)['canvasWidth'] = 1920;
+    (e.ctx['drawRender'] as Record<string, unknown>)['scale'] = 1;
+    const pLeft = e.app['_lmComputeStereoPan'](1000 - 480);
+    const pClamp = e.app['_lmComputeStereoPan'](1000 + 99999);
+    const pNan = e.app['_lmComputeStereoPan'](NaN);
+    e.app['playSound'](sfx, 1000 + 2000, 5000);
     const sp = e.nodes.filter((n) => n.kind === 'stereo');
     const hrtf = e.nodes.filter((n) => n.kind === 'hrtf');
     check('classic mode: exact stereo pan (-0.5), clamped (+0.85), NaN (0), zero distance attenuation & single StereoPannerNode',
@@ -313,14 +313,14 @@ function createAudioEnv(opts?: {
 /* 2. Spatial 2D distance attenuation, zoom independence & non-positional alert stability */
 {
     const e = createAudioEnv({ profile: 'spatial' });
-    const sAt0 = e.app._lmComputeSpatial(0, 0);
-    const sAt1200 = e.app._lmComputeSpatial(1200, 0);
-    const sDiag = e.app._lmComputeSpatial(1200, 1200);
-    const sFar = e.app._lmComputeSpatial(20000, 0);
-    const sUi = e.app._lmComputeSpatial(undefined, undefined);
+    const sAt0 = e.app['_lmComputeSpatial'](0, 0);
+    const sAt1200 = e.app['_lmComputeSpatial'](1200, 0);
+    const sDiag = e.app['_lmComputeSpatial'](1200, 1200);
+    const sFar = e.app['_lmComputeSpatial'](20000, 0);
+    const sUi = e.app['_lmComputeSpatial'](undefined, undefined);
     /* Change camera zoom drastically: spatial radius must stay zoom-independent */
-    (e.ctx.drawRender as Record<string, unknown>).scale = 4;
-    const sZoomed = e.app._lmComputeSpatial(550, 0);
+    (e.ctx['drawRender'] as Record<string, unknown>)['scale'] = 4;
+    const sZoomed = e.app['_lmComputeSpatial'](550, 0);
     check('spatial 2D: inverse-square attenuation, off-range cutoff, UI non-positional unaffected & zoom-independent pan/gain',
         sAt0.distGain === 1 &&
         Math.abs(sAt1200.distGain - 0.5) < 0.001 &&
@@ -333,19 +333,19 @@ function createAudioEnv(opts?: {
 /* 3. Multibox listener perspective ('camera' vs 'unit', fallback when unit dead/absent) */
 {
     const e = createAudioEnv({ profile: 'spatial', listener: 'unit' });
-    (e.ctx.drawRender as Record<string, unknown>).camX = 1000;
-    (e.ctx.drawRender as Record<string, unknown>).camY = 1000;
-    (e.ctx as Record<string, unknown>).multiboxPlayerEnabled = 2;
-    (e.ctx as Record<string, unknown>).spects = [
+    (e.ctx['drawRender'] as Record<string, unknown>)['camX'] = 1000;
+    (e.ctx['drawRender'] as Record<string, unknown>)['camY'] = 1000;
+    (e.ctx as Record<string, unknown>)['multiboxPlayerEnabled'] = 2;
+    (e.ctx as Record<string, unknown>)['spects'] = [
         { number: 2, player: true, playerCellIDs: [10], playerX: -2000, playerY: -500 }
     ];
-    const uLive = e.app._lmGetAudioListener();
-    const sNearUnit = e.app._lmComputeSpatial(-2000, -500);
+    const uLive = e.app['_lmGetAudioListener']();
+    const sNearUnit = e.app['_lmComputeSpatial'](-2000, -500);
     /* Unit dies (empty cells) and main player dead -> falls back to camera */
-    ((e.ctx.spects as Array<Record<string, unknown>>)[0]).playerCellIDs = [];
-    (e.ctx.legendmod as Record<string, unknown>).play = false;
-    (e.ctx.legendmod as Record<string, unknown>).playerCells = [];
-    const uFallback = e.app._lmGetAudioListener();
+    ((e.ctx['spects'] as Array<Record<string, unknown>>)[0])['playerCellIDs'] = [];
+    (e.ctx['legendmod'] as Record<string, unknown>)['play'] = false;
+    (e.ctx['legendmod'] as Record<string, unknown>)['playerCells'] = [];
+    const uFallback = e.app['_lmGetAudioListener']();
     check('multibox listener: unit perspective follows controlled alive unit and falls back to camera when dead/empty',
         uLive.mode === 'unit' && uLive.x === -2000 && uLive.y === -500 && sNearUnit.distGain === 1 && sNearUnit.pan === 0 &&
         uFallback.mode === 'camera' && uFallback.x === 1000 && uFallback.y === 1000);
@@ -357,23 +357,23 @@ function createAudioEnv(opts?: {
     const a = new eH.MockAudio();
     a.src = 'data:audio/wav;base64,AA==';
     (eH.app as unknown as { virusSoundurl: unknown }).virusSoundurl = a;
-    eH.app.playSound(a, 600, -300);
+    eH.app['playSound'](a, 600, -300);
     a.emitEnded();
     const gains = eH.nodes.filter((n) => n.kind === 'gain');
     const hrtfs = eH.nodes.filter((n) => n.kind === 'hrtf');
     /* Switch dynamically to spatial, play again on finished element: createMediaElementSource called ONCE, no stacked panners */
-    eH.defaults.audioProfile = 'spatial';
-    eH.app.playSound(a, -600, 0);
+    eH.defaults['audioProfile'] = 'spatial';
+    eH.app['playSound'](a, -600, 0);
     a.emitEnded();
     const stereos = eH.nodes.filter((n) => n.kind === 'stereo');
     /* Switch to mono: centered explicit channelCount = 1 */
-    eH.defaults.audioMono = true;
-    eH.app.playSound(a, 900, 0);
+    eH.defaults['audioMono'] = true;
+    eH.app['playSound'](a, 900, 0);
     const monoGain = gains[0];
     const eNoHrtf = createAudioEnv({ profile: 'immersive', withHrtf: false });
     const a2 = new eNoHrtf.MockAudio();
     a2.src = 'data:audio/wav;base64,AA==';
-    eNoHrtf.app.playSound(a2, 600, 0);
+    eNoHrtf.app['playSound'](a2, 600, 0);
     check('HRTF / fallback / single source / mono: single MediaElementSource, HRTF active in immersive, StereoPanner fallback when unsupported, Mono centers channel',
         eH.mediaSources.length === 1 &&
         hrtfs.length === 1 && hrtfs[0].panningModel === 'HRTF' &&
@@ -387,20 +387,20 @@ function createAudioEnv(opts?: {
     const eSusp = createAudioEnv({ profile: 'spatial', ctxState: 'suspended' });
     const aCors = new eSusp.MockAudio();
     aCors.src = 'https://cdn.third-party.example/boom.mp3';
-    eSusp.app.playSound(aCors, 500, 0);
+    eSusp.app['playSound'](aCors, 500, 0);
     /* Stale setMessageSound race */
-    eSusp.defaults.messageSound = 'https://www.legendmod.ml/old.mp3';
+    eSusp.defaults['messageSound'] = 'https://www.legendmod.ml/old.mp3';
     const fakeStore: Array<(v: string | null) => void> = [];
-    eSusp.ctx.LMSkinStorage = { getAudio(_u: string, cb: (v: string | null) => void) { fakeStore.push(cb); } };
-    eSusp.app.setMessageSound();
+    eSusp.ctx['LMSkinStorage'] = { getAudio(_u: string, cb: (v: string | null) => void) { fakeStore.push(cb); } };
+    eSusp.app['setMessageSound']();
     const firstMsg = (eSusp.app as unknown as { messageSound: MockAudioEl }).messageSound;
-    eSusp.defaults.messageSound = 'https://www.legendmod.ml/new.mp3';
-    eSusp.app.setMessageSound();
+    eSusp.defaults['messageSound'] = 'https://www.legendmod.ml/new.mp3';
+    eSusp.app['setMessageSound']();
     fakeStore[0]('data:audio/mpeg;base64,OLD');
     fakeStore[1]('data:audio/mpeg;base64,NEW');
     /* _lmReplayQuiet suppresses */
-    eSusp.ctx._lmReplayQuiet = true;
-    const quietPlayed = eSusp.app._lmPlayAudioCue('split', 0, 0);
+    eSusp.ctx['_lmReplayQuiet'] = true;
+    const quietPlayed = eSusp.app['_lmPlayAudioCue']('split', 0, 0);
     check('lifecycle hardening: suspended/non-CORS still plays element directly without trapping, stale URL fetch ignored, _lmReplayQuiet blocks playback',
         eSusp.mediaSources.length === 0 && aCors.playCalls === 1 && aCors.volume < 1 &&
         firstMsg.src === '' && ((eSusp.app as unknown as { messageSound: MockAudioEl }).messageSound).src === 'data:audio/mpeg;base64,NEW' &&
@@ -412,16 +412,16 @@ function createAudioEnv(opts?: {
     const e = createAudioEnv({ profile: 'spatial' });
     let lowRan = 0;
     for (let i = 0; i < 4; i++) {
-        if (e.app._lmPlayAudioCue('split', 100 * i, 0, { priority: 40, family: 'f' + i })) lowRan++;
+        if (e.app['_lmPlayAudioCue']('split', 100 * i, 0, { priority: 40, family: 'f' + i })) lowRan++;
     }
     for (let i = 4; i < 12; i++) {
-        e.app._lmPlayAudioCue('kill', 100 * i, 0, { priority: 85, family: 'k' + i });
+        e.app['_lmPlayAudioCue']('kill', 100 * i, 0, { priority: 85, family: 'k' + i });
     }
-    const statsMid = e.app._lmAudioStats();
+    const statsMid = e.app['_lmAudioStats']();
     const stBeforeReset = statsMid.active;
     const ep0 = statsMid.epoch;
-    e.app._lmResetAudioSession('disconnect');
-    const statsAfter = e.app._lmAudioStats();
+    e.app['_lmResetAudioSession']('disconnect');
+    const statsAfter = e.app['_lmAudioStats']();
     const disconnectedCount = e.nodes.filter((n) => n.kind === 'osc' && n.disconnected).length;
     check('polyphony & cleanup: active voices never exceed max 8, higher priority steals/limits bursts, session reset cleans all nodes and bumps epoch',
         lowRan === 4 && stBeforeReset <= 8 && statsMid.stolen + statsMid.dropped >= 4 &&
@@ -431,16 +431,16 @@ function createAudioEnv(opts?: {
 /* 7. Sound packs preserve custom URLs */
 {
     const e = createAudioEnv({ profile: 'spatial', pack: 'retro' });
-    e.defaults.virusSoundurl = 'https://my.custom.example/pop.mp3';
+    e.defaults['virusSoundurl'] = 'https://my.custom.example/pop.mp3';
     const customEl = new e.MockAudio();
     customEl.src = 'https://my.custom.example/pop.mp3';
     (e.app as unknown as { virusSoundurl: unknown }).virusSoundurl = customEl;
-    e.app.playSound(customEl, 200, 100);
-    e.app._lmEnsureAudioCtx(true);
-    const previewOk = e.app._lmPlayAudioCue('test', undefined, undefined, { channel: 'notifications', priority: 95 });
+    e.app['playSound'](customEl, 200, 100);
+    e.app['_lmEnsureAudioCtx'](true);
+    const previewOk = e.app['_lmPlayAudioCue']('test', undefined, undefined, { channel: 'notifications', priority: 95 });
     const oscTypes = e.nodes.filter((n) => n.kind === 'osc').map((n) => n.type);
     check('sound packs: switching to retro preserves custom virusSoundurl element playback while the test cue synthesizes retro square',
-        e.defaults.virusSoundurl === 'https://my.custom.example/pop.mp3' &&
+        e.defaults['virusSoundurl'] === 'https://my.custom.example/pop.mp3' &&
         customEl.playCalls === 1 && previewOk === true && oscTypes.indexOf('square') >= 0);
 }
 
@@ -448,13 +448,13 @@ function createAudioEnv(opts?: {
 {
     const e = createAudioEnv({ profile: 'spatial' });
     let swapCb: ((d: { unit?: number; previous?: number }) => void) | null = null;
-    e.ctx.LMEvents = { on(ev: string, fn: (d: { unit?: number; previous?: number }) => void) { if (ev === 'multiboxSwap') swapCb = fn; } };
-    e.ctx.lmMyPosition = () => ({ x: 400, y: 100 });
-    e.app._lmBindSwapAudio();
+    e.ctx['LMEvents'] = { on(ev: string, fn: (d: { unit?: number; previous?: number }) => void) { if (ev === 'multiboxSwap') swapCb = fn; } };
+    e.ctx['lmMyPosition'] = () => ({ x: 400, y: 100 });
+    e.app['_lmBindSwapAudio']();
     const oscBefore = e.nodes.filter((n) => n.kind === 'osc').length;
     if (swapCb) (swapCb as (d: { unit?: number; previous?: number }) => void)({ unit: 1, previous: 0 });
     const oscOff = e.nodes.filter((n) => n.kind === 'osc').length;
-    e.defaults.playerSwapSound = true;
+    e.defaults['playerSwapSound'] = true;
     if (swapCb) (swapCb as (d: { unit?: number; previous?: number }) => void)({ unit: 2, previous: 1 });
     const oscOn = e.nodes.filter((n) => n.kind === 'osc').length;
     /* Pooled element round-robin stays bounded at 3 cloned elements for 10 rapid hits */
@@ -462,25 +462,25 @@ function createAudioEnv(opts?: {
     poolBase.src = 'data:audio/wav;base64,POOL==';
     (e.app as unknown as { virusSoundurl: unknown }).virusSoundurl = poolBase;
     const seen = new Set<unknown>();
-    for (let i = 0; i < 10; i++) seen.add(e.app._lmAcquirePooledAudio(poolBase));
+    for (let i = 0; i < 10; i++) seen.add(e.app['_lmAcquirePooledAudio'](poolBase));
     poolBase.play();
-    for (let i = 0; i < 10; i++) seen.add(e.app._lmAcquirePooledAudio(poolBase));
+    for (let i = 0; i < 10; i++) seen.add(e.app['_lmAcquirePooledAudio'](poolBase));
     /* Dense 500-cue stress test: active voice cap never exceeds max 8 */
-    for (let i = 0; i < 500; i++) e.app._lmPlayAudioCue('virusFeed', i * 10, 0, { family: 'vf' + (i % 5), priority: 45 });
-    const st = e.app._lmAudioStats();
+    for (let i = 0; i < 500; i++) e.app['_lmPlayAudioCue']('virusFeed', i * 10, 0, { family: 'vf' + (i % 5), priority: 45 });
+    const st = e.app['_lmAudioStats']();
     /* Round-robin pooled element reuse cleanly replaces previous ended listener rather than leaking handlers */
     const rrEl = new e.MockAudio();
     rrEl.src = 'data:audio/wav;base64,POOL2==';
     (e.app as unknown as { virusSoundurl: unknown }).virusSoundurl = rrEl;
-    for (let i = 0; i < 6; i++) e.app.playSound(rrEl, 100, 50, { family: 'virusPop', priority: 85 });
-    const listenerCapped = (rrEl._listeners.ended || []).length <= 1;
+    for (let i = 0; i < 6; i++) e.app['playSound'](rrEl, 100, 50, { family: 'virusPop', priority: 85 });
+    const listenerCapped = (rrEl._listeners['ended'] || []).length <= 1;
     /* Classic mode honors cross-tab dedupKey (e.g., Full Map / Multibox observing same virus pop) */
     const cEnv = createAudioEnv({ profile: 'classic' });
     const cEl = new cEnv.MockAudio();
     cEl.src = 'data:audio/wav;base64,CVIR==';
     (cEnv.app as unknown as { virusSoundurl: unknown }).virusSoundurl = cEl;
-    cEnv.app.playSound(cEl, 100, 50, { dedupKey: 'vir:777', cooldownMs: 300 });
-    cEnv.app.playSound(cEl, 100, 50, { dedupKey: 'vir:777', cooldownMs: 300 });
+    cEnv.app['playSound'](cEl, 100, 50, { dedupKey: 'vir:777', cooldownMs: 300 });
+    cEnv.app['playSound'](cEl, 100, 50, { dedupKey: 'vir:777', cooldownMs: 300 });
     check('swap cue, bounded element pool, listener cleanup, classic dedup & dense stress: pool <= 3, listeners <= 1, dedup skips duplicate hit, active <= 8',
         oscOff === oscBefore && oscOn === oscBefore + 1 && seen.size <= 3 && listenerCapped && cEl.playCalls === 1 && st.active <= 8);
 }
@@ -514,12 +514,12 @@ function createAudioEnv(opts?: {
 {
     /* A12: Retro pack with default virusSoundurl + dedupKey must synthesize retro cue on 1st hit and suppress both retro & HTML fallback on 2nd */
     const pEnv = createAudioEnv({ profile: 'spatial', pack: 'retro' });
-    pEnv.defaults.virusSoundurl = (pEnv.ctx.LM_SETTINGS_DEFAULTS as { virusSoundurl?: string }).virusSoundurl || 'https://www.legendmod.ml/virus.mp3';
+    pEnv.defaults['virusSoundurl'] = (pEnv.ctx['LM_SETTINGS_DEFAULTS'] as { virusSoundurl?: string }).virusSoundurl || 'https://www.legendmod.ml/virus.mp3';
     const virEl = new pEnv.MockAudio();
     virEl.src = 'data:audio/wav;base64,DEFVIR';
     (pEnv.app as unknown as { virusSoundurl: unknown }).virusSoundurl = virEl;
-    pEnv.app.playSound(virEl, 100, 100, { dedupKey: 'vir:900', cooldownMs: 300 });
-    pEnv.app.playSound(virEl, 100, 100, { dedupKey: 'vir:900', cooldownMs: 300 });
+    pEnv.app['playSound'](virEl, 100, 100, { dedupKey: 'vir:900', cooldownMs: 300 });
+    pEnv.app['playSound'](virEl, 100, 100, { dedupKey: 'vir:900', cooldownMs: 300 });
     const retroOscCount = pEnv.nodes.filter((n) => n.kind === 'osc').length;
     const htmlNotFallback = virEl.playCalls === 0;
 
@@ -537,39 +537,39 @@ function createAudioEnv(opts?: {
         if (callIdx === 1) return { catch(fn: (e: unknown) => void) { rejList.push(fn); return this; } } as unknown as Promise<void>;
         return Promise.resolve();
     };
-    dEnv.app.playSound(elA, 100, 50, { bypassClassicRestart: true, channel: 'notifications', family: 'notif1' });
+    dEnv.app['playSound'](elA, 100, 50, { bypassClassicRestart: true, channel: 'notifications', family: 'notif1' });
     const elB = new dEnv.MockAudio();
     elB.src = 'data:audio/wav;base64,B2';
-    dEnv.app.playSound(elA, 200, 50, { bypassClassicRestart: true, channel: 'notifications', family: 'notif2' });
+    dEnv.app['playSound'](elA, 200, 50, { bypassClassicRestart: true, channel: 'notifications', family: 'notif2' });
     if (rejList[0]) rejList[0](new Error('abort A'));
-    const bStillActive = dEnv.app._lmAudioStats().active === 1;
+    const bStillActive = dEnv.app['_lmAudioStats']().active === 1;
 
     /* A14 + A02: rejected acquisition stops previous playback; 10s asset stays tracked */
     const eLong = createAudioEnv({ profile: 'spatial' });
     const longEl = new eLong.MockAudio();
     longEl.src = 'https://www.legendmod.ml/long.mp3';
     longEl.duration = 10;
-    eLong.app.playSound(longEl, 0, 0, { priority: 95 });
-    const trackedLong = eLong.app._lmAudioStats().active === 1 && !longEl.paused;
+    eLong.app['playSound'](longEl, 0, 0, { priority: 95 });
+    const trackedLong = eLong.app['_lmAudioStats']().active === 1 && !longEl.paused;
     /* Trigger burst limit so next play on longEl rejects; previous playback must be stopped (paused = true) */
-    for (let b = 0; b < 7; b++) eLong.app._lmPlayAudioCue('split', b * 10, 0, { priority: 20, family: 'b' + b });
-    eLong.app.playSound(longEl, 0, 0, { priority: 10 });
+    for (let b = 0; b < 7; b++) eLong.app['_lmPlayAudioCue']('split', b * 10, 0, { priority: 20, family: 'b' + b });
+    eLong.app['playSound'](longEl, 0, 0, { priority: 10 });
     const pausedAfterRejectedReuse = longEl.paused === true;
 
     /* A08: Missing secondary multibox unit falls back to camera, NOT P1 viewXTrue */
     const uEnv = createAudioEnv({ profile: 'spatial', listener: 'unit' });
-    (uEnv.ctx.legendmod as { play: boolean; playerCells: unknown[]; viewXTrue: number; viewYTrue: number }) = {
+    (uEnv.ctx['legendmod'] as { play: boolean; playerCells: unknown[]; viewXTrue: number; viewYTrue: number }) = {
         play: true, playerCells: [{}], viewXTrue: 9999, viewYTrue: 9999
     };
-    uEnv.ctx.multiboxPlayerEnabled = 2;
-    uEnv.ctx.spects = [{ number: 2, player: true, playerCellIDs: [] }];
-    const secDeadFallback = uEnv.app._lmGetAudioListener('spatial');
+    uEnv.ctx['multiboxPlayerEnabled'] = 2;
+    uEnv.ctx['spects'] = [{ number: 2, player: true, playerCellIDs: [] }];
+    const secDeadFallback = uEnv.app['_lmGetAudioListener']('spatial');
 
     /* A06 + A05 + A07: cueAt bounded <= 128; Classic menu not dropped under 20 calls; HRTF signed front/back */
-    for (let k = 0; k < 200; k++) uEnv.app._lmCheckCueDedup('key-' + k, 300);
-    const boundedCue = Object.keys(uEnv.app._lmAudioState().cueAt).length <= 128;
+    for (let k = 0; k < 200; k++) uEnv.app['_lmCheckCueDedup']('key-' + k, 300);
+    const boundedCue = Object.keys(uEnv.app['_lmAudioState']().cueAt).length <= 128;
     const cMenu = createAudioEnv({ profile: 'classic' });
-    for (let m = 0; m < 15; m++) cMenu.app.playMenuSound();
+    for (let m = 0; m < 15; m++) cMenu.app['playMenuSound']();
     const classicMenuAll = cMenu.nodes.filter((n) => n.kind === 'osc').length === 15;
     const hEnv = createAudioEnv({ profile: 'immersive', withHrtf: true });
     const pNode = { positionX: { vals: [] as number[], setValueAtTime(v: number) { this.vals.push(v); } }, positionY: { setValueAtTime() { } }, positionZ: { vals: [] as number[], setValueAtTime(v: number) { this.vals.push(v); } } };
@@ -590,23 +590,23 @@ function createAudioEnv(opts?: {
  * limits); without a running audio context the original sound still plays. */
 {
     const bEnv = createAudioEnv({ profile: 'classic', pack: 'retro' });
-    bEnv.ctx.Date = { now: () => 50000 }; /* one instant: the burst window does not depend on the machine */
-    bEnv.defaults.virusSoundurl = (bEnv.ctx.LM_SETTINGS_DEFAULTS as { virusSoundurl: string }).virusSoundurl;
+    bEnv.ctx['Date'] = { now: () => 50000 }; /* one instant: the burst window does not depend on the machine */
+    bEnv.defaults['virusSoundurl'] = (bEnv.ctx['LM_SETTINGS_DEFAULTS'] as { virusSoundurl: string }).virusSoundurl;
     const bVir = new bEnv.MockAudio();
     bVir.src = 'data:audio/wav;base64,BURST';
     (bEnv.app as unknown as { virusSoundurl: unknown }).virusSoundurl = bVir;
-    for (let b = 0; b < 6; b++) bEnv.app._lmPlayAudioCue('split', b * 10, 0, { priority: 20, family: 'bu' + b });
-    const droppedBefore = bEnv.app._lmAudioStats().dropped;
-    bEnv.app.playSound(bVir, 100, 100, { family: 'virusPop', priority: 85, cooldownMs: 300, dedupKey: 'vir:77' });
-    const burstNoFallback = bVir.playCalls === 0 && bEnv.app._lmAudioStats().dropped === droppedBefore + 1;
+    for (let b = 0; b < 6; b++) bEnv.app['_lmPlayAudioCue']('split', b * 10, 0, { priority: 20, family: 'bu' + b });
+    const droppedBefore = bEnv.app['_lmAudioStats']().dropped;
+    bEnv.app['playSound'](bVir, 100, 100, { family: 'virusPop', priority: 85, cooldownMs: 300, dedupKey: 'vir:77' });
+    const burstNoFallback = bVir.playCalls === 0 && bEnv.app['_lmAudioStats']().dropped === droppedBefore + 1;
 
     const nEnv = createAudioEnv({ profile: 'classic', pack: 'retro' });
-    nEnv.ctx.AudioContext = undefined; /* no Web Audio: the pack cannot play it */
-    nEnv.defaults.virusSoundurl = (nEnv.ctx.LM_SETTINGS_DEFAULTS as { virusSoundurl: string }).virusSoundurl;
+    nEnv.ctx['AudioContext'] = undefined; /* no Web Audio: the pack cannot play it */
+    nEnv.defaults['virusSoundurl'] = (nEnv.ctx['LM_SETTINGS_DEFAULTS'] as { virusSoundurl: string }).virusSoundurl;
     const nVir = new nEnv.MockAudio();
     nVir.src = 'data:audio/wav;base64,NOCTX';
     (nEnv.app as unknown as { virusSoundurl: unknown }).virusSoundurl = nVir;
-    nEnv.app.playSound(nVir, 100, 100, { family: 'virusPop', priority: 85, cooldownMs: 300, dedupKey: 'vir:78' });
+    nEnv.app['playSound'](nVir, 100, 100, { family: 'virusPop', priority: 85, cooldownMs: 300, dedupKey: 'vir:78' });
     const unavailableFallsBack = nVir.playCalls === 1;
     check('audio audit A12: a pack cue dropped by the voice limits plays no original sound instead; without Web Audio the original still plays',
         burstNoFallback && unavailableFallsBack, 'burst playCalls=' + bVir.playCalls + ' noCtx playCalls=' + nVir.playCalls);
@@ -616,39 +616,39 @@ function createAudioEnv(opts?: {
 {
     /* A15: re-inserting previously evicted keys never leaves orphans outside the 128-entry Map */
     const mEnv = createAudioEnv({ profile: 'spatial' });
-    for (let i = 0; i < 128; i++) mEnv.app._lmCheckCueDedup('c-' + i, 5000);
-    mEnv.app._lmCheckCueDedup('c-0', 5000);
-    for (let j = 128; j < 260; j++) mEnv.app._lmCheckCueDedup('c-' + j, 5000);
-    const stM = mEnv.app._lmAudioState();
+    for (let i = 0; i < 128; i++) mEnv.app['_lmCheckCueDedup']('c-' + i, 5000);
+    mEnv.app['_lmCheckCueDedup']('c-0', 5000);
+    for (let j = 128; j < 260; j++) mEnv.app['_lmCheckCueDedup']('c-' + j, 5000);
+    const stM = mEnv.app['_lmAudioState']();
     const a15Bounded = stM.cueMap && stM.cueMap.size <= 128 && Object.keys(stM.cueAt).length === stM.cueMap.size;
 
     /* A16: Classic + Mono playback is registered in classicMedia and stopped/cleared on _lmResetAudioSession */
     const monoEnv = createAudioEnv({ profile: 'classic', mono: true });
     const monoEl = new monoEnv.MockAudio();
     monoEl.src = 'https://www.legendmod.ml/mono.mp3';
-    monoEnv.app.playSound(monoEl, 120, 40);
-    const monoPlayingAndTracked = !monoEl.paused && monoEnv.app._lmAudioState().classicMedia.length === 1;
-    monoEnv.app._lmResetAudioSession('left');
-    const monoResetClean = monoEl.paused && monoEl.currentTime === 0 && monoEnv.app._lmAudioState().classicMedia.length === 0;
+    monoEnv.app['playSound'](monoEl, 120, 40);
+    const monoPlayingAndTracked = !monoEl.paused && monoEnv.app['_lmAudioState']().classicMedia.length === 1;
+    monoEnv.app['_lmResetAudioSession']('left');
+    const monoResetClean = monoEl.paused && monoEl.currentTime === 0 && monoEnv.app['_lmAudioState']().classicMedia.length === 0;
 
     /* A17: Switching Classic -> Spatial stops prior Classic playback when Spatial acquisition is rejected */
     const trEnv = createAudioEnv({ profile: 'classic', mono: false });
     const trEl = new trEnv.MockAudio();
     trEl.src = 'https://www.legendmod.ml/trans.mp3';
-    trEnv.app.playSound(trEl, 0, 0);
-    const wasPlayingClassic = !trEl.paused && trEnv.app._lmAudioState().classicMedia.length === 1;
-    trEnv.defaults.audioProfile = 'spatial';
-    for (let b = 0; b < 7; b++) trEnv.app._lmPlayAudioCue('split', b * 10, 0, { priority: 20, family: 'tr' + b });
-    trEnv.app.playSound(trEl, 0, 0, { priority: 10 });
-    const a17Clean = wasPlayingClassic && trEl.paused === true && trEnv.app._lmAudioState().classicMedia.length === 0;
+    trEnv.app['playSound'](trEl, 0, 0);
+    const wasPlayingClassic = !trEl.paused && trEnv.app['_lmAudioState']().classicMedia.length === 1;
+    trEnv.defaults['audioProfile'] = 'spatial';
+    for (let b = 0; b < 7; b++) trEnv.app['_lmPlayAudioCue']('split', b * 10, 0, { priority: 20, family: 'tr' + b });
+    trEnv.app['playSound'](trEl, 0, 0, { priority: 10 });
+    const a17Clean = wasPlayingClassic && trEl.paused === true && trEnv.app['_lmAudioState']().classicMedia.length === 0;
 
     /* A18: Full Map mirror sharing lmRawCellId dedups even when moved across 120u boundary, while distinct nearby virus ID stays audible */
     const fmEnv = createAudioEnv({ profile: 'spatial' });
-    fmEnv.app.playVirusFeedSound(500, 500, 4242);
+    fmEnv.app['playVirusFeedSound'](500, 500, 4242);
     const osc1 = fmEnv.nodes.filter((n) => n.kind === 'osc').length;
-    fmEnv.app.playVirusFeedSound(590, 590, 4242 + 4294967296); /* same raw cell ID on Full Map unit */
+    fmEnv.app['playVirusFeedSound'](590, 590, 4242 + 4294967296); /* same raw cell ID on Full Map unit */
     const oscAfterMirror = fmEnv.nodes.filter((n) => n.kind === 'osc').length;
-    fmEnv.app.playVirusFeedSound(505, 505, 9999); /* different virus adjacent in same spatial region */
+    fmEnv.app['playVirusFeedSound'](505, 505, 9999); /* different virus adjacent in same spatial region */
     const oscAfterDistinct = fmEnv.nodes.filter((n) => n.kind === 'osc').length;
     const a18Identity = osc1 === 1 && oscAfterMirror === 1 && oscAfterDistinct === 2;
 
@@ -679,19 +679,19 @@ function createAudioEnv(opts?: {
             Object.defineProperties(target, Object.getOwnPropertyDescriptors(src));
         }
     };
-    pmCtx.window = pmCtx;
+    pmCtx['window'] = pmCtx;
     vm.createContext(pmCtx);
     vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress', 'engine', 'core', 'world', 'player-metrics.js'), 'utf8'), pmCtx);
     /* the mass thresholds and the unit positions are other owners: stubbed after the merge */
-    LMo.recalculatePlayerMass = function () { };
-    LMo.updateMultiboxUnitPositions = function () { };
-    const pieces = (n: number) => { const a = []; for (let i = 0; i < n; i++) a.push({ x: i * 10, y: 0, size: 40, targetSize: 40 }); LMo.playerCells = a; };
-    const frame = () => (LMo.calculatePlayerMassAndPosition as () => void).call(LMo);
+    LMo['recalculatePlayerMass'] = function () { };
+    LMo['updateMultiboxUnitPositions'] = function () { };
+    const pieces = (n: number) => { const a = []; for (let i = 0; i < n; i++) a.push({ x: i * 10, y: 0, size: 40, targetSize: 40 }); LMo['playerCells'] = a; };
+    const frame = () => (LMo['calculatePlayerMassAndPosition'] as () => void).call(LMo);
     pieces(2); frame();                          /* spawned with 2 pieces */
     now = 11000; frame();
-    pmCtx.multiboxPlayerEnabled = 3;             /* a unit takes the focus */
+    pmCtx['multiboxPlayerEnabled'] = 3;             /* a unit takes the focus */
     now = 12000; pieces(6); frame();             /* the main player's virus pop meanwhile */
-    pmCtx.multiboxPlayerEnabled = 0;             /* back on the main player */
+    pmCtx['multiboxPlayerEnabled'] = 0;             /* back on the main player */
     now = 13000; frame(); now = 13100; frame();
     const noFalseSplit = cues.length === 0;
     now = 14000; pieces(7); frame();             /* a real split now */
@@ -721,10 +721,10 @@ function createAudioEnv(opts?: {
         lmUtil: { pad2: (n: number) => (n < 10 ? '0' : '') + n },
         setTimeout: () => 0, clearTimeout() { }, setInterval: () => 0, clearInterval() { }
     };
-    nCtx.window = nCtx;
+    nCtx['window'] = nCtx;
     vm.createContext(nCtx);
     vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress', 'modules', 'notifications.js'), 'utf8'), nCtx, { filename: 'notifications.js' });
-    const NA = nCtx.LMNotifications as {
+    const NA = nCtx['LMNotifications'] as {
         duckPlayback(a: unknown, ch: string, p?: unknown): void; videoVolume(b: number): number;
         _core: { parseStore(raw: unknown): { items: Array<{ id: number }>; nextId: number } };
     };
@@ -798,7 +798,7 @@ let duckA06Run: Promise<void> = Promise.resolve();
             lmUtil: { pad2: (n: number) => (n < 10 ? '0' : '') + n },
             setTimeout: () => 0, clearTimeout() { }, setInterval: () => 0, clearInterval() { }
         };
-        dCtx.window = dCtx;
+        dCtx['window'] = dCtx;
         vm.createContext(dCtx);
         vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress', 'modules', 'notifications.js'), 'utf8'), dCtx, { filename: 'notifications.js' });
         return dCtx;
@@ -814,7 +814,7 @@ let duckA06Run: Promise<void> = Promise.resolve();
         // 1. Muted newer playback invalidates old eligible promise (even if unmuted before old resolves)
         {
             const dCtx = mkDuckCtx();
-            const NA2 = dCtx.LMNotifications as { duckPlayback(a: unknown, ch: string, p?: unknown): void; videoVolume(b: number): number };
+            const NA2 = dCtx['LMNotifications'] as { duckPlayback(a: unknown, ch: string, p?: unknown): void; videoVolume(b: number): number };
             let resolveOld: () => void = () => { };
             const oldPlay = new Promise<void>((r) => { resolveOld = r; });
             const a = mkAud();
@@ -829,14 +829,14 @@ let duckA06Run: Promise<void> = Promise.resolve();
         // 2. Audio ducking disabled for newer play, re-enabled before old settles
         {
             const dCtx = mkDuckCtx();
-            const NA2 = dCtx.LMNotifications as { duckPlayback(a: unknown, ch: string, p?: unknown): void; videoVolume(b: number): number };
+            const NA2 = dCtx['LMNotifications'] as { duckPlayback(a: unknown, ch: string, p?: unknown): void; videoVolume(b: number): number };
             let resolveOld: () => void = () => { };
             const oldPlay = new Promise<void>((r) => { resolveOld = r; });
             const a = mkAud();
             NA2.duckPlayback(a, 'chat', oldPlay);
-            (dCtx.defaultmapsettings as { audioDucking: boolean }).audioDucking = false;
+            (dCtx['defaultmapsettings'] as { audioDucking: boolean }).audioDucking = false;
             NA2.duckPlayback(a, 'chat', Promise.resolve());
-            (dCtx.defaultmapsettings as { audioDucking: boolean }).audioDucking = true;
+            (dCtx['defaultmapsettings'] as { audioDucking: boolean }).audioDucking = true;
             resolveOld();
             await Promise.resolve();
             check('#179 A06-M02: superseded eligible promise cannot duck after audioDucking-off newer play', NA2.videoVolume(1) === 1, String(NA2.videoVolume(1)));
@@ -844,7 +844,7 @@ let duckA06Run: Promise<void> = Promise.resolve();
         // 3. Same element reused on non-duck channel ('effects') invalidates pending chat duck
         {
             const dCtx = mkDuckCtx();
-            const NA2 = dCtx.LMNotifications as { duckPlayback(a: unknown, ch: string, p?: unknown): void; videoVolume(b: number): number };
+            const NA2 = dCtx['LMNotifications'] as { duckPlayback(a: unknown, ch: string, p?: unknown): void; videoVolume(b: number): number };
             let resolveOld: () => void = () => { };
             const oldPlay = new Promise<void>((r) => { resolveOld = r; });
             const a = mkAud();
@@ -857,7 +857,7 @@ let duckA06Run: Promise<void> = Promise.resolve();
         // 4. Active duck is released on newer muted play, while an independent second duck keeps video ducked
         {
             const dCtx = mkDuckCtx();
-            const NA2 = dCtx.LMNotifications as { duckPlayback(a: unknown, ch: string, p?: unknown): void; videoVolume(b: number): number };
+            const NA2 = dCtx['LMNotifications'] as { duckPlayback(a: unknown, ch: string, p?: unknown): void; videoVolume(b: number): number };
             const a1 = mkAud(), a2 = mkAud();
             NA2.duckPlayback(a1, 'chat');
             const v1 = NA2.videoVolume(1);
@@ -901,10 +901,10 @@ let duckA06Run: Promise<void> = Promise.resolve();
         },
         setTimeout: () => 1, clearTimeout() { }, setInterval: () => 1, clearInterval() { }
     };
-    nc.window = nc;
+    nc['window'] = nc;
     vm.createContext(nc);
     vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress/modules/notifications.js'), 'utf8'), nc);
-    const nt = nc.LMNotifications as {
+    const nt = nc['LMNotifications'] as {
         record(t: string, m: string): void; items(): Array<{ id: number; text: string }>; unread(): number;
         isMuted(c: string): boolean; setMuted(c: string, on: boolean): void; reloadPrefs(): void; _core: { saveNow(): void };
     };
@@ -913,14 +913,14 @@ let duckA06Run: Promise<void> = Promise.resolve();
     check('#146 RA-16-06: exhaustion compacts safely, preserves messages and read boundary',
         rows.length === 4 && new Set(rows.map(r => r.id)).size === 4 && rows.every(r => Number.isSafeInteger(r.id)) && nt.unread() === 3);
     blocked = true;
-    const before = data.lmNotificationPrefs;
+    const before = data['lmNotificationPrefs'];
     let refused = false;
     try { nt.reloadPrefs(); } catch (e) { refused = true; }
     nt._core.saveNow();
     check('#146 INT-RUNTIME-06: refused reload retains live mutes and does not overwrite persisted prefs',
-        refused && nt.isMuted('chat') && data.lmNotificationPrefs === before);
+        refused && nt.isMuted('chat') && data['lmNotificationPrefs'] === before);
     nt.setMuted('replay', true);
-    data.lmNotificationPrefs = JSON.stringify({ readId: 1, muted: { party: true } });
+    data['lmNotificationPrefs'] = JSON.stringify({ readId: 1, muted: { party: true } });
     blocked = false;
     nt._core.saveNow();
     check('#146 INT-RUNTIME-06: recovery preserves peer mute and explicit local edit, without resurrecting stale mute',
@@ -939,10 +939,10 @@ let duckA06Run: Promise<void> = Promise.resolve();
             },
             setTimeout: () => 1, clearTimeout() { }, setInterval: () => 1, clearInterval() { }
         };
-        c.window = c;
+        c['window'] = c;
         vm.createContext(c);
         vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress/modules/notifications.js'), 'utf8'), c);
-        return c.LMNotifications as {
+        return c['LMNotifications'] as {
             record(t: string, m: string): void; items(): Array<{ id: number; text: string }>; clear(): void;
             unread(): number; markAllRead(): void;
             _core: { saveNow(): void };
@@ -954,8 +954,8 @@ let duckA06Run: Promise<void> = Promise.resolve();
     const reload1 = mkTab().items();
     const twoKept = reload1.length === 2 && reload1[0]!.text === 'alpha' && reload1[1]!.text === 'beta' &&
         new Set(reload1.map((x) => x.id)).size === 2;
-    delete sharedStore.lmNotifications; delete sharedStore.lmNotificationPrefs;
-    sharedStore.lmNotifications = JSON.stringify({ nextId: 2, items: [{ id: 1, t: 5, ty: 'info', c: 'other', m: 'old' }] });
+    delete sharedStore['lmNotifications']; delete sharedStore['lmNotificationPrefs'];
+    sharedStore['lmNotifications'] = JSON.stringify({ nextId: 2, items: [{ id: 1, t: 5, ty: 'info', c: 'other', m: 'old' }] });
     const tabA2 = mkTab(), tabB2 = mkTab();
     tabA2.clear();
     tabB2.record('info', 'new'); tabB2._core.saveNow();
@@ -965,8 +965,8 @@ let duckA06Run: Promise<void> = Promise.resolve();
         JSON.stringify({ reload1, reload2 }));
 
     /* #146 NEW-01: Mark All Read must remain 0 unread even when B56b saveNow() reassigns buffered IDs */
-    delete sharedStore.lmNotifications; delete sharedStore.lmNotificationPrefs;
-    sharedStore.lmNotifications = JSON.stringify({ nextId: 2, items: [{ id: 1, t: 5, ty: 'info', c: 'other', m: 'one' }] });
+    delete sharedStore['lmNotifications']; delete sharedStore['lmNotificationPrefs'];
+    sharedStore['lmNotifications'] = JSON.stringify({ nextId: 2, items: [{ id: 1, t: 5, ty: 'info', c: 'other', m: 'one' }] });
     const singleTab = mkTab();
     singleTab.record('info', 'two');
     const singleUnreadBefore = singleTab.unread();
@@ -977,8 +977,8 @@ let duckA06Run: Promise<void> = Promise.resolve();
         singleUnreadBefore === 2 && singleUnreadAfter === 0 && singleUnreadReload === 0,
         JSON.stringify({ singleUnreadBefore, singleUnreadAfter, singleUnreadReload }));
 
-    delete sharedStore.lmNotifications; delete sharedStore.lmNotificationPrefs;
-    sharedStore.lmNotifications = JSON.stringify({ nextId: 2, items: [{ id: 1, t: 5, ty: 'info', c: 'other', m: 'one' }] });
+    delete sharedStore['lmNotifications']; delete sharedStore['lmNotificationPrefs'];
+    sharedStore['lmNotifications'] = JSON.stringify({ nextId: 2, items: [{ id: 1, t: 5, ty: 'info', c: 'other', m: 'one' }] });
     const mtA = mkTab(), mtB = mkTab();
     mtB.record('info', 'two-local');
     mtA.record('info', 'concurrent-from-a');
@@ -1018,10 +1018,10 @@ let duckA06Run: Promise<void> = Promise.resolve();
                 },
                 setTimeout: () => 1, clearTimeout() { }, setInterval: () => 1, clearInterval() { }
             };
-            c.window = c;
+            c['window'] = c;
             vm.createContext(c);
             vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress/modules/notifications.js'), 'utf8'), c);
-            return c.LMNotifications as {
+            return c['LMNotifications'] as {
                 record(t: string, m: string): void; items(): Array<{ id: number; text: string }>; unread(): number;
                 setMuted(ch: string, on: boolean): void; _core: { saveNow(): void };
             };
@@ -1040,7 +1040,7 @@ let duckA06Run: Promise<void> = Promise.resolve();
         afterRetry._core.saveNow();
         const q02SkippedUnchanged = historyWrites === writesBeforeMute;
 
-        delete qStore.lmNotifications; delete qStore.lmNotificationPrefs;
+        delete qStore['lmNotifications']; delete qStore['lmNotificationPrefs'];
         const qb = mkQTab();
         for (let i = 0; i < 6; i++) { qb.record('info', 'old' + i); qb._core.saveNow(); }
         failNextHistory = 'QuotaExceededError';
@@ -1052,7 +1052,7 @@ let duckA06Run: Promise<void> = Promise.resolve();
             JSON.stringify({ afterSecErr, afterRetryOk, q02SkippedUnchanged, afterQuota }));
 
         /* #179 A08-C3: multi-tab PREFS_KEY delta merge + blocked prefs read refusal */
-        delete qStore.lmNotifications; delete qStore.lmNotificationPrefs;
+        delete qStore['lmNotifications']; delete qStore['lmNotificationPrefs'];
         let throwNextPrefsRead = false;
         const mkPrefTab = () => {
             const c: Record<string, unknown> = {
@@ -1072,10 +1072,10 @@ let duckA06Run: Promise<void> = Promise.resolve();
                     setItem: (k: string, v: string) => { qStore[k] = String(v); }
                 }
             };
-            c.window = c;
+            c['window'] = c;
             vm.createContext(c);
             vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress/modules/notifications.js'), 'utf8'), c);
-            return c.LMNotifications as {
+            return c['LMNotifications'] as {
                 record(t: string, m: string): void; markAllRead(): void; unread(): number;
                 setMuted(ch: string, on: boolean): void; isMuted(ch: string): boolean; _core: { saveNow(): void };
             };
@@ -1117,10 +1117,10 @@ let duckA06Run: Promise<void> = Promise.resolve();
         }
         const jq = (): unknown => { const o = { css: () => o }; return o; };
         const ctx: Record<string, unknown> = { console: silent, Audio, $: jq, setTimeout: () => 1, clearTimeout() { }, document: { querySelector: () => null } };
-        ctx.window = ctx;
+        ctx['window'] = ctx;
         vm.createContext(ctx);
         vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress', 'modules', 'ui', 'effects.js'), 'utf8'), ctx);
-        const troll = (ctx.LM as { ui: { setTrolling(): void } }).ui.setTrolling;
+        const troll = (ctx['LM'] as { ui: { setTrolling(): void } }).ui.setTrolling;
         troll();
         troll();
         const playing = audios.filter((a) => !a.paused).length;
@@ -1141,11 +1141,11 @@ let duckA06Run: Promise<void> = Promise.resolve();
             console: silent, Math, Number, Object, performance: { now: () => t }, innerWidth: 500, innerHeight: 500, devicePixelRatio: 1,
             legendmod5: { hudEdgeThreats: true }
         };
-        ctx.window = ctx;
+        ctx['window'] = ctx;
         vm.createContext(ctx);
         vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress', 'modules', 'hudhelpers.js'), 'utf8'), ctx);
-        ctx.document = { createElement: () => ({ style: {}, width: 0, height: 0, getContext: () => edgeCtx }) };
-        const hh = ctx.LMHudHelpers as { frame(r: unknown, c: unknown, lm: unknown): void };
+        ctx['document'] = { createElement: () => ({ style: {}, width: 0, height: 0, getContext: () => edgeCtx }) };
+        const hh = ctx['LMHudHelpers'] as { frame(r: unknown, c: unknown, lm: unknown): void };
         const render = { canvas: { parentNode: { appendChild() { } } }, canvasWidth: 500, canvasHeight: 500, dpr: 1, camX: 0, camY: 0, scale: 1 };
         const own = { id: 1, x: 0, y: 0, size: 100, nick: 'mine', isPlayerCell: true };
         const enemy = (nick: string) => ({ id: 2, x: 1000, y: 0, size: 200, targetSize: 200, nick });
@@ -1222,26 +1222,26 @@ let duckA06Run: Promise<void> = Promise.resolve();
             legendmod5: { hudEdgeThreats: true },
             document: { readyState: 'complete', addEventListener() { }, getElementById: () => null, createElement: () => ({ style: {}, width: 0, height: 0, getContext: () => null }) }
         };
-        ctxNull.window = ctxNull;
+        ctxNull['window'] = ctxNull;
         vm.createContext(ctxNull);
         vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress', 'modules', 'hudhelpers.js'), 'utf8'), ctxNull);
         let nullCtxNoThrow = true;
-        try { (ctxNull.LMHudHelpers as { frame(r: unknown, c: unknown, lm: unknown): void }).frame({ canvas: { parentNode: parentB }, canvasWidth: 500, canvasHeight: 500, dpr: 1, camX: 0, camY: 0, scale: 1 }, null, conn); } catch (_e) { nullCtxNoThrow = false; }
+        try { (ctxNull['LMHudHelpers'] as { frame(r: unknown, c: unknown, lm: unknown): void }).frame({ canvas: { parentNode: parentB }, canvasWidth: 500, canvasHeight: 500, dpr: 1, camX: 0, camY: 0, scale: 1 }, null, conn); } catch (_e) { nullCtxNoThrow = false; }
         /* New hudhelpers context using fakeCv: initial attach -> detach -> reparent */
         const ctxRe: Record<string, unknown> = {
             console: silent, Math, Number, Object, performance: { now: () => t }, innerWidth: 500, innerHeight: 500, devicePixelRatio: 1,
             legendmod5: { hudEdgeThreats: true }, document: docRe
         };
-        ctxRe.window = ctxRe;
+        ctxRe['window'] = ctxRe;
         vm.createContext(ctxRe);
         vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress', 'modules', 'hudhelpers.js'), 'utf8'), ctxRe);
         const parentA = { children: [] as unknown[], appendChild(el: unknown) { this.children.push(el); (el as { parentNode: unknown; isConnected: boolean }).parentNode = this; (el as { isConnected: boolean }).isConnected = true; } };
         const rA = { canvas: { parentNode: parentA }, canvasWidth: 500, canvasHeight: 500, dpr: 1, camX: 0, camY: 0, scale: 1 };
         const rB = { canvas: { parentNode: parentB }, canvasWidth: 500, canvasHeight: 500, dpr: 1, camX: 0, camY: 0, scale: 1 };
-        (ctxRe.LMHudHelpers as { frame(r: unknown, c: unknown, lm: unknown): void }).frame(rA, null, conn);
+        (ctxRe['LMHudHelpers'] as { frame(r: unknown, c: unknown, lm: unknown): void }).frame(rA, null, conn);
         const attachedA = !!(fakeCv && (fakeCv as { parentNode: unknown }).parentNode === parentA);
         (fakeCv as { isConnected: boolean } | null)!.isConnected = false;
-        (ctxRe.LMHudHelpers as { frame(r: unknown, c: unknown, lm: unknown): void }).frame(rB, null, conn);
+        (ctxRe['LMHudHelpers'] as { frame(r: unknown, c: unknown, lm: unknown): void }).frame(rB, null, conn);
         const reparentedB = !!(fakeCv && (fakeCv as { parentNode: unknown }).parentNode === parentB && (fakeCv as { isConnected: boolean }).isConnected === true);
         check('hudhelpers ensureEdgeCanvas re-attaches detached/reparented canvas and handles null 2D context',
             nullCtxNoThrow && attachedA && reparentedB, JSON.stringify({ nullCtxNoThrow, attachedA, reparentedB }));
@@ -1286,16 +1286,16 @@ let pipRun: Promise<void> = Promise.resolve();
         }
     };
     const hCtx: Record<string, unknown> = { console, document: doc, performance: { now: () => 0 }, setTimeout: () => 0, clearTimeout() { }, addEventListener() { } };
-    hCtx.window = hCtx;
+    hCtx['window'] = hCtx;
     vm.createContext(hCtx);
     vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress', 'modules', 'hudhelpers.js'), 'utf8'), hCtx, { filename: 'hudhelpers.js' });
-    const toggle = (hCtx.LMHudHelpers as { togglePiP(): void }).togglePiP;
+    const toggle = (hCtx['LMHudHelpers'] as { togglePiP(): void }).togglePiP;
     const run = async () => {
         toggle(); await flush();                                 /* A opens */
         const vA = vids[0];
-        doc.pictureInPictureElement = vA;
+        doc['pictureInPictureElement'] = vA;
         toggle();                                                /* exit A asked, not settled yet */
-        doc.pictureInPictureElement = null;
+        doc['pictureInPictureElement'] = null;
         toggle(); await flush(); await flush();                  /* B opens meanwhile */
         const vB = vids[1];
         const bTrack = (vB.srcObject as { tr: Trk }).tr;
@@ -1306,14 +1306,14 @@ let pipRun: Promise<void> = Promise.resolve();
         /* #146 RA-15-04: rejected exitPictureInPicture while B still owns document.pictureInPictureElement
          * must keep B's active stream and button state alive so the user can retry */
         let rejectExit: (e: unknown) => void = () => { };
-        doc.pictureInPictureElement = vB;
-        doc.exitPictureInPicture = () => new Promise<void>((_res, rej) => { rejectExit = rej; });
+        doc['pictureInPictureElement'] = vB;
+        doc['exitPictureInPicture'] = () => new Promise<void>((_res, rej) => { rejectExit = rej; });
         toggle();
         rejectExit(new Error('exit refused')); await flush(); await flush();
         check('#146 RA-15-04: rejected PiP exit while stream still owns PiP preserves stream, srcObject and button state',
             bTrack.stopped === 0 && vB.srcObject !== null && btnOn === true,
             JSON.stringify({ stopped: bTrack.stopped, src: vB.srcObject !== null, btnOn }));
-        doc.exitPictureInPicture = () => Promise.resolve();
+        doc['exitPictureInPicture'] = () => Promise.resolve();
         toggle(); await flush(); await flush();
         check('#146 RA-15-04: subsequent successful PiP exit releases stream cleanly',
             bTrack.stopped === 1 && vB.srcObject === null && btnOn === false,
@@ -1325,20 +1325,20 @@ let pipRun: Promise<void> = Promise.resolve();
         (cv as { captureStream(): unknown }).captureStream = () => { mainCaptured++; return mainCapture(); };
         const pixiCv = { isConnected: true, style: { display: '' }, getClientRects: () => [1],
             captureStream: () => { pixiCaptured++; const tr: Trk = { stopped: 0, stop() { tr.stopped++; } }; return { tr, getTracks: () => [tr] }; } };
-        hCtx.drawRender = { pixiCanvas: pixiCv };
-        doc.pictureInPictureElement = null;
+        hCtx['drawRender'] = { pixiCanvas: pixiCv };
+        doc['pictureInPictureElement'] = null;
         toggle(); await flush(); await flush();
         const pixiUsed = pixiCaptured === 1 && mainCaptured === 0;
-        doc.pictureInPictureElement = vids[vids.length - 1];
+        doc['pictureInPictureElement'] = vids[vids.length - 1];
         toggle(); await flush(); await flush();
-        doc.pictureInPictureElement = null;
+        doc['pictureInPictureElement'] = null;
         pixiCv.style.display = 'none';
         toggle(); await flush(); await flush();
         const mainWhenHidden = mainCaptured === 1 && pixiCaptured === 1;
-        doc.pictureInPictureElement = vids[vids.length - 1];
+        doc['pictureInPictureElement'] = vids[vids.length - 1];
         toggle(); await flush(); await flush();
-        doc.pictureInPictureElement = null;
-        delete hCtx.drawRender;
+        doc['pictureInPictureElement'] = null;
+        delete hCtx['drawRender'];
         (cv as { captureStream(): unknown }).captureStream = mainCapture;
         check('PiP streams the PixiJS canvas while it is shown, #canvas without it',
             pixiUsed && mainWhenHidden, JSON.stringify({ pixiCaptured, mainCaptured }));
@@ -1389,11 +1389,11 @@ let pipRun: Promise<void> = Promise.resolve();
                 addEventListener() { }
             };
             const cCtx: Record<string, unknown> = { console, document: caseDoc, performance: { now: () => 0 }, setTimeout: () => 0, clearTimeout() { }, addEventListener() { } };
-            cCtx.window = cCtx;
+            cCtx['window'] = cCtx;
             vm.createContext(cCtx);
             vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress', 'modules', 'hudhelpers.js'), 'utf8'), cCtx, { filename: 'hudhelpers.js' });
             let escaped = false;
-            try { (cCtx.LMHudHelpers as { togglePiP(): void }).togglePiP(); } catch (e) { escaped = true; }
+            try { (cCtx['LMHudHelpers'] as { togglePiP(): void }).togglePiP(); } catch (e) { escaped = true; }
             await flush(); await flush();
             return {
                 escaped,
@@ -1445,10 +1445,10 @@ let pipRun: Promise<void> = Promise.resolve();
                 addEventListener() { }
             };
             const sCtx: Record<string, unknown> = { console, document: sDoc, performance: { now: () => 0 }, setTimeout: () => 0, clearTimeout() { }, addEventListener() { } };
-            sCtx.window = sCtx;
+            sCtx['window'] = sCtx;
             vm.createContext(sCtx);
             vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress', 'modules', 'hudhelpers.js'), 'utf8'), sCtx, { filename: 'hudhelpers.js' });
-            const stog = (sCtx.LMHudHelpers as { togglePiP(): void }).togglePiP;
+            const stog = (sCtx['LMHudHelpers'] as { togglePiP(): void }).togglePiP;
             stog();
             stog();
             await flush(); await flush();
@@ -1476,7 +1476,7 @@ let pipRun: Promise<void> = Promise.resolve();
                 clearTimeout() { },
                 addEventListener() { }
             };
-            aCtx.window = aCtx;
+            aCtx['window'] = aCtx;
             vm.createContext(aCtx);
             vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress', 'modules', 'hudhelpers.js'), 'utf8'), aCtx, { filename: 'hudhelpers.js' });
             listeners['personalBest']!.forEach((fn) => fn());
@@ -1503,13 +1503,13 @@ let audioReadRun: Promise<void> = Promise.resolve();
     const readers: Rd[] = [];
     const e = createAudioEnv({ profile: 'classic' });
     const puts: string[] = [];
-    e.ctx.FileReader = function (this: Rd) { this.result = null; this.onloadend = null; this.readAsDataURL = () => { }; readers.push(this); };
-    e.ctx.LMSkinStorage = { getAudio(_u: string, cb: (v: string | null) => void) { cb(null); }, putAudio(u: string) { puts.push(u); } };
+    e.ctx['FileReader'] = function (this: Rd) { this.result = null; this.onloadend = null; this.readAsDataURL = () => { }; readers.push(this); };
+    e.ctx['LMSkinStorage'] = { getAudio(_u: string, cb: (v: string | null) => void) { cb(null); }, putAudio(u: string) { puts.push(u); } };
     const run = async () => {
-        const bad = (e.app.setSound as (u: string) => MockAudioEl)('https://www.legendmod.ml/bad.mp3');
+        const bad = (e.app['setSound'] as (u: string) => MockAudioEl)('https://www.legendmod.ml/bad.mp3');
         e.fetchQueue[0]!.resolve({ type: 'audio/mpeg' }); await flush();
         readers[0]!.onloadend!();                                /* read error/abort: result stays null */
-        const good = (e.app.setSound as (u: string) => MockAudioEl)('https://www.legendmod.ml/good.mp3');
+        const good = (e.app['setSound'] as (u: string) => MockAudioEl)('https://www.legendmod.ml/good.mp3');
         e.fetchQueue[1]!.resolve({ type: 'audio/mpeg' }); await flush();
         readers[1]!.result = 'data:audio/mpeg;base64,QQ=='; readers[1]!.onloadend!();
         check('#146 LM-MED-AUDIO-READ: a failed sound read falls back to the address without caching; a good read caches its data: URL',
@@ -1523,18 +1523,18 @@ void sourcePaths;
 /* #144 observation-time & connection-generation staleness guards */
 {
     const e = createAudioEnv({ profile: 'spatial', pack: 'competitive' });
-    (e.defaults as Record<string, unknown>).virusFeedSound = true;
-    const msgEl = (e.app.messageSound as unknown as MockAudioEl) || new e.MockAudio();
+    (e.defaults as Record<string, unknown>)['virusFeedSound'] = true;
+    const msgEl = (e.app['messageSound'] as unknown as MockAudioEl) || new e.MockAudio();
     msgEl.src = 'https://www.legendmod.ml/msg.mp3';
-    const stFn = e.app._lmAudioState as () => { epoch: number };
-    const cueFn = e.app._lmPlayAudioCue as (c: string, x?: number, y?: number, o?: Record<string, unknown>) => boolean;
-    const vfFn = e.app.playVirusFeedSound as (x?: number, y?: number, cid?: number, o?: Record<string, unknown>) => void;
+    const stFn = e.app['_lmAudioState'] as () => { epoch: number };
+    const cueFn = e.app['_lmPlayAudioCue'] as (c: string, x?: number, y?: number, o?: Record<string, unknown>) => boolean;
+    const vfFn = e.app['playVirusFeedSound'] as (x?: number, y?: number, cid?: number, o?: Record<string, unknown>) => void;
     const ep1 = stFn().epoch;
     const oscBefore = e.nodes.filter((n) => n.kind === 'osc').length;
     const staleAgeCue = cueFn.call(e.app, 'kill', 100, 100, { obsAt: Date.now() - 5000, epoch: ep1 });
-    (e.app.playSound as (a: unknown, x?: number, y?: number, o?: Record<string, unknown>) => void)(msgEl, 100, 100, { obsAt: Date.now() - 5000, epoch: ep1 });
+    (e.app['playSound'] as (a: unknown, x?: number, y?: number, o?: Record<string, unknown>) => void)(msgEl, 100, 100, { obsAt: Date.now() - 5000, epoch: ep1 });
     const playCountAfterStale = msgEl.playCalls;
-    (e.app._lmResetAudioSession as () => void)();
+    (e.app['_lmResetAudioSession'] as () => void)();
     const ep2 = stFn().epoch;
     const staleEpochCue = cueFn.call(e.app, 'kill', 100, 100, { obsAt: Date.now(), epoch: ep1 });
     vfFn.call(e.app, 100, 100, 777, { obsAt: Date.now(), epoch: ep1 });
@@ -1548,23 +1548,23 @@ void sourcePaths;
 /* #144 Dying Light pack tied to Dying Light theme without overriding explicit player pack choice */
 {
     const e = createAudioEnv({ profile: 'spatial', pack: 'classic' });
-    const packFn = e.app._lmAudioPack as () => string;
+    const packFn = e.app['_lmAudioPack'] as () => string;
     const def = e.defaults as Record<string, unknown>;
     const pBefore = packFn.call(e.app);
-    def.dyingLight = true;
-    e.ctx._lmDl = true;
+    def['dyingLight'] = true;
+    e.ctx['_lmDl'] = true;
     const pWhileDl = packFn.call(e.app);
-    def.audioPack = 'retro';
+    def['audioPack'] = 'retro';
     const pExplicit = packFn.call(e.app);
-    def.audioPack = 'classic';
-    def.dyingLight = false;
-    e.ctx._lmDl = false;
+    def['audioPack'] = 'classic';
+    def['dyingLight'] = false;
+    e.ctx['_lmDl'] = false;
     const pAfterOff = packFn.call(e.app);
     /* With LMDyingLightDirector present, explicit user switch back to classic is respected even while theme is active */
-    e.ctx.LMDyingLightDirector = {};
-    def.dyingLight = true;
-    e.ctx._lmDl = true;
-    def.audioPack = 'classic';
+    e.ctx['LMDyingLightDirector'] = {};
+    def['dyingLight'] = true;
+    e.ctx['_lmDl'] = true;
+    def['audioPack'] = 'classic';
     const pUserClassic = packFn.call(e.app);
     check('#144 Dying Light theme tie-in: selects dyinglight pack while theme active if on classic, preserves explicit user pack (including explicit classic under director), restores classic when off',
         pBefore === 'classic' && pWhileDl === 'dyinglight' && pExplicit === 'retro' && pAfterOff === 'classic' && pUserClassic === 'classic',
@@ -1598,30 +1598,30 @@ void sourcePaths;
             Object.defineProperties(target, Object.getOwnPropertyDescriptors(src));
         }
     };
-    uCtx.ogario = uCtx.legendmod;
-    uCtx.window = uCtx;
+    uCtx['ogario'] = uCtx['legendmod'];
+    uCtx['window'] = uCtx;
     vm.createContext(uCtx);
     vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress', 'engine', 'core', 'world', 'player-metrics.js'), 'utf8'), uCtx);
     vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress', 'engine', 'spect', 'unit-own.js'), 'utf8'), uCtx);
-    const UnitProto = (uCtx.Spect as { prototype: Record<string, unknown> }).prototype;
+    const UnitProto = (uCtx['Spect'] as { prototype: Record<string, unknown> }).prototype;
     const u2 = Object.assign(Object.create(UnitProto) as Record<string, unknown>, {
         player: true, number: 2, slotId: 2, active: true, _lmLife: 1,
         playerSize: 0, playerMass: 0, playerScore: 0, playerMinMass: 0, playerMaxMass: 0, playerSplitCells: 0,
         _lmOwn: [{ x: 400, y: -300, size: 50, targetSize: 50 }],
         transformReady: () => true
     });
-    (u2.calculatePlayerMassAndPosition as () => void)();
+    (u2['calculatePlayerMassAndPosition'] as () => void)();
     clockNow += 300;
     (u2._lmOwn as unknown[]).push({ x: 420, y: -280, size: 50, targetSize: 50 });
-    (u2.calculatePlayerMassAndPosition as () => void)();
+    (u2['calculatePlayerMassAndPosition'] as () => void)();
     clockNow += 120;
     (u2._lmOwn as unknown[]).length = 1;
-    u2._lmEvMergeN = 1;
-    (u2.calculatePlayerMassAndPosition as () => void)();
+    u2['_lmEvMergeN'] = 1;
+    (u2['calculatePlayerMassAndPosition'] as () => void)();
     clockNow += 1500;
     (u2._lmOwn as Array<{ targetSize: number; size: number }>)[0]!.targetSize = 350;
     (u2._lmOwn as Array<{ targetSize: number; size: number }>)[0]!.size = 350;
-    (u2.calculatePlayerMassAndPosition as () => void)();
+    (u2['calculatePlayerMassAndPosition'] as () => void)();
 
     /* Uncalibrated unit emits nothing */
     const u3 = Object.assign(Object.create(UnitProto) as Record<string, unknown>, {
@@ -1630,7 +1630,7 @@ void sourcePaths;
         _lmOwn: [{ x: 100, y: 100, size: 400, targetSize: 400 }],
         transformReady: () => false
     });
-    (u3.calculatePlayerMassAndPosition as () => void)();
+    (u3['calculatePlayerMassAndPosition'] as () => void)();
     const u2Keys = uCues.map((c) => c.cue + ':' + String(c.dedupKey)).join(',');
     check('A19: secondary Multibox unit (P2) emits split/merge/milestone cues with scoped dedupKey & coordinates; uncalibrated unit stays quiet',
         u2Keys === 'split:u2:split,merge:u2:merge,milestone:u2:milestone' && uCues[0]!.wx === 410 && uCues[0]!.wy === -290,
@@ -1640,26 +1640,26 @@ void sourcePaths;
 /* A20. Partial Web Audio graph construction: registers source immediately & recovers downstream failure without re-creating source or leaving silent */
 {
     const e = createAudioEnv({ profile: 'spatial', pack: 'classic' });
-    const ensure = e.app._lmEnsureAudioCtx as (u: boolean) => Record<string, unknown>;
+    const ensure = e.app['_lmEnsureAudioCtx'] as (u: boolean) => Record<string, unknown>;
     const realCtx = ensure.call(e.app, true);
-    const origCreateGain = realCtx.createGain as () => Record<string, unknown>;
-    const origCreateStereo = realCtx.createStereoPanner as () => Record<string, unknown>;
+    const origCreateGain = realCtx['createGain'] as () => Record<string, unknown>;
+    const origCreateStereo = realCtx['createStereoPanner'] as () => Record<string, unknown>;
     let failGain = true;
     let failStereo = false;
-    realCtx.createGain = function () {
+    realCtx['createGain'] = function () {
         if (failGain) throw new Error('gain fail');
         return origCreateGain.call(this);
     };
-    realCtx.createStereoPanner = function () {
+    realCtx['createStereoPanner'] = function () {
         if (failStereo) throw new Error('stereo fail');
         return origCreateStereo.call(this);
     };
     const el = new e.MockAudio();
     el.src = 'https://www.legendmod.ml/custom.mp3';
-    const panFn = e.app._lmApplyElementPan as (a: MockAudioEl, pan: number, wantPan: boolean, dg: number) => void;
+    const panFn = e.app['_lmApplyElementPan'] as (a: MockAudioEl, pan: number, wantPan: boolean, dg: number) => void;
     panFn.call(e.app, el, 0.5, true, 0.8); /* throws during createGain AFTER createMediaElementSource */
     const afterFirstFailSources = e.mediaSources.length;
-    const gMap = e.app._lmAudioGraphMap as unknown as WeakMap<MockAudioEl, { src?: { connected?: boolean; targets?: string[] }; gain?: { connected?: boolean; targets?: string[] }; mode?: string }>;
+    const gMap = e.app['_lmAudioGraphMap'] as unknown as WeakMap<MockAudioEl, { src?: { connected?: boolean; targets?: string[] }; gain?: { connected?: boolean; targets?: string[] }; mode?: string }>;
     const entry20 = gMap.get(el);
     const directRecovered = !!entry20 && entry20.mode === 'direct' && entry20.src!.connected === true &&
         JSON.stringify(entry20.src!.targets) === '["destination"]';
@@ -1694,29 +1694,29 @@ void sourcePaths;
 /* A21. Legacy Classic menu & virusFeed oscillators bypass voice limit yet stop cleanly on _lmResetAudioSession */
 {
     const e = createAudioEnv({ profile: 'classic', pack: 'classic' });
-    const ensure = e.app._lmEnsureAudioCtx as (u: boolean) => Record<string, unknown>;
+    const ensure = e.app['_lmEnsureAudioCtx'] as (u: boolean) => Record<string, unknown>;
     const realCtx = ensure.call(e.app, true);
-    const origCreateOsc = realCtx.createOscillator as () => Record<string, unknown>;
+    const origCreateOsc = realCtx['createOscillator'] as () => Record<string, unknown>;
     let forcedStops = 0;
-    realCtx.createOscillator = function () {
+    realCtx['createOscillator'] = function () {
         const osc = origCreateOsc.call(this);
-        osc.stop = function (when?: number) {
+        osc['stop'] = function (when?: number) {
             /* Keep scheduled future stop(now + dur) running; fire onended on immediate reset stop(). */
             if (when === undefined) {
                 forcedStops++;
-                if (typeof osc.onended === 'function') (osc.onended as () => void)();
+                if (typeof osc['onended'] === 'function') (osc['onended'] as () => void)();
             }
         };
         return osc;
     };
-    (e.defaults as Record<string, unknown>).menuSounds = true;
-    (e.defaults as Record<string, unknown>).virusFeedSound = true;
-    (e.app.playMenuSound as () => void)();
-    (e.app.playVirusFeedSound as (x: number, y: number, id: number) => void)(50, 60, 123);
+    (e.defaults as Record<string, unknown>)['menuSounds'] = true;
+    (e.defaults as Record<string, unknown>)['virusFeedSound'] = true;
+    (e.app['playMenuSound'] as () => void)();
+    (e.app['playVirusFeedSound'] as (x: number, y: number, id: number) => void)(50, 60, 123);
     const oscs = e.nodes.filter((n) => n.kind === 'osc');
-    const st = (e.app._lmAudioState as () => { voices: unknown[]; unmanagedStops?: unknown[] })();
+    const st = (e.app['_lmAudioState'] as () => { voices: unknown[]; unmanagedStops?: unknown[] })();
     const runningBeforeReset = oscs.length === 2 && st.voices.length === 0 && (st.unmanagedStops ? st.unmanagedStops.length === 2 : false) && oscs.every((o) => !o.disconnected);
-    (e.app._lmResetAudioSession as () => void)();
+    (e.app['_lmResetAudioSession'] as () => void)();
     const stoppedOnReset = forcedStops === 2 && oscs.every((o) => o.disconnected) && (st.unmanagedStops ? st.unmanagedStops.length === 0 : false);
     check('A21: legacy Classic bypassScheduler oscillators still bypass voice caps and are stopped/disconnected by _lmResetAudioSession',
         runningBeforeReset && stoppedOnReset,
@@ -1730,16 +1730,16 @@ void sourcePaths;
     type AlertSpatial = { pan: number; dx: number; dy: number; distGain: number; positional: boolean };
     const e = createAudioEnv({ profile: 'classic' });
     const me = { x: 1000, y: 500, mass: 100 };
-    e.ctx.lmMyPosition = () => me;
-    const lg = e.ctx.legendmod as Record<string, unknown>;
-    lg.mapOffsetX = 7071;
-    lg.mapOffsetY = 7071;
+    e.ctx['lmMyPosition'] = () => me;
+    const lg = e.ctx['legendmod'] as Record<string, unknown>;
+    lg['mapOffsetX'] = 7071;
+    lg['mapOffsetY'] = 7071;
     (e.app as unknown as { teamPlayers: unknown[] }).teamPlayers = [
         { id: 7, alive: true, x: 1000 - 480 + 7071, y: 500 + 7071 },
         { id: 8, alive: false, x: 9000, y: 9000 }
     ];
-    const spatial = (x?: number, y?: number) => e.app._lmTeamAlertSpatial(x, y) as AlertSpatial;
-    const pos7 = e.app._lmTeammateAlertPos(7) as { x: number; y: number } | null;
+    const spatial = (x?: number, y?: number) => e.app['_lmTeamAlertSpatial'](x, y) as AlertSpatial;
+    const pos7 = e.app['_lmTeammateAlertPos'](7) as { x: number; y: number } | null;
     const left = spatial(pos7 ? pos7.x : undefined, pos7 ? pos7.y : undefined);
     const right = spatial(me.x + 480, me.y);
     const farRight = spatial(me.x + 99999, me.y + 99999);
@@ -1755,39 +1755,39 @@ void sourcePaths;
     me.x = meX;
     check('directional alert: under Rotate Map the same teammate is heard on the other side (left -> right)',
         Math.abs(flipped.pan - 0.5) < 0.001 && left.pan < 0 && flipped.pan > 0, JSON.stringify(flipped));
-    const unknownMate = e.app._lmTeammateAlertPos(99);
-    const deadMate = e.app._lmTeammateAlertPos(8);
+    const unknownMate = e.app['_lmTeammateAlertPos'](99);
+    const deadMate = e.app['_lmTeammateAlertPos'](8);
     const noPoint = spatial(undefined, undefined);
-    e.ctx.lmMyPosition = () => ({ x: NaN, y: NaN, mass: 0 });
-    (e.ctx.drawRender as Record<string, unknown>).camX = NaN;
-    lg.viewX = NaN;
-    lg.playerX = NaN;
+    e.ctx['lmMyPosition'] = () => ({ x: NaN, y: NaN, mass: 0 });
+    (e.ctx['drawRender'] as Record<string, unknown>)['camX'] = NaN;
+    lg['viewX'] = NaN;
+    lg['playerX'] = NaN;
     const noMe = spatial(right.dx + me.x, me.y);
-    e.ctx.lmMyPosition = () => me;
+    e.ctx['lmMyPosition'] = () => me;
     check('directional alert: unknown or dead teammate and unknown own position give the centre (no pan)',
         unknownMate === null && deadMate === null && noPoint.pan === 0 && !noPoint.positional && noMe.pan === 0 && !noMe.positional,
         JSON.stringify({ unknownMate, deadMate, noPoint, noMe }));
-    e.defaults.directionalTeamAlerts = false;
+    e.defaults['directionalTeamAlerts'] = false;
     const off = spatial(me.x - 480, me.y);
-    e.defaults.directionalTeamAlerts = true;
-    e.defaults.audioMono = true;
+    e.defaults['directionalTeamAlerts'] = true;
+    e.defaults['audioMono'] = true;
     const mono = spatial(me.x - 480, me.y);
-    e.defaults.audioMono = false;
+    e.defaults['audioMono'] = false;
     check('directional alert: setting off (and mono) gives the centre', off.pan === 0 && !off.positional && mono.pan === 0 && !mono.positional);
 
     /* playback: the command sound (an HTMLAudioElement) and the ping cue go through one StereoPannerNode each */
     const e2 = createAudioEnv({ profile: 'classic' });
-    e2.ctx.lmMyPosition = () => ({ x: 0, y: 0, mass: 100 });
+    e2.ctx['lmMyPosition'] = () => ({ x: 0, y: 0, mass: 100 });
     const cmd = new e2.MockAudio();
     cmd.src = 'data:audio/wav;base64,AA==';
-    e2.app.playSound(cmd, -480, 0, { teamAlert: true });
+    e2.app['playSound'](cmd, -480, 0, { teamAlert: true });
     const cmdStereo = e2.nodes.filter((n) => n.kind === 'stereo');
     const cmdGain = e2.nodes.filter((n) => n.kind === 'gain');
     const leftPan = cmdStereo.length === 1 && cmdStereo[0]!.pan ? cmdStereo[0]!.pan.value : NaN;
-    e2.app.playSound(cmd, undefined, undefined, { teamAlert: true });
+    e2.app['playSound'](cmd, undefined, undefined, { teamAlert: true });
     /* no point: the element's graph is reused and routed past the panner (the centre) */
     const centreBypass = cmdStereo.length === 1 && !cmdStereo[0]!.connected && e2.nodes.filter((n) => n.kind === 'stereo').length === 1;
-    const okPing = e2.app._lmPlayAudioCue('ping', 960 * 3, 0, { channel: 'commands', family: 'ping', teamAlert: true });
+    const okPing = e2.app['_lmPlayAudioCue']('ping', 960 * 3, 0, { channel: 'commands', family: 'ping', teamAlert: true });
     const pingStereo = e2.nodes.filter((n) => n.kind === 'stereo');
     check('directional alert playback: command sound panned left (-0.5) through one reused StereoPannerNode, back to the centre without a point; ping cue panned right (+0.8)',
         cmd.playCalls === 2 && cmdStereo.length === 1 && cmdGain.length >= 1 && leftPan === -0.5 && centreBypass &&
@@ -1796,13 +1796,13 @@ void sourcePaths;
 
     /* no StereoPannerNode: normal playback, no throw, no panner */
     const e3 = createAudioEnv({ profile: 'classic', noStereo: true, withHrtf: false });
-    e3.ctx.lmMyPosition = () => ({ x: 0, y: 0, mass: 100 });
+    e3.ctx['lmMyPosition'] = () => ({ x: 0, y: 0, mass: 100 });
     const cmd3 = new e3.MockAudio();
     cmd3.src = 'data:audio/wav;base64,AA==';
     let threw = false, okPing3: unknown = false;
     try {
-        e3.app.playSound(cmd3, 480, 0, { teamAlert: true });
-        okPing3 = e3.app._lmPlayAudioCue('ping', 480, 0, { channel: 'commands', family: 'ping', teamAlert: true });
+        e3.app['playSound'](cmd3, 480, 0, { teamAlert: true });
+        okPing3 = e3.app['_lmPlayAudioCue']('ping', 480, 0, { channel: 'commands', family: 'ping', teamAlert: true });
     } catch (eNs) { threw = true; }
     check('directional alert fallback: without StereoPannerNode the command sound and the ping still play, unpanned',
         !threw && cmd3.playCalls === 1 && okPing3 === true && e3.nodes.filter((n) => n.kind === 'stereo').length === 0 &&

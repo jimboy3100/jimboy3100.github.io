@@ -1230,17 +1230,17 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                         const u = { viewX: 10, viewXTrue: 11, viewY: 20, viewYTrue: 21, ghostCells: o.ghostCells, isLegendWorld: true, _lmFullBorder: o._lmFullBorder, _lmBorderCX: 1 };
                         const l = { vnr: cv, _connectSeq: 3, socket: sock, isLegendWorld: false, _lmElTeamsSocket: null };
                         const fx = flips[ov][0] ^ flips[cv][0], fy = flips[ov][1] ^ flips[cv][1];
-                        const g0 = u.ghostCells;
+                        const g0 = u['ghostCells'];
                         const ok = restore(l, o, u, true);
-                        const g1 = u.ghostCells[0];
-                        if (!ok || u.viewX !== (fx ? 190 : 10) || u.viewXTrue !== (fx ? 189 : 11) || u.viewY !== (fy ? 380 : 20) || u.viewYTrue !== (fy ? 379 : 21) ||
-                            g1.x !== (fx ? 195 : 5) || g1.y !== (fy ? 394 : 6) || o.ghostCells[0].x !== 5 || o.ghostCells[0].y !== 6 || ((fx || fy) && g0 === u.ghostCells) ||
-                            u._lmFullBorder !== o._lmFullBorder || 'isLegendWorld' in u || l.isLegendWorld !== true || l._lmElTeamsSocket !== sock)
+                        const g1 = u['ghostCells'][0];
+                        if (!ok || u['viewX'] !== (fx ? 190 : 10) || u['viewXTrue'] !== (fx ? 189 : 11) || u['viewY'] !== (fy ? 380 : 20) || u['viewYTrue'] !== (fy ? 379 : 21) ||
+                            g1.x !== (fx ? 195 : 5) || g1.y !== (fy ? 394 : 6) || o.ghostCells[0].x !== 5 || o.ghostCells[0].y !== 6 || ((fx || fy) && g0 === u['ghostCells']) ||
+                            u['_lmFullBorder'] !== o._lmFullBorder || 'isLegendWorld' in u || l.isLegendWorld !== true || l._lmElTeamsSocket !== sock)
                             bad.push(ov + '>' + cv);
                     }
                 const lw = { vnr: 1, _connectSeq: 4, socket: sock, _lmElTeamsSocket: sock };
                 const u2 = { _lmFullBorder: { epoch: 3 }, _lmBorderCX: 1 };
-                const wrongEpoch = restore(lw, { _lmCarryVnr: 1, _lmCarryTeams: true }, u2, false) && u2._lmFullBorder === null && u2._lmBorderCX === null && lw._lmElTeamsSocket === null;
+                const wrongEpoch = restore(lw, { _lmCarryVnr: 1, _lmCarryTeams: true }, u2, false) && u2['_lmFullBorder'] === null && u2['_lmBorderCX'] === null && lw._lmElTeamsSocket === null;
                 const refused = [{}, { _lmCarryVnr: 4 }, { _lmCarryVnr: 1.5 }, { _lmCarryVnr: 0, mapMinX: 5, mapMaxX: 5, mapMinY: 0, mapMaxY: 9 }].every((o) => !restore({ vnr: 1, socket: null }, o, { viewX: 1 }, true));
                 check('P14: all 16 vnr pairs mirror view and ghosts about min + max on copies (' + (bad.join(' ') || 'ok') + '); another connection\'s full border and another socket\'s Teams state are dropped; a missing or bad vnr or bounds are refused', !bad.length && wrongEpoch && refused);
                 /* in the driver: bad checkpoints are dropped and the rebuild goes from packet zero, exact */
@@ -1249,10 +1249,10 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                 const P = coreOf(e).P;
                 const cps = Object.keys(P.cpRec || {}).map(Number);
                 cps.forEach((c) => { const r = P.cpRec[c]; if (r)
-                    r._lmCarryVnr = 9; });
+                    r['_lmCarryVnr'] = 9; });
                 const h0 = e.handled;
                 e.RS.drive.seek(big.length - 2, false);
-                const fromZero = e.handled - h0 === big.length - 2 && sig(e.l) === e.ref(big.length - 2) && cps.length > 0 && Object.keys(P.cpRec || {}).filter((c) => P.cpRec[+c] && P.cpRec[+c]._lmCarryVnr === 9).length === 0;
+                const fromZero = e.handled - h0 === big.length - 2 && sig(e.l) === e.ref(big.length - 2) && cps.length > 0 && Object.keys(P.cpRec || {}).filter((c) => P.cpRec[+c] && P.cpRec[+c]['_lmCarryVnr'] === 9).length === 0;
                 e.l.vnr = 2;
                 const h1 = e.handled;
                 e.RS.drive.seek(big.length - 4, false);
@@ -1474,16 +1474,16 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             e.g.drawRender = dRen;
             e.start(k1, 0, true);
             e.advance(200);
-            const during = e.g.application.customSkinsMap.bob;
+            const during = e.g.application.customSkinsMap['bob'];
             const ovOn = typeof dRen._lmReplayOverlayFrame === 'function';
             e.RS.drive.select(k2);
             check('the replay overlay painter: registered on the game frame while a recording plays, gone when the session ends', ovOn && dRen._lmReplayOverlayFrame == null);
             delete e.g.drawRender;
-            const afterSel = e.g.application.customSkinsMap.bob;
+            const afterSel = e.g.application.customSkinsMap['bob'];
             const selSt = e.st();
             e.RS.close();
             e.advance(2000);
-            check('change selection then close: the recording\'s skins were used and are back after the change', during === 'https://rec.example/bob.png' && afterSel === 'https://own.example/bob.png' && e.g.application.customSkinsMap.bob === 'https://own.example/bob.png');
+            check('change selection then close: the recording\'s skins were used and are back after the change', during === 'https://rec.example/bob.png' && afterSel === 'https://own.example/bob.png' && e.g.application.customSkinsMap['bob'] === 'https://own.example/bob.png');
             check('change selection then close: the session ended, nothing paused, the stopped replay world is still a replay', !selSt.driving && !selSt.playing && !e.st().driving && e.g._lmReplayPaused === false && e.g._lmEvReplayOn === true && !noLive(e).length);
             e.connect('wss://live.example:443');
             e.advance(100);
@@ -1515,7 +1515,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                 getElementById(id) { return id === 'canvas' ? { getBoundingClientRect: () => ({ width: 1600, height: 900 }) } : null; }
             });
             const gRec = e.g;
-            gRec.LM = Object.assign(gRec.LM || {}, {
+            gRec['LM'] = Object.assign(gRec['LM'] || {}, {
                 ui: {
                     ensureOverlayCanvas(_g, cur, id) { if (id === 'lm-rs-overlay')
                         domEnsures++; return cur || domCanvas; },
@@ -1576,7 +1576,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             e.advance(200);
             e.RS.drive.seek(1, false);
             e.advance(200);
-            check("seek back: the recording's skins stay and the live recording's game info gets nothing", e.st().pos === 1 && e.g.application.customSkinsMap.bob === 'https://rec.example/bob.png' && e.g.RecordedArenasSpecifications['wss://live.example:443'].length === 4);
+            check("seek back: the recording's skins stay and the live recording's game info gets nothing", e.st().pos === 1 && e.g.application.customSkinsMap['bob'] === 'https://rec.example/bob.png' && e.g.RecordedArenasSpecifications['wss://live.example:443'].length === 4);
         }
         {
             /* R6: a compressed packet (255) is read opened for what a clip takes along: the leaderboard and
@@ -1755,7 +1755,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             e.advance(500);
             e.connect('wss://live.example:443');
             const s = e.st();
-            check('paused replay -> live: session ended, skins and pause flag back, replayStop left (' + e.log.join(' ') + ')', !s.driving && !s.playing && e.g._lmReplayPaused === false && e.g.application.customSkinsMap.bob === 'https://own.example/bob.png' && e.g._lmEvReplayOn === false && e.log.join() === 'replayStart,replayStop:left');
+            check('paused replay -> live: session ended, skins and pause flag back, replayStop left (' + e.log.join(' ') + ')', !s.driving && !s.playing && e.g._lmReplayPaused === false && e.g.application.customSkinsMap['bob'] === 'https://own.example/bob.png' && e.g._lmEvReplayOn === false && e.log.join() === 'replayStart,replayStop:left');
             e.l.play = true;
             e.advance(300);
             e.frame();
@@ -1806,19 +1806,19 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             const g = e.g;
             const live = new Set();
             let iid = 0;
-            g.setInterval = () => { live.add(++iid); return iid; };
-            g.clearInterval = (id) => { live.delete(id); };
+            g['setInterval'] = () => { live.add(++iid); return iid; };
+            g['clearInterval'] = (id) => { live.delete(id); };
             const el = () => ({ style: { setProperty() { }, getPropertyValue: () => '' }, classList: { add() { }, remove() { }, toggle() { }, contains: () => false }, dataset: {}, attrs: {},
                 appendChild(c) { return c; }, removeChild() { }, addEventListener() { }, removeEventListener() { }, setAttribute() { }, getAttribute: () => null,
                 querySelector: () => null, querySelectorAll: () => [], insertBefore() { }, focus() { }, offsetWidth: 0, parentNode: null });
-            g.document = Object.assign({}, g.document, { createElement: el, createTextNode: el, head: el(), body: el(), documentElement: el(), activeElement: null, querySelector: () => null, getElementById: () => null, addEventListener() { }, removeEventListener() { } });
+            g['document'] = Object.assign({}, g['document'], { createElement: el, createTextNode: el, head: el(), body: el(), documentElement: el(), activeElement: null, querySelector: () => null, getElementById: () => null, addEventListener() { }, removeEventListener() { } });
             Object.assign(g, { addEventListener() { }, removeEventListener() { }, getComputedStyle: () => ({ getPropertyValue: () => '' }) });
             i18n(g);
             vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/' + 'practice-sim.js')), g);
             vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/' + 'practice.js')), g);
-            const LP = g.LMPractice;
+            const LP = g['LMPractice'];
             const lm = e.l;
-            Object.assign(lm, { closeConnection() { }, flushCellsData() { }, _lmConnTo(s) { lm._lmConnState = s; } });
+            Object.assign(lm, { closeConnection() { }, flushCellsData() { }, _lmConnTo(s) { lm['_lmConnState'] = s; } });
             const base = e.pending() + ' ' + e.lmListeners() + ' ' + live.size, bad = [];
             const count = (re) => e.log.filter((x) => re.test(x)).length;
             let inUse = -1;
@@ -1889,7 +1889,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             // Official packed arena token + legacy numbered suffix (righttoken(1) / 00abc12)
             e.g.$ = () => ({ val() { return 'replay^typed-in-box'; }, trigger() { }, hide() { }, text: () => '' });
             callRf(); // repeated same application.serverToken allocates suffix (1) cleanly (11-pkt guard on previous? force length>10 so kept)
-            e.g.RecordedProtocol.righttoken.push(...new Array(12).fill(pk(0)));
+            e.g.RecordedProtocol['righttoken'].push(...new Array(12).fill(pk(0)));
             e.g.application.serverToken = '00abc12';
             e.l.ws = 'wss://web-arenas-live-v25-0.agario.miniclippt.com/EU-London/1-2-3-4';
             e.g.application.ws = e.l.ws;
@@ -2095,11 +2095,11 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             e.advance(200);
             const k2 = e.add('imported.lm', small, { bob: 'https://imp.example/bob.png' });
             e.RS.drive.select(k2);
-            const mid = e.g.application.customSkinsMap.bob;
+            const mid = e.g.application.customSkinsMap['bob'];
             e.RS.drive.play(1);
             e.advance(3000);
             const s = e.st();
-            check('import while active: the old session ends (own skins), the import plays with its skins', mid === 'https://own.example/bob.png' && s.driving && s.key === k2 && s.pos === small.length && e.g.application.customSkinsMap.bob === 'https://imp.example/bob.png');
+            check('import while active: the old session ends (own skins), the import plays with its skins', mid === 'https://own.example/bob.png' && s.driving && s.key === k2 && s.pos === small.length && e.g.application.customSkinsMap['bob'] === 'https://imp.example/bob.png');
             check('import while active: replayStop for the old recording, replayStart for the new one, all as a replay (' + e.log.join(' ') + ')', e.log.join() === 'replayStart,replayStop:stopped,replayStart' && e.seenCtx.every(Boolean) && !noLive(e).length);
         }
         /* a clip cut from after a "clear all" plays like the full replay from that moment: the border,
@@ -2484,10 +2484,10 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                          * (#136 LAT-01): no slot is due here */
                         lmNetTick: { due: () => false }
                     };
-                    g2.window = g2;
-                    g2.__env = new Proxy({}, { has: (_t, k2) => typeof k2 === 'string' && !(k2 in g2) && !(k2 in globalThis), get: (tgt, k2) => (typeof k2 === 'string' && k2 in tgt ? Reflect.get(tgt, k2) : () => { }) });
+                    g2['window'] = g2;
+                    g2['__env'] = new Proxy({}, { has: (_t, k2) => typeof k2 === 'string' && !(k2 in g2) && !(k2 in globalThis), get: (tgt, k2) => (typeof k2 === 'string' && k2 in tgt ? Reflect.get(tgt, k2) : () => { }) });
                     vm.createContext(g2);
-                    const dr = g2.drawRender = vm.runInContext('with (__env) { ({' + sideSrc.fps + sideSrc.render.replace(/,\s*$/, '') + '}) }', g2);
+                    const dr = g2['drawRender'] = vm.runInContext('with (__env) { ({' + sideSrc.fps + sideSrc.render.replace(/,\s*$/, '') + '}) }', g2);
                     dr.renderFrame = () => { L.frames++; L.log.push('frame'); };
                     dr._lmFinishRenderTiming = () => { };
                     /* fire the pending frame at the clock (or at ts) */
@@ -2502,7 +2502,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                     dr._lmScheduleFrame();
                     fire();
                     const f1 = L.frames;
-                    g2._lmReplayHoldUntil = L.clock + 1000;
+                    g2['_lmReplayHoldUntil'] = L.clock + 1000;
                     fire();
                     L.clock += 500;
                     fire();
@@ -2510,7 +2510,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                     L.clock += 600;
                     fire();
                     const f3 = L.frames;
-                    g2._lmReplayHoldUntil = 0;
+                    g2['_lmReplayHoldUntil'] = 0;
                     fire();
                     dr.render();
                     check('renderer: no frame (nor overlay) drawn while a rebuild holds it (' + [f1, f2, f3, L.frames, paints, L.rafs].join(',') + '), drawn again when its time is up or it ends, the next frame always asked for, once', f1 === 1 && f2 === 1 && f3 === 2 && L.frames === 3 && paints === 3 && L.rafs === 6 && L.q.length === 1 && dr._lmRafPending === true);
@@ -2542,9 +2542,9 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                     dr.renderFrame = () => { L.frames++; throw new Error('frame'); };
                     step('renderFrame throws');
                     dr.renderFrame = () => { L.frames++; };
-                    g2.lmPlayGate = () => { throw new Error('gate'); };
+                    g2['lmPlayGate'] = () => { throw new Error('gate'); };
                     step('lmPlayGate throws');
-                    delete g2.lmPlayGate;
+                    delete g2['lmPlayGate'];
                     step('drawn again');
                     check('game loop: one frame pending at a time; direct / reentrant render() dropped; one next frame after a frame, a throwing frame and a throwing play gate' + (bad.length ? ' (' + bad.join(', ') + ')' : ''), !bad.length);
                 }
@@ -2560,8 +2560,8 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                     dr._lmPixiFail = () => { fails++; };
                     dr._lmFinishRenderTiming = () => { L.log.push('rec'); if (profThrow)
                         throw new Error('profiler'); };
-                    g2._lmPhoneVis = (on) => { L.log.push(on ? 'pv+' : 'pv-'); };
-                    g2._lmAfterFrame = () => { L.log.push('after'); };
+                    g2['_lmPhoneVis'] = (on) => { L.log.push(on ? 'pv+' : 'pv-'); };
+                    g2['_lmAfterFrame'] = () => { L.log.push('after'); };
                     dr._lmScheduleFrame();
                     const out = [];
                     const frame = (name) => {
@@ -2591,9 +2591,9 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                     dr._lmPixi = null;
                     frame('canvas');
                     dr._lmPixi = P;
-                    g2._lmReplayHoldUntil = L.clock + 50;
+                    g2['_lmReplayHoldUntil'] = L.clock + 50;
                     frame('held');
-                    g2._lmReplayHoldUntil = 0;
+                    g2['_lmReplayHoldUntil'] = 0;
                     dms.fpsLimit = 30;
                     L.clock += 100;
                     frame('due');
@@ -2641,7 +2641,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                     const P = { frames: 0, prepareErr: 0, lost: false }, calls = [], out = [];
                     let present = () => { P.frames++; return true; };
                     Object.assign(dr, { _lmPixi: P, _lmPixiPresent: () => { L.log.push('present'); return present(); }, _lmPixiFail: () => { }, _lmFinishRenderTiming: () => { L.log.push('rec'); } });
-                    g2.clientProfiler = { netOn: true, net: { rafIn: () => { calls.push('in'); return L.clock; }, rafOut: (_t, sk) => { calls.push(sk ? 'skip' : 'out'); },
+                    g2['clientProfiler'] = { netOn: true, net: { rafIn: () => { calls.push('in'); return L.clock; }, rafOut: (_t, sk) => { calls.push(sk ? 'skip' : 'out'); },
                             rafSubmit: (_ts, tB) => { calls.push(tB >= 0 ? 'sub+' : 'sub'); }, span: (k) => { calls.push(['ov', 'px', 'af'][k]); } } };
                     dr._lmScheduleFrame();
                     const frame = (name) => { calls.length = 0; L.log.length = 0; fire(); out.push(name + ':' + calls.join('.') + ':' + L.log.join('.')); };
@@ -2652,12 +2652,12 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                     present = () => false;
                     frame('failed');
                     present = () => { P.frames++; return true; };
-                    g2._lmAfterFrame = () => { L.log.push('after'); };
+                    g2['_lmAfterFrame'] = () => { L.log.push('after'); };
                     dr._lmReplayOverlayFrame = () => { L.log.push('rs'); };
                     frame('hooks');
-                    g2._lmReplayHoldUntil = L.clock + 50;
+                    g2['_lmReplayHoldUntil'] = L.clock + 50;
                     frame('held');
-                    g2._lmReplayHoldUntil = 0;
+                    g2['_lmReplayHoldUntil'] = 0;
                     dms.fpsLimit = 30;
                     L.clock += 100;
                     frame('due');
@@ -2713,8 +2713,8 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                     seq.push('back ' + [tick(T + 50), tick(T + 20)].join());
                     seq.push('gap ' + [tick(T + 320), tick(T + 328), tick(T + 354)].join());
                     seq.push('vis ' + [tick(T + 400), tick(T + 405), (dr._lmNextDrawAt = null, tick(T + 406))].join());
-                    seq.push('hold ' + [tick(T + 440), (g2._lmReplayHoldUntil = T + 455, tick(T + 450))].join());
-                    g2._lmReplayHoldUntil = 0;
+                    seq.push('hold ' + [tick(T + 440), (g2['_lmReplayHoldUntil'] = T + 455, tick(T + 450))].join());
+                    g2['_lmReplayHoldUntil'] = 0;
                     seq.push(String(tick(T + 456)));
                     dms.fpsLimit = 0;
                     seq.push('off ' + [tick(T + 457), dr._lmFpsCap, dr._lmNextDrawAt].join());
@@ -2944,20 +2944,20 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         const e = makeEnv({}, Object.assign(envBase, extra));
         i18n(e.ctx);
         const ce = e.doc.createElement;
-        e.doc.createElement = (t2) => { const n = ce(t2); n.click = n.click || (() => { }); n.remove = n.remove || (() => { }); return n; };
+        e.doc.createElement = (t2) => { const n = ce(t2); n['click'] = n['click'] || (() => { }); n['remove'] = n['remove'] || (() => { }); return n; };
         for (const p of ['ogario/modules/utils/_namespace.js', 'ogario/modules/utils/html-escape.js', 'ogario/modules/theme/ui-kit.js'])
             e.run(_lmReadSource(_lmResolvePath(p)));
         e.run(_lmReadSource(process.argv[2] || _lmResolvePath('ogario/modules/' + ('replaystudio.js'))));
         /* its window, which the feature loader loads right after it (ARCH-A19) */
         if (!noUi)
             e.run(_lmReadSource(_lmResolvePath('ogario/modules/replaystudio/replaystudio-ui.js')));
-        const RS = e.ctx.LMReplayStudio;
+        const RS = e.ctx['LMReplayStudio'];
         const press = (label) => {
             const all = [];
             (function walk(n) { (n.children || []).forEach((c2) => { all.push(c2); walk(c2); }); })(e.doc.body);
-            const lmT = e.ctx.lmT;
+            const lmT = e.ctx['lmT'];
             const b = all.find((n) => n.tagName === 'BUTTON' && n.textContent === lmT('modules.replaystudio.' + label));
-            (b && b._ls && b._ls.click || []).forEach((f) => f({ preventDefault() { }, stopPropagation() { } }));
+            (b && b._ls && b._ls['click'] || []).forEach((f) => f({ preventDefault() { }, stopPropagation() { } }));
             return !!b;
         };
         return { e, RS, files, press };
@@ -2986,7 +2986,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             s.press('export');
             const file = s.files.length ? JSON.parse(s.files[s.files.length - 1]) : null;
             const clip = s.RS.drive.clip(400, 1200);
-            check('the recorded game: Save, Export and a clip keep its custom skins, its game info is not changed', saved && has(got && got.data && got.data.spec) && has(file && file[file.length - 1]) && has(clip && clip.spec) && s.e.ctx.RecordedArenasSpecifications[key].length === 4);
+            check('the recorded game: Save, Export and a clip keep its custom skins, its game info is not changed', saved && has(got && got.data && got.data.spec) && has(file && file[file.length - 1]) && has(clip && clip.spec) && s.e.ctx['RecordedArenasSpecifications'][key].length === 4);
         })());
     }
     /* ARCH-A19: the core without its window plays and answers state (open() draws nothing and throws
@@ -3028,12 +3028,12 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                 await wait(40);
             }
             const one = await s.RS.store.list();
-            const mem = s.e.ctx.RecordedProtocolArenas.length;
+            const mem = s.e.ctx['RecordedProtocolArenas'].length;
             body = file(50);
             s.RS.run('url', [url]);
             await wait(40);
             const two = await s.RS.store.list();
-            check('?replay= link opened three times: one library copy, one in memory (' + one.length + ', ' + mem + '); a changed file: its own entry (' + two.length + ')', one.length === 1 && mem === 1 && two.length === 2 && s.RS.state().key === s.e.ctx.RecordedProtocolArenas[1]);
+            check('?replay= link opened three times: one library copy, one in memory (' + one.length + ', ' + mem + '); a changed file: its own entry (' + two.length + ')', one.length === 1 && mem === 1 && two.length === 2 && s.RS.state().key === s.e.ctx['RecordedProtocolArenas'][1]);
         })());
     }
     /* #146 RA-11-01: materialize compares packet bytes, normalized spec and sidecar before reusing libId */
@@ -3049,7 +3049,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         const kSame = mat(meta, makeData(1, [1000, ':ffa', 'EU'], [10.4, 20.8]));
         const kChangedByte = mat(meta, makeData(9, [1000, ':ffa', 'EU'], [10.4, 20.8]));
         const kChangedSide = mat(meta, makeData(9, [1000, ':ffa', 'EU'], [10.6, 20.8]));
-        const rp = s.e.ctx.RecordedProtocol;
+        const rp = s.e.ctx['RecordedProtocol'];
         check('#146 RA-11-01: materialize reuses exact packet/spec/sidecar match, rejects byte/fractional-timing divergence and clears stale _lmLib (' +
             JSON.stringify({ k1, kSame, kChangedByte, kChangedSide, oldLib1: rp[k1]?._lmLib, oldLib2: rp[kChangedByte]?._lmLib }) + ')', !!k1 && kSame === k1 && !!kChangedByte && kChangedByte !== k1 && !rp[k1]?._lmLib &&
             !!kChangedSide && kChangedSide !== kChangedByte && !rp[kChangedByte]?._lmLib);
@@ -3198,7 +3198,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     if (fn) {
         vm.runInContext(fn, c);
         phone = vm.runInContext('barClearBottom()', c);
-        c.W.offsetHeight = 300;
+        c['W'].offsetHeight = 300;
         tall = vm.runInContext('barClearBottom()', c);
     }
     check('#146 LM-C14: the Studio window ends above the drawn replay bar and its count (bottom 109px on 640x360, it was 30px over the whole bar); a window too tall for that keeps its stylesheet place; a window moved by hand gets no bottom (' + phone + ', ' + (tall || "''") + ')', phone === '109px' && tall === '' && /if \(!W\.style\.top\)\s*W\.style\.bottom = barClearBottom\(\);/.test(uiSrc));
@@ -3223,9 +3223,9 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     const modal = { style: { marginLeft: '' }, appendChild(el) { el.parent = modal; return el; }, querySelector: (s) => (s === '.lm-go-card' ? cardBox : null) };
     const el = { style: {}, parent: null, getBoundingClientRect: () => ({ top: 40 }) };
     const c = { Math, cardTheme: { v: { pc: '#111', pc2: '#222', mc: '#0cf', tc: '#fff' } }, modal, el };
-    c.window = c;
+    c['window'] = c;
     vm.createContext(c);
-    const at = (w) => { c.innerWidth = w; vm.runInContext('placeRecap(modal, el)', c); return [el._lmWide ? 'wide' : 'narrow', el.parent === modal ? 'modal' : el.parent === cardBox ? 'card' : '-', modal.style.marginLeft || "''"].join(' '); };
+    const at = (w) => { c['innerWidth'] = w; vm.runInContext('placeRecap(modal, el)', c); return [el._lmWide ? 'wide' : 'narrow', el.parent === modal ? 'modal' : el.parent === cardBox ? 'card' : '-', modal.style['marginLeft'] || "''"].join(' '); };
     const seq = fn ? (vm.runInContext(fn, c), [at(915), at(500), at(915)]) : [];
     check('#146 LM-C09: the recap is placed again when the screen crosses 830px with the card open (' + seq.join(' | ') + ')', seq.join(' | ') === 'wide modal -142px | narrow card \'\' | wide modal -142px' && /addEventListener\('resize', function \(\) \{[\s\S]{0,400}placeRecap\(modal, el\);\s*renderPanel\(true\);/.test(drSrc2));
 }
@@ -3242,19 +3242,19 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         document: { getElementById: () => null },
         setInterval: () => 0, clearInterval() { }
     };
-    c.window = c;
+    c['window'] = c;
     vm.createContext(c);
     vm.runInContext(drSrc3, c);
-    const dr = c.LMDeathRecap;
+    const dr = c['LMDeathRecap'];
     const eater = { targetNick: 'ReplayBot', isVirus: false, isPlayerCellMulti: false };
     const victim = { targetNick: 'Me', isVirus: false, isFood: false, isEjected: false, isPlayerCellMulti: false };
     dr.eat(eater, victim, false, true, 50);
     const killerInReplay = dr.killer();
-    c._lmEvReplayOn = false;
-    c.LMPractice = { on: true };
+    c['_lmEvReplayOn'] = false;
+    c['LMPractice'] = { on: true };
     dr.eat(eater, victim, false, true, 50);
     const killerInPractice = dr.killer();
-    c.LMPractice = { on: false };
+    c['LMPractice'] = { on: false };
     dr.eat(eater, victim, false, true, 50);
     const killerLive = dr.killer();
     check('Death Recap eat() ignores Replay Studio and Practice Arena eats while still recording live eats (' + JSON.stringify({ killerInReplay, killerInPractice, killerLive }) + ')', killerInReplay === null && killerInPractice === null && killerLive !== null && killerLive.nick === 'ReplayBot');
@@ -3403,9 +3403,9 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         c.live = 'r0';
         c.temporaryRecordedProtocol = 'r0';
         c.legendmod.playingReplayServer = 'r1';
-        c.RecordedProtocol.r2._lmSaving = true;
+        c.RecordedProtocol['r2']._lmSaving = true;
         const k = c.addMemory('r3', packets, [], {}, null);
-        check('replay eviction: live, playing and pending-save entries protected, oldest eligible removed', k === 'r3(1)' && c.RecordedProtocolArenas.length === 10 && !!c.RecordedProtocol.r0 && !!c.RecordedProtocol.r1 && !!c.RecordedProtocol.r2 && !c.RecordedProtocol.r3);
+        check('replay eviction: live, playing and pending-save entries protected, oldest eligible removed', k === 'r3(1)' && c.RecordedProtocolArenas.length === 10 && !!c.RecordedProtocol['r0'] && !!c.RecordedProtocol['r1'] && !!c.RecordedProtocol['r2'] && !c.RecordedProtocol['r3']);
         c.RecordedProtocolArenas.forEach((rk) => { c.RecordedProtocol[rk]._lmSaving = true; });
         const before = c.RecordedProtocolArenas.join(',');
         check('replay eviction: all protected entries refuse import without partial eviction', c.addMemory('blocked', packets, [], {}, null) === null && c.RecordedProtocolArenas.join(',') === before);
@@ -3433,10 +3433,10 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         c.RS = { recordingEvicted: (rk) => { legacyRemoved.push(rk); } };
         c.live = 'r0';
         c.legendmod.playingReplayServer = 'r1';
-        c.RecordedProtocol.r2._lmSaving = true;
+        c.RecordedProtocol['r2']._lmSaving = true;
         const legacyKey = c.addMemory('legacy-new', packets, [], {}, null);
         check('replay eviction: older engine without shared helpers preserves protected entries', legacyKey === 'legacy-new' && c.RecordedProtocolArenas.length === 10 &&
-            !!c.RecordedProtocol.r0 && !!c.RecordedProtocol.r1 && !!c.RecordedProtocol.r2 && legacyRemoved.length === 1);
+            !!c.RecordedProtocol['r0'] && !!c.RecordedProtocol['r1'] && !!c.RecordedProtocol['r2'] && legacyRemoved.length === 1);
     })());
 }
 /* #146 replay deep paths, each with its real functions of replaystudio.js / replaystudio-ui.js and the
@@ -3451,7 +3451,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     const load = (c, parts) => {
         /* this realm's buffers (the fixtures' packets pass instanceof ArrayBuffer there) */
         Object.assign(c, { ArrayBuffer, Uint8Array, Uint32Array, DataView, JSON });
-        c.window = c;
+        c['window'] = c;
         vm.createContext(c);
         vm.runInContext(withNeed(lmRsSrc, parts.join('\n')), c);
         return c;
@@ -3464,11 +3464,11 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             cancelPendingSelection() { }, urlJob: { cancel() { } }, active: () => true, startReplay() { }, seekTo() { }, atEnd() { },
             setPaused() { }, tick() { }, ui() { }, overlayOn() { }, clearTimeout() { }
         }, ['tAt', 'vNow', 'committedTime', 'play'].map((n) => ast.symbol('/' + n)));
-        c.play(-1);
+        c['play'](-1);
         check('#146 LM-DEEP-REPLAY-06: a turn while playing goes on from the playback\'s time (1500 ms), not the last packet\'s (' + P.baseT + ')', P.baseT === 1500 && P.dir === -1 && P.resumeT === null);
         for (const speed of [0.25, 1, 4]) {
             Object.assign(P, { dir: -1, speed, baseT: 1000, baseWall: 500 - 500 / speed, resumeT: null });
-            c.play(1);
+            c['play'](1);
             check('RA-10-01: reverse to forward preserves 500 ms at ' + speed + 'x (' + P.baseT + ')', P.baseT === 500 && P.dir === 1 && P.resumeT === null);
         }
     }
@@ -3482,7 +3482,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             urlPlan: () => 'ask', toast: (_k, m) => { notices.push(m); }, T: (k) => k, application: {},
             $: () => ({ val() { }, trigger() { joins++; } })
         }, [ast.through('/leaveOk', 'startReplay')]);
-        const start = c.startReplay;
+        const start = c['startReplay'];
         start('A', 0, true);
         now = 11000;
         lm._connectSeq = 2;
@@ -3491,7 +3491,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         const replaced = joins;
         now = 11500;
         start('B', 0, true);
-        const pend = c.P.pending;
+        const pend = c['P'].pending;
         check('#146 LM-DEEP-REPLAY-05: the leave notice confirms one recording on one live connection (' + notices.length + ' notices, ' + joins + ' joins)', replaced === 0 && notices.length === 2 && joins === 1 && !!pend && pend.key === 'B');
     }
     /* RA-10-04: changing selection invalidates the consent even if A is selected again.
@@ -3501,13 +3501,13 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         const recs = { A: [], B: [] };
         const lm = { _connectSeq: 1, socket: {} };
         const c = load({
-            Date: { now: () => now }, P: { pending: null, driving: false }, REC: { key: 'A', arr: recs.A },
+            Date: { now: () => now }, P: { pending: null, driving: false }, REC: { key: 'A', arr: recs['A'] },
             LM: () => lm, recArr: (k) => recs[k] || null, inReplayOf: () => false, inReplay: () => false,
             urlPlan: () => 'ask', toast() { }, T: (k) => k, application: {}, RS: {},
             $: () => ({ val() { }, trigger() { joins++; } }), ui() { }, cancelPendingSelection() { }, urlJob: { cancel() { } }
         }, [ast.through('/leaveOk', 'startReplay'), ast.symbol('/select')]);
-        c.openRec = (k) => { c.REC = { key: k, arr: recs[k] }; };
-        const start = c.startReplay, choose = c.select;
+        c['openRec'] = (k) => { c['REC'] = { key: k, arr: recs[k] }; };
+        const start = c['startReplay'], choose = c['select'];
         start('A', 0, true);
         choose('B');
         choose('A');
@@ -3557,13 +3557,13 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             defaultName: () => 'n', buildEntry: (o) => { stored.push(o.packets.length); return { meta: {}, data: {} }; },
             libPut: () => new Promise((r) => saves.push(r)), toast() { }, T: (k) => k, refreshLibrary() { }, ui() { }, importError() { }, libError() { }
         }, [ast.symbol('/saveMemory')]);
-        c.saveMemory('A');
+        c['saveMemory']('A');
         arr.push(new DataView(new ArrayBuffer(1)), new DataView(new ArrayBuffer(1)));
         ctl.live = 'B';
         saves[0]({ id: 'stored-A', name: 'x' });
         await new Promise((r) => setImmediate(r));
         const grown = arr._lmLib;
-        c.saveMemory('A');
+        c['saveMemory']('A');
         saves[1]({ id: 'stored-A2', name: 'x' });
         await new Promise((r) => setImmediate(r));
         check('#146 LM-DEEP-REPLAY-02: a recording that grew while its copy was stored stays unsaved; saved again it is (' + stored.join(',') + ')', grown === undefined && arr._lmLib === 'stored-A2' && !arr._lmSaving && stored.join(',') === '11,13');
@@ -3581,7 +3581,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             libGet: () => Promise.resolve({ meta: {}, data: Object.assign(packed(storedByte), { spec: [], side: {} }) }),
             keepLm: (_n, _r, id) => { kept.push(id); return 'k'; }, urlOpen() { }
         }, [ast.symbol('/sameEntryData'), ast.symbol('/urlJob')]);
-        const done = c.urlJob.done;
+        const done = c['urlJob'].done;
         done('x', { name: 'same.lm' }, () => true);
         await new Promise((r) => setTimeout(r, 0));
         storedByte = 66;
@@ -3598,7 +3598,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             P, OPT: { compact: false }, toast() { }, T: (k) => k, refreshRec() { }, LM: () => null, cutSide: () => ({ s: [], e: [], c: [], dl: [] }),
             encodeTimes: (x) => x, recProto: () => '', savedSpec: () => [], defaultName: () => 'n', fmtTime: String
         }, ['isNum', 'posAtTime', 'firstAtOrAfter', 'checkpointBefore', 'cutInterval', 'ownBefore', 'makeClip'].map((n) => ast.symbol('/' + n)));
-        const clip = () => c.makeClip().packets.map((d) => d.getUint8(0) - 100);
+        const clip = () => c['makeClip']().packets.map((d) => d.getUint8(0) - 100);
         const fresh = clip();
         P.cpRec = { 3: { play: true, isLegendWorld: true, playerCellIDs: [42] } };
         const watched = clip();
@@ -3611,13 +3611,13 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             P, C: { REC: { marks: [] } }, SPEEDS: [0.25, 0.5, 1, 2, 4], tAt: () => 0, shownPos: () => 0, ui() { },
             setSpeed: (v) => { P.speed = v; }
         };
-        c.window = c;
+        c['window'] = c;
         vm.createContext(c);
         vm.runInContext(['smartRamp', 'HIGHLIGHT_KINDS', 'computeSmartSpeed', 'toggleSmartRamp', 'tickSmartRamp'].map((n) => uiAst.symbol('/' + n)).join('\n'), c);
-        c.toggleSmartRamp();
+        c['toggleSmartRamp']();
         const fwd = P.speed;
         P.dir = -1;
-        c.tickSmartRamp();
+        c['tickSmartRamp']();
         check('#146 LM-DEEP-REPLAY-07: Smart Ramp is forwards only: backwards plays at the chosen speed (' + fwd + 'x then ' + P.speed + 'x)', fwd === 4 && P.speed === 0.5);
     }
 }
@@ -3636,18 +3636,18 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         addEventListener: (type, f) => { winEvents[type] = f; },
         LMEvents: { on: (type, f) => { handlers[type] = f; }, off() { } }
     };
-    an.window = an;
+    an['window'] = an;
     vm.createContext(an);
     vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/utils/_namespace.js')), an);
     vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/analytics.js')), an);
-    const games = () => { const o = JSON.parse(store.lmAnalyticsGames || 'null'); return (o && o.games) || []; };
-    const unitDeath = (slot) => handlers.playerDied({ role: 'unit', slot, msAlive: 20000, mass: 500, context: 'live' });
-    const api = an.LMAnalytics;
+    const games = () => { const o = JSON.parse(store['lmAnalyticsGames'] || 'null'); return (o && o.games) || []; };
+    const unitDeath = (slot) => handlers['playerDied']({ role: 'unit', slot, msAlive: 20000, mass: 500, context: 'live' });
+    const api = an['LMAnalytics'];
     unitDeath(2);
     unitDeath(3);
-    check('stats: a death is not stored in the packet handler; one flush is queued', !store.lmAnalyticsGames && timers.length === 1);
+    check('stats: a death is not stored in the packet handler; one flush is queued', !store['lmAnalyticsGames'] && timers.length === 1);
     timers.shift()();
-    check('stats: the flush keeps both records (and the objectives)', games().map((g) => g.slot).join() === '2,3' && !!store.lmAnalyticsGoals);
+    check('stats: the flush keeps both records (and the objectives)', games().map((g) => g.slot).join() === '2,3' && !!store['lmAnalyticsGoals']);
     unitDeath(4);
     /* a view drawn before the timer: its reader stores the waiting record first (the view itself
      * needs LM.ui.el, not loaded here; paint catches that) */
@@ -3656,9 +3656,9 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     timers.shift()();
     check('stats: the timer after a reader adds nothing twice', games().length === 3);
     unitDeath(5);
-    winEvents.pagehide();
+    winEvents['pagehide']();
     check('stats: pagehide stores the record still waiting', games().map((g) => g.slot).join() === '2,3,4,5');
-    const core = an.LMAnalytics.core;
+    const core = an['LMAnalytics'].core;
     const T0 = 1e12, M = 60000;
     const kept = core.mergeGames([{ t: T0 + 100000, ms: 5000, peak: 700 }], [{ t: T0 + 102000, ms: 1500, peak: 100 }]).length;
     const same = core.mergeGames([{ t: T0 + 100000, ms: 5000, peak: 700 }], [{ t: T0 + 101000, ms: 5600, peak: 690 }, { t: T0 + 101500, ms: 6000, peak: 680 }]).length;
@@ -3709,7 +3709,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         lmMyPosition: () => ({ x: 400, y: 400, mass: 2000 }),
         lmPlayerPoint: (main, _s, out) => { out.x = main ? p1.x : 400; out.y = main ? p1.y : 400; out.mass = main ? 500 : 2000; return out; }
     };
-    an.window = an;
+    an['window'] = an;
     vm.createContext(an);
     vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/utils/_namespace.js')), an);
     vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/analytics.js')), an);
@@ -3717,22 +3717,22 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     const mass = (t, m, stamp = t) => {
         now = t;
         LMc._lmLastWorldUpdate = stamp;
-        handlers.massUpdate({ ...live, mass: m });
+        handlers['massUpdate']({ ...live, mass: m });
     };
-    handlers.spawn({ ...live, time: 1000 });
+    handlers['spawn']({ ...live, time: 1000 });
     mass(1000, 500);
     /* Rotate Map mirrors X: P1's drawn place is now (400, 0), the server's still (-400, 0) */
     LMc.vnr = 1;
     p1.x = 400;
     mass(2000, 500);
     now = 3000;
-    handlers.death({ ...live, time: 3000, mass: 0, msAlive: 2000 });
+    handlers['death']({ ...live, time: 3000, mass: 0, msAlive: 2000 });
     while (timers.length)
         timers.shift()();
-    const tracks = JSON.parse(store.lmAnalyticsTracks || 'null')?.tracks || [];
+    const tracks = JSON.parse(store['lmAnalyticsTracks'] || 'null')?.tracks || [];
     const trace = tracks.length ? tracks[tracks.length - 1].p : '';
     check('#146 LM-ANALYTICS-01 / LM-COMB-AN-FOCUS-01 / LM-COMB-AN-FLIP-01: a still P1 keeps one place in its trace with P2 focused and the map mirrored (' + trace + ')', trace === 'GgGg');
-    const core = an.LMAnalytics.core;
+    const core = an['LMAnalytics'].core;
     const M = 60000, boundary = new Date(2026, 11, 9).getTime();
     const cross = { t: boundary + M, ms: 60 * M, peak: 100, mode: 'FFA' };
     const parallel = [1, 2, 3].map(slot => ({ t: boundary + 10 * M, ms: 10 * M, peak: 100, slot, mode: 'FFA' }));
@@ -3761,76 +3761,76 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
      * A later sparse split has no evidence in its window; a third ends in death inside it. */
     LMc.vnr = 0;
     p1.x = -400;
-    handlers.spawn({ ...live, time: 9000 });
+    handlers['spawn']({ ...live, time: 9000 });
     mass(9750, 100);
     now = 10000;
-    handlers.split({ ...live, time: 10000 });
+    handlers['split']({ ...live, time: 10000 });
     for (let t = 10250; t <= 14750; t += 250)
         mass(t, 100);
     mass(14999, 50);
     mass(15000, 20);
     mass(19750, 100);
     now = 20000;
-    handlers.split({ ...live, time: 20000 });
+    handlers['split']({ ...live, time: 20000 });
     mass(25000, 20);
     mass(29750, 100);
     now = 30000;
-    handlers.split({ ...live, time: 30000 });
+    handlers['split']({ ...live, time: 30000 });
     now = 31000;
-    handlers.death({ ...live, time: 31000, mass: 0, msAlive: 22000 });
+    handlers['death']({ ...live, time: 31000, mass: 0, msAlive: 22000 });
     while (timers.length)
         timers.shift()();
-    const games = JSON.parse(store.lmAnalyticsGames || 'null')?.games || [];
+    const games = JSON.parse(store['lmAnalyticsGames'] || 'null')?.games || [];
     const last = games[games.length - 1];
     check('#146 split coverage: observed half loss, unknown sparse split, confirmed death loss', !!last && last.spl === 3 && last.splKnown === 2 && last.splBad === 2 && Math.abs((last.splLoss || 0) - 0.75) < 1e-9);
     const old = core.sanitizeGame({ src: 'lm', t: boundary, ms: M, peak: 100, spl: 2, splBad: 0, splLoss: 0 });
     const unknown = core.sanitizeGame({ ...old, splKnown: 0 });
     check('#146 split coverage: legacy counters retained, unknown-only splits excluded from score', old.spl === 2 && old.splKnown === undefined && core.coachScores(old).splits === null && core.coachScores(unknown).splits === null);
-    handlers.spawn({ ...live, time: 40000 });
+    handlers['spawn']({ ...live, time: 40000 });
     mass(40000, 100);
     now = 41001;
-    handlers.split({ ...live, time: 41001 });
+    handlers['split']({ ...live, time: 41001 });
     for (let t = 41250; t < 46001; t += 250)
         mass(t, 100);
     now = 46001;
-    handlers.death({ ...live, time: now, mass: 0, msAlive: 6001 });
+    handlers['death']({ ...live, time: now, mass: 0, msAlive: 6001 });
     while (timers.length)
         timers.shift()();
-    const stale = JSON.parse(store.lmAnalyticsGames).games.slice(-1)[0];
+    const stale = JSON.parse(store['lmAnalyticsGames']).games.slice(-1)[0];
     check('#146 split coverage: stale pre-split baseline and exact-boundary death remain unknown', stale.spl === 1 && stale.splKnown === 0);
-    handlers.spawn({ ...live, time: 50000 });
+    handlers['spawn']({ ...live, time: 50000 });
     mass(50000, 100);
     now = 50250;
-    handlers.split({ ...live, time: now });
+    handlers['split']({ ...live, time: now });
     mass(50500, 100);
     mass(54000, 100);
     mass(55250, 100);
     now = 56000;
-    handlers.death({ ...live, time: now, mass: 0, msAlive: 6000 });
+    handlers['death']({ ...live, time: now, mass: 0, msAlive: 6000 });
     while (timers.length)
         timers.shift()();
-    const gap = JSON.parse(store.lmAnalyticsGames).games.slice(-1)[0];
+    const gap = JSON.parse(store['lmAnalyticsGames']).games.slice(-1)[0];
     check('#146 split coverage: a gap in the middle invalidates apparent success', gap.spl === 1 && gap.splKnown === 0);
-    handlers.spawn({ ...live, time: 60000 });
+    handlers['spawn']({ ...live, time: 60000 });
     mass(60000, 100);
     now = 60250;
-    handlers.split({ ...live, time: now });
+    handlers['split']({ ...live, time: now });
     for (let t = 60500; t < 65250; t += 250)
         mass(t, 100);
     now = 65250;
-    handlers.death({ ...live, time: now, mass: 0, msAlive: 5250 });
+    handlers['death']({ ...live, time: now, mass: 0, msAlive: 5250 });
     while (timers.length)
         timers.shift()();
-    const observed = JSON.parse(store.lmAnalyticsGames).games.slice(-1)[0];
+    const observed = JSON.parse(store['lmAnalyticsGames']).games.slice(-1)[0];
     check('#146 split coverage: a fully observed split ending at the exact boundary is not a death loss', observed.spl === 1 && observed.splKnown === 1 && observed.splBad === 0 && observed.splLoss === 0);
     LMc.vector = [];
-    handlers.spawn({ ...live, time: 70000 });
+    handlers['spawn']({ ...live, time: 70000 });
     mass(70000, 100);
     now = 71000;
-    handlers.death({ ...live, time: now, mass: 0, msAlive: 1000 });
+    handlers['death']({ ...live, time: now, mass: 0, msAlive: 1000 });
     while (timers.length)
         timers.shift()();
-    const uncertain = JSON.parse(store.lmAnalyticsTracks).tracks.slice(-1)[0];
+    const uncertain = JSON.parse(store['lmAnalyticsTracks']).tracks.slice(-1)[0];
     check('#146 heatmaps: a track without explicit rotation data is not labelled canonical', uncertain.frame === 'legacy');
     /* The event producer runs on the render path. A render tick is not proof of a new world packet. */
     LMc.vector = [[0, 0], [1, 0]];
@@ -3838,11 +3838,11 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     scenarios.forEach(function (name, i) {
         const start = 80000 + i * 10000, split = start + 250;
         now = start;
-        handlers.spawn({ ...live, time: start });
+        handlers['spawn']({ ...live, time: start });
         const baseline = name === 'no world stamp' ? 0 : name === 'stale baseline' ? start - 1500 : name === 'future stamp' ? start + 1000 : start;
         mass(start, 100, baseline);
         now = split;
-        handlers.split({ ...live, time: split });
+        handlers['split']({ ...live, time: split });
         for (let t = split + 250; t < split + 5000; t += 250) {
             const stamp = name === 'render-only stall' ? start : name === 'no world stamp' ? 0 :
                 name === 'late network resume' && t < split + 3000 ? start : name === 'packet repeats then resumes' && t < split + 500 ? start :
@@ -3852,46 +3852,46 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                 break;
         }
         now = split + (name === 'death with valid baseline' ? 500 : 5000);
-        handlers.death({ ...live, time: now, mass: 0, msAlive: now - start });
+        handlers['death']({ ...live, time: now, mass: 0, msAlive: now - start });
         while (timers.length)
             timers.shift()();
-        const saved = JSON.parse(store.lmAnalyticsGames).games.slice(-1)[0];
+        const saved = JSON.parse(store['lmAnalyticsGames']).games.slice(-1)[0];
         const expected = name === 'normal coverage' ? [1, 1, 0.5] : name === 'death with valid baseline' ? [1, 1, 1] :
             name === 'exact endpoint' || name === 'packet repeats then resumes' ? [1, 1, 0] : [1, 0, 0];
         check('#146 RA-18-04 committed-world split coverage: ' + name, JSON.stringify([saved.spl, saved.splKnown, saved.splLoss]) === JSON.stringify(expected));
     });
     /* #146 RA-18-03: stale playerSize without cells, !play while P2 alive, and NaN viewXTrue never record camera coordinates */
     const LMcView = LMc;
-    LMcView.playerX = 400;
-    LMcView.playerY = 400;
-    const prevPlayerPt = an.lmPlayerPoint;
-    an.lmPlayerPoint = () => ({ x: 400, y: 400, mass: 100 });
-    const countTracks = () => (JSON.parse(store.lmAnalyticsTracks || 'null')?.tracks || []).length;
+    LMcView['playerX'] = 400;
+    LMcView['playerY'] = 400;
+    const prevPlayerPt = an['lmPlayerPoint'];
+    an['lmPlayerPoint'] = () => ({ x: 400, y: 400, mass: 100 });
+    const countTracks = () => (JSON.parse(store['lmAnalyticsTracks'] || 'null')?.tracks || []).length;
     const tracksBefore = countTracks();
     LMc.playerCells = [];
     LMc.playerSize = 100;
     LMc.play = true;
-    LMcView.viewXTrue = 0;
-    LMcView.viewYTrue = 0;
-    handlers.spawn({ ...live, time: 200000 });
+    LMcView['viewXTrue'] = 0;
+    LMcView['viewYTrue'] = 0;
+    handlers['spawn']({ ...live, time: 200000 });
     mass(200000, 100);
     LMc.playerCells = [{}];
     LMc.play = false;
     mass(201000, 100);
     LMc.play = true;
-    LMcView.viewXTrue = NaN;
-    LMcView.viewYTrue = 0;
+    LMcView['viewXTrue'] = NaN;
+    LMcView['viewYTrue'] = 0;
     mass(202000, 100);
     now = 203000;
-    handlers.death({ ...live, time: now, mass: 0, msAlive: 3000 });
+    handlers['death']({ ...live, time: now, mass: 0, msAlive: 3000 });
     while (timers.length)
         timers.shift()();
-    const afterAdvTracks = JSON.parse(store.lmAnalyticsTracks || 'null').tracks;
+    const afterAdvTracks = JSON.parse(store['lmAnalyticsTracks'] || 'null').tracks;
     const latestAdv = afterAdvTracks.length > tracksBefore ? afterAdvTracks[afterAdvTracks.length - 1] : null;
     check('#146 RA-18-03: no cells with stale size, !play, or NaN viewXTrue never record camera point', !latestAdv || latestAdv.p === '');
-    an.lmPlayerPoint = prevPlayerPt;
-    delete LMcView.viewXTrue;
-    delete LMcView.viewYTrue;
+    an['lmPlayerPoint'] = prevPlayerPt;
+    delete LMcView['viewXTrue'];
+    delete LMcView['viewYTrue'];
     LMc.playerCells = [{}];
     LMc.play = true;
 }
@@ -3905,19 +3905,19 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         location: { hostname: 'x' }, document: { getElementById: () => null },
         legendmod: { isLegendWorld: true, isSocketOpen: () => true }, _lwAuth: { state: 'logged_in' }, application: { sendProto: () => true }
     };
-    hb.window = hb;
+    hb['window'] = hb;
     vm.createContext(hb);
     vm.runInContext(_lmReadSource('LMexpress/engine/core/stats/history-badges.js'), hb);
-    const metrics = () => hb._lmBadgesMetrics(null).m;
-    const reply = hb._lmMatchHistoryServerReply;
+    const metrics = () => hb['_lmBadgesMetrics'](null).m;
+    const reply = hb['_lmMatchHistoryServerReply'];
     /* an answer with no request of this account (sent before a logout): not taken */
     reply({ games: [{ topPosition: 1, playersEaten: 9 }] });
-    check('match history: an answer with no request of this account is not kept', hb._lmServerMatchHistory === undefined && metrics().top === null);
-    hb.Date = { now: () => Date.now() - 5000 };
-    hb._lmMatchHistoryServerRequest();
-    hb.Date = Date;
+    check('match history: an answer with no request of this account is not kept', hb['_lmServerMatchHistory'] === undefined && metrics().top === null);
+    hb['Date'] = { now: () => Date.now() - 5000 };
+    hb['_lmMatchHistoryServerRequest']();
+    hb['Date'] = Date;
     reply({ games: [{ topPosition: 1, playersEaten: 6 }] });
-    const sent = hb._lmMatchHistoryServerRequest();
+    const sent = hb['_lmMatchHistoryServerRequest']();
     const m = metrics();
     check('match history: a new request keeps the last reply\'s games for the Champion / Hunter badges (' + m.top + ' / ' + m.hunt + ')', sent && m.top === 1 && m.hunt === 6);
 }
@@ -3936,7 +3936,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         LMi18n: { lang: () => 'en' },
         legendmod: { isLegendWorld: false }
     };
-    hb.window = hb;
+    hb['window'] = hb;
     vm.createContext(hb);
     vm.runInContext(_lmReadSource('LMexpress/modules/utils/_namespace.js'), hb);
     vm.runInContext(_lmReadSource('LMexpress/engine/core/stats/history-badges.js'), hb);
@@ -3950,8 +3950,8 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     check('#205 badges: stable ids, original thresholds/tiers/colours untouched, new tiers IV-VI on Player, Heavyweight, Glutton and Survivor only (' + defs.length + ')', original && added && defs.length === 30 && new Set(defs.map((d) => d.id)).size === 30);
     if (!(original && added))
         console.log('  ids: ' + ids);
-    const lm = hb.legendmod;
-    const update = () => { vm.runInContext('_lmBadgesUpdate', hb)(); return hb._lmBadgesLast; };
+    const lm = hb['legendmod'];
+    const update = () => { vm.runInContext('_lmBadgesUpdate', hb)(); return hb['_lmBadgesLast']; };
     /* an account record written before #205 (no v): its 15 agar.io badges */
     const acct = vm.runInContext('_lmBdgAcct', hb)({ userId: 'owner' }, false);
     const old15 = ['games1', 'games2', 'games3', 'mass1', 'mass2', 'mass3', 'eat1', 'eat2', 'eat3', 'life1', 'life2', 'life3', 'level1', 'level2', 'level3'];
@@ -3963,7 +3963,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     const upgradeOk = old15.every((id) => up.earned.includes(id)) && ['games4', 'games5', 'mass4', 'eat4'].every((id) => up.earned.includes(id)) &&
         !up.earned.includes('games6') && !up.earned.includes('life4') && up.toasted.length === 0 && toasts.length === 0 && rec1.v === 2 && rec1.e.length === 19;
     update();
-    const reloadOk = toasts.length === 0 && hb._lmBadgesLast.earned.length === 19;
+    const reloadOk = toasts.length === 0 && hb['_lmBadgesLast'].earned.length === 19;
     stats.gamesPlayed = 99999;
     const below = update().toasted.length === 0;
     stats.gamesPlayed = 100000;
@@ -3989,9 +3989,9 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     /* progress toward the next tier in the badge window */
     const next = vm.runInContext('_lmBdgNext', hb)({ games: 67996, mass: 120000, eat: null, life: 4800, alive: null, level: 100, top: null, hunt: null }, ['games1', 'games2', 'games3', 'games4', 'games5', 'mass1', 'mass2', 'mass3', 'mass4', 'life1', 'life2', 'life3', 'level1', 'level2', 'level3']);
     const prog = vm.runInContext('_lmBdgProgress', hb);
-    const pGames = prog(next.games, 67996), pLife = prog(next.life, 4800);
+    const pGames = prog(next['games'], 67996), pLife = prog(next['life'], 4800);
     const tip = vm.runInContext('_lmBdgTip', hb)(byId('life1'));
-    const progOk = next.games.id === 'games6' && next.mass.id === 'mass5' && next.life.id === 'life4' && !next.eat && !next.level && !next.top &&
+    const progOk = next['games'].id === 'games6' && next['mass'].id === 'mass5' && next['life'].id === 'life4' && !next['eat'] && !next['level'] && !next['top'] &&
         pGames.includes('67,996 / 100,000') && pGames.includes('aria-valuenow="67"') && pGames.includes('width:67%') &&
         pLife.includes('1 h 20 min / 2 h') && pLife.includes('aria-valuenow="66"') && prog(byId('games6'), 99999.9).includes('aria-valuenow="99"') && tip === 'Survivor I: Stay alive 10 min in one life';
     check('#205 badges: the next tier per family, its progress (grouped, time units, below 100 % until earned), unknown numbers show none', progOk);
@@ -4039,11 +4039,11 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         setTimeout: () => 0, clearTimeout: (h) => { live.delete(h); }, clearInterval: (h) => { live.delete(h); },
         toast: () => { toasts++; }, T: (k) => k, ui() { }, paint() { }
     };
-    cx.window = { setTimeout: () => { live.add(++tid); return tid; }, setInterval: () => { live.add(++tid); return tid; } };
+    cx['window'] = { setTimeout: () => { live.add(++tid); return tid; }, setInterval: () => { live.add(++tid); return tid; } };
     vm.createContext(cx);
     vm.runInContext('var W = null, clipCap = null, clipStopping = [], CLIP_MAX_MS = 15000;\n' + uiAst.symbol('pickVideoMime') + '\n' + uiAst.symbol('stopVideoClip') + '\n' +
         uiAst.symbol('presentedClipCanvas') + '\n' + uiAst.symbol('toggleVideoClip') + '\nfunction busy() { return !!clipCap; }', cx, { filename: 'replaystudio-ui.js#clip' });
-    const toggle = cx.toggleVideoClip, stopClip = cx.stopVideoClip, busy = cx.busy;
+    const toggle = cx['toggleVideoClip'], stopClip = cx['stopVideoClip'], busy = cx['busy'];
     toggle(); /* A records */
     const A = recs[0];
     toggle(); /* A stopped normally; its stop event not delivered yet */
@@ -4077,23 +4077,23 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     let usePixi = true, pxLost = false;
     const mockPixiCanvas = new MockCanvasElement();
     const rsCoreRef = { core: null };
-    cx.window.drawRender = { _lmPixi: { get state() { return 'ready'; }, get lost() { return pxLost; }, canvas: mockPixiCanvas } };
-    cx.document = {
+    cx['window'].drawRender = { _lmPixi: { get state() { return 'ready'; }, get lost() { return pxLost; }, canvas: mockPixiCanvas } };
+    cx['document'] = {
         getElementById: (id) => (id === 'canvas' ? mockCanvas : null),
         createElement: () => ({ style: {}, click() { downloads++; }, remove() { } }),
         body: { appendChild() { } }
     };
-    const origInterval = cx.window.setInterval;
+    const origInterval = cx['window'].setInterval;
     const clipIntervals = [];
-    cx.window.setInterval = (f) => { clipIntervals.push(f); live.add(++tid); return tid; };
-    mockCanvas.style.filter = 'opacity(0)';
+    cx['window'].setInterval = (f) => { clipIntervals.push(f); live.add(++tid); return tid; };
+    mockCanvas.style['filter'] = 'opacity(0)';
     /* stop clip started at line 3914 cleanly before starting Pixi presentation test */
     recs[2].state = 'inactive';
     if (recs[2].onstop)
         recs[2].onstop();
     recs.length = 0;
     downloads = 0;
-    const pCav = cx.presentedClipCanvas;
+    const pCav = cx['presentedClipCanvas'];
     const pickedPixi = pCav() === mockPixiCanvas;
     toggle();
     const clipP = recs[0];
@@ -4106,9 +4106,9 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     if (clipP.onstop)
         clipP.onstop();
     const stoppedOnSwitch = !busy() && downloads === 1;
-    mockCanvas.style.filter = '';
+    mockCanvas.style['filter'] = '';
     const pickedFallback = pCav() === mockCanvas && usePixi;
-    cx.window.setInterval = origInterval;
+    cx['window'].setInterval = origInterval;
     void rsCoreRef;
     check('#146 RA-11-02/R1: presentedClipCanvas follows opacity(0) Pixi presentation and stops active clip if presented canvas is lost/switched (' + JSON.stringify({ pickedPixi, stoppedOnSwitch, pickedFallback }) + ')', pickedPixi && stoppedOnSwitch && pickedFallback);
 }
@@ -4189,7 +4189,7 @@ pending.push((async () => {
                 return Promise.resolve(null);
             return L.lmFilePartsCooperative(owner, JSON.stringify(L.fileSpec(spec, side)), () => current() && recs[k] === owner);
         },
-        unpackPackets: () => recs.large.slice(),
+        unpackPackets: () => recs['large'].slice(),
         libGet: () => new Promise((resolve, reject) => gets.push({ resolve, reject })),
         libError: (e) => { uiErrors.push(e); },
         importError: (e) => { uiErrors.push(e); },
@@ -4205,19 +4205,19 @@ pending.push((async () => {
         stopVideoClip: () => { },
         uiTimer: 0
     };
-    uc.window = uc;
+    uc['window'] = uc;
     vm.createContext(uc);
     vm.runInContext([
         withNeed(lmRsUiSrc, lmRsUiAst.span('exportGeneration', 'W')),
         withNeed(lmRsUiSrc, lmRsUiAst.span('/hide', 'marksReset'))
     ].join('\n'), uc);
-    uc.download = (parts, name) => {
+    uc['download'] = (parts, name) => {
         downloads.push({ name, text: parts.join('') });
     };
-    const expMem = uc.exportMemory;
-    const expLib = uc.exportLibrary;
-    const hideUi = uc.hide;
-    const disposeUi = uc.onDispose;
+    const expMem = uc['exportMemory'];
+    const expLib = uc['exportLibrary'];
+    const hideUi = uc['hide'];
+    const disposeUi = uc['onDispose'];
     const tickUi = () => new Promise((r) => setTimeout(r, 0));
     expMem('small');
     check('#136 J-09 UI: small memory recording exports synchronously without waiting', downloads.length === 1 && downloads[0].name === 'small');
@@ -4241,16 +4241,16 @@ pending.push((async () => {
     await tickUi();
     check('#136 J-09 UI: superseded and disposed library exports never trigger late downloads', downloads.length === 2 && uiErrors.length === 0);
     /* Clip export (exportPartsFor) large cooperative path + supersession */
-    const expParts = uc.exportPartsFor;
+    const expParts = uc['exportPartsFor'];
     let clipDone;
     const waitClip = new Promise((resolve) => { clipDone = resolve; });
-    const prevDl = uc.download;
-    uc.download = (parts, name) => {
+    const prevDl = uc['download'];
+    uc['download'] = (parts, name) => {
         prevDl(parts, name);
         if (name === 'clip-large')
             clipDone();
     };
-    expParts(recs.large, spec, side, 'clip-large');
+    expParts(recs['large'], spec, side, 'clip-large');
     await waitClip;
     check('#136 J-09 UI: large clip export completes cooperatively with valid .lm payload', downloads.length === 3 && downloads[2].name === 'clip-large' && L.parseLmText(downloads[2].text).packets.length === 300);
 })());
@@ -4304,10 +4304,10 @@ pending.push((async () => {
                             this.onmessage({ data: msg });
                     }
                 };
-                selfCtx.self = selfCtx;
+                selfCtx['self'] = selfCtx;
                 vm.createContext(selfCtx);
                 vm.runInContext(src, selfCtx, { filename: 'replay-parse-worker.js' });
-                const onmsg = selfCtx.onmessage;
+                const onmsg = selfCtx['onmessage'];
                 onmsg({ data });
             };
             if (deferReplies)
@@ -4361,17 +4361,17 @@ pending.push((async () => {
         indexedDB: {
             open() {
                 const req = {};
-                queueMicrotask(() => { if (typeof req.onerror === 'function')
-                    req.onerror(); });
+                queueMicrotask(() => { if (typeof req['onerror'] === 'function')
+                    req['onerror'](); });
                 return req;
             }
         }
     };
-    wCtx.window = wCtx;
+    wCtx['window'] = wCtx;
     vm.createContext(wCtx);
     vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/utils/_namespace.js')), wCtx, { filename: '_namespace.js' });
     vm.runInContext(src, wCtx, { filename: 'replaystudio.js' });
-    const rsObj = wCtx.LMReplayStudio;
+    const rsObj = wCtx['LMReplayStudio'];
     let uiOpen = true;
     rsObj.ui = {
         show() { uiOpen = true; }, hide() { uiOpen = false; }, place() { }, isOpen: () => uiOpen,
