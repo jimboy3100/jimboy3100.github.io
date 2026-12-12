@@ -5065,6 +5065,14 @@ async function runRest() {
         check('Daily Deal after a logout: the account reset empties agar.io\'s offers component, so the next account is not shown the old account\'s offer', a >= 0 && b > a && result === false && opened.length === 0 && offersVm['promoId'] === 0 && offersVm['promoConfig'] === null &&
             offersVm['promoCallback'] === null && pctx['_lmOfficialPromotion'] === null, { a, b, result, opened, promoId: offersVm['promoId'], hasCallback: typeof offersVm['promoCallback'] });
     }
+    /* the free coins claim of the Shop had no button since its UI was removed: claimFreeCoins, its
+     * #claimFreeCoinsBtn and its _freeCoinsTimeout stay gone */
+    {
+        const files = ['LMexpress/modules/shop/shop-balance.js', 'LMexpress/modules/shop/shop-deals-grid.js',
+            'LMexpress/modules/shop/shop-modal.js', 'LMexpress/engine/core/agar-config/agar-auth.js'];
+        const left = files.filter((f) => /claimFreeCoins|_freeCoinsTimeout/.test(rd(f)));
+        check('Shop: the buttonless free coins claim (claimFreeCoins, #claimFreeCoinsBtn, _freeCoinsTimeout) stays removed', left.length === 0, left);
+    }
     console.log(fail ? fail + ' FAILED' : 'all shop entry & validation checks passed');
     process.exit(fail ? 1 : 0);
 }

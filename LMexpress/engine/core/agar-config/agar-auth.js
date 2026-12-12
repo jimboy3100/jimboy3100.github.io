@@ -788,7 +788,6 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
             '_boostTimeout',
             '_rewardLinkTimeout',
             '_adRewardTimeout',
-            '_freeCoinsTimeout',
             '_leagueTimeout',
             '_leaguesTimeout',
             '_leagueRequestTimeout',

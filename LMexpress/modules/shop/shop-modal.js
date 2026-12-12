@@ -129,8 +129,7 @@
             '#dealsGrid::-webkit-scrollbar { width: 6px; }',
             '#dealsGrid::-webkit-scrollbar-track { background: rgba(0,0,0,0.2); border-radius:var(--lm-radius,6px); }',
             '#dealsGrid::-webkit-scrollbar-thumb { background: ' + t.pc2 + '; border-radius:var(--lm-radius,6px); }',
-            '#dealsGrid::-webkit-scrollbar-thumb:hover { background: ' + t.tc2 + '; }',
-            '#claimFreeCoinsBtn:hover { background: ' + t.b2 + ' !important; transform: scale(1.05); }'
+            '#dealsGrid::-webkit-scrollbar-thumb:hover { background: ' + t.tc2 + '; }'
         ].join('\n');
         document.head.appendChild(styleEl);
     }

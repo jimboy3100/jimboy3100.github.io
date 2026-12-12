@@ -281,7 +281,6 @@ interface LmShop {
     /* shop-balance.js */
     updateDealsBalance?: () => void;
     updateUploadBalance?: () => void;
-    claimFreeCoins?: () => void;
     /* shop-deal-card.js: deal card HTML */
     dealCard?: (opts: LmShopDealCardOpts) => string;
     dealIconCircle?: (emoji: string, t: Partial<LmShopTheme>, borderColor?: string, bgColor?: string) => string;
@@ -667,7 +666,6 @@ interface Window {
     validateShopIntegrity: (actionName?: string) => boolean;
     /* modules/shop/shop-balance.js */
     _lmShopBalanceLoaded?: boolean;
-    claimFreeCoins: () => void;
     updateDealsBalance: () => void;
     updateUploadBalance: () => void;
     /* modules/shop/shop-button-helpers.js */
@@ -846,8 +844,6 @@ interface Window {
     _lmShopClose?: () => void;
     /* modules/shop/shop-auth-state.js, modules/shop/shop-modal.js */
     _shopLoginCheckInterval?: ReturnType<typeof setInterval> | null;
-    /* modules/shop/shop-balance.js, modules/shop/shop-deals-grid.js */
-    _freeCoinsTimeout?: ReturnType<typeof setTimeout> | null;
     /* modules/shop/shop-deals-grid.js, modules/shop/shop-payment.js */
     _boostTimeout?: ReturnType<typeof setTimeout> | null;
     _dealBundleTimeout?: ReturnType<typeof setTimeout> | null;
