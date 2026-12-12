@@ -6868,12 +6868,14 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
     interface L3Shader { id?: string; glProgram?: { vertex: string; fragment: string }; resources: Record<string, unknown> }
     interface L3Buf { data: Float32Array; ups: number[]; update(n: number): void }
     interface L3S { cell: L3Shader; cellOn: boolean; links: unknown[] | null; fail: boolean; gen: number }
+    interface L3Run { shader: L3Shader }
     interface L3P {
         state: string; lost: boolean; gl: object | null; jelly: boolean; text: boolean; cellMax: number;
-        cells: { shader: L3Shader }; cellU: object; cellOri: L3Buf; lm3d?: L3S | null;
+        cells: { shader: L3Shader }; cellU: object; cellOri: L3Buf; lm3d?: L3S | null; lm3dBad?: number | undefined;
         renderer: { shader: { _getProgramData(p: object): void } };
+        ordSegs?: { body: L3Run }[]; ordJSegs?: { fill: L3Run }[];
     }
-    interface L3State { want: boolean; on: boolean; why: string; frames: number; classic: number }
+    interface L3State { want: boolean; on: boolean; why: string; frames: number; classic: number; ordered: number; attempts: number }
     interface L3R {
         _jellyFrameId: number; _glSkinFrame: number; _lmGlGen: number; _lmPixi: L3P | null; camX: number; camY: number; scale: number;
         _lmGlslCell(s?: boolean): { vs: string; fs: string };
@@ -6892,19 +6894,38 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
     let linkState = 0, starts = 0, adopted = 0;
     const dr = {
         _jellyFrameId: 1, _glSkinFrame: 1, _lmGlGen: 1, _lmPixi: null, camX: 0, camY: 0, scale: 1,
-        _lmPixiActive: (): boolean => true, _lmRawGlLost: (): boolean => false, _lmRawGlLinkFree: (): void => { },
+        _lmPixiActive: (): boolean => true, _lmRawGlLost: (): boolean => false, _lmRawGlLinkFree: (_gl: object, _job: { prog: unknown }): void => { },
         _lmRawGlLinkStart: (): object => { starts++; return { prog: { n: starts }, vs: {}, fs: {}, par: true }; },
         _lmRawGlLinkPoll: (): number => linkState,
         _lmRawGlAdoptProgram: (_gl: object, _prog: object, make: () => void): boolean => { make(); adopted++; return true; },
-        getLegendWorldAttachedRenderPoint: (x: number, y: number): { x: number; y: number } => ({ x: x, y: y }), _elMapPointA: {}
+        getLegendWorldAttachedRenderPoint: (x: number, y: number): { x: number; y: number } => ({ x: x, y: y }), _elMapPointA: {},
+        /* (the ordered runs' cell arena: render-pixi-init.js, not loaded here) */
+        _lmPxArena: (): object => arena
     };
-    class Prog { vertex: string; fragment: string; constructor(o: { vertex: string; fragment: string }) { this.vertex = o.vertex; this.fragment = o.fragment; } }
-    class Shader { glProgram: Prog; resources: Record<string, unknown>; constructor(o: { glProgram: Prog; resources: Record<string, unknown> }) { this.glProgram = o.glProgram; this.resources = o.resources; } }
+    const arena = { ext: undefined as unknown, geom: { added: [] as string[], addAttribute(n: string): void { this.added.push(n); } } };
+    /* the PixiJS stand-ins: shader constructions counted (shaderPlan: the n-th construction throws) and destroys counted */
+    let shadersMade = 0;
+    const shaderPlan: number[] = [], destroyed: unknown[] = [];
+    class Prog {
+        vertex: string; fragment: string; destroyed = false;
+        constructor(o: { vertex: string; fragment: string }) { this.vertex = o.vertex; this.fragment = o.fragment; }
+        destroy(): void { this.destroyed = true; destroyed.push(this); }
+    }
+    class Shader {
+        glProgram: Prog; resources: Record<string, unknown>; destroyed = false;
+        constructor(o: { glProgram: Prog; resources: Record<string, unknown> }) {
+            shadersMade++;
+            if (shaderPlan.indexOf(shadersMade) >= 0) throw new Error('no shader');
+            this.glProgram = o.glProgram; this.resources = o.resources;
+        }
+        destroy(): void { this.destroyed = true; destroyed.push(this); }
+    }
+    class UniformGroup { uniforms: Record<string, unknown>; constructor(u: Record<string, { value: unknown }>) { this.uniforms = {}; for (const k in u) this.uniforms[k] = u[k]!.value; } update(): void { } }
     const sb: Record<string, unknown> = {
         legendmod: LM, drawRender: dr, defaultmapsettings: ms, defaultSettings: { textAlpha: 1 }, _lmDlVirus: null, LM_DL_VIRUS_A: 0.55,
         lmSessionType: (): string => 'spectate', console: { warn: (): void => { } },
         _lmMergeDescriptors: (t: object, s2: object): object => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s2)),
-        PIXI: { Shader: Shader, GlProgram: Prog }
+        PIXI: { Shader: Shader, GlProgram: Prog, UniformGroup: UniformGroup }
     };
     sb['window'] = sb;
     vm.createContext(sb);
@@ -7006,10 +7027,56 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
     frame(); c9.x += 10; R._lm3dRoll(c9); R._lm3dRoll(c9);
     check('#222 roll: a recycled object (another id) starts upright, and a ball steps once per frame (asked twice, turned once)',
         recycled === '0,0,0,1' && Math.abs(ang(c9) - 0.1) < 1e-9, recycled + ' / ' + ang(c9));
+    /* review L3D-R02: a long time between two drawn frames, a map flip by vnr, a Replay Studio epoch and
+     * an object recycled within the frame it was already stepped in */
+    const c13 = mk(31, 100);
+    R._lm3dRoll(c13);
+    frame(1000); c13.x += 50; R._lm3dRoll(c13);
+    const stall = ang(c13);
+    frame(300); c13.x += 10; R._lm3dRoll(c13);
+    const stall2 = ang(c13);
+    frame(); c13.x += 10; R._lm3dRoll(c13);
+    const after = ang(c13);
+    const lmv = LM as typeof LM & { vnr?: number };
+    frame(); lmv.vnr = 2; c13.x += 10; R._lm3dRoll(c13);
+    const vflip = ang(c13);
+    frame(); (sb as { _lmReplayEpoch?: number })._lmReplayEpoch = 1; c13.x += 10; R._lm3dRoll(c13);
+    const seek = ang(c13);
+    frame(); c13.x += 10; R._lm3dRoll(c13);
+    const goes = ang(c13);
+    c13.id = 77; R._lm3dRoll(c13);
+    const sameF = q(c13);
+    check('#222 roll (L3D-R02): no turn across 1 s or 300 ms between drawn frames (a stall, a held replay frame), a Rotate Map vnr change or a Replay Studio start / seek / stop; it rolls on after each; an object recycled in the frame it was stepped in starts upright at once',
+        stall === 0 && stall2 === 0 && Math.abs(after - 0.1) < 1e-9 && Math.abs(vflip - 0.1) < 1e-9 && Math.abs(seek - 0.1) < 1e-9 && Math.abs(goes - 0.2) < 1e-9 && sameF === '0,0,0,1',
+        [stall, stall2, after, vflip, seek, goes, sameF].join());
+    const replaySrc = fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'replaystudio.js'), 'utf8');
+    check('#222 roll (L3D-R02): Replay Studio tells every new played-world epoch (start, seek, stop, rebuild) to the renderer: no playEpoch++ outside nextEpoch',
+        (replaySrc.match(/playEpoch\+\+/g) || []).length === 1 && (replaySrc.match(/nextEpoch\(\)/g) || []).length >= 5 && /window\._lmReplayEpoch = \(window\._lmReplayEpoch \|\| 0\) \+ 1/.test(replaySrc));
     const c10 = mk(10, 5);
     R._lm3dRoll(c10);
     move(c10, 1, 60, 0);
-    check('#222 roll: a tiny fast ball turns at most 1 rad a frame (no strobing)', Math.abs(ang(c10) - 1) < 1e-9, String(ang(c10)));
+    check('#222 roll: a tiny fast ball turns at most 30 rad a second (60 units at radius 5 in a 60 Hz frame: 0.5 rad, not 12)', Math.abs(ang(c10) - 0.5) < 1e-9, String(ang(c10)));
+    /* review L3D-R01: the same move at 30, 60 and 144 frames a second and at uneven intervals: the
+     * same turn. Over 1 s, 900 units: radius 100 turns 9 rad (distance / radius), radius 10 (an
+     * eject) 30 rad (the rate held), whatever the frame rate. Compared as the final quaternion */
+    const qAt = (th: number): number[] => { let y = -Math.sin(th / 2), w = Math.cos(th / 2); if (w < 0) { y = -y; w = -w; } return [y, w]; };
+    const run = (id: number, r: number, steps: number[]): L3Cell => {
+        const c = mk(id, r);
+        frame(); R._lm3dRoll(c);
+        for (const ms2 of steps) { frame(ms2); c.x += 900 * ms2 / 1000; R._lm3dRoll(c); }
+        return c;
+    };
+    const even = (hz: number): number[] => Array.from({ length: hz }, () => 1000 / hz);
+    const uneven: number[] = [];
+    for (let left = 1000; left > 1e-9;) { const st2 = Math.min(left, 4 + rnd0() * 36); uneven.push(st2); left -= st2; }
+    function rnd0(): number { return ((uneven.length * 7919) % 97) / 97; }
+    const fpsOk = (r: number, th: number): { ok: boolean; info: string } => {
+        const want = qAt(th), got = [30, 60, 144].map((hz) => run(900 + hz + r, r, even(hz))).concat([run(990 + r, r, uneven)]);
+        return { ok: got.every((c) => Math.abs(c._lm3d!.qy - want[0]!) < 1e-6 && Math.abs(c._lm3d!.qw - want[1]!) < 1e-6 && Math.abs(c._lm3d!.qx) < 1e-9), info: got.map(q).join(' | ') };
+    };
+    const big = fpsOk(100, 9), tiny = fpsOk(10, 30);
+    check('#222 roll (L3D-R01): 900 units in 1 s turn a radius 100 ball 9 rad and a radius 10 eject 30 rad (the rate held) at 30, 60 and 144 Hz and at uneven frame intervals alike',
+        big.ok && tiny.ok, big.info + ' || ' + tiny.info);
     let seed = 7;
     const rnd = (): number => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
     const c11 = mk(11, 100);
@@ -7064,27 +7131,114 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
         !p1 && w1 === 'backend' && !p2 && w2 === 'preparing' && made && R._lm3dOnF === dr._glSkinFrame && p3 && on3 && ms['graphics3d'] === true,
         JSON.stringify({ p1, w1, p2, w2, made, p3, on3, starts, adopted }));
     R._lm3dCells(P.cellMax);
+    /* review L3D-R05: an ordered frame draws its bodies 3D too: the body mesh and the ordered body runs
+     * take the variant, the runs' cell arena gets the orientation stream (once) */
+    const S = P.lm3d!, runs = [{ body: { shader: c0 } }, { body: { shader: c0 } }];
+    P.ordSegs = runs;
     R._lm3dFrame(P, false, true, 3);
-    const ord = P.cells.shader === c0 && R.lm3dState().why === 'ordered' && !R.lm3dState().on;
-    R._lm3dFrame(P, false, false, 3);
-    const drawn = P.cells.shader === P.lm3d!.cell && P.cellOri.data === R._lm3dCO && R.lm3dState().on && R.lm3dState().frames === 1;
+    const ord = P.cells.shader === S.cell && runs.every((x) => x.body.shader === S.cell) && R.lm3dState().on && R.lm3dState().ordered === 1 &&
+        arena.geom.added.join() === 'a_orient' && !!arena.ext;
     R._lm3dPut(P);
-    const back = P.cells.shader === c0;
+    const ordBack = P.cells.shader === c0 && runs.every((x) => x.body.shader === c0) && !(S as L3S & { cellOn: boolean }).cellOn;
     dr._glSkinFrame++;
     R._lm3dPrep(P, false);
-    R._lm3dFrame(P, false, false, 3);
+    R._lm3dFrame(P, false, true, 3);
     R._lm3dPut(P);
-    check('#222 on: an ordered frame stays classic as a whole; a 3D frame puts the variant on the body mesh with its orientations (uploaded as far as drawn), the next scene starts classic',
-        ord && drawn && back && ups.join() === '48', JSON.stringify({ ord, drawn, back, ups }));
-    const P2: L3P = { ...P, lm3d: null, cells: { shader: c0 }, cellOri: { data: new Float32Array(4), ups: [], update(): void { } } };
+    R._lm3dFrame(P, false, false, 3);
+    const drawn = P.cells.shader === S.cell && P.cellOri.data === R._lm3dCO && R.lm3dState().on && R.lm3dState().frames === 3 && arena.geom.added.length === 1;
+    R._lm3dPut(P);
+    const back = P.cells.shader === c0;
+    check('#222 on (L3D-R05): an ordered frame draws its bodies 3D as a normal frame does (the body mesh, every ordered body run, the runs\' arena with the orientations, added once); the next scene starts classic',
+        ord && ordBack && drawn && back, JSON.stringify({ ord, ordBack, drawn, back, ups, added: arena.geom.added }));
+    /* the ordered runs' draw points the orientation stream at the run's first instance, for a program that reads it */
+    const isb: Record<string, unknown> = { drawRender: {}, _lmMergeDescriptors: sb['_lmMergeDescriptors'] };
+    isb['window'] = isb;
+    vm.createContext(isb);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-pixi-init.js'), 'utf8'), isb, { filename: 'render-pixi-init.js' });
+    const IR = isb['drawRender'] as Record<string, (...a: unknown[]) => unknown>;
+    const ptr: unknown[][] = [], bound: unknown[] = [], oriBuf = { id: 'ori' };
+    const rr = { gl: { FLOAT: 5126, vertexAttribPointer: (...a: unknown[]): void => { ptr.push(a); } }, shader: { bind: (): void => { } },
+        geometry: { bind: (): void => { }, draw: (): void => { } }, state: { set: (): void => { } }, buffer: { bind: (b: unknown): void => { bound.push(b); } } };
+    const runA = { own: false, live: 10, stride: 10, buf: { data: new Float32Array(100) }, data: new Float32Array(100), inst: [], geom: {}, ext: { buf: oriBuf, name: 'a_orient', size: 4, stride: 16 } };
+    const runThis = { _lmRawGlInstPointers: (): void => { } };
+    IR['_lmPxRunDraw']!.call(runThis, rr, { A: runA, shader: { glProgram: { _attributeData: { a_orient: { location: 7 } } } }, base: 3, n: 4 });
+    const p3d = JSON.stringify(ptr), oriBound = bound[bound.length - 1] === oriBuf;
+    ptr.length = 0;
+    IR['_lmPxRunDraw']!.call(runThis, rr, { A: runA, shader: { glProgram: { _attributeData: {} } }, base: 3, n: 4 });
+    check('#222 on (L3D-R05): an ordered body run of the 3D program reads the orientations from its first instance (a_orient at 3 x 16 bytes); the classic program\'s run points nothing more',
+        p3d === JSON.stringify([[7, 4, 5126, false, 16, 48]]) && oriBound && ptr.length === 0, p3d + ' ' + JSON.stringify(ptr));
+    /* review L3D-R03: failures are kept for the context generation, passing states are asked again */
+    const mkP = (): L3P => ({ ...P, lm3d: null, lm3dBad: undefined, cells: { shader: c0 }, cellOri: { data: new Float32Array(4), ups: [], update(): void { } }, ordSegs: [] });
+    const P2 = mkP();
     R._lmPixi = P2;
     linkState = -1;
-    dr._glSkinFrame++;
-    const f1 = R._lm3dPrep(P2, false), fw = R.lm3dState().why;
-    dr._glSkinFrame++;
-    const f2 = R._lm3dPrep(P2, false);
-    check('#222 on: a program that does not link leaves this context classic (shader) and the setting as the player chose it',
-        !f1 && !f2 && fw === 'shader' && R.lm3dState().why === 'shader' && ms['graphics3d'] === true && P2.cells.shader === c0, fw);
+    frame(); dr._glSkinFrame++;
+    const f1 = R._lm3dPrep(P2, false), fw = R.lm3dState().why, st0 = starts;
+    for (let i = 0; i < 120; i++) { frame(); dr._glSkinFrame++; R._lm3dPrep(P2, false); }
+    const failKept = starts === st0 && R.lm3dState().why === 'shader' && P2.cells.shader === c0 && ms['graphics3d'] === true;
+    /* a restored context (a new generation, the same state): linked again, drawn 3D */
+    dr._lmGlGen++;
+    linkState = 1;
+    frame(); dr._glSkinFrame++;
+    const rec = R._lm3dPrep(P2, false), recLinks = starts === st0 + 1;
+    check('#222 on (L3D-R03/R04): a program that does not link leaves this context classic (shader) for the rest of its generation (120 frames: no new link), the setting as chosen; a restored context (new generation, same state) links again and draws 3D',
+        !f1 && fw === 'shader' && failKept && rec && recLinks, JSON.stringify({ f1, fw, failKept, rec, recLinks, starts, st0 }));
+    const P3 = mkP();
+    R._lmPixi = P3;
+    const N0 = R.lm3dState().attempts, d0 = destroyed.length;
+    shaderPlan.push(shadersMade + 1);
+    let throws = 0;
+    for (let i = 0; i < 120; i++) { frame(); dr._glSkinFrame++; if (!R._lm3dPrep(P3, false)) throws++; }
+    const tried = R.lm3dState().attempts - N0;
+    shaderPlan.length = 0;
+    shaderPlan.push(shadersMade + 2);
+    const P4 = { ...mkP(), text: true, textNone: {} } as L3P;
+    R._lmPixi = P4;
+    frame(); dr._glSkinFrame++;
+    const partial = !R._lm3dPrep(P4, false) && P4.lm3d === null && destroyed.length === d0 + 2 && (destroyed[d0] as Shader).glProgram === destroyed[d0 + 1];
+    shaderPlan.length = 0;
+    const startFail = dr._lmRawGlLinkStart;
+    dr._lmRawGlLinkStart = (): object => null as unknown as object;
+    const P5 = mkP(), lost = { v: true }, lostFn = dr._lmRawGlLost;
+    dr._lmRawGlLost = (): boolean => lost.v;
+    R._lmPixi = P5;
+    frame(); dr._glSkinFrame++;
+    const wLost = (R._lm3dPrep(P5, false), R.lm3dState().why), badLost = P5.lm3dBad;
+    lost.v = false;
+    const a5 = R.lm3dState().attempts;
+    for (let i = 0; i < 120; i++) { frame(); dr._glSkinFrame++; R._lm3dPrep(P5, false); }
+    const linkKept = R.lm3dState().why === 'shader' && P5.lm3dBad === dr._lmGlGen && R.lm3dState().attempts === a5 + 1;
+    dr._lmRawGlLinkStart = startFail;
+    dr._lmRawGlLost = lostFn;
+    check('#222 on (L3D-R03): a variant PixiJS will not make is tried once a generation (120 frames: 1 try, classic), what was made of it is destroyed with its program; a lost context is passing (backend, kept for no generation); a link that cannot start is kept as a failure (1 try in 120 frames)',
+        throws === 120 && tried === 1 && partial && wLost === 'backend' && badLost === undefined && linkKept, JSON.stringify({ throws, tried, partial, wLost, badLost, linkKept, d: destroyed.length - d0 }));
+    /* review L3D-R04: the state's teardown (_lmPixiFreeOwnedDraws) destroys the variants and the classic
+     * shaders they stand in for, the nick program, the orientation streams and the pending links, each once */
+    const P6 = mkP();
+    R._lmPixi = P6;
+    linkState = 0;
+    frame(); dr._glSkinFrame++;
+    const P6x = P6 as L3P & { cellOri: L3Buf & { destroy?(): void; destroyed?: boolean }; jellyFill?: object; text?: boolean };
+    R._lm3dPrep(P6, false);
+    const S6 = P6.lm3d! as L3S & { links: { job: { prog: unknown } }[] | null; text?: unknown };
+    const pend = ((S6.links || []) as { job: { prog: unknown } }[]).map((l) => l.job.prog), freed: unknown[] = [];
+    const linkFree = dr._lmRawGlLinkFree;
+    dr._lmRawGlLinkFree = (_gl: object, job: { prog: unknown }): void => { freed.push(job.prog); };
+    let oriKills = 0, jOriKills = 0;
+    P6x.cellOri.destroy = (): void => { oriKills++; };
+    const jOri = { destroy: (): void => { jOriKills++; } };
+    P6x.jellyFill = { mesh: { shader: null }, ori: jOri };
+    const none = (): void => undefined;
+    Object.assign(dr, { _lmPixiFreeOwnedDraws: IR['_lmPixiFreeOwnedDraws'], _lmGlSkinRelease: none, _lmPixiBridgeFree: none, _lmPixiCachesReset: none, _lmPixiInkOff: none, _lmPixiRemovedFiltersFree: none });
+    const kd0 = destroyed.length;
+    (dr as unknown as { _lmPixiFreeOwnedDraws(P: object): void })._lmPixiFreeOwnedDraws(P6);
+    const killed = destroyed.slice(kd0);
+    const teardown = P6.lm3d === null && P6x.cellOri === null && oriKills === 1 && jOriKills === 1 && freed.length === pend.length && pend.length === 1 &&
+        killed.indexOf(S6.cell) >= 0 && killed.indexOf((S6.cell as L3Shader).glProgram) >= 0 && new Set(killed).size === killed.length;
+    dr._lmRawGlLinkFree = linkFree;
+    check('#222 teardown (L3D-R04): the 3D variants, the classic shaders they stand in for and their programs are destroyed once each, the orientation streams once, the links still pending let go, the state emptied',
+        teardown, JSON.stringify({ lm3d: P6.lm3d, oriKills, jOriKills, freed: freed.length, pend: pend.length, killed: killed.length, uniq: new Set(killed).size }));
+    R._lmPixi = P;
     /* the nick printed on its ball */
     const atlas = { code: [5] };
     R._lmTextAtlas = atlas;
