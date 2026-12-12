@@ -1174,6 +1174,28 @@
                 return rawL ? JSON.parse(rawL) : null;
             } catch (e) { return null; }
         }
+        /* #212: a code's layouts over the stored ones. The code's current layout, active name, snap and bar place apply as
+         * before; its named layouts are added to this device's (a code from a device without named layouts carried an empty
+         * set, which wiped them). The code's go first: the editor keeps the first 12 (cleanStore), so its active one stays.
+         * A stored value without named layouts (none, damaged, an older one): the code's as it is. */
+        function mergeShareLayouts(code: Record<string, unknown>, storedRaw: string | null): Record<string, unknown> {
+            var stored: unknown = null;
+            try { stored = storedRaw ? JSON.parse(storedRaw) : null; } catch (e) { stored = null; }
+            var have = stored && typeof stored === 'object' && !Array.isArray(stored) ? (stored as Record<string, unknown>)['named'] : null;
+            if (!have || typeof have !== 'object' || Array.isArray(have)) return code;
+            var mine = have as Record<string, unknown>, theirs = code['named'];
+            var named: Record<string, unknown> = {}, out: Record<string, unknown> = {};
+            Object.keys(code).forEach(function (k) { out[k] = code[k]; });
+            if (theirs && typeof theirs === 'object' && !Array.isArray(theirs)) {
+                var t = theirs as Record<string, unknown>;
+                Object.keys(t).forEach(function (k) { named[k] = t[k]; });
+            }
+            Object.keys(mine).forEach(function (k) {
+                if (k !== '__proto__' && k !== 'constructor' && k !== 'prototype' && !Object.prototype.hasOwnProperty.call(named, k)) named[k] = mine[k];
+            });
+            out['named'] = named;
+            return out;
+        }
         function importFromBox() {
             if (shareBox.style.display === 'none' || !shareBox.value.trim()) {
                 shareBox.style.display = 'block';
@@ -1181,16 +1203,19 @@
                 return;
             }
             var dec = decodeShareCode(shareBox.value);
-            if (!dec) { shareToast('warning', 'misc.mobile.shareInvalid'); return; }
+            /* #212: the code's layouts per entry by the settings import's rule for the same key (map-settings.js
+             * lmTouchLayoutsFit): a named layout the editor drops refuses the code before anything is written */
+            if (!dec || (dec.l && typeof lmTouchLayoutsFit === 'function' && !lmTouchLayoutsFit(dec.l))) { shareToast('warning', 'misc.mobile.shareInvalid'); return; }
             shareGen++;
             /* #198 review UI198-R14: the preferences and the layouts are stored together or not at all: a refused
              * write (quota, blocked storage) puts back what was stored, says so and keeps the code to try again */
             var oldP: string | null = null;
             try { oldP = localStorage.getItem(PREF_KEY); } catch (e) { }
-            var okP = true, okL = true;
+            var okP = true, okL = true, oldL: string | null = null;
+            try { oldL = localStorage.getItem('lm-mobile-layouts'); } catch (e) { }
             try { localStorage.setItem(PREF_KEY, JSON.stringify(dec.p)); } catch (e) { okP = false; }
             /* a refused layouts write left the stored layouts as they were */
-            if (okP && dec.l) { try { localStorage.setItem('lm-mobile-layouts', JSON.stringify(dec.l)); } catch (e) { okL = false; } }
+            if (okP && dec.l) { try { localStorage.setItem('lm-mobile-layouts', JSON.stringify(mergeShareLayouts(dec.l, oldL))); } catch (e) { okL = false; } }
             if (!okP || !okL) {
                 if (okP) { try { if (oldP === null) localStorage.removeItem(PREF_KEY); else localStorage.setItem(PREF_KEY, oldP); } catch (e) { } }
                 shareToast('warning', 'misc.mobile.shareImportFailed');

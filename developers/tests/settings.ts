@@ -4615,13 +4615,15 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         copyFail: /shareToast\(ok \? 'success' : 'warning', ok \? 'misc\.mobile\.shareCopied' : 'game2\.copyFailed'\)/.test(boot)
     };
     /* UI198-R14: the real importFromBox: preferences and layouts are stored together or not at all */
-    const impRun = (failKey: string | null) => {
-        const store: Record<string, string> = { 'lm-mobile-prefs': '{"old":1}', 'lm-mobile-layouts': '{"oldL":1}' };
+    /* #212: the code's layouts by the settings import's own rule (map-settings.js lmTouchLayoutsFit, the real one) */
+    const mapAst = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/settings/map-settings.js'), 'utf8'), 'map-settings.js');
+    const impRun = (failKey: string | null, code: Record<string, unknown> = { neuL: 2 }, storedL = '{"oldL":1}') => {
+        const store: Record<string, string> = { 'lm-mobile-prefs': '{"old":1}', 'lm-mobile-layouts': storedL };
         const toasts: string[] = [];
         const ictx: Record<string, unknown> = {
             JSON, PREF_KEY: 'lm-mobile-prefs', shareGen: 0,
             shareBox: { value: 'CODE', style: { display: 'block' }, focus() { } },
-            decodeShareCode: () => ({ p: { neu: 2 }, l: { neuL: 2 } }),
+            decodeShareCode: () => ({ p: { neu: 2 }, l: code }),
             localStorage: {
                 getItem: (k: string) => (k in store ? store[k] : null),
                 setItem: (k: string, v: string) => { if (k === failKey) throw new Error('quota'); store[k] = v; },
@@ -4634,7 +4636,8 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         ictx['reloadPrefs'] = () => { (ictx['reloads'] as number)++; };
         ictx['savePrefs'] = () => { (ictx['saves'] as number)++; };
         vm.createContext(ictx);
-        vm.runInContext(mob.symbol('/boot/importFromBox') + '\nimportFromBox();', ictx);
+        vm.runInContext(['lmIsRec', 'lmTouchLayoutsFit'].map((n) => mapAst.symbol(n)).join('\n') + '\n' + mob.symbol('/boot/mergeShareLayouts') + '\n' +
+            mob.symbol('/boot/importFromBox') + '\nimportFromBox();', ictx);
         return { store, toasts, box: (ictx['shareBox'] as { value: string }).value, reloads: ictx['reloads'] as number };
     };
     const layFail = impRun('lm-mobile-layouts'), prefFail = impRun('lm-mobile-prefs'), impOk = impRun(null);
@@ -4644,7 +4647,27 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         prefFail: prefFail.store['lm-mobile-prefs'] === '{"old":1}' && prefFail.store['lm-mobile-layouts'] === '{"oldL":1}' && prefFail.box === 'CODE' &&
             J(prefFail.toasts) === J(['warning:misc.mobile.shareImportFailed']),
         ok: impOk.store['lm-mobile-prefs'] === '{"neu":2}' && impOk.store['lm-mobile-layouts'] === '{"neuL":2}' && impOk.box === '' && impOk.reloads === 1 &&
-            J(impOk.toasts) === J(['success:misc.mobile.shareImported'])
+            J(impOk.toasts) === J(['success:misc.mobile.shareImported']),
+        /* #212: a code from a device without named layouts (an empty set) or from an older version (none) keeps this
+         * device's named layouts; the code's current layout and active name apply; the code's named ones are added first
+         * and win a name both have; a named layout the editor drops refuses the whole code, nothing written */
+        ...(() => {
+            const pair = (cx: number) => ({ landscape: { controls: { split: { cx, cy: 0.5, s: 1 } } }, portrait: null });
+            const dev = J({ v: 1, current: pair(0.1), named: { Mine: pair(0.2), Both: pair(0.3) }, active: 'Mine', snap: true });
+            const lay = (r: { store: Record<string, string> }) => JSON.parse(r.store['lm-mobile-layouts'] || 'null') as Record<string, unknown>;
+            const empty = impRun(null, { v: 1, current: pair(0.5), named: {}, active: null, snap: false }, dev);
+            const older = impRun(null, { v: 1, current: pair(0.6) }, dev);
+            const both = impRun(null, { v: 1, current: pair(0.7), named: { Theirs: pair(0.8), Both: pair(0.9) }, active: 'Theirs' }, dev);
+            const bad = impRun(null, { v: 1, current: pair(0.7), named: { Two: 5 } }, dev);
+            const e = lay(empty), o = lay(older), b = lay(both);
+            return {
+                shareEmptyKeeps: J(e['named']) === J({ Mine: pair(0.2), Both: pair(0.3) }) && J(e['current']) === J(pair(0.5)) && e['active'] === null && e['snap'] === false,
+                shareOlderKeeps: J(o['named']) === J({ Mine: pair(0.2), Both: pair(0.3) }) && J(o['current']) === J(pair(0.6)),
+                shareAddsFirst: J(b['named']) === J({ Theirs: pair(0.8), Both: pair(0.9), Mine: pair(0.2) }) && b['active'] === 'Theirs',
+                shareBadRefused: bad.store['lm-mobile-layouts'] === dev && bad.store['lm-mobile-prefs'] === '{"old":1}' && bad.box === 'CODE' &&
+                    J(bad.toasts) === J(['warning:misc.mobile.shareInvalid'])
+            };
+        })()
     };
     /* UI198-R15: the real loadEditor and settingsEditor: two quick taps open once, a menu closed while it loads opens
      * nothing, a failed download is told and the next tap loads again */
@@ -4679,7 +4702,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     se('e');
     const retried = scripts.length === 4;
     const r15 = { oneScript, dupOnce, closedNothing, failTold, retried };
-    check('#198 review UI198-R13/R14/R15: the share fallback needs the share row and the newest request, a failed copy is told; a share import stores both parts or nothing (restored, told, code kept); a Settings editor request opens once, not after the menu closed, a failed load is told and retried',
+    check('#198 review UI198-R13/R14/R15: the share fallback needs the share row and the newest request, a failed copy is told; a share import stores both parts or nothing (restored, told, code kept); a Settings editor request opens once, not after the menu closed, a failed load is told and retried; #212 share code layouts are checked per entry by the settings import rule and keep the named layouts of the device (an empty or missing set erased them)',
         Object.values(r13).every(Boolean) && Object.values(r14).every(Boolean) && Object.values(r15).every(Boolean), J({ r13, r14, r15 }));
     /* UI198-R05: the section's buttons, lists and code box use the theme (menu text colour, ui-kit button / field
      * colours), not the fixed dark blue and white */
