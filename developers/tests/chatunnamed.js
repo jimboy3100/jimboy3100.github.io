@@ -1524,7 +1524,8 @@ const msgText = (html) => {
     };
     const rect = (left, top, w, h) => ({ left, top, right: left + w, bottom: top + h, width: w, height: h });
     const helpers = fnFrom(mob, 'function mmNeed(') + '\n' + fnFrom(mob, 'function mmAsType(') + '\n';
-    /* C01 / C02: the compact leaderboard (fitLeaderboard, applyLbCompact and the tap setup) */
+    /* C01 / C02: the compact leaderboard (fitLeaderboard, applyLbCompact and the tap setup; uiRel: the #219
+     * interface scale, 1 here without window.lmUiScale) */
     {
         const rows = (n) => Array.from({ length: n }, () => ({ style: { display: '' }, classList: { contains: () => false } }));
         const pos = { rows: rows(20), querySelectorAll() { return this.rows; } };
@@ -1550,7 +1551,7 @@ const msgText = (html) => {
         ctx['window'] = ctx;
         vm.createContext(ctx);
         const m5 = mob.slice(mob.indexOf('/* M5: Tap leaderboard'), mob.indexOf('/* ═══', mob.indexOf('/* M5: Tap leaderboard')));
-        vm.runInContext(helpers + ['function fitLeaderboard(', 'function applyLbCompact(', 'function hudTaps('].map((h) => fnFrom(mob, h)).join('\n') +
+        vm.runInContext(helpers + ['function uiRel(', 'function fitLeaderboard(', 'function applyLbCompact(', 'function hudTaps('].map((h) => fnFrom(mob, h)).join('\n') +
             (mob.indexOf('function lbRows(') >= 0 ? '\n' + fnFrom(mob, 'function lbRows(') : '') + '\n' + m5, ctx);
         const shown = (list) => list.filter((r) => r.style.display !== 'none').length;
         const start = [shown(pos.rows), shown(dta.rows)].join('/');
@@ -1601,7 +1602,7 @@ const msgText = (html) => {
         const ctx = { _lmmTouchOnly: true, _tabletOn: false, innerWidth: 1024, innerHeight: 768, document: { querySelector: (s) => els[s] || null } };
         ctx['window'] = ctx;
         vm.createContext(ctx);
-        vm.runInContext(fnFrom(mob, 'function tabletAware('), ctx);
+        vm.runInContext(['function uiRel(', 'function uiScaleTf(', 'function tabletAware('].map((h) => fnFrom(mob, h)).join('\n'), ctx);
         const snap = () => [els['#leaderboard-hud'].style['transform'] || '-', els['#leaderboard-hud'].dataset['lmBaseScale'] || '-', els['#minimap-hud'].style['transform'] || '-', els['#minimap-hud'].dataset['lmBaseScale'] || '-', els['#time-hud'].style['transform'] || '-'].join(' ');
         vm.runInContext('tabletAware()', ctx);
         const tab = snap();
@@ -1626,7 +1627,7 @@ const msgText = (html) => {
         };
         ctx2['window'] = ctx2;
         vm.createContext(ctx2);
-        vm.runInContext(fnFrom(mob, 'function tabletAware('), ctx2);
+        vm.runInContext(['function uiRel(', 'function uiScaleTf(', 'function tabletAware('].map((h) => fnFrom(mob, h)).join('\n'), ctx2);
         vm.runInContext('tabletAware()', ctx2);
         const ownedBefore = editorTime.style['transform'];
         statsNode = lateEl;
@@ -1648,7 +1649,7 @@ const msgText = (html) => {
         const noop = () => { };
         const ctx = {
             innerWidth: 640, innerHeight: 360, rootR, smallR, drawer, prefs: { btnScale: 1.5 },
-            document: { getElementById: () => null }, mobileSegments: () => [], tabletAware: noop, layoutRefresh: noop, fitLeaderboard: noop, mbMod: () => ({ place: noop })
+            document: { getElementById: () => null }, mobileSegments: () => [], tabletAware: noop, uiScaleSync: noop, layoutRefresh: noop, fitLeaderboard: noop, mbMod: () => ({ place: noop })
         };
         ctx['window'] = ctx;
         vm.createContext(ctx);
