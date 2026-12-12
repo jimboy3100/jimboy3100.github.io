@@ -466,6 +466,8 @@ interface LmTeamMateExtra {
      * once, after our quadrant last changed */
     _lmOriS?: number;
     _lmOriT?: number;
+    /* #213 ORI-R07: when (Date.now()) its last sample counted (a single sample holds a pending commit back for 12 s) */
+    _lmOriAt?: number;
     /* #213 ORI-R06: records received that carried a quadrant (readPpv7; a position packet is none), and how often and
      * when (Date.now()) ours was sent again while this teammate showed none (sendPlayerPosition) */
     _lmQSeq?: number;

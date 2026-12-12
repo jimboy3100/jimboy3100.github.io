@@ -3122,6 +3122,7 @@
          * authoritative and not mirrored. FFA and Experimental take part.
          */
         updatevnr() {
+            var ORI_VETO_MS = 12000;
             if (
                 window.legendmod.ws &&
                 (
@@ -3173,6 +3174,9 @@
             var locked = !!lm.setrot || !!window.manualRotationLocked;
             var myId = Number(this.playerID) || 0;
             var anyValid = false, agree = false, conflict = false, cand = -1, candQ = -1;
+            /* ORI-R07, pending: the frames of teammates with one fresh sample (not yet enough to choose one, but
+             * enough to hold a choice back) */
+            var weak = -1, weakMixed = false;
             /* locked: the one other frame of teammates with a higher relay id, and how many keep it */
             var hiCand = -1, hiQ = -1, hiN = 0, hiConflict = false;
             for (var i = 0; i < this.teamPlayers.length; i++) {
@@ -3195,9 +3199,11 @@
                     p._lmOriQ = seenQ;
                     p._lmOriS = ori.ownSeq;
                     p._lmOriT = qSeq;
+                    if (p._lmOriN) p._lmOriAt = now;
                 } else if (ok && qSeq !== p._lmOriT) {
                     p._lmOriT = qSeq;
                     p._lmOriN = (p._lmOriN || 0) + 1;
+                    p._lmOriAt = now;
                 }
                 if (!ok) continue;
                 anyValid = true;
@@ -3210,7 +3216,17 @@
                     agree = true;
                     continue;
                 }
-                if ((p._lmOriN || 0) < 2) continue;
+                if ((p._lmOriN || 0) < 2) {
+                    /* ORI-R07: while pending, one fresh sample of another frame holds the commit back, as two
+                     * would; only while that sample is under ORI_VETO_MS old (a locked teammate repeats its
+                     * quadrant at least every 10 s to a pending one, sendPlayerPosition), so a teammate that never
+                     * sends it again does not hold us forever */
+                    if (!locked && now - (p._lmOriAt || 0) < ORI_VETO_MS) {
+                        if (weak < 0) weak = t;
+                        else if (weak !== t) weakMixed = true;
+                    }
+                    continue;
+                }
                 if (locked) {
                     if (!(myId > 0 && Number(p.id) > 0 && Number(p.id) < myId)) {
                         if (hiCand < 0) {
@@ -3260,6 +3276,7 @@
 
             if (!ownOk) return;
             if (anyValid) ori.aloneN = 0;
+            if (cand >= 0 && (weakMixed || (weak >= 0 && weak !== cand))) conflict = true;
             if (conflict || cand < 0) {
                 ori.cand = -1;
                 ori.candN = 0;

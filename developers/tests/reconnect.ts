@@ -5246,7 +5246,52 @@ pending.push((async () => {
         const restart = sent[0] === 1 && m._lmQAsk === 1;
         return budgetOk && inFrame && otherFrame && restart;
     })();
-    check('#213 one team orientation: the first player sets it without turning; newcomers of all four raw mirrors turn once (none when already in it); no turn after the lock (masses, moving top player, late/contradicting quadrants); founder gone; lost relay; two founders at once; new connection; Delta teammate; pings land; only fresh evidence (dead, dead with packets, silent, relay down, a cached value, a quadrant from before ours changed); founding needs six valid ticks in a row; ORI-R06: position packets and records without a quadrant are no orientation sample, a locked player sends its quadrant again (bounded) to a teammate without one or in another frame',
+    /* 13. ORI-R07: one pending client (raw quadrant 0) and two living, freshly heard teammates: A (quadrant 2: a turn
+     * to vnr 2) sends a quadrant record on every tick, B (quadrant bq) only on the ticks listed. One fresh record of
+     * B in another frame holds A's frame back (no commit), as two would; B dead, B's later record in A's frame, or B
+     * silent on the quadrant for 12 s ends the hold, and the commit then comes once; B in A's frame from the start
+     * (uneven arrival) does not hold it back */
+    const ori07 = (bq: number, bRecs: number[], ticks: number, step?: (i: number, a: Mate, b: Mate) => void) => {
+        const c = mk(160, 0, 1000);
+        const a: Mate = { id: 161, alive: true, mass: 5000, lbgpi: 2, color: '#123456', _lmQSeq: 1 };
+        const b: Mate = { id: 162, alive: true, mass: 5000, lbgpi: bq, color: '#654321', _lmQSeq: 1 };
+        c.app.teamPlayers = [a, b];
+        const commitAt: number[] = [];
+        for (let i = 1; i <= ticks; i++) {
+            clock.t += 1000; c.lm.bgpi = 0;
+            a.updateTime = clock.t; b.updateTime = clock.t;
+            if (i > 1) a._lmQSeq = (a._lmQSeq || 0) + 1;
+            if (bRecs.indexOf(i) >= 0) b._lmQSeq = (b._lmQSeq || 0) + 1;
+            if (step) step(i, a, b);
+            const before = ori(c).commits;
+            c.app.updatevnr();
+            if (ori(c).commits !== before) commitAt.push(i);
+        }
+        return { c, commitAt };
+    };
+    r['oriR07'] = (() => {
+        /* the review's case: B's one fresh record at tick 3 contradicts A: nothing commits while it is fresh */
+        const held = ori07(0, [3], 10);
+        const heldOk = held.commitAt.length === 0 && !held.c.lm.setrot && held.c.lm.vnr === 0 && held.c.st.vnrChanges === 0;
+        /* B never sends its quadrant again: the hold ends 12 s after its record, then one commit to A's frame */
+        const expired = ori07(0, [3], 20);
+        const expiredOk = expired.commitAt.length === 1 && expired.commitAt[0]! >= 15 && expired.c.lm.vnr === 2 && expired.c.lm.setrot === 1;
+        /* B dies at tick 6: the hold ends, two ticks later one commit */
+        const dead = ori07(0, [3], 10, (i, _a, b) => { if (i >= 6) { b.alive = false; b.mass = 0; } });
+        const deadOk = dead.commitAt.join() === '7' && dead.c.lm.vnr === 2;
+        /* B's next record (tick 6) is in A's frame: agreement, one commit */
+        const agreed = ori07(0, [3, 6], 10, (i, _a, b) => { if (i === 6) b.lbgpi = 2; });
+        const agreedOk = agreed.commitAt.length === 1 && agreed.commitAt[0]! <= 8 && agreed.c.lm.vnr === 2;
+        /* uneven arrival in agreement: B (quadrant 2) sends once; A's frame commits as without B */
+        const uneven = ori07(2, [3], 6);
+        const unevenOk = uneven.commitAt.join() === '4' && uneven.c.lm.vnr === 2;
+        /* locked after the commit: B's later contradicting records turn nothing again */
+        const lockedB = ori07(2, [3], 12, (i, _a, b) => { if (i >= 5) { b.lbgpi = 0; b._lmQSeq = (b._lmQSeq || 0) + 1; } });
+        const lockedOk = lockedB.commitAt.join() === '4' && lockedB.c.st.vnrChanges === 1 && lockedB.c.lm.vnr === 2;
+        return heldOk && expiredOk && deadOk && agreedOk && unevenOk && lockedOk ? true :
+            { held: held.commitAt, expired: expired.commitAt, dead: dead.commitAt, agreed: agreed.commitAt, uneven: uneven.commitAt, locked: lockedB.commitAt, flips: lockedB.c.st.vnrChanges };
+    })();
+    check('#213 one team orientation: the first player sets it without turning; newcomers of all four raw mirrors turn once (none when already in it); no turn after the lock (masses, moving top player, late/contradicting quadrants); founder gone; lost relay; two founders at once; new connection; Delta teammate; pings land; only fresh evidence (dead, dead with packets, silent, relay down, a cached value, a quadrant from before ours changed); founding needs six valid ticks in a row; ORI-R06: position packets and records without a quadrant are no orientation sample, a locked player sends its quadrant again (bounded) to a teammate without one or in another frame; ORI-R07: while pending, one fresh sample of another frame holds a commit back (until it is 12 s old, the teammate dies or agrees), uneven arrival in agreement commits, nothing turns after the lock',
         Object.keys(r).every((k) => r[k] === true), JSON.stringify(r));
 })();
 
