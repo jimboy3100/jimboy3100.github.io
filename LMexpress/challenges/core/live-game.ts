@@ -1279,13 +1279,27 @@
     const TIERS = ['#cd7f32', '#c0c8d0', '#ffd700', '#4fc3f7', '#ff6f91'];
     const announced: string[] = [];
     let queued: LmLiveAward[] = [];
+    /* the ledger's epoch on this page: every committed award moves it, so a summary read that started
+     * before an award (its totals are older) is never shown as current (review of #224, P2) */
+    let ledgerEpoch = 0, refreshQueued = false;
     function awarded(a: LmLiveAward): void {
         viewDirty = true;
         /* the cached profile totals are older than this award */
+        ledgerEpoch++;
         summaries.clear();
+        /* the views refresh after every commit, whether or not a notice is shown (a muted category, no
+         * toastr, an award of another scope): once per synchronous batch of awards, off the SDK's stack */
+        if (!refreshQueued) { refreshQueued = true; void Promise.resolve().then(refreshViews); }
         if (!a || typeof a.id !== 'string' || announced.indexOf(a.id) >= 0 || queued.some(q => q.id === a.id)) return;
         queued.push(a);
         if (queued.length === 1) void Promise.resolve().then(announce);
+    }
+    /* after a commit: the profile entry this page mounted (still in the page) and an open Daily Challenges window
+     * (history-badges.js _lmDailyRefresh) read the ledger again; each read keeps its own generation and scope checks */
+    function refreshViews(): void {
+        refreshQueued = false;
+        if (profileEl && profileEl.isConnected) void profile(profileEl);
+        try { if (typeof W._lmDailyRefresh === 'function') W._lmDailyRefresh(); } catch (e) { /* a view never reaches the game */ }
     }
     /* the day of the month of an award (its badge's category) */
     function dayOf(date: string): number { const d = Number(String(date).slice(3)); return d >= 1 && d <= 31 ? d : 1; }
@@ -1378,15 +1392,22 @@
      * px wide (28 in the lists); chip: the tier's number mark (left out in a notice, whose text the
      * Notification centre keeps: the tier is the ring's colour there); markup of numbers only */
     function mark(day: number, slot: number, earned: boolean, px: number, chip = true): string {
-        const d = Math.max(1, Math.min(31, Math.floor(day) || 1)), s = slotOf(slot), col = TIERS[s - 1] as string, icon = Math.round(px * 0.6);
+        const d = Math.max(1, Math.min(31, Math.floor(day) || 1)), s = slotOf(slot), col = TIERS[s - 1] as string, icon = Math.round(px * 0.56);
+        const tag = Math.max(8, Math.round(px * 0.27));
         emblems();
+        /* an earned badge is a medal: its tier's metal ring around an enamel of the same colour going dark, a
+         * white emblem; a locked one is the outline of it in the text colour of where it is drawn (light and
+         * dark themes alike) */
         return '<span class="lm-dc-badge' + (earned ? ' lm-dc-on' : '') + '" data-lm-emblem="' + d + '" aria-hidden="true" style="position:relative;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;vertical-align:middle;' +
             'width:' + px + 'px;height:' + px + 'px;border-radius:50%;box-sizing:border-box;line-height:1;' +
-            (earned ? 'border:2px solid ' + col + ';background:radial-gradient(circle at 50% 30%,' + col + '59,rgba(0,0,0,0.35) 72%);color:#fff;' : 'border:2px dashed rgba(255,255,255,0.3);color:rgba(255,255,255,0.42);') + '">' +
-            '<svg width="' + icon + '" height="' + icon + '" viewBox="0 0 24 24" focusable="false" style="display:block;overflow:visible;"><use href="#lm-dc-e' + d + '"/></svg>' +
-            (chip ? '<span style="position:absolute;right:-4px;bottom:-4px;font-size:8px;font-weight:700;line-height:1;padding:1px 2px;border-radius:4px;background:' + (earned ? col : 'rgba(255,255,255,0.25)') + ';color:#000;">' + s + '\u2605</span>' : '') + '</span>';
+            (earned ? 'border:2px solid ' + col + ';background:radial-gradient(circle at 50% 28%,' + col + 'cc 0%,' + col + '66 38%,#0d1a2b 100%);color:#fff;' +
+                'box-shadow:0 0 0 1px rgba(0,0,0,0.35),0 2px 6px rgba(0,0,0,0.35),inset 0 1px 1px rgba(255,255,255,0.45);' :
+                'border:2px dashed currentColor;color:inherit;opacity:0.42;') + '">' +
+            '<svg width="' + icon + '" height="' + icon + '" viewBox="0 0 24 24" focusable="false" style="display:block;overflow:visible;' + (earned ? 'filter:drop-shadow(0 1px 1px rgba(0,0,0,0.6));' : '') + '"><use href="#lm-dc-e' + d + '"/></svg>' +
+            (chip ? '<span style="position:absolute;right:-3px;bottom:-3px;font-size:' + tag + 'px;font-weight:700;line-height:1;padding:1px 3px;border-radius:6px;background:' + (earned ? col : 'currentColor') + ';color:#000;box-shadow:0 1px 2px rgba(0,0,0,0.4);">' +
+                (earned ? s + '\u2605' : '<span style="color:var(--lm-pc,#00243e);">' + s + '\u2605</span>') + '</span>' : '') + '</span>';
     }
-    function badge(day: number, slot: number, earned: boolean): string { return mark(day, slot, earned, 28); }
+    function badge(day: number, slot: number, earned: boolean, px?: number, chip?: boolean): string { return mark(day, slot, earned, px && px >= 16 && px <= 96 ? Math.round(px) : 28, chip !== false); }
     /* the names of an award: today's description when it is the activated day (no request), else the day */
     function namesOf(a: LmLiveAward): { theme: string; trial: string } {
         const d = known.get(a.date), t = d ? d.trials.find(x => x.slot === a.slot) : undefined;
@@ -1401,37 +1422,70 @@
         queued = [];
         for (const a of list) announced.push(a.id);
         if (announced.length > ANNOUNCED_MAX) announced.splice(0, announced.length - ANNOUNCED_MAX);
-        /* the views first, apart from the notice (#224): the mounted profile entry and an open Daily Challenges window
-         * read the ledger again even when no toast is shown (muted achievements, no toastr, an older award) */
-        refreshViews();
         const fresh = list.filter(a => a.scope === scope && a.slot >= 1 && a.slot <= 5 && Math.abs(now - a.at) <= FRESH_MS).sort((x, y) => x.slot - y.slot);
         if (!fresh.length || typeof toastr === 'undefined') return;
         const sum = fresh.reduce((s, a) => s + slotOf(a.trophies), 0);
-        /* the badge itself (its category's emblem in its tier ring), small; lm-live-unlock marks the notice for
-         * LMmobile.js, whose phone rule lets taps through it while playing (it shows where the left thumb steers) */
-        const icon = (a: LmLiveAward): string => '<span class="lm-live-unlock" style="display:inline-block;margin:0 8px 2px 0;vertical-align:middle;">' + mark(dayOf(a.date), a.slot, true, 22, false) + '</span>';
+        /* the badge itself (its category's emblem in its tier ring); lm-live-unlock marks an unlock notice's badges */
+        const icon = (a: LmLiveAward, px: number): string => '<span class="lm-live-unlock lm-dc-t-badge">' + mark(dayOf(a.date), a.slot, true, px, false) + '</span>';
+        const a0 = fresh[0] as LmLiveAward, n0 = namesOf(a0);
+        const where = esc(n0.theme) + ' \u00b7 ' + esc(text('modules.daily.day', { d: dayOf(a0.date) }));
         let html: string;
         if (fresh.length === 1) {
-            const a = fresh[0] as LmLiveAward, n = namesOf(a);
-            html = icon(a) + '<b>' + esc(text('modules.daily.unlocked', { name: n.trial })) + '</b> \u00b7 ' + esc(trophies(slotOf(a.trophies))) +
-                '<br><small>' + esc(n.theme) + ' \u00b7 ' + esc(text('modules.daily.day', { d: dayOf(a.date) })) + '</small>';
+            html = '<div class="lm-dc-t-row">' + icon(a0, 40) + '<div class="lm-dc-t-text"><div class="lm-dc-t-head">' + esc(text('modules.daily.unlocked', { name: n0.trial })) + '</div>' +
+                '<div class="lm-dc-t-sub">' + where + '</div></div><span class="lm-dc-t-plus">' + esc(trophies(slotOf(a0.trophies))) + '</span></div>';
         } else {
-            html = '<b>' + esc(text('modules.daily.unlockedMany', { count: fresh.length })) + '</b> \u00b7 ' + esc(trophies(sum)) +
-                fresh.map(a => { const n = namesOf(a); return '<br>' + icon(a) + esc(n.trial) + ' \u00b7 ' + esc(trophies(slotOf(a.trophies))); }).join('') +
-                '<br><small>' + esc(namesOf(fresh[0] as LmLiveAward).theme) + ' \u00b7 ' + esc(text('modules.daily.day', { d: dayOf((fresh[0] as LmLiveAward).date) })) + '</small>';
+            html = '<div class="lm-dc-t-row"><div class="lm-dc-t-text"><div class="lm-dc-t-head">' + esc(text('modules.daily.unlockedMany', { count: fresh.length })) + '</div>' +
+                '<div class="lm-dc-t-sub">' + where + '</div></div><span class="lm-dc-t-plus">' + esc(trophies(sum)) + '</span></div>' +
+                fresh.map(a => '<div class="lm-dc-t-item">' + icon(a, 26) + '<span>' + esc(namesOf(a).trial) + '</span><span class="lm-dc-t-n">' + esc(trophies(slotOf(a.trophies))) + '</span></div>').join('');
         }
         /* all five of today committed (this page's tracked day): one short line in the same toast */
-        const a0 = fresh[0] as LmLiveAward, v = act && act.scope === scope && act.date === a0.date && act.year === a0.year ? act.view() : null;
-        if (v && v.slots.length === 5 && v.slots.every(s => s.completed)) html += '<br>' + esc(text('modules.daily.dayComplete'));
-        const opts: LmToastrOptions = { lmCategory: 'achievements', onclick() { if (typeof W._lmDailyOpen === 'function') W._lmDailyOpen('today'); } };
+        const v = act && act.scope === scope && act.date === a0.date && act.year === a0.year ? act.view() : null;
+        if (v && v.slots.length === 5 && v.slots.every(s => s.completed)) html += '<div class="lm-dc-t-done">' + esc(text('modules.daily.dayComplete')) + '</div>';
+        /* its own container at the top centre (toastr containerId), styled by toastCss: never in the bottom-left
+         * column of the chat and the other toasts, where a phone's left thumb steers; while a game is played the
+         * pointer passes through it (no tap or mouse aim is taken), in the menu a click opens Today */
+        toastCss();
+        const playing = !!(W.legendmod && W.legendmod.play);
+        const opts: LmToastrOptions = {
+            lmCategory: 'achievements', containerId: 'lm-dc-toasts', positionClass: 'lm-dc-toasts' + (playing ? ' lm-dc-passive' : ''), toastClass: 'toast lm-dc-toast',
+            newestOnTop: false, closeButton: false, progressBar: false, timeOut: 7000, extendedTimeOut: 2000, tapToDismiss: !playing,
+            onclick() { if (typeof W._lmDailyOpen === 'function') W._lmDailyOpen('today', dayOf(a0.date), a0.slot); }
+        };
         if (reducedMotion()) { opts['showMethod'] = 'show'; opts['hideMethod'] = 'hide'; opts['showDuration'] = 0; opts['hideDuration'] = 0; }
-        try { toastr.success(html, '', opts); } catch (e) { /* a notice never reaches the game */ }
+        try {
+            toastr.success(html, '', opts);
+            /* the container stays while it holds a notice: its pass-through follows the newest one's state */
+            const box = typeof document !== 'undefined' && document.getElementById ? document.getElementById('lm-dc-toasts') : null;
+            if (box && box.classList) box.classList.toggle('lm-dc-passive', playing);
+        } catch (e) { /* a notice never reaches the game */ }
     }
-    /* after a commit: the profile entry this page mounted (still in the page) and an open Daily Challenges window
-     * (history-badges.js) read the ledger again; each read keeps its own generation and scope checks */
-    function refreshViews(): void {
-        if (profileEl && profileEl.isConnected) void profile(profileEl);
-        try { if (typeof W._lmDailyRefresh === 'function') W._lmDailyRefresh(); } catch (e) { }
+    /* the notice's look (once per page): the theme's window panel, its accent on top, top centre below the
+     * top HUD line; on a phone a little lower and narrower; no motion of its own */
+    function toastCss(): void {
+        try {
+            if (typeof document === 'undefined' || document.getElementById('lm-dc-toast-css')) return;
+            const st = document.createElement('style');
+            st.id = 'lm-dc-toast-css';
+            st.textContent =
+                '#lm-dc-toasts{position:fixed;z-index:100006;top:54px;left:50%;transform:translateX(-50%);width:min(360px,calc(100vw - 24px));pointer-events:auto}' +
+                '#lm-dc-toasts.lm-dc-passive,#lm-dc-toasts.lm-dc-passive *{pointer-events:none!important}' +
+                '#lm-dc-toasts>.lm-dc-toast{position:relative;box-sizing:border-box;width:100%;margin:0 0 8px;padding:10px 12px;border-radius:var(--lm-radius,8px);opacity:1;cursor:pointer;' +
+                'background:var(--lm-pc,#00243e)!important;background-image:none!important;color:var(--lm-tc,#fff);border:1px solid var(--lm-pc2,#002f52);border-top:3px solid var(--lm-mc,#01d9cc);' +
+                'box-shadow:0 10px 30px rgba(0,0,0,0.45);font-family:var(--lm-hud-font,inherit);font-size:12px;line-height:1.35;text-align:left}' +
+                '#lm-dc-toasts .toast-message{word-wrap:break-word}' +
+                '.lm-dc-t-row{display:flex;align-items:center;gap:10px}' +
+                '.lm-dc-t-badge{display:inline-flex;flex:0 0 auto}' +
+                '.lm-dc-t-text{flex:1 1 auto;min-width:0}' +
+                '.lm-dc-t-head{font-weight:700;font-size:13px;color:var(--lm-tc,#fff)}' +
+                '.lm-dc-t-sub{font-size:11px;color:var(--lm-tc2,#8096a7);margin-top:1px}' +
+                '.lm-dc-t-plus{flex:0 0 auto;font-weight:700;font-size:12px;padding:3px 8px;border-radius:999px;background:rgba(92,184,92,0.16);box-shadow:inset 0 0 0 1px rgba(92,184,92,0.6);color:var(--lm-tc,#fff);white-space:nowrap}' +
+                '.lm-dc-t-item{display:flex;align-items:center;gap:8px;margin-top:6px;padding-top:6px;border-top:1px solid var(--lm-w-sep,rgba(255,255,255,0.1))}' +
+                '.lm-dc-t-item>span:nth-child(2){flex:1 1 auto;min-width:0;font-weight:600}' +
+                '.lm-dc-t-n{flex:0 0 auto;font-size:11px;color:var(--lm-tc2,#8096a7)}' +
+                '.lm-dc-t-done{margin-top:8px;padding:4px 8px;border-radius:var(--lm-radius-s,4px);background:var(--lm-w-btn,rgba(255,255,255,0.06));font-weight:700;color:var(--lm-w-acc,var(--lm-mc,#01d9cc))}' +
+                '@media (pointer:coarse){#lm-dc-toasts{top:40px;width:min(320px,calc(100vw - 200px))}}';
+            (document.head || document.documentElement).appendChild(st);
+        } catch (e) { /* the notice still shows, in toastr's own look */ }
     }
     /* The 500 ms tick while a day is tracked (#223, owner 2026-12-12: no trophy progress on the game screen; the
      * progress lives in the profile's Daily Challenges window and an achieved goal is announced). Off the
@@ -1465,7 +1519,7 @@
      * Every result names its scope: a view shows it only while that is still the current scope. */
     const DAY_MAX = 15, SUMMARY_TTL = 60000, SUMMARY_PAGE = 250, SUMMARY_PAGES = 40, DATES_MAX = 12, SCOPES_MAX = 4, DESCRIBED_MAX = 40;
     let profileStore: Promise<LmLiveStore> | null = null, profileGen = 0;
-    const summaries = new Map<string, { at: number; date: string; p: Promise<LmDailySummary> }>();
+    const summaries = new Map<string, { at: number; date: string; epoch: number; p: Promise<LmDailySummary> }>();
     /* today's description as activated (actual date -> description): the notice's names */
     const known = new Map<string, LmDailyDescription>();
     const described = new Map<string, Promise<LmDailyDescription | null>>();
@@ -1478,6 +1532,8 @@
         const S = typeof LMChallengeSDK !== 'undefined' ? LMChallengeSDK : null;
         return Object.freeze({
             category: meta.date, title: meta.title, banner: S ? BASE + S.bannerPath(meta.date, meta.revision) : '',
+            /* the package's own challenge page (days/<date>/r<revision>/banner/index.html) and its introduction */
+            page: S ? BASE + S.bannerPagePath(meta.date, meta.revision) : '', introduction: typeof meta.introduction === 'string' ? meta.introduction : '', revision: meta.revision,
             trials: Object.freeze(meta.trials.map(t => Object.freeze({ slot: t.slot, title: t.title, instructions: t.instructions, trophies: t.trophies })))
         });
     }
@@ -1532,42 +1588,65 @@
     }
     function summary(): Promise<LmDailySummary> {
         const scope = scopeOf(), now = Date.now(), date = utcDate(now), hit = summaries.get(scope);
-        if (hit && hit.date === date && now >= hit.at && now - hit.at < SUMMARY_TTL) return hit.p;
-        const p = buildSummary(scope, now);
-        keep(summaries, scope, { at: now, date, p }, SCOPES_MAX);
+        if (hit && hit.date === date && hit.epoch === ledgerEpoch && now >= hit.at && now - hit.at < SUMMARY_TTL) return hit.p;
+        const p = buildSummary(scope, now, ledgerEpoch);
+        keep(summaries, scope, { at: now, date, epoch: ledgerEpoch, p }, SCOPES_MAX);
         p.catch(function () { const h = summaries.get(scope); if (h && h.p === p) summaries.delete(scope); });
         return p;
     }
-    async function buildSummary(scope: string, now: number): Promise<LmDailySummary> {
+    async function buildSummary(scope: string, now: number, at: number): Promise<LmDailySummary> {
         const store = await ledger();
         const L = DailyTrophies, d = L.utcDay(now), month = d.date.slice(0, 2);
         const sums = { today: [0, 0], month: [0, 0], year: [0, 0], all: [0, 0] };
         const add = (k: number[], list: readonly LmLiveAward[]): void => { const t = L.totals(list); k[0] = (k[0] || 0) + t.trophies; k[1] = (k[1] || 0) + t.slots; };
-        const badges: Record<string, { n: number; dates: string[] }> = {};
+        const badges: Record<string, { n: number; year: number; month: number; dates: string[]; first: string; revisions: number[] }> = {};
+        /* this month's completed trials per day of the month (the month calendar) */
+        const monthDays: Record<string, number[]> = {};
         const todaySlots: number[] = [];
-        let before: string | null = null, pages = 0, capped = false;
+        let before: string | null = null, pages = 0, capped = false, oldest = '';
         do {
             const pg = await pageOf(store, scope, before, SUMMARY_PAGE);
             const list = pg.awards.filter(a => valid(a, scope));
             add(sums.all, list);
-            const yr = list.filter(a => a.year === d.year), td = yr.filter(a => a.date === d.date);
+            const yr = list.filter(a => a.year === d.year), mo = yr.filter(a => a.date.slice(0, 2) === month), td = yr.filter(a => a.date === d.date);
             add(sums.year, yr);
-            add(sums.month, yr.filter(a => a.date.slice(0, 2) === month));
+            add(sums.month, mo);
             add(sums.today, td);
             for (const a of td) if (todaySlots.indexOf(a.slot) < 0) todaySlots.push(a.slot);
+            for (const a of mo) { const k = a.date.slice(3), m = monthDays[k] || (monthDays[k] = []); if (m.indexOf(a.slot) < 0) m.push(a.slot); }
             for (const a of list) {
-                const k = dayOf(a.date) + '|' + a.slot, b = badges[k] || (badges[k] = { n: 0, dates: [] });
+                const k = dayOf(a.date) + '|' + a.slot, b = badges[k] || (badges[k] = { n: 0, year: 0, month: 0, dates: [], first: '', revisions: [] });
+                const when = a.year + '-' + a.date;
                 b.n++;
-                if (b.dates.length < DATES_MAX) b.dates.push(a.year + '-' + a.date);
+                if (a.year === d.year) { b.year++; if (a.date.slice(0, 2) === month) b.month++; }
+                if (b.dates.length < DATES_MAX) b.dates.push(when);
+                /* newest first: the last one read is the oldest (of the pages read) */
+                b.first = when;
+                const r = Number(a.revision) || 1;
+                if (b.revisions.indexOf(r) < 0 && b.revisions.length < 8) b.revisions.push(r);
+                oldest = when;
             }
             before = pg.next;
             if (++pages >= SUMMARY_PAGES && before !== null) { capped = true; break; }
         } while (before !== null);
         const tot = (k: number[]): LmDailyTotals => Object.freeze({ trophies: k[0] || 0, awards: k[1] || 0 });
+        for (const k of Object.keys(monthDays)) (monthDays[k] as number[]).sort();
         return Object.freeze({
             scope, year: d.year, date: d.date, todaySlots: Object.freeze(todaySlots.sort()), dayMax: DAY_MAX,
-            today: tot(sums.today), month: tot(sums.month), yearTotals: tot(sums.year), all: tot(sums.all), badges: Object.freeze(badges), capped
+            today: tot(sums.today), month: tot(sums.month), yearTotals: tot(sums.year), all: tot(sums.all), badges: Object.freeze(badges), monthDays: Object.freeze(monthDays),
+            capped, readMax: SUMMARY_PAGE * SUMMARY_PAGES, oldest, epoch: at
         });
+    }
+    /* today's evaluators as this page tracks them, read synchronously (no ledger, no request): the open
+     * Today view's counters and state between two ledger reads. null when this page does not track the
+     * current scope's today. */
+    function live(): LmDailyLive | null {
+        const a = act, now = Date.now();
+        if (!a || stageDay !== null || a.scope !== scopeOf()) return null;
+        const d = DailyTrophies.utcDay(now);
+        if (a.year !== d.year || a.date !== d.date) return null;
+        const v = a.view();
+        return v ? Object.freeze({ scope: a.scope, year: a.year, date: a.date, state: v.status, slots: v.slots }) : null;
     }
     async function today(): Promise<LmDailyToday> {
         const scope = scopeOf(), now = Date.now();
@@ -1577,33 +1656,28 @@
         try { read = await store.read(L.key(scope, d.year, d.date)); } catch (e) { profileStore = null; throw e; }
         let day: LmDailyDescription | null = null;
         try { day = await describe(d.date); } catch (e) { day = null; }
-        const a = act;
-        let live: LmDailyToday['live'] = null, state = '';
-        /* a staged run (developer console) counts a package of its own: never shown as today's */
-        if (a && stageDay === null && a.scope === scope && a.year === d.year && a.date === d.date) {
-            const v = a.view();
-            if (v) { live = v.slots; state = v.status; }
-        }
+        const v = live();
         return Object.freeze({
-            scope, year: d.year, date: d.date, resetAt: d.end, day, live, state,
+            scope, year: d.year, date: d.date, resetAt: d.end, day, live: v ? v.slots : null, state: v ? v.state : '',
             awarded: Object.freeze(read.awarded.filter(s => s >= 1 && s <= 5).slice().sort()),
             /* #224: a tracked day that stopped (faulted, save failed, storage, another writer) keeps its reason;
              * live slot completion is this page's evaluation, awarded is the ledger's commit */
-            reason: live && (state === 'tracking' || state === 'attaching' || state === 'idle') ? '' : (reason || (live ? state : '') || (day ? '' : 'unpublished'))
+            reason: v && (v.state === 'tracking' || v.state === 'attaching' || v.state === 'idle') ? '' : (reason || (v ? v.state : '') || (day ? '' : 'unpublished')), epoch: ledgerEpoch
         });
     }
     async function history(before: string | null, limit: number): Promise<LmDailyPage> {
         const scope = scopeOf(), store = await ledger();
         const pg = await pageOf(store, scope, before, Math.max(1, Math.min(50, Math.floor(limit) || 1)));
-        const awards = pg.awards.filter(a => valid(a, scope)).map(a => Object.freeze({ id: a.id, year: a.year, date: a.date, slot: a.slot, trophies: a.trophies, at: a.at }));
+        const awards = pg.awards.filter(a => valid(a, scope)).map(a => Object.freeze({ id: a.id, year: a.year, date: a.date, slot: a.slot, trophies: a.trophies, at: a.at, revision: Number(a.revision) || 1 }));
         return Object.freeze({ scope, awards: Object.freeze(awards), next: pg.next });
     }
     /* The entry's two lines (the latest request only; never another scope's: when the account changed
-     * while the ledger was read, the line is read again for the current one) */
+     * while the ledger was read, the line is read again for the current one; nor totals older than an
+     * award committed meanwhile: read again too). The element is kept: a commit refreshes it (refreshViews). */
     let profileEl: HTMLElement | null = null;
     async function profile(el: HTMLElement): Promise<void> {
         profileEl = el;
-        const g = ++profileGen, scope = scopeOf();
+        const g = ++profileGen, scope = scopeOf(), e0 = ledgerEpoch;
         let line: string;
         try {
             const s = await summary();
@@ -1613,7 +1687,7 @@
             line = text('modules.live.profileOff');
         }
         if (g !== profileGen) return;
-        if (scopeOf() !== scope) { el.textContent = ''; void profile(el); return; }
+        if (scopeOf() !== scope || ledgerEpoch !== e0) { if (scopeOf() !== scope) el.textContent = ''; void profile(el); return; }
         el.textContent = line;
     }
     /* the staging switch (above): false for a malformed date or revision; ends any tracking now */
@@ -1624,6 +1698,6 @@
         void deactivate('stage');
         return true;
     }
-    const daily: LmDailyApi = Object.freeze({ scope: scopeOf, summary, today, history, describe, badge });
+    const daily: LmDailyApi = Object.freeze({ scope: scopeOf, summary, today, history, describe, badge, live, epoch: function () { return ledgerEpoch; } });
     W.LMLiveGame = Object.freeze({ spawn, reason: function () { return reason; }, stop: function () { return deactivate('stop'); }, profile, stage, daily });
 })();

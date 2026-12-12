@@ -597,13 +597,36 @@ interface LmDailySummary {
     readonly month: LmDailyTotals;
     readonly yearTotals: LmDailyTotals;
     readonly all: LmDailyTotals;
-    /* per badge 'D|slot' (D: the day of the month, 1-31): how often it was earned, its last dates (YYYY-MM-DD, newest first, at most 12) */
-    readonly badges: Readonly<Record<string, { readonly n: number; readonly dates: readonly string[] }>>;
-    /* the history was longer than the pages read: the all-time totals are a lower bound */
+    /* per badge 'D|slot' (D: the day of the month, 1-31): how often it was earned (all time, this year, this
+     * month), its last dates (YYYY-MM-DD, newest first, at most 12), the oldest date read and the rule
+     * revisions it was earned under (at most 8) */
+    readonly badges: Readonly<Record<string, LmDailyBadgeStat>>;
+    /* this month's completed trials per day of the month ('DD' -> slots) */
+    readonly monthDays: Readonly<Record<string, readonly number[]>>;
+    /* the history was longer than the pages read (readMax awards, the newest): the totals and counts are a
+     * lower bound, and a badge earned only before the oldest date read (oldest) is not in badges */
     readonly capped: boolean;
+    readonly readMax: number;
+    readonly oldest: string;
+    /* the page's ledger epoch the summary was read at (LmDailyApi.epoch) */
+    readonly epoch: number;
+}
+interface LmDailyBadgeStat {
+    readonly n: number;
+    readonly year: number;
+    readonly month: number;
+    readonly dates: readonly string[];
+    readonly first: string;
+    readonly revisions: readonly number[];
 }
 interface LmDailyTrial { readonly slot: number; readonly title: string; readonly instructions: string; readonly trophies: number }
-interface LmDailyDescription { readonly category: string; readonly title: string; readonly banner: string; readonly trials: readonly LmDailyTrial[] }
+interface LmDailyDescription {
+    readonly category: string; readonly title: string; readonly banner: string; readonly trials: readonly LmDailyTrial[];
+    /* the package's challenge page (banner/index.html), its introduction and its rule revision */
+    readonly page?: string; readonly introduction?: string; readonly revision?: number;
+}
+/* today's evaluators as this page tracks them (LmDailyApi.live) */
+interface LmDailyLive { readonly scope: string; readonly year: number; readonly date: string; readonly state: string; readonly slots: readonly LmDailySlotView[] }
 interface LmDailySlotView {
     readonly slot: number;
     readonly completed: boolean;
@@ -625,8 +648,10 @@ interface LmDailyToday {
     readonly state: string;
     /* why today is not tracked here ('' while it is) */
     readonly reason: string;
+    /* the page's ledger epoch at the read */
+    readonly epoch?: number;
 }
-interface LmDailyAward { readonly id: string; readonly year: number; readonly date: string; readonly slot: number; readonly trophies: number; readonly at: number }
+interface LmDailyAward { readonly id: string; readonly year: number; readonly date: string; readonly slot: number; readonly trophies: number; readonly at: number; readonly revision?: number }
 interface LmDailyPage { readonly scope: string; readonly awards: readonly LmDailyAward[]; readonly next: string | null }
 interface LmDailyApi {
     scope(): string;
@@ -637,5 +662,9 @@ interface LmDailyApi {
     /* one day's description (MM-DD: a date or a monthly category '01-DD'); null when not published */
     describe(date: string): Promise<LmDailyDescription | null>;
     /* a badge's mark (HTML of numbers only): its category's emblem (the day of the month, one SVG sprite put into the page once) in its trial's tier ring */
-    badge(day: number, slot: number, earned: boolean): string;
+    badge(day: number, slot: number, earned: boolean, px?: number, chip?: boolean): string;
+    /* today's counters and state as this page tracks them, synchronous (null: not tracked here) */
+    live(): LmDailyLive | null;
+    /* moves with every award committed on this page: a view read at an older epoch reads again */
+    epoch(): number;
 }

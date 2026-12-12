@@ -1460,9 +1460,10 @@ interface Window {
     lmHudBg: LmHudBgApi;
     /* a logout forgets the last account and removes its Daily Challenges entry and window */
     _lmBadgesReset: () => void;
-    /* #223 B6: the Daily Challenges window (tab: today, collection, history, legacy) */
-    _lmDailyOpen?: (tab?: string) => void;
-    /* #223 B6: an open Daily Challenges window reads the ledger again (an award of this page, a language change) */
+    /* #223 B6: the Daily Challenges window (tab: today, month, collection, history, legacy); with a day of the month
+     * (1-31) and a trial (0: none) it opens that challenge's page in the window */
+    _lmDailyOpen?: (tab?: string, day?: number, slot?: number) => void;
+    /* #223 B6: the profile entry (when it shows) and an open Daily Challenges window read the ledger again (an award of this page) */
     _lmDailyRefresh?: () => void;
     /* #223: an open Today view updates its counters in place (live-game.ts calls it from its 500 ms tick, only when the tracked day changed and the page is visible; no ledger read) */
     _lmDailyProgress?: () => void;

@@ -660,20 +660,38 @@ window._lmBadgesSchedule = _lmBadgesSchedule;
 /* the old Badges window: the Legacy badges tab of the Daily Challenges window */
 function _lmBadgesOpen() { _lmDailyOpen('legacy'); }
 window._lmBadgesOpen = _lmBadgesOpen;
-/* Daily Challenges in the profile stats (#user-stats, #223 B6): one compact entry, a button with
- * today's trials (of 5) and trophies (of 15) and this month, this year and all time. It opens the Daily
- * Challenges window: Today (banner, date and reset, the five trials with their reward, live counters
- * while this page tracks today, completed, pending and unavailable), Collection (the 155 badges, earned
- * and locked, by day of the month, with counts and dates), History (the awards, newest first, 20 per
- * page) and Legacy badges (read only). The entry replaced the Badges button and the trophy line. Its data
- * is read through challenges/core/live-game.js (LMLiveGame.profile / daily: read only, the current
- * scope, on request), loaded the first time with the same id and address as its spawn loader in
- * feature-loaders.js; without the loader or that file it says 'not available'. Every result is shown only
- * while its window generation and its scope are still the current ones. */
+/* Daily Challenges in the profile stats (#user-stats, #223 B6; its look and pages: #223 owner request
+ * 2026-12-12). One entry, a button with today's trials (five dots, of 5) and trophies (of 15) and this month,
+ * this year and all time, replaced the Badges button and the trophy line. It opens the Daily Challenges
+ * window, drawn in the theme's window colours (promo.js chrome, ui-kit.js variables: light and dark themes):
+ * - Today: the four totals, today's challenge (its banner, date and reset, the five trials with their tier,
+ *   reward, state and, while this page tracks today, the evaluators' counters, updated in place);
+ * - Calendar: this month's days, each with its category's emblem and the trials completed on it;
+ * - Collection: the 155 badges (31 categories of 5 tiers), filtered by day, state, tier and period, 20 a page;
+ * - History: the awards, newest first, 20 a page;
+ * - Legacy badges: read only.
+ * Every badge, day and award opens the page of its challenge in the window: the category, its
+ * introduction, the five trials and their rules, the trophies, when and how often each was earned, and a
+ * link to the package's own challenge page (days/<date>/r<revision>/banner/index.html). The data is read
+ * through challenges/core/live-game.js (LMLiveGame.profile / daily: read only, the current scope, on
+ * request), loaded the first time with the same id and address as its spawn loader in feature-loaders.js;
+ * without the loader or that file it says 'not available'. Every result is shown only while its window
+ * generation and its scope are still the current ones. */
 var _lmDcGen = 0;
-var _lmDcView: { tab: string, day: number, show: string, hist: LmDailyAward[], next: string | null, histScope: string } = { tab: 'today', day: 0, show: 'all', hist: [], next: null, histScope: '' };
-var _lmDcTabs = ['today', 'collection', 'history', 'legacy'];
-var _lmDcHistPage = 20, _lmDcHistMax = 500;
+interface LmDcView {
+    tab: string; day: number; show: string; tier: number; period: string; page: number;
+    hist: LmDailyAward[]; next: string | null; histScope: string; histPage: number;
+    detail: { day: number; slot: number; from: string } | null;
+    today: LmDailyToday | null; liveSig: string; shownEpoch: number; painting: number;
+}
+function _lmDcFresh(): LmDcView {
+    return { tab: 'today', day: 0, show: 'all', tier: 0, period: 'all', page: 0, hist: [], next: null, histScope: '', histPage: 0, detail: null, today: null, liveSig: '', shownEpoch: -1, painting: 0 };
+}
+var _lmDcView: LmDcView = _lmDcFresh();
+var _lmDcTabs = ['today', 'month', 'collection', 'history', 'legacy'];
+var _lmDcPageSize = 20, _lmDcHistMax = 500, _lmDcBadgeMax = 155;
+/* the tiers' colours (1★ bronze to 5★ pink), as the badges' rings (live-game.js TIERS) */
+var _lmDcTierCol = ['#cd7f32', '#c0c8d0', '#ffd700', '#4fc3f7', '#ff6f91'];
 /* modules.daily.* of the packs, escaped */
 // i18n-ok: the key is completed by each caller with a literal name of modules.daily (all in the packs)
 function _lmDcE(key: string, vars?: unknown) { return _lmG1e(lmT('modules.daily.' + key, vars)); }
@@ -687,32 +705,152 @@ function _lmDcGame(): Promise<LmLiveGameApi> {
         return g;
     });
 }
+/* The window's and the entry's look, once per page. Colours come from the theme (--lm-tc text, --lm-tc2 quiet
+ * text, --lm-mc accent, --lm-w-* surfaces mixed from the text colour), so a light theme reads as well as a dark
+ * one; the tiers keep their metal colours. Short screens (a phone held sideways) get a lower banner. */
+function _lmDcCss() {
+    if (document.getElementById('lm-dc-css')) return;
+    var st = document.createElement('style');
+    st.id = 'lm-dc-css';
+    var S = 'var(--lm-w-btn,rgba(127,127,127,.1))', SH = 'var(--lm-w-btn-h,rgba(127,127,127,.18))', SEP = 'var(--lm-w-sep,rgba(127,127,127,.2))',
+        T = 'var(--lm-tc,#fff)', T2 = 'var(--lm-tc2,#8096a7)', A = 'var(--lm-mc,#01d9cc)', AT = 'var(--lm-w-acc,var(--lm-mc,#01d9cc))', R = 'var(--lm-radius,6px)';
+    st.textContent =
+        '#lm-daily-challenges{display:block;clear:both;width:100%;box-sizing:border-box;margin-top:8px;text-align:left;cursor:pointer;font:inherit;padding:8px 10px;border-radius:' + R + ';' + /* i18n-ok: CSS */
+        'border:1px solid ' + SEP + ';border-left:3px solid ' + A + ';background:' + S + ';color:inherit;touch-action:manipulation}' + /* i18n-ok: CSS */
+        '#lm-daily-challenges:hover{background:' + SH + '}' + /* i18n-ok: CSS */
+        '#lm-daily-challenges .lm-dc-entry-h{display:flex;align-items:center;gap:6px;font-weight:700;font-size:12px}' +
+        '#lm-daily-challenges .lm-dc-entry-h .fa{color:#ffd700}' +
+        '#lm-daily-challenges .lm-dc-entry-go{margin-inline-start:auto;opacity:.6;font-size:14px;line-height:1}' +
+        '#lm-daily-challenges-pips{display:flex;gap:4px;margin:6px 0 4px}' +
+        '#lm-daily-challenges-text{display:block;white-space:pre-line;font-size:11px;line-height:1.45;color:' + T2 + '}' + /* i18n-ok: CSS */
+        '.lm-dc-pip{display:inline-block;width:9px;height:9px;border-radius:50%;box-sizing:border-box;border:1.5px solid currentColor;opacity:.35}' +
+        '.lm-dc-pip.on{opacity:1;border-color:var(--tier);background:var(--tier);box-shadow:0 0 0 1px rgba(0,0,0,.25)}' +
+        '#lm-daily-modal .modal-dialog{width:700px;max-width:calc(100vw - 16px)}' +
+        '#lm-daily-modal .modal-header{padding-bottom:0}' +
+        '#lm-daily-tabs{display:flex;flex-wrap:wrap;justify-content:center;gap:2px;margin:8px -44px 0}' +
+        '.lm-dc-tab{appearance:none;-webkit-appearance:none;background:none;border:0;border-bottom:2px solid transparent;border-radius:0;color:' + T2 + ';font:inherit;font-size:12px;font-weight:700;padding:6px 10px 7px;cursor:pointer;text-transform:none;letter-spacing:0}' +
+        '.lm-dc-tab:hover{color:' + T + '}' +
+        '.lm-dc-tab[aria-selected="true"]{color:' + AT + ';border-bottom-color:' + A + '}' +
+        '#lm-daily-body{height:min(600px,calc(100vh - 150px));box-sizing:border-box;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y pinch-zoom;font-size:12px;line-height:1.4;color:' + T + ';text-align:left}' +
+        '#lm-daily-body b{color:inherit}' +
+        '.lm-dc-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:10px}' +
+        '.lm-dc-stat{padding:8px 10px;border-radius:' + R + ';background:' + S + ';border:1px solid ' + SEP + ';min-width:0}' +
+        '.lm-dc-stat-l,.lm-dc-eyebrow{font-size:10px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:' + T2 + '}' +
+        '.lm-dc-stat-v{font-size:20px;font-weight:700;line-height:1.2;color:' + T + ';font-variant-numeric:tabular-nums;white-space:nowrap}' +
+        '.lm-dc-stat-v small{font-size:12px;font-weight:600;color:' + T2 + '}' +
+        '.lm-dc-stat-s{font-size:11px;color:' + T2 + ';display:flex;flex-wrap:wrap;align-items:center;gap:4px}' +
+        '.lm-dc-pips{display:inline-flex;gap:3px;vertical-align:middle}' +
+        '.lm-dc-hero{border-radius:' + R + ';overflow:hidden;margin-bottom:8px;background:' + S + ';border:1px solid ' + SEP + '}' +
+        '.lm-dc-hero img{display:block;width:100%;height:auto;aspect-ratio:3/1;object-fit:cover;background:#05101d}' +
+        '.lm-dc-hero-c{padding:8px 12px 9px;color:' + T + ';min-width:0}' +
+        '.lm-dc-h{font-size:19px;font-weight:700;line-height:1.2;margin-top:2px}' +
+        '.lm-dc-meta{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;font-size:11px;color:' + T2 + ';margin:0 0 6px}' +
+        '.lm-dc-meta b{color:' + T + '}' +
+        '.lm-dc-note{margin:6px 0 8px;padding:7px 10px;border-radius:' + R + ';background:' + S + ';border-left:3px solid ' + A + '}' +
+        '.lm-dc-note.lm-dc-warn{border-left-color:#f0ad4e}' +
+        '.lm-dc-note.lm-dc-live{border-left-color:#5cb85c}' +
+        '.lm-dc-trial{display:flex;gap:12px;align-items:flex-start;padding:10px;margin-top:6px;border-radius:' + R + ';background:' + S + ';border:1px solid ' + SEP + ';box-shadow:inset 3px 0 0 var(--tier)}' +
+        '.lm-dc-trial.lm-dc-is-next{border-color:' + A + '}' +
+        '.lm-dc-trial.lm-dc-is-sel{border-color:' + A + ';background:' + SH + '}' +
+        '.lm-dc-trial.lm-dc-is-dim .lm-dc-trial-b{opacity:.78}' +
+        '.lm-dc-trial-b{flex:1 1 auto;min-width:0}' +
+        '.lm-dc-trial-h{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}' +
+        '.lm-dc-trial-t{font-weight:700;font-size:13px}' +
+        '.lm-dc-stars{color:var(--tier);letter-spacing:1px;font-size:11px;text-shadow:0 0 1px rgba(0,0,0,.6)}' +
+        '.lm-dc-chip{display:inline-block;font-size:10px;font-weight:700;padding:2px 8px;border-radius:999px;background:' + SH + ';color:' + T + ';white-space:nowrap}' +
+        '.lm-dc-chip.lm-dc-done{background:rgba(92,184,92,.16);box-shadow:inset 0 0 0 1px rgba(92,184,92,.6);color:' + T + '}' +
+        '.lm-dc-chip.lm-dc-next{background:none;box-shadow:inset 0 0 0 1px ' + A + ';color:' + AT + '}' +
+        '.lm-dc-chip.lm-dc-warn{background:#f0ad4e;color:#000}' +
+        '.lm-dc-plus{font-size:11px;font-weight:700;color:' + AT + ';white-space:nowrap}' +
+        '.lm-dc-ins{font-size:11.5px;color:' + T2 + ';margin-top:3px}' +
+        '.lm-dc-ctr{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}' +
+        '.lm-dc-ctr:empty{display:none}' +
+        '.lm-dc-ctr span{font-size:11px;padding:2px 7px;border-radius:var(--lm-radius-s,4px);background:var(--lm-w-field,rgba(0,0,0,.22));font-variant-numeric:tabular-nums}' +
+        '.lm-dc-small{font-size:11px;color:' + T2 + ';margin-top:4px}' +
+        '.lm-dc-link{appearance:none;-webkit-appearance:none;background:none!important;border:0!important;padding:0!important;margin:0;color:' + AT + '!important;font:inherit;font-size:11px;font-weight:700;cursor:pointer;text-decoration:none}' +
+        '.lm-dc-link:hover{text-decoration:underline}' +
+        '.lm-dc-foot{margin-top:12px;font-size:10.5px;color:' + T2 + '}' +
+        '.lm-dc-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px;margin-bottom:8px}' +
+        '.lm-dc-head .lm-dc-h{font-size:16px}' +
+        '.lm-dc-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px}' +
+        '.lm-dc-bar select{display:inline-block;width:auto;height:28px;padding:2px 6px;font-size:12px}' +
+        '.lm-dc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:6px}' +
+        '.lm-dc-tile,.lm-dc-row,.lm-dc-day{appearance:none;-webkit-appearance:none;color:inherit!important;font:inherit;cursor:pointer;min-width:0;border-radius:' + R + '!important;background:' + S + '!important;border:1px solid ' + SEP + '!important}' +
+        '.lm-dc-tile:hover,.lm-dc-row:hover,.lm-dc-day:hover{background:' + SH + '!important}' +
+        '.lm-dc-tile{display:flex;flex-direction:column;align-items:center;text-align:center;gap:5px;padding:12px 6px 9px!important}' +
+        '.lm-dc-tile-t{font-size:11.5px;font-weight:700;line-height:1.25;height:2.5em;overflow:hidden;width:100%}' +
+        '.lm-dc-tile-s{font-size:10.5px;color:' + T2 + ';line-height:1.3}' +
+        '.lm-dc-tile.lm-dc-locked .lm-dc-tile-t{color:' + T2 + '}' +
+        '.lm-dc-tile .lm-dc-got{font-size:10.5px;font-weight:700;color:' + AT + '}' +
+        '.lm-dc-pager{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:10px;font-size:11px;color:' + T2 + '}' +
+        '.lm-dc-btn{appearance:none;-webkit-appearance:none;display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:30px;height:28px;padding:0 10px;border-radius:' + R + ';border:1px solid ' + SEP + ';background:' + S + ';color:' + T + ';font:inherit;font-size:12px;font-weight:700;line-height:1;cursor:pointer}' +
+        '.lm-dc-btn:hover{background:' + SH + ';border-color:' + A + '}' +
+        '.lm-dc-btn:focus-visible{outline:2px solid ' + A + ';outline-offset:1px}' +
+        '.lm-dc-btn[disabled]{opacity:.35;cursor:default;border-color:' + SEP + ';background:' + S + '}' +
+        '.lm-dc-pager .lm-dc-btn{font-size:16px}' +
+        '.lm-dc-rows{display:flex;flex-direction:column;gap:5px}' +
+        '.lm-dc-row{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:7px 10px!important}' +
+        '.lm-dc-row-b{flex:1 1 auto;min-width:0;display:flex;flex-direction:column}' +
+        '.lm-dc-row-t{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+        '.lm-dc-row-s{font-size:11px;color:' + T2 + '}' +
+        '.lm-dc-row-r{flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-end;gap:1px}' +
+        '.lm-dc-cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}' +
+        '.lm-dc-wd{font-size:10px;font-weight:700;text-transform:uppercase;text-align:center;color:' + T2 + ';padding:2px 0}' +
+        '.lm-dc-day{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;padding:16px 2px 6px!important}' +
+        '.lm-dc-day-n{position:absolute;top:3px;left:6px;font-size:10px;font-weight:700;color:' + T2 + '}' +
+        '.lm-dc-day.lm-dc-is-today{box-shadow:inset 0 0 0 2px ' + A + '}' +
+        '.lm-dc-day.lm-dc-is-today .lm-dc-day-n{color:' + AT + '}' +
+        '.lm-dc-day.lm-dc-is-future{opacity:.55}' +
+        '.lm-dc-day .lm-dc-pip{width:6px;height:6px;border-width:1px}' +
+        '.lm-dc-legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px;font-size:11px;color:' + T2 + '}' +
+        '.lm-dc-back{margin-bottom:8px}' +
+        '.lm-dc-dates{font-size:11px;color:' + T2 + ';margin-top:4px;word-break:break-word}' +
+        '.lm-dc-legacy{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px}' +
+        '.lm-dc-legacy>div{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:' + R + ';background:' + S + ';border:1px solid ' + SEP + '}' +
+        '@media (max-width:560px),(max-height:500px){.lm-dc-hero{display:flex;align-items:center}.lm-dc-hero img{width:min(240px,45%);flex:0 0 auto}.lm-dc-h{font-size:16px}.lm-dc-stat{padding:6px 8px}.lm-dc-stat-v{font-size:16px}' +
+        '#lm-daily-body{height:calc(100vh - 118px)}#lm-daily-modal .modal-header{padding-top:6px}#lm-daily-tabs{margin-top:2px}.lm-dc-tab{padding:5px 8px 6px}}' +
+        '@media (prefers-reduced-motion:reduce){#lm-daily-modal *{transition:none!important;animation:none!important}}';
+    var host = document.head || document.documentElement || document.body;
+    if (host) host.appendChild(st);
+}
+/* the entry: the Daily Challenges button of the profile stats (made once; every open reads its lines) */
 function _lmLiveTrophiesProfile() {
     var host = document.getElementById('user-stats');
     if (!host) return;
+    _lmDcCss();
     var btn = document.getElementById('lm-daily-challenges'), txt = document.getElementById('lm-daily-challenges-text');
     if (!btn || !txt) {
         if (btn && btn.parentNode) btn.parentNode.removeChild(btn);
         var b = document.createElement('button');
         b.type = 'button';
         b.id = 'lm-daily-challenges';
-        b.style.cssText = 'display:block;clear:both;width:100%;box-sizing:border-box;margin-top:6px;text-align:left;cursor:pointer;font:inherit;font-size:12px;min-height:26px;padding:4px 10px;' +
-            'border-radius:var(--lm-radius-s,4px);border:1px solid var(--lm-pc2,rgba(255,255,255,0.15));background:rgba(255,255,255,0.06);color:inherit;touch-action:manipulation;';
         var head = document.createElement('span');
-        head.style.cssText = 'display:block;font-weight:700;';
-        head.innerHTML = '<i class="fa fa-trophy" aria-hidden="true"></i> ' + _lmG1s('modules.daily.title');
+        head.className = 'lm-dc-entry-h';
+        head.innerHTML = '<i class="fa fa-trophy" aria-hidden="true"></i> ' + _lmG1s('modules.daily.title') + '<span class="lm-dc-entry-go" aria-hidden="true">&#8250;</span>';
+        var pips = document.createElement('span');
+        pips.id = 'lm-daily-challenges-pips';
+        pips.setAttribute('aria-hidden', 'true');
         var t = document.createElement('span');
         t.id = 'lm-daily-challenges-text';
         t.setAttribute('role', 'status');
-        t.style.cssText = 'display:block;white-space:pre-line;font-size:11px;opacity:0.85;';
         b.appendChild(head);
+        b.appendChild(pips);
         b.appendChild(t);
         b.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); _lmDailyOpen('today'); });
         host.appendChild(b);
         txt = t;
     }
     var box: HTMLElement = txt;
-    _lmDcGame().then(function (G) { return G.profile(box); }).catch(function () { box.textContent = lmT('modules.live.profileOff'); });
+    _lmDcGame().then(function (G) {
+        return G.profile(box).then(function () {
+            /* today's five dots: the same summary the lines were read from (cached, no second read) */
+            var scope = G.daily.scope();
+            return G.daily.summary().then(function (s) {
+                var p = document.getElementById('lm-daily-challenges-pips');
+                if (p && s.scope === scope && G.daily.scope() === scope) p.innerHTML = _lmDcPips(s.todaySlots);
+            });
+        });
+    }).catch(function () { if (box.textContent === '') box.textContent = lmT('modules.live.profileOff'); });
 }
 window._lmLiveTrophiesProfile = _lmLiveTrophiesProfile;
 /* the time until the next UTC midnight: "5 h 12 min" */
@@ -720,110 +858,261 @@ function _lmDcLeft(ms: number) {
     var m = Math.max(0, Math.ceil(ms / 60000)), h = Math.floor(m / 60);
     return (h ? h + ' h ' : '') + (m % 60) + ' min';
 }
-function _lmDcNote(html: string) { return '<div role="note" style="margin:6px 0;padding:6px 8px;border-radius:var(--lm-radius,6px);background:rgba(0,0,0,0.25);">' + html + '</div>'; }
-function _lmDcRow(mark: string, body: string, dim?: boolean) {
-    return '<div style="display:flex;align-items:flex-start;gap:8px;padding:5px 6px;margin-top:4px;border-radius:var(--lm-radius,6px);background:rgba(0,0,0,0.18);' + (dim ? 'opacity:0.6;' : '') + '">' +
-        '<span style="padding-top:2px;">' + mark + '</span><span style="flex:1 1 auto;min-width:0;line-height:1.35;">' + body + '</span></div>';
-}
+function _lmDcNote(html: string, kind?: string) { return '<div role="note" class="lm-dc-note' + (kind ? ' lm-dc-' + kind : '') + '">' + html + '</div>'; }
+/* a count of a history longer than the pages read is a lower bound: '12+' */
+function _lmDcN(n: number, capped: boolean): number | string { return capped ? n + '+' : n; }
 function _lmDcPlus(n: number) { return _lmDcE(n === 1 ? 'plusOne' : 'plus', { n: n }); }
-function _lmDcTotals(s: LmDailySummary) {
-    return _lmDcE('entryTotals', { month: s.month.trophies, year: s.year, yearTotal: s.yearTotals.trophies, all: s.capped ? s.all.trophies + '+' : s.all.trophies });
+function _lmDcTier(slot: number) { return _lmDcTierCol[Math.max(1, Math.min(5, slot)) - 1] as string; }
+function _lmDcStars(slot: number) { var s = Math.max(1, Math.min(5, slot)), o = ''; for (var i = 0; i < s; i++) o += '★'; return '<span class="lm-dc-stars" aria-label="' + _lmDcE('tierN', { n: s }) + '">' + o + '</span>'; }
+/* five dots, one per trial (its tier's colour when done) */
+function _lmDcPips(slots: readonly number[]) {
+    var o = '';
+    for (var s = 1; s <= 5; s++) o += '<span class="lm-dc-pip' + (slots.indexOf(s) >= 0 ? ' on' : '') + '" style="--tier:' + _lmDcTier(s) + ';"></span>';
+    /* an accessible name in whole numbers: the dots alone say nothing to a screen reader (#205) */
+    return '<span class="lm-dc-pips" role="img" aria-label="' + _lmDcE('statSubToday', { n: slots.length }) + '">' + o + '</span>';
+}
+function _lmDcCat(day: number) { return '01-' + (day < 10 ? '0' : '') + day; }
+function _lmDcLang() { var l = document.documentElement && document.documentElement.lang; return l || undefined; }
+/* the four totals: today, this month, this year and all time */
+function _lmDcStats(s: LmDailySummary) {
+    var tile = function (label: string, value: string, sub: string) {
+        return '<div class="lm-dc-stat"><div class="lm-dc-stat-l">' + label + '</div><div class="lm-dc-stat-v">' + value + '</div><div class="lm-dc-stat-s">' + sub + '</div></div>';
+    };
+    var earned = Object.keys(s.badges).length, plus = s.capped ? '+' : '';
+    return '<div class="lm-dc-stats">' +
+        tile(_lmDcE('statToday'), s.today.trophies + '<small> / ' + s.dayMax + '</small>', _lmDcPips(s.todaySlots) + ' ' + _lmDcE('statSubToday', { n: s.todaySlots.length })) +
+        tile(_lmDcE('statMonth'), String(s.month.trophies), _lmDcE('statSub', { n: s.month.awards })) +
+        tile(_lmG1e(s.year), String(s.yearTotals.trophies), _lmDcE('statSub', { n: s.yearTotals.awards })) +
+        tile(_lmDcE('statAll'), s.all.trophies + plus, _lmDcE('statSubAll', { n: _lmDcN(earned, s.capped), max: _lmDcBadgeMax })) + '</div>';
 }
 /* why today does not count here (the reasons live-game.js names) */
 var _lmDcReasons = ['source', 'server', 'mode', 'practice', 'replay', 'assisted', 'unsupported', 'otherTab', 'storage'];
+/* the tracked day's states that stop it counting (the SDK's attachment states): no trial is 'next' then */
+var _lmDcHeld = ['faulted', 'conflict', 'otherTab', 'storage', 'corrupt', 'unavailable', 'incompatible'];
+/* what holds a tracked day, in the player's words ('' while it counts) */
+function _lmDcStateText(state: string) {
+    if (state === 'saveFailed') return lmT('modules.live.saveFailed');
+    if (state === 'conflict' || state === 'otherTab') return lmT('modules.live.not.otherTab');
+    if (state === 'storage' || state === 'corrupt') return lmT('modules.live.not.storage');
+    if (state === 'unavailable' || state === 'incompatible') return lmT('modules.live.not.unsupported');
+    if (state === 'faulted') return lmT('modules.daily.faulted');
+    return '';
+}
+/* each trial of today: its state (a committed award, a completion not committed yet, off, held, next,
+ * pending), its chip and its counters (the rows as DailyTrophiesBrowser.objectiveText writes them: a time in
+ * its unit, never a percentage) */
+interface LmDcTrialModel { slot: number; kind: string; chip: string; counters: string; cls: string }
+function _lmDcTodayModel(d: LmDailyToday): LmDcTrialModel[] {
+    var dayHeld = !!d.live && _lmDcHeld.indexOf(d.state) >= 0, next = 0;
+    return (d.day ? d.day.trials : []).map(function (tr) {
+        var on = d.awarded.indexOf(tr.slot) !== -1, lv = d.live ? d.live.filter(function (x) { return x.slot === tr.slot; })[0] : undefined;
+        /* a stopped API 3 day names its state on every unfinished slot (live-game.js view) */
+        var lvOff = lv && lv.disabled !== 'saveFailed' ? lv.disabled : '';
+        var saving = !on && !!lv && lv.completed, held = !on && !saving && (dayHeld || _lmDcHeld.indexOf(lvOff) >= 0 || lvOff === 'detached' || lvOff === 'unpublished');
+        var off = !on && !saving && !held && !!lvOff;
+        var kind = on ? 'done' : saving ? 'saving' : held ? 'held' : off ? 'off' : '';
+        if (!kind) { if (!next) { next = tr.slot; kind = 'next'; } else kind = 'pending'; }
+        var chip = kind === 'done' ? '<span class="lm-dc-chip lm-dc-done">&#10003; ' + _lmDcE('completed') + '</span>' :
+            kind === 'saving' ? '<span class="lm-dc-chip lm-dc-warn">' + _lmDcE('saving') + '</span>' :
+            kind === 'off' ? '<span class="lm-dc-chip">' + _lmG1e(lmT('modules.live.slotOff')) + '</span>' :
+            kind === 'held' ? '<span class="lm-dc-chip lm-dc-warn">' + _lmDcE('held') + '</span>' :
+            kind === 'next' ? '<span class="lm-dc-chip lm-dc-next">' + _lmDcE('next') + '</span>' : '<span class="lm-dc-chip">' + _lmDcE('pending') + '</span>';
+        var counters = (kind === 'next' || kind === 'pending' || kind === 'held') && lv && lv.progress.length && typeof DailyTrophiesBrowser !== 'undefined' ? lv.progress.map(function (p) {
+            return '<span>' + _lmG1e(DailyTrophiesBrowser.objectiveText(p)) + '</span>';
+        }).join('') : '';
+        return { slot: tr.slot, kind: kind, chip: chip, counters: counters, cls: 'lm-dc-trial' + (kind === 'next' ? ' lm-dc-is-next' : kind === 'done' ? '' : ' lm-dc-is-dim') };
+    });
+}
+/* the signature of today's live view: a change repaints its parts */
+function _lmDcLiveSig(state: string, slots: readonly LmDailySlotView[] | null) {
+    return slots ? state + '|' + slots.map(function (s) { return s.slot + (s.completed ? '+' : '-') + s.disabled + ':' + s.progress.map(function (p) { return p.current + '/' + p.target + (p.done ? '!' : ''); }).join(','); }).join(';') : '';
+}
 function _lmDcToday(G: LmLiveGameApi, d: LmDailyToday, s: LmDailySummary) {
     var dd = +d.date.slice(3) || 1, done = d.awarded, html = '';
     var got = done.reduce(function (n, x) { return n + x; }, 0);
-    if (d.day && d.day.banner) html += '<img src="' + _lmG1e(d.day.banner) + '" alt="' + _lmG1e(d.day.title) + '" loading="lazy" decoding="async" style="display:block;width:100%;height:auto;max-height:180px;object-fit:cover;border-radius:var(--lm-radius,6px);margin-bottom:6px;">';
-    html += '<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 10px;"><b>' + (d.day ? _lmG1e(d.day.title) : _lmDcE('noDay')) + '</b><span>' +
-        _lmDcE('dateUtc', { date: d.year + '-' + d.date }) + '</span></div>';
-    html += '<div style="opacity:0.8;">' + _lmDcE('resetIn', { time: _lmDcLeft(d.resetAt - Date.now()) }) + '</div>';
-    html += '<div style="margin-top:4px;"><b>' + _lmDcE('entryToday', { done: done.length, trophies: got, max: s.dayMax }) + '</b></div>';
+    var title = d.day ? _lmG1e(d.day.title) : _lmDcE('noDay');
+    html += '<div class="lm-dc-hero' + (d.day && d.day.banner ? '' : ' lm-dc-noimg') + '">' +
+        (d.day && d.day.banner ? '<img src="' + _lmG1e(d.day.banner) + '" alt="' + _lmG1e(d.day.title) + '" loading="lazy" decoding="async">' : '') +
+        '<div class="lm-dc-hero-c"><div class="lm-dc-eyebrow">' + _lmDcE('statToday') + ' · ' + _lmDcE('dateUtc', { date: d.year + '-' + d.date }) + '</div><div class="lm-dc-h">' + title + '</div></div></div>';
+    html += '<div class="lm-dc-meta"><b>' + _lmDcE('entryToday', { done: done.length, trophies: got, max: s.dayMax }) + '</b><span id="lm-dc-reset">' + _lmDcE('resetIn', { time: _lmDcLeft(d.resetAt - Date.now()) }) + '</span>' +
+        (d.day ? '<button type="button" class="lm-dc-link" data-lm-detail="' + dd + '|0">' + _lmDcE('details') + ' &#8250;</button>' : '') + '</div>';
     if (!d.day) return html + _lmDcNote(_lmDcE('unavailable'));
-    var why = d.reason && _lmDcReasons.indexOf(d.reason) >= 0 ? d.reason : '';
-    // i18n-ok: only the reasons of _lmDcReasons, each a modules.live.not.* key of the packs
-    var whyText = why ? lmT('modules.live.not.' + why) : '';
-    if (whyText) html += _lmDcNote(_lmG1e(whyText));
-    else if (!d.live && done.length < 5) html += _lmDcNote(_lmDcE('playToSee'));
-    var next = 0;
-    d.day.trials.forEach(function (tr) {
-        var on = done.indexOf(tr.slot) !== -1, lv = d.live ? d.live.filter(function (x) { return x.slot === tr.slot; })[0] : undefined;
-        if (!on && !next && !(lv && lv.disabled)) next = tr.slot;
-        var state = on ? '<b style="color:var(--lm-mc,#01d9cc);">' + _lmDcE('completed') + '</b>' : lv && lv.disabled ? _lmG1e(lmT('modules.live.slotOff')) :
-            next === tr.slot ? '<b>' + _lmDcE('next') + '</b>' : _lmDcE('pending');
-        /* the rows as the HUD shows them (DailyTrophiesBrowser.objectiveText: a time in its unit), loaded
-         * whenever d.live is set (the tracking day's runtime) */
-        var counters = !on && lv && lv.progress.length && typeof DailyTrophiesBrowser !== 'undefined' ? '<span style="display:block;font-size:11px;">' + lv.progress.map(function (p) {
-            return _lmG1e(DailyTrophiesBrowser.objectiveText(p));
-        }).join('<br>') + '</span>' : '';
-        html += _lmDcRow(G.daily.badge(dd, tr.slot, on), '<b>' + _lmG1e(tr.title) + '</b> · ' + _lmDcPlus(tr.trophies) + ' · ' + state +
-            '<span style="display:block;font-size:11px;opacity:0.75;">' + _lmG1e(tr.instructions) + '</span>' + counters, !on && next !== tr.slot);
+    if (d.live) {
+        var st = _lmDcStateText(d.state);
+        html += st ? _lmDcNote(_lmG1e(st), 'warn') : d.state === 'tracking' ? _lmDcNote(_lmDcE('liveNow'), 'live') : '';
+    } else {
+        var why = d.reason && _lmDcReasons.indexOf(d.reason) >= 0 ? d.reason : '';
+        // i18n-ok: only the reasons of _lmDcReasons, each a modules.live.not.* key of the packs
+        var whyText = why ? lmT('modules.live.not.' + why) : '';
+        if (whyText) html += _lmDcNote(_lmG1e(whyText), 'warn');
+        else if (done.length < 5) html += _lmDcNote(_lmDcE('playToSee'));
+    }
+    var model = _lmDcTodayModel(d);
+    d.day.trials.forEach(function (tr, i) {
+        var m = model[i] as LmDcTrialModel;
+        html += '<div class="' + m.cls + '" data-lm-slot="' + tr.slot + '" style="--tier:' + _lmDcTier(tr.slot) + ';">' + G.daily.badge(dd, tr.slot, m.kind === 'done', 44) +
+            '<div class="lm-dc-trial-b"><div class="lm-dc-trial-h"><span class="lm-dc-trial-t"><b>' + _lmG1e(tr.title) + '</b></span>' + _lmDcStars(tr.slot) +
+            '<span class="lm-dc-plus">' + _lmDcPlus(tr.trophies) + '</span><span data-lm-state="' + tr.slot + '">' + m.chip + '</span></div>' +
+            '<div class="lm-dc-ins">' + _lmG1e(tr.instructions) + '</div><div class="lm-dc-ctr" data-lm-live="' + tr.slot + '">' + m.counters + '</div>' +
+            '<div class="lm-dc-small"><button type="button" class="lm-dc-link" data-lm-detail="' + dd + '|' + tr.slot + '">' + _lmDcE('details') + ' &#8250;</button></div></div></div>';
     });
-    return html + '<div style="margin-top:6px;font-size:11px;opacity:0.7;">' + _lmDcE('localNote') + '</div>';
+    return html + '<div class="lm-dc-foot">' + _lmDcE('localNote') + '</div>';
 }
-function _lmDcCollection(G: LmLiveGameApi, s: LmDailySummary, desc: LmDailyDescription | null) {
-    var v = _lmDcView, earned = Object.keys(s.badges).length, html = '';
-    html += '<div><b>' + _lmDcE('earnedOf', { n: earned, max: 155 }) + '</b> · ' + _lmDcE('awardsAll', { n: s.all.awards }) + '</div><div style="opacity:0.8;">' + _lmDcTotals(s) + '</div>';
+/* the open Today view's live parts, changed in place (no ledger read; scroll and focus stay) */
+function _lmDcPatchToday(d: LmDailyToday) {
+    var body = document.getElementById('lm-daily-body');
+    if (!body || typeof body.querySelector !== 'function') return;
+    var el: HTMLElement = body;
+    _lmDcTodayModel(d).forEach(function (m) {
+        var row = el.querySelector('[data-lm-slot="' + m.slot + '"]'), chip = el.querySelector('[data-lm-state="' + m.slot + '"]'), ctr = el.querySelector('[data-lm-live="' + m.slot + '"]');
+        if (row && row.className !== m.cls) row.className = m.cls;
+        if (chip && chip.innerHTML !== m.chip) chip.innerHTML = m.chip;
+        if (ctr && ctr.innerHTML !== m.counters) ctr.innerHTML = m.counters;
+    });
+}
+/* The month calendar: the days of this UTC month (29-31 only when the month has them), Monday first, each
+ * with its category's emblem and the trials completed on it this month; today marked, later days quiet. */
+function _lmDcMonth(G: LmLiveGameApi, s: LmDailySummary) {
+    var y = s.year, mo = +s.date.slice(0, 2) || 1, today = +s.date.slice(3) || 1, lang = _lmDcLang();
+    var days = new Date(Date.UTC(y, mo, 0)).getUTCDate(), lead = (new Date(Date.UTC(y, mo - 1, 1)).getUTCDay() + 6) % 7;
+    var name = '';
+    try { name = new Date(Date.UTC(y, mo - 1, 1)).toLocaleDateString(lang, { month: 'long', year: 'numeric', timeZone: 'UTC' }); } catch (e) { name = y + '-' + s.date.slice(0, 2); }
+    var full = 0, any = 0, html = '<div class="lm-dc-head"><span class="lm-dc-h">' + _lmG1e(name) + '</span><span class="lm-dc-row-s">' + s.month.trophies + ' ' + _lmDcE('statSub', { n: s.month.awards }) + '</span></div><div class="lm-dc-cal">';
+    for (var w = 0; w < 7; w++) {
+        var wd = '';
+        try { wd = new Date(Date.UTC(2024, 0, 1 + w)).toLocaleDateString(lang, { weekday: 'short', timeZone: 'UTC' }); } catch (e) { wd = ''; }
+        html += '<div class="lm-dc-wd" aria-hidden="true">' + _lmG1e(wd) + '</div>';
+    }
+    for (var i = 0; i < lead; i++) html += '<span aria-hidden="true"></span>';
+    for (var d = 1; d <= days; d++) {
+        var slots = s.monthDays[(d < 10 ? '0' : '') + d] || [], top = slots.length ? Math.max.apply(null, slots as number[]) : 5;
+        if (slots.length === 5) full++;
+        if (slots.length) any++;
+        var cls = 'lm-dc-day' + (d === today ? ' lm-dc-is-today' : '') + (d > today ? ' lm-dc-is-future' : '');
+        html += '<button type="button" class="' + cls + '" data-lm-detail="' + d + '|0" title="' + _lmDcE('calDay', { d: d, n: slots.length }) + '"' + (d === today ? ' aria-current="date"' : '') + '>' +
+            '<span class="lm-dc-day-n">' + d + '</span>' + G.daily.badge(d, top, slots.length > 0, 30, false) + _lmDcPips(slots) + '</button>';
+    }
+    html += '</div><div class="lm-dc-legend"><span>' + _lmDcPips([1, 2, 3]) + ' ' + _lmDcE('calLegend') + '</span><span>' + _lmDcE('calSummary', { days: any, full: full }) + '</span></div>';
+    return html;
+}
+/* the badges the collection's filters keep: (day, tier) in calendar order, earned in the chosen period */
+function _lmDcCount(b: LmDailyBadgeStat | undefined, period: string) { return !b ? 0 : period === 'year' ? b.year : period === 'month' ? b.month : b.n; }
+function _lmDcFiltered(s: LmDailySummary) {
+    var v = _lmDcView, out: { d: number, sl: number, n: number }[] = [];
+    for (var d = 1; d <= 31; d++) {
+        if (v.day && v.day !== d) continue;
+        for (var sl = 1; sl <= 5; sl++) {
+            if (v.tier && v.tier !== sl) continue;
+            var n = _lmDcCount(s.badges[d + '|' + sl], v.period);
+            if (v.show === 'earned' && !n) continue;
+            if (v.show === 'locked' && n) continue;
+            out.push({ d: d, sl: sl, n: n });
+        }
+    }
+    return out;
+}
+/* known trial titles (the categories' descriptions read for the shown page): 'D|slot' -> title */
+var _lmDcTitles: Record<string, string> = {};
+function _lmDcTitle(d: number, sl: number) { var t = _lmDcTitles[d + '|' + sl]; return t ? _lmG1e(t) : _lmDcE('trial', { n: sl }); }
+function _lmDcCollection(G: LmLiveGameApi, s: LmDailySummary) {
+    var v = _lmDcView, html = '';
+    var earned = 0;
+    for (var k in s.badges) if (_lmDcCount(s.badges[k], v.period) > 0) earned++;
     var opt = function (val: string, label: string, sel: boolean) { return '<option value="' + val + '"' + (sel ? ' selected' : '') + '>' + label + '</option>'; };
     var days = opt('0', _lmDcE('allDays'), v.day === 0);
     for (var i = 1; i <= 31; i++) days += opt(String(i), _lmDcE('day', { d: i }), v.day === i);
-    /* form-control: the window's readable select colours (promo.js chrome) at their own width */
-    var sel = ' class="form-control input-sm" style="display:inline-block;width:auto;height:28px;padding:2px 6px;"';
-    html += '<div style="display:flex;flex-wrap:wrap;gap:6px;margin:6px 0;"><select data-lm-filter="day"' + sel + ' aria-label="' + _lmDcE('filterDay') + '">' + days + '</select>' +
+    var tiers = opt('0', _lmDcE('allTiers'), v.tier === 0);
+    for (var t = 1; t <= 5; t++) tiers += opt(String(t), _lmDcE('tierN', { n: t }), v.tier === t);
+    /* form-control: the window's readable select colours (promo.js chrome) */
+    var sel = ' class="form-control input-sm"';
+    html += '<div class="lm-dc-head"><span class="lm-dc-h">' + _lmDcE('earnedOf', { n: _lmDcN(earned, s.capped), max: _lmDcBadgeMax }) + '</span><span class="lm-dc-row-s">' + _lmDcE('awardsAll', { n: _lmDcN(s.all.awards, s.capped) }) + '</span></div>';
+    html += '<div class="lm-dc-bar"><select data-lm-filter="day"' + sel + ' aria-label="' + _lmDcE('filterDay') + '">' + days + '</select>' +
         '<select data-lm-filter="show"' + sel + ' aria-label="' + _lmDcE('filterShow') + '">' + opt('all', _lmDcE('showAll'), v.show === 'all') + opt('earned', _lmDcE('showEarned'), v.show === 'earned') +
-        opt('locked', _lmDcE('showLocked'), v.show === 'locked') + '</select></div>';
-    var shown = function (on: boolean) { return v.show === 'all' || (v.show === 'earned') === on; };
-    if (!v.day) {
-        var rows = '';
-        for (var d = 1; d <= 31; d++) {
-            var marks = '';
-            for (var sl = 1; sl <= 5; sl++) {
-                var b = s.badges[d + '|' + sl], on = !!b;
-                if (!shown(on)) continue;
-                marks += '<span title="' + _lmG1e(lmT('modules.daily.trial', { n: sl }) + ' · ' + (b ? lmT('modules.daily.earnedTimes', { n: b.n }) : lmT('modules.daily.locked'))) + '" style="display:inline-flex;align-items:center;gap:2px;margin-right:6px;">' +
-                    G.daily.badge(d, sl, on) + (b && b.n > 1 ? '<small>×' + b.n + '</small>' : '') + '</span>';
-            }
-            if (marks) rows += '<div style="display:flex;align-items:center;flex-wrap:wrap;gap:4px;padding:3px 0;border-top:1px solid rgba(255,255,255,0.08);"><span style="width:56px;flex:0 0 auto;">' + _lmDcE('day', { d: d }) + '</span>' + marks + '</div>';
-        }
-        return html + (rows || _lmDcNote(_lmDcE('noneShown')));
-    }
-    if (desc) html += '<div style="margin-top:4px;"><b>' + _lmG1e(desc.title) + '</b></div>';
-    var any = false;
-    for (var k = 1; k <= 5; k++) {
-        var bb = s.badges[v.day + '|' + k], got = !!bb, slot = k;
-        if (!shown(got)) continue;
-        any = true;
-        var tr = desc ? desc.trials.filter(function (x) { return x.slot === slot; })[0] : undefined;
-        var body = '<b>' + _lmG1e(tr ? tr.title : lmT('modules.daily.trial', { n: k })) + '</b> · ' + _lmDcPlus(tr ? tr.trophies : k) + ' · ' +
-            (bb ? '<b>' + _lmDcE('earnedTimes', { n: bb.n }) + '</b>' : _lmDcE('locked'));
-        if (bb) body += '<span style="display:block;font-size:11px;opacity:0.8;">' + _lmDcE('dates', { dates: bb.dates.join(', ') }) + (bb.n > bb.dates.length ? ' ' + _lmDcE('older', { n: bb.n - bb.dates.length }) : '') + '</span>';
-        if (tr) body += '<span style="display:block;font-size:11px;opacity:0.75;">' + _lmG1e(tr.instructions) + '</span>';
-        html += _lmDcRow(G.daily.badge(v.day, k, got), body, !got);
-    }
-    return html + (any ? '' : _lmDcNote(_lmDcE('noneShown')));
+        opt('locked', _lmDcE('showLocked'), v.show === 'locked') + '</select>' +
+        '<select data-lm-filter="tier"' + sel + ' aria-label="' + _lmDcE('filterTier') + '">' + tiers + '</select>' +
+        '<select data-lm-filter="period"' + sel + ' aria-label="' + _lmDcE('filterPeriod') + '">' + opt('all', _lmDcE('statAll'), v.period === 'all') + opt('year', _lmDcE('statYear'), v.period === 'year') +
+        opt('month', _lmDcE('statMonth'), v.period === 'month') + '</select></div>';
+    /* a history longer than the pages read: the counts are lower bounds, a badge earned only before the oldest
+     * award read shows as locked (#224 review, P3) */
+    if (s.capped) html += _lmDcNote(_lmDcE('cappedNote', { n: s.readMax, date: s.oldest }), 'warn');
+    var list = _lmDcFiltered(s);
+    if (!list.length) return html + _lmDcNote(_lmDcE('noneShown'));
+    var pages = Math.max(1, Math.ceil(list.length / _lmDcPageSize));
+    v.page = Math.max(0, Math.min(pages - 1, v.page));
+    var from = v.page * _lmDcPageSize, shown = list.slice(from, from + _lmDcPageSize);
+    html += '<div class="lm-dc-grid">';
+    shown.forEach(function (x) {
+        var b = s.badges[x.d + '|' + x.sl];
+        html += '<button type="button" class="lm-dc-tile' + (x.n ? '' : ' lm-dc-locked') + '" data-lm-detail="' + x.d + '|' + x.sl + '" style="--tier:' + _lmDcTier(x.sl) + ';">' + G.daily.badge(x.d, x.sl, x.n > 0, 48) +
+            '<span class="lm-dc-tile-t" data-lm-title="' + x.d + '|' + x.sl + '">' + _lmDcTitle(x.d, x.sl) + '</span>' +
+            '<span class="lm-dc-tile-s">' + _lmDcE('day', { d: x.d }) + ' · ' + _lmDcStars(x.sl) + '</span>' +
+            (x.n ? '<span class="lm-dc-got">' + _lmDcE('earnedTimes', { n: _lmDcN(x.n, s.capped) }) + '</span>' + (b && b.dates[0] ? '<span class="lm-dc-tile-s">' + _lmG1e(b.dates[0]) + '</span>' : '') :
+                '<span class="lm-dc-tile-s">' + _lmDcE('locked') + '</span>') + '</button>';
+    });
+    html += '</div>';
+    return html + _lmDcPager('page', v.page > 0, v.page < pages - 1, _lmDcE('page', { n: v.page + 1, max: pages }) + ' · ' + _lmDcE('showing', { from: from + 1, to: from + shown.length, n: list.length }));
+}
+function _lmDcPager(kind: string, prev: boolean, next: boolean, label: string) {
+    return '<div class="lm-dc-pager"><button type="button" class="lm-dc-btn" data-lm-' + kind + '="prev"' + (prev ? '' : ' disabled') + _lmG1a('aria-label', 'modules.daily.prevPage') + '>&#8249;</button><span>' + label +
+        '</span><button type="button" class="lm-dc-btn" data-lm-' + kind + '="next"' + (next ? '' : ' disabled') + _lmG1a('aria-label', 'modules.daily.nextPage') + '>&#8250;</button></div>';
 }
 function _lmDcHistory(G: LmLiveGameApi) {
     var v = _lmDcView;
     if (!v.hist.length) return _lmDcNote(_lmDcE('historyEmpty'));
-    var html = '';
-    v.hist.forEach(function (a) {
+    var from = v.histPage * _lmDcPageSize, rows = v.hist.slice(from, from + _lmDcPageSize), html = '<div class="lm-dc-rows">';
+    rows.forEach(function (a) {
         var t = new Date(a.at), dd = +a.date.slice(3) || 1;
-        html += _lmDcRow(G.daily.badge(dd, a.slot, true), '<b>' + _lmG1e(a.year + '-' + a.date) + '</b> · ' + _lmDcE('day', { d: dd }) + ' · ' +
-            _lmDcE('trial', { n: a.slot }) + ' · ' + _lmDcPlus(a.trophies) + (isNaN(t.getTime()) ? '' : '<span style="display:block;font-size:11px;opacity:0.7;">' + _lmG1e(t.toLocaleString()) + '</span>'));
+        html += '<button type="button" class="lm-dc-row" data-lm-detail="' + dd + '|' + a.slot + '" style="--tier:' + _lmDcTier(a.slot) + ';">' + G.daily.badge(dd, a.slot, true, 34) +
+            '<span class="lm-dc-row-b"><span class="lm-dc-row-t" data-lm-title="' + dd + '|' + a.slot + '">' + _lmDcTitle(dd, a.slot) + '</span>' +
+            '<span class="lm-dc-row-s"><b>' + _lmG1e(a.year + '-' + a.date) + '</b> · ' + _lmDcE('day', { d: dd }) + ' · ' + _lmDcStars(a.slot) + '</span></span>' +
+            '<span class="lm-dc-row-r"><span class="lm-dc-plus">' + _lmDcPlus(a.trophies) + '</span>' + (isNaN(t.getTime()) ? '' : '<span class="lm-dc-row-s">' + _lmG1e(t.toLocaleString(_lmDcLang())) + '</span>') + '</span></button>';
     });
-    if (v.next !== null && v.hist.length < _lmDcHistMax) html += '<button type="button" class="btn btn-default btn-xs" data-lm-more="1" style="margin-top:6px;">' + _lmDcE('more') + '</button>';
-    return html;
+    html += '</div>';
+    var more = from + _lmDcPageSize < v.hist.length || (v.next !== null && v.hist.length < _lmDcHistMax);
+    return html + _lmDcPager('hpage', v.histPage > 0, more, _lmDcE('pageN', { n: v.histPage + 1 }));
+}
+/* A challenge's page in the window: its category (the day of every month), banner and introduction, the five
+ * trials with their rules, tier and trophies, and per trial whether, how often and when it was earned (all time,
+ * this year, this month); slot marks the trial it was opened for. A badge earned under an older revision of the
+ * rules says so (the award keeps its revision; the text shown is the current one). */
+function _lmDcDetailHtml(G: LmLiveGameApi, day: number, slot: number, s: LmDailySummary, desc: LmDailyDescription | null) {
+    var html = '<button type="button" class="lm-dc-btn lm-dc-back" data-lm-back="1">&#8249; ' + _lmDcE('back') + '</button>';
+    var title = desc ? _lmG1e(desc.title) : _lmDcE('day', { d: day });
+    html += '<div class="lm-dc-hero' + (desc && desc.banner ? '' : ' lm-dc-noimg') + '">' + (desc && desc.banner ? '<img src="' + _lmG1e(desc.banner) + '" alt="' + _lmG1e(desc.title) + '" loading="lazy" decoding="async">' : '') +
+        '<div class="lm-dc-hero-c"><div class="lm-dc-eyebrow">' + _lmDcE('everyMonth', { d: day }) + '</div><div class="lm-dc-h">' + title + '</div></div></div>';
+    var got = 0, times = 0, older = false;
+    for (var k = 1; k <= 5; k++) {
+        var bk = s.badges[day + '|' + k];
+        if (bk) { got++; times += bk.n; if (desc && desc.revision && bk.revisions.some(function (r) { return r !== desc.revision; })) older = true; }
+    }
+    html += '<div class="lm-dc-meta"><b>' + _lmDcE('trialsDone', { n: got }) + '</b><span>' + _lmDcE('earnedTimes', { n: _lmDcN(times, s.capped) }) + '</span>' +
+        (desc && desc.page ? '<a class="lm-dc-link" href="' + _lmG1e(desc.page) + '" target="_blank" rel="noopener noreferrer">' + _lmDcE('openPage') + ' &#8599;</a>' : '') + '</div>';
+    if (!desc) html += _lmDcNote(_lmDcE('notPublished'), 'warn');
+    else if (desc.introduction) html += '<div class="lm-dc-ins" style="margin-bottom:6px;">' + _lmG1e(desc.introduction) + '</div>';
+    if (older) html += _lmDcNote(_lmDcE('revNote'));
+    if (s.capped) html += _lmDcNote(_lmDcE('cappedNote', { n: s.readMax, date: s.oldest }), 'warn');
+    for (var sl = 1; sl <= 5; sl++) {
+        var b = s.badges[day + '|' + sl], n = sl, tr = desc ? desc.trials.filter(function (x) { return x.slot === n; })[0] : undefined;
+        html += '<div class="lm-dc-trial' + (sl === slot ? ' lm-dc-is-sel' : b ? '' : ' lm-dc-is-dim') + '"' + (sl === slot ? ' id="lm-dc-sel"' : '') + ' style="--tier:' + _lmDcTier(sl) + ';">' + G.daily.badge(day, sl, !!b, 48) +
+            '<div class="lm-dc-trial-b"><div class="lm-dc-trial-h"><span class="lm-dc-trial-t"><b>' + _lmG1e(tr ? tr.title : lmT('modules.daily.trial', { n: sl })) + '</b></span>' + _lmDcStars(sl) +
+            '<span class="lm-dc-plus">' + _lmDcPlus(tr ? tr.trophies : sl) + '</span>' +
+            (b ? '<span class="lm-dc-chip lm-dc-done">' + _lmDcE('earnedTimes', { n: _lmDcN(b.n, s.capped) }) + '</span>' : '<span class="lm-dc-chip">' + _lmDcE('locked') + '</span>') + '</div>' +
+            (tr ? '<div class="lm-dc-ins">' + _lmG1e(tr.instructions) + '</div>' : '') +
+            (b ? '<div class="lm-dc-dates">' + _lmDcE('firstLast', { first: b.first, last: b.dates[0] || b.first }) + ' · ' + _lmDcE('periodCounts', { y: b.year, m: b.month }) +
+                (b.dates.length > 1 ? '<br>' + _lmDcE('dates', { dates: b.dates.join(', ') }) + (b.n > b.dates.length ? ' ' + _lmDcE('older', { n: b.n - b.dates.length }) : '') : '') + '</div>' : '') + '</div></div>';
+    }
+    return html + '<div class="lm-dc-foot">' + _lmDcE('localNote') + '</div>';
 }
 function _lmDcLegacyHtml() {
     var l = _lmBdgLegacy(), html = _lmDcNote(_lmDcE('legacyNote'));
     if (!l.acct) return html + '<p>' + _lmDcE('legacyNoAccount') + '</p>';
     if (!l.earned.length) return html + '<p>' + _lmDcE('legacyNone') + '</p>';
-    html += '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px;">';
+    html += '<div class="lm-dc-legacy">';
     l.earned.forEach(function (d) {
-        html += '<div class="lm-badge lm-badge-on" data-badge="' + d.id + '" style="display:flex;align-items:center;gap:8px;padding:4px 6px;border-radius:var(--lm-radius,6px);background:rgba(0,0,0,0.18);">' +
-            '<span style="position:relative;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;font-size:16px;border-radius:var(--lm-radius,6px);box-sizing:border-box;border:2px solid ' + d.col + ';background:rgba(255,255,255,0.08);">' + d.icon +
-            (d.tier ? '<span style="position:absolute;right:1px;bottom:0;font-size:8px;font-weight:700;color:' + d.col + ';text-shadow:0 0 2px #000;">' + d.tier + '</span>' : '') + '</span>' +
-            '<span style="flex:1 1 auto;min-width:0;font-size:11px;line-height:1.3;"><b>' + _lmG1e(_lmBdgName(d)) + '</b><br><span style="opacity:0.75;">' + _lmG1e(_lmBdgNeed(d)) + '</span></span></div>';
+        html += '<div class="lm-badge lm-badge-on" data-badge="' + d.id + '">' +
+            '<span style="position:relative;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;font-size:16px;border-radius:50%;box-sizing:border-box;border:2px solid ' + d.col + ';background:rgba(127,127,127,0.12);">' + d.icon +
+            (d.tier ? '<span style="position:absolute;right:-3px;bottom:-3px;font-size:8px;font-weight:700;padding:1px 2px;border-radius:4px;background:' + d.col + ';color:#000;">' + d.tier + '</span>' : '') + '</span>' +
+            '<span style="flex:1 1 auto;min-width:0;font-size:11px;line-height:1.3;"><b>' + _lmG1e(_lmBdgName(d)) + '</b><br><span class="lm-dc-row-s">' + _lmG1e(_lmBdgNeed(d)) + '</span></span></div>';
     });
     return html + '</div>';
 }
@@ -831,64 +1120,146 @@ function _lmDcLegacyHtml() {
 function _lmDcCurrent(gen: number, G: LmLiveGameApi, scope: string) {
     return gen === _lmDcGen && !!document.getElementById('lm-daily-modal') && G.daily.scope() === scope;
 }
-function _lmDcPaint(gen: number) {
+/* the trial titles of the categories on the shown page, read when first needed (the descriptions are cached by
+ * live-game.js), then written into the page's tiles or rows */
+function _lmDcLoadTitles(G: LmLiveGameApi, gen: number, el: HTMLElement) {
+    if (typeof el.querySelectorAll !== 'function') return;
+    var need: number[] = [];
+    Array.prototype.forEach.call(el.querySelectorAll('[data-lm-title]'), function (n: Element) {
+        var k = n.getAttribute('data-lm-title') || '', d = +k.split('|')[0];
+        if (d >= 1 && d <= 31 && !_lmDcTitles[k] && need.indexOf(d) < 0) need.push(d);
+    });
+    need.forEach(function (d) {
+        G.daily.describe(_lmDcCat(d)).then(function (desc) {
+            if (!desc) return;
+            desc.trials.forEach(function (t) { _lmDcTitles[d + '|' + t.slot] = t.title; });
+            if (gen !== _lmDcGen) return;
+            Array.prototype.forEach.call(el.querySelectorAll('[data-lm-title^="' + d + '|"]'), function (n: Element) {
+                var t = _lmDcTitles[n.getAttribute('data-lm-title') || ''];
+                if (t) n.textContent = t;
+            });
+        }).catch(function () { /* the tile keeps 'Trial n' */ });
+    });
+}
+function _lmDcPaint(gen: number, keep?: boolean) {
     var body = document.getElementById('lm-daily-body');
     if (!body) return;
-    var el: HTMLElement = body, tab = _lmDcView.tab;
-    if (tab === 'legacy') { el.innerHTML = _lmDcLegacyHtml(); return; }
-    el.innerHTML = '<p role="status">' + _lmDcE('loading') + '</p>';
+    var el: HTMLElement = body, v = _lmDcView, tab = v.tab, det = v.detail, top = keep ? el.scrollTop || 0 : 0;
+    _lmDcTick(tab === 'today' && !det);
+    if (tab === 'legacy' && !det) { el.innerHTML = _lmDcLegacyHtml(); return; }
+    if (!keep) el.innerHTML = '<p role="status">' + _lmDcE('loading') + '</p>';
+    var show = function (html: string) { el.innerHTML = html; if (keep) el.scrollTop = top; else if (det && det.slot && typeof el.querySelector === 'function') { var x = el.querySelector('#lm-dc-sel'); if (x && x.scrollIntoView) x.scrollIntoView({ block: 'nearest' }); } };
     var off = function () { if (gen === _lmDcGen) el.innerHTML = _lmDcNote(_lmG1e(lmT('modules.live.profileOff'))); };
+    v.painting++;
     _lmDcGame().then(function (G): Promise<void> | undefined {
         var scope = G.daily.scope();
+        if (det) { var dd = det.day, ds = det.slot; return Promise.all([G.daily.summary(), G.daily.describe(_lmDcCat(dd)).catch(function () { return null; })]).then(function (r) {
+            if (_lmDcCurrent(gen, G, scope) && r[0].scope === scope) show(_lmDcDetailHtml(G, dd, ds, r[0], r[1]));
+        }); }
         if (tab === 'today') return Promise.all([G.daily.today(), G.daily.summary()]).then(function (r) {
-            if (_lmDcCurrent(gen, G, scope) && r[0].scope === scope && r[1].scope === scope) el.innerHTML = _lmDcToday(G, r[0], r[1]);
+            if (!_lmDcCurrent(gen, G, scope) || r[0].scope !== scope || r[1].scope !== scope) return;
+            v.today = r[0]; v.liveSig = _lmDcLiveSig(r[0].state, r[0].live); v.shownEpoch = r[1].epoch;
+            show(_lmDcStats(r[1]) + _lmDcToday(G, r[0], r[1]));
         });
-        if (tab === 'collection') {
-            var day = _lmDcView.day;
-            var desc = day ? G.daily.describe('01-' + (day < 10 ? '0' : '') + day).catch(function () { return null; }) : Promise.resolve(null);
-            return Promise.all([G.daily.summary(), desc]).then(function (r) {
-                if (_lmDcCurrent(gen, G, scope) && r[0].scope === scope) el.innerHTML = _lmDcCollection(G, r[0], r[1]);
-            });
-        }
-        var v = _lmDcView;
-        if (v.histScope === scope && v.hist.length) { el.innerHTML = _lmDcHistory(G); return undefined; }
-        return G.daily.history(null, _lmDcHistPage).then(function (p) {
+        if (tab === 'month') return G.daily.summary().then(function (s) {
+            if (_lmDcCurrent(gen, G, scope) && s.scope === scope) show(_lmDcStats(s) + _lmDcMonth(G, s));
+        });
+        if (tab === 'collection') return G.daily.summary().then(function (s) {
+            if (!_lmDcCurrent(gen, G, scope) || s.scope !== scope) return;
+            show(_lmDcCollection(G, s));
+            _lmDcLoadTitles(G, gen, el);
+        });
+        if (v.histScope === scope && v.hist.length) { show(_lmDcHistory(G)); _lmDcLoadTitles(G, gen, el); return undefined; }
+        return G.daily.history(null, _lmDcPageSize).then(function (p) {
             if (!_lmDcCurrent(gen, G, scope) || p.scope !== scope) return;
-            v.histScope = scope; v.hist = p.awards.slice(); v.next = p.next;
-            el.innerHTML = _lmDcHistory(G);
+            v.histScope = scope; v.hist = p.awards.slice(); v.next = p.next; v.histPage = 0;
+            show(_lmDcHistory(G));
+            _lmDcLoadTitles(G, gen, el);
         });
-    }).catch(off);
+    }).catch(off).then(function () { v.painting = Math.max(0, v.painting - 1); });
 }
-/* History: the next page after the last shown (one request at a time) */
+/* History: the previous or the next page (the next one read after the last shown, one request at a time) */
 var _lmDcMoreBusy = false;
-function _lmDcMore() {
-    var v = _lmDcView, gen = _lmDcGen, before = v.next;
-    if (_lmDcMoreBusy || before === null) return;
+function _lmDcHistGo(step: number) {
+    var v = _lmDcView, gen = _lmDcGen, want = v.histPage + step;
+    var body = document.getElementById('lm-daily-body');
+    if (want < 0 || _lmDcMoreBusy) return;
+    var draw = function (G: LmLiveGameApi) { if (body && v.tab === 'history' && !v.detail) { body.innerHTML = _lmDcHistory(G); body.scrollTop = 0; _lmDcLoadTitles(G, gen, body); } };
+    if (want * _lmDcPageSize < v.hist.length) { v.histPage = want; void _lmDcGame().then(draw).catch(function () { }); return; }
+    var before = v.next;
+    if (before === null || v.hist.length >= _lmDcHistMax) return;
     var after: string = before;
     _lmDcMoreBusy = true;
     _lmDcGame().then(function (G): Promise<void> | undefined {
         var scope = G.daily.scope();
         if (scope !== v.histScope) return undefined;
-        return G.daily.history(after, _lmDcHistPage).then(function (p) {
+        return G.daily.history(after, _lmDcPageSize).then(function (p) {
             if (!_lmDcCurrent(gen, G, scope) || p.scope !== scope || _lmDcView !== v || v.histScope !== scope || v.next !== after) return;
             v.hist = v.hist.concat(p.awards).slice(0, _lmDcHistMax);
             v.next = p.next;
-            var body = document.getElementById('lm-daily-body');
-            if (body && v.tab === 'history') body.innerHTML = _lmDcHistory(G);
+            if (want * _lmDcPageSize < v.hist.length) v.histPage = want;
+            draw(G);
         });
     }).catch(function () { /* the next click reads again */ }).then(function () { _lmDcMoreBusy = false; });
 }
+/* The open Today view, kept current without reading the ledger (#224 review P2). Its counters and state come
+ * from LMLiveGame.daily.live() (synchronous): live-game.js calls _lmDailyProgress from its 500 ms tick when the
+ * tracked day changed and the page is visible, and the parts that changed are written in place (scroll and focus
+ * stay). Its own slow clock (every 15 s, only while the window shows Today on a visible page) moves the reset
+ * countdown and notices a new UTC day or a day that is no longer tracked. A new UTC day, another account, an
+ * award committed on this page or a start or stop of tracking reads the view again, keeping its scroll. */
+var _lmDcTimer: ReturnType<typeof setInterval> | 0 = 0;
+function _lmDcTick(on: boolean) {
+    if (on && !_lmDcTimer && typeof setInterval === 'function') _lmDcTimer = setInterval(_lmDcTicked, 15000);
+    else if (!on && _lmDcTimer) { clearInterval(_lmDcTimer); _lmDcTimer = 0; }
+}
+function _lmDailyProgress() {
+    var v = _lmDcView;
+    if (!_lmDcTimer || v.tab !== 'today' || v.detail) return;
+    _lmDcTicked();
+}
+window._lmDailyProgress = _lmDailyProgress;
+function _lmDcTicked() {
+    var v = _lmDcView, G = window.LMLiveGame, d = v.today;
+    if (!document.getElementById('lm-daily-modal') || v.tab !== 'today' || v.detail || !G) { _lmDcTick(false); return; }
+    if (document.hidden || v.painting || !d) return;
+    var now = Date.now(), lv = G.daily.live();
+    if (now >= d.resetAt || G.daily.scope() !== d.scope || G.daily.epoch() !== v.shownEpoch || !!lv !== !!d.live || (lv ? lv.state : d.state) !== d.state) { _lmDcPaint(++_lmDcGen, true); return; }
+    var r = document.getElementById('lm-dc-reset');
+    if (r) { var txt = lmT('modules.daily.resetIn', { time: _lmDcLeft(d.resetAt - now) }); if (r.textContent !== txt) r.textContent = txt; }
+    if (!lv) return;
+    var sig = _lmDcLiveSig(lv.state, lv.slots);
+    if (sig === v.liveSig) return;
+    v.liveSig = sig;
+    v.today = Object.freeze(Object.assign({}, d, { live: lv.slots, state: lv.state }));
+    _lmDcPatchToday(v.today);
+}
 function _lmDcClose() {
     _lmDcGen++;
+    _lmDcTick(false);
+    _lmDcView.detail = null;
     var w = document.getElementById('lm-daily-modal');
     if (w && w.parentNode) w.parentNode.removeChild(w);
     var b = document.getElementById('lm-daily-challenges');
     if (b && typeof b.focus === 'function') { try { b.focus(); } catch (e) { } }
 }
-function _lmDailyOpen(tab?: string) {
+function _lmDcTabsHtml() {
+    var tabs = document.getElementById('lm-daily-tabs'), v = _lmDcView;
+    if (!tabs) return;
+    tabs.innerHTML = _lmDcTabs.map(function (t) {
+        var on = t === v.tab && !v.detail;
+        return '<button type="button" role="tab" class="lm-dc-tab" aria-selected="' + on + '" data-lm-tab="' + t + '">' + _lmDcE('tab' + t.charAt(0).toUpperCase() + t.slice(1)) + '</button>';
+    }).join('');
+}
+/* the window: tab (today, month, collection, history, legacy); with day (1-31) the page of that day's
+ * challenge, slot its trial (0: none) */
+function _lmDailyOpen(tab?: string, day?: number, slot?: number) {
     var v = _lmDcView;
     v.tab = tab && _lmDcTabs.indexOf(tab) >= 0 ? tab : 'today';
+    var dd = Math.floor(Number(day)) || 0;
+    v.detail = dd >= 1 && dd <= 31 ? { day: dd, slot: Math.max(0, Math.min(5, Math.floor(Number(slot)) || 0)), from: v.tab } : null;
     var gen = ++_lmDcGen;
+    _lmDcCss();
     if (!document.getElementById('lm-daily-modal')) {
         var m = document.createElement('div');
         m.className = 'modal fade in';
@@ -899,14 +1270,13 @@ function _lmDailyOpen(tab?: string) {
         m.style.display = 'block';
         /* above the phone controls (LMmobile and multibox z-index 100000-100004), as practice.js does, so they are not drawn over the window */
         m.style.zIndex = '100005';
-        /* the body has one height for every tab (at most 560 px, within the screen): promo.js centres the
-         * window once, when it opens with 'Loading', so a taller tab drawn after it ran off the screen's foot */
+        /* the body has one height for every tab (lm-dc-css, within the screen): promo.js centres the window once */
         m.innerHTML = '<div class="modal-backdrop fade in" data-lm-close="1"></div>' +
-            '<div class="modal-dialog" style="width:520px;max-width:calc(100vw - 20px);"><div class="modal-content">' +
+            '<div class="modal-dialog"><div class="modal-content">' +
             '<div class="modal-header"><button type="button" class="close" data-lm-close="1"' + _lmG1a('aria-label', 'modules.daily.close') + '><span aria-hidden="true">&#10005;</span></button>' +
             '<h4 class="modal-title" id="lm-daily-title"><i class="fa fa-trophy" aria-hidden="true"></i> ' + _lmG1s('modules.daily.title') + '</h4>' +
-            '<div role="tablist" id="lm-daily-tabs" style="display:flex;flex-wrap:wrap;gap:4px;margin-top:8px;"></div></div>' +
-            '<div class="modal-body" id="lm-daily-body" style="height:min(560px,calc(100vh - 170px));box-sizing:border-box;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y pinch-zoom;font-size:12px;"></div>' +
+            '<div role="tablist" id="lm-daily-tabs"></div></div>' +
+            '<div class="modal-body" id="lm-daily-body"></div>' +
             '</div></div>';
         m.addEventListener('click', function (e) {
             /* a click in the window: its target is an element (closest is checked) */
@@ -915,44 +1285,65 @@ function _lmDailyOpen(tab?: string) {
             if (t.closest('[data-lm-close]')) { e.preventDefault(); _lmDcClose(); return; }
             var tb = t.closest('[data-lm-tab]');
             if (tb) { e.preventDefault(); _lmDailyOpen(tb.getAttribute('data-lm-tab') || 'today'); return; }
-            if (t.closest('[data-lm-more]')) { e.preventDefault(); _lmDcMore(); }
+            /* a link of the window (the challenge page) opens as a link */
+            if (t.closest('a[href]')) return;
+            var dt = t.closest('[data-lm-detail]');
+            if (dt) { e.preventDefault(); var p = (dt.getAttribute('data-lm-detail') || '').split('|'); _lmDailyOpen(_lmDcView.tab, +(p[0] || 0), +(p[1] || 0)); return; }
+            if (t.closest('[data-lm-back]')) { e.preventDefault(); _lmDailyOpen(_lmDcView.detail ? _lmDcView.detail.from : _lmDcView.tab); return; }
+            var pg = t.closest('[data-lm-page]');
+            if (pg) { e.preventDefault(); if (!pg.hasAttribute('disabled')) { _lmDcView.page += pg.getAttribute('data-lm-page') === 'prev' ? -1 : 1; _lmDailyOpen('collection'); } return; }
+            var hp = t.closest('[data-lm-hpage]');
+            if (hp) { e.preventDefault(); if (!hp.hasAttribute('disabled')) _lmDcHistGo(hp.getAttribute('data-lm-hpage') === 'prev' ? -1 : 1); }
         });
         m.addEventListener('change', function (e) {
-            /* one of the collection's two filters (a select of this window) */
+            /* one of the collection's filters (a select of this window): the first page of the new list */
             var s = e.target as HTMLSelectElement | null, f = s && s.getAttribute ? s.getAttribute('data-lm-filter') : null;
             if (!s || !f) return;
-            if (f === 'day') _lmDcView.day = Math.max(0, Math.min(31, parseInt(s.value, 10) || 0));
-            else _lmDcView.show = s.value === 'earned' || s.value === 'locked' ? s.value : 'all';
+            var v2 = _lmDcView;
+            if (f === 'day') v2.day = Math.max(0, Math.min(31, parseInt(s.value, 10) || 0));
+            else if (f === 'tier') v2.tier = Math.max(0, Math.min(5, parseInt(s.value, 10) || 0));
+            else if (f === 'period') v2.period = s.value === 'year' || s.value === 'month' ? s.value : 'all';
+            else v2.show = s.value === 'earned' || s.value === 'locked' ? s.value : 'all';
+            v2.page = 0;
             _lmDailyOpen('collection');
         });
-        m.addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.preventDefault(); _lmDcClose(); } });
+        m.addEventListener('keydown', function (e) {
+            if (e.key !== 'Escape') return;
+            e.preventDefault();
+            /* Escape leaves a challenge's page first, then the window */
+            if (_lmDcView.detail) _lmDailyOpen(_lmDcView.detail.from); else _lmDcClose();
+        });
         /* in the page body, not in the menu (#overlays): its unlock notice opens it during a game, when the
          * game has hidden the menu (a window there was opened but never seen) */
         document.body.appendChild(m);
         if (typeof window.lmPromoChrome === 'function') window.lmPromoChrome('#lm-daily-modal');
     }
-    var tabs = document.getElementById('lm-daily-tabs');
-    if (tabs) {
-        tabs.innerHTML = _lmDcTabs.map(function (t) {
-            var on = t === v.tab;
-            /* the theme draws every .btn in its text colour: an unselected tab is a quiet outline in that colour
-             * (btn-default was white on white) */
-            return '<button type="button" role="tab" class="btn btn-xs' + (on ? ' btn-primary' : '') + '" aria-selected="' + on + '" data-lm-tab="' + t + '"' +
-                (on ? '' : ' style="background:rgba(255,255,255,0.08);color:var(--lm-tc,#fff);border:1px solid rgba(255,255,255,0.2);"') + '>' +
-                _lmDcE('tab' + t.charAt(0).toUpperCase() + t.slice(1)) + '</button>';
-        }).join('');
-        var sel = tabs.querySelector('[aria-selected="true"]') as HTMLElement | null;
-        if (sel && typeof sel.focus === 'function') { try { sel.focus(); } catch (e) { } }
-    }
+    _lmDcTabsHtml();
+    var tabs = document.getElementById('lm-daily-tabs'), sel = tabs && typeof tabs.querySelector === 'function' ? tabs.querySelector('[aria-selected="true"]') as HTMLElement | null : null;
+    if (sel && typeof sel.focus === 'function') { try { sel.focus(); } catch (e) { } }
     _lmDcPaint(gen);
 }
 window._lmDailyOpen = _lmDailyOpen;
-/* an award committed on this page (live-game.js) and a language change: an open window reads the ledger again
- * (the entry is read again each time the profile stats open: nothing is read for it while playing) */
+/* is an element drawn (not in a hidden menu or panel) */
+function _lmDcShown(el: HTMLElement) { return typeof el.getClientRects !== 'function' || el.getClientRects().length > 0; }
+/* An award committed on this page (live-game.js, after every commit, with or without a notice): the profile
+ * entry is read again when it shows (else at the next profile open, as always: nothing is read for it while
+ * playing), an open window reads its view again (keeping its scroll; the history from its first page) */
 function _lmDailyRefresh() {
+    /* the entry's lines are read again by live-game.js (profile, its element); its five dots here, when it shows */
+    var btn = document.getElementById('lm-daily-challenges'), G = window.LMLiveGame;
+    if (btn && G && _lmDcShown(btn)) {
+        var scope = G.daily.scope(), g = G;
+        G.daily.summary().then(function (s) {
+            var p = document.getElementById('lm-daily-challenges-pips');
+            if (p && s.scope === scope && g.daily.scope() === scope) p.innerHTML = _lmDcPips(s.todaySlots);
+        }).catch(function () { /* the dots stay */ });
+    }
     if (!document.getElementById('lm-daily-modal')) return;
-    if (_lmDcView.tab === 'history') { _lmDcView.hist = []; _lmDcView.next = null; _lmDcView.histScope = ''; }
-    _lmDailyOpen(_lmDcView.tab);
+    var v = _lmDcView;
+    v.hist = []; v.next = null; v.histScope = ''; v.histPage = 0;
+    _lmDcTabsHtml();
+    _lmDcPaint(++_lmDcGen, true);
 }
 window._lmDailyRefresh = _lmDailyRefresh;
 /* A logout (master-oauth.js continuelogout, every logout and account-domain switch passes it): the Daily
@@ -962,7 +1353,8 @@ window._lmDailyRefresh = _lmDailyRefresh;
  * removed too (a page updated while they were shown). */
 function _lmBadgesReset() {
     _lmDcGen++;
-    _lmDcView = { tab: 'today', day: 0, show: 'all', hist: [], next: null, histScope: '' };
+    _lmDcTick(false);
+    _lmDcView = _lmDcFresh();
     ['lm-daily-challenges', 'lm-daily-modal', 'lm-badges', 'lm-badges-modal', 'lm-live-trophies-profile'].forEach(function (id) {
         var e = document.getElementById(id);
         if (e && e.parentNode) e.parentNode.removeChild(e);

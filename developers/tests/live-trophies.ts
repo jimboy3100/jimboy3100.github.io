@@ -1315,7 +1315,7 @@ const entryText = (done: number, trophies: number, month: number, yearTotal: num
 interface DailyPage { scope: string; awards: { id: string }[]; next: string | null }
 interface DailySummaryT { scope: string; all: { trophies: number; awards: number }; capped: boolean; badges: Record<string, { n: number; dates: string[] }>; todaySlots: number[] }
 interface DailyToday { date: string; state: string; reason: string; live: { slot: number; completed: boolean; disabled: string; progress: { label: string; current: number; target: number; unit?: string }[] }[] | null }
-interface DailyT { scope(): string; today(): Promise<DailyToday>; summary(): Promise<DailySummaryT>; history(before: string | null, limit: number): Promise<DailyPage>; badge(d: number, s: number, e: boolean): string }
+interface DailyT { scope(): string; today(): Promise<DailyToday>; summary(): Promise<DailySummaryT>; history(before: string | null, limit: number): Promise<DailyPage>; badge(d: number, s: number, e: boolean): string; epoch(): number }
 function profilePage(): Page {
     const p = page([], 'free');
     p.ctx['lmT'] = vars;
@@ -1510,7 +1510,19 @@ async function profileTests(): Promise<void> {
         /<img src="https:\/\/www\.legendmod\.ml\/b\.webp"[^>]*loading="lazy"/.test(th) && th.indexOf('Fix &lt;b&gt;ture&lt;/b&gt;') >= 0 && th.indexOf('<b>ture') < 0 &&
         th.indexOf(inHtml('modules.daily.entryToday', { done: 2, trophies: 4, max: 15 })) >= 0 && /modules\.live\.not\.mode/.test(th) &&
         [1, 2, 3, 4, 5].every(s => th.indexOf('<b>T' + s + '</b>') >= 0) && (th.match(/modules\.daily\.completed/g) || []).length === 2 &&
-        th.indexOf('<b>' + 'modules.daily.next') >= 0 && th.indexOf('<b>T2</b>') < th.indexOf('modules.daily.next'), th.slice(0, 400));
+        (th.match(/lm-dc-chip lm-dc-next">modules\.daily\.next/g) || []).length === 1 && th.indexOf('<b>T2</b>') < th.indexOf('lm-dc-next">modules.daily.next') &&
+        /data-lm-detail="15\|2"/.test(th) && /id="lm-dc-reset"/.test(th), th.slice(0, 400));
+    /* #224 review P2: the states of a tracked day. A fault (or another writer, storage, an incompatible
+     * runtime) holds the day: no trial is 'next' and the reason shows; a completion the ledger has not
+     * committed yet is 'saving', never 'completed'; a failed save says so; a day that counts says live */
+    const liveDay = (state: string, done: number[]): object => Object.assign({}, today, { awarded: [1], reason: '', state, live: [1, 2, 3, 4, 5].map(sl => ({ slot: sl, completed: done.indexOf(sl) >= 0, disabled: '', progress: [{ label: 'L' + sl, current: 1, target: 9, done: false }] })) });
+    const hb = (d: object): string => vm.runInContext('_lmDcToday', o.ctx)(G, d, sum) as string;
+    const faulted = hb(liveDay('faulted', [1])), saving = hb(liveDay('tracking', [1, 2])), unsaved = hb(liveDay('saveFailed', [1])), counting = hb(liveDay('tracking', [1]));
+    check('P17 Today\'s states: faulted holds every unfinished trial (no next, the fault named); a completion not committed is saving, not completed; a failed save is named; a counted day says live',
+        !/lm-dc-next/.test(faulted) && (faulted.match(/modules\.daily\.held/g) || []).length === 4 && /modules\.daily\.faulted/.test(faulted) &&
+        (saving.match(/modules\.daily\.completed/g) || []).length === 1 && (saving.match(/modules\.daily\.saving/g) || []).length === 1 && saving.indexOf('lm-dc-next">modules.daily.next') > saving.indexOf('<b>T3</b>') &&
+        /modules\.live\.saveFailed/.test(unsaved) && /lm-dc-next/.test(unsaved) && /modules\.daily\.liveNow/.test(counting) && !/modules\.daily\.liveNow/.test(faulted),
+        [faulted.slice(0, 300), saving.slice(0, 300)]);
     /* Today's counters while this page tracks the day: the rows as the HUD shows them, a time row
      * (Day 6's unit ms) as a time, never the raw milliseconds (#223 HUD time) */
     if (vm.runInContext('typeof DailyTrophiesBrowser', o.ctx) === 'undefined') run(o.ctx, 'LMexpress/challenges/sdk/src/platform/browser/trophy-browser.js');
@@ -1520,10 +1532,49 @@ async function profileTests(): Promise<void> {
     const tt = vm.runInContext('_lmDcToday', o.ctx)(G, tracked, sum) as string;
     check('P13b Today\'s counters show a time objective as a time (2:05 / 30:00), a count as a number, never the raw milliseconds',
         tt.indexOf('Qualified clan play: 2:05 / 30:00') >= 0 && tt.indexOf('Three-minute growth hold: 0 / 1') >= 0 && !/1800000|125400/.test(tt), tt.slice(0, 600));
-    const col = vm.runInContext('_lmDcCollection', o.ctx)(G, sum, null) as string;
-    check('P14 Collection: earned of 155, the month / year / all-time totals, the day and earned / locked filters, the 31 days with their 5 badges',
-        col.indexOf(inHtml('modules.daily.earnedOf', { n: 4, max: 155 })) >= 0 && /data-lm-filter="day"/.test(col) && /data-lm-filter="show"/.test(col) &&
-        (col.match(/lm-dc-badge/g) || []).length === 155 && (col.match(/lm-dc-on/g) || []).length === 4, col.slice(0, 300));
+    const colOf = (s: object): string => vm.runInContext('_lmDcCollection', o.ctx)(G, s) as string;
+    const view = vm.runInContext('_lmDcView', o.ctx) as { day: number; show: string; tier: number; period: string; page: number };
+    const col = colOf(sum);
+    const tiles = (h: string): number => (h.match(/class="lm-dc-tile[ "]/g) || []).length;
+    check('P14 Collection: earned of 155, the trials completed, the day, state, tier and period filters, the 155 badges 20 a page (page 1 of 8), each a link to its challenge page',
+        col.indexOf(inHtml('modules.daily.earnedOf', { n: 4, max: 155 })) >= 0 && ['day', 'show', 'tier', 'period'].every(f => col.indexOf('data-lm-filter="' + f + '"') >= 0) &&
+        tiles(col) === 20 && (col.match(/lm-dc-badge/g) || []).length === 20 && col.indexOf(inHtml('modules.daily.page', { n: 1, max: 8 })) >= 0 && /data-lm-page="prev" disabled/.test(col) &&
+        /data-lm-detail="1\|1"/.test(col) && (col.match(/data-lm-title="/g) || []).length === 20, col.slice(0, 300));
+    view.page = 7;
+    const last = colOf(sum);
+    view.page = 0; view.tier = 3;
+    const third = colOf(sum);
+    view.tier = 0; view.show = 'earned'; view.period = 'year';
+    const year = colOf(sum);
+    view.show = 'all'; view.period = 'all';
+    check('P14b Collection pages and filters: the last page holds 15 badges (no next), tier 3 keeps the 31 third-tier badges (2 pages), earned this year keeps only this year\'s badges',
+        tiles(last) === 15 && /data-lm-page="next" disabled/.test(last) && last.indexOf(inHtml('modules.daily.showing', { from: 141, to: 155, n: 155 })) >= 0 &&
+        tiles(third) === 20 && third.indexOf(inHtml('modules.daily.page', { n: 1, max: 2 })) >= 0 && !/data-lm-detail="\d+\|[1245]"/.test(third) &&
+        tiles(year) === 3 && year.indexOf(inHtml('modules.daily.earnedOf', { n: 3, max: 155 })) >= 0, [tiles(last), tiles(third), tiles(year)]);
+    /* #224 review P3: a history longer than the pages read is never shown as exact */
+    const capSum = Object.assign({}, sum, { capped: true, readMax: 10000, oldest: '2016-06-01' });
+    const capCol = colOf(capSum), capStats = vm.runInContext('_lmDcStats', o.ctx)(capSum) as string;
+    check('P18 a capped history: the collection names the cover (newest 10,000 awards, back to its oldest date) and its counts are lower bounds (+); the totals too',
+        capCol.indexOf(inHtml('modules.daily.cappedNote', { n: 10000, date: '2016-06-01' })) >= 0 && capCol.indexOf(inHtml('modules.daily.earnedOf', { n: '4+', max: 155 })) >= 0 &&
+        /modules\.daily\.earnedTimes \{&quot;n&quot;:&quot;1\+&quot;\}/.test(capCol) && capStats.indexOf(inHtml('modules.daily.statSubAll', { n: '4+', max: 155 })) >= 0, [capCol.slice(0, 400), capStats.slice(0, 300)]);
+    /* a challenge's page: banner, its own package page, the five trials and rules, when and how often each was earned */
+    const descr = { category: '01-15', title: 'Fixture', banner: 'https://www.legendmod.ml/b.webp', page: 'https://www.legendmod.ml/LMexpress/challenges/days/01-15/r2/banner/index.html', introduction: 'Intro <i>', revision: 2,
+        trials: [1, 2, 3, 4, 5].map(s => ({ slot: s, title: 'T' + s, instructions: 'I' + s, trophies: s })) };
+    const detSum = Object.assign({}, sum, { badges: { '15|1': { n: 3, year: 2, month: 1, dates: ['2027-06-15', '2027-05-15', '2026-12-15'], first: '2026-12-15', revisions: [1, 2] } } });
+    const det = vm.runInContext('_lmDcDetailHtml', o.ctx)(G, 15, 1, detSum, descr) as string, noDesc = vm.runInContext('_lmDcDetailHtml', o.ctx)(G, 15, 0, detSum, null) as string;
+    check('P19 a challenge\'s page: back, banner, the package\'s challenge page as a link, the escaped introduction, the five trials with rules and trophies, the selected trial, first and last date and counts, an older revision named; without a description it says so',
+        /data-lm-back="1"/.test(det) && /<img src="https:\/\/www\.legendmod\.ml\/b\.webp"/.test(det) && /<a class="lm-dc-link" href="https:\/\/www\.legendmod\.ml\/LMexpress\/challenges\/days\/01-15\/r2\/banner\/index\.html" target="_blank" rel="noopener noreferrer">/.test(det) &&
+        det.indexOf('Intro &lt;i&gt;') >= 0 && [1, 2, 3, 4, 5].every(k => det.indexOf('<b>T' + k + '</b>') >= 0 && det.indexOf('>I' + k + '<') >= 0) && (det.match(/id="lm-dc-sel"/g) || []).length === 1 &&
+        det.indexOf(inHtml('modules.daily.firstLast', { first: '2026-12-15', last: '2027-06-15' })) >= 0 && det.indexOf(inHtml('modules.daily.periodCounts', { y: 2, m: 1 })) >= 0 && /modules\.daily\.revNote/.test(det) &&
+        det.indexOf(inHtml('modules.daily.trialsDone', { n: 1 })) >= 0 && /modules\.daily\.notPublished/.test(noDesc) && !/lm-dc-sel/.test(noDesc) && !/<a /.test(noDesc), det.slice(0, 500));
+    /* the month calendar: the days of this UTC month (June: 30), Monday first, today marked, this month's trials per day */
+    const calSum = Object.assign({}, sum, { monthDays: { '02': [1, 2, 3, 4, 5], '15': [1, 3] } });
+    const cal = vm.runInContext('_lmDcMonth', o.ctx)(G, calSum) as string;
+    const dayBtn = (d: number): string => { const m = new RegExp('<button type="button" class="lm-dc-day[^"]*" data-lm-detail="' + d + '\\|0"[^>]*>.*?</button>').exec(cal); return m ? m[0] : ''; };
+    check('P20 the month calendar: 30 days of June 2027 after 1 leading blank (the 1st is a Tuesday), today (15) marked, later days quiet, the completed trials as dots, every day a link to its challenge',
+        (cal.match(/class="lm-dc-day[ "]/g) || []).length === 30 && !dayBtn(31) && /aria-current="date"/.test(dayBtn(15)) && /lm-dc-is-today/.test(dayBtn(15)) && /lm-dc-is-future/.test(dayBtn(16)) && !/lm-dc-is-future/.test(dayBtn(14)) &&
+        (dayBtn(2).match(/lm-dc-pip on/g) || []).length === 5 && (dayBtn(15).match(/lm-dc-pip on/g) || []).length === 2 && (dayBtn(3).match(/lm-dc-pip on/g) || []).length === 0 &&
+        /lm-dc-on/.test(dayBtn(2)) && !/lm-dc-on/.test(dayBtn(3)) && (cal.match(/<span aria-hidden="true"><\/span>/g) || []).length === 1 && cal.indexOf(inHtml('modules.daily.calSummary', { days: 2, full: 1 })) >= 0, cal.slice(0, 600));
     o.ctx['LMLiveGame'] = undefined; o.ctx['_lmLoader'] = undefined;
     vm.runInContext('_lmBadgesReset()', o.ctx);
     open();
@@ -1549,6 +1600,11 @@ async function noticeTests(): Promise<void> {
      * retry commits both awards in one write: one toast lists them (and none came before the commit) */
     const g = page([{ date: '06-15', revision: 1 }], 'none', ['consumption.own', 'lifecycle', 'rank.listed', 'source.agario.live', 'world.interval', 'world.mass']);
     const ga = await day(g);
+    /* the notice's toastr options (its container and pass-through) */
+    const noticeOpts: Record<string, unknown>[] = [], tsr = g.ctx['toastr'] as { success(m: string, t?: string, o?: Record<string, unknown>): unknown };
+    const success0 = tsr.success;
+    tsr.success = (m, t2, o2) => { noticeOpts.push(o2 || {}); return success0(m, t2, o2); };
+    const liveSrc = fs.readFileSync(path.join(root, 'LMexpress/challenges/core/live-game.ts'), 'utf8');
     await until(() => g.loads.indexOf('trophyDay:06-15/r1') >= 0);
     await quiet();
     g.idb.state.fail = true;
@@ -1576,8 +1632,10 @@ async function noticeTests(): Promise<void> {
     /* on a phone the notice comes during a game where the left thumb steers: LMmobile.js lets taps through it while
      * playing (as its chat popups) and keeps the tap that opens the window in the menu */
     const mobileCss = fs.readFileSync(path.join(root, 'LMmobile/LMmobile.ts'), 'utf8');
-    check('N1b every badge of the notice carries lm-live-unlock, and the phone rule lets taps through it only while playing',
-        (t[0]!.match(/class="lm-live-unlock"/g) || []).length === 2 && mobileCss.indexOf("'body:not(.lm-menu) #toast-container>.toast:has(.lm-live-unlock){pointer-events:none!important}'") >= 0, [t[0]!.slice(0, 200)]);
+    check('N1b the notice has its own container at the top centre (never the bottom-left column where a phone\'s left thumb steers); while a game is played the pointer passes through it; no phone rule of the old place is left',
+        (t[0]!.match(/class="lm-live-unlock /g) || []).length === 2 && mobileCss.indexOf('lm-live-unlock') < 0 && noticeOpts.length === 1 && noticeOpts[0]!['containerId'] === 'lm-dc-toasts' &&
+        / lm-dc-passive$/.test(String(noticeOpts[0]!['positionClass'])) && noticeOpts[0]!['tapToDismiss'] === false && noticeOpts[0]!['closeButton'] === false &&
+        liveSrc.indexOf("'#lm-dc-toasts.lm-dc-passive,#lm-dc-toasts.lm-dc-passive *{pointer-events:none!important}'") >= 0 && /#lm-dc-toasts\{position:fixed;[^}]*top:54px;left:50%/.test(liveSrc), [t[0]!.slice(0, 200), noticeOpts]);
     await g.game().stop();
     /* API 2: slot 1 announced once; more evidence, stopping, reactivating (reopen) and a reload on the same
      * ledger never announce it again */
@@ -1605,26 +1663,35 @@ async function noticeTests(): Promise<void> {
     /* a failed write: no toast; the retry that commits announces once */
     const w = page([{ date: '06-15', revision: 1 }], 'none');
     const wa = await day(w);
+    let wRefresh = 0;
+    w.ctx['_lmDailyRefresh'] = () => { wRefresh++; };
+    const wEpoch = daily(w).epoch();
     w.idb.state.fail = true;
     foods(w, wa, 10, 1100);
     await quiet();
-    const whileFailing = success(w).length, storedWhileFailing = (w.idb.data.get('awards') || new Map()).size;
+    const whileFailing = success(w).length, storedWhileFailing = (w.idb.data.get('awards') || new Map()).size, refreshWhileFailing = wRefresh;
     w.idb.state.fail = false;
     await until(() => success(w).length > 0);
     await quiet();
     check('N3 a failed write announces nothing (no award stored); the retry that commits announces the badge once',
         whileFailing === 0 && storedWhileFailing === 0 && success(w).length === 1 && success(w)[0]!.indexOf(inToast('modules.daily.unlocked', { name: 'T1' })) >= 0 &&
         success(w)[0]!.indexOf('modules.daily.plusOne') >= 0 && (w.idb.data.get('awards') || new Map()).size === 1, [whileFailing, storedWhileFailing, success(w)]);
+    check('N3b #224 review P2: the commit (not the failed write) moves the ledger epoch and refreshes the profile views once',
+        refreshWhileFailing === 0 && wRefresh === 1 && daily(w).epoch() === wEpoch + 1, [refreshWhileFailing, wRefresh, wEpoch, daily(w).epoch()]);
     await w.game().stop();
     /* the account changes while the award is being written: it is kept in the ledger of its scope, not announced */
     const s = page([{ date: '06-15', revision: 1 }], 'none');
     const sa = await day(s);
+    let sRefresh = 0;
+    s.ctx['_lmDailyRefresh'] = () => { sRefresh++; };
+    s.ctx['toastr'] = undefined;
     foods(s, sa, 10, 1200);
     s.ctx['loggedIn'] = true; s.ctx['agarioUID'] = 'other';
     await quiet();
     await s.game().stop();
     check('N4 an award committed after the account changed is kept in its own scope\'s ledger and not announced to the next account',
         success(s).length === 0 && [...(s.idb.data.get('awards') || new Map()).keys()].join() === 'local|2027|06-15|1', [success(s), [...(s.idb.data.get('awards') || new Map()).keys()]]);
+    check('N4b #224 review P2: with no notice at all (no toastr, another scope) the committed award still refreshes the profile views (once)', sRefresh === 1, sRefresh);
 }
 
 function sourceTests(): void {
