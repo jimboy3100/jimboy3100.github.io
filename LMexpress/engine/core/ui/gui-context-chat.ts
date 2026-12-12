@@ -573,7 +573,9 @@ function minimapCell(this: minimapCell, envId: number | string, cb: string, i: s
 function lmCtxItem(icon: string, key: string, action: () => void) {
     return {
         'icon': icon,
-        get name() { return lmT(key); },
+        /* #200: the item has its Font Awesome icon, so the symbol the ping texts start with for the chat
+         * (✚ ⚠ ➜ ✹, game1.ping.*) is left out here instead of showing two icons */
+        get name() { return lmT(key).replace(/^[\u2190-\u21FF\u2600-\u27BF]\s*/, ''); },
         action: action
     };
 }

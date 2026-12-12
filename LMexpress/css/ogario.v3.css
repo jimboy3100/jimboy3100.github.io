@@ -1919,3 +1919,11 @@ html.lm-streamer-active #chat-box,html.lm-streamer-active #chat-box *,html.lm-st
 #theme .color-box,#theme .font-box,#theme .input-box,#theme .preset-box{padding:3px 0}
 #theme .title-box{padding-bottom:2px}
 }
+/* #200 the right-click team menus (context-menu.min.js, its "default" theme: only Legend Mod's own menus use it) in the
+   look of the other windows: the menu picture over the panel colour, theme text, accent icons, Rounded / Square HUD
+   corners; wide enough for its longest text. menu.: above the vendor stylesheet, which loads after this file */
+menu.context-menu-default{width:auto;min-width:180px;max-width:calc(100vw - 16px);padding:4px 0;background:var(--lm-w-bg,var(--lm-pc,#00243e));border:1px solid var(--lm-pc2,#002f52);border-top:2px solid var(--lm-mc,#01d9cc);border-radius:var(--lm-radius,6px);box-shadow:0 8px 32px rgba(0,0,0,.5);z-index:2000}
+menu.context-menu-default .context-menu-default-btn{padding:6px 12px;color:var(--lm-tc,#fff);font-family:var(--lm-hud-font,'Ubuntu',sans-serif);font-size:var(--lm-w-fs,12px)}
+menu.context-menu-default .context-menu-default-icon{width:16px;text-align:center;font-size:14px;color:var(--lm-w-acc,var(--lm-mc,#01d9cc))}
+menu.context-menu-default .context-menu-default-text{font-size:inherit;margin-left:10px}
+menu.context-menu-default .context-menu-default-item:hover>.context-menu-default-btn{background:var(--lm-w-btn-h,rgba(255,255,255,.14))}

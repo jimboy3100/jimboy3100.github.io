@@ -4192,6 +4192,9 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         chatIcons: ((v: string) => v.indexOf('<i class="fa fa-times" aria-hidden="true"></i></a>') > 0 && v.indexOf('<i class="fa fa-microphone" aria-hidden="true"></i></a>') > 0 &&
             !/>X<\/a>|>🎤<\/a>/.test(v))(fs.readFileSync(path.join(root, 'LMexpress/modules/voice/voice-chat.ts'), 'utf8')) &&
             fs.readFileSync(path.join(root, 'LMexpress/modules/social/friends.ts'), 'utf8').indexOf("refreshIcon.className = 'fa fa-refresh';") > 0,
+        /* the right-click team menus: the window look over the vendor's white menu, one icon per item */
+        contextMenu: /\nmenu\.context-menu-default\{width:auto;[^}]*background:var\(--lm-w-bg,var\(--lm-pc,#00243e\)\)/.test(fs.readFileSync(path.join(root, 'LMexpress/css/ogario.v3.css'), 'utf8')) &&
+            fs.readFileSync(path.join(root, 'LMexpress/engine/core/ui/gui-context-chat.ts'), 'utf8').indexOf("get name() { return lmT(key).replace(/^[\\u2190-\\u21FF\\u2600-\\u27BF]\\s*/, ''); },") > 0,
         gameOverIcons: ['fa-clipboard', 'fa-link', 'fa-camera'].every(c => go.indexOf('<i class="fa ' + c + '" aria-hidden="true"></i>') >= 0) && !/>(?:📋|📸|\\ud83d\\udd17)<\/div>/.test(go)
     };
     check('#200 the windows #198 left out follow the main menu theme (room, game over, ban notice, skins shop, payment warning, promo, Settings History) and title bars use --lm-w-head; game over buttons are Font Awesome icons',
