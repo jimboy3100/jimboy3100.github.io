@@ -45,6 +45,8 @@ function _lmMiVersion(): string {
 var _lmMiSession = 0;
 var _lmMiEscOff: (() => void) | null = null;
 var _lmMiLangOff: (() => void) | null = null;
+/* the release of its Tab trap (modal-chrome.js LM.ui.trapFocus) */
+var _lmMiUntrap: (() => void) | null = null;
 var _lmMiLastFocus: HTMLElement | null = null;
 /* the open (session) whose Practice press waits for its load; -1: none */
 var _lmMiPracticeWait = -1;
@@ -295,6 +297,10 @@ function openLegendHelper() {
         window.addEventListener('keydown', onEsc, true);
         _lmMiEscOff = function () { window.removeEventListener('keydown', onEsc, true); };
     }
+    /* Tab and Shift+Tab stay inside it while it is the window in front (the shared modal trap) */
+    if (_lmMiUntrap) { _lmMiUntrap(); _lmMiUntrap = null; }
+    var lmUi = window.LM && window.LM.ui;
+    if (content instanceof HTMLElement && lmUi && typeof lmUi.trapFocus === 'function') _lmMiUntrap = lmUi.trapFocus(content, document.getElementById('legendhelper') || undefined);
     _lmMiView('home');
     _lmMiActState('director', '');
     _lmMiActState('practice', '');
@@ -318,6 +324,7 @@ function closeLegendHelper(event?: Event) {
     _lmMiPracticeWait = -1;
     if (_lmMiEscOff) { _lmMiEscOff(); _lmMiEscOff = null; }
     if (_lmMiLangOff) { _lmMiLangOff(); _lmMiLangOff = null; }
+    if (_lmMiUntrap) { _lmMiUntrap(); _lmMiUntrap = null; }
     $("#legendhelper")
         .stop(true, true)
         .remove();

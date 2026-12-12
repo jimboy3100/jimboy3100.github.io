@@ -786,6 +786,9 @@ function verifyModInfoPractice(): Promise<void> {
     assert.equal((src.match(/<button type="button" class="lm-mi-tpl" data-tpl="/g) || []).length, 6, 'six template buttons');
     assert(/ws\.escFor\(document\.getElementById\('legendhelper'\), e\)/.test(src), 'Mod Info Esc asks LMWinStack.escFor');
     const openSrc = /\nfunction openLegendHelper\(\) \{[\s\S]*?\n\}\n/.exec(src);
+    /* the shared modal Tab trap (modal-chrome.js LM.ui.trapFocus) is set on each open and released on close */
+    const closeSrc = /\nfunction closeLegendHelper\(event\) \{[\s\S]*?\n\}\n/.exec(src);
+    assert(openSrc && /_lmMiUntrap = lmUi\.trapFocus\(content, /.test(openSrc[0]) && closeSrc && /if \(_lmMiUntrap\) \{\s*_lmMiUntrap\(\);\s*_lmMiUntrap = null;\s*\}/.test(closeSrc[0]), 'Mod Info keeps Tab inside it (LM.ui.trapFocus) and releases it on close');
     assert(openSrc && openSrc[0].indexOf('_lmMiLastFocus =') >= 0 && openSrc[0].indexOf('_lmMiLastFocus =') < openSrc[0].indexOf('lmMenuPanelsHide()'), 'the focus is taken before the menu is hidden');
     type Ctx = { window: Record<string, unknown>; states: string[]; closes: number; opens: string[]; prepares: Array<(ok: boolean) => void>; _lmMiSession: number; _lmMiPracticeWait: number; press(): void };
     const ctx = { states: [] as string[], closes: 0, opens: [] as string[], prepares: [] as Array<(ok: boolean) => void> } as unknown as Ctx;
