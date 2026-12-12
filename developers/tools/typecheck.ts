@@ -407,11 +407,13 @@ function compilerRoots(value: unknown, config: string, root: string): Set<string
  * globals: a userscript or content script does not run in the game page's global scope). Same audit as the
  * browser projects with their own libraries and required declaration, and LM's declarations checked (no skipLibCheck). */
 const LOADER_CONFIGS = ['tsconfig.loader-userscript.json', 'tsconfig.loader-extension.json'].map((n) => path.join(DEV, n));
-interface BrowserConfigProfile { libs: string[]; required: string[]; libCheck: boolean }
+/* adopted: the stricter options a project has taken up at zero violations (ENGINEERING-MODERNISATION.md Phase 2
+ * compiler strictness); required true from then on, so the ratchet only goes up */
+interface BrowserConfigProfile { libs: string[]; required: string[]; libCheck: boolean; adopted: string[] }
 function configProfile(config: string): BrowserConfigProfile {
     const base = path.basename(config);
-    if (LOADER_CONFIGS.some((p) => path.basename(p) === base)) return { libs: ['dom', 'es2020'], required: ['loader/env.d.ts'], libCheck: true };
-    return { libs: ['dom', 'dom.iterable', 'es2022'], required: ['types/lm-globals.d.ts', ...(base === 'tsconfig.probes.json' ? ['tests/probes/probes.d.ts'] : [])], libCheck: false };
+    if (LOADER_CONFIGS.some((p) => path.basename(p) === base)) return { libs: ['dom', 'es2020'], required: ['loader/env.d.ts'], libCheck: true, adopted: ['noPropertyAccessFromIndexSignature'] };
+    return { libs: ['dom', 'dom.iterable', 'es2022'], required: ['types/lm-globals.d.ts', ...(base === 'tsconfig.probes.json' ? ['tests/probes/probes.d.ts'] : [])], libCheck: false, adopted: [] };
 }
 /* raw: the config file as written; shown: its tsc --showConfig. Returns the implementation root count. */
 function validateBrowserConfig(raw: unknown, shown: unknown, config: string, root: string): number {
@@ -421,6 +423,7 @@ function validateBrowserConfig(raw: unknown, shown: unknown, config: string, roo
     const opts = configObject(effective.compilerOptions, config + ' compilerOptions');
     for (const flag of REQUIRED_TRUE) if (opts[flag] !== true) throw new Error(config + ': expected ' + flag + '=true');
     for (const flag of REQUIRED_FALSE) if (opts[flag] !== false) throw new Error(config + ': expected ' + flag + '=false');
+    for (const flag of profile.adopted) if (opts[flag] !== true) throw new Error(config + ': expected adopted ' + flag + '=true');
     for (const flag of STRICT_FLAGS) {
         if (opts[flag] !== undefined && opts[flag] !== true) throw new Error(config + ': weakened strict option ' + flag);
     }

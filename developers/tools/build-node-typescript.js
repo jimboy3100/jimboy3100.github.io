@@ -86,7 +86,8 @@ const PROJECTS = Object.freeze([
             ...globSources(DEV, NODE_GLOBS)
         ]),
         globs: NODE_GLOBS,
-        extraTracked: Object.freeze([])
+        extraTracked: Object.freeze([]),
+        adopted: Object.freeze([])
     },
     {
         owner: 'native-typescript-bots',
@@ -102,7 +103,8 @@ const PROJECTS = Object.freeze([
             'update-check.ts', 'writer.ts'
         ]),
         globs: Object.freeze([]),
-        extraTracked: Object.freeze(['types/node-bots.d.ts', 'tsconfig.bots.json'])
+        extraTracked: Object.freeze(['types/node-bots.d.ts', 'tsconfig.bots.json']),
+        adopted: Object.freeze(['noUncheckedIndexedAccess', 'noPropertyAccessFromIndexSignature'])
     },
     {
         owner: 'native-typescript-tests',
@@ -114,7 +116,8 @@ const PROJECTS = Object.freeze([
         types: Object.freeze(['node']),
         sources: Object.freeze(globSources(path.join(DEV, 'tests'), TEST_GLOBS)),
         globs: TEST_GLOBS,
-        extraTracked: Object.freeze(['tsconfig.tests.json'])
+        extraTracked: Object.freeze(['tsconfig.tests.json']),
+        adopted: Object.freeze([])
     },
     {
         /* The deployed Legend Mod player relay and monitor backend (server/lm-server),
@@ -128,7 +131,8 @@ const PROJECTS = Object.freeze([
         types: Object.freeze(['node']),
         sources: Object.freeze(['server.ts', 'moderation.ts', 'import-bans.ts']),
         globs: Object.freeze([]),
-        extraTracked: Object.freeze(['types/node-lm-server.d.ts', 'tsconfig.lm-server.json'])
+        extraTracked: Object.freeze(['types/node-lm-server.d.ts', 'tsconfig.lm-server.json']),
+        adopted: Object.freeze([])
     }
 ]);
 const SOURCES = PROJECTS[0].sources;
@@ -163,7 +167,8 @@ function validateConfig(ts, parsed, proj = PROJECTS[0]) {
         o.newLine !== ts.NewLineKind.LineFeed ||
         !sameSet(o.types || [], proj.types) ||
         !sameSet(o.lib || [], proj.lib) ||
-        strictFlags.some(k => o[k] === false))
+        strictFlags.some(k => o[k] === false) ||
+        proj.adopted.some(k => o[k] !== true))
         throw new Error('Unexpected or weakened Node compiler options');
     if (parsed.projectReferences && parsed.projectReferences.length)
         throw new Error('Node generator project must not reference another project');

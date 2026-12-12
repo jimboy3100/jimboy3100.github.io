@@ -762,6 +762,18 @@ function assertBrowserConfigContracts() {
         ])
             rejects(files, options(), re);
         rejects([...appFiles, 'tests/probes/p.ts'], options(), /missing required declaration: tests\/probes\/probes\.d\.ts/, probes);
+        // a loader project keeps the stricter option it adopted (Phase 2 ratchet): dropping it fails
+        put('loader/env.d.ts', 'declare var lmFixture: number;\n');
+        put('loader/l.ts', 'export {};\n');
+        const loader = path.join(dev, 'tsconfig.loader-userscript.json'), loaderFiles = ['loader/env.d.ts', 'loader/l.ts'];
+        const loaderOpts = () => ({ ...options(), lib: ['es2020', 'dom'], noPropertyAccessFromIndexSignature: true });
+        assert.equal(valid(loaderFiles, loader, loaderOpts()), 1);
+        rejects(loaderFiles, { ...loaderOpts(), noPropertyAccessFromIndexSignature: false }, /expected adopted noPropertyAccessFromIndexSignature=true/, loader);
+        {
+            const o = loaderOpts();
+            delete o.noPropertyAccessFromIndexSignature;
+            rejects(loaderFiles, o, /expected adopted noPropertyAccessFromIndexSignature=true/, loader);
+        }
         assert.throws(() => tc.validateBrowserConfig(config(appFiles), shown([...appFiles, 'b.mts']), app, root), /effective roots differ/, 'include expansion');
         assert.throws(() => tc.validateBrowserConfig(config(appFiles), { ...shown(appFiles), references: [{ path: 'x' }] }, app, root), /project references/);
         // mandatory projects: a missing or non-file probes project fails, never skipped

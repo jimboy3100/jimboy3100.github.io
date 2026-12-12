@@ -411,8 +411,8 @@ const LOADER_CONFIGS = ['tsconfig.loader-userscript.json', 'tsconfig.loader-exte
 function configProfile(config) {
     const base = path.basename(config);
     if (LOADER_CONFIGS.some((p) => path.basename(p) === base))
-        return { libs: ['dom', 'es2020'], required: ['loader/env.d.ts'], libCheck: true };
-    return { libs: ['dom', 'dom.iterable', 'es2022'], required: ['types/lm-globals.d.ts', ...(base === 'tsconfig.probes.json' ? ['tests/probes/probes.d.ts'] : [])], libCheck: false };
+        return { libs: ['dom', 'es2020'], required: ['loader/env.d.ts'], libCheck: true, adopted: ['noPropertyAccessFromIndexSignature'] };
+    return { libs: ['dom', 'dom.iterable', 'es2022'], required: ['types/lm-globals.d.ts', ...(base === 'tsconfig.probes.json' ? ['tests/probes/probes.d.ts'] : [])], libCheck: false, adopted: [] };
 }
 /* raw: the config file as written; shown: its tsc --showConfig. Returns the implementation root count. */
 function validateBrowserConfig(raw, shown, config, root) {
@@ -426,6 +426,9 @@ function validateBrowserConfig(raw, shown, config, root) {
     for (const flag of REQUIRED_FALSE)
         if (opts[flag] !== false)
             throw new Error(config + ': expected ' + flag + '=false');
+    for (const flag of profile.adopted)
+        if (opts[flag] !== true)
+            throw new Error(config + ': expected adopted ' + flag + '=true');
     for (const flag of STRICT_FLAGS) {
         if (opts[flag] !== undefined && opts[flag] !== true)
             throw new Error(config + ': weakened strict option ' + flag);

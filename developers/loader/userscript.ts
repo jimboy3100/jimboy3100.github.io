@@ -126,7 +126,7 @@ var legendPage = 'https://www.legendmod.ml/play.html?' + pageVersion;
  * notice: { title, text, host, link, linkText } page shown instead (the mod's server is gone): text keys,
  *         host goes into the text's {0}
  */
-var modes: Record<string, LmxModeSpec> = {
+var modes: { legendmod: LmxModeSpec; normal: LmxModeSpec; [mode: string]: LmxModeSpec } = {
     legendmod: { page: legendPage, legend: true },
     /* agar.io without the mod: agar.io serves its game only at "/" (/normal, like every other path, is
      * its 404 page). Its front page is downloaded and written here only where the tab cannot simply be
