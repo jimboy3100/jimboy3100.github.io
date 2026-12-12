@@ -37,8 +37,13 @@
  * callback entry), rafCpu (entry to exit of a callback that attempted a frame; a hold or FPS-limit
  * skip is counted in rafSkipped), submitGap (timestamp interval of frames that were submitted or
  * shown by Canvas); a backwards or long gap (max(250, 2 intervals)) or a hidden page is a
- * rafDiscontinuity, not a sample. setExpectedRafHz only feeds rafAligned / rafUnaligned (nothing
- * else reads it). problems: prepSceneCaught (a scene that threw inside a frame still prepared,
+ * rafDiscontinuity, not a sample (#225 PROF-09: rafBreaks by kind: a hidden page or visibility change,
+ * a clock going backwards, or a visible foreground stall, whose interval goes to rafStall and never
+ * to rafGap; the configured refresh is kept across a break). Skipped callbacks by kind: rafLimited
+ * (the FPS limit), rafHeld (a Replay Studio hold); rafFailed: a drawn frame without a prepared scene.
+ * loopLag leaves out the probe's ticks while the page is hidden (loopInterrupted) and the first one
+ * after a visibility change (PROF-11). setExpectedRafHz only feeds rafAligned / rafUnaligned and the
+ * stall limit (nothing else reads it). problems: prepSceneCaught (a scene that threw inside a frame still prepared,
  * render-frame.js), prepNoContext (a frame without its 2D context), invalidInputStamp.
  * textureUploads: lmCounters' uploads in this capture.
  * Receipt (the socket callback's arrival, not server send time, RTT or accepted-world jitter):
@@ -78,7 +83,7 @@ window._lmProfilerNet = (function () {
     var EXTRA: LmNetExtraName[] = ['cursorLate', 'inputToSend', 'inputDelay', 'loopLag', 'renderCpu', 'frameGap', 'tileQWait', 'tileQDepth', 'tileQSlice', 'tileQSlices',
         'overlay', 'pixiSubmit', 'afterFrame', 'rafGap', 'rafCallbackLag', 'rafCpu', 'submitGap', 'commitGap', 'applyToSubmit',
         'inputDispatch', 'inputHandler', 'inputToCommittedAim', 'latestInputToCommittedAim', 'practiceInputToApply', 'tickRun', 'tickEntry',
-        'captchaWait', 'captchaFgWait', 'captchaExec'];
+        'captchaWait', 'captchaFgWait', 'captchaExec', 'rafStall'];
     var STAGES = ['shift', 'lz4', 'check'], Y = X + EXTRA.length;
     /* the world frame step's phases (frame-step.js) and the whole step, after the stages */
     var PH: LmNetPhaseName[] = ['move', 'camera', 'cursor', 'sort', 'hide', 'dl', 'compare', 'chat', 'step'], Z = Y + ROLES.length * STAGES.length;
@@ -108,6 +113,10 @@ window._lmProfilerNet = (function () {
     /* the RAF rows: the last callback's and the last submitted frame's timestamps, the limiter
      * interval of the last callback, the expected refresh (0: none) and the scalar counts */
     var lastTs = 0, lastSubTs = 0, lastIv = 0, expHz = 0, rafDisc = 0, rafSkip = 0, rafAl = 0, rafUn = 0;
+    /* #225 PROF-09: the breaks by kind (a hidden page or visibilitychange, a clock going backwards, a visible
+     * foreground stall: its interval in rafStall), the skips by kind (the FPS limit, a Replay Studio hold) and
+     * the drawn frames that failed (no prepared scene); PROF-11: the loop probe's ticks while hidden */
+    var rafVis = 0, rafClk = 0, rafStl = 0, rafLim = 0, rafHold = 0, rafFail = 0, loopInt = 0;
     /* receipts and quarantined receipts per role; the main connection while one of its socket
      * messages is handled (receive .. packet); the last accepted main world and the last one a
      * submission was measured from */
@@ -130,7 +139,7 @@ window._lmProfilerNet = (function () {
     /** @param {LmNetExtraName} n @returns {number} its metric */
     function xi(n: LmNetExtraName): number { return X + EXTRA.indexOf(n); }
     var IDSP = xi('inputDispatch'), IHND = xi('inputHandler'), I2A = xi('inputToCommittedAim'), PRA = xi('practiceInputToApply');
-    var CWAIT = xi('captchaWait'), TRUN = xi('tickRun'), SPAN = xi('overlay'), RGAP = xi('rafGap'), RLAG = xi('rafCallbackLag'), RCPU = xi('rafCpu'), SGAP = xi('submitGap'), CGAP = xi('commitGap'), A2S = xi('applyToSubmit');
+    var RSTALL = xi('rafStall'), CWAIT = xi('captchaWait'), TRUN = xi('tickRun'), SPAN = xi('overlay'), RGAP = xi('rafGap'), RLAG = xi('rafCallbackLag'), RCPU = xi('rafCpu'), SGAP = xi('submitGap'), CGAP = xi('commitGap'), A2S = xi('applyToSubmit');
     /* what each ambiguous row measures (report().labels, one object) */
     var LABELS: Readonly<Record<string, string>> = {
         frameGap: 'submission-end interval (not display refresh)',
@@ -224,13 +233,13 @@ window._lmProfilerNet = (function () {
     /* lmCounters' textureUploads since the page loaded (total(): its resets by snapshotAndReset added back;
      * -1: no lmCounters, never 0 for unavailable) */
     function texNow() { var c = window.lmCounters; return c ? (typeof c.total === 'function' ? c.total() : c.snapshot()).textureUploads : -1; }
-    /* a RAF interval g that follows the last one: not backwards, not past max(250 ms, 2 intervals) of
-     * the limiter or the expected refresh, the page not hidden */
-    function rafNext(g: number) {
-        var p = expHz > 0 ? 1000 / expHz : 0;
-        return g >= 0 && g <= Math.max(250, 2 * Math.max(lastIv, p)) && !(typeof document !== 'undefined' && document.hidden);
-    }
-    function rafCut() { rafDisc++; lastTs = 0; lastSubTs = 0; expHz = 0; }
+    function hidden() { return typeof document !== 'undefined' && !!document.hidden; }
+    /* the longest interval of the steady cadence: max(250 ms, 2 intervals of the limiter or the expected refresh) */
+    function rafLimit() { var p = expHz > 0 ? 1000 / expHz : 0; return Math.max(250, 2 * Math.max(lastIv, p)); }
+    /* a RAF interval g that follows the last one: not backwards, not past rafLimit, the page not hidden */
+    function rafNext(g: number) { return g >= 0 && g <= rafLimit() && !hidden(); }
+    /* the chain starts again (the configured refresh, setExpectedRafHz, is kept: #225 PROF-09) */
+    function rafCut() { rafDisc++; lastTs = 0; lastSubTs = 0; }
     function tkClear() { tk.src = null; tk.sock = null; }
     function focusNow() { var p = window.lmMbPlayers; return p ? +p.focusSeq || 0 : 0; }
     /* the token discarded for reason w (AIM_WHY) */
@@ -248,7 +257,14 @@ window._lmProfilerNet = (function () {
         var e = texEnd >= 0 ? texEnd : isOn() ? texNow() : -1;
         return since && texAt >= 0 && e >= 0 ? Math.max(0, e - texAt) : null;
     }
-    function onProbe() { var now = performance.now(); put(X + 3, now - probeAt - 50 > 0 ? now - probeAt - 50 : 0); probeAt = now; }
+    /* the 50 ms loop probe (#225 PROF-11): a tick while the page is hidden (a throttled timer) is an
+     * interruption, not lag; the first tick after one, a visibility change or a reset only sets the baseline */
+    function onProbe() {
+        var now = performance.now();
+        if (hidden()) { loopInt++; probeAt = 0; return; }
+        if (probeAt > 0) put(X + 3, now - probeAt - 50 > 0 ? now - probeAt - 50 : 0);
+        probeAt = now;
+    }
     /** @type {LmClientNet} */
     var api: LmClientNet = {
         roles: ROLES.slice(), extra: EXTRA.slice(), stages: STAGES.slice(), phases: PH.slice(),
@@ -404,7 +420,11 @@ window._lmProfilerNet = (function () {
             lastIv = cap > 0 ? 1000 / cap : 0;
             if (lastTs > 0) {
                 var g = ts - lastTs;
-                if (!rafNext(g)) rafCut();
+                /* PROF-09: a break by its kind; a visible forward gap past the cadence is a stall (its interval
+                 * in rafStall, never in rafGap) */
+                if (g < 0) { rafClk++; rafCut(); }
+                else if (hidden()) { rafVis++; rafCut(); }
+                else if (g > rafLimit()) { rafStl++; put(RSTALL, g); rafCut(); }
                 else {
                     put(RGAP, g);
                     if (expHz > 0) {
@@ -436,15 +456,18 @@ window._lmProfilerNet = (function () {
             lastSubTs = ts;
         },
         /* the callback that entered at t0 (rafIn) ends: its CPU when it attempted a frame, else
-         * (skipped: held by Replay Studio or not due under the FPS limit) a count */
+         * (skipped: 1 not due under the FPS limit, 2 held by Replay Studio, true: either) a count */
         rafOut: function (t0, skipped) {
             if (!(t0 >= since) || !isOn()) return;
-            if (skipped) rafSkip++;
+            if (skipped) { rafSkip++; if (skipped === 1) rafLim++; else if (skipped === 2) rafHold++; }
             else put(RCPU, performance.now() - t0);
         },
-        /* the page was hidden or shown: the RAF chain broke */
+        /* a drawn frame that failed (no prepared scene): no submission (#225 PROF-09) */
+        rafFail: function () { rafFail++; },
+        /* the page was hidden or shown: the RAF chain broke (a visibility break), the loop probe's baseline too */
         rafBreak: function () {
-            rafCut();
+            rafCut(); rafVis++;
+            probeAt = 0;
             /* PROF-02: an accepted world before the page was hidden is not timed to a frame after it */
             if (cmN) { a2sInv += cmN; cmN = 0; cmSrc = null; }
         },
@@ -489,7 +512,8 @@ window._lmProfilerNet = (function () {
                 phases: { move: row(Z), camera: row(Z + 1), cursor: row(Z + 2), sort: row(Z + 3), hide: row(Z + 4), dl: row(Z + 5), compare: row(Z + 6), chat: row(Z + 7) },
                 step: row(Z + 8),
                 problems: { prepSceneCaught: probs[0], prepNoContext: probs[1], invalidInputStamp: probs[2] },
-                rafDiscontinuity: rafDisc, rafSkipped: rafSkip, rafAligned: rafAl, rafUnaligned: rafUn, expectedRafHz: expHz > 0 ? expHz : null,
+                rafDiscontinuity: rafDisc, rafSkipped: rafSkip, rafStall: row(RSTALL),
+                rafBreaks: { visibility: rafVis, clock: rafClk, stall: rafStl }, rafLimited: rafLim, rafHeld: rafHold, rafFailed: rafFail, loopInterrupted: loopInt, rafAligned: rafAl, rafUnaligned: rafUn, expectedRafHz: expHz > 0 ? expHz : null,
                 state: isOn() ? 'capturing' : since ? 'stopped' : 'idle', manual: manual || kept,
                 textureUploads: texUp(),
                 applyCoalesced: a2sCoal, applyToSubmitInvalidated: a2sInv,
@@ -515,6 +539,7 @@ window._lmProfilerNet = (function () {
             /* the loop probe's baseline: from now (a tick of the earlier capture is not this one's) */
             probeAt = probe ? now : 0;
             lastTs = 0; lastSubTs = 0; lastIv = 0; expHz = 0; rafDisc = 0; rafSkip = 0; rafAl = 0; rafUn = 0;
+            rafVis = 0; rafClk = 0; rafStl = 0; rafLim = 0; rafHold = 0; rafFail = 0; loopInt = 0;
             recv.fill(0); qdrop.fill(0); obOver.fill(0); cur = null; lastCommit = 0;
             cmSrc = null; cmSock = null; cmN = 0; a2sCoal = 0; a2sInv = 0;
             tkClear(); aimDisc = 0; aimUnv = 0; aimPr = 0; prClear(); aimWhy.fill(0); i2sDisc = 0; prDisc = 0; inFocus = 0;

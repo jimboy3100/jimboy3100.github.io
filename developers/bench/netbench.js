@@ -1344,6 +1344,76 @@ function profiler225Failures(root) {
         CP.net.stop();
         return true;
     });
+    /* PROF-09: the RAF rows keep the configured refresh across a break; a visible 600 ms gap is a foreground stall
+     * with its duration (the audit: only a discontinuity, no interval, 144 Hz cleared), apart from hidden and clock
+     * breaks; FPS-limit skips, Replay holds and failed frames counted apart; the steady cadence stays clean */
+    check('PROF-09 RAF stalls, breaks by kind, kept refresh, skips and failures apart', (want) => {
+        const E = netEnv(root);
+        if (!E)
+            return false;
+        const { net, clock, doc } = E, R = () => net.report();
+        net.start();
+        net.setExpectedRafHz(144);
+        let ts = 10000;
+        const frame = (dt) => { ts += dt; clock.t = ts + 0.2; net.rafOut(net.rafIn(ts, 0), false); };
+        for (let k = 0; k < 10; k++)
+            frame(1000 / 144);
+        const g0 = R()['rafGap'].n;
+        frame(600);
+        const st = R()['rafStall'], br = R()['rafBreaks'];
+        want('a visible 600 ms gap: rafStall n 1 max 600, stall break 1, no rafGap sample, 144 Hz kept', !!st && st.n === 1 && st.max === 600 && !!br && br['stall'] === 1 && R()['rafGap'].n === g0 && R()['expectedRafHz'] === 144, [st, br, g0, R()['expectedRafHz']]);
+        frame(1000 / 144);
+        frame(1000 / 144);
+        want('the cadence goes on after the stall (the stalled frame is the new baseline: rafGap +2)', R()['rafGap'].n === g0 + 2 && R()['rafGap'].max < 8, R()['rafGap']);
+        frame(-20);
+        doc.hidden = true;
+        frame(7);
+        doc.hidden = false;
+        net.rafBreak();
+        const b2 = R()['rafBreaks'];
+        want('a backwards time is a clock break, a hidden frame and rafBreak visibility breaks; rafDiscontinuity the total; no stall', b2['clock'] === 1 && b2['visibility'] === 2 && b2['stall'] === 1 && R()['rafDiscontinuity'] === 4 && R()['rafStall'].n === 1, [b2, R()['rafDiscontinuity']]);
+        const t0 = net.rafIn(ts + 7, 60);
+        net.rafOut(t0, 1);
+        net.rafOut(net.rafIn(ts + 14, 0), 2);
+        net.rafOut(net.rafIn(ts + 21, 0), true);
+        net.rafFail();
+        want('skips: 1 FPS limit, 1 Replay hold, 3 in all; 1 failed frame', R()['rafLimited'] === 1 && R()['rafHeld'] === 1 && R()['rafSkipped'] === 3 && R()['rafFailed'] === 1, [R()['rafLimited'], R()['rafHeld'], R()['rafSkipped'], R()['rafFailed']]);
+        net.reset();
+        want('a reset clears the breaks, stalls and skips', R()['rafBreaks']['stall'] === 0 && !R()['rafStall'] && R()['rafHeld'] === 0, R()['rafBreaks']);
+        return true;
+    });
+    /* PROF-11: the 50 ms loop probe: a hidden page's throttled ticks are interruptions, not loop lag; the first tick
+     * after the page is shown again (or after a visibility change) only starts the baseline */
+    check('PROF-11 loop probe: hidden ticks and transitions are interruptions, not lag', (want) => {
+        const E = netEnv(root);
+        if (!E)
+            return false;
+        const { net, clock, doc } = E, R = () => net.report();
+        net.start();
+        const probe = E.probes[E.probes.length - 1];
+        clock.t += 50;
+        probe();
+        doc.hidden = true;
+        clock.t += 1000;
+        probe();
+        clock.t += 1000;
+        probe();
+        doc.hidden = false;
+        clock.t += 900;
+        probe();
+        clock.t += 52;
+        probe();
+        net.rafBreak();
+        clock.t += 400;
+        probe();
+        clock.t += 51;
+        probe();
+        const lag = R()['loopLag'];
+        want('loopLag: 0, 2 and 1 (n 3, max 2); 2 hidden ticks interrupted; the shown and visibility-change ticks only set the baseline', !!lag && lag.n === 3 && lag.max === 2 && R()['loopInterrupted'] === 2, [lag, R()['loopInterrupted']]);
+        net.stop();
+        want('stop clears the probe timer', E.cleared === 1, E.cleared);
+        return true;
+    });
     return out;
 }
 /* the profiler's in-memory checks (--check and --profiler): clientProfiler.net and clientProfiler.gpu on a fake

@@ -185,7 +185,7 @@ type LmNetExtraName = 'cursorLate' | 'inputToSend' | 'inputDelay' | 'loopLag' | 
     | 'overlay' | 'pixiSubmit' | 'afterFrame' | 'rafGap' | 'rafCallbackLag' | 'rafCpu' | 'submitGap' | 'commitGap' | 'applyToSubmit'
     | 'inputDispatch' | 'inputHandler' | 'inputToCommittedAim' | 'latestInputToCommittedAim' | 'practiceInputToApply'
     | 'tickRun' | 'tickEntry'
-    | 'captchaWait' | 'captchaFgWait' | 'captchaExec';
+    | 'captchaWait' | 'captchaFgWait' | 'captchaExec' | 'rafStall';
 /* the world frame step's phases and the whole step (clientProfiler.recordPhase / recordStep) */
 type LmNetPhaseName = LmFramePhase | 'step';
 /* tileQOverdue: the Full Map tile queue's messages handled past a slice's budget in this capture;
@@ -198,6 +198,8 @@ type LmNetReport = {
     phases: Record<LmFramePhase, LmNetRow | null>; step: LmNetRow | null;
     problems: { prepSceneCaught: number; prepNoContext: number; invalidInputStamp: number };
     rafDiscontinuity: number; rafSkipped: number; rafAligned: number; rafUnaligned: number; expectedRafHz: number | null;
+    /* #225 PROF-09 / PROF-11: the breaks by kind, the skips by kind, failed frames, loop probe ticks while hidden */
+    rafBreaks: { visibility: number; clock: number; stall: number }; rafLimited: number; rafHeld: number; rafFailed: number; loopInterrupted: number;
     /* lmCounters' uploads in the capture (to its stop; null: no lmCounters or no capture) */
     textureUploads: number | null;
     aimDiscarded: number; aimUnverified: number; aimPractice: number;
@@ -254,7 +256,10 @@ interface LmClientNet {
      * hold or limiter skip); a broken chain (visibilitychange) */
     rafIn(ts: number, cap: number): number;
     rafSubmit(ts: number, tB: number): void;
-    rafOut(t0: number, skipped: boolean): void;
+    /* skipped: 1 an FPS-limit skip, 2 a Replay Studio hold, true either (#225 PROF-09) */
+    rafOut(t0: number, skipped: boolean | 0 | 1 | 2): void;
+    /* a drawn frame that failed (no prepared scene) */
+    rafFail(): void;
     rafBreak(): void;
     setExpectedRafHz(hz: number | null): boolean;
     /* the Full Map tile queue (spect.js Spect._lmTQRun): a message's wait (ms) at the start of its

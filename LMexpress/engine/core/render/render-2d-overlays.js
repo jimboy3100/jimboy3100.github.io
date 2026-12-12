@@ -549,7 +549,7 @@
             if (_lmHold && performance.now() < _lmHold) {
                 drawRender._lmNextDrawAt = null; /* the FPS limit starts again from the next drawn frame */
                 if (_lmN)
-                    _lmN.rafOut(_lmT0, true);
+                    _lmN.rafOut(_lmT0, 2); /* a Replay Studio hold (#225 PROF-09) */
                 drawRender._lmRendering = false;
                 drawRender._lmScheduleFrame();
                 return;
@@ -559,7 +559,7 @@
              * speed does not change. */
             if (!drawRender._lmFrameDue(drawRender._lmRafTs)) {
                 if (_lmN)
-                    _lmN.rafOut(_lmT0, true);
+                    _lmN.rafOut(_lmT0, 1); /* an FPS-limit skip (#225 PROF-09) */
                 drawRender._lmRendering = false;
                 drawRender._lmScheduleFrame();
                 return;
@@ -625,8 +625,12 @@
                         /* one outcome per drawn frame (D-14): submitted by PixiJS, shown by Canvas
                          * (PixiJS off or lost; no repaint is claimed), or failed (no second frame) */
                         drawRender._lmFrameOutcome = !_lmPrepared ? 'failed' : (_lmP && drawRender._lmPixi === _lmP && (_lmP.frames || 0) !== _lmF0) ? 'submitted' : 'canvas';
-                        if (_lmN && _lmPrepared)
-                            _lmN.rafSubmit(drawRender._lmRafTs, drawRender._lmFrameOutcome === 'submitted' ? _lmTb : -1);
+                        if (_lmN) {
+                            if (_lmPrepared)
+                                _lmN.rafSubmit(drawRender._lmRafTs, drawRender._lmFrameOutcome === 'submitted' ? _lmTb : -1);
+                            else
+                                _lmN.rafFail();
+                        }
                         /* #121: the first frame shown after the main connection's first world update
                          * (user timing mark, once per connection: _lmND.worldShown) */
                         var _lmWd = _lmPrepared && window.legendmod ? window.legendmod._lmND : null;
