@@ -1109,7 +1109,7 @@
         if (meta) {
             /* Dying Light changes are added while it records (window._lmRecDl) */
             r.side.dl = meta.dl || null;
-            var t = cleanTimes(meta.t, n);
+            var t = liveTimes(r, meta.t, n);
             if (!t) { t = estTimes(n); r.side.est = true; } else r.side.est = false;
             r.t = t;
         } else if (r.side.t && r.side.t.length === n) {
@@ -1147,7 +1147,41 @@
         }
         r.cpsScan = n;
         r.endT = n ? r.t[n - 1] : 0;
-        r.marks = detectBookmarks(r.side, { endT: r.endT });
+        /* the bookmarks read the samples and events up to endT: found again only when more of them are
+         * read (a recording still made adds them; its packets come more often) */
+        var mk = meta ? markInputs(r.side, r.endT) : '';
+        if (!meta || mk !== r.marksIn) r.marks = detectBookmarks(r.side, { endT: r.endT });
+        r.marksIn = mk;
+    }
+    /* cleanTimes(src, n) of a recording still made, kept up by appending: the packets' times are written
+     * once, with their packets (packet-dispatcher), so the copy goes on from the first time that was
+     * missing at the last refresh (all before it were there). Another times list or fewer packets
+     * (trimmed, replaced): copied again from the start. The same result as cleanTimes(src, n). */
+    function liveTimes(r: RsRec, src: ArrayLike<number | undefined> | null | undefined, n: number): number[] | null {
+        if (!src || !n) return null;
+        var out = r.tLive, from = r.tLiveOk || 0;
+        if (!out || r.tLiveSrc !== src || n < out.length || from > n) { out = []; from = 0; }
+        r.tLive = out;
+        r.tLiveSrc = src;
+        var prev = from ? out[from - 1] : 0, bad = 0, ok = from;
+        out.length = n;
+        for (var i = from; i < n; i++) {
+            var v = src[i];
+            if (!isNum(v)) { bad++; v = prev; } else if (!bad) ok = i + 1;
+            if (v < prev) v = prev;
+            out[i] = v;
+            prev = v;
+        }
+        r.tLiveOk = ok;
+        return bad > Math.max(2, n * 0.02) ? null : out;
+    }
+    /* what detectBookmarks reads up to endT: the samples before the first one after endT and the events
+     * at or before it (both lists only grow, endT only goes forwards while it records) */
+    function markInputs(side: RsSide, endT: number): string {
+        var s = side.s || [], e = side.e || [], ns = 0, ne = 0, i;
+        for (i = 0; i + 3 < s.length; i += 4) { if (s[i] > endT) break; ns = i + 4; }
+        for (i = 0; i + 2 < e.length; i += 3) if ((+e[i]) <= endT) ne++;
+        return ns + ':' + ne + ':' + s.length + ':' + e.length;
     }
     /* time at a playback position (packets handled); before the first packet it is that
      * packet's time, so playing from the start does not wait for the connection set-up */
@@ -1564,7 +1598,10 @@
      * other end (a +5 s or a drag to the end while playing began the replay again, a -5 s to the
      * start while playing backwards went on from the end) */
     function play(dir?: number, afterSeek?: boolean) {
-        cancelPendingSelection();
+        /* the join asked for before goes (a new one is asked for below); a file import still read or
+         * parsed stays: a seek that goes on playing, a loop back to the start or the pause key cancelled
+         * it without a word (the import's own end selects and shows its recording) */
+        rejectPendingJoin(P.pending);
         urlJob.cancel();
         /* a turn while playing goes on from the playback's time now (the clock of the old direction,
          * between the packet handled and the next one), not from the last packet's time: no time
@@ -1872,7 +1909,9 @@
         /* the state before packet 0, no checkpoints yet */
         if (prepareWorld(LM()) === 'rejected') { dispose('stopped'); return false; }
         setPos(0);
-        /* a new session: its chat lines are told apart from earlier ones (lmReplayChatCut) */
+        /* a new session: its chat lines are told apart from earlier ones (lmReplayChatCut); the lines of
+         * the session before go (a restart on the same socket showed them again under the new ones) */
+        if (window.lmReplayChatCut) window.lmReplayChatCut(+window._lmRpSess || 0, 0);
         window._lmRpSess = (+window._lmRpSess || 0) + 1;
         P.chatTo = 0;
         DLS.noLoad = false;
@@ -2286,7 +2325,9 @@
     }
     function saveMemory(key: string): Promise<void> | undefined {
         var arr = recArr(key);
-        if (!arr || arr.length <= 10) return;
+        if (!arr) return;
+        /* 10 packets or fewer are no replay (recKeys): told, not saved */
+        if (arr.length <= 10) { toast('warning', T('tooShort')); return; }
         /* P2 fix #90: prevent duplicate saves by flagging while in progress */
         if (arr._lmSaving) return;
         arr._lmSaving = true;
@@ -2355,7 +2396,8 @@
             if (equal && match === null) match = oldKey;
             else if (!equal) delete a0._lmLib;
         }
-        if (match !== null) return match;
+        /* an imported recording of 10 packets or fewer is kept but not listed (recKeys): told when it is added */
+        if (match !== null) { tellShort(packets.length); return match; }
         /* Plan the eviction before mutating anything. Match the recorder's
          * protection for playing and saving entries; never evict a pending save
          * just to satisfy the count cap. */
@@ -2390,8 +2432,10 @@
         rp[key] = arr;
         specs[key] = incomingSpec;
         list.push(key);
+        tellShort(packets.length);
         return key;
     }
+    function tellShort(n: number) { if (n <= 10) toast('warning', T('tooShort')); }
     /* the .lm file parts of a recording in memory (Export), with its Studio data */
     function memoryFile(key: string) {
         var arr = recArr(key);

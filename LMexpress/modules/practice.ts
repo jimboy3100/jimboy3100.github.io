@@ -41,7 +41,7 @@
     /* the part of window.LMPracticeSim (practice-sim.js API) this file uses; a view is opaque here */
     /** @typedef {{ TICK_MS: number, K_VIRUS: number, VIRUS_FEED: number, FIELDS: Record<string, { min: number, max: number, def: number }>, EXERCISES: Record<string, { uses: string[] }>, EX_IDS: string[], SPLIT_MODES: string[], sanitizeConfig(c: unknown): PrConfig, withDefaults(c: Record<string, unknown>, ex: string): PrConfig, bestKey(c: unknown): string, createWorld(c: unknown): LmSimWorld, step(w: PrWorld): void, input(w: PrWorld, cmd: { t: string } | null | undefined): void, human(w: PrWorld): PrPlayer, centre(p: PrPlayer): { x: number, y: number, m: number } | null, secs(w: PrWorld): number, radius(m: number): number, createView(): object, encodeFrame(w: PrWorld, view: object): ArrayBuffer[], decodeClient(buf: unknown): { t: string } | null, validateStore(o: unknown): PrStore, emptyStore(): PrStore, recordRun(store: PrStore | null | undefined, key: string, result: PrResult, samples: number[] | null | undefined, now: number, assisted?: boolean): { store: PrStore, best: boolean, prev: number | null }, ghostAt(g: number[] | null | undefined, tick: number): { x: number, y: number, m: number } | null }} PrSim */
     /* the server played before the session (to go back to) */
-    /** @typedef {{ ws: string | null, token: string, serverType: LmServerType | undefined, integrity: boolean, connectionIntegrity: boolean, gameMode: string, gm: string }} PrPrev */
+    /** @typedef {{ ws: string | null, token: string, serverType: LmServerType | undefined, integrity: boolean, connectionIntegrity: boolean, gameMode: string, gm: string, nick: string, pnick: string }} PrPrev */
     /* the stand-in socket (makeSocket); as legendmod.socket it stands for a WebSocket (it has the members legendmod uses) */
     /** @typedef {{ readyState: number, OPEN: number, CONNECTING: number, CLOSING: number, CLOSED: number, binaryType: string, bufferedAmount: number, url: string, _lmPractice: boolean, onopen: null, onmessage: null, onclose: null, onerror: null, send(data: unknown): void, close(): void }} PrSocket */
     /* a session: built in start() in two steps (the object first, then w, view, key, best, sock, timer) */
@@ -63,7 +63,7 @@
     type PrWorld = LmSimWorld & { ex: PrEx };
     type PrStore = { best: Record<string, { s: number, t: number, ok: boolean, g: number[] }>, hist: Array<{ k: string, s: number, t: number, ok: boolean, a?: true }> };
     type PrSim = { TICK_MS: number, K_VIRUS: number, VIRUS_FEED: number, FIELDS: Record<string, { min: number, max: number, def: number }>, EXERCISES: Record<string, { uses: string[] }>, EX_IDS: string[], SPLIT_MODES: string[], sanitizeConfig(c: unknown): PrConfig, withDefaults(c: Record<string, unknown>, ex: string): PrConfig, bestKey(c: unknown): string, createWorld(c: unknown): LmSimWorld, step(w: PrWorld): void, input(w: PrWorld, cmd: { t: string } | null | undefined): void, human(w: PrWorld): PrPlayer, centre(p: PrPlayer): { x: number, y: number, m: number } | null, secs(w: PrWorld): number, radius(m: number): number, createView(): object, encodeFrame(w: PrWorld, view: object): ArrayBuffer[], decodeClient(buf: unknown): { t: string } | null, validateStore(o: unknown): PrStore, emptyStore(): PrStore, recordRun(store: PrStore | null | undefined, key: string, result: PrResult, samples: number[] | null | undefined, now: number, assisted?: boolean): { store: PrStore, best: boolean, prev: number | null }, ghostAt(g: number[] | null | undefined, tick: number): { x: number, y: number, m: number } | null };
-    type PrPrev = { ws: string | null, token: string, serverType: LmServerType | undefined, integrity: boolean, connectionIntegrity: boolean, gameMode: string, gm: string };
+    type PrPrev = { ws: string | null, token: string, serverType: LmServerType | undefined, integrity: boolean, connectionIntegrity: boolean, gameMode: string, gm: string, nick: string, pnick: string };
     type PrSocket = { readyState: number, OPEN: number, CONNECTING: number, CLOSING: number, CLOSED: number, binaryType: string, bufferedAmount: number, url: string, _lmPractice: boolean, onopen: null, onmessage: null, onclose: null, onerror: null, send(data: unknown): void, close(): void };
     type PrSplitMeter = { prevCount: number, lastMs: number, intervalMs: number | null, windowTs: number[] };
     type PrSession = { cfg: PrConfig, prev: PrPrev, errors: number, acc: number, last: number, idleAt: number, done: boolean, paused: boolean, initializing?: boolean, sock: (PrSocket & WebSocket) | null, w: PrWorld | null, view: object | null, key: string, best: { s: number, g: number[] } | null, timer: number, splitMeter?: PrSplitMeter, rec?: { slot: string | null | undefined, live: boolean | undefined }, reloaded?: boolean, assisted?: boolean, lastRun?: { r: PrResult, best: boolean, prev: number | null, assisted?: boolean } };
@@ -365,7 +365,9 @@
             prev = {
                 ws: l.ws, token: tok ? tok.value : '', serverType: l.serverType, integrity: l.integrity,
                 connectionIntegrity: l.connectionIntegrity, gameMode: l.gameMode,
-                gm: (function () { try { return String($('#gamemode').val() || ''); } catch (e) { return ''; } })()
+                gm: (function () { try { return String($('#gamemode').val() || ''); } catch (e) { return ''; } })(),
+                /* the nick before (pnick: the practice name given to an empty one, restorePrev) */
+                nick: l.playerNick, pnick: ''
             };
             /* a pending automatic reconnect or delayed join of the old connection would replace the
              * session mid-run: cancel them as connect() does for a new server, master's too (an agar.io
@@ -446,7 +448,7 @@
          * FX, death cinematic, shake and death UI lock (showMenu dropped); teardown restores it */
         if (l.gameMode === ':teams' || l.gameMode === ':party' || l.gameMode === ':expandingland') window.lmSetGameMode(':ffa', 'practice start');
         if (!startupOwned()) return !!ses;
-        if (!l.playerNick) l.playerNick = (c as PrConfig).name;
+        if (!l.playerNick) l.playerNick = run.prev.pnick = (c as PrConfig).name;
         run.w = /** @type {PrWorld} createWorld ran the exercise's setup, which gave ex its fields */ ((S.createWorld(c)) as PrWorld);
         if (!startupOwned()) return !!ses;
         run.view = S.createView();
@@ -513,6 +515,8 @@
      * false when superseded by the game mode change (a listener started a connection or run, #146 B68) */
     /** @param {LmConnection} l @param {PrPrev} prev @param {boolean} byClose @param {() => boolean} [superseded] @returns {boolean} */
     function restorePrev(l: LmConnection, prev: PrPrev, byClose: boolean, superseded?: () => boolean): boolean {
+        /* the practice name an empty nick got goes (it stayed the connection's nick after the session) */
+        if (prev.pnick && l.playerNick === prev.pnick) l.playerNick = prev.nick;
         if (!byClose || l.serverType === 'private') {
             l.serverType = prev.serverType;
             l.integrity = prev.integrity;

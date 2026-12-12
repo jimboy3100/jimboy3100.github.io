@@ -348,7 +348,9 @@ function lmReplayBarTick() {
             if (!s || !window.RecordedProtocol || !window.RecordedProtocol[s]) return;
             var r = /** @type {HTMLElement} */ ((bar) as HTMLElement).getBoundingClientRect();
             var f = Math.max(0, Math.min(1, (e.clientX - r.left) / (r.width || 1)));
-            var last = window.RecordedProtocol[s].length - 2;
+            /* the end is the recording's length, as the Studio's (REC.n, packets handled): length - 2 sought
+             * two packets short of the right edge */
+            var last = window.RecordedProtocol[s].length;
             /* to the packet clicked: a delta from playingReplayRecord missed it while a seek still
              * ran (the Studio adds a delta to the seek's target, the bar shows the packets handled) */
             var rs = lmReplayNeedActive() ? lmReplayStudioApi() : null;
@@ -357,7 +359,7 @@ function lmReplayBarTick() {
         document.body.appendChild(bar);
     }
     var rec = window.RecordedProtocol && Object.prototype.hasOwnProperty.call(window.RecordedProtocol, srv) ? window.RecordedProtocol[srv] : null;
-    var total = Math.max(1, rec && rec.length ? rec.length - 2 : 0);
+    var total = Math.max(1, rec && rec.length ? rec.length : 0);
     var cur = Math.max(0, Math.min(total, window.legendmod.playingReplayRecord || 0));
     if (bar.style.display === 'none') bar.style.display = '';
     /* higher while a HUD layout puts the stats line at the bottom centre, under the bar */

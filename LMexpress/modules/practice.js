@@ -416,7 +416,9 @@
                 }
                 catch (e) {
                     return '';
-                } })()
+                } })(),
+                /* the nick before (pnick: the practice name given to an empty one, restorePrev) */
+                nick: l.playerNick, pnick: ''
             };
             /* a pending automatic reconnect or delayed join of the old connection would replace the
              * session mid-run: cancel them as connect() does for a new server, master's too (an agar.io
@@ -543,7 +545,7 @@
         if (!startupOwned())
             return !!ses;
         if (!l.playerNick)
-            l.playerNick = c.name;
+            l.playerNick = run.prev.pnick = c.name;
         run.w = /** @type {PrWorld} createWorld ran the exercise's setup, which gave ex its fields */ (S.createWorld(c));
         if (!startupOwned())
             return !!ses;
@@ -642,6 +644,9 @@
      * false when superseded by the game mode change (a listener started a connection or run, #146 B68) */
     /** @param {LmConnection} l @param {PrPrev} prev @param {boolean} byClose @param {() => boolean} [superseded] @returns {boolean} */
     function restorePrev(l, prev, byClose, superseded) {
+        /* the practice name an empty nick got goes (it stayed the connection's nick after the session) */
+        if (prev.pnick && l.playerNick === prev.pnick)
+            l.playerNick = prev.nick;
         if (!byClose || l.serverType === 'private') {
             l.serverType = prev.serverType;
             l.integrity = prev.integrity;

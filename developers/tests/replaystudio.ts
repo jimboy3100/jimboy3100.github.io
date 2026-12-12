@@ -580,6 +580,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         lmReplayClockMs?: (lm: unknown) => number | null;
         lmIsReplayConn?: (lm: unknown) => boolean;
         _lmRpAt?: number;
+        _lmRpSess?: number;
         temporaryRecordedProtocol?: string | null;
         _lmRecLive?: boolean;
         RecordedProtocol?: Record<string, DataView[] & { _lm?: { p?: string }; _lmSaving?: boolean; _lmSide?: RsSidecar }>;
@@ -2574,6 +2575,15 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             e.RS.drive.step(1); e.advance(100);
             check('a step forwards onto a chat packet plays it: its line once, with its sound (' + e.hooks!.join(' ') + ')', JSON.stringify(e.chatLines!()) === JSON.stringify(linesTo(lastChat + 1)) && count(e.hooks!, 'sound') === 1);
             {
+                /* stopped, then played again on the same replay socket: a new session (_lmRpSess), whose
+                 * lines come once; the lines of the session before go (they stayed above the new ones) */
+                const sess0 = +(e.g._lmRpSess || 0);
+                e.RS.close(); e.advance(100);
+                e.RS.drive.seek(5, false); e.advance(2000);
+                check('a restart on the same replay socket: the chat shows the new session\'s lines up to the position, none of the session before (' + e.chatLines!().join('.') + ')',
+                    e.st().driving && +(e.g._lmRpSess || 0) === sess0 + 1 && JSON.stringify(e.chatLines!()) === JSON.stringify(linesTo(5)));
+            }
+            {
                 /* the game loop (drawRender.render and its scheduler, real code) in a page whose
                  * requestAnimationFrame queues one callback (handle 0 on purpose: the pending flag counts) */
                 interface LoopDr {
@@ -3061,6 +3071,58 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         check('ARCH-A19: the core alone opens nothing and answers state and drive (' + st.key + ', ' + st.n + '); the window file run again keeps its first part',
             !threw && !bare.RS.ui && st.open === false && st.key === key && st.n === 40 && !!ui0 && full.RS.ui === ui0);
     }
+    /* a recording still made, shown in the Studio: its refresh (once a second) appends the new times to
+     * the copy it has (the time missing at the last refresh read again) and finds the bookmarks again
+     * only when more samples or events are read; the result is the full rebuild's. Trimmed or replaced
+     * times: copied again from the start */
+    {
+        const key = 'wss://grow.example:8080';
+        type LiveMeta = { v: number; t0: number; ct: number; st: number; t: Array<number | undefined>; s: number[]; e: Array<number | string>; c: number[] };
+        const rec = [] as unknown as DataView[] & { _lm?: LiveMeta };
+        const meta: LiveMeta = { v: 1, t0: 0, ct: 0, st: 0, t: [], s: [], e: [], c: [] };
+        rec._lm = meta;
+        const grow = (n: number, gapLast: boolean): void => {
+            for (let i = rec.length, end = rec.length + n; i < end; i++) {
+                rec.push(new DataView(new Uint8Array([16, i & 255]).buffer));
+                meta.t[i] = gapLast && i === end - 1 ? undefined : i * 40;
+            }
+        };
+        const sample = (t2: number, m: number, cells: number): void => { meta.s.push(t2, m, cells, 2); };
+        grow(30, true);
+        sample(0, 500, 1); sample(250, 520, 1); sample(500, 540, 8); sample(5000, 900, 1);
+        meta.e.push(400, 'p', 2, 900, 'k', 60);
+        const g = studio({ RecordedProtocol: { [key]: rec as unknown as DataView[] & { _lm?: Record<string, unknown> } }, RecordedArenasSpecifications: { [key]: [1700000000000] }, RecordedProtocolArenas: [key], temporaryRecordedProtocol: key, _lmRecLive: true }, true);
+        type GrowRec = { t: number[]; marks: unknown[]; refAt: number; endT: number; side: { s: number[]; e: Array<number | string> } };
+        const core = (g.RS as unknown as { core: { readonly REC: GrowRec | null; refreshRec(): void } }).core;
+        g.RS.drive.select(key);
+        const R = core.REC!;
+        const refresh = (): void => { R.refAt = 0; core.refreshRec(); };
+        const full = (): boolean => same(R.t, L.cleanTimes(meta.t, rec.length)) && same(R.marks, L.detectBookmarks(R.side, { endT: R.endT }));
+        const bad: string[] = [];
+        const t0 = R.t, m0 = R.marks;
+        if (!full()) bad.push('open');
+        /* the gap filled, 60 more packets, a sample and an event: appended to the same copy */
+        meta.t[29] = 29 * 40; grow(60, false); sample(2000, 400, 1); meta.e.push(2100, 'd', 600);
+        refresh();
+        if (!full() || R.t !== t0 || R.t[29] !== 29 * 40) bad.push('grown');
+        if (R.marks === m0) bad.push('marks not found again');
+        /* packets only (no sample or event read anew): the same bookmarks */
+        const m1 = R.marks;
+        grow(20, false); refresh();
+        if (!full() || R.marks !== m1) bad.push('packets only');
+        /* the sample at 5000 ms is read once the packets reach it */
+        grow(40, false); refresh();
+        if (!full() || R.marks === m1) bad.push('sample reached');
+        /* trimmed (fewer packets) and other times: the full copy again */
+        rec.length = 50; refresh();
+        if (!full()) bad.push('trimmed');
+        meta.t = meta.t.slice(0, 50).map((v) => (v || 0) + 7); grow(1, false); refresh();
+        if (!full() || R.t[0] !== 7) bad.push('replaced');
+        rec.push(new DataView(new Uint8Array([16, 0]).buffer)); meta.t[51] = 'x' as unknown as number; refresh();
+        if (!full()) bad.push('bad time');
+        check('a recording still made: its times are appended to the copy the Studio has, the bookmarks found again only when more samples or events are read; trimmed or replaced times are copied again; the same as a full rebuild' + (bad.length ? ' (' + bad.join(', ') + ')' : ''),
+            !bad.length);
+    }
     /* RP-6: the same ?replay= link opened again (page reloads, the link shared once more) uses its
      * library entry: one library copy and one recording in memory; another file under that name is
      * stored as its own entry */
@@ -3280,6 +3342,41 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     const head = (/bar\.style\.cssText = [\s\S]*?';\n/.exec(tick) || [''])[0];
     check('#146 LM-C15: the replay bar does not clip its own count (no overflow:hidden; the count sits at top:-16px), the fill keeps the round ends',
         tick.length > 0 && /bar\.style\.cssText = 'position:fixed/.test(head) && !/overflow:hidden/.test(head) && /lm-rb-fill" style="[^"]*border-radius:inherit/.test(tick) && /lm-rb-txt" style="[^"]*top:-16px/.test(tick));
+    /* the bar's end is the recording's length (the Studio's REC.n, packets handled): 38 of 40 is 95%, the
+     * last packet 100%, a click on the right edge seeks to 40 (length - 2 showed 100% two packets early) */
+    {
+        interface BarEl { style: Record<string, string>; title: string; firstChild: { style: Record<string, string> } | null; lastChild: { textContent: string } | null; ls: Record<string, (e: unknown) => void>; innerHTML: string; setAttribute(): void; addEventListener(t: string, f: (e: unknown) => void): void; getBoundingClientRect(): { left: number; width: number } }
+        let made: BarEl | null = null;
+        const cmds: string[] = [];
+        const mkBar = (): BarEl => {
+            const b: BarEl = {
+                style: {}, title: '', firstChild: null, lastChild: null, ls: {},
+                set innerHTML(_v: string) { b.firstChild = { style: {} }; b.lastChild = { textContent: '' }; },
+                get innerHTML() { return ''; },
+                setAttribute() { }, addEventListener(t, f) { b.ls[t] = f; }, getBoundingClientRect: () => ({ left: 100, width: 200 })
+            };
+            return b;
+        };
+        const bc: Record<string, unknown> = {
+            Math, Object, legendmod: { playingReplayServer: 'k', playingReplayRecord: 38 }, RecordedProtocol: { k: new Array(40).fill(null) },
+            lmT: (k: string) => k, lmReplayActive: () => true, lmReplayNeedActive: () => true,
+            lmReplayStudioApi: () => ({ command: (c2: string, a: unknown) => { cmds.push(c2 + ':' + a); } }),
+            document: { getElementById: () => made, createElement: () => mkBar(), body: { appendChild: (b: BarEl) => { made = b; } } }
+        };
+        bc['window'] = bc;
+        vm.createContext(bc);
+        const out: string[] = [];
+        if (tick) {
+            vm.runInContext(tick, bc);
+            const run = (): void => { vm.runInContext('lmReplayBarTick()', bc); out.push(made!.firstChild!.style['width'] + ' ' + made!.lastChild!.textContent); };
+            run();
+            (bc['legendmod'] as { playingReplayRecord: number }).playingReplayRecord = 40;
+            run();
+            made!.ls['mousedown']!({ clientX: 300, preventDefault() { }, stopPropagation() { } });
+        }
+        check('the replay bar ends at the recording\'s last packet: 95% at 38 of 40, 100% at 40, its right edge seeks to 40 (' + out.join(', ') + ', ' + cmds.join() + ')',
+            out.join() === '95.0% 38 / 40,100.0% 40 / 40' && cmds.join() === 'seekTo:40');
+    }
 }
 /* #146 LM-C09: the Game Over recap (deathrecap.js placeRecap) beside the card at 915px, inside it at 500px
  * (the card's -142px shift undone), beside it again at 915px; a resize listener places an open card's recap */
@@ -3449,6 +3546,8 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         importFile?: (f: { size: number; name: string }) => void;
         addMemory?: (name: string, packets: unknown[], spec: unknown[], side: Record<string, unknown>, lib: unknown) => string | null;
         keepLm?: (name: string, r: { parsed: { packets: unknown[]; spec: unknown[] }; side: Record<string, unknown>; entry: { meta: { id: string }; data: Record<string, unknown> } }, opt: unknown) => string;
+        realPlay?: (dir?: number) => void;
+        saveMemory?: (k: string) => unknown;
     } = {
         RecordedProtocol: {}, RecordedArenasSpecifications: {}, RecordedProtocolArenas: [], legendmod: {},
         tab: 'library', uiTimer: 0, libCache: [], libState: 'idle', delArm: null, VIEWS: {},
@@ -3493,7 +3592,10 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         withNeed(lmRsSrc, lmRsAst.span('/libId', 'backToGame')),
         withNeed(lmRsSrc, lmRsUiAst.span('clearDeleteArm', 'el')),
         withNeed(lmRsSrc, lmRsUiAst.span('/hide', 'marksReset')),
-        withNeed(lmRsSrc, lmRsUiAst.span('libraryGeneration', 'editField'))
+        withNeed(lmRsSrc, lmRsUiAst.span('libraryGeneration', 'editField')),
+        /* the real play() beside the window's stub (the transport's start: REC is null here) and Save */
+        'var realPlay = ' + lmRsAst.symbol('/play'),
+        withNeed(lmRsSrc, lmRsAst.symbol('/saveMemory'))
     ].join('\n'), c);
     const tick = (): Promise<void> => new Promise((r) => setImmediate(r));
     const metaRec = (id: string): RsValidatedRecord => ({ id, name: id, key: id, tags: [], date: 1, server: 'fixture', nick: '', duration: 1, bytes: 1, packets: 1, marks: 0, peakMass: 0 });
@@ -3536,6 +3638,12 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         oldReader.result = 'old'; late(); reader.result = 'new'; reader.onload!();
         check('replay import: newer selection cancels reader and rejects old completion',
             !!oldReader.aborted && oldReader.onload === null && reader.onload === null && selected.some((x) => Array.isArray(x) && x.join(',') === 'new,second.lm') && !selected.some((x) => Array.isArray(x) && x[0] === 'old'));
+        /* Play (a seek going on playing, a loop to the start, the pause key) while a file is read: the import goes on */
+        c.tab = 'library'; c.importFile!({ size: 1, name: 'during.lm' }); const during = readers.at(-1)!;
+        c.realPlay!(1);
+        during.result = 'during'; if (during.onload) during.onload();
+        check('replay import: Play while a file is read keeps the import (it was aborted without a word)',
+            !during.aborted && selected.some((x) => Array.isArray(x) && x.join(',') === 'during,during.lm'));
         c.tab = 'library'; c.importFile!({ size: 1, name: 'closed.lm' }); const closing = readers.at(-1)!; const done = closing.onload!; c.close!(); closing.result = 'closed'; done();
         check('replay import: close cancels active reader and rejects already delivered callback', !!closing.aborted && !selected.some((x) => Array.isArray(x) && x[0] === 'closed'));
 
@@ -3550,6 +3658,17 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         check('replay eviction: all protected entries refuse import without partial eviction',
             c.addMemory!('blocked', packets, [], {}, null) === null && c.RecordedProtocolArenas.join(',') === before);
         c.RecordedProtocolArenas.forEach((rk) => { c.RecordedProtocol[rk]._lmSaving = false; });
+        {
+            /* 10 packets or fewer: kept, not listed (recKeys) and not saved; the player is told, once each */
+            const n0 = notices.length;
+            const shortKey = c.addMemory!('short', packets, [], {}, null);
+            const added = notices.slice(n0).map((x) => JSON.stringify(x));
+            const n1 = notices.length;
+            c.saveMemory!(shortKey!);
+            const saveSaid = notices.slice(n1).map((x) => JSON.stringify(x));
+            check('a recording of 10 packets or fewer: its import and its Save say it is too short, once each (' + added.join() + ' | ' + saveSaid.join() + ')',
+                !!shortKey && added.join() === '["warning","tooShort"]' && saveSaid.join() === '["warning","tooShort"]');
+        }
         const rObj = { parsed: { packets, spec: [] as unknown[] }, side: {}, entry: { meta: { id: 'saved' }, data: {} } };
         const saved = c.keepLm!('new-save', rObj, null);
         const owner = c.RecordedProtocol[saved];
@@ -3596,7 +3715,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         const P = { driving: true, playing: true, pos: 2, speed: 1, dir: 1, baseT: 1000, baseWall: 0, resumeT: null as number | null, ff: null, timer: 0 };
         const c = load({
             P, REC: { key: 'k', n: 3, t: [0, 1000, 2000], side: { start: 0 } }, performance: { now: () => 500 },
-            cancelPendingSelection() { }, urlJob: { cancel() { } }, active: () => true, startReplay() { }, seekTo() { }, atEnd() { },
+            cancelPendingSelection() { }, rejectPendingJoin() { }, urlJob: { cancel() { } }, active: () => true, startReplay() { }, seekTo() { }, atEnd() { },
             setPaused() { }, tick() { }, ui() { }, overlayOn() { }, clearTimeout() { }
         }, ['tAt', 'vNow', 'committedTime', 'play'].map((n) => ast.symbol('/' + n)));
         (c['play'] as Fn)(-1);

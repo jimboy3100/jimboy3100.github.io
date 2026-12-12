@@ -1125,7 +1125,7 @@ S.SPLIT_MODES.forEach(mode => {
     /* #115 P15: an arena per check on a fake clock (performance.now() is clock.T, the session's 15 ms
      * timer runs by hand: tick); the sim calls practice.js makes are wrapped by the checks */
     interface ArenaSock { readyState: number; send(b: ArrayBuffer): void; close(): void }
-    interface ArenaLM { handleMessage(dv: DataView): void; play: boolean; socket: ArenaSock | null; ws: string; closeConnection(): void; flushCellsData(): void; playingReplayServer?: string | null; _lmConnState?: string; _lmConnTo?(s: string): void }
+    interface ArenaLM { handleMessage(dv: DataView): void; play: boolean; socket: ArenaSock | null; ws: string; closeConnection(): void; flushCellsData(): void; playingReplayServer?: string | null; _lmConnState?: string; _lmConnTo?(s: string): void; playerNick?: string }
     interface ArenaApi { on: boolean; start(c: Record<string, unknown>, o?: { confirm?: boolean; keepOpen?: boolean }): boolean; stop(rejoin?: boolean): void; restart(): void; open(): void; close(): void; isOpen(): boolean; state(): { on: boolean; paused?: boolean; errors?: number } }
     const mkArena = (extra?: Record<string, unknown>) => {
         const clock = { T: 1000 };
@@ -1171,6 +1171,24 @@ S.SPLIT_MODES.forEach(mode => {
         } catch (e) { err = String(e); }
         check('practice loop timing: 40 ms boundary, 4-step cap, 200 ms discard, hidden tab, idle frame while paused (' + [got.join(), quiet, fedQuiet, idle, fedIdle, err].join(' | ') + ')',
             !err && got.join() === '0,1,4,0,1,4,4,4' && quiet === 0 && fedQuiet === 0 && idle === 0 && fedIdle > 0);
+    }
+
+    /* an empty nick: the session's practice name is the connection's nick only while it runs; a nick
+     * there was stays */
+    {
+        const A = mkArena();
+        const seen: string[] = [];
+        let err = '';
+        try {
+            A.lm.playerNick = '';
+            A.P.start({}, { confirm: true }); seen.push(String(A.lm.playerNick)); A.P.restart(); seen.push(String(A.lm.playerNick));
+            A.P.stop(false); seen.push(JSON.stringify(A.lm.playerNick));
+            A.lm.playerNick = 'Me';
+            A.P.start({}, { confirm: true }); seen.push(String(A.lm.playerNick));
+            A.P.stop(false); seen.push(String(A.lm.playerNick));
+        } catch (e) { err = String(e); }
+        check('practice: an empty nick gets the practice name only for the session, a nick there was stays (' + [seen.join(' | '), err].join(' | ') + ')',
+            !err && !!seen[0] && seen[1] === seen[0] && seen[2] === '""' && seen[3] === 'Me' && seen[4] === 'Me');
     }
 
     /* a finished run (w.over) takes no move, split or feed; spawn with the window closed starts it again */

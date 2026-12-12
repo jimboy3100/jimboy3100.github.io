@@ -13480,5 +13480,23 @@
     "id": "",
     "ja": "",
     "it": ""
+  },
+  "modules.replaystudio.tooShort": {
+    "en": "Too short to list or save: a recording needs more than 10 packets",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
   }
 }
