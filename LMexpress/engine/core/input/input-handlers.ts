@@ -368,7 +368,16 @@
      * tabindex) stopped split, chat and the Multibox switch until focus moved.
      * @param {EventTarget | null} el */
     function _isInteractiveUi(el: EventTarget | null): boolean {
-        return typeof window.lmChatJoinTarget === 'function' && !!window.lmChatJoinTarget(el);
+        if (typeof window.lmChatJoinTarget === 'function' && window.lmChatJoinTarget(el)) return true;
+        /* #197 review R06: a keyboard control of the menu while it is shown (#overlays: a button, a link, a
+         * tabindex element such as the Hotkeys headings' help) owns Tab / Shift+Tab (the focus moves), Enter and
+         * Space (it acts): they run no gameplay command there. The other keys stay hotkeys; with the menu hidden
+         * (a control still focused after Play) every key plays */
+        var e = el as HTMLElement | null;
+        if (!e || typeof e.matches !== 'function' || typeof e.closest !== 'function') return false;
+        if (!e.matches('button, a[href], summary, [role="button"], [tabindex]:not([tabindex="-1"])')) return false;
+        var ov = e.closest('#overlays') as HTMLElement | null;
+        return !!ov && ov.style.display !== 'none' && ov.getClientRects().length > 0;
     }
     document.onkeydown = function (event) {
         var pressedKey = hotkeysSetup.getPressedKey(event);

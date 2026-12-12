@@ -50,6 +50,68 @@
     ov.style.display = was;
     $('a[href="#main-panel"]').first().trigger('click');
   }
+  // #197 review R06/R07/R08 with real key events and the real bootstrap tip (menu shown, Hotkeys tab open)
+  try {
+    const w8 = (ms: number) => new Promise((r) => { setTimeout(r, ms); });
+    const ovEl = document.getElementById('overlays');
+    const head = document.querySelector('#hotkeys-cfg .lm-hk-head[data-lm-sec="lmHkKeyboard"]') as HTMLElement | null;
+    if (ovEl && head) {
+      const ovWas = ovEl.style.display;
+      ovEl.style.display = 'block';
+      $('.hotkeys-link').first().trigger('click'); await w8(150);
+      const tipText = (): string => { const id = head.getAttribute('aria-describedby'); const t = id ? document.getElementById(id) : null; return t ? String(t.querySelector('.tooltip-inner')!.textContent) : ''; };
+      // R06: Tab, Enter and Space on the focused heading run no command (the bound commands are watched)
+      const watched: Record<string, number> = {};
+      const restoreCmds: Array<() => void> = [];
+      ['TAB', 'ENTER', 'SPACE'].forEach((k) => {
+        const id = hotkeys[k];
+        const c = id ? hotkeysCommand[id] : null;
+        if (c && typeof c.keyDown === 'function') { const kd = c.keyDown; watched[k] = 0; c.keyDown = function () { watched[k]!++; }; restoreCmds.push(() => { c.keyDown = kd; }); }
+      });
+      head.focus(); await w8(400);
+      const r06: Record<string, boolean> = {};
+      for (const [key, code] of [['Tab', 9], ['Enter', 13], [' ', 32]] as Array<[string, number]>) {
+        const ev = new KeyboardEvent('keydown', { key, keyCode: code, which: code, bubbles: true, cancelable: true } as KeyboardEventInit);
+        head.dispatchEvent(ev);
+        document.dispatchEvent(new KeyboardEvent('keyup', { key, keyCode: code, which: code, bubbles: true } as KeyboardEventInit));
+        r06[key === ' ' ? 'Space' : key] = key === 'Tab' ? !ev.defaultPrevented : true;
+      }
+      restoreCmds.forEach((f) => f());
+      info['r197watched'] = watched;
+      if (Object.keys(watched).some((k) => watched[k]! > 0)) fail.push('#197 R06 a gameplay command ran from the focused heading: ' + JSON.stringify(watched));
+      if (!r06['Tab']) fail.push('#197 R06 Tab on the heading was cancelled (no focus move)');
+      // R08: focus shows; Enter keeps it, Enter again closes; click opens and keeps, a second click closes
+      // a headless page without the window focus fires no focus / blur events for focus(): they are sent as the browser does
+      head.dispatchEvent(new FocusEvent('blur')); await w8(400);
+      if (tipText()) fail.push('#197 R08 tip still open after blur');
+      head.dispatchEvent(new FocusEvent('focus')); await w8(400);
+      const onFocus = !!tipText();
+      head.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true, cancelable: true } as KeyboardEventInit)); await w8(400);
+      const kept = !!tipText();
+      head.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true, cancelable: true } as KeyboardEventInit)); await w8(400);
+      const closedByKey = !tipText();
+      head.click(); await w8(400);
+      const clickOpen = !!tipText();
+      head.click(); await w8(400);
+      const clickClosed = !tipText();
+      if (!onFocus || !kept || !closedByKey || !clickOpen || !clickClosed) fail.push('#197 R08 tip state ' + JSON.stringify({ onFocus, kept, closedByKey, clickOpen, clickClosed }));
+      // R07: the open tip shows the new language at once
+      const i18n = window.LMi18n;
+      if (i18n && typeof i18n.setLang === 'function') {
+        head.click(); await w8(400);
+        const lang0 = i18n.lang(), other = lang0 === 'el' ? 'de' : 'el';
+        const t0 = tipText();
+        await new Promise<void>((r) => { i18n.setLang(other, () => r()); setTimeout(r, 3000); }); await w8(300);
+        const t1 = tipText();
+        if (!t1 || t1 === t0 || t1.indexOf(lmT('settings.hk-inst-assign')) < 0) fail.push('#197 R07 the open tip did not change language: ' + JSON.stringify([t0.slice(0, 30), t1.slice(0, 30)]));
+        await new Promise<void>((r) => { i18n.setLang(lang0, () => r()); setTimeout(r, 3000); }); await w8(300);
+        head.click(); await w8(400);
+      }
+      head.dispatchEvent(new FocusEvent('blur')); head.blur();
+      ovEl.style.display = ovWas;
+      $('a[href="#main-panel"]').first().trigger('click');
+    } else info['r197Skipped'] = 'no overlays or heading';
+  } catch (e) { fail.push('#197 review probe: ' + e); }
   if (fail.length > 20) fail = fail.slice(0, 20).concat(['...']);
   return { fail, info };
 })()

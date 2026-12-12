@@ -4120,17 +4120,19 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     }
     /* P2: the headings' help is a tip shown by hover, keyboard focus and a tap/click, made once per heading
      * (a language change runs showHelp again and makes none) */
-    const made = () => tips.filter((t) => typeof t[0] === 'number');
-    const tipOnce = made().length === 2 && heads.every((h) => h.ti === '0') && made().every((t) => J(t[1]).indexOf('"trigger":"hover focus click"') >= 0 && J(t[1]).indexOf('lm-hk-tip') >= 0);
+    /* #197 review R08: one state of its own (manual trigger), R07: a language change gives each made tip its new title (fixTitle) */
+    const made = () => tips.filter((t) => typeof t[0] === 'number' && typeof t[1] === 'object');
+    const tipOnce = made().length === 2 && heads.every((h) => h.ti === '0') && made().every((t) => J(t[1]).indexOf('"trigger":"manual"') >= 0 && J(t[1]).indexOf('lm-hk-tip') >= 0);
     if (i18nFn) (i18nFn as () => void)();
-    const helpTip = tipOnce && made().length === 2 && /\.lm-hk-tip \.tooltip-inner\{[^}]*white-space:pre-line/.test(rd('LMexpress/css/ogario.v3.css'));
+    const fixed = J(tips.filter((t) => t[1] === 'fixTitle').map((t) => t[0])) === J([0, 1]);
+    const helpTip = tipOnce && fixed && made().length === 2 && /\.lm-hk-tip \.tooltip-inner\{[^}]*white-space:pre-line/.test(rd('LMexpress/css/ogario.v3.css'));
     /* P2/P3: Restore has its own text in every language and no old by-id write over it; the search says tab */
     const i18nSrc = (a: string) => JSON.parse(fs.readFileSync(path.join(root, 'developers/i18n/src/' + a + '.json'), 'utf8')) as Record<string, Record<string, string>>;
     const restoreRow = i18nSrc('pkg-hksave')['pkg.hksave.restore'] || {}, hintRow = i18nSrc('pkg-hk')['pkg.hk.searchHint'] || {};
     const texts = Object.keys(restoreRow).length === 16 && Object.keys(restoreRow).every((c) => !!restoreRow[c]) && hintRow.en === 'In the Hotkeys tab:' && Object.keys(hintRow).every((c) => !!hintRow[c]) &&
         !/#reset-hotkeys/.test(rd('LMexpress/utils/LanguagePackHandler.js').split('\n').filter((l) => !/^\s*\/[*\/]/.test(l)).join('\n'));
     check('#197 review: hiding the menu on any path leaves the Hotkeys tab (blur, modifier, save, tip) through one cleanup; heading help shows on tap, click and keyboard focus; Restore and the search hint have their own texts in every language',
-        menuHide && helpTip && texts, J({ menuHide, helpTip, tipOnce, tips: tips.length, texts }));
+        menuHide && helpTip && texts, J({ menuHide, helpTip, tipOnce, fixed, tips: tips.length, texts }));
     check('#197: the Hotkeys tab is built once into its panel (no window, title, Close or footer; help in the heading tooltips), keeps the exact key field class, clear, autosave and Restore with confirmation; opening it puts back the free spectate key, leaving it blurs a key field, drops a waiting modifier and saves now',
         builtOnce && noWindowParts && exactClass && help && open && leave && autosave && clear && restore,
         J({ builtOnce, ons: ons.map((o) => o[0] + ' ' + o[1]), pagehides, i18nSubs, scrollbars, noWindowParts, exactClass, help, open, leave, autosave, clear, restore }));

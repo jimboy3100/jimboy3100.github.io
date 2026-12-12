@@ -581,15 +581,52 @@
                 });
                 $('#hotkeys-cfg .lm-hk-head[data-lm-sec="lmHkGamepad"]').attr('title', lmT('pkg.rm3w.hkInstPad'));
                 /* a title shows on a mouse hover only: the menu's bootstrap tooltip (as the tab icons) shows it on
-                 * a tap, a click and the keyboard focus too (tabindex), until tapped again or left; bootstrap moves
-                 * a title set again (a language change) into the tip when it shows next. Once per heading. */
+                 * a hover, a tap, a click and the keyboard focus too (tabindex). Made once per heading.
+                 * #197 review R07: a title set again (a language change) is not read by bootstrap (it keeps the
+                 * first one, data-original-title): fixTitle takes the new one, and a tip open now shows it at once.
+                 * #197 review R08: one state for every input (bootstrap's hover/focus/click flags kept a tip open
+                 * on a second tap): a hover or the focus shows it, a tap, click, Enter or Space keeps it open
+                 * (data-lm-pin) and the next one closes it; leaving it (mouse, focus) closes an unkept one, the
+                 * focus leaving closes it always, as leaving the tab or the menu (leaveHotkeys) */
                 $('#hotkeys-cfg .lm-hk-head[data-lm-sec]').each(/** @this {HTMLElement} */ function () {
-                    if (this.getAttribute('tabindex') !== null)
+                    var el = this, h = $(el);
+                    var open = function () { return !!el.getAttribute('aria-describedby'); };
+                    if (el.getAttribute('tabindex') !== null) {
+                        if (typeof h.tooltip === 'function') {
+                            h.tooltip('fixTitle');
+                            if (open())
+                                h.tooltip('show');
+                        }
                         return;
-                    var h = $(this).attr('tabindex', '0');
-                    if (typeof h.tooltip === 'function')
-                        h.tooltip({ trigger: ['hover', 'focus', 'click'].join(' ') /* the events, not a text */, placement: 'bottom', container: 'body',
-                            template: '<div class="tooltip lm-hk-tip" role="tooltip"><div class="tooltip-arrow"></div><div class="tooltip-inner"></div></div>' });
+                    }
+                    h.attr('tabindex', '0');
+                    if (typeof h.tooltip !== 'function')
+                        return;
+                    h.tooltip({ trigger: 'manual', placement: 'bottom', container: 'body',
+                        template: '<div class="tooltip lm-hk-tip" role="tooltip"><div class="tooltip-arrow"></div><div class="tooltip-inner"></div></div>' });
+                    var close = function () { el.removeAttribute('data-lm-pin'); if (open())
+                        h.tooltip('hide'); };
+                    var toggle = function () {
+                        if (el.getAttribute('data-lm-pin') === '1') {
+                            close();
+                            return;
+                        }
+                        el.setAttribute('data-lm-pin', '1');
+                        if (!open())
+                            h.tooltip('show');
+                    };
+                    h.on('mouseenter focus', function () { if (!open())
+                        h.tooltip('show'); });
+                    h.on('mouseleave', function () { if (el.getAttribute('data-lm-pin') !== '1' && document.activeElement !== el && open())
+                        h.tooltip('hide'); });
+                    h.on('blur', close);
+                    h.on('click', /** @param {{ preventDefault(): void }} e */ function (e) { e.preventDefault(); toggle(); });
+                    h.on('keydown', /** @param {{ key: string, preventDefault(): void }} e */ function (e) {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            toggle();
+                        }
+                    });
                 });
             };
             /* the command names follow a language change too (their labels are getters reading the packs) */
@@ -650,6 +687,8 @@
             this._lmShiftPending = '';
             this.flushSave();
             var heads = $('#hotkeys-cfg .lm-hk-head[data-lm-sec]');
+            if (heads.length)
+                heads.removeAttr('data-lm-pin');
             if (heads.length && typeof heads.tooltip === 'function')
                 heads.tooltip('hide');
         },

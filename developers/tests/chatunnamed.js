@@ -3256,6 +3256,40 @@ unnamedLeaderboard();
     const hSp = runPair('ih', ' ', 32, 'hud'), hEn = runPair('ih', 'Enter', 13, 'hud'), hTb = runPair('ih', 'Tab', 9, 'hud');
     const hudKeysPlay = cmdsFired.join() === 'split,chat,mb' && hTb.defPrev && (jToasts.length - tBefore) === 4;
     check('chat links LM-B15-R1: focused chat join link suppresses Space/Enter/Tab gameplay hotkeys in both dispatch orders while canvas Space still splits and a focused HUD link keeps every game key', b15NoGame && canvasSplits && hudKeysPlay, JSON.stringify({ b15NoGame, canvasSplits, hudKeysPlay, cmdsFired, toastsDelta: jToasts.length - tBefore, tb1, tb2, hSp, hEn, hTb }));
+    /* #197 review R06: a keyboard control of the shown menu (a Hotkeys heading's help: tabindex 0 in #overlays) owns Tab
+     * (the focus moves), Enter and Space (no gameplay command); another key bound there still plays; with the menu
+     * hidden every key plays from it */
+    {
+        const ovMock = { style: { display: 'block' }, rects: 1, getClientRects() { return { length: this.rects }; } };
+        const headMock = {
+            id: '', tagName: 'H5',
+            matches: (sel) => /\[tabindex\]/.test(sel),
+            closest: (sel) => (sel === '#overlays' ? ovMock : null)
+        };
+        const fireOn = (key, keyCode) => {
+            let defPrev = false;
+            ihDown({ key, keyCode, target: headMock, repeat: false, preventDefault() { defPrev = true; }, stopPropagation() { } });
+            for (const k of Object.keys(ihCtx['keyBlind']))
+                delete ihCtx['keyBlind'][k];
+            ihCtx['_lmHeldByCode'] = {};
+            ihCtx['_lmHeldCmd'] = {};
+            return defPrev;
+        };
+        ihCtx['hotkeys']['W'] = 'hk-split';
+        cmdsFired.length = 0;
+        const tabMenu = fireOn('Tab', 9), spMenu = fireOn(' ', 32), enMenu = fireOn('Enter', 13);
+        const menuOwns = !tabMenu && !spMenu && !enMenu && cmdsFired.length === 0;
+        fireOn('W', 87);
+        const otherPlays = cmdsFired.join() === 'split';
+        cmdsFired.length = 0;
+        ovMock.rects = 0;
+        const tabHidden = fireOn('Tab', 9);
+        fireOn(' ', 32);
+        const hiddenPlays = tabHidden && cmdsFired.join() === 'mb,split';
+        delete ihCtx['hotkeys']['W'];
+        cmdsFired.length = 0;
+        check('#197 review R06: a focused keyboard control of the shown menu owns Tab / Enter / Space (no gameplay command, Tab not cancelled), another bound key still plays, the menu hidden every key plays', menuOwns && otherPlays && hiddenPlays, JSON.stringify({ tabMenu, spMenu, enMenu, menuOwns, otherPlays, hiddenPlays }));
+    }
     /* a mouse click on a join link blurs it (the keys stay the game's); a keyboard activation (detail 0) keeps it */
     let blurred = 0;
     const ck = docHandlers['click'];
@@ -3627,7 +3661,7 @@ unnamedLeaderboard();
             window: { hotkeys, canvasElem: { addEventListener() { } } },
             legendmod: { play: true, gameMode, integrity, cursorX: 10, cursorY: 20 },
             $: () => ({ length: 0 }),
-            menuLeft: { isOpen: () => false, hide() { }, show() { shown++; } },
+            menuLeftItems: [], lmCtxFresh() { }, menuLeft: { isOpen: () => false, hide() { }, show() { shown++; } },
             setTimeout: (f) => { f(); return 0; },
             hideContextMenu() { },
             lmSessionType: () => session
@@ -3680,7 +3714,7 @@ unnamedLeaderboard();
         let shown = 0;
         const ctx = vm.createContext({
             window: { hotkeys: {}, canvasElem: { addEventListener() { } } }, legendmod: { play: false, gameMode: ':ffa', integrity: true, cursorX: 10, cursorY: 20 },
-            $: () => ({ length: 0 }), menuLeft: { isOpen: () => false, hide() { }, show() { shown++; } }, setTimeout: (f) => { f(); return 0; },
+            $: () => ({ length: 0 }), menuLeftItems: [], lmCtxFresh() { }, menuLeft: { isOpen: () => false, hide() { }, show() { shown++; } }, setTimeout: (f) => { f(); return 0; },
             hideContextMenu() { }, lmSessionType: () => 'live'
         });
         vm.runInContext(openMenuSyms + '\nopenContextMenu({ preventDefault() { }, pageX: 1, pageY: 2 });', ctx);
@@ -3708,7 +3742,7 @@ unnamedLeaderboard();
         legendmod: gcLm,
         application: appGc,
         $: () => ({ length: 0 }),
-        menuLeft: { isOpen: () => false, hide() { }, show() { shownLate++; } },
+        menuLeftItems: [], lmCtxFresh() { }, menuLeft: { isOpen: () => false, hide() { }, show() { shownLate++; } },
         setTimeout: (f) => { const id = ++nextTid; timersCtx.set(id, f); return id; },
         clearTimeout: (id) => { timersCtx.delete(id); },
         hideContextMenu() { hiddenCount++; },
