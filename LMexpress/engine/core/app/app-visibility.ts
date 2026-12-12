@@ -90,10 +90,11 @@
         /* Settings > HUD "Show Shortcuts" (#203; the Tools tab button Show / Hide Shortcuts before): the
          * shortcut row; off also closes the panels it opens (panel-toggles.js hidePanel resets their flags,
          * so one press opens a row again). The old key SHOSHOBtn follows it (the Legend Mod export, older
-         * copies), best effort: a full or blocked storage changes nothing here. */
+         * copies), best effort: a full or blocked storage changes nothing here. Phones never show the row
+         * (owner decision 2026-12-12: the touch controls replace it); the setting is kept for other devices. */
         setShortcutsRow() {
             var on = defaultmapsettings.showShortcuts !== false;
-            if (on) {
+            if (on && window.isMobile !== true) {
                 $('#shortcuts-hud').show();
                 var ui = window.LM && window.LM.ui;
                 if (ui && typeof ui.fitToolbarSoon === 'function') ui.fitToolbarSoon();

@@ -5076,10 +5076,13 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         load: /lmFoldShortcutsRow\(settings, _lmOldRow\)/.test(st) && /getItem\('SHOSHOBtn'\)/.test(st),
         importFold: /lmFoldShortcutsRow\(_impS, /.test(am),
         setters: /case 'showShortcuts':\s*this\.setShortcutsRow\(\);/.test(am) && /case 'showEverything':\s*this\.setShowEverything\(\);/.test(am),
-        hudGroup: /addOptions\(\["showShortcuts", "showEverything", [^\]]*\], "hudGroup"\)/.test(mb),
+        hudGroup: /addOptions\(\["showShortcuts", "showEverything", [^\]]*\]\.filter\(function \(k\) \{ return k !== "showShortcuts" \|\| window\.isMobile !== true; \}\), "hudGroup"\)/.test(mb),
+        /* phones never show the row, its switch or its reminder (owner decision 2026-12-12) */
+        phoneRow: /if \(on && window\.isMobile !== true\) \{\s*\$\('#shortcuts-hud'\)\.show\(\)/.test(fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-visibility.ts'), 'utf8')),
+        phoneToast: /rowOff && window\.isMobile !== true && window\.toastr/.test(fs.readFileSync(path.join(root, 'LMexpress/modules/boot/boot-state.ts'), 'utf8')),
         toolsGone: !/id="SHOSHOBtn"|id="HideAllBthn"/.test(ds) && !/\$\('#(SHOSHOBtn|HideAllBthn)'\)/.test(eb)
     };
-    check('#203 Show Shortcuts / Show Everything: on by default, an old button value ("false" too) shows the row once (load and import), a saved switch-off stays, no value keeps the default, Settings > HUD rows, Tools buttons gone', Object.values(cases).every(Boolean) && Object.values(wiring).every(Boolean), J(Object.assign({}, cases, wiring)));
+    check('#203 Show Shortcuts / Show Everything: on by default, an old button value ("false" too) shows the row once (load and import), a saved switch-off stays, no value keeps the default, Settings > HUD rows, Tools buttons gone, phones never show the row, its switch or its reminder', Object.values(cases).every(Boolean) && Object.values(wiring).every(Boolean), J(Object.assign({}, cases, wiring)));
 }
 /* #212: a read that failed (the storage threw) never lets a later save replace the data that was not
  * read. The real load / save code of each owner (Practice configuration and bests, the gamepad button
