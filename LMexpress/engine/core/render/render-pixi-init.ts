@@ -563,6 +563,17 @@
                 /* (and their raw programs still linking, not PixiJS's yet) */
                 if (P.lm25.links && P.gl) this._lm25Unlink(P.lm25 as LmPixiSphere, P.gl);
             }
+            /* #222: the 3D Graphics variants (the nick program's run and its arena's geometry too), their
+             * raw programs still linking and the orientation streams (each once: Sets) */
+            if (P.lm3d) {
+                add(shaders, P.lm3d.cell); add(shaders, P.lm3d.jelly); add(shaders, P.lm3d.cell0); add(shaders, P.lm3d.jelly0); add(shaders, P.lm3d.text);
+                run(P.lm3d.textRun);
+                if (P.lm3d.links && P.gl) this._lm25Unlink(P.lm3d as LmPixiSphere, P.gl);
+            }
+            add(bufs, P.cellOri);
+            if (P.jellyFill) add(bufs, P.jellyFill.ori);
+            P.lm3d = null;
+            P.cellOri = null;
             /* #196: the angled view's raw program, vertex array and copy texture */
             if (P.lm25T) {
                 if (P.gl) this._lmRawGlTiltFree(P.gl, P.lm25T, true);
@@ -1140,6 +1151,15 @@
             r.buffer.bind(A.buf);
             /* the instance attributes from this run's first instance on (render-pixi-gl.js) */
             this._lmRawGlInstPointers(r.gl, prog, A.inst, st, D.base * st);
+            /* #222: a stream of another buffer the program reads (the 3D bodies' orientations) from the same instance */
+            var E = A.ext;
+            if (E) {
+                var ed = (prog as LmPixiWorldProgram & { _attributeData: Record<string, { location: number }> })._attributeData[E.name];
+                if (ed && ed.location >= 0) {
+                    r.buffer.bind(E.buf);
+                    r.gl.vertexAttribPointer(ed.location, E.size, r.gl.FLOAT, false, E.stride, D.base * E.stride);
+                }
+            }
             r.geometry.draw('triangle-strip', 4, 0, D.n);
         },
         /* The stage without needless changes. A child added to or removed from a container, or a

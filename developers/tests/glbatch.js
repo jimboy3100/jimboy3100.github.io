@@ -92,6 +92,7 @@
  * prints that it was skipped (exit 0), unless --require-browser or --only asks for the browser. */
 'use strict';
 const cp = require("child_process");
+const crypto = require("crypto");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -7086,6 +7087,261 @@ function sphereChecks(check) {
     const noReturn = !R.lm25State().on && !R.lm25TiltState().on && P2.cells.shader.id === 'cell2';
     check('#196 sphere and angled view: their terms are checked without a frame of theirs (input, Director state, a frame not presented); Practice or a replay in between turns them off, they do not come back', bothOn && keep && unmapOff && viaInput && viaState && viaFrame && noReturn, JSON.stringify({ bothOn, keep, unmapOff, viaInput, viaState, viaFrame, noReturn }));
 }
+/* #222 Legend 3D (the 3D Graphics setting): on the real renderer methods in Node (render-pixi-glsl.js,
+ * render-pixi-cell-pack.js, render-pixi-label-atlas.js, render-pixi-text.js, render-pixi-cells.js).
+ * The classic programs are byte for byte those of before (the OFF path); the sphere variants are
+ * composed from them; a ball rolls by distance / radius about the ground axis across its move, back
+ * on a reversal, not at all standing, on a radius change alone, across a jump, a frame gap, a
+ * coordinate flip or with the camera and zoom; a recycled object starts upright; the quaternion stays
+ * normalised. The mode is asked apart from what is drawn: no backend, linking, a failed link and an
+ * ordered frame stay classic without touching the setting; the nick is printed on the ball only
+ * where it fits. */
+function legend3dChecks(check) {
+    const LM = { _lmMoveT: 1000, _lmCoordRev: 0, play: false, playerCellsMulti: [], isLegendWorld: false, _connectSeq: 1 };
+    const ms = { graphics3d: false, cellContours: false, cellPhysicsMode: 'classic', jellyPhisycs: false, gifSkins: true };
+    let linkState = 0, starts = 0, adopted = 0;
+    const dr = {
+        _jellyFrameId: 1, _glSkinFrame: 1, _lmGlGen: 1, _lmPixi: null, camX: 0, camY: 0, scale: 1,
+        _lmPixiActive: () => true, _lmRawGlLost: () => false, _lmRawGlLinkFree: () => { },
+        _lmRawGlLinkStart: () => { starts++; return { prog: { n: starts }, vs: {}, fs: {}, par: true }; },
+        _lmRawGlLinkPoll: () => linkState,
+        _lmRawGlAdoptProgram: (_gl, _prog, make) => { make(); adopted++; return true; },
+        getLegendWorldAttachedRenderPoint: (x, y) => ({ x: x, y: y }), _elMapPointA: {}
+    };
+    class Prog {
+        constructor(o) { this.vertex = o.vertex; this.fragment = o.fragment; }
+    }
+    class Shader {
+        constructor(o) { this.glProgram = o.glProgram; this.resources = o.resources; }
+    }
+    const sb = {
+        legendmod: LM, drawRender: dr, defaultmapsettings: ms, defaultSettings: { textAlpha: 1 }, _lmDlVirus: null, LM_DL_VIRUS_A: 0.55,
+        lmSessionType: () => 'spectate', console: { warn: () => { } },
+        _lmMergeDescriptors: (t, s2) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s2)),
+        PIXI: { Shader: Shader, GlProgram: Prog }
+    };
+    sb['window'] = sb;
+    vm.createContext(sb);
+    const srcs = {};
+    for (const f of ['render-pixi-glsl.js', 'render-pixi-cell-pack.js', 'render-pixi-label-atlas.js', 'render-pixi-text.js', 'render-pixi-cells.js']) {
+        srcs[f] = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', f), 'utf8');
+        vm.runInContext(srcs[f], sb, { filename: f });
+    }
+    const R = dr;
+    /* the GLSL: classic unchanged (sha1 of the sources of master 1607f9a916), the variants composed from it */
+    const sha = (s) => crypto.createHash('sha1').update(s).digest('hex');
+    const C0 = R._lmGlslCell(), C3 = R._lmGlslCell(true), J0 = R._lmGlslJelly(), J3 = R._lmGlslJelly(true), T0 = R._lmGlslTextAtlas(8), T3 = R._lmGlslTextAtlas(8, true);
+    check('#222 3D GLSL: the classic body, jelly and label programs are byte for byte those of before (OFF draws the same programs)', sha(C0.vs + '\n' + C0.fs) === '0cd8e90db022ee0a8c798031d56e5dda69a52f7a' &&
+        sha(J0.fillVs + '\n' + J0.fillFs + '\n' + J0.strokeVs + '\n' + J0.strokeFs) === '3ecb847c0bc94bd097a7d10133f769c19eadb370' &&
+        sha(T0.vs + '\n' + T0.fs) === '2029a6c11917c2ba26b8e3c1efcf5f70dbfc2563');
+    const cnt = (src, s) => src.split(s).length - 1;
+    check('#222 3D GLSL: each variant names the orientation once, defines the sphere functions once and lights the composed colour (body skin and contour skin, fill, nick); no classic source names them; the bands keep theirs', cnt(C3.vs, 'in vec4 a_orient;') === 1 && cnt(C3.fs, 'vec3 lm3dShade(') === 1 && cnt(C3.fs, 'lm3dShade(') === 3 && cnt(C3.fs, 'vec3 lm3dToMaterial(') === 1 &&
+        cnt(J3.fillVs, 'in vec4 a_orient;') === 1 && cnt(J3.fillFs, 'lm3dShade(') === 2 && cnt(T3.vs, 'in vec4 a_orient;') === 1 && cnt(T3.fs, 'lm3dShade(') === 2 &&
+        [C0.vs, C0.fs, J0.fillVs, J0.fillFs, T0.vs, T0.fs].every((s) => s.indexOf('lm3d') < 0 && s.indexOf('a_orient') < 0) &&
+        J3.strokeVs === J0.strokeVs && J3.strokeFs === J0.strokeFs);
+    /* the roll */
+    const frame = (dtMs) => { dr._jellyFrameId++; LM._lmMoveT += dtMs === undefined ? 1000 / 60 : dtMs; };
+    const mk = (id, size) => ({ id: id, x: 0, y: 0, size: size });
+    const ang = (c) => 2 * Math.acos(Math.min(1, Math.abs(c._lm3d.qw)));
+    const q = (c) => [c._lm3d.qx, c._lm3d.qy, c._lm3d.qz, c._lm3d.qw].join();
+    const move = (c, n, dx, dy) => { for (let i = 0; i < n; i++) {
+        frame();
+        c.x += dx;
+        c.y += dy;
+        R._lm3dRoll(c);
+    } };
+    /* (the material point turned into the view: v + 2 q x (q x v + w v)) */
+    const turn = (c, v) => {
+        const s = c._lm3d, x = s.qx, y = s.qy, z = s.qz, w = s.qw;
+        const t = [y * v[2] - z * v[1] + w * v[0], z * v[0] - x * v[2] + w * v[1], x * v[1] - y * v[0] + w * v[2]];
+        return [v[0] + 2 * (y * t[2] - z * t[1]), v[1] + 2 * (z * t[0] - x * t[2]), v[2] + 2 * (x * t[1] - y * t[0])];
+    };
+    const c1 = mk(1, 100);
+    R._lm3dRoll(c1);
+    move(c1, 5, 10, 0);
+    const top = turn(c1, [0, 0, -1]);
+    check('#222 roll: 50 units at radius 100 turn the ball 0.5 rad about the ground axis across the move (0, -1, 0); its top goes the way the cell goes', Math.abs(ang(c1) - 0.5) < 1e-9 && Math.abs(c1._lm3d.qy + Math.sin(0.25)) < 1e-12 && Math.abs(c1._lm3d.qx) < 1e-12 && Math.abs(c1._lm3d.qz) < 1e-12 &&
+        Math.abs(top[0] - Math.sin(0.5)) < 1e-9, q(c1) + ' top ' + top.join());
+    const c1y = mk(21, 100);
+    R._lm3dRoll(c1y);
+    move(c1y, 5, 0, 10);
+    const topY = turn(c1y, [0, 0, -1]);
+    check('#222 roll: a move down the screen (y) turns about (1, 0, 0) and the top goes down', Math.abs(c1y._lm3d.qx - Math.sin(0.25)) < 1e-12 && Math.abs(topY[1] - Math.sin(0.5)) < 1e-9, q(c1y));
+    const c2 = mk(2, 100);
+    R._lm3dRoll(c2);
+    move(c2, 32, 2 * Math.PI * 100 / 64, 0);
+    const half = ang(c2);
+    move(c2, 32, 2 * Math.PI * 100 / 64, 0);
+    check('#222 roll: 2 pi r (628.3 units at radius 100) is one revolution: half of it turns pi, all of it back to the start', Math.abs(half - Math.PI) < 1e-9 && ang(c2) < 1e-6, half + ' / ' + q(c2));
+    const c3 = mk(3, 100);
+    R._lm3dRoll(c3);
+    move(c3, 10, 10, 0);
+    move(c3, 10, -10, 0);
+    check('#222 roll: a reversal rolls back (100 out and 100 back: the start)', ang(c3) < 1e-9, q(c3));
+    const c4 = mk(4, 100);
+    R._lm3dRoll(c4);
+    move(c4, 5, 10, 0);
+    const still0 = q(c4);
+    for (let i = 0; i < 20; i++) {
+        frame();
+        dr.camX += 500;
+        dr.camY -= 300;
+        dr.scale = 0.3 + i * 0.1;
+        R._lm3dRoll(c4);
+    }
+    check('#222 roll: a standing ball does not turn, also while the camera moves and zooms', q(c4) === still0, q(c4) + ' / ' + still0);
+    check('#222 roll: it reads no camera, zoom, cursor or screen value (the drawn world place, radius and frame time only)', !/camX|camY|\.scale\b|cursor|mouse|canvasWidth|viewX/.test(String(R['_lm3dRoll'])));
+    const c5 = mk(5, 50);
+    R._lm3dRoll(c5);
+    move(c5, 5, 10, 0);
+    check('#222 roll: a ball half the size turns twice as far for the same move (50 units at radius 50: 1 rad)', Math.abs(ang(c5) - 1) < 1e-9, String(ang(c5)));
+    const c6 = mk(6, 100);
+    R._lm3dRoll(c6);
+    for (let i = 0; i < 10; i++) {
+        frame();
+        c6.size += 10;
+        R._lm3dRoll(c6);
+    }
+    const grown = ang(c6);
+    frame();
+    c6.x += 30;
+    c6.size = 100;
+    R._lm3dRoll(c6);
+    check('#222 roll: a radius change alone turns nothing; a move while it changes turns by the mean radius (30 units, 200 to 100: 0.2 rad)', grown === 0 && Math.abs(ang(c6) - 0.2) < 1e-9, grown + ' / ' + ang(c6));
+    const c7 = mk(7, 100);
+    R._lm3dRoll(c7);
+    frame();
+    c7.x += 5000;
+    R._lm3dRoll(c7);
+    const jumped = ang(c7);
+    move(c7, 1, 10, 0);
+    check('#222 roll: a jump (over 10000 units/s: a teleport, a replay seek) turns nothing and the ball rolls on from its new place', jumped === 0 && Math.abs(ang(c7) - 0.1) < 1e-9, jumped + ' / ' + ang(c7));
+    const c8 = mk(8, 100);
+    R._lm3dRoll(c8);
+    dr._jellyFrameId += 2;
+    LM._lmMoveT += 33;
+    c8.x += 10;
+    R._lm3dRoll(c8);
+    const gap = ang(c8);
+    frame();
+    LM._lmCoordRev++;
+    c8.x = -c8.x + 7;
+    R._lm3dRoll(c8);
+    const flip = ang(c8);
+    frame(-5);
+    c8.x += 10;
+    R._lm3dRoll(c8);
+    check('#222 roll: no turn across a frame the cell was not drawn in, a coordinate flip (Rotate Map) or time going back', gap === 0 && flip === 0 && ang(c8) === 0, [gap, flip, ang(c8)].join());
+    const c9 = mk(9, 100);
+    R._lm3dRoll(c9);
+    move(c9, 3, 10, 0);
+    frame();
+    c9.id = 99;
+    c9.x += 10;
+    R._lm3dRoll(c9);
+    const recycled = q(c9);
+    frame();
+    c9.x += 10;
+    R._lm3dRoll(c9);
+    R._lm3dRoll(c9);
+    check('#222 roll: a recycled object (another id) starts upright, and a ball steps once per frame (asked twice, turned once)', recycled === '0,0,0,1' && Math.abs(ang(c9) - 0.1) < 1e-9, recycled + ' / ' + ang(c9));
+    const c10 = mk(10, 5);
+    R._lm3dRoll(c10);
+    move(c10, 1, 60, 0);
+    check('#222 roll: a tiny fast ball turns at most 1 rad a frame (no strobing)', Math.abs(ang(c10) - 1) < 1e-9, String(ang(c10)));
+    let seed = 7;
+    const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+    const c11 = mk(11, 100);
+    R._lm3dRoll(c11);
+    let worst = 0, neg = 0;
+    for (let i = 0; i < 5000; i++) {
+        frame();
+        c11.x += (rnd() - 0.5) * 40;
+        c11.y += (rnd() - 0.5) * 40;
+        c11.size = 20 + rnd() * 280;
+        R._lm3dRoll(c11);
+        const s = c11._lm3d, l = Math.sqrt(s.qx * s.qx + s.qy * s.qy + s.qz * s.qz + s.qw * s.qw);
+        worst = Math.max(worst, Math.abs(l - 1));
+        if (s.qw < 0)
+            neg++;
+    }
+    check('#222 roll: the quaternion stays normalised with w >= 0 over 5000 random steps', worst < 1e-12 && neg === 0, worst + ' ' + neg);
+    /* the instance and vertex orientations */
+    const o = new Float32Array(16), cv = mk(12, 100);
+    cv.isVirus = true;
+    R._lm3dPut4(o, 0, cv, false, false);
+    const c12 = mk(13, 100);
+    R._lm3dRoll(c12);
+    move(c12, 1, 10, 0);
+    R._lm3dPut4(o, 4, c12, true, true);
+    R._lm3dPut4(o, 8, c12, true, false);
+    const jv = new Float32Array(40);
+    jv.fill(9);
+    R._lm3dJellyPut(jv, 2, 4, 7, c12, true, false);
+    check('#222 orientations: a virus is unlit with no state; an animated skin is lit upright; a ball carries its turn; a jelly body\'s contour ring is unlit and its fill vertices all carry the turn', cv._lm3d === undefined && o.slice(0, 4).join() === '0,0,0,0' && o.slice(4, 8).join() === '0,0,0,1' && o[9] < 0 && o[11] === 1 &&
+        jv.slice(8, 16).join() === '0,0,0,0,0,0,0,0' && jv.slice(16, 20).join() === o.slice(8, 12).join() && jv.slice(24, 28).join() === o.slice(8, 12).join() &&
+        jv[28] === 9 && jv[7] === 9, Array.from(o).join() + ' / ' + Array.from(jv).join());
+    /* the mode: asked apart from what is drawn */
+    check('#222 off: the state says off, the experiments of #196 / #201 keep their terms', !R.lm3dState().want && R.lm3dState().why === 'off' && R._lm25Lost(true, null, 0, 0) !== '3d');
+    const packSrc = srcs['render-pixi-cell-pack.js'], sceneSrc = srcs['render-pixi-cells.js'];
+    const calls = packSrc.match(/[^\n]*\n[^\n]*this\._lm3d(Put4|JellyPut|Cells|Jelly)\([^\n]*/g) || [];
+    const gated = calls.length === 4 && calls.every((l) => /(if \(_l3o?\)\s*\n\s*this\._lm3d(Put4|JellyPut)\(|var _l3o? = this\._lm3dOnF && this\._lm3dOnF === this\._glSkinFrame \? this\._lm3d(Cells|Jelly)\()/.test(l));
+    check('#222 off: the packers write and allocate orientations only in a frame _lm3dPrep let draw 3D; the cell scene asks it only with the setting on', gated && /if \(defaultmapsettings\.graphics3d\)\s*this\._lm3dPrep\(/.test(sceneSrc) && /if \(this\._lm3dOnF\)\s*this\._lm3dFrame\(P, false, ord, n\)/.test(sceneSrc), calls.join(' | '));
+    ms['graphics3d'] = true;
+    check('#222 on: the experiments of #196 / #201 are refused (3D Graphics replaces them, no full-frame copy)', R._lm25Lost(true, null, 0, 0) === '3d');
+    const c0 = { id: 'cell', resources: { lmPass: {}, u_skinArray: {}, u_skinArray2: {} } };
+    const ups = [];
+    const P = { state: 'ready', lost: false, gl: null, jelly: false, text: false, cellMax: 64, cells: { shader: c0 }, cellU: {},
+        cellOri: { data: new Float32Array(4), ups: ups, update(n) { ups.push(n); } }, renderer: { shader: { _getProgramData: () => { } } } };
+    R._lmPixi = P;
+    const p1 = R._lm3dPrep(P, false), w1 = R.lm3dState().why;
+    P.gl = {};
+    dr._glSkinFrame++;
+    const p2 = R._lm3dPrep(P, false), w2 = R.lm3dState().why, made = !!P.lm3d && starts === 1;
+    linkState = 1;
+    dr._glSkinFrame++;
+    const p3 = R._lm3dPrep(P, false), on3 = R._lm3dOnF === dr._glSkinFrame && adopted === 1;
+    check('#222 on: no PixiJS WebGL2 context: classic (backend); its programs still linking: classic (preparing), no orientation written; linked: this frame draws 3D', !p1 && w1 === 'backend' && !p2 && w2 === 'preparing' && made && R._lm3dOnF === dr._glSkinFrame && p3 && on3 && ms['graphics3d'] === true, JSON.stringify({ p1, w1, p2, w2, made, p3, on3, starts, adopted }));
+    R._lm3dCells(P.cellMax);
+    R._lm3dFrame(P, false, true, 3);
+    const ord = P.cells.shader === c0 && R.lm3dState().why === 'ordered' && !R.lm3dState().on;
+    R._lm3dFrame(P, false, false, 3);
+    const drawn = P.cells.shader === P.lm3d.cell && P.cellOri.data === R._lm3dCO && R.lm3dState().on && R.lm3dState().frames === 1;
+    R._lm3dPut(P);
+    const back = P.cells.shader === c0;
+    dr._glSkinFrame++;
+    R._lm3dPrep(P, false);
+    R._lm3dFrame(P, false, false, 3);
+    R._lm3dPut(P);
+    check('#222 on: an ordered frame stays classic as a whole; a 3D frame puts the variant on the body mesh with its orientations (uploaded as far as drawn), the next scene starts classic', ord && drawn && back && ups.join() === '48', JSON.stringify({ ord, drawn, back, ups }));
+    const P2 = { ...P, lm3d: null, cells: { shader: c0 }, cellOri: { data: new Float32Array(4), ups: [], update() { } } };
+    R._lmPixi = P2;
+    linkState = -1;
+    dr._glSkinFrame++;
+    const f1 = R._lm3dPrep(P2, false), fw = R.lm3dState().why;
+    dr._glSkinFrame++;
+    const f2 = R._lm3dPrep(P2, false);
+    check('#222 on: a program that does not link leaves this context classic (shader) and the setting as the player chose it', !f1 && !f2 && fw === 'shader' && R.lm3dState().why === 'shader' && ms['graphics3d'] === true && P2.cells.shader === c0, fw);
+    /* the nick printed on its ball */
+    const atlas = { code: [5] };
+    R._lmTextAtlas = atlas;
+    const ent = (w, h, slot) => ({ w: w, h: h, slot: slot ? { x: 3, y: 4, page: 0, freed: false } : null, atlas: atlas, premul: false });
+    const nc = mk(14, 100);
+    R._lm3dRoll(nc);
+    move(nc, 1, 10, 0);
+    R._lm3dNickN = 0;
+    const n1 = R._lm3dNick(ent(100, 20, true), nc, 2, 30, 0.4);
+    const d1 = Array.from(R._lm3dNickData.slice(0, 15)).map((v) => Math.round(v * 1e6) / 1e6);
+    const n2 = R._lm3dNick(ent(150, 20, true), nc, 2, 30, 0.4);
+    const k2 = 86 / 112.5, d2 = R._lm3dNickData.slice(15, 30);
+    const n3 = R._lm3dNick(ent(400, 20, true), nc, 2, 30, 0.4), n4 = R._lm3dNick(ent(100, 20, false), nc, 2, 30, 0.4);
+    frame();
+    const n5 = R._lm3dNick(ent(100, 20, true), nc, 2, 30, 0.4);
+    check('#222 nick: printed on the ball with its atlas texels and the ball\'s turn and radius; fitted onto the front (86% of the radius); a name that would print under half its size, one not in the atlas or a ball not rolled this frame stays upright', n1 && d1.slice(0, 11).join() === '10,0,75,15,2,0.4,3,4,100,20,5' && d1[14] === 100 && d1[12] < 0 &&
+        n2 && Math.abs(d2[2] - 86) < 1e-4 && Math.abs(d2[3] - 15 * k2) < 1e-4 && Math.abs(d2[4] - 2 * k2) < 1e-4 &&
+        !n3 && !n4 && !n5 && R._lm3dNickN === 2, JSON.stringify({ n1, d1, n2, n3, n4, n5, N: R._lm3dNickN }));
+    ms['graphics3d'] = false;
+}
 /* #196 review R201-03: the real tilt draw (_lmRawGlTilt) on a stub WebGL2 context: no copy texture, or
  * storage of a new size not allocated (an error after texImage2D; errors from before it taken first):
  * false and nothing copied or drawn; a good allocation draws (true); the same size again asks no error
@@ -7368,6 +7624,12 @@ async function selfTest() {
     }
     catch (e) {
         check('#208 accessory physics checks ran', false, e instanceof Error ? e.stack || e.message : String(e));
+    }
+    try {
+        legend3dChecks(check);
+    }
+    catch (e) {
+        check('#222 Legend 3D checks ran', false, e instanceof Error ? e.stack || e.message : String(e));
     }
     const tmp = os.tmpdir();
     const profiles = () => fs.readdirSync(tmp).filter((n) => n.startsWith('lm-glbatch-'));
