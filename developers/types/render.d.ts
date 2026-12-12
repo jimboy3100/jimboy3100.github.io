@@ -549,6 +549,8 @@ type LmMarkSource = (HTMLImageElement | (HTMLCanvasElement & { naturalWidth?: un
     currentSrc?: string | undefined; readyState?: number | undefined; videoWidth?: number | undefined; videoHeight?: number | undefined; complete?: boolean | undefined;
     _lmDrawn?: number; _lmMkKey?: string; _lmMkId?: number; _lmMkV?: number; _lmMkU?: string; _lmMkW?: number; _lmMkH?: number;
     _lmCl?: boolean; _lmClV?: number; _lmClU?: string; _lmClW?: number; _lmClH?: number; _lmCircle?: boolean; _failed?: boolean;
+    /* a game skin canvas: the picture it was drawn from (_lmBuildSkinRaster; _lmMkClean asks that picture) */
+    _lmVariant?: LmSkinVariant | undefined;
 };
 /* one label / mark texture: its own texture (tex) or a slot of the label atlas */
 interface LmTextEntry {
@@ -712,7 +714,7 @@ declare var SpecialEffectPlayers: Record<string, string | null>;
 type LmPixiSource = import('pixi.js').TextureSource;
 type LmFxVideo = HTMLVideoElement & Pick<LmMarkSource,
     '_lmDrawn' | '_lmCl' | '_lmClV' | '_lmClU' | '_lmClW' | '_lmClH' | '_failed'> &
-    { naturalWidth?: never; naturalHeight?: never; complete?: never };
+    { naturalWidth?: never; naturalHeight?: never; complete?: never; _lmVariant?: undefined };
 type LmFxPicture = LmMarkSource | LmFxVideo;
 interface LmFxVideoClock { presented: boolean; serial: number; epoch: number }
 /* quality: a video's net playback count (_lmPixiVideoQuality; null unknown), as the live video layer reads it */
@@ -2021,7 +2023,7 @@ interface DrawRender {
      * TOn: the last presented frame was tilted; Uv: lm25Unmap's reused result */
     _lm25TReq?: boolean; _lm25TWhy?: string;
     _lm25TP?: LmPixiCellState | null; _lm25TGen?: number; _lm25TSeq?: number;
-    _lm25TN?: { on: number; classic: number }; _lm25TOn?: boolean; _lm25Uv?: { x: number; y: number };
+    _lm25TN?: { on: number; classic: number }; _lm25TOn?: boolean; _lm25Uv?: { x: number; y: number }; _lmTiltCaps?: number[];
     _lmPixiAbortCellScene?(P: LmPixiState): void;
     _lmPixiTextBeginOnce?(): boolean;
     _lmTextOwnFree(e: LmTextEntry): void;

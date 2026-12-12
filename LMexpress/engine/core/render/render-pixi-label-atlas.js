@@ -1269,7 +1269,10 @@
          * without CORS (e.g. a picture loaded without crossOrigin) would taint that canvas for
          * good and every later label upload would fail. Known clean: data: / blob: images; others
          * (crossOrigin set too: the attribute does not prove the loaded pixels clean, PX-52) are
-         * tried once per version, address and size on a 1x1 canvas. */
+         * tried once per version, address and size on a 1x1 canvas. A game skin canvas
+         * (_lmBuildSkinRaster: a new canvas drawn from one loaded picture alone) is clean exactly
+         * when that picture is: the picture is asked instead (its own entry), so the canvas, which
+         * lives on the GPU, is never read back (a read that waited for the GPU's frame: #115). */
         _lmMkClean(src) {
             if (!src)
                 return false;
@@ -1284,9 +1287,14 @@
             var v = src._lmDrawn || 0, u = src.currentSrc || src.src || '';
             if (src._lmClV === v && src._lmClU === u && src._lmClW === sw && src._lmClH === sh && src._lmCl !== undefined)
                 return src._lmCl;
-            var ok = false;
+            var ok = false, vt = src._lmVariant, vs = vt ? vt.src : null;
             if (u && (u.indexOf('data:') === 0 || u.indexOf('blob:') === 0))
                 ok = true;
+            else if (vt && vs && vs !== src && vt.u && typeof HTMLImageElement === 'function' && vs instanceof HTMLImageElement &&
+                vs.complete && vs.naturalWidth > 0 && vs.naturalHeight > 0 && (vs.currentSrc || vs.src || '') === vt.u) {
+                /* (the picture it was drawn from, still at the address it had then) */
+                ok = this._lmMkClean(vs);
+            }
             else {
                 try {
                     var p = this._lmClProbe || (this._lmClProbe = document.createElement('canvas'));

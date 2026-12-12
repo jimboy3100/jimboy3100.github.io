@@ -321,7 +321,10 @@
                 crop = [w / 2, 0, w / 2, h];
             else if (purpose === 'cell-first' && sheet || purpose === 'thumbnail' && w >= 1.5 * h)
                 crop = [0, 0, w / 2, h];
-            return { purpose: purpose, src: src, crop: crop, depth: depth, rev: purpose === 'thumbnail' ? 0 : depth, sheet: !!sheet };
+            /* u: the picture's address now (an image's; '' for a canvas or video): what the canvas is drawn from
+             * (drawRender._lmMkClean asks that picture for the canvas while it keeps this address) */
+            var u = typeof HTMLImageElement === 'function' && src instanceof HTMLImageElement ? src.currentSrc || src.src || '' : '';
+            return { purpose: purpose, src: src, crop: crop, depth: depth, rev: purpose === 'thumbnail' ? 0 : depth, sheet: !!sheet, u: u };
         },
         /*
          * One skin canvas of customSkinsCache[e + its suffix] (#74 PX-SKIN-RASTER-PUBLICATION): made and

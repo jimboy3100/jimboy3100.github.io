@@ -336,7 +336,9 @@
             var w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
             var unit = gl.getParameter(gl.ACTIVE_TEXTURE), prog = gl.getParameter(gl.CURRENT_PROGRAM), vao = gl.getParameter(gl.VERTEX_ARRAY_BINDING);
             var rfb = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING), dfb = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING), tex0;
-            var caps = [gl.BLEND, gl.DEPTH_TEST, gl.SCISSOR_TEST, gl.CULL_FACE, gl.STENCIL_TEST], on = [], i;
+            /* the capabilities turned off for the draw and on again after: one list made once; on: bit i
+             * set when caps[i] was on (no list made per frame) */
+            var caps = this._lmTiltCaps || (this._lmTiltCaps = [gl.BLEND, gl.DEPTH_TEST, gl.SCISSOR_TEST, gl.CULL_FACE, gl.STENCIL_TEST]), on = 0, i;
             try {
                 gl.activeTexture(gl.TEXTURE0);
                 tex0 = gl.getParameter(gl.TEXTURE_BINDING_2D);
@@ -356,9 +358,10 @@
                 gl.bindFramebuffer(gl.FRAMEBUFFER, null);
                 gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, w, h);
                 for (i = 0; i < caps.length; i++) {
-                    on.push(gl.isEnabled(caps[i]));
-                    if (on[i])
+                    if (gl.isEnabled(caps[i])) {
+                        on |= 1 << i;
                         gl.disable(caps[i]);
+                    }
                 }
                 gl.viewport(0, 0, w, h);
                 gl.useProgram(T.prog);
@@ -373,8 +376,8 @@
                 gl.activeTexture(unit);
                 gl.bindFramebuffer(gl.READ_FRAMEBUFFER, rfb);
                 gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, dfb);
-                for (i = 0; i < on.length; i++)
-                    if (on[i])
+                for (i = 0; i < caps.length; i++)
+                    if (on & (1 << i))
                         gl.enable(caps[i]);
                 this._lmGlStReset(gl);
             }

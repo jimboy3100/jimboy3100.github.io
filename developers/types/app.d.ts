@@ -656,7 +656,7 @@ type LmSkinPurpose = 'cell-first' | 'cell-second' | 'thumbnail' | 'badge' | 'leg
  * the picture it is cut from (src: customSkinsCache[url] when it was made), the part of it (crop: x, y,
  * w, h in its pixels; null: the whole picture), its side (depth), its quality revision (rev: the
  * graphics size it follows, 0 for a fixed size: the thumbnail) and whether src is a 2-frame sheet */
-interface LmSkinVariant { purpose: LmSkinPurpose; src: LmSkinPic; crop: [number, number, number, number] | null; depth: number; rev: number; sheet: boolean }
+interface LmSkinVariant { purpose: LmSkinPurpose; src: LmSkinPic; crop: [number, number, number, number] | null; depth: number; rev: number; sheet: boolean; u?: string }
 /* _lmVariant: what it is (above); _lmDepthAsk: the size it was asked to be made again at, _lmDepthAskAt: when (_lmSkinRedepth) */
 interface LmAppSkinCanvas extends HTMLCanvasElement { _failed?: boolean; _lmCircle?: boolean; _lmDrawn?: number; _lmVariant?: LmSkinVariant; _lmDepthAsk?: number; _lmDepthAskAt?: number; naturalWidth?: never; naturalHeight?: never; videoWidth?: never; videoHeight?: never }
 type LmSkinPic = LmSkinImage | LmAppSkinCanvas;
