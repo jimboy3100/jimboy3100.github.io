@@ -500,6 +500,12 @@ if (window.LMi18n && typeof window.LMi18n.onChange === 'function')
             _lmRoomButton();
         }
         catch (e) { }
+        /* #205: the Badges button and an open badge window in the new language and number grouping */
+        try {
+            if (_lmBadgesState.m && document.getElementById('lm-badges'))
+                _lmBadgesRender(_lmBadgesState.m, _lmBadgesState.earned);
+        }
+        catch (e) { }
     });
 /* the chosen list ("This device" or "Account (server)"): kept while the window is drawn again
  * (opened again, another tab, a language change); the account list only while it can be shown */
@@ -746,23 +752,32 @@ window._lmMatchHistoryServerReply = _lmMatchHistoryServerReply;
  * (proto102.c), on agar.io the longest single life, so each one has its own badge. A badge whose
  * number is missing is hidden. localStorage 'lmBadges' keeps per account (key: a hash of the account
  * id, nothing else of the account) the earned badge ids and which numbers were seen: the first stats
- * of an account and a number seen for the first time never toast; later, one toast per update. */
+ * of an account and a number seen for the first time never toast; later, one toast per update.
+ * #205: the tiers after the first 3 (v 2: Player 10,000 / 50,000 / 100,000 games, Heavyweight 100,000 /
+ * 200,000 mass (both games allow 16 cells of 22,500), Glutton 100,000,000 / 1,000,000,000 consumed,
+ * Survivor 2 h / 3 h in one life, agar.io only) keep the ids of their place (games4 ...). An account
+ * whose record was last evaluated before them (no v) gets the ones it already deserves silently. */
+var _lmBadgeVer = 2;
 var _lmBadgeDefs = (function () {
+    /* id, name key, name, need key, need, icon, thresholds, how many of them version 1 had (all when omitted) */
     var fams = [
-        ['games', 'bdgGames', 'Player', 'bdgReqGames', 'Play {n} games', '🎮', [10, 100, 1000]],
-        ['mass', 'bdgMass', 'Heavyweight', 'bdgReqMass', 'Reach {n} mass', '👑', [1000, 10000, 50000]],
-        ['eat', 'bdgEat', 'Glutton', 'bdgReqEat', 'Consume {n} mass in total', '🍽️', [100000, 1000000, 10000000]],
-        ['life', 'bdgLife', 'Survivor', 'bdgReqLife', 'Stay alive {n} in one life', '⏱️', [600, 1800, 3600]],
+        ['games', 'bdgGames', 'Player', 'bdgReqGames', 'Play {n} games', '🎮', [10, 100, 1000, 10000, 50000, 100000], 3],
+        ['mass', 'bdgMass', 'Heavyweight', 'bdgReqMass', 'Reach {n} mass', '👑', [1000, 10000, 50000, 100000, 200000], 3],
+        ['eat', 'bdgEat', 'Glutton', 'bdgReqEat', 'Consume {n} mass in total', '🍽️', [100000, 1000000, 10000000, 100000000, 1000000000], 3],
+        ['life', 'bdgLife', 'Survivor', 'bdgReqLife', 'Stay alive {n} in one life', '⏱️', [600, 1800, 3600, 7200, 10800], 3],
         ['alive', 'bdgAlive', 'Veteran', 'bdgReqAlive', 'Stay alive {n} in total', '⌛', [3600, 36000, 360000]],
         ['level', 'bdgLevel', 'Experienced', 'bdgReqLevel', 'Reach level {n}', '🎖️', [10, 50, 100]],
         ['top', 'bdgTop', 'Champion', 'bdgReqTop', 'Reach #1 on the leaderboard in one of your last 50 games', '🏆', [1]],
         ['hunt', 'bdgHunt', 'Hunter', 'bdgReqHunt', 'Eat {n} players in one of your last 50 games', '⚔️', [5, 20]]
     ];
+    /* bronze, silver, gold (as before), then platinum, amethyst, ruby */
+    var tiers = ['I', 'II', 'III', 'IV', 'V', 'VI'], cols = ['#cd7f32', '#c0c8d0', '#ffd700', '#4fc3f7', '#b388ff', '#ff6f91'];
     var out = [];
     fams.forEach(function (f) {
+        var v1 = f[7] === undefined ? f[6].length : f[7];
         f[6].forEach(function (n, i) {
             out.push({ id: f[0] + (i + 1), m: f[0], nameKey: f[1], name: f[2], reqKey: f[3], req: f[4], icon: f[5], n: n,
-                tier: f[6].length > 1 ? ['I', 'II', 'III'][i] : '', col: f[6].length > 1 ? ['#cd7f32', '#c0c8d0', '#ffd700'][i] : '#ffd700' });
+                tier: f[6].length > 1 ? tiers[i] || String(i + 1) : '', col: f[6].length > 1 ? cols[i] || cols[cols.length - 1] : '#ffd700', v: i < v1 ? 1 : 2 });
         });
     });
     return out;
@@ -780,9 +795,36 @@ function _lmBdgNum(v) {
     return isFinite(n) && n >= 0 ? n : null;
 }
 function _lmBdgName(d) { return _lmMhT(d.nameKey, d.name) + (d.tier ? ' ' + d.tier : ''); }
+/* a badge number as its need reads: a time as "2 h" / "1 h 20 min" / "45 min", another number grouped
+ * in the chosen language (lmUtil.fmtCount) */
+function _lmBdgVal(d, v) {
+    var u = window.lmUtil;
+    var fmt = function (x) { return u && typeof u.fmtCount === 'function' ? u.fmtCount(x) : Math.round(x).toLocaleString(); };
+    if (d.m !== 'life' && d.m !== 'alive')
+        return fmt(v);
+    var s = Math.max(0, Math.floor(v)), h = Math.floor(s / 3600), mi = Math.floor(s % 3600 / 60);
+    return h ? fmt(h) + ' h' + (mi ? ' ' + mi + ' min' : '') : mi + ' min';
+}
 function _lmBdgTip(d) {
-    var n = d.m === 'life' || d.m === 'alive' ? (d.n >= 3600 ? d.n / 3600 + ' h' : d.n / 60 + ' min') : d.n.toLocaleString();
-    return _lmBdgName(d) + ': ' + _lmMhT(d.reqKey, d.req).replace('{n}', n);
+    return _lmBdgName(d) + ': ' + _lmMhT(d.reqKey, d.req).replace('{n}', _lmBdgVal(d, d.n));
+}
+/* #205: the next badge of each family: its first tier not earned yet whose number is known */
+function _lmBdgNext(m, earned) {
+    var next = {};
+    _lmBadgeDefs.forEach(function (d) {
+        if (!next[d.m] && m[d.m] !== null && m[d.m] !== undefined && earned.indexOf(d.id) === -1)
+            next[d.m] = d;
+    });
+    return next;
+}
+/* "67,996 / 100,000" and a bar of the share reached (below 100 % until it is earned) */
+function _lmBdgProgress(d, cur) {
+    var pct = Math.max(0, Math.min(99, Math.floor(cur / d.n * 100))) || 0;
+    var text = _lmBdgVal(d, cur) + ' / ' + _lmBdgVal(d, d.n);
+    return '<span class="lm-badge-progress" style="display:block;margin-top:3px;">' +
+        '<span role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '" aria-valuetext="' + _lmG1e(text) + '" style="display:block;height:4px;border-radius:2px;background:rgba(255,255,255,0.15);overflow:hidden;">' +
+        '<span style="display:block;height:100%;width:' + pct + '%;background:var(--lm-mc,#01d9cc);"></span></span>' +
+        '<span style="font-size:10px;opacity:0.85;">' + _lmG1e(text) + '</span></span>';
 }
 /* FNV-1a of the account id: the store never holds the id itself */
 /* the account object of the login reply (server JSON) */
@@ -872,12 +914,15 @@ function _lmBadgesUpdate() {
         if (m[d.m] !== null && /* null: checked just before */ (m[d.m]) >= d.n && /* above when missing */ (rec).e.indexOf(d.id) === -1)
             fresh.push(d);
     });
-    /* toast only for numbers already seen in an earlier update of this account */
-    var toast = first ? [] : fresh.filter(function (d) { return (rec).f.indexOf(d.m) !== -1; });
+    /* toast only for numbers already seen in an earlier update of this account, and for a badge that
+     * existed in that update (#205: an upgrade grants the new tiers already reached without toasts) */
+    var seenVer = Number(rec.v) || 1;
+    var toast = first ? [] : fresh.filter(function (d) { return (rec).f.indexOf(d.m) !== -1 && d.v <= seenVer; });
     if (acct) {
         fresh.forEach(function (d) { (rec).e.push(d.id); });
         Object.keys(m).forEach(function (k) { if (m[k] !== null && (rec).f.indexOf(k) === -1)
             (rec).f.push(k); });
+        rec.v = _lmBadgeVer;
         rec.t = Date.now();
         store[acct] = rec;
         _lmBdgSave(store);
@@ -926,18 +971,19 @@ function _lmBadgesOpen() {
         return;
     var shown = _lmBadgesShown(m, earned);
     var old = document.getElementById('lm-badges-modal');
-    var list = '';
+    var list = '', next = _lmBdgNext(m, earned);
     shown.forEach(function (d) {
-        var on = earned.indexOf(d.id) !== -1;
-        list += '<div class="lm-badge' + (on ? ' lm-badge-on' : '') + '" data-badge="' + d.id + '" style="display:flex;align-items:center;gap:8px;padding:4px 6px;border-radius:var(--lm-radius,6px);background:rgba(0,0,0,0.18);' + (on ? '' : 'opacity:0.45;') + '">' +
+        var on = earned.indexOf(d.id) !== -1, isNext = !on && next[d.m] === d;
+        list += '<div class="lm-badge' + (on ? ' lm-badge-on' : '') + (isNext ? ' lm-badge-next' : '') + '" data-badge="' + d.id + '" style="display:flex;align-items:center;gap:8px;padding:4px 6px;border-radius:var(--lm-radius,6px);background:rgba(0,0,0,0.18);' + (on ? '' : isNext ? 'opacity:0.8;' : 'opacity:0.45;') + '">' +
             '<span style="position:relative;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;font-size:16px;border-radius:var(--lm-radius,6px);box-sizing:border-box;' +
             (on ? 'border:2px solid ' + d.col + ';background:rgba(255,255,255,0.08);' : 'border:2px solid rgba(255,255,255,0.15);filter:grayscale(100%);') + '">' + d.icon +
             (d.tier ? '<span style="position:absolute;right:1px;bottom:0;font-size:8px;font-weight:700;color:' + (on ? d.col : '#fff') + ';text-shadow:0 0 2px #000;">' + d.tier + '</span>' : '') + '</span>' +
-            '<span style="min-width:0;font-size:11px;line-height:1.3;"><b>' + _lmG1e(_lmBdgName(d)) + '</b><br><span style="opacity:0.75;">' + _lmG1e(_lmBdgTip(d).slice(_lmBdgName(d).length + 2)) + '</span></span></div>';
+            '<span style="flex:1 1 auto;min-width:0;font-size:11px;line-height:1.3;"><b>' + _lmG1e(_lmBdgName(d)) + '</b><br><span style="opacity:0.75;">' + _lmG1e(_lmBdgTip(d).slice(_lmBdgName(d).length + 2)) + '</span>' +
+            (isNext ? _lmBdgProgress(d, /* known: _lmBdgNext */ (m[d.m])) : '') + '</span></div>';
     });
     var got = shown.filter(function (d) { return earned.indexOf(d.id) !== -1; }).length;
     var html = '<div class="modal-backdrop fade in" data-lm-close="1"></div>' +
-        '<div class="modal-dialog" style="width:440px;"><div class="modal-content">' +
+        '<div class="modal-dialog" style="width:440px;max-width:calc(100vw - 20px);"><div class="modal-content">' +
         '<div class="modal-header"><button type="button" class="close" data-lm-close="1"><span aria-hidden="true">&#10005;</span></button>' +
         '<h4 class="modal-title">🏅 ' + _lmG1e(_lmMhT('badges', 'Badges')) + ' ' + got + '/' + shown.length + '</h4></div>' +
         '<div class="modal-body" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px;max-height:calc(100vh - 140px);overflow-y:auto;">' + list + '</div>' +
