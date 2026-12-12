@@ -1,0 +1,54 @@
+{
+  "date": "01-17",
+  "revision": 2,
+  "apiVersion": 3,
+  "title": "The Art of the Comeback",
+  "introduction": "Five comeback trials, worth 15 trophies, recurring on the 17th of every UTC month. Solo official live FFA, one local unit and no known party. Start a loss episode with at least 1,000 total owned mass. A qualifying loss requires both confirmed independent hostile captures and the observed mass decrease within 10 seconds. Recover in the same continuous life. Unknown external cooperation cannot be ruled out.",
+  "capabilities": [
+    "combat.eats",
+    "consumption.own",
+    "lifecycle",
+    "observe.party",
+    "observe.source",
+    "observe.units",
+    "ownership",
+    "rank.fresh",
+    "source.agario.live",
+    "world.cells",
+    "world.interval",
+    "world.mass"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "Never Give Up",
+      "instructions": "Lose at least 50% of your starting mass in confirmed hostile captures and recover to your starting mass without dying.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "Back From Nothing",
+      "instructions": "After a qualifying 50% loss, regain at least 2,000 mass above the observed qualifying low point in the same continuous life.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "Stronger Than Before",
+      "instructions": "Lose at least 70% of your starting mass to confirmed hostile captures within 10 seconds and reach at least 125% of that starting mass in the same continuous life.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "Return to Power",
+      "instructions": "Start a qualifying loss from a fresh Top 10 rank, observe a fresh leaderboard with at least 10 rows and your row absent, recover your starting mass and reach a fresh Top 5 in the same episode.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "The Immortal Legend",
+      "instructions": "Complete three separate qualifying 50% loss-and-recovery episodes in the same uninterrupted life.",
+      "trophies": 5
+    }
+  ],
+  "publicationStatus": "inactive-candidate-pending-certification"
+}
