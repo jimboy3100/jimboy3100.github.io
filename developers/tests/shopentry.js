@@ -4889,6 +4889,9 @@ async function runRest() {
         const inits = [];
         const sToasts = [];
         const closeBtn = [];
+        /* the shared modal Tab trap (modal-chrome.js LM.ui.trapFocus): each open's trap and whether it is still on */
+        const sTraps = [];
+        const liveTraps = () => sTraps.filter((t) => t.on);
         const closeShop = (el) => {
             if (!el || !el.isConnected)
                 return;
@@ -4931,7 +4934,12 @@ async function runRest() {
                 if (i >= 0)
                     sWin.splice(i, 1);
             },
-            LM: { ui: { shield: (el) => { shielded.push(el); } } },
+            LM: {
+                ui: {
+                    shield: (el) => { shielded.push(el); },
+                    trapFocus: (box, win) => { const t = { box, win, on: true }; sTraps.push(t); return () => { t.on = false; }; }
+                }
+            },
             toastr: { error: (m) => { sToasts.push('e:' + m); } },
             lmT: (k) => k,
             OgVer: '9.9'
@@ -5042,7 +5050,32 @@ async function runRest() {
         f02.replaced = !!firstOpen && !firstOpen.isConnected && !!secondOpen && secondOpen.isConnected && escLs().length === 1;
         closeBtn[closeBtn.length - 1]?.({ preventDefault() { } });
         f02.noLeft = escLs().length === 0 && !!secondOpen && !secondOpen.isConnected;
+        /* SHOP-F03 (Tab containment, review 7651190722): each open sets the one shared modal trap on its window when
+         * it is inserted (also before shopscript.js loaded) and every way the window goes takes it off: the close
+         * button and a newer open before shopscript.js, a failed load, shopscript.js's close */
+        const f03 = { trapOnOpen: false, onePerOpen: false, closeButton: false, replaced: false, failedLoad: false, shopscriptClose: false };
+        const opensBefore = sTraps.length;
+        vm.runInContext(shopJs, sctx, { filename: 'shop.js' });
+        const t1 = curShop;
+        f03.trapOnOpen = liveTraps().length === 1 && liveTraps()[0]?.win === t1 && liveTraps()[0]?.box === t1;
+        f03.onePerOpen = sTraps.length === opensBefore + 1;
+        closeBtn[closeBtn.length - 1]?.({ preventDefault() { } });
+        f03.closeButton = liveTraps().length === 0;
+        vm.runInContext(shopJs, sctx, { filename: 'shop.js' });
+        vm.runInContext(shopJs, sctx, { filename: 'shop.js' });
+        f03.replaced = liveTraps().length === 1 && liveTraps()[0]?.win === curShop;
+        closeBtn[closeBtn.length - 1]?.({ preventDefault() { } });
+        vm.runInContext(shopJs, sctx, { filename: 'shop.js' });
+        pend[pend.length - 1]?.rej(new Error('offline'));
+        await Promise.resolve();
+        await Promise.resolve();
+        f03.failedLoad = liveTraps().length === 0;
         sctx['_lmShopClose'] = keepClose;
+        vm.runInContext(shopJs, sctx, { filename: 'shop.js' });
+        const hadTrap = liveTraps().length === 1;
+        sctx['_lmShopClose']();
+        f03.shopscriptClose = hadTrap && liveTraps().length === 0;
+        check('#209 review 7650841371 SHOP-F03: Tab / Shift+Tab stay in the Shop window (the shared LM.ui.trapFocus, one per open, from its insertion), released on its close, a newer open, a failed load and shopscript.js\'s close', Object.values(f03).every(Boolean), f03);
         check('#209 review 7650841371 SHOP-F02/F03: before shopscript.js loaded, a close or a newer open removes the window\'s Esc listener at once (5 opens and closes, no key) and gives the focus back; the focus is in the window from its insertion', Object.values(f02).every(Boolean), f02);
         /* SHOP-F06: the definitions of the free animated effects (animated-skins.js) are a blocking script of
          * play.html, run before any Shop can open: the category is complete when it is built */

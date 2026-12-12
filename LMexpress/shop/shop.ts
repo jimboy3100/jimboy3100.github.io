@@ -267,10 +267,13 @@ if (!(_lmShopReqTag && _lmShopReqTag.id === 'lm-shop-script' && _lmShopReqTag.ha
 				/* this open's own cleanup, once, on every way the window goes (its close, a newer open, a failed
 				 * load, shopscript.js's close): its Esc listener goes at once (no key needed) and the focus goes back */
 				var released = false;
+				/* this open's Tab trap (set below, once the window's listeners are in) */
+				var untrap: (() => void) | null = null;
 				var release = function () {
 					if (released) return;
 					released = true;
 					window.removeEventListener('keydown', onEsc, true);
+					if (untrap) { untrap(); untrap = null; }
 					if (back && back.isConnected && typeof back.focus === 'function') { try { back.focus(); } catch (e) { console.warn('[LM SHOP] focus:', e); } }
 				};
 				var close = function () {
@@ -298,6 +301,10 @@ if (!(_lmShopReqTag && _lmShopReqTag.id === 'lm-shop-script' && _lmShopReqTag.ha
 				/* review 7650841371 SHOP-F03: the focus goes into the window when it is inserted (not once its script
 				 * loaded), so the keys pressed meanwhile stay in it and never reach the game */
 				var focusTo = shopEl.querySelector('#CloseLMShop') as HTMLElement | null;
+				/* #209 review SHOP-F03: Tab / Shift+Tab stay in the window while it is in front (the shared modal trap,
+				 * modal-chrome.js LM.ui.trapFocus), from its insertion; release() takes it off on every way the window goes */
+				var trapBox = (shopEl.querySelector('.modal-content') as HTMLElement | null) || shopEl;
+				untrap = window.LM && window.LM.ui && typeof window.LM.ui.trapFocus === 'function' ? window.LM.ui.trapFocus(trapBox, shopEl) : null;
 				if (focusTo && typeof focusTo.focus === 'function') { try { focusTo.focus({ preventScroll: true }); } catch (e) { console.warn('[LM SHOP] focus:', e); } }
 				var L = window._lmLoader;
 				var url = 'https://www.legendmod.ml/LMexpress/shop/shopscript.js?v=' + encodeURIComponent(String(window.OgVer || ''));
