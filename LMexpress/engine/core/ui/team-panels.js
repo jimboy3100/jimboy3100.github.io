@@ -304,6 +304,24 @@ function rotateminimapsectors() {
      * any of them was open.
      */
     /*
+     * #213 one team frame: while a Legend Mod teammate shares its
+     * orientation (a quadrant, opcode 43) the map stays in the team's
+     * frame (application.updatevnr); a turn by hand would put our
+     * positions, waves and pings into another frame than theirs. By hand
+     * it still aligns a team without one (Delta players, an older build).
+     */
+    var mates = application && application.teamPlayers;
+    if (mates)
+        for (var mi = 0; mi < mates.length; mi++) {
+            var mate = mates[mi];
+            var mq = mate ? Number(mate.lbgpi) : -1;
+            if (Number.isInteger(mq) && mq >= 0 && mq <= 3) {
+                if (window.toastr)
+                    toastr.info(lmT('game2.rotateTeamFrame'));
+                return;
+            }
+        }
+    /*
      * Read the ACTUAL currently selected map transformation.
      *
      * Do not initialise from bgpi.
@@ -393,6 +411,12 @@ function rotateminimapsectors() {
             1;
         window.legendmod.rotcnt =
             0;
+    }
+    /* #213 our frame, set by hand: teammates who join align to it; it gives way to nobody */
+    if (application && typeof application._lmOriState === 'function') {
+        var ori = application._lmOriState();
+        ori.why = 'manual';
+        ori.joined = false;
     }
     console.log("\x1b[32m%s\x1b[34m%s\x1b[0m", consoleMsgLM, " Map manually rotated. VNR:", window.manualRotation);
     /*

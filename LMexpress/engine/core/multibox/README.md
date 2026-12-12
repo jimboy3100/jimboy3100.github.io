@@ -439,11 +439,22 @@ world transform under it (`spect.js` `getX` / `convertX` read `vnr`). Nothing el
   fingerprint with `vnr` applied. A teammate's `setvnr` turns its frame into ours. It carried the raw
   quadrant before: two players who turned to each other at their first exchange stayed mirrored for good,
   and a teammate of a manually rotated player was aligned to a frame that player did not draw in.
-- Who follows: the biggest living teammate with an orientation. While we are alive (the mass of our last
-  team position, `_lmOwnTeamMass`, also a multibox unit while P1 is dead or spectating) only a bigger one,
-  once a first orientation is set; so two players converge after one exchange and never turn back and
-  forth. A manual rotation (`rotateminimapsectors`) locks ours until the next connection
-  (`_lmConnResetOrientation`) and is sent like any other: smaller teammates follow it.
+- Who follows (#213): one frame per team, set once per game connection. A pending player (`setrot` false: a new
+  connection, `_lmConnResetOrientation`, which also counts `_lmOriGen` up) sends no quadrant (opcode 43 255), so
+  only teammates in the team frame give evidence. When every teammate with a quadrant leads to the same `vnr`,
+  theirs and our `bgpi` each the same on two team ticks in a row, on two ticks in a row, `setvnr` turns us into
+  it once and locks (a no-op when we are in it already). Nobody with a quadrant for six ticks while the relay is
+  open and our `bgpi` is known: our frame is the team's (founder), nothing turns. Once locked nothing turns again
+  in that connection: no bigger teammate (the mass rule is gone: it turned players again whenever a quadrant was
+  read at another moment than ours), no mass, leaderboard or top-player change, death, late relay packet, lost
+  relay, multibox focus or Full Map tile. Two founders at once: the one with the higher relay id gives way once,
+  and never after a teammate joined it. State: `legendmod._lmOri` (`application._lmOriState`: why, commits,
+  flips). Limits: a newcomer that arrives while every teammate in a frame is dead or spectating (they send no
+  quadrant then) sets its own frame; a teammate with a lower relay id that is in another frame turns it once only
+  while nobody joined it yet, else the two frames stay apart until the next connection. An older build that
+  sends its quadrant is taken as a teammate in a frame; it may still turn itself after a bigger teammate.
+  A manual rotation (`rotateminimapsectors`) is refused while a teammate shares a quadrant (a toast); for a team
+  without one (Delta players) it still turns ours, locks it until the next connection and newcomers align to it.
 - Not known: a teammate without opcode 43 (Delta, an older build) gives nothing to follow; its points are
   drawn in our frame as they come (Rotate Map by hand aligns them). Commands are still sent: the point is
   in world units of our frame, which every Legend Mod teammate aligns to within a team tick (1 s); a ping

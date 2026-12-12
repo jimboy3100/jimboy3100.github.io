@@ -287,7 +287,7 @@ interface LmApplication {
     _targetRequestedSkin?: string;
     _lmTargetSkinEl?: LmJQuery; _lmTargetImgEl?: LmJQuery; _lmTargetBg?: string; // updateTarget: cached #target-skin, its img, the background written
     targetLbgpi?: number | undefined;
-    _lmSentBgpi?: number | undefined; _lmOwnTeamMass?: number;
+    _lmSentBgpi?: number | undefined;
     _lmSentExtras?: string | undefined;
 }
 /* application.user: the agar.io account (account/user-info.js keeps it on legendmod.user, server JSON
@@ -447,6 +447,11 @@ interface LmTeamMateExtra {
     _lmTeamWX?: number;
     _lmTeamWY?: number;
     _elRawCoords?: boolean;
+    /* #213 updatevnr: the orientation generation (_lmOri.gen) the next two were counted in, the quadrant
+     * seen last (-1: none) and on how many team ticks in a row */
+    _lmOriG?: number;
+    _lmOriQ?: number;
+    _lmOriN?: number;
     /* an AgarTool player (modules/agartool.js), not a relay teammate */
     _lmAgarTool?: boolean;
     /* the colour is the teammate's own (gui-context-chat.js): only then it colours cells (world-cell-updates.js, spect.js) */
@@ -611,6 +616,8 @@ interface LmApplication {
     _resetRotationVectorTable(): void;
     /* true: the orientation changed */
     _applyAbsoluteVnr(newVnr: number): boolean;
+    /* #213 the absolute vnr turning our raw quadrant own into a teammate's quadrant b; -1: not both quadrants */
+    _lmVnrFor(b: unknown, own: unknown): number;
     /* b: a teammate's map fingerprint 0..3; false: not usable */
     setvnr(b: number): boolean;
     /* raw bgpi 0..3 in the frame of vnr (what opcode 43 carries); -1: not known */
@@ -618,6 +625,10 @@ interface LmApplication {
     _retranslateAllOnFlip(oldFlipX: boolean, oldFlipY: boolean, newMat: [boolean, boolean]): void;
     /* b: an absolute vnr 0..3 (window.manualRotation); false: not one */
     settechvnr(b: number): boolean;
+    /* #213 the team orientation state of this game connection (legendmod._lmOri) */
+    _lmOriState(): LmOriState;
+    /* #213 the one alignment commit: q a teammate's quadrant, why its reason; false: not usable */
+    _lmOriCommit(q: number, why: LmOriState['why']): boolean;
     updatevnr(): void;
     updateTeamPlayers(): void;
     updateParties(t: DataView): void;

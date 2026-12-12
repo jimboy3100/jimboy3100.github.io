@@ -82,6 +82,23 @@ interface LmConnection {
  * opening and binding it through conn._lmConnBind (Senpa's WASM socket: _lmConnAdopt) and ending with
  * conn._lmConnAfterSocket(true). */
 type LmProtocolFamily = 'agario' | 'legacy' | 'raga' | 'garix' | 'sigmally' | 'senpa';
+/* #213 the team orientation state of one game connection (application._lmOriState, updatevnr): gen its
+ * generation; why how the frame was set ('': pending); joined: a teammate shares it (a founder no longer
+ * gives way); ownQ / ownN our raw quadrant and its ticks in a row; cand / candN the vnr the evidence leads
+ * to and its ticks in a row; aloneN ticks with nobody in a frame; commits / flips: alignment commits and
+ * those that changed vnr */
+interface LmOriState {
+    gen: number;
+    why: '' | 'founder' | 'peer' | 'merge' | 'manual';
+    joined: boolean;
+    ownQ: number;
+    ownN: number;
+    cand: number;
+    candN: number;
+    aloneN: number;
+    commits: number;
+    flips: number;
+}
 interface LmProtocolAdapter {
     readonly name: LmProtocolFamily;
     connect?(conn: LmConnection, url: string, seq: ConnectionGeneration): void;
@@ -660,7 +677,11 @@ interface LmConnection {
     playerXTrue?: number | undefined;
     playerYTrue?: number | undefined;
     rotcnt?: number | undefined;
+    /* truthy: the team orientation is set for this connection (#213: founder or aligned, never turned again) */
     setrot?: number | boolean | undefined;
+    /* #213 application._lmOriState; _lmOriGen: counted up by ws-client _lmConnResetOrientation */
+    _lmOri?: LmOriState | undefined;
+    _lmOriGen?: number | undefined;
     /* LMexpress/engine/core/app/app-profile-identity.ts */
     clanTag?: string | undefined;
     /* LMexpress/engine/core/app/app-profiles.ts */

@@ -376,8 +376,11 @@
             /* Canonical immutable VNR lookup table. Do NOT mutate an individual row to represent state:
              * current state lives exclusively in legendmod.vnr. */
             window.legendmod.vector = [[0, 0], [1, 0], [1, 1], [0, 1]];
-            /* No automatic/manual orientation has yet been established for this arena. */
+            /* No automatic/manual orientation has yet been established for this arena. #213: the team
+             * orientation (application.updatevnr) is pending again: this raw connection aligns into the
+             * team frame once; the next generation drops what was counted for the old one (_lmOriState). */
             window.legendmod.setrot = false;
+            window.legendmod._lmOriGen = (Number(window.legendmod._lmOriGen) || 0) + 1;
             window.legendmod.rotcnt = 0;
             window.legendmod.delstate = -1;
             /* CRITICAL: manual rotation applies only to the arena in which the user selected it. Without

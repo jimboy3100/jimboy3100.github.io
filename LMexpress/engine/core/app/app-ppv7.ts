@@ -1414,7 +1414,6 @@
         sendPlayerPosition() {
             /* a practice arena position is not on any server: teammates must not see it */
             if (window.LMPractice && window.LMPractice.on) return;
-            this._lmOwnTeamMass = 0;
             var otherAlive = typeof lmDeathScope === 'function' ? lmDeathScope(0) === 'unit' : !!LM.playerCellsMulti.length;
             if (this.isSocketOpen() && (ogario.play || otherAlive) && this.playerID) {
                 var _isAltActive = !!(this.socket && (this.socket as { _lmAltFullMode?: boolean })._lmAltFullMode === true);
@@ -1431,9 +1430,6 @@
                  * the player whose position that is (a multibox unit you control: its own) */
                 var me = this.lmTeamWorldOut(view);
                 if (me && !(me.mass > 0)) return; // no fresh living position yet
-                /* the mass teammates see for us: updatevnr follows only a bigger teammate */
-                this._lmOwnTeamMass = me ? me.mass : 0;
-
                 if (me && typeof me.mass === 'number') {
                     view.setUint32(13, me.mass, true);
                 } else if (typeof ogario.playerMass !== 'undefined') {
@@ -1444,8 +1440,10 @@
                 this.sendBuffer(view);
                 this._lmTeamUnitsOut(view);
                 if (typeof this._lmSendTeamExtras === 'function') this._lmSendTeamExtras();
-                /* the quadrant in the frame we draw and send positions in (vnr applied), not the raw one */
-                var ownBgpi = this._lmShownBgpi(LM.bgpi, LM.vnr);
+                /* the quadrant in the frame we draw and send positions in (vnr applied), not the raw one;
+                 * #213 only once our frame is set (setrot: founder or aligned, updatevnr): a pending
+                 * player sends none (255), so a newcomer reads only teammates in the team frame */
+                var ownBgpi = LM.setrot ? this._lmShownBgpi(LM.bgpi, LM.vnr) : -1;
                 if (!LM.isLegendWorld) {
                     // 255 encodes an explicit invalid orientation (read16 decodes it as -1).
                     var qOut = Number.isInteger(ownBgpi) && ownBgpi >= 0 && ownBgpi <= 3 ? ownBgpi : 255;
@@ -2286,113 +2284,41 @@
         },
 
         /*
-         * Automatically align our local Agar.io orientation with the
-         * orientation reported by a teammate.
+         * The absolute vnr that turns our RAW quadrant fingerprint `own`
+         * (window.legendmod.bgpi) into a teammate's quadrant `b` (what its
+         * opcode 43 carries: its fingerprint in the frame it draws in).
+         * -1: one of them is not a quadrant.
          *
-         * b = teammate bgpi/lbgpi
+         * Quadrants from calculatebgpi():
          *
-         * window.legendmod.bgpi = our own RAW Agar.io quadrant fingerprint.
+         *     0 = right / top
+         *     1 = left  / top
+         *     2 = left  / bottom
+         *     3 = right / bottom
          *
-         * The necessary transform is simply whether sender and receiver
-         * disagree on the horizontal and/or vertical half of the map.
+         * The transform is whether the two disagree on the horizontal
+         * and/or vertical half of the map.
+         */
+        _lmVnrFor(bIn, ownIn) {
+            var b = Number(bIn), own = Number(ownIn);
+            if (!Number.isInteger(b) || b < 0 || b > 3 || !Number.isInteger(own) || own < 0 || own > 3) return -1;
+            var needFlipX = (b === 1 || b === 2) !== (own === 1 || own === 2);
+            var needFlipY = (b === 2 || b === 3) !== (own === 2 || own === 3);
+            return needFlipX ? (needFlipY ? 2 : 1) : (needFlipY ? 3 : 0);
+        },
+
+        /*
+         * Align our local Agar.io orientation with the orientation reported
+         * by a teammate (b = its lbgpi) and lock it (setrot): the one
+         * alignment commit of updatevnr. The transform is absolute
+         * (_applyAbsoluteVnr): the same evidence again changes nothing.
          */
         setvnr(b) {
-            b =
-                Number(b);
-
-            var own =
-                Number(
-                    window.legendmod.bgpi
-                );
-
-            if (
-                !Number.isFinite(b) ||
-                b < 0 ||
-                b > 3 ||
-                !Number.isFinite(own) ||
-                own < 0 ||
-                own > 3
-            ) {
-                return false;
-            }
-
-            b =
-                b | 0;
-
-            own =
-                own | 0;
-
-            /*
-             * Quadrants from calculatebgpi():
-             *
-             *     0 = right / top
-             *     1 = left  / top
-             *     2 = left  / bottom
-             *     3 = right / bottom
-             */
-            var friendIsLeft =
-                (
-                    b === 1 ||
-                    b === 2
-                );
-
-            var ownIsLeft =
-                (
-                    own === 1 ||
-                    own === 2
-                );
-
-            var friendIsBottom =
-                (
-                    b === 2 ||
-                    b === 3
-                );
-
-            var ownIsBottom =
-                (
-                    own === 2 ||
-                    own === 3
-                );
-
-            var needFlipX =
-                friendIsLeft !==
-                ownIsLeft;
-
-            var needFlipY =
-                friendIsBottom !==
-                ownIsBottom;
-
-            var targetVnr;
-
-            if (
-                !needFlipX &&
-                !needFlipY
-            ) {
-                targetVnr = 0;
-            } else if (
-                needFlipX &&
-                !needFlipY
-            ) {
-                targetVnr = 1;
-            } else if (
-                needFlipX &&
-                needFlipY
-            ) {
-                targetVnr = 2;
-            } else {
-                targetVnr = 3;
-            }
-
-            window.legendmod.setrot =
-                1;
-
-            window.legendmod.rotcnt =
-                0;
-
-            this._applyAbsoluteVnr(
-                targetVnr
-            );
-
+            var targetVnr = this._lmVnrFor(b, window.legendmod.bgpi);
+            if (targetVnr < 0) return false;
+            window.legendmod.setrot = 1;
+            window.legendmod.rotcnt = 0;
+            this._applyAbsoluteVnr(targetVnr);
             return true;
         },
 
@@ -3049,17 +2975,65 @@
         },
 
         /*
-         * Automatically reconcile our world orientation against a teammate.
+         * #213 the team orientation state of this game connection
+         * (window.legendmod._lmOri). _lmConnResetOrientation drops it with
+         * vnr and setrot on every new connection and counts _lmOriGen up:
+         * evidence counted for an older connection (a teammate's _lmOriG) is
+         * not used. why: 'founder' (we set the frame), 'peer' (aligned to a
+         * teammate), 'merge' (a founder that gave way once), 'manual'.
+         * commits: alignment commits (a no-op included); flips: those that
+         * changed vnr.
+         */
+        _lmOriState() {
+            var lm = window.legendmod;
+            var gen = Number(lm._lmOriGen) || 0;
+            var o = lm._lmOri;
+            if (!o || o.gen !== gen) {
+                o = lm._lmOri = { gen: gen, why: '', joined: false, ownQ: -1, ownN: 0, cand: -1, candN: 0, aloneN: 0, commits: 0, flips: 0 };
+            }
+            return o;
+        },
+
+        /* #213 the one alignment of a pending (or a founder's merge): q, a teammate's quadrant, through
+         * setvnr (absolute, locks setrot); a no-op when we are already in its frame */
+        _lmOriCommit(q, why) {
+            var lm = window.legendmod, ori = this._lmOriState(), before = lm.vnr;
+            if (!this.setvnr(q)) return false;
+            ori.why = why;
+            ori.joined = true;
+            ori.cand = -1;
+            ori.candN = 0;
+            ori.commits++;
+            if (lm.vnr !== before) ori.flips++;
+            return true;
+        },
+
+        /*
+         * Team orientation (#213), once a team tick (updateTeamPlayers):
+         * one frame per team, and a newcomer turns into it once.
          *
-         * Expanding Land / Legend World is intentionally excluded because
-         * its coordinates are authoritative and do not use official
-         * Agar.io's mirrored-coordinate behaviour.
+         * - Pending (setrot false: a new game connection,
+         *   _lmConnResetOrientation): we send no quadrant (opcode 43 255,
+         *   sendPlayerPosition), so only teammates with a set frame give
+         *   one. When every teammate with a quadrant leads to the same vnr,
+         *   and theirs and ours (bgpi) were each the same on two ticks in a
+         *   row, on two ticks in a row, setvnr turns us into it and locks.
+         *   Teammates that disagree: we wait. Nobody with a quadrant for six
+         *   ticks with the relay open and our own fingerprint known: our
+         *   frame is the team's (founder), locked as it is, nothing turns.
+         * - Locked: nothing turns again in this connection: not a bigger
+         *   teammate, a mass or leaderboard change, a death, a late relay
+         *   packet, a multibox focus or a Full Map tile. Only a founder no
+         *   teammate has joined yet gives way once, to a teammate with a
+         *   lower relay id that was founder at the same time (two players
+         *   who joined at once); a founder a teammate joined never does.
          *
-         * IMPORTANT:
-         * FFA and Experimental MUST NOT return here.  The screenshot bug
-         * occurs specifically because the previous code disabled this logic
-         * in FFA, leaving teammate positions and our local world in different
-         * coordinate orientations.
+         * The mass rule before (follow the biggest living teammate, a bigger
+         * one again) turned players again and again during a game whenever
+         * a teammate's quadrant was read at another moment than ours.
+         *
+         * Expanding Land / Legend World is excluded: its coordinates are
+         * authoritative and not mirrored. FFA and Experimental take part.
          */
         updatevnr() {
             if (
@@ -3086,140 +3060,101 @@
                 return;
             }
 
-            /*
-             * Need a trustworthy local orientation.
-             *
-             * calculatebgpi() deliberately returns 4 while crossing the
-             * centre / during its stabilisation window.  Never rotate from
-             * that ambiguous state.
-             */
-            if (
-                window.legendmod.bgpi < 0 ||
-                window.legendmod.bgpi > 3
-            ) {
-                return;
+            var lm = window.legendmod;
+            var ori = this._lmOriState();
+            /* calculatebgpi() returns 4 while the top player crosses a centre line and during its
+             * settling window: no evidence then */
+            var own = Number(lm.bgpi);
+            var ownOk = Number.isInteger(own) && own >= 0 && own <= 3;
+            if (!ownOk) {
+                ori.ownQ = -1;
+                ori.ownN = 0;
+            } else if (ori.ownQ === own) {
+                ori.ownN++;
+            } else {
+                ori.ownQ = own;
+                ori.ownN = 1;
             }
-
-            var bestMass = 0;
-            var bestLbgpi = -1;
-
-            /*
-             * Use the largest alive teammate carrying a valid orientation.
-             * This preserves the intent of the original implementation while
-             * ignoring stale/invalid -1, -2 and 4 states.
-             */
-            for (
-                var i = 0;
-                i <
-                this.teamPlayers.length;
-                i++
-            ) {
-                var teammate =
-                    this.teamPlayers[i];
-
-                if (
-                    !teammate ||
-                    !teammate.alive
-                ) {
-                    continue;
+            var locked = !!lm.setrot || !!window.manualRotationLocked;
+            var myId = Number(this.playerID) || 0;
+            var anyValid = false, agree = false, conflict = false, cand = -1, candQ = -1;
+            for (var i = 0; i < this.teamPlayers.length; i++) {
+                var p = this.teamPlayers[i];
+                if (!p) continue;
+                var q = Number(p.lbgpi);
+                var ok = Number.isInteger(q) && q >= 0 && q <= 3;
+                var seenQ = ok ? q : -1;
+                if (p._lmOriG !== ori.gen || p._lmOriQ !== seenQ) {
+                    p._lmOriG = ori.gen;
+                    p._lmOriQ = seenQ;
+                    p._lmOriN = ok ? 1 : 0;
+                } else if (ok) {
+                    p._lmOriN = (p._lmOriN || 0) + 1;
                 }
-
-                var teammateBgpi =
-                    Number(
-                        teammate.lbgpi
-                    );
-
-                if (
-                    !Number.isFinite(
-                        teammateBgpi
-                    ) ||
-                    teammateBgpi < 0 ||
-                    teammateBgpi > 3
-                ) {
-                    continue;
+                if (!ok) continue;
+                anyValid = true;
+                if ((p._lmOriN || 0) < 2 || ori.ownN < 2) continue;
+                var t = this._lmVnrFor(q, own);
+                if (t < 0) continue;
+                if (locked) {
+                    if (t === lm.vnr) {
+                        agree = true;
+                        continue;
+                    }
+                    if (!(myId > 0 && Number(p.id) > 0 && Number(p.id) < myId)) continue;
                 }
-
-                var teammateMass =
-                    Number(
-                        teammate.mass
-                    ) || 0;
-
-                if (
-                    teammateMass >
-                    bestMass
-                ) {
-                    bestMass =
-                        teammateMass;
-
-                    bestLbgpi =
-                        teammateBgpi | 0;
+                if (cand < 0) {
+                    cand = t;
+                    candQ = q;
+                } else if (cand !== t) {
+                    conflict = true;
                 }
             }
 
-            if (
-                bestMass <= 0 ||
-                bestLbgpi < 0 ||
-                bestLbgpi > 3
-            ) {
+            if (locked) {
+                if (ori.why !== 'founder' || ori.joined) return;
+                if (agree) ori.joined = true;
+                if (agree || conflict || cand < 0) {
+                    ori.cand = -1;
+                    ori.candN = 0;
+                    return;
+                }
+                if (ori.cand === cand) ori.candN++;
+                else {
+                    ori.cand = cand;
+                    ori.candN = 1;
+                }
+                if (ori.candN >= 2) this._lmOriCommit(candQ, 'merge');
                 return;
             }
 
-            /*
-             * Do not fight a user-selected manual orientation.
-             */
-            if (
-                window.manualRotationLocked
-            ) {
+            if (!ownOk) return;
+            if (anyValid) ori.aloneN = 0;
+            if (conflict || cand < 0) {
+                ori.cand = -1;
+                ori.candN = 0;
+            }
+            if (conflict) return;
+            if (cand >= 0) {
+                if (ori.cand === cand) ori.candN++;
+                else {
+                    ori.cand = cand;
+                    ori.candN = 1;
+                }
+                if (ori.candN >= 2) this._lmOriCommit(candQ, 'peer');
                 return;
             }
-
-            /*
-             * Preserve the old "strongest reference player" rule:
-             * while alive, only let a larger teammate become the automatic
-             * orientation authority.  While spectating, any valid teammate
-             * can establish it. Alive is what teammates see of us: the mass
-             * of our last position (sendPlayerPosition, also a multibox unit
-             * while P1 is dead or spectating). With P1's life alone, two
-             * players who both played only multibox units followed each
-             * other's sent frame every second.
-             */
-            var ownMass =
-                Number(this._lmOwnTeamMass) || 0;
-
-            if (
-                !(ownMass > 0) &&
-                window.legendmod.play
-            ) {
-                ownMass =
-                    Number(
-                        window.legendmod.playerMass
-                    ) || 0;
-            }
-
-            if (
-                ownMass > 0 &&
-                bestMass <=
-                    ownMass &&
-                window.legendmod.setrot
-            ) {
+            if (anyValid) return;
+            if (!(typeof this.isSocketOpen === 'function' && this.isSocketOpen())) {
+                ori.aloneN = 0;
                 return;
             }
-
-            /*
-             * Multibox units and Full Map tiles do not stop it: their
-             * coordinates are raw per connection and the orientation is a
-             * display flip of the main frame on top (_retranslateAllOnFlip,
-             * spect.js getX / convertX), as for Rotate Map.
-             */
-
-            /*
-             * setvnr() now computes the ABSOLUTE transform. Calling it again
-             * with the same relationship is harmless; no cumulative toggling
-             * and no vector[] corruption can occur.
-             */
-            this.setvnr(
-                bestLbgpi
-            );
+            if (++ori.aloneN < 6) return;
+            lm.setrot = 1;
+            lm.rotcnt = 0;
+            ori.why = 'founder';
+            ori.joined = false;
+            ori.commits++;
         },
         updateTeamPlayers() {
             /*

@@ -4798,13 +4798,13 @@ pending.push((async () => {
         lifeKept && relayReset && connectingKept && openOk && gameReset, JSON.stringify({ lifeKept, relayReset, connectingKept, openOk, gameReset, log }));
 })();
 
-/* Team relay orientation (app-ppv7.js updatevnr, setvnr and _applyAbsoluteVnr, the real code): a living
- * teammate's orientation (lbgpi) turns the live arena, never Practice (it starts at vnr 0 and keeps the
- * bgpi of the arena before it) or a replay (it carries its own vnr). */
+/* Team relay orientation (app-ppv7.js updatevnr, setvnr and _applyAbsoluteVnr, the real code): a teammate's
+ * orientation (lbgpi) turns the live arena once it was the same on two team ticks in a row, never Practice
+ * (it starts at vnr 0 and keeps the bgpi of the arena before it) or a replay (it carries its own vnr). */
 (() => {
     const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     const ppv7 = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
-    const body = ['updatevnr', 'setvnr', '_applyAbsoluteVnr', '_getRotationMatrix', '_resetRotationVectorTable']
+    const body = ['updatevnr', 'setvnr', '_lmVnrFor', '_lmOriState', '_lmOriCommit', '_applyAbsoluteVnr', '_getRotationMatrix', '_resetRotationVectorTable']
         .map((n) => ppv7.symbol('application/' + n)).join(',\n');
     interface VnrApp { teamPlayers: unknown[]; updatevnr(): void }
     const run = (session: string): number => {
@@ -4812,10 +4812,11 @@ pending.push((async () => {
         const win = { legendmod: lm, manualRotationLocked: false };
         const app = Object.assign((new Function('window', 'lmSessionType', 'return ({' + body + '});') as
             (w: unknown, s: () => string) => object)(win, () => session), {
-            teamPlayers: [{ alive: true, lbgpi: 1, mass: 5000 }],
+            playerID: 7, isSocketOpen: () => true,
+            teamPlayers: [{ id: 3, alive: true, lbgpi: 1, mass: 5000 }],
             _retranslateAllOnFlip() { }
         }) as unknown as VnrApp;
-        app.updatevnr();
+        for (let i = 0; i < 4; i++) app.updatevnr();
         return lm.vnr;
     };
     const live = run('live'), practice = run('practice'), replay = run('replay');
@@ -4823,69 +4824,93 @@ pending.push((async () => {
         live === 1 && practice === 0 && replay === 0, JSON.stringify({ live, practice, replay }));
 })();
 
-/* Rotate Map between Legend Mod players (app-ppv7.js sendPlayerPosition's opcode 43, updatevnr, setvnr, _lmShownBgpi,
- * sendTeamPing and readWavePing, the real code). Two players whose agar.io views are mirrored on x (the top player
- * in A's raw quadrant 0 is in B's raw quadrant 1) must end in one frame, and a ping one places must land on the same
- * map spot for the other: after both turned to each other at their first exchange, after a manual rotation of the
- * bigger one, while one spectates, and while both play only multibox units (no turning back and forth). Opcode 43
- * carried the raw quadrant before: a rotated sender aligned teammates to a frame it did not send in (rawWouldMismatch). */
+/* #213 one team orientation (app-ppv7.js sendPlayerPosition's opcode 43, updatevnr, setvnr, _lmVnrFor, _lmOriState,
+ * _lmOriCommit, _lmShownBgpi, sendTeamPing and readWavePing, the real code). Every client sees the same top player
+ * (true quadrant tq) through its own raw mirror m (raw bgpi = tq mirrored by m). A pending client sends no quadrant;
+ * the first one sets the team frame without turning; every later one turns into it once and never again: not for
+ * a bigger teammate, mass or leaderboard changes, a moving top player, a late or conflicting quadrant, a death,
+ * the founder leaving, a lost relay. Two founders at once: the higher relay id gives way once. A new game
+ * connection (the next _lmOriGen) aligns again from fresh evidence. A ping one places lands on the same map spot
+ * for the other. */
 (() => {
     const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     const ppv7 = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
-    const body = ['sendPlayerPosition', 'updatevnr', 'setvnr', '_lmShownBgpi', '_applyAbsoluteVnr', '_getRotationMatrix', '_resetRotationVectorTable',
+    const body = ['sendPlayerPosition', 'updatevnr', 'setvnr', '_lmVnrFor', '_lmOriState', '_lmOriCommit', '_lmShownBgpi', '_applyAbsoluteVnr', '_getRotationMatrix', '_resetRotationVectorTable',
         'sendTeamPing', 'readWavePing', 'lmWaveStats', 'lmWaveSeen', 'lmWaveSenderIndex', 'checkPlayerID', 'lmTeamScale', 'lmWaveOffsetX', 'lmWaveOffsetY',
         'lmPingLabel', 'lmPingColor', 'addLmPing'].map((n) => ppv7.symbol('application/' + n)).join(',\n');
     type Pt = [number, number];
+    interface Ori { gen: number; why: string; joined: boolean; commits: number; flips: number }
     interface RotLm {
         ws: string; bgpi: number; vnr: number; play: boolean; playerMass: number; setrot: boolean | number; rotcnt: number; vector: unknown[];
         mapOffsetX: number; mapOffsetY: number; mapOffsetFixed: boolean; isLegendWorld: boolean; playerCellsMulti: unknown[];
-        Waves: { x: number; y: number }[]; _lmPings: { x: number; y: number; type: number }[];
+        Waves: { x: number; y: number }[]; _lmPings: { x: number; y: number; type: number }[]; _lmOri?: Ori; _lmOriGen?: number;
         sendWaves(x: number, y: number): void;
     }
+    interface Mate { id: number; alive: boolean; mass: number; lbgpi: number; color: string }
     interface RotApp {
-        playerID: number; teamPlayers: { id: number; alive: boolean; mass: number; lbgpi: number; color: string }[];
+        playerID: number; teamPlayers: Mate[]; isSocketOpen(): boolean;
         sendPlayerPosition(): void; updatevnr(): void; _applyAbsoluteVnr(n: number): boolean; _lmShownBgpi(raw: unknown, vnr: unknown): number;
         sendTeamPing(type: number, x?: number, y?: number): void; readWavePing(v: DataView, route?: string): void;
     }
     /* x and y mirrored by a vnr (centred coordinates: a mirror is a sign change; self-inverse) */
-    const flip = (p: Pt, vnr: number): Pt => { const m = [[0, 0], [1, 0], [1, 1], [0, 1]][vnr]!; return [m[0] ? -p[0] : p[0], m[1] ? -p[1] : p[1]]; };
-    const mk = (id: number, rawQ: number, mass: number, rawSender: boolean) => {
+    const MAT = [[0, 0], [1, 0], [1, 1], [0, 1]];
+    const flip = (p: Pt, vnr: number): Pt => { const m = MAT[vnr]!; return [m[0] ? -p[0] : p[0], m[1] ? -p[1] : p[1]]; };
+    /* a quadrant (0 right/top, 1 left/top, 2 left/bottom, 3 right/bottom) mirrored by a vnr */
+    const qFlip = (q: number, vnr: number): number => {
+        const m = MAT[vnr]!, left = (q === 1 || q === 2) !== !!m[0], bottom = (q === 2 || q === 3) !== !!m[1];
+        return left ? (bottom ? 2 : 1) : (bottom ? 3 : 0);
+    };
+    const mk = (id: number, mirror: number, mass: number) => {
         const lm: RotLm = {
-            ws: 'wss://live-arena-1.agar.io:443', bgpi: rawQ, vnr: 0, play: true, playerMass: mass, setrot: false, rotcnt: 0, vector: [],
+            ws: 'wss://live-arena-1.agar.io:443', bgpi: 4, vnr: 0, play: true, playerMass: mass, setrot: false, rotcnt: 0, vector: [],
             mapOffsetX: 0, mapOffsetY: 0, mapOffsetFixed: true, isLegendWorld: false, playerCellsMulti: [],
             Waves: [], _lmPings: [], sendWaves(x: number, y: number) { this.Waves.push({ x, y }); }
         };
         const win: Record<string, unknown> = { legendmod: lm, manualRotationLocked: false };
         const out: DataView[] = [];
         const pinged: [number, number, number][] = [];
+        const st = { relay: true, vnrChanges: 0, q: 255 };
         const app = Object.assign((new Function('window', 'LM', 'ogario', 'lmSessionType', 'lmT', 'defaultSettings', 'defaultmapsettings', 'ogarcopythelb',
             'return ({' + body + '});') as (...a: unknown[]) => object)(win, lm, lm, () => 'live', (k: string) => k, { splitRangeColor: '#00e6ff' }, {}, { color: '#ff0000' }), {
-            playerID: id, socket: {}, teamPlayers: [] as RotApp['teamPlayers'],
-            isSocketOpen: () => true, createView: (n: number) => new DataView(new ArrayBuffer(n)),
+            playerID: id, socket: {}, teamPlayers: [] as Mate[],
+            isSocketOpen: () => st.relay, createView: (n: number) => new DataView(new ArrayBuffer(n)),
             sendBuffer: (v: DataView) => { out.push(v); return true; },
             lmTeamWorldOut: () => ({ x: 0, y: 0, mass: lm.play ? lm.playerMass : (lm.playerCellsMulti.length ? mass : 0) }),
-            _lmTeamUnitsOut() { }, _lmSendTeamExtras() { }, _retranslateAllOnFlip() { },
+            _lmTeamUnitsOut() { }, _lmSendTeamExtras() { }, _retranslateAllOnFlip() { st.vnrChanges++; },
             sendWavePing(wx: number, wy: number, type: number) { pinged.push([wx, wy, type]); return true; }
         }) as unknown as RotApp;
-        if (rawSender) app._lmShownBgpi = (raw: unknown) => Number(raw);
-        return { lm, win, app, out, pinged, mass };
+        return { lm, win, app, out, pinged, mass, mirror, st };
     };
     type Client = ReturnType<typeof mk>;
-    /* one team tick each (updateTeamPlayers: the position with opcode 43, then updatevnr) after the relay crossed them */
-    const tick = (a: Client, b: Client) => {
-        for (const [src, dst] of [[a, b], [b, a]] as [Client, Client][]) {
+    /* the relay between all of them (a lost relay: nothing in or out), then one team tick each
+     * (updateTeamPlayers: the position with opcode 43, then updatevnr); tq: the top player's true quadrant */
+    const tick = (cs: Client[], tq: number, opts?: { bgpi?: Record<number, number>; hold43?: number }) => {
+        for (const c of cs) c.lm.bgpi = opts && opts.bgpi && opts.bgpi[c.app.playerID] !== undefined ? opts.bgpi[c.app.playerID]! : qFlip(tq, c.mirror);
+        for (const src of cs) {
             src.out.length = 0;
+            if (!src.st.relay) continue;
             src.app.sendPlayerPosition();
-            const tm = dst.app.teamPlayers[0] || (dst.app.teamPlayers[0] = { id: src.app.playerID, alive: false, mass: 0, lbgpi: -1, color: '#123456' });
             const pos = src.out.find((v) => v.getUint8(0) === 30), q43 = src.out.find((v) => v.getUint8(0) === 43);
-            tm.alive = !!pos; tm.mass = pos ? pos.getUint32(13, true) : 0;
-            if (!pos) tm.lbgpi = -1;
-            if (q43) { const q = q43.getUint8(1); tm.lbgpi = q <= 3 ? q : -1; }
+            /* the relay keeps the last quadrant (a late joiner gets it) and clears it with the life */
+            if (!pos) src.st.q = 255;
+            if (q43 && !(opts && opts.hold43 === src.app.playerID)) src.st.q = q43.getUint8(1);
+            for (const dst of cs) {
+                if (dst === src || !dst.st.relay) continue;
+                let tm = dst.app.teamPlayers.find((p) => p.id === src.app.playerID);
+                if (!tm) dst.app.teamPlayers.push(tm = { id: src.app.playerID, alive: false, mass: 0, lbgpi: src.st.q <= 3 ? src.st.q : -1, color: '#123456' });
+                tm.alive = !!pos; tm.mass = pos ? pos.getUint32(13, true) : 0;
+                if (!pos) tm.lbgpi = -1;
+                if (q43 && !(opts && opts.hold43 === src.app.playerID)) { const q = q43.getUint8(1); tm.lbgpi = q <= 3 ? q : -1; }
+            }
         }
-        a.app.updatevnr(); b.app.updatevnr();
+        for (const c of cs) c.app.updatevnr();
     };
-    /* A's ping at its drawn point p arrives at B: the real spot is A's raw (p unflipped), B's raw is that mirrored on x */
-    const pingLands = (a: Client, b: Client, p: Pt, aToB: (q: Pt) => Pt): boolean => {
+    /* the team frame of a client: the true quadrant drawn in its frame (raw mirror, then vnr) */
+    const frame = (c: Client) => (MAT[c.mirror]![0]! ^ MAT[c.lm.vnr]![0]!) * 2 + (MAT[c.mirror]![1]! ^ MAT[c.lm.vnr]![1]!);
+    const sameFrame = (cs: Client[]) => cs.every((c) => frame(c) === frame(cs[0]!));
+    const ori = (c: Client) => c.lm._lmOri || { gen: -1, why: '', joined: false, commits: 0, flips: 0 };
+    /* A's ping at its drawn point p arrives at B: the real spot is A's raw unflipped, B's raw that mirrored */
+    const pingLands = (a: Client, b: Client, p: Pt): boolean => {
         a.pinged.length = 0; b.lm._lmPings.length = 0;
         (a.app as unknown as { _lmLastPing: number })._lmLastPing = 0;
         a.app.sendTeamPing(9, p[0], p[1]);
@@ -4896,44 +4921,96 @@ pending.push((async () => {
         v.setInt32(6, Math.round(s[0]), true); v.setInt32(10, Math.round(s[1]), true);
         b.app.readWavePing(v, 'agile');
         const got = b.lm._lmPings[0];
-        const want = flip(aToB(flip(p, a.lm.vnr)), b.lm.vnr);
+        const want = flip(flip(flip(flip(p, a.lm.vnr), a.mirror), b.mirror), b.lm.vnr);
         return !!got && got.type === 9 && got.x === want[0] && got.y === want[1];
     };
-    const mirrorX = (q: Pt): Pt => [-q[0], q[1]];
-    const shownSame = (a: Client, b: Client) => a.app._lmShownBgpi(a.lm.bgpi, a.lm.vnr) === b.app._lmShownBgpi(b.lm.bgpi, b.lm.vnr);
-    const run = (rawSender: boolean) => {
-        /* 1. both turn to each other at the first exchange (setrot false on a new connection), then converge */
-        const A = mk(11, 0, 5000, rawSender), B = mk(22, 1, 3000, rawSender);
-        for (let i = 0; i < 4; i++) tick(A, B);
-        const auto = shownSame(A, B) && pingLands(A, B, [2500, 1500], mirrorX) && pingLands(B, A, [-1200, -300], mirrorX);
-        /* 2. the bigger one rotates by hand (rotateminimapsectors: lock, new vnr): the smaller follows it */
-        A.win.manualRotationLocked = true;
-        A.app._applyAbsoluteVnr((A.lm.vnr + 3) % 4);
-        for (let i = 0; i < 3; i++) tick(A, B);
-        const manual = shownSame(A, B) && pingLands(A, B, [700, -2100], mirrorX);
-        /* 3. B spectates (no position, no opcode 43): it follows A, and its own ping lands right for A */
-        B.lm.play = false;
-        A.win.manualRotationLocked = false;
-        A.app._applyAbsoluteVnr((A.lm.vnr + 2) % 4);
-        for (let i = 0; i < 3; i++) tick(A, B);
-        const spectating = shownSame(A, B) && pingLands(A, B, [-3000, 400], mirrorX) && pingLands(B, A, [3100, 2900], mirrorX);
-        /* 4. both play only multibox units (P1 not playing, a unit alive): one frame, and it stays */
-        const C = mk(33, 0, 4000, rawSender), D = mk(44, 1, 2000, rawSender);
-        C.lm.play = D.lm.play = false; C.lm.playerCellsMulti = [1]; D.lm.playerCellsMulti = [1];
-        const seen: string[] = [];
-        for (let i = 0; i < 6; i++) { tick(C, D); seen.push(C.lm.vnr + '/' + D.lm.vnr); }
-        const unitsOnly = shownSame(C, D) && seen[3] === seen[5] && seen[4] === seen[5] && pingLands(D, C, [900, 900], mirrorX);
-        /* 5. a teammate without opcode 43 (a Delta player): no orientation to follow, nothing turns */
-        const E = mk(55, 2, 1000, rawSender);
-        E.app.teamPlayers = [{ id: 66, alive: true, mass: 9000, lbgpi: -1, color: '#123456' }];
-        E.app.updatevnr();
-        const delta = E.lm.vnr === 0;
-        return { auto, manual, spectating, unitsOnly, delta, seen: seen.join(' ') };
-    };
-    const now = run(false), old = run(true);
-    const rawWouldMismatch = !old.auto && !old.manual;
-    check('Rotate Map between Legend Mod players: opcode 43 carries the drawn quadrant; mirrored teammates end in one frame (first exchange, manual rotation, spectating, multibox units only) and a tactical ping lands on the same map spot both ways; a teammate without opcode 43 turns nothing',
-        now.auto && now.manual && now.spectating && now.unitsOnly && now.delta && rawWouldMismatch, JSON.stringify({ now, old }));
+    const r: Record<string, unknown> = {};
+    /* 1. the first player sets the frame without turning; it sends no quadrant before (pending: 255 never sent) */
+    const A = mk(11, 0, 3000);
+    let pendingSent = false;
+    for (let i = 0; i < 8; i++) { tick([A], 0); if (!A.lm.setrot && A.out.some((v) => v.getUint8(0) === 43)) pendingSent = true; }
+    r.founder = ori(A).why === 'founder' && A.lm.vnr === 0 && A.st.vnrChanges === 0 && !pendingSent;
+    /* 2. newcomers with all four raw mirrors join one at a time: each turns at most once into A's frame; the
+     * one with A's mirror turns not at all; corrected ones are references for the next */
+    const newcomers = [mk(22, 1, 9000), mk(33, 2, 500), mk(44, 3, 12000), mk(55, 0, 100)];
+    const team = [A];
+    let joinsOk = true;
+    for (const n of newcomers) {
+        team.push(n);
+        for (let i = 0; i < 6; i++) tick(team, 0);
+        joinsOk = joinsOk && n.lm.setrot === 1 && ori(n).why === 'peer' && ori(n).commits === 1 && n.st.vnrChanges === (n.mirror === A.mirror ? 0 : 1);
+    }
+    r.joins = joinsOk && sameFrame(team) && A.st.vnrChanges === 0 && ori(A).joined;
+    /* 3. after the lock nothing turns again: masses change (a bigger teammate), the top player moves through every
+     * quadrant with its ambiguous crossing (bgpi 4) seen at different moments, a late quadrant (one teammate's
+     * opcode 43 held back) and a contradicting fingerprint */
+    const before = team.map((c) => c.st.vnrChanges).join();
+    const tqs = [0, 1, 1, 2, 3, 3, 0];
+    for (let i = 0; i < tqs.length; i++) {
+        team.forEach((c, k) => { c.lm.playerMass = 1000 + ((i * 7919 + k * 104729) % 20000); });
+        tick(team, tqs[i]!, i % 2 ? { bgpi: { 22: 4, 44: 4 } } : { hold43: 33 });
+        tick(team, tqs[i]!, { bgpi: { 55: qFlip(tqs[i]!, 1) } });
+    }
+    r.stable = team.map((c) => c.st.vnrChanges).join() === before && sameFrame(team) && team.every((c) => ori(c).commits === 1);
+    /* 4. pings land on the same map spot between teammates of every raw mirror */
+    r.pings = pingLands(A, newcomers[0]!, [2500, 1500]) && pingLands(newcomers[1]!, newcomers[2]!, [-1200, -300]) && pingLands(newcomers[3]!, A, [700, -2100]);
+    /* 5. the founder dies and leaves, a teammate spectates: the survivors keep the frame, and a newcomer turns into
+     * a corrected survivor's frame */
+    A.lm.play = false;
+    tick(team, 2);
+    const survivors = team.filter((c) => c !== A);
+    for (const c of survivors) c.app.teamPlayers = c.app.teamPlayers.filter((p) => p.id !== 11);
+    newcomers[1]!.lm.play = false;
+    const F = mk(66, 3, 800);
+    survivors.push(F);
+    for (let i = 0; i < 6; i++) tick(survivors, 2);
+    r.founderGone = survivors.filter((c) => c !== F).every((c) => ori(c).commits === 1) && ori(F).why === 'peer' && F.st.vnrChanges === 1 &&
+        frame(F) === frame(A) && sameFrame(survivors);
+    newcomers[1]!.lm.play = true;
+    /* 6. the relay is lost and comes back: locked players keep their frame; a pending player without the relay sets
+     * no frame of its own (it waits) and joins the team frame once the relay is back */
+    const G = mk(77, 1, 900);
+    const all = survivors.concat([G]);
+    const lockedBefore = survivors.map((c) => c.st.vnrChanges).join();
+    for (const c of all) { c.st.relay = false; c.app.teamPlayers.length = 0; }
+    for (let i = 0; i < 10; i++) tick(all, 3);
+    const waited = !G.lm.setrot && G.st.vnrChanges === 0;
+    /* the relay's onopen sends our state again (_lmSentBgpi -1) */
+    for (const c of all) { c.st.relay = true; (c.app as unknown as { _lmSentBgpi: number })._lmSentBgpi = -1; }
+    for (let i = 0; i < 6; i++) tick(all, 3);
+    r.relay = waited && survivors.map((c) => c.st.vnrChanges).join() === lockedBefore && ori(G).why === 'peer' && frame(G) === frame(A) && G.st.vnrChanges === 1;
+    /* 7. two players found at once (nobody in a frame, raw mirrors differ): the higher relay id gives way once, the
+     * lower never turns; then nothing turns again */
+    const P = mk(5, 0, 100), Q = mk(9, 3, 99999);
+    for (let i = 0; i < 7; i++) tick([P, Q], 1);
+    const bothFounders = ori(P).why === 'founder' && ori(Q).why === 'founder';
+    for (let i = 0; i < 12; i++) tick([P, Q], i < 6 ? 1 : 0);
+    r.founders = bothFounders && P.st.vnrChanges === 0 && Q.st.vnrChanges === 1 && ori(Q).why === 'merge' && ori(P).joined && frame(P) === frame(Q);
+    /* 7b. a newcomer arrives while the only teammate in a frame shows no quadrant for a moment (its top player
+     * crosses a centre line: bgpi 4, opcode 43 255) but ours is known: it does not set a frame of its own, it
+     * waits and turns into the teammate's once */
+    const K = mk(3, 0, 100), L = mk(4, 1, 100);
+    for (let i = 0; i < 8; i++) tick([K], 0);
+    for (let i = 0; i < 4; i++) tick([K, L], 0, { bgpi: { 3: 4 } });
+    const noRival = !L.lm.setrot;
+    for (let i = 0; i < 4; i++) tick([K, L], 0);
+    r.waitForFrame = noRival && ori(L).why === 'peer' && L.st.vnrChanges === 1 && K.st.vnrChanges === 0 && frame(K) === frame(L);
+    /* 8. a stale generation: a new game connection (_lmConnResetOrientation: vnr 0, setrot false, _lmOriGen + 1) with
+     * another raw mirror drops what was counted before: no commit on the first tick, then one alignment into the team frame */
+    const H = survivors[1]!;
+    const hTeam = survivors;
+    H.lm.vnr = 0; H.lm.setrot = false; H.lm._lmOriGen = (H.lm._lmOriGen || 0) + 1; H.mirror = 2;
+    tick(hTeam, 3);
+    const noStaleCommit = !H.lm.setrot && ori(H).commits === 0 && ori(H).gen === H.lm._lmOriGen;
+    for (let i = 0; i < 4; i++) tick(hTeam, 3);
+    r.reconnect = noStaleCommit && !!H.lm.setrot && ori(H).commits === 1 && frame(H) === frame(A) && sameFrame(hTeam);
+    /* 9. a teammate without opcode 43 (a Delta player, lbgpi -1) gives no orientation: we set our own, nothing turns */
+    const E = mk(88, 2, 1000);
+    E.app.teamPlayers = [{ id: 99, alive: true, mass: 9000, lbgpi: -1, color: '#123456' }];
+    for (let i = 0; i < 8; i++) { E.lm.bgpi = 1; E.app.updatevnr(); }
+    r.delta = E.lm.vnr === 0 && E.st.vnrChanges === 0 && ori(E).why === 'founder';
+    check('#213 one team orientation: the first player sets it without turning; newcomers of all four raw mirrors turn once (none when already in it); no turn after the lock (masses, moving top player, late/contradicting quadrants); founder gone; lost relay; two founders at once; new connection; Delta teammate; pings land',
+        Object.keys(r).every((k) => r[k] === true), JSON.stringify(r));
 })();
 
 /* Team relay waves (app-ppv7.js readWavePing, the real code): a teammate's wave (opcode 45, a typed ping too)
