@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "cadence": "monthly",
   "days": [
-    { "date": "01-01", "revision": 1 },
-    { "date": "01-02", "revision": 1 },
+    { "date": "01-01", "revision": 2 },
+    { "date": "01-02", "revision": 2 },
     { "date": "01-03", "revision": 2 },
     { "date": "01-04", "revision": 2 },
     { "date": "01-05", "revision": 2 },
