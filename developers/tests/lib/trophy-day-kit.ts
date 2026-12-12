@@ -188,12 +188,14 @@ export interface LedgerResult { readonly awards: readonly TrophyAward[]; readonl
 /* runs: one list of fixtures per attachment (the second and later are reloads of the page with the
  * same store). Each fixture becomes a transaction (source 'competition' when it carries competition);
  * a new life starts with a life.start lifecycle message. */
-export async function ledger(k: Kit, mode: string, runs: readonly (readonly Fixture[])[], day = 1): Promise<LedgerResult> {
+export async function ledger(k: Kit, modes: string | readonly string[], runs: readonly (readonly Fixture[])[], day = 1): Promise<LedgerResult> {
+    /* one mode for every run, or one per run (a day of several modes plays each run in its own) */
+    const modeOf = (i: number): string => typeof modes === 'string' ? modes : modes[i] as string, all = typeof modes === 'string' ? [modes] : [...new Set(modes)];
     const C = k.C, store = memStore(), tasks: Task[] = [], announced: TrophyAward[] = [], states: string[] = [];
     let mono = 1000;
     const minor = C.contract.minor, revs = new Map(k.day.requiredCapabilities.map(r => [r.id, r.minimumRevision]));
     const descriptor: TrophyAdapterDescriptor = { adapterId: 'package-test', adapterVersion: '1', contractMajor: 1, supportedMinor: minor,
-        capabilities: implied(C, k.day.requiredCapabilities.map(r => r.id)).map(id => ({ id, revision: revs.get(id) || 1, modes: [mode] })), unavailable: [] };
+        capabilities: implied(C, k.day.requiredCapabilities.map(r => r.id)).map(id => ({ id, revision: revs.get(id) || 1, modes: all })), unavailable: [] };
     const [mm, dd] = k.day.date.split('-').map(Number) as [number, number];
     const P: TrophyPlatform = {
         session: 'sess', mono: () => mono, wall: () => Date.UTC(2027, mm - 1, dd + day - 1, 12),
@@ -213,7 +215,8 @@ export async function ledger(k: Kit, mode: string, runs: readonly (readonly Fixt
         throw new Error('SDK scheduler did not settle');
     };
     let counters: TrophyIngressCounters | null = null;
-    for (const run of runs) {
+    for (const [ri, run] of runs.entries()) {
+        const mode = modeOf(ri);
         let sink: TrophyEvidenceSink | null = null, gen = '', seq = 0, packet = 0, life = '', stream = '', offset: number | null = null, wanted = true;
         /* a fixture with a time keeps its spacing (a day may compare world.intervalMs with the elapsed
          * time), shifted once per run so that the clock never goes back across runs */
