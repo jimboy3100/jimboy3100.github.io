@@ -43,13 +43,14 @@
     /** @param {unknown} v */
     function fmtSeconds(v) {
         var s = Math.max(0, Math.floor(Number(v) || 0));
-        return (s >= 3600 ? Math.floor(s / 3600) + 'h ' : '') + ('0' + Math.floor(s % 3600 / 60)).slice(-2) + 'm ' + ('0' + s % 60).slice(-2) + 's';
+        return (s >= 3600 ? fmtCount(Math.floor(s / 3600)) + 'h ' : '') + ('0' + Math.floor(s % 3600 / 60)).slice(-2) + 'm ' + ('0' + s % 60).slice(-2) + 's';
     }
     /** @param {{ gamesPlayed?: number | string, allTimeScore?: unknown, level?: number | string, highestMass?: number | string, mostCellsEaten?: number | string, cellsEaten?: number | string, longestTimeAlive?: unknown, massConsumed?: unknown } | null | undefined} stats the account stats (server data) */
     function showUserStatsModal(stats) {
         var t = /** @type {() => Record<string, string>} */ ( /** @type {Record<string, unknown>} */(LM.theme).getModalTheme)();
         var modal = /** @type {(id: string) => HTMLElement} */ ( /** @type {Record<string, unknown>} */(LM.ui).createModalOverlay)('lm-stats-modal');
         stats = stats || {};
+        _lmLastStats = stats;
         var exact = window.lmUtil && typeof window.lmUtil.averageUint64 === 'function' ? window.lmUtil.averageUint64(stats.allTimeScore, stats.gamesPlayed) : undefined;
         /* Mixed-version installations without the new shared utility keep the previous display.
          * On a current core a missing or unrepresentable count stays unknown. */
@@ -64,9 +65,9 @@
                 '<div class="lm-modal-body">' +
                 '<div class="lm-stats-grid">' +
                 '<div class="lm-stat-card"><span style="font-size:24px;">🎖️</span><div class="lm-stat-value" style="color:' + t.mc + ';">' + (stats.level || 1) + '</div><div class="lm-stat-label">' + _ue('levelWord') + '</div></div>' +
-                '<div class="lm-stat-card"><span style="font-size:24px;">👑</span><div class="lm-stat-value" style="color:' + t.b2 + ';">' + (stats.highestMass || 0).toLocaleString() + '</div><div class="lm-stat-label">' + _ue('highestMass') + '</div></div>' +
-                '<div class="lm-stat-card"><span style="font-size:24px;">⚔️</span><div class="lm-stat-value" style="color:' + t.b3 + ';">' + (stats.mostCellsEaten || stats.cellsEaten || 0).toLocaleString() + '</div><div class="lm-stat-label">' + _ue('cellsEaten') + '</div></div>' +
-                '<div class="lm-stat-card"><span style="font-size:24px;">🎮</span><div class="lm-stat-value" style="color:' + t.b4 + ';">' + (stats.gamesPlayed || 0).toLocaleString() + '</div><div class="lm-stat-label">' + _ue('gamesPlayed') + '</div></div>' +
+                '<div class="lm-stat-card"><span style="font-size:24px;">👑</span><div class="lm-stat-value" style="color:' + t.b2 + ';">' + fmtCount(stats.highestMass) + '</div><div class="lm-stat-label">' + _ue('highestMass') + '</div></div>' +
+                '<div class="lm-stat-card"><span style="font-size:24px;">⚔️</span><div class="lm-stat-value" style="color:' + t.b3 + ';">' + fmtCount(stats.mostCellsEaten || stats.cellsEaten) + '</div><div class="lm-stat-label">' + _ue('cellsEaten') + '</div></div>' +
+                '<div class="lm-stat-card"><span style="font-size:24px;">🎮</span><div class="lm-stat-value" style="color:' + t.b4 + ';">' + fmtCount(stats.gamesPlayed) + '</div><div class="lm-stat-label">' + _ue('gamesPlayed') + '</div></div>' +
                 '<div class="lm-stat-card"><span style="font-size:24px;">⏱️</span><div class="lm-stat-value" style="color:' + t.b3 + ';">' + fmtSeconds(stats.longestTimeAlive) + '</div><div class="lm-stat-label">' + _ue('game2.stLongest') + '</div></div>' +
                 '<div class="lm-stat-card"><span style="font-size:24px;">🍽️</span><div class="lm-stat-value" style="color:' + t.b4 + ';">' + fmtCount(stats.massConsumed) + '</div><div class="lm-stat-label">' + _ue('massConsumed') + '</div></div>' +
                 '<div class="lm-stat-card" style="grid-column:1 / -1;"><span style="font-size:24px;">⚖️</span><div class="lm-stat-value" style="color:' + t.b2 + ';">' + avgMass + '</div><div class="lm-stat-label">' + _ue('avgMass') + '</div></div>' +
@@ -75,6 +76,17 @@
                 '</div>';
         document.body.appendChild(modal);
     }
+    /* #204: the open window again in another language (its numbers' grouping and its labels); closed: nothing */
+    var _lmLastStats = null;
+    if (window.LMi18n && typeof window.LMi18n.onChange === 'function')
+        window.LMi18n.onChange(function () {
+            if (_lmLastStats && document.getElementById('lm-stats-modal')) {
+                try {
+                    showUserStatsModal(_lmLastStats);
+                }
+                catch (e) { }
+            }
+        });
     LM.profile.showUserStatsModal = showUserStatsModal;
     window.showUserStatsModal = showUserStatsModal;
 })();

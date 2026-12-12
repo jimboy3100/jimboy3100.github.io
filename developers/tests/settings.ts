@@ -177,22 +177,45 @@ const check = (n: string, c: unknown, info?: unknown): void => {
         const render = lm.renderUserInfoPanel as (i: object) => void;
         lang = 'en';
         render.call(lm, { accountAge: 3959, actionCounters: { potionsObtained: 12345 }, displayName: 'P' });
-        const ageEn = panel.includes('>game2.uiAccountAge</span> : <span title="game2.uiDays(3,959)">game2.uiYears(10.8)</span><br/>') && panel.includes('>game2.uiPotions</span> : 12,345<br/>');
+        /* review 7644318795 204-R03: the years are a button (tap, click, Enter: the exact days in place) whose tooltip and
+         * accessible name hold the exact days */
+        const ageBtn = (y: string, d: string) => panel.includes('<button type="button" class="lm-age" aria-pressed="false" title="game2.uiDays(' + d + ')" aria-label="game2.uiYears(' + y + ') (game2.uiDays(' + d + '))" data-lm-alt="game2.uiDays(' + d + ')"') &&
+            panel.includes('>game2.uiYears(' + y + ')</button><br/>');
+        const ageEn = panel.includes('>game2.uiAccountAge</span> : <button') && ageBtn('10.8', '3,959') && panel.includes('>game2.uiPotions</span> : 12,345<br/>');
         render.call(lm, { accountAge: 3959 * 86400, displayName: 'P' });
-        const ageSecs = panel.includes('<span title="game2.uiDays(3,959)">game2.uiYears(10.8)</span>');
+        const ageSecs = ageBtn('10.8', '3,959');
+        /* 204-R02: days until the conversion reaches 1.0 years (365 d was "0.9 years"), in days and in seconds */
+        const at = (v: number) => { render.call(lm, { accountAge: v, displayName: 'P' }); return panel; };
+        const bound = at(364).includes(': game2.uiDays(364)<br/>') && at(365).includes(': game2.uiDays(365)<br/>') && !at(365).includes('uiYears(0.9)') &&
+            (at(366), ageBtn('1.0', '366')) && at(365 * 86400).includes(': game2.uiDays(365)<br/>') && (at(366 * 86400), ageBtn('1.0', '366'));
         render.call(lm, { accountAge: 200, displayName: 'P' });
         const ageDays = panel.includes('>game2.uiAccountAge</span> : game2.uiDays(200)<br/>');
         render.call(lm, { accountAge: 3959, displayName: 'P' });
         lang = 'de';
         langFns.forEach((fn) => fn());
-        const ageDe = panel.includes('<span title="game2.uiDays(3.959)">game2.uiYears(10,8)</span>');
+        const ageDe = ageBtn('10,8', '3.959');
         filled = false; panel = '';
         langFns.forEach((fn) => fn());
         const loggedOut = panel === '';
         ctx.lmT = lmTOld; lang = 'en'; filled = true;
-        check('#204 profile panel: grouped exact stats, years with exact days in the tooltip (days and seconds read as before), a language change rewrites it, a logout stays empty',
-            statsEn && scoreSame && statsDe && ageEn && ageSecs && ageDays && ageDe && loggedOut,
-            JSON.stringify({ statsEn, scoreSame, statsDe, ageEn, ageSecs, ageDays, ageDe, loggedOut, panel: panel.slice(0, 300) }));
+        check('#204 profile panel: grouped exact stats, years as a button with the exact days in its tooltip and name (days and seconds read as before), days until 1.0 years (364/365/366), a language change rewrites it, a logout stays empty',
+            statsEn && scoreSame && statsDe && ageEn && ageSecs && ageDays && bound && ageDe && loggedOut,
+            JSON.stringify({ statsEn, scoreSame, statsDe, ageEn, ageSecs, ageDays, bound, ageDe, loggedOut, panel: panel.slice(0, 400) }));
+        /* 204-R04: the inspected player's window groups every count and the hours in the chosen language (string and
+         * number counts alike), and an open window is written again in another language */
+        {
+            const sm = ctx.showUserStatsModal as (st: Record<string, unknown>) => void;
+            lang = 'de';
+            sm({ highestMass: '123456', mostCellsEaten: 23456, gamesPlayed: '67996', longestTimeAlive: 1234 * 3600 + 65, massConsumed: big, allTimeScore: '9007199254740995' });
+            const card = (v: string) => modal.innerHTML.includes('>' + v + '</div>');
+            const modalDe = card('123.456') && card('23.456') && card('67.996') && card('1.234h 01m 05s') && card('18.446.744.073.709.551.615');
+            lang = 'en';
+            const was = modal;
+            langFns.forEach((fn) => fn());
+            const modalEn = card('123,456') && card('67,996') && card('1,234h 01m 05s');
+            check('#204 inspected stats window: highest mass, cells eaten, games (string or number) and the hours grouped in the chosen language as the other counts; an open window follows a language change',
+                modalDe && modalEn, JSON.stringify({ modalDe, modalEn, same: was === modal, html: modal.innerHTML.slice(0, 600) }));
+        }
     }
 }
 const J = (v: unknown): string => JSON.stringify(v);

@@ -279,11 +279,18 @@
             /* server strings: escape before .html() */
             var country = application.escapeHTML(String(i.latestCountryCode || lmT('game2.na')));
             var gameName = application.escapeHTML(String(i.displayName || lmT('game2.player')));
-            /* #204: a year or more as years with one decimal, floored (3959 d: "10.8 years"), the exact
-             * days in its tooltip; less than a year in days as before */
+            /* #204: a year or more as years with one decimal, floored (3959 d: "10.8 years"); days until the
+             * years reach 1.0 (365 d is 0.99: days, 366 d: 1.0 years). The exact days: its tooltip, its
+             * accessible name, and on a tap, click or Enter the button shows them in place (again: the years) */
             var ageDays = lmT('game2.uiDays', [f(accountAge)]);
-            var ageText = accountAge >= 365
-                ? '<span title="' + application.escapeHTML(ageDays) + '">' + lmT('game2.uiYears', [f(Math.floor(accountAge / 365.2425 * 10) / 10, 1)]) + '</span>'
+            var ageYears = Math.floor(accountAge / 365.2425 * 10) / 10;
+            var ageText = ageYears >= 1
+                ? (function () {
+                    var yrs = lmT('game2.uiYears', [f(ageYears, 1)]);
+                    return '<button type="button" class="lm-age" aria-pressed="false" title="' + application.escapeHTML(ageDays) + '" aria-label="' +
+                        application.escapeHTML(yrs + ' (' + ageDays + ')') + '" data-lm-alt="' + application.escapeHTML(ageDays) +
+                        '" style="background:none;border:0;padding:0;margin:0;font:inherit;color:inherit;cursor:pointer;text-decoration:underline dotted;">' + yrs + '</button>';
+                })()
                 : ageDays;
 
             $("#user-info").html(
@@ -327,6 +334,15 @@
         var filled = function (id: string) { var el = document.getElementById(id); return !!(el && el.innerHTML.trim()); };
         try { if (filled('stats-content')) LM._lmRenderStats(); } catch (e) { }
         try { if (LM._lmUserInfoView && filled('user-info')) LM.renderUserInfoPanel(LM._lmUserInfoView); } catch (e) { }
+    });
+    /* #204: the account age button (renderUserInfoPanel): years <-> exact days, one handler for every panel */
+    /* (inside an if: the tests' rebuild of the engine reads the merge call's end as the last 4-space close) */
+    var _lmDoc = typeof $ === 'function' ? $(document) : null;
+    if (_lmDoc && typeof _lmDoc.on === 'function') _lmDoc.on('click', '#user-info .lm-age', /** @this {HTMLElement} */ function (this: HTMLElement) {
+        var alt = this.getAttribute('data-lm-alt') || '';
+        this.setAttribute('data-lm-alt', this.textContent || '');
+        this.textContent = alt;
+        this.setAttribute('aria-pressed', this.getAttribute('aria-pressed') === 'true' ? 'false' : 'true');
     });
     window._lmCore_user_info = true;
 })();
