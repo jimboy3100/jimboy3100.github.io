@@ -48,8 +48,11 @@ var _lmMiLangOff = null;
 /* the release of its Tab trap (modal-chrome.js LM.ui.trapFocus) */
 var _lmMiUntrap = null;
 var _lmMiLastFocus = null;
-/* the open (session) whose Practice press waits for its load; -1: none */
-var _lmMiPracticeWait = -1;
+/* the latest launch from the first page (#218 218-R4): a Director or Practice press that has to load opens its window
+ * only while it is still the latest launch of the same open; another view, the other action, a close or a reopen
+ * retires it (its shared download still ends, opening nothing). _lmMiLaunchAct: the action that loads, '' none */
+var _lmMiLaunch = 0;
+var _lmMiLaunchAct = '';
 var _lmMiNews = null;
 /* the installed release's notes (title and its first 4 lines); a failure is asked again on the next open or Retry */
 function _lmMiNewsLoad() {
@@ -139,6 +142,27 @@ function _lmMiActState(id, key) {
     b.attr('aria-busy', key === 'misc.modInfo.loading' ? 'true' : 'false').toggleClass('is-busy', key === 'misc.modInfo.loading');
     b.find('.lm-mi-act-state').html(key ? _lmHTx(key) : '');
 }
+/* retires the pending launch: its continuation opens nothing and its busy state is cleared */
+function _lmMiLaunchStop() {
+    _lmMiLaunch++;
+    if (_lmMiLaunchAct)
+        _lmMiActState(_lmMiLaunchAct, '');
+    _lmMiLaunchAct = '';
+}
+/** @param {string} act @returns {number} the new launch, the only one that may open a window */
+function _lmMiLaunchStart(act) {
+    _lmMiLaunchStop();
+    _lmMiLaunchAct = act;
+    _lmMiActState(act, 'misc.modInfo.loading');
+    return _lmMiLaunch;
+}
+/** @param {number} gen @param {number} sess @returns {boolean} still the latest launch of this open; it ends here */
+function _lmMiLaunchEnd(gen, sess) {
+    if (gen !== _lmMiLaunch || sess !== _lmMiSession)
+        return false;
+    _lmMiLaunchAct = '';
+    return true;
+}
 function _lmMiDirectorOpen() {
     /* open: added by director.js once its window is set up */
     var d = window.LMDirector;
@@ -151,17 +175,21 @@ function _lmMiDirectorOpen() {
 function _lmMiDirector() {
     if (_lmMiDirectorOpen())
         return;
+    /* a second press while it loads does nothing */
+    if (_lmMiLaunchAct === 'director')
+        return;
     var L = window._lmLoader, sess = _lmMiSession;
     if (!L || typeof L.retry !== 'function') {
+        _lmMiLaunchStop();
         _lmMiActState('director', 'misc.modInfo.unavailable');
         return;
     }
-    _lmMiActState('director', 'misc.modInfo.loading');
+    var gen = _lmMiLaunchStart('director');
     L.retry('director').then(function () {
-        if (sess === _lmMiSession && !_lmMiDirectorOpen())
+        if (_lmMiLaunchEnd(gen, sess) && !_lmMiDirectorOpen())
             _lmMiActState('director', 'misc.modInfo.unavailable');
     }, function () {
-        if (sess === _lmMiSession)
+        if (_lmMiLaunchEnd(gen, sess))
             _lmMiActState('director', 'misc.modInfo.unavailable');
     });
 }
@@ -169,6 +197,7 @@ function _lmMiPracticeReady() { var p = window.LMPractice; return !!p && typeof 
 function _lmMiPractice() {
     var open = window.lmPractice;
     if (typeof open !== 'function') {
+        _lmMiLaunchStop();
         _lmMiActState('practice', 'misc.modInfo.unavailable');
         return;
     }
@@ -185,18 +214,14 @@ function _lmMiPractice() {
         return;
     }
     /* a second press while it loads does nothing */
-    if (_lmMiPracticeWait === _lmMiSession)
+    if (_lmMiLaunchAct === 'practice')
         return;
-    /* only loaded here: Practice opens when the load ends and this same open of the window is still
-     * shown; after a close (or close and reopen) nothing opens. A failed load (the loader's timeout
-     * bounds it) says so on the action, and the next press loads it again */
-    var sess = _lmMiSession;
-    _lmMiPracticeWait = sess;
-    _lmMiActState('practice', 'misc.modInfo.loading');
+    /* only loaded here: Practice opens when the load ends and it is still the latest launch of this same
+     * open of the window; after a close (or close and reopen), another view or the Director nothing opens.
+     * A failed load (the loader's timeout bounds it) says so on the action, and the next press loads it again */
+    var sess = _lmMiSession, gen = _lmMiLaunchStart('practice');
     var done = function (ok) {
-        if (_lmMiPracticeWait === sess)
-            _lmMiPracticeWait = -1;
-        if (sess !== _lmMiSession)
+        if (!_lmMiLaunchEnd(gen, sess))
             return;
         if (ok && _lmMiPracticeReady() && typeof window.lmPractice === 'function') {
             closeLegendHelper();
@@ -210,6 +235,9 @@ function _lmMiPractice() {
 /** @param {string} name 'home', 'templates' or 'guide' */
 function _lmMiView(name) {
     var root = $('#legendhelper');
+    /* leaving the first page retires a pending launch; coming back does not revive it */
+    if (name !== 'home')
+        _lmMiLaunchStop();
     root.find('.lm-mi-view').each(/** @this {HTMLElement} */ function () { this.hidden = this.getAttribute('data-view') !== name; });
     var body = document.getElementById('lm-mi-body');
     if (body)
@@ -337,6 +365,8 @@ function openLegendHelper() {
     else
         $('#legendhelper').show();
     _lmMiSession++;
+    _lmMiLaunch++;
+    _lmMiLaunchAct = '';
     var content = document.querySelector('#legendhelper .modal-content');
     var setDir = function () { if (content)
         content.setAttribute('dir', window.LMi18n && typeof window.LMi18n.dir === 'function' ? window.LMi18n.dir() : 'ltr'); };
@@ -386,7 +416,8 @@ function closeLegendHelper(event) {
     if (window.LMLegendHelper)
         window.LMLegendHelper._open = false;
     _lmMiSession++;
-    _lmMiPracticeWait = -1;
+    _lmMiLaunch++;
+    _lmMiLaunchAct = '';
     if (_lmMiEscOff) {
         _lmMiEscOff();
         _lmMiEscOff = null;
