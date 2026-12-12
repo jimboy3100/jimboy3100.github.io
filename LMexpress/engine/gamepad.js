@@ -239,7 +239,7 @@
         var out = {}, kept = false;
         for (var i = 0; i < BUTTON_COUNT; i++) {
             var k = String(i);
-            if (rows[k] !== seen.rows[k] || !hasOwn(rec, k) || !cleanAction(rec[k]))
+            if (lmBagMine(seen, rows, k) || !hasOwn(rec, k) || !cleanAction(rec[k]))
                 out[i] = m[i];
             else {
                 out[i] = src[i];
@@ -1042,6 +1042,9 @@
         resetMap: function (temp) {
             cancelHolds();
             map = cleanMap(null);
+            /* #212 review: a Reset replaces every button: the save writes them all (a merge kept another tab's) */
+            if (typeof lmBagTouch === 'function')
+                lmBagTouch(STORE_KEY);
             if (!temp) {
                 save();
                 fieldsChanged();
@@ -1075,6 +1078,9 @@
                 return;
             cancelHolds();
             map = m;
+            /* #212 review: the snapshot replaces every button, as a Reset */
+            if (typeof lmBagTouch === 'function')
+                lmBagTouch(STORE_KEY);
             save();
         },
         getOpts: currentOpts,

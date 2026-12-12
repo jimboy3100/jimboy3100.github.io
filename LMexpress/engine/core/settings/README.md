@@ -122,6 +122,9 @@ keys keep their established names; the catalogue records them, it moves nothing.
   watch list (`lm-director-watch`), the chosen special effect (`isActualUsingSpecialEffectsSkin`; whether the
   account may use it is checked again when it is read) and the Practice bests (`lmPracticeStore`, only `v` and
   `best`: the run history stays on the device). An older export without them leaves the device's own.
+  `entries` is the owner's rule for each entry of a collection, checked at the import only (#212 review): the
+  Theme Workshop themes, the touch and HUD layouts, the radial menu, the gamepad map, the Director bookmarks and
+  the Multibox slots are refused alone when an entry is one their owner would drop; the export is unchanged.
 - Resets, several writers, other APIs: the catalogue's `resets` (each reset and clear action with the keys it
   removes or rewrites), `writers` (the keys more than one file writes, and why none loses another's change) and
   `backends` (`chrome.storage.local`, userscript manager storage, cookies, with schema, version and size) are
@@ -147,6 +150,17 @@ keys keep their established names; the catalogue records them, it moves nothing.
   an active name whose layout is gone after the merge falls back to none, as a read does. A layout the tab
   deleted stays deleted when an older version's whole save brings it back unchanged (a tombstone kept in
   memory for the session, never stored). A gone or damaged store gets the tab's whole store, as before.
+  Keys a version does not know (a newer version's or an older one's) stay in a flat store, also when one tab
+  writes the whole object, unless that tab's load retired them (`lmBagLoad`: the theme's `LM_THEME_RETIRED`, the
+  keys a load folds away). The baseline is the exact text the load read (no second read). An explicit replacement
+  (hotkeys Reset, gamepad Restore, a preset, Undo, a theme import, a Theme Workshop apply) marks its rows as the
+  tab's even when they equal what it had (`lmBagTouch`). A merged save's Settings History step counts from the
+  stored copy it went over (`lmBagHistory`). The Theme Workshop themes merge per theme, the Director bookmarks and
+  watch list per entry, and a finished Practice run reads the stored records again before it adds itself (a
+  refused save warns). Kept whole on purpose: the Multibox slots (`lmMbProfileSlots`, one allocation written with
+  the legacy pair keys; a per-slot merge could give one profile to two players). Not atomic across tabs:
+  `localStorage` has no compare-and-swap and the async Web Locks would make a save (and the pagehide flush) wait,
+  so two saves in the same instant can still race; the merge keeps that window to one read and one write.
   Not merged per key: the notifications' preferences have their own per-field merge (`saveNow`); the analytics
   objectives read the store again on every save; the radial menu (`lmRadialMenu`) stays one whole save on
   purpose: its explicit Save writes the whole ring the editor shows, read when the editor opens, and its slots

@@ -378,13 +378,27 @@ interface LmExportKeyBase {
     check?: (v: unknown) => boolean;
     /* #212: a stored value that does not fit is left out of the export instead of failing it */
     lax?: boolean;
+    /* #212 review: the owner's rule for each entry of a collection, at the import only (refused for this key when an
+     * entry is one its owner drops); the export is unchanged */
+    entries?: (v: unknown) => boolean;
 }
 type LmExportKey = (LmExportKeyBase & { type: 'o' | 'a' }) | (LmExportKeyBase & { type: 's'; max: number; re?: RegExp });
 
 /* #212 map-settings.js lmBagNote / lmBagText: a store written as one whole object, as this tab last read or wrote it */
-interface LmBagSeen { raw: string | null; rows: Record<string, string>; kept: boolean; gone: Record<string, true> | null; }
-/* what a save writes: text null when there is nothing to write; kept / gone as LmBagSeen has them */
-interface LmBagWrite { text: string | null; kept: boolean; gone: Record<string, true> | null; }
+interface LmBagSeen {
+    raw: string | null; rows: Record<string, string>; kept: boolean; gone: Record<string, true> | null;
+    /* #212 review: the stored keys this tab does not know (a newer version's), with their values, written back as they are */
+    extra: Record<string, unknown> | null;
+    /* #212 review: the stored keys this tab's load retired (a fold, LM_THEME_RETIRED): never written back */
+    drop: Record<string, true> | null;
+    /* #212 review: rows an explicit action (a reset, a preset, an import) wrote, this tab's at the next save even when
+     * unchanged (lmBagTouch); true: every row */
+    touch: Record<string, true> | true | null;
+}
+/* what a save writes: text null when there is nothing to write; kept / gone as LmBagSeen has them; extra: the unknown keys
+ * it wrote back; base / obj (a merged write only): the stored object it was put over and the object written, for the
+ * settings history (lmBagHistory) */
+interface LmBagWrite { text: string | null; kept: boolean; gone: Record<string, true> | null; extra?: Record<string, unknown> | null; base?: Record<string, unknown>; obj?: Record<string, unknown>; }
 /* an owner's own merge: stored, the store's object (null: gone; {}: damaged) */
 type LmBagMerge = (stored: Record<string, unknown> | null, seen: LmBagSeen) => LmBagWrite;
 

@@ -1327,7 +1327,9 @@ function lmSettingsCommit(view) {
  * before while the store still holds the text the tab noted (one tab: the same bytes), else the stored copy
  * with only the rows this tab changed since then put over it, so the tab that changes a row last wins that
  * row. Synchronous: one more read of the key, nothing waits; a refused write notes nothing, so the next
- * save still writes this tab's changes. */
+ * save still writes this tab's changes. Review: a stored key this tab does not know stays (extra) unless
+ * its load retired it (drop, lmBagLoad); an explicit replacement marks its rows as this tab's (touch,
+ * lmBagTouch); a merged save's history counts from the stored copy (lmBagHistory). */
 /** @type {Record<string, LmBagSeen>} the store as this tab last read or wrote it */
 var _lmBagSeen = Object.create(null);
 /** the rows of a flat object: each key's JSON text (a value JSON leaves out has none) */
@@ -1345,21 +1347,92 @@ function lmBagRows(obj) {
     return rows;
 }
 /** raw: the store's text now (null: none); rows: this tab's rows; kept: the store holds rows of another tab
- * (a whole write would put this tab's over them); gone: rows a removal elsewhere took away (a Restore) */
-function lmBagNote(name, raw, rows, kept, gone) {
-    _lmBagSeen[name] = { raw: raw, rows: rows, kept: !!kept, gone: gone || null };
+ * (a whole write would put this tab's over them); gone: rows a removal elsewhere took away (a Restore);
+ * extra: the unknown keys the write put back (undefined: as before). What the load retired stays retired;
+ * an explicit action's rows (lmBagTouch) were written. */
+function lmBagNote(name, raw, rows, kept, gone, extra) {
+    var prev = _lmBagSeen[name];
+    _lmBagSeen[name] = { raw: raw, rows: rows, kept: !!kept, gone: gone || null, extra: extra !== undefined ? extra : prev ? prev.extra : null, drop: prev ? prev.drop : null, touch: null };
+}
+/* #212 review (finding 1): the note of a load. raw: the exact text the load read (or its migration wrote), never a
+ * second read: another tab's write in between would be taken for the one this tab's values came from (finding 3);
+ * loaded: the stored object as the owner kept it after its own folds (null: none or not an object); its keys that
+ * this tab's view lacks are a newer version's and are written back as they are (lmBagText), unless the owner retired
+ * them: retired, its static list (LM_THEME_RETIRED), and the keys its folds took out of the stored object (gone from
+ * loaded but in the text). */
+function lmBagLoad(name, raw, rows, loaded, retired) {
+    var drop = null, extra = null, k, i;
+    var mark = function (key) { (drop || (drop = Object.create(null)))[key] = true; };
+    if (retired)
+        for (i = 0; i < retired.length; i++)
+            mark(retired[i]);
+    var was = null;
+    if (raw !== null) {
+        try {
+            was = JSON.parse(raw);
+        }
+        catch (e) {
+            was = null;
+        }
+    }
+    var have = loaded;
+    if (was && typeof was === 'object' && !Array.isArray(was)) {
+        for (k in was)
+            if (Object.prototype.hasOwnProperty.call(was, k) && !(have && Object.prototype.hasOwnProperty.call(have, k)) && !Object.prototype.hasOwnProperty.call(rows, k))
+                mark(k);
+    }
+    if (have && typeof have === 'object' && !Array.isArray(have)) {
+        for (k in have) {
+            if (!Object.prototype.hasOwnProperty.call(have, k) || Object.prototype.hasOwnProperty.call(rows, k) || (drop && drop[k]) || JSON.stringify(have[k]) === undefined)
+                continue;
+            (extra || (extra = Object.create(null)))[k] = have[k];
+        }
+    }
+    _lmBagSeen[name] = { raw: raw, rows: rows, kept: false, gone: null, extra: extra, drop: drop, touch: null };
+}
+/* #212 review (finding 4): an explicit action (a reset, a preset, an import, a Theme Workshop theme) replaced these
+ * rows (none given: every row); the next save writes them as this tab has them even when they equal what it last read
+ * (a merge would otherwise keep another tab's newer row the action meant to replace). Kept until a save is written. */
+function lmBagTouch(name, keys) {
+    var seen = _lmBagSeen[name];
+    if (!seen || seen.touch === true)
+        return;
+    if (!keys) {
+        seen.touch = true;
+        return;
+    }
+    var t = seen.touch || (seen.touch = Object.create(null));
+    for (var i = 0; i < keys.length; i++)
+        t[keys[i]] = true;
+}
+/* #212: the row is this tab's: changed since it last read or wrote the store, or written by an explicit action */
+function lmBagMine(seen, rows, k) {
+    return rows[k] !== seen.rows[k] || seen.touch === true || (!!seen.touch && seen.touch[k] === true);
 }
 /** The text a save writes (null: nothing to write). raw: the store as just read; view: this tab's object and
  * rows its rows; merge: the owner's own (the hotkeys), else the flat one: a row this tab changed is its own,
  * another the stored one; a key the stored copy lacks (a version without it) this tab's, unless a removal
- * took it away. A store that is gone (a Restore in another tab) gets this tab's changed rows only, a damaged
+ * took it away; a stored key this tab does not know (a newer version's) stays as it is unless this tab
+ * retired it. A store that is gone (a Restore in another tab) gets this tab's changed rows only, a damaged
  * one this tab's object. */
 function lmBagText(name, raw, viewObj, rows, merge) {
     var seen = _lmBagSeen[name];
-    if (!seen || (raw === seen.raw && !seen.kept))
-        return { text: JSON.stringify(viewObj), kept: false, gone: null };
     /* any plain object: its own keys are read only */
-    var view = viewObj;
+    var view = viewObj, own = Object.prototype.hasOwnProperty, k, i;
+    if (!seen || (raw === seen.raw && !seen.kept)) {
+        var ex = seen && !merge ? seen.extra : null;
+        if (!ex)
+            return { text: JSON.stringify(viewObj), kept: false, gone: null, extra: null };
+        /* the unknown keys the store holds after this tab's, as the store had them */
+        var whole = Object.create(null);
+        for (k in view)
+            if (own.call(view, k))
+                whole[k] = view[k];
+        for (k in ex)
+            if (!own.call(view, k))
+                whole[k] = ex[k];
+        return { text: JSON.stringify(whole), kept: false, gone: null, extra: ex };
+    }
     var stored = null;
     if (raw !== null) {
         var parsed = null;
@@ -1371,20 +1444,29 @@ function lmBagText(name, raw, viewObj, rows, merge) {
         }
         stored = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
     }
-    if (merge)
-        return merge(stored, seen);
+    if (merge) {
+        var mw = merge(stored, seen);
+        if (stored)
+            mw.base = stored;
+        return mw;
+    }
     var out = Object.create(null), kept = false, n = 0;
+    /* the history's view of the write: this tab's keys only (lmBagHistory) */
+    var base = Object.create(null), obj = Object.create(null);
     var gone = stored === null || seen.gone ? Object.create(null) : null;
     var keys = Object.keys(view);
-    for (var i = 0; i < keys.length; i++) {
-        var k = keys[i], j = rows[k];
-        if (j !== seen.rows[k]) {
+    for (i = 0; i < keys.length; i++) {
+        k = keys[i];
+        var j = rows[k];
+        if (stored && own.call(stored, k))
+            base[k] = stored[k];
+        if (lmBagMine(seen, rows, k)) {
             if (j !== undefined) {
                 out[k] = view[k];
                 n++;
             }
         }
-        else if (stored && Object.prototype.hasOwnProperty.call(stored, k)) {
+        else if (stored && own.call(stored, k)) {
             out[k] = stored[k];
             n++;
             if (!kept && JSON.stringify(stored[k]) !== j)
@@ -1400,10 +1482,52 @@ function lmBagText(name, raw, viewObj, rows, merge) {
             out[k] = view[k];
             n++;
         }
+        if (own.call(out, k))
+            obj[k] = out[k];
+    }
+    /* #212 review (finding 1): a stored key this tab does not know stays, after this tab's keys */
+    var extra = null;
+    if (stored) {
+        for (k in stored) {
+            if (!own.call(stored, k) || own.call(view, k) || (seen.drop && seen.drop[k]))
+                continue;
+            out[k] = stored[k];
+            (extra || (extra = Object.create(null)))[k] = stored[k];
+        }
     }
     /* the keys in this tab's order, as JSON.stringify(view) has them */
     var text = stored === null && !n ? null : JSON.stringify(out);
-    return { text: text, kept: kept, gone: gone };
+    var w = { text: text, kept: kept, gone: gone, extra: extra };
+    if (stored) {
+        w.base = base;
+        w.obj = obj;
+    }
+    return w;
+}
+/* #212 review (finding 5): the settings history of a save (settings-io.js recordHistory): a write that merged another
+ * tab's rows records the change from the stored object it was put over to the object written, so an entry's "before"
+ * is what was really stored and another tab's rows are no change of this one; any other write this tab's view, as
+ * before. */
+function lmBagHistory(bag, w, view) {
+    var io = window.LM && window.LM.settings;
+    if (!io || typeof io.recordHistory !== 'function')
+        return;
+    if (w.base && w.text !== null) {
+        var cur = w.obj;
+        if (!cur) {
+            try {
+                cur = JSON.parse(w.text);
+            }
+            catch (e) {
+                cur = null;
+            }
+        }
+        if (cur && typeof cur === 'object') {
+            io.recordHistory(bag, cur, true, w.base);
+            return;
+        }
+    }
+    io.recordHistory(bag, view, true);
 }
 /** The rows of a collection (the named HUD and touch layouts), for an owner's merge of lmBagText: stored and view
  * map a row's key to its value (a layout under its name, a field under its own key), storedRows / rows their rows,
@@ -1417,7 +1541,7 @@ function lmBagText(name, raw, viewObj, rows, merge) {
  * tab's new ones follow. */
 function lmBagMergeRows(stored, storedRows, view, rows, seen, tomb, touched) {
     var out = Object.create(null), sk = Object.keys(stored), vk = Object.keys(view), i, k;
-    var mine = function (key) { return rows[key] !== seen.rows[key] || (!!touched && touched.indexOf(key) >= 0); };
+    var mine = function (key) { return lmBagMine(seen, rows, key) || (!!touched && touched.indexOf(key) >= 0); };
     for (i = 0; i < sk.length; i++) {
         k = sk[i];
         if (mine(k)) {
@@ -1445,23 +1569,25 @@ function lmBagMergeRows(stored, storedRows, view, rows, seen, tomb, touched) {
  * for that key alone, before anything is written, and the device keeps its data. check (#212): the
  * owner's own rule for the whole value, at the import (refused alone as need) and the export; lax: a
  * stored value that does not fit is left out of the export instead of failing it (keys that an export
- * never carried before, so a damaged one never stops the others). */
+ * never carried before, so a damaged one never stops the others). entries (#212 review): the owner's rule for
+ * each entry of a collection, at the import only (lmTwThemesFit ...): a value with an entry its owner drops is
+ * refused for that key alone; the export carries the stored value as before. */
 /** @type {LmExportKey[]} */
 var LM_EXPORT_KEYS = [
     { key: 'lmPresetUndo', type: 'o', clear: true },
     { key: 'lm-mobile-prefs', type: 'o' },
-    { key: 'lmGamepad', type: 'o', need: { map: 'o' } },
-    { key: 'lm-mobile-layouts', type: 'o' },
-    { key: 'lmHudLayouts', type: 'o', need: { list: 'a' } },
-    { key: 'lmThemeWorkshop', type: 'o', need: { themes: 'a' } }, /* the Theme workshop's saved themes (LMexpress/modules/themeworkshop.js) */
+    { key: 'lmGamepad', type: 'o', need: { map: 'o' }, entries: lmPadMapFits },
+    { key: 'lm-mobile-layouts', type: 'o', entries: lmTouchLayoutsFit },
+    { key: 'lmHudLayouts', type: 'o', need: { list: 'a' }, entries: lmHudLayoutsFit },
+    { key: 'lmThemeWorkshop', type: 'o', need: { themes: 'a' }, entries: lmTwThemesFit }, /* the Theme workshop's saved themes (LMexpress/modules/themeworkshop.js) */
     { key: 'lm-director', type: 'o' },
-    { key: 'lm-director-bookmarks', type: 'a' },
+    { key: 'lm-director-bookmarks', type: 'a', entries: lmMarksFit },
     { key: 'lmPracticeCfg', type: 'o' },
     /* Analytics: the Coach's objectives (LMexpress/modules/analytics.js) */
     { key: 'lmAnalyticsGoals', type: 'o', need: { v: 1 } },
     /* the small tools (LMexpress/modules/smalltools.js): the radial menu's commands and the
      * screenshot options */
-    { key: 'lmRadialMenu', type: 'o', need: { items: 'a' } },
+    { key: 'lmRadialMenu', type: 'o', need: { items: 'a' }, entries: lmRadialFits },
     /* importOnly: the old skin collections are player profiles now (lmMergeSkinCollections after
      * the import's reload); an older export still brings its skins in, a new one has none */
     { key: 'lmSkinCollections', type: 'o', importOnly: true, need: { items: 'o' } },
@@ -1473,7 +1599,7 @@ var LM_EXPORT_KEYS = [
     { key: 'lang', type: 's', max: 16, re: /^(?:default|[A-Za-z]{2,3}(?:-[A-Za-z]{2,4})?)$/ },
     /* the Multibox players' profiles (P1..P6, lmMbSlotsPack): profile numbers only, never a
      * connection, a login or a game; an older export has none and the device keeps its own */
-    { key: 'lmMbProfileSlots', type: 'o', only: ['v', 'slots'], need: { slots: 'a' } },
+    { key: 'lmMbProfileSlots', type: 'o', only: ['v', 'slots'], need: { slots: 'a' }, entries: lmMbSlotsFit },
     /* #212 portability (owner decision 2026-12-12). The Director's watch list (LMexpress/modules/director.js
      * parseWatch: nicks of at most 60 characters, at most 20, read once at its load) */
     { key: 'lm-director-watch', type: 'a', lax: true, check: lmWatchFits },
@@ -1489,6 +1615,90 @@ var LM_EXPORT_KEYS = [
 /** @param {unknown} v @returns {boolean} */
 function lmWatchFits(v) {
     return Array.isArray(v) && v.length <= 20 && v.every(function (n) { return typeof n === 'string' && n.trim() !== '' && n.length <= 60; });
+}
+/* #212 review (finding 2): the owners' rules for a collection's entries, at the import boundary. Each check refuses a
+ * value with an entry its owner drops as unusable when it reads the store (themeworkshop.js cleanEntry, hudeditor.js
+ * and LMmobile-editor.js cleanStore, smalltools.js cleanRadial, gamepad.js cleanAction, director.js validBookmark,
+ * lmMbSlotsPack): written, such an import replaced the saved collection with fewer entries or none (the review's
+ * { v: 1, themes: [null] }). The feature scripts load on demand, so the registry carries the rules; settings.js
+ * runs each one against its owner's real cleaner. An empty collection is a legitimate replacement; entries the
+ * owner only merges (a repeated name) or leaves out past its limit are not refused. */
+/** @param {unknown} v @returns {v is Record<string, unknown>} */
+function lmIsRec(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
+/* a saved Theme Workshop theme: its id, and a theme with a value the theme schema takes */
+/** @param {unknown} v @returns {boolean} */
+function lmTwThemesFit(v) {
+    var list = lmIsRec(v) ? v['themes'] : null;
+    return Array.isArray(list) && list.every(function (e) {
+        if (!lmIsRec(e) || typeof e['id'] !== 'string' || !/^[a-z0-9]{1,24}$/.test(e['id']))
+            return false;
+        var body = e['body'], th = lmIsRec(body) ? body['theme'] : null;
+        if (!lmIsRec(th))
+            return false;
+        const t = th, keys = Object.keys(t);
+        return keys.length <= 600 && keys.some(function (k) { return typeof lmThemeValue !== 'function' || lmThemeValue(k, t[k]) !== undefined; });
+    });
+}
+/* a layout name as the HUD editor keeps it (cleanName: not empty once control characters, < > and repeated spaces go) */
+/** @param {unknown} n @returns {boolean} */
+function lmLayoutNameFits(n) {
+    return typeof n === 'string' && n.replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim() !== '';
+}
+/** @param {unknown} v @returns {boolean} */
+function lmHudLayoutsFit(v) {
+    var list = lmIsRec(v) ? v['list'] : null;
+    return Array.isArray(list) && list.every(function (l) { return lmIsRec(l) && lmLayoutNameFits(l['name']); });
+}
+/* the named touch layouts: a name the editor keeps (at most 24 characters, no __proto__ / constructor / prototype) and an object */
+/** @param {unknown} v @returns {boolean} */
+function lmTouchLayoutsFit(v) {
+    if (!lmIsRec(v))
+        return false;
+    var named = v['named'];
+    if (named === undefined)
+        return true;
+    if (!lmIsRec(named))
+        return false;
+    const nm = named;
+    return Object.keys(nm).every(function (k) {
+        var n = k.replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim();
+        return !!n && n.length <= 24 && n !== '__proto__' && n !== 'constructor' && n !== 'prototype' && lmIsRec(nm[k]);
+    });
+}
+/* the radial menu's commands: hotkey ids, never the ring itself */
+/** @param {unknown} v @returns {boolean} */
+function lmRadialFits(v) {
+    var items = lmIsRec(v) ? v['items'] : null;
+    return Array.isArray(items) && items.every(function (id) { return typeof id === 'string' && /^hk-[A-Za-z0-9_-]{1,40}$/.test(id) && id !== 'hk-radialMenu'; });
+}
+/* the gamepad buttons: an action gamepad.js cleanAction stores (an older version's own action names too) */
+/** @param {unknown} v @returns {boolean} */
+function lmPadMapFits(v) {
+    var map = lmIsRec(v) ? v['map'] : null;
+    if (!lmIsRec(map))
+        return false;
+    const m = map, old = { split: 1, feed: 1, doubleSplit: 1, split16: 1, multiboxSwap: 1, respawn: 1 };
+    return Object.keys(m).every(function (k) {
+        var a = m[k];
+        return typeof a === 'string' && (a === 'none' || a === 'menu' || Object.prototype.hasOwnProperty.call(old, a) || /^hk-[A-Za-z0-9_-]{1,40}$/.test(a));
+    });
+}
+/* the Director's bookmarks (director.js validBookmark: a place, a zoom of 0 or 0.01 to 40, an orientation 0 to 3) */
+/** @param {unknown} v @returns {boolean} */
+function lmMarksFit(v) {
+    var fin = function (x) { return typeof x === 'number' && isFinite(x); };
+    return Array.isArray(v) && v.every(function (b) {
+        if (!lmIsRec(b) || !fin(b['x']) || !fin(b['y']) || Math.abs(b['x']) > 1e6 || Math.abs(b['y']) > 1e6)
+            return false;
+        var z = b['zoom'] == null ? 0 : b['zoom'], r = b['vnr'];
+        return fin(z) && (z === 0 || (z >= 0.01 && z <= 40)) && (r == null || r === 0 || r === 1 || r === 2 || r === 3);
+    });
+}
+/* the Multibox players' profiles: a profile's place (a whole number below 1000) or none */
+/** @param {unknown} v @returns {boolean} */
+function lmMbSlotsFit(v) {
+    var slots = lmIsRec(v) ? v['slots'] : null;
+    return Array.isArray(slots) && slots.every(function (x) { return x === null || (typeof x === 'number' && x >= 0 && x < 1000 && x === Math.floor(x)); });
 }
 /* #212: Practice bests whose every record validateStore keeps (a score and a time; at most 24) */
 /** @param {unknown} v @returns {boolean} */
@@ -1546,7 +1756,7 @@ function lmExportFits(e, v) {
 /* an imported value fits its key and has the fields its owner needs (LM_EXPORT_KEYS need, #212) */
 /** @param {LmExportKey} e @param {unknown} v the imported value (JSON boundary) @returns {boolean} */
 function lmImportFits(e, v) {
-    if (!lmExportFits(e, v) || (e.check && !e.check(v)))
+    if (!lmExportFits(e, v) || (e.check && !e.check(v)) || (e.entries && !e.entries(v)))
         return false;
     var need = e.need;
     if (!need)

@@ -547,11 +547,14 @@
         }
     }
 
-    /** @param {LmSettingsHistoryBag} bag @param {object} current @param {boolean} [coalesce] */
-    function recordHistory(bag: LmSettingsHistoryBag, current: object, coalesce?: boolean) {
+    /* base (#212 review): the stored object a save that merged another tab's rows was put over (map-settings.js
+     * lmBagHistory): the change is counted from it, not from this tab's last copy, so an entry's "before" is what was
+     * stored and another tab's rows are no change of this tab */
+    /** @param {LmSettingsHistoryBag} bag @param {object} current @param {boolean} [coalesce] @param {object} [base] */
+    function recordHistory(bag: LmSettingsHistoryBag, current: object, coalesce?: boolean, base?: object) {
         if (_histPaused || !current || typeof current !== 'object') return;
         var nextSnap = snapshotHistBag(current);
-        var prevSnap = _histBaseline[bag];
+        var prevSnap = base && typeof base === 'object' ? snapshotHistBag(base) : _histBaseline[bag];
         if (!prevSnap) {
             _histBaseline[bag] = nextSnap;
             return;

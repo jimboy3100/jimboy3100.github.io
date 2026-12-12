@@ -1534,7 +1534,7 @@
           "how": "the hub frame: a push of another site, only while this site's own sync is on, coupled with the profiles"
         }
       ],
-      "verdict": "no lost update inside one page: every writer either writes the whole current view or changes a field the view already holds. Two tabs of one site: saveSettings writes the whole view only while the store still holds the text this tab last read or wrote; otherwise it reads the store again and puts only the keys this tab changed since then over it (map-settings.ts lmBagText), so the last tab to change a key wins that key and keeps the other tab's (#212). ogarioThemeSettings (saveThemeSettings) and ogarioHotkeys (_lmCommitBindings, per command) save the same way."
+      "verdict": "no lost update inside one page: every writer either writes the whole current view or changes a field the view already holds. Two tabs of one site: saveSettings writes the whole view only while the store still holds the text this tab last read or wrote; otherwise it reads the store again and puts only the keys this tab changed since then over it (map-settings.ts lmBagText), so the last tab to change a key wins that key and keeps the other tab's (#212). ogarioThemeSettings (saveThemeSettings) and ogarioHotkeys (_lmCommitBindings, per command) save the same way. Keys this version does not know (a newer version's or an older one's) stay in the stored object, also on a save that writes the whole object, unless this tab's load retired them (#212 review); an explicit replacement (Reset, a preset, Undo, an import) is this tab's even where it equals what the tab had (lmBagTouch). The baseline is the exact text the load read (no second read), and a merged save's Settings History step counts from the stored copy it went over (lmBagHistory)."
     },
     {
       "key": "ogarioCommands",
@@ -1556,7 +1556,7 @@
           "how": "the hub frame: a push of another site, only while this site's own sync is on"
         }
       ],
-      "verdict": "no lost update inside one page: the other writers write the store and the running commands are read from it again. Two tabs of one site: saveCommands writes the whole object only while the store still holds the text this tab last read or wrote; otherwise it reads the store again and puts only the commands this tab changed since then over it (map-settings.ts lmBagText, #212). A refused read or write writes nothing and notes nothing."
+      "verdict": "no lost update inside one page: the other writers write the store and the running commands are read from it again. Two tabs of one site: saveCommands writes the whole object only while the store still holds the text this tab last read or wrote; otherwise it reads the store again and puts only the commands this tab changed since then over it (map-settings.ts lmBagText, #212). A refused read or write writes nothing and notes nothing. Unknown keys and the baseline as ogarioSettings (#212 review). A hotkeys commit that fails puts a store back only while it still holds the text this commit wrote, so a newer write of another tab stays."
     },
     {
       "key": "lmGamepad",
@@ -1570,7 +1570,7 @@
           "how": "import (LM_EXPORT_KEYS, lmImportExtras), then a reload"
         }
       ],
-      "verdict": "Two tabs of one site: save writes the whole object only while the store still holds the text this tab last read or wrote; otherwise it reads the store again and puts only the buttons this tab changed since then over the stored map (lmBagText with gamepad.ts mergeMap, #212); a stored map that is gone or damaged gets this tab's whole map, as before. A command both tabs put on different buttons stays on both (both run it)."
+      "verdict": "Two tabs of one site: save writes the whole object only while the store still holds the text this tab last read or wrote; otherwise it reads the store again and puts only the buttons this tab changed since then over the stored map (lmBagText with gamepad.ts mergeMap, #212); a stored map that is gone or damaged gets this tab's whole map, as before. A command both tabs put on different buttons stays on both (both run it). The gamepad Restore and the Hotkeys window's reset are explicit: their whole map is this tab's (lmBagTouch, #212 review)."
     },
     {
       "key": "lm-mobile-prefs",
@@ -1584,7 +1584,7 @@
           "how": "import (LM_EXPORT_KEYS, lmImportExtras), then MH.reloadPrefs; the Settings reset removes it"
         }
       ],
-      "verdict": "Two tabs of one site: savePrefs writes the whole object only while the store still holds the text this tab last read or wrote; otherwise it reads the store again and puts only the preferences this tab changed since then over it (map-settings.ts lmBagText, #212)."
+      "verdict": "Two tabs of one site: savePrefs writes the whole object only while the store still holds the text this tab last read or wrote; otherwise it reads the store again and puts only the preferences this tab changed since then over it (map-settings.ts lmBagText, #212). Unknown keys stay as for ogarioSettings (#212 review)."
     },
     {
       "key": "lmPracticeCfg",
@@ -1598,7 +1598,7 @@
           "how": "import (LM_EXPORT_KEYS, lmImportExtras), then PR.reloadCfg"
         }
       ],
-      "verdict": "Two tabs of one site: saveCfg writes the whole object only while the store still holds the text this tab last read or wrote; otherwise it reads the store again and puts only the fields this tab changed since then over it (map-settings.ts lmBagText, #212). A refused read or write writes nothing and notes nothing."
+      "verdict": "Two tabs of one site: saveCfg writes the whole object only while the store still holds the text this tab last read or wrote; otherwise it reads the store again and puts only the fields this tab changed since then over it (map-settings.ts lmBagText, #212). A refused read or write writes nothing and notes nothing. Unknown keys stay as for ogarioSettings; the player's name and colour (not saved here) are retired at the load (#212 review)."
     },
     {
       "key": "lmSmallTools",
@@ -1645,6 +1645,96 @@
         }
       ],
       "verdict": "Two tabs of one site: save writes the whole store only while the store still holds the text this tab last read or wrote; otherwise it reads the store again and merges per named layout (lmBagText with LMmobile-editor.ts mergeLayouts and map-settings.ts lmBagMergeRows, #212): a named layout this tab changed, added or deleted since then is its own, every other one the stored one (one deleted in another tab stays deleted); each orientation of the current layout, the active name, snap and barBottom by the same rule; a layout saved by name (saveNamed) is this tab's with the active name even when it equals what this tab had; an active name that names no layout after the merge falls back to none, as a read does. A layout this tab deleted stays deleted when an older version's whole save brings it back unchanged (a tombstone in memory for the session, never stored). A gone or damaged store gets this tab's whole store, as before. The share code's import and the settings import replace the store whole, as an import does."
+    },
+    {
+      "key": "lmThemeWorkshop",
+      "writers": [
+        {
+          "file": "LMexpress/modules/themeworkshop.ts",
+          "how": "saveStore: { v, themes } with each saved, renamed or deleted theme; nothing replaces themes whose read failed (lmUtil.lsWritable)"
+        },
+        {
+          "file": "LMexpress/engine/core/settings/map-settings.ts",
+          "how": "import (LM_EXPORT_KEYS with lmTwThemesFit, lmImportExtras)"
+        }
+      ],
+      "verdict": "Two tabs of one site: saveStore writes the whole store only while the store still holds the text this tab last read or wrote; otherwise it reads the store again and merges per theme id (themeworkshop.ts mergeThemes with map-settings.ts lmBagMergeRows, #212 review): a theme this tab saved, changed or deleted since then is its own, every other one the stored one (one deleted in another tab stays deleted); this tab's new themes come first, then the stored order, at most MAX_THEMES (fitStore). An applied built-in theme or a kept preview marks its keys of the theme settings as this tab's (lmBagTouch). A refused read or write writes nothing."
+    },
+    {
+      "key": "lmPracticeStore",
+      "writers": [
+        {
+          "file": "LMexpress/modules/practice.ts",
+          "how": "saveStore: { v, runs, best } after each finished run; nothing replaces records whose read failed (lmUtil.lsWritable)"
+        },
+        {
+          "file": "LMexpress/engine/core/settings/map-settings.ts",
+          "how": "import of the bests only (LM_EXPORT_KEYS v/best, lmPracticeBestsFit)"
+        },
+        {
+          "file": "LMexpress/engine/core/app/app-menu.ts",
+          "how": "import (lmImportExtras), then PR.reloadCfg"
+        }
+      ],
+      "verdict": "Two tabs of one site: a finished run reads the stored records again just before it adds itself (loadStore(true)), so a run another tab recorded since stays; the new best is counted against them. A save the browser refuses shows the storage-full warning instead of losing the run silently (#212 review)."
+    },
+    {
+      "key": "lm-director-bookmarks",
+      "writers": [
+        {
+          "file": "LMexpress/modules/director.ts",
+          "how": "write over KEY_MARKS: the bookmarks list with each added or removed bookmark"
+        },
+        {
+          "file": "LMexpress/engine/core/settings/map-settings.ts",
+          "how": "import (LM_EXPORT_KEYS with lmMarksFit, lmImportExtras)"
+        },
+        {
+          "file": "LMexpress/engine/core/app/app-menu.ts",
+          "how": "import (lmImportExtras)"
+        }
+      ],
+      "verdict": "Two tabs of one site: a write puts the whole list only while the store still holds the text this tab last read or wrote; otherwise it reads the list again and merges per bookmark (director.ts listMerge with lmBagMergeRows, #212 review): one this tab added or removed is its own, the others the stored ones; the result is checked again by parseBookmarks."
+    },
+    {
+      "key": "lm-director-watch",
+      "writers": [
+        {
+          "file": "LMexpress/modules/director.ts",
+          "how": "write over KEY_WATCH: the watch list with each added or removed name"
+        },
+        {
+          "file": "LMexpress/engine/core/settings/map-settings.ts",
+          "how": "import (LM_EXPORT_KEYS, lmWatchFits)"
+        },
+        {
+          "file": "LMexpress/engine/core/app/app-menu.ts",
+          "how": "import (lmImportExtras)"
+        }
+      ],
+      "verdict": "As lm-director-bookmarks, merged per name (parseWatch checks the result). The Director configuration (lm-director) merges per field like lmPracticeCfg, unknown fields kept."
+    },
+    {
+      "key": "lmMbProfileSlots",
+      "writers": [
+        {
+          "file": "LMexpress/engine/core/app/app-profiles.ts",
+          "how": "the Multibox profile choice: the slots with ogarioSelectedProfile / ogarioSelectedOldProfile in one transaction (_lmCommitProfileSelection)"
+        },
+        {
+          "file": "LMexpress/engine/core/app/app-settings-storage.ts",
+          "how": "the profile write guard (blocked during a pending import or a failed read)"
+        },
+        {
+          "file": "LMexpress/engine/core/app/app-menu.ts",
+          "how": "import, adopted after the profiles (adoptImportedSlots)"
+        },
+        {
+          "file": "LMexpress/engine/core/settings/map-settings.ts",
+          "how": "import check (LM_EXPORT_KEYS with lmMbSlotsFit)"
+        }
+      ],
+      "verdict": "Whole save, kept on purpose (#212 review): the slots are one allocation (one profile per player, P1/P2 written with the legacy pair keys in the same transaction), so a per-slot merge of two tabs could give one profile to two players or split the pair from its slots. The last explicit choice wins whole, as one choice."
     },
     {
       "key": "lmRadialMenu",

@@ -755,13 +755,14 @@
         /* reads lm-mobile-prefs into the same prefs object (the host API hands it out) */
         function readPrefs() {
             for (var dk in PREF_DEFAULTS) if (Object.prototype.hasOwnProperty.call(PREF_DEFAULTS, dk)) prefs[dk] = PREF_DEFAULTS[dk];
-            var rd = window.lmUtil.lsRead(PREF_KEY);
+            var rd = window.lmUtil.lsRead(PREF_KEY), savedObj: Record<string, unknown> | null = null;
             prefsUnread = !rd.ok;
             try {
                 /* nothing saved: JSON.parse(null) is null (the cast); stored JSON, each value
                  * checked below (any other truthy JSON reads undefined for every key) */
                 var saved: Record<string, unknown> | null = JSON.parse(/** @type {string} */ ((rd.value) as string));
                 if (saved) {
+                    if (typeof saved === 'object' && !Array.isArray(saved)) savedObj = saved;
                     /* numbers within their slider's range (a settings import can bring these too):
                      * a string or NaN here broke the button layout */
                     var num = /** @param {unknown} v @param {number} min @param {number} max @param {number} def @returns {number} */ function (v: unknown, min: number, max: number, def: number): number {
@@ -810,8 +811,9 @@
                 /* #212: stored text that is not JSON reads as the defaults and the next save replaces it: one raw copy first */
                 if (typeof window.lmUtil.lsKeepBroken === 'function') window.lmUtil.lsKeepBroken(PREF_KEY, rd.value);
             }
-            /* #212: the store and this tab's preferences as read: what savePrefs compares with (map-settings.js lmBagText) */
-            if (rd.ok && typeof lmBagNote === 'function') lmBagNote(PREF_KEY, rd.value, lmBagRows(prefs));
+            /* #212: the store and this tab's preferences as read: what savePrefs compares with (map-settings.js lmBagText);
+             * a stored preference this version does not know (a newer version's) is written back as it is */
+            if (rd.ok && typeof lmBagLoad === 'function') lmBagLoad(PREF_KEY, rd.value, lmBagRows(prefs), savedObj);
         }
         readPrefs();
         function savePrefs() {
@@ -821,7 +823,7 @@
                 if (typeof lmBagText === 'function') {
                     var rows = lmBagRows(prefs), w = lmBagText(PREF_KEY, localStorage.getItem(PREF_KEY), prefs, rows);
                     if (w.text !== null) localStorage.setItem(PREF_KEY, w.text);
-                    lmBagNote(PREF_KEY, w.text, rows, w.kept, w.gone);
+                    lmBagNote(PREF_KEY, w.text, rows, w.kept, w.gone, w.extra);
                 } else localStorage.setItem(PREF_KEY, JSON.stringify(prefs));
             } catch (e) { }
         }

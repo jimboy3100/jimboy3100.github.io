@@ -72,17 +72,20 @@
     function loadCfg() {
         var rd = window.lmUtil.lsRead(KEY_CFG);
         cfgUnread = !rd.ok;
-        var c;
+        var c, raw = null;
         try {
-            c = S.sanitizeConfig(JSON.parse(rd.value || 'null'));
+            raw = JSON.parse(rd.value || 'null');
+            c = S.sanitizeConfig(raw);
         }
         catch (e) {
+            raw = null;
             c = S.sanitizeConfig(null);
             keepBroken(KEY_CFG, rd.value);
         }
-        /* #212: the store and this tab's configuration as read: what saveCfg compares with (map-settings.js lmBagText) */
-        if (rd.ok && typeof lmBagNote === 'function')
-            lmBagNote(KEY_CFG, rd.value, lmBagRows(cfgStored(c)));
+        /* #212: the store and this tab's configuration as read: what saveCfg compares with (map-settings.js lmBagText);
+         * a stored field this version does not know (a newer version's) is written back as it is */
+        if (rd.ok && typeof lmBagLoad === 'function')
+            lmBagLoad(KEY_CFG, rd.value, lmBagRows(cfgStored(c)), raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : null, ['name', 'color']);
         return c;
     }
     /* #212: one bounded raw copy of a stored value that cannot be used, before a save replaces it (lmUtil.lsKeepBroken) */
@@ -111,7 +114,7 @@
                 var rows = lmBagRows(o), w = lmBagText(KEY_CFG, localStorage.getItem(KEY_CFG), o, rows);
                 if (w.text !== null)
                     localStorage.setItem(KEY_CFG, w.text);
-                lmBagNote(KEY_CFG, w.text, rows, w.kept, w.gone);
+                lmBagNote(KEY_CFG, w.text, rows, w.kept, w.gone, w.extra);
             }
             else
                 localStorage.setItem(KEY_CFG, JSON.stringify(o));
@@ -120,10 +123,16 @@
     }
     /** @type {PrStore | null} */
     var storeMem = null;
-    function loadStore() {
-        if (storeMem)
+    /* the session copy holds records the storage refused: it stays the copy a run is put over */
+    var storeHeld = false;
+    /* fresh (#212 review, finding 6): read the store again instead of this session's copy (a finished run is put
+     * over the bests and the history stored now, so another tab's runs stay); a refused read keeps the copy */
+    function loadStore(fresh) {
+        if (storeMem && (!fresh || storeHeld))
             return storeMem;
         var rd = window.lmUtil.lsRead(KEY_STORE);
+        if (!rd.ok && storeMem)
+            return storeMem;
         storeUnread = !rd.ok;
         var o = null;
         try {
@@ -144,17 +153,23 @@
         return storeMem;
     }
     /** @param {PrStore} st */
+    /* false when the bests were not stored (a full or blocked storage, or an unread one): they last this session */
     function saveStore(st) {
         storeMem = st;
+        storeHeld = true;
         if (storeUnread) {
             if (!window.lmUtil.lsWritable(KEY_STORE))
-                return;
+                return false;
             storeUnread = false;
         }
         try {
             localStorage.setItem(KEY_STORE, JSON.stringify(st));
         }
-        catch (e) { }
+        catch (e) {
+            return false;
+        }
+        storeHeld = false;
+        return true;
     }
     /* ------------------------------------------------------------------ */
     /* Session                                                             */
@@ -689,8 +704,10 @@
         /* #129 (owner decision): a run played with autoplay is no personal best: its history entry
          * is marked assisted, no best, ghost or "new best"; the results say why */
         var assisted = !!run.assisted;
-        var res = S.recordRun(loadStore(), run.key, r, w.samples, Date.now(), assisted);
-        saveStore(res.store);
+        var res = S.recordRun(loadStore(true), run.key, r, w.samples, Date.now(), assisted);
+        /* #212 review: a record the storage refused is said to last this session only */
+        if (!saveStore(res.store) && typeof window.lmT === 'function')
+            toast('warning', window.lmT('modules.smalltools.storageFull'));
         run.lastRun = assisted ? { r: r, best: false, prev: res.prev, assisted: true } : { r: r, best: res.best, prev: res.prev };
         if (res.best)
             toast('success', T('newBest') + ' ' + T('score') + ': ' + r.score);
@@ -1290,7 +1307,7 @@
     /* a settings import wrote lmPracticeCfg (app-menu.js _lmImportLive): read it again, or the next
      * Start writes the old settings back over it; a running session keeps its own until restart() */
     /* after an import: the configuration, and the bests read again at their next use (#212: they are exported) */
-    P.reloadCfg = function () { cfg = loadCfg(); storeMem = null; if (ses)
+    P.reloadCfg = function () { cfg = loadCfg(); storeMem = null; storeHeld = false; if (ses)
         ses.reloaded = true; ui(); };
     P.run = function (action, arg) {
         if (action === 'open')

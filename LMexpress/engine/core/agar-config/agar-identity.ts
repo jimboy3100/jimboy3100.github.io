@@ -561,9 +561,11 @@ lmIdentitySet.store = (function (): LmIdentityCells | null {
     }
     pollOfficialIdentitySources();
 })();
-/* parsed JSON (JSON boundary: the caller checks it) or fallbackValue */
-function readLocalStorageJSON<T = Record<string, unknown> | null>(key: string, fallbackValue: unknown, throwReadError?: boolean): T;
-function readLocalStorageJSON(key: string, fallbackValue: unknown, throwReadError?: boolean): unknown {
+/* parsed JSON (JSON boundary: the caller checks it) or fallbackValue; seen.raw (#212 review): the exact text the
+ * read found and left in the store (null when none, or when invalid JSON was removed), the baseline of the two-tab
+ * merge (lmBagLoad) without a second read */
+function readLocalStorageJSON<T = Record<string, unknown> | null>(key: string, fallbackValue: unknown, throwReadError?: boolean, seen?: { raw: string | null }): T;
+function readLocalStorageJSON(key: string, fallbackValue: unknown, throwReadError?: boolean, seen?: { raw: string | null }): unknown {
     var rawValue;
     try {
         rawValue = window.localStorage.getItem(key);
@@ -572,6 +574,7 @@ function readLocalStorageJSON(key: string, fallbackValue: unknown, throwReadErro
         console.warn('[Legend Mod] localStorage JSON read failed:', key);
         return fallbackValue;
     }
+    if (seen) seen.raw = rawValue;
     try {
         if (rawValue === null) {
             return fallbackValue;
@@ -590,6 +593,7 @@ function readLocalStorageJSON(key: string, fallbackValue: unknown, throwReadErro
         try { if (window.lmUtil && typeof window.lmUtil.lsKeepBroken === 'function') window.lmUtil.lsKeepBroken(key, rawValue); } catch (keepError) { }
         try {
             window.localStorage.removeItem(key);
+            if (seen) seen.raw = null;
         } catch (removeError) { }
         return fallbackValue;
     }

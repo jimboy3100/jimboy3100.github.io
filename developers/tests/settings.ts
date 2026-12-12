@@ -2717,6 +2717,18 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
             !dErr && J(dPv) === J([{ bag: 'ogarioHotkeys', key: 'Q', from: null, to: 'hk-split' }]) && dRb === true &&
             ctx.localStorage.getItem('ogarioHotkeys') === J({ W: 'hk-feed', Q: 'hk-split' }), J([dErr, dPv, dRb, ctx.localStorage.getItem('ogarioHotkeys')]));
     }
+    /* #212 review (finding 5): a save that merged another tab's rows (map-settings.js lmBagHistory) gives the stored copy it
+     * went over: the entry's "before" is the stored value and the other tab's rows are no change; the next save without
+     * one is counted from what was written */
+    {
+        const rh = (g.LM as { settings: { recordHistory(b: string, c: object, co?: boolean, base?: object): void } }).settings.recordHistory;
+        ctx.localStorage.setItem('lmSettingsHistory', '[]');
+        rh('ogarioThemeSettings', { mainColor: '#222222', other: 5 }, false, { mainColor: '#111111', other: 5 });
+        rh('ogarioThemeSettings', { mainColor: '#222222', other: 6 }, false);
+        const hl = JSON.parse(ctx.localStorage.getItem('lmSettingsHistory') || '[]') as { diff: Record<string, unknown> }[];
+        check('#212 review: a merged save\'s history counts from the stored copy it went over, the next save from what was written',
+            hl.length === 2 && J(hl[1]!.diff) === J({ mainColor: ['#111111', '#222222'] }) && J(hl[0]!.diff) === J({ other: [5, 6] }), J(hl));
+    }
     /* an old stats position or chat corner with damaged text in lmHudAdopt: the strict fold (the load, the
      * import) threw, which paused the gameplay or theme save for the session and refused the import; the
      * place is written over it. A refused read still throws. */
@@ -4308,7 +4320,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const keep = {
         save: saves >= 25 && /function savePrefs\(\) \{\s*if \(prefsUnread\) \{[^\n]*\}\s*try \{[^]*?lmBagText\(PREF_KEY, [^]*?localStorage\.setItem\(PREF_KEY, JSON\.stringify\(prefs\)\);/.test(boot),
         reset: /_lmResetStoredSettings\(\[[^\]]*'lm-mobile-prefs'\][,)]/.test(appMenu),
-        exp: /\{ key: 'lm-mobile-prefs', type: 'o' \}/.test(mapSet) && /\{ key: 'lm-mobile-layouts', type: 'o' \}/.test(mapSet),
+        exp: /\{ key: 'lm-mobile-prefs', type: 'o' \}/.test(mapSet) && /\{ key: 'lm-mobile-layouts', type: 'o'(?:, entries: lmTouchLayoutsFit)? \}/.test(mapSet),
         imp: /changed\('lm-mobile-prefs'\) && MH/.test(appMenu) && /MH\.reloadPrefs\(\)/.test(appMenu),
         editor: /#lm-ed-open'\)\)\.addEventListener\('click', function \(\) \{\s*settingsEditor\(function \(\) \{ if \(window\.LMMobileEditor && window\.LMMobileEditor\.open\) window\.LMMobileEditor\.open\(\); \}\);/.test(boot) && /function openEditor\(\) \{\s*loadEditor\(function \(\) \{ if \(window\.LMMobileEditor && window\.LMMobileEditor\.open\) window\.LMMobileEditor\.open\(\); \}\);/.test(boot) &&
             /ed\.openPreset\('left'\)/.test(boot)
@@ -5068,7 +5080,9 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const TV = (ctx as unknown as { lmThemeValue(k: string, v: unknown): unknown }).lmThemeValue;
     const inDefs = vm.runInContext('[Object.prototype.hasOwnProperty.call(LM_THEME_DEFAULTS, "foodGlowSize"), Object.prototype.hasOwnProperty.call(LM_THEME_SCHEMA, "foodGlowSize"), Object.prototype.hasOwnProperty.call(defaultSettings, "foodGlowSize")]', ctx) as boolean[];
     const glowReaders = ['LMexpress/engine/core/app/app-theme-controls.js', 'LMexpress/engine/core/render/render-2d-borders-food.js', 'LMexpress/engine/core/render/render-pixi-land-pack.js',
-        'LMexpress/engine/core/settings/theme-presets.js', 'LMexpress/modules/themeworkshop.js'].filter((f) => /foodGlowSize/.test(fs.readFileSync(path.join(root, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')));
+        'LMexpress/engine/core/settings/theme-presets.js', 'LMexpress/modules/themeworkshop.js'].filter((f) => /foodGlowSize/.test(fs.readFileSync(path.join(root, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+            /* the list of retired keys (#212 review: the next save drops them) is no reader */
+            .replace(/var LM_THEME_RETIRED = \['foodGlowSize'\];/, '')));
     ds.foodGlowSize = 6; ds.foodColor = '#33cc66'; ds.foodSize = 1;
     bw.LM = { viewX: 0, viewY: 0 };
     const FR = bw.drawRender as { canvasWidth: number; canvasHeight: number; camX: number; camY: number; drawCachedFood(c: unknown, f: unknown[], s: number): void };
@@ -5516,8 +5530,9 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         const theme = vm.runInContext('({\n' + mainAst.symbol('loadThemeSettings') + ',\n' + mainAst.symbol('saveThemeSettings') + ',\n' + opt('_lmHudFold') + opt('_lmHudKeep') +
             '_lmHudKept: null, _lmHudUnread: null, _lmHudShown: null,\n_lmThemeLoadPending: true })', t) as { loadThemeSettings(): void; saveThemeSettings(): void };
         const hk = vm.runInContext('({\n' + mainAst.symbol('loadHotkeys') + ',\n' + mainAst.symbol('_lmCommitBindings') + ',\n' + opt('_lmHotkeyRows') + opt('_lmHotkeyMerge') +
-            mainAst.symbol('saveCommands') + ',\n' + mainAst.symbol('syncMessageKey') + ',\n' + mainAst.symbol('isMouseKey') + ',\n' + mainAst.symbol('loadDefaultHotkeys') +
-            ',\nmigrateBrowserSpecificHotkeys() { }, addMissingDefaultHotkeys() { }, migrateMouseControls() { return 0; }, defaultMessageKey: "ENTER", defaultFreeSpectateKey: "Q", _lmHotkeysLoadPending: true })', t) as { loadHotkeys(): void; _lmCommitBindings(): boolean; saveCommands(): void };
+            mainAst.symbol('saveCommands') + ',\n' + mainAst.symbol('syncMessageKey') + ',\n' + mainAst.symbol('isMouseKey') + ',\n' + mainAst.symbol('loadDefaultHotkeys') + ',\n' + opt('resetHotkeys') +
+            'pad() { return null; }, showAllKeys() { }, queueSave() { }, flushSave() { this._lmCommitBindings(); },\n' +
+            'migrateBrowserSpecificHotkeys() { }, addMissingDefaultHotkeys() { }, migrateMouseControls() { return 0; }, defaultMessageKey: "ENTER", defaultFreeSpectateKey: "Q", _lmHotkeysLoadPending: true })', t) as { loadHotkeys(): void; _lmCommitBindings(): boolean; saveCommands(): void; resetHotkeys?: () => void };
         return {
             t, S: t.defaultmapsettings, T: t.defaultSettings,
             load() { app.loadSettings(); theme.loadThemeSettings(); hk.loadHotkeys(); return this; },
@@ -5525,6 +5540,8 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
             save() { try { return app.saveSettings(t.defaultmapsettings, 'ogarioSettings'); } catch (e) { return false; } },
             saveTheme() { try { theme.saveThemeSettings(); return true; } catch (e) { return false; } },
             saveHk() { return hk._lmCommitBindings(); },
+            /* the Hotkeys window's Reset (its save runs at once) */
+            resetHk() { if (hk.resetHotkeys) hk.resetHotkeys(); },
             /* a refused save throws to its caller (saveHotkeys) */
             saveCmd() { try { hk.saveCommands(); return true; } catch (e) { return false; } }
         };
@@ -5877,6 +5894,252 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
                 f(); same = same && mem.get(MK) === A.whole(); }
             mr['oneTab'] = same; }
         r['mobileLayouts'] = mr;
+    }
+    /* #212 review (comment 7644243892, findings 1 and 3 to 6), the same real load / save code in two tabs over one storage:
+     * 1. a stored key this version does not know (a newer version's) stays through a one-tab save and a merge, the
+     *    retired ones (a fold's relayDeltaV7, the theme's foodGlowSize) go; one tab writes its values with the unknown
+     *    ones after them;
+     * 3. the baseline is the text the load read: another tab's write that lands after the read (the old second read
+     *    took it for this tab's) stays; a refused second write of the hotkeys puts back only this save's own text;
+     * 4. an explicit replacement (the Hotkeys Reset, the gamepad Reset, a preset) writes every row it set, also one
+     *    equal to what the tab read, so another tab's newer row goes;
+     * 5. a save that merged another tab's rows records its history from the stored copy it went over;
+     * 6. the Theme Workshop per theme (an action that waited for a confirmation keeps the themes another tab saved or
+     *    deleted meanwhile), the Practice records (a finished run goes over the bests stored now), the Director's
+     *    configuration, watch list and bookmarks per field / nick / bookmark; one tab writes the same bytes */
+    {
+        const rv: Record<string, Record<string, boolean>> = {};
+        const lsR = { lsRead(k: string) { try { return { ok: true, value: store.getItem(k) }; } catch (e) { return { ok: false, value: null }; } },
+            lsWritable(k: string) { const rd = lsR.lsRead(k); return rd.ok && rd.value === null; },
+            lsSetJson(k: string, v: unknown) { try { store.setItem(k, J(v)); return true; } catch (e) { return false; } } };
+        const fn = <F>(x: { t: TabCtx }, n: string): F => x.t[n] as F;
+        /* 1. unknown keys */
+        {
+            reset();
+            const s0 = JSON.parse(J(D)) as Bag, th0 = JSON.parse(J(T0)) as Bag;
+            s0['futurePref'] = { a: 1 }; s0['relayDeltaV7'] = true; th0['futureTheme'] = '#abcdef'; th0['foodGlowSize'] = 6;
+            mem.set('ogarioSettings', J(s0)); mem.set('ogarioThemeSettings', J(th0)); mem.set('ogarioCommands', J(Object.assign({}, CMD0, { comm99: 'Future' })));
+            const A = tab().load();
+            A.S.showMass = !D.showMass; A.save();
+            const fastBytes = mem.get('ogarioSettings') === J(Object.assign(JSON.parse(J(A.S)) as Bag, { futurePref: { a: 1 } }));
+            A.T[t1] = !T0[t1]; A.saveTheme(); A.t.chatCommand['comm1'] = 'Go'; A.saveCmd();
+            const s = got('ogarioSettings'), th = got('ogarioThemeSettings'), c = got('ogarioCommands');
+            const fast = fastBytes && J(s['futurePref']) === J({ a: 1 }) && !('relayDeltaV7' in s) && s['showMass'] === !D.showMass &&
+                th['futureTheme'] === '#abcdef' && !('foodGlowSize' in th) && th[t1] === !T0[t1] && c['comm99'] === 'Future' && c['comm1'] === 'Go';
+            /* another tab of a newer version (a key this one lacks) or an older one (the retired foodGlowSize) wrote since */
+            const nv = got('ogarioSettings'); nv['otherFuture'] = 7; nv['showGrid'] = !D.showGrid; mem.set('ogarioSettings', J(nv));
+            const tv = got('ogarioThemeSettings'); tv['foodGlowSize'] = 3; tv['futureTheme2'] = 1; tv[t2] = !T0[t2]; mem.set('ogarioThemeSettings', J(tv));
+            const cv = got('ogarioCommands'); cv['comm98'] = 'Newer'; mem.set('ogarioCommands', J(cv));
+            A.S.fpsLimit = 60; A.save(); A.T[tCol] = '#123456'; A.saveTheme(); A.t.chatCommand['comm2'] = 'Up'; A.saveCmd();
+            const s2 = got('ogarioSettings'), th2 = got('ogarioThemeSettings'), c2 = got('ogarioCommands');
+            const merged = s2['otherFuture'] === 7 && J(s2['futurePref']) === J({ a: 1 }) && s2['showGrid'] === !D.showGrid && s2['fpsLimit'] === 60 &&
+                th2['futureTheme2'] === 1 && th2['futureTheme'] === '#abcdef' && !('foodGlowSize' in th2) && th2[t2] === !T0[t2] && th2[tCol] === '#123456' &&
+                c2['comm98'] === 'Newer' && c2['comm99'] === 'Future' && c2['comm2'] === 'Up';
+            A.S.fpsLimit = 90; A.save();
+            const s3 = got('ogarioSettings'), C = tab().load();
+            const later = s3['otherFuture'] === 7 && J(s3['futurePref']) === J({ a: 1 }) && s3['fpsLimit'] === 90 && C.S.fpsLimit === 90 && !('otherFuture' in C.S);
+            rv['unknownKeys'] = { fast, merged, later };
+        }
+        /* 2. the owners' entry rules at the import boundary (LM_EXPORT_KEYS entries): each agrees with its owner's real cleaner
+         * (an entry it refuses is one the owner drops when it reads the store); an import with such an entry is refused for
+         * that key alone (nothing written for it, the other keys go in), empty collections and an older version's entries
+         * (the gamepad's own action names, a bookmark without zoom, an unchosen player) go in; the export is unchanged */
+        {
+            const xc = ctx as unknown as { LM_EXPORT_KEYS: Array<{ key: string; entries?: (v: unknown) => boolean }>; lmExportExtras(ls: { getItem(k: string): string | null }, strict?: boolean): Record<string, unknown>;
+                lmImportExtras(src: Record<string, unknown>, set: (k: string, t: string) => void, remove: (k: string) => void, step?: (k: string) => void, get?: (k: string) => string | null): void };
+            const rule = (k: string): ((v: unknown) => boolean) => { const e = xc.LM_EXPORT_KEYS.filter((x) => x.key === k)[0]; return e && e.entries ? e.entries : () => true; };
+            const he = tab();
+            vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/hudeditor.js'), 'utf8'), he.t);
+            const heI = (he.t['LMHudEditor'] as { _internal: { reset(): void; load(): { list: unknown[] } } })._internal;
+            const edS2 = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMmobile/LMmobile-editor.js'), 'utf8'), 'LMmobile-editor.js');
+            const edClean = vm.runInContext('(function (W) {\n' + edS2.through('/KEY', 'cleanStore') + '\nreturn cleanStore;\n})({})', tab().t) as (raw: unknown) => { named: Record<string, unknown> };
+            const stS2 = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/modules/smalltools.js'), 'utf8'), 'smalltools.js');
+            const radClean = vm.runInContext('(function () {\nvar own = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };\n' +
+                ['/isObj', '/HK_RE', '/RADIAL_MAX', '/RADIAL_SKIP', '/cleanRadial'].map((n) => stS2.symbol(n)).join('\n') + '\nreturn cleanRadial;\n})()', tab().t) as (raw: unknown) => string[];
+            const gp3 = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/gamepad.js'), 'utf8'), 'gamepad.js');
+            const padAction = vm.runInContext('(function () {\nvar hasOwn = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };\n' + gp3.symbol('OLD_ACTIONS') + '\n' + gp3.symbol('cleanAction') +
+                '\nreturn cleanAction;\n})()', tab().t) as (a: unknown) => string | null;
+            const contract: [string, unknown[], (v: unknown) => boolean][] = [
+                ['lmHudLayouts', [{ v: 1, list: [{ name: 'A', c: {} }, { name: 'B' }] }, { v: 1, list: [null] }, { v: 1, list: [{ name: '  <>' }] }, { v: 1, list: [[1]] }, { v: 1, list: [{ name: 5 }] }, { v: 1, list: [] }],
+                    (v) => { mem.set('lmHudLayouts', J(v)); heI.reset(); return heI.load().list.length === (v as { list: unknown[] }).list.length; }],
+                ['lm-mobile-layouts', [{ v: 1, named: { One: { landscape: null } } }, { v: 1, named: { '': {} } }, { v: 1, named: { ['x'.repeat(30)]: {} } }, { v: 1, named: { Two: 5 } }, { v: 1, named: { constructor: {} } }, { v: 1, named: {} }],
+                    (v) => Object.keys(edClean(v).named).length === Object.keys((v as { named: Bag }).named).length],
+                ['lmRadialMenu', [{ v: 1, items: ['hk-split', 'hk-feed'] }, { v: 1, items: ['hk-radialMenu'] }, { v: 1, items: [5] }, { v: 1, items: ['split'] }, { v: 1, items: [] }],
+                    (v) => radClean(v).length === (v as { items: unknown[] }).items.length],
+                ['lmGamepad', [{ v: 1, map: { 0: 'hk-split', 1: 'split', 2: 'none', 3: 'menu' } }, { v: 1, map: { 0: 'boom' } }, { v: 1, map: { 0: 5 } }, { v: 1, map: {} }],
+                    (v) => Object.values((v as { map: Bag }).map).every((a) => padAction(a) !== null)]
+            ];
+            const agree = contract.map(([k, cases, keeps]) => cases.map((v) => rule(k)(v) === keeps(v)).join(''));
+            const tw = rule('lmThemeWorkshop'), bm = rule('lm-director-bookmarks'), mb = rule('lmMbProfileSlots');
+            const TH = (id: string, theme: Bag): Bag => ({ v: 1, themes: [{ id, name: 'x', body: { theme } }] });
+            const fixtures = [!tw({ v: 1, themes: [null] }), !tw(TH('BAD!', { mainColor: '#111111' })), !tw(TH('t1', {})), !tw(TH('t1', { nope: 1 })), tw(TH('t1', { mainColor: '#111111' })), tw({ v: 1, themes: [] }),
+                !bm([{ x: 'a', y: 1 }]), !bm([{ x: 1, y: 2, zoom: 99 }]), !bm([{ x: 1, y: 2, vnr: 7 }]), bm([{ x: 1, y: 2 }]), bm([{ name: 'M', x: 1, y: 2, zoom: 0.5, vnr: 2 }]),
+                !mb({ v: 1, slots: [1.5] }), !mb({ v: 1, slots: ['1'] }), mb({ v: 1, slots: [0, null, 2] })];
+            const setK: string[] = [];
+            xc.lmImportExtras({ lmThemeWorkshop: { v: 1, themes: [null] }, lmHudLayouts: { v: 1, list: [{ name: ' ' }] }, 'lm-mobile-layouts': { v: 1, named: { Two: 5 } }, lmRadialMenu: { v: 1, items: ['hk-radialMenu'] },
+                lmGamepad: { v: 1, map: { 0: 'boom' } }, 'lm-director-bookmarks': [{ x: 'a', y: 1 }], lmMbProfileSlots: { v: 1, slots: [1.5] }, lmSmallTools: { shot: { lb: true } } }, (k) => { setK.push(k); }, () => { }, undefined, () => null);
+            const okIn: string[] = [];
+            xc.lmImportExtras({ lmThemeWorkshop: { v: 1, themes: [] }, lmHudLayouts: { v: 1, list: [] }, 'lm-mobile-layouts': { v: 1, named: {} }, lmRadialMenu: { v: 1, items: [] }, lmGamepad: { v: 1, map: { 0: 'split' } },
+                'lm-director-bookmarks': [{ x: 1, y: 2 }], lmMbProfileSlots: { v: 1, slots: [null, 0] } }, (k) => { okIn.push(k); }, () => { }, undefined, () => null);
+            let exported: Record<string, unknown> = {};
+            try { exported = xc.lmExportExtras({ getItem: (k: string) => (k === 'lmThemeWorkshop' ? J({ v: 1, themes: [null] }) : null) }, true); } catch (e) { exported = {}; }
+            rv['importEntries'] = {
+                agree: agree.every((a) => !/false/.test(a)), fixtures: fixtures.every(Boolean), refusedAlone: J(setK) === J(['lmSmallTools']), emptyAndOlderIn: okIn.length === 7,
+                exportUnchanged: J(exported['lmThemeWorkshop']) === J({ v: 1, themes: [null] })
+            };
+            if (!rv['importEntries']['agree']) rv['importEntries']['agreeDetail_' + contract.map(([k], i) => k + ':' + agree[i]).join('|')] = false;
+        }
+        /* 3. the baseline is the text the load read; the hotkeys' rollback */
+        {
+            reset();
+            mem.set('ogarioCommands', J(CMD0));
+            const peer: Record<string, (o: Bag) => void> = {
+                ogarioSettings: (o) => { o['showGrid'] = !D.showGrid; },
+                ogarioThemeSettings: (o) => { o[t2] = !T0[t2]; },
+                ogarioHotkeys: (o) => { delete o['W']; o['F'] = 'hk-feed'; },
+                ogarioCommands: (o) => { o['comm3'] = 'Peer'; }
+            };
+            const done: Record<string, boolean> = {}, get0 = store.getItem;
+            /* the other tab writes right after this tab's load read each store */
+            store.getItem = (k: string): string | null => {
+                const v = get0(k), p = peer[k];
+                if (p && !done[k] && v !== null) { done[k] = true; const o = JSON.parse(v) as Bag; p(o); mem.set(k, J(o)); }
+                return v;
+            };
+            let A: ReturnType<typeof tab>;
+            try { A = tab().load(); } finally { store.getItem = get0; }
+            A.S.showMass = !D.showMass; A.save(); A.T[t1] = !T0[t1]; A.saveTheme();
+            delete A.t.hotkeys['N']; A.t.hotkeys['M'] = 'hk-new'; A.saveHk(); A.t.chatCommand['comm1'] = 'Mine'; A.saveCmd();
+            const s = got('ogarioSettings'), th = got('ogarioThemeSettings'), h = got('ogarioHotkeys'), c = got('ogarioCommands');
+            const baseline = s['showGrid'] === !D.showGrid && s['showMass'] === !D.showMass && th[t2] === !T0[t2] && th[t1] === !T0[t1] &&
+                h['F'] === 'hk-feed' && !('W' in h) && h['M'] === 'hk-new' && c['comm3'] === 'Peer' && c['comm1'] === 'Mine';
+            /* the binding commit's second write (the known commands) fails right after another tab wrote the bindings */
+            reset();
+            mem.set('ogarioHotkeysKnown', J(['hk-split']));
+            const B = tab().load(), set0 = store.setItem, peerHk = J({ SPACE: 'hk-split', P: 'hk-feed', ENTER: 'hk-chatMessage', 'spec-messageKey': 'ENTER' });
+            store.setItem = (k: string, v: string): void => { if (k === 'ogarioHotkeysKnown') { mem.set('ogarioHotkeys', peerHk); throw new Error('QuotaExceededError'); } set0(k, v); };
+            delete B.t.hotkeys['N']; B.t.hotkeys['M'] = 'hk-new';
+            let wrote = true;
+            try { wrote = B.saveHk(); } finally { store.setItem = set0; }
+            rv['baseline'] = { baseline, rollbackKeepsPeer: !wrote && mem.get('ogarioHotkeys') === peerHk };
+        }
+        /* 4. explicit replacements */
+        {
+            reset();
+            const A = tab().load(), B = tab().load();
+            delete B.t.hotkeys['W']; B.t.hotkeys['F'] = 'hk-feed'; B.saveHk();
+            A.resetHk();
+            const hotkeysReset = sameMap(got('ogarioHotkeys'), HK0);
+            B.S.fpsLimit = 90; B.save();
+            /* a preset (app-menu-build.js) sets fpsLimit to the value this tab has */
+            fn<(n: string, k?: string[]) => void>(A, 'lmBagTouch')('ogarioSettings', ['fpsLimit']); A.S.showMass = !D.showMass; A.save();
+            const s = got('ogarioSettings');
+            const gp2 = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/gamepad.js'), 'utf8'), 'gamepad.js');
+            const gpC = '(function (window) {\nvar BUTTON_COUNT = 4, map = null, mapUnread = false;\nvar hasOwn = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };\nfunction storage() { return localStorage; }\n' +
+                ['STORE_KEY', 'START', 'DEFAULT_MAP', 'OLD_ACTIONS'].map((n) => gp2.symbol(n)).join('\n') + '\n' + gp2.through('cleanAction', 'cleanMap') + '\n' + gp2.symbol('cleanConfig') + '\n' +
+                gp2.through('load', 'save') + '\nreturn { load: load, save: save, map: function () { return map; }, set: function (i, a) { map[i] = a; },' +
+                ' reset: function () { map = cleanMap(null); if (typeof lmBagTouch === "function") lmBagTouch(STORE_KEY); save(); } };\n})';
+            type PadT = { load(): void; save(): boolean; map(): Bag; set(i: number, a: string): void; reset(): void };
+            const padTab = (): PadT => (vm.runInContext(gpC, tab().t) as (w: unknown) => PadT)({ lmUtil: lsR });
+            mem.set('lmGamepad', J({ v: 1, map: { 0: 'hk-split', 1: 'hk-feed', 2: 'none', 3: 'menu' } }));
+            const PA = padTab(), PB = padTab(); PA.load(); PB.load();
+            PB.set(0, 'hk-new'); PB.save(); PA.reset();
+            const padReset = J(got('lmGamepad')) === J({ v: 1, map: PA.map() }) && got('lmGamepad')['map'] !== undefined && (got('lmGamepad')['map'] as Bag)['0'] !== 'hk-new' &&
+                /resetMap: function \(temp\) \{\s*cancelHolds\(\);\s*map = cleanMap\(null\);[^}]*lmBagTouch\(STORE_KEY\)/.test(fs.readFileSync(path.join(root, 'LMexpress/engine/gamepad.js'), 'utf8'));
+            const menuB = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-menu-build.js'), 'utf8'), twJs = fs.readFileSync(path.join(root, 'LMexpress/modules/themeworkshop.js'), 'utf8');
+            const wired = /lmBagTouch\('ogarioSettings', keys\);\s*try \{\s*application\.saveSettings/.test(menuB) && /lmBagTouch\('ogarioSettings', Object\.keys\(snap\)\)/.test(menuB) &&
+                /lmBagTouch\('ogarioThemeSettings', Object\.keys\(target\)\)/.test(twJs) && /lmBagTouch\('ogarioThemeSettings', p\.keys\)/.test(twJs);
+            rv['explicit'] = { hotkeysReset, preset: s['fpsLimit'] === D.fpsLimit && s['showMass'] === !D.showMass, padReset, wired };
+        }
+        /* 5. the history of a merged save */
+        {
+            reset();
+            const calls: { bag: string; cur: Bag; base: Bag | null }[] = [];
+            const A = tab(), B = tab();
+            A.t['LM'] = { settings: { recordHistory(bag: string, cur: object, _c?: boolean, base?: object) { calls.push({ bag, cur: JSON.parse(J(cur)) as Bag, base: base ? JSON.parse(J(base)) as Bag : null }); } } };
+            A.load(); B.load();
+            B.S.fpsLimit = 90; B.save(); B.T[tCol] = '#654321'; B.saveTheme();
+            A.S.showMass = !D.showMass; A.save(); A.T[t1] = !T0[t1]; A.saveTheme();
+            const last = (bag: string) => calls.filter((c) => c.bag === bag).pop();
+            const diff = (c: { cur: Bag; base: Bag | null } | undefined): string[] | null => c && c.base ? Object.keys(c.cur).filter((k) => J(c.cur[k]) !== J(c.base![k])) : null;
+            const sc = last('ogarioSettings'), tc = last('ogarioThemeSettings');
+            rv['history'] = {
+                settings: J(diff(sc)) === J(['showMass']) && !!sc && sc.cur['fpsLimit'] === 90,
+                theme: J(diff(tc)) === J([t1]) && !!tc && tc.cur[tCol] === '#654321'
+            };
+        }
+        /* 6. the Theme Workshop, the Practice records and the Director */
+        {
+            const twS = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/modules/themeworkshop.js'), 'utf8'), 'themeworkshop.js');
+            const twCode = '(function (W) {\nvar own = Object.prototype.hasOwnProperty, KEY_STORE = \'lmThemeWorkshop\', MAX_STORE_CHARS = 1e6, MAX_THEMES = 30, storeUnread = false;\n' +
+                'function cleanStore(raw) { var l = raw && Array.isArray(raw.themes) ? raw.themes : []; return { v: 1, themes: l.filter(function (e) { return e && typeof e.id === "string"; }) }; }\nfunction fitStore() { return true; }\n' +
+                'function store() { return W.localStorage; }\nfunction writeText(k, t) { try { W.localStorage.setItem(k, t); return true; } catch (e) { return false; } }\n' +
+                twS.through('/loadStore', 'saveStore') + '\nreturn { load: loadStore, save: saveStore };\n})';
+            type TwSt = { v: number; themes: Bag[] };
+            type TwT = { load(): TwSt; save(st: TwSt): string };
+            const twTab = (): TwT => (vm.runInContext(twCode, tab().t) as (w: unknown) => TwT)({ lmUtil: lsR, localStorage: store });
+            const E = (id: string, name: string): Bag => ({ id, name, body: { theme: { mainColor: '#111111' } } });
+            const ids = (): string => (got('lmThemeWorkshop') as unknown as TwSt).themes.map((e) => String(e['id']) + ':' + String(e['name'])).join(',');
+            reset(); mem.set('lmThemeWorkshop', J({ v: 1, themes: [E('t1', 'One'), E('t2', 'Two')] }));
+            const A = twTab(), B = twTab();
+            /* an action read the store and waits for a confirmation; the other tab saves a theme meanwhile */
+            const stA = A.load(), stB = B.load();
+            stB.themes.unshift(E('t3', 'Three')); B.save(stB);
+            stA.themes[0]!['name'] = 'One!'; A.save(stA);
+            const kept = ids() === 't3:Three,t1:One!,t2:Two';
+            const stA2 = A.load(), stB2 = B.load();
+            stB2.themes.unshift(E('t4', 'Four')); B.save(stB2);
+            stA2.themes = stA2.themes.filter((e) => e['id'] !== 't2'); A.save(stA2);
+            const deleted = ids() === 't4:Four,t3:Three,t1:One!';
+            const st = A.load(); st.themes.unshift(E('t5', 'Five')); A.save(st);
+            rv['themeWorkshop'] = { kept, deleted, oneTab: mem.get('lmThemeWorkshop') === J(st) };
+            /* the Practice records: a finished run is recorded over the store read again (finished: loadStore(true)) */
+            const prS2 = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/modules/practice.js'), 'utf8'), 'practice.js');
+            const prJs = fs.readFileSync(path.join(root, 'LMexpress/modules/practice.js'), 'utf8');
+            const prCode = '(function (window, S) {\nvar KEY_CFG = \'lmPracticeCfg\', KEY_STORE = \'lmPracticeStore\', cfgUnread = false, storeUnread = false;\n' + prS2.through('loadCfg', 'saveStore') + '\nreturn { load: loadStore, save: saveStore };\n})';
+            type PrSt = { v: number; best: Record<string, { s: number }>; hist: Bag[] };
+            const prSim = { validateStore: (o: unknown): PrSt => (o && typeof o === 'object' && (o as Bag)['v'] === 1 ? JSON.parse(J(o)) as PrSt : { v: 1, best: {}, hist: [] }), emptyStore: (): PrSt => ({ v: 1, best: {}, hist: [] }) };
+            const fresh = /S\.recordRun\(loadStore\(true\)/.test(prJs);
+            const prTab = () => (vm.runInContext(prCode, tab().t) as (w: unknown, s: unknown) => { load(f?: boolean): PrSt; save(st: PrSt): boolean })({ lmUtil: lsR }, prSim);
+            /* a run as finished() records it (S.recordRun over the store it is given) */
+            const run = (p: ReturnType<typeof prTab>, k: string, sc: number) => { const st = prSim.validateStore(p.load(fresh)); if (!st.best[k] || sc > st.best[k]!.s) st.best[k] = { s: sc }; st.hist.push({ k, s: sc }); return p.save(st); };
+            reset();
+            const PA = prTab(), PB = prTab(); PA.load(); PB.load();
+            run(PB, 'ffa|1|1', 50); const savedA = run(PA, 'ffa|2|2', 70); run(PB, 'ffa|1|1', 40);
+            const pr = got('lmPracticeStore') as unknown as PrSt;
+            rv['practice'] = { records: savedA && pr.best['ffa|1|1']?.s === 50 && pr.best['ffa|2|2']?.s === 70 && pr.hist.length === 3, fresh,
+                told: /if \(!saveStore\(res\.store\)/.test(prJs) };
+            /* the Director: its read / write of the configuration (per field), the watch list (per nick) and the bookmarks (per bookmark) */
+            const drS = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/modules/director.js'), 'utf8'), 'director.js');
+            let drMerge = true;
+            try { drS.symbol('/listMerge'); } catch (e) { drMerge = false; }
+            const drCode = '(function (W) {\nvar unread = {}, KEY_CFG = \'lm-director\', KEY_MARKS = \'lm-director-bookmarks\', KEY_WATCH = \'lm-director-watch\';\n' +
+                'function isRec(v) { return !!v && typeof v === "object"; }\nfunction parseJSON(r) { if (typeof r !== "string" || !r) return null; try { return JSON.parse(r); } catch (e) { return null; } }\n' +
+                'function parseWatch(v) { return Array.isArray(v) ? v.filter(function (n) { return typeof n === "string" && n; }) : []; }\nfunction parseBookmarks(v) { return Array.isArray(v) ? v.filter(isRec) : []; }\n' +
+                ['/read', '/write'].concat(drMerge ? ['/listMap', '/listRows', '/rowsOf', '/listMerge', '/noteRead'] : []).map((n) => drS.symbol(n)).join('\n') +
+                '\nfunction note(k) { var r = read(k), v = parseJSON(r); if (k === KEY_WATCH) v = parseWatch(v); else if (k === KEY_MARKS) v = parseBookmarks(v); else v = isRec(v) ? v : {};' +
+                (drMerge ? ' noteRead(k, r, v);' : '') + ' return v; }\nreturn { note: note, write: write };\n})';
+            type DrT = { note(k: string): unknown; write(k: string, v: unknown): boolean };
+            const drTab = (): DrT => (vm.runInContext(drCode, tab().t) as (w: unknown) => DrT)({ lmUtil: lsR, localStorage: store });
+            reset();
+            mem.set('lm-director', J({ dwellSec: 6, followMs: 250, hide: { bell: false } })); mem.set('lm-director-watch', J(['Ann', 'Bob'])); mem.set('lm-director-bookmarks', J([{ name: 'M', x: 1, y: 2, zoom: 0 }]));
+            const DA = drTab(), DB = drTab();
+            const ca = DA.note('lm-director') as Bag, cb = DB.note('lm-director') as Bag, wa = DA.note('lm-director-watch') as string[], wb = DB.note('lm-director-watch') as string[];
+            const ma = DA.note('lm-director-bookmarks') as Bag[], mb = DB.note('lm-director-bookmarks') as Bag[];
+            cb['followMs'] = 500; DB.write('lm-director', cb); ca['dwellSec'] = 9; DA.write('lm-director', ca);
+            wb.push('Cid'); DB.write('lm-director-watch', wb); wa.splice(wa.indexOf('Bob'), 1); wa.push('Dee'); DA.write('lm-director-watch', wa);
+            mb.push({ name: 'B', x: 5, y: 5, zoom: 0 }); DB.write('lm-director-bookmarks', mb); ma.push({ name: 'A', x: 9, y: 9, zoom: 0 }); DA.write('lm-director-bookmarks', ma);
+            const dc = got('lm-director'), dw = JSON.parse(mem.get('lm-director-watch') || '[]') as string[], dm = JSON.parse(mem.get('lm-director-bookmarks') || '[]') as Bag[];
+            const DC = drTab(); DC.note('lm-director'); const one = DC.note('lm-director-watch') as string[]; one.push('Eve'); DC.write('lm-director-watch', one);
+            rv['director'] = {
+                cfg: dc['followMs'] === 500 && dc['dwellSec'] === 9,
+                watch: J(dw.slice().sort()) === J(['Ann', 'Cid', 'Dee']),
+                marks: J(dm.map((b) => b['name']).sort()) === J(['A', 'B', 'M']),
+                oneTab: mem.get('lm-director-watch') === J(one)
+            };
+        }
+        check('#212 review: unknown keys stay (one tab and merged; retired ones go), the baseline is the text the load read, the hotkeys rollback keeps another tab\'s write, an explicit Reset / preset writes every row it set, a merged save records its history from the stored copy, and the Theme Workshop, the Practice records and the Director merge per theme / record / field / nick / bookmark',
+            Object.keys(rv).every((k) => Object.values(rv[k]!).every(Boolean)), J(rv));
     }
     check('#212 two tabs: settings, theme and hotkeys changed in two tabs both stay, the same key is the last tab\'s, a refused read or write at any step loses nothing and writes no part, an older version\'s whole save then this one keeps both, a Restore elsewhere stays, one tab writes the same bytes; the same for the chat commands, the gamepad buttons, the touch preferences and the Practice configuration; the screenshot options per option; the HUD and touch control layouts per layout (a deletion stays, an active name whose layout is gone falls back to none)',
         Object.keys(r).every((k) => Object.values(r[k]).every(Boolean)), J(r));

@@ -895,7 +895,7 @@ S.SPLIT_MODES.forEach(mode => {
         String: StringConstructor;
         isFinite: typeof isFinite;
         console: Console;
-        localStorage: { getItem: () => null; setItem(): void };
+        localStorage: { getItem(k: string): string | null; setItem(k: string, v: string): void };
         document: {
             getElementById: () => null;
             createElement: (t?: string) => StubEl;
@@ -933,7 +933,8 @@ S.SPLIT_MODES.forEach(mode => {
     /** a fresh fake page for practice.js (the global object of a vm context) */
     const mkWin = (): Record<string, unknown> => ({
         Math, JSON, Date, ArrayBuffer, Uint8Array, DataView, Map, Set, Object, Array, Number, String, isFinite, console,
-        localStorage: { getItem: () => null, setItem() {} },
+        /* #212 review: a page storage that keeps what it is given (a finished run reads the stored records again) */
+        localStorage: ((ls: Record<string, string>) => ({ getItem: (k: string) => (k in ls ? ls[k] : null), setItem: (k: string, v: string) => { ls[k] = String(v); } }))({}),
         document: { getElementById: () => null, createElement: elStub, createTextNode: () => elStub(), addEventListener() {}, head: elStub(), body: Object.assign(elStub(), { classList: { add() {}, remove() {}, contains: () => false, toggle(c: string, on: boolean) { bodyCls[c] = on; } } }), documentElement: elStub(), activeElement: null, querySelector: () => null },
         toastr: { info() {}, success() {}, warning() {}, error() {} },
         performance: { now: () => 0 }, setInterval: () => 1, clearInterval() {}, setTimeout: () => 1, clearTimeout() {},
@@ -1228,6 +1229,37 @@ S.SPLIT_MODES.forEach(mode => {
         } catch (e) { err = String(e); }
         check('practice: a run with autoplay on for a moment: a history entry marked assisted, no personal best; the next run without it is one (' + seen.join(' ; ') + (err ? ' | ' + err : '') + ')',
             !err && seen.join(' ; ') === 'nobest/0/["a"] ; best/1/["a","m"]');
+    }
+
+    /* #212 review (finding 6): a finished run is put over the records stored now (another tab's run stays);
+     * when the storage refuses the save, the session copy keeps the run and the next one is put over it */
+    {
+        const runTwice = (ls: { getItem(k: string): string | null; setItem(k: string, v: string): void }, between: () => void): string => {
+            const A = mkArena({ localStorage: ls });
+            const N = 5;
+            const step0 = A.PS.step, rr0 = A.PS.recordRun;
+            const hist: number[] = [];
+            A.PS.step = function (this: unknown, sw: SimWorld) { const r = step0.apply(this, [sw]); if (sw.tick >= N && !sw.over) A.PS.finish(sw, 'time'); return r; };
+            A.PS.recordRun = function (this: unknown, ...a: Parameters<PracticeSimApi['recordRun']>) { const r = rr0.apply(this, a); hist.push(r.store.hist.length); return r; };
+            try {
+                A.P.start({}, { confirm: true });
+                A.tick(160); A.tick(40);
+                A.P.close();
+                between();
+                A.send(0);
+                for (let i = 0; i < 6; i++) A.tick(40);
+                A.P.stop(false);
+            } catch (e) { return String(e); }
+            return hist.join();
+        };
+        const kept: Record<string, string> = {};
+        const peer = runTwice({ getItem: (k) => (k in kept ? kept[k] : null), setItem: (k, v) => { kept[k] = v; } }, () => {
+            const st = JSON.parse(kept['lmPracticeStore'] || 'null') as { hist: unknown[] } | null;
+            if (st) { st.hist.push(st.hist[0]); kept['lmPracticeStore'] = JSON.stringify(st); }
+        });
+        const full = runTwice({ getItem: () => null, setItem: () => { throw new Error('QuotaExceededError'); } }, () => {});
+        check('#212 review practice: a run is put over the records stored now (another tab\'s run stays: ' + peer + '), a refused save keeps the session copy (' + full + ')',
+            peer === '1,3' && full === '1,2');
     }
 
     /* re-entrancy: a listener inside handleMessage restarts the run on the first packet of a stepping

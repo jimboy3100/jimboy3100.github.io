@@ -462,7 +462,7 @@ lmIdentitySet.store = (function () {
     }
     pollOfficialIdentitySources();
 })();
-function readLocalStorageJSON(key, fallbackValue, throwReadError) {
+function readLocalStorageJSON(key, fallbackValue, throwReadError, seen) {
     var rawValue;
     try {
         rawValue = window.localStorage.getItem(key);
@@ -473,6 +473,8 @@ function readLocalStorageJSON(key, fallbackValue, throwReadError) {
         console.warn('[Legend Mod] localStorage JSON read failed:', key);
         return fallbackValue;
     }
+    if (seen)
+        seen.raw = rawValue;
     try {
         if (rawValue === null) {
             return fallbackValue;
@@ -492,6 +494,8 @@ function readLocalStorageJSON(key, fallbackValue, throwReadError) {
         catch (keepError) { }
         try {
             window.localStorage.removeItem(key);
+            if (seen)
+                seen.raw = null;
         }
         catch (removeError) { }
         return fallbackValue;

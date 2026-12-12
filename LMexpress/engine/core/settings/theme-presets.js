@@ -941,11 +941,14 @@ var defaultSettings = {
 };
 /* The shipped theme defaults, frozen before the stored theme is loaded: the schema for
  * stored and imported theme values (see LM_SETTINGS_DEFAULTS for the gameplay ones). A key it no
- * longer has is retired: a stored theme, preset or import that still holds it loads as before, the
- * key is left out (loadThemeSettings reads only these keys, lmThemeValue refuses it) and the next
- * save drops it. Retired: foodGlowSize (Food glow, #211 TH-R02, owner decision 2026-12-12: any
- * glow kept the food on the Canvas2D path, 2-4x slower; food is always drawn without a shadow). */
+ * longer has is left out of the theme (loadThemeSettings reads only these keys, lmThemeValue refuses
+ * it). A retired key (LM_THEME_RETIRED) is dropped by the next save; any other stored key this version
+ * does not know (a newer version's) is written back as it is (#212 review, map-settings.js lmBagLoad). */
 var LM_THEME_DEFAULTS = Object.freeze(Object.assign({}, defaultSettings));
+/* Retired theme keys: a stored theme, preset or import that still holds one loads as before without it, and
+ * the next save drops it. foodGlowSize (Food glow, #211 TH-R02, owner decision 2026-12-12: any glow kept the
+ * food on the Canvas2D path, 2-4x slower; food is always drawn without a shadow). */
+var LM_THEME_RETIRED = ['foodGlowSize'];
 /* #212: the HUD pictures and titles of the theme and the key each had before (and keeps: older versions, the
  * legendSettings export, lmHudBg and the boot fields read it). settings-theme.js owns both: the own key, when
  * it holds another usable value, wins at the load (an older version or an import of the old format wrote

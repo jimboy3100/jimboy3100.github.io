@@ -727,6 +727,9 @@
                         catch (e) { }
                         ds[name] = tv[name];
                     }
+                    /* #212 review: the import sets each of its values, also one this tab had already */
+                    if (typeof lmBagTouch === 'function')
+                        lmBagTouch('ogarioThemeSettings', Object.keys(tv).filter(function (n) { return own(defaultSettings, n); }));
                     try {
                         if (Settings) {
                             Settings.setTheme();
@@ -776,6 +779,9 @@
                     catch (e) { }
                     try {
                         if (hs && typeof hs._lmCommitBindings === 'function') {
+                            /* #212 review: the imported bindings replace every binding (a merge kept another tab's) */
+                            if (typeof lmBagTouch === 'function')
+                                lmBagTouch('ogarioHotkeys');
                             if (!hs._lmCommitBindings())
                                 fail('ogarioHotkeys');
                         }

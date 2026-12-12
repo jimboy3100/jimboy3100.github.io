@@ -841,7 +841,8 @@ interface LmSettingsModule {
     importSwitchOff?: (slots: number[]) => void;
     importUserscripts?: (ls: Record<string, unknown>) => void;
     IMPORT_LIVE_KEYS?: Record<string, number>;          /* the keys an import leaves as they are (value 1) */
-    recordHistory?: (bag: LmSettingsHistoryBag, current: object, coalesce?: boolean) => void;
+    /* base (#212 review): the stored object a merged save was put over, compared with in place of this tab's last copy */
+    recordHistory?: (bag: LmSettingsHistoryBag, current: object, coalesce?: boolean, base?: object) => void;
     getHistory?: () => LmSettingsHistoryEntry[];
     rollbackHistory?: (id: string) => boolean;
     /* what rollbackHistory(id) would change, written nowhere (null: the entry is gone) */

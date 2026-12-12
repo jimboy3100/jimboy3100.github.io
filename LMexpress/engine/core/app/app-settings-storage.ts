@@ -13,13 +13,17 @@
         loadSettings() {
             this._lmSettingsLoadPending = false;
             let rawSettings: unknown = null;
-            try { rawSettings = readLocalStorageJSON('ogarioSettings', null, true); }
+            /* #212 review: the text this load reads (or its migration writes), what a save compares with (lmBagLoad) */
+            var _lmRead: { raw: string | null } = { raw: null };
+            try { rawSettings = readLocalStorageJSON('ogarioSettings', null, true, _lmRead); }
             catch (e) {
                 this._lmSettingsReadBlocked = true;
                 console.warn('[LM] Gameplay settings unavailable; persistence paused until reload or explicit import.');
             }
 
             let settings: LmStoredSettings | null = lmStoredObjectView(rawSettings) && !Array.isArray(rawSettings) ? rawSettings : null;
+            /* #212 review: the keys stored before the folds (a key a fold takes out is retired, never written back) */
+            var _lmStoredKeys = settings ? Object.keys(settings) : [];
             /* #212: JSON that is no settings object (the defaults replace it at the next save): one raw copy first */
             if (rawSettings !== null && !settings) { try { window.lmUtil.lsKeepBroken('ogarioSettings', window.localStorage.getItem('ogarioSettings')); } catch (eKeep) { } }
             /* the old second video volume (folded into the level) and the settings that became one
@@ -49,7 +53,7 @@
                     var _lmOldRow: string | null = null;
                     if (!Object.prototype.hasOwnProperty.call(settings, 'showShortcuts')) { try { _lmOldRow = window.localStorage.getItem('SHOSHOBtn'); } catch (eRow) { } }
                     if (/** @type {number} */ ((/** @type {unknown} */ (((lmFoldLegacySettings(settings, undo))) as unknown)) as number) | /** @type {number} */ ((/** @type {unknown} */ (((lmHudAdoptOld(settings, false, true))) as unknown)) as number) | /** @type {number} */ ((/** @type {unknown} */ (((_lmPerfGone)) as unknown)) as number) | /** @type {number} */ ((/** @type {unknown} */ (((lmFoldShortcutsRow(settings, _lmOldRow))) as unknown)) as number)) {
-                        try { window.localStorage.setItem('ogarioSettings', JSON.stringify(settings)); }
+                        try { var _lmFolded = JSON.stringify(settings); window.localStorage.setItem('ogarioSettings', _lmFolded); _lmRead.raw = _lmFolded; }
                         catch (e) { _lmMigrationSaved = false; }
                     }
                 } catch (e) {
@@ -81,9 +85,11 @@
             /* the loaded values are the ones later changes are compared with (settingsChange) */
             _lmSettingsSeen = null;
             lmSettingsCommit(lmSettingsUserView());
-            /* #212: the store and this tab's values as read: what a save compares with (lmBagText) */
-            if (!this._lmSettingsReadBlocked && typeof lmBagNote === 'function') {
-                try { lmBagNote('ogarioSettings', window.localStorage.getItem('ogarioSettings'), lmBagRows(lmSettingsUserView())); } catch (eNote) { }
+            /* #212: the store and this tab's values as read: what a save compares with (lmBagText); the stored keys
+             * this version does not know are written back as they are, those its folds took out are not */
+            if (!this._lmSettingsReadBlocked && typeof lmBagLoad === 'function') {
+                const _lmKept: LmStoredSettings | null = settings;
+                lmBagLoad('ogarioSettings', _lmRead.raw, lmBagRows(lmSettingsUserView()), _lmKept, _lmStoredKeys.filter(function (k) { return !_lmKept || !Object.prototype.hasOwnProperty.call(_lmKept, k); }));
             }
             /* a save with "Renderer: PixiJS" off: the renderer is Automatic now (lmFoldLegacySettings) */
             this._lmRenderBackendNotice(lmRenderBackendNote());
@@ -139,11 +145,16 @@
                         if (typeof lmBagText === 'function') {
                             var rows = lmBagRows(view), w = lmBagText(name, window.localStorage.getItem(name), view, rows);
                             if (w.text !== null) window.localStorage.setItem(name, w.text);
-                            lmBagNote(name, w.text, rows, w.kept, w.gone);
-                        } else window.localStorage.setItem(name, JSON.stringify(view));
-                        saved = true;
-                        var _histMod = window.LM && window.LM.settings;
-                        if (_histMod && typeof _histMod.recordHistory === 'function') _histMod.recordHistory('ogarioSettings', view, true);
+                            lmBagNote(name, w.text, rows, w.kept, w.gone, w.extra);
+                            saved = true;
+                            /* #212 review: the history records what was written (a merge: from the stored copy it went over) */
+                            lmBagHistory('ogarioSettings', w, view);
+                        } else {
+                            window.localStorage.setItem(name, JSON.stringify(view));
+                            saved = true;
+                            var _histMod = window.LM && window.LM.settings;
+                            if (_histMod && typeof _histMod.recordHistory === 'function') _histMod.recordHistory('ogarioSettings', view, true);
+                        }
                     }
                 } finally {
                     /* in effect but not kept: the player is told once until a save works again;

@@ -562,6 +562,8 @@
                         if (pMore) writeUndo(snap);
                         application._lmBatchSave = wasB;
                         undoBtn.show();
+                        /* #212 review: the preset sets each of its values, also one this tab had already (another tab's newer one goes) */
+                        if (typeof lmBagTouch === 'function') lmBagTouch('ogarioSettings', keys);
                         try { application.saveSettings(defaultmapsettings, 'ogarioSettings'); } catch (e) { }
                     }
                     if (pFailed.length && window.toastr) toastr.warning(lmT('pkg.hor9w.notApplied', [lmSettingNames(pFailed)]));
@@ -586,6 +588,8 @@
                             try { setOpt(k, v); } catch (e) { failed[k] = /** @type {Record<string, unknown>} */ ((snap) as Record<string, unknown>)[k]; nFailed++; }
                         });
                         application._lmBatchSave = wasB;
+                        /* #212 review: Undo puts each value back, also one this tab had already */
+                        if (typeof lmBagTouch === 'function') lmBagTouch('ogarioSettings', Object.keys(snap));
                         try { if (application.saveSettings(defaultmapsettings, 'ogarioSettings') === false) { failed = snap; nFailed = 1; } } catch (e) { failed = snap; nFailed = 1; }
                     }
                     if (nFailed) {

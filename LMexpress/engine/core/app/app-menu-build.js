@@ -640,6 +640,9 @@
                             writeUndo(snap);
                         application._lmBatchSave = wasB;
                         undoBtn.show();
+                        /* #212 review: the preset sets each of its values, also one this tab had already (another tab's newer one goes) */
+                        if (typeof lmBagTouch === 'function')
+                            lmBagTouch('ogarioSettings', keys);
                         try {
                             application.saveSettings(defaultmapsettings, 'ogarioSettings');
                         }
@@ -680,6 +683,9 @@
                             }
                         });
                         application._lmBatchSave = wasB;
+                        /* #212 review: Undo puts each value back, also one this tab had already */
+                        if (typeof lmBagTouch === 'function')
+                            lmBagTouch('ogarioSettings', Object.keys(snap));
                         try {
                             if (application.saveSettings(defaultmapsettings, 'ogarioSettings') === false) {
                                 failed = snap;

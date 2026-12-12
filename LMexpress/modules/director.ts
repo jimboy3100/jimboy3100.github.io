@@ -812,14 +812,62 @@
         if (raw && !(v && typeof v === 'object' && Array.isArray(v) === list) && typeof W.lmUtil.lsKeepBroken === 'function') W.lmUtil.lsKeepBroken(k, raw);
         return raw;
     }
+    /* #212 review (finding 6): two tabs. Each store is noted as read and written (map-settings.js lmBagNote) and saved
+     * with lmBagText: the whole value as before while the store still holds what this tab noted (one tab: the same
+     * bytes), else the stored value with this tab's changes put over it: the configuration per field (a stored field
+     * this version does not know stays), the watch list per nick and the bookmarks per bookmark (map-settings.js
+     * lmBagMergeRows: one this tab added or removed is its own, another tab's additions and removals stay). */
+    /* a list as rows: an item under its key and its count so far (two equal bookmarks are two rows) */
+    /** @param {unknown[]} list @param {(x: unknown) => string} key @returns {Record<string, unknown>} */
+    function listMap(list: unknown[], key: (x: unknown) => string): Record<string, unknown> {
+        var out = Object.create(null) as Record<string, unknown>, n = Object.create(null) as Record<string, number>;
+        list.forEach(function (x) { var k = key(x); n[k] = (n[k] || 0) + 1; out[k + '#' + n[k]] = x; });
+        return out;
+    }
+    /** @param {string} k @param {unknown} v @returns {Record<string, unknown> | null} the rows of a list store (null: the configuration) */
+    function listRows(k: string, v: unknown): Record<string, unknown> | null {
+        return k === KEY_CFG || !Array.isArray(v) ? null : listMap(v, k === KEY_WATCH ? function (x) { return String(x); } : function (x) { return JSON.stringify(x); });
+    }
+    /* this tab's rows of a store */
+    function rowsOf(k: string, v: unknown): Record<string, string> {
+        var m = listRows(k, v);
+        return lmBagRows(m || (isRec(v) ? v : null));
+    }
+    /* the owner's merge of a list store (lmBagText): the stored list (raw, checked as a load checks it) and this tab's (v) per row */
+    function listMerge(k: string, raw: string | null, v: unknown[], rows: Record<string, string>): LmBagMerge {
+        return function (_stored, seen) {
+            var cur = parseJSON(raw);
+            if (!Array.isArray(cur)) return { text: JSON.stringify(v), kept: false, gone: null };
+            var sv: unknown[] = k === KEY_WATCH ? parseWatch(cur) : parseBookmarks(cur), sm = listRows(k, sv) || {}, vm = listRows(k, v) || {}, key: string;
+            var m = lmBagMergeRows(sm, lmBagRows(sm), vm, rows, seen, null), out: unknown[] = [];
+            for (key in m) out.push(m[key]);
+            var list = k === KEY_WATCH ? parseWatch(out) : parseBookmarks(out), text = JSON.stringify(list);
+            return { text: text, kept: text !== JSON.stringify(v), gone: null };
+        };
+    }
+    /* the note of a load: raw the text read, v the value this tab made of it */
+    function noteRead(k: string, raw: string | null, v: unknown) {
+        if (unread[k] || typeof lmBagLoad !== 'function') return;
+        var stored = k === KEY_CFG ? parseJSON(raw) : null;
+        lmBagLoad(k, raw, rowsOf(k, v), isRec(stored) && !Array.isArray(stored) ? stored : null);
+    }
     /** @param {string} k @param {unknown} v */
     function write(k: string, v: unknown): boolean {
         if (unread[k]) { if (!W.lmUtil.lsWritable(k)) return false; unread[k] = false; }
-        return W.lmUtil.lsSetJson(k, v);
+        if (typeof lmBagText !== 'function' || typeof lmBagMergeRows !== 'function') return W.lmUtil.lsSetJson(k, v);
+        try {
+            var ls = W.localStorage, raw = ls.getItem(k), rows = rowsOf(k, v);
+            var w = lmBagText(k, raw, v as object, rows, Array.isArray(v) ? listMerge(k, raw, v, rows) : undefined);
+            if (w.text !== null) ls.setItem(k, w.text);
+            lmBagNote(k, w.text, rows, w.kept, w.gone, w.extra);
+            return true;
+        } catch (e) { return false; }
     }
-    var cfg = parseConfig(checked(KEY_CFG, read(KEY_CFG), false));
-    var marks = parseBookmarks(checked(KEY_MARKS, read(KEY_MARKS), true));
-    var watch = parseWatch(checked(KEY_WATCH, read(KEY_WATCH), true));
+    var cfgRaw = checked(KEY_CFG, read(KEY_CFG), false), marksRaw = checked(KEY_MARKS, read(KEY_MARKS), true), watchRaw = checked(KEY_WATCH, read(KEY_WATCH), true);
+    var cfg = parseConfig(cfgRaw);
+    var marks = parseBookmarks(marksRaw);
+    var watch = parseWatch(watchRaw);
+    noteRead(KEY_CFG, cfgRaw, cfg); noteRead(KEY_MARKS, marksRaw, marks); noteRead(KEY_WATCH, watchRaw, watch);
     function saveCfg() { write(KEY_CFG, cfg); }
     function saveMarks() { write(KEY_MARKS, marks); }
     function saveWatch() { write(KEY_WATCH, watch); }

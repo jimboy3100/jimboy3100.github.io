@@ -75,7 +75,7 @@
     type TwBuiltin = { bid: string, kind: string, key: string, name: string };
     type TwPending = { body: TwBody, name: string, urls: TwUrl[] };
     type TwSnap = { t: Record<string, unknown>, s: Record<string, unknown>, stored: string | null };
-    type TwPreview = { snap: TwSnap, name: string, deadline: number, timer: number | null, sounds: string[], applied: Record<string, unknown>, appliedS: Record<string, unknown> };
+    type TwPreview = { snap: TwSnap, name: string, deadline: number, timer: number | null, sounds: string[], applied: Record<string, unknown>, appliedS: Record<string, unknown>, keys: string[] };
     var own = Object.prototype.hasOwnProperty;
     function has(o: unknown, k: string): o is Record<string, unknown> { return !!o && own.call(o, k); }
     /* v: a plain object; its values are unchecked (stored or downloaded JSON). The test of
@@ -471,13 +471,52 @@
         /* #212: a collection that is too long, not JSON or has no theme list reads as empty and the next
          * save replaces it: one raw copy first */
         if (t && !(raw && typeof raw === 'object' && Array.isArray((raw as { themes?: unknown }).themes)) && typeof W.lmUtil.lsKeepBroken === 'function') W.lmUtil.lsKeepBroken(KEY_STORE, t);
-        return cleanStore(raw);
+        var st = cleanStore(raw);
+        /* #212 review (finding 6): the store and this tab's themes as read: what saveStore compares with (map-settings.js lmBagText) */
+        if (rd.ok && typeof lmBagNote === 'function') lmBagNote(KEY_STORE, t, lmBagRows(themeMap(st)));
+        return st;
+    }
+    /* the themes by id, the rows of the two-tab merge (map-settings.js lmBagRows / lmBagMergeRows) */
+    /** @param {TwStore} st */
+    function themeMap(st: TwStore): Record<string, TwEntry> {
+        var m = Object.create(null) as Record<string, TwEntry>;
+        st.themes.forEach(function (e) { m['T:' + e.id] = e; });
+        return m;
+    }
+    /* #212 review: the stored themes with this tab's saved, changed and deleted ones put over them, per theme (an action
+     * reads the store, may wait for a confirmation, then saves: another tab's themes saved meanwhile stay). This tab's
+     * new themes come first, as a save puts them; the others keep the stored order. Gone or damaged: this tab's store. */
+    /** @param {Record<string, unknown> | null} stored @param {LmBagSeen} seen @param {TwStore} st @param {Record<string, string>} rows @returns {LmBagWrite} */
+    function mergeThemes(stored: Record<string, unknown> | null, seen: LmBagSeen, st: TwStore, rows: Record<string, string>): LmBagWrite {
+        if (!stored || !Array.isArray(stored['themes'])) return { text: JSON.stringify(st), kept: false, gone: null };
+        var sm = themeMap(cleanStore(stored)), vm = themeMap(st), k: string;
+        var m = lmBagMergeRows(sm, lmBagRows(sm), vm, rows, seen, null);
+        var out: TwEntry[] = [];
+        for (k in vm) if (!own.call(sm, k) && own.call(m, k)) out.push(vm[k]);
+        for (k in sm) if (own.call(m, k)) out.push(m[k] as TwEntry);
+        var res: TwStore = { v: 1, themes: out.slice(0, MAX_THEMES) };
+        fitStore(res);
+        var text = JSON.stringify(res);
+        return { text: text, kept: text !== JSON.stringify(st), gone: null };
     }
     /* '' when saved, else the message key of the reason (nothing is changed then) */
     /** @param {TwStore} st */
     function saveStore(st: TwStore) {
         if (!fitStore(st)) return 'tooBigStore';
         if (storeUnread) { if (!W.lmUtil.lsWritable(KEY_STORE)) return 'storageUnread'; storeUnread = false; }
+        /* #212 review: the themes another tab saved, changed or deleted meanwhile stay (lmBagText, mergeThemes); one
+         * tab writes the same bytes as before; a refused read or write writes and notes nothing */
+        if (typeof lmBagText === 'function' && typeof lmBagMergeRows === 'function') {
+            try {
+                var ls = store();
+                if (!ls) return 'storageFull';
+                var rows = lmBagRows(themeMap(st));
+                var w = lmBagText(KEY_STORE, ls.getItem(KEY_STORE), st, rows, function (stored, seen) { return mergeThemes(stored, seen, st, rows); });
+                if (w.text !== null) ls.setItem(KEY_STORE, w.text);
+                lmBagNote(KEY_STORE, w.text, rows, w.kept, null);
+                return '';
+            } catch (e) { return 'storageFull'; }
+        }
         return writeText(KEY_STORE, JSON.stringify(st)) ? '' : 'storageFull';
     }
     function newId() { return 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
@@ -672,6 +711,8 @@
         if (!ready() || !target) return false;
         if (preview) endPreview(false, true);
         setValues(target, false);
+        /* #212 review: the preset sets each of its values, also one this tab had already (another tab's newer one goes) */
+        if (typeof lmBagTouch === 'function') lmBagTouch('ogarioThemeSettings', Object.keys(target));
         var ok = true;
         try { St.saveThemeSettings(); } catch (e) { ok = false; }
         toast(ok ? 'success' : 'warning', esc(ok ? tx('kept', b.name) : tx('saveFailed')));
@@ -771,8 +812,9 @@
         if (typeof St.lmFlushThemeSave === 'function') { try { St.lmFlushThemeSave(); } catch (e) { } }
         var snap = snapshot();
         /* applied / appliedS are set below, before anything reads them */
-        preview = /** @type {TwPreview} */ ((/** @type {Partial<TwPreview>} */ ((({ snap: snap, name: name || '', deadline: 0, timer: null, sounds: [] })) as Partial<TwPreview>)) as TwPreview);
-        setValues(target || effectiveTheme(body, T()), false);
+        var shown = target || effectiveTheme(body, T());
+        preview = /** @type {TwPreview} */ ((/** @type {Partial<TwPreview>} */ ((({ snap: snap, name: name || '', deadline: 0, timer: null, sounds: [], keys: Object.keys(shown) })) as Partial<TwPreview>)) as TwPreview);
+        setValues(shown, false);
         preview.sounds = setSounds(body.sounds);
         /* the time runs from when the preview is shown: applying a whole theme can take longer than
          * a short preview (a slow device), which then ended before it was ever seen */
@@ -817,6 +859,8 @@
         var St = W.Settings;
         if (keep) {
             var ok = true;
+            /* #212 review: Keep sets each value of the theme, also one this tab had already (another tab's newer one goes) */
+            if (typeof lmBagTouch === 'function') lmBagTouch('ogarioThemeSettings', p.keys);
             try { St.saveThemeSettings(); } catch (e) { ok = false; }
             if (p.sounds.length && !saveSounds()) ok = false;
             if (!quiet) toast(ok ? 'success' : 'warning', esc(ok ? tx('kept', p.name) : tx('saveFailed')));

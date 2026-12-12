@@ -35,7 +35,9 @@
         loadHotkeys() {
             this._lmHotkeysLoadPending = false;
             var storedHotkeys: Record<string, string> | null = null, known: unknown = null;
-            try { storedHotkeys = readLocalStorageJSON('ogarioHotkeys', null, true); }
+            /* #212 review: the texts this load reads, what a save compares with (no second read) */
+            var hkRead: { raw: string | null } = { raw: null }, cmdRead: { raw: string | null } = { raw: null };
+            try { storedHotkeys = readLocalStorageJSON('ogarioHotkeys', null, true, hkRead); }
             catch (e) { this._lmHotkeysReadBlocked = true; }
             try { known = readLocalStorageJSON('ogarioHotkeysKnown', null, true); }
             catch (e) { this._lmHotkeysReadBlocked = true; }
@@ -61,13 +63,11 @@
             this.migrateMouseControls();
 
             var storedCommands: Record<string, string> | null = null;
-            try { storedCommands = readLocalStorageJSON('ogarioCommands', null, true); }
+            try { storedCommands = readLocalStorageJSON('ogarioCommands', null, true, cmdRead); }
             catch (e) { this._lmCommandsReadBlocked = true; }
 
             /* #212: the stored hotkeys and this tab's map as read: what a save compares with (lmBagText) */
-            if (!this._lmHotkeysReadBlocked && typeof lmBagNote === 'function') {
-                try { lmBagNote('ogarioHotkeys', window.localStorage.getItem('ogarioHotkeys'), this._lmHotkeyRows(hotkeys)); } catch (eNote) { }
-            }
+            if (!this._lmHotkeysReadBlocked && typeof lmBagNote === 'function') lmBagNote('ogarioHotkeys', hkRead.raw, this._lmHotkeyRows(hotkeys));
             if (
                 storedCommands &&
                 typeof storedCommands === 'object' &&
@@ -85,9 +85,10 @@
                 /* #212: JSON that is no command map (the defaults replace it at the next save): one raw copy first */
                 try { window.lmUtil.lsKeepBroken('ogarioCommands', window.localStorage.getItem('ogarioCommands')); } catch (eKeep) { }
             }
-            /* #212: the stored chat commands and this tab's as read: what saveCommands compares with (lmBagText) */
-            if (!this._lmCommandsReadBlocked && typeof lmBagNote === 'function') {
-                try { lmBagNote('ogarioCommands', window.localStorage.getItem('ogarioCommands'), lmBagRows(chatCommand)); } catch (eNote) { }
+            /* #212: the stored chat commands and this tab's as read: what saveCommands compares with (lmBagText); a
+             * stored command this version does not know (a newer version's) is written back as it is */
+            if (!this._lmCommandsReadBlocked && typeof lmBagLoad === 'function') {
+                lmBagLoad('ogarioCommands', cmdRead.raw, lmBagRows(chatCommand), storedCommands && typeof storedCommands === 'object' && !Array.isArray(storedCommands) ? storedCommands : null);
             }
         },
         /*
@@ -262,7 +263,9 @@
                     written.push(i);
                 }
                 if (written.length && window.LM && window.LM.settings && typeof window.LM.settings.recordHistory === 'function') {
-                    window.LM.settings.recordHistory('ogarioHotkeys', hotkeys, true);
+                    /* #212 review: what was written (a merge: from the stored copy it went over) */
+                    if (w && w.text !== null && written.indexOf(0) >= 0) lmBagHistory('ogarioHotkeys', w, hotkeys);
+                    else window.LM.settings.recordHistory('ogarioHotkeys', hotkeys, true);
                 }
                 if (w && rows) lmBagNote('ogarioHotkeys', values[0], rows, w.kept, null);
                 return true;
@@ -271,6 +274,8 @@
                 for (var j = written.length - 1; j >= 0; j--) {
                     var idx = written[j];
                     try {
+                        /* #212 review: only this save's own text goes back (a key that holds anything else now is left) */
+                        if (window.localStorage.getItem(keys[idx]) !== values[idx]) continue;
                         if (before[idx] === null) window.localStorage.removeItem(keys[idx]);
                         else window.localStorage.setItem(keys[idx], /** @type {string} */ ((before[idx]) as string));
                     } catch (eR) { this._lmHotkeysReadBlocked = true; console.error('[LM] Hotkey rollback incomplete.'); }
@@ -299,7 +304,8 @@
         _lmHotkeyMerge(stored, seen, rows, knownRaw) {
             if (!stored || !Object.keys(stored).length) return { text: JSON.stringify(hotkeys), kept: false, gone: null };
             var own = function (o: object, k: string) { return Object.prototype.hasOwnProperty.call(o, k); };
-            var changed = function (r: string) { return rows[r] !== seen.rows[r]; };
+            /* a row this tab changed, or every row after an explicit Reset (lmBagTouch) */
+            var changed = function (r: string) { return lmBagMine(seen, rows, r); };
             var known: unknown = null;
             try { known = knownRaw === null ? null : JSON.parse(knownRaw); } catch (e) { known = null; }
             var out = Object.create(null) as Record<string, string>, taken = Object.create(null) as Record<string, true>, k: string, c: unknown;
@@ -384,7 +390,7 @@
                 var _cmdRows = lmBagRows(chatCommand), _cmdW = lmBagText('ogarioCommands', _prevCmds, chatCommand, _cmdRows);
                 _nextCmds = _cmdW.text;
                 if (_nextCmds !== null) window.localStorage.setItem('ogarioCommands', _nextCmds);
-                lmBagNote('ogarioCommands', _nextCmds, _cmdRows, _cmdW.kept, _cmdW.gone);
+                lmBagNote('ogarioCommands', _nextCmds, _cmdRows, _cmdW.kept, _cmdW.gone, _cmdW.extra);
             } else {
                 try { _prevCmds = window.localStorage.getItem('ogarioCommands'); } catch (eGet) { }
                 _nextCmds = JSON.stringify(chatCommand);
@@ -396,6 +402,8 @@
         },
         resetHotkeys() {
             this.loadDefaultHotkeys();
+            /* #212 review: the Reset replaces every binding: the next save writes them all (a merge kept another tab's) */
+            if (typeof lmBagTouch === 'function') lmBagTouch('ogarioHotkeys');
             var gp = this.pad();
             if (gp) { gp.resetMap(true); this._lmPadDirty = true; }
             this.lastPressedKey = '';

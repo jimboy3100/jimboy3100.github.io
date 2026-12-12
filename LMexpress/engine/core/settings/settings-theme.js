@@ -33,8 +33,10 @@
         loadThemeSettings() {
             this._lmThemeLoadPending = false;
             let storage = null;
+            /* #212 review: the text this load reads (or its migration writes), what a save compares with (lmBagLoad) */
+            var _lmRead = { raw: null };
             try {
-                storage = readLocalStorageJSON('ogarioThemeSettings', null, true);
+                storage = readLocalStorageJSON('ogarioThemeSettings', null, true, _lmRead);
             }
             catch (e) {
                 this._lmThemeReadBlocked = true;
@@ -50,12 +52,16 @@
                 catch (eKeep) { }
                 storage = null;
             }
+            /* #212 review: the keys stored before the fold (a key it takes out is retired, never written back) */
+            var _lmStoredKeys = storage ? Object.keys(storage) : [];
             /* the old Chat Position: a corner other than bottom left goes once into the HUD layout */
             if (!this._lmThemeReadBlocked && storage) {
                 try {
                     if (lmHudAdoptOld(storage, true, true)) {
                         try {
-                            window.localStorage.setItem('ogarioThemeSettings', JSON.stringify(storage));
+                            var _lmFolded = JSON.stringify(storage);
+                            window.localStorage.setItem('ogarioThemeSettings', _lmFolded);
+                            _lmRead.raw = _lmFolded;
                         }
                         catch (eCp) { }
                     }
@@ -89,12 +95,12 @@
              * default now), then the old key goes (saved first: a full storage keeps both as they were) */
             if (this._lmThemeReadBlocked)
                 return;
-            /* #212: the store and this tab's theme as read: what a save compares with (lmBagText) */
-            if (typeof lmBagNote === 'function') {
-                try {
-                    lmBagNote('ogarioThemeSettings', window.localStorage.getItem('ogarioThemeSettings'), lmBagRows(defaultSettings));
-                }
-                catch (eNote) { }
+            /* #212: the store and this tab's theme as read: what a save compares with (lmBagText); the stored keys
+             * this version does not know are written back as they are, the retired ones (LM_THEME_RETIRED) and those
+             * the fold took out are not */
+            if (typeof lmBagLoad === 'function') {
+                var _lmLoaded = storage;
+                lmBagLoad('ogarioThemeSettings', _lmRead.raw, lmBagRows(defaultSettings), _lmLoaded, LM_THEME_RETIRED.concat(_lmStoredKeys.filter(function (k) { return !_lmLoaded || !Object.prototype.hasOwnProperty.call(_lmLoaded, k); })));
             }
             var _lmOldCorners = null;
             try {
@@ -219,11 +225,14 @@
                 var _lmTsRows = lmBagRows(_lmTs), _lmTsW = lmBagText('ogarioThemeSettings', window.localStorage.getItem('ogarioThemeSettings'), _lmTs, _lmTsRows);
                 if (_lmTsW.text !== null)
                     window.localStorage.setItem('ogarioThemeSettings', _lmTsW.text);
-                lmBagNote('ogarioThemeSettings', _lmTsW.text, _lmTsRows, _lmTsW.kept, _lmTsW.gone);
+                lmBagNote('ogarioThemeSettings', _lmTsW.text, _lmTsRows, _lmTsW.kept, _lmTsW.gone, _lmTsW.extra);
+                /* #212: the own keys of the HUD pictures and titles this tab changed (older versions read them) */
+                this._lmHudKeep(_lmTs);
+                /* #212 review: the history records what was written (a merge: from the stored copy it went over) */
+                lmBagHistory('ogarioThemeSettings', _lmTsW, _lmTs);
+                return;
             }
-            else
-                window.localStorage.setItem('ogarioThemeSettings', JSON.stringify(_lmTs));
-            /* #212: the own keys of the HUD pictures and titles this tab changed (older versions read them) */
+            window.localStorage.setItem('ogarioThemeSettings', JSON.stringify(_lmTs));
             this._lmHudKeep(_lmTs);
             var _histMod = window.LM && window.LM.settings;
             if (_histMod && typeof _histMod.recordHistory === 'function')
