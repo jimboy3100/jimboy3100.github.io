@@ -375,6 +375,10 @@
             if (this.socket !== socket || this.connectionGeneration !== generation)
                 return;
             const shouldReconnect = !this.closedByUser;
+            /* when this socket opened (0: never, or a renewal that counts in the budget: _lmQuarantineTileDelta,
+             * _lmBadWorldUpdate, _lmServerMove), read before resetConnectionState below clears it: the backoff
+             * reset of a socket that stayed open over 60 s needs it */
+            const openedAt = this._openedAt;
             this.connectionOpened = false;
             this.socket = null;
             /* AUTH-3: the state without a socket written before the focus moves below (lmSetMbUnit's
@@ -457,7 +461,7 @@
                  * resent a dead/expired token and, after "login elsewhere", kicked
                  * the other session every second.
                  */
-                if (this._openedAt && performance.now() - this._openedAt > 60000)
+                if (openedAt && performance.now() - openedAt > 60000)
                     this._reconnectAttempts = 0;
                 this._openedAt = 0;
                 /* the device is offline (Spect._lmOffline): a reconnect fails at once and says nothing of

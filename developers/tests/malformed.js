@@ -2286,6 +2286,30 @@ let fmInflateProbe = () => Promise.resolve();
         }
         check('bh16: a tile socket opened but never greeted (no hello) is renewed by its tick (' + (closedAt ? closedAt + ' ms after the open' : 'not within 30 s') + '; hello ' + !!t._lmHello + (err ? ' | ' + err : '') + ')', !err && !t._lmHello && closedAt > 10000 && closedAt <= 14000);
     }
+    /* hunt3: onclose resets the reconnect budget of a socket that stayed open over 60 s (its backoff then
+     * starts again at 1 s). resetConnectionState, which onclose runs before that check, clears _openedAt
+     * (112416535d), so the check read 0: every drop of a long-stable tile or unit counted toward the
+     * give-up after 8 and its delay kept doubling up to 30 s. A renewal that counts on purpose
+     * (_lmQuarantineTileDelta: _openedAt 0 before its close) still counts. */
+    {
+        const ctx = fmEnv();
+        ctx.lmSpecMode = 'full';
+        const drop = (t, openFor, quarantine) => {
+            t._reconnectAttempts = 5;
+            t._openedAt = Date.now() - openFor;
+            const so = t.socket, n0 = ctx._timers.length;
+            if (quarantine)
+                t._lmQuarantineTileDelta('probe');
+            so.readyState = 3;
+            so.onclose();
+            const tm = ctx._timers.length > n0 ? ctx._timers[ctx._timers.length - 1].ms : -1;
+            return t._reconnectAttempts + '/' + tm;
+        };
+        const stable = drop(mk(ctx, { tile: 1 }), 70000, false);
+        const brief = drop(mk(ctx, { tile: 2 }), 10000, false);
+        const renewed = drop(mk(ctx, { tile: 3 }), 70000, true);
+        check('hunt3: a tile socket open over 60 s that drops starts its backoff again (attempts/delay ' + stable + ', want 1/1000); one open 10 s counts on (' + brief + ', want 6/30000); a quarantine renewal counts (' + renewed + ', want 6/30000)', stable === '1/1000' && brief === '6/30000' && renewed === '6/30000');
+    }
     /* bhmb 1 (LM-R01): a Full Map tile quarantined (_lmQuarantineTileDelta) while messages of its own and
      * of a healthy tile wait in the tile queue, then its close event and its reconnect: the latch, its old
      * socket's queued messages and its world go, its new generation applies its own; the healthy tile
