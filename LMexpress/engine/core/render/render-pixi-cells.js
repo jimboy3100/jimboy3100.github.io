@@ -268,7 +268,26 @@
                 this.initWebGLSkinPut(gl, this._lmGlLinkProgram);
                 this._lmSkinPutGl = gl;
             }
-            this._lmGlSkinArrayMake(gl);
+            /* the skins are optional: an array that cannot be made (its allocation throws) leaves
+             * the frame start and the adoption going on without it (a throw there let the whole
+             * PixiJS renderer go after three frames), as an array that keeps no pictures does:
+             * Canvas2D draws the skinned cells, no array is made again in this context. A throw on
+             * a lost context says nothing about the device: the restored one tries again (as the
+             * second array, _lmSkinBankAdd) */
+            try {
+                this._lmGlSkinArrayMake(gl);
+            }
+            catch (e) {
+                var lost = false;
+                try {
+                    lost = this._lmRawGlLost(gl);
+                }
+                catch (lostError) { }
+                if (!lost) {
+                    this._lmSkinGpuNo = this._lmGlGen || 0;
+                    console.warn('[LegendMod WebGL] the skin texture array cannot be made; Canvas2D draws the skins', e);
+                }
+            }
             P.renderer.resetState();
             P.rawGl = false;
         },

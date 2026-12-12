@@ -6223,6 +6223,55 @@ function skinBudgetChecks(check) {
     }
     check('#214 skin read-back: a skin array that keeps no pictures is let go (nothing published, no array made again in this context), a new context makes one', dLayer === -1 && !!dead && dead.destroyed && R.glSkinMap['t3'] === undefined && n4 === n3 && R._lmSkinGpuNo === R._lmGlGen - 1 && !!again2 && !!R.glSkinArray, 'layer ' + dLayer + ', made again in the same context: ' + (n4 - n3) + ', after a new one: ' + !!again2);
     texels = () => null;
+    /* the first skin array cannot be made (its allocation throws, the context not lost): the skins are
+     * optional, so the frame start and the adoption go on without it (Canvas2D draws the skinned cells,
+     * as above), it is not asked again in this context, a new context tries again; a throw while the
+     * context is lost says nothing about the device (nothing kept off) */
+    {
+        R._lmPixiSkinsReset();
+        const texArray = R._lmPixiTexArray, warn0 = console.warn;
+        let tries = 0, threw = '';
+        R._lmPixiTexArray = () => { tries++; throw new Error('texture array allocation failed'); };
+        console.warn = () => undefined;
+        try {
+            try {
+                R._lmPixiSkinsMake();
+                R._lmPixiSkinsMake();
+            }
+            catch (e) {
+                threw = e instanceof Error ? e.message : String(e);
+            }
+            const offGen = R._lmSkinGpuNo === R._lmGlGen && tries === 1 && !R.glSkinArray;
+            R._lmGlGen++;
+            R._lmPixiTexArray = texArray;
+            const n5 = allocs.length;
+            R._lmPixiSkinsMake();
+            const again3 = allocs.length === n5 + 1 && !!R.glSkinArray;
+            R._lmPixiSkinsReset();
+            R._lmGlGen++;
+            R._lmPixiTexArray = () => { tries++; throw new Error('context lost'); };
+            const lost0 = gl.isContextLost;
+            gl.isContextLost = () => true;
+            let threwLost = '';
+            try {
+                R._lmPixiSkinsMake();
+            }
+            catch (e) {
+                threwLost = e instanceof Error ? e.message : String(e);
+            }
+            finally {
+                gl.isContextLost = lost0;
+            }
+            const lostKept = threwLost === '' && R._lmSkinGpuNo !== R._lmGlGen;
+            check('a first skin array that cannot be made: the frame goes on without it (no throw: three thrown frame starts let the whole PixiJS renderer go), not asked again in this context, made in a new one; a lost context keeps nothing off', threw === '' && offGen && again3 && lostKept, 'threw "' + threw + '", off in this context ' + offGen + ', made in a new one ' + again3 + ', lost: threw "' + threwLost + '", kept on ' + lostKept);
+        }
+        finally {
+            R._lmPixiTexArray = texArray;
+            console.warn = warn0;
+        }
+        R._lmPixiSkinsReset();
+        R._lmGlGen++;
+    }
     /* #214: while an array is not trusted, the static skin uploads of a frame wait for a fence of an
      * earlier frame (_lmSkinQuietWait), so the read-back does not wait for the frames the GPU is
      * behind with; bounded by _lmSkinQuietMs; videos, a trusted array, a lost context never wait */
