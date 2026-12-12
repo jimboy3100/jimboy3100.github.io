@@ -99,6 +99,7 @@ async function run() {
     faulted = false; d = driver(); d.join(100); try { d.frame({ mutate: x => { x.rank.listed = undefined; } }); } catch (e) { faulted = true; } eq('revision 1 rank view faults', faulted, true);
     faulted = false; d = driver(); d.join(100); try { d.frame({ mutate: x => { x.combat = [{ kind: 'enemy', victim: 'a', eater: 'a', victimOwner: 'r', eaterOwner: 'life1', mass: 5 }]; } }); } catch (e) { faulted = true; } eq('self eat faults', faulted, true);
     d = driver(); d.join(3000); d.eat([100, 100, 100]); eq('duplicate ignored', d.frame({ repeat: true, combat: [{ kind: 'enemy', victim: 'dup', eater: 'c1', victimOwner: 'r9', eaterOwner: 'life1', mass: 100 }] }), 0); eq('duplicate capture not counted', d.p().rapid, 0);
+    eq('older seq ignored', d.frame({ mutate: x => { x.seq = 1; }, combat: [{ kind: 'enemy', victim: 'old', eater: 'c1', victimOwner: 'r8', eaterOwner: 'life1', mass: 100 }] }), 0); eq('older capture not counted', d.p().rapid, 0);
     console.log('Against the Clock (01-21 r1): ' + passed + ' checks passed');
 }
 run().catch(e => { console.error(e); process.exitCode = 1; });

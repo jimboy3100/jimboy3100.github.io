@@ -62,6 +62,7 @@ async function run() {
     d = driver(); d.join(1000); g = d.see(1300); d.wait(600000); d.kill(g, 1300); eq('kill 601 s after first sight', d.p().fearless, 0);
     d = driver(); d.join(1000); g = d.see(1300); d.frame({ combat: [{ kind: 'enemy', victim: g, eater: 'own1', victimOwner: 'life1', eaterOwner: 'life1', mass: 1300 }] }); eq('own unit victim is not a kill', d.p().fearless, 0);
     d = driver(); d.join(1000); g = d.see(1300); d.kill(g, 1300); eq('one kill', d.p().fearless, 1); eq('duplicate seq ignored', d.frame({ repeat: true, combat: [{ kind: 'enemy', victim: 'x', eater: 'own1', victimOwner: 'r', eaterOwner: 'life1', mass: 1 }] }), 0); d.kill(g, 1300); eq('same giant never twice', d.p().fearless, 1);
+    eq('older seq ignored', d.frame({ mutate: x => { x.seq = 1; }, combat: [{ kind: 'enemy', victim: 'y', eater: 'own1', victimOwner: 'r', eaterOwner: 'life1', mass: 1 }] }), 0); eq('still one kill', d.p().fearless, 1);
     d = driver(); d.join(1000); const many = []; for (let i = 0; i < 70; i++) many.push({ id: 'm' + i, change: 'add', type: 'player', owner: null, mass: 1300 }); d.frame({ cells: many }); d.kill('m69', 1300); eq('65th and later giants are not watched', d.p().fearless, 0); d.kill('m0', 1300); eq('the first 64 are', d.p().fearless, 1);
     // Slot 2: twice own mass (below/at).
     d = driver(); d.join(1000); g = d.see(1999); d.setMass(3000); d.kill(g, 1999); eq('1.999x', d.p().hunter, 0);

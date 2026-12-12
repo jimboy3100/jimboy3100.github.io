@@ -50,6 +50,7 @@ async function run() {
     d.food(1); eq('1,000 pellets', d.p().pellets, 1000); d.food(5); eq('pellets capped', d.p().pellets, 1000);
     d = driver(); d.join(); d.food(10, 1, { cont: false }); eq('incomplete frame pellets not counted', d.p().pellets, 0);
     d = driver(); d.join(); d.food(10); eq('duplicate frame ignored', d.frame({ repeat: true, consumption: [{ kind: 'eat', target: 'food', mass: 1 }] }), 0); eq('duplicate pellets not counted', d.p().pellets, 10);
+    eq('older seq ignored', d.frame({ mutate: x => { x.seq = 1; }, consumption: [{ kind: 'eat', target: 'food', mass: 1 }] }), 0); eq('older pellets not counted', d.p().pellets, 10);
     d = driver(); d.join(); d.food(10); d.food(10, 1, { eligible: false }); eq('ineligible pellets not counted', d.p().pellets, 10);
     // Slot 2: 2,000 food mass in one life (below, at; not summed across lives; survives a gap of the same life).
     d = driver(); d.spawn(); d.food(999, 2); d.spawn(); d.food(1000, 2); eq('two lives 1,998 / 2,000', d.p().food, 2000);
