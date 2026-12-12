@@ -1,11 +1,12 @@
 'use strict';
+const __cov = require('../../../../../developers/tests/lib/trophy-day-kit.js').coverage(); // #223: every slot completed by an executed scenario
 /* The Master Strategist (category 01-11 r2): positive and negative fixtures for all five trials, then raw committed
  * observations through the real builder, scheduler and ledger. Run from the repository root: node LMexpress/challenges/days/01-11/r2/tests.js */
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const read=p=>fs.readFileSync(path.join(__dirname,p),'utf8');
 (async()=>{
  const {C,A}=new Function(read('../../../sdk/src/core/trophy-core.js')+'\n'+read('../../../sdk/adapters/legend-mod/legend-mod-adapter.js')+'\nreturn {C:DailyTrophies,A:LMTrophyAdapter};')();
- const day=await C.loadDay('01-11',2,async()=>new Function('DailyTrophies',read('day.js'))(C));
+ const day=await C.loadDay('01-11',2,async()=>new Function('DailyTrophies',read('day.js'))(__cov.proxy(C)));
  const desc=JSON.parse(read('description.json'));
  let checks=0;
  const eq=(actual,expected,label)=>{assert.equal(actual,expected,label);checks++;};

@@ -1,4 +1,5 @@
 'use strict';
+const __cov = require('../../../../../developers/tests/lib/trophy-day-kit.js').coverage(); // #223: every slot completed by an executed scenario
 /* Conquer Expanding Land (category 01-10 r1): positive, boundary and negative fixtures for all five trials.
  * Run from the repository root: node LMexpress/challenges/days/01-10/r1/tests.js */
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
@@ -6,7 +7,7 @@ const read = p => fs.readFileSync(path.join(__dirname, p), 'utf8');
 (async () => {
     const C = new Function(read('../../../sdk/src/core/trophy-core.js') + '\nreturn DailyTrophies;')();
     const A = new Function('DailyTrophies', read('../../../sdk/adapters/legend-mod/legend-mod-adapter.js') + '\nreturn LMTrophyAdapter;')(C);
-    const day = await C.loadDay('01-10', 1, async () => new Function('DailyTrophies', read('day.js'))(C));
+    const day = await C.loadDay('01-10', 1, async () => new Function('DailyTrophies', read('day.js'))(__cov.proxy(C)));
     const desc = JSON.parse(read('description.json'));
     let n = 0;
     const eq = (actual, expected, label) => { assert.deepEqual(actual, expected, label); n++; };

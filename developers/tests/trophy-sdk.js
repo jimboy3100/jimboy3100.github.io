@@ -16,6 +16,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const childProcess = require("node:child_process");
+const dayKit = require("./lib/trophy-day-kit");
 const root = path.resolve(__dirname, '..', '..');
 const SDK = 'LMexpress/challenges/sdk/';
 const CORE = SDK + 'src/core/trophy-core', BROWSER = SDK + 'src/platform/browser/trophy-browser', ADAPTER = SDK + 'adapters/legend-mod/legend-mod-adapter';
@@ -73,9 +75,16 @@ function canon(v) {
     const o = v;
     return f + '{' + Object.keys(o).map(k => JSON.stringify(k) + ':' + canon(o[k])).join(',') + '}';
 }
+/* slot coverage of 01-06, whose tests are here (every other published day: its package tests; #223 certification,
+ * K4e): every machine the day makes reports the slots completed */
+const covers = new Map();
+const coverOf = (d) => { let c = covers.get(d); if (!c) {
+    c = dayKit.coverage(false);
+    covers.set(d, c);
+} return c; };
 async function loadCandidate(C, i) {
     const d = ['01-01', '01-02', '01-03'][i], src = read(CANDIDATES[i] + '.js');
-    return C.loadDay(d, 1, async () => { new Function('DailyTrophies', src)(C); });
+    return C.loadDay(d, 1, async () => { new Function('DailyTrophies', src)(coverOf(d).proxy(C)); });
 }
 const settle = () => new Promise(r => setImmediate(r));
 function memStore() {
@@ -3070,7 +3079,7 @@ async function trustedTxParityTests() {
 }
 async function loadJan6(C) {
     const src = read(JAN6 + '.js');
-    return C.loadDay('01-06', 1, async () => { new Function('DailyTrophies', src)(C); });
+    return C.loadDay('01-06', 1, async () => { new Function('DailyTrophies', src)(coverOf('01-06').proxy(C)); });
 }
 async function clanFfaRuleTests() {
     const C = core(), day = await loadJan6(C);
@@ -3662,6 +3671,26 @@ async function main() {
     await familyTests();
     await b1CapabilityTests();
     await trustedTxParityTests();
+    /* K4e (#223 certification): every slot of every published day is completed by at least one executed scenario of
+     * the real SDK machine: 01-06 here (its pipeline tests), every other day by its package tests (days/01-DD/rN/tests.js,
+     * which fail when a slot was never completed), run here, each in its own process (about 10 s for all) */
+    const pubDays = json('LMexpress/challenges/manifest.json').days;
+    const pkgBad = [];
+    for (const d of pubDays) {
+        if (d.date === '01-06')
+            continue;
+        const rel = 'LMexpress/challenges/days/' + d.date + '/r' + d.revision + '/tests.js';
+        if (!fs.existsSync(path.join(root, rel))) {
+            pkgBad.push(d.date + ': no tests.js');
+            continue;
+        }
+        const r = childProcess.spawnSync(process.execPath, [path.join(root, rel)], { cwd: root, encoding: 'utf8', timeout: 60000 });
+        const out = String(r.stdout || '') + String(r.stderr || '');
+        if (r.status !== 0 || !/slot coverage/.test(out) || /FAIL/.test(out))
+            pkgBad.push(d.date + ': ' + (out.split('\n').find(l => /FAIL/.test(l)) || 'exit ' + r.status));
+    }
+    const six = covers.get('01-06')?.missing() ?? [1, 2, 3, 4, 5];
+    check('K4e slot coverage: every slot of the 31 published days is completed by an executed scenario of the SDK machine (01-06 here, the others by their package tests, all passing)', pkgBad.length === 0 && six.length === 0 && pubDays.length === 31, { pkgBad, six });
     console.log((failures ? failures + ' FAILED' : 'all trophy SDK checks passed') + ' (' + (Date.now() - started) + ' ms)');
     process.exitCode = failures ? 1 : 0;
 }

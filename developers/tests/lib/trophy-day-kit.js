@@ -12,9 +12,13 @@
  *    refused, a checkpoint round trip is exact);
  *  - ledger(): the same fixture frames as transactions of a fake adapter through C.create, the
  *    durable ledger and onAward, then a reload of the attachment with the same store: every slot is
- *    awarded once, with its trophies, and no message is malformed and no evaluator faults. */
+ *    awarded once, with its trophies, and no message is malformed and no evaluator faults;
+ *  - slot coverage (#223 certification): every machine the package's day makes (its own tests and the
+ *    ledger runs) reports the slots its rules completed; finish() checks that each of the five slots
+ *    was completed by at least one executed scenario (the day's acceptMask, never a test's own claim). */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.coverage = coverage;
 exports.load = load;
 exports.contract = contract;
 exports.wrapper = wrapper;
@@ -27,16 +31,54 @@ const path = require("node:path");
 const root = path.resolve(__dirname, '..', '..', '..');
 const SDK = 'LMexpress/challenges/sdk/';
 const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
+function coverage(report = true) {
+    let cover = 0;
+    const missing = () => [1, 2, 3, 4, 5].filter(n => !(cover & (1 << (n - 1))));
+    if (report)
+        process.on('exit', () => {
+            const miss = missing();
+            if (miss.length) {
+                console.log('FAIL slot coverage: slots never completed by an executed scenario: ' + miss.join());
+                process.exitCode = 1;
+            }
+            else
+                console.log('slot coverage: each of the five slots completed by at least one executed scenario (the SDK machine\'s completed slots)');
+        });
+    return {
+        covered: () => cover, missing,
+        proxy(C) {
+            const authoring = Object.freeze(Object.assign({}, C.authoring, {
+                defineGroupedDay(h) {
+                    /* the SDK machine (frames, boundaries and settlements alike): its acceptMask result is the
+                     * day's completed slots after each canonical message */
+                    const g = C.authoring.defineGroupedDay(h);
+                    return Object.freeze(Object.assign({}, g, {
+                        create(cp) {
+                            const m = g.create(cp);
+                            return Object.freeze({
+                                acceptMask(msg) { const r = m.acceptMask(msg); cover |= r; return r; },
+                                checkpoint: () => m.checkpoint(), progress: (slot) => m.progress(slot), resetContinuity: () => m.resetContinuity()
+                            });
+                        }
+                    }));
+                }
+            }));
+            return Object.freeze(Object.create(C, { authoring: { value: authoring, enumerable: true } }));
+        }
+    };
+}
 async function load(dir, name) {
     const rel = path.relative(root, dir).replace(/\\/g, '/') + '/';
     const desc = JSON.parse(read(rel + 'description.json'));
     const env = new Function(read(SDK + 'src/core/trophy-core.js') + '\n' + read(SDK + 'adapters/legend-mod/legend-mod-adapter.js') +
         '\nreturn { C: DailyTrophies, A: LMTrophyAdapter };')();
     const C = env.C;
-    const day = await C.loadDay(desc.date, desc.revision, async () => { new Function('DailyTrophies', read(rel + 'day.js'))(C); });
+    const cov = coverage(false), proxy = cov.proxy(C);
+    const day = await C.loadDay(desc.date, desc.revision, async () => { new Function('DailyTrophies', read(rel + 'day.js'))(proxy); });
     let passed = 0, failed = 0;
     const kit = {
         C, A: env.A, day, desc, name,
+        covered: () => cov.covered(),
         check(label, ok, detail) {
             if (ok)
                 passed++;
@@ -60,6 +102,10 @@ async function load(dir, name) {
             kit.check(label, threw);
         },
         finish() {
+            const miss = cov.missing();
+            kit.check('slot coverage: each of the five slots is completed by at least one executed scenario (the SDK machine\'s completed slots)', miss.length === 0, { missing: miss });
+            if (!miss.length)
+                console.log('slot coverage: each of the five slots completed by at least one executed scenario (the SDK machine\'s completed slots)');
             console.log(name + ': ' + passed + ' checks passed' + (failed ? ', ' + failed + ' FAILED' : ''));
             if (failed)
                 process.exitCode = 1;

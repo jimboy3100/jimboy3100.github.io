@@ -1,4 +1,5 @@
 'use strict';
+const __cov = require('../../../../../developers/tests/lib/trophy-day-kit.js').coverage(); // #223: every slot completed by an executed scenario
 /* Multibox Mastery (category 01-13 r1): positive and negative fixtures for all five trials, then the real Legend Mod
  * adapter and award runtime. Run from the repository root: node LMexpress/challenges/days/01-13/r1/tests.js */
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
@@ -7,7 +8,7 @@ const {sdk,A}=new Function(read('../../../sdk/src/core/trophy-core.js')+'\n'+rea
 let passes=0;
 const eq=(name,a,b)=>{assert.deepEqual(a,b,name);passes++;};
 (async()=>{
- const day=await sdk.loadDay('01-13',1,()=>new Function('DailyTrophies',read('day.js'))(sdk));
+ const day=await sdk.loadDay('01-13',1,()=>new Function('DailyTrophies',read('day.js'))(__cov.proxy(sdk)));
  const meta=JSON.parse(read('description.json'));
  eq('metadata',meta.capabilities,day.requiredCapabilities.map(c=>c.id));
  eq('15 trophies',meta.trials.map(t=>t.trophies).reduce((a,b)=>a+b),15);

@@ -14,7 +14,9 @@
 import fs = require('node:fs');
 import path = require('node:path');
 import crypto = require('node:crypto');
+import childProcess = require('node:child_process');
 import type tsApi = require('typescript');
+import dayKit = require('./lib/trophy-day-kit');
 
 const root = path.resolve(__dirname, '..', '..');
 const SDK = 'LMexpress/challenges/sdk/';
@@ -85,9 +87,13 @@ function canon(v: unknown): string {
     const o = v as Record<string, unknown>;
     return f + '{' + Object.keys(o).map(k => JSON.stringify(k) + ':' + canon(o[k])).join(',') + '}';
 }
+/* slot coverage of 01-06, whose tests are here (every other published day: its package tests; #223 certification,
+ * K4e): every machine the day makes reports the slots completed */
+const covers = new Map<string, dayKit.Coverage>();
+const coverOf = (d: string): dayKit.Coverage => { let c = covers.get(d); if (!c) { c = dayKit.coverage(false); covers.set(d, c); } return c; };
 async function loadCandidate(C: TrophySdkGlobal, i: number): Promise<TrophyGroupedDay> {
     const d = ['01-01', '01-02', '01-03'][i] as string, src = read((CANDIDATES[i] as string) + '.js');
-    return C.loadDay(d, 1, async () => { (new Function('DailyTrophies', src) as (c: TrophySdkGlobal) => void)(C); });
+    return C.loadDay(d, 1, async () => { (new Function('DailyTrophies', src) as (c: TrophySdkGlobal) => void)(coverOf(d).proxy(C)); });
 }
 const settle = (): Promise<void> => new Promise(r => setImmediate(r));
 
@@ -2687,7 +2693,7 @@ async function trustedTxParityTests(): Promise<void> {
 interface Jan6Member { participant: string; life: string; primary: boolean; eligible: boolean; alive: boolean; mass: number; ageMs: number; rank: number | null; rankAgeMs: number; listed: number }
 async function loadJan6(C: TrophySdkGlobal): Promise<TrophyGroupedDay> {
     const src = read(JAN6 + '.js');
-    return C.loadDay('01-06', 1, async () => { (new Function('DailyTrophies', src) as (c: TrophySdkGlobal) => void)(C); });
+    return C.loadDay('01-06', 1, async () => { (new Function('DailyTrophies', src) as (c: TrophySdkGlobal) => void)(coverOf('01-06').proxy(C)); });
 }
 async function clanFfaRuleTests(): Promise<void> {
     const C = core(), day = await loadJan6(C);
@@ -3218,6 +3224,21 @@ async function main(): Promise<void> {
     await familyTests();
     await b1CapabilityTests();
     await trustedTxParityTests();
+    /* K4e (#223 certification): every slot of every published day is completed by at least one executed scenario of
+     * the real SDK machine: 01-06 here (its pipeline tests), every other day by its package tests (days/01-DD/rN/tests.js,
+     * which fail when a slot was never completed), run here, each in its own process (about 10 s for all) */
+    const pubDays = (json('LMexpress/challenges/manifest.json') as { days: { date: string; revision: number }[] }).days;
+    const pkgBad: string[] = [];
+    for (const d of pubDays) {
+        if (d.date === '01-06') continue;
+        const rel = 'LMexpress/challenges/days/' + d.date + '/r' + d.revision + '/tests.js';
+        if (!fs.existsSync(path.join(root, rel))) { pkgBad.push(d.date + ': no tests.js'); continue; }
+        const r = childProcess.spawnSync(process.execPath, [path.join(root, rel)], { cwd: root, encoding: 'utf8', timeout: 60000 });
+        const out = String(r.stdout || '') + String(r.stderr || '');
+        if (r.status !== 0 || !/slot coverage/.test(out) || /FAIL/.test(out)) pkgBad.push(d.date + ': ' + (out.split('\n').find(l => /FAIL/.test(l)) || 'exit ' + r.status));
+    }
+    const six = covers.get('01-06')?.missing() ?? [1, 2, 3, 4, 5];
+    check('K4e slot coverage: every slot of the 31 published days is completed by an executed scenario of the SDK machine (01-06 here, the others by their package tests, all passing)', pkgBad.length === 0 && six.length === 0 && pubDays.length === 31, { pkgBad, six });
     console.log((failures ? failures + ' FAILED' : 'all trophy SDK checks passed') + ' (' + (Date.now() - started) + ' ms)');
     process.exitCode = failures ? 1 : 0;
 }

@@ -11,7 +11,10 @@
  *    refused, a checkpoint round trip is exact);
  *  - ledger(): the same fixture frames as transactions of a fake adapter through C.create, the
  *    durable ledger and onAward, then a reload of the attachment with the same store: every slot is
- *    awarded once, with its trophies, and no message is malformed and no evaluator faults. */
+ *    awarded once, with its trophies, and no message is malformed and no evaluator faults;
+ *  - slot coverage (#223 certification): every machine the package's day makes (its own tests and the
+ *    ledger runs) reports the slots its rules completed; finish() checks that each of the five slots
+ *    was completed by at least one executed scenario (the day's acceptMask, never a test's own claim). */
 'use strict';
 import fs = require('node:fs');
 import path = require('node:path');
@@ -34,10 +37,50 @@ export type Fixture = Partial<Omit<TrophyDayFrame, 'kind' | 'version'>> & { read
 
 export interface Kit {
     readonly C: TrophySdkGlobal; readonly A: AdapterApi; readonly day: TrophyGroupedDay; readonly desc: Description; readonly name: string;
+    /* the slots (bit n-1 for slot n) any of the day's machines completed so far */
+    covered(): number;
     check(label: string, ok: boolean, detail?: unknown): void;
     eq(label: string, actual: unknown, expected: unknown): void;
     throws(label: string, fn: () => unknown): void;
     finish(): void;
+}
+
+/* Slot coverage (#223 certification) for a package test: proxy(C) is the SDK as the day's day.js sees it,
+ * with authoring.defineGroupedDay wrapped once at registration, so that every state machine the day makes
+ * (the test's own and the SDK's) reports the slots completed after each message it accepted. With report (the package tests
+ * that do not use load()), the process prints the coverage at its exit and fails when a slot was never
+ * completed by any executed scenario. */
+export interface Coverage { proxy(C: TrophySdkGlobal): TrophySdkGlobal; covered(): number; missing(): number[] }
+export function coverage(report = true): Coverage {
+    let cover = 0;
+    const missing = (): number[] => [1, 2, 3, 4, 5].filter(n => !(cover & (1 << (n - 1))));
+    if (report) process.on('exit', () => {
+        const miss = missing();
+        if (miss.length) { console.log('FAIL slot coverage: slots never completed by an executed scenario: ' + miss.join()); process.exitCode = 1; }
+        else console.log('slot coverage: each of the five slots completed by at least one executed scenario (the SDK machine\'s completed slots)');
+    });
+    return {
+        covered: () => cover, missing,
+        proxy(C) {
+            const authoring: TrophyAuthoringApi = Object.freeze(Object.assign({}, C.authoring, {
+                defineGroupedDay<P extends object, F>(h: TrophyGroupedDayHooks<P, F>): TrophyGroupedDay {
+                    /* the SDK machine (frames, boundaries and settlements alike): its acceptMask result is the
+                     * day's completed slots after each canonical message */
+                    const g = C.authoring.defineGroupedDay<P, F>(h);
+                    return Object.freeze(Object.assign({}, g, {
+                        create(cp: TrophyGroupCheckpoint | null): TrophyDayMachine {
+                            const m = g.create(cp);
+                            return Object.freeze({
+                                acceptMask(msg: TrophyDayMessage): number { const r = m.acceptMask(msg); cover |= r; return r; },
+                                checkpoint: () => m.checkpoint(), progress: (slot: TrophySlot) => m.progress(slot), resetContinuity: () => m.resetContinuity()
+                            });
+                        }
+                    }));
+                }
+            }));
+            return Object.freeze(Object.create(C, { authoring: { value: authoring, enumerable: true } }) as TrophySdkGlobal);
+        }
+    };
 }
 
 export async function load(dir: string, name: string): Promise<Kit> {
@@ -46,10 +89,12 @@ export async function load(dir: string, name: string): Promise<Kit> {
     const env = (new Function(read(SDK + 'src/core/trophy-core.js') + '\n' + read(SDK + 'adapters/legend-mod/legend-mod-adapter.js') +
         '\nreturn { C: DailyTrophies, A: LMTrophyAdapter };') as () => { C: TrophySdkGlobal; A: AdapterApi })();
     const C = env.C;
-    const day = await C.loadDay(desc.date, desc.revision, async () => { (new Function('DailyTrophies', read(rel + 'day.js')) as (d: TrophySdkGlobal) => void)(C); });
+    const cov = coverage(false), proxy = cov.proxy(C);
+    const day = await C.loadDay(desc.date, desc.revision, async () => { (new Function('DailyTrophies', read(rel + 'day.js')) as (d: TrophySdkGlobal) => void)(proxy); });
     let passed = 0, failed = 0;
     const kit: Kit = {
         C, A: env.A, day, desc, name,
+        covered: () => cov.covered(),
         check(label, ok, detail) {
             if (ok) passed++;
             else { failed++; console.log('FAIL ' + label + (detail === undefined ? '' : '  ' + JSON.stringify(detail).slice(0, 400))); }
@@ -64,6 +109,9 @@ export async function load(dir: string, name: string): Promise<Kit> {
             kit.check(label, threw);
         },
         finish() {
+            const miss = cov.missing();
+            kit.check('slot coverage: each of the five slots is completed by at least one executed scenario (the SDK machine\'s completed slots)', miss.length === 0, { missing: miss });
+            if (!miss.length) console.log('slot coverage: each of the five slots completed by at least one executed scenario (the SDK machine\'s completed slots)');
             console.log(name + ': ' + passed + ' checks passed' + (failed ? ', ' + failed + ' FAILED' : ''));
             if (failed) process.exitCode = 1;
         }
