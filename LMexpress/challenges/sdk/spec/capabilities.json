@@ -1,6 +1,6 @@
 {
   "$schema": "./schemas/capability-registry.schema.json",
-  "contract": "1.8.0",
+  "contract": "1.9.0",
   "capabilities": [
     {
       "id": "observe.mode-competition",
@@ -235,6 +235,13 @@
       "view": "assistance",
       "requires": ["lifecycle", "ownership"],
       "revisions": [{ "revision": 1, "since": "1.8.0", "summary": "assistance on every world transaction: complete when the adapter observed the life from its confirmed spawn with its audited helper list; unassistedSinceSpawn true only when no listed helper effect, automation, spectator view, gap or hidden page occurred since that spawn (latched for the life). An enabled setting counts only while its effect applies. Local policy, never remote anti-cheat; missing evidence never certifies a life." }]
+    },
+    {
+      "id": "source.agario.experimental",
+      "family": "eligibility",
+      "view": null,
+      "requires": ["source.agario.live"],
+      "revisions": [{ "revision": 1, "since": "1.9.0", "summary": "Official Agar.io Experimental mode only: a day requiring it is never tracked in FFA, Teams, Party or Battle Royale, and a day not requiring it is never tracked in Experimental. The protocol does not tell viruses from mothercells; the adapter offers in Experimental only the capabilities whose guarantee does not depend on that distinction." }]
     }
   ],
   "api2": {

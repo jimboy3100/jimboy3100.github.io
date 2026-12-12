@@ -13,7 +13,7 @@ It reports raw observations (`../../spec/observations.md`) to the core's evidenc
 (`DailyTrophies.evidenceBuilder`), which builds every canonical message. What stays here is Legend
 Mod's and Agar.io's:
 
-- the descriptor (offers, mode `agario.ffa` plus `agario.teams` and `agario.battleroyale` for competition, adapter version 7, `supportedMinor` 8) and the reasons
+- the descriptor (offers, mode `agario.ffa` plus `agario.teams` and `agario.battleroyale` for competition, adapter version 8, `supportedMinor` 9; `agario.experimental` for Experimental days) and the reasons
   for what is unavailable (below);
 - Agar.io's numbers: at most 16 own cells, a split request's new cells within 1 s, a virus pop's
   within 500 ms, the own row of a leaderboard fresh for 3 s (the collector's `RANK_GAP`);
@@ -34,7 +34,7 @@ one transaction in each of two seeded sessions, and D17's new steps).
 `LMTrophyAdapter.v2Descriptor` holds the API 2 collector's offers (`source.agario.ffa`, `evidence.*`),
 negotiated by `live-game.ts` for API 2 days, so Legend Mod's offers have one place.
 
-## Offers (mode `agario.ffa`, revision 1 except `rank.fresh` revision 2, adapter version 7, `supportedMinor` 8)
+## Offers (mode `agario.ffa`, revision 1 except `rank.fresh` revision 2, adapter version 8, `supportedMinor` 9)
 
 | Capability | From the collector |
 | --- | --- |
@@ -229,7 +229,7 @@ F1-F7: the families, none read while none is requested, idle once every slot is 
 
 ## Local scenery, local strategy and unassisted play (contracts 1.6.0-1.8.0, #223)
 
-Offered on `agario.ffa` only by adapter version 7; the collector builds each only for a day requiring it.
+Offered on `agario.ffa` (and `agario.experimental` from version 8) since adapter version 7; the collector builds each only for a day requiring it.
 
 - `observe.dyinglight`: read at the commit from `LMDyingLightDirector.trophyCycle()` (`../../../../utils/dyinglight.ts`:
   running, generation, clock). Without the director the update is `incomplete` (`unavailable`).
@@ -244,6 +244,18 @@ Offered on `agario.ffa` only by adapter version 7; the collector builds each onl
   `complete` only from its own spawn (a joined life is not) and is latched broken by any helper turned on,
   a gap or a hidden tab. The settings are checked at the spawn, on each changed setting and on the 500 ms HUD
   tick; the per-update probe reads only a few runtime flags (no scan, no storage). Without the probe the capability is not offered.
+
+## Experimental (contract 1.9.0, `source.agario.experimental`, #223)
+
+`source.agario.experimental` is offered in the mode `agario.experimental` only. The collector tracks a day requiring
+it only while the main connection plays official Agar.io Experimental (`gameMode` `:experimental`; its status mode is
+`agario.experimental`, anywhere else the reason is `mode`), and a day not requiring it is never tracked there.
+The same hooks, lives and records as FFA apply. Offered there as well: `lifecycle`, `ownership`, `source.agario.live`,
+`world.mass`, `world.cells`, `world.interval`, `consumption.own`, `rank.fresh`, `rank.listed`, the families `observe.source`,
+`observe.units`, `observe.own-cells`, `observe.cell-deltas`, `observe.consumption`, `observe.input`, `observe.dyinglight`,
+`observe.strategy-local` and `assistance.none`. Not offered there: `combat.*`, `merge.natural`, `interference`, `split.confirmed`
+and `virus.remote` (their checks treat every spiked cell as a virus, and Experimental's mothercells are spiked cells
+the protocol does not tell apart), `observe.clan-ffa` (an FFA arena), `observe.party` and the competition view.
 
 ## Opt-in Party-local descriptor (contract 1.5.0, #223)
 

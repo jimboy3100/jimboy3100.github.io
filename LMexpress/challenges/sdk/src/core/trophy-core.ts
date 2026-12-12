@@ -1,4 +1,4 @@
-/* Daily Trophy SDK core, contract 1.8.0 (#143, #221, #223): window.DailyTrophies.
+/* Daily Trophy SDK core, contract 1.9.0 (#143, #221, #223): window.DailyTrophies.
  *
  * Engine neutral by construction: it uses the ES2022 library and the public declarations
  * (sdk/spec/trophy-sdk.d.ts) only; no DOM, no storage API, no timer and no mod global. The host
@@ -18,7 +18,7 @@
  * Delivery to the day machine runs in bounded slices scheduled by the platform. */
 const DailyTrophies: TrophySdkGlobal = (function () {
     'use strict';
-    const contract = Object.freeze({ major: 1 as const, minor: 8, version: '1.8.0' });
+    const contract = Object.freeze({ major: 1 as const, minor: 9, version: '1.9.0' });
     const limits: TrophyLimits = Object.freeze({
         budgetMs: 4, queueMax: 1024, ownCellsMax: 16, combatMax: 4096, splitMax: 4096, cooperativeMax: 256, consumptionMax: 256,
         ownersMax: 64, deltasMax: 512, eatsMax: 256, inputsMax: 32, groupCheckpointChars: 20480, stagesPerSlot: 64, objectivesPerSlot: 8, callMs: 50, costMs: 250, restartsMax: 3, saveEveryMs: 5000
@@ -87,6 +87,8 @@ const DailyTrophies: TrophySdkGlobal = (function () {
         'observe.strategy-local': entry('observed', 'lifecycle'),
         /* contract 1.8.0 (#223, Day 15): latched local unassisted play since the spawn (evidence.md "assistance") */
         'assistance.none': entry('assistance', 'lifecycle', 'ownership'),
+        /* contract 1.9.0 (#223, Day 7): official Agar.io Experimental mode (capabilities.md) */
+        'source.agario.experimental': entry(null, 'source.agario.live'),
         /* the live API version 2 ids (core/live-api.d.ts) */
         'source.agario.ffa': entry(null), 'evidence.life': entry(null), 'evidence.world': entry(null), 'evidence.eat': entry(null),
         'evidence.loss': entry(null), 'evidence.merge': entry(null), 'evidence.cells': entry(null), 'evidence.rank': entry(null)
@@ -94,7 +96,8 @@ const DailyTrophies: TrophySdkGlobal = (function () {
     /* the contract minor that added a capability after 1.4.0 (versioning.md "The 1.x version line"): an
      * adapter whose supportedMinor is lower never offers it, and a request below it is refused */
     const SINCE_MINOR: Readonly<Record<string, number>> = Object.freeze({
-        'observe.mode-competition': 5, 'observe.dyinglight': 6, 'observe.strategy-local': 7, 'assistance.none': 8
+        'observe.mode-competition': 5, 'observe.dyinglight': 6, 'observe.strategy-local': 7, 'assistance.none': 8,
+        'source.agario.experimental': 9
     });
     const dates = new Set(Array.from({ length: 365 }, (_, i) => new Date(Date.UTC(2001, 0, i + 1)).toISOString().slice(5, 10)));
     function isDate(date: string): boolean { return typeof date === 'string' && dates.has(date); }

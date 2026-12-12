@@ -58,6 +58,8 @@
     let act = null, life = null;
     // Competition is owned by the existing collector. No additional listeners, timers or sockets.
     let competitionDay = false;
+    /* source.agario.experimental (contract 1.9.0): a day requiring it is tracked in official Experimental only */
+    let experimentalDay = false;
     let teamPie = null;
     let teamCaptures = [];
     let teamBad = false, competitionTx = false, teamSpawn = false, teamInterrupted = false;
@@ -294,7 +296,7 @@
             return 'source';
         if (conn.serverType !== 'agario' || conn.isLegendWorld)
             return 'server';
-        if (competitionDay ? !competitionMode(conn) : conn.gameMode !== (partyLocal ? ':party' : ':ffa'))
+        if (competitionDay ? !competitionMode(conn) : conn.gameMode !== (partyLocal ? ':party' : experimentalDay ? ':experimental' : ':ffa'))
             return 'mode';
         if (partyLocal && !(W.application && W.application.partyToken))
             return 'mode';
@@ -653,7 +655,9 @@
     function statusNow(partyLocal = false) {
         const conn = W.legendmod;
         const why = conn ? ineligible(conn, partyLocal) : 'source', playing = !!(conn && ((conn.play && life) || (competitionDay && brRound && competitionMode(conn) === 'agario.battleroyale')));
-        const mode = conn && conn.serverType === 'agario' && !conn.isLegendWorld ? (competitionDay ? competitionMode(conn) : conn.gameMode === (partyLocal ? ':party' : ':ffa') ? (partyLocal ? LMTrophyAdapter.partyLocalMode : LMTrophyAdapter.mode) : '') : '';
+        const mode = conn && conn.serverType === 'agario' && !conn.isLegendWorld ? (competitionDay ? competitionMode(conn) :
+            experimentalDay ? (conn.gameMode === ':experimental' ? LMTrophyAdapter.experimentalMode : '') :
+                conn.gameMode === (partyLocal ? ':party' : ':ffa') ? (partyLocal ? LMTrophyAdapter.partyLocalMode : LMTrophyAdapter.mode) : '') : '';
         return { scope: scopeOf(), mode, eligible: !why && playing, reason: why || (playing ? '' : 'idle') };
     }
     /* ---- assistance.none ---- */
@@ -1281,7 +1285,8 @@
         const descriptor = partyLocal ? A.partyLocalDescriptor : A.descriptor;
         const needs = meta.capabilities.map(id => ({ id, minimumRevision: 1 }));
         competitionDay = meta.capabilities.includes('observe.mode-competition');
-        const modes = competitionDay ? ['agario.teams', 'agario.battleroyale'] : [partyLocal ? A.partyLocalMode : A.mode];
+        experimentalDay = !competitionDay && !partyLocal && meta.capabilities.includes('source.agario.experimental');
+        const modes = competitionDay ? ['agario.teams', 'agario.battleroyale'] : [partyLocal ? A.partyLocalMode : experimentalDay ? A.experimentalMode : A.mode];
         if (!modes.every(mode => DailyTrophies.negotiate(needs, descriptor, mode).ok)) {
             closedDay = today.date;
             reason = 'unsupported';
@@ -1370,6 +1375,7 @@
     }
     async function activate(conn, g, now, scope) {
         competitionDay = false;
+        experimentalDay = false;
         const controller = new AbortController();
         const timer = setTimeout(function () { controller.abort(); }, 15000);
         const date = utcDate(now);
@@ -1472,6 +1478,7 @@
         endLife('stop');
         act = null;
         competitionDay = false;
+        experimentalDay = false;
         teamPie = null;
         brRound = null;
         teamCaptures.length = 0;

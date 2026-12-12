@@ -57,7 +57,7 @@ const LM_CLAN: readonly string[] = ['observe.clan-ffa'];
 /* contracts 1.6.0-1.8.0 (#223, batch B1): the scenery cycle, the local strategy sample and the helper audit */
 const LM_B1: readonly string[] = ['assistance.none', 'observe.dyinglight', 'observe.strategy-local'];
 interface LmAdapterApi {
-    readonly mode: string; readonly descriptor: TrophyAdapterDescriptor; readonly v2Descriptor: TrophyAdapterDescriptor;
+    readonly mode: string; readonly experimentalMode: string; readonly descriptor: TrophyAdapterDescriptor; readonly v2Descriptor: TrophyAdapterDescriptor;
     createLegendModAdapter(o: { session: string; mono(): number; status(): LmStatus; assistance?(): TrophyAssistanceView }): LmHandle;
 }
 /* the adapter with the core it builds on (one realm); while trace is set every message an adapter
@@ -320,13 +320,13 @@ function schemaTests(): void {
     const inJson = new Map<string, string>(registry.capabilities.map(c => [c.id, [c.view === null ? 'null' : c.view, ...c.requires].join(',')]));
     for (const id of registry.api2.ids) inJson.set(id, 'null');
     const diff = [...new Set([...inCore.keys(), ...inJson.keys()])].filter(id => inCore.get(id) !== inJson.get(id));
-    check('S2 capabilities.json is valid and equals the core registry (views, requirements, API 2 ids)', !valid(registry, 'capability-registry.schema.json').length && !diff.length && inCore.size === 41,
+    check('S2 capabilities.json is valid and equals the core registry (views, requirements, API 2 ids)', !valid(registry, 'capability-registry.schema.json').length && !diff.length && inCore.size === 42,
         [valid(registry, 'capability-registry.schema.json'), diff, inCore.size]);
     /* #223: one additive version line; each addition keeps its minor and no family bit moves */
     const since = (id: string): string => { const c = (registry.capabilities as { id: string; revisions?: { since: string }[] }[]).find(x => x.id === id); return c && c.revisions && c.revisions[0] ? c.revisions[0].since : ''; };
     const Cv = core(), famBits = Cv.families.join();
-    check('S2b contract 1.8.0 is one additive line (#223): observe.clan-ffa since 1.4.0 keeps family bit 9; observe.mode-competition and source.agario.party-local since 1.5.0 take no family bit; observe.dyinglight 1.6.0 bit 10, observe.strategy-local 1.7.0 bit 11, assistance.none 1.8.0 view assistance and no bit; competition needs an adapter of minor 5',
-        Cv.contract.version === '1.8.0' && (registry as unknown as { contract: string }).contract === '1.8.0' && since('observe.clan-ffa') === '1.4.0' && since('observe.mode-competition') === '1.5.0' && since('source.agario.party-local') === '1.5.0' &&
+    check('S2b contract 1.9.0 is one additive line (#223): observe.clan-ffa since 1.4.0 keeps family bit 9; observe.mode-competition and source.agario.party-local since 1.5.0 take no family bit; observe.dyinglight 1.6.0 bit 10, observe.strategy-local 1.7.0 bit 11, assistance.none 1.8.0 view assistance and no bit; source.agario.experimental 1.9.0, no bit; competition needs an adapter of minor 5',
+        Cv.contract.version === '1.9.0' && (registry as unknown as { contract: string }).contract === '1.9.0' && since('source.agario.experimental') === '1.9.0' && since('observe.clan-ffa') === '1.4.0' && since('observe.mode-competition') === '1.5.0' && since('source.agario.party-local') === '1.5.0' &&
         since('observe.dyinglight') === '1.6.0' && since('observe.strategy-local') === '1.7.0' && since('assistance.none') === '1.8.0' &&
         famBits === 'records,detail,source,units,own-cells,cell-deltas,consumption,input,party,clan-ffa,dyinglight,strategy-local' &&
         Cv.negotiate([{ id: 'observe.mode-competition', minimumRevision: 1 }], { adapterId: 'v', adapterVersion: '1', contractMajor: 1, supportedMinor: 4, capabilities: [{ id: 'observe.mode-competition', revision: 1, modes: ['agario.teams'] }, { id: 'ownership', revision: 1, modes: ['agario.teams'] }, { id: 'lifecycle', revision: 1, modes: ['agario.teams'] }, { id: 'source.agario.live', revision: 1, modes: ['agario.teams'] }], unavailable: [] }, 'agario.teams').ok === false,
@@ -1433,7 +1433,7 @@ async function climbTests(): Promise<void> {
     const old = { ...A.descriptor, capabilities: A.descriptor.capabilities.map(c => c.id === 'rank.fresh' ? { ...c, revision: 1 } : c) };
     const gap = C.negotiate(day.requiredCapabilities, old, A.mode).missing;
     check('D12 January 1 requires rank.fresh revision 2 and Legend Mod offers it; on an adapter offering revision 1 the day is unavailable (reason revision), never run without the marker',
-        !!rf && rf.minimumRevision === 2 && !!offer && offer.revision === 2 && A.descriptor.supportedMinor === 8 && C.negotiate(day.requiredCapabilities, A.descriptor, A.mode).ok &&
+        !!rf && rf.minimumRevision === 2 && !!offer && offer.revision === 2 && A.descriptor.supportedMinor === 9 && C.negotiate(day.requiredCapabilities, A.descriptor, A.mode).ok &&
         gap.length === 1 && gap[0] !== undefined && gap[0].id === 'rank.fresh' && gap[0].reason === 'revision' && gap[0].offered === 1, [rf, offer, gap]);
     /* unlisted (alive, fresh, 10 rows) then rank 1 in the same life: the climb, slot 5 awarded */
     const ok = await climbRun([['pk'], ['board', 0, 10], ['pk'], ['board', 1, 10], ['pk']]);
@@ -2746,7 +2746,7 @@ async function clanFfaNegotiationTests(): Promise<void> {
     const declared = C.negotiate(day.requiredCapabilities, { ...A.descriptor, unavailable: [...A.descriptor.unavailable, { id: 'observe.clan-ffa', reason: 'no relay' }] }, A.mode);
     const otherMode = C.negotiate(day.requiredCapabilities, A.descriptor, 'agario.party');
     check('JAN6 N1 negotiation: Legend Mod (contract 1.4.0 and later) offers observe.clan-ffa and the day negotiates; a 1.3.0 adapter, a declared gap or another mode leaves it unavailable naming observe.clan-ffa',
-        C.contract.version === '1.8.0' && ok.ok && !gone.ok && gone.missing.length === 1 && gone.missing[0]!.id === 'observe.clan-ffa' && gone.missing[0]!.reason === 'missing' &&
+        C.contract.version === '1.9.0' && ok.ok && !gone.ok && gone.missing.length === 1 && gone.missing[0]!.id === 'observe.clan-ffa' && gone.missing[0]!.reason === 'missing' &&
         !declared.ok && declared.missing.some(m => m.id === 'observe.clan-ffa' && m.reason === 'declared') && !otherMode.ok, [ok, gone, declared.missing]);
     /* the older days keep their plans: the family is requested only by a day requiring it */
     const st: LmStatus = { scope: 'local', mode: 'agario.ffa', eligible: true, reason: '' };
@@ -3067,6 +3067,18 @@ async function b1CapabilityTests(): Promise<void> {
         b1Frames(other).length === 1 && b1Frames(other).every(f => f.assistance === undefined && f.observed === undefined) && (other.h.plan().families & (1024 | 2048)) === 0,
         [af, noProbe.att.diagnostics().state, a.raw.flatMap(m => valid(m, 'evidence-message.schema.json')).slice(0, 4)]);
     for (const b of [a, noProbe, other]) await detachAll(b.att, b.e);
+    /* contract 1.9.0 (#223 L7): official Experimental is its own mode; a day requiring source.agario.experimental never
+     * negotiates in FFA, and the Experimental offers leave out what depends on telling a virus from a mothercell */
+    const exp = A.descriptor.capabilities.filter(c => c.modes.includes('agario.experimental')).map(c => c.id).sort().join();
+    const jan7 = (JSON.parse(read(SDK + 'candidates/01-07-r1/description.json')) as { capabilities: string[] }).capabilities;
+    const xNeed = REQ(jan7.concat(['source.agario.experimental']));
+    const xOffer = offer(['source.agario.experimental', 'source.agario.live'], 9);
+    check('B1-6 source.agario.experimental (1.9.0): needs minor 9; offered by Legend Mod in agario.experimental only, with the Experimental set; January 7 plus it negotiates in Experimental, never in FFA; January 1 and 2 negotiate in FFA as before',
+        C.negotiate(REQ(['source.agario.experimental']), xOffer, 'm').ok && !C.negotiate(REQ(['source.agario.experimental']), { ...xOffer, supportedMinor: 8 }, 'm').ok &&
+        A.descriptor.capabilities.find(c => c.id === 'source.agario.experimental')!.modes.join() === 'agario.experimental' &&
+        exp === 'assistance.none,consumption.own,lifecycle,observe.cell-deltas,observe.consumption,observe.dyinglight,observe.input,observe.own-cells,observe.source,observe.strategy-local,observe.units,ownership,rank.fresh,rank.listed,source.agario.experimental,source.agario.live,world.cells,world.interval,world.mass' &&
+        C.negotiate(xNeed, A.descriptor, 'agario.experimental').ok && !C.negotiate(xNeed, A.descriptor, 'agario.ffa').ok && !C.negotiate(xNeed, A.descriptor, 'agario.teams').ok &&
+        A.experimentalMode === 'agario.experimental' && olds.every(dd => C.negotiate(dd.requiredCapabilities, A.descriptor, A.mode).ok), exp);
 }
 
 async function main(): Promise<void> {

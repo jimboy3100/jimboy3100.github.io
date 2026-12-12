@@ -93,6 +93,13 @@ source.agario.party-local (revision 1) requires source.agario.live and observe.p
 
 A day must treat `assistance.complete: false` as "not proven unassisted", never as assisted or as unassisted.
 
+## Contract 1.9.0: official Experimental (#223)
+
+source.agario.experimental (revision 1, eligibility, requires source.agario.live) is offered in the mode
+`agario.experimental` only. A day requiring it is tracked in official Agar.io Experimental only; it never
+negotiates in `agario.ffa`. The protocol flags viruses and mothercells alike as spiked cells: a day must not
+claim a species, and an adapter offers in this mode only capabilities whose guarantee does not depend on it.
+
 ## API 2 ids
 
 The live API version 2 (`../../core/live-api.d.ts`) uses `source.agario.ffa`, `evidence.life`,

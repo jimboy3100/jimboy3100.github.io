@@ -700,6 +700,23 @@ async function collectorTests(): Promise<void> {
     check('G3 the HUD shows the grouped day: slot 1 done, slot 2\'s objective', /modules\.live\.title 06-15/.test(gText) && /1★ ✓/.test(gText) && /2★ Time in the top 3: 0 \/ 1000/.test(gText), gText);
     await g.game().stop();
     check('G4 stopping detaches: no collector, nothing more is written', !g.hooks() && g.game().reason() === 'stop', g.game().reason());
+    /* contract 1.9.0 (#223 L7): a day requiring source.agario.experimental is tracked in official Experimental only */
+    const x = page([{ date: '06-15', revision: 1 }], 'none', ['consumption.own', 'lifecycle', 'rank.listed', 'source.agario.experimental', 'source.agario.live', 'world.interval', 'world.mass']);
+    const xa = own(x, 61, 50);
+    x.conn.play = true; x.conn._lmLife = 1;
+    x.game().spawn(x.conn);
+    await until(() => !!x.hooks());
+    await new Promise(r => setTimeout(r, 30));
+    for (let i = 0; i < 3; i++) x.packet(h => { h.eat(x.conn, 61, xa, 750 + i, { id: 750 + i, targetSize: 10, size: 10, isFood: true }); });
+    await settle(); await new Promise(r => setTimeout(r, 30));
+    const xFfa = x.sink.filter(m => m['kind'] === 'frame').length, xFfaAwards = (x.idb.data.get('awards') || new Map()).size;
+    x.conn.gameMode = ':experimental'; x.conn._lmLife = 2; x.game().spawn(x.conn);
+    await new Promise(r => setTimeout(r, 30));
+    for (let i = 0; i < 3; i++) x.packet(h => { h.eat(x.conn, 61, xa, 760 + i, { id: 760 + i, targetSize: 10, size: 10, isFood: true }); });
+    await until(() => (x.idb.data.get('awards') || new Map()).size > 0);
+    check('G4x an Experimental day (source.agario.experimental): no frame and no award in FFA; in Experimental the same collector, adapter and SDK award slot 1',
+        xFfa === 0 && xFfaAwards === 0 && [...(x.idb.data.get('awards') || new Map()).keys()].join() === 'local|2027|06-15|1', [xFfa, xFfaAwards, x.loads, x.game().reason()]);
+    await x.game().stop();
     /* no adapter (#143): its script fails to load, or loads without defining window.LMTrophyAdapter.
      * Nothing is tracked and nothing waits for it: no collector, no HUD interval, no toast, no write,
      * no evidence, no exception; the next spawn loads nothing again (the existing 5 minute retry) */

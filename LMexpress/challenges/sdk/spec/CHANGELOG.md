@@ -1,5 +1,18 @@
 # Daily Trophy SDK changelog
 
+## 1.9.0 (2026-12-12, #223)
+
+Additions only; every 1.0.0-1.8.0 adapter and day keeps working unchanged.
+
+- `source.agario.experimental` (eligibility, requires `source.agario.live`): official Agar.io Experimental mode
+  only. Adapters offer it in the new mode token `agario.experimental` and nowhere else, so a day requiring it
+  never negotiates in FFA, Teams, Party or Battle Royale; a day not requiring it is never tracked in
+  Experimental. Negotiation and the demand request refuse it below minor 9. January 7 (candidate) must
+  require it (it negotiated on `agario.ffa`, #223 L7).
+- The Legend Mod adapter is version 8 (`supportedMinor` 9). In `agario.experimental` it offers only what does not
+  depend on telling a virus from a mothercell (the protocol flags both as spiked cells); the combat,
+  split and virus guarantees, the clan, party and competition views stay FFA's or their own modes'.
+
 ## 1.6.0, 1.7.0 and 1.8.0 (2026-12-12, #223)
 
 Additions only; every 1.0.0-1.5.0 adapter and day keeps working unchanged (no existing message, field,

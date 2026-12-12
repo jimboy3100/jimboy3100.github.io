@@ -97,6 +97,8 @@
     let act: Active | null = null, life: Life | null = null;
     // Competition is owned by the existing collector. No additional listeners, timers or sockets.
     let competitionDay = false;
+    /* source.agario.experimental (contract 1.9.0): a day requiring it is tracked in official Experimental only */
+    let experimentalDay = false;
     let teamPie: { at: number; shares: readonly number[]; colors: readonly string[]; generation: number } | null = null;
     let teamCaptures: { id: number; color: string | null; mass: number }[] = [];
     let teamBad = false, competitionTx = false, teamSpawn = false, teamInterrupted = false;
@@ -279,7 +281,7 @@
     function ineligible(conn: LmConnection, partyLocal = act?.partyLocal === true): TrophyIneligibleReason | '' {
         if (conn !== W.legendmod) return 'source';
         if (conn.serverType !== 'agario' || conn.isLegendWorld) return 'server';
-        if (competitionDay ? !competitionMode(conn) : conn.gameMode !== (partyLocal ? ':party' : ':ffa')) return 'mode';
+        if (competitionDay ? !competitionMode(conn) : conn.gameMode !== (partyLocal ? ':party' : experimentalDay ? ':experimental' : ':ffa')) return 'mode';
         if (partyLocal && !(W.application && W.application.partyToken)) return 'mode';
         if (W.LMPractice && W.LMPractice.on) return 'practice';
         if (W._lmEvReplayOn || (typeof lmIsReplayConn === 'function' && lmIsReplayConn(conn))) return 'replay';
@@ -577,7 +579,9 @@
     function statusNow(partyLocal = false): LmTrophyStatus {
         const conn = W.legendmod;
         const why = conn ? ineligible(conn, partyLocal) : 'source', playing = !!(conn && ((conn.play && life) || (competitionDay && brRound && competitionMode(conn) === 'agario.battleroyale')));
-        const mode = conn && conn.serverType === 'agario' && !conn.isLegendWorld ? (competitionDay ? competitionMode(conn) : conn.gameMode === (partyLocal ? ':party' : ':ffa') ? (partyLocal ? LMTrophyAdapter.partyLocalMode : LMTrophyAdapter.mode) : '') : '';
+        const mode = conn && conn.serverType === 'agario' && !conn.isLegendWorld ? (competitionDay ? competitionMode(conn) :
+            experimentalDay ? (conn.gameMode === ':experimental' ? LMTrophyAdapter.experimentalMode : '') :
+            conn.gameMode === (partyLocal ? ':party' : ':ffa') ? (partyLocal ? LMTrophyAdapter.partyLocalMode : LMTrophyAdapter.mode) : '') : '';
         return { scope: scopeOf(), mode, eligible: !why && playing, reason: why || (playing ? '' : 'idle') };
     }
     /* ---- assistance.none ---- */
@@ -994,7 +998,8 @@
         const descriptor = partyLocal ? A.partyLocalDescriptor : A.descriptor;
         const needs = meta.capabilities.map(id => ({ id, minimumRevision: 1 }));
         competitionDay = meta.capabilities.includes('observe.mode-competition');
-        const modes = competitionDay ? ['agario.teams', 'agario.battleroyale'] : [partyLocal ? A.partyLocalMode : A.mode];
+        experimentalDay = !competitionDay && !partyLocal && meta.capabilities.includes('source.agario.experimental');
+        const modes = competitionDay ? ['agario.teams', 'agario.battleroyale'] : [partyLocal ? A.partyLocalMode : experimentalDay ? A.experimentalMode : A.mode];
         if (!modes.every(mode => DailyTrophies.negotiate(needs, descriptor, mode).ok)) { closedDay = today.date; reason = 'unsupported'; tell('unsupported'); return; }
         if (g !== gen || scopeOf() !== scope) return;
         const dir = 'LMexpress/challenges/days/' + meta.date + '/r' + meta.revision + '/';
@@ -1054,7 +1059,7 @@
         }, conn);
     }
     async function activate(conn: LmConnection, g: number, now: number, scope: string): Promise<void> {
-        competitionDay = false;
+        competitionDay = false; experimentalDay = false;
         const controller = new AbortController();
         const timer = setTimeout(function () { controller.abort(); }, 15000);
         const date = utcDate(now);
@@ -1111,7 +1116,7 @@
         if (!a) return;
         endLife('stop');
         act = null;
-        competitionDay = false; teamPie = null; brRound = null; teamCaptures.length = 0; competitionTx = false;
+        competitionDay = false; experimentalDay = false; teamPie = null; brRound = null; teamCaptures.length = 0; competitionTx = false;
         if (W._lmLive === safeHooks) W._lmLive = undefined;
         txConn = null;
         staged.length = 0;

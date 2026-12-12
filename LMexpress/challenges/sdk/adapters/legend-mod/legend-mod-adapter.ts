@@ -83,6 +83,8 @@ interface LmTrophyAdapterApi {
     readonly descriptor: TrophyAdapterDescriptor;
     readonly partyLocalDescriptor: TrophyAdapterDescriptor;
     readonly partyLocalMode: string;
+    /** contract 1.9.0: the official Experimental mode token (source.agario.experimental) */
+    readonly experimentalMode: string;
     readonly v2Descriptor: TrophyAdapterDescriptor;
     createLegendModAdapter(observation: LmTrophyObservation): LmTrophyAdapterHandle;
 }
@@ -93,9 +95,17 @@ const LMTrophyAdapter: LmTrophyAdapterApi = (function () {
      * marker, contract 1.1.0) */
     const REVISION: Readonly<Record<string, number>> = Object.freeze({ 'rank.fresh': 2 });
     const competitionModes = ['agario.teams', 'agario.battleroyale'];
+    /* contract 1.9.0: official Experimental (README.md "Experimental"). Offered there: what does not depend on
+     * telling a virus from a mothercell (the protocol flags both as spiked cells); not the combat, split and
+     * virus guarantees, the FFA clan arena, the party state or the competition view */
+    const EXPERIMENTAL_MODE = 'agario.experimental';
+    const EXPERIMENTAL: readonly string[] = Object.freeze(['assistance.none', 'consumption.own', 'lifecycle', 'observe.cell-deltas', 'observe.consumption',
+        'observe.dyinglight', 'observe.input', 'observe.own-cells', 'observe.source', 'observe.strategy-local', 'observe.units', 'ownership', 'rank.fresh',
+        'rank.listed', 'source.agario.live', 'world.cells', 'world.interval', 'world.mass']);
     const offer = (id: string): TrophyCapabilityOffer => Object.freeze({ id, revision: REVISION[id] || 1,
-        modes: Object.freeze(id === 'observe.mode-competition' ? competitionModes.slice() :
-            ['lifecycle', 'ownership', 'source.agario.live'].indexOf(id) >= 0 ? [MODE, ...competitionModes] : [MODE]) });
+        modes: Object.freeze(id === 'observe.mode-competition' ? competitionModes.slice() : id === 'source.agario.experimental' ? [EXPERIMENTAL_MODE] :
+            [...(['lifecycle', 'ownership', 'source.agario.live'].indexOf(id) >= 0 ? [MODE, ...competitionModes] : [MODE]),
+                ...(EXPERIMENTAL.indexOf(id) >= 0 ? [EXPERIMENTAL_MODE] : [])]) });
     /* why each capability of contract 1.0.0 that is not offered cannot be proven (README.md) */
     const UNAVAILABLE: readonly (readonly [string, string])[] = [
         ['party.ownership', 'the Agar.io protocol sends no party membership: party members, donors and enemies are not told apart by the server (names, skins and colours are no evidence)'],
@@ -113,13 +123,14 @@ const LMTrophyAdapter: LmTrophyAdapterApi = (function () {
      * agario.battleroyale, and the separate opt-in Party-local descriptor below (source.agario.party-local);
      * contract 1.6.0: observe.dyinglight, the local scenery cycle (utils/dyinglight.ts trophyCycle);
      * 1.7.0: observe.strategy-local, the sampled Full Map coverage and voice activity (strategy-source.ts);
-     * 1.8.0: assistance.none, the collector's latched helper audit (README.md "Assistance") */
+     * 1.8.0: assistance.none, the collector's latched helper audit (README.md "Assistance"); 1.9.0:
+     * source.agario.experimental and the Experimental offers above */
     const descriptor: TrophyAdapterDescriptor = Object.freeze({
-        adapterId: 'legend-mod', adapterVersion: '7', contractMajor: 1, supportedMinor: 8,
+        adapterId: 'legend-mod', adapterVersion: '8', contractMajor: 1, supportedMinor: 9,
         capabilities: Object.freeze(['combat.accounting', 'combat.eats', 'consumption.own', 'interference', 'lifecycle', 'merge.natural', 'observe.cell-deltas', 'observe.clan-ffa', 'observe.consumption',
             'observe.input', 'observe.own-cells', 'observe.party', 'observe.source', 'observe.units', 'ownership', 'rank.fresh', 'rank.listed',
             'source.agario.live', 'split.confirmed', 'virus.remote', 'world.cells', 'world.interval', 'world.mass', 'observe.mode-competition',
-            'observe.dyinglight', 'observe.strategy-local', 'assistance.none'].map(offer)),
+            'observe.dyinglight', 'observe.strategy-local', 'assistance.none', 'source.agario.experimental'].map(offer)),
         unavailable: Object.freeze(UNAVAILABLE.map(([id, reason]) => Object.freeze({ id, reason })))
     });
     /* Separate opt-in descriptor: FFA days and strict cooperative days keep their original offers. */
@@ -184,5 +195,5 @@ const LMTrophyAdapter: LmTrophyAdapterApi = (function () {
         }
         return Object.freeze({ adapter: B.adapter, record, detail, wants: B.wants, plan: B.plan, flush: B.flush, statusChanged: B.statusChanged, competition: B.competition, competitionGap: B.competitionGap, wantsCompetition: B.wantsCompetition });
     }
-    return Object.freeze({ mode: MODE, descriptor, partyLocalDescriptor, partyLocalMode: PARTY_LOCAL_MODE, v2Descriptor, createLegendModAdapter });
+    return Object.freeze({ mode: MODE, descriptor, partyLocalDescriptor, partyLocalMode: PARTY_LOCAL_MODE, experimentalMode: EXPERIMENTAL_MODE, v2Descriptor, createLegendModAdapter });
 })();
