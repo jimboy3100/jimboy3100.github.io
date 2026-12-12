@@ -85,8 +85,13 @@ Every stored key, key family and IndexedDB database of the first-party code is l
 writes it), its domain and its policy: `export` (`main`: the export box sections; `extras`: `LM_EXPORT_KEYS`;
 `legend`: the legendSettings registry of `settings-io.ts`; `legend-import`: taken from older files only, the
 Discord webhooks; `no`), `sync` (cross-site settings sync), `sensitive` (account, credential or session data:
-never exported or synced) and `status` (`legacy`: read once by a fold; `cleanup`: only removed). The storage
-keys keep their established names; the catalogue records them, it moves nothing.
+never exported or synced) and `status` (`legacy`: read once by a fold; `cleanup`: only removed). A structured
+store (gameplay, theme, controls, profiles, layouts, collections, features, content, histories, recovery,
+sync metadata, caches and migration state) also names its owner `contract` (the identifiers that define its
+shape, defaults, validation and bounds; the catalogue does not copy them) and its `recovery` (`lmBroken`, `guard`,
+`validate`, `transaction`, `alias`, `meta`, `cache`, `idb`, `legacy` or `scalar`, explained in the file). Its
+`fixtures` list is the fixture matrix: each persistence scenario of #212 with the stores and the `settings.js`
+checks that run it. The storage keys keep their established names; the catalogue records them, it moves nothing.
 
 - Reads: an owner that writes back what it read tells a key that is not there from a storage that could not
   be read (`lmUtil.lsRead(k)`: `{ ok, value }`). After a failed read the owner runs on its defaults for the
@@ -168,13 +173,15 @@ keys keep their established names; the catalogue records them, it moves nothing.
   twice or move the others).
 - Sync: the hub page (`settings-sync-frame.js`) gives and takes settings only while its own site's
   Cross-domain settings sync is on (`settingsAutoSync`; unreadable or damaged stored settings count as off).
-- A new stored key: give it one owner, add its entry to `developers/audit/storage.json` (and to
+- A new stored key: give it one owner, add its entry to `developers/audit/storage.json` (with `contract` and
+  `recovery` when it is a structured store; and to
   `LM_EXPORT_KEYS` or the sync allowlists only when its policy says so), keep it out of the export when it is
   sensitive or device-only. A gameplay or theme choice belongs in `LM_SETTINGS_SCHEMA` / `LM_THEME_SCHEMA`
   instead of a key of its own. S10 of `node developers/tests/settings.js` fails for a literal key that is not
   listed, a file that reaches storage through a computed key without a reviewed `dynamicAccess` entry, a
-  stale entry, and a policy that disagrees with `LM_EXPORT_KEYS`, the legendSettings registry or the sync
-  allowlists.
+  stale entry, a policy that disagrees with `LM_EXPORT_KEYS`, the legendSettings registry or the sync
+  allowlists, a structured store without its contract or recovery, a contract name its file no longer has,
+  and a fixture matrix check that does not exist.
 
 ## Entry points
 

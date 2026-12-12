@@ -7355,6 +7355,61 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         check('#212 review: unknown keys stay (one tab and merged; retired ones go), the baseline is the text the load read, the hotkeys rollback keeps another tab\'s write, an explicit Reset / preset writes every row it set, a merged save records its history from the stored copy, and the Theme Workshop, the Practice records and the Director merge per theme / record / field / nick / bookmark', Object.keys(rv).every((k) => Object.values(rv[k]).every(Boolean)), J(rv));
     }
     check('#212 two tabs: settings, theme and hotkeys changed in two tabs both stay, the same key is the last tab\'s, a refused read or write at any step loses nothing and writes no part, an older version\'s whole save then this one keeps both, a Restore elsewhere stays, one tab writes the same bytes; the same for the chat commands, the gamepad buttons, the touch preferences and the Practice configuration; the screenshot options per option; the HUD and touch control layouts per layout (a deletion stays, an active name whose layout is gone falls back to none)', Object.keys(r).every((k) => Object.values(r[k]).every(Boolean)), J(r));
+    /* #212 fixture matrix (review 7650921217, developers/audit/storage.json fixtures): the effective state of the
+     * settings, theme and hotkeys stores, run on the real load and save code. A fresh install reads the defaults;
+     * an older version's store keeps its values (a legacy key folded, explicit false / 0 / '' kept, a removed and
+     * a future key kept in the store); a load of a current store writes nothing, and a second load and save
+     * change no byte (no duplication, no default over a stored value, no needless write). */
+    {
+        const fx = {};
+        const snap = () => J(Array.from(mem.keys()).sort().map((k) => [k, mem.get(k)]));
+        /* a fresh install: nothing stored */
+        mem.clear();
+        failGet = failSet = false;
+        const F = tab().load();
+        const freshKeys = Array.from(mem.keys()).sort();
+        const sKeys = Object.keys(D);
+        fx['freshSettings'] = sKeys.every((k) => J(F.S[k]) === J(D[k]));
+        fx['freshTheme'] = Object.keys(T0).every((k) => J(F.T[k]) === J(T0[k]));
+        fx['freshWrites'] = freshKeys.indexOf('ogarioSettings') < 0 && freshKeys.indexOf('ogarioThemeSettings') < 0;
+        /* an older version's store */
+        const vol = Object.keys(D).filter((k) => k === 'volMaster')[0];
+        const tStr = Object.keys(T0).filter((k) => typeof T0[k] === 'string' && T0[k] !== '' && F.t.lmThemeValue(k, '') === '')[0];
+        const tBool = Object.keys(T0).filter((k) => typeof T0[k] === 'boolean' && F.t.lmThemeValue(k, !T0[k]) === !T0[k])[0];
+        mem.clear();
+        const oldS = { jellyPhisycs: false, showGrid: false, showMass: !D['showMass'], cameraSpeed: 3, lmFutureSetting: 'kept' };
+        if (vol)
+            oldS[vol] = 0;
+        mem.set('ogarioSettings', J(oldS));
+        const oldT = { lmFutureTheme: 7 };
+        if (tStr)
+            oldT[tStr] = '';
+        if (tBool)
+            oldT[tBool] = !T0[tBool];
+        mem.set('ogarioThemeSettings', J(oldT));
+        mem.set('ogarioHotkeys', J(HK0));
+        mem.set('ogarioHotkeysKnown', J(Object.keys(HK_CMDS)));
+        const O = tab().load();
+        fx['olderEffective'] = O.S['cellPhysicsMode'] === 'classic' && O.S['showGrid'] === false && O.S['showMass'] === !D['showMass'] &&
+            (!vol || O.S[vol] === 0) && (!tStr || O.T[tStr] === '') && (!tBool || O.T[tBool] === !T0[tBool]) && O.t.hotkeys['SPACE'] === 'hk-split';
+        O.S['showBgSectors'] = !D['showBgSectors'];
+        O.save();
+        O.saveTheme();
+        const s1 = got('ogarioSettings'), t1 = got('ogarioThemeSettings');
+        fx['olderSaved'] = s1['showGrid'] === false && s1['cellPhysicsMode'] === 'classic' && (!vol || s1[vol] === 0) && s1['showBgSectors'] === !D['showBgSectors'] &&
+            s1['lmFutureSetting'] === 'kept' && s1['cameraSpeed'] === 3 && t1['lmFutureTheme'] === 7 && (!tStr || t1[tStr] === '') && (!tBool || t1[tBool] === !T0[tBool]);
+        /* repeated loads: a load of the current store writes nothing; a second load and save change no byte */
+        const before = snap();
+        const R = tab().load();
+        fx['loadNoWrite'] = snap() === before;
+        R.save();
+        R.saveTheme();
+        R.saveHk();
+        fx['resaveSameBytes'] = snap() === before;
+        const R2 = tab().load();
+        fx['reloadSame'] = sKeys.every((k) => J(R2.S[k]) === J(R.S[k])) && Object.keys(T0).every((k) => J(R2.T[k]) === J(R.T[k])) && snap() === before;
+        check('#212 fixture matrix: a fresh install reads the defaults and writes no settings or theme; an older version\'s store keeps its values (a legacy key folded, explicit false / 0 / \'\', a removed and a future key kept in the store); a load of a current store writes nothing and a second load and save change no byte', Object.values(fx).every((v) => v === true), J(Object.assign({ freshKeys, vol, tStr, tBool }, fx)));
+    }
 }
 /* S10 #212: the persistence catalogue (developers/audit/storage.json) names every key, key family and
  * IndexedDB database the first-party sources use, with its one owner and its export / sync / sensitive
@@ -7773,6 +7828,31 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const uncovered = users.filter((f) => !named.has(f) && !(cat.backendOutputs[f] && named.has(cat.backendOutputs[f])) && !Object.prototype.hasOwnProperty.call(cat.backendExternal, f));
     const staleBackend = cat.backends.filter((b) => read(b.owner).indexOf(b.sample || b.key) < 0 || b.readers.some((r) => !trackedSet.has(r))).map((b) => b.key);
     check('S10 storage backends: every first-party use of chrome.storage, GM storage or cookies is an owner or reader of a backends entry; each owner still names its key', uncovered.length === 0 && staleBackend.length === 0, J({ uncovered, staleBackend }));
+    const full = JSON.parse(fs.readFileSync(path.join(root, 'developers/audit/storage.json'), 'utf8'));
+    const STRUCTURED = ['gameplay', 'theme', 'controls', 'profiles', 'layout', 'collection', 'feature', 'content', 'history', 'recovery', 'sync-meta', 'cache', 'migration'];
+    const RECOVERY = ['lmBroken', 'guard', 'validate', 'transaction', 'alias', 'meta', 'cache', 'idb', 'legacy', 'scalar'];
+    const has = (src, id) => new RegExp('(^|[^\\w$])' + id.replace(/\$/g, '\\$') + '([^\\w$]|$)').test(src);
+    const badContract = [];
+    full.keys.filter((e) => STRUCTURED.indexOf(e.domain) >= 0 || e.contract || e.recovery).forEach((e) => {
+        if (!Array.isArray(e.contract) || !e.contract.length)
+            badContract.push(e.key + ': no contract');
+        if (!e.recovery || RECOVERY.indexOf(e.recovery) < 0)
+            badContract.push(e.key + ': recovery ' + e.recovery);
+        const files = [e.owner];
+        (e.contract || []).forEach((c) => {
+            const at = c.indexOf('#');
+            const f = at > 0 ? c.slice(0, at) : e.owner, id = at > 0 ? c.slice(at + 1) : c;
+            if (at > 0)
+                files.push(f);
+            if (!has(read(f), id))
+                badContract.push(e.key + ': ' + c);
+        });
+        if (e.recovery === 'lmBroken' && !files.some((f) => /\blsKeepBroken\b|\breadLocalStorageJSON\b/.test(read(f))))
+            badContract.push(e.key + ': lmBroken owner without lsKeepBroken');
+    });
+    const titles = fs.readFileSync(__filename.replace(/\.js$/, '.ts'), 'utf8');
+    const badFixture = (full.fixtures || []).reduce((a, f) => a.concat(f.checks.filter((c) => titles.indexOf("check('" + c) < 0 && titles.indexOf('check(`' + c) < 0).map((c) => f.scenario + ': ' + c)), []);
+    check('S10 storage contracts (#212): every structured store names its owner contract and recovery, each named identifier still exists in its file, each lmBroken owner keeps the raw copy; every check of the fixture matrix exists', badContract.length === 0 && badFixture.length === 0 && (full.fixtures || []).length > 0, J({ badContract, badFixture }));
 }
 /* #219 one interface scale (the saved hudScale, the Theme slider and the phone pinch) for the menu, the HUD and the
  * windows: the real _lmUiScale / _lmMenuFitPlan (input-handlers.js) and setHudScale (app-theme-apply.js) */
