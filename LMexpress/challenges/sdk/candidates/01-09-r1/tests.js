@@ -7,7 +7,7 @@ async function runTests(core, dayCode, adapterCode) {
   function frame(c,mass=3000,spawn=false,dt=1000,extra={}){
    if(spawn)life++;
    at+=dt;const local='life'+life;
-   return m.acceptMask({kind:'frame',version:1,stream:'stream',life:local,localLife:local,ownedLives:[local],seq:++seq,at,eligible:true,continuity:true,spawnConfirmed:spawn,world:{mass,count:1,intervalMs:Math.min(dt,1000)},competition:c,...extra});
+   return m.acceptMask({kind:'frame',version:1,stream:'stream',life:local,localLife:local,ownedLives:[local],seq:++seq,at,eligible:true,continuity:true,spawnConfirmed:spawn,world:{mass,count:1,intervalMs:Math.min(dt,1000)},competition:c.mode==='agario.teams'?{...c,mass,count:1,intervalMs:Math.min(dt,1000)}:c,...extra});
   }
   function team(share,mass,captures=[],spawn=false,dt=1000,extra={}){return frame({mode:'agario.teams',complete:true,team:'red',share,captures},mass,spawn,dt,extra);}
   function br(round,phase,place=0,players=20,spawn=false){return frame({mode:'agario.battleroyale',complete:true,round,phase,startPlayers:players,place},100,spawn);}
@@ -37,7 +37,7 @@ async function runTests(core, dayCode, adapterCode) {
  d=driver();d.br('a','start',0,20,true);d.br('a','abort');d.br('a','result',1);eq('aborted match',d.p().wins,0);
  d=driver();d.br('a','start',0,20,true);d.br('a','result',1,21);eq('changed population',d.p().wins,0);
  const A=new Function(core+'\n'+adapterCode+'\nreturn LMTrophyAdapter;')();
- for(const mode of ['agario.ffa','agario.teams','agario.battleroyale'])eq('current adapter must refuse '+mode,sdk.negotiate(day.requiredCapabilities,A.descriptor,mode).ok,false);
+ for(const mode of ['agario.ffa','agario.teams','agario.battleroyale'])eq('mode negotiation '+mode,sdk.negotiate(day.requiredCapabilities,A.descriptor,mode).ok,mode!=='agario.ffa');
  return n;
 }
 if(typeof require==='function'&&typeof module!=='undefined'&&require.main===module){

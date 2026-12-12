@@ -171,6 +171,7 @@
         "worst": { "type": "integer", "minimum": 0 }
       }
     },
+    "competition": {"oneOf":[{"type":"object","additionalProperties":false,"required":["mode","complete","team","share","captures","mass","count","intervalMs"],"properties":{"mode":{"const":"agario.teams"},"complete":{"const":true},"team":{"$ref":"#/$defs/token"},"share":{"type":"number","minimum":0,"maximum":1},"captures":{"type":"array","maxItems":256,"items":{"$ref":"#/$defs/mass"}},"mass":{"$ref":"#/$defs/mass"},"count":{"type":"integer","minimum":1,"maximum":16},"intervalMs":{"type":"number","minimum":0,"maximum":1000}}},{"type":"object","additionalProperties":false,"required":["mode","complete","round","phase","startPlayers","place"],"properties":{"mode":{"const":"agario.battleroyale"},"complete":{"const":true},"round":{"$ref":"#/$defs/token"},"phase":{"enum":["start","playing","result","abort"]},"startPlayers":{"type":"integer","minimum":2,"maximum":10000},"place":{"type":"integer","minimum":0,"maximum":10000}}}]},
     "transaction": {
       "type": "object",
       "required": ["kind", "generation", "seq", "at", "source", "session", "scope", "server", "connection", "epoch", "packet", "stream", "life", "owners", "complete", "spawnConfirmed", "time"],
@@ -178,7 +179,7 @@
       "properties": {
         "kind": { "const": "transaction" },
         "generation": { "$ref": "#/$defs/generation" }, "seq": { "$ref": "#/$defs/seq" }, "at": { "$ref": "#/$defs/time" },
-        "source": { "enum": ["world", "board"] },
+        "source": { "enum": ["world", "board", "competition"] },
         "session": { "$ref": "#/$defs/token" },
         "scope": { "type": "string", "maxLength": 160 },
         "server": { "$ref": "#/$defs/token" },
@@ -204,7 +205,8 @@
         },
         "consumption": { "type": "array", "maxItems": 256, "items": { "$ref": "#/$defs/consumption" } },
         "board": { "$ref": "#/$defs/board" },
-        "observed": { "$ref": "#/$defs/observed" }
+        "observed": { "$ref": "#/$defs/observed" },
+        "competition": { "$ref": "#/$defs/competition" }
       }
     },
     "coord": { "type": "number", "minimum": -1000000000, "maximum": 1000000000 },

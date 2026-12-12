@@ -18,7 +18,7 @@
         "properties": {
           "id": { "$ref": "#/$defs/capabilityId" },
           "family": { "enum": ["eligibility", "lifecycle", "ownership", "world", "combat", "rank", "split", "negative", "cooperative", "timing", "observation"] },
-          "view": { "enum": [null, "world", "rank", "combat", "splitInteractions", "cooperativeMotion", "consumption", "board", "observed"] },
+          "view": { "enum": [null, "world", "rank", "combat", "splitInteractions", "cooperativeMotion", "consumption", "board", "observed", "competition"] },
           "requires": { "type": "array", "items": { "$ref": "#/$defs/capabilityId" } },
           "revisions": {
             "type": "array",

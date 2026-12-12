@@ -23,7 +23,8 @@
         "cooperativeMotion": { "type": "object" },
         "consumption": { "type": "array", "items": { "$ref": "evidence-message.schema.json#/$defs/consumption" } },
         "board": { "$ref": "evidence-message.schema.json#/$defs/board" },
-        "observed": { "$ref": "evidence-message.schema.json#/$defs/observed" }
+        "observed": { "$ref": "evidence-message.schema.json#/$defs/observed" },
+        "competition": { "$ref": "evidence-message.schema.json#/$defs/competition" }
       }
     },
     "boundary": {

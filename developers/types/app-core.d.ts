@@ -543,6 +543,8 @@ interface Window {
  * changes the victim), commit publishes what was staged after a committed update (after the own
  * death check), fault discards it, board reads a committed leaderboard. */
 interface LmLiveHooks {
+    competitionPie?(conn: LmConnection, shares: readonly number[], colors: readonly string[] | null): void;
+    competitionBR?(conn: LmConnection, phase: 'start' | 'state' | 'result' | 'invalid', value: number): void;
     begin(conn: LmConnection): void;
     /* #143 (contract 1.3.0 cell deltas): read once per update after begin; only while it is true the
      * world update calls rec for each applied cell record (isNew: the record made a new cell object)

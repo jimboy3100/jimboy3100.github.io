@@ -1,4 +1,4 @@
-/* January 9 candidate; unpublished. The competition view is NOT available on the current SDK. */
+/* January 9 candidate; unpublished pending protocol certification. */
 (function () {
 'use strict';
 const A = DailyTrophies.authoring;
@@ -23,7 +23,6 @@ function mask(p) {
 }
 function finite(v, max) { return Number.isFinite(v) && v >= 0 && v <= max; }
 function token(v) { return A.identity(v); }
-// The competition view is a proposed capability; the current adapter MUST NOT offer it.
 class January09 {
     constructor(initial = empty()) {
         this.p=restore(initial);
@@ -44,14 +43,14 @@ class January09 {
             this.resetContinuity(); this.winRun=0; return mask(this.p);
         }
         if (c.mode === 'agario.teams') {
-            const w=f.world;
+            const w=c;
             if (!w || !finite(w.mass,1e9) || !Number.isInteger(w.count) || w.count<1 || w.count>16 ||
                 !finite(w.intervalMs,1000) || !token(c.team) ||
                 !finite(c.share,1) || !Array.isArray(c.captures) || c.captures.length>256 ||
                 c.captures.some(v=>!finite(v,1e9))) throw Error('Invalid Teams evidence');
             // Team identity is server-proven, share is fresh and captures are verified hostile eats.
             if (this.round) { this.round=null; this.winRun=0; }
-            const life=f.stream+'|'+f.life;
+            const life=f.life;
             if (life!==this.life) {
                 this.resetContinuity(); this.life=life;
                 this.spawn=f.spawnConfirmed; this.grown=false; this.recovered=false;
@@ -78,7 +77,7 @@ class January09 {
                 !Number.isSafeInteger(c.startPlayers) || c.startPlayers<2 || c.startPlayers>10000 ||
                 (c.phase==='result' && (!Number.isSafeInteger(c.place) || c.place<1 || c.place>c.startPlayers))) throw Error('Invalid Battle Royale evidence');
             this.prev=null; this.low=null; this.dominanceMs=0; this.spawn=false;
-            const id=f.stream+'|'+c.round;
+            const id=c.round;
             if (c.phase==='start') {
                 if (id===this.lastRound || this.round?.id===id) return mask(this.p);
                 if (this.round) this.winRun=0;
@@ -101,7 +100,7 @@ class January09 {
         return mask(this.p);
     }
 }
-const capabilities=['lifecycle','observe.mode-competition','ownership','source.agario.live','world.interval','world.mass'];
+const capabilities=['lifecycle','observe.mode-competition','ownership','source.agario.live'];
 const rows=[
     [['captures','Enemy cells captured'],['growth','Lives reaching 2,000 mass']],
     [['top10','Top ten finishes'],['top5','Top five finishes']],

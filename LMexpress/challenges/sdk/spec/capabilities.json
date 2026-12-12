@@ -3,6 +3,13 @@
   "contract": "1.4.0",
   "capabilities": [
     {
+      "id": "observe.mode-competition",
+      "family": "observation",
+      "view": "competition",
+      "requires": ["ownership", "source.agario.live"],
+      "revisions": [{ "revision": 1, "since": "1.4.0", "summary": "Committed Teams own mass, interval, server-proven affiliation, fresh team share and hostile captures; or a verified Battle Royale round start, conservative population bound and authoritative own final place. Round lifetime may outlive own cells." }]
+    },
+    {
       "id": "source.agario.live",
       "family": "eligibility",
       "view": null,

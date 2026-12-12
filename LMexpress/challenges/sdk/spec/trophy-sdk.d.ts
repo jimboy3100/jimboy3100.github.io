@@ -1,4 +1,4 @@
-/* Daily Trophy SDK: public declarations, contract 1.3.0 (#143).
+/* Daily Trophy SDK: public declarations, contract 1.4.0 (#143).
  *
  * Normative together with the documents in this folder (spec/README.md is the index). Engine
  * neutral: nothing here names a mod, an engine object, a socket opcode, the DOM or a renderer. A
@@ -229,6 +229,9 @@ interface TrophyObservationPlan {
 interface TrophyEvidenceBuilder {
     readonly adapter: TrophyGameEvidenceAdapter;
     observe(observation: TrophyObservation): void;
+    competition(observation: TrophyCompetitionObservation): void;
+    wantsCompetition(): boolean;
+    competitionGap(): void;
     /** without a family: the current subscription needs the detail observations; with one (contract
      * 1.3.0): that family is requested */
     wants(family?: TrophyObservationFamily): boolean;
@@ -330,10 +333,19 @@ interface TrophyTimeBounds {
 /** One committed, atomic transaction (a world update or a leaderboard packet) after it parsed and
  * survived end-of-packet checks. Never partial: either everything relevant of the packet is here,
  * or the adapter sends a gap instead. Families appear only when requested (capabilities.md). */
+/** Committed competition facts; never inferred from an FFA leaderboard. */
+type TrophyCompetitionView =
+    | Readonly<{ mode: 'agario.teams'; complete: true; team: TrophyToken; share: number; captures: readonly number[]; mass: number; count: number; intervalMs: number }>
+    | Readonly<{ mode: 'agario.battleroyale'; complete: true; round: TrophyToken; phase: 'start' | 'playing' | 'result' | 'abort'; startPlayers: number; place: number }>;
+interface TrophyCompetitionObservation extends TrophyObservationHeader {
+    readonly spawnConfirmed: boolean;
+    readonly view: TrophyCompetitionView;
+}
+
 interface TrophyTransactionMessage extends TrophyMessageHeader {
     readonly kind: 'transaction';
     /** world: a world update; board: a leaderboard packet (only the board family) */
-    readonly source: 'world' | 'board';
+    readonly source: 'world' | 'board' | 'competition';
     readonly session: TrophyToken;
     /** earning scope at commit (equal to the last status scope) */
     readonly scope: string;
@@ -359,6 +371,7 @@ interface TrophyTransactionMessage extends TrophyMessageHeader {
     readonly board?: TrophyBoardView;
     /** contract 1.3.0: the observe.* capabilities' families */
     readonly observed?: TrophyObservedView;
+    readonly competition?: TrophyCompetitionView;
 }
 
 type TrophyEvidenceMessage = TrophyStatusMessage | TrophyLifecycleMessage | TrophyGapMessage | TrophyTransactionMessage;
@@ -593,6 +606,7 @@ interface TrophyDayFrame {
     readonly board?: TrophyBoardView;
     /** contract 1.3.0: only the observe.* families the day (or its unfinished slots) required */
     readonly observed?: TrophyObservedView;
+    readonly competition?: TrophyCompetitionView;
 }
 
 /** A continuity boundary of the current stream/life. complete is present only on combat-settled. */

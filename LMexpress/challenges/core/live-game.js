@@ -49,6 +49,117 @@
     let session = '';
     let notices = null;
     let act = null, life = null;
+    // Competition is owned by the existing collector. No additional listeners, timers or sockets.
+    let competitionDay = false;
+    let teamPie = null;
+    let teamCaptures = [];
+    let teamBad = false, competitionTx = false, teamSpawn = false, teamInterrupted = false;
+    let brRound = null;
+    let brLastStart = -1, brGeneration = -1, brSerial = 0;
+    function competitionMode(conn) {
+        return conn.gameMode === ':teams' ? 'agario.teams' : conn.gameMode === ':battleroyale' ? 'agario.battleroyale' : '';
+    }
+    function competitionReady(conn) {
+        const a = act;
+        if (!competitionDay || !a || !a.wantsCompetition || !a.wantsCompetition()) return false;
+        const wall = Date.now();
+        if (wall >= a.dayEnd || wall < lastWall - 2000 || scopeOf() !== a.scope) {
+            void deactivate(wall >= a.dayEnd ? 'rollover' : wall < lastWall - 2000 ? 'clock' : 'account');
+            return false;
+        }
+        lastWall = Math.max(lastWall, wall);
+        if ((W.spects || []).some(x => !!x && x.player === true)) unitSeen = performance.now();
+        return !ineligible(conn) && performance.now() - unitSeen > UNIT_LINGER;
+    }
+    function breakCompetition() {
+        teamPie = null; teamCaptures = []; teamBad = false; competitionTx = false; teamSpawn = false; teamInterrupted = false;
+        brRound = null;
+        if (act && act.competitionGap) act.competitionGap();
+        if (act) act.status();
+    }
+    function rgbKey(v) {
+        if (typeof v !== 'string') return null;
+        const h = /^#([0-9a-f]{6})$/i.exec(v);
+        if (h) return [0, 2, 4].map(i => parseInt((h[1]).slice(i, i + 2), 16)).join(',');
+        const m = /^rgb\(\s*(\d{1,3}),\s*(\d{1,3}),\s*(\d{1,3})\s*\)$/.exec(v);
+        return m && m.slice(1).every(x => Number(x) <= 255) ? m.slice(1).map(Number).join(',') : null;
+    }
+    function competitionEmit(conn, id, view, spawnConfirmed, at = performance.now()) {
+        if (!act || !act.competition || !competitionReady(conn)) return;
+        act.competition({ t: at, connection: conn._connectSeq || 0, epoch,
+            packet: ++packet, life: id, spawnConfirmed, view });
+    }
+    function committedPie(conn, shares, colors) {
+        if (conn !== W.legendmod || !competitionDay || competitionMode(conn) !== 'agario.teams') return;
+        if (!competitionReady(conn) || !colors || shares.length !== 3 || colors.length !== 3 ||
+            shares.some(x => !Number.isFinite(x) || x < 0 || x > 1) ||
+            Math.abs(shares.reduce((a, b) => a + b, 0) - 1) > .02) { breakCompetition(); return; }
+        const keys = colors.map(rgbKey);
+        if (keys.some(x => x === null) || new Set(keys).size !== 3) { breakCompetition(); return; }
+        teamPie = { at: performance.now(), shares: shares.slice(), colors: keys, generation: conn._connectSeq || 0 };
+    }
+    function teamGap() {
+        if (!teamInterrupted && act && act.competitionGap) act.competitionGap();
+        teamInterrupted = true;
+        if (life) life.lastT = 0;
+    }
+    function competitionWorld(conn) {
+        if (conn !== W.legendmod || !competitionTx) return;
+        competitionTx = false;
+        if (competitionMode(conn) !== 'agario.teams' || !life) return;
+        if (!competitionReady(conn) || !conn.play || stale(conn, life) || teamBad) { breakCompetition(); return; }
+        const now = performance.now(), pie = teamPie;
+        const snap = own(conn, nextOwn);
+        const cells = (conn.playerCells || []).filter(c => !!c && !c.removed);
+        if (!pie || now < pie.at || now - pie.at > 3000 || pie.generation !== (conn._connectSeq || 0) ||
+            !snap.ok || snap.cells < 1 || snap.cells > 16 || cells.length !== snap.cells) { teamGap(); return; }
+        const team = rgbKey(cells[0]?._lmServerColor);
+        if (!team || !pie.colors.includes(team) || cells.some(c => rgbKey(c._lmServerColor) !== team)) { teamGap(); return; }
+        const captures = [], seen = new Set();
+        for (const e of teamCaptures) {
+            if (!e.color || !pie.colors.includes(e.color) || e.color === team || seen.has(e.id) || !Number.isFinite(e.mass) || e.mass <= 0) {
+                teamGap(); return;
+            }
+            seen.add(e.id); captures.push(e.mass);
+        }
+        let dt = life.lastT ? now - life.lastT : 0;
+        if (dt < 0 || dt > Math.min(GAP_MAX, Math.max(GAP_MIN, 6 * life.cadence))) {
+            teamGap(); dt = 0;
+        } else if (dt > 0) life.cadence += (dt - life.cadence) * .1;
+        teamInterrupted = false; life.lastT = now;
+        competitionEmit(conn, life.id, { complete: true, mode: 'agario.teams', team: 'rgb:' + team,
+            share: pie.shares[pie.colors.indexOf(team)], captures, mass: snap.mass, count: snap.cells, intervalMs: dt }, teamSpawn, now);
+        teamSpawn = false;
+    }
+    function competitionBR(conn, phase, value) {
+        if (conn !== W.legendmod || !competitionDay || competitionMode(conn) !== 'agario.battleroyale') return;
+        if (!competitionReady(conn) || phase === 'invalid') { breakCompetition(); return; }
+        const generation = conn._connectSeq || 0;
+        if (generation !== brGeneration) { brGeneration = generation; brLastStart = -1; brRound = null; }
+        if (phase === 'start') {
+            if (!conn.play || !life || !Number.isSafeInteger(value) || value <= 0 || value <= brLastStart) return;
+            if (brRound) breakCompetition();
+            brLastStart = value;
+            brRound = { id: 'round' + (++brSerial), life: ++lifeCount, generation, started: performance.now(), players: 0 };
+            return;
+        }
+        const round = brRound;
+        if (!round || round.generation !== generation) return;
+        if (performance.now() - round.started > 1800000) { breakCompetition(); return; }
+        if (phase === 'state') {
+            if (!round.players && conn.play && conn.battleRoyale.started && Number.isSafeInteger(value) && value >= 20 && value <= 10000) {
+                round.players = value;
+                competitionEmit(conn, round.life, { complete: true, mode: 'agario.battleroyale', round: round.id, phase: 'start', startPlayers: value, place: 0 }, true);
+            }
+            return;
+        }
+        if (round.players && Number.isSafeInteger(value) && value >= 1 && value <= round.players)
+            competitionEmit(conn, round.life, { complete: true, mode: 'agario.battleroyale', round: round.id, phase: 'result', startPlayers: round.players, place: value }, false);
+        else if (act && act.competitionGap) act.competitionGap();
+        brRound = null;
+        if (act) act.status();
+    }
+
     let reason = 'idle', gen = 0, checking = false, closedDay = '', retryAt = 0, lastWall = 0;
     let connGen = 0, lastConnSeq = -1, lifeCount = 0, epoch = 1, packet = 0;
     /* the open world update of the main connection */
@@ -94,7 +205,7 @@
             return 'source';
         if (conn.serverType !== 'agario' || conn.isLegendWorld)
             return 'server';
-        if (conn.gameMode !== (partyLocal ? ':party' : ':ffa'))
+        if (competitionDay ? !competitionMode(conn) : conn.gameMode !== (partyLocal ? ':party' : ':ffa'))
             return 'mode';
         if (partyLocal && !(W.application && W.application.partyToken))
             return 'mode';
@@ -373,8 +484,8 @@
      * lives 'idle' */
     function statusNow(partyLocal = false) {
         const conn = W.legendmod;
-        const why = conn ? ineligible(conn, partyLocal) : 'source', playing = !!(conn && conn.play && life);
-        const mode = conn && conn.serverType === 'agario' && !conn.isLegendWorld && conn.gameMode === (partyLocal ? ':party' : ':ffa') ? (partyLocal ? LMTrophyAdapter.partyLocalMode : LMTrophyAdapter.mode) : '';
+        const why = conn ? ineligible(conn, partyLocal) : 'source', playing = !!(conn && ((conn.play && life) || (competitionDay && brRound && competitionMode(conn) === 'agario.battleroyale')));
+        const mode = conn && conn.serverType === 'agario' && !conn.isLegendWorld ? (competitionDay ? competitionMode(conn) : conn.gameMode === (partyLocal ? ':party' : ':ffa') ? (partyLocal ? LMTrophyAdapter.partyLocalMode : LMTrophyAdapter.mode) : '') : '';
         return { scope: scopeOf(), mode, eligible: !why && playing, reason: why || (playing ? '' : 'idle') };
     }
     function stale(conn, l) {
@@ -383,6 +494,13 @@
     }
     function endLife(cause, mass) {
         const l = life;
+        if (competitionDay) {
+            life = null; prevOwn.clear();
+            // BR result can follow cell death, but connection/world resets still abort.
+            if (cause !== 'death' || !brRound) breakCompetition();
+            else if (act) act.status();
+            return;
+        }
         if (!l)
             return;
         push(Object.assign(hdr(performance.now(), 0), { kind: 'life.end', cause, mass: mass === undefined ? l.mass : mass }));
@@ -417,15 +535,22 @@
         prevOwn.clear();
         if (joined)
             life.mass = own(conn, prevOwn).mass;
-        push(Object.assign(hdr(performance.now(), 0), { kind: 'life.start', joined }));
+        if (competitionDay) { teamSpawn = !joined; teamInterrupted = false; act.status(); }
+        else push(Object.assign(hdr(performance.now(), 0), { kind: 'life.start', joined }));
         /* the HUD shows while a life runs: repainted at the next tick even when the day sends no change */
         hudDirty = true;
     }
     /* ---- the collector (window._lmLive) ---- */
     const hooks = {
         begin(conn) {
-            if (conn !== W.legendmod)
+            if (conn !== W.legendmod) return;
+            if (competitionDay) {
+                const ready = competitionReady(conn);
+                competitionTx = ready && competitionMode(conn) === 'agario.teams';
+                teamCaptures.length = 0; teamBad = false;
+                if (!ready && (teamPie || brRound || competitionTx)) breakCompetition();
                 return;
+            }
             const a = act;
             if (a && a.plan) {
                 const p = a.plan();
@@ -461,8 +586,19 @@
             txDetail = !!(a && a.wants && a.wants());
         },
         eat(conn, eaterRaw, eater, victimRaw, victim) {
-            if (txConn !== conn || !life || txBad)
+            if (competitionDay) {
+                if (!competitionTx || conn !== W.legendmod) return;
+                const ownIds = conn._playerCellIDSet;
+                if ((ownIds && ownIds.has(eaterRaw)) || (eater && eater.isPlayerCell)) {
+                    if (!victim) { teamBad = true; return; }
+                    if (!playerCell(victim)) return;
+                    if ((ownIds && ownIds.has(victimRaw)) || victim.isPlayerCell) return;
+                    if (teamCaptures.length >= 256) teamBad = true;
+                    else teamCaptures.push({ id: incarnation(victim), color: rgbKey(victim._lmServerColor), mass: massOf(victim) });
+                }
                 return;
+            }
+            if (txConn !== conn || !life || txBad) return;
             const set = conn._playerCellIDSet;
             /* an own cell eaten out of view: a loss of unknown mass (sequences needing it break) */
             if (!victim) {
@@ -516,6 +652,7 @@
             }
         },
         commit(conn) {
+            if (competitionDay) { competitionWorld(conn); return; }
             if (conn !== W.legendmod || txConn !== conn)
                 return;
             txConn = null;
@@ -674,8 +811,8 @@
             deltaPush(cell, 3, set && set.has(id) ? 1 : 0);
         },
         fault(conn) {
-            if (conn !== W.legendmod)
-                return;
+            if (conn !== W.legendmod) return;
+            if (competitionDay) { breakCompetition(); return; }
             staged.length = 0;
             stagedX.length = 0;
             txFam = 0;
@@ -685,6 +822,7 @@
                 endLife('death', 0);
         },
         board(conn) {
+            if (competitionDay) return;
             const l = life;
             if (conn !== W.legendmod || !act || !l || !conn.play || stale(conn, l) || ineligible(conn))
                 return;
@@ -707,6 +845,7 @@
     /* what the parser calls: a collector error never reaches it (the update's evidence is dropped
      * and continuity breaks instead); fixed-arity guards avoid ...args array allocation per cell */
     function guardFail() {
+        if (competitionDay) { try { breakCompetition(); } catch (e) { } return; }
         staged.length = 0;
         stagedX.length = 0;
         txFam = 0;
@@ -750,6 +889,7 @@
     }
     const safeHooks = Object.freeze({
         begin: guard1(hooks.begin), eat: guard5(hooks.eat), commit: guard1(hooks.commit), fault: guard1(hooks.fault), board: guard1(hooks.board),
+        competitionPie: guard3(committedPie), competitionBR: guard3(competitionBR),
         deltas() { try {
             return hooks.deltas();
         }
@@ -764,6 +904,7 @@
         epoch++;
         endLife('reset');
     } }
+    function onOwnCleared(d) { if (competitionDay && brRound && d.conn === W.legendmod) return; onReset(d); }
     function onReplayReset() { epoch++; endLife('reset'); }
     /* a death inside an open update is ended by its commit (after its losses) */
     function onLifeEnded(d) { if (d.conn === W.legendmod && txConn !== d.conn)
@@ -773,7 +914,7 @@
         endLife('ineligible');
         void deactivate('account');
     } }
-    function onAutoPlay(d) { if (d.on && life) {
+    function onAutoPlay(d) { if (d.on && (life || brRound)) {
         endLife('ineligible');
         tell('assisted');
     } }
@@ -823,7 +964,7 @@
             hook(h, on, 'connectStarted', onConnection);
             hook(h, on, 'connectionClosed', onConnection);
             hook(h, on, 'worldFlush', onReset);
-            hook(h, on, 'ownCellsCleared', onReset);
+            hook(h, on, 'ownCellsCleared', onOwnCleared);
             hook(h, on, 'replayWorldReset', onReplayReset);
             hook(h, on, 'lifeEnded', onLifeEnded);
             hook(h, on, 'accountChanged', onAccount);
@@ -877,9 +1018,13 @@
         const B = DailyTrophiesBrowser, A = LMTrophyAdapter, today = DailyTrophies.utcDay(now);
         session = session || B.sessionId();
         familyBits();
+        if (g !== gen || scopeOf() !== scope) return;
         const partyLocal = meta.capabilities.indexOf('source.agario.party-local') >= 0;
-        const descriptor = partyLocal ? A.partyLocalDescriptor : A.descriptor, mode = partyLocal ? A.partyLocalMode : A.mode;
-        if (!DailyTrophies.negotiate(meta.capabilities.map(id => ({ id, minimumRevision: 1 })), descriptor, mode).ok) {
+        const descriptor = partyLocal ? A.partyLocalDescriptor : A.descriptor;
+        const needs = meta.capabilities.map(id => ({ id, minimumRevision: 1 }));
+        competitionDay = meta.capabilities.includes('observe.mode-competition');
+        const modes = competitionDay ? ['agario.teams', 'agario.battleroyale'] : [partyLocal ? A.partyLocalMode : A.mode];
+        if (!modes.every(mode => DailyTrophies.negotiate(needs, descriptor, mode).ok)) {
             closedDay = today.date;
             reason = 'unsupported';
             tell('unsupported');
@@ -922,7 +1067,7 @@
         }
         track({
             partyLocal, scope, year: today.year, date: today.date, dayEnd: today.end, push: handle.record, board: handle.flush, status: handle.statusChanged,
-            detail: handle.detail, wants: handle.wants, plan: handle.plan,
+            detail: handle.detail, wants: handle.wants, plan: handle.plan, competition: handle.competition, competitionGap: handle.competitionGap, wantsCompetition: handle.wantsCompetition,
             view() {
                 const d = at.diagnostics(), v = d.view;
                 /* no day running (another tab's: the collector is uninstalled at once, idle) */
@@ -935,6 +1080,7 @@
         }, conn);
     }
     async function activate(conn, g, now, scope) {
+        competitionDay = false;
         const controller = new AbortController();
         const timer = setTimeout(function () { controller.abort(); }, 15000);
         const date = utcDate(now);
@@ -1036,6 +1182,7 @@
             return;
         endLife('stop');
         act = null;
+        competitionDay = false; teamPie = null; brRound = null; teamCaptures.length = 0; competitionTx = false;
         if (W._lmLive === safeHooks)
             W._lmLive = undefined;
         txConn = null;

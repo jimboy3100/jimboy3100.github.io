@@ -5,7 +5,10 @@ const LMTrophyAdapter = (function () {
     /* revision 1 of every offer, except rank.fresh: revision 2 (listed and the outside-the-listed-rows
      * marker, contract 1.1.0) */
     const REVISION = Object.freeze({ 'rank.fresh': 2 });
-    const offer = (id) => Object.freeze({ id, revision: REVISION[id] || 1, modes: Object.freeze([MODE]) });
+    const competitionModes = ['agario.teams', 'agario.battleroyale'];
+    const offer = (id) => Object.freeze({ id, revision: REVISION[id] || 1,
+        modes: Object.freeze(id === 'observe.mode-competition' ? competitionModes.slice() :
+            ['lifecycle', 'ownership', 'source.agario.live'].indexOf(id) >= 0 ? [MODE, ...competitionModes] : [MODE]) });
     /* why each capability of contract 1.0.0 that is not offered cannot be proven (README.md) */
     const UNAVAILABLE = [
         ['party.ownership', 'the Agar.io protocol sends no party membership: party members, donors and enemies are not told apart by the server (names, skins and colours are no evidence)'],
@@ -19,10 +22,10 @@ const LMTrophyAdapter = (function () {
      * committed world update, its own cells, the multibox units, the inputs it sent and the party state
      * (README.md "Families": what each holds and cannot hold) */
     const descriptor = Object.freeze({
-        adapterId: 'legend-mod', adapterVersion: '4', contractMajor: 1, supportedMinor: 3,
+        adapterId: 'legend-mod', adapterVersion: '5', contractMajor: 1, supportedMinor: 4,
         capabilities: Object.freeze(['combat.accounting', 'combat.eats', 'consumption.own', 'interference', 'lifecycle', 'merge.natural', 'observe.cell-deltas', 'observe.consumption',
             'observe.input', 'observe.own-cells', 'observe.party', 'observe.source', 'observe.units', 'ownership', 'rank.fresh', 'rank.listed',
-            'source.agario.live', 'split.confirmed', 'virus.remote', 'world.cells', 'world.interval', 'world.mass'].map(offer)),
+            'source.agario.live', 'split.confirmed', 'virus.remote', 'world.cells', 'world.interval', 'world.mass', 'observe.mode-competition'].map(offer)),
         unavailable: Object.freeze(UNAVAILABLE.map(([id, reason]) => Object.freeze({ id, reason })))
     });
     /* Separate opt-in descriptor: FFA days and strict cooperative days keep their original offers. */
@@ -120,7 +123,7 @@ const LMTrophyAdapter = (function () {
                     return;
             }
         }
-        return Object.freeze({ adapter: B.adapter, record, detail, wants: B.wants, plan: B.plan, flush: B.flush, statusChanged: B.statusChanged });
+        return Object.freeze({ adapter: B.adapter, record, detail, wants: B.wants, plan: B.plan, flush: B.flush, statusChanged: B.statusChanged, competition: B.competition, competitionGap: B.competitionGap, wantsCompetition: B.wantsCompetition });
     }
     return Object.freeze({ mode: MODE, descriptor, partyLocalDescriptor, partyLocalMode: PARTY_LOCAL_MODE, v2Descriptor, createLegendModAdapter });
 })();

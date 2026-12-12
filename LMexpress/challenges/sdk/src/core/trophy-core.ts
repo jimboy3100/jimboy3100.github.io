@@ -1,4 +1,4 @@
-/* Daily Trophy SDK core, contract 1.3.0 (#143): window.DailyTrophies.
+/* Daily Trophy SDK core, contract 1.4.0 (#143): window.DailyTrophies.
  *
  * Engine neutral by construction: it uses the ES2022 library and the public declarations
  * (sdk/spec/trophy-sdk.d.ts) only; no DOM, no storage API, no timer and no mod global. The host
@@ -70,6 +70,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
         'observe.consumption': entry('observed', 'ownership', 'observe.source'),
         'observe.input': entry('observed', 'ownership'),
         'observe.party': entry('observed', 'observe.source'),
+        'observe.mode-competition': entry('competition', 'ownership', 'source.agario.live'),
         /* the live API version 2 ids (core/live-api.d.ts) */
         'source.agario.ffa': entry(null), 'evidence.life': entry(null), 'evidence.world': entry(null), 'evidence.eat': entry(null),
         'evidence.loss': entry(null), 'evidence.merge': entry(null), 'evidence.cells': entry(null), 'evidence.rank': entry(null)
@@ -124,6 +125,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
             const id = r && typeof r.id === 'string' ? r.id : '', min = r && Number.isSafeInteger(r.minimumRevision) && r.minimumRevision >= 1 ? r.minimumRevision : 1;
             const gap = (reason: TrophyCapabilityGap['reason'], offered: number, detail: string): void => { missing.push(Object.freeze({ id, minimumRevision: min, offered, reason, detail })); };
             if (!REGISTRY[id]) gap('unknown', 0, 'not in the capability registry of contract ' + contract.version);
+            else if (id === 'observe.mode-competition' && descriptor.supportedMinor < 4) gap('missing', 0, 'competition requires contract 1.4');
             else if (declared.has(id)) gap('declared', 0, declared.get(id) || '');
             else if (!anyMode.has(id)) gap('missing', 0, 'not offered');
             else if (!inMode.has(id)) gap('mode', 0, 'not offered in mode ' + (mode || '(none)'));
@@ -469,6 +471,20 @@ const DailyTrophies: TrophySdkGlobal = (function () {
         for (const a of allowed) if (x === a) return a;
         throw bad();
     }
+    function copyCompetition(raw: unknown): TrophyCompetitionView {
+        const v = obj(raw), mode = oneOf(v['mode'], ['agario.teams', 'agario.battleroyale'] as const);
+        if (v['complete'] !== true) throw bad();
+        if (mode === 'agario.teams') {
+            const share = time(v['share']), n = count(v['count']), intervalMs = time(v['intervalMs']);
+            if (share > 1 || n < 1 || n > 16 || intervalMs > 1000) throw bad();
+            return Object.freeze({ mode, complete: true as const, team: tok(v['team']), share,
+                captures: Object.freeze(list(v['captures'], 256).map(mass)), mass: mass(v['mass']), count: n, intervalMs });
+        }
+        const phase = oneOf(v['phase'], ['start', 'playing', 'result', 'abort'] as const);
+        const startPlayers = count(v['startPlayers']), place = count(v['place']);
+        if (startPlayers < 2 || startPlayers > 10000 || (phase === 'result' ? place < 1 || place > startPlayers : place !== 0)) throw bad();
+        return Object.freeze({ mode, complete: true as const, round: tok(v['round']), phase, startPlayers, place });
+    }
     function copyWorld(raw: unknown, cells: boolean, interval: boolean): TrophyWorldView {
         const v = obj(raw);
         return Object.freeze({
@@ -696,6 +712,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
             seq: number;
             /* the families requested: world (world.mass, world.cells, world.interval), its cells and
              * interval, consumption, combat, split interactions, rank (rank.fresh), board (rank.listed) */
+            readonly competition: boolean;
             readonly world: boolean;
             readonly cells: boolean;
             readonly interval: boolean;
@@ -1376,6 +1393,27 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                     return;
             }
         }
+        // Competition uses the same subscription, generation, clock and sink.
+        function competition(x: TrophyCompetitionObservation): void {
+            if (!sub || sub.closed || !sub.competition) return;
+            try {
+                const v = copyCompetition(x.view), st = o.status();
+                if (!st.eligible || st.mode !== v.mode || !timeOk(x.t) || !countOk(x.connection) ||
+                    !countOk(x.epoch) || !countOk(x.packet) || !posInt(x.life) || typeof x.spawnConfirmed !== 'boolean') return;
+                statusChanged();
+                header(x);
+                if (life !== x.life) { life = x.life; segment++; }
+                packet = x.packet;
+                const local = lifeToken();
+                send({ kind: 'transaction', source: 'competition', session: o.session, scope,
+                    server: serverToken(), connection: conn, epoch, packet, stream: streamToken(), life: local,
+                    owners: Object.freeze({ local, units: NO_UNITS, complete: true }), complete: true,
+                    spawnConfirmed: x.spawnConfirmed, time: null, competition: v }, x.t);
+            } catch (e) {
+                segment++;
+                send({ kind: 'gap', reason: 'invalid' }, o.mono());
+            }
+        }
         function observe(x: TrophyObservation): void {
             switch (x.kind) {
                 case 'eat.detail': case 'cells': case 'split.sent': detail(x); return;
@@ -1393,6 +1431,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                 if (!request || request.contractMajor !== 1 || typeof request.generation !== 'string' || !wanted) throw new Error('Unsupported request');
                 const ids = new Set(wanted.map(c => c.id));
                 const has = (id: string): boolean => ids.has(id);
+                if (has('observe.mode-competition') && request.contractMinor < 4) throw new Error('Competition requires contract 1.4');
                 const world = has('world.mass') || has('world.interval') || has('world.cells'), consumption = has('consumption.own');
                 const combat = has('combat.eats') || has('combat.accounting') || has('merge.natural');
                 const split = has('split.confirmed') || has('virus.remote'), rank = has('rank.fresh');
@@ -1404,7 +1443,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                 const detail = DETAIL.some(has) || (observe & F_OWNED) !== 0;
                 const s: Sub = {
                     generation: request.generation, sink, seq: 0, closed: false,
-                    world, cells: has('world.cells'), interval: has('world.interval'), consumption, combat, accounting: has('combat.accounting'), split, rank,
+                    competition: has('observe.mode-competition'), world, cells: has('world.cells'), interval: has('world.interval'), consumption, combat, accounting: has('combat.accounting'), split, rank,
                     board, tx, detail, observe,
                     plan: Object.freeze({ generation: ++planGen, families: (tx || board ? F_RECORDS : 0) | (detail ? F_DETAIL : 0) | observe })
                 };
@@ -1425,7 +1464,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
             return f === undefined ? s.detail : (s.plan.families & (1 << FAMILIES.indexOf(f))) !== 0 && FAMILIES.indexOf(f) >= 0;
         };
         const plan = (): TrophyObservationPlan => { const s = sub; return s && !s.closed ? s.plan : NO_PLAN; };
-        return Object.freeze({ adapter, observe, wants, plan, flush, statusChanged });
+        return Object.freeze({ adapter, observe, wants, plan, flush, statusChanged, competition, wantsCompetition: () => !!sub && !sub.closed && sub.competition, competitionGap: () => { if (sub && !sub.closed && sub.competition) { segment++; send({ kind: 'gap', reason: 'invalid' }, o.mono()); } } });
     }
 
     /* ---------------------------------------------------------------- the attachment runtime (lifecycle-and-clocks.md) */
@@ -1996,7 +2035,9 @@ const DailyTrophies: TrophySdkGlobal = (function () {
             if (!g || !st) return;
             if (rolled(g)) return;
             const v = obj(m);
-            const source = oneOf(v['source'], ['world', 'board'] as const);
+            const source = oneOf(v['source'], ['world', 'board', 'competition'] as const);
+            if (source === 'competition' && !g.views.has('competition')) return;
+            if (source !== 'competition' && g.views.has('competition')) { brk('gap'); return; }
             if (source === 'board' && !g.views.has('board')) return;
             tok(v['session']); tok(v['server']); count(v['connection']); count(v['epoch']); count(v['packet']);
             if (v['scope'] !== st.scope) throw bad();
@@ -2022,7 +2063,11 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                 (!has('observed') || tr.observe === g.observe) &&
                 !has('cooperativeMotion');
             let frame: Pending;
-            if (source === 'board') {
+            if (source === 'competition') {
+                const competition = copyCompetition(v['competition']);
+                if (competition.mode !== st.mode || !listed || units.length) throw bad();
+                frame = Object.freeze({ kind: 'frame' as const, version: 1 as const, stream, life, at: m.at, localLife: local, ownedLives, eligible: st.eligible, continuity: complete, spawnConfirmed, competition });
+            } else if (source === 'board') {
                 frame = Object.freeze({ kind: 'frame' as const, version: 1 as const, stream, life, at: m.at, localLife: local, ownedLives, eligible: st.eligible, continuity: complete, spawnConfirmed, board: copyBoard(v['board']) });
             } else if (fast) {
                 const p: Mutable<Pending> = { kind: 'frame', version: 1, stream, life, at: m.at, localLife: local, ownedLives, eligible: st.eligible, continuity: complete, spawnConfirmed };

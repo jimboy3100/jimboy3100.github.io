@@ -8,9 +8,7 @@
     "lifecycle",
     "observe.mode-competition",
     "ownership",
-    "source.agario.live",
-    "world.interval",
-    "world.mass"
+    "source.agario.live"
   ],
   "trials": [
     {
