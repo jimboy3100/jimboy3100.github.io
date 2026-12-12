@@ -14348,7 +14348,12 @@ pending.push((async () => {
             const at = () => (menu ? '@menu' : '');
             const ctx = {
                 console: quiet, Math, Date, JSON, Object, Array, Number, String, Map, isFinite,
-                lmUtil: { hasOwn: (o, k) => Object.prototype.hasOwnProperty.call(o, k) }, _lmG1e: (s) => s,
+                /* lsRead / lsWritable: the gamepad map read of #212 (ac2f0d7183) */
+                lmUtil: {
+                    hasOwn: (o, k) => Object.prototype.hasOwnProperty.call(o, k),
+                    lsRead: (_k) => ({ ok: true, value: JSON.stringify({ v: 1, map: { 12: 'hk-split' } }) }),
+                    lsWritable: (_k) => false
+                }, _lmG1e: (s) => s,
                 navigator: { getGamepads: () => padsNow }, innerWidth: 1000, innerHeight: 800,
                 MouseEvent: Ev, WheelEvent: Ev, Event: Ev,
                 requestAnimationFrame: (f) => { raf = f; return 1; },
