@@ -1085,6 +1085,9 @@
             _lmLo._lmStatsView = undefined;
             _lmLo._lmUserInfoView = undefined;
         }
+        /* nor its badges (button, window) and daily trophy line (stats/history-badges.js) */
+        if (typeof window._lmBadgesReset === 'function')
+            window._lmBadgesReset();
         $(".vanilla-skin-preview").attr('src', 'https://jimboy3100.github.io/LMexpress/assets/icons/profilepic_guest.png');
         $('.progress-bar-star').text("");
         $(".agario-profile-name-container").html('<div class="agario-profile-name"></div>' +

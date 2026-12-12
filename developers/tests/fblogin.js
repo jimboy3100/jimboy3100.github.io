@@ -395,8 +395,12 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
     if (isRecord(mf))
         mf['fbUsers'] = [{ id: 'friend-of-a' }];
     f.s['_isUserManualLogout'] = true;
+    let badgeResets = 0;
+    f.s['_lmBadgesReset'] = () => { badgeResets++; };
     call(f, 'logout');
     check('    ... a logout forgets the account\'s Facebook friends (the next account\'s opcode 103 sent them)', isRecord(mf) && Array.isArray(mf['fbUsers']) && mf['fbUsers'].length === 0, JSON.stringify(isRecord(mf) ? mf['fbUsers'] : null));
+    /* #205: and its badges (button, window) and daily trophy line in the profile stats (history-badges.js) */
+    check('    ... a logout removes the account\'s badges and daily trophy line from the profile stats (_lmBadgesReset, once)', badgeResets === 1, String(badgeResets));
     /* a full storage: saving the login threw inside the popup's answer, before the login itself ran */
     const full = page({ fb: 'before' });
     const ls = full.s['localStorage'];

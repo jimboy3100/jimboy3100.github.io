@@ -1445,6 +1445,8 @@ interface Window {
     _lmPopSplitDelay: () => number;
     lmHudBg: LmHudBgApi;
     _lmBadgesLast?: { earned: string[]; toasted: string[] };
+    /* a logout forgets the last account's badges and removes its Badges button, window and trophy line */
+    _lmBadgesReset: () => void;
     _lmEventState: LmElEventState | null;
     _lmEventTimer: number | null;
 }

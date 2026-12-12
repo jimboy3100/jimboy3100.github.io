@@ -972,6 +972,8 @@ function continuelogout(){
 		/* #204: the last account's stats and info are not kept for a language change or the next account */
 		var _lmLo = window.legendmod;
 		if (_lmLo) { _lmLo._lmStatsView = undefined; _lmLo._lmUserInfoView = undefined; }
+		/* nor its badges (button, window) and daily trophy line (stats/history-badges.js) */
+		if (typeof window._lmBadgesReset === 'function') window._lmBadgesReset();
 		$(".vanilla-skin-preview").attr('src', 'https://jimboy3100.github.io/LMexpress/assets/icons/profilepic_guest.png');
 		$('.progress-bar-star').text("");
 		$(".agario-profile-name-container").html('<div class="agario-profile-name"></div>'+

@@ -4081,6 +4081,35 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         if (!(malformedOk && bounds && junk.length === 0 && exact))
             console.log('  ' + JSON.stringify({ malformedOk, bad, good, bounds, junk, exact }));
     }
+    /* a logout (continuelogout calls _lmBadgesReset): the previous account's Badges button, its open badge window
+     * and the daily trophy line leave #user-stats, its numbers are forgotten (a language change draws nothing) and
+     * an evaluation scheduled before the logout does not run */
+    {
+        const host = new Map();
+        const put = (id) => { const e = { id, parentNode: { removeChild: (x) => { host.delete(x.id); x.parentNode = null; } } }; host.set(id, e); };
+        ['lm-badges', 'lm-badges-modal', 'lm-live-trophies-profile', 'stats-content'].forEach(put);
+        const pending = [];
+        let cleared = 0;
+        const doc = hb['document'], st = hb['setTimeout'], ct = hb['clearTimeout'];
+        hb['document'] = { getElementById: (id) => host.get(id) || null };
+        hb['setTimeout'] = (fn) => { pending.push(fn); return pending.length; };
+        hb['clearTimeout'] = () => { cleared++; pending.length = 0; };
+        lm.user = { userId: 'owner', level: 80, stats: { gamesPlayed: 100000 } };
+        vm.runInContext('_lmBadgesSchedule', hb)({ gamesPlayed: 100000 }, lm.user);
+        const scheduled = pending.length === 1;
+        lm.user = null;
+        hb['_lmBadgesReset']();
+        const state = vm.runInContext('_lmBadgesState', hb);
+        const gone = !host.has('lm-badges') && !host.has('lm-badges-modal') && !host.has('lm-live-trophies-profile') && host.has('stats-content');
+        const forgotten = state.m === null && state.earned.length === 0 && vm.runInContext('_lmBadgeStats === null && _lmBadgeStatsUser === null && _lmBadgeTimer === 0', hb) === true;
+        const noRun = scheduled && cleared === 1 && pending.length === 0;
+        hb['document'] = doc;
+        hb['setTimeout'] = st;
+        hb['clearTimeout'] = ct;
+        check('#205 badges after a logout: the previous account\'s Badges button, badge window and daily trophy line removed, its numbers forgotten, a scheduled evaluation dropped', gone && forgotten && noRun);
+        if (!(gone && forgotten && noRun))
+            console.log('  ' + JSON.stringify({ gone, forgotten, noRun, left: [...host.keys()], state }));
+    }
 }
 /* #146 LM-MED-CLIP-OWNER / LM-MED-CLIP-END: the real pickVideoMime, stopVideoClip and toggleVideoClip of
  * replaystudio-ui.js. A late error of a stopped clip A leaves the newer clip B recording (its tracks,
