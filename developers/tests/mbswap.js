@@ -4802,7 +4802,12 @@ const p1Lobby = (c) => {
             navigator: { getGamepads: () => pads },
             localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = v; } },
             location: { pathname: '/' }, screen: { height: 1000 }, innerWidth: 1000, innerHeight: 800,
-            lmUtil: { hasOwn: (o, k) => Object.prototype.hasOwnProperty.call(o, k) },
+            /* lsRead / lsWritable: the gamepad map read of #212 (ac2f0d7183), over this store as modules/utils/_namespace.js reads localStorage */
+            lmUtil: {
+                hasOwn: (o, k) => Object.prototype.hasOwnProperty.call(o, k),
+                lsRead: (k) => ({ ok: true, value: k in store ? store[k] : null }),
+                lsWritable: (k) => !(k in store)
+            },
             lmT: (k) => k, textLanguage: {},
             application: {
                 macroFeed(onF) { log.push((onF ? 'feed:down:' : 'feed:up:') + st.focus); },

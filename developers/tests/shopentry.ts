@@ -4243,6 +4243,8 @@ async function runRest(): Promise<void> {
                 _lmSkinGl: () => ({}), _lmRawGlLost: () => false, _lmRawGlArrayUnbind() { },
                 _lmSkinLayerFree: () => 3, _lmSkinArrayOf: () => ({}), _lmSkinLayerStore() { },
                 _lmSkinMips() { }, _lmSkinPutSame: () => true, _lmSkinGpuPut: () => false,
+                /* #214 read-back of the first skins of an array (render-pixi-skin-gpu.js _lmSkinVerify): the layer keeps its picture */
+                _lmSkinVerify: () => true,
                 _lmRawGlLayerPut(_gl: unknown, _dst: unknown, _slot: number, _sz: number, cv: unknown) {
                     if (throwPut17) throw new Error('SecurityError: tainted');
                     jobUploads17.push(cv);

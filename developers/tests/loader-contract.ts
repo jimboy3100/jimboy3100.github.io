@@ -3741,7 +3741,8 @@ function verifyHudToggles(): void {
         defaultmapsettings: ms,
         localStorage: { getItem: (k: string) => (k in stored ? stored[k] : null), setItem: (k: string, v: string) => { writes++; if (quota) throw new Error('QuotaExceededError'); stored[k] = v; } },
         $: (s: unknown) => jq(typeof s === 'string' ? idsOf(s).map(el) : []),
-        LM: { ui: { PANELS: { images: 1, scripting: 1 }, hidePanel: (n: string) => { closed.push(n); } } },
+        /* #199 MM-R05: the hide paths close the open row through LM.ui.closePanels (panel-toggles.js closeAll) */
+        LM: { ui: { closePanels: () => { closed.push('open rows'); } } },
         document: {
             getElementById: (id: string) => styles.find((st) => st.id === id) || null,
             createElement: () => ({ id: '', textContent: '' }),
@@ -3753,7 +3754,8 @@ function verifyHudToggles(): void {
     vm.createContext(ctx);
     const js = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-visibility.js'), 'utf8');
     vm.runInContext('var app = { ' + testHelpers.needBlock(js, 'setShortcutsRow() {', 'app-visibility.js') + ', ' +
-        testHelpers.needBlock(js, 'setShowEverything() {', 'app-visibility.js') + ' };', ctx);
+        testHelpers.needBlock(js, 'setShowEverything() {', 'app-visibility.js') + ', ' +
+        testHelpers.needBlock(js, '_lmClosePanels() {', 'app-visibility.js') + ' };', ctx);
     const app = ctx.app as { setShortcutsRow(): void, setShowEverything(): void };
     const apply = (): string => { try { app.setShortcutsRow(); app.setShowEverything(); return ''; } catch (e) { return String(e); } };
     /* what the player sees: the box's own display, unless the page class hides it through the injected style */
@@ -3772,14 +3774,15 @@ function verifyHudToggles(): void {
         ms.showShortcuts = sc; ms.showEverything = ev;
         const err = apply();
         const ok = !err && seen('shortcuts-hud') === (sc && ev) && seen('minimap-hud') === ev && seen('leaderboard-hud') === ev && !seen('target-hud') &&
-            stored.SHOSHOBtn === String(sc) && (sc || (el('images-hud').display === 'none' && closed.indexOf('images') >= 0 && closed.indexOf('scripting') >= 0));
+            stored.SHOSHOBtn === String(sc) && (sc || (el('images-hud').display === 'none' && closed.indexOf('open rows') >= 0));
         if (!ok) combos.push(sc + '/' + ev + (err ? ' ' + err : ''));
         el('images-hud').display = 'block';
     }
     /* HUD-02: everything off, then the row and the teamboard turned off, everything on: both stay off, the rest comes back */
     ms.showShortcuts = true; ms.showEverything = true; apply();
+    const c0 = closed.length;
     ms.showEverything = false; apply();
-    const allHidden = huds.every((id) => !seen(id));
+    const allHidden = huds.every((id) => !seen(id)) && closed.length > c0;
     ms.showShortcuts = false; app.setShortcutsRow();
     el('top5-hud').display = 'none';
     ms.showEverything = true; app.setShowEverything();
