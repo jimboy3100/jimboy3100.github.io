@@ -113,28 +113,6 @@
 
 
                     case 3:
-                        /*var name = items[i].productId;
-                        if (name.includes && name.includes("_level_")) {
-                          var level = name[name.length-1],
-                              s = name.slice(0,name.length-1);
-                          console.log(s, level)
-                          if(level == "1") {
-                            if(this.user.skins.hasOwnProperty(s+"2")) {break;}
-                            if(this.user.skins.hasOwnProperty(s+"3")) {break;}
-                          } else if(level == "2") {
-                            if(this.user.skins.hasOwnProperty(s+"1")) {
-                              //this.user.skins[name+"1"].disabled = true;
-                              delete this.user.skins[s+"1"];}
-                            if(this.user.skins.hasOwnProperty(s+"3")) {break;}
-                          } else if(level == "3") {
-                            if(this.user.skins.hasOwnProperty(s+"1")) {
-                              //this.user.skins[name+"2"].disabled = true;
-                              delete this.user.skins[s+"1"];}
-                            if(this.user.skins.hasOwnProperty(s+"2")) {
-                              //this.user.skins[name+"2"].disabled = true;
-                              delete this.user.skins[s+"2"];}
-                          }
-                        }*/
                         var skin = this.getLink(items[i].productId);
                         if (skin) {
                             var url = this.urlReplaces.hasOwnProperty(skin[0]) ? this.urlReplaces[skin[0]] : skin[0],

@@ -66,20 +66,6 @@
                 event.preventDefault();
                 window.changeSkin(event.target.getAttribute("alt"))
             });
-            /*$(document).on(`click`, `#copy-accID`, event => {
-                event.preventDefault();
-                const input = $(`<input>`);
-                $(`body`).append(input);
-                input.val($('.user-profile-id').text()).select();
-                toastr.info("Copying ID to clipboard");
-                try {
-                   document.execCommand(`copy`);
-                } catch (error) {
-                   console.log("can't copy..")
-                }
-                input.remove();
-
-            });	*/
             /* the one handler of a region pick (the pages' #region has no inline onchange):
              * changeregion runs once, after the region and the Expanding Land flag are set */
             $(document).on("change", "#region", /** @this {HTMLSelectElement} */ function (this: HTMLSelectElement) {

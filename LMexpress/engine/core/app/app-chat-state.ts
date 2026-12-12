@@ -9,15 +9,6 @@
     var application = /** @type {LmApplication} */ ((window.application) as LmApplication);
 
     window._lmMergeDescriptors(application, {
-        /*
-                    setTop5limit(t) {
-                        t && (this['top5limit'] = t);
-                    },
-                    setTop5limit(canCreateDiscussions) {
-                        if (canCreateDiscussions) {
-                            this["top5limit"] = canCreateDiscussions;
-                        }
-                    }, */
 
         displayChatHistory(on) {
             if (on) {

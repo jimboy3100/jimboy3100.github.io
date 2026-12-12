@@ -279,12 +279,6 @@ window.lmApplyLanguagePack = function () {
     $("#closeBtn").text(Languageletter283);
     $("#notesclear").attr("data-original-title", Languageletter295a);
     $("#message").attr('placeholder', Languageletter295b);
-    //$("#top5-total").each(function() { var text = $(this).html();
-    //   $(this).html(text.replace(' Active players: ', ' ' + Languageletter296 + ': '));
-    //});
-    //$("#top5-total").each(function() { var text = $(this).html();
-    //  $(this).html(text.replace(' Total mass: ', ' ' + Languageletter297 + ': '));
-    //});
     if ($('#teambtext').val() == "") {
         $("#top5-hud > h5").each(/** @this {HTMLElement} */ function () {
             var text = $(this).html();

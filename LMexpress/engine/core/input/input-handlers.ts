@@ -38,25 +38,6 @@
         window.onkeyup = function (_event) { };
     }
 
-    /*function ogarhusettings() {
-        var innerWidth = window.innerWidth;
-        var innerHeigth = window.innerHeight;
-        var helloContainer = $("#helloContainer");
-        var helloContainerHeight = helloContainer.innerHeight();
-        if (helloContainerHeight > 0) {
-            ogario.menuHeight = helloContainerHeight;
-        } else {
-            helloContainerHeight = ogario.menuHeight || 618;
-        }
-        var scale = Math.min(1, innerHeigth / helloContainerHeight);
-        var transform = "translate(-50%, -30%) scale(" + scale + ")";
-        helloContainer.css("transform", transform);
-        helloContainer.css("-ms-transform", transform);
-        helloContainer.css("-webkit-transform", transform);
-        ogario.innerW = innerWidth;
-        ogario.innerH = innerHeigth;
-    }*/
-
     /* ═══════════════════════════════════════════════════════════════════════════
      * §10  SETTINGS UI
      *      Settings panel builders for desktop and mobile.

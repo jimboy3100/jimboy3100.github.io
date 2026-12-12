@@ -780,7 +780,6 @@ function _apClearance(c: LmCell, x: number, y: number): number {
     var dx = _apX(c) - x, dy = _apY(c) - y;
     return Math.sqrt(dx * dx + dy * dy) - _apR(c);
 }
-//function DefineVirusshootCase(){}
 
 /**
  * @param {LmApTarget} target2

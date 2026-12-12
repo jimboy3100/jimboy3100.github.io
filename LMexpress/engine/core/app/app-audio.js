@@ -177,17 +177,6 @@
             }
             return audioObj;
         },
-        /*            playSound(audio) {
-                        //audio && audio.play && (audio.pause(), audio.currentTime = 0, audio.play());
-                        //audio && audio.play && audio.play!==null && (audio.pause(), audio.currentTime = 0, audio.play());
-                        audio.pause();
-                        audio.currentTime = 0;
-                        var nopromise = {
-                            catch: new Function()
-                        };
-                        (audio.play() || nopromise).catch(function() {});
-                    },
-        */
         playSound(audio) {
             var worldX = arguments.length > 1 && typeof arguments[1] === 'number' ? arguments[1] : undefined;
             var arg2 = arguments.length > 2 ? arguments[2] : undefined;

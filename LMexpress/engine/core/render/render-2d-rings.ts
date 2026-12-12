@@ -30,27 +30,6 @@
             //ctx.strokeStyle = color;
             //ctx.stroke();
         },
-        /*drawCachedFood(t, e, i, s) {
-            if (e.length) {
-                if (defaultmapsettings.optimizedFood && this.pellet)
-                    for (var o = 0; o < e.length; o++) {
-                        var a = e[o].x - 10 - defaultSettings.foodSize,
-                            n = e[o].y - 10 - defaultSettings.foodSize;
-                        t.drawImage(this.pellet, a, n);
-                    } else {
-                        t.beginPath();
-                        for (o = 0; o < e.length; o++) {
-                            a = e[o].x, n = e[o].y;
-                            if (t.moveTo(a, n), i < 0.16) {
-                                var r = e[o].size + defaultSettings.foodSize;
-                                t.rect(a - r, n - r, 2 * r, 2 * r);
-                            } else t.arc(a, n, e[o].size + defaultSettings.foodSize, 0, this.pi2, false);
-                        }
-                        t.fillStyle = defaultSettings.foodColor, t.globalAlpha = 1, t.fill();
-                    }
-                s && (e = []);
-            }
-        },*/
         /* a one-cell list for the ring and line batches, kept between calls: they read it
          * at once and keep no reference (it made a new array per ring per frame) */
         _lmOneCell(cell) {

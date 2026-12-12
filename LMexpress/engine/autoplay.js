@@ -846,7 +846,6 @@ function _apClearance(c, x, y) {
     var dx = _apX(c) - x, dy = _apY(c) - y;
     return Math.sqrt(dx * dx + dy * dy) - _apR(c);
 }
-//function DefineVirusshootCase(){}
 /**
  * @param {LmApTarget} target2
  * @param {boolean} [_doFeed] unused

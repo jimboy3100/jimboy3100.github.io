@@ -612,51 +612,6 @@
             } // end non-garix
             lmGhostRowsBoard(this);
             this.handleLeaderboard();
-            /*    
-                if (this.leaderboard = [], this.playerPosition = 0, 54 === data.getUint8(0)) {
-                    data.getUint16(s, true);
-                    s += 2;
-                }
-                for (var r = 0; s < data.byteLength;) {
-                    var le = '';
-                    var h = 0;
-                    var c = false;
-                    r++;
-                    if (2 & (y = data.getUint8(s++))) {
-                        le = window.decodeURIComponent(escape(i()));
-                    }
-                    //console.log(y) 4 or 6
-                	
-                    //if (16 & y) {
-                        //c = true;
-                        //console.log('16+y')
-                        //var temp = data.getUint32(s, true);
-                        //console.log(temp)
-                    //}							
-                    if (4 & y) {
-                        h = data.getUint32(s, true);
-                        s += 4;
-                    }
-                    if (8 & y) {
-                        le = this.playerNick;
-                        h = 'isPlayer';
-                        this.playerPosition = r
-                    	
-                        // for bots
-                        //if (typeof l === "object") { 
-                        //console.log(l)
-                        //l=legendmod.playerNick;
-                        //} 
-                        //
-                    }
-
-                    this.leaderboard.push({
-                        'nick': le,
-                        'id': h,
-                        'isFriend': c
-                    });
-                }
-                this.handleLeaderboard();*/
         },
         _lmOp69(data) {
             var s = 1;
@@ -1580,14 +1535,6 @@
                 if (_lmRawAgario && window.testobjects2.indexOf('https') !== -1) {
                     window.googlePic = "https" + window.testobjects2.split('https')[1].split('H')[0] + "H";
                 }
-
-                /*if (defaultmapsettings.massBooster && master.context) {				
-                    massx31hour();
-                    if (!window.massBoosterMsg){
-                        toastr.warning("<b>[" + Premadeletter123 + "]:</b> Mass *2 booster -> *3 booster is enabled, this upgrades your boost to *3 for FREE if you have enabled Mass boost *2 on agar.io.<br><font color='blue'>Otherwise disable it, cause it will consume your boosts.</font>").css("width", "350px");
-                        window.massBoosterMsg=true;
-                    }
-                }*/
 
                 try {
                     localStorage.removeItem("agarioUID");

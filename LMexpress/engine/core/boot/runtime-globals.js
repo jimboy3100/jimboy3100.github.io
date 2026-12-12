@@ -1043,21 +1043,6 @@ function deleteGamemode(temp, restoreLast) {
                 }
                 catch (e) { }
             }
-            /*
-            var now = new Date();
-            var now2 = now.getUTCHours();
-            if (now2 < 18 && now2 > 5) { //06:00-18:00 UTC closed 07:00-19:00 Germany time
-                for (var i = 2; i < 7; i++) {
-                    document.getElementById("gamemode").options[i].disabled = true;
-                    document.getElementById("gamemode").options[i].title = "OPEN 18:00-6:00 UTC";
-                }
-            }
-            else { //06:00-18:00 UTC closed 07:00-19:00 Germany time
-                for (var i = 2; i < 7; i++) {
-                    //document.getElementById("gamemode").options[i].disabled = false;
-                }
-            }
-            */
         }
         else { }
         // Reset gameMode to FFA (default), a delt.io server (10020-10028, below) to its own: one write

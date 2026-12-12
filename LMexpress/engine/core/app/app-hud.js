@@ -542,43 +542,6 @@
             var label = this.escapeHTML(lmT('lmx.vr.speaking'));
             return ' <span class="lm-voice-speaking" style="color: #8ee6a5" title="' + label + '" aria-label="' + label + '">\u{1F3A4}</span>';
         },
-        /*
-                    displayTop5() {
-                        if (defaultmapsettings.showTop5) {
-                            //console.log(.top5.length);
-                            //console.log(.teamPlayers.length);
-                            for (var t = '', e = 0, s = this.top5.length, o = 0; o < s; o++) e += this.top5[o].mass, o >= this['top5limit'] || (t += '<li><span class=\"cell-counter\" style=\"background-color: ' + this.top5[o].color + '\">' + (o + 1) + '</span>', defaultmapsettings.showTargeting && (t += '<a href=\"#\" data-user-id=\"' + this.escapeHTML(this.top5[o].id) + '\" class=\"set-target ogicon-target\"></a> '), t += '<span class=\"hud-main-color\">[' + this.calculateMapSector(this.top5[o].x, this.top5[o].y) + ']</span>', t += 					'<span class=\"top5-mass-color\">[' + this.shortMassFormat(this.top5[o].mass) + ']</span> ' + this.escapeHTML(this.top5[o].nick) + '</li>');
-                            this['top5pos'].innerHTML = t, i.play && i.playerMass && (e += i.playerMass, s++), this.top5totalMass.textContent= this.shortMassFormat(e), this.top5totalPlayers.textContent= s;
-                        }
-                    },
-                    setTop5limit(t) {
-                        t && (this['top5limit'] = t);
-                    },
-
-                displayTop5() {
-                  if (defaultmapsettings.showTop5) {
-                    var pix_color = "";
-                    var bufferString = 0;
-                    var PL$29 = this.top5.length;
-                    var entityType = 0;
-                    for (; entityType < PL$29; entityType++) {
-                      bufferString = bufferString + this.top5[entityType].mass;
-                      if (!(entityType >= defaultmapsettings["limTP"])) {
-                        pix_color = pix_color + ('<li id="player"><span id="pos-skin" style="background-color: ' + this.top5[entityType].color + '; width: 30px; height:30px; display: inline-block;"><img style="position: absolute; margin-left: 2px; margin-top: 2px; width: 26px; height:26px; display: inline-block;"  src = ' + (this.top5[entityType]["skin"] ? this.top5[entityType]["skin"] : "https://www.legendmod.ml/LMexpress/assets/icons/icon32croped.ico.gif") + '" alt=""> ' +
-                        '<span class=\"top5-mass-color\">[' + this.shortMassFormat(this.top5[entityType].mass) + ']</span> ' + this.escapeHTML(this.top5[entityType].nick) + '</span><span class=\"hud-main-color\">[' + this.calculateMapSector(this.top5[entityType].x, this.top5[entityType].y) +']</span><span id= "top5mass" class=""> ' +
-                        this.shortMassFormat(this.top5[entityType].mass) + '</span></li>');
-                      }
-                    }
-                    this.top5pos.innerHTML = pix_color;
-                    if (i["play"] && i.playerMass) {
-                      bufferString = bufferString + i.playerMass;
-                      PL$29++;
-                    }
-                    this.top5totalMass.textContent= this.shortMassFormat(bufferString);
-                    this.top5totalPlayers.textContent= PL$29;
-                  }
-                },
-        */
         displayTop5() {
             if (defaultmapsettings.top5skins != true) {
                 if (defaultmapsettings.showTop5) {

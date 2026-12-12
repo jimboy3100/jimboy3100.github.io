@@ -288,32 +288,6 @@
                 "skrrt";
             }
         },
-        /*drawMapBorders(ctx, macros, text, x1, x0, y0, radius, canvas) {
-                if (macros) {
-                    ctx.strokeStyle = radius;
-                    ctx.lineWidth = canvas;
-                    ctx.beginPath();
-                    ctx.moveTo(text, x1);
-                    ctx.lineTo(x0, x1);
-                    ctx.lineTo(x0, y0);
-                    ctx.lineTo(text, y0);
-                
-                    //ctx.lineTo(text, x1);
-                    if (defaultmapsettings.borderGlow) {
-                        ctx.shadowBlur = defaultSettings.borderGlowSize;
-                        ctx.shadowColor = defaultSettings.borderGlowColor;
-                    } else {
-                        "skrrt";
-                    }
-                    ctx.closePath();
-                    ctx.stroke();
-                }
-                if (defaultmapsettings.borderGlow) {
-                    ctx.shadowBlur = 0;
-                } else {
-                    "skrrt";
-                }
-            },	*/
         drawVirusesRange(t, e, i) {
             if (!e || !e.length)
                 return;

@@ -1196,27 +1196,6 @@
             }
             this.sendPlayerData(16, 'lastSentServerToken', serverToken);
         },
-        /*sendServerToken() {
-            let serverToken;
-            if (this.tokenNeedToBtoa && !this.serverToken.includes('agario.miniclippt.com')) {
-                serverToken = btoa(this.serverToken);
-            }
-            else if (this.serverToken.includes('agario.miniclippt.com')) {
-            const match = this.serverToken.match(/-([a-z]+-[a-z]+-\d)\./);
-            if (match) {
-                serverToken = match[1];
-            }
-            else {
-                // Handle case where regex does not match
-                serverToken = this.serverToken;
-                }
-            }
-            else {
-                serverToken = this.serverToken;
-            }
-            console.log("\x1b[32m%s\x1b[34m%s\x1b[0m", consoleMsgLM, " Chat serverToken: ", serverToken);
-            this.sendPlayerData(16, 'lastSentServerToken', serverToken);
-        },*/
         sendServerJoin() {
             this.sendServerToken();
             this.sendPlayerJoin();

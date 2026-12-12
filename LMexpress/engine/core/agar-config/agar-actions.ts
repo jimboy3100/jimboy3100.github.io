@@ -1192,51 +1192,6 @@ window.useConfiguredBoost =
     };
 
 
-/*
-function massx21hour(slot) {
-    var bytes = [8, 1, 18, 23, 8, 112, 130, 7, 18, 10, 16, 109, 97, 115, 115, 95, 98, 111, 111, 115, 116, 95, 50, 120, 95, 49, 104] //WORKED				
-    //var bytes = [8, 1, 18, 23, 8, 112, 130, 7, 18, 10, 16]
-    //let massBoostName = "mass_boost_2x_1h"; 
-    //for (let i = 0; i < massBoostName.length; i++) { 
-    //bytes.push(massBoostName.charCodeAt(i));
-    //}
-    window.core.proxyMobileData(bytes);
-    setTimeout(function() {
-        var bytes = [8, 1, 18, 25, 8, 70, 178, 4, 20, 10, 18, 49, 95, 109, 97, 115, 115, 95, 98, 111, 111, 115, 116, 95, 50, 120, 95, 49, 104] 
-        window.core.proxyMobileData(bytes);
-    }, 100); 		
-}
-function QuestActivation24h(slot) {
-    var bytes = [8, 1, 18, 27, 8, 114, 146, 7, 22, 10, 20, 113, 117, 101, 115, 116, 95, 97, 99, 116, 105, 118, 97, 116, 105, 111, 110, 95, 50, 52, 104]
-    window.core.proxyMobileData(bytes);
-}
-function massx224hour(slot) {
-    var bytes = [8, 1, 18, 24, 8, 112, 130, 7, 19, 10, 17, 109, 97, 115, 115, 95, 98, 111, 111, 115, 116, 95, 50, 120, 95, 50, 52, 104]
-
-    window.core.proxyMobileData(bytes);	
-    setTimeout(function() {
-        var bytes = [8, 1, 18, 26, 8, 70, 178, 4, 21, 10, 19, 49, 95, 109, 97, 115, 115, 95, 98, 111, 111, 115, 116, 95, 50, 120, 95, 50, 52, 104]
-        window.core.proxyMobileData(bytes);
-    }, 100); 		
-}
-function massx31hour(slot) {
-    var bytes = [8, 1, 18, 23, 8, 112, 130, 7, 18, 10, 16, 109, 97, 115, 115, 95, 98, 111, 111, 115, 116, 95, 51, 120, 95, 49, 104] //WORKED
-    window.core.proxyMobileData(bytes);
-    setTimeout(function() {
-        var bytes = [8, 1, 18, 25, 8, 70, 178, 4, 20, 10, 18, 49, 95, 109, 97, 115, 115, 95, 98, 111, 111, 115, 116, 95, 51, 120, 95, 49, 104]
-        window.core.proxyMobileData(bytes);
-    }, 100); 	
-}
-function massx324hour(slot) {
-    var bytes = [8, 1, 18, 24, 8, 112, 130, 7, 19, 10, 17, 109, 97, 115, 115, 95, 98, 111, 111, 115, 116, 95, 51, 120, 95, 50, 52, 104]
-    window.core.proxyMobileData(bytes);	
-    setTimeout(function() {
-        var bytes = [8, 1, 18, 26, 8, 70, 178, 4, 21, 10, 19, 49, 95, 109, 97, 115, 115, 95, 98, 111, 111, 115, 116, 95, 51, 120, 95, 50, 52, 104]
-        window.core.proxyMobileData(bytes);
-    }, 100); 		
-}
-*/
-
 function callEveryFullHourCoinDigger() {
     autocoins();
     var now = new Date();
