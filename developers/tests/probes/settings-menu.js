@@ -393,5 +393,50 @@
     catch (e) {
         fail.push('#203 probe: ' + e);
     }
+    // #200 review UI200-R04: Settings History is a dialog with the focus in it; a language change rewrites its title; Esc
+    // (pressed in it, a real keydown) closes it before the game's handler, the menu stays and the focus goes back
+    try {
+        const w8 = (ms) => new Promise((r) => { setTimeout(r, ms); });
+        /* the Export / Import panel adds its buttons when it is first opened (last in this probe: it stays open) */
+        if (!document.getElementById('lm-settings-history-btn')) {
+            $('.btn.btn-block.btn-success.btn-export').first().trigger('click');
+            await w8(400);
+        }
+        const hb = document.getElementById('lm-settings-history-btn');
+        if (hb) {
+            hb.focus();
+            hb.click();
+            await w8(100);
+            const box = document.getElementById('lm-history-box');
+            if (!box || box.getAttribute('role') !== 'dialog' || !box.contains(document.activeElement))
+                fail.push('#200 R04 Settings History not a dialog with the focus in it');
+            const i18n = window.LMi18n;
+            if (box && i18n && typeof i18n.setLang === 'function') {
+                const lang0 = i18n.lang(), other = lang0 === 'el' ? 'de' : 'el';
+                await new Promise((r) => { i18n.setLang(other, () => r()); setTimeout(r, 3000); });
+                await w8(200);
+                const t1 = String($('#lm-history-title').text());
+                if (t1 !== lmT('lmx.ex.historyTitle'))
+                    fail.push('#200 R04 history title not in the new language: ' + t1);
+                await new Promise((r) => { i18n.setLang(lang0, () => r()); setTimeout(r, 3000); });
+                await w8(200);
+            }
+            const menuShown = $('#overlays').css('display') !== 'none';
+            const ae = document.activeElement || document.body;
+            ae.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true, cancelable: true }));
+            await w8(150);
+            if (document.getElementById('lm-history-backdrop'))
+                fail.push('#200 R04 Esc did not close Settings History');
+            if (menuShown && $('#overlays').css('display') === 'none')
+                fail.push('#200 R04 Esc reached the game handler (menu hidden)');
+            if (document.activeElement !== hb)
+                fail.push('#200 R04 focus not back on the History button');
+        }
+        else
+            info['hist200Skipped'] = 'no History button';
+    }
+    catch (e) {
+        fail.push('#200 R04 probe: ' + e);
+    }
     return { fail, info };
 })();

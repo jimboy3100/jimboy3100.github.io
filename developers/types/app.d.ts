@@ -1231,6 +1231,8 @@ declare var animatedskins: Record<string, LmAnimatedSkin | null>; /* modules/ski
 declare var Premadeletter123: string;     /* the language packs */
 /* vendor/context-menu.min.js */
 declare class ContextMenu {
+    /* the <menu> it built on <body> (its items: li > button > i + span.context-menu-<theme>-text) */
+    readonly menu: HTMLElement;
     constructor(opts: { theme: string; items: { icon: string; readonly name: string; action: () => void }[] });
     isOpen(): boolean;
     show(x: number, y: number): void;

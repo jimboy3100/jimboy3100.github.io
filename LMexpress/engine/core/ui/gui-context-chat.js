@@ -586,29 +586,43 @@ function lmCtxItem(icon, key, action) {
         action: action
     };
 }
+/* #200 review UI200-R03: the vendor menu writes the item names once, when it is made; each open writes them
+ * again from the items' getters, so the menu is in the language of now (a language change, no reload) */
+function lmCtxFresh(m, items) {
+    var spans = m.menu ? m.menu.querySelectorAll('.context-menu-default-text') : null;
+    if (!spans)
+        return;
+    for (var i = 0; i < spans.length && i < items.length; i++) {
+        var t = items[i].name;
+        if (spans[i].textContent !== t)
+            spans[i].textContent = t;
+    }
+}
+const menuLeftItems = [
+    lmCtxItem('bullseye', 'settings.hk-wave', () => { leftClickWave(); }),
+    lmCtxItem('download', 'game2.ctxAttack', () => { leftClickAttack(); }),
+    lmCtxItem('question', 'game2.ctxFight', () => { leftClickFight(); }),
+    lmCtxItem('exclamation-triangle', 'game2.ctxRun', () => { leftClickRun(); }),
+    lmCtxItem('life-ring', 'game1.ping.help', () => { sendTeamContextCmd(5); }),
+    lmCtxItem('exclamation-circle', 'game1.ping.danger', () => { sendTeamContextCmd(6); }),
+    lmCtxItem('map-marker', 'game1.ping.goHere', () => { sendTeamContextCmd(7); }),
+    lmCtxItem('bomb', 'game1.ping.virusHere', () => { sendTeamContextCmd(8); })
+];
 const menuLeft = new ContextMenu({
     'theme': 'default', // or 'blue'
-    'items': [
-        lmCtxItem('bullseye', 'settings.hk-wave', () => { leftClickWave(); }),
-        lmCtxItem('download', 'game2.ctxAttack', () => { leftClickAttack(); }),
-        lmCtxItem('question', 'game2.ctxFight', () => { leftClickFight(); }),
-        lmCtxItem('exclamation-triangle', 'game2.ctxRun', () => { leftClickRun(); }),
-        lmCtxItem('life-ring', 'game1.ping.help', () => { sendTeamContextCmd(5); }),
-        lmCtxItem('exclamation-circle', 'game1.ping.danger', () => { sendTeamContextCmd(6); }),
-        lmCtxItem('map-marker', 'game1.ping.goHere', () => { sendTeamContextCmd(7); }),
-        lmCtxItem('bomb', 'game1.ping.virusHere', () => { sendTeamContextCmd(8); })
-    ]
+    'items': menuLeftItems
 });
+const menuLeft4Items = [{
+        'icon': 'download',
+        get name() { return lmT('game2.ctxOpen'); },
+        action: () => {
+            leftClickOpen3();
+            menuLeft4.hide();
+        }
+    }];
 const menuLeft4 = new ContextMenu({
     'theme': 'default', // or 'blue'
-    'items': [{
-            'icon': 'download',
-            get name() { return lmT('game2.ctxOpen'); },
-            action: () => {
-                leftClickOpen3();
-                menuLeft4.hide();
-            }
-        }]
+    'items': menuLeft4Items
 });
 function leftClickOpen3() {
     var skinEl = document.getElementById("skin");
@@ -755,6 +769,7 @@ function openContextMenu(evt) {
                     _lmCtxOwner = null;
                 return;
             }
+            lmCtxFresh(menuLeft, menuLeftItems);
             menuLeft.show(evt.pageX, evt.pageY);
         }, time);
         if (typeof _lmCtxOpenTimer !== 'undefined')
@@ -777,6 +792,7 @@ function openContextMenu4(evt) {
         var tid = setTimeout(() => {
             if (_lmCtx4OpenTimer === tid)
                 _lmCtx4OpenTimer = null;
+            lmCtxFresh(menuLeft4, menuLeft4Items);
             menuLeft4.show(evt.pageX, evt.pageY);
         }, time);
         _lmCtx4OpenTimer = tid;

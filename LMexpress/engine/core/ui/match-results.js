@@ -186,6 +186,11 @@
             var pc2 = _ts.menuPanelColor2 || '#002f52';
             var tc = _ts.menuTextColor || '#ffffff';
             var tc2 = _ts.menuTextColor2 || '#8096a7';
+            /* #200 review UI200-R01: the card's styles take the live theme variables (app-theme-apply.js sets them
+             * from the same effective theme), so a theme switch while it is open recolours it as its background;
+             * the values above stay for the canvas drawings (a canvas cannot read a CSS variable) */
+            var V = function (n, v) { return 'var(--lm-' + n + ',' + v + ')'; };
+            var vmc = V('mc', mc), vpc = V('pc', pc), vpc2 = V('pc2', pc2), vtc = V('tc', tc), vtc2 = V('tc2', tc2);
             if (typeof window.lmUiKit === 'function')
                 window.lmUiKit();
             /* Format time helper */
@@ -243,7 +248,7 @@
             var rows = '';
             for (var i = 0; i < stats.length; i++) {
                 var s = stats[i];
-                var valColor = s.accent ? mc : tc;
+                var valColor = s.accent ? vmc : vtc;
                 var delay = (i * 0.06).toFixed(2);
                 rows += '<div class="lm-go-row" style="animation-delay:' + delay + 's">' +
                     '<span class="lm-go-icon">' + s.icon + '</span>' +
@@ -260,46 +265,29 @@
                 /* Card */
                 '<div class="lm-go-card" style="' +
                 /* #200: the main menu panel's look (ui-kit.js --lm-w-bg / --lm-w-head) */
-                'background:var(--lm-w-bg,' + pc + ');border:1px solid ' + pc2 + ';' +
-                'border-top:3px solid ' + mc + ';border-radius:var(--lm-radius,6px);' +
+                'background:var(--lm-w-bg,' + vpc + ');border:1px solid ' + vpc2 + ';' +
+                'border-top:3px solid ' + vmc + ';border-radius:var(--lm-radius,6px);' +
                 /* never taller than the screen (a 915x412 phone): the card scrolls instead */
                 'box-shadow:0 8px 32px rgba(0,0,0,0.5);overflow-x:hidden;overflow-y:auto;max-height:calc(100vh - 8px);box-sizing:border-box;">' +
                 /* Header with close button */
                 '<div style="' +
                 'padding:12px 16px 8px;text-align:center;position:relative;' +
-                'border-bottom:1px solid ' + pc2 + ';' +
-                'background:var(--lm-w-head,linear-gradient(180deg,' + pc2 + ' 0%,' + pc + ' 100%));">' +
-                '<div id="lm-go-close" style="' +
-                'position:absolute;top:8px;right:12px;cursor:pointer;' +
-                'font-size:18px;color:' + tc2 + ';line-height:1;' +
-                'transition:color 0.15s;width:24px;height:24px;' +
-                'display:flex;align-items:center;justify-content:center;' +
-                'border-radius:var(--lm-radius-s,4px);background:rgba(255,255,255,0.05);"' +
-                ' onmouseover="this.style.color=\'' + mc + '\';this.style.background=\'rgba(255,255,255,0.1)\'"' +
-                ' onmouseout="this.style.color=\'' + tc2 + '\';this.style.background=\'rgba(255,255,255,0.05)\'"' +
-                '>✕</div>' +
+                'border-bottom:1px solid ' + vpc2 + ';' +
+                'background:var(--lm-w-head,linear-gradient(180deg,' + vpc2 + ' 0%,' + vpc + ' 100%));">' +
+                /* #200 review UI200-R06: native buttons with an accessible name (keyboard: Tab, Enter, Space);
+                 * the look and the hover are the .lm-go-btn rule below */
+                '<button type="button" id="lm-go-close" class="lm-go-btn" data-i18n-title="core.close" title="' + _lmTH('core.close', '') + '" data-i18n-aria-label="core.close" aria-label="' + _lmTH('core.close', '') + '" style="right:12px;font-size:18px;">' +
+                '<span aria-hidden="true">✕</span></button>' +
                 /* #200: the copy, share and picture buttons are Font Awesome 4.7 icons (the bundled set), not emoji */
-                '<div id="lm-go-copy" data-i18n-title="copyStats" title="' + _lmTH('copyStats', '') + '" style="' +
-                'position:absolute;top:8px;left:12px;cursor:pointer;' +
-                'font-size:13px;color:' + tc2 + ';line-height:1;' +
-                'width:24px;height:24px;display:flex;align-items:center;justify-content:center;' +
-                'border-radius:var(--lm-radius-s,4px);background:rgba(255,255,255,0.05);"><i class="fa fa-clipboard" aria-hidden="true"></i></div>' +
-                '<div id="lm-go-share" data-i18n-title="shareStats" title="' + _lmTH('shareStats', '') + '" style="' +
-                'position:absolute;top:8px;left:40px;cursor:pointer;' +
-                'font-size:13px;color:' + tc2 + ';line-height:1;' +
-                'width:24px;height:24px;display:flex;align-items:center;justify-content:center;' +
-                'border-radius:var(--lm-radius-s,4px);background:rgba(255,255,255,0.05);"><i class="fa fa-link" aria-hidden="true"></i></div>' +
-                '<div id="lm-go-dlcard" data-i18n-title="game2.downloadCard" title="' + _lmTH('game2.downloadCard', '') + '" style="' +
-                'position:absolute;top:8px;left:68px;cursor:pointer;' +
-                'font-size:13px;color:' + tc2 + ';line-height:1;' +
-                'width:24px;height:24px;display:flex;align-items:center;justify-content:center;' +
-                'border-radius:var(--lm-radius-s,4px);background:rgba(255,255,255,0.05);"><i class="fa fa-camera" aria-hidden="true"></i></div>' +
-                '<div style="font-size:18px;font-weight:700;color:' + mc + ';letter-spacing:1px;text-transform:uppercase;">' +
+                '<button type="button" id="lm-go-copy" class="lm-go-btn" data-i18n-title="copyStats" title="' + _lmTH('copyStats', '') + '" data-i18n-aria-label="copyStats" aria-label="' + _lmTH('copyStats', '') + '" style="left:12px;"><i class="fa fa-clipboard" aria-hidden="true"></i></button>' +
+                '<button type="button" id="lm-go-share" class="lm-go-btn" data-i18n-title="shareStats" title="' + _lmTH('shareStats', '') + '" data-i18n-aria-label="shareStats" aria-label="' + _lmTH('shareStats', '') + '" style="left:40px;"><i class="fa fa-link" aria-hidden="true"></i></button>' +
+                '<button type="button" id="lm-go-dlcard" class="lm-go-btn" data-i18n-title="game2.downloadCard" title="' + _lmTH('game2.downloadCard', '') + '" data-i18n-aria-label="game2.downloadCard" aria-label="' + _lmTH('game2.downloadCard', '') + '" style="left:68px;"><i class="fa fa-camera" aria-hidden="true"></i></button>' +
+                '<div style="font-size:18px;font-weight:700;color:' + vmc + ';letter-spacing:1px;text-transform:uppercase;">' +
                 '☠️ ' + '<span data-i18n="gameOver">' + _lmTH('gameOver', '') + '</span></div>' +
                 '</div>' +
                 /* Stats */
                 '<div style="padding:8px 12px 12px;">' + rows + '</div>' +
-                (_lmKWatch ? '<div style="padding:0 12px 10px;text-align:center;"><button id="lm-go-watch" type="button" style="background:' + mc + ';color:var(--lm-btn-tc,#fff);border:0;border-radius:var(--lm-radius-s,4px);padding:5px 14px;font-size:12px;font-weight:700;cursor:pointer;">\ud83d\udc41\ufe0f <span data-i18n="watchKiller">' + _lmTH('watchKiller', '') + '</span></button></div>' : '') + // i18n-ok: an icon before the translated label
+                (_lmKWatch ? '<div style="padding:0 12px 10px;text-align:center;"><button id="lm-go-watch" type="button" style="background:' + vmc + ';color:var(--lm-btn-tc,#fff);border:0;border-radius:var(--lm-radius-s,4px);padding:5px 14px;font-size:12px;font-weight:700;cursor:pointer;">\ud83d\udc41\ufe0f <span data-i18n="watchKiller">' + _lmTH('watchKiller', '') + '</span></button></div>' : '') + // i18n-ok: an icon before the translated label
                 (_lmGraph ? '<div style="padding:0 12px 12px;"><canvas id="lm-go-graph" width="276" height="60" style="width:276px;height:60px;display:block;max-width:100%;border-radius:var(--lm-radius-s,4px);background:rgba(0,0,0,0.2);"></canvas></div>' : '') +
                 /* referral link (hidden on very small viewports to keep card compact); sharing the
                  * match card is the share icon in the header */
@@ -314,10 +302,10 @@
                 'onmouseout="this.style.background=\'rgba(0,0,0,0.2)\'">' +
                 '<span style="font-size:11px;"><i class="fa fa-link" aria-hidden="true"></i></span>' +
                 '<input id="lm-go-refurl" readonly style="' +
-                'flex:1;background:transparent;border:0;color:' + tc2 + ';' +
+                'flex:1;background:transparent;border:0;color:' + vtc2 + ';' +
                 'font-size:10px;font-family:monospace;cursor:pointer;outline:0;' +
                 'overflow:hidden;text-overflow:ellipsis;" value="">' +
-                '<span style="font-size:10px;color:' + mc + ';font-weight:700;white-space:nowrap;" data-i18n="game2.copy">' + _lmTH('game2.copy', '') + '</span>' +
+                '<span style="font-size:10px;color:' + vmc + ';font-weight:700;white-space:nowrap;" data-i18n="game2.copy">' + _lmTH('game2.copy', '') + '</span>' +
                 '</div></div>' +
                 '</div>' + /* close .lm-go-extra */
                 '</div></div>';
@@ -337,7 +325,11 @@
                         'animation:lmGoRowIn 0.35s ease forwards;opacity:0;transition:background 0.15s}' +
                         '.lm-go-row:hover{background:rgba(255,255,255,0.05)}' +
                         '.lm-go-icon{font-size:14px;width:24px;text-align:center;flex-shrink:0}' +
-                        /* i18n-ok: CSS */ '.lm-go-label{flex:1;font-size:11px;color:' + tc2 + ';padding-left:6px}' +
+                        /* i18n-ok: CSS */ '.lm-go-label{flex:1;font-size:11px;color:' + vtc2 + ';padding-left:6px}' +
+                        /* i18n-ok: CSS */ '.lm-go-btn{position:absolute;top:8px;cursor:pointer;font-size:13px;font-family:inherit;color:' + vtc2 + ';line-height:1;' +
+                        'width:24px;height:24px;margin:0;padding:0;border:0;display:flex;align-items:center;justify-content:center;' +
+                        'border-radius:var(--lm-radius-s,4px);background:rgba(255,255,255,0.05);transition:color 0.15s}' +
+                        '.lm-go-btn:hover,.lm-go-btn:focus-visible{color:' + vmc + ';background:rgba(255,255,255,0.1)}' +
                         '.lm-go-value{font-size:13px;font-weight:700;text-align:right;min-width:60px}' +
                         '@media(max-height:500px){.lm-go-extra{display:none}.lm-go-row{padding:2px 4px}}';
                 document.head.appendChild(style);
@@ -414,7 +406,7 @@
                 if (!row) {
                     row = document.createElement('div');
                     row.id = 'lm-go-best';
-                    row.style.cssText = 'padding:0 12px 10px;font-size:11px;text-align:center;white-space:pre-line;color:' + tc2 + ';';
+                    row.style.cssText = 'padding:0 12px 10px;font-size:11px;text-align:center;white-space:pre-line;color:' + vtc2 + ';';
                     card.appendChild(row);
                 }
                 var rec = fresh && (/** @type {LmNewBest} */ ((nb)).mass || /** @type {LmNewBest} */ ((nb)).time);
@@ -429,7 +421,7 @@
                     lmT('game2.allTime', [fmtMass(b.m), fmtTime(Math.round(b.t / 1000)), b.g]) +
                     /* the session line (owner 2026-12-11: here, no longer under the menu footer) */
                     (sess ? '\n' + sess : '');
-                row.style.color = rec ? mc : tc2;
+                row.style.color = rec ? vmc : vtc2;
             };
             this._lmRefreshBestRow();
             /* Attach close button click */

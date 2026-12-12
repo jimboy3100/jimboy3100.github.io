@@ -226,6 +226,8 @@
         defaultTab = defaultTab || 'skins';
         var existingShopModal = document.getElementById('specialShopModal');
         if (existingShopModal) {
+            /* #200 review UI200-R01: the theme of now (it may have changed while the window was closed) */
+            injectShopStyles(_theme());
             $('#specialShopModal').show().addClass('in').attr('aria-hidden', 'false');
             $('body').addClass('modal-open');
             var configSelect = existingShopModal.querySelector('#ss-select-agarVersionDestinations');
@@ -645,6 +647,13 @@
     /* Early fallback so onclick="window.closeSpecialShopModal()" never throws */
     window.closeSpecialShopModal = closeSpecialShopModal;
     window.SpecialDeals = SpecialDeals;
+    /* #200 review UI200-R01: a theme change while the shop exists restyles it (its rules mix the theme values with
+     * transparency, which the live variables cannot) */
+    if (window._lmHooks)
+        window._lmHooks.on('themeChange', function () {
+            if (document.getElementById('skinShopStyles'))
+                injectShopStyles(_theme());
+        });
     LM.shop._modalReady = true;
     LM.shop.closeSpecialShopModal = closeSpecialShopModal;
     LM.shop.SpecialDeals = SpecialDeals;

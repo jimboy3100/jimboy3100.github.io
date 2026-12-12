@@ -254,7 +254,7 @@
             console.warn('SpeechRecognition API is not supported in this browser.');
         }
 
-        $('#message-menu').append('<a href="#" class="voice-start icon-mic" style="float:right;" aria-pressed="false" title="' + _lmvoE('settings.hk-voiceChat') + '"><i class="fa fa-microphone" aria-hidden="true"></i></a>');
+        $('#message-menu').append('<a href="#" class="voice-start icon-mic" style="float:right;" role="button" aria-pressed="false" title="' + _lmvoE('settings.hk-voiceChat') + '" data-i18n-title="settings.hk-voiceChat" aria-label="' + _lmvoE('settings.hk-voiceChat') + '" data-i18n-aria-label="settings.hk-voiceChat"><i class="fa fa-microphone" aria-hidden="true"></i></a>');
         $('.voice-start').click(function (e?: { preventDefault?: () => void }) {
             if (e && typeof e.preventDefault === 'function') e.preventDefault();
             if (window.voiceStarted) { voiceIdle(); return; }

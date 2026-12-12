@@ -123,6 +123,9 @@ interface LmHookMap {
     /* the local special effect in use changed (app/app-ppv7.js setLocalSpecialEffect, its one writer); an open
      * special-effects Shop (shop/shopscript.js) redraws its marks */
     localSpfxChange: undefined;
+    /* the menu theme changed (modules/theme/theme-sync.js themeChanged, after a colour drag settles): the windows
+     * whose stylesheet is built from the theme values restyle (modules/shop/shop-modal.js) */
+    themeChange: undefined;
     /* the user asked for the shop (app/app-ui-bindings.js .vanilla-skin-preview: tab 'skins';
      * app/app-skin-upload.js .quick-custom-skin: tab 'upload'); modules/shop/shop-loader.js opens it
      * (window.SpecialDeals or window.BeforeSpecialDeals). The sender toasts when nothing listens */

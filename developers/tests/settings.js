@@ -3886,6 +3886,8 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const mkNode = () => {
         const n = {
             id: '', className: '', type: '', textContent: '', title: '', style: {}, parentNode: null, children: [],
+            get isConnected() { return this.parentNode !== null; },
+            querySelector: () => null, focus() { },
             addEventListener() { },
             setAttribute() { },
             appendChild(c) { this.children.push(c); return c; },
@@ -3920,8 +3922,18 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const uiTimers = [];
     let mainImpClicks = 0;
     let histBtnClick = null;
+    /* #200 review UI200-R04: its Esc is on window in the capture phase */
+    let winKeys = [];
     const uiCtx = {
         JSON, Object, String, RegExp, Date, console, Math, Array,
+        addEventListener: (ev, fn, cap) => { if (ev === 'keydown' && cap === true)
+            winKeys.push(fn);
+        else if (ev === 'keydown')
+            docKeyListeners++; },
+        removeEventListener: (ev, fn, cap) => { if (ev === 'keydown' && cap === true)
+            winKeys = winKeys.filter((f) => f !== fn);
+        else if (ev === 'keydown')
+            docKeyListeners--; },
         document: uiDoc,
         localStorage: uiLs,
         setTimeout: (fn) => { uiTimers.push(fn); return uiTimers.length; },
@@ -3950,7 +3962,13 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     histBtnClick();
     histBtnClick();
     closeBtns[closeBtns.length - 2]?.clicks[0]?.(); /* close button on second modal (earlier one was before foot/clear) */
-    const histNoLeak = docKeyListeners === 0 && backdropNode === null;
+    let histNoLeak = docKeyListeners === 0 && backdropNode === null && !winKeys.length;
+    /* Esc closes it (prevented and kept from the game's handler) and takes its listener off */
+    histBtnClick();
+    let escStopped = false;
+    const opened = !!backdropNode && winKeys.length === 1;
+    winKeys.slice().forEach((f) => f({ key: 'Escape', keyCode: 27, preventDefault() { }, stopPropagation() { escStopped = true; } }));
+    histNoLeak = histNoLeak && opened && escStopped && backdropNode === null && !winKeys.length && docKeyListeners === 0;
     uiCtx._lmCloudConfirmedScripts = { Userscript1: 'x' };
     lms.importSettings({ isChecked: () => false });
     const clearedUnchecked = Object.keys(uiCtx._lmCloudConfirmedScripts).length === 0 && mainImpClicks === 1;
@@ -4396,7 +4414,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
      * the old gradient only as its fallback) */
     const own = {
         'LMexpress/engine/core/rooms/private-rooms.ts': "background:var(--lm-w-bg,' + pc + ')",
-        'LMexpress/engine/core/ui/match-results.ts': "'background:var(--lm-w-bg,' + pc + ')",
+        'LMexpress/engine/core/ui/match-results.ts': "'background:var(--lm-w-bg,' + vpc + ')",
         'LMexpress/modules/admin/ban-system.ts': 'background:var(--lm-w-bg,transparent)',
         'LMexpress/modules/shop/shop-modal.ts': "background: var(--lm-w-bg, ' + t.pc + ') !important",
         'LMexpress/modules/shop/shop-payment.ts': "'background:var(--lm-w-bg,' + t.pc + ');'",
@@ -4430,6 +4448,103 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         gameOverIcons: ['fa-clipboard', 'fa-link', 'fa-camera'].every(c => go.indexOf('<i class="fa ' + c + '" aria-hidden="true"></i>') >= 0) && !/>(?:📋|📸|\\ud83d\\udd17)<\/div>/.test(go)
     };
     check('#200 the windows #198 left out follow the main menu theme (room, game over, ban notice, skins shop, payment warning, promo, Settings History) and title bars use --lm-w-head; game over buttons are Font Awesome icons', !ownBad.length && !headBad.length && Object.values(fixedLook).every(Boolean), J({ ownBad, headBad, fixedLook }));
+    /* #200 review 7644341383 */
+    {
+        const rdJs = (p) => fs.readFileSync(path.join(root, p), 'utf8');
+        /* UI200-R01: the game over card's styles are the live theme variables (no snapshot value in its markup or
+         * stylesheet: the canvas drawings keep the values); the skins shop restyles on a theme change and on reopen */
+        const goLines = go.split(/\r?\n/).filter((l) => !/\b(?:gx|ctx|g)\.|addColorStop|LMDeathRecap|var (?:mc|pc|pc2|tc|tc2) = /.test(l));
+        const goSnap = goLines.filter((l) => /' \+ (?:mc|pc|pc2|tc|tc2) \+ '|[=?:] (?:mc|tc2|tc)(?: :|;)/.test(l));
+        const shopModal = rdJs('LMexpress/modules/shop/shop-modal.ts');
+        const sync = rdJs('LMexpress/modules/theme/theme-sync.js');
+        /* the real theme-sync.js: three quick theme changes, one themeChange once it settles (also with no frame peers) */
+        const timers = [];
+        const emitted = [];
+        const sCtx = {
+            console, URL, location: { href: 'https://www.legendmod.ml/play.html', origin: 'https://www.legendmod.ml', protocol: 'https:' },
+            document: { addEventListener() { }, documentElement: { style: { setProperty() { } } } },
+            addEventListener() { },
+            setTimeout: (f) => { timers.push(f); return timers.length; },
+            clearTimeout: (id) => { if (id > 0 && id <= timers.length)
+                timers[id - 1] = () => { }; },
+            _lmHooks: { has: (n) => n === 'themeChange', emit: (n) => { emitted.push(n); } },
+            lmThemeData: () => ({})
+        };
+        sCtx['window'] = sCtx;
+        sCtx['lmWinGet'] = (n) => sCtx[n];
+        sCtx['lmWinSet'] = (n, v) => { sCtx[n] = v; };
+        vm.createContext(sCtx);
+        vm.runInContext(sync, sCtx, { filename: 'theme-sync.js' });
+        const tcApi = sCtx['LM'].theme;
+        tcApi.themeChanged();
+        tcApi.themeChanged();
+        tcApi.themeChanged();
+        timers.slice().forEach((f) => f());
+        const r01 = {
+            goLive: !goSnap.length && go.indexOf("var V = function (n: string, v: string): string { return 'var(--lm-' + n + ',' + v + ')'; };") > 0,
+            hookOnce: J(emitted) === J(['themeChange']),
+            shopRestyle: /_lmHooks\.on\('themeChange', function \(\) \{\s*if \(document\.getElementById\('skinShopStyles'\)\) injectShopStyles\(_theme\(\)\);/.test(shopModal) &&
+                /injectShopStyles\(_theme\(\)\);\s*\$\('#specialShopModal'\)\.show\(\)/.test(shopModal)
+        };
+        /* UI200-R03: the real vendor menu and the real lmCtxFresh: an open after a language change shows the new words */
+        const gcc = rdJs('LMexpress/engine/core/ui/gui-context-chat.js');
+        const freshSrc = (gcc.match(/function lmCtxFresh\([\s\S]*?\n\}/) || [''])[0];
+        const mkCm = (tag) => {
+            const e = { tag, cls: [], children: [], textContent: '', style: {} };
+            e['classList'] = { add: (c) => { e.cls.push(c); }, remove() { }, contains: (c) => e.cls.includes(c) };
+            e['appendChild'] = (c) => { e.children.push(c); return c; };
+            e['addEventListener'] = () => { };
+            e['querySelectorAll'] = (sel) => {
+                const out = [];
+                const walk = (x) => { for (const c of x.children) {
+                    if (c.cls.includes(sel.slice(1)))
+                        out.push(c);
+                    walk(c);
+                } };
+                walk(e);
+                return out;
+            };
+            return e;
+        };
+        let lang = 'en';
+        const cmCtx = { document: { createElement: mkCm, body: mkCm('body') }, window: { innerWidth: 1000, innerHeight: 800 } };
+        vm.createContext(cmCtx);
+        vm.runInContext(rdJs('LMexpress/vendor/context-menu.min.js') + '\n;this.ContextMenu = ContextMenu;\n' + freshSrc + '\n;this.lmCtxFresh = typeof lmCtxFresh === "function" ? lmCtxFresh : null;', cmCtx);
+        const items = [{ icon: 'bomb', get name() { return lang === 'en' ? 'Virus here' : 'Ιός εδώ'; }, action() { } }];
+        const CM = cmCtx['ContextMenu'];
+        const cm = new CM({ theme: 'default', items });
+        const txt = () => cm.menu.querySelectorAll('.context-menu-default-text').map((x) => x.textContent).join();
+        const before = txt();
+        lang = 'el';
+        const freshFn = cmCtx['lmCtxFresh'];
+        if (freshFn)
+            freshFn(cm, items);
+        const r03 = {
+            fresh: before === 'Virus here' && txt() === 'Ιός εδώ',
+            everyOpen: (gcc.match(/\.show\(evt\.pageX, evt\.pageY\)/g) || []).length === 2 &&
+                /lmCtxFresh\(menuLeft, menuLeftItems\);\s*menuLeft\.show\(/.test(gcc) && /lmCtxFresh\(menuLeft4, menuLeft4Items\);\s*menuLeft4\.show\(/.test(gcc)
+        };
+        /* UI200-R04: the Settings History window is a dialog, Esc for the window in front first (preview, then the
+         * window; on window in capture, no document listener), keys kept from the game, focus in and back, the words
+         * follow a language change, the close button has the touch control height */
+        const r04 = {
+            dialog: hist.indexOf("box.setAttribute('role', 'dialog');") > 0 && hist.indexOf("box.setAttribute('aria-labelledby', 'lm-history-title');") > 0,
+            esc: hist.indexOf('ws.escFor(backdrop, ev)') > 0 && hist.indexOf("window.addEventListener('keydown', onKey, true);") > 0 && hist.indexOf("document.addEventListener('keydown', onKey)") < 0 &&
+                /if \(pvOpen\) pvOpen\.remove\(\);\s*else close\(\);/.test(hist),
+            keys: hist.indexOf("box.addEventListener('keydown', function (ev) { if (ev.key !== 'Escape') ev.stopPropagation(); });") > 0,
+            focus: hist.indexOf('closeBtn.focus({ preventScroll: true })') > 0 && /back\.isConnected && typeof back\.focus === 'function'/.test(hist),
+            lang: /offLang = window\.LMi18n\.onChange\(function \(\) \{[\s\S]{0,200}title\.textContent = xT\('lmx\.ex\.historyTitle'\);/.test(hist) && hist.indexOf('if (offLang) { offLang(); offLang = null; }') > 0,
+            touch: hist.indexOf('.lm-hist-x{min-width:var(--lm-w-x,36px);min-height:var(--lm-w-ctl,28px);') > 0
+        };
+        /* UI200-R06: icon-only controls have a name: the voice to text anchor (a toggle), the game over buttons (native buttons) */
+        const vc = rdJs('LMexpress/modules/voice/voice-chat.ts');
+        const r06 = {
+            voice: /class="voice-start icon-mic"[^>]*role="button"[^>]*aria-pressed="false"[^>]*aria-label="' \+ _lmvoE\('settings\.hk-voiceChat'\) \+ '" data-i18n-aria-label="settings\.hk-voiceChat"/.test(vc),
+            goButtons: ['lm-go-close', 'lm-go-copy', 'lm-go-share', 'lm-go-dlcard'].every((id) => new RegExp('<button type="button" id="' + id + '" class="lm-go-btn"[^>]*data-i18n-aria-label="[^"]+" aria-label="').test(go)) &&
+                !/<div id="lm-go-(?:close|copy|share|dlcard)"/.test(go) && !/onmouseover="this\.style\.color/.test(go)
+        };
+        check('#200 review UI200-R01/R03/R04/R06: live theme variables in the game over card, the skins shop restyles on a theme change (one themeChange per settled change), team menus in the language of now, Settings History dialog / Esc / keys / focus / language / touch size, named icon controls', Object.values(r01).every(Boolean) && Object.values(r03).every(Boolean) && Object.values(r04).every(Boolean) && Object.values(r06).every(Boolean), J({ r01, goSnap: goSnap.slice(0, 3), r03, r04, r06 }));
+    }
     /* UI198-R01: the settings search filters each direct child of the section by its own text; the textless share-code
      * box is in the same child as its Export / Share / Import buttons, so a search for them never hides the box alone */
     const voidTag = /^(input|br|img|hr|meta|link)$/;

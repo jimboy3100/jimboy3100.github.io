@@ -283,7 +283,7 @@
             '#lm-history-box{width:min(620px,96vw);max-height:82vh;display:flex;flex-direction:column;background:var(--lm-w-bg,var(--lm-pc,#00243e));color:var(--lm-tc,#fff);font-size:var(--lm-w-fs,12px);border:1px solid var(--lm-pc2,#002f52);border-top:3px solid var(--lm-mc,#01d9cc);border-radius:var(--lm-radius,6px);box-shadow:0 8px 32px rgba(0,0,0,.5);overflow:hidden}' +
             '#lm-history-head{display:flex;align-items:center;justify-content:space-between;padding:var(--lm-w-hpad,4px 6px 4px 12px);background:var(--lm-w-head,transparent);border-bottom:1px solid var(--lm-w-sep,rgba(255,255,255,.1))}' +
             '#lm-history-head h3{margin:0;font-size:var(--lm-w-title,14px);font-weight:700;color:var(--lm-w-acc,var(--lm-mc,#01d9cc))}' +
-            '#lm-history-head .lm-hist-x{min-width:var(--lm-w-x,36px);min-height:28px;padding:0;border:0;border-radius:var(--lm-radius-s,4px);background:var(--lm-w-btn,rgba(255,255,255,.06));color:var(--lm-tc2,#8096a7);font-size:18px;line-height:1;cursor:pointer}' +
+            '#lm-history-head .lm-hist-x{min-width:var(--lm-w-x,36px);min-height:var(--lm-w-ctl,28px);padding:0;border:0;border-radius:var(--lm-radius-s,4px);background:var(--lm-w-btn,rgba(255,255,255,.06));color:var(--lm-tc2,#8096a7);font-size:18px;line-height:1;cursor:pointer}' +
             '#lm-history-head .lm-hist-x:hover{background:var(--lm-w-btn-h,rgba(255,255,255,.14));color:var(--lm-tc,#fff)}' +
             '#lm-history-list{flex:1;overflow:auto;padding:var(--lm-w-pad,8px 12px);display:flex;flex-direction:column;gap:var(--lm-w-gap,6px)}' +
             '.lm-hist-row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:6px 10px;border-radius:var(--lm-radius-s,4px);background:var(--lm-w-btn,rgba(255,255,255,.04));border:1px solid var(--lm-w-sep,rgba(255,255,255,.08))}' +
@@ -309,14 +309,23 @@
         var old = document.getElementById('lm-history-backdrop');
         if (old) old.remove();
 
-        var backdrop = document.createElement('div');
+        /* #200 review UI200-R04: a dialog (its name the title), Esc for the window in front only (winstack.js),
+         * the keys typed in it kept from the game, the focus in it and back where it was, its words in the
+         * language of now */
+        var back = document.activeElement as HTMLElement | null;
+        var backdrop = document.createElement('div') as HTMLDivElement & { _lmEsc?: boolean };
         backdrop.id = 'lm-history-backdrop';
+        backdrop._lmEsc = true;
         var box = document.createElement('div');
         box.id = 'lm-history-box';
         box.className = 'lm-w';
+        box.setAttribute('role', 'dialog');
+        box.setAttribute('aria-modal', 'true');
+        box.setAttribute('aria-labelledby', 'lm-history-title');
         var head = document.createElement('div');
         head.id = 'lm-history-head';
         var title = document.createElement('h3');
+        title.id = 'lm-history-title';
         title.textContent = xT('lmx.ex.historyTitle');
         var closeBtn = document.createElement('button');
         closeBtn.type = 'button';
@@ -345,17 +354,40 @@
         backdrop.appendChild(box);
         document.body.appendChild(backdrop);
 
+        var offLang: (() => void) | null = null;
         function close() {
             if (activeHistoryClose === close) activeHistoryClose = null;
-            document.removeEventListener('keydown', onKey);
+            window.removeEventListener('keydown', onKey, true);
+            if (offLang) { offLang(); offLang = null; }
             backdrop.remove();
+            if (back && back !== document.body && back.isConnected && typeof back.focus === 'function') { try { back.focus({ preventScroll: true }); } catch (e) { } }
         }
         activeHistoryClose = close;
+        /* Esc: an open Restore preview first, then the window; only when it is the window in front (on window in
+         * the capture phase: before the game's handler, which opens the menu on Esc) */
         /** @param {KeyboardEvent} ev */
         function onKey(ev: KeyboardEvent) {
-            if (ev.key === 'Escape') close();
+            if (ev.key !== 'Escape' && ev.keyCode !== 27) return;
+            if (!backdrop.isConnected) { window.removeEventListener('keydown', onKey, true); return; }
+            var ws = window.LMWinStack;
+            if (ws && typeof ws.escFor === 'function' && !ws.escFor(backdrop, ev)) return;
+            ev.preventDefault();
+            ev.stopPropagation();
+            var pvOpen = listEl.querySelector('.lm-hist-preview');
+            if (pvOpen) pvOpen.remove();
+            else close();
         }
-        document.addEventListener('keydown', onKey);
+        window.addEventListener('keydown', onKey, true);
+        /* the other keys typed in it never reach the game hotkeys (keyup passes: a held game key is released) */
+        box.addEventListener('keydown', function (ev) { if (ev.key !== 'Escape') ev.stopPropagation(); });
+        if (window.LMi18n && typeof window.LMi18n.onChange === 'function') offLang = window.LMi18n.onChange(function () {
+            if (!backdrop.isConnected) return;
+            title.textContent = xT('lmx.ex.historyTitle');
+            closeBtn.title = xT('core.close');
+            closeBtn.setAttribute('aria-label', closeBtn.title);
+            clearBtn.textContent = xT('lmx.ex.historyClear');
+            renderRows();
+        });
         closeBtn.addEventListener('click', close);
         backdrop.addEventListener('click', function (ev) { if (ev.target === backdrop) close(); });
 
@@ -468,6 +500,7 @@
         });
 
         renderRows();
+        try { closeBtn.focus({ preventScroll: true }); } catch (e) { }
     }
 
     LM.settings.initUI         = LegendSettingsfirst;

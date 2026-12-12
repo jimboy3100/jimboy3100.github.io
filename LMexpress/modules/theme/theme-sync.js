@@ -57,7 +57,7 @@
      * current window of PEER_WINDOW_MS: a burst is limited, a page reloaded or navigated to another
      * Legend origin later is answered again, #146 B58) */
     var PEER_WINDOW_MS = 10000, PEER_MAX_ASKS = 50;
-    var /** @type {Array<{ win: Window, origin: string, n: number, t: number }>} */ peers = [], timer = 0;
+    var /** @type {Array<{ win: Window, origin: string, n: number, t: number }>} */ peers = [], timer = 0, hookTimer = 0;
     /** @param {unknown} win */
     function findPeer(win) {
         for (var i = 0; i < peers.length; i++)
@@ -100,6 +100,14 @@
     }
     /** Called by theme setters; debounces rapid changes (e.g. colour dragging). */
     function themeChanged() {
+        /* #200 review UI200-R01: the page's own windows that build their styles from the theme values (not from
+         * the live variables) restyle once the change settles (the themeChange hook) */
+        clearTimeout(hookTimer);
+        hookTimer = setTimeout(function () {
+            var H = window._lmHooks;
+            if (H && H.has('themeChange'))
+                H.emit('themeChange', undefined);
+        }, 150);
         if (!peers || !peers.length)
             return;
         clearTimeout(timer);
