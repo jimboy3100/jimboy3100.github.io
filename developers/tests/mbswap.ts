@@ -6587,6 +6587,25 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     check('#218 the drawer row takes no taps while the menu is open (.lm-menu #lm-drawer in the pointer-events:none rule)',
         /'\.lm-menu #lm-drawer,[^']*\{pointer-events:none!important\}'/.test(src), '');
 }
+/* #219 browser check (phone portrait, interface scale 0.58): the minimap shrank with the interface scale, the 4x / 16x
+ * row above it reached left over the Split / Feed column (4x drawn over Split). repositionButtons now raises the row
+ * above the column's drawn buttons when they meet; drawnBox is the box the drawn buttons cover */
+{
+    const src = fs.readFileSync(path.join(__dirname, '..', '..', 'LMmobile', 'LMmobile.js'), 'utf8');
+    const has = src.indexOf('function drawnBox(') >= 0;
+    let union = '';
+    if (has) {
+        const ast = sourceAst.symbols(src, 'LMmobile.js');
+        const ctx = vm.createContext({ Math });
+        vm.runInContext(ast.symbol('drawnBox'), ctx);
+        const b = (l: number, t: number, w: number, h: number) => ({ getBoundingClientRect: () => ({ left: l, top: t, right: l + w, bottom: t + h, width: w, height: h }) });
+        const el = { querySelectorAll: () => [b(300, 700, 80, 80), b(0, 0, 0, 0), b(320, 790, 90, 90)] };
+        const none = { querySelectorAll: () => [b(0, 0, 0, 0)] };
+        union = JSON.stringify([vm.runInContext('drawnBox', ctx)(el), vm.runInContext('drawnBox', ctx)(none)]);
+    }
+    check('#219 the 4x / 16x row is raised above the Split / Feed column when they meet (drawnBox of both groups in repositionButtons)',
+        has && /var rq0 = drawnBox\(rootR\), sq0 = drawnBox\(smallR\);/.test(src) && union === JSON.stringify([{ left: 300, top: 700, right: 410, bottom: 880 }, null]), union);
+}
 /* #219 the phone's interface pinch and HUD sizes (the real LMmobile.js): a two-finger pinch on the open menu or a window
  * changes the interface scale (one owner, document capture phase), never on a field, a slider or the game; the HUD boxes'
  * phone sizes and the windows follow the one interface scale exactly once */

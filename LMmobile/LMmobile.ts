@@ -3730,6 +3730,18 @@
                 }
             }
         }
+        /** the box its drawn buttons cover (a button's scale can draw it outside the group's own box), null without one */
+        function drawnBox(el: ParentNode): { left: number, top: number, right: number, bottom: number } | null {
+            var box: { left: number, top: number, right: number, bottom: number } | null = null;
+            var bs = el.querySelectorAll('.lm-b');
+            for (var i = 0; i < bs.length; i++) {
+                var q = (bs[i] as HTMLElement).getBoundingClientRect();
+                if (q.width < 1 || q.height < 1) continue;
+                if (!box) box = { left: q.left, top: q.top, right: q.right, bottom: q.bottom };
+                else { box.left = Math.min(box.left, q.left); box.top = Math.min(box.top, q.top); box.right = Math.max(box.right, q.right); box.bottom = Math.max(box.bottom, q.bottom); }
+            }
+            return box;
+        }
         function repositionButtons() {
             uiScaleSync();
             tabletAware();
@@ -3772,6 +3784,13 @@
                 smallR.style.right = Math.max(4, vw - r.right) + 'px';
                 smallR.style.left = 'auto';
                 smallR.style.bottom = smBottom + 'px';
+                /* #219: a minimap made smaller with the interface scale is narrower than the 4x / 16x row,
+                 * which then reached left over the Split / Feed column (4x drawn over Split, a tap on one
+                 * could hit the other): then the row goes above that column, as without a minimap */
+                var rq0 = drawnBox(rootR), sq0 = drawnBox(smallR);
+                if (rq0 && sq0 && sq0.left < rq0.right && sq0.right > rq0.left && sq0.bottom > rq0.top) {
+                    smallR.style.bottom = Math.max(smBottom, Math.round(smBottom + sq0.bottom - rq0.top + 6)) + 'px';
+                }
             } else {
                 // Fallback: no minimap, or a hidden one
                 rootR.style.right = '14px';
