@@ -6035,6 +6035,9 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         const resetRight = Number((/\.lm-input-reset\{position:absolute;right:(\d+)px/.exec(rd('LMexpress/engine/core/app/app-menu-controls.ts')) || ['', '0'])[1]);
         check('#217 the input reset button is clear of the scroll rail (right >= 16 px)', resetRight >= 16, resetRight);
     }
+    /* #218 browser check 4: the menu's Mod Info control is reached with Tab and opened with Enter (an <a> with no href
+     * is not focusable: the keyboard could not open Mod Info from the menu) */
+    check('#218 the Mod Info menu control is keyboard focusable (href and role button)', /<a id="ModInfoQuick" href="#" role="button"[^>]*onclick="openhelper\(\);return false;"/.test(mb), '');
     check('#217 a language change during a query refilters the Settings search (LMi18n.onChange re-runs the filter while a query is typed)',
         /LMi18n\.onChange\(function \(\) \{\s*if \(!norm\(inp\.val\(\)\)\.trim\(\)\) return;\s*clearTimeout\(timer\); timer = setTimeout\(apply, 120\);/.test(mb), '');
     /* review 7644314661 MOD-R01: the presets' setter (setOpt, the one the presets and Undo use) skipped the setter
