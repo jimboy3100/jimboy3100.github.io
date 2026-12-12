@@ -906,6 +906,8 @@ interface LmApplication {
     /* failed URLs whose last failure was CORS only (an official custom skin served without
      * Access-Control-Allow-Origin): a DOM <img> (the teamboard) still shows them */
     _failedSkinCors?: Record<string, number>;
+    /* failed URLs whose last request found only blank pictures (#214 MS-R04): blank on the next request too, dropped for good */
+    _failedSkinBlank?: Record<string, number>;
     /* URLs being downloaded or waiting for their canvases */
     _pendingSkinLoads?: Set<string>;
     /* the open network request of each URL (loadSkin) */

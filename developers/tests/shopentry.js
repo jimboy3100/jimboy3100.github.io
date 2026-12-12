@@ -2681,8 +2681,10 @@ async function runRest() {
          * path published the picture) keeps no retry count without its failure entry; (4) core.registerSkin loads
          * with its animated flag (cacheCustomSkin loaded first without one and the flag was dropped as pending) */
         {
-            let at = 2000000, blank = false, created = 0;
+            let at = 2000000, blank = false, blobBlank = false, created = 0;
             const revoked = [], revokedAtCheck = [], fetched = [], jobs = [];
+            /* #214 MS-R04: URLs answered 404 (fetch and the direct Image) */
+            const notFound = new Set();
             class BlobImage {
                 constructor() {
                     this.onload = null;
@@ -2697,8 +2699,18 @@ async function runRest() {
                     this._src = '';
                 }
                 removeAttribute() { }
-                set src(v) { this._src = v; this.complete = true; this.naturalWidth = this.naturalHeight = this.width = this.height = 64; if (this.onload)
-                    this.onload(); }
+                set src(v) {
+                    this._src = v;
+                    if (notFound.has(v)) {
+                        if (this.onerror)
+                            this.onerror();
+                        return;
+                    }
+                    this.complete = true;
+                    this.naturalWidth = this.naturalHeight = this.width = this.height = 64;
+                    if (this.onload)
+                        this.onload();
+                }
             }
             const fails = {}, retries = {};
             const bCtx = {
@@ -2706,8 +2718,8 @@ async function runRest() {
                 setTimeout: () => 1, clearTimeout() { }, Image: BlobImage, Blob: class {
                 },
                 URL: { createObjectURL: () => 'blob:skin' + (++created), revokeObjectURL: (u) => { revoked.push(u); } },
-                fetch: (u) => { fetched.push(u); return Promise.resolve({ ok: true, status: 200, blob: () => Promise.resolve({ size: 500 }) }); },
-                _lmSkinLooksEmpty: (o) => { revokedAtCheck.push(revoked.indexOf(o._src) >= 0); return blank; },
+                fetch: (u) => { fetched.push(u); return Promise.resolve(notFound.has(u) ? { ok: false, status: 404 } : { ok: true, status: 200, blob: () => Promise.resolve({ size: 500 }) }); },
+                _lmSkinLooksEmpty: (o) => { revokedAtCheck.push(revoked.indexOf(o._src) >= 0); return blank || (blobBlank && o._src.indexOf('blob:') === 0); },
                 _lmBlankSkins: {},
                 _lmSkinRes: () => ({ resolve: (u) => ({ key: u, cands: [u] }) }),
                 _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
@@ -2757,6 +2769,41 @@ async function runRest() {
             await settle();
             const supAfter = { taken, fail: fails[sup], retries: retries[sup], pending: ba._pendingSkinLoads.has(sup) };
             check('skin2: a skin retry that ends superseded (another path published its picture) keeps no retry count without its failure entry', supAfter.taken && supAfter.fail === undefined && supAfter.retries === undefined && !supAfter.pending, supAfter);
+            /* (5) #214 MS-R04: an ordinary failure (HTTP 404) is no blank. 404, then past the cooldown a Blob picture drawn
+             * blank once (a decode artefact) while the direct Image is valid: the same request takes the direct Image, nothing
+             * is dropped for good. Then blank, 404, blank: the 404 between them ends the blank run, so still not for good */
+            const nf = 'https://skins.example/b214nf.png';
+            notFound.add(nf);
+            ba.loadSkin(ba.customSkinsCache, nf, undefined, true);
+            await settle();
+            const nf1 = { fail: fails[nf], blank: blanks[nf], pending: ba._pendingSkinLoads.has(nf) };
+            notFound.delete(nf);
+            blobBlank = true;
+            at += 31000;
+            const nfJobs = jobs.length;
+            ba.loadSkin(ba.customSkinsCache, nf, undefined, true);
+            await settle();
+            const nf2 = { blank: blanks[nf], fail: fails[nf], jobs: jobs.length - nfJobs, published: !!ba.customSkinsCache[nf] };
+            const run = 'https://skins.example/b214run.png';
+            blank = true;
+            ba.loadSkin(ba.customSkinsCache, run, undefined, true);
+            await settle();
+            blank = false;
+            notFound.add(run);
+            at += 31000;
+            ba.loadSkin(ba.customSkinsCache, run, undefined, true);
+            await settle();
+            blank = true;
+            notFound.delete(run);
+            at += 61000;
+            ba.loadSkin(ba.customSkinsCache, run, undefined, true);
+            await settle();
+            const runAfter = { blank: blanks[run], fail: fails[run] !== undefined };
+            blank = false;
+            blobBlank = false;
+            check('#214 MS-R04: a 404 then a Blob picture drawn blank once takes the direct Image (not dropped for good); blank, 404, blank is not two blanks in a row', nf1.fail !== undefined && nf1.blank === undefined && !nf1.pending &&
+                nf2.blank === undefined && nf2.fail === undefined && nf2.jobs === 1 &&
+                runAfter.blank === undefined && runAfter.fail, { nf1, nf2, runAfter });
             /* (4) core.registerSkin (core-init.js) with an animated flag; cacheCustomSkin loads the URL without one */
             ba.cacheCustomSkin = function (_nick, _color, u) { if (!Object.prototype.hasOwnProperty.call(ba.customSkinsCache, u))
                 ba.loadSkin(ba.customSkinsCache, u); };

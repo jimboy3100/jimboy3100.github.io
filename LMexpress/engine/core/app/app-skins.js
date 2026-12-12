@@ -85,6 +85,8 @@
             var failRetries = app._failedSkinRetries[url] || 0;
             /* a failure before a wall clock set back (a negative time since it) is past its cooldown: it lasted the whole jump */
             var failAge = Date.now() - (failTime || 0);
+            /* this request found a blank candidate (#214 MS-R04: a first blank rejects only that candidate) */
+            var blankSeen = false;
             if (failTime && failAge >= 0 &&
                 failAge < Math.min(30000 * Math.pow(2, failRetries), 600000)) {
                 return;
@@ -200,26 +202,18 @@
                 }
                 /* a fully transparent or solid black picture is no skin (official player drawings may
                  * legitimately be dark/sparse, so they only fail if completely transparent). One check may
-                 * be a decode artefact (#214: mobile WebKit drew valid pictures empty), so a first blank
-                 * rejects this candidate only (the request then fails with the usual cooldown); blank again
-                 * on the retry after that cooldown (failTime), the URL is dropped for good (_lmBlankSkins) */
+                 * be a decode artefact (#214: mobile WebKit drew valid pictures empty), so a blank rejects
+                 * this candidate only: the request goes on to its other places. Only a request whose places
+                 * all failed after a blank, following a request that also ended that way, drops the URL for
+                 * good (terminalFail, _failedSkinBlank). An ordinary failure (HTTP, network, CORS) is not
+                 * a blank (#214 MS-R04) */
                 var _srEmp = _lmSkinRes();
                 var isOffCustomEmp = typeof _srEmp.isOfficialCustomUrl === 'function' && (_srEmp.isOfficialCustomUrl(url) || _srEmp.isOfficialCustomUrl(origUrl));
                 if (_lmSkinLooksEmpty(imageObj, isOffCustomEmp)) {
                     imageObj._failed = true;
                     if (img && img[url] === imageObj)
                         delete img[url];
-                    if (failTime) {
-                        window._lmBlankSkins[url] = 1;
-                        if (origUrl && origUrl !== url)
-                            window._lmBlankSkins[origUrl] = 1;
-                        /* never loaded again: its retry history has no failure entry left to bound it */
-                        if (app._failedSkinRetries)
-                            delete app._failedSkinRetries[url];
-                        if (app._failedSkinCors)
-                            delete app._failedSkinCors[url];
-                        console.warn('[LM] Blank skin ignored (transparent or black): ' + url);
-                    }
+                    blankSeen = true;
                     return false;
                 }
                 /*
@@ -238,6 +232,8 @@
                 if (app._failedSkinCors) {
                     delete app._failedSkinCors[url];
                 }
+                if (app._failedSkinBlank)
+                    delete app._failedSkinBlank[url];
                 var memNow = window._skinMemoryCache || memCache; /* made or kept above; nothing removes it */
                 if (memNow.has(url)) {
                     memNow.delete(url);
@@ -406,8 +402,34 @@
             };
             /* every permitted source failed: the negative cache (growing cooldown), written once */
             var terminalFail = function () {
+                if (!owns())
+                    return;
+                var blankFails = app._failedSkinBlank || (app._failedSkinBlank = {});
+                /* a blank on this request and on the one before it (each after all its places were tried):
+                 * dropped for good, with no negative cache (#214 MS-R04) */
+                if (blankSeen && blankFails[url]) {
+                    delete blankFails[url];
+                    window._lmBlankSkins[url] = 1;
+                    if (origUrl && origUrl !== url)
+                        window._lmBlankSkins[origUrl] = 1;
+                    /* never loaded again: its retry history has no failure entry left to bound it */
+                    if (app._failedSkinURLs)
+                        delete app._failedSkinURLs[url];
+                    if (app._failedSkinRetries)
+                        delete app._failedSkinRetries[url];
+                    if (app._failedSkinCors)
+                        delete app._failedSkinCors[url];
+                    console.warn('[LM] Blank skin ignored (transparent or black): ' + url);
+                    terminalBlank();
+                    return;
+                }
                 if (!invalidate('failed', true))
                     return;
+                /* the mark lives with the failure entry (trimFailedSkinURLs forgets both) */
+                if (blankSeen)
+                    blankFails[url] = 1;
+                else
+                    delete blankFails[url];
                 if (app._failedSkinURLs) {
                     var _lmFailNow = Date.now(), _lmFails = app._failedSkinURLs;
                     var _lmCorsFails = app._failedSkinCors || (app._failedSkinCors = {});
@@ -1181,6 +1203,8 @@
                 delete app._failedSkinRetries[key];
             if (app._failedSkinCors)
                 delete app._failedSkinCors[key];
+            if (app._failedSkinBlank)
+                delete app._failedSkinBlank[key];
         }
         for (var key in fails) {
             if (!(now - fails[key] >= 0 && now - fails[key] < 600000))
