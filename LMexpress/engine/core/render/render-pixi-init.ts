@@ -564,6 +564,9 @@
             if (P.lm3d) {
                 add(shaders, P.lm3d.cell); add(shaders, P.lm3d.jelly); add(shaders, P.lm3d.cell0); add(shaders, P.lm3d.jelly0); add(shaders, P.lm3d.text);
                 run(P.lm3d.textRun);
+                /* (the nick's uniform group: PixiJS has no destroy for it; a buffer made for it goes, L3D-R06) */
+                var tub = P.lm3d.textU ? P.lm3d.textU.buffer : null;
+                if (tub) add(bufs, tub);
                 if (P.lm3d.links && P.gl) this._lmVariantUnlink(P.lm3d as LmPixiSphere, P.gl);
             }
             /* (the food meshes' shaders of both programs, the runs' pairs) */

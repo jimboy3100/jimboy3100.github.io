@@ -352,19 +352,30 @@
          * printed on its cell's ball (drawPixiCellText, in a frame the 3D bodies draw: _lm3dText). Its
          * atlas slot and texels as the flat label, its size fitted onto the front of the ball (at
          * most 86% of the radius each side, its height 60%); a nick that would print under half its
-         * size (a long name on a small ball) and one not in the atlas stay upright as before (false).
-         * 15 floats: the flat label's 11 and the ball's orientation and radius (a_orient). */
+         * size (a long name on a small ball) and one not in the atlas stay upright as before (false;
+         * L3D-R07: one printed last time goes upright under 0.5, an upright one is printed again from
+         * 0.56, so a wobbling membrane does not flip it every frame).
+         * L3D-R07: the ball is the drawn body: a jelly body's the disc inside this frame's outline
+         * (_lm3dJellyPut: st.jr, a dent or squeeze makes it smaller, so the print never leaves the
+         * membrane), a classic body's the cell's radius times its eat pulse (_lmEatPulseK, as the body
+         * mesh draws it). 15 floats: the flat label's 11 and the ball's orientation and radius (a_orient). */
         _lm3dNick(e, cell, offY, worldH, z) {
             var st = cell._lm3d, r = cell.size;
             if (!st || st.f !== (this._jellyFrameId || 0) || !(e.w > 0 && e.h > 0) || !(worldH > 0) || !(r > 0))
+                return false;
+            r = st.jf === st.f ? st.jr : cell._eatPulseTime ? r * this._lmEatPulseK(cell, Date.now()) : r;
+            if (!(r > 0))
                 return false;
             var sl = e.slot, a = sl ? e.atlas : null;
             var code = sl && a && a === this._lmTextAtlas && !sl.freed ? a.code[sl.page] : undefined;
             if (!sl || typeof code !== 'number')
                 return false;
             var hh = worldH * 0.5, hw = hh * e.w / e.h, k = Math.min(1, 0.86 * r / hw, 0.6 * r / hh);
-            if (!(k >= 0.5))
+            if (!(k >= (st.np ? 0.5 : 0.56))) {
+                st.np = false;
                 return false;
+            }
+            st.np = true;
             var pt = this.getLegendWorldAttachedRenderPoint(cell.x, cell.y, this._elMapPointA);
             var n = this._lm3dNickN || 0, d = this._lm3dNickData;
             if (!d || (n + 1) * 15 > d.length) {

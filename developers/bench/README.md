@@ -86,6 +86,16 @@ shared machine, see the B6a measurement below), so alternate which side runs fir
 WebGL2 (`pixi`) and the PixiJS canvas backend (`pixi-canvas`, `?renderer=canvas`) are separate runs and
 never compared with each other.
 
+A/B of two settings in one checkout (#225 3G): `--ab '{"cellPhysicsMode":"classic"}|{"cellPhysicsMode":"jelly"}'
+--rounds 3` runs the scenes as separate runs in the order A B, B A, A B (each a new Chrome with the same
+options) and writes `bench-<label>-ab.json` / `.md`: per scene and variant the median and spread (min..max)
+of FPS, frame p50 / p95 / p99 and render p50 of the valid runs, and the median delta B - A. Runs whose
+backend, GPU, canvas, DPR, vsync, Chrome or PixiJS renderer differ are INCOMPARABLE (no verdict, exit 4); a
+backend asked for and not drawn here (no WebGPU adapter, no WebGL) is NOT RUN (nothing compared). The
+optional graphics (Jelly / Liquid: `cellPhysicsMode`, accessories: `accessoryPhysics`, Legend 3D:
+`graphics3d`, Dying Light: `dyingLight`) are measured this way on the same scenes. A scene whose `--eval`
+returns an lm-profile capture (`clientProfiler.capture.snapshot()`) with `comparable: false` is not valid.
+
 The `protocol` preset (`lib/bench-scene.js` `matrix('protocol')`): one, two and three connections
 (`b100-f2000-s1`, `b1000-f10000-s1`, `b1000-f10000-s2`, `b1000-f10000-s3`), the crowd, Full Map with 16
 tiles and alone (`b400-f10000-s16-fullmap-ids`, `b400-f10000-s1-fullmap-ids`), a 6-unit multibox

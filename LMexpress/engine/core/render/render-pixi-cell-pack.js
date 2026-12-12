@@ -1532,7 +1532,7 @@ ${add(`                    if (lm3dOn) rgb = lm3dShade(rgb, lm3dN);
                 var packedSkinAlpha = nativeVideo ? -2 : Math.max(0, Math.min(1, fillAlpha));
                 var fillStart = this._lmJellyWriteFill(cell, points, textureRadius, bodyRGB, jellyRing ? 0 : bodyAlpha, dlVirusLayer >= 0 ? dlVirusLayer : skinRes.layer, packedSkinAlpha, z);
                 if (_l3o)
-                    this._lm3dJellyPut(_l3o, _l3v0, fillStart, this._glJellyVertexCount, cell, !cell.isVirus, nativeVideo || skinRes.anim === true, this.glJellyVertexData, this.glJellyStride);
+                    this._lm3dJellyPut(_l3o, _l3v0, fillStart, this._glJellyVertexCount, cell, !cell.isVirus, nativeVideo || skinRes.anim === true, this.glJellyVertexData, this.glJellyStride, textureRadius);
                 var strokeStart = this
                     ._glJellyStrokeVertexCount;
                 var jellyBands = 0;

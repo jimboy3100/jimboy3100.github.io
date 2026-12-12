@@ -420,6 +420,18 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   the freeze summary at its stop, ends with a direct `net.stop()`, restarts its GPU capture on a reset and
   stops it when the next capture has no GPU. Voice deltas start again on a new capture or counters that went
   back (a replaced stream).
+- Developer HUD rows and export (#225 3G). The existing developer HUD (`client-profiler-hud`, its Themes >
+  HUD colours) adds six rows from the role timing, read by its existing 4 Hz update through `net.hud()` (no
+  report built): FPS (the foreground submission intervals' mean), their P99, the main connection's verified
+  round trip (p50), input to send (p50), foreground stalls over 100 ms per minute and the accepted-world age
+  (p95) of the slot in control; `-` until a sample (never 0). The detailed report stays `printReport()` /
+  `capture.snapshot()`. `capture.export()`, only when called (nothing sent or stored): `{ schema:
+  'lm-profile-export', version: 1, report }`, the snapshot through a bounded copy (depth 10, 256 entries per
+  array or object with the rest counted in `_cut`, strings of 200 characters; keys that may name a person or a
+  place such as nick, url, ws, server, address, token, room, chat, skin, peer, sdp, candidate dropped; a
+  string holding a URL, an address or an @ replaced), at most 512 KiB (the histogram tables go first). The
+  bench side (comparable runs, interleaved A/B with median and spread, NOT RUN) is `bench-client.js --ab`
+  ([developers/bench/README.md](../../../../developers/bench/README.md)).
 
 ## Verification
 

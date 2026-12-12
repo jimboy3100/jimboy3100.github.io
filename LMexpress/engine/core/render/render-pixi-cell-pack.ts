@@ -1846,7 +1846,7 @@ ${add(`                    if (lm3dOn) rgb = lm3dShade(rgb, lm3dN);
                             packedSkinAlpha,
                             z
                         );
-                    if (_l3o) this._lm3dJellyPut(_l3o, _l3v0, fillStart, this._glJellyVertexCount, cell, !cell.isVirus, nativeVideo || skinRes.anim === true, this.glJellyVertexData, this.glJellyStride);
+                    if (_l3o) this._lm3dJellyPut(_l3o, _l3v0, fillStart, this._glJellyVertexCount, cell, !cell.isVirus, nativeVideo || skinRes.anim === true, this.glJellyVertexData, this.glJellyStride, textureRadius);
                     var strokeStart =
                         this
                             ._glJellyStrokeVertexCount;

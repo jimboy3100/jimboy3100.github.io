@@ -3752,13 +3752,18 @@
                 N.made++;
                 try {
                     var X = window.PIXI as LmPixiApi, c0 = P.cells.shader, r0 = c0.resources, C = this._lmGlslCell(true);
-                    var cell = new X.Shader({ glProgram: new X.GlProgram({ vertex: C.vs, fragment: C.fs, name: 'lm-cell-3d' }),
+                    /* (L3D-R06: each allocation is owned by made before the next step that can throw) */
+                    var cg = new X.GlProgram({ vertex: C.vs, fragment: C.fs, name: 'lm-cell-3d' });
+                    made.push(cg);
+                    var cell = new X.Shader({ glProgram: cg,
                         resources: { lmCell: P.cellU, lmPass: r0['lmPass'], u_skinArray: r0['u_skinArray'], u_skinArray2: r0['u_skinArray2'] } });
                     made.push(cell);
                     var j0 = P.jelly && P.jellyFill ? P.jellyFill.mesh.shader : null, jelly = null;
                     if (j0) {
                         var J = this._lmGlslJelly(true);
-                        jelly = new X.Shader({ glProgram: new X.GlProgram({ vertex: J.fillVs, fragment: J.fillFs, name: 'lm-jelly-3d' }),
+                        var jg = new X.GlProgram({ vertex: J.fillVs, fragment: J.fillFs, name: 'lm-jelly-3d' });
+                        made.push(jg);
+                        jelly = new X.Shader({ glProgram: jg,
                             resources: { lmJelly: P.jellyU, u_skinArray: j0.resources['u_skinArray'], u_skinArray2: j0.resources['u_skinArray2'] } });
                         made.push(jelly);
                     }
@@ -3779,9 +3784,12 @@
                             u_atlasInv: { value: new Float32Array(2), type: 'vec2<f32>' },
                             u_alpha: { value: 1, type: 'f32' }
                         });
+                        made.push(tu);
                         var tr: Record<string, LmPixiSource | LmPixiWorldUniformGroup<LmPixiTextUniforms>> = { lmText: tu };
                         for (var b = 0; b < banks; b++) tr['u_atlas' + b] = P.textNone;
-                        text = new X.Shader({ glProgram: new X.GlProgram({ vertex: T.vs, fragment: T.fs, name: 'lm-text-3d' }), resources: tr });
+                        var tg = new X.GlProgram({ vertex: T.vs, fragment: T.fs, name: 'lm-text-3d' });
+                        made.push(tg);
+                        text = new X.Shader({ glProgram: tg, resources: tr });
                         made.push(text);
                     }
                 } catch (e) {
@@ -3817,14 +3825,24 @@
             var C = P as unknown as LmPixiCellState, S = C.lm3d, gen = this._lmGlGen || 0;
             return S && S.food && !S.links && !S.fail && S.gen === gen && C.lm3dBad !== gen && !C.lost ? S.food : null;
         },
-        /* shaders made for a variant that is given up, each destroyed once with its program */
+        /* what was made for a variant that is given up (its shaders, programs and the nick's uniform
+         * group), each destroyed once: a shader without its program (destroy(false)), then its program;
+         * a uniform group (PixiJS has no destroy for it) lets its buffer go if one was made. The
+         * classic shaders, the shared uniform groups and the skin and atlas sources are not in the
+         * list and are left alone */
         _lm3dFree(list: (LmPixiDestroyable | null | undefined)[]): void {
+            var done: LmPixiDestroyable[] = [];
+            var kill = function (d: LmPixiDestroyable | null | undefined): void {
+                if (!d || done.indexOf(d) >= 0) return;
+                done.push(d);
+                try { if (!d.destroyed && typeof d.destroy === 'function') d.destroy(false); } catch (e) { }
+            };
             for (var i = 0; i < list.length; i++) {
-                var o = list[i] as (LmPixiDestroyable & { glProgram?: LmPixiDestroyable }) | null | undefined;
+                var o = list[i] as (LmPixiDestroyable & { glProgram?: LmPixiDestroyable; buffer?: LmPixiDestroyable }) | null | undefined;
                 if (!o) continue;
-                var gp = o.glProgram;
-                try { if (!o.destroyed && typeof o.destroy === 'function') o.destroy(false); } catch (e) { }
-                try { if (gp && !gp.destroyed && typeof gp.destroy === 'function') gp.destroy(); } catch (e) { }
+                kill(o);
+                kill(o.glProgram);
+                if (typeof o.destroy !== 'function') kill(o.buffer);
             }
         },
         /* the classic shaders back on the meshes and on the ordered runs (every cell scene starts with them) */
@@ -3931,7 +3949,7 @@
          * parent is guessed. State: one object per cell object, made at its first 3D frame. */
         _lm3dRoll(cell: LmCell): LmRoll3d {
             var st = cell._lm3d, f = this._jellyFrameId || 0, LM = window.legendmod;
-            if (!st) st = cell._lm3d = { id: -1, f: -1, b: 0, t: 0, x: 0, y: 0, r: 0, rev: 0, vnr: 0, ep: 0, qx: 0, qy: 0, qz: 0, qw: 1, s: false };
+            if (!st) st = cell._lm3d = { id: -1, f: -1, b: 0, t: 0, x: 0, y: 0, r: 0, rev: 0, vnr: 0, ep: 0, qx: 0, qy: 0, qz: 0, qw: 1, s: false, jr: 0, jf: -1, np: false };
             /* the coordinate system the place is in: a Rotate Map flip (_lmCoordRev, the map's vnr) or
              * a Replay Studio start, seek or stop (_lmReplayEpoch) moves every cell without a move */
             var rev = LM ? (LM._lmCoordRev || 0) | 0 : 0, vnr = LM && Number.isFinite(LM.vnr) ? LM.vnr | 0 : 0, ep = window._lmReplayEpoch || 0;
@@ -3982,7 +4000,7 @@
             if (!ps || ps.id !== parent.id || ps.f < f - 2) return;
             var st = piece._lm3d;
             if (st && st.id === piece.id && f - st.b > 2) return;
-            if (!st) st = piece._lm3d = { id: -1, f: -1, b: 0, t: 0, x: 0, y: 0, r: 0, rev: 0, vnr: 0, ep: 0, qx: 0, qy: 0, qz: 0, qw: 1, s: false };
+            if (!st) st = piece._lm3d = { id: -1, f: -1, b: 0, t: 0, x: 0, y: 0, r: 0, rev: 0, vnr: 0, ep: 0, qx: 0, qy: 0, qz: 0, qw: 1, s: false, jr: 0, jf: -1, np: false };
             if (st.id !== piece.id) { st.id = piece.id; st.f = -1; st.b = f; }
             st.qx = ps.qx; st.qy = ps.qy; st.qz = ps.qz; st.qw = ps.qw;
         },
@@ -4020,21 +4038,39 @@
          * 1 + 1 / s, s the vertex's distance from the centre in skin radii (its uv in the fill's vertex
          * data d, stride floats each, at 2 and 3; at least 0.05): the fill program divides by s, so
          * the outline is the ball's rim wherever the membrane bulges or dents and the light and
-         * the print follow it; the centre takes the outline's mean 1 / s */
-        _lm3dJellyPut(o: Float32Array, v0: number, fill: number, v1: number, cell: LmCell, lit: boolean, still: boolean, d: Float32Array, stride: number): void {
+         * the print follow it; the centre takes the outline's mean 1 / s. L3D-R07: a lit body keeps the
+         * radius of the largest disc about its centre inside this frame's outline (the nearest outline
+         * edge, in world units: tr is the skin radius; st.jr, frame st.jf), the ball its nick is
+         * printed on (_lm3dNick), so the rolled nick stays inside a dented or squeezed membrane */
+        _lm3dJellyPut(o: Float32Array, v0: number, fill: number, v1: number, cell: LmCell, lit: boolean, still: boolean, d: Float32Array, stride: number, tr: number): void {
             var v, k;
             for (v = v0; v < fill; v++) o[v * 4] = o[v * 4 + 1] = o[v * 4 + 2] = o[v * 4 + 3] = 0;
             if (v1 <= fill) return;
             this._lm3dPut4(o, fill * 4, cell, lit, still);
             var qx = o[fill * 4]!, qy = o[fill * 4 + 1]!, qz = o[fill * 4 + 2]!, sum = 0;
+            /* (the outline's points in skin radii from the centre; the edge from the last to the first closes it) */
+            var lk = (v1 - 1) * stride, lx = 2 * (d[lk + 2]! - 0.5), ly = 2 * (d[lk + 3]! - 0.5), m2 = Infinity;
             for (v = fill + 1; v < v1; v++) {
                 k = v * stride;
                 var u = d[k + 2]! - 0.5, w = d[k + 3]! - 0.5, s = 2 * Math.sqrt(u * u + w * w), inv = 1 / (s > 0.05 ? s : 0.05);
                 sum += inv;
+                /* (the centre's squared distance from the edge lx,ly .. ax,ay) */
+                var ax = 2 * u, ay = 2 * w, ex = ax - lx, ey = ay - ly, ee = ex * ex + ey * ey;
+                var t = ee > 0 ? -(lx * ex + ly * ey) / ee : 0;
+                if (t < 0) t = 0; else if (t > 1) t = 1;
+                var nx = lx + t * ex, ny = ly + t * ey, n2 = nx * nx + ny * ny;
+                if (n2 < m2) m2 = n2;
+                lx = ax; ly = ay;
                 k = v * 4;
                 o[k] = qx; o[k + 1] = qy; o[k + 2] = qz; o[k + 3] = 1 + inv;
             }
             o[fill * 4 + 3] = 1 + (v1 > fill + 1 ? sum / (v1 - fill - 1) : 1);
+            var st = lit ? cell._lm3d : null;
+            if (st) {
+                var jr = Math.sqrt(m2) * tr;
+                st.jr = v1 > fill + 2 && jr > 0 && Number.isFinite(jr) ? jr : 0;
+                st.jf = st.f;
+            }
         },
         _lmPixiVirusGlowShift(out: number[] | Float32Array, px: number): void {
             var ms = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null;

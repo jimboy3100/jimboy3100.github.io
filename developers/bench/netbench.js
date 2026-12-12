@@ -2466,6 +2466,102 @@ function profiler225Failures(root) {
         want('the capture snapshot carries the comparison once snapshots were taken, null after a reset', !!withR && withR['schema'] === 'lm-resources' && noR === null && R.list().length === 0, [!!withR, noR]);
         return true;
     });
+    /* #225 3G: the developer HUD's compact rows (net.hud(): null without a sample, never 0; the same HUD box with its theme
+     * colours), capture.export() (bounded, versioned, sanitized, on request only), no timer or listener left after repeated
+     * capture / freeze / resource cycles, and bench-client's comparability (an incomparable lm-profile capture makes the run
+     * not valid; --ab's order, median and spread, refused metas, NOT RUN for a backend not drawn) */
+    check('3G compact HUD rows, sanitized bounded export, no timers or listeners after cycles, bench-client A/B comparability', (want) => {
+        const E = profEnv(root);
+        if (!E)
+            return false;
+        const { CP, clock, W } = E, C = CP['capture'];
+        const N = CP.net;
+        if (!C || !C.export || !N.hud)
+            return false;
+        /* timers and listeners: made and cleared */
+        const live = new Set();
+        let nid = 1, listeners = 0;
+        Object.assign(W, {
+            setInterval: () => { live.add(nid); return nid++; }, clearInterval: (id) => { live.delete(id); },
+            setTimeout: () => { live.add(nid); return nid++; }, clearTimeout: (id) => { live.delete(id); },
+            addEventListener: () => { listeners++; }
+        });
+        const dr = { _lmPixi: { lost: false }, _lmPixiBackendOf: () => 'webgl', canvasWidth: 800, canvasHeight: 600, _lmGlGen: 1 };
+        Object.assign(W, { drawRender: dr, devicePixelRatio: 1, OgVer: 3.6, spects: [] });
+        Object.assign(W['legendmod'], { nick: 'SECRETNICK', ws: 'wss://secret.example:443', _connectSeq: 3 });
+        const h0 = N.hud();
+        want('hud with no sample: every row null (not 0)', h0['fps'] === null && h0['p99Interval'] === null && h0['rtt'] === null && h0['inputToSend'] === null && h0['stallsPerMinute'] === null && h0['worldAge'] === null, h0);
+        C.start();
+        let ts = 5000;
+        for (let k = 0; k < 120; k++) {
+            ts += k === 30 || k === 60 ? 150 : 1000 / 60;
+            clock.t = ts;
+            const t0 = N.rafIn(ts, 0);
+            N.rafSubmit(ts, clock.t);
+            clock.t += 1;
+            N.rafOut(t0, false);
+        }
+        const h1 = N.hud();
+        want('hud after 2 s of frames with two 150 ms stalls: FPS about 53, p99 interval over 100 ms, stalls per minute > 0', typeof h1['fps'] === 'number' && h1['fps'] > 45 && h1['fps'] < 62 &&
+            h1['p99Interval'] >= 100 && h1['stallsPerMinute'] > 0, h1);
+        const el = { innerHTML: '' };
+        CP.hudEl = el;
+        CP._updateHUD();
+        const html = el.innerHTML;
+        want('the same HUD box gets the six rows (translated keys, theme colour for the divider)', ['game2.profFps', 'game2.profP99', 'game2.profRtt', 'game2.profI2s', 'game2.profStalls', 'game2.profAge'].every((k) => html.indexOf(k) >= 0) &&
+            /var\(--lm-hud-mc/.test(html), html.slice(-400));
+        CP.hudEl = null;
+        C.stop();
+        /* export: a context string with an address and an injected nick key are removed */
+        W['legendmod']['_connectSeq'] = 3;
+        const ex = C.export(), parsed = JSON.parse(ex);
+        want('export: schema lm-profile-export v1, the report inside, at most 512 KiB, no nick, address or token', parsed['schema'] === 'lm-profile-export' && parsed['version'] === 1 &&
+            !!parsed['report'] && ex.length <= 524288 && !/SECRETNICK|secret\.example|wss:/.test(ex), [parsed['schema'], ex.length]);
+        /* repeated cycles leave nothing running */
+        const R = CP['resources'];
+        const Z = CP['freeze'];
+        for (let k = 0; k < 5; k++) {
+            C.start({ ms: 1000, gpu: true });
+            Z.start();
+            R.snapshot('c' + k);
+            clock.t += 500;
+            Z.stop();
+            C.stop();
+            C.reset();
+            CP.net.start();
+            CP.net.stop();
+            CP.net.reset();
+        }
+        CP.gpu.reset();
+        Z.reset();
+        R.reset();
+        want('after 5 capture / GPU / freeze / resource cycles: no timer or interval left (the loop probe stopped as often as started), no listener added', live.size === 0 && listeners === 0 && !CP.netOn && E.probes.length === E.cleared, [live.size, listeners, E.probes.length, E.cleared]);
+        /* bench-client (no Chrome: its pure functions) */
+        const bcFile = path.join(root, 'developers', 'tests', 'lib', 'bench-client.js');
+        const BC = require(bcFile);
+        if (typeof BC['abSummary'] !== 'function') {
+            want('bench-client.js has the A/B functions', false);
+            return true;
+        }
+        const pi = BC['profileIncomparable'], rv = BC['repeatValid'];
+        const row = (name, p50, extra) => Object.assign({ name, fps: 1000 / p50, frameMs: { p50, p95: p50 * 1.5, p99: p50 * 2 }, renderMs: { p50: p50 / 2, p95: p50 }, backend: 'pixi-webgl', profiler: { hud: false, net: false } }, extra || {});
+        const bad = row('s', 10, { incomparable: pi({ schema: 'lm-profile', comparable: false, incomparable: ['width'] }) });
+        want('an lm-profile capture with comparable false: its keys, the run not valid; a comparable one or another value: null', JSON.stringify(pi({ schema: 'lm-profile', comparable: false, incomparable: ['width'] })) === '["width"]' &&
+            pi({ schema: 'lm-profile', comparable: true }) === null && pi({ x: 1 }) === null && !rv(bad, [bad]) && rv(row('s', 10), [row('s', 10)]));
+        const ord = BC['abOrder'](3).join('');
+        const sum = BC['abSummary']([
+            { variant: 'A', results: [row('s', 10)] }, { variant: 'B', results: [row('s', 12)] }, { variant: 'B', results: [row('s', 13)] }, { variant: 'A', results: [row('s', 11)] },
+            { variant: 'A', results: [row('s', 30)] }, { variant: 'B', results: [bad] }
+        ]);
+        const sA = sum['s']['A']['frameP50'], sB = sum['s']['B']['frameP50'];
+        want('--ab: order A B B A A B; median and spread per variant of the valid runs (the incomparable one left out), delta B - A', ord === 'ABBAAB' && sA['median'] === 11 && sA['min'] === 10 && sA['max'] === 30 && sA['spread'] === 20 && sB['median'] === 12.5 && sB['n'] === 2 &&
+            sum['s']['delta']['frameP50'] === 1.5 && sum['s']['invalid'] === 1, [ord, sA, sB, sum['s']['delta']]);
+        const inc = BC['abIncomparable'], nr = BC['abNotRun'];
+        const m0 = { backend: 'pixi-webgl', gpu: 'G', canvas: '1600x900', dpr: 1, vsync: false, browser: '1', pixi: { renderer: 'webgl' } };
+        want('metas: the same are comparable; another GPU or PixiJS renderer is refused; WebGPU requested and WebGL drawn is NOT RUN, the default PixiJS run on WebGL runs', inc([m0, { ...m0 }]).length === 0 && inc([m0, { ...m0, gpu: 'H' }]).join() === 'gpu' && inc([m0, { ...m0, pixi: { renderer: 'webgpu' } }]).join() === 'pixiRenderer' &&
+            !!nr('pixi-webgpu', 'pixi-webgl') && nr('pixi', 'pixi-webgl') === null && !!nr('pixi-canvas', 'canvas2d'));
+        return true;
+    });
     check('capture contract: bounded, frozen, versioned, context and comparability, GPU mode, privacy', (want) => {
         const E = profEnv(root);
         if (!E)

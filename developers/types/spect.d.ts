@@ -281,6 +281,11 @@ interface Spect {
     _lmMsgRx: number;
     _lmTQN: number;
     _lmTQB: number;
+    /* the receive time of its newest message put in the tile queue, with that socket and its
+     * generation (Spect#_lmTQWaiting) */
+    _lmTQRx?: number;
+    _lmTQRxSock?: unknown;
+    _lmTQRxGen?: ConnectionGeneration;
     /* the packets it could not read, the last warning, the faults logged (_lmDecodeError) */
     _lmDecodeErrors?: number;
     _lmDecodeWarnAt?: number;

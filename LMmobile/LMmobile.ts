@@ -3726,13 +3726,15 @@
 
                 // 4×/16×: row ABOVE minimap, aligned to right edge
                 /* and above the button rows shown over its top edge (shortcuts, images, commands,
-                 * scripts, administration: absolutely placed children, outside its own box) */
+                 * scripts, administration: absolutely placed children, outside its own box), also one only
+                 * partly above it: the picture-in-picture button stands on the label's line, partly inside
+                 * the box (a phone has no shortcut row), and 4x / 16x were placed over it */
                 var top = r.top;
                 /* (r is only set with a minimap) */
                 for (var ci = 0, kids = mmNeed(mm).children; ci < kids.length; ci++) {
                     if (!kids[ci].classList.contains('hud') && kids[ci].id !== 'lm-pip-btn') continue;
                     var kq = kids[ci].getBoundingClientRect();
-                    if (kq.width >= 1 && kq.height >= 1 && kq.top < top && kq.bottom <= r.top + 2) top = kq.top;
+                    if (kq.width >= 1 && kq.height >= 1 && kq.top < top) top = kq.top;
                 }
                 var smBottom = vh - top + 6;
                 smallR.style.right = Math.max(4, vw - r.right) + 'px';

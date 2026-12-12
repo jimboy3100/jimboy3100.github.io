@@ -1198,6 +1198,17 @@ window._lmProfilerNet = (function () {
         /* the display refresh the RAF rows are compared with (rafAligned / rafUnaligned only);
          * null clears it; 1..1000 Hz, anything else is refused (false, unchanged) */
         expectedRafHz: function () { return expHz > 0 ? expHz : null; },
+        /* #225 3G: the developer HUD's compact rows from this capture (its existing 4 Hz update reads it; no report):
+         * FPS from the foreground submission intervals' mean, their p99, the main connection's verified round trip
+         * (p50), input to send (p50), foreground stalls over 100 ms per minute, the accepted-world age (p95) of the
+         * slot in control; null: no sample (never 0 for missing) */
+        hud: function () {
+            var iv = hRow(HS, FGS), rt = hRow(HS, RTT), is = hRow(HS, X + 1), m = window.multiboxPlayerEnabled, s = 0, sp = window.spects;
+            if (m && sp) for (var i = 0; i < sp.length; i++) { var u = sp[i]; if (u && u.player === true && u.number === m) { s = typeof u.slotId === 'number' && u.slotId >= 2 && u.slotId <= NSL ? u.slotId - 1 : 0; break; } }
+            var wa = hRow(HS, WAGE + s);
+            return { on: isOn(), fps: iv && iv.mean > 0 ? r3(1000 / iv.mean) : null, p99Interval: iv ? iv.p99 : null, rtt: rt ? rt.p50 : null, inputToSend: is ? is.p50 : null,
+                stallsPerMinute: fgMs >= 1000 ? r3(stN[1]! / (fgMs / 60000)) : null, worldAge: wa ? wa.p95 : null };
+        },
         setExpectedRafHz: function (hz) {
             if (hz === null) { expHz = 0; return true; }
             if (typeof hz !== 'number' || !isFinite(hz) || hz < 1 || hz > 1000) return false;
