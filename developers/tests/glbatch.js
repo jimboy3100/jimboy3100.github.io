@@ -8932,6 +8932,8 @@ async function main() {
             const vpLayer = vpAt ? +vpAt[1] : 0;
             const STACK = [
                 { name: 'V1-2 single-colour food (rainbowFood off) = Canvas2D', scale: 0.35, food: true, map: { rainbowFood: false } },
+                /* #211 TH-R02: a Food Glow keeps the food on Canvas2D (its shadow), drawn through the bridge in its place */
+                { name: 'TH-R02 food with Food Glow 6 = Canvas2D (the glow keeps the food on the Canvas2D bridge)', scale: 0.35, food: true, foodBridge: true, map: { rainbowFood: false }, settings: { foodGlowSize: 6 } },
                 { name: 'V1-2 single-colour food (rainbowFood off, foodColor and foodSize set), zoomed in', scale: 1.2, camX: 200, camY: 100, food: true, map: { rainbowFood: false }, settings: { foodColor: '#33ccff', foodSize: 4 } },
                 { name: 'V1-15 food colours other than #rgb / #rrggbb (rgb(), names, hsl(), alpha) = Canvas2D, on PixiJS', scale: 0.35, food: true,
                     foodColors: ['rgb(255, 59, 59)', 'orange', 'hsl(200, 80%, 55%)', 'rgba(51, 255, 102, 0.6)', '#cc33ff80', 'rebeccapurple'] },
@@ -9013,9 +9015,9 @@ async function main() {
                 const okOrd = !(st.over || st.bandsUnder) || ordN < 50 || ordOk >= ordN * 0.9;
                 if (st.over || st.bandsUnder)
                     console.log((okOrd ? 'ok   ' : 'FAIL ') + st.name + ': in Canvas2D\'s order (where the other order shows, 90 % of the pixels nearer the right one)');
-                const okFood = !st.food || (!!r.foodNative && r.ink === 0);
+                const okFood = !st.food || (st.foodBridge ? !r.foodNative && (r.ink || 0) > 0 : !!r.foodNative && r.ink === 0);
                 if (st.food)
-                    console.log((okFood ? 'ok   ' : 'FAIL ') + st.name + ': the food drawn on PixiJS, nothing through the bridge');
+                    console.log((okFood ? 'ok   ' : 'FAIL ') + st.name + (st.foodBridge ? ': the food drawn by Canvas2D through the bridge, not on PixiJS' : ': the food drawn on PixiJS, nothing through the bridge'));
                 if (!okPic || !okOrd || !okFood)
                     pf2++;
             }

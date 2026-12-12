@@ -194,6 +194,7 @@
             this.setHud();
             this.setChat();
             this.setMiniMap();
+            this.setIndicatorColor();
         },
         init() {
             this.loadThemeSettings();

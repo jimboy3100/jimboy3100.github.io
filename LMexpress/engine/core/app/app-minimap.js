@@ -412,9 +412,12 @@
                                 this.miniMapCtx.beginPath();
                                 this.miniMapCtx.arc((fbX + r) * n, (fbY + l) * n, defaultSettings.miniMapMyCellSize, 0, this.pi2, false);
                                 this.miniMapCtx.closePath();
-                                this.miniMapCtx.lineWidth = defaultSettings.miniMapMyCellStrokeSize;
-                                this.miniMapCtx.strokeStyle = 'white';
-                                this.miniMapCtx.stroke();
+                                /* TH-R04: stroke size 0 draws no outline (Canvas2D ignores lineWidth 0 and kept 1 px), as the own dot */
+                                if (defaultSettings.miniMapMyCellStrokeSize > 0) {
+                                    this.miniMapCtx.lineWidth = defaultSettings.miniMapMyCellStrokeSize;
+                                    this.miniMapCtx.strokeStyle = 'white';
+                                    this.miniMapCtx.stroke();
+                                }
                                 this.miniMapCtx.fillStyle = 'blue';
                                 this.miniMapCtx.fill();
                                 this.miniMapCtx.font = `${defaultSettings.miniMapNickFontWeight} ${defaultSettings.miniMapNickSize}px ${defaultSettings.miniMapNickFontFamily}`;

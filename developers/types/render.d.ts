@@ -2644,6 +2644,7 @@ interface DrawRender {
     updateCommander(): void;
     resetCommander(): void;
     /* (ctx, mapOffset, minX, minY, maxX, maxY, stroke, width) */
+    _lmBorderGlowBlur(): number;
     drawMapBorders(ctx: CanvasRenderingContext2D, macros: boolean, text: number, x1: number, x0: number, y0: number, radius: string, canvas: number): void;
     drawVirusesRange(t: CanvasRenderingContext2D, e: LmCell[], i?: boolean): void;
     calMinMax(): void;

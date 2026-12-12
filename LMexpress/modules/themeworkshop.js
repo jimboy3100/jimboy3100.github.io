@@ -845,16 +845,17 @@
             });
         };
         put(changed);
+        /* (setTheme also makes the teammate indicators again in their colour) */
         try {
             if (St.setTheme)
                 St.setTheme();
         }
         catch (e) { }
-        ['setFoodColor', 'setIndicatorColor'].forEach(function (f) { try {
-            if (typeof St[f] === 'function')
-                St[f]();
+        try {
+            if (typeof St.setFoodColor === 'function')
+                St.setFoodColor();
         }
-        catch (e) { } });
+        catch (e) { }
         if (exact)
             put(Object.keys(target));
     }

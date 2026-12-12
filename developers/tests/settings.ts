@@ -4350,5 +4350,64 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         noneRemoved === false && done === true && hooked === 10 && rc.reloaded === true, J([noneRemoved, done, hooked]));
 }
 
+/* #211 Theme audit: zero values that the Theme sliders allow are kept, and a whole theme applied live
+ * refreshes the cached teammate indicators */
+{
+    /* TH-R01: Border Glow Size 0 turns the blur off on Canvas2D and in the PixiJS preflight; only a
+     * missing or invalid value takes the fallback 15 (the real render-2d-borders-food.js) */
+    const ds: Record<string, unknown> = { bordersColor: '#ff0000', bordersWidth: 20, borderGlowColor: '#00d0ff' };
+    const bw: Record<string, unknown> = { defaultSettings: ds, defaultmapsettings: { borderGlow: true }, Math, Number, String };
+    bw.window = bw;
+    bw.legendmod = {}; bw.ogario = {}; bw.drawRender = {};
+    bw._lmMergeDescriptors = (o: object, f: object) => Object.assign(o, f);
+    vm.createContext(bw);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/render/render-2d-borders-food.js'), 'utf8'), bw, { filename: 'render-2d-borders-food.js' });
+    const R = bw.drawRender as { scale: number; _lmBorderGlowBlur(): number; drawMapBorders(...a: unknown[]): void };
+    R.scale = 1;
+    const blurAt = (v: unknown): number[] => {
+        ds.borderGlowSize = v;
+        const seen: number[] = [];
+        const c: Record<string, unknown> = { lineWidth: 1, shadowBlur: 0 };
+        ['beginPath', 'moveTo', 'lineTo', 'closePath', 'arc'].forEach((m) => { c[m] = () => {}; });
+        c.stroke = () => { seen.push(c.shadowBlur as number); };
+        R.drawMapBorders(c, true, -7000, -7000, 7000, 7000, '#ff0000', 20);
+        seen.push(c.shadowBlur as number);
+        return seen;
+    };
+    const r01 = { zero: blurAt(0), ten: blurAt(10), max: blurAt(40), none: blurAt(undefined), bad: blurAt('x'), neg: blurAt(-3) };
+    const pxPath = fs.readFileSync(path.join(root, 'LMexpress/engine/core/render/render-2d-pixi-path.js'), 'utf8');
+    check('#211 TH-R01 Border Glow Size 0 draws the plain border (Canvas2D; PixiJS map layer as with the glow off), sizes kept, only missing / invalid values use 15, the PixiJS preflight reads the same value',
+        J(r01) === J({ zero: [0, 0], ten: [10, 0], max: [40, 0], none: [15, 0], bad: [15, 0], neg: [15, 0] }) && /if \(blur === 0\)\s*return P \? this\._lmPixiCtxFor\(1\) : null;/.test(pxPath) &&
+        /var blur = this\._lmBorderGlowBlur\(\);/.test(pxPath) && !/borderGlowSize \|\| 15/.test(pxPath), J(r01));
+
+    /* TH-R03: setTheme (import, Theme Workshop preset, Undo, start) makes the teammate indicators again
+     * in teammatesIndColor; before, only the colour picker did (the real settings-theme.js) */
+    const calls: string[] = [];
+    const St: Record<string, unknown> = {};
+    ['setFonts', 'setBgColor', 'setCustomBackground', 'setCustomCursor', 'setMenu', 'setHud', 'setChat', 'setMiniMap', 'setIndicatorColor']
+        .forEach((m) => { St[m] = () => { calls.push(m); }; });
+    const tw: Record<string, unknown> = { Settings: St, ogario: {}, defaultmapsettings: {}, defaultSettings: {}, console };
+    tw.window = tw;
+    tw._lmMergeDescriptors = (o: object, f: object) => {
+        const d = Object.getOwnPropertyDescriptors(f);
+        Object.keys(d).forEach((k) => { if (k === 'setTheme' || !(k in o)) Object.defineProperty(o, k, d[k]!); });
+        return o;
+    };
+    vm.createContext(tw);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/settings/settings-theme.js'), 'utf8'), tw, { filename: 'settings-theme.js' });
+    (St.setTheme as () => void)();
+    const io = fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8');
+    const ws = fs.readFileSync(path.join(root, 'LMexpress/modules/themeworkshop.js'), 'utf8');
+    check('#211 TH-R03 a theme applied live (setTheme) refreshes the teammate indicators once; import / Undo / Theme Workshop rely on it',
+        calls.filter((c) => c === 'setIndicatorColor').length === 1 && calls.includes('setMiniMap') &&
+        !/st\.setIndicatorColor\(\)/.test(io) && !/'setIndicatorColor'\]/.test(ws), J(calls));
+
+    /* TH-R04: Minimap "my cell stroke" 0 draws no outline on the friend arrow marker too (Canvas2D ignores
+     * lineWidth 0 and kept the last width) */
+    const mm = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-minimap.js'), 'utf8');
+    const unguarded = mm.split('\n').filter((l, i, a) => /lineWidth = defaultSettings\.miniMapMyCellStrokeSize;/.test(l) && !/miniMapMyCellStrokeSize > 0/.test(a[i - 1] || ''));
+    check('#211 TH-R04 minimap stroke size 0: every own / friend dot outline is guarded', unguarded.length === 0, J(unguarded));
+}
+
 console.log(fail ? fail + ' settings check(s) FAILED' : 'all settings checks passed');
 process.exit(fail ? 1 : 0);

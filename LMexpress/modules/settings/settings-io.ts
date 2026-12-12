@@ -639,7 +639,6 @@
             if (st) {
                 if (typeof st.setTheme === 'function') st.setTheme();
                 if (typeof st.setFoodColor === 'function') st.setFoodColor();
-                if (typeof st.setIndicatorColor === 'function') st.setIndicatorColor();
             }
             if (window.drawRender) window.drawRender._lmBgDirty = true;
         } finally {

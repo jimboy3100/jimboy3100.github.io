@@ -480,8 +480,10 @@
         /* PX-15B G1/G2: preflight native border-glow eligibility before drawMapBorders runs */
         _lmPixiBorderCtx(x0: number, y0: number, x1: number, y1: number, color: string, lw: number): LmPixiCtx2D | null {
             var P = this._lmPixi, lm = window.legendmod;
+            var blur = this._lmBorderGlowBlur();
+            /* glow size 0 (TH-R01): the plain border in the map layer, as with the glow off */
+            if (blur === 0) return P ? this._lmPixiCtxFor(1) : null;
             if (!P || !P.fxOk || !P.fxProg || P.ink || !this._lmPixiActive()) return null;
-            var blur = +(defaultSettings.borderGlowSize || 15);
             /* The theme slider's 0..40 range has a bounded analytical path.
              * Imported values above the tested range retain Canvas2D. */
             if (blur > 40) return null;

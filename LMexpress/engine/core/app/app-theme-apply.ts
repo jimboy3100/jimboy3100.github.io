@@ -27,8 +27,11 @@
         /* the food colour and size callback: food is drawn with the current theme values each frame
          * (the pellet image of the removed optimizedFood setting is no longer used) */
         setFoodColor() { },
+        /* the teammate indicator pictures (normal, heart, smile) in teammatesIndColor; setTheme makes
+         * them again, so an import, a Theme Workshop preset or an Undo changes them at once (TH-R03:
+         * only the colour picker did, an imported colour showed after a reload) */
         setIndicatorColor() {
-            if (drawRender) {
+            if (drawRender && typeof drawRender.preDrawIndicator === 'function') {
                 drawRender.preDrawIndicator();
             }
         },

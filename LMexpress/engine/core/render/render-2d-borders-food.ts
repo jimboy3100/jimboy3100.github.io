@@ -182,6 +182,13 @@
                     e && (t.strokeStyle = n, t.lineWidth = r, t.beginPath(), t.moveTo(i, s), t.lineTo(o, s), t.lineTo(o, a), t.lineTo(i, a), t.closePath(), t.stroke());
                 },
                 */
+        /* TH-R01: the Theme slider (0..40) turns the border glow off with 0 (the plain border is
+         * drawn); only a missing or invalid value takes the old fallback 15 (Canvas2D, its PixiJS
+         * preflight). */
+        _lmBorderGlowBlur(): number {
+            var b = Number(defaultSettings.borderGlowSize);
+            return Number.isFinite(b) && b >= 0 ? b : 15;
+        },
         drawMapBorders(ctx, macros, text, x1, x0, y0, radius, canvas) {
             if (this._lmPixiFeature?.(ctx, (c) => this.drawMapBorders(c, macros, text, x1, x0, y0, radius, canvas))) return;
             if (macros) {
@@ -247,8 +254,10 @@
                 }
 
                 var _pxBorder = /** @type {LmPixiCtx2D} */ ((ctx) as LmPixiCtx2D);
-                if (defaultmapsettings.borderGlow) {
-                    ctx.shadowBlur = defaultSettings.borderGlowSize || 15;
+                /* glow size 0: the plain border, as with the glow off (no shadow pass, no glow layer) */
+                var _glowBlur = defaultmapsettings.borderGlow ? this._lmBorderGlowBlur() : 0;
+                if (_glowBlur > 0) {
+                    ctx.shadowBlur = _glowBlur;
                     ctx.shadowColor = defaultSettings.borderGlowColor || ctx.strokeStyle;
                     if (typeof _pxBorder._lmBorderShadow === 'function' && !_pxBorder._lmBorderShadow(text, x1, x0, y0)) {
                         ctx.shadowBlur = 0;
