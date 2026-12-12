@@ -145,7 +145,9 @@
             '.lm-modal-header{' +
                 'padding:10px 20px 8px;display:flex;align-items:center;justify-content:space-between;' +
                 'border-bottom:1px solid var(--lm-pc2,rgba(255,255,255,0.1));' +
-                'background:linear-gradient(180deg,var(--lm-pc2,#002f52) 0%,var(--lm-pc,#00243e) 100%);' +
+                /* #200: the title bar of the windows (ui-kit.js --lm-w-head): panel colour 2 fading into
+                 * the window, so the menu picture shows through as on the other windows */
+                'background:var(--lm-w-head,linear-gradient(180deg,var(--lm-pc2,#002f52) 0%,var(--lm-pc,#00243e) 100%));' +
             '}' +
             '.lm-modal-title{' +
                 'font-size:16px;font-weight:700;display:flex;align-items:center;gap:10px;' +
@@ -249,7 +251,7 @@
         var header = document.createElement('div');
         header.style.cssText =
             'padding:16px 24px;display:flex;align-items:center;justify-content:space-between;' +
-            'border-bottom:1px solid ' + t.border + ';';
+            'border-bottom:1px solid ' + t.border + ';background:var(--lm-w-head,transparent);';
 
         var leftBox = document.createElement('div');
         leftBox.style.cssText = 'display:flex;align-items:center;gap:12px;';

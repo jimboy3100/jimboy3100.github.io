@@ -746,6 +746,10 @@ function _lmRoomOpen(tab, code) {
     var ds = typeof defaultSettings !== 'undefined' && defaultSettings ? defaultSettings : {};
     /* var(--lm-*) so the open window follows a theme change; the saved value is the fallback */
     var V = function (n, v, d) { return 'var(--lm-' + n + ',' + (v || d) + ')'; };
+    /* #200: the window has the main menu panel's look (ui-kit.js --lm-w-bg: the menu picture over the
+     * panel colour; --lm-w-head: the title bar), as the other Legend Mod windows */
+    if (typeof window.lmUiKit === 'function')
+        window.lmUiKit();
     var mc = V('mc', ds.menuMainColor, '#01d9cc'), pc = V('pc', ds.menuPanelColor, '#00243e'), pc2 = V('pc2', ds.menuPanelColor2, '#002f52');
     var tc = V('tc', ds.menuTextColor, '#ffffff'), tc2 = V('tc2', ds.menuTextColor2, '#8096a7');
     /* * * */
@@ -756,11 +760,11 @@ function _lmRoomOpen(tab, code) {
     var btnCss = 'min-height:36px;padding:6px 14px;border:none;border-radius:var(--lm-radius-s,4px);cursor:pointer;font-weight:700;font-size:13px;font-family:inherit;background:' + mc + ';color:' + pc + ';';
     var btn2Css = 'min-height:32px;padding:4px 10px;border:1px solid ' + pc2 + ';border-radius:var(--lm-radius-s,4px);cursor:pointer;font-size:12px;font-family:inherit;background:rgba(255,255,255,0.05);color:' + tc + ';';
     var md = (el('div', 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:460px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);' +
-        'display:flex;flex-direction:column;z-index:999990;background:' + pc + ';border:1px solid ' + pc2 + ';border-top:3px solid ' + mc + ';' +
+        'display:flex;flex-direction:column;z-index:999990;background:var(--lm-w-bg,' + pc + ');border:1px solid ' + pc2 + ';border-top:3px solid ' + mc + ';' +
         'border-radius:var(--lm-radius,6px);box-shadow:0 8px 32px rgba(0,0,0,0.5);color:' + tc + ';font-family:inherit;font-size:13px;overflow:hidden;box-sizing:border-box;'));
     md.id = 'lm-room-modal';
     md.className = 'lm-modal-container';
-    var head = el('div', 'flex:none;padding:10px 52px 8px 52px;text-align:center;position:relative;border-bottom:1px solid ' + pc2 + ';background:linear-gradient(180deg,' + pc2 + ' 0%,' + pc + ' 100%);');
+    var head = el('div', 'flex:none;padding:10px 52px 8px 52px;text-align:center;position:relative;border-bottom:1px solid ' + pc2 + ';background:var(--lm-w-head,linear-gradient(180deg,' + pc2 + ' 0%,' + pc + ' 100%));');
     head.appendChild(el('div', 'font-size:16px;font-weight:700;color:' + mc + ';letter-spacing:1px;text-transform:uppercase;', '🔒 ' + _lmMhT('room', 'Private room')));
     var x = el('div', 'position:absolute;top:6px;right:10px;cursor:pointer;font-size:18px;color:' + tc2 + ';line-height:1;min-width:28px;min-height:28px;display:flex;align-items:center;justify-content:center;border-radius:var(--lm-radius-s,4px);background:rgba(255,255,255,0.05);', '✕');
     x.id = 'lm-room-close';

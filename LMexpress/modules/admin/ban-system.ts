@@ -367,6 +367,8 @@
         var body = document.body;
         if (!body) return;
         if (!document.getElementById(NOTICE_ID)) {
+            /* #200: the notice box has the main menu panel's look (ui-kit.js --lm-w-bg) */
+            if (typeof window.lmUiKit === 'function') window.lmUiKit();
             var root = el('div');
             root.id = NOTICE_ID;
             root.setAttribute('role', 'alertdialog');
@@ -378,7 +380,7 @@
             /* the game's hotkeys do not see keys pressed in the panel */
             root.addEventListener('keydown', function (e) { e.stopPropagation(); });
             var box = el('div');
-            box.style.cssText = 'max-width:460px;width:100%;padding:20px;box-sizing:border-box;text-align:center;border:1px solid var(--lm-pc2,#002f52);border-top:3px solid var(--lm-mc,#01d9cc);border-radius:var(--lm-radius,6px)'; // i18n-ok: CSS
+            box.style.cssText = 'max-width:460px;width:100%;padding:20px;box-sizing:border-box;text-align:center;background:var(--lm-w-bg,transparent);border:1px solid var(--lm-pc2,#002f52);border-top:3px solid var(--lm-mc,#01d9cc);border-radius:var(--lm-radius,6px)'; // i18n-ok: CSS
             var title = el('h2', _lmxT('lmx.ex.banTitle'));
             title.id = NOTICE_ID + '-title';
             var text = el('p', _lmxT('lmx.ex.banNotice'));

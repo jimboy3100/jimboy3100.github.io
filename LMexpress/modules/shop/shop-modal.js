@@ -49,11 +49,15 @@
         var prev = document.getElementById('skinShopStyles');
         if (prev)
             prev.remove();
+        /* #200: the window has the main menu panel's look (ui-kit.js --lm-w-bg: the menu picture over
+         * the panel colour; --lm-w-head: the title bar), as the other Legend Mod windows */
+        if (typeof window.lmUiKit === 'function')
+            window.lmUiKit();
         var styleEl = document.createElement('style');
         styleEl.id = 'skinShopStyles';
         styleEl.textContent = [
-            '#specialShopModal .modal-content { background: ' + t.pc + ' !important; color: ' + t.tc + ' !important; border: 1px solid ' + t.pc2 + ' !important; border-top: 3px solid ' + t.mc + ' !important; border-radius:var(--lm-radius,6px) !important; box-shadow: 0 8px 32px rgba(0,0,0,0.5) !important; resize: both; overflow: hidden; min-width: 340px; min-height: 300px; }', // i18n-ok: CSS
-            '#specialShopModal .modal-header { border-bottom: 1px solid ' + t.pc2 + '; min-height: 0; padding: 10px 52px 8px; text-align: center; position: relative; background: linear-gradient(180deg, ' + t.pc2 + ' 0%, ' + t.pc + ' 100%); }', // i18n-ok: CSS
+            '#specialShopModal .modal-content { background: var(--lm-w-bg, ' + t.pc + ') !important; color: ' + t.tc + ' !important; border: 1px solid ' + t.pc2 + ' !important; border-top: 3px solid ' + t.mc + ' !important; border-radius:var(--lm-radius,6px) !important; box-shadow: 0 8px 32px rgba(0,0,0,0.5) !important; resize: both; overflow: hidden; min-width: 340px; min-height: 300px; }', // i18n-ok: CSS
+            '#specialShopModal .modal-header { border-bottom: 1px solid ' + t.pc2 + '; min-height: 0; padding: 10px 52px 8px; text-align: center; position: relative; background: var(--lm-w-head, linear-gradient(180deg, ' + t.pc2 + ' 0%, ' + t.pc + ' 100%)); }', // i18n-ok: CSS
             '#CloseSpecialDeals { position: absolute; top: 6px; right: 10px; float: none; margin: 0 !important; z-index: 1050; opacity: 1; color: ' + t.tc2 + ' !important; font-size: 18px; line-height: 1; cursor: pointer; padding: 0; border: none; background: rgba(255,255,255,.05); transition: all 0.2s; outline: none; min-width: 28px; min-height: 28px; display: flex; align-items: center; justify-content: center; border-radius:var(--lm-radius,6px); font-weight: 400; }', // i18n-ok: CSS
             '#CloseSpecialDeals:hover { color: ' + t.tc + ' !important; background: rgba(255,255,255,.12); }', // i18n-ok: CSS
             '#FAQSpecialDeals { position: absolute; top: 6px; left: 10px; float: none; margin: 0 !important; min-width: 28px; min-height: 28px; display: flex; align-items: center; justify-content: center; border-radius:var(--lm-radius,6px); background: rgba(255,255,255,.05) !important; font-size: 14px !important; z-index: 1050; opacity: 0.85; color: ' + t.mc + ' !important; font-size: 18px; line-height: 1; cursor: pointer; padding: 2px 8px; border: none; transition: all 0.2s; outline: none; }', // i18n-ok: CSS

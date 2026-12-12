@@ -173,6 +173,7 @@
             var pc2 = _ts.menuPanelColor2 || '#002f52';
             var tc = _ts.menuTextColor || '#ffffff';
             var tc2 = _ts.menuTextColor2 || '#8096a7';
+            if (typeof window.lmUiKit === 'function') window.lmUiKit();
 
             /* Format time helper */
             /** @param {number | string | null | undefined} secs */
@@ -244,7 +245,8 @@
 
                 /* Card */
                 '<div class="lm-go-card" style="' +
-                'background:' + pc + ';border:1px solid ' + pc2 + ';' +
+                /* #200: the main menu panel's look (ui-kit.js --lm-w-bg / --lm-w-head) */
+                'background:var(--lm-w-bg,' + pc + ');border:1px solid ' + pc2 + ';' +
                 'border-top:3px solid ' + mc + ';border-radius:var(--lm-radius,6px);' +
                 /* never taller than the screen (a 915x412 phone): the card scrolls instead */
                 'box-shadow:0 8px 32px rgba(0,0,0,0.5);overflow-x:hidden;overflow-y:auto;max-height:calc(100vh - 8px);box-sizing:border-box;">' +
@@ -253,7 +255,7 @@
                 '<div style="' +
                 'padding:12px 16px 8px;text-align:center;position:relative;' +
                 'border-bottom:1px solid ' + pc2 + ';' +
-                'background:linear-gradient(180deg,' + pc2 + ' 0%,' + pc + ' 100%);">' +
+                'background:var(--lm-w-head,linear-gradient(180deg,' + pc2 + ' 0%,' + pc + ' 100%));">' +
                 '<div id="lm-go-close" style="' +
                 'position:absolute;top:8px;right:12px;cursor:pointer;' +
                 'font-size:18px;color:' + tc2 + ';line-height:1;' +

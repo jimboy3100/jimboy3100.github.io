@@ -4134,6 +4134,29 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     };
     check('#198 windows follow the main menu theme: menu picture over the panel colour (ui-kit, Gamepad window, shared modal container)',
         Object.values(themed).every(Boolean), J(themed));
+    /* #200: the windows #198 left with their own plain box take --lm-w-bg too (each calls ui-kit first, so the
+     * variable exists), and no window title bar is an opaque panel-colour gradient any more (--lm-w-head, with
+     * the old gradient only as its fallback) */
+    const own: Record<string, string> = {
+        'LMexpress/engine/core/rooms/private-rooms.ts': "background:var(--lm-w-bg,' + pc + ')",
+        'LMexpress/engine/core/ui/match-results.ts': "'background:var(--lm-w-bg,' + pc + ')",
+        'LMexpress/modules/admin/ban-system.ts': 'background:var(--lm-w-bg,transparent)',
+        'LMexpress/modules/shop/shop-modal.ts': "background: var(--lm-w-bg, ' + t.pc + ') !important",
+        'LMexpress/modules/shop/shop-payment.ts': "'background:var(--lm-w-bg,' + t.pc + ');'",
+        'LMexpress/modules/ui/promo.ts': '.modal-content{background:var(--lm-w-bg,var(--lm-pc,#00243e))'
+    };
+    const ownBad = Object.keys(own).filter(p => {
+        const s = fs.readFileSync(path.join(root, p), 'utf8');
+        return s.indexOf(own[p]) < 0 || s.indexOf("window.lmUiKit === 'function') window.lmUiKit()") < 0;
+    });
+    const heads = ['LMexpress/engine/core/rooms/private-rooms.ts', 'LMexpress/engine/core/ui/match-results.ts', 'LMexpress/modules/shop/shop-modal.ts',
+        'LMexpress/modules/ui/promo.ts', 'LMexpress/modules/store/shop-hub.ts', 'LMexpress/modules/theme/modal-chrome.ts'];
+    const headBad = heads.filter(p => {
+        const s = fs.readFileSync(path.join(root, p), 'utf8').replace(/var\(--lm-w-head,\s*linear-gradient\((?:[^()]|\([^()]*\))*\)\)/g, '');
+        return /linear-gradient\(180deg,\s*(?:' \+ (?:t\.)?pc2 \+ '|var\(--lm-pc2,#002f52\)) 0%,\s*(?:' \+ (?:t\.)?pc \+ '|var\(--lm-pc,#00243e\)) 100%\)/.test(s);
+    });
+    check('#200 the windows #198 left out follow the main menu theme (room, game over, ban notice, skins shop, payment warning, promo) and title bars use --lm-w-head',
+        !ownBad.length && !headBad.length, J({ ownBad, headBad }));
 }
 
 /* #210 SET-R01: every stats line value is computed with only its own switch on (no helper, no STE):

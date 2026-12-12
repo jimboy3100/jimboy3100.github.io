@@ -130,6 +130,7 @@
 
         var t =
             getShopTheme();
+        if (typeof window.lmUiKit === 'function') window.lmUiKit();
 
         var modal =
             document.createElement(
@@ -170,7 +171,8 @@
 
         modal.innerHTML =
             '<div style="' +
-                'background:' + t.pc + ';' + // i18n-ok: CSS
+                /* #200: the main menu panel's look (ui-kit.js --lm-w-bg); the red border and title stay (a warning) */
+                'background:var(--lm-w-bg,' + t.pc + ');' + // i18n-ok: CSS
                 'border:2px solid #ff5252;' +
                 'width:460px;' +
                 'max-width:calc(100vw - 30px);' +

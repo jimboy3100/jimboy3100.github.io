@@ -194,7 +194,8 @@
         }
 
         var cardsWrap = document.createElement('div');
-        cardsWrap.style.cssText = 'padding:20px;display:flex;gap:14px;background:' + t.bg + ';flex-wrap:wrap;justify-content:center;';
+        /* #200: a light shade as the Shop hub's grid, so the window's menu picture (--lm-w-bg) shows through */
+        cardsWrap.style.cssText = 'padding:20px;display:flex;gap:14px;background:rgba(0,0,0,0.15);flex-wrap:wrap;justify-content:center;';
         cardsWrap.innerHTML = cardsHtml;
         shell.appendChild(cardsWrap);
 

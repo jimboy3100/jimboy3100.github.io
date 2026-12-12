@@ -156,7 +156,7 @@
         });
         modal.innerHTML =
             '<div class="lm-modal-container" style="background:' + t.pc + ';border-radius:var(--lm-radius,6px);width:660px;padding:0;overflow:hidden;box-shadow:0 10px 40px rgba(0,0,0,0.6);border:1px solid ' + t.pc2 + ';border-top:3px solid ' + t.mc + ';">' + // i18n-ok: CSS, not text
-                '<div style="padding:16px 24px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid ' + t.pc2 + ';background:linear-gradient(180deg,' + t.pc2 + ' 0%,' + t.pc + ' 100%);">' +
+                '<div style="padding:16px 24px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid ' + t.pc2 + ';background:var(--lm-w-head,linear-gradient(180deg,' + t.pc2 + ' 0%,' + t.pc + ' 100%));">' +
                 '<div style="font-size:20px;font-weight:900;color:' + t.mc + ';letter-spacing:1px;text-transform:uppercase;">' + _ue('shop') + '</div>' +
                 '<div style="display:flex;align-items:center;gap:12px;">' +
                 '<div style="background:rgba(0,0,0,0.3);border:2px solid #8bc34a;padding:4px 12px;border-radius:20px;font-size:13px;font-weight:800;color:#8bc34a;display:flex;align-items:center;gap:6px;">' +
