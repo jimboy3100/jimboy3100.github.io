@@ -1179,7 +1179,7 @@ interface LmMhView extends HTMLElement { _lmRepaint(): void; _lmServerRefresh():
 interface LmBadgeDef { id: string; m: string; nameKey: string; name: string; reqKey: string; req: string; icon: string; n: number; tier: string; col: string; v: number }
 type LmBadgeMetrics = Record<string, number | null>;
 /* localStorage lmBadges per account: earned ids, metrics seen, last update, the badge version last evaluated (none: 1) */
-interface LmBadgeRec { e: string[]; f: string[]; t?: number; v?: number }
+interface LmBadgeRec { e: string[]; f: string[]; t?: number; v?: number; /* #205: the badge version each number was last evaluated with */ mv?: Record<string, number> }
 
 /* ui/team-panels.js: teammates' skins by nick (lmTeamSkinMap; loose: nick without spaces and symbols) */
 interface LmTeamSkinEvidence { skinId: string; color: string; url: string }

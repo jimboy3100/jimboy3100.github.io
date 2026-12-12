@@ -4062,6 +4062,49 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     check('#205 badges: the next tier per family, its progress (grouped, time units, below 100 % until earned), unknown numbers show none',
         progOk);
     if (!progOk) console.log('  ' + JSON.stringify({ next: Object.keys(next).map((k) => next[k].id), pGames, pLife, tip }));
+    /* review 7644340530 R1: the first update after the upgrade lacks some numbers (mass, consumed, longest life); when
+     * they come later, the tiers they reached long before are credited silently (one record version per number), a
+     * later real crossing still toasts once */
+    {
+        const acct3 = (vm.runInContext('_lmBdgAcct', hb) as (u: unknown, el: boolean) => string)({ userId: 'partial' }, false);
+        const all = JSON.parse(store.get('lmBadges') as string) as Record<string, unknown>;
+        all[acct3] = { e: old15, f: ['games', 'mass', 'eat', 'life', 'level'], t: Date.now() + 1000 };
+        store.set('lmBadges', JSON.stringify(all));
+        const t0 = toasts.length;
+        lm.user = { userId: 'partial', level: 100, stats: { gamesPlayed: 67996 } };
+        const p1 = update();
+        const st3: Record<string, unknown> = { gamesPlayed: 67996, highestMass: 200000, massConsumed: 1000000000, longestTimeAlive: 10800 };
+        lm.user = { userId: 'partial', level: 100, stats: st3 };
+        const p2 = update();
+        const p3 = update();
+        st3['gamesPlayed'] = 100000;
+        const p4 = update();
+        const partialOk = p1.earned.length === 17 && p1.toasted.length === 0 && p2.earned.length === 23 && p2.toasted.length === 0 &&
+            p3.toasted.length === 0 && p4.toasted.join() === 'games6' && toasts.length === t0 + 1;
+        check('#205 R1 badges: numbers missing from the first update after the upgrade get their old tiers silently later (Heavyweight, Glutton, Survivor IV-V), no toast flood; a real crossing toasts once',
+            partialOk);
+        if (!partialOk) console.log('  ' + JSON.stringify({ p1, p2, p3, p4, toasts: toasts.slice(t0) }));
+    }
+    /* R2: only numbers, digit strings and Longs are numbers; malformed values are unknown (no badge, no progress);
+     * the thresholds of the new tiers at -1 / exact; the exact mass consumed digits are read first */
+    {
+        const num = vm.runInContext('_lmBdgNum', hb) as (v: unknown) => number | null;
+        const bad = [true, ' ', '', [], [100000], '0x186a0', '1e5', '-5', -5, NaN, Infinity, '12x', {}, null, undefined].map(num);
+        const good = [num(0), num(100000), num('100000'), num({ toNumber: () => 1e9 }), num(1.5)];
+        const malformedOk = bad.every((x) => x === null) && good.join() === '0,100000,100000,1000000000,1.5';
+        const acct4 = { userId: 'bounds' };
+        const at = (st: Record<string, unknown>) => { lm.user = Object.assign({ level: 0, stats: st }, acct4); return update().earned; };
+        const edge = (stat: string, id: string, n: number) => !at({ [stat]: n - 1 }).includes(id) && at({ [stat]: n }).includes(id);
+        store.delete('lmBadges');
+        const bounds = edge('gamesPlayed', 'games4', 10000) && edge('gamesPlayed', 'games6', 100000) && edge('highestMass', 'mass4', 100000) && edge('highestMass', 'mass5', 200000) &&
+            edge('massConsumed', 'eat4', 100000000) && edge('massConsumed', 'eat5', 1000000000) && edge('longestTimeAlive', 'life4', 7200) && edge('longestTimeAlive', 'life5', 10800);
+        store.delete('lmBadges');
+        const junk = at({ gamesPlayed: [100000], highestMass: true, massConsumed: '0x3b9aca00', longestTimeAlive: ' ' });
+        const exact = at({ massConsumed: 5, _lmMassConsumedExact: '1000000000' }).includes('eat5');
+        check('#205 R2 badges: malformed numbers are unknown (no badge), digit strings and Longs count; each new tier at its threshold -1 / exact; the exact mass consumed digits first',
+            malformedOk && bounds && junk.length === 0 && exact);
+        if (!(malformedOk && bounds && junk.length === 0 && exact)) console.log('  ' + JSON.stringify({ malformedOk, bad, good, bounds, junk, exact }));
+    }
 }
 /* #146 LM-MED-CLIP-OWNER / LM-MED-CLIP-END: the real pickVideoMime, stopVideoClip and toggleVideoClip of
  * replaystudio-ui.js. A late error of a stopped clip A leaves the newer clip B recording (its tracks,

@@ -815,17 +815,22 @@ var _lmBadgeDefs = (function () {
     });
     return out;
 })();
-/* a number of the server's JSON or protobuf reply (a Long object has toNumber) */
+/* a number of the server's JSON or protobuf reply: a number, a decimal string of digits or a Long (toNumber).
+ * Anything else (true, ' ', [], [100000], '0x186a0', '1e5', a negative or infinite value) is unknown, not a
+ * value that could satisfy a badge (#205 review R2) */
 function _lmBdgNum(v) {
-    if (v === undefined || v === null || v === '')
-        return null;
-    if (typeof v === 'object') {
-        var obj = Object(v);
-        if (typeof obj.toNumber === 'function')
-            v = obj.toNumber();
+    var n;
+    if (typeof v === 'number')
+        n = v;
+    else if (typeof v === 'string')
+        n = /^\d+$/.test(v) ? Number(v) : null;
+    else if (v && typeof v === 'object' && !Array.isArray(v)) {
+        var obj = v;
+        n = typeof obj.toNumber === 'function' ? obj.toNumber() : null;
     }
-    var n = Number(v);
-    return isFinite(n) && n >= 0 ? n : null;
+    else
+        n = null;
+    return typeof n === 'number' && isFinite(n) && n >= 0 ? n : null;
 }
 function _lmBdgName(d) { return _lmMhT(d.nameKey, d.name) + (d.tier ? ' ' + d.tier : ''); }
 /* a badge number as its need reads: a time as "2 h" / "1 h 20 min" / "45 min", another number grouped
@@ -939,7 +944,8 @@ function _lmBadgesMetrics(user) {
         : (_lmBadgeStatsUser === user ? _lmBadgeStats : null);
     var s = (rawStats && typeof rawStats === 'object') ? Object(rawStats) : {};
     var t = _lmBdgNum(s.longestTimeAlive), lv = user ? _lmBdgNum(user.level) : null;
-    var m = { games: _lmBdgNum(s.gamesPlayed), mass: _lmBdgNum(s.highestMass), eat: _lmBdgNum(s.massConsumed),
+    /* mass consumed: its exact uint64 digits when the decoder kept them (as the profile, #204) */
+    var m = { games: _lmBdgNum(s.gamesPlayed), mass: _lmBdgNum(s.highestMass), eat: _lmBdgNum(s._lmMassConsumedExact ?? s.massConsumed),
         life: el ? null : t, alive: el ? t : null, level: /* > 0 is false */ (lv) > 0 ? lv : null, top: null, hunt: null };
     var h = window._lmServerMatchHistory;
     if (el && h && h.at && Array.isArray(h.games)) {
@@ -968,13 +974,22 @@ function _lmBadgesUpdate() {
             fresh.push(d);
     });
     /* toast only for numbers already seen in an earlier update of this account, and for a badge that
-     * existed in that update (#205: an upgrade grants the new tiers already reached without toasts) */
-    var seenVer = Number(rec.v) || 1;
-    var toast = first ? [] : fresh.filter(function (d) { return (rec).f.indexOf(d.m) !== -1 && d.v <= seenVer; });
+     * existed when that number was last seen (#205: an upgrade grants the new tiers already reached without
+     * toasts). Per number (mv): a number missing from the first update after the upgrade still gets its new
+     * tiers silently when it comes (review R1); a record without mv counts every number as seen before them */
+    var mv = rec.mv && typeof rec.mv === 'object' && !Array.isArray(rec.mv) ? rec.mv : {};
+    var seenVer = function (k) { var x = mv[k]; return typeof x === 'number' && x > 0 ? x : 1; };
+    var toast = first ? [] : fresh.filter(function (d) { return (rec).f.indexOf(d.m) !== -1 && d.v <= seenVer(d.m); });
     if (acct) {
         fresh.forEach(function (d) { (rec).e.push(d.id); });
-        Object.keys(m).forEach(function (k) { if (m[k] !== null && (rec).f.indexOf(k) === -1)
-            (rec).f.push(k); });
+        Object.keys(m).forEach(function (k) {
+            if (m[k] === null)
+                return;
+            if ((rec).f.indexOf(k) === -1)
+                (rec).f.push(k);
+            mv[k] = _lmBadgeVer;
+        });
+        rec.mv = mv;
         rec.v = _lmBadgeVer;
         rec.t = Date.now();
         store[acct] = rec;
