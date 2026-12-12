@@ -1,4 +1,4 @@
-async function runTests(core, code) {
+async function runTests(core, code, adapterCode, description) {
     const sdk=new Function(core+'\nreturn DailyTrophies;')();
     const day=await sdk.loadDay('01-08',1,()=>new Function('DailyTrophies',code)(sdk));
     let passes=0;
@@ -14,7 +14,7 @@ async function runTests(core, code) {
             return m.acceptMask({kind:'frame',version:1,stream,life:'self',localLife:'self',ownedLives:units===1?['self']:['self','box2'],seq:++seq,at,eligible,continuity,spawnConfirmed:seq===1,
                 world:{mass:local.mass,count:1,intervalMs:Math.min(interval,1000)},
                 rank:{owner:local.rank===null?null:'self',rank:local.rank,fresh,population:10,epoch:seq},
-                observed:{incomplete:[],units:Array.from({length:units},(_,i)=>({life:i?'box2':'self',earning:!i,state:'alive',input:!i,cells:1,mass:local.mass})),party:{mode:party?'agario.party':'agario.ffa',token:party,relayClaims:2,membership:'claimed'}},
+                observed:{incomplete:[],units:Array.from({length:units},(_,i)=>({life:i?'box2':'self',earning:!i,state:'alive',input:!i,cells:1,mass:local.mass})),party:{mode:party?':party':':ffa',token:party,relayClaims:2,membership:'claimed'}},
                 ...(missing?{}:{partyTeam:{complete:true,boardFresh:fresh,members,events}})});
         };
         return {m,member,transfer,capture,frame,p:()=>m.checkpoint().data};
@@ -45,10 +45,24 @@ async function runTests(core, code) {
     d=driver();d.frame();d.frame({events:[d.capture('self','enemy'),d.capture('ally','enemy',true)]});const cp=d.m.checkpoint();d=driver(cp);eq('checkpoint restores completed count',d.p().partners,1);
     let rejected=false;try{day.create({...cp,data:{...cp.data,partners:11}})}catch(e){rejected=true;}eq('invalid checkpoint rejected',rejected,true);
     d=driver();d.frame();let duplicate=d.capture('self','enemy');d.frame({events:[duplicate]});rejected=false;try{d.frame({events:[duplicate]})}catch(e){rejected=true;}eq('duplicate event rejected',rejected,true);
+    d=driver();d.frame();d.frame({events:[d.capture('ally','terminal',true)]});d.frame({events:[d.capture('self','terminal'),d.capture('ally','terminal',true)]});eq('uncredited terminal life cannot be reused',d.p().partners,0);
+    d=driver();d.frame({events:[d.capture('ally','terminal',true)]});d.frame({events:[d.capture('self','terminal'),d.capture('ally','terminal',true)]});eq('terminal on first frame cannot be reused',d.p().partners,0);
+    d=driver();d.frame();for(let i=0;i<257;i++)d.frame({events:[d.capture('ally','terminal'+i,true)]});d.frame({events:[d.capture('self','newEnemy'),d.capture('ally','newEnemy',true)]});eq('terminal overflow fails closed',d.p().partners,0);
+    d=driver();d.frame({members:[d.member('self'),d.member('ally',200)]});for(let i=0;i<121;i++)d.frame({members:[d.member('self'),d.member('ally',200)]});d.frame({members:[d.member('self'),d.member('ally',1600)],events:[d.transfer('ally')]});eq('expired recovery rejected',d.p().lifeline,0);
+    d=driver();d.frame({members:[d.member('self',3000,1),d.member('ally',2000,2)]});d.frame({members:[d.member('self',3000,1)]});d.frame({members:[d.member('self',2000,2),d.member('ally',3000,1)],events:[d.transfer('ally')]});eq('ally disappearance breaks crown continuity',d.p().crown,0);
+    d=driver();const first=[d.member('self',3000,1),d.member('ally',2000,2)];d.frame({members:first});for(let i=0;i<302;i++)d.frame({members:first});d.frame({members:[d.member('self',2000,2),d.member('ally',3000,1)],events:[d.transfer('ally')]});eq('expired crown cannot rearm while still first',d.p().crown,0);
     eq('unavailable party revision is explicit',day.requiredCapabilities.find(x=>x.id==='party.ownership').minimumRevision,2);
+    const A=new Function('DailyTrophies',adapterCode+'\nreturn LMTrophyAdapter;')(sdk);
+    const party=sdk.negotiate(day.requiredCapabilities,A.descriptor,'agario.party');
+    eq('actual adapter refuses cooperative Party',party.ok,false);
+    eq('party ownership unavailable',party.missing.some(x=>x.id==='party.ownership'),true);
+    eq('official Party capability unavailable',party.missing.some(x=>x.id==='source.agario.party'),true);
+    eq('actual FFA mode cannot activate cooperative day',sdk.negotiate(day.requiredCapabilities,A.descriptor,A.mode).ok,false);
+    eq('metadata and code capabilities agree',JSON.stringify(description.capabilities.slice().sort()),JSON.stringify(day.requiredCapabilities.map(x=>x.id)));
+    eq('exactly 15 trophies',description.trials.reduce((n,t)=>n+t.trophies,0),15);
     return passes;
 }
 if(typeof module!=='undefined' && require.main===module) {
     const fs=require('node:fs'),path=require('node:path');
-    runTests(fs.readFileSync(path.join(__dirname,'../../src/core/trophy-core.js'),'utf8'),fs.readFileSync(path.join(__dirname,'day.js'),'utf8')).then(n=>console.log('January 8 candidate: '+n+' checks passed'),e=>{console.error(e);process.exitCode=1;});
+    runTests(fs.readFileSync(path.join(__dirname,'../../src/core/trophy-core.js'),'utf8'),fs.readFileSync(path.join(__dirname,'day.js'),'utf8'),fs.readFileSync(path.join(__dirname,'../../adapters/legend-mod/legend-mod-adapter.js'),'utf8'),JSON.parse(fs.readFileSync(path.join(__dirname,'description.json'),'utf8'))).then(n=>console.log('January 8 candidate: '+n+' checks passed'),e=>{console.error(e);process.exitCode=1;});
 }

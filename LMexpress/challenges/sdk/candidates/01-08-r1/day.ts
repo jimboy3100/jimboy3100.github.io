@@ -36,6 +36,8 @@ class January08 {
     p: Progress;
     stream = '';
     lastEvent = 0;
+    terminalOverflow = false;
+    prevFirst = false;
     saved = new Set<string>();
     eliminated = new Set<string>();
     prevAt: number|null = null;
@@ -51,12 +53,12 @@ class January08 {
     add(k: keyof Progress) { this.p[k] = Math.min(limits[k],this.p[k]+1); }
     resetContinuity() {
         this.prevAt=null; this.prevMembers.clear(); this.pair.clear(); this.recovery.clear();
-        this.joint.clear(); this.crown.clear(); this.top=false; this.topMs=0;
+        this.joint.clear(); this.crown.clear(); this.top=false; this.topMs=0; this.prevFirst=false;
         // Keep only the bounded, stream-local completed-life and event guards across gaps.
     }
     acceptMask(f: Frame) {
         if (this.stream !== f.stream) {
-            this.resetContinuity(); this.stream=f.stream; this.lastEvent=0; this.saved.clear(); this.eliminated.clear();
+            this.resetContinuity(); this.stream=f.stream; this.lastEvent=0; this.saved.clear(); this.eliminated.clear(); this.terminalOverflow=false;
         }
         const w=f.world, o=f.observed, r=f.rank, team=f.partyTeam;
         const u=o?.units?.[0];
@@ -64,7 +66,7 @@ class January08 {
         if (!f.eligible || !f.continuity || !A.validOwnership(f) || f.ownedLives.length!==1 ||
             !w || !r || !o || o.incomplete.length || o.units?.length!==1 || !u || !u.earning ||
             u.life!==f.localLife || u.state!=='alive' || u.cells!==w.count || !o.party ||
-            o.party.mode!=='agario.party' || !o.party.token || !team || team.complete!==true) {
+            o.party.mode!==':party' || !o.party.token || !team || team.complete!==true) {
             this.resetContinuity(); return mask(this.p);
         }
         if (!mass(w.mass) || !Number.isInteger(w.count) || w.count<1 || w.count>16 ||
@@ -116,9 +118,9 @@ class January08 {
         for(const ally of allies) {
             const id=ally.life, attempt=this.recovery.get(id);
             if(attempt && f.at-attempt.at>120000) this.recovery.delete(id);
-            if(this.p.lifeline<limits.lifeline && !this.saved.has(id) && !this.recovery.has(id) && ally.mass<300)
+            if(this.p.lifeline<limits.lifeline && !this.saved.has(id) && !this.recovery.has(id) && ally.mass<300 && (!this.prevMembers.has(id) || (this.prevMembers.get(id)?.mass ?? 0)>=300))
                 this.recovery.set(id,{at:f.at,donated:0});
-            if(fresh && local.rank===1 && !this.crown.has(id) && this.p.crown===0)
+            if(fresh && local.rank===1 && !this.prevFirst && !this.crown.has(id) && this.p.crown===0)
                 this.crown.set(id,{at:f.at,donated:false});
             const handoff=this.crown.get(id);
             if(handoff && f.at-handoff.at>300000) this.crown.delete(id);
@@ -128,25 +130,30 @@ class January08 {
             if(j.ally!==null && f.at-j.ally>60000) j.ally=null;
             if(j.local===null && j.ally===null) this.joint.delete(id);
         }
-        if(adjacent) for(const e of team.events) {
-            if(e.kind==='transfer' && e.donor===f.localLife && this.prevMembers.has(e.recipient)) {
+        for(const e of team.events) {
+            if(adjacent && e.kind==='transfer' && e.donor===f.localLife && this.prevMembers.has(e.recipient)) {
                 const rec=this.recovery.get(e.recipient);
                 // No credit for an attempt first discovered at the end of this packet.
                 if(rec && rec.at<f.at) rec.donated=Math.min(1200,rec.donated+e.mass);
                 const handoff=this.crown.get(e.recipient);
                 if(handoff && handoff.at<f.at) handoff.donated=true;
             }
-            if(e.kind==='capture' && this.p.partners<limits.partners && !this.eliminated.has(e.enemy)) {
-                if(!this.prevMembers.has(e.eater)) continue;
-                let j=this.joint.get(e.enemy);
-                if(!j) {
-                    if(this.joint.size>=256) continue;
-                    j={local:null,ally:null};this.joint.set(e.enemy,j);
+            if(e.kind==='capture' && this.p.partners<limits.partners && !this.terminalOverflow && !this.eliminated.has(e.enemy)) {
+                if(adjacent && this.prevMembers.has(e.eater)) {
+                    let j=this.joint.get(e.enemy);
+                    if(!j && this.joint.size<256) {j={local:null,ally:null};this.joint.set(e.enemy,j);}
+                    if(j) {if(e.eater===f.localLife) j.local=f.at; else j.ally=f.at;}
                 }
-                if(e.eater===f.localLife) j.local=f.at; else j.ally=f.at;
+                // A proven terminal life never becomes a new opponent in this stream,
+                // including a terminal observation that did not earn credit.
                 if(e.eliminated) {
-                    if(j.local!==null && j.ally!==null) {this.eliminated.add(e.enemy);this.add('partners');}
-                    this.joint.delete(e.enemy);
+                    const j=this.joint.get(e.enemy);
+                    if(this.eliminated.size>=256) {this.terminalOverflow=true;this.joint.clear();}
+                    else {
+                        this.eliminated.add(e.enemy);
+                        if(adjacent && j && j.local!==null && j.ally!==null) this.add('partners');
+                        this.joint.delete(e.enemy);
+                    }
                 }
             }
         }
@@ -163,7 +170,7 @@ class January08 {
         const top=fresh && local.rank!==null && local.rank<=3 && ranks.has(1) && ranks.has(2) && ranks.has(3);
         this.topMs=top && this.top && adjacent ? this.topMs+w.intervalMs : 0;
         if(this.topMs>=60000 && this.p.domination===0) this.add('domination');
-        this.top=top;this.prevAt=f.at;this.prevMembers=members;
+        this.top=top;this.prevFirst=fresh && local.rank===1;this.prevAt=f.at;this.prevMembers=members;
         return mask(this.p);
     }
 }
