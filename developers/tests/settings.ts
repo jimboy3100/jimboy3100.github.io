@@ -3901,6 +3901,39 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     check('#146 LM-ORG-12: active Theme Workshop preview does not leak unconfirmed sounds or theme into saveSettings or exportSettings',
         started && liveDuringPv && storedSoundDuringPv === 'https://example.com/confirmed.mp3' && storedGridDuringPv === true && expClean && storedAfterKeep === 'https://example.com/preview.mp3' && themeAfterKeep === '#222222',
         J({ started, liveDuringPv, storedSoundDuringPv, storedGridDuringPv, expClean, storedAfterKeep, themeAfterKeep }));
+
+    /* a theme's hudLayout goes through the HUD layout owner (LMHudEditor.applyLayout): applied with the theme,
+     * Revert puts the previous layout back, Keep keeps it; a theme without one or naming a layout the player
+     * does not have leaves the current layout */
+    let heActive = 'Mine';
+    const heCalls: string[] = [];
+    twCtx['LMHudEditor'] = {
+        active: () => heActive,
+        applyLayout: (n: string, quiet?: boolean) => {
+            heCalls.push(n + (quiet ? ':quiet' : ''));
+            const f = ['Mine', 'Wide'].filter((x) => x.toLowerCase() === String(n || '').toLowerCase())[0];
+            if (n && !f) return false;
+            heActive = f || '';
+            return true;
+        }
+    };
+    const twL = twApi as typeof twApi & { revert(): void };
+    twL.preview({ theme: { mainColor: '#333333' }, hudLayout: 'Wide' }, 'L1', 15000);
+    const appliedWithTheme = heActive === 'Wide';
+    twL.revert();
+    const backOnRevert = heActive === 'Mine';
+    twL.preview({ theme: { mainColor: '#444444' }, hudLayout: 'Wide' }, 'L2', 15000);
+    twL.keep();
+    const keptLayout = heActive === 'Wide';
+    heActive = 'Mine';
+    const callsBefore = heCalls.length;
+    twL.preview({ theme: { mainColor: '#555555' } }, 'L3', 15000);
+    twL.revert();
+    twL.preview({ theme: { mainColor: '#666666' }, hudLayout: 'Missing' }, 'L4', 15000);
+    twL.revert();
+    const untouched = heActive === 'Mine' && J(heCalls.slice(callsBefore)) === J(['Missing:quiet']);
+    check('Theme Workshop: applying a theme applies its HUD layout through LMHudEditor.applyLayout, Revert restores the previous layout, Keep keeps it; no hudLayout or an unknown one leaves the layout',
+        appliedWithTheme && backOnRevert && keptLayout && untouched, J({ appliedWithTheme, backOnRevert, keptLayout, untouched, heCalls }));
 }
 
 // #184 SOCK-13: retired relayDeltaV7 removed from defaults, schema, storage loader & UI; old saved/imported true/false discarded cleanly

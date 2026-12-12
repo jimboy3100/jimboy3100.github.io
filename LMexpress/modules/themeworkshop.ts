@@ -17,7 +17,9 @@
  * are dropped, sizes are capped. URLs are shown to the player before a theme that uses them is
  * applied.
  * A theme stands for the whole look: settings it leaves out get their shipped defaults, except
- * the cursor, the background and the sounds, which stay as they are.
+ * the cursor, the background and the sounds, which stay as they are. Its hudLayout names a saved HUD
+ * layout: applied with the theme when the player has it (Revert puts the previous one back); a theme
+ * without one keeps the current layout.
  */
 (function () {
     'use strict';
@@ -57,7 +59,8 @@
     /** @typedef {{ bid: string, kind: string, key: string, name: string }} TwBuiltin  a shipped preset (builtins) */
     /** @typedef {{ body: TwBody, name: string, urls: TwUrl[] }} TwPending  a preview waiting for the URL review */
     /** @typedef {{ t: Record<string, unknown>, s: Record<string, unknown>, stored: string | null }} TwSnap  the theme and sounds before a preview (snapshot) */
-    /** @typedef {{ snap: TwSnap, name: string, deadline: number, timer: number | null, sounds: string[], applied: Record<string, unknown>, appliedS: Record<string, unknown> }} TwPreview  the running preview */
+    /** @typedef {{ snap: TwSnap, name: string, deadline: number, timer: number | null, sounds: string[], applied: Record<string, unknown>, appliedS: Record<string, unknown>, layout: TwLayoutBack | null }} TwPreview  the running preview */
+    /** @typedef {{ prev: string, set: string }} TwLayoutBack  the HUD layout a preview replaced (prev) and the one it set (setLayout) */
 
     type TwValue = string | number | boolean;
     type TwTheme = Record<string, TwValue>;
@@ -75,7 +78,8 @@
     type TwBuiltin = { bid: string, kind: string, key: string, name: string };
     type TwPending = { body: TwBody, name: string, urls: TwUrl[] };
     type TwSnap = { t: Record<string, unknown>, s: Record<string, unknown>, stored: string | null };
-    type TwPreview = { snap: TwSnap, name: string, deadline: number, timer: number | null, sounds: string[], applied: Record<string, unknown>, appliedS: Record<string, unknown>, keys: string[] };
+    type TwPreview = { snap: TwSnap, name: string, deadline: number, timer: number | null, sounds: string[], applied: Record<string, unknown>, appliedS: Record<string, unknown>, keys: string[], layout: TwLayoutBack | null };
+    type TwLayoutBack = { prev: string, set: string };
     var own = Object.prototype.hasOwnProperty;
     function has(o: unknown, k: string): o is Record<string, unknown> { return !!o && own.call(o, k); }
     /* v: a plain object; its values are unchecked (stored or downloaded JSON). The test of
@@ -782,6 +786,28 @@
         });
         return changed;
     }
+    /* The theme's HUD layout through its owner (hudeditor.js LMHudEditor.applyLayout, which saves the active
+     * layout). A theme without one, a layout the player does not have or the one already active change nothing.
+     * Returns what Revert puts back, or null. */
+    /** @param {string | undefined} name @returns {TwLayoutBack | null} */
+    function setLayout(name: string | undefined): TwLayoutBack | null {
+        var he = W.LMHudEditor;
+        if (!name || !he || typeof he.applyLayout !== 'function' || typeof he.active !== 'function') return null;
+        try {
+            var prev = he.active();
+            if (!he.applyLayout(name, true)) return null;
+            var set = he.active();
+            return set !== prev ? { prev: prev, set: set } : null;
+        } catch (e) { return null; }
+    }
+    /* Revert: the layout from before the preview, unless the active layout changed after the preview set it
+     * (the player's newer choice stays, as for the theme values) */
+    /** @param {TwLayoutBack | null} back */
+    function restoreLayout(back: TwLayoutBack | null) {
+        var he = W.LMHudEditor;
+        if (!back || !he || typeof he.applyLayout !== 'function' || typeof he.active !== 'function') return;
+        try { if (he.active() === back.set) he.applyLayout(back.prev, true); } catch (e) { }
+    }
     /* true when the gameplay settings with the sounds were saved: a refused save (a full
      * storage throws, unreadable stored settings return false) is not taken as saved */
     function saveSounds() {
@@ -813,9 +839,10 @@
         var snap = snapshot();
         /* applied / appliedS are set below, before anything reads them */
         var shown = target || effectiveTheme(body, T());
-        preview = /** @type {TwPreview} */ ((/** @type {Partial<TwPreview>} */ ((({ snap: snap, name: name || '', deadline: 0, timer: null, sounds: [], keys: Object.keys(shown) })) as Partial<TwPreview>)) as TwPreview);
+        preview = /** @type {TwPreview} */ ((/** @type {Partial<TwPreview>} */ ((({ snap: snap, name: name || '', deadline: 0, timer: null, sounds: [], keys: Object.keys(shown), layout: null })) as Partial<TwPreview>)) as TwPreview);
         setValues(shown, false);
         preview.sounds = setSounds(body.sounds);
+        preview.layout = setLayout(body.hudLayout);
         /* the time runs from when the preview is shown: applying a whole theme can take longer than
          * a short preview (a slow device), which then ended before it was ever seen */
         /* no ms: undefined > 0 is false, the default is used */
@@ -873,6 +900,7 @@
                 p.sounds.forEach(function (sk) { if (s[sk] === twNeed(p).appliedS[sk]) sback[sk] = twNeed(p).snap.s[sk]; });
                 if (setSounds(sback).length && !gameplayReplaced) saveSounds();
             }
+            restoreLayout(p.layout);
             if (!quiet) toast('info', esc(tx(newer ? 'revertedNewer' : auto ? 'revertedAuto' : 'reverted')));
         }
         if (!quiet) showFrame(true);
