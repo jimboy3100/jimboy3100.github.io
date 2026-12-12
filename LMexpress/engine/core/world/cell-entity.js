@@ -44,6 +44,16 @@ function ogarbasicassembly(id, e, s, size, color, isFood, isVirus, isPlayer, sho
     this._lmJn = 0;
     /** @type {LmJellyPoint[] | null} */
     this._lmJa = this.points;
+    /* #225: the fields that later hold fractions or clock times (moveCell, movePoints, the mass
+     * label, the update and velocity times, the eat pulse) are first stored here as a double, so
+     * the cell's hidden class gives them a double field from the start; their real values are
+     * set below. Stored first as small integers, the first fraction changed the field's kind:
+     * V8 then retires the cell's hidden class and every one after it, and moves each live cell
+     * to the new one on its next access (some 20 us for a cell of about 250 fields), so the
+     * first pass over 10000 pellets after it (the food packing) took 100-230 ms, a few times
+     * in a session's first seconds. */
+    this.x = this.y = this.size = this.alpha = this.maxPointRad = this.kMass = this.scale = this.fontSize =
+        this.time = this._lmMassAt = this._lmVelocityAt = this._eatPulseTime = 0.5;
     this.maxPointRad = 0;
     /* centre the last movePoints() placed the points around (NaN: none yet) and
      * whether frames between jelly steps moved them since (LM.holdJellyCells) */
