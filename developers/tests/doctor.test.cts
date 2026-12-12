@@ -52,7 +52,7 @@ function layout(resolvable: boolean): Layout {
     put(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-pixi-init.ts'), "        _lmPixiVer: '" + pixi + "',\n");
     if (resolvable) {
         const nm = path.join(dev, 'node_modules');
-        put(path.join(nm, 'typescript', 'package.json'), JSON.stringify({ name: 'typescript', version: pkg.devDependencies.typescript }));
+        put(path.join(nm, 'typescript', 'package.json'), JSON.stringify({ name: 'typescript', version: pkg.devDependencies['typescript'] }));
         put(path.join(nm, 'typescript', 'lib', 'tsc.js'), "'use strict';\n");
         put(path.join(nm, '@types', 'node', 'package.json'), JSON.stringify({ name: '@types/node', version: pkg.devDependencies['@types/node'] }));
     }
@@ -85,7 +85,7 @@ nodeTest.test('doctor exits 0 with a fake resolvable layout', () => {
     try {
         const r = run(l, 'doctor.js', []);
         assert.equal(r.status, 0, r.out);
-        assert.match(r.out, new RegExp('^ok +TypeScript ' + pkg.devDependencies.typescript.replace(/\./g, '\\.') + ' checker', 'm'));
+        assert.match(r.out, new RegExp('^ok +TypeScript ' + pkg.devDependencies['typescript'].replace(/\./g, '\\.') + ' checker', 'm'));
         assert.match(r.out, new RegExp('^ok +@types/node ' + pkg.devDependencies['@types/node'].replace(/\./g, '\\.') + ' ', 'm'));
         assert.match(r.out, /^info +git: not a git checkout/m);
         assert.doesNotMatch(r.out, /^(FAIL|WARN)/m);

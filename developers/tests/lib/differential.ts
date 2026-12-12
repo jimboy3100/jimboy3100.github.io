@@ -329,7 +329,7 @@ const SKIN_SPINE = { skin_kraken: 'Kraken' };
  * o.resolverSrc: a skinresolver.js source (loaded after the registry of this tree) */
 function runSkinKinds(o: SkinKindsOpts, ids: readonly (string | null)[]): { kind: unknown; url: unknown }[] {
     const ctx: Record<string, unknown> = { console, URL, Map, Set, LM_CUSTOM_SKINS_CDN: 'https://cdn.test/custom', _lmSkinResAsked: 1, document: { currentScript: null } };
-    ctx.window = ctx;
+    ctx['window'] = ctx;
     vm.createContext(ctx);
     let R: {
         buildVanillaMap(cfg: unknown, spine: unknown): unknown;
@@ -339,12 +339,12 @@ function runSkinKinds(o: SkinKindsOpts, ids: readonly (string | null)[]): { kind
     if (o.resolverSrc) {
         vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress', 'engine', 'skinregistry.js'), 'utf8'), ctx);
         vm.runInContext(o.resolverSrc, ctx);
-        R = ctx.LMSkinResolver as typeof R;
+        R = ctx['LMSkinResolver'] as typeof R;
     } else {
         vm.runInContext(o.stubSrc || '', ctx);
         R = vm.runInContext('_lmSkinRes()', ctx) as typeof R;
     }
-    ctx.VanillaSkinUrlMap = R.buildVanillaMap(SKIN_CONFIG, SKIN_SPINE);
+    ctx['VanillaSkinUrlMap'] = R.buildVanillaMap(SKIN_CONFIG, SKIN_SPINE);
     const safe = (f: () => unknown): unknown => { try { return f(); } catch (_e) { return 'throws'; } };
     return ids.map((id) => ({ kind: safe(() => R.classify(id)), url: safe(() => R.idUrl(id) || '') }));
 }
@@ -490,7 +490,7 @@ function spectWorldEnv(core: string, spectSrc: string, withWalk?: boolean): Spec
         return core.slice(a, b + (plus ? to.length : 0));
     };
     const g: Record<string, unknown> = { console: { log() { }, warn() { }, error() { } }, Date, Math, JSON, Buffer, Map, Set, Array, Float64Array, Int32Array, RangeError, Uint8Array, DataView, ArrayBuffer };
-    g.window = g;
+    g['window'] = g;
     vm.createContext(g);
     vm.runInContext([
         slice('var LM_UNIT_ID_STEP = ', 'var _lmMbGridTime = -1;'),
@@ -513,7 +513,7 @@ function spectWorldEnv(core: string, spectSrc: string, withWalk?: boolean): Spec
         '  rgb2Hex: function (r, g, b) { return "#" + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1); }, vanillaskins: function () { } };',
         'window.legendmod = LM; var legendmod = LM; this.LM = LM; window.spects = [];'
     ].join('\n'), g);
-    if (withWalk) Object.assign(g.LM as Record<string, unknown>, vm.runInContext(worldWalk(core), g) as Record<string, unknown>);
+    if (withWalk) Object.assign(g['LM'] as Record<string, unknown>, vm.runInContext(worldWalk(core), g) as Record<string, unknown>);
     /* lmStateTable of lib-guard.js (STATE-2), the body of a tile's state steps ('' in a copy from before it) */
     vm.runInContext(sourcePaths.stateTableOf(core), g);
     vm.runInContext(spectSrc.replace(/\r\n/g, '\n') + '\nthis.Spect = Spect;', g);
@@ -605,7 +605,7 @@ function runConfigIndex(src: string, sections: Readonly<Record<string, unknown>>
         if (ref !== undefined) return ref;
         if (Array.isArray(v)) return v.map(snap);
         const out: Record<string, unknown> = Object.create(null);
-        if (Object.getPrototypeOf(v) !== null) out.$plain = true;
+        if (Object.getPrototypeOf(v) !== null) out['$plain'] = true;
         for (const [k, item] of Object.entries(v)) out[k] = snap(item);
         return out;
     };

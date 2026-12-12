@@ -197,19 +197,19 @@ const SKIN_SPINE = { skin_kraken: 'Kraken' };
  * o.resolverSrc: a skinresolver.js source (loaded after the registry of this tree) */
 function runSkinKinds(o, ids) {
     const ctx = { console, URL, Map, Set, LM_CUSTOM_SKINS_CDN: 'https://cdn.test/custom', _lmSkinResAsked: 1, document: { currentScript: null } };
-    ctx.window = ctx;
+    ctx['window'] = ctx;
     vm.createContext(ctx);
     let R;
     if (o.resolverSrc) {
         vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress', 'engine', 'skinregistry.js'), 'utf8'), ctx);
         vm.runInContext(o.resolverSrc, ctx);
-        R = ctx.LMSkinResolver;
+        R = ctx['LMSkinResolver'];
     }
     else {
         vm.runInContext(o.stubSrc || '', ctx);
         R = vm.runInContext('_lmSkinRes()', ctx);
     }
-    ctx.VanillaSkinUrlMap = R.buildVanillaMap(SKIN_CONFIG, SKIN_SPINE);
+    ctx['VanillaSkinUrlMap'] = R.buildVanillaMap(SKIN_CONFIG, SKIN_SPINE);
     const safe = (f) => { try {
         return f();
     }
@@ -418,7 +418,7 @@ function spectWorldEnv(core, spectSrc, withWalk) {
         return core.slice(a, b + (plus ? to.length : 0));
     };
     const g = { console: { log() { }, warn() { }, error() { } }, Date, Math, JSON, Buffer, Map, Set, Array, Float64Array, Int32Array, RangeError, Uint8Array, DataView, ArrayBuffer };
-    g.window = g;
+    g['window'] = g;
     vm.createContext(g);
     vm.runInContext([
         slice('var LM_UNIT_ID_STEP = ', 'var _lmMbGridTime = -1;'),
@@ -442,7 +442,7 @@ function spectWorldEnv(core, spectSrc, withWalk) {
         'window.legendmod = LM; var legendmod = LM; this.LM = LM; window.spects = [];'
     ].join('\n'), g);
     if (withWalk)
-        Object.assign(g.LM, vm.runInContext(worldWalk(core), g));
+        Object.assign(g['LM'], vm.runInContext(worldWalk(core), g));
     /* lmStateTable of lib-guard.js (STATE-2), the body of a tile's state steps ('' in a copy from before it) */
     vm.runInContext(sourcePaths.stateTableOf(core), g);
     vm.runInContext(spectSrc.replace(/\r\n/g, '\n') + '\nthis.Spect = Spect;', g);
@@ -538,7 +538,7 @@ function runConfigIndex(src, sections) {
             return v.map(snap);
         const out = Object.create(null);
         if (Object.getPrototypeOf(v) !== null)
-            out.$plain = true;
+            out['$plain'] = true;
         for (const [k, item] of Object.entries(v))
             out[k] = snap(item);
         return out;

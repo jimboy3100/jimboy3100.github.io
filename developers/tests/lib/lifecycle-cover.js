@@ -159,7 +159,7 @@ function attach(ctx) {
                 problems.push(label + ': tile state lag ' + lag.join(', '));
             }
         }
-        if (process.env.LM_LC_TRACE)
+        if (process.env['LM_LC_TRACE'])
             console.log('  LC ' + label + ': ' + [...units].map((u) => u.number + ' ' + name(u._lmUnitState)).join(', ') + ' | ' + list.filter((s) => s && !s.player).map((s) => s._lmTileState).join(','));
         const v = R.checkInvariants();
         if (v)
@@ -194,8 +194,8 @@ function attach(ctx) {
             }
         }
         const out = { tag: tag || '', steps, unit, tile, tileLagSteps: lagSteps, tileLagMax: lagMax, rosterReads, rosterOffline, liveReads, liveOffline, entryReads, problems: problems.slice() };
-        if (process.env.LM_LC_COVER)
-            fs.appendFileSync(process.env.LM_LC_COVER, JSON.stringify(out) + '\n');
+        if (process.env['LM_LC_COVER'])
+            fs.appendFileSync(process.env['LM_LC_COVER'], JSON.stringify(out) + '\n');
         return out;
     }
     function detach() {
