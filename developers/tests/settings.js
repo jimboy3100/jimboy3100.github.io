@@ -4800,9 +4800,10 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     };
     check('#206 Modified only: one toggle beside the search (no stored setting), reset through the normal setter, the shared row lookup, a settingsChange listener only while on', Object.values(wiring).every(Boolean), J(wiring));
 }
-/* #203 Settings > HUD Show Shortcuts and Show Everything (the Tools tab buttons before): both on by default; the old
- * button's stored choice (SHOSHOBtn "true" / "false") is taken once by a save without the setting, on load and on
- * import; no stored choice keeps the default; a save that has the setting keeps it */
+/* #203 Settings > HUD Show Shortcuts and Show Everything (the Tools tab buttons before): both on by default; a save
+ * without the setting and a stored old button value (SHOSHOBtn "true" / "false") gets the row shown once, on load
+ * and on import (owner decision 2026-12-12: the old loader's double click left "false" for players who never chose
+ * it); no stored value keeps the default; a save that has the setting keeps it, so a later switch-off stays */
 {
     const F = ctx.lmFoldShortcutsRow;
     const fold = (s, legacy) => ({ changed: F(s, legacy), v: s.showShortcuts });
@@ -4810,9 +4811,10 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         defaults: D.showShortcuts === true && D.showEverything === true,
         none: J(fold({}, null)) === J({ changed: false, v: undefined }),
         junk: J(fold({}, 'yes')) === J({ changed: false, v: undefined }),
-        off: J(fold({}, 'false')) === J({ changed: true, v: false }),
+        off: J(fold({}, 'false')) === J({ changed: true, v: true }),
         on: J(fold({}, 'true')) === J({ changed: true, v: true }),
         kept: J(fold({ showShortcuts: true }, 'false')) === J({ changed: false, v: true }),
+        keptOff: J(fold({ showShortcuts: false }, 'false')) === J({ changed: false, v: false }) && J(fold({ showShortcuts: false }, 'true')) === J({ changed: false, v: false }),
         notObject: F(null, 'false') === false
     };
     const st = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-settings-storage.ts'), 'utf8');
@@ -4827,7 +4829,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         hudGroup: /addOptions\(\["showShortcuts", "showEverything", [^\]]*\], "hudGroup"\)/.test(mb),
         toolsGone: !/id="SHOSHOBtn"|id="HideAllBthn"/.test(ds) && !/\$\('#(SHOSHOBtn|HideAllBthn)'\)/.test(eb)
     };
-    check('#203 Show Shortcuts / Show Everything: on by default, the old button\'s choice taken once (load and import), no choice keeps the default, Settings > HUD rows, Tools buttons gone', Object.values(cases).every(Boolean) && Object.values(wiring).every(Boolean), J(Object.assign({}, cases, wiring)));
+    check('#203 Show Shortcuts / Show Everything: on by default, an old button value ("false" too) shows the row once (load and import), a saved switch-off stays, no value keeps the default, Settings > HUD rows, Tools buttons gone', Object.values(cases).every(Boolean) && Object.values(wiring).every(Boolean), J(Object.assign({}, cases, wiring)));
 }
 /* #212: a read that failed (the storage threw) never lets a later save replace the data that was not
  * read. The real load / save code of each owner (Practice configuration and bests, the gamepad button

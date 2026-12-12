@@ -713,13 +713,15 @@ function lmSettingValue(key: string, value: unknown): unknown {
 }
 /* #203: the Tools tab button Show / Hide Shortcuts (localStorage SHOSHOBtn: "true" shown, "false" hidden; never
  * pressed: hidden) became Settings > HUD "Show Shortcuts", on by default. A stored set from before it (no
- * showShortcuts) takes the button's stored choice once; without one the new default applies. The old key stays
- * (it follows the setting: app-visibility.js setShortcutsRow), as Theme > HUD Rounded corners took MAINBTBtn.
+ * showShortcuts) with a stored button value gets the row shown once (owner decision 2026-12-12): the old
+ * loader's double click at every language pack load left "false" for players who never chose it, so a stored
+ * "false" is no choice. The setting is saved then, so a later switch-off in Settings > HUD stays. The old key
+ * stays (it follows the setting: app-visibility.js setShortcutsRow), as Theme > HUD Rounded corners took MAINBTBtn.
  * s: the stored or imported gameplay settings; legacy: SHOSHOBtn's value. True when s changed. */
 /** @param {LmStoredSettings | null | undefined} s @param {unknown} legacy @returns {boolean} */
 function lmFoldShortcutsRow(s: LmStoredSettings | null | undefined, legacy: unknown): boolean {
     if (!s || typeof s !== 'object' || Object.prototype.hasOwnProperty.call(s, 'showShortcuts') || (legacy !== 'true' && legacy !== 'false')) return false;
-    s.showShortcuts = legacy === 'true';
+    s.showShortcuts = true;
     return true;
 }
 /* #206 Settings > Modified only: whether the player's value of setting key differs from its default.
