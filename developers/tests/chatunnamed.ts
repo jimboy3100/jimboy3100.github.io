@@ -496,11 +496,17 @@ check('the label is in the language packs (English and Greek differ)', label() &
     b.ctx.window['master'] = { _lmDropTimer: 77 };
     timers.splice(0).forEach((f) => f());
     const withMaster = connects.length;
+    /* the same for master's realm refusal recovery (reason 11, _lmRealmTimer: the token refresh or the
+     * recovery server): core.connect superseded it and went back to the restarting server */
     fn99.call(dropped, new DataView(new Uint8Array(restart).buffer));
-    b.ctx.window['master'] = { _lmDropTimer: null };
+    b.ctx.window['master'] = { _lmDropTimer: null, _lmRealmTimer: 78 };
     timers.splice(0).forEach((f) => f());
-    check('a restart notice\'s reconnect defers to master\'s pending delayed reconnect (none pending: it reconnects)',
-        withMaster === 0 && connects.join() === 'wss://imsolo.pro:2102', JSON.stringify({ withMaster, connects }));
+    const withRealm = connects.length;
+    fn99.call(dropped, new DataView(new Uint8Array(restart).buffer));
+    b.ctx.window['master'] = { _lmDropTimer: null, _lmRealmTimer: null };
+    timers.splice(0).forEach((f) => f());
+    check('a restart notice\'s reconnect defers to master\'s pending delayed reconnect or realm recovery (none pending: it reconnects)',
+        withMaster === 0 && withRealm === 0 && connects.join() === 'wss://imsolo.pro:2102', JSON.stringify({ withMaster, withRealm, connects }));
 }
 {
     const b = boot();

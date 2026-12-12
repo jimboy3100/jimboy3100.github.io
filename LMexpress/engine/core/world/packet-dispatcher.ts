@@ -1365,9 +1365,11 @@
                     if (restartSelf._lmClientOutdated !== undefined && restartSelf._lmClientOutdated === restartSeq) return;
                     if (restartSelf.ws !== reconnWs) return;
                     if (restartSelf._reconnTimer) return;
-                    /* master's own delayed reconnect after the drop (onDisconnect's backoff, _lmDropTimer) is
-                     * pending: it reopens the connection, no second connect beside it */
-                    if (window.master && window.master._lmDropTimer) return;
+                    /* master's own delayed reconnect after the drop (onDisconnect's backoff, _lmDropTimer) or
+                     * its realm refusal recovery (reason 11: the token refresh or the recovery server,
+                     * _lmRealmTimer) is pending: it reopens the connection, no second connect beside it
+                     * (core.connect superseded that recovery and went back to the restarting server) */
+                    if (window.master && (window.master._lmDropTimer || window.master._lmRealmTimer)) return;
                     if (restartSelf.socket && restartSelf.socket.readyState <= 1) return;
                     if (window.core && window.core.connect && reconnWs) {
                         window.core.connect(reconnWs);

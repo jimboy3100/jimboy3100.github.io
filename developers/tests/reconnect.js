@@ -5627,6 +5627,39 @@ pending.push((async () => {
     const controlled = failTwice(mk(3, true), 3);
     const tile = failTwice(mk(5, false), null);
     check('a background unit\'s failed v3 check opens no main menu and no "press Play again" toast over P1; the controlled unit still tells', background === '' && otherUnit === '' && controlled === 'toast,menu' && tile === '', JSON.stringify({ background, otherUnit, controlled, tile }));
+    /* its pending focus and respawn request end at once (_lmFocusDrop, once) when the check fails or gives no
+     * token, as P1's (owner.failed): they waited for their 25 s grace; a token, a tile, a living unit or a
+     * socket replaced meanwhile drop nothing */
+    const mkU = (n, player, extra) => {
+        const u = Object.assign(mk(n, player), { drops: 0, sent: 0, _lmFocusDrop() { u.drops++; } }, extra || {});
+        u['createView'] = (len) => new DataView(new ArrayBuffer(len));
+        u['sendMessage'] = () => { u['sent'] = 1; };
+        return u;
+    };
+    const failed = mkU(3, true);
+    failTwice(failed, null);
+    const ctl = mkU(3, true);
+    failTwice(ctl, 3);
+    const tileU = mkU(5, false);
+    failTwice(tileU, null);
+    const living = mkU(3, true, { active: true });
+    failTwice(living, null);
+    const moved = mkU(3, true);
+    on87.call(moved);
+    moved['connectionGeneration'] = 2;
+    runs.splice(0).forEach((r) => r.bad('x'));
+    timers.splice(0).forEach((f) => f());
+    runs.splice(0).forEach((r) => r.bad('x'));
+    const empty = mkU(3, true);
+    on87.call(empty);
+    runs.splice(0).forEach((r) => r.ok(''));
+    timers.splice(0).forEach((f) => f());
+    const token = mkU(3, true);
+    on87.call(token);
+    runs.splice(0).forEach((r) => r.ok('tok'));
+    timers.splice(0).forEach((f) => f());
+    const drops = [failed, ctl, tileU, living, moved, empty, token].map((u) => u.drops).join();
+    check('a unit\'s failed or empty v3 check ends its pending focus and respawn request at once, exactly once (a token, a tile, a living unit or a replaced socket: none)', drops === '1,1,0,0,0,1,0' && token['sent'] === 1, drops);
 })();
 /* #136 (DEP-01/DEP-02, as #146 LM-B51 for v2): the real _lmOp87 keeps this socket's v3 challenge open
  * (_lmV3CaptchaReq, the socket and sequence that asked) until its token or its failure (owner.failed, also
@@ -5673,7 +5706,7 @@ pending.push((async () => {
     const rd = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     const sp = sourceAst.symbols(rd('LMexpress/engine/spect.js'), 'spect.js');
     const mbp = sourceAst.symbols(rd('LMexpress/engine/core/multibox/mb-players.js'), 'mb-players.js');
-    const src = rd('LMexpress/engine/spect/unit-spawn.js') + '\n' + rd('LMexpress/engine/spect/mb-login.js') + '\n' + mbp.symbol('lmMbTokenSlot') +
+    const src = rd('LMexpress/engine/spect/unit-spawn.js') + '\n' + rd('LMexpress/engine/spect/mb-login.js') + '\n' + rd('LMexpress/engine/spect/unit-send.js') + '\n' + mbp.symbol('lmMbTokenSlot') +
         '\nObject.assign(Spect.prototype, {' + sp.symbol('Spect/getTheOppositeSocialToken') + '});';
     const nowS = Math.floor(Date.now() / 1000);
     const scene = (o) => {
@@ -5818,6 +5851,34 @@ pending.push((async () => {
         const p3Before = s.log.length;
         p3.getTheOppositeSocialToken();
         check('BUG 2 login: a free saved account of the bank logs P2 in (reserved before it is sent, nobody asked); P3 never gets that account and, the bank empty for it, plays as a quiet guest (only P2 is ever asked)', s.log[0] === 'P2 token:jwt.free@1 reserved' && p3Before === 1 && s.log.slice(1).join() === 'P3 spawn:hello' && s.toasts.length === 0 && s.ctx['MultiPending'] === null && s.accOf(p2) === 'g:free' && s.accOf(p3) === '' && s.log.indexOf('P3 token:jwt.free@1 reserved') < 0, JSON.stringify({ log: s.log }));
+    }
+    /* a refused token (102 type 20 before the login answer, _lm102) drops only the token that socket sent (the
+     * real sendAccessToken records it): P2's saved account's token refused leaves master's cached token of
+     * another account (a later popup's) and P1's login as they are (it cleared the cache by P1's provider
+     * alone); the cached token sent and refused is dropped from master and from its saved account */
+    {
+        const s = scene({ ready: true, accounts: [{ sub: 'bank' }, { sub: 'cache' }] });
+        const master = s.ctx['master'];
+        s.ctx['legendmod'] = { clientVersionString: '3.11.20' };
+        s.ctx['application'] = { writeUint32(a, n) { a.push(n & 127); } };
+        const real = (u) => {
+            delete u['sendGplusToken'];
+            return Object.assign(u, { socket: {}, connectionOpened: true, clientKey: 1, isSocketOpen: () => true, sendMessage: () => true, _lmLoginAnswered: false });
+        };
+        const listOf = () => JSON.parse(String(s.ctx['localStorage'].getItem('lmMbAccounts') || '[]'));
+        const p2 = real(s.unit(2));
+        s.ctx['lmMbAccSend'](p2, s.ctx['lmMbAccById']('g:bank'));
+        master['accessTokenGPlus'] = 'jwt.cache';
+        const sent2 = p2['_lmSentToken'];
+        p2['_lm102'].call(p2, 20);
+        const bankLeft = listOf().map((a) => a.id + '=' + a.token).join();
+        const keptCache = master['accessTokenGPlus'] === 'jwt.cache' && master['accessToken'] === 'fb-p1' && bankLeft === 'g:bank=,g:cache=jwt.cache';
+        const p3 = real(s.unit(3));
+        p3['sendGplusToken'].call(p3, String(master['accessTokenGPlus']));
+        s.ctx['lmMbAccAttach'](p3, 'jwt.cache');
+        p3['_lm102'].call(p3, 20);
+        const cacheGone = master['accessTokenGPlus'] === null && master['accessToken'] === 'fb-p1' && listOf().every((a) => a.token === '');
+        check('MB refused token (102 type 20): only the token the socket sent is dropped: a saved account\'s leaves master\'s cached token of another account and P1\'s login; the cached one sent goes from master and its account', sent2 === 'jwt.bank' && keptCache && cacheGone && p2['_lmGuestNext'] === true && p3['_lmGuestNext'] === true, JSON.stringify({ sent2, keptCache, bankLeft, cacheGone, cached: master['accessTokenGPlus'] }));
     }
 })();
 /* Saved multibox accounts (spect/mb-login.js, the real file): while a forced refresh of the main Google login

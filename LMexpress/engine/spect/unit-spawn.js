@@ -596,15 +596,20 @@
             /* disconnect (20) after this socket's token and before its login answer: the server refused
              * that token (invalid, expired). The cached one (the other provider's, never the main
              * player's) was sent again on every reconnect for 45 min and the unit ended offline: it is
-             * dropped and this unit's next hello plays as guest (getTheOppositeSocialToken). */
+             * dropped and this unit's next hello plays as guest (getTheOppositeSocialToken). Only the
+             * token this socket sent (_lmSentToken, sendAccessToken) is dropped: master's cached one when
+             * it was that one, the saved account's that holds it; a saved account's token refused left
+             * master's cached token of another account (a later popup's) as it is (it was dropped by
+             * P1's provider alone). P1's own login (master.accessToken) is never one of them. */
             if (type === 20 && this.player && this.accessTokenSent && !this._lmLoginAnswered && typeof master !== 'undefined' && master) {
-                if (master.context === 'facebook')
+                var refusedTok = this._lmSentToken || '';
+                if (refusedTok && master.accessTokenGPlus === refusedTok)
                     master.accessTokenGPlus = null;
-                else if (master.context === 'google')
+                if (refusedTok && master.accessTokenFB === refusedTok)
                     master.accessTokenFB = null;
                 /* a saved account's token (spect/mb-login.js) is dropped too: refreshed at its next login */
-                if (typeof lmMbAccRefused === 'function')
-                    lmMbAccRefused(this);
+                if (refusedTok && typeof lmMbAccRefused === 'function')
+                    lmMbAccRefused(this, refusedTok);
                 if (!owns())
                     return false;
                 this._lmGuestNext = true;
