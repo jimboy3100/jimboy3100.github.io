@@ -122,16 +122,19 @@
      * that follow their pointerdown at once, an older browser's click) when the latest press is the closing one.
      * MM-R09: the closing press is given up when the window loses the focus or the page is hidden (no pointerup comes
      * then: the input owner, input-handlers.js, releases its held inputs on the same events) and after HOLD_MAX_MS
-     * without its pointerup / pointercancel, so the listeners always go. */
-    var SWALLOW_MS = 500, TAIL_MS = 300, HOLD_MAX_MS = 4000;
+     * without its pointerup / pointercancel, so the listeners always go.
+     * MM-R10: after its release a closing press keeps its tail (TAIL_MS): all of its click and contextmenu (in either
+     * order) are swallowed, not only the first one. A new pointerdown with the same pointerId (a mouse reuses its id) is a
+     * new press: it retires the released one, so neither that press nor its click is swallowed.
+     * MM-R11: each closing press is its own gesture (at most GESTURE_MAX, the oldest dropped): a later row opened and
+     * closed by another press does not take the first one's events, and a closing press's late event is matched before
+     * an open row is looked at (it never closes or reaches that row). */
+    var SWALLOW_MS = 500, TAIL_MS = 300, HOLD_MAX_MS = 4000, GESTURE_MAX = 4;
     var INSIDE = '#minimap-hud > .lm-shortcut-row, #lm-mini-panel, #lm-pip-btn';
-    var dismissBound = false, swallowUntil = 0, unbindTimer = 0, eventsBound = false, holdTimer = 0;
-    /** the pointer of the press on the game that closed the row, until that press and its tail end; null otherwise */
-    var pressId = null;
-    /** that press is still held (no pointerup / pointercancel yet) */
-    var held = false;
-    /** the latest press (pointerdown) is the closing one: its compatibility events and pointerId-less ones are its */
-    var lastOwn = false;
+    var dismissBound = false, unbindTimer = 0, eventsBound = false;
+    var gestures = [];
+    /** the latest press (pointerdown) is that closing press: its compatibility events and pointerId-less ones are its */
+    var lastOwn = null;
     /** the open row's name, '' when none is open */
     function openName() {
         for (var i = 0; i < PANEL_NAMES.length; i++)
@@ -162,52 +165,93 @@
             e.preventDefault();
         e.stopImmediatePropagation();
     }
+    /** a closing press still owns its events: held, or its window / tail not over */
+    function ownsNow(g, now) { return g.held || now < g.until; }
+    function dropGesture(g) {
+        if (g.timer) {
+            clearTimeout(g.timer);
+            g.timer = 0;
+        }
+        var i = gestures.indexOf(g);
+        if (i >= 0)
+            gestures.splice(i, 1);
+        if (lastOwn === g)
+            lastOwn = null;
+    }
+    /** @param {number} pid */
+    function gestureOf(pid) {
+        for (var i = 0; i < gestures.length; i++)
+            if (gestures[i].id === pid)
+                return gestures[i];
+        return null;
+    }
+    function anyHeld() {
+        for (var i = 0; i < gestures.length; i++)
+            if (gestures[i].held)
+                return true;
+        return false;
+    }
     /** @param {Event} e */
     function onPointer(e) {
-        var t = asEl(e.target), ty = e.type;
+        var t = asEl(e.target), ty = e.type, now = Date.now();
         var pid = typeof e.pointerId === 'number' ? e.pointerId : null;
+        /* the presses whose window or tail is over are let go */
+        for (var gi = gestures.length - 1; gi >= 0; gi--)
+            if (!ownsNow(gestures[gi], now))
+                dropGesture(gestures[gi]);
         if (ty === 'pointerup' || ty === 'pointercancel') {
-            /* the closing press ends: its click / contextmenu may follow shortly */
-            if (held && pid === pressId) {
-                endHold();
-                swallowUntil = Math.max(swallowUntil, Date.now() + TAIL_MS);
+            /* a closing press ends: its click / contextmenu may follow shortly (its tail) */
+            var up = pid !== null ? gestureOf(pid) : null;
+            if (up && up.held) {
+                up.held = false;
+                if (up.timer) {
+                    clearTimeout(up.timer);
+                    up.timer = 0;
+                }
+                up.until = Math.max(up.until, now + TAIL_MS);
                 scheduleUnbind();
             }
             return;
         }
+        if (ty === 'pointerdown') {
+            /* a new press is never a closing press's own event. MM-R10: the same pointer pressed again (a mouse reuses
+             * its id) is a new press: the released one with that id retires; a press without pointer events is reached
+             * only as the latest press, which this one now is */
+            for (var di = gestures.length - 1; di >= 0; di--) {
+                var dg = gestures[di];
+                if (dg.id === null || (pid !== null && dg.id === pid))
+                    dropGesture(dg);
+            }
+            lastOwn = null;
+        }
+        else {
+            /* MM-R11: a closing press's own event (its mousedown / touchstart / click / contextmenu) is matched first, also
+             * while another row is open: by its pointerId, else (no pointerId) when the latest press is that closing press */
+            var own = pid !== null ? gestureOf(pid) : lastOwn;
+            if (own && ownsNow(own, now) && gameSurface(t)) {
+                swallow(e);
+                return;
+            }
+        }
         if (!openName()) {
-            if (ty === 'pointerdown') {
-                /* a new press is the game's; without a pointerId (no closing pointer) it ends the swallow window */
-                lastOwn = false;
-                if (pressId === null)
-                    swallowUntil = 0;
+            if (ty === 'pointerdown')
                 scheduleUnbind();
-                return;
-            }
-            /* the closing press's own mousedown / touchstart / click / contextmenu; its click or contextmenu after
-             * its release ends that */
-            if (!(held || Date.now() < swallowUntil) || !gameSurface(t))
-                return;
-            if (!(pid !== null ? pressId !== null && pid === pressId : lastOwn))
-                return;
-            swallow(e);
-            if ((ty === 'click' || ty === 'contextmenu') && !held) {
-                swallowUntil = 0;
-                scheduleUnbind();
-            }
             return;
         }
         if (ty === 'click' || ty === 'contextmenu' || (t && t.closest(INSIDE)))
             return;
         var surface = gameSurface(t);
         if (surface) {
-            swallowUntil = Date.now() + SWALLOW_MS;
-            lastOwn = true;
+            /* this press closes the row: its own gesture (MM-R11), the oldest let go past GESTURE_MAX */
+            var g = { id: ty === 'pointerdown' ? pid : null, held: false, until: now + SWALLOW_MS, timer: 0 };
             if (ty === 'pointerdown' && pid !== null) {
-                pressId = pid;
-                held = true;
-                armHold();
+                g.held = true;
+                g.timer = window.setTimeout(function () { g.timer = 0; dropGesture(g); scheduleUnbind(); }, HOLD_MAX_MS);
             }
+            gestures.push(g);
+            while (gestures.length > GESTURE_MAX)
+                dropGesture(gestures[0]);
+            lastOwn = g;
         }
         closeAll();
         if (surface)
@@ -239,32 +283,15 @@
     }
     function onModeChange() { if (openName())
         closeAll(); }
-    function endHold() {
-        held = false;
-        if (holdTimer) {
-            clearTimeout(holdTimer);
-            holdTimer = 0;
-        }
-    }
-    function armHold() {
-        if (holdTimer)
-            clearTimeout(holdTimer);
-        holdTimer = window.setTimeout(function () { holdTimer = 0; releasePress(); }, HOLD_MAX_MS);
-    }
-    /** MM-R09: the closing press is given up: nothing more is swallowed, and the listeners go once no row is open */
-    function releasePress() {
-        endHold();
-        pressId = null;
-        lastOwn = false;
-        swallowUntil = 0;
-        scheduleUnbind();
-    }
-    /** @param {Event} e */
+    /** @param {Event} e MM-R09: the closing presses are given up (no pointerup comes after a focus loss) */
     function onFocusLoss(e) {
         if (e.type === 'visibilitychange' && !document.hidden)
             return;
-        if (held || pressId !== null || swallowUntil)
-            releasePress();
+        if (!gestures.length)
+            return;
+        while (gestures.length)
+            dropGesture(gestures[0]);
+        scheduleUnbind();
     }
     var TYPES = ['pointerdown', 'mousedown', 'touchstart', 'click', 'contextmenu', 'pointerup', 'pointercancel'];
     function bindDismiss() {
@@ -293,12 +320,12 @@
         }
     }
     function unbindDismiss() {
-        if (!dismissBound || openName() || held)
+        if (!dismissBound || openName() || anyHeld())
             return;
         dismissBound = false;
-        pressId = null;
-        lastOwn = false;
-        swallowUntil = 0;
+        while (gestures.length)
+            dropGesture(gestures[0]);
+        lastOwn = null;
         TYPES.forEach(function (ty) { window.removeEventListener(ty, onPointer, true); });
         window.removeEventListener('keydown', onKey, true);
         window.removeEventListener('blur', onFocusLoss);
@@ -307,11 +334,14 @@
     }
     /* after the last row closes: at once, or when the swallow window of an outside close ends */
     function scheduleUnbind() {
-        if (!dismissBound || openName() || held)
+        if (!dismissBound || openName() || anyHeld())
             return;
         if (unbindTimer)
             clearTimeout(unbindTimer);
-        var wait = Math.max(0, swallowUntil - Date.now());
+        var end = 0;
+        for (var i = 0; i < gestures.length; i++)
+            end = Math.max(end, gestures[i].until);
+        var wait = Math.max(0, end - Date.now());
         if (!wait) {
             unbindDismiss();
             return;

@@ -4676,6 +4676,42 @@ unnamedLeaderboard();
         ui2.showPanel('icon');
         const kCm = f2('contextmenu', canvas);
         const keepOk = tc2['seticon'] === 'NO' && !kCm.stopped;
+        /* #199 MM-R10 / MM-R11 (review 7657300212): the four sequences of the review. A closing press keeps both events of
+         * its tail (click then contextmenu, and the other order); the same mouse pointer pressed again is a new press (it
+         * and its click are the game's); a closing press's late event is matched before another open row (it neither
+         * closes nor reaches that row) and keeps its own after that row is closed by another press; at most 4 closing
+         * presses are tracked (the oldest let go), and the listeners go */
+        clk += 1000; runT();
+        const s1d = f2('pointerdown', canvas, 1); f2('pointerup', canvas, 1); clk += 50;
+        const s1c = f2('click', canvas, 1), s1m = f2('contextmenu', canvas, 1);
+        const seq1 = tc2['seticon'] === 'YES' && s1d.stopped && s1c.stopped && s1m.stopped;
+        clk += 1000; runT();
+        ui2.showPanel('icon');
+        f2('pointerdown', canvas, 1); f2('pointerup', canvas, 1); clk += 50;
+        const s2m = f2('contextmenu', canvas, 1), s2c = f2('click', canvas, 1);
+        const seq2 = s2m.stopped && s2c.stopped;
+        clk += 1000; runT();
+        ui2.showPanel('icon');
+        f2('pointerdown', canvas, 1); f2('pointerup', canvas, 1); clk += 50;
+        const s3d = f2('pointerdown', canvas, 1), s3c = f2('click', canvas, 1);
+        const seq3 = !s3d.stopped && !s3c.stopped;
+        f2('pointerup', canvas, 1); clk += 1000; runT();
+        ui2.showPanel('icon');
+        const s4a = f2('pointerdown', canvas, 11);
+        ui2.showPanel('yt');
+        const s4late = f2('contextmenu', canvas, 11);
+        const ytStill = tc2['setyt'] === 'NO';
+        const s4b = f2('pointerdown', canvas, 12);
+        const s4late2 = f2('contextmenu', canvas, 11), s4own12 = f2('contextmenu', canvas, 12);
+        f2('pointerup', canvas, 11); f2('pointerup', canvas, 12); clk += 1000; runT();
+        const seq4 = s4a.stopped && s4late.stopped && ytStill && s4b.stopped && tc2['setyt'] === 'YES' && s4late2.stopped && s4own12.stopped && none2();
+        for (let i = 0; i < 6; i++) { ui2.showPanel('icon'); f2('pointerdown', canvas, 40 + i); }
+        const gOldest = f2('contextmenu', canvas, 40), gKept = f2('contextmenu', canvas, 42), gNewest = f2('contextmenu', canvas, 45);
+        for (let i = 0; i < 6; i++) f2('pointerup', canvas, 40 + i);
+        clk += 1000; runT();
+        const gBounded = !gOldest.stopped && gKept.stopped && gNewest.stopped && none2();
+        check('#199 MM-R10 / MM-R11 toolbar dismissal: a closing press keeps both events of its tail (click and contextmenu in either order); the same pointer pressed again is a new press, not swallowed; a closing press\'s late events are matched before another open row and keep their owner after that row is closed by another press; at most 4 closing presses tracked; listeners go',
+            seq1 && seq2 && seq3 && seq4 && gBounded, JSON.stringify({ seq1, seq2, seq3, seq4, gBounded }));
         check('#199 MM-R04 toolbar dismissal: the closing press\'s contextmenu (right click, long press) is swallowed, also past 500 ms while that press is held and its click after the release; pointercancel ends it; another finger\'s press and the next press are the game\'s; listeners stay while the press is held and go after',
             rightOk && rightUnbound && longOk && longUnbound && cancelOk && multiOk && keepOk,
             JSON.stringify({ rightOk, rightUnbound, longOk, longUnbound, cancelOk, multiOk, keepOk }));
