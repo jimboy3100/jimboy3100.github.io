@@ -1245,7 +1245,8 @@
             m.connect(entry.endpoint, generation);
         } catch (e) {
             sbJoin = null;
-            sbWarn(lmT('game2.sbSwitchFailed', [(e && /** @type {Error} */ ((e) as Error).message ? /** @type {Error} */ ((e) as Error).message : e)] /* a thrown value, read like an Error */));
+            /* #195 MS-R08: a thrown message can name the endpoint, so the toast is private (held while Streamer Mode is on) */
+            sbWarn(lmT('game2.sbSwitchFailed', [(e && /** @type {Error} */ ((e) as Error).message ? /** @type {Error} */ ((e) as Error).message : e)] /* a thrown value, read like an Error */), true);
             console.error('[Servers] Join failed:', e);
             return false;
         }

@@ -6467,42 +6467,92 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     /* #202 review R02: the landscape lock is asked only if the device is still a phone when the fullscreen
      * arrives (a mouse or DeX may come meanwhile), and a lock this page asked is released when a mouse comes;
      * the fullscreen itself stays (the real goFullscreenLandscape / hoverChanged, a synchronous promise stand-in) */
-    type Def = { then(f?: (v: unknown) => unknown): Def; catch(): Def; resolve(v?: unknown): void };
+    type Def = { then(f?: (v: unknown) => unknown, r?: (e: unknown) => unknown): Def; catch(r?: (e: unknown) => unknown): Def; resolve(v?: unknown): void; reject(e?: unknown): void };
     const def = (): Def => {
-        const cbs: ((v: unknown) => void)[] = [];
-        let settled = false, value: unknown;
+        const cbs: ((ok: boolean, v: unknown) => void)[] = [];
+        let state = 0, value: unknown;
+        const settle = (st: number, v: unknown) => { if (state) return; state = st; value = v; cbs.splice(0).forEach((c) => c(st === 1, v)); };
         const self: Def = {
-            then(f) {
+            then(f, r) {
                 const n = def();
-                const go = (v: unknown) => { let r: unknown; try { r = f ? f(v) : v; } catch (e) { r = undefined; } if (r && typeof (r as Def).then === 'function') (r as Def).then((x) => { n.resolve(x); return x; }); else n.resolve(r); };
-                if (settled) go(value); else cbs.push(go);
+                const go = (ok: boolean, v: unknown) => {
+                    const h = ok ? f : r;
+                    if (!h) { if (ok) n.resolve(v); else n.reject(v); return; }
+                    let out: unknown;
+                    try { out = h(v); } catch (e) { n.reject(e); return; }
+                    if (out && typeof (out as Def).then === 'function') (out as Def).then((x) => { n.resolve(x); return x; }, (e) => { n.reject(e); return undefined; });
+                    else n.resolve(out);
+                };
+                if (state) go(state === 1, value); else cbs.push(go);
                 return n;
             },
-            catch() { return self; },
-            resolve(v) { if (settled) return; settled = true; value = v; cbs.splice(0).forEach((c) => c(v)); }
+            catch(r) { return self.then(undefined, r); },
+            resolve(v) { settle(1, v); },
+            reject(e) { settle(2, e); }
         };
         return self;
     };
     let fsArrive: (() => void) | null = null;
-    const fsDoc = { hidden: false, fullscreenElement: null as unknown, exits: 0, exitFullscreen() { this.exits++; },
+    const fsDoc = { hidden: false, fullscreenElement: null as unknown, exits: 0, exitFullscreen() { this.exits++; }, addEventListener() { },
         documentElement: { requestFullscreen() { const d = def(); fsArrive = () => { fsDoc.fullscreenElement = {}; d.resolve(); }; return d; } } };
-    const orient = { locks: 0, unlocks: 0, lock() { this.locks++; const d = def(); d.resolve(); return d; }, unlock() { this.unlocks++; } };
-    const fsc = vm.createContext({ _lmmTouchOnly: true, fullscreenPending: false, landscapeLocked: false, hover: false, document: fsDoc,
-        screen: { orientation: orient }, window: { innerWidth: 400, innerHeight: 800 }, Math, Promise: { resolve: (v: unknown) => v }, checkOrientation: () => { },
+    /* auto: the lock arrives at once; else it waits for lockDef (#202 review R05: the lock is asynchronous too) */
+    let lockDef: Def | null = null;
+    const orient = { locks: 0, unlocks: 0, auto: true, lock() { this.locks++; const d = def(); if (this.auto) d.resolve(); else lockDef = d; return d; }, unlock() { this.unlocks++; } };
+    const fsWin = { innerWidth: 400, innerHeight: 800 } as Record<string, unknown>;
+    const fsc = vm.createContext({ _lmmTouchOnly: true, fullscreenPending: false, landscapeLocked: false, lockSeq: 0, lockAsked: 0, hover: false, document: fsDoc,
+        screen: { orientation: orient }, window: fsWin, Math, Promise: { resolve: (v: unknown) => v }, checkOrientation: () => { },
         matchMedia: (q: string) => ({ matches: q === '(any-hover: hover)' ? vm.runInContext('hover', fsc) === true : false }) });
-    (fsc as { window: Record<string, unknown> }).window['matchMedia'] = (fsc as { matchMedia: unknown }).matchMedia;
-    vm.runInContext(['phoneOnlyUi', 'goFullscreenLandscape', 'hoverChanged'].map(n => ast.symbol(n)).join('\n'), fsc);
+    fsWin['matchMedia'] = (fsc as { matchMedia: unknown }).matchMedia;
+    vm.runInContext(['phoneOnlyUi', 'landscapeWanted', 'unlockOrientation', 'releaseLandscape', 'goFullscreenLandscape', 'hoverChanged', 'fullscreenLeft'].map(n => ast.symbol(n)).join('\n'), fsc);
+    const fsv = (code: string) => vm.runInContext(code, fsc) as unknown;
     vm.runInContext('goFullscreenLandscape(); hover = true;', fsc);
     (fsArrive as (() => void) | null)?.();
-    const raced = orient.locks === 0 && vm.runInContext('landscapeLocked', fsc) === false && vm.runInContext('fullscreenPending', fsc) === false;
+    const raced = orient.locks === 0 && fsv('landscapeLocked') === false && fsv('fullscreenPending') === false;
     vm.runInContext('hover = false;', fsc); fsDoc.fullscreenElement = null;
     vm.runInContext('goFullscreenLandscape();', fsc);
     (fsArrive as (() => void) | null)?.();
-    const locked = orient.locks === 1 && vm.runInContext('landscapeLocked', fsc) === true;
+    const locked = orient.locks === 1 && fsv('landscapeLocked') === true;
     vm.runInContext('hover = true; hoverChanged(); hoverChanged();', fsc);
-    const released = orient.unlocks === 1 && vm.runInContext('landscapeLocked', fsc) === false && fsDoc.exits === 0 && fsDoc.fullscreenElement !== null;
+    const released = orient.unlocks === 1 && fsv('landscapeLocked') === false && fsDoc.exits === 0 && fsDoc.fullscreenElement !== null;
     check('#202 review R02: no landscape lock when a mouse or DeX arrives while the fullscreen is asked; a mouse releases the lock this page asked, the fullscreen stays',
         raced && locked && released, JSON.stringify({ raced, locked, released, locks: orient.locks, unlocks: orient.unlocks }));
+    /* #202 review R05: the lock's own promise. A mouse while the lock is pending: it is let go once when it arrives
+     * (never kept, the fullscreen stays); a window grown to tablet size while the fullscreen is asked: no lock; a
+     * refused lock: nothing held, nothing unlocked; the fullscreen left: nothing owned any more (no unlock, a later
+     * lock is the page's own again); a hidden page when the lock arrives: let go */
+    const cycle = (before?: () => void, during?: () => void, settle?: (d: Def) => void) => {
+        vm.runInContext('hover = false;', fsc); fsDoc.fullscreenElement = null; fsDoc.hidden = false; fsWin['innerWidth'] = 400; fsWin['innerHeight'] = 800;
+        orient.auto = false; lockDef = null;
+        vm.runInContext('goFullscreenLandscape();', fsc);
+        if (before) before();
+        (fsArrive as (() => void) | null)?.();
+        if (during) during();
+        if (lockDef && settle) settle(lockDef);
+    };
+    let u0 = orient.unlocks, l0 = orient.locks;
+    let pendingUnlocks = -1;
+    cycle(undefined, () => { vm.runInContext('hover = true; hoverChanged();', fsc); pendingUnlocks = orient.unlocks - u0; }, (d) => d.resolve());
+    const lateLock = orient.locks === l0 + 1 && pendingUnlocks === 0 && orient.unlocks === u0 + 1 && fsv('landscapeLocked') === false &&
+        fsv('fullscreenPending') === false && fsDoc.exits === 0 && fsDoc.fullscreenElement !== null;
+    l0 = orient.locks; u0 = orient.unlocks;
+    cycle(() => { fsWin['innerWidth'] = 900; fsWin['innerHeight'] = 1000; });
+    const tablet = orient.locks === l0 && fsv('landscapeLocked') === false && fsv('fullscreenPending') === false;
+    l0 = orient.locks; u0 = orient.unlocks;
+    cycle(undefined, undefined, (d) => d.reject(new Error('refused')));
+    const refused = orient.locks === l0 + 1 && orient.unlocks === u0 && fsv('landscapeLocked') === false && fsv('fullscreenPending') === false;
+    l0 = orient.locks; u0 = orient.unlocks;
+    cycle(undefined, undefined, (d) => d.resolve());
+    const heldAgain = fsv('landscapeLocked') === true;
+    fsDoc.fullscreenElement = null; vm.runInContext('fullscreenLeft(); hover = true; hoverChanged();', fsc);
+    const fsLeft = heldAgain && fsv('landscapeLocked') === false && orient.unlocks === u0;
+    l0 = orient.locks; u0 = orient.unlocks;
+    cycle(undefined, () => { fsDoc.hidden = true; }, (d) => d.resolve());
+    const hiddenGo = orient.locks === l0 + 1 && orient.unlocks === u0 + 1 && fsv('landscapeLocked') === false;
+    l0 = orient.locks; u0 = orient.unlocks;
+    cycle(undefined, undefined, (d) => d.resolve());
+    const again = orient.locks === l0 + 1 && orient.unlocks === u0 && fsv('landscapeLocked') === true;
+    check('#202 review R05: a landscape lock still pending when a mouse or DeX comes is let go once when it arrives (the fullscreen stays); no lock for a window grown to tablet size meanwhile; a refused lock holds nothing; the fullscreen left owns no lock (no unlock); a page hidden meanwhile lets it go; the next cycle locks again',
+        lateLock && tablet && refused && fsLeft && hiddenGo && again, JSON.stringify({ lateLock, pendingUnlocks, tablet, refused, fsLeft, hiddenGo, again, locks: orient.locks, unlocks: orient.unlocks }));
 }
 /* #219 the phone's interface pinch and HUD sizes (the real LMmobile.js): a two-finger pinch on the open menu or a window
  * changes the interface scale (one owner, document capture phase), never on a field, a slider or the game; the HUD boxes'

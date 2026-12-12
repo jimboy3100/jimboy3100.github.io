@@ -1228,10 +1228,12 @@
         }
         if (!items.length && st !== 'idle')
             list.appendChild(el('li', 'lm-mini-empty', T('lmx.mini.hist.empty')));
-        /* #195 review MS-R06: while the history is open, one timer: the recording's clock each second, else the
-         * next entry that gets too old (15 minutes); none with the panel closed or nothing to update */
+        /* #195 review MS-R06: while the history is open, one timer: each second while it records or holds what was
+         * seen (#195 MS-R09: a stopped history shown open is dropped within a second of a reconnect, a replay or
+         * practice, each of which starts a new connection generation, and its entries leave at 15 minutes); none
+         * with the panel closed or nothing to update */
         histTimerOff();
-        var wait = lbHist.recording ? 1000 : items.length ? Math.max(250, items[0].at + HIST_TTL - performance.now() + 50) : 0;
+        var wait = lbHist.recording || items.length || lbHist.state() === 'stopped' ? 1000 : 0;
         if (wait > 0)
             histTimer = window.setTimeout(function () { histTimer = null; if (view === 'history')
                 paint(); }, wait);

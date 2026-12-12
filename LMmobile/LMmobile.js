@@ -616,6 +616,10 @@
         var fullscreenPending = false;
         /* the landscape lock asked by goFullscreenLandscape, released when a mouse makes it a desktop window */
         var landscapeLocked = false;
+        /* #202 review R05: lockSeq moves on with each lock asked and each release (a mouse, DeX, the fullscreen
+         * left); lockAsked is the newest lock this page asked. A lock that arrives after a release, or when it is
+         * no longer wanted, is let go at once, and only while no newer lock was asked */
+        var lockSeq = 0, lockAsked = 0;
         /* The phone-only parts (forced fullscreen landscape, the portrait overlay) only while no mouse or
          * trackpad is connected (any-hover, as _lmmTouchOnly; a stylus does not hover): a phone moved to
          * Samsung DeX or given a Bluetooth mouse plays in a desktop-style window of any shape (#202). Read
@@ -631,6 +635,30 @@
                 return true;
             }
         }
+        /* a landscape lock is wanted now: a phone (no mouse or DeX), the page shown in its fullscreen, and a phone-sized
+         * window (on a tablet, short side 768 px or more, portrait play is kept). Read live, each time it is decided */
+        function landscapeWanted() {
+            return phoneOnlyUi() && !document.hidden && !!(document.fullscreenElement || document.webkitFullscreenElement) &&
+                Math.min(window.innerWidth, window.innerHeight) < 768;
+        }
+        function unlockOrientation() {
+            try {
+                var orientation = screen.orientation;
+                if (orientation && typeof orientation.unlock === 'function')
+                    orientation.unlock();
+            }
+            catch (e) { }
+        }
+        /* the lock is no longer this page's to keep: a pending one is let go when it arrives; a held one is unlocked
+         * here (unlock false: the browser already ended it with the fullscreen) */
+        function releaseLandscape(unlock) {
+            lockSeq++;
+            if (!landscapeLocked)
+                return;
+            landscapeLocked = false;
+            if (unlock)
+                unlockOrientation();
+        }
         function goFullscreenLandscape() {
             if (!phoneOnlyUi() || fullscreenPending || document.hidden)
                 return;
@@ -638,17 +666,24 @@
             var rfs = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
             if (!rfs || document.fullscreenElement || document.webkitFullscreenElement)
                 return;
-            /* On a tablet, preserve portrait play rather than forcing landscape. */
-            var phone = Math.min(window.innerWidth, window.innerHeight) < 768;
             fullscreenPending = true;
             try {
                 Promise.resolve(rfs.call(el)).then(function () {
-                    /* read again: a mouse or DeX may have come while the fullscreen was asked (#202 review) */
-                    if (!phone || document.hidden || !document.fullscreenElement || !phoneOnlyUi())
+                    /* read again: a mouse, DeX or a tablet-sized window may have come while the fullscreen was asked (#202 review) */
+                    if (!landscapeWanted())
                         return;
                     var orientation = screen.orientation;
                     if (orientation && typeof orientation.lock === 'function') {
-                        return orientation.lock('landscape').then(function () { landscapeLocked = true; });
+                        var gen = lockAsked = ++lockSeq;
+                        return orientation.lock('landscape').then(function () {
+                            /* #202 review R05: the lock is asynchronous too; what came meanwhile decides whether it is kept */
+                            if (gen === lockSeq && landscapeWanted())
+                                landscapeLocked = true;
+                            else if (gen === lockAsked) {
+                                lockSeq++;
+                                unlockOrientation();
+                            }
+                        });
                     }
                     return undefined;
                 }).catch(function () { }).then(function () {
@@ -726,15 +761,14 @@
          * lock this page asked is released (the fullscreen stays: the player may have asked for it, #202 review) */
         function hoverChanged() {
             checkOrientation();
-            if (landscapeLocked && !phoneOnlyUi()) {
-                landscapeLocked = false;
-                try {
-                    var orientation = screen.orientation;
-                    if (orientation && typeof orientation.unlock === 'function')
-                        orientation.unlock();
-                }
-                catch (e) { }
-            }
+            /* also while the lock is still pending (#202 review R05): it is let go when it arrives */
+            if (!phoneOnlyUi())
+                releaseLandscape(true);
+        }
+        /* the fullscreen left: the browser ended the lock with it, so this page owns none (a later lock is its own) */
+        function fullscreenLeft() {
+            if (!document.fullscreenElement && !document.webkitFullscreenElement)
+                releaseLandscape(false);
         }
         if (_lmmTouchOnly)
             try {
@@ -743,6 +777,8 @@
                     hoverMq.addEventListener('change', hoverChanged);
                 else if (hoverMq && typeof hoverMq.addListener === 'function')
                     hoverMq.addListener(hoverChanged);
+                document.addEventListener('fullscreenchange', fullscreenLeft);
+                document.addEventListener('webkitfullscreenchange', fullscreenLeft);
             }
             catch (e) { }
         /* No recurring fallback needed — resize + orientationchange events cover it */
@@ -890,14 +926,19 @@
                 lmBagLoad(PREF_KEY, rd.value, lmBagRows(prefs), savedObj);
         }
         readPrefs();
+        /* #198 review UI198-R17: a save that did not reach the storage was told (once until a save works again) */
+        var prefsSaveTold = false;
+        /* true: stored. false: in effect for this visit only (storage full or blocked, or its read refused); the next
+         * change saves them all again (#212: the preferences another tab changed stay, lmBagText) */
         function savePrefs() {
-            if (prefsUnread) {
-                if (!window.lmUtil.lsWritable(PREF_KEY))
-                    return;
-                prefsUnread = false;
-            }
+            var saved = false;
             try {
-                /* #212: the preferences another tab changed stay (lmBagText); a refused read or write notes nothing */
+                if (prefsUnread) {
+                    if (!window.lmUtil.lsWritable(PREF_KEY))
+                        throw new Error('unread');
+                    prefsUnread = false;
+                }
+                /* a refused read or write notes nothing */
                 if (typeof lmBagText === 'function') {
                     var rows = lmBagRows(prefs), w = lmBagText(PREF_KEY, localStorage.getItem(PREF_KEY), prefs, rows);
                     if (w.text !== null)
@@ -906,8 +947,14 @@
                 }
                 else
                     localStorage.setItem(PREF_KEY, JSON.stringify(prefs));
+                saved = true;
             }
             catch (e) { }
+            /* the same words as the Settings tab's own failed save (app-settings-storage.js) */
+            if (!saved && !prefsSaveTold)
+                shareToast('warning', 'modules.smalltools.storageFull');
+            prefsSaveTold = !saved;
+            return saved;
         }
         /* ── LEFT side: ☰ menu + hidden drawer ── */
         var rootL = mk('div');
@@ -1112,20 +1159,64 @@
          * the menu is still open (back in the game while it loads: nothing opens over the play); a failed download is
          * told and the next tap tries again. The triple tap of the menu button (gameplay) keeps its own route */
         var edAsk = 0;
-        function settingsEditor(run) {
+        var edOff = function () { };
+        /* #198 review follow-up: a request waiting for something (the editor download, a share sheet) that came from a
+         * control of this section is stale once that control is hidden, also when it is shown again before the answer
+         * (another Settings tab, a search that filters it out, the menu closed). One ResizeObserver per kind, only while
+         * it waits (a hidden element's box becomes 0 x 0); none without the API (the checks at the answer remain) */
+        function watchHidden(el, still, stale) {
+            var ro = null;
+            var off = function () { if (ro) {
+                try {
+                    ro.disconnect();
+                }
+                catch (e) { }
+                ro = null;
+            } };
+            if (!el || typeof ResizeObserver !== 'function')
+                return off;
+            try {
+                ro = new ResizeObserver(function () {
+                    if (!still()) {
+                        off();
+                        return;
+                    }
+                    if (!el.isConnected || !el.getClientRects().length) {
+                        stale();
+                        off();
+                    }
+                });
+                ro.observe(el);
+            }
+            catch (e) {
+                off();
+            }
+            return off;
+        }
+        /* from: the control that asked (UI198-R15 follow-up: the editor opens only while that control is still on screen
+         * and has not been hidden since) */
+        function settingsEditor(run, from) {
             var gen = ++edAsk;
+            edOff();
+            edOff = from ? watchHidden(from, function () { return gen === edAsk; }, function () { edAsk++; }) : function () { };
             loadEditor(function () {
-                if (gen !== edAsk || !isMenuVisible())
+                if (gen !== edAsk)
+                    return;
+                edOff();
+                if (!isMenuVisible() || (from && (!from.isConnected || !from.getClientRects().length)))
                     return;
                 run();
             }, function () {
-                if (gen === edAsk)
-                    shareToast('warning', 'misc.mobile.editorLoadFailed');
+                if (gen !== edAsk)
+                    return;
+                edOff();
+                shareToast('warning', 'misc.mobile.editorLoadFailed');
             });
         }
-        mmNeed(sp.querySelector('#lm-ed-open')).addEventListener('click', function () {
+        var edOpenBtn = mmNeed(sp.querySelector('#lm-ed-open'));
+        edOpenBtn.addEventListener('click', function () {
             settingsEditor(function () { if (window.LMMobileEditor && window.LMMobileEditor.open)
-                window.LMMobileEditor.open(); });
+                window.LMMobileEditor.open(); }, edOpenBtn);
         });
         var leftPreset = sp.querySelector('#lm-left-preset');
         if (leftPreset)
@@ -1134,7 +1225,7 @@
                     var ed = window.LMMobileEditor;
                     if (ed && ed.openPreset)
                         ed.openPreset('left');
-                });
+                }, leftPreset);
             });
         function applyMobilePreset(kind) {
             if (kind === 'std') {
@@ -1280,6 +1371,8 @@
         }
         var shareBox = mmNeed(mmAsType(sp.querySelector('#lm-share-box'), window.HTMLInputElement));
         var shareGen = 0;
+        /* the watch of the pending native share's row (watchHidden) */
+        var shareOff = function () { };
         shareBox.addEventListener('keydown', function (e) {
             e.stopPropagation();
             if (e.key === 'Enter') {
@@ -1329,6 +1422,8 @@
             return out;
         }
         function importFromBox() {
+            /* any Import tap (also the one that only opens the empty box) makes a pending share's answer stale */
+            shareGen++;
             if (shareBox.style.display === 'none' || !shareBox.value.trim()) {
                 shareBox.style.display = 'block';
                 shareBox.focus();
@@ -1341,21 +1436,22 @@
                 shareToast('warning', 'misc.mobile.shareInvalid');
                 return;
             }
-            shareGen++;
-            /* #198 review UI198-R14: the preferences and the layouts are stored together or not at all: a refused
-             * write (quota, blocked storage) puts back what was stored, says so and keeps the code to try again */
-            var oldP = null;
+            /* #198 review UI198-R14: the preferences and the layouts are stored together, or the code is kept to try again.
+             * localStorage has no transaction: a refused write puts back what this import wrote, and what is stored then
+             * is read again and said as it is */
+            var oldP = null, oldL = null;
+            /* a refused read cannot be told from a key that is not there, and nothing could be put back: nothing is written */
             try {
                 oldP = localStorage.getItem(PREF_KEY);
-            }
-            catch (e) { }
-            var okP = true, okL = true, oldL = null;
-            try {
                 oldL = localStorage.getItem('lm-mobile-layouts');
             }
-            catch (e) { }
+            catch (e) {
+                shareToast('warning', 'misc.mobile.shareImportFailed');
+                return;
+            }
+            var newP = JSON.stringify(dec.p), okP = true, okL = true;
             try {
-                localStorage.setItem(PREF_KEY, JSON.stringify(dec.p));
+                localStorage.setItem(PREF_KEY, newP);
             }
             catch (e) {
                 okP = false;
@@ -1370,16 +1466,32 @@
                 }
             }
             if (!okP || !okL) {
-                if (okP) {
+                /* the preferences are put back only while they are still what this import wrote (another tab's newer ones stay) */
+                var back = true;
+                if (okP && newP !== oldP) {
                     try {
-                        if (oldP === null)
-                            localStorage.removeItem(PREF_KEY);
-                        else
-                            localStorage.setItem(PREF_KEY, oldP);
+                        if (localStorage.getItem(PREF_KEY) === newP) {
+                            if (oldP === null)
+                                localStorage.removeItem(PREF_KEY);
+                            else
+                                localStorage.setItem(PREF_KEY, oldP);
+                        }
+                        back = localStorage.getItem(PREF_KEY) !== newP;
                     }
-                    catch (e) { }
+                    catch (e) {
+                        back = false;
+                    }
                 }
-                shareToast('warning', 'misc.mobile.shareImportFailed');
+                if (back) {
+                    shareToast('warning', 'misc.mobile.shareImportFailed');
+                    return;
+                }
+                /* not put back: the code's preferences are stored, its layouts are not. What is stored applies (as after a
+                 * reload), the code stays in its box, and the player is told that only a part was saved */
+                reloadPrefs();
+                psSel.value = prefs.powerSaver;
+                syncPowerSaver();
+                shareToast('warning', 'misc.mobile.shareImportPartial');
                 return;
             }
             if (dec.l) {
@@ -1412,7 +1524,15 @@
                 try {
                     var data = { text: code };
                     if (typeof navigator.share === 'function' && (!navigator.canShare || navigator.canShare(data))) {
-                        navigator.share(data).catch(function (err) {
+                        var pend = navigator.share(data);
+                        /* UI198-R13 follow-up: the share row hidden while the sheet is open (another tab, a search, the
+                         * menu), even if shown again before the answer, makes the answer stale */
+                        shareOff();
+                        shareOff = watchHidden(sp.querySelector('.lm-sp-share'), function () { return gen === shareGen; }, function () { shareGen++; });
+                        pend.then(function () { if (gen === shareGen)
+                            shareOff(); }, function (err) {
+                            if (gen === shareGen)
+                                shareOff();
                             if (err instanceof DOMException && err.name === 'AbortError')
                                 return;
                             /* No stale panel/keyboard changes after leaving the page, closing the menu or
@@ -3589,8 +3709,8 @@
         /* The one vibration call (#202, owner 2026-12-12: the same in the browser and the native apps):
          * navigator.vibrate, which the Android app's WebView has too (VIBRATE permission); a WebView without
          * it (the iOS app's WebKit) hands the pattern to its haptic bridge. The callers own the settings,
-         * cooldowns and events. */
-        function vibrate(pattern) {
+         * cooldowns and events. still: asked again before the bridge's delayed second pulse (#202 review R06). */
+        function vibrate(pattern, still) {
             if (typeof navigator.vibrate === 'function') {
                 try {
                     return navigator.vibrate(pattern);
@@ -3603,13 +3723,21 @@
                 var nat = window.lmxNative;
                 if (!nat || typeof nat.haptic !== 'function')
                     return false;
+                /* a new pattern replaces the one still running, as navigator.vibrate does */
+                cancelNativePulse();
                 var p = Array.isArray(pattern) ? pattern : [pattern];
                 var strength = function (ms) { return ms >= 50 ? 'heavy' : (ms >= 20 ? 'medium' : 'light'); };
                 nat.haptic(strength(p[0] || 0));
                 if (p.length >= 3) {
                     var second = strength(p[2] || 0);
                     var delay = Math.min(250, Math.max(40, (p[0] || 40) + (p[1] || 30)));
-                    setTimeout(function () {
+                    nativePulse = setTimeout(function () {
+                        nativePulse = null;
+                        /* what may have changed since the first pulse: Mobile vibration, the page shown, the caller's terms */
+                        if (document.hidden || (typeof defaultmapsettings !== 'undefined' && defaultmapsettings.mobileVibration === false))
+                            return;
+                        if (still && !still())
+                            return;
                         try {
                             if (window.lmxNative && typeof window.lmxNative.haptic === 'function')
                                 window.lmxNative.haptic(second);
@@ -3637,7 +3765,17 @@
          * low-value taps from cutting short a death or a connection warning. */
         let feedbackBusyUntil = 0, feedbackPriority = 0, feedbackVibratingUntil = 0;
         const feedbackLast = Object.create(null);
+        /* #202 review R06: the haptic bridge's one pending second pulse (vibrate); a new pattern and every stop cancel
+         * it (a pulse already given cannot be taken back) */
+        let nativePulse = null;
+        function cancelNativePulse() {
+            if (nativePulse === null)
+                return;
+            clearTimeout(nativePulse);
+            nativePulse = null;
+        }
         function stopBrowserFeedback() {
+            cancelNativePulse();
             if (!browserFeedback)
                 return;
             try {
@@ -3669,7 +3807,9 @@
             feedbackLast[kind] = now;
             feedbackBusyUntil = now + pulses.reduce(function (a, b) { return a + b; }, 0);
             feedbackPriority = priority;
-            if (vibrate(pulses))
+            /* the event's own switch and the replay, asked again before a delayed bridge pulse (R06) */
+            const still = function () { return !!prefs[key] && window.LMEvents?.api.getContext() !== 'replay'; };
+            if (vibrate(pulses, still))
                 feedbackVibratingUntil = feedbackBusyUntil;
             return true;
         }

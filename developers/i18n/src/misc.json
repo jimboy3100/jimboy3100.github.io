@@ -2816,6 +2816,9 @@
   "misc.mobile.shareImportFailed": {
     "en": "The code could not be saved on this device, so nothing was changed. Try again."
   },
+  "misc.mobile.shareImportPartial": {
+    "en": "Only the code's touch settings could be saved on this device, not its control layouts. Import the code again to try."
+  },
   "misc.mobile.editorLoadFailed": {
     "en": "The controls editor could not be loaded. Try again."
   },

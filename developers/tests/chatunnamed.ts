@@ -5363,10 +5363,17 @@ function miniScriptsChecks(): void {
                 /if \(changed && window\._lmHooks && window\._lmHooks\.has\('streamerChange'\)\) window\._lmHooks\.emit\('streamerChange', \{ on: on \}\);/.test(ms),
             joinFailPrivate: sb.indexOf("sbWarn(lmT('game2.sbJoinFailed', [sbJoin.alias]), true);") > 0 && sb.indexOf("priv ? { lmPrivate: 'server' } : undefined") > 0,
             maskNow: /if \(changed && view === 'history'\) paint\(\);/.test(ms),
-            oneTimer: /histTimerOff\(\);\s*var wait = lbHist\.recording \? 1000 : items\.length \? Math\.max\(250, items\[0\]!\.at \+ HIST_TTL - performance\.now\(\) \+ 50\) : 0;/.test(ms) &&
-                /function closeView\(\) \{[^}]*\}\s*histTimerOff\(\);/.test(ms)
+            oneTimer: /histTimerOff\(\);\s*var wait = lbHist\.recording \|\| items\.length \|\| lbHist\.state\(\) === 'stopped' \? 1000 : 0;/.test(ms) &&
+                /function closeView\(\) \{[^}]*\}\s*histTimerOff\(\);/.test(ms),
+            /* #195 MS-R08: the synchronous switch failure carries the thrown message (it can name the endpoint): private */
+            switchFailPrivate: /sbWarn\(lmT\('game2\.sbSwitchFailed', \[[^\n]*\), true\);/.test(sb) && !/sbWarn\(lmT\('game2\.sbSwitchFailed', \[[^\n]*\)\)\);/.test(sb),
+            /* #195 MS-R09: every way into a replay or practice starts a new main connection generation, which a
+             * stopped history compares when read (the open panel reads it each second): Replay Studio and replay
+             * links join a replay connection (ws-client connect), Practice bumps _connectSeq itself */
+            ctxGen: /this\._connectSeq = \/\*\* @type \{ConnectionGeneration\} \*\/ \(\(\(this\._connectSeq \|\| 0\) \+ 1\)/.test(jsOf('LMexpress/engine/core/world/ws-client.ts')) &&
+                /l\._connectSeq = \/\*\* @type \{ConnectionGeneration\} \*\/ \(\(\(l\._connectSeq \|\| 0\) \+ 1\)/.test(jsOf('LMexpress/modules/practice.ts'))
         };
-        check('#195 review MS-R01/R02/R06/R07: Streamer Mode hides the private room window\'s current room, code, link, QR and their buttons; the server browser masks addresses and the party code and redraws on the change; a failed join toast is private; the open history is masked at once and refreshed by one panel timer',
+        check('#195 review MS-R01/R02/R06/R07: Streamer Mode hides the private room window\'s current room, code, link, QR and their buttons; the server browser masks addresses and the party code and redraws on the change; a failed join toast and a failed server switch (MS-R08) are private; the open history is masked at once and refreshed by one panel timer, each second while it holds a stopped history (MS-R09: a replay or practice is a new connection generation)',
             Object.values(r).every(Boolean), JSON.stringify(r));
     }
 

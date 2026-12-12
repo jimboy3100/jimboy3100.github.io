@@ -4442,10 +4442,14 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
             'if (browserFeedback) { for (const [key, , value] of feedbackOptions) prefs[key] = value; prefs.hapticDuration = "normal"; }',
             'var PREF_KEY = "lm-mobile-prefs", PREF_DEFAULTS = JSON.parse(JSON.stringify(prefs)), prefsUnread = false;', mob.symbol('/boot/readPrefs'),
             'readPrefs();', mob.symbol('/boot/vibrate'), mob.symbol('/boot/laptopVibrate'), mobJs.slice(vFrom, vTo), 'this.__bf = browserFeedback; this.__prefs = prefs;'].join('\n');
-        type VibRun = { bf: boolean, prefs: Record<string, unknown>, buzz: unknown[], haptic: unknown[], emit: (n: string, d: Record<string, unknown>) => void, hook: ((k: string) => void) | undefined, at: (t: number) => void };
-        const vibRun = (o: { touchOnly: boolean, coarse: boolean, fine: boolean, active?: boolean, setting?: boolean, native?: 'android' | 'ios', context?: string, saved?: Record<string, unknown> }): VibRun => {
+        type VibRun = { bf: boolean, prefs: Record<string, unknown>, buzz: unknown[], haptic: unknown[], emit: (n: string, d: Record<string, unknown>) => void, hook: ((k: string) => void) | undefined, at: (t: number) => void,
+            ctx: Record<string, unknown>, timers: Map<number, () => void>, runTimers: () => void };
+        const vibRun = (o: { touchOnly: boolean, coarse: boolean, fine: boolean, active?: boolean, setting?: boolean, native?: 'android' | 'ios', context?: string, saved?: Record<string, unknown>, heldTimers?: boolean }): VibRun => {
             const buzz: unknown[] = [], haptic: unknown[] = [], L: Record<string, ((d: unknown) => void)[]> = {};
             let now = 1000;
+            /* heldTimers: a timer waits for runTimers (#202 review R06), else it runs at once */
+            const timers = new Map<number, () => void>();
+            let timerId = 0;
             const mm = (q: string) => ({ matches: q === '(pointer: coarse)' ? o.coarse : q === '(any-pointer: fine)' ? o.fine : false });
             const win: Record<string, unknown> = {
                 matchMedia: mm, addEventListener() { },
@@ -4458,7 +4462,9 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
             const nav: Record<string, unknown> = { userActivation: { hasBeenActive: o.active !== false } };
             if (o.native !== 'ios') nav['vibrate'] = function (p: unknown) { buzz.push(p); return true; };
             const vctx: Record<string, unknown> = {
-                _lmmTouchOnly: o.touchOnly, window: win, matchMedia: mm, JSON, Math, Object, Array, setTimeout(f: () => void) { f(); },
+                _lmmTouchOnly: o.touchOnly, window: win, matchMedia: mm, JSON, Math, Object, Array,
+                setTimeout(f: () => void) { if (!o.heldTimers) { f(); return 0; } timers.set(++timerId, f); return timerId; },
+                clearTimeout(id: number) { timers.delete(id); },
                 performance: { now: () => now },
                 document: { hidden: false, addEventListener() { }, getElementById() { return null; } },
                 navigator: nav,
@@ -4469,7 +4475,9 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
             return {
                 bf: vctx['__bf'] === true, prefs: vctx['__prefs'] as Record<string, unknown>, buzz, haptic, hook: win['_lmMobileBrowserFeedback'] as ((k: string) => void) | undefined,
                 emit: (n, d) => { (L[n] || []).forEach((f) => f(Object.assign({ context: o.context || 'live' }, d))); },
-                at: (t) => { now = t; }
+                at: (t) => { now = t; },
+                ctx: vctx, timers,
+                runTimers: () => { const due = Array.from(timers.values()); timers.clear(); due.forEach((f) => f()); }
             };
         };
         /* a phone with an S Pen (any-pointer: fine): death, kill (the world's hook), spawn; split stays opt-in */
@@ -4511,6 +4519,32 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         muted.emit('playerDied', { active: true });
         const mutedOk = muted.buzz.length === 0 && muted.prefs['hapticDeath'] === false && muted.prefs['hapticSplit'] === true &&
             vibRun({ touchOnly: true, coarse: true, fine: false, saved: { muteVibration: true, hapticDeath: true } }).prefs['hapticDeath'] === true;
+        /* #202 review R06: the iOS bridge's delayed second pulse is one pending timer; Mobile vibration off, the event's own
+         * switch off, a server change, a replay, a hidden page or a higher-priority pulse in between: no stale pulse */
+        const iosCase = (between: (r: VibRun) => void) => {
+            const r = vibRun({ touchOnly: true, coarse: true, fine: false, native: 'ios', heldTimers: true });
+            r.emit('playerDied', { active: true });
+            const pending = r.timers.size;
+            between(r);
+            r.runTimers();
+            return { haptic: r.haptic, pending, left: r.timers.size };
+        };
+        const r06 = {
+            plain: iosCase(() => { }),
+            off: iosCase((r) => { (r.ctx['defaultmapsettings'] as Record<string, unknown>)['mobileVibration'] = false; r.emit('settingsChange', { key: 'mobileVibration', value: false }); }),
+            offNoEvent: iosCase((r) => { (r.ctx['defaultmapsettings'] as Record<string, unknown>)['mobileVibration'] = false; }),
+            eventOff: iosCase((r) => { r.prefs['hapticDeath'] = false; }),
+            server: iosCase((r) => { r.emit('serverChange', {}); }),
+            replay: iosCase((r) => { r.emit('replayStart', {}); }),
+            hidden: iosCase((r) => { (r.ctx['document'] as Record<string, unknown>)['hidden'] = true; }),
+            replaced: iosCase((r) => { r.at(1050); r.emit('disconnect', {}); })
+        };
+        const r06Ok = J(r06.plain.haptic) === J(['heavy', 'heavy']) && r06.plain.pending === 1 &&
+            ['off', 'offNoEvent', 'eventOff', 'server', 'replay', 'hidden'].every((k) => J(r06[k as keyof typeof r06].haptic) === J(['heavy']) && r06[k as keyof typeof r06].left === 0) &&
+            /* the disconnect (priority 6) cancels the death's pending pulse and keeps only its own: heavy, heavy, heavy */
+            J(r06.replaced.haptic) === J(['heavy', 'heavy', 'heavy']) && r06.replaced.left === 0;
+        check('#202 review R06: the iOS haptic bridge\'s delayed second pulse is one pending timer, cancelled by Mobile vibration off, the event\'s switch off, a server change, a replay, a hidden page and a newer pulse (only that one\'s second pulse follows)',
+            r06Ok, J(r06));
         check('#202 phone vibration: a phone vibrates on death, kill and spawn also with an S Pen or mouse (any-pointer: fine); none with Settings > Sounds > Mobile vibration off, before a tap or in a replay; a touch laptop keeps the old path; the Android app takes the same path, settings and cooldowns through navigator.vibrate, the iOS app through its haptic bridge; a stored No vibration stays silent',
             penOk && phoneOk && quiet.every((n) => n === 0) && lapOk && andOk && iosOk && mutedOk,
             J({ pen: [pen.bf, pen.buzz], phone: [phone.bf, phone.buzz], quiet, lap: [lap.bf, lap.buzz, lapOff.buzz], and: [and.bf, and.buzz, and.haptic, andQuiet], ios: [ios.bf, ios.haptic, iosOff.haptic], muted: [muted.buzz, muted.prefs['hapticDeath'], muted.prefs['hapticSplit']] }));
@@ -4521,11 +4555,11 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const mapSet = fs.readFileSync(path.join(root, 'LMexpress/engine/core/settings/map-settings.js'), 'utf8');
     const saves = (boot.match(/savePrefs\(\)/g) || []).length;
     const keep = {
-        save: saves >= 25 && /function savePrefs\(\) \{\s*if \(prefsUnread\) \{[^\n]*\}\s*try \{[^]*?lmBagText\(PREF_KEY, [^]*?localStorage\.setItem\(PREF_KEY, JSON\.stringify\(prefs\)\);/.test(boot),
+        save: saves >= 25 && /function savePrefs\(\): boolean \{\s*var saved = false;\s*try \{\s*if \(prefsUnread\) \{[^\n]*\}[^]*?lmBagText\(PREF_KEY, [^]*?localStorage\.setItem\(PREF_KEY, JSON\.stringify\(prefs\)\);/.test(boot),
         reset: /_lmResetStoredSettings\(\[[^\]]*'lm-mobile-prefs'\][,)]/.test(appMenu),
         exp: /\{ key: 'lm-mobile-prefs', type: 'o' \}/.test(mapSet) && /\{ key: 'lm-mobile-layouts', type: 'o'(?:, entries: lmTouchLayoutsFit)? \}/.test(mapSet),
         imp: /changed\('lm-mobile-prefs'\) && MH/.test(appMenu) && /MH\.reloadPrefs\(\)/.test(appMenu),
-        editor: /#lm-ed-open'\)\)\.addEventListener\('click', function \(\) \{\s*settingsEditor\(function \(\) \{ if \(window\.LMMobileEditor && window\.LMMobileEditor\.open\) window\.LMMobileEditor\.open\(\); \}\);/.test(boot) && /function openEditor\(\) \{\s*loadEditor\(function \(\) \{ if \(window\.LMMobileEditor && window\.LMMobileEditor\.open\) window\.LMMobileEditor\.open\(\); \}\);/.test(boot) &&
+        editor: /var edOpenBtn = mmNeed\(sp\.querySelector\('#lm-ed-open'\)\);\s*edOpenBtn\.addEventListener\('click', function \(\) \{\s*settingsEditor\(function \(\) \{ if \(window\.LMMobileEditor && window\.LMMobileEditor\.open\) window\.LMMobileEditor\.open\(\); \}, edOpenBtn\);/.test(boot) && /function openEditor\(\) \{\s*loadEditor\(function \(\) \{ if \(window\.LMMobileEditor && window\.LMMobileEditor\.open\) window\.LMMobileEditor\.open\(\); \}\);/.test(boot) &&
             /ed\.openPreset\('left'\)/.test(boot)
     };
     check('#198 Mobile / Touch keeps save, the Settings reset, export / import with live reload and the touch controls editor',
@@ -4807,21 +4841,29 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         rowHidden: (() => { gctx['rowRects'] = 0; const v = !shown(); gctx['rowRects'] = 1; return v; })(),
         genGuard: /var gen = \+\+shareGen;/.test(boot) && /if \(gen === shareGen && shareSectionShown\(\)\) showShareCode\(code\);/.test(boot) &&
             /if \(!isMenuVisible\(\)\) \{ shareGen\+\+; edAsk\+\+; \}/.test(boot) && (boot.match(/shareGen\+\+;/g) || []).length >= 3,
-        copyFail: /shareToast\(ok \? 'success' : 'warning', ok \? 'misc\.mobile\.shareCopied' : 'game2\.copyFailed'\)/.test(boot)
+        copyFail: /shareToast\(ok \? 'success' : 'warning', ok \? 'misc\.mobile\.shareCopied' : 'game2\.copyFailed'\)/.test(boot),
+        /* UI198-R13 follow-up (7650744896): the pending share watches its row; hidden once (another tab, a search), even
+         * if shown again, its answer is stale; the watch is let go when the share settles */
+        rowWatched: /shareOff = watchHidden\(sp\.querySelector\('\.lm-sp-share'\), function \(\) \{ return gen === shareGen; \}, function \(\) \{ shareGen\+\+; \}\);/.test(boot) &&
+            /pend\.then\(function \(\) \{ if \(gen === shareGen\) shareOff\(\); \}, function \(err: unknown\) \{\s*if \(gen === shareGen\) shareOff\(\);/.test(boot)
     };
     /* UI198-R14: the real importFromBox: preferences and layouts are stored together or not at all */
     /* #212: the code's layouts by the settings import's own rule (map-settings.js lmTouchLayoutsFit, the real one) */
     const mapAst = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/settings/map-settings.js'), 'utf8'), 'map-settings.js');
-    const impRun = (failKey: string | null, code: Record<string, unknown> = { neuL: 2 }, storedL = '{"oldL":1}') => {
+    /* hook: storage fault injection (UI198-R14 follow-up): readFail refuses every read; onSet runs before a write and
+     * throws to refuse it (n: the number of writes so far) */
+    const impRun = (failKey: string | null, code: Record<string, unknown> = { neuL: 2 }, storedL = '{"oldL":1}',
+        hook: { readFail?: boolean, onSet?: (k: string, v: string, n: number, store: Record<string, string>) => void } = {}) => {
         const store: Record<string, string> = { 'lm-mobile-prefs': '{"old":1}', 'lm-mobile-layouts': storedL };
         const toasts: string[] = [];
+        let sets = 0;
         const ictx: Record<string, unknown> = {
             JSON, PREF_KEY: 'lm-mobile-prefs', shareGen: 0,
             shareBox: { value: 'CODE', style: { display: 'block' }, focus() { } },
             decodeShareCode: () => ({ p: { neu: 2 }, l: code }),
             localStorage: {
-                getItem: (k: string) => (k in store ? store[k] : null),
-                setItem: (k: string, v: string) => { if (k === failKey) throw new Error('quota'); store[k] = v; },
+                getItem: (k: string) => { if (hook.readFail) throw new Error('blocked'); return k in store ? store[k] : null; },
+                setItem: (k: string, v: string) => { const n = sets++; if (hook.onSet) hook.onSet(k, v, n, store); if (k === failKey) throw new Error('quota'); store[k] = v; },
                 removeItem: (k: string) => { delete store[k]; }
             },
             shareToast: (kind: string, key: string) => { toasts.push(kind + ':' + key); },
@@ -4833,7 +4875,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         vm.createContext(ictx);
         vm.runInContext(['lmIsRec', 'lmTouchLayoutsFit'].map((n) => mapAst.symbol(n)).join('\n') + '\n' + mob.symbol('/boot/mergeShareLayouts') + '\n' +
             mob.symbol('/boot/importFromBox') + '\nimportFromBox();', ictx);
-        return { store, toasts, box: (ictx['shareBox'] as { value: string }).value, reloads: ictx['reloads'] as number };
+        return { store, toasts, box: (ictx['shareBox'] as { value: string }).value, reloads: ictx['reloads'] as number, gen: ictx['shareGen'] as number };
     };
     const layFail = impRun('lm-mobile-layouts'), prefFail = impRun('lm-mobile-prefs'), impOk = impRun(null);
     const r14 = {
@@ -4843,6 +4885,24 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
             J(prefFail.toasts) === J(['warning:misc.mobile.shareImportFailed']),
         ok: impOk.store['lm-mobile-prefs'] === '{"neu":2}' && impOk.store['lm-mobile-layouts'] === '{"neuL":2}' && impOk.box === '' && impOk.reloads === 1 &&
             J(impOk.toasts) === J(['success:misc.mobile.shareImported']),
+        /* UI198-R14 follow-up (7650744896): a refused read writes nothing (it cannot be told from a missing key); the
+         * layouts refused and the preferences not put back either: the stored part applies, the player is told only a
+         * part was saved, the code stays; another tab's preferences written meanwhile are not overwritten by the put-back */
+        ...(() => {
+            const readFail = impRun(null, { neuL: 2 }, '{"oldL":1}', { readFail: true });
+            const noBack = impRun(null, { neuL: 2 }, '{"oldL":1}', { onSet: (k, _v, n) => { if (k === 'lm-mobile-layouts' || n >= 2) throw new Error('quota'); } });
+            const cross = impRun(null, { neuL: 2 }, '{"oldL":1}', { onSet: (k, _v, _n, st) => { if (k === 'lm-mobile-layouts') { st['lm-mobile-prefs'] = '{"other":3}'; throw new Error('quota'); } } });
+            return {
+                readFail: readFail.store['lm-mobile-prefs'] === '{"old":1}' && readFail.store['lm-mobile-layouts'] === '{"oldL":1}' && readFail.box === 'CODE' &&
+                    readFail.reloads === 0 && J(readFail.toasts) === J(['warning:misc.mobile.shareImportFailed']),
+                partialTold: noBack.store['lm-mobile-prefs'] === '{"neu":2}' && noBack.store['lm-mobile-layouts'] === '{"oldL":1}' && noBack.box === 'CODE' &&
+                    noBack.reloads === 1 && J(noBack.toasts) === J(['warning:misc.mobile.shareImportPartial']),
+                otherTabKept: cross.store['lm-mobile-prefs'] === '{"other":3}' && cross.store['lm-mobile-layouts'] === '{"oldL":1}' && cross.box === 'CODE' &&
+                    cross.reloads === 0 && J(cross.toasts) === J(['warning:misc.mobile.shareImportFailed']),
+                /* UI198-R13 follow-up: an Import tap that only opens the empty box also makes a pending share stale */
+                importTapStale: impRun(null).gen === 1 && /function importFromBox\(\) \{\s*\/\*[^*]*\*\/\s*shareGen\+\+;\s*if \(shareBox\.style\.display === 'none'/.test(boot)
+            };
+        })(),
         /* #212: a code from a device without named layouts (an empty set) or from an older version (none) keeps this
          * device's named layouts; the code's current layout and active name apply; the code's named ones are added first
          * and win a name both have; a named layout the editor drops refuses the whole code, nothing written */
@@ -4868,7 +4928,13 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
      * nothing, a failed download is told and the next tap loads again */
     const scripts: Array<Record<string, unknown>> = [];
     const edToasts: string[] = [];
+    /* a ResizeObserver stand-in: fire() calls every observer of an element (what the browser does when its box changes) */
+    const roList: Array<{ cb: () => void, el: unknown, on: boolean }> = [];
+    class FakeRO { e: { cb: () => void, el: unknown, on: boolean }; constructor(cb: () => void) { this.e = { cb, el: null, on: false }; roList.push(this.e); }
+        observe(el: unknown) { this.e.el = el; this.e.on = true; } disconnect() { this.e.on = false; } }
+    const fire = (el: unknown) => { roList.filter((o) => o.on && o.el === el).forEach((o) => o.cb()); };
     const ectx: Record<string, unknown> = {
+        ResizeObserver: FakeRO, edOff: function () { },
         window: { OgVer: '1' }, _lmmSrc: '', edLoading: false, edQueue: [], edFail: [], edAsk: 0, menuOpen: true,
         mk: () => { const s: Record<string, unknown> = { parentNode: null }; return s; },
         document: { head: { appendChild: (s: Record<string, unknown>) => { s['parentNode'] = { removeChild: () => { s['parentNode'] = null; } }; scripts.push(s); } } },
@@ -4876,7 +4942,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     };
     ectx['isMenuVisible'] = () => ectx['menuOpen'];
     vm.createContext(ectx);
-    vm.runInContext(mob.symbol('/boot/loadEditor') + '\n' + mob.symbol('/boot/settingsEditor'), ectx);
+    vm.runInContext(mob.symbol('/boot/loadEditor') + '\n' + mob.symbol('/boot/watchHidden') + '\n' + mob.symbol('/boot/settingsEditor'), ectx);
     const runs: string[] = [];
     const se = (n: string): void => { (ectx['settingsEditor'] as (f: () => void) => void)(() => { runs.push(n); }); };
     se('a'); se('b');
@@ -4896,7 +4962,24 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const failTold = J(edToasts) === J(['warning:misc.mobile.editorLoadFailed']) && scripts[2]!['parentNode'] === null;
     se('e');
     const retried = scripts.length === 4;
-    const r15 = { oneScript, dupOnce, closedNothing, failTold, retried };
+    /* UI198-R15 follow-up (7650744896): a request from a Settings control opens the editor only while that control is on
+     * screen and was not hidden since (another Settings tab, a search): hidden and shown again before the load ends, or
+     * hidden at the end, opens nothing; a control on screen the whole time opens it, and its watch is let go */
+    const ctlEl = { isConnected: true, rects: 1, getClientRects() { return { length: this.rects }; } };
+    const seFrom = (n: string): void => { (ectx['settingsEditor'] as (f: () => void, from: unknown) => void)(() => { runs.push(n); }, ctlEl); };
+    const loadNow = () => { (ectx['window'] as Record<string, unknown>)['LMMobileEditor'] = { ready: true }; const sc = scripts[scripts.length - 1]!; (sc['onload'] as () => void)(); (ectx['window'] as Record<string, unknown>)['LMMobileEditor'] = undefined; };
+    (ectx['window'] as Record<string, unknown>)['LMMobileEditor'] = undefined;
+    (scripts[3]!['onload'] as () => void)();
+    runs.length = 0;
+    seFrom('tabAway'); fire(ctlEl);
+    ctlEl.rects = 0; fire(ctlEl); ctlEl.rects = 1; fire(ctlEl);
+    loadNow();
+    const tabAwayBack = runs.length === 0;
+    seFrom('hiddenAtEnd'); ctlEl.rects = 0; loadNow(); ctlEl.rects = 1;
+    const hiddenAtEnd = runs.length === 0;
+    seFrom('shown'); fire(ctlEl); loadNow();
+    const shownOpens = J(runs) === J(['shown']) && roList.every((o) => !o.on);
+    const r15 = { oneScript, dupOnce, closedNothing, failTold, retried, tabAwayBack, hiddenAtEnd, shownOpens };
     check('#198 review UI198-R13/R14/R15: the share fallback needs the share row and the newest request, a failed copy is told; a share import stores both parts or nothing (restored, told, code kept); a Settings editor request opens once, not after the menu closed, a failed load is told and retried; #212 share code layouts are checked per entry by the settings import rule and keep the named layouts of the device (an empty or missing set erased them)',
         Object.values(r13).every(Boolean) && Object.values(r14).every(Boolean) && Object.values(r15).every(Boolean), J({ r13, r14, r15 }));
     /* UI198-R05: the section's buttons, lists and code box use the theme (menu text colour, ui-kit button / field
@@ -5617,10 +5700,13 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     {
         const mob = syms('LMmobile/LMmobile.js');
         const code = 'var prefsUnread = false;\n' + mob.through('readPrefs', 'savePrefs');
+        /* #198 review UI198-R17: a save that was not stored is told (once until a save works again) */
+        const mobToasts: string[] = [];
         results['mobilePrefs'] = survive('lm-mobile-prefs', J({ jsSensitivity: 450, targetMode: true, quickCmds: false }), () => {
             const prefs: Record<string, unknown> = { jsSensitivity: 300, targetMode: false, quickCmds: false };
             const c: Record<string, unknown> = { window: uctx, localStorage: ls, JSON, Object, Math, Number, isFinite, prefs,
-                PREF_KEY: 'lm-mobile-prefs', PREF_DEFAULTS: JSON.parse(J(prefs)), browserFeedback: false, feedbackOptions: [] };
+                PREF_KEY: 'lm-mobile-prefs', PREF_DEFAULTS: JSON.parse(J(prefs)), browserFeedback: false, feedbackOptions: [],
+                shareToast: (kind: string, key: string) => { mobToasts.push(kind + ':' + key); } };
             vm.createContext(c);
 
             vm.runInContext(code, c);
@@ -5639,6 +5725,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
             return { load() { c['store'] = e.load(); }, save: e.save, value() { return c['store']; }, set(v) { c['store'] = { v: 1, landscape: { split: [v] } }; } };
         });
         results['mobileLayouts']['toast'] = toasts.length === 1 && toasts[0] === 'misc.editor.saveFailed';
+        results['mobilePrefs']['toast'] = J(mobToasts) === J(['warning:modules.smalltools.storageFull']);
     }
     /* the Director: its read / write of lm-director, lm-director-bookmarks and lm-director-watch */
     {
@@ -6034,7 +6121,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         }, (o) => o['map'] as Bag, ['0', '1', '2'], ['hk-new', 'hk-chatMessage', 'hk-feed', 'menu'], (o, A) => J(o) === A.whole());
         const mob = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMmobile/LMmobile.js'), 'utf8'), 'LMmobile.js');
         const P0 = { jsSensitivity: 300, targetMode: false, quickCmds: false, pingBtn: false };
-        const mobCode = '(function (window) {\nvar prefs = ' + J(P0) + ', PREF_KEY = \'lm-mobile-prefs\', PREF_DEFAULTS = JSON.parse(JSON.stringify(prefs)), browserFeedback = false, feedbackOptions = [], prefsUnread = false;\n' +
+        const mobCode = '(function (window) {\nvar prefs = ' + J(P0) + ', PREF_KEY = \'lm-mobile-prefs\', PREF_DEFAULTS = JSON.parse(JSON.stringify(prefs)), browserFeedback = false, feedbackOptions = [], prefsUnread = false, shareToast = function () { };\n' +
             mob.through('readPrefs', 'savePrefs') + '\nreturn { load: readPrefs, save: savePrefs, prefs: prefs };\n})';
         r['mobilePrefs'] = bagRun('lm-mobile-prefs', P0, () => {
             const x = tab();
