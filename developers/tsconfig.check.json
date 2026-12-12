@@ -462,6 +462,7 @@
     "../LMexpress/challenges/core/live-api.d.ts",
     "../LMexpress/challenges/core/live.ts",
     "../LMexpress/challenges/core/live-game.ts",
+    "../LMexpress/challenges/core/clan-ffa.ts",
     "../LMexpress/challenges/core/banner.ts",
     "../LMexpress/challenges/core/banner-overlay.ts",
     "../LMexpress/challenges/sdk/spec/trophy-sdk.d.ts",
@@ -470,6 +471,7 @@
     "../LMexpress/challenges/days/01-01/r1/day.ts",
     "../LMexpress/challenges/days/01-02/r1/day.ts",
     "../LMexpress/challenges/sdk/candidates/01-03-r1/day.ts",
+    "../LMexpress/challenges/days/01-06/r1/day.ts",
     "../LMexpress/challenges/sdk/adapters/legend-mod/legend-mod-adapter.ts"
   ]
 }

@@ -67,6 +67,7 @@ view (evidence.md "observed"). They report committed facts only; none proves a r
 | `observe.consumption` | observed | ownership, observe.source | the update's eats before it changed anything, local and remote: incarnations, types, owners, masses and positions |
 | `observe.input` | observed | ownership | split, eject and aim requests of local lives as sent (intents), with their targets; `incomplete` when a local life's inputs are not observable |
 | `observe.party` | observed | observe.source | the local party state: a token is set, relay membership claims (never proof) |
+| `observe.clan-ffa` | observed | ownership | (contract 1.4.0) the earning player's same-room clan participants on one FFA arena: one primary player per account with life, eligibility, mass, report age and rank; client claims carried by a relay (`provenance: 'relay-claimed'`), never server-certified membership, and never derived from `observe.party` or `party.ownership` |
 
 A day requiring a family gets `observed` on every world frame, with `incomplete` listing what a packet
 lacks; a day that needs a family whole treats such a frame as it treats `continuity: false`.

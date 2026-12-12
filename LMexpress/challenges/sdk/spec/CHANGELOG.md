@@ -1,5 +1,23 @@
 # Daily Trophy SDK changelog
 
+## 1.4.0 (2026-12-12, #221)
+
+Additions only; every 1.0.0-1.3.0 adapter and day keeps working unchanged (no existing message,
+field, capability, capability revision or checkpoint changed).
+
+- `observe.clan-ffa` (view `observed`, requires `ownership`): the same-room clan participants of the
+  earning player on one FFA arena, as relay-carried client claims (`provenance: 'relay-claimed'`,
+  never server proof). Raw observation `clan` (observations.md "Families"), view `clanFfa`
+  (evidence.md "observed"), bit 9 of `DailyTrophies.families`. The builder binds the local
+  participant to the earning life, refuses replayed or out-of-scope samples, gives an `intervalMs`
+  only between consecutive complete samples of the same scope and life at most 2 s apart, and
+  canonical validation (`copyObserved`) rejects duplicate participants or lives, a missing or second
+  local participant, ranks outside `1..listed` and more than 32 members. `observe.party` and
+  `party.ownership` stay unrelated: neither is clan identity.
+- The Legend Mod adapter (version 5, `supportedMinor` 4) offers it on `agario.ffa`
+  (`../adapters/legend-mod/README.md` "Clan"); January 6 (`../../days/01-06/r1/`) requires it and is
+  staged, not published.
+
 ## 1.3.0 (2026-12-09, #143)
 
 Additions only; every 1.0.0-1.2.2 adapter and day keeps working unchanged. No existing message,

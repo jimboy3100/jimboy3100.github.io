@@ -1,0 +1,45 @@
+{
+  "date": "01-06",
+  "revision": 1,
+  "apiVersion": 3,
+  "title": "Clan Warfare",
+  "introduction": "Earn up to 15 Legend Mod trophies through cooperative clan gameplay in official Agar.io FFA. Each participant uses their own eligible primary player, a logged-in account and the same clan tag on the same FFA server, and switches on Clan Warfare reports. Clan results come from fresh reports of those players' own games, carried by the Legend Mod relay: client claims, not server-certified membership. Only validated cumulative progress survives interrupted sessions.",
+  "capabilities": [
+    "lifecycle",
+    "observe.clan-ffa",
+    "ownership",
+    "source.agario.live"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "The Gathering",
+      "instructions": "Accumulate 30 minutes playing simultaneously with two other distinct clan members on the same FFA server. Each of the same three players must reach at least 2,000 mass in each qualifying continuous session; qualifying session time then counts cumulatively.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "United We Grow",
+      "instructions": "Keep the clan's combined mass at or above 30,000, with at least three members individually holding 5,000 mass or more, for three consecutive minutes while you actively participate.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "The Brotherhood",
+      "instructions": "Keep yourself and the same two other clan members alive together for twenty consecutive minutes. All three must reach at least 5,000 mass during the session. Complete three such sessions, each in a different observed primary-player life.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "Clan Supremacy",
+      "instructions": "Accumulate 30 minutes with yourself and at least three other clan members simultaneously in the top ten. During qualifying intervals, a clan member must hold first place for at least ten minutes cumulatively.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "The Legendary Empire",
+      "instructions": "Occupy ranks one, two and three with three distinct clan members, including yourself, while the clan holds at least 100,000 combined mass. Maintain both conditions for five consecutive minutes. Complete three sequences, each in a different observed primary-player life.",
+      "trophies": 5
+    }
+  ]
+}

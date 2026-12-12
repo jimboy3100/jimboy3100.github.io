@@ -174,13 +174,16 @@ whole. Then, per requested family:
 | `eats` (`observe.consumption`) | the packet's eats before it changed anything: `victim`, `eater` (`null`: not in view), `victimType`, `eaterType`, `victimOwner`, `eaterOwner`, `mass`, `eaterMass` (`null`: unknown), and `vx`, `vy`, `ex`, `ey` when known |
 | `inputs` (`observe.input`) | the inputs sent since the previous world transaction: `action` (`split`, `eject`, `aim`), `life`, `t`, and the target `x`, `y` when known |
 | `party` (`observe.party`) | `mode`, `token`, `relayClaims`, `membership` (`claimed` when a relay lists members, else `unknown`) |
+| `clanFfa` (`observe.clan-ffa`) | `mode`, `provenance` (`relay-claimed`), `scope` and `localParticipant` tokens, `serial`, `at`, `intervalMs` (0 unless the previous sample was of the same scope and life, serial one less, both `complete`, at most 2,000 ms before), `complete`, `members` (at most 32: `participant`, `life`, `primary`, `eligible`, `alive`, `mass`, `ageMs`, `rank` 1..`listed` or `null`, `rankAgeMs`, `listed`; exactly one is the `localParticipant`, whose `life` is the earning life) |
 
 Owners are the earning life's token or `null`: `null` is unknown, never "independent" (a day proves
 independence with `ownership` and `combat`). An input is an intent: nothing proves that the server
 acted on it. A family is never derived from another, and a position is never a drawing.
 Counterexamples: a `removed` cell was not eaten (it left the view or ended: a source that cannot tell
 them apart, as Agar.io, never says which); `relayClaims` never proves a party
-member; an `eats` entry with an `eater` of `type` `player` and owner `null` may still be a local unit's
+member; a `clanFfa` member other than the local participant is a client claim carried by a relay (its
+account, clan and arena are what its own client reported; nothing proves it played honestly), and a
+day must treat stale (`ageMs`), incomplete or conflicting samples as no evidence; an `eats` entry with an `eater` of `type` `player` and owner `null` may still be a local unit's
 cell when the frame's `ownedLives` lists units.
 
 ## Day messages (SDK to day)

@@ -536,6 +536,13 @@ interface Window {
     LMLiveGame?: LmLiveGameApi | undefined;
     /* stats/history-badges.js (#140): fills the Profile's daily trophy line (the profile stats opened) */
     _lmLiveTrophiesProfile?: (() => void) | undefined;
+    /* challenges/core/live-game.js (#221): the Clan Warfare participants source (core/clan-ffa.js), set
+     * only while a day requiring observe.clan-ffa is tracked; app-ppv7.js readAgileCommand hands it
+     * every Agile command 16 of the relay room (one property check otherwise) */
+    _lmClanFfa?: LmClanFfaReceiver | undefined;
+}
+interface LmClanFfaReceiver {
+    receive(senderPid: number, payload: string, relayGen: number, roomSeq: number): void;
 }
 /* The collector's entry points in the world update (agar-world-updates.js) and the leaderboard
  * (packet-dispatcher.js). Each is called for the main connection only, never throws into the parser

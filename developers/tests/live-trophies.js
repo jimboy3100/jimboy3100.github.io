@@ -21,6 +21,9 @@ const BASE = 'https://www.legendmod.ml/';
 const FIXTURE = 'developers/tests/fixtures/live-day-fixture.js', FIXTURE3 = 'developers/tests/fixtures/trophy-day-fixture.js';
 /* the published days (manifest.json, owner approval 2026-12-08) */
 const PUBLISHED = ['01-01', '01-02'];
+/* staged in its date folder, complete but not in the manifest: January 6, Clan Warfare (#221: its
+ * thresholds need real clan play first) */
+const STAGED = ['01-06'];
 let fail = 0;
 const check = (n, c, info) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || info === undefined ? '' : '  [' + JSON.stringify(info) + ']')); if (!c)
     fail++; };
@@ -1265,7 +1268,7 @@ function sourceTests() {
     check('S5 the publication manifest lists exactly the owner-approved days: January 1 and 2, revision 1 (2026-12-08)', JSON.stringify(manifest.days) === JSON.stringify(PUBLISHED.map(date => ({ date, revision: 1 }))), manifest.days);
     const daysDir = path.join(root, 'LMexpress/challenges/days');
     let dirs = 0;
-    const other = [], published = {};
+    const other = [], published = {}, staged = {};
     for (const d of fs.readdirSync(daysDir)) {
         if (d === 'README.md')
             continue;
@@ -1281,12 +1284,15 @@ function sourceTests() {
         walk(path.join(daysDir, d));
         if (PUBLISHED.indexOf(d) >= 0)
             published[d] = files;
+        else if (STAGED.indexOf(d) >= 0)
+            staged[d] = files;
         else
             other.push(...files.map(f => d + '/' + f));
     }
-    const complete = (files) => ['r1/day.ts', 'r1/day.js', 'r1/description.json', 'r1/banner/index.html', 'r1/banner/style.css', 'r1/banner/banner.webp'].every(f => files.indexOf(f) >= 0) &&
-        files.every(f => /^r1\/(day\.(ts|js)|description\.json|banner\/)/.test(f));
-    check('S6 365 reserved day folders: only the published January 1 and 2 hold a package (day, description, banner); every other one only .gitkeep', dirs === 365 && other.length === 0 && PUBLISHED.every(d => complete(published[d] || [])), [other.slice(0, 5), published]);
+    const complete = (files, readme) => ['r1/day.ts', 'r1/day.js', 'r1/description.json', 'r1/banner/index.html', 'r1/banner/style.css', 'r1/banner/banner.webp'].every(f => files.indexOf(f) >= 0) &&
+        files.every(f => /^r1\/(day\.(ts|js)|description\.json|banner\/)/.test(f) || (!!readme && f === 'r1/README.md'));
+    const listed = manifest.days.map(x => x.date);
+    check('S6 365 reserved day folders: only the published January 1 and 2 and the staged January 6 hold a package (day, description, banner; the staged one a README too, and no manifest entry); every other one only .gitkeep', dirs === 365 && other.length === 0 && PUBLISHED.every(d => complete(published[d] || [])) && STAGED.every(d => complete(staged[d] || [], true) && listed.indexOf(d) < 0), [other.slice(0, 5), published, staged]);
 }
 /* ---- the collector's observation families (contract 1.3.0, sdk/adapters/legend-mod/README.md
  * "Families"): built only while the day's plan requests them, from the existing hooks ---- */

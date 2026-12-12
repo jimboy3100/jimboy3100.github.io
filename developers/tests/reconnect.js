@@ -11457,7 +11457,12 @@ pending.push((async () => {
             s0.sent.length === s0Draw && !s0.sent.some((b) => typeof b !== 'number' && new DataView(b).getUint8(0) === 47);
         const drawTooLong = app.sendAgileCommand(15, draw15 + 'A'.repeat(110)) === true &&
             hex(s1.sent[s1.sent.length - 1]).startsWith('2f0fff');
-        const cmd16Refused = app.sendAgileCommand(16, 'x') === false;
+        /* 16: a Clan Warfare report (#221): Agile only, at most 64 bytes; 17 is no command */
+        const s1Clan = s1.sent.length;
+        const clan16 = 'c1.0123abcd.0123456789abcdef.1.1.7.ab.0.0';
+        const clanSent = app.sendAgileCommand(16, clan16) === true && s1.sent.length === s1Clan + 1 && hex(s1.sent[s1.sent.length - 1]).startsWith('2f10' + clan16.length.toString(16).padStart(2, '0')) &&
+            app.sendAgileCommand(16, 'x'.repeat(80)) === true && hex(s1.sent[s1.sent.length - 1]).startsWith('2f1040');
+        const cmd16Refused = clanSent && app.sendAgileCommand(17, 'x') === false;
         const drawPrimaryRefused = pOnly.relay.sendAltCmdNow(mkCmdOut(15, draw15)) === false &&
             sOnly.sent.length === beforeOnly;
         const chatBefore15 = received.length;
@@ -11466,9 +11471,17 @@ pending.push((async () => {
         p.recv(s1, hex(mkCmdIn(501, 0, 15, 'PracPeer', draw15)));
         curSess = 'live';
         p.recv(s1, hex(mkCmdIn(502, 0, 15, 'Drawer', draw15)));
+        /* a received command 16 reaches only the Clan Warfare source of a tracked day (none: dropped),
+         * never the chat or the drawings */
+        const clanGot = [];
+        p.recv(s1, hex(mkCmdIn(503, 0, 16, 'Member', clan16)));
+        p.win._lmClanFfa = { receive(pid, payload) { clanGot.push([pid, payload]); } };
+        p.recv(s0, hex(mkCmdIn(889, 777, 16, 'SpoofDelta', clan16)));
+        p.recv(s1, hex(mkCmdIn(504, 0, 16, 'Member', clan16)));
+        delete p.win._lmClanFfa;
         const drawRecvOk = md15.length === 1 && md15[0].nick === 'Drawer' && md15[0].payload === draw15 && md15[0].pid === 502 &&
-            received.length === chatBefore15;
-        check('minimap drawings: command 15 travels only on Agile (255 bytes at most, 16 refused), never on Delta or a primary-only relay; received on Agile it reaches lmMdReceive (not the chat), spoofed on Delta or in Practice it is dropped', drawAgileOnly && drawTooLong && cmd16Refused && drawPrimaryRefused && drawRecvOk, JSON.stringify({ drawSent, s1DrawHex, drawTooLong, cmd16Refused, drawPrimaryRefused, md15, chatBefore15 }));
+            received.length === chatBefore15 && clanGot.length === 1 && clanGot[0][0] === 504 && clanGot[0][1] === clan16;
+        check('minimap drawings: command 15 travels only on Agile (255 bytes at most), never on Delta or a primary-only relay; received on Agile it reaches lmMdReceive (not the chat), spoofed on Delta or in Practice it is dropped. Clan Warfare reports (#221): command 16 goes on Agile only (64 bytes at most, 17 refused) and a received one reaches only window._lmClanFfa, never the chat', drawAgileOnly && drawTooLong && cmd16Refused && drawPrimaryRefused && drawRecvOk, JSON.stringify({ drawSent, s1DrawHex, drawTooLong, clanSent, cmd16Refused, drawPrimaryRefused, md15, chatBefore15, clanGot }));
     }
     /* team minimap drawings (app-minimap.js, Agile command 15): the payload round trip and its validation,
      * the sender's rate limit, a send without Agile, the receivers' checks (muted user, setting off, Practice,

@@ -13,7 +13,7 @@ It reports raw observations (`../../spec/observations.md`) to the core's evidenc
 (`DailyTrophies.evidenceBuilder`), which builds every canonical message. What stays here is Legend
 Mod's and Agar.io's:
 
-- the descriptor (offers, mode `agario.ffa`, adapter version 4, `supportedMinor` 3) and the reasons
+- the descriptor (offers, mode `agario.ffa`, adapter version 5, `supportedMinor` 4) and the reasons
   for what is unavailable (below);
 - Agar.io's numbers: at most 16 own cells, a split request's new cells within 1 s, a virus pop's
   within 500 ms, the own row of a leaderboard fresh for 3 s (the collector's `RANK_GAP`);
@@ -34,7 +34,7 @@ one transaction in each of two seeded sessions, and D17's new steps).
 `LMTrophyAdapter.v2Descriptor` holds the API 2 collector's offers (`source.agario.ffa`, `evidence.*`),
 negotiated by `live-game.ts` for API 2 days, so Legend Mod's offers have one place.
 
-## Offers (mode `agario.ffa`, revision 1 except `rank.fresh` revision 2, adapter version 4, `supportedMinor` 3)
+## Offers (mode `agario.ffa`, revision 1 except `rank.fresh` revision 2, adapter version 5, `supportedMinor` 4)
 
 | Capability | From the collector |
 | --- | --- |
@@ -114,6 +114,34 @@ party family carries only "a token is set" and a count of relay claims. Uncertai
 facts are reported as such (`incomplete`, `null`), never guessed. The families are offered for the
 FFA mode only: lives and eligibility stay FFA's (no other earning mode without the owner's approval).
 
+## Clan (contract 1.4.0, `observe.clan-ffa`, #221)
+
+Offered on `agario.ffa`. Only a day requiring it (January 6) loads `../../../core/clan-ffa.ts`
+(`LMClanFfa`, feature `trophyClanFfa`); `live-game.ts` starts it after the attachment and pushes a
+`clan` observation at the commit of a world update while the family is requested.
+
+- Opt-in: setting `clanTrophyReports` (default off; no menu control before the day is published).
+  Off, logged out (no Agar.io account: `loggedIn`, `agarioUID`), without a clan tag or a server token:
+  the family is `incomplete` `unavailable` and nothing counts (fail closed).
+- Reports: P1's main connection only (Multibox units never report and never count as players), at
+  most one a second while the day runs, on the Agile relay only: opcode 47 command 16 through
+  `application.sendAgileCommand` (at most 64 ASCII bytes; the Delta socket gets no new opcode). The
+  relay delivers it only within its room (the exact server token and clan tag), stamps the sender id
+  and drops a report sooner than 400 ms after the sender's last one.
+- Format `c1.<room>.<account>.<serial>.<life>.<flags>.<mass>.<rank>.<listed>`: `room` 8 hex of
+  SHA-256 of the date, server token and clan tag; `account` 16 hex of SHA-256 of the same and the
+  account id. No account id, token, nick, skin or chat is sent or reaches the SDK; a different date,
+  server or clan gives other digests.
+- Receiver: a report of another room or a malformed one is ignored; a peer is keyed by relay sender
+  id, relay generation, room sequence and account digest; a serial not above the last one is a
+  replay, and a report sooner than 400 ms after the peer's last one is dropped. Over 5 s old, a report
+leaves the sample; a relay reconnect or room change starts a new
+  scope. Two peers with one account digest, or another peer with the player's own digest, are
+  conflicts: both are left out and the sample is `complete: false` (as when the own report could not
+  be sent). At most 31 other peers are kept; a new one is dropped while 31 fresh ones are known.
+- Cost: two hashes per new date, server, clan or account, a reused sample buffer, and one relay
+  packet a second; nothing runs on the world update besides the sample copy.
+
 ## Declared unavailable
 
 | Capability | Why Legend Mod cannot prove it |
@@ -141,13 +169,14 @@ So January 3 stays unavailable on Legend Mod, even with option A (an own Multibo
 It needs `jump.motion` and `event.time-bounds` evidence the protocol does not send, or a new day
 revision whose rules the owner approves.
 
-## January 1-3 (`../../../days/01-01/r1/`, `../../../days/01-02/r1/`, `../../candidates/01-03-r1/`)
+## January 1-3 and 6 (`../../../days/01-01/r1/`, `../../../days/01-02/r1/`, `../../candidates/01-03-r1/`, `../../../days/01-06/r1/`)
 
 | Day | Negotiates on Legend Mod | Missing (declared unavailable) |
 | --- | --- | --- |
 | 01-01 | yes | none |
 | 01-02 | yes | none |
 | 01-03 | no | `event.time-bounds`, `jump.motion`, `party.ownership`, `source.agario.party`, `split.lineage` |
+| 01-06 | yes (staged, not published) | none |
 
 Limits of what negotiates:
 

@@ -1,6 +1,6 @@
 {
   "$schema": "./schemas/capability-registry.schema.json",
-  "contract": "1.3.0",
+  "contract": "1.4.0",
   "capabilities": [
     {
       "id": "source.agario.live",
@@ -193,6 +193,13 @@
       "view": "observed",
       "requires": ["observe.source"],
       "revisions": [{ "revision": 1, "since": "1.3.0", "summary": "observed.party: the mode, whether a party token is set locally and how many players a relay claims as party members; never which cell belongs to whom." }]
+    },
+    {
+      "id": "observe.clan-ffa",
+      "family": "observation",
+      "view": "observed",
+      "requires": ["ownership"],
+      "revisions": [{ "revision": 1, "since": "1.4.0", "summary": "observed.clanFfa: the last sample of the opted-in players reporting in the earning player's clan room on the same arena (one primary report per account, at most 32), bound to the earning life: opaque scope, participant and life tokens, mass, life, rank and receiver-side ages, the sample interval. Relay-claimed client reports, never official server identity; neither observe.party nor party.ownership." }]
     }
   ],
   "api2": {

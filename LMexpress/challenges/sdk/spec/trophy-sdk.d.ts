@@ -1,4 +1,4 @@
-/* Daily Trophy SDK: public declarations, contract 1.3.0 (#143).
+/* Daily Trophy SDK: public declarations, contract 1.4.0 (#143, #221).
  *
  * Normative together with the documents in this folder (spec/README.md is the index). Engine
  * neutral: nothing here names a mod, an engine object, a socket opcode, the DOM or a renderer. A
@@ -206,6 +206,16 @@ type TrophyObservation =
     /** family 'party': the local party state whenever it may have changed. token: a party token is set
      * locally; relayClaims: other players a relay lists as party members (claims, never proof) */
     | Readonly<{ kind: 'party'; mode: string; token: boolean; relayClaims: number }>
+    /** family 'clan-ffa' (contract 1.4.0): one sample of the same-room clan participants, sent when a new
+     * sample exists (the builder keeps the last one for the earning life). mode: the adapter's mode;
+     * scope: an opaque key (1..40 of A-Z a-z 0-9 _ -) of the exact clan, arena and relay generation,
+     * never a raw tag or server token; serial: increasing per scope; t: the sample time on the
+     * observation clock. keys: '' for the earning player (exactly once), an opaque participant key (as
+     * scope) for each other one; data, 7 numbers per key: life (the participant's life number, 1.. ;
+     * 0 for the earning player, whose life the builder binds), flags (1 primary, 2 eligible, 4 alive),
+     * committed mass, ageMs (sample time minus the receipt of that report), rank (0: none), rankAgeMs,
+     * listed. Remote values are client claims carried by a relay, never server proof */
+    | Readonly<{ kind: 'clan'; mode: string; scope: string; serial: number; t: number; complete: boolean; keys: readonly string[]; data: readonly number[] }>
     /** any family: what the adapter could not observe for update packet ('unavailable': the source
      * has no such facts now; 'overflow': it dropped some) */
     | Readonly<{ kind: 'incomplete'; packet: number; family: TrophyObservationFamily; reason: 'unavailable' | 'overflow' }>;
@@ -213,7 +223,7 @@ type TrophyObservation =
 /** The observation families of the demand plan, in bit order (DailyTrophies.families): records (the
  * headed observations of a world update or board), detail (eat.detail, cells, split.sent), then the
  * contract 1.3.0 families. */
-type TrophyObservationFamily = 'records' | 'detail' | 'source' | 'units' | 'own-cells' | 'cell-deltas' | 'consumption' | 'input' | 'party';
+type TrophyObservationFamily = 'records' | 'detail' | 'source' | 'units' | 'own-cells' | 'cell-deltas' | 'consumption' | 'input' | 'party' | 'clan-ffa';
 
 /** The builder's demand plan, made once per subscription (contract 1.3.0). generation: changes with
  * every subscription (0: none); families: bit i set = DailyTrophies.families[i] is requested. An
@@ -487,6 +497,8 @@ interface TrophyObservedView {
     readonly inputs?: readonly TrophyInputIntent[];
     /** observe.party */
     readonly party?: TrophyPartyView;
+    /** observe.clan-ffa (contract 1.4.0) */
+    readonly clanFfa?: TrophyClanFfaView;
 }
 /** family: the observe.* capability id; missing: the adapter sent nothing for it this update */
 interface TrophyFamilyGap {
@@ -565,6 +577,42 @@ interface TrophyPartyView {
     readonly token: boolean;
     readonly relayClaims: number;
     readonly membership: 'claimed' | 'unknown';
+}
+
+/** observe.clan-ffa (contract 1.4.0, evidence.md "clanFfa"): the last sample of the opted-in players of
+ * the earning player's clan room on the same arena, bound to the earning life. provenance
+ * 'relay-claimed': every remote value is a client's claim carried by a relay (never official server
+ * identity, never cheat-proof). scope: one token per exact clan, arena and relay generation (a new
+ * token at any change); localParticipant: the earning player's participant token in it. at: the sample
+ * time on the observation clock; intervalMs: the time since the previous sample when both are
+ * complete, consecutive (serial) and at most 2 s apart, else 0. complete: the source holds every
+ * report of the room it could receive. A day must ignore a sample older than its own limit, a
+ * repeated serial and members that are not primary, eligible, alive and fresh */
+interface TrophyClanFfaView {
+    readonly mode: string;
+    readonly provenance: 'relay-claimed';
+    readonly scope: TrophyToken;
+    readonly localParticipant: TrophyToken;
+    readonly serial: number;
+    readonly at: number;
+    readonly intervalMs: number;
+    readonly complete: boolean;
+    readonly members: readonly TrophyClanMember[];
+}
+/** one participant (at most 32): life is the earning life's token for the localParticipant, else a
+ * token of that participant's life (never one of ownedLives); mass the committed mass it reported;
+ * ageMs and rankAgeMs on the receiver's clock (no peer clock is trusted); rank 1..listed or null */
+interface TrophyClanMember {
+    readonly participant: TrophyToken;
+    readonly life: TrophyToken;
+    readonly primary: boolean;
+    readonly eligible: boolean;
+    readonly alive: boolean;
+    readonly mass: number;
+    readonly ageMs: number;
+    readonly rank: number | null;
+    readonly rankAgeMs: number;
+    readonly listed: number;
 }
 
 /* ---------------------------------------------------------------- day messages: SDK -> day machine */

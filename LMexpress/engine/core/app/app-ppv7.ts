@@ -1776,7 +1776,7 @@
         sendAgileCommand(cmdType, payload) {
             var _lmSess = typeof lmSessionType === 'function' ? lmSessionType() : '';
             if (_lmSess === 'practice' || _lmSess === 'replay' || (window.LMPractice && window.LMPractice.on)) return false;
-            if (typeof cmdType !== 'number' || (cmdType | 0) !== cmdType || cmdType < 1 || cmdType > 15) return false;
+            if (typeof cmdType !== 'number' || (cmdType | 0) !== cmdType || cmdType < 1 || cmdType > 16) return false;
             var rawPayload = typeof payload === 'string' ? payload.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, function (m) {
                 return m.length === 2 ? m : '\uFFFD';
             }) : '';
@@ -1793,7 +1793,7 @@
                 }
                 pBytes = new Uint8Array(arr);
             }
-            /* 15: a team minimap drawing (lmMdSend) */
+            /* 15: a team minimap drawing (lmMdSend); 16: a Clan Warfare trophy report (challenges/core/clan-ffa.js, 64 bytes) */
             var maxBytes = (cmdType >= 6 && cmdType <= 7) || (cmdType >= 9 && cmdType <= 13) || cmdType === 15 ? 255 : 64;
             var plen = pBytes.length;
             if (plen > maxBytes) {
@@ -1818,7 +1818,7 @@
             var senderPid = view.getUint32(1, true);
             var cmdType = view.getUint8(9);
             var nickLen = view.getUint8(10);
-            if (!senderPid || cmdType < 1 || cmdType > 15 || nickLen > 64 || 11 + nickLen + 1 > view.byteLength) return;
+            if (!senderPid || cmdType < 1 || cmdType > 16 || nickLen > 64 || 11 + nickLen + 1 > view.byteLength) return;
             var payloadLen = view.getUint8(11 + nickLen);
             var maxPayload = (cmdType >= 6 && cmdType <= 7) || (cmdType >= 9 && cmdType <= 13) || cmdType === 15 ? 255 : 64;
             if (payloadLen > maxPayload || 11 + nickLen + 1 + payloadLen !== view.byteLength) return;
@@ -1836,6 +1836,13 @@
             for (var pi = 0; pi < payload.length; pi++) {
                 var code = payload.charCodeAt(pi);
                 if (code < 0x20 || code === 0x7F) return;
+            }
+            /* 16: a clan member's Clan Warfare report (#221): only to the participants source of a tracked
+             * day that requires it (its sender is the relay's id; the nick is never identity), never the chat */
+            if (cmdType === 16) {
+                var clanSrc = window._lmClanFfa;
+                if (clanSrc) clanSrc.receive(senderPid, payload, (waveMeta && waveMeta.waveRelayGen) || 0, (waveMeta && waveMeta.waveRoomSeq) || 0);
+                return;
             }
             /* the sender's id in the chat's id space (chat users, mutes, the mute button of a line): while
              * Delta carries the chat (extras), only the verified Delta id of the Agile sender, else none;

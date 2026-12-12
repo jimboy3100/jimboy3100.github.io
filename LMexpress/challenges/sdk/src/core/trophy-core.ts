@@ -1,4 +1,4 @@
-/* Daily Trophy SDK core, contract 1.3.0 (#143): window.DailyTrophies.
+/* Daily Trophy SDK core, contract 1.4.0 (#143, #221): window.DailyTrophies.
  *
  * Engine neutral by construction: it uses the ES2022 library and the public declarations
  * (sdk/spec/trophy-sdk.d.ts) only; no DOM, no storage API, no timer and no mod global. The host
@@ -18,22 +18,25 @@
  * Delivery to the day machine runs in bounded slices scheduled by the platform. */
 const DailyTrophies: TrophySdkGlobal = (function () {
     'use strict';
-    const contract = Object.freeze({ major: 1 as const, minor: 3, version: '1.3.0' });
+    const contract = Object.freeze({ major: 1 as const, minor: 4, version: '1.4.0' });
     const limits: TrophyLimits = Object.freeze({
         budgetMs: 4, queueMax: 1024, ownCellsMax: 16, combatMax: 4096, splitMax: 4096, cooperativeMax: 256, consumptionMax: 256,
         ownersMax: 64, deltasMax: 512, eatsMax: 256, inputsMax: 32, groupCheckpointChars: 20480, stagesPerSlot: 64, objectivesPerSlot: 8, callMs: 50, costMs: 250, restartsMax: 3, saveEveryMs: 5000
     });
     /* the observation families of a demand plan, in bit order (observations.md "Families"), and the
      * observe.* capability of each contract 1.3.0 family */
-    const FAMILIES: readonly TrophyObservationFamily[] = Object.freeze(['records', 'detail', 'source', 'units', 'own-cells', 'cell-deltas', 'consumption', 'input', 'party'] as const);
-    const F_RECORDS = 1, F_DETAIL = 2, F_SOURCE = 4, F_UNITS = 8, F_OWN = 16, F_DELTAS = 32, F_EATS = 64, F_INPUT = 128, F_PARTY = 256;
+    const FAMILIES: readonly TrophyObservationFamily[] = Object.freeze(['records', 'detail', 'source', 'units', 'own-cells', 'cell-deltas', 'consumption', 'input', 'party', 'clan-ffa'] as const);
+    const F_RECORDS = 1, F_DETAIL = 2, F_SOURCE = 4, F_UNITS = 8, F_OWN = 16, F_DELTAS = 32, F_EATS = 64, F_INPUT = 128, F_PARTY = 256, F_CLAN = 512;
     const OBSERVE: Readonly<Record<string, number>> = Object.freeze({
         'observe.source': F_SOURCE, 'observe.units': F_UNITS, 'observe.own-cells': F_OWN, 'observe.cell-deltas': F_DELTAS,
-        'observe.consumption': F_EATS, 'observe.input': F_INPUT, 'observe.party': F_PARTY
+        'observe.consumption': F_EATS, 'observe.input': F_INPUT, 'observe.party': F_PARTY, 'observe.clan-ffa': F_CLAN
     });
     const OBSERVE_IDS: readonly string[] = Object.freeze(Object.keys(OBSERVE));
     /* the families whose facts name local lives: the owners they rely on must be complete (detail) */
-    const F_OWNED = F_UNITS | F_OWN | F_DELTAS | F_EATS | F_INPUT;
+    const F_OWNED = F_UNITS | F_OWN | F_DELTAS | F_EATS | F_INPUT | F_CLAN;
+    /* observe.clan-ffa: the longest interval between two consecutive samples that counts (a longer one
+     * counts 0, never caught up), and an adapter's scope or participant key */
+    const CLAN_GAP_MS = 2000, CLAN_KEY = /^[A-Za-z0-9_-]{1,40}$/;
     const observeMask = (ids: Iterable<string>): number => { let m = 0; for (const id of ids) m |= OBSERVE[id] || 0; return m; };
     /* the API 2 slot checkpoint bound (core/live.ts), checked when a record is read */
     const SLOT_CHARS = 4096;
@@ -69,6 +72,8 @@ const DailyTrophies: TrophySdkGlobal = (function () {
         'observe.consumption': entry('observed', 'ownership', 'observe.source'),
         'observe.input': entry('observed', 'ownership'),
         'observe.party': entry('observed', 'observe.source'),
+        /* contract 1.4.0: relay-claimed same-room clan participants (evidence.md "clanFfa") */
+        'observe.clan-ffa': entry('observed', 'ownership'),
         /* the live API version 2 ids (core/live-api.d.ts) */
         'source.agario.ffa': entry(null), 'evidence.life': entry(null), 'evidence.world': entry(null), 'evidence.eat': entry(null),
         'evidence.loss': entry(null), 'evidence.merge': entry(null), 'evidence.cells': entry(null), 'evidence.rank': entry(null)
@@ -557,6 +562,33 @@ const DailyTrophies: TrophySdkGlobal = (function () {
     const coord = (x: unknown): number => { if (typeof x !== 'number' || !Number.isFinite(x) || Math.abs(x) > 1e9) throw bad(); return x; };
     const word = (x: unknown): string => { if (typeof x !== 'string' || x.length > 64) throw bad(); return x; };
     const CELL_TYPES = ['player', 'virus', 'ejected', 'food', 'other'] as const;
+    /* observe.clan-ffa (evidence.md "clanFfa"): bounded relay-claimed members; tokens unique, exactly
+     * one local member (the localParticipant), a rank only within the listed rows */
+    const CLAN_MEMBERS = 32, CLAN_LISTED = 100, CLAN_AGE = 86400000;
+    const clanInt = (x: unknown, max: number): number => { if (typeof x !== 'number' || !Number.isSafeInteger(x) || x < 0 || x > max) throw bad(); return x; };
+    function copyClan(raw: unknown): TrophyClanFfaView {
+        const c = obj(raw), mRaw = list(c['members'], CLAN_MEMBERS), local = tok(c['localParticipant']);
+        const seen = new Set<string>(), lives = new Set<string>(), members: TrophyClanMember[] = new Array(mRaw.length);
+        let locals = 0;
+        for (let i = 0; i < mRaw.length; i++) {
+            const m = obj(mRaw[i]), participant = tok(m['participant']), life = tok(m['life']);
+            const listed = clanInt(m['listed'], CLAN_LISTED), rank = m['rank'] === null ? null : clanInt(m['rank'], listed);
+            if (seen.has(participant) || lives.has(life) || rank === 0) throw bad();
+            seen.add(participant); lives.add(life);
+            if (participant === local) locals++;
+            members[i] = Object.freeze({
+                participant, life, primary: bool(m['primary']), eligible: bool(m['eligible']), alive: bool(m['alive']), mass: clanInt(m['mass'], 1e9),
+                ageMs: clanInt(m['ageMs'], CLAN_AGE), rank, rankAgeMs: clanInt(m['rankAgeMs'], CLAN_AGE), listed
+            });
+        }
+        if (locals !== 1) throw bad();
+        const serial = count(c['serial']), intervalMs = time(c['intervalMs']);
+        if (serial < 1 || intervalMs > CLAN_GAP_MS) throw bad();
+        return Object.freeze({
+            mode: word(c['mode']), provenance: oneOf(c['provenance'], ['relay-claimed'] as const), scope: tok(c['scope']), localParticipant: local,
+            serial, at: time(c['at']), intervalMs, complete: bool(c['complete']), members: Object.freeze(members)
+        });
+    }
     const ownerOf = (x: unknown): string | null => x === null ? null : tok(x);
     type Mutable<T> = { -readonly [K in keyof T]: T[K] };
     function copyObserved(raw: unknown, mask: number): TrophyObservedView {
@@ -650,6 +682,9 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                 const p = obj(v['party']);
                 out.party = Object.freeze({ mode: word(p['mode']), token: bool(p['token']), relayClaims: count(p['relayClaims']), membership: oneOf(p['membership'], ['claimed', 'unknown'] as const) });
             }
+        }
+        if (mask & F_CLAN) {
+            if (v['clanFfa'] === undefined) { if (!gapped('observe.clan-ffa')) throw bad(); } else out.clanFfa = copyClan(v['clanFfa']);
         }
         return Object.freeze(out);
     }
@@ -751,6 +786,13 @@ const DailyTrophies: TrophySdkGlobal = (function () {
         let fDeltas: readonly TrophyCellDelta[] | null = null, fEats: readonly TrophyObservedEat[] | null = null;
         const fGaps: TrophyFamilyGap[] = [], fInputs: TrophyInputIntent[] = [];
         let fInputsOver = false, fSource: TrophySourceProfile | null = null, fSourceKey = '', fSourceRev = 0, fParty: TrophyPartyView | null = null, fPartyKey = '';
+        /* contract 1.4.0, observe.clan-ffa: the last valid sample bound to the current earning life (kept
+         * across updates, void at every life start, life end and reset), the last accepted sample of any
+         * scope (serial and time: a replay or a reordered sample is refused), the scope token of the
+         * current adapter scope key and its participants' tokens (bounded, made again with the scope) */
+        let fClan: TrophyClanFfaView | null = null, fClanPrev: { key: string; serial: number; t: number; complete: boolean; life: number } | null = null;
+        let clanKey = '', clanScopeTok = '', clanSeq = 0;
+        const clanParts = new Map<string, string>();
         let planGen = 0;
         const canTrustSession = o.session.length <= 120;
         const sessDot = o.session + '.', sessI = o.session + '.i', sessP = o.session + '.p', sessL = o.session + '.l';
@@ -856,6 +898,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
             const first = conn === 0 && epoch === 0, why = h.connection !== conn ? 'connection' as const : 'world' as const;
             if (!first) settle(false, h.t);
             conn = h.connection; epoch = h.epoch;
+            fClan = null;
             segment++;
             clear();
             forget();
@@ -1016,6 +1059,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
         const MISS_DELTAS = Object.freeze({ family: 'observe.cell-deltas', reason: 'missing' as const });
         const MISS_EATS = Object.freeze({ family: 'observe.consumption', reason: 'missing' as const });
         const MISS_PARTY = Object.freeze({ family: 'observe.party', reason: 'missing' as const });
+        const MISS_CLAN = Object.freeze({ family: 'observe.clan-ffa', reason: 'missing' as const });
         const OVER_INPUT = Object.freeze({ family: 'observe.input', reason: 'overflow' as const });
         function addGap(gaps: TrophyFamilyGap[] | null, item: TrophyFamilyGap): TrophyFamilyGap[] {
             if (!gaps) return [item];
@@ -1036,6 +1080,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
             if ((m & F_DELTAS) && !fDeltas) gaps = addGap(gaps, MISS_DELTAS);
             if ((m & F_EATS) && !fEats) gaps = addGap(gaps, MISS_EATS);
             if ((m & F_PARTY) && !fParty) gaps = addGap(gaps, MISS_PARTY);
+            if ((m & F_CLAN) && !fClan) gaps = addGap(gaps, MISS_CLAN);
             const view: Mutable<TrophyObservedView> = { incomplete: gaps ? Object.freeze(gaps) : NONE };
             if ((m & F_SOURCE) && fSource) view.source = fSource;
             if (m & F_UNITS) view.units = fUnits || NONE;
@@ -1044,7 +1089,54 @@ const DailyTrophies: TrophySdkGlobal = (function () {
             if (m & F_EATS) view.eats = fEats || NONE;
             if (m & F_INPUT) { view.inputs = fInputs.length ? Object.freeze(fInputs.slice()) : NONE; fInputs.length = 0; fInputsOver = false; }
             if ((m & F_PARTY) && fParty) view.party = fParty;
+            if ((m & F_CLAN) && fClan) view.clanFfa = fClan;
             return Object.freeze(view);
+        }
+        /* one clan sample (observations.md "clan"): canonical and bound to the earning life, or null (the
+         * family is then missing: fail closed). The adapter's keys are opaque; '' is the earning player.
+         * intervalMs is the builder's: the time since the previous sample when both are complete, of the
+         * same scope and earning life, consecutive and at most CLAN_GAP_MS apart, else 0 */
+        function clanView(x: Obs<'clan'>): TrophyClanFfaView | null {
+            const keys: readonly unknown[] = isList(x.keys) ? x.keys : [], d: readonly unknown[] = isList(x.data) ? x.data : [], n = keys.length, t = x.t;
+            if (!life || typeof x.scope !== 'string' || !CLAN_KEY.test(x.scope) || !posInt(x.serial) || !span(t) || t > o.mono() || typeof x.mode !== 'string' ||
+                !x.mode || x.mode.length > 64 || n < 1 || n > CLAN_MEMBERS || d.length !== n * 7) return null;
+            const prev = fClanPrev;
+            if (prev && prev.key === x.scope && (x.serial <= prev.serial || t < prev.t)) return null;
+            if (x.scope !== clanKey || !clanScopeTok) { clanKey = x.scope; clanScopeTok = o.session + '.k' + (++clanSeq); clanParts.clear(); }
+            const L = lifeToken(), me = clanScopeTok + '.u0', seen = new Set<string>(), members: TrophyClanMember[] = new Array(n);
+            const int = (v: unknown, max: number): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 && v <= max;
+            let locals = 0;
+            for (let i = 0; i < n; i++) {
+                const k = keys[i], b = i * 7;
+                const lifeN = d[b], flags = d[b + 1], m = d[b + 2], age = d[b + 3], rank = d[b + 4], rankAge = d[b + 5], listed = d[b + 6];
+                if (typeof k !== 'string' || seen.has(k) || (k !== '' && !CLAN_KEY.test(k)) || !int(lifeN, 2147483647) || !int(flags, 7) || !int(m, 1e9) || !int(age, CLAN_AGE) ||
+                    !int(listed, CLAN_LISTED) || !int(rank, listed) || !int(rankAge, CLAN_AGE)) return null;
+                seen.add(k);
+                let participant: string, lifeTok: string;
+                if (k === '') { locals++; participant = me; lifeTok = L; } else {
+                    if (lifeN < 1) return null;
+                    let p = clanParts.get(k);
+                    if (p === undefined) {
+                        if (clanParts.size >= 256) return null;
+                        p = clanScopeTok + '.u' + (clanParts.size + 1);
+                        clanParts.set(k, p);
+                    }
+                    participant = p; lifeTok = p + '.l' + lifeN;
+                }
+                if (!identity(participant) || !identity(lifeTok)) return null;
+                members[i] = Object.freeze({
+                    participant, life: lifeTok, primary: (flags & 1) !== 0, eligible: (flags & 2) !== 0, alive: (flags & 4) !== 0, mass: m,
+                    ageMs: age, rank: rank > 0 ? rank : null, rankAgeMs: rankAge, listed
+                });
+            }
+            if (locals !== 1) return null;
+            const complete = x.complete === true;
+            const intervalMs = prev && prev.key === x.scope && prev.life === life && prev.complete && complete && x.serial === prev.serial + 1 && t > prev.t && t - prev.t <= CLAN_GAP_MS ? t - prev.t : 0;
+            fClanPrev = { key: x.scope, serial: x.serial, t, complete, life };
+            return Object.freeze({
+                mode: x.mode, provenance: 'relay-claimed' as const, scope: clanScopeTok, localParticipant: me, serial: x.serial, at: t, intervalMs, complete,
+                members: Object.freeze(members)
+            });
         }
         const num = (x: number | undefined): x is number => typeof x === 'number' && x >= -1e9 && x <= 1e9;
         const nonNeg = (x: number | undefined): x is number => typeof x === 'number' && x >= 0 && x <= 1e9;
@@ -1055,7 +1147,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
         const gapOf = (id: string, reason: TrophyFamilyGap['reason']): void => { if (!fGaps.some(g => g.family === id)) fGaps.push(Object.freeze({ family: id, reason })); };
         /* one family observation (contract 1.3.0): validated and made canonical at once, for the open
          * update; a malformed entry is dropped and its family is incomplete ('missing') */
-        function family(x: Obs<'source' | 'units' | 'own.cells' | 'cell.deltas' | 'eats' | 'input' | 'party' | 'incomplete'>): void {
+        function family(x: Obs<'source' | 'units' | 'own.cells' | 'cell.deltas' | 'eats' | 'input' | 'party' | 'clan' | 'incomplete'>): void {
             const s = sub;
             switch (x.kind) {
                 case 'source': {
@@ -1081,6 +1173,11 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                 default:
             }
             if (!s || s.closed || !s.observe) return;
+            if (x.kind === 'clan') {
+                /* kept across updates like party; an invalid sample voids the kept one */
+                if (s.observe & F_CLAN) fClan = clanView(x);
+                return;
+            }
             if (x.kind === 'input') {
                 if (!(s.observe & F_INPUT) || !life || !span(x.t) || (x.action !== 'split' && x.action !== 'eject' && x.action !== 'aim') || typeof x.unit !== 'string') return;
                 if (fInputs.length >= limits.inputsMax) { fInputsOver = true; return; }
@@ -1096,6 +1193,8 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                 case 'incomplete': {
                     const id = 'observe.' + x.family;
                     if (s.observe & (OBSERVE[id] || 0)) gapOf(id, x.reason === 'overflow' ? 'overflow' : 'unavailable');
+                    /* the source cannot say who plays in the clan room now: the kept sample is void */
+                    if (id === 'observe.clan-ffa') fClan = null;
                     return;
                 }
                 case 'units': {
@@ -1209,7 +1308,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
             const head = base();
             send({ ...head, source: 'board', complete: true, board: Object.freeze({ rank: h.rank, listed: h.listed, intervalMs: 0, worst: 0 }) }, h.t);
         }
-        function record(ev: Exclude<TrophyObservation, Obs<'eat.detail' | 'cells' | 'split.sent' | 'source' | 'units' | 'own.cells' | 'cell.deltas' | 'eats' | 'input' | 'party' | 'incomplete'>>): void {
+        function record(ev: Exclude<TrophyObservation, Obs<'eat.detail' | 'cells' | 'split.sent' | 'source' | 'units' | 'own.cells' | 'cell.deltas' | 'eats' | 'input' | 'party' | 'clan' | 'incomplete'>>): void {
             if (!sub) return;
             if (held && ev.kind !== 'board.interval') flush();
             if (ev.kind === 'life.end') {
@@ -1217,6 +1316,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                  * accounting, then the end (mass 0) */
                 if (ev.cause === 'death' && (buffer.length || combatBuf.length || splitBuf.length || flaw) && bufPacket > packet) { packet = bufPacket; world(0, 0, 0, ev.t, true); }
                 clear();
+                fClan = null;
                 settle(ev.cause === 'death', ev.t);
                 send({ kind: 'lifecycle', transition: 'life.end', stream: streamToken(), life: lifeToken(), cause: ev.cause }, ev.t);
                 header(ev);
@@ -1228,6 +1328,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                     settle(false, ev.t);
                     life = ev.life; segment++; spawn = !ev.joined; incomplete = false;
                     clear();
+                    fClan = null;
                     forget();
                     /* a life already running when observation began: its cells are not births */
                     prevCells.clear();
@@ -1378,7 +1479,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
         function observe(x: TrophyObservation): void {
             switch (x.kind) {
                 case 'eat.detail': case 'cells': case 'split.sent': detail(x); return;
-                case 'source': case 'units': case 'own.cells': case 'cell.deltas': case 'eats': case 'input': case 'party': case 'incomplete':
+                case 'source': case 'units': case 'own.cells': case 'cell.deltas': case 'eats': case 'input': case 'party': case 'clan': case 'incomplete':
                     if (held && sub && !sub.closed) flush();
                     family(x);
                     return;
@@ -1412,6 +1513,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                 held = null;
                 segTx = 0; segClean = true;
                 wx = null;
+                fClan = null;
                 forget();
                 statusChanged();
                 return Object.freeze({ close(): void { s.closed = true; if (sub === s) sub = null; } });

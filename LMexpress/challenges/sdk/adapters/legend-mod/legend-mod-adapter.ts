@@ -52,7 +52,7 @@ interface LmTrophySplitDetail {
 }
 /* the collector's observation families (contract 1.3.0, sdk/spec/observations.md "Families"), each
  * built only while the plan requests it: the observation of the same name with an 'x.' kind */
-type LmTrophyFamilyKind = 'source' | 'units' | 'own.cells' | 'cell.deltas' | 'eats' | 'input' | 'party' | 'incomplete';
+type LmTrophyFamilyKind = 'source' | 'units' | 'own.cells' | 'cell.deltas' | 'eats' | 'input' | 'party' | 'clan' | 'incomplete';
 type LmTrophyFamilyDetail = Extract<TrophyObservation, { kind: LmTrophyFamilyKind }> extends infer O ? O extends { kind: infer K } ? Omit<O, 'kind'> & { readonly kind: `x.${K & string}` } : never : never;
 type LmTrophyDetailInput = LmTrophyEatDetail | LmTrophyWorldDetail | LmTrophySplitDetail | LmTrophyFamilyDetail;
 interface LmTrophyAdapterHandle {
@@ -95,10 +95,12 @@ const LMTrophyAdapter: LmTrophyAdapterApi = (function () {
     /* merge.natural: in Agar.io an own cell eats another own cell only when they recombine */
     /* the observe.* families (contract 1.3.0): what the collector reads of the main connection's
      * committed world update, its own cells, the multibox units, the inputs it sent and the party state
-     * (README.md "Families": what each holds and cannot hold) */
+     * (README.md "Families": what each holds and cannot hold); contract 1.4.0: observe.clan-ffa, the
+     * opted-in same-room clan participants of the Agile relay (core/clan-ffa.ts, README.md "Clan"),
+     * relay-claimed client reports */
     const descriptor: TrophyAdapterDescriptor = Object.freeze({
-        adapterId: 'legend-mod', adapterVersion: '4', contractMajor: 1, supportedMinor: 3,
-        capabilities: Object.freeze(['combat.accounting', 'combat.eats', 'consumption.own', 'interference', 'lifecycle', 'merge.natural', 'observe.cell-deltas', 'observe.consumption',
+        adapterId: 'legend-mod', adapterVersion: '5', contractMajor: 1, supportedMinor: 4,
+        capabilities: Object.freeze(['combat.accounting', 'combat.eats', 'consumption.own', 'interference', 'lifecycle', 'merge.natural', 'observe.cell-deltas', 'observe.clan-ffa', 'observe.consumption',
             'observe.input', 'observe.own-cells', 'observe.party', 'observe.source', 'observe.units', 'ownership', 'rank.fresh', 'rank.listed',
             'source.agario.live', 'split.confirmed', 'virus.remote', 'world.cells', 'world.interval', 'world.mass'].map(offer)),
         unavailable: Object.freeze(UNAVAILABLE.map(([id, reason]) => Object.freeze({ id, reason })))
@@ -147,6 +149,7 @@ const LMTrophyAdapter: LmTrophyAdapterApi = (function () {
                 case 'x.eats': B.observe({ kind: 'eats', packet: x.packet, eats: x.eats, overflow: x.overflow }); return;
                 case 'x.input': B.observe({ kind: 'input', t: x.t, action: x.action, unit: x.unit, x: x.x, y: x.y }); return;
                 case 'x.party': B.observe({ kind: 'party', mode: x.mode, token: x.token, relayClaims: x.relayClaims }); return;
+                case 'x.clan': B.observe({ kind: 'clan', mode: x.mode, scope: x.scope, serial: x.serial, t: x.t, complete: x.complete, keys: x.keys, data: x.data }); return;
                 case 'x.incomplete': B.observe({ kind: 'incomplete', packet: x.packet, family: x.family, reason: x.reason }); return;
             }
         }

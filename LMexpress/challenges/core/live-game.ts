@@ -30,7 +30,10 @@
  * the multibox lives and the split requests (sdk/adapters/legend-mod/README.md "Detail"). The
  * observation families of contract 1.3.0 (README.md "Families") are built from the same hooks, the
  * world update's per-record and per-removal calls (rec, gone: only while deltas() is true) and the
- * ejectSent hook, each only while the SDK's demand plan requests it. */
+ * ejectSent hook, each only while the SDK's demand plan requests it. A day requiring observe.clan-ffa
+ * (contract 1.4.0, #221) also loads core/clan-ffa.js: while it is tracked (window._lmClanFfa) the
+ * committed updates of the earning life give it the player's facts, it sends the opted-in player's
+ * report about once a second on the Agile relay and hands back the room's sample (clanX). */
 (function () {
     'use strict';
     const W = window;
@@ -43,6 +46,8 @@
      * only once today's day is published, before the runtime (LIVE.md "Activation and cost") */
     const SDK_CORE = 'LMexpress/challenges/sdk/src/core/trophy-core.js', SDK_BROWSER = 'LMexpress/challenges/sdk/src/platform/browser/trophy-browser.js';
     const SDK_ADAPTER = 'LMexpress/challenges/sdk/adapters/legend-mod/legend-mod-adapter.js';
+    /* observe.clan-ffa: the same-room clan participants (loaded only for a day that requires them) */
+    const CLAN_FFA = 'LMexpress/challenges/core/clan-ffa.js';
     /* this page's observation session (random, never reused after a reload): made at the first activation */
     let session = '';
     let notices: TrophyNotices | null = null;
@@ -58,6 +63,7 @@
         gaps: number;
         lastRank: number;
         lastRankT: number;
+        lastListed: number;
         rankGaps: number;
     }
     /* the tracked day: an API 2 tracker (live.js) or an API 3 attachment of the SDK (the adapter
@@ -112,7 +118,10 @@
      * leaves the collector idle: the world update then pays the plan check only (idled: the next
      * observed update starts from the own cells then, as a joined life does). The bits come from
      * DailyTrophies.families once the SDK is loaded (familyBits). */
-    let F_SOURCE = 0, F_UNITS = 0, F_OWN = 0, F_DELTAS = 0, F_EATS = 0, F_INPUT = 0, F_PARTY = 0;
+    let F_SOURCE = 0, F_UNITS = 0, F_OWN = 0, F_DELTAS = 0, F_EATS = 0, F_INPUT = 0, F_PARTY = 0, F_CLAN = 0;
+    /* observe.clan-ffa: the participants source of the tracked day (null: none), and whether the last
+     * update found it unavailable (told to the adapter once per change) */
+    let clan: LmClanFfaSource | null = null, clanOff = false;
     const DELTAS_MAX = 512, EATS_MAX = 256;
     let txFam = 0, planGen = -1, idled = false, deltaOver = false, eatOver = false;
     const deltaF: number[] = [], eatF: number[] = [], ownF: number[] = [], unitKeys: string[] = [], unitData: number[] = [];
@@ -131,6 +140,33 @@
         if (W._lmEvReplayOn || (typeof lmIsReplayConn === 'function' && lmIsReplayConn(conn))) return 'replay';
         if (W.autoPlay || (W.userBots && W.userBots.startedBots)) return 'assisted';
         return '';
+    }
+    /* observe.clan-ffa: what the participants source reads of Legend Mod (core/clan-ffa.ts): the relay
+     * room registered (server token and clan tag as last sent), the logged-in account, the opt-in, the
+     * Agile command 16 sender (application.sendAgileCommand: Agile only, never Delta) and SHA-256 */
+    function clanEnv(): LmClanFfaEnv {
+        return {
+            mono: () => performance.now(),
+            room() {
+                const app = W.application;
+                const server = app ? app.lastSentServerToken : '', clanTag = app ? app.lastSentClanTag : '';
+                return typeof server === 'string' && server && typeof clanTag === 'string' && clanTag ? { server, clan: clanTag } : null;
+            },
+            account: () => W.loggedIn && W.agarioUID ? String(W.agarioUID) : '',
+            optedIn: () => typeof defaultmapsettings !== 'undefined' && !!defaultmapsettings && defaultmapsettings.clanTrophyReports === true,
+            send(payload) {
+                const app = W.application;
+                return !!(app && typeof app.sendAgileCommand === 'function' && app.sendAgileCommand(16, payload));
+            },
+            async digest(text) {
+                const c = W.crypto && W.crypto.subtle;
+                if (!c || typeof TextEncoder !== 'function') throw new Error('No digest');
+                const b = new Uint8Array(await c.digest('SHA-256', new TextEncoder().encode(text)));
+                let s = '';
+                for (let i = 0; i < b.length; i++) s += (b[i] as number).toString(16).padStart(2, '0');
+                return s;
+            }
+        };
     }
     /* the ledger scope: the logged-in Agar.io account, else this browser profile ('local') */
     function scopeOf(): string {
@@ -220,7 +256,18 @@
     function familyBits(): void {
         const f = DailyTrophies.families, bit = (n: TrophyObservationFamily): number => { const i = f.indexOf(n); return i >= 0 ? 1 << i : 0; };
         F_SOURCE = bit('source'); F_UNITS = bit('units'); F_OWN = bit('own-cells'); F_DELTAS = bit('cell-deltas');
-        F_EATS = bit('consumption'); F_INPUT = bit('input'); F_PARTY = bit('party');
+        F_EATS = bit('consumption'); F_INPUT = bit('input'); F_PARTY = bit('party'); F_CLAN = bit('clan-ffa');
+    }
+    /* observe.clan-ffa at a committed update of the earning life: the player's facts to the source,
+     * its sample (about once a second) to the adapter; unavailable once per change */
+    function clanX(l: Life, mass: number): void {
+        const r = clan ? clan.tick({ life: l.id, eligible: true, mass, worldAt: txT, rank: l.lastRank, listed: l.lastListed, rankAt: l.lastRankT }) : false;
+        if (r === false) {
+            if (!clanOff) { clanOff = true; pushX({ kind: 'x.incomplete', packet, family: 'clan-ffa', reason: 'unavailable' }); }
+            return;
+        }
+        clanOff = false;
+        if (r) pushX({ kind: 'x.clan', mode: r.mode, scope: r.scope, serial: r.serial, t: r.t, complete: r.complete, keys: r.keys, data: r.data });
     }
     /* the families the current plan requests (0: none, or an API 2 day) */
     function planOf(a: Active | null): number {
@@ -378,7 +425,8 @@
         if (why) { tell(why); return; }
         const seq = conn._connectSeq || 0;
         if (seq !== lastConnSeq) { connGen++; lastConnSeq = seq; }
-        life = { id: ++lifeCount, conn: connGen, connSeq: seq, engineLife: conn._lmLife || 0, lastT: 0, cadence: 40, mass: 0, fed: false, gaps: 0, lastRank: 0, lastRankT: 0, rankGaps: 0 };
+        life = { id: ++lifeCount, conn: connGen, connSeq: seq, engineLife: conn._lmLife || 0, lastT: 0, cadence: 40, mass: 0, fed: false, gaps: 0, lastRank: 0, lastRankT: 0, lastListed: 0, rankGaps: 0 };
+        clanOff = false;
         prevOwn.clear();
         if (joined) life.mass = own(conn, prevOwn).mass;
         push(Object.assign(hdr(performance.now(), 0), { kind: 'life.start' as const, joined }));
@@ -506,6 +554,7 @@
             }
             if (detail) worldX(conn, unexplained);
             if (fam) famState(conn, fam, snap.cells, snap.mass, true);
+            if (fam & F_CLAN) clanX(l, snap.mass);
             if (!sameOne) {
                 for (const [id, m] of nextOwn) {
                     if (!prevOwn.has(id)) push({ t: now, conn: cId, life: lId, epoch, packet, kind: 'own.added' as const, id, mass: m });
@@ -566,6 +615,7 @@
             }
             l.lastRank = rank;
             l.lastRankT = now;
+            l.lastListed = listed;
             l.rankGaps = l.gaps;
             act.board();
         }
@@ -693,6 +743,13 @@
         if (!DailyTrophies.negotiate(meta.capabilities.map(id => ({ id, minimumRevision: 1 })), A.descriptor, A.mode).ok) { closedDay = today.date; reason = 'unsupported'; tell('unsupported'); return; }
         if (g !== gen || scopeOf() !== scope) return;
         const dir = 'LMexpress/challenges/days/' + meta.date + '/r' + meta.revision + '/';
+        /* observe.clan-ffa: the participants source; a missing script leaves the family unavailable */
+        let clanSrc: LmClanFfaSource | null = null;
+        if (meta.capabilities.indexOf('observe.clan-ffa') >= 0) {
+            try { await load('trophyClanFfa', CLAN_FFA); } catch (e) { /* unavailable: no clan progress, nothing else changes */ }
+            if (g !== gen || scopeOf() !== scope) return;
+            if (typeof LMClanFfa !== 'undefined') clanSrc = LMClanFfa.create(clanEnv());
+        }
         let attachment: TrophyAttachment | null = null;
         const handle = A.createLegendModAdapter({ session, mono: B.mono, status: statusNow });
         const platform = B.platform({
@@ -717,6 +774,7 @@
         const at = await DailyTrophies.create(platform).attach(handle.adapter);
         attachment = at;
         if (g !== gen || scopeOf() !== scope) { void at.detach(); return; }
+        if (clanSrc) { clanSrc.start(today.date); clan = clanSrc; W._lmClanFfa = clanSrc; }
         track({
             scope, year: today.year, date: today.date, dayEnd: today.end, push: handle.record, board: handle.flush, status: handle.statusChanged,
             detail: handle.detail, wants: handle.wants, plan: handle.plan,
@@ -792,6 +850,7 @@
         staged.length = 0;
         txFam = 0; idled = false; planGen = -1;
         listen(false);
+        if (clan) { if (W._lmClanFfa === clan) W._lmClanFfa = undefined; clan.stop(); clan = null; }
         if (hudTimer) { clearInterval(hudTimer); hudTimer = 0; }
         if (hud) hud.style.display = 'none';
         reason = why;
