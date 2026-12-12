@@ -6746,6 +6746,70 @@ function accessoryChecks(check) {
     const cqRot = S.lmAccessoryAngle(cq, HAT, ctx);
     LM.vnr = 0;
     check('#208 review ACC-R02: a new map orientation within one frame draws the accessory at rest at once (the frame\'s state is reused only for the same life and orientation)', cqSame !== 0 && cqRot === 0, JSON.stringify({ cqSame, cqRot }));
+    /* #208 review 7650843101 ACC-R01: in a Replay Studio playback (LMReplayStudio.core: epoch, P; the pause
+     * flag) the springs run on the replay's time: a new speed (the cell's pace on screen jumps with it) swings
+     * nothing, a short seek forward (a small jump of place, a new epoch) starts at rest, a pause holds the swing
+     * exactly (also over a long wait) and the resume goes on from it; no playback driven: as without the Studio */
+    const rpP = { driving: true, playing: true, speed: 1, dir: 1 };
+    const rpCore = { epoch: 1, P: rpP };
+    sb['LMReplayStudio'] = { isDriving: () => rpP.driving, core: rpCore };
+    sb['_lmReplayPaused'] = false;
+    const rpCell = mk(54);
+    let rpPace = 10;
+    const rpRun = (n) => { const out = []; for (let i = 0; i < n; i++) {
+        rpCell.x += rpPace * rpP.speed;
+        out.push(frame(60, rpCell, [HAT])[0]);
+    } return out; };
+    rpRun(40);
+    rpP.speed = 4;
+    const atFast = rpRun(30);
+    rpP.speed = 0.25;
+    const atSlow = rpRun(30);
+    rpP.speed = 1;
+    rpRun(20);
+    rpCore.epoch++;
+    rpCell.x += 40;
+    const afterSeek = rpRun(30);
+    rpPace = 0;
+    rpRun(40);
+    rpPace = 20;
+    rpRun(6);
+    const swingAt = rpCell._lmAcc.s0.a;
+    sb['_lmReplayPaused'] = true;
+    rpP.playing = false;
+    const paused = rpRun(20);
+    LM._lmMoveT += 2000;
+    paused.push(frame(60, rpCell, [HAT])[0]);
+    sb['_lmReplayPaused'] = false;
+    rpP.playing = true;
+    const resumed = rpRun(1)[0];
+    const seekRest = (rpCore.epoch++, rpRun(1)[0]);
+    const r01 = {
+        speedNoSwing: atFast.every((v) => v === 0) && atSlow.every((v) => v === 0),
+        seekAtRest: afterSeek.every((v) => v === 0),
+        swung: Math.abs(swingAt) >= 0.006,
+        pauseHolds: paused.every((v) => v === swingAt),
+        resumeFromHeld: resumed === swingAt,
+        seekWhileSwinging: seekRest === 0
+    };
+    /* not driven (no replay, the Studio loaded): the same angles as without the Studio */
+    const plain = (studio) => {
+        sb['LMReplayStudio'] = studio;
+        const c = mk(55), out = [];
+        for (let i = 0; i < 6; i++)
+            frame(60, c, [HAT]);
+        for (let i = 0; i < 30; i++) {
+            c.x += i < 10 ? 15 : i < 20 ? 30 : 0;
+            out.push(frame(60, c, [HAT])[0]);
+        }
+        return out;
+    };
+    rpP.driving = false;
+    const noStudio = plain(undefined), notDriven = plain({ isDriving: () => false, core: rpCore });
+    r01['notInReplaySame'] = noStudio.some((v) => v !== 0) && JSON.stringify(noStudio) === JSON.stringify(notDriven);
+    delete sb['LMReplayStudio'];
+    delete sb['_lmReplayPaused'];
+    check('#208 review ACC-R01: Replay Studio speed changes swing nothing, a short seek forward starts at rest, a pause holds the swing exactly (also over a long wait) and resumes from it; outside a replay as before', Object.values(r01).every(Boolean), JSON.stringify(Object.assign({ swingAt, resumed, seekRest, fast: atFast.slice(0, 4), seek: afterSeek.slice(0, 4) }, r01)));
     /* a context that cannot turn a picture: upright, the slot kept (it swings again on a 2D canvas) */
     const cm = mk(40), mark = { drawImage: () => { } };
     for (let i = 0; i < 6; i++)

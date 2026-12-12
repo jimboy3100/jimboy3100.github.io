@@ -367,9 +367,12 @@ interface LmAccessoryState {
     /* the cell id it belongs to, the frame and time (ms) of its last sample, the drawn centre then,
      * the smoothed velocity (world units/s), the velocity the springs last followed (ux, uy) and how
      * many samples it has (0, 1: a place, 2: a velocity); r: the world orientation (LM.vnr) of the
-     * samples */
+     * samples; g, k: the Replay Studio playback generation (its seek / session epoch, -1 outside a replay)
+     * and rate (speed times direction, 0 paused, 1 outside a replay) of the samples */
     id: CellId | -1;
     r: number;
+    g: number;
+    k: number;
     f: number;
     t: number;
     x: number;
@@ -442,7 +445,7 @@ function lmAccessoryFrame(cell: LmCell): LmAccessoryState | null {
     var st = cell._lmAcc;
     if (!st) {
         st = cell._lmAcc = {
-            id: -1, r: 0, f: -1, t: 0, x: 0, y: 0, vx: 0, vy: 0, ux: 0, uy: 0, n: 0, tilt: false,
+            id: -1, r: 0, g: -1, k: 1, f: -1, t: 0, x: 0, y: 0, vx: 0, vy: 0, ux: 0, uy: 0, n: 0, tilt: false,
             s0: { n: '', a: 0, w: 0, f: -1 }, s1: { n: '', a: 0, w: 0, f: -1 }
         };
     }
@@ -452,18 +455,39 @@ function lmAccessoryFrame(cell: LmCell): LmAccessoryState | null {
     if (st.f === f && st.id === cell.id && st.r === r) return st;
     var now = LM && typeof LM._lmMoveT === 'number' ? LM._lmMoveT : Date.now();
     var x = cell.x, y = cell.y, dt = (now - st.t) / 1000, dvx = 0, dvy = 0;
-    if (st.n && st.id === cell.id && st.r === r && st.f === f - 1 && dt === 0) {
+    /* #208 review ACC-R01: while Replay Studio plays the main client's replay, the springs run on the
+     * replay's time, not the wall clock's: its seek / session generation (a seek, a step back, a restart)
+     * starts them at rest, a pause (or a seek being rebuilt) holds the swing where it is, a new speed or
+     * direction measures the velocity again from the place (no kick from the jump in pace) and the time
+     * between frames counts at the playback speed. Outside a replay: generation -1, rate 1, as before */
+    var g = -1, rk = 1, rs = window.LMReplayStudio, rc = rs ? rs.core : undefined;
+    if (rs && rc && rc.P.driving && typeof rs.isDriving === 'function' && rs.isDriving()) {
+        g = rc.epoch;
+        rk = window._lmReplayPaused || !rc.P.playing ? 0 : rc.P.speed * rc.P.dir;
+    }
+    if (st.n && st.id === cell.id && st.r === r && st.g === g && st.k === rk && st.f === f - 1 && dt === 0) {
         /* (the same time again: nothing moved) */
         st.f = f;
         return st;
     }
-    if (st.id !== cell.id || st.r !== r || st.f !== f - 1 || !(dt > 0 && dt <= 0.25) || !(Number.isFinite(x) && Number.isFinite(y))) {
+    /* (paused, a long wait between frames keeps the swing: the replay's time does not run) */
+    var hold = false, gapOk = rk === 0 ? dt >= 0 : rk !== st.k ? dt >= 0 && dt <= 0.25 : dt > 0 && dt <= 0.25;
+    if (st.id !== cell.id || st.r !== r || st.g !== g || st.f !== f - 1 || !gapOk || !(Number.isFinite(x) && Number.isFinite(y))) {
         st.id = cell.id;
         st.r = r;
+        st.g = g;
+        st.k = rk;
         st.n = 0;
         lmAccessorySlotFree(st.s0);
         lmAccessorySlotFree(st.s1);
+    } else if (rk === 0 || rk !== st.k) {
+        /* paused, or a new pace: the slots hold this frame, the velocity is measured again from here */
+        hold = true;
+        st.k = rk;
+        st.n = 1;
     } else {
+        /* the replay's time between the two frames (rk 1 outside a replay) */
+        if (rk !== 1) dt *= Math.abs(rk);
         var rx = (x - st.x) / dt, ry = (y - st.y) / dt;
         if (rx * rx + ry * ry > 1e8) {
             /* a jump (over 10000 units/s, faster than a split flies: a teleport, a replay seek forward,
@@ -503,8 +527,8 @@ function lmAccessoryFrame(cell: LmCell): LmAccessoryState | null {
     var s0 = st.s0, s1 = st.s1, sp;
     if (s0.n && s0.f !== f - 1) lmAccessorySlotFree(s0);
     if (s1.n && s1.f !== f - 1) lmAccessorySlotFree(s1);
-    if (s0.n && (sp = LM_ACCESSORY_SPECS[s0.n])) lmAccessoryStep(sp, s0, dvx, dvy, dt);
-    if (s1.n && (sp = LM_ACCESSORY_SPECS[s1.n])) lmAccessoryStep(sp, s1, dvx, dvy, dt);
+    if (!hold && s0.n && (sp = LM_ACCESSORY_SPECS[s0.n])) lmAccessoryStep(sp, s0, dvx, dvy, dt);
+    if (!hold && s1.n && (sp = LM_ACCESSORY_SPECS[s1.n])) lmAccessoryStep(sp, s1, dvx, dvy, dt);
     st.tilt = Math.abs(s0.a) >= LM_ACCESSORY_REST || Math.abs(s1.a) >= LM_ACCESSORY_REST;
     return st;
 }

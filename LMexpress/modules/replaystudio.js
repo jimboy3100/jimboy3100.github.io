@@ -3580,7 +3580,7 @@
     function analyticsRetry() { if (window._lmAnalyticsLoadFailed && typeof window._lmAnalyticsLoad === 'function')
         window._lmAnalyticsLoad(); }
     RS.core = {
-        get REC() { return REC; }, get tab() { return tab; }, get selGen() { return selectionGeneration; }, P: P, OPT: OPT, KIND: KIND, VIEWS: VIEWS, SPEEDS: SPEEDS, FX: FX,
+        get REC() { return REC; }, get tab() { return tab; }, get selGen() { return selectionGeneration; }, get epoch() { return playEpoch; }, P: P, OPT: OPT, KIND: KIND, VIEWS: VIEWS, SPEEDS: SPEEDS, FX: FX,
         urlJob: urlJob, T: T, K: K, toast: toast, need: rsNeed, isNum: isNum, ui: ui, select: select, setTab: setTab, close: close, refreshRec: refreshRec, recKeys: recKeys,
         recArr: recArr, liveKey: liveKey, inReplay: inReplay, serverLabel: serverLabel, fmtTime: fmtTime, fmtMass: fmtMass, fmtBytes: fmtBytes, tAt: tAt, shownPos: shownPos,
         seekTo: seekTo, seekTime: seekTime, stepPacket: stepPacket, play: play, pause: pause, setSpeed: setSpeed, makeClip: makeClip, memoryFile: memoryFile, memoryFileCooperative: memoryFileCooperative,

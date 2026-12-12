@@ -1172,6 +1172,9 @@ interface RsCore {
     readonly REC: RsRec | null;
     readonly tab: string;
     readonly selGen: number;
+    /* the playback generation (playEpoch): a new one on every seek, step back, session start and end (cell-model.js
+     * lmAccessoryFrame reads it: #208 ACC-R01) */
+    readonly epoch: number;
     readonly P: RsPlay;
     readonly OPT: RsOpt;
     readonly KIND: Record<string, { c: string, s: string }>;
