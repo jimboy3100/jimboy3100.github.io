@@ -717,12 +717,12 @@ function verifyUpdateNotice() {
     check('an old userscript (1.8.7) is told about 1.9', us.kind === 'userscript' && /LMexpress\.user\.js/.test(us.html), JSON.stringify(us));
     check('userscript 1.9 gets no notice', notice('1.9', 'userscript', 'userscript:1700000000123.5').kind === '');
     check('newer userscript gets no downgrade notice', notice('1.9.1', 'userscript', 'userscript:1700000000123.5').kind === '');
-    const ext = notice('1.8.1', 'extension', null);
-    check('the actual published store extension gets no premature notice', ext.kind === '' && ext.html === '', JSON.stringify(ext));
-    const oldExt = notice('1.8.0', 'extension', null);
+    const ext = notice('1.9.1', 'extension', null);
+    check('the actual published store extension gets no notice', ext.kind === '' && ext.html === '', JSON.stringify(ext));
+    const oldExt = notice('1.8.1', 'extension', null);
     check('an older extension is sent to its existing store listing, not a sideload', oldExt.kind === 'extension' && /chromewebstore\.google\.com\/detail\//.test(oldExt.html) && !/\.zip|lmx\.ex\.updateExtension/.test(oldExt.html));
-    check('extension 1.9.0 (the zip) gets no notice', notice('1.9.0', 'extension', 'extension:1700000000123.5').kind === '');
-    check('newer unpacked extensions never get a downgrade notice', ['1.8.3', '1.8.5', '1.9.1'].every(v => notice(v, 'extension', null).kind === ''));
+    check('an extension older than the store (1.9.0) is told about it', notice('1.9.0', 'extension', 'extension:1700000000123.5').kind === 'extension');
+    check('newer unpacked extensions never get a downgrade notice', ['1.9.2', '1.10.0'].every(v => notice(v, 'extension', null).kind === ''));
     const meta = JSON.parse(fs.readFileSync(path.join(root, 'knowledge/extension.json'), 'utf8'));
     check('published extension metadata and notification threshold agree', src.includes("extension: '" + meta.publishedChromeVersion + "'"));
     check('website visitors get no notice', notice('1.8', 'website', null).kind === '');

@@ -13,8 +13,8 @@
 
     /** @type {Record<string, string>} */
     // Extension notices track the published Chrome Web Store release, not the repository ZIP.
-    // 1.8.1 verified in the official public CRX manifest on 2026-12-01.
-    var LMX_LATEST: Record<string, string> = { userscript: '1.9', extension: '1.8.1' };
+    // 1.9.1 served by the official public Chrome update service on 2026-12-12 (knowledge/extension.json).
+    var LMX_LATEST: Record<string, string> = { userscript: '1.9', extension: '1.9.1' };
     var LMX_OWNER_SINCE = '1.9';
     /** @type {Record<string, string>} */
     var LMX_UPDATE_URL: Record<string, string> = {
