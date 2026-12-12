@@ -4134,7 +4134,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const mapSet = fs.readFileSync(path.join(root, 'LMexpress/engine/core/settings/map-settings.js'), 'utf8');
     const saves = (boot.match(/savePrefs\(\)/g) || []).length;
     const keep = {
-        save: saves >= 25 && /function savePrefs\(\) \{\s*try \{ localStorage\.setItem\(PREF_KEY, JSON\.stringify\(prefs\)\);/.test(boot),
+        save: saves >= 25 && /function savePrefs\(\) \{\s*if \(prefsUnread\) \{[^\n]*\}\s*try \{ localStorage\.setItem\(PREF_KEY, JSON\.stringify\(prefs\)\);/.test(boot),
         reset: /_lmResetStoredSettings\(\[[^\]]*'lm-mobile-prefs'\][,)]/.test(appMenu),
         exp: /\{ key: 'lm-mobile-prefs', type: 'o' \}/.test(mapSet) && /\{ key: 'lm-mobile-layouts', type: 'o' \}/.test(mapSet),
         imp: /changed\('lm-mobile-prefs'\) && MH/.test(appMenu) && /MH\.reloadPrefs\(\)/.test(appMenu),
@@ -4606,6 +4606,138 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     };
     check('#203 Show Shortcuts / Show Everything: on by default, the old button\'s choice taken once (load and import), no choice keeps the default, Settings > HUD rows, Tools buttons gone',
         Object.values(cases).every(Boolean) && Object.values(wiring).every(Boolean), J(Object.assign({}, cases, wiring)));
+}
+
+/* #212: a read that failed (the storage threw) never lets a later save replace the data that was not
+ * read. The real load / save code of each owner (Practice configuration and bests, the gamepad button
+ * map, the Theme Workshop collection, the touch control preferences and layouts) runs over one storage:
+ * an older version's save, a load that fails, a save (refused: the old data stays), a load, a save, a
+ * reload (the data survives); with nothing stored, the save after a failed read is written. */
+{
+    const mem: Record<string, string> = {};
+    let blocked = false;
+    const ls = {
+        getItem(k: string): string | null { if (blocked) throw new Error('SecurityError'); return Object.prototype.hasOwnProperty.call(mem, k) ? mem[k] : null; },
+        setItem(k: string, v: string): void { if (blocked) throw new Error('SecurityError'); mem[k] = String(v); },
+        removeItem(k: string): void { if (blocked) throw new Error('SecurityError'); delete mem[k]; }
+    };
+    const uctx: Record<string, unknown> = { localStorage: ls, Intl, Reflect, Object, JSON, Math, Number, String, TypeError };
+    uctx.window = uctx;
+    vm.createContext(uctx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/utils/_namespace.js'), 'utf8'), uctx, { filename: '_namespace.js' });
+    const U = uctx.lmUtil as { lsRead(k: string): { ok: boolean; value: string | null }; lsWritable(k: string): boolean };
+    blocked = true;
+    const blockedRead = J(U.lsRead('x')) === J({ ok: false, value: null }) && U.lsWritable('x') === false;
+    blocked = false;
+    const helperOk = blockedRead && J(U.lsRead('x')) === J({ ok: true, value: null }) && U.lsWritable('x') === true;
+    const syms = (f: string) => sourceAst.symbols(fs.readFileSync(path.join(root, f), 'utf8'), path.basename(f));
+    /* one owner: its code with stubs, the stored key, an old value, its load and save, and its runtime value */
+    const survive = (key: string, oldText: string, run: (tag: string) => { load(): void; save(): unknown; value(): unknown; set(v: unknown): void }): Record<string, boolean> => {
+        Object.keys(mem).forEach((k) => delete mem[k]);
+        mem[key] = oldText;
+        const o = run('a');
+        blocked = true; o.load(); blocked = false;
+        o.set('session change');
+        o.save();
+        const kept = mem[key] === oldText;
+        const o2 = run('b');
+        o2.load();
+        const loaded = J(o2.value()) === J(JSON.parse(oldText).map || JSON.parse(oldText));
+        o2.save();
+        const o3 = run('c');
+        o3.load();
+        const reloaded = J(o3.value()) === J(o2.value()) && J(JSON.parse(mem[key])) === J(JSON.parse(oldText));
+        delete mem[key];
+        const o4 = run('d');
+        blocked = true; o4.load(); blocked = false;
+        o4.set('fresh');
+        o4.save();
+        const freshWritten = typeof mem[key] === 'string';
+        return { kept, loaded, reloaded, freshWritten };
+    };
+    const results: Record<string, Record<string, boolean>> = {};
+    /* Practice: loadCfg / saveCfg and loadStore / saveStore */
+    {
+        const pr = syms('LMexpress/modules/practice.js');
+        const code = pr.symbol('KEY_CFG') + '\nvar cfgUnread = false, storeUnread = false;\n' + pr.through('loadCfg', 'saveStore');
+        const mk = () => {
+            const c: Record<string, unknown> = { window: uctx, localStorage: ls, JSON, Object,
+                S: { sanitizeConfig: (v: unknown) => (v && typeof v === 'object' ? v : { bots: 3 }), validateStore: (v: unknown) => (v && typeof v === 'object' ? v : { bests: [] }), emptyStore: () => ({ bests: [] }) } };
+            vm.createContext(c);
+            vm.runInContext(code + '\nvar __cfg = null;', c);
+            return c as Record<string, unknown> & { loadCfg(): unknown; saveCfg(v: unknown): void; loadStore(): unknown; saveStore(v: unknown): void; __cfg: unknown };
+        };
+        results.practiceCfg = survive('lmPracticeCfg', J({ bots: 7, speed: 0 }), () => {
+            const c = mk();
+            return { load() { c.__cfg = c.loadCfg(); }, save() { c.saveCfg(c.__cfg); }, value() { return c.__cfg; }, set(v) { c.__cfg = { bots: v }; } };
+        });
+        results.practiceStore = survive('lmPracticeStore', J({ bests: [{ score: 12 }] }), () => {
+            const c = mk();
+            let cur: unknown = null;
+            return { load() { cur = c.loadStore(); }, save() { c.saveStore(cur); }, value() { return cur; }, set(v) { cur = { bests: [v] }; } };
+        });
+    }
+    /* the gamepad button map: load / save */
+    {
+        const gp = syms('LMexpress/engine/gamepad.js');
+        const code = gp.symbol('STORE_KEY') + '\nvar mapUnread = false;\n' + gp.through('load', 'save');
+        results.gamepad = survive('lmGamepad', J({ v: 1, map: { 0: 'hk-split', 3: '' } }), () => {
+            const c: Record<string, unknown> = { window: uctx, JSON, Object, map: null,
+                cleanConfig: (v: unknown) => ({ v: 1, map: v && typeof v === 'object' && (v as { map?: unknown }).map ? (v as { map: unknown }).map : { 0: 'default' } }),
+                storage: () => ls };
+            vm.createContext(c);
+            vm.runInContext(code, c);
+            const g = c as Record<string, unknown> & { load(): void; save(): boolean };
+            return { load: g.load, save: g.save, value() { return c.map; }, set(v) { c.map = { 1: v }; } };
+        });
+    }
+    /* the Theme Workshop collection: loadStore / saveStore ('' saved, else the reason) */
+    {
+        const tw = syms('LMexpress/modules/themeworkshop.js');
+        const code = 'var KEY_STORE = \'lmThemeWorkshop\';\nvar storeUnread = false;\n' + tw.through('/loadStore', 'saveStore');
+        const reasons: string[] = [];
+        results.themeWorkshop = survive('lmThemeWorkshop', J({ v: 1, themes: [{ id: 't1', name: 'Mine' }] }), () => {
+            const c: Record<string, unknown> = { W: uctx, JSON, MAX_STORE_CHARS: 1e6,
+                cleanStore: (v: unknown) => (v && typeof v === 'object' ? v : { v: 1, themes: [] }), fitStore: () => true,
+                writeText: (k: string, t: string) => { try { ls.setItem(k, t); return true; } catch (e) { return false; } } };
+            vm.createContext(c);
+            vm.runInContext(code, c);
+            const t = c as Record<string, unknown> & { loadStore(): unknown; saveStore(v: unknown): string };
+            let cur: unknown = null;
+            return { load() { cur = t.loadStore(); }, save() { reasons.push(t.saveStore(cur)); }, value() { return cur; }, set(v) { cur = { v: 1, themes: [{ id: 't2', name: v }] }; } };
+        });
+        results.themeWorkshop.reason = J(reasons) === J(['storageUnread', '', '']);
+    }
+    /* the touch controls: lm-mobile-prefs (readPrefs / savePrefs) and lm-mobile-layouts (editor load / save) */
+    {
+        const mob = syms('LMmobile/LMmobile.js');
+        const code = 'var prefsUnread = false;\n' + mob.through('readPrefs', 'savePrefs');
+        results.mobilePrefs = survive('lm-mobile-prefs', J({ jsSensitivity: 450, targetMode: true, quickCmds: false }), () => {
+            const prefs: Record<string, unknown> = { jsSensitivity: 300, targetMode: false, quickCmds: false };
+            const c: Record<string, unknown> = { window: uctx, localStorage: ls, JSON, Object, Math, Number, isFinite, prefs,
+                PREF_KEY: 'lm-mobile-prefs', PREF_DEFAULTS: JSON.parse(J(prefs)), browserFeedback: false, feedbackOptions: [] };
+            vm.createContext(c);
+
+            vm.runInContext(code, c);
+            const m = c as Record<string, unknown> & { readPrefs(): void; savePrefs(): void };
+            return { load: m.readPrefs, save: m.savePrefs, value() { return prefs; }, set(v) { prefs.jsSensitivity = v === 'fresh' ? 200 : 500; } };
+        });
+        const ed = syms('LMmobile/LMmobile-editor.js');
+        const edCode = 'var storeUnread = false;\n' + ed.through('load', 'save');
+        const toasts: string[] = [];
+        results.mobileLayouts = survive('lm-mobile-layouts', J({ v: 1, portrait: { split: [10, 20] } }), () => {
+            const c: Record<string, unknown> = { W: uctx, JSON, KEY: 'lm-mobile-layouts',
+                cleanStore: (raw: unknown) => (typeof raw === 'string' ? JSON.parse(raw) : { v: 1 }), toast: (_k: string, t: string) => { toasts.push(t); }, T: (k: string) => k };
+            vm.createContext(c);
+            vm.runInContext(edCode, c);
+            const e = c as Record<string, unknown> & { load(): unknown; save(): boolean; store: unknown };
+            return { load() { c.store = e.load(); }, save: e.save, value() { return c.store; }, set(v) { c.store = { v: 1, landscape: { split: [v] } }; } };
+        });
+        results.mobileLayouts.toast = toasts.length === 1 && toasts[0] === 'misc.editor.saveFailed';
+    }
+    const allOk = Object.keys(results).every((k) => Object.values(results[k]).every(Boolean));
+    check('#212 failed reads: Practice, gamepad, Theme Workshop, touch prefs and layouts keep the stored data after a failed read (old save, failed load, refused save, load, save, reload), and write once nothing is stored',
+        helperOk && allOk, J({ helperOk, results }));
 }
 
 console.log(fail ? fail + ' settings check(s) FAILED' : 'all settings checks passed');

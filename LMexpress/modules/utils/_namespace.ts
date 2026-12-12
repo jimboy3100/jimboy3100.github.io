@@ -33,12 +33,19 @@
     if (!window.lmUtil) {
         var lsGet = function lsGet(k: string): string | null { try { return window.localStorage.getItem(k); } catch (e) { return null; } };
         var lsSet = function lsSet(k: string, v: string): boolean { try { window.localStorage.setItem(k, v); return true; } catch (e) { return false; } };
+        /* #212: a read that tells a key that is not there ({ ok: true, value: null }) from a storage
+         * that could not be read ({ ok: false }). An owner whose read failed runs on its defaults for
+         * the session and writes its key again only when lsWritable says nothing unread would be
+         * replaced: the key now reads as not there. */
+        var lsRead = function lsRead(k: string): LmStorageRead { try { return { ok: true, value: window.localStorage.getItem(k) }; } catch (e) { return { ok: false, value: null }; } };
         var pad2 = function pad2(n: number): string { return (n < 10 ? '0' : '') + n; };
         /* fmtCount's number formats, one per locale and decimals */
         var fmtCountNf: Record<string, Intl.NumberFormat> = {};
         window.lmUtil = {
             lsGet: lsGet,
             lsSet: lsSet,
+            lsRead: lsRead,
+            lsWritable: function lsWritable(k: string): boolean { var r = lsRead(k); return r.ok && r.value === null; },
             /* stored JSON (untrusted: the caller checks it); null when missing, blocked or not JSON */
             lsGetJson: function lsGetJson(k: string): unknown { try { var r = lsGet(k); return r ? JSON.parse(r) : null; } catch (e) { return null; } },
             lsSetJson: function lsSetJson(k: string, v: unknown): boolean { try { return lsSet(k, JSON.stringify(v)); } catch (e) { return false; } },

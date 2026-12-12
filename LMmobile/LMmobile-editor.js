@@ -284,16 +284,23 @@
     if (!H || !D || typeof D.createElement !== 'function')
         return;
     /* ═══ Storage ═══ */
+    /* the last read of the saved layouts failed (the storage threw, #212): an empty set serves this
+     * session, and save() replaces nothing that was not read (lmUtil.lsWritable) */
+    var storeUnread = false;
     function load() {
-        var raw = null;
-        try {
-            raw = W.localStorage.getItem(KEY);
-        }
-        catch (e) { }
-        return cleanStore(raw);
+        var rd = W.lmUtil.lsRead(KEY);
+        storeUnread = !rd.ok;
+        return cleanStore(rd.value);
     }
     var store = load();
     function save() {
+        if (storeUnread) {
+            if (!W.lmUtil.lsWritable(KEY)) {
+                toast('error', T('misc.editor.saveFailed'));
+                return false;
+            }
+            storeUnread = false;
+        }
         try {
             W.localStorage.setItem(KEY, JSON.stringify(store));
             return true;

@@ -199,14 +199,17 @@
             return null;
         }
     }
+    /* the last read of the button map failed (the storage threw, #212): the default map serves this
+     * session, and save() replaces nothing that was not read (lmUtil.lsWritable) */
+    var mapUnread = false;
     function load() {
         /** @type {unknown} */
         var c = null;
+        var rd = window.lmUtil.lsRead(STORE_KEY);
+        mapUnread = !rd.ok;
         try {
-            var ls = storage();
-            var raw = ls ? ls.getItem(STORE_KEY) : null;
-            if (raw)
-                c = JSON.parse(raw);
+            if (rd.value)
+                c = JSON.parse(rd.value);
         }
         catch (e) {
             c = null;
@@ -217,9 +220,15 @@
         if (old)
             save();
     }
-    /* false when the storage is full or blocked (the change still applies until a reload) */
+    /* false when the storage is full or blocked, or its earlier read failed (the change still applies
+     * until a reload) */
     /** @returns {boolean} */
     function save() {
+        if (mapUnread) {
+            if (!window.lmUtil.lsWritable(STORE_KEY))
+                return false;
+            mapUnread = false;
+        }
         try {
             var ls = storage();
             if (!ls)

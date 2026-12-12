@@ -66,9 +66,14 @@
     /* ------------------------------------------------------------------ */
     /* Storage                                                             */
     /* ------------------------------------------------------------------ */
+    /* a read of the stored configuration / bests that failed (the storage threw, #212): the defaults /
+     * an empty record serve this session, and no save replaces what was not read (lmUtil.lsWritable) */
+    var cfgUnread = false, storeUnread = false;
     function loadCfg() {
+        var rd = window.lmUtil.lsRead(KEY_CFG);
+        cfgUnread = !rd.ok;
         try {
-            return S.sanitizeConfig(JSON.parse(localStorage.getItem(KEY_CFG) || 'null'));
+            return S.sanitizeConfig(JSON.parse(rd.value || 'null'));
         }
         catch (e) {
             return S.sanitizeConfig(null);
@@ -76,6 +81,11 @@
     }
     /** @param {PrConfig} c */
     function saveCfg(c) {
+        if (cfgUnread) {
+            if (!window.lmUtil.lsWritable(KEY_CFG))
+                return;
+            cfgUnread = false;
+        }
         /** @type {Record<string, unknown>} */
         var o = {};
         Object.keys(c).forEach(function (k) { if (k !== 'name' && k !== 'color')
@@ -90,8 +100,10 @@
     function loadStore() {
         if (storeMem)
             return storeMem;
+        var rd = window.lmUtil.lsRead(KEY_STORE);
+        storeUnread = !rd.ok;
         try {
-            storeMem = S.validateStore(JSON.parse(localStorage.getItem(KEY_STORE) || 'null'));
+            storeMem = S.validateStore(JSON.parse(rd.value || 'null'));
         }
         catch (e) {
             storeMem = S.emptyStore();
@@ -101,6 +113,11 @@
     /** @param {PrStore} st */
     function saveStore(st) {
         storeMem = st;
+        if (storeUnread) {
+            if (!window.lmUtil.lsWritable(KEY_STORE))
+                return;
+            storeUnread = false;
+        }
         try {
             localStorage.setItem(KEY_STORE, JSON.stringify(st));
         }

@@ -46,12 +46,24 @@
         catch (e) {
             return false;
         } };
+        /* #212: a read that tells a key that is not there ({ ok: true, value: null }) from a storage
+         * that could not be read ({ ok: false }). An owner whose read failed runs on its defaults for
+         * the session and writes its key again only when lsWritable says nothing unread would be
+         * replaced: the key now reads as not there. */
+        var lsRead = function lsRead(k) { try {
+            return { ok: true, value: window.localStorage.getItem(k) };
+        }
+        catch (e) {
+            return { ok: false, value: null };
+        } };
         var pad2 = function pad2(n) { return (n < 10 ? '0' : '') + n; };
         /* fmtCount's number formats, one per locale and decimals */
         var fmtCountNf = {};
         window.lmUtil = {
             lsGet: lsGet,
             lsSet: lsSet,
+            lsRead: lsRead,
+            lsWritable: function lsWritable(k) { var r = lsRead(k); return r.ok && r.value === null; },
             /* stored JSON (untrusted: the caller checks it); null when missing, blocked or not JSON */
             lsGetJson: function lsGetJson(k) { try {
                 var r = lsGet(k);

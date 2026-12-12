@@ -60,9 +60,14 @@
  * window._lmLastGameOverField). A field not listed here is a type error: declare it with its writer. */
 /* window.lmUtil (modules/utils/_namespace.js, first on every page): the one copy of the small helpers
  * the feature scripts share; LM.utils carries the same functions */
+/* lmUtil.lsRead: ok false when the storage could not be read (value null then), else the stored text
+ * or null for a key that is not there (#212) */
+interface LmStorageRead { ok: boolean; value: string | null; }
 interface LmUtilsBase {
     lsGet(k: string): string | null;                    /* localStorage, null when missing or blocked */
     lsSet(k: string, v: string): boolean;               /* false when the write failed */
+    lsRead(k: string): LmStorageRead;                   /* tells a missing key from a failed read (#212) */
+    lsWritable(k: string): boolean;                     /* the key reads as not there: a write replaces nothing unread (#212) */
     lsGetJson(k: string): unknown;                      /* stored JSON (untrusted), null when missing, blocked or not JSON */
     lsSetJson(k: string, v: unknown): boolean;
     pad2(n: number): string;                            /* 7 -> "07" */

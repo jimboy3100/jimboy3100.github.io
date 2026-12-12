@@ -748,15 +748,20 @@
         /* the built-in values; readPrefs() starts from them, so a key missing in storage (a
          * removed or older store) falls back to its default */
         var PREF_DEFAULTS = JSON.parse(JSON.stringify(prefs));
+        /* the last read of lm-mobile-prefs failed (the storage threw, #212): the defaults serve this
+         * session, and savePrefs replaces nothing that was not read (lmUtil.lsWritable) */
+        var prefsUnread = false;
         /* reads lm-mobile-prefs into the same prefs object (the host API hands it out) */
         function readPrefs() {
             for (var dk in PREF_DEFAULTS)
                 if (Object.prototype.hasOwnProperty.call(PREF_DEFAULTS, dk))
                     prefs[dk] = PREF_DEFAULTS[dk];
+            var rd = window.lmUtil.lsRead(PREF_KEY);
+            prefsUnread = !rd.ok;
             try {
                 /* nothing saved: JSON.parse(null) is null (the cast); stored JSON, each value
                  * checked below (any other truthy JSON reads undefined for every key) */
-                var saved = JSON.parse(/** @type {string} */ (localStorage.getItem(PREF_KEY)));
+                var saved = JSON.parse(/** @type {string} */ (rd.value));
                 if (saved) {
                     /* numbers within their slider's range (a settings import can bring these too):
                      * a string or NaN here broke the button layout */
@@ -829,6 +834,11 @@
         }
         readPrefs();
         function savePrefs() {
+            if (prefsUnread) {
+                if (!window.lmUtil.lsWritable(PREF_KEY))
+                    return;
+                prefsUnread = false;
+            }
             try {
                 localStorage.setItem(PREF_KEY, JSON.stringify(prefs));
             }

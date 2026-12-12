@@ -527,8 +527,12 @@
             return false;
         }
     }
+    /* the last read of the saved themes failed (the storage threw, #212): the list shown is empty for
+     * now, and no save may replace the themes that were not read (saveStore: 'storageUnread') */
+    var storeUnread = false;
     function loadStore() {
-        var t = readText(KEY_STORE), raw = null;
+        var rd = W.lmUtil.lsRead(KEY_STORE), t = rd.value, raw = null;
+        storeUnread = !rd.ok;
         if (t && t.length <= MAX_STORE_CHARS * 2) {
             try {
                 raw = JSON.parse(t);
@@ -544,6 +548,11 @@
     function saveStore(st) {
         if (!fitStore(st))
             return 'tooBigStore';
+        if (storeUnread) {
+            if (!W.lmUtil.lsWritable(KEY_STORE))
+                return 'storageUnread';
+            storeUnread = false;
+        }
         return writeText(KEY_STORE, JSON.stringify(st)) ? '' : 'storageFull';
     }
     function newId() { return 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
