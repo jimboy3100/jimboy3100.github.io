@@ -812,7 +812,12 @@
             if (window.smartbotslimited && legendmod5.autoResp) { //
                 if (legendmod.ws)
                     core.connect(legendmod.ws); /* the open connection: its address is set */
+                /* the respawn is this new connection's: a later connect() within the 2 s (a server picked,
+                 * a reconnect, another captcha's own connect) owns the connection and presses no Play here */
+                var _lmBotsSeq = legendmod._connectSeq || 0;
                 setTimeout(function () {
+                    if ((legendmod._connectSeq || 0) !== _lmBotsSeq)
+                        return;
                     application.autoResp();
                 }, 2000);
             }
@@ -1497,6 +1502,10 @@
                     if (restartSelf.ws !== reconnWs)
                         return;
                     if (restartSelf._reconnTimer)
+                        return;
+                    /* master's own delayed reconnect after the drop (onDisconnect's backoff, _lmDropTimer) is
+                     * pending: it reopens the connection, no second connect beside it */
+                    if (window.master && window.master._lmDropTimer)
                         return;
                     if (restartSelf.socket && restartSelf.socket.readyState <= 1)
                         return;

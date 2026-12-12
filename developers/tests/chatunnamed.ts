@@ -486,6 +486,21 @@ check('the label is in the language packs (English and Greek differ)', label() &
     timers.splice(0).forEach((f) => f());
     check('#146 B37: a restart notice reconnects nothing after the server rejected the client version or a newer connect owns the connection',
         connects.length === 0, JSON.stringify(connects));
+    /* master's own delayed reconnect after the drop (onDisconnect's backoff, master._lmDropTimer) is pending: the
+     * restart timer leaves the connection to it (it connected beside it, and master's retry then replaced
+     * that connection); none pending: it still reconnects */
+    connects.length = 0;
+    const dropped = Object.assign({}, b.client, { serverType: 'imsolo', isLegendWorld: false, ws: 'wss://imsolo.pro:2102', _connectSeq: 6, socket: { readyState: 1 } as { readyState: number } });
+    fn99.call(dropped, new DataView(new Uint8Array(restart).buffer));
+    dropped.socket = { readyState: 3 };
+    b.ctx.window['master'] = { _lmDropTimer: 77 };
+    timers.splice(0).forEach((f) => f());
+    const withMaster = connects.length;
+    fn99.call(dropped, new DataView(new Uint8Array(restart).buffer));
+    b.ctx.window['master'] = { _lmDropTimer: null };
+    timers.splice(0).forEach((f) => f());
+    check('a restart notice\'s reconnect defers to master\'s pending delayed reconnect (none pending: it reconnects)',
+        withMaster === 0 && connects.join() === 'wss://imsolo.pro:2102', JSON.stringify({ withMaster, connects }));
 }
 {
     const b = boot();

@@ -1001,7 +1001,7 @@ class Spect {
                 this._lmOnCaptcha85();
                 break;
             case 87:
-                var _lm87Sock = this.socket, _lm87Gen = this.connectionGeneration;
+                var _lm87Sock = this.socket, _lm87Gen = this.connectionGeneration, _lm87Self = this;
                 window.agarCaptcha.requestCaptchaV3("play", /** @param {string} a the v3 token */ (a: string) => {
                     if (!a) return; /* as the main client */
                     /* only to the socket that asked: after a reconnect the token went to the new socket unasked */
@@ -1014,9 +1014,12 @@ class Spect {
                 }, 0, false, {
                     /* A1: the request waits in the one v3 queue (captcha.js) by its class:
                      * skipped there once this socket is gone, and a spectator's failed
-                     * check neither toasts nor opens the main menu (the main player's Play) */
+                     * check neither toasts nor opens the main menu (the main player's Play);
+                     * nor does a unit's while another player has the controls: its "press Play
+                     * again" toast and the main menu went to P1 (dead or spectating), whose Play
+                     * spawned P1, not the unit (read when the check starts and at its retry) */
                     alive: () => this.socket === _lm87Sock && this.connectionGeneration === _lm87Gen,
-                    quiet: !this.player,
+                    get quiet() { return !_lm87Self.player || +(window.multiboxPlayerEnabled || 0) !== _lm87Self.number; },
                     /* #136 DEP-01: the unit you control first, then another playing unit, the passive
                      * Full Map tiles and spectators last (their check no longer holds a player's) */
                     prio: () => !this.player ? 2 : (+(window.multiboxPlayerEnabled || 0) === this.number ? 0 : 1)

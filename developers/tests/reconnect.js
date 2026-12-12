@@ -5562,6 +5562,72 @@ pending.push((async () => {
     conn2._lmOp178(new DataView(new Uint8Array([178]).buffer));
     check('_lmOp85 resets widget 0 & tolerates missing grecaptcha; _lmOp178 clears stale timeLeft when shrinkTime is 0', resetZeroOk && noThrow && conn2.battleRoyale.timeLeft === 0, JSON.stringify({ resets, noThrow, timeLeft: conn2.battleRoyale.timeLeft }));
 })();
+/* opcode 85 with the bots' limited mode and auto-respawn (_lmOp85 smartbotslimited): it reconnects and presses
+ * Play 2 s later for that new connection only; a connect() within the 2 s (a server picked, a reconnect)
+ * owns the connection and gets no Play from it (it pressed Play on whatever connection was there) */
+(() => {
+    const pd = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'packet-dispatcher.js'), 'utf8').replace(/\r\n/g, '\n'), 'packet-dispatcher.js');
+    const timers = [];
+    let plays = 0;
+    const lm = { ws: 'wss://live-arena-x.agar.io:443', _connectSeq: 4 };
+    const ctx = {
+        console: { log() { }, warn() { }, error() { } }, consoleMsgLM: '', smartbotslimited: true,
+        legendmod5: { autoResp: true }, legendmod: lm, lmIsReplayConn: () => false,
+        core: { connect() { lm._connectSeq++; } },
+        application: { autoResp() { plays++; } },
+        setTimeout(fn) { timers.push(fn); return timers.length; }
+    };
+    ctx['window'] = ctx;
+    vm.createContext(ctx);
+    const ops = vm.runInContext('({' + pd.members('_lmOp85') + '})', ctx);
+    const conn = Object.assign(Object.create(ops), { _lmConnState: 'open', ws: lm.ws, _connectSeq: 4, socket: {} });
+    conn._lmOp85(new DataView(new Uint8Array([85]).buffer));
+    timers.splice(0).forEach((f) => f());
+    const ownPlay = plays;
+    conn._lmOp85(new DataView(new Uint8Array([85]).buffer));
+    lm._connectSeq++; /* another connect() before its 2 s */
+    timers.splice(0).forEach((f) => f());
+    check('opcode 85 (bots limited, auto-respawn): its 2 s Play goes only to the connection it opened, not to a newer one', ownPlay === 1 && plays === 1, JSON.stringify({ ownPlay, plays }));
+})();
+/* a unit's v3 check (spect.js opcode 87, the real case with the real captcha.js queue) that fails twice: the
+ * "press Play again" toast and the main menu are the controlled player's; a unit playing in the background
+ * (P1 dead or spectating, the focus on P1 or another unit) is quiet as a spectator (its toast and P1's menu
+ * came up, and Play spawned P1); the unit in control still tells */
+(() => {
+    const spJs = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'spect.js'), 'utf8').replace(/\r\n/g, '\n');
+    const c0 = spJs.indexOf('            case 87:'), c1 = spJs.indexOf('break;', c0);
+    const caseSrc = spJs.slice(c0, c1 + 6);
+    const runs = [];
+    const timers = [];
+    const shown = [];
+    const ctx = {
+        console: { log() { }, warn() { }, error() { } }, Object, Math, JSON, Error, performance: { now: () => 0 },
+        document: { getElementById: () => ({ style: {} }) },
+        setTimeout(fn) { timers.push(fn); return timers.length; }, clearTimeout() { },
+        toastr: { error() { shown.push('toast'); } }, lmT: (k) => k, lmCounters: { inc() { } },
+        grecaptchaV3: { render: () => 1, reset() { }, execute() { return { then(ok, bad) { runs.push({ ok, bad }); } }; } },
+        application: { showMenu() { shown.push('menu'); } }, legendmod: { play: false }, lmMbSteersLiving: () => false
+    };
+    ctx['window'] = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'captcha.js'), 'utf8'), ctx);
+    const on87 = vm.runInContext('(function () { switch (87) {\n' + caseSrc + '\n} })', ctx);
+    const failTwice = (unit, focus) => {
+        shown.length = 0;
+        ctx['multiboxPlayerEnabled'] = focus;
+        on87.call(unit);
+        runs.splice(0).forEach((r) => r.bad('x'));
+        timers.splice(0).forEach((f) => f()); /* the one retry (500 ms) and the hang timers */
+        runs.splice(0).forEach((r) => r.bad('x'));
+        return shown.join();
+    };
+    const mk = (n, player) => ({ number: n, player, socket: {}, connectionGeneration: 1 });
+    const background = failTwice(mk(3, true), null);
+    const otherUnit = failTwice(mk(3, true), 2);
+    const controlled = failTwice(mk(3, true), 3);
+    const tile = failTwice(mk(5, false), null);
+    check('a background unit\'s failed v3 check opens no main menu and no "press Play again" toast over P1; the controlled unit still tells', background === '' && otherUnit === '' && controlled === 'toast,menu' && tile === '', JSON.stringify({ background, otherUnit, controlled, tile }));
+})();
 /* #136 (DEP-01/DEP-02, as #146 LM-B51 for v2): the real _lmOp87 keeps this socket's v3 challenge open
  * (_lmV3CaptchaReq, the socket and sequence that asked) until its token or its failure (owner.failed, also
  * without a Quick Respawn) settles it; ws-spawn's 1800 ms retry of an ordinary Play reads it (checked with
