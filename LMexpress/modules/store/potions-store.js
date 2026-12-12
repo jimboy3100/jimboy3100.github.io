@@ -165,7 +165,7 @@
                     : true;
                 var buyDisabled = (!info.purchaseId || !canAfford) ? ' disabled' : '';
                 cardsHtml +=
-                    '<div style="position:relative;flex:1;min-width:140px;max-width:180px;border-radius:var(--lm-radius,6px);padding:16px 12px;border:2px solid ' + colors.border + ';background:' + colors.bg + ';display:flex;flex-direction:column;align-items:center;text-align:center;">' +
+                    '<div style="position:relative;flex:1;min-width:140px;max-width:180px;border-radius:var(--lm-radius,6px);padding:16px 12px;border:2px solid ' + colors.border + ';background:linear-gradient(' + colors.bg + ',' + colors.bg + '),var(--lm-w-field,' + t.pc2 + ');display:flex;flex-direction:column;align-items:center;text-align:center;">' +
                         '<button class="lm-premium-potion-info" data-product-id="' + _esc(pid) + '" style="position:absolute;right:8px;top:8px;width:22px;height:22px;border-radius:50%;background:#00d3ff;color:#fff;border:none;font-weight:900;cursor:pointer;font-size:12px;" title="' + _lmUE('lmx.ui.potionInfo') + '">?</button>' +
                         '<div style="width:80px;height:80px;border-radius:50%;margin:8px 0 10px;display:flex;align-items:center;justify-content:center;font-size:38px;background:radial-gradient(circle,' + colors.border + '22,' + colors.border + '44);border:3px solid ' + colors.border + ';box-shadow:0 4px 12px rgba(0,0,0,.12);">\uD83E\uDDEA</div>' + // i18n-ok: emoji icon and CSS; the texts come from the packs
                         '<div style="font-size:15px;font-weight:900;color:' + t.tc + ';margin-bottom:4px;">' + _esc(baseName) + '</div>' +
@@ -174,7 +174,9 @@
             });
         }
         var cardsWrap = document.createElement('div');
-        /* #200: a light shade as the Shop hub's grid, so the window's menu picture (--lm-w-bg) shows through */
+        /* #200: a light shade as the Shop hub's grid, so the window's menu picture (--lm-w-bg) shows through. UI200-R02:
+         * each card has its tier tint over the field colour (--lm-w-field, panel colour 2), so its name stays readable
+         * over a bright or busy picture */
         cardsWrap.style.cssText = 'padding:20px;display:flex;gap:14px;background:rgba(0,0,0,0.15);flex-wrap:wrap;justify-content:center;';
         cardsWrap.innerHTML = cardsHtml;
         shell.appendChild(cardsWrap);

@@ -286,7 +286,9 @@
             '#lm-history-head .lm-hist-x{min-width:var(--lm-w-x,36px);min-height:var(--lm-w-ctl,28px);padding:0;border:0;border-radius:var(--lm-radius-s,4px);background:var(--lm-w-btn,rgba(255,255,255,.06));color:var(--lm-tc2,#8096a7);font-size:18px;line-height:1;cursor:pointer}' +
             '#lm-history-head .lm-hist-x:hover{background:var(--lm-w-btn-h,rgba(255,255,255,.14));color:var(--lm-tc,#fff)}' +
             '#lm-history-list{flex:1;overflow:auto;padding:var(--lm-w-pad,8px 12px);display:flex;flex-direction:column;gap:var(--lm-w-gap,6px)}' +
-            '.lm-hist-row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:6px 10px;border-radius:var(--lm-radius-s,4px);background:var(--lm-w-btn,rgba(255,255,255,.04));border:1px solid var(--lm-w-sep,rgba(255,255,255,.08))}' +
+            /* #200 UI200-R02: a row is backed by the field colour (panel colour 2 at the windows' opacity), not the 6% button
+             * shade, so its text stays readable over a bright or busy menu picture */
+            '.lm-hist-row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:6px 10px;border-radius:var(--lm-radius-s,4px);background:var(--lm-w-field,var(--lm-pc2,#002f52));border:1px solid var(--lm-w-sep,rgba(255,255,255,.08))}' +
             '.lm-hist-meta{font-size:11px;opacity:.75;display:flex;align-items:center;gap:6px;margin-bottom:4px}' +
             '.lm-hist-bag{padding:1px 6px;border-radius:var(--lm-radius-s,4px);background:var(--lm-w-btn-h,rgba(255,255,255,.14));color:var(--lm-w-acc,var(--lm-mc,#01d9cc));font-weight:700;text-transform:uppercase;font-size:10px}' +
             '.lm-hist-diffs{font-size:12px;line-height:1.45;word-break:break-word}' +

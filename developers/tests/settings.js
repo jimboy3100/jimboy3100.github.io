@@ -4709,7 +4709,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const themed = {
         menuVar: /'menuBgVarCSS', ':root\{--lm-menu-bg:' \+ bgUrl \+ '\}'/.test(apply) && /background-size:100vw 100vh!important;background-attachment:fixed!important/.test(apply),
         kit: /'--lm-w-bg:var\(--lm-menu-bg, none\) center\/100vw 100vh no-repeat fixed,linear-gradient\(' \+ s1 \+ ',' \+ s1 \+ '\);'/.test(kit),
-        head: /'--lm-w-head:linear-gradient\(180deg,' \+ s2 \+ ' 0%,transparent 100%\);'/.test(kit),
+        head: /'--lm-w-head:linear-gradient\(180deg,' \+ s2 \+ ' 0%,' \+ s2 \+ ' 70%,transparent 100%\);'/.test(kit),
         chrome: /\.lm-modal-overlay \.lm-modal-container\{[^}]*background:var\(--lm-w-bg,var\(--lm-pc,#00243e\)\) !important;/.test(chrome.replace(/' \+\s*\/\*[\s\S]*?\*\/\s*'|'\s*\+\s*'/g, '')),
         gamepad: /background:var\(--lm-w-bg,' \+ c\.pc \+ '\)/.test(gp) && /modal\.classList\.add\('lm-modal-container', 'lm-w'\)/.test(gp) && !/'rgba\(255,255,255,0\.05\)'/.test(gp)
     };
@@ -4906,7 +4906,16 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         const kit = rdJs('LMexpress/modules/theme/ui-kit.ts'), room = rdJs('LMexpress/engine/core/rooms/private-rooms.ts');
         const fieldBacking = kit.indexOf("'--lm-w-field:' + s2 + '}'") > 0 && kit.indexOf('--lm-w-field:rgba(0,0,0') < 0 &&
             room.indexOf("background:var(--lm-w-field,' + pc2 + ')") > 0 && room.indexOf('background:rgba(0,0,0,0.25)') < 0;
-        check('#200 follow-up UI200-R02/R04/R06: the shared modal Tab trap (wraps both ways, takes the Tab from the game, live controls, front window only, released), Settings History uses it and keeps the focus in it, touch-size game over header buttons in their own row, keyboard copy of the referral link, fields backed by panel colour 2', Object.values(trap).every(Boolean) && Object.keys(trap).length === 9 && histFocus && goTouch && goRefKeys && fieldBacking, J({ trap, histFocus, goTouch, goRefKeys, fieldBacking }));
+        /* UI200-R02, the rest: the title bars keep panel colour 2 under the title (to 70%) and fade only below it; the
+         * Settings History rows and the Premium Potions cards are backed by the field colour, not a 6% shade or a 12%
+         * tier tint straight over the menu picture */
+        const pot = rdJs('LMexpress/modules/store/potions-store.ts');
+        const restBacking = kit.indexOf("'--lm-w-head:linear-gradient(180deg,' + s2 + ' 0%,' + s2 + ' 70%,transparent 100%);'") > 0 &&
+            kit.indexOf("' 0%,transparent 100%);'") < 0 &&
+            /'\.lm-hist-row\{[^}']*background:var\(--lm-w-field,var\(--lm-pc2,#002f52\)\);/.test(hist) && hist.indexOf('background:var(--lm-w-btn,rgba(255,255,255,.04))') < 0 &&
+            pot.indexOf("background:linear-gradient(' + colors.bg + ',' + colors.bg + '),var(--lm-w-field,' + t.pc2 + ');") > 0 &&
+            pot.indexOf(";background:' + colors.bg + ';") < 0;
+        check('#200 follow-up UI200-R02/R04/R06: the shared modal Tab trap (wraps both ways, takes the Tab from the game, live controls, front window only, released), Settings History uses it and keeps the focus in it, touch-size game over header buttons in their own row, keyboard copy of the referral link, fields, title bars, Settings History rows and potion cards backed by panel colour 2', Object.values(trap).every(Boolean) && Object.keys(trap).length === 9 && histFocus && goTouch && goRefKeys && fieldBacking && restBacking, J({ trap, histFocus, goTouch, goRefKeys, fieldBacking, restBacking }));
     }
     /* UI198-R01: the settings search filters each direct child of the section by its own text; the textless share-code
      * box is in the same child as its Export / Share / Import buttons, so a search for them never hides the box alone */
