@@ -547,6 +547,17 @@ hotkeysCommand = {
         keyUp: null,
         type: 'normal'
     },
+    /* the server search panel (the menu's search button, #searchShortcut); Backspace opened it from a
+     * listener of its own (event-bindings.js), now a key of this window like every other binding */
+    'hk-serverSearch': {
+        get label() { return lmT('settings.hk-serverSearch'); },
+        defaultKey: 'BACKSPACE',
+        keyDown() {
+            $('#searchShortcut').click();
+        },
+        keyUp: null,
+        type: 'normal'
+    },
     'hk-wave': {
         get label() { return lmT('settings.hk-wave'); },
         defaultKey: '',

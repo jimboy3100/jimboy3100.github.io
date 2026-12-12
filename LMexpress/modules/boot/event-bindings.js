@@ -296,13 +296,6 @@
                 }
             }
         });
-        $(document).keyup(/** @param {{ which: number }} event jQuery's event */ function (event) {
-            if (event.which === 8) {
-                if (!$(document.activeElement).is('input, textarea, select, [contenteditable], [contenteditable] *')) {
-                    $('#searchShortcut').click();
-                }
-            }
-        });
         /* the Mini Scripts row (#195, ui/mini-scripts.js); a mouse click gives the focus back to the game,
          * so Space does not press the button again */
         $('#lm-mini-diagnostics, #lm-mini-history, #lm-mini-streamer').click(/** @this {HTMLElement} */ function (e) {

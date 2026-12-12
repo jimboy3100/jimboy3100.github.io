@@ -719,6 +719,11 @@
             }
             switch (key.keyCode) {
                 //switch (key['ctrlKey'] || 17 == key.keyCode ? specialKey = 'CTRL' : (key.altKey || 18 == key.keyCode) && (specialKey = 'ALT'), key.keyCode) {
+                /* came through String.fromCharCode as '\b': no command could have it (a key field
+                 * clears on Backspace) */
+                case 8:
+                    normalKey = 'BACKSPACE';
+                    break;
                 case 9:
                     normalKey = 'TAB';
                     break;

@@ -700,6 +700,12 @@
       "type": "normal",
       "release": false
     },
+    "hk-serverSearch": {
+      "label": "Open server search",
+      "key": "BACKSPACE",
+      "type": "normal",
+      "release": false
+    },
     "hk-wave": {
       "label": "Send wave to teammates (Delta compatible)",
       "key": "",

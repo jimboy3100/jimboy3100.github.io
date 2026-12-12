@@ -5424,6 +5424,33 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     };
     check('#203 Show Shortcuts / Show Everything: on by default, an old button value ("false" too) shows the row once (load and import), a saved switch-off stays, no value keeps the default, Settings > HUD rows, Tools buttons gone, phones never show the row, its switch or its reminder', Object.values(cases).every(Boolean) && Object.values(wiring).every(Boolean), J(Object.assign({}, cases, wiring)));
 }
+/* Backspace opens the server search as a key of the Hotkeys window (hk-serverSearch, default BACKSPACE):
+ * the real command runs the search button, getPressedKey names the key, a saved hotkey map without the
+ * command gets its default, and event-bindings.js has no listener of its own any more */
+{
+    const clicks = [];
+    const hcCtx = vm.createContext({ window: {}, chatCommand: {}, textLanguage: {}, keyBlind: {}, hotkeys: {}, hotkeysCommand: {}, application: null, lmT: (k) => k,
+        $: (sel) => ({ click() { clicks.push(sel); } }) });
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/hotkeysCommand.js'), 'utf8'), hcCtx);
+    const cmd = vm.runInContext('hotkeysCommand["hk-serverSearch"]', hcCtx);
+    if (cmd)
+        cmd.keyDown();
+    const command = !!cmd && cmd.defaultKey === 'BACKSPACE' && cmd.type === 'normal' && cmd.label === 'settings.hk-serverSearch' && J(clicks) === J(['#searchShortcut']);
+    const hsAst2 = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/input/hotkeys-setup.js'), 'utf8'), 'hotkeys-setup.js');
+    const hsCtx = vm.createContext({ hotkeys: { W: 'hk-feed' }, hotkeysCommand: vm.runInContext('hotkeysCommand', hcCtx), window: { localStorage: { setItem() { } } } });
+    const hs2 = vm.runInContext('({\n' + hsAst2.members('getPressedKey') + ',\n' + hsAst2.members('addMissingDefaultHotkeys') + ', _lmHotkeysReadBlocked: false })', hsCtx);
+    const keyName = hs2.getPressedKey({ keyCode: 8, key: 'Backspace', code: 'Backspace' });
+    /* a map saved before the command existed (its known list lacks it): it gets Backspace; one that knew it and left it unbound keeps it unbound */
+    const knownBefore = (Object.keys(vm.runInContext('hotkeysCommand', hcCtx))).filter((k) => k !== 'hk-serverSearch');
+    hs2.addMissingDefaultHotkeys(knownBefore);
+    const added = vm.runInContext('hotkeys', hsCtx)['BACKSPACE'] === 'hk-serverSearch';
+    vm.runInContext('hotkeys = { W: "hk-feed" }', hsCtx);
+    hs2.addMissingDefaultHotkeys(knownBefore.concat(['hk-serverSearch']));
+    const keptUnbound = !('BACKSPACE' in vm.runInContext('hotkeys', hsCtx));
+    const eb = fs.readFileSync(path.join(root, 'LMexpress/modules/boot/event-bindings.ts'), 'utf8');
+    const noListener = !/which === 8|keyCode === 8/.test(eb) && (eb.match(/\$\('#searchShortcut'\)\.click\(\)/g) || []).length === 0;
+    check('Server search hotkey: hk-serverSearch (default BACKSPACE) clicks the search button, Backspace is named BACKSPACE, an older saved map gets the default, an unbound one stays unbound, no own Backspace listener in event-bindings', command && keyName === 'BACKSPACE' && added && keptUnbound && noListener, J({ command, clicks, keyName, added, keptUnbound, noListener }));
+}
 /* #212: a read that failed (the storage threw) never lets a later save replace the data that was not
  * read. The real load / save code of each owner (Practice configuration and bests, the gamepad button
  * map, the Theme Workshop collection, the touch control preferences and layouts) runs over one storage:
