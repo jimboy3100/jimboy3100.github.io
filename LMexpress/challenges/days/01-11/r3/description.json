@@ -1,0 +1,51 @@
+{
+  "date": "01-11",
+  "revision": 3,
+  "apiVersion": 3,
+  "title": "The Master Strategist",
+  "introduction": "Five personal trials for official Agar.io FFA, worth 15 trophies, on the 11th UTC day of each month. Play with Full Map covering all 15 tiles and a connected Legend Voice room in which your microphone sends audio. Progress counts only while both are ready and your microphone has sent audio within the last 30 seconds. A short stall of your connection that loses no update does not end a hold or the 30 seconds, but the stalled time and the second or so until Full Map and voice are confirmed again are not credited. Sent audio energy is a local measure: it is not checked as speech and proves no teamwork, so nothing is credited for what other players do. One local player only, no other Multibox unit.",
+  "capabilities": [
+    "combat.accounting",
+    "combat.eats",
+    "lifecycle",
+    "observe.strategy-local",
+    "observe.units",
+    "ownership",
+    "rank.fresh",
+    "source.agario.live",
+    "world.interval",
+    "world.mass"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "Battlefield Scout",
+      "instructions": "Consume 15 independent player cells of at least 200 mass while Full Map and voice qualify.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "Heavy Hunter",
+      "instructions": "Consume 5 independent player cells of at least 1,000 mass while Full Map and voice qualify.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "Tactical Commander",
+      "instructions": "Reach at least 10,000 mass while Full Map and voice qualify.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "Battlefield Controller",
+      "instructions": "Hold a fresh Top 5 rank, with at least ten ranked players, for 5 continuous credited minutes while Full Map and voice qualify.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "Master Strategist",
+      "instructions": "Hold the fresh #1 rank, with at least ten ranked players, and at least 20,000 mass for 3 continuous credited minutes while Full Map and voice qualify.",
+      "trophies": 5
+    }
+  ]
+}
