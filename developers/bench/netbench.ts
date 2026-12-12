@@ -64,6 +64,10 @@
  *     decode error). The timed plain runs prove the profiler's even-round counts per native role
  *     (clientProfiler.net cb and apply n, no error, main 0), not that off-round packets committed.
  *     --acceptance  a child option only (not with --inject-ms, --model or --profile)
+ *   node developers/bench/netbench.js --profiler
+ *     only the profiler's in-memory checks of --check (seconds): clientProfiler.net and clientProfiler.gpu on
+ *     a fake clock and the #225 regression checks (PROF-01..12 and the capture contract; the GPU scopes of
+ *     render-pixi-gl.js on a mocked WebGL2 context); exit 1 on a failure
  *     --json FILE (plain and --check): { calibrationMs, gc: { minor, major, incremental, weak, count,
  *     ms } (the plain runs' measured rounds), rows (each with its gc per run), check }
  *     --root DIR   another checkout (e.g. a worktree of the revision before) for BEFORE numbers;
@@ -104,6 +108,8 @@ interface PlannedConn {
 }
 interface NetBenchOptions {
     runs: number;
+    /* --profiler: only the profiler's in-memory checks */
+    profiler: boolean;
     warm: number;
     ticks: number;
     scenarios: string;
@@ -364,12 +370,12 @@ function plan(name: string): PlannedConn[] {
 }
 
 function parseArgs(argv: string[]): NetBenchOptions {
-    const o: NetBenchOptions = { runs: 3, warm: 150, ticks: 500, scenarios: Object.keys(SCENARIOS).join(','), json: '', child: '', root: '', loop: false, check: false, budget: 0, budgets: '0,2,3,4', render: 4, cpu: 1, model: 0, budgetFile: '', injectMs: 0, profile: false, strictBudget: false, acceptance: false };
+    const o: NetBenchOptions = { runs: 3, profiler: false, warm: 150, ticks: 500, scenarios: Object.keys(SCENARIOS).join(','), json: '', child: '', root: '', loop: false, check: false, budget: 0, budgets: '0,2,3,4', render: 4, cpu: 1, model: 0, budgetFile: '', injectMs: 0, profile: false, strictBudget: false, acceptance: false };
     for (let i = 0; i < argv.length; i++) {
         const a = argv[i], v = argv[i + 1];
         if (a === '--runs') { o.runs = +v; i++; } else if (a === '--warm') { o.warm = +v; i++; } else if (a === '--ticks') { o.ticks = +v; i++; }
         else if (a === '--scenarios') { o.scenarios = v; i++; } else if (a === '--json') { o.json = v; i++; }
-        else if (a === '--check') o.check = true; else if (a === '--loop') o.loop = true; else if (a === '--budget') { o.budget = +v; i++; } else if (a === '--budgets') { o.budgets = v; i++; }
+        else if (a === '--check') o.check = true; else if (a === '--profiler') o.profiler = true; else if (a === '--loop') o.loop = true; else if (a === '--budget') { o.budget = +v; i++; } else if (a === '--budgets') { o.budgets = v; i++; }
         else if (a === '--render') { o.render = +v; i++; } else if (a === '--cpu') { o.cpu = +v; i++; } else if (a === '--model') { o.model = +v; i++; }
         else if (a === '--child') { o.child = v; i++; } else if (a === '--root') { o.root = path.resolve(v); i++; }
         else if (a === '--budget-file') { o.budgetFile = v; i++; } else if (a === '--profile') o.profile = true;
@@ -807,6 +813,7 @@ interface PNet {
     receive(c: PNetSrc, quarantined?: boolean): number; commit(c: PNetSrc): void;
     input(e: { timeStamp: number }, t0?: number): void; aim(c: PNetSrc, outcome: number): void; tick(c: PNetSrc, ctl: boolean): number;
     captchaWait(cls: number, t0: number): void; captchaExec(t0: number): void;
+    tickRun(ms: number): void; tickEntry(ms: number): void; tileQSlice(depth: number, ms: number, late: number): void; sent(went: boolean): void;
 }
 function profilerNetFailures(root: string): string[] | null {
     const file = path.join(root, 'LMexpress', 'engine', 'core', 'world', 'profiler-net.js');
@@ -1029,6 +1036,165 @@ function profilerGpuFailures(root: string): string[] | null {
     gpu.reset();
     want('reset: off, rows null, counters 0', P.gpuOn === 0 && rows().every((r) => r === null) && Object.values(R().counters).every((n) => n === 0), R());
     return f;
+}
+/* #225: a fresh clientProfiler.net (profiler-net.js) on a fake clock for one regression check: W (window), the
+ * clock, the page's hidden flag, the probe timers it set (setInterval / clearInterval), the player in control
+ * (lmActiveUnit(true)) and the lmCounters stand-in (its textureUploads; total() when given). null: no file. */
+interface NetEnv {
+    net: PNet; W: Record<string, unknown>; clock: { t: number }; doc: { hidden: boolean }; P: { netOn: boolean; net: PNet };
+    probes: (() => void)[]; cleared: number; act: { v: { target: PNetSrc; sock: unknown; gen: number; lifeGen: number; focus: number } | null }; tex: { n: number; total: number | null };
+}
+function netEnv(root: string): NetEnv | null {
+    const file = path.join(root, 'LMexpress', 'engine', 'core', 'world', 'profiler-net.js');
+    if (!fs.existsSync(file)) return null;
+    const clock = { t: 1000 }, doc = { hidden: false }, tex: NetEnv['tex'] = { n: 0, total: null }, act: NetEnv['act'] = { v: null };
+    const cnt = { snapshot: (): object => ({ textureUploads: tex.n }), total: undefined as undefined | (() => object) };
+    const W: Record<string, unknown> = { legendmod: { _connectSeq: 1, serverType: 'agario' }, multiboxPlayerEnabled: 0, lmCounters: cnt, lmMbPlayers: { focusSeq: 0 } };
+    const env = { W, clock, doc, tex, act, probes: [] as (() => void)[], cleared: 0 } as unknown as NetEnv;
+    Object.defineProperty(cnt, 'total', { get: () => tex.total === null ? undefined : (): object => ({ textureUploads: tex.total }) });
+    const net = new Function('window', 'performance', 'document', 'setInterval', 'clearInterval', 'lmActiveUnit', fs.readFileSync(file, 'utf8') + '\nreturn window._lmProfilerNet;')(
+        W, { now: () => clock.t }, doc, (fn: () => void) => { env.probes.push(fn); return env.probes.length; }, () => { env.cleared++; }, () => act.v) as PNet;
+    env.net = net;
+    env.P = W['clientProfiler'] = { netOn: false, net } as NetEnv['P'];
+    return env;
+}
+/* #225 PROF-01..12 and the capture contract, one deterministic check each on the generated JS (fake clocks,
+ * no browser): [id, failures] (null: this root does not have the owner) */
+function profiler225Failures(root: string): [string, string[] | null][] {
+    const out: [string, string[] | null][] = [];
+    const check = (id: string, run: (want: (what: string, c: boolean, got?: unknown) => void) => boolean): void => {
+        const f: string[] = [];
+        let has = true;
+        try { has = run((what, c, got) => { if (!c) f.push(what + (got === undefined ? '' : ': ' + JSON.stringify(got))); }); } catch (e) { f.push('threw: ' + (e instanceof Error ? e.message : String(e))); }
+        out.push([id, has ? f : null]);
+    };
+    /* PROF-03: the long tail of a histogram (95 x 800 ms, 5 x 15 000 ms: the old last bucket from ~551 ms gave
+     * p50 = p95 = 15 000), invalid samples (NaN, negative, Infinity) counted apart and never stored as 0,
+     * the overflow bucket, an integer metric's percentile, the units */
+    check('PROF-03 histogram long tail, invalid samples, overflow and units', (want) => {
+        const E = netEnv(root);
+        if (!E) return false;
+        const { net } = E, R = (): PNetReport => net.report();
+        net.start();
+        for (let k = 0; k < 95; k++) net.tickRun(800);
+        for (let k = 0; k < 5; k++) net.tickRun(15000);
+        const r = R()['tickRun'] as PNetRow & { p95: number; p99: number };
+        want('p50 and p95 800 (the true values), p99 and max 15000, mean 1510', !!r && r.n === 100 && r.p50 === 800 && r.p95 === 800 && r.p99 === 15000 && r.max === 15000 && r.mean === 1510, r);
+        net.tickRun(NaN); net.tickRun(-1); net.tickRun(Infinity);
+        const r2 = R()['tickRun'] as PNetRow, inv = R()['invalid'] as Record<string, number>;
+        want('NaN, -1 and Infinity: 3 invalid samples of tickRun, none stored (n 100, max 15000)', !!inv && inv['tickRun'] === 3 && r2.n === 100 && r2.max === 15000, [inv, r2]);
+        net.tickEntry(NaN);
+        want('a metric with only invalid samples: its row null (never 0), invalid 1', R()['tickEntry'] === null && (R()['invalid'] as Record<string, number>)['tickEntry'] === 1, [R()['tickEntry'], R()['invalid']]);
+        net.tickRun(200000);
+        const r3 = R()['tickRun'] as PNetRow & { over?: number };
+        want('a sample past the overflow bucket\'s start: over 1, max 200000', r3.over === 1 && r3.max === 200000, r3);
+        for (const d of [3, 3, 3, 5, 9]) net.tileQSlice(d, 1, 0);
+        const q = R()['tileQDepth'] as PNetRow & { p95: number };
+        want('tileQDepth (messages): p50 3, p95 9, exact integers', !!q && q.p50 === 3 && q.p95 === 9, q);
+        const u = R()['units'] as Record<string, string>, h = R()['histogram'] as Record<string, unknown>;
+        want('units: ms by default, tileQDepth messages, outBuffered KiB; histogram 8 buckets per octave', !!u && u['default'] === 'ms' && /messages/.test(u['tileQDepth']) && u['outBuffered'] === 'KiB' && !!h && h['bucketsPerOctave'] === 8, [u, h]);
+        /* a value at a bucket's edge: the percentile is a sample, never above the max */
+        net.reset();
+        for (const v of [0, 0.004, 0.01, 1, 1.0905, 2]) net.tickEntry(v);
+        const e = R()['tickEntry'] as PNetRow & { p95: number };
+        want('small values: p50 0.01 (a sample), p95 = max 2', !!e && e.p50 === 0.01 && e.p95 === 2 && e.max === 2, e);
+        return true;
+    });
+    /* PROF-01: the committed-aim token revalidated when its source sends, with no input in between (the audit:
+     * an input expired across a focus change was timed 1991 ms with no discard); the legacy inputToSend and the
+     * Practice input held to the same rules */
+    check('PROF-01 input token revalidated at the send (age, focus, socket, generation, life), inputToSend and Practice', (want) => {
+        const E = netEnv(root);
+        if (!E) return false;
+        const { net, clock, act } = E, R = (): PNetReport => net.report(), mb = E.W['lmMbPlayers'] as { focusSeq: number };
+        const sock = { readyState: 1 }, me: PNetSrc = { player: true, number: 2, connectionGeneration: 3, socket: sock, _lmLife: 1 };
+        net.start();
+        const by = (): Record<string, number> => R()['aimDiscardedBy'] as Record<string, number>;
+        const inp = (): void => { net.input({ timeStamp: clock.t }, clock.t); };
+        act.v = { target: me, sock, gen: 3, lifeGen: 1, focus: 0 };
+        inp(); mb.focusSeq = 1; clock.t += 1991; net.aim(me, 1);
+        want('an input before a focus switch, sent 1991 ms later with no input between: discarded (focus), not timed', !R()['inputToCommittedAim'] && R()['aimDiscarded'] === 1 && !!by() && by()['focus'] === 1, [R()['inputToCommittedAim'], by()]);
+        act.v.focus = 1;
+        inp(); clock.t += 1001; net.aim(me, 1);
+        want('a token older than 1000 ms at the send: discarded (age)', !R()['inputToCommittedAim'] && by()['age'] === 1, by());
+        inp(); clock.t += 30; net.aim(me, 1);
+        const ok1 = R()['inputToCommittedAim'] as PNetRow | null;
+        want('a valid token: timed (30)', !!ok1 && ok1.n === 1 && ok1.max === 30, ok1);
+        for (const [k, set, back] of [['socket', (): void => { me.socket = { readyState: 1 }; }, (): void => { me.socket = sock; }], ['generation', (): void => { me.connectionGeneration = 4; }, (): void => { me.connectionGeneration = 3; }],
+            ['life', (): void => { me._lmLife = 2; }, (): void => { me._lmLife = 1; }]] as [string, () => void, () => void][]) {
+            inp(); clock.t += 5; set(); net.aim(me, 1); back();
+            want('a ' + k + ' change before the send: discarded (' + k + ')', by()[k] === 1, by());
+        }
+        /* the legacy inputToSend (P1's cursor timer): the same age and focus window */
+        net.reset();
+        inp(); mb.focusSeq = 2; clock.t += 20; net.sent(true);
+        const focusDrop = R()['inputToSendDiscarded'];
+        inp(); clock.t += 1500; net.sent(true);
+        const ageDrop = R()['inputToSendDiscarded'];
+        inp(); clock.t += 25; net.sent(true);
+        const its = R()['inputToSend'] as PNetRow | null;
+        want('inputToSend: an input before a focus switch and one 1500 ms old discarded (2), a fresh one timed 25', focusDrop === 1 && ageDrop === 2 && !!its && its.n === 1 && its.max === 25, [focusDrop, ageDrop, its]);
+        /* Practice: the input's applied world only from its source and stand-in socket, within the window */
+        net.reset();
+        const prS = { readyState: 1, _lmPractice: true }, lm = E.W['legendmod'] as PNetSrc, prS2 = { readyState: 1, _lmPractice: true };
+        lm.socket = prS;
+        act.v = { target: lm, sock: prS, gen: 1, lifeGen: 0, focus: 2 };
+        inp(); clock.t += 5; net.aim(lm, 1); clock.t += 10; lm.socket = prS2; net.commit(lm); lm.socket = prS;
+        const d1 = R()['practiceInputDiscarded'];
+        inp(); clock.t += 5; net.aim(lm, 1); clock.t += 1200; net.commit(lm);
+        const d2 = R()['practiceInputDiscarded'];
+        inp(); clock.t += 5; net.aim(lm, 1); clock.t += 20; net.commit(lm);
+        const pra = R()['practiceInputToApply'] as PNetRow | null;
+        want('Practice: a world on another stand-in socket and one 1205 ms later discarded, the right one timed 25', d1 === 1 && d2 === 2 && !!pra && pra.n === 1 && pra.max === 25, [d1, d2, pra]);
+        lm.socket = null;
+        return true;
+    });
+    /* PROF-02: an accepted main world is timed to the first PixiJS submission only in its own connection (the
+     * audit: 100 ms across a generation change); the newest of several is timed, the others coalesced */
+    check('PROF-02 commit-to-submit: connection identity, coalescing, hidden page', (want) => {
+        const E = netEnv(root);
+        if (!E) return false;
+        const { net, clock } = E, R = (): PNetReport => net.report(), main = E.W['legendmod'] as PNetSrc;
+        const sockA = { readyState: 1 };
+        main.socket = sockA; main._connectSeq = 1;
+        net.start();
+        const accept = (): void => { const t = net.receive(main); net.commit(main); net.packet(main, t, null); };
+        accept(); main._connectSeq = 2; clock.t += 100; net.rafSubmit(20000, clock.t);
+        want('a world of generation 1 and a submission in generation 2: not timed, invalidated 1', !R()['applyToSubmit'] && R()['applyToSubmitInvalidated'] === 1, [R()['applyToSubmit'], R()['applyToSubmitInvalidated']]);
+        accept(); main.socket = { readyState: 1 }; clock.t += 50; net.rafSubmit(20010, clock.t); main.socket = sockA;
+        accept(); main._lmLife = 1; clock.t += 50; net.rafSubmit(20020, clock.t); main._lmLife = 0;
+        want('another socket or life before the submission: not timed (invalidated 3)', !R()['applyToSubmit'] && R()['applyToSubmitInvalidated'] === 3, R()['applyToSubmitInvalidated']);
+        accept(); clock.t += 10; accept(); clock.t += 10; accept(); const tLast = clock.t; clock.t += 4; net.rafSubmit(20030, clock.t);
+        const a = R()['applyToSubmit'] as PNetRow | null;
+        want('three worlds, one submission: one sample from the newest (4), 2 coalesced', !!a && a.n === 1 && a.max === 4 && R()['applyCoalesced'] === 2 && clock.t - tLast === 4, [a, R()['applyCoalesced']]);
+        accept(); net.rafSubmit(20040, -1); clock.t += 3; net.rafSubmit(20050, clock.t);
+        want('a Canvas frame (no PixiJS present) does not end it: the next submission times it (3)', (R()['applyToSubmit'] as PNetRow).n === 2 && (R()['applyToSubmit'] as PNetRow).max === 4, R()['applyToSubmit']);
+        accept(); net.rafBreak(); clock.t += 2; net.rafSubmit(20060, clock.t);
+        want('a world before a hidden page: not timed (invalidated 4)', (R()['applyToSubmit'] as PNetRow).n === 2 && R()['applyToSubmitInvalidated'] === 4, [R()['applyToSubmit'], R()['applyToSubmitInvalidated']]);
+        main.socket = null;
+        return true;
+    });
+    return out;
+}
+/* the profiler's in-memory checks (--check and --profiler): clientProfiler.net and clientProfiler.gpu on a fake
+ * clock, then the #225 regression checks; prints ok / FAIL lines, returns the number of failed checks */
+function profilerChecks(root: string): number {
+    let bad = 0;
+    const ok = (name: string, c: boolean): void => { console.log((c ? 'ok   ' : 'FAIL ') + name); if (!c) bad++; };
+    const pnetBad = profilerNetFailures(root);
+    if (pnetBad === null) console.log('UNCHECKED (no profiler-net.js) clientProfiler.net on a fake clock');
+    else ok('clientProfiler.net (profiler-net.js) on a fake clock: capture epoch, phases, problems, outer scopes, RAF rows at 144 Hz and their breaks, setExpectedRafHz, per-capture baselines, the main gate, receipts and accepted worlds, the input split, the committed-aim token, the outgoing backlog (outBuffered) and the captcha rows', !pnetBad.length);
+    for (const e of pnetBad || []) console.log('     ' + e);
+    const pgpuBad = profilerGpuFailures(root);
+    if (pgpuBad === null) console.log('UNCHECKED (no clientProfiler.gpu) the GPU scopes owner on a fake clock');
+    else ok('clientProfiler.gpu (profiler.js) on a fake clock: off, the ring of 8, unavailable rows null, stale (generation, role timing epoch, capture), age timeout, the window (frames, ms), the seal and late results', !pgpuBad.length);
+    for (const e of pgpuBad || []) console.log('     ' + e);
+    for (const [id, fails] of profiler225Failures(root)) {
+        if (fails === null) { console.log('UNCHECKED (not in this root) #225 ' + id); continue; }
+        ok('#225 ' + id, !fails.length);
+        for (const e of fails) console.log('     ' + e);
+    }
+    return bad;
 }
 /* The negative control (c77-8), in a fresh environment of the parent: a passive, non-queued Spect (no
  * connect()) commits the 9-byte empty world update (the short-literal wire) and refuses it cut to 8
@@ -1465,6 +1631,7 @@ function main(): void {
         void rec.collect().then((gc) => { process.stdout.write(JSON.stringify(Object.assign(res, { gc }))); });
         return;
     }
+    if (o.profiler) { process.exitCode = profilerChecks(o.root || ROOT) ? 1 : 0; return; }
     const list = o.scenarios.split(',').filter(Boolean);
     for (const s of list) if (!SCENARIOS[s]) throw new Error('unknown scenario ' + s);
     if (o.check) { selfCheck(o, list); return; }
@@ -1520,14 +1687,7 @@ function selfCheck(o: NetBenchOptions, list: readonly string[]): void {
     const ledgerBad = ledgerSelfTestFailures();
     ok('acceptance ledger: a whole delivery OK; a lost event, a duplicate and a model bypass not OK; a renewal is overload-only', !ledgerBad.length);
     for (const e of ledgerBad) console.log('     ' + e);
-    const pnetBad = profilerNetFailures(o.root || ROOT);
-    if (pnetBad === null) console.log('UNCHECKED (no profiler-net.js) clientProfiler.net on a fake clock');
-    else ok('clientProfiler.net (profiler-net.js) on a fake clock: capture epoch, phases, problems, outer scopes, RAF rows at 144 Hz and their breaks, setExpectedRafHz, per-capture baselines, the main gate, receipts and accepted worlds, the input split, the committed-aim token, the outgoing backlog (outBuffered) and the captcha rows', !pnetBad.length);
-    for (const e of pnetBad || []) console.log('     ' + e);
-    const pgpuBad = profilerGpuFailures(o.root || ROOT);
-    if (pgpuBad === null) console.log('UNCHECKED (no clientProfiler.gpu) the GPU scopes owner on a fake clock');
-    else ok('clientProfiler.gpu (profiler.js) on a fake clock: off, the ring of 8, unavailable rows null, stale (generation, role timing epoch, capture), age timeout, the window (frames, ms), the seal and late results', !pgpuBad.length);
-    for (const e of pgpuBad || []) console.log('     ' + e);
+    bad += profilerChecks(o.root || ROOT);
     const wireBad = wireIdentityFailures();
     ok('wire: every workload packet (nine scenarios at 10+25, 6p-fm at ' + CHECK_WARM + '+' + CHECK_TICKS + ') is the long-literal form, as before', !wireBad.length);
     if (wireBad.length) console.log('   ' + wireBad.slice(0, 5).join(' | '));

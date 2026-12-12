@@ -163,8 +163,14 @@ interface LmNetAimToken { src: LmNetSource | null; sock: unknown; gen: number; l
  * belong to, the last apply's start (at), cursor timer run (tick), receipt (rx) and accepted world
  * (cm); 0: none yet */
 interface LmNetSrcState { gen: unknown; r: number; pe: unknown; at: number; tick: number; rx: number; cm: number; }
-/* one metric: samples, mean, bucket-top percentiles and max (ms, 3 decimals) */
-interface LmNetRow { n: number; mean: number; p50: number; p95: number; p99: number; max: number; }
+/* one metric: valid samples, mean, percentiles (the largest sample of the bucket holding the q-th one) and
+ * max (its unit: LmNetReport.units, 3 decimals); over: samples in the overflow bucket (only when any) */
+interface LmNetRow { n: number; mean: number; p50: number; p95: number; p99: number; max: number; over?: number; }
+/* a histogram set (profiler-net.js hNew): per metric NB bucket counts (h) and largest samples (x), and
+ * count, sum, max and invalid samples (a) */
+interface LmHistSet { h: Uint32Array; x: Float32Array; a: Float64Array; }
+/* the histogram's resolution (#225 PROF-03): buckets per octave from minMs, the overflow bucket from overflowFrom */
+interface LmNetHistInfo { bucketsPerOctave: number; minMs: number; overflowFrom: number; quantile: string; }
 interface LmNetRoleReport {
     bytes: number; errors: number;
     cb: LmNetRow | null; apply: LmNetRow | null; gap: LmNetRow | null;
@@ -193,7 +199,14 @@ type LmNetReport = {
     rafDiscontinuity: number; rafSkipped: number; rafAligned: number; rafUnaligned: number; expectedRafHz: number | null;
     textureUploads: number;
     aimDiscarded: number; aimUnverified: number; aimPractice: number;
+    /* #225 PROF-01: the discarded tokens by reason; legacy inputToSend starts and Practice inputs discarded (stale) */
+    aimDiscardedBy: { age: number; focus: number; socket: number; generation: number; life: number };
+    inputToSendDiscarded: number; practiceInputDiscarded: number;
+    /* #225 PROF-02: accepted main worlds coalesced into a later one's applyToSubmit sample, and ones not timed (a transition first) */
+    applyCoalesced: number; applyToSubmitInvalidated: number;
     labels: Readonly<Record<string, string>>;
+    /* #225 PROF-03: each row's unit (default: ms), the histogram's resolution, the invalid samples per metric */
+    units: Readonly<Record<string, string>>; histogram: Readonly<LmNetHistInfo>; invalid: Record<string, number>;
 } & Record<LmNetExtraName, LmNetRow | null>;
 interface LmClientNet {
     roles: string[];
@@ -202,9 +215,13 @@ interface LmClientNet {
     phases: LmNetPhaseName[];
     /* the capture's number (one more at each start / reset) */
     readonly epoch: number;
-    /* the histogram of another owner's arrays (h: 64 buckets, a: count, sum, max per metric m; clientProfiler.gpu) */
-    histPut(h: Uint32Array, a: Float64Array, m: number, ms: number): void;
-    histRow(h: Uint32Array, a: Float64Array, m: number): LmNetRow | null;
+    /* the histogram sets of another owner (clientProfiler.gpu): a set of n metrics, its clear, a sample of
+     * metric m (not a finite number >= 0: invalid), its row, the invalid samples per name */
+    histNew(n: number): LmHistSet;
+    histClear(s: LmHistSet): void;
+    histPut(s: LmHistSet, m: number, ms: number): void;
+    histRow(s: LmHistSet, m: number): LmNetRow | null;
+    histInvalid(s: LmHistSet, names: readonly string[]): Record<string, number>;
     /* auto: the developer mode's switch (sync) */
     start(auto?: boolean): void;
     stop(auto?: boolean): void;

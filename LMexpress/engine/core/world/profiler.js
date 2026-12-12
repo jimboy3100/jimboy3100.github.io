@@ -736,7 +736,7 @@
         gpu: (function () {
             var LABELS = ['grid', 'ghost', 'stage'], RING = 8, AGE = 1000, H = window._lmProfilerNet;
             var st = new Uint8Array(RING), lab = new Uint8Array(RING), ep = new Uint32Array(RING), gen = new Float64Array(RING), at = new Float64Array(RING);
-            var hist = new Uint32Array(LABELS.length * 64), agg = new Float64Array(LABELS.length * 3);
+            var HS = H.histNew(LABELS.length);
             var epoch = 0, netEp = 0, reason = '', issued = 0, frames = 0, maxFrames = 600, ms = 10000, openAt = 0, sealAt = 0, sealed = false;
             function zero() {
                 return { skippedFull: 0, foreignActive: 0, beginFail: 0, endFail: 0, allocFail: 0, disjoint: 0, lost: 0, stale: 0, timeout: 0, late: 0, unavailable: 0 };
@@ -750,8 +750,7 @@
             var api = {
                 start: function (o) {
                     st.fill(0);
-                    hist.fill(0);
-                    agg.fill(0);
+                    H.histClear(HS);
                     cnt = zero();
                     epoch++;
                     netEp = netEpoch();
@@ -800,7 +799,7 @@
                     if (ep[i] !== epoch || netEp !== netEpoch() || gen[i] !== g)
                         cnt.stale++;
                     else
-                        H.histPut(hist, agg, lab[i], ns / 1e6);
+                        H.histPut(HS, lab[i], ns / 1e6);
                 },
                 drop: function (i, why) { if (st[i]) {
                     st[i] = 0;
@@ -844,7 +843,7 @@
                     return {
                         on: g === 1, draining: g === 2, epoch: epoch, sealed: sealed, frames: frames, pending: api.pending(),
                         available: reason === '' && issued > 0, reason: reason || (issued ? null : 'not-started'), partial: true, complete: false,
-                        scopes: { grid: H.histRow(hist, agg, 0), ghost: H.histRow(hist, agg, 1), stage: H.histRow(hist, agg, 2) },
+                        scopes: { grid: H.histRow(HS, 0), ghost: H.histRow(HS, 1), stage: H.histRow(HS, 2) },
                         counters: Object.assign({}, cnt),
                         note: 'GPU time of labelled partial scopes (WebGL2 timer queries); not the full GPU cost; not comparable to CPU percentiles' // i18n-ok: developer report JSON
                     };
@@ -852,8 +851,7 @@
                 reset: function () {
                     setOn(0);
                     st.fill(0);
-                    hist.fill(0);
-                    agg.fill(0);
+                    H.histClear(HS);
                     cnt = zero();
                     epoch++;
                     reason = '';

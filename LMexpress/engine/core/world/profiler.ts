@@ -595,7 +595,7 @@
         gpu: (function () {
             var LABELS: LmGpuScope[] = ['grid', 'ghost', 'stage'], RING = 8, AGE = 1000, H = window._lmProfilerNet;
             var st = new Uint8Array(RING), lab = new Uint8Array(RING), ep = new Uint32Array(RING), gen = new Float64Array(RING), at = new Float64Array(RING);
-            var hist = new Uint32Array(LABELS.length * 64), agg = new Float64Array(LABELS.length * 3);
+            var HS = H.histNew(LABELS.length);
             var epoch = 0, netEp = 0, reason: LmGpuUnavailable | '' = '', issued = 0, frames = 0, maxFrames = 600, ms = 10000, openAt = 0, sealAt = 0, sealed = false;
             function zero(): Record<LmGpuCounter, number> {
                 return { skippedFull: 0, foreignActive: 0, beginFail: 0, endFail: 0, allocFail: 0, disjoint: 0, lost: 0, stale: 0, timeout: 0, late: 0, unavailable: 0 };
@@ -607,7 +607,7 @@
             function clamp(v: number | undefined, d: number, lo: number, hi: number) { return typeof v === 'number' && v === v ? Math.min(hi, Math.max(lo, Math.round(v))) : d; }
             var api: LmClientGpu = {
                 start: function (o) {
-                    st.fill(0); hist.fill(0); agg.fill(0); cnt = zero();
+                    st.fill(0); H.histClear(HS); cnt = zero();
                     epoch++; netEp = netEpoch(); reason = ''; issued = 0; frames = 0; sealed = false; sealAt = 0;
                     maxFrames = clamp(o && o.frames, 600, 1, 3600); ms = clamp(o && o.ms, 10000, 100, 60000);
                     openAt = performance.now();
@@ -630,7 +630,7 @@
                     if (!st[i]) return;
                     st[i] = 0;
                     if (ep[i] !== epoch || netEp !== netEpoch() || gen[i] !== g) cnt.stale++;
-                    else H.histPut(hist, agg, lab[i], ns / 1e6);
+                    else H.histPut(HS, lab[i], ns / 1e6);
                 },
                 drop: function (i, why) { if (st[i]) { st[i] = 0; cnt[why]++; } },
                 dropAll: function (why) { for (var i = 0; i < RING; i++) api.drop(i, why); },
@@ -653,13 +653,13 @@
                     return {
                         on: g === 1, draining: g === 2, epoch: epoch, sealed: sealed, frames: frames, pending: api.pending(),
                         available: reason === '' && issued > 0, reason: reason || (issued ? null : 'not-started'), partial: true, complete: false,
-                        scopes: { grid: H.histRow(hist, agg, 0), ghost: H.histRow(hist, agg, 1), stage: H.histRow(hist, agg, 2) },
+                        scopes: { grid: H.histRow(HS, 0), ghost: H.histRow(HS, 1), stage: H.histRow(HS, 2) },
                         counters: Object.assign({}, cnt),
                         note: 'GPU time of labelled partial scopes (WebGL2 timer queries); not the full GPU cost; not comparable to CPU percentiles' // i18n-ok: developer report JSON
                     };
                 },
                 reset: function () {
-                    setOn(0); st.fill(0); hist.fill(0); agg.fill(0); cnt = zero();
+                    setOn(0); st.fill(0); H.histClear(HS); cnt = zero();
                     epoch++; reason = ''; issued = 0; frames = 0; sealed = false;
                 }
             };

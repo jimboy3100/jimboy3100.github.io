@@ -6,9 +6,12 @@
  * Role timing (handoff GP-04/05): where the main thread's time goes per connection role,
  * and how late the controlled player's input goes out. Off until net.start() (or the
  * developer mode, as the HUD: sync); off, each packet / input path checks netOn only.
- * Fixed buffers, nothing made per sample: per metric a count, sum, max and a histogram
- * (4 buckets per octave, 0.01 .. ~650 ms; percentiles are bucket tops). performance.now()
- * only. Roles: main (P1), unitCtl (the unit in control), unit, spect (in-game spectator),
+ * Fixed buffers, nothing made per sample: per metric a count, sum, max, an invalid count and a
+ * histogram (#225 PROF-03: 8 buckets per octave from 0.01 to 167772 ms, then one overflow bucket; each
+ * bucket keeps its largest sample). A percentile is the largest sample of the bucket that holds the
+ * q-th sample: never below the true value and at most 9.05 % above it (exact when the bucket holds one
+ * value; the overflow bucket's is the maximum). A sample that is not a finite number >= 0 is counted
+ * invalid (report().invalid), never stored as 0. performance.now() only. Roles: main (P1), unitCtl (the unit in control), unit, spect (in-game spectator),
  * tile (Full Map). Per role: cb (a socket message: shift, decode, handling; spect.js
  * onmessage, not the main socket's), apply (a whole world update: check + apply; main: its
  * compressed updates), gap (between two applied updates of one connection). Input of the
@@ -45,7 +48,10 @@
  * main socket message: a Replay Studio or Practice feed (handleMessage directly) is not the main
  * socket. main.apply is the compressed opcode 16 only (the uncompressed one is not timed).
  * commitGap: between two accepted world updates of the main socket; applyToSubmit: an accepted
- * world to the first PixiJS submission after it (not input-to-photon). Nothing in the game reads
+ * world to the first PixiJS submission after it (not input-to-photon). Latest-commit semantics (#225
+ * PROF-02): several accepted worlds before one submission give one sample, from the newest
+ * (applyCoalesced counts the older ones); a world whose main connection changed generation, socket or
+ * life, or a page hidden before the submission, gives none (applyToSubmitInvalidated). Nothing in the game reads
  * these rows.
  * Input (world-init.js mousemove, after the phone rejection): inputDispatch (event timeStamp to the
  * handler), inputHandler (the handler's own ms); a missing or future stamp is an invalidInputStamp;
@@ -56,8 +62,11 @@
  * without a verified result is aimUnverified (none since #125 NET-03: every protocol's aim reports
  * whether it was queued; queued is not delivered or applied by the server); a focus, socket, generation
  * or life change, or a token older than AIM_MAX_AGE_MS (a diagnostic window), is aimDiscarded (not
- * network loss). A Practice socket's send is aimPractice and stamps the input for
- * practiceInputToApply (to the first applied world after it; not a network send). The shared 40 ms
+ * network loss; aimDiscardedBy its reason), checked at each input and again at the send (#225 PROF-01:
+ * a stale token is never timed, even with no input in between). The legacy inputToSend keeps the
+ * same age and focus rule (inputToSendDiscarded). A Practice socket's send is aimPractice and stamps the input for
+ * practiceInputToApply (to the first applied world of that source and stand-in socket within the window;
+ * else practiceInputDiscarded; not a network send). The shared 40 ms
  * net tick (spect/net-tick.js, #136 LAT-00): tickRun (one run, all its entries), tickEntry (one entry
  * of it), the main thread's CPU while a capture is on (not a send's network time). Outgoing backlog
  * per role (#136 LAT-03 baseline): outBuffered (the socket's bufferedAmount in KiB at each periodic
@@ -77,7 +86,11 @@ window._lmProfilerNet = (function () {
     /* rxGap per role, after the phases; then outBuffered per role (#136 LAT-03: the KiB a socket's browser
      * still held at its periodic aim run) */
     var RX = Z + PH.length, OB = RX + ROLES.length;
-    var NB = 64, NM = OB + ROLES.length, hist = new Uint32Array(NM * NB), agg = new Float64Array(NM * 3);
+    /* the histogram sets (#225 PROF-03): NB buckets per metric (OCT per octave from 0.01 ms, the last one
+     * the overflow from TOP ms on), per bucket its count (h) and largest sample (x), per metric AW numbers
+     * (a: count, sum, max, invalid samples) */
+    var OCT = 8, NB = OCT * 24 + 1, AW = 4, TOP = Math.pow(2, (NB - 1) / OCT) / 100;
+    var NM = OB + ROLES.length, HS = hNew(NM);
     var bytes = new Float64Array(ROLES.length), errs = new Uint32Array(ROLES.length), sends = new Uint32Array(2);
     /* the periodic aim runs per role whose socket held 16 KiB or more (lmAimBackpressure's threshold,
      * runtime-globals.js: that run's aim was held back), so the time over it is about 40 ms each */
@@ -94,11 +107,22 @@ window._lmProfilerNet = (function () {
     /* receipts and quarantined receipts per role; the main connection while one of its socket
      * messages is handled (receive .. packet); the last accepted main world and the last one a
      * submission was measured from */
-    var recv = new Uint32Array(ROLES.length), qdrop = new Uint32Array(ROLES.length), cur: LmNetSource | null = null, lastCommit = 0, lastSubMark = 0;
+    var recv = new Uint32Array(ROLES.length), qdrop = new Uint32Array(ROLES.length), cur: LmNetSource | null = null, lastCommit = 0;
+    /* #225 PROF-02: the identity of the last accepted main world (its source, connection generation, socket
+     * and life), the accepted worlds since the last submission, the ones coalesced into one sample (only the
+     * newest is timed) and the ones dropped by a transition before a submission (a2sInv) */
+    var cmSrc: LmNetSource | null = null, cmGen = 0, cmSock: unknown = null, cmLife = 0, cmN = 0, a2sCoal = 0, a2sInv = 0;
     /* the committed-aim token (one object, made once), its serial counter, the outcomes it ended in
      * and a Practice input waiting for its applied world */
     var AIM_MAX_AGE_MS = 1000, serial = 0, aimDisc = 0, aimUnv = 0, aimPr = 0, prIn = 0;
     var tk: LmNetAimToken = { src: null, sock: null, gen: 0, life: 0, focus: 0, serial: 0, oldest: 0, latest: 0 };
+    /* #225 PROF-01: why a token was discarded (AIM_WHY: its age, a focus switch, another socket, connection
+     * generation or life of its source), checked at each input and again when its source sends (even with
+     * no input in between); the legacy inputToSend's start is held to the same age and focus (inFocus,
+     * i2sDisc), and the Practice input waiting for its applied world to its source, socket and age
+     * (prSrc, prSock, prDisc) */
+    var AIM_WHY = ['age', 'focus', 'socket', 'generation', 'life'], aimWhy = new Uint32Array(AIM_WHY.length);
+    var inFocus = 0, i2sDisc = 0, prSrc: LmNetSource | null = null, prSock: unknown = null, prDisc = 0;
     /** @param {LmNetExtraName} n @returns {number} its metric */
     function xi(n: LmNetExtraName): number { return X + EXTRA.indexOf(n); }
     var IDSP = xi('inputDispatch'), IHND = xi('inputHandler'), I2A = xi('inputToCommittedAim'), PRA = xi('practiceInputToApply');
@@ -122,17 +146,22 @@ window._lmProfilerNet = (function () {
         captchaWait: 'a reCAPTCHA v3 check, asked to its execute() (load wait and queue); captchaFgWait: the controlled player\'s only',
         captchaExec: 'a reCAPTCHA v3 execute() to its token, error or 15 s timeout (not the server\'s answer)'
     };
-    /* a histogram set: per metric m NB buckets in h, count, sum and max in a (the role timing's below;
-     * the GPU scopes' of profiler.js gpu through api.histPut / histRow) */
-    function hPut(h: Uint32Array, a: Float64Array, m: number, ms: number) {
-        if (!(ms >= 0)) return;
-        var b = ms < 0.01 ? 0 : (Math.log2(ms * 100) * 4) | 0;
-        h[m * NB + (b < NB ? b : NB - 1)]++;
-        a[m * 3]++; a[m * 3 + 1] += ms;
-        if (ms > a[m * 3 + 2]) a[m * 3 + 2] = ms;
+    /* a histogram set of n metrics (the role timing's below; the GPU scopes' of profiler.js gpu through
+     * api.histNew / histPut / histRow); made once by its owner, filled with 0 by hClear */
+    function hNew(n: number): LmHistSet { return { h: new Uint32Array(n * NB), x: new Float32Array(n * NB), a: new Float64Array(n * AW) }; }
+    function hClear(s: LmHistSet) { s.h.fill(0); s.x.fill(0); s.a.fill(0); }
+    /* one sample v of metric m: not a finite number >= 0 (NaN, negative, Infinity) only counts invalid */
+    function hPut(s: LmHistSet, m: number, v: number) {
+        var o = m * AW, a = s.a;
+        if (!(v >= 0 && v < Infinity)) { a[o + 3]++; return; }
+        var b = v < 0.01 ? 0 : (Math.log2(v * 100) * OCT) | 0, k = m * NB + (b < NB ? b : NB - 1);
+        s.h[k]++;
+        if (v > s.x[k]) s.x[k] = v;
+        a[o]++; a[o + 1] += v;
+        if (v > a[o + 2]) a[o + 2] = v;
     }
     /** @param {number} m the metric @param {number} ms */
-    function put(m: number, ms: number) { hPut(hist, agg, m, ms); }
+    function put(m: number, ms: number) { hPut(HS, m, ms); }
     /** @param {LmNetSource} c @returns {number} the ROLES index */
     function role(c: LmNetSource): number {
         return c === window.legendmod ? 0 : c.player === true ? (window.multiboxPlayerEnabled === c.number ? 1 : 2) : c.tile != null ? 4 : 3;
@@ -147,20 +176,44 @@ window._lmProfilerNet = (function () {
         else if (v.gen !== gen || v.r !== r || v.pe !== pe) { v.gen = gen; v.r = r; v.pe = pe; v.at = 0; v.tick = 0; v.rx = 0; v.cm = 0; }
         return v;
     }
-    /** @param {number} m @param {number} q the fraction (0.5: p50) */
-    function bucketTop(h: Uint32Array, a: Float64Array, m: number, q: number) {
-        for (var b = 0, k = Math.ceil(a[m * 3] * q), s = 0; b < NB; b++) {
-            /* the last bucket has no top: the max */
-            if ((s += h[m * NB + b]) >= k) return b === NB - 1 ? a[m * 3 + 2] : Math.min(a[m * 3 + 2], Math.pow(2, (b + 1) / 4) / 100);
-        }
-        return 0;
+    /* the q-th fraction's value (0.5: p50): the largest sample of the bucket holding the ceil(n * q)-th
+     * sample (never above the maximum; a set with samples always finds one) */
+    function hQ(s: LmHistSet, m: number, q: number) {
+        var n = s.a[m * AW], k = Math.max(1, Math.ceil(n * q)), c = 0;
+        for (var b = 0; b < NB; b++) if ((c += s.h[m * NB + b]) >= k) return Math.min(s.x[m * NB + b], s.a[m * AW + 2]);
+        return s.a[m * AW + 2];
     }
-    /** @param {number} m @returns {LmNetRow | null} */
-    function hRow(h: Uint32Array, a: Float64Array, m: number): LmNetRow | null {
-        var n = a[m * 3], f = /** @param {number} v */ function (v: number) { return Math.round(v * 1000) / 1000; };
-        return n ? { n: n, mean: f(a[m * 3 + 1] / n), p50: f(bucketTop(h, a, m, 0.5)), p95: f(bucketTop(h, a, m, 0.95)), p99: f(bucketTop(h, a, m, 0.99)), max: f(a[m * 3 + 2]) } : null;
+    /** @param {number} m @returns {LmNetRow | null} null: no valid sample (invalid ones: report().invalid) */
+    function hRow(s: LmHistSet, m: number): LmNetRow | null {
+        var n = s.a[m * AW], f = /** @param {number} v */ function (v: number) { return Math.round(v * 1000) / 1000; };
+        if (!n) return null;
+        var r: LmNetRow = { n: n, mean: f(s.a[m * AW + 1] / n), p50: f(hQ(s, m, 0.5)), p95: f(hQ(s, m, 0.95)), p99: f(hQ(s, m, 0.99)), max: f(s.a[m * AW + 2]) };
+        var ov = s.h[m * NB + NB - 1];
+        if (ov) r.over = ov;
+        return r;
     }
-    function row(m: number): LmNetRow | null { return hRow(hist, agg, m); }
+    /* the invalid samples of set s per metric name (names[m]; only the metrics with one) */
+    function hInvalid(s: LmHistSet, names: readonly string[]): Record<string, number> {
+        var o: Record<string, number> = {};
+        for (var m = 0; m < names.length; m++) if (s.a[m * AW + 3]) o[names[m]] = s.a[m * AW + 3];
+        return o;
+    }
+    function row(m: number): LmNetRow | null { return hRow(HS, m); }
+    /* each metric's report name (invalid samples): role.cb / apply / gap, the EXTRA rows, role.shift / lz4 /
+     * check, phases.<name> (step), role.rxGap, role.outBuffered; made once */
+    var MNAMES: string[] = [];
+    (function () {
+        var r, i;
+        for (r = 0; r < ROLES.length; r++) { MNAMES[r * 3] = ROLES[r] + '.cb'; MNAMES[r * 3 + 1] = ROLES[r] + '.apply'; MNAMES[r * 3 + 2] = ROLES[r] + '.gap'; }
+        for (i = 0; i < EXTRA.length; i++) MNAMES[X + i] = EXTRA[i];
+        for (r = 0; r < ROLES.length; r++) for (i = 0; i < STAGES.length; i++) MNAMES[Y + r * 3 + i] = ROLES[r] + '.' + STAGES[i];
+        for (i = 0; i < PH.length; i++) MNAMES[Z + i] = PH[i] === 'step' ? 'step' : 'phases.' + PH[i];
+        for (r = 0; r < ROLES.length; r++) { MNAMES[RX + r] = ROLES[r] + '.rxGap'; MNAMES[OB + r] = ROLES[r] + '.outBuffered'; }
+    })();
+    /* the unit of each row (#225 PROF-03): ms unless named here; the histogram's resolution */
+    var UNITS: Readonly<Record<string, string>> = { default: 'ms', tileQDepth: 'messages queued at a slice start', tileQSlices: 'slices per frame', outBuffered: 'KiB' };
+    var HISTO: Readonly<LmNetHistInfo> = { bucketsPerOctave: OCT, minMs: 0.01, overflowFrom: TOP,
+        quantile: 'the largest sample of the bucket holding the q-th sample: never below the true value, at most 9.05 % above it; overflow bucket: the maximum' };
     /** @param {boolean} on the capture switch of clientProfiler (profiler.js; defined when a capture starts or stops) */
     function setOn(on: boolean) { var P = window.clientProfiler; if (P) P.netOn = on; }
     function isOn() { var P = window.clientProfiler; return !!(P && P.netOn); }
@@ -174,14 +227,25 @@ window._lmProfilerNet = (function () {
     function rafCut() { rafDisc++; lastTs = 0; lastSubTs = 0; expHz = 0; }
     function tkClear() { tk.src = null; tk.sock = null; }
     function focusNow() { var p = window.lmMbPlayers; return p ? +p.focusSeq || 0 : 0; }
+    /* the token discarded for reason w (AIM_WHY) */
+    function tkDrop(w: number) { aimDisc++; aimWhy[w]++; tkClear(); }
+    /* the reason (AIM_WHY index) the token of c may not be consumed now, -1: none */
+    function tkStale(c: LmNetSource, now: number) {
+        if (c.socket !== tk.sock) return 2;
+        if ((role(c) === 0 ? c._connectSeq || 0 : c.connectionGeneration) !== tk.gen) return 3;
+        if ((+(c._lmLife || 0) || 0) !== tk.life) return 4;
+        if (focusNow() !== tk.focus) return 1;
+        return now - tk.oldest > AIM_MAX_AGE_MS ? 0 : -1;
+    }
+    function prClear() { prIn = 0; prSrc = null; prSock = null; }
     function onProbe() { var now = performance.now(); put(X + 3, now - probeAt - 50 > 0 ? now - probeAt - 50 : 0); probeAt = now; }
     /** @type {LmClientNet} */
     var api: LmClientNet = {
         roles: ROLES.slice(), extra: EXTRA.slice(), stages: STAGES.slice(), phases: PH.slice(),
         /* the capture's number (one more at each start / reset; bench meta and tests) */
         get epoch() { return epoch; },
-        /* the histogram of another owner's arrays (h: 64 buckets, a: 3 per metric; profiler.js gpu) */
-        histPut: hPut, histRow: hRow,
+        /* the histogram sets of another owner (profiler.js gpu): made once, cleared, filled, read */
+        histNew: hNew, histClear: hClear, histPut: hPut, histRow: hRow, histInvalid: hInvalid,
         /* a new capture; auto: the developer mode's switch (sync), which leaves one started
          * by hand on */
         start: function (auto) {
@@ -224,12 +288,18 @@ window._lmProfilerNet = (function () {
             if (cur !== c) {
                 /* Practice (handleMessage directly): its input's first applied world; anything else
                  * outside a main socket message (Replay) is not counted */
-                if (prIn > 0 && c.socket && c.socket._lmPractice === true) { put(PRA, performance.now() - prIn); prIn = 0; }
+                if (prIn > 0 && c.socket && c.socket._lmPractice === true) {
+                    /* PROF-01: only the source and stand-in socket the input went to, within the age window */
+                    var pn = performance.now();
+                    if (c === prSrc && c.socket === prSock && pn - prIn <= AIM_MAX_AGE_MS) put(PRA, pn - prIn); else prDisc++;
+                    prClear();
+                }
                 return;
             }
             var now = performance.now(), v = st(c, 0);
             if (v.cm > 0) put(CGAP, now - v.cm);
             v.cm = now; lastCommit = now;
+            cmSrc = c; cmGen = c._connectSeq || 0; cmSock = c.socket; cmLife = +(c._lmLife || 0) || 0; cmN++;
         },
         /* stage s (STAGES) of connection c's message done (t0: its start) */
         stage: function (c, s, t0) { if (t0 >= since) put(Y + role(c) * 3 + s, performance.now() - t0); },
@@ -251,8 +321,8 @@ window._lmProfilerNet = (function () {
             if (ts > 0 && ts <= now) put(X + 2, now - ts);
             if (ts > 0 && ts <= h) put(IDSP, h - ts); else { probs[2]++; ts = h; }
             put(IHND, now - h);
-            if (!inAt) inAt = ts;
-            if (tk.src && (now - tk.oldest > AIM_MAX_AGE_MS || focusNow() !== tk.focus)) { aimDisc++; tkClear(); }
+            if (!inAt) { inAt = ts; inFocus = focusNow(); }
+            if (tk.src) { var fw = focusNow() !== tk.focus ? 1 : now - tk.oldest > AIM_MAX_AGE_MS ? 0 : -1; if (fw >= 0) tkDrop(fw); }
             if (!tk.src) {
                 /* one object only at a token's start (lmActiveUnit(true), mb-camera-hud.js) */
                 var b = typeof lmActiveUnit === 'function' ? lmActiveUnit(true) : null;
@@ -266,9 +336,10 @@ window._lmProfilerNet = (function () {
         /* a cursor send of c: outcome 1 sent (verified), 0 not sent, 2 sent without a verified result */
         aim: function (c, outcome) {
             if (!tk.src || tk.src !== c) return;
-            var now = performance.now(), s = c.socket;
-            if (s !== tk.sock || (role(c) === 0 ? c._connectSeq || 0 : c.connectionGeneration) !== tk.gen || (+(c._lmLife || 0) || 0) !== tk.life) { aimDisc++; tkClear(); return; }
-            if (s && s._lmPractice === true) { aimPr++; if (!prIn) prIn = tk.oldest; tkClear(); return; }
+            var now = performance.now(), s = c.socket, w = tkStale(c, now);
+            /* PROF-01: revalidated at consumption (age, focus, socket, generation, life), not only at the next input */
+            if (w >= 0) { tkDrop(w); return; }
+            if (s && s._lmPractice === true) { aimPr++; if (!prIn) { prIn = tk.oldest; prSrc = c; prSock = s; } tkClear(); return; }
             if (outcome === 1) { put(I2A, now - tk.oldest); put(I2A + 1, now - tk.latest); tkClear(); }
             else if (outcome === 2) { aimUnv++; tkClear(); }
         },
@@ -291,13 +362,14 @@ window._lmProfilerNet = (function () {
         /* the controlled player's cursor timer sent (went) or not */
         sent: function (went) {
             sends[went ? 0 : 1]++;
-            if (went && inAt) { put(X + 1, performance.now() - inAt); inAt = 0; }
+            /* PROF-01: an input older than the token's window or from before a focus switch is discarded, not timed */
+            if (went && inAt) { var d = performance.now() - inAt; if (d > AIM_MAX_AGE_MS || focusNow() !== inFocus) i2sDisc++; else put(X + 1, d); inAt = 0; }
         },
         frame: function (ms) {
             var now = performance.now();
             put(X + 4, ms);
             if (lastFrame > since) put(X + 5, now - lastFrame);
-            if (lastFrame > since && agg[(X + 8) * 3] > 0) put(X + 9, tqSlices);
+            if (lastFrame > since && HS.a[(X + 8) * AW] > 0) put(X + 9, tqSlices);
             tqSlices = 0;
             lastFrame = now;
         },
@@ -332,8 +404,17 @@ window._lmProfilerNet = (function () {
         /* a frame submitted by PixiJS or shown by Canvas (D-14) at RAF time ts; tB: the end of its
          * PixiJS present (-1: none; no clock is read here) */
         rafSubmit: function (ts, tB) {
-            /* the first PixiJS submission after an accepted world */
-            if (tB >= 0 && lastCommit > lastSubMark) { put(A2S, tB - lastCommit); lastSubMark = tB; }
+            /* the first PixiJS submission after an accepted world: timed from the newest one (the others since the
+             * last submission coalesced into it), only while that world's connection is still the main one in
+             * the same generation, socket and life (#225 PROF-02); a Canvas frame (tB -1) does not end it */
+            if (tB >= 0 && cmN > 0) {
+                var c = cmSrc;
+                if (c && c === window.legendmod && (c._connectSeq || 0) === cmGen && c.socket === cmSock && (+(c._lmLife || 0) || 0) === cmLife) {
+                    put(A2S, tB - lastCommit);
+                    if (cmN > 1) a2sCoal += cmN - 1;
+                } else a2sInv += cmN;
+                cmN = 0; cmSrc = null;
+            }
             if (!(ts > 0)) return;
             if (lastSubTs > 0 && rafNext(ts - lastSubTs)) put(SGAP, ts - lastSubTs);
             lastSubTs = ts;
@@ -346,7 +427,11 @@ window._lmProfilerNet = (function () {
             else put(RCPU, performance.now() - t0);
         },
         /* the page was hidden or shown: the RAF chain broke */
-        rafBreak: function () { rafCut(); },
+        rafBreak: function () {
+            rafCut();
+            /* PROF-02: an accepted world before the page was hidden is not timed to a frame after it */
+            if (cmN) { a2sInv += cmN; cmN = 0; cmSrc = null; }
+        },
         /* the display refresh the RAF rows are compared with (rafAligned / rafUnaligned only);
          * null clears it; 1..1000 Hz, anything else is refused (false, unchanged) */
         setExpectedRafHz: function (hz) {
@@ -390,23 +475,27 @@ window._lmProfilerNet = (function () {
                 problems: { prepSceneCaught: probs[0], prepNoContext: probs[1], invalidInputStamp: probs[2] },
                 rafDiscontinuity: rafDisc, rafSkipped: rafSkip, rafAligned: rafAl, rafUnaligned: rafUn, expectedRafHz: expHz > 0 ? expHz : null,
                 textureUploads: since ? Math.max(0, texNow() - texAt) : 0,
+                applyCoalesced: a2sCoal, applyToSubmitInvalidated: a2sInv,
                 aimDiscarded: aimDisc, aimUnverified: aimUnv, aimPractice: aimPr,
-                labels: LABELS
+                aimDiscardedBy: { age: aimWhy[0], focus: aimWhy[1], socket: aimWhy[2], generation: aimWhy[3], life: aimWhy[4] },
+                inputToSendDiscarded: i2sDisc, practiceInputDiscarded: prDisc,
+                labels: LABELS, units: UNITS, histogram: HISTO, invalid: hInvalid(HS, MNAMES)
             };
             for (var r = 0; r < ROLES.length; r++) {
-                if (agg[r * 9] || agg[r * 9 + 3] || errs[r] || recv[r] || qdrop[r] || agg[(OB + r) * 3]) o.roles[ROLES[r]] = { bytes: bytes[r], errors: errs[r], cb: row(r * 3), apply: row(r * 3 + 1), gap: row(r * 3 + 2),
+                if (HS.a[r * 3 * AW] || HS.a[(r * 3 + 1) * AW] || errs[r] || recv[r] || qdrop[r] || HS.a[(OB + r) * AW]) o.roles[ROLES[r]] = { bytes: bytes[r], errors: errs[r], cb: row(r * 3), apply: row(r * 3 + 1), gap: row(r * 3 + 2),
                     shift: row(Y + r * 3), lz4: row(Y + r * 3 + 1), check: row(Y + r * 3 + 2), rxGap: row(RX + r), received: recv[r], quarantined: qdrop[r],
                     outBuffered: row(OB + r), outBufferedOver: obOver[r] };
             }
             return o;
         },
         reset: function () {
-            hist.fill(0); agg.fill(0); bytes.fill(0); errs.fill(0); sends.fill(0); probs.fill(0);
+            hClear(HS); bytes.fill(0); errs.fill(0); sends.fill(0); probs.fill(0);
             since = performance.now(); inAt = 0; lastFrame = 0; tqSlices = 0; tqLate = 0;
             epoch++; src = new WeakMap(); texAt = texNow();
             lastTs = 0; lastSubTs = 0; lastIv = 0; expHz = 0; rafDisc = 0; rafSkip = 0; rafAl = 0; rafUn = 0;
-            recv.fill(0); qdrop.fill(0); obOver.fill(0); cur = null; lastCommit = 0; lastSubMark = 0;
-            tkClear(); aimDisc = 0; aimUnv = 0; aimPr = 0; prIn = 0;
+            recv.fill(0); qdrop.fill(0); obOver.fill(0); cur = null; lastCommit = 0;
+            cmSrc = null; cmSock = null; cmN = 0; a2sCoal = 0; a2sInv = 0;
+            tkClear(); aimDisc = 0; aimUnv = 0; aimPr = 0; prClear(); aimWhy.fill(0); i2sDisc = 0; prDisc = 0; inFocus = 0;
         }
     };
     return api;
