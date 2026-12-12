@@ -158,9 +158,10 @@ const LMLiveTrophies = (function () {
         }
         function award(s) {
             s.done = true;
+            /* at most 64 stage ids, as the save path keeps and the load accepts (more: "Corrupt live record") */
             try {
                 if (s.inst)
-                    progressOf(s.inst).forEach(p => { if (p.done && s.stages.indexOf(p.id) < 0)
+                    progressOf(s.inst).forEach(p => { if (p.done && s.stages.indexOf(p.id) < 0 && s.stages.length < 64)
                         s.stages.push(p.id); });
             }
             catch (e) { }

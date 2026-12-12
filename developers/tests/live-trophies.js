@@ -316,6 +316,34 @@ async function runtimeTests() {
     const after = shared.days.get(gk);
     check('T21 an API 2 write keeps the API 3 group of the record', !!after && after.seq === 5 && JSON.stringify(after.group) === JSON.stringify(group) &&
         JSON.stringify(after.slots[0] && after.slots[0].checkpoint) === '{"food":1}', after);
+    /* the award adds the finished stage ids under the same 64 cap as the save: a slot whose stages reached 64
+     * before its completion stored 72 at the award, and the next load refused the record ("Corrupt live record") */
+    const manyDay = await L.load('06-18', 1, async () => {
+        const many = L.evaluator({
+            initial: () => 0,
+            restore: (cp) => (typeof cp.data === 'number' ? cp.data : 0),
+            reduce: (n, e) => (e.kind === 'eat' ? { state: n + 1, completed: n + 1 >= 9 } : { state: n, completed: false }),
+            progress: (n) => [0, 1, 2, 3, 4, 5, 6, 7].map(i => ({ id: 's' + (n * 8 + i), label: 'Stage', current: 1, target: 1, done: true })),
+            checkpoint: (n) => n
+        });
+        L.register({ apiVersion: 2, date: '06-18', revision: 1, checkpointSchema: 1, requiredCapabilities: ['evidence.eat'], create: (slot) => (slot === 1 ? many : null) });
+    });
+    const capStore = memoryStore(), capSched = scheduler(), capAwards = [];
+    const tc = trackerFor(L, manyDay, capStore, capSched, capAwards);
+    await tc.ready;
+    for (let r = 0; r < 9; r++) {
+        tc.push(ev({ kind: 'eat', target: 'food', id: 1000 + r, mass: 1, eater: 1 }));
+        tc.push(ev({ kind: 'life.end', cause: 'disconnect', mass: 30 }));
+        await capSched.flush();
+    }
+    await tc.stop();
+    const capRec = capStore.days.get(L.key('agario:test', 2027, '06-18'));
+    const capStages = capRec && capRec.slots[0] ? capRec.slots[0].stages.length : -1;
+    const tc2 = trackerFor(L, manyDay, capStore, scheduler(), []);
+    await tc2.ready;
+    const reload = tc2.view();
+    check('T22 an award keeps at most 64 stage ids (as the save), so the record loads again', capAwards.length === 1 && capStages === 64 && reload.status === 'tracking' && reload.slots[0].completed, { awards: capAwards.length, capStages, status: reload.status, reason: reload.reason });
+    await tc2.stop();
 }
 class FakeReq {
     constructor() {
