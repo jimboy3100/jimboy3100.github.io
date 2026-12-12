@@ -34,6 +34,8 @@
         var lsGet = function lsGet(k: string): string | null { try { return window.localStorage.getItem(k); } catch (e) { return null; } };
         var lsSet = function lsSet(k: string, v: string): boolean { try { window.localStorage.setItem(k, v); return true; } catch (e) { return false; } };
         var pad2 = function pad2(n: number): string { return (n < 10 ? '0' : '') + n; };
+        /* fmtCount's number formats, one per locale and decimals */
+        var fmtCountNf: Record<string, Intl.NumberFormat> = {};
         window.lmUtil = {
             lsGet: lsGet,
             lsSet: lsSet,
@@ -83,6 +85,39 @@
                     }
                     return out.replace(/^0+(?=\d)/, '');
                 } catch (e) { return null; }
+            },
+            /* a count for the player in the chosen Legend Mod language (LMi18n.lang(); the browser's
+             * language before it is known), with Latin digits: 113,708,143 in English, 113.708.143 in
+             * German. Every digit is kept: a protobuf Long or a decimal string (uint64 above 2^53) is
+             * grouped from its digits, never through Number. A number is rounded to fd decimals (0 when
+             * omitted). Another string (a dash) reads as unknown, anything else as 0. Display only. */
+            fmtCount: function fmtCount(v: unknown, fd?: number): string {
+                var f = fd && fd > 0 ? Math.min(6, Math.floor(fd)) : 0;
+                if (v !== null && typeof v === 'object') {
+                    var o = v as { toNumber?: () => number; toString(): string };
+                    var t = String(o);
+                    v = /^\d+$/.test(t) ? t : typeof o.toNumber === 'function' ? o.toNumber() : null;
+                }
+                var code = '';
+                try { code = window.LMi18n && typeof window.LMi18n.lang === 'function' ? String(window.LMi18n.lang() || '') : ''; } catch (e) { }
+                var loc = /^[a-z]{2,3}$/.test(code) ? (code === 'zh' ? 'zh-Hant' : code === 'pt' ? 'pt-BR' : code) + '-u-nu-latn' : undefined;
+                var key = (loc || '') + '|' + f, nf = fmtCountNf[key];
+                if (!nf) {
+                    var opts = { minimumFractionDigits: f, maximumFractionDigits: f };
+                    try { nf = new Intl.NumberFormat(loc, opts); } catch (e) { nf = new Intl.NumberFormat(undefined, opts); }
+                    fmtCountNf[key] = nf;
+                }
+                if (typeof v === 'string') {
+                    if (!/^\d+$/.test(v)) return '—';
+                    var raw = v.replace(/^0+(?=\d)/, '');
+                    if (raw.length < 16) return nf.format(Number(raw));
+                    try { if (typeof BigInt === 'function') return nf.format(BigInt(raw)); } catch (e) { }
+                    /* no BigInt: the locale's group separator between groups of three digits */
+                    var sep = ',';
+                    try { nf.formatToParts(1000000).forEach(function (p) { if (p.type === 'group') sep = p.value; }); } catch (e) { }
+                    return raw.replace(/\B(?=(\d{3})+(?!\d))/g, sep);
+                }
+                return typeof v === 'number' && isFinite(v) ? nf.format(v) : nf.format(0);
             },
             clamp: function clamp(v: number, a: number, b: number): number { return v < a ? a : v > b ? b : v; },
             /* o has k as its own property (false for null and undefined) */

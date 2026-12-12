@@ -69,6 +69,7 @@ interface LmUtilsBase {
     fmtDuration(ms: unknown, round?: boolean): string;  /* m:ss / h:mm:ss, seconds floored (rounded with round) */
     fmtInt(n: unknown): string;                         /* rounded, en-US thousands commas */
     averageUint64(score: unknown, games: unknown): string | null; /* exact floored uint64 / uint32 decimal quotient */
+    fmtCount(v: unknown, fd?: number): string;          /* a count grouped in the chosen language, every digit of a Long or decimal string kept */
     clamp(v: number, a: number, b: number): number;
     hasOwn(o: unknown, k: string | number): boolean;    /* own property; false for null and undefined */
 }

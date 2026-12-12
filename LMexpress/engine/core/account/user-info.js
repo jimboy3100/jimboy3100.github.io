@@ -52,9 +52,6 @@
             var gamesPlayed = Number(s.gamesPlayed) || 0;
             var highestMass = Number(s.highestMass) || 0;
             var longestTimeAlive = Number(s.longestTimeAlive) || 0;
-            /* seconds -> "1h 05m 09s" (was "0.083 H") */
-            var _lmLta = Math.max(0, Math.floor(longestTimeAlive));
-            var _lmLtaText = (_lmLta >= 3600 ? Math.floor(_lmLta / 3600) + 'h ' : '') + ('0' + Math.floor(_lmLta % 3600 / 60)).slice(-2) + 'm ' + ('0' + _lmLta % 60).slice(-2) + 's';
             var mostCellsEaten = Number(s.mostCellsEaten) || 0;
             /* Official "Average mass reached": allTimeScore / gamesPlayed; a dash without games. */
             var exactAvg = window.lmUtil && typeof window.lmUtil.averageUint64 === 'function' ? window.lmUtil.averageUint64(exactScore, s.gamesPlayed) : undefined;
@@ -64,21 +61,41 @@
             }
             /* Delegate to the shared updater so the progress bar and star stay in sync */
             window.updateLegendXpPanel();
-            $("#stats-content").html(`
-<span data-i18n="game2.stAllTime">${lmT('game2.stAllTime')}</span> : ${allTimeScore}<br/>
-<span data-i18n="game2.stGames">${lmT('game2.stGames')}</span> : ${gamesPlayed}<br/>
-<span data-i18n="avgMass">${_lmTH('avgMass', '')}</span> : ${_lmAvgMass}<br/>
-<span data-i18n="game2.stHighest">${lmT('game2.stHighest')}</span> : ${highestMass}<br/>
-<span data-i18n="game2.stLongest">${lmT('game2.stLongest')}</span> : ${_lmLtaText}<br/>
-<span data-i18n="game2.stConsumed">${lmT('game2.stConsumed')}</span> : ${massConsumed}<br/>
-<span data-i18n="game2.stMostCells">${lmT('game2.stMostCells')}</span> : ${mostCellsEaten}
-      `);
+            this._lmStatsView = { allTimeScore: allTimeScore, gamesPlayed: gamesPlayed, avgMass: _lmAvgMass, highestMass: highestMass,
+                longestTimeAlive: longestTimeAlive, massConsumed: massConsumed, mostCellsEaten: mostCellsEaten };
+            this._lmRenderStats();
             /* badges grid in the profile and at most one "Badge unlocked" toast (computed after this update) */
             try {
                 if (typeof window._lmBadgesSchedule === 'function')
                     window._lmBadgesSchedule(s, this.user);
             }
             catch (e) { }
+        },
+        /* #204: a profile number in the chosen language (lmUtil.fmtCount: grouped, every digit of a
+         * uint64 decimal string kept, a dash stays a dash); as it is on a page whose lmUtil is older */
+        _lmFmtCount(v, fd) {
+            var u = window.lmUtil;
+            return u && typeof u.fmtCount === 'function' ? u.fmtCount(v, fd) : String(v);
+        },
+        /* the account stats of the last displayStats (#stats-content), also again after a language
+         * change: presentation only, the values and the score math stay in displayStats */
+        _lmRenderStats() {
+            var v = this._lmStatsView;
+            if (!v)
+                return;
+            var f = this._lmFmtCount;
+            /* seconds -> "1h 05m 09s" (was "0.083 H"); on Expanding Land the total, many hours grouped */
+            var lta = Math.max(0, Math.floor(v.longestTimeAlive));
+            var ltaText = (lta >= 3600 ? f(Math.floor(lta / 3600)) + 'h ' : '') + ('0' + Math.floor(lta % 3600 / 60)).slice(-2) + 'm ' + ('0' + lta % 60).slice(-2) + 's';
+            $("#stats-content").html(`
+<span data-i18n="game2.stAllTime">${lmT('game2.stAllTime')}</span> : ${f(v.allTimeScore)}<br/>
+<span data-i18n="game2.stGames">${lmT('game2.stGames')}</span> : ${f(v.gamesPlayed)}<br/>
+<span data-i18n="avgMass">${_lmTH('avgMass', '')}</span> : ${f(v.avgMass)}<br/>
+<span data-i18n="game2.stHighest">${lmT('game2.stHighest')}</span> : ${f(v.highestMass)}<br/>
+<span data-i18n="game2.stLongest">${lmT('game2.stLongest')}</span> : ${ltaText}<br/>
+<span data-i18n="game2.stConsumed">${lmT('game2.stConsumed')}</span> : ${f(v.massConsumed)}<br/>
+<span data-i18n="game2.stMostCells">${lmT('game2.stMostCells')}</span> : ${f(v.mostCellsEaten)}
+      `);
         },
         /** @param {{ level?: number | string, xp?: number | string, userId?: string, realmInfo?: { realmId?: string | undefined, avatarUrl?: string | undefined } | null, displayName?: string, actionCounters?: { potionsObtained?: number, questsCompleted?: number, skinsCreated?: number } | null, accountAge?: number | string, isNewUser?: boolean, latestCountryCode?: string } | null | undefined} i */
         updateUserInfo(i) {
@@ -221,6 +238,8 @@
         renderUserInfoPanel(i) {
             if (!i)
                 i = {};
+            this._lmUserInfoView = i;
+            var f = this._lmFmtCount;
             /* Null-safe access to actionCounters (protobuf may not decode nested submessage) */
             var ac = i.actionCounters || {};
             var potions = Number(ac.potionsObtained) || 0;
@@ -238,10 +257,16 @@
             /* server strings: escape before .html() */
             var country = application.escapeHTML(String(i.latestCountryCode || lmT('game2.na')));
             var gameName = application.escapeHTML(String(i.displayName || lmT('game2.player')));
-            $("#user-info").html('<span data-i18n="game2.uiAccountAge">' + lmT('game2.uiAccountAge') + '</span> : ' + lmT('game2.uiDays', [accountAge]) + '<br/>' +
-                '<span data-i18n="game2.uiPotions">' + lmT('game2.uiPotions') + '</span> : ' + potions + '<br/>' +
-                '<span data-i18n="game2.uiQuests">' + lmT('game2.uiQuests') + '</span> : ' + quests + '<br/>' +
-                '<span data-i18n="game2.uiSkins">' + lmT('game2.uiSkins') + '</span> : ' + skins + '<br/>' +
+            /* #204: a year or more as years with one decimal, floored (3959 d: "10.8 years"), the exact
+             * days in its tooltip; less than a year in days as before */
+            var ageDays = lmT('game2.uiDays', [f(accountAge)]);
+            var ageText = accountAge >= 365
+                ? '<span title="' + application.escapeHTML(ageDays) + '">' + lmT('game2.uiYears', [f(Math.floor(accountAge / 365.2425 * 10) / 10, 1)]) + '</span>'
+                : ageDays;
+            $("#user-info").html('<span data-i18n="game2.uiAccountAge">' + lmT('game2.uiAccountAge') + '</span> : ' + ageText + '<br/>' +
+                '<span data-i18n="game2.uiPotions">' + lmT('game2.uiPotions') + '</span> : ' + f(potions) + '<br/>' +
+                '<span data-i18n="game2.uiQuests">' + lmT('game2.uiQuests') + '</span> : ' + f(quests) + '<br/>' +
+                '<span data-i18n="game2.uiSkins">' + lmT('game2.uiSkins') + '</span> : ' + f(skins) + '<br/>' +
                 '<span data-i18n="game2.uiCountry">' + lmT('game2.uiCountry') + '</span> : ' + country + '<br/>' +
                 '<span data-i18n="game2.uiGameName">' + lmT('game2.uiGameName') + '</span> : ' + gameName + '<br/>');
         },
@@ -269,5 +294,22 @@
             return exp;
         }
     });
+    /* #204: another language writes the last stats and account info again with its number grouping
+     * (the labels follow by data-i18n; nothing is recomputed, stored or sent). A panel the logout
+     * emptied (master-oauth.js continuelogout) stays empty. */
+    if (window.LMi18n && typeof window.LMi18n.onChange === 'function')
+        window.LMi18n.onChange(function () {
+            var filled = function (id) { var el = document.getElementById(id); return !!(el && el.innerHTML.trim()); };
+            try {
+                if (filled('stats-content'))
+                    LM._lmRenderStats();
+            }
+            catch (e) { }
+            try {
+                if (LM._lmUserInfoView && filled('user-info'))
+                    LM.renderUserInfoPanel(LM._lmUserInfoView);
+            }
+            catch (e) { }
+        });
     window._lmCore_user_info = true;
 })();

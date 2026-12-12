@@ -28,6 +28,10 @@ const check = (n: string, c: unknown, info?: unknown): void => {
     ctx.window = ctx;
     vm.createContext(ctx);
     vm.runInContext(_lmReadSource('LMexpress/modules/utils/_namespace.js'), ctx);
+    /* #204: the profile numbers follow the chosen Legend Mod language (English here) */
+    let lang = 'en';
+    const langFns: Array<() => void> = [];
+    ctx.LMi18n = { lang: () => lang, onChange: (fn: () => void) => { langFns.push(fn); } };
     const util = ctx.lmUtil as { averageUint64(score: unknown, games: unknown): string | null };
     const cases: Array<[unknown, unknown, string | null]> = [
         ['9007199254740995', 3, '3002399751580331'], ['18446744073709551615', 1, '18446744073709551615'],
@@ -46,7 +50,7 @@ const check = (n: string, c: unknown, info?: unknown): void => {
     ctx.document = { body: { appendChild() {} } };
     vm.runInContext(_lmReadSource('LMexpress/modules/profile/profile-stats.js'), ctx);
     (ctx.showUserStatsModal as (s: object) => void)({ gamesPlayed: 3, allTimeScore: '9007199254740995' });
-    check('#146 uint64 exact average: modal retains quotient digits', modal.innerHTML.includes(BigInt('3002399751580331').toLocaleString()));
+    check('#146 uint64 exact average: modal retains quotient digits', modal.innerHTML.includes(BigInt('3002399751580331').toLocaleString('en-US')));
     const lm: Record<string, unknown> = {}, score = '9007199254740995';
     const long = { low: 3, high: 2097152, toString: () => score, toNumber: () => Number(score) };
     let panel = '', received: unknown;
@@ -59,15 +63,15 @@ const check = (n: string, c: unknown, info?: unknown): void => {
     vm.runInContext(_lmReadSource('LMexpress/engine/core/account/user-info.js'), ctx);
     const display = lm.displayStats as (s: object) => void;
     display.call(lm, { allTimeScore: long, gamesPlayed: 3, massConsumed: 0 });
-    const ownExact = panel.includes('>avgMass</span> : 3002399751580331<br/>');
+    const ownExact = panel.includes('>avgMass</span> : 3,002,399,751,580,331<br/>');
     display.call(lm, { gamesPlayed: 3, massConsumed: 0 });
-    check('#146 uint64 exact average: own account panel and cached exact score', ownExact && panel.includes('>avgMass</span> : 3002399751580331<br/>'));
+    check('#146 uint64 exact average: own account panel and cached exact score', ownExact && panel.includes('>avgMass</span> : 3,002,399,751,580,331<br/>'));
     const show = ctx.showUserStatsModal as (s: object) => void;
     ctx.showUserStatsModal = (s: { allTimeScore?: unknown }) => { received = s.allTimeScore; show(s); };
     vm.runInContext(_lmReadSource('LMexpress/engine/core/world/proto-account.js'), ctx);
     const protoStats = lm._lmProtoUserStats as (s: object) => void;
     protoStats.call(lm, { userId: 'u', level: 1, userStats: { gamesPlayed: 3, allTimeScore: long, massConsumed: 0 } });
-    check('#146 uint64 exact average: inspected stats preserves Long rather than rounding it', received === long && modal.innerHTML.includes(BigInt('3002399751580331').toLocaleString()));
+    check('#146 uint64 exact average: inspected stats preserves Long rather than rounding it', received === long && modal.innerHTML.includes(BigInt('3002399751580331').toLocaleString('en-US')));
     /* The actual vendored protobuf and parsed schema, without Long. Construct precise wire fixtures
      * with BigInt in the test only; never let the encoder round the input before the test. */
     ctx.Uint8Array = Uint8Array; // align the host fixture and VM reader's typed-array constructor
@@ -93,7 +97,7 @@ const check = (n: string, c: unknown, info?: unknown): void => {
     check('#146 uint64 exact wire: both nested envelope and inflated-message type share exact decoding',
         inner.userStatsResponseField.userStats._lmAllTimeScoreExact === score && envelope.uncompressedData.userStatsResponseField.userStats._lmAllTimeScoreExact === score);
     protoStats.call(lm, { userId: 'u', level: 1, userStats: envelope.uncompressedData.userStatsResponseField.userStats });
-    check('#146 uint64 exact wire: real decoded Number sidecar reaches the inspected modal', received === score && modal.innerHTML.includes(BigInt('3002399751580331').toLocaleString()));
+    check('#146 uint64 exact wire: real decoded Number sidecar reaches the inspected modal', received === score && modal.innerHTML.includes(BigInt('3002399751580331').toLocaleString('en-US')));
     const duplicate = decodeStats([...stats(score), ...f(3, '18446744073709551615')]);
     const lastSafe = decodeStats([...stats(score), ...f(3, 100)]);
     const unknownField = decodeStats([...message(15, [1, 2, 3]), ...stats(score)]);
@@ -108,7 +112,7 @@ const check = (n: string, c: unknown, info?: unknown): void => {
         const bothMax = decodeStats([...f(2, '18446744073709551615'), ...f(3, '18446744073709551615')]);
         const lastMassSafe = decodeStats([...f(2, massBig), ...f(2, 100), ...f(3, scoreBig)]);
         display.call(lm, bothExact);
-        const panelBothOk = panel.includes('>game2.stAllTime</span> : ' + scoreBig + '<br/>') && panel.includes('>game2.stConsumed</span> : ' + massBig + '<br/>');
+        const panelBothOk = panel.includes('>game2.stAllTime</span> : ' + BigInt(scoreBig).toLocaleString('en-US') + '<br/>') && panel.includes('>game2.stConsumed</span> : ' + BigInt(massBig).toLocaleString('en-US') + '<br/>');
         let lastIdentity: Record<string, unknown> | null = null;
         ctx.lmIdentitySet = (x: Record<string, unknown>) => { lastIdentity = x; };
         const boundary = '9007199255999999';
@@ -122,13 +126,72 @@ const check = (n: string, c: unknown, info?: unknown): void => {
         const origModal = ctx.showUserStatsModal as (s: { massConsumed?: unknown }) => void;
         ctx.showUserStatsModal = (s: { massConsumed?: unknown }) => { modalMass = s.massConsumed; origModal(s); };
         protoStats.call(lm, { userId: 'u2', level: 1, userStats: bothExact });
-        const inspectedMassOk = modalMass === massBig && modal.innerHTML.includes(BigInt(massBig).toLocaleString());
+        const inspectedMassOk = modalMass === massBig && modal.innerHTML.includes(BigInt(massBig).toLocaleString('en-US'));
         check('#179 A07-01: uint64 massConsumed & allTimeScore exact wire, own panel, exact XP quotient, null mass, and inspected modal',
             bothExact._lmMassConsumedExact === massBig && bothExact._lmAllTimeScoreExact === scoreBig &&
             bothMax._lmMassConsumedExact === '18446744073709551615' && bothMax._lmAllTimeScoreExact === '18446744073709551615' &&
             lastMassSafe.massConsumed === 100 && lastMassSafe._lmMassConsumedExact === undefined && lastMassSafe._lmAllTimeScoreExact === scoreBig &&
             panelBothOk && xpExactOk && nullMassOk && safeOk && inspectedMassOk,
             JSON.stringify({ panelBothOk, xpExactOk, nullMassOk, safeOk, inspectedMassOk, lastIdentity, modalMass }));
+    }
+    /* #204: the profile numbers grouped in the chosen language, every uint64 digit kept, a dash stays a
+     * dash; account age as years with the exact days in its tooltip; again after a language change */
+    {
+        const fc = (ctx.lmUtil as { fmtCount(v: unknown, fd?: number): string }).fmtCount;
+        const big = '18446744073709551615';
+        const longV = { low: 3, high: 2097152, toString: () => '9007199254740995', toNumber: () => 9007199254740996 };
+        lang = 'en';
+        const enOk = fc(113708143) === '113,708,143' && fc(67996) === '67,996' && fc(0) === '0' && fc(null) === '0' && fc(undefined) === '0' &&
+            fc(NaN) === '0' && fc('—') === '—' && fc('12x') === '—' && fc(big) === '18,446,744,073,709,551,615' &&
+            fc('0009007199254740995') === '9,007,199,254,740,995' && fc(longV) === '9,007,199,254,740,995' && fc(10.8, 1) === '10.8' && fc(10, 1) === '10.0';
+        lang = 'de';
+        const deOk = fc(67996) === '67.996' && fc(big) === '18.446.744.073.709.551.615' && fc(10.8, 1) === '10,8';
+        lang = 'fr';
+        const frOk = fc(67996) === new Intl.NumberFormat('fr-u-nu-latn').format(67996) && fc(67996) !== '67996';
+        lang = 'ar';
+        const arLatn = fc(1234567) === new Intl.NumberFormat('ar-u-nu-latn').format(1234567) && /^[0-9,.\s  ٬]+$/.test(fc(1234567));
+        const realBigInt = ctx.BigInt;
+        ctx.BigInt = undefined;
+        lang = 'de';
+        const noBigInt = fc(big) === '18.446.744.073.709.551.615';
+        ctx.BigInt = realBigInt;
+        check('#204 fmtCount: chosen-language grouping, exact uint64 digits (Long, decimal string, no BigInt), zero, missing, dash, Latin digits',
+            enOk && deOk && frOk && arLatn && noBigInt, JSON.stringify({ enOk, deOk, frOk, arLatn, noBigInt }));
+        const lmTOld = ctx.lmT;
+        ctx.lmT = (key: string, v?: unknown[]) => Array.isArray(v) ? key + '(' + v.join('|') + ')' : key;
+        (ctx.application as Record<string, unknown>).escapeHTML = (x: unknown) => String(x).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+        let filled = true;
+        ctx.document = { body: { appendChild() {} }, getElementById: () => ({ innerHTML: filled ? 'x' : '' }) };
+        const scoreBefore = ctx._lastAllTimeScoreExact;
+        lang = 'en';
+        display.call(lm, { _lmAllTimeScoreExact: '9007199254740995', gamesPlayed: 67996, highestMass: 123456, _lmMassConsumedExact: big, mostCellsEaten: 1234, longestTimeAlive: 1234 * 3600 + 65 });
+        const statsEn = panel.includes('>game2.stGames</span> : 67,996<br/>') && panel.includes('>game2.stConsumed</span> : 18,446,744,073,709,551,615<br/>') &&
+            panel.includes('>game2.stAllTime</span> : 9,007,199,254,740,995<br/>') && panel.includes('>game2.stHighest</span> : 123,456<br/>') &&
+            panel.includes('>game2.stLongest</span> : 1,234h 01m 05s<br/>') && panel.includes('>game2.stMostCells</span> : 1,234') &&
+            panel.includes('>avgMass</span> : 132,466,604,722<br/>');
+        const scoreSame = ctx._lastAllTimeScoreExact === '9007199254740995' && ctx._lastAllTimeScoreExact !== scoreBefore;
+        lang = 'de';
+        langFns.forEach((fn) => fn());
+        const statsDe = panel.includes('>game2.stGames</span> : 67.996<br/>') && panel.includes('>game2.stConsumed</span> : 18.446.744.073.709.551.615<br/>');
+        const render = lm.renderUserInfoPanel as (i: object) => void;
+        lang = 'en';
+        render.call(lm, { accountAge: 3959, actionCounters: { potionsObtained: 12345 }, displayName: 'P' });
+        const ageEn = panel.includes('>game2.uiAccountAge</span> : <span title="game2.uiDays(3,959)">game2.uiYears(10.8)</span><br/>') && panel.includes('>game2.uiPotions</span> : 12,345<br/>');
+        render.call(lm, { accountAge: 3959 * 86400, displayName: 'P' });
+        const ageSecs = panel.includes('<span title="game2.uiDays(3,959)">game2.uiYears(10.8)</span>');
+        render.call(lm, { accountAge: 200, displayName: 'P' });
+        const ageDays = panel.includes('>game2.uiAccountAge</span> : game2.uiDays(200)<br/>');
+        render.call(lm, { accountAge: 3959, displayName: 'P' });
+        lang = 'de';
+        langFns.forEach((fn) => fn());
+        const ageDe = panel.includes('<span title="game2.uiDays(3.959)">game2.uiYears(10,8)</span>');
+        filled = false; panel = '';
+        langFns.forEach((fn) => fn());
+        const loggedOut = panel === '';
+        ctx.lmT = lmTOld; lang = 'en'; filled = true;
+        check('#204 profile panel: grouped exact stats, years with exact days in the tooltip (days and seconds read as before), a language change rewrites it, a logout stays empty',
+            statsEn && scoreSame && statsDe && ageEn && ageSecs && ageDays && ageDe && loggedOut,
+            JSON.stringify({ statsEn, scoreSame, statsDe, ageEn, ageSecs, ageDays, ageDe, loggedOut, panel: panel.slice(0, 300) }));
     }
 }
 const J = (v: unknown): string => JSON.stringify(v);

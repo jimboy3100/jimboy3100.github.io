@@ -598,6 +598,16 @@ interface LmGameOverCardControl {
     onSpawn(): void;
     retire(): void;
 }
+/* user-info.ts displayStats: what the account stats panel shows (a string: exact uint64 digits or a dash) */
+interface LmProfileStatsView {
+    allTimeScore: number | string;
+    gamesPlayed: number;
+    avgMass: number | string;
+    highestMass: number;
+    longestTimeAlive: number;
+    massConsumed: number | string;
+    mostCellsEaten: number;
+}
 interface LmConnection {
     /* LMexpress/engine/captcha.ts */
     botscaptcha?: unknown;
@@ -607,6 +617,11 @@ interface LmConnection {
     agarExp(q: number): number;
     displayStats(s: { _lmAllTimeScoreExact?: string; _lmMassConsumedExact?: string; allTimeScore?: number | { toNumber?: () => number; }; massConsumed?: number | { toNumber?: () => number; }; gamesPlayed?: string | number; highestMass?: string | number; longestTimeAlive?: string | number; mostCellsEaten?: string | number; } | null | undefined): void;
     renderUserInfoPanel(i: { displayName?: string; actionCounters?: { potionsObtained?: number; questsCompleted?: number; skinsCreated?: number; } | null; accountAge?: string | number; isNewUser?: boolean; latestCountryCode?: string; } | null | undefined): void;
+    /* #204: the last displayStats values and account info (display only), written again in another language */
+    _lmStatsView?: LmProfileStatsView | undefined;
+    _lmUserInfoView?: Parameters<LmConnection['renderUserInfoPanel']>[0];
+    _lmFmtCount(v: unknown, fd?: number): string;
+    _lmRenderStats(): void;
     updateUserInfo(i: { level?: string | number; xp?: string | number; userId?: string; realmInfo?: { realmId?: string | undefined; avatarUrl?: string | undefined; } | null; displayName?: string; actionCounters?: { potionsObtained?: number; questsCompleted?: number; skinsCreated?: number; } | null; accountAge?: string | number; isNewUser?: boolean; latestCountryCode?: string; } | null | undefined): void;
     /* LMexpress/engine/core/account/user-settings.ts */
     _skinsHtmlGen?: number | undefined;

@@ -17,9 +17,15 @@
     var _ue = window._lmUE || String;
     /* AP-15: a uint64 count with all its digits. A Long (protobufjs with long.js) or a
      * decimal string is formatted from its digits (BigInt), not through Number, which
-     * rounds above 2^53; a plain number as the other cards. */
+     * rounds above 2^53; a plain number as the other cards. The shared formatter
+     * (lmUtil.fmtCount, the chosen language's grouping) when the page has it. */
     /** @param {unknown} v a protobufjs Long, a decimal string or a number (server data) */
     function fmtCount(v) {
+        var u = window.lmUtil;
+        if (u && typeof u.fmtCount === 'function') {
+            var n0 = Number(v);
+            return u.fmtCount(v !== null && typeof v === 'object' || typeof v === 'string' && /^\d+$/.test(v) ? v : Number.isFinite(n0) && n0 > 0 ? Math.floor(n0) : 0);
+        }
         if (v && typeof v === 'object' && typeof v.low === 'number' && typeof v.toString === 'function')
             v = v.toString();
         if (typeof v === 'string' && /^\d+$/.test(v)) {
