@@ -14,7 +14,7 @@ identity. The family, its builder rules and its canonical validation are specifi
 `../../../sdk/spec/evidence.md` ("clanFfa") and `../../../sdk/spec/observations.md` ("clan"); Legend
 Mod's source is `../../../core/clan-ffa.ts` (`../../../sdk/adapters/legend-mod/README.md` "Clan").
 
-- Opt-in (`clanTrophyReports`, off by default; no menu control before publication), a logged-in
+- Opt-in (`clanTrophyReports`, off by default; its switch is in Settings > Chat), a logged-in
   Agar.io account, a clan tag and the official FFA server: otherwise the family is unavailable and
   nothing counts (fail closed).
 - One report per account about once a second, from the earning player's main connection only (no
@@ -30,6 +30,35 @@ Mod's source is `../../../core/clan-ffa.ts` (`../../../sdk/adapters/legend-mod/R
   a joined or reloaded life never earns a repeated Brotherhood or Empire episode; nothing crosses
   UTC midnight (the date is part of the room digest, the runtime ends the day at rollover).
 
+## Identity contract: `relay-claimed` (owner decision 2026-12-12)
+
+The owner accepted the narrower contract (#221, 2026-12-12): no account binding service and no new
+service. Remote participants are identified only by what their own clients report through the Agile relay.
+
+What is proven (to the earning player's client):
+
+- the earning player's own life, mass, alive state and rank, from its own official game connection;
+- that each remote report came over one distinct relay connection: the relay stamps the sender's relay id
+  (a client cannot send under another connection's id), drops a sender's reports sooner than 400 ms after
+  its previous one and relays them only inside the room of the exact server token and clan tag that
+  connection registered;
+- freshness and order on the receiver's own clock (age, serial, relay generation).
+
+What is claimed (by each remote client, never verified):
+
+- its account (the salted digest is computed by the sender: one report per account and one primary
+  player per account hold only for clients that run Legend Mod unmodified), its clan membership (the tag it
+  registered) and its arena (the server token it registered);
+- its mass, alive state, rank, eligibility and primary role;
+- that it is a distinct human: two accounts of one person, or a modified client, are not detected.
+
+Clan Warfare trophies therefore mean "the earning player played these objectives with clan members whose
+clients reported them", not verified unique humans, server-certified clan membership or cheat-proof play.
+The protocol has no party or clan membership and the relay holds no account; `observe.party` and
+`party.ownership` are never used instead. Everything that can be checked on the receiving side still
+fails closed (conflicts, duplicates, stale, replayed or out-of-scope reports, no account, no clan tag,
+no opt-in).
+
 ## Tests
 
 `node developers/tests/trophy-sdk.js` (JAN6: rules R1-R26, negotiation N1-N2, the builder pipeline
@@ -37,10 +66,22 @@ through the Legend Mod adapter and the attachment P1-P4, the participants source
 `node developers/tests/live-trophies.js` S6 (the staged folder); the relay's Rust test
 `opcode47_clan_report_room_and_rate_bounds` (`server/lm-team-relay`).
 
-## Before publication
+## Publication (#223, 2026-12-12)
 
-1. Deploy the Agile relay with command 16 (`server/lm-team-relay`); the relay in service drops it,
-   so no report reaches anyone (no progress, nothing else changes).
-2. Calibrate the thresholds with real clan play (opted-in testers set `clanTrophyReports`).
-3. Owner approval; then add the menu control for the opt-in and `{ "date": "01-06", "revision": 1 }`
-   to the manifest.
+Published as revision 1 with the January calendar (owner decisions of 2026-12-12: D1 option (a), D15
+automated certification; `../../../INVENTORY.md` "Certification"). The reports stay opt-in: the
+switch "Clan Warfare trophies: send my progress to my clan room" (Settings > Chat) is off by default.
+The steps that led there:
+
+1. Agile relay with command 16 (`server/lm-team-relay`): **deployed 2026-12-12** (`lm-team-relay.service`,
+   master source 0d3e35e269, its 31 Rust tests passing; an automated two-client check relayed command 16
+   room-scoped with the sender's relay id, dropped a second report within 400 ms and still relayed the
+   existing commands).
+2. Calibrate the thresholds with real clan play (opted-in testers set `clanTrophyReports`), through the
+   staging path (`../../../LIVE.md` "Staging": `LMLiveGame.stage('01-06', 1)` on each tester's page): no manifest
+   entry and no production trophy. Intervals are fractional milliseconds (monotonic clock, #221 JAN6-R01): the
+   evaluator accepts them, keeps the fraction in memory and persists whole milliseconds only.
+3. Owner approval (2026-12-12); the menu control for the opt-in and `{ "date": "01-06", "revision": 1 }`
+   in the manifest are in place. The thresholds were checked by the automated certification only: real
+   clan play may still show they need tuning, which a revision 2 would do (a published revision never
+   changes in place).

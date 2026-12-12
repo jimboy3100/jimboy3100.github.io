@@ -1,0 +1,55 @@
+{
+  "date": "01-18",
+  "revision": 1,
+  "apiVersion": 3,
+  "title": "The Art of the Comeback",
+  "introduction": "Five tactical recovery trials worth 15 trophies, recurring on the 18th UTC day of each month. Official live Agar.io FFA, one local unit, no known party. Confirmed hostile losses and actual mass drops are both required. All recoveries remain within one continuous life. Unpublished candidate.",
+  "capabilities": [
+    "combat.eats",
+    "consumption.own",
+    "interference",
+    "lifecycle",
+    "observe.party",
+    "observe.source",
+    "observe.units",
+    "ownership",
+    "rank.fresh",
+    "source.agario.live",
+    "world.cells",
+    "world.interval",
+    "world.mass"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "Phoenix",
+      "instructions": "Starting at 2,000 mass or more, lose at least 90% of the starting mass to confirmed independent hostile captures within 10 seconds, dropping to at most 10% of that mass while alive. Rebuild to your starting mass in the same uninterrupted life.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "From the Ashes",
+      "instructions": "Starting at 1,000 mass or more, lose at least 80% of your starting mass to confirmed independent hostile captures within 10 seconds and drop below 200 mass while alive. Rebuild to 5,000 mass without respawning.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "Back in Business",
+      "instructions": "Starting in the verified Top 10 with at least 1,000 mass, lose at least 25% of your starting mass to confirmed independent hostile captures within 10 seconds and drop to at most 75% of starting mass. In a later committed observation within 30 seconds, be confirmed outside a fresh leaderboard listing at least 10 players. Return to the verified Top 5 in the same life.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "Payback",
+      "instructions": "Starting at 3,000 mass or more, lose at least half your mass to one independently identified enemy cell in one committed update and drop to at most half your starting mass. Within 3 minutes, capture that exact attacker cell in a later update and regain your starting mass, in either order, without respawning.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "The Comeback King",
+      "instructions": "Starting in the verified Top 5 with at least 5,000 mass, lose at least 75% of your starting mass to confirmed independent hostile captures within 10 seconds and drop to at most 25%. In a later committed observation within 30 seconds, be confirmed outside a fresh leaderboard listing at least 10 players. Reach verified first place in the same uninterrupted life.",
+      "trophies": 5
+    }
+  ],
+  "publicationStatus": "inactive-candidate-live-certification-and-package-review-required"
+}

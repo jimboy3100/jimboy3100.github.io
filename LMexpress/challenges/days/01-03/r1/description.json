@@ -1,0 +1,49 @@
+{
+  "date": "01-03",
+  "revision": 1,
+  "apiVersion": 3,
+  "title": "The Art of the Tricksplit",
+  "introduction": "Earn up to 15 trophies with split-assisted chain captures in official Agar.io FFA. A qualifying capture starts from exactly one own cell: a confirmed split creates one child; within 1,000 ms of the split that same child eats at least two independent player cells, each smaller than your total mass before the split, and then, in a later update, a single target of at least 2,000 mass that is larger than that starting total. Both own cells must survive; a further split, a merge, a loss, another eater or unexplained growth ends the attempt. Times are the client's commit times, not server time. This recognises your own split chains: a teammate's donation or intent cannot be observed, so nothing here claims a cooperative tricksplit. One local player only (no Multibox), no Practice, Replay, bots or autoplay. Progress is cumulative on the UTC day.",
+  "capabilities": [
+    "combat.eats",
+    "consumption.own",
+    "interference",
+    "lifecycle",
+    "ownership",
+    "source.agario.live",
+    "split.confirmed",
+    "world.cells"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "Perfect Coordination",
+      "instructions": "Complete one qualifying split-assisted chain capture.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "Lightning Execution",
+      "instructions": "Complete three qualifying captures whose target is eaten within 750 ms of the confirmed split.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "Giant Slayer",
+      "instructions": "Complete two qualifying captures against targets of at least 5,000 mass and at least twice your starting total mass.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "Flawless Execution",
+      "instructions": "Complete four clean qualifying captures: from the split to the target, your cells eat nothing but the counted player cells (no pellets, ejected mass or viruses).",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "The Tricksplit Legend",
+      "instructions": "Complete eight qualifying captures, including three against targets of at least triple your starting total mass and two against targets of at least 10,000 mass.",
+      "trophies": 5
+    }
+  ]
+}

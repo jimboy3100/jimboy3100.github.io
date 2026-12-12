@@ -1,0 +1,50 @@
+{
+  "date": "01-12",
+  "revision": 2,
+  "apiVersion": 3,
+  "title": "The Art of Multibox",
+  "introduction": "Two players, one coordinated strategy, on the 12th UTC day of each month in official Agar.io FFA. Play exactly two Legend Mod Multibox units: the earning player and one secondary unit, the same pair for a whole run. All five trials use observed mass, focus and sent split or eject commands; a command does not prove a successful split or capture, and mass changes do not prove where the mass came from. Mass one unit takes from the other never counts for a recovery or a growth window. A third unit, a death, a reconnect or a gap ends the current run. No Practice or Replay.",
+  "capabilities": [
+    "consumption.own",
+    "lifecycle",
+    "observe.input",
+    "observe.party",
+    "observe.units",
+    "ownership",
+    "source.agario.live",
+    "world.interval",
+    "world.mass"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "Double Trouble",
+      "instructions": "Keep the same two units observed alive with at least 1,000 mass each for at least 3 consecutive credited minutes. Send a focused split or eject command with both units during the hold.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "Switch and Act",
+      "instructions": "Complete 15 observed focus switches between the pair, each followed by a focused split or eject command within 5 seconds after the switch is observed. Both roles must contribute. Each turn counts once.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "Recovery Relay",
+      "instructions": "Complete 10 alternating recoveries. Send a focused split or eject command, then increase that unit's observed mass by at least 500 to at least 1,000 within 10 seconds while keeping focus, without taking mass from the other unit. Alternate between the two units.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "Double Growth",
+      "instructions": "Complete 10 non-overlapping growth windows: both units gain at least 1,000 observed mass over the update before the first gain, within 8 seconds, without taking mass from each other.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "Multibox Legend",
+      "instructions": "In one uninterrupted run with the same pair, reach 30,000 combined mass with each unit holding at least 5,000, and complete ten focus turns to each unit. A turn is a switch to that unit followed within 5 seconds by a split or eject command from it.",
+      "trophies": 5
+    }
+  ]
+}

@@ -1,5 +1,9 @@
 # January 1-3 grouped days: two published, one candidate
 
+This page describes the January 1-3 adaptation only. Every other folder here is an unpublished candidate of
+another category (January 4-18, PRO GAMING for 01-22); [../../INVENTORY.md](../../INVENTORY.md) lists them all with
+their status, required capabilities, tests and owner decisions (#223).
+
 The portable January 1-3 candidates of branch `review/trophies-jan01-03-portable-20261208`
 (commit `7366acb3852d`, `LMexpress/challenges/candidates/january-01-03-portable`) as grouped days
 of the Daily Trophy SDK (API 3). Each `day.ts` is one classic script that registers one
@@ -10,13 +14,13 @@ of the Daily Trophy SDK (API 3). Each `day.ts` is one classic script that regist
   branch's banner, and `../../manifest.json` lists both at revision 1. The Legend Mod adapter offers
   everything they require; the certification of those offers on official captures is pending
   (`../adapters/legend-mod/README.md`; January 1's `climbs` and January 2's doubles are there too).
-- **January 3 stays a candidate** here (`01-03-r1/day.ts`), not in the manifest: it needs
-  capabilities the Legend Mod adapter declares unavailable. Only `developers/tests/trophy-sdk.js`
+- **January 3 stays a candidate** here (`01-03-r1/day.ts`), not in the manifest. The original cooperative rules need unavailable capabilities; the FFA alternative
+  negotiates on Legend Mod. See [RULES.md](01-03-r1/RULES.md) for material changes requiring owner approval. Only `developers/tests/trophy-sdk.js`
   loads it.
 
 ## What changed from the candidate
 
-Nothing in the rules except January 1's `climbs` (owner decision, below). The rule code of
+For the original adaptation, nothing in the rules except January 1's `climbs` (owner decision, below). The rule code of
 `januaryNN.ts` and `day.ts` is copied verbatim except:
 
 - the module `import` and `export` keywords are gone (classic script, everything inside one IIFE);
@@ -66,12 +70,13 @@ check the cases).
 | --- | --- |
 | 01-01 | `combat.accounting`, `combat.eats`, `lifecycle`, `merge.natural`, `ownership`, `rank.fresh` (revision 2), `source.agario.live`, `world.cells` |
 | 01-02 | `combat.eats`, `interference`, `lifecycle`, `ownership`, `source.agario.live`, `split.confirmed`, `virus.remote`, `world.mass` |
-| 01-03 | `combat.eats`, `event.time-bounds`, `interference`, `jump.motion`, `lifecycle`, `ownership`, `party.ownership`, `source.agario.live`, `source.agario.party`, `split.confirmed`, `split.lineage` |
+| 01-03 original | `combat.eats`, `event.time-bounds`, `interference`, `jump.motion`, `lifecycle`, `ownership`, `party.ownership`, `source.agario.live`, `source.agario.party`, `split.confirmed`, `split.lineage` |
+| 01-03 alternative | \`combat.eats\`, \`consumption.own\` (slot 4 only), \`interference\`, \`lifecycle\`, \`ownership\`, \`source.agario.live\`, \`split.confirmed\`, \`world.cells\` |
 
 ## Verification
 
 - `node developers/tests/trophy-sdk.js`: registration, negotiation with the Legend Mod adapter
-  (January 1 and 2 negotiate, January 3's declared gaps), canonical frames through the SDK runtime,
+  (all three negotiate; January 3 alternative remains unpublished), canonical frames through the SDK runtime,
   January 1 and 2 objectives from collector records translated by the real adapter; K4: the
   manifest lists exactly January 1 and 2 and their descriptions declare their requirements.
 - `node developers/tests/live-trophies.js` J: on a fake clock each published day loads and

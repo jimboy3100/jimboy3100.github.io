@@ -102,6 +102,25 @@ const DailyTrophiesBrowser: TrophyBrowserServices = (function (): TrophyBrowserS
                         const r = tx.objectStore('awards').index('scope').getAll(scope);
                         r.onsuccess = function () { list = r.result as TrophyAward[]; };
                         return done(tx, () => list);
+                    },
+                    /* a host's history page (read only): a cursor over the ids 'scope|...' newest first,
+                     * stopped after limit awards, so a long history is never read at once */
+                    page(scope: string, before: string | null, limit: number) {
+                        const n = Math.max(1, Math.min(500, Math.floor(limit) || 1)), lo = scope + '|';
+                        if (before !== null && (before.slice(0, lo.length) !== lo || before.length === lo.length)) return Promise.resolve({ awards: [] as readonly TrophyAward[], next: null });
+                        const tx = db.transaction(['awards'], 'readonly');
+                        const out: TrophyAward[] = [];
+                        let more = false;
+                        const r = tx.objectStore('awards').openCursor(IDBKeyRange.bound(lo, before === null ? lo + '￿' : before, false, before !== null), 'prev');
+                        r.onsuccess = function () {
+                            const c = r.result;
+                            if (!c) return;
+                            if (out.length >= n) { more = true; return; }
+                            const v = c.value as TrophyAward;
+                            if (v && v.scope === scope) out.push(v);
+                            c.continue();
+                        };
+                        return done(tx, () => ({ awards: out as readonly TrophyAward[], next: more && out.length ? (out[out.length - 1] as TrophyAward).id : null }));
                     }
                 }));
             };
@@ -119,6 +138,20 @@ const DailyTrophiesBrowser: TrophyBrowserServices = (function (): TrophyBrowserS
             told(reason: string): boolean { return told.has(reason); }
         });
     }
+    /* one objective row as text, in the row's unit (TrophyObjective.unit): 'ms' and 'seconds' as a
+     * clock time (m:ss, h:mm:ss from an hour), every other unit (count, mass, ratio, ...) and a row
+     * without one (API 2) as the whole number; never a percentage. The HUD and the profile's Today
+     * view both show rows through it. */
+    function clock(seconds: number): string {
+        const s = Math.max(0, Math.floor(seconds)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, r = s % 60;
+        return (h ? h + ':' + (m < 10 ? '0' : '') : '') + m + ':' + (r < 10 ? '0' : '') + r;
+    }
+    function objectiveValue(n: number, unit: string | undefined): string {
+        return unit === 'ms' ? clock(n / 1000) : unit === 'seconds' ? clock(n) : String(Math.floor(n));
+    }
+    function objectiveText(p: TrophyHudObjective): string {
+        return p.label + ': ' + objectiveValue(p.current, p.unit) + ' / ' + objectiveValue(p.target, p.unit) + (p.done ? ' ✓' : '');
+    }
     /* the generic HUD: what the evaluators report, never a rule of a day and never a percentage */
     function hudLines(v: TrophyHudInput, labels: TrophyHudLabels): string[] {
         const lines: string[] = [labels.title + ' ' + v.date];
@@ -129,7 +162,7 @@ const DailyTrophiesBrowser: TrophyBrowserServices = (function (): TrophyBrowserS
             const head = s.slot + '★ ';
             if (s.completed) { lines.push(head + '✓'); continue; }
             if (s.disabled) { lines.push(head + labels.slotOff); continue; }
-            for (const p of s.progress) lines.push(head + p.label + ': ' + Math.floor(p.current) + ' / ' + p.target + (p.done ? ' ✓' : ''));
+            for (const p of s.progress) lines.push(head + objectiveText(p));
         }
         return lines;
     }
@@ -148,8 +181,9 @@ const DailyTrophiesBrowser: TrophyBrowserServices = (function (): TrophyBrowserS
                 }
                 return store;
             },
+            ...(o.categoryDate ? { categoryDate: o.categoryDate } : {}),
             resolveDay: o.resolveDay, onAward: o.onAward, onChange: o.onChange
         });
     }
-    return Object.freeze({ sessionId, mono, wall, schedule, lease, indexedDbStore, notices, hudLines, platform });
+    return Object.freeze({ sessionId, mono, wall, schedule, lease, indexedDbStore, notices, objectiveText, hudLines, platform });
 })();

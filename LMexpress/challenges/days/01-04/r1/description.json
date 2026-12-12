@@ -1,0 +1,50 @@
+{
+  "date": "01-04",
+  "revision": 1,
+  "apiVersion": 3,
+  "title": "The Art of the Counterattack",
+  "introduction": "Earn up to 15 trophies by turning an opponent's fragmented mass against them in official Agar.io FFA. A qualifying reverse tricksplit: near you, a remote cell of at least 3,000 mass shrinks to at most 35% while 3 to 15 similar new cells appear that account for its lost mass in the same update; within 350 ms of that batch you split one cell into two (a confirmed split); a larger remote cell eats one of the new fragments; your split child eats at least two others; and within 2 seconds of the batch the same child captures that same larger cell. The batch is inferred from what your client sees, never proven lineage, and nothing here claims who played with whom. An ambiguous batch, a virus pop, missing or incomplete observations, a lost child, a gap or a second local life (Multibox) gives no credit. Times are the client's commit times, not server time. Progress is cumulative on the UTC day.",
+  "capabilities": [
+    "combat.eats",
+    "lifecycle",
+    "observe.cell-deltas",
+    "observe.consumption",
+    "observe.own-cells",
+    "ownership",
+    "source.agario.live",
+    "split.confirmed",
+    "world.mass"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "The Interceptor",
+      "instructions": "Complete one qualifying reverse tricksplit.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "Lightning Reflexes",
+      "instructions": "Complete two qualifying reversals whose capture comes within 750 ms of the observed fragmentation.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "Against the Giants",
+      "instructions": "Complete two qualifying reversals capturing at least 5,000 enemy mass and at least twice your starting mass, counting the fragments your child ate and the captured cell.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "The Perfect Reversal",
+      "instructions": "Complete three qualifying reversals without losing any own cell from the observed fragmentation to the capture.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "The Counterattack Legend",
+      "instructions": "Complete six qualifying reversals, including two capturing more than triple your starting mass and one capturing at least 10,000 enemy mass.",
+      "trophies": 5
+    }
+  ]
+}

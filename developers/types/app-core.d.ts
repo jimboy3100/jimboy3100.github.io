@@ -552,6 +552,8 @@ interface LmClanFfaReceiver {
  * changes the victim), commit publishes what was staged after a committed update (after the own
  * death check), fault discards it, board reads a committed leaderboard. */
 interface LmLiveHooks {
+    competitionPie?(conn: LmConnection, shares: readonly number[], colors: readonly string[] | null): void;
+    competitionBR?(conn: LmConnection, phase: 'start' | 'state' | 'result' | 'invalid', value: number): void;
     begin(conn: LmConnection): void;
     /* #143 (contract 1.3.0 cell deltas): read once per update after begin; only while it is true the
      * world update calls rec for each applied cell record (isNew: the record made a new cell object)
@@ -572,6 +574,68 @@ interface LmLiveGameApi {
     reason(): string;
     /* ends tracking (saves what was observed); the next eligible spawn activates again */
     stop(): Promise<void>;
-    /* writes the Profile's read-only trophy line (today, this year, all time) into el; never rejects */
+    /* writes the Profile's Daily Challenges entry lines (today of 5 and 15, month, year, all time) into el; never rejects */
     profile(el: HTMLElement): Promise<void>;
+    /* #221, #223: the controlled staging path (challenges/LIVE.md "Staging"): track the package days/<date>/r<revision>
+     * (published or not) into a separate ledger database, no production trophy; null ends it. Developer console only. */
+    stage(date: string | null, revision?: number): boolean;
+    /* #223 B6: the entry's window reads its data here (read only, on request) */
+    readonly daily: LmDailyApi;
+}
+/* #223 B6: the Daily Challenges data of the current scope (challenges/core/live-game.js). Every result
+ * names the scope it was read for: a view shows it only while that is still the current scope. */
+interface LmDailyTotals { readonly trophies: number; readonly awards: number }
+interface LmDailySummary {
+    readonly scope: string;
+    readonly year: number;
+    /* today's UTC MM-DD */
+    readonly date: string;
+    /* today's completed trials (1-5) and the trophies a day can give */
+    readonly todaySlots: readonly number[];
+    readonly dayMax: number;
+    readonly today: LmDailyTotals;
+    readonly month: LmDailyTotals;
+    readonly yearTotals: LmDailyTotals;
+    readonly all: LmDailyTotals;
+    /* per badge 'D|slot' (D: the day of the month, 1-31): how often it was earned, its last dates (YYYY-MM-DD, newest first, at most 12) */
+    readonly badges: Readonly<Record<string, { readonly n: number; readonly dates: readonly string[] }>>;
+    /* the history was longer than the pages read: the all-time totals are a lower bound */
+    readonly capped: boolean;
+}
+interface LmDailyTrial { readonly slot: number; readonly title: string; readonly instructions: string; readonly trophies: number }
+interface LmDailyDescription { readonly category: string; readonly title: string; readonly banner: string; readonly trials: readonly LmDailyTrial[] }
+interface LmDailySlotView {
+    readonly slot: number;
+    readonly completed: boolean;
+    readonly disabled: string;
+    readonly progress: readonly Readonly<{ label: string; current: number; target: number; done: boolean; unit?: string }>[];
+}
+interface LmDailyToday {
+    readonly scope: string;
+    readonly year: number;
+    readonly date: string;
+    /* the next UTC midnight (ms) */
+    readonly resetAt: number;
+    /* null: no published day today (or it could not be read) */
+    readonly day: LmDailyDescription | null;
+    /* the trials of today stored in the ledger */
+    readonly awarded: readonly number[];
+    /* the evaluators' counters while this page tracks today, else null */
+    readonly live: readonly LmDailySlotView[] | null;
+    readonly state: string;
+    /* why today is not tracked here ('' while it is) */
+    readonly reason: string;
+}
+interface LmDailyAward { readonly id: string; readonly year: number; readonly date: string; readonly slot: number; readonly trophies: number; readonly at: number }
+interface LmDailyPage { readonly scope: string; readonly awards: readonly LmDailyAward[]; readonly next: string | null }
+interface LmDailyApi {
+    scope(): string;
+    summary(): Promise<LmDailySummary>;
+    today(): Promise<LmDailyToday>;
+    /* one page (1-50) of awards, newest first, after the id before (null: the newest) */
+    history(before: string | null, limit: number): Promise<LmDailyPage>;
+    /* one day's description (MM-DD: a date or a monthly category '01-DD'); null when not published */
+    describe(date: string): Promise<LmDailyDescription | null>;
+    /* a badge's mark (HTML of numbers only): its category's emblem (the day of the month, one SVG sprite put into the page once) in its trial's tier ring */
+    badge(day: number, slot: number, earned: boolean): string;
 }

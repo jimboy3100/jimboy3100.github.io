@@ -997,6 +997,20 @@
     var audios: LmDlAudio[] = [], /** @type {LmDlSub[]} */ subs: LmDlSub[] = [], /** @type {(() => void) | null} */ onVis: (() => void) | null = null, /** @type {HTMLStyleElement | null} */ styleEl: HTMLStyleElement | null = null,
         /** @type {HTMLElement | null} */ ghostEl: HTMLElement | null = null, ghostUntil = 0, /** @type {ArrayLike<HTMLElement>[]} the toasts toastr gave */ toastEls: ArrayLike<HTMLElement>[] = [], /** @type {ArrayLike<HTMLElement> | null} */ topEl: ArrayLike<HTMLElement> | null = null;
 
+    // A separate continuity marker for the local scenery clock, never a gameplay timer.
+    var trophyGeneration = 0, trophyIntensity = '', trophyCycleOn = false;
+    function syncTrophyCycle() {
+        var intensity = DL.intensity(), cycleOn = profile().cycle && setting('dyingLightCycle') !== false;
+        if (intensity !== trophyIntensity || cycleOn !== trophyCycleOn) {
+            trophyIntensity = intensity; trophyCycleOn = cycleOn; trophyGeneration++;
+        }
+    }
+    function trophySettingApplied(d: LmHookMap['settingApplied']) {
+        if (d && !d.same && (d.key === 'dyingLightCycle' || d.key === 'dyingLightIntensity')) trophyGeneration++;
+    }
+    function trophySettingsChanged(d: LmEventMap['settingsChange']) {
+        if (d && (d.key === 'dyingLightCycle' || d.key === 'dyingLightIntensity')) syncTrophyCycle();
+    }
     function now() { return W.performance.now(); }
     /* the director's clock: ms of visible time since this activation */
     /** @param {number} t */
@@ -1016,7 +1030,7 @@
     }
     /** @param {number} t */
     function pause(t: number) {
-        if (live) { acc += t - runAt; live = false; }
+        if (live) { acc += t - runAt; live = false; trophyGeneration++; }
         clearTimeout(timer);
         timer = 0;
         stopSounds();
@@ -1027,6 +1041,7 @@
     function resume(t: number) {
         if (!on || live) return;
         live = true;
+        trophyGeneration++;
         runAt = t;
         lastTick = t;
         late = okTicks = 0;
@@ -2064,6 +2079,7 @@
     }
     /* the replay's look changed (a seek, its clock, its end): shown at once, not at the next tick */
     function onReplay() {
+        trophyGeneration++;
         if (!on || !live) return;
         try { step(clock(now()), busy); } catch (e) { warn('director', e); }
     }
@@ -2107,6 +2123,8 @@
         reset();
         gen = g;
         on = true;
+        trophyGeneration++;
+        syncTrophyCycle();
         var p = profile();
         if (p.events) nextRollAt = p.rollMs;
         if (typeof d.createElement === 'function' && (d.head || d.documentElement)) {
@@ -2126,6 +2144,8 @@
         sub('disconnect', onDisconnect);
         sub('serverChange', onServer);
         sub('settingsChange', onVolume);
+        sub('settingsChange', trophySettingsChanged);
+        if (W._lmHooks) W._lmHooks.on('settingApplied', trophySettingApplied);
         if (!hidden()) resume(now());
     }
     /* one step of the turn-off: one that throws does not keep the next ones from running */
@@ -2134,6 +2154,8 @@
         try { fn(); } catch (e) { warn('turn-off: ' + what, e); }
     }
     function stop() {
+        trophyGeneration++;
+        if (W._lmHooks) W._lmHooks.off('settingApplied', trophySettingApplied);
         on = false;
         gen = -1;
         clearTimeout(timer);
@@ -2295,6 +2317,7 @@
         start: function (g) { start(g); },
         stop: stop,
         replay: onReplay,
+        changed: syncTrophyCycle,
         background: function () { return on ? look : null; }
     });
     /* its colours over the menu / HUD theme, while on (any intensity) */
@@ -2318,6 +2341,11 @@
     /* read-only view for diagnostics and tests */
     W.LMDyingLightDirector = Object.freeze({
         phaseAt: /** @param {number} ms */ function (ms: number) { return phaseAt(+ms || 0).id; },
+        trophyCycle: function () {
+            syncTrophyCycle();
+            var active = on && live && DL.isEnabled() && trophyCycleOn && !hidden() && !replay() && !rec() && !DL.replayScoped();
+            return { active: active, generation: trophyGeneration, clockMs: active ? clock(now()) : 0 };
+        },
         info: function () {
             return {
                 running: on && live, on: on, clock: on ? clock(now()) : 0, phase: phase ? phase.id : null, replay: !!(on && rec()),

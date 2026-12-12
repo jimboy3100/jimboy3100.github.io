@@ -16,10 +16,10 @@
     const timer = window.setTimeout(() => controller.abort(), 10000);
     const transport: LmChallengeTransportV1 = LMChallengeSDK.metadataTransport('/');
     void LMChallengeSDK.readDay(transport, date, controller.signal).then(day => {
-        if (!day || day.revision !== revision || controller.signal.aborted) throw new Error('Banner revision unavailable');
+        if (!day || day.date !== date || day.revision !== revision || controller.signal.aborted) throw new Error('Banner revision unavailable');
         need('lm-cb-title').textContent = day.title;
         document.title = day.title + ' | Legend Mod Daily Challenges';
-        need('lm-cb-date').textContent = new Intl.DateTimeFormat('en', { month: 'long', day: 'numeric', timeZone: 'UTC' }).format(new Date('2001-' + date + 'T00:00:00Z'));
+        need('lm-cb-date').textContent = day.monthly ? 'Day ' + Number(date.slice(3)) : new Intl.DateTimeFormat('en', { month: 'long', day: 'numeric', timeZone: 'UTC' }).format(new Date('2001-' + date + 'T00:00:00Z'));
         need('lm-cb-intro').textContent = day.introduction;
         const list = need('lm-cb-trials');
         for (const trial of day.trials) {

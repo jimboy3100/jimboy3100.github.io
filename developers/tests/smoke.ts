@@ -15,6 +15,7 @@
 // SMOKE_CHROME_FLAGS='--disable-webgl --force-device-scale-factor=2': more Chrome command line flags
 // (separated by spaces, each --name or --name=value), e.g. a device without WebGL or WebGL2.
 // SMOKE_DPR=N (mobile only): the emulated device pixel ratio (default 2.6).
+// SMOKE_REDUCED_MOTION=1: the page sees prefers-reduced-motion: reduce.
 // result.json render: what draws the game (backend 'pixi-webgl', 'pixi-webgpu', 'pixi-canvas' or 'canvas'
 // (the Canvas2D painters without PixiJS), as render-pixi-init.js _lmPixiBackendLabel decides it; 'webgl'
 // only for a custom WebGL context, none since #74 R) when the probe starts and at the
@@ -23,7 +24,8 @@
 // Needs Node 22+ (global fetch and WebSocket) and Chrome/Chromium.
 // Chrome: env CHROME_PATH, otherwise the usual install locations are tried.
 // If <outDir>/probe.js exists it is evaluated in the page after [seconds]. A probe can send real mouse
-// clicks / touch taps and key presses with window.__lmInput (see Runtime.bindingCalled below).
+// clicks / touch taps, touch swipes and pinches, key presses and screenshots of its own (<name>.png) with
+// window.__lmInput (see Runtime.bindingCalled below).
 // A machine-readable summary is written to <outDir>/result.json.
 // On every exit (also a timeout, an error or a failed start) Chrome is ended with all its child processes
 // and <outDir>/profile is removed; SMOKE_KEEP_PROFILE=1 keeps the profile (run.js --keep).
@@ -106,6 +108,8 @@ interface LmInputPayload {
   fail?: unknown;
   phase?: unknown;
   points?: unknown;
+  dy?: unknown;
+  scale?: unknown;
 }
 interface TimedOutState {
   probe: string;
@@ -334,6 +338,16 @@ function probeMark(name: string): void {
       } else if (q.type === 'tap') {
         await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
         await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      } else if (q.type === 'swipe' || q.type === 'pinch') {
+        /* a touch gesture at x, y as trusted touch events (start, 10 moves 16 ms apart, end; the browser's own
+         * synthesizeScrollGesture sent no touchmove in headless phone emulation): 'swipe' moves one finger up by dy
+         * pixels (the content scrolls down), 'pinch' moves two fingers 60 px apart to scale times that (above 1: apart) */
+        const steps = 10, dy = Number(q.dy) || 0, sc = Number(q.scale) > 0 ? Number(q.scale) : 1.5;
+        const at = (k: number) => q.type === 'swipe' ? [{ x, y: y - dy * k / steps, id: 1 }]
+          : [{ x: x - 30 * (1 + (sc - 1) * k / steps), y, id: 1 }, { x: x + 30 * (1 + (sc - 1) * k / steps), y, id: 2 }];
+        await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) });
+        for (let k = 1; k <= steps; k++) { await sleep(16); await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(k) }); }
+        await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       } else {
         await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
         await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
@@ -366,8 +380,11 @@ function probeMark(name: string): void {
     const vp = /^(\d{3,4})x(\d{3,4})$/.exec(process.env['SMOKE_VIEWPORT'] || '');
     await send('Emulation.setDeviceMetricsOverride', { width: vp ? +vp[1] : 915, height: vp ? +vp[2] : 412, deviceScaleFactor: Number(process.env['SMOKE_DPR']) > 0 ? Number(process.env['SMOKE_DPR']) : 2.6, mobile: true });
     await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-    await send('Emulation.setEmulatedMedia', { features: [{ name: 'pointer', value: 'coarse' }, { name: 'any-pointer', value: 'coarse' }, { name: 'hover', value: 'none' }, { name: 'any-hover', value: 'none' }] });
   }
+  /* the emulated media: a phone's coarse pointer without hover; SMOKE_REDUCED_MOTION=1: prefers-reduced-motion */
+  const media = (mobile ? [{ name: 'pointer', value: 'coarse' }, { name: 'any-pointer', value: 'coarse' }, { name: 'hover', value: 'none' }, { name: 'any-hover', value: 'none' }] : [])
+    .concat(process.env['SMOKE_REDUCED_MOTION'] === '1' ? [{ name: 'prefers-reduced-motion', value: 'reduce' }] : []);
+  if (media.length) await send('Emulation.setEmulatedMedia', { features: media });
   await send('Page.navigate', { url: startUrl });
   await sleep(secs * 1000);
   const renderNow = async (): Promise<unknown> => {

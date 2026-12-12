@@ -1,0 +1,51 @@
+{
+  "date": "01-16",
+  "revision": 1,
+  "apiVersion": 3,
+  "title": "Master Your Mod",
+  "introduction": "Discover Legend Mod's settings and themes through real official Agar.io FFA gameplay. Existing qualifying configurations count. Five trials, 15 trophies. Alternate unpublished January 16 candidate; calendar assignment pending.",
+  "capabilities": [
+    "lifecycle",
+    "observe.own-cells",
+    "observe.source",
+    "ownership",
+    "presentation.configuration",
+    "rank.fresh",
+    "source.agario.live",
+    "world.interval",
+    "world.mass"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "A Fresh Look",
+      "instructions": "Survive 120 continuous seconds with one verified built-in theme active. Existing themes count.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "Map Explorer",
+      "instructions": "With minimap, minimap guides, map sector grid and map borders enabled, visit five distinct sectors using the same single cell in one uninterrupted run. Use the actual configured grid dimensions.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "Shape Shifter",
+      "instructions": "Reach 1,000 mass in each of Classic, Jelly and Liquid, each in a life with that configuration active from confirmed spawn.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "Performance Player",
+      "instructions": "Reach the fresh own Top 10 with the Battery saver graphics preset (or its exact effective configuration) active from confirmed spawn.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "Theme Architect",
+      "instructions": "Reach 5,000 mass with your saved and applied custom theme active from confirmed spawn. At least five of the ten designated visual colors must differ from the closest built-in theme.",
+      "trophies": 5
+    }
+  ],
+  "publicationStatus": "inactive-alternate-candidate-calendar-and-adapter-review-required"
+}

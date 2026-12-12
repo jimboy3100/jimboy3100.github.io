@@ -1,11 +1,13 @@
 # Live daily trophies: external package API v2
 
-Status (#143): `manifest.json` lists January 1 and January 2 (`days/01-01/r1/`, `days/01-02/r1/`),
-both grouped days of the Daily Trophy SDK (API 3, `sdk/`), published with the owner's approval of
-2026-12-08 while the certification of the Legend Mod adapter's offers on official captures is still
-pending (`sdk/adapters/legend-mod/README.md`). January 6 (Clan Warfare, #221, `days/01-06/r1/`,
-`observe.clan-ffa`) is staged in its folder but not listed: its thresholds wait for calibration in
-real clan play. No version 2 day is published. Each day's package
+Status (#143, #223): `manifest.json` lists the whole calendar, January 1 to 31 (`days/01-DD/rN/`,
+revision 2 for January 11 and 12, revision 1 otherwise), all grouped days of the Daily Trophy SDK (API 3,
+`sdk/`). January 1 and 2 were published with the owner's approval of 2026-12-08, the other 29 days
+with the approval of 2026-12-12 after their automated certification (INVENTORY.md "Certification": an
+offline browser run of every staged package, the Practice engine's reachability estimates and the
+cross-calendar balance check). Certification of the Legend Mod adapter's offers on official captures is
+still pending (`sdk/adapters/legend-mod/README.md`). January 6 (Clan Warfare, #221) counts only for
+players who turn its reports on (`clanTrophyReports`, Settings > Chat). No version 2 day is published. Each day's package
 (rules, thresholds, tests, texts, banner) is authored separately and published only after owner
 approval.
 
@@ -146,9 +148,12 @@ secondary multibox units. Experimental needs captured protocol tests first. A da
 
 ## Clocks and dates
 
-The day is the UTC date (`MM-DD`, 365 dates; 02-29 has no package). Activation happens at a spawn;
+The day is the actual UTC date (`MM-DD`) for ledger identity. The monthly manifest maps it to the reusable package `01-DD` (31 categories; short months skip nonexistent dates, leap-day uses category 29). Activation happens at a spawn;
 the day ends at the first committed update at or after UTC midnight (`life.end: rollover`,
-tracking stops, the next spawn activates the new day). A wall clock that goes back by more than 2 s
+tracking stops; that update is not counted). While the player is still in the game the new day's category
+then activates at once, without a respawn (#223): its first life is a joined one, so nothing before midnight
+counts for it (February, leap days and 30-day months use the same UTC date; live-trophies.js G4r,
+trophy-sdk.js B1-8). A wall clock that goes back by more than 2 s
 ends tracking (`gap: clock`). Durations use `performance.now` only: an update interval counts when
 it is at most 6 times the connection's measured update interval (250 ms to 1 s); a longer one is a
 `gap: stall` and counts 0. Nothing is extrapolated, nothing is credited across midnight, nothing
@@ -161,23 +166,40 @@ IndexedDB database `lmLiveTrophies`: `days` (one record per scope, year and date
 checkpoints, revision, schema and completed stages, a write counter) and `awards` (id
 `scope|year|MM-DD|slot`; the revision is metadata). One transaction writes the record and inserts
 new awards; an award already stored is kept, so retries and duplicate candidates never add. Totals
-come from the unique awards (`LMLiveTrophies.totals`): at most 15 per day, 1825 slots and 5475
-trophies per year and scope. Progress is saved at life ends and gaps, otherwise at most every 5 s;
+come from the unique awards (`LMLiveTrophies.totals`): at most 15 per day, 465 per 31-day month, 5475 per ordinary year or 5490 per leap year and scope. Progress is saved at life ends and gaps, otherwise at most every 5 s;
 a crash loses at most that, never an award that was shown (an award is shown only after its write).
 A failed write shows "not saved yet" and retries (2 s, 4 s, ... up to 60 s); a corrupt record stops
 tracking without touching it. Nothing is sent over the network.
 
-The Profile shows these totals: opening the profile stats (the profile picture) adds one read-only
-line below the badges (`engine/core/stats/history-badges.ts`, `LMLiveGame.profile`) with the
-current scope's trophies today (of 15), this UTC year and all time. Only then are `core/live-game.js`
-and `core/live.js` loaded and the ledger read; nothing is written. Without the runtime or IndexedDB
-the line says "Not available" and the next open tries again. It is separate from the official
-trophy wallet.
+The Profile shows these totals (#223 B6): opening the profile stats (the profile picture) adds one
+Daily Challenges entry (`engine/core/stats/history-badges.ts`, `LMLiveGame.profile`) with the current
+scope's trials today (of 5) and trophies (of 15), this month, this UTC year and all time. It opens the
+Daily Challenges window (Today, Collection, History, Legacy badges; `LMLiveGame.daily`). Only then are
+`core/live-game.js` and the SDK core and browser services loaded and the ledger read, page by page
+(the browser store's `page`, at most 40 pages of 250 for the totals, 20 per History page), and only
+today's description is read; nothing is written. Totals are cached per scope for a minute and dropped by
+an award; a result is shown only while its scope is still the current one. Without the runtime or
+IndexedDB the entry says "Not available" and the next open tries again. It is separate from the
+official trophy wallet. The older profile badges (localStorage `lmBadges`) are shown read only in the
+Legacy badges tab and no longer change (owner decision D14).
+
+Each badge is its category's emblem (the day of the month, 1-31: a small line drawing of that January
+theme, such as the spiked cell of Virus Warfare or the stopwatch of Against the Clock) in the ring of its
+trial's tier (bronze, silver, gold, platinum, ruby) with the tier mark; a locked badge is the same emblem,
+dimmed, in a dashed ring. The 31 emblems are one SVG sprite of symbols in `core/live-game.ts` (about
+8 KB, drawn in `currentColor`), put into the page the first time a badge is drawn and reused by every
+badge and unlock notice after it: no image is requested.
+
+An award is announced only after its write committed (`awarded`, the SDK's `onAward`): the awards of one
+commit in one toast (Notification centre category `achievements`, named by `lmCategory`), each award id
+once per page, never one of another scope or made more than 2 minutes before; with all five done the
+toast adds "Day complete". Reopening, reconnecting, another tab and the profile only read the ledger.
 
 ## Activation and cost
 
 `engine/core/loader/feature-loaders.ts` loads `core/live-game.js` at the main player's first spawn on
-an Agar.io server. It reads `manifest.json` and today's `description.json` once per UTC day
+an Agar.io server or the official Expanding Land server (contract 1.10.0, `sdk/adapters/legend-mod/README.md`
+"Expanding Land"; an Agar.io day says nothing there). It reads `manifest.json` and today's `description.json` once per UTC day
 (metadata transport: 64 KiB, cancelled after 15 s); an unpublished day stops there. A published
 version 2 day loads `core/live.js` and the day's `live.js` through `_lmLoader.load`, opens the
 ledger, takes the lease and installs `window._lmLive`. Before the runtime it loads the Daily Trophy
@@ -208,6 +230,22 @@ node developers/tests/live-trophies.js --package <path>/live.js --date MM-DD --r
 It prints the five slots' progress, the awards and the stored record. A package's own tests should
 cover the known solutions, near misses, every continuity break it relies on, restore from each
 schema it ever wrote, and that nothing is awarded twice.
+
+### Staging (live play, no production trophies)
+
+A grouped (API 3) package that is not in the manifest, or a published one on another date, is tried in live
+play from the developer console of the game page:
+
+```js
+LMLiveGame.stage('01-06', 1)   // the next spawn tracks days/01-06/r1 today
+LMLiveGame.stage(null)         // ends it (a reload ends it too)
+```
+
+The page then tracks that package with the same collector, adapter, SDK and sources (the clan relay of
+`observe.clan-ffa` included) in place of today's published day. `manifest.json` is neither changed nor read for
+it, the ledger is the separate IndexedDB database `lmLiveTrophiesStaging` (the Profile and the production
+`lmLiveTrophies` are untouched), and an award shows no toast: it is no production trophy. The HUD shows the
+progress. A malformed date or revision is refused (`false`). Nothing exposes it in the menus.
 
 ## Publication
 

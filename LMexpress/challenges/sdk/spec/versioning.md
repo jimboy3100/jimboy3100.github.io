@@ -4,7 +4,7 @@
 
 | Thing | Version | Where |
 | --- | --- | --- |
-| the contract (messages, semantics, SDK API) | semantic `major.minor.patch`, now 1.4.0 | `DailyTrophies.contract`, `descriptor.contractMajor` / `supportedMinor` |
+| the contract (messages, semantics, SDK API) | semantic `major.minor.patch`, now 1.11.0 | `DailyTrophies.contract`, `descriptor.contractMajor` / `supportedMinor` |
 | the raw observation contract (observations.md) | integer, now 1 | `TrophyEvidenceBuilderOptions.version` |
 | a capability | integer revision per id | `capabilities.json` |
 | a day message | `version: 1` | every frame and boundary |
@@ -29,6 +29,29 @@
   Awards are kept across revisions; a new revision migrates the older checkpoint in `create`, or
   starts fresh on purpose.
 - API 2 days stay valid; API 2 records migrate as described in persistence.md (no duplicate award).
+
+## The 1.x version line (#223)
+
+One additive line; a minor is assigned when its capability lands on the `challenges` branch, in that
+order, and never reused. Three proposals all called themselves 1.4.0 on 2026-12-12; they were
+reconciled into:
+
+| Minor | Additions | Family bit | Legend Mod adapter |
+| --- | --- | --- | --- |
+| 1.3.0 | the seven `observe.*` families (#143) | 2-8 | 4 |
+| 1.4.0 | `observe.clan-ffa` (#221, on master first) | 9 | 5 |
+| 1.5.0 | `observe.mode-competition` (view `competition`), `source.agario.party-local` (eligibility) | none | 6, `6-party-local` |
+| 1.6.0 | `observe.dyinglight` (view `observed`) | 10 | 7 |
+| 1.7.0 | `observe.strategy-local` (view `observed`) | 11 | 7 |
+| 1.8.0 | `assistance.none` (view `assistance`; its recovered draft said "since 1.3.0", which was wrong) | none | 7 |
+| 1.9.0 | `source.agario.experimental` (eligibility; mode `agario.experimental`) | none | 8 |
+| 1.10.0 | `source.expandingland.live` (eligibility; mode `expandingland.ffa`) | none | 9 |
+| 1.11.0 | revision 2 of `observe.source` (the map border in the frame of the positions) and `observe.input` (`device`) | none | 10 |
+
+Still unregistered proposals (in local worktrees, not on any branch) take the next free minor and the
+next free family bit when they land; they never reuse bit 9 or call themselves 1.4.0. The current
+reservations are in `../../INVENTORY.md` ("SDK version reconciliation"). Old checkpoints stay valid:
+no addition changes a checkpoint schema, a family bit or the meaning of an existing capability.
 
 ## Migrating an adapter
 

@@ -130,8 +130,17 @@
         return 'other';
     }
 
-    /** @param {string} type @param {unknown} message @param {unknown} title @param {number} id @param {number} now @returns {NfItem} */
-    function makeItem(type: string, message: unknown, title: unknown, id: number, now: number): NfItem {
+    /* the category a caller names in its toastr options (lmCategory, one of CATEGORIES): a toast whose
+     * text is translated (the Daily Challenges unlock, #223) is filed by it and not by its words */
+    /** @param {unknown} options a toastr call's third argument @returns {string} '' when none is named */
+    function namedCategory(options: unknown): string {
+        if (!options || typeof options !== 'object') return '';
+        var c = (options as { lmCategory?: unknown }).lmCategory;
+        return typeof c === 'string' && CATEGORIES.indexOf(c) >= 0 ? c : '';
+    }
+
+    /** @param {string} type @param {unknown} message @param {unknown} title @param {number} id @param {number} now @param {string} [cat] @returns {NfItem} */
+    function makeItem(type: string, message: unknown, title: unknown, id: number, now: number, cat?: string): NfItem {
         var msg = stripHtml(message);
         var ttl = typeof title === 'string' ? stripHtml(title, 80) : '';
         var text = ttl && msg ? ttl + ': ' + msg : (ttl || msg);
@@ -140,7 +149,7 @@
             id: id,
             t: now,
             ty: TYPES.indexOf(type) >= 0 ? type : 'info',
-            c: detectCategory(typeof message === 'string' ? message : '', msg),
+            c: cat && CATEGORIES.indexOf(cat) >= 0 ? cat : detectCategory(typeof message === 'string' ? message : '', msg),
             m: text
         };
     }
@@ -460,11 +469,11 @@
         saveTimer = setTimeout(saveNow, 1000);
     }
 
-    /** @param {string} type @param {unknown} message @param {unknown} [title] */
-    function record(type: string, message: unknown, title?: unknown) {
+    /** @param {string} type @param {unknown} message @param {unknown} [title] @param {unknown} [options] its lmCategory files it */
+    function record(type: string, message: unknown, title?: unknown, options?: unknown) {
         load();
         compactIds(ntNeed(state), prefs);
-        var it = makeItem(type, message, title, ntNeed(state).nextId, now());
+        var it = makeItem(type, message, title, ntNeed(state).nextId, now(), namedCategory(options));
         if (!it.m) return null;
         ntNeed(state).nextId++;
         ntNeed(state).items.push(it);
@@ -516,7 +525,7 @@
             var wrapped = /** @this {unknown} @param {unknown} message @param {unknown} [title] @param {unknown} [options] */ function (this: unknown, message: unknown, title?: unknown, options?: unknown) {
                 var it = null;
                 if (enabled()) {
-                    try { it = record(type, message, title); } catch (e) { it = null; }
+                    try { it = record(type, message, title, options); } catch (e) { it = null; }
                     /* a category the player muted: recorded, not shown. An empty jQuery set stands
                      * in for the toast so callers that chain on it (.css(...)) keep working. */
                     if (it && ntNeed(prefs).muted[it.c]) return root.jQuery ? root.jQuery() : undefined;
@@ -543,7 +552,7 @@
         var show = t[type];
         if (typeof show !== 'function') return undefined;
         var fn = show._lmOriginal || show;
-        if (fn !== show && enabled()) { try { record(type, message, title); } catch (e) { } }
+        if (fn !== show && enabled()) { try { record(type, message, title, options); } catch (e) { } }
         if (isPrivate(options) && streamerOn()) return root.jQuery ? root.jQuery() : undefined;
         return markPrivate(fn.apply(t, Array.prototype.slice.call(arguments, 1) as Parameters<LmToastrShow>), options);
     }
@@ -1206,7 +1215,7 @@
             unreadCount: unreadCount, filterItems: filterItems, mixVolume: mixVolume, vol: vol, candidateSpots: candidateSpots, pickSpot: pickSpot,
             wrapToastr: wrapToastr, saveNow: saveNow, catLabel: catLabel, typeLabel: typeLabel, MAX_ITEMS: MAX_ITEMS, MAX_TEXT: MAX_TEXT, MAX_BYTES: MAX_BYTES,
             DUCK_LEVEL: DUCK_LEVEL, DUCK_MS: DUCK_MS, DUCK_MAX_MS: DUCK_MAX_MS, gainOf: gainOf,
-            STREAMER_PRIVATE: STREAMER_PRIVATE.slice(), isPrivate: isPrivate
+            STREAMER_PRIVATE: STREAMER_PRIVATE.slice(), isPrivate: isPrivate, namedCategory: namedCategory
         }
     };
     root.LMNotifications = api;

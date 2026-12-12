@@ -1,4 +1,4 @@
-/* Daily Trophy SDK core, contract 1.4.0 (#143, #221): window.DailyTrophies.
+/* Daily Trophy SDK core, contract 1.11.0 (#143, #221, #223): window.DailyTrophies.
  *
  * Engine neutral by construction: it uses the ES2022 library and the public declarations
  * (sdk/spec/trophy-sdk.d.ts) only; no DOM, no storage API, no timer and no mod global. The host
@@ -18,24 +18,27 @@
  * Delivery to the day machine runs in bounded slices scheduled by the platform. */
 const DailyTrophies: TrophySdkGlobal = (function () {
     'use strict';
-    const contract = Object.freeze({ major: 1 as const, minor: 4, version: '1.4.0' });
+    const contract = Object.freeze({ major: 1 as const, minor: 11, version: '1.11.0' });
     const limits: TrophyLimits = Object.freeze({
         budgetMs: 4, queueMax: 1024, ownCellsMax: 16, combatMax: 4096, splitMax: 4096, cooperativeMax: 256, consumptionMax: 256,
         ownersMax: 64, deltasMax: 512, eatsMax: 256, inputsMax: 32, groupCheckpointChars: 20480, stagesPerSlot: 64, objectivesPerSlot: 8, callMs: 50, costMs: 250, restartsMax: 3, saveEveryMs: 5000
     });
     /* the observation families of a demand plan, in bit order (observations.md "Families"), and the
      * observe.* capability of each contract 1.3.0 family */
-    const FAMILIES: readonly TrophyObservationFamily[] = Object.freeze(['records', 'detail', 'source', 'units', 'own-cells', 'cell-deltas', 'consumption', 'input', 'party', 'clan-ffa'] as const);
-    const F_RECORDS = 1, F_DETAIL = 2, F_SOURCE = 4, F_UNITS = 8, F_OWN = 16, F_DELTAS = 32, F_EATS = 64, F_INPUT = 128, F_PARTY = 256, F_CLAN = 512;
+    const FAMILIES: readonly TrophyObservationFamily[] = Object.freeze(['records', 'detail', 'source', 'units', 'own-cells', 'cell-deltas', 'consumption', 'input', 'party', 'clan-ffa', 'dyinglight', 'strategy-local'] as const);
+    const F_RECORDS = 1, F_DETAIL = 2, F_SOURCE = 4, F_UNITS = 8, F_OWN = 16, F_DELTAS = 32, F_EATS = 64, F_INPUT = 128, F_PARTY = 256, F_CLAN = 512, F_DYING = 1024, F_STRATEGY = 2048;
     const OBSERVE: Readonly<Record<string, number>> = Object.freeze({
         'observe.source': F_SOURCE, 'observe.units': F_UNITS, 'observe.own-cells': F_OWN, 'observe.cell-deltas': F_DELTAS,
-        'observe.consumption': F_EATS, 'observe.input': F_INPUT, 'observe.party': F_PARTY, 'observe.clan-ffa': F_CLAN
+        'observe.consumption': F_EATS, 'observe.input': F_INPUT, 'observe.party': F_PARTY, 'observe.clan-ffa': F_CLAN,
+        'observe.dyinglight': F_DYING, 'observe.strategy-local': F_STRATEGY
     });
     const OBSERVE_IDS: readonly string[] = Object.freeze(Object.keys(OBSERVE));
     /* the families whose facts name local lives: the owners they rely on must be complete (detail) */
     const F_OWNED = F_UNITS | F_OWN | F_DELTAS | F_EATS | F_INPUT | F_CLAN;
     /* observe.clan-ffa: the longest interval between two consecutive samples that counts (a longer one
      * counts 0, never caught up), and an adapter's scope or participant key */
+    /* observe.strategy-local: the oldest local sample an update may carry */
+    const STRATEGY_AGE_MS = 1000;
     const CLAN_GAP_MS = 2000, CLAN_KEY = /^[A-Za-z0-9_-]{1,40}$/;
     const observeMask = (ids: Iterable<string>): number => { let m = 0; for (const id of ids) m |= OBSERVE[id] || 0; return m; };
     /* the API 2 slot checkpoint bound (core/live.ts), checked when a record is read */
@@ -46,6 +49,8 @@ const DailyTrophies: TrophySdkGlobal = (function () {
     const REGISTRY: Readonly<Record<string, Entry>> = Object.freeze({
         'source.agario.live': entry(null, 'lifecycle'),
         'source.agario.party': entry(null, 'source.agario.live', 'party.ownership'),
+        /* contract 1.5.0 (#223): official Party mode, local-player evidence only (capabilities.md) */
+        'source.agario.party-local': entry(null, 'source.agario.live', 'observe.party'),
         'lifecycle': entry(null),
         'ownership': entry(null, 'lifecycle'),
         'world.mass': entry('world', 'lifecycle'),
@@ -74,10 +79,34 @@ const DailyTrophies: TrophySdkGlobal = (function () {
         'observe.party': entry('observed', 'observe.source'),
         /* contract 1.4.0: relay-claimed same-room clan participants (evidence.md "clanFfa") */
         'observe.clan-ffa': entry('observed', 'ownership'),
+        /* contract 1.5.0 (#223; proposed as a second 1.4.0 on the challenges branch): Teams and Battle Royale competition (evidence.md "competition") */
+        'observe.mode-competition': entry('competition', 'ownership', 'source.agario.live'),
+        /* contract 1.6.0 (#223, Day 14): the local Dying Light scenery cycle (evidence.md "dyingLight") */
+        'observe.dyinglight': entry('observed', 'lifecycle'),
+        /* contract 1.7.0 (#223, Day 11 r2): sampled local Full Map coverage and voice activity (evidence.md "localStrategy") */
+        'observe.strategy-local': entry('observed', 'lifecycle'),
+        /* contract 1.8.0 (#223, Day 15): latched local unassisted play since the spawn (evidence.md "assistance") */
+        'assistance.none': entry('assistance', 'lifecycle', 'ownership'),
+        /* contract 1.9.0 (#223, Day 7): official Agar.io Experimental mode (capabilities.md) */
+        'source.agario.experimental': entry(null, 'source.agario.live'),
+        /* contract 1.10.0 (#223, Day 10): the official Expanding Land FFA server (capabilities.md) */
+        'source.expandingland.live': entry(null, 'lifecycle'),
         /* the live API version 2 ids (core/live-api.d.ts) */
         'source.agario.ffa': entry(null), 'evidence.life': entry(null), 'evidence.world': entry(null), 'evidence.eat': entry(null),
         'evidence.loss': entry(null), 'evidence.merge': entry(null), 'evidence.cells': entry(null), 'evidence.rank': entry(null)
     });
+    /* the contract minor that added a capability after 1.4.0 (versioning.md "The 1.x version line"): an
+     * adapter whose supportedMinor is lower never offers it, and a request below it is refused */
+    const SINCE_MINOR: Readonly<Record<string, number>> = Object.freeze({
+        'observe.mode-competition': 5, 'observe.dyinglight': 6, 'observe.strategy-local': 7, 'assistance.none': 8,
+        'source.agario.experimental': 9, 'source.expandingland.live': 10
+    });
+    /* capability revisions added after 1.10.0 (id@revision: minor): contract 1.11.0, observe.source revision 2 (the
+     * border in the frame of the positions) and observe.input revision 2 (the input device of each intent) */
+    const REVISION_SINCE: Readonly<Record<string, number>> = Object.freeze({ 'observe.source@2': 11, 'observe.input@2': 11 });
+    const revisionSince = (id: string, min: number): number => { let m = 0; for (let r = 2; r <= min; r++) m = Math.max(m, REVISION_SINCE[id + '@' + r] || 0); return m; };
+    /* observe.input revision 2: what produced an intent (evidence.md "observed") */
+    const DEVICES: readonly TrophyInputDevice[] = Object.freeze(['touch', 'mouse', 'pen', 'keyboard', 'unknown'] as const);
     const dates = new Set(Array.from({ length: 365 }, (_, i) => new Date(Date.UTC(2001, 0, i + 1)).toISOString().slice(5, 10)));
     function isDate(date: string): boolean { return typeof date === 'string' && dates.has(date); }
     function utcDay(wall: number) {
@@ -128,6 +157,8 @@ const DailyTrophies: TrophySdkGlobal = (function () {
             const id = r && typeof r.id === 'string' ? r.id : '', min = r && Number.isSafeInteger(r.minimumRevision) && r.minimumRevision >= 1 ? r.minimumRevision : 1;
             const gap = (reason: TrophyCapabilityGap['reason'], offered: number, detail: string): void => { missing.push(Object.freeze({ id, minimumRevision: min, offered, reason, detail })); };
             if (!REGISTRY[id]) gap('unknown', 0, 'not in the capability registry of contract ' + contract.version);
+            else if ((SINCE_MINOR[id] || 0) > descriptor.supportedMinor) gap('missing', 0, (id === 'observe.mode-competition' ? 'competition' : id) + ' requires contract 1.' + SINCE_MINOR[id]);
+            else if (revisionSince(id, min) > descriptor.supportedMinor) gap('revision', 0, id + ' revision ' + min + ' requires contract 1.' + revisionSince(id, min));
             else if (declared.has(id)) gap('declared', 0, declared.get(id) || '');
             else if (!anyMode.has(id)) gap('missing', 0, 'not offered');
             else if (!inMode.has(id)) gap('mode', 0, 'not offered in mode ' + (mode || '(none)'));
@@ -429,7 +460,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
         if (!c || typeof c !== 'object' || c.version !== 1 || c.date !== date || c.revision !== revision || c.schema !== schema || c.data === undefined) throw new Error('Invalid checkpoint');
         return Object.freeze({ version: 1 as const, date, revision, schema, data: jsonData(c.data) });
     }
-    function validRecord(raw: unknown, id: string): TrophyDayRecord | null {
+    function validRecord(raw: unknown, id: string, category: string): TrophyDayRecord | null {
         if (raw === null || raw === undefined) return null;
         const r = raw as Partial<TrophyDayRecord>;
         if (typeof r !== 'object' || r.id !== id || typeof r.scope !== 'string' || !posInt(r.year) || typeof r.date !== 'string' || !posInt(r.seq) ||
@@ -440,7 +471,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
         });
         const g = r.group;
         if (g !== undefined && (!g || g.api !== 3 || !posInt(g.revision) || !posInt(g.schema))) throw new Error('Corrupt record');
-        if (g) validCheckpoint(g.checkpoint, r.date, g.revision, g.schema);
+        if (g) validCheckpoint(g.checkpoint, category, g.revision, g.schema);
         return r as TrophyDayRecord;
     }
     function storedAwardMask(awarded: readonly number[]): number {
@@ -464,6 +495,12 @@ const DailyTrophies: TrophySdkGlobal = (function () {
     const obj = (x: unknown): Fields => { if (!x || typeof x !== 'object' || Array.isArray(x)) throw bad(); return x as Fields; };
     const tok = (x: unknown): string => { if (!identity(x)) throw bad(); return x; };
     const bool = (x: unknown): boolean => { if (typeof x !== 'boolean') throw bad(); return x; };
+    /* assistance.none: unassistedSinceSpawn only with complete */
+    function copyAssistance(raw: unknown): TrophyAssistanceView {
+        const v = obj(raw), complete = bool(v['complete']), unassisted = bool(v['unassistedSinceSpawn']);
+        if (!complete && unassisted) throw bad();
+        return Object.freeze({ complete, unassistedSinceSpawn: unassisted });
+    }
     const count = (x: unknown): number => { if (typeof x !== 'number' || !Number.isSafeInteger(x) || x < 0) throw bad(); return x; };
     const mass = (x: unknown): number => { if (typeof x !== 'number' || !Number.isFinite(x) || x < 0 || x > 1e9) throw bad(); return x; };
     const time = (x: unknown): number => { if (typeof x !== 'number' || !Number.isFinite(x) || x < 0) throw bad(); return x; };
@@ -472,6 +509,20 @@ const DailyTrophies: TrophySdkGlobal = (function () {
     function oneOf<T extends string>(x: unknown, allowed: readonly T[]): T {
         for (const a of allowed) if (x === a) return a;
         throw bad();
+    }
+    function copyCompetition(raw: unknown): TrophyCompetitionView {
+        const v = obj(raw), mode = oneOf(v['mode'], ['agario.teams', 'agario.battleroyale'] as const);
+        if (v['complete'] !== true) throw bad();
+        if (mode === 'agario.teams') {
+            const share = time(v['share']), n = count(v['count']), intervalMs = time(v['intervalMs']);
+            if (share > 1 || n < 1 || n > 16 || intervalMs > 1000) throw bad();
+            return Object.freeze({ mode, complete: true as const, team: tok(v['team']), share,
+                captures: Object.freeze(list(v['captures'], 256).map(mass)), mass: mass(v['mass']), count: n, intervalMs });
+        }
+        const phase = oneOf(v['phase'], ['start', 'playing', 'result', 'abort'] as const);
+        const startPlayers = count(v['startPlayers']), place = count(v['place']);
+        if (startPlayers < 2 || startPlayers > 10000 || (phase === 'result' ? place < 1 || place > startPlayers : place !== 0)) throw bad();
+        return Object.freeze({ mode, complete: true as const, round: tok(v['round']), phase, startPlayers, place });
     }
     function copyWorld(raw: unknown, cells: boolean, interval: boolean): TrophyWorldView {
         const v = obj(raw);
@@ -589,6 +640,17 @@ const DailyTrophies: TrophySdkGlobal = (function () {
             serial, at: time(c['at']), intervalMs, complete: bool(c['complete']), members: Object.freeze(members)
         });
     }
+    /* observe.dyinglight and observe.strategy-local (evidence.md "dyingLight", "localStrategy") */
+    function copyDying(raw: unknown): TrophyDyingLightView {
+        const d = obj(raw), clockMs = time(d['clockMs']);
+        if (clockMs > Number.MAX_SAFE_INTEGER) throw bad();
+        return Object.freeze({ active: bool(d['active']), generation: count(d['generation']), clockMs });
+    }
+    function copyStrategy(raw: unknown): TrophyLocalStrategyView {
+        const v = obj(raw), sampleAt = time(v['sampleAt']), mapReady = bool(v['mapReady']), voiceConnected = bool(v['voiceConnected']), audioActive = bool(v['audioActive']);
+        if (audioActive && (!mapReady || !voiceConnected)) throw bad();
+        return Object.freeze({ sampleAt, mapReady, voiceConnected, audioActive });
+    }
     const ownerOf = (x: unknown): string | null => x === null ? null : tok(x);
     type Mutable<T> = { -readonly [K in keyof T]: T[K] };
     function copyObserved(raw: unknown, mask: number): TrophyObservedView {
@@ -673,6 +735,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                 const d: Mutable<TrophyInputIntent> = { action: oneOf(inp['action'], ['split', 'eject', 'aim'] as const), life: tok(inp['life']), t: time(inp['t']) };
                 if (inp['x'] !== undefined) d.x = coord(inp['x']);
                 if (inp['y'] !== undefined) d.y = coord(inp['y']);
+                if (inp['device'] !== undefined) d.device = oneOf(inp['device'], DEVICES);
                 iOut[i] = Object.freeze(d);
             }
             out.inputs = Object.freeze(iOut);
@@ -685,6 +748,12 @@ const DailyTrophies: TrophySdkGlobal = (function () {
         }
         if (mask & F_CLAN) {
             if (v['clanFfa'] === undefined) { if (!gapped('observe.clan-ffa')) throw bad(); } else out.clanFfa = copyClan(v['clanFfa']);
+        }
+        if (mask & F_DYING) {
+            if (v['dyingLight'] === undefined) { if (!gapped('observe.dyinglight')) throw bad(); } else out.dyingLight = copyDying(v['dyingLight']);
+        }
+        if (mask & F_STRATEGY) {
+            if (v['localStrategy'] === undefined) { if (!gapped('observe.strategy-local')) throw bad(); } else out.localStrategy = copyStrategy(v['localStrategy']);
         }
         return Object.freeze(out);
     }
@@ -700,6 +769,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
         readonly combat: boolean;
         readonly split: boolean;
         readonly consumption: boolean;
+        readonly assistance: boolean;
         readonly observe: number;
     }
     const trustedTx = new WeakMap<object, TrustedTx>();
@@ -722,6 +792,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
     function evidenceBuilder(o: TrophyEvidenceBuilderOptions): TrophyEvidenceBuilder {
         const cellsMax = o && o.cellsMax !== undefined ? o.cellsMax : limits.ownCellsMax;
         if (!o || o.version !== 1 || !o.descriptor || !identity(o.session) || typeof o.mono !== 'function' || typeof o.status !== 'function' || !posInt(cellsMax) || cellsMax > limits.ownCellsMax ||
+            (o.assistance !== undefined && typeof o.assistance !== 'function') ||
             (o.splitMs !== undefined && !span(o.splitMs)) || (o.popMs !== undefined && !span(o.popMs)) || (o.rankFreshMs !== undefined && !span(o.rankFreshMs))) throw new Error('Invalid evidence builder options');
         const descriptor = o.descriptor, splitMs = o.splitMs, popMs = o.popMs, rankFreshMs = o.rankFreshMs;
         interface Sub {
@@ -730,6 +801,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
             seq: number;
             /* the families requested: world (world.mass, world.cells, world.interval), its cells and
              * interval, consumption, combat, split interactions, rank (rank.fresh), board (rank.listed) */
+            readonly competition: boolean;
             readonly world: boolean;
             readonly cells: boolean;
             readonly interval: boolean;
@@ -739,6 +811,10 @@ const DailyTrophies: TrophySdkGlobal = (function () {
             readonly split: boolean;
             readonly rank: boolean;
             readonly board: boolean;
+            /* assistance.none (contract 1.8.0): the adapter's probe on every world transaction */
+            readonly assistance: boolean;
+            /* observe.input revision 2 (contract 1.11.0): each intent names its input device */
+            readonly device: boolean;
             /* any world family: a world update becomes a transaction */
             readonly tx: boolean;
             /* the detail is needed; owners are then complete */
@@ -792,6 +868,8 @@ const DailyTrophies: TrophySdkGlobal = (function () {
          * current adapter scope key and its participants' tokens (bounded, made again with the scope) */
         let fClan: TrophyClanFfaView | null = null, fClanPrev: { key: string; serial: number; t: number; complete: boolean; life: number } | null = null;
         let clanKey = '', clanScopeTok = '', clanSeq = 0;
+        /* contracts 1.6.0 and 1.7.0: the scenery cycle and the strategy sample of the open update (per packet, never kept) */
+        let fDying: TrophyDyingLightView | null = null, fStrategy: TrophyLocalStrategyView | null = null;
         const clanParts = new Map<string, string>();
         let planGen = 0;
         const canTrustSession = o.session.length <= 120;
@@ -890,7 +968,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
         function clear(): void {
             buffer.length = 0; combatBuf.length = 0; splitBuf.length = 0;
             bufPacket = -1; bufBad = false; bufTrustOk = true; flaw = false; foreign = 0; popHere = false;
-            fUnits = null; fOwn = null; fDeltas = null; fEats = null; fGaps.length = 0;
+            fUnits = null; fOwn = null; fDeltas = null; fEats = null; fDying = null; fStrategy = null; fGaps.length = 0;
         }
         function open(p: number): void { if (p !== bufPacket) { clear(); bufPacket = p; } }
         function header(h: TrophyObservationHeader): void {
@@ -1013,6 +1091,12 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                 if (s.interval) wObj['intervalMs'] = dt;
                 tx['world'] = Object.freeze(wObj);
             }
+            if (s.assistance) {
+                /* the adapter's positive proof; a missing, throwing or malformed probe is unknown (fail closed) */
+                let a: TrophyAssistanceView = UNKNOWN_ASSIST;
+                try { a = copyAssistance(o.assistance ? o.assistance() : null); } catch (e) { /* unknown */ }
+                tx['assistance'] = a;
+            }
             if (s.rank) {
                 const rk = rankView(t, !death && count > 0);
                 if (trust && !(countOk(rk.population) && countOk(rk.epoch) && countOk(rk.listed) && rk.listed <= 1000 &&
@@ -1043,7 +1127,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                 }
                 if (trust) trustedTx.set(msg, {
                     world: s.world, cells: s.cells, interval: s.interval, rank: s.rank,
-                    combat: s.combat, split: s.split, consumption: s.consumption, observe: s.observe
+                    combat: s.combat, split: s.split, consumption: s.consumption, assistance: s.assistance, observe: s.observe
                 });
             }
             try { s.sink.publish(msg); } catch (e) { /* the sink never throws; the game never sees it */ }
@@ -1060,6 +1144,9 @@ const DailyTrophies: TrophySdkGlobal = (function () {
         const MISS_EATS = Object.freeze({ family: 'observe.consumption', reason: 'missing' as const });
         const MISS_PARTY = Object.freeze({ family: 'observe.party', reason: 'missing' as const });
         const MISS_CLAN = Object.freeze({ family: 'observe.clan-ffa', reason: 'missing' as const });
+        const MISS_DYING = Object.freeze({ family: 'observe.dyinglight', reason: 'missing' as const });
+        const MISS_STRATEGY = Object.freeze({ family: 'observe.strategy-local', reason: 'missing' as const });
+        const UNKNOWN_ASSIST: TrophyAssistanceView = Object.freeze({ complete: false, unassistedSinceSpawn: false });
         const OVER_INPUT = Object.freeze({ family: 'observe.input', reason: 'overflow' as const });
         function addGap(gaps: TrophyFamilyGap[] | null, item: TrophyFamilyGap): TrophyFamilyGap[] {
             if (!gaps) return [item];
@@ -1081,6 +1168,8 @@ const DailyTrophies: TrophySdkGlobal = (function () {
             if ((m & F_EATS) && !fEats) gaps = addGap(gaps, MISS_EATS);
             if ((m & F_PARTY) && !fParty) gaps = addGap(gaps, MISS_PARTY);
             if ((m & F_CLAN) && !fClan) gaps = addGap(gaps, MISS_CLAN);
+            if ((m & F_DYING) && !fDying) gaps = addGap(gaps, MISS_DYING);
+            if ((m & F_STRATEGY) && !fStrategy) gaps = addGap(gaps, MISS_STRATEGY);
             const view: Mutable<TrophyObservedView> = { incomplete: gaps ? Object.freeze(gaps) : NONE };
             if ((m & F_SOURCE) && fSource) view.source = fSource;
             if (m & F_UNITS) view.units = fUnits || NONE;
@@ -1090,6 +1179,8 @@ const DailyTrophies: TrophySdkGlobal = (function () {
             if (m & F_INPUT) { view.inputs = fInputs.length ? Object.freeze(fInputs.slice()) : NONE; fInputs.length = 0; fInputsOver = false; }
             if ((m & F_PARTY) && fParty) view.party = fParty;
             if ((m & F_CLAN) && fClan) view.clanFfa = fClan;
+            if ((m & F_DYING) && fDying) view.dyingLight = fDying;
+            if ((m & F_STRATEGY) && fStrategy) view.localStrategy = fStrategy;
             return Object.freeze(view);
         }
         /* one clan sample (observations.md "clan"): canonical and bound to the earning life, or null (the
@@ -1147,7 +1238,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
         const gapOf = (id: string, reason: TrophyFamilyGap['reason']): void => { if (!fGaps.some(g => g.family === id)) fGaps.push(Object.freeze({ family: id, reason })); };
         /* one family observation (contract 1.3.0): validated and made canonical at once, for the open
          * update; a malformed entry is dropped and its family is incomplete ('missing') */
-        function family(x: Obs<'source' | 'units' | 'own.cells' | 'cell.deltas' | 'eats' | 'input' | 'party' | 'clan' | 'incomplete'>): void {
+        function family(x: Obs<'source' | 'units' | 'own.cells' | 'cell.deltas' | 'eats' | 'input' | 'party' | 'clan' | 'dyinglight' | 'strategy.local' | 'incomplete'>): void {
             const s = sub;
             switch (x.kind) {
                 case 'source': {
@@ -1185,11 +1276,32 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                 if (!identity(uLife)) return;
                 const i: Mutable<TrophyInputIntent> = { action: x.action, life: uLife, t: x.t };
                 if (num(x.x) && num(x.y)) { i.x = x.x; i.y = x.y; }
+                /* revision 2 only: a device the adapter did not name, or named wrongly, is 'unknown' (never guessed) */
+                if (s.device) i.device = x.device !== undefined && DEVICES.indexOf(x.device) >= 0 ? x.device : 'unknown';
                 fInputs.push(Object.freeze(i));
                 return;
             }
             open(x.packet);
             switch (x.kind) {
+                case 'dyinglight': {
+                    /* one sample per committed packet; a second or malformed one voids it (a gap) */
+                    if (!(s.observe & F_DYING)) return;
+                    if (fDying || typeof x.active !== 'boolean' || !Number.isSafeInteger(x.generation) || x.generation < 0 || !span(x.clockMs) || x.clockMs > Number.MAX_SAFE_INTEGER) {
+                        fDying = null; gapOf('observe.dyinglight', 'missing'); return;
+                    }
+                    fDying = Object.freeze({ active: x.active, generation: x.generation, clockMs: x.clockMs });
+                    return;
+                }
+                case 'strategy.local': {
+                    if (!(s.observe & F_STRATEGY)) return;
+                    let v: TrophyLocalStrategyView | null = null;
+                    try { v = copyStrategy(x.sample); } catch (e) { v = null; }
+                    /* a sample from the future, or older than STRATEGY_AGE_MS, is no sample */
+                    const now = o.mono();
+                    if (fStrategy || !v || v.sampleAt > now || now - v.sampleAt > STRATEGY_AGE_MS) { fStrategy = null; gapOf('observe.strategy-local', 'missing'); return; }
+                    fStrategy = v;
+                    return;
+                }
                 case 'incomplete': {
                     const id = 'observe.' + x.family;
                     if (s.observe & (OBSERVE[id] || 0)) gapOf(id, x.reason === 'overflow' ? 'overflow' : 'unavailable');
@@ -1308,7 +1420,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
             const head = base();
             send({ ...head, source: 'board', complete: true, board: Object.freeze({ rank: h.rank, listed: h.listed, intervalMs: 0, worst: 0 }) }, h.t);
         }
-        function record(ev: Exclude<TrophyObservation, Obs<'eat.detail' | 'cells' | 'split.sent' | 'source' | 'units' | 'own.cells' | 'cell.deltas' | 'eats' | 'input' | 'party' | 'clan' | 'incomplete'>>): void {
+        function record(ev: Exclude<TrophyObservation, Obs<'eat.detail' | 'cells' | 'split.sent' | 'source' | 'units' | 'own.cells' | 'cell.deltas' | 'eats' | 'input' | 'party' | 'clan' | 'dyinglight' | 'strategy.local' | 'incomplete'>>): void {
             if (!sub) return;
             if (held && ev.kind !== 'board.interval') flush();
             if (ev.kind === 'life.end') {
@@ -1476,10 +1588,31 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                     return;
             }
         }
+        // Competition uses the same subscription, generation, clock and sink.
+        function competition(x: TrophyCompetitionObservation): void {
+            if (!sub || sub.closed || !sub.competition) return;
+            try {
+                const v = copyCompetition(x.view), st = o.status();
+                if (!st.eligible || st.mode !== v.mode || !timeOk(x.t) || !countOk(x.connection) ||
+                    !countOk(x.epoch) || !countOk(x.packet) || !posInt(x.life) || typeof x.spawnConfirmed !== 'boolean') return;
+                statusChanged();
+                header(x);
+                if (life !== x.life) { life = x.life; segment++; }
+                packet = x.packet;
+                const local = lifeToken();
+                send({ kind: 'transaction', source: 'competition', session: o.session, scope,
+                    server: serverToken(), connection: conn, epoch, packet, stream: streamToken(), life: local,
+                    owners: Object.freeze({ local, units: NO_UNITS, complete: true }), complete: true,
+                    spawnConfirmed: x.spawnConfirmed, time: null, competition: v }, x.t);
+            } catch (e) {
+                segment++;
+                send({ kind: 'gap', reason: 'invalid' }, o.mono());
+            }
+        }
         function observe(x: TrophyObservation): void {
             switch (x.kind) {
                 case 'eat.detail': case 'cells': case 'split.sent': detail(x); return;
-                case 'source': case 'units': case 'own.cells': case 'cell.deltas': case 'eats': case 'input': case 'party': case 'clan': case 'incomplete':
+                case 'source': case 'units': case 'own.cells': case 'cell.deltas': case 'eats': case 'input': case 'party': case 'clan': case 'dyinglight': case 'strategy.local': case 'incomplete':
                     if (held && sub && !sub.closed) flush();
                     family(x);
                     return;
@@ -1493,6 +1626,8 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                 if (!request || request.contractMajor !== 1 || typeof request.generation !== 'string' || !wanted) throw new Error('Unsupported request');
                 const ids = new Set(wanted.map(c => c.id));
                 const has = (id: string): boolean => ids.has(id);
+                for (const id of ids) if ((SINCE_MINOR[id] || 0) > request.contractMinor) throw new Error(id + ' requires contract 1.' + SINCE_MINOR[id]);
+                for (const c of wanted) if (c && revisionSince(c.id, c.minimumRevision) > request.contractMinor) throw new Error(c.id + ' revision ' + c.minimumRevision + ' requires contract 1.' + revisionSince(c.id, c.minimumRevision));
                 const world = has('world.mass') || has('world.interval') || has('world.cells'), consumption = has('consumption.own');
                 const combat = has('combat.eats') || has('combat.accounting') || has('merge.natural');
                 const split = has('split.confirmed') || has('virus.remote'), rank = has('rank.fresh');
@@ -1500,12 +1635,15 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                 if ((split && (splitMs === undefined || popMs === undefined)) || (rank && rankFreshMs === undefined)) throw new Error('Unsupported request');
                 /* contract 1.3.0: the requested observe.* families; those naming local lives need complete
                  * owners, hence the detail. The demand plan is made here once */
-                const observe = observeMask(ids), tx = world || consumption || combat || split || rank || observe !== 0, board = has('rank.listed');
+                /* contract 1.8.0: assistance.none needs the adapter's probe */
+                const assistance = has('assistance.none');
+                if (assistance && typeof o.assistance !== 'function') throw new Error('Unsupported assistance evidence');
+                const observe = observeMask(ids), tx = world || consumption || combat || split || rank || assistance || observe !== 0, board = has('rank.listed');
                 const detail = DETAIL.some(has) || (observe & F_OWNED) !== 0;
                 const s: Sub = {
                     generation: request.generation, sink, seq: 0, closed: false,
-                    world, cells: has('world.cells'), interval: has('world.interval'), consumption, combat, accounting: has('combat.accounting'), split, rank,
-                    board, tx, detail, observe,
+                    competition: has('observe.mode-competition'), world, cells: has('world.cells'), interval: has('world.interval'), consumption, combat, accounting: has('combat.accounting'), split, rank,
+                    board, assistance, tx, detail, observe, device: wanted.some(c => !!c && c.id === 'observe.input' && c.minimumRevision >= 2),
                     plan: Object.freeze({ generation: ++planGen, families: (tx || board ? F_RECORDS : 0) | (detail ? F_DETAIL : 0) | observe })
                 };
                 sub = s;
@@ -1526,7 +1664,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
             return f === undefined ? s.detail : (s.plan.families & (1 << FAMILIES.indexOf(f))) !== 0 && FAMILIES.indexOf(f) >= 0;
         };
         const plan = (): TrophyObservationPlan => { const s = sub; return s && !s.closed ? s.plan : NO_PLAN; };
-        return Object.freeze({ adapter, observe, wants, plan, flush, statusChanged });
+        return Object.freeze({ adapter, observe, wants, plan, flush, statusChanged, competition, wantsCompetition: () => !!sub && !sub.closed && sub.competition, competitionGap: () => { if (sub && !sub.closed && sub.competition) { segment++; send({ kind: 'gap', reason: 'invalid' }, o.mono()); } } });
     }
 
     /* ---------------------------------------------------------------- the attachment runtime (lifecycle-and-clocks.md) */
@@ -1823,7 +1961,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                          * replaced/deleted while the handle was unavailable (#146 RA-18-02). */
                         const reopened = await P.openStore();
                         const read = await reopened.read(g.key);
-                        const current = validRecord(read.record, g.key);
+                        const current = validRecord(read.record, g.key, g.day.date);
                         if (ledgerFingerprint(current) === ledgerFingerprint(base) && storedAwardMask(read.awarded) === g.awarded) {
                             g.store = store = reopened;
                         }
@@ -1943,12 +2081,14 @@ const DailyTrophies: TrophySdkGlobal = (function () {
             const block = (s: TrophyAttachmentState, why: string, byMode: boolean): void => { blocked = k + (byMode ? '|' + mode : ''); setState(s, why); };
             lastDate = u.date; lastRevision = 0;
             try {
-                if (!u.annual) { block('unpublished', u.date, false); return; }
+                let category: string;
+                try { category = P.categoryDate ? P.categoryDate(u.date) : u.date; } catch (e) { block('incompatible', 'category', false); return; }
+                if (!isDate(category)) { block('unpublished', u.date, false); return; }
                 let day: TrophyGroupedDay | null = null;
-                try { day = await P.resolveDay(u.date); } catch (e) { if (!stale()) block('faulted', 'load', false); return; }
+                try { day = await P.resolveDay(category); } catch (e) { if (!stale()) block('faulted', 'load', false); return; }
                 if (stale()) return;
                 if (!day) { block('unpublished', u.date, false); return; }
-                try { validDay(day, true); if (day.date !== u.date) throw new Error('date'); } catch (e) { block('incompatible', 'day', false); return; }
+                try { validDay(day, true); if (day.date !== category) throw new Error('date'); } catch (e) { block('incompatible', 'day', false); return; }
                 lastRevision = day.revision;
                 const neg = negotiate(day.requiredCapabilities, descriptor as TrophyAdapterDescriptor, mode);
                 if (!neg.ok) { missing = neg.missing; block('unavailable', 'capabilities', true); return; }
@@ -1959,7 +2099,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                 try { store = await P.openStore(); read = await store.read(k); } catch (e) { if (!stale()) block('storage', 'read', false); return; }
                 if (stale()) return;
                 let record: TrophyDayRecord | null;
-                try { record = validRecord(read.record, k); } catch (e) { block('corrupt', 'record', false); return; }
+                try { record = validRecord(read.record, k, category); } catch (e) { block('corrupt', 'record', false); return; }
                 let cp: TrophyGroupCheckpoint | null = null;
                 const migrate = day.migrateV2;
                 try {
@@ -2095,7 +2235,9 @@ const DailyTrophies: TrophySdkGlobal = (function () {
             if (!g || !st) return;
             if (rolled(g)) return;
             const v = obj(m);
-            const source = oneOf(v['source'], ['world', 'board'] as const);
+            const source = oneOf(v['source'], ['world', 'board', 'competition'] as const);
+            if (source === 'competition' && !g.views.has('competition')) return;
+            if (source !== 'competition' && g.views.has('competition')) { brk('gap'); return; }
             if (source === 'board' && !g.views.has('board')) return;
             tok(v['session']); tok(v['server']); count(v['connection']); count(v['epoch']); count(v['packet']);
             if (v['scope'] !== st.scope) throw bad();
@@ -2118,14 +2260,20 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                 (!has('combat') || tr.combat) &&
                 (!has('splitInteractions') || tr.split) &&
                 (!has('consumption') || tr.consumption) &&
+                (!has('assistance') || tr.assistance) &&
                 (!has('observed') || tr.observe === g.observe) &&
                 !has('cooperativeMotion');
             let frame: Pending;
-            if (source === 'board') {
+            if (source === 'competition') {
+                const competition = copyCompetition(v['competition']);
+                if (competition.mode !== st.mode || !listed || units.length) throw bad();
+                frame = Object.freeze({ kind: 'frame' as const, version: 1 as const, stream, life, at: m.at, localLife: local, ownedLives, eligible: st.eligible, continuity: complete, spawnConfirmed, competition });
+            } else if (source === 'board') {
                 frame = Object.freeze({ kind: 'frame' as const, version: 1 as const, stream, life, at: m.at, localLife: local, ownedLives, eligible: st.eligible, continuity: complete, spawnConfirmed, board: copyBoard(v['board']) });
             } else if (fast) {
                 const p: Mutable<Pending> = { kind: 'frame', version: 1, stream, life, at: m.at, localLife: local, ownedLives, eligible: st.eligible, continuity: complete, spawnConfirmed };
                 if (has('world')) p.world = v['world'] as TrophyWorldView;
+                if (has('assistance')) p.assistance = v['assistance'] as TrophyAssistanceView;
                 if (has('rank')) p.rank = g.rankMarker ? v['rank'] as TrophyRankView : copyRank(v['rank'], false);
                 if (has('combat')) p.combat = v['combat'] as readonly TrophyCombatEat[];
                 if (has('splitInteractions')) p.splitInteractions = v['splitInteractions'] as readonly TrophySplitInteraction[];
@@ -2137,6 +2285,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                 frame = Object.freeze({
                     ...base,
                     ...(has('world') ? { world: copyWorld(v['world'], g.cells, g.interval) } : {}),
+                    ...(has('assistance') ? { assistance: copyAssistance(v['assistance']) } : {}),
                     ...(has('rank') ? { rank: copyRank(v['rank'], g.rankMarker) } : {}),
                     ...(has('combat') ? { combat: copyCombat(v['combat']) } : {}),
                     ...(has('splitInteractions') ? { splitInteractions: copySplit(v['splitInteractions']) } : {}),

@@ -1,0 +1,49 @@
+{
+  "date": "01-12",
+  "revision": 1,
+  "apiVersion": 3,
+  "title": "The Art of Multibox",
+  "introduction": "Two independently controlled local units, one coordinated strategy. Five live-game challenges test survival, switching, mass transfer and coordinated combat. Only verified independent enemy-cell captures count; no Practice, Replay, automation or own-unit feeding counts as combat. Candidate, not published.",
+  "capabilities": [
+    "lifecycle",
+    "observe.consumption",
+    "observe.input",
+    "observe.units",
+    "ownership",
+    "source.agario.live",
+    "world.interval",
+    "world.mass"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "Double Trouble",
+      "instructions": "Keep the same two units alive at 1,000 mass each or more for at least 3 continuous minutes. Both must consume independent enemy cells during the qualifying run.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "Switch and Strike",
+      "instructions": "Complete 15 verified split captures within 5 seconds after switching between the two units. Both unit roles must contribute. Each switch can count once.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "Tactical Transfer",
+      "instructions": "Complete 10 verified transfers of at least 500 mass between the units, each followed within 10 seconds by the receiving unit consuming an independent enemy cell of at least 1,000 mass.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "Double Assault",
+      "instructions": "Complete 10 pairs of separate independent enemy-cell captures of at least 1,000 mass each, one by each unit, within 8 seconds of each other. Each capture can count toward only one pair.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "Multibox Legend",
+      "instructions": "During one uninterrupted run, reach at least 30,000 combined mass with each unit at least 5,000 mass, and consume at least 10 independent enemy cells with each unit without either dying.",
+      "trophies": 5
+    }
+  ]
+}

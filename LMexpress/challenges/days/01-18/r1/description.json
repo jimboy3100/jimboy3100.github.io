@@ -1,0 +1,49 @@
+{
+  "date": "01-18",
+  "revision": 1,
+  "apiVersion": 3,
+  "title": "The Art of Recombination",
+  "introduction": "Earn up to 15 trophies in eligible live official Agar.io FFA on UTC day 18 of each month by bringing your own cells back together. A recombination starts when your cell count is seen arriving at exactly two, four or eight and continues while those exact cells only merge naturally: a new split, a virus pop, a hostile or unknown loss, feeding between your own units, a connection gap, a reset or a death ends it without credit. Completed recombinations carry across lives and servers; Recombination Legend needs one life. One merge may advance several trials. No Practice, Replay, bots or autoplay. The original banner shows eight cells drawn together into one.",
+  "capabilities": [
+    "combat.eats",
+    "consumption.own",
+    "interference",
+    "lifecycle",
+    "merge.natural",
+    "ownership",
+    "source.agario.live",
+    "world.cells"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "Back Together",
+      "instructions": "Complete ten natural two-to-one recombinations: from exactly two own cells to one, keeping at least 90% of the mass you had when the two cells were first observed.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "Balanced Recovery",
+      "instructions": "Complete five natural four-to-two recombinations that keep at least 90% of the starting mass, with each of the two remaining cells holding at least 35% of your total mass.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "Safe Reunion",
+      "instructions": "Complete five natural eight-to-one recombinations that start at 5,000 mass or more. A hostile loss of any of the eight cells ends the recombination.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "Combat Reunion",
+      "instructions": "Complete three natural eight-to-two recombinations, consuming at least 3,000 enemy mass with those cells before they are down to two.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "Recombination Legend",
+      "instructions": "In one life, complete three separate natural four-to-one recombinations that each start at 10,000 mass or more, and consume at least 15,000 enemy mass during that life.",
+      "trophies": 5
+    }
+  ]
+}

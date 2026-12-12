@@ -1,4 +1,4 @@
-/* Daily Trophy SDK: public declarations, contract 1.4.0 (#143, #221).
+/* Daily Trophy SDK: public declarations, contract 1.5.0 (#143, #221, #223).
  *
  * Normative together with the documents in this folder (spec/README.md is the index). Engine
  * neutral: nothing here names a mod, an engine object, a socket opcode, the DOM or a renderer. A
@@ -136,6 +136,10 @@ interface TrophyEvidenceBuilderOptions {
     /** rank.fresh: a board observation is fresh for rankFreshMs. Without it, a request for rank.fresh is
      * refused */
     readonly rankFreshMs?: number;
+    /** assistance.none (contract 1.8.0): the adapter's latched local assistance probe, read at every
+     * world transaction while assistance.none is requested (cheap: no scan). Without it, a request for
+     * assistance.none is refused */
+    assistance?(): TrophyAssistanceView;
 }
 
 /** The header of an observation of the game's committed state: commit time (monotonic ms), the
@@ -202,7 +206,7 @@ type TrophyObservation =
     /** family 'input': a gameplay input of a local life went out at t (an intent, never proof that the
      * server acted on it). unit: '' for the earning life, else its unit key; x, y: the aim target in
      * the coordinates of the cell observations (NaN: none) */
-    | Readonly<{ kind: 'input'; t: number; action: 'split' | 'eject' | 'aim'; unit: string; x: number; y: number }>
+    | Readonly<{ kind: 'input'; t: number; action: 'split' | 'eject' | 'aim'; unit: string; x: number; y: number; device?: TrophyInputDevice }>
     /** family 'party': the local party state whenever it may have changed. token: a party token is set
      * locally; relayClaims: other players a relay lists as party members (claims, never proof) */
     | Readonly<{ kind: 'party'; mode: string; token: boolean; relayClaims: number }>
@@ -216,6 +220,13 @@ type TrophyObservation =
      * committed mass, ageMs (sample time minus the receipt of that report), rank (0: none), rankAgeMs,
      * listed. Remote values are client claims carried by a relay, never server proof */
     | Readonly<{ kind: 'clan'; mode: string; scope: string; serial: number; t: number; complete: boolean; keys: readonly string[]; data: readonly number[] }>
+    /** family 'dyinglight' (contract 1.6.0): the local Dying Light scenery clock at this committed update
+     * packet. active: the visible, live, non-replay local cycle runs; generation changes at every
+     * interruption of its continuity; clockMs its visible-time clock (never a server time) */
+    | Readonly<{ kind: 'dyinglight'; packet: number; active: boolean; generation: number; clockMs: number }>
+    /** family 'strategy-local' (contract 1.7.0): the last local sample of Full Map coverage, voice
+     * readiness and outgoing audio energy, attached to update packet (sampled off the packet path) */
+    | Readonly<{ kind: 'strategy.local'; packet: number; sample: TrophyLocalStrategyView }>
     /** any family: what the adapter could not observe for update packet ('unavailable': the source
      * has no such facts now; 'overflow': it dropped some) */
     | Readonly<{ kind: 'incomplete'; packet: number; family: TrophyObservationFamily; reason: 'unavailable' | 'overflow' }>;
@@ -223,7 +234,7 @@ type TrophyObservation =
 /** The observation families of the demand plan, in bit order (DailyTrophies.families): records (the
  * headed observations of a world update or board), detail (eat.detail, cells, split.sent), then the
  * contract 1.3.0 families. */
-type TrophyObservationFamily = 'records' | 'detail' | 'source' | 'units' | 'own-cells' | 'cell-deltas' | 'consumption' | 'input' | 'party' | 'clan-ffa';
+type TrophyObservationFamily = 'records' | 'detail' | 'source' | 'units' | 'own-cells' | 'cell-deltas' | 'consumption' | 'input' | 'party' | 'clan-ffa' | 'dyinglight' | 'strategy-local';
 
 /** The builder's demand plan, made once per subscription (contract 1.3.0). generation: changes with
  * every subscription (0: none); families: bit i set = DailyTrophies.families[i] is requested. An
@@ -239,6 +250,9 @@ interface TrophyObservationPlan {
 interface TrophyEvidenceBuilder {
     readonly adapter: TrophyGameEvidenceAdapter;
     observe(observation: TrophyObservation): void;
+    competition(observation: TrophyCompetitionObservation): void;
+    wantsCompetition(): boolean;
+    competitionGap(): void;
     /** without a family: the current subscription needs the detail observations; with one (contract
      * 1.3.0): that family is requested */
     wants(family?: TrophyObservationFamily): boolean;
@@ -340,10 +354,19 @@ interface TrophyTimeBounds {
 /** One committed, atomic transaction (a world update or a leaderboard packet) after it parsed and
  * survived end-of-packet checks. Never partial: either everything relevant of the packet is here,
  * or the adapter sends a gap instead. Families appear only when requested (capabilities.md). */
+/** Committed competition facts; never inferred from an FFA leaderboard. */
+type TrophyCompetitionView =
+    | Readonly<{ mode: 'agario.teams'; complete: true; team: TrophyToken; share: number; captures: readonly number[]; mass: number; count: number; intervalMs: number }>
+    | Readonly<{ mode: 'agario.battleroyale'; complete: true; round: TrophyToken; phase: 'start' | 'playing' | 'result' | 'abort'; startPlayers: number; place: number }>;
+interface TrophyCompetitionObservation extends TrophyObservationHeader {
+    readonly spawnConfirmed: boolean;
+    readonly view: TrophyCompetitionView;
+}
+
 interface TrophyTransactionMessage extends TrophyMessageHeader {
     readonly kind: 'transaction';
     /** world: a world update; board: a leaderboard packet (only the board family) */
-    readonly source: 'world' | 'board';
+    readonly source: 'world' | 'board' | 'competition';
     readonly session: TrophyToken;
     /** earning scope at commit (equal to the last status scope) */
     readonly scope: string;
@@ -361,6 +384,8 @@ interface TrophyTransactionMessage extends TrophyMessageHeader {
     readonly spawnConfirmed: boolean;
     readonly time: TrophyTimeBounds | null;
     readonly world?: TrophyWorldView;
+    /** assistance.none (contract 1.8.0): positive local proof for the observed life, never inferred from silence */
+    readonly assistance?: TrophyAssistanceView;
     readonly rank?: TrophyRankView;
     readonly combat?: readonly TrophyCombatEat[];
     readonly splitInteractions?: readonly TrophySplitInteraction[];
@@ -369,6 +394,7 @@ interface TrophyTransactionMessage extends TrophyMessageHeader {
     readonly board?: TrophyBoardView;
     /** contract 1.3.0: the observe.* capabilities' families */
     readonly observed?: TrophyObservedView;
+    readonly competition?: TrophyCompetitionView;
 }
 
 type TrophyEvidenceMessage = TrophyStatusMessage | TrophyLifecycleMessage | TrophyGapMessage | TrophyTransactionMessage;
@@ -499,6 +525,31 @@ interface TrophyObservedView {
     readonly party?: TrophyPartyView;
     /** observe.clan-ffa (contract 1.4.0) */
     readonly clanFfa?: TrophyClanFfaView;
+    /** observe.dyinglight (contract 1.6.0): the local scenery cycle, not a server mechanic */
+    readonly dyingLight?: TrophyDyingLightView;
+    /** observe.strategy-local (contract 1.7.0): sampled local conditions, never remote identity or speech */
+    readonly localStrategy?: TrophyLocalStrategyView;
+}
+/** observe.dyinglight (evidence.md "dyingLight") */
+interface TrophyDyingLightView {
+    readonly active: boolean;
+    readonly generation: number;
+    readonly clockMs: number;
+}
+/** observe.strategy-local (evidence.md "localStrategy"): sampleAt on the monotonic clock; audioActive
+ * true only with both readiness flags (outgoing audio energy, not speech or its reception) */
+interface TrophyLocalStrategyView {
+    readonly sampleAt: number;
+    readonly mapReady: boolean;
+    readonly voiceConnected: boolean;
+    readonly audioActive: boolean;
+}
+/** assistance.none (evidence.md "assistance"): complete, the adapter observed the life from its spawn
+ * with its audited helper list; unassistedSinceSpawn true only with complete and no active helper,
+ * automation or interruption since the confirmed spawn (latched false for the rest of the life) */
+interface TrophyAssistanceView {
+    readonly complete: boolean;
+    readonly unassistedSinceSpawn: boolean;
 }
 /** family: the observe.* capability id; missing: the adapter sent nothing for it this update */
 interface TrophyFamilyGap {
@@ -563,12 +614,17 @@ interface TrophyObservedEat {
 }
 /** an input that went out (an intent): t its send time on the monotonic clock, life the local life
  * it was routed to; x, y the aim target when there is one */
+/** observe.input revision 2 (contract 1.11.0): the input that produced an intent, from the trusted input event that
+ * caused it (never the screen size or the user agent); 'unknown' when none was observed (gamepad, macro, script) */
+type TrophyInputDevice = 'touch' | 'mouse' | 'pen' | 'keyboard' | 'unknown';
 interface TrophyInputIntent {
     readonly action: 'split' | 'eject' | 'aim';
     readonly life: TrophyToken;
     readonly t: number;
     readonly x?: number;
     readonly y?: number;
+    /** only for a day requiring observe.input revision 2 */
+    readonly device?: TrophyInputDevice;
 }
 /** membership: 'claimed' when a relay lists party members (claims, never which cell is whose),
  * 'unknown' otherwise. Remote identity is never inferred from names, skins or colours */
@@ -633,6 +689,8 @@ interface TrophyDayFrame {
     readonly continuity: boolean;
     readonly spawnConfirmed: boolean;
     readonly world?: TrophyWorldView;
+    /** assistance.none (contract 1.8.0): positive local proof for the observed life, never inferred from silence */
+    readonly assistance?: TrophyAssistanceView;
     readonly rank?: TrophyRankView;
     readonly combat?: readonly TrophyCombatEat[];
     readonly splitInteractions?: readonly TrophySplitInteraction[];
@@ -641,6 +699,7 @@ interface TrophyDayFrame {
     readonly board?: TrophyBoardView;
     /** contract 1.3.0: only the observe.* families the day (or its unfinished slots) required */
     readonly observed?: TrophyObservedView;
+    readonly competition?: TrophyCompetitionView;
 }
 
 /** A continuity boundary of the current stream/life. complete is present only on combat-settled. */
@@ -673,7 +732,9 @@ interface TrophyGroupCheckpoint {
 
 /** One objective row of a slot. id: /^[a-z0-9][a-z0-9_-]{0,31}$/, stable across revisions when the
  * meaning is the same (a done id is stored as a completed stage); label: 1-80 characters of plain
- * text; current may exceed target; unit: 'count', 'mass', 'ms', 'ratio' or another short word. */
+ * text; current may exceed target; unit: 'count', 'mass', 'ms', 'seconds', 'ratio' or another short
+ * word (at most 16 characters). A time row must say 'ms' or 'seconds': the generic HUD shows those
+ * two as a clock time and every other unit as a number (TrophyHudObjective). */
 interface TrophyObjective {
     readonly id: string;
     readonly label: string;
@@ -879,6 +940,10 @@ interface TrophyLedgerStore {
     read(key: string): Promise<{ readonly record: TrophyDayRecord | null; readonly awarded: readonly number[] }>;
     write(w: TrophyLedgerWrite): Promise<'ok' | 'conflict'>;
     awards(scope: string): Promise<readonly TrophyAward[]>;
+    /** Optional, read only, never called by the SDK core: one page of a scope's awards for a host's
+     * history view, newest id first. before: the id the previous page ended with (null: from the
+     * newest); limit: 1-500. next: the last id returned when more may follow, else null. */
+    page?(scope: string, before: string | null, limit: number): Promise<{ readonly awards: readonly TrophyAward[]; readonly next: string | null }>;
 }
 
 /* ---------------------------------------------------------------- runtime (spec/lifecycle-and-clocks.md) */
@@ -895,7 +960,9 @@ interface TrophyPlatform {
     /** the exclusive tracking lease of a scope (null: another tab holds it); the returned function
      * releases it */
     lease(scope: string): Promise<(() => void) | null>;
-    /** the published grouped day of a UTC date, loaded and registered (null: none published) */
+    /** Optional mapping from actual UTC MM-DD to a reusable package date. Ledger identity always uses the actual date. */
+    categoryDate?(date: string): string;
+    /** the published grouped day of a package date, loaded and registered (null: none published) */
     resolveDay(date: string): Promise<TrophyGroupedDay | null>;
     /** a durably stored new award (after its write committed) */
     onAward(award: TrophyAward): void;
@@ -983,6 +1050,16 @@ interface TrophyLimits {
 
 /* ---------------------------------------------------------------- browser services (sdk/src/platform/browser) */
 
+/** One objective row as the HUD model shows it. unit (optional; API 2 rows have none): a
+ * TrophyObjective unit; 'ms' and 'seconds' are shown as a clock time (m:ss, h:mm:ss from an hour),
+ * any other unit or none as the whole number. */
+interface TrophyHudObjective {
+    readonly label: string;
+    readonly current: number;
+    readonly target: number;
+    readonly done: boolean;
+    readonly unit?: string;
+}
 /** What the generic HUD model renders: a day's status and its slots' objective rows. */
 interface TrophyHudInput {
     readonly date: string;
@@ -993,7 +1070,7 @@ interface TrophyHudInput {
         completed: boolean;
         /** '' or why the slot is not evaluated */
         disabled: string;
-        progress: readonly Readonly<{ label: string; current: number; target: number; done: boolean }>[];
+        progress: readonly TrophyHudObjective[];
     }>[];
 }
 /** The host's localized texts for the HUD model. */
@@ -1010,6 +1087,7 @@ interface TrophyNotices {
     told(reason: string): boolean;
 }
 interface TrophyPlatformOptions {
+    categoryDate?(date: string): string;
     resolveDay(date: string): Promise<TrophyGroupedDay | null>;
     onAward(award: TrophyAward): void;
     onChange(): void;
@@ -1033,6 +1111,9 @@ interface TrophyBrowserServices {
     /** the IndexedDB ledger (database 'lmLiveTrophies': stores days and awards) */
     indexedDbStore(name?: string): Promise<TrophyLedgerStore>;
     notices(show: (reason: string) => void): TrophyNotices;
+    /** one objective row as text: "label: current / target" in its unit, a check mark when done (the HUD
+     * lines and a host's other views of the same rows) */
+    objectiveText(row: TrophyHudObjective): string;
     /** the HUD text lines of a view (the host only places them) */
     hudLines(view: TrophyHudInput, labels: TrophyHudLabels): string[];
     /** a TrophyPlatform from these services and the host's day resolver and callbacks */

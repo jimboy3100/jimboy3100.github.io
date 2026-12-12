@@ -42,7 +42,7 @@ type LmDetail =
     | { kind: 'x.split'; t: number }
     | LmFamilyX;
 /* the observation families as the collector hands them over (contract 1.3.0: the observation of the same name, kind 'x.' + its kind) */
-type LmFamilyKind = 'source' | 'units' | 'own.cells' | 'cell.deltas' | 'eats' | 'input' | 'party' | 'clan' | 'incomplete';
+type LmFamilyKind = 'source' | 'units' | 'own.cells' | 'cell.deltas' | 'eats' | 'input' | 'party' | 'clan' | 'dyinglight' | 'strategy.local' | 'incomplete';
 type LmFamilyX = Extract<TrophyObservation, { kind: LmFamilyKind }> extends infer O ? O extends { kind: infer K } ? Omit<O, 'kind'> & { readonly kind: `x.${K & string}` } : never : never;
 interface LmHandle {
     readonly adapter: TrophyGameEvidenceAdapter; record(e: LmRecord): void; detail(x: LmDetail): void; wants(family?: TrophyObservationFamily): boolean; plan(): TrophyObservationPlan;
@@ -54,9 +54,11 @@ const LM_OFFERS: readonly string[] = ['combat.accounting', 'combat.eats', 'consu
 const LM_OBSERVE: readonly string[] = ['observe.cell-deltas', 'observe.consumption', 'observe.input', 'observe.own-cells', 'observe.party', 'observe.source', 'observe.units'];
 /* contract 1.4.0 (#221): the same-room clan participants */
 const LM_CLAN: readonly string[] = ['observe.clan-ffa'];
+/* contracts 1.6.0-1.8.0 (#223, batch B1): the scenery cycle, the local strategy sample and the helper audit */
+const LM_B1: readonly string[] = ['assistance.none', 'observe.dyinglight', 'observe.strategy-local'];
 interface LmAdapterApi {
-    readonly mode: string; readonly descriptor: TrophyAdapterDescriptor; readonly v2Descriptor: TrophyAdapterDescriptor;
-    createLegendModAdapter(o: { session: string; mono(): number; status(): LmStatus }): LmHandle;
+    readonly mode: string; readonly experimentalMode: string; readonly expandingLandMode: string; readonly descriptor: TrophyAdapterDescriptor; readonly v2Descriptor: TrophyAdapterDescriptor;
+    createLegendModAdapter(o: { session: string; mono(): number; status(): LmStatus; assistance?(): TrophyAssistanceView }): LmHandle;
 }
 /* the adapter with the core it builds on (one realm); while trace is set every message an adapter
  * publishes is appended to it in canonical form (E: the equivalence golden) */
@@ -65,7 +67,7 @@ function lmAdapter(): LmAdapterApi {
     const A = (new Function(read(CORE + '.js') + '\n' + read(ADAPTER + '.js') + '\nreturn LMTrophyAdapter;') as () => unknown)() as LmAdapterApi;
     return Object.freeze({
         ...A,
-        createLegendModAdapter(o: { session: string; mono(): number; status(): LmStatus }): LmHandle {
+        createLegendModAdapter(o: { session: string; mono(): number; status(): LmStatus; assistance?(): TrophyAssistanceView }): LmHandle {
             const h = A.createLegendModAdapter(o), tag = 'h' + (++traced) + ' ';
             const adapter: TrophyGameEvidenceAdapter = Object.freeze({
                 descriptor: h.adapter.descriptor,
@@ -318,8 +320,17 @@ function schemaTests(): void {
     const inJson = new Map<string, string>(registry.capabilities.map(c => [c.id, [c.view === null ? 'null' : c.view, ...c.requires].join(',')]));
     for (const id of registry.api2.ids) inJson.set(id, 'null');
     const diff = [...new Set([...inCore.keys(), ...inJson.keys()])].filter(id => inCore.get(id) !== inJson.get(id));
-    check('S2 capabilities.json is valid and equals the core registry (views, requirements, API 2 ids)', !valid(registry, 'capability-registry.schema.json').length && !diff.length && inCore.size === 36,
+    check('S2 capabilities.json is valid and equals the core registry (views, requirements, API 2 ids)', !valid(registry, 'capability-registry.schema.json').length && !diff.length && inCore.size === 43,
         [valid(registry, 'capability-registry.schema.json'), diff, inCore.size]);
+    /* #223: one additive version line; each addition keeps its minor and no family bit moves */
+    const since = (id: string): string => { const c = (registry.capabilities as { id: string; revisions?: { since: string }[] }[]).find(x => x.id === id); return c && c.revisions && c.revisions[0] ? c.revisions[0].since : ''; };
+    const Cv = core(), famBits = Cv.families.join();
+    check('S2b contract 1.11.0 is one additive line (#223): observe.clan-ffa since 1.4.0 keeps family bit 9; observe.mode-competition and source.agario.party-local since 1.5.0 take no family bit; observe.dyinglight 1.6.0 bit 10, observe.strategy-local 1.7.0 bit 11, assistance.none 1.8.0 view assistance and no bit; source.agario.experimental 1.9.0 and source.expandingland.live 1.10.0, no bit; competition needs an adapter of minor 5',
+        Cv.contract.version === '1.11.0' && (registry as unknown as { contract: string }).contract === '1.11.0' && since('source.expandingland.live') === '1.10.0' && since('source.agario.experimental') === '1.9.0' && since('observe.clan-ffa') === '1.4.0' && since('observe.mode-competition') === '1.5.0' && since('source.agario.party-local') === '1.5.0' &&
+        since('observe.dyinglight') === '1.6.0' && since('observe.strategy-local') === '1.7.0' && since('assistance.none') === '1.8.0' &&
+        famBits === 'records,detail,source,units,own-cells,cell-deltas,consumption,input,party,clan-ffa,dyinglight,strategy-local' &&
+        Cv.negotiate([{ id: 'observe.mode-competition', minimumRevision: 1 }], { adapterId: 'v', adapterVersion: '1', contractMajor: 1, supportedMinor: 4, capabilities: [{ id: 'observe.mode-competition', revision: 1, modes: ['agario.teams'] }, { id: 'ownership', revision: 1, modes: ['agario.teams'] }, { id: 'lifecycle', revision: 1, modes: ['agario.teams'] }, { id: 'source.agario.live', revision: 1, modes: ['agario.teams'] }], unavailable: [] }, 'agario.teams').ok === false,
+        [Cv.contract, famBits]);
     const cases = json(SDK + 'conformance/cases.json');
     check('S3 conformance/cases.json is valid', !valid(cases, 'conformance-case.schema.json').length, valid(cases, 'conformance-case.schema.json'));
     const A = lmAdapter(), ids = new Set(inJson.keys());
@@ -648,6 +659,34 @@ function v2Record(seq: number, slot1: TrophyJson, extra?: object): TrophyDayReco
     return Object.assign({ id: KEY, scope: 'u', year: 2026, date: '06-15', seq, updatedAt: 0, slots: [1, 2, 3, 4, 5].map(n => ({ slot: n, revision: 1, schema: 1, checkpoint: n === 1 ? slot1 : null, stages: n === 1 ? ['food'] : [] })) }, extra || {});
 }
 const award = (slot: number): TrophyAward => ({ id: KEY + '|' + slot, scope: 'u', year: 2026, date: '06-15', slot, trophies: slot, revision: 1, at: 0 });
+async function monthlyCycleTests(): Promise<void> {
+    const store = memStore();
+    const run = (month: number, date: number, year = 2026) => rig({
+        store,
+        day: (C, log) => probeDay(C, PROBE_REQ, log, { date: '01-' + String(date).padStart(2, '0') }),
+        prepare(e) {
+            e.wall = Date.UTC(year, month - 1, date, 12);
+            e.P.categoryDate = d => '01-' + d.slice(3);
+        }
+    });
+    const first = await run(2, 15);
+    await first.eat('food', 3);
+    await detachAll(first.att, first.e);
+    const id = 'u|2026|02-15';
+    check('M1 February earns an award under its actual date; package checkpoint retains category', store.awardMap.has(id + '|1') && store.days.get(id)?.group?.checkpoint.date === '01-15');
+    const resumed = await run(2, 15);
+    check('M2 same-day reload restores monthly category checkpoint and does not award twice', resumed.att.diagnostics().state === 'tracking' && resumed.att.diagnostics().view?.slots[0]?.completed === true);
+    await detachAll(resumed.att, resumed.e);
+    const next = await run(3, 15);
+    check('M3 same category next month starts fresh', next.att.diagnostics().state === 'tracking' && next.att.diagnostics().view?.slots[0]?.completed === false);
+    await next.eat('food', 3);
+    await detachAll(next.att, next.e);
+    check('M4 monthly repetitions earn independent awards without deleting February', store.awardMap.has(id + '|1') && store.awardMap.has('u|2026|03-15|1'));
+    const leap = await run(2, 29, 2028);
+    await leap.eat('food', 3);
+    await detachAll(leap.att, leap.e);
+    check('M5 leap day runs category 29 and retains leap-date award key', store.awardMap.has('u|2028|02-29|1') && store.days.get('u|2028|02-29')?.group?.checkpoint.date === '01-29');
+}
 async function ledgerTests(): Promise<void> {
     /* API 2 record and award of the same date */
     const s1 = memStore();
@@ -895,10 +934,10 @@ async function ownersTests(): Promise<void> {
 const JAN: readonly (readonly string[])[] = [
     ['combat.accounting', 'combat.eats', 'lifecycle', 'merge.natural', 'ownership', 'rank.fresh', 'source.agario.live', 'world.cells'],
     ['combat.eats', 'interference', 'lifecycle', 'ownership', 'source.agario.live', 'split.confirmed', 'virus.remote', 'world.mass'],
-    ['combat.eats', 'event.time-bounds', 'interference', 'jump.motion', 'lifecycle', 'ownership', 'party.ownership', 'source.agario.live', 'source.agario.party', 'split.confirmed', 'split.lineage']
+    ['combat.eats', 'consumption.own', 'interference', 'lifecycle', 'ownership', 'source.agario.live', 'split.confirmed', 'world.cells']
 ];
 /* what Legend Mod cannot prove for each day (January 1 and 2: nothing) */
-const JAN_MISSING_ON_LM: readonly string[] = ['', '', 'event.time-bounds,jump.motion,party.ownership,source.agario.party,split.lineage'];
+const JAN_MISSING_ON_LM: readonly string[] = ['', '', ''];
 /* the requirements plus every capability they imply (an offer counts only with its own requirements) */
 function withImplied(ids: readonly string[]): string[] {
     const registry = (json(SDK + 'spec/capabilities.json') as { capabilities: { id: string; requires: string[] }[] }).capabilities;
@@ -917,17 +956,42 @@ async function candidateTests(): Promise<void> {
         days.every((d, i) => d.apiVersion === 3 && d.date === '01-0' + (i + 1) && d.revision === 1 && d.requiredCapabilities.map(c => c.id + '@' + c.minimumRevision).join() === (JAN[i] as string[]).map(id => id + '@' + (i === 0 && id === 'rank.fresh' ? 2 : 1)).join()) && again === days[0],
         days.map(d => d.requiredCapabilities.map(c => c.id)));
     const gaps = days.map(d => C.negotiate(d.requiredCapabilities, A.descriptor, A.mode));
-    check('K2 on Legend Mod January 1 and 2 negotiate; January 3 is unavailable, its gaps are the adapter\'s declared capabilities (README.md)',
+    check('K2 on Legend Mod all three candidates negotiate; January 3 remains unpublished',
         gaps.every((g, i) => g.ok === !JAN_MISSING_ON_LM[i] && g.missing.map(m => m.id).sort().join() === JAN_MISSING_ON_LM[i] && g.missing.every(m => m.reason === 'declared' && m.detail.length > 10)), gaps.map(g => g.missing.map(m => m.id + ':' + m.reason)));
-    /* the published days (manifest.json): exactly January 1 and 2; each description is API 3 and
-     * declares the capabilities its package requires; January 3 (unavailable on Legend Mod) is not published */
+    /* the published days (manifest.json): the whole January calendar (#223, owner approval 2026-12-12), one
+     * revision per category: revision 2 for January 11 and 12 (January 12 revision 1 must never be published:
+     * it would negotiate observe.input@2 with another meaning), revision 1 for every other day; the January 1
+     * and 2 descriptions are API 3 and declare the capabilities their packages require */
     const manifest = json('LMexpress/challenges/manifest.json') as { schemaVersion: number; days: { date: string; revision: number }[] };
     const descs = [0, 1].map(i => json('LMexpress/challenges/days/01-0' + (i + 1) + '/r1/description.json') as { date: string; revision: number; apiVersion: number; capabilities: string[]; trials: { slot: number }[] });
-    check('K4 January 1 and 2 are published (manifest revision 1, API 3 descriptions listing their requirements, five trials); January 3 is not',
-        manifest.schemaVersion === 1 && manifest.days.map(d => d.date + '/r' + d.revision).join() === '01-01/r1,01-02/r1' &&
+    const calendar = Array.from({ length: 31 }, (_, i) => '01-' + String(i + 1).padStart(2, '0'));
+    check('K4 the 31 January categories are published once each in date order (revision 2 for January 11 and 12, never January 12 revision 1, revision 1 otherwise); January 1 and 2 are API 3 descriptions listing their requirements, five trials',
+        manifest.schemaVersion === 1 && manifest.days.map(d => d.date + '/r' + d.revision).join() === calendar.map(d => d + '/r' + (d === '01-11' || d === '01-12' ? 2 : 1)).join() &&
         descs.every((d, i) => d.date === '01-0' + (i + 1) && d.revision === 1 && d.apiVersion === 3 && d.trials.length === 5 &&
             [...d.capabilities].sort().join() === (days[i] as TrophyGroupedDay).requiredCapabilities.map(c => c.id).sort().join()) &&
-        ['day.ts', 'day.js', 'description.json'].every(f => !fs.existsSync(path.join(root, 'LMexpress/challenges/days/01-03/r1', f))), [manifest, descs.map(d => d.capabilities)]);
+        !manifest.days.some(d => d.date === '01-12' && d.revision === 1) &&
+        manifest.days.every(d => fs.existsSync(path.join(root, 'LMexpress/challenges/days', d.date, 'r' + d.revision, 'day.js'))), [manifest, descs.map(d => d.capabilities)]);
+    /* PRO GAMING (#223): retargeted from 01-06 to category 01-22, an unpublished candidate (folder candidates/01-06-r1);
+     * category 01-22 publishes its own package (days/01-22/r1, The Art of Precision, D2), never the candidate */
+    const pro = await C.loadDay('01-22',1,async()=>{new Function('DailyTrophies',read('LMexpress/challenges/sdk/candidates/01-06-r1/day.js'))(C);});
+    const proDesc = json('LMexpress/challenges/sdk/candidates/01-06-r1/description.json') as {date:string;revision:number;apiVersion:number;capabilities:string[];trials:{slot:number;trophies:number}[]};
+    const day22 = json('LMexpress/challenges/days/01-22/r1/description.json') as {title:string};
+    check('K4b the PRO GAMING candidate (01-22) negotiates and matches its description; category 01-22 publishes its own package, not the candidate', C.negotiate(pro.requiredCapabilities,A.descriptor,A.mode).ok && manifest.days.some(d => d.date === '01-22' && d.revision === 1) && day22.title !== (proDesc as unknown as {title:string}).title && proDesc.date === '01-22' && proDesc.revision === 1 && proDesc.apiVersion === 3 && proDesc.capabilities.join() === pro.requiredCapabilities.map(x=>x.id).join() && proDesc.trials.length === 5 && proDesc.trials.every((t,i)=>t.slot===i+1&&t.trophies===i+1), proDesc);
+    /* every published day's progress rows pass the runtime's row rule (trophy-core.ts progressRows: id lower case,
+     * digits, - and _, at most 32; a label of at most 80; a unit of at most 16; at most 8 rows a slot): a row that
+     * does not faults the day at its first save (#223 certification: Day 20's patrolA ids; B2-5: Day 8's captureMass) */
+    const rowBad: string[] = [];
+    for (const d of manifest.days) {
+        const C2 = core(), file = 'LMexpress/challenges/days/' + d.date + '/r' + d.revision + '/day.js';
+        const g = await C2.loadDay(d.date, d.revision, async () => { new Function('DailyTrophies', read(file))(C2); });
+        const m = g.create(null);
+        for (const slot of [1, 2, 3, 4, 5] as const) {
+            const rows = m.progress(slot);
+            if (rows.length < 1 || rows.length > 8) rowBad.push(d.date + '/' + slot + ' rows ' + rows.length);
+            for (const o of rows) if (!/^[a-z0-9][a-z0-9_-]{0,31}$/.test(o.id) || !o.label.trim() || o.label.length > 80 || o.unit.length > 16) rowBad.push(d.date + '/' + slot + ' ' + o.id);
+        }
+    }
+    check('K4c every published day (31) gives progress rows the runtime accepts in all five slots (ids, labels, units, row count)', rowBad.length === 0 && manifest.days.length === 31, rowBad);
     /* through the SDK runtime with an adapter that offers everything they need: frames they accept */
     for (let i = 0; i < 3; i++) {
         const day = days[i] as TrophyGroupedDay, ids = JAN[i] as readonly string[];
@@ -945,7 +1009,7 @@ async function candidateTests(): Promise<void> {
                 owners: { local: 'me', units: ['unit'], complete: true }, complete: true, spawnConfirmed: k === 1, time: { lo: clock.at, hi: clock.at },
                 world: { mass: 100, count: 1, births: k === 1 ? 1 : 0, cells: [{ id: 'c1', mass: 100, owner: 'me' }] },
                 rank: { owner: 'me', rank: null, fresh: false, population: 0, epoch: 0, listed: 0, outside: false }, combat: [], splitInteractions: [],
-                cooperativeMotion: { events: [], alive: ['me'], donorLeaves: [] }
+                cooperativeMotion: { events: [], alive: ['me'], donorLeaves: [] }, consumption: []
             }, f.header(gen)));
         }
         await e.flush();
@@ -956,11 +1020,102 @@ async function candidateTests(): Promise<void> {
     }
 }
 
+/* January 3 candidate: actual canonical receipt-time sequences, with exact child identity.
+ * Synthetic but physically plausible mass budgets; no server timing or party ownership invented. */
+async function january3Tests(): Promise<void> {
+    const C = core(), day = await loadCandidate(C, 2);
+    const m = day.create(null);
+    let seq = 0, at = 0, life = 0;
+    type Variant = 'good' | 'slow' | 'dirty' | 'ordinary' | 'wrong-child' | 'multibox' | 'gap' | 'duplicate' | 'unexplained' | 'expired' | 'unknown-owner' | 'extra-split';
+    function sequence(machine: TrophyDayMachine, variant: Variant, base = 4000, target = 12000): number {
+        const stream = 'jan3-' + (++life), local = 'local-' + life, parent = stream + '.p', child = stream + '.c';
+        let size = base / 2;
+        const frame = (combat: TrophyCombatEat[] = [], splitInteractions: TrophySplitInteraction[] = [], consumption: TrophyConsumption[] = [], births = 0,
+            ownedLives: string[] = [local], nextStream = stream): number => {
+            at += variant === 'slow' ? 110 : 40;
+            return machine.acceptMask({ kind: 'frame', version: 1, seq: ++seq, at, stream: nextStream, life: local, localLife: local,
+                ownedLives, eligible: true, continuity: true, spawnConfirmed: false,
+                world: { count: 2, mass: base / 2 + size, births, cells: [{ id: parent, owner: local, mass: base / 2 }, { id: child, owner: local, mass: size }] },
+                splitInteractions, combat, consumption });
+        };
+        const split: TrophySplitInteraction = { kind: 'split', owner: local, action: stream + '.a', children: [child], beforeMass: base, beforeCount: 1 };
+        frame([], [split], [{ kind: 'own.added', mass: size }], 1, variant === 'multibox' ? [local, 'other-local'] : [local]);
+        const fragmentMasses = base === 4000 ? [1000, 2000, 3000, 3000, 3000, 3000] : [600, 1100, 1400];
+        let result = 0;
+        if (variant !== 'ordinary') {
+            for (let i = 0; i < fragmentMasses.length; i++) {
+                const mass = fragmentMasses[i] as number;
+                const id = stream + '.v' + (variant === 'duplicate' ? 0 : i);
+                size += mass;
+                const eat: TrophyCombatEat = { kind: 'enemy', victim: id, victimOwner: variant === 'unknown-owner' ? local : id + '.owner',
+                    eater: variant === 'wrong-child' ? parent : child, eaterOwner: local, mass };
+                const records: TrophyConsumption[] = [{ kind: 'eat', target: 'cell', mass }];
+                if (variant === 'dirty' && i === 0) records.push({ kind: 'eat', target: 'food', mass: 1 });
+                if (variant === 'unexplained' && i === 0) size += 1000;
+                frame([eat], variant === 'extra-split' && i === 0 ? [split] : [], records, 0,
+                    variant === 'multibox' ? [local, 'other-local'] : [local], variant === 'gap' ? stream + '.new' : stream);
+            }
+        }
+        if (variant === 'expired') at += 1001;
+        size += target;
+        result = frame([{ kind: 'enemy', victim: stream + '.target', victimOwner: stream + '.target-owner',
+            eater: child, eaterOwner: local, mass: target }], [], [{ kind: 'eat', target: 'cell', mass: target }], 0,
+            variant === 'multibox' ? [local, 'other-local'] : [local], variant === 'gap' ? stream + '.new' : stream);
+        return result;
+    }
+    const progress = (machine: TrophyDayMachine, slot: TrophySlot) => machine.progress(slot).map(x => x.current);
+    const negatives: Variant[] = ['ordinary', 'wrong-child', 'multibox', 'gap', 'duplicate', 'unexplained', 'expired', 'unknown-owner', 'extra-split'];
+    for (const variant of negatives) {
+        const n = day.create(null);
+        sequence(n, variant);
+        check('K5 January 3 rejects ' + variant, progress(n, 1)[0] === 0);
+    }
+    const q = day.create(null);
+    sequence(q, 'good', 2000, 2500);
+    sequence(q, 'slow');
+    sequence(q, 'dirty');
+    check('K6 January 3 normal/slow/dirty captures: selective fast and clean progress', progress(q, 1)[0] === 3 &&
+        progress(q, 2)[0] === 2 && progress(q, 4)[0] === 2 && progress(q, 3)[0] === 2 &&
+        JSON.stringify(progress(q, 5)) === '[3,2,2]', q.checkpoint());
+    let last = 0;
+    for (let i = 1; i <= 60; i++) {
+        last = sequence(m, 'good');
+        if (i === 10) check('K7 January 3 slots 1 and 3 reach exact thresholds', last === 5, last);
+        if (i === 15) check('K8 January 3 slot 2 reaches its exact threshold', last === 7, last);
+        if (i === 25) check('K9 January 3 slot 4 reaches its exact threshold', last === 15, last);
+    }
+    const cp = m.checkpoint(), restored = day.create(cp);
+    check('K10 January 3 all five slots, bounded counters and checkpoint restore', last === 31 &&
+        JSON.stringify(restored.checkpoint()) === JSON.stringify(cp) && JSON.stringify(progress(restored, 5)) === '[60,15,10]', cp);
+    sequence(restored, 'good');
+    check('K11 completed January 3 evaluator does not advance counters', JSON.stringify(restored.checkpoint()) === JSON.stringify(cp));
+    const slots = day.slotCapabilities;
+    check('K12 January 3 slot-specific demand: only the clean slot needs consumption.own', !!slots &&
+        slots.length === 5 && slots.every((s, i) => s.includes('consumption.own') === (i === 3)));
+    const desc = json(SDK + 'candidates/01-03-r1/description.json') as { apiVersion: number; capabilities: string[]; trials: { slot: number; trophies: number }[] };
+    check('K13 January 3 metadata matches evaluator and five trophy tiers', desc.apiVersion === 3 &&
+        desc.capabilities.join() === day.requiredCapabilities.map(c => c.id).join() &&
+        desc.trials.length === 5 && desc.trials.every((t, i) => t.slot === i + 1 && t.trophies === i + 1));
+    /* Microbenchmark: same machine, bounded idle/active work, includes fixture construction and canonical wrapper.
+     * Heap delta is a process observation, not retained heap or engine frame-time measurement. */
+    const before = process.memoryUsage().heapUsed, start = performance.now();
+    const samples: number[] = [];
+    for (let i = 0; i < 1000; i++) {
+        const n = day.create(null), t = performance.now();
+        sequence(n, 'good');
+        samples.push(performance.now() - t);
+    }
+    samples.sort((a, b) => a - b);
+    console.log('January 3 microbenchmark (1000 eight-frame sequences, fixture+machine): ' +
+        JSON.stringify({ totalMs: performance.now() - start, p50Ms: samples[500], p95Ms: samples[950],
+            p99Ms: samples[990], maxMs: samples[999], heapDeltaBytes: process.memoryUsage().heapUsed - before }));
+}
+
 /* ---------------------------------------------------------------- A: the Legend Mod adapter */
 async function adapterTests(): Promise<void> {
     const A = lmAdapter();
-    check('A1 Legend Mod offers 23 capabilities (agario.ffa: 15, the 7 observation families of 1.3.0 and observe.clan-ffa of 1.4.0), each with its requirements offered; 5 declared gaps: party, donor lineage, jump motion, time bounds',
-        A.descriptor.capabilities.map(c => c.id + '@' + c.revision + ':' + c.modes.join()).join() === LM_OFFERS.concat(LM_OBSERVE, LM_CLAN).sort().map(id => id + '@' + (id === 'rank.fresh' ? 2 : 1) + ':agario.ffa').join() &&
+    check('A1 Legend Mod offers 26 agario.ffa capabilities (15, the 7 observation families of 1.3.0, observe.clan-ffa of 1.4.0 and the 1.6.0-1.8.0 additions) and separate competition evidence in Teams and Battle Royale (1.5.0), each with its requirements offered; 5 declared gaps: party, donor lineage, jump motion, time bounds',
+        A.descriptor.capabilities.filter(c => c.modes.includes('agario.ffa')).map(c => c.id + '@' + c.revision).sort().join() === LM_OFFERS.concat(LM_OBSERVE, LM_CLAN, LM_B1).sort().map(id => id + '@' + (id === 'rank.fresh' || id === 'observe.source' || id === 'observe.input' ? 2 : 1)).join() && ['agario.teams','agario.battleroyale'].every(mode => A.descriptor.capabilities.filter(c => c.modes.includes(mode)).map(c => c.id).sort().join() === 'lifecycle,observe.mode-competition,ownership,source.agario.live') &&
         withImplied(LM_OFFERS).join() === LM_OFFERS.join() && withImplied(LM_OFFERS.concat(LM_OBSERVE, LM_CLAN)).join() === LM_OFFERS.concat(LM_OBSERVE, LM_CLAN).sort().join() && A.descriptor.unavailable.map(u => u.id).sort().join() === 'event.time-bounds,jump.motion,party.ownership,source.agario.party,split.lineage' &&
         A.mode === 'agario.ffa', A.descriptor);
     const C = core(), log: string[] = [], messages: TrophyDayMessage[] = [], raw: TrophyEvidenceMessage[] = [];
@@ -1062,6 +1217,71 @@ async function lmDay(i: number, store?: MemStore): Promise<LmRun & { att: Trophy
 }
 const worldTx = (raw: readonly TrophyEvidenceMessage[]): TrophyTransactionMessage[] => raw.filter((m): m is TrophyTransactionMessage => m.kind === 'transaction' && m.source === 'world');
 const groupData = (e: Env): unknown => { const r = [...e.store.days.values()][0]; return r && r.group ? r.group.checkpoint.data : null; };
+/* Actual Legend Mod adapter translation, lease/ledger, subscription narrowing and duplicate protection. */
+async function january3AdapterTests(): Promise<void> {
+    const j = await lmDay(2);
+    let packet = 0, token = 100;
+    j.rec({ kind: 'life.start', joined: false });
+    async function attempt(multibox = false): Promise<void> {
+        const parent = ++token, child = ++token;
+        const units = multibox ? ['u2.g1.l1'] : [];
+        const opt = { units, multibox };
+        j.rec({ kind: 'gap', reason: 'stall' });
+        await j.e.flush(true);
+        pk(j, ++packet, [parent, 4000], [], opt);
+        j.split();
+        j.rec({ kind: 'own.added', id: child, mass: 2000, packet: packet + 1 });
+        pk(j, ++packet, [parent, 2000, child, 2000], [], opt);
+        let mass = 2000;
+        for (const fragment of [1000, 2000, 3000, 3000, 3000, 3000]) {
+            const victim = ++token;
+            j.rec({ kind: 'eat', target: 'cell', id: victim, eater: child, mass: fragment, packet: packet + 1 });
+            pk(j, ++packet, [parent, 2000, child, mass + fragment], [eatX(victim, child, 'player', 'own', fragment, mass)], opt);
+            mass += fragment;
+        }
+        const target = ++token;
+        j.rec({ kind: 'eat', target: 'cell', id: target, eater: child, mass: 12000, packet: packet + 1 });
+        pk(j, ++packet, [parent, 2000, child, mass + 12000], [eatX(target, child, 'player', 'own', 12000, mass)], opt);
+        await j.e.flush(true);
+    }
+    await attempt(true);
+    const rejected = j.att.diagnostics().view?.slots[0]?.progress[0]?.current;
+    check('K14 January 3 actual adapter rejects Multibox captures', rejected === 0 && j.e.store.awardMap.size === 0, rejected);
+    await attempt();
+    const live = j.att.diagnostics().view?.slots.map(slot => slot.progress.map(row => row.current));
+    j.rec({ kind: 'gap', reason: 'stall' });
+    await j.e.flush(true);
+    const first = groupData(j.e), tx = worldTx(j.raw);
+    check('K15 January 3 actual adapter confirms child, committed eats and all qualifying counters',
+        JSON.stringify(live) === '[[1],[1],[1],[1],[1,1,1]]' &&
+        JSON.stringify(first) === JSON.stringify({ total: 1, fast: 1, giant: 1, clean: 1, triple: 1, huge: 1 }) &&
+        tx.some(t => !!t.splitInteractions?.some(e => e.kind === 'split')) &&
+        tx.some(t => !!t.consumption?.some(e => e.kind === 'eat' && e.target === 'cell')), [live, first]);
+    for (let i = 1; i < 25; i++) await attempt();
+    const before = j.h.plan(), beforeTx = worldTx(j.raw).at(-1), withClean = beforeTx?.consumption !== undefined;
+    const beforeBytes = beforeTx ? Buffer.byteLength(JSON.stringify(beforeTx.consumption)) : 0;
+    await attempt();
+    const after = j.h.plan(), afterTx = worldTx(j.raw).at(-1), withoutClean = afterTx?.consumption === undefined;
+    console.log('January 3 demand: clean capture packet consumption bytes ' + beforeBytes + ' before, 0 after; common plan ' + before.families + ' -> ' + after.families);
+    check('K16 January 3 clean slot awarded; after boundary consumption view released, common evidence retained',
+        withClean && withoutClean && after.generation > before.generation && after.families !== 0 &&
+        [...j.e.store.awardMap.keys()].some(k => k.endsWith('4')), [before, after, withClean, withoutClean, groupData(j.e)]);
+    for (let i = 26; i < 60; i++) await attempt();
+    const final = groupData(j.e), awards = [...j.e.store.awardMap.keys()].map(k => k.slice(-1)).sort().join();
+    const counters = j.att.diagnostics().counters, idle = j.h.plan().families === 0;
+    await detachAll(j.att, j.e);
+    check('K17 January 3 actual adapter all awards exactly once, persistence, no evidence after completion',
+        JSON.stringify(final) === JSON.stringify({ total: 60, fast: 15, giant: 10, clean: 25, triple: 15, huge: 10 }) &&
+        awards === '1,2,3,4,5' && idle && counters.malformed === 0 && counters.faults === 0, [final, awards, idle, counters]);
+    const reload = await lmDay(2, j.e.store);
+    check('K18 January 3 completed ledger reload does not resubscribe to gameplay evidence',
+        reload.h.plan().families === 0 && reload.e.store.awardMap.size === 5, [reload.h.plan(), reload.e.store.awardMap.size]);
+    reload.e.wall = Date.UTC(2026, 0, 4, 0);
+    await reload.e.flush(true);
+    check('K19 January 3 UTC rollover leaves awards intact and no gameplay demand', reload.h.plan().families === 0 && reload.e.store.awardMap.size === 5);
+    await detachAll(reload.att, reload.e);
+}
+
 async function detailTests(): Promise<void> {
     /* January 1: ownership, cells, combat with accounting, natural merge, fresh rank */
     const j1 = await lmDay(0);
@@ -1234,7 +1454,7 @@ async function climbTests(): Promise<void> {
     const old = { ...A.descriptor, capabilities: A.descriptor.capabilities.map(c => c.id === 'rank.fresh' ? { ...c, revision: 1 } : c) };
     const gap = C.negotiate(day.requiredCapabilities, old, A.mode).missing;
     check('D12 January 1 requires rank.fresh revision 2 and Legend Mod offers it; on an adapter offering revision 1 the day is unavailable (reason revision), never run without the marker',
-        !!rf && rf.minimumRevision === 2 && !!offer && offer.revision === 2 && A.descriptor.supportedMinor === 4 && C.negotiate(day.requiredCapabilities, A.descriptor, A.mode).ok &&
+        !!rf && rf.minimumRevision === 2 && !!offer && offer.revision === 2 && A.descriptor.supportedMinor === 11 && C.negotiate(day.requiredCapabilities, A.descriptor, A.mode).ok &&
         gap.length === 1 && gap[0] !== undefined && gap[0].id === 'rank.fresh' && gap[0].reason === 'revision' && gap[0].offered === 1, [rf, offer, gap]);
     /* unlisted (alive, fresh, 10 rows) then rank 1 in the same life: the climb, slot 5 awarded */
     const ok = await climbRun([['pk'], ['board', 0, 10], ['pk'], ['board', 1, 10], ['pk']]);
@@ -1836,7 +2056,7 @@ async function popsplitCoverageTests(): Promise<void> {
         d.counters.faults === 0 && d.counters.malformed === 0 && d.counters.stale === 0 && d.counters.duplicate === 0, d.counters);
 }
 /* ---------------------------------------------------------------- F: the observation families (contract 1.3.0) */
-const FAMILY_ORDER = 'records,detail,source,units,own-cells,cell-deltas,consumption,input,party,clan-ffa';
+const FAMILY_ORDER = 'records,detail,source,units,own-cells,cell-deltas,consumption,input,party,clan-ffa,dyinglight,strategy-local';
 /* F7: one story in two engine shapes, each reporting the families itself. The story: a spawn with
  * five cells in view (own O, enemies E1 and E2, a pellet, a remote R); O eats the pellet, E1 eats E2,
  * O and E1 move, R leaves the view; E1 eats O (the death). Codes as observations.md "Families" */
@@ -2534,8 +2754,10 @@ async function clanFfaRuleTests(): Promise<void> {
         JSON.stringify(description.capabilities) === JSON.stringify(day.requiredCapabilities.map(r => r.id)) && description.trials.length === 5 &&
         description.trials.every((t, i) => t.slot === i + 1 && t.trophies === i + 1) &&
         !day.requiredCapabilities.some(r => r.id === 'observe.party' || r.id === 'party.ownership'));
-    const manifest = json('LMexpress/challenges/manifest.json') as { days: { date: string }[] };
-    check('JAN6 R26 not published: the manifest does not list 01-06 (thresholds need real clan play first)', !manifest.days.some(x => x.date === '01-06'));
+    const manifest = json('LMexpress/challenges/manifest.json') as { days: { date: string; revision: number }[] };
+    const menu = read('LMexpress/engine/core/app/app-menu-build.ts'), settingsSrc = read('LMexpress/engine/core/settings/map-settings.ts');
+    check('JAN6 R26 published as revision 1 (#223, owner approval 2026-12-12) and still opt-in: clanTrophyReports defaults off and has its switch in Settings > Chat',
+        manifest.days.some(x => x.date === '01-06' && x.revision === 1) && /clanTrophyReports: false,/.test(settingsSrc) && /"agarToolTeam", "clanTrophyReports"/.test(menu));
 }
 
 /* negotiation: the Legend Mod adapter of contract 1.4.0 offers the family; an adapter of 1.3.0 does not */
@@ -2546,8 +2768,8 @@ async function clanFfaNegotiationTests(): Promise<void> {
     const gone = C.negotiate(day.requiredCapabilities, old, A.mode);
     const declared = C.negotiate(day.requiredCapabilities, { ...A.descriptor, unavailable: [...A.descriptor.unavailable, { id: 'observe.clan-ffa', reason: 'no relay' }] }, A.mode);
     const otherMode = C.negotiate(day.requiredCapabilities, A.descriptor, 'agario.party');
-    check('JAN6 N1 negotiation: Legend Mod (contract 1.4.0) offers observe.clan-ffa and the day negotiates; a 1.3.0 adapter, a declared gap or another mode leaves it unavailable naming observe.clan-ffa',
-        C.contract.version === '1.4.0' && ok.ok && !gone.ok && gone.missing.length === 1 && gone.missing[0]!.id === 'observe.clan-ffa' && gone.missing[0]!.reason === 'missing' &&
+    check('JAN6 N1 negotiation: Legend Mod (contract 1.4.0 and later) offers observe.clan-ffa and the day negotiates; a 1.3.0 adapter, a declared gap or another mode leaves it unavailable naming observe.clan-ffa',
+        C.contract.version === '1.11.0' && ok.ok && !gone.ok && gone.missing.length === 1 && gone.missing[0]!.id === 'observe.clan-ffa' && gone.missing[0]!.reason === 'missing' &&
         !declared.ok && declared.missing.some(m => m.id === 'observe.clan-ffa' && m.reason === 'declared') && !otherMode.ok, [ok, gone, declared.missing]);
     /* the older days keep their plans: the family is requested only by a day requiring it */
     const st: LmStatus = { scope: 'local', mode: 'agario.ffa', eligible: true, reason: '' };
@@ -2587,12 +2809,12 @@ async function jan6Run(o: { store?: MemStore; reserialise?: boolean; corrupt?: b
     await e.flush();
     return { r: lmDriver(h, raw, clock), clock, att, e, raw, serial: 0, n: 0, life: 1 };
 }
-type Jan6Sample = { keys?: string[]; data?: number[]; scope?: string; serial?: number; complete?: boolean; skip?: boolean; incomplete?: boolean };
+type Jan6Sample = { keys?: string[]; data?: number[]; scope?: string; serial?: number; complete?: boolean; skip?: boolean; incomplete?: boolean; wait?: number };
 const jan6Data = (masses: readonly number[], ranks: readonly number[]): number[] =>
     masses.flatMap((m, i) => [i === 0 ? 0 : 10 + i, 7, m, i === 0 ? 40 : 300, ranks[i] || 0, ranks[i] ? 300 : 0, ranks[i] ? 10 : 0]);
 /* one second: a sample (unless skipped) then one committed packet of the earning life */
 async function jan6Second(j: Jan6Run, s: Jan6Sample = {}): Promise<void> {
-    j.r.wait(960);
+    j.r.wait(s.wait ?? 960);
     if (s.incomplete) j.r.x({ kind: 'x.incomplete', packet: j.n + 1, family: 'clan-ffa', reason: 'unavailable' });
     else if (!s.skip) {
         j.serial = s.serial ?? j.serial + 1;
@@ -2670,6 +2892,27 @@ async function clanFfaPipelineTests(): Promise<void> {
     check('JAN6 P4 a new scope key is a new scope token (interval 0); a replayed serial, an unavailable source and malformed samples (two locals, bad key, short data, no local, rank over listed) are missing; the next consecutive sample counts its time (at most 2 s); partial samples stay marked, with interval 0',
         sv.length === 13 && sv[1]!.endsWith('#2@1000') && scopes[2] !== scopes[1] && sv[2]!.endsWith('#1@0') && sv[3] === 'none:missing' && sv[4]!.endsWith('#2@2000') &&
         sv[5] === 'none:unavailable' && sv[6]!.endsWith('#3@2000') && sv.slice(7, 12).every(x => x === 'none:missing') && sv[12]!.endsWith('!'), sv);
+    /* #221 JAN6-R01: the clan source stamps samples with performance.now(), so intervals are fractional. Through the real
+     * adapter, builder, attachment and ledger: 999.75 ms seconds (a packet's own 40 ms included) */
+    const frac = async (n: number, store?: MemStore): Promise<{ awarded: string; top: number; data: Record<string, unknown> | null; interval: number }> => {
+        const fj = await jan6Run(store ? { store } : {});
+        fj.r.rec({ kind: 'life.start', joined: false, life: 1 });
+        for (let i = 0; i < n; i++) await jan6Second(fj, { wait: 959.75 });
+        await fj.e.flush();
+        const v = fj.att.diagnostics().view, s4 = v ? v.slots.find(s => s.slot === 4) : undefined, row = s4 ? s4.progress.find(p => p.id === 'top-ten') : undefined;
+        const fv = jan6Views(fj.raw), last = fv[fv.length - 1], interval = last && last.clanFfa ? last.clanFfa.intervalMs : -1;
+        const awarded = await jan6End(fj);
+        const rec = [...fj.e.store.days.values()][0], cp = rec && rec.group ? rec.group.checkpoint.data as unknown as Record<string, unknown> : null;
+        return { awarded, top: row ? row.current : -1, data: cp, interval };
+    };
+    const f181 = await frac(181), f182 = await frac(182);
+    check('JAN6 F1 (#221 JAN6-R01) fractional monotonic intervals count: 999.75 ms samples through the adapter and attachment; 181 samples (180 intervals, 179,955 ms) do not award the three-minute hold, 182 (180,954.75 ms) do; credited time is the floor of the exact sum (180,954 ms top-ten), never a per-packet rounding (180,819 or 181,000)',
+        f181.interval === 999.75 && f181.awarded === '' && f182.awarded === '2' && f182.top === 180954, [f181.awarded, f182.awarded, f182.top, f181.interval]);
+    const fs1 = memStore();
+    const r1 = await frac(11, fs1), r2 = await frac(11, fs1);
+    const ints = (d: Record<string, unknown> | null): boolean => !!d && Object.values(d).every(x => typeof x === 'number' && Number.isSafeInteger(x));
+    check('JAN6 F2 (#221 JAN6-R01) the checkpoint persists whole milliseconds only (9,997 of 9,997.5) and restores; after a reload the next session adds its own floor (19,994: the dropped half milliseconds are never credited)',
+        r1.top === 9997 && !!r1.data && r1.data['topTenMs'] === 9997 && ints(r1.data) && r2.top === 19994 && !!r2.data && r2.data['topTenMs'] === 19994 && ints(r2.data), [r1.top, r1.data, r2.top, r2.data]);
 }
 
 /* the Legend Mod participants source (core/clan-ffa.js) with a fake relay, clock and account */
@@ -2783,6 +3026,152 @@ async function clanFfaSourceTests(): Promise<void> {
     check('JAN6 S9 the player\'s rank older than 2 s is no rank in the report or the sample', !!s9 && s9.data[4] === 0 && /\.0\.0$/.test(rk.w.sent[0] || ''), [s9, rk.w.sent]);
 }
 
+/* ---------------------------------------------------------------- B1: contracts 1.6.0-1.8.0 (#223) */
+interface B1Run { r: LmRun; clock: { t: number }; e: Env; att: TrophyAttachment; raw: TrophyEvidenceMessage[]; messages: TrophyDayMessage[]; h: LmHandle }
+async function b1Run(req: readonly string[], probe?: () => TrophyAssistanceView): Promise<B1Run> {
+    const C = core(), A = lmAdapter(), log: string[] = [], messages: TrophyDayMessage[] = [];
+    const day = probeDay(C, REQ(req), log, { messages });
+    const e = env(date => date === day.date ? day : null);
+    const clock = { t: 1000 }, raw: TrophyEvidenceMessage[] = [];
+    const st: LmStatus = { scope: 'local', mode: 'agario.ffa', eligible: true, reason: '' };
+    const h = A.createLegendModAdapter({ session: 'B1', mono: () => clock.t, status: () => st, ...(probe ? { assistance: probe } : {}) });
+    const spy: TrophyGameEvidenceAdapter = { descriptor: h.adapter.descriptor, subscribe(q, sink) { return h.adapter.subscribe(q, { publish(m) { raw.push(m); sink.publish(m); } }); } };
+    const att = await C.create(e.P).attach(spy);
+    await att.ready;
+    await e.flush();
+    const r = lmDriver(h, raw, clock);
+    r.rec({ kind: 'life.start', joined: false });
+    return { r, clock, e, att, raw, messages, h };
+}
+const b1Frames = (b: B1Run): TrophyDayFrame[] => b.messages.filter((m): m is TrophyDayFrame => m.kind === 'frame');
+const b1Gaps = (v: TrophyObservedView | undefined, id: string): string => v ? v.incomplete.filter(g => g.family === id).map(g => g.reason).join() : 'none';
+async function b1CapabilityTests(): Promise<void> {
+    const C = core(), A = lmAdapter();
+    /* registry, version line and negotiation by contract minor */
+    const offer = (ids: readonly string[], minor: number): TrophyAdapterDescriptor => ({ adapterId: 'v', adapterVersion: '1', contractMajor: 1, supportedMinor: minor, capabilities: offers(ids.concat(['lifecycle', 'ownership'])), unavailable: [] });
+    const neg = (id: string, minor: number): boolean => C.negotiate(REQ([id]), offer([id], minor), 'm').ok;
+    const refused = (id: string, minor: number): boolean => {
+        const B = C.evidenceBuilder({ version: 1, descriptor: offer([id], 8), session: 'v', mono: () => 0, status: () => ({ scope: 'u', mode: 'm', eligible: true, reason: '' }), assistance: () => ({ complete: true, unassistedSinceSpawn: true }) });
+        try { B.adapter.subscribe({ contractMajor: 1, contractMinor: minor, generation: 'g', capabilities: REQ([id]) }, { publish() { /* nothing */ } }); return false; } catch (e) { return true; }
+    };
+    check('B1-1 observe.dyinglight needs an adapter of minor 6, observe.strategy-local 7, assistance.none 8 (negotiation and subscription); the earlier capabilities keep their minors',
+        neg('observe.dyinglight', 6) && !neg('observe.dyinglight', 5) && neg('observe.strategy-local', 7) && !neg('observe.strategy-local', 6) && neg('assistance.none', 8) && !neg('assistance.none', 7) &&
+        refused('observe.dyinglight', 5) && !refused('observe.dyinglight', 6) && refused('observe.strategy-local', 6) && refused('assistance.none', 7) && !refused('assistance.none', 8) &&
+        C.families.indexOf('dyinglight') === 10 && C.families.indexOf('strategy-local') === 11 && C.families.indexOf('clan-ffa') === 9);
+    /* every older day still negotiates with an adapter of contract 1.5 (no family bit or meaning moved) */
+    const v6: TrophyAdapterDescriptor = { ...A.descriptor, adapterVersion: '6', supportedMinor: 5, capabilities: A.descriptor.capabilities.filter(c => LM_B1.indexOf(c.id) < 0) };
+    const olds = await Promise.all([0, 1].map(i => loadCandidate(core(), i)));
+    check('B1-2 January 1 and 2 still negotiate on a contract 1.5 adapter (version 6) and on version 7', olds.every(d => C.negotiate(d.requiredCapabilities, v6, A.mode).ok && C.negotiate(d.requiredCapabilities, A.descriptor, A.mode).ok));
+    /* observe.dyinglight: one sample per packet, never kept; missing, duplicate and unavailable are gaps */
+    const d = await b1Run(['lifecycle', 'observe.dyinglight']);
+    d.r.x({ kind: 'x.dyinglight', packet: 1, active: true, generation: 3, clockMs: 5000 }); pk(d.r, 1, [1, 100]);
+    pk(d.r, 2, [1, 100]);
+    d.r.x({ kind: 'x.dyinglight', packet: 3, active: true, generation: 3, clockMs: 5040 }); d.r.x({ kind: 'x.dyinglight', packet: 3, active: true, generation: 3, clockMs: 5040 }); pk(d.r, 3, [1, 100]);
+    d.r.x({ kind: 'x.incomplete', packet: 4, family: 'dyinglight', reason: 'unavailable' }); pk(d.r, 4, [1, 100]);
+    d.r.x({ kind: 'x.dyinglight', packet: 5, active: false, generation: -1, clockMs: 1 }); pk(d.r, 5, [1, 100]);
+    await d.e.flush();
+    const df = b1Frames(d).map(f => f.observed);
+    check('B1-3 observe.dyinglight: the packet\'s sample reaches the day; a missing, duplicate, unavailable or malformed one is a gap, never the previous sample; every message schema-valid',
+        df.length === 5 && JSON.stringify(df[0] && df[0].dyingLight) === '{"active":true,"generation":3,"clockMs":5000}' && b1Gaps(df[0], 'observe.dyinglight') === '' &&
+        !(df[1] && df[1].dyingLight) && b1Gaps(df[1], 'observe.dyinglight') === 'missing' && !(df[2] && df[2].dyingLight) && b1Gaps(df[2], 'observe.dyinglight') === 'missing' &&
+        b1Gaps(df[3], 'observe.dyinglight') === 'unavailable' && b1Gaps(df[4], 'observe.dyinglight') === 'missing' &&
+        d.raw.every(m => !valid(m, 'evidence-message.schema.json').length) && d.messages.every(m => !valid(m, 'day-message.schema.json').length), [df, d.raw.flatMap(m => valid(m, 'evidence-message.schema.json')).slice(0, 4)]);
+    await detachAll(d.att, d.e);
+    /* observe.strategy-local: fresh samples only, audio only with both readiness flags */
+    const s = await b1Run(['lifecycle', 'observe.strategy-local']);
+    const sample = (at: number, audio: boolean, map = true): TrophyLocalStrategyView => ({ sampleAt: at, mapReady: map, voiceConnected: true, audioActive: audio });
+    s.r.x({ kind: 'x.strategy.local', packet: 1, sample: sample(s.clock.t, true) }); pk(s.r, 1, [1, 100]);
+    s.r.x({ kind: 'x.strategy.local', packet: 2, sample: sample(s.clock.t - 1500, false) }); pk(s.r, 2, [1, 100]);
+    s.r.x({ kind: 'x.strategy.local', packet: 3, sample: sample(s.clock.t, true, false) }); pk(s.r, 3, [1, 100]);
+    s.r.x({ kind: 'x.strategy.local', packet: 4, sample: sample(s.clock.t + 500, false) }); pk(s.r, 4, [1, 100]);
+    s.r.x({ kind: 'x.strategy.local', packet: 5, sample: sample(s.clock.t - 200, false) }); pk(s.r, 5, [1, 100]);
+    await s.e.flush();
+    const sf = b1Frames(s).map(f => f.observed);
+    check('B1-4 observe.strategy-local: a fresh sample reaches the day; one older than 1 s, from the future, or audio without map coverage is a gap',
+        sf.length === 5 && !!(sf[0] && sf[0].localStrategy && sf[0].localStrategy.audioActive) && b1Gaps(sf[1], 'observe.strategy-local') === 'missing' && !(sf[1] && sf[1].localStrategy) &&
+        b1Gaps(sf[2], 'observe.strategy-local') === 'missing' && b1Gaps(sf[3], 'observe.strategy-local') === 'missing' && !!(sf[4] && sf[4].localStrategy && !sf[4].localStrategy.audioActive) &&
+        s.raw.every(m => !valid(m, 'evidence-message.schema.json').length), sf);
+    await detachAll(s.att, s.e);
+    /* assistance.none: the adapter's probe on every world transaction, fail closed */
+    let probe: () => TrophyAssistanceView = () => ({ complete: true, unassistedSinceSpawn: true });
+    const a = await b1Run(['assistance.none', 'lifecycle', 'ownership'], () => probe());
+    pk(a.r, 1, [1, 100]);
+    probe = () => { throw new Error('probe'); }; pk(a.r, 2, [1, 100]);
+    probe = () => ({ complete: false, unassistedSinceSpawn: true }); pk(a.r, 3, [1, 100]);
+    probe = () => ({ complete: true, unassistedSinceSpawn: false }); pk(a.r, 4, [1, 100]);
+    await a.e.flush();
+    const af = b1Frames(a).map(f => f.assistance ? f.assistance.complete + ':' + f.assistance.unassistedSinceSpawn : '-').join();
+    const noProbe = await b1Run(['assistance.none', 'lifecycle', 'ownership']);
+    const other = await b1Run(['consumption.own', 'lifecycle', 'world.mass'], () => ({ complete: true, unassistedSinceSpawn: true }));
+    pk(other.r, 1, [1, 100]);
+    await other.e.flush();
+    check('B1-5 assistance.none: the probe\'s proof on every frame; a throwing or contradictory probe is unknown (complete false); without a probe the handle does not offer it (unavailable); a day not requiring it gets no assistance and no new family bit',
+        af === 'true:true,false:false,false:false,true:false' && a.raw.every(m => !valid(m, 'evidence-message.schema.json').length) && a.messages.every(m => !valid(m, 'day-message.schema.json').length) &&
+        !noProbe.h.adapter.descriptor.capabilities.some(c => c.id === 'assistance.none') && noProbe.att.diagnostics().state === 'unavailable' &&
+        b1Frames(other).length === 1 && b1Frames(other).every(f => f.assistance === undefined && f.observed === undefined) && (other.h.plan().families & (1024 | 2048)) === 0,
+        [af, noProbe.att.diagnostics().state, a.raw.flatMap(m => valid(m, 'evidence-message.schema.json')).slice(0, 4)]);
+    for (const b of [a, noProbe, other]) await detachAll(b.att, b.e);
+    /* contract 1.9.0 (#223 L7): official Experimental is its own mode; a day requiring source.agario.experimental never
+     * negotiates in FFA, and the Experimental offers leave out what depends on telling a virus from a mothercell */
+    const exp = A.descriptor.capabilities.filter(c => c.modes.includes('agario.experimental')).map(c => c.id).sort().join();
+    const jan7 = (JSON.parse(read(SDK + 'candidates/01-07-r1/description.json')) as { capabilities: string[] }).capabilities;
+    const xNeed = REQ(jan7.concat(['source.agario.experimental']));
+    const xOffer = offer(['source.agario.experimental', 'source.agario.live'], 9);
+    check('B1-6 source.agario.experimental (1.9.0): needs minor 9; offered by Legend Mod in agario.experimental only, with the Experimental set; January 7 plus it negotiates in Experimental, never in FFA; January 1 and 2 negotiate in FFA as before',
+        C.negotiate(REQ(['source.agario.experimental']), xOffer, 'm').ok && !C.negotiate(REQ(['source.agario.experimental']), { ...xOffer, supportedMinor: 8 }, 'm').ok &&
+        A.descriptor.capabilities.find(c => c.id === 'source.agario.experimental')!.modes.join() === 'agario.experimental' &&
+        exp === 'assistance.none,consumption.own,lifecycle,observe.cell-deltas,observe.consumption,observe.dyinglight,observe.input,observe.own-cells,observe.source,observe.strategy-local,observe.units,ownership,rank.fresh,rank.listed,source.agario.experimental,source.agario.live,world.cells,world.interval,world.mass' &&
+        C.negotiate(xNeed, A.descriptor, 'agario.experimental').ok && !C.negotiate(xNeed, A.descriptor, 'agario.ffa').ok && !C.negotiate(xNeed, A.descriptor, 'agario.teams').ok &&
+        A.experimentalMode === 'agario.experimental' && olds.every(dd => C.negotiate(dd.requiredCapabilities, A.descriptor, A.mode).ok), exp);
+    /* contract 1.10.0 (#223, Day 10): the official Expanding Land FFA server, its own mode */
+    const land = A.descriptor.capabilities.filter(c => c.modes.includes('expandingland.ffa')).map(c => c.id).sort().join();
+    const lNeed = REQ(['consumption.own', 'lifecycle', 'ownership', 'rank.fresh', 'source.expandingland.live', 'world.interval', 'world.mass']);
+    check('B1-7 source.expandingland.live (1.10.0): needs minor 10; offered by Legend Mod in expandingland.ffa only, with the Expanding Land set (no Agar.io source, combat, split, virus, units, clan, party, competition or Full Map sample); a day requiring it never negotiates on Agar.io, and Agar.io days never in expandingland.ffa',
+        C.negotiate(REQ(['source.expandingland.live']), offer(['source.expandingland.live'], 10), 'm').ok && !C.negotiate(REQ(['source.expandingland.live']), offer(['source.expandingland.live'], 9), 'm').ok &&
+        A.descriptor.capabilities.find(c => c.id === 'source.expandingland.live')!.modes.join() === 'expandingland.ffa' && A.expandingLandMode === 'expandingland.ffa' &&
+        land === 'assistance.none,consumption.own,lifecycle,observe.dyinglight,observe.own-cells,observe.source,ownership,rank.fresh,rank.listed,source.expandingland.live,world.cells,world.interval,world.mass' &&
+        C.negotiate(lNeed, A.descriptor, 'expandingland.ffa').ok && ['agario.ffa', 'agario.experimental', 'agario.teams'].every(m => !C.negotiate(lNeed, A.descriptor, m).ok) &&
+        olds.every(dd => !C.negotiate(dd.requiredCapabilities, A.descriptor, 'expandingland.ffa').ok), land);
+    /* #223 B1: the UTC day boundaries a rollover in a live game relies on (live-trophies.js G4r: the same-game restart) */
+    const edge = (y: number, m: number, d: number): string => {
+        const last = Date.UTC(y, m, d, 23, 59, 59, 999), a = C.utcDay(last), b = C.utcDay(last + 1);
+        return a.year + '-' + a.date + '>' + b.year + '-' + b.date + ':' + (a.end === last + 1 && b.start === a.end && a.end - a.start === 86400000 && b.end - b.start === 86400000);
+    };
+    const edges = [edge(2028, 1, 29), edge(2027, 1, 28), edge(2028, 1, 28), edge(2027, 3, 30), edge(2027, 10, 30), edge(2027, 0, 31), edge(2027, 11, 31)].join(' ');
+    check('B1-8 UTC rollover dates: leap day 2028-02-29 then 03-01, 2027-02-28 then 03-01, 2028-02-28 then 02-29, 30-day months (April, November), January 31 and the year end; every day exactly 24 h with end = next start',
+        edges === '2028-02-29>2028-03-01:true 2027-02-28>2027-03-01:true 2028-02-28>2028-02-29:true 2027-04-30>2027-05-01:true 2027-11-30>2027-12-01:true 2027-01-31>2027-02-01:true 2027-12-31>2028-01-01:true', edges);
+    /* contract 1.11.0 (#223, Days 20, 23, 27): observe.input revision 2 (the input device) and observe.source revision 2
+     * (the map border in the frame of the positions) through the Legend Mod adapter and the builder */
+    const devRun = (min: number, minor = 11): { raw: TrophyEvidenceMessage[]; r: LmRun } | string => {
+        const clock = { t: 1000 }, raw: TrophyEvidenceMessage[] = [];
+        const st: LmStatus = { scope: 'local', mode: 'agario.ffa', eligible: true, reason: '' };
+        const h = A.createLegendModAdapter({ session: 'V', mono: () => clock.t, status: () => st });
+        try {
+            h.adapter.subscribe({ contractMajor: 1, contractMinor: minor, generation: 'dv' + min, capabilities: [...REQ(['lifecycle', 'ownership']), { id: 'observe.input', minimumRevision: min }, { id: 'observe.source', minimumRevision: min }] }, { publish(m) { raw.push(m); } });
+        } catch (e) { return String((e as Error).message); }
+        const r = lmDriver(h, raw, clock);
+        r.rec({ kind: 'life.start', joined: false });
+        r.x({ kind: 'x.source', game: 'agario', protocol: 'p22.c31', mode: ':ffa', cellsMax: 16, features: ['split'], border: [-7071, -7000, 7071, 7142] });
+        r.x({ kind: 'x.input', t: clock.t, action: 'split', unit: '', x: 1, y: 2, device: 'touch' });
+        r.x({ kind: 'x.input', t: clock.t, action: 'eject', unit: '', x: 1, y: 2, device: 'joystick' as unknown as TrophyInputDevice });
+        r.x({ kind: 'x.input', t: clock.t, action: 'aim', unit: '', x: 1, y: 2 });
+        r.x({ kind: 'x.input', t: clock.t, action: 'aim', unit: '', x: 3, y: 4, device: 'mouse' });
+        pk(r, 1, [1, 100]);
+        return { raw, r };
+    };
+    const d2 = devRun(2), d1 = devRun(1), dOld = devRun(2, 10);
+    const ins = (x: ReturnType<typeof devRun>): string => typeof x === 'string' ? x : worldTx(x.raw).flatMap(m => (m.observed && m.observed.inputs) || []).map(i => i.action + ':' + (i.device === undefined ? '-' : i.device)).join();
+    const bord = (x: ReturnType<typeof devRun>): string => { if (typeof x === 'string') return x; const s = worldTx(x.raw).map(m => m.observed && m.observed.source)[0]; return s && s.border ? [s.border.minX, s.border.minY, s.border.maxX, s.border.maxY].join() : 'none'; };
+    const devValid = typeof d2 !== 'string' && d2.raw.every(m => !valid(m, 'evidence-message.schema.json').length);
+    const r2Offer: TrophyAdapterDescriptor = { adapterId: 'v', adapterVersion: '1', contractMajor: 1, supportedMinor: 10, capabilities: [{ id: 'observe.input', revision: 2, modes: ['m'] }, { id: 'ownership', revision: 1, modes: ['m'] }, { id: 'lifecycle', revision: 1, modes: ['m'] }], unavailable: [] };
+    check('B1-9 observe.input revision 2 (1.11.0): a day requiring it gets each intent\'s device (touch, mouse; a device the adapter did not name or named wrongly is unknown, never guessed); a revision 1 day gets none; a request below minor 11 and an adapter below minor 11 claiming revision 2 are refused; schema valid',
+        ins(d2) === 'split:touch,eject:unknown,aim:unknown,aim:mouse' && ins(d1) === 'split:-,eject:-,aim:-,aim:-' && /requires contract 1\.11/.test(ins(dOld)) && devValid &&
+        !C.negotiate([{ id: 'observe.input', minimumRevision: 2 }], r2Offer, 'm').ok && C.negotiate([{ id: 'observe.input', minimumRevision: 2 }], { ...r2Offer, supportedMinor: 11 }, 'm').ok &&
+        C.negotiate([{ id: 'observe.input', minimumRevision: 2 }, { id: 'observe.source', minimumRevision: 2 }], A.descriptor, A.mode).ok, [ins(d2), ins(d1), ins(dOld), devValid]);
+    check('B1-10 observe.source revision 2 (1.11.0): the border reaches the day in the frame of the positions (raw minX, minY, maxX, maxY), for revision 1 days too (it was always allowed); positions are placed on the map from it',
+        bord(d2) === '-7071,-7000,7071,7142' && bord(d1) === '-7071,-7000,7071,7142', [bord(d2), bord(d1)]);
+}
+
 async function main(): Promise<void> {
     const started = Date.now();
     neutralTests();
@@ -2792,9 +3181,11 @@ async function main(): Promise<void> {
     observationTests();
     await noAdapterTests();
     await ledgerTests();
+    await monthlyCycleTests();
     await drainTests();
     await ownersTests();
     await candidateTests();
+    await january3Tests();
     await clanFfaRuleTests();
     await clanFfaNegotiationTests();
     await clanFfaPipelineTests();
@@ -2805,8 +3196,10 @@ async function main(): Promise<void> {
     const existing = trace;
     trace = null;
     await equivalenceTests(existing);
+    await january3AdapterTests();
     await popsplitCoverageTests();
     await familyTests();
+    await b1CapabilityTests();
     await trustedTxParityTests();
     console.log((failures ? failures + ' FAILED' : 'all trophy SDK checks passed') + ' (' + (Date.now() - started) + ' ms)');
     process.exitCode = failures ? 1 : 0;

@@ -1,0 +1,48 @@
+{
+  "date": "01-10",
+  "revision": 1,
+  "apiVersion": 3,
+  "title": "Conquer Expanding Land",
+  "introduction": "Five trials on the official Expanding Land FFA server, worth 15 trophies, on the 10th UTC day of each month. The circular arena grows and shrinks with its population, and the players include server bots: a consumed cell can belong to a player or to a bot, and it is a cell, never an eliminated player. Only one locally controlled player counts; Agar.io, other LegendWorld servers, Teams, Practice and Replay do not. These trophies are Legend Mod's own: Expanding Land's daily rewards and challenges are separate and unchanged. Interrupted or uncertain evidence restarts an unfinished run; completed progress carries across lives.",
+  "capabilities": [
+    "consumption.own",
+    "lifecycle",
+    "ownership",
+    "rank.fresh",
+    "source.expandingland.live",
+    "world.interval",
+    "world.mass"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "Pioneer",
+      "instructions": "Stay alive with at least 1,000 mass for five consecutive credited minutes in one life.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "Frontier Hunter",
+      "instructions": "Consume 25 cells of other players or server bots, each of at least 100 mass. Progress carries across lives.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "Homesteader",
+      "instructions": "From a confirmed spawn, reach 5,000 mass in the same uninterrupted observed life.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "Landholder",
+      "instructions": "Hold a fresh Top 3 leaderboard rank for three consecutive credited minutes. The leaderboard must list at least ten rows.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "Ruler of the Land",
+      "instructions": "Hold the fresh #1 leaderboard rank with at least 10,000 mass for five consecutive credited minutes. The leaderboard must list at least ten rows.",
+      "trophies": 5
+    }
+  ]
+}

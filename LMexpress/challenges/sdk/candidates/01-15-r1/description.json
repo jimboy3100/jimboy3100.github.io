@@ -1,0 +1,51 @@
+{
+  "date": "01-15",
+  "revision": 1,
+  "apiVersion": 3,
+  "title": "Pure Skill",
+  "introduction": "No helpers. No shortcuts. Just skill. Five official Agar.io FFA trials in single-player, manual-control lives. Unpublished candidate; thresholds provisional.",
+  "capabilities": [
+    "assistance.none",
+    "combat.eats",
+    "interference",
+    "lifecycle",
+    "ownership",
+    "rank.fresh",
+    "source.agario.live",
+    "split.confirmed",
+    "world.interval",
+    "world.mass"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "Back to Basics",
+      "instructions": "Survive 3 consecutive minutes without helpers.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "Trust Your Instincts",
+      "instructions": "Eat 10 enemy cells in one eligible life.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "Natural Predator",
+      "instructions": "Complete five verified manual split attacks in one life: a newly split child captures an enemy cell in a later commit within 1 second.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "Unassisted Giant",
+      "instructions": "Reach 10,000 mass in one eligible life.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "Pure Legend",
+      "instructions": "Remain in the top three for 120 consecutive seconds.",
+      "trophies": 5
+    }
+  ]
+}

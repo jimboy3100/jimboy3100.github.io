@@ -1,0 +1,56 @@
+{
+  "date": "01-17",
+  "revision": 1,
+  "apiVersion": 3,
+  "title": "The Art of Survival",
+  "introduction": "Five solo live FFA survival trials, worth 15 trophies, recurring on the 17th of every UTC month. No known party or additional local unit. Continuous attempts require complete committed evidence. A geometric escape describes observed separation from a nonlocal cell, not proven enemy intent or identity.",
+  "capabilities": [
+    "combat.eats",
+    "consumption.own",
+    "lifecycle",
+    "observe.cell-deltas",
+    "observe.own-cells",
+    "observe.party",
+    "observe.source",
+    "observe.units",
+    "ownership",
+    "rank.fresh",
+    "source.agario.live",
+    "world.cells",
+    "world.interval",
+    "world.mass"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "Survivor",
+      "instructions": "Survive 10 consecutive credited minutes in one uninterrupted life.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "Against the Odds",
+      "instructions": "Complete 5 observed danger escapes. Begin near a nonlocal cell at least 50% larger than your total mass; within 0.5?5 seconds move all your original surviving cells away from its starting position and reach at least three combined radii of separation from that same observed cell. No loss, merge or replacement; 5-second cooldown. Encounters, not unique human players.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "Comeback",
+      "instructions": "Starting at 1,000 mass or more, lose at least 75% of that mass to confirmed independent hostile captures within 10 seconds, dropping to at most 25% of the starting mass. Recover to the starting mass in the same uninterrupted life.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "Escape Artist",
+      "instructions": "Complete 3 observed danger escapes while maintaining the same roster of at least 8 cells. The nearby nonlocal cell must be at least 50% larger than the nearest threatened fragment. Use the same movement, separation, no-loss and cooldown rules as Against the Odds.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "Unbreakable",
+      "instructions": "Survive 30 consecutive credited minutes and reach a fresh, verified Top 5 leaderboard rank during that same uninterrupted life.",
+      "trophies": 5
+    }
+  ],
+  "publicationStatus": "inactive-candidate-pending-certification"
+}

@@ -11,7 +11,7 @@ machine. Declarations: `trophy-sdk.d.ts`. Schemas: `schemas/evidence-message.sch
 | --- | --- |
 | mass | `floor(r * r / 100)` of the radius the server committed; never an interpolated drawing size. Finite, 0 to 1e9. A value that is not a radius is invalid: the adapter sends `gap: invalid` instead |
 | `at`, `lo`, `hi`, `intervalMs` | milliseconds of one monotonic clock (`performance.now`); never the wall clock |
-| date | the UTC date `MM-DD`; 365 annual dates, 02-29 has no day |
+| date | the actual UTC date `MM-DD`; the host may map it to a reusable package ID (Legend Mod: `01-DD` monthly). Awards and records retain the actual date |
 | tokens | 1-160 characters, opaque, compared for equality within their scope only |
 | counts | integers |
 
@@ -172,9 +172,9 @@ whole. Then, per requested family:
 | `ownCells` (`observe.own-cells`) | the earning life's cells after the commit: `id` incarnation token, `x`, `y`, `r`, `mass`; empty after a death |
 | `cells` (`observe.cell-deltas`) | the cells the packet changed: `id`, `change` (`add`, `update`, `removed`, `eaten`), `type` (`player`, `virus`, `ejected`, `food`, `other`), `owner` (the earning life or `null`), and `x`, `y`, `r`, `mass` when known (removed and eaten: the last committed values) |
 | `eats` (`observe.consumption`) | the packet's eats before it changed anything: `victim`, `eater` (`null`: not in view), `victimType`, `eaterType`, `victimOwner`, `eaterOwner`, `mass`, `eaterMass` (`null`: unknown), and `vx`, `vy`, `ex`, `ey` when known |
-| `inputs` (`observe.input`) | the inputs sent since the previous world transaction: `action` (`split`, `eject`, `aim`), `life`, `t`, and the target `x`, `y` when known |
+| `inputs` (`observe.input`) | the inputs sent since the previous world transaction: `action` (`split`, `eject`, `aim`), `life`, `t`, and the target `x`, `y` when known; revision 2 (contract 1.11.0): `device` (`touch`, `mouse`, `pen`, `keyboard`, `unknown`) |
 | `party` (`observe.party`) | `mode`, `token`, `relayClaims`, `membership` (`claimed` when a relay lists members, else `unknown`) |
-| `clanFfa` (`observe.clan-ffa`) | `mode`, `provenance` (`relay-claimed`), `scope` and `localParticipant` tokens, `serial`, `at`, `intervalMs` (0 unless the previous sample was of the same scope and life, serial one less, both `complete`, at most 2,000 ms before), `complete`, `members` (at most 32: `participant`, `life`, `primary`, `eligible`, `alive`, `mass`, `ageMs`, `rank` 1..`listed` or `null`, `rankAgeMs`, `listed`; exactly one is the `localParticipant`, whose `life` is the earning life) |
+| `clanFfa` (`observe.clan-ffa`) | `mode`, `provenance` (`relay-claimed`), `scope` and `localParticipant` tokens, `serial`, `at`, `intervalMs` (a difference of `mono()` times, so possibly fractional; 0 unless the previous sample was of the same scope and life, serial one less, both `complete`, at most 2,000 ms before), `complete`, `members` (at most 32: `participant`, `life`, `primary`, `eligible`, `alive`, `mass`, `ageMs`, `rank` 1..`listed` or `null`, `rankAgeMs`, `listed`; exactly one is the `localParticipant`, whose `life` is the earning life) |
 
 Owners are the earning life's token or `null`: `null` is unknown, never "independent" (a day proves
 independence with `ownership` and `combat`). An input is an intent: nothing proves that the server
@@ -185,6 +185,35 @@ member; a `clanFfa` member other than the local participant is a client claim ca
 account, clan and arena are what its own client reported; nothing proves it played honestly), and a
 day must treat stale (`ageMs`), incomplete or conflicting samples as no evidence; an `eats` entry with an `eater` of `type` `player` and owner `null` may still be a local unit's
 cell when the frame's `ownedLives` lists units.
+
+Contract 1.6.0 and 1.7.0 add two fields:
+
+| Field (capability) | Content |
+| --- | --- |
+| `dyingLight` (`observe.dyinglight`) | `active`, `generation` (a non-negative integer), `clockMs` (the cycle's own clock): the local cycle at the commit |
+| `localStrategy` (`observe.strategy-local`) | `sampleAt` (`mono()` time, at most 1,000 ms before the commit, never after it), `mapReady`, `voiceConnected`, `audioActive` (true only with both others) |
+
+### assistance (`assistance.none`, contract 1.8.0)
+
+World transactions of a subscription requiring `assistance.none` carry `assistance`: `complete` and
+`unassistedSinceSpawn`; `unassistedSinceSpawn` is true only with `complete`. `complete: false` is unknown
+(no probe, a probe that threw or contradicted itself, a joined life, a gap, a hidden tab), never proof
+either way. Frames of such a day carry the same `assistance`. No other day receives it.
+
+### competition (`observe.mode-competition`, contract 1.5.0)
+
+A transaction with `source: 'competition'` carries `competition` and no world, board or observed view;
+a day requiring the capability gets only these frames (any other source breaks continuity).
+
+- `mode: 'agario.teams'`: `team` (the server colour of all own cells), `share` (0..1, the team's part of
+  the committed team pie, at most 3 s old), `captures` (masses of enemy-team cells eaten in this update,
+  at most 256), `mass` and `count` (1..16) of the own cells, `intervalMs` (at most 1000; 0 after a gap).
+- `mode: 'agario.battleroyale'`: `round` (opaque), `phase` (`start`, `playing`, `result`, `abort`),
+  `startPlayers` (2..10000, the population when the round started), `place` (1..`startPlayers` only on
+  `result`, else 0). A round may outlive the own cells; a reconnect or a world reset aborts it.
+
+Both are committed facts of the main connection, never read from an FFA leaderboard; `complete` is always
+true (an incomplete update is a gap). Negotiation refuses the capability to an adapter below minor 5.
 
 ## Day messages (SDK to day)
 

@@ -1,0 +1,53 @@
+{
+  "date": "01-08",
+  "revision": 2,
+  "apiVersion": 3,
+  "title": "Party Domination",
+  "introduction": "Five personal contributions during official Agar.io Party play with a party token and at least one fresh relay-reported teammate. Local observations only: eject requests show intent, not who received mass; captured cells are not proven enemies; leaderboard ranks are yours, not team ranks. No Multibox, bots, autoplay, Practice or Replay. Completed progress carries across eligible matches on January 8 UTC.",
+  "capabilities": [
+    "consumption.own",
+    "lifecycle",
+    "observe.input",
+    "observe.party",
+    "observe.source",
+    "observe.units",
+    "ownership",
+    "rank.fresh",
+    "source.agario.live",
+    "source.agario.party-local",
+    "world.interval",
+    "world.mass"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "Brothers in Arms",
+      "instructions": "Remain alive at 1,000 personal mass or more for five consecutive credited minutes while a fresh teammate relay claim is present. The same teammate is not required.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "The Lifeline",
+      "instructions": "In three separately observed lives, send 50 eject requests while staying at 300 personal mass or more, with a fresh teammate claim. Recipient and successful transfer are not verified.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "Partners in Crime",
+      "instructions": "Capture at least 20 nonlocal player cells of at least 100 mass each, totaling at least 5,000 captured mass, while a fresh teammate claim is present. These are cells, not distinct players or confirmed enemies.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "Pass the Crown",
+      "instructions": "Reach first place, then send 50 eject requests within five minutes while remaining alive, with at least 300 personal mass, a fresh leaderboard and a fresh teammate claim. No claim is made about the recipient or their rank.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "Total Domination",
+      "instructions": "Hold your own top-three leaderboard position with at least 3,000 personal mass for 60 consecutive credited seconds while a fresh teammate claim is present.",
+      "trophies": 5
+    }
+  ]
+}

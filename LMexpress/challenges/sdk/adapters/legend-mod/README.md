@@ -13,7 +13,7 @@ It reports raw observations (`../../spec/observations.md`) to the core's evidenc
 (`DailyTrophies.evidenceBuilder`), which builds every canonical message. What stays here is Legend
 Mod's and Agar.io's:
 
-- the descriptor (offers, mode `agario.ffa`, adapter version 5, `supportedMinor` 4) and the reasons
+- the descriptor (offers, mode `agario.ffa` plus `agario.teams` and `agario.battleroyale` for competition, adapter version 10, `supportedMinor` 11; `agario.experimental` for Experimental days, `expandingland.ffa` for Expanding Land days) and the reasons
   for what is unavailable (below);
 - Agar.io's numbers: at most 16 own cells, a split request's new cells within 1 s, a virus pop's
   within 500 ms, the own row of a leaderboard fresh for 3 s (the collector's `RANK_GAP`);
@@ -34,7 +34,7 @@ one transaction in each of two seeded sessions, and D17's new steps).
 `LMTrophyAdapter.v2Descriptor` holds the API 2 collector's offers (`source.agario.ffa`, `evidence.*`),
 negotiated by `live-game.ts` for API 2 days, so Legend Mod's offers have one place.
 
-## Offers (mode `agario.ffa`, revision 1 except `rank.fresh` revision 2, adapter version 5, `supportedMinor` 4)
+## Offers (mode `agario.ffa`, revision 1 except `rank.fresh`, `observe.source` and `observe.input` revision 2, adapter version 10, `supportedMinor` 11)
 
 | Capability | From the collector |
 | --- | --- |
@@ -57,7 +57,7 @@ negotiated by `live-game.ts` for API 2 days, so Legend Mod's offers have one pla
 
 **Certification is pending**: real protocol captures and browser measurements
 (`../../spec/adapter.md` "Certification", `../../spec/performance.md` "Measuring") must confirm each
-offer. The owner approved publishing January 1 and 2 on 2026-12-08 before it; the captures need an
+offer. The owner approved publishing January 1 and 2 on 2026-12-08 and the rest of January on 2026-12-12 (automated certification, #223) before it; the captures need an
 official Agar.io session and a browser, which the offline node tests cannot provide. The one real recording in the repository,
 `developers/tests/fixtures/jim.lm`, is from a private MultiOgar server (protocol 6 records), not the
 offered mode: `live-trophies.js` W1-W6 replay it through the game's own world update, the collector,
@@ -101,12 +101,12 @@ the rest is read at the commit. Positions are the main connection's raw server c
 
 | Family | FFA (P1) | Multibox | Party | Expanding Land |
 | --- | --- | --- | --- | --- |
-| `observe.source` | available: game `agario`, protocol `p<protocolVersion>.c<clientVersion>`, mode, 16 cells, `split`, `eject`, `virus`, `merge`; border `null` (uncertain: the engine's border is centred and may be a Rotate Map'd frame, so it is not reported) | same (P1's) | not offered (mode) | not offered (never eligible) |
-| `observe.units` | available: P1 (alive, input focus, own cells and mass of the commit) | derivable: each unit's state (`_lmUnitState`), input focus (`multiboxPlayerEnabled`), own ids and mass as its own connection committed them | not offered | not offered |
-| `observe.own-cells` | available: incarnation, raw position, radius, mass after the commit | P1's only (a unit's cells are its own connection's) | not offered | not offered |
+| `observe.source` | available: game `agario` (`expandingland` on Expanding Land, below), protocol `p<protocolVersion>.c<clientVersion>`, mode, 16 cells, `split`, `eject`, `virus`, `merge`; border (revision 2, contract 1.11.0): the raw full map border (`_lmFullBorderNow()` of `map-bounds.ts`, the first opcode 64 over 14000 x 14000, never Rotate Map'd) in the frame of `_lmRawX` / `_lmRawY`; on Expanding Land the server border (`_lmServerBorderNow()`, it grows by tier); `null` before the first | same (P1's) | not offered (mode) | available for an Expanding Land day (contract 1.10.0) |
+| `observe.units` | available: P1 (alive, input focus, own cells and mass of the commit) | derivable: each unit's state (`_lmUnitState`) and input focus (`multiboxPlayerEnabled`); a playing unit (one rule since #223 B1, for January 12 r2 and 13) counts only when its own connection's world update was received no more than 1 s before the commit and applied between the two, and its own-cell list is complete (1-16 cells, as many as its own ids, each live, adopted by the unit on its current socket under one of those ids); its cells and mass are then those cells and the sum of floor(r² / 100) of their committed radii (never the HUD's `playerMass`). Otherwise its state is unknown, with 0 cells and 0 mass, and the update's units evidence is incomplete | not offered | not offered |
+| `observe.own-cells` | available: incarnation, raw position, radius, mass after the commit | P1's only (a unit's cells are its own connection's) | not offered | available for an Expanding Land day (contract 1.10.0) |
 | `observe.cell-deltas` | available: every record (add: a new cell object, a pellet from the pool included; update) and removal (without an eat) of the update, and each eaten cell; owner P1 or unknown. A removal does not say whether the cell left the view or ended: Agar.io sends both in one list (the cause is unavailable) | a unit's cells are unknown owners here (P1's view) | not offered | not offered |
 | `observe.consumption` | available: every eat whose victim is not a pellet (pellets: `consumption.own` counts P1's), local and remote, with types, owners (P1 or unknown), pre-eat masses and positions; an eater out of view is 0 | a unit's cell is an unknown owner | not offered | not offered |
-| `observe.input` | available: P1's split and eject requests as sent (hooks) and the last aim target sent (`_lmLastCursorX` / `Y`, at its send time) | available: each playing unit's split and eject requests (`unitSplitSent`, `unitEjectSent` on `unit-socket.ts`) and last aim sent (`_lmPosX` / `Y` at `_lmPosAt`, mapped to P1's raw server frame via `rawToMainX` / `Y` while `transformReady()`) | not offered | not offered |
+| `observe.input` | available: P1's split and eject requests as sent (hooks) and the last aim target sent (`_lmLastCursorX` / `Y`, at its send time); revision 2 (contract 1.11.0): the device of each, from the last trusted `keydown`, `pointerdown` or `touchstart` at most 250 ms before a split or eject, and the last trusted `pointermove` or `touchmove` at most 250 ms from an aim's send time (`pointerType` `mouse`, `pen` or `touch`); otherwise `unknown` (gamepad, macro, script, synthetic event). Passive capture listeners only while a day requiring `observe.input` is tracked; never the screen size or user agent | available: each playing unit's split and eject requests (`unitSplitSent`, `unitEjectSent` on `unit-socket.ts`) and last aim sent (`_lmPosX` / `Y` at `_lmPosAt`, mapped to P1's raw server frame via `rawToMainX` / `Y` while `transformReady()`) | not offered | not offered |
 | `observe.party` | available: whether a party token is set (`application.partyToken`) and the relay's teammate count as claims | same | not offered | not offered |
 
 Privacy: no name, skin, account id, chat, party token value or server address is reported; the
@@ -120,7 +120,7 @@ Offered on `agario.ffa`. Only a day requiring it (January 6) loads `../../../cor
 (`LMClanFfa`, feature `trophyClanFfa`); `live-game.ts` starts it after the attachment and pushes a
 `clan` observation at the commit of a world update while the family is requested.
 
-- Opt-in: setting `clanTrophyReports` (default off; no menu control before the day is published).
+- Opt-in: setting `clanTrophyReports` (default off; its switch is in Settings > Chat since the day is published, #223).
   Off, logged out (no Agar.io account: `loggedIn`, `agarioUID`), without a clan tag or a server token:
   the family is `incomplete` `unavailable` and nothing counts (fail closed).
 - Reports: P1's main connection only (Multibox units never report and never count as players), at
@@ -165,9 +165,9 @@ What January 3 could get on official Party servers (assessment for #143, nothing
 | `jump.motion` | No. Positions arrive per update with no velocity, split impulse or action marker; a continuous jump read from positions is geometry. |
 | `event.time-bounds` | No. The protocol carries no server time; receipt times bound only when an update arrived, not when its events happened. |
 
-So January 3 stays unavailable on Legend Mod, even with option A (an own Multibox unit as donor).
+The original cooperative January 3 rules stay unavailable on Legend Mod, even with option A (an own Multibox unit as donor).
 It needs `jump.motion` and `event.time-bounds` evidence the protocol does not send, or a new day
-revision whose rules the owner approves.
+revision whose rules the owner approves. The unpublished [FFA alternative](../../candidates/01-03-r1/RULES.md) uses existing capabilities only and requires owner approval for material changes.
 
 ## January 1-3 and 6 (`../../../days/01-01/r1/`, `../../../days/01-02/r1/`, `../../candidates/01-03-r1/`, `../../../days/01-06/r1/`)
 
@@ -175,8 +175,9 @@ revision whose rules the owner approves.
 | --- | --- | --- |
 | 01-01 | yes | none |
 | 01-02 | yes | none |
-| 01-03 | no | `event.time-bounds`, `jump.motion`, `party.ownership`, `source.agario.party`, `split.lineage` |
-| 01-06 | yes (staged, not published) | none |
+| 01-03 original cooperative rules | no | `event.time-bounds`, `jump.motion`, `party.ownership`, `source.agario.party`, `split.lineage` |
+| 01-03 FFA alternative (unpublished) | yes | none |
+| 01-06 Clan Warfare | yes (staged, not published) | none |
 
 Limits of what negotiates:
 
@@ -200,8 +201,9 @@ Limits of what negotiates:
 - Remote owner tokens are per incarnation of the remote cell: they prove the eater is none of the
   local lives, not that two cells belong to different players.
 
-January 1 and 2 are published (owner approval 2026-12-08, `../../../manifest.json`) with this
-adapter's certification pending; January 3 is not published.
+January 1 and 2 are published (owner approval 2026-12-08, `../../../manifest.json`) and the other
+January categories since #223 (owner approval 2026-12-12; January 3 publishes its package `days/01-03/r1`,
+the measurable FFA rules), with this adapter's certification on official captures pending.
 
 ## Translation (built by the evidence builder from these observations)
 
@@ -225,3 +227,69 @@ translation of collector and detail records into canonical messages accepted by 
 and 2 objectives through the real adapter, negative cases) and `node developers/tests/live-trophies.js`
 (G5-G8: the real collector's detail records; W1-W6: the real recording above; G13: no adapter;
 F1-F7: the families, none read while none is requested, idle once every slot is awarded).
+
+## Local scenery, local strategy and unassisted play (contracts 1.6.0-1.8.0, #223)
+
+Offered on `agario.ffa` (and `agario.experimental` from version 8) since adapter version 7; the collector builds each only for a day requiring it.
+
+- `observe.dyinglight`: read at the commit from `LMDyingLightDirector.trophyCycle()` (`../../../../utils/dyinglight.ts`:
+  running, generation, clock). Without the director the update is `incomplete` (`unavailable`).
+- `observe.strategy-local`: `strategy-source.ts` (global `LMStrategySource`, loaded on demand only for a day
+  requiring it) samples Full Map readiness and voice state on the HUD tick (the voice statistics are
+  asynchronous, off the world update) and the commit reads the cached sample in O(1). A dead life or a
+  hidden tab, no sample or one older than 1 s is `unavailable`; the builder also refuses a sample older
+  than 1 s (`missing`).
+- `assistance.none`: the collector audits a fixed list of helper settings (split ranges, opponent and virus
+  helpers, merge timers and rings, the Full Map and minimap details while the minimap is on, ...) with their
+  unassisted values, plus spectator modes, locked position, other spectators and feed macros. A life is
+  `complete` only from its own spawn (a joined life is not) and is latched broken by any helper turned on,
+  a gap or a hidden tab. The settings are checked at the spawn, on each changed setting and on the 500 ms HUD
+  tick; the per-update probe reads only a few runtime flags (no scan, no storage). Without the probe the capability is not offered.
+
+## Experimental (contract 1.9.0, `source.agario.experimental`, #223)
+
+`source.agario.experimental` is offered in the mode `agario.experimental` only. The collector tracks a day requiring
+it only while the main connection plays official Agar.io Experimental (`gameMode` `:experimental`; its status mode is
+`agario.experimental`, anywhere else the reason is `mode`), and a day not requiring it is never tracked there.
+The same hooks, lives and records as FFA apply. Offered there as well: `lifecycle`, `ownership`, `source.agario.live`,
+`world.mass`, `world.cells`, `world.interval`, `consumption.own`, `rank.fresh`, `rank.listed`, the families `observe.source`,
+`observe.units`, `observe.own-cells`, `observe.cell-deltas`, `observe.consumption`, `observe.input`, `observe.dyinglight`,
+`observe.strategy-local` and `assistance.none`. Not offered there: `combat.*`, `merge.natural`, `interference`, `split.confirmed`
+and `virus.remote` (their checks treat every spiked cell as a virus, and Experimental's mothercells are spiked cells
+the protocol does not tell apart), `observe.clan-ffa` (an FFA arena), `observe.party` and the competition view.
+
+## Expanding Land (contract 1.10.0, `source.expandingland.live`, #223)
+
+`source.expandingland.live` is offered in the mode `expandingland.ffa` only. A day requiring it is tracked only on the
+official Expanding Land FFA server: the LegendWorld beacon (`isLegendWorld`, opcode 240) and an official host name
+(`_lmElTokenHost`, the same pair as the account token gate of `agar-auth.ts`), `gameMode` `:expandingland`; anywhere
+else the reason is `server` or `mode`. Agar.io days are never tracked there, and say nothing there.
+
+- Loading: `feature-loaders.ts` also loads the collector at the main player's spawn on that server (the same
+  `spawnAcked` hook; nothing waits for it).
+- World: the same world update hooks as Agar.io (opcode 16 through `updateCells`), own cells, eats and masses
+  (floor(r² / 100), at most 16 own cells, as the server's `PLAYER_MAX_CELLS_LIMIT`). A death is the commit that ends
+  `play` (the engine's `lifeEnded` comes about 650 ms later on Expanding Land and is not needed).
+- Leaderboard: opcode 49 (once a second, the top rows with an own-row flag) calls the same board hook as opcode 53,
+  for a whole board of a LegendWorld connection only (`packet-dispatcher.ts` `_lmOp49`); `rank.fresh` keeps its 3 s bound.
+- Offered there: `lifecycle`, `ownership`, `world.mass`, `world.cells`, `world.interval`, `consumption.own`, `rank.fresh`,
+  `rank.listed`, `observe.source` (game `expandingland`, border `null`: the map grows by tier), `observe.own-cells`,
+  `observe.dyinglight` and `assistance.none`. Not offered: the combat, split and virus guarantees and the unit, cell
+  delta, consumption and input families (not certified on Expanding Land), clan, party, competition and the Full Map
+  strategy sample.
+- Read only: the collector reads the connection as it does on Agar.io and sends nothing. Expanding Land's own daily
+  rewards and challenges (`agar-actions.ts` `_lmDailyChallenges` / `claimDailyChallenge`, `proto-account.ts`,
+  `modules/economy/`) are not touched, and neither is the LegendWorld protocol.
+
+## Opt-in Party-local descriptor (contract 1.5.0, #223)
+
+Only API 3 days explicitly requiring source.agario.party-local select partyLocalDescriptor and mode agario.party. Own mass, own rank, consumption and sent input observations use the same collector, with a party token and a count of recent alive non-self relay entries. Claims are not game ownership. A token change ends the current observed life; the FFA and API 2 paths are unchanged. Strict cooperative capabilities remain unavailable. Official Party capture certification is pending.
+
+## Competition (contract 1.5.0, `observe.mode-competition`, #223)
+
+Offered in `agario.teams` and `agario.battleroyale` with `lifecycle`, `ownership` and `source.agario.live`; never
+in `agario.ffa`. The collector (`../../../core/live-game.ts`) builds it only for a day requiring it, from the
+same world update hooks: Teams from the committed team pie (`competitionPie`, at most 3 s old), the server
+colour of every own cell and the enemy-team cells the own cells ate; Battle Royale from the round start,
+state and result packets (`competitionBR`). A reconnect, world reset, ineligibility, a stale pie or a mixed
+own colour is a gap. January 9 (`../../candidates/01-09-r1/`) requires it; it is a candidate, not published.

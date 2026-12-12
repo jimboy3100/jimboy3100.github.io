@@ -55,11 +55,14 @@ function objectives(p: Progress, slot: TrophySlot): readonly TrophyObjective[] {
 }
 const integer = (n: unknown, min: number, max: number): n is number =>
     typeof n === 'number' && Number.isSafeInteger(n) && n >= min && n <= max;
+/* #221 JAN6-R01: intervalMs is a difference of monotonic times (performance.now()), so it may be fractional */
+const finite = (n: unknown, min: number, max: number): n is number =>
+    typeof n === 'number' && Number.isFinite(n) && n >= min && n <= max;
 function validSample(s: ClanSample, f: CandidateFrame): boolean {
     if (!s || s.mode !== 'agario.ffa' || s.provenance !== 'relay-claimed' || s.complete !== true ||
         !identity(s.scope) || !identity(s.localParticipant) || !integer(s.serial,1,Number.MAX_SAFE_INTEGER) ||
         !Number.isFinite(s.at) || s.at < 0 || s.at > f.at || f.at-s.at > GAP ||
-        !integer(s.intervalMs,0,GAP) || !Array.isArray(s.members) || s.members.length > MAX_MEMBERS) return false;
+        !finite(s.intervalMs,0,GAP) || !Array.isArray(s.members) || s.members.length > MAX_MEMBERS) return false;
     const ids = new Set<string>(), lives = new Set<string>();
     let local = false;
     for (const m of s.members as readonly Member[]) {
@@ -84,6 +87,9 @@ class January06 {
     private gathering: Cohort|null=null;
     private survival: Cohort|null=null;
     private growthMs=0; private empireMs=0;
+    /* #221 JAN6-R01: the fractional part of credited time not yet persisted (transient: a reload drops less than
+     * 1 ms per counter, never credits more than was observed, and no packet is rounded on its own) */
+    private carry={gatheringMs:0,topTenMs:0,firstMs:0};
     private sampleScope:string|null=null; private sampleSerial=0;
     private spawned=false; private survivalCredited=false; private empireCredited=false;
     constructor(initial?: Progress) {this.p=initial?restore(initial):empty();}
@@ -97,7 +103,10 @@ class January06 {
         // A joined life (including reload/gap) cannot earn another repeated episode.
         this.spawned=false; this.survivalCredited=false; this.empireCredited=false;
     }
-    private add(k:keyof Progress,n:number):void {this.p[k]=Math.min(caps[k],this.p[k]+n);}
+    private add(k:keyof Progress,n:number):void {
+        if(k==='gatheringMs'||k==='topTenMs'||k==='firstMs'){const c=this.carry[k]+n,whole=Math.floor(c);this.carry[k]=c-whole;n=whole;}
+        this.p[k]=Math.min(caps[k],this.p[k]+n);
+    }
     private advanceCohort(old:Cohort|null, active:Member[], local:Member, threshold:number, dt:number):Cohort|null {
         if(active.length<3)return null;
         const byKey=new Map(active.map(m=>[memberKey(m),m]));

@@ -1,0 +1,52 @@
+{
+  "date": "01-31",
+  "revision": 1,
+  "apiVersion": 3,
+  "title": "The Legend of Legends",
+  "introduction": "Earn up to 15 trophies in eligible live official Agar.io FFA on UTC day 31 of the months that have one: the capstone of the calendar, open to everyone without any other day's badge. A split capture is an enemy cell of at least 100 mass eaten within 2 seconds by a new cell of your server-confirmed split; a natural recombination brings your cells back into one by merging only; a climb goes from confirmed outside the ten listed rows to first place. Ranks are fresh leaderboard ranks with at least ten listed rows. The final trial needs one life followed from its spawn without a break, and its combat efficiency is confirmed only when the game has delivered every loss of that life, at your death or when the connection stalls. No Practice, Replay, bots or autoplay. The original banner shows a crowned cell above the five rings of the trials.",
+  "capabilities": [
+    "combat.accounting",
+    "combat.eats",
+    "interference",
+    "lifecycle",
+    "merge.natural",
+    "ownership",
+    "rank.fresh",
+    "source.agario.live",
+    "split.confirmed",
+    "world.cells",
+    "world.interval"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "Challenger",
+      "instructions": "In one life, grow from a spawn of at most 300 mass to 10,000 mass and consume 5,000 enemy mass.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "Champion",
+      "instructions": "Make 20 split captures, recombine naturally into one cell 10 times and consume 30,000 enemy mass.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "Conqueror",
+      "instructions": "In one life, consume 50,000 enemy mass and climb from outside the listed rows to first place.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "Supreme",
+      "instructions": "In two separate lives, reach 25,000 mass and hold first place for five consecutive minutes.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "Immortal Legend",
+      "instructions": "In one life followed from a spawn of at most 300 mass without a break, consume 100,000 enemy mass at 5:1 or better against your losses, reach 30,000 mass, make 20 split captures, recombine from 16 cells into one, and spend ten minutes in total in first place.",
+      "trophies": 5
+    }
+  ]
+}

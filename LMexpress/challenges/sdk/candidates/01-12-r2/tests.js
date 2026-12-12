@@ -1,0 +1,105 @@
+'use strict';
+/* Candidate rules and actual adapter -> SDK -> ledger, synthetic observations only. */
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const read=p=>fs.readFileSync(path.join(__dirname,p),'utf8');
+const readShared=(local,repo)=>fs.existsSync(path.join(__dirname,local))?read(local):read(repo);
+const {sdk,A}=new Function(readShared('trophy-core.js','../../src/core/trophy-core.js')+'\n'+readShared('legend-mod-adapter.js','../../adapters/legend-mod/legend-mod-adapter.js')+'\nreturn {sdk:DailyTrophies,A:LMTrophyAdapter};')();
+let passes=0;
+const eq=(name,a,b)=>{assert.deepEqual(a,b,name);passes++;};
+const rejects=(name,fn)=>{assert.throws(fn,undefined,name);passes++;};
+(async()=>{
+    const day=await sdk.loadDay('01-12',2,async()=>new Function('DailyTrophies',read('day.js'))(sdk));
+    const meta=JSON.parse(read('description.json'));
+    eq('metadata requirements',meta.capabilities,day.requiredCapabilities.map(x=>x.id));
+    eq('15 trophies',meta.trials.reduce((n,t)=>n+t.trophies,0),15);
+    eq('actual adapter negotiates FFA',sdk.negotiate(day.requiredCapabilities,A.descriptor,A.mode).ok,true);
+    eq('Experimental not offered',sdk.negotiate(day.requiredCapabilities,A.descriptor,'agario.experimental').ok,false);
+    function driver(cp=null) {
+        const m=day.create(cp);let seq=0,at=0;
+        function frame({masses=[2000,2000],focus=0,action=false,dt=1000,credit=dt,replace=false,dead=false,
+            missing=false,party=false,skip=false,eligible=true,continuity=true,wrong=false,stale=false,duplicate=false,stream='room',n=2}={}) {
+            const prev=at;at+=dt;seq+=skip?2:1;
+            const units=Array.from({length:n},(_,i)=>({life:i===1&&replace?'new2':'u'+i,earning:i===0,state:i===1&&dead?'dead':'alive',input:i===focus,cells:i===1&&dead?0:1,mass:masses[i]??2000}));
+            if(duplicate)units[1].life=units[0].life;
+            const input=action&&units[focus]?[{life:units[wrong?(focus+1)%n:focus].life,action:'split',t:stale?prev:at}]:[];
+            return m.acceptMask({kind:'frame',version:1,stream,life:'u0',localLife:'u0',ownedLives:units.map(u=>u.life),seq,at,eligible,continuity,spawnConfirmed:seq===1,
+                world:{mass:units[0].mass,count:1,intervalMs:credit},
+                observed:{units,inputs:input,incomplete:missing?[{family:'observe.units',reason:'missing'}]:[],party:{mode:':ffa',token:party,relayClaims:0,membership:'unknown'}}});
+        }
+        return {m,frame,p:()=>m.checkpoint().data};
+    }
+    let d=driver();d.frame();d.frame({action:true});d.frame({focus:1,action:true});for(let i=0;i<177;i++)d.frame({focus:1});
+    eq('179 seconds insufficient',d.p().survival,0);d.frame({focus:1});eq('180 sec both active',d.p().survival,1);
+    d=driver();d.frame();for(let i=0;i<181;i++)d.frame({action:i===0});eq('needs both roles active',d.p().survival,0);
+    for(const bad of [{party:true},{missing:true},{continuity:false},{eligible:false},{replace:true},{dead:true},{n:1},{masses:[2000,999]},{credit:0},{dt:2000,credit:1000},{skip:true},{stream:'new-room'}]) {
+        d=driver();d.frame();d.frame({action:true});d.frame({focus:1,action:true});for(let i=0;i<177;i++)d.frame({focus:1});
+        d.frame({focus:1,...bad});d.frame({focus:1});eq('survival reset '+JSON.stringify(bad),d.p().survival,0);
+    }
+    d=driver();d.frame();for(let i=0;i<15;i++){const focus=(i+1)%2;d.frame({focus});d.frame({focus,action:true});}
+    eq('15 observed turns',d.p().switches,15);eq('both roles',d.p().switchRoles,3);
+    d=driver();d.frame();d.frame({focus:1,action:true});eq('same-frame action cannot prove after switch',d.p().switches,0);
+    d.frame({focus:1,action:true});d.frame({focus:1,action:true});eq('one command per focus turn',d.p().switches,1);
+    d=driver();d.frame();d.frame({focus:1});for(let i=0;i<4;i++)d.frame({focus:1});d.frame({focus:1,action:true});eq('5 second boundary',d.p().switches,1);
+    d=driver();d.frame();d.frame({focus:1});for(let i=0;i<5;i++)d.frame({focus:1});d.frame({focus:1,action:true});eq('late turn refused',d.p().switches,0);
+    d=driver();d.frame();d.frame({focus:1});d.frame({focus:1,wrong:true,action:true});d.frame({focus:1,stale:true,action:true});eq('wrong and stale inputs refused',d.p().switches,0);
+    d=driver();d.frame({n:3});d.frame({n:3,focus:2});d.frame({n:3,focus:1});d.frame({n:3,focus:1,action:true});eq('extra unit is not a pair switch',d.p().switches,0);
+    d=driver();d.frame();for(let i=0;i<10;i++){let focus=i%2;d.frame({focus});d.frame({focus,action:true});d.frame({focus,masses:focus?[2000,2500]:[2500,2000]});}
+    eq('ten alternating recoveries',d.p().recoveries,10);
+    d=driver();d.frame();d.frame({action:true});d.frame({masses:[2499,2000]});eq('499 is not 500',d.p().recoveries,0);
+    d.frame({masses:[2500,2000]});eq('500 growth qualifies',d.p().recoveries,1);
+    d.frame({action:true});d.frame({masses:[3000,2000]});eq('cannot repeat same role',d.p().recoveries,1);
+    const cp=d.m.checkpoint();d=driver(cp);d.frame();eq('durable recovery count',d.p().recoveries,1);
+    d.frame({action:true});d.frame({masses:[2500,2000]});eq('alternation survives checkpoint',d.p().recoveries,1);
+    d.frame({focus:1,action:true});d.frame({focus:1,masses:[2000,2500]});eq('other role can recover',d.p().recoveries,2);
+    d=driver();d.frame();d.frame({action:true});d.frame({focus:1,masses:[2500,2000]});eq('switch interrupts recovery',d.p().recoveries,0);
+    d=driver();d.frame();d.frame({action:true});for(let i=0;i<9;i++)d.frame();d.frame({masses:[2500,2000]});eq('10 second recovery edge',d.p().recoveries,1);
+    d=driver();d.frame();d.frame({action:true});for(let i=0;i<10;i++)d.frame();d.frame({masses:[2500,2000]});eq('late recovery refused',d.p().recoveries,0);
+    d=driver();d.frame();for(let i=1;i<=10;i++)d.frame({masses:[2000+i*1000,2000+i*1000]});eq('ten nonoverlapping growth windows',d.p().growth,10);
+    d=driver();d.frame();d.frame({masses:[3000,2000]});d.frame({masses:[3000,3000]});d.frame({masses:[3000,3000]});eq('one pair, no reuse',d.p().growth,1);
+    d=driver();d.frame();d.frame({masses:[3000,2000]});for(let i=0;i<6;i++)d.frame({masses:[3000,2000]});d.frame({masses:[3000,3000]});eq('8 second edge',d.p().growth,1);
+    d=driver();d.frame();d.frame({masses:[3000,2000]});for(let i=0;i<7;i++)d.frame({masses:[3000,2000]});d.frame({masses:[3000,3000]});eq('late second gain refused',d.p().growth,0);
+    d=driver();d.frame();d.frame({masses:[3000,1000]});d.frame({masses:[2000,3000]});eq('shuffling mass not a paired gain',d.p().growth,0);
+    d=driver();d.frame();d.frame({masses:[3000,2000]});d.frame({masses:[3000,3000],skip:true});eq('gap rejects paired gain',d.p().growth,0);
+    d=driver();d.frame({masses:[15000,15000]});for(let i=0;i<20;i++){let focus=(i+1)%2;d.frame({focus,masses:[15000,15000]});d.frame({focus,action:true,masses:[15000,15000]});}eq('legend all conditions',d.p().legend,1);
+    d=driver();d.frame({masses:[26000,4000]});for(let i=0;i<20;i++){let focus=(i+1)%2;d.frame({focus,masses:[26000,4000]});d.frame({focus,action:true,masses:[26000,4000]});}eq('minimum each required',d.p().legend,0);
+    d=driver();d.frame({masses:[15000,15000]});for(let i=0;i<18;i++){let focus=(i+1)%2;d.frame({focus,masses:[15000,15000]});d.frame({focus,action:true,masses:[15000,15000]});}
+    d.frame({n:1,masses:[15000]});d.frame({masses:[15000,15000]});for(let i=0;i<2;i++){let focus=(i+1)%2;d.frame({focus,masses:[15000,15000]});d.frame({focus,action:true,masses:[15000,15000]});}eq('death resets active turns',d.p().legend,0);
+    rejects('malformed checkpoint',()=>day.create({...cp,data:{...cp.data,recoveries:11}}));
+    d=driver();rejects('duplicate life rejected',()=>d.frame({duplicate:true}));
+    // Actual adapter + SDK scheduler/ledger using synthetic source observations.
+    const tasks=[],days=new Map(),awards=new Map(),awarded=[];
+    const clone=x=>JSON.parse(JSON.stringify(x));
+    const store={async read(key){return {record:days.has(key)?clone(days.get(key)):null,awarded:[...awards.values()].filter(a=>a.id.startsWith(key+'|')).map(a=>a.slot)};},async write(w){if((days.get(w.key)?.seq||0)!==w.expectSeq)return 'conflict';days.set(w.key,clone(w.record));for(const a of w.awards)if(!awards.has(a.id))awards.set(a.id,clone(a));return 'ok';},async awards(scope){return [...awards.values()].filter(a=>a.scope===scope);}};
+    let clock=1000;
+    async function flush(){for(let i=0;i<1000;i++){for(let j=0;j<20;j++)await Promise.resolve();const t=tasks.find(x=>!x.off&&x.ms===0);if(!t){for(let j=0;j<20;j++)await Promise.resolve();if(!tasks.some(x=>!x.off&&x.ms===0))return;continue;}t.off=true;t.fn();}throw Error('Scheduler did not settle');}
+    const platform={session:'test12',mono:()=>clock,wall:()=>Date.UTC(2027,1,12,12),categoryDate:date=>'01-'+date.slice(3),schedule(fn,ms){const t={fn,ms,off:false};tasks.push(t);return()=>{t.off=true;};},openStore:async()=>store,lease:async()=>()=>{},resolveDay:async date=>date==='01-12'?day:null,onAward(a){awarded.push(a);},onChange(){}};
+    const h=A.createLegendModAdapter({session:'S12',mono:()=>clock,status:()=>({scope:'local',mode:'agario.ffa',eligible:true,reason:''})});
+    const att=await sdk.create(platform).attach(h.adapter);await att.ready;await flush();
+    let packet=0;
+    const rec=o=>h.record({t:clock,conn:1,life:1,epoch:1,packet:0,...o});
+    rec({kind:'life.start',joined:false});
+    const other='u2.g1.l1';
+    async function world(focus=0,action=false,masses=[2000,2000],dt=1000){
+        const n=++packet;clock+=dt;
+        if(action)h.detail({kind:'x.input',t:clock-1,action:'eject',unit:focus?other:'',x:0,y:0});
+        h.detail({kind:'x.units',packet:n,keys:['',other],data:[1,focus?0:1,1,masses[0],1,focus?1:0,1,masses[1]]});
+        h.detail({kind:'x.party',mode:':ffa',token:false,relayClaims:0});
+        h.detail({kind:'x.world',packet:n,cells:[1,masses[0]],units:[other],multibox:true,unexplained:false});
+        rec({kind:'world',packet:n,mass:masses[0],cells:1,dt,fed:false});await flush();
+    }
+    await world(0,false,[15000,15000]);
+    for(let i=0;i<20;i++){let focus=(i+1)%2;await world(focus,false,[15000,15000]);await world(focus,true,[15000,15000]);}
+    for(let i=0;i<140;i++)await world(0,false,[15000,15000]);
+    for(let i=0;i<10;i++){let focus=i%2;await world(focus);await world(focus,true);await world(focus,false,focus?[2000,2500]:[2500,2000]);}
+    // Clear any in-progress growth window, then ten independent gain windows.
+    for(let i=0;i<10;i++)await world(0,false,[2000,2000]);
+    for(let i=1;i<=10;i++)await world(0,false,[2000+i*1000,2000+i*1000]);
+    const diag=att.diagnostics();const det=att.detach();await flush();await det;
+    eq('actual adapter to ledger all five slots',[...awards.values()].map(a=>a.slot).sort((a,b)=>a-b),[1,2,3,4,5]);
+    eq('actual ledger award total',[...awards.values()].reduce((sum,a)=>sum+a.slot,0),15);
+    eq('February date keyed separately',[...awards.keys()].every(id=>id.includes('|2027|02-12|')),true);
+    eq('no duplicate award notifications',awarded.length,5);
+    eq('adapter malformed',diag.counters.malformed,0);
+    eq('adapter evaluator faults',diag.counters.faults,0);
+    console.log('Day 12 observable candidate: '+passes+' checks passed (all five slots through actual adapter and ledger)');
+})().catch(e=>{console.error(e);process.exitCode=1;});

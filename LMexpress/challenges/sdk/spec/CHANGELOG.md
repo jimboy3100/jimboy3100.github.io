@@ -1,5 +1,88 @@
 # Daily Trophy SDK changelog
 
+## 1.11.0 (2026-12-12, #223)
+
+Additions only; every 1.0.0-1.10.0 adapter and day keeps working unchanged (no new id or family bit).
+
+- `observe.source` revision 2: `border` is the server's map border in the frame of every observe.* position
+  whenever known, so own-cell, cell-delta and eat positions can be placed on the map and in canonical
+  coordinates (capabilities.md). Revision 1 days receive the same field (it was always allowed).
+- `observe.input` revision 2: each intent carries `device` (`touch`, `mouse`, `pen`, `keyboard`, `unknown`) from the
+  trusted input event that caused it, never the screen size or the user agent; only a day requiring revision 2
+  receives it, and the builder makes a missing or invalid device `unknown`.
+- Negotiation refuses either revision 2 to an adapter below minor 11, and `subscribe` refuses it below minor 11.
+- The Legend Mod adapter is version 10 (`supportedMinor` 11) and offers both revisions (the Party-local descriptor
+  stays at revision 1). January 20 (positions and border), 27 (positions of the changed cells and eats) and
+  23 (input device) can use them.
+
+## 1.10.0 (2026-12-12, #223)
+
+Additions only; every 1.0.0-1.9.0 adapter and day keeps working unchanged.
+
+- `source.expandingland.live` (eligibility, requires `lifecycle`): the official Expanding Land FFA server
+  (LegendWorld protocol), offered in the new mode token `expandingland.ffa` only. Read-only: no protocol,
+  server or Expanding Land reward change. Negotiation and the demand request refuse it below minor 10.
+  January 10 (Expanding Land, owner decision D5) requires it.
+- The Legend Mod adapter is version 9 (`supportedMinor` 10). In `expandingland.ffa` it offers `lifecycle`, `ownership`,
+  `world.mass`, `world.cells`, `world.interval`, `consumption.own`, `rank.fresh`, `rank.listed`, `observe.source`
+  (game `expandingland`), `observe.own-cells`, `observe.dyinglight` and `assistance.none`.
+
+## 1.9.0 (2026-12-12, #223)
+
+Additions only; every 1.0.0-1.8.0 adapter and day keeps working unchanged.
+
+- `source.agario.experimental` (eligibility, requires `source.agario.live`): official Agar.io Experimental mode
+  only. Adapters offer it in the new mode token `agario.experimental` and nowhere else, so a day requiring it
+  never negotiates in FFA, Teams, Party or Battle Royale; a day not requiring it is never tracked in
+  Experimental. Negotiation and the demand request refuse it below minor 9. January 7 (candidate) must
+  require it (it negotiated on `agario.ffa`, #223 L7).
+- The Legend Mod adapter is version 8 (`supportedMinor` 9). In `agario.experimental` it offers only what does not
+  depend on telling a virus from a mothercell (the protocol flags both as spiked cells); the combat,
+  split and virus guarantees, the clan, party and competition views stay FFA's or their own modes'.
+
+## 1.6.0, 1.7.0 and 1.8.0 (2026-12-12, #223)
+
+Additions only; every 1.0.0-1.5.0 adapter and day keeps working unchanged (no existing message, field,
+capability, capability revision, family bit or checkpoint changed). The three were reserved in local
+recovery refs of #223 and land in this order; negotiation refuses each to an adapter whose
+`supportedMinor` is lower, and `subscribe` refuses a request whose `contractMinor` is lower.
+
+- 1.6.0 `observe.dyinglight` (view `observed`, requires `lifecycle`, family bit 10): the local Dying Light
+  scenery cycle of the committed update (`active`, `generation`, `clockMs`; evidence.md "observed"). One
+  sample per update; a second or malformed one is a `missing` gap. January 14 (candidate) requires it.
+- 1.7.0 `observe.strategy-local` (view `observed`, requires `lifecycle`, family bit 11): a local Full Map and
+  voice sample at most 1,000 ms old at the commit (`sampleAt`, `mapReady`, `voiceConnected`, `audioActive`;
+  `audioActive` only with both others). A future, older or duplicate sample is a `missing` gap. January 11 r2
+  (candidate) requires it.
+- 1.8.0 `assistance.none` (eligibility, view `assistance`, requires `lifecycle` and `ownership`): every world
+  transaction of a day requiring it carries `assistance` (`complete`, `unassistedSinceSpawn`): whether the
+  earning life has played with no audited helper, spectator, locked position or feed macro since its
+  own spawn. Latched: once broken it stays broken for the life; a joined life, a gap or a hidden tab is
+  `complete: false`. The builder fails closed (`complete: false`) when the adapter's probe throws or
+  contradicts itself. January 15 (candidate) requires it. Its recovered draft said "since 1.3.0"; the
+  view did not exist before 1.8.0.
+- The Legend Mod adapter is version 7 (`supportedMinor` 8); the Party-local descriptor stays
+  `6-party-local` (minor 5).
+
+## 1.5.0 (2026-12-12, #223)
+
+Additions only; every 1.0.0-1.4.0 adapter and day keeps working unchanged (no existing message,
+field, capability, capability revision, family bit or checkpoint changed). Both capabilities were first
+proposed on the challenges branch as a second and third "1.4.0"; #223 reconciled the three into one
+additive line: 1.4.0 stays `observe.clan-ffa` (#221, on master first), and these two become 1.5.0.
+
+- `observe.mode-competition` (view `competition`, requires `ownership` and `source.agario.live`):
+  committed Teams facts (own mass and count, interval, team colour affiliation, fresh team share,
+  hostile captures) or a verified Battle Royale round (start population bound, own final place).
+  Transactions with `source: 'competition'`; negotiation and the demand request refuse it below
+  minor 5. It takes no observation family bit. January 9 (candidate) requires it.
+- `source.agario.party-local` (eligibility, requires `source.agario.live` and `observe.party`):
+  official Party mode with local-player evidence only; a party token and relay roster claims are
+  context, never remote cell ownership. Offered only by the separate opt-in Legend Mod descriptor
+  (`partyLocalDescriptor`, mode `agario.party`); FFA days and the strict cooperative
+  `source.agario.party` / `party.ownership` keep their semantics. January 8 r2 (candidate) requires it.
+- The Legend Mod adapter is version 6 (`supportedMinor` 5; Party-local descriptor `6-party-local`).
+
 ## 1.4.0 (2026-12-12, #221)
 
 Additions only; every 1.0.0-1.3.0 adapter and day keeps working unchanged (no existing message,

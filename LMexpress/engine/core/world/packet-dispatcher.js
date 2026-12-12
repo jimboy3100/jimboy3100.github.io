@@ -473,8 +473,11 @@
             var s = 1;
             /* AP-16: the whole packet is checked before the previous pie is replaced: too
              * short for the count or for count records keeps the old one. */
-            if (data.byteLength < s + 4)
-                return; /* too short for the team count */
+            if (data.byteLength < s + 4) {
+                if (this === window.legendmod)
+                    window._lmLive?.competitionPie?.(this, [], null);
+                return;
+            } /* too short for the team count */
             var a = data.getUint32(s, true);
             s += 4; //5,12,19
             /* agar.io sends float32 share + u8 R, u8 G, u8 B per team (7 bytes): its own
@@ -497,15 +500,20 @@
             else if (!_pieOfficial && _pieLeft === a * 4)
                 _pieStride = 4;
             if (!_pieStride) {
+                if (this === window.legendmod)
+                    window._lmLive?.competitionPie?.(this, [], null);
                 window.lmCounters && window.lmCounters.inc('invalidPackets');
                 return;
             }
             var _pieNew = [];
+            var _pieValid = true;
             /** @type {string[] | null} */
             var _pieRgb = _pieStride === 7 ? [] : null;
             for (var n = 0; n < a; n++) {
                 var _pieV = data.getFloat32(s, true);
                 /* a bad share counts as 0, so the following slices keep their place and colour */
+                if (!isFinite(_pieV) || _pieV < 0 || _pieV > 1)
+                    _pieValid = false;
                 _pieNew.push(isFinite(_pieV) && _pieV > 0 ? _pieV : 0);
                 if (_pieRgb)
                     _pieRgb.push('rgb(' + data.getUint8(s + 4) + ',' + data.getUint8(s + 5) + ',' + data.getUint8(s + 6) + ')');
@@ -516,6 +524,8 @@
              * Studio (a copy) draws with the legacy colours */
             this.pieChartRgb = _pieRgb;
             this._lmPieRgbOf = _pieNew;
+            if (_pieOfficial && this === window.legendmod)
+                window._lmLive?.competitionPie?.(this, _pieNew, _pieValid ? _pieRgb : null);
             drawRender.drawPieChart();
             if (_lmElTeamsActive(this))
                 _lmElTeamsBoard(this);
@@ -720,6 +730,10 @@
                 }
             } // end non-garix
             lmGhostRowsBoard(this);
+            /* live daily trophies (contract 1.10.0, #223, challenges/core/live-game.js): the own row of the
+             * official Expanding Land board, main connection only, as opcode 53 does for Agar.io; read only */
+            if (window._lmLive && this === window.legendmod && this.isLegendWorld === true)
+                window._lmLive.board(this);
             this.handleLeaderboard();
         },
         _lmOp69(data) {
@@ -2404,6 +2418,8 @@
             window.testobjectsOpcode177 = data;
             this.battleRoyale.joined = true;
             this.battleRoyale.started = true;
+            if (this === window.legendmod)
+                window._lmLive?.competitionBR?.(this, data.byteLength === 5 ? 'start' : 'invalid', data.byteLength === 5 ? data.getUint32(1, true) : 0);
             if (this === window.legendmod && window._brUpdateSection)
                 window._brUpdateSection();
         },
@@ -2414,8 +2430,11 @@
              * packet cut inside the ring left half of the old and half of the new ring. */
             window.testobjectsOpcode178 = data;
             var br178 = this._lmParseBr178(data);
-            if (!br178)
+            if (!br178) {
+                if (this === window.legendmod)
+                    window._lmLive?.competitionBR?.(this, 'invalid', 0);
                 return;
+            }
             var brSt = this.battleRoyale;
             brSt.players = br178.players;
             if (!br178.flags) {
@@ -2446,6 +2465,8 @@
                 brSt.targetY = br178.targetY;
                 brSt.targetRadius = br178.targetRadius;
             }
+            if (this === window.legendmod && br178.flags && brSt.started)
+                window._lmLive?.competitionBR?.(this, 'state', br178.players);
             if (this === window.legendmod && window._brUpdateSection)
                 window._brUpdateSection();
             this.handleLeaderboard();
@@ -2488,6 +2509,8 @@
                 }
             }
             if (!brRanks) {
+                if (this === window.legendmod)
+                    window._lmLive?.competitionBR?.(this, 'invalid', 0);
                 window.lmCounters && window.lmCounters.inc('invalidPackets');
                 return;
             }
@@ -2495,6 +2518,8 @@
             this.battleRoyale.started = false;
             this.battleRoyale.countdown = false;
             this.battleRoyale.playerRank = brOwnRank;
+            if (this === window.legendmod)
+                window._lmLive?.competitionBR?.(this, 'result', brOwnRank);
             this.battleRoyale.rank = brRanks;
             /** @type {string | null} */
             var temp = '<b>[' + Premadeletter123 + ']:</b> <b class="main-color">' + lmT('game2.brRanks') + '</b>';

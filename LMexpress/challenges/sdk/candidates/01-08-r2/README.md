@@ -1,0 +1,8 @@
+# January 8 r2: Party Domination (local evidence candidate)
+Replaces the unimplementable remote-team criteria in the unpublished r1 proposal; the original is preserved at ../01-08-r1/. The five names and 15 trophies are retained, but objectives now explicitly measure local actions in Party context. No claim is made that an eject reached a teammate, that a captured cell was hostile, or that a teammate reached a particular rank. A fresh relay roster claim is context, not server proof or cheat resistance.
+
+The SDK contract 1.4.0 adds a separate opt-in source.agario.party-local capability and descriptor. Only days explicitly asking for it use the Party collector; existing FFA and strict cooperative requirements retain their original semantics. The Party observation counts recent alive non-self relay entries (under 3 seconds); a token change invalidates the life. No new sockets, messages, external dependencies or persistent teammate identities. A reconnect or gap breaks an attempt. A separate observed spawn is required for each feeding-life counter. The adapter still refuses source.agario.party and party.ownership.
+
+Run the candidate tests and the existing trophy-sdk and live-trophies suites. Publication requires owner approval and official Party capture/balance checks. No manifest edit.
+
+Validation: the standalone rules compile using the pinned TypeScript 5.7.3. The actual collector/adapter/SDK/ledger is exercised by developers/tests/live-trophies.ts P8 using a test-only calendar, with FFA, stale claims, self claims, token change and award delivery checks. The production manifest is not modified.

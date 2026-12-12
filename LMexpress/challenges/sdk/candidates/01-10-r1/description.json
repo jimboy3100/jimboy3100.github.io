@@ -1,0 +1,52 @@
+{
+  "date": "01-10",
+  "revision": 1,
+  "apiVersion": 3,
+  "title": "The Five-Minute Gauntlet",
+  "introduction": "Earn up to 15 trophies in eligible live official Agar.io FFA on January 10 UTC. Master rapid growth, hunting, single-cell control, precise split-child captures and sustained leaderboard dominance. Completed counters carry across eligible lives and servers. Known party participation, Multibox, consumed ejected mass and uncertain evidence invalidate attempts. No Practice, Replay, private servers, bots or autoplay. The available evidence cannot establish whether independent players intentionally cooperate.",
+  "capabilities": [
+    "combat.eats",
+    "consumption.own",
+    "lifecycle",
+    "observe.party",
+    "observe.units",
+    "ownership",
+    "rank.fresh",
+    "source.agario.live",
+    "split.confirmed",
+    "world.interval",
+    "world.mass"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "Mass Rush",
+      "instructions": "In three separate observed lives, start at 300 mass or less and reach 10,000 mass within five minutes of the first observed spawn frame. Consume at least 5,000 enemy mass from cells worth at least 100 mass during each run.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "The Hunter",
+      "instructions": "In three separate observed lives, consume at least ten distinct independent enemy cells worth at least 100 mass each, totaling at least 5,000 enemy mass. Only verified captures count, not player eliminations.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "The Unsplit King",
+      "instructions": "In three separate observed lives starting at 300 mass or less, retain one own cell at every committed world update, without a confirmed split, until reaching the top five with at least 5,000 mass and 2,000 enemy mass consumed from cells worth at least 100 mass. The leaderboard must be fresh with at least ten listed players.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "Split Master",
+      "instructions": "Complete ten separate confirmed splits followed within two seconds by a verified capture of an independent enemy cell worth at least 500 mass by one of that exact split's new child cells, in a later committed update. No additional confirmed split or hostile own-cell loss may intervene. One credit per split; simultaneous split/capture evidence does not qualify.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "King of the Land",
+      "instructions": "In one observed life, consume at least ten distinct enemy cells worth at least 100 mass each, totaling at least 5,000 enemy mass, and hold first place with at least 10,000 mass for five consecutive credited minutes. The leaderboard must be fresh, with at least ten listed players; a change of rank, leaderboard epoch, freshness or evidence continuity resets an unfinished duration.",
+      "trophies": 5
+    }
+  ]
+}

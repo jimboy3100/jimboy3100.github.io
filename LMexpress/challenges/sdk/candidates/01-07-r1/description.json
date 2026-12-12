@@ -1,0 +1,49 @@
+{
+  "date": "01-07",
+  "revision": 1,
+  "apiVersion": 3,
+  "title": "Masters of Experimental",
+  "introduction": "Earn up to 15 trophies in eligible official Agar.io Experimental gameplay. The existing protocol evidence groups viruses and mothercells as spiked cells; the trials deliberately use their committed pre-eat mass instead of guessing species. Only the earning life counts; additional local lives, unknown losses and incomplete evidence break attempts. Completed best records persist across eligible lives and servers on January 7 UTC. No Practice, Replay, bots or autoplay. Candidate thresholds are provisional until official Experimental evidence is certified.",
+  "capabilities": [
+    "consumption.own",
+    "lifecycle",
+    "observe.source",
+    "ownership",
+    "rank.fresh",
+    "source.agario.live",
+    "world.interval",
+    "world.mass"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "Mothercell Country",
+      "instructions": "Consume 25 heavy spiked cells, each above 220 committed mass, in one continuously observed life beginning at spawn. This is a mass-based category, not proof of mothercell species.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "Virus Collector",
+      "instructions": "Consume 30 small spiked cells, each with positive committed mass of at most 200, in one continuously observed life beginning at spawn. The 201–220 mass band is not counted in either collection trial.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "The Giant Devourer",
+      "instructions": "Consume a single spiked cell of at least 500 committed pre-eat mass. Only a directly observed own consumption qualifies.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "Controlled Chaos",
+      "instructions": "Reach 16 cells on a committed update in which you consume a spiked cell, starting below 16 on the previous update. Survive for 120 consecutive credited seconds, with at least 75% of the mass recorded at the triggering update on every subsequent committed state. Merging is allowed. The objective does not infer what caused the split.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "King of Experimental",
+      "instructions": "Hold a fresh verified first place on a leaderboard with at least three listed players for five consecutive credited minutes. Consume at least five heavy spiked cells (above 220 mass) during that same uninterrupted first-place run.",
+      "trophies": 5
+    }
+  ]
+}

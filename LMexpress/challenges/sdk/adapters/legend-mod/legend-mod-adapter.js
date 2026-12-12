@@ -4,8 +4,26 @@ const LMTrophyAdapter = (function () {
     const MODE = 'agario.ffa';
     /* revision 1 of every offer, except rank.fresh: revision 2 (listed and the outside-the-listed-rows
      * marker, contract 1.1.0) */
-    const REVISION = Object.freeze({ 'rank.fresh': 2 });
-    const offer = (id) => Object.freeze({ id, revision: REVISION[id] || 1, modes: Object.freeze([MODE]) });
+    const REVISION = Object.freeze({ 'rank.fresh': 2, 'observe.source': 2, 'observe.input': 2 });
+    const competitionModes = ['agario.teams', 'agario.battleroyale'];
+    /* contract 1.9.0: official Experimental (README.md "Experimental"). Offered there: what does not depend on
+     * telling a virus from a mothercell (the protocol flags both as spiked cells); not the combat, split and
+     * virus guarantees, the FFA clan arena, the party state or the competition view */
+    const EXPERIMENTAL_MODE = 'agario.experimental';
+    const EXPERIMENTAL = Object.freeze(['assistance.none', 'consumption.own', 'lifecycle', 'observe.cell-deltas', 'observe.consumption',
+        'observe.dyinglight', 'observe.input', 'observe.own-cells', 'observe.source', 'observe.strategy-local', 'observe.units', 'ownership', 'rank.fresh',
+        'rank.listed', 'source.agario.live', 'world.cells', 'world.interval', 'world.mass']);
+    /* contract 1.10.0: the official Expanding Land FFA server (README.md "Expanding Land"): the same committed own
+     * cells, eats and leaderboard rows (opcode 49, once a second), read only; not the Agar.io source, combat, split
+     * or virus guarantees, units, clan, party, competition or the Full Map strategy sample */
+    const LAND_MODE = 'expandingland.ffa';
+    const LAND = Object.freeze(['assistance.none', 'consumption.own', 'lifecycle', 'observe.dyinglight', 'observe.own-cells', 'observe.source',
+        'ownership', 'rank.fresh', 'rank.listed', 'world.cells', 'world.interval', 'world.mass']);
+    const offer = (id) => Object.freeze({ id, revision: REVISION[id] || 1,
+        modes: Object.freeze(id === 'observe.mode-competition' ? competitionModes.slice() : id === 'source.agario.experimental' ? [EXPERIMENTAL_MODE] :
+            id === 'source.expandingland.live' ? [LAND_MODE] :
+                [...(['lifecycle', 'ownership', 'source.agario.live'].indexOf(id) >= 0 ? [MODE, ...competitionModes] : [MODE]),
+                    ...(EXPERIMENTAL.indexOf(id) >= 0 ? [EXPERIMENTAL_MODE] : []), ...(LAND.indexOf(id) >= 0 ? [LAND_MODE] : [])]) });
     /* why each capability of contract 1.0.0 that is not offered cannot be proven (README.md) */
     const UNAVAILABLE = [
         ['party.ownership', 'the Agar.io protocol sends no party membership: party members, donors and enemies are not told apart by the server (names, skins and colours are no evidence)'],
@@ -19,13 +37,27 @@ const LMTrophyAdapter = (function () {
      * committed world update, its own cells, the multibox units, the inputs it sent and the party state
      * (README.md "Families": what each holds and cannot hold); contract 1.4.0: observe.clan-ffa, the
      * opted-in same-room clan participants of the Agile relay (core/clan-ffa.ts, README.md "Clan"),
-     * relay-claimed client reports */
+     * relay-claimed client reports; contract 1.5.0 (#223): observe.mode-competition on agario.teams and
+     * agario.battleroyale, and the separate opt-in Party-local descriptor below (source.agario.party-local);
+     * contract 1.6.0: observe.dyinglight, the local scenery cycle (utils/dyinglight.ts trophyCycle);
+     * 1.7.0: observe.strategy-local, the sampled Full Map coverage and voice activity (strategy-source.ts);
+     * 1.8.0: assistance.none, the collector's latched helper audit (README.md "Assistance"); 1.9.0:
+     * source.agario.experimental and the Experimental offers above; 1.10.0: source.expandingland.live; 1.11.0:
+     * observe.source revision 2 (the raw map border) and observe.input revision 2 (the input device) */
     const descriptor = Object.freeze({
-        adapterId: 'legend-mod', adapterVersion: '5', contractMajor: 1, supportedMinor: 4,
+        adapterId: 'legend-mod', adapterVersion: '10', contractMajor: 1, supportedMinor: 11,
         capabilities: Object.freeze(['combat.accounting', 'combat.eats', 'consumption.own', 'interference', 'lifecycle', 'merge.natural', 'observe.cell-deltas', 'observe.clan-ffa', 'observe.consumption',
             'observe.input', 'observe.own-cells', 'observe.party', 'observe.source', 'observe.units', 'ownership', 'rank.fresh', 'rank.listed',
-            'source.agario.live', 'split.confirmed', 'virus.remote', 'world.cells', 'world.interval', 'world.mass'].map(offer)),
+            'source.agario.live', 'split.confirmed', 'virus.remote', 'world.cells', 'world.interval', 'world.mass', 'observe.mode-competition',
+            'observe.dyinglight', 'observe.strategy-local', 'assistance.none', 'source.agario.experimental', 'source.expandingland.live'].map(offer)),
         unavailable: Object.freeze(UNAVAILABLE.map(([id, reason]) => Object.freeze({ id, reason })))
+    });
+    /* Separate opt-in descriptor: FFA days and strict cooperative days keep their original offers. */
+    const PARTY_LOCAL_MODE = 'agario.party';
+    const partyLocalDescriptor = Object.freeze({
+        ...descriptor, adapterVersion: '6-party-local', supportedMinor: 5,
+        capabilities: Object.freeze(["consumption.own", "lifecycle", "observe.input", "observe.party", "observe.source", "observe.units", "ownership", "rank.fresh", "source.agario.live", "source.agario.party-local", "world.interval", "world.mass"].map(id => Object.freeze({ id, revision: id === 'rank.fresh' ? 2 : 1, modes: Object.freeze([PARTY_LOCAL_MODE]) }))),
+        unavailable: Object.freeze(UNAVAILABLE.map(([id, reason]) => Object.freeze({ id, reason: id === 'source.agario.party' ? 'strict cooperative Party requires server-proven membership; local Party evidence does not establish it' : reason })))
     });
     /* the API 2 collector: the main player (P1) of an official Agar.io FFA server */
     const v2Descriptor = Object.freeze({
@@ -38,7 +70,10 @@ const LMTrophyAdapter = (function () {
      * apart, live-game.ts) */
     const AGARIO = Object.freeze({ cellsMax: 16, splitMs: 1000, popMs: 500, rankFreshMs: 3000 });
     function createLegendModAdapter(o) {
-        const B = DailyTrophies.evidenceBuilder({ version: 1, descriptor, session: o.session, mono: o.mono, status: o.status, ...AGARIO });
+        /* assistance.none only with the collector's probe */
+        const base = o.partyLocal ? partyLocalDescriptor : descriptor;
+        const offered = o.assistance ? base : Object.freeze({ ...base, capabilities: Object.freeze(base.capabilities.filter(c => c.id !== 'assistance.none')) });
+        const B = DailyTrophies.evidenceBuilder({ version: 1, descriptor: offered, session: o.session, mono: o.mono, status: o.status, ...(o.assistance ? { assistance: o.assistance } : {}), ...AGARIO });
         /* the collector's records are observations but for the header's conn and four names (explicit
          * literals: one small object per record, no spread on the per-packet path) */
         function record(ev) {
@@ -105,7 +140,7 @@ const LMTrophyAdapter = (function () {
                     B.observe({ kind: 'eats', packet: x.packet, eats: x.eats, overflow: x.overflow });
                     return;
                 case 'x.input':
-                    B.observe({ kind: 'input', t: x.t, action: x.action, unit: x.unit, x: x.x, y: x.y });
+                    B.observe({ kind: 'input', t: x.t, action: x.action, unit: x.unit, x: x.x, y: x.y, ...(x.device !== undefined ? { device: x.device } : {}) });
                     return;
                 case 'x.party':
                     B.observe({ kind: 'party', mode: x.mode, token: x.token, relayClaims: x.relayClaims });
@@ -113,12 +148,18 @@ const LMTrophyAdapter = (function () {
                 case 'x.clan':
                     B.observe({ kind: 'clan', mode: x.mode, scope: x.scope, serial: x.serial, t: x.t, complete: x.complete, keys: x.keys, data: x.data });
                     return;
+                case 'x.dyinglight':
+                    B.observe({ kind: 'dyinglight', packet: x.packet, active: x.active, generation: x.generation, clockMs: x.clockMs });
+                    return;
+                case 'x.strategy.local':
+                    B.observe({ kind: 'strategy.local', packet: x.packet, sample: x.sample });
+                    return;
                 case 'x.incomplete':
                     B.observe({ kind: 'incomplete', packet: x.packet, family: x.family, reason: x.reason });
                     return;
             }
         }
-        return Object.freeze({ adapter: B.adapter, record, detail, wants: B.wants, plan: B.plan, flush: B.flush, statusChanged: B.statusChanged });
+        return Object.freeze({ adapter: B.adapter, record, detail, wants: B.wants, plan: B.plan, flush: B.flush, statusChanged: B.statusChanged, competition: B.competition, competitionGap: B.competitionGap, wantsCompetition: B.wantsCompetition });
     }
-    return Object.freeze({ mode: MODE, descriptor, v2Descriptor, createLegendModAdapter });
+    return Object.freeze({ mode: MODE, descriptor, partyLocalDescriptor, partyLocalMode: PARTY_LOCAL_MODE, experimentalMode: EXPERIMENTAL_MODE, expandingLandMode: LAND_MODE, v2Descriptor, createLegendModAdapter });
 })();

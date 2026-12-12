@@ -1,0 +1,152 @@
+/* January 9 r1 package tests (#223 B2): node LMexpress/challenges/days/01-09/r1/tests.js
+ * Synthetic committed competition evidence through the real SDK core and the generated day.js (and the
+ * Legend Mod adapter's descriptors for negotiation): Teams and Battle Royale only, every slot below, at
+ * and above its threshold, round and result evidence (no fake victories), duplicate, older and unknown
+ * evidence, gaps, resets, deaths, reloads and the ledger. Not a capture certification (INVENTORY.md D15).
+ * The rule checks follow the candidate's tests.js (sdk/candidates/01-09-r1). */
+'use strict';
+const kit = require('../../../../../developers/tests/lib/trophy-day-kit.js');
+
+(async () => {
+    const k = await kit.load(__dirname, 'January 9 package');
+    const { A, day } = k;
+    kit.contract(k, [
+        { label: 'in Teams', descriptor: A.descriptor, mode: 'agario.teams', ok: true },
+        { label: 'in Battle Royale', descriptor: A.descriptor, mode: 'agario.battleroyale', ok: true },
+        { label: 'in FFA', descriptor: A.descriptor, mode: A.mode, ok: false },
+        { label: 'in Experimental', descriptor: A.descriptor, mode: A.experimentalMode, ok: false },
+        { label: 'with the Party-local descriptor', descriptor: A.partyLocalDescriptor, mode: A.partyLocalMode, ok: false }
+    ]);
+
+    /* a fixture recorder: Teams frames and Battle Royale rounds, one second apart unless dt says otherwise */
+    let clock = 0, lifeN = 0, streamN = 1, roundN = 0;
+    function recorder() {
+        const out = [];
+        const r = {
+            out, life: 'life' + lifeN,
+            push(competition, { spawn = false, dt = 1000, units = 1, eligible = true, continuity = true } = {}) {
+                if (spawn) { lifeN++; r.life = 'life' + lifeN; }
+                clock += dt;
+                out.push({ life: r.life, at: clock, stream: 's' + streamN, spawnConfirmed: spawn, eligible, continuity, ownedLives: units === 1 ? [r.life] : [r.life, 'otherlife'], competition });
+                return r;
+            },
+            team(share, mass, { captures = [], team = 'red', dt = 1000, interval, complete = true, ...o } = {}) {
+                return r.push({ mode: 'agario.teams', complete, team, share, captures, mass, count: 1, intervalMs: interval === undefined ? Math.min(dt, 1000) : interval }, { dt, ...o });
+            },
+            br(round, phase, place = 0, players = 20, o = {}) {
+                return r.push({ mode: 'agario.battleroyale', complete: true, round, phase, startPlayers: players, place }, o);
+            },
+            /* a whole round: start (a new life), play, result */
+            match(place, players = 20, id = 'round' + (++roundN)) { return r.br(id, 'start', 0, players, { spawn: true }).br(id, 'playing', 0, players).br(id, 'result', place, players); },
+            reconnect() { streamN++; return r; }
+        };
+        return r;
+    }
+    let seq = 0;
+    const machine = (cp = null) => day.create(cp);
+    const feed = (m, list) => { for (const f of kit.frames(list, seq + 1)) { seq = f.seq; m.acceptMask(f); } return m; };
+    const data = m => m.checkpoint().data;
+    const won = (m, s) => m.progress(s).every(x => x.done);
+    const one = build => { const r = recorder(); build(r); return data(feed(machine(), r.out)); };
+
+    /* slot 1: 20 verified captures and three lives reaching 2,000 mass */
+    const soldier = x => x.team(.3, 1000, { spawn: true }).team(.3, 2500, { captures: Array(7).fill(100) });
+    let r = recorder(); soldier(r); soldier(r);
+    let m = feed(machine(), r.out);
+    k.eq('slot 1 below: two lives, 14 captures', [data(m).growth, data(m).captures, won(m, 1)], [2, 14, false]);
+    r.out.length = 0; soldier(r); feed(m, r.out);
+    k.eq('slot 1 at: the third life and 20 captures', won(m, 1), true);
+    r.out.length = 0; soldier(r); feed(m, r.out);
+    k.eq('slot 1 above: saturated', [data(m).growth, data(m).captures], [3, 20]);
+    k.eq('slot 1: a capture below 100 mass does not count', one(x => x.team(.3, 2000, { spawn: true }).team(.3, 2500, { captures: [99, 100] })).captures, 1);
+    k.eq('slot 1: one life reaching 2,000 twice counts once', one(x => x.team(.3, 2500, { spawn: true }).team(.3, 1500).team(.3, 2500)).growth, 1);
+    k.eq('slot 1: a life joined without an observed spawn does not count', one(x => { lifeN++; x.life = 'life' + lifeN; x.team(.3, 2500); }).growth, 0);
+
+    /* slot 2: top ten in five eligible rounds, two of them top five */
+    r = recorder(); for (let i = 0; i < 3; i++) r.match(8); r.match(5);
+    m = feed(machine(), r.out);
+    k.eq('slot 2 below: four top-ten finishes', [data(m).top10, won(m, 2)], [4, false]);
+    r.out.length = 0; r.match(4); feed(m, r.out);
+    k.eq('slot 2 at: the fifth, two of them top five', won(m, 2), true);
+    r.out.length = 0; r.match(2); feed(m, r.out);
+    k.eq('slot 2 above: saturated', [data(m).top10, data(m).top5], [5, 2]);
+    k.eq('slot 2: five top-ten finishes with one top five are short', (() => { const x = recorder(); for (let i = 0; i < 4; i++) x.match(9); x.match(5); const mm = feed(machine(), x.out); return won(mm, 2); })(), false);
+    k.eq('slot 2: eleventh place is no top ten', one(x => x.match(11)).top10, 0);
+
+    /* slot 3: two comebacks in separate lives */
+    const comeback = x => x.team(.19, 1000, { spawn: true }).team(.51, 3000);
+    r = recorder(); comeback(r);
+    m = feed(machine(), r.out);
+    k.eq('slot 3 below: one comeback', [data(m).comebacks, won(m, 3)], [1, false]);
+    r.out.length = 0; comeback(r); feed(m, r.out);
+    k.eq('slot 3 at: the second, in another life', won(m, 3), true);
+    k.eq('slot 3: one life counts once', one(x => { comeback(x); x.team(.1, 1000).team(.6, 4000); }).comebacks, 1);
+    k.eq('slot 3: 20% is not below 20%', one(x => x.team(.2, 1000, { spawn: true }).team(.51, 3000)).comebacks, 0);
+    k.eq('slot 3: 50% is not above 50%', one(x => x.team(.19, 1000, { spawn: true }).team(.5, 3000)).comebacks, 0);
+    k.eq('slot 3: 1,999 mass gained is short', one(x => x.team(.19, 1000, { spawn: true }).team(.51, 2999)).comebacks, 0);
+    k.eq('slot 3: a 3-second gap breaks it', one(x => x.team(.19, 1000, { spawn: true }).team(.51, 3000, { dt: 3000 })).comebacks, 0);
+    k.eq('slot 3: a team change breaks it', one(x => x.team(.19, 1000, { spawn: true }).team(.51, 3000, { team: 'blue' })).comebacks, 0);
+
+    /* slot 4: three eligible wins and five top-three finishes */
+    r = recorder(); r.match(1).match(1).match(3).match(2);
+    m = feed(machine(), r.out);
+    k.eq('slot 4 below: two wins, four top three', [data(m).wins, data(m).top3, won(m, 4)], [2, 4, false]);
+    r.out.length = 0; r.match(1); feed(m, r.out);
+    k.eq('slot 4 at: the third win and fifth top three', won(m, 4), true);
+    r.out.length = 0; r.match(1); feed(m, r.out);
+    k.eq('slot 4 above: wins saturate at three', data(m).wins, 3);
+
+    /* no fake victories */
+    k.eq('a round of 19 starting players is not eligible', one(x => x.match(1, 19)).wins, 0);
+    k.eq('a result without an observed start does not count', one(x => x.br('lonely', 'result', 1, 20, { spawn: true })).wins, 0);
+    k.eq('a round counts once (start and result again)', one(x => x.match(1, 20, 'x').br('x', 'start', 0, 20).br('x', 'result', 1, 20)).wins, 1);
+    k.eq('an old round played again after others still counts once', one(x => { x.match(1, 20, 'old'); x.match(5); x.match(6); x.br('old', 'start', 0, 20).br('old', 'result', 1, 20); }).wins, 1);
+    k.eq('an aborted round gives no result', one(x => x.br('a', 'start', 0, 20, { spawn: true }).br('a', 'abort', 0, 20).br('a', 'result', 1, 20)).wins, 0);
+    k.eq('a result with another starting population does not count', one(x => x.br('a', 'start', 0, 20, { spawn: true }).br('a', 'result', 1, 21)).wins, 0);
+    k.eq('a result after a reconnect (another stream) does not count', one(x => { x.br('a', 'start', 0, 20, { spawn: true }); x.reconnect(); x.br('a', 'result', 1, 20); }).wins, 0);
+    k.eq('a result on an ineligible frame does not count', one(x => x.br('a', 'start', 0, 20, { spawn: true }).br('a', 'result', 1, 20, { eligible: false })).wins, 0);
+    k.eq('a result with a second local life (Multibox) does not count', one(x => x.br('a', 'start', 0, 20, { spawn: true }).br('a', 'result', 1, 20, { units: 2 })).wins, 0);
+
+    /* slot 5: 10,000 mass, five minutes of dominance and two consecutive eligible wins */
+    const dominate = (x, secs) => { x.team(.6, 10000, { spawn: true }); for (let i = 0; i < secs; i++) x.team(.6, 3000); return x; };
+    r = recorder(); dominate(r, 299);
+    m = feed(machine(), r.out);
+    k.eq('slot 5: 299 seconds of dominance are short', data(m).dominance, 0);
+    r.out.length = 0; r.team(.6, 3000); r.match(1); feed(m, r.out);
+    k.eq('slot 5 below: mass and dominance, one win', [data(m).mass, data(m).dominance, data(m).streak, won(m, 5)], [1, 1, 0, false]);
+    r.out.length = 0; r.match(1); feed(m, r.out);
+    k.eq('slot 5 at: the second consecutive win', won(m, 5), true);
+    k.eq('slot 5 needs no five wins (B2-6): two wins in a row are enough', [data(m).wins, won(m, 5)], [2, true]);
+    k.eq('slot 5: 59% share does not dominate', one(x => { x.team(.59, 10000, { spawn: true }); for (let i = 0; i < 301; i++) x.team(.59, 3000); }).dominance, 0);
+    k.eq('slot 5: 2,999 mass does not dominate', one(x => { x.team(.6, 10000, { spawn: true }); for (let i = 0; i < 301; i++) x.team(.6, 2999); }).dominance, 0);
+    k.eq('streak: a lost round between wins breaks it', one(x => x.match(1).match(2).match(1)).streak, 0);
+    k.eq('streak: an ineligible round (19 players) between wins breaks it (B2-6)', one(x => x.match(1).match(1, 19).match(1)).streak, 0);
+    k.eq('streak: a lost small round between wins breaks it', one(x => x.match(1).match(4, 19).match(1)).streak, 0);
+    k.eq('streak: a reconnect between wins breaks it (B2-6)', one(x => { x.match(1); x.reconnect(); x.match(1); }).streak, 0);
+    k.eq('streak: an aborted round between wins breaks it', one(x => x.match(1).br('ab', 'start', 0, 20, { spawn: true }).br('ab', 'abort', 0, 20).match(1)).streak, 0);
+    k.eq('streak: an unfinished round between wins breaks it', one(x => x.match(1).br('open', 'start', 0, 20, { spawn: true }).match(1)).streak, 0);
+    k.eq('streak: Teams play between wins breaks it', one(x => x.match(1).team(.3, 1000, { spawn: true }).match(1)).streak, 0);
+
+    /* unknown and incomplete evidence */
+    k.eq('incomplete competition evidence resets the Teams attempt', one(x => x.team(.19, 1000, { spawn: true }).team(.3, 2000, { complete: false }).team(.51, 3000)).comebacks, 0);
+    k.eq('a frame without the competition family resets the attempt', (() => {
+        const x = recorder(); x.team(.19, 1000, { spawn: true }); x.out.push({ life: x.life, at: clock += 1000, stream: 's' + streamN, ownedLives: [x.life] }); x.team(.51, 3000);
+        return data(feed(machine(), x.out)).comebacks;
+    })(), 0);
+    k.throws('malformed Teams evidence faults the evaluator', () => feed(machine(), recorder().team(1.5, 1000, { spawn: true }).out));
+    k.throws('malformed Battle Royale evidence faults the evaluator', () => feed(machine(), recorder().br('a', 'result', 30, 20, { spawn: true }).out));
+
+    /* canonical message rules, interruptions, reload */
+    kit.wrapper(k, s0 => kit.frames(recorder().match(1).out, s0));
+    kit.interruptions(k, s0 => kit.frames((() => { const x = recorder(); x.br('i' + (++roundN), 'start', 0, 20, { spawn: true }); for (let i = 0; i < 4; i++) x.br('i' + roundN, 'playing', 0, 20); x.br('i' + roundN, 'result', 1, 20); return x.out; })(), s0), 3, n => data(n).wins === 1);
+    r = recorder(); r.match(1); m = feed(machine(), r.out);
+    k.eq('a reload keeps durable progress', data(machine(m.checkpoint())).wins, 1);
+    k.throws('a checkpoint with more wins than top-three finishes is refused', () => machine({ ...m.checkpoint(), data: { ...data(m), wins: 2 } }));
+
+    /* the SDK runtime and ledger: Teams, then Battle Royale (another page load in its mode), then a replay of both */
+    const a = recorder(); for (let i = 0; i < 3; i++) soldier(a); comeback(a); comeback(a); dominate(a, 300);
+    const b = recorder(); b.reconnect(); b.match(1).match(1).match(1).match(2).match(3);
+    const res = await kit.ledger(k, ['agario.teams', 'agario.battleroyale', 'agario.teams', 'agario.battleroyale'], [a.out, b.out, a.out, b.out]);
+    kit.ledgerComplete(k, res, 'ledger (Teams and Battle Royale page loads, then a replay of both)');
+    k.finish();
+})().catch(e => { console.error(e); process.exitCode = 1; });

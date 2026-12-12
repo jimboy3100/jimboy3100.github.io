@@ -1,0 +1,49 @@
+{
+  "date": "01-12",
+  "revision": 2,
+  "apiVersion": 3,
+  "title": "The Art of Multibox",
+  "introduction": "Two players. One coordinated strategy. On day 12 of each UTC month, use the same earning player and a stable secondary Multibox life in eligible official FFA. All five trials use observed mass, local life, input focus and sent gameplay commands; commands do not prove successful splits or captures. Mass changes do not prove transfers or enemy consumption. Additional living units are optional but do not count for the selected pair. No Practice, Replay or assisted play.",
+  "capabilities": [
+    "lifecycle",
+    "observe.input",
+    "observe.party",
+    "observe.units",
+    "ownership",
+    "source.agario.live",
+    "world.interval",
+    "world.mass"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "Double Trouble",
+      "instructions": "Keep the same two units observed alive with at least 1,000 mass each for at least 3 consecutive credited minutes. Send a focused split or eject command with both units during the hold.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "Switch and Act",
+      "instructions": "Complete 15 observed focus switches between the pair, each followed by a focused split or eject command within 5 seconds after the switch is observed. Both roles must contribute. Each turn counts once.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "Recovery Relay",
+      "instructions": "Complete 10 alternating recoveries. Send a focused split or eject command, then increase that unit's observed mass by at least 500 to at least 1,000 within 10 seconds while retaining focus. Alternate between the two roles. Growth source is not inferred.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "Double Growth",
+      "instructions": "Complete 10 non-overlapping growth windows. Both units must simultaneously gain at least 1,000 observed mass above the baseline, within 8 seconds of the baseline preceding the first observed gain.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "Multibox Legend",
+      "instructions": "During one uninterrupted observed run with the same pair, reach 30,000 combined mass with each holding at least 5,000, and complete ten distinct focus turns with a qualifying command on each unit. A turn is a switch followed within 5 seconds by a split or eject command.",
+      "trophies": 5
+    }
+  ]
+}

@@ -1677,6 +1677,13 @@
       "domain": "account",
       "export": "no",
       "sensitive": true
+    },
+    {
+      "key": "lmBadges",
+      "owner": "LMexpress/engine/core/stats/history-badges.ts",
+      "domain": "history",
+      "export": "no",
+      "note": "legacy profile badges, read only since #223 B6 (never written again): device-local"
     }
   ],
   "families": [

@@ -1,0 +1,65 @@
+\documentclass[tikz,border=0pt]{standalone}
+\usepackage{lmodern}
+\usetikzlibrary{shadings,backgrounds}
+\definecolor{abyss}{HTML}{07151C}
+\definecolor{deep}{HTML}{0B2630}
+\definecolor{grid}{HTML}{24505B}
+\definecolor{mint}{HTML}{79F8BE}
+\definecolor{sea}{HTML}{169D83}
+\definecolor{scarlet}{HTML}{F45F73}
+\definecolor{blood}{HTML}{962E50}
+\definecolor{gold}{HTML}{FFD77D}
+\definecolor{quiet}{HTML}{9AB6C0}
+\newcommand{\spiked}[5]{%
+  \begin{scope}[shift={(#1,#2)},scale=#3]
+  \fill[#4,opacity=.10] (0,0) circle (1.24);
+  \draw[#4,opacity=.38,line width=.6pt] (0,0) circle (1.17);
+  \foreach \a in {0,15,...,345}{
+      \fill[#4] (\a-5:0.92) -- (\a:1.13) -- (\a+5:0.92) -- cycle;
+  }
+  \shade[inner color=#5,outer color=#4!48!abyss] (0,0) circle (.96);
+  \draw[#4,line width=1.2pt] (0,0) circle (.96);
+  \draw[#4,opacity=.55,line width=.6pt] (0,0) circle (.74);
+  \foreach \a/\r in {25/.48,95/.35,171/.57,233/.43,310/.59}{
+     \fill[#4!65!white,opacity=.38] (\a:\r) circle (.085);
+  }
+  \end{scope}
+}
+\begin{document}
+\begin{tikzpicture}[x=1cm,y=1cm]
+\path[use as bounding box] (0,0) rectangle (12,4);
+\clip (0,0) rectangle (12,4);
+\shade[left color=abyss,right color=deep] (0,0) rectangle (12,4);
+\begin{scope}[opacity=.23]
+\foreach \x in {0,.5,...,12}{\draw[grid,line width=.35pt] (\x,0)--(\x,4);}
+\foreach \y in {0,.5,...,4}{\draw[grid,line width=.35pt] (0,\y)--(12,\y);}
+\end{scope}
+% Experimental world: distinct large red spiked cells and smaller green cells.
+\begin{scope}
+\draw[sea,opacity=.42,dashed,line width=.8pt] (9.1,2.1) circle (2.12);
+\draw[grid,line width=.8pt] (9.1,.08)--(9.1,3.98);
+\draw[grid,line width=.8pt] (6.6,2.1)--(11.9,2.1);
+\spiked{10.22}{2.27}{1.10}{scarlet}{blood}
+\spiked{7.94}{.85}{.59}{scarlet}{blood}
+\spiked{7.35}{2.65}{.43}{mint}{sea}
+\spiked{11.55}{.61}{.35}{mint}{sea}
+\spiked{11.65}{3.63}{.42}{mint}{sea}
+\foreach \x/\y/\r in {6.6/.5/.035,6.6/1.1/.04,6.9/1.65/.035,7.15/3.6/.045,7.55/1.8/.04,8.35/3.48/.05,8.55/2.5/.04,8.7/1.45/.045,8.8/.34/.045,9.4/.63/.055,10.05/.48/.045,10.85/.72/.04,11.38/1.65/.05,11.7/2.73/.04,9.35/3.71/.035}{
+    \fill[gold,opacity=.22] (\x,\y) circle ({2.1*\r});
+    \fill[gold] (\x,\y) circle (\r);
+}
+\fill[sea,opacity=.22] (7.02,.52) circle (.39);
+\shade[inner color=mint,outer color=sea] (7.02,.52) circle (.24);
+\draw[mint,line width=.8pt] (7.02,.52) circle (.24);
+\end{scope}
+% Opaque left panel preserves title contrast.
+\shade[left color=abyss,right color=abyss!70!deep] (0,0) rectangle (6.15,4);
+\fill[scarlet] (.45,3.29) rectangle (.52,3.58);
+\node[anchor=west,text=quiet,font=\sffamily\bfseries\fontsize{9}{11}\selectfont] at (.67,3.44) {LEGEND MOD / DAILY CHALLENGES};
+\node[anchor=west,text=mint,font=\sffamily\bfseries\fontsize{11}{13}\selectfont] at (.48,2.92) {JANUARY 07 \quad EXPERIMENTAL};
+\node[anchor=west,text=white,font=\sffamily\bfseries\fontsize{25}{28}\selectfont] at (.45,2.24) {Masters of};
+\node[anchor=west,text=white,font=\sffamily\bfseries\fontsize{25}{28}\selectfont] at (.45,1.43) {Experimental};
+\draw[sea,line width=.7pt] (.49,.94)--(5.62,.94);
+\node[anchor=west,text=gold,font=\sffamily\bfseries\fontsize{11}{13}\selectfont] at (.49,.57) {5 TRIALS \quad / \quad 15 TROPHIES};
+\end{tikzpicture}
+\end{document}

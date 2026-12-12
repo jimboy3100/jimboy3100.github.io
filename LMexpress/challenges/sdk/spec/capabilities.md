@@ -72,6 +72,42 @@ view (evidence.md "observed"). They report committed facts only; none proves a r
 A day requiring a family gets `observed` on every world frame, with `incomplete` listing what a packet
 lacks; a day that needs a family whole treats such a frame as it treats `continuity: false`.
 
+## Contract 1.5.0: Teams and Battle Royale (#223)
+
+observe.mode-competition (revision 1, view `competition`) requires ownership and source.agario.live. It is offered in
+the modes `agario.teams` and `agario.battleroyale` only, never `agario.ffa` (evidence.md "competition"). Team
+affiliation is the server colour of the own cells and the team share is the committed pie: neither is a
+nickname, skin or claim. A Battle Royale place is the server's result for the own player.
+
+## Contract 1.5.0: local Party play (#223)
+
+source.agario.party-local (revision 1) requires source.agario.live and observe.party. It establishes local official Party context only; relay membership is a claim. It does not imply party.ownership or source.agario.party. A day requiring it must not award as if it knows remote owners, recipients or team ranks.
+
+## Contract 1.6.0-1.8.0: local scenery, local strategy and unassisted play (#223)
+
+| id | View | Requires | Guarantee |
+| --- | --- | --- | --- |
+| `observe.dyinglight` | observed | lifecycle | (contract 1.6.0, bit 10) the local Dying Light cycle at the commit: whether it runs, its generation (it changes on every start, stop, pause, resume, replay or setting change) and its clock; a local scenery fact, never a server one |
+| `observe.strategy-local` | observed | lifecycle | (contract 1.7.0, bit 11) a local sample at most 1,000 ms old: Full Map ready, voice connected, voice audio active; never server proof of coordination |
+| `assistance.none` | assistance | lifecycle, ownership | (contract 1.8.0, eligibility) the earning life has had no audited helper setting, spectator view, locked position or feed macro since its own spawn; `complete: false` when the adapter cannot tell (joined life, gap, hidden tab, no probe) |
+
+A day must treat `assistance.complete: false` as "not proven unassisted", never as assisted or as unassisted.
+
+## Contract 1.9.0: official Experimental (#223)
+
+source.agario.experimental (revision 1, eligibility, requires source.agario.live) is offered in the mode
+`agario.experimental` only. A day requiring it is tracked in official Agar.io Experimental only; it never
+negotiates in `agario.ffa`. The protocol flags viruses and mothercells alike as spiked cells: a day must not
+claim a species, and an adapter offers in this mode only capabilities whose guarantee does not depend on it.
+
+## Contract 1.10.0: Expanding Land (#223)
+
+source.expandingland.live (revision 1, eligibility, requires lifecycle) is offered in the mode `expandingland.ffa` only:
+the official Expanding Land FFA server, never an Agar.io server, another LegendWorld server or Expanding Land Teams.
+It is read only: it changes nothing of the protocol, the server or Expanding Land's own daily rewards and
+challenges. The map grows with the server's tier and the players include server bots: a day must not assume
+Agar.io's map size or population.
+
 ## API 2 ids
 
 The live API version 2 (`../../core/live-api.d.ts`) uses `source.agario.ffa`, `evidence.life`,
@@ -91,6 +127,20 @@ revision has its own summary in the JSON; days state the lowest revision they re
 more; a day requiring revision 1 receives exactly the revision 1 view on every adapter, so its
 outcomes are unchanged. A day requiring revision 2 on an adapter offering revision 1 is
 `unavailable` (reason `revision`).
+
+`observe.source` revision 2 (contract 1.11.0, #223): `border` is the server's map border in the same frame as every
+observe.* position whenever the protocol has sent one (`null` only before), and a new border is a new source
+revision. A day places a position on the map with it; Agar.io's canonical frame (centre 0, 14,142.1356 wide) is
+`(x - (minX + maxX) / 2) * 14142.135623730952 / (maxX - minX)` (y alike). Revision 1 days receive the same field.
+
+`observe.input` revision 2 (contract 1.11.0, #223): each intent also carries `device` (`touch`, `mouse`, `pen`,
+`keyboard`, `unknown`), the input that produced it according to the trusted input event that caused it, never the
+screen size or the user agent; `unknown` when none was observed (a gamepad, a macro, a script). Delivered only to
+a day requiring revision 2. Negotiation refuses either revision 2 to an adapter below minor 11, and the demand
+request refuses it below minor 11. `unknown` is no evidence either way; a day that rewards a device must offer an
+equivalent path for players without it (owner decision D13).
+
+`observe.consumption` (revision 1) already gives the eater's position before the eat (`ex`, `ey`, evidence.md "observed").
 
 ## Which mod offers what
 

@@ -264,6 +264,10 @@
          * drops the rule and keeps the old behaviour.) */
         '#toast-container>.toast:has(.message-nick,.command-nick){pointer-events:none!important}' +
         '#toast-container>.toast:has(.message-nick,.command-nick) :is(a,button){pointer-events:auto!important}' +
+        /* a daily challenge unlock notice (LMexpress/challenges/core/live-game.js) comes during a game, on the same
+         * spot: while playing its taps go through to the game too (it still shows and is kept in the Notification
+         * centre); in the menu a tap on it opens the Daily Challenges window */
+        'body:not(.lm-menu) #toast-container>.toast:has(.lm-live-unlock){pointer-events:none!important}' +
         /* Enlarge mobile management roster targets and keep remove/off separated from slot select */
         '#lm-mb-roster .lm-mb-chip{box-sizing:border-box;display:inline-flex;align-items:center;padding:0 6px;gap:4px;min-height:44px;line-height:24px;margin:2px 6px 2px 0}' +
         '#lm-mb-roster .lm-mb-x{box-sizing:border-box;display:inline-grid;place-items:center;padding:0;margin-left:4px;min-width:44px;min-height:44px;text-align:center}' +

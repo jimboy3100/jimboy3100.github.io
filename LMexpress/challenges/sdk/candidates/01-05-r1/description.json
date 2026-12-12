@@ -1,0 +1,51 @@
+{
+  "date": "01-05",
+  "revision": 1,
+  "apiVersion": 3,
+  "title": "Solo Against the World",
+  "introduction": "One player. No allies. Everyone is an opponent. Earn up to 15 trophies in eligible official Agar.io FFA. Completed sequences carry across eligible lives and servers on January 5 UTC. Known Multibox, party participation and consumption of ejected mass invalidate attempts; intentional cooperation between independent players cannot be established or excluded from the available evidence. No Practice, Replay, bots or autoplay. An interrupted or uncertain observation never completes an unfinished attempt.",
+  "capabilities": [
+    "combat.eats",
+    "consumption.own",
+    "lifecycle",
+    "observe.party",
+    "observe.units",
+    "ownership",
+    "rank.fresh",
+    "source.agario.live",
+    "world.interval",
+    "world.mass"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "The Lone Wolf",
+      "instructions": "In three separate observed solo lives, start at 300 mass or less, grow to at least 5,000 mass and consume at least 3,000 enemy mass during that same life.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "Outnumbered",
+      "instructions": "Complete five non-overlapping clean attack sequences. Consume at least ten enemy cells totaling at least 5,000 enemy mass within 90 seconds of the first qualifying capture, without any hostile own-cell loss.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "The Revenge",
+      "instructions": "Complete five counterattacks. Survive a committed hostile loss of at least 40% of your preceding total mass to one identifiable enemy cell, consume that exact cell within 120 seconds and recover your original mass within the same 120-second window. No unknown or further hostile losses may occur during recovery.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "Army of One",
+      "instructions": "Complete three non-overlapping sequences consuming at least 10,000 enemy mass while continuously retaining at least eight own cells. No hostile losses during a qualifying sequence; captures require at least eight own cells before and after the committed update.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "The Last King",
+      "instructions": "In three separate observed solo lives, climb from a confirmed position outside the top ten to first place, reach at least 20,000 mass and hold first place with at least 20,000 mass for five consecutive credited minutes. Consume at least 30,000 enemy mass in that same life.",
+      "trophies": 5
+    }
+  ]
+}
