@@ -5276,6 +5276,85 @@ function miniScriptsChecks(): void {
             latency && approxOut && why, JSON.stringify({ conclusion: rp.summary.conclusion, approxOut, why, samples: rp.samples.map((x) => x.ping) }));
     }
 
+    /* #195 MS-R10 / MS-R11 (review 7657291525): the conclusion counts every event, also those past the kept
+     * timeline (64), and says the other measures were fine only when they were measured */
+    {
+        type R11Report = { summary: { conclusion: string; notMeasured: string[]; eventsNotKept: number } };
+        const mkRec = (rd: MiniReading, hiddenFn: () => boolean = () => false) => {
+            let n3 = 0, st3 = { fpsAt: 0, pingAt: 0, ppsAt: 0, ppsWall: 0 }, seq3 = 0;
+            const t3 = new Map<number, () => void>();
+            const r = core.createDiagRecorder({
+                now: () => n3, hidden: hiddenFn, live: () => true, wallStart: () => 0, stamps: () => st3, read: () => rd,
+                setTimer: (fn) => { const id = ++seq3; t3.set(id, fn); return id; }, clearTimer: (id) => { t3.delete(id as number); },
+                attach: () => () => { }, changed: () => { }
+            }) as MiniDiag & { onDisconnect(): void };
+            /* one second: a new frame window, pong and packet window (or only some of them) */
+            const sec = (o: { fps?: boolean; ping?: boolean } = {}) => {
+                n3 += 1000;
+                st3 = { fpsAt: o.fps === false ? st3.fpsAt : n3 - 10, pingAt: o.ping === false ? st3.pingAt : n3 - 5, ppsAt: n3, ppsWall: n3 };
+                const fns = [...t3.values()]; t3.clear(); fns.forEach((f) => f());
+            };
+            return { r, sec, rep: () => r.report() as unknown as R11Report };
+        };
+        const good = (): MiniReading => ({ fps: 60, ping: 40, pingApprox: false, pps: 25, worldAge: 30, gameOpen: true, relay: 'room' });
+        /* R10: 70 marks fill the timeline, then the game connection drops: 'game', not 'none' */
+        const a = mkRec(good());
+        a.r.start(120);
+        for (let i = 0; i < 70; i++) { a.r.mark(); a.sec(); }
+        a.r.onDisconnect(); a.sec();
+        a.r.stop();
+        const aRep = a.rep();
+        const overflowGame = aRep.summary.eventsNotKept > 0 && aRep.summary.conclusion === 'game';
+        /* R10: the same with a ping that stays high after the marks: 'latency' */
+        const rdB = good();
+        const b = mkRec(rdB);
+        b.r.start(120);
+        for (let i = 0; i < 70; i++) { b.r.mark(); b.sec(); }
+        rdB.ping = 180;
+        for (let i = 0; i < 4; i++) b.sec();
+        b.r.stop();
+        const bRep = b.rep();
+        const overflowLatency = bRep.summary.eventsNotKept > 0 && bRep.summary.conclusion === 'latency';
+        /* R11: started and stopped at once: nothing measured, 'insufficient', all three listed */
+        const c = mkRec(good());
+        c.r.start(60); c.r.stop();
+        const cRep = c.rep();
+        const instant = cRep.summary.conclusion === 'insufficient' && (cRep.summary.notMeasured || []).join() === 'frames,world,ping';
+        /* R11: only approximate pongs with good frames and world: 'none', the ping listed as not measured */
+        const rdD = good(); rdD.pingApprox = true;
+        const d = mkRec(rdD);
+        d.r.start(60); for (let i = 0; i < 5; i++) d.sec(); d.r.stop();
+        const dRep = d.rep();
+        const approxOnly = dRep.summary.conclusion === 'none' && (dRep.summary.notMeasured || []).join() === 'ping';
+        /* R11: the tab hidden until the end: no readings, 'insufficient' */
+        let hid = false;
+        const e = mkRec(good(), () => hid);
+        e.r.start(30); hid = true; for (let i = 0; i < 31; i++) e.sec();
+        const eRep = e.rep();
+        const hiddenEnd = e.r.state() === 'stopped' && eRep.summary.conclusion === 'insufficient';
+        /* R11: a world gap with no frame window: 'worldOnly' (not "while the frames stayed smooth");
+         * a high ping with no world reading: 'latencyOnly'; a world gap with frames measured: 'world' */
+        const rdF = good();
+        const f = mkRec(rdF);
+        f.r.start(60); rdF.worldAge = 2000; for (let i = 0; i < 4; i++) f.sec({ fps: false }); f.r.stop();
+        const worldOnly = f.rep().summary.conclusion === 'worldOnly' && (f.rep().summary.notMeasured || []).indexOf('frames') >= 0;
+        const rdG = good(); rdG.gameOpen = false; rdG.ping = 180;
+        const g = mkRec(rdG);
+        g.r.start(60); for (let i = 0; i < 4; i++) g.sec(); g.r.stop();
+        const latencyOnly = g.rep().summary.conclusion === 'latencyOnly';
+        const rdH = good();
+        const h = mkRec(rdH);
+        h.r.start(60); for (let i = 0; i < 4; i++) h.sec(); rdH.worldAge = 2000; for (let i = 0; i < 2; i++) h.sec(); h.r.stop();
+        const worldFull = h.rep().summary.conclusion === 'world' && (h.rep().summary.notMeasured || []).length === 0;
+        const msSrc = fs.readFileSync(path.join(modDir, 'ui', 'mini-scripts.js'), 'utf8');
+        const lmxSrc = fs.readFileSync(path.join(_root, 'developers/i18n/src/lmx.json'), 'utf8');
+        const texts = ['worldOnly', 'framesOnly', 'latencyOnly', 'insufficient'].every((k) => lmxSrc.indexOf('"lmx.mini.why.' + k + '"') > 0) &&
+            lmxSrc.indexOf('"lmx.mini.notMeasured"') > 0 && msSrc.indexOf("T('lmx.mini.notMeasured'") > 0;
+        check('#195 MS-R10 / MS-R11: events past the 64 kept still decide the conclusion (game, latency); too little measured is "insufficient", not "no lasting problem"; a conclusion names other measures as fine only when measured; the not measured ones are listed',
+            overflowGame && overflowLatency && instant && approxOnly && hiddenEnd && worldOnly && latencyOnly && worldFull && texts,
+            JSON.stringify({ overflowGame, overflowLatency, instant, approxOnly, hiddenEnd, worldOnly, latencyOnly, worldFull, texts, a: aRep.summary, b: bRep.summary, c: cRep.summary, d: dRep.summary, e: eRep.summary, f: f.rep().summary, g: g.rep().summary, h: h.rep().summary }));
+    }
+
     /* --- Leaderboard History with the Director's boardChanges --- */
     const dctx: Record<string, unknown> = {
         addEventListener() { }, removeEventListener() { }, requestAnimationFrame: () => 0, setTimeout: () => 0, clearTimeout() { },

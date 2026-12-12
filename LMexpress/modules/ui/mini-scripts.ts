@@ -92,6 +92,9 @@
         var samples: LmMiniDiagSample[] = [], events: LmMiniDiagEvent[] = [];
         var obs: { fps: number[]; ping: number[]; pingApprox: number; pps: number[] } = { fps: [], ping: [], pingApprox: 0, pps: [] };
         var overflow = 0, worldMax: number | null = null, stopReason: LmMiniDiagStop | null = null;
+        /* #195 MS-R10: every event of the recording counted per kind, also those past the kept timeline
+         * (DIAG_EVENT_CAP), so the conclusion sees them; #195 MS-R11: how many world readings were made */
+        var kinds: Partial<Record<LmMiniDiagKind, number>> = {}, worldObs = 0;
         var startedAt = 0, deadline = 0, duration = 0, epoch = 0, lastMark = -Infinity;
         var timer: unknown = null, detach: (() => void) | null = null;
         var hiddenSince: number | null = null, gameDown = false, worldGap = false;
@@ -104,6 +107,7 @@
         function clearTimer() { if (timer !== null) env.clearTimer(timer); timer = null; }
         function add(kind: LmMiniDiagKind, value?: number | null) {
             if (state !== 'recording') return;
+            kinds[kind] = (kinds[kind] || 0) + 1;
             if (events.length >= DIAG_EVENT_CAP) { overflow++; return; }
             events.push({ t: rel(), kind: kind, value: value == null ? null : num(value, 0, 600000) });
         }
@@ -157,6 +161,7 @@
             latest.worldAge = r.gameOpen ? num(r.worldAge, 0, 600000) : null;
             latest.relay = pick(r.relay, RELAY_STATES, 'off');
             if (latest.worldAge !== null) {
+                worldObs++;
                 if (worldMax === null || latest.worldAge > worldMax) worldMax = latest.worldAge;
                 if (!worldGap && latest.worldAge >= 1500) { worldGap = true; add('worldGap', latest.worldAge); }
                 else if (worldGap && latest.worldAge < 500) { worldGap = false; add('worldOk'); }
@@ -218,7 +223,7 @@
             if (state === 'recording') stop('manual');
             ++epoch;
             clearTimer();
-            samples = []; events = []; overflow = 0; worldMax = null; stopReason = null; duration = 0;
+            samples = []; events = []; overflow = 0; worldMax = null; stopReason = null; duration = 0; kinds = {}; worldObs = 0;
             obs = { fps: [], ping: [], pingApprox: 0, pps: [] };
             hiddenSince = null; gameDown = false; worldGap = false; lastMark = -Infinity;
             latest = { fps: null, ping: null, pingApprox: false, pps: null, worldAge: null, relay: 'off' };
@@ -235,19 +240,35 @@
                 rebase();
             }
         }
+        /* #195 MS-R11: what this recording could not judge: frames (fewer than 3 frame windows, the least a
+         * drop is measured against), world updates (fewer than 2 world readings) or the ping (fewer than 2
+         * native pongs; approximate ones judge nothing) */
+        function unseen(): LmMiniDiagMetric[] {
+            var out: LmMiniDiagMetric[] = [];
+            if (obs.fps.length < 3) out.push('frames');
+            if (worldObs < 2) out.push('world');
+            if (obs.ping.length < 2) out.push('ping');
+            return out;
+        }
         function summary(): LmMiniDiagSummary {
+            /* #195 MS-R10: the counts of every event, kept in the timeline or not */
             var counts: Partial<Record<LmMiniDiagKind, number>> = {};
-            for (var i = 0; i < events.length; i++) counts[events[i]!.kind] = (counts[events[i]!.kind] || 0) + 1;
+            for (var ki = 0; ki < EVENT_KINDS.length; ki++) { var kc = kinds[EVENT_KINDS[ki]!]; if (kc) counts[EVENT_KINDS[ki]!] = kc; }
+            var miss = unseen();
+            var noFrames = miss.indexOf('frames') >= 0, noWorld = miss.indexOf('world') >= 0;
             var why: LmMiniDiagWhy = 'none';
             var frames = !!counts.fpsDrop, world = !!counts.worldGap;
+            /* #195 MS-R11: a conclusion says the other measures were fine only when they were measured */
             if (counts.gameDown) why = 'game';
             else if (frames && world) why = 'both';
-            else if (world) why = 'world';
-            else if (frames) why = 'frames';
+            else if (world) why = noFrames ? 'worldOnly' : 'world';
+            else if (frames) why = noWorld ? 'framesOnly' : 'frames';
             else if (counts.relayDown) why = 'relay';
             /* #195 review MS-R04: a ping that stayed high is a finding too (after the frame, world and relay ones) */
-            else if (counts.pingHigh) why = 'latency';
-            return { fps: stats(obs.fps), ping: stats(obs.ping), pingApprox: obs.pingApprox, pps: stats(obs.pps), worldMax: worldMax, counts: counts, overflow: overflow, why: why };
+            else if (counts.pingHigh) why = noFrames || noWorld ? 'latencyOnly' : 'latency';
+            /* nothing found, but the frames or the world were not measured: too little to judge */
+            else if (noFrames || noWorld) why = 'insufficient';
+            return { fps: stats(obs.fps), ping: stats(obs.ping), pingApprox: obs.pingApprox, pps: stats(obs.pps), worldMax: worldMax, counts: counts, overflow: overflow, why: why, unseen: miss };
         }
         /* the report: fixed fields, numbers and the enums above, nothing read from a socket or a name */
         function report(): LmMiniDiagReport {
@@ -260,7 +281,7 @@
                 summary: {
                     fps: s.fps, ping: s.ping, pingApprox: num(s.pingApprox, 0, 1000) || 0, pps: s.pps,
                     worldAgeMaxMs: num(s.worldMax, 0, 600000), events: events.length, eventsNotKept: overflow,
-                    conclusion: s.why
+                    conclusion: s.why, notMeasured: s.unseen.slice()
                 },
                 samples: samples.slice(0, DIAG_SAMPLE_CAP).map(function (x) {
                     return { t: num(x.t, 0, 600000) || 0, fps: num(x.fps, 0, 1000), ping: num(x.ping, 0, 30000), pps: num(x.pps, 0, 100000), worldAge: num(x.worldAge, 0, 600000), relay: pick(x.relay, RELAY_STATES, 'off') };
@@ -885,6 +906,8 @@
                 var s = diag.summary();
                 var add = function (text: string) { sum!.appendChild(el('div', '', text)); };
                 add(T('lmx.mini.why.' + s.why));
+                /* #195 MS-R11: what was not measured (no reading is shown as a good one) */
+                if (s.unseen.length) add(T('lmx.mini.notMeasured', [s.unseen.map(function (m) { return T('lmx.mini.metric.' + m); }).join(', ')]));
                 if (s.fps.n) add(T('lmx.mini.sum.fps', [s.fps.min, s.fps.median, s.fps.mean, s.fps.n]));
                 if (s.ping.n) add(T('lmx.mini.sum.ping', [s.ping.median, s.ping.max, s.ping.n, s.pingApprox]));
                 if (s.pps.n) add(T('lmx.mini.sum.pps', [s.pps.min, s.pps.max]));

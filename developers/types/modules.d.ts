@@ -439,17 +439,19 @@ type LmMiniRelay = 'off' | 'connecting' | 'open' | 'ready' | 'room';
 type LmMiniDiagKind = 'gameDown' | 'gameReady' | 'worldGap' | 'worldOk' | 'fpsDrop' | 'fpsOk' | 'pingHigh' | 'pingOk' | 'relayDown' | 'relayOk' | 'hidden' | 'mark';
 type LmMiniDiagStop = 'manual' | 'deadline' | 'context' | 'pagehide';
 type LmMiniDiagState = 'idle' | 'recording' | 'stopped';
-type LmMiniDiagWhy = 'none' | 'game' | 'both' | 'world' | 'frames' | 'relay' | 'latency';
+type LmMiniDiagWhy = 'none' | 'game' | 'both' | 'world' | 'frames' | 'relay' | 'latency' | 'worldOnly' | 'framesOnly' | 'latencyOnly' | 'insufficient';
+/* #195 MS-R11: a measure a recording had too few readings of */
+type LmMiniDiagMetric = 'frames' | 'world' | 'ping';
 interface LmMiniStats { n: number; min: number | null; median: number | null; mean: number | null; max: number | null }
 interface LmMiniDiagSample { t: number; fps: number | null; ping: number | null; pps: number | null; worldAge: number | null; relay: LmMiniRelay }
 interface LmMiniDiagEvent { t: number; kind: LmMiniDiagKind; value: number | null }
 interface LmMiniDiagSummary {
     fps: LmMiniStats; ping: LmMiniStats; pingApprox: number; pps: LmMiniStats; worldMax: number | null;
-    counts: Partial<Record<LmMiniDiagKind, number>>; overflow: number; why: LmMiniDiagWhy;
+    counts: Partial<Record<LmMiniDiagKind, number>>; overflow: number; why: LmMiniDiagWhy; unseen: LmMiniDiagMetric[];
 }
 interface LmMiniDiagReport {
     schema: 1; durationMs: number | null; state: LmMiniDiagState; stopReason: LmMiniDiagStop | null;
-    summary: { fps: LmMiniStats; ping: LmMiniStats; pingApprox: number; pps: LmMiniStats; worldAgeMaxMs: number | null; events: number; eventsNotKept: number; conclusion: LmMiniDiagWhy };
+    summary: { fps: LmMiniStats; ping: LmMiniStats; pingApprox: number; pps: LmMiniStats; worldAgeMaxMs: number | null; events: number; eventsNotKept: number; conclusion: LmMiniDiagWhy; notMeasured: LmMiniDiagMetric[] };
     samples: LmMiniDiagSample[];
     events: LmMiniDiagEvent[];
 }
