@@ -2072,7 +2072,9 @@ const msgText = (html) => {
     ms['showChatVideos'] = true;
     const liveOut = auto._lmYtAutoplay(pm.parseMessage('[yt]dQw4w9WgXcQ[/yt]'));
     const plainOut = auto._lmYtAutoplay('hello &amp; bye');
-    check('owner 12-11 chat YouTube autoplay: newest embed autoplays muted (playsinline, referrer policy kept), the previous autoplay stops, a focused player is left alone, text lines unchanged', liveOut.indexOf('src="https://www.youtube.com/embed/dQw4w9WgXcQ?rel=0&amp;playsinline=1&amp;autoplay=1&amp;mute=1&amp;enablejsapi=1&amp;origin=https%3A%2F%2Fagar.io" data-lm-yt-auto="1"') !== -1 &&
+    /* #193 SH-V04 (review 7657291984): the user is in a player (kept): the new line does not autoplay (one playing video) */
+    check('owner 12-11 chat YouTube autoplay: the previous autoplay stops, a focused player is left alone and then the new embed does not autoplay (#193 SH-V04), text lines unchanged', liveOut.indexOf('src="https://www.youtube.com/embed/dQw4w9WgXcQ?rel=0&amp;playsinline=1&amp;enablejsapi=1&amp;origin=https%3A%2F%2Fagar.io"') !== -1 &&
+        liveOut.indexOf('autoplay=1') === -1 && liveOut.indexOf('data-lm-yt-auto') === -1 &&
         liveOut.indexOf('referrerpolicy="strict-origin-when-cross-origin"') !== -1 &&
         oldF.attrs['src'] === 'https://www.youtube.com/embed/btPJPFnesV4?rel=0&playsinline=1' && !('data-lm-yt-auto' in oldF.attrs) &&
         focusF.attrs['src'] === 'https://www.youtube.com/embed/UD-MkihnOXg?rel=0&playsinline=1&autoplay=1&mute=1' && focusF.attrs['data-lm-yt-user'] === '1' &&
@@ -2088,10 +2090,11 @@ const msgText = (html) => {
             userSrcSets.push(v); userAttrs[k] = v; }, removeAttribute: (k) => { delete userAttrs[k]; } };
     autoFrames.push(newF, userF);
     autoDoc.activeElement = null;
-    auto._lmYtAutoplay(pm.parseMessage('[yt]btPJPFnesV4[/yt]'));
-    check('#193 SH-V02: after the user clicked away the next video stops the player the user had clicked into (and the previous autoplay); one playing video', newF.attrs['src'] === 'https://www.youtube.com/embed/dQw4w9WgXcQ?rel=0&playsinline=1' && !('data-lm-yt-auto' in newF.attrs) &&
+    const afterBlurOut = auto._lmYtAutoplay(pm.parseMessage('[yt]btPJPFnesV4[/yt]'));
+    check('#193 SH-V02: after the user clicked away the next video stops the player the user had clicked into (and the previous autoplay) and autoplays muted itself; one playing video', afterBlurOut.indexOf('src="https://www.youtube.com/embed/btPJPFnesV4?rel=0&amp;playsinline=1&amp;autoplay=1&amp;mute=1&amp;enablejsapi=1&amp;origin=https%3A%2F%2Fagar.io" data-lm-yt-auto="1"') !== -1 &&
+        newF.attrs['src'] === 'https://www.youtube.com/embed/dQw4w9WgXcQ?rel=0&playsinline=1' && !('data-lm-yt-auto' in newF.attrs) &&
         focusF.attrs['src'] === 'https://www.youtube.com/embed/UD-MkihnOXg?rel=0&playsinline=1' && !('data-lm-yt-auto' in focusF.attrs) && !('data-lm-yt-user' in focusF.attrs) &&
-        userSrcSets.length === 1 && userSrcSets[0] === 'https://www.youtube.com/embed/9jK-NcRmVcw?rel=0&playsinline=1&enablejsapi=1' && !('data-lm-yt-user' in userAttrs), JSON.stringify({ newF: newF.attrs, focusF: focusF.attrs, userAttrs, userSrcSets }));
+        userSrcSets.length === 1 && userSrcSets[0] === 'https://www.youtube.com/embed/9jK-NcRmVcw?rel=0&playsinline=1&enablejsapi=1' && !('data-lm-yt-user' in userAttrs), JSON.stringify({ afterBlurOut, newF: newF.attrs, focusF: focusF.attrs, userAttrs, userSrcSets }));
     /* #193 SH-V02 / SH-V03 (owner 2026-12-12): the chat players' watcher (_lmYtWatch). A focus into a chat player
      * marks it; a player that reports onError, or never answers the player API's handshake (10 tries, 1 s apart),
      * gets one Watch on YouTube link to the same video (noopener noreferrer, new tab); a player that answers, a
@@ -2112,7 +2115,7 @@ const msgText = (html) => {
         const mkWatchFrame = (id) => {
             const posts = [];
             const kids = [];
-            const box = { kids, querySelector: (q) => q === '.lm-chat-yt-fallback' ? kids.find((k) => k['className'] === 'lm-chat-yt-fallback') || null : null, appendChild: (n) => { kids.push(n); } };
+            const box = { kids, querySelector: (q) => q === '.lm-chat-yt-fallback' ? kids.find((k) => k['className'] === 'lm-chat-yt-fallback') || null : null, appendChild: (n) => { kids.push(n); n['parentNode'] = { removeChild: (c) => { kids.splice(kids.indexOf(c), 1); } }; } };
             const attrs = { src: 'https://www.youtube.com/embed/' + id + '?rel=0&playsinline=1&enablejsapi=1&origin=https%3A%2F%2Fagar.io' };
             const f = { tagName: 'IFRAME', isConnected: true, attrs, box, posts, contentWindow: { postMessage: (m, o) => { posts.push({ m, o }); } },
                 getAttribute: (k) => attrs[k] ?? null, setAttribute: (k, v) => { attrs[k] = v; },
@@ -2169,19 +2172,19 @@ const msgText = (html) => {
         const reF = mkWatchFrame('aaaaaaaaaaa');
         docL['load']({ target: reF });
         docL['load']({ target: reF });
-        yt(reF, '{"event":"initialDelivery","id":5,"channel":"widget"}');
+        yt(reF, '{"event":"initialDelivery","id":6,"channel":"widget"}');
         runTimers();
         const lifecycle = linkOf(goneF).length === 0 && goneF.posts.length === 1 && linkOf(reF).length === 0 && reF.posts.length === 2 && timers.length === 0;
         /* videos off, Streamer Mode: no link */
         wmSettings['showChatVideos'] = false;
         const offF = mkWatchFrame('bbbbbbbbbbb');
         docL['load']({ target: offF });
-        yt(offF, '{"event":"onError","info":100}');
+        yt(offF, '{"event":"onError","info":100,"id":7}');
         wmSettings['showChatVideos'] = true;
         streamerActive = true;
         const strF = mkWatchFrame('ccccccccccc');
         docL['load']({ target: strF });
-        yt(strF, '{"event":"onError","info":101}');
+        yt(strF, '{"event":"onError","info":101,"id":8}');
         streamerActive = false;
         runTimers();
         const respected = linkOf(offF).length === 0 && linkOf(strF).length === 0;
@@ -2190,6 +2193,37 @@ const msgText = (html) => {
         winL['blur']({});
         runTimers();
         const focusMarked = okF.attrs['data-lm-yt-user'] === '1';
+        /* #193 SH-V05 (review 7657291984): a message counts only for the player's current load (its id) and only
+         * onReady / initialDelivery end the tries. Two loads of one player (the same WindowProxy): an onError
+         * with the first load's id, a message without an id, an unrelated event (infoDelivery, onStateChange)
+         * of the current id: no link, the tries go on; the current id's onError: one link; a reload that then
+         * answers onReady takes that link away. A ready of an earlier load does not end the new load's tries. */
+        const v5F = mkWatchFrame('ddddddddddd');
+        docL['load']({ target: v5F }); /* id 9 */
+        docL['load']({ target: v5F }); /* id 10 */
+        yt(v5F, '{"event":"onError","info":150,"id":9,"channel":"widget"}');
+        yt(v5F, '{"event":"onError","info":150,"channel":"widget"}');
+        yt(v5F, '{"event":"infoDelivery","info":{"currentTime":1},"id":10,"channel":"widget"}');
+        yt(v5F, '{"event":"onStateChange","info":1,"id":10,"channel":"widget"}');
+        yt(v5F, '{"event":"onReady","id":9,"channel":"widget"}');
+        const staleIgnored = linkOf(v5F).length === 0;
+        timers.shift()();
+        timers.shift()();
+        const stillTrying = v5F.posts.length === 3;
+        yt(v5F, '{"event":"onError","info":150,"id":10,"channel":"widget"}');
+        const currentErr = linkOf(v5F).length === 1;
+        runTimers();
+        const errStopsTries = v5F.posts.length === 3 && timers.length === 0;
+        docL['load']({ target: v5F }); /* id 11 */
+        yt(v5F, '{"event":"onReady","id":11,"channel":"widget"}');
+        runTimers();
+        const readyClears = linkOf(v5F).length === 0 && v5F.box.kids.length === 0;
+        /* an onError after onReady (the player failed once ready) still gives the link, for its current id only */
+        yt(v5F, '{"event":"onError","info":101,"id":10,"channel":"widget"}');
+        const lateStale = linkOf(v5F).length === 0;
+        yt(v5F, '{"event":"onError","info":101,"id":11,"channel":"widget"}');
+        const lateErr = linkOf(v5F).length === 1;
+        check('#193 SH-V05: a chat player\'s messages count only for its current load: stale error / ready ids, a missing id and other events change nothing; onReady / initialDelivery end the tries and take an earlier load\'s link away; the current onError (also after onReady) shows one link', staleIgnored && stillTrying && currentErr && errStopsTries && readyClears && lateStale && lateErr, JSON.stringify({ staleIgnored, stillTrying, currentErr, errStopsTries, readyClears, lateStale, lateErr, posts: v5F.posts.length, kids: v5F.box.kids.length }));
         check('#193 SH-V03: a chat player whose embed fails (onError, or no answer to the handshake) gets one Watch on YouTube link to the same video; none when it answers, for another origin, a removed or reloaded player, videos off or Streamer Mode; SH-V02: a focus into a player marks it', once && handshake && foreignIgnored && onErrorLink && noEarlyLink && silentLink && lifecycle && respected && focusMarked, JSON.stringify({ once, handshake, foreignIgnored, onErrorLink, noEarlyLink, silentLink, lifecycle, respected, focusMarked, errLinks }));
     }
     /* #193 SH-V01 (review 7644391626): media switched off after the lines came. The history (displayChatHistory)
@@ -2237,6 +2271,28 @@ const msgText = (html) => {
     const menuSrc = fs.readFileSync(path.join(_root, 'LMexpress/engine/core/app/app-menu.js'), 'utf8');
     const menuWired = /case 'showChatVideos':\s*case 'showChatImages':\s*if \(!checked && typeof this\._lmHideChatMedia === 'function'\)/.test(menuSrc);
     check('#193 SH-V01: media switched off after receipt: the history shows the text only (media again when on, no autoplay); switching off disposes of the shown videos and removes the shown pictures', shownAtReceipt && histOff && histOn && videosGone && picturesGone && menuWired, JSON.stringify({ shownAtReceipt, histOff, histOn, videosGone, picturesGone, menuWired, offHist }));
+    /* #193 SH-V06 (review 7657291984): a line with text and a video or picture that came while they were off
+     * (kept as its text, its shortcode in the raw text): the history shows its text while they stay off and its
+     * media once they are on again; a media-only line that came while off gives nothing (it is never kept) */
+    ms['showChatVideos'] = false;
+    ms['showChatImages'] = false;
+    const offLines = ['before [yt]btPJPFnesV4[/yt] after', 'pic [img]https://i.imgur.com/abcdefg.png[/img] here']
+        .map((raw) => ({ nick: 'Ann', nickHtml: 'Ann', rawText: raw, messageHtml: pm.parseMessage(raw), message: raw }));
+    const keptAsText = offLines[0].messageHtml.indexOf('<iframe') === -1 && /before/.test(offLines[0].messageHtml) && /after/.test(offLines[0].messageHtml) &&
+        offLines[1].messageHtml.indexOf('<img') === -1 && pm.parseMessage('[yt]btPJPFnesV4[/yt]') === '' && pm.parseMessage('[img]https://i.imgur.com/abcdefg.png[/img]') === '';
+    hist.chatHistory = offLines;
+    appended.length = 0;
+    hist.displayChatHistory(true);
+    const stillOff = appended.join('\n');
+    const offStaysText = stillOff.indexOf('<iframe') === -1 && stillOff.indexOf('<img') === -1 && /before.*after/.test(stillOff) && /pic.*here/.test(stillOff);
+    ms['showChatVideos'] = true;
+    ms['showChatImages'] = true;
+    appended.length = 0;
+    hist.displayChatHistory(true);
+    const nowOn = appended.join('\n');
+    const offThenOn = nowOn.indexOf('embed/btPJPFnesV4?') !== -1 && nowOn.indexOf('autoplay=1') === -1 && /before/.test(nowOn) && /after/.test(nowOn) &&
+        nowOn.indexOf('class="lm-chat-img"') !== -1 && /pic/.test(nowOn) && /here/.test(nowOn);
+    check('#193 SH-V06: a text + video / picture line that came while media were off shows its media in the history once they are on again (no autoplay), its text while off; media-only lines that came while off are not kept', keptAsText && offStaysText && offThenOn, JSON.stringify({ keptAsText, offStaysText, offThenOn, nowOn }));
 }
 /* pictures off: the line keeps the text around the picture, and its bubble does not show the raw
  * [img] link (a shown picture has no bubble either); a plain line keeps its bubble */
@@ -2431,7 +2487,12 @@ const msgText = (html) => {
     let submitCount = 0;
     let rejoinClicks = 0;
     let agileConnected = true;
+    /* the engine hooks chat-embeds.js subscribes to (#193 SH-V07: worldFlush) */
+    const hookOn = {};
+    const cMain = { cMain: true };
     const cObj = {
+        _lmHooks: { on: (n, fn) => { hookOn[n] = fn; }, off() { }, has: () => false, emit() { } },
+        legendmod: cMain,
         console, String, Array, Number, Object, DataView, ArrayBuffer, Uint8Array, TextEncoder, TextDecoder, URL, Date, Math, RegExp, decodeURIComponent, encodeURIComponent,
         setTimeout: () => 1, clearTimeout() { },
         lmT: (k) => k,
@@ -2645,6 +2706,55 @@ const msgText = (html) => {
         mediaChatShown[1] === 'Ally: [yt]dQw4w9WgXcQ[/yt]' &&
         msgCmd.chat.consumeAgileMediaSeen('Ally', '[yt]dQw4w9WgXcQ[/yt]') === true &&
         msgCmd.chat.consumeAgileMediaSeen('Ally', '[yt]dQw4w9WgXcQ[/yt]') === false;
+    /* #193 SH-V07 (review 7657291984): each copy pairs with one copy over the other relay. A A (Agile) then
+     * B B (Delta) of a video sent twice: shown twice, not three times; both arrival orders; two senders with
+     * the same nick (one copy each over both relays) are shown once each; a connection change forgets them
+     * (no pairing across rooms); a copy older than the window pairs nothing */
+    const seenChat = msgCmd.chat;
+    const deltaShows = (nick, body) => { if (seenChat.consumeAgileMediaSeen(nick, body))
+        return false; seenChat.markAgileMediaSeen(nick, body); return true; };
+    const V7 = '[yt]btPJPFnesV4[/yt]';
+    if (seenChat.resetMediaSeen)
+        seenChat.resetMediaSeen();
+    let v7Shown = 0;
+    msgCmd.chat.receiveAgileCommand(14, 'Twice', 'btPJPFnesV4', 601);
+    msgCmd.chat.receiveAgileCommand(14, 'Twice', 'btPJPFnesV4', 601);
+    const aaShown = mediaChatShown.length;
+    v7Shown += deltaShows('Twice', V7) ? 1 : 0;
+    v7Shown += deltaShows('Twice', V7) ? 1 : 0;
+    const aabbOk = v7Shown === 0;
+    /* Delta first, then Agile */
+    v7Shown = 0;
+    v7Shown += deltaShows('Rev', V7) ? 1 : 0;
+    v7Shown += deltaShows('Rev', V7) ? 1 : 0;
+    const revBefore = mediaChatShown.length;
+    msgCmd.chat.receiveAgileCommand(14, 'Rev', 'btPJPFnesV4', 602);
+    msgCmd.chat.receiveAgileCommand(14, 'Rev', 'btPJPFnesV4', 602);
+    const bbaaOk = v7Shown === 2 && mediaChatShown.length === revBefore;
+    /* two players named Same: each sends over both relays (Agile, Agile, Delta, Delta) */
+    const sameBefore = mediaChatShown.length;
+    msgCmd.chat.receiveAgileCommand(14, 'Same', 'btPJPFnesV4', 603);
+    msgCmd.chat.receiveAgileCommand(14, 'Same', 'btPJPFnesV4', 604);
+    v7Shown = 0;
+    v7Shown += deltaShows('Same', V7) ? 1 : 0;
+    v7Shown += deltaShows('Same', V7) ? 1 : 0;
+    const sameNickOk = mediaChatShown.length - sameBefore === 2 && v7Shown === 0;
+    /* a connection change of the main connection (worldFlush, connection level): nothing pairs across it */
+    msgCmd.chat.receiveAgileCommand(14, 'Room', 'btPJPFnesV4', 605);
+    const flushFn = hookOn['worldFlush'];
+    /* another connection's flush (a unit) or a packet-level flush keeps them */
+    if (flushFn) {
+        flushFn({ conn: {}, connectionLevel: true });
+        flushFn({ conn: cMain, connectionLevel: false });
+    }
+    const keptOther = seenChat.consumeAgileMediaSeen('Room', V7) === true;
+    msgCmd.chat.receiveAgileCommand(14, 'Room', 'btPJPFnesV4', 605);
+    if (flushFn)
+        flushFn({ conn: cMain, connectionLevel: true });
+    const roomOk = !!flushFn && keptOther && deltaShows('Room', V7) === true;
+    if (seenChat.resetMediaSeen)
+        seenChat.resetMediaSeen();
+    check('#193 SH-V07: Agile / Delta media copies pair one to one (A A B B shown twice, both orders), same-nick senders each shown once, a connection change forgets the copies', aaShown >= 2 && aabbOk && bbaaOk && sameNickOk && roomOk, JSON.stringify({ aaShown, aabbOk, bbaaOk, sameNickOk, roomOk, hasHook: !!flushFn }));
     /* a muted chat user (by its id or its nick) sends no prompt, invite, Hello, banner or media through
      * op 47 either: its chat lines, pictures, videos and drawings are already held back */
     const appMute = cObj['application'];
@@ -4580,6 +4690,60 @@ unnamedLeaderboard();
         ui2.showPanel('icon');
         const kCm = f2('contextmenu', canvas);
         const keepOk = tc2['seticon'] === 'NO' && !kCm.stopped;
+        /* #199 MM-R10 / MM-R11 (review 7657300212): the four sequences of the review. A closing press keeps both events of
+         * its tail (click then contextmenu, and the other order); the same mouse pointer pressed again is a new press (it
+         * and its click are the game's); a closing press's late event is matched before another open row (it neither
+         * closes nor reaches that row) and keeps its own after that row is closed by another press; at most 4 closing
+         * presses are tracked (the oldest let go), and the listeners go */
+        clk += 1000;
+        runT();
+        const s1d = f2('pointerdown', canvas, 1);
+        f2('pointerup', canvas, 1);
+        clk += 50;
+        const s1c = f2('click', canvas, 1), s1m = f2('contextmenu', canvas, 1);
+        const seq1 = tc2['seticon'] === 'YES' && s1d.stopped && s1c.stopped && s1m.stopped;
+        clk += 1000;
+        runT();
+        ui2.showPanel('icon');
+        f2('pointerdown', canvas, 1);
+        f2('pointerup', canvas, 1);
+        clk += 50;
+        const s2m = f2('contextmenu', canvas, 1), s2c = f2('click', canvas, 1);
+        const seq2 = s2m.stopped && s2c.stopped;
+        clk += 1000;
+        runT();
+        ui2.showPanel('icon');
+        f2('pointerdown', canvas, 1);
+        f2('pointerup', canvas, 1);
+        clk += 50;
+        const s3d = f2('pointerdown', canvas, 1), s3c = f2('click', canvas, 1);
+        const seq3 = !s3d.stopped && !s3c.stopped;
+        f2('pointerup', canvas, 1);
+        clk += 1000;
+        runT();
+        ui2.showPanel('icon');
+        const s4a = f2('pointerdown', canvas, 11);
+        ui2.showPanel('yt');
+        const s4late = f2('contextmenu', canvas, 11);
+        const ytStill = tc2['setyt'] === 'NO';
+        const s4b = f2('pointerdown', canvas, 12);
+        const s4late2 = f2('contextmenu', canvas, 11), s4own12 = f2('contextmenu', canvas, 12);
+        f2('pointerup', canvas, 11);
+        f2('pointerup', canvas, 12);
+        clk += 1000;
+        runT();
+        const seq4 = s4a.stopped && s4late.stopped && ytStill && s4b.stopped && tc2['setyt'] === 'YES' && s4late2.stopped && s4own12.stopped && none2();
+        for (let i = 0; i < 6; i++) {
+            ui2.showPanel('icon');
+            f2('pointerdown', canvas, 40 + i);
+        }
+        const gOldest = f2('contextmenu', canvas, 40), gKept = f2('contextmenu', canvas, 42), gNewest = f2('contextmenu', canvas, 45);
+        for (let i = 0; i < 6; i++)
+            f2('pointerup', canvas, 40 + i);
+        clk += 1000;
+        runT();
+        const gBounded = !gOldest.stopped && gKept.stopped && gNewest.stopped && none2();
+        check('#199 MM-R10 / MM-R11 toolbar dismissal: a closing press keeps both events of its tail (click and contextmenu in either order); the same pointer pressed again is a new press, not swallowed; a closing press\'s late events are matched before another open row and keep their owner after that row is closed by another press; at most 4 closing presses tracked; listeners go', seq1 && seq2 && seq3 && seq4 && gBounded, JSON.stringify({ seq1, seq2, seq3, seq4, gBounded }));
         check('#199 MM-R04 toolbar dismissal: the closing press\'s contextmenu (right click, long press) is swallowed, also past 500 ms while that press is held and its click after the release; pointercancel ends it; another finger\'s press and the next press are the game\'s; listeners stay while the press is held and go after', rightOk && rightUnbound && longOk && longUnbound && cancelOk && multiOk && keepOk, JSON.stringify({ rightOk, rightUnbound, longOk, longUnbound, cancelOk, multiOk, keepOk }));
         check('#199 review MM-R08 / MM-R09 toolbar dismissal: a second finger\'s press does not take the closing press\'s ownership (its contextmenu and click are still swallowed until it ends, the second finger\'s events are the game\'s); a closing press that never ends is given up on a focus loss, a hidden page or after 4 s, and the listeners go', multiOk && blurOk && hiddenOk && watchOk, JSON.stringify({ multiOk, blurOk, hiddenOk, watchOk }));
     }
@@ -5185,6 +5349,114 @@ function miniScriptsChecks() {
         const approxOut = rp.samples.length >= 2 && rp.samples[rp.samples.length - 1].ping === null && rp.samples.slice(0, -1).some((x) => x.ping === 180);
         const why = fs.readFileSync(path.join(_root, 'developers/i18n/src/lmx.json'), 'utf8').indexOf('"lmx.mini.why.latency"') > 0;
         check('#195 review MS-R04: four high native pings with good frames, world and relay conclude "latency" (its own text), not "no lasting problem"; an approximate pong is not in the ping series', latency && approxOut && why, JSON.stringify({ conclusion: rp.summary.conclusion, approxOut, why, samples: rp.samples.map((x) => x.ping) }));
+    }
+    /* #195 MS-R10 / MS-R11 (review 7657291525): the conclusion counts every event, also those past the kept
+     * timeline (64), and says the other measures were fine only when they were measured */
+    {
+        const mkRec = (rd, hiddenFn = () => false) => {
+            let n3 = 0, st3 = { fpsAt: 0, pingAt: 0, ppsAt: 0, ppsWall: 0 }, seq3 = 0;
+            const t3 = new Map();
+            const r = core.createDiagRecorder({
+                now: () => n3, hidden: hiddenFn, live: () => true, wallStart: () => 0, stamps: () => st3, read: () => rd,
+                setTimer: (fn) => { const id = ++seq3; t3.set(id, fn); return id; }, clearTimer: (id) => { t3.delete(id); },
+                attach: () => () => { }, changed: () => { }
+            });
+            /* one second: a new frame window, pong and packet window (or only some of them) */
+            const sec = (o = {}) => {
+                n3 += 1000;
+                st3 = { fpsAt: o.fps === false ? st3.fpsAt : n3 - 10, pingAt: o.ping === false ? st3.pingAt : n3 - 5, ppsAt: n3, ppsWall: n3 };
+                const fns = [...t3.values()];
+                t3.clear();
+                fns.forEach((f) => f());
+            };
+            return { r, sec, rep: () => r.report() };
+        };
+        const good = () => ({ fps: 60, ping: 40, pingApprox: false, pps: 25, worldAge: 30, gameOpen: true, relay: 'room' });
+        /* R10: 70 marks fill the timeline, then the game connection drops: 'game', not 'none' */
+        const a = mkRec(good());
+        a.r.start(120);
+        for (let i = 0; i < 70; i++) {
+            a.r.mark();
+            a.sec();
+        }
+        a.r.onDisconnect();
+        a.sec();
+        a.r.stop();
+        const aRep = a.rep();
+        const overflowGame = aRep.summary.eventsNotKept > 0 && aRep.summary.conclusion === 'game';
+        /* R10: the same with a ping that stays high after the marks: 'latency' */
+        const rdB = good();
+        const b = mkRec(rdB);
+        b.r.start(120);
+        for (let i = 0; i < 70; i++) {
+            b.r.mark();
+            b.sec();
+        }
+        rdB.ping = 180;
+        for (let i = 0; i < 4; i++)
+            b.sec();
+        b.r.stop();
+        const bRep = b.rep();
+        const overflowLatency = bRep.summary.eventsNotKept > 0 && bRep.summary.conclusion === 'latency';
+        /* R11: started and stopped at once: nothing measured, 'insufficient', all three listed */
+        const c = mkRec(good());
+        c.r.start(60);
+        c.r.stop();
+        const cRep = c.rep();
+        const instant = cRep.summary.conclusion === 'insufficient' && (cRep.summary.notMeasured || []).join() === 'frames,world,ping';
+        /* R11: only approximate pongs with good frames and world: 'none', the ping listed as not measured */
+        const rdD = good();
+        rdD.pingApprox = true;
+        const d = mkRec(rdD);
+        d.r.start(60);
+        for (let i = 0; i < 5; i++)
+            d.sec();
+        d.r.stop();
+        const dRep = d.rep();
+        const approxOnly = dRep.summary.conclusion === 'none' && (dRep.summary.notMeasured || []).join() === 'ping';
+        /* R11: the tab hidden until the end: no readings, 'insufficient' */
+        let hid = false;
+        const e = mkRec(good(), () => hid);
+        e.r.start(30);
+        hid = true;
+        for (let i = 0; i < 31; i++)
+            e.sec();
+        const eRep = e.rep();
+        const hiddenEnd = e.r.state() === 'stopped' && eRep.summary.conclusion === 'insufficient';
+        /* R11: a world gap with no frame window: 'worldOnly' (not "while the frames stayed smooth");
+         * a high ping with no world reading: 'latencyOnly'; a world gap with frames measured: 'world' */
+        const rdF = good();
+        const f = mkRec(rdF);
+        f.r.start(60);
+        rdF.worldAge = 2000;
+        for (let i = 0; i < 4; i++)
+            f.sec({ fps: false });
+        f.r.stop();
+        const worldOnly = f.rep().summary.conclusion === 'worldOnly' && (f.rep().summary.notMeasured || []).indexOf('frames') >= 0;
+        const rdG = good();
+        rdG.gameOpen = false;
+        rdG.ping = 180;
+        const g = mkRec(rdG);
+        g.r.start(60);
+        for (let i = 0; i < 4; i++)
+            g.sec();
+        g.r.stop();
+        const latencyOnly = g.rep().summary.conclusion === 'latencyOnly';
+        const rdH = good();
+        const h = mkRec(rdH);
+        h.r.start(60);
+        for (let i = 0; i < 4; i++)
+            h.sec();
+        rdH.worldAge = 2000;
+        for (let i = 0; i < 2; i++)
+            h.sec();
+        h.r.stop();
+        const worldFull = h.rep().summary.conclusion === 'world' && (h.rep().summary.notMeasured || []).length === 0;
+        const msSrc = fs.readFileSync(path.join(modDir, 'ui', 'mini-scripts.js'), 'utf8');
+        const lmxSrc = fs.readFileSync(path.join(_root, 'developers/i18n/src/lmx.json'), 'utf8');
+        const texts = ['worldOnly', 'framesOnly', 'latencyOnly', 'insufficient'].every((k) => lmxSrc.indexOf('"lmx.mini.why.' + k + '"') > 0) &&
+            lmxSrc.indexOf('"lmx.mini.notMeasured"') > 0 && msSrc.indexOf("T('lmx.mini.notMeasured'") > 0;
+        check('#195 MS-R10 / MS-R11: events past the 64 kept still decide the conclusion (game, latency); too little measured is "insufficient", not "no lasting problem"; a conclusion names other measures as fine only when measured; the not measured ones are listed', overflowGame && overflowLatency && instant && approxOnly && hiddenEnd && worldOnly && latencyOnly && worldFull && texts, JSON.stringify({ overflowGame, overflowLatency, instant, approxOnly, hiddenEnd, worldOnly, latencyOnly, worldFull, texts, a: aRep.summary, b: bRep.summary, c: cRep.summary, d: dRep.summary, e: eRep.summary, f: f.rep().summary, g: g.rep().summary, h: h.rep().summary }));
     }
     /* --- Leaderboard History with the Director's boardChanges --- */
     const dctx = {

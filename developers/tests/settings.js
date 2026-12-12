@@ -4494,7 +4494,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
      * #overlays laid out: that is a dismissal (menuVisibility false, so leaveHotkeys runs: blur, modifier, save);
      * a hide and show in one task is no change, a hide-show-hide is one; a direct jQuery hide of either element, a
      * Play / Spectate hideMenu (the overlay still fading out) and its showMenu each send one event */
-    let mcDismiss = false, mvInfo = '';
+    let mcDismiss = false, mvInfo = '', mobileR09 = false, mobileInfo = '';
     if (hide) {
         const up = (e) => { for (let x = e; x; x = x.parent)
             if (x.style.display === 'none')
@@ -4560,8 +4560,52 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         mcDismiss = mcHide === 'false' && childOnly && left && mcShow === 'true' && rapidSame === '' && rapidHide === 'false' &&
             directHc === 'false|true' && directOv === 'false|true' && plainHide === 'false' && fadeEnd === '' && plainShow === 'true' && A._lmMenuVisibleNow();
         mvInfo = J({ mcHide, childOnly, left, mcShow, rapidSame, rapidHide, directHc, directOv, plainHide, fadeEnd, plainShow });
+        /* #197 R09 (review 7657293077): LMmobile's isMenuVisible and its menuVisibility consumer (_syncMenuState with the
+         * event's state) follow the core's effective visibility: an MC dismissal and the start of a Play fade (the menu
+         * inside hidden, #overlays still laid out) are "hidden" on the phone too (lm-menu off, lm-mobile-playing on, one
+         * fullscreen), the fade's end changes nothing, showing it again puts lm-menu back and releases held input; before
+         * the core is there the phone's own test also reads #helloContainer */
+        const mobSrc = sourceAst.symbols(rd('LMmobile/LMmobile.js'), 'LMmobile.js');
+        const bodyCls = new Set(), htmlCls = new Set();
+        const clsOf = (set) => ({ toggle(c, on) { if (on === undefined ? !set.has(c) : on)
+                set.add(c);
+            else
+                set.delete(c); } });
+        let mobReleased = 0, mobFull = 0;
+        const mobWin = { application: mvApp };
+        const mobCtx = {
+            window: mobWin, chatOn: false, _lmmTouchOnly: true, _prevMenuVisible: true,
+            document: { getElementById: (id) => id === 'overlays' ? mvOv : id === 'helloContainer' ? mvHc : null, body: { classList: clsOf(bodyCls) }, documentElement: { classList: clsOf(htmlCls) } },
+            hudTaps() { }, checkOrientation() { }, chatClose() { }, goFullscreenLandscape() { mobFull++; }, releaseHeld() { mobReleased++; }
+        };
+        vm.createContext(mobCtx);
+        vm.runInContext(mobSrc.symbol('isMenuVisible') + '\n' + mobSrc.symbol('_syncMenuState') + '\nthis.__mob = { isMenuVisible: isMenuVisible, sync: _syncMenuState };', mobCtx);
+        const mob = mobCtx['__mob'];
+        /* the phone's menuVisibility listener: each event's state into _syncMenuState */
+        const mobStep = (f) => { const ev = step(f); ev.split(',').filter(Boolean).forEach((v) => mob.sync(v === 'true')); return ev; };
+        const mobState = () => J({ vis: mob.isMenuVisible(), menu: bodyCls.has('lm-menu'), playing: htmlCls.has('lm-mobile-playing') });
+        mob.sync();
+        mvCtx['MC'] = mc;
+        const r9McHide = mobStep(() => A.hideMenu()) + mobState();
+        const r9McShow = mobStep(() => A.showMenu()) + mobState();
+        delete mvCtx['MC'];
+        const r9Play = mobStep(() => A.hideMenu(300)) + mobState();
+        const r9FadeEnd = mobStep(() => { mvOv.style.display = 'none'; mvPending = true; }) + mobState();
+        const r9Back = mobStep(() => A.showMenu(300)) + mobState();
+        /* before the core: the phone's own test, with #helloContainer */
+        mobWin['application'] = {};
+        mvHc.style.display = 'none';
+        const r9Fallback = mob.isMenuVisible() === false;
+        mvHc.style.display = 'block';
+        mobWin['application'] = mvApp;
+        const hidden9 = J({ vis: false, menu: false, playing: true }), shown9 = J({ vis: true, menu: true, playing: false });
+        const listenerUsesEvent = /_lmHooks\.on\('menuVisibility', function \(d\) \{ var shown = d && typeof d\.visible === 'boolean' \? d\.visible : isMenuVisible\(\); mountMobileSettings\(\); _syncMenuState\(shown\);/.test(rd('LMmobile/LMmobile.js'));
+        mobileR09 = r9McHide === 'false' + hidden9 && r9McShow === 'true' + shown9 && r9Play === 'false' + hidden9 && r9FadeEnd === hidden9 &&
+            r9Back === 'true' + shown9 && r9Fallback && mobFull === 2 && mobReleased === 2 && listenerUsesEvent;
+        mobileInfo = J({ r9McHide, r9McShow, r9Play, r9FadeEnd, r9Back, r9Fallback, mobFull, mobReleased, listenerUsesEvent });
     }
     check('#197 follow-up: the menu\'s effective visibility counts the menu inside #overlays: an MC dismissal (only #helloContainer / .ogario-menu hidden) sends menuVisibility false and leaves the Hotkeys tab; rapid hide/show, direct hides and Play / Spectate hides each send what changed', mcDismiss, mvInfo);
+    check('#197 R09: LMmobile reads the core\'s effective menu visibility (isMenuVisible through application._lmMenuVisibleNow, its menuVisibility listener with the event\'s state): MC dismissal and a Play fade are hidden on the phone at once (lm-menu off, lm-mobile-playing on, one fullscreen), the fade end sends nothing, showing again releases held input', mobileR09, mobileInfo);
     check('#197: the Hotkeys tab is built once into its panel (no window, title, Close or footer; help in the heading tooltips), keeps the exact key field class, clear, autosave and Restore with confirmation; opening it puts back the free spectate key, leaving it blurs a key field, drops a waiting modifier and saves now', builtOnce && noWindowParts && exactClass && help && open && leave && autosave && clear && restore, J({ builtOnce, ons: ons.map((o) => o[0] + ' ' + o[1]), pagehides, i18nSubs, scrollbars, noWindowParts, exactClass, help, open, leave, autosave, clear, restore }));
     /* the settings search reaches the Hotkeys tab: mouse buttons go to its Keyboard heading (the footer is
      * gone), SmallTools opens the tab through the shared tab path; no window-only code is left */
@@ -4641,7 +4685,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const mounted = vm.runInContext('mountMobileSettings()', mctx) === true && vm.runInContext('mountMobileSettings()', mctx) === true;
     check('#198 Mobile / Touch: mounted once as the first section of #og-options (waits for the menu: bounded retry and menuVisibility), changes stopped before the Settings listeners', before && mounted && inserted.length === 1 && inserted[0][1] === 'first', J({ before, mounted, inserted: inserted.length }));
     check('#198 Mobile / Touch: an options-box section; a change in it is stopped (not a gameplay setting); bounded mount retry', /sp\.className\s*=\s*'options-box mobileTouchGroup'/.test(boot) && /sp\.addEventListener\('change',\s*function \(e\) \{ e\.stopPropagation\(\); \}\)/.test(boot) &&
-        /\+\+spMountTries >= 240\) clearInterval\(spMountTimer\)/.test(boot) && /'menuVisibility', function \(\) \{ mountMobileSettings\(\);/.test(boot));
+        /\+\+spMountTries >= 240\) clearInterval\(spMountTimer\)/.test(boot) && /'menuVisibility', function \(d\) \{ var shown = [^;]+; mountMobileSettings\(\);/.test(boot));
     /* no gear button, floating panel or its state left anywhere */
     const gearLeft = [/setSettingsOpen|positionSettingsPanel|lm-sp-close|settingsOpen|lm-keepmenu|mkd\('⚙'\)/.test(mobJs),
         /settingsOpen/.test(mbJs), /id: 'gear'|ctlGear/.test(edJs),
@@ -5190,13 +5234,13 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
      * late answer of a share only for the newest share request (a new share, export, import or the menu closing) */
     const r13 = {
         rowHidden: (() => { gctx['rowRects'] = 0; const v = !shown(); gctx['rowRects'] = 1; return v; })(),
-        genGuard: /var gen = \+\+shareGen;/.test(boot) && /if \(gen === shareGen && shareSectionShown\(\)\) showShareCode\(code\);/.test(boot) &&
-            /if \(!isMenuVisible\(\)\) \{ shareGen\+\+; edAsk\+\+; \}/.test(boot) && (boot.match(/shareGen\+\+;/g) || []).length >= 3,
+        genGuard: /shareStale\(\);\s*var gen = shareGen;/.test(boot) && /if \(gen === shareGen && shareSectionShown\(\)\) showShareCode\(code\);/.test(boot) &&
+            /if \(!shown\) \{ shareStale\(\); edStale\(\); \}/.test(boot) && (boot.match(/shareStale\(\);/g) || []).length >= 4,
         copyFail: /shareToast\(ok \? 'success' : 'warning', ok \? 'misc\.mobile\.shareCopied' : 'game2\.copyFailed'\)/.test(boot),
         /* UI198-R13 follow-up (7650744896): the pending share watches its row; hidden once (another tab, a search), even
          * if shown again, its answer is stale; the watch is let go when the share settles */
-        rowWatched: /shareOff = watchHidden\(sp\.querySelector\('\.lm-sp-share'\), function \(\) \{ return gen === shareGen; \}, function \(\) \{ shareGen\+\+; \}\);/.test(boot) &&
-            /pend\.then\(function \(\) \{ if \(gen === shareGen\) shareOff\(\); \}, function \(err: unknown\) \{\s*if \(gen === shareGen\) shareOff\(\);/.test(boot)
+        rowWatched: /var myOff = watchHidden\(sp\.querySelector\('\.lm-sp-share'\), function \(\) \{ return gen === shareGen; \}, function \(\) \{ shareGen\+\+; \}\);/.test(boot) &&
+            /pend\.then\(function \(\) \{ settle\(\); \}, function \(err: unknown\) \{\s*settle\(\);/.test(boot)
     };
     /* UI198-R14: the real importFromBox: preferences and layouts are stored together or not at all */
     /* #212: the code's layouts by the settings import's own rule (map-settings.js lmTouchLayoutsFit, the real one) */
@@ -5208,7 +5252,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         const toasts = [];
         let sets = 0;
         const ictx = {
-            JSON, PREF_KEY: 'lm-mobile-prefs', shareGen: 0,
+            JSON, PREF_KEY: 'lm-mobile-prefs', shareGen: 0, shareOff: function () { },
             shareBox: { value: 'CODE', style: { display: 'block' }, focus() { } },
             decodeShareCode: () => ({ p: { neu: 2 }, l: code }),
             localStorage: {
@@ -5228,7 +5272,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         vm.createContext(ictx);
         /* bare (#212 F06): a page without map-settings.js' rules */
         vm.runInContext((hook.bare ? '' : ['lmIsRec', 'LM_TOUCH_CONTROL_IDS', 'lmTouchNum', 'lmTouchLayoutFits', 'LM_TOUCH_MAX_NAMED', 'lmTouchLayoutName', 'lmTouchLayoutsFit', 'lmTouchNamedKept'].map((n) => mapAst.symbol(n)).join('\n')) + '\n' + mob.symbol('/boot/mergeShareLayouts') + '\n' +
-            mob.symbol('/boot/importFromBox') + '\nimportFromBox();', ictx);
+            mob.symbol('/boot/shareStale') + '\n' + mob.symbol('/boot/importFromBox') + '\nimportFromBox();', ictx);
         return { store, toasts, box: ictx['shareBox'].value, reloads: ictx['reloads'], gen: ictx['shareGen'] };
     };
     const layFail = impRun('lm-mobile-layouts'), prefFail = impRun('lm-mobile-prefs'), impOk = impRun(null);
@@ -5258,7 +5302,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
                 otherTabKept: cross.store['lm-mobile-prefs'] === '{"other":3}' && cross.store['lm-mobile-layouts'] === '{"oldL":1}' && cross.box === 'CODE' &&
                     cross.reloads === 0 && J(cross.toasts) === J(['warning:misc.mobile.shareImportFailed']),
                 /* UI198-R13 follow-up: an Import tap that only opens the empty box also makes a pending share stale */
-                importTapStale: impRun(null).gen === 1 && /function importFromBox\(\) \{\s*\/\*[^*]*\*\/\s*shareGen\+\+;\s*if \(shareBox\.style\.display === 'none'/.test(boot)
+                importTapStale: impRun(null).gen === 1 && /function importFromBox\(\) \{\s*\/\*[^*]*\*\/\s*shareStale\(\);\s*if \(shareBox\.style\.display === 'none'/.test(boot)
             };
         })(),
         /* #212: a code from a device without named layouts (an empty set) or from an older version (none) keeps this
@@ -5329,7 +5373,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     };
     ectx['isMenuVisible'] = () => ectx['menuOpen'];
     vm.createContext(ectx);
-    vm.runInContext(mob.symbol('/boot/loadEditor') + '\n' + mob.symbol('/boot/watchHidden') + '\n' + mob.symbol('/boot/settingsEditor'), ectx);
+    vm.runInContext(mob.symbol('/boot/loadEditor') + '\n' + mob.symbol('/boot/watchHidden') + '\n' + mob.symbol('/boot/edStale') + '\n' + mob.symbol('/boot/settingsEditor'), ectx);
     const runs = [];
     const se = (n) => { ectx['settingsEditor'](() => { runs.push(n); }); };
     se('a');
@@ -5378,6 +5422,64 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     loadNow();
     const shownOpens = J(runs) === J(['shown']) && roList.every((o) => !o.on);
     const r15 = { oneScript, dupOnce, closedNothing, failTold, retried, tabAwayBack, hiddenAtEnd, shownOpens };
+    /* #198 UI198-R18 (review 7657294655): the real shareNative, shareStale, settingsEditor and edStale with deferred
+     * answers and the ResizeObserver stand-in, and no resize notification at all: a share or editor request made stale
+     * (an Import / Export tap, a newer request, the menu closed: menuVisibility runs shareStale and edStale) lets its
+     * watch go at once; every request lets its own watch go when it settles (resolved, rejected, cancelled), never a
+     * newer one's; the observers come back to zero; a stale answer shows nothing, the newest failed one shows the code */
+    const onRo = () => roList.filter((o) => o.on).length;
+    const shownCodes = [];
+    const defs = [];
+    class FakeDomEx extends Error {
+        constructor(n) { super(n); this.name = n; }
+    }
+    const shRow = { isConnected: true, getClientRects: () => ({ length: 1 }) };
+    const sctx = {
+        ResizeObserver: FakeRO, DOMException: FakeDomEx, shareGen: 0, shareOff: function () { }, prefs: {},
+        readSavedLayout: () => null, encodeShareCode: () => 'CODE',
+        sp: { querySelector: (q) => (q === '.lm-sp-share' ? shRow : null) },
+        navigator: { share: () => { const d = {}; defs.push(d); return { then(ok, fail) { d.ok = ok; d.fail = fail; } }; } },
+        shareSectionShown: () => true, showShareCode: (c) => { shownCodes.push(c); }
+    };
+    vm.createContext(sctx);
+    vm.runInContext(mob.symbol('/boot/watchHidden') + '\n' + mob.symbol('/boot/shareStale') + '\n' + mob.symbol('/boot/shareNative'), sctx);
+    const shareNow = () => { vm.runInContext('shareNative()', sctx); }, shareStaleNow = () => { vm.runInContext('shareStale()', sctx); };
+    const roBase = onRo();
+    shareNow();
+    const oneWatch = onRo() === roBase + 1;
+    shareStaleNow();
+    const staleReleased = onRo() === roBase;
+    defs[0].ok();
+    const staleResolved = onRo() === roBase && shownCodes.length === 0;
+    shareNow();
+    shareNow();
+    const overlap = onRo() === roBase + 1;
+    defs[1].fail(new Error('old'));
+    const oldSettles = onRo() === roBase + 1 && shownCodes.length === 0;
+    defs[2].fail(new Error('denied'));
+    const newestFails = onRo() === roBase && J(shownCodes) === J(['CODE']);
+    shareNow();
+    defs[3].fail(new FakeDomEx('AbortError'));
+    const cancelled = onRo() === roBase && shownCodes.length === 1;
+    shareNow();
+    shareStaleNow();
+    defs[4].fail(new Error('late'));
+    const lateReject = onRo() === roBase && shownCodes.length === 1;
+    ectx['window']['LMMobileEditor'] = undefined;
+    runs.length = 0;
+    seFrom('menuClosed');
+    const edWatch = onRo() === roBase + 1;
+    vm.runInContext('edStale()', ectx);
+    const edReleased = onRo() === roBase;
+    loadNow();
+    const edNothing = runs.length === 0 && onRo() === roBase;
+    seFrom('A');
+    seFrom('B');
+    const edOverlap = onRo() === roBase + 1;
+    loadNow();
+    const edNewest = J(runs) === J(['B']) && onRo() === roBase;
+    const r18 = { oneWatch, staleReleased, staleResolved, overlap, oldSettles, newestFails, cancelled, lateReject, edWatch, edReleased, edNothing, edOverlap, edNewest };
+    check('#198 UI198-R18: a pending share or Settings editor request lets its ResizeObserver go at once when made stale (Import / Export, a newer request, the menu closed) and always when it settles, never a newer one\'s; the observers come back to zero without any resize', Object.values(r18).every(Boolean), J(r18));
     check('#198 review UI198-R13/R14/R15: the share fallback needs the share row and the newest request, a failed copy is told; a share import stores both parts or nothing (restored, told, code kept); a Settings editor request opens once, not after the menu closed, a failed load is told and retried; #212 share code layouts are checked per entry by the settings import rule and keep the named layouts of the device (an empty or missing set erased them); F03: more named layouts together than the editor keeps refuse the code with its message, nothing written', Object.values(r13).every(Boolean) && Object.values(r14).every(Boolean) && Object.values(r15).every(Boolean), J({ r13, r14, r15 }));
     /* UI198-R05: the section's buttons, lists and code box use the theme (menu text colour, ui-kit button / field
      * colours), not the fixed dark blue and white */
