@@ -228,6 +228,13 @@
             act.status();
     }
     let reason = 'idle', gen = 0, checking = false, closedDay = '', retryAt = 0, lastWall = 0;
+    /* the controlled staging path (#221, #223): LMLiveGame.stage('MM-DD', revision) from a developer console makes this
+     * page track that package of days/ (published or not) in place of today's published day, from the next spawn, with
+     * the same collector, adapter, SDK and sources, into the separate ledger database STAGE_DB: the production manifest
+     * is neither changed nor read for it, nothing is a production trophy (no award toast, the Profile's ledger untouched).
+     * Grouped (API 3) days only. In memory only: stage(null) or a reload ends it. */
+    let stageDay = null;
+    const STAGE_DB = 'lmLiveTrophiesStaging';
     let connGen = 0, lastConnSeq = -1, lifeCount = 0, epoch = 1, packet = 0;
     /* the open world update of the main connection */
     let txConn = null, txPlay = false, txBad = '', txT = 0;
@@ -1333,11 +1340,13 @@
         assistClean = false;
         let attachment = null;
         const handle = A.createLegendModAdapter({ session, mono: B.mono, status: () => statusNow(partyLocal), partyLocal, ...(assistOn ? { assistance } : {}) });
+        const stagedRun = stageDay !== null && stageDay.date === meta.date && stageDay.revision === meta.revision;
         const platform = B.platform({
             session,
+            ...(stagedRun ? { database: STAGE_DB } : {}),
             categoryDate: date => date === today.date ? meta.date : date,
             resolveDay: date => date === meta.date ? DailyTrophies.loadDay(meta.date, meta.revision, () => load('trophyDay:' + meta.date + '/r' + meta.revision, dir + 'day.js')) : Promise.resolve(null),
-            onAward: awarded,
+            onAward: stagedRun ? function () { hudDirty = true; } : awarded,
             onChange() {
                 hudDirty = true;
                 const d = attachment ? attachment.diagnostics() : null;
@@ -1393,9 +1402,19 @@
             await load('challengeSdk', 'LMexpress/challenges/core/sdk.js');
             if (typeof LMChallengeSDK === 'undefined')
                 throw new Error('SDK missing');
-            const meta = await LMChallengeSDK.readDay(LMChallengeSDK.metadataTransport(BASE), date, controller.signal);
+            const sd = stageDay, transport = LMChallengeSDK.metadataTransport(BASE);
+            /* staging: a calendar of the staged package alone, in place of manifest.json (never fetched for it) */
+            const meta = sd ? await LMChallengeSDK.readDay({
+                readJson: (path, signal) => /(^|\/)manifest\.json$/.test(path) ? Promise.resolve({ schemaVersion: 1, days: [{ date: sd.date, revision: sd.revision }] }) : transport.readJson(path, signal),
+                loadScript: (id, path) => transport.loadScript(id, path)
+            }, sd.date, controller.signal) : await LMChallengeSDK.readDay(transport, date, controller.signal);
             if (g !== gen)
                 return;
+            if (sd && (!meta || meta.apiVersion !== 3)) {
+                closedDay = date;
+                reason = 'unsupported';
+                return;
+            }
             if (meta && meta.apiVersion === 3) {
                 await activateGrouped(conn, g, now, scope, meta);
                 return;
@@ -1654,5 +1673,15 @@
             return;
         el.textContent = text('modules.live.profile') + '\n' + line;
     }
-    W.LMLiveGame = Object.freeze({ spawn, reason: function () { return reason; }, stop: function () { return deactivate('stop'); }, profile });
+    /* the staging switch (above): false for a malformed date or revision; ends any tracking now */
+    function stage(date, revision = 1) {
+        if (date !== null && (typeof date !== 'string' || !/^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/.test(date) || !Number.isSafeInteger(revision) || revision < 1))
+            return false;
+        stageDay = date === null ? null : Object.freeze({ date, revision });
+        closedDay = '';
+        retryAt = 0;
+        void deactivate('stage');
+        return true;
+    }
+    W.LMLiveGame = Object.freeze({ spawn, reason: function () { return reason; }, stop: function () { return deactivate('stop'); }, profile, stage });
 })();

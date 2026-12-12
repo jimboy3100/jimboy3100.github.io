@@ -357,7 +357,7 @@ interface Hooks {
     begin(c: FakeConn): void; eat(c: FakeConn, er: number, e: FakeCell | undefined, vr: number, v: FakeCell | undefined): void; commit(c: FakeConn): void; fault(c: FakeConn): void; board(c: FakeConn): void;
     deltas(): boolean; rec(c: FakeConn, id: number, cell: FakeCell, isNew: boolean): void; gone(c: FakeConn, id: number, cell: FakeCell): void;
 }
-interface Game { spawn(c: FakeConn): void; reason(): string; stop(): Promise<void>; profile(el: object): Promise<void> }
+interface Game { spawn(c: FakeConn): void; reason(): string; stop(): Promise<void>; profile(el: object): Promise<void>; stage(date: string | null, revision?: number): boolean }
 class FakeReq { result: unknown = undefined; error: unknown = null; onsuccess: (() => void) | null = null; onerror: (() => void) | null = null; onupgradeneeded: (() => void) | null = null; onblocked: (() => void) | null = null }
 function fakeIndexedDB(state: { fail: boolean }) {
     const data = new Map<string, Map<string, Record<string, unknown>>>();
@@ -392,9 +392,12 @@ function fakeIndexedDB(state: { fail: boolean }) {
             return tx;
         }
     };
+    /* the database names opened, in order (the staging ledger is a database of its own) */
+    const names: string[] = [];
     return {
-        data,
-        open() {
+        data, names,
+        open(name: string) {
+            names.push(name);
             const r = new FakeReq();
             setTimeout(() => { r.result = db; if (!data.size) { data.set('days', new Map()); data.set('awards', new Map()); } if (r.onsuccess) r.onsuccess(); }, 0);
             return r;
@@ -703,6 +706,28 @@ async function collectorTests(): Promise<void> {
     check('G3 the HUD shows the grouped day: slot 1 done, slot 2\'s objective', /modules\.live\.title 06-15/.test(gText) && /1★ ✓/.test(gText) && /2★ Time in the top 3: 0 \/ 1000/.test(gText), gText);
     await g.game().stop();
     check('G4 stopping detaches: no collector, nothing more is written', !g.hooks() && g.game().reason() === 'stop', g.game().reason());
+    /* #221, #223: the controlled staging path. An unpublished package (manifest without 06-15) is tracked after
+     * LMLiveGame.stage('06-15') with the same collector, adapter and SDK, into the staging database only: no
+     * manifest.json fetch for it, no award toast, no production ledger; a malformed stage is refused; stage(null) ends it */
+    const sg = page([], 'none', ['consumption.own', 'lifecycle', 'rank.listed', 'source.agario.live', 'world.interval', 'world.mass']);
+    const sa = own(sg, 81, 50);
+    sg.conn.play = true; sg.conn._lmLife = 1;
+    sg.game().spawn(sg.conn);
+    await until(() => sg.game().reason() === 'unpublished');
+    const sgBefore = sg.fetches.length, bad = [sg.game().stage('13-01'), sg.game().stage('06-15', 0)];
+    const okStage = sg.game().stage('06-15', 1);
+    sg.conn._lmLife = 2; sg.game().spawn(sg.conn);
+    await until(() => !!sg.hooks() && sg.loads.indexOf('trophyDay:06-15/r1') >= 0);
+    await new Promise(r => setTimeout(r, 30));
+    for (let i = 0; i < 3; i++) sg.packet(h => { h.eat(sg.conn, 81, sa, 900 + i, { id: 900 + i, targetSize: 10, size: 10, isFood: true }); });
+    await until(() => (sg.idb.data.get('awards') || new Map()).size > 0);
+    const sgFetch = sg.fetches.slice(sgBefore).map(u => u.replace(/^.*LMexpress\/challenges\//, ''));
+    const sgNames = sg.idb.names.slice();
+    sg.game().stage(null);
+    await settle();
+    check('G4s staging: a malformed stage is refused; the staged unpublished package runs through the real collector, adapter and SDK with no manifest.json fetch, awards only into the staging ledger database, with no award toast; stage(null) stops tracking',
+        bad.join() === 'false,false' && okStage && !sgFetch.some(u => /manifest\.json/.test(u)) && sgFetch.some(u => /06-15\/r1\/description\.json/.test(u)) &&
+        sgNames.length > 0 && sgNames.every(n => n === 'lmLiveTrophiesStaging') && !sg.toasts.some(t => /success:/.test(t)) && !sg.hooks(), [bad, okStage, sgFetch, sgNames, sg.toasts]);
     /* contract 1.9.0 (#223 L7): a day requiring source.agario.experimental is tracked in official Experimental only */
     const x = page([{ date: '06-15', revision: 1 }], 'none', ['consumption.own', 'lifecycle', 'rank.listed', 'source.agario.experimental', 'source.agario.live', 'world.interval', 'world.mass']);
     const xa = own(x, 61, 50);
@@ -1618,7 +1643,7 @@ async function trophyDbCloseTests(): Promise<void> {
     /* the fake hands out one database object: each open sets its handlers again */
     type Db = { onversionchange?: (() => void) | null; onclose?: (() => void) | null };
     let last: { result: unknown } | null = null;
-    const counting = { open() { opens++; const r = idb.open(); last = r; return r; } };
+    const counting = { open(name: string) { opens++; const r = idb.open(name); last = r; return r; } };
     const ctx = newContext({ indexedDB: counting, IDBKeyRange: { bound: (lower: string, upper: string) => ({ lower, upper }) } });
     run(ctx, 'LMexpress/challenges/sdk/src/platform/browser/trophy-browser.js');
     const B = vm.runInContext('DailyTrophiesBrowser', ctx) as { platform(o: object): { openStore(): Promise<object> } };

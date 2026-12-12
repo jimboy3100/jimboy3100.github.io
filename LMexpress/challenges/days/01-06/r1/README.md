@@ -41,6 +41,9 @@ through the Legend Mod adapter and the attachment P1-P4, the participants source
 
 1. Deploy the Agile relay with command 16 (`server/lm-team-relay`); the relay in service drops it,
    so no report reaches anyone (no progress, nothing else changes).
-2. Calibrate the thresholds with real clan play (opted-in testers set `clanTrophyReports`).
+2. Calibrate the thresholds with real clan play (opted-in testers set `clanTrophyReports`), through the
+   staging path (`../../../LIVE.md` "Staging": `LMLiveGame.stage('01-06', 1)` on each tester's page): no manifest
+   entry and no production trophy. Intervals are fractional milliseconds (monotonic clock, #221 JAN6-R01): the
+   evaluator accepts them, keeps the fraction in memory and persists whole milliseconds only.
 3. Owner approval; then add the menu control for the opt-in and `{ "date": "01-06", "revision": 1 }`
    to the manifest.

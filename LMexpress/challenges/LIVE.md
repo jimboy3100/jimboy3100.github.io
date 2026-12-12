@@ -210,6 +210,22 @@ It prints the five slots' progress, the awards and the stored record. A package'
 cover the known solutions, near misses, every continuity break it relies on, restore from each
 schema it ever wrote, and that nothing is awarded twice.
 
+### Staging (live play, no production trophies)
+
+A grouped (API 3) package that is not in the manifest, or a published one on another date, is tried in live
+play from the developer console of the game page:
+
+```js
+LMLiveGame.stage('01-06', 1)   // the next spawn tracks days/01-06/r1 today
+LMLiveGame.stage(null)         // ends it (a reload ends it too)
+```
+
+The page then tracks that package with the same collector, adapter, SDK and sources (the clan relay of
+`observe.clan-ffa` included) in place of today's published day. `manifest.json` is neither changed nor read for
+it, the ledger is the separate IndexedDB database `lmLiveTrophiesStaging` (the Profile and the production
+`lmLiveTrophies` are untouched), and an award shows no toast: it is no production trophy. The HUD shows the
+progress. A malformed date or revision is refused (`false`). Nothing exposes it in the menus.
+
 ## Publication
 
 Add `{ "date": "MM-DD", "revision": N }` to `manifest.json` only after owner approval, with

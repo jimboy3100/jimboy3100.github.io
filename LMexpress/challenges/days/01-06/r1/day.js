@@ -52,11 +52,13 @@
         }
     }
     const integer = (n, min, max) => typeof n === 'number' && Number.isSafeInteger(n) && n >= min && n <= max;
+    /* #221 JAN6-R01: intervalMs is a difference of monotonic times (performance.now()), so it may be fractional */
+    const finite = (n, min, max) => typeof n === 'number' && Number.isFinite(n) && n >= min && n <= max;
     function validSample(s, f) {
         if (!s || s.mode !== 'agario.ffa' || s.provenance !== 'relay-claimed' || s.complete !== true ||
             !identity(s.scope) || !identity(s.localParticipant) || !integer(s.serial, 1, Number.MAX_SAFE_INTEGER) ||
             !Number.isFinite(s.at) || s.at < 0 || s.at > f.at || f.at - s.at > GAP ||
-            !integer(s.intervalMs, 0, GAP) || !Array.isArray(s.members) || s.members.length > MAX_MEMBERS)
+            !finite(s.intervalMs, 0, GAP) || !Array.isArray(s.members) || s.members.length > MAX_MEMBERS)
             return false;
         const ids = new Set(), lives = new Set();
         let local = false;
@@ -87,6 +89,9 @@
             this.survival = null;
             this.growthMs = 0;
             this.empireMs = 0;
+            /* #221 JAN6-R01: the fractional part of credited time not yet persisted (transient: a reload drops less than
+             * 1 ms per counter, never credits more than was observed, and no packet is rounded on its own) */
+            this.carry = { gatheringMs: 0, topTenMs: 0, firstMs: 0 };
             this.sampleScope = null;
             this.sampleSerial = 0;
             this.spawned = false;
@@ -111,7 +116,14 @@
             this.survivalCredited = false;
             this.empireCredited = false;
         }
-        add(k, n) { this.p[k] = Math.min(caps[k], this.p[k] + n); }
+        add(k, n) {
+            if (k === 'gatheringMs' || k === 'topTenMs' || k === 'firstMs') {
+                const c = this.carry[k] + n, whole = Math.floor(c);
+                this.carry[k] = c - whole;
+                n = whole;
+            }
+            this.p[k] = Math.min(caps[k], this.p[k] + n);
+        }
         advanceCohort(old, active, local, threshold, dt) {
             if (active.length < 3)
                 return null;

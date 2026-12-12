@@ -2786,12 +2786,12 @@ async function jan6Run(o: { store?: MemStore; reserialise?: boolean; corrupt?: b
     await e.flush();
     return { r: lmDriver(h, raw, clock), clock, att, e, raw, serial: 0, n: 0, life: 1 };
 }
-type Jan6Sample = { keys?: string[]; data?: number[]; scope?: string; serial?: number; complete?: boolean; skip?: boolean; incomplete?: boolean };
+type Jan6Sample = { keys?: string[]; data?: number[]; scope?: string; serial?: number; complete?: boolean; skip?: boolean; incomplete?: boolean; wait?: number };
 const jan6Data = (masses: readonly number[], ranks: readonly number[]): number[] =>
     masses.flatMap((m, i) => [i === 0 ? 0 : 10 + i, 7, m, i === 0 ? 40 : 300, ranks[i] || 0, ranks[i] ? 300 : 0, ranks[i] ? 10 : 0]);
 /* one second: a sample (unless skipped) then one committed packet of the earning life */
 async function jan6Second(j: Jan6Run, s: Jan6Sample = {}): Promise<void> {
-    j.r.wait(960);
+    j.r.wait(s.wait ?? 960);
     if (s.incomplete) j.r.x({ kind: 'x.incomplete', packet: j.n + 1, family: 'clan-ffa', reason: 'unavailable' });
     else if (!s.skip) {
         j.serial = s.serial ?? j.serial + 1;
@@ -2869,6 +2869,27 @@ async function clanFfaPipelineTests(): Promise<void> {
     check('JAN6 P4 a new scope key is a new scope token (interval 0); a replayed serial, an unavailable source and malformed samples (two locals, bad key, short data, no local, rank over listed) are missing; the next consecutive sample counts its time (at most 2 s); partial samples stay marked, with interval 0',
         sv.length === 13 && sv[1]!.endsWith('#2@1000') && scopes[2] !== scopes[1] && sv[2]!.endsWith('#1@0') && sv[3] === 'none:missing' && sv[4]!.endsWith('#2@2000') &&
         sv[5] === 'none:unavailable' && sv[6]!.endsWith('#3@2000') && sv.slice(7, 12).every(x => x === 'none:missing') && sv[12]!.endsWith('!'), sv);
+    /* #221 JAN6-R01: the clan source stamps samples with performance.now(), so intervals are fractional. Through the real
+     * adapter, builder, attachment and ledger: 999.75 ms seconds (a packet's own 40 ms included) */
+    const frac = async (n: number, store?: MemStore): Promise<{ awarded: string; top: number; data: Record<string, unknown> | null; interval: number }> => {
+        const fj = await jan6Run(store ? { store } : {});
+        fj.r.rec({ kind: 'life.start', joined: false, life: 1 });
+        for (let i = 0; i < n; i++) await jan6Second(fj, { wait: 959.75 });
+        await fj.e.flush();
+        const v = fj.att.diagnostics().view, s4 = v ? v.slots.find(s => s.slot === 4) : undefined, row = s4 ? s4.progress.find(p => p.id === 'top-ten') : undefined;
+        const fv = jan6Views(fj.raw), last = fv[fv.length - 1], interval = last && last.clanFfa ? last.clanFfa.intervalMs : -1;
+        const awarded = await jan6End(fj);
+        const rec = [...fj.e.store.days.values()][0], cp = rec && rec.group ? rec.group.checkpoint.data as unknown as Record<string, unknown> : null;
+        return { awarded, top: row ? row.current : -1, data: cp, interval };
+    };
+    const f181 = await frac(181), f182 = await frac(182);
+    check('JAN6 F1 (#221 JAN6-R01) fractional monotonic intervals count: 999.75 ms samples through the adapter and attachment; 181 samples (180 intervals, 179,955 ms) do not award the three-minute hold, 182 (180,954.75 ms) do; credited time is the floor of the exact sum (180,954 ms top-ten), never a per-packet rounding (180,819 or 181,000)',
+        f181.interval === 999.75 && f181.awarded === '' && f182.awarded === '2' && f182.top === 180954, [f181.awarded, f182.awarded, f182.top, f181.interval]);
+    const fs1 = memStore();
+    const r1 = await frac(11, fs1), r2 = await frac(11, fs1);
+    const ints = (d: Record<string, unknown> | null): boolean => !!d && Object.values(d).every(x => typeof x === 'number' && Number.isSafeInteger(x));
+    check('JAN6 F2 (#221 JAN6-R01) the checkpoint persists whole milliseconds only (9,997 of 9,997.5) and restores; after a reload the next session adds its own floor (19,994: the dropped half milliseconds are never credited)',
+        r1.top === 9997 && !!r1.data && r1.data['topTenMs'] === 9997 && ints(r1.data) && r2.top === 19994 && !!r2.data && r2.data['topTenMs'] === 19994 && ints(r2.data), [r1.top, r1.data, r2.top, r2.data]);
 }
 
 /* the Legend Mod participants source (core/clan-ffa.js) with a fake relay, clock and account */

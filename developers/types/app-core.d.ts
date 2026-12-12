@@ -574,4 +574,7 @@ interface LmLiveGameApi {
     stop(): Promise<void>;
     /* writes the Profile's read-only trophy line (today, this year, all time) into el; never rejects */
     profile(el: HTMLElement): Promise<void>;
+    /* #221, #223: the controlled staging path (challenges/LIVE.md "Staging"): track the package days/<date>/r<revision>
+     * (published or not) into a separate ledger database, no production trophy; null ends it. Developer console only. */
+    stage(date: string | null, revision?: number): boolean;
 }
