@@ -1894,9 +1894,11 @@ const msgText = (html) => {
     };
     const oldF = mkFrame('https://www.youtube.com/embed/btPJPFnesV4?rel=0&playsinline=1&autoplay=1&mute=1');
     const focusF = mkFrame('https://www.youtube.com/embed/UD-MkihnOXg?rel=0&playsinline=1&autoplay=1&mute=1');
-    const auto = vm.runInContext('({' + mainAst.members('_lmYtAutoplay') + '})', vm.createContext({
-        String, document: { activeElement: focusF, querySelectorAll: (q) => q === 'iframe[data-lm-yt-auto]' ? [oldF, focusF] : [] }
-    }));
+    const autoFrames = [oldF, focusF];
+    const autoDoc = {
+        activeElement: focusF, querySelectorAll: (q) => q === 'iframe[data-lm-yt-auto]' ? autoFrames.filter((f) => 'data-lm-yt-auto' in f.attrs) : []
+    };
+    const auto = vm.runInContext('({' + mainAst.members('_lmYtAutoplay') + '})', vm.createContext({ String, document: autoDoc }));
     ms['showChatVideos'] = true;
     const liveOut = auto._lmYtAutoplay(pm.parseMessage('[yt]dQw4w9WgXcQ[/yt]'));
     const plainOut = auto._lmYtAutoplay('hello &amp; bye');
@@ -1905,6 +1907,59 @@ const msgText = (html) => {
         oldF.attrs['src'] === 'https://www.youtube.com/embed/btPJPFnesV4?rel=0&playsinline=1' && !('data-lm-yt-auto' in oldF.attrs) &&
         focusF.attrs['src'] === 'https://www.youtube.com/embed/UD-MkihnOXg?rel=0&playsinline=1&autoplay=1&mute=1' && !('data-lm-yt-auto' in focusF.attrs) &&
         plainOut === 'hello &amp; bye', JSON.stringify({ liveOut, oldF: oldF.attrs, focusF: focusF.attrs, plainOut }));
+    /* #193 SH-V02 (review 7644391626), kept by design: the player the user clicked into is the user's playback
+     * from then on. After the user leaves it (blur) the next arrival stops the newest autoplay, not that one */
+    const newF = mkFrame('https://www.youtube.com/embed/dQw4w9WgXcQ?rel=0&playsinline=1&autoplay=1&mute=1');
+    autoFrames.push(newF);
+    autoDoc.activeElement = null;
+    auto._lmYtAutoplay(pm.parseMessage('[yt]btPJPFnesV4[/yt]'));
+    check('#193 SH-V02: after blur the next video stops the previous autoplay; the player the user clicked into keeps playing', newF.attrs['src'] === 'https://www.youtube.com/embed/dQw4w9WgXcQ?rel=0&playsinline=1' && !('data-lm-yt-auto' in newF.attrs) &&
+        focusF.attrs['src'] === 'https://www.youtube.com/embed/UD-MkihnOXg?rel=0&playsinline=1&autoplay=1&mute=1', JSON.stringify({ newF: newF.attrs, focusF: focusF.attrs }));
+    /* #193 SH-V01 (review 7644391626): media switched off after the lines came. The history (displayChatHistory)
+     * parses such a line again with the settings of now: its text only; switched on again, the media come back
+     * (the history's video never autoplays). Switching a setting off (app-menu.js) takes the media already shown
+     * away at once (_lmHideChatMedia): the video's player is disposed with its box, the picture removed. */
+    ms['showChatVideos'] = true;
+    ms['showChatImages'] = true;
+    ms['imgurProxy'] = false;
+    const histLines = ['see [yt]dQw4w9WgXcQ[/yt] now', 'pic [img]https://i.imgur.com/abcdefg.png[/img] here', 'plain & text']
+        .map((raw) => ({ nick: 'Bob', nickHtml: 'Bob', rawText: raw, messageHtml: pm.parseMessage(raw), message: raw }));
+    const shownAtReceipt = histLines[0].messageHtml.indexOf('<iframe') !== -1 && histLines[1].messageHtml.indexOf('class="lm-chat-img"') !== -1;
+    const appended = [];
+    const hist = vm.runInContext('({' + mainAst.members('displayChatHistory') + '})', vm.createContext({
+        String, $: (sel) => ({ append(h) { if (sel === '#messages')
+                appended.push(h); return this; } })
+    }));
+    Object.assign(hist, { chatHistory: histLines, clearChatHistory() { }, escapeHTML: (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;'),
+        parseMessage: (t) => pm.parseMessage(t) });
+    ms['showChatVideos'] = false;
+    ms['showChatImages'] = false;
+    hist.displayChatHistory(true);
+    const offHist = appended.join('\n');
+    const histOff = offHist.indexOf('<iframe') === -1 && offHist.indexOf('<img') === -1 && /see.*now/.test(offHist) && /pic.*here/.test(offHist) &&
+        offHist.indexOf('plain &amp; text') !== -1;
+    appended.length = 0;
+    ms['showChatVideos'] = true;
+    ms['showChatImages'] = true;
+    hist.displayChatHistory(true);
+    const onHist = appended.join('\n');
+    const histOn = onHist.indexOf('<iframe') !== -1 && onHist.indexOf('autoplay=1') === -1 && onHist.indexOf('class="lm-chat-img"') !== -1;
+    const removedEls = [];
+    const node = (name, inner = []) => ({ name, querySelectorAll: () => inner, parentNode: { removeChild(n) { removedEls.push(n.name); } } });
+    const liveFrame = { tagName: 'IFRAME', src: 'https://www.youtube.com/embed/dQw4w9WgXcQ?rel=0&playsinline=1&autoplay=1&mute=1', attrs: {},
+        setAttribute(k, v) { this.attrs[k] = v; }, parentNode: { removeChild() { } } };
+    const ytBoxEl = node('ytbox', [liveFrame]), imgEl = node('img');
+    const mediaRoot = { querySelectorAll: (q) => q === '.lm-chat-yt-box' ? [ytBoxEl] : q === 'img.lm-chat-img' ? [imgEl] : [] };
+    const hider = vm.runInContext('({' + mainAst.members('_lmHideChatMedia') + ',\n' + mainAst.members('_lmDisposeChatMedia') + '})', vm.createContext({
+        String, Array, document: { getElementById: (id) => id === 'chat-box' || id === 'toast-container' ? mediaRoot : null }
+    }));
+    hider._lmHideChatMedia('video');
+    const videosGone = liveFrame.attrs['src'] === 'about:blank' && removedEls.indexOf('ytbox') !== -1 && removedEls.indexOf('img') === -1;
+    hider._lmHideChatMedia('image');
+    const picturesGone = removedEls.indexOf('img') !== -1;
+    const menuSrc = fs.readFileSync(path.join(_root, 'LMexpress/engine/core/app/app-menu.js'), 'utf8');
+    const menuWired = /case 'showChatVideos':\s*case 'showChatImages':\s*if \(!checked && typeof this\._lmHideChatMedia === 'function'\)/.test(menuSrc);
+    check('#193 SH-V01: media switched off after receipt: the history shows the text only (media again when on, no autoplay); switching off disposes of the shown videos and removes the shown pictures', shownAtReceipt && histOff && histOn && videosGone && picturesGone && menuWired, JSON.stringify({ shownAtReceipt, histOff, histOn, videosGone, picturesGone, menuWired, offHist }));
 }
 /* pictures off: the line keeps the text around the picture, and its bubble does not show the raw
  * [img] link (a shown picture has no bubble either); a plain line keeps its bubble */

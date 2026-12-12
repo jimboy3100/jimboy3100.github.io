@@ -34,9 +34,11 @@ interface LmMdState {
 /* a toastr kind (toastr[type]) */
 type LmToastType = 'success' | 'info' | 'warning' | 'error';
 /* a line of chatHistory / commandHistory: raw nick and text for the canvas chat bubbles (message is
- * the parsed markup when it has any), nickHtml / messageHtml escaped for the chat box; noBubble: the
+ * the parsed markup when it has any), nickHtml / messageHtml escaped for the chat box; rawText: the text
+ * messageHtml was parsed from (#193 SH-V01: the history parses a line with media again with the media
+ * settings of now); noBubble: the
  * sender's cells are not known, a chat picture was taken out, or a command holds markup; rp / rpi: the Replay session and packet of a replayed line (-1: live) */
-type LmChatLine = { nick: string; message: string; nickHtml: string; messageHtml: string; time: number; noBubble?: boolean; cellText?: string; ownCellChat?: boolean; command?: boolean; urgent?: boolean; rp: number; rpi: number; count?: number };
+type LmChatLine = { nick: string; message: string; nickHtml: string; messageHtml: string; rawText?: string; time: number; noBubble?: boolean; cellText?: string; ownCellChat?: boolean; command?: boolean; urgent?: boolean; rp: number; rpi: number; count?: number };
 /* the group of one sender's repeated chat line (_lmChatRepeat): how often it came, when last, and the first
  * line's history entry, chat box row and popup that show the count (null: not shown or gone) */
 interface LmChatRepeat { count: number; at: number; line: LmChatLine | null; row: Element | null; toast: Element | null }
@@ -138,6 +140,7 @@ interface LmApplication {
     /* a line under a nick muteChatUser muted (_lmMutedNicks), never one of your own id */
     isChatNickMuted(id: LmChatUserId | null, nick: string): boolean;
     _lmDisposeChatMedia?(root: unknown): void;
+    _lmHideChatMedia?(kind: 'video' | 'image'): void;
     _lmRenderingAgileMedia?: boolean;
     /* the chat text as HTML (escaped; an image / video tag or emoticons) */
     parseMessage(string: string): string;

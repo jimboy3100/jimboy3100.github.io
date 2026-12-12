@@ -17,6 +17,11 @@
                     var he = this.chatHistory[length];
                     var heNick = he.nickHtml != null ? he.nickHtml : this.escapeHTML(String(he.nick || ''));
                     var heMsg = he.messageHtml != null ? he.messageHtml : this.escapeHTML(String(he.message || ''));
+                    /* #193 SH-V01: a line with a video or picture is parsed again with the media settings of
+                     * now (switched off: its text only), not shown with the markup made when it came */
+                    if (he.rawText != null && typeof this.parseMessage === 'function' && /lm-chat-yt-box|lm-chat-img/.test(heMsg)) {
+                        heMsg = this.parseMessage(String(he.rawText));
+                    }
                     $('#messages').append('<li><span class="message-nick">' + heNick + ': </span><span class="message-text">' + heMsg + '</span></li>');
                 }
                 return;

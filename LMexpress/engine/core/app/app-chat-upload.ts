@@ -336,6 +336,24 @@
                 }
             }
         },
+        /* #193 SH-V01: chat videos or pictures switched off take the ones already shown away at once (chat
+         * box, history, popups): a video's player is disposed (it stops) with its box, a picture is
+         * removed; the text of the lines stays. The history parses such lines again when it opens
+         * (displayChatHistory), so it does not bring them back. */
+        _lmHideChatMedia(kind) {
+            if (typeof document === 'undefined' || !document || typeof document.getElementById !== 'function') return;
+            var roots = ['messages', 'chat-box', 'toast-container'];
+            for (var ri = 0; ri < roots.length; ri++) {
+                var root = document.getElementById(roots[ri]!);
+                if (!root || typeof root.querySelectorAll !== 'function') continue;
+                var items = root.querySelectorAll(kind === 'video' ? '.lm-chat-yt-box' : 'img.lm-chat-img');
+                for (var ii = 0; ii < items.length; ii++) {
+                    var el = items[ii] as Element;
+                    if (kind === 'video' && typeof this._lmDisposeChatMedia === 'function') this._lmDisposeChatMedia(el);
+                    try { if (el.parentNode) el.parentNode.removeChild(el); } catch (_eRm) { }
+                }
+            }
+        },
         parseMessage(string) {
             /* a picture of the image hosts players share skins from: Imgur and Hizliresim
              * (i.<host>.com/<id>.<ext>), ImgBB (i.ibb.co/<id>/<name>.<ext>) and Postimages
@@ -356,9 +374,9 @@
                 var imgPv = defaultmapsettings.imgurProxy ? _lmSkinRes().resolve(imgSrc) : null;
                 if (imgPv && imgPv.kind === 'proxy' && imgPv.cands[0]) {
                     this._lmChatImgFallback();
-                    imgTag = '<img src=\"' + this.escapeHTML(imgPv.cands[0]) + '\" data-lm-fallback-src=\"' + this.escapeHTML(imgSrc) + '\" style=\"width:100%;border:none;\">';
+                    imgTag = '<img src=\"' + this.escapeHTML(imgPv.cands[0]) + '\" data-lm-fallback-src=\"' + this.escapeHTML(imgSrc) + '\" style=\"width:100%;border:none;\" class=\"lm-chat-img\">';
                 } else {
-                    imgTag = '<img src=\"' + this.escapeHTML(imgSrc) + '\" style=\"width:100%;border:none;\">';
+                    imgTag = '<img src=\"' + this.escapeHTML(imgSrc) + '\" style=\"width:100%;border:none;\" class=\"lm-chat-img\">';
                 }
                 return imgText + imgTag + (imgAfter ? this._lmChatText(imgAfter) : '');
             }
@@ -388,7 +406,10 @@
         /* a new live chat line (displayChatMessage, never the history or a replay): its YouTube embed
          * autoplays muted (browsers allow autoplay without a tap only muted; the player unmutes). One
          * autoplaying video at a time: the embed that autoplayed before goes back to its plain src (it
-         * stops and shows its cover), unless it is the element in focus (the user clicked into it). */
+         * stops and shows its cover), unless it is the element in focus (the user clicked into it).
+         * #193 SH-V02: a player the user clicked into is the user's playback from then on: it loses its
+         * autoplay mark here and no later video stops it, also after the user left it; the chat teardown
+         * (_lmDisposeChatMedia, _lmHideChatMedia) still disposes of it with every chat player. */
         _lmYtAutoplay(html) {
             var embedSrc = /src="(https:\/\/www\.youtube\.com\/embed\/[\w-]{11}\?rel=0&amp;playsinline=1)"/;
             if (typeof html !== 'string' || !embedSrc.test(html)) return html;
@@ -625,6 +646,7 @@
                             'ownCellChat': _lmChatSource !== 'replay' && (localOwn === true || (plId != null && this.playerID != null && Number(plId) > 0 && Number(plId) < 0x40000000 && plId === this.playerID)),
                             'nickHtml': a,
                             'messageHtml': n,
+                            'rawText': rawText,
                             'time': Date.now(),
                             /* no bubble: the sender's cells are not known, or a chat picture was taken
                              * out with pictures off (its raw text kept the [img] link; a shown picture

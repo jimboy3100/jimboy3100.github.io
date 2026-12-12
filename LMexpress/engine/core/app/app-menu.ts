@@ -814,6 +814,12 @@
                     case 'disableChat':
                         this.setDisableChat();
                         break;
+                    /* #193 SH-V01: switched off, the chat videos (their players stop) or pictures already
+                     * shown go at once; the history does not bring them back */
+                    case 'showChatVideos':
+                    case 'showChatImages':
+                        if (!checked && typeof this._lmHideChatMedia === 'function') this._lmHideChatMedia(id === 'showChatVideos' ? 'video' : 'image');
+                        break;
                     case 'autoHideFood':
                         /* turned off: the food it hid (spectating, over 1000 mass) comes back now, not at the
                          * next Play; turned on again in this life, it hides again over 1000 mass */
