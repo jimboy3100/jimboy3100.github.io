@@ -501,7 +501,7 @@ var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.f
     mbMultiCursorTracking: { owner: 'helpers', consumers: ['render-2d-guides'] },
     spawnWaveEffect: { owner: 'helpers', consumers: ['render-el-map'] },
     fakeDetector: { owner: 'helpers', consumers: ['leaderboard'] },
-    settingsAutoSync: { owner: 'settings', consumers: ['settings-io', 'app-menu'] },
+    settingsAutoSync: { owner: 'settings', consumers: ['settings-io', 'app-menu', 'settings-sync-frame'] },
     FBTracking: { owner: 'helpers', consumers: ['render-2d-pixi-removed', 'render-2d-guides', 'render-scene-gate', 'render-pixi-label-atlas', 'cell-model', 'cell-labels', 'leaderboard'] },
     teammatesInd: { owner: 'helpers', consumers: ['app-visibility', 'app-menu-build', 'render-2d-pixi-removed', 'render-scene-gate', 'render-pixi-label-atlas', 'cell-model', 'auto-join'] },
     mouseSplit: { owner: 'hotkeys (old mouse switches, read once)', consumers: ['hotkeys-setup'] },

@@ -1630,6 +1630,12 @@
                         finish();
                         return;
                     }
+                    /* the other site has its own sync off (settings-sync-frame.js hostSyncOn, #212):
+                     * nothing is taken from it or sent to it */
+                    if (msg.off === true) {
+                        finish();
+                        return;
+                    }
                     if (msg.type === 'ready') {
                         if (mode === 'pull') {
                             var rAt = typeof msg.updatedAt === 'number' && Number.isFinite(msg.updatedAt) ? msg.updatedAt : 0;

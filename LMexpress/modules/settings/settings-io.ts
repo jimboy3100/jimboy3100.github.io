@@ -1394,11 +1394,14 @@
                 }
                 function onMsg(ev: MessageEvent) {
                     if (ev.origin !== peerOrigin || ev.source !== frame.contentWindow) return;
-                    var msg = ev.data as { ns?: unknown; type?: unknown; updatedAt?: unknown; payload?: unknown } | null;
+                    var msg = ev.data as { ns?: unknown; type?: unknown; updatedAt?: unknown; payload?: unknown; off?: unknown } | null;
                     if (!msg || typeof msg !== 'object' || msg.ns !== 'lm-sync') return;
                     /* auto-sync switched off after this exchange began: it ends here and writes or
                      * sends nothing more (#146 LM-ORG-03) */
                     if (!syncEnabled()) { interrupted = true; finish(); return; }
+                    /* the other site has its own sync off (settings-sync-frame.js hostSyncOn, #212):
+                     * nothing is taken from it or sent to it */
+                    if (msg.off === true) { finish(); return; }
                     if (msg.type === 'ready') {
                         if (mode === 'pull') {
                             var rAt = typeof msg.updatedAt === 'number' && Number.isFinite(msg.updatedAt) ? msg.updatedAt : 0;

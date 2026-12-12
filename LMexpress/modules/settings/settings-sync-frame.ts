@@ -1,7 +1,8 @@
 // @ts-check
 /* Legend Mod — Cross-domain settings sync iframe bridge.
  * Accepts postMessage requests only from trusted Legend Mod / Expanding Land origins
- * and reads/writes strictly non-secret settings keys in localStorage.
+ * and reads/writes strictly non-secret settings keys in localStorage, only while this site's own
+ * Cross-domain settings sync is on (#212).
  */
 (function () {
     'use strict';
@@ -82,6 +83,20 @@
         } catch (e) {
             return 0;
         }
+    }
+
+    /* #212: this site's own Cross-domain settings sync switch (Settings > HUD, settingsAutoSync in
+     * ogarioSettings; on by default, as LM_SETTINGS_DEFAULTS). Off here: this frame neither gives this
+     * site's settings to another site nor takes theirs, as the page itself (settings-io.js syncEnabled).
+     * Stored settings that cannot be read or are damaged: off, nothing leaves or replaces them. */
+    function hostSyncOn(): boolean {
+        var raw: string | null;
+        try { raw = localStorage.getItem('ogarioSettings'); } catch (e) { return false; }
+        if (raw === null) return true;
+        try {
+            var s: unknown = JSON.parse(raw);
+            return isPlainRecord(s) && s.settingsAutoSync !== false;
+        } catch (eP) { return false; }
     }
 
     function readSafePayload(): Record<string, string> {
@@ -194,7 +209,14 @@
         var srcWin = ev.source as Window | null;
         if (!srcWin || typeof srcWin.postMessage !== 'function') return;
 
+        /* sync off on this site: an answer with nothing in it and revision 0 ends the other site's
+         * exchange at once; a push is acknowledged without being written (#212) */
+        var hostOn = hostSyncOn();
         if (msg.type === 'pull') {
+            if (!hostOn) {
+                srcWin.postMessage({ ns: 'lm-sync', type: 'dump', origin: window.location.origin, updatedAt: 0, payload: {}, off: true }, ev.origin);
+                return;
+            }
             srcWin.postMessage({
                 ns: 'lm-sync',
                 type: 'dump',
@@ -205,19 +227,20 @@
         } else if (msg.type === 'push') {
             var remoteAt = typeof msg.updatedAt === 'number' && Number.isFinite(msg.updatedAt) ? msg.updatedAt : 0;
             var localAt = readUpdatedAt();
-            if (remoteAt > localAt && msg.payload && typeof msg.payload === 'object' && !Array.isArray(msg.payload)) {
+            if (hostOn && remoteAt > localAt && msg.payload && typeof msg.payload === 'object' && !Array.isArray(msg.payload)) {
                 writeSafePayload(msg.payload as Record<string, unknown>, remoteAt, ev.origin);
             }
             srcWin.postMessage({
                 ns: 'lm-sync',
                 type: 'ack',
                 origin: window.location.origin,
-                updatedAt: readUpdatedAt()
+                updatedAt: hostOn ? readUpdatedAt() : 0
             }, ev.origin);
         }
     });
 
     if (window.parent && window.parent !== window) {
+        var readyOn = hostSyncOn();
         for (var i = 0; i < ALLOWED_ORIGINS.length; i++) {
             var targetOrigin = ALLOWED_ORIGINS[i];
             if (targetOrigin === window.location.origin) continue;
@@ -226,8 +249,9 @@
                     ns: 'lm-sync',
                     type: 'ready',
                     origin: window.location.origin,
-                    updatedAt: readUpdatedAt(),
-                    payload: readSafePayload()
+                    updatedAt: readyOn ? readUpdatedAt() : 0,
+                    payload: readyOn ? readSafePayload() : {},
+                    off: !readyOn
                 }, targetOrigin);
             } catch (ePost) { }
         }

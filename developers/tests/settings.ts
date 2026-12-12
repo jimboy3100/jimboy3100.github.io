@@ -3031,6 +3031,30 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         frameRefuseSetOk && frameRefuseProfOk && frameRefuseHkOk && frameRefuseKnownOk &&
         fRev() === baseRev + 1 && st.getItem('ogarioPlayerProfiles') === profPair.ogarioPlayerProfiles && st.getItem('ogarioHotkeysKnown') === hkPair.ogarioHotkeysKnown,
         J({ frameRefuseSetOk, frameRefuseProfOk, frameRefuseHkOk, frameRefuseKnownOk, rev: fRev() }));
+
+    /* #212: this site's own sync switched off: its frame gives nothing to another site and takes nothing;
+     * damaged stored settings count as off; on again, both work as before */
+    const offMsgs: Array<Record<string, unknown>> = [];
+    const send = (type: string, at: number, payload?: Record<string, string>) => { if (onMsgF) onMsgF({ origin: 'https://www.legendmod.ml', source: { postMessage(m: Record<string, unknown>) { offMsgs.push(m); } }, data: { ns: 'lm-sync', type, updatedAt: at, payload } }); };
+    const offSettings = J({ profileCount: 2, settingsAutoSync: false });
+    st.setItem('ogarioSettings', offSettings);
+    const revOff = fRev();
+    send('push', revOff + 5, { ogarioSettings: J({ profileCount: 9 }), languagemod: '3' });
+    send('pull', 0);
+    const offPush = offMsgs[0] || {}, offPull = offMsgs[1] || {};
+    const offOk = st.getItem('ogarioSettings') === offSettings && st.getItem('languagemod') === null && fRev() === revOff &&
+        offPush.type === 'ack' && offPush.updatedAt === 0 && offPull.type === 'dump' && offPull.off === true &&
+        offPull.updatedAt === 0 && J(offPull.payload) === '{}';
+    st.setItem('ogarioSettings', '{damaged');
+    send('pull', 0);
+    const damagedOk = (offMsgs[2] || {}).off === true && J((offMsgs[2] || {}).payload) === '{}' && st.getItem('ogarioSettings') === '{damaged';
+    st.setItem('ogarioSettings', J({ profileCount: 2, settingsAutoSync: true }));
+    send('push', revOff + 5, { languagemod: '3' });
+    send('pull', 0);
+    const onOk = st.getItem('languagemod') === '3' && fRev() === revOff + 5 && (offMsgs[4] || {}).off === undefined &&
+        ((offMsgs[4] || {}).payload as Record<string, string> | undefined || {}).languagemod === '3';
+    check('#212 sync frame: with this site\'s sync off (or its settings damaged) nothing is given or taken; on again it syncs',
+        offOk && damagedOk && onOk, J({ offOk, damagedOk, onOk, offMsgs }));
 }
 
 /* #146 INT-RUNTIME-04/05: exercise actual import ownership through public settings API. */
