@@ -172,7 +172,6 @@ interface LmHotkeysSetup {
     keysOf(id: string): string[];
     keysText(id: string): string;
     showKeys(id: string): void;
-    deleteHotkey(name: string, id: string): void;
     /* the default key it bound, false when it is taken or there is none */
     setDefaultHotkey(id: string): string | false;
     setHotkey(key: string, id: string): void;

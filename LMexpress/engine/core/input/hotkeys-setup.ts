@@ -767,14 +767,6 @@
             /* an attribute, not a class: the fields are found by their exact className */
             $('#' + id).val(text).attr('title', text).attr('data-lm-two', text.indexOf(' / ') >= 0 ? '1' : null);
         },
-        deleteHotkey(name, id) {
-            delete hotkeys[name];
-            this.showKeys(id);
-            /* the field changed: pressing the previous key again must assign it */
-            this.lastPressedKey = '';
-            this.lastKeyId = '';
-            this.queueSave();
-        },
         setDefaultHotkey(id) {
             /** @type {string | false} */
             var key: string | false = false;

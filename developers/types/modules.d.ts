@@ -795,7 +795,6 @@ interface LmChatModule {
     initEmbedObserver?: () => void;
     /* chat/chat-emphasis.js */
     setDiscordWebhook?: (slot: number) => void;
-    emphasisChat?: () => void;
     /* chat/chat-media.js: the default picture and video of each slot ('pic<n>urlimg', 'yt<n>...') */
     DEFAULT_MEDIA?: Record<string, string>;
     sendIcon?: (n: number | string) => boolean;
@@ -1573,7 +1572,6 @@ interface Window {
     targetingLeadclientY?: string;
     /* modules/chat/chat-emphasis.js */
     _lmChatEmphasisLoaded?: boolean;
-    emphasischat?: () => void;
     setdiscwebhook1?: () => void;
     setdiscwebhook2?: () => void;
     /* modules/chat/chat-media.js */

@@ -4810,6 +4810,16 @@ async function subsystemBugAuditChecks() {
             chatGuardThrew = true;
         }
         check('chat-emphasis + chat-media: missing webhook/media inputs never throw or write undefined to storage', !chatGuardThrew && empWin['discwebhook1'] === '' && !('pic1dataimg' in empLs) && !('yt1dataimg' in empLs), JSON.stringify({ chatGuardThrew, wh: empWin['discwebhook1'], empLs }));
+        /* three functions nothing called are gone (owner decision 2026-12-12): the chat emphasis (emphasischat),
+         * the hard-coded document.onkeydown of world-init.js (setKeys) and hotkeysSetup.deleteHotkey, with their types */
+        const rdRoot = (p) => fs.readFileSync(path.join(_root, p), 'utf8');
+        const gone = {
+            emphasis: !('emphasischat' in empWin) && !('emphasisChat' in empWin['LM'].chat),
+            setKeys: !/\bsetKeys\b/.test(rdRoot('LMexpress/engine/core/world/world-init.ts')),
+            deleteHotkey: !/\bdeleteHotkey\b/.test(rdRoot('LMexpress/engine/core/input/hotkeys-setup.ts')),
+            types: !/\b(setKeys|deleteHotkey|emphasischat|emphasisChat)\b/.test(['connection', 'input', 'modules'].map((n) => rdRoot('developers/types/' + n + '.d.ts')).join('\n'))
+        };
+        check('unused functions removed: emphasischat, setKeys and deleteHotkey and their declarations', Object.values(gone).every(Boolean), JSON.stringify(gone));
     }
 }
 /* #195 (owner decision 2026-12-12): an element's inline style as the page has it (values and priorities

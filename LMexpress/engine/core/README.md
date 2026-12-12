@@ -95,7 +95,7 @@ economy windows are feature modules (`LMexpress/modules/economy/`).
 - `input/hotkeys-setup.js` (`hotkeysSetup`): the hotkey table, its defaults and migrations
   (`loadDefaultHotkeys`, `loadHotkeys`, `addMissingDefaultHotkeys`), saving (`saveHotkeys`, `queueSave`,
   `flushSave`), the Hotkeys tab (`setHotkeysMenu` fills the native menu panel `#hotkeys` that
-  `app-menu-build.js` registers; `setHotkey`, `deleteHotkey`, `resetHotkeys`) and
+  `app-menu-build.js` registers; `setHotkey`, `resetHotkeys`) and
   the key capture (`getPressedKey`).
 - `input/input-handlers.js`: the window keyboard and mouse handlers, held-key release (`_lmReleaseHeldKeys`),
   the menu fit (`window.lmMenuFit`) and the HUD scale (`window.lmHudScale`).

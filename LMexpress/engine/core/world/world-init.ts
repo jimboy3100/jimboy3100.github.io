@@ -38,31 +38,6 @@
             this.targetX = p ? p.x : this.playerX;
             this.targetY = p ? p.y : this.playerY;
         },
-        setKeys() {
-            var app = this;
-            document.onkeydown = function (e) {
-                var i = e.keyCode;
-                if (!app.pressedKeys[i]) switch (i) {
-                    case 13:
-                        app.sendNick('');
-                        break;
-                    case 32:
-                        app.sendSplit();
-                        break;
-                    case 81:
-                        app.sendFreeSpectate();
-                        break;
-                    case 83:
-                        app.sendSpectate();
-                        break;
-                    case 87:
-                        app.sendEject();
-                        break;
-                }
-            }, document.onkeyup = function (e) {
-                app.pressedKeys[e.keyCode] = false;
-            };
-        },
         init() {
             if (this._lmCursorInitState === 'bound' || this._lmCursorInitState === 'starting') return;
             if (this._lmCursorInitState === 'failed') throw new Error('[LM INPUT] Cursor startup already failed; reload required');
