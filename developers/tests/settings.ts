@@ -5240,8 +5240,51 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
             const m = (vm.runInContext(mobCode, x.t) as (w: unknown) => { load(): void; save(): void; prefs: Bag })({ lmUtil: lsStub });
             return { load() { m.load(); }, save() { m.save(); }, set(k, v) { m.prefs[k] = v; }, whole() { return J(m.prefs); } };
         }, (o) => o, ['jsSensitivity', 'targetMode', 'quickCmds'], [200, true, true, 500], (o) => J(o) === J({ jsSensitivity: 200 }));
+        /* the Practice configuration (practice.js loadCfg / saveCfg; the player's name and colour are not stored) */
+        const prS = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/modules/practice.js'), 'utf8'), 'practice.js');
+        const CFG0 = { exercise: 'split', splitMode: 'normal', rounds: 3, duration: 60 };
+        const prCode = '(function (window, S) {\n' + prS.symbol('KEY_CFG') + '\nvar cfgUnread = false, storeUnread = false, cfg = null;\n' + prS.through('loadCfg', 'saveCfg') +
+            '\nreturn { load: function () { cfg = loadCfg(); }, save: function () { saveCfg(cfg); }, cfg: function () { return cfg; } };\n})';
+        const prSan = { sanitizeConfig: (v: unknown): Bag => { const o = JSON.parse(J(v && typeof v === 'object' && !Array.isArray(v) ? v : CFG0)) as Bag; o['name'] = 'me'; o['color'] = [1, 2, 3]; return o; } };
+        r['practiceCfg'] = bagRun('lmPracticeCfg', CFG0, () => {
+            const x = tab();
+            const p = (vm.runInContext(prCode, x.t) as (w: unknown, s: unknown) => { load(): void; save(): void; cfg(): Bag })({ lmUtil: lsStub }, prSan);
+            return { load() { p.load(); }, save() { p.save(); }, set(k, v) { p.cfg()[k] = v; },
+                whole() { const c = Object.assign({}, p.cfg()); delete c['name']; delete c['color']; return J(c); } };
+        }, (o) => o, ['rounds', 'duration', 'splitMode'], [5, 90, 'fast', 7], (o) => J(o) === J({ rounds: 5 }));
     }
-    check('#212 two tabs: settings, theme and hotkeys changed in two tabs both stay, the same key is the last tab\'s, a refused read or write at any step loses nothing and writes no part, an older version\'s whole save then this one keeps both, a Restore elsewhere stays, one tab writes the same bytes; the same for the chat commands, the gamepad buttons and the touch preferences',
+    /* the screenshot options (smalltools.js lmSmallTools { shot: { lb, map } }): a change in the window is put over the
+     * options stored now (setShotOpt), not over those the window read when it opened; the old code (no setShotOpt)
+     * is driven as its window did: the options read at the open, changed and saved whole */
+    {
+        const stS = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/modules/smalltools.js'), 'utf8'), 'smalltools.js');
+        let hasSet = true;
+        try { stS.symbol('/setShotOpt'); } catch (e) { hasSet = false; }
+        const stCode = '(function (W) {\nvar unread = {};\nvar SHOT_KEY = \'lmSmallTools\';\n' + ['/isObj', '/cleanShotOpts', '/lsGet', '/lsSet', '/shotOpts', '/saveShotOpts'].concat(hasSet ? ['/setShotOpt'] : []).map((n) => stS.symbol(n)).join('\n') +
+            '\nvar o = null;\nreturn { open: function () { o = shotOpts(); }, set: function (k, v) { ' + (hasSet ? 'setShotOpt(k, v);' : 'o[k] = v; saveShotOpts(o);') + ' } };\n})';
+        const stU = { lsRead(k: string) { try { return { ok: true, value: store.getItem(k) }; } catch (e) { return { ok: false, value: null }; } },
+            lsWritable(k: string) { const rd = stU.lsRead(k); return rd.ok && rd.value === null; },
+            lsSetJson(k: string, v: unknown) { try { store.setItem(k, J(v)); return true; } catch (e) { return false; } } };
+        const shotTab = () => { const x = tab(); const s = (vm.runInContext(stCode, x.t) as (w: unknown) => { open(): void; set(k: string, v: boolean): void })({ lmUtil: stU }); s.open(); return s; };
+        const SHOT0 = J({ shot: { lb: false, map: false } });
+        const shot = (): Bag => (got('lmSmallTools')['shot'] || {}) as Bag;
+        const sr: Record<string, boolean> = {};
+        reset(); mem.set('lmSmallTools', SHOT0);
+        { const A = shotTab(), B = shotTab(); A.set('lb', true); B.set('map', true); const o = shot(); sr['differentKeys'] = o['lb'] === true && o['map'] === true; }
+        reset(); mem.set('lmSmallTools', SHOT0);
+        { const A = shotTab(), B = shotTab(); A.set('lb', true); B.set('lb', false); A.set('map', true); const o = shot(); sr['sameKey'] = o['lb'] === false && o['map'] === true; }
+        reset(); mem.set('lmSmallTools', SHOT0);
+        { const A = shotTab(), B = shotTab(); B.set('map', true); const before = mem.get('lmSmallTools');
+            failSet = true; A.set('lb', true); failSet = false; const writeKept = mem.get('lmSmallTools') === before;
+            A.set('lb', true); const o = shot(); sr['refusedWrite'] = writeKept && o['lb'] === true && o['map'] === true; }
+        reset(); mem.set('lmSmallTools', SHOT0);
+        { const A = shotTab(); let same = true;
+            for (const [k, v] of [['lb', true], ['map', true], ['lb', false]] as [string, boolean][]) {
+                const want = JSON.parse(mem.get('lmSmallTools')!) as { shot: Bag }; want.shot[k] = v; A.set(k, v); same = same && mem.get('lmSmallTools') === J(want); }
+            sr['oneTab'] = same; }
+        r['smallTools'] = sr;
+    }
+    check('#212 two tabs: settings, theme and hotkeys changed in two tabs both stay, the same key is the last tab\'s, a refused read or write at any step loses nothing and writes no part, an older version\'s whole save then this one keeps both, a Restore elsewhere stays, one tab writes the same bytes; the same for the chat commands, the gamepad buttons, the touch preferences and the Practice configuration; the screenshot options per option',
         Object.keys(r).every((k) => Object.values(r[k]).every(Boolean)), J(r));
 }
 

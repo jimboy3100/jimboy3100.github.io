@@ -117,15 +117,32 @@
     function loadCfg() {
         var rd = window.lmUtil.lsRead(KEY_CFG);
         cfgUnread = !rd.ok;
-        try { return S.sanitizeConfig(JSON.parse(rd.value || 'null')); } catch (e) { return S.sanitizeConfig(null); }
+        var c: PrConfig;
+        try { c = S.sanitizeConfig(JSON.parse(rd.value || 'null')); } catch (e) { c = S.sanitizeConfig(null); }
+        /* #212: the store and this tab's configuration as read: what saveCfg compares with (map-settings.js lmBagText) */
+        if (rd.ok && typeof lmBagNote === 'function') lmBagNote(KEY_CFG, rd.value, lmBagRows(cfgStored(c)));
+        return c;
+    }
+    /* the stored form of the configuration: the player's name and colour are not kept */
+    /** @param {PrConfig} c */
+    function cfgStored(c: PrConfig) {
+        /** @type {Record<string, unknown>} */
+        var o: Record<string, unknown> = {};
+        Object.keys(c).forEach(function (k) { if (k !== 'name' && k !== 'color') o[k] = c[k]; });
+        return o;
     }
     /** @param {PrConfig} c */
     function saveCfg(c: PrConfig) {
         if (cfgUnread) { if (!window.lmUtil.lsWritable(KEY_CFG)) return; cfgUnread = false; }
-        /** @type {Record<string, unknown>} */
-        var o: Record<string, unknown> = {};
-        Object.keys(c).forEach(function (k) { if (k !== 'name' && k !== 'color') o[k] = c[k]; });
-        try { localStorage.setItem(KEY_CFG, JSON.stringify(o)); } catch (e) { }
+        var o = cfgStored(c);
+        try {
+            /* #212: the fields another tab changed stay (lmBagText); a refused read or write notes nothing */
+            if (typeof lmBagText === 'function') {
+                var rows = lmBagRows(o), w = lmBagText(KEY_CFG, localStorage.getItem(KEY_CFG), o, rows);
+                if (w.text !== null) localStorage.setItem(KEY_CFG, w.text);
+                lmBagNote(KEY_CFG, w.text, rows, w.kept, w.gone);
+            } else localStorage.setItem(KEY_CFG, JSON.stringify(o));
+        } catch (e) { }
     }
     /** @type {PrStore | null} */
     var storeMem: PrStore | null = null;

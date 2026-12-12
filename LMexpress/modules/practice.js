@@ -72,12 +72,26 @@
     function loadCfg() {
         var rd = window.lmUtil.lsRead(KEY_CFG);
         cfgUnread = !rd.ok;
+        var c;
         try {
-            return S.sanitizeConfig(JSON.parse(rd.value || 'null'));
+            c = S.sanitizeConfig(JSON.parse(rd.value || 'null'));
         }
         catch (e) {
-            return S.sanitizeConfig(null);
+            c = S.sanitizeConfig(null);
         }
+        /* #212: the store and this tab's configuration as read: what saveCfg compares with (map-settings.js lmBagText) */
+        if (rd.ok && typeof lmBagNote === 'function')
+            lmBagNote(KEY_CFG, rd.value, lmBagRows(cfgStored(c)));
+        return c;
+    }
+    /* the stored form of the configuration: the player's name and colour are not kept */
+    /** @param {PrConfig} c */
+    function cfgStored(c) {
+        /** @type {Record<string, unknown>} */
+        var o = {};
+        Object.keys(c).forEach(function (k) { if (k !== 'name' && k !== 'color')
+            o[k] = c[k]; });
+        return o;
     }
     /** @param {PrConfig} c */
     function saveCfg(c) {
@@ -86,12 +100,17 @@
                 return;
             cfgUnread = false;
         }
-        /** @type {Record<string, unknown>} */
-        var o = {};
-        Object.keys(c).forEach(function (k) { if (k !== 'name' && k !== 'color')
-            o[k] = c[k]; });
+        var o = cfgStored(c);
         try {
-            localStorage.setItem(KEY_CFG, JSON.stringify(o));
+            /* #212: the fields another tab changed stay (lmBagText); a refused read or write notes nothing */
+            if (typeof lmBagText === 'function') {
+                var rows = lmBagRows(o), w = lmBagText(KEY_CFG, localStorage.getItem(KEY_CFG), o, rows);
+                if (w.text !== null)
+                    localStorage.setItem(KEY_CFG, w.text);
+                lmBagNote(KEY_CFG, w.text, rows, w.kept, w.gone);
+            }
+            else
+                localStorage.setItem(KEY_CFG, JSON.stringify(o));
         }
         catch (e) { }
     }

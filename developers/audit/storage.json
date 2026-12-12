@@ -1576,6 +1576,34 @@
       "verdict": "Two tabs of one site: savePrefs writes the whole object only while the store still holds the text this tab last read or wrote; otherwise it reads the store again and puts only the preferences this tab changed since then over it (map-settings.ts lmBagText, #212)."
     },
     {
+      "key": "lmPracticeCfg",
+      "writers": [
+        {
+          "file": "LMexpress/modules/practice.ts",
+          "how": "saveCfg: the configuration without the player's name and colour, with each change in the window and each start; nothing replaces a configuration whose read failed (lmUtil.lsWritable)"
+        },
+        {
+          "file": "LMexpress/engine/core/app/app-menu.ts",
+          "how": "import (LM_EXPORT_KEYS, lmImportExtras), then PR.reloadCfg"
+        }
+      ],
+      "verdict": "Two tabs of one site: saveCfg writes the whole object only while the store still holds the text this tab last read or wrote; otherwise it reads the store again and puts only the fields this tab changed since then over it (map-settings.ts lmBagText, #212). A refused read or write writes nothing and notes nothing."
+    },
+    {
+      "key": "lmSmallTools",
+      "writers": [
+        {
+          "file": "LMexpress/modules/smalltools.ts",
+          "how": "setShotOpt / saveShotOpts: the screenshot option changed in its window, put over the options stored now (read again); nothing replaces options whose read failed (the read mark, lmUtil.lsWritable)"
+        },
+        {
+          "file": "LMexpress/engine/core/settings/map-settings.ts",
+          "how": "import (LM_EXPORT_KEYS, lmImportExtras)"
+        }
+      ],
+      "verdict": "Two tabs of one site: each change reads the stored options again and changes only its own option (setShotOpt, #212), so another tab's change of the other option stays and the tab that changes an option last wins it; one tab writes the same bytes as before."
+    },
+    {
       "key": "languagemod",
       "writers": [
         {

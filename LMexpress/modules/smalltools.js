@@ -576,6 +576,15 @@
         r.shot = cleanShotOpts(o);
         lsSet(SHOT_KEY, r);
     }
+    /* #212 two tabs: an option changed in the window is put over the options stored now (read again),
+     * not over the ones the window read when it opened, so another tab's change of the other option
+     * stays; the tab that changes an option last wins it. One tab: the same bytes as before. */
+    /** @param {keyof StShotOpts} k @param {boolean} v */
+    function setShotOpt(k, v) {
+        var c = shotOpts();
+        c[k] = v;
+        saveShotOpts(c);
+    }
     /** @type {StShot | null} */
     var shot = null;
     function gameCanvases() {
@@ -1100,8 +1109,8 @@
         var w = openWin('lm-st-shot', t('shotTitle'), 420);
         w.body.appendChild(el('p', '', t('shotHelp'))).className = 'lm-st-help';
         var o = shotOpts();
-        w.body.appendChild(check(t('shotLb'), o.lb, function (v) { o.lb = v; saveShotOpts(o); }));
-        w.body.appendChild(check(t('shotMap'), o.map, function (v) { o.map = v; saveShotOpts(o); }));
+        w.body.appendChild(check(t('shotLb'), o.lb, function (v) { setShotOpt('lb', v); }));
+        w.body.appendChild(check(t('shotMap'), o.map, function (v) { setShotOpt('map', v); }));
         w.foot.appendChild(button(t('shotStart'), false, function () { shotOn(); }));
         w.foot.appendChild(button(t('shotCapture'), true, function () { closeWin(); capture(); }));
         w.foot.appendChild(button(t('close'), false, closeWin));
