@@ -251,6 +251,8 @@ function ogarbasicassembly(id, e, s, size, color, isFood, isVirus, isPlayer, sho
     this._lmNoSplit = this._lmNoSplit;
     /* the accessories' swing (cell-model.js lmAccessoryFrame, #208) */
     this._lmAcc = this._lmAcc;
+    /* the ball's roll of the 3D Graphics (render-pixi-cells.js _lm3dRoll, #222) */
+    this._lm3d = this._lm3d;
     /* how often this object went into a pellet pool (lmPelletPut): kept, so a holder can tell its pellet from a later one */
     this._lmPoolN = this._lmPoolN;
     //this.nHeight = 6;
@@ -271,6 +273,11 @@ function ogarbasicassembly(id, e, s, size, color, isFood, isVirus, isPlayer, sho
             if (this._lmAcc) {
                 this._lmAcc.id = -1;
                 this._lmAcc.f = -1;
+            }
+            /* #222: a new life of the object starts its ball upright (render-pixi-cells.js _lm3dRoll) */
+            if (this._lm3d) {
+                this._lm3d.id = -1;
+                this._lm3d.f = -1;
             }
             this.id = id;
             this.x = e;

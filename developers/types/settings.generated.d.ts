@@ -7,6 +7,7 @@ interface LmSettingsValues {
     menuSounds: boolean; /* owner sounds */
     cellPhysicsMode: 'classic' | 'jelly' | 'liquid'; /* owner graphics */
     accessoryPhysics: boolean; /* owner effects */
+    graphics3d: boolean; /* owner graphics */
     virusSound: boolean; /* owner sounds */
     virusFeedSound: boolean; /* owner sounds */
     onlineStatus: boolean; /* owner helpers */

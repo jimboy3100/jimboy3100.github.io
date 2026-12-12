@@ -614,6 +614,8 @@
             this.addChoiceBox(".animationGroup", "cellPhysicsMode", "settings.cellPhysicsMode", [['classic', 'settings.cellPhysicsClassic'], ['jelly', 'settings.jellyPhisycs'], ['liquid', 'settings.cellPhysicsLiquid']]);
             /* Shop accessories swing with Jelly or Liquid physics (#208, off by default) */
             this.addOptionTo(".animationGroup", "accessoryPhysics");
+            /* 3D Graphics: rolling, lit spheres (#222 Legend 3D, off by default; the PixiJS WebGL2 renderer) */
+            this.addOptionTo(".animationGroup", "graphics3d");
             lmRenderBackendMenu(this); /* the Renderer select (render-backend-pref.js) */
             this.addOptions(["autoZoom", "centerWeightCamera"], "zoomGroup");
             this.addOptions([], "boardGroup");

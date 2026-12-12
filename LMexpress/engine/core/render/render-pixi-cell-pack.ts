@@ -119,7 +119,14 @@
         },
         /* GLSL of the jelly fill and perimeter band programs of the PixiJS jelly meshes
          * (render-pixi-cells.js) */
-        _lmGlslJelly() {
+        /* sphere (#222 Legend 3D): the fill variant of the 3D Graphics setting, composed from the same
+         * source as _lmGlslCell(true): an orientation per vertex (a_orient, the same for every vertex
+         * of a body: x, y, z of the turn, w 1 for a lit ball, 0 for a virus, ejected mass without a
+         * ball, a contour ring), the skin sampled from the turned ball within the body's texture
+         * radius and the composed fill lit (_lmGlsl3d). The bands keep their programs. Without it
+         * the sources are the classic ones, unchanged. */
+        _lmGlslJelly(sphere?: boolean) {
+            var S = sphere === true, add = function (s: string): string { return S ? s : ''; };
             return {
                 fillVs: `#version 300 es
                 precision highp float;
@@ -128,7 +135,9 @@
                 in vec4 a_color;
                 in float a_skinLayer;
                 in float a_skinAlpha;
-                in float a_z;
+                in float a_z;${add(`
+                in vec4 a_orient;
+                flat out vec4 v_orient;`)}
                 uniform vec2 u_viewCenter;
                 uniform vec2 u_viewScale;
                 out vec2 v_uv;
@@ -153,7 +162,8 @@
                     v_skinLayer =
                         a_skinLayer;
                     v_skinAlpha =
-                        a_skinAlpha;
+                        a_skinAlpha;${add(`
+                    v_orient = a_orient;`)}
                 }`,
                 fillFs: `#version 300 es
                 precision highp float;
@@ -164,13 +174,20 @@
                 flat in float v_skinAlpha;
                 uniform sampler2DArray u_skinArray;
                 uniform sampler2DArray u_skinArray2;
-                out vec4 fragColor;
+                out vec4 fragColor;${add(`
+                flat in vec4 v_orient;` + this._lmGlsl3d())}
                 void main() {
                     /* the skin's texture coordinate gradients, taken in uniform control flow
                      * (before the branches and the discard): the skin layers have mip levels
                      * and are sampled with these (textureGrad, #141 item 5) */
                     vec2 uvGx = dFdx(v_uv);
-                    vec2 uvGy = dFdy(v_uv);
+                    vec2 uvGy = dFdy(v_uv);${add(`
+                    /* #222: the view normal of the ball, the turned skin coordinates and their gradients */
+                    vec3 lm3dN = lm3dNormal(v_uv * 2.0 - 1.0);
+                    vec2 lm3dUv = lm3dToMaterial(v_orient.xyz, lm3dN).xy * 0.5 + 0.5;
+                    vec2 lm3dGx = dFdx(lm3dUv);
+                    vec2 lm3dGy = dFdy(lm3dUv);
+                    bool lm3dOn = v_orient.w > 0.5;`)}
                     float bodyA =
                         clamp(
                             v_color.a,
@@ -197,7 +214,9 @@
                         v_skinLayer >= 0.0 &&
                         (!video || insideVideo)
                     ) {
-                        vec2 uv = clamp(v_uv, vec2(0.0), vec2(1.0));
+                        vec2 uv = ${S ? 'lm3dOn ? lm3dUv : ' : ''}clamp(v_uv, vec2(0.0), vec2(1.0));${add(`
+                        vec2 uvGx3 = lm3dOn ? lm3dGx : uvGx;
+                        vec2 uvGy3 = lm3dOn ? lm3dGy : uvGy;`)}
                         /* layers from 128 on: the second texture array (_lmSkinBankAdd) */
                         vec4 skin =
                             v_skinLayer >= 128.0 ?
@@ -207,8 +226,8 @@
                                     uv,
                                     v_skinLayer - 128.0
                                 ),
-                                uvGx,
-                                uvGy
+                                ${S ? 'uvGx3' : 'uvGx'},
+                                ${S ? 'uvGy3' : 'uvGy'}
                             ) :
                             textureGrad(
                                 u_skinArray,
@@ -216,8 +235,8 @@
                                     uv,
                                     v_skinLayer
                                 ),
-                                uvGx,
-                                uvGy
+                                ${S ? 'uvGx3' : 'uvGx'},
+                                ${S ? 'uvGy3' : 'uvGy'}
                             );
                         float skinA =
                             clamp(
@@ -251,7 +270,8 @@
                                 outA;
                         }
                     }
-                    /*
+${add(`                    if (lm3dOn) rgb = lm3dShade(rgb, lm3dN);
+`)}                    /*
                      * Do not allow completely transparent geometry to poison
                      * the depth buffer.
                      */
@@ -938,7 +958,7 @@
             /* one scratch result, reused per cell (the batch reads it before resolving the
              * next cell and keeps no reference): no allocation per visible cell per frame */
             var result = this._lmJellySkinRes || (this._lmJellySkinRes = {
-                requested: false, layer: -1, alpha: 1.0, arrayChanged: false, video: false, canvasOnly: false
+                requested: false, layer: -1, alpha: 1.0, arrayChanged: false, video: false, canvasOnly: false, anim: false
             });
             result.requested = false;
             result.layer = -1;
@@ -946,6 +966,7 @@
             result.arrayChanged = false;
             result.video = false;
             result.canvasOnly = false;
+            result.anim = false;
             /* Check the same effective appearance that the skin lookup uses. */
             var _lk = cell && (cell._lmOwnProxy || cell);
             if (
@@ -1019,6 +1040,8 @@
              * the key is not in glSkinMap yet).
              */
             application._lmTouchSkin(skinUrl);
+            /* #222: an animated skin keeps the upright mapping on its ball (3D frames only) */
+            if (this._lm3dOnF && this._lm3dOnF === this._glSkinFrame && defaultmapsettings.gifSkins) result.anim = this._lmGifUrl(skinUrl);
             var activeKey = this._lmSkinFrame(skinUrl, application.customSkinsCache, application, application._lmUrlKeys(skinUrl));
             var layer = this._lmSkinLayerOf(activeKey, this._lmSkinFrameNode, !!(cell.isPlayerCell || cell.isPlayerCellMulti));
             if (!(layer >= 0) && activeKey !== skinUrl && this.glSkinMap[skinUrl] >= 0) {
@@ -1322,6 +1345,8 @@
                 ) {
                     return this._lmAbortCellBatch(cellsArray);
                 }
+                /* #222 Legend 3D: the fill's orientations, in a frame the 3D fill draws (_lm3dPrep) */
+                var _l3o = this._lm3dOnF && this._lm3dOnF === this._glSkinFrame ? this._lm3dJelly(this.glJellyVertexCapacity) : null;
                 this
                     ._glJellyVertexCount =
                     0;
@@ -1765,6 +1790,7 @@
                      * skin; the ring goes into the fill stream just before the fan,
                      * the fan keeps only the skin (an empty inside writes no depth).
                      */
+                    var _l3v0 = _l3o ? this._glJellyVertexCount : 0;
                     var jellyRing =
                         jellyContour && !cell.isVirus
                             ? this.writeWebGLJellyStrokeBand(
@@ -1805,6 +1831,7 @@
                             packedSkinAlpha,
                             z
                         );
+                    if (_l3o) this._lm3dJellyPut(_l3o, _l3v0, fillStart, this._glJellyVertexCount, cell, !cell.isVirus, nativeVideo || skinRes.anim === true);
                     var strokeStart =
                         this
                             ._glJellyStrokeVertexCount;
@@ -1998,6 +2025,9 @@
             if (_pxPack) _pxPack['packSlot'] = false;
             /* #201: ejected mass keeps its flat look in the sphere mode (skin layer -1.25: no skin, no virus) */
             var _lm25Ej = this._lm25Req === true;
+            /* #222 Legend 3D: each instance's orientation, in a frame the 3D bodies draw (_lm3dPrep);
+             * still: this cell's skin is animated (its frames keep the upright mapping) */
+            var _l3 = this._lm3dOnF && this._lm3dOnF === this._glSkinFrame ? this._lm3dCells(max) : null, _l3still = false;
             var count =
                 0;
             var viewScale =
@@ -2103,6 +2133,7 @@
             ) {
                 var cell =
                     cellsArray[i];
+                if (_l3) _l3still = false;
                 if (
                     !cell ||
                     cell.invisible
@@ -2407,6 +2438,7 @@
                     }
                     if (skinUrl) {
                         var isVideo = typeof skinUrl === 'string' && this._lmVideoUrl(skinUrl);
+                        if (_l3) _l3still = isVideo || (!!defaultmapsettings.gifSkins && typeof skinUrl === 'string' && this._lmGifUrl(skinUrl));
                         var mappedLayer = -1;
                         var activeKey = skinUrl;
                         if (isVideo) {
@@ -2632,6 +2664,7 @@
                  * ordered mode (PixiJS) */
                 cell._lmGpuR = r;
                 cell._lmGpuI = count;
+                if (_l3) this._lm3dPut4(_l3, count * 4, cell, !cell.isVirus, _l3still);
                 count++;
                 cell._webglRendered =
                     true;

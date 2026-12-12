@@ -280,6 +280,74 @@
             if (P.textEpochError) throw P.textEpochError;
             return true;
         },
+        /* #222 Legend 3D (owner direction 2026-12-12: names roll with the balls): a nick queued to be
+         * printed on its cell's ball (drawPixiCellText, in a frame the 3D bodies draw: _lm3dText). Its
+         * atlas slot and texels as the flat label, its size fitted onto the front of the ball (at
+         * most 86% of the radius each side, its height 60%); a nick that would print under half its
+         * size (a long name on a small ball) and one not in the atlas stay upright as before (false).
+         * 15 floats: the flat label's 11 and the ball's orientation and radius (a_orient). */
+        _lm3dNick(e: LmTextEntry, cell: LmCell, offY: number, worldH: number, z: number): boolean {
+            var st = cell._lm3d, r = cell.size;
+            if (!st || st.f !== (this._jellyFrameId || 0) || !(e.w > 0 && e.h > 0) || !(worldH > 0) || !(r > 0)) return false;
+            var sl = e.slot, a = sl ? e.atlas : null;
+            var code = sl && a && a === this._lmTextAtlas && !sl.freed ? a.code[sl.page] : undefined;
+            if (!sl || typeof code !== 'number') return false;
+            var hh = worldH * 0.5, hw = hh * e.w / e.h, k = Math.min(1, 0.86 * r / hw, 0.6 * r / hh);
+            if (!(k >= 0.5)) return false;
+            var pt = this.getLegendWorldAttachedRenderPoint(cell.x, cell.y, this._elMapPointA);
+            var n = this._lm3dNickN || 0, d = this._lm3dNickData;
+            if (!d || (n + 1) * 15 > d.length) {
+                var g = new Float32Array(Math.max(64, n * 2) * 15);
+                if (d) g.set(d.subarray(0, n * 15));
+                d = this._lm3dNickData = g;
+            }
+            var o = n * 15;
+            d[o] = pt.x; d[o + 1] = pt.y; d[o + 2] = hw * k; d[o + 3] = hh * k; d[o + 4] = offY * k; d[o + 5] = z;
+            d[o + 6] = sl.x; d[o + 7] = sl.y; d[o + 8] = e.w; d[o + 9] = e.h; d[o + 10] = e.premul ? -1 - code : code;
+            d[o + 11] = st.s ? 0 : st.qx; d[o + 12] = st.s ? 0 : st.qy; d[o + 13] = st.s ? 0 : st.qz; d[o + 14] = r;
+            this._lm3dNickN = n + 1;
+            return true;
+        },
+        /* the queued nicks as one draw of the 3D label program (its own arena, 'text3d'), in the
+         * pass's label layer after the flat labels; depth tested LEQUAL, no depth writes */
+        _lm3dNickFlush(P: LmPixiCellState): void {
+            var n = this._lm3dNickN || 0, S = P.lm3d, a = this._lmTextAtlas, X = window.PIXI as LmPixiApi;
+            this._lm3dNickN = 0;
+            if (!n) return;
+            if (!S || !S.text || !S.textU || !a || !a.layers || !a.banks.length || this._lm3dText !== (this._glSkinFrame || 0)) {
+                /* (queued for a frame that cannot print them: a miss, the frame goes to Canvas2D) */
+                this._lmPixiTextMiss = true;
+                return;
+            }
+            var A = this._lmPxArena(P, 'text3d', 15, { a_quad: [0, 'float32x4'], a_offZ: [16, 'float32x2'], a_rect: [24, 'float32x4'], a_layer: [40, 'float32'], a_orient: [44, 'float32x4'] }, ['a_pos', P.textQuad]);
+            var D = S.textRun;
+            if (!D || D.A !== A) {
+                var st = X.State.for2d();
+                st.depthTest = true;
+                st.depthMask = false;
+                D = S.textRun = this._lmPxRun(A, S.text, st);
+            }
+            D.base = this._lmPxArenaPut(A, this._lm3dNickData!, 0, n);
+            D.n = n;
+            this._lmPxAdd(P.textPool, D.rc);
+            var u = S.textU.uniforms, s = this.scale || 1;
+            u.u_viewCenter[0] = this.camX;
+            u.u_viewCenter[1] = this.camY;
+            u.u_viewScale[0] = 2.0 * s / this.canvasWidth;
+            u.u_viewScale[1] = (this._lmPxFlip ? -2.0 : 2.0) * s / this.canvasHeight;
+            u.u_res[0] = P.canvas.width;
+            u.u_res[1] = P.canvas.height;
+            u.u_atlasInv[0] = 1 / a.w;
+            u.u_atlasInv[1] = 1 / a.h;
+            u.u_alpha = defaultSettings.textAlpha != null ? defaultSettings.textAlpha : 1.0;
+            S.textU.update();
+            var res = S.text.resources;
+            for (var b = 0, nb = this.glTextAtlasBanks || 8; b < nb; b++) {
+                var bk = a.banks[b] || a.banks[0];
+                var want = (bk && bk.src) || P.textNone;
+                if (res['u_atlas' + b] !== want) res['u_atlas' + b] = want;
+            }
+        },
         /* the text pass with PixiJS (drawPixiCellScene, after the bodies): false when a label of
          * it could not be drawn (the frame goes to Canvas2D) */
         drawPixiTextPass(cellsArray, ord) {
@@ -294,6 +362,7 @@
              * last frame's that are not added again leave before the stage is drawn: _lmPxSettle) */
             this._lmPxRestart(P!, P!.textPool);
             this._lmPixiTextMiss = false;
+            this._lm3dNickN = 0;
             if (typeof this._lmPixiTextBeginOnce === 'function') {
                 if (!this._lmPixiTextBeginOnce()) return false;
             } else this._lmTextFrameBegin();
@@ -306,6 +375,8 @@
                 else {
                     this._lmTextPassCells(cellsArray);
                     this._lmTextFlush();
+                    /* #222: the nicks printed on their balls, after the pass's labels */
+                    if (this._lm3dNickN) this._lm3dNickFlush(P as LmPixiCellState);
                 }
             } finally {
                 this._lmPxOrdOn = false;

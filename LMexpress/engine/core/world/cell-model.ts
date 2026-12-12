@@ -296,6 +296,8 @@ interface ogarbasicassembly extends LmJellyCellMethods, LmCellMotionMethods, LmC
     drawSpecialSkinDancerEnabled?: number | undefined;
     /* Accessory physics (#208): the accessories' swing, made on the first moving accessory drawn */
     _lmAcc?: LmAccessoryState | undefined;
+    /* 3D Graphics (#222): the ball's roll, made at the cell's first 3D frame (render-pixi-cells.js _lm3dRoll) */
+    _lm3d?: LmRoll3d | undefined;
     _lmPoolN?: number | undefined;
     drawSpecialSkinDancer(style: LmCellSpecialContext, y: number): void;
     drawImageSpecialSkin(imageSpecial: LmSpecialIconName, b: number, c: number, d: number, e: number,
