@@ -10736,24 +10736,6 @@
     "ja": "虹色の境界線の速度",
     "it": "Velocità dei bordi arcobaleno"
   },
-  "settings.foodGlowSize": {
-    "en": "Food glow size",
-    "el": "Μέγεθος λάμψης τροφής",
-    "es": "Tamaño del brillo de la comida",
-    "bg": "Размер на сиянието на храната",
-    "fr": "Taille de la lueur de la nourriture",
-    "ar": "حجم توهج الطعام",
-    "zh": "食物光暈大小",
-    "ru": "Размер свечения еды",
-    "de": "Größe des Futter-Leuchtens",
-    "tr": "Yem parlaması boyutu",
-    "pl": "Rozmiar poświaty jedzenia",
-    "nl": "Grootte voedselgloed",
-    "pt": "Tamanho do brilho da comida",
-    "id": "Ukuran cahaya makanan",
-    "ja": "エサの発光サイズ",
-    "it": "Dimensione del bagliore del cibo"
-  },
   "settings.noFocus": {
     "en": "NO FOCUS",
     "el": "",

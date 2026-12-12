@@ -134,7 +134,6 @@ var themePresets = {
         cursorTrackingSize: 2,
         mbRingWidth: 6,
         rainbowMapBordersSpeed: 1,
-        foodGlowSize: 0,
         borderGlowSize: 14,
         graphics: 'high',
         indicators: 'normal',
@@ -302,7 +301,6 @@ var themePresets = {
         cursorTrackingSize: 2,
         mbRingWidth: 6,
         rainbowMapBordersSpeed: 1,
-        foodGlowSize: 0,
         borderGlowSize: 14,
         graphics: 'high',
         menuMainColor: '#fc0079',
@@ -513,7 +511,6 @@ var themePresets = {
         cursorTrackingSize: 2,
         mbRingWidth: 6,
         rainbowMapBordersSpeed: 1,
-        foodGlowSize: 0,
         borderGlowSize: 14,
         graphics: 'high',
         indicators: 'normal',
@@ -829,7 +826,6 @@ var defaultSettings: LmThemeValues = {
     cursorTrackingSize: 2,
     mbRingWidth: 6,
     rainbowMapBordersSpeed: 1,
-    foodGlowSize: 0,
     cellShadowColor: 'rgba(0,0,0,0.35)',
     cellShadowBlur: 20,
     cellShadowOffsetX: 4,
@@ -927,7 +923,11 @@ var defaultSettings: LmThemeValues = {
     hudRoundedCorners: true
 }
 /* The shipped theme defaults, frozen before the stored theme is loaded: the schema for
- * stored and imported theme values (see LM_SETTINGS_DEFAULTS for the gameplay ones). */
+ * stored and imported theme values (see LM_SETTINGS_DEFAULTS for the gameplay ones). A key it no
+ * longer has is retired: a stored theme, preset or import that still holds it loads as before, the
+ * key is left out (loadThemeSettings reads only these keys, lmThemeValue refuses it) and the next
+ * save drops it. Retired: foodGlowSize (Food glow, #211 TH-R02, owner decision 2026-12-12: any
+ * glow kept the food on the Canvas2D path, 2-4x slower; food is always drawn without a shadow). */
 var LM_THEME_DEFAULTS = Object.freeze(Object.assign({}, defaultSettings));
 /* A colour value as the colour boxes store it (#hex, rgb()/rgba() or a colour name): colours end
  * up in CSS and in inline style attributes of HTML strings (shop, chat, extended UI). */
@@ -963,7 +963,6 @@ var LM_THEME_SCHEMA: Readonly<Record<string, LmThemeRule>> = (function () {
         cursorTrackingSize: [2, 20, 1],
         mbRingWidth: [2, 20, 1],
         rainbowMapBordersSpeed: [0.2, 5, 0.2],
-        foodGlowSize: [0, 15, 1],
         sectorsWidth: [2, 200, 2],
         cellsAlpha: [0.01, 1, 0.01],
         skinsAlpha: [0.01, 1, 0.01],

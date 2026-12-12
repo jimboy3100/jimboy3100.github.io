@@ -4723,7 +4723,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
                 LM_FOOD_TOL: 20,
                 LM: { food: [] as unknown[], viewX: 0, viewY: 0 },
                 defaultmapsettings: { rainbowFood: false },
-                defaultSettings: { foodSize: 1, foodColor: '#FF0000', foodGlowSize: 0 },
+                defaultSettings: { foodSize: 1, foodColor: '#FF0000' },
                 _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
                 drawRender: {}
             };

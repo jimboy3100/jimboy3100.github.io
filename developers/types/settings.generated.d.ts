@@ -332,7 +332,6 @@ type LmThemeValues = {
     cursorTrackingSize: number; /* range [2,20,1] */
     mbRingWidth: number; /* range [2,20,1] */
     rainbowMapBordersSpeed: number; /* range [0.2,5,0.2] */
-    foodGlowSize: number; /* range [0,15,1] */
     cellShadowColor: string; /* color */
     cellShadowBlur: number; /* range [0,100,0] */
     cellShadowOffsetX: number; /* range [-50,50,0] */

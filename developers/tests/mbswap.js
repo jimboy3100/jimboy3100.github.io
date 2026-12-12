@@ -4662,7 +4662,7 @@ const p1Lobby = (c) => {
                 LM_FOOD_TOL: 20,
                 LM: { food: [], viewX: 0, viewY: 0 },
                 defaultmapsettings: { rainbowFood: false },
-                defaultSettings: { foodSize: 1, foodColor: '#FF0000', foodGlowSize: 0 },
+                defaultSettings: { foodSize: 1, foodColor: '#FF0000' },
                 _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
                 drawRender: {}
             };

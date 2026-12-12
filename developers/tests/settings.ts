@@ -4645,6 +4645,38 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const mm = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-minimap.js'), 'utf8');
     const unguarded = mm.split('\n').filter((l, i, a) => /lineWidth = defaultSettings\.miniMapMyCellStrokeSize;/.test(l) && !/miniMapMyCellStrokeSize > 0/.test(a[i - 1] || ''));
     check('#211 TH-R04 minimap stroke size 0: every own / friend dot outline is guarded', unguarded.length === 0, J(unguarded));
+
+    /* TH-R02 (owner decision 2026-12-12): Food glow is removed. No control, default, schema rule or reader is
+     * left; a stored or imported theme that still holds foodGlowSize loads as before without it (lmThemeValue
+     * refuses the key, so the import, the Theme Workshop and the load leave it out); the food never gets a
+     * shadow on Canvas2D (the real drawCachedFood, both colour modes, with a leftover value 6 in the theme)
+     * and the PixiJS food gate has no glow condition, so food always takes the fast path */
+    const TV = (ctx as unknown as { lmThemeValue(k: string, v: unknown): unknown }).lmThemeValue;
+    const inDefs = vm.runInContext('[Object.prototype.hasOwnProperty.call(LM_THEME_DEFAULTS, "foodGlowSize"), Object.prototype.hasOwnProperty.call(LM_THEME_SCHEMA, "foodGlowSize"), Object.prototype.hasOwnProperty.call(defaultSettings, "foodGlowSize")]', ctx) as boolean[];
+    const glowReaders = ['LMexpress/engine/core/app/app-theme-controls.js', 'LMexpress/engine/core/render/render-2d-borders-food.js', 'LMexpress/engine/core/render/render-pixi-land-pack.js',
+        'LMexpress/engine/core/settings/theme-presets.js', 'LMexpress/modules/themeworkshop.js'].filter((f) => /foodGlowSize/.test(fs.readFileSync(path.join(root, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')));
+    ds.foodGlowSize = 6; ds.foodColor = '#33cc66'; ds.foodSize = 1;
+    bw.LM = { viewX: 0, viewY: 0 };
+    const FR = bw.drawRender as { canvasWidth: number; canvasHeight: number; camX: number; camY: number; drawCachedFood(c: unknown, f: unknown[], s: number): void };
+    FR.canvasWidth = 800; FR.canvasHeight = 600; FR.camX = 0; FR.camY = 0;
+    const shadows: string[] = [];
+    const foodCtx = (): Record<string, unknown> => {
+        const c: Record<string, unknown> = {};
+        ['save', 'restore', 'beginPath', 'moveTo', 'lineTo', 'arc', 'stroke', 'fill'].forEach((m) => { c[m] = () => {}; });
+        Object.defineProperty(c, 'shadowBlur', { set(v: unknown) { shadows.push('blur ' + String(v)); }, get() { return 0; } });
+        Object.defineProperty(c, 'shadowColor', { set(v: unknown) { shadows.push('color ' + String(v)); }, get() { return ''; } });
+        return c;
+    };
+    const pellets = [{ x: 10, y: 10, size: 10, color: '#ff0000' }, { x: -40, y: 30, size: 10, color: '#00ff00' }];
+    for (const rainbow of [false, true]) {
+        bw.defaultmapsettings = { rainbowFood: rainbow };
+        FR.drawCachedFood(foodCtx(), pellets.slice(), 1);
+    }
+    const landPack = fs.readFileSync(path.join(root, 'LMexpress/engine/core/render/render-pixi-land-pack.js'), 'utf8');
+    const gate = (/_lmFoodGpuOk\(\) \{[\s\S]*?\n {8}\},/.exec(landPack) || [''])[0];
+    check('#211 TH-R02 Food glow is removed: no control, default or reader; a stored / imported foodGlowSize is left out; food never gets a shadow and the PixiJS food gate has no glow condition',
+        J(inDefs) === J([false, false, false]) && TV('foodGlowSize', 6) === undefined && TV('foodGlowSize', 0) === undefined && glowReaders.length === 0 &&
+        shadows.length === 0 && /^_lmFoodGpuOk\(\) \{\s*var s = this\.scale;/.test(gate) && !/foodGlow/i.test(gate), J({ inDefs, glowReaders, shadows, gate: gate.slice(0, 80) }));
 }
 
 /* #206 Settings > Modified only: a setting is changed when the player's value differs from its default by the
