@@ -109,7 +109,15 @@ window._lmProfilerNet = (function () {
      * start (TKW + rank) */
     var SLOTS = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6'], NSL = SLOTS.length, TKR = ['main', 'P2', 'P3', 'P4', 'P5', 'P6', 'spect', 'tile'];
     var WAGE = AD + 5, TKW = WAGE + NSL;
-    var NM = TKW + TKR.length, HS = hNew(NM);
+    /* #225 3E, network and transport: the verified round trips (RTK: the main connection's native ping / pong, the Agile
+     * relay's 246 / 247 keepalive) and their variation (the change from the one before), the send backlog episodes per
+     * role (BPD + role: from the first periodic aim run at or over 16 KiB to the first one under it), per relay socket
+     * (RLK: Delta's primary relay, the Agile relay) its receipt interval and its recovery (a close to the next open), the
+     * main connection's recovery (an unexpected close to open again) and connect to open, and Voice's jitter, round trip
+     * and jitter-buffer delay (anonymous aggregate of the peers, from voice-room.js' existing stats pass) */
+    var RTK = ['main', 'agile'], RLK = ['delta', 'agile'], RTT = TKW + TKR.length, RTV = RTT + RTK.length, BPD = RTV + RTK.length;
+    var RLG = BPD + ROLES.length, RLR = RLG + RLK.length, CREC = RLR + RLK.length, COPEN = CREC + 1, VJ = COPEN + 1, VR = VJ + 1, VB = VR + 1;
+    var NM = VB + 1, HS = hNew(NM);
     var bytes = new Float64Array(ROLES.length), errs = new Uint32Array(ROLES.length), sends = new Uint32Array(2);
     /* the periodic aim runs per role whose socket held 16 KiB or more (lmAimBackpressure's threshold,
      * runtime-globals.js: that run's aim was held back), so the time over it is about 40 ms each */
@@ -202,6 +210,15 @@ window._lmProfilerNet = (function () {
     var SCN: LmCounterName[] = ['mbHandoffs', 'mbHandoffGaps', 'mbTransferRefused', 'tileQShed', 'tileQRenewals', 'tileQOverdue', 'aimDeferred'];
     var scB = new Float64Array(SCN.length), scE = new Float64Array(SCN.length);
     scE.fill(-1); scB.fill(-1);
+    /* #225 3E: bytes sent per role (the messages lmSendCipherSequence queued), the last verified round trip per kind (for
+     * its variation, -1: none), the main ping's approximate pongs (no id), per relay socket its messages, bytes, last
+     * receipt, closes and the time of the open close (0: none), the relay's sent bytes (application.sendBuffer), the main
+     * connection's steps (CST: unexpected closes, intentional disconnects, recoveries, give-ups, connects) and its open
+     * close and connect (0: none), Voice's samples, passes without a sample, lost and received packet deltas */
+    var bOut = new Float64Array(ROLES.length), rtLast = new Float64Array(RTK.length), rtApprox = 0;
+    var rlN = new Float64Array(RLK.length), rlB = new Float64Array(RLK.length), rlAt = new Float64Array(RLK.length), rlClose = new Float64Array(RLK.length), rlDown = new Float64Array(RLK.length), rlOut = 0;
+    var cst = new Uint32Array(5), cDown = 0, cConn = 0, vN = 0, vNo = 0, vLost = 0, vRecv = 0;
+    rtLast.fill(-1);
     /** @param {LmNetExtraName} n @returns {number} its metric */
     function xi(n: LmNetExtraName): number { return X + EXTRA.indexOf(n); }
     var IDSP = xi('inputDispatch'), IHND = xi('inputHandler'), I2A = xi('inputToCommittedAim'), PRA = xi('practiceInputToApply');
@@ -230,7 +247,12 @@ window._lmProfilerNet = (function () {
         'scale.slots': 'per local slot (P1 the main connection, P2..P6 the units): socket message CPU, active while it was the player in control, applied updates; per second of capture',
         'scale.slots.worldAge': 'the slot\'s last accepted world (P1: an accepted main world; a unit: its applied update) to its periodic aim run, same connection generation',
         'scale.tick.wait': 'the shared net tick run\'s start to the start of an entry of that rank (the time earlier entries took)',
-        'scale.duplicates': 'on demand: copies in LM.cells whose server id another connection also holds (an estimate; food not counted), and the hide step\'s hidden twins'
+        'scale.duplicates': 'on demand: copies in LM.cells whose server id another connection also holds (an estimate; food not counted), and the hide step\'s hidden twins',
+        'transport.rtt': 'a round trip whose answer names its request (main: native ping / pong; Agile: keepalive 246 / 247); variation: its change from the one before; no other probe or heartbeat',
+        'transport.receiptInterval': 'browser callback arrival interval (not server send time); acceptedInterval: accepted world updates (main) or applied ones (a unit, a tile)',
+        'transport.backpressure': 'an episode of the send backlog: the first periodic aim run at or over 16 KiB to the first one under it (about 40 ms resolution; local congestion, not TCP loss)',
+        'transport.connection': 'the main connection\'s lmConnState steps: unexpected closes, intentional disconnects, recoveries (close to open again), connect to open',
+        'transport.voice': 'anonymous aggregate of the Voice peers from the existing speaking poll\'s getStats pass: jitter, round trip, jitter-buffer delay per sample, lost / received packets'
     };
     /* a histogram set of n metrics (the role timing's below; the GPU scopes' of profiler.js gpu through
      * api.histNew / histPut / histRow); made once by its owner, filled with 0 by hClear */
@@ -258,8 +280,8 @@ window._lmProfilerNet = (function () {
      * protocol key or none) starts them again in place */
     function st(c: LmNetSource, r: number): LmNetSrcState {
         var gen = r === 0 ? c._connectSeq : c.connectionGeneration, pe = r === 0 ? c.serverType : c.protocolKey == null ? 0 : 1, v = src.get(c);
-        if (!v) src.set(c, v = { gen: gen, r: r, pe: pe, at: 0, tick: 0, rx: 0, cm: 0 });
-        else if (v.gen !== gen || v.r !== r || v.pe !== pe) { v.gen = gen; v.r = r; v.pe = pe; v.at = 0; v.tick = 0; v.rx = 0; v.cm = 0; }
+        if (!v) src.set(c, v = { gen: gen, r: r, pe: pe, at: 0, tick: 0, rx: 0, cm: 0, bp: 0 });
+        else if (v.gen !== gen || v.r !== r || v.pe !== pe) { v.gen = gen; v.r = r; v.pe = pe; v.at = 0; v.tick = 0; v.rx = 0; v.cm = 0; v.bp = 0; }
         return v;
     }
     /* the q-th fraction's value (0.5: p50): the largest sample of the bucket holding the ceil(n * q)-th
@@ -298,6 +320,11 @@ window._lmProfilerNet = (function () {
         for (i = 0; i < ACTK.length; i++) MNAMES[ACT + i] = 'actions.' + ACTK[i] + '.inputToEnqueue';
         for (i = 0; i < NSL; i++) MNAMES[WAGE + i] = 'scale.slots.' + SLOTS[i] + '.worldAge';
         for (i = 0; i < TKR.length; i++) MNAMES[TKW + i] = 'scale.tick.wait.' + TKR[i];
+        for (i = 0; i < RTK.length; i++) { MNAMES[RTT + i] = 'transport.rtt.' + RTK[i]; MNAMES[RTV + i] = 'transport.rttVariation.' + RTK[i]; }
+        for (i = 0; i < ROLES.length; i++) MNAMES[BPD + i] = 'transport.backpressure.' + ROLES[i];
+        for (i = 0; i < RLK.length; i++) { MNAMES[RLG + i] = 'transport.relay.' + RLK[i] + '.receiptInterval'; MNAMES[RLR + i] = 'transport.relay.' + RLK[i] + '.recovery'; }
+        MNAMES[CREC] = 'transport.connection.recovery'; MNAMES[COPEN] = 'transport.connection.connectToOpen';
+        MNAMES[VJ] = 'transport.voice.jitter'; MNAMES[VR] = 'transport.voice.rtt'; MNAMES[VB] = 'transport.voice.jitterBufferDelay';
         MNAMES[AD] = 'actions.dispatch'; MNAMES[AD + 1] = 'actions.call'; MNAMES[AD + 2] = 'actions.macroStepLate'; MNAMES[AD + 3] = 'actions.feedRelease'; MNAMES[AD + 4] = 'actions.focusToAim';
     })();
     /* the unit of each row (#225 PROF-03): ms unless named here; the histogram's resolution */
@@ -519,6 +546,56 @@ window._lmProfilerNet = (function () {
                 cbMsPerSecond: ps(tc), perTileMsPerSecond: s && tiles ? r3(tc / s / tiles) : null, msPerUpdate: tn ? r3(ta / tn) : null, updatesPerSecond: ps(tn) },
             aimDeferred: scDelta(6),
             duplicates: dupEstimate()
+        };
+    }
+    /* #225 3E: the connection milestones of this capture from the user timing marks the page already makes (ws-lifecycle.js
+     * _lmNetDiagStart and its readers: lm:connection-open, lm:first-world-update, lm:first-world-frame, lm:play-allowed), each
+     * after its connection's open in ms; the last 8 connections; made on demand only */
+    function milestones(): LmNetMilestone[] | null {
+        var pf = typeof performance !== 'undefined' ? performance as Performance : null;
+        if (!pf || typeof pf.getEntriesByType !== 'function') return null;
+        var ms = pf.getEntriesByType('mark'), out: LmNetMilestone[] = [], cur: LmNetMilestone | null = null, at = 0;
+        for (var i = 0; i < ms.length; i++) {
+            var m = ms[i]!, t = m.startTime;
+            if (t < since) continue;
+            if (m.name === 'lm:connection-open') { cur = { firstWorldUpdateMs: null, firstWorldFrameMs: null, playAllowedMs: null }; at = t; out.push(cur); if (out.length > 8) out.shift(); }
+            else if (!cur) continue;
+            else if (m.name === 'lm:first-world-update' && cur.firstWorldUpdateMs === null) cur.firstWorldUpdateMs = r3(t - at);
+            else if (m.name === 'lm:first-world-frame' && cur.firstWorldFrameMs === null) cur.firstWorldFrameMs = r3(t - at);
+            else if (m.name === 'lm:play-allowed' && cur.playAllowedMs === null) cur.playAllowedMs = r3(t - at);
+        }
+        return out;
+    }
+    /* #225 3E: the transport report (its definitions in the world README) */
+    function transportReport(dur: number): LmNetTransportReport {
+        var s = dur >= 1000 ? dur / 1000 : 0, scopes: Record<string, LmNetTransportScope> = {}, r;
+        var ps = function (v: number) { return s ? Math.round(v / s) : null; };
+        for (r = 0; r < ROLES.length; r++) {
+            if (!recv[r] && !bytes[r] && !bOut[r] && !HS.a[(OB + r) * AW]) continue;
+            var ob = row(OB + r);
+            scopes[ROLES[r]!] = { messages: recv[r]!, bytesIn: bytes[r]!, bytesOut: bOut[r]!, bytesInPerSecond: ps(bytes[r]!), bytesOutPerSecond: ps(bOut[r]!),
+                receiptInterval: row(RX + r), acceptedInterval: r === 0 ? row(CGAP) : row(r * 3 + 2),
+                backpressure: { peakKiB: ob ? ob.max : null, runsOver: obOver[r]!, episodes: row(BPD + r) },
+                rtt: r === 0 ? { verified: row(RTT), variation: row(RTV), approximate: rtApprox, source: 'native ping / pong (the pong names its ping)' } : null };
+        }
+        var relays: Record<string, LmNetRelayScope> = {};
+        for (r = 0; r < RLK.length; r++) {
+            if (!rlN[r] && !rlClose[r]) continue;
+            relays[RLK[r]!] = { messages: rlN[r]!, bytesIn: rlB[r]!, bytesInPerSecond: ps(rlB[r]!), receiptInterval: row(RLG + r), closes: rlClose[r]!, recovery: row(RLR + r), down: rlDown[r]! > 0,
+                rtt: r === 1 ? { verified: row(RTT + 1), variation: row(RTV + 1), source: 'keepalive 246 / 247 (every 25 s; its id matched)' } : null };
+        }
+        var ws = window.ogarioWS, rs = null;
+        try { rs = ws && typeof ws.getRelayState === 'function' ? ws.getRelayState() : null; } catch (e) { rs = null; }
+        var cs = null;
+        try { cs = typeof window.lmConnState === 'function' ? window.lmConnState() : null; } catch (e) { cs = null; }
+        return {
+            scopes: scopes,
+            relay: { sockets: relays, bytesOut: rlOut, bytesOutPerSecond: ps(rlOut), mode: rs ? rs.mode : null, transportOpen: rs ? !!rs.transportOpen : null, protoReady: rs ? !!rs.protoReady : null, roomRegistered: rs ? !!rs.roomRegistered : null },
+            voice: { samples: vN, noSample: vNo, jitter: row(VJ), rtt: row(VR), jitterBufferDelay: row(VB), packetsLost: vLost, packetsReceived: vRecv,
+                lossRatio: vLost + vRecv > 0 ? r3(vLost / (vLost + vRecv)) : null, source: 'voice-room.js speaking poll (its getStats pass; no other call)' },
+            connection: { state: cs ? cs.state : null, interruptions: cst[0]!, intentional: cst[1]!, recovered: cst[2]!, gaveUp: cst[3]!, connects: cst[4]!, down: cDown > 0,
+                recovery: row(CREC), connectToOpen: row(COPEN) },
+            milestones: milestones()
         };
     }
     /* #225 3B: the freeze recorder (opt-in: freeze.start(), never with the HUD or the developer mode). While on, the
@@ -926,7 +1003,9 @@ window._lmProfilerNet = (function () {
             if (typeof q === 'number' && isFinite(q) && q >= 0) {
                 put(OB + r, q / 1024);
                 if (fzOn) ev(16, now, 0, q / 1024);
-                if (q >= 16384) obOver[r]++;
+                /* #225 3E: an episode from the first run at or over the threshold to the first one under it */
+                if (q >= 16384) { obOver[r]++; if (!v.bp) v.bp = now; }
+                else if (v.bp) { put(BPD + r, now - v.bp); v.bp = 0; }
             }
             return now;
         },
@@ -1123,6 +1202,55 @@ window._lmProfilerNet = (function () {
             if (fsAt > 0) { if (now - fsAt > AIM_MAX_AGE_MS) fsExp++; else fsSup++; }
             fsAt = at >= 0 ? at : now; fsSeq = focusNow(); fsN++; fsSrc[s]++;
         },
+        /* #225 3E: n bytes of c's message queued on its socket (lmSendCipherSequence) */
+        out: function (c, n) { if (n > 0) bOut[role(c)] += n; },
+        /* a verified round trip of kind k (0 the main connection's native ping, 1 the Agile keepalive); approx: a pong without
+         * an id (the main ping's, counted apart, not timed) */
+        rtt: function (k, ms, approx) {
+            if (!(k >= 0 && k < RTK.length)) return;
+            if (approx) { if (k === 0) rtApprox++; return; }
+            if (!(ms >= 0 && ms < Infinity)) { put(RTT + k, ms); return; }
+            put(RTT + k, ms);
+            if (rtLast[k]! >= 0) put(RTV + k, Math.abs(ms - rtLast[k]!));
+            rtLast[k] = ms;
+        },
+        /* a message of relay socket k (0 Delta's primary relay, 1 Agile) of n bytes; its close; its open */
+        relay: function (k, n) {
+            if (!(k >= 0 && k < RLK.length)) return;
+            var now = performance.now();
+            rlN[k]++; if (n > 0) rlB[k] += n;
+            if (rlAt[k]! > since) put(RLG + k, now - rlAt[k]!);
+            rlAt[k] = now;
+        },
+        relayClose: function (k) { if (k >= 0 && k < RLK.length) { rlClose[k]++; if (!rlDown[k]) rlDown[k] = performance.now(); rlAt[k] = 0; } },
+        relayOpen: function (k) { if (k >= 0 && k < RLK.length && rlDown[k]! > 0) { if (rlDown[k]! >= since) put(RLR + k, performance.now() - rlDown[k]!); rlDown[k] = 0; } },
+        /* n bytes the application handed to the relay (application.sendBuffer) */
+        relayOut: function (n) { if (n > 0) rlOut += n; },
+        /* the main connection's state step (ws-lifecycle.js _lmConnTo): an unexpected close (closing by 'socket close') opens a
+         * recovery, open ends it; an intentional disconnect ('disconnect') or a new connect ends it uncounted; connecting
+         * to open is the connect time */
+        conn: function (st, why) {
+            var now = performance.now();
+            if (st === 'closing' && why === 'socket close') { cst[0]++; if (!cDown) cDown = now; }
+            else if (st === 'idle' && why === 'disconnect') { cst[1]++; cDown = 0; cConn = 0; }
+            else if (st === 'gave-up') cst[3]++;
+            else if (st === 'connecting') { cst[4]++; cConn = now; }
+            else if (st === 'open') {
+                if (cDown) { if (cDown >= since) { put(CREC, now - cDown); cst[2]++; } cDown = 0; }
+                if (cConn) { if (cConn >= since) put(COPEN, now - cConn); cConn = 0; }
+            }
+        },
+        /* one peer's Voice sample of voice-room.js' stats pass: jitter (ms), round trip (ms, -1: none), the lost and received
+         * packets since its last sample and the jitter-buffer delay per emitted sample (ms, -1: none); none: a pass without one */
+        voice: function (jit, rt, lost, rcv, jb) {
+            vN++;
+            if (jit >= 0) put(VJ, jit);
+            if (rt >= 0) put(VR, rt);
+            if (jb >= 0) put(VB, jb);
+            if (lost > 0) vLost += lost;
+            if (rcv > 0) vRecv += rcv;
+        },
+        voiceNone: function () { vNo++; },
         report: function () {
             var o: LmNetReport = {
                 on: isOn(), epoch: epoch, sinceMs: since ? Math.round((stopAt || performance.now()) - since) : null, roles: {}, cursorSends: sends[0], cursorNoSend: sends[1], tileQOverdue: tqLate,
@@ -1147,7 +1275,8 @@ window._lmProfilerNet = (function () {
                 inputToSendDiscarded: i2sDisc, practiceInputDiscarded: prDisc,
                 inputSources: { mouse: srcN[0], touch: srcN[1], pen: srcN[2], other: srcN[3], synthetic: srcN[4] },
                 labels: LABELS, units: UNITS, histogram: HISTO, invalid: hInvalid(HS, MNAMES), actions: actionsReport(),
-                scale: scaleReport(since ? (stopAt || performance.now()) - since : 0)
+                scale: scaleReport(since ? (stopAt || performance.now()) - since : 0),
+                transport: transportReport(since ? (stopAt || performance.now()) - since : 0)
             };
             for (var r = 0; r < ROLES.length; r++) {
                 if (HS.a[r * 3 * AW] || HS.a[(r * 3 + 1) * AW] || errs[r] || recv[r] || qdrop[r] || HS.a[(OB + r) * AW]) o.roles[ROLES[r]] = { bytes: bytes[r], errors: errs[r], cb: row(r * 3), apply: row(r * 3 + 1), gap: row(r * 3 + 2),
@@ -1165,6 +1294,8 @@ window._lmProfilerNet = (function () {
             epoch++; src = new WeakMap(); texAt = on ? texNow() : -1;
             /* #225 3D: the slots and the scale counters' baseline */
             sl.fill(0); slWa.fill(0); slWg.fill(0); scE.fill(-1);
+            /* #225 3E (a relay socket down or a recovery open before this capture is not timed in it: its start is older) */
+            bOut.fill(0); rtLast.fill(-1); rtApprox = 0; rlN.fill(0); rlB.fill(0); rlAt.fill(0); rlClose.fill(0); rlOut = 0; cst.fill(0); vN = 0; vNo = 0; vLost = 0; vRecv = 0;
             if (on) scRead(scB); else scB.fill(-1);
             /* the loop probe's baseline: from now (a tick of the earlier capture is not this one's) */
             probeAt = probe ? now : 0;

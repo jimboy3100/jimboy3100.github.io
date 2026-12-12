@@ -256,11 +256,25 @@ function lmSendCipherSequence(sender, message, encrypted, mainAudit) {
             window.lmProtocolAudit.sent(sender, message, mainAudit && window.disableIntegrity == true ? 0 : sender.clientKey);
         }
         sender.clientKey = sender.shiftKey(sender.clientKey);
+        /* #225 3E: the bytes that went out, for the role timing's transport rows (off: this one check; a throwing
+         * profiler never fails the send) */
+        if (window.clientProfiler && window.clientProfiler.netOn) {
+            try {
+                window.clientProfiler.net.out(sender, message.byteLength);
+            }
+            catch (eP) { }
+        }
         return true;
     }
     var sentOk = sender.sendBuffer(message);
     if (window._lmProtocolAuditEnabled && sentOk && window.lmProtocolAudit)
         window.lmProtocolAudit.sent(sender, message, 0);
+    if (sentOk && window.clientProfiler && window.clientProfiler.netOn) {
+        try {
+            window.clientProfiler.net.out(sender, message.byteLength);
+        }
+        catch (eP) { }
+    }
     return sentOk;
 }
 /* #80 E1: shared split/eat mass-threshold formulas for LM and Spect */

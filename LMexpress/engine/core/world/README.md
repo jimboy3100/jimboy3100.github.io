@@ -369,6 +369,26 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   controlled comparison of 1 to 6 units, alone and with the 15 Full Map tiles: `node developers/bench/mbframe.js --scale`
   (interleaved rounds, median and spread per scene, the hidden copies, cost per connection and per
   added unit).
+- Network and transport (#225 3E, `net.report().transport`; no new probe, heartbeat, getStats loop or
+  packet). `scopes` per game connection role (`main`, `unitCtl`, `unit`, `spect`, `tile`): messages, bytes
+  in and out (the messages `lmSendCipherSequence` queued) and per second, `receiptInterval` (browser
+  callback arrival, not server send time) and `acceptedInterval` (main: accepted world updates; the others:
+  applied ones), `backpressure` (the send backlog's peak KiB at the periodic aim runs, the runs at or over
+  16 KiB and `episodes`: the first such run to the first one under it, about 40 ms resolution; local
+  congestion, not TCP loss), and on main `rtt`: `verified` round trips of the native ping / pong whose pong
+  names its ping (an `approximate` pong without an id is counted, not timed) and their `variation` (the
+  change from the one before). `relay`: per relay socket of the wrapper (`delta`: Delta's primary relay,
+  `agile`: the Agile relay) its messages, bytes in, receipt interval, closes, `recovery` (a close to the
+  next open) and whether it is down; Agile's `rtt` from its existing 246 / 247 keepalive (every 25 s, the
+  pong's id matched); the bytes the application handed to the relay; the wrapper's state flags only.
+  `voice`: one anonymous aggregate of the Voice peers from voice-room.js' existing speaking poll (its one
+  getStats pass per peer): inbound audio jitter, the selected candidate pair's round trip, the jitter-buffer
+  delay per emitted sample, lost and received packets (deltas) and `lossRatio`; no peer id, address, SDP or
+  audio; nothing while the poll does not run (the speaking indicator off). `connection`: the main
+  connection's lmConnState steps in the capture (`interruptions`: closes by `socket close`; `intentional`:
+  disconnects; `recovered` with `recovery`, the close to open again; `gaveUp`; `connectToOpen`) and its
+  state now. `milestones`: per connection opened in the capture (the last 8) its first world update, first
+  world frame and play allowed in ms after its open, from the page's own user timing marks.
 
 ## Verification
 

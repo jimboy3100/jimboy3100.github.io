@@ -461,6 +461,13 @@
                     log.push(s);
                     if (log.length > 8)
                         log.shift();
+                    /* #225 3E: the main connection's steps for the role timing's interruption and recovery rows (a throwing profiler never fails a step) */
+                    if (o === window.legendmod && window.clientProfiler && window.clientProfiler.netOn) {
+                        try {
+                            window.clientProfiler.net.conn(s, w);
+                        }
+                        catch (eP) { }
+                    }
                     if (o === window.legendmod && (s === 'practice' || s === 'replay' || (s === 'idle' && w === 'disconnect')) && window._lmHooks) {
                         window._lmHooks.emit('playCancelled', { conn: window.legendmod, why: w });
                     }

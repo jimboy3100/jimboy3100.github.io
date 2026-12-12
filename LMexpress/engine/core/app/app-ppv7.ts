@@ -254,6 +254,8 @@
             }
             try {
                 this.socket.send(value.buffer);
+                /* #225 3E: the bytes handed to the relay (the role timing's transport rows; off: this one check) */
+                if (window.clientProfiler && window.clientProfiler.netOn) { try { window.clientProfiler.net.relayOut(value.byteLength); } catch (eP) { } }
                 return true;
             } catch (e) {
                 return false;

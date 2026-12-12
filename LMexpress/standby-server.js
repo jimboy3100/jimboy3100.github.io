@@ -170,6 +170,8 @@ if (!window.recovery) {
         var altSpfxRetries = 0;
         var lmTabId = ((Math.random() * 0xFFFF) | 0) || 1;
         var altPingSeq = 0;
+        /* #225 3E: the clock of the keepalive's round trip (a page without performance: Date.now, the same at both ends) */
+        var relayNow = function () { return typeof performance !== 'undefined' && performance ? performance.now() : Date.now(); };
         var masterPeers = {};
         var altPeers = {};
         var altBufferedPeers = {};
@@ -1135,6 +1137,14 @@ if (!window.recovery) {
             var message = new DataView(event.data);
             var opcode = message.getUint8(0);
             var isAltSock = altIdx >= 0 && this === self.sockets[altIdx];
+            /* #225 3E: a relay message for Legend Mod's role timing (0 Delta's primary relay, 1 Agile; off or absent: this check) */
+            var _lmCP = window.clientProfiler;
+            if (_lmCP && _lmCP.netOn) {
+                try {
+                    _lmCP.net.relay(isAltSock ? 1 : 0, event.data.byteLength);
+                }
+                catch (eP) { }
+            }
             if (!isAltSock && this === self.sockets[0]) {
                 clearEchoTimer(this);
                 clearDrainTimer(this);
@@ -1565,8 +1575,20 @@ if (!window.recovery) {
                         }
                         return;
                     case 247:
-                        if (isAltSock)
+                        if (isAltSock) {
                             clearPongTimer(this);
+                            /* #225 3E: the keepalive's round trip when the pong names the ping that is waiting (no new ping) */
+                            if (this._lmPingAt && message.byteLength >= 5 && message.getUint32(1, true) === this._lmPingSeq) {
+                                var _lmRt = relayNow() - this._lmPingAt;
+                                this._lmPingAt = 0;
+                                if (_lmCP && _lmCP.netOn) {
+                                    try {
+                                        _lmCP.net.rtt(1, _lmRt);
+                                    }
+                                    catch (eP) { }
+                                }
+                            }
+                        }
                         return;
                 }
                 if (typeof self.settedOnmsg === 'function')
@@ -1992,6 +2014,9 @@ if (!window.recovery) {
                                 p246.setUint32(1, (++altPingSeq) >>> 0, true);
                                 clearPongTimer(so);
                                 so.send(p246.buffer);
+                                /* #225 3E: which ping waits, and since when (its pong's round trip) */
+                                so._lmPingSeq = altPingSeq >>> 0;
+                                so._lmPingAt = relayNow();
                                 so._lmPongTimer = setTimeout(function () {
                                     so._lmPongTimer = null;
                                     if (_lmClosed || self.sockets[i] !== so || so.readyState !== 1)
@@ -2021,6 +2046,14 @@ if (!window.recovery) {
                     if (_lmClosed || self.sockets[i] !== so)
                         return;
                     openedAt = Date.now();
+                    /* #225 3E: the relay socket's recovery (its close to this open) for Legend Mod's role timing */
+                    var _lmCPo = window.clientProfiler;
+                    if (_lmCPo && _lmCPo.netOn) {
+                        try {
+                            _lmCPo.net.relayOpen(isAlt ? 1 : 0);
+                        }
+                        catch (eP) { }
+                    }
                     so._lmOpened = true;
                     if (isAlt) {
                         if (self._lmAltFullMode) {
@@ -2091,6 +2124,14 @@ if (!window.recovery) {
                     if (_lmClosed || self.sockets[i] !== so)
                         return;
                     //console.log('[Router]: disconnected', s);
+                    var _lmCPc = window.clientProfiler;
+                    if (_lmCPc && _lmCPc.netOn) {
+                        try {
+                            _lmCPc.net.relayClose(isAlt ? 1 : 0);
+                        }
+                        catch (eP) { }
+                    }
+                    so._lmPingAt = 0;
                     clearProtoTimer(so);
                     clearEchoTimer(so);
                     clearPongTimer(so);
