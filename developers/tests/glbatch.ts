@@ -6643,8 +6643,8 @@ function accessoryChecks(check: (name: string, ok: boolean, info?: string) => vo
  * ordered frame stay classic without touching the setting; the nick is printed on the ball only
  * where it fits. */
 function legend3dChecks(check: (name: string, ok: boolean, info?: string) => void): void {
-    interface L3Roll { id: number; f: number; b: number; qx: number; qy: number; qz: number; qw: number; s: boolean }
-    interface L3Cell { id: number; x: number; y: number; size: number; isVirus?: boolean; _lm3d?: L3Roll }
+    interface L3Roll { id: number; f: number; b: number; qx: number; qy: number; qz: number; qw: number; s: boolean; jr: number; jf: number; np: boolean }
+    interface L3Cell { id: number; x: number; y: number; size: number; isVirus?: boolean; _eatPulseTime?: number; _lm3d?: L3Roll }
     interface L3Shader { id?: string; glProgram?: { vertex: string; fragment: string }; resources: Record<string, unknown> }
     interface L3Buf { data: Float32Array; ups: number[]; update(n: number): void }
     interface L3S { cell: L3Shader; cellOn: boolean; links: unknown[] | null; fail: boolean; gen: number }
@@ -6664,7 +6664,7 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
         _lm3dRoll(c: L3Cell): L3Roll; _lm3dPrep(P: L3P, jelly: boolean): boolean; _lm3dFrame(P: L3P, jelly: boolean, ord: boolean, n: number): void;
         _lm3dPut(P: L3P): void; _lm3dCells(max: number): Float32Array;
         _lm3dPut4(o: Float32Array, k: number, c: L3Cell, lit: boolean, still: boolean): void;
-        _lm3dJellyPut(o: Float32Array, v0: number, fill: number, v1: number, c: L3Cell, lit: boolean, still: boolean, d: Float32Array, stride: number): void;
+        _lm3dJellyPut(o: Float32Array, v0: number, fill: number, v1: number, c: L3Cell, lit: boolean, still: boolean, d: Float32Array, stride: number, tr: number): void;
         _lm3dInherit(piece: L3Cell, parent: L3Cell): void; _lm3dFoodProg(P: object): object | null;
         _lmGlslFood(s?: boolean): { vs: string; fs: string };
         _lm3dNick(e: object, c: L3Cell, offY: number, h: number, z: number): boolean; lm3dState(): L3State;
@@ -6685,11 +6685,17 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
     };
     const arena = { ext: undefined as unknown, geom: { added: [] as string[], addAttribute(n: string): void { this.added.push(n); } } };
     /* the PixiJS stand-ins: shader constructions counted (shaderPlan: the n-th construction throws) and destroys counted */
-    let shadersMade = 0;
-    const shaderPlan: number[] = [], destroyed: unknown[] = [];
+    let shadersMade = 0, progsMade = 0, groupsMade = 0;
+    /* (L3D-R06: every program, shader and uniform group made is listed; progPlan / groupPlan: the n-th of those throws) */
+    const shaderPlan: number[] = [], progPlan: number[] = [], groupPlan: number[] = [], destroyed: unknown[] = [];
+    const progsAll: unknown[] = [], shadersAll: unknown[] = [], groupsAll: { buffer: object }[] = [];
     class Prog {
         vertex: string; fragment: string; destroyed = false;
-        constructor(o: { vertex: string; fragment: string }) { this.vertex = o.vertex; this.fragment = o.fragment; }
+        constructor(o: { vertex: string; fragment: string }) {
+            progsMade++;
+            if (progPlan.indexOf(progsMade) >= 0) throw new Error('no program');
+            this.vertex = o.vertex; this.fragment = o.fragment; progsAll.push(this);
+        }
         destroy(): void { this.destroyed = true; destroyed.push(this); }
     }
     class Shader {
@@ -6697,14 +6703,25 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
         constructor(o: { glProgram: Prog; resources: Record<string, unknown> }) {
             shadersMade++;
             if (shaderPlan.indexOf(shadersMade) >= 0) throw new Error('no shader');
-            this.glProgram = o.glProgram; this.resources = o.resources;
+            this.glProgram = o.glProgram; this.resources = o.resources; shadersAll.push(this);
         }
         destroy(): void { this.destroyed = true; destroyed.push(this); }
     }
-    class UniformGroup { uniforms: Record<string, unknown>; constructor(u: Record<string, { value: unknown }>) { this.uniforms = {}; for (const k in u) this.uniforms[k] = u[k]!.value; } update(): void { } }
+    /* (as PixiJS: no destroy; a buffer stands for the one its UBO system may make) */
+    class UniformGroup {
+        uniforms: Record<string, unknown>; buffer: { destroy(): void };
+        constructor(u: Record<string, { value: unknown }>) {
+            groupsMade++;
+            if (groupPlan.indexOf(groupsMade) >= 0) throw new Error('no group');
+            this.uniforms = {}; for (const k in u) this.uniforms[k] = u[k]!.value;
+            this.buffer = { destroy(): void { destroyed.push(this); } };
+            groupsAll.push(this);
+        }
+        update(): void { }
+    }
     const sb: Record<string, unknown> = {
         legendmod: LM, drawRender: dr, defaultmapsettings: ms, defaultSettings: { textAlpha: 1 }, _lmDlVirus: null, LM_DL_VIRUS_A: 0.55,
-        lmSessionType: (): string => 'spectate', console: { warn: (): void => { } },
+        lmSessionType: (): string => 'spectate', console: { warn: (): void => { } }, _EAT_PULSE_DURATION: 150, _EAT_PULSE_MAGNITUDE: 0.08,
         _lmMergeDescriptors: (t: object, s2: object): object => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s2)),
         PIXI: { Shader: Shader, GlProgram: Prog, UniformGroup: UniformGroup }
     };
@@ -6892,7 +6909,7 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
     /* the fill's vertices (stride 11, uv at 2 and 3): the centre (4), one outline vertex on the skin radius (5), one 1.2 out (6) */
     const jd = new Float32Array(11 * 8);
     jd[4 * 11 + 2] = 0.5; jd[4 * 11 + 3] = 0.5; jd[5 * 11 + 2] = 1; jd[5 * 11 + 3] = 0.5; jd[6 * 11 + 2] = 0.5; jd[6 * 11 + 3] = 1.1;
-    R._lm3dJellyPut(jv, 2, 4, 7, c12, true, false, jd, 11);
+    R._lm3dJellyPut(jv, 2, 4, 7, c12, true, false, jd, 11, 100);
     const near = (x: number, y: number): boolean => Math.abs(x - y) < 1e-5;
     check('#222 orientations: a virus is a lit dome (w 2) with no turn and no state; an animated skin is lit upright; a ball carries its turn; a jelly body\'s contour ring is unlit, its fill vertices carry the turn and 1 + 1 / s (s: the distance from the centre in skin radii; the centre the outline\'s mean)',
         cv._lm3d === undefined && o.slice(0, 4).join() === '0,0,0,2' && o.slice(4, 8).join() === '0,0,0,1' && o[9]! < 0 && o[11] === 1 &&
@@ -7020,8 +7037,28 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
     const P4 = { ...mkP(), text: true, textNone: {} } as L3P;
     R._lmPixi = P4;
     frame(); dr._glSkinFrame++;
-    const partial = !R._lm3dPrep(P4, false) && P4.lm3d === null && destroyed.length === d0 + 2 && (destroyed[d0] as Shader).glProgram === destroyed[d0 + 1];
+    const partial = !R._lm3dPrep(P4, false) && P4.lm3d === null && destroyed.indexOf(P4.lm3d) < 0 && destroyed.length > d0;
     shaderPlan.length = 0;
+    /* review L3D-R06: a failure at any step of the construction (each program, each shader, the nick's uniform group)
+     * destroys everything made before it once (the programs too, the group's buffer) and nothing shared (the classic
+     * jelly shader, the skin arrays, the atlas placeholder) */
+    const j0 = { id: 'jelly', resources: { u_skinArray: {}, u_skinArray2: {} }, destroy(): void { destroyed.push(this); } };
+    const r06: Record<string, boolean | string> = {};
+    for (const [nm, plan, at] of [['body program', progPlan, 1], ['body shader', shaderPlan, 1], ['jelly program', progPlan, 2], ['jelly shader', shaderPlan, 2],
+        ['food program', progPlan, 3], ['nick group', groupPlan, 1], ['nick program', progPlan, 4], ['nick shader', shaderPlan, 3]] as [string, number[], number][]) {
+        const Pn = { ...mkP(), jelly: true, jellyFill: { mesh: { shader: j0 } }, jellyU: {}, foodProg: {}, text: true, textNone: {} } as L3P;
+        R._lmPixi = Pn;
+        const s0 = shadersAll.length, g0 = progsAll.length, u0 = groupsAll.length, e0 = destroyed.length;
+        plan.push((plan === progPlan ? progsMade : plan === shaderPlan ? shadersMade : groupsMade) + at);
+        frame(); dr._glSkinFrame++;
+        const declined = !R._lm3dPrep(Pn, false) && Pn.lm3d === null;
+        plan.length = 0;
+        const owned = ([] as unknown[]).concat(shadersAll.slice(s0), progsAll.slice(g0), groupsAll.slice(u0).map((u) => u.buffer)), dd = destroyed.slice(e0);
+        r06[nm] = declined && dd.length === owned.length && owned.every((o) => dd.filter((x) => x === o).length === 1) && dd.indexOf(j0) < 0 ||
+            JSON.stringify({ declined, owned: owned.length, dd: dd.length });
+    }
+    check('#222 on (L3D-R06): a variant that fails at any construction step (body, jelly, food and nick programs, body, jelly and nick shaders, the nick\'s uniform group) destroys each program, shader and group buffer made before it exactly once and nothing shared',
+        Object.keys(r06).length === 8 && Object.keys(r06).every((k) => r06[k] === true), JSON.stringify(r06));
     const startFail = dr._lmRawGlLinkStart;
     dr._lmRawGlLinkStart = (): object => null as unknown as object;
     const P5 = mkP(), lost = { v: true }, lostFn = dr._lmRawGlLost;
@@ -7039,8 +7076,9 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
         throws === 120 && tried === 1 && partial && wLost === 'backend' && badLost === undefined && linkKept, JSON.stringify({ throws, tried, partial, wLost, badLost, linkKept, d: destroyed.length - d0 }));
     /* review L3D-R04: the state's teardown (_lmPixiFreeOwnedDraws) destroys the variants and the classic
      * shaders they stand in for, the nick program, the orientation streams and the pending links, each once */
-    const P6 = mkP();
+    const P6 = { ...mkP(), text: true, textNone: {} } as L3P;
     R._lmPixi = P6;
+    const ug6 = groupsAll.length;
     linkState = 0;
     frame(); dr._glSkinFrame++;
     const P6x = P6 as L3P & { cellOri: L3Buf & { destroy?(): void; destroyed?: boolean }; jellyFill?: object; text?: boolean };
@@ -7058,10 +7096,11 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
     const kd0 = destroyed.length;
     (dr as unknown as { _lmPixiFreeOwnedDraws(P: object): void })._lmPixiFreeOwnedDraws(P6);
     const killed = destroyed.slice(kd0);
-    const teardown = P6.lm3d === null && P6x.cellOri === null && oriKills === 1 && jOriKills === 1 && freed.length === pend.length && pend.length === 1 &&
-        killed.indexOf(S6.cell) >= 0 && killed.indexOf((S6.cell as L3Shader).glProgram) >= 0 && new Set(killed).size === killed.length;
+    const teardown = P6.lm3d === null && P6x.cellOri === null && oriKills === 1 && jOriKills === 1 && freed.length === pend.length && pend.length === 2 &&
+        killed.indexOf(S6.cell) >= 0 && killed.indexOf((S6.cell as L3Shader).glProgram) >= 0 && new Set(killed).size === killed.length &&
+        groupsAll.length === ug6 + 1 && killed.indexOf(groupsAll[ug6]!.buffer) >= 0;
     dr._lmRawGlLinkFree = linkFree;
-    check('#222 teardown (L3D-R04): the 3D variants, the classic shaders they stand in for and their programs are destroyed once each, the orientation streams once, the links still pending let go, the state emptied',
+    check('#222 teardown (L3D-R04): the 3D variants, the classic shaders they stand in for and their programs are destroyed once each, the nick uniform group lets its buffer go (L3D-R06), the orientation streams once, the links still pending (the body and nick programs) let go, the state emptied',
         teardown, JSON.stringify({ lm3d: P6.lm3d, oriKills, jOriKills, freed: freed.length, pend: pend.length, killed: killed.length, uniq: new Set(killed).size }));
     R._lmPixi = P;
     /* the food program while the 3D programs draw only */
@@ -7100,6 +7139,46 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
         n1 && d1.slice(0, 11).join() === '10,0,75,15,2,0.4,3,4,100,20,5' && d1[14] === 100 && d1[12]! < 0 &&
         n2 && Math.abs(d2[2]! - 86) < 1e-4 && Math.abs(d2[3]! - 15 * k2) < 1e-4 && Math.abs(d2[4]! - 2 * k2) < 1e-4 &&
         !n3 && !n4 && !n5 && R._lm3dNickN === 2, JSON.stringify({ n1, d1, n2, n3, n4, n5, N: R._lm3dNickN }));
+    /* review L3D-R07: the nick is printed on the drawn body. A jelly body (outline points in skin radii, skin radius 100):
+     * the disc inside its outline (a diamond: 1 / sqrt 2 of the skin radius; the closing edge counts); a deep dent makes
+     * a nick that no longer fits stand upright; a classic body pulsing (Expanding Land eat pulse) prints on the pulsed
+     * radius; a nick near the fit limit does not flip every frame (printed again only from 0.56, kept down to 0.5) */
+    const jelly = (c: L3Cell, pts: number[][], tr: number): void => {
+        const dd = new Float32Array(11 * (pts.length + 1)), oo = new Float32Array(4 * (pts.length + 1));
+        dd[2] = dd[3] = 0.5;
+        pts.forEach((pt, i) => { dd[(i + 1) * 11 + 2] = 0.5 + pt[0]! / 2; dd[(i + 1) * 11 + 3] = 0.5 + pt[1]! / 2; });
+        R._lm3dJellyPut(oo, 0, 0, pts.length + 1, c, true, false, dd, 11, tr);
+    };
+    const diamond = (k: number): number[][] => [[k, 0], [0, k], [-k, 0], [0, -k]];
+    const nj = mk(15, 100);
+    R._lm3dRoll(nj);
+    move(nj, 1, 10, 0);
+    jelly(nj, diamond(1), 100);
+    R._lm3dNickN = 0;
+    const jr = 100 / Math.SQRT2, kj = 0.86 * jr / 75;
+    const j1 = R._lm3dNick(ent(100, 20, true), nj, 2, 30, 0.4), dj = R._lm3dNickData!.slice(0, 15);
+    move(nj, 1, 10, 0);
+    jelly(nj, diamond(0.4), 100);
+    const j2 = R._lm3dNick(ent(100, 20, true), nj, 2, 30, 0.4);
+    /* (the next frame drawn by the classic body mesh: the cell's own radius again) */
+    move(nj, 1, 10, 0);
+    const j3 = R._lm3dNick(ent(100, 20, true), nj, 2, 30, 0.4), dj3 = R._lm3dNickData!.slice(15, 30);
+    const pc = mk(16, 100);
+    R._lm3dRoll(pc);
+    move(pc, 1, 10, 0);
+    pc._eatPulseTime = Date.now();
+    const pp1 = R._lm3dNick(ent(100, 20, true), pc, 2, 30, 0.4), dp = R._lm3dNickData!.slice(30, 45);
+    pc._eatPulseTime = 0;
+    /* hysteresis: a 216-wide nick fits at k 0.53 on a radius 100 ball */
+    const hc = mk(17, 100);
+    R._lm3dRoll(hc);
+    move(hc, 1, 10, 0);
+    const h1 = R._lm3dNick(ent(216, 20, true), hc, 2, 30, 0.4), h2 = R._lm3dNick(ent(100, 20, true), hc, 2, 30, 0.4), h3 = R._lm3dNick(ent(216, 20, true), hc, 2, 30, 0.4);
+    const h4 = R._lm3dNick(ent(400, 20, true), hc, 2, 30, 0.4), h5 = R._lm3dNick(ent(216, 20, true), hc, 2, 30, 0.4);
+    check('#222 nick (L3D-R07): printed on the drawn body: a jelly body\'s disc inside its outline (the radius and the fit), a deep dent stands a nick upright that no longer fits, a classic body frame its own radius, an eat pulse its pulsed radius; near the fit limit it does not flip every frame',
+        j1 && Math.abs(dj[14]! - jr) < 1e-3 && Math.abs(dj[2]! - 75 * kj) < 1e-3 && Math.abs(dj[3]! - 15 * kj) < 1e-3 && nj._lm3d!.jf === nj._lm3d!.f - 1 &&
+        !j2 && j3 && dj3[14] === 100 && pp1 && dp[14]! > 107 && dp[14]! <= 108 + 1e-6 &&
+        !h1 && h2 && h3 && !h4 && !h5, JSON.stringify({ j1, r: dj[14], hw: dj[2], j2, j3, r3: dj3[14], pp1, rp: dp[14], h: [h1, h2, h3, h4, h5] }));
     ms['graphics3d'] = false;
 }
 function frameClockChecks(check: (name: string, ok: boolean, info?: string) => void): void {

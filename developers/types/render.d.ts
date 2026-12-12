@@ -1057,6 +1057,9 @@ interface LmLegend3dState { want: boolean; on: boolean; why: string; frames: num
 interface LmRoll3d {
     id: CellId | number; f: number; b: number; t: number; x: number; y: number; r: number; rev: number; vnr: number; ep: number;
     qx: number; qy: number; qz: number; qw: number; s: boolean;
+    /* L3D-R07: the radius of the disc inside the jelly outline (_lm3dJellyPut) and the frame it was
+     * measured in (-1: never), and whether the nick was printed on the ball last time (np) */
+    jr: number; jf: number; np: boolean;
 }
 interface LmPixiCellState extends LmPixiTextState, LmPixiFxBatchState {
     /* #222: the 3D Graphics variants and the body mesh's orientation stream */
@@ -1359,7 +1362,7 @@ interface LmPixiInitState extends LmPixiState {
     /* #222: the 3D Graphics variant shaders and the classic ones, the nick program, the raw programs
      * still linking (_lmVariantUnlink lets them go with the state); the orientation stream */
     lm3d?: { cell?: LmPixiDestroyable | null; jelly?: LmPixiDestroyable | null; cell0?: LmPixiDestroyable | null; jelly0?: LmPixiDestroyable | null;
-        text?: LmPixiDestroyable | null; textRun?: LmPixiOwnedRun | null; links?: readonly unknown[] | null; food?: LmPixiDestroyable | null } | null;
+        text?: LmPixiDestroyable | null; textU?: { buffer?: LmPixiDestroyable } | null; textRun?: LmPixiOwnedRun | null; links?: readonly unknown[] | null; food?: LmPixiDestroyable | null } | null;
     cellOri?: LmPixiDestroyable | null;
     /* #222: the runs' two shaders with the 3D food program (the classic pair is foodSh) */
     foodSh?: LmPixiDestroyable[] | null; foodSh3?: LmPixiDestroyable[] | null;
@@ -2033,7 +2036,7 @@ interface DrawRender {
     _lm3dCells(max: number): Float32Array;
     _lm3dJelly(cap: number): Float32Array;
     _lm3dPut4(o: Float32Array, k: number, cell: LmCell, lit: boolean, still: boolean): void;
-    _lm3dJellyPut(o: Float32Array, v0: number, fill: number, v1: number, cell: LmCell, lit: boolean, still: boolean, d: Float32Array, stride: number): void;
+    _lm3dJellyPut(o: Float32Array, v0: number, fill: number, v1: number, cell: LmCell, lit: boolean, still: boolean, d: Float32Array, stride: number, tr: number): void;
     /* the nick printed on its ball (render-pixi-text.js) */
     _lm3dNick(e: LmTextEntry, cell: LmCell, offY: number, worldH: number, z: number): boolean;
     _lm3dNickFlush(P: LmPixiCellState): void;
