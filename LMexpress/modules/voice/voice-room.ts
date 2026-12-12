@@ -1938,7 +1938,10 @@
                     clearListenRetry();
                 }
                 availability = active;
-                maybeListen(true);
+                // A relay packet is not a press: it never asks for the direct-route consent (a blocking
+                // window.confirm in the middle of a game, again on every later availability after a
+                // No). Without consent the player joins by pressing the speaker or the microphone.
+                maybeListen(false);
             } else if (sub === 4) {
                 try {
                     var sig = JSON.parse(utf8Decode(raw.subarray(2))) as VoiceSignal;

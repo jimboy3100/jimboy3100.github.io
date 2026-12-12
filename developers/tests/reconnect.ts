@@ -10692,7 +10692,7 @@ pending.push((async () => {
             async getStats() { return new Map(); }
             close() { this.closed = true; }
         }
-        const rig = (prefs: VPrefs) => {
+        const rig = (prefs: VPrefs, tag = '') => {
             const els: Array<Record<string, unknown>> = [];
             const clicks = new Map<Record<string, unknown>, () => void>();
             const mk = (tag: string): Record<string, unknown> => {
@@ -10741,7 +10741,7 @@ pending.push((async () => {
             });
             Object.assign(p.win['document'] as Record<string, unknown>, {
                 readyState: 'complete', hidden: false, body: mk('body'), head: mk('head'),
-                getElementById: (id: string) => id === 'clantag' ? { value: '' } : els.find((e) => e['id'] === id) || null,
+                getElementById: (id: string) => id === 'clantag' ? { value: tag } : els.find((e) => e['id'] === id) || null,
                 createElement: mk,
                 addEventListener() {}
             });
@@ -10816,6 +10816,31 @@ pending.push((async () => {
         check('#192 VR-N14: a listen join without TURN reply or confirmation is retried twice with a backoff and then told once; identical availability adds nothing; one TURN request at a time; a change of availability or speaker starts over',
             oneRequest && latched && turnBounded && joined && offAfterTimeout && listenBounded && rejoin,
             JSON.stringify({ oneRequest, latched, turnBounded, joined, offAfterTimeout, listenBounded, rejoin, reqs: turnReqs(), joins: joins(), toasts: b.p.toasts }));
+
+        /* #194 voice hunt: a clan room (direct route), the speaker ON and no direct-route consent yet. The relay's
+         * availability packets (on room join and on every teammate's voice change) never open the blocking consent
+         * window.confirm (it froze the game, and came back on every later packet after a No); no join is sent. A press
+         * of the speaker still asks once and joins */
+        {
+            const c = rig({ voiceMicrophone: false, voiceSpeaker: true }, 'CLAN1');
+            const asked = { n: 0, answer: false };
+            (c.p.win as Record<string, unknown>)['confirm'] = () => { asked.n++; return asked.answer; };
+            const c0 = c.p.made[0]!; c.p.open(c0); c.p.recv(c0, '0092100000');
+            c.p.relay.send(new Uint8Array([43, 2]).buffer);
+            const cA = c.p.made[1]!; c.p.open(cA); c.p.recv(cA, '0058000000'); c.p.recv(cA, '01');
+            vm.runInContext(rd('LMexpress/modules/voice/voice-room.js'), c.p.win);
+            await tick();
+            c.p.recv(cA, '3003010100'); c.p.recv(cA, '3003010200'); c.p.recv(cA, '3003000000'); c.p.recv(cA, '3003010100');
+            const quiet = asked.n === 0 && frames48(cA, 1, 1) === 0;
+            asked.answer = true;
+            c.clicks.get(c.spk)!(); c.clicks.get(c.spk)!();
+            const cMesh = (c.p.win['LM'] as VoiceApi).voice._room.mesh;
+            const pressAsks = asked.n === 1 && frames48(cA, 1, 1) === 1 && cMesh.mode === 'listen';
+            check('#194 voice hunt: relay availability packets never open the blocking direct-route consent prompt (none after a No either); a speaker press asks once and joins',
+                quiet && pressAsks, JSON.stringify({ quiet, pressAsks, asked: asked.n, joins: frames48(cA, 1, 1), mode: cMesh.mode }));
+            cMesh.leave();
+            (c.p.relay as unknown as { close(): void }).close();
+        }
 
         /* review 7644391648 lease edge: this tab speaks; the tab named in the shared lease stops and empties it (a
          * storage event here): this tab writes it again at once, so a newly opened tab does not auto-restore */
