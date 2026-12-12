@@ -149,7 +149,10 @@ secondary multibox units. Experimental needs captured protocol tests first. A da
 
 The day is the actual UTC date (`MM-DD`) for ledger identity. The monthly manifest maps it to the reusable package `01-DD` (31 categories; short months skip nonexistent dates, leap-day uses category 29). Activation happens at a spawn;
 the day ends at the first committed update at or after UTC midnight (`life.end: rollover`,
-tracking stops, the next spawn activates the new day). A wall clock that goes back by more than 2 s
+tracking stops; that update is not counted). While the player is still in the game the new day's category
+then activates at once, without a respawn (#223): its first life is a joined one, so nothing before midnight
+counts for it (February, leap days and 30-day months use the same UTC date; live-trophies.js G4r,
+trophy-sdk.js B1-8). A wall clock that goes back by more than 2 s
 ends tracking (`gap: clock`). Durations use `performance.now` only: an update interval counts when
 it is at most 6 times the connection's measured update interval (250 ms to 1 s); a longer one is a
 `gap: stall` and counts 0. Nothing is extrapolated, nothing is credited across midnight, nothing

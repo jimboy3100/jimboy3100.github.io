@@ -425,6 +425,8 @@ function page(manifestDays: object[], locks: 'free' | 'held' | 'none', grouped?:
             trials: [1, 2, 3, 4, 5].map(s => ({ slot: s, title: 'T' + s, instructions: 'I' + s, trophies: s }))
         }
     };
+    /* the next day (the UTC rollover checks): the same package under 06-16 */
+    files['LMexpress/challenges/days/06-16/r1/description.json'] = Object.assign({}, files['LMexpress/challenges/days/06-15/r1/description.json'], { date: '06-16' });
     const loads: string[] = [], toasts: string[] = [], fetches: string[] = [], sink: Record<string, unknown>[] = [], intervals: (() => void)[] = [];
     const listeners: Record<string, ((d: unknown) => void)[]> = {};
     let mono = 1000, wall = real ? real.wall : Date.UTC(2027, 5, 15, 12);
@@ -706,6 +708,29 @@ async function collectorTests(): Promise<void> {
     check('G3 the HUD shows the grouped day: slot 1 done, slot 2\'s objective', /modules\.live\.title 06-15/.test(gText) && /1★ ✓/.test(gText) && /2★ Time in the top 3: 0 \/ 1000/.test(gText), gText);
     await g.game().stop();
     check('G4 stopping detaches: no collector, nothing more is written', !g.hooks() && g.game().reason() === 'stop', g.game().reason());
+    /* #223 B1: UTC midnight in a live game starts the next day's category in the same game (no respawn); the next day
+     * begins with a joined life, so the food eaten before midnight never counts for it, and today keeps its own */
+    const ro = page([{ date: '06-15', revision: 1 }, { date: '06-16', revision: 1 }], 'none', ['consumption.own', 'lifecycle', 'rank.listed', 'source.agario.live', 'world.interval', 'world.mass']);
+    ro.setWall(Date.UTC(2027, 5, 15, 23, 59, 58));
+    const roa = own(ro, 91, 50);
+    ro.conn.play = true; ro.conn._lmLife = 1;
+    ro.game().spawn(ro.conn);
+    await until(() => !!ro.hooks() && ro.loads.indexOf('trophyDay:06-15/r1') >= 0);
+    await new Promise(r => setTimeout(r, 30));
+    const roFood = (base: number, n: number) => { for (let i = 0; i < n; i++) ro.packet(h => { h.eat(ro.conn, 91, roa, base + i, { id: base + i, targetSize: 10, size: 10, isFood: true }); }); };
+    roFood(1100, 2); await settle();
+    ro.ctx['lmTrophyFixtureDate'] = '06-16';
+    ro.setWall(Date.UTC(2027, 5, 16, 0, 0, 1));
+    ro.packet();
+    await until(() => !!ro.hooks() && ro.loads.indexOf('trophyDay:06-16/r1') >= 0);
+    await new Promise(r => setTimeout(r, 30));
+    roFood(1200, 2); await settle(); await new Promise(r => setTimeout(r, 30));
+    const roAfter2 = [...(ro.idb.data.get('awards') || new Map()).keys()].join();
+    roFood(1300, 1);
+    await until(() => (ro.idb.data.get('awards') || new Map()).size > 0);
+    check('G4r UTC midnight in a live game: the next day starts in the same game without a respawn; the food before midnight does not count for it (2 after midnight: nothing; the 3rd awards 06-16), and 06-15 keeps no award from it',
+        roAfter2 === '' && [...(ro.idb.data.get('awards') || new Map()).keys()].join() === 'local|2027|06-16|1', [roAfter2, ro.loads, ro.game().reason()]);
+    await ro.game().stop();
     /* #221, #223: the controlled staging path. An unpublished package (manifest without 06-15) is tracked after
      * LMLiveGame.stage('06-15') with the same collector, adapter and SDK, into the staging database only: no
      * manifest.json fetch for it, no award toast, no production ledger; a malformed stage is refused; stage(null) ends it */

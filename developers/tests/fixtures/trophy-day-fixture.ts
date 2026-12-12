@@ -5,10 +5,12 @@
  * credited leaderboard time in the top 3 (durable). Every day message it receives is written to
  * globalThis.lmTrophyFixtureSink when a test provides one (a test-only side effect a real package
  * must never have); globalThis.lmTrophyFixtureCaps, when a test provides it, replaces its required
- * capabilities (the collector's detail is then exercised by the families they name). */
+ * capabilities (the collector's detail is then exercised by the families they name), and
+ * globalThis.lmTrophyFixtureDate, when set at load, its date (a second day of the same page). */
 declare const DailyTrophies: TrophySdkGlobal;
 declare const lmTrophyFixtureSink: TrophyDayMessage[] | undefined;
 declare const lmTrophyFixtureCaps: readonly string[] | undefined;
+declare const lmTrophyFixtureDate: string | undefined;
 (function () {
     'use strict';
     interface Progress { food: number; top3: number }
@@ -18,7 +20,7 @@ declare const lmTrophyFixtureCaps: readonly string[] | undefined;
         return { food: d.food, top3: d.top3 };
     };
     const base = DailyTrophies.authoring.defineGroupedDay<Progress, TrophyDayFrame>({
-        date: '06-15', revision: 1, schema: 1,
+        date: typeof lmTrophyFixtureDate === 'string' ? lmTrophyFixtureDate : '06-15', revision: 1, schema: 1,
         capabilities: typeof lmTrophyFixtureCaps !== 'undefined' && lmTrophyFixtureCaps ? lmTrophyFixtureCaps.slice() :
             ['consumption.own', 'lifecycle', 'rank.listed', 'source.agario.live', 'world.interval', 'world.mass'],
         create(initial) {

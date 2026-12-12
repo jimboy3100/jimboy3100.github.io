@@ -3545,6 +3545,13 @@ async function b1CapabilityTests() {
         land === 'assistance.none,consumption.own,lifecycle,observe.dyinglight,observe.own-cells,observe.source,ownership,rank.fresh,rank.listed,source.expandingland.live,world.cells,world.interval,world.mass' &&
         C.negotiate(lNeed, A.descriptor, 'expandingland.ffa').ok && ['agario.ffa', 'agario.experimental', 'agario.teams'].every(m => !C.negotiate(lNeed, A.descriptor, m).ok) &&
         olds.every(dd => !C.negotiate(dd.requiredCapabilities, A.descriptor, 'expandingland.ffa').ok), land);
+    /* #223 B1: the UTC day boundaries a rollover in a live game relies on (live-trophies.js G4r: the same-game restart) */
+    const edge = (y, m, d) => {
+        const last = Date.UTC(y, m, d, 23, 59, 59, 999), a = C.utcDay(last), b = C.utcDay(last + 1);
+        return a.year + '-' + a.date + '>' + b.year + '-' + b.date + ':' + (a.end === last + 1 && b.start === a.end && a.end - a.start === 86400000 && b.end - b.start === 86400000);
+    };
+    const edges = [edge(2028, 1, 29), edge(2027, 1, 28), edge(2028, 1, 28), edge(2027, 3, 30), edge(2027, 10, 30), edge(2027, 0, 31), edge(2027, 11, 31)].join(' ');
+    check('B1-8 UTC rollover dates: leap day 2028-02-29 then 03-01, 2027-02-28 then 03-01, 2028-02-28 then 02-29, 30-day months (April, November), January 31 and the year end; every day exactly 24 h with end = next start', edges === '2028-02-29>2028-03-01:true 2027-02-28>2027-03-01:true 2028-02-28>2028-02-29:true 2027-04-30>2027-05-01:true 2027-11-30>2027-12-01:true 2027-01-31>2027-02-01:true 2027-12-31>2028-01-01:true', edges);
 }
 async function main() {
     const started = Date.now();

@@ -79,7 +79,10 @@
             return false;
         const wall = Date.now();
         if (wall >= a.dayEnd || wall < lastWall - 2000 || scopeOf() !== a.scope) {
-            void deactivate(wall >= a.dayEnd ? 'rollover' : wall < lastWall - 2000 ? 'clock' : 'account');
+            if (wall >= a.dayEnd && wall >= lastWall - 2000 && scopeOf() === a.scope)
+                rollover(conn);
+            else
+                void deactivate(wall >= a.dayEnd ? 'rollover' : wall < lastWall - 2000 ? 'clock' : 'account');
             return false;
         }
         lastWall = Math.max(lastWall, wall);
@@ -946,7 +949,10 @@
                 if (wall < lastWall - 2000)
                     gap('clock');
                 endLife(wall >= act.dayEnd ? 'rollover' : 'reset');
-                void deactivate(wall >= act.dayEnd ? 'rollover' : 'clock');
+                if (wall < lastWall - 2000)
+                    void deactivate('clock');
+                else
+                    rollover(conn);
                 return;
             }
             lastWall = wall;
@@ -1570,6 +1576,22 @@
             await a.stop();
         }
         catch (e) { /* stopping never reaches the game */ }
+    }
+    /* UTC midnight during a live game (#223 B1): today's tracking ends (its last update is not counted), then the
+     * next UTC day's category starts in the same game, without waiting for a respawn. Its first life is a joined
+     * one (track(): startLife(conn, true)), so nothing before midnight counts for the new day and nothing is
+     * carried over. One activation at a time, after the old attachment stopped (its lease is released first). */
+    function rollover(conn) {
+        void deactivate('rollover').then(function () {
+            if (act || checking || conn !== W.legendmod || !conn.play)
+                return;
+            const now = Date.now(), date = utcDate(now);
+            if (closedDay === date || now < retryAt)
+                return;
+            closedDay = '';
+            checking = true;
+            void activate(conn, ++gen, now, scopeOf());
+        });
     }
     function spawn(conn) {
         if (conn !== W.legendmod)

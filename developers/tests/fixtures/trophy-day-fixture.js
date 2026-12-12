@@ -9,7 +9,7 @@
         return { food: d.food, top3: d.top3 };
     };
     const base = DailyTrophies.authoring.defineGroupedDay({
-        date: '06-15', revision: 1, schema: 1,
+        date: typeof lmTrophyFixtureDate === 'string' ? lmTrophyFixtureDate : '06-15', revision: 1, schema: 1,
         capabilities: typeof lmTrophyFixtureCaps !== 'undefined' && lmTrophyFixtureCaps ? lmTrophyFixtureCaps.slice() :
             ['consumption.own', 'lifecycle', 'rank.listed', 'source.agario.live', 'world.interval', 'world.mass'],
         create(initial) {
