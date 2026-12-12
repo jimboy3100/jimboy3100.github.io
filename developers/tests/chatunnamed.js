@@ -1766,6 +1766,25 @@ const msgText = (html) => {
         vm.runInContext('repositionButtons()', ctx);
         check('#146 LM-C08: no minimap, Split / Feed drawn 231px high (150%): 4x / 16x go above them (bottom 241px, it was a fixed 160px inside the column)', smallR.style['bottom'] === '241px' && rootR.style['bottom'] === '4px', smallR.style['bottom']);
     }
+    /* #199 browser check (phone 915x412): the picture-in-picture button stands on the minimap's label line, partly above
+     * its box (the phone has no shortcut row since 2026-12-12); 4x / 16x went above the box only, over that button */
+    {
+        const mkEl = (r, extra) => Object.assign({ style: {}, getBoundingClientRect: () => r }, extra || {});
+        const pip = mkEl(rect(850, 253, 46, 44), { id: 'lm-pip-btn', classList: { contains: () => false } });
+        const mm = mkEl(rect(800, 286, 111, 122), { children: [pip] });
+        const rootR = mkEl(rect(690, 180, 102, 228)), smallR = mkEl(rect(0, 0, 0, 0)), drawer = mkEl(rect(4, 360, 200, 50));
+        const noop = () => { };
+        const ctx = {
+            innerWidth: 915, innerHeight: 412, rootR, smallR, drawer, prefs: { btnScale: 1 },
+            document: { getElementById: (id) => (id === 'minimap-hud' ? mm : null) }, mobileSegments: () => [], tabletAware: noop, uiScaleSync: noop,
+            layoutRefresh: noop, fitLeaderboard: noop, mbMod: () => ({ place: noop }), mmNeed: (v) => v
+        };
+        ctx['window'] = ctx;
+        vm.createContext(ctx);
+        vm.runInContext(fnFrom(mob, 'function repositionButtons('), ctx);
+        vm.runInContext('repositionButtons()', ctx);
+        check('#199 phone: 4x / 16x go above the picture-in-picture button that stands partly above the minimap (bottom 165px; 132px put them over it)', smallR.style['bottom'] === '165px', smallR.style['bottom']);
+    }
     /* the minimap tap (the real tap-to-toggle section): it enlarges what is drawn small and shrinks what is
      * drawn enlarged. A flag kept from the last tap was the wrong way round after a HUD layout took the
      * minimap (its inline enlargement put aside) or a layout picked ended the boost: that tap did nothing */
