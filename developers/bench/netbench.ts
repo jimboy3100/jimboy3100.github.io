@@ -85,6 +85,7 @@
  * 30-60 s, clientProfiler.net.report() (printClientProfile() shows it too), clientProfiler.net.stop(). */
 'use strict';
 import fs = require('fs');
+import vm = require('vm');
 import path = require('path');
 import cp = require('child_process');
 import perfHooks = require('perf_hooks');
@@ -963,8 +964,8 @@ interface PGpuReport {
     partial: boolean; complete: boolean; scopes: Record<string, PNetRow | null>; counters: Record<string, number>; note: string;
 }
 interface PGpu {
-    start(o?: { frames?: number; ms?: number }): void; stop(): void; issue(label: string, gen: number): number; ended(i: number): void; result(i: number, ns: number, gen: number): void;
-    drop(i: number, why: string): void; dropAll(why: string): void; fail(why: string): void; unavailable(r: string): void; slot(i: number): number; pending(): number; frame(): void; report(): PGpuReport; reset(): void;
+    start(o?: { frames?: number; ms?: number }): void; stop(): void; issue(label: string, gen: number): number; issueId(i: number): number; ended(i: number, id: number): void; result(i: number, ns: number, gen: number, id: number): void;
+    drop(i: number, why: string, id?: number): void; dropAll(why: string): void; fail(why: string): void; unavailable(r: string): void; slot(i: number): number; pending(): number; frame(): void; report(): PGpuReport; reset(): void;
 }
 function profilerGpuFailures(root: string): string[] | null {
     const dir = path.join(root, 'LMexpress', 'engine', 'core', 'world'), A = '        gpu: (function () {';
@@ -980,7 +981,7 @@ function profilerGpuFailures(root: string): string[] | null {
     const want = (what: string, c: boolean, got?: unknown): void => { if (!c) f.push(what + (got === undefined ? '' : ': ' + JSON.stringify(got))); };
     const R = (): PGpuReport => gpu.report(), rows = (): (PNetRow | null)[] => ['grid', 'ghost', 'stage'].map((k) => R().scopes[k]);
     /* one scope: issued, ended and its result (ns) on generation g */
-    const scope = (label: string, ns: number, g = 1): number => { const i = gpu.issue(label, g); if (i >= 0) { gpu.ended(i); gpu.result(i, ns, g); } return i; };
+    const scope = (label: string, ns: number, g = 1): number => { const i = gpu.issue(label, g); if (i >= 0) { gpu.ended(i, gpu.issueId(i)); gpu.result(i, ns, g, gpu.issueId(i)); } return i; };
     want('off: issue -1, not on, every row null, not-started, partial and never complete', scope('stage', 1e6) === -1 && !R().on && rows().every((r) => r === null) &&
         R().reason === 'not-started' && !R().available && R().partial === true && R().complete === false && /not the full GPU cost/.test(R().note), R());
     gpu.start();
@@ -990,14 +991,14 @@ function profilerGpuFailures(root: string): string[] | null {
     want('a result: stage n 1 mean 2.5 ms, grid 0.4 ms, ghost null; available, no reason, nothing pending', !!st && st.n === 1 && st.mean === 2.5 && !!gr && gr.mean === 0.4 && R().scopes['ghost'] === null &&
         R().available && R().reason === null && R().pending === 0, R());
     const held: number[] = [];
-    for (let k = 0; k < 8; k++) { const i = gpu.issue('ghost', 1); gpu.ended(i); held.push(i); }
+    for (let k = 0; k < 8; k++) { const i = gpu.issue('ghost', 1); gpu.ended(i, gpu.issueId(i)); held.push(i); }
     const ninth = gpu.issue('ghost', 1);
     want('ring: 8 slots issued, the 9th -1 and skippedFull 1, 8 pending', held.every((i) => i >= 0) && new Set(held).size === 8 && ninth === -1 && R().counters['skippedFull'] === 1 && gpu.pending() === 8, [held, ninth, R().counters]);
     /* stale: another context generation, a new role timing capture (net.reset; the next frame moves the epoch) */
-    gpu.result(held[0], 1e6, 2);
+    gpu.result(held[0], 1e6, 2, gpu.issueId(held[0]));
     const sGen = R().counters['stale'];
-    net.reset(); gpu.result(held[1], 1e6, 1);
-    gpu.frame(); gpu.result(held[2], 1e6, 1);
+    net.reset(); gpu.result(held[1], 1e6, 1, gpu.issueId(held[1]));
+    gpu.frame(); gpu.result(held[2], 1e6, 1, gpu.issueId(held[2]));
     want('stale: another context generation, the role timing epoch moved, before and after the next frame; never counted (ghost null)', sGen === 1 && R().counters['stale'] === 3 && R().scopes['ghost'] === null && R().epoch === 2, [sGen, R().counters, R().epoch]);
     clock.t += 1001; gpu.frame();
     want('a slot older than 1 s: timeout (5), freed', R().counters['timeout'] === 5 && gpu.pending() === 0, R().counters);
@@ -1008,21 +1009,21 @@ function profilerGpuFailures(root: string): string[] | null {
         R().counters['unavailable'] === 1 && R().epoch === 3 && R().counters['stale'] === 0, R());
     /* a new capture: a result issued before it is not counted */
     gpu.start();
-    const old = gpu.issue('stage', 1); gpu.ended(old); gpu.start(); gpu.result(old, 9e6, 1);
+    const old = gpu.issue('stage', 1), oldId = gpu.issueId(old); gpu.ended(old, oldId); gpu.start(); gpu.result(old, 9e6, 1, oldId);
     want('a result of an earlier capture is not counted', R().scopes['stage'] === null && R().pending === 0, R());
     /* the window: frames, then ms; the drain's seal; late results; never reopened */
     gpu.start({ frames: 3 });
     for (let k = 0; k < 2; k++) gpu.frame();
     const at2 = P.gpuOn;
-    const open = gpu.issue('stage', 1); gpu.ended(open);
+    const open = gpu.issue('stage', 1); gpu.ended(open, gpu.issueId(open));
     gpu.frame();
     want('frames 3: open after 2 frames, draining at the 3rd (no new issue)', at2 === 1 && P.gpuOn === 2 && R().draining && gpu.issue('stage', 1) === -1, [at2, P.gpuOn]);
-    gpu.result(open, 3e6, 1);
+    gpu.result(open, 3e6, 1, gpu.issueId(open));
     want('a result while draining counts', !!R().scopes['stage'] && R().scopes['stage']!.n === 1, R().scopes);
     clock.t += 999; gpu.frame(); const drainOn = P.gpuOn;
     clock.t += 1; gpu.frame();
     want('the seal 1 s after the window closed: gpuOn 0, sealed', drainOn === 2 && P.gpuOn === 0 && R().sealed && !R().on && !R().draining, [drainOn, P.gpuOn, R().sealed]);
-    gpu.result(0, 1e6, 1); gpu.frame();
+    gpu.result(0, 1e6, 1, gpu.issueId(0)); gpu.frame();
     want('after the seal: a result is late, not counted; the window stays closed', R().counters['late'] === 1 && R().scopes['stage']!.n === 1 && P.gpuOn === 0 && gpu.issue('stage', 1) === -1, R().counters);
     gpu.start({ ms: 100 }); clock.t += 99; gpu.frame(); const msOn = P.gpuOn; clock.t += 1; gpu.frame();
     want('ms 100: open at 99 ms, draining at 100', msOn === 1 && P.gpuOn === 2, [msOn, P.gpuOn]);
@@ -1030,7 +1031,7 @@ function profilerGpuFailures(root: string): string[] | null {
     want('frames 0 is clamped to 1', P.gpuOn === 2 && R().frames === 1, [P.gpuOn, R().frames]);
     /* drops and fails of the render side; reset */
     gpu.start();
-    const a = gpu.issue('grid', 1), b = gpu.issue('ghost', 1); gpu.ended(a);
+    const a = gpu.issue('grid', 1), b = gpu.issue('ghost', 1); gpu.ended(a, gpu.issueId(a));
     gpu.drop(a, 'disjoint'); gpu.drop(a, 'disjoint'); gpu.dropAll('lost'); gpu.fail('foreignActive');
     want('drops: once per slot (disjoint 1, lost 1), foreignActive 1, nothing pending', R().counters['disjoint'] === 1 && R().counters['lost'] === 1 && R().counters['foreignActive'] === 1 && gpu.slot(b) === 0 && gpu.pending() === 0, R().counters);
     gpu.reset();
@@ -1291,6 +1292,101 @@ function profiler225Failures(root: string): [string, string[] | null][] {
         want('stop clears the probe timer', E.cleared === 1, E.cleared);
         return true;
     });
+    /* PROF-04: a GPU result is credited only to the issue it was made for (the audit: a 9 ms Stage result of a slot
+     * freed by its timeout was credited to the Grid query that reused the slot); an invalid duration is never a
+     * sample. The owner alone, then the renderer's real query path (render-pixi-gl.js) on a mocked WebGL2 context. */
+    check('PROF-04 GPU slot reuse: issue identity at the owner and through the renderer (mocked WebGL2), invalid durations, context loss', (want) => {
+        const E = profEnv(root), glFile = path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-pixi-gl.js');
+        if (!E || !fs.existsSync(glFile)) return false;
+        const { CP, clock } = E, g = CP.gpu as PGpu & { issueId(i: number): number; result(i: number, ns: number, gen: number, id?: number): void; ended(i: number, id?: number): void };
+        const R = (): PGpuReport => g.report();
+        g.start();
+        const i = g.issue('stage', 1), idOld = g.issueId(i); g.ended(i, idOld);
+        clock.t += 1001; g.frame();
+        const j = g.issue('grid', 1), idNew = g.issueId(j); g.ended(j, idNew);
+        g.result(i, 9e6, 1, idOld);
+        want('the slot freed by its timeout and issued again (same index): the old 9 ms Stage result is stale, Grid and Stage empty', j === i && idNew !== idOld && R().scopes['grid'] === null && R().scopes['stage'] === null && R().counters['stale'] === 1, [i, j, R().scopes, R().counters]);
+        g.result(j, 2e6, 1, idNew);
+        want('the new issue\'s own result: Grid 2 ms', !!R().scopes['grid'] && R().scopes['grid']!.max === 2, R().scopes);
+        const k = g.issue('ghost', 1); g.ended(k, g.issueId(k)); g.result(k, NaN, 1, g.issueId(k));
+        const k2 = g.issue('ghost', 1); g.ended(k2, g.issueId(k2)); g.result(k2, -5, 1, g.issueId(k2));
+        want('NaN and negative durations: invalid 2, no Ghost sample', R().counters['invalid'] === 2 && R().scopes['ghost'] === null, R().counters);
+        /* the renderer: its real _lmTimerBegin / End / Poll over a mocked WebGL2 context with the timer extension */
+        g.reset();
+        const ext = { TIME_ELAPSED_EXT: 0x88bf, GPU_DISJOINT_EXT: 0x8fbb };
+        interface MQ { id: number; avail: boolean; ns: number; begun: number }
+        const qs: MQ[] = [], deleted: MQ[] = [];
+        let active: MQ | null = null, lost = false;
+        const gl = {
+            QUERY_RESULT_AVAILABLE: 0x8867, QUERY_RESULT: 0x8866, CURRENT_QUERY: 0x8865,
+            isContextLost: (): boolean => lost, getExtension: (n: string): object | null => n === 'EXT_disjoint_timer_query_webgl2' ? ext : null,
+            getQuery: (): MQ | null => active, createQuery: (): MQ => { const q = { id: qs.length, avail: false, ns: 0, begun: 0 }; qs.push(q); return q; },
+            beginQuery: (_t: number, q: MQ): void => { active = q; q.begun++; q.avail = false; }, endQuery: (): void => { active = null; },
+            getParameter: (): boolean => false, getQueryParameter: (q: MQ, p: number): boolean | number => p === 0x8867 ? q.avail : q.ns, deleteQuery: (q: MQ): void => { deleted.push(q); }
+        };
+        const sb: Record<string, unknown> = { drawRender: {}, clientProfiler: CP, _lmMergeDescriptors: (t: object, s2: object): object => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s2)) };
+        sb['window'] = sb;
+        vm.createContext(sb);
+        vm.runInContext(fs.readFileSync(glFile, 'utf8'), sb, { filename: 'render-pixi-gl.js' });
+        const D = sb['drawRender'] as { _lmTimerBegin(P: object, l: string): number; _lmTimerEnd(P: object, i: number): void; _lmPixiBackendOf(): string; _lmGlGen: number };
+        D._lmPixiBackendOf = (): string => 'webgl'; D._lmGlGen = 1;
+        const P1: Record<string, unknown> = { gl, frameN: 1, lost: false }, P2: Record<string, unknown> = { gl, frameN: 1, lost: false };
+        const scope = (P: Record<string, unknown>, l: string): number => { const n = D._lmTimerBegin(P, l); if (n >= 0) D._lmTimerEnd(P, n); return n; };
+        g.start();
+        const s1 = scope(P1, 'stage'); g.frame();
+        clock.t += 1001; g.frame();
+        /* the old Stage query's result arrives after its slot timed out; one renderer: its next poll lets the slot go */
+        qs[0]!.avail = true; qs[0]!.ns = 9e6;
+        P1['frameN'] = 2; const s2 = scope(P1, 'grid');
+        P1['frameN'] = 3; qs[0]!.avail = true; qs[0]!.ns = 2e6; D._lmTimerBegin(P1, 'ghost');
+        want('one renderer state: the slot reused (its one query restarted for Grid, then Ghost), Grid gets its own 2 ms, Stage none', s1 === 0 && s2 === 0 && qs.length === 1 && qs[0]!.begun === 3 && !!R().scopes['grid'] && R().scopes['grid']!.max === 2 && R().scopes['stage'] === null, [s1, s2, qs.map((q) => q.begun), R().scopes]);
+        /* two renderer states (a restart): P1 still owns a pending Stage query of slot 0 when P2's Grid reuses the slot */
+        g.reset(); g.start();
+        const a = scope(P1, 'stage'); clock.t += 1001; g.frame();
+        const b = scope(P2, 'grid');
+        const qOld = qs.find((q) => q.begun > 0 && (P1['timerQ'] as { q: MQ[] }).q[a] === q)!;
+        qOld.avail = true; qOld.ns = 9e6;
+        P1['frameN'] = 9; D._lmTimerBegin(P1, 'ghost');
+        want('two renderer states: P1\'s late 9 ms Stage result is never credited to P2\'s Grid in the reused slot', a === 0 && b === 0 && R().scopes['grid'] === null && R().scopes['stage'] === null, [a, b, R().scopes]);
+        /* a lost context: P2's queries forgotten (lost), nothing deleted on the dead context */
+        lost = true; const nDel = deleted.length; P2['frameN'] = 5; D._lmTimerBegin(P2, 'stage');
+        want('context loss: the pending slot dropped (lost), no query deleted, no throw', R().counters['lost'] >= 1 && deleted.length === nDel && !P2['timerQ'], [R().counters, deleted.length]);
+        lost = false; g.reset();
+        return true;
+    });
+    /* PROF-05: the GPU capture's window and drain end by elapsed time also with no frame (the audit: a 100 ms capture
+     * still on after 2 s without frames, a stopped one still draining 2 s later); one one-shot timer at a time, none
+     * left after the seal or a reset; the report tells unavailable, no samples and sealed apart */
+    check('PROF-05 GPU capture bounded by time without frames, one timer, result status', (want) => {
+        const E = profEnv(root);
+        if (!E) return false;
+        const { CP, clock, W } = E, g = CP.gpu, R = (): PGpuReport & { status: string; samples: number } => g.report() as PGpuReport & { status: string; samples: number };
+        g.start({ ms: 100 }); clock.t += 2000;
+        const s1 = [R().status, CP.gpuOn];
+        g.start(); g.stop(); clock.t += 2000;
+        const s2 = [R().status, CP.gpuOn];
+        want('no frames: a 100 ms window 2 s later and a stopped capture 2 s later are both sealed (no-samples), gpuOn 0', s1.join() === 'no-samples,0' && s2.join() === 'no-samples,0', [s1, s2]);
+        /* the timers (window.setTimeout present): one pending at a time; the window's end, then the seal */
+        const tm = new Map<number, () => void>();
+        let nextId = 1;
+        W['setTimeout'] = (fn: () => void): number => { tm.set(nextId, fn); return nextId++; };
+        W['clearTimeout'] = (id: number): void => { tm.delete(id); };
+        const fire = (): void => { const [id, fn] = [...tm.entries()][0]!; tm.delete(id); fn(); };
+        g.start({ ms: 100 });
+        const n1 = tm.size; clock.t += 100; fire();
+        const st1 = [CP.gpuOn, tm.size]; clock.t += 1000; fire();
+        want('timers: one at the start; at the window\'s end draining with one seal timer; at the seal off with none', n1 === 1 && st1.join() === '2,1' && CP.gpuOn === 0 && tm.size === 0 && R().sealed, [n1, st1, CP.gpuOn, tm.size]);
+        g.start(); g.reset();
+        want('a reset clears its timer', tm.size === 0, tm.size);
+        g.start(); g.unavailable('no-extension'); g.stop(); clock.t += 1000; fire();
+        const un = R().status;
+        g.start(); const q = g.issue('stage', 1) as number; (g as PGpu & { ended(i: number, id: number): void }).ended(q, (g as unknown as { issueId(i: number): number }).issueId(q));
+        (g as unknown as { result(i: number, ns: number, gen: number, id: number): void }).result(q, 1e6, 1, (g as unknown as { issueId(i: number): number }).issueId(q));
+        g.stop(); clock.t += 1000; fire();
+        want('status: unavailable (no-extension, no sample), sealed with 1 sample, not-started after a reset', un === 'unavailable' && R().status === 'sealed' && R().samples === 1 && (g.reset(), R().status === 'not-started'), [un, R().status, R().samples]);
+        delete W['setTimeout']; delete W['clearTimeout'];
+        return true;
+    });
     return out;
 }
 /* the profiler's in-memory checks (--check and --profiler): clientProfiler.net and clientProfiler.gpu on a fake
@@ -1298,11 +1394,12 @@ function profiler225Failures(root: string): [string, string[] | null][] {
 function profilerChecks(root: string): number {
     let bad = 0;
     const ok = (name: string, c: boolean): void => { console.log((c ? 'ok   ' : 'FAIL ') + name); if (!c) bad++; };
-    const pnetBad = profilerNetFailures(root);
+    const guard = (fn: (r: string) => string[] | null): string[] | null => { try { return fn(root); } catch (e) { return ['threw: ' + (e instanceof Error ? e.message : String(e))]; } };
+    const pnetBad = guard(profilerNetFailures);
     if (pnetBad === null) console.log('UNCHECKED (no profiler-net.js) clientProfiler.net on a fake clock');
     else ok('clientProfiler.net (profiler-net.js) on a fake clock: capture epoch, phases, problems, outer scopes, RAF rows at 144 Hz and their breaks, setExpectedRafHz, per-capture baselines, the main gate, receipts and accepted worlds, the input split, the committed-aim token, the outgoing backlog (outBuffered) and the captcha rows', !pnetBad.length);
     for (const e of pnetBad || []) console.log('     ' + e);
-    const pgpuBad = profilerGpuFailures(root);
+    const pgpuBad = guard(profilerGpuFailures);
     if (pgpuBad === null) console.log('UNCHECKED (no clientProfiler.gpu) the GPU scopes owner on a fake clock');
     else ok('clientProfiler.gpu (profiler.js) on a fake clock: off, the ring of 8, unavailable rows null, stale (generation, role timing epoch, capture), age timeout, the window (frames, ms), the seal and late results', !pgpuBad.length);
     for (const e of pgpuBad || []) console.log('     ' + e);

@@ -282,10 +282,12 @@ type LmGpuScope = 'grid' | 'ghost' | 'stage';
 type LmGpuDrop = 'disjoint' | 'lost' | 'stale' | 'timeout' | 'beginFail' | 'endFail' | 'allocFail';
 type LmGpuFail = 'foreignActive' | 'skippedFull';
 type LmGpuUnavailable = 'no-extension' | 'webgpu' | 'canvas';
-type LmGpuCounter = LmGpuDrop | LmGpuFail | 'late' | 'unavailable';
+type LmGpuCounter = LmGpuDrop | LmGpuFail | 'late' | 'unavailable' | 'invalid';
 /* sealed: the window closed and its drain ended (later results are late); available: a query was
  * issued and no reason says otherwise; a scope's row is null without a sample, never 0 */
 interface LmGpuReport {
+    /* #225 PROF-05: the capture's state and its result kind; the valid samples of all scopes */
+    status: 'not-started' | 'capturing' | 'draining' | 'unavailable' | 'no-samples' | 'sealed'; samples: number;
     on: boolean; draining: boolean; epoch: number; sealed: boolean; frames: number; pending: number;
     available: boolean; reason: LmGpuUnavailable | 'not-started' | null;
     partial: true; complete: false;
@@ -300,9 +302,11 @@ interface LmClientGpu {
     /* the render side (render-pixi-gl.js _lmTimerBegin / _lmTimerEnd / _lmTimerPoll): a ring slot for
      * a query of label on context generation gen (-1: none), its end, its result (ns), a drop */
     issue(label: LmGpuScope, gen: number): number;
-    ended(i: number): void;
-    result(i: number, ns: number, gen: number): void;
-    drop(i: number, why: LmGpuDrop): void;
+    /* #225 PROF-04: the id of slot i's issue (never reused); ended, result and a render-side drop name it */
+    issueId(i: number): number;
+    ended(i: number, id: number): void;
+    result(i: number, ns: number, gen: number, id: number): void;
+    drop(i: number, why: LmGpuDrop, id?: number): void;
     dropAll(why: LmGpuDrop): void;
     fail(why: LmGpuFail): void;
     unavailable(r: LmGpuUnavailable): void;

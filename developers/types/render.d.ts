@@ -761,7 +761,7 @@ interface LmTimerQueryExt { readonly TIME_ELAPSED_EXT: number; readonly GPU_DISJ
 /* one PixiJS state's GPU timer queries (115 P22, render-pixi-gl.js _lmTimerBegin): the context generation
  * (_lmGlGen) and extension they were made for, one query per clientProfiler.gpu ring slot (made at its
  * first use, then reused), own: a bit per slot its query holds, the open slot (-1 none), the frame last polled */
-interface LmGpuTimerState { gen: number; ext: LmTimerQueryExt | null; q: (WebGLQuery | null)[]; own: number; open: number; polledF: number; }
+interface LmGpuTimerState { gen: number; ext: LmTimerQueryExt | null; q: (WebGLQuery | null)[]; own: number; open: number; polledF: number; sn: number[]; }
 interface LmPixiState {
     zoomStill?: boolean;
     /* the pool a mirror finish is committing into (_lmPixiMirrorFinish); _lmPxRestart of it meanwhile clears it */

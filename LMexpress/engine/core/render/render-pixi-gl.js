@@ -1137,7 +1137,7 @@
                     /* a restored context: the old queries forgotten, their results stale; the extension asked once per generation */
                     if (T)
                         this._lmTimerForget(T, g, 'stale');
-                    T = P.timerQ = { gen: gen, ext: this._lmRawGlTimerExt(gl), q: [null, null, null, null, null, null, null, null], own: 0, open: -1, polledF: -1 };
+                    T = P.timerQ = { gen: gen, ext: this._lmRawGlTimerExt(gl), q: [null, null, null, null, null, null, null, null], own: 0, open: -1, polledF: -1, sn: [0, 0, 0, 0, 0, 0, 0, 0] };
                     if (!T.ext)
                         g.unavailable('no-extension');
                 }
@@ -1151,7 +1151,7 @@
                     var o = T.open;
                     T.open = -1;
                     T.own &= ~(1 << o);
-                    g.drop(o, 'endFail');
+                    g.drop(o, 'endFail', T.sn[o]);
                     this._lmRawGlQueryEnd(gl, ext);
                 }
                 if (cp.gpuOn !== 1)
@@ -1163,16 +1163,18 @@
                 var i = g.issue(label, gen);
                 if (i < 0)
                     return -1;
+                /* the issue this query is for (#225 PROF-04): its end, result and drops name it */
+                var id = T.sn[i] = g.issueId(i);
                 var q = T.q[i] || (T.q[i] = this._lmRawGlQueryNew(gl));
                 if (!q) {
-                    g.drop(i, 'allocFail');
+                    g.drop(i, 'allocFail', id);
                     return -1;
                 }
                 try {
                     this._lmRawGlQueryBegin(gl, ext, q);
                 }
                 catch (e) {
-                    g.drop(i, 'beginFail');
+                    g.drop(i, 'beginFail', id);
                     return -1;
                 }
                 T.open = i;
@@ -1190,11 +1192,11 @@
             T.open = -1;
             try {
                 this._lmRawGlQueryEnd(gl, T.ext);
-                cp.gpu.ended(i);
+                cp.gpu.ended(i, T.sn[i]);
             }
             catch (e) {
                 T.own &= ~(1 << i);
-                cp.gpu.drop(i, 'endFail');
+                cp.gpu.drop(i, 'endFail', T.sn[i]);
             }
         },
         /* the ended queries' results, once per frame (the first scope): the disjoint flag read once
@@ -1202,9 +1204,9 @@
          * owner times a slot out after 1 s) */
         _lmTimerPoll(P, T, gl, ext, g) {
             T.polledF = P.frameN || 0;
-            /* slots the owner freed (timeout, sealed, a new capture) are no longer P's */
+            /* slots the owner freed (timeout, sealed, a new capture) or issued again are no longer P's */
             for (var f = 0; f < T.q.length; f++)
-                if ((T.own & (1 << f)) && !g.slot(f))
+                if ((T.own & (1 << f)) && (!g.slot(f) || g.issueId(f) !== T.sn[f]))
                     T.own &= ~(1 << f);
             if (!T.own)
                 return;
@@ -1216,13 +1218,14 @@
                         continue;
                     if (disjoint) {
                         T.own &= ~(1 << i);
-                        g.drop(i, 'disjoint');
+                        g.drop(i, 'disjoint', T.sn[i]);
                         continue;
                     }
                     var r = this._lmRawGlQueryResult(gl, q);
-                    if (r >= 0) {
+                    /* not available yet: -1; anything else (also a value that is not a number) goes to the owner */
+                    if (r !== -1) {
                         T.own &= ~(1 << i);
-                        g.result(i, r, T.gen);
+                        g.result(i, r, T.gen, T.sn[i]);
                     }
                 }
             }
@@ -1234,7 +1237,7 @@
         _lmTimerForget(T, g, why) {
             for (var i = 0; i < T.q.length; i++)
                 if (T.own & (1 << i))
-                    g.drop(i, why);
+                    g.drop(i, why, T.sn[i]);
             T.own = 0;
         },
         /* P's queries deleted: only those it made, on the live context of their generation */

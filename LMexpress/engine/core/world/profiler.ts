@@ -596,50 +596,80 @@
          * a ring of 8 that skips when full and never waits. gpuOn: 0 off (all the call sites read), 1
          * capturing, 2 draining (no new query; the issued ones polled until the seal, 1 s after the
          * window closed). A result counts only in the capture that issued it (its epoch, the role
-         * timing's epoch, the context generation) and before the seal; a slot older than 1 s is a
-         * timeout. Not a frame's whole GPU cost, not comparable with the CPU rows (webglMs is CPU). */
+         * timing's epoch, the context generation), for the issue it was made for (#225 PROF-04: each
+         * issue's id, never reused: a slot freed and issued again never takes the older query's result)
+         * and before the seal; a result that is not a finite number of ns >= 0 is invalid; a slot older
+         * than 1 s is a timeout. The window and the drain end by elapsed time also without frames (#225
+         * PROF-05: one one-shot timer at a time, and report() / issue() check the time; the queries the
+         * renderer made are deleted at its next frame, never waited for). report().status: not-started,
+         * capturing, draining, unavailable, no-samples or sealed. Not a frame's whole GPU cost, not
+         * comparable with the CPU rows (webglMs is CPU). */
         gpuOn: 0,
         gpu: (function () {
             var LABELS: LmGpuScope[] = ['grid', 'ghost', 'stage'], RING = 8, AGE = 1000, H = window._lmProfilerNet;
             var st = new Uint8Array(RING), lab = new Uint8Array(RING), ep = new Uint32Array(RING), gen = new Float64Array(RING), at = new Float64Array(RING);
+            /* each slot's issue id (PROF-04): one more at every issue, never reset */
+            var sn = new Float64Array(RING), serial = 0;
             var HS = H.histNew(LABELS.length);
-            var epoch = 0, netEp = 0, reason: LmGpuUnavailable | '' = '', issued = 0, frames = 0, maxFrames = 600, ms = 10000, openAt = 0, sealAt = 0, sealed = false;
+            var epoch = 0, netEp = 0, reason: LmGpuUnavailable | '' = '', issued = 0, frames = 0, maxFrames = 600, ms = 10000, openAt = 0, sealAt = 0, sealed = false, started = false;
+            /* PROF-05: the one pending one-shot timer (the window's end, then the seal; 0: none) */
+            var tmr = 0;
             function zero(): Record<LmGpuCounter, number> {
-                return { skippedFull: 0, foreignActive: 0, beginFail: 0, endFail: 0, allocFail: 0, disjoint: 0, lost: 0, stale: 0, timeout: 0, late: 0, unavailable: 0 };
+                return { skippedFull: 0, foreignActive: 0, beginFail: 0, endFail: 0, allocFail: 0, disjoint: 0, lost: 0, stale: 0, timeout: 0, late: 0, unavailable: 0, invalid: 0 };
             }
             var cnt = zero();
             function on(): 0 | 1 | 2 { var p = window.clientProfiler; return p ? p.gpuOn : 0; }
             function setOn(v: 0 | 1 | 2) { var p = window.clientProfiler; if (p) p.gpuOn = v; }
             function netEpoch() { return H ? H.epoch : 0; }
             function clamp(v: number | undefined, d: number, lo: number, hi: number) { return typeof v === 'number' && v === v ? Math.min(hi, Math.max(lo, Math.round(v))) : d; }
+            function disarm() { if (tmr && typeof window.clearTimeout === 'function') window.clearTimeout(tmr); tmr = 0; }
+            /* a timer in d ms that checks the time (none without window.setTimeout: report() and issue() still check it) */
+            function arm(d: number) { disarm(); if (typeof window.setTimeout === 'function') tmr = window.setTimeout(function () { tmr = 0; try { tick(performance.now()); } catch (e) { } }, Math.max(0, d)); }
+            function seal() { sealed = true; api.dropAll('timeout'); setOn(0); disarm(); }
+            /* the window by its ms and the drain by elapsed time (PROF-05): at now, a window past its ms drains
+             * (sealed AGE after its end), a drain past its seal is sealed */
+            function tick(now: number) {
+                var g = on();
+                if (g === 1 && now - openAt >= ms) { setOn(2); sealAt = openAt + ms + AGE; g = 2; }
+                if (g !== 2) return;
+                if (now >= sealAt) seal(); else if (!tmr) arm(sealAt - now);
+            }
+            function samples() { var n = 0; for (var k = 0; k < LABELS.length; k++) { var r = H.histRow(HS, k); if (r) n += r.n; } return n; }
             var api: LmClientGpu = {
                 start: function (o) {
                     st.fill(0); H.histClear(HS); cnt = zero();
-                    epoch++; netEp = netEpoch(); reason = ''; issued = 0; frames = 0; sealed = false; sealAt = 0;
+                    epoch++; netEp = netEpoch(); reason = ''; issued = 0; frames = 0; sealed = false; sealAt = 0; started = true;
                     maxFrames = clamp(o && o.frames, 600, 1, 3600); ms = clamp(o && o.ms, 10000, 100, 60000);
                     openAt = performance.now();
                     setOn(1);
+                    arm(ms);
                 },
-                stop: function () { if (on() === 1) { setOn(2); sealAt = performance.now() + AGE; } },
+                stop: function () { if (on() === 1) { setOn(2); sealAt = performance.now() + AGE; arm(AGE); } },
                 issue: function (label, g) {
+                    var now = performance.now();
+                    if (on() === 1 && now - openAt >= ms) tick(now);
                     if (on() !== 1 || frames >= maxFrames) return -1;
                     for (var i = 0; i < RING; i++) if (!st[i]) {
-                        st[i] = 1; lab[i] = LABELS.indexOf(label); ep[i] = epoch; gen[i] = g; at[i] = performance.now(); issued++;
+                        st[i] = 1; lab[i] = LABELS.indexOf(label); ep[i] = epoch; gen[i] = g; at[i] = now; sn[i] = ++serial; issued++;
                         return i;
                     }
                     cnt.skippedFull++;
                     return -1;
                 },
-                ended: function (i) { if (st[i] === 1) st[i] = 2; },
-                result: function (i, ns, g) {
+                issueId: function (i) { return sn[i] || 0; },
+                ended: function (i, id) { if (st[i] === 1 && sn[i] === id) st[i] = 2; },
+                result: function (i, ns, g, id) {
                     /* after the seal nothing counts (the slots were dropped there): late */
-                    if (sealed) { st[i] = 0; cnt.late++; return; }
-                    if (!st[i]) return;
+                    if (sealed) { if (sn[i] === id) st[i] = 0; cnt.late++; return; }
+                    /* PROF-04: a slot freed (and maybe issued again) since this query began: never credited */
+                    if (!st[i] || sn[i] !== id) { cnt.stale++; return; }
                     st[i] = 0;
-                    if (ep[i] !== epoch || netEp !== netEpoch() || gen[i] !== g) cnt.stale++;
+                    if (!(ns >= 0 && ns < Infinity)) cnt.invalid++;
+                    else if (ep[i] !== epoch || netEp !== netEpoch() || gen[i] !== g) cnt.stale++;
                     else H.histPut(HS, lab[i], ns / 1e6);
                 },
-                drop: function (i, why) { if (st[i]) { st[i] = 0; cnt[why]++; } },
+                /* a slot dropped (id: only while it is still that issue's; none: the owner's own drop) */
+                drop: function (i, why, id) { if (st[i] && (id === undefined || sn[i] === id)) { st[i] = 0; cnt[why]++; } },
                 dropAll: function (why) { for (var i = 0; i < RING; i++) api.drop(i, why); },
                 fail: function (why) { cnt[why]++; },
                 unavailable: function (r) { if (reason !== r) { reason = r; cnt.unavailable++; } },
@@ -651,13 +681,17 @@
                         frames++;
                         /* a new role timing capture (net.start / reset): what was issued before it is stale */
                         if (netEp !== netEpoch()) { netEp = netEpoch(); epoch++; }
-                        if (frames >= maxFrames || now - openAt >= ms) api.stop();
-                    } else if (g === 2 && now >= sealAt) { sealed = true; api.dropAll('timeout'); setOn(0); return; }
+                        if (frames >= maxFrames) api.stop();
+                    }
+                    tick(now);
+                    if (!on()) return;
                     for (var i = 0; i < RING; i++) if (st[i] && now - at[i] > AGE) api.drop(i, 'timeout');
                 },
                 report: function () {
-                    var g = on();
+                    tick(performance.now());
+                    var g = on(), n = samples();
                     return {
+                        status: g === 1 ? 'capturing' : g === 2 ? 'draining' : !started ? 'not-started' : reason && !n ? 'unavailable' : !n ? 'no-samples' : 'sealed', samples: n,
                         on: g === 1, draining: g === 2, epoch: epoch, sealed: sealed, frames: frames, pending: api.pending(),
                         available: reason === '' && issued > 0, reason: reason || (issued ? null : 'not-started'), partial: true, complete: false,
                         scopes: { grid: H.histRow(HS, 0), ghost: H.histRow(HS, 1), stage: H.histRow(HS, 2) },
@@ -666,8 +700,8 @@
                     };
                 },
                 reset: function () {
-                    setOn(0); st.fill(0); H.histClear(HS); cnt = zero();
-                    epoch++; reason = ''; issued = 0; frames = 0; sealed = false;
+                    setOn(0); st.fill(0); H.histClear(HS); cnt = zero(); disarm();
+                    epoch++; reason = ''; issued = 0; frames = 0; sealed = false; started = false;
                 }
             };
             return api;

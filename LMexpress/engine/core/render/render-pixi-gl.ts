@@ -859,21 +859,23 @@
                 if (!T || T.gen !== gen) {
                     /* a restored context: the old queries forgotten, their results stale; the extension asked once per generation */
                     if (T) this._lmTimerForget(T, g, 'stale');
-                    T = P.timerQ = { gen: gen, ext: this._lmRawGlTimerExt(gl), q: [null, null, null, null, null, null, null, null], own: 0, open: -1, polledF: -1 };
+                    T = P.timerQ = { gen: gen, ext: this._lmRawGlTimerExt(gl), q: [null, null, null, null, null, null, null, null], own: 0, open: -1, polledF: -1, sn: [0, 0, 0, 0, 0, 0, 0, 0] };
                     if (!T.ext) g.unavailable('no-extension');
                 }
                 var ext = T.ext;
                 if (!ext) return -1;
                 if (T.polledF !== (P.frameN || 0)) this._lmTimerPoll(P, T, gl, ext, g);
                 /* an own scope left open (a throw between begin and end) */
-                if (T.open >= 0) { var o = T.open; T.open = -1; T.own &= ~(1 << o); g.drop(o, 'endFail'); this._lmRawGlQueryEnd(gl, ext); }
+                if (T.open >= 0) { var o = T.open; T.open = -1; T.own &= ~(1 << o); g.drop(o, 'endFail', T.sn[o]); this._lmRawGlQueryEnd(gl, ext); }
                 if (cp.gpuOn !== 1) return -1;
                 if (this._lmRawGlQueryBusy(gl, ext)) { g.fail('foreignActive'); return -1; }
                 var i = g.issue(label, gen);
                 if (i < 0) return -1;
+                /* the issue this query is for (#225 PROF-04): its end, result and drops name it */
+                var id = T.sn[i] = g.issueId(i);
                 var q = T.q[i] || (T.q[i] = this._lmRawGlQueryNew(gl));
-                if (!q) { g.drop(i, 'allocFail'); return -1; }
-                try { this._lmRawGlQueryBegin(gl, ext, q); } catch (e) { g.drop(i, 'beginFail'); return -1; }
+                if (!q) { g.drop(i, 'allocFail', id); return -1; }
+                try { this._lmRawGlQueryBegin(gl, ext, q); } catch (e) { g.drop(i, 'beginFail', id); return -1; }
                 T.open = i;
                 T.own |= 1 << i;
                 return i;
@@ -883,30 +885,31 @@
             var T = P.timerQ, cp = window.clientProfiler, gl = P.gl;
             if (i < 0 || !T || T.open !== i || !cp || !gl || !T.ext) return;
             T.open = -1;
-            try { this._lmRawGlQueryEnd(gl, T.ext); cp.gpu.ended(i); } catch (e) { T.own &= ~(1 << i); cp.gpu.drop(i, 'endFail'); }
+            try { this._lmRawGlQueryEnd(gl, T.ext); cp.gpu.ended(i, T.sn[i]); } catch (e) { T.own &= ~(1 << i); cp.gpu.drop(i, 'endFail', T.sn[i]); }
         },
         /* the ended queries' results, once per frame (the first scope): the disjoint flag read once
          * (set: every ended one dropped); a result not available yet stays for the next poll (the
          * owner times a slot out after 1 s) */
         _lmTimerPoll(P, T, gl, ext, g) {
             T.polledF = P.frameN || 0;
-            /* slots the owner freed (timeout, sealed, a new capture) are no longer P's */
-            for (var f = 0; f < T.q.length; f++) if ((T.own & (1 << f)) && !g.slot(f)) T.own &= ~(1 << f);
+            /* slots the owner freed (timeout, sealed, a new capture) or issued again are no longer P's */
+            for (var f = 0; f < T.q.length; f++) if ((T.own & (1 << f)) && (!g.slot(f) || g.issueId(f) !== T.sn[f])) T.own &= ~(1 << f);
             if (!T.own) return;
             try {
                 var disjoint = this._lmRawGlDisjoint(gl, ext);
                 for (var i = 0; i < T.q.length; i++) {
                     var q = T.q[i];
                     if (!(T.own & (1 << i)) || g.slot(i) !== 2 || !q) continue;
-                    if (disjoint) { T.own &= ~(1 << i); g.drop(i, 'disjoint'); continue; }
+                    if (disjoint) { T.own &= ~(1 << i); g.drop(i, 'disjoint', T.sn[i]); continue; }
                     var r = this._lmRawGlQueryResult(gl, q);
-                    if (r >= 0) { T.own &= ~(1 << i); g.result(i, r, T.gen); }
+                    /* not available yet: -1; anything else (also a value that is not a number) goes to the owner */
+                    if (r !== -1) { T.own &= ~(1 << i); g.result(i, r, T.gen, T.sn[i]); }
                 }
             } catch (e) { this._lmTimerForget(T, g, 'endFail'); }
         },
         /* T's slots dropped (why) and forgotten (their queries stay, reusable or the dead context's) */
         _lmTimerForget(T, g, why) {
-            for (var i = 0; i < T.q.length; i++) if (T.own & (1 << i)) g.drop(i, why);
+            for (var i = 0; i < T.q.length; i++) if (T.own & (1 << i)) g.drop(i, why, T.sn[i]);
             T.own = 0;
         },
         /* P's queries deleted: only those it made, on the live context of their generation */
