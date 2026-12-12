@@ -2553,6 +2553,22 @@ check('homepage regions behave like the pinned index.html scripts (synthetic DOM
     assert(closeBtn);
     dismissEnv.click(closeBtn);
     assert.equal(dismissEnv.root.getElementById('lm-ref-banner'), null, 'WEB-076: close button dismisses banner');
+    /* #216: a language switch while the banner shows translates it again; once it is gone, its listener is removed */
+    {
+        let lang = 'en';
+        const langFns: Array<() => void> = [];
+        const langEnv = env({ href: 'https://www.legendmod.ml/?ref=abc', lmT: (k: string) => lang + ':' + k });
+        langEnv.ctx['LMi18n'] = { onChange: (fn: () => void) => { langFns.push(fn); return () => { langFns.splice(langFns.indexOf(fn), 1); }; } };
+        langEnv.run(newOf('referral'));
+        const shown = langEnv.root.getElementById('lm-ref-banner');
+        const closeEl = shown?.querySelector('.lm-ref-close');
+        lang = 'ar';
+        langFns.slice().forEach(fn => fn());
+        assert.ok(shown && closeEl && /ar:site\.index\.invitedBy/.test(shown.children[0].innerHTML) && closeEl.attrs.get('aria-label') === 'ar:site.index.clickToDismiss',
+            '#216: the shown banner follows a language switch');
+        langEnv.click(closeEl);
+        assert.equal(langFns.length, 0, '#216: the dismissed banner leaves no language listener');
+    }
 
     // The pinned manifest script leaked a global m; the native one keeps it local, and nothing reads it
     const leaks = (src: string): boolean => { const ctx: Record<string, unknown> = { location: { hostname: 'www.legendmod.ml' }, document: { createElement: () => ({}), head: { appendChild: (): void => undefined } } }; vm.runInNewContext(src, ctx); return 'm' in ctx; };

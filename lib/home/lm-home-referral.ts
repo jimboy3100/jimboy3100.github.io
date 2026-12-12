@@ -19,14 +19,24 @@
             (reduced ? '' : 'animation:lmRefSlide 0.4s ease;');
           /* the name goes in as text (not HTML): the pack text has a {name} place for it */
           var textWrap = document.createElement('span');
-          textWrap.innerHTML = lmT('site.index.invitedBy', { name: '<strong>' + ref.replace(/[<>"'&]/g, '') + '</strong>' });
-          var dismissLabel = lmT('site.index.clickToDismiss') || 'Dismiss';
+          var name = '<strong>' + ref.replace(/[<>"'&]/g, '') + '</strong>';
           var closeBtn = document.createElement('button');
           closeBtn.type = 'button';
           closeBtn.className = 'lm-ref-close';
           closeBtn.textContent = '\u00d7';
-          closeBtn.setAttribute('aria-label', dismissLabel);
-          closeBtn.title = dismissLabel;
+          /* #216: the texts in the page's language, again when it is switched while the banner shows */
+          var label = function () {
+            textWrap.innerHTML = lmT('site.index.invitedBy', { name: name });
+            var dismissLabel = lmT('site.index.clickToDismiss') || 'Dismiss';
+            closeBtn.setAttribute('aria-label', dismissLabel);
+            closeBtn.title = dismissLabel;
+          };
+          label();
+          var offLang: (() => void) | null = null;
+          if (window.LMi18n && typeof window.LMi18n.onChange === 'function') {
+            var off = window.LMi18n.onChange(function () { if (banner.parentNode) label(); });
+            offLang = typeof off === 'function' ? off : null;
+          }
           closeBtn.style.cssText = 'position:absolute;right:12px;top:50%;transform:translateY(-50%);' +
             'background:rgba(0,0,0,0.22);border:1px solid rgba(255,255,255,0.45);border-radius:4px;' +
             'color:#fff;cursor:pointer;font-size:18px;line-height:1;padding:2px 8px;';
@@ -36,6 +46,7 @@
             if (fadeTimer) { clearTimeout(fadeTimer); fadeTimer = null; }
             if (removeTimer) { clearTimeout(removeTimer); removeTimer = null; }
             if (banner.parentNode) banner.remove();
+            if (offLang) { offLang(); offLang = null; }
           }
           closeBtn.addEventListener('click', dismissBanner);
           banner.appendChild(textWrap);
