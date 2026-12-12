@@ -1022,10 +1022,18 @@ interface LmPixiFxBatchState {
 interface LmPixiSphere {
     cell: LmPixiCellShader; jelly: LmPixiCellShader | null; cell0: LmPixiCellShader; jelly0: LmPixiCellShader | null;
     cellOn: boolean; jellyOn: boolean;
+    /* the context generation (_lmGlGen) the programs are linked in; the links not handed to PixiJS
+     * yet (null: all are); a link failed (the mode declines) */
+    gen: number; links: { gp: LmPixiWorldProgram; job: LmGlLinkJob }[] | null; fail: boolean;
 }
+/* #201: a program link that does not wait (_lmRawGlLinkStart): its shaders until it is done (null
+ * after), par: asked with KHR_parallel_shader_compile */
+interface LmGlLinkJob { prog: WebGLProgram; vs: WebGLShader | null; fs: WebGLShader | null; par: boolean }
 interface LmSphereState { on: boolean; why: string; frames: number; classic: number }
 interface LmPixiCellState extends LmPixiTextState, LmPixiFxBatchState {
     lm25?: LmPixiSphere | null;
+    /* #201: PixiJS's program build of the WebGL backend (_lm25Ready hands it a linked program) */
+    renderer: LmPixiTextState['renderer'] & { shader?: { _getProgramData?(program: LmPixiWorldProgram): unknown } };
     fxProg: LmPixiFxBatchState['fxProg'];
     layers: { text: LmPixiCellContainer; cells: LmPixiWorldContainer; bands: LmPixiCellContainer };
     parts: LmPixiWorldNode[]; cellMax: number; cellData: Float32Array; cellQuad: LmPixiWorldBuffer<Float32Array>;
@@ -1792,8 +1800,13 @@ interface DrawRender {
     _lmGlProgram(gl: WebGL2RenderingContext, prog: WebGLProgram | null): void;
     /* gl is there and lost */
     _lmRawGlLost(gl: WebGL2RenderingContext | null | undefined): boolean;
-    /* #201: a test link of the sources on gl (deleted at once); false: they do not compile or link */
-    _lmRawGlProbe(gl: WebGL2RenderingContext, vsSource: string, fsSource: string, label: string): boolean;
+    /* #201: a program link that does not wait (null: lost context); where it is (0 linking, 1 linked,
+     * -1 failed and deleted; wait: ask without the extension); let go before it was adopted */
+    _lmRawGlLinkStart(gl: WebGL2RenderingContext, vsSource: string, fsSource: string): LmGlLinkJob | null;
+    _lmRawGlLinkPoll(gl: WebGL2RenderingContext, job: LmGlLinkJob, wait: boolean): number;
+    _lmRawGlLinkFree(gl: WebGL2RenderingContext, job: LmGlLinkJob): void;
+    /* #201: PixiJS takes the linked prog while make runs its program build (false: not taken, deleted) */
+    _lmRawGlAdoptProgram(gl: WebGL2RenderingContext, prog: WebGLProgram, make: () => void): boolean;
     /* 115 P19: PixiJS's state cache reset after raw GL calls (P.rawGl), counted in lmCounters pixiResets */
     _lmPixiRawReset(P: { rawGl?: boolean; renderer?: { resetState?: () => void } | null } | null | undefined): void;
     /* MAX_TEXTURE_SIZE (0: not known) / MAX_ARRAY_TEXTURE_LAYERS (0: not known) */
@@ -1965,7 +1978,9 @@ interface DrawRender {
     lm25Set(on: boolean): string;
     lm25State(): LmSphereState;
     _lm25Drop(why: string): void;
-    _lm25Lost(fresh: boolean): string;
+    _lm25Lost(fresh: boolean, P0: LmPixiCellState | null | undefined, gen0: number | undefined, seq0: number | undefined): string;
+    _lm25Unlink(S: LmPixiSphere, gl: WebGL2RenderingContext): void;
+    _lm25Ready(P: LmPixiCellState, S: LmPixiSphere): number;
     _lm25Glsl(): { cellVs: string; cellFs: string; jellyVs: string; jellyFs: string } | null;
     _lm25Make(P: LmPixiCellState): LmPixiSphere | null;
     _lm25Put(P: LmPixiCellState): void;

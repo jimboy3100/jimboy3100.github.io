@@ -1,7 +1,6 @@
 /* PixiJS cell renderer: fixed and jelly geometry, ordered runs, replay filters and raster slots. Shared packing with WebGL. */
 (function () {
     var drawRender = window.drawRender;
-
     window._lmMergeDescriptors(drawRender, {
         _lmPixiLargeSpecialName(name: string): LmLargeSpecialName | undefined {
             return name === 'iconSpecialSkinEffectsHero1' ||
@@ -3608,10 +3607,12 @@
          * not cover (ordered frames, Liquid, contours, the Dying Light virus picture, frames of the
          * Canvas2D painters) is drawn classic as a whole, never mixed. Leaving the spectator view, a
          * spawn, another server, a lost context or another backend turn it off (asked again by hand).
-         * Off: one read in drawPixiCellScene and one in each packer; nothing is made before it is asked. */
+         * Off: one read in drawPixiCellScene and one in each packer; nothing is made before it is asked.
+         * The variant programs are linked once, without waiting (_lm25Make, _lm25Ready): the frames
+         * stay classic ('preparing') until both are linked, then PixiJS takes them as they are. */
         lm25Set(on: boolean): string {
             if (!on) { this._lm25Drop(''); return ''; }
-            var why = this._lm25Lost(true);
+            var why = this._lm25Lost(true, null, 0, 0);
             var P = this._lmPixi as LmPixiCellState;
             if (!why && !this._lm25Make(P)) why = 'shader';
             if (why) { this._lm25Drop(why); return why; }
@@ -3633,16 +3634,18 @@
             this._lm25Why = why;
             this._lm25P = null;
         },
-        /* '' while the mode may stay on, else why not; fresh: asked now (no earlier context or connection) */
-        _lm25Lost(fresh: boolean): string {
+        /* '' while the mode may stay on, else why not; fresh: asked now (no
+         * earlier context or connection), else P0 / gen0 / seq0: the PixiJS state, context generation
+         * and connection it was asked in */
+        _lm25Lost(fresh: boolean, P0: LmPixiCellState | null | undefined, gen0: number | undefined, seq0: number | undefined): string {
             var P = this._lmPixi as (LmPixiCellState & { state?: string; lost?: boolean }) | null | undefined;
             if (!P || !P.cells || P.state !== 'ready' || P.lost || !this._lmPixiActive()) return 'backend';
-            if (!fresh && (P !== this._lm25P || (this._lmGlGen || 0) !== this._lm25Gen)) return 'backend';
+            if (!fresh && (P !== P0 || (this._lmGlGen || 0) !== gen0)) return 'backend';
             var LM = window.legendmod;
             if (!LM || LM.play || (LM.playerCellsMulti && LM.playerCellsMulti.length)) return 'spectator';
             if (LM.isLegendWorld) return 'el';
             if ((typeof lmSessionType === 'function' ? lmSessionType() : '') !== 'spectate') return 'spectator';
-            if (!fresh && +(LM._connectSeq || 0) !== this._lm25Seq) return 'server';
+            if (!fresh && +(LM._connectSeq || 0) !== seq0) return 'server';
             return '';
         },
         /* the variant fragment sources: the classic ones with the light added after the body and skin
@@ -3676,26 +3679,84 @@
             /* (a comment keeps the vertex source, so the program key, apart from the classic one) */
             return { cellVs: C.vs + '\n/* lm-cell-sphere */\n', cellFs: cellFs, jellyVs: J.fillVs + '\n/* lm-jelly-sphere */\n', jellyFs: jellyFs };
         },
-        /* the variant shaders of this context, made once when first asked (a test link first, so a
-         * failure only declines the mode); they share the meshes' uniform groups and skin arrays */
+        /* the variant shaders of this context, made once when first asked (again after a lost
+         * context); they share the meshes' uniform groups and skin arrays. Their programs are linked
+         * here from PixiJS's own processed sources without waiting (_lmRawGlLinkStart), so the ask
+         * does not block; _lm25Ready hands them to PixiJS once linked. null: no variant (a link that
+         * failed before declines at once) */
         _lm25Make(P: LmPixiCellState): LmPixiSphere | null {
-            if (P.lm25) return P.lm25;
-            var G = this._lm25Glsl(), gl = this._lmSkinGl();
-            if (!G || !gl) return null;
-            var ok = this._lmRawGlProbe(gl, G.cellVs, G.cellFs, 'lm-cell-sphere') &&
-                (!P.jelly || this._lmRawGlProbe(gl, G.jellyVs, G.jellyFs, 'lm-jelly-sphere'));
-            P.renderer.resetState();
-            P.rawGl = false;
-            if (!ok) return null;
-            var X = window.PIXI as LmPixiApi, c0 = P.cells.shader, r0 = c0.resources;
-            var cell = new X.Shader({ glProgram: new X.GlProgram({ vertex: G.cellVs, fragment: G.cellFs, name: 'lm-cell-sphere' }),
-                resources: { lmCell: P.cellU, lmPass: r0.lmPass, u_skinArray: r0.u_skinArray, u_skinArray2: r0.u_skinArray2 } });
-            var j0 = P.jelly && P.jellyFill ? P.jellyFill.mesh.shader : null, jelly = null;
-            if (j0) {
-                jelly = new X.Shader({ glProgram: new X.GlProgram({ vertex: G.jellyVs, fragment: G.jellyFs, name: 'lm-jelly-sphere' }),
-                    resources: { lmJelly: P.jellyU, u_skinArray: j0.resources.u_skinArray, u_skinArray2: j0.resources.u_skinArray2 } });
+            var gen = this._lmGlGen || 0, S = P.lm25, gl = P.gl;
+            if (S && (S.fail || S.gen === gen)) return S.fail ? null : S;
+            if (!gl || this._lmRawGlLost(gl)) return null;
+            if (!S) {
+                var G = this._lm25Glsl();
+                if (!G) return null;
+                var X = window.PIXI as LmPixiApi, c0 = P.cells.shader, r0 = c0.resources;
+                var cell = new X.Shader({ glProgram: new X.GlProgram({ vertex: G.cellVs, fragment: G.cellFs, name: 'lm-cell-sphere' }),
+                    resources: { lmCell: P.cellU, lmPass: r0.lmPass, u_skinArray: r0.u_skinArray, u_skinArray2: r0.u_skinArray2 } });
+                var j0 = P.jelly && P.jellyFill ? P.jellyFill.mesh.shader : null, jelly = null;
+                if (j0) {
+                    jelly = new X.Shader({ glProgram: new X.GlProgram({ vertex: G.jellyVs, fragment: G.jellyFs, name: 'lm-jelly-sphere' }),
+                        resources: { lmJelly: P.jellyU, u_skinArray: j0.resources.u_skinArray, u_skinArray2: j0.resources.u_skinArray2 } });
+                }
+                S = P.lm25 = { cell: cell, jelly: jelly, cell0: c0, jelly0: j0, cellOn: false, jellyOn: false, gen: gen, links: [], fail: false };
             }
-            return (P.lm25 = { cell: cell, jelly: jelly, cell0: c0, jelly0: j0, cellOn: false, jellyOn: false });
+            S.gen = gen;
+            S.links = [];
+            var progs = S.jelly ? [S.cell.glProgram, S.jelly.glProgram] : [S.cell.glProgram];
+            for (var i = 0; i < progs.length; i++) {
+                /* (PixiJS's processed sources, the ones its own build would link) */
+                var gp = progs[i]!, job = this._lmRawGlLinkStart(gl, gp.vertex || '', gp.fragment || '');
+                if (!job) { this._lm25Unlink(S, gl); return null; }
+                S.links.push({ gp: gp, job: job });
+            }
+            P.rawGl = true;
+            return S;
+        },
+        /* the links of S not handed to PixiJS let go (lost context, a failed link) */
+        _lm25Unlink(S: LmPixiSphere, gl: WebGL2RenderingContext): void {
+            var L = S.links;
+            S.links = null;
+            if (!L || this._lmRawGlLost(gl)) return;
+            for (var i = 0; i < L.length; i++) this._lmRawGlLinkFree(gl, L[i]!.job);
+        },
+        /* once per frame while the variants are linked: 1 all handed to PixiJS, 0 not yet (the frame
+         * stays classic), -1 a link failed (the mode declines, also when asked again). Without
+         * KHR_parallel_shader_compile one program is asked per frame, and the question waits for it */
+        _lm25Ready(P: LmPixiCellState, S: LmPixiSphere): number {
+            var L = S.links, gl = P.gl;
+            if (!L) return 1;
+            if (!gl || S.gen !== (this._lmGlGen || 0)) return -1;
+            var sys = P.renderer.shader, waited = false;
+            for (var i = 0; i < L.length; i++) {
+                var job = L[i]!.job, done = job.vs ? 0 : 1;
+                if (!done && (job.par || !waited)) {
+                    waited = !job.par;
+                    done = this._lmRawGlLinkPoll(gl, job, true);
+                }
+                if (done < 0) { S.fail = true; this._lm25Unlink(S, gl); return -1; }
+                if (!done) return 0;
+            }
+            /* all linked: PixiJS takes them (its own build reads their attributes and uniforms) */
+            S.links = null;
+            P.rawGl = true;
+            for (i = 0; i < L.length; i++) {
+                var gp = L[i]!.gp, prog = L[i]!.job.prog;
+                if (sys && typeof sys._getProgramData === 'function') {
+                    try {
+                        this._lmRawGlAdoptProgram(gl, prog, function () { sys!._getProgramData!(gp); });
+                    } catch (e) {
+                        /* (the program as PixiJS would not take it: the mode declines, the renderer stays) */
+                        this._lmRawGlLinkFree(gl, L[i]!.job);
+                        S.fail = true;
+                        return -1;
+                    }
+                } else {
+                    /* (no such build: PixiJS links the same sources itself on the first frame) */
+                    this._lmRawGlLinkFree(gl, L[i]!.job);
+                }
+            }
+            return 1;
         },
         /* the classic shaders back on the meshes (every frame starts with them: the ordered runs take theirs from there) */
         _lm25Put(P: LmPixiCellState): void {
@@ -3706,9 +3767,13 @@
         },
         /* a frame of drawPixiCellScene while the mode is asked, before its meshes are submitted */
         _lm25Frame(P: LmPixiCellState, jelly: boolean, ord: boolean): void {
-            var why = this._lm25Lost(false);
+            var why = this._lm25Lost(false, this._lm25P, this._lm25Gen, this._lm25Seq);
             if (why) { this._lm25Drop(why); return; }
             var N = this._lm25N!, ms = defaultmapsettings, S = P.lm25;
+            /* the variants still linking: this frame classic; a failed link turns the mode off */
+            var rd = S && S.links ? this._lm25Ready(P, S) : 1;
+            if (rd < 0) { this._lm25Drop('shader'); return; }
+            if (!rd) { N.classic++; this._lm25Why = 'preparing'; return; }
             var skip = !S || (jelly && !S.jelly) ? 'shader' : ord ? 'ordered' : ms.cellContours ? 'contours' :
                 jelly && ms.cellPhysicsMode === 'liquid' ? 'liquid' : jelly && _lmDlVirus ? 'dyingLight' : '';
             if (skip || !S) { N.classic++; this._lm25Why = skip; return; }

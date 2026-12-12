@@ -13824,7 +13824,7 @@
     "it": ""
   },
   "modules.director.expSphereNote": {
-    "en": "Not saved. FPS will drop, a lot in big fights, and the first switch-on can freeze the game for a moment. Spectator view on PixiJS WebGL2 only; turns off on spawn, server change or leaving the spectator view.",
+    "en": "Not saved. FPS will drop, a lot in big fights. Spectator view on PixiJS WebGL2 only; turns off on spawn, server change or leaving the spectator view.",
     "el": "",
     "es": "",
     "bg": "",
@@ -14023,6 +14023,24 @@
   },
   "modules.director.expWhyDyingLight": {
     "en": "the Dying Light virus picture is not covered",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
+  },
+  "modules.director.expWhyPreparing": {
+    "en": "preparing the shaders",
     "el": "",
     "es": "",
     "bg": "",

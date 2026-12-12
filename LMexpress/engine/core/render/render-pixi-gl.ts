@@ -157,19 +157,87 @@
             console.warn('[LegendMod WebGL] ' + message);
             return null;
         },
-        /* #201: the sources compile and link on gl (a test link, deleted at once; no program is bound
-         * or kept), so a variant PixiJS would link later cannot fail in a present */
-        _lmRawGlProbe(gl, vsSource, fsSource, label) {
-            var prog = this._lmGlLinkProgram(gl, vsSource, fsSource, label, false);
-            if (!prog) return false;
-            try { gl.deleteProgram(prog); } catch (e) { }
-            return true;
-        },
         /* why prog did not link on gl (its info log, at most 160 characters), or null: it linked,
          * or the context is lost (_lmPixiLinkWatch: after every linkProgram of PixiJS's context) */
         _lmRawGlLinkFail(gl, prog) {
             if (gl.isContextLost() || gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
             return String(gl.getProgramInfoLog(prog) || '').slice(0, 160);
+        },
+        /* #201: a program link that does not wait: the shaders compiled and the program linked here,
+         * the status asked only later (_lmRawGlLinkPoll, once per frame), so the driver does the work
+         * off the main thread (KHR_parallel_shader_compile, enabled here when the context has it).
+         * The link is the context's own, not _lmPixiLinkWatch's (that one asks the status at once,
+         * and a failure of an experimental program must not hand the renderer over). null: the
+         * context is lost; nothing is left behind then */
+        _lmRawGlLinkStart(gl, vsSource, fsSource) {
+            var par = !!gl.getExtension('KHR_parallel_shader_compile');
+            var vs = gl.createShader(gl.VERTEX_SHADER), fs = gl.createShader(gl.FRAGMENT_SHADER), prog = gl.createProgram();
+            if (!vs || !fs || !prog) {
+                try { if (vs) gl.deleteShader(vs); if (fs) gl.deleteShader(fs); if (prog) gl.deleteProgram(prog); } catch (e) { }
+                return null;
+            }
+            gl.shaderSource(vs, vsSource);
+            gl.compileShader(vs);
+            gl.shaderSource(fs, fsSource);
+            gl.compileShader(fs);
+            gl.attachShader(prog, vs);
+            gl.attachShader(prog, fs);
+            (Object.getPrototypeOf(gl) as WebGL2RenderingContext).linkProgram.call(gl, prog);
+            return { prog: prog, vs: vs, fs: fs, par: par };
+        },
+        /* where the link of job is: 0 still linking (asked without waiting; without the extension a
+         * link is not asked before wait is set, and then the question waits for it), 1 linked (the
+         * shaders are let go, job.prog stays), -1 failed (all of job deleted, the log warned) */
+        _lmRawGlLinkPoll(gl, job, wait) {
+            if (!job.vs || !job.fs) return job.prog ? 1 : -1;
+            if (job.par ? !gl.getProgramParameter(job.prog, 0x91B1 /* COMPLETION_STATUS_KHR */) : !wait) return 0;
+            var ok = !gl.isContextLost() && !!gl.getProgramParameter(job.prog, gl.LINK_STATUS);
+            if (!ok) console.warn('[LegendMod WebGL] experimental program link failed: ' + String(gl.getProgramInfoLog(job.prog) || gl.getShaderInfoLog(job.fs) || gl.getShaderInfoLog(job.vs) || '').slice(0, 160));
+            try {
+                if (ok) { gl.detachShader(job.prog, job.vs); gl.detachShader(job.prog, job.fs); }
+                gl.deleteShader(job.vs);
+                gl.deleteShader(job.fs);
+                if (!ok) gl.deleteProgram(job.prog);
+            } catch (e) { }
+            job.vs = job.fs = null;
+            return ok ? 1 : -1;
+        },
+        /* a link job let go before it was adopted (its program and shaders deleted) */
+        _lmRawGlLinkFree(gl, job) {
+            try {
+                if (job.vs) gl.deleteShader(job.vs);
+                if (job.fs) gl.deleteShader(job.fs);
+                gl.deleteProgram(job.prog);
+            } catch (e) { }
+            job.vs = job.fs = null;
+        },
+        /* #201: PixiJS takes prog, linked by _lmRawGlLinkStart from the same sources, as the program of
+         * a GlProgram, instead of compiling and linking them again (its program build does that at
+         * once and waits for it): make runs that build (renderer.shader._getProgramData) while
+         * createProgram hands it prog and the source, compile, attach and link calls do nothing; it
+         * reads the attributes, uniforms and blocks of prog itself. The context's methods come back
+         * after, also when make throws. False: prog was not taken (PixiJS had the program already)
+         * and is deleted */
+        _lmRawGlAdoptProgram(gl, prog, make) {
+            var g = gl as unknown as Record<string, unknown>, names = ['createProgram', 'shaderSource', 'compileShader', 'attachShader', 'linkProgram'];
+            var had: boolean[] = [], saved: unknown[] = [], taken = false, i;
+            for (i = 0; i < names.length; i++) {
+                had[i] = Object.prototype.hasOwnProperty.call(g, names[i]!);
+                saved[i] = g[names[i]!];
+            }
+            var none = function () { };
+            g.createProgram = function () { taken = true; return prog; };
+            for (i = 1; i < names.length; i++) g[names[i]!] = none;
+            try {
+                make();
+            } finally {
+                for (i = 0; i < names.length; i++) {
+                    if (had[i]) g[names[i]!] = saved[i];
+                    else delete g[names[i]!];
+                }
+            }
+            if (!taken) { try { gl.deleteProgram(prog); } catch (e) { } }
+            return taken;
         },
         /* ---- texture arrays (skin layers, label atlas banks): made by PixiJS (_lmPixiTexArray),
          * their sampling set here ---- */

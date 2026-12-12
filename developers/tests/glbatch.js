@@ -6204,7 +6204,13 @@ function removedBodyChecks(check) {
 function sphereChecks(check) {
     const LM = { play: false, playerCellsMulti: [], isLegendWorld: false, _connectSeq: 3 };
     let session = 'spectate';
-    const dr = { _lmPixi: null, _lmGlGen: 1, _lmPixiActive: () => true };
+    /* the raw GL owner (render-pixi-gl.js) as stubs: a link answers linkState when asked */
+    let linkState = 0, polls = 0, adopted = 0;
+    const dr = {
+        _lmPixi: null, _lmGlGen: 1, _lmPixiActive: () => true, _lmRawGlLost: () => false, _lmRawGlLinkFree: () => { },
+        _lmRawGlLinkPoll: () => { polls++; return linkState; },
+        _lmRawGlAdoptProgram: (_gl, _prog, make) => { make(); adopted++; return true; }
+    };
     const sb = {
         legendmod: LM, drawRender: dr, defaultmapsettings: { cellContours: false, cellPhysicsMode: 'classic' }, _lmDlVirus: null, LM_DL_VIRUS_A: 0.55,
         lmSessionType: () => session,
@@ -6223,8 +6229,10 @@ function sphereChecks(check) {
     check('#201 sphere: refused without a PixiJS WebGL2 scene', R.lm25Set(true) === 'backend' && !R.lm25State().on);
     const sh = (id) => ({ id: id });
     const c0 = sh('cell'), j0 = sh('jelly');
-    const P = { state: 'ready', lost: false, jelly: true, cells: { shader: c0 }, jellyFill: { mesh: { shader: j0 } }, lm25: null };
-    P.lm25 = { cell: sh('cell-sphere'), jelly: sh('jelly-sphere'), cell0: c0, jelly0: j0, cellOn: false, jellyOn: false };
+    let made = 0;
+    const P = { state: 'ready', lost: false, jelly: true, cells: { shader: c0 }, jellyFill: { mesh: { shader: j0 } }, lm25: null,
+        gl: {}, renderer: { shader: { _getProgramData: () => { made++; } } } };
+    P.lm25 = { cell: sh('cell-sphere'), jelly: sh('jelly-sphere'), cell0: c0, jelly0: j0, cellOn: false, jellyOn: false, gen: 1, links: null, fail: false };
     R._lmPixi = P;
     session = 'live';
     check('#201 sphere: refused while a cell is played', R.lm25Set(true) === 'spectator' && !R.lm25State().on);
@@ -6252,6 +6260,27 @@ function sphereChecks(check) {
     R._lm25Frame(P, false, false);
     const lost = !R.lm25State().on && R.lm25State().why === 'backend' && P.cells.shader === c0;
     check('#201 sphere: a spawn, another server or a lost context turn it off before a frame uses it', spawn && server && lost, JSON.stringify({ spawn, server, lost }));
+    /* first activation: the variant programs link without waiting; the frames stay classic until both
+     * are linked, then PixiJS takes each once (no second link); a failed link declines for good */
+    const job = () => ({ prog: {}, vs: {}, fs: {}, par: true });
+    P.lm25.gen = dr._lmGlGen;
+    P.lm25.links = [{ gp: sh('a'), job: job() }, { gp: sh('b'), job: job() }];
+    R.lm25Set(true);
+    R._lm25Frame(P, false, false);
+    R._lm25Frame(P, false, false);
+    const prep = P.cells.shader === c0 && R.lm25State().on && R.lm25State().why === 'preparing' && R.lm25State().classic === 2 && polls === 2 && adopted === 0;
+    linkState = 1;
+    R._lm25Frame(P, false, false);
+    const took = adopted === 2 && made === 2 && P.lm25.links === null && P.cells.shader.id === 'cell-sphere';
+    R._lm25Put(P);
+    R._lm25Frame(P, false, false);
+    const once = adopted === 2 && made === 2 && P.cells.shader.id === 'cell-sphere';
+    R._lm25Put(P);
+    P.lm25.links = [{ gp: sh('c'), job: job() }];
+    linkState = -1;
+    R._lm25Frame(P, false, false);
+    const failed = !R.lm25State().on && R.lm25State().why === 'shader' && P.cells.shader === c0 && R.lm25Set(true) === 'shader';
+    check('#201 sphere: first activation does not wait for the link (classic while preparing, adopted once, a failed link declines)', prep && took && once && failed, JSON.stringify({ prep, took, once, failed, polls, adopted, made }));
 }
 function frameClockChecks(check) {
     const clk = { perf: 0, wall: 0 };
