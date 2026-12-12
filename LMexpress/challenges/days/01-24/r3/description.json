@@ -1,0 +1,50 @@
+{
+  "date": "01-24",
+  "revision": 3,
+  "apiVersion": 3,
+  "title": "The Giant Killer",
+  "introduction": "Earn up to 15 trophies in eligible live official Agar.io FFA on UTC day 24 of each month by bringing down cells much bigger than you. A giant is one exact player cell, measured by the server's committed mass at the update it came into your view and compared with your own total mass at that update. It stays the same giant only while it stays in view and never drops below 60% of its previous mass (a split or a loss makes it a new target); a watch lasts at most ten minutes and ends at a connection gap of more than two seconds, a reset or a death. A short stall of your connection that loses no update does not end it (its ten minutes keep running). Names, skins and colours never count. Completed trials carry across lives and servers. No Practice, Replay, bots or autoplay. The original banner shows a small cell facing a giant.",
+  "capabilities": [
+    "combat.accounting",
+    "combat.eats",
+    "interference",
+    "lifecycle",
+    "observe.cell-deltas",
+    "ownership",
+    "rank.fresh",
+    "source.agario.live",
+    "world.mass"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "Fearless",
+      "instructions": "Eat 5 giants that weighed at least 125% of your total mass when they came into view.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "Giant Hunter",
+      "instructions": "Eat 5 giants that weighed at least twice your total mass when they came into view.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "David and Goliath",
+      "instructions": "Three times, eat a giant of at least 3,000 mass that came into view while your total mass was under 2,000.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "Titan Slayer",
+      "instructions": "Eat three giants of at least 5,000 mass in one life.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "King Slayer",
+      "instructions": "Eat a giant of at least 10,000 mass that came into view while your total mass was under 5,000, then be in the top three of a fresh leaderboard listing at least ten players within 60 seconds of the kill, without an interruption.",
+      "trophies": 5
+    }
+  ]
+}

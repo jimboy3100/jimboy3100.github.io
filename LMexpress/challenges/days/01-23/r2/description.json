@@ -1,0 +1,52 @@
+{
+  "date": "01-23",
+  "revision": 2,
+  "apiVersion": 3,
+  "title": "Mobile Legends",
+  "introduction": "Earn up to 15 trophies in eligible live official Agar.io FFA on UTC day 23 of each month by playing the way a touch screen is played: everything with your finger, or on a desktop with the mouse or a pen (put split and feed on the mouse buttons in the Hotkeys window). The input of each move is read from the browser's trusted input events, never from the screen size or the device. A control run starts at a touch, mouse or pen input and counts after three seconds; a keyboard input, ten seconds without a pointer input, a connection gap of more than two seconds, a reset or a death ends it. A short stall of your connection that loses no update does not end it, and its stalled time never counts toward the three minutes at the top. A gamepad, a macro or a script is no evidence either way. Completed trials carry across lives and servers. No Practice, Replay, bots or autoplay. The original banner shows a fingertip steering a cell.",
+  "capabilities": [
+    "combat.accounting",
+    "combat.eats",
+    "consumption.own",
+    "interference",
+    "lifecycle",
+    "merge.natural",
+    "observe.input",
+    "ownership",
+    "rank.fresh",
+    "source.agario.live",
+    "world.cells"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "Touch Master",
+      "instructions": "Capture 20 enemy cells under pointer control.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "Mobile Reflexes",
+      "instructions": "Make 10 captures with a cell born from a touch, mouse or pen split, within two seconds of that split.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "Finger Control",
+      "instructions": "Three times, go from four cells back to one by natural merging alone under pointer control, without losing any cell and without splitting on the way.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "Pocket Predator",
+      "instructions": "Capture 10,000 enemy mass in one control run.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "Mobile Legend",
+      "instructions": "Under pointer control, stay at 20,000 mass or more and in the top three of a fresh leaderboard listing at least ten players for three minutes in a row.",
+      "trophies": 5
+    }
+  ]
+}

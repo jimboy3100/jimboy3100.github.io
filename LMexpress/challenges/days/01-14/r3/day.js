@@ -140,6 +140,9 @@
                 this.drop();
                 return mask(this.p);
             }
+            // anything between the settled boundary and this update (an incomplete update) is no continuation
+            if (this.settled && !(this.previous && f.seq === this.previous.seq + 2))
+                this.drop();
             const old = this.previous, clock = t.clockMs, dt = old ? f.at - old.at : 0, dc = old ? clock - old.clock : 0;
             // R14-2: the update right after a settled stall's boundary (no message between them) continues the last
             // one; its interval is 0, so nothing of the stall is credited.
