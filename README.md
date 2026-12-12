@@ -75,7 +75,7 @@ An optional night-of-the-infected look for the game. It changes only how the gam
 - **Off means off**: its script is not even loaded until you first turn it on, and once off it leaves nothing behind (no pictures, styles, sounds, timers or listeners); Legend Mod looks and plays exactly as without it.
 
 ### Performance & Anti-Lag
-- ⚡ Smooth WebGL rendering engine
+- ⚡ Smooth PixiJS rendering (WebGL2, with a canvas backend for devices without WebGL2)
 - 🚀 Unlimited FPS unlock
 - 💡 One-click Battery saver preset for low-end PCs and phones
 

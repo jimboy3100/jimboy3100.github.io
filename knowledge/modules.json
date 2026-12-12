@@ -1,148 +1,129 @@
 {
   "entity": "https://www.legendmod.ml/#app",
-  "updated": "2026-11-30",
+  "updated": "2026-12-12",
   "mainScript": {
     "file": "LMexpress/engine/ogario.v4.js",
     "coreModulesDir": "LMexpress/engine/core/",
     "masterModulesDir": "LMexpress/engine/master/",
-    "lines": "47 core modules + 3 master modules",
-    "description": "Main Legend Mod engine compatibility bootloader; the static entrypoint play.html loads the 47 domain modules in LMexpress/engine/core/ and 3 modules in LMexpress/engine/master/ directly."
+    "description": "Compatibility bootloader for old installed loaders (a no-op when play.html already loaded the engine). There is no single main script: play.html loads the domain modules of LMexpress/engine/core/ and LMexpress/engine/master/ directly as classic scripts in a fixed order (165 core files are listed in the bootloader on 2026-12-12). Every script is built from the TypeScript source beside it (.ts)."
   },
   "modules": [
     {
       "id": "themebridge",
       "file": "LMexpress/modules/theme/theme-sync.js",
-      "lines": 146,
       "description": "Synchronises theme settings between game CSS variables and the settings panel. Handles --lm-radius, --lm-pc2, --lm-tc2, --lm-mc variables.",
       "feature": "Themes"
     },
     {
       "id": "accessibility",
       "file": "LMexpress/modules/accessibility.js",
-      "lines": 111,
       "description": "Accessibility features: menu text scale (Settings > Accessibility) and HUD text scale (Theme > HUD, on top of the HUD scale); reduced motion is a core option.",
       "feature": "Accessibility"
     },
     {
       "id": "analytics",
       "file": "LMexpress/modules/analytics.js",
-      "lines": 1405,
       "description": "Game stats for the Replays window: the Dashboard, Heatmaps, Coach (play pattern analysis) and Objectives (daily ones scaled to your own game history for long sessions, and personal) views, from the summaries of every game (always recorded). Tracks position samples, splits, kills.",
       "feature": "Replay tools and Replay Studio"
     },
     {
       "id": "deathrecap",
       "file": "LMexpress/modules/deathrecap.js",
-      "lines": 623,
       "description": "Death recap showing last 20 seconds of life as 3-6 summarised steps with mass sparkline. 128-sample ring buffer, 64-event ring buffer.",
       "feature": "Death Recap"
     },
     {
       "id": "gamepad",
       "file": "LMexpress/engine/gamepad.js",
-      "lines": 713,
       "description": "Full gamepad/controller support: the 16 buttons are bound in the Hotkeys window like keys; dead zone, response curve, triggers, inverted axes and vibration in the Gamepad window (LMexpress/modules/gamepad-ui.js, with a live test).",
       "feature": "Gamepad"
     },
     {
       "id": "hudhelpers",
       "file": "LMexpress/modules/hudhelpers.js",
-      "lines": 693,
       "description": "Split range circles, merge sound, relative mass, edge arrows, move direction arrow, mass format modes, virus range circles.",
       "feature": "HUD Helpers"
     },
     {
       "id": "hudeditor",
       "file": "LMexpress/modules/hudeditor.js",
-      "lines": 670,
       "description": "Drag and resize HUD elements with named layouts. Up to 20 saved layouts, grid snapping (8/16/32px).",
       "feature": "HUD Editor"
     },
     {
       "id": "notifications",
       "file": "LMexpress/modules/notifications.js",
-      "lines": 876,
       "description": "Notification centre with bell icon, unread count, 8 categories, 4 types. Up to 200 notifications, 120KB storage limit.",
       "feature": "Notifications"
     },
     {
       "id": "replaystudio",
       "file": "LMexpress/modules/replaystudio.js",
-      "lines": 2304,
       "description": "Full replay playback with timeline, bookmarks, variable speed (0.25x-4x), backward seeking, packet-by-packet stepping.",
       "feature": "Replay Studio"
     },
     {
       "id": "practice",
       "file": "LMexpress/modules/practice.js",
-      "lines": 719,
       "description": "Offline practice mode against bots using MultiOgar protocol. Personal bests, ghost replay, deterministic physics (mulberry32 RNG).",
       "feature": "Practice Arena"
     },
     {
       "id": "director",
       "file": "LMexpress/modules/director.js",
-      "lines": 1662,
       "description": "Spectator Director: auto-camera following action, watchlist (20), map bookmarks (20), cinematic camera, broadcast HUD, leaderboard history.",
       "feature": "Spectator Director"
     },
     {
       "id": "plugins",
       "file": "LMexpress/modules/plugins.js",
-      "lines": 921,
       "description": "User scripts/plugins system. 5 slots, LMPlugins API with settings registration, version compatibility checking.",
       "feature": "User Scripts"
     },
     {
       "id": "lab",
       "file": "LMexpress/modules/lab.js",
-      "lines": 166,
       "description": "Experimental features toggle. Modules and plugins register experiments with on/off switches stored separately from settings; plugins.js shows them in the User Scripts window.",
       "feature": "Lab"
     },
     {
       "id": "discovery",
       "file": "LMexpress/modules/discovery.js",
-      "lines": 419,
       "description": "Feature guide cards introducing Legend Mod features. One-tap option switches; never opens by itself (scripts: LMDiscovery.open()).",
       "feature": "Discovery"
     },
     {
       "id": "smalltools",
       "file": "LMexpress/modules/smalltools.js",
-      "lines": 849,
       "description": "Collection of small utility tools: sound mixer, minimap features, leaderboard features, various UI helpers.",
       "feature": "Various"
     },
     {
       "id": "themeworkshop",
       "file": "LMexpress/modules/themeworkshop.js",
-      "lines": 1241,
       "description": "Theme creation and management window (Theme tab button): up to 30 themes with 5 versions each, live preview, Compare, gallery.",
       "feature": "Theme Workshop"
     },
     {
       "id": "hotkeysCommand",
       "file": "LMexpress/engine/hotkeysCommand.js",
-      "lines": 1073,
-      "description": "Hotkey command system with 94 hotkey commands. Toggle hotkeys, zoom levels, chat commands, bot controls.",
+      "description": "Hotkey command system with 101 hotkey commands (knowledge/controls.json lists them). Toggle hotkeys, zoom levels, chat commands, bot controls.",
       "feature": "Controls"
     },
     {
       "id": "dyinglight",
       "file": "LMexpress/utils/dyinglight.js",
-      "lines": 2238,
       "description": "Dying Light expansion, loaded on demand by LMexpress/modules/dyinglight/dyinglight.js (opendyinglight) the first time it is turned on. window.LMDyingLight: off / loading / on / disabling lifecycle with a generation number, enable / disable without reload, intensity, effects, zombie skin key and map scene for the renderers, replay look for Replay Studio; its director (scene cycle, rare events, mixer and Web Audio sounds, threat edge). LMEvents dyingLightChange.",
       "feature": "Dying Light"
     },
     {
       "id": "LMexpress",
       "file": "LMexpress/LMexpress.js",
-      "lines": 111,
       "description": "Thin modular bootloader for LMexpress/modules/ UI, chat, settings, server, admin, and boot domain modules.",
       "feature": "Loader"
     }
   ],
   "totalModules": 19,
-  "totalHotkeyBindings": "94"
+  "totalHotkeyBindings": "101",
+  "note": "Line counts are no longer listed: they changed with every release. Each file is built from its TypeScript source beside it; knowledge/source-index.json has fingerprints of the public sources."
 }

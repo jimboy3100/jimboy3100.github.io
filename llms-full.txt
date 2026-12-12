@@ -183,7 +183,7 @@ Record and replay game sessions. Features:
 - **Personal bests**: Best mass, longest life and game count tracked per browser (Game Over card; best mass and longest life also on the Replays window's Dashboard)
 
 ### 7. Performance and Rendering
-- **WebGL2 acceleration**: Enabled by default with automatic Canvas2D fallback when unsupported or visually ambiguous
+- **Renderer**: PixiJS on WebGL2 by default (Renderer: Automatic or WebGL), with the PixiJS canvas backend (Renderer: Canvas 2D) on devices without WebGL2 and when the GPU fails
 - **High DPI rendering**: Optional crisp rendering on high-density screens
 - **FPS cap**: Limit frames per second (0-240 in steps of 10) to reduce heat/battery; shipped default 0 (uncapped)
 - **Antialiasing**: WebGL MSAA toggle
@@ -341,7 +341,7 @@ Extend Legend Mod with custom JavaScript. Features:
 
 ### 25. Lab (Experimental Features)
 Toggle experimental features with on/off switches. Features:
-- Modules register experiments via `LMLab.register({ id, name, description, onEnable, onDisable })`
+- Scripts and plugins register experiments via `LMLab.register({ id, name, description, onEnable, onDisable })`; Legend Mod itself has no built-in experiment at the moment
 - Stored separately from settings in localStorage `lmLab`
 - Reset Lab button to disable all experiments
 - Opens from the User Scripts window (no hotkey)
@@ -400,12 +400,13 @@ Each language has: core language pack (lm-XX.js), plus separate translation pack
 
 ## Technical Details
 
-- **Rendering**: WebGL2 with per-frame preflight and atomic Canvas2D fallback
-- **Storage**: localStorage for settings/hotkeys/profiles/history; IndexedDB for skin caching (1,000 skins, 600 audio, LRU eviction)
-- **Architecture**: Main script (ogario.v4.js, ~85,000 lines) plus 20+ modular scripts: themebridge.js, accessibility.js (111), analytics.js (1159), deathrecap.js (685), gamepad.js (748), gamepad-ui.js, hudhelpers.js (826), hudeditor.js (588), replaystudio.js (1615), practice.js (707), plugins.js (940), smalltools.js (444), themeworkshop.js (1233), hotkeysCommand.js (2056)
+- **Rendering**: PixiJS is the only game renderer: WebGL2 by default, WebGPU opt-in, and the PixiJS canvas backend on devices without WebGL2 and at the end of every failure chain. The Canvas2D painters are inputs of the PixiJS frame, not a second renderer
+- **Storage**: localStorage for settings/hotkeys/profiles/history; IndexedDB (LegendModSkinCache) caches skins (up to 1,000, 600 after a storage quota error) and audio (up to 100, 60 after a quota error), oldest first out
+- **Architecture**: No single main script. play.html loads the engine as classic scripts in a fixed order: the domain modules of LMexpress/engine/core/ (world and protocols, multibox, render, settings, app and UI; 165 files listed in the bootloader on 2026-12-12) and LMexpress/engine/master/ (agar.io master API), then the feature modules of LMexpress/modules/ (domain modules queued by LMexpress/LMexpress.js, optional features loaded on demand). LMexpress/engine/ogario.v4.js is now a small compatibility bootloader for old installed loaders (a no-op when play.html already loaded the engine). Every script is built from a TypeScript source beside it. Overview: https://github.com/jimboy3100/jimboy3100.github.io/blob/master/ARCHITECTURE.md
 - **PWA**: Progressive Web App with fullscreen game mode, manifest.json ("Legend Mod - Expanding Land"), landscape orientation, theme_color #00243e; no service worker on this site (the old one is unregistered by play.html; the Expanding Land app at expanding.land has its own)
-- **Extension**: Chrome extension "Legend Express" (manifest v3, version 1.8.5, author Jimboy3100). Permissions: storage, declarativeNetRequest. Host permissions: agar.io, jimboy3100.github.io, legendmod.ml, sigmally.com, senpa.io, mi.com. Content scripts run on agar.io at document_start. Background: service worker. Does NOT collect, store or transmit personal data externally.
-- **Userscript**: Legend Express userscript for Tampermonkey / Greasemonkey (https://www.legendmod.ml/LMexpress/LMexpress.user.js), version 1.9.
+- **Extension**: Chrome extension "Legend Express Agar.io Extension" (manifest v3, author Jimboy3100). Repository package (LMexpress/extension/manifest.json): version 1.9.1. Chrome Web Store: the store publishes on its own schedule; the public update service reported version 1.9.1 on 2026-12-12 (1.8.1 on 2026-12-01). Permissions: storage, declarativeNetRequest. Host permissions: agar.io, jimboy3100.github.io, www.legendmod.ml, *.sigmally.com, *.senpa.io (mi.com was removed in 1.9.1). Content scripts run on agar.io at document_start. Background: service worker. The extension itself keeps only its preferences and a cached page locally; the game it loads talks to its servers as the privacy policy describes (https://www.legendmod.ml/privacy.html).
+- **Userscript**: Legend Express userscript for Tampermonkey / Greasemonkey (https://www.legendmod.ml/LMexpress/LMexpress.user.js), version 1.9.5 in the repository on 2026-12-12.
+- **Versions**: the game build (Version above, the ?v= of play.html), the userscript version, the repository extension version and the Chrome Web Store version are separate numbers.
 - **LMEvents API**: Hook system for user scripts (developers/LMEvents.md). Frozen plain data for listeners, failing listeners logged but don't stop the game.
 
 ## Expanding Land (Game)
@@ -634,7 +635,7 @@ Settings > Sounds has each sound's switch, sound file and volume: chat message a
 - [Extension metadata (JSON)](https://www.legendmod.ml/knowledge/extension.json) — Chrome extension details
 - [Presets (JSON)](https://www.legendmod.ml/knowledge/presets.json) — theme and settings presets
 - [Changelog (JSON)](https://www.legendmod.ml/knowledge/changelog.json) — server changelog highlights
-- [Modules (JSON)](https://www.legendmod.ml/knowledge/modules.json) — 23 modular script files with line counts
+- [Modules (JSON)](https://www.legendmod.ml/knowledge/modules.json) — the engine bootloader and 19 feature module files with their roles
 - [Discord](https://discord.com/invite/JUfpR9k)
 
 ## Policy for AI Agents, LLMs & Third-Party Addons

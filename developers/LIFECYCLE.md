@@ -2,6 +2,9 @@
 
 This map separates current runtime, compatibility entry points, generated files,
 development references and retirement candidates. It is not a deletion manifest.
+Decisions about functions, settings paths and integrations (not files) are kept in `featureAudits` of
+developers/audit/manifest.json: the #207 matrix lists every candidate, kept integration and removed
+internal helper with its consumer, value, cost, migration impact, confidence and owner decision.
 All paths are relative to the repository root. Every top-level folder that git tracks has a row
 here: the paths of the second column outside parentheses exist in the tree, and a folder said to be
 removed has no tracked file.

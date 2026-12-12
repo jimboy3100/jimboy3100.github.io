@@ -18,7 +18,7 @@
     },
     {
       "name": "Install Chrome extension",
-      "description": "Legend Express Chrome extension on the Chrome Web Store. Does NOT collect or transmit personal data externally.",
+      "description": "Legend Express Chrome extension on the Chrome Web Store. The extension itself keeps only its preferences and a cached page locally; the game it loads talks to its servers as the privacy policy describes.",
       "url": "https://chromewebstore.google.com/detail/legend-express-agario-ext/nmkhchnpjlcnicfchpkhckidmmmondja"
     },
     {

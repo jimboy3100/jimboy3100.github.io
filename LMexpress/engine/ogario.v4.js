@@ -2,7 +2,7 @@
 /* ogario.v4.js — Compatibility bootloader for the modular Legend Mod engine.
  *
  * The engine implementation is split by domain under LMexpress/engine/core/.
- * The static entrypoint play.html loads all 47 core
+ * The static entrypoint play.html loads all core
  * modules directly via parser-blocking <script> tags before this file runs,
  * making this file a fast no-op when window._lmEngineBootReady is true.
  * External callers loading only ogario.v4.js receive synchronous-order

@@ -56,10 +56,10 @@
   <rdf:Description rdf:about="https://www.legendmod.ml/#extension">
     <rdf:type rdf:resource="https://schema.org/SoftwareApplication"/>
     <schema:name>Legend Express</schema:name>
-    <schema:description>Chrome extension for Legend Mod. Adds custom skins, themes, controls and more to Agar.io-style games. Does NOT collect, store or transmit personal data externally.</schema:description>
+    <schema:description>Chrome extension for Legend Mod. Adds custom skins, themes, controls and more to Agar.io-style games. The extension itself keeps only its preferences and a cached page locally; the game it loads talks to its servers as the privacy policy describes. softwareVersion is the Chrome Web Store version (public update service, 2026-12-12); the repository package can differ.</schema:description>
     <schema:applicationCategory>BrowserExtension</schema:applicationCategory>
     <schema:operatingSystem>Chrome</schema:operatingSystem>
-    <schema:softwareVersion>1.8.5</schema:softwareVersion>
+    <schema:softwareVersion>1.9.1</schema:softwareVersion>
     <schema:installUrl rdf:resource="https://chromewebstore.google.com/detail/legend-express-agario-ext/nmkhchnpjlcnicfchpkhckidmmmondja"/>
     <schema:browserRequirements>Google Chrome</schema:browserRequirements>
     <schema:offers rdf:parseType="Resource">
