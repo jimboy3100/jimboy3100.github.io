@@ -271,6 +271,7 @@ interface LmNetSlotReport {
 interface LmNetSlotGeneration { generation: number; messages: number; cbMs: number; updates: number; }
 /* #225 3D: the duplicate physical-cell estimate (on demand over LM.cells): cells counted, connections they came from, server
  * ids held by 2 or more connections, the copies beyond one per such id, the copies the hide step hid as twins, copies / cells */
+interface LmNetHud { on: boolean; fps: number | null; p99Interval: number | null; rtt: number | null; inputToSend: number | null; stallsPerMinute: number | null; worldAge: number | null; }
 interface LmNetDupEstimate { available: boolean; eligible: boolean; cells: number; sources: number; sharedIds: number; copies: number; hidden: number; ratio: number | null; coverage: string; }
 interface LmNetScaleReport {
     slots: Record<string, LmNetSlotReport>;
@@ -385,6 +386,8 @@ interface LmClientNet {
     setExpectedRafHz(hz: number | null): boolean;
     /* the configured refresh (setExpectedRafHz; null: none), without a report */
     expectedRafHz(): number | null;
+    /* #225 3G: the developer HUD's compact rows (null: no sample) */
+    hud(): LmNetHud;
     /* the Full Map tile queue (spect.js Spect._lmTQRun): a message's wait (ms) at the start of its
      * handling (at: when it was queued); a slice: messages queued at its start, its ms, its overdue messages */
     tileQWait(ms: number, at?: number): void;
@@ -585,6 +588,8 @@ interface LmClientProfiler {
     toggleHUD(): void;
     _createHUD(): void;
     _updateHUD(): void;
+    /* #225 3G: the role timing's compact HUD rows (HTML; '' while the role timing is off) */
+    _hudRows(): string;
     printReport(): void;
 }
 
@@ -625,6 +630,8 @@ interface LmProfileCapture {
     stop(): void;
     reset(): void;
     snapshot(): LmProfileReport;
+    /* #225 3G: the snapshot as a bounded, versioned, sanitized JSON string, made only when called (nothing sent or stored) */
+    export(): string;
 }
 
 /* #225 3F: clientProfiler.resources, low-frequency resource snapshots taken by hand (one call, one record,

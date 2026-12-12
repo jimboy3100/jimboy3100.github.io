@@ -1005,8 +1005,60 @@
                     settings: dms ? [dms.renderBackend, !!dms.glAntialias, !!dms.jellyPhisycs, !!dms.dyingLight, !!dms.showGrid].join(',') : ''
                 };
             }
+            /* #225 3G: export(): the snapshot through a bounded copy: depth 10, 256 entries per array or object (the rest
+             * counted in a '_cut' entry), strings of 200 characters, a key that may name a person or a place (nick,
+             * name, url, ws, server, address, ip, token, room, chat, skin, tag, message, peer, sdp, candidate) dropped and
+             * a string holding a URL, an address or an @ replaced; over 512 KiB the net histogram tables go first */
+            var DENY = /^(nick|url|ws|server|address|addr|ip|host|token|room|chat|skin|skins|tag|clan|message|msg|peer|peers|sdp|candidate|candidates|email|user|account)$/i;
+            var BAD = /(wss?|https?):\/\/|\b\d{1,3}(\.\d{1,3}){3}\b|@|[0-9a-f]{0,4}(:[0-9a-f]{0,4}){4,}/i;
+            function clean(v, d) {
+                if (v === null || typeof v === 'number' || typeof v === 'boolean')
+                    return v === v ? v : null;
+                if (typeof v === 'string')
+                    return BAD.test(v) ? '[removed]' : v.length > 200 ? v.slice(0, 200) : v;
+                if (typeof v !== 'object' || d > 10)
+                    return null;
+                if (Array.isArray(v)) {
+                    var a = [];
+                    for (var i = 0; i < v.length && i < 256; i++)
+                        a.push(clean(v[i], d + 1));
+                    if (v.length > 256)
+                        a.push({ _cut: v.length - 256 });
+                    return a;
+                }
+                var o = {}, n = 0, cut = 0, src = v;
+                for (var k in src) {
+                    if (!Object.prototype.hasOwnProperty.call(src, k) || DENY.test(k))
+                        continue;
+                    if (n >= 256) {
+                        cut++;
+                        continue;
+                    }
+                    o[k] = clean(src[k], d + 1);
+                    n++;
+                }
+                if (cut)
+                    o['_cut'] = cut;
+                return o;
+            }
             var api = {
                 get state() { due(); return state; },
+                export: function () {
+                    var r = clean(api.snapshot(), 0), out = { schema: 'lm-profile-export', version: 1, maxBytes: 524288, trimmed: [], report: r };
+                    var js = JSON.stringify(out), net = r['net'];
+                    if (js.length > 524288 && net) {
+                        delete net['histogram'];
+                        delete net['labels'];
+                        out.trimmed.push('net.histogram', 'net.labels');
+                        js = JSON.stringify(out);
+                    }
+                    if (js.length > 524288) {
+                        r['net'] = null;
+                        out.trimmed.push('net');
+                        js = JSON.stringify(out);
+                    }
+                    return js;
+                },
                 /* the context now (the freeze recorder's incidents take it when they are sealed, #225 3B) */
                 context: context,
                 start: function (o) {
@@ -1528,7 +1580,20 @@
                     '<div><b>' + lmT('game2.profText') + ':</b> ' + lmT('game2.profMs', [s.textMs.toFixed(2), s.textAvgMs]) + '</div>' +
                     '<div><b>' + lmT('game2.profPacket') + ':</b> ' + lmT('game2.profMs', [s.packetMs.toFixed(2), s.packetAvgMs]) + '</div>' +
                     '<div><b>' + lmT('game2.profPhysics') + ':</b> ' + lmT('game2.profMs', [s.physicsMs.toFixed(2), s.physicsAvgMs]) + '</div>' +
-                    '<div><b>' + lmT('game2.profLb') + ':</b> ' + s.lbMs.toFixed(2) + 'ms</div>';
+                    '<div><b>' + lmT('game2.profLb') + ':</b> ' + s.lbMs.toFixed(2) + 'ms</div>' + this._hudRows();
+        },
+        /* #225 3G: the compact rows of the role timing in the same HUD (its theme colours; '-': no sample yet) */
+        _hudRows() {
+            var h = this.netOn ? this.net.hud() : null;
+            if (!h)
+                return '';
+            var f = function (v, u) { return v === null ? '-' : (Math.round(v * 10) / 10) + u; };
+            return '<div style="border-top:1px solid var(--lm-hud-mc,#334);margin-top:4px;padding-top:2px;"><b>' + lmT('game2.profFps') + ':</b> ' + f(h.fps, '') + '</div>' +
+                '<div><b>' + lmT('game2.profP99') + ':</b> ' + f(h.p99Interval, 'ms') + '</div>' +
+                '<div><b>' + lmT('game2.profRtt') + ':</b> ' + f(h.rtt, 'ms') + '</div>' +
+                '<div><b>' + lmT('game2.profI2s') + ':</b> ' + f(h.inputToSend, 'ms') + '</div>' +
+                '<div><b>' + lmT('game2.profStalls') + ':</b> ' + f(h.stallsPerMinute, '') + '</div>' +
+                '<div><b>' + lmT('game2.profAge') + ':</b> ' + f(h.worldAge, 'ms') + '</div>';
         },
         printReport() {
             this._refreshAvgs();

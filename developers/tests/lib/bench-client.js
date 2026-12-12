@@ -74,6 +74,17 @@
  *                                 context is made); the anti-aliasing the run had is in meta.aa
  *   --high-performance-gpu        Chrome on the high-performance GPU of a machine with two
  *                                 (--force_high_performance_gpu: WebGL and WebGPU on the discrete GPU)
+ *   --ab 'A|B'                    #225 3G: an interleaved A/B of two settings objects (JSON, each merged over
+ *                                 --settings), --rounds N rounds (default 3, at most 10) in the order A B, B A,
+ *                                 A B, ... (drift falls on both), each a run of its own (a new Chrome, these
+ *                                 options, no screenshots) labelled <label>-ab<i><A|B>; per scene and variant the
+ *                                 median and spread (min, max) of FPS, frame p50 / p95 / p99 and render p50 of the
+ *                                 valid runs, and the median delta B - A. Runs whose meta differs (backend, GPU,
+ *                                 canvas, DPR, vsync, Chrome, PixiJS renderer) are INCOMPARABLE: no verdict (exit
+ *                                 4). A requested backend the machine did not draw (no WebGPU adapter, no WebGL) is
+ *                                 NOT RUN (exit 0, nothing compared). Writes bench-<label>-ab.json / .md
+ * A scene whose --eval value is an lm-profile capture (clientProfiler.capture.snapshot()) with comparable false
+ * is not valid (its keys in the row's incomparable; timings INVALID).
  * Needs Node 22+ and Chrome (CHROME_PATH, or the usual install locations). */
 'use strict';
 const cp = require("child_process");
@@ -145,6 +156,8 @@ function summaryMd(meta, results, prevByName) {
     L.push('| scene | FPS | frame p50/p95/p99 ms | render p50/p95 ms | GL share | packets ms/s | jelly prep/build/move ms | food ms | text ms | mb hide / dl sync / tile packets / tile queue ms | GL upload ms / label rasters | GL draws | GPU ms (info) | jelly points sub/idx | cells/food | long tasks n / ms/s / max ms | food seen / drawn / unique | heap MB | GC n / ms/s / heap MB/s | frame diff max / px |');
     L.push('|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
     results.forEach((r) => L.push(fmtRow(r, prevByName ? prevByName[r.name] : null)));
+    results.forEach((r) => { if (r.incomparable && r.incomparable.length)
+        L.push('', '- ' + r.name + ': lm-profile capture not comparable (' + r.incomparable.join(', ') + '): timings INVALID'); });
     L.push('', 'Stage times are CPU self time per frame (ms) on the main thread (jelly move: the movePoints loop; mb hide: lmMbFrameHide, dl sync: lmDlSync, tile packets: Spect#handleMessage of the Full Map tiles, tile queue: the slices of Spect._lmTQRun outside the frame, as ms per frame); GL share: frames drawn by the WebGL scene (the rest fell back to Canvas2D).', 'GL upload ms, label rasters, GL draws and jelly points are per frame from a separate untimed pass (WebGPU: queue uploads and render pass draws); n/a: the backend cannot measure it.', 'GPU ms: GPU time per frame from timer queries in that pass (WebGPU: drain, the time the queue takes to finish its work); information only, never gated or ranked.', 'Long tasks: main-thread tasks of 50 ms or more while measuring. Food: copies of pellets on every connection, pellets the food pass draws, pellets of the world one of the connections sees (drawn above unique: drawn twice; below: lost).');
     L.push('A frame diff compares the deterministic world frame of each scene with the compared run (max channel difference / share of pixels that differ).');
     L.push(MEASURE_LABELS);
@@ -268,7 +281,130 @@ function repeatValid(x, runs) {
         best = c;
         main = b;
     } });
-    return !x.errors && !(x.present && x.present.presentFailures) && (x.backend || '') === main && !profilerOn(x.profiler);
+    return !x.errors && !(x.present && x.present.presentFailures) && (x.backend || '') === main && !profilerOn(x.profiler) && !(x.incomparable && x.incomparable.length);
+}
+/* #225 3G: an lm-profile capture (an --eval value) that is not comparable: its keys (null: not such a capture) */
+function profileIncomparable(v) {
+    if (!v || typeof v !== 'object')
+        return null;
+    const o = v;
+    if (o['schema'] !== 'lm-profile' || o['comparable'] !== false)
+        return null;
+    const k = o['incomparable'];
+    return Array.isArray(k) && k.length ? k.slice(0, 16).map(String) : ['unknown'];
+}
+/* #225 3G, --ab: the order of the runs (A B, B A, ...) */
+function abOrder(rounds) {
+    const o = [];
+    for (let i = 0; i < rounds; i++) {
+        if (i % 2)
+            o.push('B', 'A');
+        else
+            o.push('A', 'B');
+    }
+    return o;
+}
+function abStat(xs) {
+    const v = xs.filter((x) => typeof x === 'number' && isFinite(x)).slice().sort((a, b) => a - b), n = v.length, r = (x) => Math.round(x * 1000) / 1000;
+    if (!n)
+        return { n: 0, median: null, min: null, max: null, spread: null };
+    const m = n % 2 ? v[n >> 1] : (v[n / 2 - 1] + v[n / 2]) / 2;
+    return { n, median: r(m), min: r(v[0]), max: r(v[n - 1]), spread: r(v[n - 1] - v[0]) };
+}
+function abIncomparable(metas) {
+    const keys = [], val = (m, k) => k === 'pixiRenderer' ? (m.pixi ? m.pixi.renderer : null) : m[k];
+    for (const k of ['backend', 'gpu', 'canvas', 'dpr', 'vsync', 'browser', 'pixiRenderer'])
+        if (metas.some((m) => val(m, k) !== val(metas[0], k)))
+            keys.push(k);
+    return keys;
+}
+/* a requested backend that was not drawn (null: it was): the run is NOT RUN, never compared */
+function abNotRun(requested, drawn) {
+    const ok = requested === 'pixi' ? /^pixi/.test(drawn) : drawn === requested;
+    return ok ? null : 'requested ' + requested + ', drew ' + (drawn || 'nothing');
+}
+const AB_METRICS = [['fps', (r) => r.fps], ['frameP50', (r) => r.frameMs.p50], ['frameP95', (r) => r.frameMs.p95], ['frameP99', (r) => r.frameMs.p99], ['renderP50', (r) => r.renderMs.p50]];
+/* per scene and variant the stats of the valid runs' rows, and the median delta B - A */
+function abSummary(runs) {
+    const out = {};
+    const names = new Set();
+    runs.forEach((x) => x.results.forEach((r) => names.add(r.name)));
+    names.forEach((name) => {
+        const rows = { A: [], B: [] };
+        let invalid = 0;
+        runs.forEach((x) => x.results.forEach((r) => { if (r.name !== name)
+            return; if (repeatValid(r, [r]))
+            rows[x.variant].push(r);
+        else
+            invalid++; }));
+        const st = (v) => { const o = {}; AB_METRICS.forEach(([k, f]) => (o[k] = abStat(rows[v].map(f)))); return o; };
+        const a = st('A'), b = st('B'), delta = {};
+        AB_METRICS.forEach(([k]) => { const x = a[k].median, y = b[k].median; delta[k] = x === null || y === null ? null : Math.round((y - x) * 1000) / 1000; });
+        out[name] = { A: a, B: b, delta, invalid };
+    });
+    return out;
+}
+/* --ab: the rounds as runs of this script, then the comparison (0, 4: incomparable, 1: bad options) */
+function abMain(args, outRoot, label) {
+    const opt = (n) => { const i = args.indexOf(n); return i >= 0 && i + 1 < args.length ? args[i + 1] : ''; };
+    const parts = opt('--ab').split('|'), obj = (t) => { try {
+        const v = JSON.parse(t);
+        return v && typeof v === 'object' && !Array.isArray(v) ? v : null;
+    }
+    catch (_e) {
+        return null;
+    } };
+    const A = parts.length === 2 ? obj(parts[0]) : null, B = parts.length === 2 ? obj(parts[1]) : null;
+    const base = opt('--settings') ? obj(opt('--settings')) : {};
+    if (!A || !B || !base) {
+        console.log('bench --ab: two JSON objects of settings, for example --ab \'{"cellPhysicsMode":"classic"}|{"cellPhysicsMode":"jelly"}\'');
+        return 1;
+    }
+    const rounds = Math.min(10, Math.max(1, +opt('--rounds') | 0 || 3)), order = abOrder(rounds);
+    const drop = new Set(['--ab', '--rounds', '--label', '--settings', '--compare']), pass = [];
+    for (let i = 0; i < args.length; i++) {
+        if (drop.has(args[i])) {
+            i++;
+            continue;
+        }
+        if (args[i] !== '--no-capture')
+            pass.push(args[i]);
+    }
+    const requested = queryBackend(opt('--query').replace(/^\?/, ''));
+    const runs = [];
+    for (let i = 0; i < order.length; i++) {
+        const v = order[i], lb = label + '-ab' + i + v, st = Object.assign({}, base, v === 'A' ? A : B);
+        console.log('bench --ab: run ' + (i + 1) + '/' + order.length + ' (' + v + ') ' + JSON.stringify(st));
+        const res = cp.spawnSync(process.execPath, [__filename, ...pass, '--no-capture', '--label', lb, '--settings', JSON.stringify(st)], { stdio: 'inherit' });
+        const f = path.join(outRoot, 'bench-' + lb + '.json');
+        if (res.status !== 0 || !fs.existsSync(f)) {
+            console.log('bench --ab: run ' + lb + ' failed (exit ' + res.status + ')');
+            return 2;
+        }
+        const j = JSON.parse(fs.readFileSync(f, 'utf8'));
+        const nr = abNotRun(requested, j.meta.backend);
+        if (nr) {
+            console.log('bench --ab: NOT RUN (' + nr + '): the backend is not on this machine; nothing compared');
+            fs.writeFileSync(path.join(outRoot, 'bench-' + label + '-ab.json'), JSON.stringify({ schema: 'lm-bench-ab', version: 1, status: 'NOT RUN', reason: nr, A, B }, null, 1));
+            return 0;
+        }
+        runs.push({ variant: v, label: lb, meta: j.meta, results: j.results });
+    }
+    const inc = abIncomparable(runs.map((r) => r.meta)), summary = inc.length ? null : abSummary(runs);
+    const out = { schema: 'lm-bench-ab', version: 1, status: inc.length ? 'INCOMPARABLE' : 'compared', incomparable: inc, A, B, base, rounds, order, runs: runs.map((r) => r.label), backend: runs[0] ? runs[0].meta.backend : null, summary };
+    fs.writeFileSync(path.join(outRoot, 'bench-' + label + '-ab.json'), JSON.stringify(out, null, 1));
+    const L = ['# A/B ' + label, '', '- A: ' + JSON.stringify(A), '- B: ' + JSON.stringify(B), '- ' + rounds + ' rounds, order ' + order.join(' ') + ', backend ' + out.backend, '- status: ' + out.status + (inc.length ? ' (' + inc.join(', ') + ' differ: no verdict)' : ''), ''];
+    if (summary) {
+        L.push('| scene | metric | A median (min..max) | B median (min..max) | B - A |', '|---|---|---|---|---|');
+        for (const n of Object.keys(summary))
+            for (const [k] of AB_METRICS) {
+                const a = summary[n].A[k], b = summary[n].B[k];
+                L.push('| ' + n + ' | ' + k + ' | ' + a.median + ' (' + a.min + '..' + a.max + ') | ' + b.median + ' (' + b.min + '..' + b.max + ') | ' + summary[n].delta[k] + ' |');
+            }
+    }
+    fs.writeFileSync(path.join(outRoot, 'bench-' + label + '-ab.md'), L.join('\n') + '\n');
+    console.log(L.join('\n'));
+    return inc.length ? 4 : 0;
 }
 /* the display line of the report: declared rate, or unknown (headless: no display) */
 function displayText(meta) {
@@ -289,6 +425,9 @@ async function main(argv) {
     const label = opt('--label', stamp());
     const outRoot = path.join(here, 'out');
     const outDir = path.join(outRoot, 'bench-' + label);
+    /* #225 3G: an interleaved A/B of two settings objects (its runs are runs of this script) */
+    if (has('--ab'))
+        return abMain(args, outRoot, label);
     const warm = +opt('--warm', '2000'), measure = +opt('--measure', '4000'), repeat = Math.max(1, +opt('--repeat', '1') | 0);
     const capture = !has('--no-capture'), visible = has('--visible'), vsync = has('--vsync') || visible;
     const query = opt('--query', '').replace(/^\?/, '');
@@ -549,6 +688,12 @@ async function main(argv) {
                     runs[runs.length - 1].extra = 'eval failed: ' + (e instanceof Error ? e.message : String(e));
                 }
                 runs[runs.length - 1].extraHeap = { beforeMB: mb(h0), afterMB: mb(await benchGc.settledHeap(send)) };
+                /* #225 3G: an lm-profile capture that is not comparable makes the run not valid */
+                const inc = profileIncomparable(runs[runs.length - 1].extra);
+                if (inc) {
+                    runs[runs.length - 1].incomparable = inc;
+                    console.log('    lm-profile capture not comparable (' + inc.join(', ') + '): timings INVALID');
+                }
                 console.log('    extra: ' + String(JSON.stringify(runs[runs.length - 1].extra)).slice(0, 2000) + ' (heap after GC ' + JSON.stringify(runs[runs.length - 1].extraHeap) + ')');
             }
             let hot = null;
@@ -664,6 +809,7 @@ async function main(argv) {
     }
 }
 const api = { main, summaryMd, fmtRow, findChrome, topAllocations, queryBackend, wantsWebGPU, webgpuFlags, gpuFlags, settingsScript, aaText, within, repeatValid, pickRepeat,
+    profileIncomparable, abOrder, abStat, abIncomparable, abNotRun, abSummary,
     profilerOf, profilerOn, parseProfiler, envMeta, displayText, PROF_EXPR, ENV_EXPR, MEASURE_LABELS };
 Object.assign(module.exports, api);
 if (require.main === module) {
