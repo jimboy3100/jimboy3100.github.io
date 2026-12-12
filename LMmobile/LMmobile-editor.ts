@@ -461,6 +461,8 @@
     var px: { [id: string]: LmMobileProxy } = {};          /* id -> proxy element */
     var sel: string | null = null;
     var drag: LmMobileDrag | null = null;
+    /* the named layout the dialog's Load put into the editor this session (null: none); Save makes it the active one */
+    var loadedName: string | null = null;
     function present(): LmMobileControlDef[] {
         var els = H.controls(), out: LmMobileControlDef[] = [];
         CONTROLS.forEach(function (c) { if (c.zone || els[c.id]) out.push(c); });
@@ -606,15 +608,21 @@
              * failed write (storage full) does not leave corrupted state. */
             var pending: { [orient: string]: LmMobileLayout | null } = {};
             ORIENTS.forEach(function (o) { pending[o] = cleanLayout(edNeed(work)[o]); });
-            var prev = { landscape: store.current.landscape, portrait: store.current.portrait };
+            var prev = { landscape: store.current.landscape, portrait: store.current.portrait }, prevActive = store.active;
             ORIENTS.forEach(function (o) { store.current[o] = pending[o]; });
+            /* the named layout loaded in this session (#77: recorded with the Save, not at the Load) */
+            if (loadedName !== null && own(store.named, loadedName)) store.active = loadedName;
             if (save()) {
                 toast('success', T(orient === 'portrait' ? 'misc.editor.savedPortrait' : 'misc.editor.savedLandscape'));
             } else {
                 store.current.landscape = prev.landscape;
                 store.current.portrait = prev.portrait;
+                store.active = prevActive;
+                /* the editor stays open with the edits (save() said why): Save again, or Cancel */
+                return;
             }
         }
+        loadedName = null;
         W.removeEventListener('resize', onResize);
         W.removeEventListener('blur', clearDragState);
         W.removeEventListener('pagehide', clearDragState);
@@ -995,7 +1003,8 @@
                 work = { landscape: copy(p.landscape), portrait: copy(p.portrait) };
                 /* P1 fix #77: do not set store.active here — it desynchronizes with
                  * store.current if the user cancels without saving. The active layout
-                 * will be recorded when Save/saveNamed is called. */
+                 * is recorded when Save (close(true): loadedName) or saveNamed is called. */
+                loadedName = n;
                 showLayouts();
                 render();
             }));
@@ -1067,6 +1076,8 @@
             store.active = prevActive;
             return null;
         }
+        /* n is the active one now: a Load before it is not recorded again at the Save */
+        loadedName = null;
         toast('success', T('misc.editor.namedSaved', [n]));
         return n;
     }

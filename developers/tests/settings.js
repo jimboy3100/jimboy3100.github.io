@@ -3480,6 +3480,62 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     seq.push(esc(10600, false), esc(11000, false));
     check('#146 LM-MED-HUD-ESC (hudeditor-ui onKey): a held Esc does not discard the draft, an edit after the warning warns again, a fresh second press discards', seq.join(',') === '1/0,1/0,1/0,2/0,2/1', seq.join(','));
 }
+/* #219 HUD layouts on a smaller screen: a box the screen keeps smaller than its saved size (clampEntry, a layout made on
+ * a bigger screen) is resized from the size it is drawn at (the real scaleBy / startDrag of hudeditor-ui.js): from the
+ * saved size a smaller step showed nothing and computed a rect too big (the box jumped). A boosted box (phone minimap
+ * tap) still starts from its saved size, and a move keeps the saved size */
+{
+    const hs = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'hudeditor-ui.js'), 'utf8'), 'hudeditor-ui.js');
+    const sCtx = {};
+    vm.createContext(sCtx);
+    vm.runInContext('var core = { S_MIN: 0.3, S_MAX: 3 }, cur = null, got = [], drag = null, panel = { style: {} }, M = null;\n' +
+        'function byId(id) { return { id: id }; } function measure() { return M; } function entry() { return cur; }\n' +
+        'function positioned(id, r, s) { return { r: r, s: s }; } function setEntry(id, e) { got.push(e); } function update() { }\n' +
+        'function select() { } function otherRects() { return []; } function heUiNeed(v) { return v; }\n' +
+        ['baseScale', 'scaleBy', 'startDrag'].map((n) => hs.symbol(n)).join('\n'), sCtx, { filename: 'hudeditor-ui.js#scaleBy' });
+    const box = { left: 100, top: 50, width: 80, height: 160 };
+    const run = (drawn, saved, how) => {
+        sCtx['M'] = { main: box, union: box, scale: drawn };
+        sCtx['cur'] = { h: 'r', x: 10, v: 't', y: 10, s: saved };
+        sCtx['got'] = [];
+        if (how === 'smaller') {
+            vm.runInContext('scaleBy("leaderboard", 1 / 1.1)', sCtx);
+            const g = sCtx['got'][0];
+            return { s: g.s, w: Math.round(g.r.width) };
+        }
+        vm.runInContext('startDrag({ button: 0, pointerId: 1, clientX: 0, clientY: 0, preventDefault() { }, stopPropagation() { }, currentTarget: { setPointerCapture() { }, classList: { contains() { return false; } } } }, { id: "leaderboard" }, ' + J(how) + ')', sCtx);
+        return { s: vm.runInContext('drag.s0', sCtx), w: 0 };
+    };
+    const r = { clamped: run(0.8, 1.5, 'smaller'), boosted: run(3, 1.5, 'smaller'), sizeDrag: run(0.8, 1.5, 'size'), moveDrag: run(0.8, 1.5, 'move') };
+    check('#219 HUD editor: a box drawn smaller than its saved size (smaller screen) is resized from its drawn size (- and the corner drag); a boosted box from its saved size; a move keeps the saved size', r.clamped.s === 0.73 && r.clamped.w === 73 && r.boosted.s === 1.36 && r.sizeDrag.s === 0.8 && r.moveDrag.s === 1.5, J(r));
+}
+/* the touch controls editor's Save (the real close of LMmobile-editor.js): a refused write keeps the editor open with the
+ * edits (it closed and the edits were gone), and a named layout loaded in the dialog becomes the active one with the Save
+ * (#77 deferred it from the Load to the Save, which never recorded it: the dialog kept the old one's check mark and its
+ * name in the Save as field, so Save as overwrote that layout); Cancel records nothing */
+{
+    const edJs2 = fs.readFileSync(path.join(root, 'LMmobile', 'LMmobile-editor.js'), 'utf8');
+    const es = sourceAst.symbols(edJs2, 'LMmobile-editor.js');
+    const L = { controls: { split: { cx: 0.5, cy: 0.5, s: 1 } } }, N = { landscape: null, portrait: null };
+    const closeRun = (keep, saveOk) => {
+        const c = {};
+        vm.createContext(c);
+        vm.runInContext('var editing = true, ORIENTS = ["landscape", "portrait"], orient = "landscape", loadedName = "B", saveOk = ' + saveOk + ', removed = 0;\n' +
+            'var store = { current: { landscape: null, portrait: null }, named: { A: ' + J(N) + ', B: ' + J(N) + ' }, active: "A" }, work = { landscape: ' + J(L) + ', portrait: null };\n' +
+            'var ov = { parentNode: { removeChild: function () { removed++; } } }, bar = {}, layDlg = null, px = {}, sel = null, drag = null;\n' +
+            'function cleanLayout(l) { return l ? JSON.parse(JSON.stringify(l)) : null; } function edNeed(v) { return v; } function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }\n' +
+            'function save() { return saveOk; } function toast() { } function T(k) { return k; } function clearDragState() { } function onResize() { } function syncHook() { }\n' +
+            'var W = { removeEventListener: function () { } }, D = { removeEventListener: function () { }, body: { classList: { remove: function () { } } } };\n' +
+            'var H = { controls: function () { return {}; }, syncMultibox: function () { }, reposition: function () { } };\n' + es.symbol('/close') +
+            '\nclose(' + keep + ');', c, { filename: 'LMmobile-editor.js#close' });
+        return vm.runInContext('({ active: store.active, current: JSON.stringify(store.current.landscape), open: editing, removed: removed, work: !!work, loaded: loadedName })', c);
+    };
+    const r = { saved: closeRun(true, true), refused: closeRun(true, false), cancel: closeRun(false, true) };
+    const loadSets = /loadedName = n;/.test(es.symbol('/showLayouts'));
+    check('touch controls editor Save: a refused write keeps the editor open with the edits and the stored layouts as they were; a named layout loaded in the dialog is the active one after the Save, not after a Cancel', r.saved.active === 'B' && r.saved.current === J(L) && r.saved.open === false && r.saved.loaded === null &&
+        r.refused.active === 'A' && r.refused.current === 'null' && r.refused.open === true && r.refused.removed === 0 && r.refused.work === true &&
+        r.cancel.active === 'A' && r.cancel.open === false && r.cancel.loaded === null && loadSets, J({ r, loadSets }));
+}
 /* #146 LM-ORG-05: an explicit user choice equal to a forced override updates held.user and survives override clear */
 {
     const run = (code) => vm.runInContext(code, ctx);
@@ -6253,7 +6309,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         catch (e) {
             hasDel = false;
         }
-        const edCode = '(function (W) {\nfunction edNeed(v) { return v; }\nfunction toast() { }\nfunction T(k) { return k; }\nvar work = null;\n' + edS.through('/KEY', 'cleanStore') + '\n' +
+        const edCode = '(function (W) {\nfunction edNeed(v) { return v; }\nfunction toast() { }\nfunction T(k) { return k; }\nvar work = null, loadedName = null;\n' + edS.through('/KEY', 'cleanStore') + '\n' +
             edS.through('/storeUnread', 'save') + '\n' + (hasDel ? edS.symbol('/deleteNamed') : 'function deleteNamed(n) { delete store.named[n]; if (store.active === n) store.active = null; save(); }') + '\n' + edS.symbol('/saveNamed') +
             '\nreturn { saveNamed: function (n, p) { work = JSON.parse(JSON.stringify(p)); return saveNamed(n); }, del: deleteNamed, snap: function (v) { store.snap = v; return save(); },' +
             ' current: function (o, l) { store.current[o] = l; return save(); }, whole: function () { return JSON.stringify(store); } };\n})';
