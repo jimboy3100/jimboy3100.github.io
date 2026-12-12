@@ -1,0 +1,47 @@
+{
+  "date": "01-09",
+  "revision": 1,
+  "apiVersion": 3,
+  "title": "Conquer & Survive",
+  "introduction": "Five trials in official Agar.io Teams and Battle Royale. Capture hostile cells, reverse team dominance and win competitive rounds. Progress accumulates on January 9 UTC. Battle Royale credit requires at least 20 starting participants; the threshold is provisional pending live balance tests. Unpublished candidate.",
+  "capabilities": [
+    "lifecycle",
+    "observe.mode-competition",
+    "ownership",
+    "source.agario.live",
+    "world.interval",
+    "world.mass"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "Team Soldier",
+      "instructions": "Consume 20 verified enemy cells of at least 100 mass. Reach 2,000 personal mass in three separately observed lives.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "The Survivor",
+      "instructions": "Finish in the top 10 in five eligible Battle Royale matches, including two top-five finishes.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "The Comeback",
+      "instructions": "Twice, in separate lives, take your team from below 20% to above 50% while continuously alive and gain at least 2,000 personal mass from the initial low-share observation.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "Last Cell Standing",
+      "instructions": "Win three eligible Battle Royale matches and finish in the top three in five eligible matches.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "Master of Both Worlds",
+      "instructions": "Reach 10,000 personal mass in Teams. Maintain at least 60% team dominance and at least 3,000 personal mass for five continuous minutes. Win five eligible Battle Royale matches, including two consecutive eligible wins.",
+      "trophies": 5
+    }
+  ]
+}
