@@ -175,80 +175,34 @@
   // the eye is the one Streamer Mode's button (#195): the Mini Scripts button's label for its state
   const smTip = lmT($('#stream-mode').attr('aria-pressed') === 'true' ? 'lmx.mini.streamer.onTip' : 'lmx.mini.streamer.offTip');
   if (($('#stream-mode').attr('title') || '') !== smTip) fail.push('Streamer Mode button (the eye) has no tip from the language pack');
-  // #206 Modified only: beside the search and off; the defaults list nothing; a changed switch and slider are listed
-  // with a reset; text search combines (empty state); the reset puts back and saves the default; off shows every group
+  // #217: no Modified only (#206) beside the search, no per-setting reset; the search box takes the row's full width;
+  // a search that finds nothing shows the empty note, a Theme-tab hit is a result (no note beside it); clearing shows every group
   try {
     const wait = (ms: number) => new Promise((r) => { setTimeout(r, ms); });
-    const DEF = LM_SETTINGS_DEFAULTS as unknown as Record<string, unknown>;
-    const mod = $('#lm-ss-modified');
-    if (!mod.length || !mod.closest('.lm-settings-search-wrap').length || mod.attr('aria-pressed') !== 'false') fail.push('#206 Modified only toggle missing or on');
+    const wrap = $('.lm-settings-search-wrap'), inp = $('#lm-settings-search');
+    if ($('#lm-ss-modified, .lm-ss-mod, .lm-ss-row').length || $('#og-options .lm-ss-reset').length) fail.push('#217 Modified only or its reset is still there');
+    if (!wrap.length || !inp.length) fail.push('#217 settings search missing');
     else {
+      const w = wrap[0]!, cs = getComputedStyle(w);
+      const inner = w.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      const iw = inp[0]!.getBoundingClientRect().width;
+      info['searchWidth'] = Math.round(iw) + '/' + Math.round(inner);
+      if (inner > 0 && Math.abs(iw - inner) > 2) fail.push('#217 the search box does not take the full width: ' + info['searchWidth']);
       const vis = (): number => $('#og-options > .options-box').not('.lm-ss-hide').length;
-      const allGroups = vis(), g0 = sRec['showGrid'], b0 = sRec['hudBlur'];
-      mod.trigger('click'); await wait(80);
-      info['modifiedAtStart'] = $('#og-options > .options-box > *').not('h5').not('.lm-ss-hide').map(function (this: HTMLElement) { return application._lmOptionKey(this); }).get().join(',');
-      if (g0 === DEF['showGrid'] && b0 === DEF['hudBlur']) {
-        application.setSettings('showGrid', !DEF['showGrid']);
-        application.setSettings('hudBlur', 3);
-        await wait(200);
-        const gRow = $('#showGrid').closest('label'), bRow = $('#hudBlur-slider').closest('.slider-box');
-        if (gRow.hasClass('lm-ss-hide') || gRow.find('.lm-ss-reset').length !== 1) fail.push('#206 changed switch not listed with one reset');
-        if (bRow.hasClass('lm-ss-hide') || bRow.find('.lm-ss-reset').length !== 1) fail.push('#206 changed slider not listed with one reset');
-        if (!$('#og-options .lm-presets-row').length && $('.lm-stats-estimate-note').length && !$('.lm-stats-estimate-note').hasClass('lm-ss-hide')) fail.push('#206 a row without a setting stays listed');
-        $('#lm-settings-search').val('zzzz-no-such-option').trigger('input'); await wait(300);
-        if ($('#lm-ss-empty').css('display') === 'none' || !$('#lm-ss-empty').text() || vis() !== 0) fail.push('#206 search + Modified only: no empty state');
-        $('#lm-settings-search').val('').trigger('input'); await wait(300);
-        bRow.find('.lm-ss-reset').trigger('click'); await wait(120);
-        gRow.find('.lm-ss-reset').trigger('click'); await wait(200);
-        const st = JSON.parse(localStorage.getItem('ogarioSettings') || '{}') as Record<string, unknown>;
-        if (sRec['hudBlur'] !== DEF['hudBlur'] || sRec['showGrid'] !== DEF['showGrid'] || st['hudBlur'] !== DEF['hudBlur'] || st['showGrid'] !== DEF['showGrid']) fail.push('#206 reset not applied or not saved');
-        if (!gRow.hasClass('lm-ss-hide') || !bRow.hasClass('lm-ss-hide')) fail.push('#206 a reset setting is still listed');
-        if ($('#showGrid').prop('checked') !== DEF['showGrid']) fail.push('#206 switch does not show the reset value');
-      } else info['modifiedSkipped'] = 'showGrid/hudBlur not at default';
-      // review 7644314661 MOD-R02: a changed setting whose slider is in the Theme tab is a result (its hint is
-      // listed, no "No changed settings" beside it); MOD-R03: the reset's words follow a language change
-      const thSl = $('#theme .slider-box input[type="range"][id$="-slider"]').filter(function (this: HTMLInputElement) {
-        const k = this.id.slice(0, -7);
-        return Object.prototype.hasOwnProperty.call(DEF, k) && sRec[k] === DEF[k] && typeof DEF[k] === 'number';
-      }).first();
-      if (thSl.length) {
-        const tk = String(thSl.attr('id')).slice(0, -7), tMax = Number(thSl.attr('max')), tMin = Number(thSl.attr('min'));
-        application.setSettings(tk, (DEF[tk] as number) < tMax ? tMax : tMin);
-        mod.trigger('click'); mod.trigger('click'); await wait(150);
-        if ($('#lm-ss-hk').css('display') === 'none' || !$('#lm-ss-hk .lm-ss-hk-go[data-hk-id="' + tk + '"]').length) fail.push('#206 MOD-R02 a changed Theme-tab setting is not listed as a hint');
-        if ($('#lm-ss-empty').css('display') !== 'none') fail.push('#206 MOD-R02 empty state beside a Theme-tab hint');
-        application.setSettings(tk, DEF[tk]); await wait(150);
-      } else info['mod206ThemeSkipped'] = 'no Theme-tab gameplay slider at its default';
-      application.setSettings('showGrid', !DEF['showGrid']); await wait(150);
-      const rb = $('#showGrid').closest('label').find('.lm-ss-reset');
-      const i18n = window.LMi18n;
-      if (rb.length !== 1) fail.push('#206 MOD-R03 no reset on a changed switch');
-      else if (i18n && typeof i18n.setLang === 'function') {
-        const lang0 = i18n.lang(), other = lang0 === 'el' ? 'de' : 'el';
-        const tip0 = String(rb.attr('aria-label'));
-        await new Promise<void>((r) => { i18n.setLang(other, () => r()); setTimeout(r, 3000); }); await wait(200);
-        const tip1 = String($('#showGrid').closest('label').find('.lm-ss-reset').attr('aria-label'));
-        const want = lmT('settings.ssResetOne');
-        if (tip1 === tip0 || tip1.indexOf(want) !== 0) fail.push('#206 MOD-R03 reset label not in the new language: ' + tip0 + ' / ' + tip1);
-        if ($('#showGrid').closest('label').find('.lm-ss-reset').length !== 1) fail.push('#206 MOD-R03 language change duplicated the reset');
-        await new Promise<void>((r) => { i18n.setLang(lang0, () => r()); setTimeout(r, 3000); }); await wait(200);
+      const allGroups = vis();
+      inp.val('zzzz-no-such-option').trigger('input'); await wait(300);
+      if ($('#lm-ss-empty').css('display') === 'none' || !$('#lm-ss-empty').text() || vis() !== 0) fail.push('#217 a search that finds nothing has no empty note');
+      const thLab = $('#theme .slider-box input[type="range"][id$="-slider"]').filter(function (this: HTMLInputElement) {
+        return Object.prototype.hasOwnProperty.call(LM_SETTINGS_DEFAULTS, this.id.slice(0, -7));
+      }).first().closest('.slider-box').find('.value-label').first().text().replace(/:$/, '').trim();
+      if (thLab) {
+        inp.val(thLab).trigger('input'); await wait(300);
+        if ($('#lm-ss-hk').css('display') === 'none' || (vis() === 0 && $('#lm-ss-empty').css('display') !== 'none')) fail.push('#217 a Theme-tab hit is not a result: ' + thLab);
       }
-      application.setSettings('showGrid', DEF['showGrid']); await wait(150);
-      // MOD-R04 / #198 UI198-R12: a phone preference changed in Settings > Mobile / Touch is listed with a reset by its owner
-      const mHost = window._lmMobileHost, js = $('#lm-js');
-      if (mHost && typeof mHost.prefRow === 'function' && js.length) {
-        const jsRow = js.closest('.lm-sp-sl'), j0 = String(js.val()), jNew = j0 === '600' ? '500' : '600';
-        if ($('#lm-sp').children().not('h5').not('.lm-ss-hide').length) fail.push('#206 MOD-R04 unchanged phone preferences listed');
-        js.val(jNew); js[0]!.dispatchEvent(new Event('input', { bubbles: true })); js[0]!.dispatchEvent(new Event('change', { bubbles: true }));
-        mod.trigger('click'); mod.trigger('click'); await wait(150);
-        if (jsRow.hasClass('lm-ss-hide') || jsRow.find('.lm-ss-reset').length !== 1) fail.push('#206 MOD-R04 a changed phone preference is not listed with a reset');
-        jsRow.find('.lm-ss-reset').trigger('click'); await wait(150);
-        if (String($('#lm-js').val()) !== j0 || !jsRow.hasClass('lm-ss-hide')) fail.push('#206 MOD-R04 the phone preference reset did not apply: ' + $('#lm-js').val());
-      } else info['mod206MobileSkipped'] = 'no Settings > Mobile / Touch section';
-      mod.trigger('click'); await wait(80);
-      if (vis() !== allGroups || $('#og-options .lm-ss-reset').length || $('#lm-ss-empty').css('display') !== 'none' || mod.attr('aria-pressed') !== 'false') fail.push('#206 off does not restore every group');
+      inp.val('').trigger('input'); await wait(300);
+      if (vis() !== allGroups || $('#lm-ss-empty').css('display') !== 'none') fail.push('#217 clearing the search does not show every group');
     }
-  } catch (e) { fail.push('#206 probe: ' + e); }
+  } catch (e) { fail.push('#217 probe: ' + e); }
   // #203 Show Shortcuts and Show Everything: Settings > HUD switches, on at defaults, the Tools buttons gone; off hides
   // the HUD boxes by one page class, the menu stays; on again gives each box back as its own setting left it
   try {

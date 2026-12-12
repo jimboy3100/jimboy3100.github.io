@@ -189,9 +189,6 @@ interface LmMobileHost extends LmMobileEditorHost {
     root: { left?: LmMobileGroup; right?: LmMobileGroup; small?: LmMobileGroup; drawer?: HTMLElement | null };
     /* the stored preferences changed (a script or check): apply them now */
     reloadPrefs?: () => void;
-    /* Settings > Mobile / Touch: a row's phone preferences against their defaults, and their reset (the
-     * settings search's Modified only, #206); null: the row holds no preference */
-    prefRow?: (row: Element) => { modified: boolean; reset: () => boolean } | null;
 }
 
 /* window.lmMenuFit (engine/core/input/input-handlers.js): fits the main menu now and returns the plan;

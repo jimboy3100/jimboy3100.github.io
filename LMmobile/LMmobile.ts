@@ -947,15 +947,15 @@
          * change and every 500 ms for 2 minutes at most (a stop once it is there).
          * The section belongs to the current #og-options: a section left in a removed or replaced
          * container is moved back (the same node: its handlers and values stay, never a second copy).
-         * A mount while the settings search or Modified only filters the tab runs that filter again
-         * through the search box's own input path, so a late section is filtered like the others. */
+         * A mount while the settings search filters the tab runs that filter again through the search
+         * box's own input path, so a late section is filtered like the others. */
         function mountMobileSettings(): boolean {
             var opts = document.getElementById('og-options');
             if (!opts) return false;
             if (sp.parentNode === opts) return true;
             opts.insertBefore(sp, opts.firstChild);
-            var ss = document.getElementById('lm-settings-search'), mod = document.getElementById('lm-ss-modified');
-            if (ss && ss instanceof HTMLInputElement && (ss.value.trim() || (mod && mod.getAttribute('aria-pressed') === 'true'))) ss.dispatchEvent(new Event('input', { bubbles: true }));
+            var ss = document.getElementById('lm-settings-search');
+            if (ss && ss instanceof HTMLInputElement && ss.value.trim()) ss.dispatchEvent(new Event('input', { bubbles: true }));
             return true;
         }
         if (!mountMobileSettings()) {
@@ -1887,40 +1887,6 @@
             applyLbCompact();
             applyPrefs();
             repositionButtons();
-        }
-
-        /* Settings > Mobile / Touch for the settings search's Modified only (app-menu-build.js, #206 MOD-R04,
-         * #198 UI198-R12): the preferences of a row (by its controls' ids) against their built-in values
-         * (PREF_DEFAULTS). The reset stores the defaults and applies them as a changed store is applied
-         * (reloadPrefs: every button, the switches and sliders of this panel); true once they are in effect.
-         * A row of other data (tilt aim, shake zoom, read team chat, the presets, share, the editor): null. */
-        var PREF_CTL: Record<string, string> = { 'lm-js': 'jsSensitivity', 'lm-op': 'btnOpacity', 'lm-bs': 'btnScale', 'lm-hf': 'hudFade',
-            'lm-jss': 'jsSize', 'lm-jso': 'jsOpacity', 'lm-jrc': 'jsResponseCurve', 'lm-ps': 'powerSaver', 'lm-haptic-duration': 'hapticDuration',
-            'lm-sw': 'swipeSplit', 'lm-novib': 'muteVibration', 'lm-stoprel': 'stopOnRelease', 'lm-taphap': 'tapHaptic', 'lm-qcmd': 'quickCmds',
-            'lm-pingbtn': 'pingBtn', 'lm-tdir': 'targetMode', 'lm-fixjs': 'fixedJoystick', 'lm-lbc': 'lbCompact', 'lm-zoombtn': 'zoomBtns',
-            'lm-freespec': 'freeSpecBtn', 'lm-respbtn': 'respawnBtn', 'lm-mbswipe': 'mbSwipe', 'lm-tactical-radial': 'tacticalRadial',
-            'lm-touch-ripple': 'touchRipple', 'lm-pen-aim': 'penAim', 'lm-voice-tactical': 'voiceTactical' };
-        for (const [fbKey] of feedbackOptions) PREF_CTL['lm-' + fbKey] = fbKey;
-        function prefRow(row: Element): { modified: boolean; reset: () => boolean } | null {
-            var keys: string[] = [];
-            var els = row.querySelectorAll('input[id], select[id]');
-            for (var i = 0; i < els.length; i++) {
-                var pk = Object.prototype.hasOwnProperty.call(PREF_CTL, els[i].id) ? PREF_CTL[els[i].id] : '';
-                if (pk && Object.prototype.hasOwnProperty.call(PREF_DEFAULTS, pk) && keys.indexOf(pk) < 0) keys.push(pk);
-            }
-            if (!keys.length) return null;
-            var changed = function () { return keys.filter(function (k) { return prefs[k] !== PREF_DEFAULTS[k]; }); };
-            return {
-                modified: changed().length > 0,
-                reset: function () {
-                    var ch = changed();
-                    if (!ch.length) return true;
-                    for (var j = 0; j < ch.length; j++) prefs[ch[j]] = PREF_DEFAULTS[ch[j]];
-                    savePrefs();
-                    reloadPrefs();
-                    return changed().length === 0;
-                }
-            };
         }
 
         function syncRipple() {
@@ -3798,7 +3764,6 @@
             reposition: function () { repositionButtons(); },
             /* the stored preferences changed (a script or check): apply them now */
             reloadPrefs: function () { reloadPrefs(); },
-            prefRow: prefRow,
             /* the editor covers the screen: no held feed, no joystick, the cell stops */
             pauseInput: function () {
                 releaseHeld();

@@ -724,22 +724,6 @@ function lmFoldShortcutsRow(s: LmStoredSettings | null | undefined, legacy: unkn
     s['showShortcuts'] = true;
     return true;
 }
-/* #206 Settings > Modified only: whether the player's value of setting key differs from its default.
- * Both go through the schema (lmSettingValue: a number fitted to its range and step, a choice, a
- * boolean, a moved sound address), so a stored "0.35" or an old address is no change. view: the
- * player's values (lmSettingsUserView: a session override such as autoplay's is not the player's). */
-/** @param {string} key @param {LmSettingsValues} [view] @returns {boolean} */
-function lmSettingIsModified(key: string, view?: LmSettingsValues): boolean {
-    if (!Object.prototype.hasOwnProperty.call(LM_SETTINGS_DEFAULTS, key)) return false;
-    var vals = /** @type {LmSettingsByName} */ ((view || lmSettingsUserView()) as LmSettingsByName);
-    var v = lmSettingValue(key, vals[key]);
-    /* a value the schema refuses: the default applies, nothing to show */
-    if (v === undefined) return false;
-    var d = lmSettingValue(key, LM_SETTINGS_DEFAULTS[/** @type {LmSettingKey} checked above */ ((key) as LmSettingKey)]);
-    if (typeof v === 'number' && typeof d === 'number') return Math.abs(v - d) > 1e-9;
-    if (v !== null && typeof v === 'object') return JSON.stringify(v) !== JSON.stringify(d);
-    return v !== d;
-}
 /* Existing legacy readers accept non-null objects (including arrays in some unselected
  * import sections). Root storage/import validation and selected-section validation decide
  * separately whether arrays are allowed. This view grants no trusted value types. */

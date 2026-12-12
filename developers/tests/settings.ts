@@ -4498,15 +4498,14 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     check('UI198-R01 the share-code box and its Export / Share / Import buttons are one searchable row of the section',
         grouped, J({ children: topChildren.length, shareChild: shareChild.map((c) => c.slice(0, 40)) }));
     /* UI198-R02/R03: a section left in a replaced #og-options is moved into the current one (the same node, once); a
-     * mount while the search or Modified only filters the tab refreshes the filter through the search box's input */
+     * mount while the search filters the tab refreshes the filter through the search box's input */
     class FakeInput { value = ''; events: string[] = []; dispatchEvent(e: { type: string }) { this.events.push(e.type); return true; } }
     const mkOpts = (name: string) => { const o = { name, firstChild: name + '-first', ins: 0, insertBefore(n: unknown, ref: unknown) { o.ins++; void ref; (n as { parentNode: unknown }).parentNode = o; } }; return o; };
     const optsA = mkOpts('A'), optsB = mkOpts('B');
     const ssInp = new FakeInput();
-    const modEl = { pressed: 'false', getAttribute() { return this.pressed; } };
     let curOpts: unknown = optsA;
     const rctx: Record<string, unknown> = { sp: { parentNode: null }, HTMLInputElement: FakeInput, Event: class { type: string; constructor(t: string) { this.type = t; } },
-        document: { getElementById: (id: string) => (id === 'og-options' ? curOpts : id === 'lm-settings-search' ? ssInp : id === 'lm-ss-modified' ? modEl : null) } };
+        document: { getElementById: (id: string) => (id === 'og-options' ? curOpts : id === 'lm-settings-search' ? ssInp : null) } };
     vm.createContext(rctx);
     vm.runInContext(mob.symbol('/boot/mountMobileSettings'), rctx);
     const mount = (): boolean => vm.runInContext('mountMobileSettings()', rctx) as boolean;
@@ -4515,12 +4514,12 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     ssInp.value = 'import';
     const moved = mount() && optsB.ins === 1 && (rctx['sp'] as { parentNode: unknown }).parentNode === optsB && ssInp.events.join() === 'input';
     const steady = mount() && optsB.ins === 1 && ssInp.events.length === 1;
-    curOpts = optsA; ssInp.value = ''; modEl.pressed = 'true';
-    const modRefresh = mount() && optsA.ins === 2 && ssInp.events.length === 2;
+    curOpts = optsA; ssInp.value = '';
+    const noQueryNoRefresh = mount() && optsA.ins === 2 && ssInp.events.length === 1;
     curOpts = null;
     const gone = mount() === false;
-    check('UI198-R02/R03 Mobile / Touch is moved into a replaced #og-options once (same node), and a late mount re-runs an active search or Modified only',
-        r.first && r.noFilterEvent && r.again && moved && steady && modRefresh && gone, J({ r, moved, steady, modRefresh, gone }));
+    check('UI198-R02/R03 Mobile / Touch is moved into a replaced #og-options once (same node), and a late mount re-runs an active search (not an empty one)',
+        r.first && r.noFilterEvent && r.again && moved && steady && noQueryNoRefresh && gone, J({ r, moved, steady, noQueryNoRefresh, gone }));
     /* UI198-R04: a failed native share shows and focuses the code box only while the section is on screen */
     const gctx: Record<string, unknown> = { document: { hidden: false }, menu: true, rects: 1, rowRects: 1,
         sp: { isConnected: true, getClientRects() { return { length: gctx['rects'] }; },
@@ -5109,45 +5108,24 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         shadows.length === 0 && /^_lmFoodGpuOk\(\) \{\s*var s = this\.scale;/.test(gate) && !/foodGlow/i.test(gate), J({ inDefs, glowReaders, shadows, gate: gate.slice(0, 80) }));
 }
 
-/* #206 Settings > Modified only: a setting is changed when the player's value differs from its default by the
- * schema (not by DOM text); a session override is not the player's change */
+/* #217: the Settings search's Modified only filter (#206) is gone: no toggle, per-setting reset, its state,
+ * listeners, helpers or texts; the plain search keeps its empty note */
 {
     const run = (code: string) => vm.runInContext(code, ctx) as unknown;
-    const M = (ctx as unknown as { lmSettingIsModified(k: string, v?: Record<string, unknown>): boolean }).lmSettingIsModified;
-    const base: Record<string, unknown> = Object.assign({}, D);
-    const at = (o: Record<string, unknown>) => Object.assign({}, base, o);
-    const atDefault = Object.keys(D).filter((k) => M(k, base));
-    check('#206 Modified only: every default reads as unchanged', atDefault.length === 0, atDefault.join());
-    const cases = {
-        sw: M('showGrid', at({ showGrid: !D.showGrid })),
-        swBack: !M('showGrid', at({ showGrid: D.showGrid })),
-        slider: M('hudBlur', at({ hudBlur: 3 })),
-        numText: !M('hudBlur', at({ hudBlur: String(D.hudBlur) })),
-        offStep: !M('zoomSpeedValue2', at({ zoomSpeedValue2: Number(D['zoomSpeedValue2']) + 0.001 })),
-        choice: M('massFormat', at({ massFormat: D.massFormat === 1 ? 2 : 1 })),
-        badChoice: !M('audioProfile', at({ audioProfile: 'no-such-profile' })),
-        text: M('messageSound', at({ messageSound: 'https://example.invalid/a.mp3' })),
-        unknown: !M('noSuchSetting', at({ noSuchSetting: 1 }))
+    const rd = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
+    const mb = rd('LMexpress/engine/core/app/app-menu-build.ts');
+    const gone = {
+        menu: !/lm-ss-modified|lm-ss-reset|lm-ss-mod\b|modOnly|lmSettingIsModified|ssModified|ssResetOne|ssResetAlso|ssNoModified/.test(mb),
+        searchNote: /data-i18n="settings\.ssNoMatch"/.test(mb) && /empty\.toggle\(shown === 0 && !!q && !crossHits\)/.test(mb),
+        helpers: !/lmSettingIsModified/.test(rd('LMexpress/engine/core/settings/map-settings.ts')) && !/_lmOptionKey/.test(rd('LMexpress/engine/core/app/app-menu-controls.ts')) &&
+            !/prefRow|PREF_CTL|lm-ss-modified/.test(rd('LMmobile/LMmobile.ts')),
+        texts: !/"settings\.ss(ModifiedOnly|ModifiedTip|NoModified|NoModifiedMatch|ResetOne|ResetAlso)"/.test(rd('developers/i18n/src/settings.json'))
     };
-    const userNow = (run('lmSettingsUserView()') as Record<string, unknown>)['showGrid'];
-    run("lmSettingsOverride('autoplay', { showGrid: " + J(!userNow) + " })");
-    const overrideIgnored = M('showGrid') === (userNow !== D.showGrid);
-    run("lmSettingsClearOverrides('autoplay')");
-    check('#206 Modified only: switch, slider, choice and text changes count; the same value as text, an off-step value fitted back, a refused choice and an unknown key do not; a session override is not the player\'s change',
-        Object.values(cases).every(Boolean) && overrideIgnored, J(Object.assign({ overrideIgnored }, cases)));
-    /* the menu wiring: one toggle beside the search (no setting, not kept), the reset through the presets' setter, the one row lookup shared with the dependency marks */
-    const mb = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-menu-build.ts'), 'utf8');
-    const wiring = {
-        toggle: /id="lm-ss-modified"[^']*aria-pressed="false"/.test(mb) && !('lmSsModified' in D),
-        reset: /setOpt\(k, \/\*\* @type \{LmSettingsByName\} \*\/ \(\(LM_SETTINGS_DEFAULTS\) as LmSettingsByName\)\[k\]\)/.test(mb),
-        rowLookup: /var itemOf = function \(k: string\) \{ return app\._lmOptionRow\(k\); \};/.test(mb),
-        listenOnlyWhileOn: /if \(modOnly\) window\.LMEvents\.on\('settingsChange', onSettingChange\);/.test(mb)
-    };
-    check('#206 Modified only: one toggle beside the search (no stored setting), reset through the normal setter, the shared row lookup, a settingsChange listener only while on',
-        Object.values(wiring).every(Boolean), J(wiring));
-    /* review 7644314661 MOD-R01: the presets' setter (setOpt, the one the per-setting reset and Undo use) skipped the
-     * setter when the value in effect already was the asked one, so under a session override (Cinematic's FPS limit,
-     * autoplay) a reset to the default left the player's own value; the real setOpt of app-menu-build.js */
+    check('#217 Modified only is removed: no toggle, reset, state or listener in the menu, no lmSettingIsModified / _lmOptionKey / prefRow helper, no texts; the search keeps its empty note',
+        Object.values(gone).every(Boolean), J(gone));
+    /* review 7644314661 MOD-R01: the presets' setter (setOpt, the one the presets and Undo use) skipped the setter
+     * when the value in effect already was the asked one, so under a session override (Cinematic's FPS limit,
+     * autoplay) a preset or Undo left the player's own value; the real setOpt of app-menu-build.js */
     {
         const amb = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-menu-build.js'), 'utf8');
         const s0 = amb.indexOf('var setOpt = function');
@@ -5174,7 +5152,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         const noRepeat = calls.length === 0;
         dms['showGrid'] = was;
         delete (ctx as unknown as Record<string, unknown>)['_t206app'];
-        check('#206 MOD-R01 reset under a session override: the setter runs when the player\'s value differs although the value in effect is the default; the player\'s value becomes the default and stays after the override ends; nothing when both are the default',
+        check('#206 MOD-R01 preset setter under a session override: the setter runs when the player\'s value differs although the value in effect is the default; the player\'s value becomes the default and stays after the override ends; nothing when both are the default',
             liveIsDefault && called && userReset && afterClear && noRepeat, J({ liveIsDefault, called, userReset, afterClear, noRepeat, calls }));
     }
 }
