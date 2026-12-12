@@ -6196,6 +6196,288 @@ function removedBodyChecks(check) {
     const huge = R._lmPixiRemovedCtx([cell(8300, '#00bbff')]);
     check('removed fade body over 8192 physical px radius: the list keeps Canvas2D (no native ink, no bitmap, no texture)', huge === null && made.length === 0 && reserved.length === 0, JSON.stringify({ huge: !!huge, made, reserved: reserved.length }));
 }
+/* #208 Accessory physics (cell-model.js lmAccessory*): on the real functions and the real
+ * drawImageSpecialSkin in Node. Off (the setting, or Classic physics): no state, the drawing of before
+ * (the same drawImage and the same PixiJS suffix attempt). On: a stationary cell's accessories stay at
+ * exactly 0, a steady pace with uneven packets and frames swings none; speeding up tilts a hat back and swings a hanging medal back, braking the other way, and
+ * each settles to exactly 0, within its largest tilt; the same swing at 30, 60 and 144 frames per second;
+ * a jump, a stall, a recycled id and a removed cell start at rest; a context that cannot turn a picture
+ * draws it upright and keeps its slot; at most two slots, a slot not drawn for a frame let go; one state
+ * per cell object, the cell's fields untouched; a preview changes nothing. */
+function accessoryChecks(check) {
+    const file = path.join(root, 'LMexpress', 'engine', 'core', 'world', 'cell-model.js');
+    const src = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+    const parts = ['lmAccessorySpecTable', 'lmAccessoryStep', 'lmAccessorySlotFree', 'lmAccessoryFrame', 'lmAccessoryAngle', 'lmAccessoryTilted', 'lmAccessoryPaint'].map((n) => {
+        const f = grabFn(src, n);
+        if (!f)
+            throw new Error('cell-model.js: function ' + n + ' not found');
+        return f;
+    });
+    const vars = ['LM_ACCESSORY_V_FULL', 'LM_ACCESSORY_REST', 'LM_ACCESSORY_BAND', 'LM_ACCESSORY_SPECS'].map((n) => {
+        const v = grabVar(src, n);
+        if (!v)
+            throw new Error('cell-model.js: var ' + n + ' not found');
+        return v;
+    });
+    const di = src.indexOf('this.drawImageSpecialSkin = function');
+    if (di < 0)
+        throw new Error('cell-model.js: drawImageSpecialSkin not found');
+    const drawFn = block(src, src.indexOf('function', di));
+    /* a 2D context that records what is drawn (instanceof CanvasRenderingContext2D) */
+    class Ctx2D {
+        constructor() {
+            this.log = [];
+        }
+        save() { this.log.push('save'); }
+        restore() { this.log.push('restore'); }
+        translate(x, y) { this.log.push('translate ' + x.toFixed(3) + ' ' + y.toFixed(3)); }
+        rotate(a) { this.log.push('rotate ' + a.toFixed(5)); }
+        drawImage(_i, x, y, w, h) { this.log.push('drawImage ' + [x, y, w, h].map((v) => v.toFixed(3)).join(' ')); }
+    }
+    const ms = { accessoryPhysics: false, jellyPhisycs: true, cellPhysicsMode: 'jelly' };
+    const dr = { _jellyFrameId: 0, suffix: 0, barrier: 0, _lmPixiSuffixPaintSpecial: () => { dr.suffix++; return false; }, _lmPixiSuffixBarrier: () => { dr.barrier++; } };
+    const LM = { _lmMoveT: 1e6 };
+    const img = { naturalWidth: 64, naturalHeight: 64, width: 64, height: 64 };
+    const sb = {
+        defaultmapsettings: ms, legendmod: LM, drawRender: dr, CanvasRenderingContext2D: Ctx2D, Math: Math, Number: Number, Object: Object, Date: Date,
+        iconSpecialSkinEffectsChristmasHat: img, iconSpecialSkinEffectsVip: img,
+        loadIconSpecialSkins: () => { throw new Error('unexpected asset load'); }
+    };
+    sb.window = sb;
+    vm.createContext(sb);
+    vm.runInContext(parts.join('\n') + '\n' + vars.join('\n') + '\nvar drawRender = window.drawRender;\nvar drawImageSpecialSkin = ' + drawFn + ';\n', sb, { filename: 'cell-model.js (accessory)' });
+    const S = sb;
+    const HAT = 'iconSpecialSkinEffectsChristmasHat', MEDAL = 'iconSpecialSkinEffectsMetalOfHonor', CROWN = 'iconSpecialSkinEffectsCrown';
+    const SWORD = 'iconSpecialSkinEffectsSword', GLASSES = 'iconSpecialSkinEffectsSunGlasses';
+    const specs = S.LM_ACCESSORY_SPECS;
+    const deg = (a) => a * 180 / Math.PI;
+    const mk = (id) => ({ id: id, x: 1000, y: 2000, size: 80, removed: false, targetX: 1000, targetY: 2000, targetSize: 80 });
+    const ctx = new Ctx2D();
+    /* one frame of fps at the cell's place: the frame step and the draw of its accessories */
+    const frame = (fps, cell, names, style = ctx) => {
+        dr._jellyFrameId++;
+        LM._lmMoveT += 1000 / fps;
+        return names.map((n) => S.lmAccessoryAngle(cell, n, style));
+    };
+    check('#208 accessory table: the five first-phase accessories, a hat and the glasses tilt back, a hanging medal and the sword swing (levers)', Object.keys(specs).sort().join() === [CROWN, HAT, MEDAL, GLASSES, SWORD].sort().join() &&
+        Math.abs(deg(specs[HAT].max) - 25) < 1e-9 && Math.abs(deg(specs[CROWN].max) - 8) < 1e-9 && Math.abs(deg(specs[SWORD].max) - 35) < 1e-9 &&
+        Math.abs(deg(specs[MEDAL].max) - 40) < 1e-9 && Math.abs(deg(specs[GLASSES].max) - 2) < 1e-9, Object.keys(specs).join());
+    /* off: no state, 0, the drawing and the suffix attempt of before */
+    const c0 = mk(1);
+    let offZero = true;
+    for (let i = 0; i < 30; i++) {
+        c0.x += 20 * (i & 3);
+        if (frame(60, c0, [HAT, MEDAL]).some((a) => a !== 0))
+            offZero = false;
+    }
+    ms.accessoryPhysics = true;
+    ms.jellyPhisycs = false;
+    ms.cellPhysicsMode = 'classic';
+    for (let i = 0; i < 30; i++) {
+        c0.x += 20 * (i & 3);
+        if (frame(60, c0, [HAT]).some((a) => a !== 0))
+            offZero = false;
+    }
+    check('#208 off (setting off, or on with Classic physics): angle 0 and no state made', offZero && c0._lmAcc === undefined, 'state ' + JSON.stringify(c0._lmAcc));
+    ms.jellyPhisycs = true;
+    ms.cellPhysicsMode = 'jelly';
+    /* a picture that does not move (a badge): no state either */
+    const cb = mk(2);
+    for (let i = 0; i < 10; i++) {
+        cb.x += 30;
+        frame(60, cb, ['iconSpecialSkinEffectsVip']);
+    }
+    check('#208 a badge (Vip) never moves and makes no state', cb._lmAcc === undefined);
+    /* stationary: exactly 0 */
+    const cs = mk(3);
+    let still = true;
+    for (let i = 0; i < 200; i++)
+        if (frame(60, cs, [HAT, MEDAL]).some((a) => a !== 0))
+            still = false;
+    check('#208 a stationary cell: every accessory exactly 0 for 200 frames', still && !!cs._lmAcc && !cs._lmAcc.tilt);
+    /* speed up to 600 units/s along +x, keep it, then brake */
+    const run = (fps, name) => {
+        const c = mk(10 + fps);
+        let up = 0, upPeak = 0, brake = 0, brakePeak = 0, settled = false, bad = '';
+        const max = specs[name].max;
+        for (let i = 0; i < 6; i++)
+            frame(fps, c, [name]);
+        for (let t = 0; t < 2; t += 1 / fps) {
+            c.x += 600 / fps;
+            const a = frame(fps, c, [name])[0];
+            if (Math.abs(a) > max + 1e-12)
+                bad = 'over the limit ' + a;
+            if (Math.abs(a) > Math.abs(upPeak))
+                upPeak = a;
+            if (t < 0.15 && a !== 0 && !up)
+                up = Math.sign(a);
+        }
+        settled = c._lmAcc.s0.a === 0 && c._lmAcc.s1.a === 0;
+        let end = 0;
+        for (let t = 0; t < 2.5; t += 1 / fps) {
+            const a = frame(fps, c, [name])[0];
+            if (Math.abs(a) > max + 1e-12)
+                bad = 'over the limit ' + a;
+            if (Math.abs(a) > Math.abs(brakePeak))
+                brakePeak = a;
+            if (t < 0.15 && a !== 0 && !brake)
+                brake = Math.sign(a);
+            end = a;
+        }
+        return { up: up, upPeak: upPeak, settled: settled, brake: brake, brakePeak: brakePeak, end: end, bad: bad };
+    };
+    const hat = run(60, HAT), medal = run(60, MEDAL), crown = run(60, CROWN), sword = run(60, SWORD), glasses = run(60, GLASSES);
+    const show = (r) => JSON.stringify({ up: r.up, upPeak: deg(r.upPeak).toFixed(2), settled: r.settled, brake: r.brake, brakePeak: deg(r.brakePeak).toFixed(2), end: r.end, bad: r.bad });
+    check('#208 speeding up to +x: the hat tilts back (its top toward -x, angle < 0), braking swings it forward; settles to exactly 0 both times', hat.up === -1 && hat.brake === 1 && hat.settled && hat.end === 0 && !hat.bad && deg(Math.abs(hat.upPeak)) > 10, show(hat));
+    check('#208 the hanging medal swings the other way (back under the cell: angle > 0), slower, within 40 degrees; settles to 0', medal.up === 1 && medal.brake === -1 && medal.settled && medal.end === 0 && !medal.bad && deg(Math.abs(medal.upPeak)) > 15, show(medal));
+    check('#208 the crown: restrained (within 8 degrees), back on speeding up, settles to 0', crown.up === -1 && crown.settled && crown.end === 0 && !crown.bad && deg(Math.abs(crown.upPeak)) <= 8, show(crown));
+    check('#208 the sword swings about its grip within 35 degrees and settles; the glasses within 2 degrees and settle', sword.up !== 0 && sword.settled && sword.end === 0 && !sword.bad && glasses.up === -1 && glasses.settled && glasses.end === 0 && !glasses.bad && deg(Math.abs(glasses.upPeak)) <= 2, show(sword) + ' ' + show(glasses));
+    /* a steady pace glided as moveCell glides it (120 ms toward each packet's place) with packets 40 ms
+     * apart give or take 10 ms and uneven frames: no visible swing (at most 1 degree, drawn upright in
+     * at least 95 % of the frames) */
+    let seed = 7;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    const steady = [];
+    let steadyOk = true;
+    for (const fps of [60, 144])
+        for (const name of [HAT, CROWN, SWORD, MEDAL]) {
+            const c = mk(80 + fps), t0 = LM._lmMoveT;
+            let t = 0, next = 0, sx = c.x, tx = c.x, from = 0, upright = 0, n = 0, worst = 0;
+            for (let f = 0; f < fps * 6; f++) {
+                t += (1 + (rnd() - 0.5) * 0.2) / fps;
+                while (next <= t) {
+                    sx += (tx - sx) * Math.min(1, Math.max(0, (next - from) / 0.12));
+                    from = next;
+                    tx += 300 * 0.04;
+                    next += 0.04 + (rnd() - 0.5) * 0.02;
+                }
+                c.x = sx + (tx - sx) * Math.min(1, Math.max(0, (t - from) / 0.12));
+                dr._jellyFrameId++;
+                LM._lmMoveT = t0 + t * 1000;
+                const a = S.lmAccessoryAngle(c, name, ctx);
+                /* (after the start's swing has died out) */
+                if (t < 2)
+                    continue;
+                n++;
+                if (a === 0)
+                    upright++;
+                worst = Math.max(worst, Math.abs(deg(a)));
+            }
+            steady.push(name.replace('iconSpecialSkinEffects', '') + '@' + fps + ' ' + worst.toFixed(2) + ' deg, ' + (100 * upright / n).toFixed(1) + ' % upright');
+            if (worst > 1 || upright < 0.95 * n)
+                steadyOk = false;
+        }
+    check('#208 a steady pace with uneven packets and frames does not swing (' + steady.join('; ') + ')', steadyOk);
+    /* the same swing at 30, 60 and 144 frames per second */
+    const r30 = run(30, HAT), r144 = run(144, HAT);
+    const pk = [r30.upPeak, hat.upPeak, r144.upPeak].map(deg);
+    check('#208 frame rate: the hat\'s first swing within 2 degrees at 30, 60 and 144 frames per second (' + pk.map((v) => v.toFixed(2)).join(' / ') + ')', Math.max(...pk) - Math.min(...pk) < 2 && r30.settled && r144.settled && r30.end === 0 && r144.end === 0, show(r30) + ' ' + show(r144));
+    /* a jump, a stall, a recycled id, a removed cell: at rest */
+    const cj = mk(30);
+    for (let i = 0; i < 6; i++)
+        frame(60, cj, [HAT]);
+    cj.x += 50000;
+    const jump = frame(60, cj, [HAT])[0], jump2 = frame(60, cj, [HAT])[0];
+    const cst = mk(31);
+    for (let i = 0; i < 6; i++)
+        frame(60, cst, [HAT]);
+    for (let i = 0; i < 6; i++) {
+        cst.x += 10;
+        frame(60, cst, [HAT]);
+    }
+    LM._lmMoveT += 1000;
+    cst.x += 3000;
+    const stall = frame(60, cst, [HAT])[0];
+    const cr = mk(32);
+    for (let i = 0; i < 6; i++)
+        frame(60, cr, [HAT]);
+    for (let i = 0; i < 4; i++) {
+        cr.x += 15;
+        frame(60, cr, [HAT]);
+    }
+    const tiltedBefore = cr._lmAcc.s0.a !== 0;
+    cr.id = 33;
+    const recycled = frame(60, cr, [HAT])[0];
+    cr.removed = true;
+    const removed = frame(60, cr, [HAT])[0];
+    check('#208 a jump, a stall over 250 ms, a recycled id and a removed cell: drawn at rest, no swing from them', jump === 0 && jump2 === 0 && stall === 0 && tiltedBefore && recycled === 0 && removed === 0, [jump, jump2, stall, tiltedBefore, recycled, removed].join());
+    /* a context that cannot turn a picture: upright, the slot kept (it swings again on a 2D canvas) */
+    const cm = mk(40), mark = { drawImage: () => { } };
+    for (let i = 0; i < 6; i++)
+        frame(60, cm, [HAT]);
+    let markZero = true;
+    for (let i = 0; i < 4; i++) {
+        cm.x += 15;
+        if (frame(60, cm, [HAT], mark)[0] !== 0)
+            markZero = false;
+    }
+    const slotKept = cm._lmAcc.s0.n === HAT && cm._lmAcc.s0.a !== 0 && cm._lmAcc.tilt;
+    const gate = S.lmAccessoryTilted(cm);
+    check('#208 the PixiJS text pass context (no rotate): upright; the slot keeps swinging and the scene gate sees it turned', markZero && slotKept && gate, [markZero, slotKept, gate].join());
+    /* at most two slots; one not drawn for a frame is let go; one state per cell object */
+    const c2 = mk(50);
+    for (let i = 0; i < 4; i++)
+        frame(60, c2, [HAT, MEDAL]);
+    const st = c2._lmAcc, s0 = st.s0, s1 = st.s1;
+    const third = frame(60, c2, [HAT, MEDAL, CROWN])[2];
+    /* the next frame draws the crown alone: the two slots drawn in the frame before are kept for it,
+     * the frame after lets them go and the crown takes one */
+    const kept = frame(60, c2, [CROWN])[0] === 0 && st.s0.n === HAT && st.s1.n === MEDAL;
+    frame(60, c2, [CROWN]);
+    const freed = kept && st.s0.n === CROWN && st.s1.n === '';
+    check('#208 bounded: two slots (a third accessory at rest), a slot not drawn for a frame is let go, the state and slots are the same objects every frame', third === 0 && freed && c2._lmAcc === st && st.s0 === s0 && st.s1 === s1, JSON.stringify(st));
+    /* read only: the cell's own fields */
+    const cro = mk(60), before = JSON.stringify({ id: cro.id, x: cro.x, y: cro.y, size: cro.size, tx: cro.targetX, ty: cro.targetY, ts: cro.targetSize });
+    for (let i = 0; i < 20; i++) {
+        cro.x += 12;
+        frame(60, cro, [HAT]);
+        cro.x -= 12;
+    }
+    check('#208 visual only: the cell\'s place, size and targets are what the caller left', JSON.stringify({ id: cro.id, x: cro.x, y: cro.y, size: cro.size, tx: cro.targetX, ty: cro.targetY, ts: cro.targetSize }) === before);
+    /* the real drawImageSpecialSkin: off the drawing of before; on and turned the picture turned about its point */
+    const drawAt = (cell, style) => S.drawImageSpecialSkin.call(cell, HAT, cell.x - 0.42 * 80, cell.y - 1.26 * 80, 0.9 * 80, 1.265 * 80, style);
+    ms.accessoryPhysics = false;
+    const co = mk(70);
+    const off = new Ctx2D();
+    dr.suffix = dr.barrier = 0;
+    for (let i = 0; i < 6; i++) {
+        dr._jellyFrameId++;
+        LM._lmMoveT += 1000 / 60;
+        co.x += 15;
+        off.log.length = 0;
+        drawAt(co, off);
+    }
+    const offLog = off.log.join('|'), offSuffix = dr.suffix;
+    check('#208 off: drawImageSpecialSkin tries the PixiJS suffix and draws the one upright picture of before', offLog === 'drawImage ' + [co.x - 33.6, co.y - 100.8, 72, 101.2].map((v) => v.toFixed(3)).join(' ') && offSuffix === 6 && co._lmAcc === undefined, offLog + ' suffix ' + offSuffix);
+    ms.accessoryPhysics = true;
+    const cn = mk(71), on = new Ctx2D();
+    for (let i = 0; i < 6; i++) {
+        dr._jellyFrameId++;
+        LM._lmMoveT += 1000 / 60;
+        on.log.length = 0;
+        drawAt(cn, on);
+    }
+    dr.suffix = dr.barrier = 0;
+    for (let i = 0; i < 3; i++) {
+        dr._jellyFrameId++;
+        LM._lmMoveT += 1000 / 60;
+        cn.x += 15;
+        on.log.length = 0;
+        drawAt(cn, on);
+    }
+    const a = cn._lmAcc.s0.a, px = cn.x - 33.6 + 0.38 * 72, py = cn.y - 100.8 + 0.42 * 101.2;
+    const want = ['save', 'translate ' + px.toFixed(3) + ' ' + py.toFixed(3), 'rotate ' + a.toFixed(5),
+        'drawImage ' + [cn.x - 33.6 - px, cn.y - 100.8 - py, 72, 101.2].map((v) => v.toFixed(3)).join(' '), 'restore'].join('|');
+    check('#208 on and turned: drawImageSpecialSkin skips the axis-aligned suffix (a barrier instead) and turns the picture about the hat\'s brim', a < 0 && on.log.join('|') === want && dr.suffix === 0 && dr.barrier === 3, on.log.join('|') + ' / want ' + want + ' suffix ' + dr.suffix + ' barrier ' + dr.barrier);
+    /* a preview: the picture's name and size, nothing turned, the state untouched */
+    const stateBefore = JSON.stringify(cn._lmAcc);
+    let previewed = '';
+    S.drawImageSpecialSkin.call(cn, HAT, 0, 0, 72, 101.2, on, (n, _i, w, h) => { previewed = n + ' ' + w + ' ' + h; });
+    check('#208 a preview names the picture and changes no motion state', previewed === HAT + ' 72 101.2' && JSON.stringify(cn._lmAcc) === stateBefore, previewed);
+    /* the motion reads no camera, zoom, cursor or screen value */
+    const motionSrc = parts.join('\n');
+    check('#208 the motion reads no camera, zoom, cursor or screen value (world place and frame time only)', !/camX|camY|\.scale\b|cursor|mouse|canvasWidth|viewX/.test(motionSrc));
+}
 /* #201 (experimental Spherical Spectator cells, render-pixi-cells.js): on the real renderer methods in
  * Node, the variant GLSL keeps the classic sources and adds its light once per program; asking needs a
  * ready PixiJS WebGL2 scene and a real spectator view; a frame puts the variant on the body mesh only
@@ -6537,6 +6819,12 @@ async function selfTest() {
     }
     catch (e) {
         check('#201 sphere checks ran', false, e instanceof Error ? e.stack || e.message : String(e));
+    }
+    try {
+        accessoryChecks(check);
+    }
+    catch (e) {
+        check('#208 accessory physics checks ran', false, e instanceof Error ? e.stack || e.message : String(e));
     }
     const tmp = os.tmpdir();
     const profiles = () => fs.readdirSync(tmp).filter((n) => n.startsWith('lm-glbatch-'));

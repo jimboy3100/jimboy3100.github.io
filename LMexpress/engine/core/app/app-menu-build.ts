@@ -597,6 +597,8 @@
              * is one choice of three in a dropdown (#126; it was the Jelly physics switch). */
             this.addOptions(["highDPI", "glAntialias", "suckAnimation"], "animationGroup");
             this.addChoiceBox(".animationGroup", "cellPhysicsMode", "settings.cellPhysicsMode", [['classic', 'settings.cellPhysicsClassic'], ['jelly', 'settings.jellyPhisycs'], ['liquid', 'settings.cellPhysicsLiquid']]);
+            /* Shop accessories swing with Jelly or Liquid physics (#208, off by default) */
+            this.addOptionTo(".animationGroup", "accessoryPhysics");
             lmRenderBackendMenu(this); /* the Renderer select (render-backend-pref.js) */
 
             this.addOptions(["autoZoom", "centerWeightCamera"], "zoomGroup");

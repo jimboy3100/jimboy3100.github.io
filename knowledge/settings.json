@@ -390,6 +390,11 @@
         "liquid"
       ]
     },
+    "accessoryPhysics": {
+      "label": "Accessory physics (Jelly and Liquid)",
+      "owner": "effects",
+      "default": false
+    },
     "virusSound": {
       "label": "Virus sound (a virus is shot, you pop or eat one)",
       "owner": "sounds",

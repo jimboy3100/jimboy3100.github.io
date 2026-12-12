@@ -6,6 +6,7 @@ interface LmSettingsValues {
     jellyPhisycs: boolean; /* owner graphics, alias cellPhysicsMode */
     menuSounds: boolean; /* owner sounds */
     cellPhysicsMode: 'classic' | 'jelly' | 'liquid'; /* owner graphics */
+    accessoryPhysics: boolean; /* owner effects */
     virusSound: boolean; /* owner sounds */
     virusFeedSound: boolean; /* owner sounds */
     onlineStatus: boolean; /* owner helpers */

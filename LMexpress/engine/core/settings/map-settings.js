@@ -20,6 +20,9 @@ var defaultmapsettings = {
     /* the cell look (Settings > Animation "Cell physics", #126): classic (round bodies), jelly (Jelly
      * physics, cell-jelly.js) or liquid (Liquid physics, world-state.js); one at a time */
     cellPhysicsMode: 'jelly',
+    /* Accessory physics (#208): with Jelly or Liquid physics, Shop accessories swing with their cell's
+     * motion (cell-model.js lmAccessoryFrame; visual only); off: drawn as before */
+    accessoryPhysics: false,
     virusSound: false,
     virusFeedSound: false,
     onlineStatus: true,
@@ -369,6 +372,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     jellyPhisycs: { owner: 'graphics', alias: 'cellPhysicsMode', consumers: ['app-menu-build', 'render-2d-pixi-removed', 'render-el-map', 'render-pixi-cells', 'render-scene-gate', 'render-pixi-skin-gpu', 'render-pixi-shape-pack', 'render-pixi-label-atlas', 'map-settings', 'cell-model', 'app-menu'] },
     menuSounds: { owner: 'sounds', consumers: ['app-audio', 'app-ui-bindings'] },
     cellPhysicsMode: { owner: 'graphics', choices: ['classic', 'jelly', 'liquid'], from: ['jellyPhisycs'], consumers: ['app-menu', 'app-menu-build', 'map-settings', 'setting-writer', 'auto-join', 'render-2d-pixi-removed', 'render-el-map', 'render-pixi-cells', 'render-pixi-label-atlas', 'render-pixi-shape-pack', 'render-pixi-skin-gpu', 'render-scene-gate', 'cell-model', 'mergetimer'] },
+    accessoryPhysics: { owner: 'effects', consumers: ['cell-model', 'app-menu-build'] },
     virusSound: { owner: 'sounds', from: ['virusPopSound', 'virusEatSound'], consumers: ['app-core', 'app-menu-build', 'render-pixi-cell-pack', 'map-settings', 'cell-labels', 'agar-world-updates'] },
     virusFeedSound: { owner: 'sounds', consumers: ['app-audio', 'render-pixi-cell-pack', 'cell-labels'] },
     onlineStatus: { owner: 'helpers', consumers: ['app-menu', 'app-theme-apply'] },

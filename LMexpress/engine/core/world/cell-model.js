@@ -20,6 +20,185 @@ window.lmIdxRemove = lmIdxRemove;
 window.lmIdxFilter = lmIdxFilter;
 window.lmIdxClear = lmIdxClear;
 window.ogarbasicassembly = ogarbasicassembly;
+/* The five accessories of the first phase, by picture name: attachment point (fraction of the drawn
+ * rectangle, from the pictures: the hat's brim, the crown's band, the sword's grip, the medal's ribbon,
+ * the glasses turn about the cell's centre), lever, largest tilt (degrees), settling time (ms) and
+ * damping ratio. A sudden velocity change of LM_ACCESSORY_V_FULL world units/s would tilt one to its limit. */
+var LM_ACCESSORY_V_FULL = 500;
+/* A tilt below this (0.34 degrees, under a pixel at a hat's size) is drawn as the rest pose: the
+ * cell stays on its usual route while the spring dies out or barely stirs. */
+var LM_ACCESSORY_REST = 0.006;
+/* The springs follow the smoothed velocity only once it is more than this (world units/s) from the
+ * velocity they follow: the uneven arrival of packets makes a cell's glide speed up and slow down a
+ * little at a steady pace, which must not swing anything; a real change of pace does. */
+var LM_ACCESSORY_BAND = 60;
+function lmAccessorySpecTable() {
+    var rows = [
+        ['iconSpecialSkinEffectsChristmasHat', 0.38, 0.42, 0, -1, 25, 500, 0.3],
+        ['iconSpecialSkinEffectsCrown', 0.5, 0.72, 0, -1, 8, 250, 0.55],
+        ['iconSpecialSkinEffectsSword', 0.2, 0.2, Math.SQRT1_2, Math.SQRT1_2, 35, 450, 0.35],
+        ['iconSpecialSkinEffectsMetalOfHonor', 0.5, 0, 0, 1, 40, 700, 0.2],
+        ['iconSpecialSkinEffectsSunGlasses', 0.5, 1.1 / 1.4, 0, -1, 2, 100, 0.7]
+    ];
+    var t = Object.create(null);
+    for (var i = 0; i < rows.length; i++) {
+        var r = rows[i], max = r[5] * Math.PI / 180, z = r[7], w = 4 / (z * r[6] / 1000);
+        /* the first swing of a kick k0 from rest reaches k0 / w * e^(-z w t*), t* its time */
+        var b = w * Math.sqrt(1 - z * z), peak = Math.exp(-z * w * Math.atan2(b, z * w) / b);
+        t[r[0]] = Object.freeze({ px: r[1], py: r[2], lx: r[3], ly: r[4], max: max, w: w, z: z, k: max * w / (peak * LM_ACCESSORY_V_FULL) });
+    }
+    return Object.freeze(t);
+}
+var LM_ACCESSORY_SPECS = lmAccessorySpecTable();
+/* One slot over dt seconds after its cell's velocity changed by (dvx, dvy) world units/s: the kick
+ * across the lever, then the damped spring's exact motion, limited to the largest tilt, 0 at rest. */
+function lmAccessoryStep(s, slot, dvx, dvy, dt) {
+    var a = slot.a, v = slot.w + s.k * (s.ly * dvx - s.lx * dvy);
+    if (a === 0 && v === 0)
+        return;
+    var al = s.z * s.w, be = s.w * Math.sqrt(1 - s.z * s.z), e = Math.exp(-al * dt), c = Math.cos(be * dt), sn = Math.sin(be * dt);
+    var a1 = e * (a * c + (v + al * a) / be * sn);
+    var v1 = e * (v * c - (s.w * s.w * a + al * v) / be * sn);
+    if (a1 > s.max) {
+        a1 = s.max;
+        if (v1 > 0)
+            v1 = 0;
+    }
+    else if (a1 < -s.max) {
+        a1 = -s.max;
+        if (v1 < 0)
+            v1 = 0;
+    }
+    if (!(Math.abs(a1) >= 0.0015 || Math.abs(v1) >= 0.02))
+        a1 = v1 = 0;
+    slot.a = a1;
+    slot.w = v1;
+}
+function lmAccessorySlotFree(slot) {
+    slot.n = '';
+    slot.a = slot.w = 0;
+    slot.f = -1;
+}
+/* This frame's state of a cell's accessories (sampled and stepped once per frame), null while the
+ * setting, Jelly / Liquid physics or the cell's life says no motion */
+function lmAccessoryFrame(cell) {
+    var ms = defaultmapsettings;
+    if (!ms.accessoryPhysics || !(ms.jellyPhisycs || ms.cellPhysicsMode === 'liquid') || cell.removed)
+        return null;
+    var dr = window.drawRender, f = dr ? dr._jellyFrameId || 0 : 0;
+    var st = cell._lmAcc;
+    if (!st) {
+        st = cell._lmAcc = {
+            id: -1, f: -1, t: 0, x: 0, y: 0, vx: 0, vy: 0, ux: 0, uy: 0, n: 0, tilt: false,
+            s0: { n: '', a: 0, w: 0, f: -1 }, s1: { n: '', a: 0, w: 0, f: -1 }
+        };
+    }
+    if (st.f === f)
+        return st;
+    var LM = window.legendmod, now = LM && typeof LM._lmMoveT === 'number' ? LM._lmMoveT : Date.now();
+    var x = cell.x, y = cell.y, dt = (now - st.t) / 1000, dvx = 0, dvy = 0;
+    if (st.n && st.id === cell.id && st.f === f - 1 && dt === 0) {
+        /* (the same time again: nothing moved) */
+        st.f = f;
+        return st;
+    }
+    if (st.id !== cell.id || st.f !== f - 1 || !(dt > 0 && dt <= 0.25) || !(Number.isFinite(x) && Number.isFinite(y))) {
+        st.id = cell.id;
+        st.n = 0;
+        lmAccessorySlotFree(st.s0);
+        lmAccessorySlotFree(st.s1);
+    }
+    else {
+        var rx = (x - st.x) / dt, ry = (y - st.y) / dt;
+        if (rx * rx + ry * ry > 1e8) {
+            /* a jump (over 10000 units/s, faster than a split flies: a teleport, a replay seek forward,
+             * a recycled object): from its new place, no swing */
+            st.n = 0;
+            lmAccessorySlotFree(st.s0);
+            lmAccessorySlotFree(st.s1);
+        }
+        else if (st.n < 2) {
+            st.vx = st.ux = rx;
+            st.vy = st.uy = ry;
+            st.n = 2;
+        }
+        else {
+            /* velocity smoothed over 100 ms (the same at any frame rate): the small steps of the
+             * glide between packets (their uneven arrival) do not swing anything */
+            var q = 1 - Math.exp(-dt / 0.1);
+            st.vx += (rx - st.vx) * q;
+            st.vy += (ry - st.vy) * q;
+            /* the springs' drive: how far the smoothed velocity left the band around the followed one */
+            var ex = st.vx - st.ux, ey = st.vy - st.uy, el = Math.sqrt(ex * ex + ey * ey);
+            if (el > LM_ACCESSORY_BAND) {
+                var m = (el - LM_ACCESSORY_BAND) / el;
+                dvx = ex * m;
+                dvy = ey * m;
+            }
+            /* and the band slides back over the pace held (over half a second, without a swing), so a
+             * steady pace sits in its middle, not at the edge where every small step would push */
+            var q2 = 1 - Math.exp(-dt / 0.5);
+            st.ux += dvx + (st.vx - st.ux - dvx) * q2;
+            st.uy += dvy + (st.vy - st.uy - dvy) * q2;
+        }
+    }
+    if (st.n === 0)
+        st.n = 1;
+    st.f = f;
+    st.t = now;
+    st.x = x;
+    st.y = y;
+    var s0 = st.s0, s1 = st.s1, sp;
+    if (s0.n && s0.f !== f - 1)
+        lmAccessorySlotFree(s0);
+    if (s1.n && s1.f !== f - 1)
+        lmAccessorySlotFree(s1);
+    if (s0.n && (sp = LM_ACCESSORY_SPECS[s0.n]))
+        lmAccessoryStep(sp, s0, dvx, dvy, dt);
+    if (s1.n && (sp = LM_ACCESSORY_SPECS[s1.n]))
+        lmAccessoryStep(sp, s1, dvx, dvy, dt);
+    st.tilt = Math.abs(s0.a) >= LM_ACCESSORY_REST || Math.abs(s1.a) >= LM_ACCESSORY_REST;
+    return st;
+}
+/* The tilt (radians) to draw this accessory picture of the cell with on this context: 0 for a picture
+ * that does not move, without motion (lmAccessoryFrame) and on a context that cannot turn a picture
+ * (the slot is still kept for the frames after) */
+function lmAccessoryAngle(cell, name, style) {
+    /* off: one read, nothing else */
+    if (!defaultmapsettings.accessoryPhysics || !LM_ACCESSORY_SPECS[name])
+        return 0;
+    var st = lmAccessoryFrame(cell);
+    if (!st)
+        return 0;
+    var slot = st.s0.n === name ? st.s0 : st.s1.n === name ? st.s1 : !st.s0.n ? st.s0 : !st.s1.n ? st.s1 : null;
+    /* (a third accessory in one frame: at rest) */
+    if (!slot)
+        return 0;
+    if (slot.n !== name) {
+        slot.n = name;
+        slot.a = slot.w = 0;
+    }
+    slot.f = st.f;
+    return Math.abs(slot.a) >= LM_ACCESSORY_REST && typeof CanvasRenderingContext2D === 'function' && style instanceof CanvasRenderingContext2D ? slot.a : 0;
+}
+/* The scene gate (render-scene-gate.js _lmCellFg): whether a cell's accessories are turned this frame */
+function lmAccessoryTilted(cell) {
+    var st = lmAccessoryFrame(cell);
+    return !!st && st.tilt;
+}
+/* drawImage of a turned accessory: the picture in its rectangle, turned by a about its attachment point */
+function lmAccessoryPaint(style, img, name, a, x, y, w, h) {
+    var s = LM_ACCESSORY_SPECS[name], ox = x + (s ? s.px : 0.5) * w, oy = y + (s ? s.py : 0.5) * h;
+    style.save();
+    try {
+        style.translate(ox, oy);
+        style.rotate(a);
+        style.drawImage(img, x - ox, y - oy, w, h);
+    }
+    finally {
+        style.restore();
+    }
+}
 (function () {
     var LM = window.legendmod;
     var application = window.application;
@@ -219,10 +398,17 @@ window.ogarbasicassembly = ogarbasicassembly;
                 var paintAttempted = false;
                 var paintThrew = false;
                 var imgRef = tempImgSp;
+                /* Accessory physics (#208): its tilt, 0 (the drawing of before) unless it swings on a
+                 * 2D canvas; a turned picture is painted there, never by the axis-aligned PixiJS suffix.
+                 * (typeof: the glbatch page builds this method without the cell file's functions) */
+                var tilt = typeof lmAccessoryAngle === 'function' ? lmAccessoryAngle(this, imageSpecial, style) : 0;
                 var originalPaint = () => {
                     paintAttempted = true;
                     try {
-                        style.drawImage(imgRef, b, c, d, e);
+                        if (tilt !== 0)
+                            lmAccessoryPaint(style, imgRef, imageSpecial, tilt, b, c, d, e);
+                        else
+                            style.drawImage(imgRef, b, c, d, e);
                     }
                     catch (err) {
                         paintThrew = true;
@@ -230,7 +416,7 @@ window.ogarbasicassembly = ogarbasicassembly;
                     }
                 };
                 try {
-                    if (!this.removed &&
+                    if (tilt === 0 && !this.removed &&
                         typeof CanvasRenderingContext2D === 'function' &&
                         style instanceof CanvasRenderingContext2D &&
                         typeof drawRender._lmPixiSuffixPaintSpecial === 'function' &&

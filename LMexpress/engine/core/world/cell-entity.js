@@ -248,6 +248,8 @@ function ogarbasicassembly(id, e, s, size, color, isFood, isVirus, isPlayer, sho
     this.isPotion = this.isPotion;
     this.drawSpecialSkinDancerEnabled = this.drawSpecialSkinDancerEnabled;
     this._lmNoSplit = this._lmNoSplit;
+    /* the accessories' swing (cell-model.js lmAccessoryFrame, #208) */
+    this._lmAcc = this._lmAcc;
     /* how often this object went into a pellet pool (lmPelletPut): kept, so a holder can tell its pellet from a later one */
     this._lmPoolN = this._lmPoolN;
     //this.nHeight = 6;

@@ -432,6 +432,21 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   retain whole-list fallback. PanicAtDisco is native: the preview names its picture only,
   and the paint runs its dancer (skin map, waves) once. The WhiteArrow startup ring goes
   through lmDrawSpecialArrow; its preview reads the clock but sets nothing (#74 O3).
+  Accessory physics (#208, setting `accessoryPhysics`, off by default, Settings > Animation): with Jelly or
+  Liquid physics the first five accessories (ChristmasHat, King's crown, Sword, MetalOfHonor, SunGlasses) turn
+  about their attachment point as their cell speeds up, brakes and turns (`lmAccessoryFrame` / `lmAccessoryAngle`
+  in `world/cell-model.js`: one damped spring per accessory, driven by the drawn centre in world units and the
+  cells' frame time, exact at any frame rate, at most two slots per cell, stepped once per frame). It writes no
+  cell, jelly, liquid, input or network state. A turned picture is painted only on a 2D canvas
+  (`lmAccessoryPaint`: Canvas2D, the PixiJS slot and overlay canvases, the raster-backed jelly route after a
+  suffix barrier); the scene gate (`_lmCellFg`) sends a cell whose accessories are turned in this frame to
+  its 2D canvas as it does the Gladiator, since the text pass and the stand-in draw pictures upright. At rest
+  the angle is exactly 0 and every route is the one of before. Limitations: a removed (fading) cell, a
+  preview and a context that cannot turn a picture draw the rest pose; a cell not drawn in the previous
+  frame (off screen, another multibox or Full Map copy now drawn), a stall over 250 ms, time going back or a
+  jump over 10000 units/s start again at rest; the attachment follows the radius-relative placement, not
+  the jelly or liquid surface; a replay speed change is a change of the drawn motion and swings them.
+  `glbatch.js --self-test` checks it (#208).
   Multibox glow on removed cells uses the original lmMbShadowColor ownership rule, only
   after the body shadow has been cleared. It renders actual image alpha with the same
   separable Gaussian function as the ghost mask, at half physical resolution (sigma 10

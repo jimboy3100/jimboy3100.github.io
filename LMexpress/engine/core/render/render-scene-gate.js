@@ -1265,7 +1265,10 @@
             if (!fb && !raw)
                 return n;
             var k = raw ? this._lmSpFxReach(raw) * r : 0;
-            if (!out && this._lmGlFgPass && (!raw || this._lmSpFxGl(raw)) && (!fb || this._lmMkClean(fbImg)) &&
+            /* an accessory turned this frame (Accessory physics, cell-model.js lmAccessoryTilted, #208):
+             * the text pass draws pictures upright only, so its effects go on the 2D canvas of its place,
+             * as the Gladiator's do (turned at their largest, the pictures stay within the 2.5 radii of the reach) */
+            if (!out && this._lmGlFgPass && (!raw || (this._lmSpFxGl(raw) && !(cell._lmAcc && lmAccessoryTilted(cell)))) && (!fb || this._lmMkClean(fbImg)) &&
                 !(n && !this._lmPxOrd && ((fb && this._lmFxHit(n, x - 0.5 * r, y - r, x + 0.5 * r, y)) || (raw && this._lmFxHit(n, x - k, y - k, x + k, y + k))))) {
                 cell._lmFgOk = this._glSkinFrame;
                 return n;
