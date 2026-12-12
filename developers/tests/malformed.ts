@@ -887,7 +887,7 @@ compressedLimits('');
         const main = cv('main', 'visible'), gl = cv('gl', 'hidden');
         let blobCb: ((b: unknown) => void) | null = null;
         const stc = ui('smalltools.js', {
-            lmUtil: { hasOwn: (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k), lsGetJson: () => null, lsSetJson() { }, pad2: (n: number) => String(n).padStart(2, '0') },
+            lmUtil: { hasOwn: (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k), lsGetJson: () => null, lsSetJson() { }, lsRead: () => ({ ok: true, value: null }), lsWritable: () => true, pad2: (n: number) => String(n).padStart(2, '0') },
             drawRender: { canvas: main, glCanvas: gl },
             getComputedStyle: (n: El) => ({ display: n.style ? n.style['display'] : 'block', opacity: n.style ? n.style['opacity'] : '1', visibility: n.style ? n.style['visibility'] : 'visible', filter: 'none', backgroundColor: '#000' }),
             document: {
