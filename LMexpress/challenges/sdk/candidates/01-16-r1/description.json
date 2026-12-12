@@ -3,15 +3,17 @@
   "revision": 1,
   "apiVersion": 3,
   "title": "The Art of Virus Warfare",
-  "introduction": "Master virus consumption, controlled fragmentation, defensive cover and opportunistic captures in official live Agar.io FFA. Five trials, 15 trophies. All timing uses committed eligible observations; no inferred virus shooter or causal claim. Unpublished candidate.",
+  "introduction": "Master virus consumption, controlled fragmentation, defensive cover and opportunistic captures on the 16th UTC day of each month. Eligible official Agar.io FFA, one local unit, no known party participation. Five trials, 15 trophies. All timing uses committed observations. No inferred virus shooter, enemy intent or total enemy player mass. Unpublished candidate.",
   "capabilities": [
     "combat.eats",
     "consumption.own",
     "interference",
     "lifecycle",
+    "merge.natural",
     "observe.cell-deltas",
     "observe.consumption",
     "observe.own-cells",
+    "observe.party",
     "observe.source",
     "observe.units",
     "ownership",
@@ -25,34 +27,34 @@
   "trials": [
     {
       "slot": 1,
-      "title": "Virus Hunter",
-      "instructions": "Consume 5 distinct viruses during eligible play.",
+      "title": "Virus Eater",
+      "instructions": "Consume 15 distinct viruses in eligible play. Completed progress carries across lives.",
       "trophies": 1
     },
     {
       "slot": 2,
       "title": "Controlled Explosion",
-      "instructions": "In one committed update consume a virus and cross from fewer than 8 to at least 8 cells with confirmed births and no confirmed manual split. Survive 20 credited seconds, retaining at least 85% of post-update mass throughout.",
+      "instructions": "Three times, consume one virus in a committed update that raises your cell count from fewer than 8 to at least 8, without ambiguous or confirmed manual splitting. Recombine to one cell through natural merges without losing cells, additional births or manual splits.",
       "trophies": 2
     },
     {
       "slot": 3,
-      "title": "Virus Shield",
-      "instructions": "Complete 2 observed one-cell cover escapes: a recently observed virus lies between you and a nearby nonlocal cell at least 25% larger in mass; within 0.5–3 seconds separate by at least two own radii and reach three combined radii of distance. Move at least one own radius farther from the initial enemy position. Keep the same own cell, no cell losses, merges or births. Five-second cooldown. Geometry is evidence of positioning, not proof of enemy intent.",
+      "title": "Green Shield",
+      "instructions": "Complete 5 observed one-cell cover escapes. A recently observed virus lies between you and a nearby nonlocal cell at least twice your mass. Within 0.5–3 seconds separate by at least two own radii, reach three combined radii of distance and move at least one own radius farther from the initial enemy position. Keep the same own cell without losses, merges or births. Five-second cooldown. Geometry measures positioning, not enemy intent.",
       "trophies": 3
     },
     {
       "slot": 4,
-      "title": "Maximum Capacity",
-      "instructions": "While continuously at the server's maximum cell count, consume 3 subsequent viruses with no cell losses, merges or new cells.",
+      "title": "Virus Farmer",
+      "instructions": "While continuously at the server's maximum cell count, consume 10 subsequent viruses without cell losses, merges or new cells, and reach 15,000 total mass in the same uninterrupted maximum-cell run.",
       "trophies": 4
     },
     {
       "slot": 5,
-      "title": "Virus Predator",
-      "instructions": "Within one uninterrupted life, complete 3 captures of the exact independently identified enemy cell within 3 seconds after its confirmed ordinary-virus consumption, in later committed updates, accumulating at least 2,500 captured mass from matched sequences.",
+      "title": "Virus Punisher",
+      "instructions": "Five times, observe an independent enemy cell consume an ordinary virus, then capture that exact cell in a later committed update within 10 seconds at 50–80% of its observed pre-virus cell mass. An ambiguous or repeated virus contact invalidates the previous opportunity. No claim is made about who fired the virus or other fragments.",
       "trophies": 5
     }
   ],
-  "publicationStatus": "inactive-candidate-owner-rule-approval-required"
+  "publicationStatus": "inactive-candidate-live-certification-and-package-review-required"
 }
