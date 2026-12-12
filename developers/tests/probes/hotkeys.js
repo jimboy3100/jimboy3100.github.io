@@ -8,15 +8,15 @@
     if (typeof hotkeys !== 'object' || !hotkeys)
         return { fail: ['hotkeys missing'] };
     const ids = Object.keys(hotkeysCommand);
-    info.commands = ids.length;
+    info['commands'] = ids.length;
     const bound = Object.keys(hotkeys).length;
-    info.bound = bound;
+    info['bound'] = bound;
     if (ids.length < 50)
         fail.push('only ' + ids.length + ' hotkey commands');
     if (bound < 20)
         fail.push('only ' + bound + ' bound hotkeys');
     ids.forEach((id) => {
-        const c = hotkeysCommand[id];
+        const c = hotkeysCommand[id]; // id is one of its own keys
         let label;
         try {
             label = c.label;
@@ -38,7 +38,7 @@
         if (k !== 'spec-messageKey' && k !== 'spec-freeSpectate' && k !== '' && !(hotkeys[k] in hotkeysCommand))
             fail.push('key ' + k + ' bound to unknown ' + hotkeys[k]);
     });
-    info.rows = $('#hotkeys-cfg').find('input').length;
+    info['rows'] = $('#hotkeys-cfg').find('input').length;
     // #197: the keys are in the menu's Hotkeys tab (a scrolling panel with a Restore row), not a window
     if (!$('#main-menu > #hotkeys.menu-panel > .submenu-panel > #hotkeys-cfg').length)
         fail.push('#hotkeys-cfg not in the Hotkeys tab panel');
@@ -48,7 +48,7 @@
         fail.push('key field class changed');
     // #197 review: the headings' help is a focusable bootstrap tip; the menu hidden on any path leaves no key field focused
     const heads = $('#hotkeys-cfg .lm-hk-head[data-lm-sec]');
-    info.helpHeads = heads.length;
+    info['helpHeads'] = heads.length;
     if (heads.length !== 2)
         fail.push('expected 2 Hotkeys headings, found ' + heads.length);
     heads.each(function () {
@@ -68,7 +68,7 @@
         const focusedBefore = document.activeElement === field;
         $('#overlays').hide();
         await new Promise((r) => setTimeout(r, 120));
-        info.hideBlur = { focusedBefore, focusedAfter: document.activeElement === field };
+        info['hideBlur'] = { focusedBefore, focusedAfter: document.activeElement === field };
         if (focusedBefore && document.activeElement === field)
             fail.push('a key field kept the focus after the menu was hidden');
         ov.style.display = was;

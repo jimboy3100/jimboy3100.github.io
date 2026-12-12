@@ -792,7 +792,14 @@ function assertBrowserConfigContracts(): void {
                 JSON.stringify(opts) + ' ' + files.join(','));
         };
         assert.equal(valid(appFiles), 1);
-        assert.equal(valid(['types/lm-globals.d.ts', 'tests/probes/probes.d.ts', 'tests/probes/p.ts'], probes), 1);
+        // the probes project keeps both stricter options it adopted (Phase 2 ratchet): dropping either fails
+        const probeOpts = (): Record<string, unknown> => ({ ...options(), noUncheckedIndexedAccess: true, noPropertyAccessFromIndexSignature: true });
+        const probeFiles = ['types/lm-globals.d.ts', 'tests/probes/probes.d.ts', 'tests/probes/p.ts'];
+        assert.equal(valid(probeFiles, probes, probeOpts()), 1);
+        for (const key of ['noUncheckedIndexedAccess', 'noPropertyAccessFromIndexSignature']) {
+            rejects(probeFiles, { ...probeOpts(), [key]: false }, new RegExp('expected adopted ' + key + '=true'), probes);
+            { const o = probeOpts(); delete o[key]; rejects(probeFiles, o, new RegExp('expected adopted ' + key + '=true'), probes); }
+        }
         assert.equal(valid([...appFiles, 'b.mts', 'c.cts', 'd.tsx', 'decl.d.cts']), 4, 'implementation roots only');
         const flip = (key: string, value: unknown): Record<string, unknown> => ({ ...options(), [key]: value });
         const without = (key: string): Record<string, unknown> => { const o = options(); delete o[key]; return o; };
@@ -825,7 +832,7 @@ function assertBrowserConfigContracts(): void {
             [[...appFiles, path.join(dev, 'b.mts')], /non-native or absolute/],
             [[...appFiles, '../../outside.ts'], /outside repository/]
         ] as Array<[string[], RegExp]>) rejects(files, options(), re);
-        rejects([...appFiles, 'tests/probes/p.ts'], options(), /missing required declaration: tests\/probes\/probes\.d\.ts/, probes);
+        rejects([...appFiles, 'tests/probes/p.ts'], probeOpts(), /missing required declaration: tests\/probes\/probes\.d\.ts/, probes);
         // a loader project keeps the stricter option it adopted (Phase 2 ratchet): dropping it fails
         put('loader/env.d.ts', 'declare var lmFixture: number;\n');
         put('loader/l.ts', 'export {};\n');

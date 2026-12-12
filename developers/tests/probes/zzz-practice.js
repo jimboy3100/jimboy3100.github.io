@@ -25,7 +25,7 @@
     else {
         const r = win.getBoundingClientRect();
         const winRect = [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)];
-        info.win = winRect;
+        info['win'] = winRect;
         if (r.left < 0 || r.top < 0 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1)
             fail.push('window outside the viewport: ' + winRect.join(','));
         const x = win.querySelector('button[title="' + CSS.escape(lmT('modules.practice.close')) + '"]');
@@ -51,17 +51,17 @@
     await until(() => P.state().tick >= 20 && (lm.cells || []).length > 0 && (lm.food || []).length > 0 && (lm.playerCells || []).length === 1, 10000);
     const simMs = performance.now() - simT0;
     const tick = P.state().tick;
-    info.tick = tick;
-    info.ticksPerSec = Math.round(tick / simMs * 10000) / 10;
+    info['tick'] = tick;
+    info['ticksPerSec'] = Math.round(tick / simMs * 10000) / 10;
     const sock = lm.socket;
     if (!sock || !sock._lmPractice)
         fail.push('stand-in socket not in place');
     if (lm.ws !== 'lm-practice://local')
         fail.push('ws is ' + lm.ws);
     const cellsLen = (lm.cells || []).length, foodLen = (lm.food || []).length, ownLen = (lm.playerCells || []).length;
-    info.cells = cellsLen;
-    info.food = foodLen;
-    info.own = ownLen;
+    info['cells'] = cellsLen;
+    info['food'] = foodLen;
+    info['own'] = ownLen;
     if (!(cellsLen > 0))
         fail.push('no cells rendered');
     if (!(foodLen > 0))
@@ -83,16 +83,16 @@
     await sleep(400);
     await until(() => P.state().humanCells >= 2 && (lm.playerCells || []).length >= 2, 5000);
     const afterSplit = (lm.playerCells || []).length;
-    info.afterSplit = afterSplit;
+    info['afterSplit'] = afterSplit;
     if (P.state().humanCells < 2 || afterSplit < 2)
         fail.push('split did not reach the simulation: ' + P.state().humanCells + ' / ' + afterSplit);
     if (window.application && application.feed)
         application.feed();
     await sleep(300);
     await until(() => P.state().ejects > 0, 5000);
-    info.ejected = (lm.cells || []).filter((c) => c.isEjected).length;
+    info['ejected'] = (lm.cells || []).filter((c) => c.isEjected).length;
     const feeds = P.state().ejects;
-    info.feeds = feeds;
+    info['feeds'] = feeds;
     if (!(feeds > 0))
         fail.push('feed did not reach the simulation');
     const hud = document.getElementById('lm-pr-hud');
@@ -144,6 +144,6 @@
     if (hud && hud.style.display !== 'none')
         fail.push('HUD still shown');
     if (realSend)
-        info.liveSocketWasClosed = true;
+        info['liveSocketWasClosed'] = true;
     return { fail, info };
 })();

@@ -3,10 +3,10 @@
   const fail: string[] = [];
   const info: Record<string, unknown> = {};
   const sRec = defaultmapsettings as unknown as Record<string, unknown>;
-  info.groups = $('#og-options').children().length;
-  info.inputs = $('#og-options input').length;
-  if ((info.groups as number) < 10) fail.push('#og-options has only ' + info.groups + ' groups');
-  if ((info.inputs as number) < 50) fail.push('#og-options has only ' + info.inputs + ' inputs');
+  info['groups'] = $('#og-options').children().length;
+  info['inputs'] = $('#og-options input').length;
+  if ((info['groups'] as number) < 10) fail.push('#og-options has only ' + info['groups'] + ' groups');
+  if ((info['inputs'] as number) < 50) fail.push('#og-options has only ' + info['inputs'] + ' inputs');
   ['.settings-tab a', '.legend-tab a', '.theme-tab a', '.hotkeys-link', '.profile-tab a', '#main-panel', '#og-settings', '#legend', '#theme', '#hotkeys', '#profile']
     .forEach((s) => { if (!$(s).length) fail.push('missing ' + s); });
   // #197: six native tabs in this order, one panel each in the menu, one shown at a time also when switching fast
@@ -52,8 +52,8 @@
   if ($('#virusSoundurl').closest('.input-box').prev().find('#virusSound').length !== 1) fail.push('virus sound file not next to its switch');
   // the HUD box images / titles and the screen background image are in the Theme tab (no chooser in Tools)
   if ($('#backgroundPic').length) fail.push('Manual background chooser still in the Tools tab');
-  [['minimapPicture', 'theme-minimap'], ['leadbPicture', 'theme-hud'], ['leadbtext', 'theme-hud'],
-    ['teambPicture', 'theme-hud'], ['teambtext', 'theme-hud'], ['canvasPicture', 'theme-images']].forEach((p) => {
+  ([['minimapPicture', 'theme-minimap'], ['leadbPicture', 'theme-hud'], ['leadbtext', 'theme-hud'],
+    ['teambPicture', 'theme-hud'], ['teambtext', 'theme-hud'], ['canvasPicture', 'theme-images']] as const).forEach((p) => {
     const el = document.getElementById(p[0]);
     if (!el || !$(el).closest('#' + p[1] + ' .input-box').length) fail.push('#' + p[0] + ' not in Theme #' + p[1]);
     else if (!$(el).closest('.input-box').find('.title-box').text().trim()) fail.push('#' + p[0] + ' has no label');
@@ -72,21 +72,21 @@
     $('#canvas').css('background-image', cbBg);
   } catch (e) { fail.push('screen image check: ' + e); }
   // cell animations in Animation, once each (the developer console is switched in the diagnostics window: probe perf-devconsole)
-  [['suckAnimation', 'animationGroup']].forEach((p) => {
+  ([['suckAnimation', 'animationGroup']] as const).forEach((p) => {
     if ($('#og-options [id="' + p[0] + '"]').length !== 1 || !$('#' + p[0]).closest('.options-box.' + p[1]).length) fail.push('#' + p[0] + ' not once in .' + p[1]);
     else if ($('#' + p[0]).prop('checked') !== !!sRec[p[0]]) fail.push('#' + p[0] + ' does not show its setting');
   });
   // the cell physics: one dropdown of three choices in Animation (#126; it was the Jelly physics switch), showing the choice
   if ($('#og-options [id="cellPhysicsMode"]').length !== 1 || !$('#cellPhysicsMode').closest('.options-box.animationGroup').length ||
     !$('#cellPhysicsMode').is('select') || $('#cellPhysicsMode option').length !== 3 || $('#og-options #jellyPhisycs').length) fail.push('#cellPhysicsMode not one dropdown of three choices in .animationGroup');
-  else if ($('#cellPhysicsMode').val() !== String(sRec.cellPhysicsMode)) fail.push('#cellPhysicsMode does not show its setting');
+  else if ($('#cellPhysicsMode').val() !== String(sRec['cellPhysicsMode'])) fail.push('#cellPhysicsMode does not show its setting');
   // every checkbox option maps to a known setting
   const unknown: string[] = [];
   $('#og-options input[type=checkbox]').each(function (this: HTMLInputElement) {
     if (this.id && !(this.id in defaultmapsettings) && !(this.id in defaultSettings)) unknown.push(this.id);
   });
-  info.checkboxes = $('#og-options input[type=checkbox]').length;
-  info.unmappedCheckboxes = unknown.length;
+  info['checkboxes'] = $('#og-options input[type=checkbox]').length;
+  info['unmappedCheckboxes'] = unknown.length;
   // no option twice (moved options must not be duplicated)
   const seen: Record<string, number> = {}, dup: string[] = [];
   $('#og-options input[type=checkbox][id], #og-options input[type=range][id]').each(function (this: HTMLInputElement) { if (seen[this.id]) dup.push(this.id); seen[this.id] = 1; });
@@ -127,7 +127,7 @@
       const needs = it.hasClass('lm-dep-off') && String(it.attr('data-lm-why') || '').indexOf(application._lmMenuText('lmDepNeeds')) === 0;
       if (needs !== !sRec[p]) fail.push(deps[p] + ' mark does not match ' + p);
     });
-    info.dimmed = $('#og-options .lm-dep-off').length;
+    info['dimmed'] = $('#og-options .lm-dep-off').length;
     /* a server without a feature: its note names the server (it said "(undefined)") */
     const LMc = window.legendmod as unknown as { serverType?: LmServerType | undefined; isLegendWorld?: boolean | undefined } | undefined;
     if (!LMc) fail.push('no window.legendmod');
@@ -138,8 +138,8 @@
         LMc.isLegendWorld = false;
         LMc.serverType = 'senpa';
         application._lmDepRefresh!();
-        info.serverNote = spWhy();
-        if (info.serverNote !== application._lmMenuText!('lmDepServer') + ' (Senpa)') fail.push('server note: ' + info.serverNote);
+        info['serverNote'] = spWhy();
+        if (info['serverNote'] !== application._lmMenuText!('lmDepServer') + ' (Senpa)') fail.push('server note: ' + info['serverNote']);
         LMc.serverType = 'private';
         application._lmDepRefresh!();
         if (spWhy() !== application._lmMenuText!('lmDepServer') + ' (' + lmT('pkg.n56.protoPriv') + ')') fail.push('private server note: ' + spWhy());
@@ -165,8 +165,8 @@
   if (!stTip || stTip !== lmT('pkg.pt.streamerTip')) fail.push('Streamer preset has no tip from the language pack');
   // one list of starter setups: the row's buttons are the published presets
   const ids = $('.lm-presets-row .lm-preset-btn').map(function (this: HTMLElement) { return $(this).attr('data-preset'); }).get() as string[];
-  info.presets = ids.join(',');
-  if (ids.join(',') !== 'competitive,battery,streamer,reducedMotion,cleanHud,ffa,teams,multibox') fail.push('presets row: ' + info.presets);
+  info['presets'] = ids.join(',');
+  if (ids.join(',') !== 'competitive,battery,streamer,reducedMotion,cleanHud,ffa,teams,multibox') fail.push('presets row: ' + info['presets']);
   if (!application.lmPresets || Object.keys(application.lmPresets).join(',') !== ids.join(',')) fail.push('the presets are not published (application.lmPresets)');
   $('.lm-presets-row .lm-preset-btn').each(function (this: HTMLElement) {
     const b = this.getBoundingClientRect(), row = (this.parentNode as HTMLElement).getBoundingClientRect();
@@ -184,11 +184,11 @@
     if (!mod.length || !mod.closest('.lm-settings-search-wrap').length || mod.attr('aria-pressed') !== 'false') fail.push('#206 Modified only toggle missing or on');
     else {
       const vis = (): number => $('#og-options > .options-box').not('.lm-ss-hide').length;
-      const allGroups = vis(), g0 = sRec.showGrid, b0 = sRec.hudBlur;
+      const allGroups = vis(), g0 = sRec['showGrid'], b0 = sRec['hudBlur'];
       mod.trigger('click'); await wait(80);
-      info.modifiedAtStart = $('#og-options > .options-box > *').not('h5').not('.lm-ss-hide').map(function (this: HTMLElement) { return application._lmOptionKey(this); }).get().join(',');
-      if (g0 === DEF.showGrid && b0 === DEF.hudBlur) {
-        application.setSettings('showGrid', !DEF.showGrid);
+      info['modifiedAtStart'] = $('#og-options > .options-box > *').not('h5').not('.lm-ss-hide').map(function (this: HTMLElement) { return application._lmOptionKey(this); }).get().join(',');
+      if (g0 === DEF['showGrid'] && b0 === DEF['hudBlur']) {
+        application.setSettings('showGrid', !DEF['showGrid']);
         application.setSettings('hudBlur', 3);
         await wait(200);
         const gRow = $('#showGrid').closest('label'), bRow = $('#hudBlur-slider').closest('.slider-box');
@@ -201,10 +201,10 @@
         bRow.find('.lm-ss-reset').trigger('click'); await wait(120);
         gRow.find('.lm-ss-reset').trigger('click'); await wait(200);
         const st = JSON.parse(localStorage.getItem('ogarioSettings') || '{}') as Record<string, unknown>;
-        if (sRec.hudBlur !== DEF.hudBlur || sRec.showGrid !== DEF.showGrid || st.hudBlur !== DEF.hudBlur || st.showGrid !== DEF.showGrid) fail.push('#206 reset not applied or not saved');
+        if (sRec['hudBlur'] !== DEF['hudBlur'] || sRec['showGrid'] !== DEF['showGrid'] || st['hudBlur'] !== DEF['hudBlur'] || st['showGrid'] !== DEF['showGrid']) fail.push('#206 reset not applied or not saved');
         if (!gRow.hasClass('lm-ss-hide') || !bRow.hasClass('lm-ss-hide')) fail.push('#206 a reset setting is still listed');
-        if ($('#showGrid').prop('checked') !== DEF.showGrid) fail.push('#206 switch does not show the reset value');
-      } else info.modifiedSkipped = 'showGrid/hudBlur not at default';
+        if ($('#showGrid').prop('checked') !== DEF['showGrid']) fail.push('#206 switch does not show the reset value');
+      } else info['modifiedSkipped'] = 'showGrid/hudBlur not at default';
       mod.trigger('click'); await wait(80);
       if (vis() !== allGroups || $('#og-options .lm-ss-reset').length || $('#lm-ss-empty').css('display') !== 'none' || mod.attr('aria-pressed') !== 'false') fail.push('#206 off does not restore every group');
     }
@@ -218,7 +218,7 @@
       else if ($('#' + k).prop('checked') !== (sRec[k] !== false)) fail.push('#203 ' + k + ' switch does not show its value');
     }
     if ($('#SHOSHOBtn, #HideAllBthn').length) fail.push('#203 a Tools tab button is still there');
-    if (sRec.showEverything !== false) {
+    if (sRec['showEverything'] !== false) {
       const lbShown = $('#leaderboard-hud').css('display');
       application.setSettings('showEverything', false);
       const hidden = document.documentElement.classList.contains('lm-hide-everything') && $('#leaderboard-hud').css('display') === 'none' && $('#og-options').length > 0;

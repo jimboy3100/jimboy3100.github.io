@@ -4,12 +4,12 @@
     const fail = [];
     const info = {};
     const sRec = defaultmapsettings;
-    info.groups = $('#og-options').children().length;
-    info.inputs = $('#og-options input').length;
-    if (info.groups < 10)
-        fail.push('#og-options has only ' + info.groups + ' groups');
-    if (info.inputs < 50)
-        fail.push('#og-options has only ' + info.inputs + ' inputs');
+    info['groups'] = $('#og-options').children().length;
+    info['inputs'] = $('#og-options input').length;
+    if (info['groups'] < 10)
+        fail.push('#og-options has only ' + info['groups'] + ' groups');
+    if (info['inputs'] < 50)
+        fail.push('#og-options has only ' + info['inputs'] + ' inputs');
     ['.settings-tab a', '.legend-tab a', '.theme-tab a', '.hotkeys-link', '.profile-tab a', '#main-panel', '#og-settings', '#legend', '#theme', '#hotkeys', '#profile']
         .forEach((s) => { if (!$(s).length)
         fail.push('missing ' + s); });
@@ -121,7 +121,7 @@
     if ($('#og-options [id="cellPhysicsMode"]').length !== 1 || !$('#cellPhysicsMode').closest('.options-box.animationGroup').length ||
         !$('#cellPhysicsMode').is('select') || $('#cellPhysicsMode option').length !== 3 || $('#og-options #jellyPhisycs').length)
         fail.push('#cellPhysicsMode not one dropdown of three choices in .animationGroup');
-    else if ($('#cellPhysicsMode').val() !== String(sRec.cellPhysicsMode))
+    else if ($('#cellPhysicsMode').val() !== String(sRec['cellPhysicsMode']))
         fail.push('#cellPhysicsMode does not show its setting');
     // every checkbox option maps to a known setting
     const unknown = [];
@@ -129,8 +129,8 @@
         if (this.id && !(this.id in defaultmapsettings) && !(this.id in defaultSettings))
             unknown.push(this.id);
     });
-    info.checkboxes = $('#og-options input[type=checkbox]').length;
-    info.unmappedCheckboxes = unknown.length;
+    info['checkboxes'] = $('#og-options input[type=checkbox]').length;
+    info['unmappedCheckboxes'] = unknown.length;
     // no option twice (moved options must not be duplicated)
     const seen = {}, dup = [];
     $('#og-options input[type=checkbox][id], #og-options input[type=range][id]').each(function () { if (seen[this.id])
@@ -185,7 +185,7 @@
             if (needs !== !sRec[p])
                 fail.push(deps[p] + ' mark does not match ' + p);
         });
-        info.dimmed = $('#og-options .lm-dep-off').length;
+        info['dimmed'] = $('#og-options .lm-dep-off').length;
         /* a server without a feature: its note names the server (it said "(undefined)") */
         const LMc = window.legendmod;
         if (!LMc)
@@ -197,9 +197,9 @@
                 LMc.isLegendWorld = false;
                 LMc.serverType = 'senpa';
                 application._lmDepRefresh();
-                info.serverNote = spWhy();
-                if (info.serverNote !== application._lmMenuText('lmDepServer') + ' (Senpa)')
-                    fail.push('server note: ' + info.serverNote);
+                info['serverNote'] = spWhy();
+                if (info['serverNote'] !== application._lmMenuText('lmDepServer') + ' (Senpa)')
+                    fail.push('server note: ' + info['serverNote']);
                 LMc.serverType = 'private';
                 application._lmDepRefresh();
                 if (spWhy() !== application._lmMenuText('lmDepServer') + ' (' + lmT('pkg.n56.protoPriv') + ')')
@@ -237,9 +237,9 @@
         fail.push('Streamer preset has no tip from the language pack');
     // one list of starter setups: the row's buttons are the published presets
     const ids = $('.lm-presets-row .lm-preset-btn').map(function () { return $(this).attr('data-preset'); }).get();
-    info.presets = ids.join(',');
+    info['presets'] = ids.join(',');
     if (ids.join(',') !== 'competitive,battery,streamer,reducedMotion,cleanHud,ffa,teams,multibox')
-        fail.push('presets row: ' + info.presets);
+        fail.push('presets row: ' + info['presets']);
     if (!application.lmPresets || Object.keys(application.lmPresets).join(',') !== ids.join(','))
         fail.push('the presets are not published (application.lmPresets)');
     $('.lm-presets-row .lm-preset-btn').each(function () {
@@ -261,12 +261,12 @@
             fail.push('#206 Modified only toggle missing or on');
         else {
             const vis = () => $('#og-options > .options-box').not('.lm-ss-hide').length;
-            const allGroups = vis(), g0 = sRec.showGrid, b0 = sRec.hudBlur;
+            const allGroups = vis(), g0 = sRec['showGrid'], b0 = sRec['hudBlur'];
             mod.trigger('click');
             await wait(80);
-            info.modifiedAtStart = $('#og-options > .options-box > *').not('h5').not('.lm-ss-hide').map(function () { return application._lmOptionKey(this); }).get().join(',');
-            if (g0 === DEF.showGrid && b0 === DEF.hudBlur) {
-                application.setSettings('showGrid', !DEF.showGrid);
+            info['modifiedAtStart'] = $('#og-options > .options-box > *').not('h5').not('.lm-ss-hide').map(function () { return application._lmOptionKey(this); }).get().join(',');
+            if (g0 === DEF['showGrid'] && b0 === DEF['hudBlur']) {
+                application.setSettings('showGrid', !DEF['showGrid']);
                 application.setSettings('hudBlur', 3);
                 await wait(200);
                 const gRow = $('#showGrid').closest('label'), bRow = $('#hudBlur-slider').closest('.slider-box');
@@ -287,15 +287,15 @@
                 gRow.find('.lm-ss-reset').trigger('click');
                 await wait(200);
                 const st = JSON.parse(localStorage.getItem('ogarioSettings') || '{}');
-                if (sRec.hudBlur !== DEF.hudBlur || sRec.showGrid !== DEF.showGrid || st.hudBlur !== DEF.hudBlur || st.showGrid !== DEF.showGrid)
+                if (sRec['hudBlur'] !== DEF['hudBlur'] || sRec['showGrid'] !== DEF['showGrid'] || st['hudBlur'] !== DEF['hudBlur'] || st['showGrid'] !== DEF['showGrid'])
                     fail.push('#206 reset not applied or not saved');
                 if (!gRow.hasClass('lm-ss-hide') || !bRow.hasClass('lm-ss-hide'))
                     fail.push('#206 a reset setting is still listed');
-                if ($('#showGrid').prop('checked') !== DEF.showGrid)
+                if ($('#showGrid').prop('checked') !== DEF['showGrid'])
                     fail.push('#206 switch does not show the reset value');
             }
             else
-                info.modifiedSkipped = 'showGrid/hudBlur not at default';
+                info['modifiedSkipped'] = 'showGrid/hudBlur not at default';
             mod.trigger('click');
             await wait(80);
             if (vis() !== allGroups || $('#og-options .lm-ss-reset').length || $('#lm-ss-empty').css('display') !== 'none' || mod.attr('aria-pressed') !== 'false')
@@ -317,7 +317,7 @@
         }
         if ($('#SHOSHOBtn, #HideAllBthn').length)
             fail.push('#203 a Tools tab button is still there');
-        if (sRec.showEverything !== false) {
+        if (sRec['showEverything'] !== false) {
             const lbShown = $('#leaderboard-hud').css('display');
             application.setSettings('showEverything', false);
             const hidden = document.documentElement.classList.contains('lm-hide-everything') && $('#leaderboard-hud').css('display') === 'none' && $('#og-options').length > 0;

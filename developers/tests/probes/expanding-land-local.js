@@ -315,18 +315,18 @@
                 await sleep(70);
             }
             await wait(() => (cells()[0]?.targetSize ?? 0) >= 190, 'P1 fixture mass');
-            const oldSize = cells()[0].targetSize, beforeIds = new Set(observations().keys());
-            await aim(cells()[0].targetX, cells()[0].targetY - 500);
+            const fixture = required(cells()[0], 'P1 cell missing'), oldSize = fixture.targetSize, beforeIds = new Set(observations().keys());
+            await aim(fixture.targetX, fixture.targetY - 500);
             await combatInput({ type: 'key', key: 'w', code: 'KeyW', keyCode: 87 });
             await wait(() => (cells()[0]?.targetSize ?? Infinity) < oldSize &&
                 [...observations().values()].some(c => c.isEjected && !beforeIds.has(c._lmRawId)), 'trusted W eject', 5000);
-            report.eject = { before: oldSize, after: cells()[0].targetSize,
+            report['eject'] = { before: oldSize, after: required(cells()[0], 'P1 cell missing').targetSize,
                 ids: [...observations().values()].filter(c => c.isEjected && !beforeIds.has(c._lmRawId)).map(c => c._lmRawId) };
             let prey = required(ncell(preyId), 'prey observation');
             await aim(prey.targetX, prey.targetY);
             await combatInput({ type: 'key', key: ' ', code: 'Space', keyCode: 32 });
             await wait(() => cells().length >= 2 && cells().some(c => c._lmRawId !== mainId && ncell(c._lmRawId)), 'trusted Space split', 5000);
-            report.split = snap();
+            report['split'] = snap();
             const deadline = Date.now() + 20000;
             while (p2.active && Date.now() < deadline) {
                 const observed = ncell(preyId);
@@ -336,18 +336,19 @@
                 }
                 await sleep(100);
             }
-            report.afterAttack = snap();
+            report['afterAttack'] = snap();
             await wait(() => !p2.active && own2().length === 0 && !ncell(preyId), 'combat death cleared ownership and native prey', 5000);
             check(live(), 'other players and native active');
-            report.death = snap();
-            await aim(cells()[0].targetX, cells()[0].targetY);
+            report['death'] = snap();
+            const main = required(cells()[0], 'P1 cell missing');
+            await aim(main.targetX, main.targetY);
             A.mbSelectPlayer(2);
             await wait(() => p2.active && own2().some(c => c._lmRawId !== preyId && ncell(c._lmRawId)) && site.multiboxPlayerEnabled === p2.number, 'roster respawn P2', 15000);
             check(p2.socket === sock, 'respawn changed socket');
             check(live(), 'other players native survived respawn');
-            report.respawn = snap();
+            report['respawn'] = snap();
             await wait(() => (own2()[0]?.targetSize ?? 0) >= 30, 'P2 respawn growth');
-            const id = own2()[0]._lmRawId, origin = { x: own2()[0].targetX, y: own2()[0].targetY };
+            const grown = required(own2()[0], 'P2 cell missing'), id = grown._lmRawId, origin = { x: grown.targetX, y: grown.targetY };
             const target = { x: origin.x, y: origin.y + 500 }, mainIds = cells().map(c => c._lmRawId).sort().join(',');
             const end = Date.now() + 5000;
             while (Date.now() < end && (own2()[0]?.targetY ?? Infinity) < origin.y + 80) {
@@ -357,8 +358,8 @@
             await wait(() => (own2()[0]?.targetY ?? -Infinity) >= origin.y + 80 && (ncell(id)?.targetY ?? -Infinity) >= origin.y + 60, 'focused P2 trusted mouse movement');
             check(cells().map(c => c._lmRawId).sort().join(',') === mainIds, 'P1 ownership changed');
             check(live() && p2.socket === sock, 'connection changed after P2 move');
-            const observed = required(ncell(id), 'P2 final native observation missing');
-            report.secondaryMotion = { id, origin, after: { x: own2()[0].targetX, y: own2()[0].targetY },
+            const observed = required(ncell(id), 'P2 final native observation missing'), moved = required(own2()[0], 'P2 cell missing');
+            report['secondaryMotion'] = { id, origin, after: { x: moved.targetX, y: moved.targetY },
                 native: { x: observed.targetX, y: observed.targetY } };
         }
         r.ok = true;

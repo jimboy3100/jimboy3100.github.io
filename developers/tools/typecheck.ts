@@ -413,7 +413,8 @@ interface BrowserConfigProfile { libs: string[]; required: string[]; libCheck: b
 function configProfile(config: string): BrowserConfigProfile {
     const base = path.basename(config);
     if (LOADER_CONFIGS.some((p) => path.basename(p) === base)) return { libs: ['dom', 'es2020'], required: ['loader/env.d.ts'], libCheck: true, adopted: ['noPropertyAccessFromIndexSignature'] };
-    return { libs: ['dom', 'dom.iterable', 'es2022'], required: ['types/lm-globals.d.ts', ...(base === 'tsconfig.probes.json' ? ['tests/probes/probes.d.ts'] : [])], libCheck: false, adopted: [] };
+    if (base === 'tsconfig.probes.json') return { libs: ['dom', 'dom.iterable', 'es2022'], required: ['types/lm-globals.d.ts', 'tests/probes/probes.d.ts'], libCheck: false, adopted: ['noUncheckedIndexedAccess', 'noPropertyAccessFromIndexSignature'] };
+    return { libs: ['dom', 'dom.iterable', 'es2022'], required: ['types/lm-globals.d.ts'], libCheck: false, adopted: [] };
 }
 /* raw: the config file as written; shown: its tsc --showConfig. Returns the implementation root count. */
 function validateBrowserConfig(raw: unknown, shown: unknown, config: string, root: string): number {
