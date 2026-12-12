@@ -5057,7 +5057,8 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         ictx['reloadPrefs'] = () => { ictx['reloads']++; };
         ictx['savePrefs'] = () => { ictx['saves']++; };
         vm.createContext(ictx);
-        vm.runInContext(['lmIsRec', 'LM_TOUCH_CONTROL_IDS', 'lmTouchNum', 'lmTouchLayoutFits', 'LM_TOUCH_MAX_NAMED', 'lmTouchLayoutName', 'lmTouchLayoutsFit', 'lmTouchNamedKept'].map((n) => mapAst.symbol(n)).join('\n') + '\n' + mob.symbol('/boot/mergeShareLayouts') + '\n' +
+        /* bare (#212 F06): a page without map-settings.js' rules */
+        vm.runInContext((hook.bare ? '' : ['lmIsRec', 'LM_TOUCH_CONTROL_IDS', 'lmTouchNum', 'lmTouchLayoutFits', 'LM_TOUCH_MAX_NAMED', 'lmTouchLayoutName', 'lmTouchLayoutsFit', 'lmTouchNamedKept'].map((n) => mapAst.symbol(n)).join('\n')) + '\n' + mob.symbol('/boot/mergeShareLayouts') + '\n' +
             mob.symbol('/boot/importFromBox') + '\nimportFromBox();', ictx);
         return { store, toasts, box: ictx['shareBox'].value, reloads: ictx['reloads'], gen: ictx['shareGen'] };
     };
@@ -5111,7 +5112,21 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
             const over = impRun(null, { v: 1, current: pair(0.7), named: { Theirs: pair(0.8) }, active: 'Theirs' }, devFull);
             const fits = impRun(null, { v: 1, current: pair(0.7), named: { Local11: pair(0.9), ' Local3 ': pair(0.95) }, active: 'Local11' }, devFull);
             const e = lay(empty), o = lay(older), b = lay(both);
+            /* #212 F06: a malformed current layout (an orientation the editor drops, or no object) refuses the code, this
+             * device's current layout and the code stay; both orientations null (the default controls) go in; a page
+             * without the rules refuses the layouts too */
+            const refused = (r, stored) => r.store['lm-mobile-layouts'] === stored && r.store['lm-mobile-prefs'] === '{"old":1}' &&
+                r.box === 'CODE' && r.reloads === 0 && J(r.toasts) === J(['warning:misc.mobile.shareInvalid']);
+            const curBad = impRun(null, { v: 1, current: { landscape: { controls: { split: { cx: 'bad', cy: 0.5 } } }, portrait: null }, named: {} }, dev);
+            const curNum = impRun(null, { v: 1, current: 5, named: {} }, dev);
+            const curNull = impRun(null, { v: 1, current: { landscape: null, portrait: null }, named: {} }, dev);
+            const bare = impRun(null, { v: 1, current: pair(0.5), named: {} }, dev, { bare: true });
+            const n0 = lay(curNull);
             return {
+                shareCurBadRefused: refused(curBad, dev) && refused(curNum, dev),
+                shareCurNullIn: J(n0['current']) === J({ landscape: null, portrait: null }) && J(n0['named']) === J({ Mine: pair(0.2), Both: pair(0.3) }) && curNull.box === '' &&
+                    J(curNull.toasts) === J(['success:misc.mobile.shareImported']),
+                shareNoRulesRefused: refused(bare, dev),
                 shareEmptyKeeps: J(e['named']) === J({ Mine: pair(0.2), Both: pair(0.3) }) && J(e['current']) === J(pair(0.5)) && e['active'] === null && e['snap'] === false,
                 shareOlderKeeps: J(o['named']) === J({ Mine: pair(0.2), Both: pair(0.3) }) && J(o['current']) === J(pair(0.6)),
                 shareAddsFirst: J(b['named']) === J({ Theirs: pair(0.8), Both: pair(0.9), Mine: pair(0.2) }) && b['active'] === 'Theirs',
@@ -7117,8 +7132,14 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
             const edClean = edOwn.cleanStore;
             /* #212 F04: the import rule's control list is the editor's, and an entry fits only when the editor keeps it with every orientation it sets */
             const ctlIds = Object.entries(ctx['LM_TOUCH_CONTROL_IDS']).map(([id, z]) => id + (z ? 1 : 0)).join();
+            /* #212 F06: and the current layout, none or every orientation it sets kept */
             const keptWhole = (v) => {
-                const nm = v.named, kept = edClean(v).named;
+                const nm = v.named, kept = edClean(v).named, cur = v['current'], kc = edClean(v).current;
+                if (cur !== undefined && cur !== null && (typeof cur !== 'object' || Array.isArray(cur) ||
+                    !['landscape', 'portrait'].every((o) => cur[o] === null || cur[o] === undefined || kc[o] !== null)))
+                    return false;
+                if (nm === undefined)
+                    return true;
                 return Object.keys(kept).length === Object.keys(nm).length && Object.keys(nm).every((k) => {
                     const e = nm[k], c = kept[k.trim()];
                     return !!c && ['landscape', 'portrait'].every((o) => e[o] === null || e[o] === undefined || c[o] !== null);
@@ -7140,7 +7161,9 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
                         { v: 1, named: { Bad: { landscape: { controls: { split: { cx: 'bad', cy: 0.5 } } } } } }, { v: 1, named: { Good: { landscape: T1, portrait: null } } },
                         { v: 1, named: { Joy: { portrait: { controls: { joystick: { cx: 0.2, cy: 0.8 } } } } } }, { v: 1, named: { Joy: { portrait: { controls: { joystick: { cx: 0.2, cy: 0.8, w: 0.3, h: '0.4' } } } } } },
                         { v: 1, named: { Old: { landscape: { controls: { gone: { cx: 0.1, cy: 0.1 } } } } } }, { v: 1, named: { Mixed: { landscape: { controls: { gone: { cx: 0.1, cy: 0.1 }, feed: { cx: 0.9, cy: 0.9 } } } } } },
-                        { v: 1, named: { A: { landscape: T1 }, ' A ': { portrait: T1 } } }, { v: 1, named: many }, { v: 1, named: { Arr: { landscape: [T1] } } }],
+                        { v: 1, named: { A: { landscape: T1 }, ' A ': { portrait: T1 } } }, { v: 1, named: many }, { v: 1, named: { Arr: { landscape: [T1] } } },
+                        { v: 1, current: { landscape: { controls: { split: { cx: 'bad', cy: 0.5 } } }, portrait: null }, named: {} }, { v: 1, current: { landscape: null, portrait: null }, named: {} },
+                        { v: 1, current: { landscape: T1, portrait: { controls: { gone: { cx: 0.1, cy: 0.1 } } } } }, { v: 1, current: { portrait: T1 } }, { v: 1, current: 5, named: {} }, { v: 1, current: [T1] }],
                     keptWhole],
                 ['lmRadialMenu', [{ v: 1, items: ['hk-split', 'hk-feed'] }, { v: 1, items: ['hk-radialMenu'] }, { v: 1, items: [5] }, { v: 1, items: ['split'] }, { v: 1, items: [] }],
                     (v) => radClean(v).length === v.items.length],
@@ -7741,6 +7764,29 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     /* the same tab saves again once storage takes it: both are written */
     f2.St.saveThemeSettings();
     const f05retry = mem.get('leadbtext') === 'new' && stored()['hudLeaderboardTitle'] === 'new' && tab().ds['hudLeaderboardTitle'] === 'new';
+    /* #212 review 7657333880: a refused theme write and a refused put-back: the save throws (the player is told), the
+     * own key keeps the new value, the next load folds it in and shows it with the theme (no mix); the next save of the
+     * same tab does not write the own key again */
+    const fc = tab();
+    fc.ds['hudLeaderboardTitle'] = 'both';
+    const fcStore = store.setItem;
+    let fcSets = 0;
+    failW.add('ogarioThemeSettings');
+    store.setItem = (k, v) => { if (k === 'leadbtext' && v !== 'both')
+        throw new Error('QuotaExceededError'); fcStore(k, v); };
+    const comboThrows = thr(() => fc.St.saveThemeSettings());
+    store.setItem = (k, v) => { if (k === 'leadbtext')
+        fcSets++; fcStore(k, v); };
+    failW.delete('ogarioThemeSettings');
+    const comboAlias = mem.get('leadbtext') === 'both' && stored()['hudLeaderboardTitle'] === 'new';
+    fc.St.saveThemeSettings();
+    const comboRetry = fcSets === 0 && stored()['hudLeaderboardTitle'] === 'both';
+    store.setItem = fcStore;
+    mem.set('ogarioThemeSettings', J(Object.assign(stored(), { hudLeaderboardTitle: 'new' })));
+    const fcLoad = tab();
+    const f05combined = comboThrows && comboAlias && comboRetry && fcLoad.ds['hudLeaderboardTitle'] === 'both' && stored()['hudLeaderboardTitle'] === 'both';
+    mem.set('leadbtext', 'new');
+    mem.set('ogarioThemeSettings', J(Object.assign(stored(), { hudLeaderboardTitle: 'new' })));
     failR.add('leadbtext');
     const f3 = tab();
     failR.delete('leadbtext');
@@ -7753,7 +7799,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     f4.ds['hudLeaderboardTitle'] = '';
     f4.St.saveThemeSettings();
     const f05clear = mem.get('leadbtext') === '' && stored()['hudLeaderboardTitle'] === '' && tab().ds['hudLeaderboardTitle'] === '';
-    const cases = { folded, reloadSame, preview, preset, exported, olderWins, field, big, f05alias, f05theme, f05retry, f05unread, f05unreadGone, f05clear };
+    const cases = { folded, reloadSame, preview, preset, exported, olderWins, field, big, f05alias, f05theme, f05retry, f05combined, f05unread, f05unreadGone, f05clear };
     check('#212 HUD pictures and titles in the theme: an older user\'s own keys are folded in unchanged (own keys kept), a reload writes nothing, a preview writes nothing, a preset shows them and writes the own keys, the export carries them, an older version\'s later change wins, a field edit follows, a picture the theme does not take stays in its own key; F05: the theme and the own keys are committed together (a refused own-key or theme write leaves neither, a reload shows no mix; an unread own key is not written over; an explicit clear reaches the own key)', Object.values(cases).every(Boolean), J({ cases, st1, shownCalls }));
 }
 /* #212 bounded raw backup (owner decision 2026-12-12): before an owner replaces a stored value it could not

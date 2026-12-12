@@ -136,19 +136,25 @@
          * first, and when one cannot be written (a refused write, or a read refused so far and the key still there or
          * unreadable) the ones written here are put back and it throws, before the theme is written (the save fails
          * as with a full storage). Returns the undo of what it wrote, for a refused theme write. An own key is put back
-         * only while it still holds what this save wrote (another tab's newer value stays). */
+         * only while it still holds what this save wrote (another tab's newer value stays). A put-back storage refuses
+         * too (a refused theme write and then a refused put-back, #212 review 7657333880) leaves the new value in the own
+         * key: it stays noted as written (kept), the save still throws (the Theme tab and the Workshop tell the player),
+         * and the next load folds the own key in, so the theme shows the new value, never a mix; localStorage has no
+         * transaction to do better. */
         _lmHudKeep(t: LmThemeByName) {
             var kept = this._lmHudKept, unread = this._lmHudUnread || {};
             var done: { key: string, tk: string, v: string, prev: string | null, was: string, unread: boolean }[] = [];
             var undo = function () {
                 for (var i = done.length - 1; i >= 0; i--) {
                     var d = done[i];
+                    var back = true;
                     try {
                         if (window.localStorage.getItem(d.key) === d.v) {
                             if (d.prev === null) window.localStorage.removeItem(d.key);
                             else window.localStorage.setItem(d.key, d.prev);
                         }
-                    } catch (e) { }
+                    } catch (e) { back = false; }
+                    if (!back) continue;
                     if (kept) kept[d.tk] = d.was;
                     if (d.unread) unread[d.tk] = true;
                 }
