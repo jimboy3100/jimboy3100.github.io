@@ -207,6 +207,13 @@ window._lmProfilerNet = (function () {
      * world and that world's generation (slWa / slWg: the world-age rows, unaffected by a role change) */
     var SLW = 10, SLM = 0, SLC = 1, SLAM = 2, SLAC = 3, SLAN = 4, SLAP = 5, SLB = 6, SLG = 7, SLGN = 8, SLGS = 9;
     var sl = new Float64Array(NSL * SLW), slWa = new Float64Array(NSL), slWg = new Float64Array(NSL);
+    /* #225 PROF-R13 / 3D: per slot its last GN generations (GW numbers each: the generation, messages, CPU, updates) and
+     * the entry in use; the exposure (unit and tile milliseconds present, sampled by the 50 ms loop probe, expAt: its
+     * last sample), the unit and tile counts then (cU / cT), at the start (cU0 / cT0) and at the stop (cU1 / cT1; -1:
+     * none); the scale and transport reports frozen at the stop (null: not stopped) */
+    var GN = 4, GW = 4, slGr = new Float64Array(NSL * GN * GW), slGi = new Uint8Array(NSL);
+    var expU = 0, expT = 0, expAt = 0, cU = 0, cT = 0, cU0 = -1, cT0 = -1, cU1 = -1, cT1 = -1;
+    var frzScale = null, frzTransport = null;
     /* lmCounters' scale counters (SCN) at the capture's start (scB) and its stop (scE, -1: not stopped); -1: unavailable */
     var SCN = ['mbHandoffs', 'mbHandoffGaps', 'mbTransferRefused', 'tileQShed', 'tileQRenewals', 'tileQOverdue', 'aimDeferred'];
     var scB = new Float64Array(SCN.length), scE = new Float64Array(SCN.length);
@@ -218,6 +225,8 @@ window._lmProfilerNet = (function () {
      * connection's steps (CST: unexpected closes, intentional disconnects, recoveries, give-ups, connects) and its open
      * close and connect (0: none), Voice's samples, passes without a sample, lost and received packet deltas */
     var bOut = new Float64Array(ROLES.length), rtLast = new Float64Array(RTK.length), rtApprox = 0;
+    /* the backpressure episodes open now per role (PROF-R13: incomplete at a stop, not timed) */
+    var bpOpen = new Uint32Array(ROLES.length);
     var rlN = new Float64Array(RLK.length), rlB = new Float64Array(RLK.length), rlAt = new Float64Array(RLK.length), rlClose = new Float64Array(RLK.length), rlDown = new Float64Array(RLK.length), rlOut = 0;
     var cst = new Uint32Array(5), cDown = 0, cConn = 0, vN = 0, vNo = 0, vLost = 0, vRecv = 0;
     rtLast.fill(-1);
@@ -250,6 +259,8 @@ window._lmProfilerNet = (function () {
         'scale.slots.worldAge': 'the slot\'s last accepted world (P1: an accepted main world; a unit: its applied update) to its periodic aim run, same connection generation',
         'scale.tick.wait': 'the shared net tick run\'s start to the start of an entry of that rank (the time earlier entries took)',
         'scale.duplicates': 'on demand: copies in LM.cells whose server id another connection also holds (an estimate; food not counted), and the hide step\'s hidden twins',
+        'scale.exposure': 'unit and tile seconds present in the capture (window.spects sampled by the 50 ms loop probe); perUnit / perTile: their CPU over that exposure, not over the count at the end',
+        'scale.endpoint': 'live while capturing; stop: frozen at the stop (counts, estimate, relay and connection state, marks up to it); none: idle, no live state',
         'transport.rtt': 'a round trip whose answer names its request (main: native ping / pong; Agile: keepalive 246 / 247); variation: its change from the one before; no other probe or heartbeat',
         'transport.receiptInterval': 'browser callback arrival interval (not server send time); acceptedInterval: accepted world updates (main) or applied ones (a unit, a tile)',
         'transport.backpressure': 'an episode of the send backlog: the first periodic aim run at or over 16 KiB to the first one under it (about 40 ms resolution; local congestion, not TCP loss)',
@@ -496,6 +507,8 @@ window._lmProfilerNet = (function () {
      * interruption, not lag; the first tick after one, a visibility change or a reset only sets the baseline */
     function onProbe() {
         var now = performance.now();
+        /* #225 PROF-R13: the units' and tiles' exposure, one sample per probe */
+        expose(now);
         if (hidden()) {
             loopInt++;
             probeAt = 0;
@@ -613,11 +626,47 @@ window._lmProfilerNet = (function () {
         if (!sl[o + SLGS]) {
             sl[o + SLGS] = 1;
             sl[o + SLGN] = g;
+            slGi[s] = 0;
+            slGr[s * GN * GW] = g;
         }
         else if (sl[o + SLGN] !== g) {
             sl[o + SLG]++;
             sl[o + SLGN] = g;
+            /* the next generation entry (the oldest of GN gives way) */
+            var i = (slGi[s] + 1) % GN, b = (s * GN + i) * GW;
+            slGi[s] = i;
+            slGr[b] = g;
+            slGr[b + 1] = 0;
+            slGr[b + 2] = 0;
+            slGr[b + 3] = 0;
         }
+    }
+    /* the generation entry of slot s in use */
+    function slGe(s) { return (s * GN + slGi[s]) * GW; }
+    /* the units and Full Map tiles in window.spects now (cU / cT) */
+    function cntRead() {
+        var sp = window.spects, u = 0, t = 0;
+        if (sp)
+            for (var i = 0; i < sp.length; i++) {
+                var x = sp[i];
+                if (!x)
+                    continue;
+                if (x.player === true)
+                    u++;
+                else if (x.tile != null)
+                    t++;
+            }
+        cU = u;
+        cT = t;
+    }
+    /* the exposure up to now (the counts of this sample for the time since the last one) */
+    function expose(now) {
+        cntRead();
+        if (expAt > 0 && now > expAt) {
+            expU += cU * (now - expAt);
+            expT += cT * (now - expAt);
+        }
+        expAt = now;
     }
     /* lmCounters' value of counter k now (its resets by snapshotAndReset added back), -1: unavailable */
     function scNow(k) { var c = window.lmCounters; return c && typeof c.value === 'function' ? c.value(SCN[k]) : -1; }
@@ -635,7 +684,7 @@ window._lmProfilerNet = (function () {
      * _lmMbPosDup). The ids of one server are shared by its connections (agar.io): another protocol's per-connection
      * ids give copies 0, so the hide step's count is the cross-check. */
     function dupEstimate() {
-        var LMc = window.legendmod, cells = LMc ? LMc.cells : null, out = { available: false, cells: 0, sources: 0, sharedIds: 0, copies: 0, hidden: 0, ratio: null,
+        var LMc = window.legendmod, cells = LMc ? LMc.cells : null, out = { available: false, eligible: false, cells: 0, sources: 0, sharedIds: 0, copies: 0, hidden: 0, ratio: null,
             coverage: 'LM.cells now (players, viruses, ejected mass; no food); copies: same server id on 2 or more connections; hidden: the hide step\'s twins' }; // i18n-ok: developer report JSON
         if (!cells || !cells.length)
             return out;
@@ -659,11 +708,18 @@ window._lmProfilerNet = (function () {
         } });
         out.sources = src.size;
         out.available = true;
+        /* PROF-R13 / 3D: copies by id mean something only where one server's ids are shared by its connections (agar.io)
+         * and at least two connections are seen; elsewhere the hide step's twins are the estimate */
+        out.eligible = out.sources >= 2 && (!LMc.serverType || LMc.serverType === 'agario');
+        if (!out.eligible)
+            out.coverage += '; ids not known to be shared here (or one connection): hidden is the estimate'; // i18n-ok: developer report JSON
         out.ratio = out.cells ? r3(out.copies / out.cells) : null;
         return out;
     }
+    /* an estimate of no capture (idle: no live state in the report) */
+    function dupEstimate0() { return { available: false, eligible: false, cells: 0, sources: 0, sharedIds: 0, copies: 0, hidden: 0, ratio: null, coverage: 'no capture' }; } // i18n-ok: developer report JSON
     /* #225 3D: the Multibox and Full Map scale report (its definitions in the world README) */
-    function scaleReport(dur) {
+    function scaleReport(dur, ep) {
         var s = dur >= 1000 ? dur / 1000 : 0, slots = {}, uMs = 0, uN = 0, i, o;
         var ps = function (v) { return s ? r3(v / s) : null; };
         for (i = 0; i < NSL; i++) {
@@ -671,8 +727,12 @@ window._lmProfilerNet = (function () {
             var wa = row(WAGE + i);
             if (!sl[o + SLM] && !sl[o + SLAN] && !wa)
                 continue;
-            var cb = sl[o + SLC], ac = sl[o + SLAC];
-            slots[SLOTS[i]] = { messages: sl[o + SLM], cbMs: r3(cb), activeMessages: sl[o + SLAM], activeCbMs: r3(ac), inactiveCbMs: r3(cb - ac), updates: sl[o + SLAN], applyMs: r3(sl[o + SLAP]),
+            var cb = sl[o + SLC], ac = sl[o + SLAC], gens = [], ng = sl[o + SLGS] ? Math.min(GN, sl[o + SLG] + 1) : 0;
+            for (var gk = ng - 1; gk >= 0; gk--) {
+                var gb = (i * GN + (slGi[i] - gk + GN) % GN) * GW;
+                gens.push({ generation: slGr[gb], messages: slGr[gb + 1], cbMs: r3(slGr[gb + 2]), updates: slGr[gb + 3] });
+            }
+            slots[SLOTS[i]] = { byGeneration: gens, generationsDropped: sl[o + SLGS] ? Math.max(0, sl[o + SLG] + 1 - GN) : 0, messages: sl[o + SLM], cbMs: r3(cb), activeMessages: sl[o + SLAM], activeCbMs: r3(ac), inactiveCbMs: r3(cb - ac), updates: sl[o + SLAN], applyMs: r3(sl[o + SLAP]),
                 bytes: sl[o + SLB], generations: sl[o + SLG], msPerSecond: ps(cb), activeMsPerSecond: ps(ac), inactiveMsPerSecond: ps(cb - ac),
                 msPerMessage: sl[o + SLM] ? r3(cb / sl[o + SLM]) : null, msPerUpdate: sl[o + SLAN] ? r3(sl[o + SLAP] / sl[o + SLAN]) : null, worldAge: wa };
             if (i > 0 && sl[o + SLM]) {
@@ -687,26 +747,21 @@ window._lmProfilerNet = (function () {
                 wait[TKR[i]] = w;
         }
         var hg = scDelta(1), ho = scDelta(0), min = s / 60;
-        var tc = HS.a[(4 * 3) * AW + 1], tn = HS.a[(4 * 3 + 1) * AW], ta = HS.a[(4 * 3 + 1) * AW + 1], sp = window.spects, tiles = 0, units = 0;
-        if (sp)
-            for (i = 0; i < sp.length; i++) {
-                var x = sp[i];
-                if (!x)
-                    continue;
-                if (x.player === true)
-                    units++;
-                else if (x.tile != null)
-                    tiles++;
-            }
+        var tc = HS.a[(4 * 3) * AW + 1], tn = HS.a[(4 * 3 + 1) * AW], ta = HS.a[(4 * 3 + 1) * AW + 1];
+        /* PROF-R13: the counts at the end (live now, or the stop's) and the exposure, never the live state of an idle or stopped capture */
+        if (ep === 'live')
+            expose(performance.now());
+        var units = ep === 'none' ? null : ep === 'stop' ? cU1 : cU, tiles = ep === 'none' ? null : ep === 'stop' ? cT1 : cT;
+        var eu = ep === 'none' ? null : r3(expU / 1000), et = ep === 'none' ? null : r3(expT / 1000);
         return {
-            slots: slots,
-            units: { now: units, measured: uN, cbMsPerSecond: ps(uMs), perUnitMsPerSecond: s && uN ? r3(uMs / s / uN) : null },
+            slots: slots, endpoint: ep,
+            units: { now: units, start: ep === 'none' || cU0 < 0 ? null : cU0, measured: uN, exposureS: eu, cbMsPerSecond: ps(uMs), perUnitMsPerSecond: eu ? r3(uMs / eu) : null },
             tick: { run: row(TRUN), entry: row(TRUN + 1), wait: wait },
             handoffs: { handoffs: ho, gaps: hg, transferRefused: scDelta(2), perMinute: hg !== null && min ? r3(hg / min) : null, handoffsPerMinute: ho !== null && min ? r3(ho / min) : null },
-            tileQueue: { tiles: tiles, wait: row(X + 6), depth: row(X + 7), slice: row(X + 8), overdue: tqLate, shed: scDelta(3), renewals: scDelta(4), renewalsPerMinute: scDelta(4) !== null && min ? r3(scDelta(4) / min) : null,
-                cbMsPerSecond: ps(tc), perTileMsPerSecond: s && tiles ? r3(tc / s / tiles) : null, msPerUpdate: tn ? r3(ta / tn) : null, updatesPerSecond: ps(tn) },
+            tileQueue: { tiles: tiles, tilesStart: ep === 'none' || cT0 < 0 ? null : cT0, exposureS: et, wait: row(X + 6), depth: row(X + 7), slice: row(X + 8), overdue: tqLate, shed: scDelta(3), renewals: scDelta(4), renewalsPerMinute: scDelta(4) !== null && min ? r3(scDelta(4) / min) : null,
+                cbMsPerSecond: ps(tc), perTileMsPerSecond: et ? r3(tc / et) : null, msPerUpdate: tn ? r3(ta / tn) : null, updatesPerSecond: ps(tn) },
             aimDeferred: scDelta(6),
-            duplicates: dupEstimate()
+            duplicates: ep === 'none' ? dupEstimate0() : dupEstimate()
         };
     }
     /* #225 3E: the connection milestones of this capture from the user timing marks the page already makes (ws-lifecycle.js
@@ -719,7 +774,8 @@ window._lmProfilerNet = (function () {
         var ms = pf.getEntriesByType('mark'), out = [], cur = null, at = 0;
         for (var i = 0; i < ms.length; i++) {
             var m = ms[i], t = m.startTime;
-            if (t < since)
+            /* PROF-R13: only the marks of the capture (a stopped one ends at its stop) */
+            if (t < since || (stopAt && t > stopAt))
                 continue;
             if (m.name === 'lm:connection-open') {
                 cur = { firstWorldUpdateMs: null, firstWorldFrameMs: null, playAllowedMs: null };
@@ -740,7 +796,7 @@ window._lmProfilerNet = (function () {
         return out;
     }
     /* #225 3E: the transport report (its definitions in the world README) */
-    function transportReport(dur) {
+    function transportReport(dur, ep) {
         var s = dur >= 1000 ? dur / 1000 : 0, scopes = {}, r;
         var ps = function (v) { return s ? Math.round(v / s) : null; };
         for (r = 0; r < ROLES.length; r++) {
@@ -749,7 +805,7 @@ window._lmProfilerNet = (function () {
             var ob = row(OB + r);
             scopes[ROLES[r]] = { messages: recv[r], bytesIn: bytes[r], bytesOut: bOut[r], bytesInPerSecond: ps(bytes[r]), bytesOutPerSecond: ps(bOut[r]),
                 receiptInterval: row(RX + r), acceptedInterval: r === 0 ? row(CGAP) : row(r * 3 + 2),
-                backpressure: { peakKiB: ob ? ob.max : null, runsOver: obOver[r], episodes: row(BPD + r) },
+                backpressure: { peakKiB: ob ? ob.max : null, runsOver: obOver[r], episodes: row(BPD + r), open: bpOpen[r] },
                 rtt: r === 0 ? { verified: row(RTT), variation: row(RTV), approximate: rtApprox, source: 'native ping / pong (the pong names its ping)' } : null };
         }
         var relays = {};
@@ -759,7 +815,8 @@ window._lmProfilerNet = (function () {
             relays[RLK[r]] = { messages: rlN[r], bytesIn: rlB[r], bytesInPerSecond: ps(rlB[r]), receiptInterval: row(RLG + r), closes: rlClose[r], recovery: row(RLR + r), down: rlDown[r] > 0,
                 rtt: r === 1 ? { verified: row(RTT + 1), variation: row(RTV + 1), source: 'keepalive 246 / 247 (every 25 s; its id matched)' } : null };
         }
-        var ws = window.ogarioWS, rs = null;
+        /* PROF-R13: the endpoint state only of a capture (idle: none) */
+        var ws = ep === 'none' ? null : window.ogarioWS, rs = null;
         try {
             rs = ws && typeof ws.getRelayState === 'function' ? ws.getRelayState() : null;
         }
@@ -768,7 +825,7 @@ window._lmProfilerNet = (function () {
         }
         var cs = null;
         try {
-            cs = typeof window.lmConnState === 'function' ? window.lmConnState() : null;
+            cs = ep !== 'none' && typeof window.lmConnState === 'function' ? window.lmConnState() : null;
         }
         catch (e) {
             cs = null;
@@ -780,7 +837,7 @@ window._lmProfilerNet = (function () {
                 lossRatio: vLost + vRecv > 0 ? r3(vLost / (vLost + vRecv)) : null, source: 'voice-room.js speaking poll (its getStats pass; no other call)' },
             connection: { state: cs ? cs.state : null, interruptions: cst[0], intentional: cst[1], recovered: cst[2], gaveUp: cst[3], connects: cst[4], down: cDown > 0,
                 recovery: row(CREC), connectToOpen: row(COPEN) },
-            milestones: milestones()
+            milestones: ep === 'none' ? null : milestones(), endpoint: ep
         };
     }
     /* #225 3B: the freeze recorder (opt-in: freeze.start(), never with the HUD or the developer mode). While on, the
@@ -797,7 +854,8 @@ window._lmProfilerNet = (function () {
     var FR = 2048, ER = 8192, FC = 4 + EXN;
     var EVK = ['cb.main', 'cb.unitCtl', 'cb.unit', 'cb.spect', 'cb.tile', 'apply.main', 'apply.unitCtl', 'apply.unit', 'apply.spect', 'apply.tile',
         'commit', 'tick', 'tileQueue', 'input', 'longTask', 'visibility', 'outBuffered', 'captcha', 'action', 'mark'];
-    var fzOn = false, fzOwn = false, fzTrig = 250, fzMax = 4, fzPre = 5000, fzPost = 2000, fzTmr = 0, fzDrop = 0, fzRuns = 0;
+    /* fzOwn: the recorder started the capture it runs in (#225 PROF-R15: any other start takes the capture over); fzStarting: that start */
+    var fzStarting = false, fzOn = false, fzOwn = false, fzTrig = 250, fzMax = 4, fzPre = 5000, fzPost = 2000, fzTmr = 0, fzDrop = 0, fzRuns = 0;
     var frT = null, frIn = null, frD = null, frH = 0, frW = 0;
     var evT = null, evV = null, evW = null, evK = null, evH = 0, evW2 = 0;
     /* this callback's RAF time and foreground interval (-1: none), a failure in it, lmCounters' uploads at its start */
@@ -917,7 +975,7 @@ window._lmProfilerNet = (function () {
         catch (e) {
             cx = null;
         }
-        var inc = { manual: pMan, s0: pS0, s1: pS1, from: pFrom, until: pUntil, stalls: pN, partial: partial, truncFrames: trF, truncEvents: trE,
+        var inc = { run: fzRuns, manual: pMan, s0: pS0, s1: pS1, from: pFrom, until: pUntil, stalls: pN, partial: partial, truncFrames: trF, truncEvents: trE,
             context: cx, fT: fT, fIn: fIn, fD: fD, eT: eT, eV: eV, eW: eW, eK: eK, analysis: null };
         if (incs.length < fzMax) {
             incs.push(inc);
@@ -1065,7 +1123,7 @@ window._lmProfilerNet = (function () {
         };
     }
     function fzIncReport(inc) {
-        return { manual: inc.manual, stallMs: r3(inc.s1 - inc.s0), windowMs: r3(inc.until - inc.from), preMs: r3(inc.s0 - inc.from), stalls: inc.stalls, partial: inc.partial,
+        return { run: inc.run, manual: inc.manual, stallMs: r3(inc.s1 - inc.s0), windowMs: r3(inc.until - inc.from), preMs: r3(inc.s0 - inc.from), stalls: inc.stalls, partial: inc.partial,
             truncated: { frames: inc.truncFrames, events: inc.truncEvents }, sizes: { frames: inc.fT.length, events: inc.eT.length }, context: inc.context, analysis: fzAnalyze(inc) };
     }
     function ltStart() {
@@ -1093,6 +1151,18 @@ window._lmProfilerNet = (function () {
         ltObs = null;
     } }
     function clampN(v, d, lo, hi) { return typeof v === 'number' && v === v ? Math.min(hi, Math.max(lo, Math.round(v))) : d; }
+    /* #225 PROF-R16: the incidents kept within maxIncidents now (the smallest stalls give way, counted as dropped).
+     * Incidents stay across runs (each with its run and context) until reset() */
+    function fzCap() {
+        while (incs.length > fzMax) {
+            var lo = 0;
+            for (var j = 1; j < incs.length; j++)
+                if (incs[j].s1 - incs[j].s0 < incs[lo].s1 - incs[lo].s0)
+                    lo = j;
+            incs.splice(lo, 1);
+            fzDrop++;
+        }
+    }
     /* the recorder ends: an open incident is sealed now (partial), the observer and the timer go */
     function fzStop() {
         if (!fzOn)
@@ -1114,6 +1184,7 @@ window._lmProfilerNet = (function () {
             fzMax = clampN(o && o.maxIncidents, 4, 1, 8);
             fzPre = clampN(o && o.preMs, 5000, 1000, 5000);
             fzPost = clampN(o && o.postMs, 2000, 500, 2000);
+            fzCap();
             if (!frT) {
                 frT = new Float64Array(FR);
                 frIn = new Float64Array(FR);
@@ -1133,12 +1204,20 @@ window._lmProfilerNet = (function () {
             fzRuns++;
             /* the hooks run only while a capture is on: one by hand when none runs (stopped with the recorder) */
             fzOwn = !isOn();
-            if (fzOwn)
-                api.start();
+            if (fzOwn) {
+                fzStarting = true;
+                try {
+                    api.start();
+                }
+                finally {
+                    fzStarting = false;
+                }
+            }
             fzOn = true;
             ltStart();
         },
         stop: function () {
+            /* PROF-R15: only the capture the recorder started (a later start by hand, capture.start or the developer mode took it over) */
             var own = fzOwn;
             fzStop();
             fzOwn = false;
@@ -1214,6 +1293,9 @@ window._lmProfilerNet = (function () {
         start: function (auto) {
             if (auto && (manual || kept))
                 return;
+            /* PROF-R15: a start not made by the freeze recorder takes its capture over */
+            if (!fzStarting)
+                fzOwn = false;
             if (!auto)
                 manual = true;
             var was = isOn();
@@ -1229,20 +1311,26 @@ window._lmProfilerNet = (function () {
         stop: function (auto) {
             if (auto && manual)
                 return;
-            var was = isOn();
+            /* PROF-R14: a stop of no running capture changes nothing (a stopped manual capture keeps its report and ownership) */
+            if (!isOn())
+                return;
             /* the freeze recorder's hooks end with the capture */
             fzStop();
-            kept = !auto && was;
+            kept = !auto;
             manual = false;
             setOn(false);
             if (probe)
                 clearInterval(probe);
             probe = 0;
-            if (was) {
-                stopAt = performance.now();
-                texEnd = texNow();
-                scRead(scE);
-            }
+            stopAt = performance.now();
+            texEnd = texNow();
+            scRead(scE);
+            /* PROF-R13: the end counts and the scale and transport reports frozen now */
+            expose(stopAt);
+            cU1 = cU;
+            cT1 = cT;
+            frzScale = scaleReport(stopAt - since, 'stop');
+            frzTransport = transportReport(stopAt - since, 'stop');
         },
         /* a socket message of connection c done (t0: its start; v: its view, for the bytes) */
         packet: function (c, t0, v) {
@@ -1260,16 +1348,19 @@ window._lmProfilerNet = (function () {
             var s = slotOf(c);
             if (s >= 0) {
                 var o = s * SLW, d = pn - t0;
+                slGen(s, genOf(c));
+                var gb = slGe(s);
                 if (d >= 0 && d < Infinity) {
                     sl[o + SLM]++;
                     sl[o + SLC] += d;
+                    slGr[gb + 1]++;
+                    slGr[gb + 2] += d;
                     if (ctlOf(c)) {
                         sl[o + SLAM]++;
                         sl[o + SLAC] += d;
                     }
                 }
                 sl[o + SLB] += nb;
-                slGen(s, genOf(c));
             }
         },
         error: function (c) { errs[role(c)]++; },
@@ -1342,6 +1433,8 @@ window._lmProfilerNet = (function () {
             /* #225 3D: the slot's update and its CPU; a unit's applied world is its accepted one (the world-age rows) */
             var s = slotOf(c);
             if (s >= 0 && an - t0 >= 0) {
+                slGen(s, genOf(c));
+                slGr[slGe(s) + 3]++;
                 sl[s * SLW + SLAN]++;
                 sl[s * SLW + SLAP] += an - t0;
                 if (s > 0) {
@@ -1464,12 +1557,16 @@ window._lmProfilerNet = (function () {
                 /* #225 3E: an episode from the first run at or over the threshold to the first one under it */
                 if (q >= 16384) {
                     obOver[r]++;
-                    if (!v.bp)
+                    if (!v.bp) {
                         v.bp = now;
+                        bpOpen[r]++;
+                    }
                 }
                 else if (v.bp) {
                     put(BPD + r, now - v.bp);
                     v.bp = 0;
+                    if (bpOpen[r] > 0)
+                        bpOpen[r]--;
                 }
             }
             return now;
@@ -1688,6 +1785,7 @@ window._lmProfilerNet = (function () {
         },
         /* the display refresh the RAF rows are compared with (rafAligned / rafUnaligned only);
          * null clears it; 1..1000 Hz, anything else is refused (false, unchanged) */
+        expectedRafHz: function () { return expHz > 0 ? expHz : null; },
         setExpectedRafHz: function (hz) {
             if (hz === null) {
                 expHz = 0;
@@ -1843,6 +1941,8 @@ window._lmProfilerNet = (function () {
             if (!rlDown[k])
                 rlDown[k] = performance.now();
             rlAt[k] = 0;
+            if (k === 1)
+                rtLast[1] = -1;
         } },
         relayOpen: function (k) { if (k >= 0 && k < RLK.length && rlDown[k] > 0) {
             if (rlDown[k] >= since)
@@ -1857,6 +1957,9 @@ window._lmProfilerNet = (function () {
          * to open is the connect time */
         conn: function (st, why) {
             var now = performance.now();
+            /* a new or closing connection: the next round trip is a new baseline, not a variation (#225 3E) */
+            if (st === 'connecting' || st === 'closing')
+                rtLast[0] = -1;
             if (st === 'closing' && why === 'socket close') {
                 cst[0]++;
                 if (!cDown)
@@ -1928,8 +2031,8 @@ window._lmProfilerNet = (function () {
                 inputToSendDiscarded: i2sDisc, practiceInputDiscarded: prDisc,
                 inputSources: { mouse: srcN[0], touch: srcN[1], pen: srcN[2], other: srcN[3], synthetic: srcN[4] },
                 labels: LABELS, units: UNITS, histogram: HISTO, invalid: hInvalid(HS, MNAMES), actions: actionsReport(),
-                scale: scaleReport(since ? (stopAt || performance.now()) - since : 0),
-                transport: transportReport(since ? (stopAt || performance.now()) - since : 0)
+                scale: frzScale || scaleReport(since ? performance.now() - since : 0, since && isOn() ? 'live' : 'none'),
+                transport: frzTransport || transportReport(since ? performance.now() - since : 0, since && isOn() ? 'live' : 'none')
             };
             for (var r = 0; r < ROLES.length; r++) {
                 if (HS.a[r * 3 * AW] || HS.a[(r * 3 + 1) * AW] || errs[r] || recv[r] || qdrop[r] || HS.a[(OB + r) * AW])
@@ -1964,6 +2067,27 @@ window._lmProfilerNet = (function () {
             slWa.fill(0);
             slWg.fill(0);
             scE.fill(-1);
+            /* PROF-R13: the generations, the exposure and its counts from now, nothing frozen */
+            slGr.fill(0);
+            slGi.fill(0);
+            bpOpen.fill(0);
+            frzScale = null;
+            frzTransport = null;
+            expU = 0;
+            expT = 0;
+            cU1 = -1;
+            cT1 = -1;
+            if (on) {
+                cntRead();
+                cU0 = cU;
+                cT0 = cT;
+                expAt = now;
+            }
+            else {
+                cU0 = -1;
+                cT0 = -1;
+                expAt = 0;
+            }
             /* #225 3E (a relay socket down or a recovery open before this capture is not timed in it: its start is older) */
             bOut.fill(0);
             rtLast.fill(-1);

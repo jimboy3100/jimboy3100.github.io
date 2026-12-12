@@ -235,7 +235,8 @@ interface LmNetMilestone { firstWorldUpdateMs: number | null; firstWorldFrameMs:
 interface LmNetTransportScope {
     messages: number; bytesIn: number; bytesOut: number; bytesInPerSecond: number | null; bytesOutPerSecond: number | null;
     receiptInterval: LmNetRow | null; acceptedInterval: LmNetRow | null;
-    backpressure: { peakKiB: number | null; runsOver: number; episodes: LmNetRow | null };
+    /* open: episodes not ended yet (at the stop: incomplete, not timed) */
+    backpressure: { peakKiB: number | null; runsOver: number; episodes: LmNetRow | null; open: number };
     rtt: { verified: LmNetRow | null; variation: LmNetRow | null; approximate: number; source: string } | null;
 }
 /* one relay socket of the relay wrapper (delta: Delta's primary relay; agile: the Agile relay): messages, bytes in, receipt
@@ -252,6 +253,8 @@ interface LmNetTransportReport {
     voice: { samples: number; noSample: number; jitter: LmNetRow | null; rtt: LmNetRow | null; jitterBufferDelay: LmNetRow | null; packetsLost: number; packetsReceived: number; lossRatio: number | null; source: string };
     /* the main connection's lmConnState steps in the capture: unexpected closes, intentional disconnects, recoveries, give-ups, connects */
     connection: { state: string | null; interruptions: number; intentional: number; recovered: number; gaveUp: number; connects: number; down: boolean; recovery: LmNetRow | null; connectToOpen: LmNetRow | null };
+    /* #225 PROF-R13: 'live' while capturing, 'stop' (frozen at the stop: endpoint state and marks up to it), 'none' (idle: no state) */
+    endpoint: 'live' | 'stop' | 'none';
     /* the connections opened in the capture (the last 8; null: no user timing) */
     milestones: LmNetMilestone[] | null;
 }
@@ -262,22 +265,28 @@ interface LmNetTransportReport {
 interface LmNetSlotReport {
     messages: number; cbMs: number; activeMessages: number; activeCbMs: number; inactiveCbMs: number; updates: number; applyMs: number; bytes: number; generations: number;
     msPerSecond: number | null; activeMsPerSecond: number | null; inactiveMsPerSecond: number | null; msPerMessage: number | null; msPerUpdate: number | null; worldAge: LmNetRow | null;
+    /* its last 4 connection generations in order (generation number, messages, CPU, updates); generationsDropped: older ones */
+    byGeneration: LmNetSlotGeneration[]; generationsDropped: number;
 }
+interface LmNetSlotGeneration { generation: number; messages: number; cbMs: number; updates: number; }
 /* #225 3D: the duplicate physical-cell estimate (on demand over LM.cells): cells counted, connections they came from, server
  * ids held by 2 or more connections, the copies beyond one per such id, the copies the hide step hid as twins, copies / cells */
-interface LmNetDupEstimate { available: boolean; cells: number; sources: number; sharedIds: number; copies: number; hidden: number; ratio: number | null; coverage: string; }
+interface LmNetDupEstimate { available: boolean; eligible: boolean; cells: number; sources: number; sharedIds: number; copies: number; hidden: number; ratio: number | null; coverage: string; }
 interface LmNetScaleReport {
     slots: Record<string, LmNetSlotReport>;
     /* units now (window.spects), the ones with messages in the capture, their CPU per second, per unit */
-    units: { now: number; measured: number; cbMsPerSecond: number | null; perUnitMsPerSecond: number | null };
+    /* now: units at the end (the stop; null: idle); start; exposureS: unit-seconds present in the capture (the loop probe's
+     * 50 ms samples), perUnitMsPerSecond: the units' CPU over it */
+    units: { now: number | null; start: number | null; measured: number; exposureS: number | null; cbMsPerSecond: number | null; perUnitMsPerSecond: number | null };
     /* the shared net tick: a run, an entry, the wait of each rank's entries (main, P2..P6, spect, tile) */
     tick: { run: LmNetRow | null; entry: LmNetRow | null; wait: Record<string, LmNetRow | null> };
     /* lmCounters' deltas in the capture (null: unavailable) and per minute of it */
     handoffs: { handoffs: number | null; gaps: number | null; transferRefused: number | null; perMinute: number | null; handoffsPerMinute: number | null };
-    tileQueue: { tiles: number; wait: LmNetRow | null; depth: LmNetRow | null; slice: LmNetRow | null; overdue: number; shed: number | null; renewals: number | null; renewalsPerMinute: number | null;
+    tileQueue: { tiles: number | null; tilesStart: number | null; exposureS: number | null; wait: LmNetRow | null; depth: LmNetRow | null; slice: LmNetRow | null; overdue: number; shed: number | null; renewals: number | null; renewalsPerMinute: number | null;
         cbMsPerSecond: number | null; perTileMsPerSecond: number | null; msPerUpdate: number | null; updatesPerSecond: number | null };
     aimDeferred: number | null;
     duplicates: LmNetDupEstimate;
+    endpoint: 'live' | 'stop' | 'none';
 }
 /* #225 3A: one refresh class's budget (class: 60 / 120 / 144 / 165 / 240 Hz; fpsCap: the FPS limit; configured:
  * setExpectedRafHz): the foreground submission intervals past budget + min(1 ms, 15 %) of intervals, and the
@@ -374,6 +383,8 @@ interface LmClientNet {
     rafFail(): void;
     rafBreak(): void;
     setExpectedRafHz(hz: number | null): boolean;
+    /* the configured refresh (setExpectedRafHz; null: none), without a report */
+    expectedRafHz(): number | null;
     /* the Full Map tile queue (spect.js Spect._lmTQRun): a message's wait (ms) at the start of its
      * handling (at: when it was queued); a slice: messages queued at its start, its ms, its overdue messages */
     tileQWait(ms: number, at?: number): void;
@@ -419,6 +430,8 @@ interface LmClientNet {
  * before the window's start (truncFrames / truncEvents), the context at the seal, its copy of the two rings
  * (frames: RAF time, entry, and FC numbers each; events: start, ms, value, kind) and its analysis once made */
 interface LmFreezeIncident {
+    /* the recorder run it was recorded in (#225 PROF-R16) */
+    run: number;
     manual: boolean; s0: number; s1: number; from: number; until: number; stalls: number; partial: boolean; truncFrames: boolean; truncEvents: boolean;
     context: LmProfileContext | null;
     fT: Float64Array; fIn: Float64Array; fD: Float32Array; eT: Float64Array; eV: Float32Array; eW: Float32Array; eK: Uint8Array;
@@ -441,6 +454,7 @@ interface LmFreezeAnalysis {
     longTasks: { supported: boolean; count: number; inStall: number; ms: number };
 }
 interface LmFreezeIncidentReport {
+    run: number;
     manual: boolean; stallMs: number; windowMs: number; preMs: number; stalls: number; partial: boolean;
     truncated: { frames: boolean; events: boolean }; sizes: { frames: number; events: number };
     context: LmProfileContext | null; analysis: LmFreezeAnalysis;

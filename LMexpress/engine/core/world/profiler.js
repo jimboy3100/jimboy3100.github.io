@@ -944,14 +944,43 @@
          * as they were. */
         capture: (function () {
             var state = 'idle', t0 = 0, t1 = 0, endAt = 0, tmr = 0, gpuMode = false;
+            /* #225 review: the GPU options of this capture (a reset while capturing starts its GPU capture again); the
+             * once-a-second context watch (A to B and back to A between the start and the end) and the keys it saw
+             * change; the legacy rows and the freeze summary frozen at the stop */
+            var gpuOpt, watch = 0, seen = {};
+            var frLegacy = null, frFreeze = null;
             var ctx0 = null, ctx1 = null, c0 = null, c1 = null;
             var KEYS = ['renderer', 'mode', 'units', 'tiles', 'dpr', 'width', 'height', 'fpsCap', 'glGen', 'connection', 'settings'];
             function P() { return window.clientProfiler; }
             function disarm() { if (tmr && typeof window.clearTimeout === 'function')
                 window.clearTimeout(tmr); tmr = 0; }
-            /* a bounded capture past its end stops now (the timer, or the next call without one) */
-            function due() { if (state === 'capturing' && endAt && performance.now() >= endAt)
+            /* a bounded capture past its end stops now (the timer, or the next call without one); one whose role timing was
+             * stopped directly (net.stop()) ends with it */
+            function due() { if (state === 'capturing' && ((endAt && performance.now() >= endAt) || !P().netOn))
                 api.stop(); }
+            function unwatch() { if (watch && typeof window.clearInterval === 'function')
+                window.clearInterval(watch); watch = 0; }
+            /* the context keys that differ from the start now (none before a start) */
+            function look() {
+                if (!ctx0)
+                    return;
+                var c = context();
+                for (var i = 0; i < KEYS.length; i++)
+                    if (ctx0[KEYS[i]] !== c[KEYS[i]])
+                        seen[KEYS[i]] = true;
+            }
+            function legacyRows(p) {
+                p._refreshAvgs();
+                if (!p.stats.frameCount)
+                    return null;
+                var legacy = {};
+                for (var c in p._avgKeys) {
+                    var a = parseFloat(p.stats[p._avgKeys[c]]), tm = c !== 'cpu';
+                    legacy[c] = { n: p.windowN[c] || 0, mean: a === a ? a : null, min: tm ? p.stats[(c + 'MinMs')] : null, max: tm ? p.stats[(c + 'MaxMs')] : null };
+                }
+                return legacy;
+            }
+            function freezeNow(p) { return p.freeze && (p.freeze.on || p.freeze.report().incidents.length) ? p.freeze.report() : null; }
             function context() {
                 var dr = window.drawRender, px = dr ? dr._lmPixi : null, sp = window.spects, units = 0, tiles = 0, dms = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null;
                 if (sp)
@@ -964,7 +993,7 @@
                         else if (s.tile != null)
                             tiles++;
                     }
-                var hz = P().net.report().expectedRafHz, lm = window.legendmod;
+                var hz = P().net.expectedRafHz(), lm = window.legendmod;
                 return {
                     renderer: px && !px.lost && dr && typeof dr._lmPixiBackendOf === 'function' ? 'pixi-' + dr._lmPixiBackendOf(px) : 'canvas2d',
                     mode: window._lmEvReplayOn ? 'replay' : window.LMPractice && window.LMPractice.on ? 'practice' : 'live',
@@ -983,10 +1012,15 @@
                 start: function (o) {
                     var p = P(), ms = o && typeof o.ms === 'number' && o.ms > 0 ? Math.min(3600000, Math.max(100, Math.round(o.ms))) : 0, g = o ? o.gpu : undefined;
                     disarm();
+                    unwatch();
                     p.net.start();
+                    /* a GPU capture of the previous wrapper capture does not run on into one without GPU */
+                    if (gpuMode && !g)
+                        p.gpu.reset();
                     gpuMode = !!g;
+                    gpuOpt = g ? (typeof g === 'object' ? g : ms ? { ms: Math.min(60000, ms) } : undefined) : undefined;
                     if (g)
-                        p.gpu.start(typeof g === 'object' ? g : ms ? { ms: Math.min(60000, ms) } : undefined);
+                        p.gpu.start(gpuOpt);
                     state = 'capturing';
                     t0 = performance.now();
                     t1 = 0;
@@ -995,24 +1029,39 @@
                     ctx1 = null;
                     c0 = p.counters.total();
                     c1 = null;
+                    seen = {};
+                    frLegacy = null;
+                    frFreeze = null;
                     if (ms && typeof window.setTimeout === 'function')
                         tmr = window.setTimeout(function () { tmr = 0; try {
                             due();
                         }
                         catch (e) { } }, ms);
+                    if (typeof window.setInterval === 'function')
+                        watch = window.setInterval(function () { try {
+                            due();
+                            if (state === 'capturing')
+                                look();
+                        }
+                        catch (e) { } }, 1000);
                 },
                 stop: function () {
                     if (state !== 'capturing')
                         return;
                     var p = P();
                     disarm();
+                    unwatch();
                     p.net.stop();
                     if (gpuMode)
                         p.gpu.stop();
                     state = 'stopped';
                     t1 = performance.now();
+                    look();
                     ctx1 = context();
                     c1 = p.counters.total();
+                    /* the HUD windows and the freeze summary as they were at the stop (not their later rolling state) */
+                    frLegacy = legacyRows(p);
+                    frFreeze = freezeNow(p);
                 },
                 reset: function () {
                     var p = P();
@@ -1020,14 +1069,22 @@
                     p.net.reset();
                     if (gpuMode)
                         p.gpu.reset();
-                    gpuMode = false;
+                    seen = {};
+                    frLegacy = null;
+                    frFreeze = null;
+                    /* capturing: the capture goes on from now, its GPU capture too (started again) */
                     if (state === 'capturing') {
                         t0 = performance.now();
                         ctx0 = context();
                         c0 = p.counters.total();
+                        if (gpuMode)
+                            p.gpu.start(gpuOpt);
                     }
                     else {
                         disarm();
+                        unwatch();
+                        gpuMode = false;
+                        gpuOpt = undefined;
                         state = 'idle';
                         t0 = 0;
                         t1 = 0;
@@ -1041,10 +1098,13 @@
                 snapshot: function () {
                     due();
                     var p = P(), net = p.net.report(), end = ctx1 || context(), start = ctx0, cn = c1 || p.counters.total(), changed = [], k, d = {};
+                    if (state === 'capturing')
+                        look();
+                    /* a key that differs at the end, or that the watch saw change (and come back) */
                     if (start)
                         for (var i = 0; i < KEYS.length; i++) {
                             k = KEYS[i];
-                            if (start[k] !== end[k])
+                            if (start[k] !== end[k] || seen[k])
                                 changed.push(k);
                         }
                     if (net.rafBreaks && net.rafBreaks.visibility)
@@ -1058,15 +1118,7 @@
                         if (v)
                             d[n] = v;
                     }
-                    p._refreshAvgs();
-                    var legacy = null;
-                    if (p.stats.frameCount) {
-                        legacy = {};
-                        for (var c in p._avgKeys) {
-                            var a = parseFloat(p.stats[p._avgKeys[c]]), tm = c !== 'cpu';
-                            legacy[c] = { n: p.windowN[c] || 0, mean: a === a ? a : null, min: tm ? p.stats[(c + 'MinMs')] : null, max: tm ? p.stats[(c + 'MaxMs')] : null };
-                        }
-                    }
+                    var stopped = state === 'stopped', legacy = stopped ? frLegacy : legacyRows(p);
                     return {
                         schema: 'lm-profile', version: 1, state: state,
                         durationMs: t0 ? Math.round((t1 || performance.now()) - t0) : null, boundedMs: endAt ? Math.round(endAt - t0) : null,
@@ -1074,10 +1126,10 @@
                         context: { start: start, end: end }, comparable: !!start && !changed.length, incomparable: changed,
                         net: net, gpu: gpuMode ? p.gpu.report() : null, legacy: legacy, counters: d,
                         /* #225 3B: the freeze recorder's summary (its incidents' analyses; the raw rings only in freeze.export()) */
-                        freeze: p.freeze && (p.freeze.on || p.freeze.report().incidents.length) ? p.freeze.report() : null,
+                        freeze: stopped ? frFreeze : freezeNow(p),
                         /* #225 3F: the resource snapshots' comparison (only when some were taken by hand) */
                         resources: p.resources && p.resources.list().length ? p.resources.compare() : null,
-                        notes: 'net: the role timing (its labels and units); gpu: partial WebGL2 scopes only; legacy: the HUD rows, the last 120 samples each (Render CPU Occupancy is not the total CPU load); counters: lmCounters during the capture. RAF and submission are not physical presentation; no server latency, packet loss, GPU load or GPU memory is measured.' // i18n-ok: developer report JSON
+                        notes: 'net: the role timing (its labels and units); gpu: partial WebGL2 scopes only; legacy: the rolling windows of the HUD rows (the last 120 samples each, not owned by this capture; frozen at its stop; Render CPU Occupancy is not the total CPU load); incomparable also lists a context key the once-a-second watch saw change and come back; counters: lmCounters during the capture. RAF and submission are not physical presentation; no server latency, packet loss, GPU load or GPU memory is measured.' // i18n-ok: developer report JSON
                     };
                 }
             };

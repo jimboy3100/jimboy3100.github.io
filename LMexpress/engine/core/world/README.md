@@ -405,6 +405,21 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   `boundedRetention`, `insufficient` below 3 values. Take them at comparable points of join / play /
   leave cycles; a hint where to look, not a proof. Counts and bytes only; the comparison goes into
   `capture.snapshot().resources` and `printReport()` once a snapshot was taken.
+- Stopped captures and ownership (#225 review PROF-R13..R16). A stopped capture's `scale` and `transport`
+  are made once at the stop and stay (`endpoint: 'stop'`: the unit and tile counts, the duplicate estimate,
+  the relay and connection state and the timing marks up to the stop); idle (`endpoint: 'none'`) shows no
+  live state. Per unit and per tile costs divide by the exposure (`exposureS`: unit and tile seconds present,
+  sampled by the 50 ms loop probe), not by the count at the end; each slot lists its last 4 connection
+  generations (`byGeneration`); the duplicate estimate is `eligible` only with 2 or more connections on
+  agar.io's shared ids (else the hide step's count is the estimate). A stop of no running capture changes
+  nothing (a stopped manual capture keeps its report and ownership). The freeze recorder stops only the
+  capture it started (any other start takes it over). `maxIncidents` applies at the recorder's start (the
+  smallest stalls give way, counted in `dropped`); incidents stay across runs, each with its `run`, until
+  `freeze.reset()`. A new or closing connection starts a new round-trip baseline. The capture wrapper
+  checks its context once a second (a change and back is incomparable), freezes the HUD rows' windows and
+  the freeze summary at its stop, ends with a direct `net.stop()`, restarts its GPU capture on a reset and
+  stops it when the next capture has no GPU. Voice deltas start again on a new capture or counters that went
+  back (a replaced stream).
 
 ## Verification
 
