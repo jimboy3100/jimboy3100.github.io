@@ -10965,6 +10965,72 @@ pending.push((async () => {
         const bMesh = b.p.win['LM'].voice._room.mesh;
         const rejoin = joins() === 4 && bMesh.mode === 'listen';
         check('#192 VR-N14: a listen join without TURN reply or confirmation is retried twice with a backoff and then told once; identical availability adds nothing; one TURN request at a time; a change of availability or speaker starts over', oneRequest && latched && turnBounded && joined && offAfterTimeout && listenBounded && rejoin, JSON.stringify({ oneRequest, latched, turnBounded, joined, offAfterTimeout, listenBounded, rejoin, reqs: turnReqs(), joins: joins(), toasts: b.p.toasts }));
+        /* VR-N18: the same public room, but the first TURN request cannot be sent at all (the Agile socket's send
+         * buffer is full). It takes the bounded listen retry of VR-N14: identical availability adds no attempt, two
+         * retries after 5 and 10 s, then told once; a speaker OFF cancels the retry; once the buffer drains a retry
+         * sends the request and the reply resumes the listen join */
+        {
+            const e = rig({ voiceMicrophone: false, voiceSpeaker: true });
+            const e0 = e.p.made[0];
+            e.p.open(e0);
+            e.p.recv(e0, '0092100000');
+            e.p.relay.send(new Uint8Array([43, 2]).buffer);
+            const eA = e.p.made[1];
+            e.p.open(eA);
+            e.p.recv(eA, '0058000000');
+            e.p.recv(eA, '01');
+            vm.runInContext(rd('LMexpress/modules/voice/voice-room.js'), e.p.win);
+            await tick();
+            const relayW = e.p.relay;
+            const realSend = relayW.sendVoiceNow;
+            let attempts = 0;
+            relayW.sendVoiceNow = (d) => {
+                if (d.byteLength >= 2 && new DataView(d).getUint8(0) === 48 && new DataView(d).getUint8(1) === 6)
+                    attempts++;
+                return realSend(d);
+            };
+            const full = (on) => { eA.bufferedAmount = on ? 300000 : 0; };
+            const eAvail = (on) => e.p.recv(eA, on ? '3003010000' : '3003000000');
+            const eTold = () => e.p.toasts.filter((t) => t === 'lmx.vr.publicNeedsTurn').length;
+            full(true);
+            eAvail(true);
+            eAvail(true);
+            eAvail(true);
+            const refusedOnce = attempts === 1 && eTold() === 0;
+            e.p.fire(5000);
+            eAvail(true);
+            const retriedOnce = attempts === 2;
+            e.p.fire(10000);
+            eAvail(true);
+            e.p.fire(5000);
+            e.p.fire(10000);
+            const exhausted = attempts === 3 && eTold() === 1 && frames48(eA, 6) === 0;
+            /* a fresh episode, cancelled by the speaker OFF: its retry never runs */
+            eAvail(false);
+            eAvail(true);
+            const fresh = attempts === 4;
+            e.clicks.get(e.spk)();
+            e.p.fire(5000);
+            e.p.fire(10000);
+            const cancelled = attempts === 4 && eTold() === 1;
+            /* the speaker setting ON again: refused once, the buffer drains, the retry sends it, the reply joins */
+            e.p.win['defaultmapsettings'].voiceSpeaker = true;
+            e.events.get('settingsChange')({ key: 'voiceSpeaker' });
+            const refusedAgain = attempts === 5;
+            full(false);
+            e.p.fire(5000);
+            const sent = attempts === 6 && frames48(eA, 6) === 1;
+            const eb = new TextEncoder().encode(JSON.stringify({ urls: ['turns:api.legendmod.ml:5349?transport=tcp'],
+                username: String(Math.floor(Date.now() / 1000) + 3600) + ':lm1', credential: 'c=', expiresAt: Date.now() + 3600000 }));
+            const ef = new Uint8Array(2 + eb.length);
+            ef[0] = 48;
+            ef[1] = 6;
+            ef.set(eb, 2);
+            e.p.recv(eA, Buffer.from(ef).toString('hex'));
+            const eJoined = frames48(eA, 1, 1) === 1 && eTold() === 1;
+            check('#192 VR-N18: a listen whose first TURN request cannot be sent is retried twice with a backoff and then told once; identical availability adds nothing; a speaker OFF cancels the retry; a retry after the buffer drains sends the request and the reply joins', refusedOnce && retriedOnce && exhausted && fresh && cancelled && refusedAgain && sent && eJoined, JSON.stringify({ refusedOnce, retriedOnce, exhausted, fresh, cancelled, refusedAgain, sent, eJoined, attempts, toasts: e.p.toasts }));
+            e.p.relay.close();
+        }
         /* #192 voice hunt: a clan room (direct route), the speaker ON and no direct-route consent yet. The relay's
          * availability packets (on room join and on every teammate's voice change) never open the blocking consent
          * window.confirm (it froze the game, and came back on every later packet after a No); no join is sent. A press

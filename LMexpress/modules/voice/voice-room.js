@@ -1838,8 +1838,13 @@
                     }
                     pendingTurnTimer = t;
                 }
-                else if (interactive) {
-                    warn(tr(trusted ? 'lmx.vr.needTurnRelay' : 'lmx.vr.publicNeedsTurn'));
+                else {
+                    if (interactive)
+                        warn(tr(trusted ? 'lmx.vr.needTurnRelay' : 'lmx.vr.publicNeedsTurn'));
+                    // A listen whose TURN request could not be sent takes the same bounded retry as one
+                    // whose request got no reply: the latch holds, so availability packets add nothing.
+                    if (waitKind === 'listen')
+                        onListenFailed(trusted ? 'lmx.vr.needTurnRelay' : 'lmx.vr.publicNeedsTurn');
                 }
                 return 'turn';
             }
