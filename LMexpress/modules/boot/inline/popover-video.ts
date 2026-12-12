@@ -7,5 +7,5 @@
     }
     const jquery = $ as unknown as {fn: {popover?: PopoverPlugin}};
     const whiteList = jquery.fn.popover?.Constructor?.DEFAULTS?.whiteList;
-    if (whiteList) whiteList.video = ['src','width','height','autoplay','loop','muted'];
+    if (whiteList) whiteList['video'] = ['src','width','height','autoplay','loop','muted'];
 })();

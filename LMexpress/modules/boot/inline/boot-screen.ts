@@ -105,11 +105,11 @@
     const main = themeColor('menuMainColor', '#505a85');
     const ink = themeColor('menuTextColor', '#bbbbbb');
     const buttonText = themeColor('menuBtnTextColor', '#ffffff');
-    const rounded = th.hudRoundedCorners !== false && th.hudRoundedCorners !== 'false';
+    const rounded = th['hudRoundedCorners'] !== false && th['hudRoundedCorners'] !== 'false';
     boot.style.backgroundColor = panel;
     boot.style.color = ink;
     // Same quoted URL policy as _lmCssUrl: use CSSOM, never inject a saved URL into HTML.
-    const bg = typeof th.menuBg === 'string' ? th.menuBg.trim() : 'https://i.imgur.com/oNKOdq4.png';
+    const bg = typeof th['menuBg'] === 'string' ? th['menuBg'].trim() : 'https://i.imgur.com/oNKOdq4.png';
     if (bg && !/[\u0000-\u001f\u007f\\]/.test(bg) &&
         (!/^[a-z][a-z0-9+.-]*:/i.test(bg) || /^(?:https?:|blob:|data:image\/)/i.test(bg))) {
         boot.style.backgroundImage = 'url("' + bg.replace(/"/g, '\\"') + '")';
@@ -234,7 +234,7 @@
         const executionLabel = bootMessage('boot.resourceExecutionError');
         const recoveredLabel = bootMessage('boot.resourceRecovered');
         const put = function (row: Row, path: string, state: string, mark: string, label: string): void {
-            if (row.row && row.row.dataset.state !== state) row.row.dataset.state = state;
+            if (row.row && row.row.dataset['state'] !== state) row.row.dataset['state'] = state;
             setText(row.mark, mark);
             setText(row.name, path ? name(path) : '');
             if (row.name && row.name.title !== path) row.name.title = path;

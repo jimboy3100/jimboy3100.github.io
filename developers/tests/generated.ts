@@ -778,7 +778,7 @@ function assertBrowserConfigContracts(): void {
             exactOptionalPropertyTypes: true, noImplicitReturns: true, noImplicitOverride: true,
             noFallthroughCasesInSwitch: true, noUnusedLocals: true, noUnusedParameters: true, skipLibCheck: false,
             allowJs: false, checkJs: false, allowUnreachableCode: false, allowUnusedLabels: false,
-            noImplicitAny: true, strictNullChecks: true, alwaysStrict: true
+            noImplicitAny: true, strictNullChecks: true, alwaysStrict: true, noPropertyAccessFromIndexSignature: true
         });
         const appFiles = ['types/lm-globals.d.ts', 'a.ts'];
         const config = (files: string[], opts: Record<string, unknown> = options()): Record<string, unknown> =>
@@ -792,6 +792,9 @@ function assertBrowserConfigContracts(): void {
                 JSON.stringify(opts) + ' ' + files.join(','));
         };
         assert.equal(valid(appFiles), 1);
+        // the classic project adopted noPropertyAccessFromIndexSignature (ninth pass): off or missing fails
+        rejects(appFiles, { ...options(), noPropertyAccessFromIndexSignature: false }, /expected adopted noPropertyAccessFromIndexSignature=true/);
+        { const o = options(); delete o['noPropertyAccessFromIndexSignature']; rejects(appFiles, o, /expected adopted noPropertyAccessFromIndexSignature=true/); }
         // the probes project keeps both stricter options it adopted (Phase 2 ratchet): dropping either fails
         const probeOpts = (): Record<string, unknown> => ({ ...options(), noUncheckedIndexedAccess: true, noPropertyAccessFromIndexSignature: true });
         const probeFiles = ['types/lm-globals.d.ts', 'tests/probes/probes.d.ts', 'tests/probes/p.ts'];
@@ -859,7 +862,8 @@ function assertBrowserConfigContracts(): void {
         const compilerOptions = { target: 'ES2020', lib: ['ES2022', 'DOM', 'DOM.Iterable'], types: [], noEmit: true,
             strict: true, exactOptionalPropertyTypes: true, noImplicitReturns: true, noImplicitOverride: true,
             noFallthroughCasesInSwitch: true, noUnusedLocals: true, noUnusedParameters: true, skipLibCheck: false,
-            allowJs: false, checkJs: false, allowUnreachableCode: false, allowUnusedLabels: false };
+            allowJs: false, checkJs: false, allowUnreachableCode: false, allowUnusedLabels: false,
+            noPropertyAccessFromIndexSignature: true };
         const writeApp = (cfg: Record<string, unknown>): void => put('tsconfig.check.json', JSON.stringify(cfg));
         writeApp({ compilerOptions, files: appFiles });
         assert.equal(tc.auditBrowserConfig(tsc, app, root), 1);

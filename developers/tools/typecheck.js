@@ -414,7 +414,7 @@ function configProfile(config) {
         return { libs: ['dom', 'es2020'], required: ['loader/env.d.ts'], libCheck: true, adopted: ['noPropertyAccessFromIndexSignature'] };
     if (base === 'tsconfig.probes.json')
         return { libs: ['dom', 'dom.iterable', 'es2022'], required: ['types/lm-globals.d.ts', 'tests/probes/probes.d.ts'], libCheck: false, adopted: ['noUncheckedIndexedAccess', 'noPropertyAccessFromIndexSignature'] };
-    return { libs: ['dom', 'dom.iterable', 'es2022'], required: ['types/lm-globals.d.ts'], libCheck: false, adopted: [] };
+    return { libs: ['dom', 'dom.iterable', 'es2022'], required: ['types/lm-globals.d.ts'], libCheck: false, adopted: ['noPropertyAccessFromIndexSignature'] };
 }
 /* raw: the config file as written; shown: its tsc --showConfig. Returns the implementation root count. */
 function validateBrowserConfig(raw, shown, config, root) {
