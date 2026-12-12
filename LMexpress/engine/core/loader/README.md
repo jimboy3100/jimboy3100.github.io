@@ -27,7 +27,7 @@ module lists and the lazy features. Overview and load order: [ARCHITECTURE.md](.
   `modules/replaystudio/replaystudio-ui.js` (`replayStudioUI`; a failed window download loads only it
   again), `window.lmPractice(action, arg)`
   loads `modules/practice-sim.js` then `modules/practice.js`; the stand-ins `window.LMDiscovery.open()`
-  (`modules/discovery.js`) and `window.LMThemeWorkshop.open()` / `toggle()` (`modules/themeworkshop.js`;
+  (`modules/discovery.js`: the Discover features window is removed, #218; the file opens the Mod Info window) and `window.LMThemeWorkshop.open()` / `toggle()` (`modules/themeworkshop.js`;
   its Theme tab button is made by `app-menu-build.js`) and `window.LMObsStats.open()` (`modules/obs-stats.js`,
   the OBS statistics output panel of #124; its one entry is the link at the end of Settings > Stats; its output
   starts only from the panel's Start button) load their file, which then puts its own object in

@@ -4085,24 +4085,6 @@
     "ja": "BR ゲームが始まりました！",
     "it": "Partita BR iniziata!"
   },
-  "game2.discoveryFailed": {
-    "en": "Discover features could not be loaded.",
-    "el": "Το «Ανακάλυψε λειτουργίες» δεν φόρτωσε.",
-    "es": "No se pudo cargar «Descubrir funciones».",
-    "bg": "„Открий функциите“ не можа да се зареди.",
-    "fr": "Impossible de charger « Découvrir les fonctions ».",
-    "ar": "تعذّر تحميل «اكتشف الميزات».",
-    "zh": "無法載入「探索功能」。",
-    "ru": "Не удалось загрузить «Обзор функций».",
-    "de": "„Funktionen entdecken“ konnte nicht geladen werden.",
-    "tr": "\"Özellikleri keşfet\" yüklenemedi.",
-    "pl": "Nie udało się wczytać „Odkryj funkcje”.",
-    "nl": "'Functies ontdekken' kon niet worden geladen.",
-    "pt": "Não foi possível carregar \"Descobrir recursos\".",
-    "id": "\"Temukan fitur\" tidak bisa dimuat.",
-    "ja": "「機能を見つける」を読み込めませんでした。",
-    "it": "Impossibile caricare \"Scopri le funzionalità\"."
-  },
   "game2.themeWorkshopFailed": {
     "en": "Theme workshop could not be loaded.",
     "el": "Το Εργαστήριο θεμάτων δεν φόρτωσε.",

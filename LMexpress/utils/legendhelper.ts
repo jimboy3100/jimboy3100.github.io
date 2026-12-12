@@ -1,5 +1,5 @@
 // @ts-check
-//v1.0
+//v2.0
 /* Texts from the language packs (developers/i18n/src: pack.* are the old Externalletter texts,
  * misc.* this window's own), escaped for the HTML below. data-i18n marks let a language change
  * update the window while it is open. */
@@ -9,14 +9,209 @@
  */
 function _lmHT(key: string, vars?: unknown) {
     var s = window.lmT ? window.lmT(key, vars) : key;
-    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 /** @param {string} key */
 function _lmHTx(key: string) { return '<span data-i18n="' + key + '">' + _lmHT(key) + '</span>'; }
-/* the Information page with the menu theme in its URL (see lmThemeUrl in LMexpress.js) */
+/* the Quick guide page with the menu theme in its URL (see lmThemeUrl in LMexpress.js) */
 function _lmHelperSrc() {
     var u = 'https://www.legendmod.ml/LMexpress/pages/helper.html';
     return typeof lmThemeUrl === 'function' ? lmThemeUrl(u) : u;
+}
+
+/* Mod Info & Templates (#218). The first page: the Legend logo, the installed version, a short
+ * introduction, What's new of the installed release and the actions. What's new is the release's own
+ * page of the release archive (releases/v<N>.html, written with changelog.html from the version commits:
+ * no second list here), read when the window opens, at most once per page while it answers. The actions
+ * use the features' own openers: the Spectator Director (director.js, loaded at boot; L.retry loads a
+ * failed one again), the Practice arena (window.lmPractice, which loads it the first time), Templates
+ * and the Quick guide (LMexpress/pages/helper.html in a frame made when it is first shown) in place of
+ * the first page with a Back button, the Changelog and the Community in a new tab. A feature still
+ * loading or not loaded says so on its action, which tries again when pressed. */
+var LM_MI_SITE = 'https://www.legendmod.ml/';
+/* the Legend Clan Discord server (the site's community link) */
+var LM_MI_COMMUNITY = 'https://discord.com/invite/JUfpR9k';
+/* the number of the installed release: 3.7093 -> 3709 (0: unknown) */
+function _lmMiRelease(): number {
+    var n = Math.floor(Number(window.OgVer) * 1000 + 1e-6);
+    return isFinite(n) && n > 0 ? n : 0;
+}
+/* the version as the menu shows it (dom-setup.js) */
+function _lmMiVersion(): string {
+    var v: unknown = window.OgVer;
+    return typeof v === 'number' ? v.toFixed(3) : v != null ? String(v) : '';
+}
+/* one open of the window: a continuation of an earlier open (a load, a release page) does nothing */
+var _lmMiSession = 0;
+var _lmMiEscOff: (() => void) | null = null;
+var _lmMiLangOff: (() => void) | null = null;
+var _lmMiLastFocus: HTMLElement | null = null;
+var _lmMiPracticeT: ReturnType<typeof setTimeout> | null = null;
+
+type LmMiNews = { title: string; items: string[] };
+var _lmMiNews: Promise<LmMiNews> | null = null;
+/* the installed release's notes (title and its first 4 lines); a failure is asked again on the next open or Retry */
+function _lmMiNewsLoad(): Promise<LmMiNews> {
+    if (_lmMiNews) return _lmMiNews;
+    var n = _lmMiRelease();
+    var p: Promise<LmMiNews> = new Promise(function (resolve, reject) {
+        if (!n || typeof fetch !== 'function' || typeof DOMParser !== 'function') { reject(new Error('[LM] no release page')); return; }
+        var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+        var timer = setTimeout(function () { if (ctrl) ctrl.abort(); reject(new Error('[LM] release page timeout')); }, 10000);
+        fetch(LM_MI_SITE + 'releases/v' + n + '.html', ctrl ? { signal: ctrl.signal } : {}).then(function (r) {
+            if (!r.ok) throw new Error('[LM] release page ' + r.status);
+            return r.text();
+        }).then(function (html) {
+            clearTimeout(timer);
+            var doc = new DOMParser().parseFromString(html, 'text/html');
+            var h = doc.querySelector('main h1'), ul = doc.querySelector('main ul');
+            var items: string[] = [];
+            if (ul) for (var i = 0; i < ul.children.length && items.length < 4; i++) {
+                var t = (ul.children[i]!.textContent || '').replace(/\s+/g, ' ').trim();
+                if (t) items.push(t.length > 180 ? t.slice(0, 177) + '...' : t);
+            }
+            if (!items.length) throw new Error('[LM] release page without notes');
+            /* "Legend Mod v3.709: Texts, ..." -> "Texts, ..." */
+            resolve({ title: h ? (h.textContent || '').replace(/^[^:]*:\s*/, '').trim() : '', items: items });
+        }).catch(function (e: unknown) { clearTimeout(timer); reject(e); });
+    });
+    _lmMiNews = p;
+    p.catch(function () { if (_lmMiNews === p) _lmMiNews = null; });
+    return p;
+}
+function _lmMiNewsShow() {
+    var box = $('#lm-mi-news-body');
+    if (!box.length) return;
+    var sess = _lmMiSession;
+    box.attr('aria-busy', 'true').html('<p class="lm-mi-muted">' + _lmHTx('misc.modInfo.newsLoading') + '</p>');
+    _lmMiNewsLoad().then(function (news) {
+        if (sess !== _lmMiSession) return;
+        var list = $('<ul class="lm-mi-news-list" lang="en"></ul>');
+        news.items.forEach(function (t) { list.append($('<li></li>').text(t)); });
+        box.empty().attr('aria-busy', 'false');
+        if (news.title) box.append($('<div class="lm-mi-news-title" lang="en"></div>').text(news.title));
+        box.append(list);
+    }, function () {
+        if (sess !== _lmMiSession) return;
+        box.attr('aria-busy', 'false').html('<p class="lm-mi-muted">' + _lmHTx('misc.modInfo.newsFailed') +
+            ' <button type="button" class="btn btn-xs lm-mi-retry">' + _lmHTx('retry') + '</button></p>');
+    });
+}
+
+/* the actions of the first page: [id, Font Awesome icon, name key, description key, link] */
+var LM_MI_ACTIONS: Array<[string, string, string, string, string]> = [
+    ['director', 'fa-video-camera', 'misc.modInfo.director', 'misc.modInfo.directorDesc', ''],
+    ['practice', 'fa-crosshairs', 'misc.modInfo.practice', 'misc.modInfo.practiceDesc', ''],
+    ['templates', 'fa-paint-brush', 'pack.templates', 'misc.modInfo.templatesDesc', ''],
+    ['guide', 'fa-book', 'misc.modInfo.guide', 'misc.modInfo.guideDesc', ''],
+    ['changelog', 'fa-list-alt', 'agario.page_changelog', 'misc.modInfo.changelogDesc', 'changelog'],
+    ['community', 'fa-comments', 'misc.modInfo.community', 'misc.modInfo.communityDesc', LM_MI_COMMUNITY]
+];
+function _lmMiActionsHtml() {
+    var rel = _lmMiRelease();
+    return LM_MI_ACTIONS.map(function (a) {
+        var inner = '<i class="fa ' + a[1] + '" aria-hidden="true"></i><span class="lm-mi-act-txt"><span class="lm-mi-act-name">' + _lmHTx(a[2]) +
+            '</span><span class="lm-mi-act-desc">' + _lmHTx(a[3]) + '</span><span class="lm-mi-act-state" role="status"></span></span>';
+        if (a[4]) {
+            var href = a[4] === 'changelog' ? LM_MI_SITE + 'changelog.html' + (rel ? '#v' + rel : '') : a[4];
+            return '<a class="lm-mi-act" data-act="' + a[0] + '" href="' + href + '" target="_blank" rel="noopener">' + inner + '</a>';
+        }
+        return '<button type="button" class="lm-mi-act" data-act="' + a[0] + '">' + inner + '</button>';
+    }).join('');
+}
+/** @param {string} id @param {string} key '' clears it */
+function _lmMiActState(id: string, key: string) {
+    var b = $('#legendhelper .lm-mi-act[data-act="' + id + '"]');
+    b.attr('aria-busy', key === 'misc.modInfo.loading' ? 'true' : 'false').toggleClass('is-busy', key === 'misc.modInfo.loading');
+    b.find('.lm-mi-act-state').html(key ? _lmHTx(key) : '');
+}
+function _lmMiDirectorOpen() {
+    /* open: added by director.js once its window is set up */
+    var d = window.LMDirector as (LmDirectorApi & { open?: () => void }) | undefined;
+    if (!d || typeof d.open !== 'function') return false;
+    closeLegendHelper();
+    d.open();
+    return true;
+}
+function _lmMiDirector() {
+    if (_lmMiDirectorOpen()) return;
+    var L = window._lmLoader, sess = _lmMiSession;
+    if (!L || typeof L.retry !== 'function') { _lmMiActState('director', 'misc.modInfo.unavailable'); return; }
+    _lmMiActState('director', 'misc.modInfo.loading');
+    L.retry('director').then(function () {
+        if (sess === _lmMiSession && !_lmMiDirectorOpen()) _lmMiActState('director', 'misc.modInfo.unavailable');
+    }, function () {
+        if (sess === _lmMiSession) _lmMiActState('director', 'misc.modInfo.unavailable');
+    });
+}
+function _lmMiPracticeReady() { var p = window.LMPractice; return !!p && typeof p.run === 'function'; }
+function _lmMiPractice() {
+    var open = window.lmPractice;
+    if (typeof open !== 'function') { _lmMiActState('practice', 'misc.modInfo.unavailable'); return; }
+    if (_lmMiPracticeReady()) { closeLegendHelper(); open('open'); return; }
+    if (_lmMiPracticeT) return;
+    /* its loader opens it once it is there (or says it failed, and loads it again on the next press):
+     * this window closes then; a check every 250 ms for at most 45 s, none after a close */
+    var sess = _lmMiSession, t0 = Date.now();
+    _lmMiActState('practice', 'misc.modInfo.loading');
+    open('open');
+    var wait = function () {
+        _lmMiPracticeT = null;
+        if (sess !== _lmMiSession) return;
+        if (_lmMiPracticeReady()) { closeLegendHelper(); return; }
+        if (Date.now() - t0 > 45000) { _lmMiActState('practice', 'misc.modInfo.unavailable'); return; }
+        _lmMiPracticeT = setTimeout(wait, 250);
+    };
+    _lmMiPracticeT = setTimeout(wait, 250);
+}
+/** @param {string} name 'home', 'templates' or 'guide' */
+function _lmMiView(name: string) {
+    var root = $('#legendhelper');
+    root.find('.lm-mi-view').each(/** @this {HTMLElement} */ function (this: HTMLElement) { this.hidden = this.getAttribute('data-view') !== name; });
+    var body = document.getElementById('lm-mi-body');
+    if (body) body.scrollTop = 0;
+    if (name === 'guide' && !document.getElementById('lm-mi-guide-frame')) {
+        var f = $('<iframe id="lm-mi-guide-frame" loading="lazy"></iframe>').attr({ src: _lmHelperSrc(), title: _lmHT('misc.modInfo.guide') });
+        f.on('load', function () { if (typeof window.lmThemeSendToModalIframes === 'function') { try { window.lmThemeSendToModalIframes('#legendhelper'); } catch (e) { } } });
+        root.find('.lm-mi-view[data-view="guide"]').append(f);
+    }
+    var focus = name === 'home' ? root.find('.lm-mi-act').first() : root.find('.lm-mi-view[data-view="' + name + '"] .lm-mi-back');
+    try { focus.trigger('focus'); } catch (e) { }
+}
+function _lmMiStyle() {
+    if (document.getElementById('lm-mi-style')) return;
+    var st = document.createElement('style');
+    st.id = 'lm-mi-style';
+    st.textContent =
+        '#legendhelper .modal-dialog{width:640px;max-width:calc(100vw - 16px);margin:8px auto}' +
+        '#legendhelper .modal-content{display:flex;flex-direction:column;max-height:calc(100vh - 16px)}' +
+        '#legendhelper .modal-header{flex:0 0 auto}' +
+        '#lm-mi-body{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:10px 12px;font-size:var(--lm-w-fs,12px);color:var(--lm-tc,#fff)}' +
+        '#lm-mi-body [hidden]{display:none!important}' +
+        '.lm-mi-head{display:flex;align-items:center;gap:10px;margin:0 0 8px}' +
+        '.lm-mi-head img{width:48px;height:48px;flex:0 0 auto;border-radius:var(--lm-radius-s,4px)}' +
+        '.lm-mi-name{font-size:16px;font-weight:700;color:var(--lm-mc,#01d9cc);line-height:1.2}' +
+        '.lm-mi-ver{font-size:var(--lm-w-fs-s,11px);color:var(--lm-tc2,#8096a7);margin-left:6px;font-weight:400}' +
+        '.lm-mi-intro{margin:2px 0 0;color:var(--lm-tc2,#8096a7);line-height:1.35}' +
+        '.lm-mi-sec{margin:0 0 8px;padding:6px 8px;border:1px solid var(--lm-pc2,rgba(255,255,255,.12));border-radius:var(--lm-radius,6px);background:rgba(0,0,0,.12)}' +
+        '.lm-mi-sec h5{margin:0 0 4px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--lm-mc,#01d9cc)}' +
+        '.lm-mi-news-title{font-weight:700;margin:0 0 2px}' +
+        '.lm-mi-news-list{margin:0;padding-inline-start:18px;line-height:1.35}' +
+        '.lm-mi-news-list li{margin:1px 0}' +
+        '.lm-mi-muted{margin:0;color:var(--lm-tc2,#8096a7)}' +
+        '.lm-mi-acts{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px}' +
+        '.lm-mi-act{display:flex;align-items:flex-start;gap:8px;min-height:44px;padding:6px 8px;text-align:start;font:inherit;color:var(--lm-tc,#fff)!important;text-decoration:none!important;cursor:pointer;touch-action:manipulation;' +
+        'background:var(--lm-w-btn,rgba(255,255,255,.05));border:1px solid var(--lm-pc2,rgba(255,255,255,.15));border-radius:var(--lm-radius-s,4px)}' +
+        '.lm-mi-act:hover,.lm-mi-act:focus-visible{background:var(--lm-w-btn-h,rgba(255,255,255,.12));border-color:var(--lm-mc,#01d9cc);outline:none}' +
+        '.lm-mi-act .fa{flex:0 0 18px;margin-top:2px;font-size:15px;text-align:center;color:var(--lm-mc,#01d9cc)}' +
+        '.lm-mi-act-txt{display:flex;flex-direction:column;min-width:0}' +
+        '.lm-mi-act-name{font-weight:700}' +
+        '.lm-mi-act-desc,.lm-mi-act-state{font-size:var(--lm-w-fs-s,11px);color:var(--lm-tc2,#8096a7);line-height:1.3}' +
+        '.lm-mi-act-state:empty{display:none}.lm-mi-act.is-busy{cursor:progress}' +
+        '.lm-mi-back{margin:0 0 8px}[dir="rtl"] .lm-mi-back .fa{transform:scaleX(-1)}' +
+        '#lm-mi-guide-frame{display:block;width:100%;height:min(60vh,480px);border:0;background:transparent}' +
+        '@media (max-height:500px){.lm-mi-head img{width:36px;height:36px}#lm-mi-body{padding:6px 8px}#lm-mi-guide-frame{height:calc(100vh - 120px)}}';
+    (document.head || document.documentElement).appendChild(st);
 }
 
 function openLegendHelper() {
@@ -24,42 +219,66 @@ function openLegendHelper() {
     if (typeof lmMenuPanelsHide === 'function') lmMenuPanelsHide();
     else $("#main-menu, #skins-panel, #quick-menu, #exp-bar").hide();
     if (window.LMLegendHelper) window.LMLegendHelper._open = true;
-    if ($('#legendhelper').length) {
-        $('#legendhelper').show();
-        return;
+    if (!$('#legendhelper').length) {
+        _lmMiStyle();
+        $('body').append(
+            '<div class="modal fade in" id="legendhelper" role="dialog" aria-modal="true" aria-labelledby="lm-mi-title" aria-hidden="false" style="display:block;">' +
+            '<div class="modal-backdrop fade in"></div>' +
+            '<div class="modal-dialog">' +
+            '<div class="modal-content">' +
+            '<div class="modal-header">' +
+            '<button type="button" class="close" onclick="return closeLegendHelper(event);" data-i18n-aria-label="misc.close" aria-label="' + _lmHT('misc.close') + '"><span aria-hidden="true">&#10005;</span></button>' +
+            '<h4 class="modal-title" id="lm-mi-title">' + _lmHTx('pack.modInfoTemplates') + '</h4>' +
+            '</div>' +
+            '<div id="lm-mi-body">' +
+            '<div class="lm-mi-view" data-view="home">' +
+            '<div class="lm-mi-head"><img src="https://www.legendmod.ml/LMexpress/assets/icons/CropedImage128.gif" alt="">' +
+            '<div><div class="lm-mi-name">Legend Mod<span class="lm-mi-ver" dir="ltr">v' + _lmMiVersion().replace(/[<>&"]/g, '') + '</span></div>' + /* i18n-ok: the product name */
+            '<p class="lm-mi-intro">' + _lmHTx('misc.modInfo.intro') + '</p></div></div>' +
+            '<div class="lm-mi-sec"><h5>' + _lmHTx('misc.modInfo.whatsNew') + '</h5><div id="lm-mi-news-body"></div></div>' +
+            '<div class="lm-mi-acts">' + _lmMiActionsHtml() + '</div>' +
+            '</div>' +
+            '<div class="lm-mi-view" data-view="templates" hidden><button type="button" class="btn btn-xs lm-mi-back"><i class="fa fa-arrow-left" aria-hidden="true"></i> ' + _lmHTx('pack.back') + '</button><div id="lm-mi-tpl"></div></div>' +
+            '<div class="lm-mi-view" data-view="guide" hidden><button type="button" class="btn btn-xs lm-mi-back"><i class="fa fa-arrow-left" aria-hidden="true"></i> ' + _lmHTx('pack.back') + '</button></div>' +
+            '</div>' +
+            '</div>' +
+            '</div>' +
+            '</div>'
+        );
+        var root = $('#legendhelper');
+        root.on('click', 'button.lm-mi-act', /** @this {HTMLElement} */ function (this: HTMLElement) {
+            var act = this.getAttribute('data-act');
+            if (act === 'director') _lmMiDirector();
+            else if (act === 'practice') _lmMiPractice();
+            else if (act === 'templates') templatesIframe();
+            else if (act === 'guide') _lmMiView('guide');
+        });
+        root.on('click', '.lm-mi-back', function () { _lmMiView('home'); });
+        root.on('click', '.lm-mi-retry', function () { _lmMiNewsShow(); });
+        if (typeof lmPromoChrome === 'function') { try { lmPromoChrome('#legendhelper'); } catch (e) { } }
+    } else $('#legendhelper').show();
+    _lmMiSession++;
+    _lmMiLastFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    var content = document.querySelector('#legendhelper .modal-content');
+    var setDir = function () { if (content) content.setAttribute('dir', window.LMi18n && typeof window.LMi18n.dir === 'function' ? window.LMi18n.dir() : 'ltr'); };
+    setDir();
+    if (!_lmMiLangOff && window.LMi18n && typeof window.LMi18n.onChange === 'function') _lmMiLangOff = window.LMi18n.onChange(setDir);
+    /* Esc closes it first wherever the focus is; a window opened over it that took this Esc closes first */
+    if (!_lmMiEscOff) {
+        var onEsc = function (e: KeyboardEvent & { _lmEscTaken?: boolean }) {
+            if (!(e.key === 'Escape' || e.keyCode === 27) || e.ctrlKey || e.altKey || e.metaKey || e._lmEscTaken) return;
+            e._lmEscTaken = true;
+            e.preventDefault();
+            e.stopPropagation();
+            closeLegendHelper();
+        };
+        window.addEventListener('keydown', onEsc, true);
+        _lmMiEscOff = function () { window.removeEventListener('keydown', onEsc, true); };
     }
-    $('body').append(
-        '<div class="modal fade in" id="legendhelper" aria-hidden="false" style="display:block;">' +
-        '<div class="modal-backdrop fade in"></div>' +
-        '<div class="modal-dialog" style="width:942px;">' +
-        '<div class="modal-content">' +
-
-
-        '<div class="modal-header">' +
-        '<button type="button" class="close" onclick="return closeLegendHelper(event);"><span aria-hidden="true">&#10005;</span></button>' +
-        '<h4 class="modal-title" style="font-family: Roboto Condensed, sans-serif">' + _lmHTx('pack.modInfoTemplates') + '</h4>' +
-        '</div>' +
-
-        '<div id="Userscriptshud2" style="padding:10px;">' +
-        '<div id="Userscriptshud3">' +
-        '<iframe id="customskinsIframe2" src="' + _lmHelperSrc() + '" width="920" height="490" style="border:0;max-width:100%;display:block;"></iframe>' +
-        '</div>' +
-        '</div>' +
-
-        '<div class="modal-footer" style="text-align:left;border-top:1px solid rgba(255,255,255,.1);">' +
-        '<button type="button" id="LegendHelperBacktomenu" onclick="return closeLegendHelper(event);" class="btn btn-danger">' + _lmHTx('misc.close') + '</button>' +
-        '<button id="TemplatesBtn" onclick="templatesIframe(); return false" class="btn btn-success" style="margin-left:10px;">' + _lmHTx('pack.templates') + '</button>' +
-        /* the Discover features guide (LMexpress/modules/discovery.js): its only entry, its own title text */
-        (window.LMDiscovery && typeof window.LMDiscovery.open === 'function' ?
-            '<button type="button" id="DiscoverFeaturesBtn" onclick="return openDiscoverFromHelper(event);" class="btn btn-primary" style="margin-left:10px;">' + _lmHTx('modules.discovery.title') + '</button>' : '') +
-        '</div>' +
-
-        '</div>' +
-        '</div>' +
-        '</div>'
-    );
-
-    if (typeof lmPromoChrome === 'function') { try { lmPromoChrome('#legendhelper'); } catch(e) {} }
+    _lmMiView('home');
+    _lmMiActState('director', '');
+    _lmMiActState('practice', '');
+    _lmMiNewsShow();
 }
 
 /** @param {Event} [event] */
@@ -75,6 +294,10 @@ function closeLegendHelper(event?: Event) {
 
     var existed = !!(window.LMLegendHelper && window.LMLegendHelper._open) || !!$('#legendhelper').length;
     if (window.LMLegendHelper) window.LMLegendHelper._open = false;
+    _lmMiSession++;
+    if (_lmMiPracticeT) { clearTimeout(_lmMiPracticeT); _lmMiPracticeT = null; }
+    if (_lmMiEscOff) { _lmMiEscOff(); _lmMiEscOff = null; }
+    if (_lmMiLangOff) { _lmMiLangOff(); _lmMiLangOff = null; }
     $("#legendhelper")
         .stop(true, true)
         .remove();
@@ -84,20 +307,17 @@ function closeLegendHelper(event?: Event) {
         if (typeof lmMenuPanelsRestore === 'function') lmMenuPanelsRestore();
         else $("#main-menu, #skins-panel, #quick-menu, #exp-bar").show();
     }
+    var back = _lmMiLastFocus;
+    _lmMiLastFocus = null;
+    try { if (back && document.body.contains(back)) back.focus(); } catch (e) { }
 
     return false;
 }
-/* Discover features takes the place of this window: closed first, so the menu is back under the
- * guide and its "Show in settings" and "Open" buttons work as from anywhere else */
-/** @param {Event} [event] */
-function openDiscoverFromHelper(event?: Event) {
-    closeLegendHelper(event);
-    if (window.LMDiscovery && typeof window.LMDiscovery.open === 'function') window.LMDiscovery.open();
-    return false;
-}
+/* the templates in place of the first page (Back returns to it); each one keeps the player's profiles,
+ * hotkeys and commands (_lmTemplateKeepPersonal) */
 function templatesIframe(){
-
-$("#Userscriptshud3").html('<div id="tutorial9" style="display:block;" width="820" height="490">'+
+    if (!$('#legendhelper').length) openLegendHelper();
+    if (!$('#lm-mi-tpl').children().length) $("#lm-mi-tpl").html('<div id="tutorial9" style="display:block;">'+
 	'<p style="color:var(--lm-mc,#fff); font-size:15px; margin:6px 0;" align="middle"><b>' + _lmHTx('pack.chooseYourTemplate') + '</b></p>'+
 	'<div id="settingbanners"><img src="https://www.legendmod.ml/LMexpress/assets/icons/iconagario.png" alt="' + _lmHT('misc.helper.agarioWhite') + '" id="searchicon" onclick="agariowhitesettings(); return false" class="img-rounded" width="20%" height="50">' +
 	'<u style="color:var(--lm-tc,#fff); font-size:13px; cursor:pointer;" align="left" onclick="agariowhitesettings(); return false">' + _lmHTx('misc.helper.agarioWhite') + '</u><br>'+
@@ -115,8 +335,8 @@ $("#Userscriptshud3").html('<div id="tutorial9" style="display:block;" width="82
 	/* the click is bound once by LMexpress.js (lmDyingLightStartup): data-lm-dl="on" turns it on */
 	/* i18n-ok: Dying Light is the game's name */
 	'<div class="lm-dl-template"><a class="lm-dl-banner" href="#" role="button" data-lm-dl="on"><img height="70" src="https://www.legendmod.ml/LMexpress/assets/dyinglight/interface/banner2-950.webp" alt="Dying Light" style="width: 40%"></a><a href="#" role="button" data-lm-dl="on" style="color:var(--lm-tc,#fff); font-size:13px; text-decoration:underline;">Dying Light</a></div>'+
-	'<br><br></div></div>');
-//$('#TemplatesBtn').hide();
+	'</div>');
+    _lmMiView('templates');
 }
 
 /* A theme template must not replace the player's own profiles (nicks, tags, skins), hotkeys and
@@ -208,6 +428,5 @@ window.LMLegendHelper = {
     _open: false,
     open: openLegendHelper,
     close: closeLegendHelper,
-    openDiscover: openDiscoverFromHelper,
     templates: templatesIframe
 };

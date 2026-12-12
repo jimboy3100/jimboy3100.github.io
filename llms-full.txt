@@ -346,10 +346,11 @@ Toggle experimental features with on/off switches. Features:
 - Reset Lab button to disable all experiments
 - Opens from the User Scripts window (no hotkey)
 
-### 26. Discovery / Feature Guide
-Feature guide cards that introduce Legend Mod features. Features:
-- **One-tap option switches**: Try features directly from guide cards
-- Never opens by itself; scripts open it with `LMDiscovery.open()`
+### 26. Mod Info & Templates
+The window of the menu's "i" button (the Discover features window is removed). Features:
+- **What's new**: the installed release's notes, from its page of the release archive
+- **Actions**: Spectator Director, Practice arena, Templates, Quick guide, Changelog and Community
+- Scripts open it with `openhelper()`; `LMDiscovery.open()` opens it too
 
 ### 27. Additional Presets
 Beyond Streamer, Legend Mod offers one-click presets:

@@ -105,8 +105,8 @@ interface Window {
     /* modules/shop/deal-utils.js: the deal confirm modal (LM.shop._showDealBuyConfirmationModal) for
      * the lookups that read window */
     _showDealBuyConfirmationModal?: LmShop['_showDealBuyConfirmationModal'];
-    /* engine/core/loader/feature-loaders.js: the Discover features guide's stand-in (open() downloads
-     * modules/discovery.js, which puts its own LMDiscovery in its place) */
+    /* engine/core/loader/feature-loaders.js: the stand-in of LMDiscovery.open() (it downloads
+     * modules/discovery.js, which puts its own LMDiscovery in its place: it opens the Mod Info window, #218) */
     LMDiscovery?: LmDiscoveryApi;
     /* vendor/pixi-8.23.0.min.js (var PIXI, not scanned): the PixiJS bundle, the only game renderer,
      * loaded by L.load('pixi') from setCanvas (render-pixi-init.js _lmPixiBoot); typed by pixi-global.d.ts */
@@ -246,13 +246,10 @@ interface LmBootStatus {
     menuPresent: boolean;
     reason: string;
 }
-/* window.LMDiscovery (modules/discovery.js; until its first open the stand-in of feature-loaders.js
- * with open() only): core holds the pure parts (developers/tests/discovery.js) */
+/* window.LMDiscovery (modules/discovery.js; until its first call the stand-in of feature-loaders.js):
+ * open() opens the Mod Info window (the Discover features window is removed, #218) */
 interface LmDiscoveryApi {
     open?: () => void;
-    close?: () => void;
-    isOpen?: () => boolean;
-    core?: { parseStore(raw: string | null): { seen: unknown[] } };
 }
 
 /* ---- TYPE-W2: the window names engine/core/boot, engine/core/loader and the ogario.v4*.js boot

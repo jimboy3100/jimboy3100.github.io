@@ -537,9 +537,11 @@
     },
     {
       "key": "lmDiscover",
-      "owner": "LMexpress/modules/discovery.ts",
-      "domain": "device",
-      "export": "no"
+      "owner": "LMexpress/engine/core/loader/feature-loaders.ts",
+      "domain": "retired",
+      "export": "no",
+      "status": "cleanup",
+      "note": "retired: read once (a fold) or only removed"
     },
     {
       "key": "lmExpressCacheRecoveryPending",

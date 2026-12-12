@@ -2833,5 +2833,113 @@
   },
   "misc.mobile.section": {
     "en": "Mobile / Touch"
+  },
+  "misc.modInfo.director": {
+    "en": "Spectator director",
+    "el": "Σκηνοθέτης spectate",
+    "es": "Director de espectador",
+    "bg": "Режисьор на наблюдението",
+    "fr": "Réalisateur spectateur",
+    "ar": "مخرج المشاهدة",
+    "zh": "觀戰導播",
+    "ru": "Режиссёр наблюдения",
+    "de": "Zuschauer-Regie",
+    "tr": "İzleyici yönetmeni",
+    "pl": "Reżyser obserwacji",
+    "nl": "Kijkregisseur",
+    "pt": "Diretor de espectador",
+    "id": "Pengarah kamera penonton",
+    "ja": "観戦ディレクター",
+    "it": "Regia spettatore"
+  },
+  "misc.modInfo.directorDesc": {
+    "en": "For spectating: auto camera on the action, watchlist, camera bookmarks and a broadcast HUD.",
+    "el": "Για spectate: αυτόματη κάμερα, λίστα παρακολούθησης, σελιδοδείκτες κάμερας, HUD μετάδοσης.",
+    "es": "Para espectar: cámara automática en la acción, lista de seguimiento, marcadores de cámara y un HUD de retransmisión.",
+    "bg": "За наблюдение: автоматична камера към действието, списък за следене, отметки за камерата и HUD за излъчване.",
+    "fr": "Pour regarder : caméra auto sur l'action, liste de suivi, signets de caméra et un HUD de diffusion.",
+    "ar": "للمشاهدة: كاميرا تلقائية على الحدث، قائمة متابعة، إشارات للكاميرا وHUD للبث.",
+    "zh": "觀戰用：自動鏡頭跟隨戰況、關注清單、鏡頭書籤與直播 HUD。",
+    "ru": "Для наблюдения: автокамера на действие, список отслеживания, закладки камеры и HUD для трансляции.",
+    "de": "Zum Zuschauen: Auto-Kamera aufs Geschehen, Beobachtungsliste, Kamera-Lesezeichen und ein Broadcast-HUD.",
+    "tr": "İzlemek için: aksiyona otomatik kamera, izleme listesi, kamera yer imleri ve yayın HUD'u.",
+    "pl": "Do obserwacji: automatyczna kamera na akcję, lista obserwowanych, zakładki kamery i HUD transmisji.",
+    "nl": "Om te kijken: automatische camera op de actie, volglijst, camerabladwijzers en een uitzend-HUD.",
+    "pt": "Para espectar: câmera automática na ação, lista de observação, marcadores de câmera e um HUD de transmissão.",
+    "id": "Untuk menonton: kamera otomatis ke aksi, daftar pantauan, penanda kamera, dan HUD siaran.",
+    "ja": "観戦用：見どころを自動で追うカメラ、ウォッチリスト、カメラのブックマーク、配信用HUD。",
+    "it": "Per la modalità spettatore: telecamera automatica sull'azione, lista osservati, segnalibri della telecamera e un HUD da trasmissione."
+  },
+  "misc.modInfo.practice": {
+    "en": "Practice arena",
+    "el": "Αρένα εξάσκησης",
+    "es": "Arena de práctica",
+    "bg": "Тренировъчна арена",
+    "fr": "Arène d'entraînement",
+    "ar": "ساحة التدريب",
+    "zh": "練習場",
+    "ru": "Тренировочная арена",
+    "de": "Trainingsarena",
+    "tr": "Antrenman arenası",
+    "pl": "Arena treningowa",
+    "nl": "Oefenarena",
+    "pt": "Arena de treino",
+    "id": "Arena latihan",
+    "ja": "練習アリーナ",
+    "it": "Arena di allenamento"
+  },
+  "misc.modInfo.practiceDesc": {
+    "en": "Offline drills against bots, with personal bests and a ghost of your best run. No server involved.",
+    "el": "Ασκήσεις εκτός σύνδεσης με bots, προσωπικά ρεκόρ και φάντασμα της καλύτερης προσπάθειας.",
+    "es": "Ejercicios sin conexión contra bots, con récords personales y un fantasma de tu mejor intento. Sin servidor.",
+    "bg": "Офлайн упражнения срещу ботове с лични рекорди и призрак на най-добрия ти опит. Без сървър.",
+    "fr": "Exercices hors ligne contre des bots, avec records personnels et un fantôme de votre meilleur essai. Sans serveur.",
+    "ar": "تمارين دون اتصال ضد البوتات، مع أرقامك القياسية وشبح لأفضل محاولة. بلا سيرفر.",
+    "zh": "對抗機器人的離線練習，含個人最佳紀錄與最佳回合的幽靈。不需伺服器。",
+    "ru": "Офлайн-упражнения против ботов с личными рекордами и призраком лучшей попытки. Без сервера.",
+    "de": "Offline-Übungen gegen Bots, mit persönlichen Bestwerten und einem Geist deines besten Laufs. Kein Server nötig.",
+    "tr": "Botlara karşı çevrimdışı alıştırmalar; kişisel rekorlar ve en iyi denemenin hayaleti. Sunucu yok.",
+    "pl": "Ćwiczenia offline z botami, z rekordami osobistymi i duchem najlepszej próby. Bez serwera.",
+    "nl": "Offline oefeningen tegen bots, met persoonlijke records en een geest van je beste poging. Geen server nodig.",
+    "pt": "Treinos offline contra bots, com recordes pessoais e um fantasma da sua melhor partida. Nenhum servidor envolvido.",
+    "id": "Latihan offline melawan bot, dengan rekor pribadi dan ghost dari run terbaikmu. Tanpa server.",
+    "ja": "ボット相手のオフライン練習。自己ベストの記録や、ベスト記録のゴーストも使えます。サーバーは使いません。",
+    "it": "Esercizi offline contro i bot, con record personali e il fantasma della tua run migliore. Nessun server coinvolto."
+  },
+  "misc.modInfo.intro": {
+    "en": "Every option is in the menu's Settings, Theme and Hotkeys tabs. Here: what is new in your version and the tools that have no menu button of their own."
+  },
+  "misc.modInfo.whatsNew": {
+    "en": "What's new"
+  },
+  "misc.modInfo.newsLoading": {
+    "en": "Loading the release notes..."
+  },
+  "misc.modInfo.newsFailed": {
+    "en": "The release notes could not be loaded."
+  },
+  "misc.modInfo.loading": {
+    "en": "Loading..."
+  },
+  "misc.modInfo.unavailable": {
+    "en": "Could not be loaded. Press it to try again."
+  },
+  "misc.modInfo.templatesDesc": {
+    "en": "Ready-made looks. Your profiles, hotkeys and commands are kept."
+  },
+  "misc.modInfo.guide": {
+    "en": "Quick guide"
+  },
+  "misc.modInfo.guideDesc": {
+    "en": "The menu tabs, playing with friends and useful tips."
+  },
+  "misc.modInfo.changelogDesc": {
+    "en": "Every release and what it changed."
+  },
+  "misc.modInfo.community": {
+    "en": "Community"
+  },
+  "misc.modInfo.communityDesc": {
+    "en": "The Legend Clan Discord server."
   }
 }

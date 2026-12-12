@@ -75,15 +75,6 @@ interface LmDirectorApi {
     removeWatch(nick: string): boolean;
 }
 
-interface LmProbeDiscovery {
-    open(): void;
-    close(): void;
-    isOpen(): boolean;
-    core: {
-        parseStore(raw: string | null): { seen: unknown[] };
-    };
-}
-
 interface LmProbeDeathRecapTest {
     reset(): void;
     sample(t: number, mass: number, cells: number, killer: string): void;
@@ -227,7 +218,6 @@ declare var textLanguage: {
 declare var SpectConstructor: new (opts?: LmSpectOptions) => Spect;
 declare var LMAnalytics: LmProbeAnalytics;
 declare var LMDirector: LmDirectorApi;
-declare var LMDiscovery: LmProbeDiscovery;
 /* developers/types/public-api.d.ts */
 declare var LMLab: LmLab;
 declare var LMPlugins: LmPlugins;

@@ -2,27 +2,31 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<style>html,body{background:transparent;margin:0;padding:8px;}</style>
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <script src="https://www.legendmod.ml/lib/lm-theme-bridge.js"></script>
 <!-- texts in the player's language (Legend Mod's language packs, developers/i18n) -->
 <script src="https://www.legendmod.ml/lib/lm-i18n.js" data-areas="site-helper" charset="utf-8"></script>
 <style>
-/* compact: the window is about 920px wide, the old 24px / 18px text and fixed 880px frames overflowed */
-#tutorial1 p[style*="24px"] { font-size: 16px !important; margin: 14px 0 4px; letter-spacing: .5px; }
-#tutorial1 p[style*="18px"], #tutorial1 .input-box, #tutorial1 u[style*="18px"] { font-size: 13px !important; line-height: 1.55; margin: 4px 0; }
-#tutorial1 iframe { max-width: 100%; }
-/* the menu theme from Legend Mod wins over the inline white text */
-html.lm-themed-root #tutorial1 p, html.lm-themed-root #tutorial1 u { color: var(--lm-tc) !important; }
-html.lm-themed-root #tutorial1 p[style*="24px"] { color: var(--lm-mc) !important; }
-html.lm-themed-root #tutorial1 a u { color: var(--lm-mc) !important; }
+/* the Quick guide of the Mod Info window (LMexpress/utils/legendhelper.js shows it in a frame); the menu
+   theme comes from lm-theme-bridge.js, a visitor without it gets the default Legend colours */
+html,body{background:transparent;margin:0;padding:0}
+body{padding:4px 6px 8px;font:13px/1.5 Ubuntu,"Roboto Condensed",Arial,sans-serif;color:var(--lm-tc,#fff)}
+html:not(.lm-themed-root) body{background:#00243e}
+h1{margin:0 0 6px;font-size:15px;text-transform:uppercase;letter-spacing:.5px;color:var(--lm-mc,#01d9cc)}
+h2{margin:10px 0 2px;font-size:13px;color:var(--lm-mc,#01d9cc)}
+p{margin:0 0 4px}
+b{color:var(--lm-tc,#fff)}
+details{margin:8px 0 0;padding:4px 8px;border:1px solid var(--lm-pc2,rgba(255,255,255,.15));border-radius:var(--lm-radius,6px)}
+summary{cursor:pointer;font-weight:700;color:var(--lm-mc,#01d9cc);min-height:28px;line-height:28px}
+summary:focus-visible{outline:2px solid var(--lm-mc,#01d9cc);outline-offset:2px}
 </style>
     <!-- ═══ SEO: Auto-added metadata ═══ -->
-    <meta name="description" content="Welcome and licence information for Legend Mod.">
+    <meta name="description" content="Quick guide to the Legend Mod menu.">
     <meta name="robots" content="noindex, nofollow">
     <link rel="canonical" href="https://www.legendmod.ml/LMexpress/pages/helper.html">
     <meta property="og:site_name" content="Legend Mod">
-    <meta property="og:title" content="Legend Mod Helper">
-    <meta property="og:description" content="Welcome and licence information for Legend Mod.">
+    <meta property="og:title" content="Legend Mod Quick guide">
+    <meta property="og:description" content="Quick guide to the Legend Mod menu.">
     <meta property="og:url" content="https://www.legendmod.ml/LMexpress/pages/helper.html">
     <meta property="og:image" content="https://www.legendmod.ml/LMexpress/assets/icons/agario1200x630.png">
     <meta property="og:image:width" content="1200">
@@ -30,73 +34,21 @@ html.lm-themed-root #tutorial1 a u { color: var(--lm-mc) !important; }
     <meta property="og:type" content="website">
     <meta property="og:locale" content="en_US">
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="Legend Mod Helper">
-    <meta name="twitter:description" content="Welcome and licence information for Legend Mod.">
+    <meta name="twitter:title" content="Legend Mod Quick guide">
+    <meta name="twitter:description" content="Quick guide to the Legend Mod menu.">
     <meta name="twitter:image" content="https://www.legendmod.ml/LMexpress/assets/icons/agario1200x630.png">
 </head>
 <body>
-	<div id="tutorial1" style="display:block;">
-	<p style="color:white; font-size:24px;" align="middle"><b data-i18n="site.helper.welcome">Welcome</b>
-	<br><br><img src="https://www.legendmod.ml/LMexpress/assets/icons/CropedImage128.gif" alt="Logo" data-i18n-alt="site.helper.logo"></p>
-	<div class="input-box" style="text-align: center; font-size: 18px; margin-top: 0px; padding: 0px 0 0px 0;">
-	<a href="https://jimboy3100.github.io/MITlicence.txt" target="_blank" id="TermsOfUseLicence" class="title" rel="noopener"><u style="color:white; font-size:18px;" data-i18n="site.helper.mitLicence">MIT Licence</u></a></div>
-	<p style="color:white; font-size:18px;" align="middle"><span data-i18n-html="site.helper.tagline">The ultimate multiplayer action browser enhancement — all features combined. <br> Packed with power!</span></p>
-	<p style="color:white; font-size:24px;" align="middle"><b data-i18n="site.helper.whyTitle">Why this? (Your ultimate tool)</b></p>
-	<p style="color:white; font-size:18px;" align="middle" data-i18n-html="site.helper.why">1. This mod offers players all ogario feautures that include rendering of the game canvas
-													  <br>2. Is ALIVE! Auto updates (occasionally may need some manual updates) 
-													  <br>3. FFA/EXP/TEAM/PARTY integrated chat and minimap 
-													  <br>4. Unlimited FPS - Unlocked, gameplay is quicker than Vanilla 
-													  <br>5. Handlers for SIP (compatible with other mods/vanilla), party tokens, IP
-													  <br>6. Handlers for message commands, settings, locations, modes, etc
-													  <br>7. Copy Tokens/SIP (Tokens for party, SIP locked servers for other modes),<br> IP(search), leaderboard from the leaderboard hud
-													  <br>8. Leaderboard and Minimap huds, and many settings 
-													  <br>9. Textures are very editable, make your own settings													  
-													  </p>
-	<p style="color:white; font-size:24px;" align="middle"><b data-i18n="site.helper.serverTitle">How to find the same server?</b></p>
-	<p style="color:white; font-size:18px;" align="middle" data-i18n-html="site.helper.server">1. SIP-TOKENS: Under the leaderboard click COPY->TOKEN. This copies the TOKEN if mode is party, or the SIP locked server for other modes
-													    <br>SIPs created are compatible with other mods and vanilla but also provide other information. (Use on URL) 
-													    <br><i>Joining with SIP provides more FPS than joining with Connector</i> 
-													    <br> 
-														<br>2. Copy the IP or party token from connector, send to your friend and Connect.
-													    <br> 
-													    <br>3. You can also use Server WS or Server token by clicking on utility button which is on the left side the region combo box.
-													  </p>
-	<p style="color:white; font-size:24px;" align="middle"><b data-i18n="site.helper.tabsTitle">Container Tabs</b></p>
-	<p style="color:white; font-size:18px;" align="middle" data-i18n-html="site.helper.tabs">HOME: Used for changing name, password, region, mode,or to login, play, spectate, and more
-													    <br>USER: Profile, quests, skins, logout, etc
-													    <br>API: Tools, the light blue buttons are suggested to be opened, the purple are optional
-													    <br>SETTINGS: Canvas rendering tools, very helpful for game!
-													    <br>THEME: Interface customization settings, including 6 mini-tabs
-													    <br>HOTKEYS: Command hotkeys for keypress events
-													  </p>
-	<p style="color:white; font-size:24px;" align="middle"><b data-i18n="site.helper.moreTitle">More Stuff</b></p>
-	<p style="color:white; font-size:18px;" align="middle" data-i18n-html="site.helper.more"><i>Hide/Show everything and Timer calculator have been requested by youtubers/quest players</i>
-													    <br>Change your minimap/leaderboard/teamboard/main canvas with a picture url or customise message icons&Youtube videos e.g http://i.imgur.com/RVBi3T1.gif, or change your chat position
-													    <br>On TOOLS tab, the Shortcuts button is suggested be active. You can use binoculars on specate mode (or press Q), use copy tools, youtube button or fullscreen 
-													    <br>There is also a Chat button to hide/show to team, 6 message icons that you can send the default imgur icons or yours, and 6 message commands that give direct commands to the script of your team player													   													  
-													  </p>
-	<p style="color:white; font-size:18px;" align="middle" data-i18n-html="site.helper.more2">Also you can find 2 side containers, the left is a small panel of things and the right is for custom profiles. 
-													    <br>Import/export your own settings by clicking to tab SETTINGS->IMPORT/EXPORT SETTINGS-> Paste your code (and import) or export it													   
-													    <br>													  
-													 </p>
-	<p style="color:white; font-size:24px;" align="middle"><b data-i18n="site.helper.faqTitle">Frequently asked questions</b></p>
-	<p style="color:white; font-size:24px;" align="middle"><b data-i18n="site.helper.thanksTitle">Scripts used - Special thanks</b></p>
-	<p style="color:white; font-size:18px;" align="middle" data-i18n-html="site.helper.thanks"> Written by Jimboy3100 
-													    <br>Uses <a href="http://ogario.ovh/" target="_blank" rel="noopener"><u style="color:white;">ogario.ovh</u></a> by Szymy
-													    <br>Uses <a href="https://kittymod.github.io/" target="_blank" rel="noopener"><u style="color:white;">kittymod.tk</u></a> by Kind Kitty
-													    <br>Uses many other scripts/codes found on <a href="https://greasyfork.org/en/scripts/by-site/agar.io" target="_blank" rel="noopener"><u style="color:white;">Greasyfork</u></a>
-													    <br><br>Special thanks To: 
-														<br>Teodor bob (Guard), Hanygohary, Hendrik schönfelder (Destroyer), Interstellar for their ideas and codes
-														<br>WiCKED for Old Skins, codes and help
-														<br>FAYIZ for the private servers, hosted for us
-														<br>All players of <a href="https://legendclan.joomla.com/" target="_blank" rel="noopener"><u style="color:white;">℄ FFA Legend Clan</u></a>
-														<br></p>
-	<p style="color:white; font-size:24px;" align="middle"><b data-i18n="site.helper.otherTitle">Other scripts of the Project</b></p>
-	<p style="color:white; font-size:18px;" align="middle"><a href="https://github.com/jimboy3100/jimboy3100.github.io/" target="_blank" rel="noopener"><u style="color:white;" data-i18n="site.helper.githubLibrary">Lm Agario GitHub Library</u></a>
-														<br><a href="https://greasyfork.org/en/users/128990-iamlegend" target="_blank" rel="noopener"><u style="color:white;" data-i18n="site.helper.greasyforkLibrary">Lm Agario Greasyfork Library</u></a>
-														<br><a href="https://chrome.google.com/webstore/detail/agarioscripts/mdplfilkfjaooppknpadacedpeggland" target="_blank" rel="noopener"><u style="color:white;" data-i18n="site.helper.chromeExtension">Agarioscripts Chrome Extension (Userscript Manager)</u></a>
-														<br><i data-i18n="site.helper.donate">Please support the development with any donation to the author</i></p>
-	</div>
-
+<main id="lm-quick-guide">
+	<h1 data-i18n="site.helper.qgTitle">Quick guide</h1>
+	<h2 data-i18n="site.helper.qgTabsTitle">The menu tabs</h2>
+	<p data-i18n-html="site.helper.qgTabs"><b>Home</b>: nick, clan tag, skin, region, mode and server, then Play or Spectate.<br><b>User</b>: your agar.io profile, quests and skins.<br><b>Tools</b>: User Scripts, the shop and pictures for the minimap and the leaderboard.<br><b>Settings</b>: the game options, with a search box at the top, one-click presets and import / export.<br><b>Theme</b>: colours, fonts, the HUD with its editor, and the theme workshop.<br><b>Hotkeys</b>: every key, mouse button and gamepad button.</p>
+	<h2 data-i18n="site.helper.qgFriendsTitle">Play on the same server as your friends</h2>
+	<p data-i18n="site.helper.qgFriends">Under the leaderboard, the copy button copies the server's token (party mode) or SIP. Send it to your friends: they paste it on the Home tab and press Play. The button beside it changes the server.</p>
+	<details>
+		<summary data-i18n="site.helper.qgTipsTitle">More tips</summary>
+		<p data-i18n-html="site.helper.qgTips"><b>Quick menu</b>: the small buttons beside the menu open the replays, the theme gallery and this window.<br><b>Settings search</b>: type a word to find an option; matches in the Hotkeys and Theme tabs are listed under the box.<br><b>Presets</b>: Competitive, Battery saver, Streamer, Reduced motion and Clean HUD change only their own options, and Undo puts them back.<br><b>Phones</b>: Settings, Mobile / Touch holds the touch controls and their layout editor.<br><b>Templates</b>: ready-made looks in this window; your profiles, hotkeys and commands are kept.</p>
+	</details>
+</main>
 </body>
 </html>

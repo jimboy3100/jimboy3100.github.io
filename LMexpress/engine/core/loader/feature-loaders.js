@@ -495,6 +495,11 @@
             localStorage.removeItem('lmCustomMacros');
         }
         catch (e) { }
+        /* Discover features is removed (#218): the cards it marked as seen are deleted */
+        try {
+            localStorage.removeItem('lmDiscover');
+        }
+        catch (e) { }
     }
     _dropRetiredFeatureData();
     /* Notification centre (the bell and recording only while its option is on) */
@@ -605,14 +610,14 @@
                 return L.load('replayStudioUI', 'https://www.legendmod.ml/LMexpress/modules/replaystudio/replaystudio-ui.js?v=' + v());
             });
         }, function () { return !!window.LMReplayStudio && typeof window.LMReplayStudio.run === 'function' && !!window.LMReplayStudio.ui; }, function (action, arg) { var S = window.LMReplayStudio; return S && S.run ? S.run(action, arg) : undefined; }, 'game2.replayStudioFailed'); /* after ready() */
-        /* Discover features guide (its entry: the button in the footer of the Mod Info window; scripts
-         * open it the same way): loaded the first time it is opened. The file puts its own
-         * LMDiscovery in place of this one. */
+        /* LMDiscovery.open() of scripts: the Discover features window is removed (#218) and the file left at
+         * its address opens the Mod Info window instead; loaded the first time it is called. The file puts
+         * its own LMDiscovery in place of this one. */
         var _lmDcRun = lazy(function () {
             if (!L.load)
                 return Promise.reject(new Error('[LM] loader missing'));
             return L.load('discovery', 'https://www.legendmod.ml/LMexpress/modules/discovery.js?v=' + v());
-        }, function () { return !!window._lmDiscoveryLoaded && !!window.LMDiscovery && typeof window.LMDiscovery.open === 'function'; }, function () { var d = window.LMDiscovery; return d && d.open ? d.open() : undefined; }, 'game2.discoveryFailed'); /* the stand-in has open() only */
+        }, function () { return !!window._lmDiscoveryLoaded && !!window.LMDiscovery && typeof window.LMDiscovery.open === 'function'; }, function () { var d = window.LMDiscovery; return d && d.open ? d.open() : undefined; }, 'game2.helperFailed'); /* the stand-in has open() only */
         if (!window._lmDiscoveryLoaded)
             window.LMDiscovery = { open: function () { _lmDcRun('open'); } };
         /* Theme workshop window (its button at the top of the Theme tab, app-menu.js): loaded the
