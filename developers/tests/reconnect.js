@@ -11928,19 +11928,27 @@ pending.push((async () => {
         /* a received command 16 reaches only the Clan Warfare source of a tracked day (none: dropped),
          * never the chat or the drawings */
         const clanGot = [];
+        /* #221 JAN6-R03: the relay wrapper's getRelayState names the ready Agile connection with the same relay generation
+         * and room registration its reports are stamped with (the clan source's link, checked at every tick) */
+        const clanStamp = [];
         p.recv(s1, hex(mkCmdIn(503, 0, 16, 'Member', clan16)));
-        p.win._lmClanFfa = { receive(pid, payload) { clanGot.push([pid, payload]); } };
+        p.win._lmClanFfa = {
+            receive(pid, payload, gen, seq) { clanGot.push([pid, payload]); clanStamp.push([gen, seq]); }
+        };
         p.recv(s0, hex(mkCmdIn(889, 777, 16, 'SpoofDelta', clan16)));
         p.recv(s1, hex(mkCmdIn(504, 0, 16, 'Member', clan16)));
         delete p.win._lmClanFfa;
+        const linkState = p.relay.getRelayState();
+        const linkOk = clanStamp.length === 1 && clanStamp[0][0] > 0 && clanStamp[0][1] > 0 &&
+            linkState.agileGen === clanStamp[0][0] && linkState.agileRoomSeq === clanStamp[0][1];
         /* #194 AGV-R14: a drawing keeps the relay's id for its rate bucket and gets the chat-space id for the mutes
          * apart: none for the unverified extras sender 502 (its Agile id is no Delta id), the verified Delta alias
          * 777 (op 16 pair above) with its Delta nick for the Agile sender 501 */
         p.recv(s1, hex(mkCmdIn(501, 0, 15, 'Alias501', draw15)));
         const drawRecvOk = md15.length === 2 && md15[0].nick === 'Drawer' && md15[0].payload === draw15 && md15[0].pid === 502 &&
             md15[0].chatPid === 0 && md15[1].pid === 501 && md15[1].chatPid === 777 && md15[1].nick === 'DeltaPeer777' &&
-            received.length === chatBefore15 && clanGot.length === 1 && clanGot[0][0] === 504 && clanGot[0][1] === clan16;
-        check('minimap drawings: command 15 travels only on Agile (255 bytes at most), never on Delta or a primary-only relay; received on Agile it reaches lmMdReceive (not the chat), spoofed on Delta or in Practice it is dropped. Clan Warfare reports (#221): command 16 goes on Agile only (64 bytes at most, 17 refused) and a received one reaches only window._lmClanFfa, never the chat', drawAgileOnly && drawTooLong && cmd16Refused && drawPrimaryRefused && drawRecvOk, JSON.stringify({ drawSent, s1DrawHex, drawTooLong, clanSent, cmd16Refused, drawPrimaryRefused, md15, chatBefore15, clanGot }));
+            received.length === chatBefore15 && clanGot.length === 1 && clanGot[0][0] === 504 && clanGot[0][1] === clan16 && linkOk;
+        check('minimap drawings: command 15 travels only on Agile (255 bytes at most), never on Delta or a primary-only relay; received on Agile it reaches lmMdReceive (not the chat), spoofed on Delta or in Practice it is dropped. Clan Warfare reports (#221): command 16 goes on Agile only (64 bytes at most, 17 refused) and a received one reaches only window._lmClanFfa, never the chat', drawAgileOnly && drawTooLong && cmd16Refused && drawPrimaryRefused && drawRecvOk, JSON.stringify({ drawSent, s1DrawHex, drawTooLong, clanSent, cmd16Refused, drawPrimaryRefused, md15, chatBefore15, clanGot, clanStamp, linkState }));
     }
     /* team minimap drawings (app-minimap.js, Agile command 15): the payload round trip and its validation,
      * the sender's rate limit, a send without Agile, the receivers' checks (muted user, setting off, Practice,

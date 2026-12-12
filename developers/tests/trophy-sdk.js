@@ -3102,11 +3102,13 @@ async function clanFfaSourceTests() {
     const roomHash = (date, server, clan) => sha('lm-clan-ffa/1|' + date + '|' + server + '|' + clan).slice(0, 8);
     const acct = (date, server, clan, uid) => sha('lm-clan-ffa/1|' + date + '|' + server + '|' + clan + '|' + uid).slice(0, 16);
     function make(o = {}) {
-        const w = { t: 1000, sent: [], room: { server: 'srvToken', clan: o.clan ?? 'LC' }, account: o.account ?? '12345678', optedIn: o.optedIn ?? true, sendOk: o.sendOk ?? true };
+        const w = { t: 1000, sent: [], room: { server: 'srvToken', clan: o.clan ?? 'LC' }, account: o.account ?? '12345678', optedIn: o.optedIn ?? true, sendOk: o.sendOk ?? true,
+            link: { gen: 3, seq: 1 } };
         const src = api.create({
             mono: () => w.t, room: () => w.room.server && w.room.clan ? w.room : null, account: () => w.account, optedIn: () => w.optedIn,
             send(p) { if (!w.sendOk)
-                return false; w.sent.push(p); return true; }, digest: async (t) => sha(t)
+                return false; w.sent.push(p); return true; }, digest: async (t) => sha(t),
+            ...(o.link ? { link: () => w.link } : {})
         });
         return { w, src };
     }
@@ -3212,6 +3214,89 @@ async function clanFfaSourceTests() {
     await settle();
     const s9 = rk.src.tick({ life: 1, eligible: true, mass: 1000, worldAt: rk.w.t, rank: 1, listed: 10, rankAt: rk.w.t - 2500 });
     check('JAN6 S9 the player\'s rank older than 2 s is no rank in the report or the sample', !!s9 && s9.data[4] === 0 && /\.0\.0$/.test(rk.w.sent[0] || ''), [s9, rk.w.sent]);
+    /* S10 (#221 JAN6-R03) invalidation without an intervening peer report: a complete two-member sample, then the source
+     * unavailable (opt-out, no account, no clan tag), a relay reconnect or new room registration seen by the transport
+     * owner (link), or the Agile connection gone: the next sample has no cached member and a new scope (serial 1), so no
+     * hold bridges the gap (P4: a new scope is a new scope token, interval 0); a return to eligibility needs the identity
+     * made again (unavailable until then) and fresh reports. Own death and respawn are no invalidation: a member's claim
+     * stays while its report is under 5 s old on the receiver's clock (receiver-age expiry, not disconnect knowledge) */
+    let pSerial = 100;
+    const establish = async (x) => {
+        x.src.start('01-06');
+        x.src.tick(local(x.w));
+        await settle();
+        x.src.tick(local(x.w));
+        x.w.t += 1000;
+        x.src.receive(7, rep('01-06', 'u7', ++pSerial), x.w.link.gen, x.w.link.seq);
+        x.w.t += 1000;
+        const s = x.src.tick(local(x.w));
+        return s ? { n: s.keys.length, scope: s.scope, complete: s.complete } : null;
+    };
+    const after = (x) => { x.w.t += 1000; const s = x.src.tick(local(x.w)); return s === false ? 'off' : s ? { n: s.keys.length, scope: s.scope, serial: s.serial } : null; };
+    const r10 = {};
+    for (const kind of ['optOut', 'account', 'clanTag']) {
+        const x = make({ link: true });
+        const e = await establish(x);
+        if (kind === 'optOut')
+            x.w.optedIn = false;
+        else if (kind === 'account')
+            x.w.account = '';
+        else
+            x.w.room.clan = '';
+        const gone = after(x);
+        if (kind === 'optOut')
+            x.w.optedIn = true;
+        else if (kind === 'account')
+            x.w.account = '12345678';
+        else
+            x.w.room.clan = 'LC';
+        const back = after(x);
+        await settle();
+        const fresh = after(x);
+        r10[kind] = !!e && e.n === 2 && e.complete && gone === 'off' && back === 'off' && !!fresh && typeof fresh === 'object' && fresh.n === 1 &&
+            fresh.scope !== e.scope && fresh.serial === 1 || { e, gone, back, fresh };
+    }
+    for (const kind of ['reconnect', 'register', 'agileGone']) {
+        const x = make({ link: true });
+        const e = await establish(x);
+        if (kind === 'reconnect')
+            x.w.link = { gen: 4, seq: 1 };
+        else if (kind === 'register')
+            x.w.link = { gen: 3, seq: 2 };
+        else
+            x.w.link = { gen: 0, seq: 0 };
+        const next = after(x);
+        r10[kind] = !!e && e.n === 2 && !!next && typeof next === 'object' && next.n === 1 && next.scope !== e.scope && next.serial === 1 || { e, next };
+    }
+    {
+        /* the new connection's first report is a member again in that scope */
+        const x = make({ link: true });
+        await establish(x);
+        x.w.link = { gen: 4, seq: 1 };
+        const first = after(x);
+        x.src.receive(7, rep('01-06', 'u7', ++pSerial), 4, 1);
+        const again = after(x);
+        r10['newConnection'] = !!first && typeof first === 'object' && !!again && typeof again === 'object' && again.n === 2 && again.scope === first.scope || { first, again };
+    }
+    {
+        /* own death and respawn: no invalidation; the member leaves when its report is over 5 s old */
+        const x = make({ link: true });
+        const e = await establish(x);
+        x.w.t += 2000;
+        const s1 = x.src.tick({ ...local(x.w), life: 2 });
+        const kept = s1 ? s1.keys.length : -1;
+        x.w.t += 3500;
+        const s2 = x.src.tick({ ...local(x.w), life: 2 });
+        r10['respawn'] = !!e && kept === 2 && !!s2 && s2.keys.length === 1 && s2.scope === e.scope || { e, kept, s2: s2 && s2.keys.length };
+    }
+    {
+        /* without link (an older collector) the earlier behaviour: the roster changes with a report's generation */
+        const x = make();
+        const e = await establish(x);
+        const next = after(x);
+        r10['noLink'] = !!e && e.n === 2 && !!next && typeof next === 'object' && next.n === 2 || { e, next };
+    }
+    check('JAN6 S10 (#221 JAN6-R03) opt-out, no account, no clan tag, a relay reconnect, a new room registration or the Agile connection gone end the roster and the scope at the next tick, with no peer report in between; a return needs the identity made again and fresh reports; own respawn is no invalidation (receiver-age expiry only)', Object.keys(r10).every(k => r10[k] === true), r10);
 }
 async function main() {
     const started = Date.now();

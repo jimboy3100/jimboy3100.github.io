@@ -21,6 +21,22 @@ const LMClanFfa = (function () {
         /* own reports: serial; samples: serial per scope, the last sample time */
         let serial = 0, sampleSerial = 0, sampleScope = '', lastSample = -Infinity;
         function reset() { peers.clear(); st.roster = 0; epoch++; }
+        /* JAN6-R03: the source became unavailable (no opt-in, account, clan tag or server token): the roster,
+         * the identity (also one being made) and the relay link are forgotten and the scope ends, so a return
+         * needs a fresh identity and fresh reports (a new scope: no hold bridges the gap). Once per period */
+        function unavailable() {
+            if (want || idKey || peers.size || gen !== -1) {
+                want = '';
+                idKey = '';
+                roomHash = '';
+                acct = '';
+                pending++;
+                gen = -1;
+                seqOfRoom = -1;
+                reset();
+            }
+            return false;
+        }
         function identity(room, account) {
             const k = date + '|' + room.server + '|' + room.clan + '|' + account;
             if (k === idKey && roomHash && acct)
@@ -106,7 +122,19 @@ const LMClanFfa = (function () {
             if (!on)
                 return false;
             const room = env.room(), account = env.account();
-            if (!env.optedIn() || !room || !room.server || !room.clan || !account || !identity(room, account))
+            if (!env.optedIn() || !room || !room.server || !room.clan || !account)
+                return unavailable();
+            /* a relay reconnect or a new room registration seen by the transport owner: the roster starts again
+             * now, not only when the next report of the new connection arrives */
+            if (typeof env.link === 'function') {
+                const l = env.link(), lg = (l.gen >>> 0) || 0, ls = (l.seq >>> 0) || 0;
+                if (lg !== gen || ls !== seqOfRoom) {
+                    gen = lg;
+                    seqOfRoom = ls;
+                    reset();
+                }
+            }
+            if (!identity(room, account))
                 return false;
             const now = env.mono();
             if (now - lastSample < SAMPLE_MS)
