@@ -847,7 +847,9 @@ interface TrophyPlatform {
     /** the exclusive tracking lease of a scope (null: another tab holds it); the returned function
      * releases it */
     lease(scope: string): Promise<(() => void) | null>;
-    /** the published grouped day of a UTC date, loaded and registered (null: none published) */
+    /** Optional mapping from actual UTC MM-DD to a reusable package date. Ledger identity always uses the actual date. */
+    categoryDate?(date: string): string;
+    /** the published grouped day of a package date, loaded and registered (null: none published) */
     resolveDay(date: string): Promise<TrophyGroupedDay | null>;
     /** a durably stored new award (after its write committed) */
     onAward(award: TrophyAward): void;
@@ -962,6 +964,7 @@ interface TrophyNotices {
     told(reason: string): boolean;
 }
 interface TrophyPlatformOptions {
+    categoryDate?(date: string): string;
     resolveDay(date: string): Promise<TrophyGroupedDay | null>;
     onAward(award: TrophyAward): void;
     onChange(): void;

@@ -842,21 +842,22 @@ async function collectorTests() {
  * running group); on a date with no day nothing but the metadata reader loads ---- */
 async function publishedTests() {
     const at = (date) => Date.UTC(2027, Number(date.slice(0, 2)) - 1, Number(date.slice(3)), 12);
-    for (const date of PUBLISHED) {
+    for (const date of [...PUBLISHED, '02-01', '06-02', '12-01']) {
+        const category = '01-' + date.slice(3);
         const p = page([], 'free', undefined, { wall: at(date) });
         const a = own(p, 91, 60);
         p.conn.play = true;
         p.conn._lmLife = 1;
         p.game().spawn(p.conn);
-        await until(() => !!p.hooks() && p.loads.indexOf('trophyDay:' + date + '/r1') >= 0);
+        await until(() => !!p.hooks() && p.loads.indexOf('trophyDay:' + category + '/r1') >= 0);
         await new Promise(r => setTimeout(r, 30));
         for (let i = 0; i < 3; i++)
             p.packet(h => { h.eat(p.conn, 91, a, 750 + i, { id: 750 + i, targetSize: 10, size: 10, isFood: true }); });
         await new Promise(r => setTimeout(r, 30));
         p.intervals.forEach(f => f());
         const hud = p.created[p.created.length - 1], text = hud ? String(hud['textContent']) : '';
-        const desc = JSON.parse(fs.readFileSync(path.join(root, 'LMexpress/challenges/days/' + date + '/r1/description.json'), 'utf8'));
-        check('J' + date + ' on ' + date + ' (UTC) the published day loads (SDK, adapter, its day.js; no API 2 runtime), negotiates with Legend Mod and tracks: the collector is on, the HUD shows its five slots', desc.apiVersion === 3 && p.loads.join() === 'challengeSdk,trophyCore,trophyBrowser,trophyAdapter,trophyDay:' + date + '/r1' && p.game().reason() === '' &&
+        const desc = JSON.parse(fs.readFileSync(path.join(root, 'LMexpress/challenges/days/' + category + '/r1/description.json'), 'utf8'));
+        check('J' + date + ' on ' + date + ' (UTC) the published day loads (SDK, adapter, its day.js; no API 2 runtime), negotiates with Legend Mod and tracks: the collector is on, the HUD shows its five slots', desc.apiVersion === 3 && p.loads.join() === 'challengeSdk,trophyCore,trophyBrowser,trophyAdapter,trophyDay:' + category + '/r1' && p.game().reason() === '' &&
             !p.toasts.some(t => /not\./.test(t)) && new RegExp('modules\\.live\\.title ' + date).test(text) && [1, 2, 3, 4, 5].every(s => text.indexOf(s + '★ ') >= 0), [p.loads, p.game().reason(), p.toasts, text]);
         await p.game().stop();
     }
@@ -1234,14 +1235,15 @@ function sourceTests() {
     check('S7 the Profile line loads live-game.js as the spawn loader does and is read only when the profile stats open', fl.indexOf("L.load('liveGame', 'https://www.legendmod.ml/LMexpress/challenges/core/live-game.js?v=' + v())") > 0 && /var v = function \(\) \{ return window\.OgVer \|\| ''; \}/.test(fl) &&
         show > 0 && call > show && call - show < 300);
     const manifest = JSON.parse(fs.readFileSync(path.join(root, 'LMexpress/challenges/manifest.json'), 'utf8'));
-    check('S5 the publication manifest lists exactly the owner-approved days: January 1 and 2, revision 1 (2026-12-08)', JSON.stringify(manifest.days) === JSON.stringify(PUBLISHED.map(date => ({ date, revision: 1 }))), manifest.days);
+    check('S5 the publication manifest lists exactly the owner-approved days: January 1 and 2, revision 1 (2026-12-08)', manifest.cadence === 'monthly' && JSON.stringify(manifest.days) === JSON.stringify(PUBLISHED.map(date => ({ date, revision: 1 }))), manifest.days);
     const daysDir = path.join(root, 'LMexpress/challenges/days');
     let dirs = 0;
     const other = [], published = {};
     for (const d of fs.readdirSync(daysDir)) {
         if (d === 'README.md')
             continue;
-        dirs++;
+        if (/^01-(0[1-9]|[12][0-9]|3[01])$/.test(d))
+            dirs++;
         const files = [];
         const walk = (p) => { for (const f of fs.readdirSync(p)) {
             const q = path.join(p, f);
@@ -1258,7 +1260,7 @@ function sourceTests() {
     }
     const complete = (files) => ['r1/day.ts', 'r1/day.js', 'r1/description.json', 'r1/banner/index.html', 'r1/banner/style.css', 'r1/banner/banner.webp'].every(f => files.indexOf(f) >= 0) &&
         files.every(f => /^r1\/(day\.(ts|js)|description\.json|banner\/)/.test(f));
-    check('S6 365 reserved day folders: only the published January 1 and 2 hold a package (day, description, banner); every other one only .gitkeep', dirs === 365 && other.length === 0 && PUBLISHED.every(d => complete(published[d] || [])), [other.slice(0, 5), published]);
+    check('S6 31 active monthly categories: published days have complete packages', dirs === 31 && other.length === 0 && PUBLISHED.every(d => complete(published[d] || [])), [other.slice(0, 5), published]);
 }
 /* ---- the collector's observation families (contract 1.3.0, sdk/adapters/legend-mod/README.md
  * "Families"): built only while the day's plan requests them, from the existing hooks ---- */

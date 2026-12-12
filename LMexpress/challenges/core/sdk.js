@@ -3,6 +3,7 @@ const LMChallengeSDK = (function () {
     'use strict';
     const base = 'LMexpress/challenges/';
     const dates = new Set(Array.from({ length: 365 }, (_, i) => new Date(Date.UTC(2001, 0, i + 1)).toISOString().slice(5, 10)));
+    const calendarDates = new Set(Array.from({ length: 366 }, (_, i) => new Date(Date.UTC(2000, 0, i + 1)).toISOString().slice(5, 10)));
     const packages = new Map();
     let pending = '';
     let active = false;
@@ -28,23 +29,35 @@ const LMChallengeSDK = (function () {
     function key(date, rev) { return date + '/r' + rev; }
     function directory(date, rev) { checkDate(date); return base + 'days/' + key(date, revision(rev)) + '/'; }
     function today(now = new Date()) { return now.toISOString().slice(5, 10); }
-    async function readCalendar(transport, signal) {
+    async function calendar(transport, signal) {
         const m = record(await transport.readJson(base + 'manifest.json', signal));
-        if (signal.aborted || m['schemaVersion'] !== 1 || !Array.isArray(m['days']) || m['days'].length > 365)
+        const monthly = m['cadence'] === 'monthly';
+        if (signal.aborted || m['schemaVersion'] !== 1 || (m['cadence'] !== undefined && !monthly) || !Array.isArray(m['days']) || m['days'].length > (monthly ? 31 : 365))
             throw new Error('Invalid or cancelled calendar');
         const out = new Map();
         for (const raw of m['days']) {
             const item = record(raw), date = string(item['date'], 5);
             checkDate(date);
+            if (monthly && !date.startsWith('01-'))
+                throw new Error('Invalid monthly category');
             if (out.has(date))
-                throw new Error('Duplicate annual date');
+                throw new Error('Duplicate challenge category');
             out.set(date, revision(item['revision']));
         }
-        return out;
+        return { monthly, days: out };
+    }
+    async function readCalendar(transport, signal) {
+        return (await calendar(transport, signal)).days;
     }
     async function readDay(transport, date, signal) {
-        checkDate(date);
-        const rev = (await readCalendar(transport, signal)).get(date);
+        if (!calendarDates.has(date))
+            throw new Error('Invalid calendar date');
+        const c = await calendar(transport, signal);
+        if (c.monthly)
+            date = '01-' + date.slice(3);
+        else
+            checkDate(date);
+        const rev = c.days.get(date);
         if (rev === undefined)
             return null;
         const d = record(await transport.readJson(directory(date, rev) + 'description.json', signal));
@@ -60,7 +73,7 @@ const LMChallengeSDK = (function () {
                 throw new Error('Invalid trial slot or reward');
             return Object.freeze({ slot: i + 1, title: string(t['title'], 100), instructions: string(t['instructions'], 2000), trophies: i + 1 });
         }));
-        return Object.freeze({ date, revision: rev, apiVersion: api, title: string(d['title'], 100), introduction: string(d['introduction'], 4000), capabilities, trials });
+        return Object.freeze({ date, ...(c.monthly ? { monthly: true } : {}), revision: rev, apiVersion: api, title: string(d['title'], 100), introduction: string(d['introduction'], 4000), capabilities, trials });
     }
     function register(expansion) {
         const id = key(expansion.date, expansion.revision);

@@ -11,7 +11,7 @@ machine. Declarations: `trophy-sdk.d.ts`. Schemas: `schemas/evidence-message.sch
 | --- | --- |
 | mass | `floor(r * r / 100)` of the radius the server committed; never an interpolated drawing size. Finite, 0 to 1e9. A value that is not a radius is invalid: the adapter sends `gap: invalid` instead |
 | `at`, `lo`, `hi`, `intervalMs` | milliseconds of one monotonic clock (`performance.now`); never the wall clock |
-| date | the UTC date `MM-DD`; 365 annual dates, 02-29 has no day |
+| date | the actual UTC date `MM-DD`; the host may map it to a reusable package ID (Legend Mod: `01-DD` monthly). Awards and records retain the actual date |
 | tokens | 1-160 characters, opaque, compared for equality within their scope only |
 | counts | integers |
 

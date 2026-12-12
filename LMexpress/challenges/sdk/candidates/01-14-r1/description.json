@@ -1,0 +1,52 @@
+{
+  "date": "01-14",
+  "revision": 1,
+  "apiVersion": 3,
+  "title": "Survive the Darkness",
+  "introduction": "Unpublished Dying Light candidate. Eligible official Agar.io FFA, solo, with the local scenery cycle enabled (Immersive or Nightmare). Only observed and credited gameplay counts; no Practice, Replay or Multibox. The cycle is local scenery, not a server mechanic. Sound and scares are optional. No complete player eliminations are inferred.",
+  "capabilities": [
+    "combat.eats",
+    "consumption.own",
+    "lifecycle",
+    "observe.party",
+    "observe.units",
+    "ownership",
+    "rank.fresh",
+    "source.agario.live",
+    "theme.dyinglight.cycle",
+    "world.interval",
+    "world.mass"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "The Last Light",
+      "instructions": "Observe dusk turn to night and survive another 60 credited seconds in the same life.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "Zombie Hunter",
+      "instructions": "Capture five distinct independent enemy cells worth at least 100 mass each during a single continuously observed night segment. These are cell captures, not player eliminations.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "Against All Odds",
+      "instructions": "During darkness, with at least 1,000 mass at the preceding observation, lose at least 70% of that mass in one verified hostile update and recover to that preceding mass before dawn in the same life.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "Until Dawn",
+      "instructions": "Survive the complete five-minute night, including deep night, from observed nightfall to observed dawn in one life.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "The Nightmare Run",
+      "instructions": "Complete an entire night in one life, reach at least 2,000 mass, capture five distinct independent enemy cells worth at least 100 mass each, and reach a fresh top-ten leaderboard with at least ten listed players during that night.",
+      "trophies": 5
+    }
+  ]
+}

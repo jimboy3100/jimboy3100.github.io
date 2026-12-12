@@ -53,8 +53,11 @@
             ids.add(u.life);
             if (u.state === 'alive')
                 living.add(u.life);
-            if (u.input)
+            if (u.input) {
+                if (u.state !== 'alive')
+                    return null;
                 focus++;
+            }
             if (u.earning) {
                 earning++;
                 if (u.life !== f.localLife || u.mass !== w.mass || u.cells !== w.count)
@@ -105,8 +108,8 @@
             this.holdGood = false;
             this.kills = [0, 0];
             this.switched = null;
-            this.transferred = [-Infinity, -Infinity];
-            this.pending = [-Infinity, -Infinity];
+            this.transferred = [[], []];
+            this.pending = [[], []];
             this.p = restore(initial);
         }
         snapshot() { return { ...this.p }; }
@@ -118,8 +121,8 @@
             this.holdGood = false;
             this.kills = [0, 0];
             this.switched = null;
-            this.transferred = [-Infinity, -Infinity];
-            this.pending = [-Infinity, -Infinity];
+            this.transferred = [[], []];
+            this.pending = [[], []];
             // Retain bounded replay guards across same-stream gaps, never in durable storage.
         }
         acceptMask(f) {
@@ -141,10 +144,6 @@
             const other = f.units.find(u => u.life === this.pair && u.state === 'alive') ||
                 f.units.filter(u => !u.earning && u.state === 'alive').sort((a, b) => a.life < b.life ? -1 : a.life > b.life ? 1 : 0)[0];
             const active = f.units.find(u => u.input);
-            if (!main || !other || !active) {
-                this.resetContinuity();
-                return mask(this.p);
-            }
             const priorAt = this.prevAt;
             let eventSeq = this.lastEvent, eventTime = this.lastTime;
             const freshVictims = [];
@@ -173,13 +172,18 @@
                             validFocus = false;
                         expected = e.to;
                     }
-                if (expected !== active.life)
+                if (!active || expected !== active.life)
                     validFocus = false;
             }
             this.lastEvent = eventSeq;
             this.lastTime = eventTime;
             for (const v of freshVictims)
                 this.seen.add(v);
+            // Consume replay guards even on an unusable pair; those observations must not be replayed later.
+            if (!main || !other || !active) {
+                this.resetContinuity();
+                return mask(this.p);
+            }
             const good = main.mass >= 1000 && other.mass >= 1000;
             if (this.pair !== other.life || priorAt < 0 || f.dt === 0 || f.at - priorAt > 1000 ||
                 f.dt > f.at - priorAt || !validFocus) {
@@ -197,7 +201,25 @@
             }
             else
                 this.hold = Math.min(180000, this.hold + f.dt);
+            // Match oldest eligible events first. Each capture/transfer can be consumed only once.
+            const expire = (q, now, window) => {
+                let n = 0;
+                while (n < q.length && now - q[n] > window)
+                    n++;
+                if (n)
+                    q.splice(0, n);
+            };
+            const append = (q, at) => {
+                // Conservative bounded fallback: discarding an oldest unmatched event can only lose credit.
+                if (q.length === 512)
+                    q.shift();
+                q.push(at);
+            };
             for (const e of f.events) {
+                for (const q of this.transferred)
+                    expire(q, e.t, 10000);
+                for (const q of this.pending)
+                    expire(q, e.t, 8000);
                 if (e.kind === 'switch') {
                     const a = role(e.from), b = role(e.to);
                     this.switched = a >= 0 && b >= 0 ? { role: b, t: e.t } : null;
@@ -205,7 +227,7 @@
                 else if (e.kind === 'transfer') {
                     const a = role(e.donor), b = role(e.recipient);
                     if (a >= 0 && b >= 0 && a !== b && e.mass >= 500)
-                        this.transferred[b] = e.t;
+                        append(this.transferred[b], e.t);
                 }
                 else {
                     const i = role(e.eater);
@@ -221,17 +243,18 @@
                         this.switched = null;
                     }
                     if (e.mass >= 1000) {
-                        if (e.t - this.transferred[i] <= 10000 && e.t >= this.transferred[i]) {
+                        const transfers = this.transferred[i];
+                        if (transfers.length) {
+                            transfers.shift();
                             this.p.transfers = Math.min(10, this.p.transfers + 1);
-                            this.transferred[i] = -Infinity;
                         }
-                        const j = 1 - i;
-                        if (e.t - this.pending[j] <= 8000 && e.t >= this.pending[j]) {
+                        const partner = this.pending[(1 - i)];
+                        if (partner.length) {
+                            partner.shift();
                             this.p.doubles = Math.min(10, this.p.doubles + 1);
-                            this.pending = [-Infinity, -Infinity];
                         }
                         else
-                            this.pending[i] = e.t;
+                            append(this.pending[i], e.t);
                     }
                 }
             }

@@ -1,0 +1,43 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path');
+const A=new Function(fs.readFileSync(path.join(__dirname,'source-probe.js'),'utf8')+'\nreturn LMJanuary11Probe;')();
+(async()=>{
+ let n=0;const eq=(label,a,b)=>{if(a!==b)throw Error(label+': '+a+' != '+b);n++;};
+ function fixture(){
+  let at=1000,energy=0,duration=0,bytes=0,read=0,fail=false,unsupported=false,pending=null;
+  const track={id:'mic',kind:'audio',readyState:'live',enabled:true,muted:false};
+  const report=()=>new Map([['source',{id:'source',type:'media-source',kind:'audio',trackIdentifier:'mic',totalAudioEnergy:energy,totalSamplesDuration:duration}],['out',{id:'out',type:'outbound-rtp',kind:'audio',mediaSourceId:unsupported?'missing':'source',bytesSent:bytes}]]);
+  const sender={track,getStats:()=>{read++;if(fail)return Promise.reject(Error('stats'));if(pending)return pending;return Promise.resolve(report());}};
+  const peer={pc:{connectionState:'connected'},sender,mode:'listen'};
+  const mesh={mode:'speak',operation:1,membershipConfirmed:true,roster:{epoch:'room',active:true,trusted:true,self:'self'},capture:{track},txState:{joined:true,microphoneEnabled:true,muted:false,inputSuppressed:false,pushToTalk:false,keyHeld:false},peers:new Map([['peer',peer]])};
+  const health={planned:15,covering:15,contributing:15,reason:'',missing:0,perTile:Array.from({length:15},(_,tile)=>({tile,covers:true,contributes:true,worldAge:100,camAge:100}))};
+  const probe=A.create({health:()=>health,mesh:()=>mesh,now:()=>at});
+  return {probe,health,track,mesh,peer,sender,reads:()=>read,fail:()=>fail=true,unsupported:()=>unsupported=true,advance:(ms=200,e=.001,d=.2,b=500)=>{at+=ms;energy+=e;duration+=d;bytes+=b;},defer:()=>{let resolve;pending=new Promise(r=>resolve=r);return ()=>{pending=null;resolve(report());};}};
+ }
+ let f=fixture();eq('map ready',A.mapReady(f.health),true);eq('first sample baseline',(await f.probe.sample()).audioActive,false);f.advance();eq('actual outgoing energy',(await f.probe.sample()).audioActive,true);
+ f.advance(200,0);eq('silence',(await f.probe.sample()).audioActive,false);
+ f.advance(200,.001,.2,0);eq('no outbound bytes',(await f.probe.sample()).audioActive,false);
+ f.health.perTile[0].worldAge=1001;eq('stale tile',(await f.probe.sample()).mapReady,false);eq('no stats for invalid map',f.reads(),4);
+ f=fixture();f.health.perTile[1].tile=0;eq('duplicate tile',A.mapReady(f.health),false);
+ f=fixture();f.health.reason='crowd';eq('crowd',A.mapReady(f.health),false);
+ f=fixture();f.health.contributing=null;eq('missing contributing function',A.mapReady(f.health),false);
+ f=fixture();f.track.enabled=false;eq('mic disabled',(await f.probe.sample()).voiceConnected,false);eq('no disabled stats',f.reads(),0);
+ f=fixture();f.mesh.txState.muted=true;eq('muted',(await f.probe.sample()).voiceConnected,false);
+ f=fixture();f.mesh.txState.inputSuppressed=true;eq('suppressed input',(await f.probe.sample()).voiceConnected,false);
+ f=fixture();f.mesh.txState.pushToTalk=true;eq('ptt not held',(await f.probe.sample()).voiceConnected,false);
+ f=fixture();f.mesh.membershipConfirmed=false;eq('unconfirmed membership',(await f.probe.sample()).voiceConnected,false);
+ f=fixture();f.mesh.roster.trusted=false;eq('untrusted roster',(await f.probe.sample()).voiceConnected,false);
+ f=fixture();f.mesh.peers.clear();eq('no listener',(await f.probe.sample()).voiceConnected,false);
+ f=fixture();f.peer.pc.connectionState='disconnected';eq('no peer connection',(await f.probe.sample()).voiceConnected,false);
+ f=fixture();f.unsupported();eq('unsupported stats',(await f.probe.sample()).reason,'unsupported-stats');
+ f=fixture();f.fail();eq('stats rejected',(await f.probe.sample()).reason,'stats-failed');
+ f=fixture();await f.probe.sample();f.advance(1600,.001,1.6);eq('long gap',(await f.probe.sample()).audioActive,false);
+ f=fixture();await f.probe.sample();f.advance();f.mesh.operation++;eq('new operation resets baseline',(await f.probe.sample()).reason,'baseline');
+ f=fixture();await f.probe.sample();f.advance();let finish=f.defer(),p=f.probe.sample();eq('busy no duplicate stats',(await f.probe.sample()).reason,'busy');eq('one in flight',f.reads(),2);f.probe.reset();finish();eq('late result ignored',(await p).reason,'reset');
+ f=fixture();await f.probe.sample();f.advance();finish=f.defer();p=f.probe.sample();f.mesh.mode='off';finish();eq('off in flight',(await p).reason,'stale');
+ f=fixture();await f.probe.sample();f.advance();finish=f.defer();p=f.probe.sample();f.advance(751);finish();eq('slow stats',(await p).reason,'stale');
+ f=fixture();await f.probe.sample();f.advance();finish=f.defer();p=f.probe.sample();f.health.perTile[0].covers=false;finish();eq('map drops during stats',(await p).reason,'stale');
+ f=fixture();const bound=A.fromWindow({lmFullMapHealth:()=>f.health,LM:{voice:{_room:{mesh:f.mesh}}},performance:{now:()=>1000}});eq('real namespace binding',(await bound.sample()).reason,'baseline');
+ eq('missing runtime APIs',(await A.fromWindow({performance:{now:()=>0}}).sample()).reason,'map');
+ console.log('January 11 source probe: '+n+' checks passed');
+})().catch(e=>{console.error(e);process.exitCode=1;});

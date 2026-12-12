@@ -65,7 +65,7 @@ declare const DailyTrophies: TrophySdkGlobal;
                 (u.state === 'alive' && (u.cells < 1 || u.mass <= 0))) throw Error('Invalid unit');
             ids.add(u.life);
             if (u.state === 'alive') living.add(u.life);
-            if (u.input) focus++;
+            if (u.input) { if (u.state !== 'alive') return null; focus++; }
             if (u.earning) {
                 earning++;
                 if (u.life !== f.localLife || u.mass !== w.mass || u.cells !== w.count) throw Error('Invalid earning life');
@@ -105,14 +105,14 @@ declare const DailyTrophies: TrophySdkGlobal;
         private holdGood = false;
         private kills = [0,0];
         private switched: { role: number; t: number } | null = null;
-        private transferred: [number,number] = [-Infinity,-Infinity];
-        private pending: [number,number] = [-Infinity,-Infinity];
+        private transferred: [number[],number[]] = [[],[]];
+        private pending: [number[],number[]] = [[],[]];
         constructor(initial = empty()) { this.p = restore(initial); }
         snapshot(): Durable { return { ...this.p }; }
         resetContinuity(): void {
             this.pair = ''; this.focus = ''; this.prevAt = -1;
             this.hold = this.holdRoles = 0; this.holdGood = false; this.kills = [0,0];
-            this.switched = null; this.transferred = [-Infinity,-Infinity]; this.pending = [-Infinity,-Infinity];
+            this.switched = null; this.transferred = [[],[]]; this.pending = [[],[]];
             // Retain bounded replay guards across same-stream gaps, never in durable storage.
         }
         acceptMask(f: Frame | null): number {
@@ -126,7 +126,6 @@ declare const DailyTrophies: TrophySdkGlobal;
             const other = f.units.find(u => u.life === this.pair && u.state === 'alive') ||
                 f.units.filter(u => !u.earning && u.state === 'alive').sort((a,b) => a.life < b.life ? -1 : a.life > b.life ? 1 : 0)[0];
             const active = f.units.find(u => u.input);
-            if (!main || !other || !active) { this.resetContinuity(); return mask(this.p); }
             const priorAt = this.prevAt;
             let eventSeq = this.lastEvent, eventTime = this.lastTime;
             const freshVictims: string[] = [];
@@ -148,10 +147,12 @@ declare const DailyTrophies: TrophySdkGlobal;
                     if (e.from !== expected) validFocus = false;
                     expected = e.to;
                 }
-                if (expected !== active.life) validFocus = false;
+                if (!active || expected !== active.life) validFocus = false;
             }
             this.lastEvent = eventSeq; this.lastTime = eventTime;
             for (const v of freshVictims) this.seen.add(v);
+            // Consume replay guards even on an unusable pair; those observations must not be replayed later.
+            if (!main || !other || !active) { this.resetContinuity(); return mask(this.p); }
             const good = main.mass >= 1000 && other.mass >= 1000;
             if (this.pair !== other.life || priorAt < 0 || f.dt === 0 || f.at - priorAt > 1000 ||
                 f.dt > f.at - priorAt || !validFocus) {
@@ -161,13 +162,25 @@ declare const DailyTrophies: TrophySdkGlobal;
             const role = (id: string): number => id === main.life ? 0 : id === other.life ? 1 : -1;
             if (!good || !this.holdGood) { this.hold = 0; this.holdRoles = 0; }
             else this.hold = Math.min(180000, this.hold + f.dt);
+            // Match oldest eligible events first. Each capture/transfer can be consumed only once.
+            const expire = (q: number[], now: number, window: number): void => {
+                let n = 0; while (n < q.length && now - q[n]! > window) n++;
+                if (n) q.splice(0,n);
+            };
+            const append = (q: number[], at: number): void => {
+                // Conservative bounded fallback: discarding an oldest unmatched event can only lose credit.
+                if (q.length === 512) q.shift();
+                q.push(at);
+            };
             for (const e of f.events) {
+                for (const q of this.transferred) expire(q,e.t,10000);
+                for (const q of this.pending) expire(q,e.t,8000);
                 if (e.kind === 'switch') {
                     const a = role(e.from), b = role(e.to);
                     this.switched = a >= 0 && b >= 0 ? { role: b, t: e.t } : null;
                 } else if (e.kind === 'transfer') {
                     const a = role(e.donor), b = role(e.recipient);
-                    if (a >= 0 && b >= 0 && a !== b && e.mass >= 500) this.transferred[b] = e.t;
+                    if (a >= 0 && b >= 0 && a !== b && e.mass >= 500) append(this.transferred[b as 0 | 1],e.t);
                 } else {
                     const i = role(e.eater);
                     if (i < 0) continue;
@@ -179,13 +192,11 @@ declare const DailyTrophies: TrophySdkGlobal;
                         this.switched = null;
                     }
                     if (e.mass >= 1000) {
-                        if (e.t - this.transferred[i]! <= 10000 && e.t >= this.transferred[i]!) {
-                            this.p.transfers = Math.min(10, this.p.transfers + 1); this.transferred[i] = -Infinity;
-                        }
-                        const j = 1 - i;
-                        if (e.t - this.pending[j]! <= 8000 && e.t >= this.pending[j]!) {
-                            this.p.doubles = Math.min(10, this.p.doubles + 1); this.pending = [-Infinity,-Infinity];
-                        } else this.pending[i] = e.t;
+                        const transfers = this.transferred[i as 0 | 1];
+                        if (transfers.length) { transfers.shift(); this.p.transfers = Math.min(10, this.p.transfers + 1); }
+                        const partner = this.pending[(1 - i) as 0 | 1];
+                        if (partner.length) { partner.shift(); this.p.doubles = Math.min(10, this.p.doubles + 1); }
+                        else append(this.pending[i as 0 | 1],e.t);
                     }
                 }
             }

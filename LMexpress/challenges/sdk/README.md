@@ -20,7 +20,7 @@ the Legend Mod adapter's certification on official captures); January 3 is a can
 | `src/platform/browser/trophy-browser.ts` | `DailyTrophiesBrowser`: IndexedDB ledger, Web Locks lease, clock, scheduler, notices and HUD models | yes (web APIs only) |
 | `adapters/legend-mod/legend-mod-adapter.ts` | `createLegendModAdapter`: Legend Mod's offers, Agar.io's numbers and the translation of its collector's records into raw observations | no (the only Legend Mod part) |
 | `candidates/01-03-r1/day.ts` | the January 3 portable candidate as a grouped day (not published) | yes |
-| `../days/MM-DD/rN/` | the 365 reserved folders where an approved day is published: `01-01/r1/` and `01-02/r1/` (`day.ts`, `description.json`, `banner/`) are | yes |
+| `../days/MM-DD/rN/` | the 31 monthly categories (stable IDs 01-01 through 01-31) where an approved day is published: `01-01/r1/` and `01-02/r1/` (`day.ts`, `description.json`, `banner/`) are | yes |
 
 Every `.ts` is compiled to the committed classic `.js` beside it by
 `node developers/tools/build-typescript.js --write` (no modules, no bundler).

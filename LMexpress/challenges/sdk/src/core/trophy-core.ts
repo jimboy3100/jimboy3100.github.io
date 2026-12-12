@@ -424,7 +424,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
         if (!c || typeof c !== 'object' || c.version !== 1 || c.date !== date || c.revision !== revision || c.schema !== schema || c.data === undefined) throw new Error('Invalid checkpoint');
         return Object.freeze({ version: 1 as const, date, revision, schema, data: jsonData(c.data) });
     }
-    function validRecord(raw: unknown, id: string): TrophyDayRecord | null {
+    function validRecord(raw: unknown, id: string, category: string): TrophyDayRecord | null {
         if (raw === null || raw === undefined) return null;
         const r = raw as Partial<TrophyDayRecord>;
         if (typeof r !== 'object' || r.id !== id || typeof r.scope !== 'string' || !posInt(r.year) || typeof r.date !== 'string' || !posInt(r.seq) ||
@@ -435,7 +435,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
         });
         const g = r.group;
         if (g !== undefined && (!g || g.api !== 3 || !posInt(g.revision) || !posInt(g.schema))) throw new Error('Corrupt record');
-        if (g) validCheckpoint(g.checkpoint, r.date, g.revision, g.schema);
+        if (g) validCheckpoint(g.checkpoint, category, g.revision, g.schema);
         return r as TrophyDayRecord;
     }
     function storedAwardMask(awarded: readonly number[]): number {
@@ -1721,7 +1721,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                          * replaced/deleted while the handle was unavailable (#146 RA-18-02). */
                         const reopened = await P.openStore();
                         const read = await reopened.read(g.key);
-                        const current = validRecord(read.record, g.key);
+                        const current = validRecord(read.record, g.key, g.day.date);
                         if (ledgerFingerprint(current) === ledgerFingerprint(base) && storedAwardMask(read.awarded) === g.awarded) {
                             g.store = store = reopened;
                         }
@@ -1841,12 +1841,14 @@ const DailyTrophies: TrophySdkGlobal = (function () {
             const block = (s: TrophyAttachmentState, why: string, byMode: boolean): void => { blocked = k + (byMode ? '|' + mode : ''); setState(s, why); };
             lastDate = u.date; lastRevision = 0;
             try {
-                if (!u.annual) { block('unpublished', u.date, false); return; }
+                let category: string;
+                try { category = P.categoryDate ? P.categoryDate(u.date) : u.date; } catch (e) { block('incompatible', 'category', false); return; }
+                if (!isDate(category)) { block('unpublished', u.date, false); return; }
                 let day: TrophyGroupedDay | null = null;
-                try { day = await P.resolveDay(u.date); } catch (e) { if (!stale()) block('faulted', 'load', false); return; }
+                try { day = await P.resolveDay(category); } catch (e) { if (!stale()) block('faulted', 'load', false); return; }
                 if (stale()) return;
                 if (!day) { block('unpublished', u.date, false); return; }
-                try { validDay(day, true); if (day.date !== u.date) throw new Error('date'); } catch (e) { block('incompatible', 'day', false); return; }
+                try { validDay(day, true); if (day.date !== category) throw new Error('date'); } catch (e) { block('incompatible', 'day', false); return; }
                 lastRevision = day.revision;
                 const neg = negotiate(day.requiredCapabilities, descriptor as TrophyAdapterDescriptor, mode);
                 if (!neg.ok) { missing = neg.missing; block('unavailable', 'capabilities', true); return; }
@@ -1857,7 +1859,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                 try { store = await P.openStore(); read = await store.read(k); } catch (e) { if (!stale()) block('storage', 'read', false); return; }
                 if (stale()) return;
                 let record: TrophyDayRecord | null;
-                try { record = validRecord(read.record, k); } catch (e) { block('corrupt', 'record', false); return; }
+                try { record = validRecord(read.record, k, category); } catch (e) { block('corrupt', 'record', false); return; }
                 let cp: TrophyGroupCheckpoint | null = null;
                 const migrate = day.migrateV2;
                 try {

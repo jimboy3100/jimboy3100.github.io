@@ -644,6 +644,34 @@ function v2Record(seq: number, slot1: TrophyJson, extra?: object): TrophyDayReco
     return Object.assign({ id: KEY, scope: 'u', year: 2026, date: '06-15', seq, updatedAt: 0, slots: [1, 2, 3, 4, 5].map(n => ({ slot: n, revision: 1, schema: 1, checkpoint: n === 1 ? slot1 : null, stages: n === 1 ? ['food'] : [] })) }, extra || {});
 }
 const award = (slot: number): TrophyAward => ({ id: KEY + '|' + slot, scope: 'u', year: 2026, date: '06-15', slot, trophies: slot, revision: 1, at: 0 });
+async function monthlyCycleTests(): Promise<void> {
+    const store = memStore();
+    const run = (month: number, date: number, year = 2026) => rig({
+        store,
+        day: (C, log) => probeDay(C, PROBE_REQ, log, { date: '01-' + String(date).padStart(2, '0') }),
+        prepare(e) {
+            e.wall = Date.UTC(year, month - 1, date, 12);
+            e.P.categoryDate = d => '01-' + d.slice(3);
+        }
+    });
+    const first = await run(2, 15);
+    await first.eat('food', 3);
+    await detachAll(first.att, first.e);
+    const id = 'u|2026|02-15';
+    check('M1 February earns an award under its actual date; package checkpoint retains category', store.awardMap.has(id + '|1') && store.days.get(id)?.group?.checkpoint.date === '01-15');
+    const resumed = await run(2, 15);
+    check('M2 same-day reload restores monthly category checkpoint and does not award twice', resumed.att.diagnostics().state === 'tracking' && resumed.att.diagnostics().view?.slots[0]?.completed === true);
+    await detachAll(resumed.att, resumed.e);
+    const next = await run(3, 15);
+    check('M3 same category next month starts fresh', next.att.diagnostics().state === 'tracking' && next.att.diagnostics().view?.slots[0]?.completed === false);
+    await next.eat('food', 3);
+    await detachAll(next.att, next.e);
+    check('M4 monthly repetitions earn independent awards without deleting February', store.awardMap.has(id + '|1') && store.awardMap.has('u|2026|03-15|1'));
+    const leap = await run(2, 29, 2028);
+    await leap.eat('food', 3);
+    await detachAll(leap.att, leap.e);
+    check('M5 leap day runs category 29 and retains leap-date award key', store.awardMap.has('u|2028|02-29|1') && store.days.get('u|2028|02-29')?.group?.checkpoint.date === '01-29');
+}
 async function ledgerTests(): Promise<void> {
     /* API 2 record and award of the same date */
     const s1 = memStore();
@@ -2601,6 +2629,7 @@ async function main(): Promise<void> {
     observationTests();
     await noAdapterTests();
     await ledgerTests();
+    await monthlyCycleTests();
     await drainTests();
     await ownersTests();
     await candidateTests();
