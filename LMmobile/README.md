@@ -23,7 +23,7 @@ settings are independent.
 | Swipe Multibox button | Swipe left/right to select the next/previous attached player; tap and hold remain available. |
 | Tilt aiming | Enable during the current page session, then hold a neutral joystick grip to calibrate. Manual thumb movement takes precedence; re-grip after changing player. |
 | Shake to reset zoom | Two distinct motion peaks reset zoom; no split/feed action, and a cooldown prevents repeats. |
-| Stylus aiming | Supported pen pointers aim at the contact point; pressure changes aim distance, not cell speed. A finger on a separate action button remains usable. |
+| Stylus aiming | Supported pen pointers aim at the contact point; pressure changes aim distance, not cell speed. A finger on a separate action button remains usable. Also offered on hybrid pen devices (Surface and other touchscreen laptops or tablets with a mouse/trackpad); there a pen contact starts the touch controls once the option is on (a Windows pen fires no touch events). The pen's barrel button reaches the page as the right mouse button and runs the existing MOUSE RIGHT binding of the Hotkeys window; no separate pen binding exists. |
 | Tactical ping wheel | Separate from ordinary pings. Hold/slide up for Attack, left for Fight, right for Run; lift without a selection to cancel. The existing typed ping protocol and captured player/session guard are used. |
 | Voice tactical button | Tap to listen for one English command (Attack, Fight, Run); tap again to cancel. The same recognizer as voice chat is used, with a six-second timeout and no automatic restart. Browser speech recognition may use the browser provider's service. |
 | Read team messages | Enable for the current page. Reads accepted, non-repeated incoming team lines with a matching local system voice only; no cloud synthesis, links or queued flood. |
@@ -32,7 +32,10 @@ settings are independent.
 | Share settings | Opens the system share sheet where supported; the existing Export Code / Import Code remain unchanged. |
 
 Fullscreen and screen orientation depend on browser permissions. Tablets can retain portrait
-orientation. Safe-area insets, dynamic screen sizing and the existing keyboard handling remain
+orientation. The forced fullscreen landscape and the portrait overlay apply only while no mouse or trackpad
+is connected (`any-pointer: fine`, read live): a phone moved to Samsung DeX or given a Bluetooth mouse plays in
+a window of any shape. The rest of phone mode (`LM_IS_MOBILE`, phone menu layout) is chosen when the page loads;
+reload after switching a running page between phone and DeX. Safe-area insets, dynamic screen sizing and the existing keyboard handling remain
 active. On browsers exposing segmented viewports, mobile popups and editable controls are
 constrained to a visible pane; a continuous foldable display uses ordinary responsive layout.
 A device without a suitable sensor, pointer, speech or sharing API falls back to existing controls.

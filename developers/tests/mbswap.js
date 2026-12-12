@@ -6489,6 +6489,23 @@ const p1Lobby = (c) => {
     valid = false;
     vm.runInContext('penMove({pointerId:7,clientX:140,clientY:50,pressure:1,stopImmediatePropagation(){}})', pen);
     check('mobile stylus: pressure scales aim distance, invalid session cancels without sending new aim', aims.length === 2 && aims[0]?.[0] === 130 && aims[1]?.[0] === 150 && cancels === 1, JSON.stringify(aims));
+    /* #202: stylus aiming also on hybrid pen devices (not in native wrappers); the pen's barrel/eraser
+     * buttons reach the existing mouse-button bindings; phone-only UI off while a mouse is connected */
+    const media = (q) => ({ matches: q === '(any-pointer: fine)' && vm.runInContext('fine', dev) === true });
+    const dev = vm.createContext({ _lmmTouchOnly: false, window: { _lmTouchHybrid: true, matchMedia: media },
+        prefs: { penAim: true }, _lmLastPtrType: 'pen', penId: null, fine: false, matchMedia: media });
+    vm.runInContext(['penMode', 'penOwnsMouse', 'phoneOnlyUi'].map(n => ast.symbol(n)).join('\n'), dev);
+    const run = (code) => vm.runInContext(code, dev);
+    const hybridPen = run('penMode()');
+    const owns = run("penOwnsMouse({isTrusted:true,type:'mousemove',button:0}) && penOwnsMouse({isTrusted:true,type:'mousedown',button:0})");
+    const barrel = run("!penOwnsMouse({isTrusted:true,type:'mousedown',button:2}) && !penOwnsMouse({isTrusted:true,type:'mouseup',button:2}) && !penOwnsMouse({isTrusted:true,type:'mousedown',button:5})");
+    const mouseFree = run("_lmLastPtrType = 'mouse'; var r = !penOwnsMouse({isTrusted:true,type:'mousemove',button:0}); _lmLastPtrType = 'pen'; r");
+    const native = run("window.lmxNative = {}; var r = !penMode(); delete window.lmxNative; r");
+    const off = run("prefs.penAim = false; var r = !penMode() && !penOwnsMouse({isTrusted:true,type:'mousemove',button:0}); prefs.penAim = true; r");
+    const hybridNoPhoneUi = run('!phoneOnlyUi()');
+    const phoneUi = run('_lmmTouchOnly = true; fine = false; phoneOnlyUi()');
+    const dexUi = run('fine = true; !phoneOnlyUi()');
+    check('#202 stylus on hybrid pen devices (not native), barrel/eraser buttons reach mouse bindings, mouse untouched; phone-only UI off with a mouse (DeX)', hybridPen && owns && barrel && mouseFree && native && off && hybridNoPhoneUi && phoneUi && dexUi, JSON.stringify({ hybridPen, owns, barrel, mouseFree, native, off, hybridNoPhoneUi, phoneUi, dexUi }));
 }
 console.log(failed ? failed + ' failed' : 'all multiboxSwap checks passed');
 process.exit(failed ? 1 : 0);

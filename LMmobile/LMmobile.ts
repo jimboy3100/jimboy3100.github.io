@@ -458,10 +458,21 @@
          * already reaches their listeners (added while it is on its way to its target). */
         var firstTouch = function () {
             window.removeEventListener('touchstart', firstTouch, true);
+            window.removeEventListener('pointerdown', firstPen, true);
             document.head.appendChild(css);
             boot();
         };
+        /* A pen fires no touch events on Windows: with Stylus aiming turned on (boot's PREF_KEY), a pen
+         * contact starts them too, so it aims at once after a reload; otherwise a pen stays a mouse. */
+        var firstPen = function (e: PointerEvent) {
+            if (!e.isTrusted || e.pointerType !== 'pen' || window.lmxNative) return;
+            try {
+                var saved = JSON.parse(localStorage.getItem('lm-mobile-prefs') || 'null') as { penAim?: unknown } | null;
+                if (saved && saved.penAim === true) firstTouch();
+            } catch (err) { }
+        };
         window.addEventListener('touchstart', firstTouch, { capture: true, passive: true });
+        if (typeof window.PointerEvent === 'function') window.addEventListener('pointerdown', firstPen, { capture: true, passive: true });
     }, 250);
 
     function boot() {
@@ -578,8 +589,16 @@
          * where fullscreen/orientation are handled by AndroidManifest instead.
          * Phones only: a touch laptop is never forced into fullscreen or landscape. */
         var fullscreenPending = false;
+        /* The phone-only parts (forced fullscreen landscape, the portrait overlay) only while no mouse or
+         * trackpad is connected: a phone moved to Samsung DeX or given a Bluetooth mouse plays in a
+         * desktop-style window of any shape (#202). Read live: it changes without a reload. */
+        function phoneOnlyUi(): boolean {
+            if (!_lmmTouchOnly) return false;
+            /* (an old WebView may have no matchMedia: the cast says it can be missing) */
+            try { return !((window as { matchMedia?: Window['matchMedia'] }).matchMedia && matchMedia('(any-pointer: fine)').matches); } catch (e) { return true; }
+        }
         function goFullscreenLandscape() {
-            if (!_lmmTouchOnly || fullscreenPending || document.hidden) return;
+            if (!phoneOnlyUi() || fullscreenPending || document.hidden) return;
             var el: HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void, msRequestFullscreen?: () => Promise<void> | void } = document.documentElement;
             var rfs = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
             if (!rfs || document.fullscreenElement || document.webkitFullscreenElement) return;
@@ -645,12 +664,18 @@
             /* tablets (short side 768 px or more) can play in portrait: no "rotate" overlay */
             var isTablet = Math.min(window.innerWidth, window.innerHeight) >= 768;
             /* phones only: a touch laptop (or a tablet-laptop turned upright) plays in any orientation */
-            var on = _lmmTouchOnly && isPortrait && isPlaying && !isTablet;
+            var on = isPortrait && isPlaying && !isTablet && phoneOnlyUi();
             portOv.classList.toggle('on', on);
             document.body.classList.toggle('lm-portrait-on', on);
         }
         window.addEventListener('resize', checkOrientation);
         window.addEventListener('orientationchange', function () { requestAnimationFrame(checkOrientation); });
+        /* a mouse connected or removed (DeX, Bluetooth) without a resize */
+        if (_lmmTouchOnly) try {
+            var fineMq = (window as { matchMedia?: Window['matchMedia'] }).matchMedia ? matchMedia('(any-pointer: fine)') : null;
+            if (fineMq && typeof fineMq.addEventListener === 'function') fineMq.addEventListener('change', checkOrientation);
+            else if (fineMq && typeof fineMq.addListener === 'function') fineMq.addListener(checkOrientation);
+        } catch (e) { }
         /* No recurring fallback needed — resize + orientationchange events cover it */
 
 
@@ -825,12 +850,13 @@
                 (_lmmTouchOnly && !window.lmxNative ?
                     '<label><input type="checkbox" id="lm-tactical-radial"' + (prefs.tacticalRadial ? ' checked' : '') + '> ' + spLbl('misc.mobile.tacticalRadial', 'lm-t') + '</label>' +
                     '<label><input type="checkbox" id="lm-touch-ripple"' + (prefs.touchRipple ? ' checked' : '') + '> ' + spLbl('misc.mobile.touchRipple', 'lm-t') + '</label>' +
-                    (typeof window.PointerEvent === 'function' ?
-                        '<label><input type="checkbox" id="lm-pen-aim"' + (prefs.penAim ? ' checked' : '') + '> ' + spLbl('misc.mobile.penAim', 'lm-t') + '</label>' : '') +
                     (window.SpeechRecognition || window.webkitSpeechRecognition ?
                         '<label><input type="checkbox" id="lm-voice-tactical"' + (prefs.voiceTactical ? ' checked' : '') + '> ' + spLbl('misc.mobile.voiceTactical', 'lm-t') + '</label>' : '') +
                     (typeof window.SpeechSynthesisUtterance === 'function' && window.speechSynthesis ?
                         '<label><input type="checkbox" id="lm-read-team"> ' + spLbl('misc.mobile.readTeam', 'lm-t') + '</label>' : '') : '') +
+                /* stylus aiming on phones and on hybrid pen devices (penMode) */
+                (!window.lmxNative && typeof window.PointerEvent === 'function' ?
+                    '<label><input type="checkbox" id="lm-pen-aim"' + (prefs.penAim ? ' checked' : '') + '> ' + spLbl('misc.mobile.penAim', 'lm-t') + '</label>' : '') +
                 '<label><input type="checkbox" id="lm-tdir"' + (prefs.targetMode ? ' checked' : '') + '> ' + spLbl('misc.mobile.touchDir', 'lm-t') + '</label>' +
                 '<label><input type="checkbox" id="lm-fixjs"' + (prefs.fixedJoystick ? ' checked' : '') + '> ' + spLbl('misc.mobile.fixedJoystick', 'lm-t') + '</label>' +
                 spRange('pkg.agm.jsSize', 'lm-jss', 50, 200, 10, Math.round(prefs.jsSize * 100), '%') +
@@ -2485,7 +2511,19 @@
         // JS sensitivity now comes from prefs (live-updated by slider)
         var JR = 55 * (prefs.jsSize || 1); /* the knob's travel (joystickLook) */
         var penId: number | null = null, penStamp: LmMbInputStamp | null = null;
-        function penMode() { return _lmmTouchOnly && !window.lmxNative && prefs.penAim; }
+        /* Stylus aiming (opt-in) on touch-only devices and on hybrid touchscreen laptops and tablets
+         * (Surface and other pen-capable Windows, ChromeOS or Android devices, #202); never in the
+         * native wrappers, which handle their own input */
+        function penMode() { return (_lmmTouchOnly || !!window._lmTouchHybrid) && !window.lmxNative && prefs.penAim; }
+        /* a compatibility mouse event of the pen on the canvas, which pen aiming owns: it must not steer
+         * or run a second command. The pen's barrel (side) button reaches the page as the right mouse
+         * button and the eraser end as another button: those presses pass on to the existing
+         * mouse-button bindings of the Hotkeys window (MOUSE RIGHT ...), as a mouse's would. */
+        function penOwnsMouse(e: MouseEvent): boolean {
+            if (!penMode() || !e.isTrusted) return false;
+            if ((e.type === 'mousedown' || e.type === 'mouseup') && e.button !== 0) return false;
+            return _lmLastPtrType === 'pen' || penId !== null || (e as PointerEvent).pointerType === 'pen';
+        }
         function cancelPen() {
             var id = penId;
             penId = null; penStamp = null;
@@ -2506,7 +2544,7 @@
             var gain = Math.min(1.5, 0.5 + force);
             mouseAt(x + (e.clientX - x) * gain, y + (e.clientY - y) * gain);
         }
-        if (_lmmTouchOnly && !window.lmxNative && typeof window.PointerEvent === 'function') {
+        if (!window.lmxNative && typeof window.PointerEvent === 'function') {
             canvas.addEventListener('pointerdown', function (e: PointerEvent) {
                 if (!penMode() || e.pointerType !== 'pen' || e.button !== 0 || jId !== null || pOn || mbDeferredBlocked()) return;
                 if (penId !== null) return;
@@ -2538,7 +2576,7 @@
             });
             ['mousemove', 'mousedown', 'mouseup', 'click'].forEach(function (name) {
                 mmNeed(canvas).addEventListener(name, function (e) {
-                    if (penMode() && e.isTrusted && (_lmLastPtrType === 'pen' || penId !== null || (e as PointerEvent).pointerType === 'pen')) {
+                    if (penOwnsMouse(e as MouseEvent)) {
                         if (e.cancelable) e.preventDefault();
                         e.stopImmediatePropagation();
                     }
