@@ -4104,7 +4104,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const saves = (boot.match(/savePrefs\(\)/g) || []).length;
     const keep = {
         save: saves >= 25 && /function savePrefs\(\) \{\s*try \{ localStorage\.setItem\(PREF_KEY, JSON\.stringify\(prefs\)\);/.test(boot),
-        reset: /_lmResetStoredSettings\(\[[^\]]*'lm-mobile-prefs'\]\)/.test(appMenu),
+        reset: /_lmResetStoredSettings\(\[[^\]]*'lm-mobile-prefs'\][,)]/.test(appMenu),
         exp: /\{ key: 'lm-mobile-prefs', type: 'o' \}/.test(mapSet) && /\{ key: 'lm-mobile-layouts', type: 'o' \}/.test(mapSet),
         imp: /changed\('lm-mobile-prefs'\) && MH/.test(appMenu) && /MH\.reloadPrefs\(\)/.test(appMenu),
         editor: /#lm-ed-open'\)\)\.addEventListener\('click', function \(\) \{ openEditor\(\); \}\)/.test(boot) && /function openEditor\(\) \{\s*loadEditor\(function \(\) \{ if \(window\.LMMobileEditor && window\.LMMobileEditor\.open\) window\.LMMobileEditor\.open\(\); \}\);/.test(boot) &&
@@ -4126,6 +4126,213 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         gamepad: /background:var\(--lm-w-bg,' \+ c\.pc \+ '\)/.test(gp) && /modal\.classList\.add\('lm-modal-container', 'lm-w'\)/.test(gp) && !/'rgba\(255,255,255,0\.05\)'/.test(gp)
     };
     check('#198 windows follow the main menu theme: menu picture over the panel colour (ui-kit, Gamepad window, shared modal container)', Object.values(themed).every(Boolean), J(themed));
+}
+/* #210 SET-R01: every stats line value is computed with only its own switch on (no helper, no STE):
+ * the smallest / biggest cell and the cell count of the main player (player-metrics.js) and of a
+ * multibox unit (spect/unit-own.js), with the shared thresholds (lmApplyMassThresholds) */
+{
+    const rd = (p) => fs.readFileSync(path.join(root, p), 'utf8');
+    const pm = sourceAst.symbols(rd('LMexpress/engine/core/world/player-metrics.js'), 'player-metrics.js');
+    const uo = sourceAst.symbols(rd('LMexpress/engine/spect/unit-own.js'), 'unit-own.js');
+    const rg = sourceAst.symbols(rd('LMexpress/engine/core/boot/runtime-globals.js'), 'runtime-globals.js');
+    const offAll = { virColors: false, splitRange: false, oppColors: false, oppRings: false, showStatsSTE: false, tripleSplitRange: false,
+        dominatedRate: D.dominatedRate, dominationRate: D.dominationRate };
+    const sctx = { Math, Number, defaultmapsettings: offAll, multiboxPlayerEnabled: 0, getActiveSpect: () => null, legendmod: { selectBiggestCell: false } };
+    sctx.window = sctx;
+    vm.createContext(sctx);
+    vm.runInContext(rg.symbol('lmApplyMassThresholds'), sctx);
+    const p1 = vm.runInContext('({' + pm.symbol('recalculatePlayerMass') + '})', sctx);
+    const unit = vm.runInContext('({' + uo.symbol('recalculatePlayerMass') + '})', sctx);
+    const dom = Number(D.dominationRate), domd = Number(D.dominatedRate);
+    const want = (m) => ({ BSTE: Math.ceil(m * dom * 2), BMTE: Math.ceil(m * dom), MTE: Math.floor(m * domd),
+        STE: Math.floor(m * domd / 2), TTE: Math.ceil(m / 6), PTE: Math.floor(m * 0.66) });
+    const got = (u) => ({ BSTE: u.BSTE, BMTE: u.BMTE, MTE: u.MTE, STE: u.STE, TTE: u.TTE, PTE: u.PTE });
+    /* main player: three valid cells (100, 200, 400 mass; one removed cell still listed), smallest selected */
+    Object.assign(p1, { playerScore: 0, playerMass: 700, _playerMinSize: 100, _playerMaxSize: 200, _playerValidCells: 3, playerCells: [{}, {}, {}, { removed: true }], selectBiggestCell: false });
+    p1.recalculatePlayerMass();
+    const p1First = J(got(p1)) === J(want(100)) && p1.playerMinMass === 100 && p1.playerMaxMass === 400 && p1.playerSplitCells === 3;
+    /* a merge (two cells, the smallest now 300) and the biggest cell selected */
+    Object.assign(p1, { _playerMinSize: Math.sqrt(30000), _playerValidCells: 2, selectBiggestCell: true });
+    p1.recalculatePlayerMass();
+    check('#210 SET-R01 main player: with every helper and STE off, BSTE / BMTE / MTE / TTE / PTE and the cell count (valid cells only) follow the cells (split, merge, smallest / biggest)', p1First && J(got(p1)) === J(want(400)) && p1.playerMinMass === 300 && p1.playerSplitCells === 2, J([p1First, got(p1), p1.playerMinMass, p1.playerSplitCells]));
+    /* a multibox unit: its own cells (one removed, one broken), smallest then biggest selected, then dead (no cells) */
+    Object.assign(unit, { playerScore: 0, playerMass: 500 });
+    const cells = [{ size: 100 }, { size: Math.sqrt(40000) }, { size: 50, removed: true }, { size: NaN }];
+    unit.recalculatePlayerMass(cells);
+    const uFirst = J(got(unit)) === J(want(100)) && unit.playerSplitCells === 2 && unit.playerMaxMass === 400;
+    sctx.legendmod.selectBiggestCell = true;
+    unit.recalculatePlayerMass(cells);
+    const uBig = J(got(unit)) === J(want(400));
+    unit.recalculatePlayerMass([]);
+    check('#210 SET-R01 multibox unit: with every helper and STE off, each threshold and the cell count follow its own valid cells; none left: 0', uFirst && uBig && unit.playerSplitCells === 0 && unit.BSTE === 0 && unit.PTE === 0, J([uFirst, uBig, got(unit), unit.playerSplitCells]));
+}
+/* #210 SET-R03 / R04: the stats line names the main connection's ping and packet rate while a unit
+ * without its own is controlled (P1), and marks an inferred piece limit (n/~16); a unit with its own
+ * ping shows it as it is; nothing of a dead unit */
+{
+    const hud = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-hud.js'), 'utf8'), 'app-hud.js');
+    const on = { showStats: true, showStatsMass: true, showStatsN16: true, showStatsPING: true, showStatsPPS: true, showStatsFPS: false };
+    const unitP2 = { playerMass: 0, playerSplitCells: 0, ping: null, active: true };
+    const hctx = {
+        Math, Number, String, Date, defaultmapsettings: on, multiboxPlayerEnabled: 2, spects: [], document: { hidden: false, querySelector: () => null },
+        performance: { now: () => 20000 }, drawRender: { ping: 42, pingApprox: false, pingAt: 19000, fps: 60, averageRenderTime: '1' },
+        LM: { pps: 25, ws: 'wss://example.invalid', isLegendWorld: false }, ogario: { play: true, playerMass: 900, playerSplitCells: 4 },
+        legendmod: { multiBoxPlayerExists: false }, Languageletter49: 'Mass', Languageletter366: 'Score', lmIsReplayConn: () => false,
+        lmMultiboxControlledPlayer: () => 2, lmMbSlotColor: () => '#fff', lmMbUnits: () => [], _lmMbList: [], lmT: (k) => k
+    };
+    hctx.getActiveSpect = (n) => (n === 2 ? unitP2 : null);
+    hctx.window = hctx;
+    vm.createContext(hctx);
+    vm.runInContext(hud.symbol('_lmStatsAdd'), hctx);
+    const app = vm.runInContext('({' + hud.symbol('displayStats') + '})', hctx);
+    Object.assign(app, { _displayStatsInterval: 1, statsHUD: { innerHTML: '', style: { getPropertyValue: () => 'block' } }, lmMaxPlayerCells: () => 16,
+        lmMaxPlayerCellsKnown: () => false, _lmAliveText: () => '', _lmMbRosterPaint() { } });
+    const line = () => { app.displayStats(); return String(app.statsHUD.innerHTML); };
+    const dead = line();
+    Object.assign(unitP2, { playerMass: 300, playerSplitCells: 3 });
+    const alive = line();
+    unitP2.ping = 77;
+    const own = line();
+    hctx.multiboxPlayerEnabled = 0;
+    hctx.drawRender.pingAt = 1000;
+    const main = line();
+    app.lmMaxPlayerCellsKnown = () => true;
+    const known = line();
+    check('#210 SET-R03/R04 stats line: a controlled unit without its own ping shows PING P1 / PPS P1 (never as its own), its own ping plainly, no value of a dead unit; P1 alone: PING / PPS with the stale mark; inferred limit n/~16', !/Mass|\/~?16/.test(dead) && /PING P1: 42/.test(dead) && /PPS P1: /.test(dead) &&
+        /Mass: 300/.test(alive) && /3\/~16/.test(alive) && /PING P1: 42(?!\?)/.test(alive) &&
+        /PING: 77/.test(own) && !/PING P1/.test(own) &&
+        /Mass: 900/.test(main) && /4\/~16/.test(main) && /PING: 42\?/.test(main) && /PPS: /.test(main) && !/P1/.test(main) && /4\/16/.test(known), J([dead, alive, own, main, known]));
+}
+/* #210 SET-R07: Copy debug info is privacy-safe by construction: without the redaction (missing,
+ * throwing or returning nothing) only the fixed-field report goes out; synthetic private values only */
+{
+    const pr = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/rooms/private-rooms.js'), 'utf8'), 'private-rooms.js');
+    const secret = ['SyntheticNick42', 'ROOMSECRET9', 'tok_SYNTH_123', 'clanSYNTH'];
+    const dctx = {
+        Math, Number, String, JSON, Object, navigator: { userAgent: 'TestAgent/1.0' }, location: { hostname: 'www.legendmod.ml' },
+        innerWidth: 800, innerHeight: 600, devicePixelRatio: 1, OgVer: '3.999', LMVersion: '2.0', document: { querySelector: () => null },
+        legendmod: { ws: 'wss://example.invalid/private/ROOMSECRET9?token=tok_SYNTH_123', serverType: 'private' },
+        _lmRecentErrors: ['12:00:00 failed to load https://example.invalid/skins/SyntheticNick42.png', '12:00:01 [clanSYNTH] nick SyntheticNick42'],
+        lmCounters: { report: () => ({ counters: { invalidPackets: 2, note: 'SyntheticNick42' }, sinceMs: 5, connection: { lastPacketReceivedMsAgo: 10, state: { room: 'ROOMSECRET9' } } }) }
+    };
+    dctx.window = dctx;
+    vm.createContext(dctx);
+    vm.runInContext(pr.symbol('lmDebugReport') + '\n' + pr.symbol('lmDebugReportMinimal'), dctx);
+    const report = () => String(vm.runInContext('lmDebugReport()', dctx));
+    const leaks = (t) => secret.filter((s) => t.indexOf(s) >= 0);
+    const missing = report();
+    dctx.LMSmallTools = { redactReport() { throw new Error('broken'); } };
+    const thrown = report();
+    dctx.LMSmallTools = { redactReport() { return ''; } };
+    const empty = report();
+    dctx.LMSmallTools = { redactReport(t) { return 'REDACTED:' + t.length; } };
+    const redacted = report();
+    check('#210 SET-R07 debug report: missing, throwing or empty redaction gives the fixed-field report (build, page host, screen, server type, numeric counters, error count) with no private value; a working redaction is used', [missing, thrown, empty].every((t) => leaks(t).length === 0 && /build 3\.999/.test(t) && /Server type: private/.test(t) && /"counters\.invalidPackets":2/.test(t) &&
+        /"connection\.lastPacketReceivedMsAgo":10/.test(t) && /Last errors: 2 /.test(t)) && /^REDACTED:\d+$/.test(redacted), J([leaks(missing), leaks(thrown), leaks(empty), missing.slice(0, 300), redacted]));
+}
+/* #210 SET-R05 / R06: cross-site sync switched off and on again in the same page pulls first (the newer copy
+ * wins) and holds the pushes until that pull ended; switched off during it, nothing more is written; a reset
+ * is stamped as the newest change only while sync is on */
+{
+    const st = makeStorage();
+    const frames = [], onMsg = [];
+    const timers = [];
+    const S = { settingsAutoSync: true };
+    const rctx = {
+        console, JSON, Math, Date, Object, Array, localStorage: st, location: { origin: 'https://www.legendmod.ml' },
+        setTimeout: (f) => { timers.push(f); return timers.length; }, clearTimeout() { },
+        addEventListener: (t, f) => { if (t === 'message')
+            onMsg.push(f); },
+        removeEventListener: (t, f) => { const i = onMsg.indexOf(f); if (t === 'message' && i >= 0)
+            onMsg.splice(i, 1); },
+        document: {
+            readyState: 'complete', body: { appendChild() { } },
+            createElement: () => {
+                const fr = { src: '', removed: false, style: {}, tabIndex: 0, setAttribute() { }, addEventListener() { },
+                    remove() { fr.removed = true; }, contentWindow: { posted: [], postMessage(m) { fr.contentWindow.posted.push(m); } } };
+                frames.push(fr);
+                return fr;
+            }
+        },
+        defaultmapsettings: S
+    };
+    rctx.window = rctx;
+    rctx.lmWinGet = (n) => rctx[n];
+    rctx.lmWinSet = (n, v) => { rctx[n] = v; };
+    vm.createContext(rctx);
+    st.setItem('_lmSyncMeta', J({ updatedAt: 50 }));
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), rctx, { filename: 'settings-io.js' });
+    const ls = rctx.LM.settings;
+    const rev = () => JSON.parse(st.getItem('_lmSyncMeta') || '{"updatedAt":0}').updatedAt;
+    const live = () => frames.filter((f) => !f.removed);
+    const say = (f, msg) => {
+        const origin = f.src.replace(/^(https:\/\/[^/]+).*$/, '$1');
+        onMsg.slice().forEach((h) => h({ origin, source: f.contentWindow, data: Object.assign({ ns: 'lm-sync' }, msg) }));
+    };
+    /* the start: one pull after load (scheduled), as before */
+    timers.splice(0).forEach((f) => f());
+    const startPull = live().length === 3;
+    live().forEach((f) => say(f, { type: 'ready', updatedAt: 50 }));
+    S.settingsAutoSync = false;
+    ls.syncPushNow(false);
+    const offQuiet = rev() === 50 && live().length === 0;
+    /* on again: a pull at once; the switch's own save is held (no stamp) */
+    S.settingsAutoSync = true;
+    ls.initAutoSync();
+    const resumed = live().length === 3;
+    ls.syncPushNow(false);
+    const held = rev() === 50;
+    ls.initAutoSync();
+    const single = live().length === 3;
+    /* one peer has a newer copy: taken; the others older: they are sent this site's */
+    const peers = live();
+    say(peers[0], { type: 'ready', updatedAt: 60, payload: { languagemod: '2' } });
+    say(peers[1], { type: 'ready', updatedAt: 10 });
+    say(peers[2], { type: 'ready', updatedAt: 10 });
+    const pulledNewer = st.getItem('languagemod') === '2' && rev() === 60;
+    const stillHeld = rev() === 60;
+    say(peers[1], { type: 'ack' });
+    say(peers[2], { type: 'ack' });
+    /* every peer ended: the held push is stamped after the pulled revision */
+    const pushedAfter = rev() > 60 && live().length === 0;
+    check('#210 SET-R05 sync off -> on in one page: a pull at once (one at a time), the pushes held until it ended, the newer copy taken, then the held push stamped after it; nothing while off', startPull && offQuiet && resumed && held && single && pulledNewer && stillHeld && pushedAfter, J({ startPull, offQuiet, resumed, held, single, pulledNewer, stillHeld, pushedAfter, rev: rev() }));
+    /* switched off during the resumed pull: it ends with nothing written or sent; on again starts a new one */
+    const r0 = rev();
+    S.settingsAutoSync = false;
+    S.settingsAutoSync = true;
+    ls.initAutoSync();
+    ls.syncPushNow(false);
+    S.settingsAutoSync = false;
+    live().forEach((f) => say(f, { type: 'ready', updatedAt: r0 + 100, payload: { languagemod: '3' } }));
+    const offEnded = live().length === 0 && st.getItem('languagemod') === '2' && rev() === r0;
+    S.settingsAutoSync = true;
+    ls.initAutoSync();
+    const again = live().length === 3;
+    live().forEach((f) => say(f, { type: 'ready', updatedAt: 0 }));
+    live().forEach((f) => say(f, { type: 'ack' }));
+    /* reset: stamped only while sync is on */
+    const r1 = rev();
+    S.settingsAutoSync = false;
+    ls.syncNoteReset();
+    const resetOff = rev() === r1;
+    S.settingsAutoSync = true;
+    ls.syncNoteReset();
+    check('#210 SET-R05/R06 sync switched off during the resumed pull writes nothing and a new pull starts when on again; Restore defaults is stamped as the newest change only with sync on', offEnded && again && resetOff && rev() > r1, J({ offEnded, again, resetOff, r1, rev: rev() }));
+    const appMenuSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-menu.js'), 'utf8');
+    const rs = vm.runInContext('({' + sourceAst.symbols(appMenuSrc, 'app-menu.js').symbol('_lmResetStoredSettings') + '})', (() => {
+        const c = { console, Object, toastr: { warning() { } }, lmT: (k) => k, location: { reload() { c.reloaded = true; } } };
+        c.window = c;
+        c.localStorage = makeStorage();
+        vm.createContext(c);
+        rctx.resetCtx = c;
+        return c;
+    })());
+    const rc = rctx.resetCtx;
+    let hooked = 0;
+    const noneRemoved = rs._lmResetStoredSettings(['ogarioSettings'], () => { hooked++; });
+    rc.localStorage.setItem('ogarioSettings', '{}');
+    const done = rs._lmResetStoredSettings(['ogarioSettings'], () => { hooked += rc.localStorage.getItem('ogarioSettings') === null && !rc.reloaded ? 10 : 100; });
+    check('#210 SET-R06 reset: the sync stamp hook runs once the stored settings are removed and before the reload, never when nothing was removed', noneRemoved === false && done === true && hooked === 10 && rc.reloaded === true, J([noneRemoved, done, hooked]));
 }
 console.log(fail ? fail + ' settings check(s) FAILED' : 'all settings checks passed');
 process.exit(fail ? 1 : 0);

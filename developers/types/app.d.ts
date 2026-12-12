@@ -832,7 +832,9 @@ interface LmApplication {
     /* teaches lmMaxPlayerCells: n own cells of p now (lmPieceSound) */
     lmPieceCount(p: LmConnection | LmMbUnit, n: number): void;
     _lmPieceGenOf(p: LmConnection | LmMbUnit): number;
-    _lmMaxCellsMemo?: { at: number; type: string; mode: string; n: number };
+    _lmMaxCellsMemo?: { at: number; type: string; mode: string; n: number; known: boolean };
+    /* lmMaxPlayerCells(p) is agar.io's configured limit (else inferred: 16 or the most cells seen) */
+    lmMaxPlayerCellsKnown(p?: LmConnection | LmMbUnit): boolean;
     setAutoHideCellInfo(t: number): boolean;
     setParty(): void;
     createParty(): void;

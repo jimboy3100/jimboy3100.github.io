@@ -34,7 +34,7 @@ interface LmApplication {
     _lmImportSlotsPending?: boolean | undefined;
     _lmReadProfileValue(key: string, fallback: unknown): unknown;
     _lmImportDone(need: string[], failed: string[]): void;
-    _lmResetStoredSettings(keys: string[]): boolean;
+    _lmResetStoredSettings(keys: string[], removedHook?: () => void): boolean;
     /* the one-time notice of the renderer fold (app-settings-storage.js; due: lmRenderBackendNote) */
     _lmRenderBackendNotice(due: boolean): void;
     restoreSettings(): void;

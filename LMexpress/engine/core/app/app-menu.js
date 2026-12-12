@@ -907,8 +907,9 @@
                 toastr.success(_lmG1tag('game1.tag.settings', 'game1.import.done'));
             }
         },
-        /** @param {string[]} keys primary key first, then its obsolete recovery records */
-        _lmResetStoredSettings(keys) {
+        /** @param {string[]} keys primary key first, then its obsolete recovery records
+         * @param {() => void} [removedHook] runs once the keys are removed, before the reload */
+        _lmResetStoredSettings(keys, removedHook) {
             /** @type {Record<string, string | null>} */
             var backup = Object.create(null);
             /** @type {string[]} */
@@ -944,6 +945,12 @@
             }
             if (!removed.length)
                 return false;
+            if (removedHook) {
+                try {
+                    removedHook();
+                }
+                catch (eHook) { }
+            }
             window._lmSettingsReload = true;
             window.location.reload();
             return true;
@@ -960,7 +967,13 @@
             this._lmSettingsSaveT = null;
             /* lm-mobile-prefs: the phone settings of Settings > Mobile / Touch (LMmobile.js, #198) are reset
              * with the rest of the Settings tab; the edited control layouts (lm-mobile-layouts) stay */
-            this._lmResetStoredSettings(['ogarioSettings', 'lmPresetUndo', 'dyinglight1load', 'lm-mobile-prefs']);
+            /* with cross-domain sync on, the reset is stamped as the newest change: the pull after the
+             * reload must not bring back an older copy from another site (settings-io.js syncNoteReset) */
+            this._lmResetStoredSettings(['ogarioSettings', 'lmPresetUndo', 'dyinglight1load', 'lm-mobile-prefs'], function () {
+                var ls = window.LM && window.LM.settings;
+                if (ls && typeof ls.syncNoteReset === 'function')
+                    ls.syncNoteReset();
+            });
         },
         setSettings(id, checked) {
             /* a gameplay setting's name: a key of LM_SETTINGS_DEFAULTS (map-settings.js). Declared here,

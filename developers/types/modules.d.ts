@@ -840,11 +840,13 @@ interface LmSettingsModule {
     clearHistory?: () => void;
     initAutoSync?: () => void;
     syncPushNow?: (immediate?: boolean) => void;
+    /* Restore default settings: stamps the reset as this site's newest change while sync is on (#210 SET-R06) */
+    syncNoteReset?: () => void;
     _syncHelpers?: {
         isAllowedSyncOrigin: (origin: unknown) => boolean;
         stripSecretsFromSyncBag: (raw: Record<string, string>) => Record<string, string>;
         applyPulledSync: (payload: Record<string, string>, remoteAt: number, srcOrigin: string) => void;
-        runBridgeExchange: (mode: 'pull' | 'push') => void;
+        runBridgeExchange: (mode: 'pull' | 'push', onDone?: (interrupted: boolean) => void) => void;
         ALLOWED_ORIGINS: string[];
     };
     /* settings/settings-ui.js (switch: the Switchery of the Legend part) */

@@ -364,8 +364,10 @@
          * calculatePlayerMassAndPosition), else they are collected. Smallest and biggest in one pass:
          * it copied and sorted the cells every frame for two values. */
         recalculatePlayerMass(ownCells?: LmCell[]) {
-            if (this.playerScore = Math.max(this.playerScore, this.playerMass),
-            defaultmapsettings.virColors || defaultmapsettings.splitRange || defaultmapsettings.oppColors || defaultmapsettings.oppRings || defaultmapsettings.showStatsSTE || defaultmapsettings.tripleSplitRange) {
+            this.playerScore = Math.max(this.playerScore, this.playerMass);
+            /* always, as the main player's (player-metrics.js): every stats line value and helper
+             * reads these (#210 SET-R01); one pass over the unit's own cells */
+            {
                 const cells = ownCells || this.getOwnPlayerCells();
                 const CellLength = cells.length;
                 let minS = Infinity, maxS = -Infinity, validCells = 0;

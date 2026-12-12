@@ -219,6 +219,8 @@
             this.playerMass = ~~(targetSize / 100);
             this._playerMinSize = validCount > 0 ? minSize : 0;
             this._playerMaxSize = maxSize;
+            /* the own cells counted above (removed or broken ones left out): the stats line's cell count */
+            this._playerValidCells = validCount;
             this.recalculatePlayerMass();
             if ((defaultmapsettings.splitMergeSound || defaultmapsettings.massMilestoneSound) && window.application && typeof application._lmPlayAudioCue === 'function' && !window._lmReplayQuiet) {
                 var _lmSndCtrlMb = window.multiboxPlayerEnabled ? +window.multiboxPlayerEnabled : 0;
@@ -264,16 +266,18 @@
             }
         },
         recalculatePlayerMass() {
-            if (this.playerScore = Math.max(this.playerScore, this.playerMass),
-                defaultmapsettings.virColors || defaultmapsettings.splitRange || defaultmapsettings.oppColors || defaultmapsettings.oppRings || defaultmapsettings.showStatsSTE || defaultmapsettings.tripleSplitRange) {
-                /* Use min/max tracked in calculatePlayerMassAndPosition — eliminates
-                 * redundant Array.sort of playerCells (1–16 cells) every frame. */
-                var minS = this._playerMinSize || 0;
-                var maxS = this._playerMaxSize || 0;
-                this.playerMinMass = ~~(minS * minS / 100);
-                this.playerMaxMass = ~~(maxS * maxS / 100);
-                this.playerSplitCells = this.playerCells.length;
-            }
+            this.playerScore = Math.max(this.playerScore, this.playerMass);
+            /* Always, whatever is switched on: the smallest and biggest cell and the cell count feed
+             * every stats line value (BSTE, BMTE, MTE, STE, TTE, PTE, Cell count) and the helpers
+             * (opponent colours and rings, split ranges, virus colours). Under a list of only some
+             * of those switches, BSTE / BMTE / MTE / TTE / PTE and the cell count stayed 0 or stale
+             * with each of them on alone (#210 SET-R01). Two products from the min / max tracked in
+             * calculatePlayerMassAndPosition: no sort, no allocation. */
+            var minS = this._playerMinSize || 0;
+            var maxS = this._playerMaxSize || 0;
+            this.playerMinMass = ~~(minS * minS / 100);
+            this.playerMaxMass = ~~(maxS * maxS / 100);
+            this.playerSplitCells = this._playerValidCells || 0;
             var mass;
             if (window.multiboxPlayerEnabled && getActiveSpect(window.multiboxPlayerEnabled)) {
                 mass = this.selectBiggestCell ? /** @type {LmMbUnit} checked above */ (getActiveSpect(window.multiboxPlayerEnabled)).playerMaxMass : /** @type {LmMbUnit} */ (getActiveSpect(window.multiboxPlayerEnabled)).playerMinMass;

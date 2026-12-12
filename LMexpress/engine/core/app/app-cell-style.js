@@ -76,7 +76,7 @@
             const type = LM ? String(LM.serverType || '') : '';
             if (type === 'agario') {
                 const now = Date.now();
-                const memo = this._lmMaxCellsMemo || (this._lmMaxCellsMemo = { at: -Infinity, type: '', mode: '', n: 16 });
+                const memo = this._lmMaxCellsMemo || (this._lmMaxCellsMemo = { at: -Infinity, type: '', mode: '', n: 16, known: false });
                 const mode = String(LM.gameMode || '');
                 if (now - memo.at < 1000 && memo.type === type && memo.mode === mode)
                     return memo.n;
@@ -85,12 +85,22 @@
                 memo.mode = mode;
                 const cap = typeof window.getAgarGameplayCapabilities === 'function' ? window.getAgarGameplayCapabilities(undefined) : null;
                 const m = cap ? cap.maxPlayerCells : null;
-                memo.n = typeof m === 'number' && Number.isSafeInteger(m) && m > 0 ? m : 16;
+                memo.known = typeof m === 'number' && Number.isSafeInteger(m) && m > 0;
+                memo.n = memo.known ? /** @type {number} checked just before */ (m) : 16;
                 return memo.n;
             }
             const who = p || LM;
             const seen = who && who._lmPieceGen === this._lmPieceGenOf(who) ? (who._lmPieceMax || 0) : 0;
             return seen > 16 ? seen : 16;
+        },
+        /* whether lmMaxPlayerCells(p) is the limit the client configuration names (agar.io's
+         * maxPlayerCells), not the fallback 16 or the most cells seen on this connection: the stats
+         * line marks the other ones as inferred (n/~16, #210 SET-R01) */
+        /** @param {LmConnection | LmMbUnit} [p] @returns {boolean} */
+        lmMaxPlayerCellsKnown(p) {
+            this.lmMaxPlayerCells(p);
+            const LM = window.legendmod;
+            return !!(LM && String(LM.serverType || '') === 'agario' && this._lmMaxCellsMemo && this._lmMaxCellsMemo.known);
         },
         /* the learning of lmMaxPlayerCells: n own cells of player p now (called with every own-cell count
          * of the main client and of each multibox unit, lmPieceSound); kept per connection generation */

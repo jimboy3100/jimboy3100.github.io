@@ -80,8 +80,9 @@
                         t = _lmStatsAdd(t, this._lmAliveText(controlledUnit));
                     }
                     if (defaultmapsettings.showStatsN16 && controlledUnit.playerSplitCells) {
-                        /* the piece limit of the unit's own connection (app-cell-style.js lmMaxPlayerCells) */
-                        t = _lmStatsAdd(t, controlledUnit.playerSplitCells + '/' + this.lmMaxPlayerCells(controlledUnit))
+                        /* the piece limit of the unit's own connection (app-cell-style.js lmMaxPlayerCells);
+                         * ~ when it is inferred, not the configured one (lmMaxPlayerCellsKnown) */
+                        t = _lmStatsAdd(t, controlledUnit.playerSplitCells + '/' + (this.lmMaxPlayerCellsKnown(controlledUnit) ? '' : '~') + this.lmMaxPlayerCells(controlledUnit))
                     }
                     if (defaultmapsettings.showStatsESTE && controlledUnit.BSTE) {
                         t = _lmStatsAdd(t, '◎◎➛◉: ' + controlledUnit.BSTE) //Sonia6
@@ -115,7 +116,7 @@
                         t = _lmStatsAdd(t, this._lmAliveText(ogario));
                     }
                     if (defaultmapsettings.showStatsN16 && ogario.playerSplitCells) {
-                        t = _lmStatsAdd(t, ogario.playerSplitCells + '/' + this.lmMaxPlayerCells(ogario))
+                        t = _lmStatsAdd(t, ogario.playerSplitCells + '/' + (this.lmMaxPlayerCellsKnown(ogario) ? '' : '~') + this.lmMaxPlayerCells(ogario))
                     }
                     if (defaultmapsettings.showStatsESTE && ogario.BSTE) {
                         t = _lmStatsAdd(t, '◎◎➛◉: ' + ogario.BSTE) //Sonia6
@@ -203,15 +204,19 @@
                 }
                 if (defaultmapsettings.showStatsPING) {
                     var activeSpect = typeof spects !== 'undefined' ? controlledUnit : null;
-                    var currentPing = (activeSpect && activeSpect.ping != null) ? activeSpect.ping : drawRender.ping;
+                    var unitPing = !!(activeSpect && activeSpect.ping != null);
+                    var currentPing = unitPing && activeSpect ? activeSpect.ping : drawRender.ping;
                     /* no ping while a replay plays: its recorded pongs answer no ping of this page
                      * (they read e.g. 31349 ms); AP-03: ~ when the main ping is approximate (a pong
                      * without an id, matched to the only ping waiting); ? when the main ping is stale:
                      * ReqPing goes out every 3000 ms (pingInterval), so no pong for 9000 ms (pingAt)
                      * is three missed in a row and the value is an old one. (The ±jitter of the last
                      * round trips still feeds the server browser's ping column; it is not shown here.) */
+                    /* a controlled unit without a ping of its own (an agar.io unit measures none): the
+                     * main connection's, named as such (PING P1), with its ~ and ? marks; never shown as
+                     * the unit's own (#210 SET-R03) */
                     if (currentPing && !(typeof lmIsReplayConn === 'function' ? lmIsReplayConn(LM) : !!(LM.ws && String(LM.ws).indexOf('replay') !== -1))) {
-                        t = _lmStatsAdd(t, 'PING: ' + (drawRender.pingApprox && !(activeSpect && activeSpect.ping != null) ? '~' : '') + currentPing + (!(activeSpect && activeSpect.ping != null) && drawRender.pingAt !== undefined && drawRender.pingAt > 0 && performance.now() - drawRender.pingAt > 9000 ? '?' : ''));
+                        t = _lmStatsAdd(t, (controlledUnit && !unitPing ? 'PING P1: ' : 'PING: ') + (drawRender.pingApprox && !unitPing ? '~' : '') + currentPing + (!unitPing && drawRender.pingAt !== undefined && drawRender.pingAt > 0 && performance.now() - drawRender.pingAt > 9000 ? '?' : '')); /* i18n-ok: PING and the slot name P1 */
                     }
                 }
                 if ((defaultmapsettings.showStatsFPS || defaultmapsettings.showStatsPING) && (window.multiboxPlayerEnabled || legendmod.multiBoxPlayerExists)) {
@@ -224,7 +229,9 @@
                     var color = '';
                     if (LM.pps < 23 || LM.pps > 29) color = 'color:#ff4c4c';
                     if (LM.pps < 20 || LM.pps > 32) color = 'color:red';
-                    t = _lmStatsAdd(t, 'PPS: <span style="' + color + '">' + LM.pps + '</span>'); /* i18n-ok: PPS (packets per second), a technical abbreviation */
+                    /* the main connection's packet rate: a unit counts none, so while one is controlled
+                     * it is named P1's (#210 SET-R04) */
+                    t = _lmStatsAdd(t, (controlledUnit ? 'PPS P1: ' : 'PPS: ') + '<span style="' + color + '">' + LM.pps + '</span>'); /* i18n-ok: PPS (packets per second), a technical abbreviation, and the slot name P1 */
                 }
                 /* Runs every 250 ms: skip the HTML re-parse when the text has not changed. */
                 if (this._statsHUDLastHTML !== t || this._statsHUDLastEl !== this.statsHUD) {

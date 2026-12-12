@@ -919,6 +919,8 @@ interface LmConnection {
     _lmRebuildCellsIdx(a: LmCell[]): void;
     _playerMaxSize?: number | undefined;
     _playerMinSize?: number | undefined;
+    /** own cells counted by calculatePlayerMassAndPosition (removed or broken ones left out) */
+    _playerValidCells?: number | undefined;
     calculatePlayerMassAndPosition(): void;
     color2Hex(number: number): string;
     recalculatePlayerMass(): void;

@@ -1201,7 +1201,7 @@
       "default": false
     },
     "showStatsN16": {
-      "label": "n/16: Pieces",
+      "label": "Cell count",
       "owner": "stats",
       "default": true
     },
@@ -1271,7 +1271,7 @@
       "default": true
     },
     "showStatsFrameTime": {
-      "label": "Frame time in the FPS counter",
+      "label": "Frame time (average, from the FPS) in the FPS counter",
       "owner": "stats",
       "default": false
     },
@@ -1882,7 +1882,7 @@
         },
         {
           "key": "showStatsN16",
-          "label": "n/16: Pieces",
+          "label": "Cell count",
           "value": false
         },
         {

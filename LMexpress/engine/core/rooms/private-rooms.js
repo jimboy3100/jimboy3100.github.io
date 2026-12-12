@@ -1493,13 +1493,61 @@ function lmDebugReport() {
         lines.push('debug info error: ' + e);
     }
     var text = lines.join('\n');
-    /* nicks, clan tags, skin URLs, tokens and room paths out (LMexpress/modules/smalltools.js) */
+    /* nicks, clan tags, skin URLs, tokens and room paths out (LMexpress/modules/smalltools.js). Safe by
+     * construction (#210 SET-R07): without that redaction (not loaded, or it threw or returned no text)
+     * the full report is never given out, only the short one of fixed fields below */
     try {
-        if (window.LMSmallTools && typeof LMSmallTools.redactReport === 'function')
-            text = LMSmallTools.redactReport(text);
+        if (window.LMSmallTools && typeof LMSmallTools.redactReport === 'function') {
+            var red = LMSmallTools.redactReport(text);
+            if (typeof red === 'string' && red)
+                return red;
+        }
     }
     catch (e) { }
-    return text;
+    return lmDebugReportMinimal();
+}
+/* The report without the redaction: only fields that hold no player, room or server data. No server
+ * address (its path can name a private room), no error texts (they can hold addresses and names), no
+ * page address beyond the host; the counters as numbers only. */
+function lmDebugReportMinimal() {
+    var lines = [];
+    var num = function (v) { return typeof v === 'number' && Number.isFinite(v) ? String(v) : '-'; };
+    /* a fixed word (a build number, a server type): letters, digits and . _ - only */
+    var word = function (v) { var w = String(v == null ? '' : v); return /^[A-Za-z0-9._-]{1,40}$/.test(w) ? w : '-'; };
+    try {
+        var lm = window.legendmod || {};
+        lines.push('Legend Mod build ' + word(window.OgVer) + ', loader ' + word(window.LMVersion));
+        lines.push('Page: ' + word(location.hostname) + ', browser: ' + String(navigator.userAgent || '').replace(/[^\x20-\x7e]/g, '').slice(0, 200));
+        lines.push('Screen: ' + num(window.innerWidth) + 'x' + num(window.innerHeight) + ' @' + num(window.devicePixelRatio || 1));
+        lines.push('Server type: ' + word(lm.serverType));
+        if (window.lmCounters) {
+            /* numbers only, two levels deep (counters.x, connection.lastPacketReceivedMsAgo), at most 80 */
+            var safe = {}, nSafe = 0;
+            var take = function (o, pre, depth) {
+                if (!o || typeof o !== 'object')
+                    return;
+                var ks = Object.keys(o);
+                for (var i = 0; i < ks.length && nSafe < 80; i++) {
+                    if (!/^[A-Za-z0-9_]{1,40}$/.test(ks[i]))
+                        continue;
+                    var v = o[ks[i]];
+                    if (typeof v === 'number' && Number.isFinite(v)) {
+                        safe[pre + ks[i]] = v;
+                        nSafe++;
+                    }
+                    else if (depth < 1)
+                        take(v, ks[i] + '.', depth + 1);
+                }
+            };
+            take(lmCounters.report(), '', 0);
+            lines.push('Counters: ' + JSON.stringify(safe));
+        }
+        lines.push('Last errors: ' + num((window._lmRecentErrors || []).length) + ' (texts left out: the privacy filter was not available)');
+    }
+    catch (e) {
+        lines.push('debug info error');
+    }
+    return lines.join('\n');
 }
 window.lmDebugReport = lmDebugReport;
 function lmCopyDebugInfo() {

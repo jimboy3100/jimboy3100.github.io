@@ -1017,6 +1017,11 @@
     var _syncTimer: ReturnType<typeof setTimeout> | null = null;
     var _syncStarted = false;
     var _syncReceiving = false;
+    /* #210 SET-R05: auto-sync switched on again in this page: a pull first (the newer copy wins), and
+     * the pushes asked for meanwhile wait for it (the switch's own save would otherwise stamp this
+     * site's older values as the newest and send them over a newer copy of another site) */
+    var _syncHoldPush = false;
+    var _syncPushDeferred = false;
 
     /** @param {unknown} origin */
     function isAllowedSyncOrigin(origin: unknown): boolean {
@@ -1352,10 +1357,17 @@
         }
     }
 
-    /** @param {'pull' | 'push'} mode */
-    function runBridgeExchange(mode: 'pull' | 'push') {
-        if (typeof document === 'undefined' || !document.body || !syncEnabled()) return;
+    /** @param {'pull' | 'push'} mode @param {(interrupted: boolean) => void} [onDone] once every peer
+     * frame has ended (answered, failed or timed out after 4.5 s); interrupted: auto-sync was switched
+     * off during the exchange, which then ended early */
+    function runBridgeExchange(mode: 'pull' | 'push', onDone?: (interrupted: boolean) => void) {
+        if (typeof document === 'undefined' || !document.body || !syncEnabled()) { if (onDone) onDone(true); return; }
         var myOrigin = window.location.origin;
+        var pending = 0, interrupted = false, started = false;
+        var peerEnded = function () {
+            pending--;
+            if (started && pending === 0 && onDone) onDone(interrupted);
+        };
         var payload = mode === 'push' ? collectSyncPayload() : null;
         var updatedAt = readSyncUpdatedAt();
         if (mode === 'push' && !updatedAt) {
@@ -1372,12 +1384,14 @@
                 frame.tabIndex = -1;
                 var done = false;
                 var cleanupTimer: ReturnType<typeof setTimeout> | null = null;
+                pending++;
                 function finish() {
                     if (done) return;
                     done = true;
                     if (cleanupTimer) clearTimeout(cleanupTimer);
                     window.removeEventListener('message', onMsg);
                     try { frame.remove(); } catch (eRm) { }
+                    peerEnded();
                 }
                 function onMsg(ev: MessageEvent) {
                     if (ev.origin !== peerOrigin || ev.source !== frame.contentWindow) return;
@@ -1385,7 +1399,7 @@
                     if (!msg || typeof msg !== 'object' || msg.ns !== 'lm-sync') return;
                     /* auto-sync switched off after this exchange began: it ends here and writes or
                      * sends nothing more (#146 LM-ORG-03) */
-                    if (!syncEnabled()) { finish(); return; }
+                    if (!syncEnabled()) { interrupted = true; finish(); return; }
                     if (msg.type === 'ready') {
                         if (mode === 'pull') {
                             var rAt = typeof msg.updatedAt === 'number' && Number.isFinite(msg.updatedAt) ? msg.updatedAt : 0;
@@ -1421,10 +1435,14 @@
                 document.body.appendChild(frame);
             })(SYNC_ORIGINS[i]);
         }
+        started = true;
+        if (pending === 0 && onDone) onDone(interrupted);
     }
 
     function syncPushNow(immediate?: boolean) {
         if (_syncReceiving || !syncEnabled()) return;
+        /* a resumed sync's pull is running: this push (stamp and send) follows it */
+        if (_syncHoldPush) { _syncPushDeferred = true; return; }
         touchSyncTimestamp();
         if (_syncTimer) {
             clearTimeout(_syncTimer);
@@ -1440,12 +1458,38 @@
         }
     }
 
+    /* At the start: one pull after the page has loaded. Switched on again later in the same page
+     * (Settings > HUD, Cross-domain settings sync; it was a no-op then, so the newer copy of another
+     * site was never taken): a pull at once, the pushes held until it ends (bounded by its 4.5 s frame
+     * timeout), then the held push. Only one such pull runs at a time; one interrupted by switching
+     * sync off again is started again when sync is on at its end. The local revision is not moved
+     * while sync is off: this site's hub frame still answers the other sites then, and must not offer
+     * values changed here meanwhile as newer than theirs. */
     function initAutoSync() {
-        if (_syncStarted || typeof window === 'undefined' || typeof document === 'undefined' || !syncEnabled()) return;
-        _syncStarted = true;
-        var run = function () { setTimeout(function () { runBridgeExchange('pull'); }, 1500); };
-        if (document.readyState === 'complete') run();
-        else window.addEventListener('load', run, { once: true });
+        if (typeof window === 'undefined' || typeof document === 'undefined' || !syncEnabled()) return;
+        if (!_syncStarted) {
+            _syncStarted = true;
+            var run = function () { setTimeout(function () { runBridgeExchange('pull'); }, 1500); };
+            if (document.readyState === 'complete') run();
+            else window.addEventListener('load', run, { once: true });
+            return;
+        }
+        if (_syncHoldPush) return;
+        _syncHoldPush = true;
+        if (_syncTimer) { clearTimeout(_syncTimer); _syncTimer = null; _syncPushDeferred = true; }
+        runBridgeExchange('pull', function (interrupted) {
+            _syncHoldPush = false;
+            if (!syncEnabled()) { _syncPushDeferred = false; return; }
+            if (interrupted) { initAutoSync(); return; }
+            if (_syncPushDeferred) { _syncPushDeferred = false; syncPushNow(false); }
+        });
+    }
+    /* Restore default settings (app-menu.js restoreSettings), after the stored settings were removed and
+     * before the reload: with sync on, the reset is this site's newest change, so the pull after the
+     * reload does not bring back an older copy of another site; the next save sends the defaults on.
+     * With sync off nothing is stamped (see initAutoSync). */
+    function syncNoteReset() {
+        if (syncEnabled()) touchSyncTimestamp();
     }
 
     /* ---- namespace registration ---------------------------------------- */
@@ -1467,6 +1511,7 @@
     LM.settings.clearHistory      = clearHistory;
     LM.settings.initAutoSync      = initAutoSync;
     LM.settings.syncPushNow       = syncPushNow;
+    LM.settings.syncNoteReset     = syncNoteReset;
     LM.settings._syncHelpers      = {
         isAllowedSyncOrigin: isAllowedSyncOrigin,
         stripSecretsFromSyncBag: stripSecretsFromSyncBag,

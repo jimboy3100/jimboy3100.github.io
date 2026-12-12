@@ -585,6 +585,11 @@
                 ['%m/%d/%Y %h:%i:%s %A', 'settings.timeFmtUs'],
                 ['%d/%m/%Y %h:%i:%s %A', 'settings.timeFmtUk']
             ]);
+            /* the six thresholds are estimates from the selected cell's mass (lmApplyMassThresholds), not
+             * outcomes: one small note under them, the OBS link's style (#210 SET-R08) */
+            $('<div class="lm-stats-estimate-note" style="margin-top:4px;font-size:11px;line-height:1.35;opacity:.75;"></div>')
+                .attr('data-i18n', 'settings.statsEstimateNote').text(lmT('settings.statsEstimateNote'))
+                .insertAfter($('#showStatsPTE').closest('label'));
             /* OBS statistics output (#124): one plain text link, no switch; its panel (modules/obs-stats.js)
              * loads on the first click and starts nothing by itself */
             var _lmObsRow = $('<div class="lm-obs-entry" style="margin-top:6px;font-size:11px;opacity:.8;"></div>');
