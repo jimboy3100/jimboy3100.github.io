@@ -4002,7 +4002,7 @@ unnamedLeaderboard();
             window: { hotkeys, canvasElem: { addEventListener() { } } },
             legendmod: { play: true, gameMode, integrity, cursorX: 10, cursorY: 20 },
             $: () => ({ length: 0 }),
-            menuLeftItems: [], lmCtxFresh() { }, menuLeft: { isOpen: () => false, hide() { }, show() { shown++; } },
+            menuLeftItems: [], lmCtxFresh() { }, lmCtxPlace() { }, menuLeft: { isOpen: () => false, hide() { }, show() { shown++; } },
             setTimeout: (f) => { f(); return 0; },
             hideContextMenu() { },
             lmSessionType: () => session
@@ -4055,7 +4055,7 @@ unnamedLeaderboard();
         let shown = 0;
         const ctx = vm.createContext({
             window: { hotkeys: {}, canvasElem: { addEventListener() { } } }, legendmod: { play: false, gameMode: ':ffa', integrity: true, cursorX: 10, cursorY: 20 },
-            $: () => ({ length: 0 }), menuLeftItems: [], lmCtxFresh() { }, menuLeft: { isOpen: () => false, hide() { }, show() { shown++; } }, setTimeout: (f) => { f(); return 0; },
+            $: () => ({ length: 0 }), menuLeftItems: [], lmCtxFresh() { }, lmCtxPlace() { }, menuLeft: { isOpen: () => false, hide() { }, show() { shown++; } }, setTimeout: (f) => { f(); return 0; },
             hideContextMenu() { }, lmSessionType: () => 'live'
         });
         vm.runInContext(openMenuSyms + '\nopenContextMenu({ preventDefault() { }, pageX: 1, pageY: 2 });', ctx);
@@ -4083,7 +4083,7 @@ unnamedLeaderboard();
         legendmod: gcLm,
         application: appGc,
         $: () => ({ length: 0 }),
-        menuLeftItems: [], lmCtxFresh() { }, menuLeft: { isOpen: () => false, hide() { }, show() { shownLate++; } },
+        menuLeftItems: [], lmCtxFresh() { }, lmCtxPlace() { }, menuLeft: { isOpen: () => false, hide() { }, show() { shownLate++; } },
         setTimeout: (f) => { const id = ++nextTid; timersCtx.set(id, f); return id; },
         clearTimeout: (id) => { timersCtx.delete(id); },
         hideContextMenu() { hiddenCount++; },

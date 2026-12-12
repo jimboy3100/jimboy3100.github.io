@@ -366,37 +366,64 @@
                 goControl.retire();
                 return;
             }
+            /* #200 review 7657309104: the graph is drawn in the theme's colours of now (the live variables, the card's
+             * values as fallback) and drawn again on a theme change while its card is open (themeChange, theme-sync.js:
+             * once a change settles); one redraw is hooked at a time (the previous card's goes) and it unhooks itself
+             * once its canvas left the page */
+            var hooks = window._lmHooks, self = this;
+            if (self._lmGoGraphRedraw && hooks)
+                hooks.off('themeChange', self._lmGoGraphRedraw);
+            self._lmGoGraphRedraw = null;
             if (_lmGraph) {
-                try {
-                    var gc = /** @type {HTMLCanvasElement} */ (document.getElementById('lm-go-graph')), gx = /** @type {CanvasRenderingContext2D} */ (gc.getContext('2d'));
-                    var gw = gc.width, gh = gc.height, gmax = 1;
-                    for (var gi = 0; gi < _lmGraph.length; gi++)
-                        if (_lmGraph[gi] > gmax)
-                            gmax = _lmGraph[gi];
-                    gx.beginPath();
-                    for (gi = 0; gi < _lmGraph.length; gi++) {
-                        var px = gi / (_lmGraph.length - 1) * (gw - 2) + 1, py = gh - 2 - _lmGraph[gi] / gmax * (gh - 14);
-                        if (gi)
-                            gx.lineTo(px, py);
-                        else
-                            gx.moveTo(px, py);
+                var graph = _lmGraph;
+                var drawGraph = function () {
+                    var gc = /** @type {HTMLCanvasElement | null} */ (document.getElementById('lm-go-graph'));
+                    if (!gc || !gc.isConnected) {
+                        if (hooks)
+                            hooks.off('themeChange', drawGraph);
+                        if (self._lmGoGraphRedraw === drawGraph)
+                            self._lmGoGraphRedraw = null;
+                        return;
                     }
-                    gx.strokeStyle = mc;
-                    gx.lineWidth = 1.5;
-                    gx.stroke();
-                    gx.lineTo(gw - 1, gh - 1);
-                    gx.lineTo(1, gh - 1);
-                    gx.closePath();
-                    gx.globalAlpha = 0.18;
-                    gx.fillStyle = mc;
-                    gx.fill();
-                    gx.globalAlpha = 1;
-                    gx.fillStyle = tc2;
-                    gx.font = '10px sans-serif';
-                    gx.textAlign = 'right';
-                    gx.fillText(fmtMass(gmax), gw - 4, 10);
+                    try {
+                        var cs = getComputedStyle(document.documentElement);
+                        var gmc = cs.getPropertyValue('--lm-mc').trim() || mc, gtc2 = cs.getPropertyValue('--lm-tc2').trim() || tc2;
+                        var gx = /** @type {CanvasRenderingContext2D} */ (gc.getContext('2d'));
+                        var gw = gc.width, gh = gc.height, gmax = 1;
+                        gx.clearRect(0, 0, gw, gh);
+                        for (var gi = 0; gi < graph.length; gi++)
+                            if (graph[gi] > gmax)
+                                gmax = graph[gi];
+                        gx.beginPath();
+                        for (gi = 0; gi < graph.length; gi++) {
+                            var px = gi / (graph.length - 1) * (gw - 2) + 1, py = gh - 2 - graph[gi] / gmax * (gh - 14);
+                            if (gi)
+                                gx.lineTo(px, py);
+                            else
+                                gx.moveTo(px, py);
+                        }
+                        gx.strokeStyle = gmc;
+                        gx.lineWidth = 1.5;
+                        gx.stroke();
+                        gx.lineTo(gw - 1, gh - 1);
+                        gx.lineTo(1, gh - 1);
+                        gx.closePath();
+                        gx.globalAlpha = 0.18;
+                        gx.fillStyle = gmc;
+                        gx.fill();
+                        gx.globalAlpha = 1;
+                        gx.fillStyle = gtc2;
+                        gx.font = '10px sans-serif';
+                        gx.textAlign = 'right';
+                        gx.fillText(fmtMass(gmax), gw - 4, 10);
+                    }
+                    catch (e) { }
+                };
+                drawGraph();
+                if (hooks) {
+                    hooks.on('themeChange', drawGraph);
+                    self._lmGoGraphRedraw = drawGraph;
                 }
-                catch (e) { }
             }
             this._lmRefreshBestRow = function () {
                 if (!goControl.isCurrent())

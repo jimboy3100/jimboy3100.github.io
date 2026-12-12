@@ -270,7 +270,9 @@
         }
 
         var heading = document.createElement('div');
-        heading.style.cssText = 'font-size:22px;font-weight:900;color:' + t.tc1 + ';';
+        /* #200 review 7657309104: the live text colour over the live title bar (--lm-w-head), the snapshot only its
+         * fallback, so the title follows a theme change while the store window is open */
+        heading.style.cssText = 'font-size:22px;font-weight:900;color:var(--lm-tc,' + t.tc1 + ');';
         heading.textContent = opts.title || '';
         leftBox.appendChild(heading);
 
@@ -299,7 +301,7 @@
         closeBtn.type = 'button';
         closeBtn.textContent = '\u00D7';
         closeBtn.style.cssText =
-            'background:none;border:none;font-size:24px;color:' + t.tc2 + ';' +
+            'background:none;border:none;font-size:24px;color:var(--lm-tc2,' + t.tc2 + ');' +
             'cursor:pointer;font-weight:900;';
         closeBtn.onclick = opts.onClose || function () {
             var ov = header.closest('.lm-modal-overlay');

@@ -589,6 +589,28 @@ function lmCtxFresh(m: ContextMenu, items: ReadonlyArray<{ readonly name: string
         if (spans[i]!.textContent !== t) spans[i]!.textContent = t;
     }
 }
+/* #200 review 7657309104 UI200-R03: the vendor's show() only moves the menu back by its own size when it would pass
+ * the right or bottom edge, so near the other edge, or with a box wider than the space on both sides, it went off
+ * screen (left -30 at x 150 on a 320 px screen). After each show the menu is measured at the page's left edge (its
+ * natural width; ogario.v3.css lets a long label wrap only past the screen width) and placed by the same rule, then
+ * kept inside the visible page with an 8 px margin; a menu taller than the screen scrolls inside. Page coordinates
+ * (pageX / pageY, the menu is position:absolute in the body) */
+function lmCtxPlace(m: ContextMenu, x: number, y: number) {
+    var el = m.menu as HTMLElement | null | undefined;
+    if (!el || !el.style) return;
+    var pad = 8, sx = window.pageXOffset || 0, sy = window.pageYOffset || 0, w = window.innerWidth, h = window.innerHeight;
+    el.style.maxHeight = '';
+    el.style.overflowY = '';
+    el.style.left = sx + 'px';
+    el.style.top = sy + 'px';
+    var mw = el.offsetWidth, mh = el.offsetHeight;
+    if (mh > h - 2 * pad) { mh = Math.max(0, h - 2 * pad); el.style.maxHeight = mh + 'px'; el.style.overflowY = 'auto'; }
+    var left = x + mw > sx + w - pad ? x - mw : x, top = y + mh > sy + h - pad ? y - mh : y;
+    left = Math.max(sx + pad, Math.min(left, sx + w - pad - mw));
+    top = Math.max(sy + pad, Math.min(top, sy + h - pad - mh));
+    el.style.left = left + 'px';
+    el.style.top = top + 'px';
+}
 const menuLeftItems = [
         lmCtxItem('bullseye', 'settings.hk-wave', () => { leftClickWave(); }),
         lmCtxItem('download', 'game2.ctxAttack', () => { leftClickAttack(); }),
@@ -762,6 +784,7 @@ function openContextMenu(evt: MouseEvent) {
             }
             lmCtxFresh(menuLeft, menuLeftItems);
             menuLeft.show(evt.pageX, evt.pageY);
+            lmCtxPlace(menuLeft, evt.pageX, evt.pageY);
         }, time);
         if (typeof _lmCtxOpenTimer !== 'undefined') _lmCtxOpenTimer = tid;
         window.canvasElem.addEventListener('click', hideContextMenu, false);
@@ -781,7 +804,8 @@ function openContextMenu4(evt: MouseEvent) {
         var tid = setTimeout(() => {
             if (_lmCtx4OpenTimer === tid) _lmCtx4OpenTimer = null;
             lmCtxFresh(menuLeft4, menuLeft4Items);
-            menuLeft4.show(evt.pageX, evt.pageY)
+            menuLeft4.show(evt.pageX, evt.pageY);
+            lmCtxPlace(menuLeft4, evt.pageX, evt.pageY);
         }, time);
         _lmCtx4OpenTimer = tid;
         skinEl.addEventListener('click', hideContextMenu4, false);
