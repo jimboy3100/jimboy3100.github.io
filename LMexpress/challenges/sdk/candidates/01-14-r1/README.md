@@ -1,5 +1,7 @@
 # January 14: Survive the Darkness (unpublished API 3 candidate)
 
+**Staged package (#223 B3, D9):** the canonical day is [days/01-14/r1](../../../days/01-14/r1/) (day.ts, description.json, banner and tests.js) on `observe.dyinglight` (contract 1.6.0, family bit 10), from the evidence integration of `recovery/223/jan14-integration-safety` 070af0f0c1. This folder is the frozen candidate snapshot; the staged package holds the current rules (slot 3 Deep Night: decision B3-9 of INVENTORY.md).
+
 Five trials, 15 trophies. The local Dying Light director implements a 600-second scenery cycle: day 0-180 s, dusk 180-240 s, night 240-480 s, deep night 480-540 s, dawn 540-600 s. See LMexpress/utils/dyinglight.ts (PHASES, PROFILES, step, LMDyingLightDirector). Competitive disables the cycle; cycle-off uses a fixed night scene, which does not qualify. Only Immersive and Nightmare with cycle enabled qualify. Audio and scares are independent.
 
 ## Blocking integration contract
