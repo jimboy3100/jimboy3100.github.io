@@ -166,6 +166,10 @@
         script.id = 'lm-shop-script';
         script.type = 'text/javascript';
         script.setAttribute('data-lm-loading', '1');
+        /* review 7650841371 SHOP-F01: shop.js reads this mark on its own tag (document.currentScript) and builds
+         * nothing when its request already ended (timed out, failed, or the tag left the page): a late download
+         * never opens or replaces a window. A tag without the mark (an older loader) runs shop.js as before */
+        script.setAttribute('data-lm-req', String(gen));
         script.onload = function () { settle(false); };
         script.onerror = function () { settle(true); };
         timer = window.setTimeout(function () { timer = undefined; settle(true); }, SHOP_LOAD_TIMEOUT_MS);

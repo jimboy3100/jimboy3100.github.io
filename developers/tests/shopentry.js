@@ -4678,8 +4678,11 @@ async function runRest() {
         shopCtx['application'].socket = shopCtx['ogarioWS'];
         toasts.length = 0;
         pick('Hat');
+        /* review 7650841371 SHOP-F05: Use is off for a Premium only selection, the reason in its tooltip (the
+         * application still refuses a Use that comes anyway) */
+        const f05Locked = one('#UseEffect').disabled === true && one('#UseEffect').attrs['title'] === 'shop.locked';
         use();
-        const premiumBlocked = !('ShopTester' in specialEffectPlayers) && toasts.join() === 'w:shop.notPremium' && marked('lm-shop-locked').includes('Hat');
+        const premiumBlocked = f05Locked && !('ShopTester' in specialEffectPlayers) && toasts.join() === 'w:shop.notPremium' && marked('lm-shop-locked').includes('Hat');
         shopCtx['proLicenceUID'] = 'LIC1';
         use();
         const premiumWithLic = specialEffectPlayers['ShopTester'] === 'Hat' && spfxOutSent.length > 0;
@@ -4763,12 +4766,14 @@ async function runRest() {
         /* a selection is not the effect in use: pick another, the old one stays marked as used */
         const usedNow = appFull._lmLocalSpfx || '';
         pick(usedNow === 'Close' ? 'King' : 'Close');
-        const selApart = marked('lm-shop-selected').length === 1 && J(marked('lm-shop-equipped')) === J([usedNow]) && one('#UseEffect').disabled === false;
-        /* a refused effect (not a valid one) is no success and keeps the effect in use */
+        const selApart = marked('lm-shop-selected').length === 1 && J(marked('lm-shop-equipped')) === J([usedNow]) && one('#UseEffect').disabled === false &&
+            !('title' in one('#UseEffect').attrs);
+        /* a refused effect (not a valid one) is no success and keeps the effect in use; Use is off for it (SHOP-F05) */
         toasts.length = 0;
         pick('NotAnEffect');
+        const f05Invalid = one('#UseEffect').disabled === true && one('#UseEffect').attrs['title'] === 'shop.useFailed';
         use();
-        const refused = appFull._lmLocalSpfx === usedNow && J(toasts) === J(['w:shop.useFailed']) && !toasts.some((t) => t.indexOf('shop.activated') >= 0);
+        const refused = f05Invalid && appFull._lmLocalSpfx === usedNow && J(toasts) === J(['w:shop.useFailed']) && !toasts.some((t) => t.indexOf('shop.activated') >= 0);
         /* the effect in use is not offered in this Shop: its name in "In use", no catalogue tile marked */
         appFull.setLocalSpecialEffect('Vip');
         shopCtx['startSpecialEffectSkin']();
@@ -4780,7 +4785,8 @@ async function runRest() {
          * window's backdrop and the body's modal-open stay; the focus goes back; a second close is harmless */
         const navLinks = one('#nav').querySelectorAll('a');
         fire(navLinks[2], 'click');
-        const catSwitch = one('#animatedLikeGif').style['display'] === '' && one('#imgur').style['display'] === 'none' && navLinks[2].attrs['aria-selected'] === 'true';
+        const catSwitch = one('#animatedLikeGif').style['display'] === '' && one('#imgur').style['display'] === 'none' && navLinks[2].attrs['aria-current'] === 'true' &&
+            !('aria-current' in navLinks[0].attrs) && !('aria-selected' in navLinks[2].attrs);
         /* the close tells shop.js's listeners of this open (its Esc on window) that the window goes */
         let closeTold = 0;
         shop['addEventListener']('lm-shop-close', () => { closeTold++; });
@@ -4810,6 +4816,23 @@ async function runRest() {
         shopCtx['proLicenceUID'] = 'LIC1';
         appFull.setLocalSpecialEffect('Close');
         const follows = J(inUseNames()) === J(['Close']) && J(marked('lm-shop-equipped')) === J(['Close']);
+        /* review 7650841371 SHOP-F04: the effect in use sits in a hidden category and the picture of its "In use"
+         * copy fails: its catalogue tile is marked too, "In use" is made once more without the picture, and a
+         * redraw keeps that copy (no new copy, no new request) */
+        const inUseBox = one('[data-lm-inuse]');
+        const copy1 = inUseBox.children[0];
+        shopCtx['startSpecialEffectSkin']();
+        const keptOnRedraw = inUseBox.children[0] === copy1;
+        fire(copy1.querySelector('img'), 'error');
+        const copy2 = inUseBox.children[0];
+        shopCtx['startSpecialEffectSkin']();
+        appFull.setLocalSpecialEffect('Close');
+        const f04 = {
+            keptOnRedraw,
+            srcMarked: tileOf('Close').classList.contains('lm-shop-img-failed') && tileOf('Close').attrs['aria-label'] === 'Close - shop.imageFailed',
+            rebuiltOnce: copy2 !== copy1 && !copy2.querySelector('img') && copy2.querySelectorAll('.lm-shop-name').length === 1,
+            stable: inUseBox.children[0] === copy2 && inUseBox.children.length === 1
+        };
         /* review R3: a Stop the application refuses changes nothing (the stored choice stays) and is told */
         const realSet = appFull.setLocalSpecialEffect;
         appFull.setLocalSpecialEffect = () => false;
@@ -4822,6 +4845,7 @@ async function runRest() {
         const closed = !shop.isConnected && !(winLs['keydown'] || []).length && !(hookLs['localSpfxChange'] || []).length;
         check('#209 SHOP-R05 scoped close: the close removes only the Shop and its listeners (tells shop.js\'s), other backdrops and body classes stay, focus returns; categories switch; a reopen restores the marks from the state', catSwitch && escClosed && closed && reopenMarks, { catSwitch, escClosed, closed, reopenMarks });
         check('#209 review R3/R5: the marks follow a change made elsewhere, a refused Stop keeps the choice, an effect not offered is not selected; a cached failed picture shows the name, locked and unknown effects told apart in the label', follows && stopRefused && Object.values(r5).every(Boolean), Object.assign({ follows, stopRefused }, r5));
+        check('#209 review 7650841371 SHOP-F04: a failed picture of the "In use" copy marks its catalogue tile, "In use" is made once more without it, redraws keep the copy', Object.values(f04).every(Boolean), f04);
         /* review R4: a free animated effect is free from its definition, without the Shop's list of the open */
         const listNow = shopCtx['tempAnimatedCoolArray'];
         shopCtx['tempAnimatedCoolArray'] = [];
@@ -4844,8 +4868,18 @@ async function runRest() {
         const shopJs = rd('LMexpress/shop/shop.js');
         const appended = [];
         let closes = 0;
+        /* the page's document (shop.js reads its focus and the script tag that runs it) */
+        const sdoc = {
+            getElementById: (id) => (id === 'LMShop' ? curShop : null), activeElement: null, body: { body: true }, currentScript: null
+        };
         const mkShopEl = () => {
-            const e = { isConnected: true, ls: {}, addEventListener: (t, f) => { (e.ls[t] = e.ls[t] || []).push(f); } };
+            const e = {
+                isConnected: true, ls: {}, addEventListener: (t, f) => { (e.ls[t] = e.ls[t] || []).push(f); },
+                /* its close button, which takes the focus */
+                querySelector: (q) => (q === '#CloseLMShop' ? { focus: () => { sdoc.activeElement = e; } } : null),
+                contains: (o) => o === e,
+                dispatchEvent: (ev) => { (e.ls[ev.type] || []).slice().forEach((f) => f(ev)); return true; }
+            };
             return e;
         };
         let curShop = null;
@@ -4854,6 +4888,7 @@ async function runRest() {
         const pend = [];
         const inits = [];
         const sToasts = [];
+        const closeBtn = [];
         const closeShop = (el) => {
             if (!el || !el.isConnected)
                 return;
@@ -4870,7 +4905,9 @@ async function runRest() {
                 after: (h) => { appended.push('AFTER:' + h); return o; },
                 remove: () => { if (sel && typeof sel === 'object')
                     sel.isConnected = false; return o; },
-                on: () => o, css: () => o, children: () => o, length: 0
+                on: (_t, fn) => { if (sel === '#CloseLMShop' && typeof fn === 'function')
+                    closeBtn.push(fn); return o; },
+                css: () => o, children: () => o, length: 0
             };
             return o;
         };
@@ -4886,7 +4923,8 @@ async function runRest() {
             _lmShopClose: () => { closes++; closeShop(curShop); },
             _lmShopInit: (id) => { inits.push(id); },
             _lmLoader: { load: () => new Promise((res, rej) => { pend.push({ res, rej }); }) },
-            document: { getElementById: (id) => (id === 'LMShop' ? curShop : null) },
+            document: sdoc,
+            Event: function (t) { this.type = t; },
             addEventListener: (t, fn, cap) => { sWin.push({ t, fn, cap: !!cap }); },
             removeEventListener: (t, fn, cap) => {
                 const i = sWin.findIndex((l) => l.t === t && l.fn === fn && l.cap === !!cap);
@@ -4953,6 +4991,63 @@ async function runRest() {
         vm.runInContext(shopJs, sctx, { filename: 'shop.js' });
         r1['emptyDefsKeep'] = J(sctx['tempAnimatedCoolArray']) === J(keepArr) && keepArr.length > 0;
         check('#209 review R1/R2/R4/R6 shop.js per open: Esc on window in capture and the keys kept in the window from its insertion, the shield, a stale load initialises nothing, a failed load closes the window and tells it, no definitions keep the free list, its own backdrop class', Object.values(r1).every(Boolean), r1);
+        /* #209 review 7650841371 SHOP-F01: a shop.js run whose Shop button request already ended (its tag marked
+         * data-lm-req, the loading mark gone or the tag out of the page) builds nothing; the current request, a
+         * tag of an older loader (no mark) and a run without a tag build the window */
+        sctx['animatedskins'] = { bomb: { id: 'bomb', frames: [{ id: 'b1' }] } };
+        const runWith = (tag) => {
+            const n = appended.length;
+            sdoc.currentScript = tag;
+            try {
+                vm.runInContext(shopJs, sctx, { filename: 'shop.js' });
+            }
+            finally {
+                sdoc.currentScript = null;
+            }
+            return appended.length - n;
+        };
+        const reqTag = (attrs, connected) => ({
+            id: 'lm-shop-script', isConnected: connected,
+            hasAttribute: (k) => k in attrs, getAttribute: (k) => (k in attrs ? attrs[k] : null)
+        });
+        const f01 = {
+            timedOut: runWith(reqTag({ 'data-lm-req': '1' }, false)) === 0,
+            superseded: runWith(reqTag({ 'data-lm-req': '2', 'data-lm-loading': '1' }, false)) === 0,
+            current: runWith(reqTag({ 'data-lm-req': '3', 'data-lm-loading': '1' }, true)) === 1,
+            olderLoader: runWith(reqTag({}, false)) === 1,
+            noTag: runWith(null) === 1
+        };
+        check('#209 review 7650841371 SHOP-F01: a late shop.js of an ended Shop button request (timed out, failed or replaced) builds no window; the current request, an older loader\'s tag and no tag do', Object.values(f01).every(Boolean), f01);
+        /* SHOP-F02/F03: before shopscript.js ever loaded (no _lmShopClose), every way a window goes (its close
+         * button, a newer open) takes its Esc listener off at once, without a key, and gives the focus back to the
+         * opener; the focus goes into the window when it is inserted */
+        const keepClose = sctx['_lmShopClose'];
+        delete sctx['_lmShopClose'];
+        const shopOpener = { isConnected: true, focus: () => { sdoc.activeElement = shopOpener; } };
+        const f02 = { closeButton: true, focusIn: true, focusBack: true, replaced: false, noLeft: false };
+        for (let i = 0; i < 5; i++) {
+            sdoc.activeElement = shopOpener;
+            vm.runInContext(shopJs, sctx, { filename: 'shop.js' });
+            const s5 = curShop;
+            f02.focusIn = f02.focusIn && !!s5 && sdoc.activeElement === s5;
+            closeBtn[closeBtn.length - 1]?.({ preventDefault() { } });
+            f02.closeButton = f02.closeButton && !!s5 && !s5.isConnected && escLs().length === 0;
+            f02.focusBack = f02.focusBack && sdoc.activeElement === shopOpener;
+        }
+        sdoc.activeElement = shopOpener;
+        vm.runInContext(shopJs, sctx, { filename: 'shop.js' });
+        const firstOpen = curShop;
+        vm.runInContext(shopJs, sctx, { filename: 'shop.js' });
+        const secondOpen = curShop;
+        f02.replaced = !!firstOpen && !firstOpen.isConnected && !!secondOpen && secondOpen.isConnected && escLs().length === 1;
+        closeBtn[closeBtn.length - 1]?.({ preventDefault() { } });
+        f02.noLeft = escLs().length === 0 && !!secondOpen && !secondOpen.isConnected;
+        sctx['_lmShopClose'] = keepClose;
+        check('#209 review 7650841371 SHOP-F02/F03: before shopscript.js loaded, a close or a newer open removes the window\'s Esc listener at once (5 opens and closes, no key) and gives the focus back; the focus is in the window from its insertion', Object.values(f02).every(Boolean), f02);
+        /* SHOP-F06: the definitions of the free animated effects (animated-skins.js) are a blocking script of
+         * play.html, run before any Shop can open: the category is complete when it is built */
+        const f06 = /<script src="[^"]*\/LMexpress\/modules\/skins\/animated-skins\.js\?v=[^"]*"><\/script>/.test(rd('play.html'));
+        check('#209 review 7650841371 SHOP-F06: animated-skins.js is a blocking script of play.html (no async or defer), so the Shop never opens before the definitions', f06);
     }
     /* The Shop button (BeforeLegendmodShop, shop-loader.js) runs shop.js again on every click, one request at
      * a time. jQuery's append() never lets the browser load a script element: it inserts it disabled and
@@ -4997,7 +5092,9 @@ async function runRest() {
         const r = {
             jqueryEvaluatesItself: /_evalUrl\(\w+\.src/.test(jq),
             byDom: added.length === 1 && jqAppended.length === 0 && /\/LMexpress\/shop\/shop\.js\?v=3\.5$/.test(added[0]?.src || ''),
-            oneAtATime: added.length === 1
+            oneAtATime: added.length === 1,
+            /* review 7650841371 SHOP-F01: the request's tag carries its mark (shop.js checks it when it runs) */
+            reqMark: added[0]?.getAttribute('data-lm-req') === '1' && added[0]?.getAttribute('data-lm-loading') === '1'
         };
         added[0]?.onload?.();
         open(); /* loaded: the next click runs shop.js again */

@@ -61,15 +61,26 @@ function _lmShopRender() {
             usedTile = tile;
     });
     var inUse = shop.querySelector('[data-lm-inuse]');
-    if (inUse) {
+    /* review 7650841371 SHOP-F04: "In use" is made again only when what it shows changed (the effect, its
+     * tile's marks and label), not on every redraw */
+    var ut = usedTile;
+    var inUseKey = used ? used + '|' + (ut ? ut.className + '|' + ut.title : '-') : '|' + lmT('shop.noneInUse');
+    if (inUse && (inUse.getAttribute('data-lm-key') !== inUseKey || !inUse.firstChild)) {
+        inUse.setAttribute('data-lm-key', inUseKey);
         while (inUse.firstChild)
             inUse.removeChild(inUse.firstChild);
-        if (usedTile) {
-            var copy = usedTile.cloneNode(true);
+        if (ut) {
+            var copy = ut.cloneNode(true);
             copy.classList.remove('lm-shop-selected', 'lm-shop-locked');
             copy.removeAttribute('tabindex');
             copy.removeAttribute('role');
             copy.removeAttribute('aria-pressed');
+            /* a tile whose picture failed is copied without it (its name is in it): not asked for again */
+            if (ut.classList.contains('lm-shop-img-failed')) {
+                var ci = copy.querySelector('img');
+                if (ci && ci.parentNode)
+                    ci.parentNode.removeChild(ci);
+            }
             inUse.appendChild(copy);
         }
         else if (used) {
@@ -92,8 +103,18 @@ function _lmShopRender() {
     if (field && field.value !== sel)
         field.value = sel;
     var useB = shop.querySelector('#UseEffect'), stopB = shop.querySelector('#UseEffect2');
-    if (useB)
-        useB.disabled = !sel || sel === used || !_lmShopOffered(shop, sel);
+    if (useB) {
+        /* review 7650841371 SHOP-F05: Use is off for a selection the application would refuse (not a known
+         * effect, or Premium only), with the reason as its tooltip; the tile's label tells it too. The
+         * application still checks every Use (no change to who may use what) */
+        var selBad = !!sel && !!valid && !valid(sel), selLocked = !!sel && !selBad && !!can && !can(sel);
+        useB.disabled = !sel || sel === used || !_lmShopOffered(shop, sel) || selBad || selLocked;
+        var why = selBad ? lmT('shop.useFailed') : selLocked ? lmT('shop.locked') : '';
+        if (why)
+            useB.title = why;
+        else
+            useB.removeAttribute('title');
+    }
     if (stopB)
         stopB.disabled = !used;
 }
@@ -221,10 +242,18 @@ window._lmShopInit = function (openId) {
      * any picture gets its address; one that failed before (a cached failure) is marked below (review R5) */
     var markFailed = function (img) {
         var tile = img.closest('.skin-box');
-        if (tile && !tile.classList.contains('lm-shop-img-failed')) {
-            _lmShopNameIn(tile, _lmShopTileName(tile));
-            _lmShopRender();
+        if (!tile || tile.classList.contains('lm-shop-img-failed'))
+            return;
+        var name = _lmShopTileName(tile);
+        _lmShopNameIn(tile, name);
+        /* review 7650841371 SHOP-F04: a failed picture of the "In use" copy marks its catalogue tile too; the
+         * copy made from it then has no picture, so no copy asks for it again (one redraw, no loop) */
+        if (tile.closest('[data-lm-inuse]')) {
+            var src = _lmShopTiles(shop).filter(function (t) { return _lmShopTileName(t) === name; })[0];
+            if (src && !src.classList.contains('lm-shop-img-failed'))
+                _lmShopNameIn(src, name);
         }
+        _lmShopRender();
     };
     shop.addEventListener('error', function (e) {
         var t = e.target;
@@ -259,10 +288,15 @@ window._lmShopInit = function (openId) {
     });
     var show = function (link) {
         var id = String(link.getAttribute('href') || '').slice(1);
+        /* review 7650841371 SHOP-F03: plain links to the category they show (aria-controls), the shown one
+         * aria-current; no tab roles without the tab list's keys (links keep their native Tab and Enter) */
         Array.prototype.forEach.call(shop.querySelectorAll('#nav a[href]'), function (a) {
             var on = a === link;
             a.classList.toggle('active', on);
-            a.setAttribute('aria-selected', on ? 'true' : 'false');
+            if (on)
+                a.setAttribute('aria-current', 'true');
+            else
+                a.removeAttribute('aria-current');
         });
         Array.prototype.forEach.call(shop.querySelectorAll('.skins-wrapper'), function (w) { w.style.display = w.id === id ? '' : 'none'; });
         var sc = shop.querySelector('#LMShop3');

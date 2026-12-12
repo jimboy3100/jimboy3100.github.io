@@ -1,6 +1,14 @@
 // @ts-check
 //v0.13c
 
+/* review 7650841371 SHOP-F01: the Shop button's request (BeforeLegendmodShop, shop-loader.js) marks its tag
+ * data-lm-req and keeps data-lm-loading until the tag's load. A run whose request already ended (timed out or
+ * failed: the mark is gone and the tag is out of the page; or a newer click replaced the tag) builds nothing,
+ * so a late download never opens a window nor replaces a newer one. Any other tag (an older loader) builds the
+ * window as before */
+var _lmShopReqTag = document.currentScript;
+if (!(_lmShopReqTag && _lmShopReqTag.id === 'lm-shop-script' && _lmShopReqTag.hasAttribute('data-lm-req') &&
+	(!_lmShopReqTag.isConnected || _lmShopReqTag.getAttribute('data-lm-loading') !== '1'))) {
 
 	window.tempModeratorSkin=""
 		if (String($("#nick").val() || "").includes('℄')){
@@ -121,8 +129,16 @@
             /* shopscript.js tells its own window from a newer one by this */
             var _lmShopThisOpen = window._lmShopOpenId = (window._lmShopOpenId || 0) + 1;
             /* the window open before closes through its own path (only what it added goes) */
+            /* review 7650841371 SHOP-F02: before shopscript.js ever loaded, the window is told it goes (its open
+             * takes its Esc listener off and gives the focus back at once) and then removed */
             if (typeof window._lmShopClose === 'function') window._lmShopClose();
-            else $('#LMShop').remove();
+            else {
+                var _lmShopOld = document.getElementById('LMShop');
+                if (_lmShopOld) {
+                    try { _lmShopOld.dispatchEvent(new Event('lm-shop-close')); } catch (e) { console.warn('[LM SHOP] close:', e); }
+                    $(_lmShopOld).remove();
+                }
+            }
             /* the windows' shared look (ui-kit: --lm-w-bg, --lm-w-head, --lm-w-*) */
             if (typeof window.lmUiKit === 'function') { try { window.lmUiKit(); } catch (e) { console.warn('[LM SHOP] ui kit:', e); } }
             /* #209 SHOP-R05: a window of its own on <body>, not inside the menu (#overlays): it hid with
@@ -168,11 +184,11 @@
         '<div id="nav">' +
             '<ul>' +
 
-                '<li><a href="#imgur" class="active" role="tab" data-i18n="shop.premium">Premium</a></li>' +
-				'<li><a href="#lowres" role="tab" data-i18n="shop.watermarks">WaterMarks</a></li>' +
-				'<li><a href="#animatedLikeGif" role="tab" data-i18n="shop.animatedFree">Animated-Free</a></li>' +
-				'<li><a href="#free" role="tab" data-i18n="shop.free">Free</a></li>' +
-				'<li><a href="#vanillaskins" role="tab" data-i18n="shop.inUse">In Use</a></li>' +
+                '<li><a href="#imgur" class="active" aria-controls="imgur" aria-current="true" data-i18n="shop.premium">Premium</a></li>' +
+				'<li><a href="#lowres" aria-controls="lowres" data-i18n="shop.watermarks">WaterMarks</a></li>' +
+				'<li><a href="#animatedLikeGif" aria-controls="animatedLikeGif" data-i18n="shop.animatedFree">Animated-Free</a></li>' +
+				'<li><a href="#free" aria-controls="free" data-i18n="shop.free">Free</a></li>' +
+				'<li><a href="#vanillaskins" aria-controls="vanillaskins" data-i18n="shop.inUse">In Use</a></li>' +
                 '<li><input type="text" id="skin-url" placeholder="Special Skin Effect" data-i18n-placeholder="shop.effect" aria-label="Special Skin Effect" data-i18n-aria-label="shop.effect" readonly></li>' +
 		'<li><button type="button" id="UseEffect" data-i18n="shop.use" disabled>Use</button></li>' +
 		'<li><button type="button" id="UseEffect2" data-i18n="shop.stop" disabled>Stop</button></li>' +
@@ -245,9 +261,21 @@
 				var el = document.getElementById('LMShop');
 				if (!el) return;
 				var shopEl: HTMLElement = el;
+				/* review 7650841371 SHOP-F02/F03: the element that had the focus before this open (the Shop button) */
+				var act = document.activeElement as HTMLElement | null;
+				var back = act && act !== document.body && !shopEl.contains(act) ? act : null;
+				/* this open's own cleanup, once, on every way the window goes (its close, a newer open, a failed
+				 * load, shopscript.js's close): its Esc listener goes at once (no key needed) and the focus goes back */
+				var released = false;
+				var release = function () {
+					if (released) return;
+					released = true;
+					window.removeEventListener('keydown', onEsc, true);
+					if (back && back.isConnected && typeof back.focus === 'function') { try { back.focus(); } catch (e) { console.warn('[LM SHOP] focus:', e); } }
+				};
 				var close = function () {
 					if (typeof window._lmShopClose === 'function') window._lmShopClose();
-					else $(shopEl).remove();
+					else { release(); $(shopEl).remove(); }
 				};
 				var onEsc = function (e: KeyboardEvent) {
 					if (!shopEl.isConnected) { window.removeEventListener('keydown', onEsc, true); return; }
@@ -260,13 +288,17 @@
 				};
 				window.addEventListener('keydown', onEsc, true);
 				/* the close path (shopscript.js) tells its window it is going */
-				shopEl.addEventListener('lm-shop-close', function () { window.removeEventListener('keydown', onEsc, true); });
+				shopEl.addEventListener('lm-shop-close', release);
 				shopEl.addEventListener('keydown', function (e: KeyboardEvent) { e.stopPropagation(); });
 				if (window.LM && window.LM.ui && typeof window.LM.ui.shield === 'function') window.LM.ui.shield(shopEl);
 				$('#CloseLMShop').on('click', function (e: Event) {
 					e.preventDefault();
 					close();
 				});
+				/* review 7650841371 SHOP-F03: the focus goes into the window when it is inserted (not once its script
+				 * loaded), so the keys pressed meanwhile stay in it and never reach the game */
+				var focusTo = shopEl.querySelector('#CloseLMShop') as HTMLElement | null;
+				if (focusTo && typeof focusTo.focus === 'function') { try { focusTo.focus({ preventScroll: true }); } catch (e) { console.warn('[LM SHOP] focus:', e); } }
 				var L = window._lmLoader;
 				var url = 'https://www.legendmod.ml/LMexpress/shop/shopscript.js?v=' + encodeURIComponent(String(window.OgVer || ''));
 				var p = L && typeof L.load === 'function' ? L.load('lmShopScript', url) : Promise.reject(new Error('[LM SHOP] no feature loader'));
@@ -278,8 +310,9 @@
 					/* the next open tries again (the loader does not keep a failure) */
 					if (!current()) return;
 					if (window.toastr) toastr.error(lmT('lmx.ex.shopLoadFailed'));
-					window.removeEventListener('keydown', onEsc, true);
+					release();
 					$(shopEl).remove();
 				});
 			})(_lmShopThisOpen);
+}
 //$(".modal-dialog").draggable()
