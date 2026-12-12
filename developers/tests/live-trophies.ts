@@ -1335,8 +1335,11 @@ async function familyTests(): Promise<void> {
         JSON.stringify(o1.units) === JSON.stringify([{ life: L, earning: true, state: 'alive', input: true, cells: 1, mass: 25 }]) &&
         !!own1 && own1.x === 100 && own1.y === 200 && own1.r === 50 && own1.mass === 25 && !!o1.cells && !!o1.cells[3] && own1.id === o1.cells[3].id, [o1, L]);
     /* a multibox unit with the input focus: listed with its own state, cells and mass; its split, eject and aim inputs observed under its own life */
+    let unitWorldAt: number | undefined | null = null;
     const u2Obj: Record<string, unknown> = {
         player: true, active: true, number: 2, connectionGeneration: 5, _lmLife: 3, _lmUnitState: 6, _lmOwnIdList: [7, 8], playerMass: 77.9,
+        get _lmWorldAt() { return unitWorldAt === null ? Number(vm.runInContext('performance.now()', f.ctx)) : unitWorldAt; },
+        get _lmWorldApplyAt() { return Number(vm.runInContext('performance.now()', f.ctx)); },
         _lmPosX: 450, _lmPosY: 550, _lmPosAt: wall - 5, transformReady: () => true, rawToMainX: (x: number) => x + 10, rawToMainY: (y: number) => y - 20
     };
     f.ctx['spects'] = [u2Obj];
@@ -1363,6 +1366,22 @@ async function familyTests(): Promise<void> {
         u2 === 'true:alive:false:1:25:false false:alive:true:2:77:true' && !!o2 && !o2.incomplete.length &&
         u2In === 'split:true:460,530,eject:true:460,530,aim:true:460,530' && !!o2b && !o2b.incomplete.length && u2InB === 'split:true:-,aim:true:-',
         [u2, o2 && o2.incomplete, u2In, u2InB]);
+    for (const [label, stamp] of [['stale', 1], ['missing', undefined], ['future', Number(vm.runInContext('performance.now()', f.ctx)) + 10000]] as const) {
+        unitWorldAt = stamp;
+        const from = f.sink.length;
+        f.packet();
+        await until(() => f.sink.slice(from).some(m => m['kind'] === 'frame'));
+        const fr = f.sink.slice(from).find(m => m['kind'] === 'frame') as unknown as TrophyDayFrame | undefined;
+        const ob = fr?.observed, unit = ob?.units?.[1];
+        check('F3 ' + label + ' secondary world is not alive mass evidence', !!ob && ob.incomplete.some(g => g.family === 'observe.units') &&
+            !!unit && unit.state === 'unknown' && unit.mass === 0 && unit.cells === 0, ob);
+    }
+    unitWorldAt = null;
+    const recover = f.sink.length;
+    f.packet();
+    await until(() => f.sink.slice(recover).some(m => m['kind'] === 'frame'));
+    const recovered = (f.sink.slice(recover).find(m => m['kind'] === 'frame') as unknown as TrophyDayFrame | undefined)?.observed;
+    check('F3 secondary world recovery restores fresh evidence', !!recovered && !recovered.incomplete.length && recovered.units?.[1]?.state === 'alive' && recovered.units[1].mass === 77, recovered);
     f.ctx['spects'] = [];
     f.ctx['multiboxPlayerEnabled'] = 0;
     /* a failed update hands over nothing of its families; the next one only its own */

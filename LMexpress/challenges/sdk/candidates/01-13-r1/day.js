@@ -58,6 +58,11 @@
         }
         acceptMask(f) {
             const w = f.world, o = f.observed, units = o?.units, inputs = o?.inputs, party = o?.party;
+            // Missing observations reported as incomplete are continuity breaks, not evaluator faults.
+            if (!f.eligible || !f.continuity || (o && o.incomplete.length)) {
+                this.resetContinuity();
+                return this.mask();
+            }
             if (!w || !o || !units || !inputs || !party || units.length > 6 || inputs.length > 32 ||
                 !mass(w.mass) || typeof w.intervalMs !== 'number' || !Number.isFinite(w.intervalMs) || w.intervalMs < 0 || w.intervalMs > 1000)
                 throw Error('Missing or invalid January 13 evidence');
@@ -72,7 +77,7 @@
             const alive = units.filter(u => u.state === 'alive' && u.cells > 0 && u.mass > 0);
             const focus = alive.filter(u => u.input);
             const main = units.filter(u => u.earning);
-            if (!f.eligible || !f.continuity || !A.validOwnership(f) || o.incomplete.length ||
+            if (!A.validOwnership(f) ||
                 party.token || party.relayClaims !== 0 || party.membership === 'claimed' ||
                 main.length !== 1 || main[0]?.life !== f.localLife || main[0]?.state !== 'alive' ||
                 main[0]?.mass !== w.mass || main[0]?.cells !== w.count ||

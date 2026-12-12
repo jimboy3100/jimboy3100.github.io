@@ -8,3 +8,5 @@ Run node LMexpress/challenges/sdk/candidates/01-13-r1/tests.js from the reposito
 ## Verification
 
 Pinned TypeScript 5.7.3 strict isolated compilation and Node syntax check passed. 40 candidate checks passed, including adapter-to-runtime-to-ledger synthetic action pairs, durable slot 2 award, and zero malformed messages or evaluator faults. No official live-game or browser certification was performed.
+
+The collector now rejects cached secondary mass if its monotonic receive/apply timestamps are missing, future-dated, uncommitted or more than one second old. Day 13 treats an explicitly incomplete family as a continuity break rather than an evaluator fault. The candidate stays unpublished pending the full repository build, browser integration and official gameplay certification.

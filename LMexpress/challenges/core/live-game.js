@@ -438,16 +438,25 @@
             unitData.length = 0;
             unitKeys.push('');
             unitData.push(alive ? 1 : 2, focus ? 0 : 1, cells, mass);
+            let staleUnit = false;
             for (let i = 0; i < sps.length; i++) {
                 const s = sps[i];
                 if (!s || s.player !== true)
                     continue;
                 /* its own ids and mass as its own connection committed them (spect.js) */
                 const ids = s._lmOwnIdList, m = +s.playerMass, st = s._lmUnitState;
+                const state = st === undefined ? (s.active === true ? 1 : 0) : UNIT_STATE[st] || 0;
+                // Both stamps use performance.now(); _lmWorldStamp() converts to wall time.
+                const rx = s._lmWorldAt, applied = s._lmWorldApplyAt;
+                const stale = state === 1 && !(Number.isFinite(rx) && Number.isFinite(applied) &&
+                    rx > 0 && applied >= rx && applied <= txT && txT - rx <= 1000);
+                staleUnit = staleUnit || stale;
                 unitKeys.push(unitKeyOf(s));
-                unitData.push(st === undefined ? (s.active === true ? 1 : 0) : UNIT_STATE[st] || 0, focus && s.number === focus ? 1 : 0, ids ? ids.length : 0, isFinite(m) && m >= 0 ? Math.floor(m) : 0);
+                unitData.push(stale ? 0 : state, focus && s.number === focus ? 1 : 0, stale ? 0 : ids ? ids.length : 0, stale ? 0 : isFinite(m) && m >= 0 ? Math.floor(m) : 0);
             }
             pushX({ kind: 'x.units', packet, keys: unitKeys, data: unitData });
+            if (staleUnit)
+                pushX({ kind: 'x.incomplete', packet, family: 'units', reason: 'unavailable' });
         }
         if (sps && (fam & F_INPUT)) {
             const nowWall = Date.now();

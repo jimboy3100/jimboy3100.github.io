@@ -13,13 +13,13 @@ const eq=(name,a,b)=>{assert.deepEqual(a,b,name);passes++;console.log('ok '+name
  eq('Party refused',sdk.negotiate(day.requiredCapabilities,A.descriptor,'agario.party').ok,false);
  function driver(checkpoint=null){
   const m=day.create(checkpoint);let at=0,seq=0;
-  const frame=({n=2,masses=Array(n).fill(4000),focus=0,action=false,dt=1000,credit=dt,party=false,missing=false,continuous=true,eligible=true,replace=-1,dead=-1,skip=0,wrong=false,stale=false,duplicate=false}={})=>{
+  const frame=({n=2,masses=Array(n).fill(4000),focus=0,action=false,dt=1000,credit=dt,party=false,missing=false,continuous=true,eligible=true,replace=-1,dead=-1,skip=0,wrong=false,stale=false,duplicate=false,omit=''}={})=>{
    const prev=at;at+=dt;seq+=skip+1;
    const units=masses.map((mass,i)=>({life:'life'+(i===replace?'new'+i:i),earning:i===0,state:i===dead?'dead':'alive',input:i===focus,cells:i===dead?0:1,mass}));
    if(duplicate)units[1].life=units[0].life;
    const local=units[0].life;
    const inputs=action?[{life:units[wrong?(focus+1)%n:focus].life,action:'split',t:stale?prev:at}]:[];
-   return m.acceptMask({kind:'frame',version:1,stream:'stream',life:local,localLife:local,ownedLives:units.map(u=>u.life),seq,at,eligible,continuity:continuous,spawnConfirmed:seq===1,world:{mass:masses[0],count:1,intervalMs:credit},observed:{units,inputs,incomplete:missing?[{family:'observe.input',reason:'missing'}]:[],party:{mode:':ffa',token:party,relayClaims:0,membership:'unknown'}}});
+   return m.acceptMask({kind:'frame',version:1,stream:'stream',life:local,localLife:local,ownedLives:units.map(u=>u.life),seq,at,eligible,continuity:continuous,spawnConfirmed:seq===1,world:{mass:masses[0],count:1,intervalMs:credit},observed:{...(omit==='units'?{}:{units}),...(omit==='input'?{}:{inputs}),incomplete:missing?[{family:'observe.'+(omit||'input'),reason:'missing'}]:[],party:{mode:':ffa',token:party,relayClaims:0,membership:'unknown'}}});
   };
   return {m,frame,p:()=>m.checkpoint().data};
  }
@@ -44,6 +44,26 @@ const eq=(name,a,b)=>{assert.deepEqual(a,b,name);passes++;console.log('ok '+name
  d=driver();d.frame({n:6,masses:[4000,4000,4000,4000,4000,999]});for(let i=0;i<90;i++)d.frame({n:6,masses:[4000,4000,4000,4000,4000,999],focus:i%6,action:i<6});eq('six needs individual minimum',d.p().six,0);
  assert.throws(()=>day.create({...cp,data:{...cp.data,six:2}}));passes++;
  d=driver();assert.throws(()=>d.frame({duplicate:true}));passes++;
+ for(const omit of ['units','input']){
+  d=driver();d.frame();d.frame({action:true});d.frame({focus:1,action:true,missing:true,omit});d.frame({focus:1,action:true});
+  eq('reported missing '+omit+' resets the unfinished pair without fault',d.p().switches,0);
+  d.frame({focus:0,action:true});d.frame({focus:1,action:true});eq('recovery after missing '+omit,d.p().switches,1);
+ }
+ // Test the emitted collector branch (same body used by famState). No actual server is required.
+ const source=read('../../../core/live-game.js');
+ const start=source.indexOf('        if (sps && (fam & F_UNITS)) {');
+ const end=source.indexOf('        if (sps && (fam & F_INPUT)) {',start);
+ assert.ok(start>=0&&end>start,'collector units branch');
+ const observe=new Function('sps','txT','const F_UNITS=1,fam=1,W={multiboxPlayerEnabled:2},unitKeys=[],unitData=[],alive=true,cells=1,mass=4000,packet=1,UNIT_STATE=[0,3,3,3,3,2,1,4,2,2,4,0,0,0,4],out=[],unitKeyOf=s=>"u"+s.number,pushX=x=>out.push(x);'+source.slice(start,end)+'return out;');
+ const unit={player:true,number:2,_lmUnitState:6,_lmOwnIdList:[12],playerMass:4000,_lmWorldAt:1000,_lmWorldApplyAt:1010};
+ const tile={player:false,number:10,playerMass:999999};
+ const snapshot=(u,t=2000)=>observe([u,tile],t);
+ eq('fresh unit and spectator exclusion',snapshot(unit)[0].data,[1,0,1,4000,1,1,1,4000]);
+ for(const [label,u] of [['stale',{...unit,_lmWorldAt:999}],['unavailable',{...unit,_lmWorldAt:undefined}],['unapplied',{...unit,_lmWorldApplyAt:999}],['future',{...unit,_lmWorldAt:2001,_lmWorldApplyAt:2001}]]){
+  const r=snapshot(u);
+  eq('collector rejects '+label+' world',[r[0].data.slice(4),r[1].family,r[1].reason],[[0,1,0,0],'units','unavailable']);
+ }
+ eq('collector recovery restores mass',snapshot({...unit,_lmWorldAt:2050,_lmWorldApplyAt:2060},2100)[0].data.slice(4),[1,1,1,4000]);
  // Synthetic records through the actual adapter, runtime and ledger.
  const tasks=[],days=new Map(),awards=new Map();
  const clone=x=>JSON.parse(JSON.stringify(x));
@@ -59,17 +79,26 @@ const eq=(name,a,b)=>{assert.deepEqual(a,b,name);passes++;console.log('ok '+name
  let packet=0;
  const rec=o=>h.record({t:clock,conn:1,life:1,epoch:1,packet:0,...o});
  rec({kind:'life.start',joined:false});
- const other='u2.g1.l1';
- async function world(focus,action){
-  const n=++packet;clock+=40;
-  if(action)h.detail({kind:'x.input',t:clock-1,action:'eject',unit:focus?other:'',x:0,y:0});
-  h.detail({kind:'x.units',packet:n,keys:['',other],data:[1,focus?0:1,1,4000,1,focus?1:0,1,4000]});
+ async function world(focus,action,unitCount=2,missing=false){
+  const n=++packet;clock+=100;
+  const keys=Array.from({length:unitCount},(_,i)=>i?'u'+(i+1)+'.g1.l1':'');
+  if(action)h.detail({kind:'x.input',t:clock-1,action:'eject',unit:keys[focus],x:0,y:0});
+  if(missing)h.detail({kind:'x.incomplete',packet:n,family:'units',reason:'unavailable'});
+  else h.detail({kind:'x.units',packet:n,keys,data:keys.flatMap((_,i)=>[1,i===focus?1:0,1,4000])});
   h.detail({kind:'x.party',mode:':ffa',token:false,relayClaims:0});
-  h.detail({kind:'x.world',packet:n,cells:[1,4000],units:[other],multibox:true,unexplained:false});
-  rec({kind:'world',packet:n,mass:4000,cells:1,dt:40,fed:false});await flush();
+  h.detail({kind:'x.world',packet:n,cells:[1,4000],units:keys.slice(1),multibox:true,unexplained:false});
+  rec({kind:'world',packet:n,mass:4000,cells:1,dt:100,fed:false});await flush();
  }
  await world(0,false);
  for(let i=0;i<6;i++)await world(i%2,true);
+ eq('adapter -> SDK -> slot two awarded before roster change',[...awards.values()].filter(a=>a.slot===2).length,1);
+ await world(0,false,6);
+ await world(1,true,6,true);
+ await world(0,false,6);
+ for(let i=0;i<18;i++)await world(i%6,true,6);
+ eq('adapter -> SDK -> slot three awarded on six distinct lives',[...awards.values()].filter(a=>a.slot===3).length,1);
+ for(let i=0;i<1210;i++)await world(i%6,i%12<6,6);
+ eq('adapter -> SDK -> all five awards',[...awards.values()].map(a=>a.slot).sort((a,b)=>a-b),[1,2,3,4,5]);
  const diag=att.diagnostics();
  const det=att.detach();await flush();await det;
  eq('adapter -> SDK -> durable action pairs',[...days.values()][0]?.group?.checkpoint?.data?.switches,3);
