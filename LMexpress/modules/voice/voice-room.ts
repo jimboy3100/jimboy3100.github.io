@@ -21,6 +21,10 @@
     var MEMBERSHIP_CONFIRM_MS = 5000;
     var MAX_OFF_RETRIES = 3;
     var OFF_RETRY_BASE_MS = 1000;
+    // A listen join that failed (not sent, no confirmation, no TURN reply) is retried after 5 and 10 s,
+    // then the user is told once; a change of availability, room or speaker setting starts over.
+    var MAX_LISTEN_RETRIES = 2;
+    var LISTEN_RETRY_BASE_MS = 5000;
     // A peer with no remote description after this long failed its negotiation (a lost offer or
     // answer, or an offerer still holding the connection this side rebuilt). The answerer waits
     // twice as long: the offer it needs comes from the other side's own timeout or ICE failure.
@@ -427,6 +431,10 @@
         peerPrefs = new Map<string, { volume: number; muted: boolean }>();
         peerRetries = new Map<string, number>();
         peerRetryTimers = new Map<string, ReturnType<typeof setTimeout>>();
+        // A peer whose bounded recovery ran out: its room epoch and mode then. It is not rebuilt by
+        // a later roster of the same membership (another member joining, a revision bump); it is
+        // when the peer leaves, changes mode, the epoch changes or this client rejoins (closeAll).
+        peerGaveUp = new Map<string, string>();
         playbackBlocked = false;
         private confirmTimer: ReturnType<typeof setTimeout> | null = null;
         private offRetryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -438,6 +446,8 @@
         private onUpdateFn: () => void;
         private onErrorFn: (msg: string) => void;
         private onMicEndedFn: (() => void) | undefined;
+        // A listen join that failed (not sent or not confirmed): the controller's bounded retry.
+        private onListenFailedFn: (() => void) | undefined;
         // Show who is speaking (received audio level only): the nicks published last, the poll timer,
         // whether a poll pass is running, and its generation (a stop discards a pass in flight).
         speakers: VoiceSpeaker[] = [];
@@ -457,6 +467,7 @@
             onUpdate: () => void;
             onError: (msg: string) => void;
             onMicEnded?: () => void;
+            onListenFailed?: () => void;
             speakingEnabled?: () => boolean;
             onSpeaking?: (speakers: VoiceSpeaker[], changed: boolean) => void;
         }) {
@@ -473,6 +484,7 @@
             };
             this.onErrorFn = opts.onError;
             this.onMicEndedFn = opts.onMicEnded;
+            this.onListenFailedFn = opts.onListenFailed;
             this.speakingEnabledFn = opts.speakingEnabled || function () { return false; };
             this.onSpeakingFn = opts.onSpeaking;
         }
@@ -628,7 +640,9 @@
                 this.sendMembershipFn('speak', this.isRelayOnlyFn(), this.passphrase);
                 this.armConfirmTimer(op);
             } catch (err) {
+                // The server may still hold the listen membership this join was to replace.
                 this.reset();
+                this.requestOff(0);
                 this.onErrorFn(err instanceof Error ? err.message : tr('lmx.vr.signalFailed'));
             }
             this.onUpdateFn();
@@ -644,14 +658,21 @@
             this.txState.microphoneEnabled = false;
             this.txState.keyHeld = false;
             this.updateTracks();
+            var failed: unknown = null;
             try {
                 this.sendMembershipFn('listen', this.isRelayOnlyFn(), this.passphrase);
                 this.armConfirmTimer(this.operation);
             } catch (err) {
+                // A failed downgrade (microphone OFF, speaker ON) must not leave the old speaking
+                // membership on the server: it gets the same bounded OFF as an explicit OFF.
                 this.reset();
-                this.onErrorFn(err instanceof Error ? err.message : tr('lmx.vr.signalFailed'));
+                this.requestOff(0);
+                failed = err;
             }
             this.onUpdateFn();
+            if (failed === null) return;
+            if (this.onListenFailedFn) this.onListenFailedFn();
+            else this.onErrorFn(failed instanceof Error ? failed.message : tr('lmx.vr.signalFailed'));
         }
 
         setMuted(muted: boolean): void {
@@ -824,6 +845,7 @@
                 self.requestOff(0);
                 self.onUpdateFn();
                 if (wasSpeaking) self.onErrorFn(tr('lmx.vr.signalFailed'));
+                else if (self.onListenFailedFn) self.onListenFailedFn();
             }, MEMBERSHIP_CONFIRM_MS);
             if (timer && typeof (timer as unknown as { unref?: () => void }).unref === 'function') {
                 (timer as unknown as { unref: () => void }).unref();
@@ -897,6 +919,12 @@
                 var eid = existingIds[eIdx]!;
                 if (!wanted.has(eid)) this.closePeer(eid);
             }
+            var gaveUpIds = Array.from(this.peerGaveUp.keys());
+            for (var gIdx = 0; gIdx < gaveUpIds.length; gIdx++) {
+                var gid = gaveUpIds[gIdx]!;
+                var gInfo = wanted.get(gid);
+                if (!gInfo || this.peerGaveUp.get(gid) !== next.epoch + '|' + gInfo.mode) this.peerGaveUp.delete(gid);
+            }
             var retryIds = Array.from(this.peerRetryTimers.keys());
             for (var rIdx = 0; rIdx < retryIds.length; rIdx++) {
                 var rid = retryIds[rIdx]!;
@@ -912,7 +940,7 @@
                     existing.nick = peerInfo.nick;
                     existing.mode = peerInfo.mode;
                     this.syncAudioOutput(existing);
-                } else if (!this.peerRetryTimers.has(id)) {
+                } else if (!this.peerRetryTimers.has(id) && !this.peerGaveUp.has(id)) {
                     this.createPeer(peerInfo, next);
                 }
             }.bind(this));
@@ -1036,37 +1064,55 @@
             });
         }
 
+        // Builds one peer, all or nothing: a browser that throws while making the connection, the
+        // audio element or the transceiver leaves no connection or element behind, and the failure
+        // goes through the bounded recovery of this peer alone (the roster's other peers are built).
         private createPeer(info: VoicePeerInfo, roster: VoiceRoster): void {
             if (typeof RTCPeerConnection === 'undefined') return;
-            var pc = new RTCPeerConnection(this.configFn());
-            var audio = document.createElement('audio');
-            audio.autoplay = true;
-            audio.hidden = true;
-            try { audio.setAttribute('playsinline', ''); } catch (_) { }
-            if (document.body) document.body.append(audio);
+            var pcMade: RTCPeerConnection | null = null;
+            var audioMade: HTMLAudioElement | null = null;
             var isOfferer = roster.self < info.id;
-            var sender: RTCRtpSender | null = isOfferer || typeof pc.getTransceivers !== 'function'
-                ? pc.addTransceiver('audio', { direction: 'sendrecv' }).sender
-                : null;
-            var pref = this.peerPrefs.get(info.id) || { volume: 1, muted: false };
-            var p: MeshPeer = {
-                pc: pc,
-                sender: sender,
-                audio: audio,
-                pending: [],
-                queue: new VoiceWorkQueue(MAX_SIGNAL_QUEUE),
-                volume: pref.volume,
-                localMuted: pref.muted,
-                nick: info.nick,
-                mode: info.mode,
-                route: null,
-                playbackBlocked: false,
-                playAttempt: 0,
-                negotiationTimer: null,
-                talk: newSpeakState()
-            };
-            this.syncAudioOutput(p);
+            var p: MeshPeer;
+            try {
+                var newPc = pcMade = new RTCPeerConnection(this.configFn());
+                var newAudio = audioMade = document.createElement('audio');
+                newAudio.autoplay = true;
+                newAudio.hidden = true;
+                try { newAudio.setAttribute('playsinline', ''); } catch (_) { }
+                if (document.body) document.body.append(newAudio);
+                var sender: RTCRtpSender | null = isOfferer || typeof newPc.getTransceivers !== 'function'
+                    ? newPc.addTransceiver('audio', { direction: 'sendrecv' }).sender
+                    : null;
+                var pref = this.peerPrefs.get(info.id) || { volume: 1, muted: false };
+                p = {
+                    pc: newPc,
+                    sender: sender,
+                    audio: newAudio,
+                    pending: [],
+                    queue: new VoiceWorkQueue(MAX_SIGNAL_QUEUE),
+                    volume: pref.volume,
+                    localMuted: pref.muted,
+                    nick: info.nick,
+                    mode: info.mode,
+                    route: null,
+                    playbackBlocked: false,
+                    playAttempt: 0,
+                    negotiationTimer: null,
+                    talk: newSpeakState()
+                };
+                this.syncAudioOutput(p);
+            } catch (_) {
+                var leftPc = pcMade as RTCPeerConnection | null, leftAudio = audioMade as HTMLAudioElement | null;
+                if (leftPc) { try { leftPc.close(); } catch (_e) { } }
+                if (leftAudio) {
+                    try { leftAudio.srcObject = null; } catch (_e) { }
+                    if (typeof leftAudio.remove === 'function') { try { leftAudio.remove(); } catch (_e) { } }
+                }
+                this.scheduleRecovery(info.id);
+                return;
+            }
             this.peers.set(info.id, p);
+            var pc = p.pc, audio = p.audio;
             var self = this;
 
             var handlePeerFailure = function () {
@@ -1159,9 +1205,16 @@
         // Only the failed peer is rebuilt; healthy peers stay untouched.
         private recoverPeer(id: string, p: MeshPeer): void {
             if (this.peers.get(id) !== p) return;
+            this.closePeer(id, true);
+            this.scheduleRecovery(id);
+        }
+
+        // The rebuild of a closed (or never built) peer: at most MAX_PEER_RECOVERY times while it is
+        // in the active roster, then the user is told once and the peer stays given up for this
+        // membership (peerGaveUp).
+        private scheduleRecovery(id: string): void {
             var self = this;
             var retries = this.peerRetries.get(id) || 0;
-            this.closePeer(id, true);
             var currentRoster = this.roster;
             var peerStillPresent: VoicePeerInfo | null = null;
             if (currentRoster && currentRoster.active && this.mode !== 'off') {
@@ -1191,6 +1244,7 @@
                 return;
             }
             this.peerRetries.delete(id);
+            if (peerStillPresent && currentRoster) this.peerGaveUp.set(id, currentRoster.epoch + '|' + peerStillPresent.mode);
             this.onErrorFn(tr('lmx.vr.peerFailed'));
         }
 
@@ -1218,6 +1272,11 @@
             p.audio.srcObject = null;
             if (typeof p.audio.remove === 'function') p.audio.remove();
             p.pending.length = 0;
+            // A blocked peer that leaves must not keep the mesh blocked (a gesture would then retry
+            // the healthy peers' playback for nothing).
+            if (p.playbackBlocked || this.playbackBlocked) {
+                this.playbackBlocked = Array.from(this.peers.values()).some(function (x) { return x.playbackBlocked; });
+            }
         }
 
         private closeAll(): void {
@@ -1227,6 +1286,7 @@
             }
             this.peerRetryTimers.clear();
             this.peerRetries.clear();
+            this.peerGaveUp.clear();
             var keys = Array.from(this.peers.keys());
             for (var i = 0; i < keys.length; i++) this.closePeer(keys[i]!);
         }
@@ -1326,6 +1386,12 @@
         var pendingOperation = -1;
         var availability = false;
         var listenAttempted = false;
+        // The bounded retry of a failed listen join (onListenFailed): its timer, the failures since the
+        // last confirmed membership or change of availability, room or speaker setting, and whether
+        // the user was told.
+        var listenRetryTimer: ReturnType<typeof setTimeout> | null = null;
+        var listenFailures = 0;
+        var listenGaveUp = false;
         var restoreAttempted = false;
         var restorePending = false;
         var restoreGeneration = 0;
@@ -1344,6 +1410,53 @@
                 clearTimeout(pendingVoiceConnectTimer);
                 pendingVoiceConnectTimer = null;
             }
+        }
+        function clearListenRetry(): void {
+            listenFailures = 0;
+            listenGaveUp = false;
+            if (listenRetryTimer !== null) {
+                clearTimeout(listenRetryTimer);
+                listenRetryTimer = null;
+            }
+        }
+        // A listen join was not sent, not confirmed or got no TURN reply. The speaker stays ON: the
+        // join is retried after a backoff (the latch holds until then, so repeated availability
+        // packets add nothing); after MAX_LISTEN_RETRIES the user is told once and it waits for a
+        // change of availability, room or speaker setting.
+        function onListenFailed(msgKey?: string): void {
+            listenAttempted = true;
+            if (listenRetryTimer !== null) return;
+            if (listenFailures >= MAX_LISTEN_RETRIES) {
+                if (!listenGaveUp) {
+                    listenGaveUp = true;
+                    renderHud();
+                    warn(tr(msgKey || 'lmx.vr.signalFailed'));
+                }
+                return;
+            }
+            listenFailures++;
+            var t = setTimeout(function () {
+                if (listenRetryTimer !== t) return;
+                listenRetryTimer = null;
+                listenAttempted = false;
+                maybeListen(false);
+            }, LISTEN_RETRY_BASE_MS * listenFailures);
+            if (t && typeof (t as unknown as { unref?: () => void }).unref === 'function') {
+                (t as unknown as { unref: () => void }).unref();
+            }
+            listenRetryTimer = t;
+        }
+        // Every way the microphone is turned OFF (the HUD button, the setting changed by a settings
+        // import, a reset or another tab) cancels a pending activation the same way: the relay
+        // connect wait, the TURN wait, the permission query and the capture in flight. A late
+        // readiness, TURN or permission answer then finds nothing to resume.
+        function cancelMicActivation(): void {
+            inTabMicSession = false;
+            clearVoiceConnectWait();
+            if (pendingTurnAction === 'mic') clearTurnWait();
+            pendingOperation = -1;
+            restorePending = false;
+            ++restoreGeneration;
         }
         function clearTurnWait(): void {
             pendingTurnAction = null;
@@ -1386,6 +1499,19 @@
                 if (leaseTimer !== null) { clearInterval(leaseTimer); leaseTimer = null; }
                 writeMicLease(false);
             }
+        }
+        // One lease key serves every tab: when the tab named in it stops (its OFF empties it) while
+        // another tab still speaks, that tab writes it again at once (the storage event), so a tab
+        // opened meanwhile does not auto-restore its microphone; the 30 s renewal is the fallback.
+        function onLeaseStorage(): void {
+            if (!mesh || mesh.mode !== 'speak') return;
+            var util = window.lmUtil;
+            if (!util || typeof util.lsGet !== 'function') return;
+            try {
+                var raw = util.lsGet(MIC_LEASE_KEY);
+                var sep = raw ? raw.indexOf(':') : -1;
+                if (!raw || sep <= 0 || !(Number(raw.slice(sep + 1)) > Date.now())) writeMicLease(true);
+            } catch (_) { }
         }
         function anotherTabOwnsMicLease(): boolean {
             var util = window.lmUtil;
@@ -1476,11 +1602,17 @@
                 return !!(app && typeof app.isChatNickMuted === 'function' && nick && app.isChatNickMuted(-1, nick));
             },
             onUpdate: function () {
+                // A confirmed membership ends a failed-listen episode.
+                if (mesh.mode !== 'off' && mesh.membershipConfirmed && (listenFailures || listenGaveUp)) {
+                    listenFailures = 0;
+                    listenGaveUp = false;
+                }
                 syncMicLease();
                 syncTurnRenewal();
                 renderHud();
             },
             onMicEnded: stopMicrophone,
+            onListenFailed: function () { onListenFailed(); },
             onError: function (msg) {
                 renderHud();
                 warn(msg);
@@ -1595,6 +1727,8 @@
                         if (kind === 'mic') {
                             renderHud();
                             warn(tr(trusted ? 'lmx.vr.needTurnRelay' : 'lmx.vr.publicNeedsTurn'));
+                        } else if (kind === 'listen') {
+                            onListenFailed(trusted ? 'lmx.vr.needTurnRelay' : 'lmx.vr.publicNeedsTurn');
                         }
                     }, 1500);
                     if (t && typeof (t as unknown as { unref?: () => void }).unref === 'function') {
@@ -1630,23 +1764,20 @@
 
         function maybeListen(interactive: boolean): void {
             setOutput();
+            // One TURN request at a time: a listen wait already pending is not restarted.
             if (!speakerWanted() || !availability || mesh.mode !== 'off' ||
                 pendingOperation === mesh.operation || restorePending ||
-                pendingVoiceConnectAction === 'mic' || pendingTurnAction === 'mic' ||
+                pendingVoiceConnectAction === 'mic' || pendingTurnAction !== null ||
                 listenAttempted || !relayReady()) return;
             if (preflightPrivacy(mesh.passphrase, interactive, 'listen') !== 'ok') return;
+            // A join that fails keeps the latch: onListenFailed owns its retry.
             listenAttempted = true;
             mesh.listen();
-            if (mesh.mode === 'off') listenAttempted = false;
         }
 
         function stopMicrophone(): void {
-            inTabMicSession = false;
-            clearVoiceConnectWait();
+            cancelMicActivation();
             clearTurnWait();
-            pendingOperation = -1;
-            restorePending = false;
-            ++restoreGeneration;
             // Keep the existing listener membership when the speaker is enabled.
             if (speakerWanted() && mesh.mode !== 'off') mesh.listen();
             else mesh.leave();
@@ -1730,6 +1861,7 @@
             rememberSpeaker(!speakerWanted());
             setOutput();
             listenAttempted = false;
+            clearListenRetry();
             if (!speakerWanted() && mesh.mode === 'listen' && pendingOperation !== mesh.operation) mesh.leave();
             else if (speakerWanted()) {
                 if (mesh.playbackBlocked) mesh.retryPlayback();
@@ -1801,7 +1933,10 @@
                 } catch (_) { }
             } else if (sub === 3 && buf.byteLength >= 5) {
                 var active = v.getUint8(2) !== 0;
-                if (active !== availability) listenAttempted = false;
+                if (active !== availability) {
+                    listenAttempted = false;
+                    clearListenRetry();
+                }
                 availability = active;
                 maybeListen(true);
             } else if (sub === 4) {
@@ -1875,6 +2010,7 @@
             pendingOperation = -1;
             availability = false;
             listenAttempted = false;
+            clearListenRetry();
             restoreAttempted = false;
             restorePending = false;
             ++restoreGeneration;
@@ -1998,11 +2134,14 @@
                     if (typeof document.addEventListener === 'function') {
                         document.addEventListener('visibilitychange', syncMicLease);
                     }
+                    if (typeof window.addEventListener === 'function') window.addEventListener('storage', onLeaseStorage);
                     if (window.LMEvents && typeof window.LMEvents.on === 'function') {
                         window.LMEvents.on('settingsChange', function (d) {
                             if (!d) return;
                             if (d.key === 'voiceSpeaker') {
                                 setOutput();
+                                clearListenRetry();
+                                listenAttempted = false;
                                 if (!speakerWanted() && mesh.mode === 'listen' && pendingOperation !== mesh.operation) mesh.leave();
                                 else maybeListen(false);
                                 renderHud();
@@ -2011,14 +2150,17 @@
                             } else if (d.key === 'voiceMicrophone') {
                                 if (microphoneWanted()) onRoomReady();
                                 else {
-                                    inTabMicSession = false;
-                                    if (restorePending) { restorePending = false; ++restoreGeneration; }
-                                    if (pendingTurnAction === 'mic') clearTurnWait();
-                                }
-                                if (!microphoneWanted() && (mesh.mode === 'speak' || pendingOperation === mesh.operation)) {
-                                    pendingOperation = -1;
-                                    if (speakerWanted() && mesh.mode !== 'off') mesh.listen();
-                                    else mesh.leave();
+                                    // The same cancellation as the HUD button (#192 VR-N13): also a
+                                    // start waiting for the Agile socket, whose readiness would
+                                    // otherwise still open the microphone.
+                                    var wasActive = mesh.mode === 'speak' || pendingOperation === mesh.operation;
+                                    cancelMicActivation();
+                                    if (wasActive) {
+                                        if (speakerWanted() && mesh.mode !== 'off') mesh.listen();
+                                        else mesh.leave();
+                                    }
+                                    syncMicLease();
+                                    maybeListen(false);
                                 }
                                 renderHud();
                             }

@@ -10387,6 +10387,297 @@ pending.push((async () => {
         pN.relay.close();
         check('#192 VR-N07: missing offer/answer is a bounded negotiation failure (offerer re-offers at most twice); an offer during the answerer rebuild backoff is answered at once', answererRecovered && offererBounded, JSON.stringify({ answererRecovered, firstRebuildArmed, answers, offererBounded, offers, pcs: pcs.length - pc1, oErr }));
     })());
+    pending.push((async () => {
+        /* #192 VR-N13..N17 and #194 AGV-R12/R13 (reviews 7644391648 and 7644393660): the voice controller and mesh,
+         * the real voice-room.js, on fake sockets, a fake clock (page.fire) and fake RTC objects */
+        const tick = () => new Promise((r) => setTimeout(r, 10));
+        class BasePc {
+            constructor() {
+                this.iceConnectionState = 'new';
+                this.connectionState = 'new';
+                this.remoteDescription = null;
+                this.localDescription = null;
+                this.onicecandidate = null;
+                this.ontrack = null;
+                this.onconnectionstatechange = null;
+                this.oniceconnectionstatechange = null;
+                this.closed = false;
+            }
+            getTransceivers() { return []; }
+            addTransceiver() { return { direction: 'sendrecv', sender: { track: null, replaceTrack: async () => { } } }; }
+            async createOffer() { return { type: 'offer', sdp: 'v=0' }; }
+            async createAnswer() { return { type: 'answer', sdp: 'v=0' }; }
+            async setLocalDescription(d) { this.localDescription = d; }
+            async setRemoteDescription(d) { this.remoteDescription = d; }
+            async addIceCandidate() { }
+            async getStats() { return new Map(); }
+            close() { this.closed = true; }
+        }
+        const rig = (prefs) => {
+            const els = [];
+            const clicks = new Map();
+            const mk = (tag) => {
+                const el = {
+                    tagName: tag.toUpperCase(), id: '', className: '', textContent: '', value: '', checked: false,
+                    style: {}, children: [], attrs: new Map(),
+                    autoplay: false, hidden: false, muted: false, volume: 1, srcObject: null, removed: false,
+                    setAttribute(k, v) { this['attrs'].set(k, v); },
+                    getAttribute(k) { return this['attrs'].get(k) ?? null; },
+                    append(...nodes) { this['children'].push(...nodes); },
+                    appendChild(n) { this['children'].push(n); return n; },
+                    pause() { }, remove() { this['removed'] = true; }, play: async () => { }, addEventListener(kind, fn) {
+                        if (kind === 'click')
+                            clicks.set(this, () => fn({ preventDefault() { }, stopPropagation() { } }));
+                    }
+                };
+                els.push(el);
+                return el;
+            };
+            const mic = mk('button');
+            mic['id'] = 'VoiceBtn';
+            const micI = mk('i');
+            micI['id'] = 'VoiceMicIcon';
+            const spk = mk('button');
+            spk['id'] = 'VoiceSpeakerBtn';
+            const spkI = mk('i');
+            spkI['id'] = 'VoiceSpeakerIcon';
+            const store = new Map();
+            const events = new Map();
+            const gum = { n: 0 };
+            const p = page(false);
+            Object.assign(p.win, {
+                RTCPeerConnection: BasePc,
+                TextEncoder, TextDecoder, Promise, RangeError,
+                ogarioWS: p.relay,
+                defaultmapsettings: prefs,
+                lmSettingSet(k, v) { prefs[k] = v; return true; },
+                lmUtil: testHelpers.realLmUtil({ getItem: (k) => store.get(k) ?? null, setItem: (k, v) => { store.set(k, v); } }),
+                LMEvents: { on(ev, fn) { events.set(ev, fn); } },
+                navigator: {
+                    permissions: { query: async () => ({ state: 'granted' }) },
+                    mediaDevices: {
+                        async getUserMedia() {
+                            gum.n++;
+                            const track = { readyState: 'live', enabled: true, onended: null, stop() { } };
+                            return { getTracks: () => [track], getAudioTracks: () => [track] };
+                        }
+                    }
+                },
+                addEventListener() { }
+            });
+            Object.assign(p.win['document'], {
+                readyState: 'complete', hidden: false, body: mk('body'), head: mk('head'),
+                getElementById: (id) => id === 'clantag' ? { value: '' } : els.find((e) => e['id'] === id) || null,
+                createElement: mk,
+                addEventListener() { }
+            });
+            return { p, mic, spk, clicks, events, gum, els };
+        };
+        const frames48 = (s, sub, mode) => s.sent.filter((b) => typeof b !== 'number' && b.byteLength >= 2 &&
+            new DataView(b).getUint8(0) === 48 && new DataView(b).getUint8(1) === sub &&
+            (mode === undefined || (b.byteLength >= 3 && new DataView(b).getUint8(2) === mode))).length;
+        /* VR-N13 / AGV-R13: a press waits for the Agile socket; the setting is then switched OFF (a settings import or
+         * reset): the socket becoming ready opens no microphone, sends no speak membership and warns nothing */
+        const a = rig({ voiceMicrophone: false, voiceSpeaker: true });
+        const a0 = a.p.made[0];
+        a.p.open(a0);
+        a.p.recv(a0, '0092100000');
+        vm.runInContext(rd('LMexpress/modules/voice/voice-room.js'), a.p.win);
+        a.clicks.get(a.mic)();
+        const waiting = a.p.made.length === 2 && a.mic['attrs'].get('aria-busy') === 'true';
+        a.events.get('settingsChange')({ key: 'voiceMicrophone' });
+        const aAlt = a.p.made[1];
+        a.p.open(aAlt);
+        a.p.recv(aAlt, '0059000000');
+        await tick();
+        a.p.fire(4000);
+        const aMesh = a.p.win['LM'].voice._room.mesh;
+        const n13 = waiting && a.gum.n === 0 && aMesh.mode !== 'speak' && frames48(aAlt, 1, 2) === 0 &&
+            a.p.toasts.indexOf('lmx.vr.relayUnavailable') === -1 && a.mic['attrs'].get('aria-busy') !== 'true';
+        check('#192 VR-N13 / #194 AGV-R13: microphone OFF through the setting cancels a start waiting for the Agile socket (no capture, no speak membership, no late warning)', n13, JSON.stringify({ waiting, gum: a.gum.n, mode: aMesh.mode, speak: frames48(aAlt, 1, 2), toasts: a.p.toasts }));
+        a.p.relay.close();
+        /* VR-N14: speaker ON, microphone OFF, voice available in a public room */
+        const b = rig({ voiceMicrophone: false, voiceSpeaker: true });
+        const b0 = b.p.made[0];
+        b.p.open(b0);
+        b.p.recv(b0, '0092100000');
+        b.p.relay.send(new Uint8Array([43, 2]).buffer);
+        const bA = b.p.made[1];
+        b.p.open(bA);
+        b.p.recv(bA, '0058000000');
+        b.p.recv(bA, '01');
+        vm.runInContext(rd('LMexpress/modules/voice/voice-room.js'), b.p.win);
+        await tick();
+        const avail = (on) => b.p.recv(bA, on ? '3003010000' : '3003000000');
+        const turnReqs = () => frames48(bA, 6);
+        const joins = () => frames48(bA, 1, 1);
+        const told = (k) => b.p.toasts.filter((t) => t === k).length;
+        /* no TURN yet: one request, repeated identical availability does not restart it; a missing reply is retried
+         * after 5 and 10 s, then told once; nothing more on further identical availability */
+        avail(true);
+        avail(true);
+        avail(true);
+        const oneRequest = turnReqs() === 1 && joins() === 0;
+        b.p.fire(1500);
+        avail(true);
+        const latched = turnReqs() === 1;
+        b.p.fire(5000);
+        b.p.fire(1500);
+        b.p.fire(10000);
+        b.p.fire(1500);
+        avail(true);
+        b.p.fire(5000);
+        b.p.fire(10000);
+        const turnBounded = turnReqs() === 3 && told('lmx.vr.publicNeedsTurn') === 1 && joins() === 0;
+        /* availability goes and comes back: a fresh episode; the TURN reply resumes the listen join */
+        avail(false);
+        avail(true);
+        const tb = new TextEncoder().encode(JSON.stringify({ urls: ['turns:api.legendmod.ml:5349?transport=tcp'],
+            username: String(Math.floor(Date.now() / 1000) + 3600) + ':lm1', credential: 'c=', expiresAt: Date.now() + 3600000 }));
+        const tf = new Uint8Array(2 + tb.length);
+        tf[0] = 48;
+        tf[1] = 6;
+        tf.set(tb, 2);
+        b.p.recv(bA, Buffer.from(tf).toString('hex'));
+        const joined = turnReqs() === 4 && joins() === 1;
+        /* no roster confirms the join: OFF is sent, the join is retried after 5 and 10 s, then told once */
+        const offs0 = frames48(bA, 1, 0);
+        b.p.fire(5000);
+        const offAfterTimeout = frames48(bA, 1, 0) === offs0 + 1 && joins() === 1;
+        b.p.fire(5000);
+        b.p.fire(5000);
+        b.p.fire(10000);
+        b.p.fire(5000);
+        avail(true);
+        avail(true);
+        b.p.fire(5000);
+        b.p.fire(10000);
+        const listenBounded = joins() === 3 && told('lmx.vr.signalFailed') === 1;
+        /* the speaker toggled OFF and ON again starts over: a join, and a confirming roster ends the episode */
+        b.clicks.get(b.spk)();
+        b.clicks.get(b.spk)();
+        const bMesh = b.p.win['LM'].voice._room.mesh;
+        const rejoin = joins() === 4 && bMesh.mode === 'listen';
+        check('#192 VR-N14: a listen join without TURN reply or confirmation is retried twice with a backoff and then told once; identical availability adds nothing; one TURN request at a time; a change of availability or speaker starts over', oneRequest && latched && turnBounded && joined && offAfterTimeout && listenBounded && rejoin, JSON.stringify({ oneRequest, latched, turnBounded, joined, offAfterTimeout, listenBounded, rejoin, reqs: turnReqs(), joins: joins(), toasts: b.p.toasts }));
+        const V = b.p.win['LM'].voice._room;
+        const errs = [];
+        const meshWith = (send, onListenFailed) => new V.LegendVoiceMesh({
+            getConfig: () => ({ iceServers: [] }), sendMembership: send, sendSignal: () => true,
+            isRelayOnly: () => false, isBlockedNick: () => false, onUpdate() { }, onError(m) { errs.push(m); }, onListenFailed
+        });
+        const roster = (rev, peers, self = 'a0', epoch = 'e1') => ({ epoch, revision: rev, self, active: true, phase: 'active', trusted: true,
+            peers: [{ id: self, mode: 'listen', nick: 'Me' }].concat(peers.map(([id, mode]) => ({ id, mode, nick: 'N' + id }))) });
+        /* AGV-R12: microphone OFF with the speaker ON (speak -> listen) whose listen join cannot be sent: the
+         * old speaking membership gets the bounded OFF (retried while the send fails), and a newer operation
+         * ends those retries */
+        {
+            const sends = [];
+            let failListen = false, offOk = true, listenFailed = 0;
+            const m = meshWith((mode) => {
+                sends.push(mode);
+                if (mode === 'listen' && failListen)
+                    throw new Error('lmx.vr.relayUnavailable');
+                return mode === 'off' ? offOk : true;
+            }, () => { listenFailed++; });
+            await m.enableMicrophone();
+            const speaking = m.mode === 'speak';
+            failListen = true;
+            offOk = false;
+            m.listen();
+            const offs = () => sends.filter((x) => x === 'off').length;
+            const offAtOnce = m.mode === 'off' && offs() === 1 && listenFailed === 1;
+            b.p.fire(1000);
+            offOk = true;
+            b.p.fire(2000);
+            b.p.fire(3000);
+            const retried = offs() === 3;
+            offOk = false;
+            m.listen();
+            failListen = false;
+            m.listen();
+            b.p.fire(1000);
+            b.p.fire(2000);
+            const superseded = offs() === 4 && m.mode === 'listen';
+            m.leave();
+            check('#194 AGV-R12: a failed speak -> listen downgrade sends the bounded OFF for the old membership (retried while the send fails); a newer operation ends the retries', speaking && offAtOnce && retried && superseded, JSON.stringify({ speaking, offAtOnce, retried, superseded, sends }));
+        }
+        /* VR-N17: a blocked peer that leaves does not keep the mesh blocked; the healthy peer is untouched */
+        {
+            const m = meshWith(() => true);
+            m.listen();
+            m.applyRoster(roster(1, [['x1', 'speak'], ['y2', 'speak']]));
+            await tick();
+            const px = m.peers.get('x1'), py = m.peers.get('y2');
+            px.audio['play'] = () => Promise.reject(new Error('blocked'));
+            px.pc.ontrack({ track: {} });
+            py.pc.ontrack({ track: {} });
+            await tick();
+            const blocked = m.playbackBlocked;
+            m.applyRoster(roster(2, [['y2', 'speak']]));
+            await tick();
+            const n17 = blocked && !m.playbackBlocked && m.peers.get('y2') === py && !m.peers.has('x1');
+            m.leave();
+            check('#192 VR-N17: the mesh playback-blocked state is recomputed when a blocked peer leaves (healthy peer unchanged)', n17, JSON.stringify({ blocked, after: m.playbackBlocked }));
+        }
+        /* VR-N15: a browser throwing while a peer is built (the transceiver) leaves no connection or audio element,
+         * the roster's other peer is built, and the failed one is rebuilt by its bounded recovery. VR-N16: a
+         * constructor that always throws ends in one peer-failed warning after two rebuilds; a newer roster of the
+         * same membership does not start it again; the peer leaving and coming back does */
+        {
+            const W = b.p.win;
+            const pcsMade = [];
+            let throwNext = true, ctorCalls = 0, ctorThrows = false;
+            W['RTCPeerConnection'] = class extends BasePc {
+                constructor() { super(); ctorCalls++; if (ctorThrows)
+                    throw new Error('unsupported'); pcsMade.push(this); }
+                addTransceiver() { if (throwNext) {
+                    throwNext = false;
+                    throw new Error('transceiver');
+                } return super.addTransceiver(); }
+            };
+            const doc = b.p.win['document'];
+            const audios = [];
+            const mkEl = doc.createElement;
+            doc.createElement = (t) => { const e = mkEl(t); audios.push(e); return e; };
+            const m = meshWith(() => true);
+            m.listen();
+            let threw = false;
+            try {
+                m.applyRoster(roster(1, [['x1', 'speak'], ['y2', 'speak']]));
+            }
+            catch (_) {
+                threw = true;
+            }
+            await tick();
+            const firstPc = pcsMade[0], firstAudio = audios[0];
+            const rolledBack = !threw && firstPc.closed && firstAudio['removed'] === true && !m.peers.has('x1') && m.peers.has('y2') && m.peerRetryTimers.has('x1');
+            b.p.fire(800);
+            await tick();
+            const rebuilt = m.peers.has('x1') && m.peers.has('y2') && errs.length === 0;
+            m.leave();
+            const errs0 = errs.length;
+            ctorThrows = true;
+            ctorCalls = 0;
+            const m2 = meshWith(() => true);
+            m2.listen();
+            m2.applyRoster(roster(1, [['x1', 'speak']], 'a0', 'e2'));
+            b.p.fire(800);
+            b.p.fire(1600);
+            b.p.fire(2400);
+            const bounded = ctorCalls === 3 && errs.filter((e) => e === 'lmx.vr.peerFailed').length === errs0 + 1 && m2.peerRetryTimers.size === 0;
+            m2.applyRoster(roster(2, [['x1', 'speak']], 'a0', 'e2'));
+            b.p.fire(800);
+            const notRestarted = ctorCalls === 3 && errs.length === errs0 + 1;
+            m2.applyRoster(roster(3, [], 'a0', 'e2'));
+            m2.applyRoster(roster(4, [['x1', 'speak']], 'a0', 'e2'));
+            const rejoinTried = ctorCalls === 4;
+            m2.leave();
+            W['RTCPeerConnection'] = BasePc;
+            doc.createElement = mkEl;
+            check('#192 VR-N15/N16: a throwing peer build is rolled back and recovered alone; exhausted recovery is not restarted by a newer roster of the same membership, only by the peer leaving and returning', rolledBack && rebuilt && bounded && notRestarted && rejoinTried, JSON.stringify({ threw, rolledBack, rebuilt, bounded, notRestarted, rejoinTried, ctorCalls, errs }));
+        }
+        b.p.relay.close();
+    })());
     {
         /* 13. #182 spfc Agile cosmetic sync: lazy Agile open, latest-state buffering & overwrite (no history replay),
          * op 10 + op 46 replay after room registration (extras & full failover & reconnect), room change cleanup/resync,
