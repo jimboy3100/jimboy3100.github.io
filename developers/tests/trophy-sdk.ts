@@ -962,11 +962,11 @@ async function candidateTests(): Promise<void> {
      * declares the capabilities its package requires; January 3 (alternative rules pending approval) is not published */
     const manifest = json('LMexpress/challenges/manifest.json') as { schemaVersion: number; days: { date: string; revision: number }[] };
     const descs = [0, 1].map(i => json('LMexpress/challenges/days/01-0' + (i + 1) + '/r1/description.json') as { date: string; revision: number; apiVersion: number; capabilities: string[]; trials: { slot: number }[] });
-    check('K4 January 1 and 2 are published (manifest revision 1, API 3 descriptions listing their requirements, five trials); January 3 is not',
+    check('K4 January 1 and 2 are published (manifest revision 1, API 3 descriptions listing their requirements, five trials); January 3 is not (its package days/01-03/r1 is staged, #223 B2)',
         manifest.schemaVersion === 1 && manifest.days.map(d => d.date + '/r' + d.revision).join() === '01-01/r1,01-02/r1' &&
         descs.every((d, i) => d.date === '01-0' + (i + 1) && d.revision === 1 && d.apiVersion === 3 && d.trials.length === 5 &&
             [...d.capabilities].sort().join() === (days[i] as TrophyGroupedDay).requiredCapabilities.map(c => c.id).sort().join()) &&
-        ['day.ts', 'day.js', 'description.json'].every(f => !fs.existsSync(path.join(root, 'LMexpress/challenges/days/01-03/r1', f))), [manifest, descs.map(d => d.capabilities)]);
+        manifest.days.every(d => d.date !== '01-03'), [manifest, descs.map(d => d.capabilities)]);
     /* PRO GAMING (#223): retargeted from 01-06 to category 01-22, an unpublished candidate (folder candidates/01-06-r1); never in the manifest */
     const pro = await C.loadDay('01-22',1,async()=>{new Function('DailyTrophies',read('LMexpress/challenges/sdk/candidates/01-06-r1/day.js'))(C);});
     const proDesc = json('LMexpress/challenges/sdk/candidates/01-06-r1/description.json') as {date:string;revision:number;apiVersion:number;capabilities:string[];trials:{slot:number;trophies:number}[]};

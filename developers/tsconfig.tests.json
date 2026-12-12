@@ -97,6 +97,7 @@
     "tests/lib/run-report.ts",
     "tests/audio.ts",
     "tests/cine.ts",
-    "tests/trophy-jan04.ts"
+    "tests/trophy-jan04.ts",
+    "tests/lib/trophy-day-kit.ts"
   ]
 }

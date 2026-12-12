@@ -574,6 +574,7 @@
         "LMexpress/challenges/days/01-16/r1/day.js",
         "LMexpress/challenges/days/01-18/r1/day.js",
         "LMexpress/challenges/days/01-19/r1/day.js",
+        "LMexpress/challenges/days/01-03/r1/day.js",
         "LMexpress/challenges/sdk/candidates/01-03-r1/day.js",
         "LMexpress/challenges/sdk/candidates/01-04-r1/day.js",
         "LMexpress/challenges/sdk/candidates/01-05-r1/day.js",
@@ -1054,6 +1055,7 @@
         "LMexpress/challenges/days/01-16/r1/day.ts",
         "LMexpress/challenges/days/01-18/r1/day.ts",
         "LMexpress/challenges/days/01-19/r1/day.ts",
+        "LMexpress/challenges/days/01-03/r1/day.ts",
         "LMexpress/challenges/sdk/candidates/01-03-r1/day.ts",
         "LMexpress/challenges/sdk/candidates/01-04-r1/day.ts",
         "LMexpress/challenges/sdk/candidates/01-05-r1/day.ts",
@@ -1382,7 +1384,8 @@
         "developers/tests/lib/test-budgets.js",
         "developers/tests/incremental-build.js",
         "developers/tests/lib/run-report.js",
-        "developers/tests/trophy-jan04.js"
+        "developers/tests/trophy-jan04.js",
+        "developers/tests/lib/trophy-day-kit.js"
       ],
       "inputs": [
         "developers/tsconfig.tests.json",
@@ -1464,7 +1467,8 @@
         "developers/tests/lib/test-budgets.ts",
         "developers/tests/incremental-build.ts",
         "developers/tests/lib/run-report.ts",
-        "developers/tests/trophy-jan04.ts"
+        "developers/tests/trophy-jan04.ts",
+        "developers/tests/lib/trophy-day-kit.ts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",
