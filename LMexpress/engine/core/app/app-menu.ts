@@ -800,7 +800,8 @@
                         this.setLbAlign();
                         break;
                     case 'settingsAutoSync':
-                        if (checked && window.LM && window.LM.settings && typeof window.LM.settings.initAutoSync === 'function') {
+                        /* on: a pull first; off: the running exchanges end at once (#210 SET-R11) */
+                        if (window.LM && window.LM.settings && typeof window.LM.settings.initAutoSync === 'function') {
                             window.LM.settings.initAutoSync();
                         }
                         break;

@@ -4607,6 +4607,82 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         delete doc.addEventListener;
         check('#210 SET-R05 sync switched on without a page body: no endless restart (bounded, nothing sent); while the page loads one pull at DOMContentLoaded', noBodyDone && waitsOnce && startedAtDcl && live().length === 0, J({ threw, noBodyDone, waitsOnce, startedAtDcl }));
     }
+    /* review 7644312395: SET-R11 off -> on before the peers answered: the old exchange ends at once (frames,
+     * listeners), a late answer of an old frame is not taken, the new exchange has new frames; SET-R12 a value
+     * saved here during the pull is kept over the peer's older copy (conflicting and independent rows, the
+     * profile list with its count), then sent on; SET-R06 a reset with sync off keeps the opt-out, a reset with
+     * sync on stores the defaults before the first copy is sent */
+    {
+        const rs0 = rev();
+        S.settingsAutoSync = true;
+        ls.initAutoSync();
+        const oldFrames = live();
+        S.settingsAutoSync = false;
+        ls.initAutoSync();
+        const oldGone = oldFrames.length === 3 && oldFrames.every((f) => f.removed) && onMsg.length === 0;
+        S.settingsAutoSync = true;
+        ls.initAutoSync();
+        const fresh = live();
+        const newFrames = fresh.length === 3 && fresh.every((f) => oldFrames.indexOf(f) < 0);
+        say(oldFrames[0], { type: 'ready', updatedAt: rs0 + 500, payload: { languagemod: '9' } });
+        const lateIgnored = st.getItem('languagemod') !== '9' && rev() === rs0;
+        fresh.forEach((f) => say(f, { type: 'ready', updatedAt: 0 }));
+        fresh.forEach((f) => say(f, { type: 'ack' }));
+        check('#210 SET-R11 sync off -> on before the peers answered: the old frames and listeners end at once, a late old answer is not taken, the new pull has new frames', oldGone && newFrames && lateIgnored && live().length === 0, J({ oldGone, newFrames, lateIgnored, live: live().length, listeners: onMsg.length }));
+        /* SET-R12 */
+        st.setItem('ogarioSettings', J({ settingsAutoSync: true, a: 1, b: 1, profileNumber: 2 }));
+        st.setItem('ogarioPlayerProfiles', J([{ nick: 'p1' }, { nick: 'p2' }]));
+        st.setItem('languagemod', '2');
+        const rs1 = rev();
+        S.settingsAutoSync = false;
+        ls.initAutoSync();
+        S.settingsAutoSync = true;
+        ls.initAutoSync();
+        /* saved here during the pull: the language, setting a, a third profile and its count */
+        st.setItem('languagemod', '5');
+        st.setItem('ogarioSettings', J({ settingsAutoSync: true, a: 2, b: 1, profileNumber: 3 }));
+        st.setItem('ogarioPlayerProfiles', J([{ nick: 'p1' }, { nick: 'p2' }, { nick: 'p3' }]));
+        ls.syncPushNow(false);
+        const p12 = live();
+        say(p12[0], { type: 'ready', updatedAt: rs1 + 100, payload: {
+                languagemod: '3', ogarioSettings: J({ settingsAutoSync: true, a: 1, b: 3, profileNumber: 2 }), ogarioPlayerProfiles: J([{ nick: 'r1' }, { nick: 'r2' }])
+            } });
+        const os = JSON.parse(st.getItem('ogarioSettings') || '{}');
+        const prof = JSON.parse(st.getItem('ogarioPlayerProfiles') || '[]');
+        const keptLang = st.getItem('languagemod') === '5';
+        const rows = os['a'] === 2 && os['b'] === 3 && os['profileNumber'] === 3;
+        const pair = prof.length === 3 && prof[2].nick === 'p3';
+        const atPeer = rev() === rs1 + 100;
+        say(p12[1], { type: 'ready', updatedAt: 0 });
+        say(p12[2], { type: 'ready', updatedAt: 0 });
+        say(p12[1], { type: 'ack' });
+        say(p12[2], { type: 'ack' });
+        const sentOn = rev() > rs1 + 100;
+        check('#210 SET-R12 values saved here during a held pull are kept over the peer\'s older copy (the language, a changed setting beside the peer\'s other one, the profile list with its count), then stamped and sent on', keptLang && rows && pair && atPeer && sentOn, J({ keptLang, os, prof, atPeer, sentOn, rev: rev() }));
+        /* SET-R06 reset */
+        st.setItem('ogarioSettings', J({ settingsAutoSync: false, a: 4 }));
+        st.removeItem('ogarioSettings');
+        const rs2 = rev();
+        S.settingsAutoSync = false;
+        ls.syncNoteReset();
+        const optOut = st.getItem('ogarioSettings') === J({ settingsAutoSync: false }) && rev() === rs2;
+        st.removeItem('ogarioSettings');
+        S.settingsAutoSync = true;
+        ls.syncNoteReset();
+        const stamped = rev() > rs2;
+        let saves = 0;
+        rctx.application = { saveSettings(o, n) { saves++; st.setItem(n, J({ settingsAutoSync: true, a: 0 })); return o === S ? undefined : false; } };
+        ls.syncPushNow(true);
+        const pr = live();
+        pr.forEach((f) => say(f, { type: 'ready', updatedAt: 0 }));
+        const sentDefaults = pr.length === 3 && pr.every((f) => f.contentWindow.posted.some((m) => {
+            const pl = m['payload'];
+            return m['type'] === 'push' && !!pl && pl['ogarioSettings'] === J({ settingsAutoSync: true, a: 0 });
+        }));
+        pr.forEach((f) => say(f, { type: 'ack' }));
+        delete rctx.application;
+        check('#210 SET-R06 reset with sync off keeps the opt-out (only settingsAutoSync:false stored, nothing stamped); with sync on it is stamped and the first copy sent stores and carries the default settings', optOut && stamped && saves === 1 && sentDefaults, J({ optOut, stamped, saves, sentDefaults }));
+    }
     /* sync off at load, switched on in this page for the first time: also a pull at once with the switch's own
      * save held (it was the start's pull 1.5 s later, after that save was stamped and pushed over a newer copy) */
     {

@@ -1026,6 +1026,10 @@
     var _syncPushDeferred = false;
     /* a start waits for the page body (its peer frames need one): once, at DOMContentLoaded */
     var _syncWaitBody = false;
+    /* #210 SET-R11: the peer frames of the exchanges running now (each entry ends its frame as interrupted:
+     * frame, listener and timer go). Sync switched off ends them at once, so a switch-on before their
+     * answer starts a new exchange instead of letting the old frames go on */
+    var _syncLive: Array<() => void> = [];
 
     /** @param {unknown} origin */
     function isAllowedSyncOrigin(origin: unknown): boolean {
@@ -1117,6 +1121,82 @@
         if (typeof window === 'undefined' || !window.location || !isAllowedSyncOrigin(window.location.origin)) return false;
         var ms = window.defaultmapsettings;
         return !ms || ms.settingsAutoSync !== false;
+    }
+
+    /* #210 SET-R12: a value saved here while a pull runs is newer than the peer's copy that pull takes (the copy
+     * was made before). Per stored key: the change since the pull began (the pull's start copy, base), as rows
+     * of an object store (a setting, a theme value, a command) or the whole value of any other key. */
+    type SyncLocalEdit = { whole?: string | null; rows?: Record<string, { v: unknown } | null> };
+    /** @param {Record<string, string>} base @param {Record<string, SyncLocalEdit>} edits */
+    function syncNoteLocalEdits(base: Record<string, string>, edits: Record<string, SyncLocalEdit>) {
+        var now = collectSyncPayload();
+        for (var i = 0; i < SYNC_ALLOW_KEYS.length; i++) {
+            var k = SYNC_ALLOW_KEYS[i];
+            var had = Object.prototype.hasOwnProperty.call(base, k), has = Object.prototype.hasOwnProperty.call(now, k);
+            if (had === has && (!has || base[k] === now[k])) continue;
+            var shape = Object.prototype.hasOwnProperty.call(SYNC_JSON_SHAPE, k) ? SYNC_JSON_SHAPE[k] : null;
+            var prev = edits[k];
+            if (had && has && (shape === 'object' || shape === 'dict') && !(prev && prev.whole !== undefined)) {
+                /* both texts passed syncValueUsable (collectSyncPayload): plain objects */
+                var b = JSON.parse(base[k]) as Record<string, unknown>, n = JSON.parse(now[k]) as Record<string, unknown>;
+                var rows = prev && prev.rows ? prev.rows : Object.create(null) as Record<string, { v: unknown } | null>;
+                var names = Object.keys(b).concat(Object.keys(n));
+                for (var j = 0; j < names.length; j++) {
+                    var p = names[j];
+                    if (JSON.stringify(b[p]) === JSON.stringify(n[p])) continue;
+                    rows[p] = Object.prototype.hasOwnProperty.call(n, p) ? { v: n[p] } : null;
+                }
+                edits[k] = { rows: rows };
+            } else {
+                edits[k] = { whole: has ? now[k] : null };
+            }
+        }
+    }
+    /** The peer's copy with the values saved here during the pull put over it. Coupled keys stay together: the
+     * profile list with its count (profileNumber) and the key bindings with their command list.
+     * @param {Record<string, string>} remote @param {Record<string, SyncLocalEdit>} edits */
+    function syncKeepLocalEdits(remote: Record<string, string>, edits: Record<string, SyncLocalEdit>): Record<string, string> {
+        var out: Record<string, string> = Object.assign({}, remote);
+        var keys = Object.keys(edits);
+        if (!keys.length) return out;
+        for (var i = 0; i < keys.length; i++) {
+            var k = keys[i], e = edits[k];
+            if (e.whole !== undefined) {
+                if (e.whole === null) delete out[k];
+                else out[k] = e.whole;
+                continue;
+            }
+            /* the peer's copy has no such key: this site's stays as it is */
+            if (!e.rows || !Object.prototype.hasOwnProperty.call(out, k) || !syncValueUsable(k, out[k])) continue;
+            var r = JSON.parse(out[k]) as Record<string, unknown>;
+            var names = Object.keys(e.rows);
+            for (var j = 0; j < names.length; j++) {
+                var row = e.rows[names[j]];
+                if (row) r[names[j]] = row.v;
+                else delete r[names[j]];
+            }
+            out[k] = JSON.stringify(r);
+        }
+        var now = collectSyncPayload();
+        var takeLocal = function (key: string) {
+            if (Object.prototype.hasOwnProperty.call(now, key)) out[key] = now[key];
+            else delete out[key];
+        };
+        var setE = edits['ogarioSettings'];
+        if (edits['ogarioPlayerProfiles'] || (setE && setE.rows && Object.prototype.hasOwnProperty.call(setE.rows, 'profileNumber'))) {
+            takeLocal('ogarioPlayerProfiles');
+            if (Object.prototype.hasOwnProperty.call(out, 'ogarioSettings') && Object.prototype.hasOwnProperty.call(now, 'ogarioSettings')) {
+                var os = JSON.parse(out['ogarioSettings']) as Record<string, unknown>, ns = JSON.parse(now['ogarioSettings']) as Record<string, unknown>;
+                if (Object.prototype.hasOwnProperty.call(ns, 'profileNumber')) os['profileNumber'] = ns['profileNumber'];
+                else delete os['profileNumber'];
+                out['ogarioSettings'] = JSON.stringify(os);
+            }
+        }
+        if (edits['ogarioHotkeys'] || edits['ogarioHotkeysKnown']) {
+            takeLocal('ogarioHotkeys');
+            takeLocal('ogarioHotkeysKnown');
+        }
+        return out;
     }
 
     /** @param {Record<string, string>} payload @param {number} remoteAt @param {string} srcOrigin */
@@ -1370,9 +1450,27 @@
         var pending = 0, interrupted = false, started = false;
         var peerEnded = function () {
             pending--;
-            if (started && pending === 0 && onDone) onDone(interrupted);
+            if (!started || pending !== 0) return;
+            /* values saved here were kept over a pulled copy: they are this site's newest change, sent on */
+            if (keptLocal && !interrupted && syncEnabled()) {
+                if (_syncHoldPush) _syncPushDeferred = true;
+                else syncPushNow(false);
+            }
+            if (onDone) onDone(interrupted);
         };
-        var payload = mode === 'push' ? collectSyncPayload() : null;
+        var payload = mode === 'push' ? syncPushPayload() : null;
+        /* #210 SET-R12: this site's stored values as the pull began, and what was saved here since */
+        var base = mode === 'pull' ? collectSyncPayload() : null;
+        var edits: Record<string, SyncLocalEdit> = Object.create(null) as Record<string, SyncLocalEdit>;
+        var keptLocal = false;
+        var takePulled = function (remote: Record<string, string>, at: number, from: string) {
+            if (!base) return;
+            syncNoteLocalEdits(base, edits);
+            var mine = Object.keys(edits).length > 0;
+            applyPulledSync(mine ? syncKeepLocalEdits(remote, edits) : remote, at, from);
+            base = collectSyncPayload();
+            if (mine) keptLocal = true;
+        };
         var updatedAt = readSyncUpdatedAt();
         if (mode === 'push' && !updatedAt) {
             updatedAt = Date.now();
@@ -1389,11 +1487,15 @@
                 var done = false;
                 var cleanupTimer: ReturnType<typeof setTimeout> | null = null;
                 pending++;
+                var abort = function () { interrupted = true; finish(); };
+                _syncLive.push(abort);
                 function finish() {
                     if (done) return;
                     done = true;
                     if (cleanupTimer) clearTimeout(cleanupTimer);
                     window.removeEventListener('message', onMsg);
+                    var li = _syncLive.indexOf(abort);
+                    if (li >= 0) _syncLive.splice(li, 1);
                     try { frame.remove(); } catch (eRm) { }
                     peerEnded();
                 }
@@ -1412,10 +1514,10 @@
                             var rAt = typeof msg.updatedAt === 'number' && Number.isFinite(msg.updatedAt) ? msg.updatedAt : 0;
                             var lAt = readSyncUpdatedAt();
                             if (rAt > lAt && msg.payload && typeof msg.payload === 'object' && !Array.isArray(msg.payload)) {
-                                applyPulledSync(msg.payload as Record<string, string>, rAt, peerOrigin);
+                                takePulled(msg.payload as Record<string, string>, rAt, peerOrigin);
                             } else if (lAt > rAt && frame.contentWindow) {
                                 frame.contentWindow.postMessage({
-                                    ns: 'lm-sync', type: 'push', updatedAt: lAt, payload: collectSyncPayload()
+                                    ns: 'lm-sync', type: 'push', updatedAt: lAt, payload: syncPushPayload()
                                 }, peerOrigin);
                                 return;
                             }
@@ -1428,7 +1530,7 @@
                     } else if (msg.type === 'dump' && mode === 'pull') {
                         var dAt = typeof msg.updatedAt === 'number' && Number.isFinite(msg.updatedAt) ? msg.updatedAt : 0;
                         if (dAt > readSyncUpdatedAt() && msg.payload && typeof msg.payload === 'object' && !Array.isArray(msg.payload)) {
-                            applyPulledSync(msg.payload as Record<string, string>, dAt, peerOrigin);
+                            takePulled(msg.payload as Record<string, string>, dAt, peerOrigin);
                         }
                         finish();
                     } else if (msg.type === 'ack') {
@@ -1444,6 +1546,25 @@
         }
         started = true;
         if (pending === 0 && onDone) onDone(interrupted);
+    }
+
+    /* #210 SET-R06: the copy sent to the other sites. After Restore default settings the gameplay settings are
+     * not stored until the next save; a copy without them took the newer revision at the peer and left its old
+     * settings there (and its next change brought them back here). The defaults now in effect are stored
+     * first (the normal save), so the reset reaches the other sites. */
+    function syncPushPayload(): Record<string, string> {
+        var out = collectSyncPayload();
+        if (Object.prototype.hasOwnProperty.call(out, 'ogarioSettings')) return out;
+        var app = window.application;
+        var stored: string | null = null;
+        try { stored = localStorage.getItem('ogarioSettings'); } catch (eGet) { return out; }
+        if (stored !== null || !app || app._lmSettingsReadBlocked || app._lmSettingsLoadPending ||
+            typeof app.saveSettings !== 'function' || !window.defaultmapsettings) return out;
+        var wasR = _syncReceiving;
+        _syncReceiving = true;
+        try { app.saveSettings(window.defaultmapsettings, 'ogarioSettings'); } catch (eSave) { }
+        finally { _syncReceiving = wasR; }
+        return collectSyncPayload();
     }
 
     function syncPushNow(immediate?: boolean) {
@@ -1473,7 +1594,16 @@
      * while sync is off: this site's hub frame still answers the other sites then, and must not offer
      * values changed here meanwhile as newer than theirs. */
     function initAutoSync() {
-        if (typeof window === 'undefined' || typeof document === 'undefined' || !syncEnabled()) return;
+        if (typeof window === 'undefined' || typeof document === 'undefined') return;
+        /* #210 SET-R11: switched off (app-menu.js setSettings calls this for both states): every running
+         * exchange ends now, as interrupted (its frames, listeners and timers go; a late answer finds no
+         * listener), and a planned push is dropped */
+        if (!syncEnabled()) {
+            if (_syncTimer) { clearTimeout(_syncTimer); _syncTimer = null; }
+            var live = _syncLive.splice(0);
+            for (var li = 0; li < live.length; li++) live[li]();
+            return;
+        }
         if (!_syncStarted) {
             _syncStarted = true;
             /* sync on at load: one pull after the page has loaded. Off at load and switched on now: as
@@ -1507,10 +1637,15 @@
     }
     /* Restore default settings (app-menu.js restoreSettings), after the stored settings were removed and
      * before the reload: with sync on, the reset is this site's newest change, so the pull after the
-     * reload does not bring back an older copy of another site; the next save sends the defaults on.
-     * With sync off nothing is stamped (see initAutoSync). */
+     * reload does not bring back an older copy of another site; the first copy sent stores and sends the
+     * defaults (syncPushPayload). With sync off nothing is stamped (see initAutoSync). */
     function syncNoteReset() {
-        if (syncEnabled()) touchSyncTimestamp();
+        if (syncEnabled()) { touchSyncTimestamp(); return; }
+        /* #210 SET-R06: sync off: the reset keeps the player's choice to keep this site out of the sync. Without
+         * it the default (on) came back with the reload, unstamped, and the first pull brought back another site's
+         * older settings. Only that one setting is stored; everything else is the default. */
+        if (typeof window === 'undefined' || !window.location || !isAllowedSyncOrigin(window.location.origin)) return;
+        try { localStorage.setItem('ogarioSettings', JSON.stringify({ settingsAutoSync: false })); } catch (eKeep) { }
     }
 
     /* ---- namespace registration ---------------------------------------- */
