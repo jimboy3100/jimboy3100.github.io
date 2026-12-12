@@ -78,6 +78,31 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
   2026-12-08 (`LM_DL_ORIGINALS`: to their optimised copy under `LMexpress/assets/dyinglight/` and
   `LMexpress/assets/sounds/dyinglight/`).
 
+## Persistence (#212)
+
+Every stored key, key family and IndexedDB database of the first-party code is listed once in
+[developers/audit/storage.json](../../../../developers/audit/storage.json) with its one owner (the `.ts` source that
+writes it), its domain and its policy: `export` (`main`: the export box sections; `extras`: `LM_EXPORT_KEYS`;
+`legend`: the legendSettings registry of `settings-io.ts`; `legend-import`: taken from older files only, the
+Discord webhooks; `no`), `sync` (cross-site settings sync), `sensitive` (account, credential or session data:
+never exported or synced) and `status` (`legacy`: read once by a fold; `cleanup`: only removed). The storage
+keys keep their established names; the catalogue records them, it moves nothing.
+
+- Reads: an owner that writes back what it read tells a key that is not there from a storage that could not
+  be read (`lmUtil.lsRead(k)`: `{ ok, value }`). After a failed read the owner runs on its defaults for the
+  session and writes the key again only when `lmUtil.lsWritable(k)` (the key now reads as not there): a failed
+  read never lets a save replace data it did not read (Practice, gamepad, Theme Workshop, touch preferences
+  and layouts).
+- Sync: the hub page (`settings-sync-frame.js`) gives and takes settings only while its own site's
+  Cross-domain settings sync is on (`settingsAutoSync`; unreadable or damaged stored settings count as off).
+- A new stored key: give it one owner, add its entry to `developers/audit/storage.json` (and to
+  `LM_EXPORT_KEYS` or the sync allowlists only when its policy says so), keep it out of the export when it is
+  sensitive or device-only. A gameplay or theme choice belongs in `LM_SETTINGS_SCHEMA` / `LM_THEME_SCHEMA`
+  instead of a key of its own. S10 of `node developers/tests/settings.js` fails for a literal key that is not
+  listed, a file that reaches storage through a computed key without a reviewed `dynamicAccess` entry, a
+  stale entry, and a policy that disagrees with `LM_EXPORT_KEYS`, the legendSettings registry or the sync
+  allowlists.
+
 ## Entry points
 
 `lmSettingValue(key, value)`, `lmFoldLegacySettings(s)`, `lmRenderBackendPref()`, `lmSettingsCommit(view)`,
@@ -85,5 +110,5 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
 
 ## Verification
 
-`node developers/tests/settings.js` (schema, S9, change path, profile count;
+`node developers/tests/settings.js` (schema, S9, S10 storage catalogue, change path, profile count;
 `node developers/tools/verify.js settings` runs it).

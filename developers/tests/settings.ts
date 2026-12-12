@@ -8,6 +8,7 @@ import sourcePaths = require('./lib/source-paths');
 import fs = require('fs');
 import vm = require('vm');
 import path = require('path');
+import childProcess = require('child_process');
 import hostHelpers = require('./lib/host-helpers');
 import jsscan = require('./lib/jsscan');
 import sourceAst = require('./lib/source-ast');
@@ -4741,6 +4742,88 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const allOk = Object.keys(results).every((k) => Object.values(results[k]).every(Boolean));
     check('#212 failed reads: Practice, gamepad, Theme Workshop, touch prefs and layouts keep the stored data after a failed read (old save, failed load, refused save, load, save, reload), and write once nothing is stored',
         helperOk && allOk, J({ helperOk, results }));
+}
+
+/* S10 #212: the persistence catalogue (developers/audit/storage.json) names every key, key family and
+ * IndexedDB database the first-party sources use, with its one owner and its export / sync / sensitive
+ * policy. A storage call whose key is a literal (or a key constant of its file) must name a listed key
+ * or family; a file with storage calls on a computed key must be listed in dynamicAccess with the reason.
+ * The policies agree with the trust boundaries: export "extras" is exactly LM_EXPORT_KEYS, "legend" the
+ * legendSettings registry, sync both sync allowlists, and a sensitive entry is never exported or synced. */
+{
+    interface StorageEntry { key: string; owner: string; domain: string; export: string; sync?: boolean; sensitive?: boolean; status?: string; note?: string }
+    interface StorageFamily { pattern: string; sample: string; owner: string; domain: string; export: string }
+    const cat = JSON.parse(fs.readFileSync(path.join(root, 'developers/audit/storage.json'), 'utf8')) as { keys: StorageEntry[]; families: StorageFamily[]; dynamicAccess: Record<string, string> };
+    const byKey = new Map(cat.keys.map((e) => [e.key, e]));
+    const fams = cat.families.map((f) => ({ f, re: new RegExp(f.pattern) }));
+    const listed = (k: string): boolean => byKey.has(k) || fams.some((x) => x.re.test(k));
+    const tracked = childProcess.execSync('git ls-files', { cwd: root }).toString().split('\n').filter(Boolean);
+    const trackedSet = new Set(tracked);
+    /* first-party sources: TypeScript (not its generated .js), hand-written scripts and pages; not vendor
+     * or vanilla Agar.io code, the native-app copies of the extension, mirrors, tools or tests */
+    const EXCLUDE = /^(developers\/|LMexpress\/vendor\/|lib\/|agario\/|apps\/|ExampleScripts\/|graphify-out\/|quarantine\/|knowledge\/)|\.min\.js$/;
+    const sources = tracked.filter((f) => !EXCLUDE.test(f) && ((/\.ts$/.test(f) && !/\.d\.ts$/.test(f)) || (/\.js$/.test(f) && !trackedSet.has(f.replace(/\.js$/, '.ts'))) || /\.html?$/.test(f)));
+    const CALL = /\b(getItem|setItem|removeItem|lsGet|lsSet|lsGetJson|lsSetJson|lsRead|lsWritable|readText)\s*\(\s*([^,)]+)/g;
+    const CONST = /(?:\b(?:var|let|const)\s+|,\s*)([A-Za-z_$][\w$]*)\s*(?::\s*string\s*)?=\s*(['"])([^'"\n]{1,80})\2/g;
+    const unlisted: string[] = [], dynUnlisted: string[] = [], used = new Set<string>(), dynSeen = new Set<string>();
+    for (const f of sources) {
+        const t = fs.readFileSync(path.join(root, f), 'utf8');
+        if (!/Storage|lsGet|lsSet|lsRead|indexedDB/.test(t)) continue;
+        const consts: Record<string, string> = {};
+        let m: RegExpExecArray | null;
+        CONST.lastIndex = 0;
+        while ((m = CONST.exec(t))) if ((/key/i.test(m[1]) || /^[A-Z][A-Z0-9_]+$/.test(m[1])) && !(m[1] in consts)) consts[m[1]] = m[3];
+        const found: string[] = [];
+        CALL.lastIndex = 0;
+        while ((m = CALL.exec(t))) {
+            const a = m[2].trim(), lit = /^(['"`])([^'"`$]*)\1$/.exec(a);
+            if (lit) found.push(lit[2]);
+            else if (/^[A-Za-z_$][\w$]*$/.test(a) && consts[a] !== undefined) found.push(consts[a]);
+            else { dynSeen.add(f); if (!Object.prototype.hasOwnProperty.call(cat.dynamicAccess, f) && dynUnlisted.indexOf(f) < 0) dynUnlisted.push(f); }
+        }
+        const BR = /\b(?:localStorage|sessionStorage)\s*\[\s*(['"])([^'"]+)\1\s*\]/g;
+        while ((m = BR.exec(t))) found.push(m[2]);
+        const PROP = /\b(?:localStorage|sessionStorage)\.(?!getItem|setItem|removeItem|clear|length|key\b)([A-Za-z_$][\w$]*)/g;
+        while ((m = PROP.exec(t))) found.push(m[1]);
+        const IDB = /indexedDB\.open\(\s*(?:[A-Za-z_$][\w$]*\s*\|\|\s*)?(['"])([^'"]+)\1/g;
+        while ((m = IDB.exec(t))) found.push('idb:' + m[2]);
+        for (const k of found) { used.add(k); if (!listed(k) && unlisted.indexOf(k + ' (' + f + ')') < 0) unlisted.push(k + ' (' + f + ')'); }
+    }
+    check('S10 storage: every literal storage key of the first-party sources is in developers/audit/storage.json (key or family)',
+        unlisted.length === 0, J(unlisted));
+    check('S10 storage: every file that reaches storage through a computed key is a reviewed entry of dynamicAccess',
+        dynUnlisted.length === 0, J(dynUnlisted));
+    const staleDyn = Object.keys(cat.dynamicAccess).filter((f) => !dynSeen.has(f));
+    /* each entry's owner exists and still names it (a removed key leaves no stale entry) */
+    const badOwner = cat.keys.filter((e) => !trackedSet.has(e.owner) || fs.readFileSync(path.join(root, e.owner), 'utf8').indexOf(e.key.replace(/^idb:/, '')) < 0).map((e) => e.key + ' (' + e.owner + ')')
+        .concat(cat.families.filter((x) => !trackedSet.has(x.owner) || fs.readFileSync(path.join(root, x.owner), 'utf8').indexOf(x.sample) < 0).map((x) => x.pattern));
+    check('S10 storage: each entry\'s owner is a tracked source that still names it; no dynamicAccess entry is stale',
+        badOwner.length === 0 && staleDyn.length === 0, J({ badOwner, staleDyn }));
+    const ioSrc = fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.ts'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ' ');
+    const frameSrc = fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-sync-frame.ts'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ' ');
+    const arr = (src: string, name: string): string[] => {
+        const a = new RegExp('var ' + name + '\\s*=\\s*\\[([\\s\\S]*?)\\];').exec(src);
+        return a ? (a[1].match(/'[^']*'/g) || []).map((q) => q.slice(1, -1)) : ['<' + name + ' not found>'];
+    };
+    const sortJ = (a: string[]): string => J(a.slice().sort());
+    const syncCat = cat.keys.filter((e) => e.sync).map((e) => e.key);
+    const syncIo = arr(ioSrc, 'SYNC_ALLOW_KEYS'), syncFrame = arr(frameSrc, 'SYNC_KEYS');
+    const exportKeys = (ctx as unknown as { LM_EXPORT_KEYS: Array<{ key: string }> }).LM_EXPORT_KEYS.map((e) => e.key);
+    const extrasCat = cat.keys.filter((e) => e.export === 'extras').map((e) => e.key);
+    const mapped = (/var MAPPED_KEYS\s*=\s*\[([\s\S]*?)\];/.exec(ioSrc) || ['', ''])[1].match(/ls:\s*'[^']*'/g) || [];
+    const legendIo = arr(ioSrc, 'SIMPLE_KEYS').concat(mapped.map((q) => q.replace(/^ls:\s*'|'$/g, '')));
+    const legendCat = cat.keys.filter((e) => e.export === 'legend' || e.export === 'legend-import').map((e) => e.key);
+    const webhooks = Object.keys(JSON.parse('{' + ((/var WEBHOOK_KEYS[^=]*=\s*\{([^}]*)\}/.exec(ioSrc) || ['', ''])[1]).replace(/(\w+)\s*:/g, '"$1":') + '}') as Record<string, number>);
+    const importOnly = cat.keys.filter((e) => e.export === 'legend-import').map((e) => e.key);
+    const policy = {
+        sync: sortJ(syncCat) === sortJ(syncIo) && sortJ(syncIo) === sortJ(syncFrame),
+        extras: sortJ(extrasCat) === sortJ(exportKeys),
+        legend: sortJ(legendCat) === sortJ(legendIo) && sortJ(importOnly) === sortJ(webhooks),
+        sensitive: cat.keys.filter((e) => e.sensitive && (e.sync || (e.export !== 'no' && e.export !== 'legend-import'))).length === 0,
+        families: cat.families.every((x) => x.export === 'no' || x.export === 'legend')
+    };
+    check('S10 storage policy: sync = both sync allowlists, extras = LM_EXPORT_KEYS, legend = the legendSettings registry (webhooks import-only), nothing sensitive exported or synced',
+        Object.values(policy).every(Boolean), J({ policy, syncCat, syncIo, syncFrame, extrasCat, exportKeys, legendCat, legendIo, webhooks }));
 }
 
 console.log(fail ? fail + ' settings check(s) FAILED' : 'all settings checks passed');
