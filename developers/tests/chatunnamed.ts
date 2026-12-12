@@ -2677,6 +2677,7 @@ const msgText = (html: string): string | null => {
     const sIntervals: Array<() => void> = [];
     let sTimerId = 1;
     let refreshCalls = 0;
+    const sClock = { now: 1e12 };
     const sSearchClosed: number[] = [];
     const sWsCtor = class {
         static OPEN = 1;
@@ -2687,7 +2688,7 @@ const msgText = (html: string): string | null => {
         close() { this.closed++; this.readyState = 3; }
     };
     const sCtx: Record<string, unknown> = {
-        console, String, Array, Number, Object, JSON, Date, Math, RegExp, encodeURIComponent,
+        console, String, Array, Number, Object, JSON, Date: { now: () => sClock.now }, Math, RegExp, encodeURIComponent,
         URL, WebSocket: sWsCtor,
         agarioUID: 'uid-test-1234',
         localStorage: { getItem: () => 'sess-1', setItem() { } },
@@ -2737,6 +2738,24 @@ const msgText = (html: string): string | null => {
     check('#184 / #182 LM-SNEZ-TIMEOUT: presence CONNECTING watchdog recovers, reconnect reconciles refreshOwnStatus, stalled search closes after 15s',
         pSock1.closed === 1 && sSocks.length >= 3 && refreshCalls === 1 && searchSock.closed === 1 && sSearchClosed.length === 1,
         JSON.stringify({ p1Closed: pSock1.closed, sockCount: sSocks.length, refreshCalls, sClosed: searchSock.closed, sSearchClosed }));
+
+    /* #194: the presence socket starts its backoff again only after it stayed open over 60 s (as the
+     * Spect units, d3cccee177). A server that accepts and closes at once was retried every 5-8 s for
+     * good, because the open reset the delay. Here 5 s, 10 s, then 20 s; a 61 s connection: 5 s again. */
+    const retryAfter = (fromId: number) => sTimers.find((t) => !t.cleared && t.id >= fromId && t.ms >= 5000 && t.ms !== 10000 && t.ms !== 15000);
+    let mark = sTimerId;
+    pSock3.readyState = 3; pSock3.onclose!(); /* opened and closed at once */
+    const shortRetry = retryAfter(mark);
+    shortRetry!.fn();
+    const pSock4 = sSocks[sSocks.length - 1]!;
+    pSock4.readyState = 1; pSock4.onopen!();
+    sClock.now += 61000;
+    mark = sTimerId;
+    pSock4.readyState = 3; pSock4.onclose!(); /* closed after a stable minute */
+    const stableRetry = retryAfter(mark);
+    check('#194 presence backoff: a connection that opens and closes at once keeps the growing delay (20 s, not 5 s); one open over 60 s starts it again at 5 s',
+        !!shortRetry && shortRetry.ms >= 20000 && shortRetry.ms < 23000 && pSock4 !== pSock3 && !!stableRetry && stableRetry.ms >= 5000 && stableRetry.ms < 8000,
+        JSON.stringify({ shortMs: shortRetry && shortRetry.ms, stableMs: stableRetry && stableRetry.ms }));
 }
 /* a chat line with a link keeps its bubble, in its raw text (the link markup is not shown on the cell) */
 {

@@ -1679,7 +1679,6 @@ if (!(window as LmStandbyWindow).recovery) {
                 so.onopen = function (): void {
                     if (_lmClosed || self.sockets[i] !== so) return;
                     openedAt = Date.now();
-                    if (!isAlt) _lmRetryDelay = 0;
                     so._lmOpened = true;
                     if (isAlt) {
                         if (self._lmAltFullMode) {
@@ -1767,9 +1766,10 @@ if (!(window as LmStandbyWindow).recovery) {
                     if (!isAlt && i === masterid && altUrl) {
                         triggerPrimaryFailover();
                     }
-                    /* An Agile socket may open and then be rejected during room replay.
-                     * Reset backoff only after a stable connection, not a TCP open. */
-                    if (isAlt && openedAt && Date.now() - openedAt >= 25000) _lmRetryDelay = 0;
+                    /* Reset backoff only after a stable connection, not a TCP open: an Agile socket may
+                     * open and then be rejected during room replay (25 s), a primary relay that accepts and
+                     * closes at once was retried every 5 s for good (60 s, as the Spect units) */
+                    if (openedAt && Date.now() - openedAt >= (isAlt ? 25000 : 60000)) _lmRetryDelay = 0;
                     var _lmDelay = Math.min(60000, (_lmRetryDelay || 2500) * 2);
                     _lmRetryDelay = _lmDelay;
                     if (so._lmRetryTimer !== null) clearTimeout(so._lmRetryTimer);

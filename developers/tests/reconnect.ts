@@ -8021,7 +8021,7 @@ pending.push((async () => {
     };
     const lmWave = (): ArrayBuffer => { const v = new DataView(new ArrayBuffer(14)); v.setUint8(0, 45); v.setUint16(1, 777, true); v.setUint16(3, 777, true); v.setUint8(5, 4); v.setInt32(6, -3500, true); v.setInt32(10, 1200, true); return v.buffer; };
     const lmPos = (): ArrayBuffer => { const v = new DataView(new ArrayBuffer(17)); v.setUint8(0, 30); v.setInt32(5, 100, true); v.setInt32(9, -200, true); v.setUint32(13, 1500, true); return v.buffer; };
-    function page(on: boolean, altUrl?: string) {
+    function page(on: boolean, altUrl?: string, clock?: { now: number }) {
         const made: FakeWs[] = [], timers: { fn: () => void; ms: number; done: boolean }[] = [], logs: string[] = [], toasts: string[] = [], got: string[] = [];
         function NativeWs(this: FakeWs, url: string, protocols?: unknown): void {
             this.url = String(url); this.protocols = protocols; this.readyState = 0; this.sent = [];
@@ -8041,6 +8041,7 @@ pending.push((async () => {
             clearTimeout: (id: number) => { if (timers[id - 1]) timers[id - 1]!.done = true; }, setInterval: () => 0, clearInterval() { }
         };
         if (altUrl !== undefined) win['_lmAltRelayUrl'] = altUrl;
+        if (clock) win['Date'] = { now: () => clock.now };
         win['window'] = win; win['self'] = win;
         const ctx = vm.createContext(win);
         vm.runInContext(ppv7, ctx);
@@ -8350,6 +8351,26 @@ pending.push((async () => {
         p.fire(10000);
         check('#189: short-lived Agile connections preserve exponential retry backoff',
             first !== second && noPrematureRetry && latestAlt() !== second);
+    }
+    {
+        /* #194: the primary relay socket starts its backoff again only after it stayed open over 60 s
+         * (as the Spect units, d3cccee177); its open reset it, so a server that accepts and closes at
+         * once was retried every 5 s for good. Here 5 s, then 10 s; a 61 s connection: 5 s again. */
+        const clock = { now: 1e12 };
+        const p = page(false, '', clock), s0 = p.made[0]!;
+        const primary = () => p.made.filter((s) => s.url === s0.url);
+        p.open(s0); s0.readyState = 3; s0.onclose!();
+        p.fire(5000);
+        const s1 = primary()[1]!;
+        p.open(s1); s1.readyState = 3; s1.onclose!(); /* opened and closed at once */
+        p.fire(5000);
+        const noEarlyRetry = primary().length === 2;
+        p.fire(10000);
+        const s2 = primary()[2]!;
+        p.open(s2); clock.now += 61000; s2.readyState = 3; s2.onclose!(); /* closed after a stable minute */
+        p.fire(5000);
+        check('#194 relay backoff: a primary relay socket that opens and closes at once keeps the growing delay (10 s, not 5 s); one open over 60 s starts it again at 5 s',
+            !!s1 && noEarlyRetry && !!s2 && primary().length === 4, JSON.stringify({ primaries: primary().length, noEarlyRetry }));
     }
     {
         /* 5. REL-06: unresponsive still-open primary fails over after 8s without opcode 0 */
