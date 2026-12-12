@@ -788,7 +788,6 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
             '_boostTimeout',
             '_rewardLinkTimeout',
             '_adRewardTimeout',
-            '_freeCoinsTimeout',
             '_leagueTimeout',
             '_leaguesTimeout',
             '_leagueRequestTimeout',
@@ -816,6 +815,19 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
         window._pendingShopTab = null;
         /* agar.io's promotion offer was the old account's (promo-capture.js, shop-promo.js) */
         window._lmOfficialPromotion = null;
+        /* agar.io's offers component (#mainui-offers, bundle_end.js) keeps the last promo_badge_create
+         * until another one comes: its badge, and the promoCallback the Daily Deal (daily-deals.js)
+         * opens when _lmOfficialPromotion is empty, were the old account's offer. promoId 0 lets the
+         * next account's offer of the same id in again. */
+        var offersHost = document.getElementById('mainui-offers');
+        var offersVm = offersHost && offersHost.__vue__;
+        if (offersVm && 'promoCallback' in offersVm) {
+            offersVm.promoId = 0;
+            offersVm.promoConfig = null;
+            offersVm.promoDelegate = null;
+            offersVm.promoSystem = null;
+            offersVm.promoCallback = null;
+        }
         /* the shop's encoded upload image (shop-auth-state.js) belonged to the old account: drop it and
          * any encoding still running, or the next account's Upload & Buy sent it */
         window._lmSkinEncodeJobId = (window._lmSkinEncodeJobId || 0) + 1;

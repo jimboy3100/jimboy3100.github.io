@@ -1696,6 +1696,61 @@ const msgText = (html) => {
             ownedBefore === 'translate(-50%, 0) scale(1.2)' && ownedAfter === 'translate(-50%, 0) scale(1.2)' &&
             lateMounted === 'scale(0.9)', [tab, phone, back, ownedBefore, ownedAfter, lateMounted].join(' | '));
     }
+    /* a tablet whose screen drops to phone size while a HUD layout owns the leaderboard (split screen): when the
+     * layout ends, the tablet scale(0.9) the editor put back (the real stashInline of hudeditor.js) is taken off by
+     * the next tabletAware pass (phoneRefit); it stayed, the owned pass had cleared its flag. On a tablet it stays */
+    {
+        const heJs = fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'hudeditor.js'), 'utf8').replace(/\r\n/g, '\n');
+        const prioStyle = () => {
+            const v = {}, pr = {};
+            return {
+                v, getPropertyValue: (n) => v[n] || '', getPropertyPriority: (n) => pr[n] || '',
+                setProperty: (n, x, p) => { v[n] = x; pr[n] = p || ''; },
+                removeProperty: (n) => { delete v[n]; delete pr[n]; }
+            };
+        };
+        const end = (phone) => {
+            const lb = { style: prioStyle(), dataset: {} };
+            const owned = {};
+            const ctx = {
+                _lmmTouchOnly: true, _tabletOn: null, innerWidth: 1024, innerHeight: 768,
+                LMHudEditor: { owns: (id) => !!owned[id] },
+                document: { querySelector: (s) => (s === '#leaderboard-hud' ? lb : null) }
+            };
+            ctx['window'] = ctx;
+            vm.createContext(ctx);
+            vm.runInContext(['function uiRel(', 'function uiScaleTf(', 'function tabletAware('].map((h) => fnFrom(mob, h)).join('\n') + '\n' + fnFrom(heJs, 'function stashInline('), ctx);
+            vm.runInContext('tabletAware()', ctx);
+            owned['leaderboard'] = true;
+            vm.runInContext('stashInline(document.querySelector("#leaderboard-hud"), true); tabletAware()', ctx);
+            if (phone) {
+                ctx['innerWidth'] = 640;
+                ctx['innerHeight'] = 360;
+                vm.runInContext('tabletAware()', ctx);
+            }
+            delete owned['leaderboard'];
+            vm.runInContext('stashInline(document.querySelector("#leaderboard-hud"), false); tabletAware()', ctx);
+            return (lb.style.v['transform'] || '-') + ' ' + (lb.dataset['lmMobileTabTransform'] || '-');
+        };
+        const r = { phone: end(true), tablet: end(false) };
+        check('HUD layout ended after a tablet became phone-sized: the tablet scale(0.9) it put back is taken off (it stayed); on a tablet it stays', r.phone === '- -' && r.tablet === 'scale(0.9) 1', JSON.stringify(r));
+    }
+    /* releaseHeld (blur, a hidden tab, pagehide): the left and right buttons lose their press look (class p), whose
+     * touchend may never come; it stayed lit */
+    {
+        const mkBtn = () => { const c = new Set(['lm-b', 'p']); return { c, classList: { remove: (x) => { c.delete(x); } } }; };
+        const l = mkBtn(), r = mkBtn();
+        const group = (b) => ({ querySelectorAll: (sel) => (sel === '.p' && b.c.has('p') ? [b] : []) });
+        const noop = () => { };
+        const ctx = {
+            rootL: group(l), rootR: group(r), jId: null, cancelPen: noop, mbMod: () => ({ cancel: noop }), mbClearAim: noop, mbStopClear: noop,
+            feedStop: noop, jHide: noop, _cancelPing: noop
+        };
+        ctx['window'] = ctx;
+        vm.createContext(ctx);
+        vm.runInContext(fnFrom(mob, 'function releaseHeld(') + '\nreleaseHeld();', ctx);
+        check('releaseHeld (blur, hidden tab, pagehide) clears the press look (p) of the left and right buttons', !l.c.has('p') && !r.c.has('p') && l.c.has('lm-b'), [...l.c, '|', ...r.c].join(' '));
+    }
     /* C08: no minimap, buttons at 150%: 4x / 16x above the drawn Split / Feed column */
     {
         const mkEl = (r) => ({ style: {}, getBoundingClientRect: () => r });

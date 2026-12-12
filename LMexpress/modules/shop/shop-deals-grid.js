@@ -557,10 +557,6 @@
             clearTimeout(window._adRewardTimeout);
             window._adRewardTimeout = null;
         }
-        if (window._freeCoinsTimeout) {
-            clearTimeout(window._freeCoinsTimeout);
-            window._freeCoinsTimeout = null;
-        }
         // Reset ad reward button
         var arBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('adRewardBtn'));
         if (arBtn) {
@@ -568,13 +564,6 @@
             arBtn.innerHTML = '📺 ' + _lmsdE('lmx.sd.adReward');
             arBtn.style.opacity = '1';
             arBtn.style.pointerEvents = 'auto';
-        }
-        // Reset free coins button
-        var fcBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('claimFreeCoinsBtn'));
-        if (fcBtn) {
-            fcBtn.disabled = false;
-            fcBtn.textContent = _lmsdT('lmx.sd.claim');
-            fcBtn.style.opacity = '1';
         }
     }
     // ── Register on LM.shop ─────────────────────────────────────────────

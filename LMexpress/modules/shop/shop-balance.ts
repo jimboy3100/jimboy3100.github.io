@@ -1,7 +1,7 @@
 // @ts-check
 /* shop-balance.js — Deals & upload balance display helpers.
  *
- * Extracts: updateDealsBalance, updateUploadBalance, claimFreeCoins.
+ * Extracts: updateDealsBalance, updateUploadBalance.
  *
  * Pure DOM + wallet-reading functions that update the balance displays
  * in the deals tab and upload modal.
@@ -14,10 +14,6 @@
     /* window.LM, and this file's namespace made here (Object.assign: LmModules with LM.shop present); the
      * theme/ui/auth/utils owners load before this file in every loader list that has it, their members are checked */
     var LM = Object.assign(window.LM || (window.LM = {}), { shop: window.LM.shop || {} });
-
-    /* ---- Helpers (may come from other modules) ---- */
-    var _lmsdT = (LM.shop && LM.shop._lmsdT) || function (k) { return k || ''; }; /* owner: shop-i18n.js */
-    var lmShopMsg = (LM.shop && LM.shop.lmShopMsg) || function (_c, k) { return k; }; /* owner: shop-i18n.js */
 
     /* ---- updateDealsBalance ---- */
     function updateDealsBalance() {
@@ -62,41 +58,11 @@
         $('#coinsCountModal').text(coins.toLocaleString());
     }
 
-    /* ---- claimFreeCoins ---- */
-    function claimFreeCoins() {
-        if (window._lmRoomShopOff && window._lmRoomShopOff()) return;
-        if (!window.loggedIn) {
-            toastr && toastr.error(lmShopMsg('shop', 'lmx.sd.needLoginShort'));
-            return;
-        }
-        if (!window.application || !window.application.activateTimedEvent) {
-            toastr && toastr.error(lmShopMsg('shop', 'lmx.sd.protocolPlay'));
-            return;
-        }
-        var btn = /** @type {HTMLButtonElement | null} */ ((document.getElementById('claimFreeCoinsBtn')) as HTMLButtonElement | null);
-        if (btn) {
-            btn.disabled = true;
-            btn.textContent = _lmsdT('lmx.sd.claiming');
-            btn.style.opacity = '0.6';
-        }
-        window.application.activateTimedEvent('hourlyBonus');
-        window._freeCoinsTimeout = setTimeout(function() {
-            if (btn && btn.disabled) {
-                btn.disabled = false;
-                btn.textContent = _lmsdT('lmx.sd.claim');
-                btn.style.opacity = '1';
-            }
-            updateDealsBalance();
-        }, 10000);
-    }
-
     /* ---- Register on namespace ---- */
     LM.shop.updateDealsBalance  = updateDealsBalance;
     LM.shop.updateUploadBalance = updateUploadBalance;
-    LM.shop.claimFreeCoins      = claimFreeCoins;
 
     /* Backward-compat window globals */
     if (typeof window.updateDealsBalance === 'undefined') window.updateDealsBalance = updateDealsBalance;
     if (typeof window.updateUploadBalance === 'undefined') window.updateUploadBalance = updateUploadBalance;
-    if (typeof window.claimFreeCoins === 'undefined') window.claimFreeCoins = claimFreeCoins;
 })();

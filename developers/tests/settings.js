@@ -3514,6 +3514,20 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const r = { clamped: run(0.8, 1.5, 'smaller'), boosted: run(3, 1.5, 'smaller'), sizeDrag: run(0.8, 1.5, 'size'), moveDrag: run(0.8, 1.5, 'move') };
     check('#219 HUD editor: a box drawn smaller than its saved size (smaller screen) is resized from its drawn size (- and the corner drag); a boosted box from its saved size; a move keeps the saved size', r.clamped.s === 0.73 && r.clamped.w === 73 && r.boosted.s === 1.36 && r.sizeDrag.s === 0.8 && r.moveDrag.s === 1.5, J(r));
 }
+/* a resize or rotation during a box drag of the HUD editor (the real onResize / endDrag of hudeditor-ui.js) ends the drag:
+ * its start (drag.m) was measured in the old viewport, and the next move placed the box from it (the touch editor's #79) */
+{
+    const hs = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'hudeditor-ui.js'), 'utf8'), 'hudeditor-ui.js');
+    const rCtx = {};
+    vm.createContext(rCtx);
+    vm.runInContext('var drag = { comp: { id: "leaderboard" }, id: 1, m: {} }, frames = {}, panel = { style: { opacity: ".55" } }, refreshed = 0;\n' +
+        'var HE = { refreshNow: function () { refreshed++; } };\n' +
+        'function isOpen() { return true; } function placeFrames() { } function renderList() { } function clampPanel() { } function dockPanel() { }\n' +
+        'function guides() { } function update() { } function heUiNeed(v) { return v; }\n' +
+        ['endDrag', 'onResize'].map((n) => hs.symbol(n)).join('\n') + '\nonResize();', rCtx, { filename: 'hudeditor-ui.js#onResize' });
+    const got = vm.runInContext('[drag === null, panel.style.opacity, refreshed].join(",")', rCtx);
+    check('HUD editor: a resize or rotation mid-drag ends the box drag (its start was measured in the old viewport)', got === 'true,,1', got);
+}
 /* the touch controls editor's Save (the real close of LMmobile-editor.js): a refused write keeps the editor open with the
  * edits (it closed and the edits were gone), and a named layout loaded in the dialog becomes the active one with the Save
  * (#77 deferred it from the Load to the Save, which never recorded it: the dialog kept the old one's check mark and its

@@ -6994,6 +6994,77 @@ pending.push((async () => {
         const p = r.run(300);
         check('115 P13 B008 D-16 playerPos: two same-nick colour groups, no preferred colour: the camera goes to the largest group', near(p, -3000, 0, 1), JSON.stringify(p));
     }
+    /* Go on a row of the camera list follows that row's group: of two players named Bob the smaller red one
+     * (the camera went to the biggest Bob); the panel is built in a small element tree and its button clicked */
+    {
+        const r = mk(), { LM, ctx } = r, D = r.D;
+        const all = [];
+        const fel = (tag) => {
+            const e = {
+                tagName: tag.toUpperCase(), parent: null, kids: [], attrs: {}, className: '', textContent: '',
+                style: { setProperty() { } }, classList: { add() { }, toggle() { } }, on: {}, offsetHeight: 20, offsetWidth: 100,
+                get firstChild() { return e.kids[0] || null; },
+                addEventListener(n, f) { e.on[n] = f; },
+                appendChild(c) { c.parent = e; e.kids.push(c); return c; },
+                removeChild(c) { const i = e.kids.indexOf(c); if (i >= 0)
+                    e.kids.splice(i, 1); c.parent = null; return c; },
+                setAttribute(k, v) { e.attrs[k] = String(v); },
+                getAttribute(k) { return k in e.attrs ? e.attrs[k] : null; },
+                querySelectorAll(sel) {
+                    const out = [];
+                    const walk = (n) => { for (const k of n.kids) {
+                        if (sel.charAt(0) === '.' ? (' ' + k.className + ' ').indexOf(' ' + sel.slice(1) + ' ') >= 0 : k.tagName === sel.toUpperCase())
+                            out.push(k);
+                        walk(k);
+                    } };
+                    walk(e);
+                    return out;
+                },
+                contains(n) { for (let p = n; p; p = p.parent)
+                    if (p === e)
+                        return true; return false; },
+                closest(sel) { const a = /^\[(.+)\]$/.exec(sel); for (let p = e; p; p = p.parent)
+                    if (a && a[1] in p.attrs)
+                        return p; return null; },
+                getContext() { return null; }
+            };
+            all.push(e);
+            return e;
+        };
+        const doc = ctx['document'];
+        doc.createElement = fel;
+        doc.createTextNode = (s) => Object.assign(fel('#text'), { textContent: s });
+        doc.body = fel('body');
+        LM.cells = [cell('Bob', 1, 100, 0, 100, '#ff0000'), cell('Bob', 2, -3000, 0, 200, '#0000ff')];
+        D.open();
+        r.run(40);
+        const root = all.find((e) => e.on['click']);
+        /* the row on the panel now (an update whose list did not change builds rows it does not show) */
+        const go = all.find((e) => e.attrs['data-act'] === 'cand' && !!root && root.contains(e) && !!e.parent &&
+            e.parent.querySelectorAll('.lmd-dot').some((d) => d.style['background'] === '#ff0000'));
+        if (go && root)
+            root.on['click']({ target: go, preventDefault() { } });
+        const p = r.run(300);
+        check('Director Go on a camera list row follows that row\'s group (the red Bob of two Bobs, not the biggest)', !!go && !!root && near(p, 100, 0, 1) && D.followed() === 'Bob', JSON.stringify([!!go, !!root, p, D.followed()]));
+    }
+    /* removing a watched nick keeps Next on the entry after the followed one: an entry before it, and the followed one itself */
+    {
+        const r = mk(), D = r.D;
+        const nextAfter = (drop) => {
+            for (const n of D.watchlist())
+                D.removeWatch(n);
+            D.addWatch('A');
+            D.addWatch('B');
+            D.addWatch('C');
+            D.watchNext();
+            D.watchNext(); /* B */
+            D.removeWatch(drop);
+            D.watchNext();
+            return D.followed();
+        };
+        const before = nextAfter('A'), self = nextAfter('B');
+        check('Director removing a watched nick: Next from B goes to C after A (before it) or B itself is removed', before === 'C' && self === 'C', JSON.stringify([before, self]));
+    }
 })();
 /* #123 Server Discovery: LMexpress/engine/core/ui/server-browser.js (window.LMServerBrowser) in a fake window
  * (no #server-info: no row is drawn): compareMetric and the view sort (unknown and old values last both ways,
