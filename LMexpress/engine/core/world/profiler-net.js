@@ -97,6 +97,10 @@ window._lmProfilerNet = (function () {
      * runtime-globals.js: that run's aim was held back), so the time over it is about 40 ms each */
     var obOver = new Uint32Array(ROLES.length);
     var since = 0, inAt = 0, lastFrame = 0, probe = 0, probeAt = 0, manual = false;
+    /* #225 PROF-06: a stopped capture is frozen: its end (stopAt) and lmCounters' textureUploads then (texEnd,
+     * -1: none) are what its report shows; kept: a manual capture's stopped report, which the developer
+     * mode's switch (start(true)) never replaces (a reset or a start by hand does) */
+    var stopAt = 0, texEnd = -1, kept = false;
     /* the tile queue's slices since the last frame and its overdue messages (GQ-R05) */
     var tqSlices = 0, tqLate = 0;
     /* the capture: its number, the per-source baselines (replaced at each capture: an old one is
@@ -251,7 +255,9 @@ window._lmProfilerNet = (function () {
     function setOn(on) { var P = window.clientProfiler; if (P)
         P.netOn = on; }
     function isOn() { var P = window.clientProfiler; return !!(P && P.netOn); }
-    function texNow() { var c = window.lmCounters; return c ? c.snapshot().textureUploads : 0; }
+    /* lmCounters' textureUploads since the page loaded (total(): its resets by snapshotAndReset added back;
+     * -1: no lmCounters, never 0 for unavailable) */
+    function texNow() { var c = window.lmCounters; return c ? (typeof c.total === 'function' ? c.total() : c.snapshot()).textureUploads : -1; }
     /* a RAF interval g that follows the last one: not backwards, not past max(250 ms, 2 intervals) of
      * the limiter or the expected refresh, the page not hidden */
     function rafNext(g) {
@@ -276,6 +282,10 @@ window._lmProfilerNet = (function () {
         return now - tk.oldest > AIM_MAX_AGE_MS ? 0 : -1;
     }
     function prClear() { prIn = 0; prSrc = null; prSock = null; }
+    function texUp() {
+        var e = texEnd >= 0 ? texEnd : isOn() ? texNow() : -1;
+        return since && texAt >= 0 && e >= 0 ? Math.max(0, e - texAt) : null;
+    }
     function onProbe() { var now = performance.now(); put(X + 3, now - probeAt - 50 > 0 ? now - probeAt - 50 : 0); probeAt = now; }
     /** @type {LmClientNet} */
     var api = {
@@ -284,26 +294,37 @@ window._lmProfilerNet = (function () {
         get epoch() { return epoch; },
         /* the histogram sets of another owner (profiler.js gpu): made once, cleared, filled, read */
         histNew: hNew, histClear: hClear, histPut: hPut, histRow: hRow, histInvalid: hInvalid,
-        /* a new capture; auto: the developer mode's switch (sync), which leaves one started
-         * by hand on */
+        /* a new capture; auto: the developer mode's switch (sync), which leaves one started by hand on and
+         * never replaces a stopped one's report (#225 PROF-06) */
         start: function (auto) {
+            if (auto && (manual || kept))
+                return;
             if (!auto)
                 manual = true;
+            var was = isOn();
+            if (!was)
+                setOn(true);
             api.reset();
-            if (isOn())
+            if (was)
                 return;
-            setOn(true);
             probeAt = performance.now();
             probe = setInterval(onProbe, 50);
         },
+        /* the capture ends: its report stays as it was now (frozen), until a reset or a new start */
         stop: function (auto) {
             if (auto && manual)
                 return;
+            var was = isOn();
+            kept = !auto && was;
             manual = false;
             setOn(false);
             if (probe)
                 clearInterval(probe);
             probe = 0;
+            if (was) {
+                stopAt = performance.now();
+                texEnd = texNow();
+            }
         },
         /* a socket message of connection c done (t0: its start; v: its view, for the bytes) */
         packet: function (c, t0, v) {
@@ -605,7 +626,7 @@ window._lmProfilerNet = (function () {
             put(CWAIT + 2, performance.now() - t0); },
         report: function () {
             var o = {
-                on: isOn(), epoch: epoch, sinceMs: since ? Math.round(performance.now() - since) : 0, roles: {}, cursorSends: sends[0], cursorNoSend: sends[1], tileQOverdue: tqLate,
+                on: isOn(), epoch: epoch, sinceMs: since ? Math.round((stopAt || performance.now()) - since) : null, roles: {}, cursorSends: sends[0], cursorNoSend: sends[1], tileQOverdue: tqLate,
                 /* the EXTRA rows, in their order */
                 cursorLate: row(X), inputToSend: row(X + 1), inputDelay: row(X + 2), loopLag: row(X + 3), renderCpu: row(X + 4), frameGap: row(X + 5),
                 tileQWait: row(X + 6), tileQDepth: row(X + 7), tileQSlice: row(X + 8), tileQSlices: row(X + 9),
@@ -618,7 +639,8 @@ window._lmProfilerNet = (function () {
                 step: row(Z + 8),
                 problems: { prepSceneCaught: probs[0], prepNoContext: probs[1], invalidInputStamp: probs[2] },
                 rafDiscontinuity: rafDisc, rafSkipped: rafSkip, rafAligned: rafAl, rafUnaligned: rafUn, expectedRafHz: expHz > 0 ? expHz : null,
-                textureUploads: since ? Math.max(0, texNow() - texAt) : 0,
+                state: isOn() ? 'capturing' : since ? 'stopped' : 'idle', manual: manual || kept,
+                textureUploads: texUp(),
                 applyCoalesced: a2sCoal, applyToSubmitInvalidated: a2sInv,
                 aimDiscarded: aimDisc, aimUnverified: aimUnv, aimPractice: aimPr,
                 aimDiscardedBy: { age: aimWhy[0], focus: aimWhy[1], socket: aimWhy[2], generation: aimWhy[3], life: aimWhy[4] },
@@ -639,14 +661,22 @@ window._lmProfilerNet = (function () {
             errs.fill(0);
             sends.fill(0);
             probs.fill(0);
-            since = performance.now();
+            /* a capture that is on starts again now; off, the reset leaves no capture (no duration, no texture
+             * count) until the next start */
+            var now = performance.now(), on = isOn();
+            since = on ? now : 0;
+            stopAt = 0;
+            texEnd = -1;
+            kept = false;
             inAt = 0;
             lastFrame = 0;
             tqSlices = 0;
             tqLate = 0;
             epoch++;
             src = new WeakMap();
-            texAt = texNow();
+            texAt = on ? texNow() : -1;
+            /* the loop probe's baseline: from now (a tick of the earlier capture is not this one's) */
+            probeAt = probe ? now : 0;
             lastTs = 0;
             lastSubTs = 0;
             lastIv = 0;

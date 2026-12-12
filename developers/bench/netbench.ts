@@ -806,7 +806,7 @@ interface PNetRow { n: number; mean: number; p50: number; max: number }
 interface PNetSrc { player?: boolean; number?: number; tile?: number; connectionGeneration?: number; _connectSeq?: number; serverType?: string; protocolKey?: number | null; socket?: { readyState: number; _lmPractice?: boolean; bufferedAmount?: unknown } | null; _lmLife?: number }
 type PNetReport = Record<string, unknown> & { epoch: number; roles: Record<string, Record<string, PNetRow | null | number>>; phases: Record<string, PNetRow | null>; problems: Record<string, number>; labels: object };
 interface PNet {
-    readonly epoch: number; start(auto?: boolean): void; reset(): void; report(): PNetReport;
+    readonly epoch: number; start(auto?: boolean): void; stop(auto?: boolean): void; reset(): void; report(): PNetReport;
     packet(c: PNetSrc, t0: number, v?: { byteLength: number } | null): void; stage(c: PNetSrc, s: number, t0: number): void; apply(c: PNetSrc, t0: number): void;
     phase(n: string, ms: number): void; prob(i: number): void; span(k: number, t0: number, t1: number): void; tileQWait(ms: number, at?: number): void;
     rafIn(ts: number, cap: number): number; rafSubmit(ts: number, tB: number): void; rafOut(t0: number, skipped: boolean): void; rafBreak(): void; setExpectedRafHz(hz: unknown): boolean;
@@ -1058,6 +1058,25 @@ function netEnv(root: string): NetEnv | null {
     env.P = W['clientProfiler'] = { netOn: false, net } as NetEnv['P'];
     return env;
 }
+/* #225: the whole clientProfiler (profiler.js) over netEnv's role timing: its counters, the developer mode's switch
+ * (dms.showDevConsole, read by isEnabled), no HUD (document.body null). null: a root without it. */
+interface ProfEnv extends NetEnv {
+    CP: { net: PNet; netOn: boolean; gpuOn: number; enabled: boolean; isEnabled(): boolean; sync(): void; recordFrame(ms: number): void; recordPacket(ms: number): void; recordLeaderboard(ms: number): void;
+        recordWebGL(ms: number): void; printReport(): void; stats: Record<string, number | string | null>; windowN: Record<string, number>; gpu: PGpu;
+        counters: { inc(n: string, k?: number): void; snapshot(): Record<string, number>; snapshotAndReset(): Record<string, number>; total(): Record<string, number> } } & Record<string, unknown>;
+    dms: { showDevConsole: boolean; fpsLimit: number };
+    logs: unknown[][];
+}
+function profEnv(root: string): ProfEnv | null {
+    const E = netEnv(root), file = path.join(root, 'LMexpress', 'engine', 'core', 'world', 'profiler.js');
+    if (!E || !fs.existsSync(file)) return null;
+    const W = E.W, dms = { showDevConsole: false, fpsLimit: 0 }, logs: unknown[][] = [];
+    Object.assign(W, { addEventListener(): void { }, top: W, self: W });
+    Object.assign(E.doc, { body: null });
+    const con = { log: (...a: unknown[]): void => { logs.push(a); }, table: (...a: unknown[]): void => { logs.push(a); }, group(): void { }, groupEnd(): void { }, error(): void { }, warn(): void { } };
+    new Function('window', 'performance', 'document', 'navigator', 'defaultmapsettings', 'lmT', 'console', fs.readFileSync(file, 'utf8'))(W, { now: () => E.clock.t }, E.doc, undefined, dms, (k: string) => k, con);
+    return Object.assign(E, { CP: W['clientProfiler'] as ProfEnv['CP'], dms, logs });
+}
 /* #225 PROF-01..12 and the capture contract, one deterministic check each on the generated JS (fake clocks,
  * no browser): [id, failures] (null: this root does not have the owner) */
 function profiler225Failures(root: string): [string, string[] | null][] {
@@ -1172,6 +1191,60 @@ function profiler225Failures(root: string): [string, string[] | null][] {
         accept(); net.rafBreak(); clock.t += 2; net.rafSubmit(20060, clock.t);
         want('a world before a hidden page: not timed (invalidated 4)', (R()['applyToSubmit'] as PNetRow).n === 2 && R()['applyToSubmitInvalidated'] === 4, [R()['applyToSubmit'], R()['applyToSubmitInvalidated']]);
         main.socket = null;
+        return true;
+    });
+    /* PROF-06: a stopped capture's report is frozen (the audit: duration 110 -> 5110 ms and 0 -> 7 uploads after the
+     * stop); lmCounters' resets do not lose uploads; the developer mode's switch never replaces a capture made by
+     * hand, running or stopped; the loop probe's baseline starts again at a reset */
+    check('PROF-06 frozen stopped capture, counter resets, manual and automatic ownership, probe baseline', (want) => {
+        const E = profEnv(root);
+        if (!E) return false;
+        const { CP, clock, dms } = E, net = CP.net, R = (): PNetReport => net.report();
+        net.start(); clock.t += 50; CP.counters.inc('textureUploads', 3); clock.t += 60; net.stop();
+        const a = [R()['sinceMs'], R()['textureUploads'], R()['state']];
+        clock.t += 5000; CP.counters.inc('textureUploads', 7);
+        const b = [R()['sinceMs'], R()['textureUploads'], R()['state']];
+        want('stopped: duration 110 and 3 uploads, the same 5 s and 7 uploads later', a.join() === '110,3,stopped' && b.join() === a.join(), [a, b]);
+        const ep = net.epoch;
+        dms.showDevConsole = true; for (let k = 0; k < 3; k++) CP.recordFrame(1);
+        want('the developer mode switched on (sync at each frame) leaves the stopped report: same epoch, off, same duration', net.epoch === ep && !CP.netOn && R()['sinceMs'] === 110 && R()['manual'] === true, [net.epoch, ep, CP.netOn, R()['sinceMs']]);
+        dms.showDevConsole = false; CP.recordFrame(1);
+        net.start(); const ep2 = net.epoch;
+        dms.showDevConsole = true; CP.recordFrame(1); dms.showDevConsole = false; CP.recordFrame(1);
+        want('a capture by hand: the developer mode on and off neither resets nor stops it', CP.netOn && net.epoch === ep2, [CP.netOn, net.epoch, ep2]);
+        CP.counters.inc('textureUploads', 4); CP.counters.snapshotAndReset(); CP.counters.inc('textureUploads', 2);
+        want('a counters reset during the capture: textureUploads 6 (total() keeps the reset ones; snapshot 2)', R()['textureUploads'] === 6 && CP.counters.total()['textureUploads'] === 16 && CP.counters.snapshot()['textureUploads'] === 2,
+            [R()['textureUploads'], CP.counters.total()['textureUploads']]);
+        net.stop(); net.reset();
+        want('a reset while stopped: no capture (duration and uploads null, idle)', R()['sinceMs'] === null && R()['textureUploads'] === null && R()['state'] === 'idle', [R()['sinceMs'], R()['state']]);
+        dms.showDevConsole = true; CP.recordFrame(1);
+        want('after that reset the developer mode starts its own capture', CP.netOn && R()['state'] === 'capturing' && R()['manual'] === false, [CP.netOn, R()['state']]);
+        dms.showDevConsole = false; CP.recordFrame(1);
+        /* the probe: 300 ms after the start a reset; the next tick 50 ms later is no 300 ms lag */
+        net.start(); const probe = E.probes[E.probes.length - 1]!;
+        clock.t += 300; net.reset(); clock.t += 50; probe();
+        const lag = R()['loopLag'] as PNetRow | null;
+        want('loop probe after a reset: lag 0 from the reset, not 300', !!lag && lag.n === 1 && lag.max === 0, lag);
+        net.stop();
+        return true;
+    });
+    /* PROF-08: the world frame step's phases are timed for a capture started by hand with the HUD and the
+     * developer mode off (they were gated on isEnabled() only) */
+    check('PROF-08 frame step phases with a manual capture, HUD off', (want) => {
+        const E = profEnv(root), fsFile = path.join(root, 'LMexpress', 'engine', 'core', 'world', 'frame-step.js');
+        if (!E || !fs.existsSync(fsFile)) return false;
+        const { CP, W } = E;
+        W['legendmod'] = Object.assign(W['legendmod'] as object, { viewX: 0, viewY: 0, getCursorPosition(): void { }, sortCells(): void { }, compareCells(): void { } });
+        const step = new Function('window', 'performance', 'defaultmapsettings', 'lmMbFrameHide', 'lmDlSync', fs.readFileSync(fsFile, 'utf8') + '\nreturn lmWorldFrameStep;')(
+            W, { now: () => E.clock.t }, E.dms, () => { }, () => { }) as (now: number, cells: unknown[], view: object, nick: string | null) => void;
+        const view = { camX: 0, camY: 0, scale: 1, canvasWidth: 800, canvasHeight: 600, setView(): void { } };
+        step(1000, [], view, null);
+        const off = CP.net.report().phases['move'];
+        CP.net.start();
+        step(1016, [], view, null);
+        const ph = CP.net.report().phases['move'], st = CP.net.report()['step'] as PNetRow | null;
+        want('HUD and developer mode off: no phase before the capture; with net.start() by hand, move and step timed once', !CP.isEnabled() && !off && !!ph && ph.n === 1 && !!st && st.n === 1, [off, ph, st]);
+        CP.net.stop();
         return true;
     });
     return out;

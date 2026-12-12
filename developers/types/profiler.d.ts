@@ -193,11 +193,13 @@ type LmNetPhaseName = LmFramePhase | 'step';
  * raf*: the RAF chain's breaks, skipped callbacks and (with setExpectedRafHz) its intervals on or off
  * whole periods; textureUploads: lmCounters' uploads in this capture; labels: what a row measures */
 type LmNetReport = {
-    on: boolean; epoch: number; sinceMs: number; roles: Record<string, LmNetRoleReport>; cursorSends: number; cursorNoSend: number; tileQOverdue: number;
+    /* #225 PROF-06: sinceMs is the capture's duration, frozen at its stop (null: none); state; manual: started by hand */
+    on: boolean; epoch: number; sinceMs: number | null; state: 'idle' | 'capturing' | 'stopped'; manual: boolean; roles: Record<string, LmNetRoleReport>; cursorSends: number; cursorNoSend: number; tileQOverdue: number;
     phases: Record<LmFramePhase, LmNetRow | null>; step: LmNetRow | null;
     problems: { prepSceneCaught: number; prepNoContext: number; invalidInputStamp: number };
     rafDiscontinuity: number; rafSkipped: number; rafAligned: number; rafUnaligned: number; expectedRafHz: number | null;
-    textureUploads: number;
+    /* lmCounters' uploads in the capture (to its stop; null: no lmCounters or no capture) */
+    textureUploads: number | null;
     aimDiscarded: number; aimUnverified: number; aimPractice: number;
     /* #225 PROF-01: the discarded tokens by reason; legacy inputToSend starts and Practice inputs discarded (stale) */
     aimDiscardedBy: { age: number; focus: number; socket: number; generation: number; life: number };
@@ -335,6 +337,8 @@ interface LmClientProfiler {
     gpu: LmClientGpu;
     isEnabled(): boolean;
     sync(): void;
+    /* the developer mode's last switch state sync acted on (#225 PROF-06: on its changes only) */
+    _autoNet: boolean;
     stats: LmProfStats;
     /* the last time (ms) of each phase of the world frame step */
     phases: Record<LmFramePhase, number>;

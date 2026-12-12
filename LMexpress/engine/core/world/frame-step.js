@@ -19,8 +19,9 @@
  *   dl:      Dying Light on or off for this frame's skins and background (lmDlSync);
  *   compare: the opponent colours and rings (LM.compareCells);
  *   chat:    the chat lookup of the bubbles (lmWorldChatLookup).
- * While clientProfiler is on (its HUD or developer mode), each phase's time goes to
- * clientProfiler.recordPhase and the whole step's to recordStep; off, no clock is read.
+ * While clientProfiler collects (its HUD or developer mode, or a role timing capture: netOn, also one
+ * started by hand, #225 PROF-08), each phase's time goes to clientProfiler.recordPhase and the whole
+ * step's to recordStep; off, no clock is read.
  * The file's globals are its two functions (the renderer calls them by name) and its flag.
  */
 /**
@@ -40,7 +41,9 @@
  */
 function lmWorldFrameStep(now, cells, view, myNick, frameAt, moveAt, typingAt) {
     var LM = window.legendmod, i, cell;
-    var prof = window.clientProfiler && window.clientProfiler.isEnabled() ? window.clientProfiler : null;
+    /* the phases are timed while a role timing capture runs (netOn: also one started by hand with the HUD and the
+     * developer mode off, #225 PROF-08) or while the profiler HUD's collection is on */
+    var cp = window.clientProfiler, prof = cp && (cp.netOn || cp.isEnabled()) ? cp : null;
     var t0 = prof ? performance.now() : 0, t = t0;
     /* Background-tab recovery: if >1s since last rendered frame (separate from packet arrival LM.time),
      * snap live cells cleanly to their finite targets (and sync start state so moveCell does not

@@ -676,6 +676,8 @@
                 'aimDeferred', 'quickRespSpawned', 'quickRespCancelled', 'quickRespFailed', 'stateCellRefused', 'pixiResets', 'protoQueueOverflow', 'protoAuditDropped',
                 'captchaStaleSkip', 'captchaAhead', 'captchaShed', 'captchaTimeout'];
             var v = /** @type {LmCounterValues} */ (Object.create(null)), since = Date.now();
+            /* #225 PROF-06: what snapshotAndReset cleared, per name (total() adds it back; inc never touches it) */
+            var base = new Float64Array(NAMES.length);
             for (var i = 0; i < NAMES.length; i++)
                 v[NAMES[i]] = 0;
             function snapshot() {
@@ -695,10 +697,18 @@
                     v[name] += n === undefined ? 1 : n;
                 },
                 snapshot: snapshot,
+                total: function () {
+                    var o = /** @type {LmCounterValues} */ ({});
+                    for (var k = 0; k < NAMES.length; k++)
+                        o[NAMES[k]] = base[k] + v[NAMES[k]];
+                    return o;
+                },
                 snapshotAndReset: function () {
                     var o = snapshot();
-                    for (var k = 0; k < NAMES.length; k++)
+                    for (var k = 0; k < NAMES.length; k++) {
+                        base[k] += v[NAMES[k]];
                         v[NAMES[k]] = 0;
+                    }
                     since = Date.now();
                     return o;
                 },
@@ -878,14 +888,17 @@
                     this.hudEl = null;
                 }
             }
-            /* the role timing follows the developer mode (a capture started by hand stays on) */
-            if (want !== this.netOn) {
+            /* the role timing follows the developer mode's switch, on its changes only (#225 PROF-06): a capture
+             * started by hand stays on, and one stopped by hand keeps its report (net.start(true) leaves both) */
+            if (want !== this._autoNet) {
+                this._autoNet = want;
                 if (want)
                     this.net.start(true);
                 else
                     this.net.stop(true);
             }
         },
+        _autoNet: false,
         stats: {
             frameMs: 0, frameAvgMs: '0.00', frameMinMs: 999, frameMaxMs: 0,
             cpuPct: 0, cpuAvgPct: '0.0',

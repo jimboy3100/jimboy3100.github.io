@@ -13,6 +13,8 @@ interface LmCounters {
     inc(name: LmCounterName, n?: number): void;
     snapshot(): LmCounterValues;
     snapshotAndReset(): LmCounterValues;
+    /* #225 PROF-06: every counter since the page loaded (the resets of snapshotAndReset added back) */
+    total(): LmCounterValues;
     /* the counters, ms since the last reset, and the main connection's timing (ms ago, null: never) */
     report(): {
         counters: LmCounterValues;
