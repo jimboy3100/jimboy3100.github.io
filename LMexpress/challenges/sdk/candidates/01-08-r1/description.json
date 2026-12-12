@@ -1,0 +1,49 @@
+{
+  "date": "01-08",
+  "revision": 1,
+  "apiVersion": 3,
+  "title": "Party Domination",
+  "introduction": "Five cooperative trials, 15 trophies, in eligible official Agar.io Party play on January 8 UTC. Requires server-proven teammate lives, verified transfers, enemy eliminations and fresh party leaderboard ownership. No Multibox, Practice, Replay, bots or autoplay. Missing evidence breaks unfinished attempts. This unpublished candidate is unavailable with the current FFA-only adapter. Completed counts carry across eligible lives and servers; remote identities and unfinished attempts do not persist.",
+  "capabilities": [
+    "observe.party",
+    "observe.units",
+    "ownership",
+    "party.ownership",
+    "rank.fresh",
+    "source.agario.party",
+    "world.interval",
+    "world.mass"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "Brothers in Arms",
+      "instructions": "Remain alive with the same verified teammate, both at least 1,000 mass, for five consecutive credited minutes.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "The Lifeline",
+      "instructions": "Help three weakened teammate lives recover from below 300 to above 1,500 mass within 120 seconds each, personally transferring at least 1,200 verified mass per recovery. A teammate life counts at most once in the same observed stream.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "Partners in Crime",
+      "instructions": "Complete ten verified enemy-life eliminations, each with a personal capture and a teammate capture of cells of that same enemy within the preceding 60 seconds. A final disappearance alone is not an elimination.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "Pass the Crown",
+      "instructions": "Reach first place, then personally transfer mass to a continuously alive teammate who reaches first place within five minutes while you remain alive. Fresh, verified ranks are required throughout.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "Total Domination",
+      "instructions": "With your verified team occupying all three highest leaderboard positions and you personally in one of them, hold this state for 60 consecutive credited seconds.",
+      "trophies": 5
+    }
+  ]
+}
