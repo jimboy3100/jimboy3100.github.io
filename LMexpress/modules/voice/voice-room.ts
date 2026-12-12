@@ -33,6 +33,12 @@
     var MIC_LEASE_RENEW_MS = 30000;
     // Server TURN credentials are renewed this long before they expire while voice is active.
     var TURN_RENEW_BEFORE_MS = 600000;
+    // A renewal request that is not answered within TURN_RENEW_REPLY_MS (or cannot be sent) is
+    // retried after TURN_RENEW_RETRY_MS, doubled per attempt, at most TURN_RENEW_MAX_ATTEMPTS times
+    // (about 3 minutes in all, well inside the renewal window); then the user is told once.
+    var TURN_RENEW_REPLY_MS = 8000;
+    var TURN_RENEW_RETRY_MS = 20000;
+    var TURN_RENEW_MAX_ATTEMPTS = 4;
     var DEFAULT_STUN_URL = 'stun:stun.l.google.com:19302';
     var TURN_CFG_KEY = 'lmVoiceTurnCfg';
     var PRIVACY_CONSENT_KEY = 'lmVoiceDirectConsent';
@@ -40,6 +46,10 @@
     // bounded timer (one pass at a time). Speaking starts after the level stays at or above
     // SPEAK_LEVEL for SPEAK_ON_MS and ends SPEAK_OFF_MS after it fell below (hysteresis).
     var SPEAK_POLL_MS = 200;
+    // A getStats() call that has not answered within this long counts as no sample, ends the pass
+    // (the rest are sampled next time) and is not repeated for that connection until it settles,
+    // so one stalled call can neither stop the indicator nor pile up requests.
+    var SPEAK_STATS_TIMEOUT_MS = 1000;
     var SPEAK_LEVEL = 0.02;
     var SPEAK_ON_MS = 150;
     var SPEAK_OFF_MS = 600;
@@ -201,6 +211,29 @@
         });
         var relayed = localType === 'relay' || remoteType === 'relay' ? true : (localType && remoteType ? false : null);
         return { localType: localType, remoteType: remoteType, relayed: relayed, bytesSent: bytesSent, bytesReceived: bytesReceived };
+    }
+
+    // Settles with the report, or null on failure or after timeoutMs; marks the connection while its
+    // call is unsettled.
+    function statsWithin(pc: RTCPeerConnection, timeoutMs: number, pending: WeakSet<RTCPeerConnection>): Promise<RTCStatsReport | null> {
+        return new Promise(function (resolve) {
+            var done = false;
+            var finish = function (r: RTCStatsReport | null): void {
+                if (done) return;
+                done = true;
+                clearTimeout(timer);
+                resolve(r);
+            };
+            var timer = setTimeout(function () { finish(null); }, timeoutMs);
+            if (timer && typeof (timer as unknown as { unref?: () => void }).unref === 'function') {
+                (timer as unknown as { unref: () => void }).unref();
+            }
+            pending.add(pc);
+            var call: Promise<RTCStatsReport>;
+            try { call = pc.getStats(); } catch (_) { pending.delete(pc); finish(null); return; }
+            Promise.resolve(call).then(function (r) { pending.delete(pc); finish(r); },
+                function () { pending.delete(pc); finish(null); });
+        });
     }
 
     function newSpeakState(): SpeakState {
@@ -367,6 +400,8 @@
         mode: VoiceMode;
         route: VoiceRoute | null;
         playbackBlocked: boolean;
+        // Bumped by every play() attempt; only the newest one may change playbackBlocked.
+        playAttempt: number;
         negotiationTimer: ReturnType<typeof setTimeout> | null;
         talk: SpeakState;
     }
@@ -409,6 +444,7 @@
         speakTimer: ReturnType<typeof setTimeout> | null = null;
         private speakBusy = false;
         private speakGen = 0;
+        private statsPending = new WeakSet<RTCPeerConnection>();
         private speakingEnabledFn: () => boolean;
         private onSpeakingFn: ((speakers: VoiceSpeaker[], changed: boolean) => void) | undefined;
 
@@ -498,7 +534,9 @@
             this.speakTimer = timer;
         }
 
-        // One sampling pass over the eligible peers, one getStats at a time; at most one pass runs.
+        // One sampling pass over the eligible peers, one getStats at a time; at most one pass runs and
+        // each call is bounded (SPEAK_STATS_TIMEOUT_MS): a stalled call ends the pass and its
+        // connection is skipped (its mark cleared) until that call settles.
         async pollSpeaking(now?: number): Promise<void> {
             if (this.speakBusy) return;
             this.speakBusy = true;
@@ -509,10 +547,17 @@
                     var id = entries[i]![0];
                     var p = entries[i]![1];
                     if (!this.speakingEligible(p)) continue;
-                    var stats: RTCStatsReport | null = null;
-                    try { stats = await p.pc.getStats(); } catch (_) { stats = null; }
+                    if (this.statsPending.has(p.pc)) {
+                        clearSpeaking(p.talk);
+                        continue;
+                    }
+                    var stats = await statsWithin(p.pc, SPEAK_STATS_TIMEOUT_MS, this.statsPending);
                     if (gen !== this.speakGen) return;
                     if (this.peers.get(id) !== p || !this.speakingEligible(p)) continue;
+                    if (!stats && this.statsPending.has(p.pc)) {
+                        clearSpeaking(p.talk);
+                        break;
+                    }
                     var level = stats ? readInboundLevel(stats, p.talk) : 0;
                     if (level === null) {
                         p.talk.unsupported = true;
@@ -680,17 +725,31 @@
         retryPlayback(): void {
             this.playbackBlocked = false;
             var self = this;
-            this.peers.forEach(function (p) {
+            this.peers.forEach(function (p, id) {
                 p.playbackBlocked = false;
-                if (p.audio.srcObject && typeof p.audio.play === 'function') {
-                    void p.audio.play().catch(function () {
-                        p.playbackBlocked = true;
-                        self.playbackBlocked = true;
-                        self.onUpdateFn();
-                    });
-                }
+                if (p.audio.srcObject) self.playPeer(id, p);
             });
             this.onUpdateFn();
+        }
+
+        // Starts a peer's playback. Only the newest attempt of a peer still in the mesh may change
+        // the blocked state: a late answer after the peer was removed or replaced, after a reset or
+        // after a newer attempt (retry, new track) changes nothing and publishes nothing.
+        private playPeer(id: string, p: MeshPeer): void {
+            if (typeof p.audio.play !== 'function') return;
+            var attempt = ++p.playAttempt;
+            var self = this;
+            var settle = function (blocked: boolean): void {
+                if (self.peers.get(id) !== p || p.playAttempt !== attempt) return;
+                p.playbackBlocked = blocked;
+                self.playbackBlocked = Array.from(self.peers.values()).some(function (x) { return x.playbackBlocked; });
+                self.onUpdateFn();
+            };
+            var started: Promise<void> | undefined;
+            try { started = p.audio.play(); } catch (_) { settle(true); return; }
+            if (started && typeof started.then === 'function') {
+                started.then(function () { settle(false); }, function () { settle(true); });
+            }
         }
 
         leave(): void {
@@ -1002,6 +1061,7 @@
                 mode: info.mode,
                 route: null,
                 playbackBlocked: false,
+                playAttempt: 0,
                 negotiationTimer: null,
                 talk: newSpeakState()
             };
@@ -1026,19 +1086,7 @@
             pc.ontrack = function (ev) {
                 if (self.peers.get(info.id) !== p) return;
                 if (typeof MediaStream !== 'undefined') audio.srcObject = new MediaStream([ev.track]);
-                if (typeof audio.play === 'function') {
-                    void audio.play().then(function () {
-                        if (self.peers.get(info.id) === p) {
-                            p.playbackBlocked = false;
-                            self.playbackBlocked = Array.from(self.peers.values()).some(function (x) { return x.playbackBlocked; });
-                            self.onUpdateFn();
-                        }
-                    }).catch(function () {
-                        p.playbackBlocked = true;
-                        self.playbackBlocked = true;
-                        self.onUpdateFn();
-                    });
-                }
+                self.playPeer(info.id, p);
             };
             pc.onicecandidate = function (ev) {
                 if (!ev.candidate || self.peers.get(info.id) !== p) return;
@@ -1270,6 +1318,9 @@
         var pendingTurnInteractive = false;
         var pendingTurnTimer: ReturnType<typeof setTimeout> | null = null;
         var turnRenewTimer: ReturnType<typeof setTimeout> | null = null;
+        var turnRenewReplyTimer: ReturnType<typeof setTimeout> | null = null;
+        var turnRenewAttempts = 0;
+        var turnRenewGaveUp = false;
         var pendingVoiceConnectAction: 'mic' | null = null;
         var pendingVoiceConnectTimer: ReturnType<typeof setTimeout> | null = null;
         var pendingOperation = -1;
@@ -1426,6 +1477,7 @@
             },
             onUpdate: function () {
                 syncMicLease();
+                syncTurnRenewal();
                 renderHud();
             },
             onMicEnded: stopMicrophone,
@@ -1458,22 +1510,70 @@
         }
 
         // Renews server TURN credentials before they expire while voice is active, so peers created
-        // later (a new member, a rebuilt peer) get valid ones. One timer; each reply re-arms it.
-        function armTurnRenewal(): void {
+        // later (a new member, a rebuilt peer) get valid ones. One owner: syncTurnRenewal arms it
+        // when voice becomes active with expiring server credentials and disposes of it when voice
+        // is off (no request while inactive); a reply re-arms it. A request that cannot be sent or
+        // gets no reply is retried a bounded number of times, then the user is told once.
+        function turnRenewalNeeded(): boolean {
+            return mesh.mode !== 'off' && !!serverTurnCfg && typeof serverTurnCfg.expiresAt === 'number';
+        }
+        function clearTurnRenewal(): void {
             if (turnRenewTimer !== null) { clearTimeout(turnRenewTimer); turnRenewTimer = null; }
-            var exp = serverTurnCfg ? serverTurnCfg.expiresAt : undefined;
-            if (typeof exp !== 'number') return;
-            var left = exp - Date.now();
-            var delay = Math.max(60000, left - Math.min(TURN_RENEW_BEFORE_MS, Math.floor(left / 2)));
+            if (turnRenewReplyTimer !== null) { clearTimeout(turnRenewReplyTimer); turnRenewReplyTimer = null; }
+            turnRenewAttempts = 0;
+            turnRenewGaveUp = false;
+        }
+        function scheduleTurnRenewal(delay: number): void {
+            if (turnRenewTimer !== null) clearTimeout(turnRenewTimer);
             var rt = setTimeout(function () {
                 if (turnRenewTimer !== rt) return;
                 turnRenewTimer = null;
-                if (mesh.mode !== 'off') requestServerTurnCfg();
+                renewTurnNow();
             }, delay);
             if (rt && typeof (rt as unknown as { unref?: () => void }).unref === 'function') {
                 (rt as unknown as { unref: () => void }).unref();
             }
             turnRenewTimer = rt;
+        }
+        function armTurnRenewal(): void {
+            if (turnRenewTimer !== null) { clearTimeout(turnRenewTimer); turnRenewTimer = null; }
+            var exp = serverTurnCfg ? serverTurnCfg.expiresAt : undefined;
+            if (typeof exp !== 'number') return;
+            var left = exp - Date.now();
+            scheduleTurnRenewal(Math.max(60000, left - Math.min(TURN_RENEW_BEFORE_MS, Math.floor(left / 2))));
+        }
+        function renewTurnNow(): void {
+            if (!turnRenewalNeeded()) { clearTurnRenewal(); return; }
+            if (turnRenewAttempts >= TURN_RENEW_MAX_ATTEMPTS) {
+                turnRenewGaveUp = true;
+                warn(tr('lmx.vr.signalFailed'));
+                return;
+            }
+            var attempt = ++turnRenewAttempts;
+            var retry = function () { scheduleTurnRenewal(TURN_RENEW_RETRY_MS * Math.pow(2, attempt - 1)); };
+            if (!requestServerTurnCfg()) { retry(); return; }
+            var wt = setTimeout(function () {
+                if (turnRenewReplyTimer !== wt) return;
+                turnRenewReplyTimer = null;
+                if (turnRenewalNeeded()) retry();
+                else clearTurnRenewal();
+            }, TURN_RENEW_REPLY_MS);
+            if (wt && typeof (wt as unknown as { unref?: () => void }).unref === 'function') {
+                (wt as unknown as { unref: () => void }).unref();
+            }
+            turnRenewReplyTimer = wt;
+        }
+        function syncTurnRenewal(): void {
+            if (!turnRenewalNeeded()) {
+                if (turnRenewTimer !== null || turnRenewReplyTimer !== null || turnRenewAttempts || turnRenewGaveUp) clearTurnRenewal();
+                return;
+            }
+            if (turnRenewTimer === null && turnRenewReplyTimer === null && !turnRenewGaveUp) armTurnRenewal();
+        }
+        // A fresh server reply ends any renewal in flight and starts the next cycle.
+        function onServerTurnReply(): void {
+            clearTurnRenewal();
+            syncTurnRenewal();
         }
 
         // 'turn': relay-only without a usable TURN server (a request may be pending); 'denied': no
@@ -1727,6 +1827,7 @@
                     var wasSpeaking = mesh.mode === 'speak';
                     mesh.reset();
                     syncMicLease();
+                    syncTurnRenewal();
                     if (wasSpeaking || code === 1 || code === 2 || code === 3 || code === 6) inTabMicSession = false;
                     if (wasSpeaking) rememberMic(false);
                 }
@@ -1745,7 +1846,7 @@
                                 policy: 'direct',
                                 expiresAt: typeof parsedTurn.expiresAt === 'number' && isFinite(parsedTurn.expiresAt) ? parsedTurn.expiresAt : undefined
                             };
-                            armTurnRenewal();
+                            onServerTurnReply();
                             var resumeKind = pendingTurnAction;
                             var resumeInteractive = pendingTurnInteractive;
                             clearTurnWait();
@@ -1767,7 +1868,7 @@
             }
             if (kind === 'transport') {
                 serverTurnCfg = null;
-                if (turnRenewTimer !== null) { clearTimeout(turnRenewTimer); turnRenewTimer = null; }
+                clearTurnRenewal();
             }
             clearVoiceConnectWait();
             clearTurnWait();
@@ -1780,6 +1881,7 @@
             mesh.stalePreOffEpoch = kind === 'room' && mesh.roster && mesh.roster.epoch ? mesh.roster.epoch : null;
             mesh.reset(kind === 'room');
             syncMicLease();
+            syncTurnRenewal();
             renderHud();
         }
 

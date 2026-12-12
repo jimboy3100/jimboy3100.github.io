@@ -9633,6 +9633,52 @@ pending.push((async () => {
         check('speaking glow: the poll stops with the setting and on leave (a pass in flight is discarded); energy deltas give the RMS level, no level means no indicator',
             settingStops && settingResumes && leaveStops && baseline && Math.abs(rms - 0.5) < 1e-9 && noMediaYet && unsupported,
             JSON.stringify({ settingStops, settingResumes, leaveStops, baseline, rms, noMediaYet, unsupported }));
+
+        /* #194 AGV-R09: a getStats() that never answers ends its pass after the bounded timeout (the
+         * poll is not stuck), is not repeated for that connection while unsettled (its mark cleared,
+         * other speakers still sampled), its late answer publishes nothing, and the indicator recovers. */
+        const sm2 = new SpkApi.LegendVoiceMesh({
+            getConfig: () => ({ iceServers: [] }), sendMembership: () => true, sendSignal: () => true,
+            isRelayOnly: () => false, isBlockedNick: () => false, onUpdate() {}, onError() {},
+            speakingEnabled: () => true, onSpeaking() {}
+        });
+        sm2.listen();
+        sm2.applyRoster({ epoch: 'vs2', revision: 1, self: 'a', active: true, phase: 'active', trusted: true, peers: [
+            { id: 'a', mode: 'listen', nick: 'Me' }, { id: 'b', mode: 'speak', nick: 'Slow' }, { id: 'c', mode: 'speak', nick: 'Fast' }
+        ] });
+        const lvl2 = new Map<string, number>([['b', 0.3], ['c', 0.3]]);
+        const calls2 = new Map<string, number>();
+        const hold: { hang: ((r: SpkStats) => void) | null } = { hang: null };
+        let hangNext = true;
+        for (const [id, p] of sm2.peers) {
+            p.pc.getStats = () => {
+                calls2.set(id, (calls2.get(id) || 0) + 1);
+                const rep2: SpkStats = new Map([['in', { type: 'inbound-rtp', kind: 'audio', audioLevel: lvl2.get(id) || 0 }]]);
+                if (id === 'b' && hangNext) { hangNext = false; return new Promise<SpkStats>((r) => { hold.hang = r; }); }
+                return Promise.resolve(rep2);
+            };
+        }
+        const names2 = () => sm2.speakers.map((x) => x.nick).sort().join();
+        const busy2 = () => (sm2 as unknown as { speakBusy: boolean }).speakBusy;
+        const stalled = sm2.pollSpeaking(20000);
+        await new Promise((r) => setImmediate(r));
+        const stuckBeforeTimeout = busy2() && (calls2.get('b') || 0) === 1;
+        pS.fire(1000);
+        await stalled;
+        const passEnded = !busy2();
+        await sm2.pollSpeaking(20100);
+        await sm2.pollSpeaking(20300);
+        const slowSkipped = (calls2.get('b') || 0) === 1 && (calls2.get('c') || 0) >= 2 && names2() === 'Fast';
+        hold.hang!(new Map([['in', { type: 'inbound-rtp', kind: 'audio', audioLevel: 0.9 }]]));
+        await new Promise((r) => setImmediate(r));
+        const lateIgnored = names2() === 'Fast';
+        await sm2.pollSpeaking(20400);
+        await sm2.pollSpeaking(20600);
+        const recovered = (calls2.get('b') || 0) === 3 && names2() === 'Fast,Slow';
+        sm2.leave();
+        check('#194 AGV-R09: a stalled getStats ends its pass after the timeout, is not repeated while unsettled, its late answer publishes nothing, and the indicator recovers',
+            stuckBeforeTimeout && passEnded && slowSkipped && lateIgnored && recovered,
+            JSON.stringify({ stuckBeforeTimeout, passEnded, slowSkipped, lateIgnored, recovered, calls: Array.from(calls2), names: names2() }));
     })());
     pending.push((async () => {
         /* #192 follow-up review of 3384d3e (VR-N02/N04/N07/N08/N09) on a public room (no clan tag) */
@@ -9764,6 +9810,83 @@ pending.push((async () => {
         const released = leaseOf() === '' && !nPrefs.voiceMicrophone;
         check('#192 VR-N08/N09: microphone lease is long-lived, refreshed on visibility change and released on OFF; near-expiry TURN is renewed while active',
             longLease && refreshed && released && renewed, JSON.stringify({ lease0, longLease, refreshed, released, renewed }));
+
+        /* VR-N10 / AGV-R08: the renewal above got no reply. It is retried after the reply timeout with
+         * a doubling backoff, at most 4 requests, then the user is told once and nothing more is sent. */
+        const signalWarns = () => pN.toasts.filter((t: string) => t === 'lmx.vr.signalFailed').length;
+        const warns0 = signalWarns();
+        const listening = nMesh.mode === 'listen';
+        pN.fire(8000); pN.fire(20000);
+        const retry1 = turnReqs() === beforeRenew + 2;
+        pN.fire(8000); pN.fire(40000);
+        pN.fire(8000); pN.fire(80000);
+        const fourRequests = turnReqs() === beforeRenew + 4;
+        pN.fire(8000); pN.fire(160000);
+        pN.fire(8000); pN.fire(160000); pN.fire(320000);
+        const gaveUpOnce = turnReqs() === beforeRenew + 4 && signalWarns() === warns0 + 1;
+        /* a reply ends the failed cycle and arms the next renewal; an answered renewal is not retried */
+        pN.recv(nA, turnHex(Date.now() + 100000));
+        pN.fire(60000);
+        const nextCycle = turnReqs() === beforeRenew + 5;
+        pN.recv(nA, turnHex(Date.now() + 100000));
+        pN.fire(8000); pN.fire(20000);
+        const answeredNotRetried = turnReqs() === beforeRenew + 5;
+        /* VR-N12: voice OFF disposes of the renewal (no request while inactive); turning voice on with
+         * the cached credentials re-arms it */
+        nClicks.get(nSpk)!();
+        const offNow = nMesh.mode === 'off';
+        pN.fire(60000); pN.fire(8000);
+        const quietWhileOff = turnReqs() === beforeRenew + 5;
+        nPrefs.voiceSpeaker = true;
+        nClicks.get(nMic)!();
+        await tick();
+        const reqsOn = turnReqs();
+        const speakingAgain = nMesh.mode === 'speak';
+        pN.fire(60000);
+        const rearmed = turnReqs() === reqsOn + 1;
+        NV.onTransportReset('room');
+        const reqsReset = turnReqs();
+        pN.fire(8000); pN.fire(20000); pN.fire(60000);
+        const resetQuiet = nMesh.mode === 'off' && turnReqs() === reqsReset;
+        check('#192 VR-N10/N12 + #194 AGV-R08: TURN renewal retries a missing reply with a bounded backoff then warns once; a reply re-arms it; OFF and resets dispose of it and activation re-arms it',
+            listening && retry1 && fourRequests && gaveUpOnce && nextCycle && answeredNotRetried && offNow && quietWhileOff && speakingAgain && rearmed && resetQuiet,
+            JSON.stringify({ listening, retry1, fourRequests, gaveUpOnce, nextCycle, answeredNotRetried, offNow, quietWhileOff, speakingAgain, rearmed, resetQuiet, reqs: turnReqs() - beforeRenew }));
+
+        /* VR-N11: a play() answer that arrives after its peer left, or after a newer attempt, changes
+         * nothing; the newest attempt of a current peer still reports a blocked playback */
+        {
+            const pm = new NV._room.LegendVoiceMesh({
+                getConfig: () => ({ iceServers: [] }), sendMembership: () => true, sendSignal: () => true,
+                isRelayOnly: () => false, isBlockedNick: () => false, onUpdate() {}, onError() {}
+            }) as NMesh & { playbackBlocked: boolean; retryPlayback(): void };
+            type PPeer = { playbackBlocked: boolean; audio: { srcObject: unknown; play: () => Promise<void> }; pc: { ontrack: ((ev: unknown) => void) | null } };
+            const pros = { epoch: 'p1', revision: 1, self: 'z9', active: true, phase: 'active', trusted: true,
+                peers: [{ id: 'z9', mode: 'listen', nick: 'Me' }, { id: 'a1', mode: 'speak', nick: 'Mate' }] };
+            const plays: Array<{ ok(): void; no(): void }> = [];
+            const deferPlay = () => new Promise<void>((ok, no) => { plays.push({ ok: () => ok(), no: () => no(new Error('blocked')) }); });
+            pm.listen(); pm.applyRoster(pros); await tick();
+            const p1 = pm.peers.get('a1') as PPeer;
+            p1.audio.play = deferPlay;
+            p1.pc.ontrack!({ track: {} });
+            pm.leave();
+            plays[0]!.no(); await tick();
+            const afterLeaveIgnored = !pm.playbackBlocked && !p1.playbackBlocked;
+            pm.listen(); pm.applyRoster({ ...pros, epoch: 'p2' }); await tick();
+            const p2 = pm.peers.get('a1') as PPeer;
+            p2.audio.play = deferPlay; p2.audio.srcObject = {};
+            p2.pc.ontrack!({ track: {} });
+            pm.retryPlayback();
+            plays[2]!.ok(); await tick();
+            plays[1]!.no(); await tick();
+            const supersededIgnored = !pm.playbackBlocked && !p2.playbackBlocked;
+            pm.retryPlayback();
+            plays[3]!.no(); await tick();
+            const currentBlocked = pm.playbackBlocked && p2.playbackBlocked;
+            pm.leave();
+            check('#192 VR-N11: a stale play() rejection after the peer left or after a newer attempt changes nothing; the current attempt still reports blocked playback',
+                afterLeaveIgnored && supersededIgnored && currentBlocked && plays.length === 4,
+                JSON.stringify({ afterLeaveIgnored, supersededIgnored, currentBlocked, plays: plays.length }));
+        }
 
         /* VR-N02: the old room's OFF roster keeps the stale epoch rejected until a new epoch is accepted */
         const mkMesh = (signals: Array<{ description?: { type: string } }>, errors: string[]) => new NV._room.LegendVoiceMesh({
