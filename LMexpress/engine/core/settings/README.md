@@ -92,7 +92,15 @@ keys keep their established names; the catalogue records them, it moves nothing.
   be read (`lmUtil.lsRead(k)`: `{ ok, value }`). After a failed read the owner runs on its defaults for the
   session and writes the key again only when `lmUtil.lsWritable(k)` (the key now reads as not there): a failed
   read never lets a save replace data it did not read (Practice, gamepad, Theme Workshop, touch preferences
-  and layouts).
+  and layouts, Director, analytics, small tools, notifications, history-badges). A field written on blur
+  (HUD pictures and titles, chat media slots, notes) is marked `data-lm-unread` when its read was refused and
+  is written only under the same rule.
+- Import: an `LM_EXPORT_KEYS` entry's `need` names the fields without which its owner reads the value as empty;
+  an import that lacks one is refused for that key alone, before anything is written.
+- Resets, several writers, other APIs: the catalogue's `resets` (each reset and clear action with the keys it
+  removes or rewrites), `writers` (the keys more than one file writes, and why none loses another's change) and
+  `backends` (`chrome.storage.local`, userscript manager storage, cookies, with schema, version and size) are
+  kept true by S10.
 - Sync: the hub page (`settings-sync-frame.js`) gives and takes settings only while its own site's
   Cross-domain settings sync is on (`settingsAutoSync`; unreadable or damaged stored settings count as off).
 - A new stored key: give it one owner, add its entry to `developers/audit/storage.json` (and to

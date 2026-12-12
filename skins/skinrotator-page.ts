@@ -126,15 +126,8 @@
     }
 
     var loading = image('preview').src;
-    try {
-        var cookies = document.cookie ? document.cookie.split(';') : [];
-        for (var ci = 0; ci < cookies.length; ci++) {
-            var cookie = cookies[ci];
-            var eqPos = cookie.indexOf('=');
-            var cname = eqPos > -1 ? cookie.substr(0, eqPos) : cookie;
-            document.cookie = cname + '=;expires=Thu, 01 Jan 1970 00:00:00 GMT';
-        }
-    } catch (_cookieErr) { }
+    /* #212: the page no longer expires every cookie of the site when it opens (it neither reads nor
+     * writes cookies; a page clears only its own storage) */
 
     /* Legacy-compatible exported working state plus canonical normalized catalog */
     var sid: Record<number | string, string> = {};

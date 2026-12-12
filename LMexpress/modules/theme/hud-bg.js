@@ -46,6 +46,21 @@
         var v = window.lmUtil.lsGet(key);
         return v && v !== 'null' ? v : '';
     }
+    /**
+     * Store a field's value (#212). The fields are written on blur: a field marked data-lm-unread holds
+     * nothing read from storage (boot/init.js marks it when that read was refused), so its value applies
+     * for this session and the key is written only once it reads as not there (lmUtil.lsWritable).
+     * A full or blocked storage throws: the value still applies for this session.
+     * @param {LmJQuery} $in @param {string} key @param {string} val
+     */
+    function saveField($in, key, val) {
+        if ($in.attr('data-lm-unread')) {
+            if (!window.lmUtil.lsWritable(key))
+                return;
+            $in.removeAttr('data-lm-unread');
+        }
+        window.lmUtil.lsSet(key, val);
+    }
     /* ---- parameterised setter ------------------------------------------ */
     /**
      * Generic HUD-background setter.
@@ -63,8 +78,7 @@
             var raw = $in.val();
             var val = raw != null ? String(raw) : '';
             window.lmWinSet(globalVar, val);
-            /* a full or blocked storage throws: the value still applies for this session */
-            window.lmUtil.lsSet(storageKey, val);
+            saveField($in, storageKey, val);
             if (opts && opts.isCanvas) {
                 var css = typeof _lmCssUrl === 'function' ? _lmCssUrl(val) : 'none';
                 $(targetSel).css({ 'background-image': css === 'none' ? '' : css, opacity: css === 'none' ? '' : 1,
@@ -90,8 +104,7 @@
             var raw = $in.val();
             var val = raw != null ? String(raw) : '';
             window.lmWinSet(globalVar, val);
-            /* a full or blocked storage throws: the value still applies for this session */
-            window.lmUtil.lsSet(storageKey, val);
+            saveField($in, storageKey, val);
             $(targetSel).text(val);
         };
     }

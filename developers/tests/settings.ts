@@ -4653,9 +4653,10 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
  * reload (the data survives); with nothing stored, the save after a failed read is written. */
 {
     const mem: Record<string, string> = {};
-    let blocked = false;
+    /* blocked: every call throws; readBlocked: only the reads (a transient refusal) */
+    let blocked = false, readBlocked = false;
     const ls = {
-        getItem(k: string): string | null { if (blocked) throw new Error('SecurityError'); return Object.prototype.hasOwnProperty.call(mem, k) ? mem[k] : null; },
+        getItem(k: string): string | null { if (blocked || readBlocked) throw new Error('SecurityError'); return Object.prototype.hasOwnProperty.call(mem, k) ? mem[k] : null; },
         setItem(k: string, v: string): void { if (blocked) throw new Error('SecurityError'); mem[k] = String(v); },
         removeItem(k: string): void { if (blocked) throw new Error('SecurityError'); delete mem[k]; }
     };
@@ -4787,8 +4788,142 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
             return { load() { const r = d.read('lm-director-bookmarks'); cur = r ? JSON.parse(r) : []; }, save() { d.write('lm-director-bookmarks', cur); }, value() { return cur; }, set(v) { cur = [{ name: v }]; } };
         });
     }
+    /* analytics: the games list (loadGames, then lsSetList of the stored games and the new ones) and the
+     * objectives (loadGoals / saveGoals) */
+    {
+        const an = syms('LMexpress/modules/analytics.js');
+        const code = 'var unread = {};\n' + an.symbol('/readOwn') + '\n' + an.symbol('/writable') + '\n' + an.symbol('/lsSetList') + '\n' +
+            an.symbol('/loadGames') + '\n' + an.symbol('/loadGoals') + '\n' + an.symbol('/saveGoals');
+        const mk = () => {
+            const c: Record<string, unknown> = { U: uctx.lmUtil, JSON, Array, Object, SCHEMA: 1, MAX_GAMES: 500, MAX_CUSTOM: 10, KEY_GAMES: 'lmAnalyticsGames', KEY_GOALS: 'lmAnalyticsGoals',
+                flushPending() { }, sanitizeGoal: (g: unknown) => g, sanitizeGame: (g: unknown) => g,
+                parseStore: (raw: string | null, f: string) => { try { const o = JSON.parse(raw || 'null') as Record<string, unknown> | null; return o && Array.isArray(o[f]) ? o[f] : []; } catch (e) { return []; } } };
+            vm.createContext(c);
+            vm.runInContext(code, c);
+            return c as Record<string, unknown> & { loadGames(): unknown[]; lsSetList(k: string, f: string, l: unknown[]): boolean; loadGoals(): Record<string, unknown>; saveGoals(s: unknown): void };
+        };
+        results.analyticsGames = survive('lmAnalyticsGames', J({ v: 1, games: [{ m: 1200 }] }), () => {
+            const c = mk();
+            let cur: unknown[] = [];
+            return { load() { cur = c.loadGames(); }, save() { c.lsSetList('lmAnalyticsGames', 'games', cur); }, value() { return { v: 1, games: cur }; }, set(v) { cur = cur.concat([{ m: v }]); } };
+        });
+        results.analyticsGoals = survive('lmAnalyticsGoals', J({ v: 1, day: '2026-12-01', daily: [], custom: [{ type: 'mass', target: 5000 }], done: {} }), () => {
+            const c = mk();
+            let cur: Record<string, unknown> = {};
+            return { load() { cur = c.loadGoals(); }, save() { c.saveGoals(cur); }, value() { return cur; }, set(v) { cur = Object.assign({}, cur, { custom: [{ type: 'games', target: v }] }); } };
+        });
+    }
+    /* the small tools: the screenshot options (saveShotOpts reads the key again and changes its shot
+     * field: that second read does not clear the mark, the options shown were the defaults) */
+    {
+        const st = syms('LMexpress/modules/smalltools.js');
+        const code = 'var unread = {};\nvar SHOT_KEY = \'lmSmallTools\';\n' + st.symbol('/lsGet') + '\n' + st.symbol('/lsSet') + '\n' + st.symbol('/saveShotOpts');
+        results.smallTools = survive('lmSmallTools', J({ shot: { fmt: 'png', hud: false } }), () => {
+            const c: Record<string, unknown> = { W: uctx, JSON, cleanShotOpts: (o: unknown) => o, isObj: (o: unknown) => !!o && typeof o === 'object' && !Array.isArray(o) };
+            vm.createContext(c);
+            vm.runInContext(code, c);
+            const t = c as Record<string, unknown> & { lsGet(k: string): unknown; saveShotOpts(o: unknown): void };
+            let cur: unknown = null;
+            return { load() { cur = t.lsGet('lmSmallTools'); }, save() { t.saveShotOpts((cur as { shot?: unknown } | null)?.shot); }, value() { return cur; }, set(v) { cur = { shot: { fmt: v } }; } };
+        });
+    }
+    /* reads and writes in one call (history-badges.js): a refused read leaves the stored value alone */
+    {
+        const hb = syms('LMexpress/engine/core/stats/history-badges.js');
+        const c: Record<string, unknown> = { window: uctx, localStorage: ls, sessionStorage: ls, JSON, Math, Array, Object, String, document: undefined, lmT: (k: string) => k };
+        vm.createContext(c);
+        vm.runInContext('var _lmBdgUnread = false;\n' + ['_lmPersonalBests', '_lmMatchHistory', '_lmSessionStats', '_lmBdgLoad', '_lmBdgSave'].map((n) => hb.symbol(n)).join('\n'), c);
+        const h = c as Record<string, unknown> & { _lmPersonalBests(u?: unknown): unknown; _lmMatchHistory(a?: unknown): unknown; _lmSessionStats(u?: unknown): string; _lmBdgLoad(): Record<string, unknown>; _lmBdgSave(o: Record<string, unknown>): void };
+        const one = (key: string, oldText: string, run: () => void): Record<string, boolean> => {
+            Object.keys(mem).forEach((k) => delete mem[k]);
+            mem[key] = oldText;
+            readBlocked = true; run(); readBlocked = false;
+            const kept = mem[key] === oldText;
+            run();
+            const updated = mem[key] !== oldText;
+            delete mem[key];
+            readBlocked = true; run(); readBlocked = false;
+            return { kept, updated, freshKept: mem[key] === undefined };
+        };
+        results.personalBests = one('lmPersonalBests', J({ m: 90000, t: 600000, g: 40 }), () => { h._lmPersonalBests({ best: 500, ms: 1000 }); });
+        results.matchHistory = one('lmMatchHistory', J([{ m: 1 }, { m: 2 }]), () => { h._lmMatchHistory({ m: 3 }); });
+        results.sessionStats = one('lmSessionStats', J({ g: 4, b: 900, t: 60000 }), () => { h._lmSessionStats({ best: 10, ms: 1000 }); });
+        const badges: Record<string, boolean> = {};
+        Object.keys(mem).forEach((k) => delete mem[k]);
+        mem.lmBadges = J({ ag1: { e: ['games1'], t: 1 } });
+        readBlocked = true; const b1 = h._lmBdgLoad(); readBlocked = false;
+        b1.ag2 = { e: ['mass1'], t: 2 };
+        h._lmBdgSave(b1);
+        badges.kept = mem.lmBadges === J({ ag1: { e: ['games1'], t: 1 } }) && J(b1) === J({ ag2: { e: ['mass1'], t: 2 } });
+        const b2 = h._lmBdgLoad(); b2.ag2 = { e: ['mass1'], t: 2 }; h._lmBdgSave(b2);
+        badges.merged = J(Object.keys(JSON.parse(mem.lmBadges) as object).sort()) === J(['ag1', 'ag2']);
+        delete mem.lmBadges;
+        readBlocked = true; const b3 = h._lmBdgLoad(); readBlocked = false;
+        b3.ag3 = { e: [], t: 3 }; h._lmBdgSave(b3);
+        badges.freshWritten = typeof mem.lmBadges === 'string';
+        results.badges = badges;
+    }
+    /* the notification list (notifications.js saveNow merges the stored list with this tab's new items):
+     * after a refused load the stored items stay and the new one is added; a store that refuses the read
+     * at save time is not written */
+    {
+        const mkN = () => {
+            const c: Record<string, unknown> = { console, defaultmapsettings: { notificationCentre: false }, lmUtil: { pad2: (n: number) => String(n).padStart(2, '0') },
+                localStorage: ls, setTimeout: () => 1, clearTimeout() { }, setInterval: () => 1, clearInterval() { } };
+            c.window = c;
+            vm.createContext(c);
+            vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/notifications.js'), 'utf8'), c);
+            return c.LMNotifications as { record(t: string, m: string): void; items(): Array<{ text: string }>; _core: { saveNow(): void } };
+        };
+        Object.keys(mem).forEach((k) => delete mem[k]);
+        const seed = mkN(); seed.record('info', 'old one'); seed._core.saveNow();
+        const oldText = mem.lmNotifications;
+        const n1 = mkN();
+        readBlocked = true; n1.items(); n1.record('info', 'new one'); n1._core.saveNow();
+        const refusedKept = mem.lmNotifications === oldText;
+        readBlocked = false; n1._core.saveNow();
+        const merged = mkN().items().map((x) => x.text).join() === 'old one,new one';
+        results.notifications = { refusedKept, merged };
+    }
+    /* the blur-written fields: HUD pictures and titles (hud-bg.js), chat media slots (chat-media.js), and
+     * notes (dom-setup.js); boot/init.js and dom-setup.js mark a field whose read was refused */
+    {
+        const attrs: Record<string, Record<string, string>> = {}, vals: Record<string, string> = {};
+        const jq = (sel: string) => {
+            const id = sel.replace(/^#/, ''), a = attrs[id] || (attrs[id] = {});
+            return { length: 1, val: () => vals[id] || '', attr: (n: string) => a[n], removeAttr: (n: string) => { delete a[n]; }, text() { }, css() { return this; } };
+        };
+        const c: Record<string, unknown> = { console, JSON, String, Object, RegExp, document: { getElementById: () => null }, lmUtil: uctx.lmUtil, toastr: null, lmT: (k: string) => k };
+        c.window = c; c.$ = c.jQuery = jq;
+        c.lmWinGet = (k: string) => c['_w_' + k]; c.lmWinSet = (k: string, v: unknown) => { c['_w_' + k] = v; };
+        vm.createContext(c);
+        vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/theme/hud-bg.js'), 'utf8'), c);
+        vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/chat/chat-media.js'), 'utf8'), c);
+        const field = (id: string, key: string, setter: string, typed: string): Record<string, boolean> => {
+            Object.keys(mem).forEach((k) => delete mem[k]);
+            mem[key] = 'stored value';
+            attrs[id] = { 'data-lm-unread': '1' }; vals[id] = typed;
+            (c[('_w_' + setter)] as () => void)();
+            const kept = mem[key] === 'stored value' && attrs[id]['data-lm-unread'] === '1';
+            delete mem[key];
+            (c[('_w_' + setter)] as () => void)();
+            const freshWritten = mem[key] === typed && !attrs[id]['data-lm-unread'];
+            return { kept, freshWritten };
+        };
+        results.hudPicture = field('minimapPicture', 'minimapbckimg', 'setminbgname', '');
+        results.hudTitle = field('leadbtext', 'leadbtext', 'setleadbtext', '');
+        results.chatPicData = field('pic1data', 'pic1dataimg', 'setpic1data', '');
+        results.chatYtData = field('yt2data', 'yt2dataimg', 'setyt2data', 'Song');
+        const initSrc = fs.readFileSync(path.join(root, 'LMexpress/modules/boot/init.ts'), 'utf8');
+        const domSrc = fs.readFileSync(path.join(root, 'LMexpress/modules/boot/dom-setup.ts'), 'utf8');
+        results.marks = {
+            init: /var storedRd = window\.lmUtil\.lsRead\(item\[1\]\)/.test(initSrc) && /storedRd\.ok\) el\.removeAttribute\('data-lm-unread'\); else el\.setAttribute\('data-lm-unread', '1'\)/.test(initSrc),
+            notes: /lsRead\('note' \+ n\)/.test(domSrc) && /attr\('data-lm-unread', noteRd\.ok \? null : '1'\)/.test(domSrc) &&
+                /hasAttribute\('data-lm-unread'\)\) \{ if \(!window\.lmUtil\.lsWritable\(el\.id\)\) return;/.test(domSrc)
+        };
+    }
     const allOk = Object.keys(results).every((k) => Object.values(results[k]).every(Boolean));
-    check('#212 failed reads: Practice, gamepad, Theme Workshop, touch prefs and layouts, Director keep the stored data after a failed read (old save, failed load, refused save, load, save, reload), and write once nothing is stored',
+    check('#212 failed reads: Practice, gamepad, Theme Workshop, touch prefs and layouts, Director, analytics, small tools, notifications, history-badges, HUD pictures, chat media and notes keep the stored data after a failed read (old save, failed load, refused save, load, save, reload), and write once nothing is stored',
         helperOk && allOk, J({ helperOk, results }));
 }
 
@@ -4872,6 +5007,80 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     };
     check('S10 storage policy: sync = both sync allowlists, extras = LM_EXPORT_KEYS, legend = the legendSettings registry (webhooks import-only), nothing sensitive exported or synced',
         Object.values(policy).every(Boolean), J({ policy, syncCat, syncIo, syncFrame, extrasCat, exportKeys, legendCat, legendIo, webhooks }));
+}
+
+/* #212 import boundary: an LM_EXPORT_KEYS value without the fields its owner needs (need) is refused for
+ * that key alone before anything is written; the other keys of the import go in, a well-formed value of
+ * every key goes in, and a stored value exported goes back in unchanged */
+{
+    const xc = ctx as unknown as { LM_EXPORT_KEYS: Array<{ key: string; need?: Record<string, unknown> }>; lmImportExtras(src: Record<string, unknown>, set: (k: string, t: string) => void, remove: (k: string) => void, step?: (k: string) => void, get?: (k: string) => string | null): void };
+    const run = (src: Record<string, unknown>): { set: Record<string, unknown>; removed: string[] } => {
+        const set: Record<string, unknown> = {}, removed: string[] = [];
+        xc.lmImportExtras(src, (k, t) => { set[k] = JSON.parse(k === 'prefix' || k === 'lang' ? J(t) : t); }, (k) => { removed.push(k); }, undefined, () => null);
+        return { set, removed };
+    };
+    const good: Record<string, unknown> = {
+        lmGamepad: { v: 1, map: { 0: 'hk-split' } }, lmHudLayouts: { v: 1, active: '', list: [], prefs: { snap: true, grid: 0 } }, lmThemeWorkshop: { v: 1, themes: [] },
+        lmAnalyticsGoals: { v: 1, day: '', daily: [], custom: [], done: {} }, lmRadialMenu: { v: 1, items: ['hk-split'] }, lmSkinCollections: { items: {} },
+        lmSmallTools: { shot: { fmt: 'png' } }, lmNotificationPrefs: { muted: { chat: true } }, lmMbProfileSlots: { v: 1, slots: [0, 1] }
+    };
+    const withNeed = xc.LM_EXPORT_KEYS.filter((e) => e.need).map((e) => e.key).sort();
+    const allGood = run(good);
+    const bad = run({ lmThemeWorkshop: { v: 1, themes: 'x' }, lmGamepad: { v: 1, map: { 0: 'hk-split' } }, lmAnalyticsGoals: { v: 2 }, lmRadialMenu: { v: 1, items: {} },
+        lmNotificationPrefs: { muted: 5 }, lmMbProfileSlots: { v: 1 }, lmSmallTools: { shot: [] }, lmHudLayouts: { list: null }, lmSkinCollections: { items: [] } });
+    const cases = {
+        needed: J(withNeed) === J(Object.keys(good).sort()),
+        goodIn: J(Object.keys(allGood.set).sort()) === J(Object.keys(good).sort()) && J(allGood.set.lmGamepad) === J(good.lmGamepad),
+        badOut: J(Object.keys(bad.set)) === J(['lmGamepad']) && J(bad.removed) === J(['lmPresetUndo'])
+    };
+    check('#212 import boundary: a LM_EXPORT_KEYS value without the fields its owner needs is refused for that key alone (the others go in; well-formed values of every key go in)',
+        Object.values(cases).every(Boolean), J({ cases, withNeed, good: Object.keys(allGood.set), bad }));
+}
+
+/* S10 #212: the reset and clear actions, the keys with several writers and the other persistence APIs
+ * (extension chrome.storage, userscript GM storage, cookies) of developers/audit/storage.json stay true */
+{
+    interface ResetEntry { action: string; owner: string; call?: string; removes?: string[]; rewrites?: string[] }
+    interface WriterEntry { key: string; writers: Array<{ file: string }> }
+    interface BackendEntry { backend: string; key: string; sample?: string; owner: string; readers: string[] }
+    const cat = JSON.parse(fs.readFileSync(path.join(root, 'developers/audit/storage.json'), 'utf8')) as { keys: Array<{ key: string }>; resets: ResetEntry[]; writers: WriterEntry[]; backends: BackendEntry[]; backendOutputs: Record<string, string>; backendExternal: Record<string, string> };
+    const keys = new Set(cat.keys.map((e) => e.key));
+    const tracked = childProcess.execSync('git ls-files', { cwd: root }).toString().split('\n').filter(Boolean);
+    const trackedSet = new Set(tracked);
+    const read = (f: string): string => (trackedSet.has(f) ? fs.readFileSync(path.join(root, f), 'utf8') : '');
+    /* every _lmResetStoredSettings([...]) list of the sources is a reset entry of its owner; every key a
+     * reset names is a catalogue key */
+    const calls: string[] = [];
+    for (const f of tracked.filter((x) => /\.ts$/.test(x) && !/\.d\.ts$/.test(x) && !/^developers\//.test(x))) {
+        const t = read(f);
+        if (t.indexOf('_lmResetStoredSettings([') < 0) continue;
+        const re = /_lmResetStoredSettings\(\[([^\]]*)\]/g;
+        let m: RegExpExecArray | null;
+        while ((m = re.exec(t))) calls.push(f + ' ' + J((m[1].match(/'[^']*'/g) || []).map((q) => q.slice(1, -1))));
+    }
+    const listedCalls = cat.resets.filter((r) => r.call === '_lmResetStoredSettings').map((r) => r.owner + ' ' + J(r.removes || []));
+    const resetKeys = cat.resets.reduce((a: string[], r) => a.concat(r.removes || [], r.rewrites || []), []);
+    const resetOk = {
+        calls: J(calls.slice().sort()) === J(listedCalls.slice().sort()),
+        keys: resetKeys.every((k) => keys.has(k)),
+        owners: cat.resets.every((r) => trackedSet.has(r.owner))
+    };
+    check('S10 storage resets: each _lmResetStoredSettings list is a reset entry of its owner, and every key a reset names is catalogued',
+        Object.values(resetOk).every(Boolean), J({ resetOk, calls, listedCalls, unknown: resetKeys.filter((k) => !keys.has(k)) }));
+    const badWriters = cat.writers.reduce((a: string[], w) => a.concat(w.writers.filter((x) => read(x.file).indexOf(w.key) < 0).map((x) => w.key + ' (' + x.file + ')')), [])
+        .concat(cat.writers.filter((w) => !keys.has(w.key)).map((w) => w.key));
+    check('S10 storage writers: each listed writer still names its key, each key is catalogued', badWriters.length === 0, J(badWriters));
+    /* the other APIs: each first-party source that uses one (or the loader source of a generated loader)
+     * is an owner or reader of a backends entry (or a reviewed third-party bundle of backendExternal), and each owner still names its key */
+    const API = /document\.cookie|chrome\.storage\.|\bGM_(?:get|set|delete)Value\s*\(|\bGM\.(?:get|set|delete)Value\s*\(/;
+    const EXCLUDE = /^(developers\/(?!loader\/)|LMexpress\/vendor\/|lib\/jquery|agario\/|apps\/|ExampleScripts\/|graphify-out\/|quarantine\/|knowledge\/)|\.min\.js$/;
+    const users = tracked.filter((f) => !EXCLUDE.test(f) && ((/\.ts$/.test(f) && !/\.d\.ts$/.test(f)) || (/\.js$/.test(f) && !trackedSet.has(f.replace(/\.js$/, '.ts'))) || /\.html?$/.test(f)))
+        .filter((f) => API.test(read(f).replace(/\/\/\s*@grant[^\n]*/g, '')));
+    const named = new Set(cat.backends.reduce((a: string[], b) => a.concat([b.owner], b.readers), []));
+    const uncovered = users.filter((f) => !named.has(f) && !(cat.backendOutputs[f] && named.has(cat.backendOutputs[f])) && !Object.prototype.hasOwnProperty.call(cat.backendExternal, f));
+    const staleBackend = cat.backends.filter((b) => read(b.owner).indexOf(b.sample || b.key) < 0 || b.readers.some((r) => !trackedSet.has(r))).map((b) => b.key);
+    check('S10 storage backends: every first-party use of chrome.storage, GM storage or cookies is an owner or reader of a backends entry; each owner still names its key',
+        uncovered.length === 0 && staleBackend.length === 0, J({ uncovered, staleBackend }));
 }
 
 console.log(fail ? fail + ' settings check(s) FAILED' : 'all settings checks passed');

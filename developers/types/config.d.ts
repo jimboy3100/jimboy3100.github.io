@@ -371,6 +371,9 @@ interface LmExportKeyBase {
     importOnly?: boolean;
     /* only these fields are exported / imported (the device keeps the others) */
     only?: readonly string[];
+    /* #212: the fields its owner needs ('o' an object, 'a' an array, a number: exactly that value);
+     * an import without them is refused for this key (lmImportFits) */
+    need?: Readonly<Record<string, 'o' | 'a' | number>>;
 }
 type LmExportKey = (LmExportKeyBase & { type: 'o' | 'a' }) | (LmExportKeyBase & { type: 's'; max: number; re?: RegExp });
 

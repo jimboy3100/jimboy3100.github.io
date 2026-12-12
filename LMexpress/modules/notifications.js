@@ -418,8 +418,11 @@
             }
         }
         var payload = serializeStore(state);
-        var wrote = true;
-        if (payload !== rawDisk) {
+        /* #212: a storage that refused the read of the stored list just now is not written: the list
+         * here may lack items another tab (or the read refused at load) has, so they stay; the new
+         * items wait for the next save */
+        var wrote = diskOk || !ls || typeof ls.getItem !== 'function';
+        if (wrote && payload !== rawDisk) {
             var historyResult = writeHistory(STORE_KEY, payload);
             wrote = historyResult === 'ok';
             if (!wrote && historyResult === 'quota') {

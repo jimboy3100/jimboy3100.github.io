@@ -213,8 +213,11 @@ function lmTimeAlive(p, n, now) {
  * 2026-12-11: no longer under the menu footer, an old line there is removed. Display only. */
 function _lmSessionStats(update) {
     var s = { g: 0, b: 0, t: 0 };
+    /* #212: a refused read leaves the stored counts alone (the write below would replace them) */
+    var read = false;
     try {
         var raw = sessionStorage.getItem('lmSessionStats');
+        read = true;
         if (raw) {
             var o = /* what it stores below (a missing or edited field reads 0 through + and || 0) */ JSON.parse(raw);
             if (o && typeof o === 'object')
@@ -226,10 +229,12 @@ function _lmSessionStats(update) {
         s.g += 1;
         s.b = Math.max(s.b, +update.best || 0);
         s.t += Math.max(0, Math.min(+update.ms || 0, 6 * 3600 * 1000));
-        try {
-            sessionStorage.setItem('lmSessionStats', JSON.stringify(s));
+        if (read) {
+            try {
+                sessionStorage.setItem('lmSessionStats', JSON.stringify(s));
+            }
+            catch (e) { }
         }
-        catch (e) { }
     }
     var old = typeof document !== 'undefined' ? document.getElementById('lm-session-stats') : null;
     if (old && old.parentNode)
@@ -321,8 +326,11 @@ window._lmEventBanner = _lmEventBanner;
  * Returns which records this life broke (never on the very first recorded game). */
 function _lmPersonalBests(update) {
     var s = { m: 0, t: 0, g: 0 };
+    /* #212: a refused read leaves the stored bests alone (the write below would replace them) */
+    var read = false;
     try {
         var raw = localStorage.getItem('lmPersonalBests');
+        read = true;
         if (raw) {
             var o = /* what it stores below (a missing or edited field reads 0 through + and || 0) */ JSON.parse(raw);
             if (o && typeof o === 'object')
@@ -339,10 +347,12 @@ function _lmPersonalBests(update) {
             res.time = true;
         s = { m: Math.max(s.m, m), t: Math.max(s.t, ms), g: s.g + 1 };
         res.best = s;
-        try {
-            localStorage.setItem('lmPersonalBests', JSON.stringify(s));
+        if (read) {
+            try {
+                localStorage.setItem('lmPersonalBests', JSON.stringify(s));
+            }
+            catch (e) { }
         }
-        catch (e) { }
     }
     return res;
 }
@@ -353,8 +363,11 @@ window._lmPersonalBests = _lmPersonalBests;
 /* * */
 function _lmMatchHistory(add) {
     var list = [];
+    /* #212: a refused read leaves the stored lives alone (the write below would replace them) */
+    var read = false;
     try {
         var raw = localStorage.getItem('lmMatchHistory');
+        read = true;
         if (raw) {
             var o = JSON.parse(raw);
             if (Array.isArray(o))
@@ -368,10 +381,12 @@ function _lmMatchHistory(add) {
         list.push(add);
         if (list.length > 50)
             list = list.slice(list.length - 50);
-        try {
-            localStorage.setItem('lmMatchHistory', JSON.stringify(list));
+        if (read) {
+            try {
+                localStorage.setItem('lmMatchHistory', JSON.stringify(list));
+            }
+            catch (e) { }
         }
-        catch (e) { }
     }
     return list;
 }
@@ -840,14 +855,33 @@ function _lmBdgAcct(user, el) {
     }
     return (el ? 'el' : 'ag') + h.toString(36);
 }
-function _lmBdgLoad() { try {
-    var o = JSON.parse(localStorage.getItem('lmBadges') || '{}');
-    return o && typeof o === 'object' && !Array.isArray(o) ? o : {};
+/* #212: the last read of lmBadges was refused (the storage threw): its {} holds no other account's
+ * badges, so _lmBdgSave writes only once the key reads as not there (lmUtil.lsWritable) */
+var _lmBdgUnread = false;
+function _lmBdgLoad() {
+    var raw = null;
+    _lmBdgUnread = false;
+    try {
+        raw = localStorage.getItem('lmBadges');
+    }
+    catch (e) {
+        _lmBdgUnread = true;
+        return {};
+    }
+    try {
+        var o = JSON.parse(raw || '{}');
+        return o && typeof o === 'object' && !Array.isArray(o) ? o : {};
+    }
+    catch (e) {
+        return {};
+    }
 }
-catch (e) {
-    return {};
-} }
 function _lmBdgSave(o) {
+    if (_lmBdgUnread) {
+        if (!window.lmUtil.lsWritable('lmBadges'))
+            return;
+        _lmBdgUnread = false;
+    }
     try {
         var keys = Object.keys(o).sort(function (a, b) { return ((o[b] && o[b].t) || 0) - ((o[a] && o[a].t) || 0); });
         keys.slice(10).forEach(function (k) { delete o[k]; });

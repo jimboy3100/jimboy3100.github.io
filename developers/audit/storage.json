@@ -4,7 +4,12 @@
     "Checked by developers/tests/settings.js (S10): a storage access of a first-party source names a key or family listed here, or its file is in dynamicAccess with the reason; each entry's owner still names it;",
     "export \"extras\" is exactly LM_EXPORT_KEYS, \"legend\" the legendSettings registry of settings-io.ts, sync exactly the two sync allowlists; a sensitive entry is never exported or synced.",
     "Fields: owner (the one writer, its .ts source), domain, export (main: the export box sections; extras: LM_EXPORT_KEYS; legend: legendSettings; legend-import: imported from older files only; no),",
-    "sync (cross-site settings sync), sensitive (account, credential or session data), status (active by default; legacy: read once by a fold; cleanup: only removed), note. idb: names an IndexedDB database."
+    "sync (cross-site settings sync), sensitive (account, credential or session data), status (active by default; legacy: read once by a fold; cleanup: only removed), note. idb: names an IndexedDB database.",
+    "resets (#212): every reset and clear action a player can run, with the keys it removes or rewrites; nothing else is touched (no action clears a whole storage). S10 keeps the _lmResetStoredSettings lists equal to these and every key listed.",
+    "writers (#212): the keys more than one file writes, each writer and why no write loses another one's change (or the known limit). S10 checks each writer still names its key.",
+    "backends (#212): the other persistence APIs (extension chrome.storage.local, userscript manager GM storage, cookies) with schema, version and size; S10 checks that every first-party file using one is an owner or reader here.",
+    "backendOutputs: generated loaders and the loader source that owns their storage (developers/loader/build.js).",
+    "backendExternal: third-party bundles whose own storage code is not Legend Mod persistence, with the reason."
   ],
   "keys": [
     {
@@ -1403,6 +1408,256 @@
     "LMexpress/modules/utils/_namespace.ts": "the shared helpers lsGet / lsSet / lsRead / lsWritable",
     "Lc/Lc.html": "standalone page helper",
     "skinrotator.html": "standalone page helper (site.skinrotator.*)",
-    "skins/skinrotator-page.ts": "standalone page helper (site.skinrotator.*)"
+    "skins/skinrotator-page.ts": "standalone page helper (site.skinrotator.*)",
+    "LMexpress/modules/smalltools.ts": "lsGet / lsSet wrappers over lmRadialMenu and lmSmallTools (listed), with the #212 read mark"
+  },
+  "resets": [
+    {
+      "action": "Settings tab: Restore (application.restoreSettings)",
+      "owner": "LMexpress/engine/core/app/app-menu.ts",
+      "call": "_lmResetStoredSettings",
+      "removes": [
+        "ogarioSettings",
+        "lmPresetUndo",
+        "dyinglight1load",
+        "lm-mobile-prefs"
+      ],
+      "keeps": "theme, hotkeys, commands, profiles, Multibox slots, touch layouts (lm-mobile-layouts), gamepad map, feature data, histories",
+      "note": "lm-mobile-prefs are the Settings > Mobile / Touch rows of the same tab (#198); with sync on the reset is stamped newest (syncNoteReset); all-or-nothing with rollback"
+    },
+    {
+      "action": "Theme tab: Restore (Settings.restoreThemeSettings)",
+      "owner": "LMexpress/engine/core/settings/settings-theme.ts",
+      "call": "_lmResetStoredSettings",
+      "removes": [
+        "ogarioThemeSettings",
+        "MAINBTBtn"
+      ],
+      "keeps": "HUD pictures and titles (legend keys), HUD layouts, Theme Workshop collection, gameplay settings",
+      "note": "MAINBTBtn is a retired record of the same tab"
+    },
+    {
+      "action": "Hotkeys tab: Restore (resetHotkeys)",
+      "owner": "LMexpress/engine/core/input/hotkeys-setup.ts",
+      "rewrites": [
+        "ogarioHotkeys",
+        "lmGamepad"
+      ],
+      "keeps": "custom command texts (ogarioCommands, written unchanged), ogarioHotkeysKnown, every other domain",
+      "note": "every input binding lives in the Hotkeys window: keyboard defaults and the default gamepad map"
+    },
+    {
+      "action": "Replays > Match history: Clear",
+      "owner": "LMexpress/engine/core/stats/history-badges.ts",
+      "removes": [
+        "lmMatchHistory"
+      ],
+      "keeps": "lmAnalyticsGames / lmAnalyticsTracks (full stats), lmPersonalBests, the account's server history"
+    },
+    {
+      "action": "Notifications: Clear all (clearAll)",
+      "owner": "LMexpress/modules/notifications.ts",
+      "rewrites": [
+        "lmNotifications",
+        "lmNotificationPrefs"
+      ],
+      "keeps": "muted categories and filters",
+      "note": "a clear mark (clearedId) and the read mark, merged with the other tabs' items"
+    },
+    {
+      "action": "Settings History: Clear (clearHistory)",
+      "owner": "LMexpress/modules/settings/settings-io.ts",
+      "removes": [
+        "lmSettingsHistory"
+      ],
+      "keeps": "the settings themselves"
+    },
+    {
+      "action": "Lab: Reset",
+      "owner": "LMexpress/modules/lab.ts",
+      "removes": [
+        "lmLab"
+      ],
+      "keeps": "everything else"
+    },
+    {
+      "action": "Fake detector: Clear history (clearFakeHistory)",
+      "owner": "LMexpress/modules/ui/hud-logs.ts",
+      "rewrites": [
+        "idb:lm_fake_detector",
+        "lmFakeDetectorCache"
+      ],
+      "keeps": "everything else",
+      "note": "a derived cache"
+    },
+    {
+      "action": "Skin Rotator page (skinrotator.html) on open",
+      "owner": "skins/skinrotator-page.ts",
+      "removes": [],
+      "keeps": "every cookie and stored key",
+      "note": "it expired every cookie of the site on open until #212"
+    }
+  ],
+  "writers": [
+    {
+      "key": "ogarioSettings",
+      "writers": [
+        {
+          "file": "LMexpress/engine/core/app/app-settings-storage.ts",
+          "how": "saveSettings: the whole user view (debounced 400 ms, flushed at pagehide); refused while the stored record was unreadable (_lmSettingsReadBlocked)"
+        },
+        {
+          "file": "LMexpress/engine/core/app/app-profiles.ts",
+          "how": "profile count: profileNumber over the stored record (read in the same transaction), the other stored values kept until the next saveSettings, which writes the same profileNumber"
+        },
+        {
+          "file": "LMexpress/engine/core/app/app-menu.ts",
+          "how": "import transaction (backup, peer-change check, rollback) then reload; Restore removes it"
+        },
+        {
+          "file": "LMexpress/modules/settings/settings-io.ts",
+          "how": "Settings History restore and the cross-site sync pull: written, then loadSettings / saveSettings rebuild the view from it (a pending save reads the view when it runs, not a copy)"
+        },
+        {
+          "file": "LMexpress/modules/settings/settings-sync-frame.ts",
+          "how": "the hub frame: a push of another site, only while this site's own sync is on, coupled with the profiles"
+        }
+      ],
+      "verdict": "no lost update inside one page: every writer either writes the whole current view or changes a field the view already holds. Known limit: two tabs of one site each write their whole view, so the last tab to save wins for every gameplay setting (no per-key merge between tabs); recorded as outstanding."
+    },
+    {
+      "key": "languagemod",
+      "writers": [
+        {
+          "file": "developers/i18n/runtime.ts",
+          "how": "LMi18n save: the chosen language number (a browser fallback is not saved)"
+        },
+        {
+          "file": "LMexpress/modules/i18n/i18n-bridge.ts",
+          "how": "only without LMi18n: the Choose Language value"
+        },
+        {
+          "file": "LMexpress/modules/settings/settings-io.ts",
+          "how": "legendSettings import and sync: through LMi18n (importLanguage)"
+        }
+      ],
+      "verdict": "one scalar, written whole from an explicit choice: no read-modify-write, the last choice wins (as intended); a refused read never saves a fallback"
+    },
+    {
+      "key": "equippedSkinId",
+      "writers": [
+        {
+          "file": "LMexpress/engine/core/account/user-settings.ts",
+          "how": "the server's settings packet: the id (an id change drops the old image)"
+        },
+        {
+          "file": "LMexpress/modules/shop/skin-equip.ts",
+          "how": "equipSkin and syncEquippedSkinFromServer: id and image as one pair, a failed pair write keeps the runtime id untrusted (#146 RA-17-05)"
+        }
+      ],
+      "verdict": "a cache of server state, not a setting: the server is the authority and every writer follows it; an id is never paired with another skin's image"
+    },
+    {
+      "key": "equippedSkinImage",
+      "writers": [
+        {
+          "file": "LMexpress/engine/core/account/user-settings.ts",
+          "how": "removed when the id changes or none is equipped"
+        },
+        {
+          "file": "LMexpress/modules/shop/skin-equip.ts",
+          "how": "written after its id"
+        }
+      ],
+      "verdict": "as equippedSkinId"
+    }
+  ],
+  "backends": [
+    {
+      "backend": "chrome.storage.local",
+      "key": "enabled",
+      "owner": "LMexpress/extension/popup.ts",
+      "readers": [
+        "LMexpress/extension/background.ts",
+        "developers/loader/extension-content.ts"
+      ],
+      "domain": "boot",
+      "schema": "boolean (missing: true)",
+      "version": "none",
+      "size": "a few bytes",
+      "export": "no",
+      "note": "the extension's on / off switch"
+    },
+    {
+      "backend": "chrome.storage.local",
+      "key": "languagemod",
+      "owner": "developers/loader/extension-content.ts",
+      "readers": [
+        "LMexpress/extension/popup.ts"
+      ],
+      "domain": "general",
+      "schema": "string \"1\"..\"16\" (the Choose Language number), copied from the page's localStorage languagemod",
+      "version": "none",
+      "size": "a few bytes",
+      "export": "no",
+      "note": "only for the popup's texts; never read back into the page"
+    },
+    {
+      "backend": "chrome.storage.local",
+      "key": "release-<page version>",
+      "sample": "release-",
+      "owner": "developers/loader/extension-content.ts",
+      "readers": [],
+      "domain": "cache",
+      "schema": "lmxMakeRelease record { format, page, release, length, sum, time, html } (developers/loader/shared.ts)",
+      "version": "format 2 (LMX_CACHE_FORMAT); keyed by the page version",
+      "size": "one play.html (about 120 KB)",
+      "export": "no",
+      "note": "checked by lmxUsableRelease, dropped by lmxDropRelease"
+    },
+    {
+      "backend": "GM storage (GM_setValue / GM.setValue; else localStorage \"lmx-\" + key)",
+      "key": "release-<page version>, release-<page version>:idx, release-<page version>:r:<sum>",
+      "sample": ":idx",
+      "owner": "developers/loader/userscript.ts",
+      "readers": [],
+      "domain": "cache",
+      "schema": "the index (up to 2 candidates with their sums) and the lmxMakeRelease records it names",
+      "version": "format 2 (LMX_CACHE_FORMAT); keyed by the page version",
+      "size": "up to 2 play.html copies (about 240 KB)",
+      "export": "no",
+      "note": "evicted candidates are removed with the index update"
+    },
+    {
+      "backend": "GM storage (GM_setValue / GM.setValue)",
+      "key": "io_nickname",
+      "owner": "LMexpress/addons/expanding-land.user.ts",
+      "readers": [],
+      "domain": "addon",
+      "schema": "string (the nickname)",
+      "version": "none",
+      "size": "up to a nickname",
+      "export": "no"
+    },
+    {
+      "backend": "cookie",
+      "key": "__cfduid",
+      "owner": "LMexpress/modules/server/snez-relay.ts",
+      "readers": [],
+      "domain": "session",
+      "schema": "string (set by Cloudflare, read only; retired by Cloudflare in 2021, so lm_session_id is used)",
+      "version": "none",
+      "size": "external",
+      "export": "no",
+      "sensitive": true,
+      "note": "read only: Legend Mod writes no cookie"
+    }
+  ],
+  "backendOutputs": {
+    "LMexpress/LMexpress.user.js": "developers/loader/userscript.ts",
+    "LMexpress/extension/content.js": "developers/loader/extension-content.ts"
+  },
+  "backendExternal": {
+    "LMexpress/addons/packet-sniffer/AgarPacketSniffer/socket.io_agar.js": "the bundled debug library of socket.io: its \"debug\" switch in chrome.storage.local when it runs in an extension, else localStorage (the external debug key)"
   }
 }

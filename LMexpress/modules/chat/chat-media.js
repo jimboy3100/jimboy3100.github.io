@@ -132,6 +132,20 @@
         }
         return sendMediaShortcut(13, 'img', url);
     }
+    /* Store a slot's value (#212). The fields are written on blur: a field marked data-lm-unread holds
+     * nothing read from storage (boot/init.js marks it when that read was refused), so its value applies
+     * for this session and the key is written only once it reads as not there (lmUtil.lsWritable). */
+    /** @param {string} fieldId @param {string} key @param {string} val */
+    function saveSlot(fieldId, key, val) {
+        var $ = window.jQuery || window.$;
+        var $f = $ ? $('#' + fieldId) : null;
+        if ($f && $f.length && typeof $f.attr === 'function' && $f.attr('data-lm-unread')) {
+            if (!window.lmUtil.lsWritable(key))
+                return;
+            $f.removeAttr('data-lm-unread');
+        }
+        window.lmUtil.lsSet(key, val);
+    }
     /** @param {number | string} n slot 1-6 */
     function setPicData(n) {
         var $ = window.jQuery || window.$;
@@ -140,7 +154,7 @@
         var raw = $ ? $('#pic' + n + 'data').val() : '';
         var val = raw != null ? String(raw) : '';
         window.lmWinSet('pic' + n + 'dataimg', val);
-        window.lmUtil.lsSet('pic' + n + 'dataimg', val);
+        saveSlot('pic' + n + 'data', 'pic' + n + 'dataimg', val);
         if ($ && $('#sendicon' + n).length) {
             $('#sendicon' + n).attr('data-original-title', val);
         }
@@ -153,7 +167,7 @@
         if (!raw) {
             var defVal = defaults['pic' + n + 'urlimg'] || '';
             window.lmWinSet('pic' + n + 'urlimg', defVal);
-            window.lmUtil.lsSet('pic' + n + 'urlimg', defVal);
+            saveSlot('pic' + n + 'url', 'pic' + n + 'urlimg', defVal);
             return defVal;
         }
         var val = normalizeSafeImgUrl(raw);
@@ -165,7 +179,7 @@
             return kept || defaults['pic' + n + 'urlimg'] || '';
         }
         window.lmWinSet('pic' + n + 'urlimg', val);
-        window.lmUtil.lsSet('pic' + n + 'urlimg', val);
+        saveSlot('pic' + n + 'url', 'pic' + n + 'urlimg', val);
         return val;
     }
     /** @param {number | string} n slot 1-6 */
@@ -191,7 +205,7 @@
         var raw = $ ? $('#yt' + n + 'data').val() : '';
         var val = raw != null ? String(raw) : '';
         window.lmWinSet('yt' + n + 'data', val);
-        window.lmUtil.lsSet('yt' + n + 'dataimg', val);
+        saveSlot('yt' + n + 'data', 'yt' + n + 'dataimg', val);
         if ($ && $('#sendyt' + n).length) {
             $('#sendyt' + n).attr('data-original-title', val);
         }
@@ -218,7 +232,7 @@
             return YT_ID.test(kept) ? kept : defaults['yt' + n + 'url'] || '';
         }
         window.lmWinSet('yt' + n + 'url', val);
-        window.lmUtil.lsSet('yt' + n + 'urlimg', val);
+        saveSlot('yt' + n + 'url', 'yt' + n + 'urlimg', val);
         return val;
     }
     for (var i = 1; i <= 6; i++) {

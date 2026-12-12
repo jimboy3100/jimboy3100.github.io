@@ -159,12 +159,14 @@ function lmTimeAlive(p: LmConnection | LmMbUnit | null | undefined, n: number, n
  * 2026-12-11: no longer under the menu footer, an old line there is removed. Display only. */
 function _lmSessionStats(update?: { best: number, ms: number }): string {
     var s = { g: 0, b: 0, t: 0 };
-    try { var raw = sessionStorage.getItem('lmSessionStats'); if (raw) { var o: typeof s | null = /* what it stores below (a missing or edited field reads 0 through + and || 0) */ JSON.parse(raw); if (o && typeof o === 'object') s = { g: +o.g || 0, b: +o.b || 0, t: +o.t || 0 }; } } catch (e) { }
+    /* #212: a refused read leaves the stored counts alone (the write below would replace them) */
+    var read = false;
+    try { var raw = sessionStorage.getItem('lmSessionStats'); read = true; if (raw) { var o: typeof s | null = /* what it stores below (a missing or edited field reads 0 through + and || 0) */ JSON.parse(raw); if (o && typeof o === 'object') s = { g: +o.g || 0, b: +o.b || 0, t: +o.t || 0 }; } } catch (e) { }
     if (update) {
         s.g += 1;
         s.b = Math.max(s.b, +update.best || 0);
         s.t += Math.max(0, Math.min(+update.ms || 0, 6 * 3600 * 1000));
-        try { sessionStorage.setItem('lmSessionStats', JSON.stringify(s)); } catch (e) { }
+        if (read) { try { sessionStorage.setItem('lmSessionStats', JSON.stringify(s)); } catch (e) { } }
     }
     var old = typeof document !== 'undefined' ? document.getElementById('lm-session-stats') : null;
     if (old && old.parentNode) old.parentNode.removeChild(old);
@@ -248,7 +250,9 @@ window._lmEventBanner = _lmEventBanner;
  * Returns which records this life broke (never on the very first recorded game). */
 function _lmPersonalBests(update?: { best: number, ms: number }) {
     var s = { m: 0, t: 0, g: 0 };
-    try { var raw = localStorage.getItem('lmPersonalBests'); if (raw) { var o: typeof s | null = /* what it stores below (a missing or edited field reads 0 through + and || 0) */ JSON.parse(raw); if (o && typeof o === 'object') s = { m: +o.m || 0, t: +o.t || 0, g: +o.g || 0 }; } } catch (e) { }
+    /* #212: a refused read leaves the stored bests alone (the write below would replace them) */
+    var read = false;
+    try { var raw = localStorage.getItem('lmPersonalBests'); read = true; if (raw) { var o: typeof s | null = /* what it stores below (a missing or edited field reads 0 through + and || 0) */ JSON.parse(raw); if (o && typeof o === 'object') s = { m: +o.m || 0, t: +o.t || 0, g: +o.g || 0 }; } } catch (e) { }
     var res = { mass: false, time: false, best: s };
     if (update) {
         var m = Math.max(0, +update.best || 0), ms = Math.max(0, Math.min(+update.ms || 0, 6 * 3600 * 1000));
@@ -256,7 +260,7 @@ function _lmPersonalBests(update?: { best: number, ms: number }) {
         if (s.g > 0 && ms > s.t) res.time = true;
         s = { m: Math.max(s.m, m), t: Math.max(s.t, ms), g: s.g + 1 };
         res.best = s;
-        try { localStorage.setItem('lmPersonalBests', JSON.stringify(s)); } catch (e) { }
+        if (read) { try { localStorage.setItem('lmPersonalBests', JSON.stringify(s)); } catch (e) { } }
     }
     return res;
 }
@@ -267,11 +271,13 @@ window._lmPersonalBests = _lmPersonalBests;
 /* * */
 function _lmMatchHistory(add?: LmMatchRecord): LmMatchRecord[] {
     var list = [];
-    try { var raw = localStorage.getItem('lmMatchHistory'); if (raw) { var o = JSON.parse(raw); if (Array.isArray(o)) list = o.filter(function (r) { return r && typeof r === 'object' && !Array.isArray(r); }); } } catch (e) { list = []; }
+    /* #212: a refused read leaves the stored lives alone (the write below would replace them) */
+    var read = false;
+    try { var raw = localStorage.getItem('lmMatchHistory'); read = true; if (raw) { var o = JSON.parse(raw); if (Array.isArray(o)) list = o.filter(function (r) { return r && typeof r === 'object' && !Array.isArray(r); }); } } catch (e) { list = []; }
     if (add) {
         list.push(add);
         if (list.length > 50) list = list.slice(list.length - 50);
-        try { localStorage.setItem('lmMatchHistory', JSON.stringify(list)); } catch (e) { }
+        if (read) { try { localStorage.setItem('lmMatchHistory', JSON.stringify(list)); } catch (e) { } }
     }
     return list;
 }
@@ -669,8 +675,17 @@ function _lmBdgAcct(user: LmBadgeUserInput | null | undefined, el: boolean) {
     for (var i = 0; i < id.length; i++) { h ^= id.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
     return (el ? 'el' : 'ag') + h.toString(36);
 }
-function _lmBdgLoad(): Record<string, LmBadgeRec> { try { var o = JSON.parse(localStorage.getItem('lmBadges') || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (e) { return {}; } }
+/* #212: the last read of lmBadges was refused (the storage threw): its {} holds no other account's
+ * badges, so _lmBdgSave writes only once the key reads as not there (lmUtil.lsWritable) */
+var _lmBdgUnread = false;
+function _lmBdgLoad(): Record<string, LmBadgeRec> {
+    var raw: string | null = null;
+    _lmBdgUnread = false;
+    try { raw = localStorage.getItem('lmBadges'); } catch (e) { _lmBdgUnread = true; return {}; }
+    try { var o = JSON.parse(raw || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (e) { return {}; }
+}
 function _lmBdgSave(o: Record<string, LmBadgeRec>) {
+    if (_lmBdgUnread) { if (!window.lmUtil.lsWritable('lmBadges')) return; _lmBdgUnread = false; }
     try {
         var keys = Object.keys(o).sort(function (a, b) { return ((o[b] && o[b].t) || 0) - ((o[a] && o[a].t) || 0); });
         keys.slice(10).forEach(function (k) { delete o[k]; });

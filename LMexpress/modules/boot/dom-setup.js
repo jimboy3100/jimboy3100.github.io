@@ -152,10 +152,21 @@
         $('#leaderboard-menu').css('pointer-events', 'auto');
         if (typeof window.changeFrameWorkStart === 'function')
             window.changeFrameWorkStart();
-        for (var n = 1; n <= 7; n++)
-            $('#note' + n).val(window.lmUtil.lsGet('note' + n)); /* null when the storage is blocked */
+        /* #212: a note whose read was refused is marked data-lm-unread: its text is kept for this session
+         * and the key is written only once it reads as not there (a keyup of Tab in an empty-looking
+         * note wrote '' over the stored one) */
+        for (var n = 1; n <= 7; n++) {
+            var noteRd = window.lmUtil.lsRead('note' + n);
+            $('#note' + n).val(noteRd.value).attr('data-lm-unread', noteRd.ok ? null : '1');
+        }
         $('.note').on('input change keyup', /** @param {{ target: HTMLElement }} event jQuery's event */ function (event) {
-            window.lmUtil.lsSet(event.target.id, $(event.target).val()); /* false when full or blocked (it threw on every key) */
+            var el = event.target;
+            if (el.hasAttribute('data-lm-unread')) {
+                if (!window.lmUtil.lsWritable(el.id))
+                    return;
+                el.removeAttribute('data-lm-unread');
+            }
+            window.lmUtil.lsSet(el.id, $(el).val()); /* false when full or blocked (it threw on every key) */
         });
         $('#exp-bar > .icon-user').addClass('fa fa-cog fa-spin fa-3x fa-fw').removeClass('icon-user');
         $('#import-settings-btn').attr('class', 'btn btn-success');

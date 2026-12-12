@@ -931,7 +931,22 @@
     /* ------------------------------------------------------------------ storage */
     /* full or blocked storage: repeatedly halve the list until the write succeeds or list is empty.
      * P1 fix #52: original code only tried twice; a very large list may need several halvings. */
+    /* #212: a key of this module (games, tracks, objectives) whose last read failed (the storage threw)
+     * read as empty, so a write would replace the records that were not read: it waits until
+     * lmUtil.lsWritable says the key now reads as not there (the new records stay for this session) */
+    var unread = {};
+    function readOwn(k) { var rd = U.lsRead(k); unread[k] = !rd.ok; return rd.value; }
+    function writable(k) {
+        if (!unread[k])
+            return true;
+        if (!U.lsWritable(k))
+            return false;
+        unread[k] = false;
+        return true;
+    }
     function lsSetList(k, field, list) {
+        if (!writable(k))
+            return false;
         while (true) {
             var o = ({ v: SCHEMA });
             o[field] = list;
@@ -970,8 +985,8 @@
         if (games.length)
             afterGames(games);
     }
-    function loadGames() { flushPending(); return parseStore(lsGet(KEY_GAMES), 'games', sanitizeGame, MAX_GAMES); }
-    function loadTracks() { flushPending(); return parseStore(lsGet(KEY_TRACKS), 'tracks', sanitizeTrack, MAX_TRACKS); }
+    function loadGames() { flushPending(); return parseStore(readOwn(KEY_GAMES), 'games', sanitizeGame, MAX_GAMES); }
+    function loadTracks() { flushPending(); return parseStore(readOwn(KEY_TRACKS), 'tracks', sanitizeTrack, MAX_TRACKS); }
     function allGames() { return mergeGames(loadGames(), fromMatchHistory(lsGet('lmMatchHistory'))); }
     /* the all-time personal bests (lmPersonalBests, kept by ogario.v4.js _lmPersonalBests at every live
      * death, also of games older than the stored ones): best mass and longest life */
@@ -991,7 +1006,7 @@
         try {
             /* a parsed JSON value; a field read on a primitive is undefined, so after the null check the record
              * view is safe */
-            var o = JSON.parse((lsGet(KEY_GOALS))); /* null parses as null */
+            var o = JSON.parse((readOwn(KEY_GOALS))); /* null parses as null */
             if (o && o.v === SCHEMA) {
                 /* test() reads it as a string (as it always did); a value that passes is kept as stored */
                 s.day = /^\d{4}-\d\d-\d\d$/.test(o.day) ? o.day : '';
@@ -1006,7 +1021,8 @@
         catch (e) { }
         return s;
     }
-    function saveGoals(s) { U.lsSetJson(KEY_GOALS, s); }
+    function saveGoals(s) { if (writable(KEY_GOALS))
+        U.lsSetJson(KEY_GOALS, s); }
     /* a new day replaces the daily objectives and forgets their completion marks; they are made
      * from the games before today, so the first game of the day does not change them */
     function ensureDaily(s, games, now, mode) {

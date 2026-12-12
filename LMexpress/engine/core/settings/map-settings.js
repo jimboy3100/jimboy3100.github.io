@@ -1321,35 +1321,38 @@ function lmSettingsCommit(view) {
  * the phone controls, the gamepad and the add-on windows. Configuration only: never game history,
  * statistics, recordings, watch lists, backups, secrets or plugin code. type: 'o' an object, 'a' an
  * array, 's' plain text (not JSON; max: its longest length, re: its form); clear: the import removes it when the export has none (it described the settings being
- * replaced). Each module checks the value again when it reads it. */
+ * replaced). Each module checks the value again when it reads it. need (#212): the fields without which
+ * its owner reads the value as empty (the owner's own check, cleanConfig, cleanStore, cleanRadial ...:
+ * the feature scripts load on demand, so the registry carries it); an import that lacks one is refused
+ * for that key alone, before anything is written, and the device keeps its data. */
 /** @type {LmExportKey[]} */
 var LM_EXPORT_KEYS = [
     { key: 'lmPresetUndo', type: 'o', clear: true },
     { key: 'lm-mobile-prefs', type: 'o' },
-    { key: 'lmGamepad', type: 'o' },
+    { key: 'lmGamepad', type: 'o', need: { map: 'o' } },
     { key: 'lm-mobile-layouts', type: 'o' },
-    { key: 'lmHudLayouts', type: 'o' },
-    { key: 'lmThemeWorkshop', type: 'o' }, /* the Theme workshop's saved themes (LMexpress/modules/themeworkshop.js) */
+    { key: 'lmHudLayouts', type: 'o', need: { list: 'a' } },
+    { key: 'lmThemeWorkshop', type: 'o', need: { themes: 'a' } }, /* the Theme workshop's saved themes (LMexpress/modules/themeworkshop.js) */
     { key: 'lm-director', type: 'o' },
     { key: 'lm-director-bookmarks', type: 'a' },
     { key: 'lmPracticeCfg', type: 'o' },
     /* Analytics: the Coach's objectives (LMexpress/modules/analytics.js) */
-    { key: 'lmAnalyticsGoals', type: 'o' },
+    { key: 'lmAnalyticsGoals', type: 'o', need: { v: 1 } },
     /* the small tools (LMexpress/modules/smalltools.js): the radial menu's commands and the
      * screenshot options */
-    { key: 'lmRadialMenu', type: 'o' },
+    { key: 'lmRadialMenu', type: 'o', need: { items: 'a' } },
     /* importOnly: the old skin collections are player profiles now (lmMergeSkinCollections after
      * the import's reload); an older export still brings its skins in, a new one has none */
-    { key: 'lmSkinCollections', type: 'o', importOnly: true },
-    { key: 'lmSmallTools', type: 'o' },
+    { key: 'lmSkinCollections', type: 'o', importOnly: true, need: { items: 'o' } },
+    { key: 'lmSmallTools', type: 'o', need: { shot: 'o' } },
     /* the muted notification categories (the read mark and the list filter stay on the device) */
-    { key: 'lmNotificationPrefs', type: 'o', only: ['muted'] },
+    { key: 'lmNotificationPrefs', type: 'o', only: ['muted'], need: { muted: 'o' } },
     /* Settings > Voice (LMexpress/modules/voice/voice-chat.js): the chat prefix and the speech language */
     { key: 'prefix', type: 's', max: 32 },
     { key: 'lang', type: 's', max: 16, re: /^(?:default|[A-Za-z]{2,3}(?:-[A-Za-z]{2,4})?)$/ },
     /* the Multibox players' profiles (P1..P6, lmMbSlotsPack): profile numbers only, never a
      * connection, a login or a game; an older export has none and the device keeps its own */
-    { key: 'lmMbProfileSlots', type: 'o', only: ['v', 'slots'] }
+    { key: 'lmMbProfileSlots', type: 'o', only: ['v', 'slots'], need: { slots: 'a' } }
 ];
 /* The profile of each Multibox player, kept as 'lmMbProfileSlots': { v: 1, slots: [P1, P2 ... P6] },
  * a profile's place in the profile list or null (none chosen). The players have no other identity
@@ -1388,6 +1391,19 @@ function lmExportFits(e, v) {
     if (e.type === 's')
         return typeof v === 'string' && v.length <= e.max && (!e.re || e.re.test(v));
     return e.type === 'a' ? Array.isArray(v) : !!v && typeof v === 'object' && !Array.isArray(v);
+}
+/* an imported value fits its key and has the fields its owner needs (LM_EXPORT_KEYS need, #212) */
+/** @param {LmExportKey} e @param {unknown} v the imported value (JSON boundary) @returns {boolean} */
+function lmImportFits(e, v) {
+    if (!lmExportFits(e, v))
+        return false;
+    var need = e.need;
+    if (!need)
+        return true;
+    return Object.keys(need).every(function (f) {
+        var w = need[f], x = v[f];
+        return w === 'a' ? Array.isArray(x) : w === 'o' ? !!x && typeof x === 'object' && !Array.isArray(x) : x === w;
+    });
 }
 /** @param {LmExportKey} e @param {unknown} v a value lmExportFits took (JSON boundary: parsed storage or import) @returns {unknown} */
 function lmExportPick(e, v) {
@@ -1437,7 +1453,8 @@ function lmImportExtras(src, set, remove, step, get) {
         if (step)
             step(e.key);
         var v = Object.prototype.hasOwnProperty.call(src, e.key) ? src[e.key] : undefined;
-        if (lmExportFits(e, v)) {
+        /* a value its owner would read as empty is refused (need): this key stays as it is */
+        if (lmImportFits(e, v)) {
             /* in part: the imported fields over this device's value (its other fields stay) */
             if (e.only) {
                 var cur = null;

@@ -15,8 +15,33 @@
     var W = window;
     if (W._lmSmallToolsLoaded)
         return;
-    /* the shared helpers (utils/_namespace.js, first on every page): own property, stored JSON */
-    var own = W.lmUtil.hasOwn, lsGet = W.lmUtil.lsGetJson, lsSet = W.lmUtil.lsSetJson;
+    /* the shared helpers (utils/_namespace.js, first on every page): own property, stored JSON. #212: a
+     * key with a refused read this session (the storage threw: its window showed the defaults) is
+     * written again only once lmUtil.lsWritable says it reads as not there, so a save never replaces
+     * the radial menu or screenshot options that were not read (a later read does not clear it: the
+     * options shown may still be the defaults) */
+    var own = W.lmUtil.hasOwn, unread = {};
+    /** @param {string} k @returns {unknown} stored JSON (checked by the caller); null when missing, unread or not JSON */
+    function lsGet(k) {
+        var rd = W.lmUtil.lsRead(k);
+        if (!rd.ok)
+            unread[k] = true;
+        try {
+            return rd.value ? JSON.parse(rd.value) : null;
+        }
+        catch (e) {
+            return null;
+        }
+    }
+    /** @param {string} k @param {unknown} v @returns {boolean} false when full or blocked, or its read failed */
+    function lsSet(k, v) {
+        if (unread[k]) {
+            if (!W.lmUtil.lsWritable(k))
+                return false;
+            unread[k] = false;
+        }
+        return W.lmUtil.lsSetJson(k, v);
+    }
     W._lmSmallToolsLoaded = true;
     var D = W.document;
     /* the test of LM.utils.isObject (utils/object.js), kept here: feature-loaders.js loads this file at
