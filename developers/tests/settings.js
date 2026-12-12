@@ -4070,6 +4070,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     let histBtnClick = null;
     /* #200 review UI200-R04: its Esc is on window in the capture phase */
     let winKeys = [];
+    let trapsMade = 0, trapsLive = 0;
     const uiCtx = {
         JSON, Object, String, RegExp, Date, console, Math, Array,
         addEventListener: (ev, fn, cap) => { if (ev === 'keydown' && cap === true)
@@ -4086,7 +4087,11 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         clearTimeout() { },
         toastr: { error() { }, warning() { }, info() { }, success() { } },
         _lmxT: (k) => k, _lmxE: (k) => k,
-        LM: { settings: { getHistory: () => [], importTx: () => null } },
+        /* #200 follow-up: the shared modal trap (modal-chrome.js), made per open and released on each close */
+        LM: { settings: { getHistory: () => [], importTx: () => null }, ui: { trapFocus: () => { trapsMade++; trapsLive++; let on = true; return () => { if (on) {
+                    on = false;
+                    trapsLive--;
+                } }; } } },
         $: (sel) => {
             const chain = {
                 before() { return chain; }, click() { if (sel === '#import-settings-btn')
@@ -4114,7 +4119,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     let escStopped = false;
     const opened = !!backdropNode && winKeys.length === 1;
     winKeys.slice().forEach((f) => f({ key: 'Escape', keyCode: 27, preventDefault() { }, stopPropagation() { escStopped = true; } }));
-    histNoLeak = histNoLeak && opened && escStopped && backdropNode === null && !winKeys.length && docKeyListeners === 0;
+    histNoLeak = histNoLeak && opened && escStopped && backdropNode === null && !winKeys.length && docKeyListeners === 0 && trapsMade === 3 && trapsLive === 0;
     uiCtx['_lmCloudConfirmedScripts'] = { Userscript1: 'x' };
     lms.importSettings({ isChecked: () => false });
     const clearedUnchecked = Object.keys(uiCtx['_lmCloudConfirmedScripts']).length === 0 && mainImpClicks === 1;
@@ -4166,7 +4171,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     clPending = false;
     clTimers[0]();
     const appliedAfterClear = clField === J({ note: 'deferred' });
-    check('settings-ui & cloud-settings lifecycle: openHistoryModal cleans old keydown listener, unchecked import clears confirmed scripts, missing #UserProfileID2a preserves uid & pending import defers download', histNoLeak && clearedUnchecked && keptMissingUid && deferredBefore && appliedAfterClear, J({ histNoLeak, docKeyListeners, clearedUnchecked, keptMissingUid, deferredBefore, appliedAfterClear }));
+    check('settings-ui & cloud-settings lifecycle: openHistoryModal cleans old keydown listener, unchecked import clears confirmed scripts, missing #UserProfileID2a preserves uid & pending import defers download', histNoLeak && clearedUnchecked && keptMissingUid && deferredBefore && appliedAfterClear, J({ histNoLeak, docKeyListeners, trapsMade, trapsLive, clearedUnchecked, keptMissingUid, deferredBefore, appliedAfterClear }));
 }
 /* #197: Hotkeys and API/Tools are native menu tabs: six tabs in one order, one panel each, one shared
  * switch path (only one panel shown, also when switching fast); the Hotkeys tab is built once into its
@@ -4342,6 +4347,79 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const texts = Object.keys(restoreRow).length === 16 && Object.keys(restoreRow).every((c) => !!restoreRow[c]) && hintRow['en'] === 'In the Hotkeys tab:' && Object.keys(hintRow).every((c) => !!hintRow[c]) &&
         !/#reset-hotkeys/.test(rd('LMexpress/utils/LanguagePackHandler.js').split('\n').filter((l) => !/^\s*\/[*\/]/.test(l)).join('\n'));
     check('#197 review: hiding the menu on any path leaves the Hotkeys tab (blur, modifier, save, tip) through one cleanup; heading help shows on tap, click and keyboard focus; Restore and the search hint have their own texts in every language', menuHide && helpTip && texts, J({ menuHide, helpTip, tipOnce, fixed, tips: tips.length, texts }));
+    /* #197 follow-up (review 7650730377): the menu's effective visibility (the real app-menu-visibility.js, its one
+     * detector and predicate). MC's hideMenu hides only the menu inside (#helloContainer, .ogario-menu) and leaves
+     * #overlays laid out: that is a dismissal (menuVisibility false, so leaveHotkeys runs: blur, modifier, save);
+     * a hide and show in one task is no change, a hide-show-hide is one; a direct jQuery hide of either element, a
+     * Play / Spectate hideMenu (the overlay still fading out) and its showMenu each send one event */
+    let mcDismiss = false, mvInfo = '';
+    if (hide) {
+        const up = (e) => { for (let x = e; x; x = x.parent)
+            if (x.style.display === 'none')
+                return false; return true; };
+        const mkEl = (parent) => ({ style: { display: '' }, parent,
+            get offsetParent() { return up(this) ? {} : null; }, get offsetHeight() { return up(this) ? 600 : 0; }, getClientRects() { return { length: up(this) ? 1 : 0 }; } });
+        const mvOv = mkEl(null), mvHc = mkEl(mvOv), mvMenus = [mkEl(mvHc), mkEl(mvHc)];
+        let mvPending = false, mvCb = null;
+        const mvEvents = [];
+        /* the observer sees #overlays and #helloContainer; its callback runs once per task (flush) */
+        const mvFlush = () => { const p = mvPending; mvPending = false; if (p && mvCb)
+            mvCb(); };
+        const mvSel = (sel) => sel === '#overlays' ? [mvOv] : sel === '#helloContainer' ? [mvHc] : sel === '.ogario-menu' ? mvMenus : [];
+        const mvJq = (sel) => {
+            const els = mvSel(sel);
+            const set = (d) => () => { els.forEach((e) => { if (d !== null)
+                e.style.display = d; if (e === mvOv || e === mvHc)
+                mvPending = true; }); return q; };
+            /* a fade out in progress changes only the opacity: the overlay stays displayed until it ends */
+            const q = { show: set('block'), hide: set('none'), fadeIn: set('block'), fadeOut: set(null), is: () => false };
+            return q;
+        };
+        const mvApp = { agarStatsAfterDeath: () => false };
+        const mvCtx = {
+            console: { log() { } }, Date, Number, Map, setTimeout: () => 0, clearTimeout() { },
+            _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            application: mvApp, ogario: { play: false }, defaultmapsettings: { autoResp: false }, legendmod: {}, _isExpandingLandClient: () => false, $: mvJq,
+            MutationObserver: class {
+                constructor(cb) { mvCb = cb; }
+                observe() { }
+            },
+            document: { getElementById: (id) => id === 'overlays' ? mvOv : id === 'helloContainer' ? mvHc : null, addEventListener() { }, visibilityState: 'visible' },
+            _lmHooks: { emit(name, d) { if (name === 'menuVisibility') {
+                    mvEvents.push(d.visible);
+                    hide(d);
+                } } }
+        };
+        mvCtx['window'] = mvCtx;
+        const mc = { showNickDialog() { mvJq('#helloContainer').fadeIn(); } };
+        mvCtx['MC'] = mc;
+        vm.createContext(mvCtx);
+        vm.runInContext(rd('LMexpress/engine/core/app/app-menu-visibility.js'), mvCtx, { filename: 'app-menu-visibility.js' });
+        const A = mvApp;
+        const step = (f) => { mvEvents.length = 0; f(); mvFlush(); return mvEvents.join(); };
+        doc['activeElement'] = focusField;
+        hs._lmShiftPending = 'hk-feed';
+        const b0 = blurs, f0 = hs.flushes;
+        const mcHide = step(() => A.hideMenu());
+        const childOnly = mvOv.style.display !== 'none' && mvHc.style.display === 'none' && mvMenus.every((m) => m.style.display === 'none') && !A._lmMenuVisibleNow();
+        const left = blurs === b0 + 1 && hs._lmShiftPending === '' && hs.flushes === f0 + 1;
+        const mcShow = step(() => A.showMenu());
+        const rapidSame = step(() => { A.hideMenu(); A.showMenu(); });
+        const rapidHide = step(() => { A.hideMenu(); A.showMenu(); A.hideMenu(); });
+        step(() => A.showMenu());
+        const directHc = step(() => mvJq('#helloContainer').hide()) + '|' + step(() => mvJq('#helloContainer').show());
+        const directOv = step(() => mvJq('#overlays').hide()) + '|' + step(() => mvJq('#overlays').show());
+        /* without MC: Play / Spectate (app-play-controls, the phone's menu button) call hideMenu(value): hidden at once,
+         * while the overlay still fades out; the fade's end sends nothing more */
+        delete mvCtx['MC'];
+        const plainHide = step(() => A.hideMenu(300));
+        const fadeEnd = step(() => { mvOv.style.display = 'none'; mvPending = true; });
+        const plainShow = step(() => A.showMenu(300));
+        mcDismiss = mcHide === 'false' && childOnly && left && mcShow === 'true' && rapidSame === '' && rapidHide === 'false' &&
+            directHc === 'false|true' && directOv === 'false|true' && plainHide === 'false' && fadeEnd === '' && plainShow === 'true' && A._lmMenuVisibleNow();
+        mvInfo = J({ mcHide, childOnly, left, mcShow, rapidSame, rapidHide, directHc, directOv, plainHide, fadeEnd, plainShow });
+    }
+    check('#197 follow-up: the menu\'s effective visibility counts the menu inside #overlays: an MC dismissal (only #helloContainer / .ogario-menu hidden) sends menuVisibility false and leaves the Hotkeys tab; rapid hide/show, direct hides and Play / Spectate hides each send what changed', mcDismiss, mvInfo);
     check('#197: the Hotkeys tab is built once into its panel (no window, title, Close or footer; help in the heading tooltips), keeps the exact key field class, clear, autosave and Restore with confirmation; opening it puts back the free spectate key, leaving it blurs a key field, drops a waiting modifier and saves now', builtOnce && noWindowParts && exactClass && help && open && leave && autosave && clear && restore, J({ builtOnce, ons: ons.map((o) => o[0] + ' ' + o[1]), pagehides, i18nSubs, scrollbars, noWindowParts, exactClass, help, open, leave, autosave, clear, restore }));
     /* the settings search reaches the Hotkeys tab: mouse buttons go to its Keyboard heading (the footer is
      * gone), SmallTools opens the tab through the shared tab path; no window-only code is left */
@@ -4678,7 +4756,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         const r04 = {
             dialog: hist.indexOf("box.setAttribute('role', 'dialog');") > 0 && hist.indexOf("box.setAttribute('aria-labelledby', 'lm-history-title');") > 0,
             esc: hist.indexOf('ws.escFor(backdrop, ev)') > 0 && hist.indexOf("window.addEventListener('keydown', onKey, true);") > 0 && hist.indexOf("document.addEventListener('keydown', onKey)") < 0 &&
-                /if \(pvOpen\) pvOpen\.remove\(\);\s*else close\(\);/.test(hist),
+                /if \(pvOpen\) closePreview\(pvOpen\);\s*else close\(\);/.test(hist),
             keys: hist.indexOf("box.addEventListener('keydown', function (ev) { if (ev.key !== 'Escape') ev.stopPropagation(); });") > 0,
             focus: hist.indexOf('closeBtn.focus({ preventScroll: true })') > 0 && /back\.isConnected && typeof back\.focus === 'function'/.test(hist),
             lang: /offLang = window\.LMi18n\.onChange\(function \(\) \{[\s\S]{0,200}title\.textContent = xT\('lmx\.ex\.historyTitle'\);/.test(hist) && hist.indexOf('if (offLang) { offLang(); offLang = null; }') > 0,
@@ -4692,6 +4770,64 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
                 !/<div id="lm-go-(?:close|copy|share|dlcard)"/.test(go) && !/onmouseover="this\.style\.color/.test(go)
         };
         check('#200 review UI200-R01/R03/R04/R06: live theme variables in the game over card, the skins shop restyles on a theme change (one themeChange per settled change), team menus in the language of now, Settings History dialog / Esc / keys / focus / language / touch size, named icon controls', Object.values(r01).every(Boolean) && Object.values(r03).every(Boolean) && Object.values(r04).every(Boolean) && Object.values(r06).every(Boolean), J({ r01, goSnap: goSnap.slice(0, 3), r03, r04, r06 }));
+        const tDoc = { activeElement: null, body: { name: 'body' }, ls: [],
+            addEventListener(t, fn, cap) { if (t === 'keydown' && cap === true)
+                this.ls.push(fn); },
+            removeEventListener(t, fn, cap) { if (t === 'keydown' && cap === true)
+                this.ls = this.ls.filter((f) => f !== fn); } };
+        const mkT = (name, tabIndex = 0) => ({ name, tabIndex, shown: true, getClientRects() { return { length: this.shown ? 1 : 0 }; }, focus() { tDoc.activeElement = this; } });
+        const tClose = mkT('close'), tRestore = mkT('restore'), tHidden = mkT('hidden'), tMinus = mkT('minus', -1), tClear = mkT('clear'), tApply = mkT('apply');
+        tHidden.shown = false;
+        let tStops = [tClose, tRestore, tHidden, tClear, tMinus];
+        const tBox = { isConnected: true, querySelectorAll: () => tStops, contains: (x) => tStops.indexOf(x) >= 0, focus() { tDoc.activeElement = tBox; }, name: 'box' };
+        let tFront = true;
+        const tCtx = { console, Date, setInterval, clearInterval, document: tDoc, LMWinStack: { escFor: () => tFront } };
+        tCtx['window'] = tCtx;
+        vm.createContext(tCtx);
+        vm.runInContext(rdJs('LMexpress/modules/theme/modal-chrome.js'), tCtx, { filename: 'modal-chrome.js' });
+        const trapFn = (tCtx['LM'].ui || {}).trapFocus;
+        const key = (at, shift = false, k = 'Tab') => {
+            tDoc.activeElement = at;
+            let p = '', s = '';
+            const ev = { key: k, keyCode: k === 'Tab' ? 9 : 65, shiftKey: shift, preventDefault() { p = 'P'; }, stopPropagation() { s = 'S'; } };
+            tDoc.ls.slice().forEach((f) => f(ev));
+            return p + s + ':' + (tDoc.activeElement ? tDoc.activeElement.name : 'none');
+        };
+        let trap = { made: typeof trapFn === 'function' };
+        if (typeof trapFn === 'function') {
+            const untrap = trapFn(tBox, { name: 'backdrop' });
+            trap = {
+                wrapEnd: key(tClear) === 'PS:close', wrapStart: key(tClose, true) === 'PS:clear', middle: key(tRestore) === ':restore',
+                fromOutside: key(tDoc.body) === 'PS:close' && key(tDoc.body, true) === 'PS:clear', otherKey: key(tClear, false, 'a') === ':clear'
+            };
+            tStops = [tClose, tRestore, tHidden, tClear, tMinus, tApply];
+            trap['later'] = key(tClear) === ':clear' && key(tApply) === 'PS:close';
+            tFront = false;
+            trap['notFront'] = key(tApply) === ':apply';
+            tFront = true;
+            untrap();
+            untrap();
+            trap['released'] = tDoc.ls.length === 0 && key(tApply) === ':apply';
+            trapFn(tBox);
+            tBox.isConnected = false;
+            trap['removed'] = key(tApply) === ':apply' && tDoc.ls.length === 0;
+        }
+        const histFocus = hist.indexOf('LM.ui.trapFocus(box, backdrop)') > 0 && /if \(untrap\) \{ untrap\(\); untrap = null; \}/.test(hist) &&
+            /if \(pvOpen\) closePreview\(pvOpen\);\s*else close\(\);/.test(hist) && hist.indexOf("cancel.addEventListener('click', function () { closePreview(pv); });") > 0 &&
+            /if \(hadFocus\) focusIn\(pvBack\);/.test(hist) && /renderRows\(\);\s*focusIn\(\);\s*\}\);/.test(hist) && (hist.match(/focusIn\(\);/g) || []).length >= 4;
+        /* UI200-R06: the game over header buttons take the shared control size on a touch screen, in their own row (no
+         * overlap with the title); the referral link copies from the keyboard (Enter / Space in its field) */
+        const goTouch = go.indexOf('@media (pointer:coarse){.lm-go-head{display:flex;flex-wrap:wrap;') > 0 &&
+            go.indexOf('.lm-go-head .lm-go-btn{position:static;width:var(--lm-w-ctl,36px);height:var(--lm-w-ctl,36px)') > 0 &&
+            go.indexOf('.lm-go-head #lm-go-close{order:1;margin-left:auto}.lm-go-head .lm-go-title{order:2;flex:1 0 100%}') > 0 &&
+            go.indexOf('<div class="lm-go-head" style="') > 0 && go.indexOf('<div class="lm-go-title" style="') > 0;
+        const goRefKeys = /refUrlEl\.addEventListener\('keydown', function \(e\) \{\s*if \(e\.key !== 'Enter' && e\.key !== ' '[^}]*\) return;\s*e\.preventDefault\(\);\s*e\.stopPropagation\(\);\s*if \(!e\.repeat\) copyRef\(\);/.test(go) &&
+            /refLinkEl\.addEventListener\('click', function \(e\) \{ e\.stopPropagation\(\); copyRef\(\); \}\);/.test(go);
+        /* UI200-R02: a text field's backing is panel colour 2 (the menu's own fields), not 22-25% black over the picture */
+        const kit = rdJs('LMexpress/modules/theme/ui-kit.ts'), room = rdJs('LMexpress/engine/core/rooms/private-rooms.ts');
+        const fieldBacking = kit.indexOf("'--lm-w-field:' + s2 + '}'") > 0 && kit.indexOf('--lm-w-field:rgba(0,0,0') < 0 &&
+            room.indexOf("background:var(--lm-w-field,' + pc2 + ')") > 0 && room.indexOf('background:rgba(0,0,0,0.25)') < 0;
+        check('#200 follow-up UI200-R02/R04/R06: the shared modal Tab trap (wraps both ways, takes the Tab from the game, live controls, front window only, released), Settings History uses it and keeps the focus in it, touch-size game over header buttons in their own row, keyboard copy of the referral link, fields backed by panel colour 2', Object.values(trap).every(Boolean) && Object.keys(trap).length === 9 && histFocus && goTouch && goRefKeys && fieldBacking, J({ trap, histFocus, goTouch, goRefKeys, fieldBacking }));
     }
     /* UI198-R01: the settings search filters each direct child of the section by its own text; the textless share-code
      * box is in the same child as its Export / Share / Import buttons, so a search for them never hides the box alone */

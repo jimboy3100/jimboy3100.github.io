@@ -69,6 +69,8 @@ interface LmUi {
     createStoreHeader?: (opts: LmShopStoreHeaderOptions) => HTMLDivElement;
     /* restore() once the soft purchase is no longer pending (or after 30 s) */
     restoreWhenPurchaseSettled?: (purchaseId: unknown, restore: () => void) => void;
+    /* modal-chrome.js: Tab / Shift+Tab kept inside a modal window while it is in front; returns the release */
+    trapFocus?: (box: HTMLElement, win?: HTMLElement) => () => void;
 }
 
 /* The area's modules make their own namespace at load and take it typed as present:

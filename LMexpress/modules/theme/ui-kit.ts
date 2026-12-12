@@ -106,7 +106,10 @@
             '--lm-w-sep:' + (mix ? A('var(--lm-tc, #fff)', '10%') : 'rgba(255,255,255,.1)') + ';' +
             '--lm-w-btn:' + (mix ? A('var(--lm-tc, #fff)', '6%') : 'rgba(255,255,255,.06)') + ';' +
             '--lm-w-btn-h:' + (mix ? A('var(--lm-tc, #fff)', '14%') : 'rgba(255,255,255,.14)') + ';' +
-            '--lm-w-field:rgba(0,0,0,.22)}' +
+            /* a text field's backing: panel colour 2, as the menu's own fields (app-theme-apply.js), at the
+             * windows' surface opacity. #200 review UI200-R02: it was rgba(0,0,0,.22), so a field showed the
+             * picture through it and its text could be lost on a bright or busy picture */
+            '--lm-w-field:' + s2 + '}' +
             '#lm-notif-panel{--lm-w-fs:12px;--lm-w-fs-s:11px;--lm-w-title:14px}' +
             '@media (pointer:coarse){:root{--lm-w-ctl:36px;--lm-w-x:40px}}' +
             '.lm-modal-container{border-radius:var(--lm-radius,6px);box-shadow:0 8px 32px rgba(0,0,0,.5);' +

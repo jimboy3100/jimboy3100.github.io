@@ -269,8 +269,8 @@
                 'border-top:3px solid ' + vmc + ';border-radius:var(--lm-radius,6px);' +
                 /* never taller than the screen (a 915x412 phone): the card scrolls instead */
                 'box-shadow:0 8px 32px rgba(0,0,0,0.5);overflow-x:hidden;overflow-y:auto;max-height:calc(100vh - 8px);box-sizing:border-box;">' +
-                /* Header with close button */
-                '<div style="' +
+                /* Header with close button (.lm-go-head: its touch layout in the stylesheet below) */
+                '<div class="lm-go-head" style="' +
                 'padding:12px 16px 8px;text-align:center;position:relative;' +
                 'border-bottom:1px solid ' + vpc2 + ';' +
                 'background:var(--lm-w-head,linear-gradient(180deg,' + vpc2 + ' 0%,' + vpc + ' 100%));">' +
@@ -282,7 +282,7 @@
                 '<button type="button" id="lm-go-copy" class="lm-go-btn" data-i18n-title="copyStats" title="' + _lmTH('copyStats', '') + '" data-i18n-aria-label="copyStats" aria-label="' + _lmTH('copyStats', '') + '" style="left:12px;"><i class="fa fa-clipboard" aria-hidden="true"></i></button>' +
                 '<button type="button" id="lm-go-share" class="lm-go-btn" data-i18n-title="shareStats" title="' + _lmTH('shareStats', '') + '" data-i18n-aria-label="shareStats" aria-label="' + _lmTH('shareStats', '') + '" style="left:40px;"><i class="fa fa-link" aria-hidden="true"></i></button>' +
                 '<button type="button" id="lm-go-dlcard" class="lm-go-btn" data-i18n-title="game2.downloadCard" title="' + _lmTH('game2.downloadCard', '') + '" data-i18n-aria-label="game2.downloadCard" aria-label="' + _lmTH('game2.downloadCard', '') + '" style="left:68px;"><i class="fa fa-camera" aria-hidden="true"></i></button>' +
-                '<div style="font-size:18px;font-weight:700;color:' + vmc + ';letter-spacing:1px;text-transform:uppercase;">' +
+                '<div class="lm-go-title" style="font-size:18px;font-weight:700;color:' + vmc + ';letter-spacing:1px;text-transform:uppercase;">' +
                 '☠️ ' + '<span data-i18n="gameOver">' + _lmTH('gameOver', '') + '</span></div>' +
                 '</div>' +
                 /* Stats */
@@ -330,6 +330,13 @@
                         'width:24px;height:24px;margin:0;padding:0;border:0;display:flex;align-items:center;justify-content:center;' +
                         'border-radius:var(--lm-radius-s,4px);background:rgba(255,255,255,0.05);transition:color 0.15s}' +
                         '.lm-go-btn:hover,.lm-go-btn:focus-visible{color:' + vmc + ';background:rgba(255,255,255,0.1)}' +
+                        /* #200 review UI200-R06 follow-up: on a touch screen the header buttons have the shared control
+                         * size (ui-kit.js --lm-w-ctl, 36px on coarse pointers) instead of 24px; at that size the three on
+                         * the left would run into the title, so they sit in one row with the close button on the right
+                         * and the title below it (the card scrolls when the screen is short) */
+                        '@media (pointer:coarse){.lm-go-head{display:flex;flex-wrap:wrap;align-items:center;gap:4px}' +
+                        '.lm-go-head .lm-go-btn{position:static;width:var(--lm-w-ctl,36px);height:var(--lm-w-ctl,36px);font-size:16px}' +
+                        '.lm-go-head #lm-go-close{order:1;margin-left:auto}.lm-go-head .lm-go-title{order:2;flex:1 0 100%}}' +
                         '.lm-go-value{font-size:13px;font-weight:700;text-align:right;min-width:60px}' +
                         '@media(max-height:500px){.lm-go-extra{display:none}.lm-go-row{padding:2px 4px}}';
                 document.head.appendChild(style);
@@ -815,8 +822,9 @@
                     _refNick = 'player' + Math.floor(Math.random() * 90000 + 10000);
                 var _refUrl = 'https://www.legendmod.ml/?ref=' + _refNick;
                 refUrlEl.value = _refUrl;
-                refLinkEl.addEventListener('click', function (e) {
-                    e.stopPropagation();
+                /* #200 review UI200-R06 follow-up: the link box copies on a click and, from the keyboard, on Enter or
+                 * Space in its (focusable, read-only) field */
+                var copyRef = function () {
                     if (!goControl.isCurrent())
                         return;
                     /* LM.utils.copyText (modules/utils/clipboard.js: the clipboard API, else a hidden
@@ -838,6 +846,15 @@
                         copy(_refUrl, done);
                     else
                         done(false);
+                };
+                refLinkEl.addEventListener('click', function (e) { e.stopPropagation(); copyRef(); });
+                refUrlEl.addEventListener('keydown', function (e) {
+                    if (e.key !== 'Enter' && e.key !== ' ' && e.keyCode !== 13 && e.keyCode !== 32)
+                        return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (!e.repeat)
+                        copyRef();
                 });
             }
             /* Auto-dismiss via single LmGameOverCardControl owner (#179 POST-03). */

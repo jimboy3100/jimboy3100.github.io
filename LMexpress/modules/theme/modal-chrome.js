@@ -9,6 +9,7 @@
  *   - createModalOverlay(), createStoreHeader(), formatPrice(), getWalletBalances()
  *   - restoreWhenPurchaseSettled() (window._lmRestoreWhenPurchaseSettled)
  *   - Global .lm-modal-overlay backdrop click + Escape close routing
+ *   - trapFocus(): Tab / Shift+Tab kept inside a modal window (LM.ui.trapFocus)
  */
 (function () {
     'use strict';
@@ -295,6 +296,62 @@
     }
     LM.ui.createStoreHeader = createStoreHeader;
     window._lmEnsureModalCSS = ensureModalCSS;
+    /* ---- Modal keyboard confinement ------------------------------------- */
+    /* the controls Tab reaches (a disabled, hidden or tabindex=-1 one is left out below) */
+    var TAB_STOPS = 'a[href], button, input:not([type="hidden"]), select, textarea, summary, [tabindex], [contenteditable="true"]';
+    /** Keep Tab / Shift+Tab inside a modal window (role=dialog, aria-modal=true) while it is the window in front
+     * (LMWinStack.escFor, winstack.js): Tab on its last control goes to the first, Shift+Tab on the first to the
+     * last, and a Tab pressed while the focus is outside it (on the page, or on a control the window just removed)
+     * goes into it. The controls are read at each Tab, so a part added later (a preview, a confirmation) counts.
+     * A Tab it moves is taken (prevented, not passed on): the game's handler never sees it (Tab is a gameplay
+     * key). Returns the release (idempotent); a window taken off the page releases it at its next Tab.
+     * @param {HTMLElement} box the dialog @param {HTMLElement} [win] its window in the stack (its backdrop), the box by default
+     * @returns {() => void} */
+    function trapFocus(box, win) {
+        var root = win || box, done = false;
+        function release() {
+            if (done)
+                return;
+            done = true;
+            document.removeEventListener('keydown', onTab, true);
+        }
+        /** @param {KeyboardEvent} e */
+        function onTab(e) {
+            if (e.key !== 'Tab' && e.keyCode !== 9)
+                return;
+            if (!box.isConnected) {
+                release();
+                return;
+            }
+            var ws = window.LMWinStack;
+            if (ws && typeof ws.escFor === 'function' && !ws.escFor(root))
+                return;
+            var stops = Array.prototype.filter.call(box.querySelectorAll(TAB_STOPS), function (el) {
+                return !el.disabled && el.tabIndex >= 0 && el.getClientRects().length > 0;
+            });
+            var at = document.activeElement, inside = !!at && at !== box && box.contains(at);
+            var to = null;
+            if (!stops.length)
+                to = box;
+            else if (e.shiftKey) {
+                if (!inside || at === stops[0])
+                    to = stops[stops.length - 1];
+            }
+            else if (!inside || at === stops[stops.length - 1])
+                to = stops[0];
+            if (!to)
+                return;
+            e.preventDefault();
+            e.stopPropagation();
+            try {
+                to.focus({ preventScroll: true });
+            }
+            catch (err) { }
+        }
+        document.addEventListener('keydown', onTab, true);
+        return release;
+    }
+    LM.ui.trapFocus = trapFocus;
     /* ---- Global LM Modal Close Routing ---------------------------------- */
     /* the delegated close handlers below are installed (createModalOverlay leaves the callbacks to them) */
     var modalCloseRouted = typeof window.$ === 'function';

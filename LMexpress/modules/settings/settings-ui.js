@@ -400,10 +400,38 @@
         backdrop.appendChild(box);
         document.body.appendChild(backdrop);
         var offLang = null;
+        /* #200 review UI200-R04 follow-up: Tab / Shift+Tab stay in the window while it is in front (the shared
+         * modal trap, modal-chrome.js); a part it removes (the Restore preview, the rows) hands the focus back
+         * to a control of the window (focusIn), never to the page, where a key would reach the game */
+        var untrap = LM.ui && typeof LM.ui.trapFocus === 'function' ? LM.ui.trapFocus(box, backdrop) : null;
+        /* the Restore button whose preview is open: the focus goes back there when the preview closes */
+        var pvBack = null;
+        /** @param {HTMLElement | null} [el] the control to focus (the close button when it is gone) */
+        function focusIn(el) {
+            if (!backdrop.isConnected)
+                return;
+            var to = el && el.isConnected ? el : closeBtn;
+            try {
+                to.focus({ preventScroll: true });
+            }
+            catch (e) { }
+        }
+        /** @param {Element} pv the open preview: closed, the focus back on its Restore button when it was in it */
+        function closePreview(pv) {
+            var at = document.activeElement;
+            var hadFocus = !at || at === document.body || pv.contains(at);
+            pv.remove();
+            if (hadFocus)
+                focusIn(pvBack);
+        }
         function close() {
             if (activeHistoryClose === close)
                 activeHistoryClose = null;
             window.removeEventListener('keydown', onKey, true);
+            if (untrap) {
+                untrap();
+                untrap = null;
+            }
             if (offLang) {
                 offLang();
                 offLang = null;
@@ -434,7 +462,7 @@
             ev.stopPropagation();
             var pvOpen = listEl.querySelector('.lm-hist-preview');
             if (pvOpen)
-                pvOpen.remove();
+                closePreview(pvOpen);
             else
                 close();
         }
@@ -450,7 +478,10 @@
                 closeBtn.title = xT('core.close');
                 closeBtn.setAttribute('aria-label', closeBtn.title);
                 clearBtn.textContent = xT('lmx.ex.historyClear');
+                var lost = listEl.contains(document.activeElement);
                 renderRows();
+                if (lost)
+                    focusIn();
             });
         closeBtn.addEventListener('click', close);
         backdrop.addEventListener('click', function (ev) { if (ev.target === backdrop)
@@ -517,8 +548,10 @@
                         var changes = LM.settings && typeof LM.settings.previewRollback === 'function' ? LM.settings.previewRollback(entry.id) : [];
                         if (!changes) {
                             renderRows();
+                            focusIn();
                             return;
                         }
+                        pvBack = btn;
                         var pv = document.createElement('div');
                         pv.className = 'lm-hist-preview';
                         var pvHead = document.createElement('div');
@@ -537,7 +570,7 @@
                         cancel.type = 'button';
                         cancel.className = 'btn btn-xs btn-default';
                         cancel.textContent = xT('lmx.ex.historyCancel');
-                        cancel.addEventListener('click', function () { pv.remove(); });
+                        cancel.addEventListener('click', function () { closePreview(pv); });
                         var apply = document.createElement('button');
                         apply.type = 'button';
                         apply.className = 'btn btn-xs btn-success';
@@ -548,6 +581,7 @@
                                     toastr.success(xT('lmx.ex.historyRestored'));
                             }
                             renderRows();
+                            focusIn();
                         });
                         pvBtns.appendChild(cancel);
                         pvBtns.appendChild(apply);
@@ -564,6 +598,7 @@
             if (LM.settings && typeof LM.settings.clearHistory === 'function')
                 LM.settings.clearHistory();
             renderRows();
+            focusIn();
         });
         renderRows();
         try {

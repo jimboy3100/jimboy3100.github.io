@@ -378,6 +378,11 @@
     }
     /** @returns {boolean} */
     function menuOpen() {
+        /* #197: the menu's effective visibility (app-menu-visibility.js: #overlays and the menu inside it), so
+         * Start after MC's hideMenu (the menu hidden inside a laid out #overlays) shows the menu again */
+        var a = app();
+        if (a && typeof a._lmMenuVisibleNow === 'function')
+            return a._lmMenuVisibleNow();
         var ov = document.getElementById('overlays');
         if (!ov || ov.style.display === 'none')
             return false;

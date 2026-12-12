@@ -756,7 +756,9 @@ function _lmRoomOpen(tab, code) {
     var el = function (tag, css, text) { var e = document.createElement(tag); if (css)
         e.style.cssText = css; if (text !== undefined)
         e.textContent = text; return e; };
-    var inCss = 'box-sizing:border-box;width:100%;min-height:34px;padding:6px 8px;font-size:15px;color:' + tc + ';background:rgba(0,0,0,0.25);border:1px solid ' + pc2 + ';border-radius:var(--lm-radius-s,4px);outline:none;font-family:inherit;';
+    /* #200 review UI200-R02: a field's backing is the shared field colour (ui-kit.js --lm-w-field: panel colour 2),
+     * not 25% black over the window's picture */
+    var inCss = 'box-sizing:border-box;width:100%;min-height:34px;padding:6px 8px;font-size:15px;color:' + tc + ';background:var(--lm-w-field,' + pc2 + ');border:1px solid ' + pc2 + ';border-radius:var(--lm-radius-s,4px);outline:none;font-family:inherit;';
     var btnCss = 'min-height:36px;padding:6px 14px;border:none;border-radius:var(--lm-radius-s,4px);cursor:pointer;font-weight:700;font-size:13px;font-family:inherit;background:' + mc + ';color:' + pc + ';';
     var btn2Css = 'min-height:32px;padding:4px 10px;border:1px solid ' + pc2 + ';border-radius:var(--lm-radius-s,4px);cursor:pointer;font-size:12px;font-family:inherit;background:rgba(255,255,255,0.05);color:' + tc + ';';
     var md = (el('div', 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:460px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);' +

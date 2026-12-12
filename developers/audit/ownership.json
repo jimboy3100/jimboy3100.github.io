@@ -1051,9 +1051,9 @@
       "owner": { "layer": "Platform and boot", "cite": "developers/loader/", "doc": "ARCHITECTURE.md" },
       "why": "the userscript, extension content script and shared bootstrap sources that developers/loader/build.js type checks (strict) and writes into LMexpress.user.js, LMexpress/extension/content.js and shared.js (generated.json loader-shared inputs); typecheck.js checks the same two programs as tsconfig.loader-userscript.json and tsconfig.loader-extension.json (env.d.ts and shared.ts in both)" },
 
-    { "glob": "developers/audit/**", "profiles": { "ts": "node-ts-source", "js": "node-ts-output", "json": "json-data" },
+    { "glob": "developers/audit/**", "profiles": { "ts": "node-ts-source", "js": "node-ts-output", "json": "json-data", "md": "markdown-doc" },
       "owner": { "cite": "audit/manifest.json", "doc": "developers/REPOSITORY.md" },
-      "why": "the repository audit tools (tsconfig.node.json sources, native-typescript-node outputs) and their ledgers: manifest.json (deleted and moved files), public-urls.json, vendor.json, exceptions.json and this ownership.json",
+      "why": "the repository audit tools (tsconfig.node.json sources, native-typescript-node outputs) and their ledgers: manifest.json (deleted and moved files), public-urls.json, vendor.json, exceptions.json and this ownership.json; external-ui.md, the inventory of the external and legacy interfaces the game shows (#200 R05)",
       "gates": { "publicCompatibility": { "status": "n/a", "why": "developer files read from the checkout" } } },
 
     { "glob": "developers/bench/pixi-mesh-page.?s", "profiles": { "ts": "classic-ts-source", "js": "classic-ts-output" },

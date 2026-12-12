@@ -169,11 +169,18 @@
      * economy-panel, i18n-bridge, server-browser (LmHookMap). It also holds the screen wake lock
      * (keepAwake below). */
     var lastShown: boolean | null = null;
-    /* the menu is up: #overlays is there, not display:none, and laid out (LMmobile isMenuVisible);
-     * display is read first, so a fade's opacity steps cost no layout read while it is hidden */
+    /* the menu is up (its effective visibility): #overlays is there, not display:none, and laid out
+     * (LMmobile isMenuVisible), and the menu inside it, #helloContainer, is shown too. #197: MC's hideMenu
+     * above (and a direct $('#helloContainer').hide()) hides only the menu inside and leaves #overlays laid
+     * out: judged by #overlays alone the menu stayed "shown", so no menuVisibility was sent (no Hotkeys
+     * cleanup, no wake lock). Display is read first, so a fade's opacity steps cost no layout read while
+     * it is hidden. Also read by input-handlers.js (menu keyboard controls) and gamepad.js (Start) through
+     * application._lmMenuVisibleNow. */
     function menuShown() {
         var ov = document.getElementById('overlays');
         if (!ov || ov.style.display === 'none') return false;
+        var hc = document.getElementById('helloContainer');
+        if (hc && hc !== ov && hc.style.display === 'none') return false;
         return ov.offsetParent !== null || ov.offsetHeight > 0;
     }
     function checkMenu() {

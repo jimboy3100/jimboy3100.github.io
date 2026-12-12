@@ -3610,10 +3610,26 @@ unnamedLeaderboard();
         ovMock.rects = 0;
         const tabHidden = fireOn('Tab', 9); fireOn(' ', 32);
         const hiddenPlays = tabHidden && cmdsFired.join() === 'mb,split';
+        /* #197 follow-up (review 7650730377): "shown" is the menu's effective visibility (application._lmMenuVisibleNow,
+         * app-menu-visibility.js): the overlay still laid out but the menu inside it hidden (MC's hideMenu) is hidden,
+         * every key plays; the menu effectively shown again, the control owns Tab / Enter / Space */
+        ovMock.rects = 1;
+        const appMv = ihCtx['application'] as { _lmMenuVisibleNow?: () => boolean };
+        let effShown = false;
+        appMv._lmMenuVisibleNow = () => effShown;
+        cmdsFired.length = 0;
+        const tabChildHidden = fireOn('Tab', 9); fireOn(' ', 32); fireOn('Enter', 13);
+        const childHiddenPlays = tabChildHidden && cmdsFired.join() === 'mb,split,chat';
+        effShown = true; cmdsFired.length = 0;
+        const tabEff = fireOn('Tab', 9); fireOn(' ', 32);
+        const effOwns = !tabEff && cmdsFired.length === 0;
+        delete appMv._lmMenuVisibleNow;
         delete (ihCtx['hotkeys'] as Record<string, string>)['W'];
         cmdsFired.length = 0;
         check('#197 review R06: a focused keyboard control of the shown menu owns Tab / Enter / Space (no gameplay command, Tab not cancelled), another bound key still plays, the menu hidden every key plays',
             menuOwns && otherPlays && hiddenPlays, JSON.stringify({ tabMenu, spMenu, enMenu, menuOwns, otherPlays, hiddenPlays }));
+        check('#197 follow-up: the menu keyboard guard reads the menu\'s effective visibility: the menu hidden inside a laid out #overlays (MC) lets every key play, shown again the control owns Tab / Enter / Space',
+            childHiddenPlays && effOwns, JSON.stringify({ tabChildHidden, childHiddenPlays, tabEff, effOwns, cmdsFired }));
     }
     /* a mouse click on a join link blurs it (the keys stay the game's); a keyboard activation (detail 0) keeps it */
     let blurred = 0;

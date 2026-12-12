@@ -458,14 +458,20 @@
         /* #197 review R06: a keyboard control of the menu while it is shown (#overlays: a button, a link, a
          * tabindex element such as the Hotkeys headings' help) owns Tab / Shift+Tab (the focus moves), Enter and
          * Space (it acts): they run no gameplay command there. The other keys stay hotkeys; with the menu hidden
-         * (a control still focused after Play) every key plays */
+         * (a control still focused after Play) every key plays. #197: "shown" is the menu's effective visibility
+         * (app-menu-visibility.js, application._lmMenuVisibleNow: #overlays and the menu inside it), so a menu
+         * MC's hideMenu hid inside a still laid out #overlays counts as hidden */
         var e = el;
         if (!e || typeof e.matches !== 'function' || typeof e.closest !== 'function')
             return false;
         if (!e.matches('button, a[href], summary, [role="button"], [tabindex]:not([tabindex="-1"])'))
             return false;
         var ov = e.closest('#overlays');
-        return !!ov && ov.style.display !== 'none' && ov.getClientRects().length > 0;
+        if (!ov)
+            return false;
+        if (application && typeof application._lmMenuVisibleNow === 'function')
+            return application._lmMenuVisibleNow();
+        return ov.style.display !== 'none' && ov.getClientRects().length > 0;
     }
     document.onkeydown = function (event) {
         var pressedKey = hotkeysSetup.getPressedKey(event);
