@@ -4913,7 +4913,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
             !/>X<\/a>|>🎤<\/a>/.test(v))(fs.readFileSync(path.join(root, 'LMexpress/modules/voice/voice-chat.ts'), 'utf8')) &&
             fs.readFileSync(path.join(root, 'LMexpress/modules/social/friends.ts'), 'utf8').indexOf("refreshIcon.className = 'fa fa-refresh';") > 0,
         /* the right-click team menus: the window look over the vendor's white menu, one icon per item */
-        contextMenu: /\nmenu\.context-menu-default\{width:auto;[^}]*background:var\(--lm-w-bg,var\(--lm-pc,#00243e\)\)/.test(fs.readFileSync(path.join(root, 'LMexpress/css/ogario.v3.css'), 'utf8')) &&
+        contextMenu: /\nmenu\.context-menu-default\{width:max-content;[^}]*background:var\(--lm-w-bg,var\(--lm-pc,#00243e\)\)/.test(fs.readFileSync(path.join(root, 'LMexpress/css/ogario.v3.css'), 'utf8')) &&
             fs.readFileSync(path.join(root, 'LMexpress/engine/core/ui/gui-context-chat.ts'), 'utf8').indexOf("get name() { return lmT(key).replace(/^[\\u2190-\\u21FF\\u2600-\\u27BF]\\s*/, ''); },") > 0,
         gameOverIcons: ['fa-clipboard', 'fa-link', 'fa-camera'].every(c => go.indexOf('<i class="fa ' + c + '" aria-hidden="true"></i>') >= 0) && !/>(?:📋|📸|\\ud83d\\udd17)<\/div>/.test(go)
     };
@@ -4959,6 +4959,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         /* UI200-R03: the real vendor menu and the real lmCtxFresh: an open after a language change shows the new words */
         const gcc = rdJs('LMexpress/engine/core/ui/gui-context-chat.js');
         const freshSrc = (gcc.match(/function lmCtxFresh\([\s\S]*?\n\}/) || [''])[0];
+        const fitSrc = (gcc.match(/function lmCtxFit\([\s\S]*?\n\}/) || [''])[0];
         const mkCm = (tag) => {
             const e = { tag, cls: [], children: [], textContent: '', style: {} };
             e['classList'] = { add: (c) => { e.cls.push(c); }, remove() { }, contains: (c) => e.cls.includes(c) };
@@ -4979,7 +4980,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         let lang = 'en';
         const cmCtx = { document: { createElement: mkCm, body: mkCm('body') }, window: { innerWidth: 1000, innerHeight: 800 } };
         vm.createContext(cmCtx);
-        vm.runInContext(rdJs('LMexpress/vendor/context-menu.min.js') + '\n;this.ContextMenu = ContextMenu;\n' + freshSrc + '\n;this.lmCtxFresh = typeof lmCtxFresh === "function" ? lmCtxFresh : null;', cmCtx);
+        vm.runInContext(rdJs('LMexpress/vendor/context-menu.min.js') + '\n;this.ContextMenu = ContextMenu;\n' + freshSrc + '\n;this.lmCtxFresh = typeof lmCtxFresh === "function" ? lmCtxFresh : null;\n' + fitSrc + '\n;this.lmCtxFit = typeof lmCtxFit === "function" ? lmCtxFit : null;', cmCtx);
         const items = [{ icon: 'bomb', get name() { return lang === 'en' ? 'Virus here' : 'Ιός εδώ'; }, action() { } }];
         const CM = cmCtx['ContextMenu'];
         const cm = new CM({ theme: 'default', items });
@@ -4989,8 +4990,28 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         const freshFn = cmCtx['lmCtxFresh'];
         if (freshFn)
             freshFn(cm, items);
+        /* the browser check: at 320x640 a 300 px menu opened at the middle (x 160) went to left -140 (the vendor show()
+         * moves it left of the pointer with no bound); after lmCtxFit it is on the screen, 8 px from the edge */
+        const fitFn = cmCtx['lmCtxFit'];
+        const cmWin = cmCtx['window'];
+        cmWin.innerWidth = 320;
+        cmWin.innerHeight = 640;
+        const fitMenu = cm.menu;
+        fitMenu.offsetWidth = 300;
+        fitMenu.offsetHeight = 243;
+        cm.show(160, 320);
+        const vendorLeft = fitMenu.style['left'];
+        if (fitFn)
+            fitFn(cm);
+        const fitLeft = fitMenu.style['left'], fitTop = fitMenu.style['top'];
+        cm.show(4, 4);
+        if (fitFn)
+            fitFn(cm);
+        const fitBr = fitMenu.style['left'] + ' ' + fitMenu.style['top'];
         const r03 = {
             fresh: before === 'Virus here' && txt() === 'Ιός εδώ',
+            onScreen: vendorLeft === '-140px' && fitLeft === '8px' && fitTop === '320px' && fitBr === '8px 8px' &&
+                /menuLeft\.show\(evt\.pageX, evt\.pageY\);\s*lmCtxFit\(menuLeft\);/.test(gcc) && /menuLeft4\.show\(evt\.pageX, evt\.pageY\);\s*lmCtxFit\(menuLeft4\);/.test(gcc),
             everyOpen: (gcc.match(/\.show\(evt\.pageX, evt\.pageY\)/g) || []).length === 2 &&
                 /lmCtxFresh\(menuLeft, menuLeftItems\);\s*menuLeft\.show\(/.test(gcc) && /lmCtxFresh\(menuLeft4, menuLeft4Items\);\s*menuLeft4\.show\(/.test(gcc)
         };
