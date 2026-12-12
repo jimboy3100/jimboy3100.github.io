@@ -1,5 +1,5 @@
 {
-  "updated": "2026-11-28",
+  "updated": "2026-12-12",
   "faq": [
     {
       "question": "What is Legend Mod?",
@@ -180,6 +180,41 @@
     {
       "question": "What is the Spectator Director?",
       "answer": "An automatic camera system that follows the most interesting action while spectating. Includes watchlist (20 players), map bookmarks (20 positions), cinematic camera, broadcast HUD, and leaderboard history."
+    },
+    {
+      "question": "Which Legend Clan Discord room should I use?",
+      "answer": "In the official Legend Clan Discord, read #announcements and #information for notices and #lm-updates for Legend Mod changes. Ask for Legend Mod or clan help (and apply to join) in #lobby, ask focused questions in #questions-answers, share Agar.io screenshots and videos in #media, and post links and casual messages in #spam-and-advertisement (no adult content, no insults). Be respectful and follow the staff's current notices.",
+      "url": "https://discord.com/invite/JUfpR9k"
+    },
+    {
+      "question": "What is Delta (Doublesplit)?",
+      "answer": "Delta is a third-party Agar.io browser client; its current lightweight edition is published as Doublesplit. It is not made or endorsed by Miniclip and is not a game server. It adds a minimap, helpers, better FPS and interface changes, and installs as a userscript with Tampermonkey or Violentmonkey (Greasy Fork marks it as containing ads). Get it only from its publisher (delt.io, github.com/doublesplit/lite-ext or Greasy Fork) and run one main Agar.io client at a time.",
+      "url": "https://greasyfork.org/en/scripts/399197-doublesplit-999999-in-1"
+    },
+    {
+      "question": "What is Legend Delta?",
+      "answer": "Legend Delta is a Legend Mod addon for the Delta (Doublesplit) client. Delta must be installed and enabled first: the addon does not work on its own. It adds Legend FFA private-server access in Delta's Private tab, Expanding Land links, SNEZ player discovery, Discord webhook invites and Legend chat commands. These are addon features, not part of base Delta or official Agar.io. A Discord webhook URL is a secret: never post it publicly.",
+      "url": "https://greasyfork.org/en/scripts/559441-legend-delta-agar-io"
+    },
+    {
+      "question": "Can Agar.io ban my account for using mods or third-party tools?",
+      "answer": "Miniclip can ban official Agar.io accounts that use third-party tools. Accounts it finds using exploits or third-party tools against its fair-play policies on multiple occasions are banned for good, and flagged accounts lose leaderboard progress first. Legend Mod, Delta and other mods are not Miniclip software, so no mod is guaranteed safe from enforcement. Never share your Agar.io login, password or token. Expanding Land is a separate game with its own rules.",
+      "url": "https://support.miniclip.com/hc/en-us/articles/24490218186257-Suspensions-bans-and-third-party-exploit-related-issues"
+    },
+    {
+      "question": "How do I reduce lag in official Agar.io?",
+      "answer": "For lag in official Agar.io, Miniclip suggests lowering the graphics setting on PC (the game warns when the CPU load is high), closing programs that use a lot of bandwidth such as streaming or downloads, using a stable connection without a VPN, restarting the router, and keeping the game and the operating system up to date. A nearer server region can also help. Legend Mod has its own performance options in its settings.",
+      "url": "https://support.miniclip.com/hc/en-us/articles/219148487-Read-this-if-you-have-Connection-Lag-issues-in-Agar-io"
+    },
+    {
+      "question": "How do I change my server in Agar.io?",
+      "answer": "In official Agar.io, open the settings (the gear on the web, Region on mobile) and choose your country, continent or region. Miniclip support cannot change the server for you. Party mode works only when you and your friends are on the same server.",
+      "url": "https://support.miniclip.com/hc/en-us/articles/360041665173-How-do-I-change-my-server"
+    },
+    {
+      "question": "What game modes does Agar.io have?",
+      "answer": "Miniclip's official Agar.io lists Classic, Battle Royale (equal starting mass, a shrinking safe area, the last player alive wins), Rush (most mass before the time runs out), Burst (Classic with a button that ejects several cells at once) and Experimental (new mechanics, web only). Party mode creates or joins a private arena with a code on the same server. Web and mobile share accounts but have separate player pools. Expanding Land is a separate game.",
+      "url": "https://support.miniclip.com/hc/en-us/articles/4404685562641-How-to-start-playing-Agar-io"
     }
   ]
 }
