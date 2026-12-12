@@ -5645,7 +5645,19 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         const lateTimerQuiet = c.live().length === 3 && c.all.length === 3;
         c.io.syncPushNow(false);
         const stillHeld = c.rev() === 50;
-        check('#210 SET-R13 the start\'s pull is the held pull of a switch-on: a save before it is not stamped or sent before it, is kept over the peer\'s newer copy and sent after it; sync off -> on before the load or the 1.5 s cancels the start\'s pull (a late load or timer starts no second pull)', bootTimer && saveHeld && pullStarted && keptSave && sentAfter && waitsLoad && loadGone && onePull && lateLoadQuiet && resumed && lateTimerQuiet && stillHeld, J({ bootTimer, saveHeld, pullStarted, keptSave, sentAfter, waitsLoad, loadGone, onePull, lateLoadQuiet, resumed, lateTimerQuiet, stillHeld }));
+        /* the first settings copy stored here (none at load: a new player's first change) asks for its push too: held
+         * before the start's pull, its changed rows (from the defaults) kept over the peer's newer copy and the peer's
+         * other values taken (the pull took the whole copy, the change was lost) */
+        const e = freshIo({ settingsAutoSync: true }, 'complete');
+        e.c['LM_SETTINGS_DEFAULTS'] = { x: 1, y: 1 };
+        e.st.setItem('ogarioSettings', J({ x: 1, y: 2 }));
+        e.io.recordHistory('ogarioSettings', { x: 1, y: 2 }, true);
+        e.timers.shift()();
+        const eEnds = e.timers.splice(0);
+        e.say(e.live()[0], { type: 'ready', updatedAt: 60, payload: { ogarioSettings: J({ x: 3, y: 1 }) } });
+        eEnds.forEach((f) => f());
+        const firstKept = e.st.getItem('ogarioSettings') === J({ x: 3, y: 2 }) && e.rev() > 60;
+        check('#210 SET-R13 the start\'s pull is the held pull of a switch-on: a save before it is not stamped or sent before it, is kept over the peer\'s newer copy and sent after it; also the first settings copy stored here; sync off -> on before the load or the 1.5 s cancels the start\'s pull (a late load or timer starts no second pull)', bootTimer && saveHeld && pullStarted && keptSave && sentAfter && waitsLoad && loadGone && onePull && lateLoadQuiet && resumed && lateTimerQuiet && stillHeld && firstKept, J({ bootTimer, saveHeld, pullStarted, keptSave, sentAfter, waitsLoad, loadGone, onePull, lateLoadQuiet, resumed, lateTimerQuiet, stillHeld, firstKept }));
     }
     {
         /* SET-R14 two peers with newer copies whose theme the storage refuses, a language saved here during the pull */
