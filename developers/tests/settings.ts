@@ -3515,6 +3515,27 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         J([savedViaSetter, afterViaSetter, savedViaApp, afterViaApp]));
 }
 
+/* #222 Legend 3D: one setting, 3D Graphics (graphics3d), off by default, owned by the graphics
+ * section and read by the renderer; written by lmSettingSet, saved with the others, loaded back, a
+ * wrong value refused (the choice stays) */
+{
+    const run = (code: string) => vm.runInContext(code, ctx) as unknown;
+    const stored = () => JSON.parse(ctx.localStorage.getItem('ogarioSettings')!) as Record<string, unknown>;
+    const keep = S['graphics3d'];
+    const reg = D['graphics3d'] === false && !!SCH['graphics3d'] && SCH['graphics3d'].owner === 'graphics' &&
+        (SCH['graphics3d'].consumers || []).indexOf('render-pixi-cells') >= 0 && V('graphics3d', true) === true && V('graphics3d', 'yes') === undefined;
+    const set = run("lmSettingSet('graphics3d', true, 'user')") === true && S['graphics3d'] === true;
+    const saved = stored()['graphics3d'] === true;
+    S['graphics3d'] = false;
+    app.loadSettings();
+    const loaded = S['graphics3d'] === true;
+    const refused = run("lmSettingSet('graphics3d', 'yes', 'test', false)") === false && S['graphics3d'] === true;
+    S['graphics3d'] = keep;
+    app.saveSettings(S, 'ogarioSettings');
+    check('#222 3D Graphics: one setting (graphics3d), off by default, owner graphics; lmSettingSet writes and saves it, a load brings it back, a wrong value is refused',
+        reg && set && saved && loaded && refused, J({ reg, set, saved, loaded, refused }));
+}
+
 /* #146 LM-ORG-07: rollbackHistory is transactional across domains and history store failure */
 {
     const backing = new Map<string, string>();
