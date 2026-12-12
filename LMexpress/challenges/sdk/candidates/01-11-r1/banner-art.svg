@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="A tactical map with three coordinated cells and a microphone">
+<defs><pattern id="grid" width="60" height="60" patternUnits="userSpaceOnUse"><path d="M60 0H0V60" fill="none" stroke="#15415b" stroke-width="1"/></pattern></defs>
+<rect width="1200" height="630" fill="#081e2f"/><rect x="30" y="30" width="1140" height="570" rx="18" fill="url(#grid)" stroke="#27617b" stroke-width="2"/>
+<g fill="none" stroke="#1bd9c7" stroke-width="4" opacity=".8"><circle cx="254" cy="324" r="141" stroke-dasharray="9 12"/><path d="M254 324L458 170M254 324L494 447" stroke-dasharray="10 10"/></g>
+<g stroke="#c3fff4" stroke-width="4"><circle cx="254" cy="324" r="79" fill="#069b94"/><circle cx="458" cy="170" r="53" fill="#2f99c2"/><circle cx="494" cy="447" r="63" fill="#2f99c2"/></g>
+<g fill="#e1fffc"><rect x="237" y="281" width="34" height="62" rx="17"/><path d="M222 322v8a32 32 0 0 0 64 0v-8h-7v8a25 25 0 0 1-50 0v-8zM250 360h8v20h-8zM234 377h40v7h-40z"/></g>
+<g fill="#e7f7ff" font-family="Arial,sans-serif"><text x="620" y="220" font-size="30" font-weight="700" fill="#1bd9c7">JANUARY 11</text><text x="620" y="295" font-size="54" font-weight="800">THE MASTER</text><text x="620" y="358" font-size="54" font-weight="800">STRATEGIST</text><text x="620" y="419" font-size="24">FULL MAP + LEGEND VOICE</text><text x="620" y="465" font-size="22" fill="#8bd3d9">5 trials / 15 trophies</text></g></svg>

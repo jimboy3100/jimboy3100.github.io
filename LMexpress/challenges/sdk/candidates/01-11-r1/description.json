@@ -1,0 +1,50 @@
+{
+  "date": "01-11",
+  "revision": 1,
+  "apiVersion": 3,
+  "title": "The Master Strategist",
+  "introduction": "Five demanding teamwork trials using operational Full Map and actual Legend Voice speaking activity. January 11 UTC. Outcomes must follow verified speech to an independent teammate; merely switching on the microphone earns nothing. Unpublished candidate.",
+  "capabilities": [
+    "lifecycle",
+    "observe.strategy-captures",
+    "observe.strategy-escapes",
+    "observe.strategy-mass",
+    "observe.strategy-rank",
+    "observe.strategy-session",
+    "ownership",
+    "party.ownership",
+    "source.agario.party"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "Battlefield Scout",
+      "instructions": "Guide a teammate to consume 15 verified enemy cells.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "Guardian",
+      "instructions": "Help teammates escape 10 distinct verified dangerous encounters.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "Tactical Commander",
+      "instructions": "Guide a teammate across 30,000 mass in one life.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "Battlefield Controller",
+      "instructions": "Guide two distinct teammates from outside the Top 5 into the Top 5 during the same continuous session.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "Master Strategist",
+      "instructions": "Guide a teammate to hold #1 with at least 100,000 mass for five consecutive minutes.",
+      "trophies": 5
+    }
+  ]
+}
