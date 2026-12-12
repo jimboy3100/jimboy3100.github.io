@@ -205,6 +205,46 @@
         if (!gRow.hasClass('lm-ss-hide') || !bRow.hasClass('lm-ss-hide')) fail.push('#206 a reset setting is still listed');
         if ($('#showGrid').prop('checked') !== DEF['showGrid']) fail.push('#206 switch does not show the reset value');
       } else info['modifiedSkipped'] = 'showGrid/hudBlur not at default';
+      // review 7644314661 MOD-R02: a changed setting whose slider is in the Theme tab is a result (its hint is
+      // listed, no "No changed settings" beside it); MOD-R03: the reset's words follow a language change
+      const thSl = $('#theme .slider-box input[type="range"][id$="-slider"]').filter(function (this: HTMLInputElement) {
+        const k = this.id.slice(0, -7);
+        return Object.prototype.hasOwnProperty.call(DEF, k) && sRec[k] === DEF[k] && typeof DEF[k] === 'number';
+      }).first();
+      if (thSl.length) {
+        const tk = String(thSl.attr('id')).slice(0, -7), tMax = Number(thSl.attr('max')), tMin = Number(thSl.attr('min'));
+        application.setSettings(tk, (DEF[tk] as number) < tMax ? tMax : tMin);
+        mod.trigger('click'); mod.trigger('click'); await wait(150);
+        if ($('#lm-ss-hk').css('display') === 'none' || !$('#lm-ss-hk .lm-ss-hk-go[data-hk-id="' + tk + '"]').length) fail.push('#206 MOD-R02 a changed Theme-tab setting is not listed as a hint');
+        if ($('#lm-ss-empty').css('display') !== 'none') fail.push('#206 MOD-R02 empty state beside a Theme-tab hint');
+        application.setSettings(tk, DEF[tk]); await wait(150);
+      } else info['mod206ThemeSkipped'] = 'no Theme-tab gameplay slider at its default';
+      application.setSettings('showGrid', !DEF['showGrid']); await wait(150);
+      const rb = $('#showGrid').closest('label').find('.lm-ss-reset');
+      const i18n = window.LMi18n;
+      if (rb.length !== 1) fail.push('#206 MOD-R03 no reset on a changed switch');
+      else if (i18n && typeof i18n.setLang === 'function') {
+        const lang0 = i18n.lang(), other = lang0 === 'el' ? 'de' : 'el';
+        const tip0 = String(rb.attr('aria-label'));
+        await new Promise<void>((r) => { i18n.setLang(other, () => r()); setTimeout(r, 3000); }); await wait(200);
+        const tip1 = String($('#showGrid').closest('label').find('.lm-ss-reset').attr('aria-label'));
+        const want = lmT('settings.ssResetOne');
+        if (tip1 === tip0 || tip1.indexOf(want) !== 0) fail.push('#206 MOD-R03 reset label not in the new language: ' + tip0 + ' / ' + tip1);
+        if ($('#showGrid').closest('label').find('.lm-ss-reset').length !== 1) fail.push('#206 MOD-R03 language change duplicated the reset');
+        await new Promise<void>((r) => { i18n.setLang(lang0, () => r()); setTimeout(r, 3000); }); await wait(200);
+      }
+      application.setSettings('showGrid', DEF['showGrid']); await wait(150);
+      // MOD-R04 / #198 UI198-R12: a phone preference changed in Settings > Mobile / Touch is listed with a reset by its owner
+      const mHost = window._lmMobileHost, js = $('#lm-js');
+      if (mHost && typeof mHost.prefRow === 'function' && js.length) {
+        const jsRow = js.closest('.lm-sp-sl'), j0 = String(js.val()), jNew = j0 === '600' ? '500' : '600';
+        if ($('#lm-sp').children().not('h5').not('.lm-ss-hide').length) fail.push('#206 MOD-R04 unchanged phone preferences listed');
+        js.val(jNew); js[0]!.dispatchEvent(new Event('input', { bubbles: true })); js[0]!.dispatchEvent(new Event('change', { bubbles: true }));
+        mod.trigger('click'); mod.trigger('click'); await wait(150);
+        if (jsRow.hasClass('lm-ss-hide') || jsRow.find('.lm-ss-reset').length !== 1) fail.push('#206 MOD-R04 a changed phone preference is not listed with a reset');
+        jsRow.find('.lm-ss-reset').trigger('click'); await wait(150);
+        if (String($('#lm-js').val()) !== j0 || !jsRow.hasClass('lm-ss-hide')) fail.push('#206 MOD-R04 the phone preference reset did not apply: ' + $('#lm-js').val());
+      } else info['mod206MobileSkipped'] = 'no Settings > Mobile / Touch section';
       mod.trigger('click'); await wait(80);
       if (vis() !== allGroups || $('#og-options .lm-ss-reset').length || $('#lm-ss-empty').css('display') !== 'none' || mod.attr('aria-pressed') !== 'false') fail.push('#206 off does not restore every group');
     }

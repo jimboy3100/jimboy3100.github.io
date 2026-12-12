@@ -271,7 +271,8 @@
                  * under the box, and a click opens that tab at it (LMSmallTools.jump) */
                 var hkHint = $('<div id="lm-ss-hk" style="display:none;padding:4px 0 0;font-size:11px;line-height:1.9;"></div>');
                 box.append(hkHint);
-                /** @param {string} q */
+                /** @param {string} q @returns {number} the hints listed (a Hotkeys or Theme tab hit is a result too,
+                 * so the empty note does not say "nothing" beside them; #206 MOD-R02) */
                 var hkMatches = function (q) {
                     hkHint.empty();
                     /** @type {[string, string][]} */
@@ -301,7 +302,7 @@
                         });
                     if (!hits.length && !thHits.length) {
                         hkHint.hide();
-                        return;
+                        return 0;
                     }
                     /** @type {[[string, string][], string][]} */ ([[hits, 'pkg.hk.searchHint'], [thHits, 'pkg.r26bw.themeHint']]).forEach(function (g) {
                         if (!g[0].length)
@@ -313,6 +314,9 @@
                         });
                     });
                     hkHint.show();
+                    /* with Modified only a Hotkeys hit is a text match (a way to the tab), not a changed binding:
+                     * only the changed Theme sliders count as results then */
+                    return modOnly ? thHits.length : hits.length + thHits.length;
                 };
                 hkHint.on('click', '.lm-ss-hk-go', /** @this {HTMLElement} @param {Event} e */ function (e) {
                     e.preventDefault();
@@ -325,26 +329,31 @@
                     else
                         $('.hotkeys-link').first().trigger('click');
                 });
+                var MOBILE_PREF = '@mobile';
                 /* the reset of a changed setting (Modified only): switches, sliders and choices; a text box
                  * has its own reset button (_lmAddInputReset) */
-                /** @param {HTMLElement} row @param {string} k '' removes it */
+                /** @param {HTMLElement} row @param {string} k '' removes it; MOBILE_PREF: a row of Settings > Mobile / Touch */
                 var markReset = function (row, k) {
                     var $r = $(row), old = $r.find('.lm-ss-reset');
                     if (!k || ($r.hasClass('input-box') && !$r.hasClass('lm-choice-box'))) {
                         old.remove();
                         return;
                     }
-                    if (old.length)
-                        return;
-                    var name = String(application._lmMenuText(k)).replace(/<[^>]*>/g, '').trim();
+                    var name = k === MOBILE_PREF ? $.trim($r.find('.lm-t').first().text()) : String(application._lmMenuText(k)).replace(/<[^>]*>/g, '').trim();
                     var tip = lmT('settings.ssResetOne') + ': ' + name;
+                    /* a button already there: its words follow the language now in use (#206 MOD-R03) */
+                    if (old.length) {
+                        old.attr({ title: tip, 'aria-label': tip });
+                        return;
+                    }
                     var b = $('<button type="button" class="lm-ss-reset">\u21BA</button>').attr({ 'data-lm-reset': k, title: tip, 'aria-label': tip }); /* i18n-ok: the reset arrow symbol; its words are the title and aria-label */
                     var at = $r.hasClass('slider-box') ? $r.children('.box-label') : $r.hasClass('input-box') ? $r.children('.title-box') : $r;
                     (at.length ? at : $r).append(b);
                 };
                 var apply = function () {
                     var q = norm(inp.val()).trim();
-                    hkMatches(q);
+                    var crossHits = hkMatches(q);
+                    var mHost = modOnly ? window._lmMobileHost : undefined;
                     /* the player's values, once per run (not a session override's) */
                     var uv = modOnly ? lmSettingsUserView() : null;
                     var shown = 0;
@@ -369,10 +378,13 @@
                                 hit = norm(own.text()).indexOf(q) >= 0;
                             }
                             var k = modOnly ? application._lmOptionKey(this) : '';
+                            /* Settings > Mobile / Touch: the phone preferences' owner says whether the row's value is
+                             * its default (#206 MOD-R04, #198 UI198-R12) */
+                            var mp = modOnly && !k && mHost && typeof mHost.prefRow === 'function' ? mHost.prefRow(this) : null;
                             if (hit && modOnly)
-                                hit = !!k && lmSettingIsModified(k, uv || undefined);
+                                hit = k ? lmSettingIsModified(k, uv || undefined) : !!mp && mp.modified;
                             $(this).toggleClass('lm-ss-hide', !hit);
-                            markReset(this, hit && modOnly ? k : '');
+                            markReset(this, hit && modOnly ? (k || (mp ? MOBILE_PREF : '')) : '');
                             if (hit)
                                 any = true;
                         });
@@ -381,7 +393,7 @@
                         if (vis)
                             shown++;
                     });
-                    var none = shown === 0 && (!!q || modOnly);
+                    var none = shown === 0 && (!!q || modOnly) && !crossHits;
                     var emptyKey = modOnly ? (q ? 'settings.ssNoModifiedMatch' : 'settings.ssNoModified') : 'settings.ssNoMatch';
                     if (none)
                         empty.attr('data-i18n', emptyKey).text(lmT(emptyKey));
@@ -405,6 +417,10 @@
                     }
                     apply();
                 });
+                /* another language: the reset buttons' words (#206 MOD-R03) */
+                if (window.LMi18n && typeof window.LMi18n.onChange === 'function')
+                    window.LMi18n.onChange(function () { if (modOnly)
+                        apply(); });
                 /* a setting changed without a save yet (a switch, a slider moving) and the menu shown again */
                 $(document).on('change input', '#og-options input, #og-options select', applySoon);
                 if (window._lmHooks)
@@ -416,6 +432,15 @@
                     e.preventDefault();
                     e.stopPropagation();
                     var k = this.getAttribute('data-lm-reset') || '';
+                    if (k === MOBILE_PREF) {
+                        /* a phone preference: reset by its owner (its default, its save, its apply) */
+                        var mh = window._lmMobileHost, row = $(this).parent().closest('#lm-sp > *')[0];
+                        var mr = row && mh && typeof mh.prefRow === 'function' ? mh.prefRow(row) : null;
+                        if (mr && !mr.reset() && window.toastr)
+                            toastr.warning(lmT('pkg.hor9w.notApplied', [$.trim($(row).find('.lm-t').first().text())]));
+                        apply();
+                        return;
+                    }
                     if (!Object.prototype.hasOwnProperty.call(LM_SETTINGS_DEFAULTS, k))
                         return;
                     if (window.LMThemeWorkshop && window.LMThemeWorkshop.settle) {
@@ -491,8 +516,12 @@
                      * callback, the copy in ogario, the save; the switch, list or slider follows
                      * silently. Through a change event sent to the switch a failing handler gave
                      * no error back, and without the menu the value was only stored. */
-                    /* the cell physics also at its value: under an override (autoplay) it is the player's choice */
-                    if ( /** @type {LmSettingsByName} */(defaultmapsettings)[k] !== v || k === 'cellPhysicsMode')
+                    /* the cell physics also at its value: under an override (autoplay) it is the player's choice.
+                     * Likewise any setting a session override holds (Cinematic's FPS limit, autoplay): the value in
+                     * effect can equal v while the player's own differs; the setter then changes the player's
+                     * (lmSettingsHeldChoice), so a reset or preset is not skipped (#206 MOD-R01) */
+                    var userV = typeof lmSettingsUserView === 'function' ? lmSettingsUserView()[k] : v;
+                    if ( /** @type {LmSettingsByName} */(defaultmapsettings)[k] !== v || userV !== v || k === 'cellPhysicsMode')
                         application.setSettings(k, v);
                     /* the eye buttons next to the nick and the skin (no switch in Settings) */
                     /** @type {'' | 'setStreamMode' | 'setHideSkinUrl'} */

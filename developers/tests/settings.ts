@@ -4851,6 +4851,38 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     };
     check('#206 Modified only: one toggle beside the search (no stored setting), reset through the normal setter, the shared row lookup, a settingsChange listener only while on',
         Object.values(wiring).every(Boolean), J(wiring));
+    /* review 7644314661 MOD-R01: the presets' setter (setOpt, the one the per-setting reset and Undo use) skipped the
+     * setter when the value in effect already was the asked one, so under a session override (Cinematic's FPS limit,
+     * autoplay) a reset to the default left the player's own value; the real setOpt of app-menu-build.js */
+    {
+        const amb = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-menu-build.js'), 'utf8');
+        const s0 = amb.indexOf('var setOpt = function');
+        let depth = 0, e0 = -1;
+        for (let i = amb.indexOf('{', s0); i < amb.length; i++) {
+            if (amb[i] === '{') depth++;
+            else if (amb[i] === '}' && --depth === 0) { e0 = i + 1; break; }
+        }
+        const calls: Array<[string, unknown]> = [];
+        (ctx as unknown as Record<string, unknown>)._t206app = { setSettings(k: string, v: unknown) { calls.push([k, v]); run('lmSettingsHeldChoice(' + J(k) + ', ' + J(v) + ')'); } };
+        const setOpt = run('(function (application) { ' + amb.slice(s0, e0) + '; return setOpt; })(_t206app)') as (k: string, v: unknown) => void;
+        const dms = (ctx as unknown as { defaultmapsettings: Record<string, unknown> }).defaultmapsettings;
+        const was = dms.showGrid;
+        dms.showGrid = !D.showGrid;
+        run("lmSettingsOverride('autoplay', { showGrid: " + J(D.showGrid) + " })");
+        const liveIsDefault = dms.showGrid === D.showGrid && (run('lmSettingsUserView()') as Record<string, unknown>).showGrid === !D.showGrid;
+        setOpt('showGrid', D.showGrid);
+        const called = calls.length === 1 && calls[0]![0] === 'showGrid';
+        const userReset = (run('lmSettingsUserView()') as Record<string, unknown>).showGrid === D.showGrid;
+        run("lmSettingsClearOverrides('autoplay')");
+        const afterClear = dms.showGrid === D.showGrid;
+        calls.length = 0;
+        setOpt('showGrid', D.showGrid);
+        const noRepeat = calls.length === 0;
+        dms.showGrid = was;
+        delete (ctx as unknown as Record<string, unknown>)._t206app;
+        check('#206 MOD-R01 reset under a session override: the setter runs when the player\'s value differs although the value in effect is the default; the player\'s value becomes the default and stays after the override ends; nothing when both are the default',
+            liveIsDefault && called && userReset && afterClear && noRepeat, J({ liveIsDefault, called, userReset, afterClear, noRepeat, calls }));
+    }
 }
 
 /* #203 Settings > HUD Show Shortcuts and Show Everything (the Tools tab buttons before): both on by default; a save
