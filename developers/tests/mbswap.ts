@@ -6490,7 +6490,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     const fsc = vm.createContext({ _lmmTouchOnly: true, fullscreenPending: false, landscapeLocked: false, hover: false, document: fsDoc,
         screen: { orientation: orient }, window: { innerWidth: 400, innerHeight: 800 }, Math, Promise: { resolve: (v: unknown) => v }, checkOrientation: () => { },
         matchMedia: (q: string) => ({ matches: q === '(any-hover: hover)' ? vm.runInContext('hover', fsc) === true : false }) });
-    (fsc as { window: Record<string, unknown> }).window.matchMedia = (fsc as { matchMedia: unknown }).matchMedia;
+    (fsc as { window: Record<string, unknown> }).window['matchMedia'] = (fsc as { matchMedia: unknown }).matchMedia;
     vm.runInContext(['phoneOnlyUi', 'goFullscreenLandscape', 'hoverChanged'].map(n => ast.symbol(n)).join('\n'), fsc);
     vm.runInContext('goFullscreenLandscape(); hover = true;', fsc);
     (fsArrive as (() => void) | null)?.();
