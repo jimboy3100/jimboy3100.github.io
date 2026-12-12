@@ -107,7 +107,7 @@ Dedicated mobile touch controls with on-screen buttons for split, feed, and othe
 ## Features
 
 ### 1. Custom Skins
-Apply custom images to cells. Supports PNG, JPG, GIF and SVG image URLs. Skins are stored in an IndexedDB cache (up to 1,000 entries with LRU eviction, plus 600 audio entries). Features include:
+Apply custom images to cells. Supports PNG, JPG, GIF and SVG image URLs. Skins are stored in an IndexedDB cache (up to 1,000 skins, 600 after a storage quota error, plus up to 100 audio entries, 60 after a quota error; oldest first out). Features include:
 - **Vanilla skins**: Original game skins (from VanillaSkinUrlMap)
 - **Custom skins**: User-provided image URLs
 - **Video skins**: Play MP4, WebM or OGV video files as cell skins with a configurable audio level
@@ -206,7 +206,7 @@ In-game text chat with rich features:
 - **Video sharing**: Embed videos in chat messages
 - **Emoticons**: Built-in emoticon support
 - **Chat translation**: Auto-translate incoming messages
-- **AgarTool team**: players of the AgarTool extension with your clan tag on the same agar.io server join your team list, minimap and team chat (off by default)
+- **AgarTool team**: optional and off by default; players of the AgarTool extension with your clan tag on the same agar.io server join your team list, minimap and team chat while AgarTool's own team server is available (it is a third-party service outside Legend Mod)
 - **Mention notifications**: Desktop notifications when mentioned while tab is hidden (off by default)
 - **Chat sounds**: Configurable notification sounds for messages and commands
 - **Chat history**: Up/Down arrow recalls last 20 sent messages

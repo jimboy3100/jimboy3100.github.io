@@ -55,7 +55,7 @@
   "features": [
     "Custom skins and video skins",
     "Theme customization (160+ properties)",
-    "Configurable controls and hotkeys (101 hotkey commands)",
+    "Configurable controls and hotkeys (knowledge/controls.json lists the commands)",
     "Multiboxing (2 to 6 players from one tab)",
     "Replay Studio with timeline and bookmarks",
     "Gamepad support (16 buttons)",

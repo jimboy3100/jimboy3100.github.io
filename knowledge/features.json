@@ -5,13 +5,13 @@
     {
       "id": "controls",
       "name": "Configurable controls and hotkeys",
-      "description": "Fully rebindable keyboard, mouse and gamepad controls. 101 hotkey commands covering gameplay, toggles, zoom levels, chat commands and windows. Default: Space=split, W=eject, E=macro, Q=double-split. Mouse buttons and scroll wheel are configurable. All hotkeys can be rebound or left unassigned.",
+      "description": "Fully rebindable keyboard, mouse and gamepad controls. Hotkey commands (knowledge/controls.json lists them) covering gameplay, toggles, zoom levels, chat commands and windows. Default: Space=split, W=eject, E=macro, Q=double-split. Mouse buttons and scroll wheel are configurable. All hotkeys can be rebound or left unassigned.",
       "url": "https://www.legendmod.ml/#Features"
     },
     {
       "id": "skins",
       "name": "Custom skins, video skins and skin tools",
-      "description": "Apply custom image URLs (PNG, JPG, GIF, SVG) as cell skins. Video skins play MP4/WebM/OGV files with a configurable audio level. Skin checker tests URL validity. Skin rotator cycles through skins automatically. IndexedDB cache stores up to 1,000 skins and 600 audio entries with LRU eviction.",
+      "description": "Apply custom image URLs (PNG, JPG, GIF, SVG) as cell skins. Video skins play MP4/WebM/OGV files with a configurable audio level. Skin checker tests URL validity. Skin rotator cycles through skins automatically. IndexedDB cache stores up to 1,000 skins (600 after a storage quota error) and up to 100 audio entries (60 after a quota error), oldest first out.",
       "url": "https://www.legendmod.ml/skins/"
     },
     {

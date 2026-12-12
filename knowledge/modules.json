@@ -107,7 +107,7 @@
     {
       "id": "hotkeysCommand",
       "file": "LMexpress/engine/hotkeysCommand.js",
-      "description": "Hotkey command system with 101 hotkey commands (knowledge/controls.json lists them). Toggle hotkeys, zoom levels, chat commands, bot controls.",
+      "description": "Hotkey command system (knowledge/controls.json lists the commands). Toggle hotkeys, zoom levels, chat commands, bot controls.",
       "feature": "Controls"
     },
     {

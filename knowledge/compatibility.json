@@ -37,6 +37,20 @@
       "features": ["skins", "themes", "controls", "performance"]
     }
   ],
+  "protocolAdapters": {
+    "note": "Protocol adapters that are implemented in the client. They connect and play, but supportedGames and featureMatrix list only the per-game feature support that was checked; an adapter missing there has no separately verified feature list (no full compatibility is claimed for it).",
+    "implemented": [
+      "Agar.io",
+      "Expanding Land",
+      "Sigmally",
+      "Senpa.io",
+      "Garix",
+      "Imsolo",
+      "Agar2",
+      "delt.io",
+      "Raga (raga.pw)"
+    ]
+  },
   "platforms": [
     {
       "name": "Chrome",
@@ -92,7 +106,7 @@
       "games": ["agar.io", "expanding-land", "sigmally", "senpa.io"]
     },
     "controls": {
-      "description": "68 configurable hotkey bindings",
+      "description": "Configurable hotkey bindings (knowledge/controls.json lists the commands)",
       "games": ["agar.io", "expanding-land", "sigmally", "senpa.io"]
     },
     "multibox": {
