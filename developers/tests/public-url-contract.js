@@ -445,6 +445,33 @@ for (const [host, p] of [
         assert(found.refs.some(r => r.status === 'ok' && r.target === targetPath));
     });
 }
+check('knowledge assistant core runs without a browser and keeps the seam the Discord bot extracts (#220)', () => {
+    const repo = path.resolve(__dirname, '../..');
+    const file = (p) => fs.readFileSync(path.join(repo, p), 'utf8');
+    const core = require('../../lib/lm-knowledge-assistant.js');
+    const source = file('lib/lm-knowledge-assistant.js');
+    const exported = source.indexOf('module.exports =');
+    const seam = source.indexOf('/* End of the browser-independent core.');
+    assert(exported > 0 && seam > exported, 'the core end marker follows the Node export');
+    assert(!/\b(?:document|localStorage|sessionStorage)\./.test(source.slice(0, exported).replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '')), 'no DOM or storage access in the core');
+    const manifest = JSON.parse(file('knowledge/api.json'));
+    assert(core.isValidJsonDoc(manifest, true));
+    const selected = core.knowledgePaths(manifest);
+    assert.equal(selected.defects, 0);
+    for (const p of core.EXPECTED_JSON_PATHS)
+        assert(selected.paths.includes(p), p);
+    assert.equal(core.knowledgePaths({ resources: [{ url: 'https://example.com/knowledge/faq.json' }, { url: '' }, { url: 'https://www.legendmod.ml/knowledge/graph.ttl' }] }).defects, 2);
+    for (const p of selected.paths)
+        assert(core.isValidJsonDoc(JSON.parse(file(p.slice(1))), p), p);
+    assert.equal(core.immediateIntent('Who are you?')?.intro, 'Identity');
+    assert.equal(core.immediateIntent('Which file contains planAnswer?'), null);
+    const index = core.createIndex([...selected.paths.flatMap(p => core.collect(JSON.parse(file(p.slice(1))), p)), ...core.collectText(file('llms-full.txt'))]);
+    const install = core.retrievalAnswer(index, 'How do I install Legend Mod?', '').answer;
+    assert.equal(install.kind, 'composition');
+    assert(install.docs.length >= 3 && install.docs.every(d => d.link.startsWith('https://www.legendmod.ml/')));
+    assert.equal(core.retrievalAnswer(index, 'What is the capital of Antarctica?', '').answer.docs.length, 0);
+    assert.equal(core.safeSplitCut('short'), 5);
+});
 check('pinned tag named master is not a mutable branch', () => {
     const p = root + 'refs/tags/master/' + targetPath;
     assert.equal(R.classifyUrl('raw.githubusercontent.com', p, cfg)?.ref, 'refs/tags/master');
