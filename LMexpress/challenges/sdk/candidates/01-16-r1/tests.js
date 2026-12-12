@@ -78,6 +78,14 @@ const read=p=>fs.readFileSync(path.join(__dirname,p),'utf8');
  assert.throws(()=>day.create({...savedHunter,data:{...savedHunter.data,hunter:16}}));n++;
  assert.throws(()=>day.create({...savedHunter,data:{...savedHunter.data,farm:1}}));n++;
  assert.throws(()=>day.create({...savedHunter,schema:1}));n++;
+ d=driver();d.send({cells:[delta('virus','virus',900,100,100)]});for(let i=0;i<8;i++)d.send();d.send({cells:[delta('enemy','player',1800,450,2025)]});d.send({x:-800,cells:[delta('enemy','player',1800,450,2025)]});eq(d.p().shield,1,'unchanged stationary virus remains visible');
+ d=driver();d.send({cells:[delta('virus','virus',900,100,100)]});d.send({cells:[delta('virus','virus',900,100,100,'removed')]});d.send({cells:[delta('enemy','player',1800,450,2025)]});d.send({x:-800,cells:[delta('enemy','player',1800,450,2025)]});eq(d.p().shield,0,'removed virus is not cover');
+ d=driver();d.send({cells:[delta('virus','virus',900,100,100)]});d.send({gap:true});d.send({cells:[delta('enemy','player',1800,450,2025)]});d.send({x:-800,cells:[delta('enemy','player',1800,450,2025)]});eq(d.p().shield,0,'cache cleared on gap');
+ d=driver();d.send({cells:[delta('enemy','player',1800,450,2025),delta('virus','virus',900,100,100)]});d.send({x:0,cells:[delta('enemy','player',4000,450,2025)]});eq(d.p().shield,0,'enemy retreat alone is not local escape');
+ d=driver();d.send({interactions:[pop(0)]});d.send({dt:0,combat:[capture(0)]});eq(d.p().predator,1,'later sequence at same receipt time');
+ d=driver();d.send({interactions:[pop(0)]});d.send({cells:[delta('enemy0','player',1800,450,2025,'removed')]});d.send({combat:[capture(0)]});eq(d.p().predator,0,'lost remote identity invalidates opportunity');
+ d=driver();d.send({viruses:1,missing:true,missingOwn:true});d.send({viruses:1});eq(d.p().hunter,1,'recover after incomplete observation without fault');
+
  // Drive actual Legend Mod adapter and SDK award runtime with synthetic collector records.
  const tasks=[],days=new Map(),awards=new Map(),clone=x=>JSON.parse(JSON.stringify(x));
  const store={async read(key){return {record:days.has(key)?clone(days.get(key)):null,awarded:[...awards.values()].filter(a=>a.id.startsWith(key+'|')).map(a=>a.slot)};},async write(w){if((days.get(w.key)?.seq||0)!==w.expectSeq)return 'conflict';days.set(w.key,clone(w.record));for(const a of w.awards)if(!awards.has(a.id))awards.set(a.id,clone(a));return 'ok';},async awards(scope){return [...awards.values()].filter(a=>a.scope===scope);}};

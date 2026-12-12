@@ -19,7 +19,7 @@ function mask(p:Progress):number{return (p.hunter===15?1:0)|(p.recovery===3?2:0)
 type Point={id:string;x:number;y:number;r:number;mass:number;t:number};
 type Prior={at:number;count:number;revision:number;life:string;stream:string};
 type Shield={enemy:string;virus:string;own:string;start:number;distance:number;radius:number;enemyX:number;enemyY:number};
-type Opportunity={owner:string;eater:string;virus:string;at:number;mass:number};
+type Opportunity={owner:string;eater:string;virus:string;at:number;seq:number;mass:number};
 type RemoteVirus=Extract<TrophySplitInteraction,{kind:'virus'}>;
 const distance=(a:{x:number;y:number},b:{x:number;y:number}):number=>Math.hypot(a.x-b.x,a.y-b.y);
 const finiteMass=(n:number):boolean=>Number.isSafeInteger(n)&&n>=0&&n<=1e9;
@@ -130,37 +130,39 @@ class January16 {
                 if(this.maximum===10&&w.mass>=15000)this.p.farm=1;
             }
         }
-        if(this.p.shield<5)this.updateShield(f,o.ownCells,o.cells,lost||merges>0||w.births>0);
-        if(this.p.predator<5)this.updatePredator(f,s,combat);
+        if(this.p.shield<5)this.updateShield(f,o.ownCells,o.cells,o.eats,lost||merges>0||w.births>0);
+        if(this.p.predator<5)this.updatePredator(f,s,combat,o.cells,o.eats);
         return mask(this.p);
     }
-    private updateShield(f:TrophyDayFrame,ownCells:readonly TrophyCellState[],deltas:readonly TrophyCellDelta[],broken:boolean):void {
-        // Only current remote position updates and recently observed viruses.
+    private updateShield(f:TrophyDayFrame,ownCells:readonly TrophyCellState[],deltas:readonly TrophyCellDelta[],eats:readonly TrophyObservedEat[],broken:boolean):void {
+        // Continuous complete deltas retain unchanged visible viruses until removal/eat.
         // Unknown owner is not promoted to a proven player identity.
-        for(const [id,v] of this.viruses)if(f.at-v.t>3000)this.viruses.delete(id);
-        const opponents:Point[]=[];
+        const opponents=new Map<string,Point>();
         for(const d of deltas){
             if(d.type==='virus'){
                 if(d.change==='removed'||d.change==='eaten'){this.viruses.delete(d.id);continue;}
                 const v=point(d,f.at);
                 if(v){
-                    if(!this.viruses.has(v.id)&&this.viruses.size>=64){
+                    if(!this.viruses.has(v.id)&&this.viruses.size>=128){
                         // Evict the oldest insertion, never grow a cache with the visible world.
                         const first=this.viruses.keys().next().value;
                         if(first!==undefined)this.viruses.delete(first);
                     }
                     this.viruses.delete(v.id);this.viruses.set(v.id,v);
-                }
+                }else this.viruses.delete(d.id);
+            }else if(d.type==='player'&&(d.change==='removed'||d.change==='eaten'||d.owner!==null)){
+                opponents.delete(d.id);
             }else if(d.type==='player'&&d.owner===null&&(d.change==='add'||d.change==='update')){
-                const v=point(d,f.at);if(v)opponents.push(v);
+                const v=point(d,f.at);if(v)opponents.set(v.id,v);else opponents.delete(d.id);
             }
         }
+        for(const e of eats){this.viruses.delete(e.victim);opponents.delete(e.victim);}
         if(broken||ownCells.length!==1){this.shield=null;return;}
         const local={...ownCells[0]!,t:f.at},a=this.shield;
         if(a){
-            const virus=this.viruses.get(a.virus),enemy=opponents.find(e=>e.id===a.enemy);
+            const virus=this.viruses.get(a.virus),enemy=opponents.get(a.enemy);
             if(!virus||local.id!==a.own||f.at-a.start>3000||
-               deltas.some(d=>d.id===a.enemy&&(d.change==='removed'||d.change==='eaten'))){this.shield=null;return;}
+               deltas.some(d=>d.id===a.enemy&&(d.change==='removed'||d.change==='eaten'))||eats.some(e=>e.victim===a.enemy)){this.shield=null;return;}
             if(enemy&&f.at-a.start>=500&&distance(local,enemy)>=a.distance+2*a.radius&&
                distance(local,{x:a.enemyX,y:a.enemyY})>=a.distance+a.radius&&distance(local,enemy)>=3*(local.r+enemy.r)){
                 this.add('shield');this.shield=null;this.shieldCooldown=f.at+5000;
@@ -170,18 +172,18 @@ class January16 {
         if(f.at<this.shieldCooldown)return;
         // One nearby nonlocal cell, not a quadratic scan of the visible world.
         let enemy:Point|undefined,best=Infinity;
-        for(const e of opponents){
+        for(const e of opponents.values()){
             const d=distance(local,e);
             if(e.mass>=local.mass*2&&d>=local.r+e.r&&d<=3*(local.r+e.r)&&d<best){enemy=e;best=d;}
         }
         if(!enemy)return;
         for(const v of this.viruses.values()){
-            if(f.at-v.t<=1000&&covered(local,enemy,v)){
+            if(covered(local,enemy,v)){
                 this.shield={enemy:enemy.id,virus:v.id,own:local.id,start:f.at,distance:best,radius:local.r,enemyX:enemy.x,enemyY:enemy.y};break;
             }
         }
     }
-    private updatePredator(f:TrophyDayFrame,events:readonly TrophySplitInteraction[],combat:readonly TrophyCombatEat[]):void {
+    private updatePredator(f:TrophyDayFrame,events:readonly TrophySplitInteraction[],combat:readonly TrophyCombatEat[],deltas:readonly TrophyCellDelta[],eats:readonly TrophyObservedEat[]):void {
         this.opportunities=this.opportunities.filter(e=>f.at-e.at<=10000);
         const latest=new Map<string,RemoteVirus|null>();
         for(const e of events)if(e.kind==='virus'){
@@ -198,16 +200,20 @@ class January16 {
             this.opportunities.splice(i,1);
             // Packet order alone cannot establish chronology within a commit. Match the exact
             // cell and require a substantial but reduced mass, not guessed sibling fragments.
-            if(this.p.predator<5&&p.at<f.at&&!latest.has(e.victim)&&!this.creditedEnemies.has(e.victim)&&e.mass>=p.mass*.5&&e.mass<=p.mass*.8){
+            if(this.p.predator<5&&p.seq<f.seq&&!latest.has(e.victim)&&!this.creditedEnemies.has(e.victim)&&e.mass>=p.mass*.5&&e.mass<=p.mass*.8){
                 this.creditedEnemies.add(e.victim);this.add('predator');
             }
         }
+        const departed=new Set(deltas.filter(d=>d.change==='removed'||d.change==='eaten').map(d=>d.id));
+        for(const e of eats)departed.add(e.victim);
+        for(const id of eaten)departed.add(id);
+        this.opportunities=this.opportunities.filter(p=>!departed.has(p.eater));
         for(const [id,e] of latest){
             this.opportunities=this.opportunities.filter(p=>p.eater!==id);
-            if(!e||eaten.has(id)||this.creditedEnemies.has(id)||!e.ordinaryNearby||!A.independent(f,e.eaterOwner)||!finiteMass(e.beforeMass)||e.beforeMass<=0||
+            if(!e||departed.has(id)||this.creditedEnemies.has(id)||!e.ordinaryNearby||!A.independent(f,e.eaterOwner)||!finiteMass(e.beforeMass)||e.beforeMass<=0||
                this.opportunities.some(p=>p.virus===e.virus))continue;
             if(this.opportunities.length>=8){this.opportunities=[];return;}
-            this.opportunities.push({owner:e.eaterOwner,eater:id,virus:e.virus,at:f.at,mass:e.beforeMass});
+            this.opportunities.push({owner:e.eaterOwner,eater:id,virus:e.virus,at:f.at,seq:f.seq,mass:e.beforeMass});
         }
     }
 }

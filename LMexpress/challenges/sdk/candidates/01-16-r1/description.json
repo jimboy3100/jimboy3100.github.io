@@ -40,7 +40,7 @@
     {
       "slot": 3,
       "title": "Green Shield",
-      "instructions": "Complete 5 observed one-cell cover escapes. A recently observed virus lies between you and a nearby nonlocal cell at least twice your mass. Within 0.5–3 seconds separate by at least two own radii, reach three combined radii of distance and move at least one own radius farther from the initial enemy position. Keep the same own cell without losses, merges or births. Five-second cooldown. Geometry measures positioning, not enemy intent.",
+      "instructions": "Complete 5 observed one-cell cover escapes. A visible, previously observed virus lies between you and a nearby nonlocal cell at least twice your mass. Within 0.5–3 seconds separate by at least two own radii, reach three combined radii of distance and move at least one own radius farther from the initial enemy position. Keep the same own cell without losses, merges or births. Five-second cooldown. Geometry measures positioning, not enemy intent.",
       "trophies": 3
     },
     {
