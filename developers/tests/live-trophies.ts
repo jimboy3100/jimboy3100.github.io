@@ -349,6 +349,8 @@ interface FakeConn {
     _connectSeq: number; _lmLife: number; indexedCells: Record<number, FakeCell>; leaderboard: object[]; playerPosition: number;
     /* the observation families' inputs (contract 1.3.0): the last aim sent, the versions */
     _lmLastCursorX?: number; _lmLastCursorY?: number; _lmLastCursorAt?: number; protocolVersion?: number; clientVersion?: number;
+    /* an official Expanding Land host name (ws-client.ts; contract 1.10.0) */
+    _lmElTokenHost?: boolean;
 }
 interface Hooks {
     begin(c: FakeConn): void; eat(c: FakeConn, er: number, e: FakeCell | undefined, vr: number, v: FakeCell | undefined): void; commit(c: FakeConn): void; fault(c: FakeConn): void; board(c: FakeConn): void;
@@ -717,6 +719,25 @@ async function collectorTests(): Promise<void> {
     check('G4x an Experimental day (source.agario.experimental): no frame and no award in FFA; in Experimental the same collector, adapter and SDK award slot 1',
         xFfa === 0 && xFfaAwards === 0 && [...(x.idb.data.get('awards') || new Map()).keys()].join() === 'local|2027|06-15|1', [xFfa, xFfaAwards, x.loads, x.game().reason()]);
     await x.game().stop();
+    /* contract 1.10.0 (#223, Day 10): a day requiring source.expandingland.live is tracked on the official Expanding Land FFA
+     * server only: not on Agar.io FFA, not on a LegendWorld server of another host; its leaderboard comes from opcode 49 */
+    const el = page([{ date: '06-15', revision: 1 }], 'none', ['consumption.own', 'lifecycle', 'rank.listed', 'source.expandingland.live', 'world.interval', 'world.mass']);
+    const ea = own(el, 71, 50);
+    el.conn.play = true; el.conn._lmLife = 1;
+    el.game().spawn(el.conn);
+    await until(() => !!el.hooks());
+    const elFood = (base: number) => { for (let i = 0; i < 3; i++) el.packet(h => { h.eat(el.conn, 71, ea, base + i, { id: base + i, targetSize: 10, size: 10, isFood: true }); }); };
+    await new Promise(r => setTimeout(r, 30)); elFood(800); await settle(); await new Promise(r => setTimeout(r, 30));
+    const elAgar = (el.idb.data.get('awards') || new Map()).size + el.sink.filter(m => m['kind'] === 'frame').length;
+    el.conn.serverType = 'expandingland'; el.conn.isLegendWorld = true; el.conn.gameMode = ':expandingland'; el.conn._lmElTokenHost = false; el.conn._lmLife = 2; el.game().spawn(el.conn);
+    await new Promise(r => setTimeout(r, 30)); elFood(810); await settle(); await new Promise(r => setTimeout(r, 30));
+    const elPrivate = (el.idb.data.get('awards') || new Map()).size + el.sink.filter(m => m['kind'] === 'frame').length;
+    el.conn._lmElTokenHost = true; el.conn._lmLife = 3; el.game().spawn(el.conn);
+    await new Promise(r => setTimeout(r, 30)); elFood(820);
+    await until(() => (el.idb.data.get('awards') || new Map()).size > 0);
+    check('G4l an Expanding Land day (source.expandingland.live): nothing on Agar.io FFA or on a LegendWorld server of another host; on the official Expanding Land FFA server (mode expandingland.ffa) the same collector, adapter and SDK award slot 1',
+        elAgar === 0 && elPrivate === 0 && [...(el.idb.data.get('awards') || new Map()).keys()].join() === 'local|2027|06-15|1', [elAgar, elPrivate, el.game().reason()]);
+    await el.game().stop();
     /* no adapter (#143): its script fails to load, or loads without defining window.LMTrophyAdapter.
      * Nothing is tracked and nothing waits for it: no collector, no HUD interval, no toast, no write,
      * no evidence, no exception; the next spawn loads nothing again (the existing 5 minute retry) */

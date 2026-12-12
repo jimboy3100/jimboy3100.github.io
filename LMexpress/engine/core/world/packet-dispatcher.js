@@ -730,6 +730,10 @@
                 }
             } // end non-garix
             lmGhostRowsBoard(this);
+            /* live daily trophies (contract 1.10.0, #223, challenges/core/live-game.js): the own row of the
+             * official Expanding Land board, main connection only, as opcode 53 does for Agar.io; read only */
+            if (window._lmLive && this === window.legendmod && this.isLegendWorld === true)
+                window._lmLive.board(this);
             this.handleLeaderboard();
         },
         _lmOp69(data) {

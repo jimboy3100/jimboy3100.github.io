@@ -177,7 +177,8 @@ trophy wallet.
 ## Activation and cost
 
 `engine/core/loader/feature-loaders.ts` loads `core/live-game.js` at the main player's first spawn on
-an Agar.io server. It reads `manifest.json` and today's `description.json` once per UTC day
+an Agar.io server or the official Expanding Land server (contract 1.10.0, `sdk/adapters/legend-mod/README.md`
+"Expanding Land"; an Agar.io day says nothing there). It reads `manifest.json` and today's `description.json` once per UTC day
 (metadata transport: 64 KiB, cancelled after 15 s); an unpublished day stops there. A published
 version 2 day loads `core/live.js` and the day's `live.js` through `_lmLoader.load`, opens the
 ledger, takes the lease and installs `window._lmLive`. Before the runtime it loads the Daily Trophy

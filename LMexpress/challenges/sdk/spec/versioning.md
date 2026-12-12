@@ -4,7 +4,7 @@
 
 | Thing | Version | Where |
 | --- | --- | --- |
-| the contract (messages, semantics, SDK API) | semantic `major.minor.patch`, now 1.9.0 | `DailyTrophies.contract`, `descriptor.contractMajor` / `supportedMinor` |
+| the contract (messages, semantics, SDK API) | semantic `major.minor.patch`, now 1.10.0 | `DailyTrophies.contract`, `descriptor.contractMajor` / `supportedMinor` |
 | the raw observation contract (observations.md) | integer, now 1 | `TrophyEvidenceBuilderOptions.version` |
 | a capability | integer revision per id | `capabilities.json` |
 | a day message | `version: 1` | every frame and boundary |
@@ -45,6 +45,7 @@ reconciled into:
 | 1.7.0 | `observe.strategy-local` (view `observed`) | 11 | 7 |
 | 1.8.0 | `assistance.none` (view `assistance`; its recovered draft said "since 1.3.0", which was wrong) | none | 7 |
 | 1.9.0 | `source.agario.experimental` (eligibility; mode `agario.experimental`) | none | 8 |
+| 1.10.0 | `source.expandingland.live` (eligibility; mode `expandingland.ffa`) | none | 9 |
 
 Still unregistered proposals (in local worktrees, not on any branch) take the next free minor and the
 next free family bit when they land; they never reuse bit 9 or call themselves 1.4.0. The current

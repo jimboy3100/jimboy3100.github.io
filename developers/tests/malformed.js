@@ -712,6 +712,19 @@ compressedLimits('');
     check('opcode 49: a count above 200 keeps the previous board', L.leaderboard.length === 1 && L.leaderboard[0].nick === 'Old');
     feed(board49([]));
     check('opcode 49: an empty board is a board', L.leaderboard.length === 0 && L.lbShown === 2);
+    /* live daily trophies (contract 1.10.0, #223): a whole Expanding Land board reaches the collector's board hook with
+     * the own row; a cut board and a board of a server that is not LegendWorld do not */
+    {
+        const g = L.g, seen = [];
+        g['_lmLive'] = { board(c) { seen.push(c.playerPosition); } };
+        reset(L, 'expandingland');
+        feed(full);
+        feed(full.slice(0, full.length - 1));
+        reset(L, 'private');
+        feed(full);
+        delete g['_lmLive'];
+        check('opcode 49: the whole Expanding Land board calls the live trophies board hook once with the own row (2); a cut board or a private server board does not (' + seen.join() + ')', seen.join() === '2');
+    }
     /* bhskinurl: "{skin}nick" rows register their skin with the real core.registerSkin (core-init.js); its list
      * window.customskinsarray kept every nick ever registered for the page (any number from a server), while only
      * the last one is read (leaderboard.js customskinsarray[customskinsname]) */

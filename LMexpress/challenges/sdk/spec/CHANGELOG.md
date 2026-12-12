@@ -1,5 +1,17 @@
 # Daily Trophy SDK changelog
 
+## 1.10.0 (2026-12-12, #223)
+
+Additions only; every 1.0.0-1.9.0 adapter and day keeps working unchanged.
+
+- `source.expandingland.live` (eligibility, requires `lifecycle`): the official Expanding Land FFA server
+  (LegendWorld protocol), offered in the new mode token `expandingland.ffa` only. Read-only: no protocol,
+  server or Expanding Land reward change. Negotiation and the demand request refuse it below minor 10.
+  January 10 (Expanding Land, owner decision D5) requires it.
+- The Legend Mod adapter is version 9 (`supportedMinor` 10). In `expandingland.ffa` it offers `lifecycle`, `ownership`,
+  `world.mass`, `world.cells`, `world.interval`, `consumption.own`, `rank.fresh`, `rank.listed`, `observe.source`
+  (game `expandingland`), `observe.own-cells`, `observe.dyinglight` and `assistance.none`.
+
 ## 1.9.0 (2026-12-12, #223)
 
 Additions only; every 1.0.0-1.8.0 adapter and day keeps working unchanged.

@@ -1,6 +1,6 @@
 {
   "$schema": "./schemas/capability-registry.schema.json",
-  "contract": "1.9.0",
+  "contract": "1.10.0",
   "capabilities": [
     {
       "id": "observe.mode-competition",
@@ -242,6 +242,13 @@
       "view": null,
       "requires": ["source.agario.live"],
       "revisions": [{ "revision": 1, "since": "1.9.0", "summary": "Official Agar.io Experimental mode only: a day requiring it is never tracked in FFA, Teams, Party or Battle Royale, and a day not requiring it is never tracked in Experimental. The protocol does not tell viruses from mothercells; the adapter offers in Experimental only the capabilities whose guarantee does not depend on that distinction." }]
+    },
+    {
+      "id": "source.expandingland.live",
+      "family": "eligibility",
+      "view": null,
+      "requires": ["lifecycle"],
+      "revisions": [{ "revision": 1, "since": "1.10.0", "summary": "The official Expanding Land FFA server (LegendWorld protocol) only, in the mode expandingland.ffa: never an Agar.io server, a private LegendWorld server or Expanding Land Teams. Read-only: the source never changes the protocol, the server state or Expanding Land's own daily rewards and challenges. Own cells, masses and the leaderboard are the committed state the server sent, as on Agar.io; a day must not assume Agar.io's map size or player population." }]
     }
   ],
   "api2": {

@@ -100,6 +100,14 @@ source.agario.experimental (revision 1, eligibility, requires source.agario.live
 negotiates in `agario.ffa`. The protocol flags viruses and mothercells alike as spiked cells: a day must not
 claim a species, and an adapter offers in this mode only capabilities whose guarantee does not depend on it.
 
+## Contract 1.10.0: Expanding Land (#223)
+
+source.expandingland.live (revision 1, eligibility, requires lifecycle) is offered in the mode `expandingland.ffa` only:
+the official Expanding Land FFA server, never an Agar.io server, another LegendWorld server or Expanding Land Teams.
+It is read only: it changes nothing of the protocol, the server or Expanding Land's own daily rewards and
+challenges. The map grows with the server's tier and the players include server bots: a day must not assume
+Agar.io's map size or population.
+
 ## API 2 ids
 
 The live API version 2 (`../../core/live-api.d.ts`) uses `source.agario.ffa`, `evidence.life`,

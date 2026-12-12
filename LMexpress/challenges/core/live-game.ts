@@ -99,6 +99,11 @@
     let competitionDay = false;
     /* source.agario.experimental (contract 1.9.0): a day requiring it is tracked in official Experimental only */
     let experimentalDay = false;
+    /* source.expandingland.live (contract 1.10.0): a day requiring it is tracked on the official Expanding Land FFA
+     * server only (the LegendWorld beacon and an official host name, as the account token gate of agar-auth.ts);
+     * read-only: Expanding Land's own daily rewards and challenges are not touched */
+    let landDay = false;
+    const officialLand = (conn: LmConnection): boolean => conn.isLegendWorld === true && conn._lmElTokenHost === true;
     let teamPie: { at: number; shares: readonly number[]; colors: readonly string[]; generation: number } | null = null;
     let teamCaptures: { id: number; color: string | null; mass: number }[] = [];
     let teamBad = false, competitionTx = false, teamSpawn = false, teamInterrupted = false;
@@ -280,8 +285,8 @@
 
     function ineligible(conn: LmConnection, partyLocal = act?.partyLocal === true): TrophyIneligibleReason | '' {
         if (conn !== W.legendmod) return 'source';
-        if (conn.serverType !== 'agario' || conn.isLegendWorld) return 'server';
-        if (competitionDay ? !competitionMode(conn) : conn.gameMode !== (partyLocal ? ':party' : experimentalDay ? ':experimental' : ':ffa')) return 'mode';
+        if (landDay ? !officialLand(conn) : conn.serverType !== 'agario' || conn.isLegendWorld) return 'server';
+        if (landDay ? conn.gameMode !== ':expandingland' : competitionDay ? !competitionMode(conn) : conn.gameMode !== (partyLocal ? ':party' : experimentalDay ? ':experimental' : ':ffa')) return 'mode';
         if (partyLocal && !(W.application && W.application.partyToken)) return 'mode';
         if (W.LMPractice && W.LMPractice.on) return 'practice';
         if (W._lmEvReplayOn || (typeof lmIsReplayConn === 'function' && lmIsReplayConn(conn))) return 'replay';
@@ -489,7 +494,7 @@
     function famState(conn: LmConnection, fam: number, cells: number, mass: number, alive: boolean): void {
         if (fam & F_SOURCE && (conn.protocolVersion !== srcProto || conn.clientVersion !== srcClient || conn.gameMode !== srcMode)) {
             srcProto = conn.protocolVersion; srcClient = conn.clientVersion; srcMode = conn.gameMode;
-            pushX({ kind: 'x.source', game: 'agario', protocol: 'p' + srcProto + '.c' + srcClient, mode: srcMode, cellsMax: 16, features: FEATURES, border: null });
+            pushX({ kind: 'x.source', game: landDay ? 'expandingland' : 'agario', protocol: 'p' + srcProto + '.c' + srcClient, mode: srcMode, cellsMax: 16, features: FEATURES, border: null });
         }
         if (fam & F_PARTY) {
             const app = W.application, token = !!(app && app.partyToken);
@@ -579,7 +584,8 @@
     function statusNow(partyLocal = false): LmTrophyStatus {
         const conn = W.legendmod;
         const why = conn ? ineligible(conn, partyLocal) : 'source', playing = !!(conn && ((conn.play && life) || (competitionDay && brRound && competitionMode(conn) === 'agario.battleroyale')));
-        const mode = conn && conn.serverType === 'agario' && !conn.isLegendWorld ? (competitionDay ? competitionMode(conn) :
+        const mode = landDay ? (conn && officialLand(conn) && conn.gameMode === ':expandingland' ? LMTrophyAdapter.expandingLandMode : '') :
+            conn && conn.serverType === 'agario' && !conn.isLegendWorld ? (competitionDay ? competitionMode(conn) :
             experimentalDay ? (conn.gameMode === ':experimental' ? LMTrophyAdapter.experimentalMode : '') :
             conn.gameMode === (partyLocal ? ':party' : ':ffa') ? (partyLocal ? LMTrophyAdapter.partyLocalMode : LMTrophyAdapter.mode) : '') : '';
         return { scope: scopeOf(), mode, eligible: !why && playing, reason: why || (playing ? '' : 'idle') };
@@ -640,7 +646,8 @@
         if (!act) return;
         if (life) endLife('reset');
         const why = ineligible(conn);
-        if (why) { tell(why); return; }
+        /* an Expanding Land player is told nothing about an Agar.io day (the collector loads there for Expanding Land days) */
+        if (why) { if (landDay || !officialLand(conn)) tell(why); return; }
         const seq = conn._connectSeq || 0;
         if (seq !== lastConnSeq) { connGen++; lastConnSeq = seq; }
         life = { partyKey: act.partyLocal ? String(W.application?.partyToken || '') : '', id: ++lifeCount, conn: connGen, connSeq: seq, engineLife: conn._lmLife || 0, lastT: 0, cadence: 40, mass: 0, fed: false, gaps: 0, lastRank: 0, lastRankT: 0, lastListed: 0, rankGaps: 0 };
@@ -999,7 +1006,8 @@
         const needs = meta.capabilities.map(id => ({ id, minimumRevision: 1 }));
         competitionDay = meta.capabilities.includes('observe.mode-competition');
         experimentalDay = !competitionDay && !partyLocal && meta.capabilities.includes('source.agario.experimental');
-        const modes = competitionDay ? ['agario.teams', 'agario.battleroyale'] : [partyLocal ? A.partyLocalMode : experimentalDay ? A.experimentalMode : A.mode];
+        landDay = !competitionDay && !partyLocal && !experimentalDay && meta.capabilities.includes('source.expandingland.live');
+        const modes = competitionDay ? ['agario.teams', 'agario.battleroyale'] : [partyLocal ? A.partyLocalMode : experimentalDay ? A.experimentalMode : landDay ? A.expandingLandMode : A.mode];
         if (!modes.every(mode => DailyTrophies.negotiate(needs, descriptor, mode).ok)) { closedDay = today.date; reason = 'unsupported'; tell('unsupported'); return; }
         if (g !== gen || scopeOf() !== scope) return;
         const dir = 'LMexpress/challenges/days/' + meta.date + '/r' + meta.revision + '/';
@@ -1059,7 +1067,7 @@
         }, conn);
     }
     async function activate(conn: LmConnection, g: number, now: number, scope: string): Promise<void> {
-        competitionDay = false; experimentalDay = false;
+        competitionDay = false; experimentalDay = false; landDay = false;
         const controller = new AbortController();
         const timer = setTimeout(function () { controller.abort(); }, 15000);
         const date = utcDate(now);
@@ -1116,7 +1124,7 @@
         if (!a) return;
         endLife('stop');
         act = null;
-        competitionDay = false; experimentalDay = false; teamPie = null; brRound = null; teamCaptures.length = 0; competitionTx = false;
+        competitionDay = false; experimentalDay = false; landDay = false; teamPie = null; brRound = null; teamCaptures.length = 0; competitionTx = false;
         if (W._lmLive === safeHooks) W._lmLive = undefined;
         txConn = null;
         staged.length = 0;

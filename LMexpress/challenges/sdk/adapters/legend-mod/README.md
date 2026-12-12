@@ -13,7 +13,7 @@ It reports raw observations (`../../spec/observations.md`) to the core's evidenc
 (`DailyTrophies.evidenceBuilder`), which builds every canonical message. What stays here is Legend
 Mod's and Agar.io's:
 
-- the descriptor (offers, mode `agario.ffa` plus `agario.teams` and `agario.battleroyale` for competition, adapter version 8, `supportedMinor` 9; `agario.experimental` for Experimental days) and the reasons
+- the descriptor (offers, mode `agario.ffa` plus `agario.teams` and `agario.battleroyale` for competition, adapter version 9, `supportedMinor` 10; `agario.experimental` for Experimental days, `expandingland.ffa` for Expanding Land days) and the reasons
   for what is unavailable (below);
 - Agar.io's numbers: at most 16 own cells, a split request's new cells within 1 s, a virus pop's
   within 500 ms, the own row of a leaderboard fresh for 3 s (the collector's `RANK_GAP`);
@@ -34,7 +34,7 @@ one transaction in each of two seeded sessions, and D17's new steps).
 `LMTrophyAdapter.v2Descriptor` holds the API 2 collector's offers (`source.agario.ffa`, `evidence.*`),
 negotiated by `live-game.ts` for API 2 days, so Legend Mod's offers have one place.
 
-## Offers (mode `agario.ffa`, revision 1 except `rank.fresh` revision 2, adapter version 8, `supportedMinor` 9)
+## Offers (mode `agario.ffa`, revision 1 except `rank.fresh` revision 2, adapter version 9, `supportedMinor` 10)
 
 | Capability | From the collector |
 | --- | --- |
@@ -101,9 +101,9 @@ the rest is read at the commit. Positions are the main connection's raw server c
 
 | Family | FFA (P1) | Multibox | Party | Expanding Land |
 | --- | --- | --- | --- | --- |
-| `observe.source` | available: game `agario`, protocol `p<protocolVersion>.c<clientVersion>`, mode, 16 cells, `split`, `eject`, `virus`, `merge`; border `null` (uncertain: the engine's border is centred and may be a Rotate Map'd frame, so it is not reported) | same (P1's) | not offered (mode) | not offered (never eligible) |
+| `observe.source` | available: game `agario` (`expandingland` on Expanding Land, below), protocol `p<protocolVersion>.c<clientVersion>`, mode, 16 cells, `split`, `eject`, `virus`, `merge`; border `null` (uncertain: the engine's border is centred and may be a Rotate Map'd frame, so it is not reported) | same (P1's) | not offered (mode) | available for an Expanding Land day (contract 1.10.0) |
 | `observe.units` | available: P1 (alive, input focus, own cells and mass of the commit) | derivable: each unit's state (`_lmUnitState`), input focus (`multiboxPlayerEnabled`), own ids and mass as its own connection committed them; alive mass needs a received and applied world update no more than 1 s old, otherwise state unknown and incomplete units evidence | not offered | not offered |
-| `observe.own-cells` | available: incarnation, raw position, radius, mass after the commit | P1's only (a unit's cells are its own connection's) | not offered | not offered |
+| `observe.own-cells` | available: incarnation, raw position, radius, mass after the commit | P1's only (a unit's cells are its own connection's) | not offered | available for an Expanding Land day (contract 1.10.0) |
 | `observe.cell-deltas` | available: every record (add: a new cell object, a pellet from the pool included; update) and removal (without an eat) of the update, and each eaten cell; owner P1 or unknown. A removal does not say whether the cell left the view or ended: Agar.io sends both in one list (the cause is unavailable) | a unit's cells are unknown owners here (P1's view) | not offered | not offered |
 | `observe.consumption` | available: every eat whose victim is not a pellet (pellets: `consumption.own` counts P1's), local and remote, with types, owners (P1 or unknown), pre-eat masses and positions; an eater out of view is 0 | a unit's cell is an unknown owner | not offered | not offered |
 | `observe.input` | available: P1's split and eject requests as sent (hooks) and the last aim target sent (`_lmLastCursorX` / `Y`, at its send time) | available: each playing unit's split and eject requests (`unitSplitSent`, `unitEjectSent` on `unit-socket.ts`) and last aim sent (`_lmPosX` / `Y` at `_lmPosAt`, mapped to P1's raw server frame via `rawToMainX` / `Y` while `transformReady()`) | not offered | not offered |
@@ -256,6 +256,29 @@ The same hooks, lives and records as FFA apply. Offered there as well: `lifecycl
 `observe.strategy-local` and `assistance.none`. Not offered there: `combat.*`, `merge.natural`, `interference`, `split.confirmed`
 and `virus.remote` (their checks treat every spiked cell as a virus, and Experimental's mothercells are spiked cells
 the protocol does not tell apart), `observe.clan-ffa` (an FFA arena), `observe.party` and the competition view.
+
+## Expanding Land (contract 1.10.0, `source.expandingland.live`, #223)
+
+`source.expandingland.live` is offered in the mode `expandingland.ffa` only. A day requiring it is tracked only on the
+official Expanding Land FFA server: the LegendWorld beacon (`isLegendWorld`, opcode 240) and an official host name
+(`_lmElTokenHost`, the same pair as the account token gate of `agar-auth.ts`), `gameMode` `:expandingland`; anywhere
+else the reason is `server` or `mode`. Agar.io days are never tracked there, and say nothing there.
+
+- Loading: `feature-loaders.ts` also loads the collector at the main player's spawn on that server (the same
+  `spawnAcked` hook; nothing waits for it).
+- World: the same world update hooks as Agar.io (opcode 16 through `updateCells`), own cells, eats and masses
+  (floor(r² / 100), at most 16 own cells, as the server's `PLAYER_MAX_CELLS_LIMIT`). A death is the commit that ends
+  `play` (the engine's `lifeEnded` comes about 650 ms later on Expanding Land and is not needed).
+- Leaderboard: opcode 49 (once a second, the top rows with an own-row flag) calls the same board hook as opcode 53,
+  for a whole board of a LegendWorld connection only (`packet-dispatcher.ts` `_lmOp49`); `rank.fresh` keeps its 3 s bound.
+- Offered there: `lifecycle`, `ownership`, `world.mass`, `world.cells`, `world.interval`, `consumption.own`, `rank.fresh`,
+  `rank.listed`, `observe.source` (game `expandingland`, border `null`: the map grows by tier), `observe.own-cells`,
+  `observe.dyinglight` and `assistance.none`. Not offered: the combat, split and virus guarantees and the unit, cell
+  delta, consumption and input families (not certified on Expanding Land), clan, party, competition and the Full Map
+  strategy sample.
+- Read only: the collector reads the connection as it does on Agar.io and sends nothing. Expanding Land's own daily
+  rewards and challenges (`agar-actions.ts` `_lmDailyChallenges` / `claimDailyChallenge`, `proto-account.ts`,
+  `modules/economy/`) are not touched, and neither is the LegendWorld protocol.
 
 ## Opt-in Party-local descriptor (contract 1.5.0, #223)
 
