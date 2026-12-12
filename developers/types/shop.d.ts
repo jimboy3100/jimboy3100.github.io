@@ -837,9 +837,10 @@ interface Window {
     freeSkinCelebrationDays: string;
     tempAnimatedCool: string;
     tempModeratorSkin: string;
-    /* shop/shopscript.js */
-    _lmShopLazyHandlers: { type: string; handler: LmJqHandler }[];   /* the scroll / resize handlers its lazyload calls added */
-    _lmShopUnbindLazy: () => void;
+    /* shop/shopscript.js: the window's set-up for one open (shop.js calls it once the script is
+     * loaded; an older open is ignored) and its one close path */
+    _lmShopInit?: (openId: number) => void;
+    _lmShopClose?: () => void;
     /* modules/shop/shop-auth-state.js, modules/shop/shop-modal.js */
     _shopLoginCheckInterval?: ReturnType<typeof setInterval> | null;
     /* modules/shop/shop-balance.js, modules/shop/shop-deals-grid.js */

@@ -1,168 +1,229 @@
 // @ts-check
-//v0.4u
-/* Every .lazyload() call binds a "scroll" and a "resize" handler on window and never removes
- * them (even for an empty selection), so each shop open left 12 more handlers looping over the
- * removed window's images. Keep the ones this window added; shop.js removes them before the
- * window is opened again or closed. */
-window._lmShopLazyHandlers = window._lmShopLazyHandlers || [];
-window._lmShopUnbindLazy = function () {
-    var list = window._lmShopLazyHandlers;
-    for (var i = 0; i < list.length; i++) jQuery(window).off(list[i].type, list[i].handler);
-    window._lmShopLazyHandlers = [];
-};
-function _lmShopWindowHandlers() {
-    var events = jQuery._data(window, "events") || {};
-    var found: { type: string, handler: LmJqHandler }[] = [];
-    ["scroll", "resize"].forEach(function (type) {
-        (events[type] || []).forEach(/* a jQuery handler record */ function (h: { handler: LmJqHandler }) { found.push({ type: type, handler: h.handler }); });
-    });
-    return found;
+//v0.5
+/* shopscript.js: what the special-effects Shop window (#LMShop, built by shop.js) does (#209).
+ * shop.js loads this file once through the feature loader and calls window._lmShopInit(openId) when
+ * its window is in the page; an older open (closed or opened again meanwhile) is ignored.
+ * - The catalogue tiles (the categories' .skin-box) never move: "In use" shows a copy of the effect in
+ *   use, made again from the application's state (application._lmLocalSpfx, setLocalSpecialEffect),
+ *   not from what the window shows. The selected tile and the effect in use are marked separately.
+ * - Use / Stop go through application.setLocalSpecialEffect (its entitlement check, relay sync and
+ *   storage-independent local state); a refused effect is told as such and changes nothing.
+ * - Pictures load with the browser's lazy loading (a hidden category loads when it is shown); a failed
+ *   one shows the effect's name. Nothing is bound on window but the Esc key, taken off on close.
+ * - One close path (window._lmShopClose): it removes only this window and what it added. */
+type LmShopState = { openId: number, shop: HTMLElement | null, selected: string, offs: Array<() => void>, back: HTMLElement | null };
+var _lmShopS: LmShopState = { openId: 0, shop: null, selected: '', offs: [], back: null };
+/* the effect in use: the application's own state once it holds one (the stored choice is only
+ * read back by team-panels.js after the page starts) */
+function _lmShopEquipped(): string {
+    var app = window.application;
+    if (app && app._lmSpfxInitialized) return app._lmLocalSpfx || '';
+    var s = window.lmUtil && typeof window.lmUtil.lsGet === 'function' ? window.lmUtil.lsGet('isActualUsingSpecialEffectsSkin') : null;
+    return s && s !== 'null' ? s : '';
 }
-/* shop.js counts the opens and this script runs while its own window is being added: keep
- * that count in a closure (a global would already hold the next open's count) */
-(function (_lmShopThisOpen) {
-//$(document).ready(function() {
-jQuery(/* the page's jQuery */ function($: LmJQueryStatic) {
-setTimeout(function() {
-    /* closed, or opened again, during the wait: the elements below belong to no window or to a newer one */
-    if (_lmShopThisOpen !== window._lmShopOpenId || !document.getElementById("LMShop")) return;
-    var _lmBefore = _lmShopWindowHandlers();
-    $("#imgur img.lazy").lazyload({
-        effect : "fadeIn",
-        skip_invisible : true
+/* the catalogue tiles: every category but "In use" */
+function _lmShopTiles(shop: HTMLElement): HTMLElement[] {
+    return Array.prototype.slice.call(shop.querySelectorAll('[data-lm-cat] .skin-box'));
+}
+function _lmShopTileName(tile: Element): string {
+    var img = tile.querySelector('img');
+    return img ? String(img.getAttribute('name') || '') : '';
+}
+/* the marks of the selected and the used effect, "In use", the field and the buttons */
+function _lmShopRender() {
+    var S = _lmShopS, shop = S.shop;
+    if (!shop || !shop.isConnected) return;
+    var used = _lmShopEquipped(), sel = S.selected;
+    var app = window.application;
+    var can = app && typeof app._lmCanUseSpecialEffect === 'function' ? app._lmCanUseSpecialEffect.bind(app) : null;
+    var usedTile: HTMLElement | null = null;
+    _lmShopTiles(shop).forEach(function (tile) {
+        var name = _lmShopTileName(tile);
+        var isSel = !!sel && name === sel, isUsed = !!used && name === used;
+        tile.classList.toggle('lm-shop-selected', isSel);
+        tile.classList.toggle('lm-shop-equipped', isUsed);
+        tile.setAttribute('aria-pressed', isSel ? 'true' : 'false');
+        tile.classList.toggle('lm-shop-locked', !!can && !!name && !can(name));
+        if (isUsed && !usedTile) usedTile = tile;
     });
-    $("#hizliresim img.lazy").lazyload({
-        effect : "fadeIn",
-        skip_invisible : true
-    });
-     $("#lowres img.lazy").lazyload({
-        effect : "fadeIn",
-        skip_invisible : true
-    });
-     $("#free img.lazy").lazyload({
-        effect : "fadeIn",
-        skip_invisible : true
-    });
-     $("#vanillaskins img.lazy").lazyload({
-        effect : "fadeIn",
-        skip_invisible : true
-    });
-     $("#animatedLikeGif img.lazy").lazyload({
-        effect : "fadeIn",
-        skip_invisible : true
-    });
-    /* the handlers the calls above added */
-    _lmShopWindowHandlers().forEach(function (h) {
-        var known = _lmBefore.some(function (b) { return b.type === h.type && b.handler === h.handler; });
-        if (!known) window._lmShopLazyHandlers.push(h);
-    });
-    /* this window's skins only (it is the only place that shows lazy skin images) */
-    $("#LMShop img.lazy").on("click",  function(this: HTMLElement, e: Event) {
-        e.preventDefault();
-		var url = $(this).attr("name");
-        $("#skin-url").val(url).select();
-        try {
-        } catch (e) {}
-    });
-    $("#skin-url").on("click",  function(this: HTMLElement, _e: Event) {
-        $(this).select();
-        try {
-        } catch (e) {}
-    });
-	$("#nav a").on("click",  function(this: HTMLElement) {
-        var _this = $(this);
-        if (_this.hasClass("link")) {
-            return;
+    var inUse = shop.querySelector('[data-lm-inuse]');
+    if (inUse) {
+        while (inUse.firstChild) inUse.removeChild(inUse.firstChild);
+        if (usedTile) {
+            var copy = (usedTile as HTMLElement).cloneNode(true) as HTMLElement;
+            copy.classList.remove('lm-shop-selected', 'lm-shop-locked');
+            copy.removeAttribute('tabindex');
+            copy.removeAttribute('role');
+            copy.removeAttribute('aria-pressed');
+            inUse.appendChild(copy);
+        } else if (used) {
+            /* in use but not offered here (another category's day, a licence): its name */
+            var box = document.createElement('div');
+            box.className = 'skin-box lm-shop-equipped lm-shop-img-failed';
+            box.setAttribute('data-name', used);
+            box.title = used + ' - ' + lmT('shop.notInCatalogue');
+            inUse.appendChild(box);
+        } else {
+            var p = document.createElement('p');
+            p.className = 'lm-shop-empty';
+            p.textContent = lmT('shop.noneInUse');
+            inUse.appendChild(p);
         }
-        $("#nav a").removeClass("active");
-        _this.addClass("active");
-        var id = _this.attr("href");
-        $(".skins-wrapper").hide();
-        $(id).show();
-        $(window).scrollTop(0).trigger("scroll");
-        return false;
-    });
-    $("#UseEffect").on("click",  function(e: Event) {
-		loadSpecialEffectSkin(e)
-    });
-    $("#UseEffect2").on("click",  function(_e: Event) {
-		if (document.getElementsByClassName("skins-wrapper")[4].children[0]){
-			document.getElementsByClassName("skins-wrapper")[4].children[0].remove()
-			toastr.info(lmT('shop.erased'));
-		}
-			/* setItem(null) stored the text "null"; storage failure must never prevent clearing local/relay state */
-			try { localStorage.removeItem("isActualUsingSpecialEffectsSkin"); } catch (e) { }
-			if (window.application && typeof window.application.setLocalSpecialEffect === "function") {
-				window.application.setLocalSpecialEffect(null);
-			} else {
-				SpecialEffectPlayers[application.lastSentNick] = null;
-				animatedskins[application.lastSentNick] = null;
-			}
-    });
-	//setTimeout(function() {
-		if ($("#nav a")[0]){
-			($("#nav a")[0] as HTMLElement).click();
-		}
-		startSpecialEffectSkin();
-	//}, 950);
-	}, 900);
-});
-})(window._lmShopOpenId);
-function startSpecialEffectSkin(){
-	if (window.lmUtil.lsGet("isActualUsingSpecialEffectsSkin")){ /* null when the storage is blocked (it threw at the shop open) */
-			try {
-			for (var i = 0; i < $(".skins-wrapper").length; i++){
-				if (($(".skins-wrapper")[i] as HTMLElement).style.display != "none"){
-					for (var j = 0; j < document.getElementsByClassName("skins-wrapper")[i].children.length; j++)
-						if (((document.getElementsByClassName("skins-wrapper")[i].children[j].children[0]) as HTMLImageElement).name ==localStorage.getItem("isActualUsingSpecialEffectsSkin")){
-							if (document.getElementsByClassName("skins-wrapper")[4].children[0]) document.getElementsByClassName("skins-wrapper")[4].children[0].remove()
-							document.getElementsByClassName("skins-wrapper")[4].append(document.getElementsByClassName("skins-wrapper")[i].children[j])
-						}
-				}
-			}
-			//if (application.lastSentNick == "") application.lastSentNick = $("#nick").val()
-			//SpecialEffectPlayers[application.lastSentNick]=localStorage.getItem("isActualUsingSpecialEffectsSkin")
-			} catch (e) {}
-	}
+    }
+    var field = shop.querySelector('#skin-url') as HTMLInputElement | null;
+    if (field && field.value !== sel) field.value = sel;
+    var useB = shop.querySelector('#UseEffect') as HTMLButtonElement | null, stopB = shop.querySelector('#UseEffect2') as HTMLButtonElement | null;
+    if (useB) useB.disabled = !sel || sel === used;
+    if (stopB) stopB.disabled = !used;
 }
-/* the click event (unused) */
-function loadSpecialEffectSkin(_e: unknown){
-	var skinPick = String($("#skin-url").val() || "");
-	if (skinPick != ""){
-		var shopEntitled = window.application && typeof window.application._lmCanUseSpecialEffect === "function"
-			? window.application._lmCanUseSpecialEffect(skinPick)
-			: ((String($("#nick").val() || "").includes('℄') && $("#clantag").val() == window.atob(window.clanTagLc)) || window.proLicenceUID ||
-			(skinPick == "Byzantium" || skinPick == "LegendHeroes" || skinPick == "LegendClan" || skinPick == "HappyNewYear" || skinPick == "ThanksGivings" || skinPick == "ChristmasTree" || skinPick == "SantaHat" || skinPick == "Flag4July")
-			|| window.tempAnimatedCoolArray.includes(skinPick));
-		if (shopEntitled){
-			try {
-			toastr.info(lmT('shop.activated', [String($('#skin-url').val() || '').replace(/[&<>"']/g, function(c) { return  (({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}) as Record<string, string>)[c]; })]));
-			for (var i = 0; i < $(".skins-wrapper").length; i++){
-				if (($(".skins-wrapper")[i] as HTMLElement).style.display != "none"){
-					for (var j = 0; j < document.getElementsByClassName("skins-wrapper")[i].children.length; j++)
-						if (((document.getElementsByClassName("skins-wrapper")[i].children[j].children[0]) as HTMLImageElement).name ==$("#skin-url").val()){
-							if (document.getElementsByClassName("skins-wrapper")[4].children[0]) document.getElementsByClassName("skins-wrapper")[4].children[0].remove()
-							document.getElementsByClassName("skins-wrapper")[4].append(document.getElementsByClassName("skins-wrapper")[i].children[j])
-						}
-				}
-			}
-			/* Save storage in isolation so blocked/quota storage cannot abort applying locally or syncing over Agile */
-			try { localStorage.setItem("isActualUsingSpecialEffectsSkin", String($("#skin-url").val() || "")); } catch (e) { }
-			var picked = String($("#skin-url").val() || "");
-			if (window.application && typeof window.application.setLocalSpecialEffect === "function") {
-				window.application.setLocalSpecialEffect(picked);
-			} else if (picked) {
-				var fbNick = String($("#nick").val() || application.lastSentNick || "");
-				if (application.lastSentNick == "") application.lastSentNick = fbNick;
-				if (fbNick) SpecialEffectPlayers[fbNick] = picked;
-			}
-			} catch (e) {}
-		}
-		else{
-			toastr.warning(lmT('shop.notPremium')).css("width", "350px");
-		}
-	}
-	else{
-		toastr.warning(lmT('shop.noEffect')).css("width", "350px");
-	}
+function _lmShopSelect(name: string) {
+    _lmShopS.selected = name;
+    _lmShopRender();
 }
+/* Use: the selected effect through the application; a success is told only once it is in use */
+function loadSpecialEffectSkin(_e?: unknown) {
+    var S = _lmShopS;
+    var field = S.shop ? S.shop.querySelector('#skin-url') as HTMLInputElement | null : null;
+    var pick = String(S.selected || (field && field.value) || '').trim();
+    if (!pick) { toastr.warning(lmT('shop.noEffect')); return; }
+    var app = window.application;
+    if (!app || typeof app.setLocalSpecialEffect !== 'function' || typeof app._lmCanUseSpecialEffect !== 'function') {
+        toastr.warning(lmT('shop.useFailed'));
+        return;
+    }
+    /* not a known effect (an unknown or broken entry): not a Premium question */
+    if (typeof app._lmIsSpfxIdValid === 'function' && !app._lmIsSpfxIdValid(pick)) { toastr.warning(lmT('shop.useFailed')); return; }
+    if (!app._lmCanUseSpecialEffect(pick)) { toastr.warning(lmT('shop.notPremium')); return; }
+    if (app.setLocalSpecialEffect(pick) === false) {
+        toastr.warning(lmT('shop.useFailed'));
+        _lmShopRender();
+        return;
+    }
+    /* kept for the next start; a blocked or full storage keeps this session's choice */
+    try { localStorage.setItem('isActualUsingSpecialEffectsSkin', pick); } catch (e) { }
+    /* (pick passed _lmIsSpfxIdValid: letters, digits, _ and ; only, nothing to escape for the toast) */
+    toastr.info(lmT('shop.activated', [pick]));
+    /* on here at once; the relay sends it when there is one (nothing more is sent from here) */
+    if (app._lmSpfxPendingSync) toastr.info(lmT('shop.pendingRelay'));
+    _lmShopRender();
+}
+/* Stop: no effect, here and for the others */
+function _lmShopStop() {
+    var had = !!_lmShopEquipped();
+    /* a blocked storage must never keep the local or relay state */
+    try { localStorage.removeItem('isActualUsingSpecialEffectsSkin'); } catch (e) { }
+    var app = window.application;
+    if (app && typeof app.setLocalSpecialEffect === 'function') app.setLocalSpecialEffect(null);
+    if (had) toastr.info(lmT('shop.erased'));
+    _lmShopRender();
+}
+/* (older callers) the marks again from the state */
+function startSpecialEffectSkin() { _lmShopRender(); }
+/* the one way the window closes: only this window, its Esc listener and nothing else (other
+ * windows' backdrops and the body's classes are theirs) */
+function _lmShopCloseNow() {
+    var S = _lmShopS, shop = S.shop || document.getElementById('LMShop');
+    var offs = S.offs;
+    S.offs = [];
+    offs.forEach(function (f) { try { f(); } catch (e) { console.warn('[LM SHOP] cleanup failed:', e); } });
+    var back = S.back;
+    S.shop = null;
+    S.back = null;
+    S.selected = '';
+    if (shop && shop.parentNode) shop.parentNode.removeChild(shop);
+    if (back && back.isConnected && typeof back.focus === 'function') { try { back.focus(); } catch (e) { } }
+}
+window._lmShopClose = _lmShopCloseNow;
+window._lmShopInit = function (openId: number) {
+    var shop = document.getElementById('LMShop');
+    if (openId !== window._lmShopOpenId || !shop || shop.getAttribute('data-lm-open') !== String(openId)) return;
+    var S = _lmShopS;
+    if (S.shop === shop) return;
+    S.openId = openId;
+    S.shop = shop;
+    var act = document.activeElement as HTMLElement | null;
+    S.back = act && act !== document.body && !shop.contains(act) ? act : null;
+    S.selected = _lmShopEquipped();
+    var winShop = shop as HTMLElement & { _lmEsc?: boolean };
+    winShop._lmEsc = true;
+    /* the window's taps, wheel and typing stay out of the game (the windows' shared shield) */
+    if (window.LM && window.LM.ui && typeof window.LM.ui.shield === 'function') window.LM.ui.shield(shop);
+    var failText = lmT('shop.imageFailed');
+    var lockText = lmT('shop.locked');
+    _lmShopTiles(shop).forEach(function (tile) {
+        var img = tile.querySelector('img'), name = _lmShopTileName(tile);
+        tile.setAttribute('role', 'button');
+        tile.setAttribute('tabindex', '0');
+        tile.setAttribute('data-name', name);
+        tile.title = name;
+        tile.setAttribute('data-lock', lockText);
+        if (img) {
+            img.alt = name;
+            img.setAttribute('loading', 'lazy');
+            img.setAttribute('decoding', 'async');
+            var src = img.getAttribute('data-original');
+            if (src && !img.getAttribute('src')) img.setAttribute('src', src);
+        }
+    });
+    var emptyText = lmT('shop.emptyCategory');
+    Array.prototype.forEach.call(shop.querySelectorAll('[data-lm-cat]'), function (w: HTMLElement) {
+        if (w.querySelector('.skin-box')) return;
+        var p = document.createElement('p');
+        p.className = 'lm-shop-empty';
+        p.textContent = emptyText;
+        w.appendChild(p);
+    });
+    /* a picture that failed: the effect's name in its place (error does not bubble: captured) */
+    shop.addEventListener('error', function (e) {
+        var t = e.target as HTMLElement | null;
+        if (!t || t.tagName !== 'IMG') return;
+        var tile = t.closest('.skin-box');
+        if (tile) { tile.classList.add('lm-shop-img-failed'); (tile as HTMLElement).title = _lmShopTileName(tile) + ' - ' + failText; }
+    }, true);
+    var show = function (link: HTMLElement) {
+        var id = String(link.getAttribute('href') || '').slice(1);
+        Array.prototype.forEach.call(shop!.querySelectorAll('#nav a[href]'), function (a: HTMLElement) {
+            var on = a === link;
+            a.classList.toggle('active', on);
+            a.setAttribute('aria-selected', on ? 'true' : 'false');
+        });
+        Array.prototype.forEach.call(shop!.querySelectorAll('.skins-wrapper'), function (w: HTMLElement) { w.style.display = w.id === id ? '' : 'none'; });
+        var sc = shop!.querySelector('#LMShop3') as HTMLElement | null;
+        if (sc) sc.scrollTop = 0;
+    };
+    shop.addEventListener('click', function (e) {
+        var t = e.target as HTMLElement | null;
+        if (!t || !t.closest) return;
+        var link = t.closest('#nav a[href]') as HTMLElement | null;
+        if (link) { e.preventDefault(); show(link); return; }
+        if (t.closest('#UseEffect')) { e.preventDefault(); loadSpecialEffectSkin(e); return; }
+        if (t.closest('#UseEffect2')) { e.preventDefault(); _lmShopStop(); return; }
+        var tile = t.closest('[data-lm-cat] .skin-box');
+        if (tile) { e.preventDefault(); _lmShopSelect(_lmShopTileName(tile)); }
+    });
+    /* a tile chosen with the keyboard; the keys stay in the window */
+    shop.addEventListener('keydown', function (e) {
+        var t = e.target as HTMLElement | null;
+        if (!t || !t.closest || (e.key !== 'Enter' && e.key !== ' ')) return;
+        var tile = t.closest('[data-lm-cat] .skin-box');
+        if (!tile) return;
+        e.preventDefault();
+        e.stopPropagation();
+        _lmShopSelect(_lmShopTileName(tile));
+    });
+    /* Esc closes it when it is the window in front (winstack.js), as the other windows */
+    var onKey = function (e: KeyboardEvent) {
+        if (e.key !== 'Escape' && e.keyCode !== 27) return;
+        if (!shop!.isConnected) return;
+        var ws = window.LMWinStack;
+        if (ws && typeof ws.escFor === 'function' && !ws.escFor(shop, e)) return;
+        _lmShopCloseNow();
+    };
+    window.addEventListener('keydown', onKey);
+    S.offs.push(function () { window.removeEventListener('keydown', onKey); });
+    var first = shop.querySelector('#nav a[href].active') as HTMLElement | null || shop.querySelector('#nav a[href]') as HTMLElement | null;
+    if (first) show(first);
+    _lmShopRender();
+    var focusTo = shop.querySelector('#CloseLMShop') as HTMLElement | null;
+    if (focusTo && !shop.contains(document.activeElement)) { try { focusTo.focus({ preventScroll: true }); } catch (e) { } }
+};

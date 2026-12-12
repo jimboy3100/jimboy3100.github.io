@@ -4196,10 +4196,150 @@ async function runRest() {
         const newSockSent = gObj.claimGifts(['g3']) === true;
         check('A07-03: direct claimGifts rollback, single-flight blocking, same-socket epoch tombstone drain, and reconnect recovery', failRolledBack && firstSent && secondBlocked && tombBlocked && tombDrainedCleanly && newSockSent, { failRolledBack, firstSent, secondBlocked, tombBlocked, tombDrainedCleanly, newSockSent });
     }
-    /* ═══ 21. #182 shop special effects (shopscript.js + team-panels.js + app-ppv7.js): Use / Stop update
-     * local visual state immediately even when localStorage throws and ogarioWS is unavailable, respect UI
-     * entitlement checks, support static/animated/Stop switches cleanly, and never invoke chat/Socket3 ═══ */
+    /* ═══ 21. #182 / #209 the special-effects Shop window (shop.js + shopscript.js + team-panels.js + app-ppv7.js):
+     * Use / Stop through application.setLocalSpecialEffect (storage-resilient, immediate local visual without
+     * ogarioWS, entitlement checks, animated->static safety, no chat/Socket3 leaks), and the window itself on a
+     * small DOM: catalogue tiles never move (SHOP-R02/R03), selected and in-use marks from the state (R08/R09),
+     * a refused effect is no success, scoped close and Esc (R05), stale opens ignored (R04), and shop.js's
+     * free animated list neither grows nor takes the players' animations (R10) ═══ */
     {
+        const J = (v) => JSON.stringify(v);
+        let docRef = null;
+        const compound = (s) => {
+            const m = { tag: '', id: '', cls: [], attrs: [] };
+            const re = /([a-zA-Z][\w-]*)|#([\w-]+)|\.([\w-]+)|\[([\w-]+)(?:="([^"]*)")?\]/g;
+            let x;
+            while ((x = re.exec(s))) {
+                if (x[1])
+                    m.tag = x[1].toUpperCase();
+                else if (x[2])
+                    m.id = x[2];
+                else if (x[3])
+                    m.cls.push(x[3]);
+                else
+                    m.attrs.push([x[4], x[5] === undefined ? null : x[5]]);
+            }
+            return m;
+        };
+        const matchOne = (el, c) => (!c.tag || el.tagName === c.tag) && (!c.id || el.attrs.id === c.id) &&
+            c.cls.every((k) => el.classList.contains(k)) && c.attrs.every(([k, v]) => k in el.attrs && (v === null || el.attrs[k] === v));
+        const matches = (el, sel) => {
+            const parts = sel.trim().split(/\s+/).map(compound);
+            if (!matchOne(el, parts[parts.length - 1]))
+                return false;
+            let i = parts.length - 2, p = el.parentNode;
+            while (i >= 0 && p) {
+                if (matchOne(p, parts[i]))
+                    i--;
+                p = p.parentNode;
+            }
+            return i < 0;
+        };
+        const all = (root, sel) => {
+            const out = [];
+            const walk = (e) => { for (const c of e.children) {
+                if (matches(c, sel))
+                    out.push(c);
+                walk(c);
+            } };
+            walk(root);
+            return out;
+        };
+        const mk = (tag, attrs = {}, ...kids) => {
+            const el = {
+                tagName: tag.toUpperCase(), attrs: Object.assign({}, attrs), children: [], parentNode: null, text: '',
+                style: {}, ls: {},
+                value: '', disabled: false
+            };
+            const cls = () => (el.attrs.class || '').split(/\s+/).filter(Boolean);
+            el.classList = {
+                add: (...c) => { el.attrs.class = Array.from(new Set(cls().concat(c))).join(' '); },
+                remove: (...c) => { el.attrs.class = cls().filter((k) => !c.includes(k)).join(' '); },
+                toggle: (c, on) => { const want = on === undefined ? !cls().includes(c) : on; if (want)
+                    el.classList.add(c);
+                else
+                    el.classList.remove(c); return want; },
+                contains: (c) => cls().includes(c)
+            };
+            Object.defineProperties(el, {
+                id: { get: () => el.attrs.id || '' },
+                className: { get: () => el.attrs.class || '', set: (v) => { el.attrs.class = v; } },
+                title: { get: () => el.attrs.title || '', set: (v) => { el.attrs.title = String(v); } },
+                alt: { get: () => el.attrs.alt || '', set: (v) => { el.attrs.alt = String(v); } },
+                firstChild: { get: () => el.children[0] || null },
+                textContent: { get: () => el.text + el.children.map((c) => c.textContent).join(''), set: (v) => { el.children = []; el.text = String(v); } },
+                isConnected: { get: () => { let p = el; while (p) {
+                        if (docRef && p === docRef.body)
+                            return true;
+                        p = p.parentNode;
+                    } return false; } }
+            });
+            el.getAttribute = (k) => (k in el.attrs ? el.attrs[k] : null);
+            el.setAttribute = (k, v) => { el.attrs[k] = String(v); };
+            el.removeAttribute = (k) => { delete el.attrs[k]; };
+            el.appendChild = (c) => { if (c.parentNode)
+                c.parentNode.removeChild(c); c.parentNode = el; el.children.push(c); return c; };
+            el.removeChild = (c) => { el.children = el.children.filter((k) => k !== c); c.parentNode = null; return c; };
+            el.querySelectorAll = (s) => all(el, s);
+            el.querySelector = (s) => all(el, s)[0] || null;
+            el.closest = (s) => { let p = el; while (p) {
+                if (matches(p, s))
+                    return p;
+                p = p.parentNode;
+            } return null; };
+            el.contains = (o) => { let p = o; while (p) {
+                if (p === el)
+                    return true;
+                p = p.parentNode;
+            } return false; };
+            el.addEventListener = (t, fn, cap) => { (el.ls[t] = el.ls[t] || []).push({ fn, cap: !!cap }); };
+            el.removeEventListener = (t, fn) => { el.ls[t] = (el.ls[t] || []).filter((l) => l.fn !== fn); };
+            el.focus = () => { if (docRef)
+                docRef.activeElement = el; };
+            el.cloneNode = () => {
+                const c = mk(tag, el.attrs);
+                c.text = el.text;
+                for (const k of el.children)
+                    c.appendChild(k.cloneNode(true));
+                return c;
+            };
+            for (const k of kids)
+                el.appendChild(k);
+            return el;
+        };
+        /* an event from a target up to the root, capture listeners first (as the browser runs them) */
+        const fire = (target, type) => {
+            const chain = [];
+            for (let p = target; p; p = p.parentNode)
+                chain.push(p);
+            let stopped = false;
+            const ev = { type, target, key: '', preventDefault() { }, stopPropagation() { stopped = true; } };
+            for (const p of chain.slice().reverse())
+                for (const l of (p.ls[type] || []).slice())
+                    if (l.cap)
+                        l.fn(ev);
+            for (const p of chain) {
+                if (stopped)
+                    break;
+                for (const l of (p.ls[type] || []).slice())
+                    if (!l.cap)
+                        l.fn(ev);
+            }
+        };
+        const tile = (name) => mk('div', { class: 'skin-box' }, mk('img', { class: 'lazy', name, 'data-original': 'https://www.legendmod.ml/x/' + name + '.png' }));
+        const CAT = { imgur: ['Hat', 'King', 'NotAnEffect'], lowres: ['Close'], animatedLikeGif: ['bomb'], free: ['Byzantium', 'SantaHat'] };
+        const buildShop = (openId) => mk('div', { id: 'LMShop', 'data-lm-open': String(openId) }, mk('button', { id: 'CloseLMShop' }), mk('div', { id: 'LMShop3' }, mk('div', { id: 'nav' }, mk('a', { href: '#imgur', class: 'active' }), mk('a', { href: '#lowres' }), mk('a', { href: '#animatedLikeGif' }), mk('a', { href: '#free' }), mk('a', { href: '#vanillaskins' }), mk('input', { id: 'skin-url' }), mk('button', { id: 'UseEffect' }), mk('button', { id: 'UseEffect2' })), ...Object.keys(CAT).map((id) => mk('div', { id, class: 'skins-wrapper', 'data-lm-cat': id }, ...CAT[id].map(tile))), mk('div', { id: 'vanillaskins', class: 'skins-wrapper', 'data-lm-inuse': '1' })));
+        const body = mk('body');
+        const otherBackdrop = mk('div', { class: 'modal-backdrop' });
+        body.appendChild(otherBackdrop);
+        body.attrs.class = 'modal-open';
+        const doc = {
+            body, activeElement: null, hidden: false,
+            getElementById: (id) => all(body, '#' + id)[0] || null,
+            createElement: (t) => mk(t),
+            getElementsByClassName: () => [], querySelectorAll: () => []
+        };
+        docRef = doc;
         const ppv7Src = rd('LMexpress/engine/core/app/app-ppv7.js').replace(/\r\n/g, '\n');
         const ppv7Ast = sourceAst.symbols(ppv7Src, 'app-ppv7.js');
         const store = Object.create(null);
@@ -4214,80 +4354,32 @@ async function runRest() {
         };
         let nickVal = 'ShopTester';
         let clanVal = '';
-        let effectVal = 'Byzantium';
-        const handlers = Object.create(null);
-        const pendingTimers = [];
         const toasts = [];
-        const makeToastObj = () => ({ css() { } });
-        const mkWrapper = () => ({
-            style: { display: 'none' },
-            classList: { add() { }, remove() { } },
-            children: [],
-            append(el) { this.children.push(el); }
-        });
-        const wrappers = [mkWrapper(), mkWrapper(), mkWrapper(), mkWrapper(), mkWrapper()];
+        const winLs = {};
         const makeJq = (sel) => {
-            if (sel === '.skins-wrapper') {
-                return Object.assign([], wrappers, {
-                    hide: () => { },
-                    show: () => { }
-                });
-            }
             const o = {
                 val: (v) => {
                     if (v !== undefined) {
                         if (sel === '#nick')
                             nickVal = String(v);
-                        else if (sel === '#skin-url')
-                            effectVal = String(v);
                         return o;
                     }
                     if (sel === '#nick')
                         return nickVal;
                     if (sel === '#clantag')
                         return clanVal;
-                    if (sel === '#skin-url')
-                        return effectVal;
                     return '';
                 },
-                attr: (k) => k === 'id' ? effectVal : '',
-                text: () => '',
-                on: (ev, fn) => {
-                    const key = ev + ':' + String(sel);
-                    (handlers[key] || (handlers[key] = [])).push(fn);
-                    return o;
-                },
-                click: (fn) => {
-                    const key = 'click:' + String(sel);
-                    if (fn)
-                        (handlers[key] || (handlers[key] = [])).push(fn);
-                    else
-                        (handlers[key] || []).forEach((f) => f());
-                    return o;
-                },
-                lazyload: () => o,
-                select: () => o,
-                hasClass: () => false,
-                removeClass: () => o,
-                addClass: () => o,
-                show: () => o,
-                hide: () => o,
-                scrollTop: () => o,
-                trigger: () => o,
-                toggle: () => o,
-                length: sel === '#nav a' ? 1 : 0,
-                0: sel === '#nav a' ? { click() { } } : undefined
+                css: () => o, on: () => o, remove: () => o, length: 0
             };
             return o;
         };
-        const jQueryFn = Object.assign((arg) => typeof arg === 'function' ? arg(makeJq) : makeJq(arg), { _data: () => ({}) });
         const shopCtx = {
             console: { log() { }, warn() { }, error() { } },
-            Math, String, Array, Object, Number, JSON, Date, Set, RegExp, DataView, ArrayBuffer, Uint8Array,
+            Math, String, Array, Object, Number, JSON, Date, Set, RegExp, DataView, ArrayBuffer, Uint8Array, Promise,
             btoa: (s) => Buffer.from(s, 'latin1').toString('base64'),
             atob: (s) => Buffer.from(s, 'base64').toString('latin1'),
-            setTimeout: (fn) => { pendingTimers.push(fn); return pendingTimers.length; },
-            clearTimeout() { },
+            setTimeout: () => 0, clearTimeout() { },
             localStorage: {
                 getItem: (k) => k in store ? store[k] : null,
                 setItem: (k, v) => { if (throwSet)
@@ -4296,17 +4388,15 @@ async function runRest() {
                     throw new Error('blocked'); delete store[k]; }
             },
             $: makeJq,
-            jQuery: jQueryFn,
-            document: {
-                hidden: false,
-                getElementsByClassName: (c) => c === 'skins-wrapper' ? wrappers : [],
-                querySelectorAll: () => [],
-                getElementById: (id) => id === 'LMShop' ? { id: 'LMShop' } : null
-            },
+            jQuery: makeJq,
+            document: doc,
+            addEventListener: (t, fn) => { (winLs[t] = winLs[t] || []).push(fn); },
+            removeEventListener: (t, fn) => { winLs[t] = (winLs[t] || []).filter((f) => f !== fn); },
             toastr: {
-                warning: (m) => { toasts.push('w:' + m); return makeToastObj(); },
-                info: (m) => { toasts.push('i:' + m); return makeToastObj(); },
-                success: (m) => { toasts.push('s:' + m); return makeToastObj(); }
+                warning: (m) => { toasts.push('w:' + m); },
+                info: (m) => { toasts.push('i:' + m); },
+                success: (m) => { toasts.push('s:' + m); },
+                error: (m) => { toasts.push('e:' + m); }
             },
             lmT: (k) => k,
             lmUtil: { lsGet: (k) => { try {
@@ -4315,17 +4405,13 @@ async function runRest() {
                 catch {
                     return null;
                 } } },
-            swal: () => Promise.resolve(false),
             ogarioWS: { readyState: 1, sendSpfxNow: (b) => { spfxOutSent.push(b); return true; } },
             LMPractice: { on: false },
             lmSessionType: () => 'live',
             ogario: { gameMode: ':ffa', serverIP: 'ws://1.2.3.4:443', serverToken: 'r1' },
             ogarcopythelb: { nick: 'ShopTester', clanTag: '', customColor: '#ff0000' },
             defaultSettings: { splitRangeColor: '#00cc88' },
-            legendmod: {
-                sendChatInvisibleData() { chatLeaks++; },
-                sendMessage() { chatLeaks++; }
-            },
+            legendmod: { sendChatInvisibleData() { chatLeaks++; }, sendMessage() { chatLeaks++; } },
             SpecialEffectPlayers: specialEffectPlayers,
             animatedskins: animatedSkins,
             animateCustomSkin: (nick, id) => { animatedSkins[nick] = { id, frames: animatedSkins[id].frames }; },
@@ -4333,8 +4419,6 @@ async function runRest() {
             clanTagLc: Buffer.from('ZZX', 'latin1').toString('base64'),
             tempAnimatedCoolArray: ['bomb'],
             _lmShopOpenId: 1,
-            _lmShopWindowHandlers: () => [],
-            _lmShopLazyHandlers: [],
             skins: []
         };
         shopCtx.window = shopCtx;
@@ -4349,58 +4433,76 @@ async function runRest() {
             'function clearTextBox() { }\n', shopCtx);
         vm.runInContext(rd('LMexpress/engine/core/ui/team-panels.js'), shopCtx, { filename: 'team-panels.js' });
         vm.runInContext(rd('LMexpress/shop/shopscript.js'), shopCtx, { filename: 'shopscript.js' });
-        while (pendingTimers.length)
-            pendingTimers.shift()();
-        /* Click '#UseEffect' & '#UseEffect2' directly via handlers recorded inside shopscript jQuery setup */
+        const W = shopCtx;
+        const opener = mk('button', { id: 'lm-shop-open' });
+        body.appendChild(opener);
+        doc.activeElement = opener;
+        let shop = buildShop(1);
+        body.appendChild(shop);
+        /* a stale open (a newer one started) binds nothing; then the real one, once */
+        W._lmShopOpenId = 2;
+        W._lmShopInit(1);
+        const staleIgnored = !(shop.ls.click || []).length;
+        W._lmShopOpenId = 1;
+        W._lmShopInit(1);
+        W._lmShopInit(1);
+        const initOnce = (shop.ls.click || []).length === 1 && (winLs.keydown || []).length === 1;
+        const one = (s) => shop.querySelector(s);
+        const catalogue = () => Object.keys(CAT).map((id) => id + ':' + one('#' + id).querySelectorAll('.skin-box img').map((i) => i.attrs.name).join(',')).join('|');
+        const before = catalogue();
+        const pick = (name) => fire(shop.querySelectorAll('[data-lm-cat] img').filter((i) => i.attrs.name === name)[0], 'click');
+        const use = () => fire(one('#UseEffect'), 'click');
+        const stop = () => fire(one('#UseEffect2'), 'click');
+        const inUseNames = () => one('[data-lm-inuse]').querySelectorAll('.skin-box').map((b) => b.attrs['data-name'] || '');
+        const marked = (cls) => shop.querySelectorAll('[data-lm-cat] .skin-box').filter((b) => b.classList.contains(cls)).map((b) => b.attrs['data-name'] || '');
+        const appFull = shopCtx.application;
+        /* the #182 checks through the window's own controls */
         throwSet = true;
         shopCtx.ogarioWS = null;
-        effectVal = 'Byzantium';
-        (handlers['click:#UseEffect'] || []).forEach((fn) => fn());
+        pick('Byzantium');
+        use();
         const freeWithStorageErr = specialEffectPlayers['ShopTester'] === 'Byzantium';
         throwRem = true;
-        (handlers['click:#UseEffect2'] || []).forEach((fn) => fn());
+        stop();
         const stopWithStorageErr = !('ShopTester' in specialEffectPlayers);
-        /* Premium 'Hat' blocked when unlicensed, allowed with proLicenceUID or clan tag '℄' + 'ZZX' */
         throwSet = false;
         throwRem = false;
         shopCtx.ogarioWS = { readyState: 1, sendSpfxNow: (b) => { spfxOutSent.push(b); return true; } };
         shopCtx.application.socket = shopCtx.ogarioWS;
-        effectVal = 'Hat';
-        (handlers['click:#UseEffect'] || []).forEach((fn) => fn());
-        const premiumBlocked = !('ShopTester' in specialEffectPlayers);
+        toasts.length = 0;
+        pick('Hat');
+        use();
+        const premiumBlocked = !('ShopTester' in specialEffectPlayers) && toasts.join() === 'w:shop.notPremium' && marked('lm-shop-locked').includes('Hat');
         shopCtx.proLicenceUID = 'LIC1';
-        (handlers['click:#UseEffect'] || []).forEach((fn) => fn());
+        use();
         const premiumWithLic = specialEffectPlayers['ShopTester'] === 'Hat' && spfxOutSent.length > 0;
-        /* Switch to animated (bomb), then static (SantaHat) via UI #UseEffect */
-        effectVal = 'bomb';
-        (handlers['click:#UseEffect'] || []).forEach((fn) => fn());
+        pick('bomb');
+        use();
         const animUsed = specialEffectPlayers['ShopTester'] === 'bomb' && animatedSkins['ShopTester']?.id === 'bomb';
         shopCtx.proLicenceUID = null;
-        effectVal = 'SantaHat';
-        (handlers['click:#UseEffect'] || []).forEach((fn) => fn());
+        pick('SantaHat');
+        use();
         const repeatFreeSwitch = specialEffectPlayers['ShopTester'] === 'SantaHat' && animatedSkins['ShopTester'] === null &&
             !!animatedSkins['bomb']?.id && !!animatedSkins['legend_clan']?.id;
-        /* SPFX-R01: failed removeItem on Stop or failed setItem on Use King never lets repeatSendingSpecialSkins() revert from stale storage */
+        /* SPFX-R01 */
         store['isActualUsingSpecialEffectsSkin'] = 'Hat';
         throwRem = true;
         spfxOutSent.length = 0;
-        (handlers['click:#UseEffect2'] || []).forEach((fn) => fn());
+        stop();
         shopCtx.repeatSendingSpecialSkins();
         shopCtx.repeatSendingSpecialSkins();
-        const stopPermanent = !('ShopTester' in specialEffectPlayers) &&
-            !spfxOutSent.some((b) => new DataView(b).byteLength > 2);
+        const stopPermanent = !('ShopTester' in specialEffectPlayers) && !spfxOutSent.some((b) => new DataView(b).byteLength > 2);
         throwRem = false;
         throwSet = true;
         shopCtx.proLicenceUID = 'LIC1';
-        effectVal = 'King';
-        (handlers['click:#UseEffect'] || []).forEach((fn) => fn());
+        pick('King');
+        use();
         shopCtx.repeatSendingSpecialSkins();
         shopCtx.repeatSendingSpecialSkins();
         const switchResilient = specialEffectPlayers['ShopTester'] === 'King';
         const spfxR01Ok = stopPermanent && switchResilient;
-        /* SPFX-R02: repeated identical setLocalSpecialEffect / repeatSendingSpecialSkins / unchanged sendPlayerNick send only 1 packet */
+        /* SPFX-R02 */
         throwSet = false;
-        const appFull = shopCtx.application;
         spfxOutSent.length = 0;
         appFull.setLocalSpecialEffect('Hat');
         appFull.setLocalSpecialEffect('Hat');
@@ -4409,7 +4511,7 @@ async function runRest() {
         appFull.sendPlayerNick();
         appFull.sendPlayerNick();
         const spfxR02Ok = spfxOutSent.length === 1;
-        /* SPFX-R04: offline nick change binds to live ogarcopythelb.nick instead of stale lastSentNick and clears old slot */
+        /* SPFX-R04 */
         appFull.lastSentNick = 'ShopTester';
         shopCtx.ogarcopythelb.nick = 'FreshNick';
         nickVal = 'FreshNick';
@@ -4418,20 +4520,119 @@ async function runRest() {
         const spfxR04Ok = specialEffectPlayers['FreshNick'] === 'SantaHat' && !('ShopTester' in specialEffectPlayers);
         appFull.setLocalSpecialEffect(null);
         shopCtx.ogarcopythelb.nick = 'ShopTester';
+        nickVal = 'ShopTester';
         appFull.lastSentNick = 'ShopTester';
-        /* Clan tag entitlement check via app._lmCanUseSpecialEffect + ChristmasHat parity with Hat */
-        const appRef = appFull;
         nickVal = 'Shop℄';
         clanVal = 'ZZX';
-        const clanAllowed = appRef._lmCanUseSpecialEffect('Hat') && appRef._lmCanUseSpecialEffect('ChristmasHat');
+        const clanAllowed = appFull._lmCanUseSpecialEffect('Hat') && appFull._lmCanUseSpecialEffect('ChristmasHat');
         clanVal = 'WRONG';
-        const wrongClanBlocked = !appRef._lmCanUseSpecialEffect('Hat') && !appRef._lmCanUseSpecialEffect('ChristmasHat') &&
-            appRef._lmIsSpfxIdValid('ChristmasHat') &&
+        const wrongClanBlocked = !appFull._lmCanUseSpecialEffect('Hat') && !appFull._lmCanUseSpecialEffect('ChristmasHat') &&
+            appFull._lmIsSpfxIdValid('ChristmasHat') &&
             rd('LMexpress/shop/shop.js').indexOf('name="ChristmasHat"') !== -1 &&
             rd('LMexpress/engine/core/world/cell-model.js').indexOf('iconSpecialSkinEffectsChristmasHat') !== -1 &&
-            appRef._lmCanUseSpecialEffect('bomb') && appRef._lmCanUseSpecialEffect('Byzantium');
+            appFull._lmCanUseSpecialEffect('bomb') && appFull._lmCanUseSpecialEffect('Byzantium');
+        nickVal = 'ShopTester';
+        clanVal = '';
         check('#182 shopscript + team-panels + app-ppv7 spfc: SPFX-R01/R02/R04, storage-resilient Use/Stop, immediate local visual without ogarioWS, entitlement checks, animated->static safety, zero chat/Socket3 leaks', freeWithStorageErr && stopWithStorageErr && premiumBlocked && premiumWithLic && animUsed && repeatFreeSwitch &&
             spfxR01Ok && spfxR02Ok && spfxR04Ok && clanAllowed && wrongClanBlocked && chatLeaks === 0, { freeWithStorageErr, stopWithStorageErr, premiumBlocked, premiumWithLic, animUsed, repeatFreeSwitch, spfxR01Ok, spfxR02Ok, spfxR04Ok, clanAllowed, wrongClanBlocked, chatLeaks, toasts: toasts.slice(-3) });
+        /* #209 SHOP-R02/R03/R08/R09: 36 Use / switch / Stop steps over every category; the catalogue keeps
+         * its tiles, order and categories, "In use" holds one copy of the effect in use, the marks follow */
+        shopCtx.proLicenceUID = 'LIC1';
+        const seq = ['Hat', 'King', 'Close', 'bomb', 'Byzantium', 'SantaHat'];
+        let marksOk = true;
+        for (let i = 0; i < 36; i++) {
+            const n = seq[i % seq.length];
+            if (i % 5 === 4) {
+                stop();
+                marksOk = marksOk && inUseNames().length === 0 && marked('lm-shop-equipped').length === 0 && one('#UseEffect2').disabled === true;
+                continue;
+            }
+            pick(n);
+            use();
+            marksOk = marksOk && appFull._lmLocalSpfx === n && J(inUseNames()) === J([n]) && J(marked('lm-shop-equipped')) === J([n]) &&
+                J(marked('lm-shop-selected')) === J([n]) && one('#skin-url').value === n && one('#UseEffect').disabled === true;
+        }
+        const catalogueKept = catalogue() === before;
+        /* a selection is not the effect in use: pick another, the old one stays marked as used */
+        const usedNow = appFull._lmLocalSpfx || '';
+        pick(usedNow === 'Close' ? 'King' : 'Close');
+        const selApart = marked('lm-shop-selected').length === 1 && J(marked('lm-shop-equipped')) === J([usedNow]) && one('#UseEffect').disabled === false;
+        /* a refused effect (not a valid one) is no success and keeps the effect in use */
+        toasts.length = 0;
+        pick('NotAnEffect');
+        use();
+        const refused = appFull._lmLocalSpfx === usedNow && J(toasts) === J(['w:shop.useFailed']) && !toasts.some((t) => t.indexOf('shop.activated') >= 0);
+        /* the effect in use is not offered in this Shop: its name in "In use", no catalogue tile marked */
+        appFull.setLocalSpecialEffect('Vip');
+        shopCtx.startSpecialEffectSkin();
+        const foreign = J(inUseNames()) === J(['Vip']) && marked('lm-shop-equipped').length === 0;
+        /* the shop is still open after all of it, tiles keep their pictures (lazy loading by the browser) */
+        const stillOpen = shop.isConnected && shop.querySelectorAll('[data-lm-cat] img').every((i) => i.attrs.loading === 'lazy' && !!i.attrs.src);
+        check('#209 SHOP-R02/R03/R08/R09 36 Use / switch / Stop steps: catalogue tiles stay (order, categories), "In use" is a copy from the state, selected and used marked apart, a refused or foreign effect handled, the window stays open', marksOk && catalogueKept && selApart && refused && foreign && stillOpen && staleIgnored && initOnce, { marksOk, catalogueKept, selApart, refused, foreign, stillOpen, staleIgnored, initOnce, toasts: toasts.slice(-2) });
+        /* #209 SHOP-R05: Esc and the close path remove only the Shop and its own key listener; another
+         * window's backdrop and the body's modal-open stay; the focus goes back; a second close is harmless */
+        const navLinks = one('#nav').querySelectorAll('a');
+        fire(navLinks[2], 'click');
+        const catSwitch = one('#animatedLikeGif').style.display === '' && one('#imgur').style.display === 'none' && navLinks[2].attrs['aria-selected'] === 'true';
+        (winLs.keydown || []).slice().forEach((f) => f({ key: 'Escape', keyCode: 27 }));
+        const escClosed = !shop.isConnected && !(winLs.keydown || []).length && otherBackdrop.isConnected &&
+            body.classList.contains('modal-open') && doc.activeElement === opener;
+        W._lmShopClose();
+        shop = buildShop(2);
+        body.appendChild(shop);
+        W._lmShopOpenId = 2;
+        W._lmShopInit(2);
+        const reopenMarks = J(inUseNames()) === J(['Vip']);
+        W._lmShopClose();
+        const closed = !shop.isConnected && !(winLs.keydown || []).length;
+        check('#209 SHOP-R05 scoped close: Esc / close remove only the Shop and its key listener, other backdrops and body classes stay, focus returns; categories switch; a reopen restores the marks from the state', catSwitch && escClosed && closed && reopenMarks, { catSwitch, escClosed, closed, reopenMarks });
+        /* #209 SHOP-R10 + R05/R06/R07 in shop.js: its free animated list is made again on each open from the
+         * definitions only (a player's running animation under a nick is no catalogue entry), it does not
+         * grow; the window goes on <body> with its own backdrop and one close path; the stylesheet is scoped */
+        const shopJs = rd('LMexpress/shop/shop.js');
+        const appended = [];
+        let closes = 0;
+        const sjq = (sel) => {
+            const o = {
+                val: () => (sel === '#nick' ? 'Tester' : ''),
+                append: (h) => { if (sel === 'body')
+                    appended.push(h); return o; },
+                after: (h) => { appended.push('AFTER:' + h); return o; },
+                remove: () => o, on: () => o, css: () => o, children: () => o, length: 0
+            };
+            return o;
+        };
+        const sctx = {
+            console, Object, Array, String, JSON, Promise, encodeURIComponent,
+            $: sjq, jQuery: sjq,
+            animatedskins: {
+                bomb: { id: 'bomb', frames: [{ id: 'b1' }] }, star: { id: 'star', frames: [{ id: 's1' }] },
+                SomeNick: { id: 'bomb', frames: [{ id: 'b1' }] }, gone: null
+            },
+            tempAnimatedCoolArray: ['stale', 'bomb'],
+            _lmShopClose: () => { closes++; },
+            _lmLoader: { load: () => new Promise(() => { }) },
+            OgVer: '9.9'
+        };
+        sctx.window = sctx;
+        vm.createContext(sctx);
+        const arrRef = sctx.tempAnimatedCoolArray;
+        for (let i = 0; i < 3; i++)
+            vm.runInContext(shopJs, sctx, { filename: 'shop.js' });
+        const html = appended[appended.length - 1] || '';
+        const css = rd('LMexpress/css/specialeffects.css');
+        const cssRules = css.replace(/\/\*[\s\S]*?\*\//g, '').split('}').map((r) => r.split('{')[0].trim()).filter(Boolean);
+        const r10 = { arr: sctx.tempAnimatedCoolArray, same: sctx.tempAnimatedCoolArray === arrRef, tiles: (html.match(/name="bomb"/g) || []).length };
+        const shopJsOk = {
+            r10: J(r10.arr) === J(['bomb', 'star']) && r10.same && r10.tiles === 1,
+            body: appended.length === 3 && !appended.some((h) => h.indexOf('AFTER:') === 0) && closes === 3,
+            ownBackdrop: !/\.modal-backdrop'\)\.remove|modal-open/.test(shopJs) && !/onclick=/.test(shopJs) && /role="dialog" aria-modal="true"/.test(html),
+            theme: /lm-modal-container lm-w/.test(html) && /background: var\(--lm-w-bg, var\(--lm-pc,#00243e\)\) !important/.test(html) && /var\(--lm-w-head/.test(html),
+            noWait: !/setTimeout/.test(rd('LMexpress/shop/shopscript.js')) && /L\.load\('lmShopScript'/.test(shopJs) && !/lazyload/.test(shopJs),
+            cats: ['data-lm-cat="premium"', 'data-lm-cat="watermarks"', 'data-lm-cat="animated"', 'data-lm-cat="free"', 'data-lm-inuse="1"'].every((a) => html.indexOf(a) >= 0),
+            scopedCss: cssRules.length > 10 && cssRules.every((r) => r.split(',').every((p) => /^#LMShop\b/.test(p.trim())))
+        };
+        check('#209 SHOP-R10/R05/R06/R07 shop.js: free animated list rebuilt from definitions (no growth, no nick entries), window on <body> with its own backdrop, one close path, theme of the windows, no fixed wait, scoped stylesheet', Object.values(shopJsOk).every(Boolean), Object.assign({}, shopJsOk, { r10 }));
     }
     console.log(fail ? fail + ' FAILED' : 'all shop entry & validation checks passed');
     process.exit(fail ? 1 : 0);
