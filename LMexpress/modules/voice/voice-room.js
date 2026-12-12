@@ -163,7 +163,7 @@
         });
     }
     function newSpeakState() {
-        return { speaking: false, since: 0, above: 0, below: 0, energy: 0, duration: -1, unsupported: false };
+        return { speaking: false, since: 0, above: 0, below: 0, energy: 0, duration: -1, unsupported: false, qLost: -1, qRecv: -1, qJbd: -1, qJbe: -1 };
     }
     function clearSpeaking(st) {
         st.speaking = false;
@@ -197,6 +197,39 @@
             }
         });
         return found ? level : 0;
+    }
+    // #225 3E: the network quality of one peer from the stats report the speaking poll already has (no other getStats
+    // call): inbound audio jitter, the selected candidate pair's round trip, the lost / received packets and the
+    // jitter-buffer delay per emitted sample since this peer's last sample. Numbers only, into Legend Mod's role timing
+    // as one anonymous aggregate: no peer id, address, SDP or audio.
+    function readVoiceQuality(stats, st, net) {
+        var jit = -1, rt = -1, lost = -1, rcv = -1, jbd = -1, jbe = -1, seen = false;
+        var num = function (v) { return typeof v === 'number' && isFinite(v) && v >= 0 ? v : -1; };
+        stats.forEach(function (raw) {
+            var r = raw;
+            if (r.type === 'inbound-rtp' && (r.kind === 'audio' || r.mediaType === 'audio') && !seen) {
+                seen = true;
+                jit = num(r.jitter) >= 0 ? r.jitter * 1000 : -1;
+                lost = num(r.packetsLost);
+                rcv = num(r.packetsReceived);
+                jbd = num(r.jitterBufferDelay);
+                jbe = num(r.jitterBufferEmittedCount);
+            }
+            else if (r.type === 'candidate-pair' && r.nominated === true && r.state === 'succeeded' && num(r.currentRoundTripTime) >= 0) {
+                rt = r.currentRoundTripTime * 1000;
+            }
+        });
+        if (!seen) {
+            net.voiceNone();
+            return;
+        }
+        var dl = lost >= 0 && st.qLost >= 0 ? lost - st.qLost : 0, dr = rcv >= 0 && st.qRecv >= 0 ? rcv - st.qRecv : 0;
+        var jb = jbd >= 0 && st.qJbd >= 0 && jbe > st.qJbe && st.qJbe >= 0 ? (jbd - st.qJbd) / (jbe - st.qJbe) * 1000 : -1;
+        st.qLost = lost;
+        st.qRecv = rcv;
+        st.qJbd = jbd;
+        st.qJbe = jbe;
+        net.voice(jit, rt, dl, dr, jb);
     }
     // One hysteresis step at time now; true when the speaking state changed.
     function stepSpeaking(st, level, now) {
@@ -459,6 +492,17 @@
                         break;
                     }
                     var level = stats ? readInboundLevel(stats, p.talk) : 0;
+                    // #225 3E: the same report's network quality, only while a Legend Mod profiler capture runs
+                    var qNet = window.clientProfiler && window.clientProfiler.netOn ? window.clientProfiler.net : null;
+                    if (qNet) {
+                        try {
+                            if (stats)
+                                readVoiceQuality(stats, p.talk, qNet);
+                            else
+                                qNet.voiceNone();
+                        }
+                        catch (eQ) { }
+                    }
                     if (level === null) {
                         p.talk.unsupported = true;
                         clearSpeaking(p.talk);

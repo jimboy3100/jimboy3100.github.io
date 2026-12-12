@@ -549,6 +549,14 @@
                 var pongNow = performance.now();
                 var pongRtt = typeof window.lmNativePongRtt === 'function'
                     ? window.lmNativePongRtt(this, pong, pongNow) : null;
+                /* #225 3E: the role timing's verified round trip (a pong without an id is approximate: counted apart) */
+                var _lmPN = window.clientProfiler && window.clientProfiler.netOn ? window.clientProfiler.net : null;
+                if (_lmPN && pongRtt !== null) {
+                    try {
+                        _lmPN.rtt(0, pongRtt, this._lmPingApprox === true);
+                    }
+                    catch (eP) { }
+                }
                 if (pongRtt !== null) {
                     drawRender.ping = Math.round(pongRtt);
                     drawRender.pingApprox = this._lmPingApprox === true;

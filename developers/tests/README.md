@@ -469,7 +469,13 @@ node developers/bench/mbframe.js --skip-hidden      # most a frame saves by not 
 node developers/bench/mbframe.js --check            # exit 1 over a budget of perf-budgets.json
 node developers/bench/mbframe.js --phases           # the hide step's parts (6P, 6P+FM)
 node developers/bench/mbframe.js --verdicts new.json --against old.json  # hide step verdicts identical
+node developers/bench/mbframe.js --scale --runs 3   # #225 3D: 1 to 6 units, alone and +FM, interleaved rounds
 ```
+
+`--scale` is the controlled comparison of 1 to 6 units (single, 2P..6P) alone and with the 15 Full Map tiles
+(+FM): every round runs each scene once in another order, and each scene reports the median frame p50 / p95
+of the rounds, the spread of their p50, the hidden copies (the hide step's duplicates), the cost per
+connection and per added unit. Its 3P, 4P and 5P scenes run only there.
 
 Release admission (`--strict-budget`, on an idle machine; the flag is the parent's, never passed to a child):
 

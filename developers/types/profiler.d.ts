@@ -149,6 +149,8 @@ type LmSourcedMouse = MouseEvent & { _lmSrcTs?: number; _lmSrcKind?: 'touch' | '
 interface LmNetSource {
     player?: boolean | undefined;
     number?: number | undefined;
+    /* #225 3D: a unit's multibox slot (2..6) */
+    slotId?: number | undefined;
     tile?: unknown;
     connectionGeneration?: number | undefined;
     _connectSeq?: number | undefined;
@@ -165,7 +167,7 @@ interface LmNetAimToken { src: LmNetSource | null; sock: unknown; gen: number; l
 /* one source's baselines in a capture (profiler-net.js st): the generation, role and protocol they
  * belong to, the last apply's start (at), cursor timer run (tick), receipt (rx) and accepted world
  * (cm); 0: none yet */
-interface LmNetSrcState { gen: unknown; r: number; pe: unknown; at: number; tick: number; rx: number; cm: number; }
+interface LmNetSrcState { gen: unknown; r: number; pe: unknown; at: number; tick: number; rx: number; cm: number; bp: number; }
 /* one metric: valid samples, mean, percentiles (the largest sample of the bucket holding the q-th one) and
  * max (its unit: LmNetReport.units, 3 decimals); over: samples in the overflow bucket (only when any) */
 interface LmNetRow { n: number; mean: number; p50: number; p95: number; p99: number; max: number; over?: number; }
@@ -220,7 +222,63 @@ type LmNetReport = {
     frames: LmNetFramesReport;
     /* #225 3C: input responsiveness of the actions, focus switches and the aim */
     actions: LmNetActionsReport;
+    /* #225 3D: Multibox and Full Map scale */
+    scale: LmNetScaleReport;
+    /* #225 3E: network and transport */
+    transport: LmNetTransportReport;
 } & Record<LmNetExtraName, LmNetRow | null>;
+/* #225 3E: one connection's milestones after its open (ms; null: not reached in this capture) */
+interface LmNetMilestone { firstWorldUpdateMs: number | null; firstWorldFrameMs: number | null; playAllowedMs: number | null; }
+/* one game connection role (main, unitCtl, unit, spect, tile): messages received, bytes in and out (the messages
+ * lmSendCipherSequence queued) and per second, the receipt interval, the accepted (main) or applied world interval,
+ * the send backlog (peak KiB at the periodic aim runs, runs over 16 KiB, episodes) and the verified round trip (main only) */
+interface LmNetTransportScope {
+    messages: number; bytesIn: number; bytesOut: number; bytesInPerSecond: number | null; bytesOutPerSecond: number | null;
+    receiptInterval: LmNetRow | null; acceptedInterval: LmNetRow | null;
+    backpressure: { peakKiB: number | null; runsOver: number; episodes: LmNetRow | null };
+    rtt: { verified: LmNetRow | null; variation: LmNetRow | null; approximate: number; source: string } | null;
+}
+/* one relay socket of the relay wrapper (delta: Delta's primary relay; agile: the Agile relay): messages, bytes in, receipt
+ * interval, closes, recovery (a close to the next open), down now, the Agile keepalive's round trip */
+interface LmNetRelayScope {
+    messages: number; bytesIn: number; bytesInPerSecond: number | null; receiptInterval: LmNetRow | null; closes: number; recovery: LmNetRow | null; down: boolean;
+    rtt: { verified: LmNetRow | null; variation: LmNetRow | null; source: string } | null;
+}
+interface LmNetTransportReport {
+    scopes: Record<string, LmNetTransportScope>;
+    /* the relay sockets, the bytes the application handed to the relay, and the wrapper's state flags (null: no wrapper) */
+    relay: { sockets: Record<string, LmNetRelayScope>; bytesOut: number; bytesOutPerSecond: number | null; mode: string | null; transportOpen: boolean | null; protoReady: boolean | null; roomRegistered: boolean | null };
+    /* Voice: an anonymous aggregate of the peers' samples of voice-room.js' speaking poll (noSample: a pass without one) */
+    voice: { samples: number; noSample: number; jitter: LmNetRow | null; rtt: LmNetRow | null; jitterBufferDelay: LmNetRow | null; packetsLost: number; packetsReceived: number; lossRatio: number | null; source: string };
+    /* the main connection's lmConnState steps in the capture: unexpected closes, intentional disconnects, recoveries, give-ups, connects */
+    connection: { state: string | null; interruptions: number; intentional: number; recovered: number; gaveUp: number; connects: number; down: boolean; recovery: LmNetRow | null; connectToOpen: LmNetRow | null };
+    /* the connections opened in the capture (the last 8; null: no user timing) */
+    milestones: LmNetMilestone[] | null;
+}
+/* #225 3D: one local slot (P1 the main connection, P2..P6 the units): its socket messages and their CPU (cb), those handled
+ * while it was the player in control (active) and the rest (inactive), its applied updates and their CPU, received bytes,
+ * connection generations after its first, the CPU per second of capture (null under 1 s), per message and per update,
+ * and the accepted-world age at its periodic aim runs */
+interface LmNetSlotReport {
+    messages: number; cbMs: number; activeMessages: number; activeCbMs: number; inactiveCbMs: number; updates: number; applyMs: number; bytes: number; generations: number;
+    msPerSecond: number | null; activeMsPerSecond: number | null; inactiveMsPerSecond: number | null; msPerMessage: number | null; msPerUpdate: number | null; worldAge: LmNetRow | null;
+}
+/* #225 3D: the duplicate physical-cell estimate (on demand over LM.cells): cells counted, connections they came from, server
+ * ids held by 2 or more connections, the copies beyond one per such id, the copies the hide step hid as twins, copies / cells */
+interface LmNetDupEstimate { available: boolean; cells: number; sources: number; sharedIds: number; copies: number; hidden: number; ratio: number | null; coverage: string; }
+interface LmNetScaleReport {
+    slots: Record<string, LmNetSlotReport>;
+    /* units now (window.spects), the ones with messages in the capture, their CPU per second, per unit */
+    units: { now: number; measured: number; cbMsPerSecond: number | null; perUnitMsPerSecond: number | null };
+    /* the shared net tick: a run, an entry, the wait of each rank's entries (main, P2..P6, spect, tile) */
+    tick: { run: LmNetRow | null; entry: LmNetRow | null; wait: Record<string, LmNetRow | null> };
+    /* lmCounters' deltas in the capture (null: unavailable) and per minute of it */
+    handoffs: { handoffs: number | null; gaps: number | null; transferRefused: number | null; perMinute: number | null; handoffsPerMinute: number | null };
+    tileQueue: { tiles: number; wait: LmNetRow | null; depth: LmNetRow | null; slice: LmNetRow | null; overdue: number; shed: number | null; renewals: number | null; renewalsPerMinute: number | null;
+        cbMsPerSecond: number | null; perTileMsPerSecond: number | null; msPerUpdate: number | null; updatesPerSecond: number | null };
+    aimDeferred: number | null;
+    duplicates: LmNetDupEstimate;
+}
 /* #225 3A: one refresh class's budget (class: 60 / 120 / 144 / 165 / 240 Hz; fpsCap: the FPS limit; configured:
  * setExpectedRafHz): the foreground submission intervals past budget + min(1 ms, 15 %) of intervals, and the
  * callbacks whose CPU exceeded the budget of callbacks (hz / budgetMs null: that budget is not set now) */
@@ -322,7 +380,21 @@ interface LmClientNet {
     tileQSlice(depth: number, ms: number, late: number): void;
     /* the shared 40 ms net tick (spect/net-tick.js, #136 LAT-00): a whole run's ms, one entry's ms */
     tickRun(ms: number): void;
-    tickEntry(ms: number): void;
+    /* #225 3D: rank (net-tick.js) and wait (the run's start to the entry's start) for the tick entry wait per rank */
+    tickEntry(ms: number, rank?: number, wait?: number): void;
+    /* #225 3E: bytes of c's message queued (lmSendCipherSequence); a verified round trip (k 0 main native ping, 1 Agile
+     * keepalive; approx: a pong without an id); a relay socket's message (k 0 Delta's primary, 1 Agile), close and open;
+     * bytes handed to the relay; the main connection's state step; a Voice peer sample (jitter ms, rtt ms or -1, lost and
+     * received deltas, jitter-buffer ms or -1) and a pass without one */
+    out(c: LmNetSource, n: number): void;
+    rtt(k: number, ms: number, approx?: boolean): void;
+    relay(k: number, n: number): void;
+    relayClose(k: number): void;
+    relayOpen(k: number): void;
+    relayOut(n: number): void;
+    conn(state: string, why: string): void;
+    voice(jitterMs: number, rttMs: number, lost: number, received: number, jitterBufferMs: number): void;
+    voiceNone(): void;
     /* the one reCAPTCHA v3 widget (engine/captcha.js, #136 DEP-01): a check asked at t0 starts its
      * execute() now (cls: its queue class, 0 the player you control); an execute() started at t0 ended */
     captchaWait(cls: number, t0: number): void;

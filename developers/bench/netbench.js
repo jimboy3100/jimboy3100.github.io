@@ -1064,9 +1064,10 @@ function netEnv(root) {
     const clock = { t: 1000 }, doc = { hidden: false }, tex = { n: 0, total: null }, act = { v: null };
     const cnt = { snapshot: () => ({ textureUploads: tex.n }), total: undefined };
     const W = { legendmod: { _connectSeq: 1, serverType: 'agario' }, multiboxPlayerEnabled: 0, lmCounters: cnt, lmMbPlayers: { focusSeq: 0 } };
-    const env = { W, clock, doc, tex, act, probes: [], cleared: 0 };
+    const perf = { now: () => clock.t };
+    const env = { W, clock, doc, tex, act, perf, probes: [], cleared: 0 };
     Object.defineProperty(cnt, 'total', { get: () => tex.total === null ? undefined : () => ({ textureUploads: tex.total }) });
-    const net = new Function('window', 'performance', 'document', 'setInterval', 'clearInterval', 'lmActiveUnit', fs.readFileSync(file, 'utf8') + '\nreturn window._lmProfilerNet;')(W, { now: () => clock.t }, doc, (fn) => { env.probes.push(fn); return env.probes.length; }, () => { env.cleared++; }, () => act.v);
+    const net = new Function('window', 'performance', 'document', 'setInterval', 'clearInterval', 'lmActiveUnit', fs.readFileSync(file, 'utf8') + '\nreturn window._lmProfilerNet;')(W, perf, doc, (fn) => { env.probes.push(fn); return env.probes.length; }, () => { env.cleared++; }, () => act.v);
     env.net = net;
     env.P = W['clientProfiler'] = { netOn: false, net };
     return env;
@@ -2011,6 +2012,224 @@ function profiler225Failures(root) {
         net.reset();
         want('a reset clears the actions', K()['split']['queued'] === 0 && (R()['actions']['focus'])['switches'] === 0);
         delete W['event'];
+        return true;
+    });
+    /* #225 3D: Multibox and Full Map scale. Per local slot (P1 the main connection, P2..P6 by the unit's slotId): messages
+     * and their CPU, active (while it was the player in control) and inactive, applied updates, bytes, generations, the
+     * accepted-world age at its periodic aim run (only a world of its generation now); the net tick's entry wait per
+     * rank (through the real net-tick.js); lmCounters' handoff and tile queue deltas per minute, frozen at the stop; the
+     * tile queue's costs per update and per second; the on-demand duplicate physical-cell estimate; a reset clears it */
+    check('3D Multibox and Full Map scale: per-slot cost active / inactive, world age, tick wait per rank, handoff gaps and tile queue per minute, duplicate estimate', (want) => {
+        const E = netEnv(root);
+        if (!E)
+            return false;
+        const { net, clock, W } = E, R = () => net.report(), S = () => R()['scale'];
+        if (!R()['scale'])
+            return false;
+        const vals = { mbHandoffs: 100, mbHandoffGaps: 40, mbTransferRefused: 0, tileQShed: 5, tileQRenewals: 1, tileQOverdue: 0, aimDeferred: 0 };
+        W['lmCounters']['value'] = (n) => vals[n] || 0;
+        const lm = W['legendmod'], sock = { readyState: 1 };
+        const p2 = { player: true, number: 12, slotId: 2, connectionGeneration: 1, socket: sock, _lmLife: 0 };
+        const p3 = { player: true, number: 13, slotId: 3, connectionGeneration: 1, socket: sock, _lmLife: 0 };
+        const tile = { tile: 4, connectionGeneration: 1, socket: sock };
+        Object.assign(lm, { socket: sock });
+        const msg = (c, ms, bytes = 10) => { const t0 = net.receive(c); clock.t += ms; net.packet(c, t0, { byteLength: bytes }); };
+        const upd = (c, ms) => { const a0 = clock.t; clock.t += ms; net.apply(c, a0); };
+        net.start();
+        W['multiboxPlayerEnabled'] = 12;
+        for (let k = 0; k < 3; k++)
+            msg(p2, 4);
+        W['multiboxPlayerEnabled'] = 0;
+        for (let k = 0; k < 2; k++)
+            msg(p2, 1);
+        msg(p3, 2, 30);
+        /* P2's applied update, its aim run 30 ms later: world age 30; P1: an accepted main world inside its message, its aim run 25 ms later */
+        upd(p2, 1);
+        clock.t += 30;
+        net.tick(p2, false);
+        const r0 = net.receive(lm);
+        const a0 = clock.t;
+        clock.t += 2;
+        net.apply(lm, a0);
+        net.commit(lm);
+        net.packet(lm, r0, { byteLength: 50 });
+        clock.t += 25;
+        net.tick(lm, true);
+        /* a new generation of P2: no age across it, one generation counted at its next message */
+        p2['connectionGeneration'] = 2;
+        clock.t += 5;
+        net.tick(p2, false);
+        msg(p2, 1);
+        /* the tile: 10 messages of 2 ms, 5 updates of 1 ms */
+        for (let k = 0; k < 10; k++)
+            msg(tile, 2);
+        for (let k = 0; k < 5; k++)
+            upd(tile, 1);
+        vals['mbHandoffGaps'] += 6;
+        vals['mbHandoffs'] += 30;
+        vals['tileQShed'] += 10;
+        vals['tileQRenewals'] += 2;
+        /* the real net tick: entries of rank 0 (1 ms), 2 (P2, 3 ms) and 200 (a tile): their waits 0, 1 and 4 */
+        const ntFile = path.join(root, 'LMexpress', 'engine', 'spect', 'net-tick.js');
+        let ticked = false;
+        if (fs.existsSync(ntFile)) {
+            const NT = new Function('window', 'performance', 'setInterval', 'clearInterval', fs.readFileSync(ntFile, 'utf8') + '\nreturn lmNetTick;')({ clientProfiler: E.P }, { now: () => clock.t }, () => 1, () => { });
+            NT.add(() => { clock.t += 1; }, 40, 0);
+            NT.add(() => { clock.t += 3; }, 40, 2);
+            NT.add(() => { clock.t += 0.5; }, 40, 200);
+            clock.t += 45;
+            ticked = NT.due();
+        }
+        clock.t = 1000 + 60000;
+        const s = S(), sl = s['slots'], P2 = sl['P2'], P1 = sl['P1'];
+        want('P2: 6 messages, 12 ms active (3) of 15, inactive 3; 1 update of 1 ms; 1 generation after its first; 60 bytes', P2['messages'] === 6 && P2['activeMessages'] === 3 && P2['activeCbMs'] === 12 &&
+            P2['cbMs'] === 15 && P2['inactiveCbMs'] === 3 && P2['updates'] === 1 && P2['msPerUpdate'] === 1 && P2['generations'] === 1 && P2['bytes'] === 60, P2);
+        want('world age at the aim run: P2 30 (n 1: none across its new generation), P1 25 from its accepted world', P2['worldAge'].n === 1 && P2['worldAge'].max === 30 &&
+            !!P1 && P1['worldAge'].max === 25 && P1['updates'] === 1, [P2['worldAge'], P1 && P1['worldAge']]);
+        want('per second of a 60 s capture: P2 0.25 ms/s (active 0.2); units: 2 measured, per unit 0.142 ms/s', P2['msPerSecond'] === 0.25 && P2['activeMsPerSecond'] === 0.2 &&
+            s['units']['measured'] === 2 && s['units']['perUnitMsPerSecond'] === 0.142, [P2['msPerSecond'], s['units']]);
+        const w = s['tick']['wait'];
+        want('the real net-tick.js: the entry wait per rank, main 0, P2 1, tile 4', ticked && !!w['main'] && w['main'].max === 0 && w['P2'].max === 1 && w['tile'].max === 4, [ticked, w]);
+        const h = s['handoffs'], tq = s['tileQueue'];
+        want('handoffs 30, gaps 6 in 60 s: 6 gaps per minute; tile queue: shed 10, renewals 2 (2 per minute), 1 ms per update, 0.083 updates/s, 0.333 cb ms/s', h['handoffs'] === 30 && h['gaps'] === 6 && h['perMinute'] === 6 && h['handoffsPerMinute'] === 30 && tq['shed'] === 10 && tq['renewals'] === 2 && tq['renewalsPerMinute'] === 2 &&
+            tq['msPerUpdate'] === 1 && tq['updatesPerSecond'] === 0.083 && tq['cbMsPerSecond'] === 0.333, [h, tq]);
+        /* the duplicate estimate: id 5 on the main connection and P2 and P3 (2 extra copies), 6 alone, a hidden twin, a removed cell */
+        lm['cells'] = [{ id: 5, spectator: false }, { id: 5 + 12 * 4294967296, spectator: 12, _lmRawId: 5 }, { spectator: 13, _lmRawId: 5 }, { id: 6, spectator: false },
+            { spectator: 12, _lmRawId: 7, _lmMbPosDup: true }, { spectator: 13, _lmRawId: 6, removed: true }];
+        const d = S()['duplicates'];
+        want('duplicates: 5 cells of 3 connections, 1 shared id, 2 copies (ratio 0.4), 1 hidden twin', d['available'] === true && d['cells'] === 5 && d['sources'] === 3 && d['sharedIds'] === 1 && d['copies'] === 2 &&
+            d['ratio'] === 0.4 && d['hidden'] === 1, d);
+        net.stop();
+        vals['mbHandoffGaps'] += 50;
+        want('stopped: the counter deltas are frozen (gaps 6)', (S()['handoffs']['gaps']) === 6, S()['handoffs']);
+        net.reset();
+        want('a reset clears the slots and the counters (no capture: null)', Object.keys(S()['slots']).length === 0 && S()['handoffs']['gaps'] === null, S()['handoffs']);
+        W['multiboxPlayerEnabled'] = 0;
+        return true;
+    });
+    /* #225 3E: network and transport per scope. Bytes in and out per role (out: the messages lmSendCipherSequence queued),
+     * receipt and accepted-world intervals, backpressure episodes (first aim run at or over 16 KiB to the first under it);
+     * the verified round trips (the main native ping / pong whose pong names its ping, approximate ones apart; the Agile
+     * keepalive) and their variation; the relay sockets (Delta's primary, Agile): receipts, interval, closes and recovery,
+     * bytes handed to the relay; the main connection's interruptions, intentional disconnects, recoveries and connect to
+     * open from its lmConnState steps; the milestones after each open from the user timing marks; Voice through the real
+     * readVoiceQuality of voice-room.js (its deltas and jitter buffer per sample), one anonymous aggregate; the call
+     * sites; no new getStats call; no address, nick or id in the report */
+    check('3E network and transport: bytes per scope, verified RTT and variation, backpressure episodes, relay and connection recovery, milestones, Voice aggregate', (want) => {
+        const E = netEnv(root);
+        if (!E)
+            return false;
+        const { net, clock, W } = E, N = net, T = () => net.report()['transport'];
+        if (!N['out'] || !N['rtt'])
+            return false;
+        const sock = { readyState: 1, bufferedAmount: 0 }, lm = W['legendmod'];
+        Object.assign(lm, { socket: sock, nick: 'SECRETNICK', ws: 'wss://secret.example:443' });
+        const p2 = { player: true, number: 12, slotId: 2, connectionGeneration: 1, socket: sock };
+        W['lmConnState'] = () => ({ state: 'open', why: 'server data', forMs: 5, recent: 'connecting > open' });
+        net.start();
+        const t0 = clock.t;
+        /* main: 3 messages 20 ms apart (100 bytes each), 2 accepted worlds; 2 sends of 30 bytes; P2 one of 7 */
+        for (let k = 0; k < 3; k++) {
+            clock.t = t0 + 20 * k;
+            const r0 = net.receive(lm);
+            net.apply(lm, clock.t);
+            net.commit(lm);
+            net.packet(lm, r0, { byteLength: 100 });
+        }
+        N['out'](lm, 30);
+        N['out'](lm, 30);
+        N['out'](p2, 7);
+        /* the send backlog: 20 KiB at two aim runs, then empty: one 80 ms episode, peak 19.531 KiB */
+        sock.bufferedAmount = 20000;
+        clock.t = t0 + 100;
+        net.tick(lm, true);
+        clock.t += 40;
+        net.tick(lm, true);
+        sock.bufferedAmount = 0;
+        clock.t += 40;
+        net.tick(lm, true);
+        /* round trips: main 80 then 100 (variation 20), an approximate pong; Agile 40 */
+        N['rtt'](0, 80);
+        N['rtt'](0, 100);
+        N['rtt'](0, 0, true);
+        N['rtt'](1, 40);
+        N['rtt'](0, NaN);
+        /* relays: Agile 2 messages 25 ms apart, a close and its open 500 ms later; Delta 1 message; 40 bytes to the relay */
+        N['relay'](1, 100);
+        clock.t += 25;
+        N['relay'](1, 50);
+        clock.t += 5;
+        N['relayClose'](1);
+        clock.t += 500;
+        N['relayOpen'](1);
+        N['relay'](0, 10);
+        N['relayOut'](20);
+        N['relayOut'](20);
+        /* the main connection: connect to open 120 ms; an unexpected close, retry, open again 800 ms later; then an intentional disconnect */
+        N['conn']('connecting', 'connect');
+        clock.t += 120;
+        N['conn']('handshaking', 'socket open');
+        N['conn']('open', 'server data');
+        clock.t += 1000;
+        N['conn']('closing', 'socket close');
+        clock.t += 300;
+        N['conn']('reconnect-wait', 'retry timer');
+        N['conn']('connecting', 'retry timer');
+        clock.t += 500;
+        N['conn']('open', 'server data');
+        N['conn']('idle', 'disconnect');
+        /* milestones after each open: from the page's user timing marks (one before the capture is not this one's) */
+        E.perf.getEntriesByType = () => [{ name: 'lm:connection-open', startTime: t0 - 50 }, { name: 'lm:first-world-frame', startTime: t0 - 10 },
+            { name: 'lm:connection-open', startTime: t0 + 10 }, { name: 'lm:first-world-update', startTime: t0 + 60 }, { name: 'lm:first-world-frame', startTime: t0 + 75 }, { name: 'lm:play-allowed', startTime: t0 + 400 }];
+        /* Voice through the real readVoiceQuality of voice-room.js: two passes of one peer, then a report without inbound audio */
+        const vf = path.join(root, 'LMexpress', 'modules', 'voice', 'voice-room.js'), vs = fs.existsSync(vf) ? fs.readFileSync(vf, 'utf8').replace(/\r\n/g, '\n') : '';
+        const v0 = vs.indexOf('    function readVoiceQuality('), v1 = vs.indexOf('\n    // One hysteresis step', v0);
+        let voiced = false;
+        if (v0 >= 0 && v1 > v0) {
+            const rq = new Function('return ' + vs.slice(v0, v1).trim())();
+            const sp = { qLost: -1, qRecv: -1, qJbd: -1, qJbe: -1 };
+            const rep = (lost, rcv, jbd, jbe) => new Map([
+                ['IT01A', { id: 'IT01A', type: 'inbound-rtp', kind: 'audio', jitter: 0.012, packetsLost: lost, packetsReceived: rcv, jitterBufferDelay: jbd, jitterBufferEmittedCount: jbe, ssrc: 1234 }],
+                ['CPxyz', { id: 'CPxyz', type: 'candidate-pair', nominated: true, state: 'succeeded', currentRoundTripTime: 0.03, localCandidateId: 'L1', remoteCandidateId: 'R1' }],
+                ['L1', { id: 'L1', type: 'local-candidate', address: '192.168.1.5', candidateType: 'host' }]
+            ]);
+            rq(rep(10, 1000, 5, 100), sp, net);
+            rq(rep(12, 1098, 6, 200), sp, net);
+            rq(new Map([['x', { type: 'outbound-rtp', kind: 'audio' }]]), sp, net);
+            voiced = true;
+        }
+        clock.t = t0 + 10000;
+        const tr = T(), m = tr['scopes']['main'], bp = m['backpressure'], rt = m['rtt'];
+        want('main: 3 messages, 300 bytes in, 60 out (6 / s over 10 s), receipt and accepted intervals 20; unit: 7 bytes out', m['messages'] === 3 && m['bytesIn'] === 300 && m['bytesOut'] === 60 && m['bytesOutPerSecond'] === 6 &&
+            m['receiptInterval'].max === 20 && m['acceptedInterval'].n === 2 && (tr['scopes']['unit'] || {})['bytesOut'] === 7, m);
+        want('backpressure: peak 19.531 KiB, 2 runs over, one 80 ms episode', bp['peakKiB'] === 19.531 && bp['runsOver'] === 2 && bp['episodes'].n === 1 && bp['episodes'].max === 80, bp);
+        want('verified RTT: main n 2 max 100, variation 20, 1 approximate apart, a NaN invalid; Agile 40', rt['verified'].n === 2 && rt['verified'].max === 100 && rt['variation'].max === 20 &&
+            rt['approximate'] === 1 && (tr['relay']['sockets']['agile']['rtt']['verified']).max === 40 &&
+            net.report()['invalid']['transport.rtt.main'] === 1, [rt, net.report()['invalid']]);
+        const rl = tr['relay'], ag = rl['sockets']['agile'], dl = rl['sockets']['delta'];
+        want('relays: Agile 2 messages (150 bytes), interval 25, 1 close, recovery 500, up again; Delta 1 message; 40 bytes to the relay', ag['messages'] === 2 && ag['bytesIn'] === 150 && ag['receiptInterval'].max === 25 &&
+            ag['closes'] === 1 && ag['recovery'].max === 500 && ag['down'] === false && dl['messages'] === 1 && rl['bytesOut'] === 40 && rl['mode'] === null, rl);
+        const cn = tr['connection'];
+        want('connection: 1 interruption recovered in 800 ms, connect to open 120 then 500, 1 intentional, state from lmConnState', cn['interruptions'] === 1 && cn['recovered'] === 1 && cn['recovery'].max === 800 &&
+            cn['connectToOpen'].n === 2 && cn['connectToOpen'].max === 500 && cn['intentional'] === 1 && cn['connects'] === 2 && cn['state'] === 'open' && cn['down'] === false, cn);
+        const ml = tr['milestones'];
+        want('milestones: one connection of this capture, first world update 50, first world frame 65, play allowed 390', !!ml && ml.length === 1 && ml[0]['firstWorldUpdateMs'] === 50 && ml[0]['firstWorldFrameMs'] === 65 && ml[0]['playAllowedMs'] === 390, ml);
+        const vo = tr['voice'];
+        want('Voice (real readVoiceQuality): 2 samples, jitter 12, RTT 30, 2 lost of 100 (0.02), jitter buffer 10 ms per sample, 1 pass without inbound audio', voiced && vo['samples'] === 2 && vo['jitter'].max === 12 &&
+            vo['rtt'].max === 30 && vo['packetsLost'] === 2 && vo['packetsReceived'] === 98 && vo['lossRatio'] === 0.02 && vo['jitterBufferDelay'].n === 1 && vo['jitterBufferDelay'].max === 10 && vo['noSample'] === 1, vo);
+        const js = JSON.stringify(tr);
+        want('no nick, address, candidate or id in the transport report', !/SECRETNICK|secret\.example|wss:|192\.168|IT01A|CPxyz|ssrc/.test(js));
+        /* the call sites: one funnel per direction, the existing pong and keepalive, no new getStats call in voice-room.js */
+        const rd = (rel) => { const f = path.join(root, rel); return fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : ''; };
+        const rg = rd('LMexpress/engine/core/boot/runtime-globals.ts'), pa = rd('LMexpress/engine/core/world/proto-account.ts'), ap = rd('LMexpress/engine/core/app/app-ppv7.ts'), wl = rd('LMexpress/engine/core/world/ws-lifecycle.ts');
+        const sb = rd('LMexpress/standby-server.ts'), vr = rd('LMexpress/modules/voice/voice-room.ts');
+        want('call sites: the bytes after a send, the native pong rtt(0, ...), relayOut, conn(s, w), the relay socket hooks, readVoiceQuality on the speaking poll\'s report; getStats() still 3 times', (rg.match(/clientProfiler\.net\.out\(sender, message\.byteLength\)/g) || []).length === 2 && /_lmPN\.rtt\(0, pongRtt, this\._lmPingApprox === true\)/.test(pa) && /net\.relayOut\(value\.byteLength\)/.test(ap) &&
+            /clientProfiler\.net\.conn\(s, w\)/.test(wl) && /net\.relay\(isAltSock \? 1 : 0, event\.data\.byteLength\)/.test(sb) && /net\.rtt\(1, _lmRt\)/.test(sb) && /relayOpen\(isAlt \? 1 : 0\)/.test(sb) &&
+            /relayClose\(isAlt \? 1 : 0\)/.test(sb) && /readVoiceQuality\(stats, p\.talk, qNet\)/.test(vr) && (vr.match(/getStats\(\)/g) || []).length === 3);
+        net.reset();
+        const t2 = T();
+        want('a reset clears the scopes, relays, connection and Voice counts', Object.keys(t2['scopes']).length === 0 && Object.keys(t2['relay']['sockets']).length === 0 &&
+            t2['connection']['interruptions'] === 0 && t2['voice']['samples'] === 0, t2);
         return true;
     });
     /* section 2: clientProfiler.capture, one contract over the owners: bounded duration, frozen stopped snapshot,
