@@ -117,7 +117,7 @@ const PROJECTS = Object.freeze([
         sources: Object.freeze(globSources(path.join(DEV, 'tests'), TEST_GLOBS)),
         globs: TEST_GLOBS,
         extraTracked: Object.freeze(['tsconfig.tests.json']),
-        adopted: Object.freeze([])
+        adopted: Object.freeze(['noPropertyAccessFromIndexSignature'])
     },
     {
         /* The deployed Legend Mod player relay and monitor backend (server/lm-server),
