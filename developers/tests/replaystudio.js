@@ -4124,6 +4124,88 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     const m = metrics();
     check('match history: a new request keeps the last reply\'s games for the Champion / Hunter badges (' + m.top + ' / ' + m.hunt + ')', sent && m.top === 1 && m.hunt === 6);
 }
+/* #205 review 7657330812 P2: account A asks, the account switches, B logs in, A's late answer. The request and its
+ * answer travel on one ordered socket, the server (LegendWorld client.c, type 1080) answers in order with the account
+ * it holds then, and B may ask only once the server confirmed B's login (type 11 sets _lwAuth 'logged_in', its one
+ * writer), which it sends after A's answer. So A's answer reaches the client before B can ask, finds no request (the
+ * logout cleared it) and is dropped: B's badges never get A's games. A fake ordered socket and server, the real
+ * request / reply / availability functions */
+{
+    const toServer = [], toClient = [];
+    const games = { A: [{ topPosition: 1, playersEaten: 25 }], B: [{ topPosition: 3, playersEaten: 2 }] };
+    let serverUid = 'A';
+    const serve = () => {
+        while (toServer.length) {
+            const q = toServer.shift();
+            if (q.type === 1080 && serverUid)
+                toClient.push({ type: 1081, games: games[serverUid] || [] });
+            else if (q.type === 207)
+                serverUid = null;
+            else if (q.type === 102) {
+                serverUid = q.uid || null;
+                toClient.push({ type: 11 });
+            }
+        }
+    };
+    const hb = {
+        console: { log() { }, warn() { }, error() { } }, Date, Math, JSON, Number, String, Array, Object, isFinite,
+        setTimeout: () => 0, clearTimeout() { }, addEventListener() { },
+        location: { hostname: 'x' }, document: { getElementById: () => null },
+        legendmod: { isLegendWorld: true, isSocketOpen: () => true }, _lwAuth: { state: 'logged_in' },
+        application: { sendProto: (type) => { toServer.push({ type }); return true; } }
+    };
+    hb['window'] = hb;
+    vm.createContext(hb);
+    vm.runInContext(_lmReadSource('LMexpress/engine/core/stats/history-badges.js'), hb);
+    const request = hb['_lmMatchHistoryServerRequest'];
+    const reply = hb['_lmMatchHistoryServerReply'];
+    const metrics = () => hb['_lmBadgesMetrics'](null).m;
+    const deliver = () => { while (toClient.length) {
+        const a = toClient.shift();
+        if (a.type === 1081)
+            reply({ games: a.games });
+        else if (a.type === 11)
+            hb['_lwAuth'].state = 'logged_in';
+    } };
+    const askedA = request();
+    /* logout (agar-auth.js: opcode 207, then _lwResetAuthState, then _clearAccountDomainRuntime clears the history),
+     * B's login sent, the login not confirmed yet */
+    toServer.push({ type: 207 });
+    hb['_lwAuth'] = { state: 'idle' };
+    hb['_lmServerMatchHistory'] = null;
+    toServer.push({ type: 102, uid: 'B' });
+    hb['_lwAuth'].state = 'waiting_server';
+    const bEarly = request();
+    serve();
+    const order = toClient.map((x) => x.type).join();
+    deliver();
+    const afterA = hb['_lmServerMatchHistory'] === null && metrics().top === null;
+    const askedB = request();
+    serve();
+    deliver();
+    const mB = metrics();
+    const bOwn = askedB && mB.top === 0 && mB.hunt === 2; /* B: no win (A had one), 2 eaten (A 25) */
+    /* the source rules this rests on: one writer of 'logged_in' (the type 11 login reply), the logout sends 207 before
+     * it resets the login state, and the request needs that state */
+    const tsFiles = [];
+    const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+        const f = path.join(d, e.name);
+        if (e.isDirectory())
+            walk(f);
+        else if (f.endsWith('.ts'))
+            tsFiles.push(f);
+    } };
+    walk(path.join(__dirname, '..', '..', 'LMexpress'));
+    const writers = tsFiles.filter((f) => /_lwAuth\.state\s*=\s*['"]logged_in['"]/.test(fs.readFileSync(f, 'utf8'))).map((f) => path.basename(f));
+    const protoSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'world', 'proto-account.ts'), 'utf8');
+    const oneWriter = writers.join() === 'proto-account.ts' && /_lmProtoLogin\(u\)[\s\S]{0,900}_lwAuth\.state = 'logged_in'/.test(protoSrc);
+    const authSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'agar-config', 'agar-auth.ts'), 'utf8');
+    const logoutOrder = /setUint8\(0, 207\)[\s\S]{0,200}sendMessage\(logoutView\);\s*\}\s*window\._lwResetAuthState\(\);/.test(authSrc);
+    const gate = /function _lmMhServerAvailable\(\)[\s\S]{0,200}_lwAuth\.state === 'logged_in'/.test(_lmReadSource('LMexpress/engine/core/stats/history-badges.js'));
+    check('#205 review P2 match history across an account switch: A asks, logs out, B logs in; B cannot ask before the server confirms its login (type 11, after A\'s answer on the ordered socket), A\'s answer finds no request and is dropped, B gets only its own games; one writer of logged_in, 207 sent before the reset', askedA && !bEarly && order === '1081,11' && afterA && bOwn && oneWriter && logoutOrder && gate);
+    if (!(askedA && !bEarly && order === '1081,11' && afterA && bOwn && oneWriter && logoutOrder && gate))
+        console.log('  ' + JSON.stringify({ askedA, bEarly, order, afterA, bOwn, mB, writers, oneWriter, logoutOrder, gate }));
+}
 /* #205 badges (stats/history-badges.js): the tiers after the first 3 keep stable ids and the original
  * ones, an upgrade grants the ones already reached without a toast, a later crossing toasts once,
  * accounts and games stay apart, and the badge window shows the next tier's progress. */
@@ -4227,21 +4309,26 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
      * the thresholds of the new tiers at -1 / exact; the exact mass consumed digits are read first */
     {
         const num = vm.runInContext('_lmBdgNum', hb);
-        const bad = [true, ' ', '', [], [100000], '0x186a0', '1e5', '-5', -5, NaN, Infinity, '12x', {}, null, undefined].map(num);
-        const good = [num(0), num(100000), num('100000'), num({ toNumber: () => 1e9 }), num(1.5)];
-        const malformedOk = bad.every((x) => x === null) && good.join() === '0,100000,100000,1000000000,1.5';
+        /* review 7657330812: a fraction (a number or a Long's toNumber) is malformed too; a Long above 2^53 stays whole */
+        const bad = [true, ' ', '', [], [100000], '0x186a0', '1e5', '-5', -5, NaN, Infinity, '12x', {}, null, undefined, 1.5, 99999.9, '99999.9', { toNumber: () => 1.5 }].map(num);
+        const good = [num(0), num(100000), num('100000'), num({ toNumber: () => 1e9 }), num({ toNumber: () => 18446744073709552000 })];
+        const malformedOk = bad.every((x) => x === null) && good.join() === '0,100000,100000,1000000000,18446744073709552000';
         const acct4 = { userId: 'bounds' };
         const at = (st) => { lm.user = Object.assign({ level: 0, stats: st }, acct4); return update().earned; };
         const edge = (stat, id, n) => !at({ [stat]: n - 1 }).includes(id) && at({ [stat]: n }).includes(id);
         store.delete('lmBadges');
-        const bounds = edge('gamesPlayed', 'games4', 10000) && edge('gamesPlayed', 'games6', 100000) && edge('highestMass', 'mass4', 100000) && edge('highestMass', 'mass5', 200000) &&
+        const bounds = edge('gamesPlayed', 'games4', 10000) && edge('gamesPlayed', 'games5', 50000) && edge('gamesPlayed', 'games6', 100000) && edge('highestMass', 'mass4', 100000) && edge('highestMass', 'mass5', 200000) &&
             edge('massConsumed', 'eat4', 100000000) && edge('massConsumed', 'eat5', 1000000000) && edge('longestTimeAlive', 'life4', 7200) && edge('longestTimeAlive', 'life5', 10800);
         store.delete('lmBadges');
         const junk = at({ gamesPlayed: [100000], highestMass: true, massConsumed: '0x3b9aca00', longestTimeAlive: ' ' });
         const exact = at({ massConsumed: 5, _lmMassConsumedExact: '1000000000' }).includes('eat5');
-        check('#205 R2 badges: malformed numbers are unknown (no badge), digit strings and Longs count; each new tier at its threshold -1 / exact; the exact mass consumed digits first', malformedOk && bounds && junk.length === 0 && exact);
-        if (!(malformedOk && bounds && junk.length === 0 && exact))
-            console.log('  ' + JSON.stringify({ malformedOk, bad, good, bounds, junk, exact }));
+        store.delete('lmBadges');
+        /* a just-below fraction earns nothing (it would read as the threshold when rounded) */
+        const frac = at({ gamesPlayed: 49999.9, highestMass: 199999.5, longestTimeAlive: 10799.9 });
+        const fracOk = !frac.includes('games5') && !frac.includes('mass5') && !frac.includes('life5') && frac.length === 0;
+        check('#205 R2 badges: malformed numbers (also fractions) are unknown (no badge), digit strings and Longs count; each new tier at its threshold -1 / exact (games4-6, mass4-5, eat4-5, life4-5); the exact mass consumed digits first', malformedOk && bounds && junk.length === 0 && exact && fracOk);
+        if (!(malformedOk && bounds && junk.length === 0 && exact && fracOk))
+            console.log('  ' + JSON.stringify({ malformedOk, bad, good, bounds, junk, exact, frac }));
     }
     /* a logout (continuelogout calls _lmBadgesReset): the previous account's Badges button, its open badge window
      * and the daily trophy line leave #user-stats, its numbers are forgotten (a language change draws nothing) and
@@ -4259,8 +4346,12 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         lm.user = { userId: 'owner', level: 80, stats: { gamesPlayed: 100000 } };
         vm.runInContext('_lmBadgesSchedule', hb)({ gamesPlayed: 100000 }, lm.user);
         const scheduled = pending.length === 1;
+        /* (the earlier blocks' evaluations left it set) */
+        const lastBefore = !!hb['_lmBadgesLast'];
         lm.user = null;
         hb['_lmBadgesReset']();
+        /* review 7657330812 P3: the diagnostic snapshot of the last evaluation is not carried to the next account */
+        const lastGone = lastBefore && !('_lmBadgesLast' in hb);
         const state = vm.runInContext('_lmBadgesState', hb);
         const gone = !host.has('lm-badges') && !host.has('lm-badges-modal') && !host.has('lm-live-trophies-profile') && host.has('stats-content');
         const forgotten = state.m === null && state.earned.length === 0 && vm.runInContext('_lmBadgeStats === null && _lmBadgeStatsUser === null && _lmBadgeTimer === 0', hb) === true;
@@ -4268,9 +4359,9 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         hb['document'] = doc;
         hb['setTimeout'] = st;
         hb['clearTimeout'] = ct;
-        check('#205 badges after a logout: the previous account\'s Badges button, badge window and daily trophy line removed, its numbers forgotten, a scheduled evaluation dropped', gone && forgotten && noRun);
-        if (!(gone && forgotten && noRun))
-            console.log('  ' + JSON.stringify({ gone, forgotten, noRun, left: [...host.keys()], state }));
+        check('#205 badges after a logout: the previous account\'s Badges button, badge window and daily trophy line removed, its numbers and last evaluation snapshot forgotten, a scheduled evaluation dropped', gone && forgotten && noRun && lastGone);
+        if (!(gone && forgotten && noRun && lastGone))
+            console.log('  ' + JSON.stringify({ gone, forgotten, noRun, lastGone, left: [...host.keys()], state }));
     }
 }
 /* #146 LM-MED-CLIP-OWNER / LM-MED-CLIP-END: the real pickVideoMime, stopVideoClip and toggleVideoClip of

@@ -817,7 +817,9 @@ var _lmBadgeDefs = (function () {
 })();
 /* a number of the server's JSON or protobuf reply: a number, a decimal string of digits or a Long (toNumber).
  * Anything else (true, ' ', [], [100000], '0x186a0', '1e5', a negative or infinite value) is unknown, not a
- * value that could satisfy a badge (#205 review R2) */
+ * value that could satisfy a badge (#205 review R2). Every badge number is a whole count (games, mass, seconds,
+ * level, mass consumed), so a fraction (99999.9, a Long whose toNumber gives 1.5) is malformed and unknown too:
+ * shown rounded it could read as the threshold while still below it (#205 review 7657330812) */
 function _lmBdgNum(v) {
     var n;
     if (typeof v === 'number')
@@ -830,7 +832,7 @@ function _lmBdgNum(v) {
     }
     else
         n = null;
-    return typeof n === 'number' && isFinite(n) && n >= 0 ? n : null;
+    return typeof n === 'number' && isFinite(n) && n >= 0 && Math.floor(n) === n ? n : null;
 }
 function _lmBdgName(d) { return _lmMhT(d.nameKey, d.name) + (d.tier ? ' ' + d.tier : ''); }
 /* a badge number as its need reads: a time as "2 h" / "1 h 20 min" / "45 min", another number grouped
@@ -1097,6 +1099,8 @@ function _lmBadgesReset() {
     _lmBadgeStats = null;
     _lmBadgeStatsUser = null;
     _lmBadgesState = { m: null, earned: [] };
+    /* the last evaluation's earned / toasted ids (a diagnostic snapshot): not carried to the next account */
+    delete window._lmBadgesLast;
     ['lm-badges', 'lm-badges-modal', 'lm-live-trophies-profile'].forEach(function (id) {
         var e = document.getElementById(id);
         if (e && e.parentNode)
