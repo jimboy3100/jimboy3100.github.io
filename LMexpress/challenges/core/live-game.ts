@@ -326,6 +326,10 @@
                 let s = '';
                 for (let i = 0; i < b.length; i++) s += (b[i] as number).toString(16).padStart(2, '0');
                 return s;
+            },
+            link() {
+                const ws = W.ogarioWS, rs = ws && typeof ws.getRelayState === 'function' ? ws.getRelayState() : null;
+                return { gen: rs && rs.agileGen ? rs.agileGen : 0, seq: rs && rs.agileRoomSeq ? rs.agileRoomSeq : 0 };
             }
         };
     }

@@ -1668,10 +1668,14 @@ function lmTouchLayoutName(k) {
     return !n || n.length > 24 || n === '__proto__' || n === 'constructor' || n === 'prototype' ? null : n;
 }
 /* the named touch layouts as the editor's cleanStore keeps every one of them (#212 F04): at most 12, a name it keeps
- * that no other entry also cleans to, and each orientation kept */
+ * that no other entry also cleans to, and each orientation kept; the current layout too (#212 F06): none (absent or null,
+ * an orientation null: the default controls) or an object whose every orientation the editor keeps */
 /** @param {unknown} v @returns {boolean} */
 function lmTouchLayoutsFit(v) {
     if (!lmIsRec(v))
+        return false;
+    var cur = v['current'];
+    if (cur !== undefined && cur !== null && (!lmIsRec(cur) || !lmTouchLayoutFits(cur['landscape']) || !lmTouchLayoutFits(cur['portrait'])))
         return false;
     var named = v['named'];
     if (named === undefined)

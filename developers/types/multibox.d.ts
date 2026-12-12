@@ -86,6 +86,9 @@ interface Spect {
     _connectSeq?: undefined;
     /* the main connection's measured ping: no unit writes one (readers fall back to drawRender.ping) */
     ping?: number | null;
+    /* performance.now() of the pong a unit's own ping was measured from: without it (or older than its socket's
+     * _openedAt, or 9000 ms) the stats line does not show ping as the unit's (#210 SET-R03) */
+    pingAt?: number;
     /* its last leaderboard (opcode 53 / 49: the row of its own player has id 'isPlayer') */
     leaderboard?: LmLbRow[];
     /* one more at each new transform (spect.js: its cells placed again) */

@@ -4014,6 +4014,90 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     st.setItem = setItem;
     twCtx['toastr'] = toastr0;
     rl['refused'] = heActiveStored() === 'Mine' && heR.active() === 'Mine' && heR.shownLayout() === '' && reloadActive() === 'Mine' && J(twToasts) === J(['warning']);
+    /* #211 TH-R06: the phone minimap's enlargement (the owner's temporary boost of a layout-owned minimap) is the
+     * player's: a preview naming the active layout is no showing at all; a preview of another layout, its Revert, its
+     * timer and a newer preview leave the enlargement; a tap during the preview (a newer adjustment) stays; Keep (a
+     * layout chosen) ends it as applyLayout always did */
+    type HeMore = HeReal & { boost(id: string, f: number): void; boosted(id: string): boolean; deleteLayout(n: string): boolean; saveLayout(n: string, c: unknown): string;
+        setPreview(p: unknown): void; showLayout(n: string): boolean };
+    const he6 = heR as HeMore;
+    heStore('Mine'); heR._internal.reset();
+    he6.boost('minimap', 2);
+    const r6: Record<string, boolean> = { boostSet: he6.boosted('minimap') };
+    twL.preview({ theme: { mainColor: '#808080' }, hudLayout: 'Mine' }, 'B1', 15000);
+    r6['sameIsNoop'] = heR.shownLayout() === '' && he6.boosted('minimap') && heActiveStored() === 'Mine';
+    twL.revert();
+    twL.preview({ theme: { mainColor: '#818181' }, hudLayout: 'Wide' }, 'B2', 15000);
+    r6['shownKeepsBoost'] = heR.shownLayout() === 'Wide' && he6.boosted('minimap');
+    twL.revert();
+    r6['revertKeepsBoost'] = heR.shownLayout() === '' && he6.boosted('minimap') && heR.active() === 'Mine';
+    twL.preview({ theme: { mainColor: '#828282' }, hudLayout: 'Wide' }, 'B3', 15000);
+    twL.preview({ theme: { mainColor: '#838383' }, hudLayout: 'Mine' }, 'B4', 15000);
+    r6['replacedKeepsBoost'] = heR.shownLayout() === '' && he6.boosted('minimap');
+    twL.revert();
+    const ticks6: (() => void)[] = [];
+    twCtx['setInterval'] = (f: () => void) => { ticks6.push(f); return 1; };
+    twL.preview({ theme: { mainColor: '#848484' }, hudLayout: 'Wide' }, 'B5', 1000);
+    twCtx['setInterval'] = setInterval0;
+    twCtx['Date'] = { now: () => Date.now() + 60000 };
+    ticks6.forEach((f) => f());
+    twCtx['Date'] = Date0;
+    r6['timerKeepsBoost'] = ticks6.length === 1 && !twApi.previewing() && heR.shownLayout() === '' && he6.boosted('minimap');
+    twL.preview({ theme: { mainColor: '#858585' }, hudLayout: 'Wide' }, 'B6', 15000);
+    he6.boost('minimap', 0);
+    twL.revert();
+    r6['newerTapStays'] = !he6.boosted('minimap') && heR.shownLayout() === '';
+    he6.boost('minimap', 2);
+    twL.preview({ theme: { mainColor: '#868686' }, hudLayout: 'Wide' }, 'B7', 15000);
+    twL.keep();
+    r6['keepEndsBoost'] = heR.active() === 'Wide' && !he6.boosted('minimap') && !st.getItem(HEK)!.includes('boost');
+    check('Theme Workshop (#211 TH-R06): a preview of the active HUD layout changes nothing; the minimap enlargement stays through a preview of another layout, its Revert, the timer and a newer preview; a tap during the preview stays; Keep (a layout chosen) ends it; nothing of it is stored',
+        Object.values(r6).every(Boolean), J(r6));
+    /* #211 TH-R07: a deletion of the active layout during a preview is a newer choice: Keep and Revert leave the normal
+     * HUD; a deletion of the shown layout ends the showing (Keep then chooses nothing, also after the name is saved
+     * again); a refused deletion and an unrelated one leave the preview, whose Keep still chooses it; the editor's own
+     * draft (setPreview) does not touch the showing */
+    const heStore3 = (active: string) => st.setItem(HEK, J({ v: 1, active, list: [{ name: 'Mine', c: { leaderboard: { lock: true } } }, { name: 'Wide', c: { minimap: { hide: true } } },
+        { name: 'Other', c: { minimap: { lock: true } } }], prefs: { snap: true, grid: 0 } }));
+    const r7: Record<string, boolean> = {};
+    const fresh7 = () => { heStore3('Mine'); heR._internal.reset(); };
+    fresh7();
+    twL.preview({ theme: { mainColor: '#909090' }, hudLayout: 'Wide' }, 'D1', 15000);
+    const del1 = he6.deleteLayout('Mine');
+    r7['activeDeletedEndsShowing'] = del1 && heR.shownLayout() === '' && heR.active() === '' && heActiveStored() === '';
+    twL.keep();
+    r7['activeDeletedKeep'] = heR.active() === '' && heActiveStored() === '' && reloadActive() === '';
+    fresh7();
+    twL.preview({ theme: { mainColor: '#919191' }, hudLayout: 'Wide' }, 'D2', 15000);
+    he6.deleteLayout('Mine');
+    twL.revert();
+    r7['activeDeletedRevert'] = heR.active() === '' && heActiveStored() === '' && heR.shownLayout() === '';
+    fresh7();
+    twL.preview({ theme: { mainColor: '#929292' }, hudLayout: 'Wide' }, 'D3', 15000);
+    he6.deleteLayout('Wide');
+    r7['shownDeleted'] = heR.shownLayout() === '';
+    he6.saveLayout('Wide', { minimap: { lock: true } });
+    twL.keep();
+    r7['shownDeletedRecreatedKeep'] = heR.active() === 'Mine' && heActiveStored() === 'Mine';
+    fresh7();
+    twL.preview({ theme: { mainColor: '#939393' }, hudLayout: 'Wide' }, 'D4', 15000);
+    st.setItem = (k: string, v: string) => { if (k === HEK) throw new Error('QuotaExceededError'); setItem(k, v); };
+    const del4 = he6.deleteLayout('Mine');
+    st.setItem = setItem;
+    r7['failedDeletionLeavesPreview'] = !del4 && heR.shownLayout() === 'Wide' && heR.active() === 'Mine';
+    twL.keep();
+    r7['failedDeletionKeep'] = heR.active() === 'Wide' && heActiveStored() === 'Wide';
+    fresh7();
+    twL.preview({ theme: { mainColor: '#949494' }, hudLayout: 'Wide' }, 'D5', 15000);
+    he6.deleteLayout('Other');
+    r7['unrelatedDeletion'] = heR.shownLayout() === 'Wide';
+    he6.setPreview({ c: { minimap: { lock: true } }, editing: true });
+    he6.setPreview(null);
+    r7['editorDraftLeavesShowing'] = heR.shownLayout() === 'Wide';
+    twL.keep();
+    r7['unrelatedKeep'] = heR.active() === 'Wide' && heActiveStored() === 'Wide';
+    check('Theme Workshop (#211 TH-R07): deleting the active HUD layout during a preview ends the showing (Keep and Revert leave the normal HUD); deleting the shown one ends it (Keep chooses nothing, also once the name is saved again); a refused or unrelated deletion and the editor\'s own draft leave the preview',
+        Object.values(r7).every(Boolean), J(r7));
     check('Theme Workshop (#211 TH-R05): a theme\'s HUD layout is only shown during the preview (not stored: a reload keeps the player\'s), Keep chooses and stores it, Revert / a newer preview / the timer end the showing, a layout chosen during the preview stays, no or an unknown hudLayout changes nothing, a refused save on Keep stores nothing',
         Object.keys(rl).every((k) => rl[k] === true), J(rl));
 }
@@ -4929,7 +5013,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     /* hook: storage fault injection (UI198-R14 follow-up): readFail refuses every read; onSet runs before a write and
      * throws to refuse it (n: the number of writes so far) */
     const impRun = (failKey: string | null, code: Record<string, unknown> = { neuL: 2 }, storedL = '{"oldL":1}',
-        hook: { readFail?: boolean, onSet?: (k: string, v: string, n: number, store: Record<string, string>) => void } = {}) => {
+        hook: { readFail?: boolean, bare?: boolean, onSet?: (k: string, v: string, n: number, store: Record<string, string>) => void } = {}) => {
         const store: Record<string, string> = { 'lm-mobile-prefs': '{"old":1}', 'lm-mobile-layouts': storedL };
         const toasts: string[] = [];
         let sets = 0;
@@ -4949,7 +5033,8 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         ictx['reloadPrefs'] = () => { (ictx['reloads'] as number)++; };
         ictx['savePrefs'] = () => { (ictx['saves'] as number)++; };
         vm.createContext(ictx);
-        vm.runInContext(['lmIsRec', 'LM_TOUCH_CONTROL_IDS', 'lmTouchNum', 'lmTouchLayoutFits', 'LM_TOUCH_MAX_NAMED', 'lmTouchLayoutName', 'lmTouchLayoutsFit', 'lmTouchNamedKept'].map((n) => mapAst.symbol(n)).join('\n') + '\n' + mob.symbol('/boot/mergeShareLayouts') + '\n' +
+        /* bare (#212 F06): a page without map-settings.js' rules */
+        vm.runInContext((hook.bare ? '' : ['lmIsRec', 'LM_TOUCH_CONTROL_IDS', 'lmTouchNum', 'lmTouchLayoutFits', 'LM_TOUCH_MAX_NAMED', 'lmTouchLayoutName', 'lmTouchLayoutsFit', 'lmTouchNamedKept'].map((n) => mapAst.symbol(n)).join('\n')) + '\n' + mob.symbol('/boot/mergeShareLayouts') + '\n' +
             mob.symbol('/boot/importFromBox') + '\nimportFromBox();', ictx);
         return { store, toasts, box: (ictx['shareBox'] as { value: string }).value, reloads: ictx['reloads'] as number, gen: ictx['shareGen'] as number };
     };
@@ -4998,7 +5083,21 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
             const over = impRun(null, { v: 1, current: pair(0.7), named: { Theirs: pair(0.8) }, active: 'Theirs' }, devFull);
             const fits = impRun(null, { v: 1, current: pair(0.7), named: { Local11: pair(0.9), ' Local3 ': pair(0.95) }, active: 'Local11' }, devFull);
             const e = lay(empty), o = lay(older), b = lay(both);
+            /* #212 F06: a malformed current layout (an orientation the editor drops, or no object) refuses the code, this
+             * device's current layout and the code stay; both orientations null (the default controls) go in; a page
+             * without the rules refuses the layouts too */
+            const refused = (r: ReturnType<typeof impRun>, stored: string) => r.store['lm-mobile-layouts'] === stored && r.store['lm-mobile-prefs'] === '{"old":1}' &&
+                r.box === 'CODE' && r.reloads === 0 && J(r.toasts) === J(['warning:misc.mobile.shareInvalid']);
+            const curBad = impRun(null, { v: 1, current: { landscape: { controls: { split: { cx: 'bad', cy: 0.5 } } }, portrait: null }, named: {} }, dev);
+            const curNum = impRun(null, { v: 1, current: 5, named: {} }, dev);
+            const curNull = impRun(null, { v: 1, current: { landscape: null, portrait: null }, named: {} }, dev);
+            const bare = impRun(null, { v: 1, current: pair(0.5), named: {} }, dev, { bare: true });
+            const n0 = lay(curNull);
             return {
+                shareCurBadRefused: refused(curBad, dev) && refused(curNum, dev),
+                shareCurNullIn: J(n0['current']) === J({ landscape: null, portrait: null }) && J(n0['named']) === J({ Mine: pair(0.2), Both: pair(0.3) }) && curNull.box === '' &&
+                    J(curNull.toasts) === J(['success:misc.mobile.shareImported']),
+                shareNoRulesRefused: refused(bare, dev),
                 shareEmptyKeeps: J(e['named']) === J({ Mine: pair(0.2), Both: pair(0.3) }) && J(e['current']) === J(pair(0.5)) && e['active'] === null && e['snap'] === false,
                 shareOlderKeeps: J(o['named']) === J({ Mine: pair(0.2), Both: pair(0.3) }) && J(o['current']) === J(pair(0.6)),
                 shareAddsFirst: J(b['named']) === J({ Theirs: pair(0.8), Both: pair(0.9), Mine: pair(0.2) }) && b['active'] === 'Theirs',
@@ -5147,8 +5246,20 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const dead = line();
     Object.assign(unitP2, { playerMass: 300, playerSplitCells: 3 });
     const alive = line();
+    /* #210 SET-R03 (review 7657327246): a unit's ping is its own only as a measurement of its open connection (pingAt
+     * after _openedAt, at most 9000 ms old); without pingAt (unknown freshness), from before a reconnect, silent for
+     * longer or with the socket closed: the main one's, named P1 */
     unitP2['ping'] = 77;
+    const unknown = line();
+    let open = true;
+    Object.assign(unitP2, { pingAt: 18000, _openedAt: 15000, isSocketOpen: () => open });
     const own = line();
+    unitP2['_openedAt'] = 18500;
+    const reconnected = line();
+    Object.assign(unitP2, { _openedAt: 15000, pingAt: 10000 });
+    const silent = line();
+    unitP2['pingAt'] = 18000; open = false;
+    const closed = line();
     hctx['multiboxPlayerEnabled'] = 0;
     (hctx['drawRender'] as Record<string, unknown>)['pingAt'] = 1000;
     const main = line();
@@ -5157,9 +5268,9 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     check('#210 SET-R03/R04 stats line: a controlled unit without its own ping shows PING P1 / PPS P1 (never as its own), its own ping plainly, no value of a dead unit; P1 alone: PING / PPS with the stale mark; inferred limit n/~16',
         !/Mass|\/~?16/.test(dead) && /PING P1: 42/.test(dead) && /PPS P1: /.test(dead) &&
         /Mass: 300/.test(alive) && /3\/~16/.test(alive) && /PING P1: 42(?!\?)/.test(alive) &&
-        /PING: 77/.test(own) && !/PING P1/.test(own) &&
+        /PING: 77/.test(own) && !/PING P1/.test(own) && [unknown, reconnected, silent, closed].every((l) => /PING P1: 42/.test(l) && !/77/.test(l)) &&
         /Mass: 900/.test(main) && /4\/~16/.test(main) && /PING: 42\?/.test(main) && /PPS: /.test(main) && !/P1/.test(main) && /4\/16/.test(known),
-        J([dead, alive, own, main, known]));
+        J([dead, alive, own, unknown, reconnected, silent, closed, main, known]));
 }
 
 /* #210 SET-R07: Copy debug info is privacy-safe by construction: without the redaction (missing,
@@ -5222,6 +5333,8 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     rctx['lmWinSet'] = (n: string, v: unknown) => { rctx[n] = v; };
     vm.createContext(rctx);
     st.setItem('_lmSyncMeta', J({ updatedAt: 50 }));
+    /* the stored settings a copy needs (#210 SET-R16: none and none to store: nothing is sent) */
+    st.setItem('ogarioSettings', J({ showGrid: true }));
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), rctx, { filename: 'settings-io.js' });
     const ls = (rctx['LM'] as { settings: { initAutoSync(): void; syncPushNow(i?: boolean): void; syncNoteReset(): void } }).settings;
     const rev = (): number => (JSON.parse(st.getItem('_lmSyncMeta') || '{"updatedAt":0}') as { updatedAt: number }).updatedAt;
@@ -5402,6 +5515,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         c2['window'] = c2; c2['lmWinGet'] = (n: string) => c2[n]; c2['lmWinSet'] = (n: string, v: unknown) => { c2[n] = v; };
         vm.createContext(c2);
         st2.setItem('_lmSyncMeta', J({ updatedAt: 50 }));
+        st2.setItem('ogarioSettings', J({ showGrid: true }));
         vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), c2, { filename: 'settings-io.js' });
         const ls2 = (c2['LM'] as { settings: { initAutoSync(): void; syncPushNow(i?: boolean): void } }).settings;
         const rev2 = (): number => (JSON.parse(st2.getItem('_lmSyncMeta') || '{"updatedAt":0}') as { updatedAt: number }).updatedAt;
@@ -5572,6 +5686,86 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         const stampRefused = e.io.syncNoteReset() === false && e.rev() === 50;
         failSet.clear();
         rv210['r15io'] = optOutRefused && optOutOk && stampRefused;
+    }
+    /* review 7657327246: SET-R16 a copy without the settings a reset needs is never sent (a push, the copy a pull sends an
+     * older peer) and goes once they can be stored; a refused stamp sends nothing. SET-R17 an ack below the revision sent
+     * is a refusing peer (one with sync off is not); a peer told an older revision before a newer copy came from another
+     * is sent the stored newest copy once (no new revision), and no exchange follows that one */
+    {
+        type SyncH = { runBridgeExchange(m: 'pull' | 'push', d?: (i: boolean) => void): void; refusals(): { stamp: number; peer: number } };
+        const helpers = (c: Record<string, unknown>) => (c['LM'] as { settings: { _syncHelpers: SyncH } }).settings._syncHelpers;
+        const posts = (f: RFrame) => f.contentWindow.posted.filter((m) => m['type'] === 'push');
+        const r16: Record<string, boolean> = {};
+        /* the reset: no stored settings, their save refused */
+        const g = freshIo({ settingsAutoSync: true }, 'complete'), gh = helpers(g.c);
+        let saves = 0, refuse = true;
+        g.c['application'] = { saveSettings(o: unknown, n: string) { saves++; if (refuse) throw new Error('quota'); g.st.setItem(n, J({ settingsAutoSync: true, d: 1 })); return o ? undefined : false; } };
+        gh.runBridgeExchange('push');
+        r16['pushNotSent'] = g.all.length === 0 && saves === 1 && g.rev() === 50;
+        gh.runBridgeExchange('pull');
+        const gp = g.live();
+        gp.forEach((f) => g.say(f, { type: 'ready', updatedAt: 10 }));
+        r16['pullSendsNothing'] = gp.length === 3 && gp.every((f) => posts(f).length === 0 && f.removed) && g.rev() === 50;
+        refuse = false;
+        gh.runBridgeExchange('push');
+        const gq = g.live();
+        gq.forEach((f) => g.say(f, { type: 'ready', updatedAt: 10 }));
+        r16['recovered'] = gq.length === 3 && gq.every((f) => posts(f).length === 1 && posts(f)[0]!['updatedAt'] === 50 &&
+            (posts(f)[0]!['payload'] as Record<string, string>)['ogarioSettings'] === J({ settingsAutoSync: true, d: 1 }));
+        gq.forEach((f) => g.say(f, { type: 'ack', updatedAt: 50 }));
+        /* a refused stamp: nothing planned or sent; the next save stamps and sends */
+        const h = freshIo({ settingsAutoSync: true }, 'complete'), hh = helpers(h.c);
+        h.st.setItem('ogarioSettings', J({ showGrid: true }));
+        h.timers.shift()!();
+        h.timers.splice(0);
+        h.live().forEach((f) => h.say(f, { type: 'ready', updatedAt: 50 }));
+        failSet.add('_lmSyncMeta');
+        h.io.syncPushNow(true);
+        r16['stampRefused'] = h.live().length === 0 && h.timers.length === 0 && h.rev() === 50 && hh.refusals().stamp === 1;
+        failSet.clear();
+        h.io.syncPushNow(true);
+        r16['stampAgain'] = h.live().length === 3 && h.rev() > 50;
+        check('#210 SET-R16 a copy without the settings a reset needs is not sent (push, or the copy a pull sends an older peer); once the defaults can be stored it goes with them; a refused stamp sends nothing and the next save stamps and sends',
+            Object.values(r16).every(Boolean), J(r16));
+        const r17: Record<string, boolean> = {};
+        /* acks: below the revision sent (refused), with sync off, at it */
+        const k = freshIo({ settingsAutoSync: true }, 'complete'), kh = helpers(k.c);
+        k.st.setItem('ogarioSettings', J({ showGrid: true }));
+        kh.runBridgeExchange('push');
+        const kp = k.live();
+        kp.forEach((f) => k.say(f, { type: 'ready', updatedAt: 10 }));
+        k.say(kp[0]!, { type: 'ack', updatedAt: 10 });
+        k.say(kp[1]!, { type: 'ack', updatedAt: 0, off: true });
+        k.say(kp[2]!, { type: 'ack', updatedAt: 50 });
+        r17['ackRefusal'] = kh.refusals().peer === 1 && k.live().length === 0;
+        /* three peers: A older answers first (sent this site's 50, stores it), B has a newer copy (90, taken), C has it too */
+        const m = freshIo({ settingsAutoSync: true }, 'complete'), mh = helpers(m.c);
+        m.st.setItem('ogarioSettings', J({ showGrid: true }));
+        mh.runBridgeExchange('pull');
+        const mp = m.live();
+        m.say(mp[0]!, { type: 'ready', updatedAt: 10 });
+        r17['olderSentFirst'] = posts(mp[0]!).length === 1 && posts(mp[0]!)[0]!['updatedAt'] === 50;
+        m.say(mp[0]!, { type: 'ack', updatedAt: 50 });
+        m.say(mp[1]!, { type: 'ready', updatedAt: 90, payload: { languagemod: '9', ogarioSettings: J({ showGrid: false }) } });
+        m.say(mp[2]!, { type: 'ready', updatedAt: 90, payload: { languagemod: '9', ogarioSettings: J({ showGrid: false }) } });
+        const fan = m.live();
+        r17['fanOutOnce'] = m.rev() === 90 && fan.length === 3 && m.all.length === 6;
+        fan.forEach((f) => m.say(f, { type: 'ready', updatedAt: f === fan[0] ? 50 : 90 }));
+        r17['newestToAll'] = fan.every((f) => posts(f).length === 1 && posts(f)[0]!['updatedAt'] === 90 &&
+            (posts(f)[0]!['payload'] as Record<string, string>)['languagemod'] === '9') && m.rev() === 90;
+        /* A cannot store it: told, no further exchange (A takes it at its own next pull) */
+        m.say(fan[0]!, { type: 'ack', updatedAt: 50 });
+        m.say(fan[1]!, { type: 'ack', updatedAt: 90 });
+        m.say(fan[2]!, { type: 'ack', updatedAt: 90 });
+        r17['refusedNoLoop'] = mh.refusals().peer === 1 && m.live().length === 0 && m.all.length === 6;
+        /* every peer already at the newest copy: no fan-out */
+        const n = freshIo({ settingsAutoSync: true }, 'complete'), nh = helpers(n.c);
+        n.st.setItem('ogarioSettings', J({ showGrid: true }));
+        nh.runBridgeExchange('pull');
+        n.live().forEach((f) => n.say(f, { type: 'ready', updatedAt: 90, payload: { languagemod: '9' } }));
+        r17['noFanOutWhenEqual'] = n.rev() === 90 && n.live().length === 0 && n.all.length === 3;
+        check('#210 SET-R17 an ack below the revision sent counts as a refusing peer (sync off does not); a peer told an older revision before another peer\'s newer copy was taken gets the stored newest copy once (no new revision, the others ignore it); a refusal then starts nothing more; no fan-out when every peer has it',
+            Object.values(r17).every(Boolean), J(r17));
     }
     const appMenuSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-menu.js'), 'utf8');
     const rs = vm.runInContext('({' + sourceAst.symbols(appMenuSrc, 'app-menu.js').symbol('_lmResetStoredSettings') + '})', (() => {
@@ -6602,8 +6796,12 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
             const edClean = edOwn.cleanStore;
             /* #212 F04: the import rule's control list is the editor's, and an entry fits only when the editor keeps it with every orientation it sets */
             const ctlIds = Object.entries((ctx as unknown as Bag)['LM_TOUCH_CONTROL_IDS'] as Record<string, number>).map(([id, z]) => id + (z ? 1 : 0)).join();
+            /* #212 F06: and the current layout, none or every orientation it sets kept */
             const keptWhole = (v: unknown): boolean => {
-                const nm = (v as { named: Bag }).named, kept = edClean(v).named;
+                const nm = (v as { named: Bag }).named, kept = edClean(v).named, cur = (v as Bag)['current'], kc = (edClean(v) as unknown as { current: Bag }).current;
+                if (cur !== undefined && cur !== null && (typeof cur !== 'object' || Array.isArray(cur) ||
+                    !['landscape', 'portrait'].every((o) => (cur as Bag)[o] === null || (cur as Bag)[o] === undefined || kc[o] !== null))) return false;
+                if (nm === undefined) return true;
                 return Object.keys(kept).length === Object.keys(nm).length && Object.keys(nm).every((k) => {
                     const e = nm[k] as Bag, c = kept[k.trim()];
                     return !!c && ['landscape', 'portrait'].every((o) => e[o] === null || e[o] === undefined || (c as Bag)[o] !== null);
@@ -6624,7 +6822,9 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
                     { v: 1, named: { Bad: { landscape: { controls: { split: { cx: 'bad', cy: 0.5 } } } } } }, { v: 1, named: { Good: { landscape: T1, portrait: null } } },
                     { v: 1, named: { Joy: { portrait: { controls: { joystick: { cx: 0.2, cy: 0.8 } } } } } }, { v: 1, named: { Joy: { portrait: { controls: { joystick: { cx: 0.2, cy: 0.8, w: 0.3, h: '0.4' } } } } } },
                     { v: 1, named: { Old: { landscape: { controls: { gone: { cx: 0.1, cy: 0.1 } } } } } }, { v: 1, named: { Mixed: { landscape: { controls: { gone: { cx: 0.1, cy: 0.1 }, feed: { cx: 0.9, cy: 0.9 } } } } } },
-                    { v: 1, named: { A: { landscape: T1 }, ' A ': { portrait: T1 } } }, { v: 1, named: many }, { v: 1, named: { Arr: { landscape: [T1] } } }],
+                    { v: 1, named: { A: { landscape: T1 }, ' A ': { portrait: T1 } } }, { v: 1, named: many }, { v: 1, named: { Arr: { landscape: [T1] } } },
+                    { v: 1, current: { landscape: { controls: { split: { cx: 'bad', cy: 0.5 } } }, portrait: null }, named: {} }, { v: 1, current: { landscape: null, portrait: null }, named: {} },
+                    { v: 1, current: { landscape: T1, portrait: { controls: { gone: { cx: 0.1, cy: 0.1 } } } } }, { v: 1, current: { portrait: T1 } }, { v: 1, current: 5, named: {} }, { v: 1, current: [T1] }],
                     keptWhole],
                 ['lmRadialMenu', [{ v: 1, items: ['hk-split', 'hk-feed'] }, { v: 1, items: ['hk-radialMenu'] }, { v: 1, items: [5] }, { v: 1, items: ['split'] }, { v: 1, items: [] }],
                     (v) => radClean(v).length === (v as { items: unknown[] }).items.length],
@@ -7120,6 +7320,26 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     /* the same tab saves again once storage takes it: both are written */
     f2.St.saveThemeSettings();
     const f05retry = mem.get('leadbtext') === 'new' && stored()['hudLeaderboardTitle'] === 'new' && tab().ds['hudLeaderboardTitle'] === 'new';
+    /* #212 review 7657333880: a refused theme write and a refused put-back: the save throws (the player is told), the
+     * own key keeps the new value, the next load folds it in and shows it with the theme (no mix); the next save of the
+     * same tab does not write the own key again */
+    const fc = tab();
+    fc.ds['hudLeaderboardTitle'] = 'both';
+    const fcStore = store.setItem;
+    let fcSets = 0;
+    failW.add('ogarioThemeSettings');
+    store.setItem = (k: string, v: string): void => { if (k === 'leadbtext' && v !== 'both') throw new Error('QuotaExceededError'); fcStore(k, v); };
+    const comboThrows = thr(() => fc.St.saveThemeSettings());
+    store.setItem = (k: string, v: string): void => { if (k === 'leadbtext') fcSets++; fcStore(k, v); };
+    failW.delete('ogarioThemeSettings');
+    const comboAlias = mem.get('leadbtext') === 'both' && stored()['hudLeaderboardTitle'] === 'new';
+    fc.St.saveThemeSettings();
+    const comboRetry = fcSets === 0 && stored()['hudLeaderboardTitle'] === 'both';
+    store.setItem = fcStore;
+    mem.set('ogarioThemeSettings', J(Object.assign(stored(), { hudLeaderboardTitle: 'new' })));
+    const fcLoad = tab();
+    const f05combined = comboThrows && comboAlias && comboRetry && fcLoad.ds['hudLeaderboardTitle'] === 'both' && stored()['hudLeaderboardTitle'] === 'both';
+    mem.set('leadbtext', 'new'); mem.set('ogarioThemeSettings', J(Object.assign(stored(), { hudLeaderboardTitle: 'new' })));
     failR.add('leadbtext');
     const f3 = tab();
     failR.delete('leadbtext');
@@ -7132,7 +7352,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     f4.ds['hudLeaderboardTitle'] = '';
     f4.St.saveThemeSettings();
     const f05clear = mem.get('leadbtext') === '' && stored()['hudLeaderboardTitle'] === '' && tab().ds['hudLeaderboardTitle'] === '';
-    const cases = { folded, reloadSame, preview, preset, exported, olderWins, field, big, f05alias, f05theme, f05retry, f05unread, f05unreadGone, f05clear };
+    const cases = { folded, reloadSame, preview, preset, exported, olderWins, field, big, f05alias, f05theme, f05retry, f05combined, f05unread, f05unreadGone, f05clear };
     check('#212 HUD pictures and titles in the theme: an older user\'s own keys are folded in unchanged (own keys kept), a reload writes nothing, a preview writes nothing, a preset shows them and writes the own keys, the export carries them, an older version\'s later change wins, a field edit follows, a picture the theme does not take stays in its own key; F05: the theme and the own keys are committed together (a refused own-key or theme write leaves neither, a reload shows no mix; an unread own key is not written over; an explicit clear reaches the own key)',
         Object.values(cases).every(Boolean), J({ cases, st1, shownCalls }));
 }

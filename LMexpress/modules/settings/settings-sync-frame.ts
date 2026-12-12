@@ -230,11 +230,14 @@
             if (hostOn && remoteAt > localAt && msg.payload && typeof msg.payload === 'object' && !Array.isArray(msg.payload)) {
                 writeSafePayload(msg.payload as Record<string, unknown>, remoteAt, ev.origin);
             }
+            /* the revision held now: below the one pushed, the storage refused it (#210 SET-R17); off tells a
+             * site with sync off (it stores nothing by choice) from one that could not store */
             srcWin.postMessage({
                 ns: 'lm-sync',
                 type: 'ack',
                 origin: window.location.origin,
-                updatedAt: hostOn ? readUpdatedAt() : 0
+                updatedAt: hostOn ? readUpdatedAt() : 0,
+                off: !hostOn
             }, ev.origin);
         }
     });

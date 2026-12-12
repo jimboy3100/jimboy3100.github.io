@@ -1673,6 +1673,7 @@ if (!window.recovery) {
             var protoReady = !!(active && transportOpen && active._lmProtoReady && active.playerID);
             var roomRegistered = !!(protoReady && roomSeq > 0 && hasRoomRegBuf() && (!usingAlt || altRoomReadySeq === roomSeq));
             var peerCount = usingAlt ? Object.keys(altPeers).length : Object.keys(masterPeers).length;
+            var agileReady = !!altSock && isCurrentReadyAlt(altSock);
             return {
                 mode: mode,
                 transportOpen: transportOpen,
@@ -1681,7 +1682,9 @@ if (!window.recovery) {
                 teammateSynced: peerCount > 0,
                 peerCount: peerCount,
                 playerID: active && active.playerID ? (active.playerID >>> 0) : 0,
-                roomRev: roomRev
+                roomRev: roomRev,
+                agileGen: agileReady && altSock ? ((altSock._lmConnGen || relayGen) >>> 0) : 0,
+                agileRoomSeq: agileReady ? roomSeq : 0
             };
         }.bind(this);
         this.sendChatNow = function (data) {

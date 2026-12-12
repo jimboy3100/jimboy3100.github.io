@@ -875,6 +875,8 @@ interface LmSettingsModule {
         stripSecretsFromSyncBag: (raw: Record<string, string>) => Record<string, string>;
         applyPulledSync: (payload: Record<string, string>, remoteAt: number, srcOrigin: string) => boolean;
         runBridgeExchange: (mode: 'pull' | 'push', onDone?: (interrupted: boolean) => void) => void;
+        /* #210 SET-R16/R17: refused local stamps (nothing sent) and peers that did not store a copy sent, so far */
+        refusals: () => { stamp: number; peer: number };
         ALLOWED_ORIGINS: string[];
     };
     /* settings/settings-ui.js (switch: the Switchery of the Legend part) */

@@ -614,14 +614,16 @@
         return true;
     };
     /* #211 TH-R05: shows a saved layout by name without choosing it (nothing is stored; a reload shows the active
-     * one); '' or null ends the showing. false when there is no such layout. For the Theme Workshop's preview. */
+     * one); '' or null ends the showing. false when there is no such layout. For the Theme Workshop's preview.
+     * #211 TH-R06: the active layout is already on screen, so showing it is the end of any showing (nothing else
+     * changes); the temporary size factors (the phone minimap's enlargement, boost) are the player's and stay through
+     * a showing and its end (only a layout chosen, applyLayout, ends them), never stored */
     api.showLayout = function (name) {
         var l = name ? layoutByName(name) : null;
         if (name && !l) return false;
-        var next = l ? l.name : '';
+        var next = l && l.name !== load().active ? l.name : '';
         if (next === shown) return true;
         shown = next;
-        boosts = {};
         if (!preview) { eff = {}; render(); }
         return true;
     };
@@ -651,6 +653,9 @@
         if (st.active === n) st.active = '';
         if (!save()) { st.list = before.list; st.active = before.active; return false; }
         tomb['L:' + n.toLowerCase()] = row;
+        /* #211 TH-R07: deleting the active layout is a newer choice (the normal HUD), and a deleted layout cannot be
+         * shown: either ends a showing (a Theme Workshop Keep then keeps the deletion); an unrelated deletion leaves it */
+        if (shown && (before.active === n || shown === n)) shown = '';
         if (!preview) refresh();
         syncSelect();
         return true;

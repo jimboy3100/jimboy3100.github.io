@@ -1283,8 +1283,9 @@
             }
             var dec = decodeShareCode(shareBox.value);
             /* #212: the code's layouts per entry by the settings import's rule for the same key (map-settings.js
-             * lmTouchLayoutsFit): a named layout the editor drops refuses the code before anything is written */
-            if (!dec || (dec.l && typeof lmTouchLayoutsFit === 'function' && !lmTouchLayoutsFit(dec.l))) { shareToast('warning', 'misc.mobile.shareInvalid'); return; }
+             * lmTouchLayoutsFit): a current or named layout the editor drops refuses the code before anything is written.
+             * play.html loads map-settings.js before this file; without its rules (F06) layouts are not taken unchecked */
+            if (!dec || (dec.l && (typeof lmTouchLayoutsFit !== 'function' || typeof lmTouchNamedKept !== 'function' || !lmTouchLayoutsFit(dec.l)))) { shareToast('warning', 'misc.mobile.shareInvalid'); return; }
             /* #198 review UI198-R14: the preferences and the layouts are stored together, or the code is kept to try again.
              * localStorage has no transaction: a refused write puts back what this import wrote, and what is stored then
              * is read again and said as it is */
@@ -1294,7 +1295,7 @@
             /* #212 F03: the code's named layouts and this device's together are more than the editor keeps (its cleanStore
              * would drop the device's last ones): the editor's own message, nothing written, the code stays to try again */
             var newL = dec.l ? mergeShareLayouts(dec.l, oldL) : null;
-            if (newL && typeof lmTouchNamedKept === 'function' && lmTouchNamedKept(newL['named']) > LM_TOUCH_MAX_NAMED) {
+            if (newL && lmTouchNamedKept(newL['named']) > LM_TOUCH_MAX_NAMED) {
                 shareToast('warning', 'misc.editor.maxNamed', [LM_TOUCH_MAX_NAMED]);
                 return;
             }

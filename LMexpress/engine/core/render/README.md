@@ -445,7 +445,12 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   preview and a context that cannot turn a picture draw the rest pose; a cell not drawn in the previous
   frame (off screen, another multibox or Full Map copy now drawn), a stall over 250 ms, time going back or a
   jump over 10000 units/s start again at rest; the attachment follows the radius-relative placement, not
-  the jelly or liquid surface; a replay speed change is a change of the drawn motion and swings them.
+  the jelly or liquid surface. In a Replay Studio playback the springs run on the replay's time (ACC-R01):
+  a speed or direction change swings nothing (the swing is held for that frame and the velocity measured
+  again), a pause holds the swing while frames are drawn, a seek, a restart and leaving the replay start at
+  rest. Reverse playback rebuilds the world at each step back (a new playback generation), so it draws the
+  rest pose, not a swing played backwards; a pause with no frame drawn (a hidden tab) and a generation
+  change between two draws of one frame also start at rest (ACC-R07).
   `glbatch.js --self-test` checks it (#208).
   Legend 3D (#222, setting `graphics3d`, "3D Graphics", off by default, Settings > Animation): on the PixiJS
   WebGL2 backend the cell bodies are drawn as lit spheres that roll. It is

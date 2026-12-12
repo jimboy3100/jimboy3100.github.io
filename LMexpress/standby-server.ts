@@ -1363,6 +1363,7 @@ if (!(window as LmStandbyWindow).recovery) {
             var protoReady = !!(active && transportOpen && active._lmProtoReady && active.playerID);
             var roomRegistered = !!(protoReady && roomSeq > 0 && hasRoomRegBuf() && (!usingAlt || altRoomReadySeq === roomSeq));
             var peerCount = usingAlt ? Object.keys(altPeers).length : Object.keys(masterPeers).length;
+            var agileReady = !!altSock && isCurrentReadyAlt(altSock);
             return {
                 mode: mode,
                 transportOpen: transportOpen,
@@ -1371,7 +1372,9 @@ if (!(window as LmStandbyWindow).recovery) {
                 teammateSynced: peerCount > 0,
                 peerCount: peerCount,
                 playerID: active && active.playerID ? (active.playerID >>> 0) : 0,
-                roomRev: roomRev
+                roomRev: roomRev,
+                agileGen: agileReady && altSock ? ((altSock._lmConnGen || relayGen) >>> 0) : 0,
+                agileRoomSeq: agileReady ? roomSeq : 0
             };
         }.bind(this);
 
@@ -1935,6 +1938,11 @@ interface LmRelayReadiness {
     peerCount: number;
     playerID: number;
     roomRev: number;
+    /* the ready Agile connection (0 and 0: none): the relay generation and room registration its messages are
+     * stamped with (lmWaveRelayGen, lmWaveRoomSeq), so a reader sees a reconnect or a new registration before
+     * the next message (the Clan Warfare source, #221) */
+    agileGen: number;
+    agileRoomSeq: number;
 }
 interface LmRelayWrapper {
     isFake: boolean;
