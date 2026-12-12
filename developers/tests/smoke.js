@@ -370,7 +370,7 @@ function probeMark(name) {
         const vp = /^(\d{3,4})x(\d{3,4})$/.exec(process.env.SMOKE_VIEWPORT || '');
         await send('Emulation.setDeviceMetricsOverride', { width: vp ? +vp[1] : 915, height: vp ? +vp[2] : 412, deviceScaleFactor: Number(process.env.SMOKE_DPR) > 0 ? Number(process.env.SMOKE_DPR) : 2.6, mobile: true });
         await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-        await send('Emulation.setEmulatedMedia', { features: [{ name: 'pointer', value: 'coarse' }, { name: 'any-pointer', value: 'coarse' }] });
+        await send('Emulation.setEmulatedMedia', { features: [{ name: 'pointer', value: 'coarse' }, { name: 'any-pointer', value: 'coarse' }, { name: 'hover', value: 'none' }, { name: 'any-hover', value: 'none' }] });
     }
     await send('Page.navigate', { url: startUrl });
     await sleep(secs * 1000);

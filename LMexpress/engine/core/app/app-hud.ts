@@ -307,7 +307,7 @@
             if (window.LMHudEditor && typeof window.LMHudEditor.owns === 'function' && window.LMHudEditor.owns('time')) return;
             /* phones place the clock themselves (LMmobile.js, loaded for touch-only devices like this) */
             /* an old browser may have no matchMedia */
-            if (this._lmClockPhone === undefined) this._lmClockPhone = !!(/** @type {Window['matchMedia'] | undefined} */ ((window.matchMedia) as Window['matchMedia'] | undefined) && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches);
+            if (this._lmClockPhone === undefined) this._lmClockPhone = !!(/** @type {Window['matchMedia'] | undefined} */ ((window.matchMedia) as Window['matchMedia'] | undefined) && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-hover: hover)').matches);
             if (this._lmClockPhone) return;
             var base = window._lmClockTop;
             if (base === undefined || !(base >= 0)) return;
@@ -353,7 +353,7 @@
             var lb = document.getElementById('leaderboard-hud'), mm = document.getElementById('minimap-hud');
             if (!lb || lb.style.getPropertyPriority('transform') === 'important') return;
             /* an old browser may have no matchMedia */
-            if (this._lmClockPhone === undefined) this._lmClockPhone = !!(/** @type {Window['matchMedia'] | undefined} */ ((window.matchMedia) as Window['matchMedia'] | undefined) && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches);
+            if (this._lmClockPhone === undefined) this._lmClockPhone = !!(/** @type {Window['matchMedia'] | undefined} */ ((window.matchMedia) as Window['matchMedia'] | undefined) && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-hover: hover)').matches);
             if (this._lmClockPhone) return;
             this._lmLbFitWatch(lb, mm);
             var hs = _lmHudScaleNow(), s = hs, ed = window.LMHudEditor;

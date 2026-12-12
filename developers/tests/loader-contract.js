@@ -418,8 +418,55 @@ function verifyPhoneLoader() {
             assert(calls.join() === (c.want ? 'mobile' : '') && !!win['_lmTouchHybrid'] === c.want, 'play.html: touch laptop ' + JSON.stringify(c) + ': ' + JSON.stringify([calls, win['_lmTouchHybrid']]));
         }
         console.log('ok play.html: touchscreen laptops automatically load LMmobile in hybrid mode regardless of stored settings, never without a touchscreen');
+        verifyPhoneDevices(loader.code, doc);
         verifyTouchLaptopHud();
     })();
+}
+/* #202 S Pen phones: a phone is a coarse pointer and nothing that hovers ((pointer: coarse) and not (any-hover: hover)).
+ * Chromium on Android counts a phone's stylus as a fine pointer, so the older "no fine pointer" query gave Galaxy
+ * Ultra / Note phones the hybrid (laptop) layout. The real play.html mobile loader and the same query in every copy
+ * (LMmobile.js _lmmTouchOnly and phoneOnlyUi, runtime-globals.js isMobile, map-settings.js, app-hud.js). */
+function verifyPhoneDevices(code, doc) {
+    const devices = [
+        { name: 'phone', d: { pointer: 'coarse', fine: false, hover: false, touch: 5 }, phone: true },
+        { name: 'S Pen phone (coarse, any-pointer fine, no any-hover)', d: { pointer: 'coarse', fine: true, hover: false, touch: 10 }, phone: true },
+        { name: 'Windows pen tablet (coarse, fine, hovering pen)', d: { pointer: 'coarse', fine: true, hover: true, touch: 10 }, phone: false },
+        { name: 'phone with a mouse attached', d: { pointer: 'coarse', fine: true, hover: true, touch: 5 }, phone: false },
+        { name: 'Samsung DeX desktop (mouse)', d: { pointer: 'fine', fine: true, hover: true, touch: 5 }, phone: false }
+    ];
+    const media = (d) => (q) => ({
+        matches: q === '(pointer: coarse)' ? d.pointer === 'coarse' : q === '(pointer: fine)' ? d.pointer === 'fine'
+            : q === '(any-pointer: fine)' ? d.fine : q === '(any-hover: hover)' ? d.hover : q === '(hover: hover)' ? d.hover && d.pointer === 'fine' : false
+    });
+    const bad = [];
+    for (const c of devices) {
+        const calls = [];
+        const mm = media(c.d);
+        const win = { matchMedia: mm, toastr: { error() { } }, _lmLoader: { load: (id) => { calls.push(id); return Promise.resolve(); }, retry: () => Promise.resolve() } };
+        vm.runInNewContext(code, { document: doc, window: win, matchMedia: mm, toastr: win['toastr'], lmT: (k) => k, navigator: { maxTouchPoints: c.d.touch } });
+        /* every device here has a touchscreen: LMmobile loads; a phone without _lmTouchHybrid (phone mode) */
+        if (calls.join() !== 'mobile' || !win['_lmTouchHybrid'] === !c.phone)
+            bad.push(c.name + ': ' + JSON.stringify([calls, win['_lmTouchHybrid']]));
+    }
+    assert(bad.length === 0, 'play.html phone detection: ' + bad.join('; '));
+    /* the copies of the query: the same text, the old fine-pointer query nowhere */
+    const Q = "matchMedia('(pointer: coarse)').matches && !matchMedia('(any-hover: hover)').matches";
+    const copies = [['LMmobile/LMmobile.js', 1], ['LMexpress/modules/boot/inline/mobile-loader.js', 1], ['LMexpress/engine/core/boot/runtime-globals.js', 1],
+        ['LMexpress/engine/core/app/app-hud.js', 2]];
+    const off = [];
+    for (const [f, n] of copies) {
+        const s = fs.readFileSync(path.join(root, f), 'utf8');
+        if (s.split(Q).length - 1 !== n || /\(any-pointer: fine\)/.test(s))
+            off.push(f);
+    }
+    const ms = fs.readFileSync(path.join(root, 'LMexpress/engine/core/settings/map-settings.js'), 'utf8');
+    if (!/window\.matchMedia\('\(pointer: coarse\)'\)\.matches && !window\.matchMedia\('\(any-hover: hover\)'\)\.matches/.test(ms) || /\(any-pointer: fine\)/.test(ms))
+        off.push('map-settings.js');
+    const lm = fs.readFileSync(path.join(root, 'LMmobile/LMmobile.js'), 'utf8');
+    if (!/function phoneOnlyUi\(\) \{[\s\S]{0,300}matchMedia\('\(any-hover: hover\)'\)\.matches/.test(lm) || !/hoverMq = [^\n]*matchMedia\('\(any-hover: hover\)'\)/.test(lm))
+        off.push('LMmobile.js phoneOnlyUi / its change listener');
+    assert(off.length === 0, 'phone detection copies differ from ' + Q + ': ' + off.join(', '));
+    console.log('ok #202 phone detection: a phone and an S Pen phone (fine pointer, no hover) are phones; a Windows pen tablet, a phone with a mouse and DeX desktop are hybrid; every copy uses the same query');
 }
 /* A touch laptop (LMmobile with _lmTouchHybrid) keeps its desktop HUD (#137 gap 18; never hide player UI):
  * the stylesheet it gets (css) styles only LMmobile's own elements (#lm-...), nothing hides, moves or

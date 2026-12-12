@@ -4,8 +4,10 @@
  * set _lmTouchHybrid so touch controls appear at the first touch while keeping desktop HUD/input. */
 (function () {
     const w = window;
+    /* a coarse pointer and nothing that hovers: a phone, also with its stylus (S Pen: fine, no hover);
+     * a mouse, a trackpad, DeX with a mouse or a hovering Windows pen make it hybrid (LMmobile.js _lmmTouchOnly) */
     var touchOnly = function () {
-        return !!w.matchMedia && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
+        return !!w.matchMedia && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-hover: hover)').matches;
     };
     var touchScreen = function () {
         return typeof navigator !== 'undefined' && (navigator.maxTouchPoints || 0) > 0;

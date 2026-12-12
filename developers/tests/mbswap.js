@@ -6491,10 +6491,11 @@ const p1Lobby = (c) => {
     vm.runInContext('penMove({pointerId:7,clientX:140,clientY:50,pressure:1,stopImmediatePropagation(){}})', pen);
     check('mobile stylus: pressure scales aim distance, invalid session cancels without sending new aim', aims.length === 2 && aims[0]?.[0] === 130 && aims[1]?.[0] === 150 && cancels === 1, JSON.stringify(aims));
     /* #202: stylus aiming also on hybrid pen devices (not in native wrappers); the pen's barrel/eraser
-     * buttons reach the existing mouse-button bindings; phone-only UI off while a mouse is connected */
-    const media = (q) => ({ matches: q === '(any-pointer: fine)' && vm.runInContext('fine', dev) === true });
+     * buttons reach the existing mouse-button bindings; phone-only UI off while a mouse is connected (any-hover: a
+     * stylus is a fine pointer that does not hover, a mouse, trackpad or DeX hovers) */
+    const media = (q) => ({ matches: q === '(any-hover: hover)' ? vm.runInContext('hover', dev) === true : q === '(any-pointer: fine)' ? vm.runInContext('fine', dev) === true : false });
     const dev = vm.createContext({ _lmmTouchOnly: false, window: { _lmTouchHybrid: true, matchMedia: media },
-        prefs: { penAim: true }, _lmLastPtrType: 'pen', penId: null, fine: false, matchMedia: media });
+        prefs: { penAim: true }, _lmLastPtrType: 'pen', penId: null, fine: false, hover: false, matchMedia: media });
     vm.runInContext(['penMode', 'penOwnsMouse', 'phoneOnlyUi'].map(n => ast.symbol(n)).join('\n'), dev);
     const run = (code) => vm.runInContext(code, dev);
     const hybridPen = run('penMode()');
@@ -6504,12 +6505,14 @@ const p1Lobby = (c) => {
     const native = run("window.lmxNative = {}; var r = !penMode(); delete window.lmxNative; r");
     const off = run("prefs.penAim = false; var r = !penMode() && !penOwnsMouse({isTrusted:true,type:'mousemove',button:0}); prefs.penAim = true; r");
     const hybridNoPhoneUi = run('!phoneOnlyUi()');
-    const phoneUi = run('_lmmTouchOnly = true; fine = false; phoneOnlyUi()');
+    const phoneUi = run('_lmmTouchOnly = true; fine = false; hover = false; phoneOnlyUi()');
     /* pass 3: a phone with a stylus (S Pen) stays a phone: pen input (pen pointer events, a pen down) does not
-     * switch the phone-only UI off, only the fine-pointer query that a mouse or DeX turns on */
+     * switch the phone-only UI off, only the hover query that a mouse or DeX turns on; also when the browser
+     * counts the S Pen as a fine pointer (Chromium on Android): it does not hover */
     const penPhoneUi = run("_lmmTouchOnly = true; fine = false; _lmLastPtrType = 'pen'; penId = 3; var r = phoneOnlyUi(); penId = null; r");
-    const dexUi = run('fine = true; !phoneOnlyUi()');
-    check('#202 stylus on hybrid pen devices (not native), barrel/eraser buttons reach mouse bindings, mouse untouched; phone-only UI off with a mouse (DeX), kept with a stylus', hybridPen && owns && barrel && mouseFree && native && off && hybridNoPhoneUi && phoneUi && penPhoneUi && dexUi, JSON.stringify({ hybridPen, owns, barrel, mouseFree, native, off, hybridNoPhoneUi, phoneUi, penPhoneUi, dexUi }));
+    const sPenFineUi = run('_lmmTouchOnly = true; fine = true; hover = false; phoneOnlyUi()');
+    const dexUi = run('fine = true; hover = true; !phoneOnlyUi()');
+    check('#202 stylus on hybrid pen devices (not native), barrel/eraser buttons reach mouse bindings, mouse untouched; phone-only UI off with a mouse (DeX), kept with a stylus (also an S Pen counted as a fine pointer)', hybridPen && owns && barrel && mouseFree && native && off && hybridNoPhoneUi && phoneUi && penPhoneUi && sPenFineUi && dexUi, JSON.stringify({ hybridPen, owns, barrel, mouseFree, native, off, hybridNoPhoneUi, phoneUi, penPhoneUi, sPenFineUi, dexUi }));
 }
 console.log(failed ? failed + ' failed' : 'all multiboxSwap checks passed');
 process.exit(failed ? 1 : 0);

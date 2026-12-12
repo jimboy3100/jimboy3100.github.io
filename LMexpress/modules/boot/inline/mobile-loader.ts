@@ -7,8 +7,10 @@
         toastr?: {error(message: string): unknown};
     }
     const w: MobileRuntime = window;
+    /* a coarse pointer and nothing that hovers: a phone, also with its stylus (S Pen: fine, no hover);
+     * a mouse, a trackpad, DeX with a mouse or a hovering Windows pen make it hybrid (LMmobile.js _lmmTouchOnly) */
     var touchOnly = function (): boolean {
-        return !!w.matchMedia && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
+        return !!w.matchMedia && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-hover: hover)').matches;
     };
     var touchScreen = function (): boolean {
         return typeof navigator !== 'undefined' && (navigator.maxTouchPoints || 0) > 0;

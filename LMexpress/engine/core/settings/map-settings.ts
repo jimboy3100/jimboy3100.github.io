@@ -1027,7 +1027,7 @@ function lmHudAdoptOld(s: LmStoredSettings | null | undefined, theme?: boolean, 
         /* 10 px from the left (or centred) and from the bottom (as the old #stats-hud and .hud-bottom styles did);
          * a touch-only phone (LMmobile.js, loaded as play.html decides) draws the line 4 px from the
          * left at 0.75 */
-        var ph = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches && !window.matchMedia('(any-pointer: fine)').matches);
+        var ph = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches && !window.matchMedia('(any-hover: hover)').matches);
         var sx = ph ? 4 : 10, sc = ph ? 0.75 : 1;
         if (pos === 'bottom') e = { h: 'l', x: sx, v: 'b', y: 10, s: sc };
         else if (pos === 'center') e = { h: 'c', x: 0, v: 'b', y: 10, s: sc };

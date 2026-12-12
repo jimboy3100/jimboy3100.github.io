@@ -26,9 +26,13 @@
          * utils/object.js, copied as the phone script runs by itself (helperowners.js keeps them equal) */
         return typeof type === 'function' && node instanceof type ? node : null;
     }
-    /* Touch-only devices: Windows touch laptops (mouse + touchscreen) keep the desktop UI.
+    /* Touch-only devices: Windows touch laptops (mouse + touchscreen) keep the desktop UI. A phone is a coarse
+     * pointer without any hovering one (any-hover): a phone's stylus (Galaxy S Pen) counts as a fine pointer in
+     * Chromium but does not hover, so such a phone stays a phone; a mouse, a trackpad, Samsung DeX with a mouse
+     * and the hovering pens of Windows tablets do hover, so they keep the hybrid layout (the same query in
+     * play.html's mobile loader, runtime-globals.js isMobile, map-settings.js and app-hud.js).
      * (an old WebView may have no matchMedia: the cast says it can be missing) */
-    var _lmmTouchOnly = !!(/** @type {{ matchMedia?: Window['matchMedia'] }} */ ((window) as { matchMedia?: Window['matchMedia'] }).matchMedia && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches);
+    var _lmmTouchOnly = !!(/** @type {{ matchMedia?: Window['matchMedia'] }} */ ((window) as { matchMedia?: Window['matchMedia'] }).matchMedia && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-hover: hover)').matches);
     /* A hybrid touchscreen device (play.html's mobile-loader sets _lmTouchHybrid):
      * the controls appear at the first touch and mouse, keyboard and gamepad play stays active
      * simultaneously; the phone-only parts (forced fullscreen landscape, the portrait overlay, the
@@ -598,12 +602,13 @@
          * Phones only: a touch laptop is never forced into fullscreen or landscape. */
         var fullscreenPending = false;
         /* The phone-only parts (forced fullscreen landscape, the portrait overlay) only while no mouse or
-         * trackpad is connected: a phone moved to Samsung DeX or given a Bluetooth mouse plays in a
-         * desktop-style window of any shape (#202). Read live: it changes without a reload. */
+         * trackpad is connected (any-hover, as _lmmTouchOnly; a stylus does not hover): a phone moved to
+         * Samsung DeX or given a Bluetooth mouse plays in a desktop-style window of any shape (#202). Read
+         * live: it changes without a reload. */
         function phoneOnlyUi(): boolean {
             if (!_lmmTouchOnly) return false;
             /* (an old WebView may have no matchMedia: the cast says it can be missing) */
-            try { return !((window as { matchMedia?: Window['matchMedia'] }).matchMedia && matchMedia('(any-pointer: fine)').matches); } catch (e) { return true; }
+            try { return !((window as { matchMedia?: Window['matchMedia'] }).matchMedia && matchMedia('(any-hover: hover)').matches); } catch (e) { return true; }
         }
         function goFullscreenLandscape() {
             if (!phoneOnlyUi() || fullscreenPending || document.hidden) return;
@@ -680,9 +685,9 @@
         window.addEventListener('orientationchange', function () { requestAnimationFrame(checkOrientation); });
         /* a mouse connected or removed (DeX, Bluetooth) without a resize */
         if (_lmmTouchOnly) try {
-            var fineMq = (window as { matchMedia?: Window['matchMedia'] }).matchMedia ? matchMedia('(any-pointer: fine)') : null;
-            if (fineMq && typeof fineMq.addEventListener === 'function') fineMq.addEventListener('change', checkOrientation);
-            else if (fineMq && typeof fineMq.addListener === 'function') fineMq.addListener(checkOrientation);
+            var hoverMq = (window as { matchMedia?: Window['matchMedia'] }).matchMedia ? matchMedia('(any-hover: hover)') : null;
+            if (hoverMq && typeof hoverMq.addEventListener === 'function') hoverMq.addEventListener('change', checkOrientation);
+            else if (hoverMq && typeof hoverMq.addListener === 'function') hoverMq.addListener(checkOrientation);
         } catch (e) { }
         /* No recurring fallback needed — resize + orientationchange events cover it */
 

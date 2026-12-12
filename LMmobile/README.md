@@ -4,7 +4,9 @@
 
 Files for this script Legend mod mobile
 
-- LMmobile.js: the touch controls (loaded automatically by play.html on touch-only devices, and on hybrid devices
+- LMmobile.js: the touch controls (loaded automatically by play.html on touch-only devices: a coarse pointer and
+  nothing that hovers, `(pointer: coarse) and not (any-hover: hover)`, so a phone with its stylus (Galaxy S Pen) is a
+  phone while a Windows pen tablet, whose pen hovers, is hybrid; and on hybrid devices
   with both a mouse/trackpad and a touchscreen (`_lmTouchHybrid`), where controls appear at the first touch
   while desktop HUD/mouse/keyboard/gamepad inputs stay active simultaneously and phone-only parts stay off:
   forced fullscreen landscape, the portrait overlay, the phone menu and HUD layout (`phoneCss`: the desktop
@@ -33,7 +35,7 @@ settings are independent.
 
 Fullscreen and screen orientation depend on browser permissions. Tablets can retain portrait
 orientation. The forced fullscreen landscape and the portrait overlay apply only while no mouse or trackpad
-is connected (`any-pointer: fine`, read live): a phone moved to Samsung DeX or given a Bluetooth mouse plays in
+is connected (`any-hover: hover`, read live): a phone moved to Samsung DeX or given a Bluetooth mouse plays in
 a window of any shape. The rest of phone mode (`LM_IS_MOBILE`, phone menu layout) is chosen when the page loads;
 reload after switching a running page between phone and DeX. Safe-area insets, dynamic screen sizing and the existing keyboard handling remain
 active. On browsers exposing segmented viewports, mobile popups and editable controls are
