@@ -6731,6 +6731,21 @@ function accessoryChecks(check) {
     const sameFrame = S.lmAccessoryAngle(ce, HAT, ctx);
     const afterReset = frame(60, ce, [HAT])[0];
     check('#208 a new map orientation (LM.vnr) swings nothing; Cell.reset under the same id starts the accessories at rest (same state object)', rot.every((v) => v === 0) && swung && sameFrame === 0 && afterReset === 0 && ce._lmAcc === accObj, JSON.stringify({ rot, swung, sameFrame, afterReset }));
+    /* #208 review 7650843101 ACC-R02: a new orientation between two draws of the same frame (no frame between
+     * them) is checked before the frame's state is reused: the second draw is at rest, a draw with the same
+     * orientation reuses the frame's swing */
+    const cq = mk(53);
+    for (let i = 0; i < 6; i++)
+        frame(60, cq, [HAT]);
+    for (let i = 0; i < 4; i++) {
+        cq.x += 15;
+        frame(60, cq, [HAT]);
+    }
+    const cqSame = S.lmAccessoryAngle(cq, HAT, ctx);
+    LM.vnr = 1;
+    const cqRot = S.lmAccessoryAngle(cq, HAT, ctx);
+    LM.vnr = 0;
+    check('#208 review ACC-R02: a new map orientation within one frame draws the accessory at rest at once (the frame\'s state is reused only for the same life and orientation)', cqSame !== 0 && cqRot === 0, JSON.stringify({ cqSame, cqRot }));
     /* a context that cannot turn a picture: upright, the slot kept (it swings again on a 2D canvas) */
     const cm = mk(40), mark = { drawImage: () => { } };
     for (let i = 0; i < 6; i++)

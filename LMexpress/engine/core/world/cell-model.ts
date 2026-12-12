@@ -446,9 +446,12 @@ function lmAccessoryFrame(cell: LmCell): LmAccessoryState | null {
             s0: { n: '', a: 0, w: 0, f: -1 }, s1: { n: '', a: 0, w: 0, f: -1 }
         };
     }
-    if (st.f === f) return st;
-    var LM = window.legendmod, now = LM && typeof LM._lmMoveT === 'number' ? LM._lmMoveT : Date.now();
-    var x = cell.x, y = cell.y, dt = (now - st.t) / 1000, dvx = 0, dvy = 0, r = LM ? +LM.vnr || 0 : 0;
+    var LM = window.legendmod, r = LM ? +LM.vnr || 0 : 0;
+    /* #208 review 7650843101 ACC-R02: this frame's state is reused only for the same life and the same world
+     * orientation (a change between two draws of one frame starts at rest below, as one between frames) */
+    if (st.f === f && st.id === cell.id && st.r === r) return st;
+    var now = LM && typeof LM._lmMoveT === 'number' ? LM._lmMoveT : Date.now();
+    var x = cell.x, y = cell.y, dt = (now - st.t) / 1000, dvx = 0, dvy = 0;
     if (st.n && st.id === cell.id && st.r === r && st.f === f - 1 && dt === 0) {
         /* (the same time again: nothing moved) */
         st.f = f;
