@@ -198,18 +198,28 @@
                     }
                     return false;
                 }
-                /* a fully transparent or solid black picture is no skin: dropped for good (official player
-                 * drawings may legitimately be dark/sparse, so they only fail if completely transparent) */
+                /* a fully transparent or solid black picture is no skin (official player drawings may
+                 * legitimately be dark/sparse, so they only fail if completely transparent). One check may
+                 * be a decode artefact (#214: mobile WebKit drew valid pictures empty), so a first blank
+                 * rejects this candidate only (the request then fails with the usual cooldown); blank again
+                 * on the retry after that cooldown (failTime), the URL is dropped for good (_lmBlankSkins) */
                 var _srEmp = _lmSkinRes();
                 var isOffCustomEmp = typeof _srEmp.isOfficialCustomUrl === 'function' && (_srEmp.isOfficialCustomUrl(url) || _srEmp.isOfficialCustomUrl(origUrl));
                 if (_lmSkinLooksEmpty(imageObj, isOffCustomEmp)) {
                     imageObj._failed = true;
                     if (img && img[url] === imageObj)
                         delete img[url];
-                    window._lmBlankSkins[url] = 1;
-                    if (origUrl && origUrl !== url)
-                        window._lmBlankSkins[origUrl] = 1;
-                    console.warn('[LM] Blank skin ignored (transparent or black): ' + url);
+                    if (failTime) {
+                        window._lmBlankSkins[url] = 1;
+                        if (origUrl && origUrl !== url)
+                            window._lmBlankSkins[origUrl] = 1;
+                        /* never loaded again: its retry history has no failure entry left to bound it */
+                        if (app._failedSkinRetries)
+                            delete app._failedSkinRetries[url];
+                        if (app._failedSkinCors)
+                            delete app._failedSkinCors[url];
+                        console.warn('[LM] Blank skin ignored (transparent or black): ' + url);
+                    }
                     return false;
                 }
                 /*
@@ -383,6 +393,16 @@
                     return;
                 var cpuOwns = !!(app._lmSkinJobMap && app._lmSkinJobMap.has(url));
                 invalidate('superseded', !cpuOwns);
+                /* a retry after the cooldown (failTime) took the URL's failure entry and counted one more
+                 * retry: with the URL's picture held by another path, its history is cleared as a success
+                 * clears it (left without a failure entry, the 500 bound never removed it and the next
+                 * failure's cooldown doubled once more) */
+                if (failTime && !(app._failedSkinURLs && app._failedSkinURLs[url] !== undefined)) {
+                    if (app._failedSkinRetries)
+                        delete app._failedSkinRetries[url];
+                    if (app._failedSkinCors)
+                        delete app._failedSkinCors[url];
+                }
             };
             /* every permitted source failed: the negative cache (growing cooldown), written once */
             var terminalFail = function () {
@@ -789,6 +809,9 @@
                          * attempt): the object URL is revoked exactly once and the slot always
                          * reaches the end of the attempt or the direct Image fallback. The Image
                          * is made before the object URL, so a throw there leaves no URL behind.
+                         * A load keeps the URL until its picture was checked (commit: the blank
+                         * check draws it; #214: mobile WebKit may draw a picture whose object URL
+                         * was revoked as empty), then revokes it.
                          */
                         var /** @type {LmSkinImage} */ loadedImg;
                         var blobUrl;
@@ -800,36 +823,46 @@
                             fallbackToImageTag();
                             return;
                         }
-                        var blobDone = false;
+                        var blobDone = false, blobRevoked = false;
                         var /** @type {ReturnType<typeof setTimeout> | null} */ blobTimer = null;
-                        var finishBlob = function () {
+                        var revokeBlob = function () {
+                            if (blobRevoked)
+                                return;
+                            blobRevoked = true;
+                            try {
+                                URL.revokeObjectURL(blobUrl);
+                            }
+                            catch (e) { }
+                        };
+                        /** @param {boolean} [keepUrl] the caller revokes the URL itself, after its check */
+                        var finishBlob = function (keepUrl) {
                             if (blobDone)
                                 return false;
                             blobDone = true;
                             if (blobTimer !== null)
                                 clearTimeout(blobTimer);
                             loadedImg.onload = loadedImg.onerror = null;
-                            try {
-                                URL.revokeObjectURL(blobUrl);
-                            }
-                            catch (e) { }
+                            if (!keepUrl)
+                                revokeBlob();
                             return true;
                         };
-                        a.cleanup.push(finishBlob);
+                        a.cleanup.push(function () { finishBlob(); });
                         /* the image did not load (error, deadline): the direct Image path */
                         var blobFailed = function () {
                             fallbackToImageTag();
                         };
                         loadedImg.onload = function () {
-                            if (!finishBlob())
+                            if (!finishBlob(true))
                                 return;
                             if (!live(a)) {
+                                revokeBlob();
                                 finishAttempt(a);
                                 return;
                             }
                             /* the image this onload is set on */
                             var self = /** @type {LmSkinImage} */ (this);
                             if (otherPublished(self)) {
+                                revokeBlob();
                                 finishAttempt(a);
                                 retire();
                                 return;
@@ -841,6 +874,8 @@
                             catch (acceptError) {
                                 accepted = false;
                             }
+                            /* checked (accepted or not): the object URL goes, once */
+                            revokeBlob();
                             if (!accepted) {
                                 /*
                                  * The HTTP request returned data, but the

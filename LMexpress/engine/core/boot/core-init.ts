@@ -209,12 +209,14 @@
                      * caches are the application's only (drawRender, once a fallback here, has none) */
                     var targetObj = (typeof application !== "undefined" && application && /** @type {Partial<LmApplication>} */ ((application) as Partial<LmApplication>).cacheCustomSkin) ? application : null;
                     if (targetObj) {
-                        targetObj.cacheCustomSkin(a, '#000000', c);
+                        /* loaded with its animated flag before cacheCustomSkin, whose own load (no flag) then
+                         * finds the URL pending: the other order dropped the flag */
                         if (targetObj.loadSkin && targetObj.customSkinsCache) {
                             /* d is the caller's own value (null, 3 ...): loadSkin compares it only with
                              * true, 'animatedSkins' and 'fbSkin', so any other is passed as false */
                             targetObj.loadSkin(targetObj.customSkinsCache, c, d === true || d === 'animatedSkins' || d === 'fbSkin' ? d : false);
                         }
+                        targetObj.cacheCustomSkin(a, '#000000', c);
                     }
                 }
             } else if (b && typeof b === 'string') {

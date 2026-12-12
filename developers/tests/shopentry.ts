@@ -3302,6 +3302,96 @@ async function runRest(): Promise<void> {
         }
         /* end RA-12-03 */
 
+        /* #214 skin2: the real loadSkin with a fetch answering a Blob, its object URL and Image (both load at once).
+         * (1) the Blob image's object URL is revoked once, after the blank check drew the picture (revoked before,
+         * mobile WebKit may draw it empty); (2) a first blank fails the request with the usual cooldown, only a blank
+         * again on the retry after it is dropped for good (_lmBlankSkins); (3) a retry that ends superseded (another
+         * path published the picture) keeps no retry count without its failure entry; (4) core.registerSkin loads
+         * with its animated flag (cacheCustomSkin loaded first without one and the flag was dropped as pending) */
+        {
+            let at = 2000000, blank = false, created = 0;
+            const revoked: string[] = [], revokedAtCheck: boolean[] = [], fetched: string[] = [], jobs: unknown[] = [];
+            class BlobImage {
+                onload: (() => void) | null = null; onerror: (() => void) | null = null;
+                crossOrigin: string | null = null; referrerPolicy = '';
+                complete = false; naturalWidth = 0; naturalHeight = 0; width = 0; height = 0; _src = '';
+                removeAttribute(): void { }
+                set src(v: string) { this._src = v; this.complete = true; this.naturalWidth = this.naturalHeight = this.width = this.height = 64; if (this.onload) this.onload(); }
+            }
+            const fails: Record<string, number> = {}, retries: Record<string, number> = {};
+            const bCtx: Record<string, unknown> = {
+                console: { warn() { } }, Object, Math, Number, Map, Set, Promise, Error, Date: { now: () => at },
+                setTimeout: () => 1, clearTimeout() { }, Image: BlobImage, Blob: class { },
+                URL: { createObjectURL: () => 'blob:skin' + (++created), revokeObjectURL: (u: string) => { revoked.push(u); } },
+                fetch: (u: string) => { fetched.push(u); return Promise.resolve({ ok: true, status: 200, blob: () => Promise.resolve({ size: 500 }) }); },
+                _lmSkinLooksEmpty: (o: BlobImage) => { revokedAtCheck.push(revoked.indexOf(o._src) >= 0); return blank; },
+                _lmBlankSkins: {},
+                _lmSkinRes: () => ({ resolve: (u: string) => ({ key: u, cands: [u] }) }),
+                _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+                _skinLoadQueue: { push(run: (done: () => void) => void) { run(() => { }); } },
+                application: {
+                    _failedSkinURLs: fails, _failedSkinRetries: retries, customSkinsCache: {},
+                    _lmSkinJobAdd(_img: object, _url: string, _obj: object, animated: unknown) { jobs.push(animated); }
+                }
+            };
+            bCtx['window'] = bCtx;
+            vm.createContext(bCtx);
+            vm.runInContext(rd('LMexpress/engine/core/app/app-skins.js'), bCtx);
+            const ba = bCtx['application'] as {
+                loadSkin(img: object, url: string, animated?: unknown, priority?: boolean): void;
+                customSkinsCache: Record<string, unknown>;
+                cacheCustomSkin(nick: string, color: string, url: string): void;
+                _pendingSkinLoads: Set<string>;
+            };
+            const blanks = bCtx['_lmBlankSkins'] as Record<string, number>;
+            const settle = async (): Promise<void> => { for (let i = 0; i < 10; i++) await new Promise<void>((r) => setImmediate(r)); };
+            /* (1) a valid picture */
+            ba.loadSkin(ba.customSkinsCache, 'https://skins.example/b214ok.png', undefined, true);
+            await settle();
+            const okRun = { created, revoked: revoked.slice(), revokedAtCheck: revokedAtCheck.slice(), jobs: jobs.length };
+            check('#214 skin2: a Blob image\'s object URL is revoked once, after the blank check drew the picture (not before it)',
+                okRun.created === 1 && okRun.revoked.length === 1 && okRun.revoked[0] === 'blob:skin1' && okRun.revokedAtCheck.length === 1 && okRun.revokedAtCheck[0] === false && okRun.jobs === 1, okRun);
+            /* (2) a picture found blank: first the cooldown, blank again on its retry: for good */
+            blank = true;
+            const bl = 'https://skins.example/b214blank.png', t0 = at;
+            ba.loadSkin(ba.customSkinsCache, bl, undefined, true);
+            await settle();
+            const first = { blank: blanks[bl], fail: fails[bl], pending: ba._pendingSkinLoads.has(bl), revokedOnce: revoked.length === 2 && created === 2 };
+            at += 31000;
+            ba.loadSkin(ba.customSkinsCache, bl, undefined, true);
+            await settle();
+            const second = { blank: blanks[bl], retries: retries[bl], pending: ba._pendingSkinLoads.has(bl), revokedOnce: revoked.length === 3 && created === 3 };
+            at += 700000;
+            const fetchesBefore = fetched.length;
+            ba.loadSkin(ba.customSkinsCache, bl, undefined, true);
+            const askedAfter = fetched.length - fetchesBefore;
+            check('#214 skin2: a first blank picture fails with the usual cooldown (no permanent blank, maybe a decode artefact); blank again on the retry, the URL is dropped for good without retry history; object URLs revoked once each',
+                first.blank === undefined && first.fail === t0 && !first.pending && first.revokedOnce &&
+                second.blank === 1 && second.retries === undefined && !second.pending && second.revokedOnce && askedAfter === 0,
+                { first, second, askedAfter });
+            /* (3) a retry past its cooldown, superseded by another path's picture while its download runs */
+            blank = false;
+            const sup = 'https://skins.example/b214super.png';
+            fails[sup] = at - 700000; retries[sup] = 2;
+            ba.loadSkin(ba.customSkinsCache, sup, undefined, true);
+            const taken = fails[sup] === undefined && retries[sup] === 3;
+            ba.customSkinsCache[sup] = new BlobImage();
+            (ba.customSkinsCache[sup] as BlobImage).src = 'https://elsewhere.example/x.png';
+            await settle();
+            const supAfter = { taken, fail: fails[sup], retries: retries[sup], pending: ba._pendingSkinLoads.has(sup) };
+            check('skin2: a skin retry that ends superseded (another path published its picture) keeps no retry count without its failure entry',
+                supAfter.taken && supAfter.fail === undefined && supAfter.retries === undefined && !supAfter.pending, supAfter);
+            /* (4) core.registerSkin (core-init.js) with an animated flag; cacheCustomSkin loads the URL without one */
+            ba.cacheCustomSkin = function (_nick: string, _color: string, u: string): void { if (!Object.prototype.hasOwnProperty.call(ba.customSkinsCache, u)) ba.loadSkin(ba.customSkinsCache, u); };
+            vm.runInContext('var core = ({' + testHelpers.needBlock(rd('LMexpress/engine/core/boot/core-init.js'), 'registerSkin(a, b, c, d) {', 'core-init.js') + '});', bCtx);
+            const jobsBefore = jobs.length;
+            vm.runInContext('core.registerSkin("Anim", null, "https://skins.example/b214anim.png", true);', bCtx);
+            await settle();
+            const animJobs = jobs.slice(jobsBefore);
+            check('skin2: core.registerSkin loads its skin with its animated flag (not dropped by cacheCustomSkin\'s earlier load as pending)',
+                animJobs.length === 1 && animJobs[0] === true, { animJobs });
+        }
+
         /* skinoff (LM-R01): the team relay down (its socket errors and closes, the retry connects and fails
          * again; real app-ppv7.js connect/closeConnection + real app-party-state.js _lmRelayFlush) leaves game
          * skins intact and downloads them to completion: %custom_*, %skin_custom_*, FreeSkins (%doge with non-
