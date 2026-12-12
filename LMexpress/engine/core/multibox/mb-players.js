@@ -189,6 +189,13 @@ function lmSetMbUnit(unit, sp) {
         return;
     if (reg)
         reg.focusSeq = (+reg.focusSeq || 0) + 1;
+    /* #225 3C: a focus switch, timed to the first queued aim of the player switched to (with a role timing capture on) */
+    if (window.clientProfiler && window.clientProfiler.netOn) {
+        try {
+            window.clientProfiler.net.focus();
+        }
+        catch (eN) { }
+    }
     /* the unit that leaves the control was the last one controlled (_lmCtlSeq: the focusSeq of
      * that change; Quick Respawn's refresh of a unit, application.quickResp, takes the latest) */
     var left = prev ? getActiveSpect(prev) : null;

@@ -97,7 +97,13 @@ window._lmProfilerNet = (function () {
      * the overflow from TOP ms on), per bucket its count (h) and largest sample (x), per metric AW numbers
      * (a: count, sum, max, invalid samples) */
     var OCT = 8, NB = OCT * 24 + 1, AW = 4, TOP = Math.pow(2, (NB - 1) / OCT) / 100;
-    var NM = OB + ROLES.length, HS = hNew(NM);
+    /* #225 3C, input responsiveness: per action kind (ACTK, by the window.core.act method in ACTM) its input event to its
+     * verified enqueue, then the act's dispatch (input event to act) and call (act to enqueued), a split macro step's
+     * lateness, a held feed's release (its event to the feed stopped) and a focus switch to the first aim of the new
+     * player in control that was queued */
+    var ACTM = ['sendSplit', 'sendDoubleSplit', 'sendTripleSplit', 'sendQuadSplit', 'sendEject', 'sendBotSplit', 'sendBotEject'];
+    var ACTK = ['split', 'doubleSplit', 'tripleSplit', 'quadSplit', 'feed', 'botSplit', 'botFeed'], ACT = OB + ROLES.length, AD = ACT + ACTK.length;
+    var NM = AD + 5, HS = hNew(NM);
     var bytes = new Float64Array(ROLES.length), errs = new Uint32Array(ROLES.length), sends = new Uint32Array(2);
     /* the periodic aim runs per role whose socket held 16 KiB or more (lmAimBackpressure's threshold,
      * runtime-globals.js: that run's aim was held back), so the time over it is about 40 ms each */
@@ -141,6 +147,18 @@ window._lmProfilerNet = (function () {
     /* #225 PROF-12: accepted moves by source: 0 a trusted mouse, 1 touch, 2 pen, 3 another source event (a move
      * LMmobile made in its handler, with that event's time), 4 synthetic with no source event (no dispatch time) */
     var srcN = new Uint32Array(5);
+    /* #225 3C: per action kind its outcomes (OUTC: queued, practice, then core.act's refusals) and input sources (INS:
+     * the event the act ran in: keyboard, mouse, touch, pen, the gamepad sample, scheduled: no input event (a macro step,
+     * a held feed's repeat), synthetic: an untrusted event with no source time, other: an event that is no input);
+     * split macros' ends by kind (MACK) and reason (MACW); a held feed's releases (stopped it, another binding still
+     * holds it, none was running) and its missed repeats (one feed after a stall of a gap or more); focus switches
+     * (by source), those superseded by another switch before an aim and those with no aim within AIM_MAX_AGE_MS
+     * (fsAt: the open switch's time, 0 none; fsSeq: its focusSeq); aimCoal: accepted moves folded into an open aim token */
+    var OUTC = ['queued', 'practice', 'noTarget', 'cancelled', 'socketClosed', 'notAlive', 'notReady', 'sendRefused'];
+    var INS = ['keyboard', 'mouse', 'touch', 'pen', 'gamepad', 'scheduled', 'synthetic', 'other'];
+    var MACK = ['double', 'triple', 'split16', 'other'], MACW = ['completed', 'cancelled', 'expired', 'refused', 'threw'];
+    var actOut = new Uint32Array(ACTK.length * OUTC.length), actSrc = new Uint32Array(ACTK.length * INS.length), macOut = new Uint32Array(MACK.length * MACW.length);
+    var frel = new Uint32Array(3), feedMiss = 0, fsAt = 0, fsSeq = 0, fsN = 0, fsSup = 0, fsExp = 0, fsSrc = new Uint32Array(INS.length), aimCoal = 0, srcTs = -1;
     /* #225 3A, frame stability. fgRaf / fgSubmit: the visible forward intervals of the RAF callbacks and of the
      * submitted (or Canvas-shown) frames, stalls included (rafGap / submitGap leave them out); only a hidden page
      * (visibilitychange) or a clock going backwards cuts them, and a Replay Studio hold cuts the submission one
@@ -189,7 +207,9 @@ window._lmProfilerNet = (function () {
         tickEntry: 'one periodic send entry of that run (main-thread CPU)',
         outBuffered: 'KiB the browser still held for the socket at its periodic aim run (not TCP occupancy, RTT or delivery)',
         captchaWait: 'a reCAPTCHA v3 check, asked to its execute() (load wait and queue); captchaFgWait: the controlled player\'s only',
-        captchaExec: 'a reCAPTCHA v3 execute() to its token, error or 15 s timeout (not the server\'s answer)'
+        captchaExec: 'a reCAPTCHA v3 execute() to its token, error or 15 s timeout (not the server\'s answer)',
+        'actions.inputToEnqueue': 'the input event an action ran in to its verified enqueue on the socket or Practice application (not delivery, server application or input-to-photon)',
+        'actions.focusToAim': 'a focus switch (its input event, else its time) to the first queued aim of the new player in control'
     };
     /* a histogram set of n metrics (the role timing's below; the GPU scopes' of profiler.js gpu through
      * api.histNew / histPut / histRow); made once by its owner, filled with 0 by hClear */
@@ -254,6 +274,8 @@ window._lmProfilerNet = (function () {
         for (r = 0; r < ROLES.length; r++) for (i = 0; i < STAGES.length; i++) MNAMES[Y + r * 3 + i] = ROLES[r] + '.' + STAGES[i];
         for (i = 0; i < PH.length; i++) MNAMES[Z + i] = PH[i] === 'step' ? 'step' : 'phases.' + PH[i];
         for (r = 0; r < ROLES.length; r++) { MNAMES[RX + r] = ROLES[r] + '.rxGap'; MNAMES[OB + r] = ROLES[r] + '.outBuffered'; }
+        for (i = 0; i < ACTK.length; i++) MNAMES[ACT + i] = 'actions.' + ACTK[i] + '.inputToEnqueue';
+        MNAMES[AD] = 'actions.dispatch'; MNAMES[AD + 1] = 'actions.call'; MNAMES[AD + 2] = 'actions.macroStepLate'; MNAMES[AD + 3] = 'actions.feedRelease'; MNAMES[AD + 4] = 'actions.focusToAim';
     })();
     /* the unit of each row (#225 PROF-03): ms unless named here; the histogram's resolution */
     var UNITS: Readonly<Record<string, string>> = { default: 'ms', tileQDepth: 'messages queued at a slice start', tileQSlices: 'slices per frame', outBuffered: 'KiB' };
@@ -285,6 +307,50 @@ window._lmProfilerNet = (function () {
         return now - tk.oldest > AIM_MAX_AGE_MS ? 0 : -1;
     }
     function prClear() { prIn = 0; prSrc = null; prSock = null; }
+    /* #225 3C: the input source (INS) of the event this call runs in (window.event, or the gamepad sample that is being
+     * handled: window._lmPadInputTs) and its time in srcTs (-1: none); no object is made */
+    function inSrc() {
+        var e = window.event, pd = window._lmPadInputTs;
+        srcTs = -1;
+        if (!e) { if (pd !== undefined && pd > 0) { srcTs = pd; return 4; } return 5; }
+        if (e.isTrusted === false) {
+            var se = e as LmSourcedMouse;
+            if (se._lmSrcTs !== undefined && se._lmSrcTs > 0) { srcTs = se._lmSrcTs; return se._lmSrcKind === 'touch' ? 2 : se._lmSrcKind === 'pen' ? 3 : 7; }
+            return 6;
+        }
+        var ty = e.type;
+        srcTs = e.timeStamp;
+        if (ty === 'keydown' || ty === 'keyup' || ty === 'keypress') return 0;
+        if (ty.indexOf('touch') === 0) return 2;
+        if (ty.indexOf('pointer') === 0) { var pt = (e as PointerEvent).pointerType; return pt === 'touch' ? 2 : pt === 'pen' ? 3 : 1; }
+        if (ty.indexOf('mouse') === 0 || ty === 'click' || ty === 'dblclick' || ty === 'auxclick' || ty === 'contextmenu' || ty === 'wheel') return 1;
+        srcTs = -1;
+        return 7;
+    }
+    /* the input's time when it is a valid stamp before at (else an invalidInputStamp, -1) */
+    function srcAt(at: number) { if (srcTs < 0) return -1; if (srcTs > 0 && srcTs <= at) return srcTs; probs[2]++; return -1; }
+    /* the open focus switch against an aim of c that was queued: the first one of the new player in control ends it */
+    function fsCheck(c: LmNetSource, now: number) {
+        if (focusNow() !== fsSeq) { fsSup++; fsAt = 0; return; }
+        if (now - fsAt > AIM_MAX_AGE_MS) { fsExp++; fsAt = 0; return; }
+        var mpe = window.multiboxPlayerEnabled;
+        if (mpe ? c.player === true && c.number === mpe : c === window.legendmod) { put(AD + 4, now - fsAt); fsAt = 0; }
+    }
+    function cnt(a: Uint32Array, o: number, names: readonly string[]) { var r: Record<string, number> = {}; for (var i = 0; i < names.length; i++) r[names[i]!] = a[o + i]!; return r; }
+    function actionsReport(): LmNetActionsReport {
+        var kinds: Record<string, LmNetActionKind> = {}, macros: Record<string, Record<string, number>> = {}, i;
+        for (i = 0; i < ACTK.length; i++) {
+            var o = i * OUTC.length;
+            kinds[ACTK[i]!] = { queued: actOut[o]!, practice: actOut[o + 1]!, refused: { noTarget: actOut[o + 2]!, cancelled: actOut[o + 3]!, socketClosed: actOut[o + 4]!, notAlive: actOut[o + 5]!, notReady: actOut[o + 6]!, sendRefused: actOut[o + 7]! },
+                sources: cnt(actSrc, i * INS.length, INS), inputToEnqueue: row(ACT + i) };
+        }
+        for (i = 0; i < MACK.length; i++) macros[MACK[i]!] = cnt(macOut, i * MACW.length, MACW);
+        var now = performance.now();
+        return { kinds: kinds, dispatch: row(AD), call: row(AD + 1), macros: macros, macroStepLate: row(AD + 2),
+            feed: { release: row(AD + 3), releases: frel[0]!, releasesHeldElsewhere: frel[1]!, releasesIdle: frel[2]!, missedRepeats: feedMiss },
+            focus: { switches: fsN, toFirstAim: row(AD + 4), superseded: fsSup, expired: fsExp + (fsAt > 0 && now - fsAt > AIM_MAX_AGE_MS ? 1 : 0), pending: fsAt > 0 && now - fsAt <= AIM_MAX_AGE_MS, sources: cnt(fsSrc, 0, INS) },
+            aim: { coalesced: aimCoal, discarded: aimDisc, unverified: aimUnv } };
+    }
     function texUp() {
         var e = texEnd >= 0 ? texEnd : isOn() ? texNow() : -1;
         return since && texAt >= 0 && e >= 0 ? Math.max(0, e - texAt) : null;
@@ -705,7 +771,9 @@ window._lmProfilerNet = (function () {
             if (fzOn) ev(13, h, now - h, k === 4 ? -1 : h - ts);
             if (!inAt) { inAt = ts; inFocus = focusNow(); }
             if (tk.src) { var fw = focusNow() !== tk.focus ? 1 : now - tk.oldest > AIM_MAX_AGE_MS ? 0 : -1; if (fw >= 0) tkDrop(fw); }
-            if (!tk.src) {
+            /* #225 3C: a move while the token is open is folded into its send (coalesced) */
+            if (tk.src) aimCoal++;
+            else {
                 /* one object only at a token's start (lmActiveUnit(true), mb-camera-hud.js) */
                 var b = typeof lmActiveUnit === 'function' ? lmActiveUnit(true) : null;
                 if (b && b.target) {
@@ -717,6 +785,7 @@ window._lmProfilerNet = (function () {
         },
         /* a cursor send of c: outcome 1 sent (verified), 0 not sent, 2 sent without a verified result */
         aim: function (c, outcome) {
+            if (fsAt > 0 && outcome === 1) fsCheck(c, performance.now());
             if (!tk.src || tk.src !== c) return;
             var now = performance.now(), s = c.socket, w = tkStale(c, now);
             /* PROF-01: revalidated at consumption (age, focus, socket, generation, life), not only at the next input */
@@ -897,6 +966,38 @@ window._lmProfilerNet = (function () {
             put(CWAIT + 2, tn - t0);
             if (fzOn) ev(17, t0, tn - t0, 0);
         },
+        /* #225 3C: window.core.act's outcome r for method m (0 queued, -1 Practice, else its refusal 1..6), entered at a0 */
+        act: function (m, r, a0) {
+            var k = ACTM.indexOf(m);
+            if (k < 0) return;
+            var now = performance.now(), s = inSrc(), o = r === 0 ? 0 : r < 0 ? 1 : r + 1, at = srcAt(a0);
+            actOut[k * OUTC.length + (o < OUTC.length ? o : OUTC.length - 1)]++; actSrc[k * INS.length + s]++;
+            if (o > 1) return;
+            put(AD + 1, now - a0);
+            if (at >= 0) { put(ACT + k, now - at); put(AD, a0 - at); }
+            if (fzOn) ev(18, a0, now - a0, k);
+        },
+        /* a split macro (n splits) ended: 0 completed, 1 another player / socket / life / focus (cancelled), 2 a split
+         * more than 150 ms late (expired), 3 a split refused, 4 a send threw */
+        macro: function (n, why) { var k = n === 2 ? 0 : n === 3 ? 1 : n === 4 ? 2 : 3; if (why >= 0 && why < MACW.length) macOut[k * MACW.length + why]++; },
+        /* a split macro's step sent ms after it was due */
+        macroStep: function (ms) { put(AD + 2, ms); },
+        /* a held feed's release: 0 it stopped the feed, 1 another binding still holds it, 2 no feed ran */
+        feedRelease: function (kind) {
+            if (!(kind >= 0 && kind < 3)) return;
+            frel[kind]++;
+            inSrc();
+            var now = performance.now(), at = srcAt(now);
+            if (kind === 0 && at >= 0) put(AD + 3, now - at);
+        },
+        /* a held feed's repeats not sent after a stall (one feed instead of n + 1) */
+        feedMissed: function (n) { if (n > 0) feedMiss += n; },
+        /* the player in control changed (lmMbPlayers.focusSeq): timed from its input event (else now) to the first queued aim */
+        focus: function () {
+            var now = performance.now(), s = inSrc(), at = srcAt(now);
+            if (fsAt > 0) { if (now - fsAt > AIM_MAX_AGE_MS) fsExp++; else fsSup++; }
+            fsAt = at >= 0 ? at : now; fsSeq = focusNow(); fsN++; fsSrc[s]++;
+        },
         report: function () {
             var o: LmNetReport = {
                 on: isOn(), epoch: epoch, sinceMs: since ? Math.round((stopAt || performance.now()) - since) : null, roles: {}, cursorSends: sends[0], cursorNoSend: sends[1], tileQOverdue: tqLate,
@@ -920,7 +1021,7 @@ window._lmProfilerNet = (function () {
                 aimDiscardedBy: { age: aimWhy[0], focus: aimWhy[1], socket: aimWhy[2], generation: aimWhy[3], life: aimWhy[4] },
                 inputToSendDiscarded: i2sDisc, practiceInputDiscarded: prDisc,
                 inputSources: { mouse: srcN[0], touch: srcN[1], pen: srcN[2], other: srcN[3], synthetic: srcN[4] },
-                labels: LABELS, units: UNITS, histogram: HISTO, invalid: hInvalid(HS, MNAMES)
+                labels: LABELS, units: UNITS, histogram: HISTO, invalid: hInvalid(HS, MNAMES), actions: actionsReport()
             };
             for (var r = 0; r < ROLES.length; r++) {
                 if (HS.a[r * 3 * AW] || HS.a[(r * 3 + 1) * AW] || errs[r] || recv[r] || qdrop[r] || HS.a[(OB + r) * AW]) o.roles[ROLES[r]] = { bytes: bytes[r], errors: errs[r], cb: row(r * 3), apply: row(r * 3 + 1), gap: row(r * 3 + 2),
@@ -944,6 +1045,7 @@ window._lmProfilerNet = (function () {
             cmSrc = null; cmSock = null; cmN = 0; a2sCoal = 0; a2sInv = 0;
             RH.fill(0); rhN = 0; ivOver.fill(0); ivN.fill(0); cpuOver.fill(0); cpuN.fill(0); stN.fill(0); fgTs = 0; fgSubTs = 0; fgMs = 0; fgWorst = 0; nSub = 0; nCanvas = 0;
             exSum.fill(0); exMax.fill(0); exN = 0; exCb = 0; exClamp = 0; inF = false;
+            actOut.fill(0); actSrc.fill(0); macOut.fill(0); frel.fill(0); feedMiss = 0; fsAt = 0; fsSeq = 0; fsN = 0; fsSup = 0; fsExp = 0; fsSrc.fill(0); aimCoal = 0;
             srcN.fill(0); tkClear(); aimDisc = 0; aimUnv = 0; aimPr = 0; prClear(); aimWhy.fill(0); i2sDisc = 0; prDisc = 0; inFocus = 0;
         }
     };

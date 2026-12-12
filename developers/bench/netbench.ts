@@ -1614,6 +1614,104 @@ function profiler225Failures(root: string): [string, string[] | null][] {
         delete W['setTimeout']; delete W['clearTimeout'];
         return true;
     });
+    /* #225 3C: input responsiveness. window.core.act (the real one, from core-init.js) reports each action: its kind,
+     * its input source (the event it ran in, the gamepad sample, or none: scheduled), queued / Practice / refused by
+     * reason, its input event to the verified enqueue and the act's own dispatch and call; split macros' ends by
+     * reason, a macro step's lateness, a held feed's release and missed repeats, a focus switch to the first queued aim
+     * of the new player in control (superseded, expired), moves coalesced into an aim token; nothing of it changes
+     * what act returns, also when the profiler throws */
+    check('3C input responsiveness: actions by kind, source and outcome, input to enqueue, macros, feed release, focus to first aim, coalesced aims', (want) => {
+        const E = netEnv(root);
+        const ci = path.join(root, 'LMexpress', 'engine', 'core', 'boot', 'core-init.js');
+        if (!E || !fs.existsSync(ci)) return false;
+        const src = fs.readFileSync(ci, 'utf8').replace(/\r\n/g, '\n'), a0 = src.indexOf('\n        act(m, bound) {'), a1 = src.indexOf('\n        Botseject(bound) {', a0);
+        if (a0 < 0 || a1 < 0 || src.indexOf('_lmActRun', a0) < 0) return false;
+        const { net, clock, W } = E, R = (): PNetReport => net.report();
+        if (!(net as unknown as Record<string, unknown>)['act']) return false;
+        type Who = { socket: { readyState: number; _lmPractice?: boolean } | null; isSocketOpen(): boolean; sendSplit(): boolean; sendEject(): boolean; transformReady?(): boolean; player?: boolean; number?: number };
+        const sock: { readyState: number; _lmPractice?: boolean } = { readyState: 1 }, lm = W['legendmod'] as Who & Record<string, unknown>;
+        let sendOk = true;
+        Object.assign(lm, { socket: sock, isSocketOpen: (): boolean => true, sendSplit: (): boolean => { clock.t += 2; return sendOk; }, sendEject: (): boolean => { clock.t += 1; return true; } });
+        let u: { target: Who | null; sock: unknown; gen: number; life: number; lifeGen: number; focus: number; alive: boolean; transport: string } | null = { target: lm, sock, gen: 1, life: 1, lifeGen: 1, focus: 0, alive: true, transport: 'main' };
+        const core = new Function('window', 'performance', 'lmActiveUnit', 'return {' + src.slice(a0, a1) + '\n};')(W, { now: () => clock.t }, () => u) as { act(m: string, b?: object | null): boolean };
+        const ev = (type: string, ts: number, more?: object): void => { W['event'] = Object.assign({ type, timeStamp: ts, isTrusted: true }, more || {}); };
+        const K = (): Record<string, Record<string, unknown>> => (R()['actions'] as Record<string, Record<string, Record<string, unknown>>>)['kinds']!;
+        /* the same answers with the capture off (nothing counted) */
+        const off = [core.act('sendSplit'), (sendOk = false, core.act('sendSplit'))];
+        sendOk = true;
+        net.start();
+        clock.t = 1000; ev('keydown', 990);
+        const q = core.act('sendSplit');
+        const sp = K()['split']!, a = R()['actions'] as Record<string, PNetRow | null>;
+        want('a split from a keydown 10 ms before act: queued, source keyboard, input to enqueue 12 (dispatch 10, call 2)', q === true && sp['queued'] === 1 && (sp['sources'] as Record<string, number>)['keyboard'] === 1 &&
+            (sp['inputToEnqueue'] as PNetRow).max === 12 && a['dispatch']!.max === 10 && a['call']!.max === 2, [q, sp, a['dispatch'], a['call']]);
+        /* refusals by reason, Practice, and the act's answer unchanged */
+        const res: boolean[] = [];
+        lm.isSocketOpen = (): boolean => false; res.push(core.act('sendSplit')); lm.isSocketOpen = (): boolean => true;
+        u.alive = false; res.push(core.act('sendSplit')); u.alive = true;
+        res.push(core.act('sendSplit', { target: lm, sock, gen: 1, life: 1, lifeGen: 1, focus: 9 }));
+        sendOk = false; res.push(core.act('sendSplit')); sendOk = true;
+        u.transport = 'spect'; lm.transformReady = (): boolean => false; res.push(core.act('sendSplit')); u.transport = 'main';
+        const keep = u; u = null; res.push(core.act('sendSplit')); u = keep;
+        sock._lmPractice = true; res.push(core.act('sendSplit')); delete sock._lmPractice;
+        const rf = K()['split']!['refused'] as Record<string, number>;
+        want('refused: socketClosed, notAlive, cancelled (bound to focus 9), sendRefused, notReady, noTarget 1 each, all false; a Practice stand-in: practice 1, true; off: the same answers',
+            res.join() === 'false,false,false,false,false,false,true' && rf['socketClosed'] === 1 && rf['notAlive'] === 1 && rf['cancelled'] === 1 && rf['sendRefused'] === 1 && rf['notReady'] === 1 && rf['noTarget'] === 1 &&
+            K()['split']!['practice'] === 1 && K()['split']!['queued'] === 1 && off.join() === 'true,false', [res, rf, off]);
+        /* sources: touch, pen, the gamepad sample, scheduled (no event), synthetic, another event; a future stamp is invalid */
+        ev('touchstart', clock.t - 30); core.act('sendEject');
+        ev('pointerdown', clock.t - 5, { pointerType: 'pen' }); core.act('sendEject');
+        delete W['event']; W['_lmPadInputTs'] = clock.t - 8; core.act('sendEject'); W['_lmPadInputTs'] = 0;
+        core.act('sendEject');
+        ev('keydown', clock.t - 3, { isTrusted: false }); core.act('sendEject');
+        ev('message', clock.t - 3); core.act('sendEject');
+        const inv0 = R().problems['invalidInputStamp']!;
+        ev('keydown', clock.t + 50); core.act('sendEject');
+        const fd = K()['feed']!, fs2 = fd['sources'] as Record<string, number>, fi = fd['inputToEnqueue'] as PNetRow;
+        want('feed sources: touch, pen, gamepad, scheduled, synthetic, other, keyboard 1 each; timed only the touch (31), pen (6) and gamepad (9): n 3; a future stamp invalid',
+            fs2['touch'] === 1 && fs2['pen'] === 1 && fs2['gamepad'] === 1 && fs2['scheduled'] === 1 && fs2['synthetic'] === 1 && fs2['other'] === 1 && fs2['keyboard'] === 1 && fd['queued'] === 7 &&
+            !!fi && fi.n === 3 && fi.max === 31 && R().problems['invalidInputStamp'] === inv0 + 1, [fs2, fi, R().problems]);
+        /* a throwing profiler never changes the answer */
+        const realAct = (net as unknown as Record<string, unknown>)['act'];
+        (net as unknown as Record<string, unknown>)['act'] = (): void => { throw new Error('profiler'); };
+        const thr = core.act('sendSplit');
+        (net as unknown as Record<string, unknown>)['act'] = realAct;
+        want('a throwing net.act: act still true', thr === true);
+        /* split macros, a step's lateness, the held feed's release and missed repeats */
+        const N3 = net as unknown as { macro(n: number, w: number): void; macroStep(ms: number): void; feedRelease(k: number): void; feedMissed(n: number): void; focus(): void };
+        N3.macro(2, 0); N3.macro(2, 1); N3.macro(3, 2); N3.macro(4, 3); N3.macro(4, 4); N3.macroStep(12); N3.macroStep(30);
+        ev('keyup', clock.t - 4); N3.feedRelease(0); N3.feedRelease(1); N3.feedRelease(2); N3.feedMissed(3);
+        const A = R()['actions'] as Record<string, Record<string, unknown>>, mc = A['macros'] as Record<string, Record<string, number>>, fe = A['feed']!;
+        want('macros: double completed 1 cancelled 1, triple expired 1, split16 refused 1 threw 1; step lateness max 30 (n 2); feed release 4 ms (1 stopped, 1 held elsewhere, 1 idle), 3 missed repeats',
+            mc['double']!['completed'] === 1 && mc['double']!['cancelled'] === 1 && mc['triple']!['expired'] === 1 && mc['split16']!['refused'] === 1 && mc['split16']!['threw'] === 1 &&
+            (A['macroStepLate'] as unknown as PNetRow).n === 2 && (A['macroStepLate'] as unknown as PNetRow).max === 30 && (fe['release'] as PNetRow).max === 4 && fe['releases'] === 1 && fe['releasesHeldElsewhere'] === 1 &&
+            fe['releasesIdle'] === 1 && fe['missedRepeats'] === 3, [mc, A['macroStepLate'], fe]);
+        /* focus switch to the first queued aim of the new player in control */
+        const mb = W['lmMbPlayers'] as { focusSeq: number }, p2: PNetSrc = { player: true, number: 2, connectionGeneration: 1, socket: sock, _lmLife: 0 };
+        W['multiboxPlayerEnabled'] = 2; mb.focusSeq = 5; ev('keydown', clock.t - 6); N3.focus();
+        clock.t += 20; net.aim(lm as unknown as PNetSrc, 1); net.aim(p2, 0); clock.t += 20; net.aim(p2, 1);
+        const fo = (R()['actions'] as Record<string, Record<string, unknown>>)['focus']!;
+        want('focus switch (keydown 6 ms before) to P2\'s first queued aim: 46 ms; P1\'s aim and P2\'s refused one did not end it', fo['switches'] === 1 && (fo['toFirstAim'] as PNetRow).max === 46 && (fo['sources'] as Record<string, number>)['keyboard'] === 1 && fo['pending'] === false, fo);
+        mb.focusSeq = 6; N3.focus(); mb.focusSeq = 7; N3.focus(); clock.t += 1500; net.aim(p2, 1);
+        const fo2 = (R()['actions'] as Record<string, Record<string, unknown>>)['focus']!;
+        want('a switch again before an aim: superseded 1; one with no aim within 1000 ms: expired 1, no sample', fo2['superseded'] === 1 && fo2['expired'] === 1 && (fo2['toFirstAim'] as PNetRow).n === 1, fo2);
+        /* moves folded into an open aim token */
+        delete W['event'];
+        E.act.v = { target: p2, sock, gen: 1, lifeGen: 0, focus: 7 };
+        for (let k = 0; k < 3; k++) { clock.t += 1; net.input({ timeStamp: clock.t }, clock.t); }
+        want('three moves before the aim send: 2 coalesced into the token', ((R()['actions'] as Record<string, Record<string, number>>)['aim']!)['coalesced'] === 2, (R()['actions'] as Record<string, unknown>)['aim']);
+        /* the owners call it: the macro ends and steps, the held feed's release and stalls, the focus switch, the gamepad's sample */
+        const rd = (rel: string): string => { const f = path.join(root, rel); return fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : ''; };
+        const ai = rd('LMexpress/engine/core/app/app-input-actions.ts'), mp = rd('LMexpress/engine/core/multibox/mb-players.ts'), gp = rd('LMexpress/engine/gamepad.ts');
+        want('call sites: _lmSplitRun end(0..4) and macroStep, macroFeed(false) feedRelease, the feed loop feedMissed, lmSetMbUnit focus(), gamepad _lmPadInputTs around its actions',
+            /N\.macro\(gaps\.length, why\)/.test(ai) && /end\(1\)/.test(ai) && /end\(2\)/.test(ai) && /end\(3\)/.test(ai) && /net\.macroStep\(tn - due\)/.test(ai) && /N\.feedRelease\(wasOn \? 0 : 2\)/.test(ai) &&
+            /net\.feedMissed\(/.test(ai) && /focusSeq = \(\+reg\.focusSeq \|\| 0\) \+ 1;\s*\n[^\n]*\n\s*if \(window\.clientProfiler && window\.clientProfiler\.netOn\) \{ try \{ window\.clientProfiler\.net\.focus\(\);/.test(mp) &&
+            /window\._lmPadInputTs = pts;\s*\n\s*try \{ run\(action\); \} finally \{ window\._lmPadInputTs = 0; \}/.test(gp));
+        net.reset();
+        want('a reset clears the actions', (K()['split']!['queued'] as number) === 0 && ((R()['actions'] as Record<string, Record<string, number>>)['focus']!)['switches'] === 0);
+        delete W['event'];
+        return true;
+    });
     /* section 2: clientProfiler.capture, one contract over the owners: bounded duration, frozen stopped snapshot,
      * versioned report with its context at start and end, incomparable keys, counter deltas, GPU mode, the developer
      * mode independent, no player-identifying data, the old APIs unchanged */

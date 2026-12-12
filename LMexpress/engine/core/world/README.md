@@ -330,6 +330,23 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   units, tiles). `freeze.export()` returns the versioned local JSON (`schema: 'lm-freeze'`, times in ms
   from the stall's start); nothing is sent, stored or logged, and no packet body, chat, coordinate,
   nick, address or id is recorded.
+- Input responsiveness (#225 3C, `net.report().actions`; no input behaviour changes and no packet is
+  added): `window.core.act`, the one way a manual action reaches a player, reports each act by kind
+  (`split`, `doubleSplit`, `tripleSplit`, `quadSplit`, `feed`, `botSplit`, `botFeed`): `queued` (the
+  send queued it on the socket, `sendMessage` true: not delivered or applied by the server),
+  `practice` (applied by a Practice stand-in socket) or refused by reason (`noTarget`, `cancelled`:
+  bound to another player, socket, connection, life or focus than now, `socketClosed`, `notAlive`,
+  `notReady`: place not verified, `sendRefused`); its input source (the event it ran in: keyboard,
+  mouse, touch, pen; the gamepad sample, `Gamepad.timestamp`; `scheduled`: no input event, a macro
+  step or a held feed's repeat; `synthetic`; `other`); `inputToEnqueue` per kind (the input event to
+  the verified enqueue), `dispatch` (event to act) and `call` (act to enqueued). Split macros
+  (`_lmSplitRun`) by kind: completed, cancelled, expired (a split over 150 ms late), refused, threw,
+  and `macroStepLate`; the held feed's `release` (its key / button / touch up to the feed stopped,
+  also released while another binding holds it or with none running) and `missedRepeats` (feeds a
+  stall skipped); a focus switch (`lmSetMbUnit`) to the first queued aim of the new player in control
+  (`toFirstAim`; `superseded` by another switch, `expired` with no aim within 1 s); `aim.coalesced`
+  (moves folded into an open aim token). Mouse aim keeps its rows (`inputDispatch`,
+  `inputToCommittedAim`, `aimDiscardedBy`); the held-back aims are lmCounters' `aimDeferred`.
 
 ## Verification
 

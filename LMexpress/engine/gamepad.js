@@ -741,8 +741,13 @@
         }
         if (holdRevision !== revision || gameBlocked())
             blockGame = true;
+        /* #225 3C: the sample's time (Gamepad.timestamp) while its actions run: the role timing's input source */
+        var padTs = 0;
         for (var p = 0; p < list.length; p++) {
             var pad = list[p];
+            var pts = +pad.timestamp || 0;
+            if (pts > padTs)
+                padTs = pts;
             announce(pad);
             var buttons = pad.buttons || [];
             var prev = prevPressed[pad.index] || (prevPressed[pad.index] = []);
@@ -787,7 +792,13 @@
                 if (blockGame && !MENU_ACTIONS[action])
                     continue;
                 lastPadIndex = pad.index;
-                run(action);
+                window._lmPadInputTs = pts;
+                try {
+                    run(action);
+                }
+                finally {
+                    window._lmPadInputTs = 0;
+                }
                 if (isSplit(action))
                     rumble(pad, 60, 0.4);
                 /* #146 LM-B53 (pass 14b): Start opened the menu (or Quick Respawn changed it) in this
@@ -858,7 +869,13 @@
                         holdWanted[owner.command] = true;
                 }
             }
-            setHolds(holdWanted);
+            window._lmPadInputTs = padTs;
+            try {
+                setHolds(holdWanted);
+            }
+            finally {
+                window._lmPadInputTs = 0;
+            }
         }
         requestAnimationFrame(frame);
     }

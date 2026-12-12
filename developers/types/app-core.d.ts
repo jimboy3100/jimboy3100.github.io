@@ -52,6 +52,8 @@ interface LmCore {
     sendNick(nick: string): boolean;
     sendSpectate(): void;
     act(m: LmCoreAction, bound?: LmCoreBound | null): boolean;
+    /* act's body (#225 3C): 0 queued, -1 applied by a Practice stand-in socket, 1..6 why it was refused */
+    _lmActRun(m: LmCoreAction, bound?: LmCoreBound | null): number;
     Botseject(bound?: LmCoreBound | null): boolean;
     Botsplit(bound?: LmCoreBound | null): boolean;
     eject(bound?: LmCoreBound | null): boolean;

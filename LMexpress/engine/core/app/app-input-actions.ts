@@ -136,6 +136,8 @@
                 app[timerKey] = null;
                 var now = lmClockMs(), gap = app._lmMacroFeedGap();
                 if (now >= due) {
+                    /* #225 3C: the feeds a stall of a gap or more skipped (not sent: one feed instead) */
+                    if (now - due >= gap && window.clientProfiler && window.clientProfiler.netOn) { try { window.clientProfiler.net.feedMissed(Math.floor((now - due) / gap)); } catch (eN) { } }
                     due = now - due >= gap ? now + gap : Math.max(due + gap, now + gap / 2);
                     if (!(typeof document !== 'undefined' && document.hidden)) {
                         try {
@@ -189,9 +191,13 @@
             } else {
                 /* E and a mouse button bound to macro feed share this loop: releasing
                  * one stopped the feed while the other was still held */
+                /* #225 3C: the release (its input event to the feed stopped), with a role timing capture on */
+                var N = window.clientProfiler && window.clientProfiler.netOn ? window.clientProfiler.net : null;
                 if (typeof window._lmMacroFeedHeld === 'function' && window._lmMacroFeedHeld()) {
+                    if (N) { try { N.feedRelease(1); } catch (eN) { } }
                     return;
                 }
+                var wasOn = !!this.macroFeedActive;
                 this._lmHeldFeedTok = (this._lmHeldFeedTok || 0) + 1;
                 this.macroFeedActive = false;
                 if (this.macroFeedTimer != null) {
@@ -202,6 +208,7 @@
                     clearInterval(this.feedInterval);
                     this.feedInterval = null;
                 }
+                if (N) { try { N.feedRelease(wasOn ? 0 : 2); } catch (eN) { } }
             }
         },
         dance(on) {
@@ -257,9 +264,13 @@
             var runs = app._lmSplitRuns || (app._lmSplitRuns = []);
             runs.push(own);
             if (!(own.busy <= (app._lmSplitBusyUntil || 0))) app._lmSplitBusyUntil = own.busy;
-            var end = function () {
+            /* #225 3C: how the macro ended (why: 0 completed, 1 cancelled by another player / socket / life / focus, 2 a split
+             * more than 150 ms late, 3 a split refused, 4 a send threw), with a role timing capture on */
+            var end = function (why: number) {
                 if (ended) return;
                 ended = true;
+                var N = window.clientProfiler && window.clientProfiler.netOn ? window.clientProfiler.net : null;
+                if (N) { try { N.macro(gaps.length, why); } catch (eN) { } }
                 /* the latest deadline of the macros still running (an entry past its deadline goes too) */
                 var tn = now(), until = 0;
                 for (var r = runs.length - 1; r >= 0; r--) {
@@ -273,36 +284,38 @@
             /** @param {number} i */
             var dueOf = function (i: number) { return Math.max(t0 + gaps[i], last + (gaps[i] - gaps[i - 1]) / 2); };
             var step = function () {
-                if (id && !app._lmMacroSame(id, app._lmMacroId())) { end(); return; }
+                if (id && !app._lmMacroSame(id, app._lmMacroId())) { end(1); return; }
                 var tn = now(), due = dueOf(k);
                 if (tn < due) {
-                    try { setTimeout(step, Math.max(1, Math.ceil(due - tn))); } catch (eTm) { end(); throw eTm; }
+                    try { setTimeout(step, Math.max(1, Math.ceil(due - tn))); } catch (eTm) { end(4); throw eTm; }
                     return;
                 }
-                if (tn - due > 150) { end(); return; }
+                if (tn - due > 150) { end(2); return; }
                 /* a split that did not go out (core.act refused it, the send failed) ends the macro: the rest
                  * is not sent and autoplay's hold ends with it (#146 LM-B05) */
                 var sentK: boolean;
                 try {
                     sentK = send(id);
                 } catch (eSend) {
-                    end();
+                    end(4);
                     throw eSend;
                 }
-                if (sentK === false) { end(); return; }
+                if (sentK === false) { end(3); return; }
+                /* the step's lateness (the scheduling of the macro), with a role timing capture on */
+                if (window.clientProfiler && window.clientProfiler.netOn) { try { window.clientProfiler.net.macroStep(tn - due); } catch (eN) { } }
                 last = tn;
-                if (++k >= gaps.length) { end(); return; }
-                try { setTimeout(step, Math.max(0, dueOf(k) - now())); } catch (eTm2) { end(); throw eTm2; }
+                if (++k >= gaps.length) { end(0); return; }
+                try { setTimeout(step, Math.max(0, dueOf(k) - now())); } catch (eTm2) { end(4); throw eTm2; }
             };
             var sent0: boolean;
             try {
                 sent0 = send(id);
             } catch (eFirst) {
-                end();
+                end(4);
                 throw eFirst;
             }
-            if (sent0 === false || gaps.length < 2) { end(); return; }
-            try { setTimeout(step, gaps[1]); } catch (eInitTm) { end(); throw eInitTm; }
+            if (sent0 === false || gaps.length < 2) { end(sent0 === false ? 3 : 0); return; }
+            try { setTimeout(step, gaps[1]); } catch (eInitTm) { end(4); throw eInitTm; }
         },
         doubleBotSplit() {
             var app = this;

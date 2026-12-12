@@ -218,6 +218,8 @@ type LmNetReport = {
     units: Readonly<Record<string, string>>; histogram: Readonly<LmNetHistInfo>; invalid: Record<string, number>;
     /* #225 3A: frame stability and refresh-aware performance */
     frames: LmNetFramesReport;
+    /* #225 3C: input responsiveness of the actions, focus switches and the aim */
+    actions: LmNetActionsReport;
 } & Record<LmNetExtraName, LmNetRow | null>;
 /* #225 3A: one refresh class's budget (class: 60 / 120 / 144 / 165 / 240 Hz; fpsCap: the FPS limit; configured:
  * setExpectedRafHz): the foreground submission intervals past budget + min(1 ms, 15 %) of intervals, and the
@@ -225,6 +227,25 @@ type LmNetReport = {
 interface LmNetBudgetRow { hz: number | null; kind: 'class' | 'fpsCap' | 'configured'; budgetMs: number | null; intervals: number; intervalOver: number; callbacks: number; cpuOver: number; }
 /* one exclusive scope over the measured frames: its ms, mean per frame (null: no frame), max, share of the callback CPU */
 interface LmNetExcRow { ms: number; mean: number | null; max: number; share: number | null; }
+/* #225 3C: one action kind (window.core.act's method): queued on the socket, applied by a Practice stand-in, refused
+ * by reason (cancelled: bound to another player, socket, connection, life or focus than now), the input source of
+ * each act (scheduled: no input event, a macro step or a held feed's repeat) and its input event to the enqueue */
+interface LmNetActionKind {
+    queued: number; practice: number;
+    refused: { noTarget: number; cancelled: number; socketClosed: number; notAlive: number; notReady: number; sendRefused: number };
+    sources: Record<string, number>; inputToEnqueue: LmNetRow | null;
+}
+interface LmNetActionsReport {
+    kinds: Record<string, LmNetActionKind>;
+    /* the input event to the act (dispatch, routing) and the act to its enqueue (lookup, send) */
+    dispatch: LmNetRow | null; call: LmNetRow | null;
+    /* split macros by kind (double / triple / split16 / other): completed, cancelled, expired (a split > 150 ms late), refused, threw */
+    macros: Record<string, Record<string, number>>; macroStepLate: LmNetRow | null;
+    feed: { release: LmNetRow | null; releases: number; releasesHeldElsewhere: number; releasesIdle: number; missedRepeats: number };
+    focus: { switches: number; toFirstAim: LmNetRow | null; superseded: number; expired: number; pending: boolean; sources: Record<string, number> };
+    /* coalesced: accepted moves folded into an open aim token; discarded / unverified: the token's (aimDiscardedBy) */
+    aim: { coalesced: number; discarded: number; unverified: number };
+}
 interface LmNetFramesReport {
     /* fgRaf / fgSubmit (stalls included), the callback CPU (rafCpu) and render CPU (renderCpu) */
     rafInterval: LmNetRow | null; submitInterval: LmNetRow | null; callbackCpu: LmNetRow | null; renderCpu: LmNetRow | null;
@@ -310,6 +331,15 @@ interface LmClientNet {
     reset(): void;
     /* #225 3B: the freeze recorder */
     freeze: LmFreezeRecorder;
+    /* #225 3C: window.core.act's outcome (0 queued, -1 Practice, 1..6 its refusal) of method m entered at a0; a split
+     * macro of n splits ended (why 0..4); a macro step's lateness; a held feed's release (0 stopped, 1 held elsewhere,
+     * 2 none ran) and its missed repeats; a focus switch */
+    act(m: string, r: number, a0: number): void;
+    macro(n: number, why: number): void;
+    macroStep(ms: number): void;
+    feedRelease(kind: number): void;
+    feedMissed(n: number): void;
+    focus(): void;
 }
 
 /* #225 3B: the freeze recorder (profiler-net.js). One sealed incident: its stall [s0, s1] (performance.now() ms),
@@ -512,6 +542,8 @@ interface Window {
     clientProfiler?: LmClientProfiler;
     /* clientProfiler.net (profiler-net.js, loaded right before profiler.js, which reads it) */
     _lmProfilerNet: LmClientNet;
+    /* #225 3C: engine/gamepad.js's sample time (Gamepad.timestamp) while it runs that sample's actions (0: none) */
+    _lmPadInputTs?: number;
     lmProtocolAudit?: LmProtocolAudit;
     lmConnState?: () => LmConnStateInfo | null;
 }

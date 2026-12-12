@@ -71,18 +71,31 @@
          * or timed action started), when it is another player, socket, connection or life now:
          * a held feed or the rest of a split macro never goes to the player switched to. */
         act(m, bound) {
+            /* #225 3C: with a role timing capture on, the outcome of each action (its input event, its reason when
+             * refused, the time to its verified enqueue) goes to clientProfiler.net.act; off: this one check */
+            var N = window.clientProfiler && window.clientProfiler.netOn ? window.clientProfiler.net : null;
+            if (!N) return this._lmActRun(m, bound) <= 0;
+            var a0 = performance.now(), r = this._lmActRun(m, bound);
+            try { N.act(m, r, a0); } catch (eN) { }
+            return r <= 0;
+        },
+        /* act's body: 0 queued on the player's socket, -1 applied by a Practice stand-in socket, else why it was
+         * refused (1 no player or no such send, 2 another player, socket, connection, life or focus than the
+         * one bound, 3 socket not open, 4 not alive, 5 place not verified, 6 the send refused it) */
+        _lmActRun(m, bound) {
             var u = typeof lmActiveUnit === 'function' ? lmActiveUnit(true) : null, t = u && u.target;
-            if (!t || typeof t[m] !== 'function') return false;
+            if (!t || typeof t[m] !== 'function') return 1;
             /* focus: a switch since the press ends it, also one away and back (lmMbPlayers.focusSeq) */
             /* u is not null below: t (u && u.target) was checked */
-            if (bound && !(/** @type {LmActiveUnitLite} */ ((u) as LmActiveUnitLite).target === bound.target && /** @type {LmActiveUnitLite} */ ((u) as LmActiveUnitLite).sock === bound.sock && /** @type {LmActiveUnitLite} */ ((u) as LmActiveUnitLite).gen === bound.gen && /** @type {LmActiveUnitLite} */ ((u) as LmActiveUnitLite).life === bound.life && /** @type {LmActiveUnitLite} */ ((u) as LmActiveUnitLite).lifeGen === bound.lifeGen && /** @type {LmActiveUnitLite} */ ((u) as LmActiveUnitLite).focus === bound.focus)) return false;
-            if (!t.socket || (typeof t.isSocketOpen === 'function' && !t.isSocketOpen())) return false;
-            if (!/** @type {LmActiveUnitLite} */ ((u) as LmActiveUnitLite).alive && m !== 'sendBotEject' && m !== 'sendBotSplit') return false;
+            if (bound && !(/** @type {LmActiveUnitLite} */ ((u) as LmActiveUnitLite).target === bound.target && /** @type {LmActiveUnitLite} */ ((u) as LmActiveUnitLite).sock === bound.sock && /** @type {LmActiveUnitLite} */ ((u) as LmActiveUnitLite).gen === bound.gen && /** @type {LmActiveUnitLite} */ ((u) as LmActiveUnitLite).life === bound.life && /** @type {LmActiveUnitLite} */ ((u) as LmActiveUnitLite).lifeGen === bound.lifeGen && /** @type {LmActiveUnitLite} */ ((u) as LmActiveUnitLite).focus === bound.focus)) return 2;
+            if (!t.socket || (typeof t.isSocketOpen === 'function' && !t.isSocketOpen())) return 3;
+            if (!/** @type {LmActiveUnitLite} */ ((u) as LmActiveUnitLite).alive && m !== 'sendBotEject' && m !== 'sendBotSplit') return 4;
             /* a feed or split aims (the unit's send* sends its aim first): a unit whose orientation
              * is not verified holds on its own centre (_lmAimSend), so the action would go where
              * nobody aimed. Refused until its place is known; the bot commands do not aim. */
-            if (/** @type {LmActiveUnitLite} */ ((u) as LmActiveUnitLite).transport === 'spect' && typeof t.transformReady === 'function' && !t.transformReady() && m !== 'sendBotEject' && m !== 'sendBotSplit') return false;
-            return (t[m]() as unknown) !== false;
+            if (/** @type {LmActiveUnitLite} */ ((u) as LmActiveUnitLite).transport === 'spect' && typeof t.transformReady === 'function' && !t.transformReady() && m !== 'sendBotEject' && m !== 'sendBotSplit') return 5;
+            if ((t[m]() as unknown) === false) return 6;
+            return t.socket && (t.socket as { _lmPractice?: boolean })._lmPractice === true ? -1 : 0;
         },
         Botseject(bound) {
             return this.act('sendBotEject', bound);
