@@ -22,7 +22,7 @@ const PUBLISHED: readonly string[] = ['01-01', '01-02'];
 /* staged in its date folder, complete but not in the manifest: January 6, Clan Warfare (#221: its
  * thresholds need real clan play first); the #223 batch B4 packages (each with its tests.js), staged
  * until certification on official captures and the owner's approval */
-const STAGED: readonly string[] = ['01-06', '01-18', '01-19', '01-21'];
+const STAGED: readonly string[] = ['01-06', '01-18', '01-19', '01-21', '01-22'];
 let fail = 0;
 const check = (n: string, c: unknown, info?: unknown): void => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || info === undefined ? '' : '  [' + JSON.stringify(info) + ']')); if (!c) fail++; };
 
