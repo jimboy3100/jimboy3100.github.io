@@ -192,6 +192,24 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
     w.online();
     check("'online' afterwards opens nothing", w.sockets.length === 2);
 })();
+/* 1b. a private server picked from agar.io (logout wait): the old arena's socket closing during the
+ * wait starts no master reconnect (it reopened the arena and cancelled the pick); the pick is joined */
+(() => {
+    const w = world({ loggedIn: true });
+    let mDisc = 0;
+    w.win.master = { onDisconnect: () => { mDisc++; } };
+    w.LM.connect(AG);
+    const s = w.LM.socket;
+    s.readyState = 1;
+    w.now = 5000;
+    w.LM.connect(EL);
+    const waiting = !!w.LM._accountDomainSwitchTimer && w.LM.socket === s;
+    w.now = 5200;
+    s.readyState = 3;
+    s.onclose({ code: 1006 });
+    w.run(6000);
+    check('logout wait: the old agar.io socket closing starts no reconnect, the picked server is joined', waiting && mDisc === 0 && !w.LM._reconnTimer && w.LM.ws === EL && w.sockets[w.sockets.length - 1].url === EL, JSON.stringify({ waiting, mDisc, ws: w.LM.ws, urls: w.sockets.map((x) => x.url) }));
+})();
 /* 3. private server: retries last about 2 minutes; 'online' after the give-up reopens it */
 (() => {
     const w = world({ loggedIn: false });
@@ -1731,6 +1749,27 @@ pending.push((async () => {
         h.s._lmLastDisconnect = { reason: 11, time: h.now() };
         h.m.onDisconnect();
         check('Party reason 11: calls getToken rejoin (not findServer), preserves PARTY_TEST, and stops on 2nd rejection', after1.length === 1 && after1[0] === 'v4/getToken:PARTY_TEST' && h.xhrs.length === 1 && h.m.partyToken === 'PARTY_TEST' && h.m._lmFindGaveUp === true, JSON.stringify({ xhrs: h.xhrs.map((x) => x.key), token: h.m.partyToken, gaveUp: h.m._lmFindGaveUp }));
+    }
+    /* 8b. A party rejoin round superseded by a server pick does not shorten the next round */
+    {
+        const h = createMasterHarness();
+        h.m.region = 'EU-London';
+        h.m.gameMode = ':party';
+        h.m.partyToken = 'PARTY_RJ';
+        const round = () => { for (let i = 0; i < 3; i++) {
+            const x = h.xhrs[h.xhrs.length - 1];
+            x.errCb();
+            h.advance(2000 * (i + 1));
+        } };
+        h.m.reconnect(false, 'drop');
+        round();
+        const firstToasts = h.toasts.length;
+        h.m.connectionGeneration++; /* a server picked: the round's pending retry stops */
+        h.advance(10000);
+        const n = h.xhrs.length;
+        h.m.reconnect(false, 'drop again');
+        h.xhrs[h.xhrs.length - 1].errCb();
+        check('party rejoin: a new round starts its retries from 0 (toast again, still in the party)', h.xhrs.length === n + 1 && h.toasts.length === firstToasts + 1 && h.m.partyToken === 'PARTY_RJ' && h.m.gameMode === ':party', JSON.stringify({ xhrs: h.xhrs.length - n, toasts: h.toasts.length - firstToasts, token: h.m.partyToken, mode: h.m.gameMode }));
     }
     /* 9. AUTH-05: Stale Facebook (startup getLoginStatus, FB.login, /me, /me/picture), GIS, gapi, and refreshSocialToken callbacks cannot undo logout */
     {

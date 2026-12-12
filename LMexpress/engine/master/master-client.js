@@ -939,6 +939,10 @@
             /* In a party, findServer(":party") would create a NEW party and overwrite the
              * code; rejoin the current one instead. */
             if (!table && this.gameMode === ":party" && this.partyToken) {
+                /* a new rejoin round: its getToken retries start from 0 (a round superseded by a server
+                 * pick kept its count, so the next drop got fewer retries, no "rejoin" toast and, after
+                 * 5, left the party for FFA at its first failure) */
+                this._lmPartyRejoinTries = 0;
                 this.joinParty(this.partyToken, { rejoin: true });
                 return true;
             }
