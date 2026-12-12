@@ -1,0 +1,49 @@
+{
+  "date": "01-19",
+  "revision": 1,
+  "apiVersion": 3,
+  "title": "Mass Economy",
+  "introduction": "Earn up to 15 trophies in eligible live official Agar.io FFA on UTC day 19 of each month by growing efficiently. Food counts from committed updates; ejected mass never counts as growth. Hostile loss includes every loss whose eater is unknown, so an unseen loss never improves your efficiency. Totals carry across lives and servers; a trial that forbids something ends at any connection gap, because nothing proves what happened during it. No Practice, Replay, bots or autoplay. The original banner shows a cell at the centre of a spiral of food pellets.",
+  "capabilities": [
+    "combat.eats",
+    "consumption.own",
+    "interference",
+    "lifecycle",
+    "observe.input",
+    "ownership",
+    "source.agario.live",
+    "world.mass"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "Collector",
+      "instructions": "Eat 1,000 food pellets in total.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "Resourcefulness",
+      "instructions": "Eat at least 2,000 mass of food pellets in one life.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "Organic Growth",
+      "instructions": "From a new spawn at 300 mass or less, reach 3,000 mass in the same life without eating any player cell or your own units and without sending a single eject. Ejected mass you eat does not count toward the 3,000; food and viruses do.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "Efficient Predator",
+      "instructions": "In one uninterrupted stretch of play, consume at least 20,000 enemy mass while losing at most 2,000 mass to opponents and unknown causes.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "Master of Economy",
+      "instructions": "In one life observed without interruption from a new spawn, reach 25,000 mass and consume at least 20,000 enemy mass with at least 10:1 combat efficiency (enemy mass consumed against all mass lost to opponents and unknown causes since the spawn), without feeding from your own units.",
+      "trophies": 5
+    }
+  ]
+}
