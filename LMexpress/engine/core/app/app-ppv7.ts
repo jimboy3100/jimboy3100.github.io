@@ -1751,7 +1751,7 @@
                 }
                 if (!this._lmIsSpfxIdValid(eff)) return;
             }
-            var map = this._lmRemoteEffects || (this._lmRemoteEffects = Object.create(null));
+            var map: Record<number, LmRemoteSpfx> = this._lmRemoteEffects || (this._lmRemoteEffects = Object.create(null));
             if (effLen === 0) delete map[senderPid];
             else {
                 var extrasOnly = !!(waveMeta && waveMeta.altExtrasOnly);

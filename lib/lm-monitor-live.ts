@@ -43,8 +43,9 @@
         geo?: {country?: string;city?: string;region?: string;timezone?: string};
         ip_summary?: {sessions?: Numeric;players?: Numeric;first_seen?: number;last_seen?: number};
         player?: {player_id?: string;agario_uid?: string;aid?: string;first_seen?: number;last_seen?: number;total_sessions?: Numeric;total_play_secs?: number};
-        player_ips?: ReadonlyArray<{ip: string;country?: string;sessions?: Numeric;last_seen?: number}>;
-        ip_players?: ReadonlyArray<{player_id: string;nickname?: string;sessions?: Numeric}>;
+        /* Array, not ReadonlyArray: Array.isArray narrows a ReadonlyArray to any[] */
+        player_ips?: Array<{ip: string;country?: string;sessions?: Numeric;last_seen?: number}>;
+        ip_players?: Array<{player_id: string;nickname?: string;sessions?: Numeric}>;
     }
     function record(value: unknown): JsonRecord | null {
         return value !== null && typeof value === 'object' && !Array.isArray(value)

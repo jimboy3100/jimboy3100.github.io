@@ -1208,7 +1208,7 @@
             if(r.pull_request||r.state!=='open'||!Number.isSafeInteger(r.number)||Number(r.number)<1||!title)continue;
             // Do not surface sensitive implementation/security issue details in public AI help.
             if(/\b(?:security|vulnerab\w*|exploit\w*|bypass\w*|captcha|credential\w*|password\w*|token\w*|auth\w*|injection|protocol|packet\w*|cipher|relay|socket\w*)\b/i.test(title))continue;
-            if(Array.isArray(r.labels)&&r.labels.some(l=>l&&typeof l==='object'&&typeof l.name==='string'&&/security|vulnerab|exploit/i.test(l.name)))continue;
+            if(Array.isArray(r.labels)&&(r.labels as ReadonlyArray<unknown>).some(l=>l&&typeof l==='object'&&typeof (l as {name?:unknown}).name==='string'&&/security|vulnerab|exploit/i.test((l as {name:string}).name)))continue;
             result.push(record('#'+r.number+' '+title,'Open public issue. Last updated: '+(clean(r.updated_at,40)||'Not reported')+'. An open issue is not proof of a confirmed defect.',githubRoot+'/issues/'+r.number));
             if(result.length>=5)break;
         }
