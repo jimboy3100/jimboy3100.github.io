@@ -58,6 +58,20 @@ async function run() {
     d=driver();d.frame();rejects('unverified victim',()=>d.frame({events:[{...d.capture('p1'),independent:false}]}));
     for(const id of ['observe.consumption','observe.input','observe.units'])eq(id+' revision gate',day.requiredCapabilities.find(x=>x.id===id).minimumRevision,2);
     rejects('current rev1 offers refused',()=>sdk.dispatcher(day,day.requiredCapabilities.map(x=>({id:x.id,revision:1}))));
+
+    d=driver();d.frame();d.frame({events:[d.capture('p1'),d.capture('p1')]});d.frame({events:[d.capture('p2'),d.capture('p2')]});eq('two distinct pairs retained',d.p().doubles,2);
+    d=driver();d.frame();d.frame({events:[d.transfer('p1','p2'),d.transfer('p1','p2')]});d.frame({events:[d.capture('p2'),d.capture('p2')]});eq('two distinct transfers retained',d.p().transfers,2);
+    d=driver();d.frame();d.frame({other:null,events:[d.capture('p1',1000,false,'seen-alone')]});d.frame();rejects('no replay of capture seen during single-unit frame',()=>d.frame({events:[d.capture('p2',1000,false,'seen-alone')]}));
+    d=driver();d.frame();d.frame({events:[d.capture('p1')]});for(let i=0;i<7;i++)d.frame();d.frame({events:[d.capture('p2')]});eq('8 second edge included',d.p().doubles,1);
+    d=driver();d.frame();d.frame({events:[d.transfer('p1','p2')]});for(let i=0;i<9;i++)d.frame();d.frame({events:[d.capture('p2')]});eq('10 second edge included',d.p().transfers,1);
+    d=driver();d.frame();d.frame({events:[d.sw('p2')]});for(let i=0;i<4;i++)d.frame();d.frame({events:[d.capture('p2',1000,true)]});eq('5 second edge included',d.p().switches,1);
+    const adapterPath=fs.existsSync(path.join(root,'legend-mod-adapter.js'))?path.join(root,'legend-mod-adapter.js'):path.join(root,'../../adapters/legend-mod/legend-mod-adapter.js');
+    const actualAdapter=new Function('DailyTrophies',fs.readFileSync(adapterPath,'utf8')+'\nreturn LMTrophyAdapter;')(sdk);
+    const negotiation=sdk.negotiate(day.requiredCapabilities,actualAdapter.descriptor,'agario.ffa');
+    eq('actual current adapter refuses candidate',negotiation.ok,false);
+    eq('three missing revision upgrades',negotiation.missing.filter(x=>x.reason==='revision').length,3);
+    eq('Experimental refused by actual adapter',sdk.negotiate(day.requiredCapabilities,actualAdapter.descriptor,'agario.experimental').ok,false);
+    eq('metadata requirements match',JSON.stringify(day.requiredCapabilities.map(x=>x.id)),JSON.stringify(JSON.parse(fs.readFileSync(path.join(root,'description.json'),'utf8')).capabilities));
     console.log('January 12 candidate: '+n+' checks passed');
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});

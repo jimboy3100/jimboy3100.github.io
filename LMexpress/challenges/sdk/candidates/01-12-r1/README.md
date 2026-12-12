@@ -17,3 +17,7 @@ The earning P1 life and one deterministic living secondary life form a pair. Ext
 ## Verification
 
 TypeScript 5.4.5: compiled with `tsc --strict --target ES2020 --module none --lib ES2020,DOM --noEmitOnError trophy-sdk.d.ts day.ts` against actual shared branch SDK declarations. Generated JS passed syntax check. **35 synthetic checks passed** using the actual branch trophy-core.js and loadDay/defineGroupedDay: five winning paths, thresholds, missing evidence, death, life replacement, sequence gaps, independent-victim requirement, duplicate capture rejection, checkpoint restoration and current-revision negotiation failure. Tests exercise proposed evidence, not live official matches. No full repository build, browser test, overhead benchmark or adapter integration was performed. Candidate artwork/banner and registration, negotiated observation contract, real multi-client fixtures, official gameplay and performance certification remain release gates. Thresholds require live balancing. No publication or changes outside this candidate.
+
+## Follow-up
+
+45 focused checks now pass, including the actual Legend Mod adapter's negotiation rejection and exact timing bounds. Unmatched transfers/captures are matched oldest-first in bounded queues, preserving two consecutive events by the same unit. See [EVIDENCE-INTEGRATION.md](EVIDENCE-INTEGRATION.md) for audited source owners, exact evidence gaps and the certification plan. No production capability was upgraded.
