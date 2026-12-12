@@ -96,7 +96,7 @@
         return {
             dna:      u.dna !== undefined && u.dna !== null ? Number(u.dna) || 0 : (Number(window.userDna) || 0),
             coins:    u.coins !== undefined && u.coins !== null ? Number(u.coins) || 0 : (Number(window.userCoins) || 0),
-            trophies: u.trophy !== undefined && u.trophy !== null ? Number(u.trophy) || 0 : (Number(u.trophies) || 0)
+            trophies: u.trophy !== undefined && u.trophy !== null ? Number(u.trophy) || 0 : (Number(u['trophies']) || 0)
         };
     }
 

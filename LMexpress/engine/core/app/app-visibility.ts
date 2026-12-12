@@ -164,7 +164,7 @@
                 $('#pause-hud').show();
             } else {
                 lmSetAutoPlay(false);
-                $('#pause-hud').text(textLanguage.pause);
+                $('#pause-hud').text(textLanguage['pause']);
                 $('#pause-hud').hide();
             }
         },
@@ -204,7 +204,7 @@
         setShowHUD() {
             var T = window.LMSmallTools;
             this._lmClosePanels();
-            if (T && typeof T.shotToggle === 'function') { T.shotToggle(); return; }
+            if (T && typeof T['shotToggle'] === 'function') { T['shotToggle'](); return; }
             $('#overlays-hud').toggle();
         },
         setShowGrid() {

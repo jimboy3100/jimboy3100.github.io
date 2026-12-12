@@ -280,11 +280,11 @@
 <!-- lm-ffa-embed:end -->
     <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
 
-    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=1e79d2bc6aaf" data-areas="site-legendffa site-help" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-help:c97c031f1260 site-legendffa:7dea8f544d42"></script>
+    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=8c04df99d1f7" data-areas="site-legendffa site-help" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-help:c97c031f1260 site-legendffa:7dea8f544d42"></script>
 <link rel="stylesheet" href="/css/website/public-fonts.css?v=efddb7909847">
     <link rel="stylesheet" href="/css/website/public-site.css?v=a24d0855de95">
 <script src="/lib/lm-public-site.js?v=bbb22f382f4e" defer></script>
-<script src="https://www.legendmod.ml/lib/lm-theme-bridge.js?v=c3c271135abc" data-lm-css="site" charset="utf-8"></script>
+<script src="https://www.legendmod.ml/lib/lm-theme-bridge.js?v=6dde276317df" data-lm-css="site" charset="utf-8"></script>
 </head>
 
 <body translate="no" class="lm-web-doc lm-web-help-home">
@@ -602,7 +602,7 @@
         return value && value !== key ? value : fallback.replace(/\{(\w+)\}/g, (_, k) => String(vars?.[k] ?? ''));
     }
     const render = (s) => {
-        badge.dataset.state = s.state;
+        badge.dataset['state'] = s.state;
         const [key, fallback] = labels[s.state];
         const text = t(key, fallback);
         if (txt.textContent !== text)

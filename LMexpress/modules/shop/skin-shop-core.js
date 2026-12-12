@@ -185,8 +185,8 @@
         function _renderSkinLibBox(gridEl, state) {
             var localPids = Object.create(null);
             for (var li = 0; li < skins.length; li++) {
-                if (skins[li] && skins[li].productId)
-                    localPids[skins[li].productId] = true;
+                if (skins[li] && skins[li]['productId'])
+                    localPids[skins[li]['productId']] = true;
             }
             var extraSkins = state.skins.filter(function (sk) { return !localPids[sk.productId]; });
             if (state.finished && extraSkins.length === 0) {

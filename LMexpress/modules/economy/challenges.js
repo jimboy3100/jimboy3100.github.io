@@ -298,7 +298,7 @@
                 typeHeader.appendChild(valueBadge);
                 section.appendChild(typeHeader);
                 for (var di = 0; di < definitions.length; di++) {
-                    var def = definitions[di], goal = Number(def.goal), threshold = null;
+                    var def = definitions[di], goal = Number(def['goal']), threshold = null;
                     if (group && group.thresholds) {
                         for (var si = 0; si < group.thresholds.length; si++)
                             if (Number(group.thresholds[si].goal) === goal) {

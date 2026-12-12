@@ -107,17 +107,17 @@
         if (!rows)
             return null;
         const rowList = Object(rows);
-        if (!rowList.length)
+        if (!rowList['length'])
             return null;
-        for (var i = 0; i < Number(rowList.length); i++) {
+        for (var i = 0; i < Number(rowList['length']); i++) {
             const rawRow = rowList[i];
             if (!rawRow)
                 continue;
             const row = Object(rawRow);
-            const idView = Object(row.id);
-            const bundleView = Object(row.bundleId);
-            const id = (row.id && idView._value) || row.id;
-            const bundle = (row.bundleId && bundleView._value) || row.bundleId;
+            const idView = Object(row['id']);
+            const bundleView = Object(row['bundleId']);
+            const id = (row['id'] && idView['_value']) || row['id'];
+            const bundle = (row['bundleId'] && bundleView['_value']) || row['bundleId'];
             if (id)
                 map[String(id)] = String(bundle || '');
         }

@@ -63,7 +63,7 @@
     /** @param {string} tag a _SD_TAGS key (others: shop) @param {string} key @param {LmShopI18nVars} [vars]
      *  @param {boolean} [html] the text is HTML already @returns {string} */
     function lmShopMsg(tag: string, key: string, vars?: LmShopI18nVars, html?: boolean): string {
-        return '<b>' + _lmsdE(_SD_TAGS[tag] || _SD_TAGS.shop) + ':</b> ' +
+        return '<b>' + _lmsdE(_SD_TAGS[tag] || _SD_TAGS['shop']) + ':</b> ' +
             (html ? _lmsdT(key, vars) : _lmsdE(key, vars));
     }
 

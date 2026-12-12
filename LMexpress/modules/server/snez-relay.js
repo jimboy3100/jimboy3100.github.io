@@ -611,18 +611,18 @@
         if (!player || typeof player !== 'object')
             return null;
         var p = Object(player);
-        var serverInfo = parseSnezServer(typeof p.server === 'string' ? p.server : (p.server == null ? null : String(p.server)));
+        var serverInfo = parseSnezServer(typeof p['server'] === 'string' ? p['server'] : (p['server'] == null ? null : String(p['server'])));
         if (!serverInfo)
             return null;
         var country = 'un';
-        var extra = p.extra && typeof p.extra === 'object' ? Object(p.extra) : null;
+        var extra = p['extra'] && typeof p['extra'] === 'object' ? Object(p['extra']) : null;
         var ipInfo = extra && extra.ip_info && typeof extra.ip_info === 'object' ? Object(extra.ip_info) : null;
-        if (p.hidecountry !== true && ipInfo &&
+        if (p['hidecountry'] !== true && ipInfo &&
             typeof ipInfo.country === 'string' && /^[A-Za-z]{2}$/.test(ipInfo.country)) {
             country = ipInfo.country.toLowerCase();
         }
         return {
-            nickname: normalizeSnezText(typeof p.nickname === 'string' ? p.nickname : (p.nickname == null ? null : String(p.nickname)), 100),
+            nickname: normalizeSnezText(typeof p['nickname'] === 'string' ? p['nickname'] : (p['nickname'] == null ? null : String(p['nickname'])), 100),
             token: serverInfo.token,
             region: serverInfo.region,
             mode: serverInfo.mode,
@@ -642,10 +642,10 @@
         link.className = 'logEntry';
         link.style.color = 'lightgrey';
         link.style.fontSize = '14px';
-        link.dataset.token = record.token;
-        link.dataset.player = record.nickname;
+        link.dataset['token'] = record.token;
+        link.dataset['player'] = record.nickname;
         link.setAttribute('data-region', record.region); /* the record's region (dataset.region), not the region state */
-        link.dataset.mode = record.mode;
+        link.dataset['mode'] = record.mode;
         if (record.region || record.mode) {
             link.appendChild(document.createTextNode('Region: ')); // i18n-ok: structured log line
             var regionSpan = document.createElement('span');

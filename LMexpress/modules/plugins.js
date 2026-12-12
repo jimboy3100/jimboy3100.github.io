@@ -216,19 +216,19 @@
     function cleanMeta(m) {
         if (!m || typeof m !== 'object')
             return null;
-        var name = cleanText(m.name, 60);
+        var name = cleanText(m['name'], 60);
         if (!name)
             return null;
-        var perms = parsePermissions([].concat(m.permissions || [], m.unknownPermissions || []));
-        var min = lmVersion(m.minVersion), max = lmVersion(m.maxVersion);
+        var perms = parsePermissions([].concat(m['permissions'] || [], m['unknownPermissions'] || []));
+        var min = lmVersion(m['minVersion']), max = lmVersion(m['maxVersion']);
         if (min != null && max != null && max < min)
             max = null;
         return {
-            id: cleanId(m.id) || slug(name) || 'plugin',
+            id: cleanId(m['id']) || slug(name) || 'plugin',
             name: name,
-            version: cleanText(m.version, 20),
-            description: cleanText(m.description, 300),
-            author: cleanText(m.author, 60),
+            version: cleanText(m['version'], 20),
+            description: cleanText(m['description'], 300),
+            author: cleanText(m['author'], 60),
             minVersion: min,
             maxVersion: max,
             permissions: perms.known,
@@ -275,11 +275,11 @@
             else if (!hasOwn(raw, f))
                 raw[f] = v;
         });
-        if (hasOwn(raw, 'minVersion') && cleanText(raw.minVersion) && lmVersion(raw.minVersion) == null)
+        if (hasOwn(raw, 'minVersion') && cleanText(raw['minVersion']) && lmVersion(raw['minVersion']) == null)
             res.warnings.push('minVersion');
-        if (hasOwn(raw, 'maxVersion') && cleanText(raw.maxVersion) && lmVersion(raw.maxVersion) == null)
+        if (hasOwn(raw, 'maxVersion') && cleanText(raw['maxVersion']) && lmVersion(raw['maxVersion']) == null)
             res.warnings.push('maxVersion');
-        var lo = lmVersion(raw.minVersion), hi = lmVersion(raw.maxVersion);
+        var lo = lmVersion(raw['minVersion']), hi = lmVersion(raw['maxVersion']);
         if (lo != null && hi != null && hi < lo)
             res.warnings.push('range');
         var meta = cleanMeta(raw);
@@ -384,7 +384,7 @@
     function slotEntry(n, raw) {
         raw = raw && typeof raw === 'object' ? raw : {};
         var str = /** @param {unknown} v */ function (v) { return typeof v === 'string' && v !== 'null' && v !== 'undefined' ? v : ''; };
-        var rawUrl = str(raw.url).trim(), code = str(raw.code);
+        var rawUrl = str(raw['url']).trim(), code = str(raw['code']);
         var url = safeUrl(rawUrl);
         var pm = code ? parseMeta(code.length > MAX_CODE ? code.slice(0, MAX_CODE) : code) : { ok: false };
         return {
@@ -394,8 +394,8 @@
             badUrl: !!rawUrl && !url,
             official: !!url && isOfficialUrl(url),
             pasted: !rawUrl && !!code.trim(),
-            name: cleanText(str(raw.name), 60),
-            enabled: raw.enabled === true,
+            name: cleanText(str(raw['name']), 60),
+            enabled: raw['enabled'] === true,
             meta: pm.ok ? /** @type {PlParse} */ (pm).meta : null
         };
     }
@@ -943,7 +943,7 @@
     /** @param {unknown} opts @param {number} n @param {number} execGen @param {string} text */
     function readyAt(opts, n, execGen, text) {
         opts = opts && typeof opts === 'object' ? opts : {};
-        var schema = validateSchema(opts.settings);
+        var schema = validateSchema(opts['settings']);
         var pm = parseMeta(text || (validSlot(n) ? ranCode(n) || '' : ''));
         var id = pm.ok ? plNeed(pm.meta).id : '';
         if (!n || !id) {
@@ -1156,7 +1156,7 @@
                 window._lmUserscriptSetEnabled(n, true);
             else
                 lsSet('UserscriptEnabled' + n, '1');
-            if (!s.url && ranCode(n) !== null && ranCode(n) === slotCode(n) && ((r.opts && typeof r.opts.onEnable === 'function') || (!r.disposed && (r.opts || r.id)))) {
+            if (!s.url && ranCode(n) !== null && ranCode(n) === slotCode(n) && ((r.opts && typeof r.opts['onEnable'] === 'function') || (!r.disposed && (r.opts || r.id)))) {
                 /* ran earlier in this page with identical code and plugin hooks: re-enable live; clear disposed
                  * before calling onEnable so partial effects before throw/rejection are tracked (#146 RA-20-06) */
                 var actGen = r.lifeGen = (r.lifeGen || 0) + 1;
@@ -1189,7 +1189,7 @@
                         labSlot(n, 'on');
                 }
                 else {
-                    if (r.opts && typeof r.opts.onDisable === 'function') {
+                    if (r.opts && typeof r.opts['onDisable'] === 'function') {
                         r.reloadRequired = true;
                         r.status = 'reloadOn';
                         labSlot(n, 'gone');

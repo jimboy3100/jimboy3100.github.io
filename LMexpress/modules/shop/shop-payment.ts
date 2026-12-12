@@ -1217,10 +1217,10 @@
         if (!Array.isArray(rows)) return { hasTable: false, row: null };
         for (var i = 0; i < rows.length; i++) {
             var sp = rows[i];
-            if (!sp || (sp.purchaseId || sp.id) !== purchaseId) continue;
-            var amt = Number(sp.currencyAmount);
+            if (!sp || (sp['purchaseId'] || sp['id']) !== purchaseId) continue;
+            var amt = Number(sp['currencyAmount']);
             if (!isFinite(amt) || amt < 0) amt = 0;
-            var rawCur = String(sp.currencyType || sp.currencyProductId || '').toLowerCase();
+            var rawCur = String(sp['currencyType'] || sp['currencyProductId'] || '').toLowerCase();
             var kind = rawCur.indexOf('dna') !== -1 ? 'dna' : rawCur.indexOf('coin') !== -1 ? 'coin' : rawCur.replace(/[^\w ]/g, '');
             return { hasTable: true, row: { cost: amt, currencyKind: kind } };
         }
@@ -1376,8 +1376,8 @@
          */
         for (var iapIndex = 0; iapIndex < configuredIaps.length; iapIndex++) {
             var historicalIap = configuredIaps[iapIndex];
-            if (historicalIap && String(historicalIap.bundleId) === String(bundleId)) {
-                return buyDealIAP(historicalIap.id, dealDesc || historicalIap.bundleId);
+            if (historicalIap && String(historicalIap['bundleId']) === String(bundleId)) {
+                return buyDealIAP(historicalIap['id'], dealDesc || historicalIap['bundleId']);
             }
         }
 

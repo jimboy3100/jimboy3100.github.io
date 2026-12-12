@@ -163,7 +163,7 @@
                 window.parseLegendJSONAPI(parsed);
             }
             else
-                delete parsed.legendSettings;
+                delete parsed['legendSettings'];
             field.value = JSON.stringify(parsed, null, 4);
             window.LegendJSON = parsed;
         }

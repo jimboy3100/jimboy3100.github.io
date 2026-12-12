@@ -261,17 +261,17 @@
                 broken(raw);
             return p;
         }
-        var r = Number(o.readId);
+        var r = Number(o['readId']);
         if (Number.isFinite(r) && r >= 0)
             p.readId = Math.floor(r);
-        if (o.muted && typeof o.muted === 'object') {
-            CATEGORIES.forEach(function (c) { if (o.muted[c] === true)
+        if (o['muted'] && typeof o['muted'] === 'object') {
+            CATEGORIES.forEach(function (c) { if (o['muted'][c] === true)
                 p.muted[c] = true; });
         }
-        if (o.cat === 'all' || CATEGORIES.indexOf(o.cat) >= 0)
-            p.cat = o.cat;
-        if (o.type === 'all' || TYPES.indexOf(o.type) >= 0)
-            p.type = o.type;
+        if (o['cat'] === 'all' || CATEGORIES.indexOf(o['cat']) >= 0)
+            p.cat = o['cat'];
+        if (o['type'] === 'all' || TYPES.indexOf(o['type']) >= 0)
+            p.type = o['type'];
         return p;
     }
     /** @param {NfItem[]} items @param {number} readId */
@@ -827,9 +827,9 @@
     /** @param {string} key */
     function L(key) { return typeof root.lmT === 'function' ? root.lmT('settings.' + key) : key; }
     /** @param {string} c */
-    function catLabel(c) { return L(CAT_KEYS[c] || CAT_KEYS.other); }
+    function catLabel(c) { return L(CAT_KEYS[c] || CAT_KEYS['other']); }
     /** @param {string} ty */
-    function typeLabel(ty) { return L(TYPE_KEYS[ty] || TYPE_KEYS.info); }
+    function typeLabel(ty) { return L(TYPE_KEYS[ty] || TYPE_KEYS['info']); }
     var CSS = '' +
         /* HUD scale (Theme > HUD): the bell is placed from its measured size */
         '#lm-notif-bell{position:fixed;z-index:99;width:calc(32px * var(--lm-hud-scale,1));height:calc(32px * var(--lm-hud-scale,1));padding:0;margin:0;border:0;border-radius:50%;' +

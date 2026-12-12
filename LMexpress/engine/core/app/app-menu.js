@@ -99,14 +99,14 @@
                  * import) is put on 40 below, as every theme number is put on its range, and named once */
                 var _impGlowClamped = false;
                 var _impRbNote = false;
-                if (Object.prototype.hasOwnProperty.call(importValue, 'ogarioSettings') && lmStoredObjectView(importValue.ogarioSettings)) {
-                    var _impS = importValue.ogarioSettings;
+                if (Object.prototype.hasOwnProperty.call(importValue, 'ogarioSettings') && lmStoredObjectView(importValue['ogarioSettings'])) {
+                    var _impS = importValue['ogarioSettings'];
                     _impOldS = Object.assign(Object.create(null), _impS);
                     /* the old Tools tab button Show / Hide Shortcuts (SHOSHOBtn) of an older export, when its
                      * settings have no Show Shortcuts yet (as the load: lmFoldShortcutsRow, #203) */
-                    lmFoldShortcutsRow(_impS, lmStoredObjectView(importValue.legendSettings) ? importValue.legendSettings.SHOSHOBtn : null);
+                    lmFoldShortcutsRow(_impS, lmStoredObjectView(importValue['legendSettings']) ? importValue['legendSettings']['SHOSHOBtn'] : null);
                     /* the preset Undo copy the import brings with the settings (or none: it removes the stored one) */
-                    lmFoldLegacySettings(_impS, Object.prototype.hasOwnProperty.call(importValue, 'lmPresetUndo') ? importValue.lmPresetUndo : null);
+                    lmFoldLegacySettings(_impS, Object.prototype.hasOwnProperty.call(importValue, 'lmPresetUndo') ? importValue['lmPresetUndo'] : null);
                     /* an older export with "Renderer: PixiJS" off: told once the import is applied */
                     _impRbNote = lmRenderBackendNote();
                     for (var _impK in _impS) {
@@ -119,14 +119,14 @@
                             _impS[_impK] = _impV;
                     }
                 }
-                if (Object.prototype.hasOwnProperty.call(importValue, 'ogarioThemeSettings') && lmStoredObjectView(importValue.ogarioThemeSettings)) {
-                    var _impT = importValue.ogarioThemeSettings;
+                if (Object.prototype.hasOwnProperty.call(importValue, 'ogarioThemeSettings') && lmStoredObjectView(importValue['ogarioThemeSettings'])) {
+                    var _impT = importValue['ogarioThemeSettings'];
                     _impOldT = Object.assign(Object.create(null), _impT);
                     /* the old Tools tab button Rounded / Square HUD (MAINBTBtn) of an older export,
                      * when its theme has no Rounded corners yet (settings-theme.js folds it on load) */
-                    var _impMb = lmStoredObjectView(importValue.legendSettings) ? importValue.legendSettings.MAINBTBtn : null;
+                    var _impMb = lmStoredObjectView(importValue['legendSettings']) ? importValue['legendSettings']['MAINBTBtn'] : null;
                     if (!Object.prototype.hasOwnProperty.call(_impT, 'hudRoundedCorners') && (_impMb === 'true' || _impMb === 'false'))
-                        _impT.hudRoundedCorners = _impMb === 'true';
+                        _impT['hudRoundedCorners'] = _impMb === 'true';
                     for (var _impTK in _impT) {
                         if (!Object.prototype.hasOwnProperty.call(_impT, _impTK))
                             continue;
@@ -238,8 +238,8 @@
                          * (an older export) the old list described other hotkeys, so it goes and
                          * addMissingDefaultHotkeys() starts a new one (binding nothing that time) */
                         if (value === 'ogarioHotkeys') {
-                            if (Array.isArray(importValue.ogarioHotkeysKnown)) {
-                                _impSet('ogarioHotkeysKnown', JSON.stringify(importValue.ogarioHotkeysKnown.filter(/** @param {unknown} k */ function (k) { return typeof k === 'string'; })));
+                            if (Array.isArray(importValue['ogarioHotkeysKnown'])) {
+                                _impSet('ogarioHotkeysKnown', JSON.stringify(importValue['ogarioHotkeysKnown'].filter(/** @param {unknown} k */ function (k) { return typeof k === 'string'; })));
                             }
                             else {
                                 _impRemove('ogarioHotkeysKnown');
@@ -256,8 +256,8 @@
                                 if (key === 'lmMbProfileSlots') {
                                     // Commit a usable imported pair in the same raw transaction,
                                     // so a later refused redundant save cannot revive the old pair.
-                                    var importedSettings = importValue.ogarioSettings;
-                                    var pn = lmStoredObjectView(importedSettings) && typeof importedSettings.profileNumber === 'number' ? importedSettings.profileNumber : defaultmapsettings.profileNumber;
+                                    var importedSettings = importValue['ogarioSettings'];
+                                    var pn = lmStoredObjectView(importedSettings) && typeof importedSettings['profileNumber'] === 'number' ? importedSettings['profileNumber'] : defaultmapsettings.profileNumber;
                                     var slots = lmMbSlotsRead(JSON.parse(text), pn);
                                     if (slots && slots[0] != null && slots[1] != null && slots[0] !== slots[1]) {
                                         _impStep = 'ogarioSelectedProfile';
@@ -369,12 +369,12 @@
                 if (window.legendmod6 && _impSelected('ogarioCommands'))
                     window.legendmod6._lmCommandsReadBlocked = false;
                 if (_impIo && typeof _impIo.recordHistory === 'function') {
-                    if (_impSelected('ogarioSettings') && lmStoredObjectView(importValue.ogarioSettings))
-                        _impIo.recordHistory('ogarioSettings', importValue.ogarioSettings, false);
-                    if (_impSelected('ogarioThemeSettings') && lmStoredObjectView(importValue.ogarioThemeSettings))
-                        _impIo.recordHistory('ogarioThemeSettings', importValue.ogarioThemeSettings, false);
-                    if (_impSelected('ogarioHotkeys') && lmStoredObjectView(importValue.ogarioHotkeys))
-                        _impIo.recordHistory('ogarioHotkeys', importValue.ogarioHotkeys, false);
+                    if (_impSelected('ogarioSettings') && lmStoredObjectView(importValue['ogarioSettings']))
+                        _impIo.recordHistory('ogarioSettings', importValue['ogarioSettings'], false);
+                    if (_impSelected('ogarioThemeSettings') && lmStoredObjectView(importValue['ogarioThemeSettings']))
+                        _impIo.recordHistory('ogarioThemeSettings', importValue['ogarioThemeSettings'], false);
+                    if (_impSelected('ogarioHotkeys') && lmStoredObjectView(importValue['ogarioHotkeys']))
+                        _impIo.recordHistory('ogarioHotkeys', importValue['ogarioHotkeys'], false);
                 }
                 if (_impLegend && typeof _impLegend.lang === 'string' && _impIo && typeof _impIo.importLanguage === 'function')
                     _impIo.importLanguage(_impLegend.lang);
@@ -504,15 +504,15 @@
                     catch (e) { }
                 }
             }
-            var hasSettings = sel('ogarioSettings') && lmStoredObjectView(v.ogarioSettings);
+            var hasSettings = sel('ogarioSettings') && lmStoredObjectView(v['ogarioSettings']);
             var wasProfilesPending = app._lmImportProfilesPending;
             var wasSlotsPending = app._lmImportSlotsPending;
             app._lmImportProfilesPending = importedProfiles || !!wasProfilesPending;
             app._lmImportSlotsPending = adoptImportedSlots || !!wasSlotsPending;
             try {
-                if (hasSettings && lmStoredObjectView(v.ogarioSettings)) {
+                if (hasSettings && lmStoredObjectView(v['ogarioSettings'])) {
                     /* an export from before the cell physics choice: its old switch literally (#126) */
-                    var sv = lmCellPhysicsImport(v.ogarioSettings);
+                    var sv = lmCellPhysicsImport(v['ogarioSettings']);
                     var keys = Object.keys(sv).filter(function (k) { return own(defaultmapsettings, k); });
                     /** @type {Record<string, LmAppSetter>} */
                     var AFTER = { streamMode: 'setStreamMode', hideSkinUrl: 'setHideSkinUrl', showQuickMenu: 'setShowQuickMenu', showQuickBots: 'setShowQuickBots', showSkinsPanel: 'setShowSkinsPanel', hideChat: 'setHideChat' };
@@ -705,8 +705,8 @@
                             }
                     }
                 }
-                if (sel('ogarioThemeSettings') && lmStoredObjectView(v.ogarioThemeSettings)) {
-                    var tv = v.ogarioThemeSettings, ds = defaultSettings;
+                if (sel('ogarioThemeSettings') && lmStoredObjectView(v['ogarioThemeSettings'])) {
+                    var tv = v['ogarioThemeSettings'], ds = defaultSettings;
                     for (var name in tv) {
                         if (!own(tv, name) || !own(defaultSettings, name) || same(ds[name], tv[name]))
                             continue;
@@ -740,14 +740,14 @@
                         need.push('theme');
                     }
                 }
-                if (sel('ogarioHotkeys') && v.ogarioHotkeys && typeof v.ogarioHotkeys === 'object' && !Array.isArray(v.ogarioHotkeys)) {
-                    var h = JSON.parse(JSON.stringify(v.ogarioHotkeys));
+                if (sel('ogarioHotkeys') && v['ogarioHotkeys'] && typeof v['ogarioHotkeys'] === 'object' && !Array.isArray(v['ogarioHotkeys'])) {
+                    var h = JSON.parse(JSON.stringify(v['ogarioHotkeys']));
                     lmRenameOldHotkeys(h);
                     var cmds = window.hotkeysCommand;
                     /* commands newer than the export: their default key, where it is free */
-                    if (Array.isArray(v.ogarioHotkeysKnown) && cmds && typeof cmds === 'object') {
+                    if (Array.isArray(v['ogarioHotkeysKnown']) && cmds && typeof cmds === 'object') {
                         var known = /** @type {Record<string, boolean>} */ (Object.create(null)), bound = /** @type {Record<string, boolean>} */ (Object.create(null));
-                        v.ogarioHotkeysKnown.forEach(/** @param {unknown} c */ function (c) { if (typeof c === 'string')
+                        v['ogarioHotkeysKnown'].forEach(/** @param {unknown} c */ function (c) { if (typeof c === 'string')
                             known[c] = true; });
                         for (var key in h)
                             if (own(h, key) && key !== '' && key !== 'spec-messageKey' && key !== 'spec-freeSpectate')
@@ -1231,7 +1231,7 @@
                     case 'cellPhysicsMode':
                         lmCellPhysicsSync(defaultmapsettings);
                         if (ogario.hasOwnProperty('jellyPhisycs'))
-                            ogario.jellyPhisycs = defaultmapsettings.jellyPhisycs;
+                            ogario['jellyPhisycs'] = defaultmapsettings.jellyPhisycs;
                         lmSettingsHeldChoice('cellPhysicsMode', checked);
                         this._lmChoiceSync('cellPhysicsMode');
                         break;

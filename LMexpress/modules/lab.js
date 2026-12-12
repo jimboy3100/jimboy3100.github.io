@@ -60,14 +60,14 @@
     function validateExperiment(x) {
         if (!x || typeof x !== 'object')
             return null;
-        var id = typeof x.id === 'string' && ID_RE.test(x.id) ? x.id : '';
-        var name = cleanText(x.name, 60);
+        var id = typeof x['id'] === 'string' && ID_RE.test(x['id']) ? x['id'] : '';
+        var name = cleanText(x['name'], 60);
         if (!id || !name)
             return null;
         return {
-            id: id, name: name, description: cleanText(x.description, 300),
-            onEnable: typeof x.onEnable === 'function' ? x.onEnable : null,
-            onDisable: typeof x.onDisable === 'function' ? x.onDisable : null
+            id: id, name: name, description: cleanText(x['description'], 300),
+            onEnable: typeof x['onEnable'] === 'function' ? x['onEnable'] : null,
+            onDisable: typeof x['onDisable'] === 'function' ? x['onDisable'] : null
         };
     }
     var pure = { validateStore: validateStore, validateExperiment: validateExperiment, cleanText: cleanText, STORE_KEY: STORE_KEY };
@@ -128,10 +128,10 @@
         var x = validateExperiment(def);
         if (!x || hasOwn(byId, x.id))
             return false;
-        x.builtIn = !!(def && def._builtIn);
+        x.builtIn = !!(def && def['_builtIn']);
         /* a built-in experiment names its texts by key, so they follow a language change */
-        if (x.builtIn && typeof def._key === 'string')
-            x.key = def._key;
+        if (x.builtIn && typeof def['_key'] === 'string')
+            x.key = def['_key'];
         x.slot = x.builtIn ? 0 : slotOfCaller();
         if (x.slot && parked[x.slot]) {
             var regId = x.id;

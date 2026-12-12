@@ -87,10 +87,10 @@
         var appUser = (window.application && window.application.user) || {};
         var providerValues = [
             window.master && window.master.context,
-            appUser.context,
-            appUser.realm,
-            appUser.loginProvider,
-            appUser.authProvider,
+            appUser['context'],
+            appUser['realm'],
+            appUser['loginProvider'],
+            appUser['authProvider'],
             window.agarApp && window.agarApp.storageInfo && window.agarApp.storageInfo.context
         ];
 
@@ -113,8 +113,8 @@
             }
         }
 
-        if (appUser.facebookId !== undefined && appUser.facebookId !== null &&
-            String(appUser.facebookId).trim() !== '') {
+        if (appUser['facebookId'] !== undefined && appUser['facebookId'] !== null &&
+            String(appUser['facebookId']).trim() !== '') {
             return true;
         }
 

@@ -710,7 +710,7 @@ function lmSettingValue(key, value) {
 function lmFoldShortcutsRow(s, legacy) {
     if (!s || typeof s !== 'object' || Object.prototype.hasOwnProperty.call(s, 'showShortcuts') || (legacy !== 'true' && legacy !== 'false'))
         return false;
-    s.showShortcuts = true;
+    s['showShortcuts'] = true;
     return true;
 }
 /* #206 Settings > Modified only: whether the player's value of setting key differs from its default.
@@ -747,16 +747,16 @@ function lmStoredObjectView(value) {
 function lmFoldVideoVolume(s) {
     if (!s || typeof s !== 'object' || !Object.prototype.hasOwnProperty.call(s, 'volVideo'))
         return false;
-    var raw = s.volVideo;
+    var raw = s['volVideo'];
     var f = typeof raw === 'number' ? raw : (typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : NaN);
-    delete s.volVideo;
+    delete s['volVideo'];
     if (!Number.isFinite(f) || f >= 1)
         return true;
-    var lv = lmSettingValue('videoSkinSoundLevel', s.videoSkinSoundLevel);
+    var lv = lmSettingValue('videoSkinSoundLevel', s['videoSkinSoundLevel']);
     if (lv === undefined)
         lv = LM_SETTINGS_DEFAULTS.videoSkinSoundLevel;
     /* the schema gives videoSkinSoundLevel a range */
-    s.videoSkinSoundLevel = lmSchemaFit(/** @type {readonly [number, number, number]} */ (LM_SETTINGS_SCHEMA.videoSkinSoundLevel.range), lv * Math.max(0, f));
+    s['videoSkinSoundLevel'] = lmSchemaFit(/** @type {readonly [number, number, number]} */ (LM_SETTINGS_SCHEMA.videoSkinSoundLevel.range), lv * Math.max(0, f));
     return true;
 }
 /* the names of settings for a message (their Settings label, else the key), HTML-escaped: & < > as before (_lmG1e, " ' ` kept) */
@@ -781,20 +781,20 @@ function lmFoldLegacySettings(s, undo) {
         return false;
     /** @param {string} k */
     var has = function (k) { return Object.prototype.hasOwnProperty.call(s, k); };
-    var was = JSON.stringify([s.massFormat, s.shortMass]);
+    var was = JSON.stringify([s['massFormat'], s['shortMass']]);
     var changed = lmFoldVideoVolume(s);
     // Retired transport: discard old settings on load/import.
     if (has('relayDeltaV7')) {
-        delete s.relayDeltaV7;
+        delete s['relayDeltaV7'];
         changed = true;
     }
     if (lmFoldHiDpiOn(s, undo))
         changed = true;
     /* the bubble tracker is the bubble look of Cursor tracking now; older versions drew it on its
      * own: such a set gets Cursor tracking on, so the same bubble is drawn (and nothing else) */
-    if (has('bubbleCursorTracker') && lmSettingValue('bubbleCursorTracker', s.bubbleCursorTracker) === true
-        && (!has('cursorTracking') || lmSettingValue('cursorTracking', s.cursorTracking) !== true)) {
-        s.cursorTracking = true;
+    if (has('bubbleCursorTracker') && lmSettingValue('bubbleCursorTracker', s['bubbleCursorTracker']) === true
+        && (!has('cursorTracking') || lmSettingValue('cursorTracking', s['cursorTracking']) !== true)) {
+        s['cursorTracking'] = true;
         changed = true;
     }
     if (lmFoldClickFollow(s))
@@ -805,48 +805,48 @@ function lmFoldLegacySettings(s, undo) {
      * optimizedMass off was the timer on */
     if (has('optimizedMass')) {
         if (!has('mergeTimer'))
-            s.mergeTimer = s.optimizedMass === false || s.optimizedMass === 'false';
-        delete s.optimizedMass;
+            s['mergeTimer'] = s['optimizedMass'] === false || s['optimizedMass'] === 'false';
+        delete s['optimizedMass'];
         changed = true;
     }
     /* the seconds merge timer and the merge progress rings are one or the other: an older set
      * with both on (they ran together before) keeps the timer, which is what is drawn */
-    if (has('mergeTimer') && lmSettingValue('mergeTimer', s.mergeTimer) === true
-        && (!has('mergeRings') || lmSettingValue('mergeRings', s.mergeRings) !== false)) {
-        s.mergeRings = false;
+    if (has('mergeTimer') && lmSettingValue('mergeTimer', s['mergeTimer']) === true
+        && (!has('mergeRings') || lmSettingValue('mergeRings', s['mergeRings']) !== false)) {
+        s['mergeRings'] = false;
         changed = true;
     }
     /* the virus pop / eat sounds are part of the virus sound: either one on turns it on, once
      * (older saves kept "true" / "false" strings) */
     if (has('virusPopSound') || has('virusEatSound')) {
-        if (s.virusPopSound === true || s.virusPopSound === 'true' || s.virusEatSound === true || s.virusEatSound === 'true')
-            s.virusSound = true;
-        delete s.virusPopSound;
-        delete s.virusEatSound;
+        if (s['virusPopSound'] === true || s['virusPopSound'] === 'true' || s['virusEatSound'] === true || s['virusEatSound'] === 'true')
+            s['virusSound'] = true;
+        delete s['virusPopSound'];
+        delete s['virusEatSound'];
         changed = true;
     }
     if (has('massFormat') || has('shortMass')) {
-        var mf = has('massFormat') ? (typeof s.massFormat === 'number' ? s.massFormat : (typeof s.massFormat === 'string' && s.massFormat.trim() !== '' ? Number(s.massFormat) : NaN)) : NaN;
+        var mf = has('massFormat') ? (typeof s['massFormat'] === 'number' ? s['massFormat'] : (typeof s['massFormat'] === 'string' && s['massFormat'].trim() !== '' ? Number(s['massFormat']) : NaN)) : NaN;
         /* no mode or 0 ("as Short mass", also what an unusable value fell back to): the switch decides */
         if (!Number.isFinite(mf) || mf < 0.5) {
-            var sm = has('shortMass') ? lmSettingValue('shortMass', s.shortMass) : undefined;
-            s.massFormat = (sm === undefined ? LM_SETTINGS_DEFAULTS.shortMass : sm) ? 2 : 1;
+            var sm = has('shortMass') ? lmSettingValue('shortMass', s['shortMass']) : undefined;
+            s['massFormat'] = (sm === undefined ? LM_SETTINGS_DEFAULTS.shortMass : sm) ? 2 : 1;
         }
-        var mfOk = lmSettingValue('massFormat', s.massFormat);
+        var mfOk = lmSettingValue('massFormat', s['massFormat']);
         if (mfOk !== undefined)
-            s.shortMass = mfOk === 2;
+            s['shortMass'] = mfOk === 2;
     }
     if (has('virMassShots') || has('virMassType')) {
         if (!has('virMassType')) {
-            var vs = lmSettingValue('virMassShots', s.virMassShots);
+            var vs = lmSettingValue('virMassShots', s['virMassShots']);
             if (vs !== undefined) {
-                s.virMassType = vs ? 2 : 1;
+                s['virMassType'] = vs ? 2 : 1;
                 changed = true;
             }
         }
-        var vtOk = lmSettingValue('virMassType', s.virMassType);
-        if (vtOk !== undefined && s.virMassShots !== (vtOk === 2)) {
-            s.virMassShots = vtOk === 2;
+        var vtOk = lmSettingValue('virMassType', s['virMassType']);
+        if (vtOk !== undefined && s['virMassShots'] !== (vtOk === 2)) {
+            s['virMassShots'] = vtOk === 2;
             changed = true;
         }
     }
@@ -854,7 +854,7 @@ function lmFoldLegacySettings(s, undo) {
         changed = true;
     if (lmFoldCellPhysics(s))
         changed = true;
-    return changed || JSON.stringify([s.massFormat, s.shortMass]) !== was;
+    return changed || JSON.stringify([s['massFormat'], s['shortMass']]) !== was;
 }
 /* Cell physics (#126): "Jelly physics" (jellyPhisycs) became one choice of three, cellPhysicsMode
  * (classic, jelly, liquid). The choice a stored, imported, profile or Undo set s holds: a valid
@@ -863,10 +863,10 @@ function lmFoldLegacySettings(s, undo) {
 /** @param {LmStoredSettings} s @returns {LmSettingsValues['cellPhysicsMode'] | undefined} */
 function lmCellPhysicsOf(s) {
     var own = Object.prototype.hasOwnProperty;
-    var m = own.call(s, 'cellPhysicsMode') ? lmSettingValue('cellPhysicsMode', s.cellPhysicsMode) : undefined;
+    var m = own.call(s, 'cellPhysicsMode') ? lmSettingValue('cellPhysicsMode', s['cellPhysicsMode']) : undefined;
     if (m !== undefined || !own.call(s, 'jellyPhisycs'))
         return m;
-    var j = lmSchemaBoolean(s.jellyPhisycs);
+    var j = lmSchemaBoolean(s['jellyPhisycs']);
     return j === undefined ? undefined : j ? 'jelly' : 'classic';
 }
 /* The cell physics part of lmFoldLegacySettings: a set with either key gets the choice (a valid
@@ -879,10 +879,10 @@ function lmFoldCellPhysics(s) {
     if (!own.call(s, 'cellPhysicsMode') && !own.call(s, 'jellyPhisycs'))
         return false;
     var m = lmCellPhysicsOf(s) || LM_SETTINGS_DEFAULTS.cellPhysicsMode, j = m === 'jelly';
-    if (s.cellPhysicsMode === m && s.jellyPhisycs === j)
+    if (s['cellPhysicsMode'] === m && s['jellyPhisycs'] === j)
         return false;
-    s.cellPhysicsMode = m;
-    s.jellyPhisycs = j;
+    s['cellPhysicsMode'] = m;
+    s['jellyPhisycs'] = j;
     return true;
 }
 /* The choice a write of the old switch jellyPhisycs gives (setSettings, lmSettingSet: a script, an older
@@ -902,14 +902,14 @@ function lmCellPhysicsFromJelly(value, now) {
  * per key); cur: the gameplay settings being rolled back; del: their keys going back to the default. */
 /** @param {Record<string, unknown>} diff @param {Record<string, unknown>} cur @param {Record<string, boolean>} del */
 function lmCellPhysicsRollback(diff, cur, del) {
-    var own = Object.prototype.hasOwnProperty, pair = own.call(diff, 'jellyPhisycs') ? diff.jellyPhisycs : undefined;
+    var own = Object.prototype.hasOwnProperty, pair = own.call(diff, 'jellyPhisycs') ? diff['jellyPhisycs'] : undefined;
     if (!Array.isArray(pair) || own.call(diff, 'cellPhysicsMode'))
         return;
     var j = lmSchemaBoolean(pair[0]);
     if (j === undefined)
         return;
-    cur.cellPhysicsMode = j ? 'jelly' : 'classic';
-    delete del.cellPhysicsMode;
+    cur['cellPhysicsMode'] = j ? 'jelly' : 'classic';
+    delete del['cellPhysicsMode'];
 }
 /* An imported settings set (app-menu.js _lmImportLive) from before the choice has only the old switch:
  * it is followed literally (owner decision): false gives Classic, also while Liquid is selected, true
@@ -917,7 +917,7 @@ function lmCellPhysicsRollback(diff, cur, del) {
 /** @param {LmStoredSettings} s @returns {LmStoredSettings} */
 function lmCellPhysicsImport(s) {
     var own = Object.prototype.hasOwnProperty;
-    if (!own.call(s, 'jellyPhisycs') || own.call(s, 'cellPhysicsMode') || lmSchemaBoolean(s.jellyPhisycs) === undefined)
+    if (!own.call(s, 'jellyPhisycs') || own.call(s, 'cellPhysicsMode') || lmSchemaBoolean(s['jellyPhisycs']) === undefined)
         return s;
     var c = Object.assign({}, s);
     lmFoldCellPhysics(c);
@@ -957,10 +957,10 @@ var LM_PRESET_BATTERY = Object.freeze({ fpsLimit: 60, cellPhysicsMode: 'classic'
  * Returns true when s changed (the mark is set whenever the step decides). */
 /** @param {LmStoredSettings | null | undefined} s @param {unknown} [undo] @returns {boolean} */
 function lmFoldHiDpiOn(s, undo) {
-    if (!s || typeof s !== 'object' || Object.prototype.hasOwnProperty.call(s, '_hiDpiOn') || !(s.highDPI === false || s.highDPI === 'false'))
+    if (!s || typeof s !== 'object' || Object.prototype.hasOwnProperty.call(s, '_hiDpiOn') || !(s['highDPI'] === false || s['highDPI'] === 'false'))
         return false;
-    s._hiDpiOn = true;
-    if (s.performanceMode === true || s.performanceMode === 'true')
+    s['_hiDpiOn'] = true;
+    if (s['performanceMode'] === true || s['performanceMode'] === 'true')
         return true;
     if (undo === undefined) {
         try {
@@ -983,7 +983,7 @@ function lmFoldHiDpiOn(s, undo) {
             same++;
     }
     if (!(n > 0 && same * 2 > n))
-        s.highDPI = true;
+        s['highDPI'] = true;
     return true;
 }
 /* "Inactive unit keeps moving" (multiKeepMoving, on by default) and "Freeze inactive multibox unit"
@@ -1000,13 +1000,13 @@ function lmFoldMbInactive(s) {
     var has = function (k) { return Object.prototype.hasOwnProperty.call(s, k); };
     if (!has('multiKeepMoving') && !has('mbFreeze'))
         return false;
-    if (!has('mbInactive') || lmSettingValue('mbInactive', s.mbInactive) === undefined) {
-        var keep = !(s.multiKeepMoving === false || s.multiKeepMoving === 'false');
-        var freeze = s.mbFreeze === true || s.mbFreeze === 'true';
-        s.mbInactive = keep && !freeze ? 'move' : 'stay';
+    if (!has('mbInactive') || lmSettingValue('mbInactive', s['mbInactive']) === undefined) {
+        var keep = !(s['multiKeepMoving'] === false || s['multiKeepMoving'] === 'false');
+        var freeze = s['mbFreeze'] === true || s['mbFreeze'] === 'true';
+        s['mbInactive'] = keep && !freeze ? 'move' : 'stay';
     }
-    delete s.multiKeepMoving;
-    delete s.mbFreeze;
+    delete s['multiKeepMoving'];
+    delete s['mbFreeze'];
     return true;
 }
 /* Whether a multibox player you do not control moves at all (Keep moving or Move to last target)
@@ -1043,19 +1043,19 @@ function lmHudAdoptOld(s, theme, strict, transaction) {
     var id = theme ? 'popups' : 'stats', e = null;
     if (theme) {
         /* the toastr corners (lib/toastr.min.css): 12 px from both edges; bottom left was the default */
-        if (s.chatPos === 'topleft')
+        if (s['chatPos'] === 'topleft')
             e = { h: 'l', x: 12, v: 't', y: 12, s: 1 };
-        else if (s.chatPos === 'topright')
+        else if (s['chatPos'] === 'topright')
             e = { h: 'r', x: 12, v: 't', y: 12, s: 1 };
-        else if (s.chatPos === 'bottomright')
+        else if (s['chatPos'] === 'bottomright')
             e = { h: 'r', x: 12, v: 'b', y: 12, s: 1 };
     }
     else {
-        var pos = s.statsPosition;
+        var pos = s['statsPosition'];
         if (pos !== 'top' && pos !== 'bottom' && pos !== 'center') {
             /* older sets: the two switches (the centre won over the top) */
-            var top = !(s.fpsAtTop === false || s.fpsAtTop === 'false');
-            var cen = s.statsAtCenter === true || s.statsAtCenter === 'true';
+            var top = !(s['fpsAtTop'] === false || s['fpsAtTop'] === 'false');
+            var cen = s['statsAtCenter'] === true || s['statsAtCenter'] === 'true';
             pos = cen ? 'center' : top ? 'top' : 'bottom';
         }
         /* 10 px from the left (or centred) and from the bottom (as the old #stats-hud and .hud-bottom styles did);
@@ -1141,9 +1141,9 @@ function lmEndPerfMode(s) {
     }
     if (s && typeof s === 'object' && !Array.isArray(s)) {
         /* older saves kept "true" / "false" strings */
-        if ((s.performanceMode === true || s.performanceMode === 'true') && !Object.prototype.hasOwnProperty.call(s, '_hiDpiOn'))
-            s._hiDpiOn = true;
-        if ((s.performanceMode === true || s.performanceMode === 'true') && bak && typeof bak === 'object' && !Array.isArray(bak)) {
+        if ((s['performanceMode'] === true || s['performanceMode'] === 'true') && !Object.prototype.hasOwnProperty.call(s, '_hiDpiOn'))
+            s['_hiDpiOn'] = true;
+        if ((s['performanceMode'] === true || s['performanceMode'] === 'true') && bak && typeof bak === 'object' && !Array.isArray(bak)) {
             ['jellyPhisycs', 'videoSkins', 'highDPI', 'showBgSectors', 'animatedRainbowColor', 'borderGlow', 'suckAnimation', 'eatPulse', 'glAntialias'].forEach(function (k) {
                 if (!Object.prototype.hasOwnProperty.call(bak, k))
                     return;
@@ -1870,7 +1870,7 @@ function lmMergeSkinCollections(raw, list, extra, keep, color) {
     var res = { added: 0, hidden: 0 };
     /** @param {object} o @param {string} k */
     var own = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
-    var items = raw && typeof raw === 'object' && raw.items && typeof raw.items === 'object' && !Array.isArray(raw.items) ? raw.items : null;
+    var items = raw && typeof raw === 'object' && raw['items'] && typeof raw['items'] === 'object' && !Array.isArray(raw['items']) ? raw['items'] : null;
     if (!items || !Array.isArray(list) || !Array.isArray(extra))
         return res;
     if (!Array.isArray(keep))
@@ -2021,57 +2021,57 @@ if (window.LMi18n)
 defineChatCommand();
 function defineChatCommand() {
     window.chatCommand = {
-        comm0: textLanguage.comm0,
-        comm1: textLanguage.comm1,
-        comm2: textLanguage.comm2,
-        comm3: textLanguage.comm3,
-        comm4: textLanguage.comm4,
-        comm5: textLanguage.comm5,
-        comm6: textLanguage.comm6,
-        comm7: textLanguage.comm7,
-        comm8: textLanguage.comm8,
-        comm9: textLanguage.comm9,
-        comm10: textLanguage.comm10,
-        comm11: textLanguage.comm11,
-        comm12: textLanguage.comm12,
-        comm13: textLanguage.comm13,
-        comm14: textLanguage.comm14,
-        comm15: textLanguage.comm15,
-        comm16: textLanguage.comm16,
-        comm17: textLanguage.comm17,
-        comm18: textLanguage.comm18,
-        comm19: textLanguage.comm19,
-        comm20: textLanguage.comm20,
-        comm21: textLanguage.comm21,
-        comm22: textLanguage.comm22,
-        comm23: textLanguage.comm23,
-        comm24: textLanguage.comm24,
-        comm25: textLanguage.comm25,
-        comm26: textLanguage.comm26,
-        comm27: textLanguage.comm27,
-        comm28: textLanguage.comm28,
-        comm29: textLanguage.comm29,
-        comm30: textLanguage.comm30,
-        comm31: textLanguage.comm31,
-        comm32: textLanguage.comm32,
-        comm33: textLanguage.comm33,
-        comm34: textLanguage.comm34,
-        comm35: textLanguage.comm35,
-        comm36: textLanguage.comm36,
-        comm37: textLanguage.comm37,
-        comm38: textLanguage.comm38,
-        comm39: textLanguage.comm39,
-        comm40: textLanguage.comm40,
-        comm41: textLanguage.comm41,
-        comm42: textLanguage.comm42,
-        comm43: textLanguage.comm43,
-        comm44: textLanguage.comm44,
-        comm45: textLanguage.comm45,
-        comm46: textLanguage.comm46,
-        comm47: textLanguage.comm47,
-        comm48: textLanguage.comm48,
-        comm49: textLanguage.comm49,
-        comm50: textLanguage.comm50
+        comm0: textLanguage['comm0'],
+        comm1: textLanguage['comm1'],
+        comm2: textLanguage['comm2'],
+        comm3: textLanguage['comm3'],
+        comm4: textLanguage['comm4'],
+        comm5: textLanguage['comm5'],
+        comm6: textLanguage['comm6'],
+        comm7: textLanguage['comm7'],
+        comm8: textLanguage['comm8'],
+        comm9: textLanguage['comm9'],
+        comm10: textLanguage['comm10'],
+        comm11: textLanguage['comm11'],
+        comm12: textLanguage['comm12'],
+        comm13: textLanguage['comm13'],
+        comm14: textLanguage['comm14'],
+        comm15: textLanguage['comm15'],
+        comm16: textLanguage['comm16'],
+        comm17: textLanguage['comm17'],
+        comm18: textLanguage['comm18'],
+        comm19: textLanguage['comm19'],
+        comm20: textLanguage['comm20'],
+        comm21: textLanguage['comm21'],
+        comm22: textLanguage['comm22'],
+        comm23: textLanguage['comm23'],
+        comm24: textLanguage['comm24'],
+        comm25: textLanguage['comm25'],
+        comm26: textLanguage['comm26'],
+        comm27: textLanguage['comm27'],
+        comm28: textLanguage['comm28'],
+        comm29: textLanguage['comm29'],
+        comm30: textLanguage['comm30'],
+        comm31: textLanguage['comm31'],
+        comm32: textLanguage['comm32'],
+        comm33: textLanguage['comm33'],
+        comm34: textLanguage['comm34'],
+        comm35: textLanguage['comm35'],
+        comm36: textLanguage['comm36'],
+        comm37: textLanguage['comm37'],
+        comm38: textLanguage['comm38'],
+        comm39: textLanguage['comm39'],
+        comm40: textLanguage['comm40'],
+        comm41: textLanguage['comm41'],
+        comm42: textLanguage['comm42'],
+        comm43: textLanguage['comm43'],
+        comm44: textLanguage['comm44'],
+        comm45: textLanguage['comm45'],
+        comm46: textLanguage['comm46'],
+        comm47: textLanguage['comm47'],
+        comm48: textLanguage['comm48'],
+        comm49: textLanguage['comm49'],
+        comm50: textLanguage['comm50']
     };
 }
 /* The first entry of the FB friends list (LM.fbOnline) with this id, as list.find(e => e.id === id),

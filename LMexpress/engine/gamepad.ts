@@ -560,7 +560,7 @@
     function cutRadial() {
         if (!holdActive['hk-radialMenu']) return;
         var st = window.LMSmallTools;
-        try { if (st && typeof st.radialClose === 'function') st.radialClose(); } catch (e) { }
+        try { if (st && typeof st['radialClose'] === 'function') st['radialClose'](); } catch (e) { }
     }
 
     function release() {

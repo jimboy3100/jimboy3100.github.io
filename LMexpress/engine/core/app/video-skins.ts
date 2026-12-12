@@ -821,7 +821,7 @@ function _lmVol01(v: unknown): number {
 /** @param {string} key @returns {number} */
 function lmSoundVolume(key: string): number {
     var s = ((window.defaultmapsettings || {}) as unknown as Record<string, unknown>);
-    return _lmVol01(key ? s[key] : 1) * _lmVol01(s.volMaster);
+    return _lmVol01(key ? s[key] : 1) * _lmVol01(s['volMaster']);
 }
 /* video skin volume: their own "Video skin sound level" (Settings > Skins) times the master volume,
  * through the sound mixer (ogario/modules/notifications.js) when it is loaded: lowered for a moment

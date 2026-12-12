@@ -181,14 +181,14 @@
             (
                 officialUser &&
                 (
-                    officialUser.country ||
-                    officialUser.countryCode
+                    officialUser['country'] ||
+                    officialUser['countryCode']
                 )
             ) ||
             (
                 window.application &&
                 window.application.user &&
-                window.application.user.country
+                window.application.user['country']
             ) ||
             'us';
         var safeCountry =
@@ -744,7 +744,7 @@
             return;
         }
         var currentUser = (window.application && window.application.user) || {};
-        var currentUserName = currentUser.displayName || window.agarioProfileName || _lmUR('lmx.ui.you');
+        var currentUserName = currentUser['displayName'] || window.agarioProfileName || _lmUR('lmx.ui.you');
         var html = '';
         var validCount = 0;
         entries.forEach( function(entry: LmLeagueEntry | null, _idx: number) {

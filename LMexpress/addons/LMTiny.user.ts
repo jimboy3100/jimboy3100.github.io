@@ -354,8 +354,8 @@
 		/* a new room (server switch): nothing held or queued from the old one goes on (#133 D1) */
 		_tinyReleaseHeldKeys();
 		if(!window.MC || !window.MC._server || window.MC._server.status.indexOf('CONNECTED') == -1) return;
-		if(profileOptions.optnOnJoin == 'spawn') $('button[data-itr="page_play"]').click();
-		else if(profileOptions.optnOnJoin == 'spec') $('button[data-itr="page_spectate"]').click();
+		if(profileOptions['optnOnJoin'] == 'spawn') $('button[data-itr="page_play"]').click();
+		else if(profileOptions['optnOnJoin'] == 'spec') $('button[data-itr="page_spectate"]').click();
 		topPlayers = [];
 		allPlayers = [];
 	}
@@ -372,9 +372,9 @@
 			var temp = _tinyParseProfile(_tinyLsGet('rprofile' + i));
 			if(temp === null) $('#profiles button').eq(i).attr('data-title', 'Empty profile');
 			else {
-				var x = '', y = '', z = typeof temp.nick === 'string' ? temp.nick.replace(/[<>&"']/g, '') : '';
-				$('#region option').each(function(this: HTMLElement) { if($(this).val() == temp!.region) x = $(this).text().split(' (')[0]; });
-				$('#gamemode option').each(function(this: HTMLElement, e: number) { if($(this).val() == temp!.gamemode) y = '<span style="font-weight: bold; color: ' + (e === 0 ? '#3F3' : e == 1 ? '#3AF' : e == 2 ? '#F33' : '#A3F') + ';">' + $(this).text() + '</span>'; });
+				var x = '', y = '', z = typeof temp['nick'] === 'string' ? temp['nick'].replace(/[<>&"']/g, '') : '';
+				$('#region option').each(function(this: HTMLElement) { if($(this).val() == temp!['region']) x = $(this).text().split(' (')[0]; });
+				$('#gamemode option').each(function(this: HTMLElement, e: number) { if($(this).val() == temp!['gamemode']) y = '<span style="font-weight: bold; color: ' + (e === 0 ? '#3F3' : e == 1 ? '#3AF' : e == 2 ? '#F33' : '#A3F') + ';">' + $(this).text() + '</span>'; });
 				$('#profiles button').eq(i).attr('data-title', x + ' - ' + y + '<br>' + z);
 			}
 		}
@@ -386,11 +386,11 @@
 		var ovEl = document.getElementById('overlays');
 		if(adData.afkLoop % 10 == 9 && ovEl && ovEl.style.display != 'none') { if(window.googletag) googletag!.pubads().clear(); loadTrDiv(); }
 		var coinInt = parseInt(String($('#optnCoin_Interval').val()), 10);
-		if(profileOptions.optnCoin && Number.isFinite(coinInt) && coinInt > 0 && loopCount % (coinInt * 60) === 0) showPanel(5);
+		if(profileOptions['optnCoin'] && Number.isFinite(coinInt) && coinInt > 0 && loopCount % (coinInt * 60) === 0) showPanel(5);
 		var moveInt = parseInt(String($('#optnMove_Interval').val()), 10);
-		if(profileOptions.optnMove && Number.isFinite(moveInt) && moveInt > 0 && loopCount % moveInt === 0) simulateMove(Math.random() * innerWidth, Math.random() * innerHeight, _tinyGetCanvas());
+		if(profileOptions['optnMove'] && Number.isFinite(moveInt) && moveInt > 0 && loopCount % moveInt === 0) simulateMove(Math.random() * innerWidth, Math.random() * innerHeight, _tinyGetCanvas());
 		if(!coinFirstClick) {
-			if(profileOptions.optnCoin && $('#coins-blocker').css('display') == 'none') {
+			if(profileOptions['optnCoin'] && $('#coins-blocker').css('display') == 'none') {
 				coinFirstClick = true;
 				setTimeout(function() { showPanel(5); }, 1600);
 				setTimeout(function() { if($('#openfl-content').is(':visible')) { $('#openfl-content, #openfl-overlay').hide(); } }, 5600);
@@ -569,8 +569,8 @@
 					if (!profileExist) {
 						if (optnID == 'nick') {
 							var legacyObj = _tinyParseProfile(_tinyLsGet('profile' + curProfile));
-							if (legacyObj && typeof legacyObj.nick === 'string') {
-								$(this).val(legacyObj.nick);
+							if (legacyObj && typeof legacyObj['nick'] === 'string') {
+								$(this).val(legacyObj['nick']);
 								migratedLegacy = true;
 							} else {
 								$(this).val('jimboy3100.github.io');
@@ -684,7 +684,7 @@
 		} else qDone = true;
 		if((adData.loaded && adData.done == adData.fetched && qDone) || Date.now() - adData.time >= 8000) {
 			window.holdOffSpawn = false;
-			setTimeout(function() { if(profileOptions.optnSpawn && !overlaysOpened) respawnPlayer(); if(window.iAgar && iAgar?.debug) console.log('DEBUG: all done - ' + (Date.now() - adData.time2) + 'ms ----------------'); }, 777);
+			setTimeout(function() { if(profileOptions['optnSpawn'] && !overlaysOpened) respawnPlayer(); if(window.iAgar && iAgar?.debug) console.log('DEBUG: all done - ' + (Date.now() - adData.time2) + 'ms ----------------'); }, 777);
 		}
 		else {
 			var ov = document.getElementById('overlays');

@@ -305,10 +305,10 @@
                 settle(false);
                 return;
             }
-            if (status === 200 && data && data.subjectId === who && typeof data.restricted === 'boolean') {
+            if (status === 200 && data && data['subjectId'] === who && typeof data['restricted'] === 'boolean') {
                 ownPending = null;
                 ownStatus.delete(who);
-                ownStatus.set(who, { restricted: data.restricted, fresh: true });
+                ownStatus.set(who, { restricted: data['restricted'], fresh: true });
                 if (ownStatus.size > OWN_CACHE_MAX) {
                     var oldest = ownStatus.keys().next();
                     if (!oldest.done)
@@ -350,7 +350,7 @@
     function onRelayRestriction(data) {
         if (data === null || typeof data !== 'object')
             return;
-        var uid = listUid(data.subjectId);
+        var uid = listUid(data['subjectId']);
         if (uid !== null && (uid === window.agarioUID || uid === storageGet('bannedUIDFor')))
             refreshOwnStatus(uid, undefined, true);
     }
@@ -555,7 +555,7 @@
             return;
         }
         modRequest('GET', '/bans?status=active&limit=1', null, given, '', function (status, data) {
-            if (status === 200 && data && Array.isArray(data.items)) {
+            if (status === 200 && data && Array.isArray(data['items'])) {
                 sessionAdminKey = given;
                 storageSet('lmBanAdminKey', given);
                 done('ok');
@@ -590,17 +590,17 @@
     /* the admin rows (active restrictions, newest first; at most ADMIN_PAGE of them) for the modal */
     function loadAdminList(key, done) {
         modRequest('GET', '/bans?status=active&limit=' + ADMIN_PAGE, null, key, '', function (status, data) {
-            var items = data && Array.isArray(data.items) ? data.items : null;
+            var items = data && Array.isArray(data['items']) ? data['items'] : null;
             if (status === 200 && items) {
                 var rows = [];
                 for (var i = 0; i < items.length; i++) {
                     var it = items[i];
-                    var uid = it ? listUid(it.subjectId) : null;
-                    if (it && uid !== null && typeof it.id === 'string' && typeof it.revision === 'number')
+                    var uid = it ? listUid(it['subjectId']) : null;
+                    if (it && uid !== null && typeof it['id'] === 'string' && typeof it['revision'] === 'number')
                         rows.push({
-                            id: it.id, subjectId: uid, revision: it.revision,
-                            reason: typeof it.reason === 'string' ? it.reason.slice(0, REASON_MAX) : '',
-                            createdAt: timeOf(it.createdAt), expiresAt: timeOf(it.expiresAt)
+                            id: it['id'], subjectId: uid, revision: it['revision'],
+                            reason: typeof it['reason'] === 'string' ? it['reason'].slice(0, REASON_MAX) : '',
+                            createdAt: timeOf(it['createdAt']), expiresAt: timeOf(it['expiresAt'])
                         });
                 }
                 adminRows = rows;
@@ -723,9 +723,9 @@
         if (kind === 'add') {
             var add = { provider: 'agar', subjectId: uid, scope: 'service' };
             if (reason)
-                add.reason = reason;
+                add['reason'] = reason;
             if (durationMs)
-                add.durationMs = durationMs;
+                add['durationMs'] = durationMs;
             modRequest('POST', '/bans', add, key, opKeyFor(change), function (status) {
                 setBusy(false);
                 afterWrite(kind, uid, change, status, key);
@@ -733,7 +733,7 @@
             return;
         }
         modRequest('GET', '/bans?status=active&limit=1&subject=' + encodeURIComponent(uid), null, key, '', function (status, data) {
-            var items = data && Array.isArray(data.items) ? data.items : null;
+            var items = data && Array.isArray(data['items']) ? data['items'] : null;
             var row = items && items.length ? items[0] : null;
             if (status !== 200 || !items) {
                 setBusy(false);
@@ -743,17 +743,17 @@
                     toastr.error(_lmxT('lmx.ex.banListError'));
                 return;
             }
-            if (!row || typeof row.id !== 'string' || !/^[0-9a-f-]{36}$/.test(row.id) || typeof row.revision !== 'number') {
+            if (!row || typeof row['id'] !== 'string' || !/^[0-9a-f-]{36}$/.test(row['id']) || typeof row['revision'] !== 'number') {
                 setBusy(false);
                 opKeys.delete(change);
                 toastr.info(_lmxT('lmx.ex.banNotOnList', [_lmEscHtml(uid)]));
                 return;
             }
-            var revokeChange = change + '\u0000' + row.id;
-            var revoke = { expectedRevision: row.revision };
+            var revokeChange = change + '\u0000' + row['id'];
+            var revoke = { expectedRevision: row['revision'] };
             if (reason)
-                revoke.reason = reason;
-            modRequest('POST', '/bans/' + row.id + '/revoke', revoke, key, opKeyFor(revokeChange), function (rstatus) {
+                revoke['reason'] = reason;
+            modRequest('POST', '/bans/' + row['id'] + '/revoke', revoke, key, opKeyFor(revokeChange), function (rstatus) {
                 setBusy(false);
                 afterWrite(kind, uid, revokeChange, rstatus, key);
             });

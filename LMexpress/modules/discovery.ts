@@ -49,14 +49,14 @@
         if (typeof raw === 'string' && raw.length < 20000) { try { o = JSON.parse(raw); } catch (e) { o = null; } }
         if (!o || typeof o !== 'object' || Array.isArray(o)) return { v: '', seen: [], had: false };
         var seen = [];
-        if (Array.isArray(o.seen)) {
-            for (var i = 0; i < o.seen.length && seen.length < MAX_SEEN; i++) {
-                var s = o.seen[i];
+        if (Array.isArray(o['seen'])) {
+            for (var i = 0; i < o['seen'].length && seen.length < MAX_SEEN; i++) {
+                var s = o['seen'][i];
                 if (typeof s === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(s) && seen.indexOf(s) < 0) seen.push(s);
             }
         }
         /* 'off' of older versions (the "Show after updates" switch) is dropped: nothing opens by itself */
-        return { v: typeof o.v === 'string' ? o.v.slice(0, 40) : '', seen: seen, had: true };
+        return { v: typeof o['v'] === 'string' ? o['v'].slice(0, 40) : '', seen: seen, had: true };
     }
     /** @param {{ v?: string, seen?: string[] }} st */
     function serializeStore(st: { v?: string, seen?: string[] }) {
@@ -184,7 +184,7 @@
     function visibleCards() { return CARDS.filter(function (c) { return !c.phoneOnly || isPhone(); }); }
     function mainColor() {
         var ds: Window['defaultSettings'] = W.defaultSettings;   /* Window's view (Record<string, unknown>) */
-        var c = ds && typeof ds.menuMainColor === 'string' && /^#[0-9a-f]{3,8}$|^rgba?\([\d\s.,%]+\)$/i.test(ds.menuMainColor) ? ds.menuMainColor : '#01d9cc';
+        var c = ds && typeof ds['menuMainColor'] === 'string' && /^#[0-9a-f]{3,8}$|^rgba?\([\d\s.,%]+\)$/i.test(ds['menuMainColor']) ? ds['menuMainColor'] : '#01d9cc';
         /* the theme variable first, so a theme change shows at once */
         return 'var(--lm-mc,' + c + ')';
     }
@@ -346,9 +346,9 @@
     /** @param {string} key */
     function revealOpt(key: string) {
         var ST = W.LMSmallTools;
-        if (!ST || typeof ST.jump !== 'function') return false;
+        if (!ST || typeof ST['jump'] !== 'function') return false;
         close();
-        return ST.jump(key);
+        return ST['jump'](key);
     }
     /* only with the window built (open(), a language change while open) */
     function renderFeatures() {
@@ -398,7 +398,7 @@
                 });
                 acts.appendChild(ob);
             }
-            if (c.opts.length && checkbox(c.opts[0]) && W.LMSmallTools && typeof W.LMSmallTools.jump === 'function') {
+            if (c.opts.length && checkbox(c.opts[0]) && W.LMSmallTools && typeof W.LMSmallTools['jump'] === 'function') {
                 var sb = mk('button', 'lm-dc-btn', t('showMe'));
                 sb.type = 'button';
                 sb.setAttribute('data-act', 'reveal');

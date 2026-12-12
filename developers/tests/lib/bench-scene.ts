@@ -1049,21 +1049,21 @@ interface BenchWindowRoot {
             if (l) { l.viewScale = sc; l.playerX = 0; l.playerY = 0; }
             return r;
         };
-        drObj.setView = f;
-        s.unCam = function () { if (drObj.setView === f) { if (own) drObj.setView = orig; else delete drObj.setView; } };
+        drObj['setView'] = f;
+        s.unCam = function () { if (drObj['setView'] === f) { if (own) drObj['setView'] = orig; else delete drObj['setView']; } };
     }
 
     function applySettings(s: BenchSession): void {
         var d = window.defaultmapsettings as unknown as Record<string, unknown>;
         var set: Record<string, unknown> = { jellyPhisycs: s.spec.jelly, noNames: !s.spec.labels, showMass: s.spec.labels, fpsLimit: 0 };
-        if (s.spec.shadowZoom) set.showCellShadows = true;
+        if (s.spec.shadowZoom) set['showCellShadows'] = true;
         s.prevSettings = {};
         Object.keys(set).forEach(function (k) { s.prevSettings![k] = d[k]; d[k] = set[k]; });
         s.settings = {};
         ['jellyPhisycs', 'noNames', 'showMass', 'rainbowFood', 'showGrid', 'showMapBorders', 'showBgSectors', 'oppRings', 'oppColors', 'splitRange',
             'virusesRange', 'cursorTracking', 'transparentCells', 'transparentSkins', 'optimizedNames', 'fpsLimit', 'showMiniMap']
             .forEach(function (k) { s.settings![k] = d[k]; });
-        if (window.defaultSettings) s.settings.foodSize = window.defaultSettings.foodSize;
+        if (window.defaultSettings) s.settings['foodSize'] = window.defaultSettings.foodSize;
     }
     function restoreSettings(s: BenchSession): void {
         var d = window.defaultmapsettings as unknown as Record<string, unknown>;
@@ -1492,8 +1492,8 @@ interface BenchWindowRoot {
             if (typeof dr._lmRasterText === 'function') {
                 var drRec = dr as unknown as Record<string, unknown>;
                 var rt = dr._lmRasterText as (...a: unknown[]) => unknown, own = Object.prototype.hasOwnProperty.call(dr, '_lmRasterText');
-                drRec._lmRasterText = function () { st.textRasters++; return rt.apply(this, arguments as unknown as unknown[]); };
-                un.push(function () { if (own) drRec._lmRasterText = rt; else delete drRec._lmRasterText; });
+                drRec['_lmRasterText'] = function () { st.textRasters++; return rt.apply(this, arguments as unknown as unknown[]); };
+                un.push(function () { if (own) drRec['_lmRasterText'] = rt; else delete drRec['_lmRasterText']; });
             }
             var pgState = dr._lmPixi as PixiStateView | null | undefined;
             var pg = pgState && pgState.gl;
@@ -1801,13 +1801,13 @@ interface BenchWindowRoot {
      * adds the heap after a forced GC before and after the whole cycle) */
     api.cycle = async function (o) {
         var n = o && o.n ? o.n : 5, out: BenchCycleRow[] = [], w = window as unknown as Record<string, unknown>;
-        var S = w.defaultmapsettings as Record<string, unknown>, pref = w.lmRenderBackendPref as ((c?: boolean) => string) | undefined;
-        var pr = function (): Record<string, unknown> | null { return ((DR() as unknown as Record<string, unknown>)._lmPixi as Record<string, unknown> | null) || null; };
+        var S = w['defaultmapsettings'] as Record<string, unknown>, pref = w['lmRenderBackendPref'] as ((c?: boolean) => string) | undefined;
+        var pr = function (): Record<string, unknown> | null { return ((DR() as unknown as Record<string, unknown>)['_lmPixi'] as Record<string, unknown> | null) || null; };
         var home = detectBackend(DR()) === 'pixi-canvas' ? 'canvas' : 'auto';
         var wait = function (ms: number): Promise<void> { return new Promise<void>(function (r) { setTimeout(r, ms); }); };
-        var ready = async function (): Promise<string> { for (var t = 0; t < 100; t++) { var P = pr(); if (P && P.state === 'ready') return 'ready'; await wait(50); } var P2 = pr(); return P2 ? String(P2.state) : 'none'; };
+        var ready = async function (): Promise<string> { for (var t = 0; t < 100; t++) { var P = pr(); if (P && P['state'] === 'ready') return 'ready'; await wait(50); } var P2 = pr(); return P2 ? String(P2['state']) : 'none'; };
         var setBackend = async function (v: string): Promise<string> {
-            S.renderBackend = v; if (pref) pref(true);
+            S['renderBackend'] = v; if (pref) pref(true);
             var dr = DR() as unknown as { _lmPixiSettingChanged?: () => void };
             if (typeof dr._lmPixiSettingChanged === 'function') dr._lmPixiSettingChanged();
             await wait(100);
@@ -1817,17 +1817,17 @@ interface BenchWindowRoot {
         var size = function (m: unknown): number { return m instanceof Map ? m.size : -1; };
         for (var i = 0; i < n; i++) {
             var states = [await setBackend(home === 'canvas' ? 'auto' : 'canvas'), await setBackend(home)];
-            var P = pr(), cv = P && P.canvas instanceof HTMLCanvasElement ? P.canvas : null;
+            var P = pr(), cv = P && P['canvas'] instanceof HTMLCanvasElement ? P['canvas'] : null;
             var gl = cv && home !== 'canvas' ? cv.getContext('webgl2') : null, ext = gl ? gl.getExtension('WEBGL_lose_context') : null;
             if (ext) { ext.loseContext(); await wait(200); ext.restoreContext(); await wait(200); states.push(await ready()); }
             await hidden(true); await hidden(false);
             Reflect.deleteProperty(document, 'hidden');
-            var LP = w.LMPractice as { start?: (c: object, o?: { confirm?: boolean }) => boolean; stop?: (rejoin?: boolean) => void } | undefined;
+            var LP = w['LMPractice'] as { start?: (c: object, o?: { confirm?: boolean }) => boolean; stop?: (rejoin?: boolean) => void } | undefined;
             if (LP && LP.start && LP.stop) { LP.start({}, { confirm: true }); await wait(300); LP.stop(false); await wait(300); }
             var dr = DR() as unknown as Record<string, unknown>, P3 = pr(), mem = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory;
-            var tex = P3 && P3.renderer ? (P3.renderer as { texture?: { managedTextures?: unknown[] } }).texture : null;
+            var tex = P3 && P3['renderer'] ? (P3['renderer'] as { texture?: { managedTextures?: unknown[] } }).texture : null;
             out.push({ cycle: i + 1, states: states, backend: detectBackend(DR()), heapMB: mem ? Math.round(mem.usedJSHeapSize / 10485.76) / 100 : -1,
-                text: size(dr.glTextCache), pxOff: size(dr._lmPxOff), pxArcs: size(dr._lmPxArcs), slots: P3 && Array.isArray(P3.slots) ? P3.slots.length : -1,
+                text: size(dr['glTextCache']), pxOff: size(dr['_lmPxOff']), pxArcs: size(dr['_lmPxArcs']), slots: P3 && Array.isArray(P3['slots']) ? P3['slots'].length : -1,
                 textures: tex && Array.isArray(tex.managedTextures) ? tex.managedTextures.length : -1 });
         }
         return out;

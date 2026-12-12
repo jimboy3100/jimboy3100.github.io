@@ -152,7 +152,7 @@
                     st.nick = e.near;
                     st.exact = false;
                 }
-                st.score = SCORE.loss + Math.min(100, /** @type {number} */ (st.pct)); /* set just above */
+                st.score = SCORE['loss'] + Math.min(100, /** @type {number} */ (st.pct)); /* set just above */
             }
             else if (e.type === 'eaten') {
                 var covered = false;
@@ -165,7 +165,7 @@
                     continue;
                 if (e.t >= deathAt - 1500 && killer && !e.v && e.nick === kNick)
                     continue;
-                st = { kind: 'eaten', t: e.t, a: e.a, nick: e.nick, virus: !!e.v, exact: true, score: SCORE.eaten };
+                st = { kind: 'eaten', t: e.t, a: e.a, nick: e.nick, virus: !!e.v, exact: true, score: SCORE['eaten'] };
             }
             else if (e.type === 'split' || e.type === 'virus') {
                 /* t2 is the sample that saw the last cell count rise */
@@ -173,10 +173,10 @@
                 st = { kind: e.type, t: e.t, c: ci < 0 ? 0 : R.c[ci], score: SCORE[e.type] };
             }
             else if (e.type === 'merge') {
-                st = { kind: 'merge', t: e.t, c: cellsAfter(e.t2), score: SCORE.merge };
+                st = { kind: 'merge', t: e.t, c: cellsAfter(e.t2), score: SCORE['merge'] };
             }
             else if (e.type === 'ate') {
-                st = { kind: 'ate', t: e.t, a: e.a, nick: e.nick, score: SCORE.ate + Math.min(30, e.a / 100) };
+                st = { kind: 'ate', t: e.t, a: e.a, nick: e.nick, score: SCORE['ate'] + Math.min(30, e.a / 100) };
             }
             if (st)
                 cands.push(st);

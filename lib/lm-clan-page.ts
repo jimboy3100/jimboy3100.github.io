@@ -135,28 +135,28 @@
     bindHoverPreviews();
     function loadPortraits(panel: HTMLElement): void {
         panel.querySelectorAll<HTMLImageElement>('img[data-portrait]').forEach(img => {
-            const st = img.dataset.portraitState;
+            const st = img.dataset['portraitState'];
             if (st === 'loaded' || st === 'loading' || st === 'permanent-fail') return;
-            const tries = Number(img.dataset.portraitRetries || '0');
+            const tries = Number(img.dataset['portraitRetries'] || '0');
             if (img.hasAttribute('src') && st !== 'failed') return;
-            img.dataset.portraitState = 'loading';
+            img.dataset['portraitState'] = 'loading';
             img.addEventListener('load', () => {
                 if (img.naturalWidth) {
-                    img.dataset.portraitState = 'loaded';
+                    img.dataset['portraitState'] = 'loaded';
                     img.classList.add('is-loaded');
                 } else {
-                    img.dataset.portraitState = tries >= 1 ? 'permanent-fail' : 'failed';
-                    img.dataset.portraitRetries = String(tries + 1);
+                    img.dataset['portraitState'] = tries >= 1 ? 'permanent-fail' : 'failed';
+                    img.dataset['portraitRetries'] = String(tries + 1);
                     img.classList.remove('is-loaded');
                 }
             }, { once: true });
             img.addEventListener('error', () => {
                 img.classList.remove('is-loaded');
-                img.dataset.portraitState = tries >= 1 ? 'permanent-fail' : 'failed';
-                img.dataset.portraitRetries = String(tries + 1);
+                img.dataset['portraitState'] = tries >= 1 ? 'permanent-fail' : 'failed';
+                img.dataset['portraitRetries'] = String(tries + 1);
             }, { once: true });
             // Retry cleanly once after a transient error by stripping and resetting src.
-            const targetSrc = img.dataset.portrait!;
+            const targetSrc = img.dataset['portrait']!;
             if (img.hasAttribute('src')) img.removeAttribute('src');
             img.src = targetSrc;
         });
@@ -254,8 +254,8 @@
         const b = e.target instanceof Element ? e.target.closest('button') : null;
         if (!b || !slideRoot.contains(b)) return;
         if (b === pauseButton) { paused = !paused; syncPause(); return; }
-        if (b.hasAttribute('data-lc-step')) { show(active + Number(b.dataset.lcStep)); stop(); }
-        else if (b.hasAttribute('data-lc-slide')) { show(Number(b.dataset.lcSlide)); stop(); }
+        if (b.hasAttribute('data-lc-step')) { show(active + Number(b.dataset['lcStep'])); stop(); }
+        else if (b.hasAttribute('data-lc-slide')) { show(Number(b.dataset['lcSlide'])); stop(); }
     });
     slideRoot.addEventListener('keydown', e => {
         if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
@@ -309,11 +309,11 @@
         const a = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>('a[data-video-id],a.lc-gallery-link') : null;
         if (!a || e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || !videoDialog.showModal) return;
         if (videoDialog.open || galleryDialog.open) return;
-        if (a.dataset.videoId && !/^[A-Za-z0-9_-]{11}$/.test(a.dataset.videoId)) return;
+        if (a.dataset['videoId'] && !/^[A-Za-z0-9_-]{11}$/.test(a.dataset['videoId'])) return;
         e.preventDefault();
-        if (a.dataset.videoId) {
+        if (a.dataset['videoId']) {
             openModal(videoDialog, a);
-            const embedUrl = 'https://www.youtube-nocookie.com/embed/' + a.dataset.videoId + '?autoplay=1';
+            const embedUrl = 'https://www.youtube-nocookie.com/embed/' + a.dataset['videoId'] + '?autoplay=1';
             if (!(typeof LMPublicMedia !== 'undefined' && LMPublicMedia && typeof LMPublicMedia.load === 'function' && LMPublicMedia.load(frameElement, embedUrl))) {
                 frameElement.src = embedUrl;
             }

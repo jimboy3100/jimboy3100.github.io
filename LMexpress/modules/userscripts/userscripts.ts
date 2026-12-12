@@ -175,7 +175,7 @@
     }
 
     function datatooltipfix() {
-        if (window.$ && $.fn && typeof $.fn.tooltip === 'function') {
+        if (window.$ && $.fn && typeof $.fn['tooltip'] === 'function') {
             $('[data-toggle="tooltip"]').tooltip();
         }
     }

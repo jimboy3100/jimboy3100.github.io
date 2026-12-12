@@ -52,7 +52,7 @@
             if (!this._lmSettingsReadBlocked && settings) {
                 try {
                     var undo;
-                    if (!Object.prototype.hasOwnProperty.call(settings, '_hiDpiOn') && (settings.highDPI === false || settings.highDPI === 'false')) {
+                    if (!Object.prototype.hasOwnProperty.call(settings, '_hiDpiOn') && (settings['highDPI'] === false || settings['highDPI'] === 'false')) {
                         // The preset undo copy can explain a deliberately disabled High DPI.
                         var rawUndo = window.localStorage.getItem('lmPresetUndo');
                         try {
@@ -304,7 +304,7 @@
                     ogarioThemeSettings: _expTheme
                 };
                 if (_expTw && typeof _expTw.cleanGameplayView === 'function')
-                    options.ogarioSettings = _expTw.cleanGameplayView(_expSettings);
+                    options['ogarioSettings'] = _expTw.cleanGameplayView(_expSettings);
                 for (const option in options) {
                     if (options.hasOwnProperty(option)) {
                         const checked = $('#export-' + option).prop('checked');
@@ -313,13 +313,13 @@
                         }
                     }
                 }
-                if (options.ogarioHotkeys)
-                    options.ogarioHotkeysKnown = Object.keys(hotkeysCommand);
+                if (options['ogarioHotkeys'])
+                    options['ogarioHotkeysKnown'] = Object.keys(hotkeysCommand);
                 /* Issue #15: include the preset undo snapshot so it survives a browser wipe.
                  * It holds gameplay settings, so they go with those only (the import reads them only
                  * with those too). The configuration of the phone controls, the gamepad and the add-on
                  * windows (LM_EXPORT_KEYS) goes with them as well. */
-                if (options.ogarioSettings) {
+                if (options['ogarioSettings']) {
                     Object.assign(options, lmExportExtras(window.localStorage, true));
                 }
                 options = JSON.stringify(options);

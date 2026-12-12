@@ -22,20 +22,20 @@ document.addEventListener('DOMContentLoaded', () => {
     let stateKey = 'lmx.ext.stateLoading';
     let playKey = 'lmx.ext.openAgario';
     let hintKey = '';
-    const launchHref = play.dataset.href || 'https://agar.io/';
+    const launchHref = play.dataset['href'] || 'https://agar.io/';
     let preferenceOperation = 0;
     let preferenceTimer = 0;
     let preferenceRevision = 0;
     let preferencePending = false;
     /** @param {'loading'|'enabled'|'disabled'|'saving'|'error'} value */
     function showState(value) {
-        state.dataset.state = value;
+        state.dataset['state'] = value;
         retry.hidden = value !== 'error';
         stateKey = 'lmx.ext.state' + value[0].toUpperCase() + value.slice(1);
         stateText.textContent = lmxExtText(stateKey, language);
         const pending = value === 'loading' || value === 'saving';
         playKey = value === 'enabled' ? 'lmx.ext.playNow' : 'lmx.ext.openAgario';
-        play.dataset.mode = pending ? 'pending' : value === 'enabled' ? 'legend' : 'neutral';
+        play.dataset['mode'] = pending ? 'pending' : value === 'enabled' ? 'legend' : 'neutral';
         if (pending) {
             // Remove navigation itself, not just pointer events: Enter, middle click and context-menu opens must wait too.
             play.removeAttribute('href');
@@ -54,14 +54,14 @@ document.addEventListener('DOMContentLoaded', () => {
     function showHint(key) {
         hintKey = key;
         hint.textContent = lmxExtText(key, language);
-        hint.dataset.tone = key === 'lmx.ext.noAnswer' ? 'error' : 'info';
+        hint.dataset['tone'] = key === 'lmx.ext.noAnswer' ? 'error' : 'info';
         hint.style.display = 'block';
     }
     /** @type {HTMLElement} */ (document.getElementById('extensionVersion')).textContent = chrome.runtime.getManifest().version;
     try {
         chrome.storage.local.get(['languagemod'], (result) => {
-            if (!chrome.runtime.lastError && result && result.languagemod) {
-                language = lmxExtLang(result.languagemod);
+            if (!chrome.runtime.lastError && result && result['languagemod']) {
+                language = lmxExtLang(result['languagemod']);
                 showTexts(language);
                 stateText.textContent = lmxExtText(stateKey, language);
                 playLabel.textContent = lmxExtText(playKey, language);
@@ -146,7 +146,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     // Observe external changes without polling or keeping the worker alive.
     chrome.storage.onChanged.addListener((changes, area) => {
-        const change = changes.enabled;
+        const change = changes['enabled'];
         if (area !== 'local' || !change || change.oldValue === change.newValue)
             return;
         preferenceRevision++;

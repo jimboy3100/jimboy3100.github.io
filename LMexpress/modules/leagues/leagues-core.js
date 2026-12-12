@@ -185,8 +185,8 @@
         var index = key && typeof window.getAgarConfigIndex === 'function' ? window.getAgarConfigIndex() : null;
         var rows = index && Array.isArray(index.leagueTiers) ? index.leagueTiers : [];
         for (var i = 0; i < rows.length; i++) {
-            if (rows[i] && String(rows[i].leagueName || '').trim().toLowerCase() === key && Number.isFinite(Number(rows[i].levelFrom))) {
-                return getLeagueTierFromLevel(rows[i].levelFrom);
+            if (rows[i] && String(rows[i]['leagueName'] || '').trim().toLowerCase() === key && Number.isFinite(Number(rows[i]['levelFrom']))) {
+                return getLeagueTierFromLevel(rows[i]['levelFrom']);
             }
         }
         return null;
@@ -263,9 +263,9 @@
         }
         const row = Object(entry);
         return window
-            ._normalizeLeagueIdentityId(row.userId ||
-            row.uid ||
-            row.id ||
+            ._normalizeLeagueIdentityId(row['userId'] ||
+            row['uid'] ||
+            row['id'] ||
             '');
     }
     /** @param {LmLeagueEntry | null | undefined} entry @returns {string} */
@@ -362,7 +362,7 @@
             : null;
         if (applicationUser) {
             addKnownId(applicationUser.userId);
-            addKnownId(applicationUser.id);
+            addKnownId(applicationUser['id']);
         }
         try {
             if (window.Core &&
@@ -499,9 +499,8 @@
                 }
             }
             if (applicationUser) {
-                addKnownName(applicationUser
-                    .displayName);
-                addKnownName(applicationUser.name);
+                addKnownName(applicationUser['displayName']);
+                addKnownName(applicationUser['name']);
             }
             try {
                 if (window.Core &&
@@ -742,8 +741,8 @@
         if (result.user) {
             const officialUserView = Object(result.user);
             officialUserId =
-                String(officialUserView.id ||
-                    officialUserView.userId ||
+                String(officialUserView['id'] ||
+                    officialUserView['userId'] ||
                     '').trim();
         }
         if (!officialUserId &&
@@ -804,13 +803,13 @@
         }
         const weeklyRow = userLeagueEntry ? Object(userLeagueEntry) : null;
         if (weeklyRow &&
-            weeklyRow.leagueName) {
+            weeklyRow['leagueName']) {
             /*
              * Preserve the exact official value.
              * Do not lowercase it or strip "League".
              */
             result.userTier =
-                String(weeklyRow.leagueName).trim();
+                String(weeklyRow['leagueName']).trim();
         }
         var currentTab = Number(tabType) || 1;
         switch (currentTab) {

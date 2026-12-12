@@ -1045,7 +1045,7 @@
         L(function () { sp.textContent = T(key); });
         lab.appendChild(sp);
         lab.appendChild(node);
-        lab.dataset.k = key;
+        lab.dataset['k'] = key;
         return lab;
     }
     /** @param {string} key */

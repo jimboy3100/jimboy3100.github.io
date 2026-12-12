@@ -229,13 +229,13 @@
         var o: unknown = null;
         try { o = typeof raw === 'string' && raw.length < 4000 ? JSON.parse(raw) : null; } catch (e) { o = null; }
         if (!o || typeof o !== 'object') { if (broken && typeof raw === 'string' && raw) broken(raw); return p; }
-        var r = Number((o as Record<string, unknown>).readId);
+        var r = Number((o as Record<string, unknown>)['readId']);
         if (Number.isFinite(r) && r >= 0) p.readId = Math.floor(r);
-        if ((o as Record<string, unknown>).muted && typeof (o as Record<string, unknown>).muted === 'object') {
-            CATEGORIES.forEach(function (c) { if (((o as Record<string, unknown>).muted as Record<string, unknown>)[c] === true) p.muted[c] = true; });
+        if ((o as Record<string, unknown>)['muted'] && typeof (o as Record<string, unknown>)['muted'] === 'object') {
+            CATEGORIES.forEach(function (c) { if (((o as Record<string, unknown>)['muted'] as Record<string, unknown>)[c] === true) p.muted[c] = true; });
         }
-        if ((o as Record<string, unknown>).cat === 'all' || (CATEGORIES as readonly unknown[]).indexOf((o as Record<string, unknown>).cat) >= 0) p.cat = (o as Record<string, unknown>).cat as string;
-        if ((o as Record<string, unknown>).type === 'all' || (TYPES as readonly unknown[]).indexOf((o as Record<string, unknown>).type) >= 0) p.type = (o as Record<string, unknown>).type as string;
+        if ((o as Record<string, unknown>)['cat'] === 'all' || (CATEGORIES as readonly unknown[]).indexOf((o as Record<string, unknown>)['cat']) >= 0) p.cat = (o as Record<string, unknown>)['cat'] as string;
+        if ((o as Record<string, unknown>)['type'] === 'all' || (TYPES as readonly unknown[]).indexOf((o as Record<string, unknown>)['type']) >= 0) p.type = (o as Record<string, unknown>)['type'] as string;
         return p;
     }
 
@@ -696,9 +696,9 @@
     /** @param {string} key */
     function L(key: string) { return typeof root.lmT === 'function' ? root.lmT('settings.' + key) : key; }
     /** @param {string} c */
-    function catLabel(c: string) { return L(CAT_KEYS[c] || CAT_KEYS.other); }
+    function catLabel(c: string) { return L(CAT_KEYS[c] || CAT_KEYS['other']); }
     /** @param {string} ty */
-    function typeLabel(ty: string) { return L(TYPE_KEYS[ty] || TYPE_KEYS.info); }
+    function typeLabel(ty: string) { return L(TYPE_KEYS[ty] || TYPE_KEYS['info']); }
 
     var CSS = '' +
         /* HUD scale (Theme > HUD): the bell is placed from its measured size */

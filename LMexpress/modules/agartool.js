@@ -275,21 +275,21 @@
             next.og = JSON.stringify(o);
         }
         var L = S.last, f = 0;
-        if (next.nick !== L.nick)
+        if (next.nick !== L['nick'])
             f |= 1;
-        if (next.skin !== L.skin)
+        if (next.skin !== L['skin'])
             f |= 2;
-        if (next.skinName !== L.skinName)
+        if (next.skinName !== L['skinName'])
             f |= 4;
-        if (next.alive !== L.alive)
+        if (next.alive !== L['alive'])
             f |= 8;
-        if (next.x !== undefined && next.x !== L.x)
+        if (next.x !== undefined && next.x !== L['x'])
             f |= 16;
-        if (next.y !== undefined && next.y !== L.y)
+        if (next.y !== undefined && next.y !== L['y'])
             f |= 32;
-        if (next.mass !== L.mass)
+        if (next.mass !== L['mass'])
             f |= 64;
-        if (next.og !== L.og)
+        if (next.og !== L['og'])
             f |= 128;
         /* a new life sends its whole position, also where it equals the last one: the receiver drops the
          * position at a death and shows the player again only with one (#146 LM-MED-AT-RESPAWN) */

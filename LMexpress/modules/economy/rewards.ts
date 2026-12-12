@@ -49,10 +49,10 @@
         var fake: Record<string, unknown> = {};
         var cfg = typeof window.getAgarConfigSection === 'function' ? window.getAgarConfigSection('Gifting - Fake User') : null;
         (Array.isArray(cfg) ? cfg : []).forEach(/** @param {{ key?: string, value?: unknown } | null} s */ function (s: { key?: string, value?: unknown } | null) { if (s && s.key) fake[s.key] = s.value; });
-        if (!fake.fictionalPlayerFbId || !fake.fictionalGiftRequestId) return null;
+        if (!fake['fictionalPlayerFbId'] || !fake['fictionalGiftRequestId']) return null;
         var gifts = window._lmUserGifts;
         var claimable = (gifts && gifts.claimable) || [];
-        var matched = claimable.filter(/** @param {LmUserGift | null} g */ function (g: LmUserGift | null) { return !!(g && g.facebookIdFrom === fake.fictionalPlayerFbId); });
+        var matched = claimable.filter(/** @param {LmUserGift | null} g */ function (g: LmUserGift | null) { return !!(g && g.facebookIdFrom === fake['fictionalPlayerFbId']); });
         if (!matched.length) return null;
         var pend = (window._lmGiftClaimPending || null) as LmGiftPendingOwned | null;
         if (pend) {
@@ -64,7 +64,7 @@
                 return null;
             }
         }
-        return { from: fake.fictionalPlayerFbId, id: String(fake.fictionalGiftRequestId), list: gifts, items: matched };
+        return { from: fake['fictionalPlayerFbId'], id: String(fake['fictionalGiftRequestId']), list: gifts, items: matched };
     }
 
     /* ─── Component 4: "Claim All Rewards" Menu Button ─── */

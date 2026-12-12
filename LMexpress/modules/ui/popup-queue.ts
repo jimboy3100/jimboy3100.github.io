@@ -121,7 +121,7 @@
         }
 
         var priority = configured
-            ? Number(configured.priority)
+            ? Number(configured['priority'])
             : Number(explicitPriority);
 
         if (!Number.isFinite(priority)) {
@@ -133,7 +133,7 @@
         if (typeof explicitShowImmediately === 'boolean') {
             showImmediately = explicitShowImmediately;
         } else {
-            showImmediately = !!(configured && configured.showImmediately);
+            showImmediately = !!(configured && configured['showImmediately']);
         }
 
         return {

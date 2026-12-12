@@ -236,13 +236,13 @@
         var skinMeta: Record<string, { productId: string; name: string; image: string }> = Object.create(null);
         for (var si = 0; si < skinsRaw.length; si++) {
             var sk = skinsRaw[si];
-            if (!sk || !sk.productId || sk.productId === 'skin_empty') continue;
-            var cleanPid = String(sk.productId).replace(/^(shop_skin_|skin_)/, '');
-            var rawImg = typeof sk.image === 'string' && sk.image !== 'uses_spine' ? sk.image : '';
-            var dName = (sk.name && sk.name !== 'na' ? String(sk.name) : cleanPid)
+            if (!sk || !sk['productId'] || sk['productId'] === 'skin_empty') continue;
+            var cleanPid = String(sk['productId']).replace(/^(shop_skin_|skin_)/, '');
+            var rawImg = typeof sk['image'] === 'string' && sk['image'] !== 'uses_spine' ? sk['image'] : '';
+            var dName = (sk['name'] && sk['name'] !== 'na' ? String(sk['name']) : cleanPid)
                 .replace(/_/g, ' ')
                 .replace(/\b\w/g, function (c) { return c.toUpperCase(); });
-            var meta = { productId: String(sk.productId), name: dName, image: rawImg };
+            var meta = { productId: String(sk['productId']), name: dName, image: rawImg };
             skinMeta[meta.productId] = meta;
             skinMeta[cleanPid] = meta;
             skinList.push({
@@ -255,13 +255,13 @@
 
         var bundleLookup: Record<string, LmGcVisualBundleRow> = Object.create(null);
         for (var bi = 0; bi < bundlesRaw.length; bi++) {
-            if (bundlesRaw[bi] && bundlesRaw[bi].bundleId) bundleLookup[bundlesRaw[bi].bundleId] = bundlesRaw[bi];
+            if (bundlesRaw[bi] && bundlesRaw[bi]['bundleId']) bundleLookup[bundlesRaw[bi]['bundleId']] = bundlesRaw[bi];
         }
         var productLookup: Record<string, LmGcBundleProductRow[]> = Object.create(null);
         for (var bp = 0; bp < bundleProductsRaw.length; bp++) {
             var row = bundleProductsRaw[bp];
             if (!row) continue;
-            var bpId = row.id || row.bundleId;
+            var bpId = row['id'] || row['bundleId'];
             if (!bpId) continue;
             if (!productLookup[bpId]) productLookup[bpId] = [];
             productLookup[bpId].push(row);
@@ -270,12 +270,12 @@
         var dealsOut: LmLibDealRecord[] = [];
         for (var ii = 0; ii < iapsRaw.length; ii++) {
             var deal = iapsRaw[ii];
-            if (!deal || !deal.id) continue;
-            var bInfo: LmGcVisualBundleRow = (deal.bundleId && bundleLookup[deal.bundleId]) || {};
+            if (!deal || !deal['id']) continue;
+            var bInfo: LmGcVisualBundleRow = (deal['bundleId'] && bundleLookup[deal['bundleId']]) || {};
             var desc = (bInfo.description && bInfo.description !== 'na')
                 ? String(bInfo.description).replace(/_/g, ' ').replace(' name', '')
-                : String(deal.bundleId || deal.id || '').replace(/com\.miniclip\.agar\.io\./g, '').replace(/_/g, ' ');
-            var contents: LmGcBundleProductRow[] = (deal.bundleId && productLookup[deal.bundleId]) || [];
+                : String(deal['bundleId'] || deal['id'] || '').replace(/com\.miniclip\.agar\.io\./g, '').replace(/_/g, ' ');
+            var contents: LmGcBundleProductRow[] = (deal['bundleId'] && productLookup[deal['bundleId']]) || [];
             var dealSkins: { name: string; image: string }[] = [];
             var seenSkinPid: Record<string, boolean> = Object.create(null);
             var sumParts: string[] = [];
@@ -301,12 +301,12 @@
                 else sumParts.push(qty + 'x ' + pid.replace(/_/g, ' '));
             }
             var summary = sumParts.join(' · ');
-            var hay = _foldLibStr(desc + ' ' + deal.id + ' ' + (deal.bundleId || '') + ' ' + skinNamesAll.join(' ') + ' ' + summary);
+            var hay = _foldLibStr(desc + ' ' + deal['id'] + ' ' + (deal['bundleId'] || '') + ' ' + skinNamesAll.join(' ') + ' ' + summary);
             dealsOut.push({
                 kind: 'iap',
-                id: String(deal.id),
-                bundleId: deal.bundleId ? String(deal.bundleId) : '',
-                priceTier: deal.priceTier,
+                id: String(deal['id']),
+                bundleId: deal['bundleId'] ? String(deal['bundleId']) : '',
+                priceTier: deal['priceTier'],
                 desc: desc,
                 summary: summary,
                 skins: dealSkins,
@@ -317,12 +317,12 @@
         for (var sj = 0; sj < softRaw.length; sj++) {
             var sp = softRaw[sj];
             if (!sp) continue;
-            var spId: string = sp.purchaseId || sp.id; /* a config id: text (the test below keeps word characters only) */
+            var spId: string = sp['purchaseId'] || sp['id']; /* a config id: text (the test below keeps word characters only) */
             if (!spId || !/^[\w.+\-]+$/.test(spId)) continue;
             if (spId.indexOf('skin_') !== -1 || spId.indexOf('potion') !== -1) continue;
             var spDesc = spId.replace(/com\.miniclip\.agar\.io\./g, '').replace(/_/g, ' ');
-            var cRaw = String(sp.currencyType || sp.currencyProductId || '').toLowerCase().replace(/[^\w ]/g, '');
-            var amt = Number(sp.currencyAmount);
+            var cRaw = String(sp['currencyType'] || sp['currencyProductId'] || '').toLowerCase().replace(/[^\w ]/g, '');
+            var amt = Number(sp['currencyAmount']);
             if (!isFinite(amt) || amt < 0) amt = 0;
             dealsOut.push({
                 kind: 'soft',

@@ -29,7 +29,7 @@
             return;
         }
         function render(s: LmServerStatusState): void {
-            statusBadge.dataset.state=s.state;
+            statusBadge.dataset['state']=s.state;
             const key=keys[s.state],value=window.lmT?.(key);
             el('el-status-text')?.setAttribute('data-i18n',key);
             put('el-status-text',value&&value!==key?value:fallback[s.state]);

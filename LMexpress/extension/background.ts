@@ -53,7 +53,7 @@ function syncLegendRules(): Promise<RuleResult> {
                     resolve({ error: 'Could not read the extension switch' });
                     return;
                 }
-                const on = result.enabled !== false;
+                const on = result['enabled'] !== false;
                 const change = on ? { enableRulesetIds: [legendRuleset] } : { disableRulesetIds: [legendRuleset] };
                 // A synchronous throw here occurs in an asynchronous storage callback, outside the Promise executor.
                 // Do not release serialization on a write timeout: its eventual mutation could overwrite a newer write.
@@ -94,7 +94,7 @@ function isPopupSender(sender: chrome.runtime.MessageSender) {
 chrome.runtime.onInstalled.addListener(syncAndLog);
 chrome.runtime.onStartup.addListener(syncAndLog);
 chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === 'local' && changes.enabled) syncAndLog();
+    if (area === 'local' && changes['enabled']) syncAndLog();
 });
 
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {

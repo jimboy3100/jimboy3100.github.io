@@ -71,7 +71,7 @@
     /* the stored ring: up to 8 distinct hotkey ids; exists(id) drops commands that are gone */
     /** @param {unknown} raw stored JSON (lmRadialMenu) or the editor's values, checked below @param {(id: string) => boolean} [exists] @returns {string[]} */
     function cleanRadial(raw: unknown, exists?: (id: string) => boolean): string[] {
-        var list = isObj(raw) && Array.isArray((raw as Record<string, unknown>).items) ? (raw as { items: unknown[] }).items : (Array.isArray(raw) ? raw : []);
+        var list = isObj(raw) && Array.isArray((raw as Record<string, unknown>)['items']) ? (raw as { items: unknown[] }).items : (Array.isArray(raw) ? raw : []);
         var out = [], seen = /** @type {Record<string, number>} */ (({}) as Record<string, number>);
         for (var i = 0; i < list.length && out.length < RADIAL_MAX; i++) {
             var id = list[i];
@@ -152,7 +152,7 @@
 
     /** @param {unknown} raw stored JSON (lmSmallTools), checked by isObj @returns {StShotOpts} */
     function cleanShotOpts(raw: unknown): StShotOpts {
-        return { lb: isObj(raw) && (raw as Record<string, unknown>).lb === true, map: isObj(raw) && (raw as Record<string, unknown>).map === true };
+        return { lb: isObj(raw) && (raw as Record<string, unknown>)['lb'] === true, map: isObj(raw) && (raw as Record<string, unknown>)['map'] === true };
     }
 
     var core = {
@@ -494,12 +494,12 @@
     /* ═══ 3. HUD hide (Show/hide HUD, Alt+H: application.setShowHUD) + capture ═══ */
 
     var SHOT_KEY = 'lmSmallTools';
-    function shotOpts() { var r = lsGet(SHOT_KEY); return cleanShotOpts(r && (r as Record<string, unknown>).shot); }
+    function shotOpts() { var r = lsGet(SHOT_KEY); return cleanShotOpts(r && (r as Record<string, unknown>)['shot']); }
     /** @param {StShotOpts} o */
     function saveShotOpts(o: StShotOpts) {
         var r = lsGet(SHOT_KEY);
         r = isObj(r) ? r : {};
-        (r as Record<string, unknown>).shot = cleanShotOpts(o);
+        (r as Record<string, unknown>)['shot'] = cleanShotOpts(o);
         lsSet(SHOT_KEY, r);
     }
     /* #212 two tabs: an option changed in the window is put over the options stored now (read again),
@@ -947,26 +947,26 @@
     var WINS: Record<string, () => void> = { radial: openRadialEditor, screenshot: openShotWindow };
     /** @type {Record<string, string>} */
     var WIN_IDS: Record<string, string> = { radial: 'lm-st-radial', screenshot: 'lm-st-shot' };
-    api.open = /** @param {string} name */ function (name: string) { if (own(WINS, name)) WINS[name](); };
-    api.toggle = /** @param {string} name */ function (name: string) { if (!own(WINS, name)) return; if (isOpen(WIN_IDS[name])) closeWin(); else WINS[name](); };
-    api.close = closeWin;
-    api.isOpen = /** @param {string} [name] */ function (name?: string) { return name ? isOpen(WIN_IDS[name]) : !!win; };
-    api.radialDown = function () { ringOpen(true); };
-    api.radialUp = ringRelease;
-    api.radialOpen = function () { return !!ring; };
-    api.radialPoint = ringPoint;
-    api.radialClose = function () { ringClose(false); };
-    api.shotToggle = function () { if (shot) shotOff(); else shotOn(); };
-    api.shotOn = shotOn;
-    api.shotOff = shotOff;
-    api.shotActive = function () { return !!shot; };
-    api.capture = capture;
-    api.compose = function () { return composeShot(shotOpts()); };
-    api.redactReport = redactReport;
+    api['open'] = /** @param {string} name */ function (name: string) { if (own(WINS, name)) WINS[name](); };
+    api['toggle'] = /** @param {string} name */ function (name: string) { if (!own(WINS, name)) return; if (isOpen(WIN_IDS[name])) closeWin(); else WINS[name](); };
+    api['close'] = closeWin;
+    api['isOpen'] = /** @param {string} [name] */ function (name?: string) { return name ? isOpen(WIN_IDS[name]) : !!win; };
+    api['radialDown'] = function () { ringOpen(true); };
+    api['radialUp'] = ringRelease;
+    api['radialOpen'] = function () { return !!ring; };
+    api['radialPoint'] = ringPoint;
+    api['radialClose'] = function () { ringClose(false); };
+    api['shotToggle'] = function () { if (shot) shotOff(); else shotOn(); };
+    api['shotOn'] = shotOn;
+    api['shotOff'] = shotOff;
+    api['shotActive'] = function () { return !!shot; };
+    api['capture'] = capture;
+    api['compose'] = function () { return composeShot(shotOpts()); };
+    api['redactReport'] = redactReport;
     /* Checked by the hotkeys window when a key is pressed for a command (ogario.v4.js setHotkey):
      * null = fine; { level: 'block' } = the browser or Legend Mod keeps that key, so it is refused;
      * { level: 'warn' } = allowed, but the browser may still act on it. */
-    api.keyCheck = /** @param {string | null | undefined} key the key name as the hotkeys window stores it */ function (key: string | null | undefined) {
+    api['keyCheck'] = /** @param {string | null | undefined} key the key name as the hotkeys window stores it */ function (key: string | null | undefined) {
         key = String(key || '');
         /* what: the reason in the chosen language; msg: the whole message for the toast */
         var res = /** @param {string} level @param {string} what */ function (level: string, what: string) { return { level: level, what: what, msg: t(level === 'block' ? 'kcBlock' : 'kcWarn', [key, what]) }; };
@@ -979,7 +979,7 @@
     };
     /* the menu at a setting or the Hotkeys window at a command's row, highlighted (the Settings
      * search's Hotkeys hints) */
-    api.jump = /** @param {unknown} id */ function (id: unknown) {
+    api['jump'] = /** @param {unknown} id */ function (id: unknown) {
         if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(id)) return false;
         addStyle();
         jumpSetting(id);

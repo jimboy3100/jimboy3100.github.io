@@ -52,7 +52,7 @@
             return;
         }
         window.currentPromoToken = token;
-        if (bannerEl && bannerEl.dataset.token === token)
+        if (bannerEl && bannerEl.dataset['token'] === token)
             return;
         var profilePanels = profileTab.find('.agario-profile-panel').not('#exp-bar');
         var targetContainer = profilePanels.length ? profilePanels.first() : profileTab;
@@ -70,7 +70,7 @@
                 targetContainer.prepend(bannerEl);
             }
         }
-        bannerEl.dataset.token = token;
+        bannerEl.dataset['token'] = token;
         var shortToken = token.length > 20 ? (token.substring(0, 18) + '...') : token;
         var anchor = document.createElement('a');
         anchor.id = 'legendAdAnchor3';
@@ -115,7 +115,7 @@
         var bannerEl = document.getElementById('lm-promo-reward-banner');
         setTimeout(function () {
             /* the same banner, still on the page and still for this token */
-            if (!titleEl || !titleEl.isConnected || !bannerEl || bannerEl.dataset.token !== token)
+            if (!titleEl || !titleEl.isConnected || !bannerEl || bannerEl.dataset['token'] !== token)
                 return;
             titleEl.textContent = '✨ ' + _ur('lmx.ui.promoSent');
         }, 1500);

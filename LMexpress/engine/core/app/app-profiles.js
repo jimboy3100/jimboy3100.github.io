@@ -375,7 +375,7 @@
                 var stored = settingsWrite.raw === null ? {} : JSON.parse(settingsWrite.raw);
                 if (!stored || typeof stored !== 'object' || Array.isArray(stored))
                     throw new Error('Invalid settings record');
-                stored.profileNumber = n;
+                stored['profileNumber'] = n;
                 settingsWrite.text = JSON.stringify(stored);
                 tail.push(settingsWrite);
             }

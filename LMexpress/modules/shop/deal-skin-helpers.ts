@@ -44,12 +44,12 @@
 
             for (var s = 0; s < skins.length; s++) {
                 var skinItem = skins[s];
-                if (!skinItem || !skinItem.productId) continue;
+                if (!skinItem || !skinItem['productId']) continue;
                 /* a number in a custom or older config is read as text (its .replace threw and the
                  * deals tab stayed empty) */
-                var skinPid = String(skinItem.productId);
+                var skinPid = String(skinItem['productId']);
 
-                var imgFile = skinItem.image ? String(skinItem.image) : '';
+                var imgFile = skinItem['image'] ? String(skinItem['image']) : '';
                 if (imgFile === 'uses_spine' && window.SpineSkinMap && window.SpineSkinMap[skinPid]) {
                     imgFile = window.SpineSkinMap[skinPid] + '.png';
                 }
@@ -65,7 +65,7 @@
 
                 var cleanPid = skinPid.replace(/^(shop_skin_|skin_)/, '');
                 var displayName =
-                    (skinItem.name && skinItem.name !== 'na' ? String(skinItem.name) : cleanPid)
+                    (skinItem['name'] && skinItem['name'] !== 'na' ? String(skinItem['name']) : cleanPid)
                         .replace(/_/g, ' ')
                         .replace(/\b\w/g, /** @param {string} c */ function(c: string) { return c.toUpperCase(); });
 
@@ -83,12 +83,12 @@
 
             for (var bp = 0; bp < bundleProducts.length; bp++) {
                 var item = bundleProducts[bp];
-                if (!item || !item.productId) continue;
+                if (!item || !item['productId']) continue;
 
-                var bId = item.id || item.bundleId;
+                var bId = item['id'] || item['bundleId'];
                 if (!bId) continue;
 
-                var pId = String(item.productId);
+                var pId = String(item['productId']);
                 var cleanPId = pId.replace(/^(shop_skin_|skin_)/, '');
                 var meta = skinMetaMap[pId] || skinMetaMap[cleanPId];
 

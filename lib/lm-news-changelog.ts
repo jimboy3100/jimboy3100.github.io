@@ -10,7 +10,7 @@
     if (!root || !panel || !list || !status || !more) return;
     var state = 'idle', releases: Element[] = [], shown = 0, requestGen = 0;
     function message(key: string, fallback: string) {
-        status!.dataset.i18n = key;
+        status!.dataset['i18n'] = key;
         status!.textContent = window.LMi18n && LMi18n.has(key) ? LMi18n.t(key) : fallback;
         status!.hidden = false;
     }
@@ -55,7 +55,7 @@
                 state = 'error';
                 message('site.index.newsReleaseUnavailable','Release history unavailable. Use the complete release history link above.');
                 more!.hidden = false;
-                more!.dataset.i18n = 'site.index.newsReleaseRetry';
+                more!.dataset['i18n'] = 'site.index.newsReleaseRetry';
                 more!.textContent = 'Retry';
                 if (window.LMi18n) {
                     try { LMi18n.apply(more); } catch (_) {}
@@ -68,7 +68,7 @@
     }
     more.addEventListener('click',function () {
         if (state === 'error') {
-            more!.dataset.i18n = 'site.index.newsLoadMore';
+            more!.dataset['i18n'] = 'site.index.newsLoadMore';
             more!.textContent = 'Load more releases';
             if (window.LMi18n) LMi18n.apply(more);
             load();

@@ -20,7 +20,7 @@
         return value && value !== key ? value : fallback.replace(/\{(\w+)\}/g, (_, k: string) => String(vars?.[k] ?? ''));
     }
     const render = (s: LmServerStatusState): void => {
-        badge.dataset.state = s.state;
+        badge.dataset['state'] = s.state;
         const [key, fallback] = labels[s.state];
         const text = t(key, fallback);
         if (txt.textContent !== text) txt.textContent = text;

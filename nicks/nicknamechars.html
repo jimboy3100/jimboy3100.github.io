@@ -65,7 +65,7 @@
     }
     </script>
 	    <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
-    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=1e79d2bc6aaf" data-areas="site-nicknamechars" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-nicknamechars:16fb87846f8a"></script>
+    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=8c04df99d1f7" data-areas="site-nicknamechars" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-nicknamechars:16fb87846f8a"></script>
 </head>
     <body>
 <!-- the page language (Legend Mod's language packs) -->
@@ -1798,8 +1798,8 @@
                 const copy = document.createElement('button');
                 copy.type = 'button';
                 copy.className = 'btn';
-                copy.dataset.copy = '';
-                copy.dataset.i18n = 'site.nicks.copy';
+                copy.dataset['copy'] = '';
+                copy.dataset['i18n'] = 'site.nicks.copy';
                 const copyT = typeof window.lmT === 'function' ? lmT('site.nicks.copy') : '';
                 copy.textContent = copyT && copyT !== 'site.nicks.copy' ? copyT : 'Copy'; /* i18n-ok: English when the language files did not load */
                 paragraph.append(span, copy);

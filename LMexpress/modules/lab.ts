@@ -59,13 +59,13 @@ declare var module: { exports: unknown } | undefined;
     /** @param {unknown} x a plugin's registration (any: caller data, checked here) @returns {LabExperiment | null} */
     function validateExperiment(x: unknown): LabExperiment | null {
         if (!x || typeof x !== 'object') return null;
-        var id = typeof (x as Record<string, unknown>).id === 'string' && ID_RE.test((x as Record<string, unknown>).id as string) ? (x as Record<string, unknown>).id as string : '';
-        var name = cleanText((x as Record<string, unknown>).name, 60);
+        var id = typeof (x as Record<string, unknown>)['id'] === 'string' && ID_RE.test((x as Record<string, unknown>)['id'] as string) ? (x as Record<string, unknown>)['id'] as string : '';
+        var name = cleanText((x as Record<string, unknown>)['name'], 60);
         if (!id || !name) return null;
         return {
-            id: id, name: name, description: cleanText((x as Record<string, unknown>).description, 300),
-            onEnable: typeof (x as Record<string, unknown>).onEnable === 'function' ? (x as Record<string, unknown>).onEnable as () => void : null,
-            onDisable: typeof (x as Record<string, unknown>).onDisable === 'function' ? (x as Record<string, unknown>).onDisable as () => void : null
+            id: id, name: name, description: cleanText((x as Record<string, unknown>)['description'], 300),
+            onEnable: typeof (x as Record<string, unknown>)['onEnable'] === 'function' ? (x as Record<string, unknown>)['onEnable'] as () => void : null,
+            onDisable: typeof (x as Record<string, unknown>)['onDisable'] === 'function' ? (x as Record<string, unknown>)['onDisable'] as () => void : null
         };
     }
 
@@ -113,9 +113,9 @@ declare var module: { exports: unknown } | undefined;
     function register(def: unknown) {
         var x = validateExperiment(def);
         if (!x || hasOwn(byId, x.id)) return false;
-        x.builtIn = !!(def && (def as Record<string, unknown>)._builtIn);
+        x.builtIn = !!(def && (def as Record<string, unknown>)['_builtIn']);
         /* a built-in experiment names its texts by key, so they follow a language change */
-        if (x.builtIn && typeof (def as Record<string, unknown>)._key === 'string') x.key = (def as Record<string, unknown>)._key as string;
+        if (x.builtIn && typeof (def as Record<string, unknown>)['_key'] === 'string') x.key = (def as Record<string, unknown>)['_key'] as string;
         x.slot = x.builtIn ? 0 : slotOfCaller();
         if (x.slot && parked[x.slot]) {
             var regId = x.id;

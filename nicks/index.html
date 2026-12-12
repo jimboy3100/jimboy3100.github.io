@@ -11,7 +11,7 @@ if (window.top !== window.self)
     document.documentElement.classList.add("lm-nick-embedded");
 </script>
 <!-- lm-nick-embedded:end -->
-<script src="https://www.legendmod.ml/lib/lm-theme-bridge.js?v=c3c271135abc"></script>
+<script src="https://www.legendmod.ml/lib/lm-theme-bridge.js?v=6dde276317df"></script>
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
 	<title>Agar.io Nickname Generator — Fancy Names & Special Characters | Legend Mod</title>
 	<meta name="description" content="Generate unique agar.io nicknames with fancy characters, symbols, and special Unicode text. Free name generator for Legend Mod.">
@@ -74,14 +74,14 @@ if (window.top !== window.self)
     }
     </script>
 	    <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
-    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=1e79d2bc6aaf" data-areas="site-nicks" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-nicks:c96d1108b1a5"></script>
+    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=8c04df99d1f7" data-areas="site-nicks" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-nicks:c96d1108b1a5"></script>
 <link rel="stylesheet" href="/css/website/public-fonts.css?v=efddb7909847">
 <link rel="stylesheet" href="/css/website/public-site.css?v=a24d0855de95">
 <link rel="stylesheet" href="/css/website/public-utilities.css?v=15c1c09629f8">
 <link rel="stylesheet" href="/css/website/public-nicks.css?v=295c8336a390">
 <script src="/lib/lm-public-site.js?v=bbb22f382f4e" defer></script>
 <script src="/nicks/symbols.js?v=8c01684bcf3d" defer></script>
-<script src="/nicks/nick-ui.js?v=93737865341c" defer></script>
+<script src="/nicks/nick-ui.js?v=22f929062217" defer></script>
 </head>
 <body class="lm-public-utility lm-nicks">
 <main id="myModal">
@@ -1817,8 +1817,8 @@ if (window.top !== window.self)
                 const copy = document.createElement('button');
                 copy.type = 'button';
                 copy.className = 'btn';
-                copy.dataset.copy = '';
-                copy.dataset.i18n = 'site.nicks.copy';
+                copy.dataset['copy'] = '';
+                copy.dataset['i18n'] = 'site.nicks.copy';
                 const copyT = typeof window.lmT === 'function' ? lmT('site.nicks.copy') : '';
                 copy.textContent = copyT && copyT !== 'site.nicks.copy' ? copyT : 'Copy'; /* i18n-ok: English when the language files did not load */
                 paragraph.append(span, copy);

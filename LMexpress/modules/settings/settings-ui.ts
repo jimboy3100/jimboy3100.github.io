@@ -140,7 +140,7 @@
             if (switcheryLegendSwitch && typeof switcheryLegendSwitch.isChecked === 'function' && switcheryLegendSwitch.isChecked()) {
                 if (typeof window.parseLegendJSONAPI !== 'function') throw new Error('Legend export unavailable');
                 window.parseLegendJSONAPI(parsed);
-            } else delete parsed.legendSettings;
+            } else delete parsed['legendSettings'];
             field.value = JSON.stringify(parsed, null, 4);
             window.LegendJSON = parsed;
         } catch (e) {

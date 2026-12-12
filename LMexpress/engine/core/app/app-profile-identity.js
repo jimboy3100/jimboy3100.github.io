@@ -19,8 +19,8 @@
              * window.FreeSkins: the configuration's Free Skins rows when set (config-economy.js; the global stays
              * loosely typed for its other readers) */
             for (player = 0; !isFlag && !freeImage && window.FreeSkins && player < window.FreeSkins.length; player++) {
-                if (window.FreeSkins[player] && LowerCase(String(window.FreeSkins[player].id)) === LowerCase(ogarcopythelb.nick))
-                    freeImage = window.FreeSkins[player].image;
+                if (window.FreeSkins[player] && LowerCase(String(window.FreeSkins[player]['id'])) === LowerCase(ogarcopythelb.nick))
+                    freeImage = window.FreeSkins[player]['image'];
             }
             if (isFlag) {
                 core.registerSkin(ogarcopythelb.nick, null, _lmSkinRes().flag(LowerCase(ogarcopythelb.nick)), null);

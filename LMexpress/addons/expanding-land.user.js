@@ -786,7 +786,7 @@
                 fields.push({ name: 'Region / Mode', value: regmod.slice(0, 1024), inline: true });
             const author = { name: nick.slice(0, 256), url: link };
             if (avatar)
-                author.icon_url = avatar;
+                author['icon_url'] = avatar;
             const embed = {
                 author,
                 title: tag ? link.slice(0, 256) : 'Join my agario server',
@@ -795,9 +795,9 @@
                 footer: { text: '• Discord webhook by IO Toolkit / Expanding Land' }
             };
             if (fields.length)
-                embed.fields = fields;
+                embed['fields'] = fields;
             if (skin)
-                embed.thumbnail = { url: skin };
+                embed['thumbnail'] = { url: skin };
             return JSON.stringify({
                 allowed_mentions: { parse: [] },
                 embeds: [embed]

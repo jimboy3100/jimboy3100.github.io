@@ -19,7 +19,7 @@
             var els = document.querySelectorAll('[data-itr]');
             for (var i = 0; i < els.length; i++) {
                 var k = els[i].getAttribute('data-itr');
-                if (k && Object.prototype.hasOwnProperty.call(window.i18n_dict.en, k))
+                if (k && Object.prototype.hasOwnProperty.call(window.i18n_dict['en'], k))
                     els[i].innerHTML = i18n(k);
             }
         });

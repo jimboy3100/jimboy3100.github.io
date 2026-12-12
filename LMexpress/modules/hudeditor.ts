@@ -80,17 +80,17 @@
         /** @type {{ h?: HePlaced['h'], x?: number, v?: HePlaced['v'], y?: number, s?: number, lock?: boolean, hide?: boolean }} */
         var out: { h?: HePlaced['h'], x?: number, v?: HePlaced['v'], y?: number, s?: number, lock?: boolean, hide?: boolean } = {};
         /* a plain object: each field is read as unknown and checked */
-        var f = e as Record<string, unknown>, h = f.h, v = f.v;
+        var f = e as Record<string, unknown>, h = f['h'], v = f['v'];
         if ((h === 'l' || h === 'r' || h === 'c') && (v === 't' || v === 'b' || v === 'c')) {
-            var x = num(f.x, -OFF_MAX, OFF_MAX, NaN), y = num(f.y, -OFF_MAX, OFF_MAX, NaN);
+            var x = num(f['x'], -OFF_MAX, OFF_MAX, NaN), y = num(f['y'], -OFF_MAX, OFF_MAX, NaN);
             if (isFinite(x) && isFinite(y)) {
                 out.h = h; out.x = Math.round(x);
                 out.v = v; out.y = Math.round(y);
-                out.s = Math.round(num(f.s, S_MIN, S_MAX, 1) * 1000) / 1000;
+                out.s = Math.round(num(f['s'], S_MIN, S_MAX, 1) * 1000) / 1000;
             }
         }
-        if (f.lock === true) out.lock = true;
-        if (f.hide === true) out.hide = true;
+        if (f['lock'] === true) out.lock = true;
+        if (f['hide'] === true) out.hide = true;
         /* h, x, v, y and s are set together */
         return out.h || out.lock || out.hide ? out : null;
     }
@@ -124,8 +124,8 @@
         if (broken && typeof raw === 'string' && raw && !(o && typeof o === 'object' && Array.isArray((o as { list?: unknown }).list))) broken(raw);
         if (!o || typeof o !== 'object' || Array.isArray(o)) return st;
         /* a plain object: each field is read as unknown and checked */
-        var f = o as Record<string, unknown>, prefs = f.prefs;
-        var list: unknown[] = Array.isArray(f.list) ? f.list : [];
+        var f = o as Record<string, unknown>, prefs = f['prefs'];
+        var list: unknown[] = Array.isArray(f['list']) ? f['list'] : [];
         for (var i = 0; i < list.length && st.list.length < MAX_LAYOUTS; i++) {
             var l = list[i];
             if (!l || typeof l !== 'object') continue;
@@ -133,7 +133,7 @@
             if (!name || findIndex(st.list, name) >= 0) continue;
             st.list.push({ name: name, c: cleanComps('c' in l ? l.c : undefined) });
         }
-        var a = findIndex(st.list, f.active);
+        var a = findIndex(st.list, f['active']);
         st.active = a >= 0 ? st.list[a].name : '';
         if (prefs && typeof prefs === 'object') {
             var grid = 'grid' in prefs ? prefs.grid : undefined;
@@ -461,12 +461,12 @@
         if (!el || !el.style || !el.dataset) return;
         if (take) {
             if (el.style.getPropertyPriority('transform') === 'important') {
-                el.dataset.lmHeT = el.style.getPropertyValue('transform');
+                el.dataset['lmHeT'] = el.style.getPropertyValue('transform');
                 el.style.removeProperty('transform');
             }
-        } else if (el.dataset.lmHeT != null) {
-            el.style.setProperty('transform', el.dataset.lmHeT, 'important');
-            delete el.dataset.lmHeT;
+        } else if (el.dataset['lmHeT'] != null) {
+            el.style.setProperty('transform', el.dataset['lmHeT'], 'important');
+            delete el.dataset['lmHeT'];
             return true;
         }
     }
@@ -524,7 +524,7 @@
     var lbOwned = '';
     /** @param {HeComps | null} c */
     function lbRefit(c: HeComps | null) {
-        var k = (c && c.leaderboard && c.leaderboard.h ? 'l' : '') + (c && c.minimap && c.minimap.h ? 'm' : '');
+        var k = (c && c['leaderboard'] && c['leaderboard'].h ? 'l' : '') + (c && c['minimap'] && c['minimap'].h ? 'm' : '');
         if (k === lbOwned) return;
         lbOwned = k;
         var app = W.application;

@@ -95,7 +95,7 @@
         if (raw === null) return true;
         try {
             var s: unknown = JSON.parse(raw);
-            return isPlainRecord(s) && s.settingsAutoSync !== false;
+            return isPlainRecord(s) && s['settingsAutoSync'] !== false;
         } catch (eP) { return false; }
     }
 
@@ -165,13 +165,13 @@
         }
         if (Object.prototype.hasOwnProperty.call(data, 'ogarioPlayerProfiles') &&
             Object.prototype.hasOwnProperty.call(data, 'ogarioSettings')) {
-            handled.ogarioPlayerProfiles = true;
-            handled.ogarioSettings = true;
+            handled['ogarioPlayerProfiles'] = true;
+            handled['ogarioSettings'] = true;
             if (!writeCoupled(['ogarioPlayerProfiles', 'ogarioSettings'])) failed = true;
         }
         if (hotkeysPresent && Object.prototype.hasOwnProperty.call(data, 'ogarioHotkeysKnown')) {
-            handled.ogarioHotkeys = true;
-            handled.ogarioHotkeysKnown = true;
+            handled['ogarioHotkeys'] = true;
+            handled['ogarioHotkeysKnown'] = true;
             if (!writeCoupled(['ogarioHotkeys', 'ogarioHotkeysKnown'])) { failed = true; hotkeysWriteFailed = true; }
         }
         for (var i = 0; i < SYNC_KEYS.length; i++) {
@@ -185,7 +185,7 @@
         /* bindings without their command list (an older sender): this site's list does not describe them */
         if (hotkeysPresent && !Object.prototype.hasOwnProperty.call(data, 'ogarioHotkeysKnown') && !hotkeysWriteFailed) {
             var bindingsStored = false;
-            try { bindingsStored = localStorage.getItem('ogarioHotkeys') === data.ogarioHotkeys; } catch (eGet) { bindingsStored = false; }
+            try { bindingsStored = localStorage.getItem('ogarioHotkeys') === data['ogarioHotkeys']; } catch (eGet) { bindingsStored = false; }
             if (bindingsStored) {
                 var hadKnown = false;
                 try { hadKnown = localStorage.getItem('ogarioHotkeysKnown') !== null; } catch (eHk) { hadKnown = true; }

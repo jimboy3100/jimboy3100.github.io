@@ -64,7 +64,7 @@
                 ? window.formatAgarDurationSeconds((Number(info.durationMins) || 0) * 60, true)
                 : _ur('lmx.ui.durM', [info.durationMins || 0]);
 
-            var priceText = /** @type {(price: unknown, currency: unknown, fallback: string) => string} */ ((/** @type {Record<string, unknown>} */ ((LM.theme) as Record<string, unknown>).formatPrice) as (price: unknown, currency: unknown, fallback: string) => string)(info.price, info.currency, '');
+            var priceText = /** @type {(price: unknown, currency: unknown, fallback: string) => string} */ ((/** @type {Record<string, unknown>} */ ((LM.theme) as Record<string, unknown>)['formatPrice']) as (price: unknown, currency: unknown, fallback: string) => string)(info.price, info.currency, '');
             var label = icon + ' ' + _ur('lmx.ui.boostOption', [info.multiplier, typeName, duration]);
             if (priceText) label += ' \u2014 ' + priceText;
             if (owned > 0) label += ' \u2014 ' + _ur('lmx.ui.ownedLower', [owned]);

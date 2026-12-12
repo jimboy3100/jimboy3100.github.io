@@ -188,7 +188,7 @@
         return pu && typeof pu.safeUrl === 'function' ? pu.safeUrl : null;
     }
     function datatooltipfix() {
-        if (window.$ && $.fn && typeof $.fn.tooltip === 'function') {
+        if (window.$ && $.fn && typeof $.fn['tooltip'] === 'function') {
             $('[data-toggle="tooltip"]').tooltip();
         }
     }

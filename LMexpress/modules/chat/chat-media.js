@@ -51,12 +51,12 @@
     });
     if (!window._lmChatDefaults) {
         window._lmChatDefaults = {
-            pic1urlimg: DEFAULT_MEDIA.pic1urlimg, pic2urlimg: DEFAULT_MEDIA.pic2urlimg,
-            pic3urlimg: DEFAULT_MEDIA.pic3urlimg, pic4urlimg: DEFAULT_MEDIA.pic4urlimg,
-            pic5urlimg: DEFAULT_MEDIA.pic5urlimg, pic6urlimg: DEFAULT_MEDIA.pic6urlimg,
-            yt1url: DEFAULT_MEDIA.yt1url, yt2url: DEFAULT_MEDIA.yt2url,
-            yt3url: DEFAULT_MEDIA.yt3url, yt4url: DEFAULT_MEDIA.yt4url,
-            yt5url: DEFAULT_MEDIA.yt5url, yt6url: DEFAULT_MEDIA.yt6url
+            pic1urlimg: DEFAULT_MEDIA['pic1urlimg'], pic2urlimg: DEFAULT_MEDIA['pic2urlimg'],
+            pic3urlimg: DEFAULT_MEDIA['pic3urlimg'], pic4urlimg: DEFAULT_MEDIA['pic4urlimg'],
+            pic5urlimg: DEFAULT_MEDIA['pic5urlimg'], pic6urlimg: DEFAULT_MEDIA['pic6urlimg'],
+            yt1url: DEFAULT_MEDIA['yt1url'], yt2url: DEFAULT_MEDIA['yt2url'],
+            yt3url: DEFAULT_MEDIA['yt3url'], yt4url: DEFAULT_MEDIA['yt4url'],
+            yt5url: DEFAULT_MEDIA['yt5url'], yt6url: DEFAULT_MEDIA['yt6url']
         };
     }
     /* a video id as the chat shows it ([yt]id[/yt]: app-chat-upload.js parseMessage) */

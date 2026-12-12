@@ -279,8 +279,8 @@
         var index = key && typeof window.getAgarConfigIndex === 'function' ? window.getAgarConfigIndex() : null;
         var rows = index && Array.isArray(index.leagueTiers) ? index.leagueTiers : [];
         for (var i = 0; i < rows.length; i++) {
-            if (rows[i] && String(rows[i].leagueName || '').trim().toLowerCase() === key && Number.isFinite(Number(rows[i].levelFrom))) {
-                return getLeagueTierFromLevel(rows[i].levelFrom);
+            if (rows[i] && String(rows[i]['leagueName'] || '').trim().toLowerCase() === key && Number.isFinite(Number(rows[i]['levelFrom']))) {
+                return getLeagueTierFromLevel(rows[i]['levelFrom']);
             }
         }
         return null;
@@ -382,9 +382,9 @@
         const row: Record<string, unknown> = Object(entry);
         return window
             ._normalizeLeagueIdentityId(
-                row.userId ||
-                row.uid ||
-                row.id ||
+                row['userId'] ||
+                row['uid'] ||
+                row['id'] ||
                 ''
             );
     }
@@ -547,7 +547,7 @@
             );
 
             addKnownId(
-                applicationUser.id
+                applicationUser['id']
             );
         }
 
@@ -810,12 +810,11 @@
 
             if (applicationUser) {
                 addKnownName(
-                    applicationUser
-                        .displayName
+                    applicationUser['displayName']
                 );
 
                 addKnownName(
-                    applicationUser.name
+                    applicationUser['name']
                 );
             }
 
@@ -1234,8 +1233,8 @@
             const officialUserView: Record<string, unknown> = Object(result.user);
             officialUserId =
                 String(
-                    officialUserView.id ||
-                    officialUserView.userId ||
+                    officialUserView['id'] ||
+                    officialUserView['userId'] ||
                     ''
                 ).trim();
         }
@@ -1331,7 +1330,7 @@
         const weeklyRow: Record<string, unknown> | null = userLeagueEntry ? Object(userLeagueEntry) : null;
         if (
             weeklyRow &&
-            weeklyRow.leagueName
+            weeklyRow['leagueName']
         ) {
             /*
              * Preserve the exact official value.
@@ -1339,7 +1338,7 @@
              */
             result.userTier =
                 String(
-                    weeklyRow.leagueName
+                    weeklyRow['leagueName']
                 ).trim();
         }
 

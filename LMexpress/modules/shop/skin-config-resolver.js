@@ -70,7 +70,7 @@
                 if (compatible.cellColor === undefined && unified.cellColor !== undefined) {
                     compatible.cellColor = unified.cellColor;
                 }
-                compatible._lmUnified = unified;
+                compatible['_lmUnified'] = unified;
                 return compatible;
             }
         }
@@ -82,7 +82,7 @@
         var configSections = Object(config);
         var skins = configSections['Gameplay - Equippable Skins'] || [];
         for (var i = 0; i < skins.length; i++) {
-            if (skins[i] && skins[i].productId === id)
+            if (skins[i] && skins[i]['productId'] === id)
                 return skins[i];
         }
         return null;
@@ -129,16 +129,16 @@
             var se = shopSkins[si];
             if (!se)
                 continue;
-            addShopEntry(se.productId, se);
-            addShopEntry(se.productIdToQuantify, se);
+            addShopEntry(se['productId'], se);
+            addShopEntry(se['productIdToQuantify'], se);
         }
         for (var pi = 0; pi < softPurchases.length; pi++) {
             var pe = softPurchases[pi];
             if (!pe)
                 continue;
-            addSoftPurchaseKey(pe.id, pe);
-            addSoftPurchaseKey(pe.purchaseId, pe);
-            addSoftPurchaseKey(pe.productId, pe);
+            addSoftPurchaseKey(pe['id'], pe);
+            addSoftPurchaseKey(pe['purchaseId'], pe);
+            addSoftPurchaseKey(pe['productId'], pe);
         }
         var index = { shopEntriesBySkin: shopEntriesBySkin, softPurchasesById: softPurchasesById };
         window._skinPurchaseIndex = index;
@@ -168,8 +168,8 @@
             return result;
         }
         var candidates = index.shopEntriesBySkin[skinKey] || [];
-        var fallbackType = gameplaySkin && gameplaySkin.type
-            ? String(gameplaySkin.type).trim().toUpperCase() : '';
+        var fallbackType = gameplaySkin && gameplaySkin['type']
+            ? String(gameplaySkin['type']).trim().toUpperCase() : '';
         /* Prefer a candidate with a real matching Wallet - Soft Purchases row */
         for (var ci = 0; ci < candidates.length; ci++) {
             var candidate = candidates[ci];

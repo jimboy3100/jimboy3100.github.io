@@ -236,16 +236,16 @@
         var r: RsSide = { t: null, est: true, s: [], e: [], c: [], start: 0, p: '', dl: [] };
         if (!o || typeof o !== 'object' || Array.isArray(o)) return r;
         /* a plain object: each field is read as unknown and checked */
-        var f = o as Record<string, unknown>, start = f.start, p = f.p;
-        if (f.lmrs !== 1) return r;
-        var t = decodeTimes(f.t, n);
+        var f = o as Record<string, unknown>, start = f['start'], p = f['p'];
+        if (f['lmrs'] !== 1) return r;
+        var t = decodeTimes(f['t'], n);
         if (t) { r.t = t; r.est = false; }
-        r.s = cleanFlat(f.s, 4, 100000) as number[];
-        r.e = cleanFlat(f.e, 3, 60000, 1);
-        r.c = cleanFlat(f.c, 3, 150000) as number[];
+        r.s = cleanFlat(f['s'], 4, 100000) as number[];
+        r.e = cleanFlat(f['e'], 3, 60000, 1);
+        r.c = cleanFlat(f['c'], 3, 150000) as number[];
         if (isNum(start) && Number.isInteger(start) && start > 0 && start < n) r.start = start;
         if (protoOk(p)) r.p = p;
-        r.dl = cleanDl(f.dl);
+        r.dl = cleanDl(f['dl']);
         return r;
     }
     /* readSidecar's form (an in-memory recording) back to the stored form */
@@ -476,27 +476,27 @@
         if (!r || typeof r !== 'object' || Array.isArray(r)) return null;
         /* a plain object: each field is read as unknown and checked */
         var f = r as Record<string, unknown>;
-        var id = f.id, date = f.date, packets = f.packets, duration = f.duration, peak = f.peakMass, bytes = f.bytes, marks = f.marks;
+        var id = f['id'], date = f['date'], packets = f['packets'], duration = f['duration'], peak = f['peakMass'], bytes = f['bytes'], marks = f['marks'];
         if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(id)) return null;
         if (!isNum(date) || date <= 0) return null;
         if (!isNum(packets) || !Number.isInteger(packets) || packets < 1 || packets > MAX_PACKETS) return null;
-        var tags: unknown[] = Array.isArray(f.tags) ? f.tags : [];
+        var tags: unknown[] = Array.isArray(f['tags']) ? f['tags'] : [];
         var out: RsRecord = {
             id: id,
             v: 1,
-            name: cleanText(f.name, 80) || 'Replay', // i18n-ok: stored default name of a library entry (data, not UI)
+            name: cleanText(f['name'], 80) || 'Replay', // i18n-ok: stored default name of a library entry (data, not UI)
             tags: [],
             date: date,
-            server: cleanText(f.server, 200),
-            key: cleanText(f.key, 300),
-            nick: cleanText(f.nick, 60),
+            server: cleanText(f['server'], 200),
+            key: cleanText(f['key'], 300),
+            nick: cleanText(f['nick'], 60),
             duration: isNum(duration) && duration >= 0 ? Math.min(duration, MAX_SPAN) : 0,
             peakMass: isNum(peak) && peak >= 0 ? Math.round(Math.min(peak, 1e9)) : 0,
             packets: packets,
             bytes: isNum(bytes) && bytes >= 0 ? bytes : 0,
             marks: isNum(marks) && Number.isInteger(marks) && marks >= 0 ? marks : 0,
-            est: !!f.est,
-            clip: !!f.clip
+            est: !!f['est'],
+            clip: !!f['clip']
         };
         for (var i = 0; i < tags.length && out.tags.length < 10; i++) {
             var tg = cleanText(tags[i], 24).toLowerCase();
@@ -1358,7 +1358,7 @@
         /** @type {RsCarry} */ var u: RsCarry = {}; for (var i = 0; i < CARRY.length; i++) u[CARRY[i]] = copy1(o[CARRY[i]]);
         if (typeof lmReplayCarryRestore === 'function' && !lmReplayCarryRestore(l, o, u, originMatches(l))) return false;
         var sock = l.socket, seq = l._connectSeq || 0, ep = playEpoch;
-        if (typeof u.gameMode === 'string' && typeof window.lmSetGameMode === 'function') { window.lmSetGameMode(u.gameMode, 'replay seek'); delete u.gameMode; }
+        if (typeof u['gameMode'] === 'string' && typeof window.lmSetGameMode === 'function') { window.lmSetGameMode(u['gameMode'], 'replay seek'); delete u['gameMode']; }
         if (LM() !== l || l.socket !== sock || (l._connectSeq || 0) !== seq || playEpoch !== ep) return null;
         Object.assign(l, u);
         return true;
@@ -2007,11 +2007,11 @@
                 if (side.e[j * 3 + 1] !== 'p') continue;
                 var age = (vt - (+side.e[j * 3])) / 700;
                 ctx.globalAlpha = 1 - age;
-                ctx.strokeStyle = KIND.split.c;
+                ctx.strokeStyle = KIND['split'].c;
                 ctx.lineWidth = 4 * u;
                 ctx.beginPath(); ctx.arc(sx(cx), sy(cy), (cs * sc) + (20 + 60 * age) * u, 0, Math.PI * 2); ctx.stroke();
                 ctx.font = 'bold ' + (pxMode ? (16 * u).toFixed(3) : String(Math.round(16 * u))) + 'px sans-serif';
-                ctx.fillStyle = KIND.split.c;
+                ctx.fillStyle = KIND['split'].c;
                 ctx.textAlign = 'center';
                 ctx.fillText(T('splitOv') + ((+side.e[j * 3 + 2]) > 1 ? ' \u00d7' + side.e[j * 3 + 2] : ''), sx(cx), sy(cy) - (cs * sc) - 28 * u);
                 ctx.globalAlpha = 1;
@@ -2628,7 +2628,7 @@
      * Land resync keeps their ids and sends no opcode 32 again, so a clip that starts there plays
      * them first (cutInterval own), as the recording had them */
     function ownBefore(p: number) {
-        var st = p > 0 && P.cpRec ? P.cpRec[p] : null, ids = st && st.play && st.isLegendWorld === true ? st.playerCellIDs : null, out: number[] = [];
+        var st = p > 0 && P.cpRec ? P.cpRec[p] : null, ids = st && st['play'] && st['isLegendWorld'] === true ? st['playerCellIDs'] : null, out: number[] = [];
         if (!REC || !Array.isArray(ids)) return out;
         for (var k = 0; k < ids.length; k++) {
             for (var j = REC.own.length - 2; j >= 0; j -= 2) {

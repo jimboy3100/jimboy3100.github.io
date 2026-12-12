@@ -315,30 +315,30 @@
         var s = JSON.stringify(raw);
         if (!s || s.length > MAX_PROJECT_BYTES) return null;
         var o = raw as Record<string, unknown>;
-        if (Number(o.v) !== 1) return null;
+        if (Number(o['v']) !== 1) return null;
         var strict = !!(opts && opts.strict);
-        var rawDur = Number(o.recDurMs || maxDurMs || 60000);
+        var rawDur = Number(o['recDurMs'] || maxDurMs || 60000);
         if (strict && (!Number.isFinite(maxDurMs) || maxDurMs <= 0 || !Number.isFinite(rawDur) || rawDur <= 0 || rawDur > maxDurMs + 1000)) return null;
         var dur = Math.max(1000, Math.round(clamp(rawDur, 1000, strict ? maxDurMs : 36000000)));
-        if (strict && (Number(o.outMs) <= Number(o.inMs) || Number(o.inMs) >= dur || !Number.isFinite(Number(o.inMs)) || !Number.isFinite(Number(o.outMs)))) return null;
-        var proj = makeDefaultProject(typeof o.recId === 'string' ? o.recId : 'replay', dur);
-        proj.inMs = Math.round(clamp(Number(o.inMs ?? 0), 0, dur - 200));
-        proj.outMs = Math.round(clamp(Number(o.outMs ?? Math.min(dur, MAX_EXPORT_MS)), proj.inMs + 200, dur));
-        if (Array.isArray(o.cameraTrack)) {
+        if (strict && (Number(o['outMs']) <= Number(o['inMs']) || Number(o['inMs']) >= dur || !Number.isFinite(Number(o['inMs'])) || !Number.isFinite(Number(o['outMs'])))) return null;
+        var proj = makeDefaultProject(typeof o['recId'] === 'string' ? o['recId'] : 'replay', dur);
+        proj.inMs = Math.round(clamp(Number(o['inMs'] ?? 0), 0, dur - 200));
+        proj.outMs = Math.round(clamp(Number(o['outMs'] ?? Math.min(dur, MAX_EXPORT_MS)), proj.inMs + 200, dur));
+        if (Array.isArray(o['cameraTrack'])) {
             var ck: RsCineCameraKey[] = [];
-            for (var i = 0; i < o.cameraTrack.length && ck.length < MAX_CAM_KEYS; i++) {
-                var item = o.cameraTrack[i] as Record<string, unknown>;
+            for (var i = 0; i < o['cameraTrack'].length && ck.length < MAX_CAM_KEYS; i++) {
+                var item = o['cameraTrack'][i] as Record<string, unknown>;
                 if (!item || typeof item !== 'object') continue;
-                var sm = Math.round(clamp(Number(item.sourceMs), 0, dur));
-                var x = Number(item.x), y = Number(item.y), z = Number(item.zoom);
+                var sm = Math.round(clamp(Number(item['sourceMs']), 0, dur));
+                var x = Number(item['x']), y = Number(item['y']), z = Number(item['zoom']);
                 if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) continue;
-                var ez = EASINGS.indexOf(item.easing as RsCineEasing) !== -1 ? (item.easing as RsCineEasing) : 'smoothstep';
-                var camObj: RsCineCameraKey = { sourceMs: sm, x: clamp(x, -100000, 100000), y: clamp(y, -100000, 100000), zoom: clamp(z, 0.08, 4), easing: ez, cut: !!item.cut, followCam: !!item.followCam };
-                if (item.auto === true) camObj.auto = true;
-                var fCid = Number(item.followCellId);
+                var ez = EASINGS.indexOf(item['easing'] as RsCineEasing) !== -1 ? (item['easing'] as RsCineEasing) : 'smoothstep';
+                var camObj: RsCineCameraKey = { sourceMs: sm, x: clamp(x, -100000, 100000), y: clamp(y, -100000, 100000), zoom: clamp(z, 0.08, 4), easing: ez, cut: !!item['cut'], followCam: !!item['followCam'] };
+                if (item['auto'] === true) camObj.auto = true;
+                var fCid = Number(item['followCellId']);
                 if (Number.isFinite(fCid) && fCid > 0) {
                     camObj.followCellId = Math.round(fCid);
-                    var fNick = sanitizeText(item.followNick, 40);
+                    var fNick = sanitizeText(item['followNick'], 40);
                     if (fNick) camObj.followNick = fNick;
                 }
                 ck.push(camObj);
@@ -346,69 +346,69 @@
             ck.sort(function (a, b) { return a.sourceMs - b.sourceMs; });
             proj.cameraTrack = ck;
         }
-        if (Array.isArray(o.speedTrack)) {
+        if (Array.isArray(o['speedTrack'])) {
             var sk: RsCineSpeedKey[] = [];
-            for (var j = 0; j < o.speedTrack.length && sk.length < MAX_SPEED_KEYS; j++) {
-                var si = o.speedTrack[j] as Record<string, unknown>;
+            for (var j = 0; j < o['speedTrack'].length && sk.length < MAX_SPEED_KEYS; j++) {
+                var si = o['speedTrack'][j] as Record<string, unknown>;
                 if (!si || typeof si !== 'object') continue;
-                var t = Math.round(clamp(Number(si.sourceMs), 0, dur));
-                var sp = clamp(Number(si.speed), 0.25, 4);
+                var t = Math.round(clamp(Number(si['sourceMs']), 0, dur));
+                var sp = clamp(Number(si['speed']), 0.25, 4);
                 sk.push({ sourceMs: t, speed: sp });
             }
             sk.sort(function (a, b) { return a.sourceMs - b.sourceMs; });
             proj.speedTrack = sk;
         }
-        if (Array.isArray(o.overlays)) {
+        if (Array.isArray(o['overlays'])) {
             var ov: RsCineOverlayItem[] = [];
-            for (var k = 0; k < o.overlays.length && ov.length < MAX_OVERLAYS; k++) {
-                var oi = o.overlays[k] as Record<string, unknown>;
+            for (var k = 0; k < o['overlays'].length && ov.length < MAX_OVERLAYS; k++) {
+                var oi = o['overlays'][k] as Record<string, unknown>;
                 if (!oi || typeof oi !== 'object') continue;
-                var txt = sanitizeText(oi.text, MAX_TEXT_LEN);
+                var txt = sanitizeText(oi['text'], MAX_TEXT_LEN);
                 if (!txt) continue;
-                var stMs = Math.round(clamp(Number(oi.startMs), 0, dur));
-                var enMs = Math.round(clamp(Number(oi.endMs ?? stMs + 2500), stMs + 100, dur));
-                var kind: RsCineOverlayItem['kind'] = oi.kind === 'intro' || oi.kind === 'subtitle' ? oi.kind : 'title';
+                var stMs = Math.round(clamp(Number(oi['startMs']), 0, dur));
+                var enMs = Math.round(clamp(Number(oi['endMs'] ?? stMs + 2500), stMs + 100, dur));
+                var kind: RsCineOverlayItem['kind'] = oi['kind'] === 'intro' || oi['kind'] === 'subtitle' ? oi['kind'] : 'title';
                 ov.push({
-                    id: sanitizeText(oi.id, 32) || ('ov-' + (k + 1)),
+                    id: sanitizeText(oi['id'], 32) || ('ov-' + (k + 1)),
                     startMs: stMs,
                     endMs: enMs,
                     kind: kind,
                     text: txt,
-                    subtext: sanitizeText(oi.subtext, MAX_TEXT_LEN),
-                    fadeMs: Math.round(clamp(Number(oi.fadeMs ?? 300), 0, 2000))
+                    subtext: sanitizeText(oi['subtext'], MAX_TEXT_LEN),
+                    fadeMs: Math.round(clamp(Number(oi['fadeMs'] ?? 300), 0, 2000))
                 });
             }
             ov.sort(function (a, b) { return a.startMs - b.startMs; });
             proj.overlays = ov;
         }
-        if (o.output && typeof o.output === 'object') {
-            var out = o.output as Record<string, unknown>;
-            if (typeof out.preset === 'string' && Object.prototype.hasOwnProperty.call(PRESETS, out.preset)) {
-                proj.output.preset = out.preset as RsCinePreset;
+        if (o['output'] && typeof o['output'] === 'object') {
+            var out = o['output'] as Record<string, unknown>;
+            if (typeof out['preset'] === 'string' && Object.prototype.hasOwnProperty.call(PRESETS, out['preset'])) {
+                proj.output.preset = out['preset'] as RsCinePreset;
             }
-            proj.output.fps = Number(out.fps) === 60 ? 60 : 30;
-            proj.output.fit = out.fit === 'crop' ? 'crop' : 'contain';
-            proj.output.letterbox = clamp(Number(out.letterbox ?? 0), 0, 2.5);
-            proj.output.grade = GRADES.indexOf(out.grade as RsCineGrade) !== -1 ? (out.grade as RsCineGrade) : 'none';
-            proj.output.hideHud = !!out.hideHud;
-            proj.output.hideChat = !!out.hideChat;
-            proj.output.hideNames = !!out.hideNames;
-            proj.output.safeArea = out.safeArea !== false;
-            proj.output.cropFocusX = clamp(Number(out.cropFocusX ?? 0.5), 0, 1);
-            proj.output.cropFocusY = clamp(Number(out.cropFocusY ?? 0.5), 0, 1);
+            proj.output.fps = Number(out['fps']) === 60 ? 60 : 30;
+            proj.output.fit = out['fit'] === 'crop' ? 'crop' : 'contain';
+            proj.output.letterbox = clamp(Number(out['letterbox'] ?? 0), 0, 2.5);
+            proj.output.grade = GRADES.indexOf(out['grade'] as RsCineGrade) !== -1 ? (out['grade'] as RsCineGrade) : 'none';
+            proj.output.hideHud = !!out['hideHud'];
+            proj.output.hideChat = !!out['hideChat'];
+            proj.output.hideNames = !!out['hideNames'];
+            proj.output.safeArea = out['safeArea'] !== false;
+            proj.output.cropFocusX = clamp(Number(out['cropFocusX'] ?? 0.5), 0, 1);
+            proj.output.cropFocusY = clamp(Number(out['cropFocusY'] ?? 0.5), 0, 1);
         }
-        if (o.audio && typeof o.audio === 'object') {
-            var au = o.audio as Record<string, unknown>;
-            proj.audio.enabled = !!au.enabled;
-            proj.audio.fileName = sanitizeText(au.fileName, 120);
-            var aSig = sanitizeText(au.assetSig, 120);
+        if (o['audio'] && typeof o['audio'] === 'object') {
+            var au = o['audio'] as Record<string, unknown>;
+            proj.audio.enabled = !!au['enabled'];
+            proj.audio.fileName = sanitizeText(au['fileName'], 120);
+            var aSig = sanitizeText(au['assetSig'], 120);
             if (aSig) proj.audio.assetSig = aSig;
-            proj.audio.trimMs = Math.round(clamp(Number(au.trimMs ?? 0), 0, 3600000));
-            proj.audio.fadeInMs = Math.round(clamp(Number(au.fadeInMs ?? 600), 0, 10000));
-            proj.audio.fadeOutMs = Math.round(clamp(Number(au.fadeOutMs ?? 1200), 0, 10000));
-            proj.audio.gain = clamp(Number(au.gain ?? 0.85), 0, 1.5);
-            proj.audio.mute = !!au.mute;
-            proj.audio.mixReplaySfx = !!au.mixReplaySfx;
+            proj.audio.trimMs = Math.round(clamp(Number(au['trimMs'] ?? 0), 0, 3600000));
+            proj.audio.fadeInMs = Math.round(clamp(Number(au['fadeInMs'] ?? 600), 0, 10000));
+            proj.audio.fadeOutMs = Math.round(clamp(Number(au['fadeOutMs'] ?? 1200), 0, 10000));
+            proj.audio.gain = clamp(Number(au['gain'] ?? 0.85), 0, 1.5);
+            proj.audio.mute = !!au['mute'];
+            proj.audio.mixReplaySfx = !!au['mixReplaySfx'];
         }
         return proj;
     }
@@ -2054,8 +2054,8 @@
                 try { rawObj = JSON.parse(t); } catch (eJson) { toast('error', T('badFile')); return; }
                 var parsed = validateCineProject(rawObj, core.REC ? core.REC.endT : 0, { strict: true });
                 if (!parsed) { toast('error', T('badFile')); return; }
-                var srcRecId = rawObj && typeof rawObj === 'object' && typeof (rawObj as Record<string, unknown>).recId === 'string'
-                    ? sanitizeText((rawObj as Record<string, unknown>).recId, 120) : '';
+                var srcRecId = rawObj && typeof rawObj === 'object' && typeof (rawObj as Record<string, unknown>)['recId'] === 'string'
+                    ? sanitizeText((rawObj as Record<string, unknown>)['recId'], 120) : '';
                 if (srcRecId && srcRecId !== curProj.recId) {
                     var okReassign = typeof window.confirm === 'function'
                         ? window.confirm(T('cineConfirmRecImport', [srcRecId]))

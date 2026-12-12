@@ -88,7 +88,7 @@
         var t = LM.theme.getModalTheme();
         var modalId = boostType === 'xp' ? 'lm-xp-boost-modal' : 'lm-mass-boost-modal';
         var modal = LM.ui.createModalOverlay(modalId, 1000000);
-        modal.dataset.boostType = boostType;
+        modal.dataset['boostType'] = boostType;
         var catalog = typeof window.getAgarBoostCatalog === 'function'
             ? window.getAgarBoostCatalog().filter(/** @param {LmBoostInfo | null} item */ function (item) { return item && item.type === boostType; })
             : [];
@@ -137,15 +137,15 @@
                 card.style.cssText =
                     'position:relative;background:' + t.cardBg + ';border-radius:var(--lm-radius,6px);' +
                         'padding:17px;border:1px solid ' + t.border + ';display:flex;flex-direction:column;min-height:215px;';
-                card.dataset.productId = info.productId || '';
+                card.dataset['productId'] = info.productId || '';
                 if (info.categoryTitle)
-                    card.dataset.categoryTitle = info.categoryTitle;
+                    card.dataset['categoryTitle'] = info.categoryTitle;
                 if (info.categoryDescription)
-                    card.dataset.categoryDescription = info.categoryDescription;
+                    card.dataset['categoryDescription'] = info.categoryDescription;
                 if (info.categoryImage)
-                    card.dataset.categoryImage = info.categoryImage;
+                    card.dataset['categoryImage'] = info.categoryImage;
                 if (info.categoryPosition != null)
-                    card.dataset.categoryPosition = /** @type {unknown} */ (info.categoryPosition); /* dataset turns the number into text (any: it types the value as a string) */
+                    card.dataset['categoryPosition'] = /** @type {unknown} */ (info.categoryPosition); /* dataset turns the number into text (any: it types the value as a string) */
                 if (info.bestDeal) {
                     var bestTag = document.createElement('div');
                     bestTag.textContent = '\u2605 ' + _ur('lmx.ui.best');
@@ -172,7 +172,7 @@
                 card.appendChild(durEl);
                 var ownedEl = document.createElement('div');
                 ownedEl.className = 'lm-boost-owned-label';
-                ownedEl.dataset.productId = info.productId;
+                ownedEl.dataset['productId'] = info.productId;
                 ownedEl.style.cssText = 'text-align:center;font-size:11px;font-weight:800;color:' + t.tc2 + ';margin:8px 0;';
                 ownedEl.textContent = _ur('lmx.ui.ownedCount', [owned]);
                 card.appendChild(ownedEl);
@@ -292,7 +292,7 @@
                 card.appendChild(titleEl);
                 var ownedLabel = document.createElement('div');
                 ownedLabel.className = 'lm-rush-owned-label';
-                ownedLabel.dataset.productId = info.productId;
+                ownedLabel.dataset['productId'] = info.productId;
                 ownedLabel.style.cssText = 'text-align:center;font-size:11px;font-weight:800;color:' + t.tc2 + ';margin:8px 0;';
                 ownedLabel.textContent = _ur('lmx.ui.ownedCount', [owned]);
                 card.appendChild(ownedLabel);

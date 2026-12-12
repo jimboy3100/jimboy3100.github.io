@@ -284,7 +284,7 @@
         var d = W.document;
         if (!d || !d.documentElement) return;
         /* the style is on the page only while the theme is applied */
-        if (FX.gameOver && styleEl && styleEl.parentNode) d.documentElement.classList.add('lm-dl-go');
+        if (FX['gameOver'] && styleEl && styleEl.parentNode) d.documentElement.classList.add('lm-dl-go');
         else d.documentElement.classList.remove('lm-dl-go');
     }
     /* the existing spawn burst controller (drawRender._spawnEffects) owns scheduling, position,
@@ -306,7 +306,7 @@
      * activation; a short FNV-1a over the name, once per name */
     /** @param {string} nick @returns {string} */
     function designKey(nick: string): string {
-        if (!FX.variants) return lite ? VARIANTS[0].small : SKIN_KEY;
+        if (!FX['variants']) return lite ? VARIANTS[0].small : SKIN_KEY;
         var k = byNick.get(nick);
         if (k) return k;
         var h = 2166136261;
@@ -324,7 +324,7 @@
      * lmCellIdentity (an older core) or with the designs suppressed: by name only. */
     /** @param {LmCell} cell @param {string} nick @returns {string} */
     function cellDesign(cell: LmCell, nick: string): string {
-        var idf = W.lmCellIdentity, id = FX.variants && typeof idf === 'function' ? idf(cell) : 0;
+        var idf = W.lmCellIdentity, id = FX['variants'] && typeof idf === 'function' ? idf(cell) : 0;
         if (!id) return designKey(nick);
         var k = byCell.get(id);
         if (k) return k;
@@ -773,17 +773,17 @@
         /* the zombie designs { id, key } (the keys getFallbackSkinKey gives) */
         variants: VARIANTS,
         /* the virus picture's URL while on (unless suppressed), else null; asked once a frame */
-        virusTexture: function () { return state === 'on' && FX.virus ? VIRUS_URL : null; },
+        virusTexture: function () { return state === 'on' && FX['virus'] ? VIRUS_URL : null; },
         /* the death particles' colours while on (unless suppressed), else null: the renderer
          * then keeps each victim's colour. Not in Teams (the team colours tell the sides apart;
          * no skins there either); the renderer keeps viruses and our own cells as they are. */
         particlePalette: function () {
             var lm = W.legendmod;
-            return state === 'on' && FX.particles && !(lm && lm.gameMode === ':teams') ? PARTICLES : null;
+            return state === 'on' && FX['particles'] && !(lm && lm.gameMode === ':teams') ? PARTICLES : null;
         },
         /* optional non-colour styling parameters for SpawnEffectController (never overrides player colour) */
         spawnStyle: function () {
-            if (state !== 'on' || !FX.spawn || sysCalm()) return null;
+            if (state !== 'on' || !FX['spawn'] || sysCalm()) return null;
             var ms = W.defaultmapsettings;
             if (ms && ms.reducedMotion) return null;
             return { numRays: 16, glow: true };
@@ -983,7 +983,7 @@
     function profile(r?: LmDlReplayLook | null): LmDlProfile {
         var p = null;
         try { p = PROFILES[r ? r.i : DL.intensity()]; } catch (e) { }
-        return p || PROFILES.immersive;
+        return p || PROFILES['immersive'];
     }
 
     /* -- state of one activation (reset by start and stop) -- */

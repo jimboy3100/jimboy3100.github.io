@@ -112,7 +112,7 @@
         if (Array.isArray(matrix)) {
             for (var m = 0; m < matrix.length; m++) {
                 var row = matrix[m];
-                if (!row || String(row.tier) !== String(tier))
+                if (!row || String(row['tier']) !== String(tier))
                     continue;
                 var amount = row[dealCurrency];
                 /* a number or a numeric text only, not negative: an empty cell ('', Number('') === 0),
@@ -140,16 +140,16 @@
             var gcs = Object(gc);
             var bundles = gcs['Visual - Bundles'] || [];
             for (var v = 0; v < bundles.length; v++) {
-                if (bundles[v] && bundles[v].bundleId)
-                    visual[bundles[v].bundleId] = bundles[v];
+                if (bundles[v] && bundles[v]['bundleId'])
+                    visual[bundles[v]['bundleId']] = bundles[v];
             }
             var iaps = gcs['Wallet - In-App Purchases'] || [];
             for (var i = 0; i < iaps.length; i++) {
                 var deal = iaps[i];
-                if (!deal || !deal.id || !deal.bundleId)
+                if (!deal || !deal['id'] || !deal['bundleId'])
                     continue;
                 var getDealSkinEntries = (LM.shop && LM.shop.getDealSkinEntries) || window.getDealSkinEntries;
-                var entries = getDealSkinEntries ? getDealSkinEntries(deal.bundleId) : [];
+                var entries = getDealSkinEntries ? getDealSkinEntries(deal['bundleId']) : [];
                 for (var e = 0; e < entries.length; e++) {
                     var key = entries[e] && entries[e].productId;
                     if (!key)
@@ -176,8 +176,8 @@
                 id: deal.id,
                 bundleId: deal.bundleId,
                 desc: desc,
-                tier: Number(deal.priceTier) || 0,
-                price: _sdDealPriceLabel(deal.priceTier)
+                tier: Number(deal['priceTier']) || 0,
+                price: _sdDealPriceLabel(deal['priceTier'])
             };
         }).sort(/** @param {LmShopDealPack} a @param {LmShopDealPack} b */ function (a, b) { return a.tier - b.tier; });
     }

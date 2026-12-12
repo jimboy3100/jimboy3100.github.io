@@ -51,8 +51,8 @@ window.getOfficialAgarXpState = function (fallbackLevel, fallbackXp, fallbackLim
             window.Core &&
             window.Core.user &&
             window.Core.user.userInfo) {
-            var officialLevel = Number(window.Core.user.userInfo.level);
-            var officialXp = Number(window.Core.user.userInfo.xp);
+            var officialLevel = Number(window.Core.user.userInfo['level']);
+            var officialXp = Number(window.Core.user.userInfo['xp']);
             if (isFinite(officialLevel) &&
                 officialLevel > 0) {
                 level = officialLevel;
@@ -91,7 +91,7 @@ window.getOfficialAgarXpState = function (fallbackLevel, fallbackXp, fallbackLim
                 ? window.getAgarXpEntry(level)
                 : null;
             if (xpEntry) {
-                var gcXp = Number(xpEntry.xpToNextLevel);
+                var gcXp = Number(xpEntry['xpToNextLevel']);
                 if (isFinite(gcXp) &&
                     gcXp > 0) {
                     totalXp = gcXp;

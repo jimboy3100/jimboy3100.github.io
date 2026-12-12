@@ -96,7 +96,7 @@
         /* the Premium line at the top of the tab (boot/premium.js owns it) */
         if (LM.boot && typeof LM.boot.premiumMark === 'function') LM.boot.premiumMark();
         var appUser = /** @type {LmAuthApi} */ ((LM.auth) as LmAuthApi).getAppUser();
-        var bal = /** @type {() => { coins: number, dna: number, trophies: number }} */ ((/** @type {Record<string, unknown>} */ ((LM.theme) as Record<string, unknown>).getWalletBalances) as () => { coins: number, dna: number, trophies: number })();
+        var bal = /** @type {() => { coins: number, dna: number, trophies: number }} */ ((/** @type {Record<string, unknown>} */ ((LM.theme) as Record<string, unknown>)['getWalletBalances']) as () => { coins: number, dna: number, trophies: number })();
 
         // 1. Balances
         var coins = bal.coins.toLocaleString(), dna = bal.dna.toLocaleString();
@@ -107,7 +107,7 @@
         syncText('#dnaCountModal', dna);
 
         // 2. Profile Name & UID
-        var name = appUser.displayName || appUser.name || _ur('lmx.ui.guest');
+        var name = appUser['displayName'] || appUser['name'] || _ur('lmx.ui.guest');
         syncText('#UserProfileName1', String(name));
 
         var uid = /** @type {LmAuthApi} */ ((LM.auth) as LmAuthApi).getNormalizedUID();
@@ -139,7 +139,7 @@
 
         // 3. Official Agar.io XP Progress Bar & Level
         var xpState = window.getOfficialAgarXpState(
-            appUser.level, appUser.xp, appUser.nextLevelXp || appUser.nextXp
+            appUser.level, appUser.xp, appUser.nextLevelXp || appUser['nextXp']
         );
         var xp = Math.floor(xpState.currentXp);
         var nextXp = Math.floor(xpState.totalXp);

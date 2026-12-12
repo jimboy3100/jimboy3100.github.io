@@ -125,9 +125,8 @@
                 .getAgarXpEntry(level)
             : null;
         var levelRewardId = xpEntry &&
-            xpEntry.levelUpBonusId
-            ? String(xpEntry
-                .levelUpBonusId)
+            xpEntry['levelUpBonusId']
+            ? String(xpEntry['levelUpBonusId'])
             : '';
         var levelRewardText = (levelRewardId &&
             typeof window
@@ -167,7 +166,7 @@
         var hourlyTimerText;
         /* Official: an event missing from the received list is available. No login yet
          * (or a logout, which empties the state): the login always writes hourlyBonus. */
-        var noTimedEventLogin = !window._lmTimedEventState || !window._lmTimedEventState.hourlyBonus;
+        var noTimedEventLogin = !window._lmTimedEventState || !window._lmTimedEventState['hourlyBonus'];
         if (noTimedEventLogin) {
             hourlyTimerText =
                 _lmUR('waitingServer');

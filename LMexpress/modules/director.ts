@@ -496,14 +496,14 @@
     /** @param {unknown} b @returns {DirectorBookmark | null} */
     function validBookmark(b: unknown): DirectorBookmark | null {
         if (!isRec(b) || Array.isArray(b)) return null;
-        var x = b.x, y = b.y;
+        var x = b['x'], y = b['y'];
         if (!fin(x) || !fin(y) || Math.abs(x) > COORD_MAX || Math.abs(y) > COORD_MAX) return null;
-        var z0 = b.zoom, z = z0 == null ? 0 : z0;
+        var z0 = b['zoom'], z = z0 == null ? 0 : z0;
         if (!fin(z) || (z !== 0 && (z < 0.01 || z > 40))) return null;
-        var v = b.vnr;
+        var v = b['vnr'];
         if (v != null && !(v === 0 || v === 1 || v === 2 || v === 3)) return null;
         /** @type {DirectorBookmark} */
-        var out: DirectorBookmark = { name: cleanText(b.name, NAME_MAX).trim(), x: Math.round(x), y: Math.round(y), zoom: z ? Math.round(z * 1000) / 1000 : 0 };
+        var out: DirectorBookmark = { name: cleanText(b['name'], NAME_MAX).trim(), x: Math.round(x), y: Math.round(y), zoom: z ? Math.round(z * 1000) / 1000 : 0 };
         if (v != null) out.vnr = v;
         return out;
     }
@@ -597,12 +597,12 @@
         var o: Record<string, unknown> = isRec(v) && !Array.isArray(v) ? v : {};
         function num(k: DirectorNumKey): number { var x = o[k], d = NUM_CFG[k]; return fin(x) ? clamp(Math.round(x), d[1], d[2]) : d[0]; }
         function bool(k: DirectorBoolKey): boolean { var x = o[k]; return typeof x === 'boolean' ? x : BOOL_CFG[k]; }
-        function hide(hv: unknown): DirectorHideCfg { var h: Record<string, unknown> = isRec(hv) ? hv : {}; return { hudButtons: h.hudButtons === true, bell: h.bell === true, follow: h.follow === true, netGraph: h.netGraph === true }; }
+        function hide(hv: unknown): DirectorHideCfg { var h: Record<string, unknown> = isRec(hv) ? hv : {}; return { hudButtons: h['hudButtons'] === true, bell: h['bell'] === true, follow: h['follow'] === true, netGraph: h['netGraph'] === true }; }
         return {
             transitionMs: num('transitionMs'), followMs: num('followMs'), dwellSec: num('dwellSec'), hystPct: num('hystPct'), overrideSec: num('overrideSec'),
-            easing: easingOf(o.easing),
+            easing: easingOf(o['easing']),
             bcName: bool('bcName'), bcMass: bool('bcMass'), bcRank: bool('bcRank'), bcTicker: bool('bcTicker'),
-            hide: hide(o.hide)
+            hide: hide(o['hide'])
         };
     }
 
@@ -891,7 +891,7 @@
         if (!spectating(LM)) return 'playing';
         var lm = LM;
         if (!(lm.isFreeSpectate || worldSpec(lm))) return lm.isSpectateEnabled ? 'fixed' : 'nospec';
-        if (W.LMHudHelpers && W.LMHudHelpers.camLocked) return 'locked';
+        if (W.LMHudHelpers && W.LMHudHelpers['camLocked']) return 'locked';
         if (lm._lmSpecLb != null || lm._lmSpecCell) return 'follow';
         return 'cam';
     }
@@ -1848,9 +1848,9 @@
             xl.appendChild(xc);
             xl.appendChild(D.createTextNode(t('expSphere')));
             s.appendChild(xl);
-            this.els.expSphere = xc;
-            this.els.expWhy = mk('div', 'lmd-note', t('expSphereNote'));
-            s.appendChild(this.els.expWhy);
+            this.els['expSphere'] = xc;
+            this.els['expWhy'] = mk('div', 'lmd-note', t('expSphereNote'));
+            s.appendChild(this.els['expWhy']);
             /* #196 (experimental, not stored): the renderer's angled arena view (drawRender.lm25TiltSet) */
             var tl = mk('label'), tc = mk('input');
             tc.type = 'checkbox';
@@ -1858,9 +1858,9 @@
             tl.appendChild(tc);
             tl.appendChild(D.createTextNode(t('expTilt')));
             s.appendChild(tl);
-            this.els.expTilt = tc;
-            this.els.expTiltWhy = mk('div', 'lmd-note', t('expTiltNote'));
-            s.appendChild(this.els.expTiltWhy);
+            this.els['expTilt'] = tc;
+            this.els['expTiltWhy'] = mk('div', 'lmd-note', t('expTiltNote'));
+            s.appendChild(this.els['expTiltWhy']);
         },
         /** @param {HTMLElement} body */
         buildWatch: function (body: HTMLElement) {
@@ -2100,8 +2100,8 @@
             this.els.freeBtn.style.display = mode === 'fixed' || mode === 'nospec' ? '' : 'none';
             if (this.tab === 'camera') {
                 this.els.status.textContent = statusText(LM);
-                expShow('sphere', this.els.expSphere, this.els.expWhy);
-                expShow('tilt', this.els.expTilt, this.els.expTiltWhy);
+                expShow('sphere', this.els['expSphere'], this.els['expWhy']);
+                expShow('tilt', this.els['expTilt'], this.els['expTiltWhy']);
                 var top = st.ranked.slice(0, 6), fk = st.manual ? null : st.sel.key;
                 sig = fk + '|' + top.map(function (c) { return c.key + Math.round(c.score) + Math.round(c.mass / 50) + (c.fight > 1) + (c.split > 1) + (c.change > 1); }).join(';');
                 for (i = 0; i < top.length; i++) {
@@ -2163,7 +2163,7 @@
             } else if (this.tab === 'history') {
                 this.els.histNote.textContent = t('histNote', st.hist.length, MAX_HISTORY);
                 sig = st.hist.length + '|' + (st.hist.length ? st.hist[st.hist.length - 1].t : 0) + '|' + st.ticker.length + '|' + Math.floor(Date.now() / 5000);
-                if (this.sigs.chart !== sig) { this.sigs.chart = sig; this.drawChart(); }
+                if (this.sigs['chart'] !== sig) { this.sigs['chart'] = sig; this.drawChart(); }
                 var tk = st.ticker.slice(-12).reverse();
                 for (i = 0; i < tk.length; i++) {
                     var d = new Date(tk[i].t), hh = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);

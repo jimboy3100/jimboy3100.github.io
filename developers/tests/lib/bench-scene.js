@@ -944,19 +944,19 @@
             }
             return r;
         };
-        drObj.setView = f;
-        s.unCam = function () { if (drObj.setView === f) {
+        drObj['setView'] = f;
+        s.unCam = function () { if (drObj['setView'] === f) {
             if (own)
-                drObj.setView = orig;
+                drObj['setView'] = orig;
             else
-                delete drObj.setView;
+                delete drObj['setView'];
         } };
     }
     function applySettings(s) {
         var d = window.defaultmapsettings;
         var set = { jellyPhisycs: s.spec.jelly, noNames: !s.spec.labels, showMass: s.spec.labels, fpsLimit: 0 };
         if (s.spec.shadowZoom)
-            set.showCellShadows = true;
+            set['showCellShadows'] = true;
         s.prevSettings = {};
         Object.keys(set).forEach(function (k) { s.prevSettings[k] = d[k]; d[k] = set[k]; });
         s.settings = {};
@@ -964,7 +964,7 @@
             'virusesRange', 'cursorTracking', 'transparentCells', 'transparentSkins', 'optimizedNames', 'fpsLimit', 'showMiniMap']
             .forEach(function (k) { s.settings[k] = d[k]; });
         if (window.defaultSettings)
-            s.settings.foodSize = window.defaultSettings.foodSize;
+            s.settings['foodSize'] = window.defaultSettings.foodSize;
     }
     function restoreSettings(s) {
         var d = window.defaultmapsettings;
@@ -1600,11 +1600,11 @@
             if (typeof dr._lmRasterText === 'function') {
                 var drRec = dr;
                 var rt = dr._lmRasterText, own = Object.prototype.hasOwnProperty.call(dr, '_lmRasterText');
-                drRec._lmRasterText = function () { st.textRasters++; return rt.apply(this, arguments); };
+                drRec['_lmRasterText'] = function () { st.textRasters++; return rt.apply(this, arguments); };
                 un.push(function () { if (own)
-                    drRec._lmRasterText = rt;
+                    drRec['_lmRasterText'] = rt;
                 else
-                    delete drRec._lmRasterText; });
+                    delete drRec['_lmRasterText']; });
             }
             var pgState = dr._lmPixi;
             var pg = pgState && pgState.gl;
@@ -2016,18 +2016,18 @@
      * adds the heap after a forced GC before and after the whole cycle) */
     api.cycle = async function (o) {
         var n = o && o.n ? o.n : 5, out = [], w = window;
-        var S = w.defaultmapsettings, pref = w.lmRenderBackendPref;
-        var pr = function () { return DR()._lmPixi || null; };
+        var S = w['defaultmapsettings'], pref = w['lmRenderBackendPref'];
+        var pr = function () { return DR()['_lmPixi'] || null; };
         var home = detectBackend(DR()) === 'pixi-canvas' ? 'canvas' : 'auto';
         var wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
         var ready = async function () { for (var t = 0; t < 100; t++) {
             var P = pr();
-            if (P && P.state === 'ready')
+            if (P && P['state'] === 'ready')
                 return 'ready';
             await wait(50);
-        } var P2 = pr(); return P2 ? String(P2.state) : 'none'; };
+        } var P2 = pr(); return P2 ? String(P2['state']) : 'none'; };
         var setBackend = async function (v) {
-            S.renderBackend = v;
+            S['renderBackend'] = v;
             if (pref)
                 pref(true);
             var dr = DR();
@@ -2040,7 +2040,7 @@
         var size = function (m) { return m instanceof Map ? m.size : -1; };
         for (var i = 0; i < n; i++) {
             var states = [await setBackend(home === 'canvas' ? 'auto' : 'canvas'), await setBackend(home)];
-            var P = pr(), cv = P && P.canvas instanceof HTMLCanvasElement ? P.canvas : null;
+            var P = pr(), cv = P && P['canvas'] instanceof HTMLCanvasElement ? P['canvas'] : null;
             var gl = cv && home !== 'canvas' ? cv.getContext('webgl2') : null, ext = gl ? gl.getExtension('WEBGL_lose_context') : null;
             if (ext) {
                 ext.loseContext();
@@ -2052,7 +2052,7 @@
             await hidden(true);
             await hidden(false);
             Reflect.deleteProperty(document, 'hidden');
-            var LP = w.LMPractice;
+            var LP = w['LMPractice'];
             if (LP && LP.start && LP.stop) {
                 LP.start({}, { confirm: true });
                 await wait(300);
@@ -2060,9 +2060,9 @@
                 await wait(300);
             }
             var dr = DR(), P3 = pr(), mem = performance.memory;
-            var tex = P3 && P3.renderer ? P3.renderer.texture : null;
+            var tex = P3 && P3['renderer'] ? P3['renderer'].texture : null;
             out.push({ cycle: i + 1, states: states, backend: detectBackend(DR()), heapMB: mem ? Math.round(mem.usedJSHeapSize / 10485.76) / 100 : -1,
-                text: size(dr.glTextCache), pxOff: size(dr._lmPxOff), pxArcs: size(dr._lmPxArcs), slots: P3 && Array.isArray(P3.slots) ? P3.slots.length : -1,
+                text: size(dr['glTextCache']), pxOff: size(dr['_lmPxOff']), pxArcs: size(dr['_lmPxArcs']), slots: P3 && Array.isArray(P3['slots']) ? P3['slots'].length : -1,
                 textures: tex && Array.isArray(tex.managedTextures) ? tex.managedTextures.length : -1 });
         }
         return out;

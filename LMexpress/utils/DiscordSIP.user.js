@@ -302,7 +302,7 @@ function _lmBuildDiscordPayload(serverlinks) {
         url: serverlinks
     };
     if (discordimageuser)
-        author.icon_url = discordimageuser;
+        author['icon_url'] = discordimageuser;
     var embed = {
         author: author,
         title: discordtagtosend ? serverlinks.slice(0, 256) : "Join my agario server", // i18n-ok: Discord embed title
@@ -312,9 +312,9 @@ function _lmBuildDiscordPayload(serverlinks) {
         footer: { text: "* Discord webhook by Legend mod for agario" } // i18n-ok: Discord embed footer
     };
     if (fields.length)
-        embed.fields = fields;
+        embed['fields'] = fields;
     if (discordskintosend)
-        embed.thumbnail = { url: discordskintosend };
+        embed['thumbnail'] = { url: discordskintosend };
     return {
         allowed_mentions: { parse: [] },
         embeds: [embed]

@@ -39,7 +39,7 @@
         tabType = (tabType || window.currentLeagueTab || 1); /* || 1: never empty */
         var userCountry = window._normalizeLeagueCountryCode(window.application &&
             window.application.user &&
-            window.application.user.country);
+            window.application.user['country']);
         var userLevel = (window.application && window.application.user && window.application.user.level) || 101;
         var myTier = window.getLeagueTierFromLevel(userLevel);
         /*
@@ -283,8 +283,8 @@
             {};
         var currentUserName = frozenLeagueIdentity
             .displayName ||
-            currentUser.displayName ||
-            currentUser.name ||
+            currentUser['displayName'] ||
+            currentUser['name'] ||
             window.agarioProfileName ||
             _lmUR('lmx.ui.you');
         var currentUserLevel = frozenLeagueIdentity
@@ -294,14 +294,14 @@
         var currentUserAvatar = window
             ._normalizeLeagueAvatarUrl(frozenLeagueIdentity
             .avatarUrl ||
-            currentUser.picture ||
-            currentUser.avatarUrl ||
+            currentUser['picture'] ||
+            currentUser['avatarUrl'] ||
             '');
         var currentUserCountry = window
             ._normalizeLeagueCountryCode(frozenLeagueIdentity
             .countryCode ||
-            currentUser.country ||
-            currentUser.countryCode ||
+            currentUser['country'] ||
+            currentUser['countryCode'] ||
             userCountry);
         var currentUserRank = (data && data.userPosition !== undefined) ? ('#' + data.userPosition) : '?';
         var currentUserScore = (data && data.userScore !== undefined) ? data.userScore : ((data && data.userWinnings !== undefined) ? data.userWinnings : 0);
@@ -699,7 +699,7 @@
             old.remove();
         /* the Country tab's flag: the player's, as the Country banner (renderLeaguesContent); it was
          * always the US flag */
-        var tabCountry = window._normalizeLeagueCountryCode(window.application && window.application.user && window.application.user.country);
+        var tabCountry = window._normalizeLeagueCountryCode(window.application && window.application.user && window.application.user['country']);
         var modal = document.createElement('div');
         modal.id = 'lm-leagues-modal';
         modal.className = 'lm-modal-overlay';

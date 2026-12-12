@@ -107,7 +107,7 @@
             return true;
         try {
             var s = JSON.parse(raw);
-            return isPlainRecord(s) && s.settingsAutoSync !== false;
+            return isPlainRecord(s) && s['settingsAutoSync'] !== false;
         }
         catch (eP) {
             return false;
@@ -192,14 +192,14 @@
         }
         if (Object.prototype.hasOwnProperty.call(data, 'ogarioPlayerProfiles') &&
             Object.prototype.hasOwnProperty.call(data, 'ogarioSettings')) {
-            handled.ogarioPlayerProfiles = true;
-            handled.ogarioSettings = true;
+            handled['ogarioPlayerProfiles'] = true;
+            handled['ogarioSettings'] = true;
             if (!writeCoupled(['ogarioPlayerProfiles', 'ogarioSettings']))
                 failed = true;
         }
         if (hotkeysPresent && Object.prototype.hasOwnProperty.call(data, 'ogarioHotkeysKnown')) {
-            handled.ogarioHotkeys = true;
-            handled.ogarioHotkeysKnown = true;
+            handled['ogarioHotkeys'] = true;
+            handled['ogarioHotkeysKnown'] = true;
             if (!writeCoupled(['ogarioHotkeys', 'ogarioHotkeysKnown'])) {
                 failed = true;
                 hotkeysWriteFailed = true;
@@ -225,7 +225,7 @@
         if (hotkeysPresent && !Object.prototype.hasOwnProperty.call(data, 'ogarioHotkeysKnown') && !hotkeysWriteFailed) {
             var bindingsStored = false;
             try {
-                bindingsStored = localStorage.getItem('ogarioHotkeys') === data.ogarioHotkeys;
+                bindingsStored = localStorage.getItem('ogarioHotkeys') === data['ogarioHotkeys'];
             }
             catch (eGet) {
                 bindingsStored = false;

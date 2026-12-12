@@ -62,12 +62,12 @@ window.getOfficialAgarXpState = function (
         ) {
             var officialLevel =
                 Number(
-                    window.Core.user.userInfo.level
+                    window.Core.user.userInfo['level']
                 );
 
             var officialXp =
                 Number(
-                    window.Core.user.userInfo.xp
+                    window.Core.user.userInfo['xp']
                 );
 
             if (
@@ -128,7 +128,7 @@ window.getOfficialAgarXpState = function (
                 : null;
             if (xpEntry) {
                 var gcXp = Number(
-                    xpEntry.xpToNextLevel
+                    xpEntry['xpToNextLevel']
                 );
                 if (
                     isFinite(gcXp) &&

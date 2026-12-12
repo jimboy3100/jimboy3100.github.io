@@ -739,7 +739,7 @@
             if (regmod) fields.push({ name: 'Region / Mode', value: regmod.slice(0, 1024), inline: true });
 
             const author: Record<string, string> = { name: nick.slice(0, 256), url: link };
-            if (avatar) author.icon_url = avatar;
+            if (avatar) author['icon_url'] = avatar;
 
             const embed: Record<string, unknown> = {
                 author,
@@ -748,8 +748,8 @@
                 color: 15258703,
                 footer: { text: '• Discord webhook by IO Toolkit / Expanding Land' }
             };
-            if (fields.length) embed.fields = fields;
-            if (skin) embed.thumbnail = { url: skin };
+            if (fields.length) embed['fields'] = fields;
+            if (skin) embed['thumbnail'] = { url: skin };
 
             return JSON.stringify({
                 allowed_mentions: { parse: [] },

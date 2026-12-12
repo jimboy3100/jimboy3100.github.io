@@ -710,7 +710,7 @@
 	</script>
     <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
 
-    <script src="/lib/lm-i18n.js?v=1e79d2bc6aaf" data-areas="site-lc site-banners site-lc-articles site-index" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-banners:e8546fc3de53 site-index:f78254019624 site-lc:99b82a2d5b52 site-lc-articles:f8bf0db1b48e"></script>
+    <script src="/lib/lm-i18n.js?v=8c04df99d1f7" data-areas="site-lc site-banners site-lc-articles site-index" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-banners:e8546fc3de53 site-index:f78254019624 site-lc:99b82a2d5b52 site-lc-articles:f8bf0db1b48e"></script>
 	<link rel="stylesheet" href="/css/website/public-site.css?v=a24d0855de95">
 <style>
 /* Clan-specific layout using the public-site.css design tokens. */
@@ -1802,31 +1802,31 @@ html.lm-themed-root .lm-web-clan .lc-tagline .dud{color:var(--text-muted)}
     bindHoverPreviews();
     function loadPortraits(panel) {
         panel.querySelectorAll('img[data-portrait]').forEach(img => {
-            const st = img.dataset.portraitState;
+            const st = img.dataset['portraitState'];
             if (st === 'loaded' || st === 'loading' || st === 'permanent-fail')
                 return;
-            const tries = Number(img.dataset.portraitRetries || '0');
+            const tries = Number(img.dataset['portraitRetries'] || '0');
             if (img.hasAttribute('src') && st !== 'failed')
                 return;
-            img.dataset.portraitState = 'loading';
+            img.dataset['portraitState'] = 'loading';
             img.addEventListener('load', () => {
                 if (img.naturalWidth) {
-                    img.dataset.portraitState = 'loaded';
+                    img.dataset['portraitState'] = 'loaded';
                     img.classList.add('is-loaded');
                 }
                 else {
-                    img.dataset.portraitState = tries >= 1 ? 'permanent-fail' : 'failed';
-                    img.dataset.portraitRetries = String(tries + 1);
+                    img.dataset['portraitState'] = tries >= 1 ? 'permanent-fail' : 'failed';
+                    img.dataset['portraitRetries'] = String(tries + 1);
                     img.classList.remove('is-loaded');
                 }
             }, { once: true });
             img.addEventListener('error', () => {
                 img.classList.remove('is-loaded');
-                img.dataset.portraitState = tries >= 1 ? 'permanent-fail' : 'failed';
-                img.dataset.portraitRetries = String(tries + 1);
+                img.dataset['portraitState'] = tries >= 1 ? 'permanent-fail' : 'failed';
+                img.dataset['portraitRetries'] = String(tries + 1);
             }, { once: true });
             // Retry cleanly once after a transient error by stripping and resetting src.
-            const targetSrc = img.dataset.portrait;
+            const targetSrc = img.dataset['portrait'];
             if (img.hasAttribute('src'))
                 img.removeAttribute('src');
             img.src = targetSrc;
@@ -1950,11 +1950,11 @@ html.lm-themed-root .lm-web-clan .lc-tagline .dud{color:var(--text-muted)}
             return;
         }
         if (b.hasAttribute('data-lc-step')) {
-            show(active + Number(b.dataset.lcStep));
+            show(active + Number(b.dataset['lcStep']));
             stop();
         }
         else if (b.hasAttribute('data-lc-slide')) {
-            show(Number(b.dataset.lcSlide));
+            show(Number(b.dataset['lcSlide']));
             stop();
         }
     });
@@ -2031,12 +2031,12 @@ html.lm-themed-root .lm-web-clan .lc-tagline .dud{color:var(--text-muted)}
             return;
         if (videoDialog.open || galleryDialog.open)
             return;
-        if (a.dataset.videoId && !/^[A-Za-z0-9_-]{11}$/.test(a.dataset.videoId))
+        if (a.dataset['videoId'] && !/^[A-Za-z0-9_-]{11}$/.test(a.dataset['videoId']))
             return;
         e.preventDefault();
-        if (a.dataset.videoId) {
+        if (a.dataset['videoId']) {
             openModal(videoDialog, a);
-            const embedUrl = 'https://www.youtube-nocookie.com/embed/' + a.dataset.videoId + '?autoplay=1';
+            const embedUrl = 'https://www.youtube-nocookie.com/embed/' + a.dataset['videoId'] + '?autoplay=1';
             if (!(typeof LMPublicMedia !== 'undefined' && LMPublicMedia && typeof LMPublicMedia.load === 'function' && LMPublicMedia.load(frameElement, embedUrl))) {
                 frameElement.src = embedUrl;
             }
@@ -2049,7 +2049,7 @@ html.lm-themed-root .lm-web-clan .lc-tagline .dud{color:var(--text-muted)}
 })();
 </script>
 <!-- lm-clan-page:end -->
-<script src="/lib/lm-clan-quote.js?v=99859182e41b"></script>
+<script src="/lib/lm-clan-quote.js?v=56394633f910"></script>
     <script src="/lib/lm-knowledge-assistant.js?v=7f2bc7c5474c" defer></script>
 </body>
 

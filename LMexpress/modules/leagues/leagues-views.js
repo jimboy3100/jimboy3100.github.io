@@ -134,11 +134,11 @@
             return false;
         }
         var userCountry = (officialUser &&
-            (officialUser.country ||
-                officialUser.countryCode)) ||
+            (officialUser['country'] ||
+                officialUser['countryCode'])) ||
             (window.application &&
                 window.application.user &&
-                window.application.user.country) ||
+                window.application.user['country']) ||
             'us';
         var safeCountry = window._escapeLeagueHtmlText(String(userCountry)).toUpperCase();
         var officialTierId = officialTier &&
@@ -606,7 +606,7 @@
             return;
         }
         var currentUser = (window.application && window.application.user) || {};
-        var currentUserName = currentUser.displayName || window.agarioProfileName || _lmUR('lmx.ui.you');
+        var currentUserName = currentUser['displayName'] || window.agarioProfileName || _lmUR('lmx.ui.you');
         var html = '';
         var validCount = 0;
         entries.forEach(function (entry, _idx) {

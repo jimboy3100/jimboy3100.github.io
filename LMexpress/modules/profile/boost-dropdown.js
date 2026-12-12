@@ -58,7 +58,7 @@
             var duration = typeof window.formatAgarDurationSeconds === 'function'
                 ? window.formatAgarDurationSeconds((Number(info.durationMins) || 0) * 60, true)
                 : _ur('lmx.ui.durM', [info.durationMins || 0]);
-            var priceText = /** @type {(price: unknown, currency: unknown, fallback: string) => string} */ ( /** @type {Record<string, unknown>} */(LM.theme).formatPrice)(info.price, info.currency, '');
+            var priceText = /** @type {(price: unknown, currency: unknown, fallback: string) => string} */ ( /** @type {Record<string, unknown>} */(LM.theme)['formatPrice'])(info.price, info.currency, '');
             var label = icon + ' ' + _ur('lmx.ui.boostOption', [info.multiplier, typeName, duration]);
             if (priceText)
                 label += ' \u2014 ' + priceText;

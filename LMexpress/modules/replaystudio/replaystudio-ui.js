@@ -1128,7 +1128,7 @@
             W.marks.textContent = '';
             W.chips.textContent = '';
             C.REC.marks.forEach(function (m) {
-                var k = KIND[m.k] || KIND.kill, label = markLabel(m) + ' ' + fmtTime(m.t);
+                var k = KIND[m.k] || KIND['kill'], label = markLabel(m) + ' ' + fmtTime(m.t);
                 /** @param {Event} e */
                 var jump = function (e) { e.preventDefault(); e.stopPropagation(); seekTime(Math.max(0, m.t - 2000)); };
                 var mk = el('div', 'left:' + (m.t / total * 100) + '%;', null, { 'class': 'lm-rs-mk', title: label });

@@ -360,7 +360,7 @@
             window.LoadGameConfiguration();
         }
         var $dlg = $('#specialShopModal .modal-dialog');
-        if ($.fn.draggable) {
+        if ($.fn['draggable']) {
             $dlg.draggable({
                 handle: '.modal-header',
                 cancel: '.close, button, a',
@@ -376,7 +376,7 @@
                 }
             });
         }
-        if ($.fn.resizable) {
+        if ($.fn['resizable']) {
             /* #146 LM-C05: the bounds of the screen of the moment (taken again as a resize starts, so
              * after a rotation too), the minimum never above the maximum (at 320x280 it was 340x300
              * against 280x240) */
@@ -604,13 +604,13 @@
             var skinsList = modalGc['Gameplay - Equippable Skins'] || [];
             var i;
             for (i = 0; i < skinsList.length; i++) {
-                if (skinsList[i].productId == textcropped1) {
-                    textcropped1 = skinsList[i].image;
+                if (skinsList[i]['productId'] == textcropped1) {
+                    textcropped1 = skinsList[i]['image'];
                 }
             }
             for (i = 0; i < skinsList.length; i++) {
-                if (skinsList[i].productId == textcropped2) {
-                    textcropped2 = skinsList[i].image;
+                if (skinsList[i]['productId'] == textcropped2) {
+                    textcropped2 = skinsList[i]['image'];
                 }
             }
             if (textcropped1 == 'skin_jade_dragon') {

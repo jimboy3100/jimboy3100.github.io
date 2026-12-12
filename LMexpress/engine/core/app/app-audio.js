@@ -1065,11 +1065,11 @@
                 cue = 'virusPop';
             }
             else if (this._lmOptSoundCache) {
-                if (audio === this._lmOptSoundCache.x16)
+                if (audio === this._lmOptSoundCache['x16'])
                     cue = 'x16';
-                else if (audio === this._lmOptSoundCache.non16)
+                else if (audio === this._lmOptSoundCache['non16'])
                     cue = 'non16';
-                else if (audio === this._lmOptSoundCache.mergeReady)
+                else if (audio === this._lmOptSoundCache['mergeReady'])
                     cue = 'mergeReady';
             }
             if (!cue)
@@ -1121,8 +1121,8 @@
             var ctx = this._lmEnsureAudioCtx ? this._lmEnsureAudioCtx(false) : null;
             if (!ctx || ctx.state !== 'running')
                 return false;
-            var packMap = this._lmPackSpecs[pack] || this._lmPackSpecs.classic;
-            var spec = packMap[cue] || this._lmPackSpecs.classic[cue] || this._lmPackSpecs.classic.test;
+            var packMap = this._lmPackSpecs[pack] || this._lmPackSpecs['classic'];
+            var spec = packMap[cue] || this._lmPackSpecs['classic'][cue] || this._lmPackSpecs['classic']['test'];
             var fam = (opts && opts.family) || cue;
             var prio = opts && typeof opts.priority === 'number' ? opts.priority : (cue === 'x16' || cue === 'non16' || cue === 'mergeReady' ? 95 : cue === 'kill' || cue === 'virusPop' ? 80 : 50);
             var acq = (opts && opts.bypassScheduler) ? null : this._lmVoiceAcquire(st, fam, prio, Math.ceil(spec.dur * 1000) + 40, function () { });

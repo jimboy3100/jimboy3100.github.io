@@ -1699,8 +1699,8 @@
                 const copy = document.createElement('button');
                 copy.type = 'button';
                 copy.className = 'btn';
-                copy.dataset.copy = '';
-                copy.dataset.i18n = 'site.nicks.copy';
+                copy.dataset['copy'] = '';
+                copy.dataset['i18n'] = 'site.nicks.copy';
                 const copyT = typeof window.lmT === 'function' ? lmT('site.nicks.copy') : '';
                 copy.textContent = copyT && copyT !== 'site.nicks.copy' ? copyT : 'Copy'; /* i18n-ok: English when the language files did not load */
                 paragraph.append(span, copy);

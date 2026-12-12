@@ -66,7 +66,7 @@
             log2("<span class='main-color'><span id='playerBots'>" + xE('lmx.ex.noBotsFound') + "</span></span> (" + esc(window.legendmod.ws) + "</span>)");
         } else {
             for (var i = 0; i < window.legendmod.botNicks.length; i++) {
-                log2("<span class='main-color'><span id='playerBots'>" + esc(window.legendmod.botNicks[i].nick) + "</span></span>" +
+                log2("<span class='main-color'><span id='playerBots'>" + esc(window.legendmod.botNicks[i]['nick']) + "</span></span>" +
                     " <span id='botNamesCount'>" + esc(window.legendmod.botNicks[i].occurrence) + "</span><span> (" + esc(window.legendmod.ws) + "</span>)");
             }
         }

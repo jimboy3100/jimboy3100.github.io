@@ -293,7 +293,7 @@
                     window._lmHooks.emit('chatMuteChanged', { id: id, nick: String(User || ''), muted: true });
                 /* the nick through a function: a nick with $& or $' is no replace pattern */
                 var who = '<strong>' + this.escapeHTML(User) + '</strong>';
-                this._lmAskedToast('error', textLanguage.userMuted.replace('%user%', function () { return who; }) + ' <button data-user-id=\"' + this.escapeHTML(id) + '\" class=\"btn btn-xs btn-green btn-unmute-user\">' + textLanguage.unmute + '</button>', '', { lmPrivate: 'chat' });
+                this._lmAskedToast('error', textLanguage['userMuted'].replace('%user%', function () { return who; }) + ' <button data-user-id=\"' + this.escapeHTML(id) + '\" class=\"btn btn-xs btn-green btn-unmute-user\">' + textLanguage['unmute'] + '</button>', '', { lmPrivate: 'chat' });
             }
         },
         unmuteChatUser(id) {
@@ -320,7 +320,7 @@
                     }
                     if (window._lmHooks)
                         window._lmHooks.emit('chatMuteChanged', { id: id, nick: String(nick || ''), muted: false });
-                    this._lmAskedToast('info', textLanguage.userUnmuted.replace("%user%", function () { return who; }), '', { lmPrivate: 'chat' });
+                    this._lmAskedToast('info', textLanguage['userUnmuted'].replace("%user%", function () { return who; }), '', { lmPrivate: 'chat' });
                 }
             }
         },
@@ -944,7 +944,7 @@
                 text += '</ol>';
             }
             else
-                text += textLanguage.none;
+                text += textLanguage['none'];
             this._lmAskedToast(o, text, activeUser, {
                 'closeButton': true,
                 'tapToDismiss': false,
@@ -953,10 +953,10 @@
             });
         },
         displayChatActiveUsers() {
-            this.displayUserList(this.chatUsers, textLanguage.activeUsers, 'btn-red btn-mute-user', textLanguage.mute, 'info');
+            this.displayUserList(this.chatUsers, textLanguage['activeUsers'], 'btn-red btn-mute-user', textLanguage['mute'], 'info');
         },
         displayChatMutedUsers() {
-            this.displayUserList(this.chatMutedUsers, textLanguage.mutedUsers, 'btn-green btn-unmute-user', textLanguage.unmute, 'error');
+            this.displayUserList(this.chatMutedUsers, textLanguage['mutedUsers'], 'btn-green btn-unmute-user', textLanguage['unmute'], 'error');
         },
     });
     window._lmCore_app_chat_upload = true;

@@ -184,10 +184,9 @@
                 : null;
         var levelRewardId =
             xpEntry &&
-            xpEntry.levelUpBonusId
+            xpEntry['levelUpBonusId']
                 ? String(
-                    xpEntry
-                        .levelUpBonusId
+                    xpEntry['levelUpBonusId']
                 )
                 : '';
         var levelRewardText =
@@ -246,7 +245,7 @@
         var hourlyTimerText;
         /* Official: an event missing from the received list is available. No login yet
          * (or a logout, which empties the state): the login always writes hourlyBonus. */
-        var noTimedEventLogin = !window._lmTimedEventState || !window._lmTimedEventState.hourlyBonus;
+        var noTimedEventLogin = !window._lmTimedEventState || !window._lmTimedEventState['hourlyBonus'];
         if (
             noTimedEventLogin
         ) {

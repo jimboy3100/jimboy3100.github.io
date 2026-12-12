@@ -334,7 +334,7 @@ interface LmApplication {
                 freeIdx = Object.create(null) as Record<string, string>;
                 for (var fi = 0; fi < freeRows.length; fi++) {
                     var fr = freeRows[fi];
-                    if (fr && fr.id && fr.image) freeIdx[String(fr.id).toLowerCase()] = fr.image;
+                    if (fr && fr['id'] && fr['image']) freeIdx[String(fr['id']).toLowerCase()] = fr['image'];
                 }
             }
             var seen = this.nickSkinSeen;

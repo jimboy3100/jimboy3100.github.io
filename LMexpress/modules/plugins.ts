@@ -214,17 +214,17 @@ declare var module: { exports: unknown } | undefined;
     /** @param {unknown} m a parsed header or a stored copy (any: script / stored data, checked here) @returns {PlMeta | null} */
     function cleanMeta(m: unknown): PlMeta | null {
         if (!m || typeof m !== 'object') return null;
-        var name = cleanText((m as Record<string, unknown>).name, 60);
+        var name = cleanText((m as Record<string, unknown>)['name'], 60);
         if (!name) return null;
-        var perms = parsePermissions(([] as unknown[]).concat((m as Record<string, unknown>).permissions || [], (m as Record<string, unknown>).unknownPermissions || []));
-        var min = lmVersion((m as Record<string, unknown>).minVersion), max = lmVersion((m as Record<string, unknown>).maxVersion);
+        var perms = parsePermissions(([] as unknown[]).concat((m as Record<string, unknown>)['permissions'] || [], (m as Record<string, unknown>)['unknownPermissions'] || []));
+        var min = lmVersion((m as Record<string, unknown>)['minVersion']), max = lmVersion((m as Record<string, unknown>)['maxVersion']);
         if (min != null && max != null && max < min) max = null;
         return {
-            id: cleanId((m as Record<string, unknown>).id) || slug(name) || 'plugin',
+            id: cleanId((m as Record<string, unknown>)['id']) || slug(name) || 'plugin',
             name: name,
-            version: cleanText((m as Record<string, unknown>).version, 20),
-            description: cleanText((m as Record<string, unknown>).description, 300),
-            author: cleanText((m as Record<string, unknown>).author, 60),
+            version: cleanText((m as Record<string, unknown>)['version'], 20),
+            description: cleanText((m as Record<string, unknown>)['description'], 300),
+            author: cleanText((m as Record<string, unknown>)['author'], 60),
             minVersion: min,
             maxVersion: max,
             permissions: perms.known,
@@ -261,9 +261,9 @@ declare var module: { exports: unknown } | undefined;
             if (f === 'permissions') raw.permissions.push(v);
             else if (!hasOwn(raw, f)) raw[f] = v;
         });
-        if (hasOwn(raw, 'minVersion') && cleanText(raw.minVersion) && lmVersion(raw.minVersion) == null) res.warnings.push('minVersion');
-        if (hasOwn(raw, 'maxVersion') && cleanText(raw.maxVersion) && lmVersion(raw.maxVersion) == null) res.warnings.push('maxVersion');
-        var lo = lmVersion(raw.minVersion), hi = lmVersion(raw.maxVersion);
+        if (hasOwn(raw, 'minVersion') && cleanText(raw['minVersion']) && lmVersion(raw['minVersion']) == null) res.warnings.push('minVersion');
+        if (hasOwn(raw, 'maxVersion') && cleanText(raw['maxVersion']) && lmVersion(raw['maxVersion']) == null) res.warnings.push('maxVersion');
+        var lo = lmVersion(raw['minVersion']), hi = lmVersion(raw['maxVersion']);
         if (lo != null && hi != null && hi < lo) res.warnings.push('range');
         var meta = cleanMeta(raw);
         if (!meta) { res.errors.push('noName'); return res; }
@@ -345,7 +345,7 @@ declare var module: { exports: unknown } | undefined;
     function slotEntry(n: number, raw: unknown): PlSlot {
         raw = raw && typeof raw === 'object' ? raw : {};
         var str = /** @param {unknown} v */ function (v: unknown) { return typeof v === 'string' && v !== 'null' && v !== 'undefined' ? v : ''; };
-        var rawUrl = str((raw as Record<string, unknown>).url).trim(), code = str((raw as Record<string, unknown>).code);
+        var rawUrl = str((raw as Record<string, unknown>)['url']).trim(), code = str((raw as Record<string, unknown>)['code']);
         var url = safeUrl(rawUrl);
         var pm = code ? parseMeta(code.length > MAX_CODE ? code.slice(0, MAX_CODE) : code) : { ok: false };
         return {
@@ -355,8 +355,8 @@ declare var module: { exports: unknown } | undefined;
             badUrl: !!rawUrl && !url,
             official: !!url && isOfficialUrl(url),
             pasted: !rawUrl && !!code.trim(),
-            name: cleanText(str((raw as Record<string, unknown>).name), 60),
-            enabled: (raw as Record<string, unknown>).enabled === true,
+            name: cleanText(str((raw as Record<string, unknown>)['name']), 60),
+            enabled: (raw as Record<string, unknown>)['enabled'] === true,
             meta: pm.ok ? /** @type {PlParse} */ ((pm) as PlParse).meta : null
         };
     }
@@ -825,7 +825,7 @@ declare var module: { exports: unknown } | undefined;
     /** @param {unknown} opts @param {number} n @param {number} execGen @param {string} text */
     function readyAt(opts: unknown, n: number, execGen: number, text: string) {
         opts = opts && typeof opts === 'object' ? opts : {};
-        var schema = validateSchema((opts as Record<string, unknown>).settings);
+        var schema = validateSchema((opts as Record<string, unknown>)['settings']);
         var pm = parseMeta(text || (validSlot(n) ? ranCode(n) || '' : ''));
         var id = pm.ok ? plNeed(pm.meta).id : '';
         if (!n || !id) {
@@ -979,7 +979,7 @@ declare var module: { exports: unknown } | undefined;
             }
             if (typeof window._lmUserscriptSetEnabled === 'function') window._lmUserscriptSetEnabled(n, true);
             else lsSet('UserscriptEnabled' + n, '1');
-            if (!s.url && ranCode(n) !== null && ranCode(n) === slotCode(n) && ((r.opts && typeof r.opts.onEnable === 'function') || (!r.disposed && (r.opts || r.id)))) {
+            if (!s.url && ranCode(n) !== null && ranCode(n) === slotCode(n) && ((r.opts && typeof r.opts['onEnable'] === 'function') || (!r.disposed && (r.opts || r.id)))) {
                 /* ran earlier in this page with identical code and plugin hooks: re-enable live; clear disposed
                  * before calling onEnable so partial effects before throw/rejection are tracked (#146 RA-20-06) */
                 var actGen = r.lifeGen = (r.lifeGen || 0) + 1;
@@ -1007,7 +1007,7 @@ declare var module: { exports: unknown } | undefined;
                 if (enRes === 'ok') {
                     if (r.lifeGen === actGen && r.status === 'running') labSlot(n, 'on');
                 } else {
-                    if (r.opts && typeof r.opts.onDisable === 'function') {
+                    if (r.opts && typeof r.opts['onDisable'] === 'function') {
                         r.reloadRequired = true;
                         r.status = 'reloadOn';
                         labSlot(n, 'gone');

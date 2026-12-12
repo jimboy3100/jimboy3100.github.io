@@ -269,7 +269,7 @@ function _lmBuildDiscordPayload(serverlinks: string): Record<string, unknown> {
 		name: nickName.slice(0, 256),
 		url: serverlinks
 	};
-	if (discordimageuser) author.icon_url = discordimageuser;
+	if (discordimageuser) author['icon_url'] = discordimageuser;
 
 	var embed: Record<string, unknown> = {
 		author: author,
@@ -279,8 +279,8 @@ function _lmBuildDiscordPayload(serverlinks: string): Record<string, unknown> {
 		image: { url: "https://upload.wikimedia.org/wikipedia/commons/5/5a/A_picture_from_China_every_day_108.jpg" },
 		footer: { text: "* Discord webhook by Legend mod for agario" } // i18n-ok: Discord embed footer
 	};
-	if (fields.length) embed.fields = fields;
-	if (discordskintosend) embed.thumbnail = { url: discordskintosend };
+	if (fields.length) embed['fields'] = fields;
+	if (discordskintosend) embed['thumbnail'] = { url: discordskintosend };
 	return {
 		allowed_mentions: { parse: [] },
 		embeds: [embed]

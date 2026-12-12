@@ -125,7 +125,7 @@
         },
         /* a theme label, or its English text when the language has none */
         _lmThemeText(name: string): string {
-            return textLanguage[name] || (typeof displayText !== 'undefined' && displayText.en && displayText.en[name]) || name;
+            return textLanguage[name] || (typeof displayText !== 'undefined' && displayText['en'] && displayText['en'][name]) || name;
         },
         /* the placeholder's text key */
         addInputBox(id: string, name: string, holder: string, callback: LmThemeSetter) {
@@ -168,15 +168,15 @@
         },
         setThemeMenu() {
             //var t = this;
-            $('#theme').append('<ul class=\"submenu-tabs\"><li class=\"theme-main-tab active\"><a href=\"#theme-main\" class=\"active ogicon-paint-format\" data-toggle=\"tab-tooltip\" title=\"' + _lmG1e(textLanguage.basicTheming) +
-                '\"></a></li><li class=\"theme-menu-tab\"><a href=\"#theme-menu\" class=\"ogicon-menu\" data-toggle=\"tab-tooltip\" title=\"' + _lmG1e(textLanguage.menuTheming) +
+            $('#theme').append('<ul class=\"submenu-tabs\"><li class=\"theme-main-tab active\"><a href=\"#theme-main\" class=\"active ogicon-paint-format\" data-toggle=\"tab-tooltip\" title=\"' + _lmG1e(textLanguage['basicTheming']) +
+                '\"></a></li><li class=\"theme-menu-tab\"><a href=\"#theme-menu\" class=\"ogicon-menu\" data-toggle=\"tab-tooltip\" title=\"' + _lmG1e(textLanguage['menuTheming']) +
                 //
                 //'\"></a></li><li class=\"theme-menu-tab\"><a href=\"#theme-menu\" class=\"ogicon-trophy\" data-toggle=\"tab-tooltip\" title=\"' + textLanguage.menuTheming +
                 //
-                '\"></a></li><li class=\"theme-hud-tab\"><a href=\"#theme-hud\" class=\"ogicon-display\" data-toggle=\"tab-tooltip\" title=\"' + _lmG1e(textLanguage.hudTheming) +
-                '\"></a></li><li class=\"theme-chat-tab\"><a href=\"#theme-chat\" class=\"ogicon-bubbles\" data-toggle=\"tab-tooltip\" title=\"' + _lmG1e(textLanguage.chatTheming) +
-                '\"></a></li><li class=\"theme-minimap-tab\"><a href=\"#theme-minimap\" class=\"ogicon-location2\" data-toggle=\"tab-tooltip\" title=\"' + _lmG1e(textLanguage.miniMapTheming) +
-                '\"></a></li><li class=\"theme-images-tab\"><a href=\"#theme-images\" class=\"ogicon-compass\" data-toggle=\"tab-tooltip\" title=\"' + _lmG1e(textLanguage.imagesTheming) +
+                '\"></a></li><li class=\"theme-hud-tab\"><a href=\"#theme-hud\" class=\"ogicon-display\" data-toggle=\"tab-tooltip\" title=\"' + _lmG1e(textLanguage['hudTheming']) +
+                '\"></a></li><li class=\"theme-chat-tab\"><a href=\"#theme-chat\" class=\"ogicon-bubbles\" data-toggle=\"tab-tooltip\" title=\"' + _lmG1e(textLanguage['chatTheming']) +
+                '\"></a></li><li class=\"theme-minimap-tab\"><a href=\"#theme-minimap\" class=\"ogicon-location2\" data-toggle=\"tab-tooltip\" title=\"' + _lmG1e(textLanguage['miniMapTheming']) +
+                '\"></a></li><li class=\"theme-images-tab\"><a href=\"#theme-images\" class=\"ogicon-compass\" data-toggle=\"tab-tooltip\" title=\"' + _lmG1e(textLanguage['imagesTheming']) +
                 '\"></a></li></ul><div id=\"theme-main\" class=\"submenu-panel\"></div><div id=\"theme-menu\" class=\"submenu-panel\"></div><div id=\"theme-hud\" class=\"submenu-panel\"></div><div id=\"theme-chat\" class=\"submenu-panel\"></div><div id=\"theme-minimap\" class=\"submenu-panel\"></div><div id=\"theme-images\" class=\"submenu-panel\"></div>');
             /* the shipped game and menu presets are in the Theme workshop (ogario/modules/themeworkshop.js),
              * whose button goes at the top of this part */
@@ -363,7 +363,7 @@
             /* leaving or reloading the page before the wait is over: the change is saved now, as the
              * Settings tab's pending save and the Hotkeys window do (it was lost) */
             window.addEventListener('pagehide', function () { if (typeof Settings.lmFlushThemeSave === 'function') Settings.lmFlushThemeSave(); });
-            $('#theme').append('<div class=\"restore-settings\"><a href=\"#\" id=\"lm-restore-theme\">' + _lmG1e(textLanguage.restoreThemeSettings) + '</a></div>'),
+            $('#theme').append('<div class=\"restore-settings\"><a href=\"#\" id=\"lm-restore-theme\">' + _lmG1e(textLanguage['restoreThemeSettings']) + '</a></div>'),
                 $(document).on('click', '#theme .restore-settings a',  function (e: Event) {
                     e.preventDefault();
                     /* one click wiped the whole theme and reloaded: ask first */

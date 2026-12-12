@@ -12,7 +12,7 @@
         return value && value !== key ? value : fallback;
     };
     function announce(key, fallback) {
-        status.dataset.i18n = key;
+        status.dataset['i18n'] = key;
         status.textContent = t(key, fallback);
     }
     function insert(symbol) {
@@ -35,7 +35,7 @@
             const b = document.createElement('button');
             b.type = 'button';
             b.textContent = symbol;
-            b.dataset.symbol = symbol;
+            b.dataset['symbol'] = symbol;
             fragment.appendChild(b);
         });
         grid.replaceChildren(fragment);
@@ -53,7 +53,7 @@
     grid.addEventListener('click', e => {
         const b = e.target && typeof e.target.closest === 'function' ? e.target.closest('button[data-symbol]') : null;
         if (b)
-            insert(b.dataset.symbol);
+            insert(b.dataset['symbol']);
     });
     // Preserve the text selection when using a pointer to choose a symbol.
     picker.addEventListener('mousedown', e => { if (e.target && typeof e.target.closest === 'function' && e.target.closest('button[data-symbol]'))
@@ -62,7 +62,7 @@
     function count() {
         document.getElementById('lm-nick-count').textContent = Array.from(input.value).length + ' / ' + nickGenerator.maxLength;
         status.textContent = '';
-        delete status.dataset.i18n;
+        delete status.dataset['i18n'];
     }
     input.addEventListener('input', count);
     count();

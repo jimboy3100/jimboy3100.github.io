@@ -2184,7 +2184,7 @@
     LM.voice.setPttHeld = controller.setPttHeld;
     LM.voice.toggleMute = controller.toggleMute;
     LM.voice.estimateVoiceMesh = estimateVoiceMesh;
-    (LM.voice as unknown as Record<string, unknown>)._room = controller;
+    (LM.voice as unknown as Record<string, unknown>)['_room'] = controller;
 
     if (typeof document !== 'undefined' && (document.readyState === 'complete' || document.readyState === 'interactive')) {
         controller.init();

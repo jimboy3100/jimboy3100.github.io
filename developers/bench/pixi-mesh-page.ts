@@ -749,7 +749,7 @@
         var res: CompareResult = { pixi: pixiVer, scene: B.state().name, settings: {} };
         var dms = window.defaultmapsettings as unknown as Record<string, unknown>;
         ['jellyPhisycs', 'rainbowFood', 'transparentCells', 'transparentViruses', 'virusGlow', 'noColors', 'glAntialias', 'customSkins'].forEach(function (k) { res.settings[k] = dms[k]; });
-        res.settings.virusStrokeSize = window.defaultSettings.virusStrokeSize;
+        res.settings['virusStrokeSize'] = window.defaultSettings.virusStrokeSize;
         B.pause(true);
         await sleep(400);
         /* take the frames over: the game's loop keeps running, its renderFrame does nothing */

@@ -207,7 +207,7 @@
     var _verPending = 2, _verMerged = false;
 
     function syncSkinArrExport(): void {
-        runtime.skin_arr = selectedIds.slice();
+        runtime['skin_arr'] = selectedIds.slice();
     }
 
     function nodeIsConnected(node: Node & { isConnected?: boolean }): boolean {
@@ -383,15 +383,15 @@
         }
         var entries: SkinEntry[] = [];
         var seenIds = new Set<string>();
-        var lmCfg = parsedRoot ? record(parsedRoot.gameConfig) : null;
+        var lmCfg = parsedRoot ? record(parsedRoot['gameConfig']) : null;
         var lmEquip = lmCfg && lmCfg['Gameplay - Equippable Skins'];
 
         if (Array.isArray(lmEquip)) {
             for (var i = 0; i < lmEquip.length; i++) {
                 var row = record(lmEquip[i]);
                 if (!row) continue;
-                var rawPid = typeof row.productId === 'string' ? row.productId : (typeof row.id === 'string' ? row.id : '');
-                var rawImg = typeof row.image === 'string' ? row.image : '';
+                var rawPid = typeof row['productId'] === 'string' ? row['productId'] : (typeof row['id'] === 'string' ? row['id'] : '');
+                var rawImg = typeof row['image'] === 'string' ? row['image'] : '';
                 if (!rawPid || !rawImg || /uses_spine/i.test(rawImg)) continue;
                 var norm = normalizeSafeSkinId(rawPid);
                 var safeImg = normalizeSafeRelativeImage(rawImg);
@@ -1064,10 +1064,10 @@
             /* Bound once-only fallback handler guarding generation + connectivity (WEB-014) */
             (function (boundImg: HTMLImageElement) {
                 boundImg.addEventListener('error', function () {
-                    if (pageRenderGen !== renderGen || !nodeIsConnected(boundImg) || boundImg.dataset.fallbackApplied === '1') {
+                    if (pageRenderGen !== renderGen || !nodeIsConnected(boundImg) || boundImg.dataset['fallbackApplied'] === '1') {
                         return;
                     }
-                    boundImg.dataset.fallbackApplied = '1';
+                    boundImg.dataset['fallbackApplied'] = '1';
                     boundImg.src = FALLBACK_ICON_URL;
                 }, { once: true });
             })(imgEl);
@@ -1172,8 +1172,8 @@
 
     function imgLoadedEvent(i: string | number): void {
         var el = optionalElement(String(i), HTMLImageElement);
-        if (!el || !nodeIsConnected(el) || el.dataset.fallbackApplied === '1') return;
-        el.dataset.fallbackApplied = '1';
+        if (!el || !nodeIsConnected(el) || el.dataset['fallbackApplied'] === '1') return;
+        el.dataset['fallbackApplied'] = '1';
         el.src = FALLBACK_ICON_URL;
     }
 
@@ -1192,24 +1192,24 @@
     }
 
     runtime.AgarVersionDestinations = AgarVersionDestinations;
-    runtime.AgarVersionDestinations2 = AgarVersionDestinations2;
-    runtime.startProject = startProject;
-    runtime.changeFunction = changeFunction;
-    runtime.populateLibConfig = populateLibConfig;
-    runtime.sA = sA;
-    runtime.c = c;
-    runtime.showCode = showCode;
-    runtime.refreshSelection = refreshSelection;
-    runtime.toggleSelection = toggleSelection;
-    runtime.loadPage = loadPage;
-    runtime.getCode = getCode;
-    runtime.imgLoaded = imgLoaded;
-    runtime.imgLoadedEvent = imgLoadedEvent;
-    runtime.lmSkinName = lmSkinName;
+    runtime['AgarVersionDestinations2'] = AgarVersionDestinations2;
+    runtime['startProject'] = startProject;
+    runtime['changeFunction'] = changeFunction;
+    runtime['populateLibConfig'] = populateLibConfig;
+    runtime['sA'] = sA;
+    runtime['c'] = c;
+    runtime['showCode'] = showCode;
+    runtime['refreshSelection'] = refreshSelection;
+    runtime['toggleSelection'] = toggleSelection;
+    runtime['loadPage'] = loadPage;
+    runtime['getCode'] = getCode;
+    runtime['imgLoaded'] = imgLoaded;
+    runtime['imgLoadedEvent'] = imgLoadedEvent;
+    runtime['lmSkinName'] = lmSkinName;
     runtime.isObject = isObject;
-    runtime._verId = shared.verId;
-    runtime._verMerge = _verMerge;
-    runtime.catalog = function () { return catalog.slice(); };
+    runtime['_verId'] = shared.verId;
+    runtime['_verMerge'] = _verMerge;
+    runtime['catalog'] = function () { return catalog.slice(); };
 
     AgarVersionDestinations();
 })();

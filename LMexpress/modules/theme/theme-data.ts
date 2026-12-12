@@ -100,15 +100,15 @@
         try {
             var st = getComputedStyle(document.documentElement);
             var rad = parseFloat(st.getPropertyValue('--lm-radius')), rs = parseFloat(st.getPropertyValue('--lm-radius-s'));
-            if (isFinite(rad)) d.rad = String(rad);
-            if (isFinite(rad) && isFinite(rs)) d.rs = String(rs);
+            if (isFinite(rad)) d['rad'] = String(rad);
+            if (isFinite(rad) && isFinite(rs)) d['rs'] = String(rs);
         } catch (e) { }
         try {
             var chosen = window.LMi18n && typeof window.LMi18n.chosen === 'function'
                 ? (window.LMi18n.chosen() || (typeof window.LMi18n.num === 'function' ? window.LMi18n.num() : null))
                 : localStorage.getItem('languagemod');
             var lang = chosen && /^\s*(?:[1-9]|1[0-6])\s*$/.test(String(chosen)) ? parseInt(String(chosen), 10) : NaN;
-            if (lang >= 1 && lang <= 16) d.lang = String(lang);
+            if (lang >= 1 && lang <= 16) d['lang'] = String(lang);
         } catch (e) { }
         return d;
     }
@@ -117,7 +117,7 @@
     function themeToken() {
         try {
             var d = themeData(), s = utf8ToBase64(JSON.stringify(d));
-            if (s.length > MAX && d.bg) { d.bg = ''; s = utf8ToBase64(JSON.stringify(d)); }
+            if (s.length > MAX && d['bg']) { d['bg'] = ''; s = utf8ToBase64(JSON.stringify(d)); }
             return s && s.length <= MAX ? s : '';
         } catch (e) { return ''; }
     }

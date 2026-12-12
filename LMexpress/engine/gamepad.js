@@ -637,8 +637,8 @@
             return;
         var st = window.LMSmallTools;
         try {
-            if (st && typeof st.radialClose === 'function')
-                st.radialClose();
+            if (st && typeof st['radialClose'] === 'function')
+                st['radialClose']();
         }
         catch (e) { }
     }

@@ -8,8 +8,8 @@
     const button=root?.querySelector('.lc-tagline-output');
     const output=button?.firstElementChild;
     const phrases=root?Array.from(root.querySelectorAll('.lc-tagline-phrase')):[];
-    if(!root||!button||!output||!phrases.length||root.dataset.scrambleReady)return;
-    root.dataset.scrambleReady='true';
+    if(!root||!button||!output||!phrases.length||root.dataset['scrambleReady'])return;
+    root.dataset['scrambleReady']='true';
     const chars='!<>-_\\/[]{}—=+*^?#________';
     const reduced=matchMedia('(prefers-reduced-motion: reduce)');
     const segmenter=typeof Intl.Segmenter==='function'?new Intl.Segmenter(undefined,{granularity:'grapheme'}):null;
@@ -22,14 +22,14 @@
     function phrase(i: number): string{return phrases[i]?.textContent!.trim()||brand;}
     function active(): boolean{return !paused&&!reduced.matches&&visible&&!document.hidden&&!suspended&&root!.isConnected&&root!.getClientRects().length>0;}
     function settle(text: string){
-        settled=target=text;output!.textContent=text;root!.dataset.scrambleState='settled';
+        settled=target=text;output!.textContent=text;root!.dataset['scrambleState']='settled';
     }
     function cancel(){
         if(raf)cancelAnimationFrame(raf);
         if(timer)clearTimeout(timer);
         raf=timer=0;startTime=null;
         if(reduced.matches)settle(brand);
-        else if(root!.dataset.scrambleState==='scrambling')settle(target);
+        else if(root!.dataset['scrambleState']==='scrambling')settle(target);
     }
     function schedule(delay=hold){
         if(!active()||raf||timer)return;
@@ -43,7 +43,7 @@
             const start=Math.floor(Math.random()*40);
             return {from:from[i]||'',to:to[i]||'',start,end:start+Math.floor(Math.random()*40),char:''};
         });
-        startTime=null;lastFrame=-1;root!.dataset.scrambleState='scrambling';
+        startTime=null;lastFrame=-1;root!.dataset['scrambleState']='scrambling';
         raf=requestAnimationFrame(draw);
     }
     function draw(now: number){

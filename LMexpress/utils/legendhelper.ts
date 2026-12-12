@@ -131,9 +131,9 @@ function _lmTemplateKeepPersonal() {
     if (!box) return;
     try {
         var o: Record<string, unknown> = JSON.parse(box.value);
-        delete o.ogarioPlayerProfiles;
-        delete o.ogarioHotkeys;
-        delete o.ogarioCommands;
+        delete o['ogarioPlayerProfiles'];
+        delete o['ogarioHotkeys'];
+        delete o['ogarioCommands'];
         box.value = JSON.stringify(o);
     } catch (e) { }
 }

@@ -51,8 +51,8 @@
                 tcm2.rainbowOn = true;
                 if (tcm2.installed) return;
                 tcm2.installed = true;
-                var proto = tcm2.prototypes.canvas, prev = proto.fillText;
-                proto.fillText = /** @this {CanvasRenderingContext2D} */ function (this: CanvasRenderingContext2D) {
+                var proto = tcm2.prototypes.canvas, prev = proto['fillText'];
+                proto['fillText'] = /** @this {CanvasRenderingContext2D} */ function (this: CanvasRenderingContext2D) {
                     var a = this;
                     if (!tcm2.rainbowOn || !a.canvas || a.canvas.id === 'minimap' || a.canvas.id === 'minimap-sectors') {
                         return prev.apply(a, arguments as unknown as unknown[]);

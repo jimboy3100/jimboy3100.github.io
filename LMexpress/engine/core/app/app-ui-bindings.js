@@ -494,12 +494,12 @@
             $(document).on("click", ".btn-mute-user", /** @this {HTMLElement} */ function () {
                 var template = $(this);
                 app.muteChatUser(app.chatUserIdOf(template.attr("data-user-id")));
-                template.removeClass("btn-red btn-mute-user").addClass("btn-green btn-unmute-user").text(textLanguage.unmute);
+                template.removeClass("btn-red btn-mute-user").addClass("btn-green btn-unmute-user").text(textLanguage['unmute']);
             });
             $(document).on("click", ".btn-unmute-user", /** @this {HTMLElement} */ function () {
                 var template = $(this);
                 app.unmuteChatUser(app.chatUserIdOf(template.attr("data-user-id")));
-                template.removeClass("btn-green btn-unmute-user").addClass("btn-red btn-mute-user").text(textLanguage.mute);
+                template.removeClass("btn-green btn-unmute-user").addClass("btn-red btn-mute-user").text(textLanguage['mute']);
             });
             $(document).on("click", ".chat-sound-notifications", /** @param {LmJqEvent} result */ function (result) {
                 result.preventDefault();

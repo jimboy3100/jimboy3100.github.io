@@ -110,7 +110,7 @@
             put('UserscriptEnabled' + s, 'UserscriptEnabled' + s);
             put('Userscripttext1' + s, 'Userscripttext1' + s);
         }
-        obj.legendSettings = ls;
+        obj['legendSettings'] = ls;
         return obj;
     }
     /* ---- import helpers ------------------------------------------------ */
@@ -448,8 +448,8 @@
             importSet(m.ls, ls[m.json]);
         });
         /* Additional mapped keys for import only */
-        importSet('MAINBTBtn', ls.MAINBTBtn);
-        importSet('dyinglight1load', ls.dyinglight1load);
+        importSet('MAINBTBtn', ls['MAINBTBtn']);
+        importSet('dyinglight1load', ls['dyinglight1load']);
         /* Simple keys (the Discord webhooks are asked about below) */
         SIMPLE_KEYS.forEach(function (k) {
             if (!WEBHOOK_KEYS[k])
@@ -564,23 +564,23 @@
                 var item = parsed[i];
                 if (!isPlainRecord(item))
                     continue;
-                var bag = item.bag;
+                var bag = item['bag'];
                 if (bag !== 'ogarioSettings' && bag !== 'ogarioThemeSettings' && bag !== 'ogarioHotkeys')
                     continue;
-                if (typeof item.id !== 'string' || typeof item.t !== 'number' || !Number.isFinite(item.t) || !isPlainRecord(item.diff))
+                if (typeof item['id'] !== 'string' || typeof item['t'] !== 'number' || !Number.isFinite(item['t']) || !isPlainRecord(item['diff']))
                     continue;
                 /* each change is a [before, after] pair: a damaged one (null, a number) made Restore and
                  * its preview throw for this entry and every older one; it is left out */
                 var diff = Object.create(null), dn = 0;
-                for (var dk in item.diff) {
-                    var pair = item.diff[dk];
-                    if (Object.prototype.hasOwnProperty.call(item.diff, dk) && Array.isArray(pair)) {
+                for (var dk in item['diff']) {
+                    var pair = item['diff'][dk];
+                    if (Object.prototype.hasOwnProperty.call(item['diff'], dk) && Array.isArray(pair)) {
                         diff[dk] = pair;
                         dn++;
                     }
                 }
                 if (dn)
-                    out.push({ id: item.id, t: item.t, bag: bag, diff: diff });
+                    out.push({ id: item['id'], t: item['t'], bag: bag, diff: diff });
             }
             return out;
         }
@@ -999,19 +999,19 @@
                 assertHistoryOwned('ogarioSettings');
                 var gStr = JSON.stringify(targets.ogarioSettings);
                 localStorage.setItem('ogarioSettings', gStr);
-                writtenLs.ogarioSettings = gStr;
+                writtenLs['ogarioSettings'] = gStr;
             }
             if (targets.ogarioThemeSettings) {
                 assertHistoryOwned('ogarioThemeSettings');
                 var tStr = JSON.stringify(targets.ogarioThemeSettings);
                 localStorage.setItem('ogarioThemeSettings', tStr);
-                writtenLs.ogarioThemeSettings = tStr;
+                writtenLs['ogarioThemeSettings'] = tStr;
             }
             if (targets.ogarioHotkeys) {
                 assertHistoryOwned('ogarioHotkeys');
                 var hStr = JSON.stringify(targets.ogarioHotkeys);
                 localStorage.setItem('ogarioHotkeys', hStr);
-                writtenLs.ogarioHotkeys = hStr;
+                writtenLs['ogarioHotkeys'] = hStr;
             }
             var nextHist = list.slice(idx + 1);
             assertHistoryOwned(HISTORY_KEY);
@@ -1398,19 +1398,19 @@
                 try {
                     oldProfiles = localStorage.getItem('ogarioPlayerProfiles');
                     oldSettings = localStorage.getItem('ogarioSettings');
-                    if (oldProfiles !== clean.ogarioPlayerProfiles) {
-                        localStorage.setItem('ogarioPlayerProfiles', clean.ogarioPlayerProfiles);
+                    if (oldProfiles !== clean['ogarioPlayerProfiles']) {
+                        localStorage.setItem('ogarioPlayerProfiles', clean['ogarioPlayerProfiles']);
                         wroteProfiles = true;
                     }
-                    if (oldSettings !== clean.ogarioSettings) {
-                        localStorage.setItem('ogarioSettings', clean.ogarioSettings);
+                    if (oldSettings !== clean['ogarioSettings']) {
+                        localStorage.setItem('ogarioSettings', clean['ogarioSettings']);
                         changed = true;
-                        changedKeys.ogarioSettings = true;
+                        changedKeys['ogarioSettings'] = true;
                     }
                     profilesAccepted = true;
                     if (wroteProfiles) {
                         changed = true;
-                        changedKeys.ogarioPlayerProfiles = true;
+                        changedKeys['ogarioPlayerProfiles'] = true;
                     }
                 }
                 catch (ePair) {
@@ -1419,7 +1419,7 @@
                     // undo only the list value this attempt still owns. Never fit it to the old count.
                     if (wroteProfiles) {
                         try {
-                            if (localStorage.getItem('ogarioPlayerProfiles') === clean.ogarioPlayerProfiles) {
+                            if (localStorage.getItem('ogarioPlayerProfiles') === clean['ogarioPlayerProfiles']) {
                                 if (oldProfiles === null)
                                     localStorage.removeItem('ogarioPlayerProfiles');
                                 else
@@ -1497,9 +1497,9 @@
              * A refused write leaves the preview running. If gameplay was replaced, reverting
              * its temporary sounds must not save the old gameplay bag over the new one. */
             var tw = window.LMThemeWorkshop;
-            if (tw && typeof tw.settle === 'function' && (changedKeys.ogarioThemeSettings || changedKeys.ogarioSettings)) {
+            if (tw && typeof tw.settle === 'function' && (changedKeys['ogarioThemeSettings'] || changedKeys['ogarioSettings'])) {
                 try {
-                    tw.settle(!!changedKeys.ogarioSettings);
+                    tw.settle(!!changedKeys['ogarioSettings']);
                 }
                 catch (eTw) { }
             }
@@ -1514,10 +1514,10 @@
             if (Object.prototype.hasOwnProperty.call(clean, 'ogarioHotkeys') &&
                 !Object.prototype.hasOwnProperty.call(clean, 'ogarioHotkeysKnown') &&
                 !hotkeysWriteFailed) {
-                var bindingsStored = !!changedKeys.ogarioHotkeys;
+                var bindingsStored = !!changedKeys['ogarioHotkeys'];
                 if (!bindingsStored) {
                     try {
-                        bindingsStored = localStorage.getItem('ogarioHotkeys') === clean.ogarioHotkeys;
+                        bindingsStored = localStorage.getItem('ogarioHotkeys') === clean['ogarioHotkeys'];
                     }
                     catch (eGet) {
                         bindingsStored = false;
@@ -1535,7 +1535,7 @@
                         try {
                             localStorage.removeItem('ogarioHotkeysKnown');
                             changed = true;
-                            changedKeys.ogarioHotkeys = true;
+                            changedKeys['ogarioHotkeys'] = true;
                         }
                         catch (eKn) {
                             writeFailed = true;
@@ -1557,13 +1557,13 @@
                 /* pulled profiles: the profile count's setter (setProfileCount) must not fit this
                  * device's old list to the pulled count and write it over the pulled list before
                  * _lmImportProfilesLive below reads it, as during an import (#146 LM-ORG-10) */
-                var applyProfiles = changedKeys.ogarioPlayerProfiles || (pairedProfiles && profilesAccepted && changedKeys.ogarioSettings);
+                var applyProfiles = changedKeys['ogarioPlayerProfiles'] || (pairedProfiles && profilesAccepted && changedKeys['ogarioSettings']);
                 if (applyProfiles && app) {
                     profilesHeldBy = app;
                     wasProfilesPending = app._lmImportProfilesPending;
                     app._lmImportProfilesPending = true;
                 }
-                if (changedKeys.ogarioSettings && app && typeof app.loadSettings === 'function') {
+                if (changedKeys['ogarioSettings'] && app && typeof app.loadSettings === 'function') {
                     app.loadSettings();
                     if (liveG && prevG) {
                         var wasB = app._lmBatchSave;
@@ -1603,7 +1603,7 @@
                         catch (eSave) { }
                     }
                 }
-                if (changedKeys.ogarioThemeSettings && liveT) {
+                if (changedKeys['ogarioThemeSettings'] && liveT) {
                     var st = window.Settings;
                     if (st && typeof st.loadThemeSettings === 'function')
                         st.loadThemeSettings();
@@ -1616,7 +1616,7 @@
                     }
                     syncThemeLiveAndUi(tChanged, liveT);
                 }
-                if (changedKeys.ogarioHotkeys) {
+                if (changedKeys['ogarioHotkeys']) {
                     var pulledHk = readStoredBag('ogarioHotkeys');
                     var liveHk = window.hotkeys;
                     if (liveHk) {
@@ -1631,7 +1631,7 @@
                     }
                     refreshHotkeysLive();
                 }
-                if (changedKeys.ogarioCommands && app && typeof app._lmImportCommandsLive === 'function') {
+                if (changedKeys['ogarioCommands'] && app && typeof app._lmImportCommandsLive === 'function') {
                     try {
                         app._lmImportCommandsLive();
                     }

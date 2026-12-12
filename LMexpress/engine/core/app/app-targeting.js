@@ -103,7 +103,7 @@
                     this.privateMiniMap = false;
                     $('#target-skin, #target-nick, #target-summary').hide();
                     $("#target-hud").hide();
-                    $('#target-status').show().text(textLanguage.targetNotSet);
+                    $('#target-status').show().text(textLanguage['targetNotSet']);
                     $('#target-panel-hud a').removeClass('active'); //$('#target-status').show().text('[' + textLanguage.targetNotSet + ']'), $('#target-panel-hud a').removeClass('active');
                     break;
                 case 1:
@@ -271,8 +271,7 @@
                 ? Number(ogario
                     .targetDistance)
                 : 0;
-            var summaryHtml = textLanguage
-                .targetDistance +
+            var summaryHtml = textLanguage['targetDistance'] +
                 ': <span class="hud-main-color">' +
                 targetDistance +
                 ' [' +
@@ -288,8 +287,7 @@
                 }
                 summaryHtml +=
                     ' | ' +
-                        textLanguage
-                            .targetMass +
+                        textLanguage['targetMass'] +
                         ': <span class="hud-main-color">' +
                         this.shortMassFormat(safeMass +
                             playerMass) +

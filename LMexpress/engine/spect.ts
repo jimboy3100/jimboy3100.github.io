@@ -2465,7 +2465,7 @@ class Spect {
                 /* AP-05: as the main connection (world-cell-updates.js): the indexed lookup, no
                  * closure per cell, and an account without a friend clears the previous fbID */
                 let friend = legendmod.fbOnline.length ? _lmFbFriend(legendmod.fbOnline, accountID) : undefined;
-                if (friend !== undefined) cell.fbID = friend.fbId;
+                if (friend !== undefined) cell.fbID = friend['fbId'];
                 else if (cell.fbID !== undefined) cell.fbID = undefined;
             }
             if (extendedFlags & 2) {

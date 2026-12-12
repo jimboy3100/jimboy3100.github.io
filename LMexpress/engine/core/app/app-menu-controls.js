@@ -17,7 +17,7 @@
         },
         /* A label, or its English text when the language has none (Polish showed "undefined"). */
         _lmMenuText(key) {
-            return textLanguage[key] || (typeof displayText !== 'undefined' && displayText.en && displayText.en[key]) || key;
+            return textLanguage[key] || (typeof displayText !== 'undefined' && displayText['en'] && displayText['en'][key]) || key;
         },
         /* head: optional text key for the heading. The box keeps 'section' as its class, which
          * the probes and the modules use to find it. */

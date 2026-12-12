@@ -56,20 +56,20 @@ function lmRenderBackendNote(): boolean {
 function lmFoldRenderBackend(s: LmStoredSettings): boolean {
     /** @param {string} k */
     var has = function (k: string) { return Object.prototype.hasOwnProperty.call(s, k); };
-    var was = JSON.stringify([s.renderBackend, s.pixiRenderer, s.webgl2Acceleration]);
-    var rb = has('renderBackend') ? lmSettingValue('renderBackend', s.renderBackend) : undefined;
+    var was = JSON.stringify([s['renderBackend'], s['pixiRenderer'], s['webgl2Acceleration']]);
+    var rb = has('renderBackend') ? lmSettingValue('renderBackend', s['renderBackend']) : undefined;
     if (rb === undefined && (has('pixiRenderer') || has('webgl2Acceleration'))) {
         /* older saves kept "true" / "false" strings */
-        var glOff = s.webgl2Acceleration === false || s.webgl2Acceleration === 'false';
+        var glOff = s['webgl2Acceleration'] === false || s['webgl2Acceleration'] === 'false';
         rb = glOff ? 'canvas' : 'auto';
-        if (!glOff && (s.pixiRenderer === false || s.pixiRenderer === 'false')) _lmRenderBackend.note = true;
+        if (!glOff && (s['pixiRenderer'] === false || s['pixiRenderer'] === 'false')) _lmRenderBackend.note = true;
     }
     if (rb !== undefined) {
-        s.renderBackend = rb;
-        s.pixiRenderer = rb !== 'webgl';
-        s.webgl2Acceleration = rb !== 'canvas';
+        s['renderBackend'] = rb;
+        s['pixiRenderer'] = rb !== 'webgl';
+        s['webgl2Acceleration'] = rb !== 'canvas';
     }
-    return JSON.stringify([s.renderBackend, s.pixiRenderer, s.webgl2Acceleration]) !== was;
+    return JSON.stringify([s['renderBackend'], s['pixiRenderer'], s['webgl2Acceleration']]) !== was;
 }
 /* The Renderer select of Settings > Animation (setMenu, app-menu-build.js): one choice (renderBackend;
  * it was the switch "Renderer: PixiJS"). WebGPU is not offered until it measurably wins (#74):

@@ -112,7 +112,7 @@
         /** @type {Record<string, LmGcVisualBundleRow>} */
         var bundleLookup: Record<string, LmGcVisualBundleRow> = {};
         for (var b = 0; b < bundles.length; b++) {
-            if (bundles[b] && bundles[b].bundleId) bundleLookup[bundles[b].bundleId] = bundles[b];
+            if (bundles[b] && bundles[b]['bundleId']) bundleLookup[bundles[b]['bundleId']] = bundles[b];
         }
 
         // Build product lookup for bundle contents
@@ -121,7 +121,7 @@
         for (var bp = 0; bp < bundleProducts.length; bp++) {
             var bundleProduct = bundleProducts[bp];
             if (!bundleProduct) continue;
-            var bpId = bundleProduct.id || bundleProduct.bundleId;
+            var bpId = bundleProduct['id'] || bundleProduct['bundleId'];
             if (!bpId) continue;
             if (!productLookup[bpId]) productLookup[bpId] = [];
             productLookup[bpId].push(bundleProduct);
@@ -138,13 +138,13 @@
         for (var i = 0; i < iaps.length; i++) {
             var deal = iaps[i];
             if (!deal) continue;
-            var bundleInfo = bundleLookup[deal.bundleId] || {};
-            var price = (LM.shop && typeof LM.shop._sdDealPriceLabel === 'function') ? LM.shop._sdDealPriceLabel(deal.priceTier) : '';
+            var bundleInfo = bundleLookup[deal['bundleId']] || {};
+            var price = (LM.shop && typeof LM.shop._sdDealPriceLabel === 'function') ? LM.shop._sdDealPriceLabel(deal['priceTier']) : '';
             var desc = _bundleDesc(bundleInfo,
-                String(deal.bundleId || deal.id || '').replace(/com\.miniclip\.agar\.io\./g, '').replace(/_/g, ' '));
+                String(deal['bundleId'] || deal['id'] || '').replace(/com\.miniclip\.agar\.io\./g, '').replace(/_/g, ' '));
 
             // Resolve skins via Gameplay - Equippable Skins for proper names
-            var resolvedSkins = (LM.shop && typeof LM.shop.getDealSkinEntries === 'function') ? LM.shop.getDealSkinEntries(deal.bundleId) : [];
+            var resolvedSkins = (LM.shop && typeof LM.shop.getDealSkinEntries === 'function') ? LM.shop.getDealSkinEntries(deal['bundleId']) : [];
             /** @type {Record<string, boolean>} */
             var resolvedSkinPids: Record<string, boolean> = {};
             for (var rs = 0; rs < resolvedSkins.length; rs++) {
@@ -153,7 +153,7 @@
             }
 
             // Figure out what's in the bundle
-            var contents = productLookup[deal.bundleId] || [];
+            var contents = productLookup[deal['bundleId']] || [];
             var contentText = '';
 
             // Show resolved skin names first (proper titles from config)
@@ -180,8 +180,8 @@
             if (!contentText) contentText = '<span style="font-size: 10px; color: ' + t.tc2 + ';">' + _lmsdE('lmx.sd.bundle') + '</span>';
 
             // Resolve all deal skin entries and render small skin icons
-            var skinImgs = (LM.shop && typeof LM.shop.getDealSkinImages === 'function' ? LM.shop.getDealSkinImages(deal.bundleId) : []).map(_sdEscHtml);
-            var skinMiniIconsHtml = (LM.shop && typeof LM.shop.renderDealSkinMiniIcons === 'function') ? LM.shop.renderDealSkinMiniIcons(deal.bundleId, 6) : '';
+            var skinImgs = (LM.shop && typeof LM.shop.getDealSkinImages === 'function' ? LM.shop.getDealSkinImages(deal['bundleId']) : []).map(_sdEscHtml);
+            var skinMiniIconsHtml = (LM.shop && typeof LM.shop.renderDealSkinMiniIcons === 'function') ? LM.shop.renderDealSkinMiniIcons(deal['bundleId'], 6) : '';
 
             // Build the icon area — 0, 1, 2, or 3 skin previews
             var iconHtml = '';
@@ -214,7 +214,7 @@
                 titleHtml: _sdEscHtml(desc),
                 subtitleHtml: '<div style="line-height:1.4;margin-top:2px;">' + contentText + skinMiniIconsHtml + '</div>',
                 priceHtml: '<div style="font-size:14px;font-weight:700;color:' + t.mc + ';">' + price + '</div>',
-                buttonHtml: /** @type {NonNullable<LmShop['dealBuyButton']>} */ ((LM.shop.dealBuyButton) as NonNullable<LmShop['dealBuyButton']>)({ label: _lmsdE('lmx.sd.buy'), bg: t.b1, color: t.btc, classes: 'deal-buy-btn', attrs: 'data-deal-id="' + _sdEscHtml(deal.id) + '" data-deal-desc="' + _sdEscHtml(desc) + '"' })
+                buttonHtml: /** @type {NonNullable<LmShop['dealBuyButton']>} */ ((LM.shop.dealBuyButton) as NonNullable<LmShop['dealBuyButton']>)({ label: _lmsdE('lmx.sd.buy'), bg: t.b1, color: t.btc, classes: 'deal-buy-btn', attrs: 'data-deal-id="' + _sdEscHtml(deal['id']) + '" data-deal-desc="' + _sdEscHtml(desc) + '"' })
             });
         }
 
@@ -223,14 +223,14 @@
             var sp = softPurchases[s];
             if (!sp) continue;
             /* Live config rows use id / currencyProductId (older ones purchaseId / currencyType). */
-            var spId = String(sp.purchaseId || sp.id || '');
+            var spId = String(sp['purchaseId'] || sp['id'] || '');
             if (!spId || !/^[\w.+\-]+$/.test(spId)) continue;
-            sp = { purchaseId: spId, currencyType: sp.currencyType || sp.currencyProductId, currencyAmount: sp.currencyAmount };
+            sp = { purchaseId: spId, currencyType: sp['currencyType'] || sp['currencyProductId'], currencyAmount: sp['currencyAmount'] };
             var spDesc = spId.replace(/com\.miniclip\.agar\.io\./g, '').replace(/_/g, ' ');
-            var currType = String(sp.currencyType || '').toLowerCase().replace(/[^\w ]/g, '');
+            var currType = String(sp['currencyType'] || '').toLowerCase().replace(/[^\w ]/g, '');
             var currIcon = currType.indexOf('dna') !== -1 ? '🧬' : '💰';
             /* a number only: it goes into the HTML and the inline onclick (a custom config URL can set it) */
-            var currAmount = Number(sp.currencyAmount);
+            var currAmount = Number(sp['currencyAmount']);
             if (!isFinite(currAmount) || currAmount < 0) currAmount = 0;
 
             // Skip skin and potion purchases (shown in skins tab)
@@ -246,7 +246,7 @@
                 iconHtml: _dic(dealIcon, t, dealBorder),
                 titleHtml: spDesc, titleColor: dealBorder,
                 subtitleHtml: '<div style="font-size:11px;color:' + t.tc2 + ';">' + currIcon + ' ' + currAmount.toLocaleString() + ' ' + currType + '</div>',
-                buttonHtml: _dbb({ label: _lmsdE('lmx.sd.buy'), bg: dealBorder, color: t.btc, padding: '4px 14px', attrs: 'onclick="buyDealSoft(\'' + sp.purchaseId + '\', ' + currAmount + ', \'' + currType + '\')"' })
+                buttonHtml: _dbb({ label: _lmsdE('lmx.sd.buy'), bg: dealBorder, color: t.btc, padding: '4px 14px', attrs: 'onclick="buyDealSoft(\'' + sp['purchaseId'] + '\', ' + currAmount + ', \'' + currType + '\')"' })
             });
         }
 
@@ -287,12 +287,12 @@
         var promoActive = window._lmOfficialPromotion;
         for (var obi = 0; obi < activeOfferBundles.length; obi++) {
             var ob = activeOfferBundles[obi];
-            var obBundle = bundleLookup[ob.bundleId] || {};
-            var obDesc = _bundleDesc(obBundle, String(ob.bundleId || '').replace(/_/g, ' '));
+            var obBundle = bundleLookup[ob['bundleId']] || {};
+            var obDesc = _bundleDesc(obBundle, String(ob['bundleId'] || '').replace(/_/g, ' '));
 
             /* Check if this exact bundle is confirmed via live promo */
             var isConfirmed = promoActive && promoActive.config &&
-                !!(LM.shop && typeof LM.shop._promoConfigHasSkin === 'function' && LM.shop._promoConfigHasSkin(promoActive.config, ob.bundleId));
+                !!(LM.shop && typeof LM.shop._promoConfigHasSkin === 'function' && LM.shop._promoConfigHasSkin(promoActive.config, ob['bundleId']));
 
             var obBorder = isConfirmed ? '#ff9800' : t.b3;
             var obIcon = isConfirmed ? '🎁' : '🎲';
@@ -301,8 +301,8 @@
                 ? ''
                 : '<div style="font-size:9px;color:#ff9800;margin-top:2px;">⚠ ' + _lmsdE('lmx.sd.mayReject') + '</div>';
 
-            var obFromDate = new Date(ob.availableFrom).toLocaleDateString();
-            var obToDate = new Date(ob.availableTo).toLocaleDateString();
+            var obFromDate = new Date(ob['availableFrom']).toLocaleDateString();
+            var obToDate = new Date(ob['availableTo']).toLocaleDateString();
 
             html += _dc({
                 theme: t, borderColor: obBorder + '44',
@@ -310,7 +310,7 @@
                 titleHtml: _sdEscHtml(obDesc), titleColor: obBorder,
                 subtitleHtml: '<div style="font-size:10px;color:' + t.tc2 + ';">' + obFromDate + ' — ' + obToDate + '</div>',
                 extraHtml: obWarning,
-                buttonHtml: _dbb({ label: obLabel, bg: obBorder, color: t.btc, padding: '4px 14px', classes: 'deal-offer-btn', attrs: 'data-offer-bundle-id="' + _sdEscHtml(ob.bundleId) + '" data-offer-desc="' + _sdEscHtml(obDesc) + '"' })
+                buttonHtml: _dbb({ label: obLabel, bg: obBorder, color: t.btc, padding: '4px 14px', classes: 'deal-offer-btn', attrs: 'data-offer-bundle-id="' + _sdEscHtml(ob['bundleId']) + '" data-offer-desc="' + _sdEscHtml(obDesc) + '"' })
             });
         }
 
@@ -388,12 +388,12 @@
         var curIaps = curGc['Wallet - In-App Purchases'] || [];
         for (var i = 0; i < curIaps.length; i++) {
             var ci = curIaps[i];
-            if (ci && ci.id) activeKeys['iap|' + ci.id + '|' + (ci.bundleId || '')] = true;
+            if (ci && ci['id']) activeKeys['iap|' + ci['id'] + '|' + (ci['bundleId'] || '')] = true;
         }
         var curSoft = curGc['Wallet - Soft Purchases'] || [];
         for (var j = 0; j < curSoft.length; j++) {
             var cs = curSoft[j];
-            var csId = cs && (cs.purchaseId || cs.id);
+            var csId = cs && (cs['purchaseId'] || cs['id']);
             if (csId) activeKeys['soft|' + csId + '|'] = true;
         }
 

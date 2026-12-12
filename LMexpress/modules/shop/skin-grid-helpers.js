@@ -207,9 +207,9 @@
         var item = (sdGc["Wallet - In-App Purchases"] || [])[i];
         /** @type {Record<string, string>} tier -> USD */
         var priceMap = { '2': '1.99', '5': '4.99', '10': '9.99', '20': '19.99', '50': '49.99', '60': '99.99' };
-        var price = priceMap[item.priceTier];
-        var label = price ? item.bundleId + ' = ' + price + ' $' : item.bundleId;
-        select.options[select.options.length] = new Option(label, item.id, item.id);
+        var price = priceMap[item['priceTier']];
+        var label = price ? item['bundleId'] + ' = ' + price + ' $' : item['bundleId'];
+        select.options[select.options.length] = new Option(label, item['id'], item['id']);
     }
     /* ------------------------------------------------------------------ */
     /*  7. populateSD  (L8775-8802)                                       */
@@ -230,7 +230,7 @@
             }
             for (var ik = 0; ik < sdIaps.length; ik++) {
                 var iapItem = sdIaps[ik];
-                if (!existingIds[iapItem.id]) {
+                if (!existingIds[iapItem['id']]) {
                     populateSDlines(select, ik);
                 }
             }
@@ -255,8 +255,8 @@
         var sdGc = Object(GameConfiguration && GameConfiguration.gameConfig);
         var sdBundles = sdGc["Visual - Bundles"] || [];
         for (var i = 0; i < sdBundles.length; i++) {
-            if (sdBundles[i].bundleId == findSDiconlocationString2) {
-                var desc = sdBundles[i].description;
+            if (sdBundles[i]['bundleId'] == findSDiconlocationString2) {
+                var desc = sdBundles[i]['description'];
                 if (typeof desc === 'string' && desc !== 'na') {
                     $("#dealtype").text(desc.replace(/_/g, ' ').replace(' name', ''));
                 }

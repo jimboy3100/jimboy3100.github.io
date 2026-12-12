@@ -186,7 +186,7 @@
             $(".center-container").append('<div id="menu-footer" class="menu-main-color"> <a href="https://www.legendmod.ml" target="_blank">jimboy3100.github.io</a> | ' + this.escapeHTML(this.version) + ' <a href="https://www.legendmod.ml" class="release ogicon-info" target="_blank"></a></div>');
             $("#leftPanel, #rightPanel").addClass("ogario-menu").removeAttr("id");
             $(".agario-profile-panel, .agario-panel-freecoins, .agario-panel-gifting, .agario-shop-panel, #dailyquests-panel").appendTo($("#profile")).removeClass("agario-side-panel");
-            $(".agario-profile-panel").after('<div id="block-warn">' + this.escapeHTML(textLanguage.blockWarn) + '<br><a href="#" id="unblock-popups">' + this.escapeHTML(textLanguage.unblockPopups) + "</a></div>");
+            $(".agario-profile-panel").after('<div id="block-warn">' + this.escapeHTML(textLanguage['blockWarn']) + '<br><a href="#" id="unblock-popups">' + this.escapeHTML(textLanguage['unblockPopups']) + "</a></div>");
             $("#exp-bar").addClass("agario-profile-panel");
 
             $(".left-container").empty();
@@ -230,7 +230,7 @@
 					<button id="brStopFill" class="btn btn-danger btn-sm" style="margin-top:4px;display:none" data-i18n="game2.brStop">${_lmG1e(lmT('game2.brStop'))}</button>
 					</div>
 					</div>`);
-            if (!this.protocolMode) $("#quick-menu").prepend('<a href="#" class="quick-shop ogicon-cart" data-toggle="tab-tooltip" data-placement="left" title="' + this.escapeHTML(textLanguage.page_shop) + '"></a><a href="#" class="quick-free-coins ogicon-coin-dollar" data-toggle="tab-tooltip" data-placement="left" title="' + this.escapeHTML(textLanguage.page_menu_main_free_coins) + '"></a><a href="#" class="quick-free-gifts ogicon-gift" data-toggle="tab-tooltip" data-placement="left" title="' + this.escapeHTML(textLanguage.page_menu_main_gifts) + '"></a><a href="#" class="quick-quests ogicon-trophy" data-toggle="tab-tooltip" data-placement="left" title="' + this.escapeHTML(textLanguage.page_menu_main_dailyquests) + '"></a>');
+            if (!this.protocolMode) $("#quick-menu").prepend('<a href="#" class="quick-shop ogicon-cart" data-toggle="tab-tooltip" data-placement="left" title="' + this.escapeHTML(textLanguage['page_shop']) + '"></a><a href="#" class="quick-free-coins ogicon-coin-dollar" data-toggle="tab-tooltip" data-placement="left" title="' + this.escapeHTML(textLanguage['page_menu_main_free_coins']) + '"></a><a href="#" class="quick-free-gifts ogicon-gift" data-toggle="tab-tooltip" data-placement="left" title="' + this.escapeHTML(textLanguage['page_menu_main_gifts']) + '"></a><a href="#" class="quick-quests ogicon-trophy" data-toggle="tab-tooltip" data-placement="left" title="' + this.escapeHTML(textLanguage['page_menu_main_dailyquests']) + '"></a>');
             $(".party-dialog, .partymode-info").remove();
             $(".agario-party-6").appendTo($(".center-container"));
             $(".right-container").empty();
@@ -238,7 +238,7 @@
             $(".agario-party-6").appendTo($(".agario-party")).addClass("agario-panel agario-side-panel");
             $(".agario-party h4, #cancel-party-btn").remove();
             $(".agario-party .btn").addClass("btn-sm");
-            $(".right-container").append('<div id="skins-panel" class="agario-panel agario-side-panel"><div id="skins"></div><a href="https://www.legendmod.ml/skins/" id="more-skins" class="btn btn-block btn-success" target="_blank">' + this.escapeHTML(textLanguage.moreSkins) + "</a></div>");
+            $(".right-container").append('<div id="skins-panel" class="agario-panel agario-side-panel"><div id="skins"></div><a href="https://www.legendmod.ml/skins/" id="more-skins" class="btn btn-block btn-success" target="_blank">' + this.escapeHTML(textLanguage['moreSkins']) + "</a></div>");
             /* Skin editor removed — use the standalone Skin Checker & Editor at legendmod.ml/skins/skinchecker.html */
             $(".btn-settings, .text-muted, .tosBox, .agario-promo, #agario-web-incentive, span[data-itr='page_option_dark_theme'], #options #darkTheme").remove();
             _lmSuppressAgarAds();
@@ -325,7 +325,7 @@
                     var id = this.getAttribute('data-hk-id');
                     var sl = document.getElementById(id + '-slider');
                     if (sl && $(sl).closest('#theme').length) $('.menu-tabs a[href="#theme"]').first().trigger('click');
-                    else if (window.LMSmallTools && typeof window.LMSmallTools.jump === 'function') window.LMSmallTools.jump(id);
+                    else if (window.LMSmallTools && typeof window.LMSmallTools['jump'] === 'function') window.LMSmallTools['jump'](id);
                     else $('.hotkeys-link').first().trigger('click');
                 });
                 var MOBILE_PREF = '@mobile';
@@ -750,7 +750,7 @@
                 //$("#noSkins").appendTo($(".noSkins")); 
                 //$(".transparencyGroup h5").after('<label class="noColors">' + textLanguage.noColors + " </label>");
                 //$("#noColors").appendTo($(".noColors"));
-                $(".extrasGroup h5").after('<label class="skipStats">' + this.escapeHTML(textLanguage.skipStats) + " </label>");
+                $(".extrasGroup h5").after('<label class="skipStats">' + this.escapeHTML(textLanguage['skipStats']) + " </label>");
                 $("#skipStats").appendTo($(".skipStats"));
                 $("#options").remove();
                 $("#settingsChoice").appendTo($(".extrasGroup")).addClass("select-wrapper");
@@ -902,8 +902,8 @@
             if (!document.getElementById('lm-mb-accounts')) $(".multiBox").first().append('<div id="lm-mb-accounts"></div>');
             if (typeof window.lmMbAccRender === 'function') window.lmMbAccRender();
             //this.addSliderBox(".massGroup", "hideSizes", 0, 37, 1);
-            $("#og-settings").append('<button class="btn btn-block btn-success btn-export">' + this.escapeHTML(textLanguage.exportImport) + "</button>");
-            $("#og-settings").append('<div class="restore-settings"><a href="#" id="lm-restore-settings">' + this.escapeHTML(textLanguage.restoreSettings) + "</a></div>");
+            $("#og-settings").append('<button class="btn btn-block btn-success btn-export">' + this.escapeHTML(textLanguage['exportImport']) + "</button>");
+            $("#og-settings").append('<div class="restore-settings"><a href="#" id="lm-restore-settings">' + this.escapeHTML(textLanguage['restoreSettings']) + "</a></div>");
             /* Bug reports: copy versions, browser, GPU, server and the last errors to the
              * clipboard. Nothing is sent anywhere; the player pastes it into Discord. */
             $("#og-settings").append('<div class="restore-settings"><a href="#" id="lm-copy-debug">' + _lmG1s('game1.set.copyDebug') + '</a></div>');
@@ -917,11 +917,11 @@
             $('#commandSound').closest('.input-box').insertAfter($('#volCommands-slider').closest('.slider-box'));
             $('#virusSoundurl').closest('.input-box').insertAfter($('#virusSound').closest('label'));
             $("body").append('<div id="overlays-hud" data-gamemode=":ffa"><div id="stats-hud" class="hud hud-top stats-hud-color"></div> <div id="top5-hud" class="hud"><h5 class="hud-main-color" style="font-size: 19px">' + _lmG1s('game1.menu.team') + '<span class="team-top"></span></h5><ol id="top5-pos"></ol><div id="top5-total"><span class="hud-main-color ogicon-users"></span> ' + //<div class="hud-main-color team-top-menu"><a href="#" data-limit="5" class="team-top-limit active">5</a> | <a href="#" data-limit="10" class="team-top-limit">10</a> | <a href="#" data-limit="100" class="team-top-limit">100</a></div><ol id="top5-pos"></ol><div id="top5-total"><span class="hud-main-color ogicon-users"></span> ' +
-                this.escapeHTML(textLanguage.totalPartyPlayers) + ': <span id="top5-total-players" class="top5-mass-color">0</span>   <span class="hud-main-color ogicon-pacman"></span> ' +
-                this.escapeHTML(textLanguage.totalPartyMass) + ': <span id="top5-total-mass" class="top5-mass-color">0</span></div></div> <div id="time-hud" class="hud time-hud-color"></div> <div id="pause-hud" class="hud">' +
+                this.escapeHTML(textLanguage['totalPartyPlayers']) + ': <span id="top5-total-players" class="top5-mass-color">0</span>   <span class="hud-main-color ogicon-pacman"></span> ' +
+                this.escapeHTML(textLanguage['totalPartyMass']) + ': <span id="top5-total-mass" class="top5-mass-color">0</span></div></div> <div id="time-hud" class="hud time-hud-color"></div> <div id="pause-hud" class="hud">' +
                 //textLanguage.pause + '</div> <div id="leaderboard-hud" class="hud-b"><h5 class="hud-main-color">jimboy3100.github.io</h5><div id="leaderboard-data"></div><div id="leaderboard-positions"></div></div> <div id="btl-leaderboard-hud"><div class="hud hud-c"><span id="btl-players-status">Players ready</span>: <span id="btl-players-count">0</span></div></div> <div id="minimap-hud" class="hud-b"><canvas id="minimap-sectors"></canvas><canvas id="minimap"></canvas></div><div id="target-hud" class="hud"><div id="target-player"><span id="target-skin"><img src="https://www.legendmod.ml/LMexpress/assets/icons/static/img/blank.png" alt=""> </span><span id="target-nick"></span><span id="target-status" class="hud-main-color">' + //class="hud-main-color">[' +
-                this.escapeHTML(textLanguage.pause) + '</div> <div id="leaderboard-hud" class="hud-b"><h5 class="hud-main-color">' + this.escapeHTML(textLanguage.leaderboard) + '</h5><div id="leaderboard-data"></div><div id="leaderboard-positions"></div></div> <div id="btl-leaderboard-hud"><div class="hud hud-c"></div></div> <div id="minimap-hud" class="hud-b"><canvas id="minimap-sectors"></canvas><canvas id="minimap"></canvas></div><div id="target-hud" class="hud"><div id="target-player"><span id="target-skin"><img src="https://www.legendmod.ml/LMexpress/assets/icons/static/img/blank.png" alt=""> </span><span id="target-nick"></span><span id="target-status" class="hud-main-color">' + //class="hud-main-color">[' +
-                this.escapeHTML(textLanguage.targetNotSet) + '</span></div><div id="target-summary"></div></div><div id="target-panel-hud" class="hud">' +
+                this.escapeHTML(textLanguage['pause']) + '</div> <div id="leaderboard-hud" class="hud-b"><h5 class="hud-main-color">' + this.escapeHTML(textLanguage['leaderboard']) + '</h5><div id="leaderboard-data"></div><div id="leaderboard-positions"></div></div> <div id="btl-leaderboard-hud"><div class="hud hud-c"></div></div> <div id="minimap-hud" class="hud-b"><canvas id="minimap-sectors"></canvas><canvas id="minimap"></canvas></div><div id="target-hud" class="hud"><div id="target-player"><span id="target-skin"><img src="https://www.legendmod.ml/LMexpress/assets/icons/static/img/blank.png" alt=""> </span><span id="target-nick"></span><span id="target-status" class="hud-main-color">' + //class="hud-main-color">[' +
+                this.escapeHTML(textLanguage['targetNotSet']) + '</span></div><div id="target-summary"></div></div><div id="target-panel-hud" class="hud">' +
                 '<a href="#" id="set-debug" class="ogicon-location"></a>' +
                 '<a href="#" id="set-fullSpectator" class="ogicon-eye"  style="display: none"></a>' +
                 '<a href="#" id="set-ingameSpectator" class="ogicon-power"  style="display: none"></a>' +
@@ -938,7 +938,7 @@
             $('body').append('<ul id="messages"></ul>');
             /* LW: show debug/spectate buttons on legendmod.ml too */
             $("body").append('<div id="message-box"><div id="chat-emoticons"></div><div id="message-menu"><a href="#" class="chat-sound-notifications ogicon-volume-high"></a><a href="#" class="chat-active-users ogicon-user-check"></a><a href="#" class="chat-muted-users ogicon-user-minus"></a><a href="#" class="show-chat-emoticons ogicon-smile"></a></div><input type="text" id="message" class="form-control" placeholder="' +
-                this.escapeHTML(textLanguage.enterChatMsg) + '..." maxlength="80"></div>');
+                this.escapeHTML(textLanguage['enterChatMsg']) + '..." maxlength="80"></div>');
             $("body").append('<div id="chat-box"></div>');
             var typingInput = document.getElementById('message') as HTMLInputElement | null;
             if (typingInput) _lmBindChatTypingInput(typingInput, this);
@@ -970,23 +970,23 @@
                     $("#chat-emoticons").append('<img src="https://www.legendmod.ml/LMexpress/assets/icons/emoticons/' + emoticonicons[emoji] + '" alt="' + emoji + '" class="emoticon">');
                 }
             }*/
-            $("body").append('<div id="exp-imp"><div id="exp-imp-menu"><button id="close-exp-imp" class="btn btn-danger">' + this.escapeHTML(textLanguage.close) + '</button></div><div id="exp-imp-settings"></div></div>');
+            $("body").append('<div id="exp-imp"><div id="exp-imp-menu"><button id="close-exp-imp" class="btn btn-danger">' + this.escapeHTML(textLanguage['close']) + '</button></div><div id="exp-imp-settings"></div></div>');
             /* ids: the language pack handler names these by id, not by position */
-            $("#exp-imp-settings").append('<h1 id="lm-exp-title">' + this.escapeHTML(textLanguage.exportSettings) + '</h1><h2 id="lm-exp-info">' + this.escapeHTML(textLanguage.exportInfo) + "</h2>");
-            this.addOption("#exp-imp-settings", "export-ogarioCommands", textLanguage.commands, true);
-            this.addOption("#exp-imp-settings", "export-ogarioHotkeys", textLanguage.hotkeys, true);
+            $("#exp-imp-settings").append('<h1 id="lm-exp-title">' + this.escapeHTML(textLanguage['exportSettings']) + '</h1><h2 id="lm-exp-info">' + this.escapeHTML(textLanguage['exportInfo']) + "</h2>");
+            this.addOption("#exp-imp-settings", "export-ogarioCommands", textLanguage['commands'], true);
+            this.addOption("#exp-imp-settings", "export-ogarioHotkeys", textLanguage['hotkeys'], true);
             this.addOption("#exp-imp-settings", "export-ogarioPlayerProfiles",
-                textLanguage.profiles, true), this.addOption("#exp-imp-settings", "export-ogarioSettings", textLanguage.settings, true);
-            this.addOption("#exp-imp-settings", "export-ogarioThemeSettings", textLanguage.theme, true);
-            $("#exp-imp-settings").append('<textarea id="export-settings" class="form-control" rows="14" cols="100" spellcheck="false" readonly></textarea><button id="export-settings-btn" class="btn btn-block btn-success">' + this.escapeHTML(textLanguage.exportSettings) + "</button>");
-            $("#exp-imp-settings").append('<h1 id="lm-imp-title">' + this.escapeHTML(textLanguage.importSettings) + '</h1><h2 id="lm-imp-info">' +
-                this.escapeHTML(textLanguage.importInfo) + "</h2>"), this.addOption("#exp-imp-settings", "import-ogarioCommands", textLanguage.commands, true);
-            this.addOption("#exp-imp-settings", "import-ogarioHotkeys", textLanguage.hotkeys, true);
-            this.addOption("#exp-imp-settings", "import-ogarioPlayerProfiles", textLanguage.profiles, true);
-            this.addOption("#exp-imp-settings", "import-ogarioSettings", textLanguage.settings, true);
-            this.addOption("#exp-imp-settings", "import-ogarioThemeSettings", textLanguage.theme, true);
+                textLanguage['profiles'], true), this.addOption("#exp-imp-settings", "export-ogarioSettings", textLanguage['settings'], true);
+            this.addOption("#exp-imp-settings", "export-ogarioThemeSettings", textLanguage['theme'], true);
+            $("#exp-imp-settings").append('<textarea id="export-settings" class="form-control" rows="14" cols="100" spellcheck="false" readonly></textarea><button id="export-settings-btn" class="btn btn-block btn-success">' + this.escapeHTML(textLanguage['exportSettings']) + "</button>");
+            $("#exp-imp-settings").append('<h1 id="lm-imp-title">' + this.escapeHTML(textLanguage['importSettings']) + '</h1><h2 id="lm-imp-info">' +
+                this.escapeHTML(textLanguage['importInfo']) + "</h2>"), this.addOption("#exp-imp-settings", "import-ogarioCommands", textLanguage['commands'], true);
+            this.addOption("#exp-imp-settings", "import-ogarioHotkeys", textLanguage['hotkeys'], true);
+            this.addOption("#exp-imp-settings", "import-ogarioPlayerProfiles", textLanguage['profiles'], true);
+            this.addOption("#exp-imp-settings", "import-ogarioSettings", textLanguage['settings'], true);
+            this.addOption("#exp-imp-settings", "import-ogarioThemeSettings", textLanguage['theme'], true);
             $("#exp-imp-settings").append('<textarea id="import-settings" class="form-control" rows="14" cols="100" spellcheck="false"></textarea><button id="import-settings-btn" class="btn btn-block btn-success">' +
-                this.escapeHTML(textLanguage.importSettings) + "</button>");
+                this.escapeHTML(textLanguage['importSettings']) + "</button>");
             if (Settings) Settings.setThemeMenu();
             /* the Theme workshop's button, at the top of the Theme tab where the Theme preset list was:
              * the window (LMexpress/modules/themeworkshop.js) is loaded the first time it is opened

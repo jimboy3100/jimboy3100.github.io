@@ -57,10 +57,10 @@
             catalogue[panel.id].forEach((url,index) => {
                 const tile = doc.createElement('div');
                 tile.className = 'skin-box';
-                tile.dataset.skinKey = panel.id + ':' + index;
+                tile.dataset['skinKey'] = panel.id + ':' + index;
                 tile.tabIndex = 0;
                 tile.setAttribute('role','button');
-                const selected = tile.dataset.skinKey === selectedKey;
+                const selected = tile.dataset['skinKey'] === selectedKey;
                 tile.setAttribute('aria-pressed',String(selected));
                 if (selected) { tile.classList.add('lm-selected'); chosen = tile; }
                 let name = url.split('/').pop()!;
@@ -68,7 +68,7 @@
                 tile.setAttribute('aria-label',name);
                 // Keep all keyboard targets and their original URLs available,
                 // but allocate image elements only near the viewport.
-                tile.dataset.original = url;
+                tile.dataset['original'] = url;
                 fragment.appendChild(tile);
             });
             panel.replaceChildren(fragment);
@@ -86,13 +86,13 @@
                 retryBtn = doc.createElement('button');
                 retryBtn.type = 'button';
                 retryBtn.id = 'lm-skin-retry';
-                retryBtn.dataset.i18n = 'site.skins.retryFailed';
+                retryBtn.dataset['i18n'] = 'site.skins.retryFailed';
                 retryBtn.textContent = tr('site.skins.retryFailed', 'Retry failed');
                 retryBtn.addEventListener('click', () => {
                     if (!active) return;
                     active.querySelectorAll<HTMLElement>('.skin-box.lm-skin-unavailable[data-original]').forEach(tile => {
-                        if (tile.dataset.lmRetryDone === '1') return;
-                        tile.dataset.lmRetryDone = '1';
+                        if (tile.dataset['lmRetryDone'] === '1') return;
+                        tile.dataset['lmRetryDone'] = '1';
                         retryTile(tile);
                     });
                     syncRetryVisibility();
@@ -106,7 +106,7 @@
         }
         function retryTile(tile: HTMLElement) {
             const img = tile.querySelector('img[data-original]') as HTMLImageElement | null;
-            const orig = tile.dataset.original;
+            const orig = tile.dataset['original'];
             if (!orig) return;
             tile.classList.remove('lm-skin-unavailable');
             if (img) {
@@ -145,12 +145,12 @@
             if (tile.firstElementChild) return;
             const img = doc.createElement('img');
             img.className = 'lazy';
-            img.dataset.original = tile.dataset.original!;
+            img.dataset['original'] = tile.dataset['original']!;
             img.alt = '';
             img.setAttribute('role','presentation');
             img.decoding = 'async';
             tile.appendChild(img);
-            img.src = tile.dataset.original!;
+            img.src = tile.dataset['original']!;
         }
         function loadVisibleFallback() {
             if (observer || !active) return;
@@ -197,7 +197,7 @@
         window.addEventListener('popstate', openHash);
         if (!observer) { window.addEventListener('scroll',loadVisibleFallback,{passive:true}); window.addEventListener('resize',loadVisibleFallback); }
         function setStatus(key: string, fallback: string) {
-            status.dataset.i18n = key;
+            status.dataset['i18n'] = key;
             status.textContent = tr(key,fallback);
         }
         async function copySelection() {
@@ -210,13 +210,13 @@
             if (!ok) { field.focus({preventScroll:true}); field.select(); }
         }
         function select(tile: HTMLElement, url: string) {
-            if (tile.classList.contains('lm-skin-unavailable') && tile.dataset.lmRetryDone !== '1') {
-                tile.dataset.lmRetryDone = '1';
+            if (tile.classList.contains('lm-skin-unavailable') && tile.dataset['lmRetryDone'] !== '1') {
+                tile.dataset['lmRetryDone'] = '1';
                 retryTile(tile);
                 syncRetryVisibility();
             }
             if (chosen) { chosen.classList.remove('lm-selected'); chosen.setAttribute('aria-pressed','false'); }
-            selectedKey = tile.dataset.skinKey || null;
+            selectedKey = tile.dataset['skinKey'] || null;
             chosen = tile; chosen.classList.add('lm-selected'); chosen.setAttribute('aria-pressed','true');
             field.value = url; button.disabled = false;
             copySelection();
@@ -225,7 +225,7 @@
             if (!e.target || typeof (e.target as Element).closest !== 'function') return;
             const target = e.target as Element;
             const tile = target.closest<HTMLElement>('.skin-box');
-            if (tile && tile.dataset.original) select(tile,tile.dataset.original);
+            if (tile && tile.dataset['original']) select(tile,tile.dataset['original']);
             const videoCopy = target.closest<HTMLElement>('.lm-video-copy');
             if (videoCopy) {
                 const src = videoCopy.closest('.lm-video-tile')?.querySelector('source, video')?.getAttribute('src');
@@ -282,11 +282,11 @@
             button.disabled = false;
             if (!ok) { window.prompt(tr('site.themes.copyToClipboardPrompt','Copy to clipboard'),field.value); return; }
             clearTimeout(timers.get(button));
-            button.dataset.i18n = 'site.themes.copied';
+            button.dataset['i18n'] = 'site.themes.copied';
             button.textContent = tr('site.themes.copied','Copied');
             button.classList.add('lm-copy-success');
             timers.set(button,setTimeout(() => {
-                button.dataset.i18n = 'site.themes.copy';
+                button.dataset['i18n'] = 'site.themes.copy';
                 button.textContent = tr('site.themes.copy','Copy');
                 button.classList.remove('lm-copy-success');
             },1600));

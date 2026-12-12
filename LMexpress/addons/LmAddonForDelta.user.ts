@@ -2115,16 +2115,16 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
                         el.value = tag;
                         el.dispatchEvent(new Event("input", { bubbles: true }));
                         el.dispatchEvent(new Event("change", { bubbles: true }));
-                        if (el.dataset.lmOrigBg === undefined) {
-                            el.dataset.lmOrigBg = el.style.backgroundColor || "";
+                        if (el.dataset['lmOrigBg'] === undefined) {
+                            el.dataset['lmOrigBg'] = el.style.backgroundColor || "";
                         }
-                        const bgGen = String((Number(el.dataset.lmBgGen || "0") || 0) + 1);
-                        el.dataset.lmBgGen = bgGen;
+                        const bgGen = String((Number(el.dataset['lmBgGen'] || "0") || 0) + 1);
+                        el.dataset['lmBgGen'] = bgGen;
                         el.style.backgroundColor = "#ff6347";
                         setTimeout(() => {
-                            if (el.dataset.lmBgGen === bgGen) {
-                                el.style.backgroundColor = el.dataset.lmOrigBg || "";
-                                delete el.dataset.lmOrigBg;
+                            if (el.dataset['lmBgGen'] === bgGen) {
+                                el.style.backgroundColor = el.dataset['lmOrigBg'] || "";
+                                delete el.dataset['lmOrigBg'];
                             }
                         }, 3000);
                     }
@@ -2310,8 +2310,8 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
             // Delta hydrates: same li gets updated multiple times.
             // Prevent duplicate handling for the same final text.
             const sig = nick + "||" + text;
-            if (li.dataset && li.dataset.lmCmdSig === sig) return;
-            if (li.dataset) li.dataset.lmCmdSig = sig;
+            if (li.dataset && li.dataset['lmCmdSig'] === sig) return;
+            if (li.dataset) li.dataset['lmCmdSig'] = sig;
 
             // Dedup between chat parsing + toastr-hook (short TTL)
             if (lmToastDedupHit("chat::" + sig)) return;
@@ -2417,13 +2417,13 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
                 .find(function (b) { return (b.textContent || "").trim() === "Hide"; });
 
             if (!hideBtn) return;
-            if (hideBtn.dataset.lmHideIcon === "1") { clearInterval(INTERVAL); return; }
+            if (hideBtn.dataset['lmHideIcon'] === "1") { clearInterval(INTERVAL); return; }
 
             const parent = hideBtn.parentElement;
             if (!parent) return;
 
             // 2) Prevent double patching
-            hideBtn.dataset.lmHideIcon = "1";
+            hideBtn.dataset['lmHideIcon'] = "1";
 
             // 3) Ensure parent is horizontal layout
             parent.style.display = "flex";
@@ -2451,7 +2451,7 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
             let skinsBtn = parent.querySelector('button[data-lm-skins-btn="1"]') as HTMLButtonElement | null;
             if (!skinsBtn) {
                 skinsBtn = document.createElement("button");
-                skinsBtn.dataset.lmSkinsBtn = "1";
+                skinsBtn.dataset['lmSkinsBtn'] = "1";
 
                 // Copy classes from Hide so it matches styling
                 skinsBtn.className = hideBtn.className;

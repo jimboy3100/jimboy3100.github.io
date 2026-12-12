@@ -194,10 +194,10 @@
 				},
 				defaultKey: '',
 				keyDown() {
-					if (window.LMSmallTools && typeof window.LMSmallTools.radialDown === 'function') window.LMSmallTools.radialDown();
+					if (window.LMSmallTools && typeof window.LMSmallTools['radialDown'] === 'function') window.LMSmallTools['radialDown']();
 				},
 				keyUp() {
-					if (window.LMSmallTools && typeof window.LMSmallTools.radialUp === 'function') window.LMSmallTools.radialUp();
+					if (window.LMSmallTools && typeof window.LMSmallTools['radialUp'] === 'function') window.LMSmallTools['radialUp']();
 				},
 				type: 'normal'
 			},
@@ -207,7 +207,7 @@
 				},
 				defaultKey: '',
 				keyDown() {
-					if (window.LMSmallTools && typeof window.LMSmallTools.toggle === 'function') window.LMSmallTools.toggle('radial');
+					if (window.LMSmallTools && typeof window.LMSmallTools['toggle'] === 'function') window.LMSmallTools['toggle']('radial');
 				},
 				keyUp: null,
 				type: 'normal'

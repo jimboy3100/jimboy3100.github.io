@@ -299,7 +299,7 @@
         typeHeader.appendChild(typeIcon); typeHeader.appendChild(typeInfo); typeHeader.appendChild(valueBadge);
         section.appendChild(typeHeader);
         for (var di = 0; di < definitions.length; di++) {
-            var def = definitions[di], goal = Number(def.goal), threshold: LmChallengeThresholdView | null = null;
+            var def = definitions[di], goal = Number(def['goal']), threshold: LmChallengeThresholdView | null = null;
             if (group && group.thresholds) {
                 for (var si = 0; si < group.thresholds.length; si++) if (Number(group.thresholds[si].goal) === goal) { threshold = group.thresholds[si]; break; }
             }

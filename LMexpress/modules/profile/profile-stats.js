@@ -47,8 +47,8 @@
     }
     /** @param {{ gamesPlayed?: number | string, allTimeScore?: unknown, level?: number | string, highestMass?: number | string, mostCellsEaten?: number | string, cellsEaten?: number | string, longestTimeAlive?: unknown, massConsumed?: unknown } | null | undefined} stats the account stats (server data) */
     function showUserStatsModal(stats) {
-        var t = /** @type {() => Record<string, string>} */ ( /** @type {Record<string, unknown>} */(LM.theme).getModalTheme)();
-        var modal = /** @type {(id: string) => HTMLElement} */ ( /** @type {Record<string, unknown>} */(LM.ui).createModalOverlay)('lm-stats-modal');
+        var t = /** @type {() => Record<string, string>} */ ( /** @type {Record<string, unknown>} */(LM.theme)['getModalTheme'])();
+        var modal = /** @type {(id: string) => HTMLElement} */ ( /** @type {Record<string, unknown>} */(LM.ui)['createModalOverlay'])('lm-stats-modal');
         stats = stats || {};
         _lmLastStats = stats;
         var exact = window.lmUtil && typeof window.lmUtil.averageUint64 === 'function' ? window.lmUtil.averageUint64(stats.allTimeScore, stats.gamesPlayed) : undefined;
@@ -57,20 +57,20 @@
         var avgMass = exact === undefined ? ((Number(stats.gamesPlayed) > 0 && stats.allTimeScore != null && isFinite(Number(stats.allTimeScore)))
             ? Math.floor(Number(stats.allTimeScore) / Number(stats.gamesPlayed)).toLocaleString() : '\u2014') : exact === null ? '\u2014' : fmtCount(exact);
         modal.innerHTML =
-            '<div class="lm-modal-container" style="background:' + t.pc + ';width:500px;">' +
-                '<div class="lm-modal-header" style="background:' + t.pc2 + ';">' +
-                '<div class="lm-modal-title" style="color:' + t.mc + ';"><span>👤</span> ' + _ue('statsTitle') + '</div>' +
+            '<div class="lm-modal-container" style="background:' + t['pc'] + ';width:500px;">' +
+                '<div class="lm-modal-header" style="background:' + t['pc2'] + ';">' +
+                '<div class="lm-modal-title" style="color:' + t['mc'] + ';"><span>👤</span> ' + _ue('statsTitle') + '</div>' +
                 '<button type="button" aria-label="' + _ue('close') + '" class="lm-modal-close" onclick="document.getElementById(\'lm-stats-modal\').remove();">&times;</button>' +
                 '</div>' +
                 '<div class="lm-modal-body">' +
                 '<div class="lm-stats-grid">' +
-                '<div class="lm-stat-card"><span style="font-size:24px;">🎖️</span><div class="lm-stat-value" style="color:' + t.mc + ';">' + (stats.level || 1) + '</div><div class="lm-stat-label">' + _ue('levelWord') + '</div></div>' +
-                '<div class="lm-stat-card"><span style="font-size:24px;">👑</span><div class="lm-stat-value" style="color:' + t.b2 + ';">' + fmtCount(stats.highestMass) + '</div><div class="lm-stat-label">' + _ue('highestMass') + '</div></div>' +
-                '<div class="lm-stat-card"><span style="font-size:24px;">⚔️</span><div class="lm-stat-value" style="color:' + t.b3 + ';">' + fmtCount(stats.mostCellsEaten || stats.cellsEaten) + '</div><div class="lm-stat-label">' + _ue('cellsEaten') + '</div></div>' +
-                '<div class="lm-stat-card"><span style="font-size:24px;">🎮</span><div class="lm-stat-value" style="color:' + t.b4 + ';">' + fmtCount(stats.gamesPlayed) + '</div><div class="lm-stat-label">' + _ue('gamesPlayed') + '</div></div>' +
-                '<div class="lm-stat-card"><span style="font-size:24px;">⏱️</span><div class="lm-stat-value" style="color:' + t.b3 + ';">' + fmtSeconds(stats.longestTimeAlive) + '</div><div class="lm-stat-label">' + _ue('game2.stLongest') + '</div></div>' +
-                '<div class="lm-stat-card"><span style="font-size:24px;">🍽️</span><div class="lm-stat-value" style="color:' + t.b4 + ';">' + fmtCount(stats.massConsumed) + '</div><div class="lm-stat-label">' + _ue('massConsumed') + '</div></div>' +
-                '<div class="lm-stat-card" style="grid-column:1 / -1;"><span style="font-size:24px;">⚖️</span><div class="lm-stat-value" style="color:' + t.b2 + ';">' + avgMass + '</div><div class="lm-stat-label">' + _ue('avgMass') + '</div></div>' +
+                '<div class="lm-stat-card"><span style="font-size:24px;">🎖️</span><div class="lm-stat-value" style="color:' + t['mc'] + ';">' + (stats.level || 1) + '</div><div class="lm-stat-label">' + _ue('levelWord') + '</div></div>' +
+                '<div class="lm-stat-card"><span style="font-size:24px;">👑</span><div class="lm-stat-value" style="color:' + t['b2'] + ';">' + fmtCount(stats.highestMass) + '</div><div class="lm-stat-label">' + _ue('highestMass') + '</div></div>' +
+                '<div class="lm-stat-card"><span style="font-size:24px;">⚔️</span><div class="lm-stat-value" style="color:' + t['b3'] + ';">' + fmtCount(stats.mostCellsEaten || stats.cellsEaten) + '</div><div class="lm-stat-label">' + _ue('cellsEaten') + '</div></div>' +
+                '<div class="lm-stat-card"><span style="font-size:24px;">🎮</span><div class="lm-stat-value" style="color:' + t['b4'] + ';">' + fmtCount(stats.gamesPlayed) + '</div><div class="lm-stat-label">' + _ue('gamesPlayed') + '</div></div>' +
+                '<div class="lm-stat-card"><span style="font-size:24px;">⏱️</span><div class="lm-stat-value" style="color:' + t['b3'] + ';">' + fmtSeconds(stats.longestTimeAlive) + '</div><div class="lm-stat-label">' + _ue('game2.stLongest') + '</div></div>' +
+                '<div class="lm-stat-card"><span style="font-size:24px;">🍽️</span><div class="lm-stat-value" style="color:' + t['b4'] + ';">' + fmtCount(stats.massConsumed) + '</div><div class="lm-stat-label">' + _ue('massConsumed') + '</div></div>' +
+                '<div class="lm-stat-card" style="grid-column:1 / -1;"><span style="font-size:24px;">⚖️</span><div class="lm-stat-value" style="color:' + t['b2'] + ';">' + avgMass + '</div><div class="lm-stat-label">' + _ue('avgMass') + '</div></div>' +
                 '</div>' +
                 '</div>' +
                 '</div>';

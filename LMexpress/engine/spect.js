@@ -2714,7 +2714,7 @@ class Spect {
                  * closure per cell, and an account without a friend clears the previous fbID */
                 let friend = legendmod.fbOnline.length ? _lmFbFriend(legendmod.fbOnline, accountID) : undefined;
                 if (friend !== undefined)
-                    cell.fbID = friend.fbId;
+                    cell.fbID = friend['fbId'];
                 else if (cell.fbID !== undefined)
                     cell.fbID = undefined;
             }

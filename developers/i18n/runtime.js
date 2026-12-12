@@ -124,7 +124,7 @@
         var d = dicts[code];
         if (d && own(d, key) && d[key] !== '')
             return d[key];
-        d = dicts.en;
+        d = dicts['en'];
         if (d && own(d, key))
             return d[key];
         return undefined;
@@ -437,7 +437,7 @@
     /* every text whose key starts with prefix, without it: prefixed('settings.') is textLanguage */
     function prefixed(prefix, code) {
         var resolved = toCode(code) || current;
-        var out = {}, k, en = dicts.en || {}, d = dicts[resolved] || {};
+        var out = {}, k, en = dicts['en'] || {}, d = dicts[resolved] || {};
         for (k in en)
             if (own(en, k) && k.indexOf(prefix) === 0)
                 out[k.slice(prefix.length)] = en[k];

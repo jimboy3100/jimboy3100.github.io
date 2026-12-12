@@ -130,9 +130,9 @@ function _lmTemplateKeepPersonal() {
         return;
     try {
         var o = JSON.parse(box.value);
-        delete o.ogarioPlayerProfiles;
-        delete o.ogarioHotkeys;
-        delete o.ogarioCommands;
+        delete o['ogarioPlayerProfiles'];
+        delete o['ogarioHotkeys'];
+        delete o['ogarioCommands'];
         box.value = JSON.stringify(o);
     }
     catch (e) { }
