@@ -406,10 +406,12 @@
                 /* a retry after the cooldown (failTime) took the URL's failure entry and counted one more
                  * retry: with the URL's picture held by another path, its history is cleared as a success
                  * clears it (left without a failure entry, the 500 bound never removed it and the next
-                 * failure's cooldown doubled once more) */
+                 * failure's cooldown doubled once more). Its blank mark too (#214 MS-R04): left without its failure
+                 * entry, no bound forgot it and one later blank failure dropped the URL for good */
                 if (failTime && !(app._failedSkinURLs && app._failedSkinURLs[url] !== undefined)) {
                     if (app._failedSkinRetries) delete app._failedSkinRetries[url];
                     if (app._failedSkinCors) delete app._failedSkinCors[url];
+                    if (app._failedSkinBlank) delete app._failedSkinBlank[url];
                 }
             };
 

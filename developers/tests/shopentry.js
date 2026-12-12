@@ -2712,7 +2712,7 @@ async function runRest() {
                         this.onload();
                 }
             }
-            const fails = {}, retries = {};
+            const fails = {}, retries = {}, blankMarks = {};
             const bCtx = {
                 console: { warn() { } }, Object, Math, Number, Map, Set, Promise, Error, Date: { now: () => at },
                 setTimeout: () => 1, clearTimeout() { }, Image: BlobImage, Blob: class {
@@ -2725,7 +2725,7 @@ async function runRest() {
                 _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
                 _skinLoadQueue: { push(run) { run(() => { }); } },
                 application: {
-                    _failedSkinURLs: fails, _failedSkinRetries: retries, customSkinsCache: {},
+                    _failedSkinURLs: fails, _failedSkinRetries: retries, _failedSkinBlank: blankMarks, customSkinsCache: {},
                     _lmSkinJobAdd(_img, _url, _obj, animated) { jobs.push(animated); }
                 }
             };
@@ -2762,13 +2762,15 @@ async function runRest() {
             const sup = 'https://skins.example/b214super.png';
             fails[sup] = at - 700000;
             retries[sup] = 2;
+            /* its failure ended after a blank (#214 MS-R04): the mark goes with the retry history */
+            blankMarks[sup] = 1;
             ba.loadSkin(ba.customSkinsCache, sup, undefined, true);
             const taken = fails[sup] === undefined && retries[sup] === 3;
             ba.customSkinsCache[sup] = new BlobImage();
             ba.customSkinsCache[sup].src = 'https://elsewhere.example/x.png';
             await settle();
-            const supAfter = { taken, fail: fails[sup], retries: retries[sup], pending: ba._pendingSkinLoads.has(sup) };
-            check('skin2: a skin retry that ends superseded (another path published its picture) keeps no retry count without its failure entry', supAfter.taken && supAfter.fail === undefined && supAfter.retries === undefined && !supAfter.pending, supAfter);
+            const supAfter = { taken, fail: fails[sup], retries: retries[sup], blankMark: blankMarks[sup], pending: ba._pendingSkinLoads.has(sup) };
+            check('skin2: a skin retry that ends superseded (another path published its picture) keeps no retry count or blank mark without its failure entry', supAfter.taken && supAfter.fail === undefined && supAfter.retries === undefined && supAfter.blankMark === undefined && !supAfter.pending, supAfter);
             /* (5) #214 MS-R04: an ordinary failure (HTTP 404) is no blank. 404, then past the cooldown a Blob picture drawn
              * blank once (a decode artefact) while the direct Image is valid: the same request takes the direct Image, nothing
              * is dropped for good. Then blank, 404, blank: the 404 between them ends the blank run, so still not for good */
