@@ -5000,8 +5000,16 @@ function miniScriptsChecks() {
     const dctx = {
         addEventListener() { }, removeEventListener() { }, requestAnimationFrame: () => 0, setTimeout: () => 0, clearTimeout() { },
         document: { addEventListener() { }, createElement: () => ({ style: {}, appendChild() { }, setAttribute() { } }), getElementById: () => null, body: { appendChild() { } } },
-        localStorage: { getItem: () => null, setItem() { }, removeItem() { } }, LMEvents: { on() { }, off() { } }, performance: { now: () => 0 },
+        localStorage: { getItem: () => null, setItem() { }, removeItem() { } }, performance: { now: () => 0 },
         lmT: (k) => k
+    };
+    /* the page's 'leaderboard' listeners (the Director's one recorder adds its one while anyone subscribes) */
+    const lbListeners = [];
+    dctx['LMEvents'] = {
+        on(n, fn) { if (n === 'leaderboard')
+            lbListeners.push(fn); },
+        off(n, fn) { const i = lbListeners.indexOf(fn); if (n === 'leaderboard' && i >= 0)
+            lbListeners.splice(i, 1); }
     };
     dctx['window'] = dctx;
     let dPure = null;
@@ -5030,27 +5038,40 @@ function miniScriptsChecks() {
             dupOutside === 'rank:B:2>1' && groupCount === 'group:X:2>3' && blank === 'group::2>1' && proto === 'entry:a:0>1,rank:__proto__:1>2' &&
             JSON.stringify(series) === '[[1,0],[2,2]]';
         check('#195 Director boardChanges: unique names move, enter and leave; a repeated or empty name is only counted (also when repeated outside the top 10); rankSeries leaves a repeated name out', pureOk, JSON.stringify({ swap, enterExit, dupOutside, groupCount, blank, proto, series }));
-        let hNow = 0, hLive = true, gen = 1, hAttached = 0, hDetached = 0;
+        /* #195 MS-R05 (owner decision 2026-12-12: one shared recorder): the real recorder in a fake page */
+        let board = null, gen = 1, listens = 0, unlistens = 0;
+        let fire = null;
+        const rec = dPure.createBoardRecorder({
+            board: () => board && board.slice(), generation: () => gen,
+            listen: (fn) => { listens++; fire = fn; return () => { unlistens++; fire = null; }; }
+        });
+        /* a 'leaderboard' event with this board (of the connection g, by default the current one) */
+        const feed = (names, g) => { const keep = gen; if (g !== undefined)
+            gen = g; board = names; if (fire)
+            fire(); gen = keep; };
+        let hNow = 0, hLive = true, hAttached = 0, hDetached = 0;
         const hist = core.createHistory({
-            now: () => hNow, live: () => hLive, generation: () => gen, helpers: () => dPure,
-            attach: () => { hAttached++; return () => { hDetached++; }; }, changed: () => { }
+            now: () => hNow, live: () => hLive, generation: () => gen,
+            attach: (h) => { const off = rec.subscribe((o) => h.accept(o)); if (!off)
+                return null; hAttached++; return () => { hDetached++; off(); }; },
+            changed: () => { }
         });
         hist.start();
-        hist.accept(['A', 'B'], 1);
+        feed(['A', 'B']);
         const baselineQuiet = hist.read().length === 0 && hist.state() === 'recording';
         /* churn: 600 boards, each two changes; at most 256 kept */
         for (let i = 0; i < 600; i++) {
             hNow = i * 100;
-            hist.accept(i % 2 ? ['A', 'B'] : ['B', 'A'], 1);
+            feed(i % 2 ? ['A', 'B'] : ['B', 'A']);
         }
         const capped = hist.read().length === 256;
         hNow += 15 * 60 * 1000 + 1;
         const expired = hist.read().length === 0;
-        hist.accept(['A'], 1);
-        hist.accept(['B', 'A'], 2); /* a board of a new connection */
+        feed(['A']);
+        feed(['B', 'A'], 2); /* a board of a new connection */
         const resetOnNewConn = hist.state() === 'idle' && hist.read().length === 0 && hDetached === 1 && !hist._counts().attached;
         hist.start();
-        hist.accept(['A'], 1); /* gen() is still 1 here: started on 1 */
+        feed(['A']); /* gen() is still 1 here: started on 1 */
         gen = 2;
         hist.stop();
         hist.start();
@@ -5072,9 +5093,9 @@ function miniScriptsChecks() {
             hLive = true;
             hNow = 0;
             hist.start();
-            hist.accept(['A', 'B'], 1);
+            feed(['A', 'B']);
             hNow = 1000;
-            hist.accept(['B', 'A'], 1);
+            feed(['B', 'A']);
             hist.stop();
             const kept = hist.read().length === 2 && hist.state() === 'stopped';
             change();
@@ -5084,8 +5105,68 @@ function miniScriptsChecks() {
             return out;
         };
         const staleGen = staleRun(() => { gen = 2; }), staleCtx = staleRun(() => { hLive = false; });
-        const sameCtxKept = (() => { hist.start(); hist.accept(['A', 'B'], 1); hist.accept(['B', 'A'], 1); hist.stop(); return hist.read().length === 2 && hist.state() === 'stopped'; })();
+        const sameCtxKept = (() => { hist.start(); feed(['A', 'B']); feed(['B', 'A']); hist.stop(); return hist.read().length === 2 && hist.state() === 'stopped'; })();
         check('#195 review MS-R03: a stopped Leaderboard History is dropped when read after a new connection or a replay / practice, and kept in the same live game', staleGen && staleCtx && sameCtxKept, JSON.stringify({ staleGen, staleCtx, sameCtxKept }));
+        /* #195 MS-R05: one recorder, two views. The Mini Scripts history and a second view (the Director's
+         * onBoard reads top() and passes()) see the same boards through one listener; each board is read and
+         * compared once; repeats, empty and oversized boards and a new connection are handled once for both */
+        listens = unlistens = 0;
+        hist.stop();
+        hist.start();
+        const histBefore = hist.read().length;
+        const seen = [], mine = [];
+        let thrown = 0;
+        const offA = rec.subscribe(() => { thrown++; throw new Error('a broken view'); });
+        const offB = rec.subscribe((o) => { seen.push(o); });
+        const offC = rec.subscribe((o) => { mine.push(o); });
+        const oneListener = listens === 1 && rec._counts().subs === 4 && rec._counts().attached;
+        feed(['A', 'B', 'C']);
+        feed(['A', 'B', 'C']); /* the same whole board again (another unit's event): no board */
+        feed(['B', 'A', 'C']);
+        feed([]); /* an empty board says nothing: the next one still follows */
+        feed(['B', 'C', 'A']);
+        const big = [];
+        for (let i = 0; i < 257; i++)
+            big.push('n' + i);
+        feed(big); /* over 256 rows: no board, the next one is a baseline */
+        feed(['C', 'B', 'A']);
+        const histSaw = hist.read().length === histBefore + 4 && hist._counts().attached;
+        feed(['A', 'C', 'B'], 3); /* another connection: a baseline (the history, started on 1, drops what it saw) */
+        const histReset = hist.state() === 'idle' && !hist._counts().attached;
+        const seqs = seen.map((o) => o.prevSeq ? o.prevSeq + '>' + o.seq : 'base' + o.seq).join(',');
+        const sameObs = seen.length === 5 && mine.length === 5 && seen.every((o, i) => o === mine[i]) && thrown === 5;
+        const s0 = seen[0], s1 = seen[1], s2 = seen[2], s3 = seen[3], s4 = seen[4];
+        const chain = !s0.prevSeq && s1.prevSeq === s0.seq && s2.prevSeq === s1.seq && !s3.prevSeq && !s4.prevSeq && s4.gen === 3;
+        const onceCompared = s1.changes() === s1.changes() && s1.passes() === s1.passes() && s1.top() === s1.top() &&
+            s1.changes().map((c) => c.kind + ':' + c.nick + ':' + c.from + '>' + c.to).join(',') === 'rank:B:2>1,rank:A:1>2' &&
+            s1.passes().map((e) => e.nick + '>' + e.passed + '@' + e.rank).join(',') === 'B>A@1' && s0.changes().length === 0 && s0.passes().length === 0;
+        const frozen = Object.isFrozen(s1.names) && s1.names.join() === 'B,A,C';
+        offA();
+        offB();
+        const stillOne = listens === 1 && unlistens === 0 && rec._counts().subs === 1;
+        offC();
+        offC();
+        const released = unlistens === 1 && !rec._counts().attached && !rec._counts().last && rec._counts().subs === 0;
+        check('#195 MS-R05 one shared leaderboard recorder: one listener for every view, the same board objects to each (a throwing view stops none), each board compared once (changes, passes), a repeated whole board and an empty one are no board, over 256 rows or a new connection start a baseline, the last view leaves no listener and no board', oneListener && sameObs && chain && onceCompared && frozen && histSaw && histReset && stillOne && released, JSON.stringify({ oneListener, sameObs, seqs, chain, onceCompared, frozen, histSaw, histReset, stillOne, released, counts: rec._counts() }));
+        /* the live recorder (LMDirector.boards): the main connection's whole board, raw, one page listener */
+        const live = dctx['LMDirector'].boards;
+        dctx['legendmod'] = { _connectSeq: 7, leaderboard: [{ nick: 'Al' }, { nick: 'B\u0007ob' }, { nick: 5 }] };
+        const got = [];
+        const l1 = live ? live.subscribe((o) => { got.push(o); }) : null;
+        const l2 = live ? live.subscribe(() => { }) : null;
+        const oneLive = lbListeners.length === 1;
+        lbListeners.slice().forEach((fn) => fn());
+        if (l1)
+            l1();
+        if (l2)
+            l2();
+        const liveOk = !!live && oneLive && got.length === 1 && got[0].gen === 7 && got[0].names.join('|') === 'Al|B\u0007ob|' &&
+            got[0].top().join('|') === 'Al|Bob|' && lbListeners.length === 0;
+        /* the Director and Mini Scripts subscribe to the recorder, never to the event themselves */
+        const dirJs = fs.readFileSync(path.join(modDir, 'director.js'), 'utf8'), miniJs = fs.readFileSync(path.join(modDir, 'ui', 'mini-scripts.js'), 'utf8');
+        const oneSubscriber = (dirJs.match(/\.on\('leaderboard'/g) || []).length === 1 && !/'leaderboard'/.test(miniJs) &&
+            /boards\.subscribe\(onBoard\)/.test(dirJs) && /src\.subscribe\(/.test(miniJs) && !/_onLeaderboard|boardChanges\(/.test(miniJs);
+        check('#195 MS-R05 LMDirector.boards reads the main connection\'s whole board (raw nicks, its _connectSeq) with one page listener for two views; director.js has the one leaderboard subscription, mini-scripts.js none', liveOk && oneSubscriber, JSON.stringify({ live: !!live, oneLive, got: got.map((o) => o.names), liveOk, oneSubscriber }));
     }
     /* --- the one Streamer Mode (owner decision 2026-12-12): the saved streamMode is its state --- */
     const s = mui.streamer;

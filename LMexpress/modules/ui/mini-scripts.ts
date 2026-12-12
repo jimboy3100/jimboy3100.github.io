@@ -9,10 +9,10 @@
  *    once a second while it records: no hook in a packet or frame path, no new ping, no request,
  *    nothing stored. Only fixed fields and numbers go into the report (no host, token, nick, id).
  *  - Leaderboard History (LM.ui.miniHistory): the changes of the main connection's top 10 seen
- *    while it records (entered, left, rank, repeated names), with the Spectator Director's
- *    leaderboard helpers (LMDirector._pure.boardChanges): one comparison, two views. A name is a
- *    name on the board, not a player; nothing is said about joins, leaves or deaths. At most 256
- *    changes and 15 minutes, this connection only, nothing stored.
+ *    while it records (entered, left, rank, repeated names), read from the Spectator Director's
+ *    one leaderboard recorder (LMDirector.boards, #195 MS-R05): one observation and one comparison
+ *    per board, two views. A name is a name on the board, not a player; nothing is said about
+ *    joins, leaves or deaths. At most 256 changes and 15 minutes, this connection only, nothing stored.
  *  - Streamer Mode (LM.ui.streamer): the one Streamer Mode (owner decision 2026-12-12), saved as the
  *    setting streamMode (on after a reload, turned on by the Streamer preset), switched by the eye by
  *    the nick and by this row's button. It hides private information on screen (server and party
@@ -23,7 +23,7 @@
  *
  * Idle, none of them has a timer or a listener; the row's buttons are bound in boot/event-bindings.js.
  * Depends on: i18n/i18n-bridge.js (_lmxT), utils/clipboard.js (LM.utils.copyText); the Director
- * (modules/director.js, loaded at boot) for the history comparison.
+ * (modules/director.js, loaded at boot) for the leaderboard recorder.
  */
 (function () {
     'use strict';
@@ -300,14 +300,15 @@
         return api;
     }
 
-    /* ═══ Leaderboard History: the timeline (pure); the comparison is the Director's ═══ */
+    /* ═══ Leaderboard History: the timeline (pure); the boards and their comparison are the Director's recorder's ═══ */
 
-    var HIST_CAP = 256, HIST_TTL = 15 * 60 * 1000, HIST_ROWS = 256;
+    var HIST_CAP = 256, HIST_TTL = 15 * 60 * 1000;
 
     function createHistory(env: LmMiniHistoryEnv): LmMiniHistory {
         var state: LmMiniHistoryState = 'idle';
         var items: LmMiniHistoryEvent[] = [];
-        var base: string[] | null = null, gen: number | null = null, startedAt = 0, stoppedAt = 0, seq = 0;
+        /* lastSeq: the recorder's last board this history saw (0: the next one is a baseline) */
+        var lastSeq = 0, gen: number | null = null, startedAt = 0, stoppedAt = 0, seq = 0;
         var detach: (() => void) | null = null;
 
         function prune(now: number) {
@@ -321,13 +322,13 @@
         function dropStale() {
             if (gen === null || (env.generation() === gen && env.live())) return;
             unbind();
-            state = 'idle'; items = []; base = null; gen = null; startedAt = stoppedAt = 0;
+            state = 'idle'; items = []; lastSeq = 0; gen = null; startedAt = stoppedAt = 0;
         }
         /* a new connection, another server, a replay or practice: what was seen belongs to the old one */
         function reset() {
             unbind();
             var was = state !== 'idle' || items.length > 0;
-            state = 'idle'; items = []; base = null; gen = null; startedAt = stoppedAt = 0;
+            state = 'idle'; items = []; lastSeq = 0; gen = null; startedAt = stoppedAt = 0;
             if (was) env.changed();
         }
         var api: LmMiniHistory = {
@@ -337,42 +338,42 @@
                 if (api.recording || !env.live()) return false;
                 var g = env.generation();
                 if (gen !== null && g !== gen) reset();
-                if (!env.helpers()) return false;
+                var off: (() => void) | null = null;
+                try { off = env.attach(api); } catch (e) { off = null; }
+                if (!off) return false;
+                detach = off;
                 gen = g;
                 if (!items.length || !startedAt) startedAt = env.now();
-                base = null;
+                lastSeq = 0;
                 state = 'waiting';
-                try { detach = env.attach(api); } catch (e) { detach = null; state = 'idle'; return false; }
                 env.changed();
                 return true;
             },
             stop: function () {
                 if (!api.recording) return;
                 unbind();
-                base = null;
+                lastSeq = 0;
                 state = 'stopped';
                 stoppedAt = env.now();
                 env.changed();
             },
             clear: function () {
-                items = []; base = null;
+                items = []; lastSeq = 0;
                 if (api.recording) { state = 'waiting'; startedAt = env.now(); }
                 else { state = 'idle'; startedAt = stoppedAt = 0; }
                 env.changed();
             },
             reset: reset,
             /* a pause in what was seen (hidden tab, a flush of the world): the next board is a new baseline */
-            gap: function () { if (api.recording) { base = null; state = 'waiting'; env.changed(); } },
-            accept: function (names: readonly string[] | null, generation: number) {
+            gap: function () { if (api.recording) { lastSeq = 0; state = 'waiting'; env.changed(); } },
+            /* a board of the recorder: its changes count only when this history saw the board before it */
+            accept: function (obs: LmBoardObservation) {
                 if (!api.recording) return;
-                if (generation !== gen || !env.live()) { reset(); return; }
-                var h = env.helpers();
-                if (!h || !names || names.length > HIST_ROWS) { api.gap(); return; }
-                var next = names.slice();
+                if (obs.gen !== gen || !env.live()) { reset(); return; }
                 var now = env.now();
                 prune(now);
-                if (base) {
-                    var ch = h.boardChanges(base, next, 10);
+                if (lastSeq && obs.prevSeq === lastSeq) {
+                    var ch = obs.changes();
                     for (var i = 0; i < ch.length; i++) {
                         var c = ch[i]!;
                         items.push({ at: now, seq: ++seq, kind: c.kind, nick: c.nick, from: c.from, to: c.to });
@@ -380,7 +381,7 @@
                     if (items.length > HIST_CAP) items.splice(0, items.length - HIST_CAP);
                     if (ch.length) env.changed();
                 }
-                base = next;
+                lastSeq = obs.seq;
                 if (state === 'waiting') { state = 'recording'; env.changed(); }
             },
             read: function () {
@@ -389,7 +390,7 @@
                 return items.map(function (e) { return { at: e.at, seq: e.seq, kind: e.kind, nick: e.nick, from: e.from, to: e.to }; });
             },
             elapsed: function (at?: number) { return startedAt ? Math.max(0, (at === undefined ? (api.recording ? env.now() : stoppedAt || env.now()) : at) - startedAt) : 0; },
-            _counts: function () { return { items: items.length, attached: detach !== null, baseline: base !== null }; }
+            _counts: function () { return { items: items.length, attached: detach !== null, baseline: lastSeq !== 0 }; }
         };
         return api;
     }
@@ -630,44 +631,30 @@
         changed: function () { syncStreamerControls(); if (view === 'diagnostics') paintSoon(); }
     });
 
-    function directorHelpers(): LmMiniBoardHelpers | null {
-        var d = window.LMDirector;
-        var p = d && d._pure as Partial<LmMiniBoardHelpers> | undefined;
-        return p && typeof p.boardChanges === 'function' ? { boardChanges: p.boardChanges } : null;
-    }
     function mainGeneration(): number {
         var lm = window.legendmod;
         return lm ? +(lm._connectSeq || 0) : 0;
-    }
-    /* the main connection's whole board (not a unit's, not the event's 60-character copy) */
-    function mainBoard(): string[] | null {
-        var lm = window.legendmod;
-        var lb = lm && lm.leaderboard;
-        if (!lb || typeof lb.length !== 'number' || lb.length > HIST_ROWS) return null;
-        var out: string[] = [];
-        for (var i = 0; i < lb.length; i++) { var e = lb[i]; out.push(e && typeof e.nick === 'string' ? e.nick : ''); }
-        return out;
     }
     var lbHist = createHistory({
         now: function () { return performance.now(); },
         live: liveContext,
         generation: mainGeneration,
-        helpers: directorHelpers,
         attach: function (h: LmMiniHistory) {
-            var E = window.LMEvents;
-            /* the leaderboard event says that a board came: the board read is the main connection's */
-            var onLb = function () {
+            var E = window.LMEvents, d = window.LMDirector, src = d && d.boards;
+            if (!E || !src) return null;
+            /* the boards (the main connection's whole board) come from the Director's one recorder */
+            var offBoards = src.subscribe(function (obs: LmBoardObservation) {
                 if (document.hidden) { h.gap(); return; }
-                h.accept(mainBoard(), mainGeneration());
-            };
+                h.accept(obs);
+            });
+            if (!offBoards) return null;
             var onCtx = function () { h.reset(); };
             var onVis = function () { if (document.hidden) h.gap(); };
-            E.on('leaderboard', onLb);
             E.on('serverChange', onCtx);
             E.on('replayStart', onCtx);
             document.addEventListener('visibilitychange', onVis);
             return function () {
-                E.off('leaderboard', onLb);
+                offBoards!();
                 E.off('serverChange', onCtx);
                 E.off('replayStart', onCtx);
                 document.removeEventListener('visibilitychange', onVis);

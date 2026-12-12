@@ -498,7 +498,7 @@
         return out;
     }
     /* nick -> index; empty and repeated nicks are left out (which one moved is unknown) */
-    /** @param {string[]} list @returns {Record<string, number>} */
+    /** @param {readonly string[]} list @returns {Record<string, number>} */
     function rankMap(list) {
         /** @type {Record<string, number>} */
         var m = Object.create(null);
@@ -519,7 +519,7 @@
     }
     /* "X passed Y" events between two snapshots: X moved up and Y, ahead of X before, is behind X now.
      * Sorted by X's new rank, then Y's; at most max (5). */
-    /** @param {string[] | null | undefined} prev @param {string[] | null | undefined} next @param {number} [max] @returns {DirectorPassEvent[]} */
+    /** @param {readonly string[] | null | undefined} prev @param {readonly string[] | null | undefined} next @param {number} [max] @returns {DirectorPassEvent[]} */
     function diffLeaderboard(prev, next, max) {
         var a = rankMap(prev || []), b = rankMap(next || []);
         /** @type {DirectorPassEvent[]} */
@@ -537,7 +537,7 @@
         ev.sort(function (x, y) { return x.rank - y.rank || x.passedRank - y.passedRank || cmpStr(x.nick, y.nick) || cmpStr(x.passed, y.passed); });
         return ev.slice(0, max || 5);
     }
-    /** @param {string[] | null | undefined} a @param {string[] | null | undefined} b @returns {boolean} */
+    /** @param {readonly string[] | null | undefined} a @param {readonly string[] | null | undefined} b @returns {boolean} */
     function sameList(a, b) {
         if (!a || !b || a.length !== b.length)
             return false;
@@ -547,7 +547,7 @@
         return true;
     }
     /* adds { t, r } when the order changed; keeps the newest cap entries. Returns true when added. */
-    /** @param {DirectorHistEntry[]} hist @param {string[]} snap @param {number} now @param {number} [cap] @returns {boolean} */
+    /** @param {DirectorHistEntry[]} hist @param {readonly string[]} snap @param {number} now @param {number} [cap] @returns {boolean} */
     function pushHistory(hist, snap, now, cap) {
         cap = cap || MAX_HISTORY;
         var last = hist.length ? hist[hist.length - 1] : null;
@@ -624,6 +624,107 @@
         ta.forEach(function (_r, n) { visit(n); });
         return out;
     }
+    /* #195 MS-R05 (owner decision 2026-12-12: one shared recorder): the one observer of the main
+     * connection's leaderboard, for the Director's History and ticker and the Mini Scripts'
+     * Leaderboard History. One 'leaderboard' listener while anyone subscribes, none while nobody does.
+     * Each board is read once (the main connection's whole board, its raw nicks: the event of a unit or
+     * a Full Map source reads the same board again and is left out as a repeat), checked once (over
+     * BOARD_ROWS rows it is no board: the next one is a baseline; an empty one says nothing and is left
+     * out) and compared once: changes() (boardChanges, top 10) and passes() (diffLeaderboard of the
+     * cleaned top LB_DEPTH) are worked out on the first ask and kept. Only the last board is kept; each
+     * view keeps its own bounded timeline. prevSeq is the board before it on the same connection (0: a
+     * baseline), so a view that skipped a board (out of spectating, a hidden tab) never compares two
+     * boards it did not see one after the other. A view that throws does not stop the others. */
+    var BOARD_ROWS = 256;
+    /** @param {DirectorBoardEnv} env @returns {DirectorBoardRecorder} */
+    function createBoardRecorder(env) {
+        /** @type {Array<(obs: DirectorBoardObs) => void>} */
+        var subs = [];
+        /** @type {DirectorBoardObs | null} */
+        var last = null;
+        var seq = 0;
+        /** @type {(() => void) | null} */
+        var detach = null;
+        /* only the names of the board before it are kept (never that board: no chain of boards) */
+        /** @param {number} s @param {number} ps @param {number} gen @param {readonly string[]} names @param {readonly string[] | null} prevNames @returns {DirectorBoardObs} */
+        function observe(s, ps, gen, names, prevNames) {
+            /** @type {string[] | null} */
+            var top = null;
+            /** @type {LmBoardChange[] | null} */
+            var ch = null;
+            /** @type {DirectorPassEvent[] | null} */
+            var pa = null;
+            var obs = {
+                seq: s, prevSeq: ps, gen: gen, names: names,
+                top: function () { return top || (top = lbSnapshot(names)); },
+                changes: function () { return ch || (ch = prevNames ? boardChanges(prevNames, names, 10) : []); },
+                passes: function () { return pa || (pa = prevNames ? diffLeaderboard(lbSnapshot(prevNames), obs.top(), 5) : []); }
+            };
+            return obs;
+        }
+        function onBoard() {
+            /** @type {string[] | null} */
+            var names = null, gen = 0;
+            try {
+                names = env.board();
+                gen = env.generation();
+            }
+            catch (e) {
+                names = null;
+            }
+            if (!names || names.length > BOARD_ROWS) {
+                last = null;
+                return;
+            }
+            if (!names.length)
+                return;
+            var prev = last && last.gen === gen ? last : null;
+            if (prev && sameList(prev.names, names))
+                return;
+            var obs = last = observe(++seq, prev ? prev.seq : 0, gen, Object.freeze(names), prev ? prev.names : null);
+            var list = subs.slice();
+            for (var i = 0; i < list.length; i++) {
+                try {
+                    list[i](obs);
+                }
+                catch (e) { }
+            }
+        }
+        return {
+            subscribe: function (fn) {
+                if (!detach) {
+                    try {
+                        detach = env.listen(onBoard);
+                    }
+                    catch (e) {
+                        detach = null;
+                    }
+                    if (!detach)
+                        return null;
+                }
+                subs.push(fn);
+                var done = false;
+                return function () {
+                    if (done)
+                        return;
+                    done = true;
+                    var i = subs.indexOf(fn);
+                    if (i >= 0)
+                        subs.splice(i, 1);
+                    if (subs.length || !detach)
+                        return;
+                    var off = detach;
+                    detach = null;
+                    last = null;
+                    try {
+                        off();
+                    }
+                    catch (e) { }
+                };
+            },
+            _counts: function () { return { subs: subs.length, attached: detach !== null, last: last !== null, seq: seq }; }
+        };
+    }
     /** @param {DirectorRect} a @param {DirectorRect} b @returns {number} */
     function overlapArea(a, b) {
         var w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
@@ -655,7 +756,7 @@
         updateTracks: updateTracks, scoreGroups: scoreGroups, pickFocus: pickFocus, followStep: followStep,
         transitionPoint: transitionPoint, flipPt: flipPt, validBookmark: validBookmark, markPoint: markPoint, parseBookmarks: parseBookmarks,
         validNick: validNick, nickKey: nickKey, parseWatch: parseWatch, parseConfig: parseConfig, lbSnapshot: lbSnapshot,
-        diffLeaderboard: diffLeaderboard, pushHistory: pushHistory, rankSeries: rankSeries, boardChanges: boardChanges, pickSpot: pickSpot,
+        diffLeaderboard: diffLeaderboard, pushHistory: pushHistory, rankSeries: rankSeries, boardChanges: boardChanges, createBoardRecorder: createBoardRecorder, pickSpot: pickSpot,
         LIMITS: { MAX_BOOKMARKS: MAX_BOOKMARKS, MAX_WATCH: MAX_WATCH, MAX_HISTORY: MAX_HISTORY, COORD_MAX: COORD_MAX }
     };
     /** @type {DirectorApi} */
@@ -1003,7 +1104,7 @@
         lastId: '', tr: null, out: { x: 0, y: 0 }, follow: { x: 0, y: 0 }, has: false, lastT: 0, lastHeld: 0,
         hold: null, holdAt: 0, holdId: '', zoomTr: null,
         camLM: null, camSeq: 0, camWatching: false, /* camera scope: the connection, its _connectSeq and watching() the transient camera belongs to */
-        hist: [], ticker: [], lastSnap: null, lbSeq: 0,
+        hist: [], ticker: [], lbLast: 0, lbSeq: 0,
         watchIdx: -1, picking: false, raf: 0
     };
     /** @returns {number} */
@@ -1473,11 +1574,38 @@
         return true;
     }
     /* ═══ Leaderboard history ═══ */
+    /* The one leaderboard recorder (createBoardRecorder): the main connection's whole board, its raw
+     * nicks (the event's copy is cut to 60 characters and may be a unit's or a Full Map source's).
+     * window.LMDirector.boards: the Mini Scripts' Leaderboard History subscribes to it too. */
+    /** @type {DirectorBoardRecorder} */
+    var boards = createBoardRecorder({
+        board: function () {
+            var LM = LMo(), lb = LM && LM.leaderboard;
+            if (!lb || typeof lb.length !== 'number' || lb.length > BOARD_ROWS)
+                return null;
+            /** @type {string[]} */
+            var out = [];
+            for (var i = 0; i < lb.length; i++) {
+                var e = lb[i];
+                out.push(e && typeof e.nick === 'string' ? e.nick : '');
+            }
+            return out;
+        },
+        generation: function () { var LM = LMo(); return (LM && +(LM._connectSeq || 0)) || 0; },
+        listen: function (fn) {
+            var E = W.LMEvents;
+            if (!E || typeof E.on !== 'function')
+                return null;
+            E.on('leaderboard', fn);
+            return function () { E.off('leaderboard', fn); };
+        }
+    });
+    api.boards = boards;
     /* A board is diffed only against the previous board of the same watch on the same connection.
      * Out of watching() (playing, the menu) the next board is a new baseline; a new connection
      * (_connectSeq: another server or a reconnect) also drops the history and ticker of the old
      * one, so the first board there never reads as "X passed Y" against the old server's board.
-     * Called by onLeaderboard and the loop, which see every watching() change while enabled. */
+     * Called by onBoard and the loop, which see every watching() change while enabled. */
     /** @param {LmConnection | null} LM @param {boolean} spec */
     function lbGate(LM, spec) {
         var seq = (LM && +(LM._connectSeq || 0)) || 0;
@@ -1486,13 +1614,13 @@
             clearHistory();
         }
         if (!spec)
-            st.lastSnap = null;
+            st.lbLast = 0;
     }
     /* drops the history, its ticker and the diff baseline: a new connection (lbGate), the Director
      * turned off (disable: on again, even on the same server, it starts fresh) and Clear. The
      * History tab and the broadcast ticker read them each update: empty, they show nothing. */
     function clearHistory() {
-        st.lastSnap = null;
+        st.lbLast = 0;
         if (st.hist.length || st.ticker.length) {
             st.hist.length = 0;
             st.ticker.length = 0;
@@ -1500,21 +1628,19 @@
                 ui.dirty = true;
         }
     }
-    /** @param {{ readonly entries?: ReadonlyArray<string | { readonly nick?: string } | null | undefined> } | null} [ev] */
-    function onLeaderboard(ev) {
+    /* a board of the recorder: compared (its passes) only when this watch saw the board before it */
+    /** @param {DirectorBoardObs} obs */
+    function onBoard(obs) {
         if (!st.enabled)
             return;
         var LM = LMo(), spec = watching(LM);
         lbGate(LM, spec);
         if (!spec)
             return;
-        var snap = lbSnapshot(ev && ev.entries);
-        if (!snap.length)
-            return;
-        var prev = st.lastSnap, tm = Date.now();
-        st.lastSnap = snap;
-        if (pushHistory(st.hist, snap, tm, MAX_HISTORY) && prev) {
-            var evs = diffLeaderboard(prev, snap, 5);
+        var follows = st.lbLast !== 0 && obs.prevSeq === st.lbLast, tm = Date.now();
+        st.lbLast = obs.seq;
+        if (pushHistory(st.hist, obs.top(), tm, MAX_HISTORY) && follows) {
+            var evs = obs.passes();
             for (var i = 0; i < evs.length; i++)
                 st.ticker.push({ t: tm, nick: evs[i].nick, passed: evs[i].passed, rank: evs[i].rank });
             if (st.ticker.length > MAX_TICKER)
@@ -1523,17 +1649,20 @@
         if (ui.open && ui.tab === 'history')
             ui.dirty = true;
     }
-    var lbHooked = false;
+    /** @type {(() => void) | null} */
+    var lbOff = null;
     /** @param {boolean} on */
     function hookLb(on) {
-        var E = W.LMEvents;
-        if (!E || typeof E.on !== 'function' || on === lbHooked)
+        if (on === (lbOff !== null))
             return;
-        lbHooked = on;
-        if (on)
-            E.on('leaderboard', onLeaderboard);
-        else
-            E.off('leaderboard', onLeaderboard);
+        if (on) {
+            lbOff = boards.subscribe(onBoard);
+            return;
+        }
+        var off = lbOff;
+        lbOff = null;
+        if (off)
+            off();
     }
     /* ═══ Enable / loop ═══ */
     var listening = false;
@@ -2773,7 +2902,6 @@
     api.history = function () { return st.hist.map(function (h) { return { t: h.t, r: h.r.slice() }; }); };
     api.ticker = function () { return st.ticker.map(function (e) { return { t: e.t, nick: e.nick, passed: e.passed, rank: e.rank }; }); };
     api.followed = function () { return followed(LMo()); };
-    api._onLeaderboard = onLeaderboard;
     W.addEventListener('resize', function () { if (ui.open)
         ui.place(); bc.placedSig = ''; });
     D.addEventListener('keydown', function (e) {
