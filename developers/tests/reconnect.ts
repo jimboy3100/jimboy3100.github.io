@@ -1841,6 +1841,14 @@ pending.push((async () => {
         check('Reason 14 refresh that never answers: the dropped token is the main account for 15 s at most, then lmMbAccMainId falls back to \'\'',
             asked && before.dropped === 'hung-tok' && before.id === 'f:42' && after.dropped === null && after.id === '',
             JSON.stringify({ asked, before, after }));
+        /* LM-R01: the refresh itself settles too. The menu stayed logged in (context 'facebook', data-logged-in) while
+         * the player played on as a guest with no message; now no token after 15 s ends the login with its one warning,
+         * and an answer that comes later puts no token back */
+        const settled = { ctx: h.m.context, menu: h.domAttrs['#helloContainer:data-logged-in'], warnings: h.toasts.filter((t) => t.kind === 'warning').length };
+        h.fbGetLoginCalls[0].cb({ status: 'connected', authResponse: { accessToken: 'late-tok' } });
+        check('Reason 14 refresh that never answers: settled after 15 s as an expired login (context cleared, login buttons back, one warning); a later answer restores no token',
+            settled.ctx === '' && settled.menu === '0' && settled.warnings === 1 && h.m.accessToken === null,
+            JSON.stringify({ settled, tok: h.m.accessToken }));
     }
 
     /* 11b. Reason 12 (bad request; owner report 2026-12-07: the menu stayed logged in and the reconnect sent the
@@ -2109,6 +2117,51 @@ pending.push((async () => {
         const other = await run(unitTok), own = await run(p1New);
         check('16b. gapi (agar.io): P1\'s Google refresh refuses the token of another signed-in account (a multibox one) and keeps P1\'s; its own account still renews',
             other.reloads === 1 && other.ok === false && other.tok === 'p1' && own.ok === true && own.tok === 'p1New', JSON.stringify({ other, own }));
+    })());
+
+    /* 16c. The Google relogin of an auto-login retry (agar-auth.js executeRetryStep) on gapi.auth2 (agar.io) reloads
+     * P1's token through master.refreshSocialToken: its own reload took the token of whichever account gapi.auth2 had
+     * signed in (a multibox "Add Google account" one) and logged P1 in as it (16b's defect, a second time); a reload
+     * answered after a logout and another login neither replaces that login's token nor is sent. Fixture tokens only. */
+    pending.push((async () => {
+        const auth = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'agar-config', 'agar-auth.js'), 'utf8').replace(/\r\n/g, '\n');
+        const start = auth.indexOf('                        var doGoogleLogin = function () {');
+        const end = auth.indexOf('                        reloginAttempted = true;', start);
+        if (start < 0 || end < 0) throw new Error('Google relogin source not found');
+        const jwt = (p: object): string => 'h.' + Buffer.from(JSON.stringify(p)).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') + '.s';
+        const p1 = jwt({ sub: 'p1', email: 'p1@example.com' }), unitTok = jwt({ sub: 'unit', email: 'unit@example.com' }), p1New = jwt({ sub: 'p1', email: 'p1@example.com', n: 2 });
+        const name = (t: unknown): string => t === p1 ? 'p1' : t === unitTok ? 'unit' : t === p1New ? 'p1New' : String(t);
+        const run = async (answer: string, moveOn: boolean): Promise<{ tok: string; sent: string[] }> => {
+            const h = createMasterHarness({ gisHost: 'agar.io' });
+            h.s.gapiAsyncInit!();
+            h.setGapiSignedIn(true);
+            h.m.context = 'google';
+            h.m.accessToken = p1;
+            const sent: string[] = [];
+            h.s.core.sendGplusToken = (t?: string) => { if (t) sent.push(t); };
+            h.s.legendmod.loginConfirmed = false;
+            h.s.legendmod.accessTokenSent = true;
+            h.s['_lwLoginRetryGeneration'] = 5;
+            h.s['_lwAuthRetrying'] = true;
+            const gAuth = (h.s['gapi'] as { auth2: { getAuthInstance(): { currentUser: { get(): unknown } } } }).auth2.getAuthInstance();
+            (new Function('window', 'gUser', 'retryGeneration', 'console', auth.slice(start, end)) as (...a: unknown[]) => void)(h.s, gAuth.currentUser.get(), 5, { warn() { } });
+            if (moveOn) {
+                /* the player logged out (the intended logout's retry generation) and logged in with account B */
+                h.m.logout();
+                h.s['_lwLoginRetryGeneration'] = 6;
+                h.s['_lwAuthRetrying'] = false;
+                h.m.context = 'google';
+                h.m.accessToken = 'tok-account-b';
+            }
+            const reload = h.gapiReloads[0] as { res(a: unknown): void } | undefined;
+            if (reload) reload.res({ id_token: answer });
+            for (let i = 0; i < 5; i++) await Promise.resolve();
+            return { tok: name(h.m.accessToken), sent: sent.map(name) };
+        };
+        const other = await run(unitTok, false), own = await run(p1New, false), moved = await run(p1New, true);
+        check('16c. auth retry Google relogin (gapi): another signed-in account\'s token is not taken as P1\'s (P1\'s current one is sent again); its own renews and is sent; after a logout and another login nothing is replaced or sent',
+            other.tok === 'p1' && other.sent.join() === 'p1' && own.tok === 'p1New' && own.sent.join() === 'p1New' &&
+            moved.tok === 'tok-account-b' && moved.sent.length === 0, JSON.stringify({ other, own, moved }));
     })());
 
     /* 17. Discord _lwBeginLogin, ws-client closeConnection timer cleanup, and EL -> direct agar.io switch */
@@ -4405,40 +4458,6 @@ pending.push((async () => {
     fire(discard); fire(keep);
     check('auth retry: selective cancellation preserves only explicitly retained key', sends === 2 && Object.keys(harness.state.retryTimers).length === 0);
 })();
-
-/* The Google relogin of an auto-login retry (agar-auth.js executeRetryStep): the gapi token reload
- * answers that retry of that login only. A logout and another Google account's login while it waited:
- * the old account's token overwrote the new login's and was sent for it. Fixture tokens only. */
-pending.push((async () => {
-    const auth = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'agar-config', 'agar-auth.js'), 'utf8').replace(/\r\n/g, '\n');
-    const start = auth.indexOf('                        var doGoogleLogin = function () {');
-    const end = auth.indexOf('                        reloginAttempted = true;', start);
-    if (start < 0 || end < 0) throw new Error('Google relogin source not found');
-    type GWin = { master: { authGeneration: number; context: string; accessToken: string; _tokenTime?: number; login(): void; refreshSocialToken?: () => void };
-        legendmod: { loginConfirmed: boolean; accessTokenSent: boolean }; _lwLoginRetryGeneration: number; _lwAuthRetrying: boolean; _loginRetryCount?: number };
-    const run = async (moveOn: boolean): Promise<{ token: string; sent: string[] }> => {
-        const sent: string[] = [];
-        let answer: (a: { id_token: string }) => void = () => { };
-        const win: GWin = {
-            master: { authGeneration: 3, context: 'google', accessToken: 'tok-account-a', login() { sent.push(this.accessToken); } },
-            legendmod: { loginConfirmed: false, accessTokenSent: true }, _lwLoginRetryGeneration: 5, _lwAuthRetrying: true
-        };
-        const gUser = { reloadAuthResponse: () => new Promise<{ id_token: string }>((r) => { answer = r; }) };
-        (new Function('window', 'gUser', 'retryGeneration', 'console', auth.slice(start, end)) as (...a: unknown[]) => void)(win, gUser, 5, { warn() { } });
-        if (moveOn) {
-            /* the player logged out (master.logout, the intended logout's retry generation) and logged in with account B */
-            win.master.authGeneration = 5; win._lwLoginRetryGeneration = 6; win._lwAuthRetrying = false;
-            win.master.accessToken = 'tok-account-b';
-        }
-        answer({ id_token: 'tok-account-a-reloaded' });
-        for (let i = 0; i < 5; i++) await Promise.resolve();
-        return { token: win.master.accessToken, sent };
-    };
-    const moved = await run(true), same = await run(false);
-    check('Google relogin: a token reload answered after a logout and another account\'s login neither replaces that login\'s token nor is sent; unchanged, it is',
-        moved.token === 'tok-account-b' && moved.sent.length === 0 && same.token === 'tok-account-a-reloaded' && same.sent.join() === 'tok-account-a-reloaded',
-        JSON.stringify({ moved, same }));
-})());
 
 /* Discord fallback polling: retained timer callbacks cannot consume storage
  * belonging to a newer login. The fixture uses no credentials or provider. */

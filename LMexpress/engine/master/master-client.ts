@@ -1188,7 +1188,15 @@
                  */
                 var dropAuthGen = this.authGeneration || 0;
                 var refreshMaster = this;
-                this.refreshSocialToken(true,  function (ok: boolean) {
+                /* settled once: by the answer, or after FORCED_REFRESH_MS as no token (as _lmRealmRefresh). An
+                 * FB.getLoginStatus or gapi reloadAuthResponse that never answers left the menu logged in while
+                 * the player played on as a guest with no message; an answer after that is no token (context "") */
+                var dropSettled = false;
+                var dropTimer14 = setTimeout(function () { dropFinish(false); }, FORCED_REFRESH_MS);
+                var dropFinish = function (ok: boolean) {
+                    if (dropSettled) return;
+                    dropSettled = true;
+                    clearTimeout(dropTimer14);
                     if ((refreshMaster.authGeneration || 0) !== dropAuthGen) {
                         return;
                     }
@@ -1205,7 +1213,8 @@
                             toastr.warning('<b>[' + _lmG1e(_lmMT('pack.server', 'SERVER')) + ']:</b> ' + _lmG1e(_lmMT("loginExpired", "Your login expired. Please log in again.")));
                         }
                     }
-                }, droppedToken);
+                };
+                this.refreshSocialToken(true, dropFinish, droppedToken);
             }
             /*
              * Back off on repeated failures: a server that accepts and then closes

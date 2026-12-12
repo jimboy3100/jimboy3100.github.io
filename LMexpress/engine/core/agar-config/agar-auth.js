@@ -1258,19 +1258,16 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
                             return retryGeneration === window._lwLoginRetryGeneration && !!window._lwAuthRetrying &&
                                 !!window.master && (window.master.authGeneration || 0) === reloadAuthGen;
                         };
-                        if (gUser && typeof gUser.reloadAuthResponse === 'function') {
-                            gUser.reloadAuthResponse().then(/** @param {{ id_token?: string } | null | undefined} auth */ function (auth) {
+                        /* master's forced refresh reloads it (its gapi branch): a token of another signed-in Google
+                           account (gapi.auth2 keeps one user: a multibox "Add Google account" sign-in) is not taken
+                           as P1's. This reload took it and logged P1 in as that account. No new token: the current
+                           one is sent again */
+                        if (gUser && typeof gUser.reloadAuthResponse === 'function' && typeof window.master.refreshSocialToken === 'function') {
+                            window.master.refreshSocialToken(true, /** @param {boolean} reloaded */ function (reloaded) {
                                 if (!reloadStillOurs())
                                     return;
-                                if (auth && auth.id_token && window.master && window.master.context === 'google') {
-                                    window.master.accessToken = auth.id_token;
-                                    window.master._tokenTime = Date.now();
-                                }
-                                doGoogleLogin();
-                            }, /** @param {unknown} refreshErr */ function (refreshErr) {
-                                if (!reloadStillOurs())
-                                    return;
-                                console.warn('[LW AUTH] Google token reload failed, resending current token:', refreshErr);
+                                if (!reloaded)
+                                    console.warn('[LW AUTH] Google token reload failed, resending current token');
                                 doGoogleLogin();
                             });
                         }
