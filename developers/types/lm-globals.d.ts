@@ -68,6 +68,7 @@ interface LmUtilsBase {
     lsSet(k: string, v: string): boolean;               /* false when the write failed */
     lsRead(k: string): LmStorageRead;                   /* tells a missing key from a failed read (#212) */
     lsWritable(k: string): boolean;                     /* the key reads as not there: a write replaces nothing unread (#212) */
+    lsKeepBroken(k: string, raw: string | null | undefined): boolean; /* one bounded raw copy '<k>.lmBroken' of a value its owner could not use, before it is replaced (#212) */
     lsGetJson(k: string): unknown;                      /* stored JSON (untrusted), null when missing, blocked or not JSON */
     lsSetJson(k: string, v: unknown): boolean;
     pad2(n: number): string;                            /* 7 -> "07" */

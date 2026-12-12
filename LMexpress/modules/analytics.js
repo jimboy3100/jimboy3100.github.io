@@ -286,13 +286,15 @@
     /* { v: 1, games: [...] }; anything else (other version, broken JSON) reads as empty.
      * P0 fix: a schema version bump used to wipe all history. Now migrate old data
      * by re-validating each entry through the clean function instead of discarding. */
-    function parseStore(raw, field, clean, cap) {
-        var out = [];
+    /* broken (#212): told the stored text when it is not JSON or has no list in field (it reads as empty) */
+    function parseStore(raw, field, clean, cap, broken) {
+        var out = [], listed = false;
         try {
             /* a parsed JSON value (or the stored value): read only after the object check below */
             var o = typeof raw === 'string' ? JSON.parse(raw) : raw;
             if (o && typeof o === 'object') {
                 /* Accept current schema or attempt migration from any older version */
+                listed = Array.isArray(o[field]);
                 var arr = Array.isArray(o[field]) ? o[field] : [];
                 for (var i = 0; i < arr.length; i++) {
                     var c = clean(arr[i]);
@@ -304,6 +306,8 @@
         catch (e) {
             out = [];
         }
+        if (broken && typeof raw === 'string' && raw && !listed)
+            broken(raw);
         out.sort(function (a, b) { return a.t - b.t; });
         return out.length > cap ? out.slice(out.length - cap) : out;
     }
@@ -985,8 +989,11 @@
         if (games.length)
             afterGames(games);
     }
-    function loadGames() { flushPending(); return parseStore(readOwn(KEY_GAMES), 'games', sanitizeGame, MAX_GAMES); }
-    function loadTracks() { flushPending(); return parseStore(readOwn(KEY_TRACKS), 'tracks', sanitizeTrack, MAX_TRACKS); }
+    /* #212: one bounded raw copy of a stored value that reads as empty, before a write replaces it (lmUtil.lsKeepBroken) */
+    function keepBroken(k) { return function (text) { if (typeof U.lsKeepBroken === 'function')
+        U.lsKeepBroken(k, text); }; }
+    function loadGames() { flushPending(); return parseStore(readOwn(KEY_GAMES), 'games', sanitizeGame, MAX_GAMES, keepBroken(KEY_GAMES)); }
+    function loadTracks() { flushPending(); return parseStore(readOwn(KEY_TRACKS), 'tracks', sanitizeTrack, MAX_TRACKS, keepBroken(KEY_TRACKS)); }
     function allGames() { return mergeGames(loadGames(), fromMatchHistory(lsGet('lmMatchHistory'))); }
     /* the all-time personal bests (lmPersonalBests, kept by ogario.v4.js _lmPersonalBests at every live
      * death, also of games older than the stored ones): best mass and longest life */
@@ -1006,7 +1013,17 @@
         try {
             /* a parsed JSON value; a field read on a primitive is undefined, so after the null check the record
              * view is safe */
-            var o = JSON.parse((readOwn(KEY_GOALS))); /* null parses as null */
+            var rawGoals = readOwn(KEY_GOALS);
+            var o = null;
+            try {
+                o = JSON.parse((rawGoals));
+            } /* null parses as null */
+            catch (eJ) {
+                o = null;
+            }
+            /* #212: objectives that are not JSON or of another version read as none: one raw copy first */
+            if (rawGoals && !(o && o.v === SCHEMA))
+                keepBroken(KEY_GOALS)(rawGoals);
             if (o && o.v === SCHEMA) {
                 /* test() reads it as a string (as it always did); a value that passes is kept as stored */
                 s.day = /^\d{4}-\d\d-\d\d$/.test(o.day) ? o.day : '';

@@ -26,10 +26,13 @@
         var rd = W.lmUtil.lsRead(k);
         if (!rd.ok)
             unread[k] = true;
+        /* #212: stored text that is not JSON reads as nothing and the next save replaces it: one raw copy first */
         try {
             return rd.value ? JSON.parse(rd.value) : null;
         }
         catch (e) {
+            if (typeof W.lmUtil.lsKeepBroken === 'function')
+                W.lmUtil.lsKeepBroken(k, rd.value);
             return null;
         }
     }

@@ -462,6 +462,9 @@
         var rd = W.lmUtil.lsRead(KEY_STORE), t = rd.value, raw = null;
         storeUnread = !rd.ok;
         if (t && t.length <= MAX_STORE_CHARS * 2) { try { raw = JSON.parse(t); } catch (e) { raw = null; } }
+        /* #212: a collection that is too long, not JSON or has no theme list reads as empty and the next
+         * save replaces it: one raw copy first */
+        if (t && !(raw && typeof raw === 'object' && Array.isArray((raw as { themes?: unknown }).themes)) && typeof W.lmUtil.lsKeepBroken === 'function') W.lmUtil.lsKeepBroken(KEY_STORE, t);
         return cleanStore(raw);
     }
     /* '' when saved, else the message key of the reason (nothing is changed then) */

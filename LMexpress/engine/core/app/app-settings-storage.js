@@ -21,6 +21,13 @@
                 console.warn('[LM] Gameplay settings unavailable; persistence paused until reload or explicit import.');
             }
             let settings = lmStoredObjectView(rawSettings) && !Array.isArray(rawSettings) ? rawSettings : null;
+            /* #212: JSON that is no settings object (the defaults replace it at the next save): one raw copy first */
+            if (rawSettings !== null && !settings) {
+                try {
+                    window.lmUtil.lsKeepBroken('ogarioSettings', window.localStorage.getItem('ogarioSettings'));
+                }
+                catch (eKeep) { }
+            }
             /* the old second video volume (folded into the level) and the settings that became one
              * choice (lmFoldLegacySettings): the save is rewritten, so it is folded once */
             /* the old Game stats position: a place other than the top goes once into the HUD layout */

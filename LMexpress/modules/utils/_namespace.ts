@@ -38,6 +38,21 @@
          * the session and writes its key again only when lsWritable says nothing unread would be
          * replaced: the key now reads as not there. */
         var lsRead = function lsRead(k: string): LmStorageRead { try { return { ok: true, value: window.localStorage.getItem(k) }; } catch (e) { return { ok: false, value: null }; } };
+        /* #212: before an owner replaces a stored value it could not parse, or one that failed its check, it
+         * keeps one raw copy: '<key>.lmBroken' = { t: when, n: the length there was, raw: at most
+         * LS_BROKEN_MAX characters of it }. Only the latest copy (the same text again writes nothing), never
+         * exported or synced (developers/audit/storage.json); putting it back is manual. The copy is best
+         * effort: a full or blocked storage gives false and the owner's own load and save go on. */
+        var LS_BROKEN_MAX = 65536;
+        var lsKeepBroken = function lsKeepBroken(k: string, raw: string | null | undefined): boolean {
+            if (typeof raw !== 'string' || !raw || /\.lmBroken$/.test(k)) return false;
+            var cut = raw.length > LS_BROKEN_MAX ? raw.slice(0, LS_BROKEN_MAX) : raw, bk = k + '.lmBroken';
+            try {
+                var had: unknown = JSON.parse(window.localStorage.getItem(bk) || 'null');
+                if (had && typeof had === 'object' && (had as { raw?: unknown }).raw === cut && (had as { n?: unknown }).n === raw.length) return true;
+            } catch (e) { }
+            try { window.localStorage.setItem(bk, JSON.stringify({ t: Date.now(), n: raw.length, raw: cut })); return true; } catch (e) { return false; }
+        };
         var pad2 = function pad2(n: number): string { return (n < 10 ? '0' : '') + n; };
         /* fmtCount's number formats, one per locale and decimals */
         var fmtCountNf: Record<string, Intl.NumberFormat> = {};
@@ -46,6 +61,7 @@
             lsSet: lsSet,
             lsRead: lsRead,
             lsWritable: function lsWritable(k: string): boolean { var r = lsRead(k); return r.ok && r.value === null; },
+            lsKeepBroken: lsKeepBroken,
             /* stored JSON (untrusted: the caller checks it); null when missing, blocked or not JSON */
             lsGetJson: function lsGetJson(k: string): unknown { try { var r = lsGet(k); return r ? JSON.parse(r) : null; } catch (e) { return null; } },
             lsSetJson: function lsSetJson(k: string, v: unknown): boolean { try { return lsSet(k, JSON.stringify(v)); } catch (e) { return false; } },

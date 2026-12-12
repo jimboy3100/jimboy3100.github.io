@@ -114,12 +114,14 @@
         return -1;
     }
     /* The stored object, or a raw JSON string of it, to a valid store; anything broken is dropped. */
+    /* broken (#212): told stored text that is not JSON, no object or without a layout list (it reads as empty) */
     /** @param {unknown} raw the stored object or its JSON text (untrusted, checked below) @returns {HeStore} */
-    function cleanStore(raw: unknown): HeStore {
+    function cleanStore(raw: unknown, broken?: (text: string) => void): HeStore {
         var o = raw;
         if (typeof raw === 'string') { try { o = JSON.parse(raw); } catch (e) { o = null; } }
         /** @type {HeStore} */
         var st: HeStore = { v: 1, active: '', list: [], prefs: { snap: true, grid: 0 } };
+        if (broken && typeof raw === 'string' && raw && !(o && typeof o === 'object' && Array.isArray((o as { list?: unknown }).list))) broken(raw);
         if (!o || typeof o !== 'object' || Array.isArray(o)) return st;
         /* a plain object: each field is read as unknown and checked */
         var f = o as Record<string, unknown>, prefs = f.prefs;
@@ -374,7 +376,8 @@
         if (store) return store;
         var raw = null;
         try { raw = W.localStorage.getItem(KEY); } catch (e) { storeReadBlocked = true; }
-        store = cleanStore(raw);
+        /* #212: a store that reads as empty is replaced by the next save: one bounded raw copy first */
+        store = cleanStore(raw, function (text) { if (W.lmUtil && typeof W.lmUtil.lsKeepBroken === 'function') W.lmUtil.lsKeepBroken(KEY, text); });
         /* #212: the store and this tab's rows as read: what a save compares with (map-settings.js lmBagText) */
         if (!storeReadBlocked && typeof lmBagNote === 'function') lmBagNote(KEY, raw, lmBagRows(storeMap(store)));
         return store;

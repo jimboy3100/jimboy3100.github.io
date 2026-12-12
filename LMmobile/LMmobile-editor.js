@@ -139,19 +139,22 @@
     function emptyStore() {
         return { v: 1, current: { landscape: null, portrait: null }, named: {}, active: null, snap: true, barBottom: false };
     }
-    /* the stored text or its parsed JSON */
-    function cleanStore(raw) {
-        var st = emptyStore();
+    /* the stored text or its parsed JSON; broken (#212) is told stored text that is not JSON or no object (it reads as empty) */
+    function cleanStore(raw, broken) {
+        var st = emptyStore(), text = typeof raw === 'string' ? raw : '';
         if (typeof raw === 'string') {
             try {
                 raw = JSON.parse(raw);
             }
             catch (e) {
-                return st;
+                raw = null;
             }
         }
-        if (!isObj(raw))
+        if (!isObj(raw)) {
+            if (broken && text)
+                broken(text);
             return st;
+        }
         st.current = cleanPair(raw.current);
         if (isObj(raw.named)) {
             var n = 0;
@@ -326,7 +329,9 @@
     function load() {
         var rd = W.lmUtil.lsRead(KEY);
         storeUnread = !rd.ok;
-        var st = cleanStore(rd.value);
+        /* #212: a store that reads as empty is replaced by the next save: one bounded raw copy first */
+        var st = cleanStore(rd.value, function (text) { if (typeof W.lmUtil.lsKeepBroken === 'function')
+            W.lmUtil.lsKeepBroken(KEY, text); });
         /* #212: the store and this tab's rows as read: what a save compares with (map-settings.js lmBagText) */
         if (rd.ok && typeof lmBagNote === 'function')
             lmBagNote(KEY, rd.value, lmBagRows(layoutMap(st)));

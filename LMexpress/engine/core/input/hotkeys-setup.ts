@@ -53,6 +53,8 @@
                 if (!this._lmHotkeysReadBlocked) this.addMissingDefaultHotkeys(known);
                 this.syncMessageKey();
             } else {
+                /* #212: JSON that is no hotkey map (the defaults replace it at the next save): one raw copy first */
+                if (storedHotkeys !== null) { try { window.lmUtil.lsKeepBroken('ogarioHotkeys', window.localStorage.getItem('ogarioHotkeys')); } catch (eKeep) { } }
                 this.loadDefaultHotkeys();
             }
             /* the old mouse button settings (also those of an import) */
@@ -79,6 +81,9 @@
                         chatCommand[commId] = storedCommands[commId];
                     }
                 }
+            } else if (storedCommands !== null) {
+                /* #212: JSON that is no command map (the defaults replace it at the next save): one raw copy first */
+                try { window.lmUtil.lsKeepBroken('ogarioCommands', window.localStorage.getItem('ogarioCommands')); } catch (eKeep) { }
             }
             /* #212: the stored chat commands and this tab's as read: what saveCommands compares with (lmBagText) */
             if (!this._lmCommandsReadBlocked && typeof lmBagNote === 'function') {

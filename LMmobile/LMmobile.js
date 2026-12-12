@@ -835,7 +835,11 @@
                         prefs.powerSaver = saved.powerSaver;
                 }
             }
-            catch (e) { }
+            catch (e) {
+                /* #212: stored text that is not JSON reads as the defaults and the next save replaces it: one raw copy first */
+                if (typeof window.lmUtil.lsKeepBroken === 'function')
+                    window.lmUtil.lsKeepBroken(PREF_KEY, rd.value);
+            }
             /* #212: the store and this tab's preferences as read: what savePrefs compares with (map-settings.js lmBagText) */
             if (rd.ok && typeof lmBagNote === 'function')
                 lmBagNote(PREF_KEY, rd.value, lmBagRows(prefs));

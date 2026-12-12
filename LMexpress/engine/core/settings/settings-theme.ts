@@ -37,6 +37,8 @@
                     Array.isArray(storage)
                 )
             ) {
+                /* #212: JSON that is no theme object (the defaults replace it at the next save): one raw copy first */
+                try { window.lmUtil.lsKeepBroken('ogarioThemeSettings', window.localStorage.getItem('ogarioThemeSettings')); } catch (eKeep) { }
                 storage = null;
             }
             /* the old Chat Position: a corner other than bottom left goes once into the HUD layout */

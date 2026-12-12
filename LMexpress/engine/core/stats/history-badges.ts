@@ -248,11 +248,17 @@ function _lmEventBanner(data?: LmElEventBannerInput | null) {
 window._lmEventBanner = _lmEventBanner;
 /* All-time personal bests (always on, no option): kept in this browser only.
  * Returns which records this life broke (never on the very first recorded game). */
+/* #212: one bounded raw copy of a stored record that reads as empty (not JSON, or not its shape), before a
+ * write replaces it (lmUtil.lsKeepBroken; best effort, the record's own write goes on) */
+function _lmHbKeepBroken(k: string, raw: string | null) {
+    try { if (raw && window.lmUtil && typeof window.lmUtil.lsKeepBroken === 'function') window.lmUtil.lsKeepBroken(k, raw); } catch (e) { }
+}
 function _lmPersonalBests(update?: { best: number, ms: number }) {
     var s = { m: 0, t: 0, g: 0 };
     /* #212: a refused read leaves the stored bests alone (the write below would replace them) */
     var read = false;
-    try { var raw = localStorage.getItem('lmPersonalBests'); read = true; if (raw) { var o: typeof s | null = /* what it stores below (a missing or edited field reads 0 through + and || 0) */ JSON.parse(raw); if (o && typeof o === 'object') s = { m: +o.m || 0, t: +o.t || 0, g: +o.g || 0 }; } } catch (e) { }
+    var raw: string | null = null;
+    try { raw = localStorage.getItem('lmPersonalBests'); read = true; if (raw) { var o: typeof s | null = /* what it stores below (a missing or edited field reads 0 through + and || 0) */ JSON.parse(raw); if (o && typeof o === 'object') s = { m: +o.m || 0, t: +o.t || 0, g: +o.g || 0 }; else _lmHbKeepBroken('lmPersonalBests', raw); } } catch (e) { _lmHbKeepBroken('lmPersonalBests', raw); }
     var res = { mass: false, time: false, best: s };
     if (update) {
         var m = Math.max(0, +update.best || 0), ms = Math.max(0, Math.min(+update.ms || 0, 6 * 3600 * 1000));
@@ -273,7 +279,8 @@ function _lmMatchHistory(add?: LmMatchRecord): LmMatchRecord[] {
     var list = [];
     /* #212: a refused read leaves the stored lives alone (the write below would replace them) */
     var read = false;
-    try { var raw = localStorage.getItem('lmMatchHistory'); read = true; if (raw) { var o = JSON.parse(raw); if (Array.isArray(o)) list = o.filter(function (r) { return r && typeof r === 'object' && !Array.isArray(r); }); } } catch (e) { list = []; }
+    var raw: string | null = null;
+    try { raw = localStorage.getItem('lmMatchHistory'); read = true; if (raw) { var o = JSON.parse(raw); if (Array.isArray(o)) list = o.filter(function (r) { return r && typeof r === 'object' && !Array.isArray(r); }); else _lmHbKeepBroken('lmMatchHistory', raw); } } catch (e) { list = []; _lmHbKeepBroken('lmMatchHistory', raw); }
     if (add) {
         list.push(add);
         if (list.length > 50) list = list.slice(list.length - 50);
@@ -682,7 +689,9 @@ function _lmBdgLoad(): Record<string, LmBadgeRec> {
     var raw: string | null = null;
     _lmBdgUnread = false;
     try { raw = localStorage.getItem('lmBadges'); } catch (e) { _lmBdgUnread = true; return {}; }
-    try { var o = JSON.parse(raw || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (e) { return {}; }
+    try { var o = JSON.parse(raw || '{}'); if (o && typeof o === 'object' && !Array.isArray(o)) return o; } catch (e) { }
+    _lmHbKeepBroken('lmBadges', raw);
+    return {};
 }
 function _lmBdgSave(o: Record<string, LmBadgeRec>) {
     try {

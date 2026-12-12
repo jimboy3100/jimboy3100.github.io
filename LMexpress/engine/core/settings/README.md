@@ -95,6 +95,15 @@ keys keep their established names; the catalogue records them, it moves nothing.
   and layouts, Director, analytics, small tools, notifications, history-badges). A field written on blur
   (HUD pictures and titles, chat media slots, notes) is marked `data-lm-unread` when its read was refused and
   is written only under the same rule.
+- Malformed values: before an owner replaces a stored value it could not parse, or one that failed its check
+  (it reads as its defaults or as empty), it keeps one raw copy with `lmUtil.lsKeepBroken(k, raw)`
+  (`utils/_namespace.ts`): `<k>.lmBroken` = `{ t, n, raw }`, `raw` cut at 65536 characters of the `n` there were.
+  Only the latest copy per key (the same text writes nothing again); never exported or synced (the
+  `\.lmBroken$` family of the catalogue); putting it back is manual. The copy is best effort: a full storage
+  does not stop the owner's own save. `readLocalStorageJSON` (gameplay settings, theme, hotkeys, commands)
+  copies before it removes invalid JSON; the other owners call it where they fall back (gamepad, Practice,
+  Theme Workshop, Director, analytics, small tools, touch preferences and layouts, HUD layouts, notifications,
+  personal bests, match history, badges).
 - Import: an `LM_EXPORT_KEYS` entry's `need` names the fields without which its owner reads the value as empty;
   an import that lacks one is refused for that key alone, before anything is written.
 - Resets, several writers, other APIs: the catalogue's `resets` (each reset and clear action with the keys it

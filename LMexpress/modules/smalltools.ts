@@ -23,7 +23,8 @@
     function lsGet(k: string): unknown {
         var rd = W.lmUtil.lsRead(k);
         if (!rd.ok) unread[k] = true;
-        try { return rd.value ? JSON.parse(rd.value) : null; } catch (e) { return null; }
+        /* #212: stored text that is not JSON reads as nothing and the next save replaces it: one raw copy first */
+        try { return rd.value ? JSON.parse(rd.value) : null; } catch (e) { if (typeof W.lmUtil.lsKeepBroken === 'function') W.lmUtil.lsKeepBroken(k, rd.value); return null; }
     }
     /** @param {string} k @param {unknown} v @returns {boolean} false when full or blocked, or its read failed */
     function lsSet(k: string, v: unknown): boolean {

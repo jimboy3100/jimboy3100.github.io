@@ -707,6 +707,15 @@
     var unread = {};
     /** @param {string} k */
     function read(k) { var rd = W.lmUtil.lsRead(k); unread[k] = !rd.ok; return rd.value; }
+    /* #212: stored text that is not JSON of its shape (list: an array, else an object) reads as the
+     * defaults and the next save replaces it: one bounded raw copy first (lmUtil.lsKeepBroken) */
+    /** @param {string} k @param {string | null} raw @param {boolean} list */
+    function checked(k, raw, list) {
+        var v = raw ? parseJSON(raw) : null;
+        if (raw && !(v && typeof v === 'object' && Array.isArray(v) === list) && typeof W.lmUtil.lsKeepBroken === 'function')
+            W.lmUtil.lsKeepBroken(k, raw);
+        return raw;
+    }
     /** @param {string} k @param {unknown} v */
     function write(k, v) {
         if (unread[k]) {
@@ -716,9 +725,9 @@
         }
         return W.lmUtil.lsSetJson(k, v);
     }
-    var cfg = parseConfig(read(KEY_CFG));
-    var marks = parseBookmarks(read(KEY_MARKS));
-    var watch = parseWatch(read(KEY_WATCH));
+    var cfg = parseConfig(checked(KEY_CFG, read(KEY_CFG), false));
+    var marks = parseBookmarks(checked(KEY_MARKS, read(KEY_MARKS), true));
+    var watch = parseWatch(checked(KEY_WATCH, read(KEY_WATCH), true));
     function saveCfg() { write(KEY_CFG, cfg); }
     function saveMarks() { write(KEY_MARKS, marks); }
     function saveWatch() { write(KEY_WATCH, watch); }

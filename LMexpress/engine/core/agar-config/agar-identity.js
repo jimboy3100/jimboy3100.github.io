@@ -484,6 +484,12 @@ function readLocalStorageJSON(key, fallbackValue, throwReadError) {
     }
     catch (error) {
         console.warn("[Legend Mod] Removing invalid localStorage JSON:", key, error);
+        /* #212: one bounded raw copy first (<key>.lmBroken); a refused copy does not stop the removal */
+        try {
+            if (window.lmUtil && typeof window.lmUtil.lsKeepBroken === 'function')
+                window.lmUtil.lsKeepBroken(key, rawValue);
+        }
+        catch (keepError) { }
         try {
             window.localStorage.removeItem(key);
         }

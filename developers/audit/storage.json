@@ -1364,6 +1364,16 @@
       "sample": "UserscriptEnabled"
     },
     {
+      "pattern": "\\.lmBroken$",
+      "domain": "recovery",
+      "export": "no",
+      "sync": false,
+      "sensitive": false,
+      "owner": "LMexpress/modules/utils/_namespace.ts",
+      "note": "#212 lmUtil.lsKeepBroken: one raw copy {t, n, raw} of a stored value its owner could not parse or check, kept before the owner replaces it; raw at most 65536 characters, only the latest per key, never exported or synced, restored by hand. Owners: readLocalStorageJSON (ogarioSettings, ogarioThemeSettings, ogarioHotkeys, ogarioHotkeysKnown, ogarioCommands), the settings, theme, hotkeys and commands loads, gamepad, Practice configuration and bests, Theme Workshop, Director, analytics, small tools and radial menu, touch preferences and layouts, HUD layouts, notifications, personal bests, match history and badges",
+      "sample": ".lmBroken"
+    },
+    {
       "pattern": "^lmPluginSettings\\.",
       "domain": "feature",
       "export": "no",
@@ -1405,7 +1415,7 @@
     "LMexpress/modules/theme/hud-bg.ts": "HUD picture keys (minimapbckimg, leadbimg, teambimg, canvasbimg)",
     "LMexpress/modules/themeworkshop.ts": "readText / writeText helpers (lmThemeWorkshop, ogarioThemeSettings, hudLayout)",
     "LMexpress/modules/userscripts/userscripts.ts": "Userscript families",
-    "LMexpress/modules/utils/_namespace.ts": "the shared helpers lsGet / lsSet / lsRead / lsWritable",
+    "LMexpress/modules/utils/_namespace.ts": "the shared helpers lsGet / lsSet / lsRead / lsWritable / lsKeepBroken (its <key>.lmBroken copy)",
     "Lc/Lc.html": "standalone page helper",
     "skinrotator.html": "standalone page helper (site.skinrotator.*)",
     "skins/skinrotator-page.ts": "standalone page helper (site.skinrotator.*)",

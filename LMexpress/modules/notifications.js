@@ -172,21 +172,32 @@
             out = out.slice(out.length - MAX_ITEMS);
         return out;
     }
+    /* broken (#212): told stored text that is too long, not JSON or no object (it reads as empty) */
     /** @param {unknown} raw @returns {NfState} */
-    function parseStore(raw) {
+    function parseStore(raw, broken) {
         /** @type {NfState} */
         var state = { items: [], nextId: 1 };
-        if (typeof raw !== 'string' || !raw || raw.length > MAX_BYTES * 4)
+        if (typeof raw !== 'string' || !raw)
             return state;
+        if (raw.length > MAX_BYTES * 4) {
+            if (broken)
+                broken(raw);
+            return state;
+        }
         var o = null;
         try {
             o = JSON.parse(raw);
         }
         catch (e) {
+            if (broken)
+                broken(raw);
             return state;
         }
-        if (!o || typeof o !== 'object')
+        if (!o || typeof o !== 'object') {
+            if (broken)
+                broken(raw);
             return state;
+        }
         state.items = sanitizeItems(o.items);
         var last = state.items.length ? state.items[state.items.length - 1].id : 0;
         /* compared after flooring: a stored 7.5 after the id 7 gave the next record the id 7 again (#146 B60) */
@@ -234,7 +245,7 @@
         return json;
     }
     /** @param {unknown} raw @returns {NfPrefs} */
-    function parsePrefs(raw) {
+    function parsePrefs(raw, broken) {
         /** @type {NfPrefs} */
         var p = { readId: 0, muted: {}, cat: 'all', type: 'all' };
         /** @type {unknown} the JSON.parse result (stored data, checked below) */
@@ -245,8 +256,11 @@
         catch (e) {
             o = null;
         }
-        if (!o || typeof o !== 'object')
+        if (!o || typeof o !== 'object') {
+            if (broken && typeof raw === 'string' && raw)
+                broken(raw);
             return p;
+        }
         var r = Number(o.readId);
         if (Number.isFinite(r) && r >= 0)
             p.readId = Math.floor(r);
@@ -322,8 +336,11 @@
             }
         }
         catch (e) { }
-        state = parseStore(raw);
-        prefs = parsePrefs(rawP);
+        /* #212: a stored list or preferences that read as empty are replaced by the next save: one bounded raw copy first */
+        var U = root.lmUtil, keep = function (k) { return function (text) { if (U && typeof U.lsKeepBroken === 'function')
+            U.lsKeepBroken(k, text); }; };
+        state = parseStore(raw, keep(STORE_KEY));
+        prefs = parsePrefs(rawP, keep(PREFS_KEY));
         compactIds(state, prefs);
         if (prefs.readId >= state.nextId)
             prefs.readId = state.nextId - 1;

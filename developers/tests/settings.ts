@@ -5032,7 +5032,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
      * objectives (loadGoals / saveGoals) */
     {
         const an = syms('LMexpress/modules/analytics.js');
-        const code = 'var unread = {};\n' + an.symbol('/readOwn') + '\n' + an.symbol('/writable') + '\n' + an.symbol('/lsSetList') + '\n' +
+        const code = 'var unread = {};\n' + an.symbol('/readOwn') + '\n' + an.symbol('/writable') + '\n' + an.symbol('/lsSetList') + '\n' + an.symbol('/keepBroken') + '\n' +
             an.symbol('/loadGames') + '\n' + an.symbol('/loadGoals') + '\n' + an.symbol('/saveGoals');
         const mk = () => {
             const c: Record<string, unknown> = { U: uctx.lmUtil, JSON, Array, Object, SCHEMA: 1, MAX_GAMES: 500, MAX_CUSTOM: 10, KEY_GAMES: 'lmAnalyticsGames', KEY_GOALS: 'lmAnalyticsGoals',
@@ -5072,7 +5072,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         const hb = syms('LMexpress/engine/core/stats/history-badges.js');
         const c: Record<string, unknown> = { window: uctx, localStorage: ls, sessionStorage: ls, JSON, Math, Array, Object, String, document: undefined, lmT: (k: string) => k };
         vm.createContext(c);
-        vm.runInContext('var _lmBdgUnread = false;\n' + ['_lmPersonalBests', '_lmMatchHistory', '_lmSessionStats', '_lmBdgLoad', '_lmBdgSave'].map((n) => hb.symbol(n)).join('\n'), c);
+        vm.runInContext('var _lmBdgUnread = false;\n' + ['_lmHbKeepBroken', '_lmPersonalBests', '_lmMatchHistory', '_lmSessionStats', '_lmBdgLoad', '_lmBdgSave'].map((n) => hb.symbol(n)).join('\n'), c);
         const h = c as Record<string, unknown> & { _lmPersonalBests(u?: unknown): unknown; _lmMatchHistory(a?: unknown): unknown; _lmSessionStats(u?: unknown): string; _lmBdgLoad(): Record<string, unknown>; _lmBdgSave(o: Record<string, unknown>): void };
         const one = (key: string, oldText: string, run: () => void): Record<string, boolean> => {
             Object.keys(mem).forEach((k) => delete mem[k]);
@@ -5674,6 +5674,67 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     };
     check('#212 import boundary: a LM_EXPORT_KEYS value without the fields its owner needs is refused for that key alone (the others go in; well-formed values of every key go in)',
         Object.values(cases).every(Boolean), J({ cases, withNeed, good: Object.keys(allGood.set), bad }));
+}
+
+/* #212 bounded raw backup (owner decision 2026-12-12): before an owner replaces a stored value it could not
+ * parse or that failed its check, lmUtil.lsKeepBroken keeps one raw copy '<key>.lmBroken' = { t, n, raw }
+ * (raw at most 65536 characters). The real Practice loadStore / saveStore and the core's readLocalStorageJSON
+ * run over one storage: the original bytes survive the save, a second malformed value replaces the copy, the
+ * same text writes nothing again, and a full storage for the copy does not stop the owner's own save. */
+{
+    const mem: Record<string, string> = {};
+    let quotaBroken = false, writes = 0;
+    const ls = {
+        getItem(k: string): string | null { return Object.prototype.hasOwnProperty.call(mem, k) ? mem[k] : null; },
+        setItem(k: string, v: string): void { if (quotaBroken && /\.lmBroken$/.test(k)) throw new Error('QuotaExceededError'); writes++; mem[k] = String(v); },
+        removeItem(k: string): void { delete mem[k]; }
+    };
+    const bctx: Record<string, unknown> = { localStorage: ls, Intl, Reflect, Object, JSON, Math, Number, String, TypeError, Date, console: { warn() { } } };
+    bctx.window = bctx;
+    vm.createContext(bctx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/utils/_namespace.js'), 'utf8'), bctx, { filename: '_namespace.js' });
+    const syms = (f: string) => sourceAst.symbols(fs.readFileSync(path.join(root, f), 'utf8'), path.basename(f));
+    const pr = syms('LMexpress/modules/practice.js');
+    vm.runInContext(pr.symbol('KEY_CFG') + '\nvar cfgUnread = false, storeUnread = false, storeMem = null;\n' + pr.through('loadCfg', 'saveStore') + '\n' + syms('LMexpress/engine/core/agar-config/agar-identity.js').symbol('readLocalStorageJSON'), bctx);
+    bctx.S = { sanitizeConfig: (v: unknown) => v, validateStore: (v: unknown) => (v && typeof v === 'object' && (v as { v?: unknown }).v === 1 ? v : { v: 1, best: {}, hist: [] }), emptyStore: () => ({ v: 1, best: {}, hist: [] }) };
+    const P = bctx as Record<string, unknown> & { loadStore(): unknown; saveStore(v: unknown): void; readLocalStorageJSON(k: string, d: unknown, t?: boolean): unknown };
+    const backup = (k: string): { t?: number; n?: number; raw?: string } | null => { const t = mem[k + '.lmBroken']; return t ? JSON.parse(t) as { t: number; n: number; raw: string } : null; };
+    const fresh = () => { vm.runInContext('storeMem = null; storeUnread = false;', bctx); };
+    const KEY = 'lmPracticeStore', good = J({ v: 1, best: { a: { s: 5, t: 1 } }, hist: [] });
+    /* a malformed value, then a save: the save replaces it, the copy holds the original bytes */
+    const bad1 = '{"v":1,"best":{"a":{"s":5,' + '\u00e9x'.repeat(3);
+    mem[KEY] = bad1; fresh();
+    P.loadStore(); P.saveStore(JSON.parse(good));
+    const b1 = backup(KEY);
+    const firstKept = mem[KEY] === good && !!b1 && b1.raw === bad1 && b1.n === bad1.length && typeof b1.t === 'number';
+    /* the same text again (a reload before any save) writes nothing */
+    mem[KEY] = bad1; fresh(); writes = 0;
+    P.loadStore();
+    const sameNoWrite = writes === 0 && J(backup(KEY)) === J(b1);
+    /* a second malformed value (of another format: v 2) replaces the copy, cut at 65536 characters */
+    const bad2 = J({ v: 2, best: 'x'.repeat(70000) });
+    mem[KEY] = bad2; fresh();
+    P.loadStore(); P.saveStore(JSON.parse(good));
+    const b2 = backup(KEY);
+    const replaced = !!b2 && b2.raw === bad2.slice(0, 65536) && b2.n === bad2.length && mem[KEY] === good;
+    /* a full storage for the copy: the owner's own save still goes through, the earlier copy stays */
+    mem[KEY] = 'not json'; fresh(); quotaBroken = true;
+    let threw = false;
+    try { P.loadStore(); P.saveStore(JSON.parse(good)); } catch (e) { threw = true; }
+    quotaBroken = false;
+    const quotaOk = !threw && mem[KEY] === good && J(backup(KEY)) === J(b2);
+    /* the core's reader (settings, theme, hotkeys, commands): invalid JSON is copied before it is removed */
+    mem.ogarioSettings = '{"showMass":tru';
+    const core = P.readLocalStorageJSON('ogarioSettings', null, true);
+    const coreKept = core === null && !('ogarioSettings' in mem) && (backup('ogarioSettings') || {}).raw === '{"showMass":tru';
+    /* a valid value or nothing stored makes no copy; a copy is never made of a copy */
+    const before = Object.keys(mem).filter((k) => /\.lmBroken$/.test(k)).sort();
+    mem[KEY] = good; fresh(); P.loadStore(); delete mem[KEY]; fresh(); P.loadStore();
+    const U = bctx.lmUtil as { lsKeepBroken(k: string, raw: string | null): boolean };
+    const noCopy = J(Object.keys(mem).filter((k) => /\.lmBroken$/.test(k)).sort()) === J(before) && U.lsKeepBroken('x.lmBroken', 'y') === false && U.lsKeepBroken('x', '') === false;
+    const cases = { firstKept, sameNoWrite, replaced, quotaOk, coreKept, noCopy };
+    check('#212 raw backup: a malformed stored value is copied once (<key>.lmBroken, original bytes, cut at 65536) before the save replaces it; a second one replaces the copy, the same text writes nothing, a full storage for the copy does not stop the save; readLocalStorageJSON copies before it removes',
+        Object.values(cases).every(Boolean), J({ cases, b1, b2: b2 && { n: b2.n, len: (b2.raw || '').length } }));
 }
 
 /* S10 #212: the reset and clear actions, the keys with several writers and the other persistence APIs

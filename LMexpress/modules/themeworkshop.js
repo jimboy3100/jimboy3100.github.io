@@ -541,6 +541,10 @@
                 raw = null;
             }
         }
+        /* #212: a collection that is too long, not JSON or has no theme list reads as empty and the next
+         * save replaces it: one raw copy first */
+        if (t && !(raw && typeof raw === 'object' && Array.isArray(raw.themes)) && typeof W.lmUtil.lsKeepBroken === 'function')
+            W.lmUtil.lsKeepBroken(KEY_STORE, t);
         return cleanStore(raw);
     }
     /* '' when saved, else the message key of the reason (nothing is changed then) */

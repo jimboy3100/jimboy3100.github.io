@@ -56,6 +56,30 @@
         catch (e) {
             return { ok: false, value: null };
         } };
+        /* #212: before an owner replaces a stored value it could not parse, or one that failed its check, it
+         * keeps one raw copy: '<key>.lmBroken' = { t: when, n: the length there was, raw: at most
+         * LS_BROKEN_MAX characters of it }. Only the latest copy (the same text again writes nothing), never
+         * exported or synced (developers/audit/storage.json); putting it back is manual. The copy is best
+         * effort: a full or blocked storage gives false and the owner's own load and save go on. */
+        var LS_BROKEN_MAX = 65536;
+        var lsKeepBroken = function lsKeepBroken(k, raw) {
+            if (typeof raw !== 'string' || !raw || /\.lmBroken$/.test(k))
+                return false;
+            var cut = raw.length > LS_BROKEN_MAX ? raw.slice(0, LS_BROKEN_MAX) : raw, bk = k + '.lmBroken';
+            try {
+                var had = JSON.parse(window.localStorage.getItem(bk) || 'null');
+                if (had && typeof had === 'object' && had.raw === cut && had.n === raw.length)
+                    return true;
+            }
+            catch (e) { }
+            try {
+                window.localStorage.setItem(bk, JSON.stringify({ t: Date.now(), n: raw.length, raw: cut }));
+                return true;
+            }
+            catch (e) {
+                return false;
+            }
+        };
         var pad2 = function pad2(n) { return (n < 10 ? '0' : '') + n; };
         /* fmtCount's number formats, one per locale and decimals */
         var fmtCountNf = {};
@@ -64,6 +88,7 @@
             lsSet: lsSet,
             lsRead: lsRead,
             lsWritable: function lsWritable(k) { var r = lsRead(k); return r.ok && r.value === null; },
+            lsKeepBroken: lsKeepBroken,
             /* stored JSON (untrusted: the caller checks it); null when missing, blocked or not JSON */
             lsGetJson: function lsGetJson(k) { try {
                 var r = lsGet(k);

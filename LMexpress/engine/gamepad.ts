@@ -197,6 +197,8 @@
         var rd = window.lmUtil.lsRead(STORE_KEY);
         mapUnread = !rd.ok;
         try { if (rd.value) c = JSON.parse(rd.value); } catch (e) { c = null; }
+        /* #212: a stored map that is not JSON or no object (the defaults replace it at the next save): one raw copy first */
+        if (rd.value && !(c && typeof c === 'object' && !Array.isArray(c)) && typeof window.lmUtil.lsKeepBroken === 'function') window.lmUtil.lsKeepBroken(STORE_KEY, rd.value);
         /* the named setups of older versions (settings profiles are removed): dropped once */
         var old = !!(c && typeof c === 'object' && Object.prototype.hasOwnProperty.call(c, 'profiles'));
         map = cleanConfig(c).map;

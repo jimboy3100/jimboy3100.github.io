@@ -118,11 +118,13 @@
         var rd = window.lmUtil.lsRead(KEY_CFG);
         cfgUnread = !rd.ok;
         var c: PrConfig;
-        try { c = S.sanitizeConfig(JSON.parse(rd.value || 'null')); } catch (e) { c = S.sanitizeConfig(null); }
+        try { c = S.sanitizeConfig(JSON.parse(rd.value || 'null')); } catch (e) { c = S.sanitizeConfig(null); keepBroken(KEY_CFG, rd.value); }
         /* #212: the store and this tab's configuration as read: what saveCfg compares with (map-settings.js lmBagText) */
         if (rd.ok && typeof lmBagNote === 'function') lmBagNote(KEY_CFG, rd.value, lmBagRows(cfgStored(c)));
         return c;
     }
+    /* #212: one bounded raw copy of a stored value that cannot be used, before a save replaces it (lmUtil.lsKeepBroken) */
+    function keepBroken(k: string, raw: string | null) { var U = window.lmUtil; if (raw && typeof U.lsKeepBroken === 'function') U.lsKeepBroken(k, raw); }
     /* the stored form of the configuration: the player's name and colour are not kept */
     /** @param {PrConfig} c */
     function cfgStored(c: PrConfig) {
@@ -150,7 +152,11 @@
         if (storeMem) return storeMem;
         var rd = window.lmUtil.lsRead(KEY_STORE);
         storeUnread = !rd.ok;
-        try { storeMem = S.validateStore(JSON.parse(rd.value || 'null')); } catch (e) { storeMem = S.emptyStore(); }
+        var o: unknown = null;
+        try { o = JSON.parse(rd.value || 'null'); } catch (e) { o = null; }
+        /* #212: bests that are not JSON or of another format (v 1) read as none and the next record replaces them */
+        if (rd.value && !(o && typeof o === 'object' && (o as { v?: unknown }).v === 1)) keepBroken(KEY_STORE, rd.value);
+        try { storeMem = S.validateStore(o); } catch (e) { storeMem = S.emptyStore(); }
         return storeMem;
     }
     /** @param {PrStore} st */
