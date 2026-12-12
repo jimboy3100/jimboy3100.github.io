@@ -754,6 +754,13 @@
         }
         catch (e) { }
     }
+    /* a refused theme save: the reason the Theme tab gives. Settings._lmThemeReadBlocked: the stored theme was not
+     * read at the start (blocked storage), so nothing is saved this visit; else the storage is full (#211 item 3:
+     * Keep with blocked storage said "browser storage full") */
+    function saveFailedText() {
+        var St = W.Settings;
+        return St && St._lmThemeReadBlocked && typeof W.lmT === 'function' ? W.lmT('game1.storage.themePaused') : tx('saveFailed');
+    }
     /** @template {Record<string, unknown>} T @param {T} view @returns {T} */
     function cleanGameplayView(view) {
         if (!preview || !view || !preview.sounds.length)
@@ -850,7 +857,7 @@
         catch (e) {
             ok = false;
         }
-        toast(ok ? 'success' : 'warning', esc(ok ? tx('kept', b.name) : tx('saveFailed')));
+        toast(ok ? 'success' : 'warning', esc(ok ? tx('kept', b.name) : saveFailedText()));
         return true;
     }
     /* one theme value through its control (colour picker, slider, text box, list) */
@@ -1127,7 +1134,7 @@
             if (!keepLayout(p.layout))
                 ok = false;
             if (!quiet)
-                toast(ok ? 'success' : 'warning', esc(ok ? tx('kept', p.name) : tx('saveFailed')));
+                toast(ok ? 'success' : 'warning', esc(ok ? tx('kept', p.name) : saveFailedText()));
         }
         else {
             var d = T(), back = {}, s = S(), sback = {}, k;

@@ -3942,6 +3942,26 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     check('#146 LM-ORG-12: active Theme Workshop preview does not leak unconfirmed sounds or theme into saveSettings or exportSettings',
         started && liveDuringPv && storedSoundDuringPv === 'https://example.com/confirmed.mp3' && storedGridDuringPv === true && expClean && storedAfterKeep === 'https://example.com/preview.mp3' && themeAfterKeep === '#222222',
         J({ started, liveDuringPv, storedSoundDuringPv, storedGridDuringPv, expClean, storedAfterKeep, themeAfterKeep }));
+    /* #211 item 3 (blocked storage, found by the offline browser probe 211s): Keep with a refused theme save names the
+     * Theme tab's reason. The stored theme unread at the start (Settings._lmThemeReadBlocked: nothing is saved this
+     * visit) said "browser storage full"; a save refused otherwise keeps the storage-full text. */
+    {
+        const twSt = twCtx['Settings'] as { _lmThemeReadBlocked: boolean; saveThemeSettings(): void };
+        const saveOk = twSt.saveThemeSettings, warned: string[] = [];
+        twCtx['toastr'] = { warning(m: string) { warned.push(m); }, success() { }, info() { }, error() { } };
+        twCtx['lmT'] = (k: string) => k;
+        twSt.saveThemeSettings = () => { throw new Error('refused'); };
+        const keepWarn = (blocked: boolean): string => {
+            twSt._lmThemeReadBlocked = blocked; warned.length = 0;
+            twApi.preview({ theme: { mainColor: blocked ? '#333333' : '#444444' } }, 'PvSave', 15000); twApi.keep();
+            return warned.join(' | ');
+        };
+        const wBlocked = keepWarn(true), wFull = keepWarn(false);
+        twSt._lmThemeReadBlocked = false; twSt.saveThemeSettings = saveOk;
+        delete twCtx['toastr']; delete twCtx['lmT'];
+        check('#211 item 3: Theme Workshop Keep with blocked storage (the stored theme unread) gives the Theme tab\'s reason, not "storage full"; another refused save keeps the storage-full text',
+            /game1\.storage\.themePaused/.test(wBlocked) && !/saveFailed/.test(wBlocked) && /modules\.themeworkshop\.saveFailed/.test(wFull) && !/themePaused/.test(wFull), J({ wBlocked, wFull }));
+    }
 
     /* a theme's hudLayout goes through the real HUD layout owner (hudeditor.js over the same storage). #211 TH-R05:
      * the preview only shows it (the stored active layout stays, a reload shows the player's); Keep chooses and

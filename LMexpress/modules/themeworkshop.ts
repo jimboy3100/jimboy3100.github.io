@@ -645,6 +645,13 @@
         if (!t) return;
         try { (t[kind] || t.info).call(t, '<b>[' + esc(tx('tag')) + ']:</b> ' + html); } catch (e) { }
     }
+    /* a refused theme save: the reason the Theme tab gives. Settings._lmThemeReadBlocked: the stored theme was not
+     * read at the start (blocked storage), so nothing is saved this visit; else the storage is full (#211 item 3:
+     * Keep with blocked storage said "browser storage full") */
+    function saveFailedText() {
+        var St = W.Settings;
+        return St && St._lmThemeReadBlocked && typeof W.lmT === 'function' ? W.lmT('game1.storage.themePaused') : tx('saveFailed');
+    }
     /** @template {Record<string, unknown>} T @param {T} view @returns {T} */
     function cleanGameplayView<T extends Record<string, unknown>>(view: T): T {
         if (!preview || !view || !preview.sounds.length) return view;
@@ -719,7 +726,7 @@
         if (typeof lmBagTouch === 'function') lmBagTouch('ogarioThemeSettings', Object.keys(target));
         var ok = true;
         try { St.saveThemeSettings(); } catch (e) { ok = false; }
-        toast(ok ? 'success' : 'warning', esc(ok ? tx('kept', b.name) : tx('saveFailed')));
+        toast(ok ? 'success' : 'warning', esc(ok ? tx('kept', b.name) : saveFailedText()));
         return true;
     }
     /* one theme value through its control (colour picker, slider, text box, list) */
@@ -907,7 +914,7 @@
             try { St.saveThemeSettings(); } catch (e) { ok = false; }
             if (p.sounds.length && !saveSounds()) ok = false;
             if (!keepLayout(p.layout)) ok = false;
-            if (!quiet) toast(ok ? 'success' : 'warning', esc(ok ? tx('kept', p.name) : tx('saveFailed')));
+            if (!quiet) toast(ok ? 'success' : 'warning', esc(ok ? tx('kept', p.name) : saveFailedText()));
         } else {
             var d = T(), back: Record<string, unknown> = {}, s = S(), sback: Record<string, unknown> = {}, k;
             for (k in p.snap.t) if (own.call(p.snap.t, k) && (!has(p.applied, k) || same(twNeed(d)[k], p.applied[k]))) back[k] = p.snap.t[k];
