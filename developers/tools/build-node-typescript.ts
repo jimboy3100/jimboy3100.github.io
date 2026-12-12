@@ -163,7 +163,7 @@ const PROJECTS: readonly NodeTsProject[] = Object.freeze([
         sources: Object.freeze(['server.ts', 'moderation.ts', 'import-bans.ts']),
         globs: Object.freeze([]),
         extraTracked: Object.freeze(['types/node-lm-server.d.ts', 'tsconfig.lm-server.json']),
-        adopted: Object.freeze([])
+        adopted: Object.freeze(['noUncheckedIndexedAccess', 'noPropertyAccessFromIndexSignature'] as const)
     }
 ]);
 const SOURCES = PROJECTS[0].sources;

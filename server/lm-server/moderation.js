@@ -398,30 +398,30 @@ function createModeration(db, options) {
         });
     }
     function create(req, body) {
-        const p = provider(body.provider);
-        const uid = adminInputUid(body.subjectId);
+        const p = provider(body['provider']);
+        const uid = adminInputUid(body['subjectId']);
         if (!p)
             return { res: fail(400, 'unknown provider'), subject: null };
         if (uid === null)
             return { res: fail(400, 'invalid subjectId'), subject: null };
-        if (body.scope !== undefined && body.scope !== 'service')
+        if (body['scope'] !== undefined && body['scope'] !== 'service')
             return { res: fail(400, 'unknown scope'), subject: null };
-        const reason = text(body.reason, REASON_MAX);
-        const note = text(body.note, NOTE_MAX);
+        const reason = text(body['reason'], REASON_MAX);
+        const note = text(body['note'], NOTE_MAX);
         if (reason === null || note === null)
             return { res: fail(400, 'invalid reason or note'), subject: null };
         const t = now();
         let expires = null;
-        if (body.expiresAt !== undefined && body.expiresAt !== null && body.durationMs !== undefined && body.durationMs !== null)
+        if (body['expiresAt'] !== undefined && body['expiresAt'] !== null && body['durationMs'] !== undefined && body['durationMs'] !== null)
             return { res: fail(400, 'expiresAt or durationMs, not both'), subject: null };
-        if (body.durationMs !== undefined && body.durationMs !== null) {
-            const d = body.durationMs;
+        if (body['durationMs'] !== undefined && body['durationMs'] !== null) {
+            const d = body['durationMs'];
             if (typeof d !== 'number' || !Number.isSafeInteger(d) || d < MIN_DURATION_MS || d > MAX_DURATION_MS)
                 return { res: fail(400, 'invalid durationMs'), subject: null };
             expires = t + d;
         }
-        else if (body.expiresAt !== undefined && body.expiresAt !== null) {
-            const e = body.expiresAt;
+        else if (body['expiresAt'] !== undefined && body['expiresAt'] !== null) {
+            const e = body['expiresAt'];
             if (typeof e !== 'number' || !Number.isSafeInteger(e) || e < t + MIN_DURATION_MS || e > t + MAX_DURATION_MS)
                 return { res: fail(400, 'invalid expiresAt'), subject: null };
             expires = e;
@@ -439,10 +439,10 @@ function createModeration(db, options) {
         return { res, subject: res.status === 201 && !(res.headers && res.headers['Idempotent-Replayed']) ? [p, uid] : null };
     }
     function revokeOne(req, id, body) {
-        const reason = text(body.reason, REASON_MAX);
+        const reason = text(body['reason'], REASON_MAX);
         if (reason === null)
             return { res: fail(400, 'invalid reason'), subject: null };
-        const expected = body.expectedRevision;
+        const expected = body['expectedRevision'];
         if (expected !== undefined && (typeof expected !== 'number' || !Number.isSafeInteger(expected) || expected < 1))
             return { res: fail(400, 'invalid expectedRevision'), subject: null };
         let subject = null;

@@ -132,7 +132,7 @@ const PROJECTS = Object.freeze([
         sources: Object.freeze(['server.ts', 'moderation.ts', 'import-bans.ts']),
         globs: Object.freeze([]),
         extraTracked: Object.freeze(['types/node-lm-server.d.ts', 'tsconfig.lm-server.json']),
-        adopted: Object.freeze([])
+        adopted: Object.freeze(['noUncheckedIndexedAccess', 'noPropertyAccessFromIndexSignature'])
     }
 ]);
 const SOURCES = PROJECTS[0].sources;

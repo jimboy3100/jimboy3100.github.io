@@ -242,7 +242,7 @@ const RATE_LIMIT_MAX = 60;
 
 // /stats and /history return names, agar.io IDs and IP history: only for the
 // monitor pages, which send this key (systemd EnvironmentFile, never in the repo).
-const MONITOR_KEY = process.env.MONITOR_KEY || '';
+const MONITOR_KEY = process.env['MONITOR_KEY'] || '';
 function monitorAuthorized(req: http.IncomingMessage): boolean {
   if (!MONITOR_KEY) return false;
   const given = Buffer.from(String(req.headers['x-monitor-key'] || ''));
@@ -258,7 +258,7 @@ function tagHash(raw: unknown): string {
   const bytes = Buffer.from(tag, 'utf8');
   let h = 0x811c9dc5;
   for (let i = 0; i < bytes.length; i++) {
-    h ^= bytes[i];
+    h ^= bytes[i]!;
     h = Math.imul(h, 0x01000193) >>> 0;
   }
   return 'h:' + ('0000000' + h.toString(16)).slice(-8);
@@ -399,7 +399,7 @@ if (!db.prepare<{ name: string }>('PRAGMA table_info(players)').all().some(c => 
 
 // The moderation store (#130): restrictions, audit events, idempotency keys, in the same database.
 // LM_MODERATION_KEY (systemd EnvironmentFile, never in the repo) is the ban editor's admin key.
-const moderation = moderationStore.createModeration(db, { adminKey: process.env.LM_MODERATION_KEY || '' });
+const moderation = moderationStore.createModeration(db, { adminKey: process.env['LM_MODERATION_KEY'] || '' });
 
 // Clients without tagPlain (older Legend Mod builds still cached in a browser)
 // send only the hash. Everyone with the same clan tag has the same hash, so the
@@ -430,11 +430,11 @@ function tagPlainFor(data: UpdateData, hash: string): string {
 function tagFill(v: unknown, depth?: number): unknown {
   if (!v || typeof v !== 'object' || ((depth as number) | 0) > 3) return v;
   if (Array.isArray(v)) { for (const x of v as unknown[]) tagFill(x, ((depth as number) | 0) + 1); return v; }
-  if (typeof (v as Json).tag === 'string' && ((v as Json).tag as string).startsWith('h:')) {
-    const known = tagKnown.get((v as Json).tag as string);
+  if (typeof (v as Json)['tag'] === 'string' && ((v as Json)['tag'] as string).startsWith('h:')) {
+    const known = tagKnown.get((v as Json)['tag'] as string);
     if (known) {
-      if ('tagPlain' in v && !(v as Json).tagPlain) (v as Json).tagPlain = known;
-      if ('tag_plain' in v && !(v as Json).tag_plain) (v as Json).tag_plain = known;
+      if ('tagPlain' in v && !(v as Json)['tagPlain']) (v as Json)['tagPlain'] = known;
+      if ('tag_plain' in v && !(v as Json)['tag_plain']) (v as Json)['tag_plain'] = known;
     }
   }
   for (const k in v) if ((v as Json)[k] && typeof (v as Json)[k] === 'object') tagFill((v as Json)[k], ((depth as number) | 0) + 1);
@@ -607,10 +607,10 @@ function buildPopulationAnalytics(rows: SessionSpanRow[], from: number, to: numb
         if (end <= start) { hours.push({start:hour, seconds:0, peak:null, connectionSeconds:0}); continue; }
         let hourPeak = 0, integral = 0;
         cursor = start;
-        while (eventIndex < events.length && events[eventIndex][0] <= start)
-            concurrent += events[eventIndex++][1];
-        while (eventIndex < events.length && events[eventIndex][0] < end) {
-            const [at, delta] = events[eventIndex++];
+        while (eventIndex < events.length && events[eventIndex]![0] <= start)
+            concurrent += events[eventIndex++]![1];
+        while (eventIndex < events.length && events[eventIndex]![0] < end) {
+            const [at, delta] = events[eventIndex++]!;
             if (at > cursor) { integral += concurrent * (at - cursor); hourPeak = Math.max(hourPeak, concurrent); }
             concurrent += delta;
             cursor = at;
@@ -619,7 +619,7 @@ function buildPopulationAnalytics(rows: SessionSpanRow[], from: number, to: numb
         peak = Math.max(peak, hourPeak);
         connectionSeconds += integral;
         const d = new Date(hour * 1000), index = ((d.getUTCDay()+6)%7)*24+d.getUTCHours();
-        heat[index].seconds += end-start; heat[index].connectionSeconds += integral;
+        heat[index]!.seconds += end-start; heat[index]!.connectionSeconds += integral;
         hours.push({start:hour,seconds:end-start,peak:hourPeak,connectionSeconds:integral});
     }
     const days: PopulationAnalytics['days'] = [];
@@ -732,9 +732,9 @@ function parseServerString(raw: string) {
   if (!raw || raw.length < 5) return { region: '', mode: '' };
   let region = '', mode = '';
   const rMatch = raw.match(/[&?]r=([^&]+)/);
-  if (rMatch) region = rMatch[1];
+  if (rMatch) region = rMatch[1]!;
   const mMatch = raw.match(/[&?]m=:?([^&]+)/);
-  if (mMatch) mode = mMatch[1];
+  if (mMatch) mode = mMatch[1]!;
   return { region, mode };
 }
 
@@ -750,19 +750,19 @@ function getPlaySessions(playerIdFilter: string | null, fromTs: number | null, t
   const params: Record<string, string | number> = {};
   if (playerIdFilter) {
     query += ' AND e.player_id = @pid';
-    params.pid = playerIdFilter;
+    params['pid'] = playerIdFilter;
   }
   if (fromTs) {
     query += ' AND e.timestamp >= @from';
-    params.from = fromTs;
+    params['from'] = fromTs;
   }
   if (toTs) {
     query += ' AND e.timestamp <= @to';
-    params.to = toTs;
+    params['to'] = toTs;
   }
   if (regionFilter) {
     query += ' AND e.region LIKE @region';
-    params.region = '%' + regionFilter + '%';
+    params['region'] = '%' + regionFilter + '%';
   }
   query += ' ORDER BY e.timestamp ASC, e.id ASC LIMIT 5000';
 
@@ -782,7 +782,7 @@ function getPlaySessions(playerIdFilter: string | null, fromTs: number | null, t
   }
   const sessions: PlaySession[] = [];
   for (const [key, evts] of bySession) {
-    const pid = evts[0].player_id;
+    const pid = evts[0]!.player_id;
     let currentStart: EventRow | null = null;
     for (const ev of evts) {
       if (ev.event_type === 'play_start' || (ev.event_type === 'connect' && ev.is_playing === 1)) {
@@ -917,8 +917,8 @@ function trustedProxyList(spec: string | undefined): net.BlockList {
   }
   return list;
 }
-const TRUSTED_PROXIES = trustedProxyList(process.env.LM_TRUSTED_PROXIES);
-const BEHIND_CLOUDFLARE = process.env.LM_CLOUDFLARE === '1';
+const TRUSTED_PROXIES = trustedProxyList(process.env['LM_TRUSTED_PROXIES']);
+const BEHIND_CLOUDFLARE = process.env['LM_CLOUDFLARE'] === '1';
 
 function plainIP(value: unknown): string {
   const ip = String(value == null ? '' : value).trim().replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/i, '');
@@ -1096,7 +1096,7 @@ function summarizeVersionSamples(rows: SampleRow[],from: number,to: number) {
     if(!item){item={start,samples:0,total:0,buildKnown:0,loaderKnown:0,buildComplete:true,loaderComplete:true,build:new Map<string, number>(),loader:new Map<string, number>()};days.set(start,item)}
     ++item.samples;item.total+=snapshot.total;
     for(const [i,key] of (['build','loader'] as const).entries()){
-      const g=groups[i];item[(key+'Known') as `${typeof key}Known`]+=g.known;item[(key+'Complete') as `${typeof key}Complete`]=item[(key+'Complete') as `${typeof key}Complete`]&&g.complete;
+      const g=groups[i]!;item[(key+'Known') as `${typeof key}Known`]+=g.known;item[(key+'Complete') as `${typeof key}Complete`]=item[(key+'Complete') as `${typeof key}Complete`]&&g.complete;
       for(const v of g.versions)item[key].set(v.version,(item[key].get(v.version)||0)+v.count);
     }
   }
@@ -1376,21 +1376,21 @@ const httpServer = http.createServer((req, res) => {
         }
         result = { ip, geo: ip ? geolocateDetails(ip) : null, ip_summary: null, ip_players: [], player: null, player_ips: [] };
         if (ip) {
-          result.ip_summary = db.prepare(
+          result['ip_summary'] = db.prepare(
             'SELECT COUNT(*) AS sessions, COUNT(DISTINCT player_id) AS players, MIN(connected_at) AS first_seen, MAX(connected_at) AS last_seen FROM player_sessions WHERE ip_address = ?'
           ).get(ip);
-          result.ip_players = db.prepare(`
+          result['ip_players'] = db.prepare(`
             SELECT s.player_id, p.first_nickname AS nickname, COUNT(*) AS sessions, MAX(s.connected_at) AS last_seen
             FROM player_sessions s LEFT JOIN player_profiles p ON p.player_id = s.player_id
             WHERE s.ip_address = ? GROUP BY s.player_id ORDER BY last_seen DESC LIMIT 20
           `).all(ip);
         }
         if (pid) {
-          result.player = db.prepare(
+          result['player'] = db.prepare(
             // Count session rows, including profiles not yet refreshed since upgrade.
             'SELECT player_id, agario_uid, aid, first_nickname, first_seen, last_seen, total_play_secs, (SELECT COUNT(*) FROM player_sessions WHERE player_id = @pid) AS total_sessions FROM player_profiles WHERE player_id = @pid'
           ).get({ pid }) || null;
-          result.player_ips = db.prepare(`
+          result['player_ips'] = db.prepare(`
             SELECT ip_address AS ip, MAX(country) AS country, COUNT(*) AS sessions, MIN(connected_at) AS first_seen, MAX(connected_at) AS last_seen
             FROM player_sessions WHERE player_id = ? AND ip_address IS NOT NULL AND ip_address != ''
             GROUP BY ip_address ORDER BY last_seen DESC LIMIT 20
@@ -1412,7 +1412,7 @@ const httpServer = http.createServer((req, res) => {
         const topPlayers = db.prepare(
           'SELECT player_id, first_nickname, first_name, last_name, total_play_secs, total_sessions, last_seen FROM player_profiles ORDER BY total_play_secs DESC LIMIT 20'
         ).all();
-        result.top_players = topPlayers;
+        result['top_players'] = topPlayers;
 
       } else {
         result = {
@@ -1502,8 +1502,8 @@ const WS_MESSAGE_BURST = 40;
 const WS_MESSAGE_REFILL_PER_SECOND = 10;
 const WS_SEARCH_COST = 8;
 // Optional process-wide limits: configure from measured capacity before deployment.
-const WS_MAX_CONNECTIONS = relayLimit(process.env.LM_RELAY_MAX_CONNECTIONS);
-const WS_GLOBAL_SEARCH_RATE = relayLimit(process.env.LM_RELAY_GLOBAL_SEARCH_RATE);
+const WS_MAX_CONNECTIONS = relayLimit(process.env['LM_RELAY_MAX_CONNECTIONS']);
+const WS_GLOBAL_SEARCH_RATE = relayLimit(process.env['LM_RELAY_GLOBAL_SEARCH_RATE']);
 const globalSearchBudget = { messageBudget: WS_GLOBAL_SEARCH_RATE, budgetUpdated: Date.now() };
 const wss = new WebSocketServer({ port: WS_PORT, maxPayload: WS_MAX_MESSAGE_BYTES });
 if (typeof (httpServer as unknown as { on?: unknown }).on === 'function') {
@@ -1561,9 +1561,9 @@ wss.on('connection', (ws, req) => {
     if (!consumeMessageBudget(info, 1)) { ++monitorHealth.budgetRejected; return stopRelaySocket(ws); }
     try {
       const msg = JSON.parse(rawData.toString()) as Json | null;
-      if (!msg || typeof msg.type !== 'string') return;
+      if (!msg || typeof msg['type'] !== 'string') return;
 
-      switch (msg.type) {
+      switch (msg['type']) {
         case 'update_details':
           handleUpdateDetails(ws, msg, clientIP, country);
           break;
@@ -1697,11 +1697,11 @@ function handleUpdateDetails(ws: RelaySocket, msg: Json, clientIP: string, count
   const info = clients.get(ws);
   if (!info) return;
 
-  const data = msg.data as UpdateData | null | undefined;
+  const data = msg['data'] as UpdateData | null | undefined;
   if (!data || typeof data !== 'object' || Array.isArray(data)) return;
 
   // Use the client-provided session ID if available, else our generated one
-  const sid = sanitize(msg.id, 100) || info.sessionId;
+  const sid = sanitize(msg['id'], 100) || info.sessionId;
   const previousSid = info.sessionId;
 
   try {

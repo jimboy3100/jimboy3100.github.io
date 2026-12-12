@@ -56,7 +56,7 @@ const RATE_LIMIT_WINDOW_MS = 600000; // 10 minutes
 const RATE_LIMIT_MAX = 60;
 // /stats and /history return names, agar.io IDs and IP history: only for the
 // monitor pages, which send this key (systemd EnvironmentFile, never in the repo).
-const MONITOR_KEY = process.env.MONITOR_KEY || '';
+const MONITOR_KEY = process.env['MONITOR_KEY'] || '';
 function monitorAuthorized(req) {
     if (!MONITOR_KEY)
         return false;
@@ -206,7 +206,7 @@ if (!db.prepare('PRAGMA table_info(players)').all().some(c => c.name === 'featur
 }
 // The moderation store (#130): restrictions, audit events, idempotency keys, in the same database.
 // LM_MODERATION_KEY (systemd EnvironmentFile, never in the repo) is the ban editor's admin key.
-const moderation = moderationStore.createModeration(db, { adminKey: process.env.LM_MODERATION_KEY || '' });
+const moderation = moderationStore.createModeration(db, { adminKey: process.env['LM_MODERATION_KEY'] || '' });
 // Clients without tagPlain (older Legend Mod builds still cached in a browser)
 // send only the hash. Everyone with the same clan tag has the same hash, so the
 // tag is learned from any row that sent both and filled in for the others, both
@@ -244,13 +244,13 @@ function tagFill(v, depth) {
             tagFill(x, (depth | 0) + 1);
         return v;
     }
-    if (typeof v.tag === 'string' && v.tag.startsWith('h:')) {
-        const known = tagKnown.get(v.tag);
+    if (typeof v['tag'] === 'string' && v['tag'].startsWith('h:')) {
+        const known = tagKnown.get(v['tag']);
         if (known) {
-            if ('tagPlain' in v && !v.tagPlain)
-                v.tagPlain = known;
-            if ('tag_plain' in v && !v.tag_plain)
-                v.tag_plain = known;
+            if ('tagPlain' in v && !v['tagPlain'])
+                v['tagPlain'] = known;
+            if ('tag_plain' in v && !v['tag_plain'])
+                v['tag_plain'] = known;
         }
     }
     for (const k in v)
@@ -585,19 +585,19 @@ function getPlaySessions(playerIdFilter, fromTs, toTs, regionFilter, limit) {
     const params = {};
     if (playerIdFilter) {
         query += ' AND e.player_id = @pid';
-        params.pid = playerIdFilter;
+        params['pid'] = playerIdFilter;
     }
     if (fromTs) {
         query += ' AND e.timestamp >= @from';
-        params.from = fromTs;
+        params['from'] = fromTs;
     }
     if (toTs) {
         query += ' AND e.timestamp <= @to';
-        params.to = toTs;
+        params['to'] = toTs;
     }
     if (regionFilter) {
         query += ' AND e.region LIKE @region';
-        params.region = '%' + regionFilter + '%';
+        params['region'] = '%' + regionFilter + '%';
     }
     query += ' ORDER BY e.timestamp ASC, e.id ASC LIMIT 5000';
     const events = db.prepare(query).all(params);
@@ -749,8 +749,8 @@ function trustedProxyList(spec) {
     }
     return list;
 }
-const TRUSTED_PROXIES = trustedProxyList(process.env.LM_TRUSTED_PROXIES);
-const BEHIND_CLOUDFLARE = process.env.LM_CLOUDFLARE === '1';
+const TRUSTED_PROXIES = trustedProxyList(process.env['LM_TRUSTED_PROXIES']);
+const BEHIND_CLOUDFLARE = process.env['LM_CLOUDFLARE'] === '1';
 function plainIP(value) {
     const ip = String(value == null ? '' : value).trim().replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/i, '');
     return net.isIP(ip) ? ip : '';
@@ -1253,18 +1253,18 @@ const httpServer = http.createServer((req, res) => {
                 }
                 result = { ip, geo: ip ? geolocateDetails(ip) : null, ip_summary: null, ip_players: [], player: null, player_ips: [] };
                 if (ip) {
-                    result.ip_summary = db.prepare('SELECT COUNT(*) AS sessions, COUNT(DISTINCT player_id) AS players, MIN(connected_at) AS first_seen, MAX(connected_at) AS last_seen FROM player_sessions WHERE ip_address = ?').get(ip);
-                    result.ip_players = db.prepare(`
+                    result['ip_summary'] = db.prepare('SELECT COUNT(*) AS sessions, COUNT(DISTINCT player_id) AS players, MIN(connected_at) AS first_seen, MAX(connected_at) AS last_seen FROM player_sessions WHERE ip_address = ?').get(ip);
+                    result['ip_players'] = db.prepare(`
             SELECT s.player_id, p.first_nickname AS nickname, COUNT(*) AS sessions, MAX(s.connected_at) AS last_seen
             FROM player_sessions s LEFT JOIN player_profiles p ON p.player_id = s.player_id
             WHERE s.ip_address = ? GROUP BY s.player_id ORDER BY last_seen DESC LIMIT 20
           `).all(ip);
                 }
                 if (pid) {
-                    result.player = db.prepare(
+                    result['player'] = db.prepare(
                     // Count session rows, including profiles not yet refreshed since upgrade.
                     'SELECT player_id, agario_uid, aid, first_nickname, first_seen, last_seen, total_play_secs, (SELECT COUNT(*) FROM player_sessions WHERE player_id = @pid) AS total_sessions FROM player_profiles WHERE player_id = @pid').get({ pid }) || null;
-                    result.player_ips = db.prepare(`
+                    result['player_ips'] = db.prepare(`
             SELECT ip_address AS ip, MAX(country) AS country, COUNT(*) AS sessions, MIN(connected_at) AS first_seen, MAX(connected_at) AS last_seen
             FROM player_sessions WHERE player_id = ? AND ip_address IS NOT NULL AND ip_address != ''
             GROUP BY ip_address ORDER BY last_seen DESC LIMIT 20
@@ -1284,7 +1284,7 @@ const httpServer = http.createServer((req, res) => {
                 // Aggregate stats
                 result = stmtHistoryStats.get();
                 const topPlayers = db.prepare('SELECT player_id, first_nickname, first_name, last_name, total_play_secs, total_sessions, last_seen FROM player_profiles ORDER BY total_play_secs DESC LIMIT 20').all();
-                result.top_players = topPlayers;
+                result['top_players'] = topPlayers;
             }
             else {
                 result = {
@@ -1377,8 +1377,8 @@ const WS_MESSAGE_BURST = 40;
 const WS_MESSAGE_REFILL_PER_SECOND = 10;
 const WS_SEARCH_COST = 8;
 // Optional process-wide limits: configure from measured capacity before deployment.
-const WS_MAX_CONNECTIONS = relayLimit(process.env.LM_RELAY_MAX_CONNECTIONS);
-const WS_GLOBAL_SEARCH_RATE = relayLimit(process.env.LM_RELAY_GLOBAL_SEARCH_RATE);
+const WS_MAX_CONNECTIONS = relayLimit(process.env['LM_RELAY_MAX_CONNECTIONS']);
+const WS_GLOBAL_SEARCH_RATE = relayLimit(process.env['LM_RELAY_GLOBAL_SEARCH_RATE']);
 const globalSearchBudget = { messageBudget: WS_GLOBAL_SEARCH_RATE, budgetUpdated: Date.now() };
 const wss = new WebSocketServer({ port: WS_PORT, maxPayload: WS_MAX_MESSAGE_BYTES });
 if (typeof httpServer.on === 'function') {
@@ -1439,9 +1439,9 @@ wss.on('connection', (ws, req) => {
         }
         try {
             const msg = JSON.parse(rawData.toString());
-            if (!msg || typeof msg.type !== 'string')
+            if (!msg || typeof msg['type'] !== 'string')
                 return;
-            switch (msg.type) {
+            switch (msg['type']) {
                 case 'update_details':
                     handleUpdateDetails(ws, msg, clientIP, country);
                     break;
@@ -1597,11 +1597,11 @@ function handleUpdateDetails(ws, msg, clientIP, country) {
     const info = clients.get(ws);
     if (!info)
         return;
-    const data = msg.data;
+    const data = msg['data'];
     if (!data || typeof data !== 'object' || Array.isArray(data))
         return;
     // Use the client-provided session ID if available, else our generated one
-    const sid = sanitize(msg.id, 100) || info.sessionId;
+    const sid = sanitize(msg['id'], 100) || info.sessionId;
     const previousSid = info.sessionId;
     try {
         stmtUpsertPlayer.run({
