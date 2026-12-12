@@ -1,5 +1,7 @@
 # Day 12: The Art of Multibox (revision 2, unpublished)
 
+**Staged package (#223 B3, D7):** the canonical day is [days/01-12/r2](../../../days/01-12/r2/) (day.ts, description.json, banner and tests.js). This folder is the frozen candidate snapshot it came from; the staged package holds the current rules (exactly two units, no recovery or growth from the other unit: decision B3-8 of INVENTORY.md). The collector correction below landed through B1 as the shared units rule (55c438daf5).
+
 This is the evidence-compatible alternative to revision 1. It is intentionally kept in the candidate directory until the owner approves the modified objectives and publication. The existing monthly manifest and the original combat candidate are unchanged. The production package's six required files (day.ts, day.js, description.json, and the three banner files) are here. The candidate is registered for the classic-script build and strict type checking. The banner uses the standard metadata reader and will only display after the package is placed at its canonical published path; its artwork is original, 1200 x 630 WebP.
 
 ## Rule decisions
