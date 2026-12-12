@@ -52,14 +52,14 @@ const result = (x: unknown): Record<string, unknown> => ({ content: [{ type: 'te
 readline.createInterface({ input: process.stdin, crlfDelay: Infinity, terminal: false }).on('line', line => {
     let q: unknown;
     try { q = JSON.parse(line); } catch { return error(null, -32700, 'Parse error'); }
-    if (!isRecord(q) || q.jsonrpc !== '2.0' || typeof q.method !== 'string') return error(isRecord(q) ? (q.id ?? null) : null, -32600, 'Invalid request');
-    if (!Object.prototype.hasOwnProperty.call(q, 'id')) { if (q.method === 'notifications/initialized') initialized = true; return; }
-    const id = q.id;
-    const method = q.method;
-    const params = q.params === undefined ? {} : q.params;
+    if (!isRecord(q) || q['jsonrpc'] !== '2.0' || typeof q['method'] !== 'string') return error(isRecord(q) ? (q['id'] ?? null) : null, -32600, 'Invalid request');
+    if (!Object.prototype.hasOwnProperty.call(q, 'id')) { if (q['method'] === 'notifications/initialized') initialized = true; return; }
+    const id = q['id'];
+    const method = q['method'];
+    const params = q['params'] === undefined ? {} : q['params'];
     if (!isRecord(params)) return error(id, -32602, 'Invalid params');
     if (method === 'initialize') {
-        const pv = typeof params.protocolVersion === 'string' ? params.protocolVersion : '';
+        const pv = typeof params['protocolVersion'] === 'string' ? params['protocolVersion'] : '';
         const v = version.includes(pv) ? pv : version[0];
         return reply(id, { protocolVersion: v, capabilities: { tools: {} }, serverInfo: { name: 'legend-mod-public-knowledge', version: '1.0.0' }, instructions: 'Read-only local snapshot of public documentation. Follow source URLs for current facts.' });
     }
@@ -68,8 +68,8 @@ readline.createInterface({ input: process.stdin, crlfDelay: Infinity, terminal: 
     if (!initialized) return error(id, -32002, 'Initialize first');
     if (method === 'tools/list') return reply(id, { tools });
     if (method !== 'tools/call') return error(id, -32601, 'Method not found');
-    const name = typeof params.name === 'string' ? params.name : '';
-    const args = params.arguments ?? {};
+    const name = typeof params['name'] === 'string' ? params['name'] : '';
+    const args = params['arguments'] ?? {};
     if (!isRecord(args)) return error(id, -32602, 'Invalid arguments');
     try {
         if (Object.hasOwn(files, name)) {
@@ -77,8 +77,8 @@ readline.createInterface({ input: process.stdin, crlfDelay: Infinity, terminal: 
             return reply(id, result(read(files[name])));
         }
         if (name === 'search_documentation') {
-            if (Object.keys(args).some(k => k !== 'query') || typeof args.query !== 'string' || !args.query.trim() || args.query.length > 200) return error(id, -32602, 'Invalid query');
-            const terms = args.query.toLowerCase().trim().split(/\s+/);
+            if (Object.keys(args).some(k => k !== 'query') || typeof args['query'] !== 'string' || !args['query'].trim() || args['query'].length > 200) return error(id, -32602, 'Invalid query');
+            const terms = args['query'].toLowerCase().trim().split(/\s+/);
             const resDoc = read('resources.json') as KnowledgeDoc;
             const featDoc = read('features.json') as KnowledgeDoc;
             const mechDoc = read('mechanics.json') as KnowledgeDoc;

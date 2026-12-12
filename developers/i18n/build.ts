@@ -63,7 +63,7 @@ function build(): LanguageProducts {
         if (!bundles[b]) { bundles[b] = {}; I.CODES.forEach((c) => { bundles[b][c] = {}; }); }
         Object.keys(all[area]).forEach((key) => {
             const e = all[area][key];
-            if (e.global) aliases[e.global as string] = key; /* canonical legacy global name; checked by i18n tests */
+            if (e['global']) aliases[e['global'] as string] = key; /* canonical legacy global name; checked by i18n tests */
             I.CODES.forEach((c) => {
                 const v = e[c];
                 /* English keeps empty texts that are empty on purpose; other languages fall back to it */
@@ -189,7 +189,7 @@ function bootLoadingRow(all: TranslationAreas, key = 'boot.loading'): Readonly<R
         throw new Error('Invalid boot.loading row');
     }
     const entry = row as Record<string, unknown>;
-    if (typeof entry.en !== 'string' || entry.en.length === 0) {
+    if (typeof entry['en'] !== 'string' || entry['en'].length === 0) {
         throw new Error('Missing boot.loading English fallback');
     }
     return entry;
@@ -208,7 +208,7 @@ function inlineAsciiString(text: string): string {
 function bootLoadingSource(all: TranslationAreas): string {
     function localized(key: string): string {
         const entry = bootLoadingRow(all, key);
-        const english = entry.en;
+        const english = entry['en'];
         if (typeof english !== 'string') throw new Error('Invalid English fallback: ' + key);
         const list = I.CODES.map((code: LanguageCode) => {
             const value = entry[code];

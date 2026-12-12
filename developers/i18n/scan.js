@@ -238,7 +238,7 @@ function htmlParts(html, onText, onAttr, onScript) {
             ATTRS.forEach((a) => {
                 if (found[a] == null || has('data-i18n-' + a))
                     return;
-                if (a === 'value' && !/^(button|submit|reset)$/i.test(found.type || ''))
+                if (a === 'value' && !/^(button|submit|reset)$/i.test(found['type'] || ''))
                     return;
                 if (a === 'data-original-title' && has('data-i18n-title'))
                     return;

@@ -21,7 +21,7 @@ const area = opt('--area');
 const same = args.indexOf('--same') >= 0;
 const all = I.readAll();
 function wanted(key, e, code) {
-    if (e.allowEmpty)
+    if (e['allowEmpty'])
         return false;
     if (!e[code])
         return true;

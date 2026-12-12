@@ -44,7 +44,7 @@ Object.keys(items).forEach((k) => {
         errors.push(k + ': already in ' + a + '.json'); });
     const v = items[k];
     const row = typeof v === 'string' ? { en: v } : v;
-    if (!row || typeof row.en !== 'string' || !row.en) {
+    if (!row || typeof row['en'] !== 'string' || !row['en']) {
         errors.push(k + ': no English text');
         return;
     }
@@ -54,7 +54,7 @@ Object.keys(items).forEach((k) => {
         added++;
         return;
     }
-    if (old.en !== row.en) {
+    if (old['en'] !== row['en']) {
         I.CODES.forEach((c) => { if (c !== 'en' && !row[c])
             old[c] = ''; });
         changed++;

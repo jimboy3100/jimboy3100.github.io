@@ -214,7 +214,7 @@ function htmlParts(
         if (!inHead() && !stack.some((e) => e.html)) { /* the attributes inside data-i18n-html are part of its pack text */
             ATTRS.forEach((a) => {
                 if (found[a] == null || has('data-i18n-' + a)) return;
-                if (a === 'value' && !/^(button|submit|reset)$/i.test(found.type || '')) return;
+                if (a === 'value' && !/^(button|submit|reset)$/i.test(found['type'] || '')) return;
                 if (a === 'data-original-title' && has('data-i18n-title')) return;
                 onAttr(a, found[a], m!.index);
             });

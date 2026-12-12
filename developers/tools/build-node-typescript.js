@@ -87,7 +87,7 @@ const PROJECTS = Object.freeze([
         ]),
         globs: NODE_GLOBS,
         extraTracked: Object.freeze([]),
-        adopted: Object.freeze([])
+        adopted: Object.freeze(['noPropertyAccessFromIndexSignature'])
     },
     {
         owner: 'native-typescript-bots',
@@ -163,7 +163,7 @@ function validateConfig(ts, parsed, proj = PROJECTS[0]) {
         o.allowUnreachableCode !== false || o.allowUnusedLabels !== false ||
         o.skipLibCheck !== false || o.allowJs !== false || o.checkJs !== false || !o.noEmitOnError ||
         o.noEmit || o.declaration || o.declarationMap || o.sourceMap || o.inlineSourceMap ||
-        o.incremental || o.composite || o.outFile || o.paths || o.plugins ||
+        o.incremental || o.composite || o.outFile || o.paths || o['plugins'] ||
         o.newLine !== ts.NewLineKind.LineFeed ||
         !sameSet(o.types || [], proj.types) ||
         !sameSet(o.lib || [], proj.lib) ||

@@ -234,8 +234,8 @@ function runNode(root: string, args: string[], input?: string): Promise<{ status
          * worktree git dir, so a step that runs git in another checkout (public-url-contract's sibling
          * repositories) read this one instead. The steps run in root, where git finds it unaided. */
         const env = Object.assign({}, process.env);
-        delete env.GIT_DIR;
-        delete env.GIT_WORK_TREE;
+        delete env['GIT_DIR'];
+        delete env['GIT_WORK_TREE'];
         const child = cp.spawn(process.execPath, args, { cwd: root, env, stdio: ['pipe', 'pipe', 'pipe'] });
         let out = '';
         child.stdout.on('data', (d: Buffer) => { out += d.toString('utf8'); });

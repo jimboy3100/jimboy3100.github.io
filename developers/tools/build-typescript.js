@@ -914,9 +914,9 @@ function parseLedger(text) {
         const r = value;
         const str = (k) => typeof r[k] === 'string' && r[k] !== '';
         if (!r || typeof r !== 'object' || Object.keys(r).some(k => !LEDGER_FIELDS.includes(k)) ||
-            (r.builder !== 'classic' && r.builder !== 'node') || !str('owner') || !str('source') || !str('output') ||
-            (r.region !== undefined && !str('region')) ||
-            !/^[0-9a-f]{64}$/.test(String(r.sourceSha256)) || !/^[0-9a-f]{64}$/.test(String(r.outputSha256)))
+            (r['builder'] !== 'classic' && r['builder'] !== 'node') || !str('owner') || !str('source') || !str('output') ||
+            (r['region'] !== undefined && !str('region')) ||
+            !/^[0-9a-f]{64}$/.test(String(r['sourceSha256'])) || !/^[0-9a-f]{64}$/.test(String(r['outputSha256'])))
             throw new Error(LEDGER + ': invalid row ' + JSON.stringify(value));
         const row = r;
         if (seen.has(ledgerKey(row)))

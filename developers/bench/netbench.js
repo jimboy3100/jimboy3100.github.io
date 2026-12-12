@@ -740,12 +740,12 @@ function profilerNetFailures(root) {
     let act = null, actCalls = 0;
     const active = () => { actCalls++; return act; };
     const net = new Function('window', 'performance', 'document', 'setInterval', 'clearInterval', 'lmActiveUnit', fs.readFileSync(file, 'utf8') + '\nreturn window._lmProfilerNet;')(W, { now: () => clock.t }, doc, () => 1, () => { }, active);
-    const P = W.clientProfiler = { netOn: false, net };
+    const P = W['clientProfiler'] = { netOn: false, net };
     const want = (what, c, got) => { if (!c)
         f.push(what + (got === undefined ? '' : ': ' + JSON.stringify(got))); };
     const R = () => net.report(), row = (k) => R()[k];
     net.start();
-    want('start: on, epoch 1, textureUploads 0', P.netOn && net.epoch === 1 && R().epoch === 1 && R().textureUploads === 0, [P.netOn, net.epoch]);
+    want('start: on, epoch 1, textureUploads 0', P.netOn && net.epoch === 1 && R().epoch === 1 && R()['textureUploads'] === 0, [P.netOn, net.epoch]);
     /* phases, problems, outer scopes, the epoch drop */
     clock.t += 10;
     for (let k = 0; k < 3; k++) {
@@ -754,9 +754,9 @@ function profilerNetFailures(root) {
         net.prob(0);
         net.span(1, clock.t - 3, clock.t);
     }
-    const ph = R().phases.move, stp = R().step;
+    const ph = R().phases['move'], stp = R()['step'];
     want('phases: move n 3 max 0.5, step n 3 max 4', !!ph && ph.n === 3 && ph.max === 0.5 && !!stp && stp.n === 3 && stp.max === 4, [ph, stp]);
-    want('problems: prepSceneCaught 3; pixiSubmit n 3 max 3', R().problems.prepSceneCaught === 3 && row('pixiSubmit').n === 3 && row('pixiSubmit').max === 3, R().problems);
+    want('problems: prepSceneCaught 3; pixiSubmit n 3 max 3', R().problems['prepSceneCaught'] === 3 && row('pixiSubmit').n === 3 && row('pixiSubmit').max === 3, R().problems);
     const unit = { player: true, number: 3, connectionGeneration: 1 };
     net.packet(unit, clock.t - 1);
     net.stage(unit, 0, clock.t - 1);
@@ -766,7 +766,7 @@ function profilerNetFailures(root) {
     tex.n = 11;
     clock.t += 10;
     net.reset();
-    want('reset: epoch 2, every row and problem empty', net.epoch === 2 && !R().phases.move && !R().step && !R().problems.prepSceneCaught && !row('pixiSubmit') && !Object.keys(R().roles).length);
+    want('reset: epoch 2, every row and problem empty', net.epoch === 2 && !R().phases['move'] && !R()['step'] && !R().problems['prepSceneCaught'] && !row('pixiSubmit') && !Object.keys(R().roles).length);
     net.packet(unit, clock.t - 1, { byteLength: 9 });
     net.stage(unit, 0, clock.t - 1);
     net.apply(unit, clock.t - 1);
@@ -774,13 +774,13 @@ function profilerNetFailures(root) {
     net.tileQWait(5, clock.t - 1);
     want('epoch drop: a packet, stage, apply, scope or queued wait that started before the capture is not counted', !Object.keys(R().roles).length && !row('overlay') && !row('tileQWait'), R().roles);
     tex.n = 18;
-    want('textureUploads: the capture\'s 7', R().textureUploads === 7, R().textureUploads);
+    want('textureUploads: the capture\'s 7', R()['textureUploads'] === 7, R()['textureUploads']);
     /* per-capture baselines: a same-generation gap is exact; a new generation, a role change and a reset give none */
-    const gapN = (r) => { const g = (R().roles[r] || {}).gap; return g ? g.n : 0; };
+    const gapN = (r) => { const g = (R().roles[r] || {})['gap']; return g ? g.n : 0; };
     net.apply(unit, clock.t);
     clock.t += 40;
     net.apply(unit, clock.t);
-    const g1 = R().roles.unit.gap.max;
+    const g1 = R().roles['unit']['gap'].max;
     unit.connectionGeneration = 2;
     clock.t += 40;
     net.apply(unit, clock.t);
@@ -810,7 +810,7 @@ function profilerNetFailures(root) {
     const gap = row('rafGap'), lag = row('rafCallbackLag'), cpu = row('rafCpu'), sub = row('submitGap');
     want('144 Hz: rafGap p50 ~6.94 (n 199), rafCallbackLag max 0.3, rafCpu max 2 (n 200), submitGap n submitted - 1', !!gap && gap.n === 199 && Math.abs(gap.p50 - 6.944) < 0.35 && !!lag && lag.max === 0.3 &&
         !!cpu && cpu.n === 200 && cpu.max === 2 && !!sub && sub.n === subs - 1, [gap, lag, cpu, sub, subs]);
-    const brk = (dts) => { ts += dts; clock.t = ts; net.rafOut(net.rafIn(ts, 0), false); return [R().rafDiscontinuity, row('rafGap').n]; };
+    const brk = (dts) => { ts += dts; clock.t = ts; net.rafOut(net.rafIn(ts, 0), false); return [R()['rafDiscontinuity'], row('rafGap').n]; };
     const a300 = brk(300), aBack = brk(-50), aNext = brk(7);
     net.rafBreak();
     const aBrk = brk(7), aAfter = brk(7);
@@ -825,22 +825,22 @@ function profilerNetFailures(root) {
         brk(1000 / 144);
     brk(2 * 1000 / 144);
     brk(10.5);
-    want('setExpectedRafHz: 144 accepted, 0 / 1001 / NaN / a text refused, the state kept; 6 aligned (one a double period), 1 not', okSet && bad.every((b) => b === false) && R().expectedRafHz === 144 &&
-        R().rafAligned === 6 && R().rafUnaligned === 1, [bad, R().expectedRafHz, R().rafAligned, R().rafUnaligned]);
-    const okNull = net.setExpectedRafHz(null), cleared = R().expectedRafHz;
+    want('setExpectedRafHz: 144 accepted, 0 / 1001 / NaN / a text refused, the state kept; 6 aligned (one a double period), 1 not', okSet && bad.every((b) => b === false) && R()['expectedRafHz'] === 144 &&
+        R()['rafAligned'] === 6 && R()['rafUnaligned'] === 1, [bad, R()['expectedRafHz'], R()['rafAligned'], R()['rafUnaligned']]);
+    const okNull = net.setExpectedRafHz(null), cleared = R()['expectedRafHz'];
     net.setExpectedRafHz(60);
     net.reset();
-    want('setExpectedRafHz(null) clears; a reset clears it too', okNull && cleared === null && R().expectedRafHz === null, [okNull, cleared]);
+    want('setExpectedRafHz(null) clears; a reset clears it too', okNull && cleared === null && R()['expectedRafHz'] === null, [okNull, cleared]);
     const s0 = net.rafIn(ts + 7, 30);
     net.rafOut(s0, true);
-    want('a skipped callback (hold or FPS limit) counts in rafSkipped, no rafCpu sample', R().rafSkipped === 1 && !row('rafCpu'));
+    want('a skipped callback (hold or FPS limit) counts in rafSkipped, no rafCpu sample', R()['rafSkipped'] === 1 && !row('rafCpu'));
     /* the main gate (the Replay leak): main's apply and commit only inside its socket message; receipts, accepted worlds */
     net.reset();
-    const main = W.legendmod, T = clock.t, rr = (r, k) => (R().roles[r] || {})[k];
+    const main = W['legendmod'], T = clock.t, rr = (r, k) => (R().roles[r] || {})[k];
     clock.t += 5;
     net.apply(main, clock.t - 1);
     net.commit(main);
-    const leak = !R().roles.main && !row('commitGap');
+    const leak = !R().roles['main'] && !row('commitGap');
     const rx1 = net.receive(main);
     clock.t += 1;
     net.apply(main, rx1);
@@ -854,8 +854,8 @@ function profilerNetFailures(root) {
     clock.t += 1;
     net.commit(main);
     net.packet(main, rx2, null);
-    const m = R().roles.main, cg = row('commitGap');
-    want('main gate: an apply or commit outside a main socket message (a Replay / Practice feed) is not counted; inside: apply, cb, bytes, received, rxGap 41, commitGap 41', leak && !!m && rr('main', 'apply').n === 1 && rr('main', 'cb').n === 2 && m.bytes === 12 && m.received === 2 && rr('main', 'rxGap').max === 41 && !!cg && cg.n === 1 && cg.max === 41, [m, cg]);
+    const m = R().roles['main'], cg = row('commitGap');
+    want('main gate: an apply or commit outside a main socket message (a Replay / Practice feed) is not counted; inside: apply, cb, bytes, received, rxGap 41, commitGap 41', leak && !!m && rr('main', 'apply').n === 1 && rr('main', 'cb').n === 2 && m['bytes'] === 12 && m['received'] === 2 && rr('main', 'rxGap').max === 41 && !!cg && cg.n === 1 && cg.max === 41, [m, cg]);
     net.rafSubmit(20000, T + 50);
     net.rafSubmit(20007, T + 60);
     net.rafSubmit(20014, -1);
@@ -864,11 +864,11 @@ function profilerNetFailures(root) {
     const tile = { tile: 4, connectionGeneration: 1 };
     net.receive(tile);
     net.receive(tile, true);
-    want('the receipt of a quarantined tile is counted apart', R().roles.tile.received === 1 && R().roles.tile.quarantined === 1, R().roles.tile);
+    want('the receipt of a quarantined tile is counted apart', R().roles['tile']['received'] === 1 && R().roles['tile']['quarantined'] === 1, R().roles['tile']);
     /* the input split and the committed-aim token */
     net.reset();
     const sockA = { readyState: 1 }, me = { player: true, number: 2, connectionGeneration: 3, socket: sockA, _lmLife: 1 }, mbp = { focusSeq: 0 };
-    W.lmMbPlayers = mbp;
+    W['lmMbPlayers'] = mbp;
     act = { target: me, sock: sockA, gen: 3, lifeGen: 1, focus: 0 };
     const inp = (stamp, h, end) => { clock.t = end; net.input({ timeStamp: stamp }, h); };
     inp(49990, 49995, 49996);
@@ -879,17 +879,17 @@ function profilerNetFailures(root) {
     clock.t = 50020;
     net.aim(me, 1);
     const dsp = row('inputDispatch'), hnd = row('inputHandler'), i2a = row('inputToCommittedAim'), li2a = row('latestInputToCommittedAim');
-    want('input: dispatch 5 (one valid stamp), handler n 3, two invalid stamps (none, future); the token kept on a failed send, consumed on a verified one: 30 from the oldest input, 19 from the latest, one lmActiveUnit', !!dsp && dsp.n === 1 && dsp.max === 5 && !!hnd && hnd.n === 3 && R().problems.invalidInputStamp === 2 && !!i2a && i2a.n === 1 && i2a.max === 30 && !!li2a && li2a.max === 19 && actCalls === 1, [dsp, hnd, i2a, li2a, actCalls, R().problems]);
+    want('input: dispatch 5 (one valid stamp), handler n 3, two invalid stamps (none, future); the token kept on a failed send, consumed on a verified one: 30 from the oldest input, 19 from the latest, one lmActiveUnit', !!dsp && dsp.n === 1 && dsp.max === 5 && !!hnd && hnd.n === 3 && R().problems['invalidInputStamp'] === 2 && !!i2a && i2a.n === 1 && i2a.max === 30 && !!li2a && li2a.max === 19 && actCalls === 1, [dsp, hnd, i2a, li2a, actCalls, R().problems]);
     const other = { player: true, number: 3, connectionGeneration: 1, socket: { readyState: 1 } };
     inp(50030, 50031, 50032);
     net.aim(other, 1);
     net.aim(me, 2);
-    const unv = [R().aimUnverified, row('inputToCommittedAim').n];
+    const unv = [R()['aimUnverified'], row('inputToCommittedAim').n];
     inp(50040, 50041, 50042);
     mbp.focusSeq = 1;
     act.focus = 1;
     inp(50043, 50044, 50045);
-    const dFocus = R().aimDiscarded;
+    const dFocus = R()['aimDiscarded'];
     me.socket = { readyState: 1 };
     net.aim(me, 1);
     me.socket = sockA;
@@ -903,10 +903,10 @@ function profilerNetFailures(root) {
     me._lmLife = 1;
     inp(50070, 50071, 50072);
     inp(51071, 51072, 51073);
-    want('token: another source ignored, an unverified send counted, a focus change, another socket, generation or life and a 1001 ms age discard it (not network loss)', unv.join() === '1,1' && dFocus === 1 && R().aimDiscarded === 5 && row('inputToCommittedAim').n === 1, [unv, dFocus, R().aimDiscarded]);
+    want('token: another source ignored, an unverified send counted, a focus change, another socket, generation or life and a 1001 ms age discard it (not network loss)', unv.join() === '1,1' && dFocus === 1 && R()['aimDiscarded'] === 5 && row('inputToCommittedAim').n === 1, [unv, dFocus, R()['aimDiscarded']]);
     /* Practice: its stand-in socket's send is no network send; its input goes to the first applied world after it */
     net.reset();
-    const prSock = { readyState: 1, _lmPractice: true }, lm = W.legendmod;
+    const prSock = { readyState: 1, _lmPractice: true }, lm = W['legendmod'];
     lm.socket = prSock;
     act = { target: lm, sock: prSock, gen: 1, lifeGen: 0, focus: 1 };
     inp(60000, 60001, 60002);
@@ -916,7 +916,7 @@ function profilerNetFailures(root) {
     net.commit(lm);
     net.commit(lm);
     const pra = row('practiceInputToApply');
-    want('Practice: aimPractice 1, practiceInputToApply 30 (once), no inputToCommittedAim or commitGap', R().aimPractice === 1 && !!pra && pra.n === 1 && pra.max === 30 && !row('inputToCommittedAim') && !row('commitGap'), [R().aimPractice, pra]);
+    want('Practice: aimPractice 1, practiceInputToApply 30 (once), no inputToCommittedAim or commitGap', R()['aimPractice'] === 1 && !!pra && pra.n === 1 && pra.max === 30 && !row('inputToCommittedAim') && !row('commitGap'), [R()['aimPractice'], pra]);
     lm.socket = null;
     /* #136 LAT-03 baseline: each periodic aim run samples its socket's bufferedAmount (KiB) per role and counts
      * the runs at or over 16 KiB; no number, NaN or the Practice stand-in give no sample; a reset clears it */
@@ -930,9 +930,9 @@ function profilerNetFailures(root) {
     bufSock.bufferedAmount = 30000;
     bufSock._lmPractice = true;
     net.tick(bufUnit, false);
-    const ob = (R().roles.unit || {}).outBuffered, obOver = (R().roles.unit || {}).outBufferedOver;
+    const ob = (R().roles['unit'] || {})['outBuffered'], obOver = (R().roles['unit'] || {})['outBufferedOver'];
     net.reset();
-    want('outBuffered: 4 samples (0, 2, 20, 16 KiB), max 20, 2 runs at or over 16 KiB; NaN, none, Infinity and Practice not sampled; a reset clears it', !!ob && ob.n === 4 && ob.max === 20 && obOver === 2 && !R().roles.unit, [ob, obOver]);
+    want('outBuffered: 4 samples (0, 2, 20, 16 KiB), max 20, 2 runs at or over 16 KiB; NaN, none, Infinity and Practice not sampled; a reset clears it', !!ob && ob.n === 4 && ob.max === 20 && obOver === 2 && !R().roles['unit'], [ob, obOver]);
     /* #136 DEP-01: the captcha rows: every class's wait, the controlled player's apart, the execute; one that
      * started before the capture is not counted */
     const cT = clock.t;
@@ -944,7 +944,7 @@ function profilerNetFailures(root) {
     net.captchaExec(cT - 1);
     const cw = row('captchaWait'), cf = row('captchaFgWait'), cx = row('captchaExec');
     want('captcha rows: captchaWait n 2 max 30, captchaFgWait n 1 max 10, captchaExec n 1 max 5; earlier starts not counted', !!cw && cw.n === 2 && cw.max === 30 && !!cf && cf.n === 1 && cf.max === 10 && !!cx && cx.n === 1 && cx.max === 5, [cw, cf, cx]);
-    want('labels: one object, rafGap and pixiSubmit named', R().labels === R().labels && /not display refresh/.test(String(R().labels.rafGap)) && /not GPU completion/.test(String(R().labels.pixiSubmit)));
+    want('labels: one object, rafGap and pixiSubmit named', R().labels === R().labels && /not display refresh/.test(String(R().labels['rafGap'])) && /not GPU completion/.test(String(R().labels['pixiSubmit'])));
     return f;
 }
 function profilerGpuFailures(root) {
@@ -957,7 +957,7 @@ function profilerGpuFailures(root) {
     const W = {};
     const net = new Function('window', 'performance', 'document', 'setInterval', 'clearInterval', fs.readFileSync(path.join(dir, 'profiler-net.js'), 'utf8') + '\nreturn window._lmProfilerNet;')(W, perf, { hidden: false }, () => 1, () => { });
     const gpu = new Function('window', 'performance', 'return ' + body.slice(A.indexOf('(')).replace(/,$/, '') + ';')(W, perf);
-    const P = W.clientProfiler = { netOn: false, net, gpuOn: 0, gpu };
+    const P = W['clientProfiler'] = { netOn: false, net, gpuOn: 0, gpu };
     const want = (what, c, got) => { if (!c)
         f.push(what + (got === undefined ? '' : ': ' + JSON.stringify(got))); };
     const R = () => gpu.report(), rows = () => ['grid', 'ghost', 'stage'].map((k) => R().scopes[k]);
@@ -972,8 +972,8 @@ function profilerGpuFailures(root) {
     want('start: gpuOn 1, epoch 1', P.gpuOn === 1 && R().on && R().epoch === 1, [P.gpuOn, R().epoch]);
     scope('stage', 2.5e6);
     scope('grid', 4e5);
-    const st = R().scopes.stage, gr = R().scopes.grid;
-    want('a result: stage n 1 mean 2.5 ms, grid 0.4 ms, ghost null; available, no reason, nothing pending', !!st && st.n === 1 && st.mean === 2.5 && !!gr && gr.mean === 0.4 && R().scopes.ghost === null &&
+    const st = R().scopes['stage'], gr = R().scopes['grid'];
+    want('a result: stage n 1 mean 2.5 ms, grid 0.4 ms, ghost null; available, no reason, nothing pending', !!st && st.n === 1 && st.mean === 2.5 && !!gr && gr.mean === 0.4 && R().scopes['ghost'] === null &&
         R().available && R().reason === null && R().pending === 0, R());
     const held = [];
     for (let k = 0; k < 8; k++) {
@@ -982,31 +982,31 @@ function profilerGpuFailures(root) {
         held.push(i);
     }
     const ninth = gpu.issue('ghost', 1);
-    want('ring: 8 slots issued, the 9th -1 and skippedFull 1, 8 pending', held.every((i) => i >= 0) && new Set(held).size === 8 && ninth === -1 && R().counters.skippedFull === 1 && gpu.pending() === 8, [held, ninth, R().counters]);
+    want('ring: 8 slots issued, the 9th -1 and skippedFull 1, 8 pending', held.every((i) => i >= 0) && new Set(held).size === 8 && ninth === -1 && R().counters['skippedFull'] === 1 && gpu.pending() === 8, [held, ninth, R().counters]);
     /* stale: another context generation, a new role timing capture (net.reset; the next frame moves the epoch) */
     gpu.result(held[0], 1e6, 2);
-    const sGen = R().counters.stale;
+    const sGen = R().counters['stale'];
     net.reset();
     gpu.result(held[1], 1e6, 1);
     gpu.frame();
     gpu.result(held[2], 1e6, 1);
-    want('stale: another context generation, the role timing epoch moved, before and after the next frame; never counted (ghost null)', sGen === 1 && R().counters.stale === 3 && R().scopes.ghost === null && R().epoch === 2, [sGen, R().counters, R().epoch]);
+    want('stale: another context generation, the role timing epoch moved, before and after the next frame; never counted (ghost null)', sGen === 1 && R().counters['stale'] === 3 && R().scopes['ghost'] === null && R().epoch === 2, [sGen, R().counters, R().epoch]);
     clock.t += 1001;
     gpu.frame();
-    want('a slot older than 1 s: timeout (5), freed', R().counters.timeout === 5 && gpu.pending() === 0, R().counters);
+    want('a slot older than 1 s: timeout (5), freed', R().counters['timeout'] === 5 && gpu.pending() === 0, R().counters);
     /* unavailable: rows null, never 0; counted once per reason */
     gpu.start();
     gpu.unavailable('no-extension');
     gpu.unavailable('no-extension');
     want('unavailable: not available, reason no-extension, rows null, counted once; a new start: epoch 3, counters cleared', !R().available && R().reason === 'no-extension' && rows().every((r) => r === null) &&
-        R().counters.unavailable === 1 && R().epoch === 3 && R().counters.stale === 0, R());
+        R().counters['unavailable'] === 1 && R().epoch === 3 && R().counters['stale'] === 0, R());
     /* a new capture: a result issued before it is not counted */
     gpu.start();
     const old = gpu.issue('stage', 1);
     gpu.ended(old);
     gpu.start();
     gpu.result(old, 9e6, 1);
-    want('a result of an earlier capture is not counted', R().scopes.stage === null && R().pending === 0, R());
+    want('a result of an earlier capture is not counted', R().scopes['stage'] === null && R().pending === 0, R());
     /* the window: frames, then ms; the drain's seal; late results; never reopened */
     gpu.start({ frames: 3 });
     for (let k = 0; k < 2; k++)
@@ -1017,7 +1017,7 @@ function profilerGpuFailures(root) {
     gpu.frame();
     want('frames 3: open after 2 frames, draining at the 3rd (no new issue)', at2 === 1 && P.gpuOn === 2 && R().draining && gpu.issue('stage', 1) === -1, [at2, P.gpuOn]);
     gpu.result(open, 3e6, 1);
-    want('a result while draining counts', !!R().scopes.stage && R().scopes.stage.n === 1, R().scopes);
+    want('a result while draining counts', !!R().scopes['stage'] && R().scopes['stage'].n === 1, R().scopes);
     clock.t += 999;
     gpu.frame();
     const drainOn = P.gpuOn;
@@ -1026,7 +1026,7 @@ function profilerGpuFailures(root) {
     want('the seal 1 s after the window closed: gpuOn 0, sealed', drainOn === 2 && P.gpuOn === 0 && R().sealed && !R().on && !R().draining, [drainOn, P.gpuOn, R().sealed]);
     gpu.result(0, 1e6, 1);
     gpu.frame();
-    want('after the seal: a result is late, not counted; the window stays closed', R().counters.late === 1 && R().scopes.stage.n === 1 && P.gpuOn === 0 && gpu.issue('stage', 1) === -1, R().counters);
+    want('after the seal: a result is late, not counted; the window stays closed', R().counters['late'] === 1 && R().scopes['stage'].n === 1 && P.gpuOn === 0 && gpu.issue('stage', 1) === -1, R().counters);
     gpu.start({ ms: 100 });
     clock.t += 99;
     gpu.frame();
@@ -1045,7 +1045,7 @@ function profilerGpuFailures(root) {
     gpu.drop(a, 'disjoint');
     gpu.dropAll('lost');
     gpu.fail('foreignActive');
-    want('drops: once per slot (disjoint 1, lost 1), foreignActive 1, nothing pending', R().counters.disjoint === 1 && R().counters.lost === 1 && R().counters.foreignActive === 1 && gpu.slot(b) === 0 && gpu.pending() === 0, R().counters);
+    want('drops: once per slot (disjoint 1, lost 1), foreignActive 1, nothing pending', R().counters['disjoint'] === 1 && R().counters['lost'] === 1 && R().counters['foreignActive'] === 1 && gpu.slot(b) === 0 && gpu.pending() === 0, R().counters);
     gpu.reset();
     want('reset: off, rows null, counters 0', P.gpuOn === 0 && rows().every((r) => r === null) && Object.values(R().counters).every((n) => n === 0), R());
     return f;
@@ -1506,7 +1506,7 @@ function finiteStats(q) {
 }
 /* the tiles' apply step of a run (clientProfiler.net, on rounds) */
 function tileApplyOf(x) {
-    const a = x.net && x.net.roles && x.net.roles.tile && x.net.roles.tile.apply;
+    const a = x.net && x.net.roles && x.net.roles['tile'] && x.net.roles['tile'].apply;
     return a ? { n: a.n, mean: a.mean } : null;
 }
 /* the evidence of one plain run (every run is checked, not run 1 alone); none: complete */
@@ -1752,12 +1752,12 @@ function selfCheck(o, list) {
                 metrics[role + 'P50'] = st.p50;
                 metrics[role + 'P95'] = st.p95;
             }
-        metrics.roundP95 = r.burst.p95;
-        metrics.gcMsPerRound = r.gc.ms / CHECK_TICKS;
+        metrics['roundP95'] = r.burst.p95;
+        metrics['gcMsPerRound'] = r.gc.ms / CHECK_TICKS;
         /* PERF-06b: main-thread ms per simulated second, and the tiles' apply step a message */
-        metrics.msPerSec = r.msPerSimSecond;
+        metrics['msPerSec'] = r.msPerSimSecond;
         if (r.tileApplyMean !== null)
-            metrics.tileApplyMean = r.tileApplyMean;
+            metrics['tileApplyMean'] = r.tileApplyMean;
         return { name: r.scenario, metrics };
     });
     if (strict) {

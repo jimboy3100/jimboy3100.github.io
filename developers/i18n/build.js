@@ -56,8 +56,8 @@ function build() {
         }
         Object.keys(all[area]).forEach((key) => {
             const e = all[area][key];
-            if (e.global)
-                aliases[e.global] = key; /* canonical legacy global name; checked by i18n tests */
+            if (e['global'])
+                aliases[e['global']] = key; /* canonical legacy global name; checked by i18n tests */
             I.CODES.forEach((c) => {
                 const v = e[c];
                 /* English keeps empty texts that are empty on purpose; other languages fall back to it */
@@ -184,7 +184,7 @@ function bootLoadingRow(all, key = 'boot.loading') {
         throw new Error('Invalid boot.loading row');
     }
     const entry = row;
-    if (typeof entry.en !== 'string' || entry.en.length === 0) {
+    if (typeof entry['en'] !== 'string' || entry['en'].length === 0) {
         throw new Error('Missing boot.loading English fallback');
     }
     return entry;
@@ -201,7 +201,7 @@ function inlineAsciiString(text) {
 function bootLoadingSource(all) {
     function localized(key) {
         const entry = bootLoadingRow(all, key);
-        const english = entry.en;
+        const english = entry['en'];
         if (typeof english !== 'string')
             throw new Error('Invalid English fallback: ' + key);
         const list = I.CODES.map((code) => {

@@ -24,7 +24,7 @@ const same = args.indexOf('--same') >= 0;
 const all = I.readAll();
 
 function wanted(key: string, e: TranslationEntry, code: LanguageCode): boolean {
-    if (e.allowEmpty) return false;
+    if (e['allowEmpty']) return false;
     if (!e[code]) return true;
     return same && code !== 'en' && e[code] === e.en && !/^settings\.comm\d+$/.test(key) && key !== 'pack.translator';
 }

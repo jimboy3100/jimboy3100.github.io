@@ -118,7 +118,7 @@ const PROJECTS: readonly NodeTsProject[] = Object.freeze([
         ]),
         globs: NODE_GLOBS,
         extraTracked: Object.freeze([]),
-        adopted: Object.freeze([])
+        adopted: Object.freeze(['noPropertyAccessFromIndexSignature'] as const)
     },
     {
         owner: 'native-typescript-bots',
@@ -195,7 +195,7 @@ function validateConfig(ts: TsCompiler, parsed: import('typescript').ParsedComma
         o.allowUnreachableCode !== false || o.allowUnusedLabels !== false ||
         o.skipLibCheck !== false || o.allowJs !== false || o.checkJs !== false || !o.noEmitOnError ||
         o.noEmit || o.declaration || o.declarationMap || o.sourceMap || o.inlineSourceMap ||
-        o.incremental || o.composite || o.outFile || o.paths || o.plugins ||
+        o.incremental || o.composite || o.outFile || o.paths || o['plugins'] ||
         o.newLine !== ts.NewLineKind.LineFeed ||
         !sameSet(o.types || [], proj.types) ||
         !sameSet(o.lib || [], proj.lib) ||

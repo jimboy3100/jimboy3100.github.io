@@ -33,7 +33,7 @@ for (const [key, rule] of Object.entries(rules)) {
         fact.choices = Array.from(rule.choices);
     facts[key] = fact;
 }
-if (!facts.fpsLimit || !facts.multiboxAmount || !facts.mbInactive || Object.keys(facts).length < 100)
+if (!facts['fpsLimit'] || !facts['multiboxAmount'] || !facts['mbInactive'] || Object.keys(facts).length < 100)
     throw Error('Incomplete settings extraction');
 data.schemaFacts = facts;
 // Reuse the production preset map, including the shared battery constant.

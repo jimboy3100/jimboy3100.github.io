@@ -122,7 +122,7 @@ const SOURCE_RANK = ['ACTIVE', 'COMPATIBILITY', 'GENERATED', 'DEVELOPMENT', 'HIS
 
 /* folder that holds the other repositories (next to the main checkout, also from a worktree) */
 function reposBase(repo: string): string {
-    if (process.env.LM_AUDIT_REPOS) return path.resolve(process.env.LM_AUDIT_REPOS);
+    if (process.env['LM_AUDIT_REPOS']) return path.resolve(process.env['LM_AUDIT_REPOS']);
     try {
         const common = git(repo, ['rev-parse', '--path-format=absolute', '--git-common-dir']).trim();
         return path.dirname(path.dirname(path.resolve(common)));
@@ -775,7 +775,7 @@ function ownershipSummary(rep: OwnershipReport, ledger: OwnershipLedger): string
     for (const g of ledger.gates) {
         const n: Record<string, number> = { pass: 0, outstanding: 0, 'n/a': 0 };
         for (const f of rep.files) if (f.gates[g]) n[f.gates[g]] = (n[f.gates[g]] || 0) + 1;
-        lines.push('  ' + g + ': ' + n.pass + ' / ' + n.outstanding + ' / ' + n['n/a']);
+        lines.push('  ' + g + ': ' + n['pass'] + ' / ' + n['outstanding'] + ' / ' + n['n/a']);
     }
     for (const p of rep.problems) lines.push('PROBLEM ' + p);
     return lines.join('\n') + '\n';

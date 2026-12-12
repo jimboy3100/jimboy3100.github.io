@@ -147,7 +147,7 @@ function attrs(el) {
         const v = el.attrs[a];
         if (v == null || el.attrs['data-i18n-' + a] != null || el.attrs['data-i18n-off'] != null)
             return;
-        if (a === 'value' && !/^(button|submit|reset)$/i.test(el.attrs.type || ''))
+        if (a === 'value' && !/^(button|submit|reset)$/i.test(el.attrs['type'] || ''))
             return;
         const t = squash(decode(v));
         if (!wanted(t))

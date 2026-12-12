@@ -419,7 +419,7 @@ function validateBrowserConfig(raw, shown, config, root) {
     const profile = configProfile(config);
     const direct = configObject(raw, config);
     const effective = configObject(shown, config + ' --showConfig');
-    const opts = configObject(effective.compilerOptions, config + ' compilerOptions');
+    const opts = configObject(effective['compilerOptions'], config + ' compilerOptions');
     for (const flag of REQUIRED_TRUE)
         if (opts[flag] !== true)
             throw new Error(config + ': expected ' + flag + '=true');
@@ -436,22 +436,22 @@ function validateBrowserConfig(raw, shown, config, root) {
     for (const flag of FORBIDDEN_TRUE)
         if (opts[flag] === true)
             throw new Error(config + ': forbidden ' + flag);
-    if (profile.libCheck && opts.skipLibCheck !== false)
+    if (profile.libCheck && opts['skipLibCheck'] !== false)
         throw new Error(config + ': expected skipLibCheck=false');
-    if (typeof opts.target !== 'string' || opts.target.toLowerCase() !== 'es2020') {
+    if (typeof opts['target'] !== 'string' || opts['target'].toLowerCase() !== 'es2020') {
         throw new Error(config + ': unexpected compiler target');
     }
-    const libs = configStrings(opts.lib, config + ' lib').map(s => s.toLowerCase()).sort();
+    const libs = configStrings(opts['lib'], config + ' lib').map(s => s.toLowerCase()).sort();
     if (JSON.stringify(libs) !== JSON.stringify(profile.libs)) {
         throw new Error(config + ': unexpected browser libraries');
     }
-    if (configStrings(opts.types, config + ' types').length)
+    if (configStrings(opts['types'], config + ' types').length)
         throw new Error(config + ': ambient package types must be empty');
-    if (effective.references !== undefined && (!Array.isArray(effective.references) || effective.references.length)) {
+    if (effective['references'] !== undefined && (!Array.isArray(effective['references']) || effective['references'].length)) {
         throw new Error(config + ': unexpected project references');
     }
-    const explicit = compilerRoots(direct.files, config, root);
-    const resolved = compilerRoots(effective.files, config, root);
+    const explicit = compilerRoots(direct['files'], config, root);
+    const resolved = compilerRoots(effective['files'], config, root);
     if (explicit.size !== resolved.size || [...explicit].some(p => !resolved.has(p))) {
         throw new Error(config + ': effective roots differ from explicit inventory');
     }

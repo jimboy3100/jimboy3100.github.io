@@ -605,7 +605,7 @@ function run(o, name, gcRec) {
     if (o.phases) {
         const phases = {};
         HIDE_PHASES.forEach((p, k) => { phases[p] = [q(tPh[k], 0.5), q(tPh[k], 0.95), mean(tPh[k])]; });
-        phases.grid = [q(tGrid, 0.5), q(tGrid, 0.95), mean(tGrid)];
+        phases['grid'] = [q(tGrid, 0.5), q(tGrid, 0.95), mean(tGrid)];
         res.phases = phases;
     }
     if (o.verdicts)

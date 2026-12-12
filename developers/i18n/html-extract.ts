@@ -152,7 +152,7 @@ function attrs(el: HtmlElementNode): void {
     ['title', 'placeholder', 'alt', 'aria-label', 'value', 'data-original-title'].forEach((a) => {
         const v = el.attrs[a];
         if (v == null || el.attrs['data-i18n-' + a] != null || el.attrs['data-i18n-off'] != null) return;
-        if (a === 'value' && !/^(button|submit|reset)$/i.test(el.attrs.type || '')) return;
+        if (a === 'value' && !/^(button|submit|reset)$/i.test(el.attrs['type'] || '')) return;
         const t = squash(decode(v));
         if (!wanted(t)) return;
         addAttr(el, 'data-i18n-' + a, keyFor(t));

@@ -27,8 +27,8 @@ function findPixi(arg) {
     const c = [];
     if (arg)
         c.push(arg);
-    if (process.env.PIXI_JS)
-        c.push(process.env.PIXI_JS);
+    if (process.env['PIXI_JS'])
+        c.push(process.env['PIXI_JS']);
     try {
         c.push(require.resolve('pixi.js/dist/pixi.min.js'));
     }

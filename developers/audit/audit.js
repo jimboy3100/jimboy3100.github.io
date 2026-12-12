@@ -38,8 +38,8 @@ const CLASSES = ['ACTIVE', 'COMPATIBILITY', 'GENERATED', 'DEVELOPMENT', 'DUPLICA
 const SOURCE_RANK = ['ACTIVE', 'COMPATIBILITY', 'GENERATED', 'DEVELOPMENT', 'HISTORICAL'];
 /* folder that holds the other repositories (next to the main checkout, also from a worktree) */
 function reposBase(repo) {
-    if (process.env.LM_AUDIT_REPOS)
-        return path.resolve(process.env.LM_AUDIT_REPOS);
+    if (process.env['LM_AUDIT_REPOS'])
+        return path.resolve(process.env['LM_AUDIT_REPOS']);
     try {
         const common = git(repo, ['rev-parse', '--path-format=absolute', '--git-common-dir']).trim();
         return path.dirname(path.dirname(path.resolve(common)));
@@ -814,7 +814,7 @@ function ownershipSummary(rep, ledger) {
         for (const f of rep.files)
             if (f.gates[g])
                 n[f.gates[g]] = (n[f.gates[g]] || 0) + 1;
-        lines.push('  ' + g + ': ' + n.pass + ' / ' + n.outstanding + ' / ' + n['n/a']);
+        lines.push('  ' + g + ': ' + n['pass'] + ' / ' + n['outstanding'] + ' / ' + n['n/a']);
     }
     for (const p of rep.problems)
         lines.push('PROBLEM ' + p);

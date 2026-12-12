@@ -93,7 +93,7 @@ const DEFAULT_SCENES = 'b500-f2000-s1,b1000-f10000-s1,b2000-f10000-s1,b1000-f200
 function findPixi(arg?: string): string | undefined {
     const c: string[] = [];
     if (arg) c.push(arg);
-    if (process.env.PIXI_JS) c.push(process.env.PIXI_JS);
+    if (process.env['PIXI_JS']) c.push(process.env['PIXI_JS']);
     try { c.push(require.resolve('pixi.js/dist/pixi.min.js')); } catch (e) { }
     c.push(path.join(repo, '..', 'deltav4', 'node_modules', 'pixi.js', 'dist', 'pixi.min.js'));
     return c.find((f) => { try { return fs.statSync(f).isFile(); } catch (e) { return false; } });

@@ -35,10 +35,10 @@ Object.keys(items).forEach((k) => {
     Object.keys(all).forEach((a) => { if (a !== area && all[a][k]) errors.push(k + ': already in ' + a + '.json'); });
     const v = items[k];
     const row = typeof v === 'string' ? { en: v } : v;
-    if (!row || typeof row.en !== 'string' || !row.en) { errors.push(k + ': no English text'); return; }
+    if (!row || typeof row['en'] !== 'string' || !row['en']) { errors.push(k + ': no English text'); return; }
     const old = data[k];
     if (!old) { data[k] = row; added++; return; }
-    if (old.en !== row.en) { I.CODES.forEach((c) => { if (c !== 'en' && !row[c]) old[c] = ''; }); changed++; }
+    if (old['en'] !== row['en']) { I.CODES.forEach((c) => { if (c !== 'en' && !row[c]) old[c] = ''; }); changed++; }
     Object.keys(row).forEach((f) => { if (row[f] !== '') old[f] = row[f]; });
 });
 if (errors.length) { console.error(errors.join('\n')); process.exit(1); }
