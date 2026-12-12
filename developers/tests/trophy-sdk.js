@@ -361,7 +361,7 @@ function schemaTests() {
     /* #223: one additive version line; each addition keeps its minor and no family bit moves */
     const since = (id) => { const c = registry.capabilities.find(x => x.id === id); return c && c.revisions && c.revisions[0] ? c.revisions[0].since : ''; };
     const Cv = core(), famBits = Cv.families.join();
-    check('S2b contract 1.10.0 is one additive line (#223): observe.clan-ffa since 1.4.0 keeps family bit 9; observe.mode-competition and source.agario.party-local since 1.5.0 take no family bit; observe.dyinglight 1.6.0 bit 10, observe.strategy-local 1.7.0 bit 11, assistance.none 1.8.0 view assistance and no bit; source.agario.experimental 1.9.0 and source.expandingland.live 1.10.0, no bit; competition needs an adapter of minor 5', Cv.contract.version === '1.10.0' && registry.contract === '1.10.0' && since('source.expandingland.live') === '1.10.0' && since('source.agario.experimental') === '1.9.0' && since('observe.clan-ffa') === '1.4.0' && since('observe.mode-competition') === '1.5.0' && since('source.agario.party-local') === '1.5.0' &&
+    check('S2b contract 1.11.0 is one additive line (#223): observe.clan-ffa since 1.4.0 keeps family bit 9; observe.mode-competition and source.agario.party-local since 1.5.0 take no family bit; observe.dyinglight 1.6.0 bit 10, observe.strategy-local 1.7.0 bit 11, assistance.none 1.8.0 view assistance and no bit; source.agario.experimental 1.9.0 and source.expandingland.live 1.10.0, no bit; competition needs an adapter of minor 5', Cv.contract.version === '1.11.0' && registry.contract === '1.11.0' && since('source.expandingland.live') === '1.10.0' && since('source.agario.experimental') === '1.9.0' && since('observe.clan-ffa') === '1.4.0' && since('observe.mode-competition') === '1.5.0' && since('source.agario.party-local') === '1.5.0' &&
         since('observe.dyinglight') === '1.6.0' && since('observe.strategy-local') === '1.7.0' && since('assistance.none') === '1.8.0' &&
         famBits === 'records,detail,source,units,own-cells,cell-deltas,consumption,input,party,clan-ffa,dyinglight,strategy-local' &&
         Cv.negotiate([{ id: 'observe.mode-competition', minimumRevision: 1 }], { adapterId: 'v', adapterVersion: '1', contractMajor: 1, supportedMinor: 4, capabilities: [{ id: 'observe.mode-competition', revision: 1, modes: ['agario.teams'] }, { id: 'ownership', revision: 1, modes: ['agario.teams'] }, { id: 'lifecycle', revision: 1, modes: ['agario.teams'] }, { id: 'source.agario.live', revision: 1, modes: ['agario.teams'] }], unavailable: [] }, 'agario.teams').ok === false, [Cv.contract, famBits]);
@@ -1267,7 +1267,7 @@ async function january3Tests() {
 /* ---------------------------------------------------------------- A: the Legend Mod adapter */
 async function adapterTests() {
     const A = lmAdapter();
-    check('A1 Legend Mod offers 26 agario.ffa capabilities (15, the 7 observation families of 1.3.0, observe.clan-ffa of 1.4.0 and the 1.6.0-1.8.0 additions) and separate competition evidence in Teams and Battle Royale (1.5.0), each with its requirements offered; 5 declared gaps: party, donor lineage, jump motion, time bounds', A.descriptor.capabilities.filter(c => c.modes.includes('agario.ffa')).map(c => c.id + '@' + c.revision).sort().join() === LM_OFFERS.concat(LM_OBSERVE, LM_CLAN, LM_B1).sort().map(id => id + '@' + (id === 'rank.fresh' ? 2 : 1)).join() && ['agario.teams', 'agario.battleroyale'].every(mode => A.descriptor.capabilities.filter(c => c.modes.includes(mode)).map(c => c.id).sort().join() === 'lifecycle,observe.mode-competition,ownership,source.agario.live') &&
+    check('A1 Legend Mod offers 26 agario.ffa capabilities (15, the 7 observation families of 1.3.0, observe.clan-ffa of 1.4.0 and the 1.6.0-1.8.0 additions) and separate competition evidence in Teams and Battle Royale (1.5.0), each with its requirements offered; 5 declared gaps: party, donor lineage, jump motion, time bounds', A.descriptor.capabilities.filter(c => c.modes.includes('agario.ffa')).map(c => c.id + '@' + c.revision).sort().join() === LM_OFFERS.concat(LM_OBSERVE, LM_CLAN, LM_B1).sort().map(id => id + '@' + (id === 'rank.fresh' || id === 'observe.source' || id === 'observe.input' ? 2 : 1)).join() && ['agario.teams', 'agario.battleroyale'].every(mode => A.descriptor.capabilities.filter(c => c.modes.includes(mode)).map(c => c.id).sort().join() === 'lifecycle,observe.mode-competition,ownership,source.agario.live') &&
         withImplied(LM_OFFERS).join() === LM_OFFERS.join() && withImplied(LM_OFFERS.concat(LM_OBSERVE, LM_CLAN)).join() === LM_OFFERS.concat(LM_OBSERVE, LM_CLAN).sort().join() && A.descriptor.unavailable.map(u => u.id).sort().join() === 'event.time-bounds,jump.motion,party.ownership,source.agario.party,split.lineage' &&
         A.mode === 'agario.ffa', A.descriptor);
     const C = core(), log = [], messages = [], raw = [];
@@ -1592,7 +1592,7 @@ async function climbTests() {
     const rf = day.requiredCapabilities.find(c => c.id === 'rank.fresh'), offer = A.descriptor.capabilities.find(c => c.id === 'rank.fresh');
     const old = { ...A.descriptor, capabilities: A.descriptor.capabilities.map(c => c.id === 'rank.fresh' ? { ...c, revision: 1 } : c) };
     const gap = C.negotiate(day.requiredCapabilities, old, A.mode).missing;
-    check('D12 January 1 requires rank.fresh revision 2 and Legend Mod offers it; on an adapter offering revision 1 the day is unavailable (reason revision), never run without the marker', !!rf && rf.minimumRevision === 2 && !!offer && offer.revision === 2 && A.descriptor.supportedMinor === 10 && C.negotiate(day.requiredCapabilities, A.descriptor, A.mode).ok &&
+    check('D12 January 1 requires rank.fresh revision 2 and Legend Mod offers it; on an adapter offering revision 1 the day is unavailable (reason revision), never run without the marker', !!rf && rf.minimumRevision === 2 && !!offer && offer.revision === 2 && A.descriptor.supportedMinor === 11 && C.negotiate(day.requiredCapabilities, A.descriptor, A.mode).ok &&
         gap.length === 1 && gap[0] !== undefined && gap[0].id === 'rank.fresh' && gap[0].reason === 'revision' && gap[0].offered === 1, [rf, offer, gap]);
     /* unlisted (alive, fresh, 10 rows) then rank 1 in the same life: the climb, slot 5 awarded */
     const ok = await climbRun([['pk'], ['board', 0, 10], ['pk'], ['board', 1, 10], ['pk']]);
@@ -3164,7 +3164,7 @@ async function clanFfaNegotiationTests() {
     const gone = C.negotiate(day.requiredCapabilities, old, A.mode);
     const declared = C.negotiate(day.requiredCapabilities, { ...A.descriptor, unavailable: [...A.descriptor.unavailable, { id: 'observe.clan-ffa', reason: 'no relay' }] }, A.mode);
     const otherMode = C.negotiate(day.requiredCapabilities, A.descriptor, 'agario.party');
-    check('JAN6 N1 negotiation: Legend Mod (contract 1.4.0 and later) offers observe.clan-ffa and the day negotiates; a 1.3.0 adapter, a declared gap or another mode leaves it unavailable naming observe.clan-ffa', C.contract.version === '1.10.0' && ok.ok && !gone.ok && gone.missing.length === 1 && gone.missing[0].id === 'observe.clan-ffa' && gone.missing[0].reason === 'missing' &&
+    check('JAN6 N1 negotiation: Legend Mod (contract 1.4.0 and later) offers observe.clan-ffa and the day negotiates; a 1.3.0 adapter, a declared gap or another mode leaves it unavailable naming observe.clan-ffa', C.contract.version === '1.11.0' && ok.ok && !gone.ok && gone.missing.length === 1 && gone.missing[0].id === 'observe.clan-ffa' && gone.missing[0].reason === 'missing' &&
         !declared.ok && declared.missing.some(m => m.id === 'observe.clan-ffa' && m.reason === 'declared') && !otherMode.ok, [ok, gone, declared.missing]);
     /* the older days keep their plans: the family is requested only by a day requiring it */
     const st = { scope: 'local', mode: 'agario.ffa', eligible: true, reason: '' };
@@ -3552,6 +3552,38 @@ async function b1CapabilityTests() {
     };
     const edges = [edge(2028, 1, 29), edge(2027, 1, 28), edge(2028, 1, 28), edge(2027, 3, 30), edge(2027, 10, 30), edge(2027, 0, 31), edge(2027, 11, 31)].join(' ');
     check('B1-8 UTC rollover dates: leap day 2028-02-29 then 03-01, 2027-02-28 then 03-01, 2028-02-28 then 02-29, 30-day months (April, November), January 31 and the year end; every day exactly 24 h with end = next start', edges === '2028-02-29>2028-03-01:true 2027-02-28>2027-03-01:true 2028-02-28>2028-02-29:true 2027-04-30>2027-05-01:true 2027-11-30>2027-12-01:true 2027-01-31>2027-02-01:true 2027-12-31>2028-01-01:true', edges);
+    /* contract 1.11.0 (#223, Days 20, 23, 27): observe.input revision 2 (the input device) and observe.source revision 2
+     * (the map border in the frame of the positions) through the Legend Mod adapter and the builder */
+    const devRun = (min, minor = 11) => {
+        const clock = { t: 1000 }, raw = [];
+        const st = { scope: 'local', mode: 'agario.ffa', eligible: true, reason: '' };
+        const h = A.createLegendModAdapter({ session: 'V', mono: () => clock.t, status: () => st });
+        try {
+            h.adapter.subscribe({ contractMajor: 1, contractMinor: minor, generation: 'dv' + min, capabilities: [...REQ(['lifecycle', 'ownership']), { id: 'observe.input', minimumRevision: min }, { id: 'observe.source', minimumRevision: min }] }, { publish(m) { raw.push(m); } });
+        }
+        catch (e) {
+            return String(e.message);
+        }
+        const r = lmDriver(h, raw, clock);
+        r.rec({ kind: 'life.start', joined: false });
+        r.x({ kind: 'x.source', game: 'agario', protocol: 'p22.c31', mode: ':ffa', cellsMax: 16, features: ['split'], border: [-7071, -7000, 7071, 7142] });
+        r.x({ kind: 'x.input', t: clock.t, action: 'split', unit: '', x: 1, y: 2, device: 'touch' });
+        r.x({ kind: 'x.input', t: clock.t, action: 'eject', unit: '', x: 1, y: 2, device: 'joystick' });
+        r.x({ kind: 'x.input', t: clock.t, action: 'aim', unit: '', x: 1, y: 2 });
+        r.x({ kind: 'x.input', t: clock.t, action: 'aim', unit: '', x: 3, y: 4, device: 'mouse' });
+        pk(r, 1, [1, 100]);
+        return { raw, r };
+    };
+    const d2 = devRun(2), d1 = devRun(1), dOld = devRun(2, 10);
+    const ins = (x) => typeof x === 'string' ? x : worldTx(x.raw).flatMap(m => (m.observed && m.observed.inputs) || []).map(i => i.action + ':' + (i.device === undefined ? '-' : i.device)).join();
+    const bord = (x) => { if (typeof x === 'string')
+        return x; const s = worldTx(x.raw).map(m => m.observed && m.observed.source)[0]; return s && s.border ? [s.border.minX, s.border.minY, s.border.maxX, s.border.maxY].join() : 'none'; };
+    const devValid = typeof d2 !== 'string' && d2.raw.every(m => !valid(m, 'evidence-message.schema.json').length);
+    const r2Offer = { adapterId: 'v', adapterVersion: '1', contractMajor: 1, supportedMinor: 10, capabilities: [{ id: 'observe.input', revision: 2, modes: ['m'] }, { id: 'ownership', revision: 1, modes: ['m'] }, { id: 'lifecycle', revision: 1, modes: ['m'] }], unavailable: [] };
+    check('B1-9 observe.input revision 2 (1.11.0): a day requiring it gets each intent\'s device (touch, mouse; a device the adapter did not name or named wrongly is unknown, never guessed); a revision 1 day gets none; a request below minor 11 and an adapter below minor 11 claiming revision 2 are refused; schema valid', ins(d2) === 'split:touch,eject:unknown,aim:unknown,aim:mouse' && ins(d1) === 'split:-,eject:-,aim:-,aim:-' && /requires contract 1\.11/.test(ins(dOld)) && devValid &&
+        !C.negotiate([{ id: 'observe.input', minimumRevision: 2 }], r2Offer, 'm').ok && C.negotiate([{ id: 'observe.input', minimumRevision: 2 }], { ...r2Offer, supportedMinor: 11 }, 'm').ok &&
+        C.negotiate([{ id: 'observe.input', minimumRevision: 2 }, { id: 'observe.source', minimumRevision: 2 }], A.descriptor, A.mode).ok, [ins(d2), ins(d1), ins(dOld), devValid]);
+    check('B1-10 observe.source revision 2 (1.11.0): the border reaches the day in the frame of the positions (raw minX, minY, maxX, maxY), for revision 1 days too (it was always allowed); positions are placed on the map from it', bord(d2) === '-7071,-7000,7071,7142' && bord(d1) === '-7071,-7000,7071,7142', [bord(d2), bord(d1)]);
 }
 async function main() {
     const started = Date.now();

@@ -287,7 +287,7 @@
     /* the last source and party reported for this plan, and the last aim sent */
     const unitKeysMap = new WeakMap<Spect, { n: number; g: number; l: number; key: string }>();
     const unitAimAt = new WeakMap<Spect, number>();
-    let srcProto = NaN, srcClient = NaN, srcMode = '', partyToken = false, partyClaims = -1, partyMode = '', aimAt = 0;
+    let srcBorder: LmMapBorder | null = null, srcProto = NaN, srcClient = NaN, srcMode = '', partyToken = false, partyClaims = -1, partyMode = '', aimAt = 0;
     const FEATURES: readonly string[] = Object.freeze(['split', 'eject', 'virus', 'merge']);
     let hud: HTMLElement | null = null, hudDirty = false, hudTimer = 0;
 
@@ -472,13 +472,43 @@
     }
     /* a gameplay input of the earning life went out (split and eject: the engine's hooks; aim: the
      * last target sent, at the commit) */
-    function inputX(action: 'split' | 'eject' | 'aim', t: number, conn: LmConnection): void {
-        const x = conn._lmLastCursorX, y = conn._lmLastCursorY;
-        pushX({ kind: 'x.input', t, action, unit: '', x: typeof x === 'number' ? x : NaN, y: typeof y === 'number' ? y : NaN });
+    /* observe.input revision 2 (contract 1.11.0): the input device of an intent, from the last trusted input event.
+     * Passive capture listeners only while a day requiring observe.input is tracked (one Date.now and two
+     * assignments per event; nothing on the gameplay path). A split or eject is the key press, pointer press or touch
+     * at most DEVICE_MS before it went out; an aim is the last pointer or touch movement at most DEVICE_MS from its
+     * send time; anything else is 'unknown' (a gamepad, a macro, a script, a synthetic event). Never the screen size
+     * or the user agent. */
+    const DEVICE_MS = 250, DEVICE_EVENTS: readonly string[] = Object.freeze(['keydown', 'pointerdown', 'pointermove', 'touchstart', 'touchmove']);
+    let pressDev: TrophyInputDevice = 'unknown', pressAt = -1e15, moveDev: TrophyInputDevice = 'unknown', moveAt = -1e15, deviceOn = false;
+    function onInputEvent(e: Event): void {
+        if (!e || e.isTrusted !== true) return;
+        const type = e.type, p = (e as PointerEvent).pointerType;
+        const d: TrophyInputDevice = type === 'keydown' ? 'keyboard' : type === 'touchstart' || type === 'touchmove' ? 'touch' :
+            p === 'touch' ? 'touch' : p === 'pen' ? 'pen' : p === 'mouse' ? 'mouse' : 'unknown';
+        if (type === 'pointermove' || type === 'touchmove') { moveDev = d; moveAt = Date.now(); } else { pressDev = d; pressAt = Date.now(); }
+    }
+    function deviceListen(on: boolean): void {
+        if (on === deviceOn || typeof W.addEventListener !== 'function') return;
+        deviceOn = on;
+        pressDev = moveDev = 'unknown'; pressAt = moveAt = -1e15;
+        for (let i = 0; i < DEVICE_EVENTS.length; i++) {
+            const n = DEVICE_EVENTS[i] as string;
+            if (on) W.addEventListener(n, onInputEvent, { capture: true, passive: true });
+            else W.removeEventListener(n, onInputEvent, { capture: true });
+        }
+    }
+    /* the device of a split or eject going out now, or of an aim sent at wall time at */
+    function deviceFor(action: 'split' | 'eject' | 'aim', at: number): TrophyInputDevice | undefined {
+        if (!deviceOn) return undefined;
+        return action === 'aim' ? (Math.abs(at - moveAt) <= DEVICE_MS ? moveDev : 'unknown') : (Date.now() - pressAt <= DEVICE_MS ? pressDev : 'unknown');
+    }
+    function inputX(action: 'split' | 'eject' | 'aim', t: number, conn: LmConnection, at = Date.now()): void {
+        const x = conn._lmLastCursorX, y = conn._lmLastCursorY, device = deviceFor(action, at);
+        pushX({ kind: 'x.input', t, action, unit: '', x: typeof x === 'number' ? x : NaN, y: typeof y === 'number' ? y : NaN, ...(device ? { device } : {}) });
     }
     /* a gameplay input of a playing multibox unit went out (unitSplitSent / unitEjectSent hooks and
      * sendPosition _lmPosAt; transformed to the main server frame while transformReady) */
-    function unitInputX(action: 'split' | 'eject' | 'aim', t: number, u: Spect): void {
+    function unitInputX(action: 'split' | 'eject' | 'aim', t: number, u: Spect, at = Date.now()): void {
         let x = NaN, y = NaN;
         if (typeof u.transformReady !== 'function' || u.transformReady()) {
             const px = u._lmPosX, py = u._lmPosY;
@@ -492,7 +522,8 @@
                 }
             }
         }
-        pushX({ kind: 'x.input', t, action, unit: unitKeyOf(u), x: typeof x === 'number' && Number.isFinite(x) ? x : NaN, y: typeof y === 'number' && Number.isFinite(y) ? y : NaN });
+        const device = deviceFor(action, at);
+        pushX({ kind: 'x.input', t, action, unit: unitKeyOf(u), x: typeof x === 'number' && Number.isFinite(x) ? x : NaN, y: typeof y === 'number' && Number.isFinite(y) ? y : NaN, ...(device ? { device } : {}) });
     }
     /* a multibox unit's lifecycle state: 1 alive, 2 dead, 3 connecting, 4 reconnecting, 0 unknown
      * (mb-players.js stateNames) */
@@ -500,9 +531,14 @@
     /* the families of the committed update (alive: its own cells and their mass after it; else the
      * update ended the life) */
     function famState(conn: LmConnection, fam: number, cells: number, mass: number, alive: boolean): void {
-        if (fam & F_SOURCE && (conn.protocolVersion !== srcProto || conn.clientVersion !== srcClient || conn.gameMode !== srcMode)) {
-            srcProto = conn.protocolVersion; srcClient = conn.clientVersion; srcMode = conn.gameMode;
-            pushX({ kind: 'x.source', game: landDay ? 'expandingland' : 'agario', protocol: 'p' + srcProto + '.c' + srcClient, mode: srcMode, cellsMax: 16, features: FEATURES, border: null });
+        /* observe.source revision 2 (contract 1.11.0): the server's map border in the raw frame of every position
+         * (_lmRawX / _lmRawY): Agar.io's full map border, Expanding Land's growing one; null before the first.
+         * A frozen snapshot per socket (map-bounds.ts), so a new one is a new object */
+        const bd = fam & F_SOURCE ? (landDay ? (typeof conn._lmServerBorderNow === 'function' ? conn._lmServerBorderNow() : null) :
+            typeof conn._lmFullBorderNow === 'function' ? conn._lmFullBorderNow() : null) : null;
+        if (fam & F_SOURCE && (conn.protocolVersion !== srcProto || conn.clientVersion !== srcClient || conn.gameMode !== srcMode || bd !== srcBorder)) {
+            srcProto = conn.protocolVersion; srcClient = conn.clientVersion; srcMode = conn.gameMode; srcBorder = bd;
+            pushX({ kind: 'x.source', game: landDay ? 'expandingland' : 'agario', protocol: 'p' + srcProto + '.c' + srcClient, mode: srcMode, cellsMax: 16, features: FEATURES, border: bd ? [bd.minX, bd.minY, bd.maxX, bd.maxY] : null });
         }
         if (fam & F_PARTY) {
             const app = W.application, token = !!(app && app.partyToken);
@@ -578,14 +614,14 @@
         if (sps && (fam & F_INPUT)) {
             const nowWall = Date.now();
             const at = conn._lmLastCursorAt;
-            if (typeof at === 'number' && at > 0 && at !== aimAt) { aimAt = at; inputX('aim', txT - Math.max(0, nowWall - at), conn); }
+            if (typeof at === 'number' && at > 0 && at !== aimAt) { aimAt = at; inputX('aim', txT - Math.max(0, nowWall - at), conn, at); }
             for (let i = 0; i < sps.length; i++) {
                 const s = sps[i];
                 if (!s || s.player !== true) continue;
                 const sat = s._lmPosAt;
                 if (typeof sat === 'number' && sat > 0 && sat !== unitAimAt.get(s)) {
                     unitAimAt.set(s, sat);
-                    unitInputX('aim', txT - Math.max(0, nowWall - sat), s);
+                    unitInputX('aim', txT - Math.max(0, nowWall - sat), s, sat);
                 }
             }
         }
@@ -699,7 +735,7 @@
                 const p = a.plan();
                 /* the subscription requests nothing: no transaction (the commit and the eats return at once) */
                 if (p.generation && !p.families) { txConn = null; idled = true; return; }
-                if (p.generation !== planGen) { planGen = p.generation; srcProto = NaN; srcMode = ''; partyClaims = -1; }
+                if (p.generation !== planGen) { planGen = p.generation; srcProto = NaN; srcMode = ''; srcBorder = null; partyClaims = -1; }
                 txFam = p.families;
             } else txFam = 0;
             staged.length = 0;
@@ -1048,6 +1084,7 @@
         }
         /* assistance.none: the collector's helper audit is the adapter's probe */
         assistOn = meta.capabilities.indexOf('assistance.none') >= 0;
+        deviceListen(meta.capabilities.indexOf('observe.input') >= 0);
         assistComplete = false; assistClean = false;
         let attachment: TrophyAttachment | null = null;
         const handle = A.createLegendModAdapter({ session, mono: B.mono, status: () => statusNow(partyLocal), partyLocal, ...(assistOn ? { assistance } : {}) });
@@ -1161,6 +1198,7 @@
         txFam = 0; idled = false; planGen = -1;
         listen(false);
         assistOn = false; assistComplete = false; assistClean = false;
+        deviceListen(false);
         if (strategyProbe) { strategyProbe.reset(); strategyProbe = null; }
         if (clan) { if (W._lmClanFfa === clan) W._lmClanFfa = undefined; clan.stop(); clan = null; }
         if (hudTimer) { clearInterval(hudTimer); hudTimer = 0; }

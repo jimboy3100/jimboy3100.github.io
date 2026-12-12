@@ -13,7 +13,7 @@ It reports raw observations (`../../spec/observations.md`) to the core's evidenc
 (`DailyTrophies.evidenceBuilder`), which builds every canonical message. What stays here is Legend
 Mod's and Agar.io's:
 
-- the descriptor (offers, mode `agario.ffa` plus `agario.teams` and `agario.battleroyale` for competition, adapter version 9, `supportedMinor` 10; `agario.experimental` for Experimental days, `expandingland.ffa` for Expanding Land days) and the reasons
+- the descriptor (offers, mode `agario.ffa` plus `agario.teams` and `agario.battleroyale` for competition, adapter version 10, `supportedMinor` 11; `agario.experimental` for Experimental days, `expandingland.ffa` for Expanding Land days) and the reasons
   for what is unavailable (below);
 - Agar.io's numbers: at most 16 own cells, a split request's new cells within 1 s, a virus pop's
   within 500 ms, the own row of a leaderboard fresh for 3 s (the collector's `RANK_GAP`);
@@ -34,7 +34,7 @@ one transaction in each of two seeded sessions, and D17's new steps).
 `LMTrophyAdapter.v2Descriptor` holds the API 2 collector's offers (`source.agario.ffa`, `evidence.*`),
 negotiated by `live-game.ts` for API 2 days, so Legend Mod's offers have one place.
 
-## Offers (mode `agario.ffa`, revision 1 except `rank.fresh` revision 2, adapter version 9, `supportedMinor` 10)
+## Offers (mode `agario.ffa`, revision 1 except `rank.fresh`, `observe.source` and `observe.input` revision 2, adapter version 10, `supportedMinor` 11)
 
 | Capability | From the collector |
 | --- | --- |
@@ -101,12 +101,12 @@ the rest is read at the commit. Positions are the main connection's raw server c
 
 | Family | FFA (P1) | Multibox | Party | Expanding Land |
 | --- | --- | --- | --- | --- |
-| `observe.source` | available: game `agario` (`expandingland` on Expanding Land, below), protocol `p<protocolVersion>.c<clientVersion>`, mode, 16 cells, `split`, `eject`, `virus`, `merge`; border `null` (uncertain: the engine's border is centred and may be a Rotate Map'd frame, so it is not reported) | same (P1's) | not offered (mode) | available for an Expanding Land day (contract 1.10.0) |
+| `observe.source` | available: game `agario` (`expandingland` on Expanding Land, below), protocol `p<protocolVersion>.c<clientVersion>`, mode, 16 cells, `split`, `eject`, `virus`, `merge`; border (revision 2, contract 1.11.0): the raw full map border (`_lmFullBorderNow()` of `map-bounds.ts`, the first opcode 64 over 14000 x 14000, never Rotate Map'd) in the frame of `_lmRawX` / `_lmRawY`; on Expanding Land the server border (`_lmServerBorderNow()`, it grows by tier); `null` before the first | same (P1's) | not offered (mode) | available for an Expanding Land day (contract 1.10.0) |
 | `observe.units` | available: P1 (alive, input focus, own cells and mass of the commit) | derivable: each unit's state (`_lmUnitState`) and input focus (`multiboxPlayerEnabled`); a playing unit (one rule since #223 B1, for January 12 r2 and 13) counts only when its own connection's world update was received no more than 1 s before the commit and applied between the two, and its own-cell list is complete (1-16 cells, as many as its own ids, each live, adopted by the unit on its current socket under one of those ids); its cells and mass are then those cells and the sum of floor(r² / 100) of their committed radii (never the HUD's `playerMass`). Otherwise its state is unknown, with 0 cells and 0 mass, and the update's units evidence is incomplete | not offered | not offered |
 | `observe.own-cells` | available: incarnation, raw position, radius, mass after the commit | P1's only (a unit's cells are its own connection's) | not offered | available for an Expanding Land day (contract 1.10.0) |
 | `observe.cell-deltas` | available: every record (add: a new cell object, a pellet from the pool included; update) and removal (without an eat) of the update, and each eaten cell; owner P1 or unknown. A removal does not say whether the cell left the view or ended: Agar.io sends both in one list (the cause is unavailable) | a unit's cells are unknown owners here (P1's view) | not offered | not offered |
 | `observe.consumption` | available: every eat whose victim is not a pellet (pellets: `consumption.own` counts P1's), local and remote, with types, owners (P1 or unknown), pre-eat masses and positions; an eater out of view is 0 | a unit's cell is an unknown owner | not offered | not offered |
-| `observe.input` | available: P1's split and eject requests as sent (hooks) and the last aim target sent (`_lmLastCursorX` / `Y`, at its send time) | available: each playing unit's split and eject requests (`unitSplitSent`, `unitEjectSent` on `unit-socket.ts`) and last aim sent (`_lmPosX` / `Y` at `_lmPosAt`, mapped to P1's raw server frame via `rawToMainX` / `Y` while `transformReady()`) | not offered | not offered |
+| `observe.input` | available: P1's split and eject requests as sent (hooks) and the last aim target sent (`_lmLastCursorX` / `Y`, at its send time); revision 2 (contract 1.11.0): the device of each, from the last trusted `keydown`, `pointerdown` or `touchstart` at most 250 ms before a split or eject, and the last trusted `pointermove` or `touchmove` at most 250 ms from an aim's send time (`pointerType` `mouse`, `pen` or `touch`); otherwise `unknown` (gamepad, macro, script, synthetic event). Passive capture listeners only while a day requiring `observe.input` is tracked; never the screen size or user agent | available: each playing unit's split and eject requests (`unitSplitSent`, `unitEjectSent` on `unit-socket.ts`) and last aim sent (`_lmPosX` / `Y` at `_lmPosAt`, mapped to P1's raw server frame via `rawToMainX` / `Y` while `transformReady()`) | not offered | not offered |
 | `observe.party` | available: whether a party token is set (`application.partyToken`) and the relay's teammate count as claims | same | not offered | not offered |
 
 Privacy: no name, skin, account id, chat, party token value or server address is reported; the

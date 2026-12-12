@@ -303,7 +303,7 @@
     /* the last source and party reported for this plan, and the last aim sent */
     const unitKeysMap = new WeakMap();
     const unitAimAt = new WeakMap();
-    let srcProto = NaN, srcClient = NaN, srcMode = '', partyToken = false, partyClaims = -1, partyMode = '', aimAt = 0;
+    let srcBorder = null, srcProto = NaN, srcClient = NaN, srcMode = '', partyToken = false, partyClaims = -1, partyMode = '', aimAt = 0;
     const FEATURES = Object.freeze(['split', 'eject', 'virus', 'merge']);
     let hud = null, hudDirty = false, hudTimer = 0;
     function ineligible(conn, partyLocal = act?.partyLocal === true) {
@@ -527,13 +527,56 @@
     }
     /* a gameplay input of the earning life went out (split and eject: the engine's hooks; aim: the
      * last target sent, at the commit) */
-    function inputX(action, t, conn) {
-        const x = conn._lmLastCursorX, y = conn._lmLastCursorY;
-        pushX({ kind: 'x.input', t, action, unit: '', x: typeof x === 'number' ? x : NaN, y: typeof y === 'number' ? y : NaN });
+    /* observe.input revision 2 (contract 1.11.0): the input device of an intent, from the last trusted input event.
+     * Passive capture listeners only while a day requiring observe.input is tracked (one Date.now and two
+     * assignments per event; nothing on the gameplay path). A split or eject is the key press, pointer press or touch
+     * at most DEVICE_MS before it went out; an aim is the last pointer or touch movement at most DEVICE_MS from its
+     * send time; anything else is 'unknown' (a gamepad, a macro, a script, a synthetic event). Never the screen size
+     * or the user agent. */
+    const DEVICE_MS = 250, DEVICE_EVENTS = Object.freeze(['keydown', 'pointerdown', 'pointermove', 'touchstart', 'touchmove']);
+    let pressDev = 'unknown', pressAt = -1e15, moveDev = 'unknown', moveAt = -1e15, deviceOn = false;
+    function onInputEvent(e) {
+        if (!e || e.isTrusted !== true)
+            return;
+        const type = e.type, p = e.pointerType;
+        const d = type === 'keydown' ? 'keyboard' : type === 'touchstart' || type === 'touchmove' ? 'touch' :
+            p === 'touch' ? 'touch' : p === 'pen' ? 'pen' : p === 'mouse' ? 'mouse' : 'unknown';
+        if (type === 'pointermove' || type === 'touchmove') {
+            moveDev = d;
+            moveAt = Date.now();
+        }
+        else {
+            pressDev = d;
+            pressAt = Date.now();
+        }
+    }
+    function deviceListen(on) {
+        if (on === deviceOn || typeof W.addEventListener !== 'function')
+            return;
+        deviceOn = on;
+        pressDev = moveDev = 'unknown';
+        pressAt = moveAt = -1e15;
+        for (let i = 0; i < DEVICE_EVENTS.length; i++) {
+            const n = DEVICE_EVENTS[i];
+            if (on)
+                W.addEventListener(n, onInputEvent, { capture: true, passive: true });
+            else
+                W.removeEventListener(n, onInputEvent, { capture: true });
+        }
+    }
+    /* the device of a split or eject going out now, or of an aim sent at wall time at */
+    function deviceFor(action, at) {
+        if (!deviceOn)
+            return undefined;
+        return action === 'aim' ? (Math.abs(at - moveAt) <= DEVICE_MS ? moveDev : 'unknown') : (Date.now() - pressAt <= DEVICE_MS ? pressDev : 'unknown');
+    }
+    function inputX(action, t, conn, at = Date.now()) {
+        const x = conn._lmLastCursorX, y = conn._lmLastCursorY, device = deviceFor(action, at);
+        pushX({ kind: 'x.input', t, action, unit: '', x: typeof x === 'number' ? x : NaN, y: typeof y === 'number' ? y : NaN, ...(device ? { device } : {}) });
     }
     /* a gameplay input of a playing multibox unit went out (unitSplitSent / unitEjectSent hooks and
      * sendPosition _lmPosAt; transformed to the main server frame while transformReady) */
-    function unitInputX(action, t, u) {
+    function unitInputX(action, t, u, at = Date.now()) {
         let x = NaN, y = NaN;
         if (typeof u.transformReady !== 'function' || u.transformReady()) {
             const px = u._lmPosX, py = u._lmPosY;
@@ -548,7 +591,8 @@
                 }
             }
         }
-        pushX({ kind: 'x.input', t, action, unit: unitKeyOf(u), x: typeof x === 'number' && Number.isFinite(x) ? x : NaN, y: typeof y === 'number' && Number.isFinite(y) ? y : NaN });
+        const device = deviceFor(action, at);
+        pushX({ kind: 'x.input', t, action, unit: unitKeyOf(u), x: typeof x === 'number' && Number.isFinite(x) ? x : NaN, y: typeof y === 'number' && Number.isFinite(y) ? y : NaN, ...(device ? { device } : {}) });
     }
     /* a multibox unit's lifecycle state: 1 alive, 2 dead, 3 connecting, 4 reconnecting, 0 unknown
      * (mb-players.js stateNames) */
@@ -556,11 +600,17 @@
     /* the families of the committed update (alive: its own cells and their mass after it; else the
      * update ended the life) */
     function famState(conn, fam, cells, mass, alive) {
-        if (fam & F_SOURCE && (conn.protocolVersion !== srcProto || conn.clientVersion !== srcClient || conn.gameMode !== srcMode)) {
+        /* observe.source revision 2 (contract 1.11.0): the server's map border in the raw frame of every position
+         * (_lmRawX / _lmRawY): Agar.io's full map border, Expanding Land's growing one; null before the first.
+         * A frozen snapshot per socket (map-bounds.ts), so a new one is a new object */
+        const bd = fam & F_SOURCE ? (landDay ? (typeof conn._lmServerBorderNow === 'function' ? conn._lmServerBorderNow() : null) :
+            typeof conn._lmFullBorderNow === 'function' ? conn._lmFullBorderNow() : null) : null;
+        if (fam & F_SOURCE && (conn.protocolVersion !== srcProto || conn.clientVersion !== srcClient || conn.gameMode !== srcMode || bd !== srcBorder)) {
             srcProto = conn.protocolVersion;
             srcClient = conn.clientVersion;
             srcMode = conn.gameMode;
-            pushX({ kind: 'x.source', game: landDay ? 'expandingland' : 'agario', protocol: 'p' + srcProto + '.c' + srcClient, mode: srcMode, cellsMax: 16, features: FEATURES, border: null });
+            srcBorder = bd;
+            pushX({ kind: 'x.source', game: landDay ? 'expandingland' : 'agario', protocol: 'p' + srcProto + '.c' + srcClient, mode: srcMode, cellsMax: 16, features: FEATURES, border: bd ? [bd.minX, bd.minY, bd.maxX, bd.maxY] : null });
         }
         if (fam & F_PARTY) {
             const app = W.application, token = !!(app && app.partyToken);
@@ -664,7 +714,7 @@
             const at = conn._lmLastCursorAt;
             if (typeof at === 'number' && at > 0 && at !== aimAt) {
                 aimAt = at;
-                inputX('aim', txT - Math.max(0, nowWall - at), conn);
+                inputX('aim', txT - Math.max(0, nowWall - at), conn, at);
             }
             for (let i = 0; i < sps.length; i++) {
                 const s = sps[i];
@@ -673,7 +723,7 @@
                 const sat = s._lmPosAt;
                 if (typeof sat === 'number' && sat > 0 && sat !== unitAimAt.get(s)) {
                     unitAimAt.set(s, sat);
-                    unitInputX('aim', txT - Math.max(0, nowWall - sat), s);
+                    unitInputX('aim', txT - Math.max(0, nowWall - sat), s, sat);
                 }
             }
         }
@@ -830,6 +880,7 @@
                     planGen = p.generation;
                     srcProto = NaN;
                     srcMode = '';
+                    srcBorder = null;
                     partyClaims = -1;
                 }
                 txFam = p.families;
@@ -1367,6 +1418,7 @@
         }
         /* assistance.none: the collector's helper audit is the adapter's probe */
         assistOn = meta.capabilities.indexOf('assistance.none') >= 0;
+        deviceListen(meta.capabilities.indexOf('observe.input') >= 0);
         assistComplete = false;
         assistClean = false;
         let attachment = null;
@@ -1555,6 +1607,7 @@
         assistOn = false;
         assistComplete = false;
         assistClean = false;
+        deviceListen(false);
         if (strategyProbe) {
             strategyProbe.reset();
             strategyProbe = null;

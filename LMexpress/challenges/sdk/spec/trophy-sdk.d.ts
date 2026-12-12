@@ -206,7 +206,7 @@ type TrophyObservation =
     /** family 'input': a gameplay input of a local life went out at t (an intent, never proof that the
      * server acted on it). unit: '' for the earning life, else its unit key; x, y: the aim target in
      * the coordinates of the cell observations (NaN: none) */
-    | Readonly<{ kind: 'input'; t: number; action: 'split' | 'eject' | 'aim'; unit: string; x: number; y: number }>
+    | Readonly<{ kind: 'input'; t: number; action: 'split' | 'eject' | 'aim'; unit: string; x: number; y: number; device?: TrophyInputDevice }>
     /** family 'party': the local party state whenever it may have changed. token: a party token is set
      * locally; relayClaims: other players a relay lists as party members (claims, never proof) */
     | Readonly<{ kind: 'party'; mode: string; token: boolean; relayClaims: number }>
@@ -614,12 +614,17 @@ interface TrophyObservedEat {
 }
 /** an input that went out (an intent): t its send time on the monotonic clock, life the local life
  * it was routed to; x, y the aim target when there is one */
+/** observe.input revision 2 (contract 1.11.0): the input that produced an intent, from the trusted input event that
+ * caused it (never the screen size or the user agent); 'unknown' when none was observed (gamepad, macro, script) */
+type TrophyInputDevice = 'touch' | 'mouse' | 'pen' | 'keyboard' | 'unknown';
 interface TrophyInputIntent {
     readonly action: 'split' | 'eject' | 'aim';
     readonly life: TrophyToken;
     readonly t: number;
     readonly x?: number;
     readonly y?: number;
+    /** only for a day requiring observe.input revision 2 */
+    readonly device?: TrophyInputDevice;
 }
 /** membership: 'claimed' when a relay lists party members (claims, never which cell is whose),
  * 'unknown' otherwise. Remote identity is never inferred from names, skins or colours */

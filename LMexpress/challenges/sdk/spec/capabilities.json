@@ -1,6 +1,6 @@
 {
   "$schema": "./schemas/capability-registry.schema.json",
-  "contract": "1.10.0",
+  "contract": "1.11.0",
   "capabilities": [
     {
       "id": "observe.mode-competition",
@@ -164,7 +164,9 @@
       "family": "observation",
       "view": "observed",
       "requires": ["lifecycle"],
-      "revisions": [{ "revision": 1, "since": "1.3.0", "summary": "observed.source: the source's game, protocol, mode and rule profile (most own cells, mechanics, border when known, the coordinates every observe.* family uses), with a revision that changes with any field." }]
+      "revisions": [{ "revision": 1, "since": "1.3.0", "summary": "observed.source: the source's game, protocol, mode and rule profile (most own cells, mechanics, border when known, the coordinates every observe.* family uses), with a revision that changes with any field." },
+        { "revision": 2, "since": "1.11.0", "summary": "border is the server's map border in the same frame as every observe.* position whenever the protocol has sent one (null only before it), so a day can place positions on the map (canonical: (x - (minX + maxX) / 2) * 14142.135623730952 / (maxX - minX)); its change gives a new source revision." }
+      ]
     },
     {
       "id": "observe.units",
@@ -199,7 +201,9 @@
       "family": "observation",
       "view": "observed",
       "requires": ["ownership"],
-      "revisions": [{ "revision": 1, "since": "1.3.0", "summary": "observed.inputs: split, eject and aim inputs that went out, with their send time and the local life they were routed to: intents, never proof that the server acted." }]
+      "revisions": [{ "revision": 1, "since": "1.3.0", "summary": "observed.inputs: split, eject and aim inputs that went out, with their send time and the local life they were routed to: intents, never proof that the server acted." },
+        { "revision": 2, "since": "1.11.0", "summary": "each intent also names its input device (touch, mouse, pen, keyboard or unknown) from the trusted input event that caused it, never from the screen size or the user agent; unknown when none was observed. Delivered only to days requiring revision 2." }
+      ]
     },
     {
       "id": "observe.party",

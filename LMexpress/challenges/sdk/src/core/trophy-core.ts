@@ -1,4 +1,4 @@
-/* Daily Trophy SDK core, contract 1.10.0 (#143, #221, #223): window.DailyTrophies.
+/* Daily Trophy SDK core, contract 1.11.0 (#143, #221, #223): window.DailyTrophies.
  *
  * Engine neutral by construction: it uses the ES2022 library and the public declarations
  * (sdk/spec/trophy-sdk.d.ts) only; no DOM, no storage API, no timer and no mod global. The host
@@ -18,7 +18,7 @@
  * Delivery to the day machine runs in bounded slices scheduled by the platform. */
 const DailyTrophies: TrophySdkGlobal = (function () {
     'use strict';
-    const contract = Object.freeze({ major: 1 as const, minor: 10, version: '1.10.0' });
+    const contract = Object.freeze({ major: 1 as const, minor: 11, version: '1.11.0' });
     const limits: TrophyLimits = Object.freeze({
         budgetMs: 4, queueMax: 1024, ownCellsMax: 16, combatMax: 4096, splitMax: 4096, cooperativeMax: 256, consumptionMax: 256,
         ownersMax: 64, deltasMax: 512, eatsMax: 256, inputsMax: 32, groupCheckpointChars: 20480, stagesPerSlot: 64, objectivesPerSlot: 8, callMs: 50, costMs: 250, restartsMax: 3, saveEveryMs: 5000
@@ -101,6 +101,12 @@ const DailyTrophies: TrophySdkGlobal = (function () {
         'observe.mode-competition': 5, 'observe.dyinglight': 6, 'observe.strategy-local': 7, 'assistance.none': 8,
         'source.agario.experimental': 9, 'source.expandingland.live': 10
     });
+    /* capability revisions added after 1.10.0 (id@revision: minor): contract 1.11.0, observe.source revision 2 (the
+     * border in the frame of the positions) and observe.input revision 2 (the input device of each intent) */
+    const REVISION_SINCE: Readonly<Record<string, number>> = Object.freeze({ 'observe.source@2': 11, 'observe.input@2': 11 });
+    const revisionSince = (id: string, min: number): number => { let m = 0; for (let r = 2; r <= min; r++) m = Math.max(m, REVISION_SINCE[id + '@' + r] || 0); return m; };
+    /* observe.input revision 2: what produced an intent (evidence.md "observed") */
+    const DEVICES: readonly TrophyInputDevice[] = Object.freeze(['touch', 'mouse', 'pen', 'keyboard', 'unknown'] as const);
     const dates = new Set(Array.from({ length: 365 }, (_, i) => new Date(Date.UTC(2001, 0, i + 1)).toISOString().slice(5, 10)));
     function isDate(date: string): boolean { return typeof date === 'string' && dates.has(date); }
     function utcDay(wall: number) {
@@ -152,6 +158,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
             const gap = (reason: TrophyCapabilityGap['reason'], offered: number, detail: string): void => { missing.push(Object.freeze({ id, minimumRevision: min, offered, reason, detail })); };
             if (!REGISTRY[id]) gap('unknown', 0, 'not in the capability registry of contract ' + contract.version);
             else if ((SINCE_MINOR[id] || 0) > descriptor.supportedMinor) gap('missing', 0, (id === 'observe.mode-competition' ? 'competition' : id) + ' requires contract 1.' + SINCE_MINOR[id]);
+            else if (revisionSince(id, min) > descriptor.supportedMinor) gap('revision', 0, id + ' revision ' + min + ' requires contract 1.' + revisionSince(id, min));
             else if (declared.has(id)) gap('declared', 0, declared.get(id) || '');
             else if (!anyMode.has(id)) gap('missing', 0, 'not offered');
             else if (!inMode.has(id)) gap('mode', 0, 'not offered in mode ' + (mode || '(none)'));
@@ -728,6 +735,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                 const d: Mutable<TrophyInputIntent> = { action: oneOf(inp['action'], ['split', 'eject', 'aim'] as const), life: tok(inp['life']), t: time(inp['t']) };
                 if (inp['x'] !== undefined) d.x = coord(inp['x']);
                 if (inp['y'] !== undefined) d.y = coord(inp['y']);
+                if (inp['device'] !== undefined) d.device = oneOf(inp['device'], DEVICES);
                 iOut[i] = Object.freeze(d);
             }
             out.inputs = Object.freeze(iOut);
@@ -805,6 +813,8 @@ const DailyTrophies: TrophySdkGlobal = (function () {
             readonly board: boolean;
             /* assistance.none (contract 1.8.0): the adapter's probe on every world transaction */
             readonly assistance: boolean;
+            /* observe.input revision 2 (contract 1.11.0): each intent names its input device */
+            readonly device: boolean;
             /* any world family: a world update becomes a transaction */
             readonly tx: boolean;
             /* the detail is needed; owners are then complete */
@@ -1266,6 +1276,8 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                 if (!identity(uLife)) return;
                 const i: Mutable<TrophyInputIntent> = { action: x.action, life: uLife, t: x.t };
                 if (num(x.x) && num(x.y)) { i.x = x.x; i.y = x.y; }
+                /* revision 2 only: a device the adapter did not name, or named wrongly, is 'unknown' (never guessed) */
+                if (s.device) i.device = x.device !== undefined && DEVICES.indexOf(x.device) >= 0 ? x.device : 'unknown';
                 fInputs.push(Object.freeze(i));
                 return;
             }
@@ -1615,6 +1627,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                 const ids = new Set(wanted.map(c => c.id));
                 const has = (id: string): boolean => ids.has(id);
                 for (const id of ids) if ((SINCE_MINOR[id] || 0) > request.contractMinor) throw new Error(id + ' requires contract 1.' + SINCE_MINOR[id]);
+                for (const c of wanted) if (c && revisionSince(c.id, c.minimumRevision) > request.contractMinor) throw new Error(c.id + ' revision ' + c.minimumRevision + ' requires contract 1.' + revisionSince(c.id, c.minimumRevision));
                 const world = has('world.mass') || has('world.interval') || has('world.cells'), consumption = has('consumption.own');
                 const combat = has('combat.eats') || has('combat.accounting') || has('merge.natural');
                 const split = has('split.confirmed') || has('virus.remote'), rank = has('rank.fresh');
@@ -1630,7 +1643,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                 const s: Sub = {
                     generation: request.generation, sink, seq: 0, closed: false,
                     competition: has('observe.mode-competition'), world, cells: has('world.cells'), interval: has('world.interval'), consumption, combat, accounting: has('combat.accounting'), split, rank,
-                    board, assistance, tx, detail, observe,
+                    board, assistance, tx, detail, observe, device: wanted.some(c => !!c && c.id === 'observe.input' && c.minimumRevision >= 2),
                     plan: Object.freeze({ generation: ++planGen, families: (tx || board ? F_RECORDS : 0) | (detail ? F_DETAIL : 0) | observe })
                 };
                 sub = s;

@@ -1492,6 +1492,48 @@ function familySpy(p) {
         watchProp(p.ctx, k);
     return reads;
 }
+/* contract 1.11.0 (#223, Days 20, 23, 27): the collector's input device and raw map border */
+async function deviceTests() {
+    const recs = [], evl = {};
+    const p = page([{ date: '06-15', revision: 1 }], 'none', ['lifecycle', 'observe.input', 'observe.source', 'ownership'], undefined, x => { recs.push(x); });
+    p.ctx['addEventListener'] = (n, fn) => { evl[n] = fn; };
+    p.ctx['removeEventListener'] = (n) => { delete evl[n]; };
+    const border = Object.freeze({ minX: -7071, minY: -7000, maxX: 7071, maxY: 7142, epoch: 1 });
+    p.conn._lmFullBorderNow = () => border;
+    own(p, 51, 50);
+    p.conn.play = true;
+    p.conn._lmLife = 1;
+    p.conn.protocolVersion = 22;
+    p.conn.clientVersion = 31;
+    p.game().spawn(p.conn);
+    await until(() => !!p.hooks() && p.loads.indexOf('trophyDay:06-15/r1') >= 0);
+    await new Promise(r => setTimeout(r, 30));
+    const listening = Object.keys(evl).sort().join();
+    let wall = p.ctx['__wall'];
+    const fire = (type, o = {}) => { const f = evl[type]; if (f)
+        f(Object.assign({ type, isTrusted: true }, o)); };
+    fire('keydown');
+    p.emit('splitSent', { conn: p.conn });
+    wall += 1000;
+    p.setWall(wall);
+    fire('pointerdown', { isTrusted: false, pointerType: 'touch' });
+    p.emit('ejectSent', { conn: p.conn });
+    fire('touchstart');
+    p.emit('splitSent', { conn: p.conn });
+    fire('pointerdown', { pointerType: 'pen' });
+    p.emit('ejectSent', { conn: p.conn });
+    fire('pointermove', { pointerType: 'mouse' });
+    p.conn._lmLastCursorX = 1;
+    p.conn._lmLastCursorY = 2;
+    p.conn._lmLastCursorAt = wall;
+    p.packet();
+    await settle();
+    const devices = recs.filter(x => x['kind'] === 'x.input').map(x => x['action'] + ':' + x['device']).join();
+    const src = recs.find(x => x['kind'] === 'x.source'), srcBorder = src ? JSON.stringify(src['border']) : 'none';
+    await p.game().stop();
+    check('D1 (1.11.0) the input device of each intent from the last trusted event: a key press splits by keyboard, a synthetic touch is ignored (eject: unknown, the key press is over 250 ms old), a touch split, a pen eject, a mouse aim; passive listeners only while the day is tracked', listening === 'keydown,pointerdown,pointermove,touchmove,touchstart' && devices === 'split:keyboard,eject:unknown,split:touch,eject:pen,aim:mouse' && !Object.keys(evl).length, [listening, devices, Object.keys(evl)]);
+    check('D2 (1.11.0) observe.source reports the raw full map border (the frame of _lmRawX / _lmRawY)', srcBorder === '[-7071,-7000,7071,7142]', srcBorder);
+}
 async function familyPage(caps, kinds) {
     const p = page([{ date: '06-15', revision: 1 }], 'none', caps, undefined, x => { kinds[x.kind] = (kinds[x.kind] || 0) + 1; });
     const a = own(p, 51, 50);
@@ -1842,6 +1884,7 @@ async function trophyDbCloseTests() {
     await profileTests();
     await trophyDbCloseTests();
     await familyTests();
+    await deviceTests();
     sourceTests();
     console.log(fail ? fail + ' FAILED' : 'all live trophy checks passed');
     process.exitCode = fail ? 1 : 0;

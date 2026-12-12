@@ -278,7 +278,7 @@
         "inputs": {
           "type": "array", "maxItems": 32,
           "items": { "type": "object", "required": ["action", "life", "t"], "additionalProperties": false,
-            "properties": { "action": { "enum": ["split", "eject", "aim"] }, "life": { "$ref": "#/$defs/token" }, "t": { "$ref": "#/$defs/time" }, "x": { "$ref": "#/$defs/coord" }, "y": { "$ref": "#/$defs/coord" } } }
+            "properties": { "action": { "enum": ["split", "eject", "aim"] }, "life": { "$ref": "#/$defs/token" }, "t": { "$ref": "#/$defs/time" }, "x": { "$ref": "#/$defs/coord" }, "y": { "$ref": "#/$defs/coord" }, "device": { "enum": ["touch", "mouse", "pen", "keyboard", "unknown"], "description": "observe.input revision 2 (contract 1.11.0)" } } }
         },
         "party": {
           "type": "object", "required": ["mode", "token", "relayClaims", "membership"], "additionalProperties": false,

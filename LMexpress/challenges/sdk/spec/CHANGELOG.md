@@ -1,5 +1,20 @@
 # Daily Trophy SDK changelog
 
+## 1.11.0 (2026-12-12, #223)
+
+Additions only; every 1.0.0-1.10.0 adapter and day keeps working unchanged (no new id or family bit).
+
+- `observe.source` revision 2: `border` is the server's map border in the frame of every observe.* position
+  whenever known, so own-cell, cell-delta and eat positions can be placed on the map and in canonical
+  coordinates (capabilities.md). Revision 1 days receive the same field (it was always allowed).
+- `observe.input` revision 2: each intent carries `device` (`touch`, `mouse`, `pen`, `keyboard`, `unknown`) from the
+  trusted input event that caused it, never the screen size or the user agent; only a day requiring revision 2
+  receives it, and the builder makes a missing or invalid device `unknown`.
+- Negotiation refuses either revision 2 to an adapter below minor 11, and `subscribe` refuses it below minor 11.
+- The Legend Mod adapter is version 10 (`supportedMinor` 11) and offers both revisions (the Party-local descriptor
+  stays at revision 1). January 20 (positions and border), 27 (positions of the changed cells and eats) and
+  23 (input device) can use them.
+
 ## 1.10.0 (2026-12-12, #223)
 
 Additions only; every 1.0.0-1.9.0 adapter and day keeps working unchanged.

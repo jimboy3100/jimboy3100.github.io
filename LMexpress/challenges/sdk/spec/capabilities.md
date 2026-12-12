@@ -128,6 +128,20 @@ more; a day requiring revision 1 receives exactly the revision 1 view on every a
 outcomes are unchanged. A day requiring revision 2 on an adapter offering revision 1 is
 `unavailable` (reason `revision`).
 
+`observe.source` revision 2 (contract 1.11.0, #223): `border` is the server's map border in the same frame as every
+observe.* position whenever the protocol has sent one (`null` only before), and a new border is a new source
+revision. A day places a position on the map with it; Agar.io's canonical frame (centre 0, 14,142.1356 wide) is
+`(x - (minX + maxX) / 2) * 14142.135623730952 / (maxX - minX)` (y alike). Revision 1 days receive the same field.
+
+`observe.input` revision 2 (contract 1.11.0, #223): each intent also carries `device` (`touch`, `mouse`, `pen`,
+`keyboard`, `unknown`), the input that produced it according to the trusted input event that caused it, never the
+screen size or the user agent; `unknown` when none was observed (a gamepad, a macro, a script). Delivered only to
+a day requiring revision 2. Negotiation refuses either revision 2 to an adapter below minor 11, and the demand
+request refuses it below minor 11. `unknown` is no evidence either way; a day that rewards a device must offer an
+equivalent path for players without it (owner decision D13).
+
+`observe.consumption` (revision 1) already gives the eater's position before the eat (`ex`, `ey`, evidence.md "observed").
+
 ## Which mod offers what
 
 Offers are per adapter and per mode, and an offer must be proven by protocol captures before a day
