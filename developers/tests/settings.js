@@ -1931,6 +1931,25 @@ altQ();
 ctx.document.onkeyup(kc('ALT+Q', 81));
 ctx.document.onkeyup(kc('ALT', 18));
 check('and the next Alt+Q pops again', J(combo) === J(['pop', 'pop']));
+{
+    /* a keyup whose name another key still holds releases nothing of that key: Alt let go while Ctrl
+     * (bound to a hold) is down reads CTRL, the other '-' key (main / numpad) reads '-' */
+    const hold = [];
+    ctx.keyBlind = {};
+    ctx.hotkeys = { CTRL: 'hk-scanTrick', '-': 'hk-scanTrick' };
+    ctx.hotkeysCommand = { 'hk-scanTrick': { keyDown() { hold.push('down'); }, keyUp() { hold.push('up'); } } };
+    ctx.document.onkeydown(kc('CTRL', 17));
+    ctx.document.onkeydown(kc('CTRL', 18));
+    ctx.document.onkeyup(kc('CTRL', 18));
+    const ctrlKept = J(hold) === J(['down']) && ctx.keyBlind['CTRL'] === true;
+    ctx.document.onkeyup(kc('CTRL', 17));
+    ctx.document.onkeydown(kc('-', 109));
+    ctx.document.onkeydown(kc('-', 189));
+    ctx.document.onkeyup(kc('-', 189));
+    const minusKept = J(hold) === J(['down', 'up', 'down']) && ctx.keyBlind['-'] === true;
+    ctx.document.onkeyup(kc('-', 109));
+    check('a key let go whose name another held key has (Alt under Ctrl, the second - key) ends nothing; that key\'s own keyup does', ctrlKept && minusKept && J(hold) === J(['down', 'up', 'down', 'up']) && !Object.keys(ctx.keyBlind).some((k) => ctx.keyBlind[k]), J(hold));
+}
 // ── S4 the profile count, live
 const dom = { nick: true, skins: [] };
 const box = (sel) => {

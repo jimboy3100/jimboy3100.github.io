@@ -507,7 +507,17 @@
                 /** @type {() => void} */ ((hotkeysCommand[heldCommand].keyUp) as () => void)(); /* cast: checked above (keyUp casts below too) */
             }
         }
-        if ('' !== pressedKey) {
+        /* a key whose press was not taken under the name another key still holds (Alt let go while
+         * Ctrl is down reads CTRL, the second '-' or '+' key reads the same name as the first) ends
+         * nothing of that key: it ended Ctrl's hold (macro feed on Ctrl) while Ctrl was still down.
+         * That key is released by its own keyup (or the focus loss). */
+        var _lmNameHeldElsewhere = false;
+        if (heldKey !== pressedKey) {
+            for (var _lmOtherCode in _lmHeldByCode) {
+                if (_lmHeldByCode[_lmOtherCode] === pressedKey) { _lmNameHeldElsewhere = true; break; }
+            }
+        }
+        if ('' !== pressedKey && !_lmNameHeldElsewhere) {
             /* only keys whose keydown was taken (keyBlind set): typing in an input
              * must not run keyUp actions either */
             var _lmKeyWasTaken = keyBlind[pressedKey];
