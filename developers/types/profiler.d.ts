@@ -149,6 +149,8 @@ type LmSourcedMouse = MouseEvent & { _lmSrcTs?: number; _lmSrcKind?: 'touch' | '
 interface LmNetSource {
     player?: boolean | undefined;
     number?: number | undefined;
+    /* #225 3D: a unit's multibox slot (2..6) */
+    slotId?: number | undefined;
     tile?: unknown;
     connectionGeneration?: number | undefined;
     _connectSeq?: number | undefined;
@@ -220,7 +222,33 @@ type LmNetReport = {
     frames: LmNetFramesReport;
     /* #225 3C: input responsiveness of the actions, focus switches and the aim */
     actions: LmNetActionsReport;
+    /* #225 3D: Multibox and Full Map scale */
+    scale: LmNetScaleReport;
 } & Record<LmNetExtraName, LmNetRow | null>;
+/* #225 3D: one local slot (P1 the main connection, P2..P6 the units): its socket messages and their CPU (cb), those handled
+ * while it was the player in control (active) and the rest (inactive), its applied updates and their CPU, received bytes,
+ * connection generations after its first, the CPU per second of capture (null under 1 s), per message and per update,
+ * and the accepted-world age at its periodic aim runs */
+interface LmNetSlotReport {
+    messages: number; cbMs: number; activeMessages: number; activeCbMs: number; inactiveCbMs: number; updates: number; applyMs: number; bytes: number; generations: number;
+    msPerSecond: number | null; activeMsPerSecond: number | null; inactiveMsPerSecond: number | null; msPerMessage: number | null; msPerUpdate: number | null; worldAge: LmNetRow | null;
+}
+/* #225 3D: the duplicate physical-cell estimate (on demand over LM.cells): cells counted, connections they came from, server
+ * ids held by 2 or more connections, the copies beyond one per such id, the copies the hide step hid as twins, copies / cells */
+interface LmNetDupEstimate { available: boolean; cells: number; sources: number; sharedIds: number; copies: number; hidden: number; ratio: number | null; coverage: string; }
+interface LmNetScaleReport {
+    slots: Record<string, LmNetSlotReport>;
+    /* units now (window.spects), the ones with messages in the capture, their CPU per second, per unit */
+    units: { now: number; measured: number; cbMsPerSecond: number | null; perUnitMsPerSecond: number | null };
+    /* the shared net tick: a run, an entry, the wait of each rank's entries (main, P2..P6, spect, tile) */
+    tick: { run: LmNetRow | null; entry: LmNetRow | null; wait: Record<string, LmNetRow | null> };
+    /* lmCounters' deltas in the capture (null: unavailable) and per minute of it */
+    handoffs: { handoffs: number | null; gaps: number | null; transferRefused: number | null; perMinute: number | null; handoffsPerMinute: number | null };
+    tileQueue: { tiles: number; wait: LmNetRow | null; depth: LmNetRow | null; slice: LmNetRow | null; overdue: number; shed: number | null; renewals: number | null; renewalsPerMinute: number | null;
+        cbMsPerSecond: number | null; perTileMsPerSecond: number | null; msPerUpdate: number | null; updatesPerSecond: number | null };
+    aimDeferred: number | null;
+    duplicates: LmNetDupEstimate;
+}
 /* #225 3A: one refresh class's budget (class: 60 / 120 / 144 / 165 / 240 Hz; fpsCap: the FPS limit; configured:
  * setExpectedRafHz): the foreground submission intervals past budget + min(1 ms, 15 %) of intervals, and the
  * callbacks whose CPU exceeded the budget of callbacks (hz / budgetMs null: that budget is not set now) */
@@ -322,7 +350,8 @@ interface LmClientNet {
     tileQSlice(depth: number, ms: number, late: number): void;
     /* the shared 40 ms net tick (spect/net-tick.js, #136 LAT-00): a whole run's ms, one entry's ms */
     tickRun(ms: number): void;
-    tickEntry(ms: number): void;
+    /* #225 3D: rank (net-tick.js) and wait (the run's start to the entry's start) for the tick entry wait per rank */
+    tickEntry(ms: number, rank?: number, wait?: number): void;
     /* the one reCAPTCHA v3 widget (engine/captcha.js, #136 DEP-01): a check asked at t0 starts its
      * execute() now (cls: its queue class, 0 the player you control); an execute() started at t0 ended */
     captchaWait(cls: number, t0: number): void;

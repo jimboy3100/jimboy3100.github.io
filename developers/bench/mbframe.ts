@@ -18,7 +18,7 @@
  *   node developers/bench/mbframe.js [--frames N (600)] [--warm N (240)] [--runs N (3)]
  *        [--scenes a,b] [--src FILE (ogario.v4.js)] [--spect FILE] [--json FILE] [--skip-hidden]
  *        [--check [--strict-budget] [--budget-file FILE (perf-budgets.json)]] [--inject-ms N] [--phases]
- *        [--verdicts FILE [--against FILE]]
+ *        [--verdicts FILE [--against FILE]] [--scale]
  *   --check        compare each scene's frame ms (moveCell + sortCells + lmMbFrameHide of one frame,
  *                  p50 and p95; --food: lmFoodDrawList steady p50 / p95, all p99) divided by calibrationMs
  *                  with developers/bench/perf-budgets.json (perf-budget.ts); exit 1 over a limit. The
@@ -55,6 +55,13 @@
  *                  the pellets eaten meanwhile are removed). lmFoodDrawList (lmFoodFrame, with
  *                  _lmFoodStaleSweep timed apart) each frame; the transition frames (a stall starts or
  *                  ends) apart from the others. Default scenes: single+FM, 6P+FM, FM spect
+ *   --scale        #225 3D, the controlled comparison of 1 to 6 units, alone and with the Full Map (15 tiles): scenes
+ *                  single, 2P..6P and the same with +FM (3P, 4P and 5P are only here, not in the default list);
+ *                  --runs rounds, interleaved: every round runs every scene once, each round in another order (the
+ *                  list turned by one), so a slow spell of the machine falls on all scenes alike. Per scene the median
+ *                  of the runs' frame p50 / p95 and its spread (min..max of the runs' p50), the hidden copies (the hide
+ *                  step's duplicates), frame ms per connection and the cost each added unit brings (the median frame
+ *                  p50 minus the scene with one unit less). Not with --check, --food, --phases, --verdicts or --inject-ms
  * Each scene and run in its own process. Timings are of this machine; compare runs of one
  * machine only. */
 'use strict';
@@ -196,6 +203,8 @@ interface ParsedArgs {
     against: string;
     /* --strict-budget (parent only) */
     strictBudget: boolean;
+    /* --scale: #225 3D, 1 to 6 units with and without the Full Map, interleaved rounds */
+    scale: boolean;
 }
 interface FoodChildResult {
     scene: string;
@@ -247,6 +256,13 @@ const SCENES: Record<string, SceneConfig> = {
     'single+FM': { units: 0, fm: 15 },
     '2P+FM': { units: 1, fm: 15 },
     '6P+FM': { units: 5, fm: 15 },
+    /* #225 3D (--scale only): the unit counts between */
+    '3P': { units: 2, fm: 0 },
+    '4P': { units: 3, fm: 0 },
+    '5P': { units: 4, fm: 0 },
+    '3P+FM': { units: 2, fm: 15 },
+    '4P+FM': { units: 3, fm: 15 },
+    '5P+FM': { units: 4, fm: 15 },
     /* the spectate cases of the handoff's matrix (section 15): B P1 playing + the in-game spectator,
      * H the main connection spectating (no own cell) + the in-game spectator, I spectating + the
      * 15 tiles (Full Map spectate, no playing unit) */
@@ -254,8 +270,11 @@ const SCENES: Record<string, SceneConfig> = {
     'spect': { units: 0, fm: 0, spect: 1, spectating: true },
     'FM spect': { units: 0, fm: 15, spectating: true }
 };
+/* the scenes run without --scenes (the --scale ones apart) and the --scale comparison's */
+const DEFAULT_SCENES = ['single', '2P', '6P', 'single+FM', '2P+FM', '6P+FM', 'single+sp', 'spect', 'FM spect'];
+const SCALE_SCENES = ['single', '2P', '3P', '4P', '5P', '6P', 'single+FM', '2P+FM', '3P+FM', '4P+FM', '5P+FM', '6P+FM'];
 function parseArgs(argv: string[]): ParsedArgs {
-    const o: ParsedArgs = { frames: 600, warm: 240, runs: 3, scenes: '', src: '', spect: '', json: '', child: '', skipHidden: false, food: false, check: false, budgetFile: '', injectMs: 0, phases: false, verdicts: '', against: '', strictBudget: false };
+    const o: ParsedArgs = { frames: 600, warm: 240, runs: 3, scenes: '', src: '', spect: '', json: '', child: '', skipHidden: false, food: false, check: false, budgetFile: '', injectMs: 0, phases: false, verdicts: '', against: '', strictBudget: false, scale: false };
     for (let i = 0; i < argv.length; i++) {
         const a = argv[i], v = argv[i + 1];
         if (a === '--frames') { o.frames = +v; i++; } else if (a === '--warm') { o.warm = +v; i++; }
@@ -268,6 +287,7 @@ function parseArgs(argv: string[]): ParsedArgs {
         else if (a === '--phases') o.phases = true;
         else if (a === '--verdicts') { o.verdicts = v; i++; } else if (a === '--against') { o.against = v; i++; }
         else if (a === '--strict-budget') o.strictBudget = true;
+        else if (a === '--scale') o.scale = true;
         else throw new Error('unknown argument ' + a);
     }
     if (o.strictBudget && !o.check) throw new Error('--strict-budget needs --check');
@@ -276,7 +296,8 @@ function parseArgs(argv: string[]): ParsedArgs {
     if (o.verdicts === undefined || o.against === undefined) throw new Error('--verdicts and --against need a file');
     if (o.against && !o.verdicts) throw new Error('--against needs --verdicts');
     if (o.verdicts && (o.check || o.phases || o.food || o.injectMs || o.skipHidden)) throw new Error('--verdicts is the parity gate: not with --check, --phases, --food, --inject-ms or --skip-hidden');
-    if (!o.scenes) o.scenes = o.food ? 'single+FM,6P+FM,FM spect' : o.phases ? '6P,6P+FM' : Object.keys(SCENES).join(',');
+    if (o.scale && (o.check || o.food || o.phases || o.verdicts || o.injectMs)) throw new Error('--scale is a measurement: not with --check, --food, --phases, --verdicts or --inject-ms');
+    if (!o.scenes) o.scenes = o.food ? 'single+FM,6P+FM,FM spect' : o.phases ? '6P,6P+FM' : o.scale ? SCALE_SCENES.join(',') : DEFAULT_SCENES.join(',');
     return o;
 }
 /* --phases: the parts of lmMbFrameHide. Part i+1 starts at the line of HIDE_ANCHORS[i] (text of the
@@ -633,6 +654,46 @@ function verdictsMain(o: ParsedArgs, names: string[]): void {
     console.log('mbframe --verdicts: ' + names.length + ' scenes' + (o.against ? ' against ' + o.against : '') + ': ' + (fails.length ? 'FAIL' : 'ok'));
     if (fails.length) process.exitCode = 1;
 }
+/* --scale (#225 3D): interleaved rounds over the scenes, each round in another order; per scene the median frame p50 / p95
+ * of the runs, the spread of the runs' p50, the hidden copies, frame ms per connection and per added unit */
+function scaleMain(o: ParsedArgs, names: readonly string[]): void {
+    const calibrationMs = perfBudget.calibrate();
+    console.log('mbframe --scale: ' + o.runs + ' interleaved rounds x ' + names.length + ' scenes x ' + o.frames + ' frames, calibrationMs ' + calibrationMs);
+    const by: Record<string, BodyChildResult[]> = {};
+    const args = (name: string): string[] => {
+        const a = [__filename, '--child', name, '--frames', String(o.frames), '--warm', String(o.warm)];
+        if (o.src) a.push('--src', o.src);
+        if (o.spect) a.push('--spect', o.spect);
+        if (o.skipHidden) a.push('--skip-hidden');
+        return a;
+    };
+    for (let r = 0; r < o.runs; r++) {
+        /* round r: the list turned by r */
+        for (let k = 0; k < names.length; k++) {
+            const name = names[(k + r) % names.length]!;
+            (by[name] || (by[name] = [])).push(JSON.parse(cp.execFileSync(process.execPath, args(name), { encoding: 'utf8', maxBuffer: 1 << 24 })) as BodyChildResult);
+        }
+    }
+    const med = (a: number[]): number => { const x = a.slice().sort((p, q) => p - q); return x.length ? x[x.length >> 1]! : NaN; };
+    const f = (v: number): string => (v === v ? v.toFixed(3) : 'n/a');
+    const rows: Record<string, unknown>[] = [], p50: Record<string, number> = {};
+    for (const name of names) {
+        const rs = by[name] || [], sc = SCENES[name]!, a = rs.map((x) => x.total[0]), b = rs.map((x) => x.total[1]);
+        const row = { scene: name, units: sc.units + 1, tiles: sc.fm, runs: rs.length, conn: rs.length ? rs[0]!.conn : 0, n: med(rs.map((x) => x.n)), vis: med(rs.map((x) => x.vis)), hid: med(rs.map((x) => x.hid)),
+            frameP50: med(a), frameP95: med(b), spreadP50: [Math.min(...a), Math.max(...a)], hideP50: med(rs.map((x) => x.hide[0])), perConnP50: 0, perAddedUnitP50: null as number | null };
+        row.perConnP50 = row.conn ? row.frameP50 / row.conn : NaN;
+        p50[name] = row.frameP50;
+        /* the scene with one unit less (2P: single; nP: (n-1)P), with the same tiles */
+        const less = sc.units > 0 ? (sc.units === 1 ? 'single' : sc.units + 'P') + (sc.fm ? '+FM' : '') : '';
+        if (less && p50[less] !== undefined) row.perAddedUnitP50 = row.frameP50 - p50[less]!;
+        rows.push(row);
+        console.log(name.padEnd(7) + ' units ' + row.units + ' tiles ' + String(row.tiles).padStart(2) + ' conn ' + String(row.conn).padStart(2) + '  n ' + String(Math.round(row.n)).padStart(5) + '  hid ' + String(Math.round(row.hid)).padStart(5) +
+            '  | frame ms p50 ' + f(row.frameP50) + ' (runs ' + f(row.spreadP50[0]!) + '..' + f(row.spreadP50[1]!) + ') p95 ' + f(row.frameP95) + '  hide p50 ' + f(row.hideP50) + '  per conn ' + f(row.perConnP50) +
+            (row.perAddedUnitP50 === null ? '' : '  +unit ' + f(row.perAddedUnitP50)));
+    }
+    console.log('frame = moveCell + sortCells + lmMbFrameHide of one frame (the frame start the units and tiles add); hid: copies the hide step hid (duplicates of a cell another connection also sees); +unit: p50 minus the scene with one unit less');
+    if (o.json) fs.writeFileSync(o.json, JSON.stringify({ bench: 'mbframe --scale', node: process.version, calibrationMs, runs: o.runs, frames: o.frames, interleaved: true, rows }, null, 1));
+}
 function main(): void {
     const o = parseArgs(process.argv.slice(2));
     if (o.child) {
@@ -643,6 +704,7 @@ function main(): void {
     const names = o.scenes.split(',').filter(Boolean), results: unknown[] = [], budgetRows: perfBudget.BudgetRow[] = [], gcAll = perfBudget.emptyGc();
     for (const name of names) if (!SCENES[name]) throw new Error('unknown scene ' + name);
     if (o.verdicts) { verdictsMain(o, names); return; }
+    if (o.scale) { scaleMain(o, names); return; }
     /* the machine's speed, before the scenes (each runs in its own process) */
     const calibrationMs = perfBudget.calibrate();
     console.log('mbframe' + (o.food ? ' --food' : '') + ': ' + o.runs + ' runs x ' + o.frames + ' frames, median of per-run p50/p95, calibrationMs ' + calibrationMs + (o.injectMs ? ', inject ' + o.injectMs + ' ms a frame' : '') +

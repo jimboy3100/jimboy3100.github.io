@@ -103,7 +103,13 @@ window._lmProfilerNet = (function () {
      * player in control that was queued */
     var ACTM = ['sendSplit', 'sendDoubleSplit', 'sendTripleSplit', 'sendQuadSplit', 'sendEject', 'sendBotSplit', 'sendBotEject'];
     var ACTK = ['split', 'doubleSplit', 'tripleSplit', 'quadSplit', 'feed', 'botSplit', 'botFeed'], ACT = OB + ROLES.length, AD = ACT + ACTK.length;
-    var NM = AD + 5, HS = hNew(NM);
+    /* #225 3D, Multibox and Full Map scale: per local slot (SLOTS: P1 the main connection, P2..P6 the units by their
+     * slotId) the accepted-world age at each of its periodic aim runs (WAGE + slot); per net tick rank (TKR: the main
+     * connection, the units by slot, the other spectators, the tiles) the wait from the run's start to its entry's
+     * start (TKW + rank) */
+    var SLOTS = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6'], NSL = SLOTS.length, TKR = ['main', 'P2', 'P3', 'P4', 'P5', 'P6', 'spect', 'tile'];
+    var WAGE = AD + 5, TKW = WAGE + NSL;
+    var NM = TKW + TKR.length, HS = hNew(NM);
     var bytes = new Float64Array(ROLES.length), errs = new Uint32Array(ROLES.length), sends = new Uint32Array(2);
     /* the periodic aim runs per role whose socket held 16 KiB or more (lmAimBackpressure's threshold,
      * runtime-globals.js: that run's aim was held back), so the time over it is about 40 ms each */
@@ -185,6 +191,17 @@ window._lmProfilerNet = (function () {
     var EXC = ['tick', 'move', 'camera', 'cursor', 'sort', 'hide', 'dl', 'compare', 'chat', 'stepOther', 'grid', 'physics', 'cellScene', 'ringsHud',
         'overlay', 'pixiSubmit', 'renderOther', 'afterFrame', 'callbackOther'], EXN = EXC.length;
     var exA = new Float64Array(EXN), exSum = new Float64Array(EXN), exMax = new Float64Array(EXN), exStep = 0, exRender = -1, exN = 0, exCb = 0, exClamp = 0, inF = false;
+    /* #225 3D: per slot (SLW numbers each, SL*): its socket messages, their CPU (cb, receive to the end of the handling),
+     * those handled while the slot was the player in control (active) and their CPU, its applied world updates (main: the
+     * accepted ones, inside a main socket message) and their CPU, its received bytes, the connection generations it went
+     * through after its first one (SLG), the generation now and whether one was seen; then the time of its last accepted
+     * world and that world's generation (slWa / slWg: the world-age rows, unaffected by a role change) */
+    var SLW = 10, SLM = 0, SLC = 1, SLAM = 2, SLAC = 3, SLAN = 4, SLAP = 5, SLB = 6, SLG = 7, SLGN = 8, SLGS = 9;
+    var sl = new Float64Array(NSL * SLW), slWa = new Float64Array(NSL), slWg = new Float64Array(NSL);
+    /* lmCounters' scale counters (SCN) at the capture's start (scB) and its stop (scE, -1: not stopped); -1: unavailable */
+    var SCN: LmCounterName[] = ['mbHandoffs', 'mbHandoffGaps', 'mbTransferRefused', 'tileQShed', 'tileQRenewals', 'tileQOverdue', 'aimDeferred'];
+    var scB = new Float64Array(SCN.length), scE = new Float64Array(SCN.length);
+    scE.fill(-1); scB.fill(-1);
     /** @param {LmNetExtraName} n @returns {number} its metric */
     function xi(n: LmNetExtraName): number { return X + EXTRA.indexOf(n); }
     var IDSP = xi('inputDispatch'), IHND = xi('inputHandler'), I2A = xi('inputToCommittedAim'), PRA = xi('practiceInputToApply');
@@ -209,7 +226,11 @@ window._lmProfilerNet = (function () {
         captchaWait: 'a reCAPTCHA v3 check, asked to its execute() (load wait and queue); captchaFgWait: the controlled player\'s only',
         captchaExec: 'a reCAPTCHA v3 execute() to its token, error or 15 s timeout (not the server\'s answer)',
         'actions.inputToEnqueue': 'the input event an action ran in to its verified enqueue on the socket or Practice application (not delivery, server application or input-to-photon)',
-        'actions.focusToAim': 'a focus switch (its input event, else its time) to the first queued aim of the new player in control'
+        'actions.focusToAim': 'a focus switch (its input event, else its time) to the first queued aim of the new player in control',
+        'scale.slots': 'per local slot (P1 the main connection, P2..P6 the units): socket message CPU, active while it was the player in control, applied updates; per second of capture',
+        'scale.slots.worldAge': 'the slot\'s last accepted world (P1: an accepted main world; a unit: its applied update) to its periodic aim run, same connection generation',
+        'scale.tick.wait': 'the shared net tick run\'s start to the start of an entry of that rank (the time earlier entries took)',
+        'scale.duplicates': 'on demand: copies in LM.cells whose server id another connection also holds (an estimate; food not counted), and the hide step\'s hidden twins'
     };
     /* a histogram set of n metrics (the role timing's below; the GPU scopes' of profiler.js gpu through
      * api.histNew / histPut / histRow); made once by its owner, filled with 0 by hClear */
@@ -275,6 +296,8 @@ window._lmProfilerNet = (function () {
         for (i = 0; i < PH.length; i++) MNAMES[Z + i] = PH[i] === 'step' ? 'step' : 'phases.' + PH[i];
         for (r = 0; r < ROLES.length; r++) { MNAMES[RX + r] = ROLES[r] + '.rxGap'; MNAMES[OB + r] = ROLES[r] + '.outBuffered'; }
         for (i = 0; i < ACTK.length; i++) MNAMES[ACT + i] = 'actions.' + ACTK[i] + '.inputToEnqueue';
+        for (i = 0; i < NSL; i++) MNAMES[WAGE + i] = 'scale.slots.' + SLOTS[i] + '.worldAge';
+        for (i = 0; i < TKR.length; i++) MNAMES[TKW + i] = 'scale.tick.wait.' + TKR[i];
         MNAMES[AD] = 'actions.dispatch'; MNAMES[AD + 1] = 'actions.call'; MNAMES[AD + 2] = 'actions.macroStepLate'; MNAMES[AD + 3] = 'actions.feedRelease'; MNAMES[AD + 4] = 'actions.focusToAim';
     })();
     /* the unit of each row (#225 PROF-03): ms unless named here; the histogram's resolution */
@@ -416,6 +439,86 @@ window._lmProfilerNet = (function () {
                 freezesPerMinute: fgMs >= 1000 ? r3(stN[2] / (fgMs / 60000)) : null },
             outcomes: { submitted: nSub, canvas: nCanvas, failed: rafFail, limited: rafLim, held: rafHold },
             exclusive: { frames: exN, callbackMs: r3(exCb), unattributedMs: r3(exSum[16] + exSum[18]), clamped: exClamp, scopes: scopes }
+        };
+    }
+    /* #225 3D: the local slot of c (0 P1: the main connection; 1..5: a unit's slotId 2..6), -1: none (a spectator, a tile) */
+    function slotOf(c: LmNetSource): number {
+        if (c === window.legendmod) return 0;
+        var s = c.player === true ? c.slotId : 0;
+        return typeof s === 'number' && s >= 2 && s <= NSL ? s - 1 : -1;
+    }
+    /* c is the player in control now (window.multiboxPlayerEnabled: a unit's number, none: the main connection) */
+    function ctlOf(c: LmNetSource) { var m = window.multiboxPlayerEnabled; return m ? c.player === true && c.number === m : c === window.legendmod; }
+    function genOf(c: LmNetSource) { return +((c === window.legendmod ? c._connectSeq : c.connectionGeneration) || 0); }
+    /* slot s saw generation g: a change after its first one counts */
+    function slGen(s: number, g: number) {
+        var o = s * SLW;
+        if (!sl[o + SLGS]) { sl[o + SLGS] = 1; sl[o + SLGN] = g; }
+        else if (sl[o + SLGN] !== g) { sl[o + SLG]++; sl[o + SLGN] = g; }
+    }
+    /* lmCounters' value of counter k now (its resets by snapshotAndReset added back), -1: unavailable */
+    function scNow(k: number) { var c = window.lmCounters; return c && typeof c.value === 'function' ? c.value(SCN[k]!) : -1; }
+    function scRead(a: Float64Array) { for (var k = 0; k < SCN.length; k++) a[k] = scNow(k); }
+    /* the counter k's change in this capture (to its stop; null: unavailable or no capture) */
+    function scDelta(k: number) {
+        var e = scE[k]! >= 0 ? scE[k]! : isOn() ? scNow(k) : -1;
+        return since && scB[k]! >= 0 && e >= 0 ? Math.max(0, e - scB[k]!) : null;
+    }
+    /* #225 3D: the duplicate physical-cell estimate, made on demand (report(), never in a frame): over LM.cells (every
+     * connection's players, viruses and ejected mass; food is reconciled apart and not counted) the copies whose
+     * server id (_lmRawId: the id as its connection sent it; the main connection's id) another connection's copy has
+     * too, beyond one copy per id (copies), and the copies the hide step hid as another's twin this frame (hidden,
+     * _lmMbPosDup). The ids of one server are shared by its connections (agar.io): another protocol's per-connection
+     * ids give copies 0, so the hide step's count is the cross-check. */
+    function dupEstimate(): LmNetDupEstimate {
+        var LMc = window.legendmod, cells = LMc ? LMc.cells : null, out: LmNetDupEstimate = { available: false, cells: 0, sources: 0, sharedIds: 0, copies: 0, hidden: 0, ratio: null,
+            coverage: 'LM.cells now (players, viruses, ejected mass; no food); copies: same server id on 2 or more connections; hidden: the hide step\'s twins' }; // i18n-ok: developer report JSON
+        if (!cells || !cells.length) return out;
+        /* per server id its copies (one connection holds an id once: its cells are keyed by id and connection) */
+        var by = new Map<number, number>(), src = new Map<number, number>(), i;
+        for (i = 0; i < cells.length; i++) {
+            var c = cells[i];
+            if (!c || c.removed) continue;
+            var sp = typeof c.spectator === 'number' && c.spectator > 0 ? c.spectator : 0, id = sp ? +(c._lmRawId || 0) : +c.id;
+            out.cells++;
+            if (c._lmMbPosDup) out.hidden++;
+            src.set(sp, 1);
+            if (id > 0) by.set(id, (by.get(id) || 0) + 1);
+        }
+        by.forEach(function (n) { if (n > 1) { out.sharedIds++; out.copies += n - 1; } });
+        out.sources = src.size;
+        out.available = true;
+        out.ratio = out.cells ? r3(out.copies / out.cells) : null;
+        return out;
+    }
+    /* #225 3D: the Multibox and Full Map scale report (its definitions in the world README) */
+    function scaleReport(dur: number): LmNetScaleReport {
+        var s = dur >= 1000 ? dur / 1000 : 0, slots: Record<string, LmNetSlotReport> = {}, uMs = 0, uN = 0, i, o;
+        var ps = function (v: number) { return s ? r3(v / s) : null; };
+        for (i = 0; i < NSL; i++) {
+            o = i * SLW;
+            var wa = row(WAGE + i);
+            if (!sl[o + SLM] && !sl[o + SLAN] && !wa) continue;
+            var cb = sl[o + SLC]!, ac = sl[o + SLAC]!;
+            slots[SLOTS[i]!] = { messages: sl[o + SLM]!, cbMs: r3(cb), activeMessages: sl[o + SLAM]!, activeCbMs: r3(ac), inactiveCbMs: r3(cb - ac), updates: sl[o + SLAN]!, applyMs: r3(sl[o + SLAP]!),
+                bytes: sl[o + SLB]!, generations: sl[o + SLG]!, msPerSecond: ps(cb), activeMsPerSecond: ps(ac), inactiveMsPerSecond: ps(cb - ac),
+                msPerMessage: sl[o + SLM] ? r3(cb / sl[o + SLM]!) : null, msPerUpdate: sl[o + SLAN] ? r3(sl[o + SLAP]! / sl[o + SLAN]!) : null, worldAge: wa };
+            if (i > 0 && sl[o + SLM]) { uMs += cb; uN++; }
+        }
+        var wait: Record<string, LmNetRow | null> = {};
+        for (i = 0; i < TKR.length; i++) { var w = row(TKW + i); if (w) wait[TKR[i]!] = w; }
+        var hg = scDelta(1), ho = scDelta(0), min = s / 60;
+        var tc = HS.a[(4 * 3) * AW + 1]!, tn = HS.a[(4 * 3 + 1) * AW]!, ta = HS.a[(4 * 3 + 1) * AW + 1]!, sp = window.spects, tiles = 0, units = 0;
+        if (sp) for (i = 0; i < sp.length; i++) { var x = sp[i]; if (!x) continue; if (x.player === true) units++; else if (x.tile != null) tiles++; }
+        return {
+            slots: slots,
+            units: { now: units, measured: uN, cbMsPerSecond: ps(uMs), perUnitMsPerSecond: s && uN ? r3(uMs / s / uN) : null },
+            tick: { run: row(TRUN), entry: row(TRUN + 1), wait: wait },
+            handoffs: { handoffs: ho, gaps: hg, transferRefused: scDelta(2), perMinute: hg !== null && min ? r3(hg / min) : null, handoffsPerMinute: ho !== null && min ? r3(ho / min) : null },
+            tileQueue: { tiles: tiles, wait: row(X + 6), depth: row(X + 7), slice: row(X + 8), overdue: tqLate, shed: scDelta(3), renewals: scDelta(4), renewalsPerMinute: scDelta(4) !== null && min ? r3(scDelta(4)! / min) : null,
+                cbMsPerSecond: ps(tc), perTileMsPerSecond: s && tiles ? r3(tc / s / tiles) : null, msPerUpdate: tn ? r3(ta / tn) : null, updatesPerSecond: ps(tn) },
+            aimDeferred: scDelta(6),
+            duplicates: dupEstimate()
         };
     }
     /* #225 3B: the freeze recorder (opt-in: freeze.start(), never with the HUD or the developer mode). While on, the
@@ -694,16 +797,24 @@ window._lmProfilerNet = (function () {
             setOn(false);
             if (probe) clearInterval(probe);
             probe = 0;
-            if (was) { stopAt = performance.now(); texEnd = texNow(); }
+            if (was) { stopAt = performance.now(); texEnd = texNow(); scRead(scE); }
         },
         /* a socket message of connection c done (t0: its start; v: its view, for the bytes) */
         packet: function (c, t0, v) {
             if (c === cur) cur = null;
             if (t0 < since) return;
             var r = role(c);
-            var pn = performance.now();
-            put(r * 3, pn - t0); bytes[r] += v && v.byteLength > 0 ? v.byteLength : 0;
+            var pn = performance.now(), nb = v && v.byteLength > 0 ? v.byteLength : 0;
+            put(r * 3, pn - t0); bytes[r] += nb;
             if (fzOn) ev(r, t0, pn - t0, 0);
+            /* #225 3D: the slot's message, its CPU (active: while it was the player in control), bytes and generation */
+            var s = slotOf(c);
+            if (s >= 0) {
+                var o = s * SLW, d = pn - t0;
+                if (d >= 0 && d < Infinity) { sl[o + SLM]++; sl[o + SLC] += d; if (ctlOf(c)) { sl[o + SLAM]++; sl[o + SLAC] += d; } }
+                sl[o + SLB] += nb;
+                slGen(s, genOf(c));
+            }
         },
         error: function (c) { errs[role(c)]++; },
         /* a socket message of c arrived (quarantined: a #116 quarantined tile's, counted apart);
@@ -735,6 +846,8 @@ window._lmProfilerNet = (function () {
             if (v.cm > 0) put(CGAP, now - v.cm);
             v.cm = now; lastCommit = now;
             if (fzOn) ev(10, now, 0, 0);
+            /* #225 3D: P1's accepted world (the world-age rows); its apply is counted in apply() */
+            slWa[0] = now; slWg[0] = genOf(c);
             cmSrc = c; cmGen = c._connectSeq || 0; cmSock = c.socket; cmLife = +(c._lmLife || 0) || 0; cmN++;
         },
         /* stage s (STAGES) of connection c's message done (t0: its start) */
@@ -748,6 +861,9 @@ window._lmProfilerNet = (function () {
             var v = st(c, r), an = performance.now();
             put(r * 3 + 1, an - t0);
             if (fzOn) ev(5 + r, t0, an - t0, 0);
+            /* #225 3D: the slot's update and its CPU; a unit's applied world is its accepted one (the world-age rows) */
+            var s = slotOf(c);
+            if (s >= 0 && an - t0 >= 0) { sl[s * SLW + SLAN]++; sl[s * SLW + SLAP] += an - t0; if (s > 0) { slWa[s] = an; slWg[s] = genOf(c); } }
             if (v.at > 0) put(r * 3 + 2, t0 - v.at);
             v.at = t0;
         },
@@ -799,6 +915,9 @@ window._lmProfilerNet = (function () {
             var now = performance.now(), r = role(c), v = st(c, r);
             if (ctl && v.tick > 0) put(X, now - v.tick - 40 > 0 ? now - v.tick - 40 : 0);
             v.tick = now;
+            /* #225 3D: the slot's accepted-world age at its periodic aim run (only a world of its generation now and of this capture) */
+            var sx = slotOf(c);
+            if (sx >= 0 && slWa[sx]! > since && slWg[sx] === genOf(c)) put(WAGE + sx, now - slWa[sx]!);
             /* #136 LAT-03 baseline: the bytes the browser still holds for this socket (bufferedAmount, in
              * KiB: its max is the high-water mark), read only here, while a capture is on. Not TCP
              * occupancy, RTT or delivery. A socket without a finite number (a native adapter) and the
@@ -950,7 +1069,13 @@ window._lmProfilerNet = (function () {
             put(TRUN, ms);
             if (inF) { if (ms >= 0) exA[0] += ms; } else if (fzOn && ms >= 0) { var tn = performance.now(); ev(11, tn - ms, ms, 0); }
         },
-        tickEntry: function (ms) { put(TRUN + 1, ms); },
+        /* #225 3D: rank (net-tick.js: 0 the main connection, 2..6 a unit's slot, 100 the spectators, 200 the tiles) and wait
+         * (the run's start to this entry's start) give the tick entry wait per rank */
+        tickEntry: function (ms, rank, wait) {
+            put(TRUN + 1, ms);
+            if (rank === undefined || wait === undefined) return;
+            put(TKW + (rank === 0 ? 0 : rank >= 2 && rank <= 6 ? rank - 1 : rank >= 200 ? 7 : 6), wait);
+        },
         /* the one reCAPTCHA v3 widget (engine/captcha.js, #136 DEP-01): a check's wait from its request to
          * its execute() now (t0: the request; cls: its queue class, 0 the player you control), and an
          * execute() that started at t0 ended now; one that started before this capture is not counted */
@@ -1021,7 +1146,8 @@ window._lmProfilerNet = (function () {
                 aimDiscardedBy: { age: aimWhy[0], focus: aimWhy[1], socket: aimWhy[2], generation: aimWhy[3], life: aimWhy[4] },
                 inputToSendDiscarded: i2sDisc, practiceInputDiscarded: prDisc,
                 inputSources: { mouse: srcN[0], touch: srcN[1], pen: srcN[2], other: srcN[3], synthetic: srcN[4] },
-                labels: LABELS, units: UNITS, histogram: HISTO, invalid: hInvalid(HS, MNAMES), actions: actionsReport()
+                labels: LABELS, units: UNITS, histogram: HISTO, invalid: hInvalid(HS, MNAMES), actions: actionsReport(),
+                scale: scaleReport(since ? (stopAt || performance.now()) - since : 0)
             };
             for (var r = 0; r < ROLES.length; r++) {
                 if (HS.a[r * 3 * AW] || HS.a[(r * 3 + 1) * AW] || errs[r] || recv[r] || qdrop[r] || HS.a[(OB + r) * AW]) o.roles[ROLES[r]] = { bytes: bytes[r], errors: errs[r], cb: row(r * 3), apply: row(r * 3 + 1), gap: row(r * 3 + 2),
@@ -1037,6 +1163,9 @@ window._lmProfilerNet = (function () {
             var now = performance.now(), on = isOn();
             since = on ? now : 0; stopAt = 0; texEnd = -1; kept = false; inAt = 0; lastFrame = 0; tqSlices = 0; tqLate = 0;
             epoch++; src = new WeakMap(); texAt = on ? texNow() : -1;
+            /* #225 3D: the slots and the scale counters' baseline */
+            sl.fill(0); slWa.fill(0); slWg.fill(0); scE.fill(-1);
+            if (on) scRead(scB); else scB.fill(-1);
             /* the loop probe's baseline: from now (a tick of the earlier capture is not this one's) */
             probeAt = probe ? now : 0;
             lastTs = 0; lastSubTs = 0; lastIv = 0; expHz = 0; rafDisc = 0; rafSkip = 0; rafAl = 0; rafUn = 0;

@@ -347,6 +347,28 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   (`toFirstAim`; `superseded` by another switch, `expired` with no aim within 1 s); `aim.coalesced`
   (moves folded into an open aim token). Mouse aim keeps its rows (`inputDispatch`,
   `inputToCommittedAim`, `aimDiscardedBy`); the held-back aims are lmCounters' `aimDeferred`.
+- Multibox and Full Map scale (#225 3D, `net.report().scale`; no scheduling or handoff changes). `slots`, per
+  local slot (`P1` the main connection, `P2`..`P6` the units by their `slotId`): `messages` and `cbMs` (a
+  socket message from its receipt to the end of its synchronous handling), the part handled while the slot
+  was the player in control (`activeMessages`, `activeCbMs`) and the rest (`inactiveCbMs`), `updates` and
+  `applyMs` (P1: the accepted world updates inside a main socket message; a unit: its applied ones),
+  received `bytes`, `generations` (connection generations after its first one in the capture), the costs
+  per second of capture (null under 1 s), per message and per update, and `worldAge`: its last accepted
+  world (P1: an accepted main world; a unit: its applied update) to its periodic aim run, only for a world
+  of the generation it has then (none across a reconnect). `units`: now, measured, unit CPU per second and
+  per unit. `tick`: the shared net tick's run, entry and `wait` per rank (`main`, `P2`..`P6`, `spect`,
+  `tile`): the run's start to that entry's start, the time the earlier entries took. `handoffs`:
+  lmCounters' `mbHandoffs`, `mbHandoffGaps` and `mbTransferRefused` in the capture and per minute of it.
+  `tileQueue`: the tiles now, the queue's wait / depth / slice rows, overdue, `shed` and `renewals`
+  (lmCounters, per minute too), tile CPU per second and per tile, ms per tile update, updates per
+  second. `duplicates` (made when the report is made, never in a frame): over `LM.cells` (players,
+  viruses, ejected mass; food is reconciled apart and not counted) `sharedIds` (server ids held by 2 or
+  more connections: `_lmRawId`, the main connection's `id`) and `copies` (the copies beyond one per such
+  id, `ratio` = copies / cells), with `hidden` (the copies the hide step hid as twins this frame) as the
+  cross-check for a protocol whose ids are per connection. Counter deltas are frozen at the stop. The
+  controlled comparison of 1 to 6 units, alone and with the 15 Full Map tiles: `node developers/bench/mbframe.js --scale`
+  (interleaved rounds, median and spread per scene, the hidden copies, cost per connection and per
+  added unit).
 
 ## Verification
 
