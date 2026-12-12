@@ -356,8 +356,8 @@ function boot(lang?: string) {
     rFrame([{ ...mate, isInView: () => false }]); const offView = !remoteMap.size;
     win._lmReplayQuiet = 1; rFrame([mate]); const replayRemote = !remoteMap.size;
     win._lmReplayQuiet = 0;
-    (settings as Record<string, unknown>).voiceShowSpeaking = false; rFrame([mate]); const settingOff = !remoteMap.size;
-    (settings as Record<string, unknown>).voiceShowSpeaking = true;
+    (settings as Record<string, unknown>)['voiceShowSpeaking'] = false; rFrame([mate]); const settingOff = !remoteMap.size;
+    (settings as Record<string, unknown>)['voiceShowSpeaking'] = true;
     rFrame([mate], 3100); const staleList = !remoteMap.size;
     rv.remoteSpeakers = []; rFrame([mate]); const noSpeakers = !remoteMap.size;
     check('remote speaking marker: chat precedence, off-view, Replay, setting off, stale and empty lists show nothing',
@@ -385,11 +385,11 @@ function boot(lang?: string) {
     const local: Record<string, unknown> = {};
     bind(input, local); bind(input, local);
     check('typing input listeners are bound once per element', bound === 2);
-    input.value = 'private draft'; events.input!();
-    const recorded = Number(local._lmChatTypingAt) > 0 && Object.keys(local).join() === '_lmChatTypingAt';
-    input.value = '  '; events.input!(); const erased = local._lmChatTypingAt === 0;
-    input.value = 'private draft'; events.input!(); events.blur!();
-    check('typing input retains a timestamp only and clears on erase or blur', recorded && erased && local._lmChatTypingAt === 0);
+    input.value = 'private draft'; events['input']!();
+    const recorded = Number(local['_lmChatTypingAt']) > 0 && Object.keys(local).join() === '_lmChatTypingAt';
+    input.value = '  '; events['input']!(); const erased = local['_lmChatTypingAt'] === 0;
+    input.value = 'private draft'; events['input']!(); events['blur']!();
+    check('typing input retains a timestamp only and clears on erase or blur', recorded && erased && local['_lmChatTypingAt'] === 0);
 }
 
 const label = (lang?: string): string => i18n.t('pkg.z2.unnamedSender', null, lang);
@@ -430,8 +430,8 @@ check('the label is in the language packs (English and Greek differ)', label() &
     const timers: number[] = [];
     b.ctx.setTimeout = (_fn, ms) => { timers.push(ms); return 123; };
     b.ctx.clearTimeout = () => { };
-    b.ctx.window._lmIsRoomUrl = () => false;
-    b.ctx.window._lmReplayQuiet = false;
+    b.ctx.window['_lmIsRoomUrl'] = () => false;
+    b.ctx.window['_lmReplayQuiet'] = false;
     b.app._lmElSentChat = [{ text: 'hello', at: Date.now(), socket: c99.socket, team: true }];
     const onChatFn = (vm.runInContext('({' + op99 + '})', b.ctx) as { _lmOp99: (this: unknown, dv: DataView) => void })._lmOp99;
     const feed99 = (bytes: number[]) => onChatFn.call(c99, new DataView(new Uint8Array(bytes).buffer));
@@ -457,10 +457,10 @@ check('the label is in the language packs (English and Greek differ)', label() &
     const connects: string[] = [];
     b.ctx.setTimeout = (fn: () => void) => { timers.push(fn); return timers.length; };
     b.ctx.clearTimeout = () => { };
-    b.ctx.window._lmIsRoomUrl = () => false;
-    b.ctx.window._lmReplayQuiet = false;
-    b.ctx.core = { connect: (u: string) => { connects.push(u); } };
-    b.ctx.lmIsReplayConn = (l: { _lmConnState?: string; ws?: string }) => !!l && (l._lmConnState === 'replay' || String(l.ws || '').indexOf('imsolo.pro.replay') !== -1);
+    b.ctx.window['_lmIsRoomUrl'] = () => false;
+    b.ctx.window['_lmReplayQuiet'] = false;
+    b.ctx['core'] = { connect: (u: string) => { connects.push(u); } };
+    b.ctx['lmIsReplayConn'] = (l: { _lmConnState?: string; ws?: string }) => !!l && (l._lmConnState === 'replay' || String(l.ws || '').indexOf('imsolo.pro.replay') !== -1);
     const restart = [99, 128, 10, 200, 30].concat(Array.from(Buffer.from('SERVER\0Server restarting in 10s\0', 'utf8')));
     const fn99 = (vm.runInContext('({' + op99 + '})', b.ctx) as { _lmOp99: (this: unknown, dv: DataView) => void })._lmOp99;
     const replayConn = Object.assign({}, b.client, { serverType: 'imsolo', isLegendWorld: false, ws: 'wss://imsolo.pro.replay:2000', _lmConnState: 'replay', socket: { readyState: 3 } });
@@ -667,7 +667,7 @@ const msgText = (html: string): string | null => {
     const b = boot();
     const seen: unknown[] = [];
     b.ctx.window.LMEvents = { _has: () => true, emit: (_n, d) => seen.push(d) };
-    b.ctx.defaultmapsettings.disableChat = true;
+    b.ctx.defaultmapsettings['disableChat'] = true;
     b.send('Bob', 'hi all');
     b.send('Admin', 'notice', 64);
     b.ctx._tag = 'LM';
@@ -675,7 +675,7 @@ const msgText = (html: string): string | null => {
     b.relay('Tom: hello there');
     check('Disable chat: no line from opcode 99 or the relay', b.box.length === 0 && b.toasts.length === 0 && b.app.chatHistory.length === 0 && b.bubbles().size === 0 && seen.length === 0,
         b.box.length + ' ' + b.app.chatHistory.length + ' ' + seen.length);
-    b.ctx.defaultmapsettings.disableChat = false;
+    b.ctx.defaultmapsettings['disableChat'] = false;
     b.ctx._tag = '';
     b.send('Bob', 'back on');
     check('Disable chat off again: lines shown', b.box.length === 1 && b.bubbles().has('Bob'));
@@ -687,7 +687,7 @@ const msgText = (html: string): string | null => {
     const b = boot();
     b.relay('Tom: hello there', 4242);
     const off = b.box[0] || '';
-    b.ctx.defaultmapsettings.chatShowId = true;
+    b.ctx.defaultmapsettings['chatShowId'] = true;
     b.relay('Tom: hello again', 4242);
     const on = b.box[1] || '';
     b.send('Bob', 'server line');
@@ -756,11 +756,11 @@ const msgText = (html: string): string | null => {
         ogario: game, application: { teamPlayers: [], getPlayerX: () => 10, getPlayerY: () => 20 },
         document: { getElementById: (id: string) => ({ value: id === 'clantag' ? 'team' : id === 'nick' ? 'Me' : '' }) }
     };
-    ctx.window = ctx;
+    ctx['window'] = ctx;
     vm.createContext(ctx);
     vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'agartool.js'), 'utf8'), ctx);
     type AtM = { nick: string; mass: number };
-    const AT = ctx.LMAgarTool as { status(): { ready: boolean; room: string }; sendChat(t: string, e?: boolean): boolean; _test: { state: { members: Map<string, AtM> }; onMessage(d: ArrayBuffer): void } };
+    const AT = ctx['LMAgarTool'] as { status(): { ready: boolean; room: string }; sendChat(t: string, e?: boolean): boolean; _test: { state: { members: Map<string, AtM> }; onMessage(d: ArrayBuffer): void } };
     const str = (s: string): number[] => Array.from(Buffer.from(s, 'utf8')).concat([0]);
     const le = (n: number, k: number): number[] => { const o: number[] = []; for (let i = 0; i < k; i++) o.push((n >>> (8 * i)) & 255); return o; };
     const msg = (a: number[]): void => AT._test.onMessage(new Uint8Array(a).buffer);
@@ -795,15 +795,15 @@ const msgText = (html: string): string | null => {
      * _lmTeamSkinUrl): a data: URL of any type and a word ("doge" -> https://doge) were taken as its skin and
      * written under its nick, in place of the good one; now they keep the last good skin */
     type AtTeamMate = { id: string; skinURL: string };
-    const appT = ctx.application as { teamPlayers: AtTeamMate[]; [k: string]: unknown };
+    const appT = ctx['application'] as { teamPlayers: AtTeamMate[]; [k: string]: unknown };
     const cachedAt: string[] = [];
-    ctx._lmBlankSkins = {};
-    ctx.minimapCell = function (this: AtTeamMate & { nick: string }, id: string, nick: string, _skinID: string, skinURL: string) { this.id = id; this.nick = nick; this.skinURL = skinURL; };
-    (ctx.minimapCell as { prototype: object }).prototype = { setColor() { }, setPosition() { } };
+    ctx['_lmBlankSkins'] = {};
+    ctx['minimapCell'] = function (this: AtTeamMate & { nick: string }, id: string, nick: string, _skinID: string, skinURL: string) { this.id = id; this.nick = nick; this.skinURL = skinURL; };
+    (ctx['minimapCell'] as { prototype: object }).prototype = { setColor() { }, setPosition() { } };
     vm.runInContext('application.checkSkinURL = ({' + mainAst.members('checkSkinURL') + '}).checkSkinURL;\n' +
         'application._lmTeamSkinUrl = ({' + mainAst.members('_lmTeamSkinUrl') + '})._lmTeamSkinUrl;', ctx);
-    appT.checkPlayerID = (id: string): number | null => { const i = appT.teamPlayers.findIndex((p) => p.id === id); return i < 0 ? null : i; };
-    appT.cacheCustomSkin = (nick: string, _color: string, url: string): void => { cachedAt.push(nick + '=' + url); };
+    appT['checkPlayerID'] = (id: string): number | null => { const i = appT.teamPlayers.findIndex((p) => p.id === id); return i < 0 ? null : i; };
+    appT['cacheCustomSkin'] = (nick: string, _color: string, url: string): void => { cachedAt.push(nick + '=' + url); };
     const syncTeam = (AT._test as unknown as { syncTeam(): void }).syncTeam;
     const goodAt = 'https://i.imgur.com/goodSkin.png';
     const shownAt: string[] = [];
@@ -818,7 +818,7 @@ const msgText = (html: string): string | null => {
     /* #146 RA-13-01: desired vs committed room ownership quarantines obsolete roster and blocks state/chat/updates */
     throwOn = 0xa3;
     const beforeSwitchSent = sent.length;
-    (ctx.legendmod as { ws: string }).ws = 'wss://live-arena-xyz.agar.io:443';
+    (ctx['legendmod'] as { ws: string }).ws = 'wss://live-arena-xyz.agar.io:443';
     game.playerMass = 250;
     ticks[0]!();
     const quarantinedMembers = AT._test.state.members.size;
@@ -855,10 +855,10 @@ const msgText = (html: string): string | null => {
             application: { teamPlayers: [], getPlayerX: () => 0, getPlayerY: () => 0 },
             document: { getElementById: () => ({ value: 't' }) }
         };
-        rCtx.window = rCtx;
+        rCtx['window'] = rCtx;
         vm.createContext(rCtx);
         vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'agartool.js'), 'utf8'), rCtx);
-        const rAT = rCtx.LMAgarTool as { status(): { open: boolean; ready: boolean }; _test: { state: { ws: unknown }; onMessage(d: ArrayBuffer): void } };
+        const rAT = rCtx['LMAgarTool'] as { status(): { open: boolean; ready: boolean }; _test: { state: { ws: unknown }; onMessage(d: ArrayBuffer): void } };
         const connectingWatchdog = timeouts.shift()!;
         const s0 = rSocks[0]!;
         connectingWatchdog.fn();
@@ -935,7 +935,7 @@ const msgText = (html: string): string | null => {
         addEventListener: (t: string, f: (ev: unknown) => void) => { if (t === 'keydown') capture.push(f); },
         application: appObj
     };
-    eCtxObj.window = eCtxObj;
+    eCtxObj['window'] = eCtxObj;
     const ctx = vm.createContext(eCtxObj);
     vm.runInContext(sendTr + sendLineSrc + 'application.enterChatMessage = function ' + ecm.replace(/^enterChatMessage/, '') + ';\n' + recall + '\n' + roomTail, ctx);
     const key = (kc: number) => {
@@ -974,8 +974,8 @@ const msgText = (html: string): string | null => {
     check('chat history: the saved lines load once after a reload (strings only)', JSON.stringify(h1) === '["old1","old2"]' && happ._lmSentHistory() === h1, JSON.stringify(h1));
     h1.push('new');
     happ._lmSentHistSave();
-    check('chat history: a sent line is saved for the next session', store.lmChatSentHist === '["old1","old2","new"]', store.lmChatSentHist);
-    store.lmChatSentHist = JSON.stringify(Array.from({ length: 150 }, (_v, i) => 'm' + i));
+    check('chat history: a sent line is saved for the next session', store['lmChatSentHist'] === '["old1","old2","new"]', store['lmChatSentHist']);
+    store['lmChatSentHist'] = JSON.stringify(Array.from({ length: 150 }, (_v, i) => 'm' + i));
     delete happ._lmSentHist;
     const h2 = happ._lmSentHistory();
     check('chat history: at most the newest 100 lines are loaded', h2.length === 100 && h2[0] === 'm50' && h2[99] === 'm149', h2.length + ' ' + h2[0]);
@@ -1025,7 +1025,7 @@ const msgText = (html: string): string | null => {
         const relayOpen = [false];
         let translations = 0;
         Object.assign(b.ctx, { ogarcopythelb: { nick: 'Me' }, _lmElTeamChat: () => false });
-        b.ctx.LM.i18n = {
+        b.ctx.LM['i18n'] = {
             translateOutgoing: (_l: string, t: string) => { translations++; return { then: () => t }; },
             parseOutgoing: (t: string) => { const m = /^\/([a-z]{2})\s+(.+)$/i.exec(t); return m ? { lang: m[1], body: m[2] } : null; }
         };
@@ -1039,18 +1039,18 @@ const msgText = (html: string): string | null => {
         /* the player joined another server while the line waited for its translation: the translated
          * line is sent nowhere (it went to the new server's team chat and relay), the player is told */
         let settle: (s: string) => void = () => { };
-        b.ctx.LM.i18n = {
+        b.ctx.LM['i18n'] = {
             translateOutgoing: () => ({ then: (f: (s: string) => void) => { settle = f; } }),
             parseOutgoing: (t: string) => { const m = /^\/([a-z]{2})\s+(.+)$/i.exec(t); return m ? { lang: m[1], body: m[2] } : null; }
         };
         b.ctx._lmG1tag = (_a, t) => t;
         const conn = b.ctx.legendmod as Record<string, unknown>;
-        conn._connectSeq = 7;
+        conn['_connectSeq'] = 7;
         const resent: string[] = [];
         const rMove = b.app.sendChatMessage(101, '/de bye');
         const realScm = b.app.sendChatMessage;
         b.app.sendChatMessage = (_t: number, m: string) => { resent.push(m); return true; };
-        conn._connectSeq = 8;
+        conn['_connectSeq'] = 8;
         const toasts0 = b.toasts.length;
         settle('tschuess');
         const movedNowhere = rMove === true && resent.length === 0 && b.toasts.length === toasts0 + 1;
@@ -1099,7 +1099,7 @@ const msgText = (html: string): string | null => {
         let fakeNow = 10000;
         const realDate = Date;
         const b = boot();
-        b.ctx.Date = class extends realDate { static override now() { return fakeNow; } };
+        b.ctx['Date'] = class extends realDate { static override now() { return fakeNow; } };
         const relayOpen = [false];
         let gameOk = true;
         const gameSent: DataView[] = [], relaySent: DataView[] = [];
@@ -1108,11 +1108,11 @@ const msgText = (html: string): string | null => {
         b.ctx._lmG1tag = (_a, t) => t;
         b.ctx.ogarcopythelb = { nick: 'Me', clanTag: '' };
         b.ctx._lmElTeamChat = () => false;
-        b.ctx.TextEncoder = TextEncoder;
+        b.ctx['TextEncoder'] = TextEncoder;
         b.ctx.LM = { integrity: false, serverType: 'expandingland', isLegendWorld: true, socket: {} };
         b.ctx.legendmod = {
             isSocketOpen: () => true,
-            socket: b.ctx.LM.socket,
+            socket: b.ctx.LM['socket'],
             createView: (n: number) => new DataView(new ArrayBuffer(n)),
             sendMessage: (v: DataView) => { if (!gameOk) return false; gameSent.push(v); return true; }
         };
@@ -1274,19 +1274,19 @@ const msgText = (html: string): string | null => {
 /* Chat markup boundary: preserve valid colours and render invalid values as no colour. */
 {
     const b = boot();
-    b.ctx.defaultmapsettings.coloredNicks = true;
-    b.ctx.legendmod.cellcolors!.Alice = '#aBc123';
+    b.ctx.defaultmapsettings['coloredNicks'] = true;
+    b.ctx.legendmod.cellcolors!['Alice'] = '#aBc123';
     b.app.displayChatMessage('12:34', 101, 2, 'Alice: hello');
     check('chat colour and timestamp: valid values preserved', b.box[0].includes('color:#aBc123') && b.box[0].includes('[12:34]'));
-    b.ctx.legendmod.cellcolors!.Alice = 'red; invalid="label"';
+    b.ctx.legendmod.cellcolors!['Alice'] = 'red; invalid="label"';
     b.app.displayChatMessage('<time>', 102, 2, 'Alice: command');
     check('command chat: invalid colour dropped and timestamp escaped', b.box[1].includes('color:"') && !b.box[1].includes('invalid=') && b.box[1].includes('[&lt;time&gt;]'));
-    b.ctx.defaultmapsettings.showChatBox = false;
-    b.ctx.defaultmapsettings.hideChat = false;
+    b.ctx.defaultmapsettings['showChatBox'] = false;
+    b.ctx.defaultmapsettings['hideChat'] = false;
     /* a text not sent before: the same line again would be a repeat, counted on its first line */
     for (const kind of [101, 102]) b.app.displayChatMessage('12:34', kind, 2, 'Alice: hello in a popup');
     check('chat and command toasts: invalid colour dropped in both paths', b.toasts.length === 2 && b.toasts.every(t => t.includes('color:"') && !t.includes('invalid=')));
-    b.ctx.legendmod.cellcolors!.Alice = 'rgb(12, 34, 56)';
+    b.ctx.legendmod.cellcolors!['Alice'] = 'rgb(12, 34, 56)';
     b.app.displayChatMessage('12:34', 101, 2, 'Alice: hello in rgb');
     check('chat toast: CSS rgb colour preserved', b.toasts[2].includes('color:rgb(12, 34, 56)'));
 }
@@ -1314,8 +1314,8 @@ const msgText = (html: string): string | null => {
     b.ctx._tag = 'NEW';
     b.relay('Bob: stale relay room');
     check('changed tag: old relay room is not trusted', source(b.box.at(-1)) === 'public');
-    b.ctx.defaultmapsettings.showChatBox = false;
-    b.ctx.defaultmapsettings.hideChat = false;
+    b.ctx.defaultmapsettings['showChatBox'] = false;
+    b.ctx.defaultmapsettings['hideChat'] = false;
     b.ctx._lmRpAt = 12; b.ctx._lmRpSess = 1;
     b.app.displayChatMessage('12:34', 101, 2, 'Bob: replay', null, null, true);
     check('replay provenance survives queued toast delivery', source(b.toasts.at(-1)) === 'replay');
@@ -1348,8 +1348,8 @@ const msgText = (html: string): string | null => {
 
     /* the popups (chat box off): one popup for six repeats */
     const p = boot();
-    p.ctx.defaultmapsettings.showChatBox = false;
-    p.ctx.defaultmapsettings.hideChat = false;
+    p.ctx.defaultmapsettings['showChatBox'] = false;
+    p.ctx.defaultmapsettings['hideChat'] = false;
     for (let i = 0; i < 6; i++) p.app.displayChatMessage('12:00', 101, 9, 'Spammer: buy gold');
     check('six identical lines: one popup', p.toasts.length === 1, p.toasts.length);
     for (let i = 0; i < 3; i++) p.app.displayChatMessage('12:00', 102, 9, 'Spammer: split now');
@@ -1357,7 +1357,7 @@ const msgText = (html: string): string | null => {
 
     /* the ×N mark: put once after the line's text, then only its count changes */
     const made: { style: Record<string, string>; className: string; textContent: string }[] = [];
-    p.ctx.document.createElement = () => { const e = { style: {}, className: '', textContent: '' }; made.push(e); return e; };
+    p.ctx.document['createElement'] = () => { const e = { style: {}, className: '', textContent: '' }; made.push(e); return e; };
     let placed: unknown = null;
     const row = {
         isConnected: true,
@@ -1420,7 +1420,7 @@ const msgText = (html: string): string | null => {
         toastr: { warning: (t: string) => { warned.push(t); } }, _lmG1tag: (_a: unknown, t: string) => t, _lmElTeamChat: () => false,
         LM: lmConn, legendmod: lmConn, application: appObj
     };
-    eCtxObj.window = eCtxObj;
+    eCtxObj['window'] = eCtxObj;
     const ctx = vm.createContext(eCtxObj);
     vm.runInContext(sendTr + sendLineSrc + 'application.enterChatMessage = function ' + ecm.replace(/^enterChatMessage/, '') + ';\n' +
         'application.buildChat99View = function ' + realB99.replace(/^buildChat99View/, '') + ';', ctx);
@@ -1472,7 +1472,7 @@ const msgText = (html: string): string | null => {
         bChat: { addEventListener: (_t: string, f: (e: unknown) => void) => { chatBtn = f; } },
         releaseActions() { }
     };
-    mctx.window = mctx;
+    mctx['window'] = mctx;
     const mvm = vm.createContext(mctx);
     vm.runInContext(sendTr + sendLineSrc + 'application.enterChatMessage = function ' + ecm.replace(/^enterChatMessage/, '') + ';\n' +
         fnFrom(mob, 'function mmAsType(') + '\n' + mob.slice(from, to), mvm);
@@ -1504,7 +1504,7 @@ const msgText = (html: string): string | null => {
     {
         const inpB = new FakeInput();
         let curInp: FakeInput = inp;
-        mctx.document = { getElementById: (id: string) => (id === 'message' ? curInp : id === 'message-box' ? { getClientRects: () => (shown ? [1] : []) } : null) };
+        mctx['document'] = { getElementById: (id: string) => (id === 'message' ? curInp : id === 'message-box' ? { getClientRects: () => (shown ? [1] : []) } : null) };
         tap(); run(200); /* chatOpen arms curInp (inp) */
         const capturedOldFn = inp.ls[0]!;
         curInp = inpB;
@@ -1546,10 +1546,10 @@ const msgText = (html: string): string | null => {
         return o;
     };
     const c: Record<string, unknown> = { Number, Math, $: jq, defaultSettings: { chatScale: 2, chatTextScale: 1 } };
-    c.window = c;
+    c['window'] = c;
     vm.createContext(c);
     vm.runInContext('var app = { addCustomCSS: function (n, css) { this.out = css; }, setChatScale: function ' + scs.replace(/^setChatScale\s*/, '') + ' };\napp.setChatScale();', c);
-    const out = String((c.app as { out?: string }).out || '');
+    const out = String((c['app'] as { out?: string }).out || '');
     check('#146 LM-C13: chat size 2 keeps its 700px line box and 560px chat, both capped to the screen width (max-width calc(100vw - 36px / 20px))',
         widths['#message-box'] === 700 && widths['#messages, #toast-container, #chat-box'] === 560 &&
         out.indexOf('#messages,#toast-container,#chat-box{max-width:calc(100vw - 20px)}') !== -1 && out.indexOf('#message-box{max-width:calc(100vw - 36px)}') !== -1, out);
@@ -1590,7 +1590,7 @@ const msgText = (html: string): string | null => {
             MutationObserver: class { constructor(f: () => void) { observed = f; } observe() { } },
             document: { getElementById: (id: string) => (id === 'leaderboard-hud' ? lb : null), body: { classList: { contains: () => false } } }
         };
-        ctx.window = ctx;
+        ctx['window'] = ctx;
         vm.createContext(ctx);
         const m5 = mob.slice(mob.indexOf('/* M5: Tap leaderboard'), mob.indexOf('/* ═══', mob.indexOf('/* M5: Tap leaderboard')));
         vm.runInContext(helpers + ['function fitLeaderboard(', 'function applyLbCompact(', 'function hudTaps('].map((h) => fnFrom(mob, h)).join('\n') +
@@ -1626,11 +1626,11 @@ const msgText = (html: string): string | null => {
         t5r = rect(4, 4, 150, 90);
         vm.runInContext('positionStats()', ctx);
         const covered = mStats.style.top;
-        t5.style.visibility = 'hidden';
+        t5.style['visibility'] = 'hidden';
         vm.runInContext('positionStats()', ctx);
         const visHidden = mStats.style.top;
-        delete (t5.style as Record<string, unknown>).visibility;
-        ctx.getComputedStyle = () => ({ display: 'block', visibility: 'hidden' });
+        delete (t5.style as Record<string, unknown>)['visibility'];
+        ctx['getComputedStyle'] = () => ({ display: 'block', visibility: 'hidden' });
         vm.runInContext('positionStats()', ctx);
         const compHidden = mStats.style.top;
         check('#146 LM-C06 / RA-19-02: the phone stats line stays at 4px over the usual teamboard (top 30px), goes below a visible covering teamboard (98px), and stays at 4px when visibility:hidden',
@@ -1641,40 +1641,40 @@ const msgText = (html: string): string | null => {
         const el = () => ({ style: mkStyle(), dataset: {} as Record<string, string> });
         const els: Record<string, ReturnType<typeof el>> = { '#leaderboard-hud': el(), '#top5-hud': el(), '#stats-hud': el(), '#time-hud': el(), '#minimap-hud': el() };
         const ctx: Record<string, unknown> = { _lmmTouchOnly: true, _tabletOn: false, innerWidth: 1024, innerHeight: 768, document: { querySelector: (s: string) => els[s] || null } };
-        ctx.window = ctx;
+        ctx['window'] = ctx;
         vm.createContext(ctx);
         vm.runInContext(fnFrom(mob, 'function tabletAware('), ctx);
-        const snap = () => [els['#leaderboard-hud'].style.transform || '-', els['#leaderboard-hud'].dataset.lmBaseScale || '-', els['#minimap-hud'].style.transform || '-', els['#minimap-hud'].dataset.lmBaseScale || '-', els['#time-hud'].style.transform || '-'].join(' ');
+        const snap = () => [els['#leaderboard-hud'].style['transform'] || '-', els['#leaderboard-hud'].dataset['lmBaseScale'] || '-', els['#minimap-hud'].style['transform'] || '-', els['#minimap-hud'].dataset['lmBaseScale'] || '-', els['#time-hud'].style['transform'] || '-'].join(' ');
         vm.runInContext('tabletAware()', ctx);
         const tab = snap();
-        ctx.innerWidth = 640; ctx.innerHeight = 360;
+        ctx['innerWidth'] = 640; ctx['innerHeight'] = 360;
         vm.runInContext('tabletAware()', ctx);
         const phone = snap();
-        ctx.innerWidth = 1024; ctx.innerHeight = 768;
-        els['#minimap-hud'].style.transform = 'scale(1)'; /* enlarged by a tap */
+        ctx['innerWidth'] = 1024; ctx['innerHeight'] = 768;
+        els['#minimap-hud'].style['transform'] = 'scale(1)'; /* enlarged by a tap */
         vm.runInContext('tabletAware()', ctx);
         const back = snap();
         /* #146 RA-19-01: HUD Editor-owned transforms are left untouched, while late-mounted nodes on same screen class still reconcile */
         const lateEl = el();
         let statsNode: ReturnType<typeof el> | null = null;
         const editorTime = el();
-        editorTime.style.transform = 'translate(-50%, 0) scale(1.2)';
+        editorTime.style['transform'] = 'translate(-50%, 0) scale(1.2)';
         const ctx2: Record<string, unknown> = {
             _lmmTouchOnly: true, _tabletOn: null, innerWidth: 1024, innerHeight: 768,
             LMHudEditor: { owns: (id: string) => id === 'time' },
             document: { querySelector: (s: string) => (s === '#stats-hud' ? statsNode : s === '#time-hud' ? editorTime : els[s] || null) }
         };
-        ctx2.window = ctx2;
+        ctx2['window'] = ctx2;
         vm.createContext(ctx2);
         vm.runInContext(fnFrom(mob, 'function tabletAware('), ctx2);
         vm.runInContext('tabletAware()', ctx2);
-        const ownedBefore = editorTime.style.transform;
+        const ownedBefore = editorTime.style['transform'];
         statsNode = lateEl;
         vm.runInContext('tabletAware()', ctx2);
-        const lateMounted = lateEl.style.transform;
-        ctx2.innerWidth = 640; ctx2.innerHeight = 360;
+        const lateMounted = lateEl.style['transform'];
+        ctx2['innerWidth'] = 640; ctx2['innerHeight'] = 360;
         vm.runInContext('tabletAware()', ctx2);
-        const ownedAfter = editorTime.style.transform;
+        const ownedAfter = editorTime.style['transform'];
         check('#146 LM-C07 / RA-19-01: tablet HUD sizes track transitions, enlarged minimap stays, HUD Editor ownership is preserved and late-mounted HUDs reconcile',
             tab === 'scale(0.9) 0.9 scale(0.65) 0.65 translateX(-50%) scale(0.9)' && phone === '- - - - -' &&
             back === 'scale(0.9) 0.9 scale(1) 0.65 translateX(-50%) scale(0.9)' &&
@@ -1690,12 +1690,12 @@ const msgText = (html: string): string | null => {
             innerWidth: 640, innerHeight: 360, rootR, smallR, drawer, prefs: { btnScale: 1.5 },
             document: { getElementById: () => null }, mobileSegments: () => [], tabletAware: noop, layoutRefresh: noop, fitLeaderboard: noop, mbMod: () => ({ place: noop })
         };
-        ctx.window = ctx;
+        ctx['window'] = ctx;
         vm.createContext(ctx);
         vm.runInContext(fnFrom(mob, 'function repositionButtons('), ctx);
         vm.runInContext('repositionButtons()', ctx);
         check('#146 LM-C08: no minimap, Split / Feed drawn 231px high (150%): 4x / 16x go above them (bottom 241px, it was a fixed 160px inside the column)',
-            smallR.style.bottom === '241px' && rootR.style.bottom === '4px', smallR.style.bottom);
+            smallR.style['bottom'] === '241px' && rootR.style['bottom'] === '4px', smallR.style['bottom']);
     }
 }
 
@@ -1727,11 +1727,11 @@ const msgText = (html: string): string | null => {
         legendmod: { play: true, _lmSpecClickAt() { } }, application: { protocolMode: true, showMenu() { } }, drawRender: { resizeCanvas() { } },
         $: () => ({ is: () => false, hide() { }, length: 0 }), defaultmapsettings: {}, defaultSettings: {}, ogario: {}
     };
-    c.window = c;
+    c['window'] = c;
     vm.createContext(c);
     vm.runInContext(ihSrc, c);
-    (c._lmInitInputHandlers as () => void)();
-    const down = c.onmousedown as (e: unknown) => void, up = c.onmouseup as (e: unknown) => void;
+    (c['_lmInitInputHandlers'] as () => void)();
+    const down = c['onmousedown'] as (e: unknown) => void, up = c['onmouseup'] as (e: unknown) => void;
     const body = el('BODY', {});
     const chatBox = el('DIV', { id: 'chat-box' }, body);
     const row = el('DIV', { className: 'message' }, chatBox);
@@ -1769,14 +1769,14 @@ const msgText = (html: string): string | null => {
         console, Date, Object, String, WeakSet, DataView, ArrayBuffer, TextEncoder, $: () => ({ val: () => '' }), _lmElTeamChat: () => false,
         legendmod: conn, application: appObj
     };
-    sObj.window = sObj;
+    sObj['window'] = sObj;
     const sctx = vm.createContext(sObj);
     vm.runInContext('application.buildChat99View = function ' + fnFrom(src, '        buildChat99View(text) {').trim().replace(/^buildChat99View/, '') + ';\nvar LM = legendmod;\n' +
         'application.createView = function (n) { return new DataView(new ArrayBuffer(n)); };', sctx);
     vm.runInContext(lg.slice(from, to), sctx);
-    const api = (sObj.LMEvents as { api: { sendChat(t: string): boolean } }).api;
+    const api = (sObj['LMEvents'] as { api: { sendChat(t: string): boolean } }).api;
     const deltio = api.sendChat('hello');
-    conn.serverType = 'expandingland'; conn.isLegendWorld = true;
+    conn['serverType'] = 'expandingland'; conn['isLegendWorld'] = true;
     (sObj as { Date: DateConstructor }).Date = class extends Date { static override now() { return 1e13; } } as DateConstructor;
     const el = api.sendChat('hello');
     const elState = { last: appObj._lmLegendChatLast, echo: (appObj._lmElSentChat || []).length };
@@ -1794,15 +1794,15 @@ const msgText = (html: string): string | null => {
     const store: Record<string, unknown> = {};
     const input = { value: '' };
     const mObj: Record<string, unknown> = { console, String, Number, Object, RegExp, URL, decodeURIComponent };
-    mObj.window = mObj; mObj.self = mObj;
-    mObj.lmWinGet = (k: string) => store[k];
-    mObj.lmWinSet = (k: string, v: unknown) => { store[k] = v; };
-    mObj.lmUtil = testHelpers.realLmUtil({ getItem: () => null, setItem() { } });
-    mObj.jQuery = mObj.$ = (sel: string) => ({ val: () => (sel === '#yt1url' ? input.value : sel === '#clantag' ? 'TAG' : ''), length: 0 });
+    mObj['window'] = mObj; mObj['self'] = mObj;
+    mObj['lmWinGet'] = (k: string) => store[k];
+    mObj['lmWinSet'] = (k: string, v: unknown) => { store[k] = v; };
+    mObj['lmUtil'] = testHelpers.realLmUtil({ getItem: () => null, setItem() { } });
+    mObj['jQuery'] = mObj['$'] = (sel: string) => ({ val: () => (sel === '#yt1url' ? input.value : sel === '#clantag' ? 'TAG' : ''), length: 0 });
     const warned: string[] = [], chat: string[] = [];
-    mObj.toastr = { warning: (m: string) => { warned.push(m); }, info: () => { } };
-    mObj.lmT = (k: string) => k;
-    mObj.application = { sendChatMessage: (_op: number, s: string) => { chat.push(s); } };
+    mObj['toastr'] = { warning: (m: string) => { warned.push(m); }, info: () => { } };
+    mObj['lmT'] = (k: string) => k;
+    mObj['application'] = { sendChatMessage: (_op: number, s: string) => { chat.push(s); } };
     const mctx = vm.createContext(mObj);
     vm.runInContext(mainAst.symbol('getParameterByName') + '\nwindow.getParameterByName = getParameterByName;', mctx);
     vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'chat', 'chat-embeds.js'), 'utf8'), mctx);
@@ -1835,8 +1835,8 @@ const msgText = (html: string): string | null => {
 
     /* #193 SH-R04: image slot validation (setpic1url) keeps supported hosts only + normalizes http->https */
     const picInput = { value: '' };
-    const origDollar = mObj.$;
-    mObj.$ = mObj.jQuery = (sel: string) => sel === '#pic1url' ? { val: () => picInput.value, length: 1 } : (origDollar as (s: string) => unknown)(sel);
+    const origDollar = mObj['$'];
+    mObj['$'] = mObj['jQuery'] = (sel: string) => sel === '#pic1url' ? { val: () => picInput.value, length: 1 } : (origDollar as (s: string) => unknown)(sel);
     const setPic = (v: string): unknown => { picInput.value = v; (store['setpic1url'] as () => string)(); return store['pic1urlimg']; };
     const picBeforeWarn = warned.length;
     const okImg = setPic('http://i.ibb.co/AbC12xy/skin.webp');
@@ -1850,8 +1850,8 @@ const msgText = (html: string): string | null => {
     /* #193 SH-R02: media shortcuts route over Agile opcode 47 (13/14) primary, Delta compat only when legacy peers exist, accurate failure warning */
     const agileMedia: Array<{ c: number; p: string }> = [], localDisplayed: string[] = [];
     let agileAllow = true, deltaPeers = false, legacyAllow = true;
-    mObj.ogarioWS = { hasLegacyDeltaPeers: () => deltaPeers };
-    mObj.application = {
+    mObj['ogarioWS'] = { hasLegacyDeltaPeers: () => deltaPeers };
+    mObj['application'] = {
         playerID: 42,
         sendAgileCommand: (c: number, p: string) => { if (!agileAllow) return false; agileMedia.push({ c, p }); return true; },
         sendChatMessage: (_op: number, s: string) => { if (!legacyAllow) return false; chat.push(s); return true; },
@@ -1879,11 +1879,11 @@ const msgText = (html: string): string | null => {
 
     /* owner 2026-12-11: a video shortcut needs no clan tag (as a picture): no "Due to spamming issues"
      * toast, the video goes over Agile op 47 (14) only, never as a Delta chat line */
-    const tagDollar = mObj.$ as (s: string) => unknown;
-    mObj.$ = mObj.jQuery = (sel: string) => sel === '#clantag' ? { val: () => '', length: 1 } : tagDollar(sel);
+    const tagDollar = mObj['$'] as (s: string) => unknown;
+    mObj['$'] = mObj['jQuery'] = (sel: string) => sel === '#clantag' ? { val: () => '', length: 1 } : tagDollar(sel);
     const infos: string[] = [];
-    mObj.toastr = { warning: (m: string) => { warned.push(m); }, info: (m: string) => { infos.push(m); } };
-    mObj.Premadeletter39 = 'TagReq';
+    mObj['toastr'] = { warning: (m: string) => { warned.push(m); }, info: (m: string) => { infos.push(m); } };
+    mObj['Premadeletter39'] = 'TagReq';
     agileAllow = true; legacyAllow = true; deltaPeers = false;
     chat.length = 0; agileMedia.length = 0;
     const noTagWarnBefore = warned.length;
@@ -1913,18 +1913,18 @@ const msgText = (html: string): string | null => {
     check('chat picture: a Postimages picture alone gives only the picture', /^<img src="https:\/\/i\.postimg\.cc\/Xy12AbCd\/skin\.png"[^>]*>$/.test(out2), out2);
     const out3 = pm.parseMessage('x [img]https://evil.example/a.png[/img]');
     check('chat picture: another host stays text', out3.indexOf('<img') < 0 && out3.indexOf('[img]') > 0, out3);
-    ms.imgurProxy = true;
+    ms['imgurProxy'] = true;
     const out4 = pm.parseMessage('[img]https://i.imgur.com/abcdefg.png[/img]');
     check('chat picture: imgurProxy keeps the proxy with the own URL as fallback',
         out4.indexOf('src="https://wsrv.nl/') > 0 && out4.indexOf('data-lm-fallback-src="https://i.imgur.com/abcdefg.png"') > 0, out4);
-    ms.showChatImages = false;
+    ms['showChatImages'] = false;
     const out5 = pm.parseMessage('hi [img]https://i.imgur.com/abcdefg.png[/img] there');
     check('chat picture: pictures off keeps only the text around it', out5.indexOf('<img') < 0 && out5.indexOf('hi') === 0 && /there$/.test(out5), out5);
     check('chat picture: pictures off and no text gives nothing', pm.parseMessage('[img]https://i.imgur.com/abcdefg.png[/img]') === '');
 
     /* #193 SH-R01: YouTube embed sets strict-origin-when-cross-origin referrer policy, no height="auto" or ?vq=tiny, preserves surrounding text;
      * owner 12-11: no "Watch on YouTube" link under the embed, and the parsed (history) embed never autoplays */
-    ms.showChatVideos = true;
+    ms['showChatVideos'] = true;
     const ytOut = pm.parseMessage('look <b> [yt]dQw4w9WgXcQ[/yt] nice & loud');
     const ytEmbedOk = ytOut.indexOf('look &lt;b&gt; ') === 0 && / nice &amp; loud$/.test(ytOut) &&
         ytOut.indexOf('referrerpolicy="strict-origin-when-cross-origin"') !== -1 &&
@@ -1932,7 +1932,7 @@ const msgText = (html: string): string | null => {
         ytOut.indexOf('watch?v=') === -1 && ytOut.indexOf('<a ') === -1 && ytOut.indexOf('lm-chat-yt-link') === -1 &&
         ytOut.indexOf('autoplay=1') === -1 && ytOut.indexOf('allow="accelerometer; autoplay;') !== -1 &&
         ytOut.indexOf('height="auto"') === -1 && ytOut.indexOf('vq=tiny') === -1;
-    ms.showChatVideos = false;
+    ms['showChatVideos'] = false;
     const ytOffOut = pm.parseMessage('look <b> [yt]dQw4w9WgXcQ[/yt] nice');
     const ytOffBare = pm.parseMessage('[yt]dQw4w9WgXcQ[/yt]');
     check('#193 SH-R01 chat YouTube embed: strict referrer policy fixes Error 153, no Watch on YouTube link, surrounding text preserved and disabled when off',
@@ -1950,14 +1950,14 @@ const msgText = (html: string): string | null => {
     const auto = vm.runInContext('({' + mainAst.members('_lmYtAutoplay') + '})', vm.createContext({
         String, document: { activeElement: focusF, querySelectorAll: (q: string) => q === 'iframe[data-lm-yt-auto]' ? [oldF, focusF] : [] }
     })) as { _lmYtAutoplay(h: string): string };
-    ms.showChatVideos = true;
+    ms['showChatVideos'] = true;
     const liveOut = auto._lmYtAutoplay(pm.parseMessage('[yt]dQw4w9WgXcQ[/yt]'));
     const plainOut = auto._lmYtAutoplay('hello &amp; bye');
     check('owner 12-11 chat YouTube autoplay: newest embed autoplays muted (playsinline, referrer policy kept), the previous autoplay stops, a focused player is left alone, text lines unchanged',
         liveOut.indexOf('src="https://www.youtube.com/embed/dQw4w9WgXcQ?rel=0&amp;playsinline=1&amp;autoplay=1&amp;mute=1" data-lm-yt-auto="1"') !== -1 &&
         liveOut.indexOf('referrerpolicy="strict-origin-when-cross-origin"') !== -1 &&
-        oldF.attrs.src === 'https://www.youtube.com/embed/btPJPFnesV4?rel=0&playsinline=1' && !('data-lm-yt-auto' in oldF.attrs) &&
-        focusF.attrs.src === 'https://www.youtube.com/embed/UD-MkihnOXg?rel=0&playsinline=1&autoplay=1&mute=1' && !('data-lm-yt-auto' in focusF.attrs) &&
+        oldF.attrs['src'] === 'https://www.youtube.com/embed/btPJPFnesV4?rel=0&playsinline=1' && !('data-lm-yt-auto' in oldF.attrs) &&
+        focusF.attrs['src'] === 'https://www.youtube.com/embed/UD-MkihnOXg?rel=0&playsinline=1&autoplay=1&mute=1' && !('data-lm-yt-auto' in focusF.attrs) &&
         plainOut === 'hello &amp; bye',
         JSON.stringify({ liveOut, oldF: oldF.attrs, focusF: focusF.attrs, plainOut }));
 }
@@ -1966,7 +1966,7 @@ const msgText = (html: string): string | null => {
 {
     const b = boot();
     const ms = (b.ctx as unknown as { defaultmapsettings: Record<string, unknown> }).defaultmapsettings;
-    ms.showChatImages = false; ms.chatEmoticons = false; ms.imgurProxy = false;
+    ms['showChatImages'] = false; ms['chatEmoticons'] = false; ms['imgurProxy'] = false;
     vm.runInContext('(function () { var m = ({' + mainAst.members('parseMessage') + ',\n' + mainAst.members('_lmChatText') + '});\n' +
         ' application.parseMessage = m.parseMessage; application._lmChatText = m._lmChatText; application.parseEmoticons = function (t) { return t; }; })();', b.ctx);
     b.send('Bob', 'hi [img]https://i.imgur.com/abcdefg.png[/img] there');
@@ -1999,7 +1999,7 @@ const msgText = (html: string): string | null => {
         lmReplayActive: () => replay, Premadeletter24: 'Accept', Premadeletter25: 'No way',
         legendmod: { socket: {}, _connectSeq: 1, ws: 'wss://a' }, application: {}
     };
-    lObj.toastr = {
+    lObj['toastr'] = {
         warning: (html: string) => {
             const rec = { html, accept: [] as Clicks[], cleared: false };
             toasts.push(rec);
@@ -2008,11 +2008,11 @@ const msgText = (html: string): string | null => {
         },
         clear: (t: { rec: { cleared: boolean } }) => { t.rec.cleared = true; }
     };
-    lObj.window = lObj; lObj.self = lObj;
+    lObj['window'] = lObj; lObj['self'] = lObj;
     const lctx = vm.createContext(lObj);
     vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'chat', 'chat-embeds.js'), 'utf8'), lctx);
     type LinkTarget = { kind: string, token?: string, href?: string, pass?: string };
-    const chatApi = (lObj.LM as { chat: { linkify(raw: string, plain: (s: string) => string): string, linkTarget(t: string): LinkTarget | null, joinFromChat(t: string): boolean } }).chat;
+    const chatApi = (lObj['LM'] as { chat: { linkify(raw: string, plain: (s: string) => string): string, linkTarget(t: string): LinkTarget | null, joinFromChat(t: string): boolean } }).chat;
     const lk = (s: string) => chatApi.linkify(s, (x: string) => '{' + x.replace(/</g, '&lt;') + '}');
     const kinds = ['https://example.com/a?b=1', 'https://agar.io/#ABC123', 'agar.io/#XYZ789', 'https://r.agar.io/?party=QWE456', '#PRT123',
         'wss://ffa.legendmod.ml:8080', 'https://agar.io/?sip=wss://ffa.legendmod.ml:8080&pass=tg', 'https://agar.io/#battle', '#lowerc']
@@ -2054,7 +2054,7 @@ const msgText = (html: string): string | null => {
     check('chat join: nothing is asked while a replay plays', chatApi.joinFromChat('#PRT123') === false && toasts.length === 2);
     replay = false;
     chatApi.joinFromChat('#PRT123');
-    (lObj.legendmod as { _connectSeq: number })._connectSeq = 2;
+    (lObj['legendmod'] as { _connectSeq: number })._connectSeq = 2;
     toasts[2].accept[0].fn();
     check('chat join: Accept after the connection changed does nothing', clicked.length === 0);
     /* LM-B10: a ?sip= value is normalised only when it is a legacy agar.io server name
@@ -2073,11 +2073,11 @@ const msgText = (html: string): string | null => {
         const r = new RegExp('[?&]' + name + '(=([^&#]*)|&|#|$)').exec(url);
         return !r ? null : !r[2] ? '' : decodeURIComponent(r[2].replace(/\+/g, ' '));
     };
-    lObj.getParameterByName = gpn; lObj.MSGNICK = 'Bob';
+    lObj['getParameterByName'] = gpn; lObj['MSGNICK'] = 'Bob';
     const srvTokens: string[] = [];
     for (const cmd of ['[srv]agar.io/?sip=wss://live-arena-abc.agar.io:443&pass=tg[/srv]', '[srv]agar.io/?sip=live-arena-abc123.agar.io[/srv]']) {
-        lObj.MSGCOMMANDS = cmd;
-        (lObj.LM as { chat: { parseServerCommand(): unknown } }).chat.parseServerCommand();
+        lObj['MSGCOMMANDS'] = cmd;
+        (lObj['LM'] as { chat: { parseServerCommand(): unknown } }).chat.parseServerCommand();
         const last = toasts[toasts.length - 1];
         clicked.length = 0;
         if (last && last.accept[0]) last.accept[0].fn();
@@ -2109,21 +2109,21 @@ const msgText = (html: string): string | null => {
         application: { calculateMapSector: () => 'C3' },
         toastr: { warning: (h: string) => { nToasts.push(h); const t = { css: () => t, find: () => ({ attr() { }, click() { } }) }; return t; } }
     };
-    nObj.window = nObj; nObj.self = nObj;
-    nObj.lmWinGet = (k: string) => nObj[k]; nObj.lmWinSet = (k: string, v: unknown) => { nObj[k] = v; };
+    nObj['window'] = nObj; nObj['self'] = nObj;
+    nObj['lmWinGet'] = (k: string) => nObj[k]; nObj['lmWinSet'] = (k: string, v: unknown) => { nObj[k] = v; };
     const nctx = vm.createContext(nObj);
     i18n(nObj);
     for (const f of ['utils/html-escape.js', 'i18n/i18n-bridge.js', 'chat/chat-embeds.js']) vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', f), 'utf8'), nctx);
     vm.runInContext(mainAst.symbol('getParameterByName') + '\nwindow.getParameterByName = getParameterByName;', nctx);
-    const nChat = (nObj.LM as { chat: { parseServerCommand(): unknown } }).chat;
-    nObj.MSGNICK = 'A&B<i>'; nObj.MSGCOMMANDS = '[srv]agar.io/?sip=wss://x.y:1[/srv]';
+    const nChat = (nObj['LM'] as { chat: { parseServerCommand(): unknown } }).chat;
+    nObj['MSGNICK'] = 'A&B<i>'; nObj['MSGCOMMANDS'] = '[srv]agar.io/?sip=wss://x.y:1[/srv]';
     nChat.parseServerCommand();
     check('[srv] invite: the sender\'s nick is escaped once ("A&B<i>" shown as it is, not as "A&amp;B&lt;i&gt;")',
         nToasts.length === 1 && nToasts[0].indexOf('Player A&amp;B&lt;i&gt; invites') > 0, nToasts[0]);
     /* the admin's reconnect and a team mate's [DosAttack] put the nick into the text with replace(): a nick with
      * "$&" or "$$" was read as a replacement pattern ("$&x$$" was shown as "\u0001amp;x$") */
-    const handle = (nObj.LM as { chat: { handleCommand(c: string, n: string, el: null, trusted: boolean): void; receiveAgileCommand(cmd: number, nick: string, p?: string): void } }).chat.handleCommand;
-    const recvAgile = (nObj.LM as { chat: { receiveAgileCommand(cmd: number, nick: string, p?: string): void } }).chat.receiveAgileCommand;
+    const handle = (nObj['LM'] as { chat: { handleCommand(c: string, n: string, el: null, trusted: boolean): void; receiveAgileCommand(cmd: number, nick: string, p?: string): void } }).chat.handleCommand;
+    const recvAgile = (nObj['LM'] as { chat: { receiveAgileCommand(cmd: number, nick: string, p?: string): void } }).chat.receiveAgileCommand;
     nToasts.length = 0;
     handle('https://agar.io/sip=151.80.91.73:1511', '$&x$$', null, true);
     const legacyAdminIgnored = nToasts.length === 0;
@@ -2140,15 +2140,15 @@ const msgText = (html: string): string | null => {
     handle('[url]unclosed', 'Teammate', null, true);
     handle('[srv]agar.io/?sip=wss://x.y:1', 'Teammate', null, true);
     handle('prose [url]https://example.com[/url]', 'Teammate', null, true);
-    nObj.MSGCOMMANDS = 'prose [srv]agar.io/?sip=wss://x.y:1[/srv]';
-    (nObj.LM as { chat: { parseServerCommand(): unknown } }).chat.parseServerCommand();
+    nObj['MSGCOMMANDS'] = 'prose [srv]agar.io/?sip=wss://x.y:1[/srv]';
+    (nObj['LM'] as { chat: { parseServerCommand(): unknown } }).chat.parseServerCommand();
     const blockedUntrusted = nToasts.length === 0;
     handle('[tag]ALLY[/tag]', 'Teammate', null, true);
     handle('[srv]agar.io/?sip=wss://x.y:1[/srv]', 'Teammate', null, true);
-    const savedJQuery = nObj.$;
-    nObj.$ = () => ({ val: () => undefined, length: 0, remove() { }, first() { return this; }, click() { }, attr() { return this; } });
+    const savedJQuery = nObj['$'];
+    nObj['$'] = () => ({ val: () => undefined, length: 0, remove() { }, first() { return this; }, click() { }, attr() { return this; } });
     handle('[tag]NO_NICK_DOM[/tag]', 'Teammate', null, true);
-    nObj.$ = savedJQuery;
+    nObj['$'] = savedJQuery;
     const allowedTrustedTag = nToasts.length === 3 && nToasts[0]!.indexOf('ALLY') !== -1 && nToasts[1]!.indexOf('Teammate') !== -1 && nToasts[2]!.indexOf('NO_NICK_DOM') !== -1;
     check('#182 R05 chat-embeds trust boundary: untrusted/unclosed [tag]/[url]/[yut]/[discord]/[srv] blocked, trusted closed [tag]/[srv] and undefined #nick allowed',
         blockedUntrusted && allowedTrustedTag, JSON.stringify(nToasts));
@@ -2209,9 +2209,9 @@ const msgText = (html: string): string | null => {
             }
         }
     };
-    cObj.window = cObj;
-    cObj.lmWinGet = (k: string) => cObj[k]; cObj.lmWinSet = (k: string, v: unknown) => { cObj[k] = v; };
-    cObj.application = Object.assign({
+    cObj['window'] = cObj;
+    cObj['lmWinGet'] = (k: string) => cObj[k]; cObj['lmWinSet'] = (k: string, v: unknown) => { cObj[k] = v; };
+    cObj['application'] = Object.assign({
         lastSentClanTag: 'T',
         sendChatMessage: () => { legacyChat101++; }
     }, {});
@@ -2226,7 +2226,7 @@ const msgText = (html: string): string | null => {
         vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', f), 'utf8'), cctx);
     }
 
-    const msgCmd = cObj.LM as {
+    const msgCmd = cObj['LM'] as {
         chat: {
             sendCommand(c: string, o?: string): void;
             sendInvite(t: string, p: string): boolean;
@@ -2264,7 +2264,7 @@ const msgText = (html: string): string | null => {
     /* Lone surrogates / emojis truncate cleanly to <= 64 UTF-8 bytes without throwing */
     agileConnected = true;
     agileOut.length = 0;
-    const appSend = (cObj.application as { sendAgileCommand(c: number, p: string): boolean });
+    const appSend = (cObj['application'] as { sendAgileCommand(c: number, p: string): boolean });
     const surrOk = appSend.sendAgileCommand(1, 'Bob\uD83D') && appSend.sendAgileCommand(2, '😀'.repeat(20)) &&
         agileOut.length === 2 && agileOut[0]!.payload === 'Bob\uFFFD' && Buffer.byteLength(agileOut[1]!.payload, 'utf8') <= 64;
 
@@ -2297,11 +2297,11 @@ const msgText = (html: string): string | null => {
         };
     };
     const cdToasts: Array<{ rejoin: ReturnType<typeof mkBtnMock>; norejoin: ReturnType<typeof mkBtnMock>; cdAttr: string; cdText: string }> = [];
-    (cObj.window as Record<string, unknown>).setInterval = (fn: () => void) => { const id = cdNextId++; cdIntervals.set(id, fn); return id; };
-    (cObj.window as Record<string, unknown>).clearInterval = (id: number) => { cdIntervals.delete(id); };
-    (cObj as Record<string, unknown>).setInterval = (cObj.window as Record<string, unknown>).setInterval;
-    (cObj as Record<string, unknown>).clearInterval = (cObj.window as Record<string, unknown>).clearInterval;
-    ((cObj.toastr as Record<string, unknown>).warning as unknown) = (m: string) => {
+    (cObj['window'] as Record<string, unknown>)['setInterval'] = (fn: () => void) => { const id = cdNextId++; cdIntervals.set(id, fn); return id; };
+    (cObj['window'] as Record<string, unknown>)['clearInterval'] = (id: number) => { cdIntervals.delete(id); };
+    (cObj as Record<string, unknown>)['setInterval'] = (cObj['window'] as Record<string, unknown>)['setInterval'];
+    (cObj as Record<string, unknown>)['clearInterval'] = (cObj['window'] as Record<string, unknown>)['clearInterval'];
+    ((cObj['toastr'] as Record<string, unknown>)['warning'] as unknown) = (m: string) => {
         toastsCmd.push({ type: 'warn', html: m });
         const rec = { rejoin: mkBtnMock(), norejoin: mkBtnMock(), cdAttr: '120', cdText: '2:00' };
         if (m.indexOf('btn-lm-rejoin') !== -1) cdToasts.push(rec);
@@ -2339,8 +2339,8 @@ const msgText = (html: string): string | null => {
     /* R01 Invite migration (8..12) + Delta compatibility policy + Agile/Delta dedup */
     let hasDeltaPeers = false;
     const legacyInvitesSent: string[] = [];
-    (cObj.ogarioWS as Record<string, unknown>).hasLegacyDeltaPeers = () => hasDeltaPeers;
-    (cObj.application as Record<string, unknown>).sendChatMessage = (_t: number, m: string) => { legacyInvitesSent.push(m); return true; };
+    (cObj['ogarioWS'] as Record<string, unknown>)['hasLegacyDeltaPeers'] = () => hasDeltaPeers;
+    (cObj['application'] as Record<string, unknown>)['sendChatMessage'] = (_t: number, m: string) => { legacyInvitesSent.push(m); return true; };
     agileOut.length = 0;
     const invAgileOnlyOk = msgCmd.chat.sendInvite('tag', 'ALLY') &&
         msgCmd.chat.sendInvite('url', 'https://example.com/a') &&
@@ -2376,7 +2376,7 @@ const msgText = (html: string): string | null => {
 
     /* #193 receiveAgileCommand(13/14): renders valid media once, rejects spoofed hosts/IDs, deduplicates mixed Agile+Delta */
     const mediaChatShown: string[] = [];
-    (cObj.application as Record<string, unknown>).displayChatMessage = (_t: string, _op: number, _id: number | null, m: string) => { mediaChatShown.push(m); };
+    (cObj['application'] as Record<string, unknown>)['displayChatMessage'] = (_t: string, _op: number, _id: number | null, m: string) => { mediaChatShown.push(m); };
     msgCmd.chat.receiveAgileCommand(13, 'Ally', 'https://i.imgur.com/abcdefg.png', 501);
     msgCmd.chat.receiveAgileCommand(13, 'Attacker', 'https://evil.example/bad.png', 502);
     msgCmd.chat.receiveAgileCommand(14, 'Ally', 'dQw4w9WgXcQ', 501);
@@ -2392,16 +2392,16 @@ const msgText = (html: string): string | null => {
         JSON.stringify({ sentTypes, adminPayloads, adminAuthPayloadsOk, unavailWarned, surrOk, helloNonMutating, team5HudOk, nowImmediateOk, consentToastsOk, cdTickedNoAuto, cdAcceptedWaits, cdExecutedAtZero, cdCancelWorks, legacyChat101, keySimCount, invAgileOnlyOk, invMixedOk, invDedupOk, protoCmdBlocked, protoHelperOk, agileMediaRecvOk, mediaChatShown }));
 
     /* owner 12-12: no invite or command needs a clan tag (the "Due to spamming issues" block is gone) */
-    const appRec = cObj.application as Record<string, unknown>;
-    const savedClan = clanVal, savedLast = appRec.lastSentClanTag, savedConn = agileConnected;
-    clanVal = ''; appRec.lastSentClanTag = ''; agileConnected = true; hasDeltaPeers = false;
+    const appRec = cObj['application'] as Record<string, unknown>;
+    const savedClan = clanVal, savedLast = appRec['lastSentClanTag'], savedConn = agileConnected;
+    clanVal = ''; appRec['lastSentClanTag'] = ''; agileConnected = true; hasDeltaPeers = false;
     agileOut.length = 0; legacyInvitesSent.length = 0;
     const noTagToastBefore = toastsCmd.length;
     const noTagYut = msgCmd.chat.sendInvite('yut', 'https://youtu.be/btPJPFnesV4');
     const noTagUrl = msgCmd.chat.sendInvite('url', 'https://example.com/c');
     msgCmd.chat.sendCommand('Hello', '');
     const noTagToasts = toastsCmd.slice(noTagToastBefore);
-    clanVal = savedClan; appRec.lastSentClanTag = savedLast; agileConnected = savedConn;
+    clanVal = savedClan; appRec['lastSentClanTag'] = savedLast; agileConnected = savedConn;
     check('owner 12-12 without a clan tag: [yut] (10), [url] (9) and Hello (1) go over Agile op 47 with no Delta line and no tag toast',
         noTagYut === true && noTagUrl === true && agileOut.map((x) => x.cmd).join(',') === '10,9,1' && legacyInvitesSent.length === 0 &&
         noTagToasts.every((t) => t.html.indexOf('TagReq') === -1),
@@ -2435,7 +2435,7 @@ const msgText = (html: string): string | null => {
             buildChat99View: () => ({}), sendChatMessage: () => { inv99Calls++; return true; }, _lmSendTranslated: () => null
         }
     };
-    invStateCtx.window = invStateCtx;
+    invStateCtx['window'] = invStateCtx;
     vm.createContext(invStateCtx);
     vm.runInContext(sendLineSrc + '(application.enterChatMessage = function ' + ecmSrc.replace(/^enterChatMessage/, '') + '); application.enterChatMessage();', invStateCtx);
     const invClearedOk = invBoxVal === '' && invRouted.length === 1 && invRouted[0]![0] === 'tag' && invRouted[0]![1] === 'ALLY' && inv99Calls === 0 && invAtCalls === 0;
@@ -2472,10 +2472,10 @@ const msgText = (html: string): string | null => {
             lmLegendChatTooSoon: () => false
         }
     };
-    scmCtx.window = scmCtx;
+    scmCtx['window'] = scmCtx;
     vm.createContext(scmCtx);
     vm.runInContext('application._lmRelayOpen = function ' + roSrc.replace(/^_lmRelayOpen/, '') + '; application.sendChatMessage = function ' + scmSrc.replace(/^sendChatMessage/, '') + ';', scmCtx);
-    const scmApp = scmCtx.application as { lastMessageSentTime: number; sendChatMessage(t: number, m: string): boolean };
+    const scmApp = scmCtx['application'] as { lastMessageSentTime: number; sendChatMessage(t: number, m: string): boolean };
     const blockedByCanChat = scmApp.sendChatMessage(101, 'hello') === false && scmApp.lastMessageSentTime === 0;
     canChat = true; sendBufRet = false;
     const blockedBySendBuf = scmApp.sendChatMessage(101, 'hello') === false && scmApp.lastMessageSentTime === 0;
@@ -2523,11 +2523,11 @@ const msgText = (html: string): string | null => {
         _lmServerKey: (t: string) => String(t || '').toLowerCase(),
         LM: { admin: { refreshOwnStatus: () => { refreshCalls++; } }, server: {} }
     };
-    sCtx.window = sCtx;
-    sCtx.lmUtil = testHelpers.realLmUtil({ getItem: () => 'sess-1', setItem() { } });
+    sCtx['window'] = sCtx;
+    sCtx['lmUtil'] = testHelpers.realLmUtil({ getItem: () => 'sess-1', setItem() { } });
     vm.createContext(sCtx);
     vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'server', 'snez-relay.js'), 'utf8'), sCtx);
-    const sApi = sCtx.LM as { server: { startRelay(): void; searchRelay(ifcalled?: string, term?: string | null): { onCloseCallback?: () => void; connect(): void } } };
+    const sApi = sCtx['LM'] as { server: { startRelay(): void; searchRelay(ifcalled?: string, term?: string | null): { onCloseCallback?: () => void; connect(): void } } };
     sApi.server.startRelay();
     sIntervals[0]!(); /* finish onUILoaded polling tick -> starts presence socket */
     const pSock1 = sSocks[0]!;
@@ -2558,7 +2558,7 @@ const msgText = (html: string): string | null => {
 {
     const b = boot();
     const ms = (b.ctx as unknown as { defaultmapsettings: Record<string, unknown> }).defaultmapsettings;
-    ms.showChatImages = false; ms.chatEmoticons = false;
+    ms['showChatImages'] = false; ms['chatEmoticons'] = false;
     (b.ctx as unknown as { URL: typeof URL }).URL = URL;
     vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'chat', 'chat-embeds.js'), 'utf8'), b.ctx);
     vm.runInContext('(function () { var m = ({' + mainAst.members('parseMessage') + ',\n' + mainAst.members('_lmChatText') + '});\n' +
@@ -2585,7 +2585,7 @@ const msgText = (html: string): string | null => {
 {
     const b = boot();
     const ms = (b.ctx as unknown as { defaultmapsettings: Record<string, unknown> }).defaultmapsettings;
-    ms.showChatImages = false; ms.chatEmoticons = true;
+    ms['showChatImages'] = false; ms['chatEmoticons'] = true;
     const themeSrc = fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'settings', 'theme-presets.js'), 'utf8').replace(/\r\n/g, '\n');
     vm.runInContext(fnFrom(themeSrc, 'var emoticonicons = {') + ';\n(function () { var m = ({' + mainAst.members('parseMessage') + ',\n' + mainAst.members('_lmChatText') + ',\n' + mainAst.members('parseEmoticons') + '});\n' +
         ' application.parseMessage = m.parseMessage; application._lmChatText = m._lmChatText; application.parseEmoticons = m.parseEmoticons; })();', b.ctx);
@@ -2665,10 +2665,10 @@ async function outgoingTranslation(): Promise<void> {
         },
         document: { createElement: () => ({ value: '', set innerHTML(v: string) { this.value = v; } }) }
     };
-    ctx.window = ctx; ctx.self = ctx;
+    ctx['window'] = ctx; ctx['self'] = ctx;
     vm.createContext(ctx);
     vm.runInContext(code, ctx);
-    const tr = ((ctx.LM as { i18n: { translateOutgoing: (l: string, t: string) => Promise<string> } }).i18n).translateOutgoing;
+    const tr = ((ctx['LM'] as { i18n: { translateOutgoing: (l: string, t: string) => Promise<string> } }).i18n).translateOutgoing;
     const advance = async (ms: number) => {
         clock += ms;
         for (const t of timers) if (t.at <= clock) { const f = t.fn; t.fn = () => { }; f(); }
@@ -2711,10 +2711,10 @@ async function outgoingTranslation(): Promise<void> {
             Translator: { create: () => (translate ? Promise.resolve({ translate: (t: string) => Promise.resolve(translate(t)) }) : Promise.reject(new Error('no model'))) },
             document: { createElement: () => ({ value: '', set innerHTML(v: string) { this.value = v; } }) }
         };
-        lctx.window = lctx; lctx.self = lctx;
+        lctx['window'] = lctx; lctx['self'] = lctx;
         vm.createContext(lctx);
         vm.runInContext(code, lctx);
-        const ltr = ((lctx.LM as { i18n: { translateOutgoing: (l: string, t: string) => Promise<string> } }).i18n).translateOutgoing;
+        const ltr = ((lctx['LM'] as { i18n: { translateOutgoing: (l: string, t: string) => Promise<string> } }).i18n).translateOutgoing;
         const ladvance = async (ms: number) => {
             lclock += ms;
             for (const t of lt) if (t.at <= lclock) { const f = t.fn; t.fn = () => { }; f(); }
@@ -2802,10 +2802,10 @@ async function incomingTranslation(): Promise<void> {
             createElement: () => ({ nodeType: 1, style: {}, textContent: '', kids: [] })
         }
     };
-    ctx.window = ctx; ctx.self = ctx;
+    ctx['window'] = ctx; ctx['self'] = ctx;
     vm.createContext(ctx);
     vm.runInContext(code, ctx);
-    ((ctx.LM as { i18n: { startTranslating: () => void } }).i18n).startTranslating();
+    ((ctx['LM'] as { i18n: { startTranslating: () => void } }).i18n).startTranslating();
     const link = node('lm-chat-link', [node('', [], 'https://x.io')]);
     const a = row([node('', [], 'mira '), link, node('', [], ' es genial')]);
     const emo = row([node('emoticon', [], ''), node('', [], ' hola amigo')]);
@@ -2863,7 +2863,7 @@ async function translatedTypedLine(): Promise<void> {
         LMAgarTool: { sendChat: (t: string) => { agarTool.push(t); return true; }, status: () => ({ ready: true, room: 'tag @ arena' }) },
         LM: lmConn, legendmod: lmConn, application: appObj
     };
-    eCtxObj.window = eCtxObj;
+    eCtxObj['window'] = eCtxObj;
     const ctx = vm.createContext(eCtxObj);
     vm.runInContext(sendTr + sendLineSrc + 'application.enterChatMessage = function ' + ecm.replace(/^enterChatMessage/, '') + ';\n' +
         'application.buildChat99View = function ' + realB99.replace(/^buildChat99View/, '') + ';', ctx);
@@ -2887,12 +2887,12 @@ async function translatedTypedLine(): Promise<void> {
     /* the player joined another server while the line waited for its translation: it goes nowhere
      * (it went to the new server's chat 99, relay and AgarTool), the player is told */
     const connObj: Record<string, unknown> = lmConn;
-    connObj._connectSeq = 4;
+    connObj['_connectSeq'] = 4;
     timers.length = 0;
     fakeNow = 20000;
     box.value = '/fr salut';
     appObj.enterChatMessage!();
-    connObj._connectSeq = 5;
+    connObj['_connectSeq'] = 5;
     resolveTr('bonjour 2');
     for (let i = 0; i < 5; i++) await Promise.resolve();
     timers.forEach((t) => t.fn());
@@ -2932,28 +2932,28 @@ async function translatedTypedLine(): Promise<void> {
         timers.forEach((t) => t.fn());
         return JSON.stringify({ game99, relay, agarTool, warned });
     };
-    const origRelayOpen = appObj._lmRelayOpen;
+    const origRelayOpen = appObj['_lmRelayOpen'];
     const sockA = { readyState: 1 }, sockB = { readyState: 1 };
     let relayIsOpen = true;
-    appObj.socket = sockA;
-    appObj._lmRelayOpen = () => relayIsOpen;
-    const swRelay = await runRa1501(() => { appObj.socket = sockB; }, 'swap-relay');
+    appObj['socket'] = sockA;
+    appObj['_lmRelayOpen'] = () => relayIsOpen;
+    const swRelay = await runRa1501(() => { appObj['socket'] = sockB; }, 'swap-relay');
     relayIsOpen = false;
-    const openRelayLate = await runRa1501(() => { relayIsOpen = true; appObj.socket = sockA; }, 'late-open');
-    relayIsOpen = true; appObj.socket = sockA;
+    const openRelayLate = await runRa1501(() => { relayIsOpen = true; appObj['socket'] = sockA; }, 'late-open');
+    relayIsOpen = true; appObj['socket'] = sockA;
     let activeMbSlot = 2;
-    (eCtxObj as Record<string, unknown>).multiboxPlayerEnabled = { slotId: 2 };
-    (eCtxObj as Record<string, unknown>).getActiveSpect = () => ({ slotId: activeMbSlot });
-    (eCtxObj as Record<string, unknown>).lmMbSlotOf = (u: { slotId?: number }) => u.slotId || 2;
-    (eCtxObj as Record<string, unknown>).lmMbProfileIdx = (u: { slotId?: number }) => (u.slotId || 2) - 1;
-    (eCtxObj as Record<string, unknown>).profiles = [{ nick: 'P1Nick' }, { nick: 'P2Nick' }, { nick: 'P3Nick' }];
+    (eCtxObj as Record<string, unknown>)['multiboxPlayerEnabled'] = { slotId: 2 };
+    (eCtxObj as Record<string, unknown>)['getActiveSpect'] = () => ({ slotId: activeMbSlot });
+    (eCtxObj as Record<string, unknown>)['lmMbSlotOf'] = (u: { slotId?: number }) => u.slotId || 2;
+    (eCtxObj as Record<string, unknown>)['lmMbProfileIdx'] = (u: { slotId?: number }) => (u.slotId || 2) - 1;
+    (eCtxObj as Record<string, unknown>)['profiles'] = [{ nick: 'P1Nick' }, { nick: 'P2Nick' }, { nick: 'P3Nick' }];
     const swUnit = await runRa1501(() => {
         activeMbSlot = 3;
-        (eCtxObj as Record<string, unknown>).multiboxPlayerEnabled = { slotId: 3 };
+        (eCtxObj as Record<string, unknown>)['multiboxPlayerEnabled'] = { slotId: 3 };
     }, 'swap-unit');
-    delete (eCtxObj as Record<string, unknown>).multiboxPlayerEnabled;
-    delete appObj.socket;
-    appObj._lmRelayOpen = origRelayOpen;
+    delete (eCtxObj as Record<string, unknown>)['multiboxPlayerEnabled'];
+    delete appObj['socket'];
+    appObj['_lmRelayOpen'] = origRelayOpen;
     check('"/fr text" (#146 RA-15-01): relay socket change, late relay open, and active Multibox unit change warn and send nowhere',
         swRelay === '{"game99":[],"relay":[],"agarTool":[],"warned":["game1.chat.routeChanged"]}' &&
         openRelayLate === '{"game99":[],"relay":[],"agarTool":[],"warned":["game1.chat.routeChanged"]}' &&
@@ -2992,7 +2992,7 @@ async function scriptTranslatedLine(): Promise<void> {
         toastr: { warning: (t: string) => { warned.push(t); } }, _lmG1tag: (_a: unknown, t: string) => t,
         LM: conn, legendmod: conn, application: appObj
     };
-    sObj.window = sObj;
+    sObj['window'] = sObj;
     const sctx = vm.createContext(sObj);
     const lg = fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'boot', 'lib-guard.js'), 'utf8').replace(/\r\n/g, '\n');
     vm.runInContext(sendTr + 'application.sendChatMessage = function ' + scm.replace(/^sendChatMessage/, '') + ';\n' +
@@ -3017,7 +3017,7 @@ async function scriptTranslatedLine(): Promise<void> {
     /* LMEvents sendChat: the chat 99 copy is the translation too, never the typed "/fr text" */
     relay.length = 0;
     fakeNow += 5000;
-    const api = (sObj.LMEvents as { api: { sendChat(t: string): boolean } }).api;
+    const api = (sObj['LMEvents'] as { api: { sendChat(t: string): boolean } }).api;
     const apiOk = api.sendChat('/fr see you');
     const before = game99.slice();
     resolveTr('à plus');
@@ -3090,17 +3090,17 @@ unnamedLeaderboard();
     ext.commandSound = 'cmd-sfx';
     ext.playSound = (a: unknown) => { played.push(String(a)); };
 
-    b.ctx.defaultmapsettings.hideChat = false;
-    b.ctx.defaultmapsettings.chatSounds = true;
-    b.ctx.defaultmapsettings.showChatBox = true;
+    b.ctx.defaultmapsettings['hideChat'] = false;
+    b.ctx.defaultmapsettings['chatSounds'] = true;
+    b.ctx.defaultmapsettings['showChatBox'] = true;
     ext.displayChatMessage('12:00', 101, b.app.playerID, 'Me: own chat box');
     ext.displayChatMessage('12:00', 102, b.app.playerID, 'Me: own cmd box');
 
-    b.ctx.defaultmapsettings.showChatBox = false;
+    b.ctx.defaultmapsettings['showChatBox'] = false;
     ext.displayChatMessage('12:01', 101, b.app.playerID, 'Me: own chat toast');
     ext.displayChatMessage('12:01', 102, b.app.playerID, 'Me: own cmd toast');
 
-    b.ctx.defaultmapsettings.hideChat = true;
+    b.ctx.defaultmapsettings['hideChat'] = true;
     ext.displayChatMessage('12:02', 101, b.app.playerID, 'Me: hidden silent');
     ext.displayChatMessage('12:02', 102, b.app.playerID, 'Me: hidden cmd silent');
 
@@ -3129,14 +3129,14 @@ unnamedLeaderboard();
         $: jq, legendmod: { _connectSeq: 1 }, application: {}, LM: {},
         Premadeletter24: 'Yes', Premadeletter25: 'No', window: null, self: null
     };
-    jObj.toastr = {
+    jObj['toastr'] = {
         warning(html: string) { jToasts.push({ html }); const t = { 0: undefined, css: () => t, find: () => ({ attr() { }, click() { } }) }; return t; },
         clear() { }
     };
-    jObj.window = jObj; jObj.self = jObj;
+    jObj['window'] = jObj; jObj['self'] = jObj;
     const jCtx = vm.createContext(jObj);
     vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'chat', 'chat-embeds.js'), 'utf8'), jCtx);
-    const jApi = (jObj.LM as { chat: { linkify(raw: string, plain?: (s: string) => string): string, linkTarget(t: string): { kind: string, href?: string, token?: string } | null } }).chat;
+    const jApi = (jObj['LM'] as { chat: { linkify(raw: string, plain?: (s: string) => string): string, linkTarget(t: string): { kind: string, href?: string, token?: string } | null } }).chat;
     const parensH = jApi.linkify('see https://example.com/a_(b) and (https://example.com/x_(y))!');
     const queryBangH = jApi.linkify('check https://example.com/?q=abc! now');
     const querySemiH = jApi.linkify('query https://example.com/?q=a,b; and sentence https://example.com; end');
@@ -3162,7 +3162,7 @@ unnamedLeaderboard();
             return null;
         }
     });
-    const kd = docHandlers.keydown;
+    const kd = docHandlers['keydown'];
     if (kd) {
         kd({ key: 'Enter', target: mkTarget(), preventDefault() { prevented++; } });
         kd({ key: ' ', target: mkTarget(), preventDefault() { prevented++; } });
@@ -3204,10 +3204,10 @@ unnamedLeaderboard();
         }
     };
     /* the join-link test is chat-embeds.js's own (lmChatJoinTarget), loaded above */
-    ihCtx.window = { lmChatJoinTarget: jObj.lmChatJoinTarget };
+    ihCtx['window'] = { lmChatJoinTarget: jObj['lmChatJoinTarget'] };
     vm.createContext(ihCtx);
     vm.runInContext(keySlice, ihCtx);
-    const ihDown = (ihCtx.document as { onkeydown?: (ev: Record<string, unknown>) => void }).onkeydown!;
+    const ihDown = (ihCtx['document'] as { onkeydown?: (ev: Record<string, unknown>) => void }).onkeydown!;
     /* both handlers sit on document: stopPropagation stops neither (the DOM runs every listener of the target) */
     const runPair = (first: 'ih' | 'chat', key: string, keyCode: number, where?: 'canvas' | 'hud') => {
         const tgt = where === 'canvas'
@@ -3236,15 +3236,15 @@ unnamedLeaderboard();
      * (the wider test of e883247fd2 sent all three to the link: no split, the icon clicked again, focus moved) */
     cmdsFired.length = 0;
     /* the canvas Space above is still held (the slice has no keyup): released */
-    for (const k of Object.keys(ihCtx.keyBlind as Record<string, boolean>)) delete (ihCtx.keyBlind as Record<string, boolean>)[k];
-    ihCtx._lmHeldByCode = {}; ihCtx._lmHeldCmd = {}; ihCtx._lmKeyPressId = {}; ihCtx._lmKeyFocus = {};
+    for (const k of Object.keys(ihCtx['keyBlind'] as Record<string, boolean>)) delete (ihCtx['keyBlind'] as Record<string, boolean>)[k];
+    ihCtx['_lmHeldByCode'] = {}; ihCtx['_lmHeldCmd'] = {}; ihCtx['_lmKeyPressId'] = {}; ihCtx['_lmKeyFocus'] = {};
     const hSp = runPair('ih', ' ', 32, 'hud'), hEn = runPair('ih', 'Enter', 13, 'hud'), hTb = runPair('ih', 'Tab', 9, 'hud');
     const hudKeysPlay = cmdsFired.join() === 'split,chat,mb' && hTb.defPrev && (jToasts.length - tBefore) === 4;
     check('chat links LM-B15-R1: focused chat join link suppresses Space/Enter/Tab gameplay hotkeys in both dispatch orders while canvas Space still splits and a focused HUD link keeps every game key',
         b15NoGame && canvasSplits && hudKeysPlay, JSON.stringify({ b15NoGame, canvasSplits, hudKeysPlay, cmdsFired, toastsDelta: jToasts.length - tBefore, tb1, tb2, hSp, hEn, hTb }));
     /* a mouse click on a join link blurs it (the keys stay the game's); a keyboard activation (detail 0) keeps it */
     let blurred = 0;
-    const ck = docHandlers.click;
+    const ck = docHandlers['click'];
     const clickTgt = () => Object.assign({ blur() { blurred++; } }, mkTarget());
     if (ck) { ck({ detail: 1, target: clickTgt(), preventDefault() { } }); ck({ detail: 0, target: clickTgt(), preventDefault() { } }); }
     check('chat links LM-B15-R1: a mouse click on a join link leaves no focus on it', typeof ck === 'function' && blurred === 1, JSON.stringify({ blurred }));
@@ -3282,8 +3282,8 @@ unnamedLeaderboard();
             toastr: { warning: (m: string) => { warns.push(m); }, info() { } },
             lmT: (k: string) => k, MutationObserver: function () { return { observe() { }, disconnect() { } }; }
         };
-        if (mode !== 'none') c.SpeechRecognition = Rec;
-        c.window = c;
+        if (mode !== 'none') c['SpeechRecognition'] = Rec;
+        c['window'] = c;
         vm.createContext(c);
         vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'modules', 'voice', 'voice-chat.js'), 'utf8'), c, { filename: 'voice-chat.js' });
         return {
@@ -3297,20 +3297,20 @@ unnamedLeaderboard();
     for (const mode of ['none', 'throw', 'ok'] as const) {
         const v = voice(mode);
         v.click();
-        rows.push(mode + ':' + String(v.c.voiceStarted) + ',' + (v.css['.voice-start background-color'] || '') + ',' + v.rec.starts);
+        rows.push(mode + ':' + String(v.c['voiceStarted']) + ',' + (v.css['.voice-start background-color'] || '') + ',' + v.rec.starts);
     }
     check('#146 B56: voice chat stays idle (voiceStarted, both buttons) when there is no recognizer or start() throws; a real start is green',
         rows.join(' ') === 'none:null,,0 throw:null,,1 ok:true,green,1', rows.join(' '));
     const v = voice('ok');
     v.click();
     for (let i = 0; i < 5; i++) { v.fire('error', { error: 'network' }); v.fire('end'); v.runTimers(); }
-    const failStarts = v.rec.starts, failState = v.c.voiceStarted, failWarn = v.warns.indexOf('lmx.vo.failed') !== -1;
+    const failStarts = v.rec.starts, failState = v.c['voiceStarted'], failWarn = v.warns.indexOf('lmx.vo.failed') !== -1;
     /* no-speech is no failure: it restarts as before */
     const n = voice('ok');
     n.click();
     for (let i = 0; i < 5; i++) { n.fire('error', { error: 'no-speech' }); n.fire('end'); n.runTimers(); }
     check('#146 B57: a recognizer that keeps failing (network) stops after 3 starts with a message; no-speech keeps restarting',
-        failStarts === 3 && failState === null && failWarn && n.rec.starts === 6 && n.c.voiceStarted === true,
+        failStarts === 3 && failState === null && failWarn && n.rec.starts === 6 && n.c['voiceStarted'] === true,
         JSON.stringify({ failStarts, failState, failWarn, noSpeechStarts: n.rec.starts }));
     /* #146 RA-15-02: stop + immediate restart before prior recognizer end fires ignores old results/end/errors,
      * and permission errors without an end event clear green UI immediately */
@@ -3346,7 +3346,7 @@ unnamedLeaderboard();
             toastr: { warning: (m: string) => { warns.push(m); }, info() { } },
             lmT: (k: string) => k, MutationObserver: function () { return { observe() { }, disconnect() { } }; }
         };
-        c.window = c;
+        c['window'] = c;
         vm.createContext(c);
         vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'modules', 'voice', 'voice-chat.js'), 'utf8'), c, { filename: 'voice-chat.js' });
         const fireInst = (idx: number, t: string, e?: unknown) => { (instances[idx]!.on[t] || []).forEach((f) => f(e)); };
@@ -3356,17 +3356,17 @@ unnamedLeaderboard();
      * Results are delivered only to the caller, never as ordinary chat. */
     {
         const r = makePerInstanceVoice();
-        r.c.LM_IS_MOBILE = true;
-        const voice = (r.c.LM as { voice: { listenOnce(cb: (text: string) => void, lang: string): boolean; cancelOnce(): void;
+        r.c['LM_IS_MOBILE'] = true;
+        const voice = (r.c['LM'] as { voice: { listenOnce(cb: (text: string) => void, lang: string): boolean; cancelOnce(): void;
             setTeamReading(on: boolean): boolean; readTeamMessage(nick: string, text: string): void } }).voice;
         const heard: string[] = [];
         const started = voice.listenOnce(t => heard.push(t), 'en-US');
         r.fireInst(0, 'result', { results: { item: () => ({ item: () => ({ transcript: 'attack' }) }) } });
         r.fireInst(0, 'end'); r.runTimers();
-        const oneShot = started && heard.join() === 'attack' && r.sent.length === 0 && r.instances.length === 1 && r.c.voiceStarted === null;
+        const oneShot = started && heard.join() === 'attack' && r.sent.length === 0 && r.instances.length === 1 && r.c['voiceStarted'] === null;
         voice.listenOnce(t => heard.push(t), 'en-US'); voice.cancelOnce();
         r.fireInst(1, 'result', { results: { item: () => ({ item: () => ({ transcript: 'stale' }) }) } });
-        r.click(); const dictationSafe = !voice.listenOnce(t => heard.push(t), 'en-US') && r.c.voiceStarted === true;
+        r.click(); const dictationSafe = !voice.listenOnce(t => heard.push(t), 'en-US') && r.c['voiceStarted'] === true;
         r.click();
         check('mobile tactical recognition: one result, no chat leak, no automatic restart, cancelled callbacks ignored, dictation preserved',
             oneShot && heard.join() === 'attack' && dictationSafe, heard.join());
@@ -3374,9 +3374,9 @@ unnamedLeaderboard();
         const spoken: Array<{ text: string; voice?: { localService: boolean }; onend?: () => void }> = [];
         const local = { lang: 'en-US', localService: true }, remote = { lang: 'en-US', localService: false };
         let voices = [remote, local];
-        r.c.Date = { now: () => now }; r.c.navigator = { language: 'en-US' };
-        r.c.SpeechSynthesisUtterance = function (this: { text: string }, text: string) { this.text = text; };
-        r.c.speechSynthesis = { speaking: false, pending: false, getVoices: () => voices,
+        r.c['Date'] = { now: () => now }; r.c['navigator'] = { language: 'en-US' };
+        r.c['SpeechSynthesisUtterance'] = function (this: { text: string }, text: string) { this.text = text; };
+        r.c['speechSynthesis'] = { speaking: false, pending: false, getVoices: () => voices,
             speak: (u: typeof spoken[number]) => spoken.push(u), cancel() { } };
         const enabled = voice.setTeamReading(true);
         spoken[0]?.onend?.(); now += 2000;
@@ -3398,9 +3398,9 @@ unnamedLeaderboard();
     r2.runTimers();
     r2.fireInst(1, 'result', { results: { item: () => ({ item: () => ({ transcript: 'fresh speech' }) }) } });
     const stopRestartOk = r2.instances.length === 2 && r2.instances[0]!.aborted === 1 && r2.instances[1]!.started === 1 &&
-        r2.sent.join() === '🎤 fresh speech' && r2.c.voiceStarted === true && r2.css['.voice-start background-color'] === 'green';
+        r2.sent.join() === '🎤 fresh speech' && r2.c['voiceStarted'] === true && r2.css['.voice-start background-color'] === 'green';
     const speaking = (v: ReturnType<typeof makePerInstanceVoice>) =>
-        (v.c.LM as { voice: { speakingSince: number } }).voice.speakingSince;
+        (v.c['LM'] as { voice: { speakingSince: number } }).voice.speakingSince;
     const actual = makePerInstanceVoice();
     actual.click();
     const listeningOnly = speaking(actual) === 0;
@@ -3426,7 +3426,7 @@ unnamedLeaderboard();
     const rPerm = makePerInstanceVoice();
     rPerm.click();
     rPerm.fireInst(0, 'error', { error: 'not-allowed' });
-    const permCleared = rPerm.c.voiceStarted === null && rPerm.css['.voice-start background-color'] === '' && !('#VoiceBtn1 background-color' in rPerm.css) && rPerm.warns.indexOf('lmx.vo.micBlocked') !== -1;
+    const permCleared = rPerm.c['voiceStarted'] === null && rPerm.css['.voice-start background-color'] === '' && !('#VoiceBtn1 background-color' in rPerm.css) && rPerm.warns.indexOf('lmx.vo.micBlocked') !== -1;
     check('#146 RA-15-02: stop + immediate restart ignores stale attempt callbacks; not-allowed clears green UI without end event',
         stopRestartOk && permCleared, JSON.stringify({ stopRestartOk, permCleared, sent: r2.sent, css: rPerm.css }));
     /* #179 A06 V01 + RA-15-02: SpeechRecognition constructor throw stays caught/idle, and natural end + stale retry timer cannot corrupt newer run */
@@ -3450,12 +3450,12 @@ unnamedLeaderboard();
             toastr: { warning: (m: string) => { warns.push(m); }, info() { } },
             lmT: (k: string) => k, MutationObserver: function () { return { observe() { }, disconnect() { } }; }
         };
-        cThrow.window = cThrow;
+        cThrow['window'] = cThrow;
         vm.createContext(cThrow);
         vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'modules', 'voice', 'voice-chat.js'), 'utf8'), cThrow, { filename: 'voice-chat.js' });
         let threw = false;
         try { clicks['.voice-start']!(); } catch (e) { threw = true; }
-        const ctorCaughtOk = !threw && cThrow.voiceStarted === null && warns.indexOf('lmx.vo.failed') !== -1;
+        const ctorCaughtOk = !threw && cThrow['voiceStarted'] === null && warns.indexOf('lmx.vo.failed') !== -1;
 
         /* Natural end spawns fresh recognizer instance and rejects captured stale retry timer + stale result */
         const sentN: string[] = [], instN: Array<{ started: number; aborted: number; on: Record<string, Array<(e?: unknown) => void>> }> = [];
@@ -3486,7 +3486,7 @@ unnamedLeaderboard();
             toastr: { warning() { }, info() { } },
             lmT: (k: string) => k, MutationObserver: function () { return { observe() { }, disconnect() { } }; }
         };
-        cNat.window = cNat;
+        cNat['window'] = cNat;
         vm.createContext(cNat);
         vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'modules', 'voice', 'voice-chat.js'), 'utf8'), cNat, { filename: 'voice-chat.js' });
         clicks['.voice-start']!(); /* starts instN[0] */
@@ -3557,10 +3557,10 @@ unnamedLeaderboard();
             lmT: (k: string) => k,
             MutationObserver: function () { return { observe() { }, disconnect() { } }; }
         };
-        cSolo.window = cSolo;
+        cSolo['window'] = cSolo;
         vm.createContext(cSolo);
         vm.runInContext(sendTr + sendLineSrc, cSolo);
-        const soloApp = cSolo.application as { lmSendChatLine(v: string): boolean };
+        const soloApp = cSolo['application'] as { lmSendChatLine(v: string): boolean };
         const realSend = soloApp.lmSendChatLine;
         soloApp.lmSendChatLine = function (this: unknown, v: string) { sharedLines.push(v); return realSend.call(this, v); };
         const voiceChatJs = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'modules', 'voice', 'voice-chat.js'), 'utf8');
@@ -3575,7 +3575,7 @@ unnamedLeaderboard();
         const noOwnSender = !/buildChat99View|sendChatMessage|\.sendMessage\(|LMAgarTool/.test(voiceChatJs);
         check('#192 VR-03/06 + VR-N06: .voice-start prevents anchor navigation; dictation uses the typed chat sender (lmSendChatLine) only, which sends FFA op99 when the relay is down; blank transcripts ignored; VoiceBtn untouched',
             preventCalled && emptyIgnored && sharedLines.join() === '🎤 go left' && relayCalls === 1 && noOwnSender &&
-            sent99Views.length === 1 && sent99Views[0]!.getUint8(0) === 99 && greenKeptOnEnd && voiceBtnMock.untouched === 'yes' && !('#VoiceBtn1 background-color' in cssSolo),
+            sent99Views.length === 1 && sent99Views[0]!.getUint8(0) === 99 && greenKeptOnEnd && voiceBtnMock['untouched'] === 'yes' && !('#VoiceBtn1 background-color' in cssSolo),
             JSON.stringify({ preventCalled, emptyIgnored, sharedLines, relayCalls, noOwnSender, sent99: sent99Views.length, greenKeptOnEnd, cssSolo }));
     }
 }
@@ -3618,20 +3618,20 @@ unnamedLeaderboard();
         application: { protocolMode: true, showMenu() { } },
         legendmod: { play: true, isSocketOpen: () => true, _lmSpecClickAt() { } }
     };
-    ihCtx.window = ihCtx;
+    ihCtx['window'] = ihCtx;
     vm.createContext(ihCtx);
     vm.runInContext(ihSrc, ihCtx);
-    (ihCtx.window as { _lmInitInputHandlers(): void })._lmInitInputHandlers();
-    (ihCtx.window as { onmousedown(e: unknown): void }).onmousedown({
+    (ihCtx['window'] as { _lmInitInputHandlers(): void })._lmInitInputHandlers();
+    (ihCtx['window'] as { onmousedown(e: unknown): void }).onmousedown({
         which: 1, button: 0, preventDefault() { },
         target: { tagName: 'SPAN', closest: (s: string) => s.indexOf('.context-menu-default') !== -1 ? {} : null }
     });
-    (ihCtx.window as { onmousedown(e: unknown): void }).onmousedown({
+    (ihCtx['window'] as { onmousedown(e: unknown): void }).onmousedown({
         which: 1, button: 0, preventDefault() { },
         target: { tagName: 'SPAN', closest: (s: string) => s.indexOf('.context-menu-blue') !== -1 ? {} : null }
     });
     const menuBlocked = menuHotkeyFired === 0;
-    (ihCtx.window as { onmousedown(e: unknown): void }).onmousedown({
+    (ihCtx['window'] as { onmousedown(e: unknown): void }).onmousedown({
         which: 1, button: 0, preventDefault() { },
         target: { tagName: 'CANVAS', closest: () => null }
     });
@@ -3817,9 +3817,9 @@ unnamedLeaderboard();
             setTimeout: () => 1, clearTimeout() { },
             Premadeletter123: 'S', Premadeletter39: 'T'
         };
-        cuR7Win.window = cuR7Win;
-        cuR7Win.lmWinGet = (k: string) => cuR7Win[k];
-        cuR7Win.lmWinSet = (k: string, v: unknown) => { cuR7Win[k] = v; };
+        cuR7Win['window'] = cuR7Win;
+        cuR7Win['lmWinGet'] = (k: string) => cuR7Win[k];
+        cuR7Win['lmWinSet'] = (k: string, v: unknown) => { cuR7Win[k] = v; };
         const cuR7Ctx = vm.createContext({
             window: cuR7Win,
             URL, Date, RegExp, String, Number, Array, Object, decodeURIComponent, encodeURIComponent,
@@ -3887,8 +3887,8 @@ unnamedLeaderboard();
         lmEsc: (s: unknown) => String(s),
         lmDeltaInput: (_d: unknown, k: string) => k === 'tag' ? { value: dTagVal } : null
     };
-    dCtx.window = dCtx;
-    dCtx.win = dCtx;
+    dCtx['window'] = dCtx;
+    dCtx['win'] = dCtx;
     vm.createContext(dCtx);
     const exposedIife = deltaSrc.slice(iifeStart, iifeEnd).replace(
         'if (!win.__LM_DELTA_CHAT_OBS__)',
@@ -3912,7 +3912,7 @@ unnamedLeaderboard();
         parseDelta('[yut]https://youtu.be/dQw4w9WgXcQ[/yut]', 'Ally', null, null) &&
         parseDelta('[tag]ALLY[/tag]', 'Ally', null, null) &&
         dToasts.length === 3 && dToasts[1]!.indexOf('https://www.youtube.com/embed/dQw4w9WgXcQ') !== -1;
-    const noToastrHook = !(dCtx.toastr as { __LM_CHATCMD_HOOKED__?: boolean }).__LM_CHATCMD_HOOKED__;
+    const noToastrHook = !(dCtx['toastr'] as { __LM_CHATCMD_HOOKED__?: boolean }).__LM_CHATCMD_HOOKED__;
     check('R06 LmAddonForDelta.user.js hardening: strict YouTube/Discord hosts, no [yut]->URL fallback, active tag gate for team invites, tag length bound, no toastr command hook',
         noTagBlocksInvite && imgAllowedWithoutTag && spoofedBlocked && validAllowed && noToastrHook &&
         deltaSrc.indexOf('referrerpolicy="strict-origin-when-cross-origin"') !== -1,
@@ -3938,12 +3938,12 @@ unnamedLeaderboard();
             attr(k: string, v: string) { ptEl(sel).attrs[k] = v; return this; }
         })
     };
-    ptCtx.window = ptCtx;
-    ptCtx.jQuery = ptCtx.$;
+    ptCtx['window'] = ptCtx;
+    ptCtx['jQuery'] = ptCtx['$'];
     vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'ui', 'panel-toggles.js'), 'utf8'), vm.createContext(ptCtx));
-    (ptCtx.seticonfunction as () => void)();
+    (ptCtx['seticonfunction'] as () => void)();
     const iconOpenOk = ptEl('#images-hud').shown && ptEl('#Images').cls.has('active') && ptEl('#Images').attrs['aria-expanded'] === 'true';
-    (ptCtx.setytfunction as () => void)();
+    (ptCtx['setytfunction'] as () => void)();
     const ytSwitchOk = !ptEl('#images-hud').shown && !ptEl('#Images').cls.has('active') && ptEl('#Images').attrs['aria-expanded'] === 'false' &&
         ptEl('#yt-hud').shown && ptEl('#yout').cls.has('active') && ptEl('#yout').attrs['aria-expanded'] === 'true';
     const domSetupSrc = fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'boot', 'dom-setup.js'), 'utf8');
@@ -3985,24 +3985,24 @@ unnamedLeaderboard();
             clearTimeout() { },
             LMEvents: { on(n: string, fn: () => void) { (evOn[n] = evOn[n] || []).push(fn); } }
         };
-        tc.window = tc;
+        tc['window'] = tc;
         vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'ui', 'panel-toggles.js'), 'utf8'), vm.createContext(tc));
-        const ui = (tc.LM as { ui: { showPanel(n: string): void; hidePanel(n: string): void; togglePanel(n: string): void } }).ui;
+        const ui = (tc['LM'] as { ui: { showPanel(n: string): void; hidePanel(n: string): void; togglePanel(n: string): void } }).ui;
         const fire = (t: string, e: Ev) => { (listeners[t] || []).slice().forEach((f) => f(e)); return e; };
         const bound = () => ['pointerdown', 'mousedown', 'touchstart', 'click', 'keydown'].every((t) => (listeners[t] || []).length === 1);
         const none = () => ['pointerdown', 'mousedown', 'touchstart', 'click', 'keydown'].every((t) => !(listeners[t] || []).length);
 
         const idleNoListeners = none();
         ui.showPanel('icon'); ui.showPanel('yt');
-        const oneAtATime = shown['#images-hud'] === false && shown['#yt-hud'] === true && tc.seticon === 'YES' && tc.setyt === 'NO' && bound();
+        const oneAtATime = shown['#images-hud'] === false && shown['#yt-hud'] === true && tc['seticon'] === 'YES' && tc['setyt'] === 'NO' && bound();
         ui.togglePanel('msgcom');
-        const toggleOne = shown['#yt-hud'] === false && shown['#msgcommands-hud'] === true && tc.setmessagecom === 'NO';
+        const toggleOne = shown['#yt-hud'] === false && shown['#msgcommands-hud'] === true && tc['setmessagecom'] === 'NO';
         /* inside the toolbar: a direct toggle (speaker, PiP) and the open row keep it open, nothing stopped */
         const inside = fire('pointerdown', mkEv('pointerdown', speaker));
-        const insideKeeps = tc.setmessagecom === 'NO' && !inside.stopped && !inside.prevented;
+        const insideKeeps = tc['setmessagecom'] === 'NO' && !inside.stopped && !inside.prevented;
         /* outside on another control (the chat input): closes, the control gets its click */
         const onChat = fire('pointerdown', mkEv('pointerdown', chatInput));
-        const chatCloses = tc.setmessagecom === 'YES' && !onChat.stopped;
+        const chatCloses = tc['setmessagecom'] === 'YES' && !onChat.stopped;
         /* outside on the game: closes and the press never reaches the game, nor its mousedown / touchstart / click */
         ui.showPanel('icon');
         doc.activeElement = trigger;
@@ -4012,36 +4012,36 @@ unnamedLeaderboard();
         const ck = fire('click', mkEv('click', canvas));
         /* the next press on the game is the game's again */
         const next = fire('pointerdown', mkEv('pointerdown', canvas)), nextMd = fire('mousedown', mkEv('mousedown', canvas));
-        const gameSwallowed = tc.seticon === 'YES' && shown['#images-hud'] === false && pd.stopped && pd.prevented && md.stopped && ts.stopped && ck.stopped && trigger.blurred === 1 &&
+        const gameSwallowed = tc['seticon'] === 'YES' && shown['#images-hud'] === false && pd.stopped && pd.prevented && md.stopped && ts.stopped && ck.stopped && trigger.blurred === 1 &&
             !next.stopped && !nextMd.stopped;
         /* the minimap canvas is not the game surface: closes without stopping (its own click goes on) */
         while (timers.length) timers.shift()!();
         const unboundAfter = none();
         ui.showPanel('icon');
         const mmc = fire('pointerdown', mkEv('pointerdown', mmCanvas));
-        const minimapNotSwallowed = tc.seticon === 'YES' && !mmc.stopped;
+        const minimapNotSwallowed = tc['seticon'] === 'YES' && !mmc.stopped;
         /* Escape: closes and is taken (no menu toggle); not from a text field; not while the menu is open; the
          * Mini Scripts panel closes first (its own Escape) */
         ui.showPanel('yt');
         const escField = fire('keydown', mkEv('keydown', chatInput, 'Escape'));
-        const fieldKeeps = tc.setyt === 'NO' && !escField.stopped;
+        const fieldKeeps = tc['setyt'] === 'NO' && !escField.stopped;
         overlaysShown = true;
         const escMenu = fire('keydown', mkEv('keydown', body, 'Escape'));
-        const menuKeeps = tc.setyt === 'NO' && !escMenu.stopped;
+        const menuKeeps = tc['setyt'] === 'NO' && !escMenu.stopped;
         overlaysShown = false;
         const esc = fire('keydown', mkEv('keydown', body, 'Escape'));
-        const escCloses = tc.setyt === 'YES' && esc.stopped && esc.prevented;
+        const escCloses = tc['setyt'] === 'YES' && esc.stopped && esc.prevented;
         ui.showPanel('scripting'); miniView = 'diagnostics';
         const escMini = fire('keydown', mkEv('keydown', body, 'Escape'));
-        const miniFirst = tc.setscriptingcom === 'NO' && !escMini.stopped;
+        const miniFirst = tc['setscriptingcom'] === 'NO' && !escMini.stopped;
         miniView = null;
         /* a mode change (server, game mode, disconnect, replay) closes it; the row's panel with it */
         const closedBefore = miniClosed;
         (evOn['serverChange'] || []).forEach((f) => f());
-        const modeCloses = tc.setscriptingcom === 'YES' && miniClosed === closedBefore + 1;
+        const modeCloses = tc['setscriptingcom'] === 'YES' && miniClosed === closedBefore + 1;
         ui.showPanel('icon');
         (evOn['replayStart'] || []).forEach((f) => f());
-        const replayCloses = tc.seticon === 'YES' && ['serverChange', 'gameModeChange', 'disconnect', 'replayStart', 'replayStop'].every((n) => (evOn[n] || []).length === 1);
+        const replayCloses = tc['seticon'] === 'YES' && ['serverChange', 'gameModeChange', 'disconnect', 'replayStart', 'replayStop'].every((n) => (evOn[n] || []).length === 1);
         check('#199 toolbar rows: one at a time; outside click/tap, Escape and mode changes close the open row; a closing press on the game is stopped (pointerdown, mousedown, touchstart, click) and its trigger loses the focus; toolbar clicks (direct toggles) keep it; listeners only while open',
             idleNoListeners && oneAtATime && toggleOne && insideKeeps && chatCloses && gameSwallowed && unboundAfter && minimapNotSwallowed && fieldKeeps && menuKeeps && escCloses && miniFirst && modeCloses && replayCloses,
             JSON.stringify({ idleNoListeners, oneAtATime, toggleOne, insideKeeps, chatCloses, gameSwallowed, unboundAfter, minimapNotSwallowed, fieldKeeps, menuKeeps, escCloses, miniFirst, modeCloses, replayCloses }));
@@ -4060,9 +4060,9 @@ unnamedLeaderboard();
             setTimeout(fn: () => void) { t2.push(fn); return t2.length; },
             Date: { now: () => clk }
         });
-        tc2.window = tc2;
+        tc2['window'] = tc2;
         vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'ui', 'panel-toggles.js'), 'utf8'), vm.createContext(tc2));
-        const ui2 = (tc2.LM as { ui: { showPanel(n: string): void } }).ui;
+        const ui2 = (tc2['LM'] as { ui: { showPanel(n: string): void } }).ui;
         const f2 = (t: string, target: unknown, pointerId?: number) => { const e = Object.assign(mkEv(t, target), pointerId === undefined ? {} : { pointerId }); (l2[t] || []).slice().forEach((f) => f(e)); return e; };
         const types2 = ['pointerdown', 'mousedown', 'touchstart', 'click', 'contextmenu', 'pointerup', 'pointercancel', 'keydown'];
         const none2 = () => types2.every((t) => !(l2[t] || []).length);
@@ -4072,7 +4072,7 @@ unnamedLeaderboard();
         const rPd = f2('pointerdown', canvas, 1), rMd = f2('mousedown', canvas); f2('pointerup', canvas, 1); clk += 50;
         const rCm = f2('contextmenu', canvas);
         const nPd = f2('pointerdown', canvas, 2), nCm = f2('contextmenu', canvas);
-        const rightOk = tc2.seticon === 'YES' && rPd.stopped && rMd.stopped && rCm.stopped && rCm.prevented && !nPd.stopped && !nCm.stopped;
+        const rightOk = tc2['seticon'] === 'YES' && rPd.stopped && rMd.stopped && rCm.stopped && rCm.prevented && !nPd.stopped && !nCm.stopped;
         runT(); const rightUnbound = none2();
         /* a long press (900 ms, past SWALLOW_MS): its contextmenu and the click after its release; the listeners wait */
         ui2.showPanel('yt');
@@ -4080,7 +4080,7 @@ unnamedLeaderboard();
         const heldBound = (l2['contextmenu'] || []).length === 1;
         clk += 900; const lCm = f2('contextmenu', canvas);
         clk += 100; f2('pointerup', canvas, 5); clk += 100; const lCk = f2('click', canvas);
-        const longOk = tc2.setyt === 'YES' && lPd.stopped && lTs.stopped && heldBound && lCm.stopped && lCm.prevented && lCk.stopped;
+        const longOk = tc2['setyt'] === 'YES' && lPd.stopped && lTs.stopped && heldBound && lCm.stopped && lCm.prevented && lCk.stopped;
         runT(); const longUnbound = none2();
         /* a cancelled press ends it: a later press on the game is the game's */
         ui2.showPanel('icon');
@@ -4094,7 +4094,7 @@ unnamedLeaderboard();
         /* a contextmenu inside the toolbar or while a row is open (keyboard menu key) does not close it */
         ui2.showPanel('icon');
         const kCm = f2('contextmenu', canvas);
-        const keepOk = tc2.seticon === 'NO' && !kCm.stopped;
+        const keepOk = tc2['seticon'] === 'NO' && !kCm.stopped;
         check('#199 MM-R04 toolbar dismissal: the closing press\'s contextmenu (right click, long press) is swallowed, also past 500 ms while that press is held and its click after the release; pointercancel ends it; another finger\'s press and the next press are the game\'s; listeners stay while the press is held and go after',
             rightOk && rightUnbound && longOk && longUnbound && cancelOk && multiOk && keepOk,
             JSON.stringify({ rightOk, rightUnbound, longOk, longUnbound, cancelOk, multiOk, keepOk }));
@@ -4132,10 +4132,10 @@ async function a06ChatAndClipboardGuards(): Promise<void> {
             },
             application: appObj
         };
-        ctx.window = ctx;
+        ctx['window'] = ctx;
         vm.createContext(ctx);
         vm.runInContext(sendTr, ctx);
-        (appObj._lmSendTranslated as (v: string, o: () => boolean, s: (l: string) => boolean) => boolean)(
+        (appObj['_lmSendTranslated'] as (v: string, o: () => boolean, s: (l: string) => boolean) => boolean)(
             '/fr hello', () => true, (line: string) => { sent.push(line); return true; }
         );
         if (mutator) mutator(unit, (nu) => { unit = nu; });
@@ -4145,9 +4145,9 @@ async function a06ChatAndClipboardGuards(): Promise<void> {
     };
     const rUnchanged = await runTrCase(null);
     const rObjReplaced = await runTrCase((_u, swap) => swap({ slotId: 2, slotEpoch: 1, connectionGeneration: 1, socket: { id: 1 } }));
-    const rEpochInc = await runTrCase((u) => { u.slotEpoch = 2; });
-    const rGenInc = await runTrCase((u) => { u.connectionGeneration = 2; });
-    const rSockSwap = await runTrCase((u) => { u.socket = { id: 2 }; });
+    const rEpochInc = await runTrCase((u) => { u['slotEpoch'] = 2; });
+    const rGenInc = await runTrCase((u) => { u['connectionGeneration'] = 2; });
+    const rSockSwap = await runTrCase((u) => { u['socket'] = { id: 2 }; });
     check('#179 A06 RA-15-01: _lmSendTranslated rejects replaced Multibox unit object, incremented epoch/generation, or swapped socket',
         rUnchanged.sent === 1 && rUnchanged.warned.length === 0 &&
         rObjReplaced.sent === 0 && rObjReplaced.warned.join() === 'game1.chat.routeChanged' &&
@@ -4177,13 +4177,13 @@ async function a06ChatAndClipboardGuards(): Promise<void> {
             Translator: { create: async () => ({ translate: () => { started(); return new Promise<string>((r) => { finish = r; }); } }) },
             LanguageDetector: { create: async () => ({ detect: async () => [{ confidence: 1, detectedLanguage: 'en' }] }) }
         };
-        tCtx.window = tCtx; tCtx.self = tCtx;
+        tCtx['window'] = tCtx; tCtx['self'] = tCtx;
         vm.createContext(tCtx);
         vm.runInContext(trSrc, tCtx);
-        (tCtx.LM as { i18n: { translateMessage(b: unknown, t: string, r: unknown): void } }).i18n.translateMessage(box, 'hello', row);
+        (tCtx['LM'] as { i18n: { translateMessage(b: unknown, t: string, r: unknown): void } }).i18n.translateMessage(box, 'hello', row);
         await ready;
-        if (mode === 'disabled') (tCtx.defaultmapsettings as { showChatTranslation: boolean }).showChatTranslation = false;
-        if (mode === 'language') tCtx.userLanguage = 'el';
+        if (mode === 'disabled') (tCtx['defaultmapsettings'] as { showChatTranslation: boolean }).showChatTranslation = false;
+        if (mode === 'language') tCtx['userLanguage'] = 'el';
         if (mode === 'detached') row.isConnected = false;
         if (mode === 'text') host.textContent = 'replacement';
         finish('bonjour');
@@ -4218,10 +4218,10 @@ async function a06ChatAndClipboardGuards(): Promise<void> {
             }
         }
     };
-    cCtx.window = cCtx;
+    cCtx['window'] = cCtx;
     vm.createContext(cCtx);
     vm.runInContext(clipSrc, cCtx);
-    const utils = (cCtx.LM as { utils: { copyText(t: string, d?: (ok: boolean) => void): boolean; copySync(t: string): boolean } }).utils;
+    const utils = (cCtx['LM'] as { utils: { copyText(t: string, d?: (ok: boolean) => void): boolean; copySync(t: string): boolean } }).utils;
     utils.copyText('first', (ok) => cbs.push(ok));
     utils.copyText('second', (ok) => cbs.push(ok));
     resB(); await Promise.resolve(); await Promise.resolve();
@@ -4263,12 +4263,12 @@ async function subsystemBugAuditChecks() {
             }),
             toastr: { info() { }, warning() { } }
         };
-        sWin.window = sWin; sWin.self = sWin;
-        sWin.lmWinGet = (k: string) => sWin[k];
-        sWin.lmWinSet = (k: string, v: unknown) => { sWin[k] = v; };
+        sWin['window'] = sWin; sWin['self'] = sWin;
+        sWin['lmWinGet'] = (k: string) => sWin[k];
+        sWin['lmWinSet'] = (k: string, v: unknown) => { sWin[k] = v; };
         vm.createContext(sWin);
         vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'server', 'snez-relay.js'), 'utf8'), sWin);
-        const searchRelay = (sWin.LM as { server: { searchRelay(c?: string, t?: string): { onCloseCallback: (() => void) | null; onDataReady: ((n: number) => void) | null; connect(): void; updatePlayers(p: unknown[]): void } } }).server.searchRelay;
+        const searchRelay = (sWin['LM'] as { server: { searchRelay(c?: string, t?: string): { onCloseCallback: (() => void) | null; onDataReady: ((n: number) => void) | null; connect(): void; updatePlayers(p: unknown[]): void } } }).server.searchRelay;
         const c1 = searchRelay('NoText');
         c1.onCloseCallback = () => { closeFired++; };
         c1.onDataReady = () => { dataFired++; };
@@ -4318,9 +4318,9 @@ async function subsystemBugAuditChecks() {
             document: { getElementById: (id: string) => ({ value: id === 'clantag' ? 'CLAN' : id === 'nick' ? 'SameNick' : '' }) },
             $: () => ({ val: () => 'CLAN' })
         };
-        atWin.window = atWin; atWin.self = atWin;
-        atWin.lmWinGet = (k: string) => atWin[k];
-        atWin.lmWinSet = (k: string, v: unknown) => { atWin[k] = v; };
+        atWin['window'] = atWin; atWin['self'] = atWin;
+        atWin['lmWinGet'] = (k: string) => atWin[k];
+        atWin['lmWinSet'] = (k: string, v: unknown) => { atWin[k] = v; };
         vm.createContext(atWin);
         vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'agartool.js'), 'utf8'), atWin);
         const at = (atWin as { LMAgarTool: { sendChat(t: string, e?: boolean): boolean; sync(): void; _test: { onMessage(d: ArrayBuffer): void } } }).LMAgarTool;
@@ -4404,14 +4404,14 @@ async function subsystemBugAuditChecks() {
                 text() { return this; }, html() { return ''; }, css() { return this; }, is: () => false, length: 1
             }), {})
         };
-        bWin.window = bWin; bWin.self = bWin;
-        bWin.lmWinGet = (k: string) => bWin[k];
-        bWin.lmWinSet = (k: string, v: unknown) => { bWin[k] = v; };
+        bWin['window'] = bWin; bWin['self'] = bWin;
+        bWin['lmWinGet'] = (k: string) => bWin[k];
+        bWin['lmWinSet'] = (k: string, v: unknown) => { bWin[k] = v; };
         vm.createContext(bWin);
         vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'admin', 'ban-system.js'), 'utf8'), bWin);
         let typedVal = 'typed-secret-key';
         let adminKeyBlur!: () => void;
-        bWin.$ = Object.assign((sel: string) => ({
+        bWin['$'] = Object.assign((sel: string) => ({
             val(v?: unknown) { if (v !== undefined) { if (sel === '#AdminKey') typedVal = String(v); return this; } return sel === '#AdminKey' ? typedVal : sel === '#AdminClanSymbol' ? 'TAG' : 'Me'; },
             blur(fn?: () => void) { if (sel === '#AdminKey' && fn) adminKeyBlur = fn; return this; },
             click() { return this; }, on() { return this; }, modal() { return this; },
@@ -4419,9 +4419,9 @@ async function subsystemBugAuditChecks() {
             show() { return this; }, hide() { return this; }, remove() { if (sel === '#BannedUIDSModal') removedModal = true; },
             text() { return this; }, html() { return ''; }, css() { return this; }, is: () => false, length: 1
         }), {});
-        bWin.lmPromoChrome = () => { };
+        bWin['lmPromoChrome'] = () => { };
         vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'admin', 'admin.js'), 'utf8'), bWin);
-        const origLm = bWin.LM as { admin: { banAdminKey(f?: boolean): string; verifyBanAdminKey(k: string, cb: (s: string) => void): void; adminStuff(): void; disconnect2min(): void } };
+        const origLm = bWin['LM'] as { admin: { banAdminKey(f?: boolean): string; verifyBanAdminKey(k: string, cb: (s: string) => void): void; adminStuff(): void; disconnect2min(): void } };
         const origVerify = origLm.admin.verifyBanAdminKey;
         const verifyCbs: Array<{ k: string; cb: (s: string) => void }> = [];
         origLm.admin.verifyBanAdminKey = (k: string, cb: (s: string) => void) => {
@@ -4457,15 +4457,15 @@ async function subsystemBugAuditChecks() {
             document: { getElementById: () => null },
             toastr: { error: () => ({ css() { } }), info() { }, warning() { } }
         };
-        empWin.window = empWin; empWin.self = empWin;
+        empWin['window'] = empWin; empWin['self'] = empWin;
         vm.createContext(empWin);
         vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'chat', 'chat-emphasis.js'), 'utf8'), empWin);
         vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'chat', 'chat-media.js'), 'utf8'), empWin);
         let chatGuardThrew = false;
         try {
-            (empWin.LM as { chat: { setDiscordWebhook(n: number): void; setPicData(n: number): void; setYtData(n: number): void } }).chat.setDiscordWebhook(1);
-            (empWin.LM as { chat: { setPicData(n: number): void; setYtData(n: number): void } }).chat.setPicData(1);
-            (empWin.LM as { chat: { setYtData(n: number): void } }).chat.setYtData(1);
+            (empWin['LM'] as { chat: { setDiscordWebhook(n: number): void; setPicData(n: number): void; setYtData(n: number): void } }).chat.setDiscordWebhook(1);
+            (empWin['LM'] as { chat: { setPicData(n: number): void; setYtData(n: number): void } }).chat.setPicData(1);
+            (empWin['LM'] as { chat: { setYtData(n: number): void } }).chat.setYtData(1);
         } catch (_e) { chatGuardThrew = true; }
         check('chat-emphasis + chat-media: missing webhook/media inputs never throw or write undefined to storage',
             !chatGuardThrew && empWin['discwebhook1'] === '' && !('pic1dataimg' in empLs) && !('yt1dataimg' in empLs),
@@ -4555,7 +4555,7 @@ function miniScriptsChecks(): void {
         const n: Record<string, unknown> & { listeners: number; children: unknown[] } = {
             listeners: 0, children: [], style: {}, attrs: {} as Record<string, string>,
             classList: { toggle() { }, add() { }, remove() { } },
-            setAttribute(k: string, v: string) { (n.attrs as Record<string, string>)[k] = v; },
+            setAttribute(k: string, v: string) { (n['attrs'] as Record<string, string>)[k] = v; },
             addEventListener() { n.listeners++; }, appendChild(c: unknown) { n.children.push(c); return c; },
             querySelector: () => null
         };
@@ -4577,7 +4577,7 @@ function miniScriptsChecks(): void {
         toastr: { remove(t: unknown) { if (t && (t as { node?: unknown }).node === privateToast) toastRemoved++; } },
         defaultmapsettings: { showChat: true, streamMode: false },
         /* setting-writer.js: the one writer of a setting */
-        lmSettingSet(k: string, v: unknown) { (mctx.defaultmapsettings as Record<string, unknown>)[k] = v; settingWrites.push(k + '=' + String(v)); return true; },
+        lmSettingSet(k: string, v: unknown) { (mctx['defaultmapsettings'] as Record<string, unknown>)[k] = v; settingWrites.push(k + '=' + String(v)); return true; },
         /* jQuery: foggy.js (the old blur: inline filter and opacity) and the toast handed to toastr.remove */
         $(sel: unknown) {
             return {
@@ -4590,9 +4590,9 @@ function miniScriptsChecks(): void {
             };
         }
     };
-    mctx.window = mctx;
+    mctx['window'] = mctx;
     vm.runInContext(fs.readFileSync(path.join(modDir, 'ui', 'mini-scripts.js'), 'utf8'), vm.createContext(mctx));
-    const mui = (mctx.LM as { ui: MiniUi }).ui;
+    const mui = (mctx['LM'] as { ui: MiniUi }).ui;
     const core = mui.miniScripts!._core;
 
     /* --- Connection Diagnostics: a fake clock, timer and readings --- */
@@ -4656,14 +4656,14 @@ function miniScriptsChecks(): void {
         localStorage: { getItem: () => null, setItem() { }, removeItem() { } }, LMEvents: { on() { }, off() { } }, performance: { now: () => 0 },
         lmT: (k: string) => k
     };
-    dctx.window = dctx;
+    dctx['window'] = dctx;
     let dPure: MiniDirectorPure | null = null;
     try {
         /* utils/_namespace.js (window.lmUtil) loads before the master files on every page */
         const dvm = vm.createContext(dctx);
         vm.runInContext(fs.readFileSync(path.join(modDir, 'utils', '_namespace.js'), 'utf8'), dvm);
         vm.runInContext(fs.readFileSync(path.join(modDir, 'director.js'), 'utf8'), dvm);
-        dPure = (dctx.LMDirector as { _pure: MiniDirectorPure })._pure;
+        dPure = (dctx['LMDirector'] as { _pure: MiniDirectorPure })._pure;
     } catch (e) { check('#195 director.js loads in a small page', false, String(e)); }
     if (dPure) {
         const bc = dPure.boardChanges;
@@ -4715,11 +4715,11 @@ function miniScriptsChecks(): void {
 
     /* --- the one Streamer Mode (owner decision 2026-12-12): the saved streamMode is its state --- */
     const s = mui.streamer!;
-    const settings = mctx.defaultmapsettings as Record<string, unknown>;
+    const settings = mctx['defaultmapsettings'] as Record<string, unknown>;
     const jsOf = (rel: string) => fs.readFileSync(path.join(_root, rel), 'utf8');
     /* the real handlers and setter, cut from their built files */
     const cut = (rel: string, re: RegExp, what: string): string => { const m = re.exec(jsOf(rel)); if (!m) throw new Error(what + ' not found in ' + rel); return m[1]!; };
-    const hctx = vm.createContext({ window: { LM: mctx.LM }, LM: mctx.LM });
+    const hctx = vm.createContext({ window: { LM: mctx['LM'] }, LM: mctx['LM'] });
     const eyeClick = vm.runInContext('(' + cut('LMexpress/engine/core/app/app-ui-bindings.js', /on\("click", "#stream-mode", (function \(\) \{[\s\S]*?\n\s*\})\);/, 'the eye handler') + ')', hctx) as () => void;
     const miniClick = vm.runInContext('(' + cut('LMexpress/modules/boot/event-bindings.js', /\$\('#lm-mini-diagnostics, #lm-mini-history, #lm-mini-streamer'\)\.click\(\/\*\*[^*]*\*\/ (function \(e\) \{[\s\S]*?\n\s*\})\);/, 'the Mini Scripts handler') + ')', hctx) as (this: { id: string; blur(): void }, e: { detail: number }) => void;
     const setStreamMode = vm.runInContext('(function () {' + cut('LMexpress/engine/core/app/app-menu-panels.js', /setStreamMode\(\) \{([\s\S]*?)\n\s*\},/, 'setStreamMode') + '})', hctx) as () => void;
@@ -4732,15 +4732,15 @@ function miniScriptsChecks(): void {
 
     /* the eye and the Mini Scripts button: one state, saved */
     eyeClick();
-    const eyeOn = s.isActive() && settings.streamMode === true && rootCls.has('lm-streamer-active') && eye.classList.contains('ogicon-eye-blocked') &&
+    const eyeOn = s.isActive() && settings['streamMode'] === true && rootCls.has('lm-streamer-active') && eye.classList.contains('ogicon-eye-blocked') &&
         miniBtn.classList.contains('active') && eye.attrs['aria-pressed'] === 'true' && same() && settingWrites.join() === 'streamMode=true';
     pressMini();
-    const miniOff = !s.isActive() && settings.streamMode === false && !rootCls.has('lm-streamer-active') && !eye.classList.contains('ogicon-eye-blocked') &&
+    const miniOff = !s.isActive() && settings['streamMode'] === false && !rootCls.has('lm-streamer-active') && !eye.classList.contains('ogicon-eye-blocked') &&
         !miniBtn.classList.contains('active') && miniBtn.attrs['aria-pressed'] === 'false' && same() && settingWrites.join() === 'streamMode=true,streamMode=false';
     pressMini();
-    const miniOn = s.isActive() && settings.streamMode === true && eye.classList.contains('ogicon-eye-blocked') && same();
+    const miniOn = s.isActive() && settings['streamMode'] === true && eye.classList.contains('ogicon-eye-blocked') && same();
     eyeClick();
-    const eyeOff = !s.isActive() && settings.streamMode === false && same();
+    const eyeOff = !s.isActive() && settings['streamMode'] === false && same();
     check('#195 one Streamer Mode: the eye by the nick and the Mini Scripts button switch the same state, saved as streamMode (only that setting is written); both show it (ogicon-eye-blocked / active, aria-pressed, the same label)',
         eyeOn && miniOff && miniOn && eyeOff, JSON.stringify({ eyeOn, miniOff, miniOn, eyeOff, settingWrites, eye: eye.classes, mini: miniBtn.classes, eyeAttrs: eye.attrs, miniAttrs: miniBtn.attrs }));
 
@@ -4758,10 +4758,10 @@ function miniScriptsChecks(): void {
 
     /* the saved streamMode: application.setStreamMode (the start, an import) shows it without writing it */
     settingWrites = [];
-    settings.streamMode = true;
+    settings['streamMode'] = true;
     setStreamMode();
     const restoredOn = s.isActive() && rootCls.has('lm-streamer-active') && eye.classList.contains('ogicon-eye-blocked') && settingWrites.length === 0;
-    settings.streamMode = false;
+    settings['streamMode'] = false;
     setStreamMode();
     const restoredOff = !s.isActive() && !rootCls.has('lm-streamer-active') && settingWrites.length === 0;
     /* a page that starts with streamMode saved on hides from the moment mini-scripts.js loads */
@@ -4774,9 +4774,9 @@ function miniScriptsChecks(): void {
         }
     };
     const loadCls = new Set<string>();
-    lctx.window = lctx;
+    lctx['window'] = lctx;
     vm.runInContext(fs.readFileSync(path.join(modDir, 'ui', 'mini-scripts.js'), 'utf8'), vm.createContext(lctx));
-    const onAtLoad = loadCls.has('lm-streamer-active') && (lctx.LM as { ui: MiniUi }).ui.streamer!.isActive();
+    const onAtLoad = loadCls.has('lm-streamer-active') && (lctx['LM'] as { ui: MiniUi }).ui.streamer!.isActive();
     check('#195 one Streamer Mode: a saved streamMode is the mode after a reload (on from the load of mini-scripts.js; application.setStreamMode shows the saved value both ways without writing it)',
         restoredOn && restoredOff && onAtLoad, JSON.stringify({ restoredOn, restoredOff, onAtLoad, settingWrites }));
 
@@ -4790,11 +4790,11 @@ function miniScriptsChecks(): void {
     const setOpt = vm.runInContext('(' + cut('LMexpress/engine/core/app/app-menu-build.js', /var setOpt = (function \(k, v\) \{[\s\S]*?\n\s*\});/, 'the preset setOpt') + ')', pctx) as (k: string, v: unknown) => void;
     const savedSettings = JSON.stringify(settings);
     if (presetSet) Object.keys(presetSet).forEach((k) => setOpt(k, presetSet[k]));
-    const presetOn = !!presetSet && presetSet.streamMode === true && s.isActive() && settings.streamMode === true && eye.classList.contains('ogicon-eye-blocked');
+    const presetOn = !!presetSet && presetSet['streamMode'] === true && s.isActive() && settings['streamMode'] === true && eye.classList.contains('ogicon-eye-blocked');
     /* back as it was (Undo writes the old values the same way) */
     const old = JSON.parse(savedSettings) as Record<string, unknown>;
     Object.keys(presetSet || {}).forEach((k) => setOpt(k, old[k]));
-    const presetUndo = !s.isActive() && settings.streamMode === false;
+    const presetUndo = !s.isActive() && settings['streamMode'] === false;
     check('#195 one Streamer Mode: the Streamer preset turns it on (streamMode through setSettings and setStreamMode), its Undo turns it off',
         presetOn && presetUndo, JSON.stringify({ presetSet, presetOn, presetUndo }));
 
@@ -4823,26 +4823,26 @@ function miniScriptsChecks(): void {
         LM: { ui: { streamer: { isActive: () => streamerActive } } },
         toastr: { success: mkShow('success'), info: mkShow('info'), warning: mkShow('warning'), error: mkShow('error') }
     };
-    nctx.window = nctx;
+    nctx['window'] = nctx;
     vm.runInContext(fs.readFileSync(path.join(modDir, 'notifications.js'), 'utf8'), vm.createContext(nctx), { filename: 'notifications.js' });
-    const NT = nctx.toastr as Record<string, (m: string, t?: string, o?: object) => unknown>;
-    const NA = nctx.LMNotifications as { showAlways(type: string, m: string, t?: string, o?: object): unknown; _core: { STREAMER_PRIVATE: string[] } };
+    const NT = nctx['toastr'] as Record<string, (m: string, t?: string, o?: object) => unknown>;
+    const NA = nctx['LMNotifications'] as { showAlways(type: string, m: string, t?: string, o?: object): unknown; _core: { STREAMER_PRIVATE: string[] } };
     const kinds = NA._core.STREAMER_PRIVATE;
     streamerActive = true;
     /* game and system notices: no lmPrivate, shown (also an unknown lmPrivate: the list decides) */
-    NT.info!('Brewing started');
-    NT.warning!('<b>[Multibox]:</b> game2.mbAcc.loginHold');
-    NT.error!('Connection lost');
-    NT.info!('respawn', '', { timeOut: 1000 });
-    NT.info!('unlisted', '', { lmPrivate: 'other' });
+    NT['info']!('Brewing started');
+    NT['warning']!('<b>[Multibox]:</b> game2.mbAcc.loginHold');
+    NT['error']!('Connection lost');
+    NT['info']!('respawn', '', { timeOut: 1000 });
+    NT['info']!('unlisted', '', { lmPrivate: 'other' });
     const gameShown = shown.join('|') === 'info:Brewing started|warning:<b>[Multibox]:</b> game2.mbAcc.loginHold|error:Connection lost|info:respawn|info:unlisted';
     shown.length = 0;
-    kinds.forEach((k) => { NT.success!('private ' + k, '', { lmPrivate: k }); NT.warning!('private ' + k, '', { lmPrivate: k }); });
+    kinds.forEach((k) => { NT['success']!('private ' + k, '', { lmPrivate: k }); NT['warning']!('private ' + k, '', { lmPrivate: k }); });
     NA.showAlways('info', 'muted users', '', { lmPrivate: 'chat' });
     const privateHeld = shown.length === 0;
     streamerActive = false;
-    NT.info!('chat line', '', { lmPrivate: 'chat' });
-    NT.info!('plain');
+    NT['info']!('chat line', '', { lmPrivate: 'chat' });
+    NT['info']!('plain');
     const offShown = shown.join('|') === 'info:chat line|info:plain' && marked.join('|') === 'chat line>lm-private-toast';
     /* every lmPrivate the page's scripts pass is one of the held kinds */
     const used = new Set<string>();
@@ -4869,11 +4869,11 @@ function miniScriptsChecks(): void {
         LM: { ui: { miniScripts: { closeView() { closed++; } } } }, seticon: 'YES', setmessagecom: 'YES', setyt: 'YES', setscriptingcom: 'YES',
         $: (sel: string) => ({ show() { ptStates2[sel] = true; return this; }, hide() { ptStates2[sel] = false; return this; }, addClass() { return this; }, removeClass() { return this; }, attr() { return this; } })
     };
-    pt.window = pt;
+    pt['window'] = pt;
     vm.runInContext(fs.readFileSync(path.join(modDir, 'ui', 'panel-toggles.js'), 'utf8'), vm.createContext(pt));
-    (pt.setscriptingfunction as () => void)();
+    (pt['setscriptingfunction'] as () => void)();
     const openNoClose = ptStates2['#scripting-hud'] === true && closed === 0;
-    (pt.setytfunction as () => void)();
+    (pt['setytfunction'] as () => void)();
     const closedWithRow = ptStates2['#scripting-hud'] === false && closed === 1;
     const domSrc = fs.readFileSync(path.join(modDir, 'boot', 'dom-setup.js'), 'utf8');
     const bindSrc = fs.readFileSync(path.join(modDir, 'boot', 'event-bindings.js'), 'utf8');
