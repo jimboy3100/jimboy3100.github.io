@@ -20,8 +20,9 @@ const FIXTURE = 'developers/tests/fixtures/live-day-fixture.js', FIXTURE3 = 'dev
 /* the published days (manifest.json, owner approval 2026-12-08) */
 const PUBLISHED: readonly string[] = ['01-01', '01-02'];
 /* staged in its date folder, complete but not in the manifest: January 6, Clan Warfare (#221: its
- * thresholds need real clan play first) */
-const STAGED: readonly string[] = ['01-06'];
+ * thresholds need real clan play first); the #223 batch B4 packages (each with its tests.js), staged
+ * until certification on official captures and the owner's approval */
+const STAGED: readonly string[] = ['01-06', '01-18'];
 let fail = 0;
 const check = (n: string, c: unknown, info?: unknown): void => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || info === undefined ? '' : '  [' + JSON.stringify(info) + ']')); if (!c) fail++; };
 
@@ -1300,9 +1301,9 @@ function sourceTests(): void {
         else other.push(...files.map(f => d + '/' + f));
     }
     const complete = (files: readonly string[], readme?: boolean): boolean => ['r1/day.ts', 'r1/day.js', 'r1/description.json', 'r1/banner/index.html', 'r1/banner/style.css', 'r1/banner/banner.webp'].every(f => files.indexOf(f) >= 0) &&
-        files.every(f => /^r1\/(day\.(ts|js)|description\.json|banner\/)/.test(f) || (!!readme && f === 'r1/README.md'));
+        files.every(f => /^r1\/(day\.(ts|js)|description\.json|banner\/)/.test(f) || (!!readme && (f === 'r1/README.md' || f === 'r1/tests.js')));
     const listed = (manifest.days as { date?: unknown }[]).map(x => x.date);
-    check('S6 31 active monthly categories: only the published January 1 and 2 and the staged January 6 hold a package (day, description, banner; the staged one a README too, and no manifest entry); every other day folder only .gitkeep',
+    check('S6 31 active monthly categories: only the published January 1 and 2 and the staged days hold a package (day, description, banner; the staged ones a README and optional package tests too, and no manifest entry); every other day folder only .gitkeep',
         dirs === 31 && other.length === 0 && PUBLISHED.every(d => complete(published[d] || [])) && STAGED.every(d => complete(staged[d] || [], true) && listed.indexOf(d) < 0),
         [other.slice(0, 5), published, staged]);
 }
