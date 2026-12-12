@@ -116,8 +116,12 @@
         };
         applyBg();
         $('#copyLBBtn, #copyLBBtn2, #copySIPandPass, #copySIPPassLB').blur(applyBg);
-        if (window.SHOSHOBtn == 'true')
-            $('#SHOSHOBtn').click();
+        /* Settings > HUD Show Shortcuts and Show Everything (#203; the Tools tab buttons before) once the HUD exists */
+        var appV = window.application;
+        if (appV && typeof appV.setShortcutsRow === 'function')
+            appV.setShortcutsRow();
+        if (appV && typeof appV.setShowEverything === 'function')
+            appV.setShowEverything();
         var fieldMap = [
             ['minimapPicture', 'minimapbckimg', 'setminbgname'],
             ['leadbPicture', 'leadbimg', 'setleadbgname'],

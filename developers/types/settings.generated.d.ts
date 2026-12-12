@@ -149,6 +149,8 @@ interface LmSettingsValues {
     showChatImages: boolean; /* owner chat */
     showChatVideos: boolean; /* owner chat */
     showTop5: boolean; /* owner hud */
+    showShortcuts: boolean; /* owner hud */
+    showEverything: boolean; /* owner hud */
     showTargeting: boolean; /* owner hud */
     showLbData: boolean; /* owner hud */
     showLbSectors: boolean; /* owner hud */

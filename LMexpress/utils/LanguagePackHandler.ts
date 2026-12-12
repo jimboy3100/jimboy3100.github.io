@@ -31,12 +31,8 @@ else{
 	$("#LanguageAuthor").text(translator);
 }
 
-$("#SHOSHOBtn").click();
-$("#SHOSHOBtn").click();
 $("#MAINBTBtn").click();
 $("#MAINBTBtn").click();
-$("#HideAllBthn").click();
-$("#HideAllBthn").click();
 if (languagemod!=6){
 $('#region').replace("North America",Premadeletter134).replace("South America",Premadeletter135).replace("Europe",Premadeletter136).replace("Russia",Premadeletter137).replace("Turkey",Premadeletter138).replace("East Asia",Premadeletter139).replace("China",Premadeletter139a).replace("Oceania",Premadeletter140).replace(" -- Select a Region -- ",Premadeletter140a);
 }
@@ -419,7 +415,7 @@ $('#yt6data').attr('placeholder',Languageletter342b + " 6");
 $('#discwebhook1').attr('placeholder',Languageletter342 + ' 1').attr('data-original-title', Languageletter343 + '. https://discordapp.com/api/webhooks/.../...');
 $('#discwebhook2').attr('placeholder',Languageletter342 + ' 2').attr('data-original-title', Languageletter344 + '. https://discordapp.com/api/webhooks/.../...');
 
-/* #HideAllBthn's tooltip comes from LMexpress.js (lmx.ex.hideAllTip): Languageletter345 is the popup-blocked warning in English */
+/* Languageletter345 is the popup-blocked warning in English (Hide Everything is Settings > HUD Show Everything, #203) */
 
 $("#logoutbtn").text(Languageletter31); //for LM Express
 $("#CopyAll").attr('data-original-title',Languageletter26a); //for LM Express

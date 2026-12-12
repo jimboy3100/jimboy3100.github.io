@@ -39,7 +39,9 @@
 
     function enableshortcuts() {
         if ($('#IPBtn').attr('aria-pressed') === 'false') $('#IPBtn').click();
-        if ($('#SHOSHOBtn').attr('aria-pressed') === 'false') $('#SHOSHOBtn').click();
+        /* Settings > HUD Show Shortcuts (#203), through the normal setter: its switch follows */
+        var ms = window.defaultmapsettings, app = window.application;
+        if (ms && ms.showShortcuts === false && app && typeof app.setSettings === 'function') app.setSettings('showShortcuts', true);
     }
 
     /** @param {string} sel @param {unknown} value */

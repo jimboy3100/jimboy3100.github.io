@@ -4449,5 +4449,36 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         Object.values(wiring).every(Boolean), J(wiring));
 }
 
+/* #203 Settings > HUD Show Shortcuts and Show Everything (the Tools tab buttons before): both on by default; the old
+ * button's stored choice (SHOSHOBtn "true" / "false") is taken once by a save without the setting, on load and on
+ * import; no stored choice keeps the default; a save that has the setting keeps it */
+{
+    const F = (ctx as unknown as { lmFoldShortcutsRow(s: unknown, legacy: unknown): boolean }).lmFoldShortcutsRow;
+    const fold = (s: Record<string, unknown>, legacy: unknown) => ({ changed: F(s, legacy), v: s.showShortcuts });
+    const cases = {
+        defaults: D.showShortcuts === true && D.showEverything === true,
+        none: J(fold({}, null)) === J({ changed: false, v: undefined }),
+        junk: J(fold({}, 'yes')) === J({ changed: false, v: undefined }),
+        off: J(fold({}, 'false')) === J({ changed: true, v: false }),
+        on: J(fold({}, 'true')) === J({ changed: true, v: true }),
+        kept: J(fold({ showShortcuts: true }, 'false')) === J({ changed: false, v: true }),
+        notObject: F(null, 'false') === false
+    };
+    const st = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-settings-storage.ts'), 'utf8');
+    const am = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-menu.ts'), 'utf8');
+    const mb = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-menu-build.ts'), 'utf8');
+    const ds = fs.readFileSync(path.join(root, 'LMexpress/modules/boot/dom-setup.ts'), 'utf8');
+    const eb = fs.readFileSync(path.join(root, 'LMexpress/modules/boot/event-bindings.ts'), 'utf8');
+    const wiring = {
+        load: /lmFoldShortcutsRow\(settings, _lmOldRow\)/.test(st) && /getItem\('SHOSHOBtn'\)/.test(st),
+        importFold: /lmFoldShortcutsRow\(_impS, /.test(am),
+        setters: /case 'showShortcuts':\s*this\.setShortcutsRow\(\);/.test(am) && /case 'showEverything':\s*this\.setShowEverything\(\);/.test(am),
+        hudGroup: /addOptions\(\["showShortcuts", "showEverything", [^\]]*\], "hudGroup"\)/.test(mb),
+        toolsGone: !/id="SHOSHOBtn"|id="HideAllBthn"/.test(ds) && !/\$\('#(SHOSHOBtn|HideAllBthn)'\)/.test(eb)
+    };
+    check('#203 Show Shortcuts / Show Everything: on by default, the old button\'s choice taken once (load and import), no choice keeps the default, Settings > HUD rows, Tools buttons gone',
+        Object.values(cases).every(Boolean) && Object.values(wiring).every(Boolean), J(Object.assign({}, cases, wiring)));
+}
+
 console.log(fail ? fail + ' settings check(s) FAILED' : 'all settings checks passed');
 process.exit(fail ? 1 : 0);

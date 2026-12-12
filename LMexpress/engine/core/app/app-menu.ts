@@ -92,6 +92,9 @@
                 if (Object.prototype.hasOwnProperty.call(importValue, 'ogarioSettings') && lmStoredObjectView(importValue.ogarioSettings)) {
                     var _impS = importValue.ogarioSettings;
                     _impOldS = Object.assign(Object.create(null), _impS);
+                    /* the old Tools tab button Show / Hide Shortcuts (SHOSHOBtn) of an older export, when its
+                     * settings have no Show Shortcuts yet (as the load: lmFoldShortcutsRow, #203) */
+                    lmFoldShortcutsRow(_impS, lmStoredObjectView(importValue.legendSettings) ? importValue.legendSettings.SHOSHOBtn : null);
                     /* the preset Undo copy the import brings with the settings (or none: it removes the stored one) */
                     lmFoldLegacySettings(_impS, Object.prototype.hasOwnProperty.call(importValue, 'lmPresetUndo') ? importValue.lmPresetUndo : null);
                     /* an older export with "Renderer: PixiJS" off: told once the import is applied */
@@ -846,6 +849,12 @@
                         break;
                     case 'showTop5':
                         this.setTop5();
+                        break;
+                    case 'showShortcuts':
+                        this.setShortcutsRow();
+                        break;
+                    case 'showEverything':
+                        this.setShowEverything();
                         break;
                     case 'showTargeting':
                         this.setTargetingHUD();

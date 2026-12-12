@@ -1086,6 +1086,9 @@ interface LmApplication {
     setDisableChat(): void;
     setShowChatBox(): void;
     setTop5(): void;
+    /* Settings > HUD Show Shortcuts / Show Everything (#203, app-visibility.js) */
+    setShortcutsRow(): void;
+    setShowEverything(): void;
     setTargetingHUD(): void;
     displayTime(): void;
     setCenteredLb(): void;

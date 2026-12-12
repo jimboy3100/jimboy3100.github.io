@@ -209,5 +209,22 @@
       if (vis() !== allGroups || $('#og-options .lm-ss-reset').length || $('#lm-ss-empty').css('display') !== 'none' || mod.attr('aria-pressed') !== 'false') fail.push('#206 off does not restore every group');
     }
   } catch (e) { fail.push('#206 probe: ' + e); }
+  // #203 Show Shortcuts and Show Everything: Settings > HUD switches, on at defaults, the Tools buttons gone; off hides
+  // the HUD boxes by one page class, the menu stays; on again gives each box back as its own setting left it
+  try {
+    const hud = $('.hudGroup');
+    for (const k of ['showShortcuts', 'showEverything']) {
+      if (!hud.find('#' + k).length) fail.push('#203 ' + k + ' not in Settings > HUD');
+      else if ($('#' + k).prop('checked') !== (sRec[k] !== false)) fail.push('#203 ' + k + ' switch does not show its value');
+    }
+    if ($('#SHOSHOBtn, #HideAllBthn').length) fail.push('#203 a Tools tab button is still there');
+    if (sRec.showEverything !== false) {
+      const lbShown = $('#leaderboard-hud').css('display');
+      application.setSettings('showEverything', false);
+      const hidden = document.documentElement.classList.contains('lm-hide-everything') && $('#leaderboard-hud').css('display') === 'none' && $('#og-options').length > 0;
+      application.setSettings('showEverything', true);
+      if (!hidden || document.documentElement.classList.contains('lm-hide-everything') || $('#leaderboard-hud').css('display') !== lbShown) fail.push('#203 Show Everything off/on does not hide and give back the HUD');
+    }
+  } catch (e) { fail.push('#203 probe: ' + e); }
   return { fail, info };
 })()

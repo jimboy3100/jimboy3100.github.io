@@ -43,7 +43,10 @@
                         var rawUndo = window.localStorage.getItem('lmPresetUndo');
                         try { undo = JSON.parse(rawUndo || 'null'); } catch (e) { undo = null; }
                     }
-                    if (/** @type {number} */ ((/** @type {unknown} */ (((lmFoldLegacySettings(settings, undo))) as unknown)) as number) | /** @type {number} */ ((/** @type {unknown} */ (((lmHudAdoptOld(settings, false, true))) as unknown)) as number) | /** @type {number} */ ((/** @type {unknown} */ (((_lmPerfGone)) as unknown)) as number)) {
+                    /* the old Tools tab button Show / Hide Shortcuts, once (lmFoldShortcutsRow, #203) */
+                    var _lmOldRow: string | null = null;
+                    if (!Object.prototype.hasOwnProperty.call(settings, 'showShortcuts')) { try { _lmOldRow = window.localStorage.getItem('SHOSHOBtn'); } catch (eRow) { } }
+                    if (/** @type {number} */ ((/** @type {unknown} */ (((lmFoldLegacySettings(settings, undo))) as unknown)) as number) | /** @type {number} */ ((/** @type {unknown} */ (((lmHudAdoptOld(settings, false, true))) as unknown)) as number) | /** @type {number} */ ((/** @type {unknown} */ (((_lmPerfGone)) as unknown)) as number) | /** @type {number} */ ((/** @type {unknown} */ (((lmFoldShortcutsRow(settings, _lmOldRow))) as unknown)) as number)) {
                         try { window.localStorage.setItem('ogarioSettings', JSON.stringify(settings)); }
                         catch (e) { _lmMigrationSaved = false; }
                     }

@@ -1735,7 +1735,7 @@ function verifyStartupCoordination(): void {
     const initFnEnd = chatUploadSrc.indexOf('\n    });\n    Object.defineProperty(application', initFnAt);
     const appObj = vm.runInNewContext('({' + chatUploadSrc.slice(initSliceStart, preEnd) + '\n' + chatUploadSrc.slice(initFnAt, initFnEnd) +
         ', updateInterval: 1000, setupSkinUploadInterface() { throw new Error("up"); }, setMessageSound() { throw new Error("m"); }, setCommandSound() { this.cs = 1; }, setvirusSound() {}, _lmLoadOptSounds() {}, setChatSoundsBtn() { throw new Error("btn"); }' +
-        ', loadSettings() {}, loadProfiles() {}, setLang() {}, setMenu() {}, setUI() {}, setShowQuickMenu() {}, syncQuickPanels() {}, setShowSkinsPanel() {}, setProfile() {}, setMainButtons() {}, setStreamMode() {}, setHideSkinUrl() {}, setMiniMap() {}, setAutoResp() {}, setDisableChat() {}, setShowChatBox() {}, setTop5() {}, setTargetingHUD() {}, displayTime() {}, setCenteredLb() {}, setVanillaSkins() {}, setTweenMaxEffect() {}, displayStats() {}, setBlockPopups() {}, setFBIDs() {}, updateTeamPlayers() {} })', appCtx) as {
+        ', loadSettings() {}, loadProfiles() {}, setLang() {}, setMenu() {}, setUI() {}, setShowQuickMenu() {}, syncQuickPanels() {}, setShowSkinsPanel() {}, setProfile() {}, setMainButtons() {}, setStreamMode() {}, setHideSkinUrl() {}, setMiniMap() {}, setAutoResp() {}, setDisableChat() {}, setShowChatBox() {}, setTop5() {}, setShowEverything() {}, setTargetingHUD() {}, displayTime() {}, setCenteredLb() {}, setVanillaSkins() {}, setTweenMaxEffect() {}, displayStats() {}, setBlockPopups() {}, setFBIDs() {}, updateTeamPlayers() {} })', appCtx) as {
         init(): void;
         _lmAppInitState?: string;
         cs?: number;
@@ -3709,83 +3709,92 @@ function runOrderedRunner(html: string, preload: boolean): { log: RunnerTag[]; d
     };
     return { log, drain };
 }
-/* #146 LM-SOFT-HUD-01 / 02: the shortcuts button (SHOSHOBtn) and Hide All (HideAllBthn), their real click handlers
- * of boot/event-bindings.js on a stateful jQuery stand-in: a full or blocked storage does not stop the row and its
- * label after the button changed; a row turned off during Hide All stays off when Hide All ends */
+/* #146 LM-SOFT-HUD-01 / 02, #203: Settings > HUD Show Shortcuts and Show Everything (the Tools tab buttons SHOSHOBtn
+ * and HideAllBthn before), the real setShortcutsRow / setShowEverything of app-visibility.js on a stateful jQuery and
+ * document stand-in: all four combinations; a full or blocked storage does not stop the row; a row (or another HUD
+ * box) turned off while everything is hidden stays off when everything shows again; the style is added once */
 function verifyHudToggles(): void {
-    type H = (this: unknown, e: unknown) => void;
-    interface El { id: string; display: string; attrs: Record<string, string>; cls: Set<string>; html: string }
+    interface El { id: string; display: string }
     const els: Record<string, El> = {};
-    const el = (id: string): El => els[id] || (els[id] = { id, display: 'block', attrs: {}, cls: new Set(), html: '' });
-    const handlers: Record<string, H[]> = {};
+    const el = (id: string): El => els[id] || (els[id] = { id, display: 'block' });
     const idsOf = (sel: string): string[] => sel.split(',').map((s) => s.trim()).filter((s) => s.startsWith('#')).map((s) => s.slice(1));
-    const jq = (list: El[], sel: string): unknown => {
+    const jq = (list: El[]): unknown => {
         const self: unknown = new Proxy(function () { }, {
             get(_t, k) {
                 if (k === 'length') return list.length;
-                if (k === 'attr') return (n: string, v?: unknown) => { if (v === undefined) return list[0] ? list[0].attrs[n] : undefined; list.forEach((e) => { e.attrs[n] = String(v); }); return self; };
-                if (k === 'toggleClass') return (c: string, on: boolean) => { list.forEach((e) => { if (on) e.cls.add(c); else e.cls.delete(c); }); return self; };
                 if (k === 'show') return () => { list.forEach((e) => { e.display = 'block'; }); return self; };
                 if (k === 'hide') return () => { list.forEach((e) => { e.display = 'none'; }); return self; };
-                if (k === 'html') return (h: string) => { list.forEach((e) => { e.html = h; }); return self; };
-                if (k === 'css') return (p: string) => (p === 'display' && list[0] ? list[0].display : self);
-                if (k === 'filter') return (f: (this: El) => boolean) => jq(list.filter((e) => f.call(e)), sel);
-                if (k === 'not') return (s: string) => { const out = idsOf(s); return jq(list.filter((e) => out.indexOf(e.id) < 0), sel); };
-                if (k === 'click') return (fn?: H) => {
-                    if (typeof fn === 'function') { (handlers[sel] = handlers[sel] || []).push(fn); return self; }
-                    for (const e of list) for (const h of handlers['#' + e.id] || []) h.call(e, {});
-                    return self;
-                };
                 return () => self;
             }
         });
         return self;
     };
     let quota = true;
+    let writes = 0;
+    const stored: Record<string, string> = {};
+    const htmlCls = new Set<string>();
+    const styles: { id: string, textContent: string }[] = [];
+    const closed: string[] = [];
+    const ms: Record<string, unknown> = { showShortcuts: true, showEverything: true };
     const ctx: Record<string, unknown> = {
         console: { log() { }, warn() { } },
-        localStorage: { getItem: () => null, setItem: () => { if (quota) throw new Error('QuotaExceededError'); } },
-        $: (s: unknown) => (typeof s === 'string' ? jq(idsOf(s).map(el), s) : jq(s && typeof s === 'object' && 'id' in s ? [s as El] : [], '(node)')),
-        esc: (s: unknown) => String(s), LM: {}, Premadeletter42: 'SHOW', Premadeletter43: 'HIDE', Premadeletter48: 'ALL-HIDDEN', Premadeletter49: 'ALL-SHOWN'
+        defaultmapsettings: ms,
+        localStorage: { getItem: (k: string) => (k in stored ? stored[k] : null), setItem: (k: string, v: string) => { writes++; if (quota) throw new Error('QuotaExceededError'); stored[k] = v; } },
+        $: (s: unknown) => jq(typeof s === 'string' ? idsOf(s).map(el) : []),
+        LM: { ui: { PANELS: { images: 1, scripting: 1 }, hidePanel: (n: string) => { closed.push(n); } } },
+        document: {
+            getElementById: (id: string) => styles.find((st) => st.id === id) || null,
+            createElement: () => ({ id: '', textContent: '' }),
+            head: { appendChild: (st: { id: string, textContent: string }) => { styles.push(st); } },
+            documentElement: { classList: { toggle: (c: string, on: boolean) => { if (on) htmlCls.add(c); else htmlCls.delete(c); } } }
+        }
     };
     ctx.window = ctx;
     vm.createContext(ctx);
-    testHelpers.loadNamespace(ctx);
-    const js = fs.readFileSync(path.join(root, 'LMexpress/modules/boot/event-bindings.js'), 'utf8');
-    for (const id of ['SHOSHOBtn', 'HideAllBthn']) vm.runInContext(testHelpers.needBlock(js, "$('#" + id + "').click(/** @this {HTMLElement} */ function () {", 'event-bindings.js') + ');', ctx);
-    const huds = ['shortcuts-hud', 'exp-bar', 'time-hud', 'leaderboard-hud', 'minimap-hud', 'stats-hud', 'top5-hud', 'target-hud', 'target-panel-hud'];
+    const js = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-visibility.js'), 'utf8');
+    vm.runInContext('var app = { ' + testHelpers.needBlock(js, 'setShortcutsRow() {', 'app-visibility.js') + ', ' +
+        testHelpers.needBlock(js, 'setShowEverything() {', 'app-visibility.js') + ' };', ctx);
+    const app = ctx.app as { setShortcutsRow(): void, setShowEverything(): void };
+    const apply = (): string => { try { app.setShortcutsRow(); app.setShowEverything(); return ''; } catch (e) { return String(e); } };
+    /* what the player sees: the box's own display, unless the page class hides it through the injected style */
+    const hiddenByAll = (): string[] => (styles[0] ? (styles[0].textContent.match(/#[\w-]+/g) || []).map((s) => s.slice(1)) : []);
+    const seen = (id: string): boolean => el(id).display === 'block' && !(htmlCls.has('lm-hide-everything') && hiddenByAll().indexOf(id) >= 0);
+    const huds = ['shortcuts-hud', 'exp-bar', 'time-hud', 'leaderboard-hud', 'minimap-hud', 'stats-hud', 'top5-hud', 'target-hud', 'target-panel-hud', 'images-hud'];
     huds.forEach(el);
     el('shortcuts-hud').display = 'none'; el('target-hud').display = 'none';
-    el('SHOSHOBtn').attrs['aria-pressed'] = 'false'; el('HideAllBthn').attrs['aria-pressed'] = 'false';
-    const click = (id: string): string => { try { (ctx.$ as (s: string) => { click(): void })('#' + id).click(); return ''; } catch (e) { return String(e); } };
-    /* HUD-01: storage full: the press still shows the row, its label and pressed state; the next press hides it */
-    const err1 = click('SHOSHOBtn');
-    const on = el('SHOSHOBtn').attrs['aria-pressed'] === 'true' && el('SHOSHOBtn').cls.has('active') && el('shortcuts-hud').display === 'block' && /HIDE/.test(el('SHOSHOBtn').html);
-    const err2 = click('SHOSHOBtn');
-    const off = el('SHOSHOBtn').attrs['aria-pressed'] === 'false' && el('shortcuts-hud').display === 'none' && /SHOW/.test(el('SHOSHOBtn').html);
-    assert(!err1 && !err2 && on && off, '#146 LM-SOFT-HUD-01: a full storage stops neither press (' + JSON.stringify({ err1, err2, on, off }) + ')');
-    /* HUD-02: shortcuts on, Hide All, shortcuts turned off, Hide All ends: the row stays off, the rest comes back
-     * as it was (the target HUD hidden before stays hidden) */
+    /* HUD-01: storage full: the row still shows */
+    const err1 = apply();
+    const rowOnFull = seen('shortcuts-hud') && writes > 0;
     quota = false;
-    click('SHOSHOBtn');
-    click('HideAllBthn');
-    const allHidden = huds.every((id) => el(id).display === 'none');
-    click('SHOSHOBtn');
-    click('HideAllBthn');
-    const back = el('shortcuts-hud').display === 'none' && el('minimap-hud').display === 'block' && el('leaderboard-hud').display === 'block' && el('target-hud').display === 'none';
-    /* with the row on, Hide All gives it back */
-    click('SHOSHOBtn'); click('HideAllBthn'); click('HideAllBthn');
-    const rowBack = el('shortcuts-hud').display === 'block';
-    /* #146 RA-19-05: non-shortcut HUDs whose setting is turned off during Hide All stay off on exit */
-    (ctx as Record<string, unknown>).defaultmapsettings = { showTop5: true, showMiniMap: true, showStats: true, showTime: true, showTargeting: false };
-    click('HideAllBthn');
-    ((ctx as Record<string, unknown>).defaultmapsettings as Record<string, boolean>).showTop5 = false;
+    /* the four combinations */
+    const combos: string[] = [];
+    for (const sc of [true, false]) for (const ev of [true, false]) {
+        ms.showShortcuts = sc; ms.showEverything = ev;
+        const err = apply();
+        const ok = !err && seen('shortcuts-hud') === (sc && ev) && seen('minimap-hud') === ev && seen('leaderboard-hud') === ev && !seen('target-hud') &&
+            stored.SHOSHOBtn === String(sc) && (sc || (el('images-hud').display === 'none' && closed.indexOf('images') >= 0 && closed.indexOf('scripting') >= 0));
+        if (!ok) combos.push(sc + '/' + ev + (err ? ' ' + err : ''));
+        el('images-hud').display = 'block';
+    }
+    /* HUD-02: everything off, then the row and the teamboard turned off, everything on: both stay off, the rest comes back */
+    ms.showShortcuts = true; ms.showEverything = true; apply();
+    ms.showEverything = false; apply();
+    const allHidden = huds.every((id) => !seen(id));
+    ms.showShortcuts = false; app.setShortcutsRow();
     el('top5-hud').display = 'none';
-    click('HideAllBthn');
-    const top5StaysOff = el('top5-hud').display === 'none' && el('minimap-hud').display === 'block';
-    assert(allHidden && back && rowBack && top5StaysOff, '#146 LM-SOFT-HUD-02 / RA-19-05: Hide All keeps disabled shortcut and non-shortcut HUDs off (' +
-        JSON.stringify({ allHidden, back, rowBack, top5StaysOff, row: el('shortcuts-hud').display, top5: el('top5-hud').display }) + ')');
-    console.log('ok #146 LM-SOFT-HUD-01/02 shortcuts button and Hide All: a full storage stops no press; a row turned off during Hide All stays off');
+    ms.showEverything = true; app.setShowEverything();
+    const back = !seen('shortcuts-hud') && !seen('top5-hud') && seen('minimap-hud') && seen('leaderboard-hud') && !seen('target-hud');
+    /* with the row on, everything on gives it back */
+    ms.showShortcuts = true; ms.showEverything = false; apply(); ms.showEverything = true; apply();
+    const rowBack = seen('shortcuts-hud');
+    /* the old key is written only when it changes; the style only once */
+    const w0 = writes; apply(); apply();
+    const quiet = writes === w0 && styles.length === 1;
+    /* the menu and Settings are never in the hidden list (the switch stays reachable) */
+    const menuFree = ['main-menu', 'og-options', 'overlays', 'quick-menu'].every((id) => hiddenByAll().indexOf(id) < 0);
+    assert(!err1 && rowOnFull && !combos.length && allHidden && back && rowBack && quiet && menuFree,
+        '#146 LM-SOFT-HUD-01/02, #203: Show Shortcuts and Show Everything (' + JSON.stringify({ err1, rowOnFull, combos, allHidden, back, rowBack, quiet, menuFree }) + ')');
+    console.log('ok #146 LM-SOFT-HUD-01/02, #203 Show Shortcuts / Show Everything: four combinations, a full storage stops nothing, boxes turned off while everything is hidden stay off');
 }
 /* the menu background on #legend (init.js triggerLMbtns) goes through the theme's _lmCssUrl (theme-presets.js)
  * as the menu panels' copy: it was set as an unquoted url(...), so a path with a space, a parenthesis or a quote

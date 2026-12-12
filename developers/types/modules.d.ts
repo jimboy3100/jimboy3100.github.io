@@ -1487,7 +1487,6 @@ interface Window {
     legmaincolor?: string | undefined;
     /* modules/boot/event-bindings.js */
     _lmBootEventBindingsLoaded?: boolean;
-    _lmHiddenHuds?: LmJQuery | null;
     CopyTkPwLb2?: string;
     searching?: boolean;
     semiurl2?: string;

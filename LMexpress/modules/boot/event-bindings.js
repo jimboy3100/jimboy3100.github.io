@@ -339,73 +339,8 @@
             }
             return (window.lastIP = $('#server-token').val());
         });
-        $('#HideAllBthn').tooltip({ title: function () { return xT('lmx.ex.hideAllTip'); }, placement: 'bottom' });
-        $('#SHOSHOBtn').click(/** @this {HTMLElement} */ function () {
-            var checked = $(this).attr('aria-pressed') !== 'true';
-            $(this).attr('aria-pressed', String(checked)).toggleClass('active', checked);
-            /* the saved choice ('true' / 'false', read back as text by boot-state.js) is best effort: a full
-             * or blocked storage (lsSet) no longer stops the row and its label after the button changed */
-            if (checked) {
-                window.lmUtil.lsSet('SHOSHOBtn', 'true');
-                $('#shortcuts-hud').show();
-                $(this).html('<i class="fa fa-puzzle-piece"></i>' + esc(window.Premadeletter43));
-            }
-            else {
-                window.lmUtil.lsSet('SHOSHOBtn', 'false');
-                $('#shortcuts-hud, #images-hud, #scripting-hud, #msgcommands-hud, #yt-hud').hide();
-                $(this).html('<i class="fa fa-puzzle-piece"></i>' + esc(window.Premadeletter42));
-                /* its rows close through panel-toggles.js, which also resets their flags: one press reopens a row */
-                var ui = /** @type {{ hidePanel?: (name: string) => void, PANELS?: Record<string, unknown> }} */ (LM.ui || {});
-                if (ui.hidePanel && ui.PANELS)
-                    Object.keys(ui.PANELS).forEach(ui.hidePanel);
-            }
-        });
-        $('#HideAllBthn').click(/** @this {HTMLElement} */ function () {
-            var checked = $(this).attr('aria-pressed') !== 'true';
-            $(this).attr('aria-pressed', String(checked)).toggleClass('active', checked);
-            var hudSel = '#shortcuts-hud,#exp-bar,#time-hud,#leaderboard-hud,#minimap-hud,#stats-hud,#top5-hud,#target-hud,#target-panel-hud';
-            /* the shortcuts row and HUD elements whose settings were turned off during Hide All stay off (#146 LM-SOFT-HUD-02 / RA-19-05) */
-            var noRow = $('#SHOSHOBtn').attr('aria-pressed') !== 'true' ? '#shortcuts-hud' : '';
-            if (checked) {
-                /* the Mini Scripts row and its panel close with the HUD (a recording goes on) */
-                if (LM.ui && LM.ui.hidePanel)
-                    LM.ui.hidePanel('scripting');
-                window._lmHiddenHuds = $(hudSel).filter(/** @this {HTMLElement} */ function () { return $(this).css('display') !== 'none'; });
-                $(hudSel).hide();
-                $(this).html('<i class="fa fa-exclamation-triangle"></i>' + esc(window.Premadeletter48));
-            }
-            else {
-                var hiddenSels = [];
-                if (noRow)
-                    hiddenSels.push(noRow);
-                var ms = typeof window.defaultmapsettings !== 'undefined' ? window.defaultmapsettings : null;
-                if (ms) {
-                    if (ms.showTop5 === false)
-                        hiddenSels.push('#top5-hud');
-                    if (ms.showMiniMap === false)
-                        hiddenSels.push('#minimap-hud');
-                    if (ms.showStats === false)
-                        hiddenSels.push('#stats-hud');
-                    if (ms.showTime === false)
-                        hiddenSels.push('#time-hud');
-                    if (ms.showTargeting === false)
-                        hiddenSels.push('#target-hud', '#target-panel-hud');
-                }
-                var skipSel = hiddenSels.join(',');
-                if (window._lmHiddenHuds) {
-                    (skipSel ? window._lmHiddenHuds.not(skipSel) : window._lmHiddenHuds).show();
-                    window._lmHiddenHuds = null;
-                    $(this).html('<i class="fa fa-exclamation-triangle"></i>' + esc(window.Premadeletter49));
-                }
-                else {
-                    var fallback = ['#shortcuts-hud', '#exp-bar', '#leaderboard-hud', '#minimap-hud', '#stats-hud', '#top5-hud', '#target-panel-hud', '#target-hud']
-                        .filter(function (s) { return hiddenSels.indexOf(s) < 0; }).join(',');
-                    if (fallback)
-                        $(fallback).show();
-                    $(this).html('<i class="fa fa-exclamation-triangle"></i>' + esc(window.Premadeletter49));
-                }
-            }
-        });
+        /* Show Shortcuts and Show Everything are Settings > HUD switches (#203; app-visibility.js setShortcutsRow /
+         * setShowEverything): the Tools tab buttons SHOSHOBtn and HideAllBthn are gone */
         $('#OpenuserScripts').click(function () {
             $('#main-menu, #skins-panel, #quick-menu, #exp-bar').hide();
             $('#userscripts').show();

@@ -1072,6 +1072,16 @@
       "owner": "hud",
       "default": true
     },
+    "showShortcuts": {
+      "label": "Show Shortcuts",
+      "owner": "hud",
+      "default": true
+    },
+    "showEverything": {
+      "label": "Show Everything",
+      "owner": "hud",
+      "default": true
+    },
     "showTargeting": {
       "label": "Show targeting",
       "owner": "hud",

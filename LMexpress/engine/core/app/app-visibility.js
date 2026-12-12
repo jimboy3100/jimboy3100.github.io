@@ -101,6 +101,41 @@
                 $('#top5-hud').hide();
             }
         },
+        /* Settings > HUD "Show Shortcuts" (#203; the Tools tab button Show / Hide Shortcuts before): the
+         * shortcut row; off also closes the panels it opens (panel-toggles.js hidePanel resets their flags,
+         * so one press opens a row again). The old key SHOSHOBtn follows it (the Legend Mod export, older
+         * copies), best effort: a full or blocked storage changes nothing here. */
+        setShortcutsRow() {
+            var on = defaultmapsettings.showShortcuts !== false;
+            if (on)
+                $('#shortcuts-hud').show();
+            else {
+                $('#shortcuts-hud, #images-hud, #scripting-hud, #msgcommands-hud, #yt-hud').hide();
+                var ui = (window.LM && window.LM.ui || {});
+                if (ui.hidePanel && ui.PANELS)
+                    Object.keys(ui.PANELS).forEach(ui.hidePanel);
+            }
+            try {
+                if (window.localStorage.getItem('SHOSHOBtn') !== String(on))
+                    window.localStorage.setItem('SHOSHOBtn', String(on));
+            }
+            catch (eRow) { }
+        },
+        /* Settings > HUD "Show Everything" (#203; the Tools tab button Hide Everything before): off hides the HUD
+         * boxes and the shortcut row's panels with one class (CSS, !important) and changes no box's own
+         * display, so on again each shows as its own setting left it, also one changed meanwhile (Show
+         * Shortcuts, minimap, stats...). The menu (Esc) and Settings are not hidden: the switch stays reachable. */
+        setShowEverything() {
+            /* what it hides: the HUD boxes the Tools tab button Hide Everything hid, and the shortcut row's panels */
+            var hideSel = '#shortcuts-hud,#exp-bar,#time-hud,#leaderboard-hud,#minimap-hud,#stats-hud,#top5-hud,#target-hud,#target-panel-hud,#images-hud,#scripting-hud,#msgcommands-hud,#yt-hud';
+            if (!document.getElementById('lm-hide-everything-style')) {
+                var st = document.createElement('style');
+                st.id = 'lm-hide-everything-style';
+                st.textContent = hideSel.split(',').map(function (s) { return 'html.lm-hide-everything ' + s; }).join(',') + '{display:none!important}';
+                document.head.appendChild(st);
+            }
+            document.documentElement.classList.toggle('lm-hide-everything', defaultmapsettings.showEverything === false);
+        },
         setTargetingHUD() {
             if (defaultmapsettings.showTargeting) {
                 $('#target-hud, #target-panel-hud').show();

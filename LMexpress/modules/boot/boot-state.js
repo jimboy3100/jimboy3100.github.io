@@ -172,7 +172,9 @@
     function loadericon() { }
     function loadersettings() {
         var shortcutToast = function () {
-            if (!failedReads.has('SHOSHOBtn') && !failedReads.has('checkonlyonce') && window.SHOSHOBtn != 'true' && window.toastr) {
+            /* the shortcut row off: Settings > HUD Show Shortcuts (#203; it is on by default) */
+            var rowOff = window.defaultmapsettings ? window.defaultmapsettings.showShortcuts === false : window.SHOSHOBtn != 'true';
+            if (!failedReads.has('SHOSHOBtn') && !failedReads.has('checkonlyonce') && rowOff && window.toastr) {
                 toastr.error(window.Premadeletter18 + '</br> <button id=enableshortcuts1 class="btn btn-sm btn-primary btn-play btn-enable-shortcuts" onclick="enableshortcuts();" style="margin-top: 10px;border-color: darkblue;">' +
                     window.Premadeletter19 + '</button><br><button class="btn btn-sm btn-warning btn-spectate btn-play btn-enable-shortcuts" style="width: 100%;margin-top: 10px;">' +
                     window.Premadeletter20 + '</button>', '', { timeOut: 15000, extendedTimeOut: 15000 }).css('width', '300px');

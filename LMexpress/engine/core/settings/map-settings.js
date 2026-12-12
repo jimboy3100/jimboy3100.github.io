@@ -198,6 +198,11 @@ var defaultmapsettings = {
     showChatImages: true,
     showChatVideos: true,
     showTop5: true,
+    /* Settings > HUD (#203; the Tools tab buttons before): the shortcut row on the minimap band (an older
+     * save takes the old button's stored choice once, lmFoldShortcutsRow), and the global HUD override
+     * (off hides the HUD boxes, each keeps its own setting: app-visibility.js setShowEverything) */
+    showShortcuts: true,
+    showEverything: true,
     showTargeting: true,
     showLbData: true,
     showLbSectors: true,
@@ -513,6 +518,8 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     showChatImages: { owner: 'chat', consumers: ['app-chat-upload', 'app-menu-build', 'auto-join'] },
     showChatVideos: { owner: 'chat', consumers: ['app-chat-upload', 'app-menu-build', 'auto-join'] },
     showTop5: { owner: 'hud', consumers: ['app-hud', 'app-visibility', 'app-menu', 'app-menu-build', 'hotkeysCommand'] },
+    showShortcuts: { owner: 'hud', consumers: ['app-visibility', 'app-menu', 'app-settings-storage', 'boot-state', 'server-search'] },
+    showEverything: { owner: 'hud', consumers: ['app-visibility', 'app-menu', 'chat-embeds'] },
     showTargeting: { owner: 'hud', consumers: ['app-hud', 'app-visibility', 'app-menu', 'app-menu-build', 'app-ui-bindings', 'app-targeting'] },
     showLbData: { owner: 'hud', consumers: ['app-menu-build', 'leaderboard'] },
     showLbSectors: { owner: 'hud', consumers: ['leaderboard'] },
@@ -687,6 +694,18 @@ function lmSettingValue(key, value) {
         return typeof lmAssetAddress === 'function' ? lmAssetAddress(value) : value;
     }
     return typeof value === typeof def ? value : undefined;
+}
+/* #203: the Tools tab button Show / Hide Shortcuts (localStorage SHOSHOBtn: "true" shown, "false" hidden; never
+ * pressed: hidden) became Settings > HUD "Show Shortcuts", on by default. A stored set from before it (no
+ * showShortcuts) takes the button's stored choice once; without one the new default applies. The old key stays
+ * (it follows the setting: app-visibility.js setShortcutsRow), as Theme > HUD Rounded corners took MAINBTBtn.
+ * s: the stored or imported gameplay settings; legacy: SHOSHOBtn's value. True when s changed. */
+/** @param {LmStoredSettings | null | undefined} s @param {unknown} legacy @returns {boolean} */
+function lmFoldShortcutsRow(s, legacy) {
+    if (!s || typeof s !== 'object' || Object.prototype.hasOwnProperty.call(s, 'showShortcuts') || (legacy !== 'true' && legacy !== 'false'))
+        return false;
+    s.showShortcuts = legacy === 'true';
+    return true;
 }
 /* #206 Settings > Modified only: whether the player's value of setting key differs from its default.
  * Both go through the schema (lmSettingValue: a number fitted to its range and step, a choice, a

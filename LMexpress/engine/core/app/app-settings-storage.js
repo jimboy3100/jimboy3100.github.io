@@ -51,7 +51,15 @@
                             undo = null;
                         }
                     }
-                    if ( /** @type {number} *//** @type {unknown} */ ((lmFoldLegacySettings(settings, undo))) | /** @type {number} */ /** @type {unknown} */ ((lmHudAdoptOld(settings, false, true))) | /** @type {number} */ /** @type {unknown} */ ((_lmPerfGone))) {
+                    /* the old Tools tab button Show / Hide Shortcuts, once (lmFoldShortcutsRow, #203) */
+                    var _lmOldRow = null;
+                    if (!Object.prototype.hasOwnProperty.call(settings, 'showShortcuts')) {
+                        try {
+                            _lmOldRow = window.localStorage.getItem('SHOSHOBtn');
+                        }
+                        catch (eRow) { }
+                    }
+                    if ( /** @type {number} *//** @type {unknown} */ ((lmFoldLegacySettings(settings, undo))) | /** @type {number} */ /** @type {unknown} */ ((lmHudAdoptOld(settings, false, true))) | /** @type {number} */ /** @type {unknown} */ ((_lmPerfGone)) | /** @type {number} */ /** @type {unknown} */ ((lmFoldShortcutsRow(settings, _lmOldRow)))) {
                         try {
                             window.localStorage.setItem('ogarioSettings', JSON.stringify(settings));
                         }

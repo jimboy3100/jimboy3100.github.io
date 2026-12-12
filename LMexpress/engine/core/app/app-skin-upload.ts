@@ -1397,6 +1397,8 @@
                 this.setDisableChat();
                 this.setShowChatBox();
                 this.setTop5();
+                /* Settings > HUD Show Everything (#203): one class on the page, so before the HUD exists too */
+                this.setShowEverything();
                 this.setTargetingHUD();
                 /* a clock switched on before is shown again (nothing showed it on load) */
                 if (defaultmapsettings.showTime) $('#time-hud').show();

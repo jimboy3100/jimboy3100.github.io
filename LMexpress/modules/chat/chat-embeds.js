@@ -312,9 +312,10 @@
             '</br> <button class="btn btn-sm btn-primary btn-play btn-do-hideall" style="margin-top: 10px;border-color: darkblue;">' + esc(window.Premadeletter24) + '</button>' +
             '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: 10px;">' + esc(window.Premadeletter25) + '</button>', '210px', CMD_TOAST_OPTS);
         bindAcceptance(tHide, '.btn.btn-sm.btn-primary.btn-play.btn-do-hideall', function () {
-            /* Hide all toggles: pressed already (HUD hidden), a click would show the HUD again */
-            if ($('#HideAllBthn').attr('aria-pressed') !== 'true')
-                $('#HideAllBthn').click();
+            /* Settings > HUD Show Everything off (#203), through the normal setter: its switch follows */
+            var ms = window.defaultmapsettings, app = window.application;
+            if (ms && ms.showEverything !== false && app && typeof app.setSettings === 'function')
+                app.setSettings('showEverything', false);
         }, true);
     }
     function runNamePermPrompt(permPlayer) {
