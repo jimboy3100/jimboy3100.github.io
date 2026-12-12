@@ -117,7 +117,8 @@ keys keep their established names; the catalogue records them, it moves nothing.
   The HUD layouts (`hudeditor.js` `save`, `lmHudLayouts`) and the touch control layouts (`LMmobile-editor.js`
   `save`, `lm-mobile-layouts`) merge per layout (`mergeStore` / `mergeLayouts` with `lmBagMergeRows`): a layout
   the tab changed, added or deleted since it last read or wrote the store is its own, every other layout is the
-  stored one (one deleted in another tab stays deleted), the active name and each other field by the same rule;
+  stored one (one deleted in another tab stays deleted), the active name and each other field by the same rule; a
+  layout saved or chosen by an explicit action is the tab's even with the content it had (`touch` of `save`);
   an active name whose layout is gone after the merge falls back to none, as a read does. A layout the tab
   deleted stays deleted when an older version's whole save brings it back unchanged (a tombstone kept in
   memory for the session, never stored). A gone or damaged store gets the tab's whole store, as before.

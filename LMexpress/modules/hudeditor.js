@@ -409,14 +409,15 @@
     }
     /* #212: the stored layouts with the ones this tab changed, added or deleted since it last read or wrote the
      * store put over them (per layout; the active name and each pref by the same rule); an active name whose
-     * layout is gone after that: none, as a read of the store has it. A gone or damaged store: this tab's, as before. */
-    /** @param {Record<string, unknown> | null} stored @param {LmBagSeen} seen @param {HeStore} st @param {Record<string, string>} rows @returns {LmBagWrite} */
-    function mergeStore(stored, seen, st, rows) {
+     * layout is gone after that: none, as a read of the store has it. touch: the rows the save's explicit action
+     * wrote (this tab's even when unchanged). A gone or damaged store: this tab's, as before. */
+    /** @param {Record<string, unknown> | null} stored @param {LmBagSeen} seen @param {HeStore} st @param {Record<string, string>} rows @param {string[] | undefined} touch @returns {LmBagWrite} */
+    function mergeStore(stored, seen, st, rows, touch) {
         var whole = JSON.stringify(st);
         if (!stored || !Array.isArray(stored['list']))
             return { text: whole, kept: false, gone: null };
         var src = storeMap(cleanStore(stored));
-        var m = lmBagMergeRows(src, lmBagRows(src), storeMap(st), rows, seen, tomb);
+        var m = lmBagMergeRows(src, lmBagRows(src), storeMap(st), rows, seen, tomb, touch);
         /** @type {HeStore} */
         var out = { v: 1, active: '', list: [], prefs: { snap: m['snap'] !== false, grid: typeof m['grid'] === 'number' ? m['grid'] : 0 } };
         for (var k in m) {
@@ -445,7 +446,8 @@
             lmBagNote(KEY, raw, lmBagRows(storeMap(store)));
         return store;
     }
-    function save() {
+    /** @param {string[]} [touch] the rows the caller's explicit action wrote (storeMap keys) */
+    function save(touch) {
         try {
             var current = load();
             if (storeReadBlocked)
@@ -454,7 +456,7 @@
              * the same bytes as before; a refused read or write notes nothing */
             if (typeof lmBagText === 'function' && typeof lmBagMergeRows === 'function') {
                 var ls = W.localStorage, rows = lmBagRows(storeMap(current));
-                var w = lmBagText(KEY, ls.getItem(KEY), current, rows, function (stored, seen) { return mergeStore(stored, seen, current, rows); });
+                var w = lmBagText(KEY, ls.getItem(KEY), current, rows, function (stored, seen) { return mergeStore(stored, seen, current, rows, touch); });
                 if (w.text !== null)
                     ls.setItem(KEY, w.text);
                 lmBagNote(KEY, w.text, rows, w.kept, null);
@@ -702,15 +704,19 @@
     api.get = function (name) { var l = layoutByName(name); return l ? clone(l) : null; };
     api.prefs = function () { return clone(load().prefs); };
     api.setPrefs = function (p) {
-        var st = load();
+        var st = load(), touch = [];
         if (p && (typeof p === 'object' || typeof p === 'function')) {
             var snap = 'snap' in p ? p.snap : undefined, grid = 'grid' in p ? p.grid : undefined;
-            if (typeof snap === 'boolean')
+            if (typeof snap === 'boolean') {
                 st.prefs.snap = snap;
-            if (typeof grid === 'number' && GRIDS.indexOf(grid) >= 0)
+                touch.push('snap');
+            }
+            if (typeof grid === 'number' && GRIDS.indexOf(grid) >= 0) {
                 st.prefs.grid = grid;
+                touch.push('grid');
+            }
         }
-        return save();
+        return save(touch);
     };
     /* Applies a saved layout by name; '' or null: the normal HUD. For scripts.
      * false (nothing changes) when there is no such layout or it cannot be saved. */
@@ -720,7 +726,7 @@
             return false;
         var prev = st.active, next = l ? l.name : '';
         st.active = next;
-        if (prev !== next && !save()) {
+        if (prev !== next && !save(['active'])) {
             st.active = prev;
             return false;
         }
@@ -750,7 +756,7 @@
             return '';
         else
             st.list.push({ name: n, c: cc });
-        if (!save()) {
+        if (!save(['L:' + n.toLowerCase()])) {
             if (old)
                 st.list[i] = old;
             else

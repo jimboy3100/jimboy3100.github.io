@@ -5595,7 +5595,8 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
      * the dialog as deleteNamed does). Different layouts edited in each tab both stay; the same layout is the last
      * tab's; a layout deleted in one tab stays deleted while the other edits another one, also after an older
      * version's whole save brings it back unchanged (the session's tombstone), but one created there again stays; an
-     * active name whose layout the other tab deleted falls back to none; a refused write or read keeps the stored
+     * active name whose layout the other tab deleted falls back to none; an explicit Save of a layout wins it also
+     * with the content the tab had (after the other tab changed it); a refused write or read keeps the stored
      * text and the next save writes both tabs' changes; one tab writes the same bytes as before */
     {
         const lsU = { lsRead(k) { try {
@@ -5661,6 +5662,14 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
             A.applyLayout('B', true);
             const o = hs();
             hr['activeGone'] = o.active === '' && o.names.indexOf('B') < 0;
+        }
+        heStart();
+        {
+            const A = heTab(), B = heTab();
+            B.saveLayout('A', X1);
+            A.saveLayout('A', HE0.list[0].c);
+            const o = hs();
+            hr['explicitSave'] = o.c['A'] === J(HE0.list[0].c);
         }
         heStart();
         {
@@ -5753,10 +5762,18 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         mbStart();
         {
             const A = edTab(), B = edTab();
-            B.del('Two');
-            A.saveNamed('Two', P(L2));
+            B.saveNamed('Two', P(L3));
+            A.del('Two');
             const o = ms();
             mr['activeGone'] = o.active === null && !('Two' in o.named);
+        }
+        mbStart();
+        {
+            const A = edTab(), B = edTab();
+            B.saveNamed('One', P(L3));
+            A.saveNamed('One', P(L1));
+            const o = ms();
+            mr['explicitSave'] = o.named['One'] === J(P(L1)) && o.active === 'One';
         }
         mbStart();
         {

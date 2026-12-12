@@ -1406,16 +1406,19 @@ function lmBagText(name, raw, viewObj, rows, merge) {
 /** The rows of a collection (the named HUD and touch layouts), for an owner's merge of lmBagText: stored and view
  * map a row's key to its value (a layout under its name, a field under its own key), storedRows / rows their rows,
  * seen the store as this tab last read or wrote it, tomb the rows this tab deleted this session (key: the row it
- * had then; kept in memory only). A row this tab changed, added or deleted since then is its own; any other row is
+ * had then; kept in memory only), touched the rows an explicit action of this save wrote (a Save of a layout, a
+ * choice of the active one), which are its own even when they equal what this tab had (a Save of the old content
+ * after another tab changed it). A row this tab changed, added or deleted since then is its own; any other row is
  * the stored one, so a row this tab has unchanged that the store lacks was deleted in another tab and stays
  * deleted. A stored row this tab deleted earlier this session that is back unchanged (an older version's whole
  * save) stays deleted too; changed there since, it is the other tab's. The stored rows keep their order, this
  * tab's new ones follow. */
-function lmBagMergeRows(stored, storedRows, view, rows, seen, tomb) {
+function lmBagMergeRows(stored, storedRows, view, rows, seen, tomb, touched) {
     var out = Object.create(null), sk = Object.keys(stored), vk = Object.keys(view), i, k;
+    var mine = function (key) { return rows[key] !== seen.rows[key] || (!!touched && touched.indexOf(key) >= 0); };
     for (i = 0; i < sk.length; i++) {
         k = sk[i];
-        if (rows[k] !== seen.rows[k]) {
+        if (mine(k)) {
             if (rows[k] !== undefined)
                 out[k] = view[k];
         }
@@ -1424,7 +1427,7 @@ function lmBagMergeRows(stored, storedRows, view, rows, seen, tomb) {
     }
     for (i = 0; i < vk.length; i++) {
         k = vk[i];
-        if (!Object.prototype.hasOwnProperty.call(stored, k) && rows[k] !== seen.rows[k])
+        if (!Object.prototype.hasOwnProperty.call(stored, k) && mine(k))
             out[k] = view[k];
     }
     return out;

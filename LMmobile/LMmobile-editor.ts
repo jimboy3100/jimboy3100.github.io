@@ -248,13 +248,13 @@
     }
     /* #212: the stored layouts with the ones this tab changed, added or deleted since it last read or wrote the
      * store put over them (per named layout; each orientation, the active name, snap and barBottom by the same
-     * rule); an active name whose layout is gone after that: none, as a read of the store has it. A gone or
-     * damaged store: this tab's, as before. */
-    function mergeLayouts(stored: { [key: string]: unknown } | null, seen: LmBagSeen, st: LmMobileLayoutStore, rows: { [key: string]: string }): LmBagWrite {
+     * rule); an active name whose layout is gone after that: none, as a read of the store has it. touch: the rows
+     * the save's explicit action wrote (this tab's even when unchanged). A gone or damaged store: this tab's, as before. */
+    function mergeLayouts(stored: { [key: string]: unknown } | null, seen: LmBagSeen, st: LmMobileLayoutStore, rows: { [key: string]: string }, touch: string[] | undefined): LmBagWrite {
         var whole = JSON.stringify(st);
         if (!stored || !isObj(stored['named'])) return { text: whole, kept: false, gone: null };
         var src = layoutMap(cleanStore(stored));
-        var m = lmBagMergeRows(src, lmBagRows(src), layoutMap(st), rows, seen, tomb), out = emptyStore();
+        var m = lmBagMergeRows(src, lmBagRows(src), layoutMap(st), rows, seen, tomb, touch), out = emptyStore();
         /* the values are of a cleaned store of either side (layoutMap of a cleanStore result) */
         out.current.landscape = m['c:landscape'] as LmMobileLayout | null;
         out.current.portrait = m['c:portrait'] as LmMobileLayout | null;
@@ -275,7 +275,8 @@
         return st;
     }
     var store = load();
-    function save() {
+    /* touch: the rows the caller's explicit action wrote (layoutMap keys) */
+    function save(touch?: string[]) {
         if (storeUnread) {
             if (!W.lmUtil.lsWritable(KEY)) { toast('error', T('misc.editor.saveFailed')); return false; }
             storeUnread = false;
@@ -285,7 +286,7 @@
              * writes the same bytes as before; a refused read or write notes nothing */
             if (typeof lmBagText === 'function' && typeof lmBagMergeRows === 'function') {
                 var cur = store, rows = lmBagRows(layoutMap(cur));
-                var w = lmBagText(KEY, W.localStorage.getItem(KEY), cur, rows, function (stored, seen) { return mergeLayouts(stored, seen, cur, rows); });
+                var w = lmBagText(KEY, W.localStorage.getItem(KEY), cur, rows, function (stored, seen) { return mergeLayouts(stored, seen, cur, rows, touch); });
                 if (w.text !== null) W.localStorage.setItem(KEY, w.text);
                 lmBagNote(KEY, w.text, rows, w.kept, null);
             } else W.localStorage.setItem(KEY, JSON.stringify(store));
@@ -1060,7 +1061,7 @@
         var prevActive = store.active;
         store.named[n] = { landscape: cleanLayout(edNeed(work).landscape), portrait: cleanLayout(edNeed(work).portrait) };
         store.active = n;
-        if (!save()) {
+        if (!save(['N:' + n, 'active'])) {
             if (prevNamed === undefined) delete store.named[n]; else store.named[n] = prevNamed;
             store.active = prevActive;
             return null;
