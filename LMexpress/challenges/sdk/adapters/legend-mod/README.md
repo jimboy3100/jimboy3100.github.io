@@ -137,9 +137,9 @@ What January 3 could get on official Party servers (assessment for #143, nothing
 | `jump.motion` | No. Positions arrive per update with no velocity, split impulse or action marker; a continuous jump read from positions is geometry. |
 | `event.time-bounds` | No. The protocol carries no server time; receipt times bound only when an update arrived, not when its events happened. |
 
-So January 3 stays unavailable on Legend Mod, even with option A (an own Multibox unit as donor).
+The original cooperative January 3 rules stay unavailable on Legend Mod, even with option A (an own Multibox unit as donor).
 It needs `jump.motion` and `event.time-bounds` evidence the protocol does not send, or a new day
-revision whose rules the owner approves.
+revision whose rules the owner approves. The unpublished [FFA alternative](../../candidates/01-03-r1/RULES.md) uses existing capabilities only and requires owner approval for material changes.
 
 ## January 1-3 (`../../../days/01-01/r1/`, `../../../days/01-02/r1/`, `../../candidates/01-03-r1/`)
 
@@ -147,7 +147,8 @@ revision whose rules the owner approves.
 | --- | --- | --- |
 | 01-01 | yes | none |
 | 01-02 | yes | none |
-| 01-03 | no | `event.time-bounds`, `jump.motion`, `party.ownership`, `source.agario.party`, `split.lineage` |
+| 01-03 original cooperative rules | no | `event.time-bounds`, `jump.motion`, `party.ownership`, `source.agario.party`, `split.lineage` |
+| 01-03 FFA alternative (unpublished) | yes | none |
 
 Limits of what negotiates:
 

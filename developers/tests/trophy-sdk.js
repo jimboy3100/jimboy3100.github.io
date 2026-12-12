@@ -1064,10 +1064,10 @@ async function ownersTests() {
 const JAN = [
     ['combat.accounting', 'combat.eats', 'lifecycle', 'merge.natural', 'ownership', 'rank.fresh', 'source.agario.live', 'world.cells'],
     ['combat.eats', 'interference', 'lifecycle', 'ownership', 'source.agario.live', 'split.confirmed', 'virus.remote', 'world.mass'],
-    ['combat.eats', 'event.time-bounds', 'interference', 'jump.motion', 'lifecycle', 'ownership', 'party.ownership', 'source.agario.live', 'source.agario.party', 'split.confirmed', 'split.lineage']
+    ['combat.eats', 'consumption.own', 'interference', 'lifecycle', 'ownership', 'source.agario.live', 'split.confirmed', 'world.cells']
 ];
 /* what Legend Mod cannot prove for each day (January 1 and 2: nothing) */
-const JAN_MISSING_ON_LM = ['', '', 'event.time-bounds,jump.motion,party.ownership,source.agario.party,split.lineage'];
+const JAN_MISSING_ON_LM = ['', '', ''];
 /* the requirements plus every capability they imply (an offer counts only with its own requirements) */
 function withImplied(ids) {
     const registry = json(SDK + 'spec/capabilities.json').capabilities;
@@ -1091,9 +1091,9 @@ async function candidateTests() {
     const again = await loadCandidate(C, 0);
     check('K1 the January 1-3 candidates register as grouped days (API 3, revision 1) with their sorted requirements, once', days.every((d, i) => d.apiVersion === 3 && d.date === '01-0' + (i + 1) && d.revision === 1 && d.requiredCapabilities.map(c => c.id + '@' + c.minimumRevision).join() === JAN[i].map(id => id + '@' + (i === 0 && id === 'rank.fresh' ? 2 : 1)).join()) && again === days[0], days.map(d => d.requiredCapabilities.map(c => c.id)));
     const gaps = days.map(d => C.negotiate(d.requiredCapabilities, A.descriptor, A.mode));
-    check('K2 on Legend Mod January 1 and 2 negotiate; January 3 is unavailable, its gaps are the adapter\'s declared capabilities (README.md)', gaps.every((g, i) => g.ok === !JAN_MISSING_ON_LM[i] && g.missing.map(m => m.id).sort().join() === JAN_MISSING_ON_LM[i] && g.missing.every(m => m.reason === 'declared' && m.detail.length > 10)), gaps.map(g => g.missing.map(m => m.id + ':' + m.reason)));
+    check('K2 on Legend Mod all three candidates negotiate; January 3 remains unpublished', gaps.every((g, i) => g.ok === !JAN_MISSING_ON_LM[i] && g.missing.map(m => m.id).sort().join() === JAN_MISSING_ON_LM[i] && g.missing.every(m => m.reason === 'declared' && m.detail.length > 10)), gaps.map(g => g.missing.map(m => m.id + ':' + m.reason)));
     /* the published days (manifest.json): exactly January 1 and 2; each description is API 3 and
-     * declares the capabilities its package requires; January 3 (unavailable on Legend Mod) is not published */
+     * declares the capabilities its package requires; January 3 (alternative rules pending approval) is not published */
     const manifest = json('LMexpress/challenges/manifest.json');
     const descs = [0, 1].map(i => json('LMexpress/challenges/days/01-0' + (i + 1) + '/r1/description.json'));
     check('K4 January 1 and 2 are published (manifest revision 1, API 3 descriptions listing their requirements, five trials); January 3 is not', manifest.schemaVersion === 1 && manifest.days.map(d => d.date + '/r' + d.revision).join() === '01-01/r1,01-02/r1' &&
@@ -1117,7 +1117,7 @@ async function candidateTests() {
                 owners: { local: 'me', units: ['unit'], complete: true }, complete: true, spawnConfirmed: k === 1, time: { lo: clock.at, hi: clock.at },
                 world: { mass: 100, count: 1, births: k === 1 ? 1 : 0, cells: [{ id: 'c1', mass: 100, owner: 'me' }] },
                 rank: { owner: 'me', rank: null, fresh: false, population: 0, epoch: 0, listed: 0, outside: false }, combat: [], splitInteractions: [],
-                cooperativeMotion: { events: [], alive: ['me'], donorLeaves: [] }
+                cooperativeMotion: { events: [], alive: ['me'], donorLeaves: [] }, consumption: []
             }, f.header(gen)));
         }
         await e.flush();
@@ -1126,6 +1126,98 @@ async function candidateTests() {
         check('K3 January ' + (i + 1) + ' runs in the SDK with complete synthetic evidence: 5 frames, no fault, its checkpoint saved', d.state === 'detached' && d.counters.delivered === 5 && d.counters.faults === 0 &&
             d.counters.malformed === 0 && !!rec && !!rec.group && !valid(rec.group, 'group-checkpoint.schema.json').length, [d.counters, rec && rec.group]);
     }
+}
+/* January 3 candidate: actual canonical receipt-time sequences, with exact child identity.
+ * Synthetic but physically plausible mass budgets; no server timing or party ownership invented. */
+async function january3Tests() {
+    const C = core(), day = await loadCandidate(C, 2);
+    const m = day.create(null);
+    let seq = 0, at = 0, life = 0;
+    function sequence(machine, variant, base = 4000, target = 12000) {
+        const stream = 'jan3-' + (++life), local = 'local-' + life, parent = stream + '.p', child = stream + '.c';
+        let size = base / 2;
+        const frame = (combat = [], splitInteractions = [], consumption = [], births = 0, ownedLives = [local], nextStream = stream) => {
+            at += variant === 'slow' ? 110 : 40;
+            return machine.acceptMask({ kind: 'frame', version: 1, seq: ++seq, at, stream: nextStream, life: local, localLife: local,
+                ownedLives, eligible: true, continuity: true, spawnConfirmed: false,
+                world: { count: 2, mass: base / 2 + size, births, cells: [{ id: parent, owner: local, mass: base / 2 }, { id: child, owner: local, mass: size }] },
+                splitInteractions, combat, consumption });
+        };
+        const split = { kind: 'split', owner: local, action: stream + '.a', children: [child], beforeMass: base, beforeCount: 1 };
+        frame([], [split], [{ kind: 'own.added', mass: size }], 1, variant === 'multibox' ? [local, 'other-local'] : [local]);
+        const fragmentMasses = base === 4000 ? [1000, 2000, 3000, 3000, 3000, 3000] : [600, 1100, 1400];
+        let result = 0;
+        if (variant !== 'ordinary') {
+            for (let i = 0; i < fragmentMasses.length; i++) {
+                const mass = fragmentMasses[i];
+                const id = stream + '.v' + (variant === 'duplicate' ? 0 : i);
+                size += mass;
+                const eat = { kind: 'enemy', victim: id, victimOwner: variant === 'unknown-owner' ? local : id + '.owner',
+                    eater: variant === 'wrong-child' ? parent : child, eaterOwner: local, mass };
+                const records = [{ kind: 'eat', target: 'cell', mass }];
+                if (variant === 'dirty' && i === 0)
+                    records.push({ kind: 'eat', target: 'food', mass: 1 });
+                if (variant === 'unexplained' && i === 0)
+                    size += 1000;
+                frame([eat], variant === 'extra-split' && i === 0 ? [split] : [], records, 0, variant === 'multibox' ? [local, 'other-local'] : [local], variant === 'gap' ? stream + '.new' : stream);
+            }
+        }
+        if (variant === 'expired')
+            at += 1001;
+        size += target;
+        result = frame([{ kind: 'enemy', victim: stream + '.target', victimOwner: stream + '.target-owner',
+                eater: child, eaterOwner: local, mass: target }], [], [{ kind: 'eat', target: 'cell', mass: target }], 0, variant === 'multibox' ? [local, 'other-local'] : [local], variant === 'gap' ? stream + '.new' : stream);
+        return result;
+    }
+    const progress = (machine, slot) => machine.progress(slot).map(x => x.current);
+    const negatives = ['ordinary', 'wrong-child', 'multibox', 'gap', 'duplicate', 'unexplained', 'expired', 'unknown-owner', 'extra-split'];
+    for (const variant of negatives) {
+        const n = day.create(null);
+        sequence(n, variant);
+        check('K5 January 3 rejects ' + variant, progress(n, 1)[0] === 0);
+    }
+    const q = day.create(null);
+    sequence(q, 'good', 2000, 2500);
+    sequence(q, 'slow');
+    sequence(q, 'dirty');
+    check('K6 January 3 normal/slow/dirty captures: selective fast and clean progress', progress(q, 1)[0] === 3 &&
+        progress(q, 2)[0] === 2 && progress(q, 4)[0] === 2 && progress(q, 3)[0] === 2 &&
+        JSON.stringify(progress(q, 5)) === '[3,2,2]', q.checkpoint());
+    let last = 0;
+    for (let i = 1; i <= 60; i++) {
+        last = sequence(m, 'good');
+        if (i === 10)
+            check('K7 January 3 slots 1 and 3 reach exact thresholds', last === 5, last);
+        if (i === 15)
+            check('K8 January 3 slot 2 reaches its exact threshold', last === 7, last);
+        if (i === 25)
+            check('K9 January 3 slot 4 reaches its exact threshold', last === 15, last);
+    }
+    const cp = m.checkpoint(), restored = day.create(cp);
+    check('K10 January 3 all five slots, bounded counters and checkpoint restore', last === 31 &&
+        JSON.stringify(restored.checkpoint()) === JSON.stringify(cp) && JSON.stringify(progress(restored, 5)) === '[60,15,10]', cp);
+    sequence(restored, 'good');
+    check('K11 completed January 3 evaluator does not advance counters', JSON.stringify(restored.checkpoint()) === JSON.stringify(cp));
+    const slots = day.slotCapabilities;
+    check('K12 January 3 slot-specific demand: only the clean slot needs consumption.own', !!slots &&
+        slots.length === 5 && slots.every((s, i) => s.includes('consumption.own') === (i === 3)));
+    const desc = json(SDK + 'candidates/01-03-r1/description.json');
+    check('K13 January 3 metadata matches evaluator and five trophy tiers', desc.apiVersion === 3 &&
+        desc.capabilities.join() === day.requiredCapabilities.map(c => c.id).join() &&
+        desc.trials.length === 5 && desc.trials.every((t, i) => t.slot === i + 1 && t.trophies === i + 1));
+    /* Microbenchmark: same machine, bounded idle/active work, includes fixture construction and canonical wrapper.
+     * Heap delta is a process observation, not retained heap or engine frame-time measurement. */
+    const before = process.memoryUsage().heapUsed, start = performance.now();
+    const samples = [];
+    for (let i = 0; i < 1000; i++) {
+        const n = day.create(null), t = performance.now();
+        sequence(n, 'good');
+        samples.push(performance.now() - t);
+    }
+    samples.sort((a, b) => a - b);
+    console.log('January 3 microbenchmark (1000 eight-frame sequences, fixture+machine): ' +
+        JSON.stringify({ totalMs: performance.now() - start, p50Ms: samples[500], p95Ms: samples[950],
+            p99Ms: samples[990], maxMs: samples[999], heapDeltaBytes: process.memoryUsage().heapUsed - before }));
 }
 /* ---------------------------------------------------------------- A: the Legend Mod adapter */
 async function adapterTests() {
@@ -1225,6 +1317,68 @@ async function lmDay(i, store) {
 }
 const worldTx = (raw) => raw.filter((m) => m.kind === 'transaction' && m.source === 'world');
 const groupData = (e) => { const r = [...e.store.days.values()][0]; return r && r.group ? r.group.checkpoint.data : null; };
+/* Actual Legend Mod adapter translation, lease/ledger, subscription narrowing and duplicate protection. */
+async function january3AdapterTests() {
+    const j = await lmDay(2);
+    let packet = 0, token = 100;
+    j.rec({ kind: 'life.start', joined: false });
+    async function attempt(multibox = false) {
+        const parent = ++token, child = ++token;
+        const units = multibox ? ['u2.g1.l1'] : [];
+        const opt = { units, multibox };
+        j.rec({ kind: 'gap', reason: 'stall' });
+        await j.e.flush(true);
+        pk(j, ++packet, [parent, 4000], [], opt);
+        j.split();
+        j.rec({ kind: 'own.added', id: child, mass: 2000, packet: packet + 1 });
+        pk(j, ++packet, [parent, 2000, child, 2000], [], opt);
+        let mass = 2000;
+        for (const fragment of [1000, 2000, 3000, 3000, 3000, 3000]) {
+            const victim = ++token;
+            j.rec({ kind: 'eat', target: 'cell', id: victim, eater: child, mass: fragment, packet: packet + 1 });
+            pk(j, ++packet, [parent, 2000, child, mass + fragment], [eatX(victim, child, 'player', 'own', fragment, mass)], opt);
+            mass += fragment;
+        }
+        const target = ++token;
+        j.rec({ kind: 'eat', target: 'cell', id: target, eater: child, mass: 12000, packet: packet + 1 });
+        pk(j, ++packet, [parent, 2000, child, mass + 12000], [eatX(target, child, 'player', 'own', 12000, mass)], opt);
+        await j.e.flush(true);
+    }
+    await attempt(true);
+    const rejected = j.att.diagnostics().view?.slots[0]?.progress[0]?.current;
+    check('K14 January 3 actual adapter rejects Multibox captures', rejected === 0 && j.e.store.awardMap.size === 0, rejected);
+    await attempt();
+    const live = j.att.diagnostics().view?.slots.map(slot => slot.progress.map(row => row.current));
+    j.rec({ kind: 'gap', reason: 'stall' });
+    await j.e.flush(true);
+    const first = groupData(j.e), tx = worldTx(j.raw);
+    check('K15 January 3 actual adapter confirms child, committed eats and all qualifying counters', JSON.stringify(live) === '[[1],[1],[1],[1],[1,1,1]]' &&
+        JSON.stringify(first) === JSON.stringify({ total: 1, fast: 1, giant: 1, clean: 1, triple: 1, huge: 1 }) &&
+        tx.some(t => !!t.splitInteractions?.some(e => e.kind === 'split')) &&
+        tx.some(t => !!t.consumption?.some(e => e.kind === 'eat' && e.target === 'cell')), [live, first]);
+    for (let i = 1; i < 25; i++)
+        await attempt();
+    const before = j.h.plan(), beforeTx = worldTx(j.raw).at(-1), withClean = beforeTx?.consumption !== undefined;
+    const beforeBytes = beforeTx ? Buffer.byteLength(JSON.stringify(beforeTx.consumption)) : 0;
+    await attempt();
+    const after = j.h.plan(), afterTx = worldTx(j.raw).at(-1), withoutClean = afterTx?.consumption === undefined;
+    console.log('January 3 demand: clean capture packet consumption bytes ' + beforeBytes + ' before, 0 after; common plan ' + before.families + ' -> ' + after.families);
+    check('K16 January 3 clean slot awarded; after boundary consumption view released, common evidence retained', withClean && withoutClean && after.generation > before.generation && after.families !== 0 &&
+        [...j.e.store.awardMap.keys()].some(k => k.endsWith('4')), [before, after, withClean, withoutClean, groupData(j.e)]);
+    for (let i = 26; i < 60; i++)
+        await attempt();
+    const final = groupData(j.e), awards = [...j.e.store.awardMap.keys()].map(k => k.slice(-1)).sort().join();
+    const counters = j.att.diagnostics().counters, idle = j.h.plan().families === 0;
+    await detachAll(j.att, j.e);
+    check('K17 January 3 actual adapter all awards exactly once, persistence, no evidence after completion', JSON.stringify(final) === JSON.stringify({ total: 60, fast: 15, giant: 10, clean: 25, triple: 15, huge: 10 }) &&
+        awards === '1,2,3,4,5' && idle && counters.malformed === 0 && counters.faults === 0, [final, awards, idle, counters]);
+    const reload = await lmDay(2, j.e.store);
+    check('K18 January 3 completed ledger reload does not resubscribe to gameplay evidence', reload.h.plan().families === 0 && reload.e.store.awardMap.size === 5, [reload.h.plan(), reload.e.store.awardMap.size]);
+    reload.e.wall = Date.UTC(2026, 0, 4, 0);
+    await reload.e.flush(true);
+    check('K19 January 3 UTC rollover leaves awards intact and no gameplay demand', reload.h.plan().families === 0 && reload.e.store.awardMap.size === 5);
+    await detachAll(reload.att, reload.e);
+}
 async function detailTests() {
     /* January 1: ownership, cells, combat with accounting, natural merge, fresh rank */
     const j1 = await lmDay(0);
@@ -2835,6 +2989,7 @@ async function main() {
     await drainTests();
     await ownersTests();
     await candidateTests();
+    await january3Tests();
     trace = [];
     traced = 0;
     await adapterTests();
@@ -2842,6 +2997,7 @@ async function main() {
     const existing = trace;
     trace = null;
     await equivalenceTests(existing);
+    await january3AdapterTests();
     await popsplitCoverageTests();
     await familyTests();
     await trustedTxParityTests();

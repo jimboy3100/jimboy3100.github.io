@@ -1,0 +1,50 @@
+{
+  "date": "01-03",
+  "revision": 1,
+  "apiVersion": 3,
+  "title": "The Art of the Tricksplit",
+  "introduction": "Unpublished alternative for official Agar.io FFA. Confirm a single split from one cell, then use its newly confirmed child to consume at least two smaller independent player cells and subsequently a larger target of at least 2,000 mass and more than your starting total mass. Both own cells must survive. The committed target capture must arrive within 1,000 ms of the split confirmation. This recognizes split-assisted chain captures, not proven cooperative tricksplits. Progress is cumulative within the UTC day.",
+  "capabilities": [
+    "combat.eats",
+    "consumption.own",
+    "interference",
+    "lifecycle",
+    "ownership",
+    "source.agario.live",
+    "split.confirmed",
+    "world.cells"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "Perfect Coordination",
+      "instructions": "Complete 10 qualifying split-assisted chain captures.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "Lightning Execution",
+      "instructions": "Complete 15 qualifying captures within 750 ms of the committed split confirmation, measured on the local monotonic receipt clock.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "Giant Slayer",
+      "instructions": "Complete 10 qualifying captures against targets of at least 5,000 mass and at least twice your starting total mass.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "Flawless Execution",
+      "instructions": "Complete 25 qualifying clean captures without other recorded local consumption, losses, merges or unexplained growth; both own cells survive.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "The Tricksplit Legend",
+      "instructions": "Complete 60 qualifying captures, including 15 against targets of at least triple your starting total mass and 10 against targets of at least 10,000 mass.",
+      "trophies": 5
+    }
+  ],
+  "publicationStatus": "inactive-candidate-owner-rule-approval-required"
+}

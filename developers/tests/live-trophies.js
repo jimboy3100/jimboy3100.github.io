@@ -860,7 +860,7 @@ async function publishedTests() {
             !p.toasts.some(t => /not\./.test(t)) && new RegExp('modules\\.live\\.title ' + date).test(text) && [1, 2, 3, 4, 5].every(s => text.indexOf(s + '★ ') >= 0), [p.loads, p.game().reason(), p.toasts, text]);
         await p.game().stop();
     }
-    /* January 3 (its capabilities are unavailable on Legend Mod, so it is not published) and a date
+    /* January 3 (the FFA alternative is unpublished pending owner approval) and a date
      * of no day: one manifest read, no runtime, no package, no collector */
     for (const date of ['01-03', '06-15', '12-31']) {
         const p = page([], 'free', undefined, { wall: at(date) });
