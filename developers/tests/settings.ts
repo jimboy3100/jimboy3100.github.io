@@ -6468,5 +6468,49 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         uncovered.length === 0 && staleBackend.length === 0, J({ uncovered, staleBackend }));
 }
 
+/* #219 one interface scale (the saved hudScale, the Theme slider and the phone pinch) for the menu, the HUD and the
+ * windows: the real _lmUiScale / _lmMenuFitPlan (input-handlers.js) and setHudScale (app-theme-apply.js) */
+{
+    const ih = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/input/input-handlers.js'), 'utf8'), 'input-handlers.js');
+    const tp = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/settings/theme-presets.js'), 'utf8'), 'theme-presets.js');
+    const css: Record<string, string> = {}, cls: Array<[string, boolean]> = [];
+    let refits = 0, fits = 0;
+    const jq = (): Record<string, unknown> => { const o: Record<string, unknown> = {}; ['css', 'width', 'text', 'closest', 'find', 'val'].forEach((m) => { o[m] = () => o; }); o['length'] = 0; return o; };
+    const ds: Record<string, unknown> = { hudScale: 1.1 };
+    const scr = { height: 400 };
+    const S: Record<string, unknown> = {};
+    const uw: Record<string, unknown> = { Settings: S, application: {}, _lmMergeDescriptors: (o: object, f: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(f)),
+        defaultSettings: ds, LM_THEME_DEFAULTS: Object.freeze({ hudScale: 1.1 }), screen: scr, $: jq, Math, isFinite, parseFloat, String, Object,
+        _lmMenuFitQueue: () => { fits++; }, _lmMobileHost: { uiScaleChanged: () => { refits++; } },
+        document: { getElementById: () => null, documentElement: { classList: { toggle: (c: string, on: boolean) => { cls.push([c, on]); } } } } };
+    uw['window'] = uw;
+    vm.createContext(uw);
+    vm.runInContext([tp.symbol('_lmCssNum'), ih.symbol('_lmHudScaleLimit'), ih.symbol('_lmHudScaleNow'), ih.symbol('_lmUiScale'), ih.symbol('_lmMenuFitPlan')].join('\n'), uw);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-theme-apply.js'), 'utf8'), uw, { filename: 'app-theme-apply.js' });
+    /* the style element write of addCustomCSS (jQuery) is not under test: its text is kept */
+    S['addCustomCSS'] = (id: string, v: string) => { css[id] = v; };
+    const ui = (v: unknown, h: number) => vm.runInContext('_lmUiScale(' + JSON.stringify(v) + ', ' + h + ')', uw) as number;
+    /* a phone (0.9 slider top) shows the default 1.1 at 0.9: 1; a smaller value in proportion; a big screen grows */
+    const rel = { phoneDef: ui(1.1, 400), phoneStored15: ui(1.5, 400), phone06: ui(0.6, 400), desk: ui(1.5, 1440), deskDef: ui(1.1, 1440), bad: ui('x', 400) };
+    const relOk = rel.phoneDef === 1 && rel.phoneStored15 === 1 && rel.phone06 === 0.667 && rel.desk === 1.364 && rel.deskDef === 1 && rel.bad === 1;
+    /* a landscape phone whose menu fits at 0.5: the old min(hudScale, fit) kept the menu at the fit for every
+     * hudScale above it (a pinch did nothing, then only the menu shrank); the plan with the interface scale
+     * draws the default's fitted size times it, and a larger one never past the fit */
+    const plan = (o: Record<string, unknown>) => (vm.runInContext('_lmMenuFitPlan', uw) as (o: unknown) => { scale: number })(Object.assign(
+        { vw: 800, vh: 360, margin: 8, minRegion: 160, menuW: 900, desired: 0.9, hasRegion: false, othersH: 0, fixedH: 688, designMax: 0, regionContent: 0 }, o)).scale;
+    const fit = plan({});
+    const menu = { fit, half: plan({ rel: 0.5 }), same: plan({ rel: 1 }), big: plan({ rel: 1.5 }), oldDeadZone: plan({ desired: 0.6 }) };
+    const menuOk = fit === 0.5 && menu.half === 0.25 && menu.same === fit && menu.big === fit && menu.oldDeadZone === fit;
+    /* setHudScale publishes the scale for the phone HUD and the windows; windows only shrink; the class is on only
+     * then; the phone HUD fit runs; the menu refits */
+    const set = (v: number, h: number) => { ds['hudScale'] = v; scr.height = h; (S['setHudScale'] as () => void).call(S); return css['hudScaleVarCSS'] || ''; };
+    const atDef = set(1.1, 400), small = set(0.6, 400), grown = set(1.5, 1440);
+    const pub = { atDef, small, grown, cls: JSON.stringify(cls), refits, fits };
+    const pubOk = /--lm-ui-scale:1;--lm-win-scale:1\}/.test(atDef) && /--lm-ui-scale:0\.667;--lm-win-scale:0\.667\}/.test(small) && /--lm-ui-scale:1\.364;--lm-win-scale:1\}/.test(grown) &&
+        JSON.stringify(cls) === JSON.stringify([['lm-ui-scaled', false], ['lm-ui-scaled', true], ['lm-ui-scaled', false]]) && refits === 3 && fits === 3;
+    check('#219 one interface scale: _lmUiScale is 1 at the default on every screen; the menu plan scales the default fit in proportion (no dead zone, never past the fit); setHudScale publishes --lm-ui-scale / --lm-win-scale (windows only smaller), toggles lm-ui-scaled and refits the phone HUD',
+        relOk && menuOk && pubOk, J({ rel, menu, pub }));
+}
+
 console.log(fail ? fail + ' settings check(s) FAILED' : 'all settings checks passed');
 process.exit(fail ? 1 : 0);

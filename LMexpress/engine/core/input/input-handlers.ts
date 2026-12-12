@@ -55,6 +55,16 @@
     var _lmMenuFitState: LmMenuFitState | null = null;
     /** @param {LmMenuFitInput} o @returns {LmMenuFitPlan} */
     function _lmMenuFitPlan(o: LmMenuFitInput): LmMenuFitPlan {
+        /* #219 phones: the menu is drawn at its size for the default interface scale (desired: the
+         * default hudScale on this screen, fitted) times the player's interface scale (rel, _lmUiScale),
+         * so a pinch or the slider changes it in the same proportion as the HUD and the windows. It
+         * was min(hudScale, fit): on a short landscape screen the fit (about 0.5) was below every
+         * hudScale, so the menu did not change at all until the pinch went below the fit, then only
+         * the menu shrank. A larger scale still never goes past the fit (it is planned again). */
+        if (o.rel !== undefined && isFinite(o.rel) && o.rel > 0 && o.rel !== 1) {
+            var base = _lmMenuFitPlan(Object.assign({}, o, { rel: undefined }));
+            return _lmMenuFitPlan(Object.assign({}, o, { desired: base.scale * o.rel, rel: undefined }));
+        }
         var m = o.margin, aw = Math.max(1, o.vw - 2 * m), ah = Math.max(1, o.vh - 2 * m);
         var s = isFinite(o.desired) && o.desired > 0 ? o.desired : 1;
         /* the width always fits (no sideways overflow) */
@@ -95,6 +105,19 @@
         return Math.min(v, _lmHudScaleLimit(screenH));
     }
     window.lmHudScale = function () { return _lmHudScaleNow(); };
+    /* #219 The interface scale: the HUD scale shown on this screen relative to the one the default
+     * hudScale (LM_THEME_DEFAULTS) shows on it, so 1 at the default on every screen (a phone shows
+     * the default 1.1 at its 0.9 slider top). One user-selected value (hudScale, the Theme slider
+     * and the phone pinch) drives the menu, the HUD and, on phones, the HUD boxes the phone
+     * stylesheet sizes and the windows (--lm-ui-scale / --lm-win-scale, setHudScale). Never saved,
+     * as the shown scale. */
+    /** @param {unknown} [value] a hudScale (undefined: the setting) @param {number} [screenH] @returns {number} */
+    function _lmUiScale(value?: unknown, screenH?: number): number {
+        var def = typeof LM_THEME_DEFAULTS !== 'undefined' ? LM_THEME_DEFAULTS.hudScale : 1.1;
+        var r = _lmHudScaleNow(value, screenH) / _lmHudScaleNow(def, screenH);
+        return isFinite(r) && r > 0 ? Math.round(r * 1000) / 1000 : 1;
+    }
+    window.lmUiScale = function () { return _lmUiScale(); };
     function _lmMenuFitQueue() {
         var st = _lmMenuFitState || (_lmMenuFitState = {});
         if (st.raf || typeof requestAnimationFrame !== 'function') return;
@@ -230,6 +253,8 @@
             o.regionContent = /** @type {HTMLElement} */ ((region) as HTMLElement).scrollHeight;
             o.fixedH = colB + tail - /** @type {HTMLElement} */ ((region) as HTMLElement).offsetHeight;
         } else o.fixedH = Math.max(colB, othersB) + tail;
+        /* #219 phones: the default's fitted size times the interface scale (_lmMenuFitPlan) */
+        if (mb) { o.desired = _lmHudScaleNow(typeof LM_THEME_DEFAULTS !== 'undefined' ? LM_THEME_DEFAULTS.hudScale : 1.1); o.rel = _lmUiScale(); }
         var p = _lmMenuFitPlan(/** @type {LmMenuFitInput} */ ((o) as LmMenuFitInput)); /* cast: fixedH set on both branches, designMax / regionContent with hasRegion */
         st.input = o;
         if (region) {
@@ -538,6 +563,7 @@
     window._lmMenuFitPlan = _lmMenuFitPlan;
     window._lmHudScaleLimit = _lmHudScaleLimit;
     window._lmHudScaleNow = _lmHudScaleNow;
+    window._lmUiScale = _lmUiScale;
     window._lmMenuFitQueue = _lmMenuFitQueue;
     window.ogarhusettings = ogarhusettings;
     window.ogarhusettingsImportExportMobile = ogarhusettingsImportExportMobile;

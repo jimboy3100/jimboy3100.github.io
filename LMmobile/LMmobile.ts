@@ -128,6 +128,18 @@
         /* not the Game Over card: it scrolls inside itself, and a scrolling box around it cut off
          * the death recap shown beside it */
         '.lm-modal-overlay .lm-modal-container{max-height:96vh!important;overflow-y:auto!important}#lm-room-modal{max-height:94vh!important}' +
+        /* #219 the windows follow the interface scale (--lm-win-scale, setHudScale: the pinch and the Theme
+         * HUD scale; only smaller than designed, lm-ui-scaled is on only then), also those opened later. One
+         * box per window, never the full-screen backdrop or overlay (they keep covering the screen), never a
+         * window inside another one (no double scale), never the HUD editor or the touch controls editor (not
+         * windows of this kind). The scale property comes after the window's own transform: from the top left
+         * corner a window centred with translate(-50%,-50%) stays centred and a window placed or dragged by
+         * its left / top (Replay Studio) keeps its place under the finger; a box centred by its overlay or
+         * wrapper (flex) shrinks about its centre; a Bootstrap dialog (Mod Info) from its top centre. Taps and
+         * drags inside keep working: the browser maps the touches through the scale. */
+        'html.lm-ui-scaled .lm-modal-container:not(.lm-modal-container .lm-modal-container):not(.lm-promo .lm-modal-container){scale:var(--lm-win-scale,1)}' +
+        'html.lm-ui-scaled body>.lm-modal-container{transform-origin:0 0}' +
+        'html.lm-ui-scaled .modal.lm-promo .modal-dialog{scale:var(--lm-win-scale,1);transform-origin:50% 0}' +
         /* ── Export/Import modal: stacks cleanly and stays inside any phone viewport (Hotkeys is a menu tab, #197) ── */
         '#exp-imp{top:8px!important;bottom:8px!important;left:50%!important;right:auto!important;transform:translateX(-50%)!important;-webkit-transform:translateX(-50%)!important;width:min(700px,calc(100vw - 16px))!important;max-width:calc(100vw - 16px)!important;max-height:calc(100vh - 16px)!important;overflow-y:auto!important;overflow-x:hidden!important}' +
         '#exp-imp-menu,#exp-imp-settings{position:relative!important;top:auto!important;bottom:auto!important;left:auto!important;right:auto!important;width:100%!important;height:auto!important;box-sizing:border-box!important}' +
@@ -169,7 +181,7 @@
         'body.lm-pr-on{--lm-ph-t0:46px}' +
         'body:not(:has(#target-panel-hud:not([style*="display: none"]))){--lm-ph-tg:4px}' +
         '#target-panel-hud,#target-hud{position:fixed!important;top:var(--lm-ph-t0,24px)!important;bottom:auto!important;left:50%!important;right:auto!important;' +
-        'transform:translate(-50%,0) scale(0.75)!important;transform-origin:top center!important}' +
+        'transform:translate(-50%,0) scale(calc(0.75 * var(--lm-ui-scale,1)))!important;transform-origin:top center!important}' +
         /* its buttons a thumb's size: 37 px drawn at 0.75 (they were 16 x 11 px on the screen); the
          * hidden ones keep their inline display:none; one row (it wrapped onto the target's name on a narrow screen) */
         '#target-panel-hud{width:max-content!important;white-space:nowrap}' +
@@ -200,24 +212,26 @@
         /* minimap tap-to-expand transition */
         '#minimap-hud{transition:transform .25s ease!important}' +
         /* ── Lock HUD elements into fixed positions (prevent displacement) ── */
+        /* #219 the HUD boxes' phone sizes times the interface scale (--lm-ui-scale, setHudScale): a pinch or the
+         * Theme HUD scale resizes them with the menu and the windows (they kept their size); 1 at the default */
         '#minimap-hud{position:fixed!important;bottom:4px!important;right:4px!important;' +
-        'transform:scale(0.5)!important;transform-origin:bottom right!important;' +
+        'transform:scale(calc(0.5 * var(--lm-ui-scale,1)))!important;transform-origin:bottom right!important;' +
         'pointer-events:none!important}' +
         '#leaderboard-hud{position:fixed!important;top:4px!important;right:4px!important;' +
-        'transform:scale(0.75)!important;transform-origin:top right!important;' +
+        'transform:scale(calc(0.75 * var(--lm-ui-scale,1)))!important;transform-origin:top right!important;' +
         'pointer-events:none!important}' +
         '#top5-hud{position:fixed!important;top:30px!important;left:4px!important;' +
-        'transform:scale(0.75)!important;transform-origin:top left!important;' +
+        'transform:scale(calc(0.75 * var(--lm-ui-scale,1)))!important;transform-origin:top left!important;' +
         'pointer-events:none!important}' +
         '#stats-hud{position:fixed!important;left:4px!important;' +
-        'transform:scale(0.75)!important;transform-origin:bottom left!important;' +
+        'transform:scale(calc(0.75 * var(--lm-ui-scale,1)))!important;transform-origin:bottom left!important;' +
         'display:none!important}' +
         /* replay bar: taller for a thumb and above the buttons (!important beats its inline bottom) */
         '#lm-replay-bar{height:26px!important;bottom:64px!important}' +
 
         /* ── Compact mobile stats overlay ── */
         '#lm-stats{position:fixed;top:4px;left:4px;z-index:100001;' +
-        'font:600 12px/1 var(--lm-hud-font,Ubuntu\,Roboto\,sans-serif);color:rgba(255,255,255,.85);' +
+        'font:600 calc(12px * var(--lm-ui-scale,1))/1 var(--lm-hud-font,Ubuntu\,Roboto\,sans-serif);color:rgba(255,255,255,.85);' +
         'text-shadow:0 1px 3px rgba(0,0,0,.6);pointer-events:auto;' +
         'user-select:none;-webkit-user-select:none;cursor:pointer;' +
         'transition:top .25s ease}' +
@@ -225,7 +239,7 @@
          * leaderboard), which on a phone is below the bottom of the screen. A HUD layout that places
          * the clock wins (its rule is more specific). */
         '#time-hud{position:fixed!important;top:4px!important;bottom:auto!important;left:50%!important;right:auto!important;' +
-        'transform:translateX(-50%) scale(0.75)!important;transform-origin:top center!important}' +
+        'transform:translateX(-50%) scale(calc(0.75 * var(--lm-ui-scale,1)))!important;transform-origin:top center!important}' +
         '#chat-box,#messages{position:fixed!important;left:4px!important}' +
         /* the chat box (300 px high, 92 px from the bottom) ran off the top of a landscape phone
          * and took every touch on that part of the left side, where the joystick starts: it ends
@@ -2854,6 +2868,19 @@
          * ═══════════════════════════════════════════════════════ */
         var pDist = 0, pOn = false;
 
+        /* #219 A finger that starts an interface pinch: on the open menu (#overlays) or on a window (a
+         * .lm-modal-container, its overlay or a Bootstrap dialog with the windows' chrome, Mod Info), not on a
+         * form field or a slider (they keep their own touch), not on the HUD editor or the touch controls
+         * editor (their own gestures; neither is such a window). Inside an iframe the touches stay the
+         * iframe's. */
+        /** @param {EventTarget | null} t the element the finger started on @param {boolean} menuOpen @returns {boolean} */
+        function pinchUiTarget(t: EventTarget | null, menuOpen: boolean): boolean {
+            var el = t && (t as Node).nodeType === 1 ? t as Element : t && (t as Node).parentElement ? (t as Node).parentElement : null;
+            if (!el || typeof el.closest !== 'function') return false;
+            if (el.closest('input,select,textarea,[contenteditable="true"]')) return false;
+            if (menuOpen && el.closest('#overlays')) return true;
+            return !!el.closest('.lm-modal-container,.lm-modal-overlay,.modal.lm-promo');
+        }
         function isMenuVisible() {
             var ov = document.getElementById('overlays');
             if (!ov) return false;
@@ -2946,28 +2973,32 @@
                 zP.textContent = '🔍 ' + T('misc.mobile.hudZoom', [Math.round(shown * 100)]);
             }
         }
-        /* The open menu (#overlays, the whole screen) lies over the canvas, so a pinch there never
-         * reached the canvas handlers and the HUD zoom did nothing: the menu layer takes it too. */
-        var menuLayer = document.getElementById('overlays'), mDist = 0;
-        if (menuLayer) {
-            menuLayer.addEventListener('touchstart', function (e) {
-                mDist = e.touches.length === 2 && isMenuVisible() ? dist(e.touches[0], e.touches[1]) : 0;
-            }, { passive: true });
-            menuLayer.addEventListener('touchmove', function (e) {
-                if (!mDist || e.touches.length !== 2 || !isMenuVisible()) return;
-                e.preventDefault();
-                var nd = dist(e.touches[0], e.touches[1]);
-                if (Math.abs(nd - mDist) > 4) {
-                    hudPinch(nd - mDist);
-                    mDist = nd;
-                    zP.classList.add('on');
-                    clearTimeout(zT); /* (null clears nothing) */
-                    zT = setTimeout(function () { zP.classList.remove('on'); }, 400);
-                }
-            }, { passive: false });
-            menuLayer.addEventListener('touchend', function (e) { if (e.touches.length < 2) mDist = 0; }, { passive: true });
-            menuLayer.addEventListener('touchcancel', function () { mDist = 0; }, { passive: true });
-        }
+        /* The open menu (#overlays, the whole screen) and the windows lie over the canvas, so a pinch there
+         * never reached the canvas handlers. #219: one owner for both: a two-finger pinch with both fingers
+         * on the open menu or on a window (pinchUiTarget) changes the interface scale (hudPinch), never the
+         * game camera; the game's own pinch stays on the canvas. Listened to on the document in the capture
+         * phase: the windows stop their touchstart from reaching the page (LM.ui.shield). */
+        var mDist = 0;
+        document.addEventListener('touchstart', function (e) {
+            mDist = e.touches.length === 2 && pinchUiTarget(e.touches[0].target, isMenuVisible()) && pinchUiTarget(e.touches[1].target, isMenuVisible())
+                ? dist(e.touches[0], e.touches[1]) : 0;
+        }, { capture: true, passive: true });
+        document.addEventListener('touchmove', function (e) {
+            if (!mDist) return;
+            /* a third finger, or one finger lifted without a touchend: the gesture ends, nothing jumps */
+            if (e.touches.length !== 2) { mDist = 0; return; }
+            if (e.cancelable) e.preventDefault();
+            var nd = dist(e.touches[0], e.touches[1]);
+            if (Math.abs(nd - mDist) > 4) {
+                hudPinch(nd - mDist);
+                mDist = nd;
+                zP.classList.add('on');
+                clearTimeout(zT); /* (null clears nothing) */
+                zT = setTimeout(function () { zP.classList.remove('on'); }, 400);
+            }
+        }, { capture: true, passive: false });
+        document.addEventListener('touchend', function (e) { if (e.touches.length < 2) mDist = 0; }, { capture: true, passive: true });
+        document.addEventListener('touchcancel', function () { mDist = 0; }, { capture: true, passive: true });
 
         canvas.addEventListener('touchend', function (e) {
             if (e.targetTouches.length < 2) {
@@ -3156,8 +3187,12 @@
                 var he = window.LMHudEditor;
                 if (he && he.owns && he.owns('minimap')) { he.boost('minimap', expanded ? 2 : 0); return; }
                 // collapse back to the base scale (0.5, or the tablet value set by tabletAware)
-                /* (mm: checked above) */
-                mmNeed(mm).style.setProperty('transform', expanded ? 'scale(1)' : 'scale(' + (mmNeed(mm).dataset['lmBaseScale'] || '0.5') + ')', 'important');
+                /* (mm: checked above) #219: times the interface scale; a phone's collapsed minimap goes back to the
+                 * stylesheet's size (it follows the interface scale without a write here) */
+                var mmBase = mmNeed(mm).dataset['lmBaseScale'];
+                if (expanded) mmNeed(mm).style.setProperty('transform', 'scale(1)', 'important');
+                else if (mmBase) mmNeed(mm).style.setProperty('transform', uiScaleTf(parseFloat(mmBase) || 0.5), 'important');
+                else mmNeed(mm).style.removeProperty('transform');
             }, { passive: true });
         })();
 
@@ -3413,7 +3448,25 @@
          * a resized window; repositionButtons runs on resize and rotation), not only at the start:
          * the tablet sizes stayed on a phone-sized screen, and a screen that grew kept the phone
          * ones. Only a change of class writes. */
-        var _tabletOn: boolean | null = null;
+        var _tabletOn: boolean | null = null, uiRaf = 0, uiShown = -1;
+        /* #219 The interface scale (input-handlers.js _lmUiScale: the pinch and the Theme HUD scale, 1 at the
+         * default): the inline sizes written here (tablet, fitted leaderboard, collapsed minimap) are their
+         * phone size times it, as the stylesheet's (--lm-ui-scale), exactly once. */
+        function uiRel(): number {
+            var f = window.lmUiScale, r = typeof f === 'function' ? f() : 1;
+            return isFinite(r) && r > 0 ? r : 1;
+        }
+        /** @param {number} base a phone size at the default interface scale @returns {string} */
+        function uiScaleTf(base: number): string { return 'scale(' + Math.round(base * uiRel() * 1000) / 1000 + ')'; }
+        /* A rotation or a resize can change the screen's HUD scale top (_lmHudScaleLimit) and so the interface
+         * scale: the stylesheet's (--lm-ui-scale / --lm-win-scale) is published again through its owner
+         * (setHudScale), only when it changed; the saved hudScale stays. */
+        function uiScaleSync() {
+            var rel = uiRel(), S = window.Settings;
+            if (rel === uiShown) return;
+            uiShown = rel;
+            if (S && typeof S.setHudScale === 'function') S.setHudScale();
+        }
         function tabletAware() {
             /* phones and tablets: a touch laptop keeps its desktop HUD scale */
             if (!_lmmTouchOnly) return;
@@ -3442,7 +3495,7 @@
                 // the base scale comes from an !important stylesheet rule, not the inline style
                 /* the clock is centred on its left edge */
                 if (tab) {
-                    var tf = (sel === '#time-hud' ? 'translateX(-50%) ' : '') + 'scale(0.9)';
+                    var tf = (sel === '#time-hud' ? 'translateX(-50%) ' : '') + uiScaleTf(0.9);
                     if (el.style.getPropertyValue('transform') !== tf) el.style.setProperty('transform', tf, 'important');
                     if (el.dataset) el.dataset['lmMobileTabTransform'] = '1';
                 } else if (changed || (el.dataset && el.dataset['lmMobileTabTransform'] === '1')) {
@@ -3466,7 +3519,7 @@
                 /* a minimap enlarged by a tap stays enlarged (its next tap collapses it to the new base) */
                 if (mm.style.getPropertyValue('transform') !== 'scale(1)') {
                     if (tab) {
-                        if (mm.style.getPropertyValue('transform') !== 'scale(0.65)') mm.style.setProperty('transform', 'scale(0.65)', 'important');
+                        if (mm.style.getPropertyValue('transform') !== uiScaleTf(0.65)) mm.style.setProperty('transform', uiScaleTf(0.65), 'important');
                         if (mm.dataset) mm.dataset['lmMobileTabTransform'] = '1';
                     } else if (changed || (mm.dataset && mm.dataset['lmMobileTabTransform'] === '1')) {
                         mm.style.removeProperty('transform');
@@ -3476,6 +3529,7 @@
             }
         }
         function repositionButtons() {
+            uiScaleSync();
             tabletAware();
             var mm = document.getElementById('minimap-hud');
             var vw = window.innerWidth;
@@ -3577,7 +3631,8 @@
              * scaling is skipped but row visibility still applies */
             if (!hudOwns) {
                 /* no data-lm-base-scale: parseFloat(undefined) is NaN, so 0.75 (the cast) */
-                var base = parseFloat(/** @type {string} */ ((lb.dataset['lmBaseScale']) as string)) || 0.75, s = base;
+                /* #219 its phone size times the interface scale; never below half of that */
+                var rel = uiRel(), base = (parseFloat(/** @type {string} */ ((lb.dataset['lmBaseScale']) as string)) || 0.75) * rel, s = base;
                 var r = lb.getBoundingClientRect();
                 if (!(r.width >= 1 && r.height >= 1)) return; /* leaderboard turned off */
                 var data = document.getElementById('leaderboard-data');
@@ -3602,7 +3657,7 @@
                 lb.classList.remove('lm-lb-fit');
                 if (top < Infinity && height() * base > top - r.top - 6) {
                     lb.classList.add('lm-lb-fit');
-                    s = Math.max(0.5, Math.min(base, (top - r.top - 6) / height()));
+                    s = Math.max(0.5 * rel, Math.min(base, (top - r.top - 6) / height()));
                 }
                 var t = 'scale(' + Math.round(s * 1000) / 1000 + ')';
                 if (lb.style.getPropertyValue('transform') !== t) lb.style.setProperty('transform', t, 'important');
@@ -3762,6 +3817,13 @@
             setJoyZone: /** @param {LmMobileJoyZone | null} z */ function (z: LmMobileJoyZone | null) { joyZone = z || null; },
             setHook: /** @param {(() => void) | null} fn */ function (fn: (() => void) | null) { layoutHook = typeof fn === 'function' ? fn : null; },
             reposition: function () { repositionButtons(); },
+            /* #219 setHudScale: the interface scale changed (a pinch step, the Theme slider): the leaderboard
+             * fit, the tablet sizes and the controls placed around the minimap follow, once in the next frame */
+            uiScaleChanged: function () {
+                uiShown = uiRel();
+                if (uiRaf) return;
+                uiRaf = requestAnimationFrame(function () { uiRaf = 0; repositionButtons(); });
+            },
             /* the stored preferences changed (a script or check): apply them now */
             reloadPrefs: function () { reloadPrefs(); },
             /* the editor covers the screen: no held feed, no joystick, the cell stops */

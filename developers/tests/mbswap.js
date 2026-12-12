@@ -6567,5 +6567,57 @@ const p1Lobby = (c) => {
     const released = orient.unlocks === 1 && vm.runInContext('landscapeLocked', fsc) === false && fsDoc.exits === 0 && fsDoc.fullscreenElement !== null;
     check('#202 review R02: no landscape lock when a mouse or DeX arrives while the fullscreen is asked; a mouse releases the lock this page asked, the fullscreen stays', raced && locked && released, JSON.stringify({ raced, locked, released, locks: orient.locks, unlocks: orient.unlocks }));
 }
+/* #219 the phone's interface pinch and HUD sizes (the real LMmobile.js): a two-finger pinch on the open menu or a window
+ * changes the interface scale (one owner, document capture phase), never on a field, a slider or the game; the HUD boxes'
+ * phone sizes and the windows follow the one interface scale exactly once */
+{
+    const src = fs.readFileSync(path.join(__dirname, '..', '..', 'LMmobile', 'LMmobile.js'), 'utf8');
+    const ast = sourceAst.symbols(src, 'LMmobile.js');
+    const win = {};
+    const ctx = vm.createContext({ window: win, Math, isFinite });
+    let pubs = 0;
+    win['Settings'] = { setHudScale: () => { pubs++; } };
+    const ctx2 = ctx;
+    vm.runInContext('var uiShown = -1;\n' + ['pinchUiTarget', 'uiRel', 'uiScaleTf', 'uiScaleSync'].map(n => ast.symbol(n)).join('\n'), ctx2);
+    const el = (...m) => ({ nodeType: 1, closest(sel) { return sel.split(',').some((x) => m.indexOf(x.trim()) >= 0) ? this : null; } });
+    const at = (t, menu) => vm.runInContext('pinchUiTarget', ctx)(t, menu);
+    const pinch = {
+        window: at(el('.lm-modal-container'), false), modInfo: at(el('.modal.lm-promo'), false), backdrop: at(el('.lm-modal-overlay'), false),
+        textInWindow: at({ nodeType: 3, parentElement: el('.lm-modal-container') }, false), menuOpen: at(el('#overlays'), true),
+        slider: !at(el('.lm-modal-container', 'input'), false), select: !at(el('#overlays', 'select'), true), menuClosed: !at(el('#overlays'), false),
+        game: !at(el(), false), editor: !at(el('#lm-ctl-editor'), true), none: !at(null, true)
+    };
+    /* a rotation that changes the interface scale publishes it again once (setHudScale), an unchanged one does not */
+    win['lmUiScale'] = () => 1;
+    vm.runInContext('uiScaleSync(); uiScaleSync();', ctx);
+    win['lmUiScale'] = () => 0.95;
+    vm.runInContext('uiScaleSync();', ctx);
+    const syncOk = pubs === 2;
+    const tf = (base, r) => { win['lmUiScale'] = r === undefined ? undefined : () => r; return vm.runInContext('uiScaleTf(' + base + ')', ctx); };
+    const scale = { small: tf(0.75, 0.667), tablet: tf(0.9, 0.5), none: tf(0.75, undefined), bad: tf(0.65, NaN), def: tf(0.5, 1) };
+    const scaleOk = scale.small === 'scale(0.5)' && scale.tablet === 'scale(0.45)' && scale.none === 'scale(0.75)' && scale.bad === 'scale(0.65)' && scale.def === 'scale(0.5)';
+    /* the phone stylesheet: each HUD box at its phone size times --lm-ui-scale (none left at a fixed size), the windows
+     * at --lm-win-scale only while lm-ui-scaled is on, one box per window (no nesting, not inside a scaled dialog) */
+    const hudRules = ['#minimap-hud', '#leaderboard-hud', '#top5-hud', '#stats-hud', '#time-hud', '#target-panel-hud,#target-hud'];
+    const sheet = {
+        hud: hudRules.filter((sel) => !new RegExp("'" + sel.replace(/[#,-]/g, (c) => '\\' + c) + "\\{position:fixed!important;[^']*'\\s*\\+\\s*'transform:(translate(X)?\\([^)]*\\) )?scale\\(calc\\(0\\.(5|75) \\* var\\(--lm-ui-scale,1\\)\\)\\)!important").test(src.replace(/\/\*[\s\S]*?\*\//g, ''))),
+        fixedLeft: /'transform:(translate[^']*)?scale\(0\.(5|75)\)!important/.test(src),
+        windows: src.indexOf("'html.lm-ui-scaled .lm-modal-container:not(.lm-modal-container .lm-modal-container):not(.lm-promo .lm-modal-container){scale:var(--lm-win-scale,1)}'") > 0 &&
+            src.indexOf("'html.lm-ui-scaled body>.lm-modal-container{transform-origin:0 0}'") > 0 && src.indexOf("'html.lm-ui-scaled .modal.lm-promo .modal-dialog{scale:var(--lm-win-scale,1);transform-origin:50% 0}'") > 0
+    };
+    const sheetOk = sheet.hud.length === 0 && !sheet.fixedLeft && sheet.windows;
+    /* the inline sizes: the fitted leaderboard, the tablet boxes and a collapsed minimap times the scale; one pinch
+     * owner for the menu and the windows (the old #overlays listeners are gone); the phone HUD refits on a change */
+    const fitLb = ast.symbol('fitLeaderboard'), tab = ast.symbol('tabletAware');
+    const inline = {
+        lb: /base = \(parseFloat\([^;]*\) \|\| 0\.75\) \* rel/.test(fitLb) && /Math\.max\(0\.5 \* rel,/.test(fitLb),
+        tablet: /uiScaleTf\(0\.9\)/.test(tab) && /uiScaleTf\(0\.65\)/.test(tab) && !/'scale\(0\.(9|65)\)'/.test(tab),
+        collapse: /uiScaleTf\(parseFloat\(mmBase\) \|\| 0\.5\)/.test(src) && !/'scale\(' \+ \(mmNeed\(mm\)\.dataset/.test(src),
+        oneOwner: !/menuLayer\.addEventListener/.test(src) && /document\.addEventListener\('touchstart', function \(e\) \{\s*mDist = e\.touches\.length === 2 && pinchUiTarget\(/.test(src) &&
+            (src.match(/document\.addEventListener\('touch(start|move|end|cancel)', function[\s\S]{0,1500}?\{ capture: true, passive: (true|false) \}\);/g) || []).filter((x) => /mDist/.test(x)).length === 4,
+        refit: /uiScaleChanged: function \(\) \{\s*uiShown = uiRel\(\);\s*if \(uiRaf\)\s*return;\s*uiRaf = requestAnimationFrame\(function \(\) \{ uiRaf = 0; repositionButtons\(\); \}\);/.test(src)
+    };
+    check('#219 phone interface scale: a two-finger pinch on the menu or a window (not a field, slider, the game or an editor) has one owner; the HUD boxes, tablet sizes, fitted leaderboard and collapsed minimap are their phone size times the interface scale once; windows follow --lm-win-scale', Object.values(pinch).every(Boolean) && syncOk && scaleOk && sheetOk && Object.values(inline).every(Boolean), JSON.stringify({ pinch, pubs, scale, sheet, inline }));
+}
 console.log(failed ? failed + ' failed' : 'all multiboxSwap checks passed');
 process.exit(failed ? 1 : 0);

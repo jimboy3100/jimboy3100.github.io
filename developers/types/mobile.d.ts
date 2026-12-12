@@ -99,6 +99,8 @@ interface LmMobileEditorHost {
     /* run on every button placement (null: none) */
     setHook(fn: (() => void) | null): void;
     reposition(): void;
+    /* #219 the interface scale changed (setHudScale): the phone HUD fit and the controls once in the next frame */
+    uiScaleChanged?: () => void;
     fitRect?: (r: LmMobileRect) => LmMobileRect;
     pauseInput(): void;
     syncMultibox?: () => void;

@@ -813,6 +813,8 @@ interface LmElDeathVisual {
  * this screen, the HUD scale shown on it, a menu fit on the next frame */
 declare function _lmHudScaleLimit(screenH?: number): number;
 declare function _lmHudScaleNow(value?: unknown, screenH?: number): number;
+/* #219 the interface scale: the shown HUD scale relative to the default's on this screen (1 at the default) */
+declare function _lmUiScale(value?: unknown, screenH?: number): number;
 declare function _lmMenuFitQueue(): void;
 /* engine/core/stats/history-badges.js: ' data-i18n-<attr>="key" <attr>="text"' */
 

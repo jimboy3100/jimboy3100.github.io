@@ -264,7 +264,14 @@
             $('#overlays-hud').css('font-size', t + 'px');
             /* HUD parts outside #overlays-hud scale with these: each sizes its text as calc(Npx * var(--lm-hud-scale))
              * (a 20 px font on their boxes did nothing: their texts have their own sizes) */
-            this.addCustomCSS('hudScaleVarCSS', ':root{--lm-hud-scale:' + _lmCssNum(hs, 0.3, 2, 1) + ';--lm-hud-fs:' + t + 'px}');
+            /* #219 the interface scale (_lmUiScale, 1 at the default hudScale): the phone stylesheet sizes its HUD
+             * boxes with --lm-ui-scale and the windows with --lm-win-scale (LMmobile.js). The windows only get
+             * smaller than designed (they are laid out to fit the screen at 1); lm-ui-scaled is on only while
+             * they are scaled, so at 1 no window gets a transform. */
+            var ui = _lmUiScale(), win = Math.min(1, ui);
+            this.addCustomCSS('hudScaleVarCSS', ':root{--lm-hud-scale:' + _lmCssNum(hs, 0.3, 2, 1) + ';--lm-hud-fs:' + t + 'px;--lm-ui-scale:' + _lmCssNum(ui, 0.1, 3, 1) + ';--lm-win-scale:' + _lmCssNum(win, 0.1, 1, 1) + '}');
+            if (typeof document !== 'undefined' && document.documentElement)
+                document.documentElement.classList.toggle('lm-ui-scaled', win !== 1);
             var timeHud = $('#time-hud');
             timeHud.width(e);
             /* phones size the leaderboard and the teamboard themselves with an inline !important
@@ -290,6 +297,11 @@
             /* a HUD layout keeps the resized boxes on screen */
             if (window.LMHudEditor)
                 window.LMHudEditor.refresh();
+            /* #219 phones: the leaderboard fit and the controls around the minimap follow the new sizes
+             * (once in the next frame while pinching) */
+            var mh = window._lmMobileHost;
+            if (mh && typeof mh.uiScaleChanged === 'function')
+                mh.uiScaleChanged();
             /* the Theme tab's HUD scale label and slider show the scale drawn on this screen, on every
              * path (start, preset, import, slider, pinch): a stored 1.1 above a 0.9 top showed "1.1"
              * next to a thumb at 0.9. The stored value stays. */

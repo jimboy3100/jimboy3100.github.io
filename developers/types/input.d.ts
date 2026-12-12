@@ -216,6 +216,8 @@ interface LmMenuFitInput {
     fixedH: number;
     designMax: number;
     regionContent: number;
+    /* #219 phones: the interface scale (_lmUiScale) applied to the plan for desired */
+    rel?: number | undefined;
 }
 /* the fitted scale, the list's height (-1: no list), the menu's top / centre and height */
 interface LmMenuFitPlan { scale: number; region: number; top: number; height: number; left: number; }

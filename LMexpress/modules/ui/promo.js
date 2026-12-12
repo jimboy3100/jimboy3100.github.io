@@ -28,7 +28,10 @@
     /** @param {string} sel */
     function promoCentre(sel) {
         var d = $(sel).last().find('.modal-dialog');
-        var h = d.outerHeight() || 0;
+        /* #219 the drawn height: a phone draws the dialog at the interface scale (LMmobile.js, from its top
+         * centre), so the layout height put a smaller dialog above the centre */
+        var r = d[0] ? d[0].getBoundingClientRect().height : 0;
+        var h = r || d.outerHeight() || 0;
         if (!h)
             return;
         d.css('top', Math.max(0, Math.round((window.innerHeight - h) / 2) - 30) + 'px');

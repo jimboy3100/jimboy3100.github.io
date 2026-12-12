@@ -262,6 +262,7 @@ interface Window {
     lmMbStatus: (p: LmConnection | LmMbUnit | null | undefined, written?: boolean) => LmMbStatusName;
     lmMbUnitValid: (sp: LmConnection | LmMbUnit | null | undefined) => boolean;
     lmHudScale: () => number;                      /* engine/core/input/input-handlers.js */
+    lmUiScale: () => number;                       /* input-handlers.js (#219 the interface scale, 1 at the default) */
     lmMenuFit: LmMenuFit;                          /* input-handlers.js */
     lmReplaySeek: (delta: number) => void;         /* engine/core/replay/replay-runtime.js */
     lmReplayTogglePause: () => void;               /* replay-runtime.js */

@@ -530,7 +530,8 @@ function verifyTouchLaptopHud(): void {
     assert(ids.length > 10 && foreign.length === 0, 'LMmobile.js: the touch laptop stylesheet styles only LMmobile\'s own elements: ' + foreign.join(', '));
     assert(!/\.toast|#stats-hud|#minimap-hud|#leaderboard|#top5|#time-hud|#chat-box|#message|#target-|#helloContainer/.test(base),
         'LMmobile.js: the touch laptop stylesheet hides or moves no desktop HUD element');
-    assert(/#stats-hud\{[^}]*display:none!important/.test(phone) && /#minimap-hud\{[^}]*scale\(0\.5\)/.test(phone) && /#leaderboard-hud\{[^}]*scale\(0\.75\)/.test(phone) && /#lm-stats\{/.test(phone),
+    assert(/#stats-hud\{[^}]*display:none!important/.test(phone) && /#minimap-hud\{[^}]*scale\(calc\(0\.5 \* var\(--lm-ui-scale,1\)\)\)/.test(phone) && /#leaderboard-hud\{[^}]*scale\(calc\(0\.75 \* var\(--lm-ui-scale,1\)\)\)/.test(phone) && /#lm-stats\{/.test(phone),
+        /* #219: their phone sizes times the interface scale (--lm-ui-scale, 1 at the default) */
         'LMmobile.js: phones keep their HUD layout (phoneCss)');
     assert(/if \(_lmmTouchOnly\) \{\s*css\.textContent \+= phoneCss;[\s\S]{0,200}?css\.setAttribute\('data-lm-phone', ''\);/.test(code), 'LMmobile.js: phoneCss (marked data-lm-phone) only on touch-only devices');
     /* app-hud's displayStats skips the folded stats line only under the phone stylesheet: a touch laptop's
