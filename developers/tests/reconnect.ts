@@ -11144,7 +11144,7 @@ pending.push((async () => {
             'lmTeamScale', 'lmPingLabel', 'lmPingColor', 'addLmPing', 'lmWaveStats', 'lmWaveSeen',
             'lmWaveSenderIndex', 'readWavePing', 'sendTeamWave', 'sendTeamPing', 'sendWavePing', 'lmWaveRoute', 'lmMarkerPoint'
         ];
-        const received: Array<{ cmd: number; nick: string; payload: string }> = [];
+        const received: Array<{ cmd: number; nick: string; payload: string; pid?: number | undefined }> = [];
         const md15: Array<{ nick: string; payload: string; pid: number }> = [];
         let curSess = 'live';
         const p = page(false), s0 = p.made[0]!;
@@ -11159,7 +11159,7 @@ pending.push((async () => {
             'master', 'lmSetGameMode', '$', 'application',
             'return ({' + cmdSyms.map((n) => ppv7Ast.symbol('application/' + n)).join(',\n') + '});'
         ) as (...a: unknown[]) => Record<string, unknown>)(
-            Object.assign(p.win, { LM: { chat: { receiveAgileCommand: (cmd: number, nick: string, payload: string) => received.push({ cmd, nick, payload }) } } }),
+            Object.assign(p.win, { LM: { chat: { receiveAgileCommand: (cmd: number, nick: string, payload: string, pid?: number) => received.push({ cmd, nick, payload, pid }) } } }),
             { isLegendWorld: false, chat: { receiveAgileCommand: (cmd: number, nick: string, payload: string) => received.push({ cmd, nick, payload }) } },
             { serverIP: 'ws://1.2.3.4:443', serverToken: 'roomCmd', gameMode: ':ffa', ws: 'ws://1.2.3.4:443', region: 'EU-London', play: false, socket: p.relay },
             { nick: 'Commander', clanTag: 'T', customColor: '#ff0000', customSkin: '' },
@@ -11233,11 +11233,18 @@ pending.push((async () => {
         p.recv(s1, hex(mkCmdIn(505, 0, 7, 'Fallback505', 'RU-Russia'))); /* before failover -> must NOT match Delta player 505 */
         const recvLiveOk = received.length === 2 &&
             received[0]!.cmd === 6 && received[0]!.nick === 'AltSender' && received[0]!.payload === 'EU-London' &&
-            received[1]!.cmd === 7 && received[1]!.nick === 'Fallback505' && received[1]!.payload === 'RU-Russia';
+            received[1]!.cmd === 7 && received[1]!.nick === 'Fallback505' && received[1]!.payload === 'RU-Russia' &&
+            /* while Delta carries the chat, an unverified Agile sender has no chat id: its Agile id 505 is
+             * the Delta player AgileFailover505's (its mutes, its chat user name, its mute button) */
+            received[0]!.pid === undefined && received[1]!.pid === undefined;
+        /* a verified alias (Agile 501 -> Delta 777, op 16 pair): the Delta id and its Delta nick */
+        p.recv(s1, hex(new Uint8Array([16, 501 & 0xff, 501 >> 8, 8, 2, 777 & 0xff, 777 >> 8, 8, 2, 0, 0]).buffer));
+        p.recv(s1, hex(mkCmdIn(501, 0, 9, 'Alias501', 'https://example.com/v')));
+        const aliasPidOk = received.length === 3 && received[2]!.cmd === 9 && received[2]!.pid === 777 && received[2]!.nick === 'DeltaPeer777';
 
         check('#182 op 47 routing & domain isolation + R01/R02 readiness: Agile-only transmission for 1..12, canSendChat/sendChatNow backpressure gate, hasLegacyDeltaPeers, primary-only rejection, and Practice/domain gating',
-            lazyAltOpened && agileSentOk && chatLiveOk && chatBackpressureRejected && deltaPeersDetected && primaryRefused && recvLiveOk,
-            JSON.stringify({ lazyAltOpened, agileSentOk, chatLiveOk, chatBackpressureRejected, deltaPeersDetected, primaryRefused, recvLiveOk, received }));
+            lazyAltOpened && agileSentOk && chatLiveOk && chatBackpressureRejected && deltaPeersDetected && primaryRefused && recvLiveOk && aliasPidOk,
+            JSON.stringify({ lazyAltOpened, agileSentOk, chatLiveOk, chatBackpressureRejected, deltaPeersDetected, primaryRefused, recvLiveOk, aliasPidOk, received }));
 
         /* minimap drawings (command 15, app-minimap.js lmMdSend): Agile only, up to 255 bytes; never on the
          * Delta socket (isLegacyPrimaryPacket stays closed to op 47), not on a primary-only relay; received

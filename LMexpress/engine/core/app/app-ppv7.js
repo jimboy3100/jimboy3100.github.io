@@ -1849,10 +1849,15 @@
                 if (code < 0x20 || code === 0x7F)
                     return;
             }
+            /* the sender's id in the chat's id space (chat users, mutes, the mute button of a line): while
+             * Delta carries the chat (extras), only the verified Delta id of the Agile sender, else none;
+             * its Agile id is no Delta id and named, muted or labelled another Delta player */
+            var extrasSender = !!(waveMeta && waveMeta.altExtrasOnly);
+            var chatPid = extrasSender ? ((waveMeta && waveMeta.altColorPid) || 0) >>> 0 : senderPid;
             if (typeof this.checkPlayerID === 'function') {
                 var sock = this.socket;
                 var sockFake = !!(sock && sock.isFake);
-                var extrasOnly = !!(waveMeta && waveMeta.altExtrasOnly);
+                var extrasOnly = extrasSender;
                 var agileFull = !!(waveMeta && waveMeta.route === 'agile' && !waveMeta.altExtrasOnly && sockFake && sock && sock._lmAltFullMode === true);
                 var ti = null;
                 if (extrasOnly && waveMeta && waveMeta.altColorPid) {
@@ -1872,7 +1877,7 @@
                 return;
             }
             if (window.LM && window.LM.chat && typeof window.LM.chat.receiveAgileCommand === 'function') {
-                window.LM.chat.receiveAgileCommand(cmdType, nick, payload, senderPid);
+                window.LM.chat.receiveAgileCommand(cmdType, nick, payload, chatPid || undefined);
             }
         },
         /* ─── §4.17 Team Player Tracking ─── */

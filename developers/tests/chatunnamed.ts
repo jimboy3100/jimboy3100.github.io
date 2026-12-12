@@ -2548,6 +2548,29 @@ const msgText = (html: string): string | null => {
         msgCmd.chat.consumeAgileMediaSeen!('Ally', '[yt]dQw4w9WgXcQ[/yt]') === true &&
         msgCmd.chat.consumeAgileMediaSeen!('Ally', '[yt]dQw4w9WgXcQ[/yt]') === false;
 
+    /* a muted chat user (by its id or its nick) sends no prompt, invite, Hello, banner or media through
+     * op 47 either: its chat lines, pictures, videos and drawings are already held back */
+    const appMute = cObj['application'] as Record<string, unknown>;
+    const savedUserMuted = appMute['isChatUserMuted'], savedNickMuted = appMute['isChatNickMuted'];
+    appMute['isChatUserMuted'] = (id: unknown) => id === 913;
+    appMute['isChatNickMuted'] = (_id: unknown, n: string) => n === 'MutedNick';
+    const muteToastsBefore = toastsCmd.length, muteMediaBefore = mediaChatShown.length, muteHudBefore = hudBg;
+    hudBg = '';
+    for (const [c, p] of [[1, ''], [2, ''], [3, ''], [4, ''], [5, ''], [6, 'EU-London'], [7, 'RU-Russia'], [8, 'MUTETAG'],
+        [9, 'https://example.com/muted'], [10, 'https://youtu.be/btPJPFnesV4'], [11, 'https://discord.gg/muted1'],
+        [12, 'agar.io/?sip=wss://m.u:1'], [13, 'https://i.imgur.com/mutedim.png'], [14, 'btPJPFnesV4']] as Array<[number, string]>) {
+        msgCmd.chat.receiveAgileCommand(c, 'ById', p, 913);
+        msgCmd.chat.receiveAgileCommand(c, 'MutedNick', p, 914);
+        msgCmd.chat.receiveAgileCommand(c, 'MutedNick', p);
+    }
+    const mutedSilent = toastsCmd.length === muteToastsBefore && mediaChatShown.length === muteMediaBefore && hudBg === '';
+    msgCmd.chat.receiveAgileCommand(9, 'Unmuted', 'https://example.com/unmuted', 915);
+    const unmutedShown = toastsCmd.length === muteToastsBefore + 1;
+    hudBg = muteHudBefore;
+    appMute['isChatUserMuted'] = savedUserMuted; appMute['isChatNickMuted'] = savedNickMuted;
+    check('op 47 from a muted chat user (id or nick): none of the 14 commands, prompts, invites or media is shown; an unmuted sender still is',
+        mutedSilent && unmutedShown, JSON.stringify({ toasts: toastsCmd.slice(muteToastsBefore), media: mediaChatShown.slice(muteMediaBefore), hudBg }));
+
     check('#182 op 47 commands + R01 invites + #193 media cmds (chat-commands + admin + chat-embeds): all 14 commands/invites/media route cleanly over Agile op 47, Delta compat only when legacy peers exist, server admin key framing, disconnect2min 120s countdown vs disconnectnow immediate, non-mutating Hello, unavailable warning, zero chat/KeyEvent leaks',
         sentTypes === '1,2,3,4,5,6,7' && adminPayloads === 'EU-London,RU-Russia' && adminAuthPayloadsOk && unavailWarned && surrOk && helloNonMutating && team5HudOk && nowImmediateOk && invAgileOnlyOk && invMixedOk && invDedupOk && protoCmdBlocked && protoHelperOk && agileMediaRecvOk,
         JSON.stringify({ sentTypes, adminPayloads, adminAuthPayloadsOk, unavailWarned, surrOk, helloNonMutating, team5HudOk, nowImmediateOk, consentToastsOk, cdTickedNoAuto, cdAcceptedWaits, cdExecutedAtZero, cdCancelWorks, legacyChat101, keySimCount, invAgileOnlyOk, invMixedOk, invDedupOk, protoCmdBlocked, protoHelperOk, agileMediaRecvOk, mediaChatShown }));
