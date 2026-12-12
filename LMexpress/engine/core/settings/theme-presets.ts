@@ -5,9 +5,6 @@
 window.playerCellsId = [];
 /* core.registerSkin's skins by name: a map (a name such as "length" threw on an Array) */
 window.customskinsarray = Object.create(null);
-function UpperCase(str: string): string {
-    return str.toUpperCase();
-}
 function LowerCase(str: string): string {
     return str.toLowerCase();
 }
