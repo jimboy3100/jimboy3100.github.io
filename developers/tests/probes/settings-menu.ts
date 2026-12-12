@@ -194,7 +194,7 @@
       if ($('#lm-ss-empty').css('display') === 'none' || !$('#lm-ss-empty').text() || vis() !== 0) fail.push('#217 a search that finds nothing has no empty note');
       const thLab = $('#theme .slider-box input[type="range"][id$="-slider"]').filter(function (this: HTMLInputElement) {
         return Object.prototype.hasOwnProperty.call(LM_SETTINGS_DEFAULTS, this.id.slice(0, -7));
-      }).first().closest('.slider-box').find('.value-label').first().text().replace(/:$/, '').trim();
+      }).first().closest('.slider-box').find('.value-label').first().text().trim().replace(/:$/, '');
       if (thLab) {
         inp.val(thLab).trigger('input'); await wait(300);
         if ($('#lm-ss-hk').css('display') === 'none' || (vis() === 0 && $('#lm-ss-empty').css('display') !== 'none')) fail.push('#217 a Theme-tab hit is not a result: ' + thLab);

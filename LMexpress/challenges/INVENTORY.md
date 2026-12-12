@@ -329,6 +329,52 @@ provisional until real play (a change is a new revision, never an edit of a publ
 trials. No title repeats after B7.1. No objective of a day gets easier in a later slot. The near-duplicate texts
 (word overlap 0.5 or more) were reviewed and kept as different mechanics (B7.1).
 
+### Final certification statement (2026-12-12 evening, owner: no real-game checks, ever)
+
+The owner decided that the Daily Challenges will never be checked in real games, so this automated certification is the final one. It has three layers. Read them for what each one proves and what it does not.
+
+1. **Scoring: executed for all 155 slots (`trophy-sdk.js` K4e).** For every published day, every one of its five slots is completed by at least one executed scenario. The real SDK machine runs the day's generated `day.js`, and the day-test kit's `coverage()` records the slots completed after each frame, boundary and settlement. Each package test (`days/01-DD/rN/tests.js`; Day 6 in `trophy-sdk.js`) also has negative cases: just below a threshold, the wrong owner, too late, unclean, not a giant, and so on.
+   - The check found slots that no test had ever completed: Day 1 slots 1-4 and Day 2 slots 4-5.
+   - Days 01-01 and 01-02 now have package tests that complete them. K4e fails if any slot of any published day is never completed.
+2. **The real pipeline, driven in Chrome (offline guard on, staging ledger only).** The game's real connection, world update, collector, adapter, SDK, ledger and award path ran against a stand-in server (the Practice engine).
+   - #223-R3 was found and fixed in the harness: the stand-in connection never reached the state the senders read (`_lmConnIs('live')`), so no client packet ever left. Now the client's own moves, splits and ejects reach the stand-in server and act in its world.
+   - Results of this run are in the table below.
+3. **Reachability: estimated per slot, not proven.** Sources are the Practice-engine simulation (three seeds of 30 minutes, "Threshold reachability" above) and the physical bounds. No threshold was changed (B7.2): a slot that is hard in Practice is not unreachable on a busy official server. The open risk is real-play difficulty, not the scoring.
+   - Per-slot reachability simulation will be split by day across several agents after the merge, highest risk first (list below).
+
+**Per-slot reachability simulation still to do, highest risk first.** Each item names what the Practice estimate cannot show.
+
+1. **Day 2 (popsplits), slots 2-5.** Double popsplits and popsplits against enemies of 3,000+ need an ordinary virus beside a target that has just grown. Slot 5 needs 50 popsplits over six lives. The Practice opponents never stood in that geometry, so nothing in the simulation reached it.
+2. **Day 1, slots 2-5.**
+   - Slot 2: 200 captures in settled combat segments, including 25 of 1,000+ and 5 of 3,000+.
+   - Slot 3: five fragmentation cycles from 4,000 to 12,000, each with exactly 15 own merges back to one cell.
+   - Slot 4: five recoveries after losses of 50-75 %.
+   - Slot 5: 90 / 45 / 20 minutes in the top ten / top three / first place, ten climbs, a peak of 25,000 and 250,000 enemy mass.
+3. **Day 24 (giants of 125 %+ own mass, 5,000-15,000)** and **Day 30 (enemy cells of 1,000-5,000)**: the Practice bots are 400-1,500.
+4. **Day 31 capstones and Day 29 slot 5:** peaks of 25,000-30,000, first place for minutes, 90 active minutes with 150,000 enemy mass.
+5. **Days 3, 4, 22 and 23 (split trials, precision ratios, pointer play)** and **Day 18 (natural recombination on the official merge timings)**: the split path itself now runs in Chrome (run 8 below), but how hard the thresholds are is not measured.
+6. **Days 6, 8, 9, 11 and 14:** clan room, Party relay teammates, Teams / Battle Royale rounds, Full Map with outgoing voice, a full Dying Light cycle. Offline there is none of these, so the offline harness checked these days only for activation, gating and storage.
+7. **Days 25, 26, 27 and 28:** two-cell play, leaderboard falls, threat geometry, clean segments against real players.
+
+**Lower risk:**
+- Days 5, 7, 10, 15, 16, 17, 19, 20 and 21: counters moved in the driven runs, and the thresholds are time or food based.
+- Day 12: two units.
+- Day 13: all five slots completed end to end (run 7 below).
+
+**Driven Chrome runs after the harness fix** (offline guard on, 0 non-local sockets, faults 0 and malformed 0 on every day, every day restored after a reload, only `lmLiveTrophiesStaging` touched):
+
+| Run | Day | Client packets that reached the stand-in server | Result |
+| --- | --- | --- | --- |
+| 7 | 13 | 927 moves, 13 ejects (main player); 62 focused unit split requests (the units' own `sendSplit`) | **all five slots completed end to end.** Main player and five units of 5,500 mass held for 150 s while the focus went round all six; the staging ledger holds the five awards (15 trophies). |
+| 8 | 2 | 2,767 moves, 8 splits | splits acted in the stand-in world. No popsplit counted: no target grew beside an ordinary virus. |
+| 8 | 3 | 2,508 moves, 2 splits | splits acted. No qualifying split capture (fragments and target shape not met). |
+| 8 | 4 | 2,775 moves, 8 splits | splits acted. No counterattack shape. |
+| 8 | 18 | 2,778 moves, 7 splits | splits acted. No natural recombination counted within the run. |
+| 8 | 22 | 2,777 moves, 6 splits | **split captures counted:** slot 1 `calculated` 0 -> 3. |
+| 8 | 23 | 2,654 moves, 5 splits, 5 pointer presses | **counted:** slot 1 `touch` 0 -> 11, slot 2 `reflex` 0 -> 2. |
+
+The command -> world -> collector -> adapter -> SDK -> ledger path now runs with the client's own split, eject and focus commands. Whether Days 2, 3, 4 and 18 can be completed depends on the play situations their trials need, which belongs to the per-slot reachability work above. Their scoring is executed by K4e.
+
 ## Owner decisions
 
 Decided 2026-12-12 by the owner: every item below takes its recommendation, including D13 option (a) (touch,
