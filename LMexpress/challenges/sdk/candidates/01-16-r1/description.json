@@ -1,0 +1,58 @@
+{
+  "date": "01-16",
+  "revision": 1,
+  "apiVersion": 3,
+  "title": "The Art of Virus Warfare",
+  "introduction": "Master virus consumption, controlled fragmentation, defensive cover and opportunistic captures in official live Agar.io FFA. Five trials, 15 trophies. All timing uses committed eligible observations; no inferred virus shooter or causal claim. Unpublished candidate.",
+  "capabilities": [
+    "combat.eats",
+    "consumption.own",
+    "interference",
+    "lifecycle",
+    "observe.cell-deltas",
+    "observe.consumption",
+    "observe.own-cells",
+    "observe.source",
+    "observe.units",
+    "ownership",
+    "source.agario.live",
+    "split.confirmed",
+    "virus.remote",
+    "world.cells",
+    "world.interval",
+    "world.mass"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "Virus Hunter",
+      "instructions": "Consume 5 distinct viruses during eligible play.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "Controlled Explosion",
+      "instructions": "In one committed update consume a virus and cross from fewer than 8 to at least 8 cells with confirmed births and no confirmed manual split. Survive 20 credited seconds, retaining at least 85% of post-update mass throughout.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "Virus Shield",
+      "instructions": "Complete 2 observed one-cell cover escapes: a recently observed virus lies between you and a nearby nonlocal cell at least 25% larger in mass; within 0.5–3 seconds separate by at least two own radii and reach three combined radii of distance. Move at least one own radius farther from the initial enemy position. Keep the same own cell, no cell losses, merges or births. Five-second cooldown. Geometry is evidence of positioning, not proof of enemy intent.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "Maximum Capacity",
+      "instructions": "While continuously at the server's maximum cell count, consume 3 subsequent viruses with no cell losses, merges or new cells.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "Virus Predator",
+      "instructions": "Within one uninterrupted life, complete 3 captures of the exact independently identified enemy cell within 3 seconds after its confirmed ordinary-virus consumption, in later committed updates, accumulating at least 2,500 captured mass from matched sequences.",
+      "trophies": 5
+    }
+  ],
+  "publicationStatus": "inactive-candidate-owner-rule-approval-required"
+}
