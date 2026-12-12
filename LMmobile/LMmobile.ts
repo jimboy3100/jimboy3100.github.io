@@ -3628,8 +3628,10 @@
              * smaller than needed. */
             lbRows(lb);
             /* A4: compact leaderboard applies even when the HUD editor owns position —
-             * scaling is skipped but row visibility still applies */
-            if (!hudOwns) {
+             * scaling is skipped but row visibility still applies. The tighter rows of an earlier fit go too:
+             * the layout's own size applies (they stayed with it); when the layout ends the fit below runs again */
+            if (hudOwns) lb.classList.remove('lm-lb-fit');
+            else {
                 /* no data-lm-base-scale: parseFloat(undefined) is NaN, so 0.75 (the cast) */
                 /* #219 its phone size times the interface scale; never below half of that */
                 var rel = uiRel(), base = (parseFloat(/** @type {string} */ ((lb.dataset['lmBaseScale']) as string)) || 0.75) * rel, s = base;

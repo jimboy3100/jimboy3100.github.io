@@ -6618,6 +6618,27 @@ const p1Lobby = (c) => {
         refit: /uiScaleChanged: function \(\) \{\s*uiShown = uiRel\(\);\s*if \(uiRaf\)\s*return;\s*uiRaf = requestAnimationFrame\(function \(\) \{ uiRaf = 0; repositionButtons\(\); \}\);/.test(src)
     };
     check('#219 phone interface scale: a two-finger pinch on the menu or a window (not a field, slider, the game or an editor) has one owner; the HUD boxes, tablet sizes, fitted leaderboard and collapsed minimap are their phone size times the interface scale once; windows follow --lm-win-scale', Object.values(pinch).every(Boolean) && syncOk && scaleOk && sheetOk && Object.values(inline).every(Boolean), JSON.stringify({ pinch, pubs, scale, sheet, inline }));
+    /* the real fitLeaderboard: a HUD layout that takes the phone leaderboard also takes away the tighter rows
+     * (lm-lb-fit) an earlier fit gave it, and leaves the layout's transform alone; the layout ended, the fit applies again */
+    const cls = new Set(), lbTfs = [];
+    const rr = (l, t, w, h) => ({ left: l, top: t, right: l + w, bottom: t + h, width: w, height: h });
+    const lbEl = {
+        dataset: {}, offsetWidth: 100, offsetHeight: 400, querySelector: () => null,
+        classList: { add: (c) => { cls.add(c); }, remove: (c) => { cls.delete(c); } },
+        style: { getPropertyValue: () => '', setProperty: (_p, v) => { lbTfs.push(v); } },
+        getBoundingClientRect: () => rr(500, 0, 100, 400)
+    };
+    const mmEl = { getBoundingClientRect: () => rr(500, 200, 100, 100) };
+    let owns = false;
+    const fctx = vm.createContext({
+        Math, isFinite, parseFloat, Infinity, _lmmTouchOnly: true, prefs: { lbCompact: false },
+        window: { LMHudEditor: { owns: (id) => owns && id === 'leaderboard' } },
+        document: { getElementById: (id) => (id === 'leaderboard-hud' ? lbEl : id === 'minimap-hud' ? mmEl : null) }
+    });
+    vm.runInContext(['mmNeed', 'uiRel', 'lbRows', 'fitLeaderboard'].map((n) => ast.symbol(n)).join('\n'), fctx);
+    const fitRun = () => { vm.runInContext('fitLeaderboard()', fctx); return { fit: cls.has('lm-lb-fit'), tfs: lbTfs.length }; };
+    const lbFit = { free: fitRun(), owned: (owns = true, fitRun()), ended: (owns = false, fitRun()) };
+    check('#219 a HUD layout that takes the phone leaderboard drops the fit\'s tighter rows (lm-lb-fit) and leaves its transform to the layout; the layout ended, the fit applies again', lbFit.free.fit && lbFit.free.tfs === 1 && !lbFit.owned.fit && lbFit.owned.tfs === 1 && lbFit.ended.fit && lbFit.ended.tfs === 2, JSON.stringify(lbFit));
 }
 console.log(failed ? failed + ' failed' : 'all multiboxSwap checks passed');
 process.exit(failed ? 1 : 0);
