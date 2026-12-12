@@ -55,17 +55,44 @@ interface Runtime {
     totals(a: readonly Award[]): { trophies: number; slots: number; days: number };
 }
 type Ctx = vm.Context & Record<string, unknown>;
+/* the pending short timers (100 ms or less) of the code under test and of the fake IndexedDB. Every
+ * asynchronous step of a day's activation (loader, fetch, lease, ledger open, read and write, the SDK's
+ * pump) is a microtask or such a timer, so none pending after a macrotask turn means the page is
+ * quiescent; the SDK's write retries (1 s and more) and the 10 s / 15 s guards are not counted */
+const shortTimers = new Set<ReturnType<typeof setTimeout>>();
+function timer(fn: (...a: unknown[]) => void, ms?: number, ...args: unknown[]): ReturnType<typeof setTimeout> {
+    const short = !((ms || 0) > 100);
+    const id = setTimeout(function () { shortTimers.delete(id); fn(...args); }, ms);
+    if (short) shortTimers.add(id);
+    return id;
+}
+function untimer(id: ReturnType<typeof setTimeout> | undefined): void { if (id !== undefined) { shortTimers.delete(id); clearTimeout(id); } }
 function newContext(extra?: Record<string, unknown>): Ctx {
-    const ctx = vm.createContext(Object.assign({ console, setTimeout, clearTimeout, TextDecoder, AbortController, structuredClone }, extra || {})) as Ctx;
+    const ctx = vm.createContext(Object.assign({ console, setTimeout: timer, clearTimeout: untimer, TextDecoder, AbortController, structuredClone }, extra || {})) as Ctx;
     ctx['window'] = ctx;
     return ctx;
 }
 function run(ctx: Ctx, rel: string): void { vm.runInContext(fs.readFileSync(path.isAbsolute(rel) ? rel : path.join(root, rel), 'utf8'), ctx, { filename: rel }); }
 function runtimeOf(ctx: Ctx): Runtime { return vm.runInContext('LMLiveTrophies', ctx) as Runtime; }
 const settle = (): Promise<void> => new Promise(r => setImmediate(r));
-async function until(f: () => boolean, ms = 3000): Promise<boolean> {
+/* a condition the page reaches on its own (the deadline is only a guard against a hang: under CPU load
+ * a few milliseconds of work can take seconds of wall time) */
+async function until(f: () => boolean, ms = 20000): Promise<boolean> {
     const end = Date.now() + ms;
     while (!f()) { if (Date.now() > end) return false; await new Promise(r => setTimeout(r, 2)); }
+    return true;
+}
+/* waits until the page is quiescent (no short timer pending in two turns in a row) instead of a fixed
+ * sleep, so an activation, a ledger write or a delivery has finished however loaded the machine is */
+async function quiet(ms = 20000): Promise<boolean> {
+    const end = Date.now() + ms;
+    for (let idle = 0; idle < 2;) {
+        await settle();
+        idle = shortTimers.size ? 0 : idle + 1;
+        if (idle >= 2) break;
+        if (Date.now() > end) { console.log('     (quiet: ' + shortTimers.size + ' short timers still pending)'); return false; }
+        await new Promise(r => setTimeout(r, 1));
+    }
     return true;
 }
 const clone = <T>(v: T): T => structuredClone(v);
@@ -406,7 +433,7 @@ function fakeIndexedDB(state: { fail: boolean }) {
                     };
                 }
             };
-            setTimeout(() => {
+            timer(() => {
                 if (state.fail && mode === 'readwrite') { tx.error = new Error('QuotaExceededError'); if (tx.onabort) tx.onabort(); return; }
                 writes.forEach(w => w());
                 if (tx.oncomplete) tx.oncomplete();
@@ -421,7 +448,7 @@ function fakeIndexedDB(state: { fail: boolean }) {
         open(name: string) {
             names.push(name);
             const r = new FakeReq();
-            setTimeout(() => { r.result = db; if (!data.size) { data.set('days', new Map()); data.set('awards', new Map()); } if (r.onsuccess) r.onsuccess(); }, 0);
+            timer(() => { r.result = db; if (!data.size) { data.set('days', new Map()); data.set('awards', new Map()); } if (r.onsuccess) r.onsuccess(); }, 0);
             return r;
         }
     };
@@ -663,7 +690,7 @@ async function collectorTests(): Promise<void> {
     p.game().spawn(p.conn);
     p.packet();
     p.ctx['_lmEvReplayOn'] = false;
-    await settle(); await new Promise(r => setTimeout(r, 5));
+    await quiet();
     check('C14 Practice and replay spawns start no life', kinds(sink, s0) === '', kinds(sink, s0));
     /* the HUD paints what the evaluators report, coalesced */
     p.conn._lmLife = 6;
@@ -679,7 +706,7 @@ async function collectorTests(): Promise<void> {
     p.setWall(Date.UTC(2027, 5, 16, 0, 0, 0, 5));
     p.packet(h => { h.eat(p.conn, 21, p.conn.indexedCells[21], 504, { id: 504, targetSize: 10, size: 10, isFood: true }); });
     await until(() => p.game().reason() === 'rollover');
-    await new Promise(r => setTimeout(r, 20));
+    await quiet();
     check('C16 midnight ends the life (rollover) and the collector', kinds(sink, s0) === 'life.end:rollover' && !p.hooks(), kinds(sink, s0));
     const stored = p.idb.data.get('days');
     check('C17 the ledger is written through the IndexedDB adapter', !!stored && stored.size === 1 && [...stored.keys()][0] === 'local|2027|06-15', stored && [...stored.keys()]);
@@ -694,7 +721,7 @@ async function collectorTests(): Promise<void> {
     q.ctx['agarioUID'] = 'u2';
     q.emit('accountChanged', { uid: 'u2' });
     await until(() => q.game().reason() === 'account');
-    await new Promise(r => setTimeout(r, 20));
+    await quiet();
     const keys = [...(q.idb.data.get('days') || new Map()).keys()];
     check('C18 a reconnect of the same account keeps tracking; another account ends it, scopes never merge', keptOn && !q.hooks() &&
         q.sink.some(e => e['kind'] === 'life.end' && e['cause'] === 'ineligible') && keys.join() === 'agario:u1|2027|06-15', keys);
@@ -715,7 +742,7 @@ async function collectorTests(): Promise<void> {
     g.conn.play = true; g.conn._lmLife = 1;
     g.game().spawn(g.conn);
     await until(() => !!g.hooks() && g.loads.indexOf('trophyDay:06-15/r1') >= 0);
-    await new Promise(r => setTimeout(r, 30));
+    await quiet();
     for (let i = 0; i < 3; i++) g.packet(h => { h.eat(g.conn, 41, ga, 700 + i, { id: 700 + i, targetSize: 10, size: 10, isFood: true }); });
     await until(() => g.toasts.some(t => /success:.*modules\.daily\.unlocked/.test(t)));
     const frames = g.sink.filter(m => m['kind'] === 'frame');
@@ -738,15 +765,15 @@ async function collectorTests(): Promise<void> {
     ro.conn.play = true; ro.conn._lmLife = 1;
     ro.game().spawn(ro.conn);
     await until(() => !!ro.hooks() && ro.loads.indexOf('trophyDay:06-15/r1') >= 0);
-    await new Promise(r => setTimeout(r, 30));
+    await quiet();
     const roFood = (base: number, n: number) => { for (let i = 0; i < n; i++) ro.packet(h => { h.eat(ro.conn, 91, roa, base + i, { id: base + i, targetSize: 10, size: 10, isFood: true }); }); };
     roFood(1100, 2); await settle();
     ro.ctx['lmTrophyFixtureDate'] = '06-16';
     ro.setWall(Date.UTC(2027, 5, 16, 0, 0, 1));
     ro.packet();
     await until(() => !!ro.hooks() && ro.loads.indexOf('trophyDay:06-16/r1') >= 0);
-    await new Promise(r => setTimeout(r, 30));
-    roFood(1200, 2); await settle(); await new Promise(r => setTimeout(r, 30));
+    await quiet();
+    roFood(1200, 2); await quiet();
     const roAfter2 = [...(ro.idb.data.get('awards') || new Map()).keys()].join();
     roFood(1300, 1);
     await until(() => (ro.idb.data.get('awards') || new Map()).size > 0);
@@ -765,7 +792,7 @@ async function collectorTests(): Promise<void> {
     const okStage = sg.game().stage('06-15', 1);
     sg.conn._lmLife = 2; sg.game().spawn(sg.conn);
     await until(() => !!sg.hooks() && sg.loads.indexOf('trophyDay:06-15/r1') >= 0);
-    await new Promise(r => setTimeout(r, 30));
+    await quiet();
     for (let i = 0; i < 3; i++) sg.packet(h => { h.eat(sg.conn, 81, sa, 900 + i, { id: 900 + i, targetSize: 10, size: 10, isFood: true }); });
     await until(() => (sg.idb.data.get('awards') || new Map()).size > 0);
     const sgFetch = sg.fetches.slice(sgBefore).map(u => u.replace(/^.*LMexpress\/challenges\//, ''));
@@ -781,12 +808,12 @@ async function collectorTests(): Promise<void> {
     x.conn.play = true; x.conn._lmLife = 1;
     x.game().spawn(x.conn);
     await until(() => !!x.hooks());
-    await new Promise(r => setTimeout(r, 30));
+    await quiet();
     for (let i = 0; i < 3; i++) x.packet(h => { h.eat(x.conn, 61, xa, 750 + i, { id: 750 + i, targetSize: 10, size: 10, isFood: true }); });
-    await settle(); await new Promise(r => setTimeout(r, 30));
+    await quiet();
     const xFfa = x.sink.filter(m => m['kind'] === 'frame').length, xFfaAwards = (x.idb.data.get('awards') || new Map()).size;
     x.conn.gameMode = ':experimental'; x.conn._lmLife = 2; x.game().spawn(x.conn);
-    await new Promise(r => setTimeout(r, 30));
+    await quiet();
     for (let i = 0; i < 3; i++) x.packet(h => { h.eat(x.conn, 61, xa, 760 + i, { id: 760 + i, targetSize: 10, size: 10, isFood: true }); });
     await until(() => (x.idb.data.get('awards') || new Map()).size > 0);
     check('G4x an Experimental day (source.agario.experimental): no frame and no award in FFA; in Experimental the same collector, adapter and SDK award slot 1',
@@ -800,13 +827,13 @@ async function collectorTests(): Promise<void> {
     el.game().spawn(el.conn);
     await until(() => !!el.hooks());
     const elFood = (base: number) => { for (let i = 0; i < 3; i++) el.packet(h => { h.eat(el.conn, 71, ea, base + i, { id: base + i, targetSize: 10, size: 10, isFood: true }); }); };
-    await new Promise(r => setTimeout(r, 30)); elFood(800); await settle(); await new Promise(r => setTimeout(r, 30));
+    await quiet(); elFood(800); await quiet();
     const elAgar = (el.idb.data.get('awards') || new Map()).size + el.sink.filter(m => m['kind'] === 'frame').length;
     el.conn.serverType = 'expandingland'; el.conn.isLegendWorld = true; el.conn.gameMode = ':expandingland'; el.conn._lmElTokenHost = false; el.conn._lmLife = 2; el.game().spawn(el.conn);
-    await new Promise(r => setTimeout(r, 30)); elFood(810); await settle(); await new Promise(r => setTimeout(r, 30));
+    await quiet(); elFood(810); await quiet();
     const elPrivate = (el.idb.data.get('awards') || new Map()).size + el.sink.filter(m => m['kind'] === 'frame').length;
     el.conn._lmElTokenHost = true; el.conn._lmLife = 3; el.game().spawn(el.conn);
-    await new Promise(r => setTimeout(r, 30)); elFood(820);
+    await quiet(); elFood(820);
     await until(() => (el.idb.data.get('awards') || new Map()).size > 0);
     check('G4l an Expanding Land day (source.expandingland.live): nothing on Agar.io FFA or on a LegendWorld server of another host; on the official Expanding Land FFA server (mode expandingland.ffa) the same collector, adapter and SDK award slot 1',
         elAgar === 0 && elPrivate === 0 && [...(el.idb.data.get('awards') || new Map()).keys()].join() === 'local|2027|06-15|1', [elAgar, elPrivate, el.game().reason()]);
@@ -839,7 +866,7 @@ async function collectorTests(): Promise<void> {
     cf.conn.play = true; cf.conn._lmLife = 1;
     cf.game().spawn(cf.conn);
     await until(() => !!cf.hooks() && cf.loads.indexOf('trophyDay:06-15/r1') >= 0);
-    await new Promise(r => setTimeout(r, 30));
+    await quiet();
     const cfDays = cf.idb.data.get('days'), cfKey = 'local|2027|06-15';
     const otherRecord = {
         id: cfKey, scope: 'local', year: 2027, date: '06-15', seq: 1, updatedAt: 0, other: true, slots: [1, 2, 3, 4, 5].map(n => ({ slot: n, revision: 1, schema: 1, checkpoint: null, stages: [] })),
@@ -857,7 +884,7 @@ async function collectorTests(): Promise<void> {
     cf.conn._lmLife = 2;
     cf.game().spawn(cf.conn);
     await until(() => !!cf.hooks());
-    await new Promise(r => setTimeout(r, 30));
+    await quiet();
     for (let i = 0; i < 2; i++) cf.packet(h => { h.eat(cf.conn, 71, cfa, 720 + i, { id: 720 + i, targetSize: 10, size: 10, isFood: true }); });
     await until(() => cf.toasts.some(t => /success:.*modules\.daily\.unlocked/.test(t)));
     const cfAfter = cfDays ? cfDays.get(cfKey) as { seq?: number; group?: { checkpoint: { data: { food: number } } } } | undefined : undefined;
@@ -872,7 +899,7 @@ async function collectorTests(): Promise<void> {
     const ota = own(ot, 81, 50);
     ot.conn.play = true; ot.conn._lmLife = 1;
     ot.game().spawn(ot.conn);
-    await until(() => ot.toasts.some(t => /not\.otherTab/.test(t)) && !ot.hooks(), 1500);
+    await until(() => ot.toasts.some(t => /not\.otherTab/.test(t)) && !ot.hooks());
     const idleOk = !ot.hooks() && ot.game().reason() === 'otherTab';
     const ot0 = ot.sink.length;
     for (let i = 0; i < 3; i++) ot.packet(h => { h.eat(ot.conn, 81, ota, 730 + i, { id: 730 + i, targetSize: 10, size: 10, isFood: true }); });
@@ -883,7 +910,7 @@ async function collectorTests(): Promise<void> {
     ot.conn._lmLife = 2;
     ot.game().spawn(ot.conn);
     await until(() => !!ot.hooks() && ot.game().reason() === '');
-    await new Promise(r => setTimeout(r, 30));
+    await quiet();
     for (let i = 0; i < 3; i++) ot.packet(h => { h.eat(ot.conn, 81, ota, 740 + i, { id: 740 + i, targetSize: 10, size: 10, isFood: true }); });
     await until(() => ot.toasts.some(t => /success:.*modules\.daily\.unlocked/.test(t)));
     check('G12 after the other tab crashed (lease freed) the next spawn takes over: the collector is back, 3 food award slot 1 once',
@@ -901,7 +928,7 @@ async function collectorTests(): Promise<void> {
     d.conn.play = true; d.conn._lmLife = 1;
     d.game().spawn(d.conn);
     await until(() => !!d.hooks() && d.loads.indexOf('trophyDay:06-15/r1') >= 0);
-    await new Promise(r => setTimeout(r, 30));
+    await quiet();
     const db = own(d, 52, 40);
     const e1: FakeCell = { id: 600, targetSize: 40, size: 30 }, e2: FakeCell = { id: 600, targetSize: 45, size: 30 };
     const remote: FakeCell = { id: 700, targetSize: 100, size: 100 }, virus: FakeCell = { id: 800, targetSize: 100, size: 100, isVirus: true };
@@ -914,7 +941,9 @@ async function collectorTests(): Promise<void> {
     d.packet();
     const dk: FakeCell = { id: 900, targetSize: 200, size: 200 };
     d.packet(h => { h.eat(d.conn, 900, dk, 53, dc); h.eat(d.conn, 900, dk, 51, da); dropOwn(dc); dropOwn(da); d.conn.play = false; });
-    await until(() => d.sink.slice(d0).some(m => m['kind'] === 'boundary' && m['reason'] === 'life-end'));
+    /* the death's settled accounting (G7) follows the last of these updates; nothing ends the life here */
+    await until(() => d.sink.slice(d0).some(m => m['kind'] === 'boundary' && m['reason'] === 'combat-settled'));
+    await quiet();
     const msgs = d.sink.slice(d0) as unknown as TrophyDayMessage[];
     const fr = msgs.filter((m): m is TrophyDayFrame => m.kind === 'frame');
     const f1 = fr[0], f2 = fr[1], f3 = fr[2], f4 = fr[3];
@@ -974,7 +1003,7 @@ async function partyLocalCandidateTests(): Promise<void> {
     check('P8-1 Party-local candidate rejects FFA before awards', !(p.idb.data.get('awards') || new Map()).size);
     p.conn.gameMode=':party'; p.conn._lmLife=2; p.game().spawn(p.conn);
     await until(() => p.loads.includes('trophyDay:01-08/r2'));
-    await new Promise(r=>setTimeout(r,30));
+    await quiet();
     app.teamPlayers[0]!.updateTime=wall-5000; p.packet(); capture(); await settle();
     check('P8-2 expired relay claims cannot earn a trophy', !(p.idb.data.get('awards') || new Map()).size);
     app.teamPlayers[0]!.updateTime=wall; app.teamPlayers[0]!.id=1;
@@ -998,9 +1027,9 @@ async function publishedTests(): Promise<void> {
         p.conn.play = true; p.conn._lmLife = 1;
         p.game().spawn(p.conn);
         await until(() => !!p.hooks() && p.loads.indexOf('trophyDay:' + category + '/r1') >= 0);
-        await new Promise(r => setTimeout(r, 30));
+        await quiet();
         for (let i = 0; i < 3; i++) p.packet(h => { h.eat(p.conn, 91, a, 750 + i, { id: 750 + i, targetSize: 10, size: 10, isFood: true }); });
-        await new Promise(r => setTimeout(r, 30));
+        await quiet();
         p.intervals.forEach(f => f());
         const hud = p.created[p.created.length - 1], text = hud ? String(hud['textContent']) : '';
         const desc = JSON.parse(fs.readFileSync(path.join(root, 'LMexpress/challenges/days/' + category + '/r1/description.json'), 'utf8')) as { apiVersion: number };
@@ -1134,13 +1163,13 @@ async function replayJim(src: string, packets: readonly number[][], splitAt: num
             activated = true;
             /* the collector, the day and the ledger open (the SDK subscribes right after its read) */
             await until(() => !!d.hooks() && d.loads.indexOf('trophyDay:06-15/r1') >= 0 && d.idb.data.size > 0);
-            await new Promise(r => setTimeout(r, 30));
+            await quiet();
         }
         await settle();
     }
     /* both deaths delivered (the day sees one boundary for the settled accounting and the life end) */
-    await until(() => d.sink.filter(m => m['kind'] === 'boundary' && m['reason'] === 'combat-settled').length >= 2, 5000);
-    await new Promise(r => setTimeout(r, 20));
+    await until(() => d.sink.filter(m => m['kind'] === 'boundary' && m['reason'] === 'combat-settled').length >= 2);
+    await quiet();
     await d.game().stop();
     return { msgs: d.sink as unknown as TrophyDayMessage[], snaps, errors: w.errors };
 }
@@ -1412,7 +1441,7 @@ async function profileTests(): Promise<void> {
     await until(() => text() !== '');
     const first = dom.el('lm-daily-challenges');
     open();
-    await settle(); await new Promise(r => setTimeout(r, 5));
+    await quiet();
     check('P6 the profile stats get one Daily Challenges entry (a button replacing the Badges button and the trophy line), filled through live-game.js (its spawn loader\'s id and address)',
         dom.host.kids.length === 1 && !!first && dom.host.kids[0] === first && first.type === 'button' && /modules\.daily\.title/.test(first.kids[0] ? first.kids[0].innerHTML : '') &&
         text() === entryText(0, 0, 0, 0, 0) && urls[0] === 'liveGame https://www.legendmod.ml/LMexpress/challenges/core/live-game.js?v=' + ver && !o.fetches.length && !o.hooks() && !writes.length,
@@ -1425,7 +1454,7 @@ async function profileTests(): Promise<void> {
     vm.runInContext("_lmDailyOpen('history')", o.ctx);
     for (let i = 0; i < 5; i++) await Promise.resolve();
     o.ctx['agarioUID'] = 'u9';
-    await settle(); await new Promise(r => setTimeout(r, 20));
+    await quiet();
     const staleBody = wb.innerHTML;
     vm.runInContext("_lmDailyOpen('history')", o.ctx);
     await until(() => /historyEmpty/.test(wb.innerHTML));
@@ -1479,7 +1508,7 @@ async function noticeTests(): Promise<void> {
         p.conn.play = true; p.conn._lmLife = 1;
         p.game().spawn(p.conn);
         await until(() => !!p.hooks());
-        await new Promise(r => setTimeout(r, 20));
+        await quiet();
         return a;
     };
     const foods = (p: Page, a: FakeCell, n: number, from: number): void => { p.packet(h => { for (let i = 0; i < n; i++) h.eat(p.conn, 11, a, from + i, { id: from + i, targetSize: 10, size: 10, isFood: true }); }); };
@@ -1488,7 +1517,7 @@ async function noticeTests(): Promise<void> {
     const g = page([{ date: '06-15', revision: 1 }], 'none', ['consumption.own', 'lifecycle', 'rank.listed', 'source.agario.live', 'world.interval', 'world.mass']);
     const ga = await day(g);
     await until(() => g.loads.indexOf('trophyDay:06-15/r1') >= 0);
-    await new Promise(r => setTimeout(r, 30));
+    await quiet();
     g.idb.state.fail = true;
     foods(g, ga, 3, 800);
     const board = (): void => { g.conn.leaderboard = new Array(10).fill({}); g.conn.playerPosition = 2; const h = g.hooks(); if (h) h.board(g.conn); };
@@ -1501,11 +1530,11 @@ async function noticeTests(): Promise<void> {
         const s2 = v.live ? v.live.find(x => x.slot === 2) : undefined;
         top = s2 && s2.progress[0] ? s2.progress[0].current : 0;
     }
-    await new Promise(r => setTimeout(r, 50));
+    await quiet();
     const beforeBoth = success(g).length + (g.idb.data.get('awards') || new Map()).size;
     g.idb.state.fail = false;
-    await until(() => success(g).length > 0, 9000);
-    await new Promise(r => setTimeout(r, 50));
+    await until(() => success(g).length > 0);
+    await quiet();
     const t = success(g);
     const awards = [...(g.idb.data.get('awards') || new Map()).keys()];
     check('N1 two trials finished while the ledger refused writes: nothing announced before the commit; the retry commits both and one toast (Notification centre achievements) lists both badges with their names, the day and +3 trophies',
@@ -1519,18 +1548,18 @@ async function noticeTests(): Promise<void> {
     foods(p, a, 10, 900);
     await until(() => success(p).length > 0);
     foods(p, a, 3, 970);
-    await new Promise(r => setTimeout(r, 30));
+    await quiet();
     await p.game().stop();
     p.conn._lmLife = 2;
     p.game().spawn(p.conn);
     await until(() => !!p.hooks());
     foods(p, a, 2, 990);
-    await new Promise(r => setTimeout(r, 30));
+    await quiet();
     const q = page([{ date: '06-15', revision: 1 }], 'none');
     q.ctx['indexedDB'] = p.idb;
     const qa = await day(q);
     foods(q, qa, 12, 1000);
-    await new Promise(r => setTimeout(r, 30));
+    await quiet();
     await q.game().stop();
     check('N2 no second announcement: further evidence, stopping, reactivating (reopen) and a reload on the same ledger announce nothing; the ledger keeps the one award',
         success(p).length === 1 && success(q).length === 0 && [...(p.idb.data.get('awards') || new Map()).keys()].join() === 'local|2027|06-15|1', [success(p).length, success(q)]);
@@ -1540,11 +1569,11 @@ async function noticeTests(): Promise<void> {
     const wa = await day(w);
     w.idb.state.fail = true;
     foods(w, wa, 10, 1100);
-    await new Promise(r => setTimeout(r, 300));
+    await quiet();
     const whileFailing = success(w).length, storedWhileFailing = (w.idb.data.get('awards') || new Map()).size;
     w.idb.state.fail = false;
-    await until(() => success(w).length > 0, 8000);
-    await new Promise(r => setTimeout(r, 50));
+    await until(() => success(w).length > 0);
+    await quiet();
     check('N3 a failed write announces nothing (no award stored); the retry that commits announces the badge once',
         whileFailing === 0 && storedWhileFailing === 0 && success(w).length === 1 && success(w)[0]!.indexOf(inToast('modules.daily.unlocked', { name: 'T1' })) >= 0 &&
         success(w)[0]!.indexOf('modules.daily.plusOne') >= 0 && (w.idb.data.get('awards') || new Map()).size === 1, [whileFailing, storedWhileFailing, success(w)]);
@@ -1554,7 +1583,7 @@ async function noticeTests(): Promise<void> {
     const sa = await day(s);
     foods(s, sa, 10, 1200);
     s.ctx['loggedIn'] = true; s.ctx['agarioUID'] = 'other';
-    await new Promise(r => setTimeout(r, 300));
+    await quiet();
     await s.game().stop();
     check('N4 an award committed after the account changed is kept in its own scope\'s ledger and not announced to the next account',
         success(s).length === 0 && [...(s.idb.data.get('awards') || new Map()).keys()].join() === 'local|2027|06-15|1', [success(s), [...(s.idb.data.get('awards') || new Map()).keys()]]);
@@ -1637,7 +1666,7 @@ async function deviceTests(): Promise<void> {
     p.conn.play = true; p.conn._lmLife = 1; p.conn.protocolVersion = 22; p.conn.clientVersion = 31;
     p.game().spawn(p.conn);
     await until(() => !!p.hooks() && p.loads.indexOf('trophyDay:06-15/r1') >= 0);
-    await new Promise(r => setTimeout(r, 30));
+    await quiet();
     const listening = Object.keys(evl).sort().join();
     let wall = p.ctx['__wall'] as number;
     const fire = (type: string, o: Record<string, unknown> = {}) => { const f = evl[type]; if (f) f(Object.assign({ type, isTrusted: true }, o)); };
@@ -1663,7 +1692,7 @@ async function familyPage(caps: readonly string[], kinds: Record<string, number>
     p.conn.play = true; p.conn._lmLife = 1; p.conn.protocolVersion = 22; p.conn.clientVersion = 31;
     p.game().spawn(p.conn);
     await until(() => !!p.hooks() && p.loads.indexOf('trophyDay:06-15/r1') >= 0);
-    await new Promise(r => setTimeout(r, 30));
+    await quiet();
     return { p, a };
 }
 /* the time of one world update of the main connection through the collector, the adapter and the
@@ -1868,7 +1897,7 @@ async function familyTests(): Promise<void> {
     const qFrame = async (f?: (h: Hooks) => void): Promise<TrophyDayFrame | undefined> => {
         const q0 = q.sink.length;
         q.packet(f);
-        await until(() => q.sink.slice(q0).some(x => x['kind'] === 'frame'), 1000);
+        await until(() => q.sink.slice(q0).some(x => x['kind'] === 'frame'));
         return q.sink.slice(q0).find(x => x['kind'] === 'frame') as unknown as TrophyDayFrame | undefined;
     };
     const pellet: FakeCell = { id: 3000, targetSize: 10, size: 10, isFood: true, _lmRawX: 1, _lmRawY: 1 };
@@ -1885,7 +1914,7 @@ async function familyTests(): Promise<void> {
     q.conn._connectSeq = 2;
     const lateKinds = JSON.stringify(qKinds), q1 = q.sink.length;
     q.packet(h => { h.eat(q.conn, 51, qa, 3002, { id: 3002, targetSize: 30, size: 30, _lmRawX: 0, _lmRawY: 0 }); if (h.deltas()) h.rec(q.conn, 51, qa, false); });
-    await until(() => q.sink.slice(q1).some(x => x['kind'] === 'boundary' && x['reason'] === 'life-end'), 1000);
+    await until(() => q.sink.slice(q1).some(x => x['kind'] === 'boundary' && x['reason'] === 'life-end'));
     const lateFrames = q.sink.slice(q1).filter(x => x['kind'] === 'frame').length, afterLate = JSON.stringify(qKinds);
     /* the next life: a new cell object under the same wire id */
     q.conn.playerCells = []; q.conn._playerCellIDSet.clear(); q.conn._lmLife = 2;
@@ -1910,7 +1939,7 @@ async function familyTests(): Promise<void> {
     done.conn.play = true; done.conn._lmLife = 1;
     done.game().spawn(done.conn);
     await until(() => !!done.hooks() && done.loads.indexOf('trophyDay:06-15/r1') >= 0);
-    await new Promise(r => setTimeout(r, 30));
+    await quiet();
     let touched = 0;
     for (const k of ['playerCells', '_playerCellIDSet', 'play']) {
         const o = done.conn as unknown as Record<string, unknown>;
