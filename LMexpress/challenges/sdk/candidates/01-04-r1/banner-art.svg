@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-labelledby="title description">
+<title id="title">January 4: The Art of the Counterattack</title>
+<desc id="description">Three observed stages of a reverse tricksplit: a smaller cyan player faces two larger enemy cells, the gold donor fragments and both sides intercept pieces, then the cyan split child captures the red target. Circle radii are proportional to the square root of the example masses. No player identities or server timing are implied.</desc>
+<defs>
+<pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse"><path d="M36 0H0V36" fill="none" stroke="#33414b" stroke-opacity=".46"/></pattern>
+<clipPath id="p1"><rect x="38" y="156" width="360" height="350" rx="8"/></clipPath>
+<clipPath id="p2"><rect x="420" y="156" width="360" height="350" rx="8"/></clipPath>
+<clipPath id="p3"><rect x="802" y="156" width="360" height="350" rx="8"/></clipPath>
+</defs>
+<rect width="1200" height="630" fill="#12191e"/>
+<path d="M38 40H1162" stroke="#56bdcb" stroke-width="2"/>
+<g font-family="Arial, Helvetica, sans-serif">
+<text x="38" y="72" font-size="17" font-weight="700" fill="#73c9d4" letter-spacing="3">LEGEND MOD / DAILY TROPHIES / JAN 04</text>
+<text x="38" y="126" font-size="43" font-weight="700" fill="#f3f5f6">THE ART OF THE COUNTERATTACK</text>
+<g fill="#1c2930" stroke="#445a62"><rect x="38" y="156" width="360" height="350" rx="8"/><rect x="420" y="156" width="360" height="350" rx="8"/><rect x="802" y="156" width="360" height="350" rx="8"/></g>
+<g fill="url(#grid)"><rect x="38" y="156" width="360" height="350" clip-path="url(#p1)"/><rect x="420" y="156" width="360" height="350" clip-path="url(#p2)"/><rect x="802" y="156" width="360" height="350" clip-path="url(#p3)"/></g>
+<g font-weight="700" font-size="18" fill="#cbd6da"><text x="55" y="187">01 / OBSERVE</text><text x="437" y="187">02 / INTERCEPT</text><text x="819" y="187">03 / COUNTERATTACK</text></g>
+<!-- All example cell radii use r = 0.62 * sqrt(mass), one common scale. -->
+<g fill="#268ba3" stroke="#9be5ed" stroke-width="2"><circle cx="112" cy="356" r="39.212"/><circle cx="478" cy="387" r="27.727"/><circle cx="570" cy="320" r="58.818"/><circle cx="855" cy="401" r="27.727"/><circle cx="997" cy="315" r="74.657"/></g>
+<g fill="#b44e4b" stroke="#f59b92" stroke-width="2"><circle cx="234" cy="266" r="41.589"/><circle cx="704" cy="251" r="45.981"/></g>
+<g fill="#be9348" stroke="#f3d396" stroke-width="1.5"><circle cx="314" cy="387" r="78.424"/>
+<circle cx="694" cy="325" r="19.606"/><circle cx="738" cy="325" r="19.606"/><circle cx="694" cy="369" r="19.606"/><circle cx="738" cy="369" r="19.606"/>
+<circle cx="694" cy="413" r="19.606"/><circle cx="738" cy="413" r="19.606"/><circle cx="694" cy="457" r="19.606"/><circle cx="738" cy="457" r="19.606"/>
+<circle cx="1080" cy="375" r="19.606"/><circle cx="1125" cy="375" r="19.606"/><circle cx="1080" cy="419" r="19.606"/><circle cx="1125" cy="419" r="19.606"/>
+<circle cx="1035" cy="463" r="19.606"/><circle cx="1080" cy="463" r="19.606"/><circle cx="1125" cy="463" r="19.606"/><circle cx="1035" cy="419" r="19.606"/></g>
+<g fill="#fff" font-weight="700" font-size="16" text-anchor="middle">
+<text x="112" y="352">YOU</text><text x="112" y="372" font-size="13">4,000</text>
+<text x="234" y="270">4,500</text><text x="314" y="391">16,000</text>
+<text x="478" y="392" font-size="12">2,000</text><text x="570" y="325">9,000</text><text x="704" y="256">5,500</text>
+<text x="855" y="406" font-size="12">2,000</text><text x="997" y="310">YOU</text><text x="997" y="334" font-size="20">14,500</text>
+</g>
+<path d="M619 318L646 309M635 302L646 309L639 321" stroke="#9be5ed" stroke-width="3" fill="none" stroke-linecap="round"/>
+<g font-size="17" fill="#aebfc6"><text x="38" y="541">Intercept fragmented enemy mass, then capture the larger cell.</text><text x="38" y="567" font-size="14">Example masses and observed stages / not a reconstruction of actual packet timing.</text></g>
+<g font-size="15" fill="#d9e3e7"><circle cx="39" cy="595" r="7" fill="#268ba3"/><text x="53" y="600">Local player</text><circle cx="198" cy="595" r="7" fill="#b44e4b"/><text x="212" y="600">Remote target</text><circle cx="363" cy="595" r="7" fill="#be9348"/><text x="377" y="600">Fragmentation batch</text></g>
+<text x="1162" y="597" text-anchor="end" fill="#73c9d4" font-size="20" font-weight="700">5 CHALLENGES / 15 TROPHIES</text>
+</g></svg>

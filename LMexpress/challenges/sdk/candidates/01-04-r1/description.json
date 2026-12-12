@@ -1,0 +1,50 @@
+{
+  "date": "01-04",
+  "revision": 1,
+  "apiVersion": 3,
+  "title": "The Art of the Counterattack",
+  "introduction": "An unpublished candidate for reverse tricksplits in live Agar.io. Intercept a visible enemy fragmentation pattern with a confirmed split, consume its fragments and turn the captured mass against the same larger cell that was seen consuming a fragment. Progress uses observed committed events; the client cannot prove remote teamwork or the physical time of a split.",
+  "capabilities": [
+    "combat.eats",
+    "lifecycle",
+    "observe.cell-deltas",
+    "observe.consumption",
+    "observe.own-cells",
+    "ownership",
+    "source.agario.live",
+    "split.confirmed",
+    "world.mass"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "The Interceptor",
+      "instructions": "Complete 10 qualifying observed reverse tricksplits: start with a confirmed single split, intercept at least two newly observed fragments with its child, and capture the same initially larger remote cell that consumed part of the fragmentation batch. The fragments must fit one uniquely compatible observed mass-conserving batch.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "Lightning Reflexes",
+      "instructions": "Complete 15 qualifying reversals within 750 ms of observed fragmentation, measured using committed client event times, not server action time.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "Against the Giants",
+      "instructions": "Complete 10 qualifying reversals capturing at least 5,000 enemy mass and at least twice your starting mass, counting the directly intercepted fragments and the captured target.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "The Perfect Reversal",
+      "instructions": "Complete 25 qualifying reversals without losing any own cell during the observed maneuver.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "The Counterattack Legend",
+      "instructions": "Complete 60 qualifying reversals, including 15 capturing more than triple your starting mass and 10 capturing at least 10,000 enemy mass.",
+      "trophies": 5
+    }
+  ]
+}

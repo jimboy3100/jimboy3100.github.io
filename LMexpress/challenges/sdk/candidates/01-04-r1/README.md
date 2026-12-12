@@ -1,0 +1,25 @@
+# January 4 r1: The Art of the Counterattack
+
+Unpublished API 3 candidate. January 4 is **not** registered in the production manifest. All maneuver logic is owned by this package; no SDK core, browser, adapter, transport or other daily package changes are needed for this candidate.
+
+## Observable reverse-tricksplit pattern
+
+A real reverse tricksplit is an interception of an opponent's fragmented donation during an attempted cooperative attack. The protocol does not report remote player membership, remote split parents, attack intent, or physical event time. The following candidate rule is a conservative *observable proxy*, not proof of those unavailable facts. It must not be presented as complete recognition of every genuine reverse tricksplit.
+
+1. A previously observed nearby remote cell of at least 3,000 mass shrinks to at most 35% of its mass. Between 3 and 15 newly visible similarly sized player cells are compatible with that root's observed position and mass in the same committed batch. Root plus additions must conserve mass within 8% (minimum tolerance 32). More than one compatible shrinking root, competing candidates, stale observations, overflow or missing evidence rejects the candidate. A view entry is not itself proof of a birth; the combined signature is an inference. A recently observed remote virus eater (500 ms) is excluded to avoid treating a virus pop as a donation. No claimed identity or ancestry is promoted to server evidence.
+2. One own confirmed split from one cell, creating one child, occurs within 350 ms before or after that observed batch. A split key press is insufficient. The child must be the interceptor and the final capturer.
+3. At least one compatible new fragment is consumed by a distinct remote cell with observed pre-feed mass greater than the player's total pre-split mass. The local child directly captures at least two other fragments, supported by matching combat evidence of independent enemy captures. All relevant captures must be visible and continuous.
+4. Within 2 seconds of the observed fragmentation, the same remote cell incarnation that consumed the first fragment is captured by the same own split child. The captured cell must exceed the player's pre-split mass; the observed child mass must be consistent with intercepted mass and the target's observed mass with its feed. Unrelated consumption, ambiguous target identity, unexplained fragment removal, loss of the interceptor, incomplete frames and concurrent locally controlled lives cannot qualify. Same-batch births and consumption are not treated as temporally ordered evidence.
+5. The SDK alone owns date eligibility, awards and persistent checkpoints. Counters saturate at their actual targets. All five slots share the same base recognition family set; slotCapabilities explicitly describes that rather than claiming artificial savings. Once all slots are awarded the existing SDK releases the evidence subscription.
+
+The five trophy objectives are in description.json. Timing is **observed receipt/commit time**, not physical server time. Enemy mass means directly consumed fragment/target mass, never inferred mass or a whole player's unobserved mass. The fast and clean bonuses are evaluated only while relevant; all base evidence remains needed until the remaining objectives are complete.
+
+## Limits and performance
+
+Bounded nearby cache: 96 root observations, 250 ms freshness, at most 8 shrinking roots and 32 newly visible candidate cells per frame, one attempt, 15 candidate fragments, 2 s lifetime. Overflow rejects rather than guesses. Iterate only the SDK's already bounded delta and consumption lists; never scan the engine world, add a timer, socket, dependency or game write. No remote identities persist in checkpoints. One grouped state machine and one set of shared observations.
+
+## Verification and release gate
+
+Run `node developers/tests/trophy-jan04.js` after the existing TypeScript builders. The synthetic committed evidence checks the candidate logic, negotiation against the actual Legend Mod descriptor, negative cases, counter saturation, restore and indicative evaluator timing. It does not establish a live detection rate or browser frame-time overhead.
+
+Known conservative exclusions: donor fragmentation across multiple committed batches (unless a batch itself meets the signature), fragment-only captures that never consume the same target incarnation, same-packet birth and eat without an observed ordering, offscreen events, dense-frame observation overflow and ambiguous nearby players. Remote teamwork or intent cannot be certified from these observations. The owner should review the proposed observable rule and thresholds, and realistic internal gameplay recordings should establish precision/coverage and performance before publication. Original candidate artwork is in banner-art.svg; the final optimized WebP, production presentation and review remain required under days/README.md. No manifest change, no publication, no external certification or Delta integration.

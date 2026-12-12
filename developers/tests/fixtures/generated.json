@@ -570,6 +570,7 @@
         "LMexpress/challenges/days/01-01/r1/day.js",
         "LMexpress/challenges/days/01-02/r1/day.js",
         "LMexpress/challenges/sdk/candidates/01-03-r1/day.js",
+        "LMexpress/challenges/sdk/candidates/01-04-r1/day.js",
         "LMexpress/challenges/sdk/adapters/legend-mod/legend-mod-adapter.js",
         "lib/lm-public-site.js",
         "lib/lm-public-utilities.js",
@@ -1039,6 +1040,7 @@
         "LMexpress/challenges/days/01-01/r1/day.ts",
         "LMexpress/challenges/days/01-02/r1/day.ts",
         "LMexpress/challenges/sdk/candidates/01-03-r1/day.ts",
+        "LMexpress/challenges/sdk/candidates/01-04-r1/day.ts",
         "LMexpress/challenges/sdk/adapters/legend-mod/legend-mod-adapter.ts",
         "lib/lm-public-site.ts",
         "lib/lm-public-utilities.ts",
@@ -1359,7 +1361,8 @@
         "developers/tests/lib/bench-gc.js",
         "developers/tests/lib/test-budgets.js",
         "developers/tests/incremental-build.js",
-        "developers/tests/lib/run-report.js"
+        "developers/tests/lib/run-report.js",
+        "developers/tests/trophy-jan04.js"
       ],
       "inputs": [
         "developers/tsconfig.tests.json",
@@ -1440,7 +1443,8 @@
         "developers/tests/lib/bench-gc.ts",
         "developers/tests/lib/test-budgets.ts",
         "developers/tests/incremental-build.ts",
-        "developers/tests/lib/run-report.ts"
+        "developers/tests/lib/run-report.ts",
+        "developers/tests/trophy-jan04.ts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",
@@ -1715,23 +1719,65 @@
     },
     {
       "id": "developer-source-knowledge",
-      "outputs": ["knowledge/source-index.json"],
-      "inputs": ["developers/typescript.sources.json", "developers/tools/build-typescript.ts", "developers/tools/build-typescript.js", "LMexpress/**/*.ts", "lib/**/*.ts"],
-      "check": ["developers/tools/build-typescript.js", "--check-source-knowledge"],
+      "outputs": [
+        "knowledge/source-index.json"
+      ],
+      "inputs": [
+        "developers/typescript.sources.json",
+        "developers/tools/build-typescript.ts",
+        "developers/tools/build-typescript.js",
+        "LMexpress/**/*.ts",
+        "lib/**/*.ts"
+      ],
+      "check": [
+        "developers/tools/build-typescript.js",
+        "--check-source-knowledge"
+      ],
       "fix": "run node developers/tools/build-typescript.js --write to regenerate public source knowledge"
     },
     {
       "id": "repository-knowledge",
-      "outputs": ["knowledge/repository-index.json"],
-      "inputs": ["**"],
-      "check": ["developers/tools/build-typescript.js", "--check-repository-knowledge"],
+      "outputs": [
+        "knowledge/repository-index.json"
+      ],
+      "inputs": [
+        "**"
+      ],
+      "check": [
+        "developers/tools/build-typescript.js",
+        "--check-repository-knowledge"
+      ],
       "fix": "run node developers/tools/build-typescript.js --write-repository-knowledge after the other generators"
     },
     {
       "id": "project-page-knowledge",
-      "outputs": ["knowledge/project-pages.json"],
-      "inputs": ["developers/website/build-public-versions.cts", "developers/website/build-public-versions.cjs", "developers/website/project-external-pages.json", "Lc/*.html", "Lc/articles/*.html", "LMmobile/index.html", "LMexpress/addons/expanding-land-description.html", "extras/legendffa.html", "developers/videoskins.html", "nicks/**/*.html", "skins/*.html", "themes/*.html", "index.html", "compare.html", "skinrotator.html", "privacy.html", "terms.html", "knowledge/index.html"],
-      "check": ["developers/website/build-public-versions.cjs", "--check-project-knowledge"],
+      "outputs": [
+        "knowledge/project-pages.json"
+      ],
+      "inputs": [
+        "developers/website/build-public-versions.cts",
+        "developers/website/build-public-versions.cjs",
+        "developers/website/project-external-pages.json",
+        "Lc/*.html",
+        "Lc/articles/*.html",
+        "LMmobile/index.html",
+        "LMexpress/addons/expanding-land-description.html",
+        "extras/legendffa.html",
+        "developers/videoskins.html",
+        "nicks/**/*.html",
+        "skins/*.html",
+        "themes/*.html",
+        "index.html",
+        "compare.html",
+        "skinrotator.html",
+        "privacy.html",
+        "terms.html",
+        "knowledge/index.html"
+      ],
+      "check": [
+        "developers/website/build-public-versions.cjs",
+        "--check-project-knowledge"
+      ],
       "fix": "run node developers/website/build-public-versions.cjs to refresh public project knowledge"
     },
     {
