@@ -1,5 +1,7 @@
 # January 11: The Master Strategist (unpublished candidate)
 
+**Staged package (#223 B3, D6):** the canonical day is revision 2, [days/01-11/r2](../../../days/01-11/r2/) (measurable Full Map coverage and outgoing voice activity, `observe.strategy-local`). This revision 1 folder is the frozen candidate: its remote guidance cannot be proven and is not published; the r2 thresholds are decision B3-7 of INVENTORY.md.
+
 Five trials / 15 trophies. Pure API 3 candidate following the January 8–9 pattern. No manifest entry. Run node LMexpress/challenges/sdk/candidates/01-11-r1/tests.js.
 
 ## Integration blockers
