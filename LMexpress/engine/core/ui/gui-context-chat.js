@@ -1120,7 +1120,15 @@ $(document).on('click', '#chat-box .message-nick, #chat-box .command-nick', /** 
         if (!box.is(':visible') && window.application && typeof application.enterChatMessage === 'function')
             application.enterChatMessage();
         var v = String(msg.val() || '');
-        msg.val((v && !/\s$/.test(v) ? v + ' ' : v) + nick + ' ').focus();
+        /* the box's 80-character limit (maxlength), as the emoji picker keeps it: a value set by script
+         * is not cut, so a nick added to a long line sent more than 80 characters */
+        var next = (v && !/\s$/.test(v) ? v + ' ' : v) + nick + ' ';
+        var inp = msg[0], max = inp ? inp.maxLength : -1;
+        if (max > 0 && next.length > max) {
+            msg.focus();
+            return;
+        }
+        msg.val(next).focus();
     }
     catch (e) { }
 });

@@ -743,8 +743,11 @@ hotkeysCommand = {
         keyUp: null,
         type: 'normal'
     },
+    /* a quick chat row's name is its command text now (read when asked, as the other labels): the
+     * text read when this file loaded (the default) named the row in the "lost its key" notice
+     * and the settings history after the player changed it */
     'hk-comm1': {
-        label: chatCommand['comm1'],
+        get label() { return chatCommand['comm1']; },
         defaultKey: '1',
         keyDown() {
             application && application.sendCommand(1);
@@ -753,7 +756,7 @@ hotkeysCommand = {
         type: 'command'
     },
     'hk-comm2': {
-        label: chatCommand['comm2'],
+        get label() { return chatCommand['comm2']; },
         defaultKey: '2',
         keyDown() {
             application && application.sendCommand(2);
@@ -762,7 +765,7 @@ hotkeysCommand = {
         type: 'command'
     },
     'hk-comm3': {
-        label: chatCommand['comm3'],
+        get label() { return chatCommand['comm3']; },
         defaultKey: '3',
         keyDown() {
             application && application.sendCommand(3);
@@ -771,7 +774,7 @@ hotkeysCommand = {
         type: 'command'
     },
     'hk-comm4': {
-        label: chatCommand['comm4'],
+        get label() { return chatCommand['comm4']; },
         defaultKey: '4',
         keyDown() {
             application && application.sendCommand(4);
@@ -780,7 +783,7 @@ hotkeysCommand = {
         type: 'command'
     },
     'hk-comm5': {
-        label: chatCommand['comm5'],
+        get label() { return chatCommand['comm5']; },
         defaultKey: '5',
         keyDown() {
             application && application.sendCommand(5);
@@ -789,7 +792,7 @@ hotkeysCommand = {
         type: 'command'
     },
     'hk-comm6': {
-        label: chatCommand['comm6'],
+        get label() { return chatCommand['comm6']; },
         defaultKey: '6',
         keyDown() {
             application && application.sendCommand(6);
@@ -798,7 +801,7 @@ hotkeysCommand = {
         type: 'command'
     },
     'hk-comm7': {
-        label: chatCommand['comm7'],
+        get label() { return chatCommand['comm7']; },
         defaultKey: '7',
         keyDown() {
             application && application.sendCommand(7);
@@ -807,7 +810,7 @@ hotkeysCommand = {
         type: 'command'
     },
     'hk-comm8': {
-        label: chatCommand['comm8'],
+        get label() { return chatCommand['comm8']; },
         defaultKey: '8',
         keyDown() {
             application && application.sendCommand(8);
@@ -816,7 +819,7 @@ hotkeysCommand = {
         type: 'command'
     },
     'hk-comm9': {
-        label: chatCommand['comm9'],
+        get label() { return chatCommand['comm9']; },
         defaultKey: '9',
         keyDown() {
             application && application.sendCommand(9);
@@ -825,7 +828,7 @@ hotkeysCommand = {
         type: 'command'
     },
     'hk-comm0': {
-        label: chatCommand['comm0'],
+        get label() { return chatCommand['comm0']; },
         defaultKey: '0',
         keyDown() {
             application && application.sendCommand(0);
@@ -834,7 +837,7 @@ hotkeysCommand = {
         type: 'command'
     },
     'hk-comm10': {
-        label: chatCommand['comm10'],
+        get label() { return chatCommand['comm10']; },
         defaultKey: 'MOUSE WHEEL', // i18n-ok: a key name, stored in the hotkey settings
         keyDown() {
             application && application.sendCommand(10);
@@ -843,7 +846,7 @@ hotkeysCommand = {
         type: 'command'
     },
     'hk-comm11': {
-        label: chatCommand['comm11'],
+        get label() { return chatCommand['comm11']; },
         defaultKey: 'LEFT',
         keyDown() {
             application && application.sendCommand(11);
@@ -852,7 +855,7 @@ hotkeysCommand = {
         type: 'command'
     },
     'hk-comm12': {
-        label: chatCommand['comm12'],
+        get label() { return chatCommand['comm12']; },
         defaultKey: 'UP',
         keyDown() {
             application && application.sendCommand(12);
@@ -861,7 +864,7 @@ hotkeysCommand = {
         type: 'command'
     },
     'hk-comm13': {
-        label: chatCommand['comm13'],
+        get label() { return chatCommand['comm13']; },
         defaultKey: 'RIGHT',
         keyDown() {
             application && application.sendCommand(13);
@@ -870,7 +873,7 @@ hotkeysCommand = {
         type: 'command'
     },
     'hk-comm14': {
-        label: chatCommand['comm14'],
+        get label() { return chatCommand['comm14']; },
         defaultKey: 'DOWN',
         keyDown() {
             application && application.sendCommand(14);
@@ -879,7 +882,7 @@ hotkeysCommand = {
         type: 'command'
     },
     'hk-comm15': {
-        label: chatCommand['comm15'],
+        get label() { return chatCommand['comm15']; },
         defaultKey: 'CTRL+1',
         keyDown() {
             application && application.sendCommand(15);
@@ -888,7 +891,7 @@ hotkeysCommand = {
         type: 'command'
     },
     'hk-comm16': {
-        label: chatCommand['comm16'],
+        get label() { return chatCommand['comm16']; },
         defaultKey: 'CTRL+2',
         keyDown() {
             application && application.sendCommand(16);
@@ -897,7 +900,7 @@ hotkeysCommand = {
         type: 'command'
     },
     'hk-comm17': {
-        label: chatCommand['comm17'],
+        get label() { return chatCommand['comm17']; },
         defaultKey: 'CTRL+3',
         keyDown() {
             application && application.sendCommand(17);
@@ -906,7 +909,7 @@ hotkeysCommand = {
         type: 'command'
     },
     'hk-comm18': {
-        label: chatCommand['comm18'],
+        get label() { return chatCommand['comm18']; },
         defaultKey: 'CTRL+4',
         keyDown() {
             application && application.sendCommand(18);
@@ -915,7 +918,7 @@ hotkeysCommand = {
         type: 'command'
     },
     'hk-comm19': {
-        label: chatCommand['comm19'],
+        get label() { return chatCommand['comm19']; },
         defaultKey: 'CTRL+5',
         keyDown() {
             application && application.sendCommand(19);
@@ -924,7 +927,7 @@ hotkeysCommand = {
         type: 'command'
     },
     'hk-comm20': {
-        label: chatCommand['comm20'],
+        get label() { return chatCommand['comm20']; },
         defaultKey: 'CTRL+7',
         keyDown() {
             application && application.sendCommand(20);
@@ -933,7 +936,7 @@ hotkeysCommand = {
         type: 'command'
     },
     'hk-comm21': {
-        label: chatCommand['comm21'],
+        get label() { return chatCommand['comm21']; },
         defaultKey: 'CTRL+8',
         keyDown() {
             application && application.sendCommand(21);
@@ -942,7 +945,7 @@ hotkeysCommand = {
         type: 'command'
     },
     'hk-comm22': {
-        label: chatCommand['comm22'],
+        get label() { return chatCommand['comm22']; },
         defaultKey: 'CTRL+9',
         keyDown() {
             application && application.sendCommand(22);
@@ -951,7 +954,7 @@ hotkeysCommand = {
         type: 'command'
     },
     'hk-comm23': {
-        label: chatCommand['comm23'],
+        get label() { return chatCommand['comm23']; },
         defaultKey: 'CTRL+0',
         keyDown() {
             application && application.sendCommand(23);
@@ -960,7 +963,7 @@ hotkeysCommand = {
         type: 'command'
     },
     'hk-comm24': {
-        label: chatCommand['comm24'],
+        get label() { return chatCommand['comm24']; },
         defaultKey: 'CTRL+Z',
         keyDown() {
             application && application.sendCommand(24);
@@ -969,7 +972,7 @@ hotkeysCommand = {
         type: 'command'
     },
     'hk-comm25': {
-        label: chatCommand['comm25'],
+        get label() { return chatCommand['comm25']; },
         defaultKey: 'CTRL+X',
         keyDown() {
             application && application.sendCommand(25);
@@ -978,7 +981,7 @@ hotkeysCommand = {
         type: 'command'
     },
     'hk-comm26': {
-        label: chatCommand['comm26'],
+        get label() { return chatCommand['comm26']; },
         defaultKey: 'CTRL+Q',
         keyDown() {
             application && application.sendCommand(26);
@@ -987,7 +990,7 @@ hotkeysCommand = {
         type: 'command'
     },
     'hk-comm27': {
-        label: chatCommand['comm27'],
+        get label() { return chatCommand['comm27']; },
         defaultKey: 'CTRL+M',
         keyDown() {
             application && application.sendCommand(27);
@@ -996,7 +999,7 @@ hotkeysCommand = {
         type: 'command'
     },
     'hk-comm28': {
-        label: chatCommand['comm28'],
+        get label() { return chatCommand['comm28']; },
         defaultKey: 'CTRL+B',
         keyDown() {
             application && application.sendCommand(28);
@@ -1005,7 +1008,7 @@ hotkeysCommand = {
         type: 'command'
     },
     'hk-comm29': {
-        label: chatCommand['comm29'],
+        get label() { return chatCommand['comm29']; },
         defaultKey: 'CTRL+L',
         keyDown() {
             application && application.sendCommand(29);
@@ -1014,7 +1017,7 @@ hotkeysCommand = {
         type: 'command'
     },
     'hk-comm30': {
-        label: chatCommand['comm30'],
+        get label() { return chatCommand['comm30']; },
         defaultKey: 'CTRL+D',
         keyDown() {
             application && application.sendCommand(30);

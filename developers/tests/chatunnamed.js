@@ -926,6 +926,39 @@ const msgText = (html) => {
     const h2 = happ._lmSentHistory();
     check('chat history: at most the newest 100 lines are loaded', h2.length === 100 && h2[0] === 'm50' && h2[99] === 'm149', h2.length + ' ' + h2[0]);
 }
+{
+    /* a click on a chat nick adds it to the chat box only within the box's 80 characters (maxlength): a
+     * value set by script is not cut, so a long line got past the limit */
+    const nickClick = mainAst.members('/$(document).on(\'click\',\'#chat-box .message-nick, #chat-box .command-nick\')');
+    const box = { value: '', maxLength: 80 };
+    let handler = null;
+    let nickText = 'Bob';
+    const jq = (sel) => {
+        if (sel === '#message-box')
+            return { length: 1, is: () => true };
+        if (sel === '#message')
+            return Object.assign([box], { length: 1, val: (v) => v === undefined ? box.value : (box.value = String(v), { focus() { } }), focus() { } });
+        if (sel === document)
+            return { on: (_t, _s, f) => { handler = f; } };
+        return { text: () => nickText };
+    };
+    const document = {};
+    vm.runInContext(nickClick, vm.createContext({ $: jq, document, window: { getSelection: () => '' }, String }));
+    box.value = 'hi';
+    handler.call({});
+    const short = box.value;
+    box.value = 'x'.repeat(76);
+    nickText = 'Bobby:';
+    handler.call({});
+    check('chat nick click: the nick is added to the chat box, and not past its 80 characters', short === 'hi Bob ' && box.value === 'x'.repeat(76), JSON.stringify([short, box.value.length]));
+    /* a quick chat row's name follows its command text (the "lost its key" notice, the settings history) */
+    const hkSrc = fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'hotkeysCommand.js'), 'utf8');
+    const hctx = vm.createContext({ window: {}, chatCommand: { comm1: 'Hello' }, textLanguage: {}, keyBlind: {}, hotkeys: {}, hotkeysCommand: {}, lmT: (k) => k });
+    vm.runInContext(hkSrc, hctx);
+    vm.runInContext('chatCommand = { comm1: "Split now" };', hctx);
+    const lbl = vm.runInContext('hotkeysCommand["hk-comm1"].label', hctx);
+    check('quick chat row: its name is its command text now, not the text when the file loaded', lbl === 'Split now', String(lbl));
+}
 /* ── #60, #61, #62, #66: sendChatMessage failed send, sendCommand rate limit/cooldown,
  * serverChatUserId bounded cache with muted preservation, unmuteChatUser shared nickname ── */
 {
