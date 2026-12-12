@@ -1024,6 +1024,8 @@
      * site's older values as the newest and send them over a newer copy of another site) */
     var _syncHoldPush = false;
     var _syncPushDeferred = false;
+    /* a start waits for the page body (its peer frames need one): once, at DOMContentLoaded */
+    var _syncWaitBody = false;
 
     /** @param {unknown} origin */
     function isAllowedSyncOrigin(origin: unknown): boolean {
@@ -1485,6 +1487,15 @@
             }
         }
         if (_syncHoldPush) return;
+        /* no body: the exchange would end at once as interrupted and start this again without end; one
+         * start at DOMContentLoaded while the page loads, else none (the next switch-on asks again) */
+        if (!document.body) {
+            if (!_syncWaitBody && document.readyState === 'loading' && typeof document.addEventListener === 'function') {
+                _syncWaitBody = true;
+                document.addEventListener('DOMContentLoaded', function () { _syncWaitBody = false; initAutoSync(); }, { once: true });
+            }
+            return;
+        }
         _syncHoldPush = true;
         if (_syncTimer) { clearTimeout(_syncTimer); _syncTimer = null; _syncPushDeferred = true; }
         runBridgeExchange('pull', function (interrupted) {

@@ -2823,6 +2823,13 @@
          *   teammate has joined yet gives way once, to a teammate with a
          *   lower relay id that was founder at the same time (two players
          *   who joined at once); a founder a teammate joined never does.
+         *   A late founder (every teammate dead or spectating for the six
+         *   ticks, so it set a frame of its own) gives way once, too, to
+         *   higher relay ids that keep another frame: at once when two of
+         *   them share it (a frame with joiners, those never turn), after
+         *   eight ticks for one alone (a peer, or a founder that
+         *   had joiners: it never gives way; a founder nobody joined gives
+         *   way to our lower id within about three ticks, so no swap).
          *
          * The mass rule before (follow the biggest living teammate, a bigger
          * one again) turned players again and again during a game whenever
@@ -2866,6 +2873,8 @@
             var locked = !!lm.setrot || !!window.manualRotationLocked;
             var myId = Number(this.playerID) || 0;
             var anyValid = false, agree = false, conflict = false, cand = -1, candQ = -1;
+            /* locked: the one other frame of teammates with a higher relay id, and how many keep it */
+            var hiCand = -1, hiQ = -1, hiN = 0, hiConflict = false;
             for (var i = 0; i < this.teamPlayers.length; i++) {
                 var p = this.teamPlayers[i];
                 if (!p)
@@ -2894,8 +2903,20 @@
                         agree = true;
                         continue;
                     }
-                    if (!(myId > 0 && Number(p.id) > 0 && Number(p.id) < myId))
+                    if (!(myId > 0 && Number(p.id) > 0 && Number(p.id) < myId)) {
+                        if (hiCand < 0) {
+                            hiCand = t;
+                            hiQ = q;
+                            hiN = 1;
+                        }
+                        else if (hiCand !== t) {
+                            hiConflict = true;
+                        }
+                        else {
+                            hiN++;
+                        }
                         continue;
+                    }
                 }
                 if (cand < 0) {
                     cand = t;
@@ -2910,6 +2931,14 @@
                     return;
                 if (agree)
                     ori.joined = true;
+                /* no lower relay id in another frame: the higher ids' one frame (a late founder) */
+                var need = 2;
+                if (!agree && !conflict && cand < 0 && hiCand >= 0 && !hiConflict) {
+                    cand = hiCand;
+                    candQ = hiQ;
+                    /* one alone: 8 ticks (team ticks: a second each), well past the ~3 of the tie-break */
+                    need = hiN >= 2 ? 2 : 8;
+                }
                 if (agree || conflict || cand < 0) {
                     ori.cand = -1;
                     ori.candN = 0;
@@ -2921,7 +2950,7 @@
                     ori.cand = cand;
                     ori.candN = 1;
                 }
-                if (ori.candN >= 2)
+                if (ori.candN >= need)
                     this._lmOriCommit(candQ, 'merge');
                 return;
             }

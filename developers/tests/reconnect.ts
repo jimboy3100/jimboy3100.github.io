@@ -4995,6 +4995,41 @@ pending.push((async () => {
     const noRival = !L.lm.setrot;
     for (let i = 0; i < 4; i++) tick([K, L], 0);
     r.waitForFrame = noRival && ori(L).why === 'peer' && L.st.vnrChanges === 1 && K.st.vnrChanges === 0 && frame(K) === frame(L);
+    /* 7c. a late founder: every teammate is dead for 6 ticks and more, so a newcomer with a lower relay id founds
+     * its own frame; the teammates come back (a spawn sends the quadrant again: sendPlayerState, _lmSentBgpi -1)
+     * in their frame. Two teammates sharing it (a frame with joiners): the founder gives way once, at once. One
+     * teammate alone that does not give way to the lower id within the two founders' tie-break (it has had
+     * joiners, or is a peer): the founder gives way once after a longer wait. A teammate that was a founder
+     * nobody joined gives way to the lower id as before and the founder never turns (no swap). The team ends in
+     * one frame; nothing turns again */
+    const lateFounder = (mates: Client[], n: Client, nYields: boolean): boolean => {
+        for (const c of mates) c.lm.play = false;
+        const all = mates.concat([n]);
+        for (let i = 0; i < 8; i++) tick(all, 2);
+        const founded = ori(n).why === 'founder' && !ori(n).joined && frame(n) !== frame(mates[0]!);
+        const matesBefore = mates.map((c) => c.st.vnrChanges).join();
+        for (const c of mates) { c.lm.play = true; (c.app as unknown as { _lmSentBgpi: number })._lmSentBgpi = -1; }
+        for (let i = 0; i < 24; i++) tick(all, 2);
+        const settled = all.map((c) => c.st.vnrChanges).join();
+        for (let i = 0; i < 12; i++) tick(all, i % 3 ? 2 : 3);
+        return founded && sameFrame(all) && all.map((c) => c.st.vnrChanges).join() === settled && (nYields
+            ? ori(n).why === 'merge' && n.st.vnrChanges === 1 && mates.map((c) => c.st.vnrChanges).join() === matesBefore
+            : n.st.vnrChanges === 0 && ori(n).why === 'founder' && ori(n).joined && mates.every((c) => ori(c).why === 'merge'));
+    };
+    const settle = (founder: Client, joiners: Client[]): Client[] => {
+        const t = [founder];
+        for (let i = 0; i < 8; i++) tick(t, 2);
+        for (const j of joiners) { t.push(j); for (let i = 0; i < 6; i++) tick(t, 2); }
+        return t;
+    };
+    r.lateFounderJoined = lateFounder(settle(mk(30, 0, 100), [mk(31, 2, 100)]), mk(2, 1, 100), true);
+    r.lateFounderPeer = (() => {
+        /* the teammate is a peer of a founder that left, then dies: alone in a frame with joiners behind it */
+        const t = settle(mk(40, 0, 100), [mk(41, 3, 100)]), T = t[1]!;
+        T.app.teamPlayers = [];
+        return ori(T).why === 'peer' && lateFounder([T], mk(1, 1, 100), true);
+    })();
+    r.lateFounderTieBreak = lateFounder(settle(mk(50, 0, 100), []), mk(3, 1, 100), false);
     /* 8. a stale generation: a new game connection (_lmConnResetOrientation: vnr 0, setrot false, _lmOriGen + 1) with
      * another raw mirror drops what was counted before: no commit on the first tick, then one alignment into the team frame */
     const H = survivors[1]!;

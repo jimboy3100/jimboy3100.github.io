@@ -6509,8 +6509,11 @@ const p1Lobby = (c) => {
     const off = run("prefs.penAim = false; var r = !penMode() && !penOwnsMouse({isTrusted:true,type:'mousemove',button:0}); prefs.penAim = true; r");
     const hybridNoPhoneUi = run('!phoneOnlyUi()');
     const phoneUi = run('_lmmTouchOnly = true; fine = false; phoneOnlyUi()');
+    /* pass 3: a phone with a stylus (S Pen) stays a phone: pen input (pen pointer events, a pen down) does not
+     * switch the phone-only UI off, only the fine-pointer query that a mouse or DeX turns on */
+    const penPhoneUi = run("_lmmTouchOnly = true; fine = false; _lmLastPtrType = 'pen'; penId = 3; var r = phoneOnlyUi(); penId = null; r");
     const dexUi = run('fine = true; !phoneOnlyUi()');
-    check('#202 stylus on hybrid pen devices (not native), barrel/eraser buttons reach mouse bindings, mouse untouched; phone-only UI off with a mouse (DeX)', hybridPen && owns && barrel && mouseFree && native && off && hybridNoPhoneUi && phoneUi && dexUi, JSON.stringify({ hybridPen, owns, barrel, mouseFree, native, off, hybridNoPhoneUi, phoneUi, dexUi }));
+    check('#202 stylus on hybrid pen devices (not native), barrel/eraser buttons reach mouse bindings, mouse untouched; phone-only UI off with a mouse (DeX), kept with a stylus', hybridPen && owns && barrel && mouseFree && native && off && hybridNoPhoneUi && phoneUi && penPhoneUi && dexUi, JSON.stringify({ hybridPen, owns, barrel, mouseFree, native, off, hybridNoPhoneUi, phoneUi, penPhoneUi, dexUi }));
 }
 console.log(failed ? failed + ' failed' : 'all multiboxSwap checks passed');
 process.exit(failed ? 1 : 0);

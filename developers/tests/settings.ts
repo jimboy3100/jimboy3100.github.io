@@ -4504,6 +4504,30 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     ls.syncNoteReset();
     check('#210 SET-R05/R06 sync switched off during the resumed pull writes nothing and a new pull starts when on again; Restore defaults is stamped as the newest change only with sync on',
         offEnded && again && resetOff && rev() > r1, J({ offEnded, again, resetOff, r1, rev: rev() }));
+    /* pass 3: switched on while the page has no body (its frames need one): no endless start-again (the
+     * exchange ended at once as interrupted and initAutoSync started it again, until the stack overflowed);
+     * while the page loads, one start at DOMContentLoaded, however often it was asked */
+    {
+        const doc = rctx.document as { body: unknown; readyState: string; addEventListener?: (t: string, f: () => void) => void };
+        const body = doc.body, dcl: Array<() => void> = [];
+        doc.addEventListener = (t: string, f: () => void) => { if (t === 'DOMContentLoaded') dcl.push(f); };
+        doc.body = null;
+        let threw = '';
+        try { ls.initAutoSync(); } catch (e) { threw = String(e); }
+        const noBodyDone = !threw && live().length === 0 && dcl.length === 0;
+        doc.readyState = 'loading';
+        try { ls.initAutoSync(); ls.initAutoSync(); } catch (e) { threw = String(e); }
+        const waitsOnce = !threw && live().length === 0 && dcl.length === 1;
+        doc.body = body; doc.readyState = 'interactive';
+        dcl.splice(0).forEach((f) => f());
+        const startedAtDcl = live().length === 3;
+        live().forEach((f) => say(f, { type: 'ready', updatedAt: 0 }));
+        live().forEach((f) => say(f, { type: 'ack' }));
+        doc.readyState = 'complete';
+        delete doc.addEventListener;
+        check('#210 SET-R05 sync switched on without a page body: no endless restart (bounded, nothing sent); while the page loads one pull at DOMContentLoaded',
+            noBodyDone && waitsOnce && startedAtDcl && live().length === 0, J({ threw, noBodyDone, waitsOnce, startedAtDcl }));
+    }
     /* sync off at load, switched on in this page for the first time: also a pull at once with the switch's own
      * save held (it was the start's pull 1.5 s later, after that save was stamped and pushed over a newer copy) */
     {
