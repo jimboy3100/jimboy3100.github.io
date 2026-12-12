@@ -13,3 +13,7 @@ The evaluator caps counters, retains only bounded episode identifiers for incomp
 ## Verification
 
 27 deterministic checks passed against the checked-out SDK and adapter. Candidate TypeScript compiled with TypeScript 5.7.3 transpileModule; targeted strict noEmit check with the actual core and SDK types passed. JavaScript syntax checked. No live evidence certification or repository-wide build is claimed; candidate is not registered in the production generator.
+
+## Source connection progress
+
+See SOURCE-PROBE.md for the opt-in Legend Mod-specific Full Map and outgoing WebRTC audio activity probe. This does not certify speech or remote player identity, and no production capability is offered.
