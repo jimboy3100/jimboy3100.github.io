@@ -256,3 +256,35 @@ before pushing (never force).
 - `trophy-sdk.js` K4 asserts the transitional manifest (January 1 and 2); it becomes the final calendar
   invariant only when the packages qualify (core owner).
 - Day 12 and Day 13 have the same first trial name ("Double Trouble"): rename one (B3, B7).
+
+## B6 profile and notifications (landed 2026-12-12)
+
+- **Profile entry.** One Daily Challenges entry in the profile stats (`history-badges.ts` `_lmLiveTrophiesProfile`)
+  replaces the old Badges button and the trophy line: today's trials (of 5) and trophies (of 15), this month,
+  this year and all time. It opens `_lmDailyOpen`: Today (banner, date and reset, the five trials with their 1-5
+  reward, live counters while this page tracks today, completed, next, pending and unavailable), Collection (the
+  155 badges by day of the month, earned and locked, day and earned/locked filters, counts, repeat count and the
+  last 12 dates), History (newest first, 20 per page, at most 500 kept in the view) and Legacy badges (D14).
+- **Data.** `LMLiveGame.daily` (`core/live-game.ts`) reads `lmLiveTrophies` `days` and `awards` only, through
+  `DailyTrophies.totals`; no other ledger. Summaries are read in pages of 250 (at most 40 pages, then shown with
+  "+"), cached per scope (at most 4) for 60 s and dropped by every award; only today's description is read (a
+  collection day filter reads that one day when asked). Every result carries its scope and is dropped when the
+  scope changed (`profile()` reads again for the current account). The browser store gains an optional read-only
+  `page()` cursor (`TrophyLedgerStore.page?` in `sdk/spec/trophy-sdk.d.ts`, `persistence.md`); the SDK core never
+  calls it.
+- **Notices.** `awarded()` (onAward, after the commit) announces one commit's awards in one toast: trial name,
+  day theme, tier icon, "+N trophies" and "Day complete" when all five are done; Notification Centre
+  `achievements` through the new toastr option `lmCategory`; an award id once per page; an award of another
+  scope or made more than 2 minutes earlier stays silent; no animation with prefers-reduced-motion.
+- **Legacy wiring audit.** `_lmBadgesSchedule` (called by `user-info.ts` on every stats update and by the
+  Expanding Land 1081 match-history reply) evaluated, wrote `lmBadges` and toasted: both calls are removed and
+  the public name stays as a no-op. `_lmBadgesOpen` opens the Legacy badges tab. `_lmBadgesReset`
+  (`master-oauth.ts` logout) removes the entry and the window. `lmBadges` is only read (`_lmBdgRead`), never
+  written, converted or counted as trophies. Kept as they are: `modules/economy/challenges.ts`
+  (`showChallengesModal`, `#lm-challenges-btn` in `profile-sync.ts`, `claimDailyChallenge` in `agar-actions.ts`),
+  official server achievements and game-over metrics.
+- **Tests.** `live-trophies.js` P1-P15 and N1-N4 (coalesced awards, no repeat on retry and reopen, failed
+  write, account switch, stale scope, paging bounds, cached totals), `replaystudio.js` (legacy data untouched,
+  logout reset), `chatunnamed.js` (lmCategory filing), `settings.js` (#212 storage check through `_lmBdgRead`).
+- **Open.** Browser checks on desktop and phone (unlock toast, entry, Today, Collection); badge art is the
+  shared tier ring (day number and tier colour), not 31 drawn day identities.

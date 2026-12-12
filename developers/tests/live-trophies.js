@@ -359,8 +359,11 @@ class FakeReq {
         this.onblocked = null;
     }
 }
+const inRange = (k, r) => (r.lowerOpen ? k > r.lower : k >= r.lower) && (r.upperOpen ? k < r.upper : k <= r.upper);
 function fakeIndexedDB(state) {
     const data = new Map();
+    /* values handed out: by cursors (a page) and by whole-list reads */
+    const reads = { cursor: 0, lists: 0 };
     const db = {
         objectStoreNames: { contains: (n) => data.has(n) },
         createObjectStore(n) { data.set(n, new Map()); return { createIndex() { return undefined; } }; },
@@ -381,8 +384,27 @@ function fakeIndexedDB(state) {
                     return {
                         get: (k) => req(() => { const v = pending.get(k) || m.get(k); return v ? clone(v) : undefined; }),
                         put: (v) => req(() => { const c = clone(v); pending.set(String(v['id']), c); writes.push(() => m.set(String(c['id']), c)); return v['id']; }),
-                        getAll: (range) => req(() => all(v => String(v['id']) >= range.lower && String(v['id']) <= range.upper)),
-                        index: () => ({ getAll: (scope) => req(() => all(v => v['scope'] === scope)) })
+                        getAll: (range) => req(() => all(v => inRange(String(v['id']), range))),
+                        index: () => ({ getAll: (scope) => req(() => { reads.lists++; return all(v => v['scope'] === scope); }) }),
+                        /* a cursor over the ids in range ('prev': highest first), one value per continue */
+                        openCursor: (range, dir) => {
+                            const r = new FakeReq(), keys = [...m.keys()].filter(k => inRange(k, range)).sort();
+                            if (dir === 'prev')
+                                keys.reverse();
+                            let i = 0;
+                            const step = () => {
+                                void Promise.resolve().then(() => {
+                                    const k = keys[i];
+                                    if (k !== undefined)
+                                        reads.cursor++;
+                                    r.result = k === undefined ? null : { value: clone(m.get(k)), continue() { i++; step(); } };
+                                    if (r.onsuccess)
+                                        r.onsuccess();
+                                });
+                            };
+                            step();
+                            return r;
+                        }
                     };
                 }
             };
@@ -403,7 +425,7 @@ function fakeIndexedDB(state) {
     /* the database names opened, in order (the staging ledger is a database of its own) */
     const names = [];
     return {
-        data, names,
+        data, names, reads, state,
         open(name) {
             names.push(name);
             const r = new FakeReq();
@@ -456,10 +478,10 @@ function page(manifestDays, locks, grouped, real, spy) {
             const body = files[rel];
             return body ? new Response(JSON.stringify(body)) : new Response('', { status: 404 });
         },
-        indexedDB: idb, IDBKeyRange: { bound: (lower, upper) => ({ lower, upper }) },
+        indexedDB: idb, IDBKeyRange: { bound: (lower, upper, lowerOpen, upperOpen) => ({ lower, upper, lowerOpen: !!lowerOpen, upperOpen: !!upperOpen }) },
         navigator: locks === 'none' ? {} : { locks: { request: (_n, _o, cb) => Promise.resolve(cb(lock.held ? null : {})) } },
         document: { visibilityState: 'visible', hidden: false, getElementById: () => null, body: el, createElement: () => { const c = Object.assign({}, el, { style: {} }); created.push(c); return c; }, addEventListener() { return undefined; }, removeEventListener() { return undefined; } },
-        toastr: { info: (m) => toasts.push('info:' + m), success: (m) => toasts.push('success:' + m) },
+        toastr: { info: (m) => toasts.push('info:' + m), success: (m, _t, o) => toasts.push('success:' + m + (o && o.lmCategory ? ' [' + o.lmCategory + ']' : '')) },
         lmT: (k) => k,
         setInterval: (fn) => { intervals.push(fn); return intervals.length; }, clearInterval() { return undefined; },
         lmMbOwnUnitCell: (c) => !!(c && c.unit), lmUnitCellId: (id, n) => id + n * 1e9, lmIsReplayConn: () => false,
@@ -727,7 +749,7 @@ async function collectorTests() {
     await new Promise(r => setTimeout(r, 30));
     for (let i = 0; i < 3; i++)
         g.packet(h => { h.eat(g.conn, 41, ga, 700 + i, { id: 700 + i, targetSize: 10, size: 10, isFood: true }); });
-    await until(() => g.toasts.some(t => /success:modules\.live\.awarded/.test(t)));
+    await until(() => g.toasts.some(t => /success:.*modules\.daily\.unlocked/.test(t)));
     const frames = g.sink.filter(m => m['kind'] === 'frame');
     const gAwards = [...(g.idb.data.get('awards') || new Map()).keys()];
     const gRecord = (g.idb.data.get('days') || new Map()).get('local|2027|06-15');
@@ -898,7 +920,7 @@ async function collectorTests() {
     await new Promise(r => setTimeout(r, 30));
     for (let i = 0; i < 2; i++)
         cf.packet(h => { h.eat(cf.conn, 71, cfa, 720 + i, { id: 720 + i, targetSize: 10, size: 10, isFood: true }); });
-    await until(() => cf.toasts.some(t => /success:modules\.live\.awarded/.test(t)));
+    await until(() => cf.toasts.some(t => /success:.*modules\.daily\.unlocked/.test(t)));
     const cfAfter = cfDays ? cfDays.get(cfKey) : undefined;
     check('G10 after a conflict the next spawn takes over from the newer record (never this page\'s stale progress): food 1 + 2 awards slot 1 once', !!cf.hooks() && !!cfAfter && (cfAfter.seq || 0) >= 2 && !!cfAfter.group && cfAfter.group.checkpoint.data.food === 3 &&
         [...(cf.idb.data.get('awards') || new Map()).keys()].join() === cfKey + '|1', [cfAfter, [...(cf.idb.data.get('awards') || new Map()).keys()]]);
@@ -925,7 +947,7 @@ async function collectorTests() {
     await new Promise(r => setTimeout(r, 30));
     for (let i = 0; i < 3; i++)
         ot.packet(h => { h.eat(ot.conn, 81, ota, 740 + i, { id: 740 + i, targetSize: 10, size: 10, isFood: true }); });
-    await until(() => ot.toasts.some(t => /success:modules\.live\.awarded/.test(t)));
+    await until(() => ot.toasts.some(t => /success:.*modules\.daily\.unlocked/.test(t)));
     check('G12 after the other tab crashed (lease freed) the next spawn takes over: the collector is back, 3 food award slot 1 once', !!ot.hooks() && [...(ot.idb.data.get('awards') || new Map()).keys()].join() === 'local|2027|06-15|1' && ot.sink.filter(m => m['kind'] === 'frame').length === 3, [ot.game().reason(), [...(ot.idb.data.get('awards') || new Map()).keys()], ot.sink.length]);
     await ot.game().stop();
     /* the collector's detail for January 1 and 2's capabilities, through the adapter and the SDK:
@@ -1348,34 +1370,75 @@ async function certificationTests() {
         adds + ' added, ' + updates + ' updated, ' + removed + ' removed and ' + eaten + ' eaten cells, each incarnation added once and never seen after it left; the ' + eats + ' non-pellet eats are the eaten cells', fr3.length === fr.length && derived(fr3) === derived(fr) && !bad.length && sources.size === 1 && adds > 0 && updates > 0 && eaten > 0 && !r3.errors.length, [fr3.length, fr.length, derived(fr3) === derived(fr), bad.slice(0, 8), [...sources], r3.errors]);
 }
 function line() { const l = { id: '', textContent: '', style: {}, kids: [], setAttribute() { return undefined; }, appendChild(c) { l.kids.push(c); } }; return l; }
-function award(scope, year, date, slot) { return { id: scope + '|' + year + '|' + date + '|' + slot, scope, year, date, slot, trophies: slot, revision: 1, at: 0 }; }
-const totalsText = (today, yearTotal, all) => 'modules.live.profile\nmodules.live.profileTotals ' + JSON.stringify({ today, max: 15, year: 2027, yearTotal, all });
+function award(scope, year, date, slot, at = 0) { return { id: scope + '|' + year + '|' + date + '|' + slot, scope, year, date, slot, trophies: slot, revision: 1, at }; }
+const vars = (k, v) => v === undefined ? k : k + ' ' + JSON.stringify(v);
+/* as written into HTML: the window's (&quot;) and the toast's (&#34;) escaping of the quotes */
+const inHtml = (k, v) => vars(k, v).replace(/"/g, '&quot;');
+const inToast = (k, v) => vars(k, v).replace(/"/g, '&#34;');
+const entryText = (done, trophies, month, yearTotal, all) => vars('modules.daily.entryToday', { done, trophies, max: 15 }) + '\n' + vars('modules.daily.entryTotals', { month, year: 2027, yearTotal, all });
 function profilePage() {
     const p = page([], 'free');
-    p.ctx['lmT'] = (k, v) => v === undefined ? k : k + ' ' + JSON.stringify(v);
+    p.ctx['lmT'] = vars;
     return p;
+}
+function daily(p) { return p.ctx['LMLiveGame'].daily; }
+function storeAwards(p, list) {
+    const stored = new Map();
+    for (const a of list)
+        stored.set(a.id, { ...a });
+    p.idb.data.set('days', new Map());
+    p.idb.data.set('awards', stored);
+}
+function fakeDom() {
+    const all = [];
+    const mk = () => {
+        const attrs = {};
+        const e = {
+            id: '', type: '', className: '', textContent: '', innerHTML: '', style: {}, parentNode: null, kids: [], listeners: {},
+            setAttribute(k, v) { attrs[k] = v; }, getAttribute(k) { return k in attrs ? attrs[k] : null; },
+            appendChild(c) { c.parentNode = e; e.kids.push(c); }, insertBefore(c) { e.appendChild(c); },
+            removeChild(c) { e.kids = e.kids.filter(x => x !== c); c.parentNode = null; },
+            addEventListener(n, f) { e.listeners[n] = f; }, focus() { return undefined; }, querySelector() { return null; }
+        };
+        all.push(e);
+        return e;
+    };
+    const body = mk(), host = mk();
+    body.id = 'body';
+    host.id = 'user-stats';
+    body.appendChild(host);
+    const attached = (e) => { let x = e; while (x) {
+        if (x === body)
+            return true;
+        x = x.parentNode;
+    } return false; };
+    const el = (id) => all.find(e => e.id === id && attached(e)) || null;
+    return { body, host, el, add(id) { const e = mk(); e.id = id; body.appendChild(e); return e; }, document: { body, getElementById: el, createElement: () => mk(), visibilityState: 'visible', hidden: false, addEventListener() { return undefined; } } };
 }
 async function profileTests() {
     /* a fake ledger: two scopes, today 06-15 2027, another day of 2027 and one of 2026 */
     const p = profilePage();
     p.ctx['loggedIn'] = true;
     p.ctx['agarioUID'] = 'u1';
-    const stored = new Map();
-    for (const a of [award('agario:u1', 2027, '06-15', 1), award('agario:u1', 2027, '06-15', 3), award('agario:u1', 2027, '03-02', 5), award('agario:u1', 2026, '12-31', 2), award('local', 2027, '06-15', 4)])
-        stored.set(a.id, { ...a });
-    p.idb.data.set('days', new Map());
-    p.idb.data.set('awards', stored);
+    const ledger = [award('agario:u1', 2027, '06-15', 1), award('agario:u1', 2027, '06-15', 3), award('agario:u1', 2027, '03-02', 5), award('agario:u1', 2026, '12-31', 2), award('local', 2027, '06-15', 4)];
+    storeAwards(p, ledger);
+    const before = JSON.stringify([...p.idb.data.get('awards').entries()]);
     const el = line();
     await p.game().profile(el);
-    check('P1 the Profile line: today (of 15), this year and all time of the current scope only', el.textContent === totalsText(4, 9, 11), el.textContent);
-    check('P2 reading it loads the SDK core and browser services only: no manifest read, no collector, no write', p.loads.join() === 'trophyCore,trophyBrowser' && !p.fetches.length && !p.hooks() && (p.idb.data.get('days') || new Map()).size === 0, [p.loads, p.fetches]);
+    check('P1 the Daily Challenges entry: today (trials of 5, trophies of 15), this month, this year and all time of the current scope only', el.textContent === entryText(2, 4, 4, 9, 11), el.textContent);
+    check('P2 reading it loads the SDK core and browser services only: no manifest read, no collector, no write, no toast; the history is read by cursor pages, never as one list', p.loads.join() === 'trophyCore,trophyBrowser' && !p.fetches.length && !p.hooks() && (p.idb.data.get('days') || new Map()).size === 0 &&
+        JSON.stringify([...p.idb.data.get('awards').entries()]) === before && !p.toasts.length && p.idb.reads.lists === 0 && p.idb.reads.cursor > 0, [p.loads, p.fetches, p.toasts, p.idb.reads]);
     const older = line(), newer = line();
     await Promise.all([p.game().profile(older), p.game().profile(newer)]);
-    check('P3 only the latest request writes the line', older.textContent === '' && newer.textContent === totalsText(4, 9, 11), [older.textContent, newer.textContent]);
+    check('P3 only the latest request writes the entry', older.textContent === '' && newer.textContent === entryText(2, 4, 4, 9, 11), [older.textContent, newer.textContent]);
+    /* the summary is cached per scope (no second read within a minute) */
+    const c0 = p.idb.reads.cursor;
+    await p.game().profile(line());
+    check('P3b the totals are cached per scope: a second open within a minute reads nothing', p.idb.reads.cursor === c0, [c0, p.idb.reads.cursor]);
     /* an empty ledger */
     const e = profilePage(), empty = line();
     await e.game().profile(empty);
-    check('P4 an empty ledger shows zeros', empty.textContent === totalsText(0, 0, 0), empty.textContent);
+    check('P4 an empty ledger shows zeros', empty.textContent === entryText(0, 0, 0, 0, 0), empty.textContent);
     /* the ledger fails: no IndexedDB, then the runtime does not load; a later open tries again */
     const f = profilePage(), bad = line();
     f.ctx['indexedDB'] = undefined;
@@ -1388,36 +1451,196 @@ async function profileTests() {
     const noRuntime = bad.textContent;
     f.ctx['_lmLoader'] = loader;
     await f.game().profile(bad);
-    check('P5 a ledger or runtime failure says not available (fails closed), the next open reads again', noDb === 'modules.live.profile\nmodules.live.profileOff' &&
-        noRuntime === noDb && bad.textContent === totalsText(0, 0, 0) && !f.hooks(), [noDb, noRuntime, bad.textContent]);
-    /* the Profile owner: history-badges.js _lmLiveTrophiesProfile, cut out of the built file */
-    const hb = fs.readFileSync(path.join(root, 'LMexpress/engine/core/stats/history-badges.js'), 'utf8');
-    const from = hb.indexOf('function _lmLiveTrophiesProfile()'), to = hb.indexOf('window._lmLiveTrophiesProfile = _lmLiveTrophiesProfile;', from);
-    const o = profilePage(), host = line(), urls = [];
-    const made = { el: null };
-    o.ctx['document'] = {
-        getElementById: (id) => id === 'user-stats' ? host : id === 'lm-live-trophies-profile' ? made.el : null,
-        createElement: () => (made.el = line())
-    };
+    check('P5 a ledger or runtime failure says not available (fails closed), the next open reads again', noDb === 'modules.live.profileOff' &&
+        noRuntime === noDb && bad.textContent === entryText(0, 0, 0, 0, 0) && !f.hooks(), [noDb, noRuntime, bad.textContent]);
+    /* review 7650976105: the account changes while the ledger is read (no other request): the entry never shows
+     * the previous account's numbers, it is read again for the current one */
+    const st = profilePage();
+    st.ctx['loggedIn'] = true;
+    st.ctx['agarioUID'] = 'u1';
+    storeAwards(st, [...ledger, award('agario:u2', 2027, '06-15', 5)]);
+    const sl = line(), shown = [];
+    Object.defineProperty(sl, 'textContent', { get() { return shown.length ? shown[shown.length - 1] : ''; }, set(v) { shown.push(v); } });
+    const pending = st.game().profile(sl);
+    st.ctx['agarioUID'] = 'u2';
+    await pending;
+    await until(() => shown[shown.length - 1] === entryText(1, 5, 5, 5, 5));
+    check('P15 stale scope: an account change during the read shows only the new account\'s entry (never the previous account\'s numbers)', shown.every(t => t === '' || t === entryText(1, 5, 5, 5, 5)) && shown[shown.length - 1] === entryText(1, 5, 5, 5, 5), shown);
+    /* the paged history: newest first, one scope, limits clamped, a stale or foreign cursor reads nothing */
+    const d = daily(p);
+    const p1 = await d.history(null, 2), p2 = await d.history(p1.next, 2), big = await d.history(null, 1000), foreign = await d.history('local|2027|06-15|4', 5);
+    check('P9 history pages: newest first, 2 per page, the next page after the last id, only the current scope; a limit above 50 is cut to 50; a cursor of another scope reads nothing', p1.scope === 'agario:u1' && p1.awards.map(a => a.id).join() === 'agario:u1|2027|06-15|3,agario:u1|2027|06-15|1' && p1.next === 'agario:u1|2027|06-15|1' &&
+        p2.awards.map(a => a.id).join() === 'agario:u1|2027|03-02|5,agario:u1|2026|12-31|2' && p2.next === null && big.awards.length === 4 && foreign.awards.length === 0 && foreign.next === null, [p1, p2, big.awards.length, foreign]);
+    /* bounded summaries: 10,005 awards read in pages of 250, at most 40 pages (the total is then a lower bound, '+') */
+    const b = profilePage();
+    b.ctx['loggedIn'] = true;
+    b.ctx['agarioUID'] = 'big';
+    const many = [];
+    for (let y = 0; y < 2001; y++)
+        for (let s = 1; s <= 5; s++)
+            many.push(award('agario:big', 10000 + y, '06-' + String(1 + (y % 28)).padStart(2, '0'), s));
+    storeAwards(b, many);
+    const bs = await daily(b).summary();
+    const kept = Object.keys(bs.badges).map(k => bs.badges[k].dates.length);
+    check('P10 a long history is summarised in bounded pages: 40 pages of 250 read (10,000 awards, the total marked as a lower bound), at most 12 dates kept per badge', bs.capped && bs.all.awards === 10000 && b.idb.reads.cursor <= 10040 && b.idb.reads.lists === 0 && Math.max(...kept) <= 12 && Object.keys(bs.badges).length === 140, [bs.capped, bs.all, b.idb.reads, Math.max(...kept), Object.keys(bs.badges).length]);
+    /* the badge mark: numbers only, its day and tier */
+    const mark = d.badge(12, 3, true), locked = d.badge(40, 9, false);
+    check('P11 a badge mark shows its day and tier (clamped), markup of numbers only', /aria-hidden="true"/.test(mark) && />12</.test(mark) && /3★/.test(mark) && /#ffd700/.test(mark) &&
+        />31</.test(locked) && /5★/.test(locked) && /dashed/.test(locked), [mark, locked]);
+    /* the profile owner: history-badges.js (built), its entry and window in a minimal DOM */
+    const hbSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/stats/history-badges.js'), 'utf8');
+    const o = profilePage(), dom = fakeDom(), urls = [];
+    o.ctx['document'] = dom.document;
+    o.ctx['location'] = { hostname: 'x' };
+    o.ctx['addEventListener'] = () => undefined;
+    const store = new Map(), writes = [];
+    o.ctx['localStorage'] = { getItem: (k) => store.has(k) ? store.get(k) : null, setItem: (k, v) => { writes.push(k); store.set(k, String(v)); }, removeItem: (k) => { writes.push(k); store.delete(k); } };
     const base = o.ctx['_lmLoader'];
     o.ctx['_lmLoader'] = { load(id, url) { urls.push(id + ' ' + url); return base.load(id, url); } };
     o.ctx['LMLiveGame'] = undefined;
-    vm.runInContext(hb.slice(from, to), o.ctx, { filename: 'history-badges.js (cut)' });
+    vm.runInContext(hbSrc, o.ctx, { filename: 'history-badges.js' });
+    const ver = String(o.ctx['OgVer']);
     const open = () => { vm.runInContext('_lmLiveTrophiesProfile()', o.ctx); };
-    const text = () => made.el ? made.el.textContent : '';
+    const text = () => { const t = dom.el('lm-daily-challenges-text'); return t ? t.textContent : ''; };
     open();
     await until(() => text() !== '');
-    const first = made.el;
+    const first = dom.el('lm-daily-challenges');
     open();
     await settle();
     await new Promise(r => setTimeout(r, 5));
-    check('P6 the profile stats get one read-only section, filled through live-game.js (its spawn loader\'s id and address)', from > 0 && to > from &&
-        host.kids.length === 1 && !!first && host.kids[0] === first && made.el === first && first.id === 'lm-live-trophies-profile' && text() === totalsText(0, 0, 0) &&
-        urls[0] === 'liveGame https://www.legendmod.ml/LMexpress/challenges/core/live-game.js?v=1' && !o.fetches.length && !o.hooks(), [host.kids.length, urls, text()]);
+    check('P6 the profile stats get one Daily Challenges entry (a button replacing the Badges button and the trophy line), filled through live-game.js (its spawn loader\'s id and address)', dom.host.kids.length === 1 && !!first && dom.host.kids[0] === first && first.type === 'button' && /modules\.daily\.title/.test(first.kids[0] ? first.kids[0].innerHTML : '') &&
+        text() === entryText(0, 0, 0, 0, 0) && urls[0] === 'liveGame https://www.legendmod.ml/LMexpress/challenges/core/live-game.js?v=' + ver && !o.fetches.length && !o.hooks() && !writes.length, [dom.host.kids.length, !!first && first.type, first && first.kids[0] ? first.kids[0].innerHTML : '', urls[0], ver, o.fetches, !!o.hooks(), text(), writes]);
+    /* the window: its History tab for the current scope only; a read of a scope that is no longer current is dropped */
+    o.ctx['loggedIn'] = true;
+    o.ctx['agarioUID'] = 'u1';
+    storeAwards(o, ledger);
+    dom.add('lm-daily-modal');
+    const wb = dom.add('lm-daily-body');
+    vm.runInContext("_lmDailyOpen('history')", o.ctx);
+    for (let i = 0; i < 5; i++)
+        await Promise.resolve();
+    o.ctx['agarioUID'] = 'u9';
+    await settle();
+    await new Promise(r => setTimeout(r, 20));
+    const staleBody = wb.innerHTML;
+    vm.runInContext("_lmDailyOpen('history')", o.ctx);
+    await until(() => /historyEmpty/.test(wb.innerHTML));
+    const u9Body = wb.innerHTML;
+    o.ctx['agarioUID'] = 'u1';
+    vm.runInContext("_lmDailyOpen('history')", o.ctx);
+    await until(() => /2027-06-15/.test(wb.innerHTML));
+    check('P12 the window shows a read only while its scope is current: a history read for the previous account is dropped, the next open reads the current one (newest first)', !/2027-/.test(staleBody) && /modules\.daily\.loading/.test(staleBody) && /historyEmpty/.test(u9Body) && !/2027-/.test(u9Body) &&
+        wb.innerHTML.indexOf('2027-06-15') < wb.innerHTML.indexOf('2027-03-02') && !/local/.test(wb.innerHTML) && !writes.length, [staleBody, u9Body, wb.innerHTML.slice(0, 200)]);
+    /* the Today and Collection views (their HTML builders) */
+    const G = o.ctx['LMLiveGame'];
+    const today = {
+        scope: 'agario:u1', year: 2027, date: '06-15', resetAt: Date.UTC(2027, 5, 16), awarded: [1, 3], live: null, state: '', reason: 'mode',
+        day: { category: '01-15', title: 'Fix <b>ture</b>', banner: 'https://www.legendmod.ml/b.webp', trials: [1, 2, 3, 4, 5].map(s => ({ slot: s, title: 'T' + s, instructions: 'I' + s, trophies: s })) }
+    };
+    const sum = await G.daily.summary();
+    const th = vm.runInContext('_lmDcToday', o.ctx)(G, today, sum);
+    check('P13 Today: banner (lazy), escaped title, date and reset, 2 / 5 trials and 4 / 15 trophies, five trials with their reward, completed and next, why it does not count here', /<img src="https:\/\/www\.legendmod\.ml\/b\.webp"[^>]*loading="lazy"/.test(th) && th.indexOf('Fix &lt;b&gt;ture&lt;/b&gt;') >= 0 && th.indexOf('<b>ture') < 0 &&
+        th.indexOf(inHtml('modules.daily.entryToday', { done: 2, trophies: 4, max: 15 })) >= 0 && /modules\.live\.not\.mode/.test(th) &&
+        [1, 2, 3, 4, 5].every(s => th.indexOf('<b>T' + s + '</b>') >= 0) && (th.match(/modules\.daily\.completed/g) || []).length === 2 &&
+        th.indexOf('<b>' + 'modules.daily.next') >= 0 && th.indexOf('<b>T2</b>') < th.indexOf('modules.daily.next'), th.slice(0, 400));
+    const col = vm.runInContext('_lmDcCollection', o.ctx)(G, sum, null);
+    check('P14 Collection: earned of 155, the month / year / all-time totals, the day and earned / locked filters, the 31 days with their 5 badges', col.indexOf(inHtml('modules.daily.earnedOf', { n: 4, max: 155 })) >= 0 && /data-lm-filter="day"/.test(col) && /data-lm-filter="show"/.test(col) &&
+        (col.match(/lm-dc-badge/g) || []).length === 155 && (col.match(/lm-dc-on/g) || []).length === 4, col.slice(0, 300));
     o.ctx['LMLiveGame'] = undefined;
     o.ctx['_lmLoader'] = undefined;
+    vm.runInContext('_lmBadgesReset()', o.ctx);
     open();
-    check('P7 without the loader the section says not available', text() === 'modules.live.profile\nmodules.live.profileOff', text());
+    await settle();
+    check('P7 without the loader the entry says not available; a logout (_lmBadgesReset) removed the previous entry and window first', text() === 'modules.live.profileOff' && dom.host.kids.length === 1 && dom.host.kids[0] !== first && !dom.el('lm-daily-modal'), [text(), dom.host.kids.length]);
+}
+/* ---- the unlock notice (#223 B6): only after the commit, coalesced, never twice, never for another scope ---- */
+async function noticeTests() {
+    const success = (p) => p.toasts.filter(t => /^success:/.test(t));
+    const day = async (p) => {
+        p.ctx['lmT'] = vars;
+        const a = own(p, 11, 50);
+        p.conn.play = true;
+        p.conn._lmLife = 1;
+        p.game().spawn(p.conn);
+        await until(() => !!p.hooks());
+        await new Promise(r => setTimeout(r, 20));
+        return a;
+    };
+    const foods = (p, a, n, from) => { p.packet(h => { for (let i = 0; i < n; i++)
+        h.eat(p.conn, 11, a, from + i, { id: from + i, targetSize: 10, size: 10, isFood: true }); }); };
+    /* an API 3 day: slot 1 (3 food) and slot 2 (1 s in the top 3) complete while the ledger refuses writes; the
+     * retry commits both awards in one write: one toast lists them (and none came before the commit) */
+    const g = page([{ date: '06-15', revision: 1 }], 'none', ['consumption.own', 'lifecycle', 'rank.listed', 'source.agario.live', 'world.interval', 'world.mass']);
+    const ga = await day(g);
+    await until(() => g.loads.indexOf('trophyDay:06-15/r1') >= 0);
+    await new Promise(r => setTimeout(r, 30));
+    g.idb.state.fail = true;
+    foods(g, ga, 3, 800);
+    const board = () => { g.conn.leaderboard = new Array(10).fill({}); g.conn.playerPosition = 2; const h = g.hooks(); if (h)
+        h.board(g.conn); };
+    let top = 0;
+    for (let i = 0; i < 80 && top < 1000; i++) {
+        board();
+        g.packet();
+        await settle();
+        const v = await daily(g).today();
+        const s2 = v.live ? v.live.find(x => x.slot === 2) : undefined;
+        top = s2 && s2.progress[0] ? s2.progress[0].current : 0;
+    }
+    await new Promise(r => setTimeout(r, 50));
+    const beforeBoth = success(g).length + (g.idb.data.get('awards') || new Map()).size;
+    g.idb.state.fail = false;
+    await until(() => success(g).length > 0, 9000);
+    await new Promise(r => setTimeout(r, 50));
+    const t = success(g);
+    const awards = [...(g.idb.data.get('awards') || new Map()).keys()];
+    check('N1 two trials finished while the ledger refused writes: nothing announced before the commit; the retry commits both and one toast (Notification centre achievements) lists both badges with their names, the day and +3 trophies', beforeBoth === 0 && top >= 1000 && t.length === 1 && / \[achievements\]$/.test(t[0]) && t[0].indexOf(inToast('modules.daily.unlockedMany', { count: 2 })) >= 0 && t[0].indexOf(inToast('modules.daily.plus', { n: 3 })) >= 0 &&
+        /T1/.test(t[0]) && /T2/.test(t[0]) && /Fixture/.test(t[0]) && t[0].indexOf(inToast('modules.daily.day', { d: 15 })) >= 0 && awards.join() === 'local|2027|06-15|1,local|2027|06-15|2', [top, beforeBoth, t, awards]);
+    await g.game().stop();
+    /* API 2: slot 1 announced once; more evidence, stopping, reactivating (reopen) and a reload on the same
+     * ledger never announce it again */
+    const p = page([{ date: '06-15', revision: 1 }], 'none');
+    const a = await day(p);
+    foods(p, a, 10, 900);
+    await until(() => success(p).length > 0);
+    foods(p, a, 3, 970);
+    await new Promise(r => setTimeout(r, 30));
+    await p.game().stop();
+    p.conn._lmLife = 2;
+    p.game().spawn(p.conn);
+    await until(() => !!p.hooks());
+    foods(p, a, 2, 990);
+    await new Promise(r => setTimeout(r, 30));
+    const q = page([{ date: '06-15', revision: 1 }], 'none');
+    q.ctx['indexedDB'] = p.idb;
+    const qa = await day(q);
+    foods(q, qa, 12, 1000);
+    await new Promise(r => setTimeout(r, 30));
+    await q.game().stop();
+    check('N2 no second announcement: further evidence, stopping, reactivating (reopen) and a reload on the same ledger announce nothing; the ledger keeps the one award', success(p).length === 1 && success(q).length === 0 && [...(p.idb.data.get('awards') || new Map()).keys()].join() === 'local|2027|06-15|1', [success(p).length, success(q)]);
+    await p.game().stop();
+    /* a failed write: no toast; the retry that commits announces once */
+    const w = page([{ date: '06-15', revision: 1 }], 'none');
+    const wa = await day(w);
+    w.idb.state.fail = true;
+    foods(w, wa, 10, 1100);
+    await new Promise(r => setTimeout(r, 300));
+    const whileFailing = success(w).length, storedWhileFailing = (w.idb.data.get('awards') || new Map()).size;
+    w.idb.state.fail = false;
+    await until(() => success(w).length > 0, 8000);
+    await new Promise(r => setTimeout(r, 50));
+    check('N3 a failed write announces nothing (no award stored); the retry that commits announces the badge once', whileFailing === 0 && storedWhileFailing === 0 && success(w).length === 1 && success(w)[0].indexOf(inToast('modules.daily.unlocked', { name: 'T1' })) >= 0 &&
+        success(w)[0].indexOf('modules.daily.plusOne') >= 0 && (w.idb.data.get('awards') || new Map()).size === 1, [whileFailing, storedWhileFailing, success(w)]);
+    await w.game().stop();
+    /* the account changes while the award is being written: it is kept in the ledger of its scope, not announced */
+    const s = page([{ date: '06-15', revision: 1 }], 'none');
+    const sa = await day(s);
+    foods(s, sa, 10, 1200);
+    s.ctx['loggedIn'] = true;
+    s.ctx['agarioUID'] = 'other';
+    await new Promise(r => setTimeout(r, 300));
+    await s.game().stop();
+    check('N4 an award committed after the account changed is kept in its own scope\'s ledger and not announced to the next account', success(s).length === 0 && [...(s.idb.data.get('awards') || new Map()).keys()].join() === 'local|2027|06-15|1', [success(s), [...(s.idb.data.get('awards') || new Map()).keys()]]);
 }
 function sourceTests() {
     const wu = fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/agar-world-updates.ts'), 'utf8');
@@ -1857,7 +2080,7 @@ async function trophyDbCloseTests() {
     let opens = 0;
     let last = null;
     const counting = { open(name) { opens++; const r = idb.open(name); last = r; return r; } };
-    const ctx = newContext({ indexedDB: counting, IDBKeyRange: { bound: (lower, upper) => ({ lower, upper }) } });
+    const ctx = newContext({ indexedDB: counting, IDBKeyRange: { bound: (lower, upper, lowerOpen, upperOpen) => ({ lower, upper, lowerOpen: !!lowerOpen, upperOpen: !!upperOpen }) } });
     run(ctx, 'LMexpress/challenges/sdk/src/platform/browser/trophy-browser.js');
     const B = vm.runInContext('DailyTrophiesBrowser', ctx);
     const P = B.platform({ session: 's', resolveDay() { return null; }, onAward() { }, onChange() { } });
@@ -1882,6 +2105,7 @@ async function trophyDbCloseTests() {
     await partyLocalCandidateTests();
     await certificationTests();
     await profileTests();
+    await noticeTests();
     await trophyDbCloseTests();
     await familyTests();
     await deviceTests();
