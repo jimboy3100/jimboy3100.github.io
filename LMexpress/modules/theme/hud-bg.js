@@ -53,13 +53,14 @@
      * A full or blocked storage throws: the value still applies for this session.
      * @param {LmJQuery} $in @param {string} key @param {string} val
      */
+    /** @returns {boolean} false: not written (the storage refused it) */
     function saveField($in, key, val) {
         if ($in.attr('data-lm-unread')) {
             if (!window.lmUtil.lsWritable(key))
-                return;
+                return false;
             $in.removeAttr('data-lm-unread');
         }
-        window.lmUtil.lsSet(key, val);
+        return window.lmUtil.lsSet(key, val);
     }
     /* ---- the fields ----------------------------------------------------- */
     /* by storage key (also the name of the legacy global): the <input>, the HUD element and the kind
@@ -108,10 +109,18 @@
             var raw = $in.val();
             var val = raw != null ? String(raw) : '';
             showField(storageKey, val);
-            saveField($in, storageKey, val);
+            var saved = saveField($in, storageKey, val);
             var St = window.Settings;
-            if (St && typeof St._lmHudSet === 'function')
-                St._lmHudSet(storageKey, val);
+            if (St && typeof St._lmHudSet === 'function' && St._lmHudSet(storageKey, val) === false)
+                saved = false;
+            /* #212: a refused write is told (shown now, the next load would show the old value) */
+            if (!saved) {
+                try {
+                    if (window.toastr)
+                        toastr.warning(lmT('modules.smalltools.storageFull'));
+                }
+                catch (eW) { }
+            }
         };
     }
     /**

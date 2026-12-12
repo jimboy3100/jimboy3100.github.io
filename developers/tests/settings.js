@@ -6291,6 +6291,23 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         };
         results['hudPicture'] = field('minimapPicture', 'minimapbckimg', 'setminbgname', '');
         results['hudTitle'] = field('leadbtext', 'leadbtext', 'setleadbtext', '');
+        /* a title the storage refuses: the player is told (a reload showed the old title, with no word) */
+        {
+            const warned = [];
+            c['toastr'] = { warning: (m) => { warned.push(m); } };
+            Object.keys(mem).forEach((k) => delete mem[k]);
+            attrs['leadbtext'] = {};
+            vals['leadbtext'] = 'New title';
+            blocked = true;
+            c['_w_setleadbtext']();
+            blocked = false;
+            const refusedTold = warned.length === 1 && warned[0] === 'modules.smalltools.storageFull' && mem['leadbtext'] === undefined;
+            warned.length = 0;
+            c['_w_setleadbtext']();
+            const savedQuiet = warned.length === 0 && mem['leadbtext'] === 'New title';
+            c['toastr'] = null;
+            results['hudTitleRefused'] = { refusedTold, savedQuiet };
+        }
         results['chatPicData'] = field('pic1data', 'pic1dataimg', 'setpic1data', '');
         results['chatYtData'] = field('yt2data', 'yt2dataimg', 'setyt2data', 'Song');
         const initSrc = fs.readFileSync(path.join(root, 'LMexpress/modules/boot/init.ts'), 'utf8');

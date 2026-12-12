@@ -53,9 +53,10 @@
      * A full or blocked storage throws: the value still applies for this session.
      * @param {LmJQuery} $in @param {string} key @param {string} val
      */
-    function saveField($in: LmJQuery, key: string, val: string) {
-        if ($in.attr('data-lm-unread')) { if (!window.lmUtil.lsWritable(key)) return; $in.removeAttr('data-lm-unread'); }
-        window.lmUtil.lsSet(key, val);
+    /** @returns {boolean} false: not written (the storage refused it) */
+    function saveField($in: LmJQuery, key: string, val: string): boolean {
+        if ($in.attr('data-lm-unread')) { if (!window.lmUtil.lsWritable(key)) return false; $in.removeAttr('data-lm-unread'); }
+        return window.lmUtil.lsSet(key, val);
     }
 
     /* ---- the fields ----------------------------------------------------- */
@@ -102,9 +103,11 @@
             var raw = $in.val();
             var val = raw != null ? String(raw) : '';
             showField(storageKey, val);
-            saveField($in, storageKey, val);
+            var saved = saveField($in, storageKey, val);
             var St = window.Settings;
-            if (St && typeof St._lmHudSet === 'function') St._lmHudSet(storageKey, val);
+            if (St && typeof St._lmHudSet === 'function' && St._lmHudSet(storageKey, val) === false) saved = false;
+            /* #212: a refused write is told (shown now, the next load would show the old value) */
+            if (!saved) { try { if (window.toastr) toastr.warning(lmT('modules.smalltools.storageFull')); } catch (eW) { } }
         };
     }
     /**
