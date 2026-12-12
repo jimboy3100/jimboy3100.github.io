@@ -1,4 +1,4 @@
-async function runTests(core, dayCode) {
+async function runTests(core, dayCode, adapterCode) {
     const sdk = new Function(core + '\nreturn DailyTrophies;')();
     const day = await sdk.loadDay('01-05',1,()=>new Function('DailyTrophies',dayCode)(sdk));
     let passes=0;
@@ -43,10 +43,61 @@ async function runTests(core, dayCode) {
     d=driver();d.frame({spawn:true,mass:300});d.frame({mass:5000,combat:[d.eat(3000)]});let cp=d.m.checkpoint();d=driver(cp);eq('durable progress round trip',d.p().wolf,1);
     let rejected=false;try{day.create({...cp,data:{...cp.data,wolf:4}})}catch(e){rejected=true;}eq('invalid checkpoint rejected',rejected,true);
     d=driver();d.frame({spawn:true,mass:300});d.frame({missing:true,mass:5000,combat:[d.eat(3000)]});eq('incomplete observed family rejects credit',d.p().wolf,0);
+    d=driver();d.frame({spawn:true,mass:300});d.frame({mass:300,dt:0});d.frame({mass:5000,combat:[d.eat(3000)]});eq('same-time committed update preserves continuity',d.p().wolf,1);
+
+    // Actual branch adapter and SDK, with synthetic collector records (not live captures).
+    const {C,A} = new Function(core+'\n'+adapterCode+'\nreturn {C:DailyTrophies,A:LMTrophyAdapter};')();
+    const integratedDay = await C.loadDay('01-05',1,()=>new Function('DailyTrophies',dayCode)(C));
+    eq('Legend Mod FFA capability negotiation',C.negotiate(integratedDay.requiredCapabilities,A.descriptor,A.mode).ok,true);
+    eq('Party mode not negotiated',C.negotiate(integratedDay.requiredCapabilities,A.descriptor,'agario.party').ok,false);
+    const tasks=[], days=new Map(), awards=new Map(), announced=[];
+    const clone=x=>JSON.parse(JSON.stringify(x));
+    const store={
+        async read(key){return {record:days.has(key)?clone(days.get(key)):null,awarded:[...awards.values()].filter(a=>a.id.startsWith(key+'|')).map(a=>a.slot)};},
+        async write(w){if((days.get(w.key)?.seq||0)!==w.expectSeq)return 'conflict';days.set(w.key,clone(w.record));for(const a of w.awards)if(!awards.has(a.id))awards.set(a.id,clone(a));return 'ok';},
+        async awards(scope){return [...awards.values()].filter(a=>a.scope===scope);}
+    };
+    let clock=1000;
+    async function flush(timers=false){
+        for(let i=0;i<4000;i++){
+            for(let j=0;j<20;j++)await Promise.resolve();
+            const t=tasks.filter(x=>!x.off&&(timers||x.ms===0)).sort((a,b)=>a.ms-b.ms)[0];
+            if(!t){for(let j=0;j<20;j++)await Promise.resolve();if(!tasks.some(x=>!x.off&&(timers||x.ms===0)))return;continue;}
+            t.off=true;t.fn();
+        }
+        throw Error('SDK scheduler did not settle');
+    }
+    const p={session:'test',mono:()=>clock,wall:()=>Date.UTC(2027,0,5,12),schedule(fn,ms){const t={fn,ms,off:false};tasks.push(t);return()=>{t.off=true;};},openStore:async()=>store,lease:async()=>()=>{},resolveDay:async date=>date==='01-05'?integratedDay:null,onAward(a){announced.push(a);},onChange(){}};
+    const h=A.createLegendModAdapter({session:'S5',mono:()=>clock,status:()=>({scope:'local',mode:'agario.ffa',eligible:true,reason:''})});
+    const raw=[], spy={descriptor:h.adapter.descriptor,subscribe(req,sink){return h.adapter.subscribe(req,{publish(m){raw.push(m);sink.publish(m);}});}};
+    const att=await C.create(p).attach(spy);await att.ready;await flush();
+    let life=0,packet=0,inc=0;
+    const rec=(o)=>{clock+=40;h.record({t:clock,conn:1,life,epoch:1,packet:0,...o});};
+    function world(mass,enemyMass=0,party=false){
+        const n=++packet,own=life*1000;
+        if(enemyMass){const victim=++inc+10000;rec({kind:'eat',packet:n,target:'cell',id:victim,eater:own,mass:enemyMass});h.detail({kind:'x.eat',packet:n,victim,eater:own,victimRole:'player',eaterRole:'own',mass:enemyMass,eaterMass:mass-enemyMass,ordinary:false});}
+        h.detail({kind:'x.units',packet:n,keys:[''],data:[1,1,1,mass]});
+        h.detail({kind:'x.party',mode:':ffa',token:party,relayClaims:party?1:0});
+        h.detail({kind:'x.world',packet:n,cells:[own,mass],units:[],multibox:false,unexplained:false});
+        rec({kind:'world',packet:n,mass,cells:1,dt:40,fed:false});
+    }
+    for(let i=0;i<3;i++){life++;rec({kind:'life.start',joined:false});world(300);world(5000,3000);rec({kind:'life.end',cause:'death'});await flush();}
+    await flush();
+    const diag=att.diagnostics();
+    const cpData=[...days.values()][0]?.group?.checkpoint?.data;
+    // The store is written on a scheduled save, so drain scheduled saves during detach.
+    const det=att.detach();await flush();await det;
+    const saved=[...days.values()][0]?.group?.checkpoint?.data || cpData;
+    eq('adapter -> SDK -> durable wolf progress',saved?.wolf,3);
+    eq('adapter -> SDK -> actual trophy award',[...awards.values()].filter(a=>a.slot===1).length,1);
+    eq('adapter -> SDK no malformed messages',diag.counters.malformed,0);
+    eq('adapter -> SDK no evaluator faults',diag.counters.faults,0);
+
     return passes;
 }
 
 const fs=require('node:fs'),path=require('node:path');
 const core=fs.readFileSync(path.join(__dirname,'../../src/core/trophy-core.js'),'utf8');
 const day=fs.readFileSync(path.join(__dirname,'day.js'),'utf8');
-runTests(core,day).then(n=>console.log('January 5 solo candidate: '+n+' checks passed'),e=>{console.error(e);process.exitCode=1;});
+const adapter=fs.readFileSync(path.join(__dirname,'../../adapters/legend-mod/legend-mod-adapter.js'),'utf8');
+runTests(core,day,adapter).then(n=>console.log('January 5 solo candidate: '+n+' checks passed'),e=>{console.error(e);process.exitCode=1;});
