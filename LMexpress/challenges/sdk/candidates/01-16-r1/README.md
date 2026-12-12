@@ -1,5 +1,7 @@
 # Day 16: The Art of Virus Warfare
 
+**Staged package (#223 B3):** the canonical day is [days/01-16/r1](../../../days/01-16/r1/) (day.ts, description.json, banner and tests.js). This folder is the frozen candidate snapshot it came from; change the rules only there.
+
 Consolidated unpublished grouped SDK API 3 candidate, stable category 01-16 revision 1. Five trials, 15 trophies, recurring on the 16th UTC day of each month. No new collectors, dependencies, networking, timers, gameplay mutations, or shared SDK changes. The manifest is intentionally untouched.
 
 ## Final proposed rules and evidence

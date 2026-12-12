@@ -1297,14 +1297,22 @@ function sourceTests(): void {
         const walk = (p: string): void => { for (const f of fs.readdirSync(p)) { const q = path.join(p, f); if (fs.statSync(q).isDirectory()) walk(q); else if (f !== '.gitkeep') files.push(path.relative(path.join(daysDir, d), q).replace(/\\/g, '/')); } };
         walk(path.join(daysDir, d));
         if (PUBLISHED.indexOf(d) >= 0) published[d] = files;
-        else if (STAGED.indexOf(d) >= 0) staged[d] = files;
+        else if (STAGED.indexOf(d) >= 0 || (/^01-/.test(d) && files.length)) staged[d] = files;
         else other.push(...files.map(f => d + '/' + f));
     }
-    const complete = (files: readonly string[], readme?: boolean): boolean => ['r1/day.ts', 'r1/day.js', 'r1/description.json', 'r1/banner/index.html', 'r1/banner/style.css', 'r1/banner/banner.webp'].every(f => files.indexOf(f) >= 0) &&
-        files.every(f => /^r1\/(day\.(ts|js)|description\.json|banner\/)/.test(f) || (!!readme && (f === 'r1/README.md' || f === 'r1/tests.js')));
+    /* any date folder that holds files and is not published is a staged package of a #223 batch
+     * (days/README.md): one revision folder rN holds the day, its description and its banner page; a
+     * staged one may add its README and its package tests; never in the manifest until approved */
+    const complete = (files: readonly string[], extra?: boolean): boolean => {
+        const revs = [...new Set(files.map(f => f.split('/')[0]))], r = revs[0] || '';
+        return revs.length === 1 && /^r[1-9]$/.test(r) &&
+            ['day.ts', 'day.js', 'description.json', 'banner/index.html', 'banner/style.css', 'banner/banner.webp'].every(f => files.indexOf(r + '/' + f) >= 0) &&
+            files.every(f => /^r[1-9]\/(day\.(ts|js)|description\.json|banner\/)/.test(f) || (!!extra && /^r[1-9]\/(README\.md|tests\.js)$/.test(f)));
+    };
     const listed = (manifest.days as { date?: unknown }[]).map(x => x.date);
-    check('S6 31 active monthly categories: only the published January 1 and 2 and the staged days hold a package (day, description, banner; the staged ones a README and optional package tests too, and no manifest entry); every other day folder only .gitkeep',
-        dirs === 31 && other.length === 0 && PUBLISHED.every(d => complete(published[d] || [])) && STAGED.every(d => complete(staged[d] || [], true) && listed.indexOf(d) < 0),
+    check('S6 31 active monthly categories: only the published January 1 and 2 hold a published package and every staged date (January 6 and the #223 batches) one complete package (day, description, banner; a README and tests.js allowed, no manifest entry); every other day folder only .gitkeep',
+        dirs === 31 && other.length === 0 && PUBLISHED.every(d => complete(published[d] || [])) && STAGED.every(d => !!staged[d]) &&
+            Object.keys(staged).every(d => complete(staged[d] || [], true) && listed.indexOf(d) < 0),
         [other.slice(0, 5), published, staged]);
 }
 
