@@ -774,6 +774,15 @@
         if (LM.shop && typeof LM.shop.setSkinBuyButtonPending === 'function') {
             LM.shop.setSkinBuyButtonPending(productId, true);
         }
+        /* the Buy button is given back once: by the purchase's answer, its timeout or the settle poller below */
+        var skinReleased = false;
+        function releaseSkinButton() {
+            if (skinReleased) return;
+            skinReleased = true;
+            if (LM.shop && typeof LM.shop.setSkinBuyButtonPending === 'function') {
+                LM.shop.setSkinBuyButtonPending(productId, false);
+            }
+        }
 
         console.log(
             '[SHOP] Requesting strict skin purchase:',
@@ -806,9 +815,7 @@
                     kind: 'skin',
 
                     onSuccess: function () {
-                        if (LM.shop && typeof LM.shop.setSkinBuyButtonPending === 'function') {
-                            LM.shop.setSkinBuyButtonPending(productId, false);
-                        }
+                        releaseSkinButton();
                         toastr.success(lmShopMsg('shop', 'lmx.sd.purchaseOk'));
                         if (LM.shop && typeof LM.shop.equipSkin === 'function') {
                             LM.shop.equipSkin(productId);
@@ -819,18 +826,14 @@
                     },
 
                     onFailure: /** @param {unknown} resultCode 2: not enough currency */ function (resultCode: unknown) {
-                        if (LM.shop && typeof LM.shop.setSkinBuyButtonPending === 'function') {
-                            LM.shop.setSkinBuyButtonPending(productId, false);
-                        }
+                        releaseSkinButton();
                         toastr.error(
                             lmShopMsg('shop', resultCode === 2 ? 'lmx.sd.purchaseNoFunds' : 'lmx.sd.purchaseFailed')
                         );
                     },
 
                     onTimeout: function () {
-                        if (LM.shop && typeof LM.shop.setSkinBuyButtonPending === 'function') {
-                            LM.shop.setSkinBuyButtonPending(productId, false);
-                        }
+                        releaseSkinButton();
                         toastr.error(lmShopMsg('shop', 'lmx.sd.purchaseUnconfirmed'));
                     }
                 }
@@ -846,6 +849,13 @@
             );
 
             return false;
+        }
+
+        /* the purchase's owner (agar-actions.js) calls none of the callbacks above when its connection
+         * or login was replaced meanwhile (a reconnect, a token refresh): the Buy button kept "Buying".
+         * The settle poller (modal-chrome.js) gives it back then; after a callback it changes nothing. */
+        if (typeof window._lmRestoreWhenPurchaseSettled === 'function') {
+            window._lmRestoreWhenPurchaseSettled(purchaseInfo.purchaseId, releaseSkinButton);
         }
 
         return true;

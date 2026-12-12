@@ -856,7 +856,11 @@
             if (window.LM && LM.shop && LM.shop.setDealButtonsEnabled) {
                 LM.shop.setDealButtonsEnabled(false);
             }
+            var dealReleased = false;
             function reenableDealButtons() {
+                if (dealReleased)
+                    return;
+                dealReleased = true;
                 if (window.LM && LM.shop && LM.shop.setDealButtonsEnabled) {
                     LM.shop.setDealButtonsEnabled(true);
                 }
@@ -887,6 +891,13 @@
             if (!dealSent) {
                 toastr.error(lmShopMsg('shop', 'lmx.sd.purchaseSendFailed'));
                 reenableDealButtons();
+            }
+            else if (typeof window._lmRestoreWhenPurchaseSettled === 'function') {
+                /* the purchase's owner (agar-actions.js) calls none of the callbacks above when its
+                 * connection or login was replaced meanwhile (a reconnect, a token refresh): the Buy
+                 * buttons stayed disabled, also after the Shop was closed and opened again (the deals
+                 * grid is kept). The settle poller (modal-chrome.js) gives them back then. */
+                window._lmRestoreWhenPurchaseSettled(purchaseId, reenableDealButtons);
             }
         });
     }

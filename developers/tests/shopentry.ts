@@ -1059,6 +1059,29 @@ async function runRest(): Promise<void> {
             { bOk, regs: mOk.regs, transports: mOk.transports, toasts: mOk.toasts }
         );
 
+        /* the purchase's owner calls none of its callbacks when the connection or login was replaced while
+         * it waited (agar-actions.js ownerCurrent): the deal Buy buttons stayed disabled (also after the Shop
+         * was closed and opened again) and the skin's Buy button kept "Buying". The settle poller of
+         * modal-chrome.js gives them back, once */
+        {
+            const mRel = mkSoftEnv();
+            const dealStates: boolean[] = [], skinStates: boolean[] = [];
+            const polls: Array<{ id: unknown; fn: () => void }> = [];
+            const relShop = mRel.ctx.LM.shop as Record<string, unknown>;
+            relShop['setDealButtonsEnabled'] = (on: boolean) => { dealStates.push(on); };
+            relShop['setSkinBuyButtonPending'] = (_id: unknown, pending: boolean) => { skinStates.push(pending); };
+            (mRel.ctx as unknown as Record<string, unknown>)['_lmRestoreWhenPurchaseSettled'] = (id: unknown, fn: () => void) => { polls.push({ id, fn }); };
+            mRel.ctx.LM.shop.buyDealSoft!('com.miniclip.agar.io.deal_test', 200, 'dna');
+            mRel.confirmDeal();
+            mRel.ctx.LM.shop.buySkin!('skin_test');
+            mRel.confirmSkin();
+            const heldBusy = dealStates.join() === 'false' && skinStates.join() === 'true';
+            polls.forEach((p) => { p.fn(); p.fn(); });
+            check('shop purchase whose connection or login was replaced: the settle poller gives the deal and skin Buy buttons back, once each',
+                heldBusy && polls.length === 2 && dealStates.join() === 'false,true' && skinStates.join() === 'true,false',
+                { polls: polls.map((p) => p.id), dealStates, skinStates });
+        }
+
         const mStale = mkSoftEnv();
         const click = { preventDefault() { }, stopPropagation() { } };
         mStale.ctx.LM.shop.buySkin!('skin_test');
@@ -3776,6 +3799,43 @@ async function runRest(): Promise<void> {
         const sentOk = sentEnv.gifts() === 1 && sentEnv.sent.length === 1;
         check('#146 LM-ECON-02/03: Claim All without an application keeps the gift and shows no success; a sent gift claim waits for the answer and is not sent twice; the label is ready (' + label + ') for the gift',
             noAppOk && sentOk && label === ' ●', { noApp: [noApp.gifts(), noApp.toasts], sent: [sentEnv.gifts(), sentEnv.sent.length], label });
+
+        /* Claim All while its connection or login is replaced (a reconnect, a token refresh) or the account is
+         * reset (logout): the button is given back without a ✓; it kept ⏳ and stayed disabled for good */
+        const mkClaim = () => {
+            const listeners: Record<string, Array<() => void>> = {};
+            const timers: Array<{ fn: () => void; ms: number }> = [];
+            const st = { textContent: '', className: '' };
+            const btn = { disabled: false, innerHTML: 'Claim', get textContent() { return this.innerHTML.replace(/<[^>]*>/g, ''); }, querySelector: () => (st.className ? st : null), appendChild() { } };
+            let ownerOk = true;
+            const jqc: unknown = new Proxy(function () { }, { get: (_t, k) => (k === 'length' ? 0 : () => jqc), apply: () => jqc });
+            const cctx = vm.createContext({
+                console: { log() { }, warn() { } }, Date, Math, Array, Object, String, $: jqc,
+                document: { getElementById: (id: string) => (id === 'lm-claim-all-btn' ? btn : null), createElement: () => st,
+                    addEventListener: (n: string, f: () => void) => { (listeners[n] = listeners[n] || []).push(f); }, hidden: false },
+                setInterval: () => 0, setTimeout: (fn: () => void, ms: number) => { timers.push({ fn, ms }); return timers.length; }, _lmUE: (k: string) => k, _lmUR: (k: string) => k,
+                lmUtil: testHelpers.realLmUtil({ getItem: () => null, setItem() { } }), toastr: { success() { }, info() { } },
+                LM: { economy: {} }, application: { activateTimedEvent: () => true },
+                getLiveTimedEventSecondsRemaining: () => 0,
+                legendmod: { _lmAccountResponseContext: () => () => ownerOk }
+            }) as vm.Context & Record<string, unknown>;
+            cctx['window'] = cctx;
+            vm.runInContext(rd('LMexpress/modules/economy/rewards.js'), cctx, { filename: 'rewards.js' });
+            (cctx['claimAllRewardsAndGifts'] as () => void)();
+            const busy = btn.disabled && btn.textContent.indexOf('⏳') >= 0;
+            const settle = () => { const t = timers.find((x) => x.ms === 1200); if (t) t.fn(); };
+            return { btn, busy, settle, listeners, replaceOwner: () => { ownerOk = false; } };
+        };
+        const claimReset = mkClaim();
+        (claimReset.listeners['accountDomainRuntimeReset'] || []).forEach((f) => f());
+        claimReset.settle();
+        const claimReplaced = mkClaim();
+        claimReplaced.replaceOwner();
+        claimReplaced.settle();
+        const claimFreed = (c: ReturnType<typeof mkClaim>) => c.busy && !c.btn.disabled && c.btn.textContent.indexOf('⏳') < 0 && c.btn.innerHTML.indexOf('✓') < 0;
+        check('Claim All gives its button back (no ✓) after an account reset or a replaced connection or login while it waited',
+            claimFreed(claimReset) && claimFreed(claimReplaced),
+            { reset: [claimReset.busy, claimReset.btn.disabled, claimReset.btn.innerHTML], replaced: [claimReplaced.busy, claimReplaced.btn.disabled, claimReplaced.btn.innerHTML] });
     }
 
     /* #146 LM-PERSIST-03: the library search with an IndexedDB cache whose open is blocked (another tab's

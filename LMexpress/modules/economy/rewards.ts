@@ -155,7 +155,12 @@
 
         setTimeout(function () {
             if (myGen !== _claimGen) return;
-            if (myOwner.ctx && !myOwner.ctx()) return;
+            /* the claims went out on a connection or login that was replaced meanwhile (a reconnect, a
+             * token refresh): no ✓ of theirs, but the button is given back (it kept ⏳ and stayed disabled) */
+            if (myOwner.ctx && !myOwner.ctx()) {
+                if (btn && document.getElementById('lm-claim-all-btn') === btn && typeof window._lmUpdateClaimLabel === 'function') window._lmUpdateClaimLabel(true);
+                return;
+            }
             var curBtn = btn;
             if (curBtn && document.getElementById('lm-claim-all-btn') === curBtn && curBtn.isConnected !== false) {
                 curBtn.disabled = false;
@@ -180,7 +185,9 @@
     /** @param {boolean} force also re-enable the button and rebuild its label */
     window._lmUpdateClaimLabel = function (force: boolean) {
         var btn = /** @type {HTMLButtonElement | null} */ ((document.getElementById('lm-claim-all-btn')) as HTMLButtonElement | null);
-        if (!btn || (btn.disabled && !force) || /\u23F3/.test(/** @type {string} */ ((btn.textContent) as string))) return; /* an element's textContent is a string */
+        /* a forced call gives the button back (after a claim, an account reset): the ⏳ of a claim
+         * waiting stopped it too, so the reset left the button disabled with ⏳ for good */
+        if (!btn || (!force && (btn.disabled || /\u23F3/.test(/** @type {string} */ ((btn.textContent) as string))))) return; /* an element's textContent is a string */
         var base = '\uD83C\uDF81 <span data-i18n="claimAll">' + _lmUE('claimAll') + '</span>'; // i18n-ok: emoji icon and CSS; the texts come from the packs
         var extra = '';
         try {
