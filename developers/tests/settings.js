@@ -4571,6 +4571,56 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     S.settingsAutoSync = true;
     ls.syncNoteReset();
     check('#210 SET-R05/R06 sync switched off during the resumed pull writes nothing and a new pull starts when on again; Restore defaults is stamped as the newest change only with sync on', offEnded && again && resetOff && rev() > r1, J({ offEnded, again, resetOff, r1, rev: rev() }));
+    /* sync off at load, switched on in this page for the first time: also a pull at once with the switch's own
+     * save held (it was the start's pull 1.5 s later, after that save was stamped and pushed over a newer copy) */
+    {
+        const st2 = makeStorage(), frames2 = [], onMsg2 = [], timers2 = [];
+        const S2 = { settingsAutoSync: false };
+        const c2 = Object.assign({}, rctx, {
+            localStorage: st2, defaultmapsettings: S2,
+            setTimeout: (f) => { timers2.push(f); return timers2.length; },
+            addEventListener: (t, f) => { if (t === 'message')
+                onMsg2.push(f); },
+            removeEventListener: (t, f) => { const i = onMsg2.indexOf(f); if (t === 'message' && i >= 0)
+                onMsg2.splice(i, 1); },
+            document: Object.assign({}, rctx.document, { createElement: () => {
+                    const fr = { src: '', removed: false, style: {}, tabIndex: 0, setAttribute() { }, addEventListener() { },
+                        remove() { fr.removed = true; }, contentWindow: { posted: [], postMessage(m) { fr.contentWindow.posted.push(m); } } };
+                    frames2.push(fr);
+                    return fr;
+                } })
+        });
+        delete c2.LM;
+        delete c2._lmSettingsIOLoaded; /* a fresh load of the file */
+        c2.window = c2;
+        c2.lmWinGet = (n) => c2[n];
+        c2.lmWinSet = (n, v) => { c2[n] = v; };
+        vm.createContext(c2);
+        st2.setItem('_lmSyncMeta', J({ updatedAt: 50 }));
+        vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), c2, { filename: 'settings-io.js' });
+        const ls2 = c2.LM.settings;
+        const rev2 = () => JSON.parse(st2.getItem('_lmSyncMeta') || '{"updatedAt":0}').updatedAt;
+        const live2 = () => frames2.filter((f) => !f.removed);
+        const say2 = (f, msg) => {
+            const origin = f.src.replace(/^(https:\/\/[^/]+).*$/, '$1');
+            onMsg2.slice().forEach((h) => h({ origin, source: f.contentWindow, data: Object.assign({ ns: 'lm-sync' }, msg) }));
+        };
+        const offAtLoad = timers2.length === 0 && live2().length === 0;
+        S2.settingsAutoSync = true;
+        ls2.initAutoSync();
+        const pullNow = live2().length === 3;
+        ls2.syncPushNow(false);
+        const heldFirst = rev2() === 50;
+        const p2 = live2();
+        say2(p2[0], { type: 'ready', updatedAt: 70, payload: { languagemod: '4' } });
+        say2(p2[1], { type: 'ready', updatedAt: 10 });
+        say2(p2[2], { type: 'ready', updatedAt: 10 });
+        const takenFirst = st2.getItem('languagemod') === '4' && rev2() === 70;
+        say2(p2[1], { type: 'ack' });
+        say2(p2[2], { type: 'ack' });
+        const pushedFirst = rev2() > 70;
+        check('#210 SET-R05 sync off at load, switched on in the page: a pull at once, the switch\'s save held until it ended, the newer copy of another site kept', offAtLoad && pullNow && heldFirst && takenFirst && pushedFirst, J({ offAtLoad, pullNow, heldFirst, takenFirst, pushedFirst, rev: rev2() }));
+    }
     const appMenuSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-menu.js'), 'utf8');
     const rs = vm.runInContext('({' + sourceAst.symbols(appMenuSrc, 'app-menu.js').symbol('_lmResetStoredSettings') + '})', (() => {
         const c = { console, Object, toastr: { warning() { } }, lmT: (k) => k, location: { reload() { c.reloaded = true; } } };

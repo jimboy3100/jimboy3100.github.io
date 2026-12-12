@@ -1015,6 +1015,9 @@
     var SYNC_SECRET_RE = /webhook|token|secret|auth/i;
     var _syncTimer: ReturnType<typeof setTimeout> | null = null;
     var _syncStarted = false;
+    /* the page's own start call of initAutoSync (the end of this file) has run: a later first start is a
+     * switch-on in this page (sync off at load), treated as a resumed sync */
+    var _syncBootDone = false;
     var _syncReceiving = false;
     /* #210 SET-R05: auto-sync switched on again in this page: a pull first (the newer copy wins), and
      * the pushes asked for meanwhile wait for it (the switch's own save would otherwise stamp this
@@ -1471,10 +1474,15 @@
         if (typeof window === 'undefined' || typeof document === 'undefined' || !syncEnabled()) return;
         if (!_syncStarted) {
             _syncStarted = true;
-            var run = function () { setTimeout(function () { runBridgeExchange('pull'); }, 1500); };
-            if (document.readyState === 'complete') run();
-            else window.addEventListener('load', run, { once: true });
-            return;
+            /* sync on at load: one pull after the page has loaded. Off at load and switched on now: as
+             * switched on again below (the switch's own save would otherwise be stamped and pushed before
+             * the pull, over a newer copy of another site) */
+            if (!_syncBootDone) {
+                var run = function () { setTimeout(function () { runBridgeExchange('pull'); }, 1500); };
+                if (document.readyState === 'complete') run();
+                else window.addEventListener('load', run, { once: true });
+                return;
+            }
         }
         if (_syncHoldPush) return;
         _syncHoldPush = true;
@@ -1539,4 +1547,5 @@
         if (typeof window.lmWinGet(name) === 'undefined') window.lmWinSet(name, globals[name]);
     });
     initAutoSync();
+    _syncBootDone = true;
 })();

@@ -4504,6 +4504,52 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     ls.syncNoteReset();
     check('#210 SET-R05/R06 sync switched off during the resumed pull writes nothing and a new pull starts when on again; Restore defaults is stamped as the newest change only with sync on',
         offEnded && again && resetOff && rev() > r1, J({ offEnded, again, resetOff, r1, rev: rev() }));
+    /* sync off at load, switched on in this page for the first time: also a pull at once with the switch's own
+     * save held (it was the start's pull 1.5 s later, after that save was stamped and pushed over a newer copy) */
+    {
+        const st2 = makeStorage(), frames2: RFrame[] = [], onMsg2: Array<(ev: unknown) => void> = [], timers2: Array<() => void> = [];
+        const S2: Record<string, unknown> = { settingsAutoSync: false };
+        const c2: Record<string, unknown> = Object.assign({}, rctx, {
+            localStorage: st2, defaultmapsettings: S2,
+            setTimeout: (f: () => void) => { timers2.push(f); return timers2.length; },
+            addEventListener: (t: string, f: (ev: unknown) => void) => { if (t === 'message') onMsg2.push(f); },
+            removeEventListener: (t: string, f: (ev: unknown) => void) => { const i = onMsg2.indexOf(f); if (t === 'message' && i >= 0) onMsg2.splice(i, 1); },
+            document: Object.assign({}, rctx.document as object, { createElement: () => {
+                const fr: RFrame & Record<string, unknown> = { src: '', removed: false, style: {}, tabIndex: 0, setAttribute() { }, addEventListener() { },
+                    remove() { fr.removed = true; }, contentWindow: { posted: [], postMessage(m: Record<string, unknown>) { fr.contentWindow.posted.push(m); } } };
+                frames2.push(fr);
+                return fr;
+            } })
+        });
+        delete c2.LM; delete c2._lmSettingsIOLoaded; /* a fresh load of the file */
+        c2.window = c2; c2.lmWinGet = (n: string) => c2[n]; c2.lmWinSet = (n: string, v: unknown) => { c2[n] = v; };
+        vm.createContext(c2);
+        st2.setItem('_lmSyncMeta', J({ updatedAt: 50 }));
+        vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), c2, { filename: 'settings-io.js' });
+        const ls2 = (c2.LM as { settings: { initAutoSync(): void; syncPushNow(i?: boolean): void } }).settings;
+        const rev2 = (): number => (JSON.parse(st2.getItem('_lmSyncMeta') || '{"updatedAt":0}') as { updatedAt: number }).updatedAt;
+        const live2 = (): RFrame[] => frames2.filter((f) => !f.removed);
+        const say2 = (f: RFrame, msg: Record<string, unknown>) => {
+            const origin = f.src.replace(/^(https:\/\/[^/]+).*$/, '$1');
+            onMsg2.slice().forEach((h) => h({ origin, source: f.contentWindow, data: Object.assign({ ns: 'lm-sync' }, msg) }));
+        };
+        const offAtLoad = timers2.length === 0 && live2().length === 0;
+        S2.settingsAutoSync = true;
+        ls2.initAutoSync();
+        const pullNow = live2().length === 3;
+        ls2.syncPushNow(false);
+        const heldFirst = rev2() === 50;
+        const p2 = live2();
+        say2(p2[0]!, { type: 'ready', updatedAt: 70, payload: { languagemod: '4' } });
+        say2(p2[1]!, { type: 'ready', updatedAt: 10 });
+        say2(p2[2]!, { type: 'ready', updatedAt: 10 });
+        const takenFirst = st2.getItem('languagemod') === '4' && rev2() === 70;
+        say2(p2[1]!, { type: 'ack' });
+        say2(p2[2]!, { type: 'ack' });
+        const pushedFirst = rev2() > 70;
+        check('#210 SET-R05 sync off at load, switched on in the page: a pull at once, the switch\'s save held until it ended, the newer copy of another site kept',
+            offAtLoad && pullNow && heldFirst && takenFirst && pushedFirst, J({ offAtLoad, pullNow, heldFirst, takenFirst, pushedFirst, rev: rev2() }));
+    }
     const appMenuSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-menu.js'), 'utf8');
     const rs = vm.runInContext('({' + sourceAst.symbols(appMenuSrc, 'app-menu.js').symbol('_lmResetStoredSettings') + '})', (() => {
         const c: Record<string, unknown> = { console, Object, toastr: { warning() { } }, lmT: (k: string) => k, location: { reload() { c.reloaded = true; } } };
