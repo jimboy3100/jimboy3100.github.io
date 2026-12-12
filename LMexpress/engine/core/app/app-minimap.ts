@@ -957,13 +957,16 @@
             var st = this._lmMd;
             if (!st) return;
             if (st.mode && st.el !== this.miniMap) this._lmMdBind();
-            if (!st.strokes.length && !st.cur) return;
+            if (!st.strokes.length && !st.cur && !st.mode) return;
+            /* draw mode ends in Practice and Replay also with nothing drawn (it kept the minimap's
+             * pointer there until a stroke was drawn) */
             if (this._lmMdOff()) {
                 st.strokes.length = 0;
                 st.cur = null;
                 if (st.mode) { st.mode = false; this._lmMdBind(); }
                 return;
             }
+            if (!st.strokes.length && !st.cur) return;
             var now = Date.now(), show = !!defaultmapsettings.showMiniMapDrawings;
             if (st.strokes.length) {
                 this._lmMdScope(st);

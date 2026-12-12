@@ -11040,6 +11040,17 @@ pending.push((async () => {
         const lineOk = draft(curve, false) && md.lmMdDecode(lastSent())!.kind === 1 && md.lmMdDecode(lastSent())!.pts.length === 48;
         const circleOk = draft([40, 40, 41, 40], true) && md.lmMdDecode(lastSent())!.kind === 3;
         const tapOk = draft([40, 40, 41, 41], false) === false;
+        /* draw mode with nothing drawn ends in Practice and Replay (the minimap gives its pointer back) */
+        const modeOn = (): boolean => md._lmMd!.mode;
+        const modeEnds = (['practice', 'replay'] as const).every((s) => {
+            const m = md._lmMd!;
+            m.strokes.length = 0; m.cur = null; m.mode = true;
+            sess = s; md.lmMdDraw(ctx, f[0], f[1], f[2]); sess = 'live';
+            return !modeOn();
+        });
+        md._lmMd!.mode = true; md.lmMdDraw(ctx, f[0], f[1], f[2]);
+        const modeKeptLive = modeOn();
+        md._lmMd!.mode = false;
 
         check('minimap drawings: payload round trip, malformed / too many points / out of range dropped, the encoder refuses the same',
             roundTrip && malformedDropped && encRefused, JSON.stringify({ enc, roundTrip, malformedDropped, encRefused }));
@@ -11053,6 +11064,8 @@ pending.push((async () => {
             pixelBack && aligned, JSON.stringify({ xy, back, pixelBack, aligned }));
         check('minimap drawings: straight drag = arrow, curved = line of at most 24 points, held still = circle, a tap sends nothing',
             arrowOk && lineOk && circleOk && tapOk, JSON.stringify({ arrowOk, lineOk, circleOk, tapOk }));
+        check('minimap drawings: draw mode with no stroke shown ends in Practice and Replay, and stays on in a live game',
+            modeEnds && modeKeptLive, JSON.stringify({ modeEnds, modeKeptLive }));
     }
 
     /* #194 AGV-04/05/07: Cold Agile-only startup without Delta + Delta recovery voice preservation */

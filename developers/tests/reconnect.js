@@ -11031,12 +11031,29 @@ pending.push((async () => {
         const lineOk = draft(curve, false) && md.lmMdDecode(lastSent()).kind === 1 && md.lmMdDecode(lastSent()).pts.length === 48;
         const circleOk = draft([40, 40, 41, 40], true) && md.lmMdDecode(lastSent()).kind === 3;
         const tapOk = draft([40, 40, 41, 41], false) === false;
+        /* draw mode with nothing drawn ends in Practice and Replay (the minimap gives its pointer back) */
+        const modeOn = () => md._lmMd.mode;
+        const modeEnds = ['practice', 'replay'].every((s) => {
+            const m = md._lmMd;
+            m.strokes.length = 0;
+            m.cur = null;
+            m.mode = true;
+            sess = s;
+            md.lmMdDraw(ctx, f[0], f[1], f[2]);
+            sess = 'live';
+            return !modeOn();
+        });
+        md._lmMd.mode = true;
+        md.lmMdDraw(ctx, f[0], f[1], f[2]);
+        const modeKeptLive = modeOn();
+        md._lmMd.mode = false;
         check('minimap drawings: payload round trip, malformed / too many points / out of range dropped, the encoder refuses the same', roundTrip && malformedDropped && encRefused, JSON.stringify({ enc, roundTrip, malformedDropped, encRefused }));
         check('minimap drawings: sender rate limit (1 a second, 5 in 10 s) and no Agile: not sent, not shown, a warning', rateOk && noAgile, JSON.stringify({ okAt, sentN: sent.length, noAgile, warns }));
         check('minimap drawings: receivers drop muted users, the setting off, Practice / Replay, malformed payloads and a too fast sender', recvOk, JSON.stringify({ rMuted, rOff, rPrac, rRep, rBad, rOk, rFast, rOther }));
         check('minimap drawings: 12 strokes at most, faded in the last second, gone after 4 s, cleared on a room or connection change; own strokes shown with the setting off', capped && faded && expired && roomCleared && connCleared && ownStillShown, JSON.stringify({ capped, faded, alphas, expired, roomCleared, connCleared, ownStillShown }));
         check('minimap drawings: a drawn point comes back to its pixel and stays on the teammates\' frame under a mirrored local offset (Rotate Map)', pixelBack && aligned, JSON.stringify({ xy, back, pixelBack, aligned }));
         check('minimap drawings: straight drag = arrow, curved = line of at most 24 points, held still = circle, a tap sends nothing', arrowOk && lineOk && circleOk && tapOk, JSON.stringify({ arrowOk, lineOk, circleOk, tapOk }));
+        check('minimap drawings: draw mode with no stroke shown ends in Practice and Replay, and stays on in a live game', modeEnds && modeKeptLive, JSON.stringify({ modeEnds, modeKeptLive }));
     }
     /* #194 AGV-04/05/07: Cold Agile-only startup without Delta + Delta recovery voice preservation */
     {
