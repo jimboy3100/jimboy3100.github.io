@@ -249,8 +249,8 @@
       "key": "isActualUsingSpecialEffectsSkin",
       "owner": "LMexpress/engine/core/ui/team-panels.ts",
       "domain": "account",
-      "export": "no",
-      "note": "Shop equipment: account state, not a setting (#209)"
+      "export": "extras",
+      "note": "Shop equipment (#209): the chosen special effect, exported with the settings (LM_EXPORT_KEYS, owner decision #212 2026-12-12); the use right is checked again when it is read"
     },
     {
       "key": "lang",
@@ -330,8 +330,8 @@
       "key": "lm-director-watch",
       "owner": "LMexpress/modules/director.ts",
       "domain": "feature",
-      "export": "no",
-      "note": "watch list: device-local"
+      "export": "extras",
+      "note": "watch list: exported with the settings (LM_EXPORT_KEYS, owner decision #212 2026-12-12; lmWatchFits at the import)"
     },
     {
       "key": "lm-launch-url",
@@ -741,8 +741,8 @@
       "key": "lmPracticeStore",
       "owner": "LMexpress/modules/practice.ts",
       "domain": "history",
-      "export": "no",
-      "note": "Practice bests: user records, device-local (validateStore; a failed read blocks the save, #212)"
+      "export": "extras",
+      "note": "Practice bests: user records; their bests (v, best) exported with the settings (LM_EXPORT_KEYS only v/best, owner decision #212 2026-12-12; lmPracticeBestsFit at the import), the run history stays on the device (validateStore; a failed read blocks the save, #212)"
     },
     {
       "key": "lmPresetUndo",

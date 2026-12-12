@@ -6144,7 +6144,8 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const good = {
         lmGamepad: { v: 1, map: { 0: 'hk-split' } }, lmHudLayouts: { v: 1, active: '', list: [], prefs: { snap: true, grid: 0 } }, lmThemeWorkshop: { v: 1, themes: [] },
         lmAnalyticsGoals: { v: 1, day: '', daily: [], custom: [], done: {} }, lmRadialMenu: { v: 1, items: ['hk-split'] }, lmSkinCollections: { items: {} },
-        lmSmallTools: { shot: { fmt: 'png' } }, lmNotificationPrefs: { muted: { chat: true } }, lmMbProfileSlots: { v: 1, slots: [0, 1] }
+        lmSmallTools: { shot: { fmt: 'png' } }, lmNotificationPrefs: { muted: { chat: true } }, lmMbProfileSlots: { v: 1, slots: [0, 1] },
+        lmPracticeStore: { v: 1, best: {} }
     };
     const withNeed = xc.LM_EXPORT_KEYS.filter((e) => e.need).map((e) => e.key).sort();
     const allGood = run(good);
@@ -6156,6 +6157,53 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         badOut: J(Object.keys(bad.set)) === J(['lmGamepad']) && J(bad.removed) === J(['lmPresetUndo'])
     };
     check('#212 import boundary: a LM_EXPORT_KEYS value without the fields its owner needs is refused for that key alone (the others go in; well-formed values of every key go in)', Object.values(cases).every(Boolean), J({ cases, withNeed, good: Object.keys(allGood.set), bad }));
+}
+/* #212 portability (owner decision 2026-12-12): the Director's watch list, the chosen special effect and the
+ * Practice bests go with the settings export (LM_EXPORT_KEYS) and come back in an import; the Practice run
+ * history stays on the device; an older export without them leaves the device's own; a value the owner
+ * cannot use is refused for its key alone; a damaged stored one is left out of the export (lax) and the
+ * export still works */
+{
+    const xc = ctx;
+    const store = (o) => ({ m: o, getItem(k) { return Object.prototype.hasOwnProperty.call(o, k) ? o[k] : null; } });
+    const watch = ['Alice', 'Bob \u30c4'], spfx = 'Byzantium;LegendClan';
+    const best = { 'ffa|1|2': { s: 120, t: 1765500000000, ok: true, d: 0, g: [] } };
+    const a = store({ 'lm-director-watch': J(watch), isActualUsingSpecialEffectsSkin: spfx, lmPracticeStore: J({ v: 1, best, hist: [{ k: 'ffa|1|2', s: 120, t: 1, ok: true }] }) });
+    const out = JSON.parse(J(xc.lmExportExtras(a, true)));
+    const exported = J(out['lm-director-watch']) === J(watch) && out.isActualUsingSpecialEffectsSkin === spfx && J(out.lmPracticeStore) === J({ v: 1, best });
+    /* into another device, with its own run history and other values */
+    const b = store({ lmPracticeStore: J({ v: 1, best: {}, hist: [{ k: 'ffa|9|9', s: 3, t: 2, ok: false }] }), 'lm-director-watch': J(['Old']) });
+    const imp = (src, st) => {
+        const set = [];
+        xc.lmImportExtras(src, (k, t) => { st.m[k] = t; set.push(k); }, () => { }, undefined, (k) => st.getItem(k));
+        return set;
+    };
+    imp(out, b);
+    const bp = JSON.parse(b.m.lmPracticeStore);
+    const roundTrip = b.m['lm-director-watch'] === J(watch) && b.m.isActualUsingSpecialEffectsSkin === spfx && J(bp.best) === J(best) && bp.v === 1 &&
+        J(bp.hist) === J([{ k: 'ffa|9|9', s: 3, t: 2, ok: false }]);
+    /* an older export (none of the three): the device keeps its own */
+    const c = store({ 'lm-director-watch': J(['Kept']), isActualUsingSpecialEffectsSkin: 'SantaHat', lmPracticeStore: J({ v: 1, best, hist: [] }) });
+    const oldSet = imp({ lmGamepad: { v: 1, map: { 0: 'hk-split' } } }, c);
+    const oldKept = J(oldSet) === J(['lmGamepad']) && c.m['lm-director-watch'] === J(['Kept']) && c.m.isActualUsingSpecialEffectsSkin === 'SantaHat';
+    /* values the owners cannot use: refused for their key alone (the device keeps its own) */
+    const d = store({ 'lm-director-watch': J(['Kept']), isActualUsingSpecialEffectsSkin: 'SantaHat', lmPracticeStore: J({ v: 1, best, hist: [] }) });
+    const dBefore = J(d.m);
+    const badSet = imp({ 'lm-director-watch': ['ok', 5], isActualUsingSpecialEffectsSkin: '<b>x</b>', lmPracticeStore: { v: 1, best: { k: { t: 1 } } } }, d);
+    const badRefused = J(badSet) === J([]) && J(d.m) === dBefore &&
+        J(imp({ 'lm-director-watch': ['   '], lmPracticeStore: { v: 2, best: {} } }, d)) === J([]);
+    /* damaged stored values: left out of the export, which still works */
+    let threw = '';
+    let laxOut = {};
+    try {
+        laxOut = xc.lmExportExtras(store({ 'lm-director-watch': '{', isActualUsingSpecialEffectsSkin: 'not an effect!', lmPracticeStore: J({ v: 1, best: { k: null } }) }), true);
+    }
+    catch (e) {
+        threw = String(e);
+    }
+    const lax = !threw && !('lm-director-watch' in laxOut) && !('isActualUsingSpecialEffectsSkin' in laxOut) && !('lmPracticeStore' in laxOut);
+    const cases = { exported, roundTrip, oldKept, badRefused, lax };
+    check('#212 portability: the Director watch list, the chosen special effect and the Practice bests are exported and imported (the run history stays on the device); an older export keeps the device\'s; an unusable value is refused for its key alone; a damaged stored one is left out and the export still works', Object.values(cases).every(Boolean), J({ cases, out, b: b.m, threw }));
 }
 /* #212 bounded raw backup (owner decision 2026-12-12): before an owner replaces a stored value it could not
  * parse or that failed its check, lmUtil.lsKeepBroken keeps one raw copy '<key>.lmBroken' = { t, n, raw }

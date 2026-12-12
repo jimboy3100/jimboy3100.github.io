@@ -1436,12 +1436,16 @@ function lmBagMergeRows(stored, storedRows, view, rows, seen, tomb, touched) {
 }
 /* The settings export carries these stored keys with the gameplay settings: the configuration of
  * the phone controls, the gamepad and the add-on windows. Configuration only: never game history,
- * statistics, recordings, watch lists, backups, secrets or plugin code. type: 'o' an object, 'a' an
+ * statistics, recordings, backups, secrets or plugin code; the exceptions the owner chose (#212,
+ * 2026-12-12) are the Director's watch list, the chosen special effect and the Practice bests. type: 'o' an object, 'a' an
  * array, 's' plain text (not JSON; max: its longest length, re: its form); clear: the import removes it when the export has none (it described the settings being
  * replaced). Each module checks the value again when it reads it. need (#212): the fields without which
  * its owner reads the value as empty (the owner's own check, cleanConfig, cleanStore, cleanRadial ...:
  * the feature scripts load on demand, so the registry carries it); an import that lacks one is refused
- * for that key alone, before anything is written, and the device keeps its data. */
+ * for that key alone, before anything is written, and the device keeps its data. check (#212): the
+ * owner's own rule for the whole value, at the import (refused alone as need) and the export; lax: a
+ * stored value that does not fit is left out of the export instead of failing it (keys that an export
+ * never carried before, so a damaged one never stops the others). */
 /** @type {LmExportKey[]} */
 var LM_EXPORT_KEYS = [
     { key: 'lmPresetUndo', type: 'o', clear: true },
@@ -1469,8 +1473,38 @@ var LM_EXPORT_KEYS = [
     { key: 'lang', type: 's', max: 16, re: /^(?:default|[A-Za-z]{2,3}(?:-[A-Za-z]{2,4})?)$/ },
     /* the Multibox players' profiles (P1..P6, lmMbSlotsPack): profile numbers only, never a
      * connection, a login or a game; an older export has none and the device keeps its own */
-    { key: 'lmMbProfileSlots', type: 'o', only: ['v', 'slots'], need: { slots: 'a' } }
+    { key: 'lmMbProfileSlots', type: 'o', only: ['v', 'slots'], need: { slots: 'a' } },
+    /* #212 portability (owner decision 2026-12-12). The Director's watch list (LMexpress/modules/director.js
+     * parseWatch: nicks of at most 60 characters, at most 20, read once at its load) */
+    { key: 'lm-director-watch', type: 'a', lax: true, check: lmWatchFits },
+    /* the special effect chosen in the Shop (shopscript.js; one or two effect names, as
+     * application._lmIsSpfxFormatValid): whether this account may use it is checked again when it is
+     * read (team-panels.js), so an import never grants one */
+    { key: 'isActualUsingSpecialEffectsSkin', type: 's', max: 65, re: /^[A-Za-z0-9_]{1,32}(?:;[A-Za-z0-9_]{1,32})?$/, lax: true },
+    /* the Practice bests (practice-sim.js validateStore: { v: 1, best: { arena: record }, hist }): the
+     * records and their ghosts; the run history stays on the device */
+    { key: 'lmPracticeStore', type: 'o', only: ['v', 'best'], need: { v: 1, best: 'o' }, lax: true, check: lmPracticeBestsFit }
 ];
+/* #212: an imported or stored watch list the Director keeps (parseWatch drops what is not a nick) */
+/** @param {unknown} v @returns {boolean} */
+function lmWatchFits(v) {
+    return Array.isArray(v) && v.length <= 20 && v.every(function (n) { return typeof n === 'string' && n.trim() !== '' && n.length <= 60; });
+}
+/* #212: Practice bests whose every record validateStore keeps (a score and a time; at most 24) */
+/** @param {unknown} v @returns {boolean} */
+function lmPracticeBestsFit(v) {
+    var best = v && typeof v === 'object' ? v['best'] : null;
+    if (!best || typeof best !== 'object' || Array.isArray(best))
+        return false;
+    var keys = Object.keys(best);
+    return keys.length <= 24 && keys.every(function (k) {
+        var b = best[k];
+        if (!b || typeof b !== 'object' || Array.isArray(b))
+            return false;
+        var s = b['s'], t = b['t'];
+        return typeof s === 'number' && isFinite(s) && s >= 0 && s <= 1e7 && typeof t === 'number' && isFinite(t) && t >= 0;
+    });
+}
 /* The profile of each Multibox player, kept as 'lmMbProfileSlots': { v: 1, slots: [P1, P2 ... P6] },
  * a profile's place in the profile list or null (none chosen). The players have no other identity
  * than their slot and the profiles none than their place (the list only grows or shrinks at its
@@ -1512,7 +1546,7 @@ function lmExportFits(e, v) {
 /* an imported value fits its key and has the fields its owner needs (LM_EXPORT_KEYS need, #212) */
 /** @param {LmExportKey} e @param {unknown} v the imported value (JSON boundary) @returns {boolean} */
 function lmImportFits(e, v) {
-    if (!lmExportFits(e, v))
+    if (!lmExportFits(e, v) || (e.check && !e.check(v)))
         return false;
     var need = e.need;
     if (!need)
@@ -1543,13 +1577,13 @@ function lmExportExtras(ls, strict) {
         try {
             var raw = ls.getItem(e.key);
             var v = e.type === 's' ? raw : JSON.parse(raw || 'null');
-            if (lmExportFits(e, v))
+            if (lmExportFits(e, v) && (!e.check || e.check(v)))
                 out[e.key] = lmExportPick(e, v);
-            else if (strict && raw !== null)
+            else if (strict && raw !== null && !e.lax)
                 throw new Error('Invalid stored export value');
         }
         catch (err) {
-            if (strict)
+            if (strict && !e.lax)
                 throw err;
         }
     });

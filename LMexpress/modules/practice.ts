@@ -1037,7 +1037,8 @@
     P.config = function () { return S.sanitizeConfig(cfg); };
     /* a settings import wrote lmPracticeCfg (app-menu.js _lmImportLive): read it again, or the next
      * Start writes the old settings back over it; a running session keeps its own until restart() */
-    P.reloadCfg = function () { cfg = loadCfg(); if (ses) ses.reloaded = true; ui(); };
+    /* after an import: the configuration, and the bests read again at their next use (#212: they are exported) */
+    P.reloadCfg = function () { cfg = loadCfg(); storeMem = null; if (ses) ses.reloaded = true; ui(); };
     P.run = function (action, arg) {
         if (action === 'open') open();
         else if (action === 'close') close();

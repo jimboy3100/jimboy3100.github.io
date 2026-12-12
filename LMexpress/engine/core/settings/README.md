@@ -106,6 +106,11 @@ keys keep their established names; the catalogue records them, it moves nothing.
   personal bests, match history, badges).
 - Import: an `LM_EXPORT_KEYS` entry's `need` names the fields without which its owner reads the value as empty;
   an import that lacks one is refused for that key alone, before anything is written.
+  `check` is the owner's rule for the whole value (refused alone the same way), `lax` leaves a damaged stored
+  value out of the export instead of failing it. Portable since #212 (owner decision 2026-12-12): the Director
+  watch list (`lm-director-watch`), the chosen special effect (`isActualUsingSpecialEffectsSkin`; whether the
+  account may use it is checked again when it is read) and the Practice bests (`lmPracticeStore`, only `v` and
+  `best`: the run history stays on the device). An older export without them leaves the device's own.
 - Resets, several writers, other APIs: the catalogue's `resets` (each reset and clear action with the keys it
   removes or rewrites), `writers` (the keys more than one file writes, and why none loses another's change) and
   `backends` (`chrome.storage.local`, userscript manager storage, cookies, with schema, version and size) are

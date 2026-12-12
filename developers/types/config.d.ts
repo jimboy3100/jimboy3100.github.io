@@ -374,6 +374,10 @@ interface LmExportKeyBase {
     /* #212: the fields its owner needs ('o' an object, 'a' an array, a number: exactly that value);
      * an import without them is refused for this key (lmImportFits) */
     need?: Readonly<Record<string, 'o' | 'a' | number>>;
+    /* #212: the owner's rule for the whole value (import: refused for this key; export: left out) */
+    check?: (v: unknown) => boolean;
+    /* #212: a stored value that does not fit is left out of the export instead of failing it */
+    lax?: boolean;
 }
 type LmExportKey = (LmExportKeyBase & { type: 'o' | 'a' }) | (LmExportKeyBase & { type: 's'; max: number; re?: RegExp });
 

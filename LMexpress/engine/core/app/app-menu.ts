@@ -476,7 +476,7 @@
                     }
                     /* the Practice arena's settings: kept in memory and written back on its next Start */
                     var PR = window.LMPractice;
-                    if (changed('lmPracticeCfg') && PR) {
+                    if ((changed('lmPracticeCfg') || changed('lmPracticeStore')) && PR) {
                         if (typeof PR.reloadCfg === 'function') { try { PR.reloadCfg(); } catch (e) { need.push('lmPracticeCfg'); } }
                         else need.push('lmPracticeCfg');
                     }
@@ -489,7 +489,8 @@
                         } else need.push('lmHudLayouts');
                     }
                     /* the director reads its options and camera bookmarks once, at load */
-                    ['lmGamepad', 'prefix', 'lang', 'lm-director', 'lm-director-bookmarks'].forEach(function (k) { if (changed(k)) need.push(k); });
+                    /* (the watch list too; the special effect is read once, when the page starts, #212) */
+                    ['lmGamepad', 'prefix', 'lang', 'lm-director', 'lm-director-bookmarks', 'lm-director-watch', 'isActualUsingSpecialEffectsSkin'].forEach(function (k) { if (changed(k)) need.push(k); });
                     /* the Multibox players' profiles: P1 / P2 of the import become the selected pair,
                      * the open players keep playing (nothing opens or closes) */
                     if (!importedProfiles && adoptImportedSlots) {
