@@ -943,15 +943,18 @@ async function candidateTests(): Promise<void> {
     const gaps = days.map(d => C.negotiate(d.requiredCapabilities, A.descriptor, A.mode));
     check('K2 on Legend Mod all three candidates negotiate; January 3 remains unpublished',
         gaps.every((g, i) => g.ok === !JAN_MISSING_ON_LM[i] && g.missing.map(m => m.id).sort().join() === JAN_MISSING_ON_LM[i] && g.missing.every(m => m.reason === 'declared' && m.detail.length > 10)), gaps.map(g => g.missing.map(m => m.id + ':' + m.reason)));
-    /* the published days (manifest.json): exactly January 1 and 2; each description is API 3 and
+    /* the published days (manifest.json): January 1, 2 and 6; each description is API 3 and
      * declares the capabilities its package requires; January 3 (alternative rules pending approval) is not published */
     const manifest = json('LMexpress/challenges/manifest.json') as { schemaVersion: number; days: { date: string; revision: number }[] };
     const descs = [0, 1].map(i => json('LMexpress/challenges/days/01-0' + (i + 1) + '/r1/description.json') as { date: string; revision: number; apiVersion: number; capabilities: string[]; trials: { slot: number }[] });
-    check('K4 January 1 and 2 are published (manifest revision 1, API 3 descriptions listing their requirements, five trials); January 3 is not',
-        manifest.schemaVersion === 1 && manifest.days.map(d => d.date + '/r' + d.revision).join() === '01-01/r1,01-02/r1' &&
+    check('K4 January 1, 2 and 6 are published (manifest revision 1, API 3 descriptions listing their requirements, five trials); January 3 is not',
+        manifest.schemaVersion === 1 && manifest.days.map(d => d.date + '/r' + d.revision).join() === '01-01/r1,01-02/r1,01-06/r1' &&
         descs.every((d, i) => d.date === '01-0' + (i + 1) && d.revision === 1 && d.apiVersion === 3 && d.trials.length === 5 &&
             [...d.capabilities].sort().join() === (days[i] as TrophyGroupedDay).requiredCapabilities.map(c => c.id).sort().join()) &&
         ['day.ts', 'day.js', 'description.json'].every(f => !fs.existsSync(path.join(root, 'LMexpress/challenges/days/01-03/r1', f))), [manifest, descs.map(d => d.capabilities)]);
+    const pro = await C.loadDay('01-06',1,async()=>{new Function('DailyTrophies',read('LMexpress/challenges/days/01-06/r1/day.js'))(C);});
+    const proDesc = json('LMexpress/challenges/days/01-06/r1/description.json') as {date:string;revision:number;apiVersion:number;capabilities:string[];trials:{slot:number;trophies:number}[]};
+    check('K4b Day 6 negotiates and matches its published description', C.negotiate(pro.requiredCapabilities,A.descriptor,A.mode).ok && proDesc.date === '01-06' && proDesc.revision === 1 && proDesc.apiVersion === 3 && proDesc.capabilities.join() === pro.requiredCapabilities.map(x=>x.id).join() && proDesc.trials.length === 5 && proDesc.trials.every((t,i)=>t.slot===i+1&&t.trophies===i+1), proDesc);
     /* through the SDK runtime with an adapter that offers everything they need: frames they accept */
     for (let i = 0; i < 3; i++) {
         const day = days[i] as TrophyGroupedDay, ids = JAN[i] as readonly string[];

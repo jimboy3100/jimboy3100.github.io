@@ -20,7 +20,7 @@ const root = path.join(__dirname, '..', '..');
 const BASE = 'https://www.legendmod.ml/';
 const FIXTURE = 'developers/tests/fixtures/live-day-fixture.js', FIXTURE3 = 'developers/tests/fixtures/trophy-day-fixture.js';
 /* the published days (manifest.json, owner approval 2026-12-08) */
-const PUBLISHED = ['01-01', '01-02'];
+const PUBLISHED = ['01-01', '01-02', '01-06'];
 let fail = 0;
 const check = (n, c, info) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || info === undefined ? '' : '  [' + JSON.stringify(info) + ']')); if (!c)
     fail++; };
@@ -900,7 +900,7 @@ async function partyLocalCandidateTests() {
 }
 async function publishedTests() {
     const at = (date) => Date.UTC(2027, Number(date.slice(0, 2)) - 1, Number(date.slice(3)), 12);
-    for (const date of [...PUBLISHED, '02-01', '06-02', '12-01']) {
+    for (const date of [...PUBLISHED, '02-01', '06-02', '12-01', '12-06']) {
         const category = '01-' + date.slice(3);
         const p = page([], 'free', undefined, { wall: at(date) });
         const a = own(p, 91, 60);
@@ -1293,7 +1293,7 @@ function sourceTests() {
     check('S7 the Profile line loads live-game.js as the spawn loader does and is read only when the profile stats open', fl.indexOf("L.load('liveGame', 'https://www.legendmod.ml/LMexpress/challenges/core/live-game.js?v=' + v())") > 0 && /var v = function \(\) \{ return window\.OgVer \|\| ''; \}/.test(fl) &&
         show > 0 && call > show && call - show < 300);
     const manifest = JSON.parse(fs.readFileSync(path.join(root, 'LMexpress/challenges/manifest.json'), 'utf8'));
-    check('S5 the publication manifest lists exactly the owner-approved days: January 1 and 2, revision 1 (2026-12-08)', manifest.cadence === 'monthly' && JSON.stringify(manifest.days) === JSON.stringify(PUBLISHED.map(date => ({ date, revision: 1 }))), manifest.days);
+    check('S5 the publication manifest lists exactly the owner-approved days: January 1, 2 and 6, revision 1', manifest.cadence === 'monthly' && JSON.stringify(manifest.days) === JSON.stringify(PUBLISHED.map(date => ({ date, revision: 1 }))), manifest.days);
     const daysDir = path.join(root, 'LMexpress/challenges/days');
     let dirs = 0;
     const other = [], published = {};

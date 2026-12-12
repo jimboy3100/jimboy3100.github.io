@@ -4,11 +4,11 @@ const read=p=>fs.readFileSync(path.join(__dirname,p),'utf8');
 async function run(){
  const sdk=new Function(read('../../src/core/trophy-core.js')+'\nreturn DailyTrophies;')();
  const adapter=new Function('DailyTrophies',read('../../adapters/legend-mod/legend-mod-adapter.js')+'\nreturn LMTrophyAdapter;')(sdk);
- const day=await sdk.loadDay('01-06',1,async()=>new Function('DailyTrophies',read('day.js'))(sdk));
+ const day=await sdk.loadDay('01-06',1,async()=>new Function('DailyTrophies',read('../../../days/01-06/r1/day.js'))(sdk));
  let passed=0;
  function eq(label,actual,expected){if(actual!==expected)throw Error(label+': '+actual+' != '+expected);passed++;}
  eq('Legend Mod negotiation',sdk.negotiate(day.requiredCapabilities,adapter.descriptor,adapter.mode).ok,true);
- eq('description capability parity',JSON.stringify(day.requiredCapabilities.map(x=>x.id)),JSON.stringify(JSON.parse(read('description.json')).capabilities));
+ eq('description capability parity',JSON.stringify(day.requiredCapabilities.map(x=>x.id)),JSON.stringify(JSON.parse(read('../../../days/01-06/r1/description.json')).capabilities));
  function driver(cp=null){
   const m=day.create(cp);let seq=0,at=0,life=0,next=0,mass=2000,ids=[],stream=1;
   const newId=()=> 'c'+(++next);

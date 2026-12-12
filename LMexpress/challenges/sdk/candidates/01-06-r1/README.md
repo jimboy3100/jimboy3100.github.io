@@ -11,3 +11,7 @@ Run `node LMexpress/challenges/sdk/candidates/01-06-r1/tests.js` from the reposi
 ## Verification
 
 46 checks passed (including four raw collector-observation paths through the actual adapter, runtime and ledger). TypeScript compiled with the repository strict checking flags, ES2020 target, and public SDK declarations/core. Existing trophy-sdk.js, live-trophies.js and January 5 candidate tests passed. Generated JavaScript was emitted by tsc in isolation; shared build registration is deferred to publication, as for January 5. No real gameplay capture, live balance measurement or banner completed.
+
+## Release integration
+
+The active revision is now in ../../../days/01-06/r1. The original candidate source and JavaScript are retained as an inactive historical snapshot; tests.js loads the active revision. Day 6 uses the monthly calendar. Live official-server capture certification and balance measurements remain outstanding, as for the other approved live days.
