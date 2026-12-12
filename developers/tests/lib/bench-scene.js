@@ -614,8 +614,10 @@
     function denseFrames(dr, frames) {
         var P0 = dr._lmPixi || null, count = function (p) { return p && typeof p === 'object' && 'frames' in p && typeof p.frames === 'number' ? p.frames : 0; };
         var f0 = count(P0);
-        if (P0 && !(typeof dr._lmPixiActive === 'function' && dr._lmPixiActive()))
-            throw new Error('dense capture: PixiJS present but inactive');
+        if (P0 && !(typeof dr._lmPixiActive === 'function' && dr._lmPixiActive())) {
+            var st = P0;
+            throw new Error('dense capture: PixiJS present but inactive (state ' + String(st.state) + ', lost ' + String(!!st.lost) + (st.err ? ', ' + String(st.err) : '') + ')');
+        }
         for (var f = 0; f < frames; f++) {
             dr.renderFrame();
             if ((dr._lmPixi || null) !== P0)
@@ -627,6 +629,107 @@
         if (P0 && n !== frames)
             throw new Error('dense capture: ' + n + ' of ' + frames + ' frames presented by PixiJS');
         return n;
+    }
+    /* GPU work in flight, bounded. Headless runs draw unthrottled frames (--disable-gpu-vsync
+     * --disable-frame-rate-limit), and that also removes Chrome's GPU backpressure: in a GPU-bound scene
+     * (the b500 crowds on an integrated GPU: ~4 ms CPU, ~18-25 ms GPU per frame) the page queued seconds
+     * of GPU work ahead of the GPU (a 1-pixel readPixels waited 2.7-5.3 s; with --vsync 36-80 ms) and the
+     * capture's readback (toDataURL 3.5-6.8 s) and the page shot waited on all of it. On Windows that
+     * ended in GPU timeouts (TDR, LiveKernelEvent 141), also in a plain 25 s measured run without a
+     * capture: Chrome's GPU process exits (exit_code=34), every WebGL context is lost and the capture
+     * fails ("PixiJS present but inactive", "0 of 12 frames presented"). The page behaved as designed
+     * (lost, restored or the fallback chain), and one frame stepped and waited for took ~20 ms of GPU
+     * time. So while a bench session runs, the page's frames go through its FPS-limit hook (holdFrames:
+     * _lmFrameDue false skips the frame and reschedules the loop): paced (gpuPacer: a frame is drawn only
+     * while fewer than GPU_IN_FLIGHT (6) of the earlier ones are unfinished: ~150 ms of a crowd, room for a
+     * GPU hiccup in a CPU-bound scene), or
+     * held while the queued work is waited for (gpuCaughtUp) before the capture draws and reads back its
+     * own frames. A paced-out tick is not a frame: the measured intervals and the count pass take the
+     * frames drawn only (a CPU-bound scene draws every tick, as before; a GPU-bound one is measured at
+     * the rate its GPU finishes frames, not at the rate the CPU could queue them). */
+    var GPU_IN_FLIGHT = 6;
+    function holdFrames(dr, due) {
+        var own = Object.prototype.hasOwnProperty.call(dr, '_lmFrameDue'), prev = dr._lmFrameDue;
+        /* (the page's own FPS limit still decides first) */
+        var held = function (ts) { if (prev && !prev.call(dr, ts))
+            return false; return due ? due() : false; };
+        dr._lmFrameDue = held;
+        return function () {
+            if (dr._lmFrameDue !== held)
+                return;
+            if (own && prev)
+                dr._lmFrameDue = prev;
+            else
+                delete dr._lmFrameDue;
+        };
+    }
+    /* a frame may be drawn (true) while fewer than maxInFlight frames since the earlier ones' fences are
+     * unfinished; a drawn frame is fenced. The context is read on every call (a PixiJS made again has
+     * another: the old one's fences go). Without a usable context (none, lost, no fence) every frame is
+     * drawn (PixiJS's own loss handling needs them). drop() deletes the fences left. */
+    function gpuPacer(getGl, maxInFlight) {
+        var q = [], qgl = null;
+        function drop() { while (q.length) {
+            var s0 = q.shift();
+            try {
+                if (qgl)
+                    qgl.deleteSync(s0);
+            }
+            catch (_e) { }
+        } }
+        return {
+            due: function () {
+                var gl = getGl() || null;
+                if (gl !== qgl) {
+                    drop();
+                    qgl = gl;
+                }
+                if (!gl || gl.isContextLost()) {
+                    drop();
+                    return true;
+                }
+                while (q.length && gl.getSyncParameter(q[0], gl.SYNC_STATUS) === gl.SIGNALED)
+                    gl.deleteSync(q.shift());
+                if (q.length >= maxInFlight)
+                    return false;
+                var s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+                if (s) {
+                    q.push(s);
+                    gl.flush();
+                }
+                return true;
+            },
+            drop: drop
+        };
+    }
+    /* ms until the GPU finished the work queued before the call (a fence, SYNC_STATUS polled every
+     * pollMs; never a blocking wait); -1 without a usable WebGL2 context (none, lost, no fence). Not
+     * done within limitMs throws (the fence is deleted either way). */
+    async function gpuCaughtUp(gl, wait, clock, limitMs, pollMs) {
+        if (!gl || gl.isContextLost())
+            return -1;
+        var s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        if (!s)
+            return -1;
+        var t0 = clock();
+        try {
+            gl.flush();
+            for (;;) {
+                if (gl.isContextLost())
+                    return -1;
+                if (gl.getSyncParameter(s, gl.SYNC_STATUS) === gl.SIGNALED)
+                    return Math.round(clock() - t0);
+                if (clock() - t0 > limitMs)
+                    throw new Error('dense capture: the GPU did not finish its queued work within ' + limitMs + ' ms');
+                await wait(pollMs);
+            }
+        }
+        finally {
+            try {
+                gl.deleteSync(s);
+            }
+            catch (_e) { }
+        }
     }
     /* the capture's layers onto its canvas; a layer that cannot be drawn fails the capture (none is left out) */
     function drawLayers(x, layers, W, H) {
@@ -826,11 +929,11 @@
         return function () { live = false; un.forEach(function (u) { u(); }); };
     }
     var pure = {
-        VERSION: VERSION, VIEW: VIEW, TICK_MS: TICK_MS, makeRng: makeRng, scene: scene, matrix: matrix, createWorld: createWorld, step: step,
+        VERSION: VERSION, VIEW: VIEW, GPU_IN_FLIGHT: GPU_IN_FLIGHT, TICK_MS: TICK_MS, makeRng: makeRng, scene: scene, matrix: matrix, createWorld: createWorld, step: step,
         encodeUpdate: encodeUpdate, encodeClear: encodeClear, encodeBorder: encodeBorder, encodeAddOwn: encodeAddOwn, sees: sees, seenFood: seenFood, socketId: socketId,
         percentile: percentile, dist: dist, createScopes: createScopes, STAGES: STAGES, WRAPS: WRAPS, calibrate: calibrate,
         bufferPayloadBytes: bufferPayloadBytes, rgba8TexturePayload: rgba8TexturePayload, gpuWriteBufferBytes: gpuWriteBufferBytes,
-        gpuExtent: gpuExtent, gpuTextureBytes: gpuTextureBytes, instrumentGPU: instrumentGPU, detectBackend: detectBackend, denseFrames: denseFrames, drawLayers: drawLayers,
+        gpuExtent: gpuExtent, gpuTextureBytes: gpuTextureBytes, instrumentGPU: instrumentGPU, detectBackend: detectBackend, denseFrames: denseFrames, holdFrames: holdFrames, gpuPacer: gpuPacer, gpuCaughtUp: gpuCaughtUp, drawLayers: drawLayers,
         pixiSlotFrame: pixiSlotFrame, pixiCounterAcc: pixiCounterAcc, pixiCounterSnap: pixiCounterSnap, pixiCounters: pixiCounters
     };
     if (typeof module === 'object' && module.exports && typeof window === 'undefined') {
@@ -1104,6 +1207,8 @@
             l.playerNick = 'Bench';
         applySettings(s);
         fixCamera(s);
+        /* the GPU work in flight bounded for the whole scene (gpuPacer) */
+        paceFrames();
         s.w = createWorld(spec);
         feedMain(encodeClear());
         feedMain(encodeBorder());
@@ -1202,6 +1307,8 @@
     }
     function teardown() {
         var s = ses;
+        /* (a frame hold never outlives the bench) */
+        letFramesGo();
         if (!s)
             return;
         ses = null;
@@ -1377,18 +1484,27 @@
             }
             s.frameRender = 0;
             s.frameRendered = false;
+            /* a tick the pacer skipped (gpuPacer: the GPU still busy, nothing drawn) is not a frame: the
+             * interval runs on to the next frame drawn */
+            var lastDue = framesDue, gpuPaced = 0;
             function f(t) {
-                if (prev) {
-                    iv.push(t - prev);
-                    rt.push(s.frameRender);
-                    if (dr._lmFrameGL)
-                        glN++;
-                    if (!s.frameRendered)
-                        zeroRenderFrames++;
+                var paced = release !== null && framesDue === lastDue && !s.frameRendered;
+                lastDue = framesDue;
+                if (paced)
+                    gpuPaced++;
+                else {
+                    if (prev) {
+                        iv.push(t - prev);
+                        rt.push(s.frameRender);
+                        if (dr._lmFrameGL)
+                            glN++;
+                        if (!s.frameRendered)
+                            zeroRenderFrames++;
+                    }
+                    s.frameRender = 0;
+                    s.frameRendered = false;
+                    prev = t;
                 }
-                s.frameRender = 0;
-                s.frameRendered = false;
-                prev = t;
                 if (t - t0 < ms) {
                     requestAnimationFrame(f);
                     return;
@@ -1414,7 +1530,7 @@
                 resolve({
                     iv: iv, rt: rt, secs: secs, packetMs: s.packetIncl - pk0, ticks: s.w.tick - ticks0, glFrames: glN,
                     whyCounts: whyCounts,
-                    present: { prepareAttempts: (s.prepareAttempts || 0) - prep0, presentAttempts: (s.presentAttempts || 0) - presAtt0, presents: (s.presents || 0) - presOk0, presentFailures: (s.presentFailures || 0) - presFail0, zeroRenderFrames: zeroRenderFrames },
+                    present: { prepareAttempts: (s.prepareAttempts || 0) - prep0, presentAttempts: (s.presentAttempts || 0) - presAtt0, presents: (s.presents || 0) - presOk0, presentFailures: (s.presentFailures || 0) - presFail0, zeroRenderFrames: zeroRenderFrames, gpuPaced: gpuPaced },
                     longTasks: { supported: lt.supported, count: lt.n, ms: r2(lt.ms), max: r2(lt.max), msPerSec: r2(secs ? lt.ms / secs : 0) },
                     pixi: pxc.finish((s.presentAttempts || 0) - presAtt0)
                 });
@@ -1643,7 +1759,15 @@
                     o.submits = null;
                 resolve(o);
             };
+            /* (a tick the pacer skipped, gpuPacer, is no frame of the pass; at most 600 in a row) */
+            var lastDue = framesDue, skipped = 0;
             function f() {
+                if (release !== null && framesDue === lastDue && ++skipped < 600) {
+                    requestAnimationFrame(f);
+                    return;
+                }
+                lastDue = framesDue;
+                skipped = 0;
                 st.frames++;
                 var p = jellyPoints();
                 jp.cells += p.cells;
@@ -1862,54 +1986,109 @@
         var cur = s;
         var ticks = o.ticks != null ? o.ticks : 20, frames = o.frames || 12;
         cur.paused = true;
-        await sleep(100);
-        var l = LM();
-        cur.units.forEach(function (u) { try {
-            if (u.flushCellsData)
-                u.flushCellsData();
-        }
-        catch (_e) { } });
-        feedMain(encodeClear());
-        feedMain(encodeBorder());
-        /* (#201: a spectated scene stays spectated, no own cell) */
-        if (!cur.spec.spectate)
-            feedMain(encodeAddOwn(1));
-        var views = cur.w.views;
-        cur.w = createWorld(cur.spec);
-        if (views)
-            cur.w.views = views;
-        for (var t = 0; t < ticks; t++)
-            step(cur.w);
-        feedMain(encodeUpdate(cur.w, 0, true));
-        cur.units.forEach(function (u, i) {
-            if (!views)
-                feedUnit(u, encodeAddOwn(socketId(cur.spec, i + 1, 2 + i)));
-            else
-                feedUnit(u, encodeBorder());
-            feedUnit(u, encodeUpdate(cur.w, i + 1, true));
-        });
-        await sleep(o.settleMs || 1500);
-        var dr = DR();
-        var rnd = makeRng(777);
-        Math.random = rnd;
-        var out, pixiFrames = 0;
+        var out, pixiFrames = 0, gpuWaitMs = -1, dr = DR();
         try {
-            l.cells.forEach(function (c) { if (c && c.points) {
-                c.points.length = 0;
-                if (c.pointsVel)
-                    c.pointsVel.length = 0;
-            } });
-            pixiFrames = denseFrames(dr, frames);
-            out = composite();
+            /* the world fed again on an idle GPU, the settle's frames paced, then the capture's own frames
+             * drawn and read back on an idle GPU, the page's held (holdFrames) */
+            await frameHold(true);
+            await frameHold(false);
+            await sleep(100);
+            var l = LM();
+            cur.units.forEach(function (u) { try {
+                if (u.flushCellsData)
+                    u.flushCellsData();
+            }
+            catch (_e) { } });
+            feedMain(encodeClear());
+            feedMain(encodeBorder());
+            /* (#201: a spectated scene stays spectated, no own cell) */
+            if (!cur.spec.spectate)
+                feedMain(encodeAddOwn(1));
+            var views = cur.w.views;
+            cur.w = createWorld(cur.spec);
+            if (views)
+                cur.w.views = views;
+            for (var t = 0; t < ticks; t++)
+                step(cur.w);
+            feedMain(encodeUpdate(cur.w, 0, true));
+            cur.units.forEach(function (u, i) {
+                if (!views)
+                    feedUnit(u, encodeAddOwn(socketId(cur.spec, i + 1, 2 + i)));
+                else
+                    feedUnit(u, encodeBorder());
+                feedUnit(u, encodeUpdate(cur.w, i + 1, true));
+            });
+            await sleep(o.settleMs || 1500);
+            dr = DR();
+            gpuWaitMs = await frameHold(true);
+            Math.random = makeRng(777);
+            try {
+                l.cells.forEach(function (c) { if (c && c.points) {
+                    c.points.length = 0;
+                    if (c.pointsVel)
+                        c.pointsVel.length = 0;
+                } });
+                pixiFrames = denseFrames(dr, frames);
+                out = composite();
+            }
+            finally {
+                Math.random = cur.random;
+            }
         }
         finally {
-            Math.random = cur.random;
+            await frameHold(false);
         }
         out.world = worldCounts();
         out.gl = !!dr._lmFrameGL;
         out.backend = detectBackend(dr);
         out.pixiFrames = pixiFrames;
+        out.gpuWaitMs = gpuWaitMs;
         return out;
+    }
+    /* the page's frame hook of a bench session (holdFrames): paced (gpuPacer) from setup to teardown;
+     * frameHold(true) holds the frames and resolves when the GPU has done the queued work (gpuCaughtUp on
+     * PixiJS's WebGL2 context: its ms, -1 without one), frameHold(false) paces them again. bench-client
+     * holds them around its page screenshot too, which waits on the GPU as the capture's readback does.
+     * A failed wait paces them again. framesDue counts the frames the hook let the page draw. */
+    var release = null, pacer = null, holding = false, framesDue = 0;
+    function pixiGl() {
+        var px = DR()._lmPixi;
+        return px && typeof WebGL2RenderingContext === 'function' && px.gl instanceof WebGL2RenderingContext ? px.gl : null;
+    }
+    function paceFrames() {
+        letFramesGo();
+        var pc = pacer = gpuPacer(pixiGl, GPU_IN_FLIGHT);
+        release = holdFrames(DR(), function () {
+            if (holding || !pc.due())
+                return false;
+            framesDue++;
+            return true;
+        });
+    }
+    function letFramesGo() {
+        if (release) {
+            release();
+            release = null;
+        }
+        if (pacer) {
+            pacer.drop();
+            pacer = null;
+        }
+        holding = false;
+    }
+    async function frameHold(on) {
+        if (!release)
+            throw new Error('no scene');
+        holding = on;
+        if (!on)
+            return 0;
+        try {
+            return await gpuCaughtUp(pixiGl(), sleep, now, 20000, 20);
+        }
+        catch (e) {
+            holding = false;
+            throw e;
+        }
     }
     function composite() {
         var dr = DR(), base = dr.canvas, W = base.width, H = base.height;
@@ -1995,6 +2174,7 @@
     api.run = run;
     api.runAll = runAll;
     api.capture = capture;
+    api.frameHold = frameHold;
     api.stop = teardown;
     api.diffImages = diffImages;
     api.summary = summary;

@@ -7549,16 +7549,26 @@ async function selfTest(): Promise<number> {
     /* the dense capture of lib/bench-scene.js (bench-client.js --capture), its Node build, on fake renderers:
      * every frame presented by the same PixiJS, else it throws; every layer composited, else it throws */
     interface DenseLayer { id: string; tagName: string }
-    interface DenseDr { _lmPixi: { frames: number } | null; renderFrame(): void; _lmPixiPresent(): boolean; _lmPixiActive(): boolean }
+    interface DenseDr { _lmPixi: { frames: number; state?: string; lost?: boolean } | null; renderFrame(): void; _lmPixiPresent(): boolean; _lmPixiActive(): boolean }
+    interface FakeSync { n: number }
+    interface FakeFenceGl {
+        SYNC_GPU_COMMANDS_COMPLETE: number; SYNC_STATUS: number; SIGNALED: number;
+        fenceSync(c: number, f: number): FakeSync | null; flush(): void; getSyncParameter(s: FakeSync, p: number): unknown; deleteSync(s: FakeSync | null): void; isContextLost(): boolean;
+    }
+    interface FrameHookDr { _lmFrameDue?: (ts: number) => boolean }
     interface DenseApi {
+        GPU_IN_FLIGHT?: number;
         denseFrames(dr: DenseDr, frames: number): number;
         drawLayers(x: { drawImage(e: DenseLayer, dx: number, dy: number, dw: number, dh: number): void }, layers: readonly DenseLayer[], W: number, H: number): void;
+        holdFrames?: (dr: FrameHookDr, due?: () => boolean) => () => void;
+        gpuPacer?: (getGl: () => FakeFenceGl | null, maxInFlight: number) => { due: () => boolean; drop: () => void };
+        gpuCaughtUp?: (gl: FakeFenceGl | null, wait: (ms: number) => Promise<void>, clock: () => number, limitMs: number, pollMs: number) => Promise<number>;
     }
     const dense: DenseApi = require('./lib/bench-scene.js');
     const denseDr = (o: { pixi?: boolean; failAt?: number; dropAt?: number; inactive?: boolean; noFrame?: boolean }): DenseDr => {
         let f = 0;
         const dr: DenseDr = {
-            _lmPixi: o.pixi === false ? null : { frames: 7 },
+            _lmPixi: o.pixi === false ? null : o.inactive ? { frames: 7, state: 'ready', lost: true } : { frames: 7 },
             renderFrame(): void { f++; if (o.dropAt === f) dr._lmPixi = null; },
             _lmPixiPresent(): boolean { if (o.failAt === f) return false; if (dr._lmPixi && !o.noFrame) dr._lmPixi.frames++; return true; },
             _lmPixiActive: () => !o.inactive
@@ -7572,7 +7582,7 @@ async function selfTest(): Promise<number> {
         ['the present fails on frame 1', { failAt: 1 }, 'dense capture: Pixi presentation failed at frame 1'],
         ['the present fails on the last frame', { failAt: 4 }, 'dense capture: Pixi presentation failed at frame 4'],
         ['PixiJS dropped at frame 2', { dropAt: 2 }, 'dense capture: PixiJS renderer changed at frame 2'],
-        ['PixiJS there but inactive', { inactive: true }, 'dense capture: PixiJS present but inactive'],
+        ['PixiJS there but inactive (its state named)', { inactive: true }, 'dense capture: PixiJS present but inactive (state ready, lost true)'],
         ['a true present without a PixiJS frame', { noFrame: true }, 'dense capture: 0 of 4 frames presented by PixiJS']
     ];
     for (const [what, o, want] of denseRows) {
@@ -7586,6 +7596,79 @@ async function selfTest(): Promise<number> {
     try { dense.drawLayers({ drawImage: () => { throw new Error('tainted'); } }, [{ id: '', tagName: 'CANVAS' }], 8, 8); } catch (e: unknown) { layerErr = e instanceof Error ? e.message : String(e); }
     check('bench-scene drawLayers: every layer drawn; one that cannot be drawn throws (none left out)',
         drawn.join() === 'bg,canvas' && layerErr === 'dense capture: cannot composite layer CANVAS: Error: tainted', 'drawn ' + drawn.join() + '; ' + layerErr);
+    /* GPU work in flight bounded (lib/bench-scene.js gpuPacer, holdFrames, gpuCaughtUp): unthrottled headless
+     * frames have no GPU backpressure, and a GPU-bound crowd queued seconds of GPU work until a Windows GPU
+     * timeout lost every WebGL context ("PixiJS present but inactive"). A fake WebGL2 context whose GPU
+     * finishes the fences in order when told; it has no blocking call (clientWaitSync, finish, readPixels) */
+    const fenceGl = (): { gl: FakeFenceGl; done(n: number): void; live(): number; calls: string[]; lose(): void } => {
+        let made = 0, finished = 0, lost = false;
+        const live = new Set<FakeSync>(), calls: string[] = [];
+        const gl: FakeFenceGl = {
+            SYNC_GPU_COMMANDS_COMPLETE: 0x9117, SYNC_STATUS: 0x9114, SIGNALED: 0x9119,
+            fenceSync(): FakeSync | null { if (lost) return null; const s = { n: ++made }; live.add(s); calls.push('fence'); return s; },
+            flush(): void { calls.push('flush'); },
+            getSyncParameter(s: FakeSync, p: number): unknown { return p === 0x9114 && s.n <= finished ? 0x9119 : 0x9118; },
+            deleteSync(s: FakeSync | null): void { if (s) live.delete(s); },
+            isContextLost(): boolean { return lost; }
+        };
+        return { gl, done(n: number): void { finished = Math.max(finished, n); }, live: () => live.size, calls, lose(): void { lost = true; } };
+    };
+    const hasPacing = typeof dense.gpuPacer === 'function' && typeof dense.holdFrames === 'function' && typeof dense.gpuCaughtUp === 'function';
+    check('bench-scene: GPU pacing for unthrottled frames (gpuPacer, holdFrames, gpuCaughtUp; GPU_IN_FLIGHT 6)', hasPacing && dense.GPU_IN_FLIGHT === 6, 'GPU_IN_FLIGHT ' + dense.GPU_IN_FLIGHT);
+    if (hasPacing) {
+        const F = fenceGl();
+        let cur: FakeFenceGl | null = F.gl;
+        const pc = dense.gpuPacer!(() => cur, 6);
+        const first: boolean[] = [];
+        for (let i = 0; i < 8; i++) first.push(pc.due());
+        F.done(2);
+        const after = [pc.due(), pc.due(), pc.due()];
+        check('gpuPacer: 6 frames of an unfinished GPU drawn, the 7th and 8th held; two finished let two more through (at most 6 fenced at a time)',
+            first.join() === 'true,true,true,true,true,true,false,false' && after.join() === 'true,true,false' && F.live() === 6, first.join() + ' / ' + after.join() + ', live ' + F.live());
+        F.done(100);
+        const caught = [pc.due(), F.live()];
+        const G = fenceGl();
+        cur = G.gl;
+        const swapped = [pc.due(), F.live(), G.live()];
+        G.lose();
+        const lostDue = [pc.due(), pc.due(), G.live()];
+        cur = null;
+        const none = pc.due();
+        check('gpuPacer: a caught-up GPU draws (finished fences deleted); a new context drops the old fences; a lost or missing context never holds a frame',
+            caught.join() === 'true,1' && swapped.join() === 'true,0,1' && lostDue.join() === 'true,true,0' && none === true, caught.join() + ' / ' + swapped.join() + ' / ' + lostDue.join() + ' / ' + none);
+        /* holdFrames over the page's own _lmFrameDue (the FPS limit decides first) and back */
+        const fpsLimit = (_ts: number): boolean => fpsDue;
+        let fpsDue = true, gate = true;
+        const own: FrameHookDr = { _lmFrameDue: fpsLimit };
+        const relHeld = dense.holdFrames!(own);
+        const heldDue = own._lmFrameDue!(0);
+        relHeld();
+        const relGate = dense.holdFrames!(own, () => gate);
+        const gated = [own._lmFrameDue!(0)];
+        gate = false; gated.push(own._lmFrameDue!(0));
+        gate = true; fpsDue = false; gated.push(own._lmFrameDue!(0));
+        relGate();
+        const proto: FrameHookDr = Object.create({ _lmFrameDue: fpsLimit }) as FrameHookDr;
+        const relProto = dense.holdFrames!(proto);
+        const protoHeld = Object.prototype.hasOwnProperty.call(proto, '_lmFrameDue');
+        relProto();
+        check('holdFrames: held skips every frame; a gate decides after the page FPS limit; let go restores its own hook or the inherited one',
+            heldDue === false && gated.join() === 'true,false,false' && own._lmFrameDue === fpsLimit && protoHeld && !Object.prototype.hasOwnProperty.call(proto, '_lmFrameDue'),
+            heldDue + ' / ' + gated.join() + ' / restored ' + (own._lmFrameDue === fpsLimit) + ' / proto ' + protoHeld);
+        /* gpuCaughtUp: polls without blocking (a fake clock), resolves its ms, or throws at its limit; the fence always deleted */
+        let clock = 0;
+        const W = fenceGl();
+        const tick = (ms: number): Promise<void> => { clock += ms; if (clock >= 60) W.done(1); return Promise.resolve(); };
+        const ms = await dense.gpuCaughtUp!(W.gl, tick, () => clock, 1000, 20);
+        const S = fenceGl();
+        let stuckErr = '';
+        clock = 0;
+        try { await dense.gpuCaughtUp!(S.gl, (d) => { clock += d; return Promise.resolve(); }, () => clock, 100, 20); } catch (e: unknown) { stuckErr = e instanceof Error ? e.message : String(e); }
+        const noGl = await dense.gpuCaughtUp!(null, () => Promise.resolve(), () => 0, 100, 20);
+        check('gpuCaughtUp: 60 ms of queued work waited for by polling a fence (flushed, deleted); a GPU that never finishes throws at the limit; no context: -1',
+            ms === 60 && W.calls.join() === 'fence,flush' && W.live() === 0 && stuckErr === 'dense capture: the GPU did not finish its queued work within 100 ms' && S.live() === 0 && noGl === -1,
+            ms + ' ' + W.calls.join() + ' live ' + W.live() + ' / ' + stuckErr + ' live ' + S.live() + ' / ' + noGl);
+    }
     return failed;
 }
 

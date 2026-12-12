@@ -25,7 +25,11 @@
  *                                 and CPU speed check
  *   --no-capture                  no screenshots
  *   --vsync                       keep Chrome's frame rate limit (default: unthrottled frames); headless,
- *                                 that is Chrome's virtual frame clock, not a display
+ *                                 that is Chrome's virtual frame clock, not a display. Unthrottled frames also
+ *                                 lose Chrome's GPU backpressure: the scenes pace them (lib/bench-scene.js
+ *                                 gpuPacer, at most meta.gpuInFlight frames of GPU work unfinished), else a
+ *                                 GPU-bound scene queues seconds of GPU work (a Windows GPU timeout, all
+ *                                 WebGL contexts lost)
  *   --refresh-hz N                the display rate the run was made on (meta.refreshHz, declared, not
  *                                 measured); without it the report says display unknown
  *   --raw-intervals               keep every RAF callback interval of the measured window (ms) in the
@@ -164,7 +168,7 @@ interface BenchResultRow {
     rafIntervalsMs?: number[] | undefined;
     repeats?: { fps: number; frameP50: number; frameP95: number; frameP99: number; renderP50: number; renderP95: number; glShare: number; samples: number; longTasks?: { count: number; msPerSec: number; max: number } | undefined; backend?: string | undefined; valid: boolean; calibrationMs?: number | undefined;
         profiler?: ProfilerState | null | undefined; rafIntervalsMs?: number[] | undefined }[];
-    capture?: { file: string; gl: boolean; layers: string[]; world: unknown; backend: string; pixiFrames: number; requested: string; admitted: boolean };
+    capture?: { file: string; gl: boolean; layers: string[]; world: unknown; backend: string; pixiFrames: number; gpuWaitMs?: number | undefined; requested: string; admitted: boolean };
     diff?: { sizeDiffers?: boolean; max: number; differingPct: number };
     frames: number;
 }
@@ -184,6 +188,8 @@ interface BenchMeta {
     measure: number;
     repeat: number;
     vsync: boolean;
+    /* the frames of GPU work a scene may have in flight (lib/bench-scene.js gpuPacer; absent before it) */
+    gpuInFlight?: number | undefined;
     compare: string | null;
     setup: unknown;
     errors: string[];
@@ -213,6 +219,7 @@ interface AdapterIdentity { vendor: string; architecture: string; device: string
 interface BenchSceneMod {
     VERSION: number;
     VIEW: { w: number; h: number; scale: number };
+    GPU_IN_FLIGHT: number;
     matrix(kind: string): BenchSceneSpec[];
 }
 interface CpuProfileNode {
@@ -302,13 +309,13 @@ function fmtRow(r: BenchResultRow, prev?: BenchResultRow | null): string {
 }
 
 /* what the numbers are (the reports of the benchmark runs) */
-const MEASURE_LABELS = 'Frame ms are RAF callback intervals (frame-begin times), not presentation intervals; presentation-to-display is UNKNOWN; unthrottled headless runs have no display rate; byte counters are payload estimates, not VRAM.';
+const MEASURE_LABELS = 'Frame ms are RAF callback intervals (frame-begin times), not presentation intervals; presentation-to-display is UNKNOWN; unthrottled headless runs have no display rate (their frames are paced to the GPU, at most gpuInFlight frames of GPU work unfinished; a paced-out tick is no frame); byte counters are payload estimates, not VRAM.';
 
 function summaryMd(meta: BenchMeta, results: readonly BenchResultRow[], prevByName?: Record<string, BenchResultRow> | null): string {
     const L: string[] = [];
     L.push('# Dense-world benchmark ' + meta.label, '');
     L.push('- checkout: ' + meta.repo + (meta.head ? ' at ' + meta.head : ''));
-    L.push('- Chrome ' + meta.browser + ', GPU: ' + meta.gpu + ', canvas ' + meta.canvas + ' at DPR ' + meta.dpr + ', zoom ' + meta.scale + (meta.vsync ? ', vsync' : ', unthrottled frames'));
+    L.push('- Chrome ' + meta.browser + ', GPU: ' + meta.gpu + ', canvas ' + meta.canvas + ' at DPR ' + meta.dpr + ', zoom ' + meta.scale + (meta.vsync ? ', vsync' : ', unthrottled frames') + (meta.gpuInFlight ? ', at most ' + meta.gpuInFlight + ' frames of GPU work in flight' : ''));
     L.push('- ' + meta.warm + ' ms warm-up, ' + meta.measure + ' ms measured per scene' + (meta.repeat > 1 ? ', median of ' + meta.repeat + ' runs' : '') + (meta.compare ? '; deltas against ' + meta.compare : ''));
     L.push('- machine speed check: CPU ' + meta.calibrationMs + ' ms, GPU ' + meta.calibrationGpuMs + ' ms (fixed workloads in the page; higher while other programs keep the machine busy)');
     if (meta.settings) L.push('- settings: ' + JSON.stringify(meta.settings));
@@ -769,15 +776,23 @@ async function main(argv: readonly string[]): Promise<number> {
                 const png = path.join(outDir, spec.name + '.png');
                 fs.rmSync(png, { force: true });
                 fs.rmSync(path.join(outDir, spec.name + '-page.png'), { force: true });
-                const cap = JSON.parse(await evalJs<string>('LMBenchDense.capture().then(function (c) { return JSON.stringify(c); })')) as { png: string; gl: boolean; layers: string[]; world: unknown; backend: string; pixiFrames: number };
+                const cap = JSON.parse(await evalJs<string>('LMBenchDense.capture().then(function (c) { return JSON.stringify(c); })')) as { png: string; gl: boolean; layers: string[]; world: unknown; backend: string; pixiFrames: number; gpuWaitMs?: number };
                 fs.writeFileSync(png, Buffer.from(cap.png.split(',')[1], 'base64'));
                 /* GPU admission is recorded, not required: Canvas2D and PixiJS canvas captures stay valid pictures */
                 const requested = queryBackend(query), admitted = cap.backend === requested && cap.backend !== 'canvas2d' && cap.pixiFrames > 0;
-                r.capture = { file: path.relative(outRoot, png).replace(/\\/g, '/'), gl: cap.gl, layers: cap.layers, world: cap.world, backend: cap.backend, pixiFrames: cap.pixiFrames, requested, admitted };
-                console.log('    dense capture: GPU admission ' + (admitted ? 'yes' : 'no') + ' (requested ' + requested + ', drew ' + cap.backend + ', ' + cap.pixiFrames + ' PixiJS frames)');
+                r.capture = { file: path.relative(outRoot, png).replace(/\\/g, '/'), gl: cap.gl, layers: cap.layers, world: cap.world, backend: cap.backend, pixiFrames: cap.pixiFrames, gpuWaitMs: cap.gpuWaitMs, requested, admitted };
+                console.log('    dense capture: GPU admission ' + (admitted ? 'yes' : 'no') + ' (requested ' + requested + ', drew ' + cap.backend + ', ' + cap.pixiFrames + ' PixiJS frames; GPU caught up in ' + cap.gpuWaitMs + ' ms)');
                 /* the page shot is extra: headless Chrome on WebGPU may never answer it (a run stopped for
-                 * good after a scene); without an answer in 20 s the scene has no -page.png */
-                const shot = await within(send('Page.captureScreenshot', { format: 'png' }), 20000) as { data?: string } | undefined;
+                 * good after a scene); without an answer in 20 s the scene has no -page.png. It waits on the
+                 * GPU as the capture's readback does, so the page's frames are held and the GPU has caught up
+                 * first (LMBenchDense.frameHold, holdFrames of lib/bench-scene.js) */
+                let shot: { data?: string } | undefined;
+                try {
+                    await evalJs<number>('LMBenchDense.frameHold(true)');
+                    shot = await within(send('Page.captureScreenshot', { format: 'png' }), 20000) as { data?: string } | undefined;
+                } catch (e: unknown) {
+                    console.log('    page screenshot: ' + (e instanceof Error ? e.message : String(e)) + ', skipped');
+                } finally { await evalJs<number>('LMBenchDense.frameHold(false)'); }
                 if (!shot) console.log('    page screenshot: no answer in 20 s, skipped');
                 if (shot && shot.data) fs.writeFileSync(path.join(outDir, spec.name + '-page.png'), Buffer.from(shot.data, 'base64'));
                 const prevPng = prevDir ? path.join(prevDir, spec.name + '.png') : null;
@@ -803,7 +818,7 @@ async function main(argv: readonly string[]): Promise<number> {
         console.log('bench: machine speed check CPU ' + calib[0][0] + ' / ' + calib[1][0] + ' ms, GPU ' + calib[0][1] + ' / ' + calib[1][1] + ' ms (fixed workloads before / after; lower is faster)');
         const backends = results.map((r) => r && r.backend).filter((b): b is string => !!b);
         const backend = backends.length ? backends[0] : queryBackend(query);
-        const meta: BenchMeta = { label, repo, head, version: B.VERSION, backend, query: query || null, browser, gpu, canvas, dpr, scale: B.VIEW.scale, warm, measure, repeat, vsync, compare: cmp || null, setup, errors: [...new Set(errors)], date: new Date().toISOString(), calibrationMs, calibrationGpuMs, calibrationBeforeMs: calib[0][0], calibrationAfterMs: calib[1][0], adapter, settings, aa,
+        const meta: BenchMeta = { label, repo, head, version: B.VERSION, backend, query: query || null, browser, gpu, canvas, dpr, scale: B.VIEW.scale, warm, measure, repeat, vsync, gpuInFlight: B.GPU_IN_FLIGHT, compare: cmp || null, setup, errors: [...new Set(errors)], date: new Date().toISOString(), calibrationMs, calibrationGpuMs, calibrationBeforeMs: calib[0][0], calibrationAfterMs: calib[1][0], adapter, settings, aa,
             refreshHz, pixi, cpu, profiler: profAll };
         fs.writeFileSync(path.join(outRoot, 'bench-' + label + '.json'), JSON.stringify({ meta, results }, null, 1));
         fs.writeFileSync(path.join(outRoot, 'bench-' + label + '.md'), summaryMd(meta, results, prev ? prevByName : null));

@@ -113,6 +113,15 @@ What the numbers are:
   reached the display is UNKNOWN. `--raw-intervals` keeps every interval (`rafIntervalsMs`).
 - unthrottled headless runs have no display rate; headless `--vsync` is Chrome's virtual frame clock,
   not a display, and is labelled so, never as 60 Hz display data.
+- unthrottled frames also lose Chrome's GPU backpressure, so a scene paces them itself
+  (`lib/bench-scene.js` `gpuPacer`): a frame is drawn only while fewer than `meta.gpuInFlight` (6) earlier
+  frames are unfinished on the GPU; a tick it skips is no frame (`present.gpuPaced` counts them). Without
+  it a GPU-bound scene (the b500 crowds on an integrated GPU: ~4 ms CPU, ~20 ms GPU per frame) queued
+  seconds of GPU work, was reported at the rate the CPU queued frames (62-232 FPS for ~55 drawn), and on
+  Windows ended in GPU timeouts (TDR): Chrome's GPU process exits and every WebGL context is lost, which
+  failed the dense capture with "PixiJS present but inactive". CPU-bound scenes draw every tick as
+  before; GPU-bound scenes of runs without `meta.gpuInFlight` are not comparable with later ones. The dense
+  capture and the page shot hold the frames until the GPU has finished (`frameHold`, `gpuCaughtUp`).
 - byte counters (uploads, slot and texture bytes) are payload estimates, not VRAM.
 - `meta` records the declared display rate (`--refresh-hz N`, else unknown), PixiJS version and
   renderer, CPU threads and memory: information, not part of the same-machine check.
