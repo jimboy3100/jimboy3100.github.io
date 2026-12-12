@@ -910,7 +910,9 @@
                 v['spects.units'] = units; v['spects.tiles'] = tiles; v['spects.other'] = other;
                 v['sockets.open'] = open; v['sockets.bufferedBytes'] = buf;
                 var Q = typeof Spect !== 'undefined' ? Spect._lmTQ : null;
-                v['tileQ.depth'] = Q ? Q.n : null; v['tileQ.bytes'] = Q ? Q.bytes : null; v['tileQ.peakBytes'] = Q ? Q.peakBytes : null;
+                /* the messages waiting now (5 slots each); Q.n counts every message ever queued (cumulative) */
+                v['tileQ.depth'] = Q ? (Q.q.length - Q.head) / 5 : null; v['tileQ.bytes'] = Q ? Q.bytes : null; v['tileQ.peakBytes'] = Q ? Q.peakBytes : null;
+                v['cumulative.tileQueued'] = Q ? Q.n : null;
                 var px = dr ? dr._lmPixi : null, est: LmTexMemEstimate | null = null;
                 try { est = dr && typeof dr._lmPixiTexMemEstimate === 'function' ? dr._lmPixiTexMemEstimate() : null; } catch (e) { est = null; }
                 var ek: (keyof LmTexMemEstimate)[] = ['labelAtlas', 'labels', 'skins', 'slots', 'fx', 'virusShadows', 'renderTargets', 'total'];
@@ -923,9 +925,10 @@
                 v['cache.skins'] = sk ? Object.keys(sk).length : null;
                 var w = walk(px && !px.lost ? (px as LmPixiInitState).stage : null);
                 v['pixi.nodes'] = px ? w[0] : null; v['pixi.shown'] = px ? w[1] : null; v['pixi.walkCut'] = px ? (w[2] ? 1 : 0) : null;
-                v['counters.textureUploads'] = window.lmCounters ? window.lmCounters.value('textureUploads') : null;
+                v['cumulative.textureUploads'] = window.lmCounters ? window.lmCounters.value('textureUploads') : null;
+                /* the heap as it is (no collection forced from the page): it rises between collections */
                 var mem = typeof performance !== 'undefined' ? performance.memory : undefined;
-                v['heap.usedBytes'] = mem && mem.usedJSHeapSize > 0 ? mem.usedJSHeapSize : null;
+                v['heap.usedBytesBeforeGc'] = mem && mem.usedJSHeapSize > 0 ? mem.usedJSHeapSize : null;
                 return v;
             }
             var api: LmResourceSnapshots = {
@@ -959,15 +962,16 @@
                             var t = xs.length / 3;
                             for (var p = 0; p < 3; p++) o.floors.push(Math.min.apply(null, xs.slice(Math.floor(p * t), Math.max(Math.floor(p * t) + 1, Math.floor((p + 1) * t)))));
                             var f = o.floors as number[];
-                            o.verdict = (o.max as number) - (o.min as number) <= sl ? 'stable' : f[1] - f[0] > sl / 2 && f[2] - f[1] > sl / 2 ? 'potentialLeak' : 'boundedRetention';
-                            if (o.verdict === 'potentialLeak') leaks.push(key);
+                            o.verdict = (o.max as number) - (o.min as number) <= sl ? 'stable' : key.indexOf('cumulative.') === 0 ? 'cumulative' : f[1] - f[0] > sl / 2 && f[2] - f[1] > sl / 2 ? 'potentialLeak' : 'boundedRetention';
+                            /* a heap without a forced collection is not listed (its floor rises between collections) */
+                            if (o.verdict === 'potentialLeak' && key.indexOf('heap.') !== 0) leaks.push(key);
                         }
                         keys[key] = o;
                     }
                     return {
                         schema: 'lm-resources', version: 1, snapshots: recs.length, dropped: dropped,
                         labels: recs.map(function (r) { return r.label; }), keys: keys, potentialLeaks: leaks,
-                        notes: 'counts and bytes from the existing owners at the snapshots taken by hand; tex.*: an RGBA8 estimate of the live textures, not GPU memory; heap: Chromium only; potentialLeak: the floor of each third of the snapshots rises past the slack (a hint, not a proof); boundedRetention: it varies but its floor does not keep rising' // i18n-ok: developer report JSON
+                        notes: 'counts and bytes from the existing owners at the snapshots taken by hand; tex.*: an RGBA8 estimate of the live textures, not GPU memory; heap: Chromium only, before any collection (never listed in potentialLeaks; bench-client --eval measures the heap after a forced GC); cumulative.*: totals that only grow; potentialLeak: the floor of each third of the snapshots rises past the slack (a hint, not a proof); boundedRetention: it varies but its floor does not keep rising' // i18n-ok: developer report JSON
                     };
                 },
                 reset: function () { recs = []; dropped = 0; t0 = 0; }

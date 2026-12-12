@@ -402,7 +402,8 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   lmCounters' texture uploads and `performance.memory` where Chromium has it (else null); `compare()`
   judges each key: `stable` (within its slack: 8 for counts, 256 KiB for bytes), `potentialLeak` (the
   lowest value of each third of the records rises by more than half the slack each time), otherwise
-  `boundedRetention`, `insufficient` below 3 values. Take them at comparable points of join / play /
+  `boundedRetention`, `cumulative` for totals that only grow (`cumulative.*`: texture uploads, tile messages
+  ever queued), `insufficient` below 3 values; the heap (before any collection) is judged, never listed as a leak. Take them at comparable points of join / play /
   leave cycles; a hint where to look, not a proof. Counts and bytes only; the comparison goes into
   `capture.snapshot().resources` and `printReport()` once a snapshot was taken.
 - Stopped captures and ownership (#225 review PROF-R13..R16). A stopped capture's `scale` and `transport`

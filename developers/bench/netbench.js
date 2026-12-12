@@ -2430,8 +2430,12 @@ function profiler225Failures(root) {
         });
         /* six join / play / leave cycles: glText grows by 30 each cycle even after the leave (a floor that rises),
          * the skins fill to 40 and stay, the cells come back to 50 */
+        /* the Full Map tile queue (the global Spect): 2 messages waiting (5 slots each), 100 queued so far (cumulative) */
+        const TQ = { q: new Array(15), head: 5, n: 100, bytes: 10, peakBytes: 20 }, GT = globalThis;
+        GT['Spect'] = { _lmTQ: TQ };
         for (let cyc = 0; cyc < 6; cyc++) {
             for (const ph of ['join', 'play', 'leave']) {
+                TQ.n += 50;
                 const add = ph === 'play' ? 40 : 30;
                 for (let i = 0; i < add; i++)
                     glText.set('t' + glText.size, 1);
@@ -2444,9 +2448,9 @@ function profiler225Failures(root) {
         const one = R.list()[0];
         want('a record: world, sockets (open ones and their backlog), texture estimate, caches, stage nodes, uploads; heap null without performance.memory; tile queue null without Spect', one.values['world.food'] === 200 && one.values['world.indexed'] === 2 && one.values['sockets.open'] === 2 && one.values['sockets.bufferedBytes'] === 74 && one.values['spects.tiles'] === 1 &&
             one.values['tex.totalBytes'] === 5242880 && one.values['cache.skins'] === 40 && one.values['pixi.nodes'] === 100 && one.values['pixi.shown'] === 51 && one.values['pixi.walkCut'] === 0 &&
-            one.values['heap.usedBytes'] === null && one.values['tileQ.depth'] === null && one.playing === true && one.conn === 'idle', [one.values, one.playing, one.conn]);
+            one.values['heap.usedBytesBeforeGc'] === null && one.values['tileQ.depth'] === 2 && one.values['cumulative.tileQueued'] === 150 && one.playing === true && one.conn === 'idle', [one.values, one.playing, one.conn]);
         const cmp = R.compare(), keys = cmp['keys'];
-        want('verdicts: glText potentialLeak (its floor rises), skins and cells boundedRetention / stable as they are, food stable; potentialLeaks lists only glText', keys['cache.glText'].verdict === 'potentialLeak' && keys['cache.skins'].verdict === 'stable' && keys['world.cells'].verdict === 'boundedRetention' && keys['world.food'].verdict === 'stable' &&
+        want('verdicts: glText potentialLeak (its floor rises), skins and cells boundedRetention / stable as they are, food stable, the queued total cumulative (not a leak); potentialLeaks lists only glText', keys['cumulative.tileQueued'].verdict === 'cumulative' && keys['cache.glText'].verdict === 'potentialLeak' && keys['cache.skins'].verdict === 'stable' && keys['world.cells'].verdict === 'boundedRetention' && keys['world.food'].verdict === 'stable' &&
             JSON.stringify(cmp['potentialLeaks']) === '["cache.glText"]' && cmp['schema'] === 'lm-resources' && cmp['version'] === 1, [keys['cache.glText'], keys['world.cells'], cmp['potentialLeaks']]);
         for (let i = 0; i < 30; i++)
             R.snapshot('x' + i);
@@ -2457,6 +2461,7 @@ function profiler225Failures(root) {
         want('the stage walk stops at 20000 nodes and says so', big.values['pixi.nodes'] === 20000 && big.values['pixi.walkCut'] === 1, big.values);
         want('no timer, interval or listener added by the snapshots', timers === 0 && listeners === 0 && E.probes.length === probes0, [timers, listeners, E.probes.length - probes0]);
         want('counts only: no skin name, cache key or nick in the records or the comparison', !/SECRETSKIN|SECRETNICK|"t1"/.test(JSON.stringify([R.list(), R.compare()])));
+        Reflect.deleteProperty(GT, 'Spect');
         const C = CP['capture'];
         C.start();
         C.stop();

@@ -638,7 +638,7 @@ interface LmProfileCapture {
  * at most 32 kept), from the existing owners only: world lists, connections and their send backlog, the
  * Full Map tile queue, the PixiJS texture estimate and caches, the scene graph's node count (a bounded
  * walk), lmCounters' texture uploads and the JS heap where the browser reports it. null: not available */
-type LmResourceVerdict = 'stable' | 'boundedRetention' | 'potentialLeak' | 'insufficient';
+type LmResourceVerdict = 'stable' | 'boundedRetention' | 'potentialLeak' | 'cumulative' | 'insufficient';
 interface LmResourceRecord {
     label: string; atMs: number; mode: 'live' | 'practice' | 'replay'; conn: string; playing: boolean;
     values: Record<string, number | null>;
