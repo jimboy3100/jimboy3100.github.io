@@ -652,12 +652,22 @@
             }
         },
         /** @param {string[]} keys primary key first, then its obsolete recovery records
-         * @param {() => void} [removedHook] runs once the keys are removed, before the reload */
-        _lmResetStoredSettings(keys: string[], removedHook?: () => void) {
+         * @param {() => boolean | void} [removedHook] runs once the keys are removed, before the reload; false (or a
+         * throw): its part of the reset was refused (#210 SET-R15), the removed keys come back and nothing reloads */
+        _lmResetStoredSettings(keys: string[], removedHook?: () => boolean | void) {
             /** @type {Record<string, string | null>} */
             var backup: Record<string, string | null> = Object.create(null);
             /** @type {string[]} */
             var removed: string[] = [];
+            var restore = function () {
+                var failed = false;
+                removed.slice().reverse().forEach(function (k) {
+                    try { window.localStorage.setItem(k, /** @type {string} */ ((backup[k]) as string)); }
+                    catch (eR) { failed = true; }
+                });
+                if (failed) console.error('[LM] Settings reset rollback incomplete.');
+                try { if (window.toastr) toastr.warning(lmT('modules.smalltools.storageFull')); } catch (eW) { }
+            };
             try {
                 keys.forEach(function (k) { backup[k] = window.localStorage.getItem(k); });
                 // Remove the primary last; retain all recoverable originals on failure.
@@ -667,17 +677,15 @@
                     removed.push(k);
                 });
             } catch (e) {
-                var failed = false;
-                removed.reverse().forEach(function (k) {
-                    try { window.localStorage.setItem(k, /** @type {string} */ ((backup[k]) as string)); }
-                    catch (eR) { failed = true; }
-                });
-                if (failed) console.error('[LM] Settings reset rollback incomplete.');
-                try { if (window.toastr) toastr.warning(lmT('modules.smalltools.storageFull')); } catch (eW) { }
+                restore();
                 return false;
             }
             if (!removed.length) return false;
-            if (removedHook) { try { removedHook(); } catch (eHook) { } }
+            if (removedHook) {
+                var hookOk = false;
+                try { hookOk = removedHook() !== false; } catch (eHook) { }
+                if (!hookOk) { restore(); return false; }
+            }
             window._lmSettingsReload = true;
             window.location.reload();
             return true;
@@ -693,7 +701,7 @@
              * reload must not bring back an older copy from another site (settings-io.js syncNoteReset) */
             this._lmResetStoredSettings(['ogarioSettings', 'lmPresetUndo', 'dyinglight1load', 'lm-mobile-prefs'], function () {
                 var ls = window.LM && window.LM.settings;
-                if (ls && typeof ls.syncNoteReset === 'function') ls.syncNoteReset();
+                return ls && typeof ls.syncNoteReset === 'function' ? ls.syncNoteReset() : true;
             });
         },
         setSettings(id, checked) {

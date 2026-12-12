@@ -867,12 +867,13 @@ interface LmSettingsModule {
     clearHistory?: () => void;
     initAutoSync?: () => void;
     syncPushNow?: (immediate?: boolean) => void;
-    /* Restore default settings: stamps the reset as this site's newest change while sync is on (#210 SET-R06) */
-    syncNoteReset?: () => void;
+    /* Restore default settings: stamps the reset as this site's newest change while sync is on, keeps the opt-out
+     * while it is off (#210 SET-R06); false: the storage refused it (SET-R15) */
+    syncNoteReset?: () => boolean;
     _syncHelpers?: {
         isAllowedSyncOrigin: (origin: unknown) => boolean;
         stripSecretsFromSyncBag: (raw: Record<string, string>) => Record<string, string>;
-        applyPulledSync: (payload: Record<string, string>, remoteAt: number, srcOrigin: string) => void;
+        applyPulledSync: (payload: Record<string, string>, remoteAt: number, srcOrigin: string) => boolean;
         runBridgeExchange: (mode: 'pull' | 'push', onDone?: (interrupted: boolean) => void) => void;
         ALLOWED_ORIGINS: string[];
     };

@@ -1038,6 +1038,19 @@
      * frame, listener and timer go). Sync switched off ends them at once, so a switch-on before their
      * answer starts a new exchange instead of letting the old frames go on */
     var _syncLive: Array<() => void> = [];
+    /* #210 SET-R13: the start's pull while it waits for the page load and its 1.5 s: the function that cancels it.
+     * The pushes are held from the start on (a save before that pull is stamped and sent after it, as after a
+     * switch-on); sync switched off cancels it, so a switch-on meanwhile runs the only pull */
+    var _syncBootWait: (() => void) | null = null;
+    /* the stored values when the start's hold began: a save that asked for a push before its pull is this site's
+     * newer change, kept over the pulled copy as one saved during the pull (SET-R12) and sent on after it */
+    var _syncBootBase: Record<string, string> | null = null;
+    /* #210 SET-R14: a pulled copy was not completely stored (the storage refused a key or the revision): its
+     * revision. Until a pull stores it (or a newer one) nothing is stamped or sent, so the incomplete copy is never
+     * offered as the newest; the values saved here since that pull began are kept for the next one (base: the
+     * stored values when it ended) */
+    var _syncPendingAt = 0;
+    var _syncRetry: { base: Record<string, string>; edits: Record<string, SyncLocalEdit> } | null = null;
 
     /** @param {unknown} origin */
     function isAllowedSyncOrigin(origin: unknown): boolean {
@@ -1102,14 +1115,22 @@
         }
     }
 
-    function touchSyncTimestamp(at?: number, srcOrigin?: string) {
+    /* false: the storage refused the revision */
+    function touchSyncTimestamp(at?: number, srcOrigin?: string): boolean {
         try {
             var nextAt = typeof at === 'number' && at > 0 ? at : Math.max(Date.now(), readSyncUpdatedAt() + 1);
             localStorage.setItem(SYNC_META_KEY, JSON.stringify({
                 updatedAt: nextAt,
                 origin: srcOrigin || (typeof window !== 'undefined' && window.location ? window.location.origin : '')
             }));
-        } catch (e) { }
+            return true;
+        } catch (e) {
+            return false;
+        }
+    }
+    /* a pulled copy is waiting to be stored (SET-R14) */
+    function syncPullPending(): boolean {
+        return _syncPendingAt > 0 && readSyncUpdatedAt() < _syncPendingAt;
     }
 
     function collectSyncPayload(): Record<string, string> {
@@ -1207,20 +1228,23 @@
         return out;
     }
 
-    /** @param {Record<string, string>} payload @param {number} remoteAt @param {string} srcOrigin */
-    function applyPulledSync(payload: Record<string, string>, remoteAt: number, srcOrigin: string) {
-        if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return;
-        if (typeof remoteAt !== 'number' || !Number.isFinite(remoteAt) || remoteAt <= 0) return;
+    /** false (#210 SET-R14): a key or the revision was refused by the storage, the copy is taken again at the next
+     * pull; a copy that is no valid snapshot is not taken (true: nothing to store again)
+     * @param {Record<string, string>} payload @param {number} remoteAt @param {string} srcOrigin */
+    function applyPulledSync(payload: Record<string, string>, remoteAt: number, srcOrigin: string): boolean {
+        if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return true;
+        if (typeof remoteAt !== 'number' || !Number.isFinite(remoteAt) || remoteAt <= 0) return true;
         for (var vi = 0; vi < SYNC_ALLOW_KEYS.length; vi++) {
             var vk = SYNC_ALLOW_KEYS[vi];
             if (WEBHOOK_KEYS[vk] || SYNC_SECRET_RE.test(vk)) continue;
             if (!Object.prototype.hasOwnProperty.call(payload, vk)) continue;
             var pv: unknown = (payload as Record<string, unknown>)[vk];
-            if (typeof pv !== 'string' || !syncValueUsable(vk, pv)) return;
+            if (typeof pv !== 'string' || !syncValueUsable(vk, pv)) return true;
         }
         var clean = stripSecretsFromSyncBag(payload);
         var keys = Object.keys(clean);
-        if (!keys.length) return;
+        if (!keys.length) return true;
+        var stored = false;
         _syncReceiving = true;
         _histPaused = true;
         /** @type {Record<string, boolean>} */
@@ -1348,7 +1372,7 @@
                     }
                 }
             }
-            if (!writeFailed) touchSyncTimestamp(remoteAt, srcOrigin);
+            if (!writeFailed) stored = touchSyncTimestamp(remoteAt, srcOrigin);
             else if (pairedProfiles && !profilesAccepted) {
                 try { if (window.toastr) window.toastr.warning(window._lmxT('lmx.sync.profileRetry')); } catch (eWarn) { }
             }
@@ -1447,6 +1471,7 @@
             _histPaused = false;
             _syncReceiving = false;
         }
+        return stored;
     }
 
     /** @param {'pull' | 'push'} mode @param {(interrupted: boolean) => void} [onDone] once every peer
@@ -1459,7 +1484,19 @@
         var peerEnded = function () {
             pending--;
             if (!started || pending !== 0) return;
-            /* values saved here were kept over a pulled copy: they are this site's newest change, sent on */
+            if (mode === 'pull') {
+                /* SET-R14: a copy not completely stored waits for the next pull, with what was saved here meanwhile */
+                if (failedAt > _syncPendingAt) _syncPendingAt = failedAt;
+                if (syncPullPending()) {
+                    if (base) syncNoteLocalEdits(base, edits);
+                    _syncRetry = { base: collectSyncPayload(), edits: edits };
+                } else {
+                    _syncPendingAt = 0;
+                    _syncRetry = null;
+                }
+            }
+            /* values saved here were kept over a pulled copy: they are this site's newest change, sent on
+             * (syncPushNow holds it while a pulled copy is waiting to be stored) */
             if (keptLocal && !interrupted && syncEnabled()) {
                 if (_syncHoldPush) _syncPushDeferred = true;
                 else syncPushNow(false);
@@ -1470,12 +1507,23 @@
         /* #210 SET-R12: this site's stored values as the pull began, and what was saved here since */
         var base = mode === 'pull' ? collectSyncPayload() : null;
         var edits: Record<string, SyncLocalEdit> = Object.create(null) as Record<string, SyncLocalEdit>;
-        var keptLocal = false;
+        /* SET-R14: the values saved here since an earlier pull whose copy was not stored stay this site's */
+        if (mode === 'pull' && _syncRetry) {
+            edits = _syncRetry.edits;
+            syncNoteLocalEdits(_syncRetry.base, edits);
+            _syncRetry = null;
+        }
+        /* SET-R13: the start's pull: what was saved (and held) while it waited */
+        if (mode === 'pull' && _syncBootBase) {
+            if (_syncPushDeferred) syncNoteLocalEdits(_syncBootBase, edits);
+            _syncBootBase = null;
+        }
+        var keptLocal = false, failedAt = 0;
         var takePulled = function (remote: Record<string, string>, at: number, from: string) {
             if (!base) return;
             syncNoteLocalEdits(base, edits);
             var mine = Object.keys(edits).length > 0;
-            applyPulledSync(mine ? syncKeepLocalEdits(remote, edits) : remote, at, from);
+            if (!applyPulledSync(mine ? syncKeepLocalEdits(remote, edits) : remote, at, from) && at > failedAt) failedAt = at;
             base = collectSyncPayload();
             if (mine) keptLocal = true;
         };
@@ -1523,7 +1571,7 @@
                             var lAt = readSyncUpdatedAt();
                             if (rAt > lAt && msg.payload && typeof msg.payload === 'object' && !Array.isArray(msg.payload)) {
                                 takePulled(msg.payload as Record<string, string>, rAt, peerOrigin);
-                            } else if (lAt > rAt && frame.contentWindow) {
+                            } else if (lAt > rAt && frame.contentWindow && !failedAt && !syncPullPending()) {
                                 frame.contentWindow.postMessage({
                                     ns: 'lm-sync', type: 'push', updatedAt: lAt, payload: syncPushPayload()
                                 }, peerOrigin);
@@ -1579,6 +1627,8 @@
         if (_syncReceiving || !syncEnabled()) return;
         /* a resumed sync's pull is running: this push (stamp and send) follows it */
         if (_syncHoldPush) { _syncPushDeferred = true; return; }
+        /* SET-R14: a pulled copy waits to be stored: a pull first (one at a time), this push after it stored the copy */
+        if (syncPullPending()) { _syncPushDeferred = true; initAutoSync(); return; }
         touchSyncTimestamp();
         if (_syncTimer) {
             clearTimeout(_syncTimer);
@@ -1594,7 +1644,7 @@
         }
     }
 
-    /* At the start: one pull after the page has loaded. Switched on again later in the same page
+    /* At the start: one held pull 1.5 s after the page has loaded (the pushes wait for it, #210 SET-R13). Switched on again later in the same page
      * (Settings > HUD, Cross-domain settings sync; it was a no-op then, so the newer copy of another
      * site was never taken): a pull at once, the pushes held until it ends (bounded by its 4.5 s frame
      * timeout), then the held push. Only one such pull runs at a time; one interrupted by switching
@@ -1608,6 +1658,8 @@
          * listener), and a planned push is dropped */
         if (!syncEnabled()) {
             if (_syncTimer) { clearTimeout(_syncTimer); _syncTimer = null; }
+            /* SET-R13: the start's pull has not begun: it never will (a switch-on starts the only one) */
+            if (_syncBootWait) { _syncBootWait(); _syncBootWait = null; _syncBootBase = null; _syncHoldPush = false; _syncPushDeferred = false; }
             var live = _syncLive.splice(0);
             for (var li = 0; li < live.length; li++) live[li]();
             return;
@@ -1618,9 +1670,26 @@
              * switched on again below (the switch's own save would otherwise be stamped and pushed before
              * the pull, over a newer copy of another site) */
             if (!_syncBootDone) {
-                var run = function () { setTimeout(function () { runBridgeExchange('pull'); }, 1500); };
-                if (document.readyState === 'complete') run();
-                else window.addEventListener('load', run, { once: true });
+                /* SET-R13: the same held pull as a switch-on, 1.5 s after the load; the pushes are held from now */
+                var bootTimer: ReturnType<typeof setTimeout> | null = null;
+                var cancelBoot = function () {
+                    if (bootTimer) clearTimeout(bootTimer);
+                    bootTimer = null;
+                    window.removeEventListener('load', onBootLoad);
+                };
+                var onBootLoad = function () {
+                    if (_syncBootWait === cancelBoot) bootTimer = setTimeout(function () {
+                        if (_syncBootWait !== cancelBoot) return;
+                        _syncBootWait = null;
+                        _syncHoldPush = false;
+                        initAutoSync();
+                    }, 1500);
+                };
+                _syncBootWait = cancelBoot;
+                _syncBootBase = collectSyncPayload();
+                _syncHoldPush = true;
+                if (document.readyState === 'complete') onBootLoad();
+                else window.addEventListener('load', onBootLoad, { once: true });
                 return;
             }
         }
@@ -1640,20 +1709,28 @@
             _syncHoldPush = false;
             if (!syncEnabled()) { _syncPushDeferred = false; return; }
             if (interrupted) { initAutoSync(); return; }
+            /* SET-R14: the pulled copy is still not stored: the held push waits for the next pull (the next save asks) */
+            if (syncPullPending()) return;
             if (_syncPushDeferred) { _syncPushDeferred = false; syncPushNow(false); }
         });
     }
     /* Restore default settings (app-menu.js restoreSettings), after the stored settings were removed and
      * before the reload: with sync on, the reset is this site's newest change, so the pull after the
      * reload does not bring back an older copy of another site; the first copy sent stores and sends the
-     * defaults (syncPushPayload). With sync off nothing is stamped (see initAutoSync). */
-    function syncNoteReset() {
-        if (syncEnabled()) { touchSyncTimestamp(); return; }
+     * defaults (syncPushPayload). With sync off nothing is stamped (see initAutoSync).
+     * false (#210 SET-R15): the storage refused the stamp or the opt-out, the reset must not go on */
+    function syncNoteReset(): boolean {
+        if (syncEnabled()) return touchSyncTimestamp();
         /* #210 SET-R06: sync off: the reset keeps the player's choice to keep this site out of the sync. Without
          * it the default (on) came back with the reload, unstamped, and the first pull brought back another site's
          * older settings. Only that one setting is stored; everything else is the default. */
-        if (typeof window === 'undefined' || !window.location || !isAllowedSyncOrigin(window.location.origin)) return;
-        try { localStorage.setItem('ogarioSettings', JSON.stringify({ settingsAutoSync: false })); } catch (eKeep) { }
+        if (typeof window === 'undefined' || !window.location || !isAllowedSyncOrigin(window.location.origin)) return true;
+        try {
+            localStorage.setItem('ogarioSettings', JSON.stringify({ settingsAutoSync: false }));
+            return true;
+        } catch (eKeep) {
+            return false;
+        }
     }
 
     /* ---- namespace registration ---------------------------------------- */

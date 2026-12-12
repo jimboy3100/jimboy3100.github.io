@@ -3773,19 +3773,23 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), sCtx, { filename: 'settings-io.js' });
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-settings-storage.js'), 'utf8'), sCtx, { filename: 'app-settings-storage.js' });
     const appS = sCtx['application'] as { saveSettings(opt: unknown, name: string): unknown };
+    /* a save before the start's pull is held (#210 SET-R13: not stamped before that pull), kept over the peer's
+     * older copy and then stamped after it */
     appS.saveSettings([{ nick: 'new local' }], 'ogarioPlayerProfiles');
-    const revAfterProf = (JSON.parse(st.getItem('_lmSyncMeta')!) as { updatedAt: number }).updatedAt;
-    const pullFn = timers[0];
+    const heldBeforePull = (JSON.parse(st.getItem('_lmSyncMeta')!) as { updatedAt: number }).updatedAt === 10;
+    const pullFn = timers.shift();
     if (pullFn) pullFn();
+    const frameEnds = timers.splice(0);
     const elPeer = peers[peers.length - 1];
-    const pushed: Array<{ type: string; updatedAt: number }> = [];
-    if (elPeer) elPeer.contentWindow = { postMessage(m: unknown) { pushed.push(m as { type: string; updatedAt: number }); } };
     (listeners['message'] || []).forEach((f) => f({
         origin: 'https://expanding.land',
         source: elPeer && elPeer.contentWindow,
         data: { ns: 'lm-sync', type: 'ready', updatedAt: 20, payload: { ogarioPlayerProfiles: J([{ nick: 'remote old' }]) } }
     }));
     const keptLocal = (JSON.parse(st.getItem('ogarioPlayerProfiles')!) as Array<{ nick: string }>)[0].nick === 'new local';
+    frameEnds.forEach((f) => f());
+    const pushed = timers.length;
+    const revAfterProf = (JSON.parse(st.getItem('_lmSyncMeta')!) as { updatedAt: number }).updatedAt;
     appS.saveSettings(0.75, 'scale_setting');
     const revAfterScale = (JSON.parse(st.getItem('_lmSyncMeta')!) as { updatedAt: number }).updatedAt;
     appS.saveSettings({ a: 'yo' }, 'ogarioCommands');
@@ -3819,8 +3823,8 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     (i18nCtx['LMi18n'] as { setLang(x: unknown): boolean }).setLang('el');
     const revAfterLang = (JSON.parse(st.getItem('_lmSyncMeta')!) as { updatedAt: number }).updatedAt;
     check('#146 LM-ORG-08: profile, scale, command and language saves advance sync revision and resist stale remote ready overwrite',
-        revAfterProf > 20 && keptLocal && pushed.length === 1 && revAfterScale > revAfterProf && revAfterCmd > revAfterScale && revAfterHsCmd > revAfterCmd && revAfterLang > revAfterHsCmd,
-        J({ revAfterProf, keptLocal, pushed: pushed.length, revAfterScale, revAfterCmd, revAfterHsCmd, revAfterLang }));
+        heldBeforePull && revAfterProf > 20 && keptLocal && pushed === 1 && revAfterScale > revAfterProf && revAfterCmd > revAfterScale && revAfterHsCmd > revAfterCmd && revAfterLang > revAfterHsCmd,
+        J({ heldBeforePull, revAfterProf, keptLocal, pushed, revAfterScale, revAfterCmd, revAfterHsCmd, revAfterLang }));
 }
 
 /* #146 LM-ORG-12: active Theme Workshop preview does not leak into gameplay save or settings export */
@@ -5381,6 +5385,140 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         check('#210 SET-R05 sync off at load, switched on in the page: a pull at once, the switch\'s save held until it ended, the newer copy of another site kept',
             offAtLoad && pullNow && heldFirst && takenFirst && pushedFirst, J({ offAtLoad, pullNow, heldFirst, takenFirst, pushedFirst, rev: rev2() }));
     }
+    /* review 7650898827: SET-R13 the start's pull is the held, single, cancellable pull of a switch-on; SET-R14 a pulled
+     * copy the storage refused is never followed by a newer stamp or push, and a later pull stores it with the values
+     * saved here meanwhile; SET-R15 a refused reset stamp or opt-out takes the reset back (below) */
+    const failSet = new Set<string>(), rv210: Record<string, boolean> = {};
+    const freshIo = (S3: Record<string, unknown>, readyState: string) => {
+        const base = makeStorage();
+        const st3 = { getItem: base.getItem, removeItem: base.removeItem, _map: base._map,
+            setItem: (k: string, v: string) => { if (failSet.has(k)) throw new Error('quota'); base.setItem(k, v); } };
+        const frames3: RFrame[] = [], onMsg3: Array<(ev: unknown) => void> = [], timers3: Array<() => void> = [], loads: Array<() => void> = [];
+        const c3: Record<string, unknown> = Object.assign({}, rctx, {
+            localStorage: st3, defaultmapsettings: S3,
+            setTimeout: (f: () => void) => { timers3.push(f); return timers3.length; },
+            addEventListener: (t: string, f: (ev: unknown) => void) => { if (t === 'message') onMsg3.push(f); if (t === 'load') loads.push(f as () => void); },
+            removeEventListener: (t: string, f: (ev: unknown) => void) => {
+                const l = t === 'message' ? onMsg3 : t === 'load' ? (loads as Array<(ev: unknown) => void>) : [], i = l.indexOf(f);
+                if (i >= 0) l.splice(i, 1);
+            },
+            document: Object.assign({}, rctx['document'] as object, { readyState, createElement: () => {
+                const fr: RFrame & Record<string, unknown> = { src: '', removed: false, style: {}, tabIndex: 0, setAttribute() { }, addEventListener() { },
+                    remove() { fr.removed = true; }, contentWindow: { posted: [], postMessage(m: Record<string, unknown>) { fr.contentWindow.posted.push(m); } } };
+                frames3.push(fr);
+                return fr;
+            } })
+        });
+        delete c3['LM']; delete c3['_lmSettingsIOLoaded'];
+        c3['window'] = c3; c3['lmWinGet'] = (n: string) => c3[n]; c3['lmWinSet'] = (n: string, v: unknown) => { c3[n] = v; };
+        vm.createContext(c3);
+        st3.setItem('_lmSyncMeta', J({ updatedAt: 50 }));
+        st3.setItem('languagemod', '1');
+        st3.setItem('ogarioThemeSettings', J({ a: 1 }));
+        vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), c3, { filename: 'settings-io.js' });
+        const io = (c3['LM'] as { settings: { initAutoSync(): void; syncPushNow(i?: boolean): void; syncNoteReset(): boolean } }).settings;
+        return {
+            io, st: st3, timers: timers3, loads, c: c3,
+            rev: (): number => (JSON.parse(st3.getItem('_lmSyncMeta') || '{"updatedAt":0}') as { updatedAt: number }).updatedAt,
+            live: (): RFrame[] => frames3.filter((f) => !f.removed), all: frames3,
+            say: (f: RFrame, msg: Record<string, unknown>) => {
+                const origin = f.src.replace(/^(https:\/\/[^/]+).*$/, '$1');
+                onMsg3.slice().forEach((h) => h({ origin, source: f.contentWindow, data: Object.assign({ ns: 'lm-sync' }, msg) }));
+            }
+        };
+    };
+    {
+        /* SET-R13 a save before the start's pull: not stamped or sent before it; kept over the peer's newer copy, then sent */
+        const a = freshIo({ settingsAutoSync: true }, 'complete');
+        const bootTimer = a.timers.length === 1 && a.live().length === 0;
+        a.st.setItem('languagemod', '7');
+        a.io.syncPushNow(false);
+        const saveHeld = a.rev() === 50 && a.timers.length === 1 && a.live().length === 0;
+        a.timers.shift()!();
+        const pullStarted = a.live().length === 3;
+        const ends = a.timers.splice(0);
+        const pa = a.live();
+        a.say(pa[0]!, { type: 'ready', updatedAt: 60, payload: { languagemod: '3', ogarioThemeSettings: J({ a: 2 }) } });
+        const keptSave = a.st.getItem('languagemod') === '7' && a.st.getItem('ogarioThemeSettings') === J({ a: 2 }) && a.rev() === 60;
+        ends.forEach((f) => f());
+        const sentAfter = a.rev() > 60 && a.timers.length === 1;
+        /* SET-R13 off -> on before the load: the start's wait is cancelled, the switch-on's pull is the only one; a late load or timer starts nothing */
+        const b = freshIo({ settingsAutoSync: true }, 'loading');
+        const lateLoad = b.loads[0];
+        const waitsLoad = b.loads.length === 1 && b.timers.length === 0;
+        (b.c['defaultmapsettings'] as Record<string, unknown>)['settingsAutoSync'] = false;
+        b.io.initAutoSync();
+        const loadGone = b.loads.length === 0;
+        (b.c['defaultmapsettings'] as Record<string, unknown>)['settingsAutoSync'] = true;
+        b.io.initAutoSync();
+        const onePull = b.live().length === 3;
+        if (lateLoad) lateLoad();
+        const lateLoadQuiet = b.timers.length === 3 && b.live().length === 3 && b.all.length === 3;
+        /* SET-R13 off -> on before the 1.5 s: the old timer, run late while the switch-on's pull is running, starts no second pull */
+        const c = freshIo({ settingsAutoSync: true }, 'complete');
+        const oldTimer = c.timers.shift()!;
+        (c.c['defaultmapsettings'] as Record<string, unknown>)['settingsAutoSync'] = false;
+        c.io.initAutoSync();
+        (c.c['defaultmapsettings'] as Record<string, unknown>)['settingsAutoSync'] = true;
+        c.io.initAutoSync();
+        const resumed = c.live().length === 3;
+        oldTimer();
+        const lateTimerQuiet = c.live().length === 3 && c.all.length === 3;
+        c.io.syncPushNow(false);
+        const stillHeld = c.rev() === 50;
+        check('#210 SET-R13 the start\'s pull is the held pull of a switch-on: a save before it is not stamped or sent before it, is kept over the peer\'s newer copy and sent after it; sync off -> on before the load or the 1.5 s cancels the start\'s pull (a late load or timer starts no second pull)',
+            bootTimer && saveHeld && pullStarted && keptSave && sentAfter && waitsLoad && loadGone && onePull && lateLoadQuiet && resumed && lateTimerQuiet && stillHeld,
+            J({ bootTimer, saveHeld, pullStarted, keptSave, sentAfter, waitsLoad, loadGone, onePull, lateLoadQuiet, resumed, lateTimerQuiet, stillHeld }));
+    }
+    {
+        /* SET-R14 two peers with newer copies whose theme the storage refuses, a language saved here during the pull */
+        const d = freshIo({ settingsAutoSync: true }, 'complete');
+        d.timers.shift()!();
+        const ends = d.timers.splice(0);
+        d.st.setItem('languagemod', '5');
+        d.io.syncPushNow(false);
+        failSet.add('ogarioThemeSettings');
+        const pd = d.live();
+        d.say(pd[0]!, { type: 'ready', updatedAt: 100, payload: { languagemod: '3', ogarioThemeSettings: J({ a: 2 }) } });
+        d.say(pd[1]!, { type: 'ready', updatedAt: 90, payload: { languagemod: '2', ogarioThemeSettings: J({ a: 3 }) } });
+        d.say(pd[2]!, { type: 'ready', updatedAt: 10 });
+        ends.forEach((f) => f());
+        const notPromoted = d.rev() === 50 && d.st.getItem('languagemod') === '5' && d.st.getItem('ogarioThemeSettings') === J({ a: 1 }) &&
+            d.timers.length === 0 && d.live().length === 0 && !d.all.some((f) => f.contentWindow.posted.some((m) => m['type'] === 'push'));
+        /* a later save while the copy waits: a pull first (nothing stamped), the storage refuses again: still nothing sent */
+        d.st.setItem('languagemod', '6');
+        d.io.syncPushNow(false);
+        const pullFirst = d.rev() === 50 && d.live().length === 3 && d.timers.length === 3;
+        const ends2 = d.timers.splice(0);
+        d.live().forEach((f) => d.say(f, { type: 'ready', updatedAt: 100, payload: { languagemod: '3', ogarioThemeSettings: J({ a: 2 }) } }));
+        ends2.forEach((f) => f());
+        const stillWaiting = d.rev() === 50 && d.st.getItem('languagemod') === '6' && d.timers.length === 0;
+        /* the storage recovers: the next save's pull stores the copy, the values saved here stay, then the push follows */
+        failSet.clear();
+        d.st.setItem('languagemod', '8');
+        d.io.syncPushNow(false);
+        const ends3 = d.timers.splice(0);
+        const p3 = d.live();
+        d.say(p3[0]!, { type: 'ready', updatedAt: 100, payload: { languagemod: '3', ogarioThemeSettings: J({ a: 2 }) } });
+        const stored = d.st.getItem('ogarioThemeSettings') === J({ a: 2 }) && d.st.getItem('languagemod') === '8' && d.rev() === 100;
+        d.say(p3[1]!, { type: 'ready', updatedAt: 10 });
+        d.say(p3[2]!, { type: 'ready', updatedAt: 10 });
+        ends3.forEach((f) => f());
+        const sentAfter = d.rev() > 100 && d.timers.length === 1;
+        check('#210 SET-R14 a pulled copy the storage refused (two newer peers) is not stamped, sent or followed by a push; a later save pulls first; once the storage takes it, the values saved here meanwhile stay and the push follows',
+            notPromoted && pullFirst && stillWaiting && stored && sentAfter, J({ notPromoted, pullFirst, stillWaiting, stored, sentAfter, rev: d.rev(), lang: d.st.getItem('languagemod') }));
+        /* SET-R15 the reset's sync part refused: syncNoteReset says so (opt-out with sync off, revision with sync on) */
+        const e = freshIo({ settingsAutoSync: false }, 'complete');
+        failSet.add('ogarioSettings');
+        const optOutRefused = e.io.syncNoteReset() === false;
+        failSet.clear();
+        const optOutOk = e.io.syncNoteReset() === true && e.st.getItem('ogarioSettings') === J({ settingsAutoSync: false });
+        (e.c['defaultmapsettings'] as Record<string, unknown>)['settingsAutoSync'] = true;
+        failSet.add('_lmSyncMeta');
+        const stampRefused = e.io.syncNoteReset() === false && e.rev() === 50;
+        failSet.clear();
+        rv210['r15io'] = optOutRefused && optOutOk && stampRefused;
+    }
     const appMenuSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-menu.js'), 'utf8');
     const rs = vm.runInContext('({' + sourceAst.symbols(appMenuSrc, 'app-menu.js').symbol('_lmResetStoredSettings') + '})', (() => {
         const c: Record<string, unknown> = { console, Object, toastr: { warning() { } }, lmT: (k: string) => k, location: { reload() { c['reloaded'] = true; } } };
@@ -5393,6 +5531,22 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const done = rs._lmResetStoredSettings(['ogarioSettings'], () => { hooked += rc.localStorage.getItem('ogarioSettings') === null && !rc['reloaded'] ? 10 : 100; });
     check('#210 SET-R06 reset: the sync stamp hook runs once the stored settings are removed and before the reload, never when nothing was removed',
         noneRemoved === false && done === true && hooked === 10 && rc['reloaded'] === true, J([noneRemoved, done, hooked]));
+    /* SET-R15: the hook's part refused (false or a throw): every removed key comes back, a warning, no reload */
+    {
+        const warned: string[] = [];
+        rc['toastr'] = { warning(m: string) { warned.push(m); } };
+        rc['reloaded'] = false;
+        rc.localStorage.setItem('ogarioSettings', J({ settingsAutoSync: false, a: 1 }));
+        rc.localStorage.setItem('lmPresetUndo', 'u');
+        const refused = rs._lmResetStoredSettings(['ogarioSettings', 'lmPresetUndo'], () => false);
+        const back = rc.localStorage.getItem('ogarioSettings') === J({ settingsAutoSync: false, a: 1 }) && rc.localStorage.getItem('lmPresetUndo') === 'u';
+        const thrown = rs._lmResetStoredSettings(['ogarioSettings'], () => { throw new Error('x'); });
+        const back2 = rc.localStorage.getItem('ogarioSettings') === J({ settingsAutoSync: false, a: 1 });
+        const wired = /_lmResetStoredSettings\(\[[^\]]*\], function \(\) \{\s*var ls = [^;]+;\s*return ls && typeof ls\.syncNoteReset === 'function' \? ls\.syncNoteReset\(\) : true;/.test(appMenuSrc);
+        check('#210 SET-R15 a reset whose sync stamp or opt-out the storage refused is taken back: the removed settings return, a warning, no reload (sync never switched on by it); restoreSettings passes syncNoteReset\'s answer',
+            refused === false && back && thrown === false && back2 && warned.length === 2 && rc['reloaded'] === false && wired && rv210['r15io'] === true,
+            J({ refused, back, thrown, back2, warned: warned.length, reloaded: rc['reloaded'], wired, r15io: rv210['r15io'] }));
+    }
 }
 
 /* #211 Theme audit: zero values that the Theme sliders allow are kept, and a whole theme applied live
