@@ -165,3 +165,27 @@ the manifest and the shared test harness are not.
 - **B7 balancing audit.** The 155-slot matrix and threshold changes, as decisions in this file.
 - **Core integration (this owner).** `manifest.json`, `INVENTORY.md`, registrations, merges with master and the
   PR.
+
+Shared rules for every batch: packages use `DailyTrophies.authoring.defineGroupedDay` and the public
+declarations in `sdk/spec/trophy-sdk.d.ts` only (no engine globals, DOM, storage or network); a day requires
+registered capability ids only (a new id goes through B1 first, never an alias); `description.json` is
+apiVersion 3 with exactly five trials worth 1-5 trophies; `manifest.json` is edited only by the core owner
+after the owner's approval; the shared registration files (`developers/typescript.sources.json`,
+`developers/tsconfig.check.json`, `developers/tests/fixtures/generated.json`, `.gitattributes`,
+`developers/audit/ownership.json`) are append-only per batch, and every batch rebases on `challenges`
+before pushing (never force).
+
+## Cross-cutting gaps (from the 2026-12-12 review comment 7650976105 and this inventory)
+
+- `core/live-game.ts` `awarded()` shows a generic toast with the trophy count only: it needs the challenge
+  name, day theme, badge and the Notification Centre `achievements` category, coalescing simultaneous awards (B6).
+- `profile()` renders a totals line and reads the scope's whole award list: the unified dated badge
+  collection, paged history and today's progress replace it; its async result must be checked against the
+  current scope before it is applied (B6).
+- UTC rollover while playing stops tracking until the next spawn (LIVE.md); #223 wants the next category to
+  start in the same game (B1).
+- The collector activates only FFA, Party-local and Teams/BR: Experimental and Expanding Land have no source
+  or eligibility path (B1, days 7 and 10).
+- `trophy-sdk.js` K4 asserts the transitional manifest (January 1 and 2); it becomes the final calendar
+  invariant only when the packages qualify (core owner).
+- Day 12 and Day 13 have the same first trial name ("Double Trouble"): rename one (B3, B7).

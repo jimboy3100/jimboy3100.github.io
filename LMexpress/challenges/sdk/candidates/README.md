@@ -1,5 +1,9 @@
 # January 1-3 grouped days: two published, one candidate
 
+This page describes the January 1-3 adaptation only. Every other folder here is an unpublished candidate of
+another category (January 4-18, PRO GAMING for 01-22); [../../INVENTORY.md](../../INVENTORY.md) lists them all with
+their status, required capabilities, tests and owner decisions (#223).
+
 The portable January 1-3 candidates of branch `review/trophies-jan01-03-portable-20261208`
 (commit `7366acb3852d`, `LMexpress/challenges/candidates/january-01-03-portable`) as grouped days
 of the Daily Trophy SDK (API 3). Each `day.ts` is one classic script that registers one
