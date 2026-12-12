@@ -1029,9 +1029,15 @@ interface LmPixiSphere {
 /* #201: a program link that does not wait (_lmRawGlLinkStart): its shaders until it is done (null
  * after), par: asked with KHR_parallel_shader_compile */
 interface LmGlLinkJob { prog: WebGLProgram; vs: WebGLShader | null; fs: WebGLShader | null; par: boolean }
+/* #196: the angled arena view of a context (_lmRawGlTiltMake): its program (a link job until it is
+ * linked), vertex array, copy texture and its size, the u_k location; rgb: the drawing buffer has no alpha */
+interface LmGlTilt {
+    gen: number; job: LmGlLinkJob | null; prog: WebGLProgram | null; vao: WebGLVertexArrayObject | null;
+    tex: WebGLTexture | null; w: number; h: number; uK: WebGLUniformLocation | null; rgb: boolean;
+}
 interface LmSphereState { on: boolean; why: string; frames: number; classic: number }
 interface LmPixiCellState extends LmPixiTextState, LmPixiFxBatchState {
-    lm25?: LmPixiSphere | null;
+    lm25?: LmPixiSphere | null; lm25T?: LmGlTilt | null;
     /* #201: PixiJS's program build of the WebGL backend (_lm25Ready hands it a linked program) */
     renderer: LmPixiTextState['renderer'] & { shader?: { _getProgramData?(program: LmPixiWorldProgram): unknown } };
     fxProg: LmPixiFxBatchState['fxProg'];
@@ -1327,6 +1333,8 @@ interface LmPixiInitState extends LmPixiState {
     ordShSh?: LmPixiDestroyable[] | null; ring1Sh?: LmPixiDestroyable[] | null;
     /* #201: the sphere variant shaders and the classic ones (one of them is not on its mesh) */
     lm25?: { cell?: LmPixiDestroyable | null; jelly?: LmPixiDestroyable | null; cell0?: LmPixiDestroyable | null; jelly0?: LmPixiDestroyable | null } | null;
+    /* #196: the angled view's raw objects (_lmRawGlTiltFree) */
+    lm25T?: LmGlTilt | null;
     cellGeom?: LmPixiOwnedGeometry | null; bandGeom?: LmPixiOwnedGeometry | null;
     cellBuf?: LmPixiDestroyable | null; cellQuad?: LmPixiDestroyable | null; bandBuf?: LmPixiDestroyable | null;
     fxQuad?: LmPixiDestroyable | null; textQuad?: LmPixiDestroyable | null; foodQuad?: LmPixiDestroyable | null;
@@ -1807,6 +1815,11 @@ interface DrawRender {
     _lmRawGlLinkFree(gl: WebGL2RenderingContext, job: LmGlLinkJob): void;
     /* #201: PixiJS takes the linked prog while make runs its program build (false: not taken, deleted) */
     _lmRawGlAdoptProgram(gl: WebGL2RenderingContext, prog: WebGLProgram, make: () => void): boolean;
+    /* #196: the angled arena view's raw program and pass (render-pixi-gl.js) */
+    _lmRawGlTiltMake(gl: WebGL2RenderingContext, gen: number): LmGlTilt | null;
+    _lmRawGlTiltReady(gl: WebGL2RenderingContext, T: LmGlTilt): number;
+    _lmRawGlTilt(gl: WebGL2RenderingContext, T: LmGlTilt, k: number[]): void;
+    _lmRawGlTiltFree(gl: WebGL2RenderingContext, T: LmGlTilt, all: boolean): void;
     /* 115 P19: PixiJS's state cache reset after raw GL calls (P.rawGl), counted in lmCounters pixiResets */
     _lmPixiRawReset(P: { rawGl?: boolean; renderer?: { resetState?: () => void } | null } | null | undefined): void;
     /* MAX_TEXTURE_SIZE (0: not known) / MAX_ARRAY_TEXTURE_LAYERS (0: not known) */
@@ -1991,6 +2004,19 @@ interface DrawRender {
     _lm25P?: LmPixiCellState | null; _lm25Gen?: number; _lm25Seq?: number;
     /* frames drawn with it and frames left classic since it was asked */
     _lm25N?: { on: number; classic: number };
+    /* #196 (experimental): the angled arena view of render-pixi-cells.js, asked by the Spectator
+     * Director like the spheres; lm25Unmap: a tilted screen point as the flat frame's (input) */
+    lm25TiltSet(on: boolean): string;
+    lm25TiltState(): LmSphereState;
+    _lm25TiltDrop(why: string): void;
+    _lm25TiltMake(P: LmPixiCellState): LmGlTilt | null;
+    _lm25TiltFrame(P: LmPixiCellState): void;
+    lm25Unmap(nx: number, ny: number): { x: number; y: number } | null;
+    /* asked, why not or why flat, its PixiJS state, generation and connection, its frame counts;
+     * TOn: the last presented frame was tilted; Uv: lm25Unmap's reused result */
+    _lm25TReq?: boolean; _lm25TWhy?: string;
+    _lm25TP?: LmPixiCellState | null; _lm25TGen?: number; _lm25TSeq?: number;
+    _lm25TN?: { on: number; classic: number }; _lm25TOn?: boolean; _lm25Uv?: { x: number; y: number };
     _lmPixiAbortCellScene?(P: LmPixiState): void;
     _lmPixiTextBeginOnce?(): boolean;
     _lmTextOwnFree(e: LmTextEntry): void;

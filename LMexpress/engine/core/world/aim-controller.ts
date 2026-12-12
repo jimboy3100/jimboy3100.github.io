@@ -298,6 +298,32 @@
             var screenCam =
                 window.drawRender;
 
+            /*
+             * #196 (experimental, spectating only): the angled arena view shows
+             * the frame tilted; the mouse points at what is drawn under it.
+             */
+            var tilted =
+                screenCam &&
+                screenCam._lm25TOn &&
+                !this.play &&
+                halfWidth > 0 &&
+                halfHeight > 0
+                    ? screenCam.lm25Unmap(
+                        screenDX / halfWidth,
+                        screenDY / halfHeight
+                    )
+                    : null;
+
+            if (tilted) {
+                screenDX =
+                    tilted.x *
+                    halfWidth;
+
+                screenDY =
+                    tilted.y *
+                    halfHeight;
+            }
+
             var viewX =
                 screenCam &&
                 Number.isFinite(

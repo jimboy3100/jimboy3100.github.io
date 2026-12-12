@@ -6205,11 +6205,14 @@ function sphereChecks(check) {
     const LM = { play: false, playerCellsMulti: [], isLegendWorld: false, _connectSeq: 3 };
     let session = 'spectate';
     /* the raw GL owner (render-pixi-gl.js) as stubs: a link answers linkState when asked */
-    let linkState = 0, polls = 0, adopted = 0;
+    let linkState = 0, polls = 0, adopted = 0, tiltReady = 0, tilted = 0, tiltFreed = 0;
     const dr = {
         _lmPixi: null, _lmGlGen: 1, _lmPixiActive: () => true, _lmRawGlLost: () => false, _lmRawGlLinkFree: () => { },
         _lmRawGlLinkPoll: () => { polls++; return linkState; },
-        _lmRawGlAdoptProgram: (_gl, _prog, make) => { make(); adopted++; return true; }
+        _lmRawGlAdoptProgram: (_gl, _prog, make) => { make(); adopted++; return true; },
+        _lmRawGlTiltMake: (_gl, gen) => ({ gen: gen, job: {}, prog: null }),
+        _lmRawGlTiltReady: () => tiltReady, _lmRawGlTilt: () => { tilted++; },
+        _lmRawGlTiltFree: () => { tiltFreed++; }
     };
     const sb = {
         legendmod: LM, drawRender: dr, defaultmapsettings: { cellContours: false, cellPhysicsMode: 'classic' }, _lmDlVirus: null, LM_DL_VIRUS_A: 0.55,
@@ -6281,6 +6284,38 @@ function sphereChecks(check) {
     R._lm25Frame(P, false, false);
     const failed = !R.lm25State().on && R.lm25State().why === 'shader' && P.cells.shader === c0 && R.lm25Set(true) === 'shader';
     check('#201 sphere: first activation does not wait for the link (classic while preparing, adopted once, a failed link declines)', prep && took && once && failed, JSON.stringify({ prep, took, once, failed, polls, adopted, made }));
+    /* #196 angled arena view: lm25Unmap inverts the tilt's homography (m = 1.18 / cos 35, p = 0.18:
+     * X = m x / (1 + p y), Y = 1.18 y / (1 + p y), y up), and is null while the last frame was not tilted */
+    const m = 1.18 / Math.cos(35 * Math.PI / 180), p = 0.18;
+    const off0 = R.lm25Unmap(0.3, 0.4) === null;
+    session = 'live';
+    const refused = R.lm25TiltSet(true) === 'spectator' && !R.lm25TiltState().on;
+    session = 'spectate';
+    const asked = R.lm25TiltSet(true) === '' && R.lm25TiltState().on;
+    R._lm25TiltFrame(P);
+    const tprep = !R._lm25TOn && R.lm25TiltState().why === 'preparing' && tilted === 0 && R.lm25Unmap(0, 0) === null;
+    tiltReady = 1;
+    R._lm25TiltFrame(P);
+    let err = 0;
+    for (let ny = -1; ny <= 1; ny += 0.25)
+        for (let nx = -1; nx <= 1; nx += 0.25) {
+            const u = R.lm25Unmap(nx, ny);
+            if (!u) {
+                err = Infinity;
+                continue;
+            }
+            const x = u.x, y = -u.y, X = m * x / (1 + p * y), Y = 1.18 * y / (1 + p * y);
+            err = Math.max(err, Math.abs(X - nx), Math.abs(-Y - ny));
+            if (Math.abs(u.x) > 1 || Math.abs(u.y) > 1)
+                err = Infinity;
+        }
+    const c = R.lm25Unmap(0, 0), centre = !!c && Math.abs(c.x) < 1e-12 && Math.abs(c.y) < 1e-12;
+    const drawn = tilted === 1 && !!R._lm25TOn && R.lm25TiltState().frames === 1;
+    session = 'live';
+    R._lm25TiltFrame(P);
+    const tspawn = !R.lm25TiltState().on && R.lm25TiltState().why === 'spectator' && !R._lm25TOn && tiltFreed === 1 && tilted === 1 && R.lm25Unmap(0, 0) === null;
+    session = 'spectate';
+    check('#196 angled view: asked only while spectating, flat while preparing, the inverse maps every screen point into the flat frame, a spawn turns it off', off0 && refused && asked && tprep && drawn && err < 1e-9 && centre && tspawn, JSON.stringify({ off0, refused, asked, tprep, drawn, err, centre, tspawn }));
 }
 function frameClockChecks(check) {
     const clk = { perf: 0, wall: 0 };

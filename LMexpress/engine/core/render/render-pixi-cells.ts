@@ -1,6 +1,12 @@
 /* PixiJS cell renderer: fixed and jelly geometry, ordered runs, replay filters and raster slots. Shared packing with WebGL. */
 (function () {
     var drawRender = window.drawRender;
+    /* #196: the angled arena view's homography (_lmRawGlTilt, lm25Unmap): a 35 degree tilt (cos 35:
+     * the vertical scale at the centre) and a perspective of 0.18 (the near edge 1.18 / 0.82 times
+     * the far one); m, the zoom at the centre, the least that keeps the whole screen covered by the
+     * flat frame: (1 + p) / cos(tilt). [m, m cos(tilt), p] */
+    var LM25_P = 0.18, LM25_M = (1 + LM25_P) / Math.cos(35 * Math.PI / 180), LM25_K = [LM25_M, 1 + LM25_P, LM25_P];
+
     window._lmMergeDescriptors(drawRender, {
         _lmPixiLargeSpecialName(name: string): LmLargeSpecialName | undefined {
             return name === 'iconSpecialSkinEffectsHero1' ||
@@ -3634,7 +3640,7 @@
             this._lm25Why = why;
             this._lm25P = null;
         },
-        /* '' while the mode may stay on, else why not; fresh: asked now (no
+        /* '' while a mode (the spheres, the angled view) may stay on, else why not; fresh: asked now (no
          * earlier context or connection), else P0 / gen0 / seq0: the PixiJS state, context generation
          * and connection it was asked in */
         _lm25Lost(fresh: boolean, P0: LmPixiCellState | null | undefined, gen0: number | undefined, seq0: number | undefined): string {
@@ -3781,6 +3787,90 @@
             else { P.cells.shader = S.cell; S.cellOn = true; }
             N.on++;
             this._lm25Why = '';
+        },
+        /* #196, #201 Stage 2 (experimental): the angled arena view. A second developer opt-in of the
+         * Spectator Director (lm25TiltSet), off by default and never stored, with the same terms as
+         * the spheres (_lm25Lost: really spectating on PixiJS WebGL2, not Expanding Land; a spawn,
+         * another server, leaving the spectator view, a lost context or another backend turn it off).
+         * After the stage is presented, the whole frame is drawn again as the flat arena seen at an
+         * angle (_lmRawGlTilt: one homography, LM25_K): nothing of the world, the camera, the input
+         * or the server changes, and each frame is tilted as a whole or not at all. The view is
+         * closer than the flat one (LM25_M at the centre) and shows nothing the flat frame does not.
+         * Clicks and the mouse aim at what is under them through lm25Unmap (getCursorPosition and the
+         * Director's pick, spectating only). Off: one read in _lmPixiPresent and in getCursorPosition;
+         * nothing is made before it is asked, the copy texture goes when it is turned off. */
+        lm25TiltSet(on: boolean): string {
+            if (!on) { this._lm25TiltDrop(''); return ''; }
+            var why = this._lm25Lost(true, null, 0, 0);
+            var P = this._lmPixi as LmPixiCellState;
+            if (!why && !this._lm25TiltMake(P)) why = 'shader';
+            if (why) { this._lm25TiltDrop(why); return why; }
+            var LM = window.legendmod;
+            this._lm25TReq = true;
+            this._lm25TWhy = '';
+            this._lm25TP = P;
+            this._lm25TGen = this._lmGlGen || 0;
+            this._lm25TSeq = LM ? +(LM._connectSeq || 0) : 0;
+            this._lm25TN = { on: 0, classic: 0 };
+            return '';
+        },
+        lm25TiltState(): LmSphereState {
+            var N = this._lm25TN;
+            return { on: !!this._lm25TReq, why: this._lm25TWhy || '', frames: N ? N.on : 0, classic: N ? N.classic : 0 };
+        },
+        _lm25TiltDrop(why: string): void {
+            var P = this._lm25TP;
+            this._lm25TReq = false;
+            this._lm25TOn = false;
+            this._lm25TWhy = why;
+            this._lm25TP = null;
+            /* the copy texture goes (a screen-sized texture is not kept for a view that is off) */
+            if (P && P.lm25T && P.gl) this._lmRawGlTiltFree(P.gl, P.lm25T, false);
+        },
+        /* the program and vertex array of this context, made when first asked (again after a lost
+         * context); the program links without waiting (_lmRawGlTiltReady). null: not possible */
+        _lm25TiltMake(P: LmPixiCellState): LmGlTilt | null {
+            var gen = this._lmGlGen || 0, T = P.lm25T, gl = P.gl;
+            if (T && T.gen === gen) return T.prog || T.job ? T : null;
+            if (!gl || this._lmRawGlLost(gl)) return null;
+            T = P.lm25T = this._lmRawGlTiltMake(gl, gen);
+            P.rawGl = true;
+            return T;
+        },
+        /* _lmPixiPresent, after the stage is drawn, while the view is asked: the frame tilted, or the
+         * view off (why) or still preparing (the frame stays flat). A failure turns only the view off */
+        _lm25TiltFrame(P: LmPixiCellState): void {
+            this._lm25TOn = false;
+            var why = this._lm25Lost(false, this._lm25TP, this._lm25TGen, this._lm25TSeq);
+            if (why) { this._lm25TiltDrop(why); return; }
+            var T = P.lm25T, gl = P.gl, N = this._lm25TN!;
+            if (!T || !gl || T.gen !== (this._lmGlGen || 0)) { this._lm25TiltDrop('shader'); return; }
+            P.rawGl = true;
+            try {
+                var rd = this._lmRawGlTiltReady(gl, T);
+                if (rd < 0) { this._lm25TiltDrop('shader'); return; }
+                if (!rd) { N.classic++; this._lm25TWhy = 'preparing'; return; }
+                this._lmRawGlTilt(gl, T, LM25_K);
+            } catch (e) {
+                this._lm25TiltDrop('shader');
+                return;
+            }
+            this._lm25TOn = true;
+            N.on++;
+            this._lm25TWhy = '';
+        },
+        /* a point of the tilted screen (nx, ny: from the canvas centre, -1 .. 1 of its half width and
+         * half height, y down) as the point of the flat frame drawn under it (same units), or null
+         * while the last frame was not tilted. The inverse of _lmRawGlTilt's homography; one object
+         * reused (no allocation) */
+        lm25Unmap(nx: number, ny: number): { x: number; y: number } | null {
+            if (!this._lm25TOn || !this._lm25TReq || this._lmPixi !== this._lm25TP || !Number.isFinite(nx) || !Number.isFinite(ny)) return null;
+            var Y = -ny, d = LM25_K[1]! - LM25_P * Y;
+            if (!(d > 0)) return null;
+            var y = Y / d, o = this._lm25Uv || (this._lm25Uv = { x: 0, y: 0 });
+            o.x = nx * (1 + LM25_P * y) / LM25_M;
+            o.y = -y;
+            return o;
         },
         _lmPixiVirusGlowShift(out: number[] | Float32Array, px: number): void {
             var ms = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null;

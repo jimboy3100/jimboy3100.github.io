@@ -1293,7 +1293,11 @@
         st.picking = false;
         var LM = LMo(), cam = camera(LM), scale = LM && fin(LM.viewScale) && LM.viewScale > 0 ? LM.viewScale : 1;
         var cw = (LM && LM.canvasWidth) || W.innerWidth, ch = (LM && LM.canvasHeight) || W.innerHeight;
-        if (cam) addCellNick(cellAt(LM, cam.x + (e.clientX - cw / 2) / scale, cam.y + (e.clientY - ch / 2) / scale));
+        var dx = e.clientX - cw / 2, dy = e.clientY - ch / 2;
+        /* #196 (experimental): the angled arena view; the cell drawn under the pointer */
+        var R = W.drawRender, tl = R && R._lm25TOn && typeof R.lm25Unmap === 'function' ? R.lm25Unmap(dx / (cw / 2), dy / (ch / 2)) : null;
+        if (tl) { dx = tl.x * cw / 2; dy = tl.y * ch / 2; }
+        if (cam) addCellNick(cellAt(LM, cam.x + dx / scale, cam.y + dy / scale));
         refresh();
     }
 
@@ -1489,19 +1493,22 @@
     function expWhy(why: string): string {
         return why ? t('expWhy' + why.charAt(0).toUpperCase() + why.slice(1)) : '';
     }
-    /** @param {boolean} on */
-    function expSphere(on: boolean): void {
-        var R = W.drawRender;
-        var why = R && typeof R.lm25Set === 'function' ? R.lm25Set(!!on) : 'backend';
+    /* #196 (experimental): the angled arena view the same way (drawRender.lm25TiltSet / lm25TiltState) */
+    /** @param {string} kind 'sphere' or 'tilt' @param {boolean} on */
+    function expSet(kind: string, on: boolean): void {
+        var R = W.drawRender, set = R ? (kind === 'tilt' ? R.lm25TiltSet : R.lm25Set) : null;
+        var why = R && typeof set === 'function' ? set.call(R, !!on) : 'backend';
         if (on && why) toast(t('expOff', expWhy(why)));
     }
-    /** @param {HTMLElement | undefined} box @param {HTMLElement | undefined} note */
-    function expSphereShow(box: HTMLElement | undefined, note: HTMLElement | undefined): void {
+    /** @param {string} kind @param {HTMLElement | undefined} box @param {HTMLElement | undefined} note */
+    function expShow(kind: string, box: HTMLElement | undefined, note: HTMLElement | undefined): void {
         var R = W.drawRender, cb = domAs(box, W.HTMLInputElement);
         if (!cb || !note) return;
-        var s = R && typeof R.lm25State === 'function' ? R.lm25State() : null;
+        var get = R ? (kind === 'tilt' ? R.lm25TiltState : R.lm25State) : null;
+        var s = R && typeof get === 'function' ? get.call(R) : null;
         cb.checked = !!(s && s.on);
-        note.textContent = !s || !s.why ? t('expSphereNote') : s.on ? t('expClassic', expWhy(s.why)) : t('expOff', expWhy(s.why));
+        var plain = kind === 'tilt' ? t('expTiltNote') : t('expSphereNote');
+        note.textContent = !s || !s.why ? plain : s.on ? t('expClassic', expWhy(s.why)) : t('expOff', expWhy(s.why));
     }
     function statusText(LM: LmConnection | null): string {
         var mode = camMode(LM), tm = now();
@@ -1779,6 +1786,16 @@
             this.els.expSphere = xc;
             this.els.expWhy = mk('div', 'lmd-note', t('expSphereNote'));
             s.appendChild(this.els.expWhy);
+            /* #196 (experimental, not stored): the renderer's angled arena view (drawRender.lm25TiltSet) */
+            var tl = mk('label'), tc = mk('input');
+            tc.type = 'checkbox';
+            tc.setAttribute('data-exp', 'tilt');
+            tl.appendChild(tc);
+            tl.appendChild(D.createTextNode(t('expTilt')));
+            s.appendChild(tl);
+            this.els.expTilt = tc;
+            this.els.expTiltWhy = mk('div', 'lmd-note', t('expTiltNote'));
+            s.appendChild(this.els.expTiltWhy);
         },
         /** @param {HTMLElement} body */
         buildWatch: function (body: HTMLElement) {
@@ -1950,7 +1967,8 @@
         onInput: function (e: Event) {
             var inp = domAs(e.target, W.HTMLInputElement), el = inp || domAs(e.target, W.HTMLSelectElement); /* the sliders and checkboxes, the easing select */
             if (!el) return;
-            if (inp && inp.getAttribute('data-exp') === 'sphere') { expSphere(inp.checked); this.update(); return; }
+            var xk = inp ? inp.getAttribute('data-exp') : null;
+            if (inp && (xk === 'sphere' || xk === 'tilt')) { expSet(xk, inp.checked); this.update(); return; }
             var k = el.getAttribute('data-cfg'), h = el.getAttribute('data-hide');
             if (h) { if (isKey(cfg.hide, h)) cfg.hide[h] = !!(inp && inp.checked); saveCfg(); lastBc = 0; return; }
             if (!k) return;
@@ -2017,7 +2035,8 @@
             this.els.freeBtn.style.display = mode === 'fixed' || mode === 'nospec' ? '' : 'none';
             if (this.tab === 'camera') {
                 this.els.status.textContent = statusText(LM);
-                expSphereShow(this.els.expSphere, this.els.expWhy);
+                expShow('sphere', this.els.expSphere, this.els.expWhy);
+                expShow('tilt', this.els.expTilt, this.els.expTiltWhy);
                 var top = st.ranked.slice(0, 6), fk = st.manual ? null : st.sel.key;
                 sig = fk + '|' + top.map(function (c) { return c.key + Math.round(c.score) + Math.round(c.mass / 50) + (c.fight > 1) + (c.split > 1) + (c.change > 1); }).join(';');
                 for (i = 0; i < top.length; i++) {

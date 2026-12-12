@@ -239,6 +239,98 @@
             if (!taken) { try { gl.deleteProgram(prog); } catch (e) { } }
             return taken;
         },
+        /* ---- #196 (experimental): the angled arena view. The presented frame copied into one texture
+         * of the canvas size and drawn again as a plane seen at an angle: one homography of the clip
+         * coordinates (x, y of the flat frame to m x / (1 + p y), mc y / (1 + p y)), with perspective
+         * correct texture coordinates. No other pass, buffer or listener ---- */
+        /* its program (a link job: _lmRawGlLinkStart) and vertex array, made once per context */
+        _lmRawGlTiltMake(gl, gen) {
+            var vs = '#version 300 es\nuniform vec3 u_k;\nout vec2 v_uv;\nvoid main() {\n' +
+                '    vec2 s = vec2(float(gl_VertexID & 1), float((gl_VertexID >> 1) & 1)) * 2.0 - 1.0;\n' +
+                '    v_uv = s * 0.5 + 0.5;\n' +
+                '    gl_Position = vec4(u_k.x * s.x, u_k.y * s.y, 0.0, 1.0 + u_k.z * s.y);\n}';
+            var fs = '#version 300 es\nprecision mediump float;\nuniform sampler2D u_src;\nin vec2 v_uv;\nout vec4 o;\n' +
+                'void main() { o = texture(u_src, v_uv); }';
+            var job = this._lmRawGlLinkStart(gl, vs, fs), vao = job ? gl.createVertexArray() : null;
+            if (!job || !vao) {
+                if (job) this._lmRawGlLinkFree(gl, job);
+                return null;
+            }
+            var a = this._lmRawGlAttribs(gl);
+            return { gen: gen, job: job, prog: null, vao: vao, tex: null, w: 0, h: 0, uK: null, rgb: !!(a && a.alpha === false) };
+        },
+        /* 0 the program still links, 1 ready, -1 it failed (once per frame while the view is asked) */
+        _lmRawGlTiltReady(gl, T) {
+            var job = T.job;
+            if (!job) return T.prog ? 1 : -1;
+            var r = this._lmRawGlLinkPoll(gl, job, true);
+            if (r <= 0) {
+                if (r < 0) T.job = null;
+                return r;
+            }
+            T.job = null;
+            T.prog = job.prog;
+            T.uK = gl.getUniformLocation(job.prog, 'u_k');
+            return 1;
+        },
+        /* the frame PixiJS just presented on gl's canvas, drawn again tilted (k: m, mc, p). The
+         * frame's GL state comes back after (PixiJS's state cache is reset anyway: P.rawGl) */
+        _lmRawGlTilt(gl, T, k) {
+            var w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
+            var unit = gl.getParameter(gl.ACTIVE_TEXTURE), prog = gl.getParameter(gl.CURRENT_PROGRAM), vao = gl.getParameter(gl.VERTEX_ARRAY_BINDING);
+            var rfb = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING), dfb = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING), tex0;
+            var caps = [gl.BLEND, gl.DEPTH_TEST, gl.SCISSOR_TEST, gl.CULL_FACE, gl.STENCIL_TEST], on: boolean[] = [], i;
+            try {
+                gl.activeTexture(gl.TEXTURE0);
+                tex0 = gl.getParameter(gl.TEXTURE_BINDING_2D);
+                if (!T.tex) T.tex = gl.createTexture();
+                gl.bindTexture(gl.TEXTURE_2D, T.tex);
+                if (T.w !== w || T.h !== h) {
+                    /* (the copy keeps the colour components of the drawing buffer: RGB without alpha) */
+                    gl.texImage2D(gl.TEXTURE_2D, 0, T.rgb ? gl.RGB8 : gl.RGBA8, w, h, 0, T.rgb ? gl.RGB : gl.RGBA, gl.UNSIGNED_BYTE, null);
+                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+                    T.w = w;
+                    T.h = h;
+                }
+                gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+                gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, w, h);
+                for (i = 0; i < caps.length; i++) {
+                    on.push(gl.isEnabled(caps[i]!));
+                    if (on[i]) gl.disable(caps[i]!);
+                }
+                gl.viewport(0, 0, w, h);
+                gl.useProgram(T.prog);
+                gl.uniform3f(T.uK, k[0], k[1], k[2]);
+                gl.bindVertexArray(T.vao);
+                gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+            } finally {
+                gl.bindVertexArray(vao);
+                gl.useProgram(prog);
+                gl.bindTexture(gl.TEXTURE_2D, tex0 || null);
+                gl.activeTexture(unit);
+                gl.bindFramebuffer(gl.READ_FRAMEBUFFER, rfb);
+                gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, dfb);
+                for (i = 0; i < on.length; i++) if (on[i]) gl.enable(caps[i]!);
+                this._lmGlStReset(gl);
+            }
+        },
+        /* the copy texture let go (the view turned off); all: the program and vertex array too */
+        _lmRawGlTiltFree(gl, T, all) {
+            try {
+                if (T.tex && !this._lmRawGlLost(gl)) gl.deleteTexture(T.tex);
+                if (all && !this._lmRawGlLost(gl)) {
+                    if (T.job) this._lmRawGlLinkFree(gl, T.job);
+                    if (T.prog) gl.deleteProgram(T.prog);
+                    if (T.vao) gl.deleteVertexArray(T.vao);
+                }
+            } catch (e) { }
+            T.tex = null;
+            T.w = T.h = 0;
+            if (all) { T.job = null; T.prog = null; T.vao = null; }
+        },
         /* ---- texture arrays (skin layers, label atlas banks): made by PixiJS (_lmPixiTexArray),
          * their sampling set here ---- */
         /* linear, clamped sampling of the texture array tex (left bound; unit1: on texture unit 1,

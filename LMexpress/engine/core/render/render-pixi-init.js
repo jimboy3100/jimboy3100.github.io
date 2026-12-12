@@ -672,6 +672,12 @@
                 add(shaders, P.lm25.cell0);
                 add(shaders, P.lm25.jelly0);
             }
+            /* #196: the angled view's raw program, vertex array and copy texture */
+            if (P.lm25T) {
+                if (P.gl)
+                    this._lmRawGlTiltFree(P.gl, P.lm25T, true);
+                P.lm25T = null;
+            }
             each(P.ring1Sh, function (s) { add(shaders, s); });
             each(P.fx, function (ly) {
                 if (ly.pools)
@@ -2003,6 +2009,9 @@
                     P.renderer.render({ container: P.stage, clear: true });
                     if (gq >= 0)
                         this._lmTimerEnd(P, gq);
+                    /* #196 (experimental): the angled arena view tilts the frame just drawn (render-pixi-cells.js; off: one read) */
+                    if (this._lm25TReq)
+                        this._lm25TiltFrame(P);
                     if (this._lmPixiPollLost(P))
                         throw new Error('Pixi context lost during presentation');
                     if (P.linkFail)
@@ -2051,6 +2060,9 @@
                 }
             }
             P.textOwnPreparing = false;
+            /* #196: a frame not presented by PixiJS is not tilted (the mouse maps flat again: lm25Unmap) */
+            if (!on && this._lm25TOn)
+                this._lm25TOn = false;
             if (typeof this._lmPixiOwnRetire === 'function')
                 this._lmPixiOwnRetire(P);
             var f = on ? 'opacity(0)' : '';
