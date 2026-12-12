@@ -44,6 +44,8 @@ interface LmLiveView {
 }
 interface LmLiveTrackerOptions {
     readonly day: LmLiveDayV2;
+    /** Actual UTC date when a reusable package is activated. */
+    readonly date?: string;
     readonly scope: string;
     readonly year: number;
     readonly session: string;
@@ -181,7 +183,7 @@ const LMLiveTrophies: LmLiveRuntimeApi = (function (): LmLiveRuntimeApi {
         return raw;
     }
     function tracker(o: LmLiveTrackerOptions): LmLiveTracker {
-        const day = o.day, id = key(o.scope, o.year, day.date);
+        const day = o.day, date = o.date || day.date, id = key(o.scope, o.year, date);
         const budget = o.budgetMs || limits.budgetMs, queueMax = o.queueMax || limits.queueMax, saveEvery = o.saveEveryMs || limits.saveEveryMs;
         interface Slot {
             readonly slot: LmLiveSlotV2;
@@ -229,7 +231,7 @@ const LMLiveTrophies: LmLiveRuntimeApi = (function (): LmLiveRuntimeApi {
         function award(s: Slot): void {
             s.done = true;
             try { if (s.inst) progressOf(s.inst).forEach(p => { if (p.done && s.stages.indexOf(p.id) < 0) s.stages.push(p.id); }); } catch (e) { }
-            awards.push(Object.freeze({ id: id + '|' + s.slot, scope: o.scope, year: o.year, date: day.date, slot: s.slot, trophies: s.slot, revision: day.revision, at: o.wall() }));
+            awards.push(Object.freeze({ id: id + '|' + s.slot, scope: o.scope, year: o.year, date, slot: s.slot, trophies: s.slot, revision: day.revision, at: o.wall() }));
             void save();
         }
         function deliver(ev: LmLiveEvidenceV2): void {
@@ -279,7 +281,7 @@ const LMLiveTrophies: LmLiveRuntimeApi = (function (): LmLiveRuntimeApi {
         }
         function snapshot(): LmLiveDayRecord {
             return Object.freeze({
-                id, scope: o.scope, year: o.year, date: day.date, seq: recSeq + 1, updatedAt: o.wall(), ...(group ? { group } : {}),
+                id, scope: o.scope, year: o.year, date, seq: recSeq + 1, updatedAt: o.wall(), ...(group ? { group } : {}),
                 slots: Object.freeze(slots.map(function (s): LmLiveStoredSlot {
                     if (s.inst && !s.disabled) {
                         try {
@@ -353,7 +355,7 @@ const LMLiveTrophies: LmLiveRuntimeApi = (function (): LmLiveRuntimeApi {
         })();
         function view(): LmLiveView {
             return Object.freeze({
-                status, reason, date: day.date, year: o.year, revision: day.revision,
+                status, reason, date, year: o.year, revision: day.revision,
                 slots: Object.freeze(slots.map(function (s): LmLiveSlotView {
                     let progress: readonly LmLiveProgressV2[] = [];
                     if (s.inst && !s.disabled) { try { progress = progressOf(s.inst); } catch (e) { disable(s, 'invalid'); } }

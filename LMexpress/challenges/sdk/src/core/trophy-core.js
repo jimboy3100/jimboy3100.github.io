@@ -522,7 +522,7 @@ const DailyTrophies = (function () {
             throw new Error('Invalid checkpoint');
         return Object.freeze({ version: 1, date, revision, schema, data: jsonData(c.data) });
     }
-    function validRecord(raw, id) {
+    function validRecord(raw, id, category) {
         if (raw === null || raw === undefined)
             return null;
         const r = raw;
@@ -538,7 +538,7 @@ const DailyTrophies = (function () {
         if (g !== undefined && (!g || g.api !== 3 || !posInt(g.revision) || !posInt(g.schema)))
             throw new Error('Corrupt record');
         if (g)
-            validCheckpoint(g.checkpoint, r.date, g.revision, g.schema);
+            validCheckpoint(g.checkpoint, category, g.revision, g.schema);
         return r;
     }
     function storedAwardMask(awarded) {
@@ -2142,7 +2142,7 @@ const DailyTrophies = (function () {
                          * replaced/deleted while the handle was unavailable (#146 RA-18-02). */
                         const reopened = await P.openStore();
                         const read = await reopened.read(g.key);
-                        const current = validRecord(read.record, g.key);
+                        const current = validRecord(read.record, g.key, g.day.date);
                         if (ledgerFingerprint(current) === ledgerFingerprint(base) && storedAwardMask(read.awarded) === g.awarded) {
                             g.store = store = reopened;
                         }
@@ -2322,13 +2322,21 @@ const DailyTrophies = (function () {
             lastDate = u.date;
             lastRevision = 0;
             try {
-                if (!u.annual) {
+                let category;
+                try {
+                    category = P.categoryDate ? P.categoryDate(u.date) : u.date;
+                }
+                catch (e) {
+                    block('incompatible', 'category', false);
+                    return;
+                }
+                if (!isDate(category)) {
                     block('unpublished', u.date, false);
                     return;
                 }
                 let day = null;
                 try {
-                    day = await P.resolveDay(u.date);
+                    day = await P.resolveDay(category);
                 }
                 catch (e) {
                     if (!stale())
@@ -2343,7 +2351,7 @@ const DailyTrophies = (function () {
                 }
                 try {
                     validDay(day, true);
-                    if (day.date !== u.date)
+                    if (day.date !== category)
                         throw new Error('date');
                 }
                 catch (e) {
@@ -2385,7 +2393,7 @@ const DailyTrophies = (function () {
                     return;
                 let record;
                 try {
-                    record = validRecord(read.record, k);
+                    record = validRecord(read.record, k, category);
                 }
                 catch (e) {
                     block('corrupt', 'record', false);

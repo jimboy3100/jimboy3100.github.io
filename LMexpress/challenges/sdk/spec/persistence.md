@@ -10,7 +10,9 @@ records.
 
 - Day record, key `scope|year|MM-DD`: `seq` (write counter), `slots` (always five; the API 2 slot
   checkpoints and completed stages), `group` (API 3: `{ api: 3, revision, schema, checkpoint }`),
-  `updatedAt`.
+  `updatedAt`. The key and record date use the actual UTC date; the grouped checkpoint's date
+  identifies the reusable package (e.g. category 01-15 on 02-15). The platform's categoryDate mapping
+  is used for checkpoint validation; changing month creates a new ledger key, not a reset of history.
 - Award, key `scope|year|MM-DD|slot`: `trophies` = slot, `revision` and `at` as metadata. The
   revision and the API are not part of the key, so an award is unique per scope, year, date and slot
   across revisions, APIs and mods sharing the origin.
@@ -23,8 +25,7 @@ each new award is inserted unless one with its key exists. Therefore:
 
 - new awards and the checkpoint that produced them commit together or not at all;
 - retries, duplicate candidates and reruns never add a second award;
-- totals are derived from the unique awards (`DailyTrophies.totals`): 15 per day, 1825 slots and
-  5475 trophies per year and scope at most;
+- totals are derived from the unique awards (`DailyTrophies.totals`): 15 per day, at most 465 per 31-day month, 5475 per ordinary year and 5490 per leap year and scope;
 - a second writer (another tab without the lease, a stale page) gets `conflict` and stops: stale
   in-memory state is never merged over newer stored state.
 

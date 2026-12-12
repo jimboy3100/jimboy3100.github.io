@@ -148,6 +148,7 @@ const DailyTrophiesBrowser: TrophyBrowserServices = (function (): TrophyBrowserS
                 }
                 return store;
             },
+            ...(o.categoryDate ? { categoryDate: o.categoryDate } : {}),
             resolveDay: o.resolveDay, onAward: o.onAward, onChange: o.onChange
         });
     }

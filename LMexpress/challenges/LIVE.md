@@ -144,7 +144,7 @@ secondary multibox units. Experimental needs captured protocol tests first. A da
 
 ## Clocks and dates
 
-The day is the UTC date (`MM-DD`, 365 dates; 02-29 has no package). Activation happens at a spawn;
+The day is the actual UTC date (`MM-DD`) for ledger identity. The monthly manifest maps it to the reusable package `01-DD` (31 categories; short months skip nonexistent dates, leap-day uses category 29). Activation happens at a spawn;
 the day ends at the first committed update at or after UTC midnight (`life.end: rollover`,
 tracking stops, the next spawn activates the new day). A wall clock that goes back by more than 2 s
 ends tracking (`gap: clock`). Durations use `performance.now` only: an update interval counts when
@@ -159,8 +159,7 @@ IndexedDB database `lmLiveTrophies`: `days` (one record per scope, year and date
 checkpoints, revision, schema and completed stages, a write counter) and `awards` (id
 `scope|year|MM-DD|slot`; the revision is metadata). One transaction writes the record and inserts
 new awards; an award already stored is kept, so retries and duplicate candidates never add. Totals
-come from the unique awards (`LMLiveTrophies.totals`): at most 15 per day, 1825 slots and 5475
-trophies per year and scope. Progress is saved at life ends and gaps, otherwise at most every 5 s;
+come from the unique awards (`LMLiveTrophies.totals`): at most 15 per day, 465 per 31-day month, 5475 per ordinary year or 5490 per leap year and scope. Progress is saved at life ends and gaps, otherwise at most every 5 s;
 a crash loses at most that, never an award that was shown (an award is shown only after its write).
 A failed write shows "not saved yet" and retries (2 s, 4 s, ... up to 60 s); a corrupt record stops
 tracking without touching it. Nothing is sent over the network.

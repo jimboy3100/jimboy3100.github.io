@@ -874,6 +874,7 @@
         const handle = A.createLegendModAdapter({ session, mono: B.mono, status: statusNow });
         const platform = B.platform({
             session,
+            categoryDate: date => date === today.date ? meta.date : date,
             resolveDay: date => date === meta.date ? DailyTrophies.loadDay(meta.date, meta.revision, () => load('trophyDay:' + meta.date + '/r' + meta.revision, dir + 'day.js')) : Promise.resolve(null),
             onAward: awarded,
             onChange() {
@@ -974,7 +975,7 @@
                 return;
             }
             const tracker = LMLiveTrophies.tracker({
-                day, scope, year: today.year, session, store,
+                day, scope, year: today.year, date: today.date, session, store,
                 schedule: B.schedule, mono: B.mono, wall: B.wall,
                 onAward: awarded,
                 onChange() { hudDirty = true; }

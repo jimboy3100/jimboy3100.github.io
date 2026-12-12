@@ -110,7 +110,7 @@ const LMLiveTrophies = (function () {
         return raw;
     }
     function tracker(o) {
-        const day = o.day, id = key(o.scope, o.year, day.date);
+        const day = o.day, date = o.date || day.date, id = key(o.scope, o.year, date);
         const budget = o.budgetMs || limits.budgetMs, queueMax = o.queueMax || limits.queueMax, saveEvery = o.saveEveryMs || limits.saveEveryMs;
         const slots = [1, 2, 3, 4, 5].map(n => ({ slot: n, erased: null, inst: null, done: false, disabled: '', stored: null, stages: [], cost: 0, calls: 0 }));
         let queue = [], head = 0, seq = 0, recSeq = 0, status = 'loading', reason = '';
@@ -164,7 +164,7 @@ const LMLiveTrophies = (function () {
                         s.stages.push(p.id); });
             }
             catch (e) { }
-            awards.push(Object.freeze({ id: id + '|' + s.slot, scope: o.scope, year: o.year, date: day.date, slot: s.slot, trophies: s.slot, revision: day.revision, at: o.wall() }));
+            awards.push(Object.freeze({ id: id + '|' + s.slot, scope: o.scope, year: o.year, date, slot: s.slot, trophies: s.slot, revision: day.revision, at: o.wall() }));
             void save();
         }
         function deliver(ev) {
@@ -244,7 +244,7 @@ const LMLiveTrophies = (function () {
         }
         function snapshot() {
             return Object.freeze({
-                id, scope: o.scope, year: o.year, date: day.date, seq: recSeq + 1, updatedAt: o.wall(), ...(group ? { group } : {}),
+                id, scope: o.scope, year: o.year, date, seq: recSeq + 1, updatedAt: o.wall(), ...(group ? { group } : {}),
                 slots: Object.freeze(slots.map(function (s) {
                     if (s.inst && !s.disabled) {
                         try {
@@ -363,7 +363,7 @@ const LMLiveTrophies = (function () {
         })();
         function view() {
             return Object.freeze({
-                status, reason, date: day.date, year: o.year, revision: day.revision,
+                status, reason, date, year: o.year, revision: day.revision,
                 slots: Object.freeze(slots.map(function (s) {
                     let progress = [];
                     if (s.inst && !s.disabled) {

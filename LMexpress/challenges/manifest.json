@@ -1,5 +1,6 @@
 {
   "schemaVersion": 1,
+  "cadence": "monthly",
   "days": [
     { "date": "01-01", "revision": 1 },
     { "date": "01-02", "revision": 1 }
