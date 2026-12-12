@@ -1854,6 +1854,129 @@ let fmInflateProbe: () => Promise<void> = () => Promise.resolve();
         check('FM-Q400 E: ' + (clock - aw2) + ' ms of applied age: not contributing (LM_MB_STALL_MS), its cell feeds nothing', !G.lmSrcContributes(a, clock) && !feeds(a, 1));
         pump();
     }
+    /* FM-ORI (the same owner report): one top-player vote against a VERIFIED tile's orientation makes
+     * it CONFLICTED (_lmOriVote) and hides all its cells until two or three more votes verify it. Does
+     * ordinary agar.io data ever give such a vote? 4 tiles and the main connection, each its own offset,
+     * mirror and scale (borders 14073 .. 14211), opcode 69 lists (_lmOnGhosts69: the real reader, skew
+     * estimate, detectOrientation) of 10 top players out of 40 on one fake clock: each connection's list
+     * on its own 1 s timer and latency (40-120 ms, one in ten 200-500 ms late), 10% of entries one list
+     * behind, positions and masses rounded, neighbouring ranks swapped, players near the centre lines,
+     * split bursts (900 units/s), centre jumps of up to 800 units and players eaten and replaced. Three
+     * minutes: every vote for the true orientation, no VERIFIED tile demoted. Then the main frame really
+     * changes (mirrored on x, as a new main socket): every tile is CONFLICTED and verified again in the
+     * new orientation within 6 s (the safety goal: never drawn in a wrong orientation for long). */
+    {
+        const ctx = fmEnv();
+        let clock = 1.7e12;
+        class FakeDate extends Date { static override now(): number { return clock; } }
+        Object.assign(ctx, { performance: { now: () => clock - 5e5 }, Date: FakeDate });
+        type OriTile = FmTile & { _lmMsgRx: number; _lmOriIndex(): number; _lmOnGhosts69(v: DataView, at: number): void; setMapOffset(l: number, t: number, r: number, b: number): void; _lmOriVote(c: number, why: string): void };
+        type OriFrame = { C: number[]; s: number[]; w: number[] };
+        let seed = 20261212;
+        const rnd = (): number => { seed = (seed + 0x6D2B79F5) >>> 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+        const W = 14142.135623730952, H = W / 2, PERIOD = 1000, TICK = 40;
+        const frame = (): OriFrame => ({ C: [Math.round((rnd() - 0.5) * 2e4), Math.round((rnd() - 0.5) * 2e4)], s: [rnd() < 0.5 ? 1 : -1, rnd() < 0.5 ? 1 : -1], w: [14073 + rnd() * 138, 14072 + rnd() * 127] });
+        const raw = (f: OriFrame, x: number, y: number): number[] => [Math.round(f.C[0]! + f.s[0]! * x * f.w[0]! / W), Math.round(f.C[1]! + f.s[1]! * y * f.w[1]! / W)];
+        const main = frame();
+        const L = ctx.legendmod as unknown as Record<string, unknown>;
+        const setMain = (): void => { Object.assign(L, { _lmBorderCX: main.C[0], _lmBorderCY: main.C[1], _lmBorderKX: W / main.w[0]!, _lmBorderKY: W / main.w[1]! }); };
+        setMain();
+        const conn = (f: OriFrame) => ({ f, phase: rnd() * PERIOD, lat: 40 + rnd() * 80, prev: null as { i: number; x: number; y: number; m: number }[] | null });
+        const mc = conn(main);
+        const truthOf = (f: OriFrame): number => (f.s[0]! * main.s[0]! < 0 ? 1 : 0) + (f.s[1]! * main.s[1]! < 0 ? 2 : 0);
+        const tiles: { t: OriTile; c: ReturnType<typeof conn> }[] = [];
+        let votes = 0, wrong = 0, demoted = 0;
+        const wrongWhy: string[] = [];
+        for (let k = 0; k < 4; k++) {
+            const f = frame(), t = mk(ctx, { tile: k }) as OriTile;
+            Object.assign(t, { mapOffsetFixed: false, _lmSameFrame: false, _lmOri: 'WAITING_BORDER' });
+            t.setMapOffset(f.C[0]! - f.w[0]! / 2, f.C[1]! - f.w[1]! / 2, f.C[0]! + f.w[0]! / 2, f.C[1]! + f.w[1]! / 2);
+            const vote0 = t._lmOriVote;
+            t._lmOriVote = function (this: OriTile, c: number, why: string) {
+                votes++;
+                if (c !== truthOf(f)) { wrong++; wrongWhy.push(this.number + ':' + this._lmOri + ' c' + c + ' ' + why); }
+                const was = this._lmOri;
+                vote0.call(this, c, why);
+                if (was === 'VERIFIED' && this._lmOri === 'CONFLICTED') demoted++;
+            };
+            tiles.push({ t, c: conn(f) });
+        }
+        const spawn = () => {
+            const p = { x: (rnd() - 0.5) * 2 * (H - 500), y: (rnd() - 0.5) * 2 * (H - 500), m: 800 + rnd() * 15000, hd: rnd() * 6.283, burst: 0 };
+            if (rnd() < 0.5) { if (rnd() < 0.5) p.x = (rnd() - 0.5) * 600; else p.y = (rnd() - 0.5) * 600; }
+            return p;
+        };
+        const P = Array.from({ length: 40 }, spawn);
+        const pkt = (f: OriFrame, list: { x: number; y: number; m: number }[]): DataView => {
+            const d = new DataView(new ArrayBuffer(3 + list.length * 13));
+            d.setUint8(0, 69); d.setUint16(1, list.length, true);
+            list.forEach((g, k) => { const r = raw(f, g.x, g.y); d.setInt32(3 + k * 13, r[0]!, true); d.setInt32(7 + k * 13, r[1]!, true); d.setUint32(11 + k * 13, Math.round(g.m), true); });
+            return d;
+        };
+        const inbox: { at: number; who: number; list: { i: number; x: number; y: number; m: number }[] }[] = [];
+        const t0 = clock;
+        let flipAt = 0;
+        const offSince = new Map<OriTile, number>(), offMs: number[] = [];
+        let simT = 0;
+        const run = (ms: number): void => {
+            for (const end = simT + ms; simT + TICK <= end;) {
+                const t = simT += TICK;
+                for (let i = 0; i < P.length; i++) {
+                    const p = P[i]!;
+                    p.hd += (rnd() - 0.5) * 0.4;
+                    let v = Math.max(60, Math.min(400, 1500 * Math.pow(p.m, -0.28)));
+                    if (p.burst > 0) { v = 900; p.burst -= TICK; } else if (rnd() < 0.3 * TICK / 1000) p.burst = 400;
+                    p.x = Math.max(50 - H, Math.min(H - 50, p.x + Math.cos(p.hd) * v * TICK / 1000));
+                    p.y = Math.max(50 - H, Math.min(H - 50, p.y + Math.sin(p.hd) * v * TICK / 1000));
+                    p.m *= 1 + (0.004 + (rnd() - 0.5) * 0.004) * TICK / 1000;
+                    if (rnd() < 0.1 * TICK / 1000) p.m *= 1.05 + rnd() * 0.25;
+                    if (rnd() < 0.3 * TICK / 1000) { p.x += (rnd() - 0.5) * 1600; p.y += (rnd() - 0.5) * 1600; }
+                    if (rnd() < 0.015 * TICK / 1000) P[i] = spawn();
+                }
+                const snap = P.map((p, i) => ({ i, x: p.x, y: p.y, m: p.m })).sort((a, b) => b.m - a.m).slice(0, 10);
+                for (let k = 0; k + 1 < snap.length; k++) if (rnd() < 0.05) { const q = snap[k]!; snap[k] = snap[k + 1]!; snap[k + 1] = q; }
+                [mc, ...tiles.map((x) => x.c)].forEach((c, who) => {
+                    if (((t - c.phase) % PERIOD + PERIOD) % PERIOD >= TICK) return;
+                    const prev = c.prev;
+                    const list = snap.map((g) => { const old = prev && rnd() < 0.1 ? prev.find((q) => q.i === g.i) : undefined; return { ...(old || g) }; });
+                    c.prev = snap;
+                    inbox.push({ at: t0 + t + c.lat + (rnd() < 0.1 ? 200 + rnd() * 300 : rnd() * 30), who: who - 1, list });
+                });
+                inbox.sort((a, b) => a.at - b.at);
+                while (inbox.length && inbox[0]!.at <= t0 + t + TICK) {
+                    const e = inbox.shift()!;
+                    clock = e.at;
+                    if (e.who < 0) {
+                        L['ghostCells'] = e.list.map((g) => { const r = raw(main, g.x, g.y); return { x: r[0], y: r[1], rawX: r[0], rawY: r[1], mass: Math.round(g.m), size: 1 }; });
+                        L['ghostCellsTime'] = clock;
+                    } else {
+                        const tl = tiles[e.who]!;
+                        tl.t._lmMsgRx = clock - 5e5;
+                        tl.t._lmOnGhosts69(pkt(tl.c.f, e.list), 1);
+                    }
+                }
+                const now = t0 + t;
+                if (clock < now) clock = now;
+                for (const { t: tl } of tiles) {
+                    const off = tl._lmOri !== 'VERIFIED';
+                    if (off && !offSince.has(tl)) offSince.set(tl, now);
+                    else if (!off && offSince.has(tl)) { if (flipAt) offMs.push(now - offSince.get(tl)!); offSince.delete(tl); }
+                }
+            }
+        };
+        run(180000);
+        const allRight = tiles.every(({ t, c }) => t._lmOri === 'VERIFIED' && t._lmOriIndex() === truthOf(c.f));
+        check('FM-ORI A: 3 minutes of ordinary top-player noise on 4 tiles: ' + votes + ' orientation votes, ' + wrong + ' against the true orientation, ' + demoted + ' VERIFIED tiles made CONFLICTED' + (wrongWhy.length ? ' (' + wrongWhy.slice(0, 3).join('; ') + ')' : ''),
+            votes >= 300 && wrong === 0 && demoted === 0 && allRight && ctx._errs.length === 0);
+        /* a real change: the main frame mirrored on x; the main's list before it is in the old frame */
+        main.s[0] = -main.s[0]!; main.C[0] = main.C[0]! + 37; setMain();
+        flipAt = clock;
+        L['ghostCells'] = []; L['ghostCellsTime'] = 0;
+        const d0 = demoted;
+        run(20000);
+        check('FM-ORI B: the main frame mirrored on x: every tile CONFLICTED (' + (demoted - d0) + ' of 4) and verified again in the new orientation within 6 s (' + offMs.join(', ') + ' ms)',
+            demoted - d0 === 4 && offMs.length === 4 && offMs.every((ms) => ms <= 6000) && tiles.every(({ t, c }) => t._lmOri === 'VERIFIED' && t._lmOriIndex() === truthOf(c.f)));
+    }
     /* P06 NET-TQRUN: the tile queue's accounting on one fake clock (performance.now and Date.now);
      * the age shed costs shedCost ms, the handlers add their own ms; tileQSlice snapshots the queue
      * (head, length, slices posted) when it reports */
