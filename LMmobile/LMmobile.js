@@ -158,8 +158,9 @@
         '.lm-menu #leaderboard-hud .lb-data{pointer-events:none!important}' +
         /* the button rows above the minimap (shortcuts, images, commands, scripts, administration)
          * keep their inline pointer-events:auto, so hudTaps' none on #minimap-hud left them taking
-         * the menu's taps: none while the menu is open (still shown) */
-        '.lm-menu #minimap-hud>.hud,.lm-menu #minimap-hud>.hud *{pointer-events:none!important}' +
+         * the menu's taps: none while the menu is open (still shown); the picture-in-picture button of that
+         * line (hudhelpers.js #lm-pip-btn, not a .hud) the same (#199 MM-R03) */
+        '.lm-menu #minimap-hud>.hud,.lm-menu #minimap-hud>.hud *,.lm-menu #minimap-hud>#lm-pip-btn,.lm-menu #minimap-hud>#lm-pip-btn *{pointer-events:none!important}' +
         /* keep target controls from overlaying or clipping the top of #main-menu when menu is open */
         '.lm-menu #target-panel-hud,.lm-menu #target-hud{visibility:hidden!important;pointer-events:none!important}' +
         /* prevent iOS auto-zoom on chat input focus (needs >=16px) */
@@ -3583,7 +3584,7 @@
                      * or hide another row, so 4x / 16x are placed again above the rows */
                     /* a touch's target is an element */
                     var t = mmAsType(e.target, window.Element);
-                    if (t && t.closest && t.closest('#minimap-hud > .hud')) {
+                    if (t && t.closest && t.closest('#minimap-hud > .hud, #minimap-hud > #lm-pip-btn')) {
                         clearTimeout(placeT);
                         placeT = setTimeout(repositionButtons, 300);
                         return;
@@ -3966,6 +3967,11 @@
             var vw = window.innerWidth;
             var vh = window.innerHeight;
             var GAP = 8;
+            /* the minimap toolbar first (#199 MM-R01 / MM-R02: its touch size by the minimap's scale, a wrap where
+             * Split / Feed stand on its line): 4x / 16x are placed above it below */
+            var lmUi = window.LM && window.LM.ui;
+            if (lmUi && typeof lmUi.fitToolbar === 'function')
+                lmUi.fitToolbar();
             var r = mm ? mm.getBoundingClientRect() : null;
             /* a HUD layout moved the minimap away from the bottom right: the buttons keep their
              * own corner instead of following it (they would end up off screen) */
@@ -3986,7 +3992,7 @@
                 var top = r.top;
                 /* (r is only set with a minimap) */
                 for (var ci = 0, kids = mmNeed(mm).children; ci < kids.length; ci++) {
-                    if (!kids[ci].classList.contains('hud'))
+                    if (!kids[ci].classList.contains('hud') && kids[ci].id !== 'lm-pip-btn')
                         continue;
                     var kq = kids[ci].getBoundingClientRect();
                     if (kq.width >= 1 && kq.height >= 1 && kq.top < top && kq.bottom <= r.top + 2)

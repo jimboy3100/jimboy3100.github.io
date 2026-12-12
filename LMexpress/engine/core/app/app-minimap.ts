@@ -234,7 +234,19 @@
                  * the circle). The toolbar (#shortcuts-hud, #lm-pip-btn) sits on its line to its left: the
                  * band's height and the room the widest label of this grid takes are CSS variables of
                  * #minimap-hud, written when they change (measured when the text, font or grid changes) */
-                var _lmLb = this._lmMmLbl || (this._lmMmLbl = { txt: '', font: '', w: 0, gridKey: '', max: 0, vars: '' });
+                var _lmLb = this._lmMmLbl || (this._lmMmLbl = { txt: '', font: '', w: 0, gridKey: '', max: 0, vars: '', fonts: false });
+                /* MM-R06: a web font that finishes loading changes the glyphs' widths under the same font name, so
+                 * a loaded font (document.fonts loadingdone, and its ready once) measures the label again on the
+                 * next draw: no per-frame measuring */
+                if (!_lmLb.fonts) {
+                    _lmLb.fonts = true;
+                    var _lmFs = typeof document !== 'undefined' ? document.fonts : undefined;
+                    if (_lmFs && typeof _lmFs.addEventListener === 'function') {
+                        var _lmLbAgain = function (): void { _lmLb.txt = ''; _lmLb.gridKey = ''; };
+                        _lmFs.addEventListener('loadingdone', _lmLbAgain);
+                        if (_lmFs.ready && typeof _lmFs.ready.then === 'function') _lmFs.ready.then(_lmLbAgain, function (): void { });
+                    }
+                }
                 var _lmLbCtx = this.miniMapCtx, _lmLbFs = e - 6;
                 var _lmLbW = function (str: string): number {
                     var m = _lmLbCtx.measureText(str);
@@ -260,6 +272,9 @@
                         _lmLb.vars = _lmVars;
                         _lmTbHud.style.setProperty('--lm-mm-band', e + 'px');
                         _lmTbHud.style.setProperty('--lm-mm-lbl', _lmPl.lbl + 'px');
+                        /* the toolbar's room on its line changed (#199 MM-R02): placed again, once, after this frame */
+                        var _lmTbUi = window.LM && window.LM.ui;
+                        if (_lmTbUi && typeof _lmTbUi.fitToolbarSoon === 'function') _lmTbUi.fitToolbarSoon();
                     }
                 }
                 if (!this._lmMmSectorsCurrent(_lmSx, _lmSy, o, s, a)) this.drawMiniMapSectors(_lmSx, _lmSy, o, s, a);

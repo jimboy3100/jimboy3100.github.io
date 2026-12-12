@@ -107,13 +107,15 @@
          * copies), best effort: a full or blocked storage changes nothing here. */
         setShortcutsRow() {
             var on = defaultmapsettings.showShortcuts !== false;
-            if (on)
+            if (on) {
                 $('#shortcuts-hud').show();
+                var ui = window.LM && window.LM.ui;
+                if (ui && typeof ui.fitToolbarSoon === 'function')
+                    ui.fitToolbarSoon();
+            }
             else {
                 $('#shortcuts-hud, #images-hud, #scripting-hud, #msgcommands-hud, #yt-hud').hide();
-                var ui = (window.LM && window.LM.ui || {});
-                if (ui.hidePanel && ui.PANELS)
-                    Object.keys(ui.PANELS).forEach(ui.hidePanel);
+                this._lmClosePanels();
             }
             try {
                 if (window.localStorage.getItem('SHOSHOBtn') !== String(on))
@@ -135,6 +137,17 @@
                 document.head.appendChild(st);
             }
             document.documentElement.classList.toggle('lm-hide-everything', defaultmapsettings.showEverything === false);
+            if (defaultmapsettings.showEverything === false)
+                this._lmClosePanels();
+        },
+        /* #199 MM-R05: a hide of the minimap's rows from code (Show Shortcuts / Show Everything / Minimap off, Show/hide
+         * HUD) closes the open row through panel-toggles.js (LM.ui.closePanels): its flag, its trigger's state and its
+         * dismissal listeners. A row left open while hidden came back open and its listeners took the next press on
+         * the game. A Mini Scripts recording goes on (hidePanel closes only its view). */
+        _lmClosePanels() {
+            var ui = window.LM && window.LM.ui;
+            if (ui && typeof ui.closePanels === 'function')
+                ui.closePanels();
         },
         setTargetingHUD() {
             if (defaultmapsettings.showTargeting) {
@@ -208,6 +221,7 @@
          * Esc or the x show it. Without that module the HUD box alone, as before. */
         setShowHUD() {
             var T = window.LMSmallTools;
+            this._lmClosePanels();
             if (T && typeof T.shotToggle === 'function') {
                 T.shotToggle();
                 return;
@@ -251,6 +265,7 @@
             }
             else {
                 $('#minimap-hud').hide();
+                this._lmClosePanels();
             }
         },
         /* toggles of the Full / In-game spectator modes (hotkey V toggles Full Map); the top

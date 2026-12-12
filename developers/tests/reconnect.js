@@ -7309,10 +7309,215 @@ pending.push((async () => {
             const cssOk = css.indexOf('#shortcuts-hud.lm-shortcut-row{top:calc(var(--lm-mm-band,22px) - var(--lm-tb,22px));right:var(--lm-mm-lbl,') !== -1 &&
                 css.indexOf('#minimap-hud.lm-mm-pip>#shortcuts-hud.lm-shortcut-row{right:calc(var(--lm-mm-lbl,') !== -1 && css.indexOf('+ var(--lm-tb-w,26px) + 1px)}') !== -1 &&
                 css.indexOf('#minimap-hud>.lm-tb-sub.lm-shortcut-row{top:auto;bottom:calc(100% + 2px + max(0px,var(--lm-tb,22px) - var(--lm-mm-band,22px)))') !== -1 &&
-                css.indexOf('@media (pointer:coarse){#minimap-hud{--lm-tb:max(34px') !== -1 && !/lm-shortcut-row\{[^}]*top:-(32|36|64|72)px/.test(css) && !/\.lm-shortcut-row\{top:-/.test(css);
+                css.indexOf('@media (pointer:coarse){#minimap-hud{--lm-tb:max(calc(44px / var(--lm-mm-s,1)),var(--lm-mm-band,22px))}}') !== -1 && !/lm-shortcut-row\{[^}]*top:-(32|36|64|72)px/.test(css) && !/\.lm-shortcut-row\{top:-/.test(css);
             const pipOk = hh.indexOf("#lm-pip-btn{position:absolute;top:calc(var(--lm-mm-band,22px) - var(--lm-tb,22px));right:var(--lm-mm-lbl,") !== -1 &&
                 hh.indexOf('top:4px;right:4px') === -1 && hh.indexOf("mm.classList.add('lm-mm-pip')") !== -1;
             check('#199 minimap toolbar: the sector label is whole and to the right of the picture-in-picture button and the bar at every minimap width and grid, square and circle (centred); drawMiniMap draws it there and writes --lm-mm-band / --lm-mm-lbl once; the CSS and the button use them', !bad.length && square && circleOk && cssOk && pipOk && !errs.length, JSON.stringify({ bad, square, circleOk, cssOk, pipOk, sq, props, sets, cls, errs: errs.map(String) }));
+        }
+        /* #199 MM-R01 / MM-R02: the real ui/panel-toggles.js fitToolbar over a layout model of ogario.v3.css: the bar
+         * (6 buttons --lm-tb-w wide, 1 px gaps) and the picture-in-picture button on the label's line left of the label,
+         * or above the minimap at its edge (lm-tb-above, raised by --lm-tb-lift, from the left edge with lm-tb-ltr), a
+         * lm-tb-fit row as wide as its max-width with its lines going up, an open row (12 buttons) --lm-tb-up above the
+         * box. Every minimap width, square and circle, the phone's 0.5, the tablet's 0.65 and 1, touch and mouse,
+         * portrait / landscape / tablet / desktop, with and without the phone's Split / Feed column left of the minimap,
+         * and a minimap moved to the screen's left edge: everything on the screen, nothing on the column, every button
+         * kept, the label's line kept where it has the room (and the label never covered), the row above the bar, a
+         * touch button >= 44 px high on the screen (--lm-mm-s is the minimap's scale). */
+        {
+            const LF2 = new Function('return ({' + appAst.symbol('_lmMmSectorLabel') + '});')();
+            const rect = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height });
+            const meets = (p, q) => !!q && p.left < q.right && p.right > q.left && p.top < q.bottom && p.bottom > q.top;
+            const bad2 = [];
+            let cases = 0, above = 0, lifted = 0, wrapped = 0, keptLine = 0;
+            const ptSrc = rd('LMexpress/modules/ui/panel-toggles.js');
+            /* phones: the minimap at 0.5, 1 after a tap; tablets 0.65 and 1; a desktop 1 and a HUD layout's 0.75 */
+            for (const [vw, vh, coarse, scales] of [[360, 640, true, [0.5, 1]], [640, 360, true, [0.5, 1]], [800, 1280, true, [0.65, 1]], [1280, 800, true, [0.65, 1]], [1280, 720, false, [1, 0.75]]]) {
+                for (const sc of scales) {
+                    for (let mw = 120; mw <= 400; mw += 20) {
+                        for (const circle of [false, true]) {
+                            for (const atLeft of [false, true]) {
+                                for (const withCol of coarse ? [true, false] : [false]) {
+                                    /* (a minimap the screen cannot hold is not a layout: the HUD editor keeps it on the screen) */
+                                    if (mw * sc > vw - 8 || (mw + 20) * sc > vh - 8)
+                                        continue;
+                                    cases++;
+                                    const band = Math.round(20 * mw / 200), cw = (band - 6) * 0.7, max = 2 * cw;
+                                    const lbl = LF2._lmMmSectorLabel(mw, max, max, circle).lbl;
+                                    const st = {};
+                                    const mmCls = new Set(['lm-mm-pip']);
+                                    const px = (k) => Number(String(st[k] || '0').replace('px', ''));
+                                    const s0 = () => Number(st['--lm-mm-s'] || 1);
+                                    const tbOf = () => coarse ? Math.max(44 / s0(), band) : Math.max(20, band);
+                                    const mmH = mw + 20;
+                                    const mmLeft = atLeft ? 4 : vw - 4 - mw * sc, mmTop = vh - 4 - mmH * sc;
+                                    const mkRow = (kind) => {
+                                        const n = kind === 'bar' ? 6 : kind === 'pip' ? 1 : 12, pad = kind === 'sub' ? 2 : 0;
+                                        const rs = {}, cl = new Set();
+                                        const geo = () => {
+                                            const tb = tbOf(), tbw = tb + 4, nat = n * (tbw + 1) - 1 + pad;
+                                            const mx = cl.has('lm-tb-fit') && rs['max-width'] ? parseFloat(rs['max-width']) : Infinity;
+                                            const per = Math.max(1, Math.min(n, Math.floor((mx - pad + 1) / (tbw + 1))));
+                                            const rows = Math.ceil(n / per);
+                                            const w = Math.min(nat, per * (tbw + 1) - 1 + pad), h = rows * tb + (rows - 1) + pad;
+                                            const ab = mmCls.has('lm-tb-above'), ltr = mmCls.has('lm-tb-ltr');
+                                            let l, t;
+                                            if (kind === 'sub') {
+                                                const up = mmCls.has('lm-tb-up') ? px('--lm-tb-up') : Math.max(0, tb - band);
+                                                l = ltr ? 0 : mw - w;
+                                                t = -(2 + up) - h;
+                                            }
+                                            else if (!ab) {
+                                                const right = kind === 'pip' ? mw - lbl : mw - lbl - (tbw + 1);
+                                                l = right - w;
+                                                t = band - tb;
+                                            }
+                                            else {
+                                                const off = kind === 'pip' ? 0 : tbw + 1;
+                                                l = ltr ? off : mw - off - w;
+                                                t = -px('--lm-tb-lift') - h;
+                                            }
+                                            return { tb, tbw, per, rows, el: rect(mmLeft + l * sc, mmTop + t * sc, w * sc, h * sc) };
+                                        };
+                                        return {
+                                            classList: { add: (c) => { cl.add(c); }, remove: (c) => { cl.delete(c); }, contains: (c) => cl.has(c), toggle: (c, on) => { if (on)
+                                                    cl.add(c);
+                                                else
+                                                    cl.delete(c); } },
+                                            style: { setProperty: (k, v) => { rs[k] = v; }, removeProperty: (k) => { delete rs[k]; }, getPropertyValue: (k) => rs[k] || '' },
+                                            getBoundingClientRect: () => geo().el,
+                                            get firstElementChild() { const g = geo(); return { getBoundingClientRect: () => rect(0, 0, g.tbw * sc, g.tb * sc) }; },
+                                            parentNode: null, geo, cl, n
+                                        };
+                                    };
+                                    const bar = mkRow('bar'), pip = mkRow('pip'), sub = mkRow('sub');
+                                    const mm = {
+                                        offsetWidth: mw, contains: (x) => x === bar || x === sub || x === pip,
+                                        getBoundingClientRect: () => rect(mmLeft, mmTop, mw * sc, mmH * sc),
+                                        style: { setProperty: (k, v) => { st[k] = v; }, removeProperty: (k) => { delete st[k]; }, getPropertyValue: (k) => st[k] || '' },
+                                        classList: { toggle: (c, on) => { if (on)
+                                                mmCls.add(c);
+                                            else
+                                                mmCls.delete(c); }, add: (c) => { mmCls.add(c); }, remove: (c) => { mmCls.delete(c); } }
+                                    };
+                                    pip.parentNode = mm;
+                                    /* the phone's Split / Feed column: 8 px left of the minimap, from the bottom, 170 px high */
+                                    const colR = withCol && !atLeft ? rect(mmLeft - 8 - 74, vh - 4 - 170, 74, 170) : null;
+                                    const ctx = {
+                                        LM: {}, seticon: 'NO', setmessagecom: 'YES', setyt: 'YES', setscriptingcom: 'YES', innerWidth: vw,
+                                        document: {
+                                            getElementById: (id) => id === 'minimap-hud' ? mm : id === 'shortcuts-hud' ? bar : id === 'lm-pip-btn' ? pip : null,
+                                            querySelectorAll: () => [], querySelector: (q) => q === '#images-hud' ? sub : null
+                                        },
+                                        _lmMobileHost: colR ? { controls: () => ({ split: { getBoundingClientRect: () => colR } }) } : undefined,
+                                        addEventListener() { }, setTimeout: () => 1, clearTimeout() { }
+                                    };
+                                    ctx.window = ctx;
+                                    vm.runInContext(ptSrc, vm.createContext(ctx));
+                                    const fit = ctx.LM.ui.fitToolbar;
+                                    fit();
+                                    fit(); /* the scale first, then the size it gives (the phone's layout pass runs it every 2.5 s) */
+                                    const b = bar.geo(), p = pip.geo(), u = sub.geo();
+                                    const tb = b.tb, tbw = b.tbw;
+                                    /* the one-line bar and button on the label's line: kept where they have the room */
+                                    const lineL = rect(mmLeft + (mw - lbl - 7 * (tbw + 1) + 1) * sc, mmTop + (band - tb) * sc, (7 * (tbw + 1) - 1) * sc, tb * sc);
+                                    const natFits = lineL.left >= 4 - 0.5 && !meets(lineL, colR);
+                                    const isAbove = mmCls.has('lm-tb-above');
+                                    if (isAbove)
+                                        above++;
+                                    else
+                                        keptLine++;
+                                    if (isAbove && px('--lm-tb-lift') > 0)
+                                        lifted++;
+                                    if (bar.cl.has('lm-tb-fit') || sub.cl.has('lm-tb-fit'))
+                                        wrapped++;
+                                    const lblLeft = mmLeft + (mw - lbl) * sc;
+                                    const onScreen = (q) => q.left >= 4 - 0.5 && q.right <= vw - 4 + 0.5 && q.top >= -0.5;
+                                    const ok = Math.abs(s0() - sc) < 0.006 && (!coarse || tb * sc >= 44 - 0.01) &&
+                                        [b.el, p.el, u.el].every((q) => onScreen(q) && !meets(q, colR)) &&
+                                        b.per * b.rows >= 6 && u.per * u.rows >= 12 &&
+                                        (natFits ? !isAbove : isAbove) &&
+                                        (isAbove ? (b.el.bottom <= mmTop + 0.01 && p.el.bottom <= mmTop + 0.01) || Math.min(b.el.top, p.el.top) >= mmTop + band * sc - 0.01 : p.el.right <= lblLeft + 0.01 && b.el.right <= p.el.left) &&
+                                        /* the row above the bar and the button, or below them over the minimap where the screen has no room above */
+                                        (u.el.bottom <= Math.min(b.el.top, p.el.top) + 0.01 || u.el.top >= Math.max(b.el.bottom, p.el.bottom) - 0.01) && !meets(b.el, p.el);
+                                    if (!ok && bad2.length < 4)
+                                        bad2.push(JSON.stringify({ vw, vh, coarse, sc, mw, circle, atLeft, withCol, s: s0(), lbl, isAbove, natFits, st, bar: b.el, pip: p.el, sub: u.el, b: [b.per, b.rows, tb], u: [u.per, u.rows], col: colR }));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            check('#199 MM-R01 / MM-R02 minimap toolbar placement: over every minimap width, square / circle, scale 0.5 / 0.65 / 1, touch and mouse, portrait / landscape / tablet / desktop, with the phone\'s Split / Feed column and at the screen\'s left edge, the bar, the picture-in-picture button and an open row stay on the screen and off the column with every button, keep the label\'s line where it has the room (label never covered), go above the minimap (raised or wrapped) where not, the row above the bar; a touch button is >= 44 px high on the screen', !bad2.length && above > 0 && keptLine > 0 && lifted > 0, JSON.stringify({ cases, above, lifted, wrapped, keptLine, bad: bad2 }));
+        }
+        /* #199 MM-R06: the label's width is measured again once a web font finished loading (document.fonts
+         * loadingdone and its ready), not per frame: same text and font name, other glyph widths. MM-R05: a hide of the
+         * rows from code (Show Everything / Show Shortcuts / Minimap off, Show/hide HUD) closes the open row through
+         * LM.ui.closePanels (its flag, trigger and dismissal listeners). MM-R03: the phone's menu takes the taps of the
+         * picture-in-picture button too (as of the .hud rows), and the minimap's tap-to-enlarge and 4x / 16x placement
+         * count it as one of them. */
+        {
+            const LF3 = new Function('return ({' + appAst.symbol('_lmMmSectorLabel') + '});')();
+            let measures = 0;
+            const fontL = {};
+            let readyCb = null;
+            const fctx = new Proxy({}, {
+                get(t, k) {
+                    if (k === 'measureText')
+                        return (str) => { measures++; return { width: str.length * 9 }; };
+                    return (typeof k === 'string' && k in t) ? t[k] : () => { };
+                },
+                set(t, k, v) { if (typeof k === 'string')
+                    t[k] = v; return true; }
+            });
+            const hud3 = { style: { overflow: '', setProperty() { } }, classList: { toggle() { } } };
+            const doc3 = {
+                getElementById: (id) => id === 'minimap-hud' ? hud3 : null,
+                fonts: { addEventListener(n, fn) { (fontL[n] = fontL[n] || []).push(fn); }, ready: { then(fn) { readyCb = fn; } } }
+            };
+            const W3 = Object.assign({}, W, { arrowFB: null, _lmPings: null, play: false, isLegendWorld: false });
+            const app3 = Object.assign({}, app, { miniMapCtx: fctx, _lmMmLbl: undefined, _miniMapCircle: false }, LF3);
+            const draw3 = () => D(W3, W3, W3, app3, { miniMapWidth: 218, miniMapTop: 24, sectorsX: 5, sectorsY: 5 }, { showExtraMiniMapGuides: false, showMiniMapTrail: false }, doc3, null, undefined, () => true, () => { }, () => true, () => '#fff', 500, { LM: null }, { error: (...a) => { errs.push(a); } }, { now: () => clk }).drawMiniMap.call(app3);
+            draw3();
+            const m1 = measures;
+            draw3();
+            draw3();
+            const m2 = measures;
+            (fontL['loadingdone'] || []).forEach((f) => f());
+            draw3();
+            const m3 = measures;
+            draw3();
+            const m4 = measures;
+            if (readyCb)
+                readyCb();
+            draw3();
+            const m5 = measures;
+            const fontsOk = m1 > 0 && m2 === m1 && m3 > m2 && m4 === m3 && m5 > m4 && (fontL['loadingdone'] || []).length === 1;
+            const vis = sourceAst.symbols(rd('LMexpress/engine/core/app/app-visibility.js'), 'app-visibility.js');
+            let closes = 0;
+            const ms3 = { showEverything: true, showShortcuts: true, showMiniMap: true };
+            const html = { classList: { toggle() { } } };
+            const V = new Function('$', 'defaultmapsettings', 'document', 'window', 'return ({' + ['setShortcutsRow', 'setShowEverything', 'setMiniMap', 'setShowHUD', '_lmClosePanels'].map((n) => vis.symbol(n)).join(',') + '});')(() => ({ show() { return this; }, hide() { return this; }, toggle() { return this; } }), ms3, { getElementById: () => ({}), createElement: () => ({}), head: { appendChild() { } }, documentElement: html }, { LM: { ui: { closePanels() { closes++; }, fitToolbarSoon() { } } }, localStorage: { getItem: () => 'true', setItem() { } }, LMSmallTools: { shotToggle() { } } });
+            V.setShowEverything();
+            V.setShortcutsRow();
+            V.setMiniMap();
+            const c0 = closes;
+            ms3.showEverything = false;
+            V.setShowEverything();
+            const c1 = closes;
+            ms3.showShortcuts = false;
+            V.setShortcutsRow();
+            const c2 = closes;
+            ms3.showMiniMap = false;
+            V.setMiniMap();
+            const c3 = closes;
+            V.setShowHUD();
+            const c4 = closes;
+            const hideOk = c0 === 0 && c1 === 1 && c2 === 2 && c3 === 3 && c4 === 4;
+            const mob = rd('LMmobile/LMmobile.js');
+            const pipOk3 = mob.indexOf("'.lm-menu #minimap-hud>.hud,.lm-menu #minimap-hud>.hud *,.lm-menu #minimap-hud>#lm-pip-btn,.lm-menu #minimap-hud>#lm-pip-btn *{pointer-events:none!important}'") !== -1 &&
+                mob.indexOf("t.closest('#minimap-hud > .hud, #minimap-hud > #lm-pip-btn')") !== -1 && mob.indexOf("kids[ci].id !== 'lm-pip-btn'") !== -1 &&
+                /lmUi\.fitToolbar\(\);[\s\S]{0,200}var r = mm \? mm\.getBoundingClientRect\(\) : null;/.test(mob);
+            check('#199 MM-R06 / MM-R05 / MM-R03: the sector label is measured again after a web font loaded (loadingdone, ready), not per frame; Show Everything / Show Shortcuts / Minimap off and Show/hide HUD close the open row (LM.ui.closePanels), turning them on does not; the phone menu takes the picture-in-picture button\'s taps like the rows\', and the phone layout places the toolbar before 4x / 16x', fontsOk && hideOk && pipOk3 && !errs.length, JSON.stringify({ m1, m2, m3, m4, m5, c0, c1, c2, c3, c4, pipOk3, errs: errs.map(String) }));
         }
         /* the own minimap trail: a point every 500 ms; a clock set back an hour stopped the points for
          * an hour (now - last stayed negative). The same for a unit's trail (lmMbMiniMapTrailStep). */

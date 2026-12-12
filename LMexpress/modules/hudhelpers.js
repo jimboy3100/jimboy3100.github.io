@@ -1039,6 +1039,10 @@
         b.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); togglePiP(); });
         mm.appendChild(b);
         mm.classList.add('lm-mm-pip');
+        /* the bar moved left by one button: placed again (#199 MM-R02) */
+        var ui = window.LM && window.LM.ui;
+        if (ui && typeof ui.fitToolbarSoon === 'function')
+            ui.fitToolbarSoon();
     }
     function applyAura(act) {
         if (typeof document === 'undefined')

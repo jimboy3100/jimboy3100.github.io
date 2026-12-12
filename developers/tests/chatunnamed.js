@@ -4011,6 +4011,70 @@ unnamedLeaderboard();
         (evOn['replayStart'] || []).forEach((f) => f());
         const replayCloses = tc.seticon === 'YES' && ['serverChange', 'gameModeChange', 'disconnect', 'replayStart', 'replayStop'].every((n) => (evOn[n] || []).length === 1);
         check('#199 toolbar rows: one at a time; outside click/tap, Escape and mode changes close the open row; a closing press on the game is stopped (pointerdown, mousedown, touchstart, click) and its trigger loses the focus; toolbar clicks (direct toggles) keep it; listeners only while open', idleNoListeners && oneAtATime && toggleOne && insideKeeps && chatCloses && gameSwallowed && unboundAfter && minimapNotSwallowed && fieldKeeps && menuKeeps && escCloses && miniFirst && modeCloses && replayCloses, JSON.stringify({ idleNoListeners, oneAtATime, toggleOne, insideKeeps, chatCloses, gameSwallowed, unboundAfter, minimapNotSwallowed, fieldKeeps, menuKeeps, escCloses, miniFirst, modeCloses, replayCloses }));
+        /* #199 MM-R04: the closing press's contextmenu (right click, long press: it opened the team's tactical menu)
+         * is swallowed too, and for as long as that press is held (past SWALLOW_MS) until shortly after its
+         * pointerup / pointercancel; a new press (another finger, the next click) is the game's; the listeners stay
+         * while the closing press is held and go after it */
+        let clk = 1000;
+        const l2 = {};
+        const t2 = [];
+        const tc2 = Object.assign({}, tc, {
+            seticon: 'YES', setmessagecom: 'YES', setyt: 'YES', setscriptingcom: 'YES', _lmPanelTogglesLoaded: false,
+            addEventListener(t, fn) { (l2[t] = l2[t] || []).push(fn); },
+            removeEventListener(t, fn) { l2[t] = (l2[t] || []).filter((f) => f !== fn); },
+            setTimeout(fn) { t2.push(fn); return t2.length; },
+            Date: { now: () => clk }
+        });
+        tc2.window = tc2;
+        vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'ui', 'panel-toggles.js'), 'utf8'), vm.createContext(tc2));
+        const ui2 = tc2.LM.ui;
+        const f2 = (t, target, pointerId) => { const e = Object.assign(mkEv(t, target), pointerId === undefined ? {} : { pointerId }); (l2[t] || []).slice().forEach((f) => f(e)); return e; };
+        const types2 = ['pointerdown', 'mousedown', 'touchstart', 'click', 'contextmenu', 'pointerup', 'pointercancel', 'keydown'];
+        const none2 = () => types2.every((t) => !(l2[t] || []).length);
+        const runT = () => { while (t2.length)
+            t2.shift()(); };
+        /* a right click on the game: its mousedown and its contextmenu (after the mouseup on Windows) */
+        ui2.showPanel('icon');
+        const rPd = f2('pointerdown', canvas, 1), rMd = f2('mousedown', canvas);
+        f2('pointerup', canvas, 1);
+        clk += 50;
+        const rCm = f2('contextmenu', canvas);
+        const nPd = f2('pointerdown', canvas, 2), nCm = f2('contextmenu', canvas);
+        const rightOk = tc2.seticon === 'YES' && rPd.stopped && rMd.stopped && rCm.stopped && rCm.prevented && !nPd.stopped && !nCm.stopped;
+        runT();
+        const rightUnbound = none2();
+        /* a long press (900 ms, past SWALLOW_MS): its contextmenu and the click after its release; the listeners wait */
+        ui2.showPanel('yt');
+        const lPd = f2('pointerdown', canvas, 5), lTs = f2('touchstart', canvas);
+        runT();
+        const heldBound = (l2['contextmenu'] || []).length === 1;
+        clk += 900;
+        const lCm = f2('contextmenu', canvas);
+        clk += 100;
+        f2('pointerup', canvas, 5);
+        clk += 100;
+        const lCk = f2('click', canvas);
+        const longOk = tc2.setyt === 'YES' && lPd.stopped && lTs.stopped && heldBound && lCm.stopped && lCm.prevented && lCk.stopped;
+        runT();
+        const longUnbound = none2();
+        /* a cancelled press ends it: a later press on the game is the game's */
+        ui2.showPanel('icon');
+        f2('pointerdown', canvas, 7);
+        f2('pointercancel', canvas, 7);
+        clk += 1000;
+        const cMd = f2('mousedown', canvas);
+        runT();
+        const cancelOk = !cMd.stopped && none2();
+        /* a second finger while the closing one is held: its own press goes to the game */
+        ui2.showPanel('msgcom');
+        const mPd = f2('pointerdown', canvas, 8), m2Pd = f2('pointerdown', canvas, 9), m2Ts = f2('touchstart', canvas);
+        runT();
+        const multiOk = mPd.stopped && !m2Pd.stopped && !m2Ts.stopped && none2();
+        /* a contextmenu inside the toolbar or while a row is open (keyboard menu key) does not close it */
+        ui2.showPanel('icon');
+        const kCm = f2('contextmenu', canvas);
+        const keepOk = tc2.seticon === 'NO' && !kCm.stopped;
+        check('#199 MM-R04 toolbar dismissal: the closing press\'s contextmenu (right click, long press) is swallowed, also past 500 ms while that press is held and its click after the release; pointercancel ends it; another finger\'s press and the next press are the game\'s; listeners stay while the press is held and go after', rightOk && rightUnbound && longOk && longUnbound && cancelOk && multiOk && keepOk, JSON.stringify({ rightOk, rightUnbound, longOk, longUnbound, cancelOk, multiOk, keepOk }));
     }
 }
 async function a06ChatAndClipboardGuards() {

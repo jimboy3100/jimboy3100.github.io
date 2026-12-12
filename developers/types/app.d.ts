@@ -789,7 +789,7 @@ interface LmApplication {
     /* the sector label's left edge (x) and the room the widest label takes from the right edge (lbl), #199 */
     _lmMmSectorLabel(t: number, w: number, max: number, circle: boolean): { x: number; lbl: number };
     /* the sector label's measured widths and the toolbar variables last written (drawMiniMap, #199) */
-    _lmMmLbl?: { txt: string; font: string; w: number; gridKey: string; max: number; vars: string };
+    _lmMmLbl?: { txt: string; font: string; w: number; gridKey: string; max: number; vars: string; fonts: boolean };
     /* the connection views on the minimap (r, l: the map offsets, n: its scale, o: its map size in px) */
     _lmMmViews(ctx: CanvasRenderingContext2D, r: number, l: number, n: number, o: number): void;
     /* their boxes (b: n numbers, [minX, minY, maxX, maxY] each), gathered at `at` for connection seq */
@@ -1089,6 +1089,8 @@ interface LmApplication {
     /* Settings > HUD Show Shortcuts / Show Everything (#203, app-visibility.js) */
     setShortcutsRow(): void;
     setShowEverything(): void;
+    /* #199: closes the minimap's open row (LM.ui.closePanels) when code hides the rows */
+    _lmClosePanels(): void;
     setTargetingHUD(): void;
     displayTime(): void;
     setCenteredLb(): void;
