@@ -1318,6 +1318,8 @@
                     drawView();
             }
         });
-    RS.ui = { show: show, place: place, hide: hide, isOpen: isShown, paint: paint, setTab: showTab, refreshLibrary: refreshLibrary, marksReset: marksReset, onDispose: onDispose };
+    /* keepOnScreen: LMmobile.js after a phone interface scale change (#219 UI219-R02): the scale changes the
+     * drawn size only, which neither the resize listener nor the ResizeObserver sees */
+    RS.ui = { show: show, place: place, hide: hide, isOpen: isShown, paint: paint, setTab: showTab, refreshLibrary: refreshLibrary, marksReset: marksReset, onDispose: onDispose, keepOnScreen: keepOnScreen };
     RS.isRecorderBusy = function () { return !!clipCap; };
 })();

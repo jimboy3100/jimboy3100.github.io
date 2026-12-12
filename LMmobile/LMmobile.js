@@ -153,6 +153,11 @@
         'html.lm-ui-scaled .lm-modal-container:not(.lm-modal-container .lm-modal-container):not(.lm-promo .lm-modal-container){scale:var(--lm-win-scale,1)}' +
         'html.lm-ui-scaled body>.lm-modal-container{transform-origin:0 0}' +
         'html.lm-ui-scaled .modal.lm-promo .modal-dialog{scale:var(--lm-win-scale,1);transform-origin:50% 0}' +
+        /* Export/Import (#exp-imp, a window of its own kind under body: UI219-R01) follows the same scale: from its
+         * top left corner, so with its translateX(-50%) it stays centred at the top; its full-screen dim is
+         * its own box shadow, which the scale shrinks too, so the shadow's spread grows by the same factor
+         * and still covers the screen */
+        'html.lm-ui-scaled #exp-imp{scale:var(--lm-win-scale,1);transform-origin:0 0;box-shadow:0 0 0 calc(100vmax / var(--lm-win-scale,1)) rgba(0,0,0,.55),0 8px 32px rgba(0,0,0,.5)}' +
         /* ── Export/Import modal: stacks cleanly and stays inside any phone viewport (Hotkeys is a menu tab, #197) ── */
         '#exp-imp{top:8px!important;bottom:8px!important;left:50%!important;right:auto!important;transform:translateX(-50%)!important;-webkit-transform:translateX(-50%)!important;width:min(700px,calc(100vw - 16px))!important;max-width:calc(100vw - 16px)!important;max-height:calc(100vh - 16px)!important;overflow-y:auto!important;overflow-x:hidden!important}' +
         '#exp-imp-menu,#exp-imp-settings{position:relative!important;top:auto!important;bottom:auto!important;left:auto!important;right:auto!important;width:100%!important;height:auto!important;box-sizing:border-box!important}' +
@@ -3519,7 +3524,8 @@
          * ═══════════════════════════════════════════════════════ */
         var pDist = 0, pOn = false;
         /* #219 A finger that starts an interface pinch: on the open menu (#overlays) or on a window (a
-         * .lm-modal-container, its overlay or a Bootstrap dialog with the windows' chrome, Mod Info), not on a
+         * .lm-modal-container, its overlay, a Bootstrap dialog with the windows' chrome, Mod Info, or
+         * Export/Import #exp-imp), not on a
          * form field or a slider (they keep their own touch), not on the HUD editor or the touch controls
          * editor (their own gestures; neither is such a window). Inside an iframe the touches stay the
          * iframe's. */
@@ -3532,7 +3538,7 @@
                 return false;
             if (menuOpen && el.closest('#overlays'))
                 return true;
-            return !!el.closest('.lm-modal-container,.lm-modal-overlay,.modal.lm-promo');
+            return !!el.closest('.lm-modal-container,.lm-modal-overlay,.modal.lm-promo,#exp-imp');
         }
         function isMenuVisible() {
             var ov = document.getElementById('overlays');
@@ -4221,6 +4227,16 @@
             return isFinite(r) && r > 0 ? r : 1;
         }
         /** @param {number} base a phone size at the default interface scale @returns {string} */
+        /* UI219-R02: windows placed by the player, back on screen after a scale change (their own owners) */
+        function placedWindowsOnScreen() {
+            var rs = window.LMReplayStudio, ui = rs && rs.ui;
+            if (ui && typeof ui.keepOnScreen === 'function') {
+                try {
+                    ui.keepOnScreen();
+                }
+                catch (e) { }
+            }
+        }
         function uiScaleTf(base) { return 'scale(' + Math.round(base * uiRel() * 1000) / 1000 + ')'; }
         /* A rotation or a resize can change the screen's HUD scale top (_lmHudScaleLimit) and so the interface
          * scale: the stylesheet's (--lm-ui-scale / --lm-win-scale) is published again through its owner
@@ -4674,12 +4690,14 @@
             setHook: /** @param {(() => void) | null} fn */ function (fn) { layoutHook = typeof fn === 'function' ? fn : null; },
             reposition: function () { repositionButtons(); },
             /* #219 setHudScale: the interface scale changed (a pinch step, the Theme slider): the leaderboard
-             * fit, the tablet sizes and the controls placed around the minimap follow, once in the next frame */
+             * fit, the tablet sizes and the controls placed around the minimap follow, once in the next frame;
+             * so does a window the player placed (Replay Studio, UI219-R02): its own placement keeps it on
+             * screen by its new drawn size (not saved; only a drag saves its place) */
             uiScaleChanged: function () {
                 uiShown = uiRel();
                 if (uiRaf)
                     return;
-                uiRaf = requestAnimationFrame(function () { uiRaf = 0; repositionButtons(); });
+                uiRaf = requestAnimationFrame(function () { uiRaf = 0; repositionButtons(); placedWindowsOnScreen(); });
             },
             /* the stored preferences changed (a script or check): apply them now */
             reloadPrefs: function () { reloadPrefs(); },

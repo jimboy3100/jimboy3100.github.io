@@ -2056,7 +2056,7 @@ const wrap = (it: DepRow): DepWrapper => ({
 });
 const fake$ = (x: { _row?: DepRow }) => (x && x._row ? { closest: (s: string) => (s === '#og-options' ? { length: 1 } : wrap(x._row!)) } : { on() { }, length: 0 });
 const fakeDoc = { getElementById: (id: string) => (id === 'lm-dep-style' ? {} : { _row: row(id.replace(/-slider$/, '')) }), createElement: () => ({}), head: { appendChild() { } } };
-/* the real row lookup (app-menu-controls.js _lmOptionRow, shared with the Settings search #206) on the fakes */
+/* the real row lookup (app-menu-controls.js _lmOptionRow, the lookup of the "Needs: ..." dimming) on the fakes */
 const depRowOf = (vm.runInContext('(function ($, document) { return ({' + mainAst.symbol('_lmOptionRow') + '}); })', ctx) as (q: unknown, d: unknown) => { _lmOptionRow(k: string): unknown })(fake$, fakeDoc);
 const depRefresh = (vm.runInContext('(function (app, $, document, lmT) {' + depSrc + 'return refresh; })', ctx) as (a: unknown, q: unknown, d: unknown, t: (k: string, v?: string[]) => string) => () => void)(
     { _lmMenuText: (k: string) => (k === 'lmDepNeeds' ? 'Needs' : '<b>' + k + '</b>'), _lmOptionRow: (k: string) => depRowOf._lmOptionRow(k) }, fake$, fakeDoc, (k: string, v?: string[]) => (v ? k + ' ' + v.join(',') : k));

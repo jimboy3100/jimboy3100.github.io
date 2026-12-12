@@ -46,7 +46,8 @@ var _lmMiSession = 0;
 var _lmMiEscOff: (() => void) | null = null;
 var _lmMiLangOff: (() => void) | null = null;
 var _lmMiLastFocus: HTMLElement | null = null;
-var _lmMiPracticeT: ReturnType<typeof setTimeout> | null = null;
+/* the open (session) whose Practice press waits for its load; -1: none */
+var _lmMiPracticeWait = -1;
 
 type LmMiNews = { title: string; items: string[] };
 var _lmMiNews: Promise<LmMiNews> | null = null;
@@ -149,20 +150,24 @@ function _lmMiPractice() {
     var open = window.lmPractice;
     if (typeof open !== 'function') { _lmMiActState('practice', 'misc.modInfo.unavailable'); return; }
     if (_lmMiPracticeReady()) { closeLegendHelper(); open('open'); return; }
-    if (_lmMiPracticeT) return;
-    /* its loader opens it once it is there (or says it failed, and loads it again on the next press):
-     * this window closes then; a check every 250 ms for at most 45 s, none after a close */
-    var sess = _lmMiSession, t0 = Date.now();
+    var prepare = open.prepare;
+    /* an older loader without prepare(): it opens Practice itself once loaded */
+    if (typeof prepare !== 'function') { closeLegendHelper(); open('open'); return; }
+    /* a second press while it loads does nothing */
+    if (_lmMiPracticeWait === _lmMiSession) return;
+    /* only loaded here: Practice opens when the load ends and this same open of the window is still
+     * shown; after a close (or close and reopen) nothing opens. A failed load (the loader's timeout
+     * bounds it) says so on the action, and the next press loads it again */
+    var sess = _lmMiSession;
+    _lmMiPracticeWait = sess;
     _lmMiActState('practice', 'misc.modInfo.loading');
-    open('open');
-    var wait = function () {
-        _lmMiPracticeT = null;
+    var done = function (ok: boolean) {
+        if (_lmMiPracticeWait === sess) _lmMiPracticeWait = -1;
         if (sess !== _lmMiSession) return;
-        if (_lmMiPracticeReady()) { closeLegendHelper(); return; }
-        if (Date.now() - t0 > 45000) { _lmMiActState('practice', 'misc.modInfo.unavailable'); return; }
-        _lmMiPracticeT = setTimeout(wait, 250);
+        if (ok && _lmMiPracticeReady() && typeof window.lmPractice === 'function') { closeLegendHelper(); window.lmPractice('open'); }
+        else _lmMiActState('practice', 'misc.modInfo.unavailable');
     };
-    _lmMiPracticeT = setTimeout(wait, 250);
+    prepare().then(done, function () { done(false); });
 }
 /** @param {string} name 'home', 'templates' or 'guide' */
 function _lmMiView(name: string) {
@@ -208,6 +213,9 @@ function _lmMiStyle() {
         '.lm-mi-act-name{font-weight:700}' +
         '.lm-mi-act-desc,.lm-mi-act-state{font-size:var(--lm-w-fs-s,11px);color:var(--lm-tc2,#8096a7);line-height:1.3}' +
         '.lm-mi-act-state:empty{display:none}.lm-mi-act.is-busy{cursor:progress}' +
+        '.lm-mi-tpl{display:flex;align-items:center;gap:10px;width:100%;margin:0 0 4px;padding:2px;text-align:start;font:inherit;font-size:13px;color:var(--lm-tc,#fff);text-decoration:underline;cursor:pointer;touch-action:manipulation;' +
+        'background:none;border:1px solid transparent;border-radius:var(--lm-radius-s,4px)}' +
+        '.lm-mi-tpl:hover,.lm-mi-tpl:focus-visible{border-color:var(--lm-mc,#01d9cc);outline:none}.lm-mi-tpl img{flex:0 0 20%;width:20%;height:50px;object-fit:cover}' +
         '.lm-mi-back{margin:0 0 8px}[dir="rtl"] .lm-mi-back .fa{transform:scaleX(-1)}' +
         '#lm-mi-guide-frame{display:block;width:100%;height:min(60vh,480px);border:0;background:transparent}' +
         '@media (max-height:500px){.lm-mi-head img{width:36px;height:36px}#lm-mi-body{padding:6px 8px}#lm-mi-guide-frame{height:calc(100vh - 120px)}}';
@@ -215,6 +223,11 @@ function _lmMiStyle() {
 }
 
 function openLegendHelper() {
+    /* the focus goes back on close to what had it before the menu was hidden (hiding it moves the
+     * focus to the page); a second open while shown keeps the first one's */
+    var prevFocus = document.activeElement;
+    var wasOpen = !!(window.LMLegendHelper && window.LMLegendHelper._open) && !!$('#legendhelper').length;
+    if (!wasOpen) _lmMiLastFocus = prevFocus instanceof HTMLElement && prevFocus !== document.body && !$(prevFocus).closest('#legendhelper').length ? prevFocus : null;
     /* the menu panels that were shown come back on close (ogario.v4.js lmMenuPanelsHide) */
     if (typeof lmMenuPanelsHide === 'function') lmMenuPanelsHide();
     else $("#main-menu, #skins-panel, #quick-menu, #exp-bar").hide();
@@ -254,19 +267,26 @@ function openLegendHelper() {
             else if (act === 'guide') _lmMiView('guide');
         });
         root.on('click', '.lm-mi-back', function () { _lmMiView('home'); });
+        root.on('click', '.lm-mi-tpl', /** @this {HTMLElement} */ function (this: HTMLElement) {
+            var tpl: Record<string, () => void> = { agarioWhite: agariowhitesettings, noSoups: nosoups, vanillaBetter: vanillabetter, galaxy: galaxysettings, legendDefault: legenddefaultsettings, vanillaLike: vanillalike };
+            var f = tpl[this.getAttribute('data-tpl') || ''];
+            if (f) f();
+        });
         root.on('click', '.lm-mi-retry', function () { _lmMiNewsShow(); });
         if (typeof lmPromoChrome === 'function') { try { lmPromoChrome('#legendhelper'); } catch (e) { } }
     } else $('#legendhelper').show();
     _lmMiSession++;
-    _lmMiLastFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     var content = document.querySelector('#legendhelper .modal-content');
     var setDir = function () { if (content) content.setAttribute('dir', window.LMi18n && typeof window.LMi18n.dir === 'function' ? window.LMi18n.dir() : 'ltr'); };
     setDir();
     if (!_lmMiLangOff && window.LMi18n && typeof window.LMi18n.onChange === 'function') _lmMiLangOff = window.LMi18n.onChange(setDir);
-    /* Esc closes it first wherever the focus is; a window opened over it that took this Esc closes first */
+    /* Esc closes it wherever the focus is; a window opened over it that took this Esc, or that is in
+     * front of it in the window stack (winstack.js escFor), closes first */
     if (!_lmMiEscOff) {
         var onEsc = function (e: KeyboardEvent & { _lmEscTaken?: boolean }) {
             if (!(e.key === 'Escape' || e.keyCode === 27) || e.ctrlKey || e.altKey || e.metaKey || e._lmEscTaken) return;
+            var ws = window.LMWinStack;
+            if (ws && typeof ws.escFor === 'function' && !ws.escFor(document.getElementById('legendhelper'), e)) return;
             e._lmEscTaken = true;
             e.preventDefault();
             e.stopPropagation();
@@ -295,7 +315,7 @@ function closeLegendHelper(event?: Event) {
     var existed = !!(window.LMLegendHelper && window.LMLegendHelper._open) || !!$('#legendhelper').length;
     if (window.LMLegendHelper) window.LMLegendHelper._open = false;
     _lmMiSession++;
-    if (_lmMiPracticeT) { clearTimeout(_lmMiPracticeT); _lmMiPracticeT = null; }
+    _lmMiPracticeWait = -1;
     if (_lmMiEscOff) { _lmMiEscOff(); _lmMiEscOff = null; }
     if (_lmMiLangOff) { _lmMiLangOff(); _lmMiLangOff = null; }
     $("#legendhelper")
@@ -319,19 +339,16 @@ function templatesIframe(){
     if (!$('#legendhelper').length) openLegendHelper();
     if (!$('#lm-mi-tpl').children().length) $("#lm-mi-tpl").html('<div id="tutorial9" style="display:block;">'+
 	'<p style="color:var(--lm-mc,#fff); font-size:15px; margin:6px 0;" align="middle"><b>' + _lmHTx('pack.chooseYourTemplate') + '</b></p>'+
-	'<div id="settingbanners"><img src="https://www.legendmod.ml/LMexpress/assets/icons/iconagario.png" alt="' + _lmHT('misc.helper.agarioWhite') + '" id="searchicon" onclick="agariowhitesettings(); return false" class="img-rounded" width="20%" height="50">' +
-	'<u style="color:var(--lm-tc,#fff); font-size:13px; cursor:pointer;" align="left" onclick="agariowhitesettings(); return false">' + _lmHTx('misc.helper.agarioWhite') + '</u><br>'+
-	'<img src="https://www.legendmod.ml/LMexpress/assets/icons/iconnosoup.png" alt="' + _lmHT('misc.helper.noSoups') + '" id="template-nosoups" class="img-rounded" width="20%" height="50" onclick="nosoups(); return false"> '+
-	'<u style="color:var(--lm-tc,#fff); font-size:13px; cursor:pointer;" align="right" onclick="nosoups(); return false">' + _lmHTx('misc.helper.noSoups') + '</u><br>'+
-	'<img src="https://www.legendmod.ml/LMexpress/assets/icons/vanillapic.jpg" alt="' + _lmHT('misc.helper.vanillaBetter') + '" id="vanillaset" onclick="vanillabetter(); return false" class="img-rounded" width="20%" height="50">' +
-	'<u style="color:var(--lm-tc,#fff); font-size:13px; cursor:pointer;" align="right" onclick="vanillabetter(); return false">' + _lmHTx('misc.helper.vanillaBetter') + '</u><br>'+
-	'<img src="https://www.legendmod.ml/LMexpress/assets/icons/galaxybanner.jpg" alt="' + _lmHT('misc.helper.galaxy') + '" id="galaxyset" onclick="galaxysettings(); return false" class="img-rounded" width="20%" height="50">' +
-	'<u style="color:var(--lm-tc,#fff); font-size:13px; cursor:pointer;" align="left" onclick="galaxysettings(); return false">' + _lmHTx('misc.helper.galaxy') + '</u><br>'+
-	'<img src="https://www.legendmod.ml/LMexpress/assets/icons/iconmod.png" alt="' + _lmHT('misc.helper.legendDefault') + '" id="template-legenddefault" class="img-rounded" width="20%" height="50" onclick="legenddefaultsettings(); return false"> '+
-	'<u style="color:var(--lm-tc,#fff); font-size:13px; cursor:pointer;" align="right" onclick="legenddefaultsettings(); return false">' + _lmHTx('misc.helper.legendDefault') + '</u><br>'+
-	'<img src="https://www.legendmod.ml/LMexpress/assets/icons/iconvanilla.jpg" alt="' + _lmHT('misc.helper.vanillaLike') + '" id="template-vanillalike" class="img-rounded" width="20%" height="50" onclick="vanillalike(); return false"> '+
-	'<u style="color:var(--lm-tc,#fff); font-size:13px; cursor:pointer;" align="right" onclick="vanillalike(); return false">' + _lmHTx('misc.helper.vanillaLike') + '</u><br>'+
-	'<p style="color:var(--lm-mc,#fff); font-size:15px; margin:6px 0;" align="middle"><b>' + _lmHTx('pack.orChooseAnExpansion') + '</b></p></div>'+
+	/* each template is one button (keyboard and screen readers), its picture and name inside */
+	'<div id="settingbanners">' +
+	'<button type="button" class="lm-mi-tpl" data-tpl="agarioWhite"><img src="https://www.legendmod.ml/LMexpress/assets/icons/iconagario.png" alt="" class="img-rounded" height="50"><span>' + _lmHTx('misc.helper.agarioWhite') + '</span></button>' +
+	'<button type="button" class="lm-mi-tpl" data-tpl="noSoups"><img src="https://www.legendmod.ml/LMexpress/assets/icons/iconnosoup.png" alt="" class="img-rounded" height="50"><span>' + _lmHTx('misc.helper.noSoups') + '</span></button>' +
+	'<button type="button" class="lm-mi-tpl" data-tpl="vanillaBetter"><img src="https://www.legendmod.ml/LMexpress/assets/icons/vanillapic.jpg" alt="" class="img-rounded" height="50"><span>' + _lmHTx('misc.helper.vanillaBetter') + '</span></button>' +
+	'<button type="button" class="lm-mi-tpl" data-tpl="galaxy"><img src="https://www.legendmod.ml/LMexpress/assets/icons/galaxybanner.jpg" alt="" class="img-rounded" height="50"><span>' + _lmHTx('misc.helper.galaxy') + '</span></button>' +
+	'<button type="button" class="lm-mi-tpl" data-tpl="legendDefault"><img src="https://www.legendmod.ml/LMexpress/assets/icons/iconmod.png" alt="" class="img-rounded" height="50"><span>' + _lmHTx('misc.helper.legendDefault') + '</span></button>' +
+	'<button type="button" class="lm-mi-tpl" data-tpl="vanillaLike"><img src="https://www.legendmod.ml/LMexpress/assets/icons/iconvanilla.jpg" alt="" class="img-rounded" height="50"><span>' + _lmHTx('misc.helper.vanillaLike') + '</span></button>' +
+	'</div>'+
+	'<p style="color:var(--lm-mc,#fff); font-size:15px; margin:6px 0;" align="middle"><b>' + _lmHTx('pack.orChooseAnExpansion') + '</b></p>'+
 	/* the click is bound once by LMexpress.js (lmDyingLightStartup): data-lm-dl="on" turns it on */
 	/* i18n-ok: Dying Light is the game's name */
 	'<div class="lm-dl-template"><a class="lm-dl-banner" href="#" role="button" data-lm-dl="on"><img height="70" src="https://www.legendmod.ml/LMexpress/assets/dyinglight/interface/banner2-950.webp" alt="Dying Light" style="width: 40%"></a><a href="#" role="button" data-lm-dl="on" style="color:var(--lm-tc,#fff); font-size:13px; text-decoration:underline;">Dying Light</a></div>'+

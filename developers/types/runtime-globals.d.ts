@@ -9,6 +9,10 @@
  * (_lm), the Studio's sidecar of a loaded or saved recording (_lmSide), its library id (_lmLib) and
  * the "being saved" flag; the rest is the array's (compatibility boundary while the recording files
  * are unchecked) */
+/* loader/feature-loaders.js lazy(): a feature loaded on its first call (its calls made while it loads
+ * run in order after it); prepare() loads it without an action and settles true once it is there,
+ * false when the load fails */
+interface LmLazyFeature { (action: string, arg?: unknown): unknown; prepare(): Promise<boolean>; }
 interface LmRecording extends Array<DataView> {
     _lmBytes?: number;
     _lmBytesN?: number;
@@ -339,8 +343,8 @@ interface Window {
     _lmAnalyticsLoad: () => void;
     _lmAnalyticsLoadFailed: boolean;
     /* the lazy opener of the practice arena (the browser probes call it too): the first call loads
-     * the module, then runs the action */
-    lmPractice?: (action: string) => void;
+     * the module, then runs the action; prepare() only loads it (Mod Info) */
+    lmPractice?: ((action: string) => void) & { prepare?: () => Promise<boolean> };
     /* the lazy opener of Replay Studio: the first call loads modules/replaystudio.js, then runs the
      * action ('open' opens the window; arg: the action's own, e.g. [key, at] for 'watch') */
     lmReplayStudio?: (action: string, arg?: unknown) => unknown;

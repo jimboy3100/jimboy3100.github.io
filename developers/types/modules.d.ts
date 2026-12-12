@@ -1165,6 +1165,8 @@ type RsUi = {
     refreshLibrary(): void;
     marksReset(): void;
     onDispose?(reason: string): void;
+    /* a window the player placed back on screen by its drawn size (a phone interface scale change, LMmobile.js) */
+    keepOnScreen?(): void;
 };
 /* LMReplayStudio.core (replaystudio.js): what the window uses of the core; REC (the shown recording),
  * tab and selGen (the selection generation) are getters, read live */

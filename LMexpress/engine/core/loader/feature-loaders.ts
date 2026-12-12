@@ -448,22 +448,29 @@
      * Theme workshop): lazy(load, ready, run, failKey) gives the function that runs a call at once
      * when the feature is there (ready()), else keeps it with the other calls made while load() (its
      * L.load downloads) runs and runs them in order once the feature is there. A failed download
-     * drops them and says so (failKey); the next call loads it again (L.load retries a failed one). */
-    function lazy(load: () => Promise<unknown>, ready: () => boolean, run: (action: string, arg?: unknown) => unknown, failKey: string): (action: string, arg?: unknown) => unknown {
+     * drops them and says so (failKey); the next call loads it again (L.load retries a failed one).
+     * Its prepare() loads the feature without an action and settles true once it is there, false when
+     * the load fails (L.load's own timeout bounds it): a caller that may be gone by then (Mod Info)
+     * decides itself whether to run the action. One promise serves every prepare() of one load. */
+    function lazy(load: () => Promise<unknown>, ready: () => boolean, run: (action: string, arg?: unknown) => unknown, failKey: string): LmLazyFeature {
         const MAX_PENDING_ACTIONS = 128;
         var queue: Array<[string, unknown]> | null = null;
+        var prepared: Promise<boolean> | null = null;
+        var settlePrepared: ((ok: boolean) => void) | null = null;
+        /** @param {boolean} ok */
+        function settle(ok: boolean) {
+            var s = settlePrepared;
+            settlePrepared = null;
+            prepared = null;
+            if (s) s(ok);
+        }
         /* the notice cannot throw into the caller or a second time through .catch(failed) */
         function failed() {
             queue = null;
+            settle(false);
             try { if (window.toastr) toastr.error(lmT(failKey)); } catch (e) { console.warn('[LM] ' + failKey + ':', e); }
         }
-        return function (action, arg) {
-            if (queue) {
-                if (queue.length < MAX_PENDING_ACTIONS) queue.push([action, arg]);
-                return undefined;
-            }
-            if (ready()) return run(action, arg);
-            queue = [[action, arg]];
+        function start() {
             try {
                 Promise.resolve(load()).then(function () {
                     var q = queue || [];
@@ -471,11 +478,28 @@
                     // A script load event is not proof its public API initialized.
                     // Do not re-execute a partially initialized script automatically.
                     if (!ready()) { failed(); return; }
+                    settle(true);
                     q.forEach(function (a) { run(a[0], a[1]); });
                 }).catch(failed);
             } catch (e) { failed(); }
+        }
+        const call = function (action: string, arg?: unknown): unknown {
+            if (queue) {
+                if (queue.length < MAX_PENDING_ACTIONS) queue.push([action, arg]);
+                return undefined;
+            }
+            if (ready()) return run(action, arg);
+            queue = [[action, arg]];
+            start();
             return undefined;
         };
+        call.prepare = function (): Promise<boolean> {
+            if (ready() && !queue) return Promise.resolve(true);
+            var p = prepared || (prepared = new Promise<boolean>(function (res) { settlePrepared = res; }));
+            if (!queue) { queue = []; start(); }
+            return p;
+        };
+        return call;
     }
     /* HUD editor: saved HUD layouts (applied only when one is active); the editor itself loads
      * when it is first opened (Theme > HUD, a hotkey with no default key) */

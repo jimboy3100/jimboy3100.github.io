@@ -6572,7 +6572,9 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         window: at(el('.lm-modal-container'), false), modInfo: at(el('.modal.lm-promo'), false), backdrop: at(el('.lm-modal-overlay'), false),
         textInWindow: at({ nodeType: 3, parentElement: el('.lm-modal-container') }, false), menuOpen: at(el('#overlays'), true),
         slider: !at(el('.lm-modal-container', 'input'), false), select: !at(el('#overlays', 'select'), true), menuClosed: !at(el('#overlays'), false),
-        game: !at(el(), false), editor: !at(el('#lm-ctl-editor'), true), none: !at(null, true)
+        game: !at(el(), false), editor: !at(el('#lm-ctl-editor'), true), none: !at(null, true),
+        /* UI219-R01: Export/Import is a window too, its text boxes keep their own touch */
+        expImp: at(el('#exp-imp'), false), expImpText: !at(el('#exp-imp', 'textarea'), false)
     };
     /* a rotation that changes the interface scale publishes it again once (setHudScale), an unchanged one does not */
     win['lmUiScale'] = () => 1; vm.runInContext('uiScaleSync(); uiScaleSync();', ctx);
@@ -6588,9 +6590,12 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         hud: hudRules.filter((sel) => !new RegExp("'" + sel.replace(/[#,-]/g, (c) => '\\' + c) + "\\{position:fixed!important;[^']*'\\s*\\+\\s*'transform:(translate(X)?\\([^)]*\\) )?scale\\(calc\\(0\\.(5|75) \\* var\\(--lm-ui-scale,1\\)\\)\\)!important").test(src.replace(/\/\*[\s\S]*?\*\//g, ''))),
         fixedLeft: /'transform:(translate[^']*)?scale\(0\.(5|75)\)!important/.test(src),
         windows: src.indexOf("'html.lm-ui-scaled .lm-modal-container:not(.lm-modal-container .lm-modal-container):not(.lm-promo .lm-modal-container){scale:var(--lm-win-scale,1)}'") > 0 &&
-            src.indexOf("'html.lm-ui-scaled body>.lm-modal-container{transform-origin:0 0}'") > 0 && src.indexOf("'html.lm-ui-scaled .modal.lm-promo .modal-dialog{scale:var(--lm-win-scale,1);transform-origin:50% 0}'") > 0
+            src.indexOf("'html.lm-ui-scaled body>.lm-modal-container{transform-origin:0 0}'") > 0 && src.indexOf("'html.lm-ui-scaled .modal.lm-promo .modal-dialog{scale:var(--lm-win-scale,1);transform-origin:50% 0}'") > 0,
+        /* UI219-R01: Export/Import at the same scale from its top left (centred by its translateX(-50%)), its
+         * full-screen dim (its box shadow) grown by the same factor */
+        expImp: src.indexOf("'html.lm-ui-scaled #exp-imp{scale:var(--lm-win-scale,1);transform-origin:0 0;box-shadow:0 0 0 calc(100vmax / var(--lm-win-scale,1)) rgba(0,0,0,.55),0 8px 32px rgba(0,0,0,.5)}'") > 0
     };
-    const sheetOk = sheet.hud.length === 0 && !sheet.fixedLeft && sheet.windows;
+    const sheetOk = sheet.hud.length === 0 && !sheet.fixedLeft && sheet.windows && sheet.expImp;
     /* the inline sizes: the fitted leaderboard, the tablet boxes and a collapsed minimap times the scale; one pinch
      * owner for the menu and the windows (the old #overlays listeners are gone); the phone HUD refits on a change */
     const fitLb = ast.symbol('fitLeaderboard'), tab = ast.symbol('tabletAware');
@@ -6600,8 +6605,19 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         collapse: /uiScaleTf\(parseFloat\(mmBase\) \|\| 0\.5\)/.test(src) && !/'scale\(' \+ \(mmNeed\(mm\)\.dataset/.test(src),
         oneOwner: !/menuLayer\.addEventListener/.test(src) && /document\.addEventListener\('touchstart', function \(e\) \{\s*mDist = e\.touches\.length === 2 && pinchUiTarget\(/.test(src) &&
             (src.match(/document\.addEventListener\('touch(start|move|end|cancel)', function[\s\S]{0,1500}?\{ capture: true, passive: (true|false) \}\);/g) || []).filter((x) => /mDist/.test(x)).length === 4,
-        refit: /uiScaleChanged: function \(\) \{\s*uiShown = uiRel\(\);\s*if \(uiRaf\)\s*return;\s*uiRaf = requestAnimationFrame\(function \(\) \{ uiRaf = 0; repositionButtons\(\); \}\);/.test(src)
+        refit: /uiScaleChanged: function \(\) \{\s*uiShown = uiRel\(\);\s*if \(uiRaf\)\s*return;\s*uiRaf = requestAnimationFrame\(function \(\) \{ uiRaf = 0; repositionButtons\(\); placedWindowsOnScreen\(\); \}\);/.test(src)
     };
+    /* UI219-R02: the same refit puts a window the player placed back on screen through its own owner (Replay
+     * Studio's keepOnScreen); none loaded, or one that throws, changes nothing else */
+    vm.runInContext(ast.symbol('placedWindowsOnScreen'), ctx);
+    let kept = 0;
+    vm.runInContext('placedWindowsOnScreen();', ctx);
+    win['LMReplayStudio'] = { ui: { keepOnScreen: () => { kept++; } } };
+    vm.runInContext('placedWindowsOnScreen();', ctx);
+    win['LMReplayStudio'] = { ui: { keepOnScreen: () => { throw new Error('fixture'); } } };
+    vm.runInContext('placedWindowsOnScreen();', ctx);
+    delete win['LMReplayStudio'];
+    inline.refit = inline.refit && kept === 1;
     check('#219 phone interface scale: a two-finger pinch on the menu or a window (not a field, slider, the game or an editor) has one owner; the HUD boxes, tablet sizes, fitted leaderboard and collapsed minimap are their phone size times the interface scale once; windows follow --lm-win-scale',
         Object.values(pinch).every(Boolean) && syncOk && scaleOk && sheetOk && Object.values(inline).every(Boolean), JSON.stringify({ pinch, pubs, scale, sheet, inline }));
     /* the real fitLeaderboard: a HUD layout that takes the phone leaderboard also takes away the tighter rows

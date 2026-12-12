@@ -2092,7 +2092,7 @@ const wrap = (it) => ({
 });
 const fake$ = (x) => (x && x._row ? { closest: (s) => (s === '#og-options' ? { length: 1 } : wrap(x._row)) } : { on() { }, length: 0 });
 const fakeDoc = { getElementById: (id) => (id === 'lm-dep-style' ? {} : { _row: row(id.replace(/-slider$/, '')) }), createElement: () => ({}), head: { appendChild() { } } };
-/* the real row lookup (app-menu-controls.js _lmOptionRow, shared with the Settings search #206) on the fakes */
+/* the real row lookup (app-menu-controls.js _lmOptionRow, the lookup of the "Needs: ..." dimming) on the fakes */
 const depRowOf = vm.runInContext('(function ($, document) { return ({' + mainAst.symbol('_lmOptionRow') + '}); })', ctx)(fake$, fakeDoc);
 const depRefresh = vm.runInContext('(function (app, $, document, lmT) {' + depSrc + 'return refresh; })', ctx)({ _lmMenuText: (k) => (k === 'lmDepNeeds' ? 'Needs' : '<b>' + k + '</b>'), _lmOptionRow: (k) => depRowOf._lmOptionRow(k) }, fake$, fakeDoc, (k, v) => (v ? k + ' ' + v.join(',') : k));
 const dmsDep = vm.runInContext('defaultmapsettings', ctx);

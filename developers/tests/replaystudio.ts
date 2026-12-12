@@ -3336,6 +3336,29 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     }
     check('#146 LM-C14: the Studio window ends above the drawn replay bar and its count (bottom 109px on 640x360, it was 30px over the whole bar); a window too tall for that keeps its stylesheet place; a window moved by hand gets no bottom (' + phone + ', ' + (tall || "''") + ')',
         phone === '109px' && tall === '' && /if \(!W\.style\.top\)\s*W\.style\.bottom = barClearBottom\(\);/.test(uiSrc));
+    /* #219 UI219-R02: a placed window that a phone interface scale change draws bigger (the scale changes only the
+     * drawn size: no resize, no ResizeObserver) is put back on screen by RS.ui.keepOnScreen (LMmobile.js calls it):
+     * 300x100 placed at (700,300) on 1000x400, then drawn 600x200 -> (400,200); its place is not saved */
+    {
+        const box = { left: 700, top: 300, width: 300, height: 100 };
+        const Wk = { style: { left: '700px', top: '300px', bottom: 'auto', transform: 'none', display: '' }, getBoundingClientRect: () => ({ left: box.left, top: box.top, width: box.width, height: box.height }) };
+        let saved = 0;
+        const kc: Record<string, unknown> = { Math, W: Wk, rsNeed: (x: unknown) => x, window: { innerWidth: 1000, innerHeight: 400, localStorage: { setItem() { saved++; } } } };
+        vm.createContext(kc);
+        let src3 = '';
+        /* keepOnScreen by its declaration (the name is also RS.ui's property) */
+        const keepDecl = /\n {4}function keepOnScreen\(\) \{[\s\S]*?\n {4}\}\n/.exec(uiSrc);
+        try { src3 = keepDecl ? ['clampPos', 'placeAt'].map((n) => uiAst.symbol(n)).join('\n') + keepDecl[0] : ''; } catch (_e) { src3 = ''; }
+        if (src3) {
+            vm.runInContext(src3, kc);
+            vm.runInContext('keepOnScreen()', kc);
+            const before = Wk.style.left + ',' + Wk.style.top;
+            box.width = 600; box.height = 200;
+            vm.runInContext('keepOnScreen()', kc);
+            check('#219 UI219-R02: a placed Studio window drawn bigger after a scale change goes back on screen (' + before + ' -> ' + Wk.style.left + ',' + Wk.style.top + '), not saved; RS.ui gives LMmobile its keepOnScreen',
+                before === '700px,300px' && Wk.style.left === '400px' && Wk.style.top === '200px' && saved === 0 && /RS\.ui = \{[^}]*keepOnScreen: keepOnScreen \}/.test(uiSrc));
+        } else check('#219 UI219-R02: keepOnScreen found', false);
+    }
     const rt = _lmReadSource('LMexpress/engine/core/replay/replay-runtime.js').replace(/\r\n/g, '\n');
     const tickAt = rt.indexOf('function lmReplayBarTick()');
     const tick = tickAt < 0 ? '' : rt.slice(tickAt, rt.indexOf('lmReplayBarTick.id = 0;', tickAt));

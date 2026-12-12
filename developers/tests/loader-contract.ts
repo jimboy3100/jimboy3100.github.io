@@ -731,7 +731,102 @@ function verifyLazy(): Promise<void> {
             assert.equal(boundRan[127], 'b-127');
         });
     }).then(() => {
-        console.log('ok lazy features: ordered queue, bound (128), timeout settlement, missing API, synchronous loader failure, action failure, failing notice and retry');
+        /* #218 218-R2: prepare() loads without an action, one promise per load, false on a failed
+         * load (then the next prepare loads again), true once the API is there; calls made meanwhile still run */
+        type Prepared = ReturnType<LazyFn> & { prepare(): Promise<boolean> };
+        let n = 0;
+        let pRes: (() => void) | null = null;
+        let pRej: (() => void) | null = null;
+        let pReady = false;
+        const ranP: string[] = [];
+        const feat = lazy(() => { n++; return new Promise<void>((res, rej) => { pRes = res; pRej = rej; }); }, () => pReady, (a) => ranP.push(String(a)), 'x.prep') as unknown as Prepared;
+        const p1 = feat.prepare();
+        assert.strictEqual(feat.prepare(), p1, 'prepare: one promise while it loads');
+        assert.equal(n, 1, 'prepare: one download');
+        pRej!();
+        const syncFail = (lazy(() => { throw new Error('fixture'); }, () => false, () => { }, 'x.prepSync') as unknown as Prepared).prepare();
+        return Promise.all([p1, syncFail]).then(([ok, okSync]) => {
+            assert.equal(ok, false, 'prepare: a failed load settles false');
+            assert.equal(okSync, false, 'prepare: a synchronous loader failure settles false');
+            assert.equal(ranP.length, 0, 'prepare runs no action');
+            const p3 = feat.prepare();
+            assert.equal(n, 2, 'prepare: after a failure the next prepare loads again');
+            feat('open');
+            assert.equal(n, 2, 'a call while prepare loads shares its download');
+            pReady = true;
+            pRes!();
+            return p3;
+        }).then((ok) => {
+            assert.equal(ok, true, 'prepare: true once the API is there');
+            assert.deepEqual(ranP, ['open'], 'a call made while prepare loaded runs once');
+            return feat.prepare();
+        }).then((ok) => {
+            assert.equal(ok, true, 'prepare: loaded, no new download');
+            assert.equal(n, 2);
+        });
+    }).then(() => {
+        console.log('ok lazy features: ordered queue, bound (128), timeout settlement, missing API, synchronous loader failure, action failure, failing notice, retry and prepare()');
+    });
+}
+
+/* #218 218-R2: Mod Info's Practice action on a cold load (legendhelper.js _lmMiPractice) only loads
+ * it (lmPractice.prepare): Practice opens when the load ends only if the same open of Mod Info is
+ * still shown; after a close or a close and reopen nothing opens; a second press while it loads
+ * starts nothing; a failed load says so and the next press loads it again at once. */
+function verifyModInfoPractice(): Promise<void> {
+    const src = fs.readFileSync(path.join(root, 'LMexpress/utils/legendhelper.js'), 'utf8').replace(/\r\n/g, '\n');
+    const fn = /\nfunction _lmMiPracticeReady\(\)[^\n]*\nfunction _lmMiPractice\(\) \{[\s\S]*?\n\}\n/.exec(src);
+    assert(fn, '_lmMiPractice found');
+    const vars = /\nvar _lmMiSession = 0;/.test(src) && /\nvar _lmMiPracticeWait = -1;/.test(src);
+    assert(vars, 'Mod Info session and Practice wait state found');
+    assert(!/_lmMiPracticeT|setTimeout\(wait/.test(src), 'no readiness polling timer left');
+    /* 218-R3: the templates are buttons (keyboard), Esc asks the window stack, the focus to give back
+     * is taken before the menu is hidden */
+    assert(!/onclick="(agariowhitesettings|nosoups|vanillabetter|galaxysettings|legenddefaultsettings|vanillalike)\(/.test(src), 'no clickable template pictures or underlined texts left');
+    assert.equal((src.match(/<button type="button" class="lm-mi-tpl" data-tpl="/g) || []).length, 6, 'six template buttons');
+    assert(/ws\.escFor\(document\.getElementById\('legendhelper'\), e\)/.test(src), 'Mod Info Esc asks LMWinStack.escFor');
+    const openSrc = /\nfunction openLegendHelper\(\) \{[\s\S]*?\n\}\n/.exec(src);
+    assert(openSrc && openSrc[0].indexOf('_lmMiLastFocus =') >= 0 && openSrc[0].indexOf('_lmMiLastFocus =') < openSrc[0].indexOf('lmMenuPanelsHide()'), 'the focus is taken before the menu is hidden');
+    type Ctx = { window: Record<string, unknown>; states: string[]; closes: number; opens: string[]; prepares: Array<(ok: boolean) => void>; _lmMiSession: number; _lmMiPracticeWait: number; press(): void };
+    const ctx = { states: [] as string[], closes: 0, opens: [] as string[], prepares: [] as Array<(ok: boolean) => void> } as unknown as Ctx;
+    const lmPractice = Object.assign((a: string) => { ctx.opens.push(a); }, { prepare: () => new Promise<boolean>((res) => { ctx.prepares.push(res); }) });
+    ctx.window = { lmPractice: lmPractice };
+    vm.runInNewContext('var _lmMiSession = 1; var _lmMiPracticeWait = -1;' +
+        'function _lmMiActState(id, k) { states.push(id + ":" + k); }' +
+        'function closeLegendHelper() { closes++; _lmMiSession++; _lmMiPracticeWait = -1; }' + fn![0] + 'press = _lmMiPractice;', ctx);
+    const tick = (): Promise<void> => new Promise<void>((r) => setTimeout(r));
+    ctx.press();
+    ctx.press();
+    assert.equal(ctx.prepares.length, 1, 'a second press while it loads starts nothing');
+    assert.deepEqual(ctx.states, ['practice:misc.modInfo.loading']);
+    assert.equal(ctx.opens.length, 0, 'a cold press does not queue an open');
+    ctx._lmMiSession++; /* closed */
+    ctx.window['LMPractice'] = { run() { } };
+    ctx.prepares[0]!(true);
+    return tick().then(() => {
+        assert.equal(ctx.opens.length, 0, 'closed before the load ended: Practice does not open later');
+        assert.equal(ctx.closes, 0);
+        delete ctx.window['LMPractice'];
+        ctx._lmMiSession++; /* opened again */
+        ctx.press();
+        assert.equal(ctx.prepares.length, 2, 'after a reopen a press loads again');
+        ctx.prepares[1]!(false);
+        return tick();
+    }).then(() => {
+        assert.equal(ctx.states[ctx.states.length - 1], 'practice:misc.modInfo.unavailable', 'a failed load says so');
+        ctx.press();
+        assert.equal(ctx.prepares.length, 3, 'the next press after a failure loads it again at once');
+        ctx.window['LMPractice'] = { run() { } };
+        ctx.prepares[2]!(true);
+        return tick();
+    }).then(() => {
+        assert.equal(ctx.closes, 1, 'loaded in the same open: Mod Info closes');
+        assert.deepEqual(ctx.opens, ['open'], 'and Practice opens once');
+        ctx._lmMiSession++;
+        ctx.press();
+        assert.equal(ctx.prepares.length, 3, 'loaded: no load');
+        assert.deepEqual(ctx.opens, ['open', 'open'], 'loaded: opens at once');
+        console.log('ok Mod Info Practice (#218): load only on a cold press, no open after a close or reopen, one load per press, prompt retry');
     });
 }
 
@@ -6612,7 +6707,7 @@ if (require.main === module) {
     process.on('exit', () => {
         if (!asyncChecksSettled) { console.error('FAIL loader-contract: the async checks never settled'); process.exitCode = 1; }
     });
-    verifyPhoneLoader().then(verifyLoaders).then(verifyLazy).then(verifyBootHardening).then(verifyUserscriptPluginLifecycle).then(verifyLoaderUserscriptSecurity).then(verifyUserscriptBatch3b).then(() => vanillaCoreRecovery).then(verifyServiceWorkerRetirement).catch((e) => { console.error(e); process.exitCode = 1; }).finally(() => { asyncChecksSettled = true; });
+    verifyPhoneLoader().then(verifyLoaders).then(verifyLazy).then(verifyModInfoPractice).then(verifyBootHardening).then(verifyUserscriptPluginLifecycle).then(verifyLoaderUserscriptSecurity).then(verifyUserscriptBatch3b).then(() => vanillaCoreRecovery).then(verifyServiceWorkerRetirement).catch((e) => { console.error(e); process.exitCode = 1; }).finally(() => { asyncChecksSettled = true; });
     verify(fs.readFileSync(path.join(root, 'play.html'), 'utf8'), 'play.html');
 }
 export = verify;
