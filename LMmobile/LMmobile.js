@@ -731,7 +731,11 @@
             const w = window;
             return !!(w.lmxNative || '__lmxAndroid' in w || w.webkit?.messageHandlers?.lmxNativeBridge);
         }
-        const browserFeedback = _lmmTouchOnly && !nativeFeedbackHost();
+        /* Phones and tablets: the primary pointer is a finger. A phone with a built-in pen (S Pen) or a
+         * Bluetooth mouse also reports any-pointer: fine, so it is not _lmmTouchOnly, and it got no
+         * vibration at all (#202); a touch laptop's primary pointer is its trackpad. */
+        const browserFeedback = !nativeFeedbackHost() && (_lmmTouchOnly ||
+            !!(window.matchMedia && matchMedia('(pointer: coarse)').matches));
         const feedbackOptions = [
             ['hapticSplit', 'split', false], ['hapticFeed', 'feed', false],
             ['hapticKill', 'kill', true], ['hapticDeath', 'death', true],
@@ -3441,6 +3445,9 @@
                 }
             }
             catch (e) { }
+            /* the browser: Settings > Sounds > Mobile vibration, as browserPulse */
+            if (typeof defaultmapsettings !== 'undefined' && defaultmapsettings.mobileVibration === false)
+                return;
             try {
                 if (navigator.vibrate)
                     navigator.vibrate(pattern);
@@ -3545,22 +3552,13 @@
             window.addEventListener('pagehide', stopBrowserFeedback);
             window.addEventListener('blur', stopBrowserFeedback);
         }
-        /* Death / losing — watch #stats becoming visible */
-        if (!browserFeedback)
-            (function () {
-                var statsEl = document.getElementById('stats');
-                if (!statsEl)
-                    return;
-                var wasHidden = statsEl.style.display === 'none' || !statsEl.offsetParent;
-                new MutationObserver(function () {
-                    /* (statsEl: checked above) */
-                    var isVisible = mmNeed(statsEl).style.display !== 'none' && mmNeed(statsEl).offsetParent !== null;
-                    if (isVisible && wasHidden) {
-                        vibrate([100, 50, 100]); // double buzz — "ouch"
-                    }
-                    wasHidden = !isVisible;
-                }).observe(statsEl, { attributes: true, attributeFilter: ['style', 'class'] });
-            })();
+        /* Death: the player you control died (LMEvents playerDied, as browserPulse's). The #stats box
+         * this watched no longer exists, so a death never vibrated here. */
+        if (!browserFeedback && window.LMEvents)
+            window.LMEvents.on('playerDied', function (e) {
+                if (e.context !== 'replay' && (e.active || e.scope === 'all'))
+                    vibrate([100, 50, 100]); // double buzz — "ouch"
+            });
         /* New chat message — watch #messages for new children */
         if (!browserFeedback)
             (function () {

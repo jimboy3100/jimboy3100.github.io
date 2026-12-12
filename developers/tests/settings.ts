@@ -4163,6 +4163,66 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         /ctlGear/.test(fs.readFileSync(path.join(root, 'developers/i18n/src/misc.json'), 'utf8'))];
     check('#198 the gear button, its floating panel and their references are gone (LMmobile, multibox, editor, director, types, texts)',
         gearLeft.every((x) => !x), J(gearLeft));
+    /* phone vibration (#202, owner 2026-12-12: "there is no vibration"): the real nativeFeedbackHost, prefs,
+     * browserFeedback, vibrate and the feedback section (browserPulse, its LMEvents hooks, the death fallback) with a
+     * fake navigator.vibrate. A phone whose S Pen or mouse makes any-pointer: fine (not _lmmTouchOnly) vibrates; a
+     * touch laptop does not take the phone path; the native app's death haptic fires (the #stats box it watched is gone) */
+    {
+        const vFrom = mobJs.indexOf('let feedbackBusyUntil'), vTo = mobJs.indexOf('/* New chat message');
+        const vibSrc = [mob.symbol('/boot/nativeFeedbackHost'), mob.symbol('/boot/prefs'), mob.symbol('/boot/feedbackOptions'),
+            mob.symbol('/boot/browserFeedback'),
+            'if (browserFeedback) { for (const [key, , value] of feedbackOptions) prefs[key] = value; prefs.hapticDuration = "normal"; }',
+            mob.symbol('/boot/vibrate'), mobJs.slice(vFrom, vTo), 'this.__bf = browserFeedback;'].join('\n');
+        type VibRun = { bf: boolean, buzz: unknown[], haptic: unknown[], emit: (n: string, d: Record<string, unknown>) => void, hook: ((k: string) => void) | undefined, at: (t: number) => void };
+        const vibRun = (o: { touchOnly: boolean, coarse: boolean, fine: boolean, active?: boolean, setting?: boolean, native?: boolean, context?: string }): VibRun => {
+            const buzz: unknown[] = [], haptic: unknown[] = [], L: Record<string, ((d: unknown) => void)[]> = {};
+            let now = 1000;
+            const mm = (q: string) => ({ matches: q === '(pointer: coarse)' ? o.coarse : q === '(any-pointer: fine)' ? o.fine : false });
+            const win: Record<string, unknown> = {
+                matchMedia: mm, addEventListener() { },
+                LMEvents: { on(n: string, f: (d: unknown) => void) { (L[n] || (L[n] = [])).push(f); }, api: { getContext: () => o.context || 'live', isPlaying: () => true } }
+            };
+            if (o.native) win['lmxNative'] = { haptic(k: string) { haptic.push(k); } };
+            const vctx: Record<string, unknown> = {
+                _lmmTouchOnly: o.touchOnly, window: win, matchMedia: mm, JSON, Math, Object, Array, setTimeout() { },
+                performance: { now: () => now },
+                document: { hidden: false, addEventListener() { }, getElementById() { return null; } },
+                navigator: { vibrate(p: unknown) { buzz.push(p); return true; }, userActivation: { hasBeenActive: o.active !== false } },
+                defaultmapsettings: { mobileVibration: o.setting !== false }
+            };
+            vm.createContext(vctx);
+            vm.runInContext(vibSrc, vctx);
+            return {
+                bf: vctx['__bf'] === true, buzz, haptic, hook: win['_lmMobileBrowserFeedback'] as ((k: string) => void) | undefined,
+                emit: (n, d) => { (L[n] || []).forEach((f) => f(Object.assign({ context: o.context || 'live' }, d))); },
+                at: (t) => { now = t; }
+            };
+        };
+        /* a phone with an S Pen (any-pointer: fine): death, kill (the world's hook), spawn; split stays opt-in */
+        const pen = vibRun({ touchOnly: false, coarse: true, fine: true });
+        pen.emit('playerDied', { active: true });
+        pen.at(2000); if (pen.hook) pen.hook('kill');
+        pen.at(3000); pen.emit('playerSpawned', { active: true });
+        pen.at(4000); pen.emit('split', { count: 1 });
+        const penOk = pen.bf && J(pen.buzz) === J([[80, 60, 100], [40], [30]]);
+        const phone = vibRun({ touchOnly: true, coarse: true, fine: false });
+        phone.emit('playerDied', { active: true });
+        const phoneOk = phone.bf && J(phone.buzz) === J([[80, 60, 100]]);
+        /* the Settings > Sounds switch off, no tap on the page (or the game's frame) yet, a replay: no call */
+        const quiet = [vibRun({ touchOnly: true, coarse: true, fine: false, setting: false }), vibRun({ touchOnly: false, coarse: true, fine: true, active: false }),
+            vibRun({ touchOnly: true, coarse: true, fine: false, context: 'replay' })].map((r) => { r.emit('playerDied', { active: true }); if (r.hook) r.hook('kill'); return r.buzz.length; });
+        /* a touch laptop (trackpad primary): no phone feedback; its death fallback obeys the switch */
+        const lap = vibRun({ touchOnly: false, coarse: false, fine: true }), lapOff = vibRun({ touchOnly: false, coarse: false, fine: true, setting: false });
+        lap.emit('playerDied', { active: true }); lapOff.emit('playerDied', { active: true });
+        const lapOk = !lap.bf && J(lap.buzz) === J([[100, 50, 100]]) && lapOff.buzz.length === 0;
+        /* the native app: its own haptic on death, never navigator.vibrate */
+        const nat = vibRun({ touchOnly: true, coarse: true, fine: false, native: true });
+        nat.emit('playerDied', { active: true });
+        const natOk = !nat.bf && J(nat.haptic) === J(['heavy']) && nat.buzz.length === 0;
+        check('#202 phone vibration: a phone vibrates on death, kill and spawn also with an S Pen or mouse (any-pointer: fine); none with Settings > Sounds > Mobile vibration off, before a tap or in a replay; a touch laptop keeps the old path; the native app gets its death haptic',
+            penOk && phoneOk && quiet.every((n) => n === 0) && lapOk && natOk,
+            J({ pen: [pen.bf, pen.buzz], phone: [phone.bf, phone.buzz], quiet, lap: [lap.bf, lap.buzz, lapOff.buzz], nat: [nat.bf, nat.haptic, nat.buzz] }));
+    }
     /* save (each control saves lm-mobile-prefs; #212: another tab's changes stay, lmBagText), reset (Settings reset link), export / import (LM_EXPORT_KEYS and the
      * import's live reload), the editor (Edit controls, the left-handed preset) */
     const appMenu = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-menu.js'), 'utf8');
