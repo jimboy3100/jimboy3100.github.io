@@ -700,6 +700,11 @@
              * Windows key is the same Meta key. */
             if (key.metaKey && key.keyCode !== 91 && key.keyCode !== 92 && key.keyCode !== 93 && key.keyCode !== 224)
                 return '';
+            /* an IME or Android soft keyboard key (keyCode 229, key 'Process', a composition) names no
+             * key: String.fromCharCode(229) made it 'å', so a hotkey field bound 'å' and it ran that
+             * key's command. A real 'å' key (Nordic layouts) has its own keyCode (221 ']'). */
+            if (key.keyCode === 229 || key.key === 'Process' || key.isComposing)
+                return '';
             var specialKey = '';
             var normalKey = '';
             if (key.ctrlKey || key.keyCode === 17) {

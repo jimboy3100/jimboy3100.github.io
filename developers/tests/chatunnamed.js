@@ -891,7 +891,8 @@ const msgText = (html) => {
         if (delegated)
             delegated.call(box, ev);
     };
-    ['a', 'b', 'c'].forEach((m) => { box.value = m; key(13); appObj.enterChatMessage(); });
+    /* each line outside the previous one's 500 ms window (a chat 99 line starts it too) */
+    ['a', 'b', 'c'].forEach((m) => { appObj.lastMessageSentTime = 0; box.value = m; key(13); appObj.enterChatMessage(); });
     check('EN-4: lines sent in a private room are kept for Up/Down (sent as opcode 99), the box is cleared', sent.join() === 'a,b,c' && JSON.stringify(appObj._lmSentHist) === '["a","b","c"]' && box.value === '', JSON.stringify([sent, appObj._lmSentHist, box.value]));
     check('EN-4: the code after the room window adds no keydown listener of its own for the chat box', capture.length === 0, capture.length);
     key(38);
@@ -3832,6 +3833,10 @@ unnamedLeaderboard();
         const noOwnSender = !/buildChat99View|sendChatMessage|\.sendMessage\(|LMAgarTool/.test(voiceChatJs);
         check('#192 VR-03/06 + VR-N06: .voice-start prevents anchor navigation; dictation uses the typed chat sender (lmSendChatLine) only, which sends FFA op99 when the relay is down; blank transcripts ignored; VoiceBtn untouched', preventCalled && emptyIgnored && sharedLines.join() === '🎤 go left' && relayCalls === 1 && noOwnSender &&
             sent99Views.length === 1 && sent99Views[0].getUint8(0) === 99 && greenKeptOnEnd && voiceBtnMock['untouched'] === 'yes' && !('#VoiceBtn1 background-color' in cssSolo), JSON.stringify({ preventCalled, emptyIgnored, sharedLines, relayCalls, noOwnSender, sent99: sent99Views.length, greenKeptOnEnd, cssSolo }));
+        /* the line only chat 99 took (relay closed) started the 500 ms window, as a relay line and sendCommand do */
+        const soloAt = cSolo['application'].lastMessageSentTime;
+        const againKept = realSend.call(cSolo['application'], 'again') === false && sent99Views.length === 1 && relayCalls === 1;
+        check('lmSendChatLine: a line sent only as the game server\'s chat 99 (relay closed) sets lastMessageSentTime; the next line within 500 ms is kept, not sent', soloAt > 0 && againKept, JSON.stringify({ soloAt, againKept, sent99: sent99Views.length, relayCalls }));
     }
 }
 /* The team command menu (right-click: Attack, Fight, Run, gui-context-chat.js openContextMenu, the real code)
@@ -5274,6 +5279,20 @@ function miniScriptsChecks() {
     const retired = domSrc.indexOf('Cutnames') < 0 && bindSrc.indexOf('Cutnames') < 0 && copySrc.indexOf('tcm-names') < 0 &&
         copySrc.indexOf('fonts.googleapis') < 0 && /lm-mini-diagnostics[\s\S]*lm-mini-history[\s\S]*lm-mini-streamer/.test(domSrc);
     check('#195 Mini Scripts row: hiding the row closes its panel (opening does not); the Copy Names button, its binding, collector and web font are gone, the three actions are in the row', openNoClose && closedWithRow && retired, JSON.stringify({ openNoClose, closedWithRow, retired, closed }));
+}
+/* getPressedKey (hotkeys-setup.js, the real method): an IME or Android soft keyboard key (keyCode 229,
+ * key 'Process', a composition) names no key (it was 'å', so a hotkey field bound 'å'); a real 'å' key
+ * of a Nordic layout keeps its own keyCode's name */
+{
+    const gpCtx = { hotkeys: {} };
+    vm.createContext(gpCtx);
+    vm.runInContext('var hs = {' + mainAst.symbol('getPressedKey') + '};', gpCtx);
+    const gp = (ev) => gpCtx['hs'].getPressedKey(ev);
+    const got = [
+        gp({ keyCode: 229, key: 'Process' }), gp({ keyCode: 229, key: 'Unidentified' }), gp({ keyCode: 229, ctrlKey: true }),
+        gp({ keyCode: 65, key: 'a', isComposing: true }), gp({ keyCode: 221, key: 'å', code: 'BracketRight' }), gp({ keyCode: 65, key: 'a' })
+    ];
+    check('getPressedKey: keyCode 229 / Process / a composition is no key (no \'å\' binding or command); a real å key (221) and A stay', JSON.stringify(got) === JSON.stringify(['', '', '', '', ']', 'A']), JSON.stringify(got));
 }
 testHelpers.finishPromise(outgoingTranslation().then(incomingTranslation).then(translatedTypedLine).then(scriptTranslatedLine).then(a06ChatAndClipboardGuards).then(subsystemBugAuditChecks).then(miniScriptsChecks), () => {
     console.log(failed ? failed + ' FAILED' : 'all ok');

@@ -2959,6 +2959,11 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     sio.applyPulledSync(pairedHkSnap, 20.1, from);
     check('#146 LM-ORG-04 / A05-2 sync: rejecting either bindings or inventory rolls back both durable & live hotkeys and keeps revision', rejHkOk && rejKnownOk && rev() === 20.1 && store.getItem('ogarioHotkeys') === J({ Q: 'hk-split' }) &&
         store.getItem('ogarioHotkeysKnown') === J(['hk-split', 'hk-feed']), J({ rejHkOk, rejKnownOk, rev: rev(), hk: store.getItem('ogarioHotkeys'), known: store.getItem('ogarioHotkeysKnown') }));
+    /* bindings pulled from an older version's device: the live ones get the stored hotkeys' load migrations
+     * (the real lmRenameOldHotkeys and migrateBrowserSpecificHotkeys) */
+    vm.runInContext(mainAst.symbol('lmRenameOldHotkeys') + '\nvar hotkeysCommand = {};\nvar hotkeysSetup = {' + mainAst.symbol('migrateBrowserSpecificHotkeys') + '};', sctx);
+    sio.applyPulledSync({ ogarioHotkeys: J({ Q: 'hk-screenshotMode', p: 'hk-feed' }), ogarioHotkeysKnown: J(['hk-split', 'hk-feed']) }, 20.2, from);
+    check('sync pull: the pulled bindings get the load migrations (a merged command\'s key moves, an old key name is renamed)', J(sctx['hotkeys']) === J({ Q: 'hk-showHUD', F1: 'hk-feed' }) && rev() === 20.2, J([sctx['hotkeys'], rev()]));
     store.setItem('_lmSyncMeta', J({ updatedAt: 20 }));
     /* LM-ORG-13 / RA-16-03: settlement follows a durable write, but precedes the live load. */
     store.setItem('ogarioThemeSettings', J({ mainColor: '#111111' }));
@@ -3627,6 +3632,15 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         JSON.parse(ls.getItem('ogarioHotkeys'))['Q'] === 'hk-feed' &&
         ls.getItem('lmSettingsHistory') === null;
     check('#146 LM-ORG-07: rollbackHistory rolls back all domains on storage or history write failure', keyFailClean && histFailClean && okClean, J({ keyFailClean, histFailClean, okClean }));
+    /* a restored entry of an older version: the live bindings get the stored hotkeys' load migrations
+     * (the real lmRenameOldHotkeys and migrateBrowserSpecificHotkeys), once more changing nothing */
+    vm.runInContext(mainAst.symbol('lmRenameOldHotkeys') + '\nvar hotkeysCommand = {};\nvar legendmod6 = {' + mainAst.symbol('migrateBrowserSpecificHotkeys') + '};', rCtx);
+    seed();
+    ls.setItem('lmSettingsHistory', J([{ id: 'm1', t: Date.now(), bag: 'ogarioHotkeys', diff: { Q: ['hk-screenshotMode', 'hk-split'], p: ['hk-feed', null] } }]));
+    const resMig = io.rollbackHistory('m1');
+    const migHk = J(rCtx['hotkeys']);
+    vm.runInContext('lmRenameOldHotkeys(hotkeys); legendmod6.migrateBrowserSpecificHotkeys();', rCtx);
+    check('history restore: the restored bindings get the load migrations (a merged command\'s key moves, an old key name is renamed), idempotently', resMig && migHk === J({ Q: 'hk-showHUD', F1: 'hk-feed' }) && J(rCtx['hotkeys']) === migHk, J({ resMig, migHk }));
     /* A05-3 (LM-ORG-07 peer-owned rollback) & A05-4 (LM-ORG-07 / STATE-10 held.user restore) */
     const peerBacking = new Map();
     let injectPeerOnHotkeys = false;

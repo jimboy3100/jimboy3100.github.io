@@ -322,7 +322,11 @@
                  * Sent after the relay, which shows our own line; else AgarTool's echo shows it. */
                 var sentRelay = app.sendChatMessage(101, text);
                 var sentAT = !!(window.LMAgarTool && window.LMAgarTool.sendChat(text, sentRelay || sent99));
-                return !!(sentRelay || sent99 || sentAT);
+                /* every line that went out starts the 500 ms window, also one only the game server's
+                 * chat 99 (or AgarTool) took: sendChatMessage sets it only for the relay's copy */
+                var sent = !!(sentRelay || sent99 || sentAT);
+                if (sent) app.lastMessageSentTime = Date.now();
+                return sent;
             };
             /* "/fr text" (_lmSendTranslated): every copy is the translation; the game server's chat 99
              * and AgarTool got the typed "/fr text". No chat path open: the text stays */
