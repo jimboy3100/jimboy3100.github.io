@@ -1824,6 +1824,13 @@ const msgText = (html: string): string | null => {
         check('#199 phone: 4x / 16x go above the picture-in-picture button that stands partly above the minimap (bottom 165px; 132px put them over it)',
             smallR.style['bottom'] === '165px', smallR.style['bottom']);
     }
+    /* #199 browser check: the tooltip a press leaves on a shortcut button sits on the row, over its neighbours, and took
+     * the next press on them (with a mouse during its fade, on a touch screen until another press) */
+    {
+        const css = fs.readFileSync(path.join(_root, 'LMexpress', 'css', 'ogario.v3.css'), 'utf8');
+        check('#199 tooltips never take a press (pointer-events:none on .tooltip): a press on a button a tooltip covers reaches it',
+            /(^|\n)\.tooltip\{[^}]*pointer-events:none/.test(css.replace(/\r/g, '')), 'no pointer-events:none in the .tooltip rule');
+    }
     /* the minimap tap (the real tap-to-toggle section): it enlarges what is drawn small and shrinks what is
      * drawn enlarged. A flag kept from the last tap was the wrong way round after a HUD layout took the
      * minimap (its inline enlargement put aside) or a layout picked ended the boost: that tap did nothing */

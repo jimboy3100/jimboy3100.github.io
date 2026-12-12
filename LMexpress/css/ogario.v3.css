@@ -178,8 +178,11 @@ label:hover{
 .clearfix{
     clear:both 
 }
+/* a tooltip never takes a press: one left by a tap or a click (the shortcut row's sit on the row, over the
+ * neighbouring buttons) took the next press on the button it covered (#199 browser check) */
 .tooltip{
-    font-size:14px 
+    font-size:14px;
+    pointer-events:none 
 }
 #helloContainer[data-logged-in="1"] .btn-play{
     margin-left:0;
