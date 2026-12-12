@@ -114,9 +114,18 @@ keys keep their established names; the catalogue records them, it moves nothing.
   (`LMmobile.js` `savePrefs`, `lm-mobile-prefs`) and the Practice configuration (`practice.js` `saveCfg`,
   `lmPracticeCfg`) save the same way, with the same helper. The screenshot options (`smalltools.js`
   `setShotOpt`, `lmSmallTools`) put each changed option over the options stored now (read again).
-  Not merged per key: the notifications' preferences have their own per-field merge (`saveNow`); the radial
-  menu, the analytics objectives, the HUD and touch layouts hold lists or named collections that would need
-  their own merge rule.
+  The HUD layouts (`hudeditor.js` `save`, `lmHudLayouts`) and the touch control layouts (`LMmobile-editor.js`
+  `save`, `lm-mobile-layouts`) merge per layout (`mergeStore` / `mergeLayouts` with `lmBagMergeRows`): a layout
+  the tab changed, added or deleted since it last read or wrote the store is its own, every other layout is the
+  stored one (one deleted in another tab stays deleted), the active name and each other field by the same rule;
+  an active name whose layout is gone after the merge falls back to none, as a read does. A layout the tab
+  deleted stays deleted when an older version's whole save brings it back unchanged (a tombstone kept in
+  memory for the session, never stored). A gone or damaged store gets the tab's whole store, as before.
+  Not merged per key: the notifications' preferences have their own per-field merge (`saveNow`); the analytics
+  objectives read the store again on every save; the radial menu (`lmRadialMenu`) stays one whole save on
+  purpose: its explicit Save writes the whole ring the editor shows, read when the editor opens, and its slots
+  are not positions (`cleanRadial` drops empty slots and repeats, so a per-slot merge could place a command
+  twice or move the others).
 - Sync: the hub page (`settings-sync-frame.js`) gives and takes settings only while its own site's
   Cross-domain settings sync is on (`settingsAutoSync`; unreadable or damaged stored settings count as off).
 - A new stored key: give it one owner, add its entry to `developers/audit/storage.json` (and to

@@ -338,17 +338,59 @@
     /** @type {HeStore | null} */
     var store: HeStore | null = null;
     var storeReadBlocked = false;
+    /* #212 two tabs: the layouts this tab deleted this session (their row then; memory only, never stored) */
+    var tomb: Record<string, string> = Object.create(null) as Record<string, string>;
+    /* the store's rows for the two-tab merge (map-settings.js lmBagRows / lmBagMergeRows): each layout under 'L:'
+     * and its name in lower case (names are told apart so, findIndex), the active name and the two editor prefs */
+    /** @param {HeStore} st @returns {Record<string, unknown>} */
+    function storeMap(st: HeStore): Record<string, unknown> {
+        var m = Object.create(null) as Record<string, unknown>;
+        m['active'] = st.active; m['snap'] = st.prefs.snap; m['grid'] = st.prefs.grid;
+        for (var i = 0; i < st.list.length; i++) m['L:' + st.list[i].name.toLowerCase()] = st.list[i];
+        return m;
+    }
+    /* #212: the stored layouts with the ones this tab changed, added or deleted since it last read or wrote the
+     * store put over them (per layout; the active name and each pref by the same rule); an active name whose
+     * layout is gone after that: none, as a read of the store has it. A gone or damaged store: this tab's, as before. */
+    /** @param {Record<string, unknown> | null} stored @param {LmBagSeen} seen @param {HeStore} st @param {Record<string, string>} rows @returns {LmBagWrite} */
+    function mergeStore(stored: Record<string, unknown> | null, seen: LmBagSeen, st: HeStore, rows: Record<string, string>): LmBagWrite {
+        var whole = JSON.stringify(st);
+        if (!stored || !Array.isArray(stored['list'])) return { text: whole, kept: false, gone: null };
+        var src = storeMap(cleanStore(stored));
+        var m = lmBagMergeRows(src, lmBagRows(src), storeMap(st), rows, seen, tomb);
+        /** @type {HeStore} */
+        var out: HeStore = { v: 1, active: '', list: [], prefs: { snap: m['snap'] !== false, grid: typeof m['grid'] === 'number' ? m['grid'] : 0 } };
+        for (var k in m) {
+            /* a cleaned layout of either side (storeMap of a cleanStore result) */
+            if (k.slice(0, 2) === 'L:') out.list.push(m[k] as HeLayout);
+        }
+        var a = findIndex(out.list, m['active']);
+        out.active = a >= 0 ? out.list[a].name : '';
+        var text = JSON.stringify(out);
+        return { text: text, kept: text !== whole, gone: null };
+    }
     function load() {
         if (store) return store;
         var raw = null;
         try { raw = W.localStorage.getItem(KEY); } catch (e) { storeReadBlocked = true; }
         store = cleanStore(raw);
+        /* #212: the store and this tab's rows as read: what a save compares with (map-settings.js lmBagText) */
+        if (!storeReadBlocked && typeof lmBagNote === 'function') lmBagNote(KEY, raw, lmBagRows(storeMap(store)));
         return store;
     }
     function save() {
         try {
             var current = load();
             if (storeReadBlocked) return false;
+            /* #212: the layouts another tab changed, added or deleted stay (lmBagText, mergeStore); one tab writes
+             * the same bytes as before; a refused read or write notes nothing */
+            if (typeof lmBagText === 'function' && typeof lmBagMergeRows === 'function') {
+                var ls = W.localStorage, rows = lmBagRows(storeMap(current));
+                var w = lmBagText(KEY, ls.getItem(KEY), current, rows, function (stored, seen) { return mergeStore(stored, seen, current, rows); });
+                if (w.text !== null) ls.setItem(KEY, w.text);
+                lmBagNote(KEY, w.text, rows, w.kept, null);
+                return true;
+            }
             W.localStorage.setItem(KEY, JSON.stringify(current)); return true;
         } catch (e) { return false; }
     }
@@ -581,10 +623,11 @@
     api.deleteLayout = function (name) {
         var st = load(), i = findIndex(st.list, name);
         if (i < 0) return false;
-        var n = st.list[i].name, before = { list: st.list.slice(), active: st.active };
+        var n = st.list[i].name, before = { list: st.list.slice(), active: st.active }, row = JSON.stringify(st.list[i]);
         st.list.splice(i, 1);
         if (st.active === n) st.active = '';
         if (!save()) { st.list = before.list; st.active = before.active; return false; }
+        tomb['L:' + n.toLowerCase()] = row;
         if (!preview) refresh();
         syncSelect();
         return true;
@@ -705,7 +748,7 @@
     };
     /* the entry the drawn layout has for a box (a copy), or null */
     api.entry = function (id) { var c = comps(); return c && c[id] ? clone(c[id]) : null; };
-    api._internal = { load: load, save: save, comps: comps, eff: function () { return eff; }, measureBox: measureBox, view: view, tx: tx, reset: function () { store = null; storeReadBlocked = false; } };
+    api._internal = { load: load, save: save, comps: comps, eff: function () { return eff; }, measureBox: measureBox, view: view, tx: tx, reset: function () { store = null; storeReadBlocked = false; tomb = Object.create(null) as Record<string, string>; } };
 
     /* ═══ Theme > HUD: layout picker + Edit HUD button ═══ */
 

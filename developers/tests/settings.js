@@ -5590,7 +5590,204 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         }
         r['smallTools'] = sr;
     }
-    check('#212 two tabs: settings, theme and hotkeys changed in two tabs both stay, the same key is the last tab\'s, a refused read or write at any step loses nothing and writes no part, an older version\'s whole save then this one keeps both, a Restore elsewhere stays, one tab writes the same bytes; the same for the chat commands, the gamepad buttons, the touch preferences and the Practice configuration; the screenshot options per option', Object.keys(r).every((k) => Object.values(r[k]).every(Boolean)), J(r));
+    /* the named collections, per layout: the HUD layouts (the whole hudeditor.js without a page: its API over the store)
+     * and the touch control layouts (LMmobile-editor.js load / save / deleteNamed / saveNamed; the old code deletes in
+     * the dialog as deleteNamed does). Different layouts edited in each tab both stay; the same layout is the last
+     * tab's; a layout deleted in one tab stays deleted while the other edits another one, also after an older
+     * version's whole save brings it back unchanged (the session's tombstone), but one created there again stays; an
+     * active name whose layout the other tab deleted falls back to none; a refused write or read keeps the stored
+     * text and the next save writes both tabs' changes; one tab writes the same bytes as before */
+    {
+        const lsU = { lsRead(k) { try {
+                return { ok: true, value: store.getItem(k) };
+            }
+            catch (e) {
+                return { ok: false, value: null };
+            } },
+            lsWritable(k) { const rd = lsU.lsRead(k); return rd.ok && rd.value === null; } };
+        const HK = 'lmHudLayouts', MK = 'lm-mobile-layouts';
+        const heJs = fs.readFileSync(path.join(root, 'LMexpress/modules/hudeditor.js'), 'utf8');
+        const heTab = () => { const x = tab(); vm.runInContext(heJs, x.t); const he = x.t['LMHudEditor']; he._internal.load(); return he; };
+        const HE0 = { v: 1, active: 'A', list: [{ name: 'A', c: { leaderboard: { lock: true } } }, { name: 'B', c: { minimap: { hide: true } } }, { name: 'C', c: {} }], prefs: { snap: true, grid: 0 } };
+        const X1 = { team: { lock: true } }, X2 = { time: { hide: true } }, X3 = { stats: { h: 'l', x: 10, v: 't', y: 20, s: 1 } };
+        const hs = () => {
+            const o = got(HK), c = {};
+            o.list.forEach((l) => { c[l.name] = J(l.c); });
+            return { active: o.active, names: o.list.map((l) => l.name), c, grid: o.prefs.grid };
+        };
+        const heStart = () => { reset(); mem.set(HK, J(HE0)); };
+        const hr = {};
+        heStart();
+        {
+            const A = heTab(), B = heTab();
+            A.saveLayout('A', X1);
+            B.saveLayout('B', X2);
+            A.saveLayout('C', X3);
+            const o = hs();
+            hr['differentLayouts'] = o.c['A'] === J(X1) && o.c['B'] === J(X2) && o.c['C'] === J(X3);
+        }
+        heStart();
+        {
+            const A = heTab(), B = heTab();
+            A.saveLayout('A', X1);
+            B.saveLayout('A', X2);
+            A.saveLayout('B', X3);
+            const o = hs();
+            hr['sameLayout'] = o.c['A'] === J(X2) && o.c['B'] === J(X3) && o.names.length === 3;
+        }
+        heStart();
+        {
+            const A = heTab(), B = heTab();
+            A.deleteLayout('B');
+            B.saveLayout('C', X1);
+            const o1 = hs();
+            B.setPrefs({ grid: 16 });
+            const o2 = hs();
+            /* an older version's whole save brings B back as A deleted it; then B made again elsewhere stays */
+            mem.set(HK, J(HE0));
+            A.setPrefs({ grid: 8 });
+            const o3 = hs();
+            const Cn = heTab();
+            Cn.saveLayout('B', X2);
+            A.setPrefs({ grid: 32 });
+            const o4 = hs();
+            hr['deleteVsEdit'] = J(o1.names) === J(['A', 'C']) && o1.c['C'] === J(X1) && J(o2.names) === J(['A', 'C']) && o2.grid === 16 &&
+                o3.names.indexOf('B') < 0 && o3.grid === 8 && o4.c['B'] === J(X2) && o4.grid === 32;
+        }
+        heStart();
+        {
+            const A = heTab(), B = heTab();
+            B.deleteLayout('B');
+            A.applyLayout('B', true);
+            const o = hs();
+            hr['activeGone'] = o.active === '' && o.names.indexOf('B') < 0;
+        }
+        heStart();
+        {
+            const A = heTab(), B = heTab();
+            B.saveLayout('B', X2);
+            const before = mem.get(HK);
+            failSet = true;
+            const w1 = A.saveLayout('A', X1);
+            failSet = false;
+            const writeKept = mem.get(HK) === before && w1 === '';
+            failGet = true;
+            const w2 = A.saveLayout('A', X1);
+            failGet = false;
+            const readKept = mem.get(HK) === before && w2 === '';
+            A.saveLayout('A', X1);
+            const o = hs();
+            hr['refused'] = writeKept && readKept && o.c['A'] === J(X1) && o.c['B'] === J(X2) && o.names.length === 3;
+        }
+        heStart();
+        {
+            const A = heTab();
+            let same = true;
+            for (const f of [() => A.saveLayout('A', X1), () => A.saveLayout('New', X2), () => A.applyLayout('New', true), () => A.deleteLayout('B'), () => A.setPrefs({ snap: false, grid: 8 })]) {
+                f();
+                same = same && mem.get(HK) === J(A._internal.load());
+            }
+            hr['oneTab'] = same;
+        }
+        r['hudLayouts'] = hr;
+        /* the touch control layouts */
+        const edS = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMmobile/LMmobile-editor.js'), 'utf8'), 'LMmobile-editor.js');
+        let hasDel = true;
+        try {
+            edS.symbol('/deleteNamed');
+        }
+        catch (e) {
+            hasDel = false;
+        }
+        const edCode = '(function (W) {\nfunction edNeed(v) { return v; }\nfunction toast() { }\nfunction T(k) { return k; }\nvar work = null;\n' + edS.through('/KEY', 'cleanStore') + '\n' +
+            edS.through('/storeUnread', 'save') + '\n' + (hasDel ? edS.symbol('/deleteNamed') : 'function deleteNamed(n) { delete store.named[n]; if (store.active === n) store.active = null; save(); }') + '\n' + edS.symbol('/saveNamed') +
+            '\nreturn { saveNamed: function (n, p) { work = JSON.parse(JSON.stringify(p)); return saveNamed(n); }, del: deleteNamed, snap: function (v) { store.snap = v; return save(); },' +
+            ' current: function (o, l) { store.current[o] = l; return save(); }, whole: function () { return JSON.stringify(store); } };\n})';
+        const edTab = () => { const x = tab(); return vm.runInContext(edCode, x.t)({ lmUtil: lsU, localStorage: store }); };
+        const L1 = { controls: { split: { cx: 0.5, cy: 0.5, s: 1 } } }, L2 = { controls: { feed: { cx: 0.2, cy: 0.3, s: 1.2 } } }, L3 = { controls: { x4: { cx: 0.7, cy: 0.1, s: 0.9 } } };
+        const P = (l, q = null) => ({ landscape: l, portrait: q });
+        const MB0 = { v: 1, current: P(null), named: { One: P(L1), Two: P(L2), Three: P(null, L1) }, active: 'One', snap: true, barBottom: false };
+        const ms = () => {
+            const o = got(MK), n = {};
+            Object.keys(o.named).forEach((k) => { n[k] = J(o.named[k]); });
+            return { named: n, active: o.active, snap: o.snap, current: J(o.current) };
+        };
+        const mbStart = () => { reset(); mem.set(MK, J(MB0)); };
+        const mr = {};
+        mbStart();
+        {
+            const A = edTab(), B = edTab();
+            A.saveNamed('One', P(L2));
+            B.saveNamed('Two', P(L3));
+            A.saveNamed('Three', P(L1, L3));
+            const o = ms();
+            mr['differentLayouts'] = o.named['One'] === J(P(L2)) && o.named['Two'] === J(P(L3)) && o.named['Three'] === J(P(L1, L3));
+        }
+        mbStart();
+        {
+            const A = edTab(), B = edTab();
+            A.saveNamed('One', P(L2));
+            B.saveNamed('One', P(L3));
+            A.snap(false);
+            const o = ms();
+            mr['sameLayout'] = o.named['One'] === J(P(L3)) && o.snap === false && Object.keys(o.named).length === 3;
+        }
+        mbStart();
+        {
+            const A = edTab(), B = edTab();
+            A.del('Two');
+            B.saveNamed('Three', P(L3));
+            const o1 = ms();
+            B.current('landscape', L2);
+            const o2 = ms();
+            mem.set(MK, J(MB0));
+            A.snap(false);
+            const o3 = ms();
+            const Cn = edTab();
+            Cn.saveNamed('Two', P(L3));
+            A.snap(true);
+            const o4 = ms();
+            mr['deleteVsEdit'] = J(Object.keys(o1.named)) === J(['One', 'Three']) && o1.named['Three'] === J(P(L3)) && J(Object.keys(o2.named)) === J(['One', 'Three']) &&
+                o2.current === J(P(L2)) && !('Two' in o3.named) && o3.snap === false && o4.named['Two'] === J(P(L3)) && o4.snap === true;
+        }
+        mbStart();
+        {
+            const A = edTab(), B = edTab();
+            B.del('Two');
+            A.saveNamed('Two', P(L2));
+            const o = ms();
+            mr['activeGone'] = o.active === null && !('Two' in o.named);
+        }
+        mbStart();
+        {
+            const A = edTab(), B = edTab();
+            B.saveNamed('Two', P(L3));
+            const before = mem.get(MK);
+            failSet = true;
+            const w1 = A.saveNamed('One', P(L2));
+            failSet = false;
+            const writeKept = mem.get(MK) === before && w1 === null;
+            failGet = true;
+            const w2 = A.saveNamed('One', P(L2));
+            failGet = false;
+            const readKept = mem.get(MK) === before && w2 === null;
+            A.saveNamed('One', P(L2));
+            const o = ms();
+            mr['refused'] = writeKept && readKept && o.named['One'] === J(P(L2)) && o.named['Two'] === J(P(L3)) && Object.keys(o.named).length === 3;
+        }
+        mbStart();
+        {
+            const A = edTab();
+            let same = true;
+            for (const f of [() => A.saveNamed('One', P(L2)), () => A.saveNamed('New', P(L3)), () => A.del('Two'), () => A.current('portrait', L1), () => A.snap(false)]) {
+                f();
+                same = same && mem.get(MK) === A.whole();
+            }
+            mr['oneTab'] = same;
+        }
+        r['mobileLayouts'] = mr;
+    }
+    check('#212 two tabs: settings, theme and hotkeys changed in two tabs both stay, the same key is the last tab\'s, a refused read or write at any step loses nothing and writes no part, an older version\'s whole save then this one keeps both, a Restore elsewhere stays, one tab writes the same bytes; the same for the chat commands, the gamepad buttons, the touch preferences and the Practice configuration; the screenshot options per option; the HUD and touch control layouts per layout (a deletion stays, an active name whose layout is gone falls back to none)', Object.keys(r).every((k) => Object.values(r[k]).every(Boolean)), J(r));
 }
 /* S10 #212: the persistence catalogue (developers/audit/storage.json) names every key, key family and
  * IndexedDB database the first-party sources use, with its one owner and its export / sync / sensitive

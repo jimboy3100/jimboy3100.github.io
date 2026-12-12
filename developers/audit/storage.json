@@ -1604,6 +1604,52 @@
       "verdict": "Two tabs of one site: each change reads the stored options again and changes only its own option (setShotOpt, #212), so another tab's change of the other option stays and the tab that changes an option last wins it; one tab writes the same bytes as before."
     },
     {
+      "key": "lmHudLayouts",
+      "writers": [
+        {
+          "file": "LMexpress/modules/hudeditor.ts",
+          "how": "save: the whole store { v, active, list, prefs } as this tab holds it (load() keeps it for the session), with each layout saved, applied or deleted, each pref change, and an old position adopted or a box placed by its own handle; nothing is written after a failed read (storeReadBlocked)"
+        },
+        {
+          "file": "LMexpress/engine/core/app/app-menu.ts",
+          "how": "import (LM_EXPORT_KEYS, lmImportExtras), then HE._internal.reset() and the active layout applied again"
+        }
+      ],
+      "verdict": "Two tabs of one site: save writes the whole store only while the store still holds the text this tab last read or wrote; otherwise it reads the store again and merges per layout (lmBagText with hudeditor.ts mergeStore and map-settings.ts lmBagMergeRows, #212): a layout this tab changed, added or deleted since then is its own, every other layout is the stored one (one this tab has unchanged and the store lacks was deleted in another tab and stays deleted), the active name and each pref by the same rule; an active name whose layout is gone after the merge falls back to none, as a read does. A layout this tab deleted stays deleted when an older version's whole save brings it back unchanged (a tombstone in memory for the session, never stored); one changed or made again elsewhere since stays. A gone or damaged store gets this tab's whole store, as before. A refused read or write writes nothing and notes nothing. The tab keeps showing its own layouts until it reads the store again."
+    },
+    {
+      "key": "lm-mobile-layouts",
+      "writers": [
+        {
+          "file": "LMmobile/LMmobile-editor.ts",
+          "how": "save: the whole store { v, current, named, active, snap, barBottom } with each Save of the editor, named layout saved or deleted (deleteNamed), Snap and the bar position; nothing replaces layouts whose read failed (lmUtil.lsWritable)"
+        },
+        {
+          "file": "LMmobile/LMmobile.ts",
+          "how": "the share code's import (Settings > Mobile / Touch): the decoded layouts written whole, then LMMobileEditor.reload"
+        },
+        {
+          "file": "LMexpress/engine/core/app/app-menu.ts",
+          "how": "import (LM_EXPORT_KEYS, lmImportExtras), then ME.reload"
+        }
+      ],
+      "verdict": "Two tabs of one site: save writes the whole store only while the store still holds the text this tab last read or wrote; otherwise it reads the store again and merges per named layout (lmBagText with LMmobile-editor.ts mergeLayouts and map-settings.ts lmBagMergeRows, #212): a named layout this tab changed, added or deleted since then is its own, every other one the stored one (one deleted in another tab stays deleted); each orientation of the current layout, the active name, snap and barBottom by the same rule; an active name that names no layout after the merge falls back to none, as a read does. A layout this tab deleted stays deleted when an older version's whole save brings it back unchanged (a tombstone in memory for the session, never stored). A gone or damaged store gets this tab's whole store, as before. The share code's import and the settings import replace the store whole, as an import does."
+    },
+    {
+      "key": "lmRadialMenu",
+      "writers": [
+        {
+          "file": "LMexpress/modules/smalltools.ts",
+          "how": "the radial menu editor's Save: { v, items } with the ring as the editor shows it (read from the store when the editor opens)"
+        },
+        {
+          "file": "LMexpress/engine/core/settings/map-settings.ts",
+          "how": "import (LM_EXPORT_KEYS, lmImportExtras)"
+        }
+      ],
+      "verdict": "Whole save, kept on purpose (#212): the ring is one ordered list written only by an explicit Save of the whole editor state, and its slots are not positions that can be merged one by one: cleanRadial drops empty slots and repeated commands, so a command's index moves when an earlier slot is emptied, and a per-slot merge of two tabs could place a command twice or move the others. The editor reads the stored ring when it opens, so only two editors open at the same time in two tabs can meet, and then the last Save is the ring the player chose last."
+    },
+    {
       "key": "languagemod",
       "writers": [
         {

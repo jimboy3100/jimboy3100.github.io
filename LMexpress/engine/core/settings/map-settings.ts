@@ -1271,6 +1271,27 @@ function lmBagText(name: string, raw: string | null, viewObj: object, rows: Reco
     var text = stored === null && !n ? null : JSON.stringify(out);
     return { text: text, kept: kept, gone: gone };
 }
+/** The rows of a collection (the named HUD and touch layouts), for an owner's merge of lmBagText: stored and view
+ * map a row's key to its value (a layout under its name, a field under its own key), storedRows / rows their rows,
+ * seen the store as this tab last read or wrote it, tomb the rows this tab deleted this session (key: the row it
+ * had then; kept in memory only). A row this tab changed, added or deleted since then is its own; any other row is
+ * the stored one, so a row this tab has unchanged that the store lacks was deleted in another tab and stays
+ * deleted. A stored row this tab deleted earlier this session that is back unchanged (an older version's whole
+ * save) stays deleted too; changed there since, it is the other tab's. The stored rows keep their order, this
+ * tab's new ones follow. */
+function lmBagMergeRows(stored: Record<string, unknown>, storedRows: Record<string, string>, view: Record<string, unknown>, rows: Record<string, string>, seen: LmBagSeen, tomb: Record<string, string> | null): Record<string, unknown> {
+    var out = Object.create(null) as Record<string, unknown>, sk = Object.keys(stored), vk = Object.keys(view), i, k;
+    for (i = 0; i < sk.length; i++) {
+        k = sk[i];
+        if (rows[k] !== seen.rows[k]) { if (rows[k] !== undefined) out[k] = view[k]; }
+        else if (rows[k] !== undefined || !tomb || tomb[k] !== storedRows[k]) out[k] = stored[k];
+    }
+    for (i = 0; i < vk.length; i++) {
+        k = vk[i];
+        if (!Object.prototype.hasOwnProperty.call(stored, k) && rows[k] !== seen.rows[k]) out[k] = view[k];
+    }
+    return out;
+}
 /* The settings export carries these stored keys with the gameplay settings: the configuration of
  * the phone controls, the gamepad and the add-on windows. Configuration only: never game history,
  * statistics, recordings, watch lists, backups, secrets or plugin code. type: 'o' an object, 'a' an

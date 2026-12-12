@@ -235,10 +235,44 @@
     /* the last read of the saved layouts failed (the storage threw, #212): an empty set serves this
      * session, and save() replaces nothing that was not read (lmUtil.lsWritable) */
     var storeUnread = false;
+    /* #212 two tabs: the named layouts this tab deleted this session (their row then; memory only, never stored) */
+    var tomb: { [key: string]: string } = Object.create(null) as { [key: string]: string };
+    /* the store's rows for the two-tab merge (map-settings.js lmBagRows / lmBagMergeRows): each orientation of the
+     * current layout, each named layout under 'N:' and its name, the active name, snap and barBottom */
+    function layoutMap(st: LmMobileLayoutStore): { [key: string]: unknown } {
+        var m = Object.create(null) as { [key: string]: unknown };
+        m['c:landscape'] = st.current.landscape; m['c:portrait'] = st.current.portrait;
+        m['active'] = st.active; m['snap'] = st.snap; m['barBottom'] = st.barBottom;
+        Object.keys(st.named).forEach(function (n) { m['N:' + n] = st.named[n]; });
+        return m;
+    }
+    /* #212: the stored layouts with the ones this tab changed, added or deleted since it last read or wrote the
+     * store put over them (per named layout; each orientation, the active name, snap and barBottom by the same
+     * rule); an active name whose layout is gone after that: none, as a read of the store has it. A gone or
+     * damaged store: this tab's, as before. */
+    function mergeLayouts(stored: { [key: string]: unknown } | null, seen: LmBagSeen, st: LmMobileLayoutStore, rows: { [key: string]: string }): LmBagWrite {
+        var whole = JSON.stringify(st);
+        if (!stored || !isObj(stored['named'])) return { text: whole, kept: false, gone: null };
+        var src = layoutMap(cleanStore(stored));
+        var m = lmBagMergeRows(src, lmBagRows(src), layoutMap(st), rows, seen, tomb), out = emptyStore();
+        /* the values are of a cleaned store of either side (layoutMap of a cleanStore result) */
+        out.current.landscape = m['c:landscape'] as LmMobileLayout | null;
+        out.current.portrait = m['c:portrait'] as LmMobileLayout | null;
+        Object.keys(m).forEach(function (k) { if (k.slice(0, 2) === 'N:') out.named[k.slice(2)] = m[k] as LmMobileLayoutPair; });
+        var a = m['active'];
+        out.active = typeof a === 'string' && own(out.named, a) ? a : null;
+        out.snap = m['snap'] !== false;
+        out.barBottom = m['barBottom'] === true;
+        var text = JSON.stringify(out);
+        return { text: text, kept: text !== whole, gone: null };
+    }
     function load() {
         var rd = W.lmUtil.lsRead(KEY);
         storeUnread = !rd.ok;
-        return cleanStore(rd.value);
+        var st = cleanStore(rd.value);
+        /* #212: the store and this tab's rows as read: what a save compares with (map-settings.js lmBagText) */
+        if (rd.ok && typeof lmBagNote === 'function') lmBagNote(KEY, rd.value, lmBagRows(layoutMap(st)));
+        return st;
     }
     var store = load();
     function save() {
@@ -246,7 +280,17 @@
             if (!W.lmUtil.lsWritable(KEY)) { toast('error', T('misc.editor.saveFailed')); return false; }
             storeUnread = false;
         }
-        try { W.localStorage.setItem(KEY, JSON.stringify(store)); return true; }
+        try {
+            /* #212: the layouts another tab changed, added or deleted stay (lmBagText, mergeLayouts); one tab
+             * writes the same bytes as before; a refused read or write notes nothing */
+            if (typeof lmBagText === 'function' && typeof lmBagMergeRows === 'function') {
+                var cur = store, rows = lmBagRows(layoutMap(cur));
+                var w = lmBagText(KEY, W.localStorage.getItem(KEY), cur, rows, function (stored, seen) { return mergeLayouts(stored, seen, cur, rows); });
+                if (w.text !== null) W.localStorage.setItem(KEY, w.text);
+                lmBagNote(KEY, w.text, rows, w.kept, null);
+            } else W.localStorage.setItem(KEY, JSON.stringify(store));
+            return true;
+        }
         catch (e) { toast('error', T('misc.editor.saveFailed')); return false; }
     }
     /* plain text through the one owner, LM.ui.toast (theme/ui-kit.js, on the game page with this file):
@@ -954,9 +998,7 @@
                 render();
             }));
             it.appendChild(btn('✕', 'misc.editor.del', function () {
-                delete store.named[n];
-                if (store.active === n) store.active = null;
-                save();
+                deleteNamed(n);
                 showLayouts();
             }));
              edNeed(layDlg).appendChild(it);
@@ -998,6 +1040,13 @@
              edNeed(layDlg).appendChild(pit);
         });
          edNeed(ov).appendChild(layDlg);
+    }
+    /* a named layout deleted (the dialog's ✕); #212: once saved, its row is the session's tombstone (tomb) */
+    function deleteNamed(n: string) {
+        var row = own(store.named, n) ? JSON.stringify(store.named[n]) : '';
+        delete store.named[n];
+        if (store.active === n) store.active = null;
+        if (save() && row) tomb['N:' + n] = row;
     }
     function saveNamed(name: string) {
         var n = cleanName(name);
