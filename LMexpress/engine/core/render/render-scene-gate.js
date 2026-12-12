@@ -637,12 +637,12 @@
                 }
             }
             /*
-             * Replay post-processing belongs to Canvas.
+             * Replay post-processing belongs to Canvas. RP-HOST: only the replay connection
+             * (lmIsReplayConn), not a live address with "replay" in its path.
              */
             if (!_ord &&
-                LM.ws &&
-                LM.ws.indexOf('replay') !==
-                    -1 &&
+                typeof lmIsReplayConn === 'function' &&
+                lmIsReplayConn(LM) &&
                 (window
                     .replayGreyScale ||
                     window

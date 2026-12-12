@@ -11,6 +11,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
  * node developers/tests/replaystudio.js */
 const sourcePaths = require("./lib/source-paths");
 const vm = require("vm");
+const fs = require("fs");
+const path = require("path");
 const i18n = require("./lib/i18n-env");
 /* the engine's address helpers (stats/history-badges.js, loaded before ws-client.js and app-menu.js) */
 const hostHelpersMod = require("./lib/host-helpers");
@@ -1303,6 +1305,10 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                     delete e.l._lmConnState; return C.inReplay(); };
                 const res = [host('wss://x/replay', 'open'), host('wss://live.example/replay?x=1', 'open'), host('wss://imsolo.pro.replay:2000'), host('', 'replay'), host('lm-practice:1', 'practice'), host('wss://eu.example:443', 'open')];
                 check('P14: inReplay: live /replay addresses false, imsolo.pro.replay and the replay state true, Practice and live false (' + res.join() + ')', res.join() === 'false,false,true,true,false,false');
+                /* the scene gate's replay colour filters (Canvas2D fallback) take the same answer: a live address
+                 * with "replay" in its path and a saved Studio colour filter keeps the GPU path */
+                const gate = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'render', 'render-scene-gate.ts'), 'utf8');
+                check('RP-HOST: the scene gate sends only the replay connection (lmIsReplayConn) to Canvas2D for the replay colour filters, never "replay" in a live address', /lmIsReplayConn\(LM\) &&\s*\(\s*window\s*\.replayGreyScale/.test(gate) && !/indexOf\(\s*'replay'\s*\)/.test(gate));
             }
             /* 7. a new array under the same key, while playing and while a seek runs: the session ends, the new one opens at 0;
              * a restart on the same socket puts back the packet-zero state, it is not taken again */
