@@ -17,6 +17,20 @@ function _lmShopTileName(tile) {
     var img = tile.querySelector('img');
     return img ? String(img.getAttribute('name') || '') : '';
 }
+/* the effect is a tile of this Shop's catalogue */
+function _lmShopOffered(shop, name) {
+    return !!name && _lmShopTiles(shop).some(function (t) { return _lmShopTileName(t) === name; });
+}
+/* a tile whose picture failed (or an effect in use that is not offered here): its name as text in it */
+function _lmShopNameIn(tile, name) {
+    tile.classList.add('lm-shop-img-failed');
+    if (tile.querySelector('.lm-shop-name'))
+        return;
+    var span = document.createElement('span');
+    span.className = 'lm-shop-name';
+    span.textContent = name;
+    tile.appendChild(span);
+}
 /* the marks of the selected and the used effect, "In use", the field and the buttons */
 function _lmShopRender() {
     var S = _lmShopS, shop = S.shop;
@@ -25,6 +39,7 @@ function _lmShopRender() {
     var used = _lmShopEquipped(), sel = S.selected;
     var app = window.application;
     var can = app && typeof app._lmCanUseSpecialEffect === 'function' ? app._lmCanUseSpecialEffect.bind(app) : null;
+    var valid = app && typeof app._lmIsSpfxIdValid === 'function' ? app._lmIsSpfxIdValid.bind(app) : null;
     var usedTile = null;
     _lmShopTiles(shop).forEach(function (tile) {
         var name = _lmShopTileName(tile);
@@ -32,7 +47,16 @@ function _lmShopRender() {
         tile.classList.toggle('lm-shop-selected', isSel);
         tile.classList.toggle('lm-shop-equipped', isUsed);
         tile.setAttribute('aria-pressed', isSel ? 'true' : 'false');
-        tile.classList.toggle('lm-shop-locked', !!can && !!name && !can(name));
+        /* review R5: not a known effect (invalid) and Premium only are told apart, in the tooltip and the
+         * accessible name, also on a tile whose picture failed */
+        var invalid = !!valid && !!name && !valid(name);
+        var locked = !invalid && !!can && !!name && !can(name);
+        tile.classList.toggle('lm-shop-locked', locked);
+        tile.classList.toggle('lm-shop-invalid', invalid);
+        var label = name + (invalid ? ' - ' + lmT('shop.useFailed') : locked ? ' - ' + lmT('shop.locked') : '') +
+            (tile.classList.contains('lm-shop-img-failed') ? ' - ' + lmT('shop.imageFailed') : '');
+        tile.title = label;
+        tile.setAttribute('aria-label', label);
         if (isUsed && !usedTile)
             usedTile = tile;
     });
@@ -51,8 +75,9 @@ function _lmShopRender() {
         else if (used) {
             /* in use but not offered here (another category's day, a licence): its name */
             var box = document.createElement('div');
-            box.className = 'skin-box lm-shop-equipped lm-shop-img-failed';
+            box.className = 'skin-box lm-shop-equipped';
             box.setAttribute('data-name', used);
+            _lmShopNameIn(box, used);
             box.title = used + ' - ' + lmT('shop.notInCatalogue');
             inUse.appendChild(box);
         }
@@ -68,7 +93,7 @@ function _lmShopRender() {
         field.value = sel;
     var useB = shop.querySelector('#UseEffect'), stopB = shop.querySelector('#UseEffect2');
     if (useB)
-        useB.disabled = !sel || sel === used;
+        useB.disabled = !sel || sel === used || !_lmShopOffered(shop, sel);
     if (stopB)
         stopB.disabled = !used;
 }
@@ -85,6 +110,11 @@ function loadSpecialEffectSkin(_e) {
         toastr.warning(lmT('shop.noEffect'));
         return;
     }
+    /* only an effect this Shop offers (review R3) */
+    if (!S.shop || !_lmShopOffered(S.shop, pick)) {
+        toastr.warning(lmT('shop.useFailed'));
+        return;
+    }
     var app = window.application;
     if (!app || typeof app.setLocalSpecialEffect !== 'function' || typeof app._lmCanUseSpecialEffect !== 'function') {
         toastr.warning(lmT('shop.useFailed'));
@@ -99,7 +129,7 @@ function loadSpecialEffectSkin(_e) {
         toastr.warning(lmT('shop.notPremium'));
         return;
     }
-    if (app.setLocalSpecialEffect(pick) === false) {
+    if (app.setLocalSpecialEffect(pick) !== true) {
         toastr.warning(lmT('shop.useFailed'));
         _lmShopRender();
         return;
@@ -119,14 +149,18 @@ function loadSpecialEffectSkin(_e) {
 /* Stop: no effect, here and for the others */
 function _lmShopStop() {
     var had = !!_lmShopEquipped();
-    /* a blocked storage must never keep the local or relay state */
+    var app = window.application;
+    /* review R3: removed only once the application took it (no application or a refusal: told, nothing changed);
+     * then the stored choice (a blocked storage keeps no local or relay state: the application's is the one in use) */
+    if (!app || typeof app.setLocalSpecialEffect !== 'function' || app.setLocalSpecialEffect(null) !== true) {
+        toastr.warning(lmT('shop.useFailed'));
+        _lmShopRender();
+        return;
+    }
     try {
         localStorage.removeItem('isActualUsingSpecialEffectsSkin');
     }
     catch (e) { }
-    var app = window.application;
-    if (app && typeof app.setLocalSpecialEffect === 'function')
-        app.setLocalSpecialEffect(null);
     if (had)
         toastr.info(lmT('shop.erased'));
     _lmShopRender();
@@ -145,6 +179,13 @@ function _lmShopCloseNow() {
     catch (e) {
         console.warn('[LM SHOP] cleanup failed:', e);
     } });
+    /* shop.js's own listeners of this open (Esc on window) */
+    if (shop) {
+        try {
+            shop.dispatchEvent(new Event('lm-shop-close'));
+        }
+        catch (e) { }
+    }
     var back = S.back;
     S.shop = null;
     S.back = null;
@@ -170,21 +211,32 @@ window._lmShopInit = function (openId) {
     S.shop = shop;
     var act = document.activeElement;
     S.back = act && act !== document.body && !shop.contains(act) ? act : null;
-    S.selected = _lmShopEquipped();
+    /* the effect in use is selected only when this Shop offers it (else it is shown in In use only, review R3) */
+    var eq = _lmShopEquipped();
+    S.selected = _lmShopOffered(shop, eq) ? eq : '';
     var winShop = shop;
     winShop._lmEsc = true;
-    /* the window's taps, wheel and typing stay out of the game (the windows' shared shield) */
-    if (window.LM && window.LM.ui && typeof window.LM.ui.shield === 'function')
-        window.LM.ui.shield(shop);
-    var failText = lmT('shop.imageFailed');
-    var lockText = lmT('shop.locked');
+    /* the shield, the keys and Esc: shop.js, from the window's insertion */
+    /* a picture that failed: the effect's name in its place (error does not bubble: captured). Listened to before
+     * any picture gets its address; one that failed before (a cached failure) is marked below (review R5) */
+    var markFailed = function (img) {
+        var tile = img.closest('.skin-box');
+        if (tile && !tile.classList.contains('lm-shop-img-failed')) {
+            _lmShopNameIn(tile, _lmShopTileName(tile));
+            _lmShopRender();
+        }
+    };
+    shop.addEventListener('error', function (e) {
+        var t = e.target;
+        if (t && t.tagName === 'IMG')
+            markFailed(t);
+    }, true);
     _lmShopTiles(shop).forEach(function (tile) {
         var img = tile.querySelector('img'), name = _lmShopTileName(tile);
         tile.setAttribute('role', 'button');
         tile.setAttribute('tabindex', '0');
         tile.setAttribute('data-name', name);
         tile.title = name;
-        tile.setAttribute('data-lock', lockText);
         if (img) {
             img.alt = name;
             img.setAttribute('loading', 'lazy');
@@ -192,6 +244,8 @@ window._lmShopInit = function (openId) {
             var src = img.getAttribute('data-original');
             if (src && !img.getAttribute('src'))
                 img.setAttribute('src', src);
+            else if (img.getAttribute('src') && img.complete && !img.naturalWidth)
+                markFailed(img);
         }
     });
     var emptyText = lmT('shop.emptyCategory');
@@ -203,17 +257,6 @@ window._lmShopInit = function (openId) {
         p.textContent = emptyText;
         w.appendChild(p);
     });
-    /* a picture that failed: the effect's name in its place (error does not bubble: captured) */
-    shop.addEventListener('error', function (e) {
-        var t = e.target;
-        if (!t || t.tagName !== 'IMG')
-            return;
-        var tile = t.closest('.skin-box');
-        if (tile) {
-            tile.classList.add('lm-shop-img-failed');
-            tile.title = _lmShopTileName(tile) + ' - ' + failText;
-        }
-    }, true);
     var show = function (link) {
         var id = String(link.getAttribute('href') || '').slice(1);
         Array.prototype.forEach.call(shop.querySelectorAll('#nav a[href]'), function (a) {
@@ -264,19 +307,13 @@ window._lmShopInit = function (openId) {
         e.stopPropagation();
         _lmShopSelect(_lmShopTileName(tile));
     });
-    /* Esc closes it when it is the window in front (winstack.js), as the other windows */
-    var onKey = function (e) {
-        if (e.key !== 'Escape' && e.keyCode !== 27)
-            return;
-        if (!shop.isConnected)
-            return;
-        var ws = window.LMWinStack;
-        if (ws && typeof ws.escFor === 'function' && !ws.escFor(shop, e))
-            return;
-        _lmShopCloseNow();
-    };
-    window.addEventListener('keydown', onKey);
-    S.offs.push(function () { window.removeEventListener('keydown', onKey); });
+    /* the effect in use changed elsewhere (team-panels.js: an entitlement lost, the start's restore; a script):
+     * the marks and the buttons follow while the window is open (review R3) */
+    if (window._lmHooks) {
+        var onSpfx = function () { _lmShopRender(); };
+        window._lmHooks.on('localSpfxChange', onSpfx);
+        S.offs.push(function () { window._lmHooks.off('localSpfxChange', onSpfx); });
+    }
     var first = shop.querySelector('#nav a[href].active') || shop.querySelector('#nav a[href]');
     if (first)
         show(first);

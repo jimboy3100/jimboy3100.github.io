@@ -17,7 +17,8 @@
         var modal = document.getElementById('specialShopModal');
         if (modal)
             modal.remove();
-        var backdrop = document.querySelector('.modal-backdrop');
+        /* the page's own backdrop only (bootstrap puts it on body): never one inside another window */
+        var backdrop = document.querySelector('body > .modal-backdrop');
         if (backdrop)
             backdrop.remove();
         if (document.body)

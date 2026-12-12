@@ -4296,6 +4296,8 @@ async function runRest() {
             } return false; };
             el['addEventListener'] = (t, fn, cap) => { (el.ls[t] = el.ls[t] || []).push({ fn, cap: !!cap }); };
             el['removeEventListener'] = (t, fn) => { el.ls[t] = (el.ls[t] || []).filter((l) => l.fn !== fn); };
+            el['dispatchEvent'] = (ev) => { for (const l of (el.ls[ev.type] || []).slice())
+                l.fn(ev); return true; };
             el['focus'] = () => { if (docRef)
                 docRef.activeElement = el; };
             el.cloneNode = () => {
@@ -4358,6 +4360,7 @@ async function runRest() {
         let clanVal = '';
         const toasts = [];
         const winLs = {};
+        const hookLs = {};
         const makeJq = (sel) => {
             const o = {
                 val: (v) => {
@@ -4416,7 +4419,15 @@ async function runRest() {
             clanTagLc: Buffer.from('ZZX', 'latin1').toString('base64'),
             tempAnimatedCoolArray: ['bomb'],
             _lmShopOpenId: 1,
-            skins: []
+            Event: function (t) { this.type = t; },
+            skins: [],
+            /* lib-guard.js-shaped hooks: the Shop follows localSpfxChange of setLocalSpecialEffect */
+            _lmHooks: {
+                on: (n, f) => { (hookLs[n] = hookLs[n] || []).push(f); },
+                off: (n, f) => { hookLs[n] = (hookLs[n] || []).filter((k) => k !== f); },
+                has: (n) => !!(hookLs[n] || []).length,
+                emit: (n, d) => { (hookLs[n] || []).slice().forEach((f) => f(d)); }
+            }
         };
         shopCtx['window'] = shopCtx;
         shopCtx['LM'] = shopCtx['legendmod'];
@@ -4443,7 +4454,8 @@ async function runRest() {
         W._lmShopOpenId = 1;
         W._lmShopInit(1);
         W._lmShopInit(1);
-        const initOnce = (shop.ls['click'] || []).length === 1 && (winLs['keydown'] || []).length === 1;
+        /* review 7644274748 R1: nothing on window here (the keys and Esc are shop.js's, per open), one hook listener */
+        const initOnce = (shop.ls['click'] || []).length === 1 && !(winLs['keydown'] || []).length && (hookLs['localSpfxChange'] || []).length === 1;
         const one = (s) => shop.querySelector(s);
         const catalogue = () => Object.keys(CAT).map((id) => id + ':' + one('#' + id).querySelectorAll('.skin-box img').map((i) => i.attrs['name']).join(',')).join('|');
         const before = catalogue();
@@ -4571,31 +4583,96 @@ async function runRest() {
         const navLinks = one('#nav').querySelectorAll('a');
         fire(navLinks[2], 'click');
         const catSwitch = one('#animatedLikeGif').style['display'] === '' && one('#imgur').style['display'] === 'none' && navLinks[2].attrs['aria-selected'] === 'true';
-        (winLs['keydown'] || []).slice().forEach((f) => f({ key: 'Escape', keyCode: 27 }));
-        const escClosed = !shop.isConnected && !(winLs['keydown'] || []).length && otherBackdrop.isConnected &&
+        /* the close tells shop.js's listeners of this open (its Esc on window) that the window goes */
+        let closeTold = 0;
+        shop['addEventListener']('lm-shop-close', () => { closeTold++; });
+        W._lmShopClose();
+        const escClosed = !shop.isConnected && closeTold === 1 && !(hookLs['localSpfxChange'] || []).length && otherBackdrop.isConnected &&
             body.classList.contains('modal-open') && doc.activeElement === opener;
         W._lmShopClose();
+        shopCtx['proLicenceUID'] = null;
         shop = buildShop(2);
+        /* review R5: a picture that failed before the init (a cached failure) is marked too */
+        const hatImg = shop.querySelectorAll('[data-lm-cat] img').filter((i) => i.attrs['name'] === 'Hat')[0];
+        hatImg.attrs['src'] = hatImg.attrs['data-original'];
+        Object.assign(hatImg, { complete: true, naturalWidth: 0 });
         body.appendChild(shop);
         W._lmShopOpenId = 2;
         W._lmShopInit(2);
-        const reopenMarks = J(inUseNames()) === J(['Vip']);
+        /* the effect in use (Vip) is not offered here: In use shows it, nothing is selected, Use stays off */
+        const reopenMarks = J(inUseNames()) === J(['Vip']) && one('#skin-url').value === '' && one('#UseEffect').disabled === true;
+        const tileOf = (n) => one('[data-lm-cat]').parentNode.querySelectorAll('[data-lm-cat] .skin-box').filter((b) => b.attrs['data-name'] === n)[0];
+        const hatTile = tileOf('Hat'), badTile = tileOf('NotAnEffect');
+        const r5 = {
+            cachedFail: hatTile.classList.contains('lm-shop-img-failed') && hatTile.querySelectorAll('.lm-shop-name').map((x) => x['textContent']).join() === 'Hat',
+            lockedLabel: hatTile.classList.contains('lm-shop-locked') && hatTile.attrs['aria-label'] === 'Hat - shop.locked - shop.imageFailed',
+            invalidLabel: badTile.classList.contains('lm-shop-invalid') && !badTile.classList.contains('lm-shop-locked') && badTile.attrs['aria-label'] === 'NotAnEffect - shop.useFailed'
+        };
+        /* review R3: the effect in use changed elsewhere (no Shop call): the marks follow while it is open */
+        shopCtx['proLicenceUID'] = 'LIC1';
+        appFull.setLocalSpecialEffect('Close');
+        const follows = J(inUseNames()) === J(['Close']) && J(marked('lm-shop-equipped')) === J(['Close']);
+        /* review R3: a Stop the application refuses changes nothing (the stored choice stays) and is told */
+        const realSet = appFull.setLocalSpecialEffect;
+        appFull.setLocalSpecialEffect = () => false;
+        store['isActualUsingSpecialEffectsSkin'] = 'Close';
+        toasts.length = 0;
+        stop();
+        const stopRefused = store['isActualUsingSpecialEffectsSkin'] === 'Close' && J(toasts) === J(['w:shop.useFailed']) && J(inUseNames()) === J(['Close']);
+        appFull.setLocalSpecialEffect = realSet;
         W._lmShopClose();
-        const closed = !shop.isConnected && !(winLs['keydown'] || []).length;
-        check('#209 SHOP-R05 scoped close: Esc / close remove only the Shop and its key listener, other backdrops and body classes stay, focus returns; categories switch; a reopen restores the marks from the state', catSwitch && escClosed && closed && reopenMarks, { catSwitch, escClosed, closed, reopenMarks });
+        const closed = !shop.isConnected && !(winLs['keydown'] || []).length && !(hookLs['localSpfxChange'] || []).length;
+        check('#209 SHOP-R05 scoped close: the close removes only the Shop and its listeners (tells shop.js\'s), other backdrops and body classes stay, focus returns; categories switch; a reopen restores the marks from the state', catSwitch && escClosed && closed && reopenMarks, { catSwitch, escClosed, closed, reopenMarks });
+        check('#209 review R3/R5: the marks follow a change made elsewhere, a refused Stop keeps the choice, an effect not offered is not selected; a cached failed picture shows the name, locked and unknown effects told apart in the label', follows && stopRefused && Object.values(r5).every(Boolean), Object.assign({ follows, stopRefused }, r5));
+        /* review R4: a free animated effect is free from its definition, without the Shop's list of the open */
+        const listNow = shopCtx['tempAnimatedCoolArray'];
+        shopCtx['tempAnimatedCoolArray'] = [];
+        shopCtx['proLicenceUID'] = null;
+        animatedSkins['Only_For_Shiro'] = { id: 'Only_For_Shiro', frames: [{ id: 'x' }] };
+        animatedSkins['star'] = { id: 'star', frames: [{ id: 's1' }] };
+        const r4 = {
+            def: appFull._lmCanUseSpecialEffect('star'),
+            shiro: !appFull._lmCanUseSpecialEffect('Only_For_Shiro'),
+            nickKey: !appFull._lmCanUseSpecialEffect('ShopTester'),
+            premium: !appFull._lmCanUseSpecialEffect('Hat')
+        };
+        delete animatedSkins['Only_For_Shiro'];
+        delete animatedSkins['star'];
+        shopCtx['tempAnimatedCoolArray'] = listNow;
+        check('#209 review R4: a free animated effect (a definition) is usable without the Shop opened; restricted ones, a player\'s running animation under a nick and Premium ones are not', Object.values(r4).every(Boolean), r4);
         /* #209 SHOP-R10 + R05/R06/R07 in shop.js: its free animated list is made again on each open from the
          * definitions only (a player's running animation under a nick is no catalogue entry), it does not
          * grow; the window goes on <body> with its own backdrop and one close path; the stylesheet is scoped */
         const shopJs = rd('LMexpress/shop/shop.js');
         const appended = [];
         let closes = 0;
+        const mkShopEl = () => {
+            const e = { isConnected: true, ls: {}, addEventListener: (t, f) => { (e.ls[t] = e.ls[t] || []).push(f); } };
+            return e;
+        };
+        let curShop = null;
+        const sWin = [];
+        const shielded = [];
+        const pend = [];
+        const inits = [];
+        const sToasts = [];
+        const closeShop = (el) => {
+            if (!el || !el.isConnected)
+                return;
+            (el.ls['lm-shop-close'] || []).slice().forEach((f) => f({ type: 'lm-shop-close' }));
+            el.isConnected = false;
+        };
         const sjq = (sel) => {
             const o = {
                 val: () => (sel === '#nick' ? 'Tester' : ''),
-                append: (h) => { if (sel === 'body')
-                    appended.push(h); return o; },
+                append: (h) => { if (sel === 'body') {
+                    appended.push(h);
+                    curShop = mkShopEl();
+                } return o; },
                 after: (h) => { appended.push('AFTER:' + h); return o; },
-                remove: () => o, on: () => o, css: () => o, children: () => o, length: 0
+                remove: () => { if (sel && typeof sel === 'object')
+                    sel.isConnected = false; return o; },
+                on: () => o, css: () => o, children: () => o, length: 0
             };
             return o;
         };
@@ -4607,8 +4684,20 @@ async function runRest() {
                 SomeNick: { id: 'bomb', frames: [{ id: 'b1' }] }, gone: null
             },
             tempAnimatedCoolArray: ['stale', 'bomb'],
-            _lmShopClose: () => { closes++; },
-            _lmLoader: { load: () => new Promise(() => { }) },
+            /* shopscript.js's close: tells the open's listeners, takes the window out */
+            _lmShopClose: () => { closes++; closeShop(curShop); },
+            _lmShopInit: (id) => { inits.push(id); },
+            _lmLoader: { load: () => new Promise((res, rej) => { pend.push({ res, rej }); }) },
+            document: { getElementById: (id) => (id === 'LMShop' ? curShop : null) },
+            addEventListener: (t, fn, cap) => { sWin.push({ t, fn, cap: !!cap }); },
+            removeEventListener: (t, fn, cap) => {
+                const i = sWin.findIndex((l) => l.t === t && l.fn === fn && l.cap === !!cap);
+                if (i >= 0)
+                    sWin.splice(i, 1);
+            },
+            LM: { ui: { shield: (el) => { shielded.push(el); } } },
+            toastr: { error: (m) => { sToasts.push('e:' + m); } },
+            lmT: (k) => k,
             OgVer: '9.9'
         };
         sctx['window'] = sctx;
@@ -4630,6 +4719,42 @@ async function runRest() {
             scopedCss: cssRules.length > 10 && cssRules.every((r) => r.split(',').every((p) => /^#LMShop\b/.test(p.trim())))
         };
         check('#209 SHOP-R10/R05/R06/R07 shop.js: free animated list rebuilt from definitions (no growth, no nick entries), window on <body> with its own backdrop, one close path, theme of the windows, no fixed wait, scoped stylesheet', Object.values(shopJsOk).every(Boolean), Object.assign({}, shopJsOk, { r10 }));
+        /* #209 review R1/R2/R4/R6: per open, from the window's insertion (shopscript.js may still be loading) */
+        const escLs = () => sWin.filter((l) => l.t === 'keydown');
+        const lastShop = curShop;
+        const r1 = {
+            /* the closed opens took their Esc off; the open one has one, on window in capture (before the game's handler) */
+            oneEsc: escLs().length === 1 && !!escLs()[0]?.cap,
+            shield: shielded.length === 3 && shielded[2] === lastShop,
+            /* a key pressed in the window does not reach the game's document handler */
+            keysStay: (() => { let st = false; (lastShop ? lastShop.ls['keydown'] || [] : []).forEach((f) => f({ key: 'w', stopPropagation() { st = true; } })); return st; })(),
+            /* an empty definitions table keeps the free animated list (R4) */
+            backdrop: /class="lm-shop-backdrop"/.test(html) && !/class="modal-backdrop/.test(html)
+        };
+        /* a stale open's script load: nothing is initialised for it */
+        pend[0]?.res();
+        pend[2]?.res();
+        await Promise.resolve();
+        await Promise.resolve();
+        r1['staleInit'] = J(inits) === J([sctx['_lmShopOpenId']]);
+        /* Esc (also before the script answered): closes this open, prevented and kept from the game; its listener goes */
+        let escPrev = false, escStop = false;
+        escLs()[0]?.fn({ key: 'Escape', keyCode: 27, preventDefault() { escPrev = true; }, stopPropagation() { escStop = true; } });
+        r1['escCloses'] = escPrev && escStop && closes === 4 && !!lastShop && !lastShop.isConnected && escLs().length === 0;
+        /* a failed script load: told, the inert window goes with its Esc */
+        vm.runInContext(shopJs, sctx, { filename: 'shop.js' });
+        const failShop = curShop;
+        const hadEsc = escLs().length === 1;
+        pend[pend.length - 1]?.rej(new Error('offline'));
+        await Promise.resolve();
+        await Promise.resolve();
+        r1['failClosed'] = hadEsc && !!failShop && !failShop.isConnected && escLs().length === 0 && J(sToasts) === J(['e:lmx.ex.shopLoadFailed']);
+        /* R4: no definitions at all: the free animated list is not emptied */
+        const keepArr = sctx['tempAnimatedCoolArray'].slice();
+        sctx['animatedskins'] = {};
+        vm.runInContext(shopJs, sctx, { filename: 'shop.js' });
+        r1['emptyDefsKeep'] = J(sctx['tempAnimatedCoolArray']) === J(keepArr) && keepArr.length > 0;
+        check('#209 review R1/R2/R4/R6 shop.js per open: Esc on window in capture and the keys kept in the window from its insertion, the shield, a stale load initialises nothing, a failed load closes the window and tells it, no definitions keep the free list, its own backdrop class', Object.values(r1).every(Boolean), r1);
     }
     console.log(fail ? fail + ' FAILED' : 'all shop entry & validation checks passed');
     process.exit(fail ? 1 : 0);

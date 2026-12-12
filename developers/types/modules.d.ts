@@ -120,6 +120,9 @@ interface LmHookMap {
     /* the server's equipped skin changed (account/user-settings.js, setting 1); modules/shop/skin-equip.js
      * runs updateEquippedSkinUI */
     equippedSkinChanged: undefined;
+    /* the local special effect in use changed (app/app-ppv7.js setLocalSpecialEffect, its one writer); an open
+     * special-effects Shop (shop/shopscript.js) redraws its marks */
+    localSpfxChange: undefined;
     /* the user asked for the shop (app/app-ui-bindings.js .vanilla-skin-preview: tab 'skins';
      * app/app-skin-upload.js .quick-custom-skin: tab 'upload'); modules/shop/shop-loader.js opens it
      * (window.SpecialDeals or window.BeforeSpecialDeals). The sender toasts when nothing listens */

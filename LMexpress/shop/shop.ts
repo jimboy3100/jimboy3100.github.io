@@ -71,10 +71,12 @@
 	 * each open); animatedskins also holds the players' running animations under their nicks (their
 	 * id is the effect's, not the key): only the definitions (id === key) are catalogue entries */
 	var _lmFreeAnimated: string[] = [];
-	if (animatedskins){
+	/* review 7644274748 R4: no definitions yet (or none at all): the list stays as it is instead of being emptied */
+	var _lmAnimDefs = !!animatedskins && Object.keys(animatedskins).length > 0;
+	if (_lmAnimDefs){
 		Object.keys(animatedskins).forEach(function(key) {
 			/* animatedskins[key] is null for a skin the shop turned off: the first test skips it, the casts below rely on it */
-			if (animatedskins[key] && /** @type {LmAnimatedSkin} */ ((animatedskins[key]) as LmAnimatedSkin).id === key && /** @type {LmAnimatedSkin} */ ((animatedskins[key]) as LmAnimatedSkin).frames[0] && /** @type {LmAnimatedSkin} */ ((animatedskins[key]) as LmAnimatedSkin).frames[0].id){
+			if (animatedskins[key] && /** @type {LmAnimatedSkin} */ ((animatedskins[key]) as LmAnimatedSkin).id === key && Array.isArray(/** @type {LmAnimatedSkin} */ ((animatedskins[key]) as LmAnimatedSkin).frames) && /** @type {LmAnimatedSkin} */ ((animatedskins[key]) as LmAnimatedSkin).frames[0] && /** @type {LmAnimatedSkin} */ ((animatedskins[key]) as LmAnimatedSkin).frames[0].id){
 				if (/** @type {LmAnimatedSkin} */ ((animatedskins[key]) as LmAnimatedSkin).id=="Only_For_Shiro" || /** @type {LmAnimatedSkin} */ ((animatedskins[key]) as LmAnimatedSkin).id=="Only_For_Shiro_1" || /** @type {LmAnimatedSkin} */ ((animatedskins[key]) as LmAnimatedSkin).id=="Only_For_Shiro_2"){
 					if (typeof ProLicenceUsersTable !== "undefined" && /** @type {LmProLicenceUsers} */ ((ProLicenceUsersTable.ProLicenceUsers) as LmProLicenceUsers)[window.agarioUID] && /** @type {LmProLicenceUsers} */ ((ProLicenceUsersTable.ProLicenceUsers) as LmProLicenceUsers)[window.agarioUID].reason == "Shiro"){
 						window.tempAnimatedCool += '<div class="skin-box"><img class="lazy" name="' + /** @type {LmAnimatedSkin} */ ((animatedskins[key]) as LmAnimatedSkin).id + '" data-original="https://i.imgur.com/' + /** @type {LmAnimatedSkin} */ ((animatedskins[key]) as LmAnimatedSkin).frames[0].id + '.png"></div>'
@@ -93,8 +95,10 @@
 		});
 	}
 	/* the same array object (app-ppv7.js and team-panels.js read it for the free animated effects) */
-	window.tempAnimatedCoolArray.length = 0;
-	Array.prototype.push.apply(window.tempAnimatedCoolArray, _lmFreeAnimated);
+	if (_lmAnimDefs) {
+		window.tempAnimatedCoolArray.length = 0;
+		Array.prototype.push.apply(window.tempAnimatedCoolArray, _lmFreeAnimated);
+	}
 	window.freeSkinCelebrationDays=""
 	if (window.celebrationDay=="LcDay"){
 		window.freeSkinCelebrationDays += '<div class="skin-box"><img class="lazy" name="LegendHeroes" data-original="https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsLegendclan.png"></div>'
@@ -148,7 +152,8 @@
 				'#LMShop #skin-url { margin-top: 0 !important; height: var(--lm-w-ctl,28px) !important; font-size: var(--lm-w-fs,12px) !important; padding: 4px 8px !important; width: 140px !important; border-radius: var(--lm-radius-s,4px) !important; background: var(--lm-w-field, rgba(0,0,0,.25)) !important; color: var(--lm-tc,#fff) !important; border: 1px solid var(--lm-w-sep, var(--lm-pc2,#002f52)) !important; }' +
 				'#LMShop #skin-url::placeholder { color: var(--lm-tc2,#8096a7) !important; }' +
 				'</style>' +
-				'<div class="modal-backdrop fade in" style="z-index: 1040;"></div>' +
+				/* its own backdrop class: the native Shop's close and the phone stylesheet act on .modal-backdrop (review R6) */
+				'<div class="lm-shop-backdrop" style="position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 1040; background: #000; opacity: .5;"></div>' +
 				'<div class="modal-dialog" style="position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 900px; max-width: calc(100vw - 16px); max-height: 85vh; margin: 0; z-index: 1050;">' +
                 '<div class="modal-content lm-modal-container lm-w" style="overflow: hidden; position: relative; z-index: 1051; max-height: 85vh; display: flex; flex-direction: column;">' +
                 '<div id="CloseLMShop2" class="modal-header">' +
@@ -231,20 +236,50 @@
 			 * is loaded once by the one feature loader, an open that is no longer the newest is ignored,
 			 * a failed load is tried again on the next open and the window can still be closed */
 			/* the one close path (shopscript.js), also while its script is still loading or failed */
-			$('#CloseLMShop').on('click', function (e: Event) {
-				e.preventDefault();
-				if (typeof window._lmShopClose === 'function') window._lmShopClose();
-				else $('#LMShop').remove();
-			});
-			(function () {
+			/* review 7644274748 R1/R2: from the moment the window is in the page (its script may still be loading), per open
+			 * (openId: this open's number, not the shared var a later run of this file changes): the keys pressed in it stay
+			 * in it (the game's document handler never sees them; keyup passes, so a held game key is released), its taps
+			 * and wheel too (the windows' shield), and Esc closes it before the game's handler opens the menu (capture on
+			 * window, also from the read-only name field). A failed load closes the window it left inert. */
+			(function (openId: number) {
+				var el = document.getElementById('LMShop');
+				if (!el) return;
+				var shopEl: HTMLElement = el;
+				var close = function () {
+					if (typeof window._lmShopClose === 'function') window._lmShopClose();
+					else $(shopEl).remove();
+				};
+				var onEsc = function (e: KeyboardEvent) {
+					if (!shopEl.isConnected) { window.removeEventListener('keydown', onEsc, true); return; }
+					if (e.key !== 'Escape' && e.keyCode !== 27) return;
+					var ws = window.LMWinStack;
+					if (ws && typeof ws.escFor === 'function' && !ws.escFor(shopEl, e)) return;
+					e.preventDefault();
+					e.stopPropagation();
+					close();
+				};
+				window.addEventListener('keydown', onEsc, true);
+				/* the close path (shopscript.js) tells its window it is going */
+				shopEl.addEventListener('lm-shop-close', function () { window.removeEventListener('keydown', onEsc, true); });
+				shopEl.addEventListener('keydown', function (e: KeyboardEvent) { e.stopPropagation(); });
+				if (window.LM && window.LM.ui && typeof window.LM.ui.shield === 'function') window.LM.ui.shield(shopEl);
+				$('#CloseLMShop').on('click', function (e: Event) {
+					e.preventDefault();
+					close();
+				});
 				var L = window._lmLoader;
 				var url = 'https://www.legendmod.ml/LMexpress/shop/shopscript.js?v=' + encodeURIComponent(String(window.OgVer || ''));
 				var p = L && typeof L.load === 'function' ? L.load('lmShopScript', url) : Promise.reject(new Error('[LM SHOP] no feature loader'));
+				var current = function () { return shopEl.isConnected && openId === window._lmShopOpenId; };
 				p.then(function () {
-					if (typeof window._lmShopInit === 'function') window._lmShopInit(_lmShopThisOpen);
+					if (current() && typeof window._lmShopInit === 'function') window._lmShopInit(openId);
 				}, function (err) {
 					console.warn('[LM SHOP] shopscript.js:', err);
-					if (_lmShopThisOpen === window._lmShopOpenId && window.toastr) toastr.error(lmT('lmx.ex.shopLoadFailed'));
+					/* the next open tries again (the loader does not keep a failure) */
+					if (!current()) return;
+					if (window.toastr) toastr.error(lmT('lmx.ex.shopLoadFailed'));
+					window.removeEventListener('keydown', onEsc, true);
+					$(shopEl).remove();
 				});
-			})();
+			})(_lmShopThisOpen);
 //$(".modal-dialog").draggable()

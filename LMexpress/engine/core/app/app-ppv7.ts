@@ -1560,6 +1560,16 @@
             var parts = effectId.split(';');
             var freeList = 'Byzantium LegendHeroes LegendClan HappyNewYear ThanksGivings ChristmasTree SantaHat Flag4July'.split(' ');
             var animFree = typeof window !== 'undefined' && Array.isArray(window.tempAnimatedCoolArray) ? window.tempAnimatedCoolArray : [];
+            /* #209 review R4: a free animated effect is one of the definitions (animatedskins: id equal to its key, a
+             * first frame), not only one the Shop listed when it was opened: a saved one is restored at the start
+             * without the Shop. The restricted ones stay as the Shop has them (licence holders pass above) */
+            var anim = typeof animatedskins !== 'undefined' ? animatedskins : null;
+            var animDef = function (p: string): boolean {
+                if (!anim || p === '__proto__' || p === 'constructor' || !Object.prototype.hasOwnProperty.call(anim, p)) return false;
+                if (p === 'Only_For_Shiro' || p === 'Only_For_Shiro_1' || p === 'Only_For_Shiro_2' || p === 'Just_Watch_Pro') return false;
+                var sk = anim[p];
+                return !!(sk && sk.id === p && Array.isArray(sk.frames) && sk.frames[0] && sk.frames[0].id);
+            };
             var hasLic = typeof window !== 'undefined' && !!window.proLicenceUID;
             var nick = typeof $ === 'function' ? String($('#nick').val() || '') : String((typeof ogarcopythelb !== 'undefined' && ogarcopythelb && ogarcopythelb.nick) || '');
             var tag = typeof $ === 'function' ? String($('#clantag').val() || '') : String((typeof ogarcopythelb !== 'undefined' && ogarcopythelb && ogarcopythelb.clanTag) || '');
@@ -1567,7 +1577,7 @@
             var hasClan = Boolean(nick.indexOf('\u2104') >= 0 && lcTag && (tag === lcTag || (typeof atob === 'function' && (function () { try { return tag === atob(lcTag); } catch (e) { return false; } })())));
             for (var i = 0; i < parts.length; i++) {
                 var p = parts[i];
-                if (hasClan || hasLic || freeList.indexOf(p) >= 0 || animFree.indexOf(p) >= 0) continue;
+                if (hasClan || hasLic || freeList.indexOf(p) >= 0 || animFree.indexOf(p) >= 0 || animDef(p)) continue;
                 return false;
             }
             return true;
@@ -1671,6 +1681,8 @@
             var nickChanged = !!(this._lmLocalSpfxNick && this._lmLocalSpfxNick !== liveNick);
             if (next !== prev || nickChanged || this._lmSpfxPendingSync) {
                 this._lmLocalSpfx = next;
+                /* the effect in use changed: an open special-effects Shop follows (shopscript.js, #209) */
+                if (next !== prev && window._lmHooks && window._lmHooks.has('localSpfxChange')) window._lmHooks.emit('localSpfxChange', undefined);
                 if (next !== prev && (next || this._lmSpfxPendingSync || this._lmSpfxLastSent)) {
                     this._lmSpfxPendingSync = true;
                 }

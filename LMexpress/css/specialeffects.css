@@ -114,16 +114,15 @@
     visibility: hidden;
 }
 
-#LMShop .skin-box.lm-shop-img-failed::before {
-    content: attr(data-name);
-    position: static;
-    width: auto;
-    height: auto;
+/* the name as text (a span): the lock badge (::before) and the in-use mark (::after) stay on a failed tile */
+#LMShop .skin-box .lm-shop-name {
     line-height: 1.2;
-    font-family: inherit;
     font-size: 11px;
     color: inherit;
-    background: none;
+}
+
+#LMShop .skin-box.lm-shop-invalid {
+    opacity: .5;
 }
 
 #LMShop .lm-shop-empty {

@@ -133,10 +133,23 @@
      * shop when it runs, so every click runs it again (not the once-only feature loader).
      */
     function BeforeLegendmodShop() {
-        $('#lm-shop-script').remove();
+        /* #209 review R2: one request at a time (a second click while shop.js loads asks for nothing more); a
+         * failed download is told and the next click tries again */
+        var old = document.getElementById('lm-shop-script');
+        if (old && old.getAttribute('data-lm-loading') === '1')
+            return;
+        if (old)
+            old.remove();
         var script = document.createElement('script');
         script.id = 'lm-shop-script';
         script.type = 'text/javascript';
+        script.setAttribute('data-lm-loading', '1');
+        script.onload = function () { script.removeAttribute('data-lm-loading'); };
+        script.onerror = function () {
+            script.remove();
+            if (window.toastr)
+                toastr.error(_lmxT('lmx.ex.shopLoadFailed'));
+        };
         script.src = 'https://www.legendmod.ml/LMexpress/shop/shop.js?v=' + (window.OgVer || '');
         $('body').append(script);
     }
