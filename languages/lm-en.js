@@ -3346,7 +3346,7 @@
 "pkg.hf.shareAgain": "Sharing did not work here. Tap Share again to try another way.",
 "pkg.hk.keyboard": "Keyboard",
 "pkg.hk.instantNote": "Mouse and gamepad changes take effect and are saved at once.",
-"pkg.hk.searchHint": "In the Hotkeys window:",
+"pkg.hk.searchHint": "In the Hotkeys tab:",
 "pkg.hksave.resetAsk": "Restore all hotkeys, mouse buttons and gamepad buttons to the defaults? This cannot be undone.",
 "pkg.hksave.restore": "Restore default hotkeys",
 "pkg.hor0w.stickyMouse": "<b>{0}</b> is set, but Sticky cells (Settings) use that button while they are on: its command runs only with Sticky cells off.",

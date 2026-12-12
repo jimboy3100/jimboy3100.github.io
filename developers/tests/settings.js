@@ -4054,32 +4054,42 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const appended = [], attrs = [], ons = [];
     let built = false, pagehides = 0, resets = 0, blurs = 0, i18nSubs = 0, scrollbars = 0;
     const focusField = { id: 'hk-feed', blur() { blurs++; } };
+    /* the two headings: the tip is made once each (tabindex), shown on hover, focus and a tap; leaving hides it */
+    const HEADS = '#hotkeys-cfg .lm-hk-head[data-lm-sec]';
+    const heads = [0, 1].map(() => ({ ti: null, getAttribute(k) { return k === 'tabindex' ? this.ti : null; } }));
+    const tips = [];
+    let i18nFn = null;
+    const hooks = {};
     const doc = { body: {}, activeElement: focusField, getElementById: (id) => id === 'hotkeys-cfg' && built ? {} : null };
     const jq = (sel) => {
         const q = {};
-        const self = new Proxy(q, { get: (_t, k) => k === 'length' ? (sel === '#hotkeys' || sel === focusField ? 1 : 0) : q[k] || (() => self) });
+        const self = new Proxy(q, { get: (_t, k) => k === 'length' ? (sel === '#hotkeys' || sel === focusField || sel === HEADS ? 1 : 0) : q[k] || (() => self) });
         q.append = (h) => { if (sel === '#hotkeys')
             built = true; appended.push(String(h)); return self; };
-        q.attr = (k, v) => { attrs.push([String(sel), v === undefined ? k : [k, v]]); return self; };
+        q.attr = (k, v) => { if (heads.indexOf(sel) >= 0 && k === 'tabindex')
+            sel.ti = String(v); attrs.push([String(sel), v === undefined ? k : [k, v]]); return self; };
+        q.tooltip = (o) => { tips.push([sel === HEADS ? HEADS : heads.indexOf(sel), o]); return self; };
         q.on = (ev, s, fn) => { if (sel === doc)
             ons.push([String(ev), String(s), fn]); return self; };
         q.hasClass = (c) => !!(sel && sel.cls === c);
         q.closest = (s) => jq(s === '#hotkeys' && sel === focusField ? focusField : null);
         q.perfectScrollbar = () => { scrollbars++; return self; };
-        q.each = () => self;
+        q.each = (fn) => { if (sel === HEADS)
+            heads.forEach((h) => fn.call(h)); return self; };
         return self;
     };
     const hkCtx = {
         $: jq, document: doc, hotkeysCommand: { 'hk-feed': { label: 'Feed', defaultKey: 'W' }, 'hk-doubleSplit': { label: 'Double split', defaultKey: 'Q' }, 'hk-comm1': { label: 'c', defaultKey: '', type: 'command' } },
         chatCommand: { comm1: 'Hi "there"' }, hotkeys: { W: 'hk-feed' }, lmT: (k) => 'T:' + k, _lmTH: (k) => 'H:' + k, _lmG1e: (s) => String(s).replace(/"/g, '&quot;'),
-        LMi18n: { onChange: () => { i18nSubs++; return () => { }; } }, application: { buildHotkeysControls() { } }, Settings: { setMenuBg() { } },
+        LMi18n: { onChange: (fn) => { i18nSubs++; i18nFn = fn; return () => { }; } }, application: { buildHotkeysControls() { } }, Settings: { setMenuBg() { } },
         window: null, defaultmapsettings: {}, confirm: () => false, resetonkeydown() { resets++; }
     };
     hkCtx.addEventListener = (ev) => { if (ev === 'pagehide')
         pagehides++; };
+    hkCtx._lmHooks = { on(name, fn) { hooks[name] = fn; } };
     hkCtx.window = hkCtx;
     vm.createContext(hkCtx);
-    const hs = vm.runInContext('({\n' + hsSrc.members('setHotkeysMenu') + ',\n' + hsSrc.through('mouseKeys', 'keysOf') + ',\n' + hsSrc.members('setHotkey') + ',\n' + hsSrc.members('syncMessageKey') + ',\n' + hsSrc.members('resetHotkeys') + ',\n' + hsSrc.members('loadDefaultHotkeys') +
+    const hs = vm.runInContext('({\n' + hsSrc.members('setHotkeysMenu') + ',\n' + hsSrc.members('leaveHotkeys') + ',\n' + hsSrc.through('mouseKeys', 'keysOf') + ',\n' + hsSrc.members('setHotkey') + ',\n' + hsSrc.members('syncMessageKey') + ',\n' + hsSrc.members('resetHotkeys') + ',\n' + hsSrc.members('loadDefaultHotkeys') +
         ",\n inputClassName: 'custom-key-in form-control input-sm', defaultFreeSpectateKey: 'Q', defaultMessageKey: 'ENTER', lastPressedKey: '', lastKeyId: '', _lmShiftPending: 'hk-feed', saves: 0, flushes: 0, shown: 0," +
         ' keysText(id) { return this.keysOf(id).join(" / "); }, showKeys() { this.shown++; }, showAllKeys() { this.shown++; }, pad() { return null; }, queueSave() { this.saves++; }, flushSave() { this.flushes++; } })', hkCtx);
     hs.setHotkeysMenu();
@@ -4117,6 +4127,32 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         resetClick(ev);
         restore = keptOnNo && prevented === 2 && hs.keysOf('hk-feed').join() === 'W' && hs.flushes === 3;
     }
+    /* P1 (review 2026-12-12): the menu hidden on any path leaves the tab as a tab click does (one cleanup,
+     * leaveHotkeys); the menu shown does nothing; a second hide finds nothing left to do but stays safe */
+    let menuHide = false;
+    const hide = hooks.menuVisibility;
+    if (hide) {
+        const b0 = blurs, f0 = hs.flushes, t0 = tips.length;
+        doc.activeElement = focusField;
+        hs._lmShiftPending = 'hk-feed';
+        hide({ visible: true });
+        const shownNothing = blurs === b0 && hs.flushes === f0 && hs._lmShiftPending === 'hk-feed';
+        hide({ visible: false });
+        menuHide = shownNothing && blurs === b0 + 1 && hs._lmShiftPending === '' && hs.flushes === f0 + 1 && tips.length === t0 + 1 && J(tips[tips.length - 1]) === J([HEADS, 'hide']);
+    }
+    /* P2: the headings' help is a tip shown by hover, keyboard focus and a tap/click, made once per heading
+     * (a language change runs showHelp again and makes none) */
+    const made = () => tips.filter((t) => typeof t[0] === 'number');
+    const tipOnce = made().length === 2 && heads.every((h) => h.ti === '0') && made().every((t) => J(t[1]).indexOf('"trigger":"hover focus click"') >= 0 && J(t[1]).indexOf('lm-hk-tip') >= 0);
+    if (i18nFn)
+        i18nFn();
+    const helpTip = tipOnce && made().length === 2 && /\.lm-hk-tip \.tooltip-inner\{[^}]*white-space:pre-line/.test(rd('LMexpress/css/ogario.v3.css'));
+    /* P2/P3: Restore has its own text in every language and no old by-id write over it; the search says tab */
+    const i18nSrc = (a) => JSON.parse(fs.readFileSync(path.join(root, 'developers/i18n/src/' + a + '.json'), 'utf8'));
+    const restoreRow = i18nSrc('pkg-hksave')['pkg.hksave.restore'] || {}, hintRow = i18nSrc('pkg-hk')['pkg.hk.searchHint'] || {};
+    const texts = Object.keys(restoreRow).length === 16 && Object.keys(restoreRow).every((c) => !!restoreRow[c]) && hintRow.en === 'In the Hotkeys tab:' && Object.keys(hintRow).every((c) => !!hintRow[c]) &&
+        !/#reset-hotkeys/.test(rd('LMexpress/utils/LanguagePackHandler.js').split('\n').filter((l) => !/^\s*\/[*\/]/.test(l)).join('\n'));
+    check('#197 review: hiding the menu on any path leaves the Hotkeys tab (blur, modifier, save, tip) through one cleanup; heading help shows on tap, click and keyboard focus; Restore and the search hint have their own texts in every language', menuHide && helpTip && texts, J({ menuHide, helpTip, tipOnce, tips: tips.length, texts }));
     check('#197: the Hotkeys tab is built once into its panel (no window, title, Close or footer; help in the heading tooltips), keeps the exact key field class, clear, autosave and Restore with confirmation; opening it puts back the free spectate key, leaving it blurs a key field, drops a waiting modifier and saves now', builtOnce && noWindowParts && exactClass && help && open && leave && autosave && clear && restore, J({ builtOnce, ons: ons.map((o) => o[0] + ' ' + o[1]), pagehides, i18nSubs, scrollbars, noWindowParts, exactClass, help, open, leave, autosave, clear, restore }));
     /* the settings search reaches the Hotkeys tab: mouse buttons go to its Keyboard heading (the footer is
      * gone), SmallTools opens the tab through the shared tab path; no window-only code is left */

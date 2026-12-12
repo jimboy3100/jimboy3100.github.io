@@ -19,7 +19,7 @@
   ['#hotkeys', '#legend', '#hotkeys', '#theme', '#legend', '#profile', '#hotkeys'].forEach((h) => { $('.menu-tabs a[href="' + h + '"]').trigger('click'); });
   const shown = $('#main-menu > .menu-panel').filter(function (this: HTMLElement) { return this.style.display !== 'none' && $(this).css('display') !== 'none'; }).map(function (this: HTMLElement) { return this.id; }).get();
   if (shown.join() !== 'hotkeys') fail.push('panels shown after fast switching: ' + shown.join());
-  if (!document.getElementById('hotkeys-help') || !$('#hotkeys-help').attr('title')) fail.push('Hotkeys help tooltip missing');
+  if (!document.getElementById('hotkeys-help') || !($('#hotkeys-help').attr('title') || $('#hotkeys-help').attr('data-original-title'))) fail.push('Hotkeys help tooltip missing'); // the bootstrap tip keeps the text in data-original-title (#197 review)
   $('.menu-tabs a[href="' + tabWas + '"]').trigger('click');
   // keyboard hotkeys live in the Hotkeys tab only: no Hotkeys button in Settings (the settings search stays)
   if ($('#og-settings #lm-open-hotkeys-btn').length) fail.push('hotkeys button in the Settings tab');

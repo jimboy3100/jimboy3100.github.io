@@ -441,6 +441,17 @@
                     title: ['settings.hk-inst-assign', 'settings.hk-inst-delete', 'settings.hk-inst-keys', 'pkg.mb.hkInstMouse'].map(function (k) { return lmT(k); }).join('\n')
                 });
                 $('#hotkeys-cfg .lm-hk-head[data-lm-sec="lmHkGamepad"]').attr('title', lmT('pkg.rm3w.hkInstPad'));
+                /* a title shows on a mouse hover only: the menu's bootstrap tooltip (as the tab icons) shows it on
+                 * a tap, a click and the keyboard focus too (tabindex), until tapped again or left; bootstrap moves
+                 * a title set again (a language change) into the tip when it shows next. Once per heading. */
+                $('#hotkeys-cfg .lm-hk-head[data-lm-sec]').each(/** @this {HTMLElement} */ function () {
+                    if (this.getAttribute('tabindex') !== null)
+                        return;
+                    var h = $(this).attr('tabindex', '0');
+                    if (typeof h.tooltip === 'function')
+                        h.tooltip({ trigger: ['hover', 'focus', 'click'].join(' ') /* the events, not a text */, placement: 'bottom', container: 'body',
+                            template: '<div class="tooltip lm-hk-tip" role="tooltip"><div class="tooltip-arrow"></div><div class="tooltip-inner"></div></div>' });
+                });
             };
             /* the command names follow a language change too (their labels are getters reading the packs) */
             if (window.LMi18n && !setup._lmHkI18n)
@@ -473,22 +484,35 @@
                 window.addEventListener('pagehide', function () { setup.flushSave(); }),
                 /* switchMenuTabs (app-ui-bindings.js) shows and hides the tab; this adds what the keys need
                  * then. Opening it: the free spectate key handler is put back (resetonkeydown), as the
-                 * window did. Leaving it: no key field keeps the focus in the hidden panel (a key pressed
-                 * then would be bound, not played), a bare modifier waiting there is dropped, and a change
-                 * still waiting (or one the full storage refused) is saved now, as Close did */
+                 * window did. Leaving it: leaveHotkeys below */
                 $(document).on('click', '.menu-tabs a', /** @this {HTMLElement} */ function () {
                     if ($(this).hasClass('hotkeys-link')) {
                         resetonkeydown();
                         return;
                     }
-                    var focused = /** @type {HTMLElement | null} */ (document.activeElement);
-                    if (focused && focused !== document.body && $(focused).closest('#hotkeys').length && typeof focused.blur === 'function')
-                        focused.blur();
-                    setup._lmShiftPending = '';
-                    setup.flushSave();
+                    setup.leaveHotkeys();
                 }),
+                /* the menu hidden on any path (Play, Esc, the gamepad's Start, the phone's menu button,
+                 * Multibox, spectate, a hotkey): the one menu-visibility detector of app-menu-visibility.js
+                 * sends menuVisibility once per real change, so the tab is left as by a tab click */
+                window._lmHooks && window._lmHooks.on('menuVisibility', function (d) { if (!d.visible)
+                    setup.leaveHotkeys(); }),
                 $('#hotkeys .submenu-panel').perfectScrollbar({ 'suppressScrollX': true }),
                 Settings && Settings.setMenuBg();
+        },
+        /* leaving the Hotkeys tab or the menu: no key field keeps the focus in the hidden panel (a key
+         * pressed then would be bound, not played; a key pressed on a field holds no command, input-handlers.js),
+         * a bare modifier waiting there is dropped, a change still waiting (or one the full storage refused)
+         * is saved now, as Close did, and an open heading tip is closed (it is shown in body). Idempotent. */
+        leaveHotkeys() {
+            var focused = /** @type {HTMLElement | null} */ (document.activeElement);
+            if (focused && focused !== document.body && $(focused).closest('#hotkeys').length && typeof focused.blur === 'function')
+                focused.blur();
+            this._lmShiftPending = '';
+            this.flushSave();
+            var heads = $('#hotkeys-cfg .lm-hk-head[data-lm-sec]');
+            if (heads.length && typeof heads.tooltip === 'function')
+                heads.tooltip('hide');
         },
         getPressedKey(key) {
             /* Cmd (Meta) + a key is a shortcut of the browser or the system (Cmd+C copy, Cmd+1 the

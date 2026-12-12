@@ -36,21 +36,21 @@
     "it": "Le modifiche a mouse e gamepad valgono subito e vengono salvate."
   },
   "pkg.hk.searchHint": {
-    "en": "In the Hotkeys window:",
-    "el": "Στο παράθυρο Πλήκτρα συντόμευσης:",
-    "es": "En la ventana Atajos de teclado:",
-    "bg": "В прозореца Бързи клавиши:",
-    "fr": "Dans la fenêtre Raccourcis :",
-    "ar": "في نافذة اختصارات لوحة المفاتيح:",
-    "zh": "在快捷鍵視窗中：",
-    "ru": "В окне «Горячие клавиши»:",
-    "de": "Im Fenster Tastenbelegung:",
-    "tr": "Kısayol tuşları penceresinde:",
-    "pl": "W oknie Skróty klawiszowe:",
-    "nl": "In het venster Sneltoetsen:",
-    "pt": "Na janela Atalhos:",
-    "id": "Di jendela Hotkey:",
-    "ja": "ショートカット画面で：",
-    "it": "Nella finestra Tasti rapidi:"
+    "en": "In the Hotkeys tab:",
+    "el": "Στην καρτέλα Πλήκτρα συντόμευσης:",
+    "es": "En la pestaña Atajos de teclado:",
+    "bg": "В раздела Бързи клавиши:",
+    "fr": "Dans l'onglet Raccourcis :",
+    "ar": "في علامة تبويب اختصارات لوحة المفاتيح:",
+    "zh": "在快捷鍵分頁中：",
+    "ru": "На вкладке «Горячие клавиши»:",
+    "de": "Im Reiter Tastenbelegung:",
+    "tr": "Kısayol tuşları sekmesinde:",
+    "pl": "Na karcie Skróty klawiszowe:",
+    "nl": "In het tabblad Sneltoetsen:",
+    "pt": "Na aba Atalhos:",
+    "id": "Di tab Hotkey:",
+    "ja": "ショートカットタブで：",
+    "it": "Nella scheda Tasti rapidi:"
   }
 }

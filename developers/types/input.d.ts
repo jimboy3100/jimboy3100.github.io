@@ -152,6 +152,8 @@ interface LmHotkeysSetup {
     saveHotkeys(): boolean;
     queueSave(): void;
     flushSave(): void;
+    /* leaving the Hotkeys tab or the menu: blur a key field, drop a waiting modifier, save now, close a heading tip */
+    leaveHotkeys(): void;
     saveCommands(): void;
     resetHotkeys(): void;
     showAllKeys(): void;

@@ -27,6 +27,29 @@
   if (!$('#main-menu > #hotkeys.menu-panel > .submenu-panel > #hotkeys-cfg').length) fail.push('#hotkeys-cfg not in the Hotkeys tab panel');
   if (!$('#hotkeys > .restore-settings > #reset-hotkeys').length) fail.push('Restore row missing');
   if ($('#hotkeys-cfg .custom-key-in').filter(function (this: HTMLElement) { return this.className !== 'custom-key-in form-control input-sm'; }).length) fail.push('key field class changed');
+  // #197 review: the headings' help is a focusable bootstrap tip; the menu hidden on any path leaves no key field focused
+  const heads = $('#hotkeys-cfg .lm-hk-head[data-lm-sec]');
+  info.helpHeads = heads.length;
+  if (heads.length !== 2) fail.push('expected 2 Hotkeys headings, found ' + heads.length);
+  heads.each(function (this: HTMLElement) {
+    if (this.getAttribute('tabindex') !== '0') fail.push('heading ' + this.getAttribute('data-lm-sec') + ' not focusable');
+    if (!$(this).data('bs.tooltip')) fail.push('heading ' + this.getAttribute('data-lm-sec') + ' has no tip');
+  });
+  if ($('#reset-hotkeys').text() !== lmT('pkg.hksave.restore')) fail.push('Restore text is ' + JSON.stringify($('#reset-hotkeys').text()));
+  const ov = document.getElementById('overlays');
+  const field = document.querySelector('#hotkeys-cfg .custom-key-in') as HTMLInputElement | null;
+  if (ov && field) {
+    const was = ov.style.display;
+    $('.hotkeys-link').first().trigger('click');
+    field.focus();
+    const focusedBefore = document.activeElement === field;
+    $('#overlays').hide();
+    await new Promise((r) => setTimeout(r, 120));
+    info.hideBlur = { focusedBefore, focusedAfter: document.activeElement === field };
+    if (focusedBefore && document.activeElement === field) fail.push('a key field kept the focus after the menu was hidden');
+    ov.style.display = was;
+    $('a[href="#main-panel"]').first().trigger('click');
+  }
   if (fail.length > 20) fail = fail.slice(0, 20).concat(['...']);
   return { fail, info };
 })()

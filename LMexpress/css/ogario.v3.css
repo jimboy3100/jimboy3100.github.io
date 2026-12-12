@@ -1480,6 +1480,12 @@ input.hide-url::selection,input.stream-mode::selection{
 #hotkeys-cfg .lm-hk-head[title]{
     cursor:help 
 }
+/* the headings' instructions (bootstrap tooltip, hotkeysSetup.setHotkeysMenu): one line each */
+.lm-hk-tip .tooltip-inner{
+    white-space:pre-line;
+    text-align:left;
+    max-width:320px 
+}
 #hotkeys-cfg div{
     display:inline-block 
 }

@@ -273,7 +273,7 @@ $("#customCursor").attr('placeholder',Languageletter232);
 
 
 
-$("#reset-hotkeys").text(Languageletter281);
+/* #reset-hotkeys is not written here: it has its own text (data-i18n pkg.hksave.restore, Restore default hotkeys) */
 $("#save-hotkeys").text(Languageletter282);
 $("#close-exp-imp").text(Languageletter283);
 
