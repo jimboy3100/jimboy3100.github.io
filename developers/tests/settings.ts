@@ -4426,7 +4426,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
      * #overlays laid out: that is a dismissal (menuVisibility false, so leaveHotkeys runs: blur, modifier, save);
      * a hide and show in one task is no change, a hide-show-hide is one; a direct jQuery hide of either element, a
      * Play / Spectate hideMenu (the overlay still fading out) and its showMenu each send one event */
-    let mcDismiss = false, mvInfo = '';
+    let mcDismiss = false, mvInfo = '', mobileR09 = false, mobileInfo = '';
     if (hide) {
         type MvEl = { style: { display: string }; parent: MvEl | null; readonly offsetParent: object | null; readonly offsetHeight: number; getClientRects(): { length: number } };
         const up = (e: MvEl | null): boolean => { for (let x = e; x; x = x.parent) if (x.style.display === 'none') return false; return true; };
@@ -4482,9 +4482,51 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         mcDismiss = mcHide === 'false' && childOnly && left && mcShow === 'true' && rapidSame === '' && rapidHide === 'false' &&
             directHc === 'false|true' && directOv === 'false|true' && plainHide === 'false' && fadeEnd === '' && plainShow === 'true' && A._lmMenuVisibleNow();
         mvInfo = J({ mcHide, childOnly, left, mcShow, rapidSame, rapidHide, directHc, directOv, plainHide, fadeEnd, plainShow });
+        /* #197 R09 (review 7657293077): LMmobile's isMenuVisible and its menuVisibility consumer (_syncMenuState with the
+         * event's state) follow the core's effective visibility: an MC dismissal and the start of a Play fade (the menu
+         * inside hidden, #overlays still laid out) are "hidden" on the phone too (lm-menu off, lm-mobile-playing on, one
+         * fullscreen), the fade's end changes nothing, showing it again puts lm-menu back and releases held input; before
+         * the core is there the phone's own test also reads #helloContainer */
+        const mobSrc = sourceAst.symbols(rd('LMmobile/LMmobile.js'), 'LMmobile.js');
+        const bodyCls = new Set<string>(), htmlCls = new Set<string>();
+        const clsOf = (set: Set<string>) => ({ toggle(c: string, on?: boolean) { if (on === undefined ? !set.has(c) : on) set.add(c); else set.delete(c); } });
+        let mobReleased = 0, mobFull = 0;
+        const mobWin: Record<string, unknown> = { application: mvApp };
+        const mobCtx: Record<string, unknown> = {
+            window: mobWin, chatOn: false, _lmmTouchOnly: true, _prevMenuVisible: true,
+            document: { getElementById: (id: string) => id === 'overlays' ? mvOv : id === 'helloContainer' ? mvHc : null, body: { classList: clsOf(bodyCls) }, documentElement: { classList: clsOf(htmlCls) } },
+            hudTaps() { }, checkOrientation() { }, chatClose() { }, goFullscreenLandscape() { mobFull++; }, releaseHeld() { mobReleased++; }
+        };
+        vm.createContext(mobCtx);
+        vm.runInContext(mobSrc.symbol('isMenuVisible') + '\n' + mobSrc.symbol('_syncMenuState') + '\nthis.__mob = { isMenuVisible: isMenuVisible, sync: _syncMenuState };', mobCtx);
+        const mob = mobCtx['__mob'] as { isMenuVisible(): boolean; sync(shown?: boolean): void };
+        /* the phone's menuVisibility listener: each event's state into _syncMenuState */
+        const mobStep = (f: () => void): string => { const ev = step(f); ev.split(',').filter(Boolean).forEach((v) => mob.sync(v === 'true')); return ev; };
+        const mobState = () => J({ vis: mob.isMenuVisible(), menu: bodyCls.has('lm-menu'), playing: htmlCls.has('lm-mobile-playing') });
+        mob.sync();
+        mvCtx['MC'] = mc;
+        const r9McHide = mobStep(() => A.hideMenu()) + mobState();
+        const r9McShow = mobStep(() => A.showMenu()) + mobState();
+        delete mvCtx['MC'];
+        const r9Play = mobStep(() => A.hideMenu(300)) + mobState();
+        const r9FadeEnd = mobStep(() => { mvOv.style.display = 'none'; mvPending = true; }) + mobState();
+        const r9Back = mobStep(() => A.showMenu(300)) + mobState();
+        /* before the core: the phone's own test, with #helloContainer */
+        mobWin['application'] = {};
+        mvHc.style.display = 'none';
+        const r9Fallback = mob.isMenuVisible() === false;
+        mvHc.style.display = 'block';
+        mobWin['application'] = mvApp;
+        const hidden9 = J({ vis: false, menu: false, playing: true }), shown9 = J({ vis: true, menu: true, playing: false });
+        const listenerUsesEvent = /_lmHooks\.on\('menuVisibility', function \(d\) \{ var shown = d && typeof d\.visible === 'boolean' \? d\.visible : isMenuVisible\(\); mountMobileSettings\(\); _syncMenuState\(shown\);/.test(rd('LMmobile/LMmobile.js'));
+        mobileR09 = r9McHide === 'false' + hidden9 && r9McShow === 'true' + shown9 && r9Play === 'false' + hidden9 && r9FadeEnd === hidden9 &&
+            r9Back === 'true' + shown9 && r9Fallback && mobFull === 2 && mobReleased === 2 && listenerUsesEvent;
+        mobileInfo = J({ r9McHide, r9McShow, r9Play, r9FadeEnd, r9Back, r9Fallback, mobFull, mobReleased, listenerUsesEvent });
     }
     check('#197 follow-up: the menu\'s effective visibility counts the menu inside #overlays: an MC dismissal (only #helloContainer / .ogario-menu hidden) sends menuVisibility false and leaves the Hotkeys tab; rapid hide/show, direct hides and Play / Spectate hides each send what changed',
         mcDismiss, mvInfo);
+    check('#197 R09: LMmobile reads the core\'s effective menu visibility (isMenuVisible through application._lmMenuVisibleNow, its menuVisibility listener with the event\'s state): MC dismissal and a Play fade are hidden on the phone at once (lm-menu off, lm-mobile-playing on, one fullscreen), the fade end sends nothing, showing again releases held input',
+        mobileR09, mobileInfo);
     check('#197: the Hotkeys tab is built once into its panel (no window, title, Close or footer; help in the heading tooltips), keeps the exact key field class, clear, autosave and Restore with confirmation; opening it puts back the free spectate key, leaving it blurs a key field, drops a waiting modifier and saves now',
         builtOnce && noWindowParts && exactClass && help && open && leave && autosave && clear && restore,
         J({ builtOnce, ons: ons.map((o) => o[0] + ' ' + o[1]), pagehides, i18nSubs, scrollbars, noWindowParts, exactClass, help, open, leave, autosave, clear, restore }));
@@ -4571,7 +4613,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         J({ before, mounted, inserted: inserted.length }));
     check('#198 Mobile / Touch: an options-box section; a change in it is stopped (not a gameplay setting); bounded mount retry',
         /sp\.className\s*=\s*'options-box mobileTouchGroup'/.test(boot) && /sp\.addEventListener\('change',\s*function \(e\) \{ e\.stopPropagation\(\); \}\)/.test(boot) &&
-        /\+\+spMountTries >= 240\) clearInterval\(spMountTimer\)/.test(boot) && /'menuVisibility', function \(\) \{ mountMobileSettings\(\);/.test(boot));
+        /\+\+spMountTries >= 240\) clearInterval\(spMountTimer\)/.test(boot) && /'menuVisibility', function \(d\) \{ var shown = [^;]+; mountMobileSettings\(\);/.test(boot));
     /* no gear button, floating panel or its state left anywhere */
     const gearLeft = [/setSettingsOpen|positionSettingsPanel|lm-sp-close|settingsOpen|lm-keepmenu|mkd\('⚙'\)/.test(mobJs),
         /settingsOpen/.test(mbJs), /id: 'gear'|ctlGear/.test(edJs),
@@ -5090,7 +5132,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const r13 = {
         rowHidden: (() => { gctx['rowRects'] = 0; const v = !shown(); gctx['rowRects'] = 1; return v; })(),
         genGuard: /var gen = \+\+shareGen;/.test(boot) && /if \(gen === shareGen && shareSectionShown\(\)\) showShareCode\(code\);/.test(boot) &&
-            /if \(!isMenuVisible\(\)\) \{ shareGen\+\+; edAsk\+\+; \}/.test(boot) && (boot.match(/shareGen\+\+;/g) || []).length >= 3,
+            /if \(!shown\) \{ shareGen\+\+; edAsk\+\+; \}/.test(boot) && (boot.match(/shareGen\+\+;/g) || []).length >= 3,
         copyFail: /shareToast\(ok \? 'success' : 'warning', ok \? 'misc\.mobile\.shareCopied' : 'game2\.copyFailed'\)/.test(boot),
         /* UI198-R13 follow-up (7650744896): the pending share watches its row; hidden once (another tab, a search), even
          * if shown again, its answer is stale; the watch is let go when the share settles */

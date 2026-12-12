@@ -3022,10 +3022,18 @@
             if (menuOpen && el.closest('#overlays')) return true;
             return !!el.closest('.lm-modal-container,.lm-modal-overlay,.modal.lm-promo,#exp-imp');
         }
+        /* #197 R09: the menu's effective visibility has one owner, the core's detector
+         * (app-menu-visibility.js, application._lmMenuVisibleNow: #overlays laid out and the menu inside it,
+         * #helloContainer, shown), so an MC dismissal or the start of a Play fade (the menu inside hidden,
+         * #overlays still laid out) is "hidden" here too. Before the core is there (early boot): the same test. */
         function isMenuVisible() {
+            var app = window.application;
+            if (app && typeof app._lmMenuVisibleNow === 'function') return !!app._lmMenuVisibleNow();
             var ov = document.getElementById('overlays');
             if (!ov) return false;
             if (ov.style.display === 'none') return false;
+            var hc = document.getElementById('helloContainer');
+            if (hc && hc !== ov && hc.style.display === 'none') return false;
             // overlays is hidden via .stop().hide() when in-game
             return ov.offsetParent !== null || ov.offsetHeight > 0;
         }
@@ -4067,8 +4075,9 @@
         hudTaps();
         checkOrientation();
 
-        function _syncMenuState() {
-            var nowVisible = isMenuVisible();
+        /** @param {boolean} [shown] the menuVisibility event's state (the core's effective visibility) */
+        function _syncMenuState(shown?: boolean) {
+            var nowVisible = typeof shown === 'boolean' ? shown : isMenuVisible();
             document.body.classList.toggle('lm-menu', !!nowVisible);
             document.documentElement.classList.toggle('lm-mobile-playing', _lmmTouchOnly && !nowVisible);
             hudTaps();
@@ -4093,7 +4102,8 @@
         }
 
         /* EVT-5: the core detector sends menuVisibility once per real change of the menu */
-        if (window._lmHooks) window._lmHooks.on('menuVisibility', function () { mountMobileSettings(); _syncMenuState(); syncPowerSaver(); /* #198 review: the menu closed: a pending share answer or Settings editor request is stale */ if (!isMenuVisible()) { shareGen++; edAsk++; } });
+        /* #197 R09: the event's own state is used (the same predicate as isMenuVisible, read once) */
+        if (window._lmHooks) window._lmHooks.on('menuVisibility', function (d) { var shown = d && typeof d.visible === 'boolean' ? d.visible : isMenuVisible(); mountMobileSettings(); _syncMenuState(shown); syncPowerSaver(); /* #198 review: the menu closed: a pending share answer or Settings editor request is stale */ if (!shown) { shareGen++; edAsk++; } });
 
         /* tilt aim and shake zoom stop when the tab is hidden (the wake lock is asked again by the core) */
         document.addEventListener('visibilitychange', function () {
