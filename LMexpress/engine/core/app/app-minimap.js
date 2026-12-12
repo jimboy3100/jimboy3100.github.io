@@ -747,7 +747,7 @@
          * half second apart, for network jitter), a draft of at most 64 points. Drawn only: nothing
          * on the game's path waits for it. */
         _lmMdState() {
-            return this._lmMd || (this._lmMd = { strokes: [], scope: '', ws: null, sent: [], recv: [], mode: false, cur: null, warnAt: -1e9, el: null });
+            return this._lmMd || (this._lmMd = { strokes: [], scope: '', ws: null, sent: [], recv: [], mode: false, cur: null, warnAt: -1e9, el: null, menu: false });
         },
         lmMdEncode(kind, rgb, pts) {
             var A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
@@ -941,28 +941,42 @@
             return want;
         },
         /* in draw mode the minimap canvas takes the pointer (auto, no touch panning); its listeners are
-         * added once per canvas and do nothing outside draw mode */
+         * added once per canvas and do nothing outside draw mode. Not while the main menu is up (st.menu,
+         * read again on each menuVisibility hook): on a phone the minimap lies over the menu, whose taps
+         * the touch stylesheet takes from it there (LMmobile.js hudTaps), and the canvas' own
+         * pointer-events:auto!important took them back: the skin slots and buttons under it got no tap
+         * and a drag there drew and sent a stroke. */
         _lmMdBind() {
-            var st = this._lmMdState();
+            var st = this._lmMdState(), app = this;
             var cv = typeof document !== 'undefined' ? document.getElementById('minimap') : null;
             var prev = st.el;
-            if (prev && (prev !== cv || !st.mode)) {
+            st.menu = st.mode && typeof this._lmMenuVisibleNow === 'function' ? !!this._lmMenuVisibleNow() : false;
+            if (prev && (prev !== cv || !st.mode || st.menu)) {
                 prev.style.removeProperty('pointer-events');
                 prev.style.removeProperty('touch-action');
                 prev.style.removeProperty('cursor');
-                st.el = null;
+                if (prev !== cv || !st.mode)
+                    st.el = null;
+            }
+            if (st.mode && !this._lmMdMenuHook && window._lmHooks) {
+                this._lmMdMenuHook = true;
+                window._lmHooks.on('menuVisibility', function () { var s = app._lmMd; if (s && s.mode)
+                    app._lmMdBind(); });
             }
             if (!st.mode || !cv || typeof cv.addEventListener !== 'function')
                 return;
+            st.el = cv;
+            if (st.menu) {
+                st.cur = null;
+                return;
+            }
             cv.style.setProperty('pointer-events', 'auto', 'important');
             cv.style.setProperty('touch-action', 'none', 'important');
             cv.style.setProperty('cursor', 'crosshair');
-            st.el = cv;
             var bound = this._lmMdBound || (this._lmMdBound = new WeakSet());
             if (bound.has(cv))
                 return;
             bound.add(cv);
-            var app = this;
             var ptr = function (ev) { app._lmMdPointer(ev); };
             cv.addEventListener('pointerdown', ptr);
             cv.addEventListener('pointermove', ptr);
@@ -972,7 +986,7 @@
              * enlarge, the joystick or a mouse-button command (window.onmousedown) */
             var own = function (ev) {
                 var s = app._lmMd;
-                if (!s || !s.mode || s.el !== cv)
+                if (!s || !s.mode || s.menu || s.el !== cv)
                     return;
                 ev.stopPropagation();
                 if (ev.type !== 'mousedown' && ev.cancelable)
@@ -984,7 +998,7 @@
         },
         _lmMdPointer(ev) {
             var st = this._lmMd;
-            if (!st || !st.mode || !st.el || ev.currentTarget !== st.el)
+            if (!st || !st.mode || st.menu || !st.el || ev.currentTarget !== st.el)
                 return;
             var cv = st.el, now = Date.now();
             if (ev.type === 'pointercancel') {

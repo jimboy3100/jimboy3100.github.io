@@ -3771,15 +3771,20 @@
                         placeT = setTimeout(repositionButtons, 300);
                         return;
                     }
-                    expanded = !expanded;
+                    /* enlarged now: read from what is drawn, not kept from the last tap. A HUD layout picked ends
+                     * its boost (applyLayout), and a layout taking the minimap puts an enlarged one's inline
+                     * scale aside (hudeditor.js stashInline): a kept flag was the wrong way round then and the
+                     * next tap changed nothing */
+                    var he = window.LMHudEditor, owned = !!(he && he.owns && he.owns('minimap'));
+                    expanded = !(owned ? !!(he && typeof he.boosted === 'function' && he.boosted('minimap'))
+                        : mmNeed(mm).style.getPropertyValue('transform') === 'scale(1)');
                     /* Split / Feed and 4x / 16x are placed from the minimap's box: place them again once
                      * its .25 s scale change is done (a ResizeObserver does not see a transform, so the
                      * enlarged minimap covered them until the 5 s poll) */
                     clearTimeout(placeT);
                     placeT = setTimeout(repositionButtons, 300);
                     /* a minimap moved by a HUD layout: 2x of its layout size, kept on screen */
-                    var he = window.LMHudEditor;
-                    if (he && he.owns && he.owns('minimap')) {
+                    if (he && owned) {
                         he.boost('minimap', expanded ? 2 : 0);
                         return;
                     }

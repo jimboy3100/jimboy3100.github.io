@@ -11632,6 +11632,54 @@ pending.push((async () => {
             arrowOk && lineOk && circleOk && tapOk, JSON.stringify({ arrowOk, lineOk, circleOk, tapOk }));
         check('minimap drawings: draw mode with no stroke shown ends in Practice and Replay, and stays on in a live game',
             modeEnds && modeKeptLive, JSON.stringify({ modeEnds, modeKeptLive }));
+
+        /* draw mode with the main menu up (the real _lmMdBind / _lmMdPointer): the minimap canvas leaves the
+         * pointer to the menu (on a phone the minimap lies over it and the touch stylesheet takes its taps
+         * there; the canvas' inline pointer-events:auto!important took them back, so the skin slots under
+         * it got no tap and a drag drew a stroke); the menu hidden, it takes the pointer again; the menu
+         * shown mid-stroke drops the draft */
+        {
+            type Css = { props: Record<string, string>; setProperty(n: string, v: string): void; removeProperty(n: string): void };
+            const css: Css = { props: {}, setProperty(n, v) { this.props[n] = v; }, removeProperty(n) { delete this.props[n]; } };
+            const on: Record<string, (ev: unknown) => void> = {};
+            const cv = {
+                style: css, addEventListener(n: string, f: (ev: unknown) => void) { on[n] = f; },
+                getBoundingClientRect: () => ({ left: 0, top: 0, width: 158, height: 182 }), setPointerCapture() { }, releasePointerCapture() { }
+            };
+            const hooks: Record<string, (d: unknown) => void> = {};
+            let menu = true, finished = 0;
+            const mb = Object.assign((new Function('document', 'window', 'defaultSettings', 'Date',
+                'return ({' + ['_lmMdState', '_lmMdBind', '_lmMdPointer'].map((n) => mmAst.symbol('application/' + n)).join(',\n') + '});'
+            ) as (...a: unknown[]) => Record<string, unknown>)(
+                { getElementById: (id: string) => (id === 'minimap' ? cv : null) }, { _lmHooks: { on(n: string, f: (d: unknown) => void) { hooks[n] = f; } } },
+                { miniMapWidth: 158, miniMapTop: 24 }, { now: () => 1000 }
+            ), {
+                _lmMenuVisibleNow: () => menu, _lmMdFrame: () => [0, 0, 1], _lmMdFinish() { finished++; return true; }
+            }) as unknown as {
+                _lmMd?: { mode: boolean; cur: unknown };
+                _lmMdState(): { mode: boolean; cur: unknown };
+                _lmMdBind(): void;
+                _lmMdPointer(ev: unknown): void;
+            };
+            const down = () => mb._lmMdPointer({ type: 'pointerdown', button: 0, pointerId: 5, clientX: 40, clientY: 70, currentTarget: cv, stopPropagation() { }, preventDefault() { }, cancelable: true });
+            let stopped = 0;
+            const tap = () => { if (on['touchstart']) on['touchstart']({ type: 'touchstart', cancelable: true, stopPropagation() { stopped++; }, preventDefault() { } }); };
+            const menuHook = () => { if (hooks['menuVisibility']) hooks['menuVisibility']({ visible: menu }); };
+            mb._lmMdState().mode = true;
+            mb._lmMdBind();
+            down();
+            const inMenu = css.props['pointer-events'] !== 'auto' && mb._lmMd!.cur === null;
+            menu = false; menuHook();
+            down(); tap();
+            const playing = css.props['pointer-events'] === 'auto' && mb._lmMd!.cur !== null && stopped === 1;
+            menu = true; menuHook();
+            tap();
+            const menuAgain = css.props['pointer-events'] !== 'auto' && mb._lmMd!.cur === null && stopped === 1;
+            mb._lmMdPointer({ type: 'pointerup', button: 0, pointerId: 5, clientX: 60, clientY: 70, currentTarget: cv, stopPropagation() { }, preventDefault() { } });
+            const noStroke = finished === 0;
+            check('minimap drawings: draw mode leaves the pointer to the open menu (the canvas took the menu\'s taps over it and a drag there drew), takes it again when the menu hides, and the menu shown mid-stroke drops it',
+                inMenu && playing && menuAgain && noStroke, JSON.stringify({ inMenu, playing, menuAgain, noStroke, pe: css.props['pointer-events'] || '', stopped, finished }));
+        }
     }
 
     /* #194 AGV-04/05/07: Cold Agile-only startup without Delta + Delta recovery voice preservation */

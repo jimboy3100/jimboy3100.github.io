@@ -995,6 +995,7 @@ type HeApi = {
     deleteLayout(name: unknown): boolean;
     owns(id: string): boolean;
     boost(id: string, f: number): void;
+    boosted(id: string): boolean;
     refresh(): void;
     refreshNow(): void;
     setPreview(p: { c?: unknown; editing?: boolean } | null): void;

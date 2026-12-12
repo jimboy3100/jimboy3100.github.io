@@ -1751,6 +1751,38 @@ const msgText = (html: string): string | null => {
         check('#146 LM-C08: no minimap, Split / Feed drawn 231px high (150%): 4x / 16x go above them (bottom 241px, it was a fixed 160px inside the column)',
             smallR.style['bottom'] === '241px' && rootR.style['bottom'] === '4px', smallR.style['bottom']);
     }
+    /* the minimap tap (the real tap-to-toggle section): it enlarges what is drawn small and shrinks what is
+     * drawn enlarged. A flag kept from the last tap was the wrong way round after a HUD layout took the
+     * minimap (its inline enlargement put aside) or a layout picked ended the boost: that tap did nothing */
+    {
+        const from = mob.indexOf('MINIMAP TAP-TO-TOGGLE'), to = mob.indexOf('/* HUD auto-fade removed', from);
+        const sect = mob.slice(mob.lastIndexOf('/*', from), to);
+        let tapFn: ((e: unknown) => void) | null = null, owned = false, boost = 0;
+        const mm = { style: mkStyle(), dataset: {} as Record<string, string>, addEventListener: (t: string, f: (e: unknown) => void) => { if (t === 'touchstart') tapFn = f; } };
+        const he = { owns: (id: string) => owned && id === 'minimap', boost: (_id: string, f: number) => { boost = f || 0; }, boosted: (id: string) => id === 'minimap' && boost > 0 };
+        const ctx: Record<string, unknown> = {
+            _lmmTouchOnly: true, Element: class { }, LMHudEditor: he, hudTaps() { }, repositionButtons() { }, uiScaleTf: (b: number) => 'scale(' + b + ')',
+            setTimeout: () => 0, clearTimeout() { }, document: { getElementById: (id: string) => (id === 'minimap-hud' ? mm : null) }
+        };
+        ctx['window'] = ctx;
+        vm.createContext(ctx);
+        vm.runInContext(helpers + sect, ctx);
+        const tap = () => (tapFn as unknown as (e: unknown) => void)({ target: null, stopPropagation() { } });
+        tap();
+        const big = mm.style['transform'] === 'scale(1)';
+        /* a HUD layout takes the minimap: its inline enlargement goes aside (stashInline) */
+        owned = true; delete mm.style['transform'];
+        tap();
+        const layoutTap = boost === 2;
+        /* a layout picked again (applyLayout empties the boosts) */
+        boost = 0;
+        tap();
+        const afterPick = boost === 2;
+        tap();
+        const shrinks = boost === 0;
+        check('phone minimap tap: enlarges what is drawn small also after a HUD layout took the minimap or a layout picked ended its boost (a kept flag made that tap do nothing), and shrinks what is enlarged',
+            !!tapFn && big && layoutTap && afterPick && shrinks, JSON.stringify({ big, layoutTap, afterPick, shrinks, boost }));
+    }
 }
 
 /* a mouse button bound to a command (MOUSE LEFT: split) in the chat (the real input-handlers.js window.onmousedown):
