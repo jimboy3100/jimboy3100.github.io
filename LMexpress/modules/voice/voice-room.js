@@ -1566,8 +1566,13 @@
                 turnCfg = readTurnCfg();
             if (hasValidTurnCfg(turnCfg))
                 return turnCfg;
-            if (isActiveServerTurn(serverTurnCfg))
+            // The server's TURN credentials fill in the missing server, never the player's choice:
+            // with Relay-Only (policy 'relay') the route stays relay-only (no direct P2P, no STUN).
+            if (isActiveServerTurn(serverTurnCfg)) {
+                if (serverTurnCfg.policy !== turnCfg.policy)
+                    serverTurnCfg.policy = turnCfg.policy;
                 return serverTurnCfg;
+            }
             return turnCfg;
         }
         function requestServerTurnCfg() {

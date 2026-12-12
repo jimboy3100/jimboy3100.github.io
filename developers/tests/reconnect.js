@@ -10965,7 +10965,7 @@ pending.push((async () => {
         const bMesh = b.p.win['LM'].voice._room.mesh;
         const rejoin = joins() === 4 && bMesh.mode === 'listen';
         check('#192 VR-N14: a listen join without TURN reply or confirmation is retried twice with a backoff and then told once; identical availability adds nothing; one TURN request at a time; a change of availability or speaker starts over', oneRequest && latched && turnBounded && joined && offAfterTimeout && listenBounded && rejoin, JSON.stringify({ oneRequest, latched, turnBounded, joined, offAfterTimeout, listenBounded, rejoin, reqs: turnReqs(), joins: joins(), toasts: b.p.toasts }));
-        /* #194 voice hunt: a clan room (direct route), the speaker ON and no direct-route consent yet. The relay's
+        /* #192 voice hunt: a clan room (direct route), the speaker ON and no direct-route consent yet. The relay's
          * availability packets (on room join and on every teammate's voice change) never open the blocking consent
          * window.confirm (it froze the game, and came back on every later packet after a No); no join is sent. A press
          * of the speaker still asks once and joins */
@@ -10993,9 +10993,63 @@ pending.push((async () => {
             c.clicks.get(c.spk)();
             const cMesh = c.p.win['LM'].voice._room.mesh;
             const pressAsks = asked.n === 1 && frames48(cA, 1, 1) === 1 && cMesh.mode === 'listen';
-            check('#194 voice hunt: relay availability packets never open the blocking direct-route consent prompt (none after a No either); a speaker press asks once and joins', quiet && pressAsks, JSON.stringify({ quiet, pressAsks, asked: asked.n, joins: frames48(cA, 1, 1), mode: cMesh.mode }));
+            check('#192 voice hunt: relay availability packets never open the blocking direct-route consent prompt (none after a No either); a speaker press asks once and joins', quiet && pressAsks, JSON.stringify({ quiet, pressAsks, asked: asked.n, joins: frames48(cA, 1, 1), mode: cMesh.mode }));
             cMesh.leave();
             c.p.relay.close();
+        }
+        /* #192 voice hunt: Relay-Only kept with the server's TURN. A clan room, Relay-Only stored (lmVoiceTurnCfg policy
+         * 'relay', no TURN server of its own), no direct-route consent: the listen join waits for the server's TURN
+         * credentials, then joins relay-only and builds its peers with iceTransportPolicy 'relay' and no STUN. Before,
+         * the server's credentials (policy 'direct') replaced the player's Relay-Only: the join was refused for want of
+         * the direct-route consent, or, with the consent stored, went direct and exposed the IP address */
+        {
+            const r = rig({ voiceMicrophone: false, voiceSpeaker: true }, 'CLAN1');
+            r.store.set('lmVoiceTurnCfg', JSON.stringify({ policy: 'relay' }));
+            const asked = { n: 0 };
+            const cfgs = [];
+            const W = r.p.win;
+            W['confirm'] = () => { asked.n++; return false; };
+            W['RTCPeerConnection'] = class extends BasePc {
+                constructor(cfg) { super(); cfgs.push(cfg); }
+            };
+            const r0 = r.p.made[0];
+            r.p.open(r0);
+            r.p.recv(r0, '0092100000');
+            r.p.relay.send(new Uint8Array([43, 2]).buffer);
+            const rA = r.p.made[1];
+            r.p.open(rA);
+            r.p.recv(rA, '0058000000');
+            r.p.recv(rA, '01');
+            vm.runInContext(rd('LMexpress/modules/voice/voice-room.js'), r.p.win);
+            await tick();
+            r.p.recv(rA, '3003010101');
+            const requested = frames48(rA, 6) === 1 && frames48(rA, 1, 1) === 0;
+            const tb = new TextEncoder().encode(JSON.stringify({ urls: ['turns:api.legendmod.ml:5349?transport=tcp'],
+                username: String(Math.floor(Date.now() / 1000) + 3600) + ':lm1', credential: 'c=', expiresAt: Date.now() + 3600000 }));
+            const tf = new Uint8Array(2 + tb.length);
+            tf[0] = 48;
+            tf[1] = 6;
+            tf.set(tb, 2);
+            r.p.recv(rA, Buffer.from(tf).toString('hex'));
+            const join = rA.sent.find((b) => typeof b !== 'number' && b.byteLength >= 5 && new Uint8Array(b)[0] === 48 &&
+                new Uint8Array(b)[1] === 1 && new Uint8Array(b)[2] === 1);
+            const relayJoin = !!join && new Uint8Array(join)[3] === 1;
+            const rp = new TextEncoder().encode(JSON.stringify({ epoch: 'er', revision: 1, self: 'a0', active: true, phase: 'active', trusted: true,
+                peers: [{ id: 'a0', mode: 'listen', nick: 'Me' }, { id: 'b1', mode: 'speak', nick: 'Mate' }] }));
+            const rf = new Uint8Array(2 + rp.length);
+            rf[0] = 48;
+            rf[1] = 2;
+            rf.set(rp, 2);
+            r.p.recv(rA, Buffer.from(rf).toString('hex'));
+            await tick();
+            const ice = cfgs.length === 1 ? cfgs[0] : null;
+            const servers = ice && Array.isArray(ice['iceServers']) ? ice['iceServers'] : [];
+            const relayPeer = !!ice && ice['iceTransportPolicy'] === 'relay' && servers.length === 1 &&
+                JSON.stringify(servers[0].urls).indexOf('stun:') === -1;
+            const rMesh = r.p.win['LM'].voice._room.mesh;
+            check('#192 voice hunt: a stored Relay-Only choice survives the server TURN credentials (relay-only join, peers relay-only without STUN, no direct-route prompt)', requested && relayJoin && relayPeer && asked.n === 0 && rMesh.mode === 'listen', JSON.stringify({ requested, relayJoin, relayPeer, asked: asked.n, mode: rMesh.mode, cfgs }));
+            rMesh.leave();
+            r.p.relay.close();
         }
         /* review 7644391648 lease edge: this tab speaks; the tab named in the shared lease stops and empties it (a
          * storage event here): this tab writes it again at once, so a newly opened tab does not auto-restore */
