@@ -5131,13 +5131,13 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
      * late answer of a share only for the newest share request (a new share, export, import or the menu closing) */
     const r13 = {
         rowHidden: (() => { gctx['rowRects'] = 0; const v = !shown(); gctx['rowRects'] = 1; return v; })(),
-        genGuard: /var gen = \+\+shareGen;/.test(boot) && /if \(gen === shareGen && shareSectionShown\(\)\) showShareCode\(code\);/.test(boot) &&
-            /if \(!shown\) \{ shareGen\+\+; edAsk\+\+; \}/.test(boot) && (boot.match(/shareGen\+\+;/g) || []).length >= 3,
+        genGuard: /shareStale\(\);\s*var gen = shareGen;/.test(boot) && /if \(gen === shareGen && shareSectionShown\(\)\) showShareCode\(code\);/.test(boot) &&
+            /if \(!shown\) \{ shareStale\(\); edStale\(\); \}/.test(boot) && (boot.match(/shareStale\(\);/g) || []).length >= 4,
         copyFail: /shareToast\(ok \? 'success' : 'warning', ok \? 'misc\.mobile\.shareCopied' : 'game2\.copyFailed'\)/.test(boot),
         /* UI198-R13 follow-up (7650744896): the pending share watches its row; hidden once (another tab, a search), even
          * if shown again, its answer is stale; the watch is let go when the share settles */
-        rowWatched: /shareOff = watchHidden\(sp\.querySelector\('\.lm-sp-share'\), function \(\) \{ return gen === shareGen; \}, function \(\) \{ shareGen\+\+; \}\);/.test(boot) &&
-            /pend\.then\(function \(\) \{ if \(gen === shareGen\) shareOff\(\); \}, function \(err: unknown\) \{\s*if \(gen === shareGen\) shareOff\(\);/.test(boot)
+        rowWatched: /var myOff = watchHidden\(sp\.querySelector\('\.lm-sp-share'\), function \(\) \{ return gen === shareGen; \}, function \(\) \{ shareGen\+\+; \}\);/.test(boot) &&
+            /pend\.then\(function \(\) \{ settle\(\); \}, function \(err: unknown\) \{\s*settle\(\);/.test(boot)
     };
     /* UI198-R14: the real importFromBox: preferences and layouts are stored together or not at all */
     /* #212: the code's layouts by the settings import's own rule (map-settings.js lmTouchLayoutsFit, the real one) */
@@ -5150,7 +5150,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         const toasts: string[] = [];
         let sets = 0;
         const ictx: Record<string, unknown> = {
-            JSON, PREF_KEY: 'lm-mobile-prefs', shareGen: 0,
+            JSON, PREF_KEY: 'lm-mobile-prefs', shareGen: 0, shareOff: function () { },
             shareBox: { value: 'CODE', style: { display: 'block' }, focus() { } },
             decodeShareCode: () => ({ p: { neu: 2 }, l: code }),
             localStorage: {
@@ -5167,7 +5167,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         vm.createContext(ictx);
         /* bare (#212 F06): a page without map-settings.js' rules */
         vm.runInContext((hook.bare ? '' : ['lmIsRec', 'LM_TOUCH_CONTROL_IDS', 'lmTouchNum', 'lmTouchLayoutFits', 'LM_TOUCH_MAX_NAMED', 'lmTouchLayoutName', 'lmTouchLayoutsFit', 'lmTouchNamedKept'].map((n) => mapAst.symbol(n)).join('\n')) + '\n' + mob.symbol('/boot/mergeShareLayouts') + '\n' +
-            mob.symbol('/boot/importFromBox') + '\nimportFromBox();', ictx);
+            mob.symbol('/boot/shareStale') + '\n' + mob.symbol('/boot/importFromBox') + '\nimportFromBox();', ictx);
         return { store, toasts, box: (ictx['shareBox'] as { value: string }).value, reloads: ictx['reloads'] as number, gen: ictx['shareGen'] as number };
     };
     const layFail = impRun('lm-mobile-layouts'), prefFail = impRun('lm-mobile-prefs'), impOk = impRun(null);
@@ -5193,7 +5193,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
                 otherTabKept: cross.store['lm-mobile-prefs'] === '{"other":3}' && cross.store['lm-mobile-layouts'] === '{"oldL":1}' && cross.box === 'CODE' &&
                     cross.reloads === 0 && J(cross.toasts) === J(['warning:misc.mobile.shareImportFailed']),
                 /* UI198-R13 follow-up: an Import tap that only opens the empty box also makes a pending share stale */
-                importTapStale: impRun(null).gen === 1 && /function importFromBox\(\) \{\s*\/\*[^*]*\*\/\s*shareGen\+\+;\s*if \(shareBox\.style\.display === 'none'/.test(boot)
+                importTapStale: impRun(null).gen === 1 && /function importFromBox\(\) \{\s*\/\*[^*]*\*\/\s*shareStale\(\);\s*if \(shareBox\.style\.display === 'none'/.test(boot)
             };
         })(),
         /* #212: a code from a device without named layouts (an empty set) or from an older version (none) keeps this
@@ -5260,7 +5260,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     };
     ectx['isMenuVisible'] = () => ectx['menuOpen'];
     vm.createContext(ectx);
-    vm.runInContext(mob.symbol('/boot/loadEditor') + '\n' + mob.symbol('/boot/watchHidden') + '\n' + mob.symbol('/boot/settingsEditor'), ectx);
+    vm.runInContext(mob.symbol('/boot/loadEditor') + '\n' + mob.symbol('/boot/watchHidden') + '\n' + mob.symbol('/boot/edStale') + '\n' + mob.symbol('/boot/settingsEditor'), ectx);
     const runs: string[] = [];
     const se = (n: string): void => { (ectx['settingsEditor'] as (f: () => void) => void)(() => { runs.push(n); }); };
     se('a'); se('b');
@@ -5298,6 +5298,58 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     seFrom('shown'); fire(ctlEl); loadNow();
     const shownOpens = J(runs) === J(['shown']) && roList.every((o) => !o.on);
     const r15 = { oneScript, dupOnce, closedNothing, failTold, retried, tabAwayBack, hiddenAtEnd, shownOpens };
+    /* #198 UI198-R18 (review 7657294655): the real shareNative, shareStale, settingsEditor and edStale with deferred
+     * answers and the ResizeObserver stand-in, and no resize notification at all: a share or editor request made stale
+     * (an Import / Export tap, a newer request, the menu closed: menuVisibility runs shareStale and edStale) lets its
+     * watch go at once; every request lets its own watch go when it settles (resolved, rejected, cancelled), never a
+     * newer one's; the observers come back to zero; a stale answer shows nothing, the newest failed one shows the code */
+    const onRo = () => roList.filter((o) => o.on).length;
+    const shownCodes: string[] = [];
+    const defs: Array<{ ok?: () => void; fail?: (e: unknown) => void }> = [];
+    class FakeDomEx extends Error { constructor(n: string) { super(n); this.name = n; } }
+    const shRow = { isConnected: true, getClientRects: () => ({ length: 1 }) };
+    const sctx: Record<string, unknown> = {
+        ResizeObserver: FakeRO, DOMException: FakeDomEx, shareGen: 0, shareOff: function () { }, prefs: {},
+        readSavedLayout: () => null, encodeShareCode: () => 'CODE',
+        sp: { querySelector: (q: string) => (q === '.lm-sp-share' ? shRow : null) },
+        navigator: { share: () => { const d: { ok?: () => void; fail?: (e: unknown) => void } = {}; defs.push(d); return { then(ok: () => void, fail: (e: unknown) => void) { d.ok = ok; d.fail = fail; } }; } },
+        shareSectionShown: () => true, showShareCode: (c: string) => { shownCodes.push(c); }
+    };
+    vm.createContext(sctx);
+    vm.runInContext(mob.symbol('/boot/watchHidden') + '\n' + mob.symbol('/boot/shareStale') + '\n' + mob.symbol('/boot/shareNative'), sctx);
+    const shareNow = () => { vm.runInContext('shareNative()', sctx); }, shareStaleNow = () => { vm.runInContext('shareStale()', sctx); };
+    const roBase = onRo();
+    shareNow();
+    const oneWatch = onRo() === roBase + 1;
+    shareStaleNow();
+    const staleReleased = onRo() === roBase;
+    defs[0]!.ok!();
+    const staleResolved = onRo() === roBase && shownCodes.length === 0;
+    shareNow(); shareNow();
+    const overlap = onRo() === roBase + 1;
+    defs[1]!.fail!(new Error('old'));
+    const oldSettles = onRo() === roBase + 1 && shownCodes.length === 0;
+    defs[2]!.fail!(new Error('denied'));
+    const newestFails = onRo() === roBase && J(shownCodes) === J(['CODE']);
+    shareNow(); defs[3]!.fail!(new FakeDomEx('AbortError'));
+    const cancelled = onRo() === roBase && shownCodes.length === 1;
+    shareNow(); shareStaleNow(); defs[4]!.fail!(new Error('late'));
+    const lateReject = onRo() === roBase && shownCodes.length === 1;
+    (ectx['window'] as Record<string, unknown>)['LMMobileEditor'] = undefined;
+    runs.length = 0;
+    seFrom('menuClosed');
+    const edWatch = onRo() === roBase + 1;
+    vm.runInContext('edStale()', ectx);
+    const edReleased = onRo() === roBase;
+    loadNow();
+    const edNothing = runs.length === 0 && onRo() === roBase;
+    seFrom('A'); seFrom('B');
+    const edOverlap = onRo() === roBase + 1;
+    loadNow();
+    const edNewest = J(runs) === J(['B']) && onRo() === roBase;
+    const r18 = { oneWatch, staleReleased, staleResolved, overlap, oldSettles, newestFails, cancelled, lateReject, edWatch, edReleased, edNothing, edOverlap, edNewest };
+    check('#198 UI198-R18: a pending share or Settings editor request lets its ResizeObserver go at once when made stale (Import / Export, a newer request, the menu closed) and always when it settles, never a newer one\'s; the observers come back to zero without any resize',
+        Object.values(r18).every(Boolean), J(r18));
     check('#198 review UI198-R13/R14/R15: the share fallback needs the share row and the newest request, a failed copy is told; a share import stores both parts or nothing (restored, told, code kept); a Settings editor request opens once, not after the menu closed, a failed load is told and retried; #212 share code layouts are checked per entry by the settings import rule and keep the named layouts of the device (an empty or missing set erased them); F03: more named layouts together than the editor keeps refuse the code with its message, nothing written',
         Object.values(r13).every(Boolean) && Object.values(r14).every(Boolean) && Object.values(r15).every(Boolean), J({ r13, r14, r15 }));
     /* UI198-R05: the section's buttons, lists and code box use the theme (menu text colour, ui-kit button / field
