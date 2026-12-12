@@ -185,7 +185,11 @@ centred on it. Design:
   drawn) or `Spect.LM_TILE_Q_MAX` messages are queued (the memory backstop), the tile with the most
   queued messages is renewed (`Spect._lmTQShed`: its socket closed as a stalled tile's, its queued
   messages taken out unhandled and counted, at most one per `Spect.LM_TILE_RENEW_GAP_MS` except the
-  backstop); no delta of a live socket is ever skipped. Timing: `developers/bench/netbench.js --loop`.
+  backstop); no delta of a live socket is ever skipped. A tile whose messages wait in the queue
+  (`Spect#_lmTQWaiting`: its server still sends, the page is behind) is not stale (`lmSrcStale` takes
+  its newest receipt): its copies are drawn as a source behind (`_lmMbSrcQ.low`) until its applied
+  update is `LM_MB_STALL_MS` old; before, a queue 400 ms behind the main socket hid every tile's cells
+  until it caught up (`malformed.js` "FM-Q400"). Timing: `developers/bench/netbench.js --loop`.
 - Freshness times of a spect.js connection (GQ-R02). The protocol has no server time, so a message's
   observation time is its receive time (the socket event; a queued tile message carries it in
   `_lmMsgRx` while it is handled). Receive / observation time: `_lmWorldAt` (`_lmWorldStamp`), `_lmCamAt`,

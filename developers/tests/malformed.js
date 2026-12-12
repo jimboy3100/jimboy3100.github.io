@@ -1865,6 +1865,70 @@ let fmInflateProbe = () => Promise.resolve();
         t.onmessage(msg(b64(-7071, -7071, 7071, 7071)));
         check('fzspect: an opcode 64 border whose centre overflows is refused (no frame at an infinite offset), the next whole one is taken (' + refused + ' ' + t.mapOffsetFixed + ' ' + t.mapOffsetY + ')', refused && t.mapOffsetFixed && t.mapOffsetY === 0 && t.viewY === 0 && t._lmDecodeErrors === 1);
     }
+    /* FM-Q400 (owner report 2026-12-12, spectating the whole map with Full Map: cells came and
+     * went): a tile whose world updates wait in the tile queue (the page busy, its server still
+     * sending) is behind, not stalled. Its applied stamp is 520 ms behind the main socket's (over
+     * LM_SRC_STALE_MS, under the queue's 1 s shed): it still contributes, so the hide step keeps its
+     * cells (_lmMbFeeds); a tile with nothing received for as long is stale as before; once drained
+     * nothing waits; an old generation's queued messages say nothing; past LM_MB_STALL_MS of applied
+     * age it stops (the bound stays). On the old source the busy tile was stale: its cells hidden. */
+    {
+        const ctx = fmEnv();
+        vm.runInContext(R('LMexpress/engine/core/multibox/mb-ghosts.js'), ctx, { filename: 'mb-ghosts.js' });
+        let clock = 100000;
+        class FakeDate extends Date {
+            static now() { return clock; }
+        }
+        Object.assign(ctx, { performance: { now: () => clock }, Date: FakeDate });
+        const a = mk(ctx, { tile: 3 }), b = mk(ctx, { tile: 4 });
+        const Sp = vm.runInContext('Spect', ctx);
+        const Q = Sp._lmTQ, pump = () => { for (let k = 0; k < 1e4 && Q.head < Q.q.length; k++)
+            Sp._lmTQRun(); };
+        const L = ctx.legendmod;
+        const G = ctx;
+        const feeds = (t, raw) => {
+            G._lmMbTile[t.number] = true;
+            G._lmMbSrcGen[t.number] = t.connectionGeneration;
+            G._lmMbFeed[t.number] = G.lmSrcContributes(t, clock);
+            const c = of(ctx, t, raw);
+            return !!c && !c.removed && G._lmMbFeeds(c);
+        };
+        a.socket.onmessage(msg(wu16({ recs: [{ id: 1, x: 100, rgb: [1, 2, 3], name: 'A' }] })));
+        b.socket.onmessage(msg(wu16({ recs: [{ id: 2, x: 200, rgb: [1, 2, 3], name: 'B' }] })));
+        pump();
+        L._lmLastWorldUpdate = clock;
+        const at0 = clock;
+        /* 13 ticks: the main socket's updates applied at once, tile A's only queued, tile B silent */
+        for (let k = 1; k <= 13; k++) {
+            clock += 40;
+            L._lmLastWorldUpdate = clock;
+            a.socket.onmessage(msg(wu16({ recs: [{ id: 1, x: 100 + k }] })));
+        }
+        const aw = Math.round(a._lmWorldStamp());
+        check('FM-Q400 A: a tile 520 ms behind in the tile queue (applied ' + (clock - aw) + ' ms ago) is not stale, contributes and its cell feeds the frame', aw === at0 && !G.lmSrcStale(a, clock) && G.lmSrcContributes(a, clock) && feeds(a, 1));
+        check('FM-Q400 B: a tile with nothing received for 520 ms is stale and its cell feeds nothing (unchanged)', G.lmSrcStale(b, clock) && !G.lmSrcContributes(b, clock) && !feeds(b, 2));
+        pump();
+        const aw2 = Math.round(a._lmWorldStamp());
+        check('FM-Q400 C: drained, nothing waits and the applied stamp is the newest receipt (' + (clock - aw2) + ' ms)', a._lmTQWaiting() === 0 && aw2 === clock && !G.lmSrcStale(a, clock) && of(ctx, a, 1).targetX === 113);
+        /* the queue's messages of an older generation (a reconnect since) are no sign of life */
+        for (let k = 1; k <= 13; k++) {
+            clock += 40;
+            L._lmLastWorldUpdate = clock;
+            a.socket.onmessage(msg(wu16({ recs: [{ id: 1, x: 200 + k }] })));
+        }
+        a.connectionGeneration++;
+        const oldGen = a._lmTQWaiting(), staleOld = G.lmSrcStale(a, clock);
+        a.connectionGeneration--;
+        check('FM-Q400 D: queued messages of an older generation make no tile current (' + oldGen + ')', oldGen === 0 && staleOld && !G.lmSrcStale(a, clock));
+        /* the bound: past LM_MB_STALL_MS of applied age the tile stops, queued or not */
+        for (let k = 1; k <= 14; k++) {
+            clock += 40;
+            L._lmLastWorldUpdate = clock;
+            a.socket.onmessage(msg(wu16({ recs: [{ id: 1, x: 300 + k }] })));
+        }
+        check('FM-Q400 E: ' + (clock - aw2) + ' ms of applied age: not contributing (LM_MB_STALL_MS), its cell feeds nothing', !G.lmSrcContributes(a, clock) && !feeds(a, 1));
+        pump();
+    }
     /* P06 NET-TQRUN: the tile queue's accounting on one fake clock (performance.now and Date.now);
      * the age shed costs shedCost ms, the handlers add their own ms; tileQSlice snapshots the queue
      * (head, length, slices posted) when it reports */

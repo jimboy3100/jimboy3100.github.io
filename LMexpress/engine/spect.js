@@ -274,7 +274,12 @@ class Spect {
                 Q.port = ch.port2;
             }
         }
-        q.push(this, this.socket, this.connectionGeneration, message, performance.now());
+        var at = performance.now();
+        q.push(this, this.socket, this.connectionGeneration, message, at);
+        /* the newest message of this socket put in the queue (_lmTQWaiting) */
+        this._lmTQRx = at;
+        this._lmTQRxSock = this.socket;
+        this._lmTQRxGen = this.connectionGeneration;
         Q.n++;
         Q.bytes += Spect._lmTQSize(message);
         if (Q.bytes > Q.peakBytes)
@@ -481,6 +486,21 @@ class Spect {
             return 0;
         var d = m.data;
         return typeof d === 'object' && d !== null && 'byteLength' in d && typeof d.byteLength === 'number' ? d.byteLength : 0;
+    }
+    /** @returns {number} */
+    /* The receive time (on the Date.now() clock, as _lmWorldStamp) of this socket's newest message
+     * still waiting in the tile queue, or 0: none waits (the queue is first in, first out, so one
+     * put at or after the oldest record still queued was not handled yet). Its server is still
+     * serving it; what it has not applied yet is the page's own backlog, which the queue bounds
+     * (Spect._lmTQShed at LM_TILE_Q_SHED_MS). lmSrcStale reads it: a tile only behind in the queue
+     * is not stalled, its copies are drawn as a source behind (_lmMbSrcQ.low). Not of a socket
+     * replaced, closed by the shed (_lmTQShut) or of an older generation. */
+    _lmTQWaiting() {
+        var Q = Spect._lmTQ, q = Q.q, rx = this._lmTQRx || 0;
+        if (!(rx > 0) || !this.socket || this._lmTQRxSock !== this.socket || this._lmTQRxGen !== this.connectionGeneration ||
+            this._lmTQShut === this.socket || Q.head >= q.length || rx < /** @type {number} slot 4: the time queued */ (q[Q.head + 4]))
+            return 0;
+        return rx + Spect._lmWallOff();
     }
     /* socket (_lmDecodeError .. _lmDropOtherGenerations): spect/unit-socket.js (ARCH-A12) */
     /** @returns {this is { socket: WebSocket }} */

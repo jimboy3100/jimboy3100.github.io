@@ -161,6 +161,16 @@ function lmSrcStale(sp: LmMbUnit, now: number): boolean {
     if (sp.player === true) return sp.active === false;
     var w = typeof sp._lmWorldStamp === 'function' ? sp._lmWorldStamp() : 0;
     if (!(w > 0)) return false;
+    /* a Full Map tile whose messages wait in the tile queue (Spect#_lmTQWaiting: the page is busy,
+     * its server is not silent) is behind, not stalled: its stamp is the newest one received. Its
+     * copies then rank as a source behind (_lmMbSrcQ.low reads the applied stamp): drawn where no
+     * source in step has the cell, hidden inside a fresh view of one. Before, a queue 400 ms behind
+     * the main socket (the bound below; the queue itself sheds a tile only at LM_TILE_Q_SHED_MS, 1 s)
+     * took every cell of every tile out of the frame until it caught up: cells seen by the tiles
+     * alone vanished and came back while spectating the whole map. The world age stays bounded:
+     * LM_MB_STALL_MS on the applied stamp (_lmMbStalled), the queue's shed. */
+    var qw = typeof sp._lmTQWaiting === 'function' ? sp._lmTQWaiting() : 0;
+    if (qw > w) w = qw;
     /* (the cast: lmSrcMainFresh says it is > 0) */
     if (lmSrcMainFresh(now)) return (window.legendmod._lmLastWorldUpdate!) - w > LM_SRC_STALE_MS;
     return now - w > LM_MB_STALL_MS;
