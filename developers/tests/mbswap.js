@@ -6675,6 +6675,12 @@ const p1Lobby = (c) => {
     const pendingTablet = orient.locks === l0 + 1 && orient.unlocks === u0 + 1 && fsv('landscapeLocked') === false && fsDoc.fullscreenElement !== null;
     check('#202 review R07: a held landscape lock is let go once when a resize or rotation makes the window tablet-sized (the fullscreen stays); a phone-sized resize and a hidden page keep it; more resizes, a later mouse and leaving the fullscreen unlock nothing more; the next cycle locks again; a pending lock with a tablet-sized resize is let go when it arrives', phoneResizeKept && hiddenKept && tabletLetGo && noMore && leftNoUnlock && relocked && pendingTablet, JSON.stringify({ phoneResizeKept, hiddenKept, tabletLetGo, noMore, leftNoUnlock, relocked, pendingTablet, locks: orient.locks, unlocks: orient.unlocks }));
 }
+/* #218 browser check 9: with the menu (or Mod Info in its place) open, the left drawer row itself takes no taps; its
+ * buttons took none, but the row's own box (gaps, second line) still took the taps of Mod Info's cards in landscape */
+{
+    const src = fs.readFileSync(path.join(__dirname, '..', '..', 'LMmobile', 'LMmobile.js'), 'utf8');
+    check('#218 the drawer row takes no taps while the menu is open (.lm-menu #lm-drawer in the pointer-events:none rule)', /'\.lm-menu #lm-drawer,[^']*\{pointer-events:none!important\}'/.test(src), '');
+}
 /* #219 the phone's interface pinch and HUD sizes (the real LMmobile.js): a two-finger pinch on the open menu or a window
  * changes the interface scale (one owner, document capture phase), never on a field, a slider or the game; the HUD boxes'
  * phone sizes and the windows follow the one interface scale exactly once */

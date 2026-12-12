@@ -329,8 +329,10 @@
         '.lm-menu #lm-mc-r,.lm-menu #lm-mc-r *,.lm-menu #lm-mc-sm,.lm-menu #lm-mc-sm *{pointer-events:none!important}' +
         /* left-row buttons that do nothing while the menu is open (wave, ping, zoom): on a
          * 640x360 phone the menu reaches under the row and they took its taps; keep only ☰ interactive
-         * (the phone settings are in the menu: Settings > Mobile / Touch) */
-        '.lm-menu .lm-nomenu,.lm-menu .lm-nomenu *,.lm-menu #lm-drawer>.lm-d,.lm-menu #lm-drawer>.lm-d *{pointer-events:none!important}' +
+         * (the phone settings are in the menu: Settings > Mobile / Touch). #218: the drawer row itself too:
+         * its buttons took no taps there, but the row (its gaps and its second line) still took the taps of
+         * the menu or of Mod Info under it (landscape: the bottom of Mod Info's cards) */
+        '.lm-menu #lm-drawer,.lm-menu .lm-nomenu,.lm-menu .lm-nomenu *,.lm-menu #lm-drawer>.lm-d,.lm-menu #lm-drawer>.lm-d *{pointer-events:none!important}' +
         '#lm-mc-sm{position:fixed;z-index:100000;' +
         'pointer-events:none;user-select:none;-webkit-user-select:none;' +
         'display:flex;flex-direction:row;align-items:center;gap:10px}' + /* was 6px, next to the minimap */
