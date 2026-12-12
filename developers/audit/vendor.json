@@ -449,7 +449,8 @@
       "notice": "Google reCAPTCHA terms of service",
       "consumers": [
         "play.html",
-        "LMexpress/engine/captcha.html"
+        "LMexpress/engine/captcha.html",
+        "ogario/captcha.html"
       ]
     },
     {

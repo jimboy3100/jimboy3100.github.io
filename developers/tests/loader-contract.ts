@@ -5776,6 +5776,25 @@ async function verifyUserscriptBatch3b(): Promise<void> {
     const exSnifferSrc = fs.readFileSync(path.join(root, 'ExampleScripts/AgarPacketSniffer/AgarPacketSniffer.user.js'), 'utf8');
     assert.doesNotMatch(exSnifferSrc, /@(?:require|resource)\s+/, 'R9: archived ExampleScripts/AgarPacketSniffer drops legacy @require/@resource dependencies');
 
+    /* Installed loaders of before the 2026-11-29 move still find what they ask for: the userscript up to 1.9.1
+     * (411f3235e: modes.mobile.extra, modes.captcha.page) and the extension 1.8.0-1.9.0 (c9095a5c2 content.js
+     * captchaPage) name these addresses; they were 404 since 0d53d0c86 / bd316285e. Each is a kept copy of the
+     * current file (a compatibility entry of public-urls.json): the add-on a classic script, the page the same bytes. */
+    {
+        const kept: ReadonlyArray<readonly [string, string]> = [
+            ['ExampleScripts/gamepad.user.js', 'LMexpress/addons/gamepad.user.js'],
+            ['ogario/captcha.html', 'LMexpress/engine/captcha.html']
+        ];
+        const compat = (JSON.parse(fs.readFileSync(path.join(root, 'developers/audit/public-urls.json'), 'utf8')) as { compatibility: { path: string }[] }).compatibility.map((c) => c.path);
+        for (const [old, now] of kept) {
+            assert.ok(fs.existsSync(path.join(root, old)), 'old install address ' + old + ' is served (a copy of ' + now + ')');
+            assert.equal(fs.readFileSync(path.join(root, old), 'utf8'), fs.readFileSync(path.join(root, now), 'utf8'), old + ' has the content of ' + now);
+            assert.ok(compat.includes(old), old + ' is a compatibility entry of public-urls.json');
+            if (old.endsWith('.js')) new vm.Script(fs.readFileSync(path.join(root, old), 'utf8'), { filename: old });
+        }
+        console.log('ok old installs: the userscript up to 1.9.1 and the extension 1.8.0-1.9.0 find their /mobile add-on and captcha page');
+    }
+
     /* R4 & R5 (#133): libLM enforces 300-skin cap even when all referenced & never marks failed canvas conversion ready */
     {
         for (let i = 0; i < 310; i++) {

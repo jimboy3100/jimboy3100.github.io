@@ -535,6 +535,8 @@ const COMPATIBILITY_MIRRORS: readonly CompatibilityMirror[] = [
     { from: 'LMexpress/addons/compatibility/LMtoAgartool.user.js', to: 'ExampleScripts/LMtoAgartool.user.js' },
     { from: 'LMexpress/addons/compatibility/libLM.user.js', to: 'ExampleScripts/libLM.user.js' },
     { from: 'LMexpress/addons/compatibility/Neoprivate.js', to: 'ExampleScripts/Neoprivate.js' },
+    /* the /mobile mode of the userscript before the 2026-11-29 move (1.9.1 and older) loads the add-on from here */
+    { from: 'LMexpress/addons/gamepad.user.js', to: 'ExampleScripts/gamepad.user.js' },
     {
         from: 'LMexpress/addons/packet-sniffer/AgarPacketSniffer/AgarPacketSniffer.user.js',
         to: 'ExampleScripts/AgarPacketSniffer/AgarPacketSniffer.user.js',
@@ -642,6 +644,9 @@ const PUBLIC_PAGE_REGIONS: readonly InlineClassicRegion[] = [
     publicRegion('skins/index.html', 'lm-skins-analytics', 'lib/home/lm-home-analytics-compat.ts'),
     /* the bots' captcha helper page (not the game's engine/captcha.js) */
     publicRegion('LMexpress/engine/captcha.html', 'lm-captcha-page', 'lib/lm-captcha-page.ts'),
+    /* the same page at its address of before the 2026-11-29 move: Legend Express 1.8.0-1.9.0 and the userscript up to
+     * 1.9.1 open it for agar.io/captcha (developers/audit/public-urls.json compatibility) */
+    publicRegion('ogario/captcha.html', 'lm-captcha-page', 'lib/lm-captcha-page.ts'),
     /* the Discord login relay; its CSP pins the sha256 of this region's script */
     publicRegion('Lc/auth/discord/relay.html', 'lm-discord-relay', 'lib/lm-discord-relay.ts'),
     /* "Download Theme" of the themes page, after the page's snez-api.js */

@@ -5,6 +5,7 @@
       "url": "https://www.google.com/recaptcha/api.js",
       "pages": [
         "LMexpress/engine/captcha.html",
+        "ogario/captcha.html",
         "play.html"
       ],
       "reason": "Google reCAPTCHA service loader: Google serves no fixed release and changes the file without notice (it then loads its own versioned files), so no SRI hash can stay valid; agar.io login needs the live script. developers/audit/vendor.json external lists it with integrity null."
