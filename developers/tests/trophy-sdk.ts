@@ -154,10 +154,13 @@ async function detachAll(att: TrophyAttachment, e: Env): Promise<void> { const p
 
 /* ---------------------------------------------------------------- the probe day (test only, never published) */
 interface Probe { food: number; cells: number }
-function probeDay(C: TrophySdkGlobal, requires: readonly TrophyCapabilityRequirement[], log: string[], o?: { date?: string; schema?: number; bomb?: boolean; migrate?: boolean; messages?: TrophyDayMessage[] }): TrophyGroupedDay {
+/* revision, carry (#223 sdk-migrate): a later revision of the probe; carry is its hooks.migrate (none: an older
+ * revision's progress starts from the initial state) */
+function probeDay(C: TrophySdkGlobal, requires: readonly TrophyCapabilityRequirement[], log: string[], o?: { date?: string; schema?: number; revision?: number; carry?: (from: Readonly<{ revision: number; schema: number; data: TrophyJson }>) => Probe | undefined; bomb?: boolean; migrate?: boolean; messages?: TrophyDayMessage[] }): TrophyGroupedDay {
     const opt = o || {};
     const base = C.authoring.defineGroupedDay<Probe, TrophyDayFrame>({
-        date: opt.date || '06-15', revision: 1, schema: opt.schema || 1, capabilities: requires.map(r => r.id),
+        date: opt.date || '06-15', revision: opt.revision || 1, schema: opt.schema || 1, capabilities: requires.map(r => r.id),
+        ...(opt.carry ? { migrate: opt.carry } : {}),
         create(initial) {
             const p: Probe = initial ? { food: initial.food, cells: initial.cells } : { food: 0, cells: 0 };
             let streak = 0;
@@ -331,8 +334,8 @@ function schemaTests(): void {
     /* #223: one additive version line; each addition keeps its minor and no family bit moves */
     const since = (id: string): string => { const c = (registry.capabilities as { id: string; revisions?: { since: string }[] }[]).find(x => x.id === id); return c && c.revisions && c.revisions[0] ? c.revisions[0].since : ''; };
     const Cv = core(), famBits = Cv.families.join();
-    check('S2b contract 1.11.0 is one additive line (#223): observe.clan-ffa since 1.4.0 keeps family bit 9; observe.mode-competition and source.agario.party-local since 1.5.0 take no family bit; observe.dyinglight 1.6.0 bit 10, observe.strategy-local 1.7.0 bit 11, assistance.none 1.8.0 view assistance and no bit; source.agario.experimental 1.9.0 and source.expandingland.live 1.10.0, no bit; competition needs an adapter of minor 5',
-        Cv.contract.version === '1.11.0' && (registry as unknown as { contract: string }).contract === '1.11.0' && since('source.expandingland.live') === '1.10.0' && since('source.agario.experimental') === '1.9.0' && since('observe.clan-ffa') === '1.4.0' && since('observe.mode-competition') === '1.5.0' && since('source.agario.party-local') === '1.5.0' &&
+    check('S2b contract 1.11.1 is one additive line (#223): observe.clan-ffa since 1.4.0 keeps family bit 9; observe.mode-competition and source.agario.party-local since 1.5.0 take no family bit; observe.dyinglight 1.6.0 bit 10, observe.strategy-local 1.7.0 bit 11, assistance.none 1.8.0 view assistance and no bit; source.agario.experimental 1.9.0 and source.expandingland.live 1.10.0, no bit; competition needs an adapter of minor 5',
+        Cv.contract.version === '1.11.1' && (registry as unknown as { contract: string }).contract === '1.11.1' && since('source.expandingland.live') === '1.10.0' && since('source.agario.experimental') === '1.9.0' && since('observe.clan-ffa') === '1.4.0' && since('observe.mode-competition') === '1.5.0' && since('source.agario.party-local') === '1.5.0' &&
         since('observe.dyinglight') === '1.6.0' && since('observe.strategy-local') === '1.7.0' && since('assistance.none') === '1.8.0' &&
         famBits === 'records,detail,source,units,own-cells,cell-deltas,consumption,input,party,clan-ffa,dyinglight,strategy-local' &&
         Cv.negotiate([{ id: 'observe.mode-competition', minimumRevision: 1 }], { adapterId: 'v', adapterVersion: '1', contractMajor: 1, supportedMinor: 4, capabilities: [{ id: 'observe.mode-competition', revision: 1, modes: ['agario.teams'] }, { id: 'ownership', revision: 1, modes: ['agario.teams'] }, { id: 'lifecycle', revision: 1, modes: ['agario.teams'] }, { id: 'source.agario.live', revision: 1, modes: ['agario.teams'] }], unavailable: [] }, 'agario.teams').ok === false,
@@ -827,6 +830,61 @@ async function ledgerTests(): Promise<void> {
     const r10 = await rig({ store: s10 });
     await r10.eat('food', 3);
     check('L10 a stored checkpoint the day cannot restore: faulted (restore), the record is kept', r10.att.diagnostics().state === 'faulted' && r10.att.diagnostics().reason === 'restore' && s10.writes === 0, r10.att.diagnostics());
+    /* #223 (sdk-migrate): a revision published while its date is live. The stored group checkpoint of an older
+     * revision of the same date reaches the new revision (hooks.migrate, or the initial state on purpose); the
+     * awards and completed stages stay; a newer revision's checkpoint is refused and the record kept */
+    const olderStore = (revision: number, food: number): MemStore => {
+        const s = memStore();
+        s.days.set(KEY, v2Record(2, null, { group: { api: 3, revision, schema: 1, checkpoint: { version: 1, date: '06-15', revision, schema: 1, data: { food, cells: 0 } } } }));
+        s.awardMap.set(KEY + '|1', award(1));
+        return s;
+    };
+    const carry = (from: Readonly<{ revision: number; schema: number; data: TrophyJson }>): Probe | undefined =>
+        from.revision === 1 ? { food: (from.data as unknown as Probe).food, cells: 0 } : undefined;
+    const s13 = olderStore(1, 4), r13a = await rig({ store: s13, day: (C, log) => probeDay(C, PROBE_REQ, log, { revision: 2 }) });
+    const st13 = r13a.att.diagnostics().state, kept13 = r13a.att.diagnostics().view?.slots[0]?.completed === true;
+    await r13a.eat('food', 5);
+    await detachAll(r13a.att, r13a.e);
+    const rec13 = s13.days.get(KEY);
+    check('L10a an older revision\'s checkpoint without a migration: the day stays tracking, its progress starts from the initial state, the slot 1 award and stage stay (never awarded again), the next save writes revision 2',
+        st13 === 'tracking' && kept13 && r13a.log[0] === 'frame:1' && r13a.log.slice(-1)[0] === 'frame:5' && [...s13.awardMap.keys()].sort().join() === [1, 2, 3].map(n => KEY + '|' + n).join() &&
+        (s13.awardMap.get(KEY + '|1') as TrophyAward).revision === 1 && (s13.awardMap.get(KEY + '|2') as TrophyAward).revision === 2 &&
+        !!rec13 && !!rec13.group && rec13.group.revision === 2 && rec13.group.checkpoint.revision === 2 && JSON.stringify(rec13.group.checkpoint.data) === '{"food":5,"cells":0}' &&
+        (rec13.slots[0] as TrophyStoredSlot).stages.indexOf('food') >= 0, [st13, kept13, r13a.log, [...s13.awardMap.keys()], rec13 && rec13.group]);
+    const s14 = olderStore(1, 4), r14a = await rig({ store: s14, day: (C, log) => probeDay(C, PROBE_REQ, log, { revision: 2, carry }) });
+    await r14a.eat('food', 1);
+    await detachAll(r14a.att, r14a.e);
+    const s14b = olderStore(1, 4), r14b = await rig({ store: s14b, day: (C, log) => probeDay(C, PROBE_REQ, log, { revision: 2, carry, bomb: true }) });
+    await r14b.eat('virus', 1);
+    await r14b.eat('food', 1);
+    check('L10b an older revision\'s checkpoint with hooks.migrate: progress carries (4 + 1 food: slot 2 awarded, slot 1 not again); a fault before the first save restarts from the migrated state, not from zero',
+        r14a.att.diagnostics().state === 'detached' && r14a.log.join() === 'frame:5' && [...s14.awardMap.keys()].sort().join() === KEY + '|1,' + KEY + '|2' &&
+        r14b.att.diagnostics().counters.faults === 1 && r14b.log.slice(-1)[0] === 'frame:5', [r14a.log, [...s14.awardMap.keys()], r14b.log, r14b.att.diagnostics().counters]);
+    const s15 = olderStore(3, 4), before15 = JSON.stringify(s15.days.get(KEY)), r15a = await rig({ store: s15, day: (C, log) => probeDay(C, PROBE_REQ, log, { revision: 2, carry }) });
+    await r15a.eat('food', 3);
+    check('L10c a newer revision\'s checkpoint (a withdrawn revision): faulted (restore), nothing runs or is written, the record and award are kept',
+        r15a.att.diagnostics().state === 'faulted' && r15a.att.diagnostics().reason === 'restore' && !r15a.log.length && s15.writes === 0 && JSON.stringify(s15.days.get(KEY)) === before15 && s15.awardMap.size === 1,
+        [r15a.att.diagnostics(), r15a.log, s15.writes]);
+    /* the reference dispatcher and defineGroupedDay directly */
+    const C16 = core(), m1 = probeDay(C16, PROBE_REQ, []), m2 = probeDay(C16, PROBE_REQ, [], { revision: 2, carry }), m2fresh = probeDay(C16, PROBE_REQ, [], { revision: 2 });
+    const off16 = PROBE_REQ.map(r => ({ id: r.id, revision: 1 }));
+    const cp1: TrophyGroupCheckpoint = { version: 1, date: '06-15', revision: 1, schema: 1, data: { food: 4, cells: 0 } };
+    const refused16 = (day: TrophyGroupedDay, cp: TrophyGroupCheckpoint): string => { try { C16.dispatcher(day, off16, cp); return 'accepted'; } catch (e) { return String((e as Error).message); } };
+    const up = C16.dispatcher(m2, off16, cp1).checkpoint(), fresh = C16.dispatcher(m2fresh, off16, cp1).checkpoint();
+    const bad16 = [
+        refused16(m1, up), refused16(m2, Object.assign({}, cp1, { date: '06-16' })), refused16(m2, Object.assign({}, cp1, { revision: 0 })), refused16(m2, Object.assign({}, cp1, { revision: 2, schema: 2 })),
+        refused16(m2, Object.assign({}, cp1, { version: 2 })), refused16(m2, Object.assign({}, cp1, { data: { food: 'x' } })), refused16(m2, Object.assign({}, cp1, { schema: 1.5 }))
+    ];
+    check('L10d defineGroupedDay: revision 1 into 2 migrates (or starts fresh without migrate) and checkpoints as revision 2; revision 2 into 1, another date, version, schema of the same revision, a malformed revision or schema, or a migrated value restore refuses: Incompatible checkpoint / a restore error',
+        up.revision === 2 && JSON.stringify(up.data) === '{"food":4,"cells":0}' && fresh.revision === 2 && JSON.stringify(fresh.data) === '{"food":0,"cells":0}' &&
+        bad16.slice(0, 5).concat(bad16.slice(6)).every(x => x === 'Incompatible checkpoint') && bad16[5] === 'Invalid probe checkpoint', [up, fresh, bad16]);
+    /* the issue's reproduction: the January 14 packages (r1 published, r2 its reachability revision) */
+    const C17 = core(), pkg = (rv: number) => C17.loadDay('01-14', rv, async () => { new Function('DailyTrophies', read('LMexpress/challenges/days/01-14/r' + rv + '/day.js'))(C17); });
+    const j1 = await pkg(1), j2 = await pkg(2), off = (d: TrophyGroupedDay) => d.requiredCapabilities.map(c => ({ id: c.id, revision: c.minimumRevision }));
+    let r17 = '', back17 = '';
+    try { const cp = C17.dispatcher(j2, off(j2), j1.create(null).checkpoint()).checkpoint(); r17 = cp.date + '/r' + cp.revision; } catch (e) { r17 = String((e as Error).message); }
+    try { C17.dispatcher(j1, off(j1), j2.create(null).checkpoint()); back17 = 'accepted'; } catch (e) { back17 = String((e as Error).message); }
+    check('L10e January 14: the r1 checkpoint reaches the r2 day (no "Incompatible checkpoint"; it checkpoints as r2); the r2 checkpoint is refused by r1', r17 === '01-14/r2' && back17 === 'Incompatible checkpoint', [r17, back17]);
     const r11 = await rig({ prepare: e => { e.lease = 'held'; } }), r12 = await rig({ prepare: e => { e.storeFails = true; } });
     check('L11 another tab holds the lease: otherTab; the ledger cannot open: storage (nothing runs)', r11.att.diagnostics().state === 'otherTab' && r12.att.diagnostics().state === 'storage', [r11.att.diagnostics().state, r12.att.diagnostics().state]);
     const r13 = await rig({ descriptor: { contractMajor: 2 } });
@@ -2793,7 +2851,7 @@ async function clanFfaNegotiationTests(): Promise<void> {
     const declared = C.negotiate(day.requiredCapabilities, { ...A.descriptor, unavailable: [...A.descriptor.unavailable, { id: 'observe.clan-ffa', reason: 'no relay' }] }, A.mode);
     const otherMode = C.negotiate(day.requiredCapabilities, A.descriptor, 'agario.party');
     check('JAN6 N1 negotiation: Legend Mod (contract 1.4.0 and later) offers observe.clan-ffa and the day negotiates; a 1.3.0 adapter, a declared gap or another mode leaves it unavailable naming observe.clan-ffa',
-        C.contract.version === '1.11.0' && ok.ok && !gone.ok && gone.missing.length === 1 && gone.missing[0]!.id === 'observe.clan-ffa' && gone.missing[0]!.reason === 'missing' &&
+        C.contract.version === '1.11.1' && ok.ok && !gone.ok && gone.missing.length === 1 && gone.missing[0]!.id === 'observe.clan-ffa' && gone.missing[0]!.reason === 'missing' &&
         !declared.ok && declared.missing.some(m => m.id === 'observe.clan-ffa' && m.reason === 'declared') && !otherMode.ok, [ok, gone, declared.missing]);
     /* the older days keep their plans: the family is requested only by a day requiring it */
     const st: LmStatus = { scope: 'local', mode: 'agario.ffa', eligible: true, reason: '' };

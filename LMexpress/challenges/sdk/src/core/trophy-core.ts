@@ -1,4 +1,4 @@
-/* Daily Trophy SDK core, contract 1.11.0 (#143, #221, #223): window.DailyTrophies.
+/* Daily Trophy SDK core, contract 1.11.1 (#143, #221, #223): window.DailyTrophies.
  *
  * Engine neutral by construction: it uses the ES2022 library and the public declarations
  * (sdk/spec/trophy-sdk.d.ts) only; no DOM, no storage API, no timer and no mod global. The host
@@ -18,7 +18,7 @@
  * Delivery to the day machine runs in bounded slices scheduled by the platform. */
 const DailyTrophies: TrophySdkGlobal = (function () {
     'use strict';
-    const contract = Object.freeze({ major: 1 as const, minor: 11, version: '1.11.0' });
+    const contract = Object.freeze({ major: 1 as const, minor: 11, version: '1.11.1' });
     const limits: TrophyLimits = Object.freeze({
         budgetMs: 4, queueMax: 1024, ownCellsMax: 16, combatMax: 4096, splitMax: 4096, cooperativeMax: 256, consumptionMax: 256,
         ownersMax: 64, deltasMax: 512, eatsMax: 256, inputsMax: 32, groupCheckpointChars: 20480, stagesPerSlot: 64, objectivesPerSlot: 8, callMs: 50, costMs: 250, restartsMax: 3, saveEveryMs: 5000
@@ -234,8 +234,20 @@ const DailyTrophies: TrophySdkGlobal = (function () {
             apiVersion: 3 as const, date, revision, checkpointSchema: schema, requiredCapabilities,
             ...(slots ? { slotCapabilities: Object.freeze(slots.map(s => Object.freeze(s.slice()))) } : {}),
             create(cp: TrophyGroupCheckpoint | null): TrophyDayMachine {
-                if (cp && (cp.version !== 1 || cp.date !== date || cp.revision !== revision || cp.schema !== schema)) throw new Error('Incompatible checkpoint');
-                const machine = h.create(cp ? h.restore(cp.data) : undefined);
+                /* contract 1.11.1 (#223): a checkpoint of an older revision of the same date goes to
+                 * hooks.migrate (its result is checked by hooks.restore like every checkpoint); without
+                 * migrate that progress starts from the initial state on purpose (the runtime keeps the
+                 * awards and completed stages). Another envelope version or date, a newer revision, or
+                 * another schema of this revision is refused. */
+                if (cp && (cp.version !== 1 || cp.date !== date || !posInt(cp.revision) || !posInt(cp.schema) || cp.revision > revision ||
+                    (cp.revision === revision && cp.schema !== schema))) throw new Error('Incompatible checkpoint');
+                let start: P | undefined;
+                if (cp && cp.revision === revision) start = h.restore(cp.data);
+                else if (cp && h.migrate) {
+                    const moved = h.migrate(Object.freeze({ revision: cp.revision, schema: cp.schema, data: jsonData(cp.data) }));
+                    if (moved !== undefined) start = h.restore(jsonData(moved));
+                }
+                const machine = h.create(start);
                 let lastSeq = -1, lastAt = -1, stream: string | null = null, life: string | null = null, failed = false;
                 const reset = (): void => { machine.resetContinuity(); stream = null; life = null; };
                 return Object.freeze({
@@ -2111,9 +2123,18 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                         if (cp) cp = validCheckpoint(cp, day.date, day.revision, day.checkpointSchema);
                     }
                 } catch (e) { block('faulted', 'migrate', false); return; }
+                /* a checkpoint of a newer revision than the one served (a withdrawn revision) is never
+                 * given to the older day: faulted (restore) for this session, the record kept */
+                if (cp && cp.revision > day.revision) { block('faulted', 'restore', false); return; }
                 const offers = offersIn(descriptor as TrophyAdapterDescriptor, mode);
                 let disp: TrophyDispatcher;
-                try { disp = dispatcher(day, offers, cp || undefined); } catch (e) { block('faulted', 'restore', false); return; }
+                /* contract 1.11.1 (#223): an older revision's checkpoint is migrated (or started fresh) by the
+                 * day's create; its result is the newest valid checkpoint, so a restart never goes back to it */
+                let good: TrophyGroupCheckpoint | null = null;
+                try {
+                    disp = dispatcher(day, offers, cp || undefined);
+                    if (cp) good = cp.revision === day.revision && cp.schema === day.checkpointSchema ? cp : validCheckpoint(disp.checkpoint(), day.date, day.revision, day.checkpointSchema);
+                } catch (e) { block('faulted', 'restore', false); return; }
                 const awarded = storedAwardMask(read.awarded);
                 const lease = release;
                 release = null;
@@ -2122,7 +2143,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                 const demand = demandOf(day, awarded);
                 group = {
                     scope, year: u.year, date: u.date, end: u.end, key: k, day, offers, ...shapeOf(demand), narrow: false,
-                    store, release: lease, disp, record, awarded, pending: 0, good: cp && cp.revision === day.revision && cp.schema === day.checkpointSchema ? cp : null,
+                    store, release: lease, disp, record, awarded, pending: 0, good,
                     stages: ([0, 1, 2, 3, 4]).map(i => record ? (record.slots[i] as TrophyStoredSlot).stages.slice(0, limits.stagesPerSlot) : []),
                     restarts: 0, suspended: false, closing: null, drained: null, dead: false, dirty: false, lastSave: P.mono(), again: false, saving: null, tries: 0, cancelRetry: null, calls: 0, cost: 0
                 };

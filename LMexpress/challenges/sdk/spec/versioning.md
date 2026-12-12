@@ -4,7 +4,7 @@
 
 | Thing | Version | Where |
 | --- | --- | --- |
-| the contract (messages, semantics, SDK API) | semantic `major.minor.patch`, now 1.11.0 | `DailyTrophies.contract`, `descriptor.contractMajor` / `supportedMinor` |
+| the contract (messages, semantics, SDK API) | semantic `major.minor.patch`, now 1.11.1 | `DailyTrophies.contract`, `descriptor.contractMajor` / `supportedMinor` |
 | the raw observation contract (observations.md) | integer, now 1 | `TrophyEvidenceBuilderOptions.version` |
 | a capability | integer revision per id | `capabilities.json` |
 | a day message | `version: 1` | every frame and boundary |
@@ -27,7 +27,8 @@
   days requiring that revision (example: `rank.fresh` revision 2, contract 1.1.0).
 - Day revision: a new published behaviour is a new `rN+1`; a released revision is never changed.
   Awards are kept across revisions; a new revision migrates the older checkpoint in `create`, or
-  starts fresh on purpose.
+  starts fresh on purpose (contract 1.11.1: `defineGroupedDay` gives it to `hooks.migrate` and
+  without one starts fresh; a newer revision's checkpoint is refused by the runtime).
 - API 2 days stay valid; API 2 records migrate as described in persistence.md (no duplicate award).
 
 ## The 1.x version line (#223)

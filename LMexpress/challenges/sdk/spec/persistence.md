@@ -57,6 +57,8 @@ award: an award is announced only after its write committed. Uncommitted writes 
 | read fails or the database cannot open | `storage`; nothing runs |
 | stored record invalid | `corrupt`; nothing runs and the record is never written (no destructive recovery without consent) |
 | stored checkpoint rejected by the day | `faulted` (restore); the record is kept |
+| stored checkpoint of a newer revision than the one served | `faulted` (restore), refused before the day sees it; the record is kept |
+| stored checkpoint of an older revision of the date | given to the day's `create`, which migrates it or starts fresh (authoring.md); the day stays enabled, awards and completed stages are kept |
 
 ## Concurrency
 

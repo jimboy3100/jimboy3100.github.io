@@ -1,5 +1,19 @@
 # Daily Trophy SDK changelog
 
+## 1.11.1 (2026-12-12, #223)
+
+A fix; no capability, family bit, message, schema or adapter changed (the Legend Mod adapter stays version 10,
+`supportedMinor` 11).
+
+- A day revision published while its date is live no longer disables that day for players with progress of the
+  older revision. `defineGroupedDay`'s `create` gives an older revision's checkpoint of the same date to the new
+  optional `hooks.migrate` (its result checked by `hooks.restore`) and, without it, starts that progress from the
+  initial state on purpose; it threw `Incompatible checkpoint` before. Another date or envelope version, a newer
+  revision and another schema of the same revision are still refused.
+- The runtime refuses a stored checkpoint of a newer revision than the one served (`faulted`, reason `restore`,
+  record kept) before the day sees it, and after a migration restarts a faulted machine from the migrated
+  checkpoint. Awards and completed stages are kept across revisions as before.
+
 ## 1.11.0 (2026-12-12, #223)
 
 Additions only; every 1.0.0-1.10.0 adapter and day keeps working unchanged (no new id or family bit).

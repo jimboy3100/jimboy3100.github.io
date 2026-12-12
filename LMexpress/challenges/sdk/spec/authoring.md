@@ -52,7 +52,10 @@ Register it exactly once while the SDK loads that date and revision:
   attempt in progress, an ownership registry, a frame or a sequence number.
 - `create(checkpoint)` restores. The checkpoint may come from an older revision or schema of the
   same date: migrate it, or deliberately start fresh. Throwing disables the day for the session and
-  leaves the stored checkpoint untouched (no destructive recovery).
+  leaves the stored checkpoint untouched (no destructive recovery). The runtime never passes a
+  checkpoint of another date or of a newer revision than the one served (a withdrawn revision): it
+  refuses that one itself (`faulted`, reason `restore`, the record kept). Awards and completed stages
+  are kept by the runtime across revisions whatever `create` does with the progress.
 - `migrateV2` (optional) is called once when the record holds API 2 slot checkpoints of this date
   and no grouped checkpoint. API 2 awards of the date always count: their slots are never awarded
   again.
@@ -73,8 +76,14 @@ Register it exactly once while the SDK loads that date and revision:
 - requirements: `hooks.capabilities`, sorted, each at revision 1 unless `hooks.revisions` names a
   higher minimum (`{ 'rank.fresh': 2 }`); duplicates, and a revision for an unlisted id or not a
   positive integer, throw;
-- `create(cp)`: a checkpoint of another envelope version, date, revision or schema throws
-  `Incompatible checkpoint`; otherwise `hooks.restore(cp.data)` builds the initial progress;
+- `create(cp)`: a checkpoint of this revision and schema: `hooks.restore(cp.data)` builds the initial
+  progress. A checkpoint of an older revision of the same date (contract 1.11.1): `hooks.migrate({
+  revision, schema, data })` (optional) returns its progress in this revision's terms, checked by
+  `hooks.restore` like every checkpoint, or `undefined` to start from the initial state on purpose;
+  a day without `migrate` starts that progress from the initial state (never disabled; the awards and
+  completed stages stay). Another envelope version or date, a newer revision, another schema of this
+  revision, or a revision or schema that is not a positive integer throws `Incompatible checkpoint`;
+  a throw of `migrate` or of `restore` disables the day for the session (record kept);
 - every message: the header is validated (version 1, tokens, safe integer `seq >= 1`, finite
   `at >= 0`, valid ownership, `life === localLife`); a `seq` not above the last one returns 0; a
   smaller `at` throws `Clock reversed`; a skipped `seq` or another stream or life resets continuity;
@@ -139,6 +148,14 @@ schema it ever wrote, and that nothing is awarded twice.
 Only with owner approval: add `{ "date": "MM-DD", "revision": N }` to `manifest.json` with the
 description, the package, the banner and the tests. Publish `rN+1` instead of changing a released
 revision. Awards are unique per scope, year, date and slot across revisions and APIs.
+
+A revision may be published while its date is live (players already have progress of `rN` that
+day). Their stored checkpoint is then of the older revision: `rN+1` receives it in `create` (with
+`defineGroupedDay`: `hooks.migrate`, else the initial state), so the day stays enabled, the awarded
+slots are never awarded again and the completed stages stay. Declare `migrate` when the older
+progress still means the same in the new rules (for example a counter whose meaning is unchanged);
+otherwise let it start fresh. Test both directions with `DailyTrophies.dispatcher`: the `rN`
+checkpoint into `rN+1`, and the `rN+1` checkpoint refused by `rN` (`trophy-sdk.js` L10a-L10e).
 
 A grouped day's folder is `days/MM-DD/rN/`: `description.json` (`apiVersion: 3`, its `capabilities`
 exactly the ids of `requiredCapabilities`, five trials), `day.ts` and its generated `day.js`

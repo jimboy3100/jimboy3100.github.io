@@ -780,8 +780,10 @@ interface TrophyGroupedDay {
      * absent from frames). Without it the whole day's requirements stay requested until every slot
      * is awarded; once all five are, nothing but status and lifecycle is requested. */
     readonly slotCapabilities?: readonly (readonly string[])[];
-    /** checkpoint: the stored one (any revision or schema this date ever wrote) or null. Throwing
-     * here disables the day for the session and keeps the stored checkpoint untouched. */
+    /** checkpoint: the stored one of this date (this revision, or an older revision or schema it must
+     * migrate or deliberately start fresh from; contract 1.11.1: the runtime refuses a newer revision
+     * before calling create) or null. Throwing here disables the day for the session and keeps the
+     * stored checkpoint untouched. */
     create(checkpoint: TrophyGroupCheckpoint | null): TrophyDayMachine;
     /** optional: a checkpoint built from version 2 slot checkpoints of the same date (null: start
      * fresh). Called only when no grouped checkpoint exists. */
@@ -803,6 +805,11 @@ interface TrophyGroupedDayHooks<P extends object, F> {
     readonly slotCapabilities?: readonly (readonly string[])[];
     create(initial?: P): TrophyGroupedLegacyMachine<P, F>;
     restore(raw: unknown): P;
+    /** contract 1.11.1, optional: the progress of a checkpoint of an older revision of the same date,
+     * in this revision's terms (checked by restore), or undefined to start from the initial state on
+     * purpose. Without it an older revision's progress starts from the initial state; awards and
+     * completed stages are always kept. A throw disables the day for the session (record kept). */
+    migrate?(from: Readonly<{ revision: number; schema: number; data: TrophyJson }>): P | undefined;
     project(frame: TrophyDayFrame): F;
     objectives(progress: P, slot: TrophySlot): readonly TrophyObjective[];
     settle?(machine: TrophyGroupedLegacyMachine<P, F>, complete: boolean): number;

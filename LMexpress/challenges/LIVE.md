@@ -255,6 +255,10 @@ Add `{ "date": "MM-DD", "revision": N }` to `manifest.json` only after owner app
 (API 3) has `description.json` with `apiVersion: 3` and the capability ids its package requires, and
 `day.ts` with its generated `day.js` registered in `developers/typescript.sources.json`
 (`sdk/spec/authoring.md` "Publication"). Publish a new revision (`rN+1`) rather than changing a
-released one; completed slots and their awards are kept across revisions and years.
+released one; completed slots and their awards are kept across revisions and years. A revision
+published while its date is live keeps that day enabled: the stored progress of the older revision
+reaches the new grouped day's `create` (with `defineGroupedDay`: `hooks.migrate`, or the initial
+state when the day declares none), and only a checkpoint of a newer revision than the one served is
+refused (`faulted` for the session, the record kept); `sdk/spec/authoring.md` "Publication".
 `live-trophies.js` J checks every published day on a fake clock: it loads and negotiates only on its
 UTC date, and a date without a day reads the manifest once and loads nothing else.

@@ -1,4 +1,4 @@
-# Daily Trophy SDK specification, contract 1.11.0
+# Daily Trophy SDK specification, contract 1.11.1
 
 Status: normative for contract 1.11.0 (#143; #221 and #223 additions, sdk/spec/CHANGELOG.md). The publication manifest (`../../manifest.json`)
 lists January 1 and 2 (`../../days/01-01/r1/`, `../../days/01-02/r1/`), published with the owner's
