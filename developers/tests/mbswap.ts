@@ -6503,7 +6503,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         screen: { orientation: orient }, window: fsWin, Math, Promise: { resolve: (v: unknown) => v }, checkOrientation: () => { },
         matchMedia: (q: string) => ({ matches: q === '(any-hover: hover)' ? vm.runInContext('hover', fsc) === true : false }) });
     fsWin['matchMedia'] = (fsc as { matchMedia: unknown }).matchMedia;
-    vm.runInContext(['phoneOnlyUi', 'landscapeWanted', 'unlockOrientation', 'releaseLandscape', 'goFullscreenLandscape', 'hoverChanged', 'fullscreenLeft'].map(n => ast.symbol(n)).join('\n'), fsc);
+    vm.runInContext(['phoneOnlyUi', 'landscapeWanted', 'unlockOrientation', 'releaseLandscape', 'goFullscreenLandscape', 'hoverChanged', 'fullscreenLeft', 'viewportChanged'].map(n => ast.symbol(n)).join('\n'), fsc);
     const fsv = (code: string) => vm.runInContext(code, fsc) as unknown;
     vm.runInContext('goFullscreenLandscape(); hover = true;', fsc);
     (fsArrive as (() => void) | null)?.();
@@ -6553,6 +6553,32 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     const again = orient.locks === l0 + 1 && orient.unlocks === u0 && fsv('landscapeLocked') === true;
     check('#202 review R05: a landscape lock still pending when a mouse or DeX comes is let go once when it arrives (the fullscreen stays); no lock for a window grown to tablet size meanwhile; a refused lock holds nothing; the fullscreen left owns no lock (no unlock); a page hidden meanwhile lets it go; the next cycle locks again',
         lateLock && tablet && refused && fsLeft && hiddenGo && again, JSON.stringify({ lateLock, pendingUnlocks, tablet, refused, fsLeft, hiddenGo, again, locks: orient.locks, unlocks: orient.unlocks }));
+    /* #202 review R07: a held lock and a resize (the real viewportChanged, the resize and orientationchange handler).
+     * Still phone-sized: kept. Grown to tablet size: let go once, the fullscreen stays; more resizes and a later mouse
+     * unlock nothing more; the fullscreen left owns nothing; a new cycle locks again. A hidden page decides nothing.
+     * A pending lock with a tablet-sized resize is let go when it arrives */
+    const fsv7 = (w: number, h: number) => { fsWin['innerWidth'] = w; fsWin['innerHeight'] = h; vm.runInContext('viewportChanged();', fsc); };
+    l0 = orient.locks; u0 = orient.unlocks;
+    cycle(undefined, undefined, (d) => d.resolve());
+    fsv7(800, 400); fsv7(400, 700);
+    const phoneResizeKept = orient.locks === l0 + 1 && orient.unlocks === u0 && fsv('landscapeLocked') === true;
+    fsDoc.hidden = true; fsv7(900, 1000); const hiddenKept = orient.unlocks === u0 && fsv('landscapeLocked') === true; fsDoc.hidden = false;
+    fsv7(900, 1000);
+    const tabletLetGo = orient.unlocks === u0 + 1 && fsv('landscapeLocked') === false && fsDoc.exits === 0 && fsDoc.fullscreenElement !== null;
+    fsv7(1000, 900); fsv7(400, 800); vm.runInContext('hover = true; hoverChanged();', fsc);
+    const noMore = orient.unlocks === u0 + 1;
+    fsDoc.fullscreenElement = null; vm.runInContext('fullscreenLeft();', fsc); fsv7(400, 800);
+    const leftNoUnlock = orient.unlocks === u0 + 1 && fsv('landscapeLocked') === false;
+    l0 = orient.locks; u0 = orient.unlocks;
+    cycle(undefined, undefined, (d) => d.resolve());
+    const relocked = orient.locks === l0 + 1 && fsv('landscapeLocked') === true;
+    fsDoc.fullscreenElement = null; vm.runInContext('fullscreenLeft();', fsc);
+    l0 = orient.locks; u0 = orient.unlocks;
+    cycle(undefined, () => { fsv7(900, 1000); }, (d) => d.resolve());
+    const pendingTablet = orient.locks === l0 + 1 && orient.unlocks === u0 + 1 && fsv('landscapeLocked') === false && fsDoc.fullscreenElement !== null;
+    check('#202 review R07: a held landscape lock is let go once when a resize or rotation makes the window tablet-sized (the fullscreen stays); a phone-sized resize and a hidden page keep it; more resizes, a later mouse and leaving the fullscreen unlock nothing more; the next cycle locks again; a pending lock with a tablet-sized resize is let go when it arrives',
+        phoneResizeKept && hiddenKept && tabletLetGo && noMore && leftNoUnlock && relocked && pendingTablet,
+        JSON.stringify({ phoneResizeKept, hiddenKept, tabletLetGo, noMore, leftNoUnlock, relocked, pendingTablet, locks: orient.locks, unlocks: orient.unlocks }));
 }
 /* #219 the phone's interface pinch and HUD sizes (the real LMmobile.js): a two-finger pinch on the open menu or a window
  * changes the interface scale (one owner, document capture phase), never on a field, a slider or the game; the HUD boxes'

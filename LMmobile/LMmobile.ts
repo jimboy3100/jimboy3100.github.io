@@ -730,8 +730,15 @@
             portOv.classList.toggle('on', on);
             document.body.classList.toggle('lm-portrait-on', on);
         }
-        window.addEventListener('resize', checkOrientation);
-        window.addEventListener('orientationchange', function () { requestAnimationFrame(checkOrientation); });
+        /* #202 review R07: a resize or rotation that leaves the held lock unwanted (the window grew to tablet size, a
+         * foldable opened) lets this page's lock go; the fullscreen stays. A phone-sized resize keeps it, a hidden page
+         * decides nothing, and leaving the fullscreen is fullscreenLeft's (the browser ended the lock with it) */
+        function viewportChanged() {
+            checkOrientation();
+            if (landscapeLocked && !document.hidden && (document.fullscreenElement || document.webkitFullscreenElement) && !landscapeWanted()) releaseLandscape(true);
+        }
+        window.addEventListener('resize', viewportChanged);
+        window.addEventListener('orientationchange', function () { requestAnimationFrame(viewportChanged); });
         /* a mouse connected or removed (DeX, Bluetooth) without a resize: the overlay follows, and the landscape
          * lock this page asked is released (the fullscreen stays: the player may have asked for it, #202 review) */
         function hoverChanged() {
