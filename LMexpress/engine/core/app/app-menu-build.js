@@ -183,7 +183,7 @@
                 //'<a href="https://www.youtube.com/watch?v=CnIfNSpCf70" class="quick-yt ogicon-youtube2" id="legendid" target="_blank" data-toggle="tab-tooltip" data-placement="left" title="Legend Promo Video"></a>' +
                 '<a id="themesBtn" target="_blank" href="https://www.legendmod.ml/themes/" class="fa fa-tint" data-toggle="tab-tooltip" data-container="body" data-placement="left" title=""' + _lmG1a('data-original-title', 'game1.menu.themes') + '></a>' +
                 //'<a id= "LegGoogleForm" class="fa fa-check-square-o" data-toggle="tab-tooltip" data-container="body" data-placement="left" title="" data-original-title="New Ideas & Statistics Form" onclick="legendformIframe();return false;"></a>' +
-                '<a id="ModInfoQuick" class="fa fa-info" data-toggle="tab-tooltip" data-container="body" data-placement="left" title=""' + _lmG1a('data-original-title', 'game1.menu.modInfo') + ' onclick="openhelper();return false;"></a>' +
+                '<a id="ModInfoQuick" href="#" role="button" class="fa fa-info" data-toggle="tab-tooltip" data-container="body" data-placement="left" title=""' + _lmG1a('data-original-title', 'game1.menu.modInfo') + ' onclick="openhelper();return false;"></a>' +
                 (window.legendModFromWebsite ? '<a id="PrivacyLink" href="https://help.expanding.land/" target="_blank" class="fa fa-question-circle" data-toggle="tab-tooltip" data-container="body" data-placement="left" title=""' + _lmG1a('data-original-title', 'game1.menu.help') + '></a>' : ''));
             //'<a id= "LegendClanDiscord" href="https://discord.gg/JUfpR9k" target="_blank" class="fa fa-globe" data-toggle="tab-tooltip" data-container="body" data-placement="left" title="" data-original-title="Legend clan Discord"></a></div>');
             // i18n-ok: the bots panel below: "browser" and ws://localhost:1337 are values to type, every other text comes from the packs
@@ -356,6 +356,15 @@
                     empty.toggle(shown === 0 && !!q && !crossHits);
                 };
                 inp.on('input', function () { clearTimeout(timer); timer = setTimeout(apply, 120); });
+                /* #217: a language change renames the rows (and the hints): a typed query is matched again against the
+                 * new texts (the rows shown were those of the old language) */
+                if (window.LMi18n && typeof window.LMi18n.onChange === 'function')
+                    window.LMi18n.onChange(function () {
+                        if (!norm(inp.val()).trim())
+                            return;
+                        clearTimeout(timer);
+                        timer = setTimeout(apply, 120);
+                    });
                 /* keys typed here are text, not hotkeys (the hotkey handler skips inputs) */
                 if (!document.getElementById('lm-ss-style')) {
                     var st = document.createElement('style');

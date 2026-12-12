@@ -2587,6 +2587,21 @@ check('homepage regions behave like the pinned index.html scripts (synthetic DOM
     assert(closeBtn);
     dismissEnv.click(closeBtn);
     assert.equal(dismissEnv.root.getElementById('lm-ref-banner'), null, 'WEB-076: close button dismisses banner');
+    /* #216: a language switch while the banner shows translates it again; once it is gone, its listener is removed */
+    {
+        let lang = 'en';
+        const langFns = [];
+        const langEnv = env({ href: 'https://www.legendmod.ml/?ref=abc', lmT: (k) => lang + ':' + k });
+        langEnv.ctx['LMi18n'] = { onChange: (fn) => { langFns.push(fn); return () => { langFns.splice(langFns.indexOf(fn), 1); }; } };
+        langEnv.run(newOf('referral'));
+        const shown = langEnv.root.getElementById('lm-ref-banner');
+        const closeEl = shown?.querySelector('.lm-ref-close');
+        lang = 'ar';
+        langFns.slice().forEach(fn => fn());
+        assert.ok(shown && closeEl && /ar:site\.index\.invitedBy/.test(shown.children[0].innerHTML) && closeEl.attrs.get('aria-label') === 'ar:site.index.clickToDismiss', '#216: the shown banner follows a language switch');
+        langEnv.click(closeEl);
+        assert.equal(langFns.length, 0, '#216: the dismissed banner leaves no language listener');
+    }
     // The pinned manifest script leaked a global m; the native one keeps it local, and nothing reads it
     const leaks = (src) => { const ctx = { location: { hostname: 'www.legendmod.ml' }, document: { createElement: () => ({}), head: { appendChild: () => undefined } } }; vm.runInNewContext(src, ctx); return 'm' in ctx; };
     assert.equal(leaks(oldOf('manifest')), true);
@@ -4347,6 +4362,14 @@ checkAsync('#132 batch 3a: i18n, Theme Bridge, Knowledge Assistant & Nicknames (
             ['What is the Skin Checker?', '/skins/skinchecker.html', /skin/i],
             ['Where is the Expanding Land help guide?', 'help.expanding.land/', /game|guide|expanding land/i]
         ];
+        /* #220: a FAQ entry's own question that names Legend Clan gets that entry, not a clan page (the clan lookup
+         * answered "Which Legend Clan Discord room should I use?" with a clan history article) */
+        {
+            const withFaq = api.createIndex([...docs, ...api.collect(JSON.parse(readRepo('knowledge/faq.json')), '/knowledge/faq.json')]);
+            const lcRoom = api.planAnswer(withFaq, 'Which Legend Clan Discord room should I use?', '');
+            assert.equal(lcRoom.docs[0]?.source, '/knowledge/faq.json', '#220 Legend Clan Discord room FAQ: ' + (lcRoom.docs[0]?.title || lcRoom.kind));
+            assert(api.planAnswer(withFaq, 'What are the rules of Legend Clan?', '').docs.some(d => d.link.includes('/Lc/rules.html')), '#220 clan questions keep the clan pages');
+        }
         for (const [q, source, pattern] of queries) {
             const answer = api.planAnswer(idx, q, '');
             assert(answer.docs.some(d => d.link.includes(source) && pattern.test(d.body)), q + ' has a sourced answer');
