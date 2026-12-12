@@ -17,3 +17,7 @@ No production adapter change or settings preset is included in this candidate. V
 ## Candidate verification
 
 Strict ES2022 TypeScript compilation, Node syntax check and 21 synthetic checks against the branch SDK and actual adapter passed. The candidate requires separate build registration and live adapter integration before publication. No manifest change.
+
+## Candidate correction
+
+Fractional monotonic intervals are accepted; accumulated fractional time is retained in the current attempt, while the checkpoint stores whole milliseconds. A stream change cannot reopen a disqualified life using a repeated spawn flag. Regression cases cover these rules and contradictory assistance evidence. Runtime integration and live certification are still required; no manifest entry.

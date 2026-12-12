@@ -33,6 +33,11 @@ const read=p=>fs.readFileSync(path.join(__dirname,p),'utf8');
  d=driver();d.frame({spawnConfirmed:true});for(let i=0;i<60;i++)d.frame();d.frame({rank:{owner:'life1',rank:3,fresh:false,population:100,epoch:2}});for(let i=0;i<60;i++)d.frame();eq(d.p().rank,60000);
  d=driver();d.frame({spawnConfirmed:true,ownedLives:['life1','other'],world:{mass:10000,count:1,intervalMs:0}});eq(d.p().mass,0);
  d=driver();d.frame({spawnConfirmed:true,world:{mass:10000,count:1,intervalMs:0}});const cp=d.m.checkpoint();d=driver(cp);eq(d.p().mass,10000);assert.throws(()=>day.create({...cp,data:{...cp.data,cells:11}}));n++;
+ // Fractional monotonic intervals are valid; checkpoint counters remain integers.
+ d=driver();d.frame({spawnConfirmed:true});d.frame({world:{mass:100,count:1,intervalMs:999.75}});d.frame({world:{mass:100,count:1,intervalMs:999.75}});eq(d.p().survival,1999);
+ // A new stream cannot reopen the same disqualified life with another spawn flag.
+ d=driver();d.frame({spawnConfirmed:true});d.frame({assistance:{complete:true,unassistedSinceSpawn:false}});d.frame({stream:'new-stream',life:'life1',localLife:'life1',ownedLives:['life1'],spawnConfirmed:true,world:{mass:20000,count:1,intervalMs:0}});eq(d.p().mass,100);
+ d=driver();d.frame({spawnConfirmed:true});d.frame({assistance:{complete:false,unassistedSinceSpawn:true},world:{mass:20000,count:1,intervalMs:1000}});eq(d.p().mass,100);
  const adapter=new Function(core+'\n'+read('../../adapters/legend-mod/legend-mod-adapter.js')+'\nreturn LMTrophyAdapter;')();
  eq(sdk.negotiate(day.requiredCapabilities,adapter.descriptor,'agario.ffa').ok,false);
  console.log('January 15 candidate: '+n+' checks passed');

@@ -24,7 +24,6 @@ class January15 {
     private p: Progress;
     private active = false;
     private life = '';
-    private stream = '';
     private previousAt: number | null = null;
     private wasTop = false;
     private run = empty();
@@ -38,9 +37,9 @@ class January15 {
     }
     acceptMask(f: Frame): number {
         const a = f.assistance, w = f.world, combat = f.combat, events = f.splitInteractions, rank = f.rank;
-        const newLife = this.life !== f.life || this.stream !== f.stream;
+        const newLife = this.life !== f.life;
         if (newLife) {
-            this.resetContinuity(); this.life = f.life; this.stream = f.stream;
+            this.resetContinuity(); this.life = f.life;
             this.active = f.spawnConfirmed === true;
         }
         if (!this.active || !a || a.complete !== true || a.unassistedSinceSpawn !== true ||
@@ -48,10 +47,10 @@ class January15 {
             this.resetContinuity(); return mask(this.p);
         }
         if (!w || !Number.isSafeInteger(w.mass) || w.mass < 0 || !Number.isSafeInteger(w.count) || w.count < 0 || w.count > 16 ||
-            w.intervalMs === undefined || !Number.isSafeInteger(w.intervalMs) || w.intervalMs < 0 || w.intervalMs > 1000 ||
+            w.intervalMs === undefined || !Number.isFinite(w.intervalMs) || w.intervalMs < 0 || w.intervalMs > 1000 ||
             !combat || !events || !rank) throw Error('Missing or invalid January 15 evidence');
         const prev = this.previousAt, dt = prev === null ? 0 : f.at - prev;
-        if (prev !== null && (dt < 0 || dt > 1000 || w.intervalMs > dt || (dt > 0 && w.intervalMs === 0))) {
+        if (prev !== null && (dt < 0 || dt > 1000 || w.intervalMs > dt + 0.000001 || (dt > 0 && w.intervalMs === 0))) {
             this.resetContinuity(); return mask(this.p);
         }
         const top = rank.fresh === true && rank.owner === f.localLife && rank.rank !== null && rank.rank >= 1 && rank.rank <= 3;
@@ -79,7 +78,7 @@ class January15 {
             if (s.kind === 'split' && s.owner === f.localLife && s.children.length > 0 && s.children.length <= 16)
                 this.attack = { at:f.at, children:s.children.slice() };
         }
-        for (const k of keys) this.p[k] = Math.max(this.p[k],this.run[k]);
+        for (const k of keys) this.p[k] = Math.max(this.p[k],Math.floor(this.run[k]));
         this.previousAt = f.at; this.wasTop = top && w.count > 0;
         if (!w.count) this.resetContinuity();
         return mask(this.p);
