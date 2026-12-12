@@ -237,13 +237,21 @@
             $("#og-settings .submenu-panel").append('<div id="og-options"></div>');
             /* Settings search: ~300 options in many sections. Typing hides the options (and
              * sections) whose text does not match; clearing the box shows everything again.
-             * Display only: no setting is read or changed. */
+             * Display only: no setting is read or changed. "Modified only" (#206, off by default and
+             * not kept) also hides every setting still at its default (lmSettingIsModified) and every
+             * row that holds no setting; such a setting then has a reset to its default. */
             (function () {
                 var ph = (window.lmT && window.lmT('searchSettings')) || 'Search settings...';
                 var box = $('<div class="lm-settings-search-wrap" style="padding:6px 8px 2px;"></div>');
                 var inp = $('<input type="search" id="lm-settings-search" class="form-control input-sm" autocomplete="off">').attr('placeholder', '\uD83D\uDD0D ' + ph);
-                box.append(inp);
+                var modBtn = $('<button type="button" id="lm-ss-modified" class="btn btn-xs lm-ss-mod" aria-pressed="false"></button>')
+                    .attr({ 'data-i18n': 'settings.ssModifiedOnly', 'data-i18n-title': 'settings.ssModifiedTip', title: lmT('settings.ssModifiedTip') }).text(lmT('settings.ssModifiedOnly'));
+                box.append($('<div class="lm-ss-row"></div>').append(inp, modBtn));
                 $('#og-options').before(box);
+                /* shown when the filters leave nothing (data-i18n: follows a language change) */
+                var empty = $('<div id="lm-ss-empty" role="status" style="display:none;padding:6px 10px;font-size:12px;opacity:.8;"></div>');
+                $('#og-options').before(empty);
+                var modOnly = false;
                 /** @type {number | null} */
                 var timer = null;
                 /* the same accent and case folding as the skin shop's search (shop/skin-shop-core.js
@@ -284,10 +292,11 @@
                      * found here as before they moved, a click opens the Theme tab at them */
                     /** @type {[string, string][]} */
                     var thHits = [];
-                    if (q)
+                    /* with Modified only: the changed ones only, and listed without a search too */
+                    if (q || modOnly)
                         $('#theme .slider-box input[type="range"][id$="-slider"]').each(/** @this {HTMLInputElement} */ function () {
                             var k = this.id.slice(0, -7), txt = $.trim($(this).closest('.slider-box').find('.value-label').first().text()).replace(/:$/, '');
-                            if (Object.prototype.hasOwnProperty.call(defaultmapsettings, k) && txt && norm(txt).indexOf(q) >= 0)
+                            if (Object.prototype.hasOwnProperty.call(defaultmapsettings, k) && txt && (!q || norm(txt).indexOf(q) >= 0) && (!modOnly || lmSettingIsModified(k)))
                                 thHits.push([k, txt]);
                         });
                     if (!hits.length && !thHits.length) {
@@ -316,37 +325,141 @@
                     else
                         $('.hotkeys-link').first().trigger('click');
                 });
+                /* the reset of a changed setting (Modified only): switches, sliders and choices; a text box
+                 * has its own reset button (_lmAddInputReset) */
+                /** @param {HTMLElement} row @param {string} k '' removes it */
+                var markReset = function (row, k) {
+                    var $r = $(row), old = $r.find('.lm-ss-reset');
+                    if (!k || ($r.hasClass('input-box') && !$r.hasClass('lm-choice-box'))) {
+                        old.remove();
+                        return;
+                    }
+                    if (old.length)
+                        return;
+                    var name = String(application._lmMenuText(k)).replace(/<[^>]*>/g, '').trim();
+                    var tip = lmT('settings.ssResetOne') + ': ' + name;
+                    var b = $('<button type="button" class="lm-ss-reset">\u21BA</button>').attr({ 'data-lm-reset': k, title: tip, 'aria-label': tip }); /* i18n-ok: the reset arrow symbol; its words are the title and aria-label */
+                    var at = $r.hasClass('slider-box') ? $r.children('.box-label') : $r.hasClass('input-box') ? $r.children('.title-box') : $r;
+                    (at.length ? at : $r).append(b);
+                };
                 var apply = function () {
                     var q = norm(inp.val()).trim();
                     hkMatches(q);
+                    /* the player's values, once per run (not a session override's) */
+                    var uv = modOnly ? lmSettingsUserView() : null;
+                    var shown = 0;
                     $('#og-options > .options-box').each(/** @this {HTMLElement} */ function () {
                         var sec = $(this);
                         var items = sec.children().not('h5');
-                        if (!q) {
+                        if (!q && !modOnly) {
                             items.removeClass('lm-ss-hide');
                             sec.removeClass('lm-ss-hide');
+                            items.each(/** @this {HTMLElement} */ function () { markReset(this, ''); });
+                            shown++;
                             return;
                         }
                         var headHit = !!q && norm(sec.children('h5').text()).indexOf(q) >= 0;
                         var any = false;
                         items.each(/** @this {HTMLElement} */ function () {
                             /* the option's own text only: a dropdown's choices (e.g. every hotkey command) matched everything */
-                            var own = $(this).clone();
-                            own.find('select, option, script, style').remove();
-                            var hit = headHit || norm(own.text()).indexOf(q) >= 0;
+                            var hit = headHit || !q;
+                            if (!hit) {
+                                var own = $(this).clone();
+                                own.find('select, option, script, style, .lm-ss-reset').remove();
+                                hit = norm(own.text()).indexOf(q) >= 0;
+                            }
+                            var k = modOnly ? application._lmOptionKey(this) : '';
+                            if (hit && modOnly)
+                                hit = !!k && lmSettingIsModified(k, uv || undefined);
                             $(this).toggleClass('lm-ss-hide', !hit);
+                            markReset(this, hit && modOnly ? k : '');
                             if (hit)
                                 any = true;
                         });
-                        sec.toggleClass('lm-ss-hide', !any && !headHit);
+                        var vis = any || (headHit && !modOnly);
+                        sec.toggleClass('lm-ss-hide', !vis);
+                        if (vis)
+                            shown++;
                     });
+                    var none = shown === 0 && (!!q || modOnly);
+                    var emptyKey = modOnly ? (q ? 'settings.ssNoModifiedMatch' : 'settings.ssNoModified') : 'settings.ssNoMatch';
+                    if (none)
+                        empty.attr('data-i18n', emptyKey).text(lmT(emptyKey));
+                    empty.toggle(none);
                 };
+                /** @type {number | null} */
+                var modTimer = null;
+                var applySoon = function () { if (!modOnly)
+                    return; clearTimeout(modTimer); modTimer = setTimeout(apply, 60); };
+                var onSettingChange = function () { applySoon(); };
+                modBtn.on('click', function () {
+                    modOnly = !modOnly;
+                    modBtn.toggleClass('active', modOnly).attr('aria-pressed', String(modOnly));
+                    /* while it is on, any change (a switch, a preset or its Undo, an import, a profile, a pull of
+                     * the cross-site sync, a reset) refreshes it; nothing listens while it is off */
+                    if (window.LMEvents && typeof window.LMEvents.on === 'function') {
+                        if (modOnly)
+                            window.LMEvents.on('settingsChange', onSettingChange);
+                        else if (typeof window.LMEvents.off === 'function')
+                            window.LMEvents.off('settingsChange', onSettingChange);
+                    }
+                    apply();
+                });
+                /* a setting changed without a save yet (a switch, a slider moving) and the menu shown again */
+                $(document).on('change input', '#og-options input, #og-options select', applySoon);
+                if (window._lmHooks)
+                    window._lmHooks.on('menuVisibility', function (d) { if (d.visible)
+                        applySoon(); });
+                /* reset one setting to its default with the normal setter (setOpt: the presets' path, with the
+                 * setting's own side effects and its save); a setting it changes with it is named, not hidden */
+                $('#og-options').on('click', '.lm-ss-reset', /** @this {HTMLElement} @param {Event} e */ function (e) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    var k = this.getAttribute('data-lm-reset') || '';
+                    if (!Object.prototype.hasOwnProperty.call(LM_SETTINGS_DEFAULTS, k))
+                        return;
+                    if (window.LMThemeWorkshop && window.LMThemeWorkshop.settle) {
+                        try {
+                            window.LMThemeWorkshop.settle();
+                        }
+                        catch (eTw) { }
+                    }
+                    var before = Object.assign({}, lmSettingsUserView());
+                    var ok = true;
+                    try {
+                        setOpt(k, /** @type {LmSettingsByName} */ (LM_SETTINGS_DEFAULTS)[k]);
+                    }
+                    catch (eSet) {
+                        ok = false;
+                    }
+                    try {
+                        application.saveSettings(defaultmapsettings, 'ogarioSettings');
+                    }
+                    catch (eSave) { }
+                    if (!ok || lmSettingIsModified(k)) {
+                        if (window.toastr)
+                            toastr.warning(lmT('pkg.hor9w.notApplied', [lmSettingNames([k])]));
+                    }
+                    else {
+                        var after = lmSettingsUserView();
+                        /* jellyPhisycs: the copy of the cell physics choice */
+                        var also = Object.keys(LM_SETTINGS_DEFAULTS).filter(function (o) { return o !== k && o !== 'jellyPhisycs' && JSON.stringify(after[o]) !== JSON.stringify(before[o]); });
+                        if (also.length && window.toastr)
+                            toastr.info(lmT('settings.ssResetAlso', [lmSettingNames(also)]));
+                    }
+                    apply();
+                });
                 inp.on('input', function () { clearTimeout(timer); timer = setTimeout(apply, 120); });
                 /* keys typed here are text, not hotkeys (the hotkey handler skips inputs) */
                 if (!document.getElementById('lm-ss-style')) {
                     var st = document.createElement('style');
                     st.id = 'lm-ss-style';
-                    st.textContent = '#og-options .lm-ss-hide{display:none!important}';
+                    st.textContent = '#og-options .lm-ss-hide{display:none!important}' +
+                        '.lm-ss-row{display:flex;align-items:center;gap:4px}.lm-ss-row #lm-settings-search{flex:1 1 auto;min-width:0}' +
+                        '.lm-ss-mod{flex:0 0 auto;padding:1px 6px;font-size:11px;line-height:1.5;white-space:nowrap;background:rgba(127,127,127,.15);color:inherit;border:1px solid rgba(127,127,127,.35);border-radius:var(--lm-radius-s,4px)}' +
+                        '.lm-ss-mod.active{background:rgba(127,127,127,.4);border-color:#e6a23c}' +
+                        '#og-options .lm-ss-reset{margin:0 0 0 6px;padding:0 5px;font-size:12px;line-height:1.4;vertical-align:middle;cursor:pointer;color:inherit;background:rgba(127,127,127,.15);border:1px solid rgba(127,127,127,.35);border-radius:var(--lm-radius-s,4px)}' +
+                        '#og-options .lm-ss-reset:hover,#og-options .lm-ss-reset:focus{background:rgba(127,127,127,.35)}';
                     document.head.appendChild(st);
                 }
                 /* Presets, next to the search box. A preset changes only its own
@@ -564,6 +677,8 @@
                     undoBtn.hide();
                     return false;
                 });
+                /* a preset or its Undo changes settings: Modified only follows (after their handlers) */
+                row.on('click', 'button', function () { applySoon(); });
                 /* the NEW badges and their "Show new options" toggle are gone: drop their stored flag */
                 try {
                     window.localStorage.removeItem('lmNewBadgesSeen');
@@ -788,13 +903,7 @@
                 /** @param {unknown} s */
                 var plain = function (s) { return String(s == null ? '' : s).replace(/<[^>]*>/g, '').trim(); };
                 /** @param {string} k */
-                var itemOf = function (k) {
-                    var el = document.getElementById(k + '-slider') || document.getElementById(k);
-                    if (!el || !$(el).closest('#og-options').length)
-                        return null;
-                    var it = $(el).closest('.slider-box, .input-box, label');
-                    return it.length ? it : null;
-                };
+                var itemOf = function (k) { return app._lmOptionRow(k); };
                 /* the connected server's type ('' when unknown or not connected) */
                 /** @param {LmConnection | null | undefined} LM */
                 var srvType = function (LM) {

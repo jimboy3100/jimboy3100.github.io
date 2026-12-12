@@ -2049,7 +2049,9 @@ const wrap = (it) => ({
 });
 const fake$ = (x) => (x && x._row ? { closest: (s) => (s === '#og-options' ? { length: 1 } : wrap(x._row)) } : { on() { }, length: 0 });
 const fakeDoc = { getElementById: (id) => (id === 'lm-dep-style' ? {} : { _row: row(id.replace(/-slider$/, '')) }), createElement: () => ({}), head: { appendChild() { } } };
-const depRefresh = vm.runInContext('(function (app, $, document, lmT) {' + depSrc + 'return refresh; })', ctx)({ _lmMenuText: (k) => (k === 'lmDepNeeds' ? 'Needs' : '<b>' + k + '</b>') }, fake$, fakeDoc, (k, v) => (v ? k + ' ' + v.join(',') : k));
+/* the real row lookup (app-menu-controls.js _lmOptionRow, shared with the Settings search #206) on the fakes */
+const depRowOf = vm.runInContext('(function ($, document) { return ({' + mainAst.symbol('_lmOptionRow') + '}); })', ctx)(fake$, fakeDoc);
+const depRefresh = vm.runInContext('(function (app, $, document, lmT) {' + depSrc + 'return refresh; })', ctx)({ _lmMenuText: (k) => (k === 'lmDepNeeds' ? 'Needs' : '<b>' + k + '</b>'), _lmOptionRow: (k) => depRowOf._lmOptionRow(k) }, fake$, fakeDoc, (k, v) => (v ? k + ' ' + v.join(',') : k));
 const dmsDep = vm.runInContext('defaultmapsettings', ctx);
 const depWhy = (k) => (rows[k] && rows[k].cls.has('lm-dep-off') ? rows[k].at['data-lm-why'] : '');
 const depRun = (set) => { Object.assign(dmsDep, D, set); depRefresh(); };
@@ -4453,6 +4455,41 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const mm = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-minimap.js'), 'utf8');
     const unguarded = mm.split('\n').filter((l, i, a) => /lineWidth = defaultSettings\.miniMapMyCellStrokeSize;/.test(l) && !/miniMapMyCellStrokeSize > 0/.test(a[i - 1] || ''));
     check('#211 TH-R04 minimap stroke size 0: every own / friend dot outline is guarded', unguarded.length === 0, J(unguarded));
+}
+/* #206 Settings > Modified only: a setting is changed when the player's value differs from its default by the
+ * schema (not by DOM text); a session override is not the player's change */
+{
+    const run = (code) => vm.runInContext(code, ctx);
+    const M = ctx.lmSettingIsModified;
+    const base = Object.assign({}, D);
+    const at = (o) => Object.assign({}, base, o);
+    const atDefault = Object.keys(D).filter((k) => M(k, base));
+    check('#206 Modified only: every default reads as unchanged', atDefault.length === 0, atDefault.join());
+    const cases = {
+        sw: M('showGrid', at({ showGrid: !D.showGrid })),
+        swBack: !M('showGrid', at({ showGrid: D.showGrid })),
+        slider: M('hudBlur', at({ hudBlur: 3 })),
+        numText: !M('hudBlur', at({ hudBlur: String(D.hudBlur) })),
+        offStep: !M('zoomSpeedValue2', at({ zoomSpeedValue2: Number(D.zoomSpeedValue2) + 0.001 })),
+        choice: M('massFormat', at({ massFormat: D.massFormat === 1 ? 2 : 1 })),
+        badChoice: !M('audioProfile', at({ audioProfile: 'no-such-profile' })),
+        text: M('messageSound', at({ messageSound: 'https://example.invalid/a.mp3' })),
+        unknown: !M('noSuchSetting', at({ noSuchSetting: 1 }))
+    };
+    const userNow = run('lmSettingsUserView()').showGrid;
+    run("lmSettingsOverride('autoplay', { showGrid: " + J(!userNow) + " })");
+    const overrideIgnored = M('showGrid') === (userNow !== D.showGrid);
+    run("lmSettingsClearOverrides('autoplay')");
+    check('#206 Modified only: switch, slider, choice and text changes count; the same value as text, an off-step value fitted back, a refused choice and an unknown key do not; a session override is not the player\'s change', Object.values(cases).every(Boolean) && overrideIgnored, J(Object.assign({ overrideIgnored }, cases)));
+    /* the menu wiring: one toggle beside the search (no setting, not kept), the reset through the presets' setter, the one row lookup shared with the dependency marks */
+    const mb = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-menu-build.ts'), 'utf8');
+    const wiring = {
+        toggle: /id="lm-ss-modified"[^']*aria-pressed="false"/.test(mb) && !('lmSsModified' in D),
+        reset: /setOpt\(k, \/\*\* @type \{LmSettingsByName\} \*\/ \(\(LM_SETTINGS_DEFAULTS\) as LmSettingsByName\)\[k\]\)/.test(mb),
+        rowLookup: /var itemOf = function \(k: string\) \{ return app\._lmOptionRow\(k\); \};/.test(mb),
+        listenOnlyWhileOn: /if \(modOnly\) window\.LMEvents\.on\('settingsChange', onSettingChange\);/.test(mb)
+    };
+    check('#206 Modified only: one toggle beside the search (no stored setting), reset through the normal setter, the shared row lookup, a settingsChange listener only while on', Object.values(wiring).every(Boolean), J(wiring));
 }
 console.log(fail ? fail + ' settings check(s) FAILED' : 'all settings checks passed');
 process.exit(fail ? 1 : 0);

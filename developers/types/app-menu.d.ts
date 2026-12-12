@@ -39,6 +39,10 @@ interface LmApplication {
     _lmRenderBackendNotice(due: boolean): void;
     restoreSettings(): void;
     _lmOptionUi(key: string): void;
+    /* the Settings tab row of setting k (switch label, slider or text / choice box), null without one */
+    _lmOptionRow(k: string): LmJq | null;
+    /* the setting a Settings tab row holds, '' for none */
+    _lmOptionKey(row: HTMLElement): string;
     /* the pending save of the settings (_lmSettingsSaveSoon: 400 ms after a slider or a toggle rests; null: none) */
     _lmSettingsSaveT?: number | null;
     /* the settings saved 400 ms after the last call (a save before then takes its place; pagehide writes it) */

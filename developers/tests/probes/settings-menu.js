@@ -251,5 +251,59 @@
     const smTip = lmT($('#stream-mode').attr('aria-pressed') === 'true' ? 'lmx.mini.streamer.onTip' : 'lmx.mini.streamer.offTip');
     if (($('#stream-mode').attr('title') || '') !== smTip)
         fail.push('Streamer Mode button (the eye) has no tip from the language pack');
+    // #206 Modified only: beside the search and off; the defaults list nothing; a changed switch and slider are listed
+    // with a reset; text search combines (empty state); the reset puts back and saves the default; off shows every group
+    try {
+        const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
+        const DEF = LM_SETTINGS_DEFAULTS;
+        const mod = $('#lm-ss-modified');
+        if (!mod.length || !mod.closest('.lm-settings-search-wrap').length || mod.attr('aria-pressed') !== 'false')
+            fail.push('#206 Modified only toggle missing or on');
+        else {
+            const vis = () => $('#og-options > .options-box').not('.lm-ss-hide').length;
+            const allGroups = vis(), g0 = sRec.showGrid, b0 = sRec.hudBlur;
+            mod.trigger('click');
+            await wait(80);
+            info.modifiedAtStart = $('#og-options > .options-box > *').not('h5').not('.lm-ss-hide').map(function () { return application._lmOptionKey(this); }).get().join(',');
+            if (g0 === DEF.showGrid && b0 === DEF.hudBlur) {
+                application.setSettings('showGrid', !DEF.showGrid);
+                application.setSettings('hudBlur', 3);
+                await wait(200);
+                const gRow = $('#showGrid').closest('label'), bRow = $('#hudBlur-slider').closest('.slider-box');
+                if (gRow.hasClass('lm-ss-hide') || gRow.find('.lm-ss-reset').length !== 1)
+                    fail.push('#206 changed switch not listed with one reset');
+                if (bRow.hasClass('lm-ss-hide') || bRow.find('.lm-ss-reset').length !== 1)
+                    fail.push('#206 changed slider not listed with one reset');
+                if (!$('#og-options .lm-presets-row').length && $('.lm-stats-estimate-note').length && !$('.lm-stats-estimate-note').hasClass('lm-ss-hide'))
+                    fail.push('#206 a row without a setting stays listed');
+                $('#lm-settings-search').val('zzzz-no-such-option').trigger('input');
+                await wait(300);
+                if ($('#lm-ss-empty').css('display') === 'none' || !$('#lm-ss-empty').text() || vis() !== 0)
+                    fail.push('#206 search + Modified only: no empty state');
+                $('#lm-settings-search').val('').trigger('input');
+                await wait(300);
+                bRow.find('.lm-ss-reset').trigger('click');
+                await wait(120);
+                gRow.find('.lm-ss-reset').trigger('click');
+                await wait(200);
+                const st = JSON.parse(localStorage.getItem('ogarioSettings') || '{}');
+                if (sRec.hudBlur !== DEF.hudBlur || sRec.showGrid !== DEF.showGrid || st.hudBlur !== DEF.hudBlur || st.showGrid !== DEF.showGrid)
+                    fail.push('#206 reset not applied or not saved');
+                if (!gRow.hasClass('lm-ss-hide') || !bRow.hasClass('lm-ss-hide'))
+                    fail.push('#206 a reset setting is still listed');
+                if ($('#showGrid').prop('checked') !== DEF.showGrid)
+                    fail.push('#206 switch does not show the reset value');
+            }
+            else
+                info.modifiedSkipped = 'showGrid/hudBlur not at default';
+            mod.trigger('click');
+            await wait(80);
+            if (vis() !== allGroups || $('#og-options .lm-ss-reset').length || $('#lm-ss-empty').css('display') !== 'none' || mod.attr('aria-pressed') !== 'false')
+                fail.push('#206 off does not restore every group');
+        }
+    }
+    catch (e) {
+        fail.push('#206 probe: ' + e);
+    }
     return { fail, info };
 })();

@@ -40,6 +40,28 @@
             $(section).append('<label data-lm-key=\"' + this.escapeHTML(option) + '\">' + this.escapeHTML(this._lmMenuText(option)) + ' <input type=\"checkbox\" class=\"js-switch\" id=\"' + this.escapeHTML(option) + '\"></label>');
             $('#' + option).prop('checked', /** @type {LmSettingsByName} */ (defaultmapsettings)[option]);
         },
+        /* The row of the Settings tab that holds setting k (its switch label, slider box or text / choice
+         * box), or null: the one lookup of the "Needs: ..." dimming and the Settings search (#206) */
+        _lmOptionRow(k) {
+            var el = document.getElementById(k + '-slider') || document.getElementById(k);
+            if (!el || !$(el).closest('#og-options').length)
+                return null;
+            var it = $(el).closest('.slider-box, .input-box, label');
+            return it.length ? it : null;
+        },
+        /* the other way round: the setting a row of the Settings tab holds ('' for a row that holds none:
+         * a note, a link, the multibox accounts) */
+        _lmOptionKey(row) {
+            var k = '';
+            var $r = $(row);
+            if ($r.is('label'))
+                k = $r.attr('data-lm-key') || $r.find('input[id]').first().attr('id') || '';
+            else if ($r.hasClass('slider-box'))
+                k = String($r.find('input[type="range"][id$="-slider"]').first().attr('id') || '').replace(/-slider$/, '');
+            else if ($r.hasClass('input-box'))
+                k = $r.find('select[id], input.form-control[id]').first().attr('id') || '';
+            return k && Object.prototype.hasOwnProperty.call(LM_SETTINGS_DEFAULTS, k) ? k : '';
+        },
         /* The gamepad in the Hotkeys window, above the keys: every input
          * binding is there and none is in Settings (owner's rule). Mouse buttons are bound in the
          * key fields themselves (hotkeysSetup.mouseKeys), gamepad buttons too ('PAD A', pressed on
