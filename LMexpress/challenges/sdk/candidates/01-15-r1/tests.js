@@ -39,6 +39,8 @@ const read=p=>fs.readFileSync(path.join(__dirname,p),'utf8');
  d=driver();d.frame({spawnConfirmed:true});d.frame({assistance:{complete:true,unassistedSinceSpawn:false}});d.frame({stream:'new-stream',life:'life1',localLife:'life1',ownedLives:['life1'],spawnConfirmed:true,world:{mass:20000,count:1,intervalMs:0}});eq(d.p().mass,100);
  d=driver();d.frame({spawnConfirmed:true});d.frame({assistance:{complete:false,unassistedSinceSpawn:true},world:{mass:20000,count:1,intervalMs:1000}});eq(d.p().mass,100);
  const adapter=new Function(core+'\n'+read('../../adapters/legend-mod/legend-mod-adapter.js')+'\nreturn LMTrophyAdapter;')();
- eq(sdk.negotiate(day.requiredCapabilities,adapter.descriptor,'agario.ffa').ok,false);
+ // Since contract 1.8.0 (#223 B1) the descriptor offers assistance.none; a handle without the collector's probe does not.
+ eq(sdk.negotiate(day.requiredCapabilities,adapter.descriptor,'agario.ffa').ok,true);
+ eq(sdk.negotiate(day.requiredCapabilities,adapter.createLegendModAdapter({session:'bare',mono:()=>0,status:()=>({scope:'u',mode:'agario.ffa',eligible:true,reason:''})}).adapter.descriptor,'agario.ffa').ok,false);
  console.log('January 15 candidate: '+n+' checks passed');
 })().catch(e=>{console.error(e);process.exitCode=1;});

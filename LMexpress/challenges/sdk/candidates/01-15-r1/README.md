@@ -1,5 +1,7 @@
 # January 15 candidate: Pure Skill
 
+**Staged package (#223 B3, D10):** the canonical day is [days/01-15/r1](../../../days/01-15/r1/) (day.ts, description.json, banner and tests.js) on `assistance.none` (contract 1.8.0, the collector's audited helper list: an active effect counts, a setting alone does not). This folder is the frozen candidate snapshot; the staged package holds the current rules (decision B3-10 of INVENTORY.md).
+
 Unpublished API 3 candidate, five slots / 15 trophies. The portable machine never reads engine globals. See description.json for the objectives. Best eligible single-life runs are persisted; unfinished attempts are never combined between lives. Already committed awards are not revoked if the player subsequently uses a helper. Gaps, missing proof, extra local lives and death end the current attempt; require a fresh observed spawn. Rank credit requires adjacent fresh own top-three observations. Split credit is conservative: confirmed split, later enemy capture by a newly born child within one second, no intervening split/loss/merge/virus. A multi-cell manual split can earn only one attack.
 
 ## Blocking integration contract

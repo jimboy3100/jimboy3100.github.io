@@ -49,21 +49,8 @@ const eq=(name,a,b)=>{assert.deepEqual(a,b,name);passes++;console.log('ok '+name
   eq('reported missing '+omit+' resets the unfinished pair without fault',d.p().switches,0);
   d.frame({focus:0,action:true});d.frame({focus:1,action:true});eq('recovery after missing '+omit,d.p().switches,1);
  }
- // Test the emitted collector branch (same body used by famState). No actual server is required.
- const source=read('../../../core/live-game.js');
- const start=source.indexOf('        if (sps && (fam & F_UNITS)) {');
- const end=source.indexOf('        if (sps && (fam & F_INPUT)) {',start);
- assert.ok(start>=0&&end>start,'collector units branch');
- const observe=new Function('sps','txT','const F_UNITS=1,fam=1,W={multiboxPlayerEnabled:2},unitKeys=[],unitData=[],alive=true,cells=1,mass=4000,packet=1,UNIT_STATE=[0,3,3,3,3,2,1,4,2,2,4,0,0,0,4],out=[],unitKeyOf=s=>"u"+s.number,pushX=x=>out.push(x);'+source.slice(start,end)+'return out;');
- const unit={player:true,number:2,_lmUnitState:6,_lmOwnIdList:[12],playerMass:4000,_lmWorldAt:1000,_lmWorldApplyAt:1010};
- const tile={player:false,number:10,playerMass:999999};
- const snapshot=(u,t=2000)=>observe([u,tile],t);
- eq('fresh unit and spectator exclusion',snapshot(unit)[0].data,[1,0,1,4000,1,1,1,4000]);
- for(const [label,u] of [['stale',{...unit,_lmWorldAt:999}],['unavailable',{...unit,_lmWorldAt:undefined}],['unapplied',{...unit,_lmWorldApplyAt:999}],['future',{...unit,_lmWorldAt:2001,_lmWorldApplyAt:2001}]]){
-  const r=snapshot(u);
-  eq('collector rejects '+label+' world',[r[0].data.slice(4),r[1].family,r[1].reason],[[0,1,0,0],'units','unavailable']);
- }
- eq('collector recovery restores mass',snapshot({...unit,_lmWorldAt:2050,_lmWorldApplyAt:2060},2100)[0].data.slice(4),[1,1,1,4000]);
+ // The collector's units branch is no longer this candidate's to test: B1's shared playing-unit rule (#223,
+ // 55c438daf5) replaced it for Days 12 and 13, and developers/tests/live-trophies.js F3 checks it.
  // Synthetic records through the actual adapter, runtime and ledger.
  const tasks=[],days=new Map(),awards=new Map();
  const clone=x=>JSON.parse(JSON.stringify(x));

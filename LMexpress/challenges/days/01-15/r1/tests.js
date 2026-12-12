@@ -1,0 +1,90 @@
+'use strict';
+/* Pure Skill (category 01-15 r1): positive and negative fixtures for all five trials, negotiation against the actual
+ * adapter, then committed records through the actual adapter, scheduler and monthly ledger.
+ * Run from the repository root: node LMexpress/challenges/days/01-15/r1/tests.js */
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const read=p=>fs.readFileSync(path.join(__dirname,p),'utf8');
+(async()=>{
+ const core=read('../../../sdk/src/core/trophy-core.js');
+ const sdk=new Function(core+'\nreturn DailyTrophies;')();
+ const day=await sdk.loadDay('01-15',1,()=>new Function('DailyTrophies',read('day.js'))(sdk));
+ let n=0;
+ function eq(a,b,label){assert.equal(a,b,label);n++;}
+ const meta=JSON.parse(read('description.json'));
+ eq(day.requiredCapabilities.map(x=>x.id).join(','),meta.capabilities.join(','),'capability metadata');
+ eq(meta.trials.reduce((s,t,i)=>s+(t.slot===i+1&&t.trophies===i+1?t.trophies:100),0),15,'five trophy tiers');
+ function driver(cp=null){
+  const m=day.create(cp);let life=0,seq=0,at=0;
+  function frame(extra={}){
+   if(extra.spawnConfirmed)life++;
+   at+=1000;const local='life'+life;
+   return m.acceptMask({kind:'frame',version:1,stream:'stream',life:local,localLife:local,ownedLives:[local],seq:++seq,at,eligible:true,continuity:true,spawnConfirmed:false,world:{mass:100,count:1,intervalMs:1000},combat:[],splitInteractions:[],rank:{owner:local,rank:3,fresh:true,population:100,epoch:1},assistance:{complete:true,unassistedSinceSpawn:true},...extra});
+  }
+  function eat(i,child='own'){return {kind:'enemy',victim:'v'+i,victimOwner:'enemy'+i,eater:child,eaterOwner:'life'+life,mass:100};}
+  function split(i){return {kind:'split',owner:'life'+life,action:'a'+i,children:['c'+i],beforeCount:1,beforeMass:1000};}
+  return {m,frame,eat,split,p:()=>m.checkpoint().data};
+ }
+ let d=driver();d.frame({spawnConfirmed:true});for(let i=0;i<179;i++)d.frame();eq(d.p().survival,179000);eq(d.p().rank,120000);eq(d.frame()&1,1);
+ d=driver();d.frame({spawnConfirmed:true});for(let i=0;i<119;i++)d.frame();eq(d.p().rank,119000);eq(d.frame()&16,16);
+ d=driver();d.frame({spawnConfirmed:true});for(let i=0;i<10;i++)d.frame({combat:[d.eat(i)]});eq(d.p().cells,10);
+ d=driver();d.frame({spawnConfirmed:true});for(let i=0;i<5;i++){d.frame({splitInteractions:[d.split(i)]});d.frame({combat:[d.eat(i,'c'+i)]});}eq(d.p().attacks,5);
+ d=driver();d.frame({spawnConfirmed:true,world:{mass:10000,count:1,intervalMs:0}});eq(d.p().mass,10000);
+ d=driver();d.frame({spawnConfirmed:true,assistance:undefined,world:{mass:20000,count:1,intervalMs:0}});d.frame({world:{mass:20000,count:1,intervalMs:1000}});eq(d.p().mass,0);
+ d=driver();d.frame({spawnConfirmed:true});d.frame({assistance:{complete:true,unassistedSinceSpawn:false}});d.frame({world:{mass:20000,count:1,intervalMs:1000}});eq(d.p().mass,100);d.frame({spawnConfirmed:true,world:{mass:10000,count:1,intervalMs:0}});eq(d.p().mass,10000);
+ d=driver();d.frame({spawnConfirmed:true});for(let i=0;i<6;i++)d.frame({combat:[d.eat(i)]});d.frame({spawnConfirmed:true});for(let i=0;i<6;i++)d.frame({combat:[d.eat(i)]});eq(d.p().cells,6);
+ d=driver();d.frame({spawnConfirmed:true});d.frame({splitInteractions:[d.split(1)],combat:[d.eat(1,'c1')]});eq(d.p().attacks,0);d.frame({splitInteractions:[d.split(2)]});d.frame({combat:[d.eat(2,'other')]});eq(d.p().attacks,0);
+ d=driver();d.frame({spawnConfirmed:true});d.frame({splitInteractions:[d.split(1)]});d.frame();d.frame({combat:[d.eat(1,'c1')]});eq(d.p().attacks,0);
+ d=driver();d.frame({spawnConfirmed:true});d.frame({splitInteractions:[d.split(1)]});d.frame({continuity:false});d.frame({combat:[d.eat(1,'c1')]});eq(d.p().attacks,0);
+ d=driver();d.frame({spawnConfirmed:true});for(let i=0;i<60;i++)d.frame();d.frame({rank:{owner:'life1',rank:3,fresh:false,population:100,epoch:2}});for(let i=0;i<60;i++)d.frame();eq(d.p().rank,60000);
+ d=driver();d.frame({spawnConfirmed:true,ownedLives:['life1','other'],world:{mass:10000,count:1,intervalMs:0}});eq(d.p().mass,0);
+ d=driver();d.frame({spawnConfirmed:true,world:{mass:10000,count:1,intervalMs:0}});const cp=d.m.checkpoint();d=driver(cp);eq(d.p().mass,10000);assert.throws(()=>day.create({...cp,data:{...cp.data,cells:11}}));n++;
+ d=driver();d.frame({spawnConfirmed:true});d.frame({world:{mass:100,count:1,intervalMs:999.75}});d.frame({world:{mass:100,count:1,intervalMs:999.75}});eq(d.p().survival,1999);
+ d=driver();d.frame({spawnConfirmed:true});d.frame({assistance:{complete:false,unassistedSinceSpawn:true},world:{mass:10000,count:1,intervalMs:1000}});eq(d.p().mass,100);
+ // Boundaries below the thresholds, population, eligibility and the assistance proof.
+ d=driver();d.frame({spawnConfirmed:true});for(let i=0;i<9;i++)d.frame({combat:[d.eat(i)]});eq(d.p().cells,9,'nine cells');
+ d=driver();d.frame({spawnConfirmed:true});for(let i=0;i<4;i++){d.frame({splitInteractions:[d.split(i)]});d.frame({combat:[d.eat(i,'c'+i)]});}eq(d.p().attacks,4,'four attacks');
+ d=driver();d.frame({spawnConfirmed:true,world:{mass:9999,count:1,intervalMs:0}});eq(d.p().mass,9999,'mass near miss');
+ d=driver();d.frame({spawnConfirmed:true});for(let i=0;i<130;i++)d.frame({rank:{owner:'life1',rank:3,fresh:true,population:9,epoch:1}});eq(d.p().rank,0,'Top 3 of nine ranked players');
+ d=driver();d.frame({spawnConfirmed:true});for(let i=0;i<130;i++)d.frame({rank:{owner:'life1',rank:4,fresh:true,population:100,epoch:1}});eq(d.p().rank,0,'rank 4 is not Top 3');
+ d=driver();d.frame({spawnConfirmed:true});for(let i=0;i<60;i++)d.frame();d.frame({eligible:false});for(let i=0;i<150;i++)d.frame({combat:[d.eat(i)]});eq(d.p().survival,60000,'an ineligible frame ends the life for this day');eq(d.p().cells,0,'and nothing after it counts');
+ d=driver();d.frame({spawnConfirmed:true});d.frame({assistance:{complete:false,unassistedSinceSpawn:false}});for(let i=0;i<10;i++)d.frame({combat:[d.eat(i)]});eq(d.p().cells,0,'unknown assistance is never progress');
+ d=driver();d.frame({spawnConfirmed:true});for(let i=0;i<5;i++)d.frame({combat:[d.eat(i)]});d.frame({assistance:{complete:true,unassistedSinceSpawn:false}});d.frame({combat:[d.eat(9)]});eq(d.p().cells,5,'a helper in effect keeps earlier progress and ends the life');
+ d=driver();d.frame({spawnConfirmed:false});for(let i=0;i<10;i++)d.frame({combat:[d.eat(i)]});eq(d.p().cells,0,'a life joined without a confirmed spawn');
+ eq(meta.trials.map(t=>t.title).join('|'),'Back to Basics|Trust Your Instincts|Natural Predator|Unassisted Giant|Pure Legend','slot names');
+ const adapter=new Function(core+'\n'+read('../../../sdk/adapters/legend-mod/legend-mod-adapter.js')+'\nreturn LMTrophyAdapter;')();
+ eq(sdk.negotiate(day.requiredCapabilities,adapter.descriptor,'agario.ffa').ok,true,'the adapter descriptor offers assistance.none (1.8.0)');
+ const bare=adapter.createLegendModAdapter({session:'bare-test',mono:()=>0,status:()=>({scope:'u',mode:'agario.ffa',eligible:true,reason:''})});
+ eq(sdk.negotiate(day.requiredCapabilities,bare.adapter.descriptor,'agario.ffa').ok,false,'a handle without the collector probe does not offer it');
+ const handle=adapter.createLegendModAdapter({session:'pure-test',mono:()=>0,status:()=>({scope:'u',mode:'agario.ffa',eligible:true,reason:''}),assistance:()=>({complete:true,unassistedSinceSpawn:false})});
+ eq(sdk.negotiate(day.requiredCapabilities,handle.adapter.descriptor,'agario.ffa').ok,true,'the collector probe negotiates FFA');
+ eq(sdk.negotiate(day.requiredCapabilities,handle.adapter.descriptor,'agario.party').ok,false,'Party refused');
+ // Committed records through the actual adapter, scheduler and monthly ledger (May 15 uses 01-15): slots 1, 2, 4 and 5.
+ const tasks=[],days=new Map(),awards=new Map(),clone=x=>JSON.parse(JSON.stringify(x));
+ const store={async read(key){return {record:days.has(key)?clone(days.get(key)):null,awarded:[...awards.values()].filter(a=>a.id.startsWith(key+'|')).map(a=>a.slot)};},async write(w){if((days.get(w.key)?.seq||0)!==w.expectSeq)return 'conflict';days.set(w.key,clone(w.record));for(const a of w.awards)if(!awards.has(a.id))awards.set(a.id,clone(a));return 'ok';},async awards(scope){return [...awards.values()].filter(a=>a.scope===scope);}};
+ let clock=1000,clean=true;
+ async function flush(){for(let i=0;i<1000;i++){for(let j=0;j<20;j++)await Promise.resolve();const t=tasks.find(x=>!x.off&&x.ms===0);if(!t){for(let j=0;j<20;j++)await Promise.resolve();if(!tasks.some(x=>!x.off&&x.ms===0))return;continue;}t.off=true;t.fn();}throw Error('SDK scheduler did not settle');}
+ const platform={session:'test15',mono:()=>clock,wall:()=>Date.UTC(2027,4,15,12),categoryDate:date=>'01-'+date.slice(3),schedule(fn,ms){const t={fn,ms,off:false};tasks.push(t);return()=>{t.off=true;};},openStore:async()=>store,lease:async()=>()=>{},resolveDay:async date=>date==='01-15'?day:null,onAward(){},onChange(){}};
+ const h=adapter.createLegendModAdapter({session:'S15',mono:()=>clock,status:()=>({scope:'local',mode:'agario.ffa',eligible:true,reason:''}),assistance:()=>({complete:true,unassistedSinceSpawn:clean})});
+ const att=await sdk.create(platform).attach(h.adapter);await att.ready;await flush();
+ let pk=0,enemy=5000;
+ const rec=o=>h.record({t:clock,conn:1,life:1,epoch:1,packet:0,...o});
+ rec({kind:'life.start',joined:false});
+ async function world({mass=1000,eats=0,rank=0}={}){
+  clock+=1000;const packet=++pk;
+  if(rank)rec({kind:'rank',rank,listed:10});
+  for(let i=0;i<eats;i++){const victim=++enemy;rec({kind:'eat',packet,target:'cell',id:victim,eater:1000,mass:100});h.detail({kind:'x.eat',packet,victim,eater:1000,victimRole:'player',eaterRole:'own',mass:100,eaterMass:mass,ordinary:false});}
+  h.detail({kind:'x.world',packet,cells:[1000,mass],units:[],multibox:false,unexplained:false});
+  rec({kind:'world',packet,mass,cells:1,dt:1000,fed:false});await flush();
+ }
+ await world();
+ for(let i=0;i<10;i++)await world({eats:1});
+ for(let i=0;i<170;i++)await world();
+ for(let i=0;i<125;i++)await world({mass:10000,rank:2});
+ clean=false;for(let i=0;i<5;i++)await world({mass:12000,eats:1});
+ const diag=att.diagnostics(),det=att.detach();await flush();await det;
+ const saved=days.get('local|2027|05-15')?.group?.checkpoint?.data;
+ eq(saved?.survival,180000,'raw survival');eq(saved?.cells,10,'raw cells (nothing after the helper)');eq(saved?.mass,10000,'raw mass (12,000 came with a helper)');eq(saved?.rank,120000,'raw Top 3 hold');
+ eq([...awards.values()].map(a=>a.slot).sort().join(','),'1,2,4,5','raw awards of slots 1, 2, 4 and 5 (slot 3 by the fixtures above)');
+ eq(diag.counters.malformed,0,'raw malformed');eq(diag.counters.faults,0,'raw faults');
+ console.log('Day 15: '+n+' checks passed');
+})().catch(e=>{console.error(e);process.exitCode=1;});

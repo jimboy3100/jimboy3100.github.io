@@ -69,7 +69,9 @@ async function run() {
     const actualAdapter=new Function('DailyTrophies',fs.readFileSync(adapterPath,'utf8')+'\nreturn LMTrophyAdapter;')(sdk);
     const negotiation=sdk.negotiate(day.requiredCapabilities,actualAdapter.descriptor,'agario.ffa');
     eq('actual current adapter refuses candidate',negotiation.ok,false);
-    eq('three missing revision upgrades',negotiation.missing.filter(x=>x.reason==='revision').length,3);
+    // Contract 1.11.0 (#223 B1) gave observe.input a revision 2 with another meaning (the input device): this revision 1
+    // must never be published, since it would negotiate that revision for its own unregistered one (INVENTORY B3-11).
+    eq('two missing revision upgrades',negotiation.missing.filter(x=>x.reason==='revision').length,2);
     eq('Experimental refused by actual adapter',sdk.negotiate(day.requiredCapabilities,actualAdapter.descriptor,'agario.experimental').ok,false);
     eq('metadata requirements match',JSON.stringify(day.requiredCapabilities.map(x=>x.id)),JSON.stringify(JSON.parse(fs.readFileSync(path.join(root,'description.json'),'utf8')).capabilities));
     console.log('January 12 candidate: '+n+' checks passed');
