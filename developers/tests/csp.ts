@@ -52,13 +52,13 @@ const hashSource = (text: string): string => "'sha256-" + crypto.createHash('sha
 /* ---- the scanner (developers/audit/html-execution.js) ---- */
 const scanner: unknown = require('../audit/html-execution.js');
 function toSite(row: unknown): Site {
-    if (isObj(row) && typeof row.kind === 'string' && typeof row.start === 'number' && typeof row.end === 'number' && typeof row.line === 'number') {
-        return { kind: row.kind, start: row.start, end: row.end, line: row.line };
+    if (isObj(row) && typeof row['kind'] === 'string' && typeof row['start'] === 'number' && typeof row['end'] === 'number' && typeof row['line'] === 'number') {
+        return { kind: row['kind'], start: row['start'], end: row['end'], line: row['line'] };
     }
     throw new Error('developers/audit/html-execution.js returned an unexpected row');
 }
 function scan(html: string): Site[] {
-    const fn: unknown = isObj(scanner) ? scanner.scanHtmlExecution : undefined;
+    const fn: unknown = isObj(scanner) ? scanner['scanHtmlExecution'] : undefined;
     if (typeof fn !== 'function') throw new Error('developers/audit/html-execution.js exports no scanHtmlExecution');
     const rows: unknown = fn(html);
     if (!Array.isArray(rows)) throw new Error('scanHtmlExecution did not return a list');
@@ -171,7 +171,7 @@ function countPage(html: string): PageCounts {
     return c;
 }
 function parseBaseline(raw: unknown): Counts {
-    const pages = isObj(raw) ? raw.pages : undefined;
+    const pages = isObj(raw) ? raw['pages'] : undefined;
     if (!isObj(pages)) throw new Error(BASELINE + ': no "pages" object');
     const out: Counts = {};
     for (const [page, row] of Object.entries(pages)) {

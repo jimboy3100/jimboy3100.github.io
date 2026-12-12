@@ -102,7 +102,7 @@ function readPageVersion(file: string, text: string, errors: string[]): string {
 function readJsonVersion(file: string, text: string, errors: string[]): string {
     try {
         const v: unknown = JSON.parse(text);
-        if (isObj(v) && isStr(v.version)) return v.version;
+        if (isObj(v) && isStr(v['version'])) return v['version'];
         errors.push(file + ': no "version" string');
     } catch (e) {
         errors.push(file + ': not JSON (' + (e as Error).message + ')');
@@ -176,21 +176,21 @@ function scriptSites(ts: typeof tsApi, src: SourceText): ScriptSite[] {
 }
 
 function readAllowlist(raw: unknown, errors: string[]): AllowEntry[] {
-    if (!isObj(raw) || !Array.isArray(raw.entries)) {
+    if (!isObj(raw) || !Array.isArray(raw['entries'])) {
         errors.push(ALLOWLIST + ': expected { "about": ..., "entries": [ { "file", "url", "reason" } ] }');
         return [];
     }
     const out: AllowEntry[] = [];
     const keys = new Set<string>();
-    raw.entries.forEach((e: unknown, i: number) => {
-        if (!isObj(e) || !isStr(e.file) || !isStr(e.url) || !isStr(e.reason)) {
+    raw['entries'].forEach((e: unknown, i: number) => {
+        if (!isObj(e) || !isStr(e['file']) || !isStr(e['url']) || !isStr(e['reason'])) {
             errors.push(ALLOWLIST + ': entry ' + i + ' needs a file, a url and a reason');
             return;
         }
-        const key = e.file + ' ' + stripQuery(e.url);
+        const key = e['file'] + ' ' + stripQuery(e['url']);
         if (keys.has(key)) errors.push(ALLOWLIST + ': duplicate entry ' + key);
         keys.add(key);
-        out.push({ file: e.file, url: stripQuery(e.url), reason: e.reason });
+        out.push({ file: e['file'], url: stripQuery(e['url']), reason: e['reason'] });
     });
     return out;
 }

@@ -782,7 +782,7 @@ function assertBrowserConfigContracts() {
         rejects(loaderFiles, { ...loaderOpts(), noPropertyAccessFromIndexSignature: false }, /expected adopted noPropertyAccessFromIndexSignature=true/, loader);
         {
             const o = loaderOpts();
-            delete o.noPropertyAccessFromIndexSignature;
+            delete o['noPropertyAccessFromIndexSignature'];
             rejects(loaderFiles, o, /expected adopted noPropertyAccessFromIndexSignature=true/, loader);
         }
         assert.throws(() => tc.validateBrowserConfig(config(appFiles), shown([...appFiles, 'b.mts']), app, root), /effective roots differ/, 'include expansion');
@@ -1006,7 +1006,7 @@ try {
     }
     const offenders = list.filter((p) => {
         const a = attrs.get(p) || {};
-        return !(a.eol === 'lf' || a.binary === 'set' || a.text === 'unset');
+        return !(a['eol'] === 'lf' || a['binary'] === 'set' || a['text'] === 'unset');
     });
     check('generated outputs, sources and region hosts resolve eol=lf (' + list.length + ' paths)', offenders.length === 0, offenders.join('\n       ') + '\n       Add a "text eol=lf" rule to .gitattributes for each (binary files stay binary).');
     /* Merges (BUILD-FAST): the outputs the TypeScript builders write whole and the hash ledger

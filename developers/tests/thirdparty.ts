@@ -49,38 +49,38 @@ function check(name: string, ok: boolean, info?: string): void {
 /* ---- inputs: the scanner, vendor.json external and the exception fixture ---- */
 function loadScanner(): (html: string) => Site[] {
     const mod: unknown = require('../audit/html-execution.js');
-    const scan: unknown = isObj(mod) ? mod.scanHtmlExecution : undefined;
+    const scan: unknown = isObj(mod) ? mod['scanHtmlExecution'] : undefined;
     if (typeof scan !== 'function') throw new Error('developers/audit/html-execution.js exports no scanHtmlExecution');
     return (html: string): Site[] => {
         const rows: unknown = scan(html);
         if (!Array.isArray(rows)) throw new Error('scanHtmlExecution did not return a list');
         return rows.map((r: unknown): Site => {
-            if (!isObj(r) || !isStr(r.kind) || typeof r.start !== 'number' || typeof r.end !== 'number' || typeof r.line !== 'number') {
+            if (!isObj(r) || !isStr(r['kind']) || typeof r['start'] !== 'number' || typeof r['end'] !== 'number' || typeof r['line'] !== 'number') {
                 throw new Error('scanHtmlExecution returned an unexpected row');
             }
-            return { kind: r.kind, start: r.start, end: r.end, line: r.line };
+            return { kind: r['kind'], start: r['start'], end: r['end'], line: r['line'] };
         });
     };
 }
 function loadPins(): Pin[] {
     const raw: unknown = JSON.parse(read(VENDOR));
-    const list: unknown = isObj(raw) ? raw.external : undefined;
+    const list: unknown = isObj(raw) ? raw['external'] : undefined;
     if (!Array.isArray(list)) throw new Error(VENDOR + ': no external list');
     return list.map((e: unknown, i: number): Pin => {
-        if (!isObj(e) || !isStr(e.url) || !(e.integrity === null || isStr(e.integrity))) throw new Error(VENDOR + ' external[' + i + ']: needs url and integrity (or null)');
-        return { url: e.url, integrity: e.integrity };
+        if (!isObj(e) || !isStr(e['url']) || !(e['integrity'] === null || isStr(e['integrity']))) throw new Error(VENDOR + ' external[' + i + ']: needs url and integrity (or null)');
+        return { url: e['url'], integrity: e['integrity'] };
     });
 }
 function loadExceptions(): Exception[] {
     const raw: unknown = JSON.parse(read(FIXTURE));
-    const list: unknown = isObj(raw) ? raw.exceptions : undefined;
+    const list: unknown = isObj(raw) ? raw['exceptions'] : undefined;
     if (!Array.isArray(list)) throw new Error(FIXTURE + ': no exceptions list');
     return list.map((e: unknown, i: number): Exception => {
-        const pages: unknown = isObj(e) ? e.pages : undefined;
-        if (!isObj(e) || !isStr(e.url) || !isStr(e.reason) || !Array.isArray(pages) || !pages.length || !pages.every(isStr)) {
+        const pages: unknown = isObj(e) ? e['pages'] : undefined;
+        if (!isObj(e) || !isStr(e['url']) || !isStr(e['reason']) || !Array.isArray(pages) || !pages.length || !pages.every(isStr)) {
             throw new Error(FIXTURE + ' exceptions[' + i + ']: needs url, pages and a reason');
         }
-        return { url: e.url, pages: pages.filter(isStr), reason: e.reason };
+        return { url: e['url'], pages: pages.filter(isStr), reason: e['reason'] };
     });
 }
 
@@ -164,25 +164,25 @@ async function checkShopMainThread(pako: Pin, upng: Pin): Promise<void> {
     const appended: ScriptRecord[] = [];
     const upngApi = { encode(): ArrayBuffer { return new ArrayBuffer(1); } };
     const ctx: Record<string, unknown> = { console: { log(): void { }, warn(): void { } }, setTimeout, clearTimeout };
-    ctx.window = ctx;
-    ctx.document = {
+    ctx['window'] = ctx;
+    ctx['document'] = {
         getElementById(): null { return null; },
         createElement(): Record<string, unknown> { return {}; },
         head: {
             appendChild(el: Record<string, unknown>): void {
-                const rec: ScriptRecord = { id: String(el.id), src: String(el.src), integrity: String(el.integrity), crossOrigin: String(el.crossOrigin) };
+                const rec: ScriptRecord = { id: String(el['id']), src: String(el['src']), integrity: String(el['integrity']), crossOrigin: String(el['crossOrigin']) };
                 appended.push(rec);
-                if (rec.id === 'lm-agar-pako') ctx.pako = {};
-                if (rec.id === 'lm-agar-upng') ctx.UPNG = upngApi;
-                const onload: unknown = el.onload;
+                if (rec.id === 'lm-agar-pako') ctx['pako'] = {};
+                if (rec.id === 'lm-agar-upng') ctx['UPNG'] = upngApi;
+                const onload: unknown = el['onload'];
                 setTimeout(() => { if (typeof onload === 'function') onload(); }, 0);
             }
         }
     };
     vm.runInNewContext(read(UPLOADER_JS), ctx, { filename: UPLOADER_JS });
-    const lm: unknown = ctx.LM;
-    const shop: unknown = isObj(lm) ? lm.shop : undefined;
-    const ensure: unknown = isObj(shop) ? shop.ensureAgarUPNG : undefined;
+    const lm: unknown = ctx['LM'];
+    const shop: unknown = isObj(lm) ? lm['shop'] : undefined;
+    const ensure: unknown = isObj(shop) ? shop['ensureAgarUPNG'] : undefined;
     let encoder: unknown = null;
     if (typeof ensure === 'function') {
         const pending: unknown = ensure();
@@ -215,9 +215,9 @@ async function runWorker(source: string, files: Record<string, string>, jobs: nu
         },
         postMessage(msg: unknown): void { run.posts.push(msg); }
     };
-    ctx.self = ctx;
+    ctx['self'] = ctx;
     /* importScripts runs the blob's bytes in the worker's global scope */
-    ctx.importScripts = (id: string): void => {
+    ctx['importScripts'] = (id: string): void => {
         const text = blobs.get(id);
         if (text === undefined) throw new Error('importScripts: unknown or revoked ' + id);
         run.imported.push(text);
@@ -225,12 +225,12 @@ async function runWorker(source: string, files: Record<string, string>, jobs: nu
     };
     const vmCtx = vm.createContext(ctx);
     vm.runInContext(source, vmCtx, { filename: 'png8-worker.js' });
-    const onmessage: unknown = ctx.onmessage;
+    const onmessage: unknown = ctx['onmessage'];
     for (let i = 1; i <= jobs; i++) if (typeof onmessage === 'function') onmessage({ data: { id: i, buffer: new ArrayBuffer(4), cnum: 8 } });
     for (let i = 0; i < 50 && run.posts.length < jobs; i++) await new Promise(r => setTimeout(r, 5));
     return run;
 }
-const postError = (m: unknown): string => isObj(m) && typeof m.error === 'string' ? m.error : '';
+const postError = (m: unknown): string => isObj(m) && typeof m['error'] === 'string' ? m['error'] : '';
 async function checkShopWorker(pako: Pin, upng: Pin): Promise<void> {
     const js = read(UPLOADER_JS);
     const decl = ['LM_AGAR_PAKO', 'LM_AGAR_UPNG'].map(n => new RegExp('var ' + n + ' = \\{[^}]*\\};').exec(js)?.[0] ?? '').join('\n');
@@ -259,7 +259,7 @@ async function checkShopWorker(pako: Pin, upng: Pin): Promise<void> {
     const swapped = source.replace(/^var LIBS = .*;$/m, 'var LIBS = ' + JSON.stringify(libs) + ';');
     const good = await runWorker(swapped, { 'https://cdn.test/a@1.0.0/a.js': libA, 'https://cdn.test/b@1.0.0/b.js': libB }, 2);
     const pngs = good.posts.map((m: unknown) => {
-        const png: unknown = isObj(m) ? m.png : null;
+        const png: unknown = isObj(m) ? m['png'] : null;
         return ArrayBuffer.isView(png) ? Array.from(new Uint8Array(png.buffer, png.byteOffset, png.byteLength)) : null;
     });
     check('shop encoder worker: matching bytes are imported once, pako first, from revoked blob URLs, and encode every job',
@@ -281,17 +281,17 @@ async function checkShop(pins: Pin[]): Promise<void> {
 /* ---- the served third-party files: each vendor.json files[] entry is the file in the checkout ---- */
 function checkVendorFiles(): void {
     const raw: unknown = JSON.parse(read(VENDOR));
-    const list: unknown = isObj(raw) ? raw.files : undefined;
+    const list: unknown = isObj(raw) ? raw['files'] : undefined;
     const problems: string[] = [];
     if (!Array.isArray(list)) problems.push(VENDOR + ': no files list');
     else list.forEach((e: unknown, i: number) => {
-        if (!isObj(e) || !isStr(e.path) || !isStr(e.version) || !isStr(e.sha256)) { problems.push(VENDOR + ' files[' + i + ']: needs path, version and sha256'); return; }
+        if (!isObj(e) || !isStr(e['path']) || !isStr(e['version']) || !isStr(e['sha256'])) { problems.push(VENDOR + ' files[' + i + ']: needs path, version and sha256'); return; }
         let bytes: Buffer;
-        try { bytes = fs.readFileSync(path.join(ROOT, e.path)); } catch { problems.push(e.path + ': missing'); return; }
+        try { bytes = fs.readFileSync(path.join(ROOT, e['path'])); } catch { problems.push(e['path'] + ': missing'); return; }
         /* the LF bytes GitHub Pages serves (a Windows checkout may have CRLF) */
         const lf = Buffer.from(bytes.toString('latin1').replace(/\r\n/g, '\n'), 'latin1');
         const got = crypto.createHash('sha256').update(lf).digest('hex');
-        if (got !== e.sha256) problems.push(e.path + ': sha256 ' + got + ', ' + VENDOR + ' records ' + e.sha256 + ' (' + e.version + ')');
+        if (got !== e['sha256']) problems.push(e['path'] + ': sha256 ' + got + ', ' + VENDOR + ' records ' + e['sha256'] + ' (' + e['version'] + ')');
     });
     check(VENDOR + ': every recorded third-party file has the recorded sha256 (its version is the one named)', problems.length === 0, problems.join('\n       '));
 }

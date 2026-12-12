@@ -125,7 +125,7 @@ function fail(msg: string): void { fails++; console.log('FAIL ' + msg); }
 const allow: AllowEntry[] = [];
 {
     const raw: unknown = JSON.parse(fs.readFileSync(ALLOWLIST, 'utf8'));
-    const list = typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>).allow : undefined;
+    const list = typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>)['allow'] : undefined;
     if (!Array.isArray(list)) throw new Error('fixtures/secrets-allowlist.json: no "allow" array');
     for (const item of list) {
         const e = item as Partial<Record<keyof AllowEntry, unknown>>;

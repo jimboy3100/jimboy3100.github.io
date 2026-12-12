@@ -75,15 +75,15 @@ function validateCompatibilityContracts(contracts, manifest, publicUrls, tracked
         }
         paths.add(c.legacy);
         paths.add(c.canonical);
-        const m = (manifestRows ?? []).map(record).filter(r => r?.oldPath === c.legacy);
+        const m = (manifestRows ?? []).map(record).filter(r => r?.['oldPath'] === c.legacy);
         const row = m[0];
-        if (m.length !== 1 || !row || row.canonicalPath !== c.canonical ||
-            row.externalUrlNeeded !== true || row.externalUrlSupported !== true ||
-            row.internalReferencesMigrated !== true || row.approvedForDeletion !== false) {
+        if (m.length !== 1 || !row || row['canonicalPath'] !== c.canonical ||
+            row['externalUrlNeeded'] !== true || row['externalUrlSupported'] !== true ||
+            row['internalReferencesMigrated'] !== true || row['approvedForDeletion'] !== false) {
             errors.push(prefix + 'missing, ambiguous or changed preservation manifest record');
         }
-        const u = (urlRows ?? []).map(record).filter(r => r?.path === c.legacy);
-        const why = u[0]?.why;
+        const u = (urlRows ?? []).map(record).filter(r => r?.['path'] === c.legacy);
+        const why = u[0]?.['why'];
         if (u.length !== 1 || typeof why !== 'string' || !why.trim()) {
             errors.push(prefix + 'missing, ambiguous or undocumented public compatibility URL');
         }
@@ -277,7 +277,7 @@ if (man && !Array.isArray(man.records))
     fail('developers/audit/manifest.json: "records" must be an array');
 const olds = new Set();
 records.forEach((r, i) => {
-    const id = 'manifest.json record ' + i + (r && typeof r.oldPath === 'string' ? ' (' + r.oldPath + ')' : '');
+    const id = 'manifest.json record ' + i + (r && typeof r['oldPath'] === 'string' ? ' (' + r['oldPath'] + ')' : '');
     if (!r || typeof r !== 'object') {
         fail(id + ': not an object');
         return;
@@ -287,15 +287,15 @@ records.forEach((r, i) => {
         if (spec.split('|').indexOf(type) < 0)
             fail(id + ': ' + k + ' must be ' + spec + ' (is ' + type + ')');
     }
-    if (typeof r.oldPath !== 'string')
+    if (typeof r['oldPath'] !== 'string')
         return;
-    if (olds.has(r.oldPath))
+    if (olds.has(r['oldPath']))
         fail(id + ': oldPath listed twice');
-    olds.add(r.oldPath);
-    if (typeof r.canonicalPath === 'string') {
-        const res = R.resolvePath(r.canonicalPath, ctx.inv);
+    olds.add(r['oldPath']);
+    if (typeof r['canonicalPath'] === 'string') {
+        const res = R.resolvePath(r['canonicalPath'], ctx.inv);
         if (res.status !== 'ok' && res.status !== 'dir')
-            fail(id + ': canonicalPath ' + r.canonicalPath + ' is not in the repository');
+            fail(id + ': canonicalPath ' + r['canonicalPath'] + ' is not in the repository');
     }
 });
 /* Pinned Socket.IO compatibility families: worktree bytes and Git index objects separately. */

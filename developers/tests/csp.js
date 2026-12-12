@@ -45,13 +45,13 @@ const hashSource = (text) => "'sha256-" + crypto.createHash('sha256').update(tex
 /* ---- the scanner (developers/audit/html-execution.js) ---- */
 const scanner = require('../audit/html-execution.js');
 function toSite(row) {
-    if (isObj(row) && typeof row.kind === 'string' && typeof row.start === 'number' && typeof row.end === 'number' && typeof row.line === 'number') {
-        return { kind: row.kind, start: row.start, end: row.end, line: row.line };
+    if (isObj(row) && typeof row['kind'] === 'string' && typeof row['start'] === 'number' && typeof row['end'] === 'number' && typeof row['line'] === 'number') {
+        return { kind: row['kind'], start: row['start'], end: row['end'], line: row['line'] };
     }
     throw new Error('developers/audit/html-execution.js returned an unexpected row');
 }
 function scan(html) {
-    const fn = isObj(scanner) ? scanner.scanHtmlExecution : undefined;
+    const fn = isObj(scanner) ? scanner['scanHtmlExecution'] : undefined;
     if (typeof fn !== 'function')
         throw new Error('developers/audit/html-execution.js exports no scanHtmlExecution');
     const rows = fn(html);
@@ -187,7 +187,7 @@ function countPage(html) {
     return c;
 }
 function parseBaseline(raw) {
-    const pages = isObj(raw) ? raw.pages : undefined;
+    const pages = isObj(raw) ? raw['pages'] : undefined;
     if (!isObj(pages))
         throw new Error(BASELINE + ': no "pages" object');
     const out = {};

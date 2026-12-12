@@ -455,7 +455,7 @@ check('determinism: every exercise runs and repeats exactly', allEx);
             legendmod?: GameHandler;
             LM?: GameHandler;
         }
-        const gObj: Record<string, unknown> = { console: { log: noop, warn: noop, error: (...a: unknown[]) => { (gObj.errors as string[]).push(a.join(' ')); } }, errors: [] as string[], Math, Date, JSON, Object, Array, Map, Set, Number, String, Boolean, Uint8Array, DataView, ArrayBuffer, TextDecoder, RangeError, Error, isFinite, escape, unescape, decodeURIComponent, encodeURIComponent, parseInt, parseFloat, Infinity, NaN, undefined, performance, setTimeout, clearTimeout };
+        const gObj: Record<string, unknown> = { console: { log: noop, warn: noop, error: (...a: unknown[]) => { (gObj['errors'] as string[]).push(a.join(' ')); } }, errors: [] as string[], Math, Date, JSON, Object, Array, Map, Set, Number, String, Boolean, Uint8Array, DataView, ArrayBuffer, TextDecoder, RangeError, Error, isFinite, escape, unescape, decodeURIComponent, encodeURIComponent, parseInt, parseFloat, Infinity, NaN, undefined, performance, setTimeout, clearTimeout };
         const g = gObj as unknown as GameGlobal;
         g.window = g;
         /* the page always defines LMEvents before the game runs (emit points check _has first) */
@@ -760,7 +760,7 @@ S.SPLIT_MODES.forEach(mode => {
         performance: { now: () => 0 }, setInterval: () => 1, clearInterval() {}, setTimeout: () => 1, clearTimeout() {},
         addEventListener() {}
     };
-    wObj.window = wObj;
+    wObj['window'] = wObj;
     vm.createContext(wObj);
     const w = wObj as unknown as PracticeWindow;
     i18n(wObj);
@@ -805,26 +805,26 @@ S.SPLIT_MODES.forEach(mode => {
      * next Start keeps it instead of writing the old settings back */
     const ls: Record<string, string> = {};
     w.localStorage = { getItem: (k: string) => (k in ls ? ls[k] : null), setItem: (k: string, v: string) => { ls[k] = String(v); } };
-    ls.lmPracticeCfg = JSON.stringify(Object.assign(S.withDefaults({}, 'split'), { exercise: 'split' }));
+    ls['lmPracticeCfg'] = JSON.stringify(Object.assign(S.withDefaults({}, 'split'), { exercise: 'split' }));
     const beforeCfg = P.config().exercise;
     P.reloadCfg();
     try { P.start(); } catch (e) { }
     try { P.stop(); } catch (e) { }
     check('practice: an imported settings change is read again and kept by Start (' + beforeCfg + ' -> ' + P.config().exercise + ')',
-        beforeCfg !== 'split' && P.config().exercise === 'split' && (JSON.parse(ls.lmPracticeCfg) as { exercise: string }).exercise === 'split');
+        beforeCfg !== 'split' && P.config().exercise === 'split' && (JSON.parse(ls['lmPracticeCfg']) as { exercise: string }).exercise === 'split');
     /* an import during a run: restart() (HUD restart, Play after the run) does not write the run's
      * older settings back over the stored ones, and the next run uses the imported settings
      * (the stub DOM has no HUD: start() throws after the session is made, as in the check above) */
     try { P.start(); } catch (e) { }
     const runEx = P.state().exercise;
-    ls.lmPracticeCfg = JSON.stringify(Object.assign(S.withDefaults({}, 'dodge'), { exercise: 'dodge' }));
+    ls['lmPracticeCfg'] = JSON.stringify(Object.assign(S.withDefaults({}, 'dodge'), { exercise: 'dodge' }));
     P.reloadCfg();
     try { P.restart(); } catch (e) { }
-    const afterImport = [(JSON.parse(ls.lmPracticeCfg) as { exercise: string }).exercise, P.state().exercise, P.config().exercise];
+    const afterImport = [(JSON.parse(ls['lmPracticeCfg']) as { exercise: string }).exercise, P.state().exercise, P.config().exercise];
     /* a restart without an import repeats the run and still leaves the stored settings alone */
-    ls.lmPracticeCfg = JSON.stringify(Object.assign(S.withDefaults({}, 'escape'), { exercise: 'escape' }));
+    ls['lmPracticeCfg'] = JSON.stringify(Object.assign(S.withDefaults({}, 'escape'), { exercise: 'escape' }));
     try { P.restart(); } catch (e) { }
-    const again = [(JSON.parse(ls.lmPracticeCfg) as { exercise: string }).exercise, P.state().exercise];
+    const again = [(JSON.parse(ls['lmPracticeCfg']) as { exercise: string }).exercise, P.state().exercise];
     try { P.stop(); } catch (e) { }
     check('practice: an import during a run survives the restart, which uses it (' + runEx + ' -> ' + afterImport.join('/') + ', again ' + again.join('/') + ')',
         runEx === 'split' && afterImport.join() === 'dodge,dodge,dodge' && again.join() === 'escape,dodge');
@@ -940,7 +940,7 @@ S.SPLIT_MODES.forEach(mode => {
         requestAnimationFrame: () => 1, cancelAnimationFrame() {}, addEventListener() {}, removeEventListener() {}, getComputedStyle: () => ({ getPropertyValue: () => '' })
     });
     const wObj = mkWin();
-    wObj.window = wObj;
+    wObj['window'] = wObj;
     vm.createContext(wObj);
     const w = wObj as unknown as PauseWindow;
     i18n(wObj);
@@ -970,10 +970,10 @@ S.SPLIT_MODES.forEach(mode => {
         barOn === true && bodyCls['lm-pr-on'] === false);
     /* shared LocalizedControls: live language switch relabels header/buttons and toggles RTL dir; labels kept across close */
     P.open();
-    const dlg = built.find((e) => e.attrs && e.attrs.id === 'lm-pr');
-    const closeB = built.filter((e) => e.attrs && e.attrs.class === 'lm-pr-b' && e.textContent === '\u2715').pop();
+    const dlg = built.find((e) => e.attrs && e.attrs['id'] === 'lm-pr');
+    const closeB = built.filter((e) => e.attrs && e.attrs['class'] === 'lm-pr-b' && e.textContent === '\u2715').pop();
     w.LMi18n!.setLang('el', { save: false });
-    const elTitle = dlg && dlg.attrs['aria-label'], elClose = closeB && closeB.attrs.title;
+    const elTitle = dlg && dlg.attrs['aria-label'], elClose = closeB && closeB.attrs['title'];
     w.LMi18n!.setLang('ar', { save: false });
     const arDir = dlg && dlg.dir;
     P.close();
@@ -998,7 +998,7 @@ S.SPLIT_MODES.forEach(mode => {
         /* drawRender: the game frame the overlay painter registers on (no frame of its own) */
         const dRen: { _lmPracticeOverlayFrame?: (() => void) | null } = {};
         const lObj: Record<string, unknown> = Object.assign(mkWin(), LG.globals(), { performance: { now: () => C.now }, drawRender: dRen });
-        lObj.window = lObj;
+        lObj['window'] = lObj;
         vm.createContext(lObj);
         i18n(lObj);
         vm.runInContext(nsSrc + '\n' + escSrc + '\n' + kitSrc + sourcePaths.readWorldSetters() + sourcePaths.readReplaySetters(), lObj);
@@ -1007,7 +1007,7 @@ S.SPLIT_MODES.forEach(mode => {
         const LP: { start(o: Record<string, unknown>): void; stop(rejoin?: boolean): void; restart(): void; open(): void; isOpen(): boolean; state(): { on: boolean } } = vm.runInContext('LMPractice', lObj);
         const lm: { handleMessage(): void; play: boolean; socket: { close(): void } | null; ws: string; closeConnection(): void; flushCellsData(): void } =
             { handleMessage() {}, play: false, socket: null, ws: '', closeConnection() {}, flushCellsData() {} };
-        lObj.legendmod = lm;
+        lObj['legendmod'] = lm;
         /* Esc as the browser delivers it: to every keydown listener of the window */
         const esc = (): void => {
             for (const f of [...(LG.listeners.m.get('keydown') || [])]) if (typeof f === 'function') f({ key: 'Escape', keyCode: 27, ctrlKey: false, altKey: false, metaKey: false, preventDefault() {}, stopPropagation() {} });
@@ -1071,16 +1071,16 @@ S.SPLIT_MODES.forEach(mode => {
         const baseWin = mkWin();
         const page: Record<string, unknown> = Object.assign(baseWin, {
             drawRender: dRen,
-            document: Object.assign(baseWin.document as Record<string, unknown>, {
+            document: Object.assign(baseWin['document'] as Record<string, unknown>, {
                 getElementById(id: string) { return id === 'canvas' ? { getBoundingClientRect: () => ({ width: 1600, height: 900 }) } : null; }
             }),
             legendmod: { handleMessage() {}, play: false, socket: null, ws: '', closeConnection() {}, flushCellsData() {} }
         });
-        page.window = page;
+        page['window'] = page;
         vm.createContext(page);
         i18n(page);
         vm.runInContext(nsSrc + '\n' + escSrc + '\n' + kitSrc + sourcePaths.readWorldSetters() + sourcePaths.readReplaySetters(), page);
-        const lmPg = page.LM as { ui: { ensureOverlayCanvas(_g: unknown, cur: unknown, id: string): unknown; prepareOverlayCanvas(c: typeof domCanvas): unknown } };
+        const lmPg = page['LM'] as { ui: { ensureOverlayCanvas(_g: unknown, cur: unknown, id: string): unknown; prepareOverlayCanvas(c: typeof domCanvas): unknown } };
         lmPg.ui.ensureOverlayCanvas = (_g: unknown, cur: unknown, id: string) => { if (id === 'lm-pr-overlay') domEnsures++; return cur || domCanvas; };
         lmPg.ui.prepareOverlayCanvas = (c: typeof domCanvas) => c.getContext();
         vm.runInContext(simSrc, page);
@@ -1109,7 +1109,7 @@ S.SPLIT_MODES.forEach(mode => {
             performance: { now: () => clock.T },
             setInterval: (fn: () => void, ms: number) => { if (ms === 15) timers.push(fn); return 7; }
         }, extra || {});
-        page.window = page;
+        page['window'] = page;
         vm.createContext(page);
         i18n(page);
         vm.runInContext(nsSrc + '\n' + escSrc + '\n' + kitSrc + sourcePaths.readWorldSetters() + sourcePaths.readReplaySetters(), page);
@@ -1117,7 +1117,7 @@ S.SPLIT_MODES.forEach(mode => {
         vm.runInContext(uiSrc, page);
         const fed: ArrayBuffer[] = [];
         const lm: ArenaLM = { handleMessage(dv: DataView) { fed.push(dv.buffer); }, play: false, socket: null, ws: '', closeConnection() {}, flushCellsData() {} };
-        page.legendmod = lm;
+        page['legendmod'] = lm;
         const P: ArenaApi = vm.runInContext('LMPractice', page);
         const PS: PracticeSimApi = vm.runInContext('LMPracticeSim', page);
         const tick = (dt: number): void => { clock.T += dt; const fn = timers[timers.length - 1]; if (fn) fn(); };
@@ -1215,9 +1215,9 @@ S.SPLIT_MODES.forEach(mode => {
         const desc = (r: Rec | undefined): string => !r ? 'none' : (r.best ? 'best' : 'nobest') + '/' + Object.keys(r.store.best).length + '/' + JSON.stringify(r.store.hist.map((h) => (h as { a?: boolean }).a === true ? 'a' : 'm'));
         try {
             A.P.start({}, { confirm: true });
-            A.page.autoPlay = true;
+            A.page['autoPlay'] = true;
             A.tick(40);
-            A.page.autoPlay = false;
+            A.page['autoPlay'] = false;
             A.tick(160); A.tick(40);
             seen.push(desc(recs[0]));
             A.P.close();
@@ -1352,13 +1352,13 @@ S.SPLIT_MODES.forEach(mode => {
                 vm.runInContext(evSrc, A.page);
                 const ev: (on: boolean, reason?: string) => void = vm.runInContext('_lmEvReplay', A.page);
                 /* the Studio as replaystudio.js: its dispose sends replayStop itself once the connection is no replay */
-                if (sc.studio) A.page.LMReplayStudio = { lib: {}, dispose(r: string) { log.push('dispose:' + r + '@' + A.lm.ws); if (A.page._lmEvReplayOn && !/replay/.test(A.lm.ws)) ev(false, r); }, rejectPendingJoin() { log.push('reject'); } };
-                A.page._lmEvReplayOn = sc.on;
+                if (sc.studio) A.page['LMReplayStudio'] = { lib: {}, dispose(r: string) { log.push('dispose:' + r + '@' + A.lm.ws); if (A.page['_lmEvReplayOn'] && !/replay/.test(A.lm.ws)) ev(false, r); }, rejectPendingJoin() { log.push('reject'); } };
+                A.page['_lmEvReplayOn'] = sc.on;
                 vm.runInContext('lmSetReplayPaused(' + sc.paused + ')', A.page);
                 Object.assign(A.lm, { ws: 'wss://imsolo.pro.replay:2000', playingReplayServer: 'k', _lmConnState: 'replay' });
                 A.lm._lmConnTo = (s: string): void => { A.lm._lmConnState = s; };
                 A.P.start({}, { confirm: true });
-                out = [log.join(), evs.join() || '-', String(A.page._lmReplayPaused), String(A.lm.playingReplayServer)].join(' ');
+                out = [log.join(), evs.join() || '-', String(A.page['_lmReplayPaused']), String(A.lm.playingReplayServer)].join(' ');
                 log.length = 0; evs.length = 0;
                 A.P.restart();
                 out += ' | restart ' + (log.join() || '-') + ' ' + (evs.join() || '-');
@@ -1380,8 +1380,8 @@ S.SPLIT_MODES.forEach(mode => {
         const A = mkArena();
         const lm = A.lm as unknown as { flushCellsData(): void; closeConnection?(): void };
         const origFlush = lm.flushCellsData;
-        const origSetInterval = A.page.setInterval;
-        A.page.setInterval = ((...args: unknown[]) => {
+        const origSetInterval = A.page['setInterval'];
+        A.page['setInterval'] = ((...args: unknown[]) => {
             timerCount++;
             return (origSetInterval as (...a: unknown[]) => number).apply(A.page, args);
         }) as typeof A.page.setInterval;
@@ -1403,8 +1403,8 @@ S.SPLIT_MODES.forEach(mode => {
         (B.lm as { gameMode?: string }).gameMode = ':expandingland';
         let modeErr = '', modeTimers = 0, modeStopFired = false;
         const origMode = (B.page as { lmSetGameMode: (m: string, why: string) => void }).lmSetGameMode;
-        const origSetInt2 = B.page.setInterval;
-        B.page.setInterval = ((...args: unknown[]) => {
+        const origSetInt2 = B.page['setInterval'];
+        B.page['setInterval'] = ((...args: unknown[]) => {
             modeTimers++;
             return (origSetInt2 as (...a: unknown[]) => number).apply(B.page, args);
         }) as typeof B.page.setInterval;
@@ -1427,8 +1427,8 @@ S.SPLIT_MODES.forEach(mode => {
         R.P.start({}, { confirm: true });
         const rOnBefore = R.P.state().on === true;
         let rTimers = 0, rFired = false, rErr = '', rMenu = 0;
-        const origSetInt3 = R.page.setInterval;
-        R.page.setInterval = ((...args: unknown[]) => { rTimers++; return (origSetInt3 as (...a: unknown[]) => number).apply(R.page, args); }) as typeof R.page.setInterval;
+        const origSetInt3 = R.page['setInterval'];
+        R.page['setInterval'] = ((...args: unknown[]) => { rTimers++; return (origSetInt3 as (...a: unknown[]) => number).apply(R.page, args); }) as typeof R.page.setInterval;
         const rApp = (R.page as { application?: { showMenu?: () => void } }).application;
         if (rApp) { const om = rApp.showMenu; rApp.showMenu = function () { rMenu++; if (om) om.call(rApp); }; }
         const rLm = R.lm as unknown as { flushCellsData(): void; socket: unknown; serverType: string };
@@ -1494,8 +1494,8 @@ S.SPLIT_MODES.forEach(mode => {
                     _connectSeq: lm._connectSeq + 1, socket: replacement, ws: 'wss://live.example:443',
                     serverType: 'agario', integrity: true, connectionOpened: true, play: true
                 });
-                A.page.temporaryRecordedProtocol = rec;
-                A.page._lmRecLive = true;
+                A.page['temporaryRecordedProtocol'] = rec;
+                A.page['_lmRecLive'] = true;
             };
             if (stage === 'restart-flush') A.P.start({}, { confirm: true });
             let flushes = 0;
@@ -1503,7 +1503,7 @@ S.SPLIT_MODES.forEach(mode => {
                 flushes++;
                 if (stage === 'flush' || (stage === 'restart-flush' && flushes === 2)) replace();
             };
-            if (stage === 'selection') A.page.lmSetMbUnit = replace;
+            if (stage === 'selection') A.page['lmSetMbUnit'] = replace;
             if (stage === 'practice-event') lm._lmConnTo = (state: string) => { if (state === 'practice') replace(); };
             const before = A.fed.length;
             if (stage === 'restart-flush') A.P.restart();
@@ -1512,7 +1512,7 @@ S.SPLIT_MODES.forEach(mode => {
             check('practice LM-B68 startup ownership: ' + stage,
                 replaced && !A.P.on && !A.P.state().on && lm.socket === replacement && lm.ws === 'wss://live.example:443' &&
                 lm.play && lm.integrity && lm.serverType === 'agario' && lm.connectionOpened && A.fed.length === before &&
-                A.page.temporaryRecordedProtocol === rec && A.page._lmRecLive === true && !log.length);
+                A.page['temporaryRecordedProtocol'] === rec && A.page['_lmRecLive'] === true && !log.length);
         }
     }
 }
@@ -1521,10 +1521,10 @@ S.SPLIT_MODES.forEach(mode => {
 {
     const kitSrc = _lmReadSource(_lmResolvePath('ogario/modules/theme/' + 'ui-kit.js'));
     const kw: Record<string, unknown> = {};
-    kw.window = kw;
+    kw['window'] = kw;
     vm.createContext(kw);
     vm.runInContext(kitSrc, kw);
-    const prep = (kw.LM as { ui: { prepareOverlayCanvas(ov: unknown, r: unknown, dpr: number): unknown } }).ui.prepareOverlayCanvas;
+    const prep = (kw['LM'] as { ui: { prepareOverlayCanvas(ov: unknown, r: unknown, dpr: number): unknown } }).ui.prepareOverlayCanvas;
     /** a canvas whose backing size and style setters count their writes; its context records setTransform and clearRect */
     const mk = (w0: number, h0: number, css: Record<string, string>) => {
         let bw = w0, bh = h0;
@@ -1553,9 +1553,9 @@ S.SPLIT_MODES.forEach(mode => {
     type Node = { parentNode: Node | null; style: Record<string, string>; id?: string; moves?: number; insertAdjacentElement?(w: string, n: Node): Node };
     const parent = (): Node => ({ parentNode: null, style: {} });
     const game = (p: Node, z: string): Node => ({ parentNode: p, style: { zIndex: z }, insertAdjacentElement(_w: string, n: Node) { n.parentNode = p; n.moves = (n.moves || 0) + 1; return n; } });
-    kw.getComputedStyle = (n: Node) => ({ zIndex: n.style.zIndex });
-    kw.document = { createElement: () => ({ parentNode: null, style: {} }) };
-    const ensure = (kw.LM as { ui: { ensureOverlayCanvas(g: Node, ov: Node | null, id: string): Node } }).ui.ensureOverlayCanvas;
+    kw['getComputedStyle'] = (n: Node) => ({ zIndex: n.style['zIndex'] });
+    kw['document'] = { createElement: () => ({ parentNode: null, style: {} }) };
+    const ensure = (kw['LM'] as { ui: { ensureOverlayCanvas(g: Node, ov: Node | null, id: string): Node } }).ui.ensureOverlayCanvas;
     const pA = parent(), gA = game(pA, '2');
     const ov = ensure(gA, null, 'lm-test-overlay');
     const again = ensure(gA, ov, 'lm-test-overlay');
@@ -1563,8 +1563,8 @@ S.SPLIT_MODES.forEach(mode => {
     ov.parentNode = null; /* the game canvas and its overlays were replaced */
     const pB = parent(), gB = game(pB, '9');
     const moved = ensure(gB, ov, 'lm-test-overlay');
-    check('#146 LM-B84: ensureOverlayCanvas leaves a placed overlay alone (' + steadyMoves + ' insert) and puts a detached one after the new game canvas at its z-index (' + moved.style.zIndex + ')',
-        again === ov && steadyMoves === 1 && moved === ov && ov.parentNode === pB && ov.style.zIndex === '9' && ov.moves === 2);
+    check('#146 LM-B84: ensureOverlayCanvas leaves a placed overlay alone (' + steadyMoves + ' insert) and puts a detached one after the new game canvas at its z-index (' + moved.style['zIndex'] + ')',
+        again === ov && steadyMoves === 1 && moved === ov && ov.parentNode === pB && ov.style['zIndex'] === '9' && ov.moves === 2);
     /* #146 RA-19-04: same-parent wrong order (replacement game canvas inserted before sibling) or changed
      * game z-index repairs adjacency and tier while staying idle when nextSibling & tier already match */
     type OrdNode = { parentNode: OrdNode | null; nextSibling: OrdNode | null; style: Record<string, string>; moves: number; insertAdjacentElement?(w: string, n: OrdNode): OrdNode };
@@ -1576,18 +1576,18 @@ S.SPLIT_MODES.forEach(mode => {
         };
         return g;
     };
-    const ensureOrd = (kw.LM as { ui: { ensureOverlayCanvas(g: OrdNode, ov: OrdNode | null, id: string): OrdNode } }).ui.ensureOverlayCanvas;
+    const ensureOrd = (kw['LM'] as { ui: { ensureOverlayCanvas(g: OrdNode, ov: OrdNode | null, id: string): OrdNode } }).ui.ensureOverlayCanvas;
     const g1 = mkOrd('2');
     const ov2: OrdNode = { parentNode: pSame, nextSibling: null, style: { zIndex: '2' }, moves: 0 };
     g1.nextSibling = ov2;
     const steadyOrd = ensureOrd(g1, ov2, 'lm-ord-ov');
     const g2 = mkOrd('9'); // replacement canvas added into SAME parent pSame, not adjacent to ov2
     const repairedOrder = ensureOrd(g2, ov2, 'lm-ord-ov');
-    g2.style.zIndex = '12';
+    g2.style['zIndex'] = '12';
     const repairedTier = ensureOrd(g2, ov2, 'lm-ord-ov');
     check('#146 RA-19-04: ensureOverlayCanvas repairs same-parent adjacency and updates changed game z-index cleanly',
-        steadyOrd === ov2 && ov2.moves === 1 && repairedOrder === ov2 && g2.nextSibling === ov2 && repairedTier.style.zIndex === '12',
-        JSON.stringify({ moves: ov2.moves, adj: g2.nextSibling === ov2, z: repairedTier.style.zIndex }));
+        steadyOrd === ov2 && ov2.moves === 1 && repairedOrder === ov2 && g2.nextSibling === ov2 && repairedTier.style['zIndex'] === '12',
+        JSON.stringify({ moves: ov2.moves, adj: g2.nextSibling === ov2, z: repairedTier.style['zIndex'] }));
 }
 
 console.log(fail ? fail + ' check(s) failed' : 'all practice checks passed');

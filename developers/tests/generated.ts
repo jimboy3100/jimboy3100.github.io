@@ -840,7 +840,7 @@ function assertBrowserConfigContracts(): void {
         const loaderOpts = (): Record<string, unknown> => ({ ...options(), lib: ['es2020', 'dom'], noPropertyAccessFromIndexSignature: true });
         assert.equal(valid(loaderFiles, loader, loaderOpts()), 1);
         rejects(loaderFiles, { ...loaderOpts(), noPropertyAccessFromIndexSignature: false }, /expected adopted noPropertyAccessFromIndexSignature=true/, loader);
-        { const o = loaderOpts(); delete o.noPropertyAccessFromIndexSignature; rejects(loaderFiles, o, /expected adopted noPropertyAccessFromIndexSignature=true/, loader); }
+        { const o = loaderOpts(); delete o['noPropertyAccessFromIndexSignature']; rejects(loaderFiles, o, /expected adopted noPropertyAccessFromIndexSignature=true/, loader); }
         assert.throws(() => tc.validateBrowserConfig(config(appFiles), shown([...appFiles, 'b.mts']), app, root),
             /effective roots differ/, 'include expansion');
         assert.throws(() => tc.validateBrowserConfig(config(appFiles), { ...shown(appFiles), references: [{ path: 'x' }] }, app, root),
@@ -1060,7 +1060,7 @@ try {
     }
     const offenders = list.filter((p) => {
         const a = attrs.get(p) || {};
-        return !(a.eol === 'lf' || a.binary === 'set' || a.text === 'unset');
+        return !(a['eol'] === 'lf' || a['binary'] === 'set' || a['text'] === 'unset');
     });
     check('generated outputs, sources and region hosts resolve eol=lf (' + list.length + ' paths)', offenders.length === 0,
         offenders.join('\n       ') + '\n       Add a "text eol=lf" rule to .gitattributes for each (binary files stay binary).');
