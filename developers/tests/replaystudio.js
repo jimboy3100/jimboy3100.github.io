@@ -3350,6 +3350,53 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         else
             check('#219 UI219-R02: keepOnScreen found', false);
     }
+    /* #219 UI219-R04 (review 7657345412): the real dragBy; a single finger on the title bar moves the window and saves
+     * its place; a second pointer (the pinch's second finger, the interface scale's gesture) ends the drag: no
+     * capture of the second pointer, the first pointer's capture released, the window back where it was, nothing saved */
+    {
+        const box = { left: 100, top: 50, width: 300, height: 100 };
+        const Wd = { style: { left: '', top: '', bottom: '', transform: '', display: '' }, getBoundingClientRect: () => box };
+        const hl = {}, docDown = [], caps = [], rel = [];
+        let saved = 0;
+        const handle = { style: {}, addEventListener(t, f) { hl[t] = f; }, setPointerCapture(id) { caps.push(id); }, releasePointerCapture(id) { rel.push(id); } };
+        const dc = { Math, JSON, W: Wd, rsNeed: (x) => x, POS_KEY: 'lm-rs-pos', keepOnScreen() { },
+            window: { innerWidth: 1000, innerHeight: 400, localStorage: { setItem() { saved++; } }, addEventListener() { } },
+            document: { addEventListener(t, f, cap) { if (t === 'pointerdown' && cap === true)
+                    docDown.push(f); } } };
+        vm.createContext(dc);
+        let src4 = '';
+        try {
+            src4 = ['clampPos', 'placeAt', 'dragBy'].map((n) => uiAst.symbol(n)).join('\n');
+        }
+        catch (_e) {
+            src4 = '';
+        }
+        const r = {};
+        if (src4) {
+            vm.runInContext(src4 + '\ndragBy(H, { contains: function () { return false; } });', Object.assign(dc, { H: handle }));
+            const ev = (id, x, y, primary = true) => ({ pointerId: id, pointerType: 'touch', isPrimary: primary, button: 0, clientX: x, clientY: y, target: handle, preventDefault() { } });
+            const down = (e) => { docDown.forEach((f) => f(e)); hl['pointerdown'](e); };
+            down(ev(1, 110, 60));
+            hl['pointermove'](ev(1, 210, 110));
+            hl['pointerup'](ev(1, 210, 110));
+            r['single'] = [Wd.style['left'], Wd.style['top'], saved].join();
+            Wd.style = { left: '200px', top: '100px', bottom: 'auto', transform: 'none', display: '' };
+            caps.length = 0;
+            rel.length = 0;
+            down(ev(3, 110, 60));
+            hl['pointermove'](ev(3, 150, 90));
+            r['moved'] = Wd.style['left'] + ',' + Wd.style['top'];
+            down(ev(4, 300, 200, false));
+            hl['pointermove'](ev(4, 320, 220));
+            hl['pointermove'](ev(3, 100, 100));
+            hl['pointerup'](ev(4, 320, 220));
+            hl['pointerup'](ev(3, 100, 100));
+            r['pinch'] = [Wd.style['left'], Wd.style['top'], Wd.style['bottom'], Wd.style['transform'], saved].join();
+            r['caps'] = caps.join();
+            r['rel'] = rel.join();
+        }
+        check('#219 UI219-R04: a one-finger title drag moves and saves the Studio window; a second finger (a pinch) ends it: the second pointer is not captured, the first is released, the window goes back, nothing is saved (' + JSON.stringify(r) + ')', r['single'] === '200px,100px,1' && r['moved'] === '140px,80px' && r['pinch'] === '200px,100px,auto,none,1' && r['caps'] === '3' && r['rel'] === '3');
+    }
     const rt = _lmReadSource('LMexpress/engine/core/replay/replay-runtime.js').replace(/\r\n/g, '\n');
     const tickAt = rt.indexOf('function lmReplayBarTick()');
     const tick = tickAt < 0 ? '' : rt.slice(tickAt, rt.indexOf('lmReplayBarTick.id = 0;', tickAt));

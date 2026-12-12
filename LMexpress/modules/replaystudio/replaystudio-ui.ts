@@ -361,18 +361,29 @@
     function dragBy(handle: HTMLElement, tabs: HTMLElement) {
         handle.style.cursor = 'move';
         handle.style.touchAction = 'none';
-        /** @type {{ id: number, dx: number, dy: number } | null} */
-        var drag: { id: number, dx: number, dy: number } | null = null;
+        /** @type {{ id: number, dx: number, dy: number, was: string[] } | null} was: the window's place before it (inline left, top, bottom, transform) */
+        var drag: { id: number, dx: number, dy: number, was: string[] } | null = null;
+        /* UI219-R04: a second pointer anywhere (the second finger of a pinch, which LMmobile.js turns into the
+         * interface scale) ends the title drag: the capture is released, the window goes back where it was and
+         * nothing is saved; the pinch is the gesture. A secondary pointer never starts a drag. */
+        var cancel = function () {
+            if (!drag) return;
+            var d = drag, st = rsNeed(W).style;
+            drag = null;
+            try { handle.releasePointerCapture(d.id); } catch (er) { }
+            st.left = d.was[0]; st.top = d.was[1]; st.bottom = d.was[2]; st.transform = d.was[3];
+        };
+        document.addEventListener('pointerdown', function (e) { if (drag && e.pointerId !== drag.id) cancel(); }, true);
         /** @param {unknown} t an event target, then its parents (DOM nodes) */
         var onControl = function (t: unknown) {
             for (; t && t !== handle; t = (t as { parentNode?: unknown }).parentNode) if (/^(BUTTON|SELECT|INPUT|A)$/.test((t as { tagName: string }).tagName)) return true;
             return false;
         };
         handle.addEventListener('pointerdown', function (e) {
-            if ((e.button !== undefined && e.button > 0) || onControl(e.target)) return;
+            if ((e.button !== undefined && e.button > 0) || e.isPrimary === false || onControl(e.target)) return;
             if (e.pointerType === 'touch' && tabs.contains(/** @type {Node | null} */ ((e.target) as Node | null))) return;
-            var r = rsNeed(W).getBoundingClientRect();
-            drag = { id: e.pointerId, dx: e.clientX - r.left, dy: e.clientY - r.top };
+            var r = rsNeed(W).getBoundingClientRect(), st = rsNeed(W).style;
+            drag = { id: e.pointerId, dx: e.clientX - r.left, dy: e.clientY - r.top, was: [st.left, st.top, st.bottom, st.transform] };
             try { handle.setPointerCapture(e.pointerId); } catch (er) { }
             e.preventDefault();
         });
