@@ -182,6 +182,13 @@ IndexedDB the entry says "Not available" and the next open tries again. It is se
 official trophy wallet. The older profile badges (localStorage `lmBadges`) are shown read only in the
 Legacy badges tab and no longer change (owner decision D14).
 
+Each badge is its category's emblem (the day of the month, 1-31: a small line drawing of that January
+theme, such as the spiked cell of Virus Warfare or the stopwatch of Against the Clock) in the ring of its
+trial's tier (bronze, silver, gold, platinum, ruby) with the tier mark; a locked badge is the same emblem,
+dimmed, in a dashed ring. The 31 emblems are one SVG sprite of symbols in `core/live-game.ts` (about
+8 KB, drawn in `currentColor`), put into the page the first time a badge is drawn and reused by every
+badge and unlock notice after it: no image is requested.
+
 An award is announced only after its write committed (`awarded`, the SDK's `onAward`): the awards of one
 commit in one toast (Notification centre category `achievements`, named by `lmCategory`), each award id
 once per page, never one of another scope or made more than 2 minutes before; with all five done the

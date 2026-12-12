@@ -295,8 +295,18 @@ before pushing (never force).
   written, converted or counted as trophies. Kept as they are: `modules/economy/challenges.ts`
   (`showChallengesModal`, `#lm-challenges-btn` in `profile-sync.ts`, `claimDailyChallenge` in `agar-actions.ts`),
   official server achievements and game-over metrics.
-- **Tests.** `live-trophies.js` P1-P15 and N1-N4 (coalesced awards, no repeat on retry and reopen, failed
+- **Tests.** `live-trophies.js` P1-P16 and N1-N4 (coalesced awards, no repeat on retry and reopen, failed
   write, account switch, stale scope, paging bounds, cached totals), `replaystudio.js` (legacy data untouched,
   logout reset), `chatunnamed.js` (lmCategory filing), `settings.js` (#212 storage check through `_lmBdgRead`).
-- **Open.** Browser checks on desktop and phone (unlock toast, entry, Today, Collection); badge art is the
-  shared tier ring (day number and tier colour), not 31 drawn day identities.
+- **Badge art.** Each of the 31 monthly categories has its own emblem (a line drawing for its category, 24 px
+  grid, `currentColor`) in its trial's tier ring; a locked badge has a dashed grey ring. The 31 emblems are one
+  SVG sprite (about 8 KB) in `core/live-game.ts`, put into the page on the first badge drawn: no image request.
+  `live-trophies.js` P11 checks one sheet, 31 distinct symbols and no URL.
+- **Browser checks.** Run offline-guarded in headless Chrome, desktop and phone emulation (landscape, reduced
+  motion), with `lmLiveTrophies` fixtures and a staged game through the engine's `_lmLive` hooks; the
+  `smoke.js` harness gained the `swipe`, `pinch` and `shot` inputs and `SMOKE_REDUCED_MOTION`. Fixed from
+  them, each with a `live-trophies.js` check: the window opens in the page body (a toast during a game opened
+  it in the hidden menu, P16) above the phone controls; the daily trophies HUD sits beside the toast and chat
+  column (C15); the notice's badges carry no tier text, which the Notification Centre kept (N1); on a phone a
+  notice lets taps through while playing, as chat popups do (N1b); readable tabs and filters, one window
+  height for every tab. Pinch zoom is off page-wide (`user-scalable=no`); phone play is landscape only.

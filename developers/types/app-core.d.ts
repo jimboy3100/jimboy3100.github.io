@@ -634,6 +634,6 @@ interface LmDailyApi {
     history(before: string | null, limit: number): Promise<LmDailyPage>;
     /* one day's description (MM-DD: a date or a monthly category '01-DD'); null when not published */
     describe(date: string): Promise<LmDailyDescription | null>;
-    /* a badge's mark (HTML of numbers only): the day of the month in its trial's tier ring */
+    /* a badge's mark (HTML of numbers only): its category's emblem (the day of the month, one SVG sprite put into the page once) in its trial's tier ring */
     badge(day: number, slot: number, earned: boolean): string;
 }

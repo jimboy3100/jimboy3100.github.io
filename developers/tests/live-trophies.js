@@ -733,8 +733,9 @@ async function collectorTests() {
     p.intervals.forEach(f => f());
     const hud = p.created[p.created.length - 1];
     const hudText = hud ? String(hud['textContent']) : '';
-    check('C15 the HUD repaints from the progress descriptors (one interval, taps pass through)', p.intervals.length === 1 && /modules\.live\.title 06-15/.test(hudText) &&
-        /1★ Food eaten: 1 \/ 10/.test(hudText) && /4★ modules\.live\.slotOff/.test(hudText) && /pointer-events:none/.test(String((hud && hud['style'] || {})['cssText'])), hudText);
+    const hudCss = String((hud && hud['style'] || {})['cssText']);
+    check('C15 the HUD repaints from the progress descriptors (one interval, taps pass through, beside the toast and chat column, which ends at 290 px)', p.intervals.length === 1 && /modules\.live\.title 06-15/.test(hudText) &&
+        /1★ Food eaten: 1 \/ 10/.test(hudText) && /4★ modules\.live\.slotOff/.test(hudText) && /pointer-events:none/.test(hudCss) && /left:calc\(min\(300px, 100vw - 160px\)\)/.test(hudCss), [hudText, hudCss]);
     /* UTC midnight: the life ends, tracking stops, nothing after it counts */
     s0 = at();
     p.setWall(Date.UTC(2027, 5, 16, 0, 0, 0, 5));
@@ -1515,10 +1516,27 @@ async function profileTests() {
     const bs = await daily(b).summary();
     const kept = Object.keys(bs.badges).map(k => bs.badges[k].dates.length);
     check('P10 a long history is summarised in bounded pages: 40 pages of 250 read (10,000 awards, the total marked as a lower bound), at most 12 dates kept per badge', bs.capped && bs.all.awards === 10000 && b.idb.reads.cursor <= 10040 && b.idb.reads.lists === 0 && Math.max(...kept) <= 12 && Object.keys(bs.badges).length === 140, [bs.capped, bs.all, b.idb.reads, Math.max(...kept), Object.keys(bs.badges).length]);
-    /* the badge mark: numbers only, its day and tier */
-    const mark = d.badge(12, 3, true), locked = d.badge(40, 9, false);
-    check('P11 a badge mark shows its day and tier (clamped), markup of numbers only', /aria-hidden="true"/.test(mark) && />12</.test(mark) && /3★/.test(mark) && /#ffd700/.test(mark) &&
-        />31</.test(locked) && /5★/.test(locked) && /dashed/.test(locked), [mark, locked]);
+    /* the badge mark: numbers only, its category's emblem and its tier; the 31 emblems are one sprite put
+     * into the page once (no image request) */
+    const sheets = [];
+    let lastBox = '';
+    const pageDoc = p.ctx['document'];
+    p.ctx['document'] = {
+        getElementById: () => null, body: { appendChild(c) { sheets.push(c); } },
+        createElement: () => ({ set innerHTML(v) { lastBox = v; }, get firstElementChild() { return { isConnected: true, html: lastBox }; } })
+    };
+    const mark = d.badge(12, 3, true), locked = d.badge(40, 9, false), low = d.badge(0, 0, true);
+    for (let i = 1; i <= 31; i++)
+        d.badge(i, 1 + (i % 5), i % 2 === 0);
+    p.ctx['document'] = pageDoc;
+    const sheet = sheets.length === 1 ? sheets[0].html : '';
+    const symbols = sheet.match(/<symbol id="lm-dc-e(\d+)"[^>]*>(.*?)<\/symbol>/g) || [];
+    const bodies = symbols.map(s => s.replace(/^<symbol[^>]*>|<\/symbol>$/g, ''));
+    check('P11 a badge mark shows its category emblem (day of the month, clamped) and tier, markup of numbers only; the 31 emblems are one sprite of 31 distinct drawings put into the page once, no image', /aria-hidden="true"/.test(mark) && /<use href="#lm-dc-e12"\/>/.test(mark) && /3★/.test(mark) && /#ffd700/.test(mark) && /width:28px/.test(mark) &&
+        /<use href="#lm-dc-e31"\/>/.test(locked) && /5★/.test(locked) && /dashed/.test(locked) && /<use href="#lm-dc-e1"\/>/.test(low) && /1★/.test(low) &&
+        !/[a-z]+=["'](?:https?:|data:|url\()/i.test(mark + sheet) && !/<(?:img|image|script|foreignObject)\b/i.test(sheet) &&
+        sheets.length === 1 && symbols.length === 31 && symbols.every((s, i) => s.indexOf('id="lm-dc-e' + (i + 1) + '"') > 0) && new Set(bodies).size === 31 && bodies.every(b => b.length > 20) &&
+        sheet.length < 10000, [mark, locked, sheets.length, symbols.length, new Set(bodies).size, sheet.length]);
     /* the profile owner: history-badges.js (built), its entry and window in a minimal DOM */
     const hbSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/stats/history-badges.js'), 'utf8');
     const o = profilePage(), dom = fakeDom(), urls = [];
@@ -1561,6 +1579,18 @@ async function profileTests() {
     await until(() => /2027-06-15/.test(wb.innerHTML));
     check('P12 the window shows a read only while its scope is current: a history read for the previous account is dropped, the next open reads the current one (newest first)', !/2027-/.test(staleBody) && /modules\.daily\.loading/.test(staleBody) && /historyEmpty/.test(u9Body) && !/2027-/.test(u9Body) &&
         wb.innerHTML.indexOf('2027-06-15') < wb.innerHTML.indexOf('2027-03-02') && !/local/.test(wb.innerHTML) && !writes.length, [staleBody, u9Body, wb.innerHTML.slice(0, 200)]);
+    /* the window is put into the page body, never into the menu (#overlays > #helloContainer), which a game
+     * hides: its unlock notice opens it during a game */
+    const pre = dom.el('lm-daily-modal');
+    if (pre && pre.parentNode)
+        pre.parentNode.removeChild(pre);
+    const menu = dom.add('overlays'), hello = dom.document['createElement']();
+    hello.id = 'helloContainer';
+    menu.appendChild(hello);
+    vm.runInContext("_lmDailyOpen('today')", o.ctx);
+    const win = dom.el('lm-daily-modal');
+    check('P16 the window opens in the page body, outside the menu a game hides, above the phone controls', !!win && win.parentNode === dom.body && menu.kids.length === 1 && hello.kids.length === 0 && Number(win.style['zIndex']) > 100004, [!!win, win && win.parentNode && win.parentNode.id, win && win.style['zIndex']]);
+    await settle();
     /* the Today and Collection views (their HTML builders) */
     const G = o.ctx['LMLiveGame'];
     const today = {
@@ -1634,8 +1664,12 @@ async function noticeTests() {
     await quiet();
     const t = success(g);
     const awards = [...(g.idb.data.get('awards') || new Map()).keys()];
-    check('N1 two trials finished while the ledger refused writes: nothing announced before the commit; the retry commits both and one toast (Notification centre achievements) lists both badges with their names, the day and +3 trophies', beforeBoth === 0 && top >= 1000 && t.length === 1 && / \[achievements\]$/.test(t[0]) && t[0].indexOf(inToast('modules.daily.unlockedMany', { count: 2 })) >= 0 && t[0].indexOf(inToast('modules.daily.plus', { n: 3 })) >= 0 &&
+    check('N1 two trials finished while the ledger refused writes: nothing announced before the commit; the retry commits both and one toast (Notification centre achievements) lists both badges with their names and emblems (no tier mark text, which the Notification centre would keep), the day and +3 trophies', beforeBoth === 0 && (t[0].match(/<use href="#lm-dc-e15"\/>/g) || []).length === 2 && t[0].indexOf('\u2605') < 0 && top >= 1000 && t.length === 1 && / \[achievements\]$/.test(t[0]) && t[0].indexOf(inToast('modules.daily.unlockedMany', { count: 2 })) >= 0 && t[0].indexOf(inToast('modules.daily.plus', { n: 3 })) >= 0 &&
         /T1/.test(t[0]) && /T2/.test(t[0]) && /Fixture/.test(t[0]) && t[0].indexOf(inToast('modules.daily.day', { d: 15 })) >= 0 && awards.join() === 'local|2027|06-15|1,local|2027|06-15|2', [top, beforeBoth, t, awards]);
+    /* on a phone the notice comes during a game where the left thumb steers: LMmobile.js lets taps through it while
+     * playing (as its chat popups) and keeps the tap that opens the window in the menu */
+    const mobileCss = fs.readFileSync(path.join(root, 'LMmobile/LMmobile.ts'), 'utf8');
+    check('N1b every badge of the notice carries lm-live-unlock, and the phone rule lets taps through it only while playing', (t[0].match(/class="lm-live-unlock"/g) || []).length === 2 && mobileCss.indexOf("'body:not(.lm-menu) #toast-container>.toast:has(.lm-live-unlock){pointer-events:none!important}'") >= 0, [t[0].slice(0, 200)]);
     await g.game().stop();
     /* API 2: slot 1 announced once; more evidence, stopping, reactivating (reopen) and a reload on the same
      * ledger never announce it again */

@@ -1725,14 +1725,111 @@
     /* the day of the month of an award (its badge's category) */
     function dayOf(date) { const d = Number(String(date).slice(3)); return d >= 1 && d <= 31 ? d : 1; }
     function slotOf(n) { return Math.max(1, Math.min(5, Math.floor(n) || 1)); }
-    /* a badge's mark: its day of the month in the ring of its trial's tier (1-5); markup of numbers only */
-    function badge(day, slot, earned) {
-        const d = Math.max(1, Math.min(31, Math.floor(day) || 1)), s = slotOf(slot), col = TIERS[s - 1];
-        return '<span class="lm-dc-badge' + (earned ? ' lm-dc-on' : '') + '" aria-hidden="true" style="position:relative;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;' +
-            'width:28px;height:28px;border-radius:50%;box-sizing:border-box;font-weight:700;font-size:11px;line-height:1;' +
-            (earned ? 'border:2px solid ' + col + ';background:rgba(255,255,255,0.1);color:#fff;' : 'border:2px dashed rgba(255,255,255,0.3);color:rgba(255,255,255,0.5);') + '">' + d +
-            '<span style="position:absolute;right:-4px;bottom:-4px;font-size:8px;line-height:1;padding:1px 2px;border-radius:4px;background:' + (earned ? col : 'rgba(255,255,255,0.25)') + ';color:#000;">' + s + '\u2605</span></span>';
+    /* The badge emblems (#223): one small line drawing per January category (day of the month 1-31), in
+     * a 24 x 24 box, drawn in currentColor so the badge's ring and state colour it. All 31 are one SVG
+     * sprite of symbols (about 8 KB, no image request), put into the page the first time a badge is
+     * drawn and reused by every badge after (<use href="#lm-dc-eN">). */
+    const EMBLEMS = [
+        /* 01 First Legend: a star */
+        '<path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6l-5.4 2.9 1.2-6-4.5-4.2 6.1-.7z"/>',
+        /* 02 Popsplit: a cell bursting */
+        '<circle cx="10.5" cy="13.5" r="5.5"/><circle cx="19" cy="5" r="1.7"/><circle cx="20.5" cy="11" r="1.2"/><circle cx="13.5" cy="4" r="1.2"/>',
+        /* 03 Tricksplit: a growing chain */
+        '<circle cx="5" cy="19" r="2"/><circle cx="10" cy="13.5" r="3"/><circle cx="17" cy="7" r="4.2"/>',
+        /* 04 Counterattack: a turn back */
+        '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
+        /* 05 Solo against the world: one cell in a ring of others */
+        '<circle cx="12" cy="12" r="3.2" fill="currentColor"/><circle cx="12" cy="12" r="8.5" stroke-dasharray="2.2 3"/>',
+        /* 06 Clan warfare: crossed swords */
+        '<path d="M4 4l11.5 11.5M13.5 17.5l4-4M16.5 16.5L20 20M20 4L8.5 15.5M10.5 17.5l-4-4M7.5 16.5L4 20"/>',
+        /* 07 Experimental: a flask */
+        '<path d="M9 3h6M10 3v6l-5.5 9.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3"/><path d="M7.2 15h9.6"/>',
+        /* 08 Party domination: three together */
+        '<circle cx="9" cy="9.5" r="4.5"/><circle cx="15" cy="9.5" r="4.5"/><circle cx="12" cy="14.5" r="4.5"/>',
+        /* 09 Teams and Battle Royale: a flag */
+        '<path d="M5 21V4M5 4h12l-2.5 4 2.5 4H5"/>',
+        /* 10 Expanding Land: a widening arena */
+        '<circle cx="12" cy="12" r="2.5" fill="currentColor"/><circle cx="12" cy="12" r="5.8"/><path d="M3.5 8.5a9.2 9.2 0 0 0 0 7M20.5 8.5a9.2 9.2 0 0 1 0 7M8.5 3.5a9.2 9.2 0 0 1 7 0M8.5 20.5a9.2 9.2 0 0 0 7 0"/>',
+        /* 11 The master strategist: a folded map */
+        '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>',
+        /* 12 Two-player multibox: two linked cells */
+        '<circle cx="6" cy="12" r="3.5"/><circle cx="18" cy="12" r="3.5"/><path d="M9.5 12h5"/>',
+        /* 13 Multibox mastery: six around one */
+        '<path d="M19 12l-3.5 6.06h-7L5 12l3.5-6.06h7z"/><circle cx="19" cy="12" r="1.8" fill="currentColor"/><circle cx="15.5" cy="18.06" r="1.8" fill="currentColor"/><circle cx="8.5" cy="18.06" r="1.8" fill="currentColor"/>' +
+            '<circle cx="5" cy="12" r="1.8" fill="currentColor"/><circle cx="8.5" cy="5.94" r="1.8" fill="currentColor"/><circle cx="15.5" cy="5.94" r="1.8" fill="currentColor"/>',
+        /* 14 Dying light: the sun going down */
+        '<path d="M3 18h18M6.5 18a5.5 5.5 0 0 1 11 0M12 7v2.2M5.6 10.2L7 11.6M18.4 10.2L17 11.6M8 21h8"/>',
+        /* 15 Pure skill: a cut gem */
+        '<path d="M6 3h12l4 6-10 12L2 9z"/><path d="M2 9h20M7.5 9L12 21l4.5-12M9 3L7.5 9M15 3l1.5 6"/>',
+        /* 16 Virus warfare: a virus, its sawtooth rim */
+        '<path stroke-width="1.5" d="M12 2.4L13.5 4.5 15.7 3.1 16.2 5.7 18.8 5.2 18.3 7.8 20.9 8.3 19.5 10.5 21.6 12 19.5 13.5 20.9 15.7 18.3 16.2 18.8 18.8 16.2 18.3 15.7 20.9 13.5 19.5 12 21.6 10.5 19.5 8.3 20.9 7.8 18.3 5.2 18.8 5.7 16.2 3.1 15.7 4.5 13.5 2.4 12 4.5 10.5 3.1 8.3 5.7 7.8 5.2 5.2 7.8 5.7 8.3 3.1 10.5 4.5z"/>',
+        /* 17 The art of survival: a heartbeat */
+        '<path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.3 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/><path d="M7.2 12.5h2.3l1.5-2.5 2 4.5 1.5-2h2.3"/>',
+        /* 18 The art of recombination: drawn into one */
+        '<circle cx="12" cy="12" r="4.2"/><path d="M2.5 12h3.5M4.5 10l2 2-2 2M21.5 12H18M19.5 10l-2 2 2 2"/>',
+        /* 19 Mass economy: rising bars */
+        '<path d="M3.5 20.5h17M6.5 20.5v-4M10.5 20.5v-7.5M14.5 20.5V9.5M18.5 20.5V5"/>',
+        /* 20 Territorial control: a held square */
+        '<path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5"/><rect x="8.5" y="8.5" width="7" height="7" rx="1" fill="currentColor"/>',
+        /* 21 Against the clock: a stopwatch */
+        '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V9.5M10 2.5h4M12 2.5V6M18.5 6.8L20 5.3"/>',
+        /* 22 PRO GAMING precision: a crosshair */
+        '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>',
+        /* 23 Mobile legends: a phone */
+        '<rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/>',
+        /* 24 The giant killer: the small one cracks the big one */
+        '<circle cx="14.5" cy="9.5" r="7"/><path d="M13 2.7l2 4.3-2.5 2.5 3 4.5"/><circle cx="4.8" cy="19.2" r="2.4" fill="currentColor"/>',
+        /* 25 The minimalist: one dot */
+        '<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/>',
+        /* 26 The comeback king: down, then up */
+        '<path d="M3 6l5 8 4-3 7-7M14 4h5v5"/>',
+        /* 27 The art of defence: a shield */
+        '<path d="M12 2.5l7.5 3v6c0 4.7-3.2 8.3-7.5 10-4.3-1.7-7.5-5.3-7.5-10v-6z"/><path d="M12 6.5v11"/>',
+        /* 28 The perfect game: flawless */
+        '<circle cx="12" cy="12" r="9"/><path d="M7.5 12.5l3 3 6-6.5"/>',
+        /* 29 The marathon: the long road */
+        '<path d="M5 19c6 0 2-7 7-7s1-7 7-7"/><circle cx="5" cy="19" r="1.8" fill="currentColor"/><circle cx="19" cy="5" r="1.8" fill="currentColor"/>',
+        /* 30 The ultimate predator: claw marks */
+        '<path d="M6.5 3.5c1 6 0 11-3 16.5M12.5 3c1 7 0 12-3 18M18.5 3.5c1 6 0 11-3 16.5"/>',
+        /* 31 The legend of legends: a crown */
+        '<path d="M3 7.5L7.5 12 12 5l4.5 7L21 7.5 19 18H5z"/>'
+    ];
+    let emblemSheet = null;
+    /* the sprite in the page (once; again only if something removed it). A page without a DOM draws the
+     * badge without its emblem. */
+    function emblems() {
+        if (emblemSheet && emblemSheet.isConnected)
+            return;
+        try {
+            const old = document.getElementById('lm-dc-emblems');
+            if (old) {
+                emblemSheet = old;
+                return;
+            }
+            const box = document.createElement('div');
+            box.innerHTML = '<svg id="lm-dc-emblems" aria-hidden="true" focusable="false" style="position:absolute;width:0;height:0;overflow:hidden;">' +
+                EMBLEMS.map((e, i) => '<symbol id="lm-dc-e' + (i + 1) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' + e + '</symbol>').join('') + '</svg>';
+            const svg = box.firstElementChild;
+            if (svg && document.body) {
+                document.body.appendChild(svg);
+                emblemSheet = svg;
+            }
+        }
+        catch (e) { /* no emblem: the ring and the tier still show */ }
     }
+    /* a badge's mark: its category's emblem (the day of the month) in the ring of its trial's tier (1-5),
+     * px wide (28 in the lists); chip: the tier's number mark (left out in a notice, whose text the
+     * Notification centre keeps: the tier is the ring's colour there); markup of numbers only */
+    function mark(day, slot, earned, px, chip = true) {
+        const d = Math.max(1, Math.min(31, Math.floor(day) || 1)), s = slotOf(slot), col = TIERS[s - 1], icon = Math.round(px * 0.6);
+        emblems();
+        return '<span class="lm-dc-badge' + (earned ? ' lm-dc-on' : '') + '" data-lm-emblem="' + d + '" aria-hidden="true" style="position:relative;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;vertical-align:middle;' +
+            'width:' + px + 'px;height:' + px + 'px;border-radius:50%;box-sizing:border-box;line-height:1;' +
+            (earned ? 'border:2px solid ' + col + ';background:radial-gradient(circle at 50% 30%,' + col + '59,rgba(0,0,0,0.35) 72%);color:#fff;' : 'border:2px dashed rgba(255,255,255,0.3);color:rgba(255,255,255,0.42);') + '">' +
+            '<svg width="' + icon + '" height="' + icon + '" viewBox="0 0 24 24" focusable="false" style="display:block;overflow:visible;"><use href="#lm-dc-e' + d + '"/></svg>' +
+            (chip ? '<span style="position:absolute;right:-4px;bottom:-4px;font-size:8px;font-weight:700;line-height:1;padding:1px 2px;border-radius:4px;background:' + (earned ? col : 'rgba(255,255,255,0.25)') + ';color:#000;">' + s + '\u2605</span>' : '') + '</span>';
+    }
+    function badge(day, slot, earned) { return mark(day, slot, earned, 28); }
     /* the names of an award: today's description when it is the activated day (no request), else the day */
     function namesOf(a) {
         const d = known.get(a.date), t = d ? d.trials.find(x => x.slot === a.slot) : undefined;
@@ -1758,7 +1855,9 @@
         if (!fresh.length || typeof toastr === 'undefined')
             return;
         const sum = fresh.reduce((s, a) => s + slotOf(a.trophies), 0);
-        const icon = (a) => '<i class="fa fa-trophy" aria-hidden="true" style="color:' + TIERS[slotOf(a.slot) - 1] + ';margin-right:6px;"></i>';
+        /* the badge itself (its category's emblem in its tier ring), small; lm-live-unlock marks the notice for
+         * LMmobile.js, whose phone rule lets taps through it while playing (it shows where the left thumb steers) */
+        const icon = (a) => '<span class="lm-live-unlock" style="display:inline-block;margin:0 8px 2px 0;vertical-align:middle;">' + mark(dayOf(a.date), a.slot, true, 22, false) + '</span>';
         let html;
         if (fresh.length === 1) {
             const a = fresh[0], n = namesOf(a);
@@ -1804,8 +1903,10 @@
         hud.className = 'hud stats-hud-color';
         hud.setAttribute('role', 'status');
         hud.setAttribute('aria-live', 'polite');
-        /* taps pass through it (it never blocks the game) */
-        hud.style.cssText = 'display:none;left:10px;top:62%;transform:none;font-size:13px;line-height:1.3;text-align:left;max-width:40vw;pointer-events:none';
+        /* taps pass through it (it never blocks the game). Beside the bottom-left column of the toasts and the
+         * chat (#toast-container, #chat-box: 280 px from 10 px, ogario.v3.css), not in it: an unlock notice
+         * there was drawn over these lines (#223 B6 browser check, phones most) */
+        hud.style.cssText = 'display:none;left:calc(min(300px, 100vw - 160px));top:62%;transform:none;font-size:13px;line-height:1.3;text-align:left;max-width:40vw;pointer-events:none';
         host.appendChild(hud);
         return hud;
     }

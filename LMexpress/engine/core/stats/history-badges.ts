@@ -767,8 +767,10 @@ function _lmDcCollection(G: LmLiveGameApi, s: LmDailySummary, desc: LmDailyDescr
     var opt = function (val: string, label: string, sel: boolean) { return '<option value="' + val + '"' + (sel ? ' selected' : '') + '>' + label + '</option>'; };
     var days = opt('0', _lmDcE('allDays'), v.day === 0);
     for (var i = 1; i <= 31; i++) days += opt(String(i), _lmDcE('day', { d: i }), v.day === i);
-    html += '<div style="display:flex;flex-wrap:wrap;gap:6px;margin:6px 0;"><select data-lm-filter="day" aria-label="' + _lmDcE('filterDay') + '">' + days + '</select>' +
-        '<select data-lm-filter="show" aria-label="' + _lmDcE('filterShow') + '">' + opt('all', _lmDcE('showAll'), v.show === 'all') + opt('earned', _lmDcE('showEarned'), v.show === 'earned') +
+    /* form-control: the window's readable select colours (promo.js chrome) at their own width */
+    var sel = ' class="form-control input-sm" style="display:inline-block;width:auto;height:28px;padding:2px 6px;"';
+    html += '<div style="display:flex;flex-wrap:wrap;gap:6px;margin:6px 0;"><select data-lm-filter="day"' + sel + ' aria-label="' + _lmDcE('filterDay') + '">' + days + '</select>' +
+        '<select data-lm-filter="show"' + sel + ' aria-label="' + _lmDcE('filterShow') + '">' + opt('all', _lmDcE('showAll'), v.show === 'all') + opt('earned', _lmDcE('showEarned'), v.show === 'earned') +
         opt('locked', _lmDcE('showLocked'), v.show === 'locked') + '</select></div>';
     var shown = function (on: boolean) { return v.show === 'all' || (v.show === 'earned') === on; };
     if (!v.day) {
@@ -895,12 +897,16 @@ function _lmDailyOpen(tab?: string) {
         m.setAttribute('aria-modal', 'true');
         m.setAttribute('aria-labelledby', 'lm-daily-title');
         m.style.display = 'block';
+        /* above the phone controls (LMmobile and multibox z-index 100000-100004), as practice.js does, so they are not drawn over the window */
+        m.style.zIndex = '100005';
+        /* the body has one height for every tab (at most 560 px, within the screen): promo.js centres the
+         * window once, when it opens with 'Loading', so a taller tab drawn after it ran off the screen's foot */
         m.innerHTML = '<div class="modal-backdrop fade in" data-lm-close="1"></div>' +
             '<div class="modal-dialog" style="width:520px;max-width:calc(100vw - 20px);"><div class="modal-content">' +
             '<div class="modal-header"><button type="button" class="close" data-lm-close="1"' + _lmG1a('aria-label', 'modules.daily.close') + '><span aria-hidden="true">&#10005;</span></button>' +
             '<h4 class="modal-title" id="lm-daily-title"><i class="fa fa-trophy" aria-hidden="true"></i> ' + _lmG1s('modules.daily.title') + '</h4>' +
             '<div role="tablist" id="lm-daily-tabs" style="display:flex;flex-wrap:wrap;gap:4px;margin-top:8px;"></div></div>' +
-            '<div class="modal-body" id="lm-daily-body" style="max-height:calc(100vh - 170px);overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y pinch-zoom;font-size:12px;"></div>' +
+            '<div class="modal-body" id="lm-daily-body" style="height:min(560px,calc(100vh - 170px));box-sizing:border-box;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y pinch-zoom;font-size:12px;"></div>' +
             '</div></div>';
         m.addEventListener('click', function (e) {
             /* a click in the window: its target is an element (closest is checked) */
@@ -920,15 +926,19 @@ function _lmDailyOpen(tab?: string) {
             _lmDailyOpen('collection');
         });
         m.addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.preventDefault(); _lmDcClose(); } });
-        var hc = document.getElementById('helloContainer');
-        if (hc && hc.parentNode) hc.parentNode.insertBefore(m, hc.nextSibling); else document.body.appendChild(m);
+        /* in the page body, not in the menu (#overlays): its unlock notice opens it during a game, when the
+         * game has hidden the menu (a window there was opened but never seen) */
+        document.body.appendChild(m);
         if (typeof window.lmPromoChrome === 'function') window.lmPromoChrome('#lm-daily-modal');
     }
     var tabs = document.getElementById('lm-daily-tabs');
     if (tabs) {
         tabs.innerHTML = _lmDcTabs.map(function (t) {
             var on = t === v.tab;
-            return '<button type="button" role="tab" class="btn btn-xs ' + (on ? 'btn-primary' : 'btn-default') + '" aria-selected="' + on + '" data-lm-tab="' + t + '">' +
+            /* the theme draws every .btn in its text colour: an unselected tab is a quiet outline in that colour
+             * (btn-default was white on white) */
+            return '<button type="button" role="tab" class="btn btn-xs' + (on ? ' btn-primary' : '') + '" aria-selected="' + on + '" data-lm-tab="' + t + '"' +
+                (on ? '' : ' style="background:rgba(255,255,255,0.08);color:var(--lm-tc,#fff);border:1px solid rgba(255,255,255,0.2);"') + '>' +
                 _lmDcE('tab' + t.charAt(0).toUpperCase() + t.slice(1)) + '</button>';
         }).join('');
         var sel = tabs.querySelector('[aria-selected="true"]') as HTMLElement | null;
