@@ -91,6 +91,13 @@
                     }
                 }
             }
+            /* #212: the stored chat commands and this tab's as read: what saveCommands compares with (lmBagText) */
+            if (!this._lmCommandsReadBlocked && typeof lmBagNote === 'function') {
+                try {
+                    lmBagNote('ogarioCommands', window.localStorage.getItem('ogarioCommands'), lmBagRows(chatCommand));
+                }
+                catch (eNote) { }
+            }
         },
         /*
          * getPressedKey() used to store '-' and ';' as the raw
@@ -465,14 +472,26 @@
             });
             if (this._lmCommandsReadBlocked || this._lmHotkeysLoadPending)
                 throw new Error('Chat command storage was not read');
-            var _prevCmds = null;
-            try {
+            var _prevCmds = null, _nextCmds;
+            if (typeof lmBagText === 'function') {
+                /* #212: the commands another tab changed stay (map-settings.js lmBagText); a refused read
+                 * or write throws and notes nothing */
                 _prevCmds = window.localStorage.getItem('ogarioCommands');
+                var _cmdRows = lmBagRows(chatCommand), _cmdW = lmBagText('ogarioCommands', _prevCmds, chatCommand, _cmdRows);
+                _nextCmds = _cmdW.text;
+                if (_nextCmds !== null)
+                    window.localStorage.setItem('ogarioCommands', _nextCmds);
+                lmBagNote('ogarioCommands', _nextCmds, _cmdRows, _cmdW.kept, _cmdW.gone);
             }
-            catch (eGet) { }
-            var _nextCmds = JSON.stringify(chatCommand);
-            window.localStorage.setItem('ogarioCommands', _nextCmds);
-            if (_prevCmds !== _nextCmds && window.LM && window.LM.settings && typeof window.LM.settings.syncPushNow === 'function') {
+            else {
+                try {
+                    _prevCmds = window.localStorage.getItem('ogarioCommands');
+                }
+                catch (eGet) { }
+                _nextCmds = JSON.stringify(chatCommand);
+                window.localStorage.setItem('ogarioCommands', _nextCmds);
+            }
+            if (_nextCmds !== null && _prevCmds !== _nextCmds && window.LM && window.LM.settings && typeof window.LM.settings.syncPushNow === 'function') {
                 window.LM.settings.syncPushNow(false);
             }
         },

@@ -4163,13 +4163,13 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         /ctlGear/.test(fs.readFileSync(path.join(root, 'developers/i18n/src/misc.json'), 'utf8'))];
     check('#198 the gear button, its floating panel and their references are gone (LMmobile, multibox, editor, director, types, texts)',
         gearLeft.every((x) => !x), J(gearLeft));
-    /* save (each control saves lm-mobile-prefs), reset (Settings reset link), export / import (LM_EXPORT_KEYS and the
+    /* save (each control saves lm-mobile-prefs; #212: another tab's changes stay, lmBagText), reset (Settings reset link), export / import (LM_EXPORT_KEYS and the
      * import's live reload), the editor (Edit controls, the left-handed preset) */
     const appMenu = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-menu.js'), 'utf8');
     const mapSet = fs.readFileSync(path.join(root, 'LMexpress/engine/core/settings/map-settings.js'), 'utf8');
     const saves = (boot.match(/savePrefs\(\)/g) || []).length;
     const keep = {
-        save: saves >= 25 && /function savePrefs\(\) \{\s*if \(prefsUnread\) \{[^\n]*\}\s*try \{ localStorage\.setItem\(PREF_KEY, JSON\.stringify\(prefs\)\);/.test(boot),
+        save: saves >= 25 && /function savePrefs\(\) \{\s*if \(prefsUnread\) \{[^\n]*\}\s*try \{[^]*?lmBagText\(PREF_KEY, [^]*?localStorage\.setItem\(PREF_KEY, JSON\.stringify\(prefs\)\);/.test(boot),
         reset: /_lmResetStoredSettings\(\[[^\]]*'lm-mobile-prefs'\][,)]/.test(appMenu),
         exp: /\{ key: 'lm-mobile-prefs', type: 'o' \}/.test(mapSet) && /\{ key: 'lm-mobile-layouts', type: 'o' \}/.test(mapSet),
         imp: /changed\('lm-mobile-prefs'\) && MH/.test(appMenu) && /MH\.reloadPrefs\(\)/.test(appMenu),
@@ -5012,8 +5012,9 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         removeItem: (k: string): void => { mem.delete(k); }
     };
     type Bag = Record<string, unknown>;
-    interface TabCtx extends vm.Context { defaultmapsettings: Bag; defaultSettings: Bag; hotkeys: Record<string, string>; lmThemeValue(k: string, v: unknown): unknown; }
+    interface TabCtx extends vm.Context { defaultmapsettings: Bag; defaultSettings: Bag; hotkeys: Record<string, string>; chatCommand: Bag; lmThemeValue(k: string, v: unknown): unknown; }
     const HK_CMDS = { 'hk-split': { defaultKey: 'SPACE' }, 'hk-feed': { defaultKey: 'W' }, 'hk-chatMessage': { defaultKey: 'ENTER' }, 'hk-new': { defaultKey: 'N' } };
+    const CMD0 = { comm1: 'Feed me!', comm2: 'Split into me!', comm3: 'Need backup!', comm4: 'Enemy spotted!' };
     /* a member the source may lack (the old save code of the mutation check): none */
     const opt = (n: string): string => { try { return mainAst.symbol(n) + ',\n'; } catch (e) { return ''; } };
     const tab = () => {
@@ -5025,19 +5026,21 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
             mainAst.span('readLocalStorageJSON'), mainAst.span('themePresets', 'defaultSettings'), mainAst.span('defaultSettings', 'cimg2'),
             mainAst.span('defaultmapsettings', 'profiles'), mainAst.span('lmSettingSet', 'window._lmCore_setting_writer'),
             mainAst.span('_lmRenderBackend', 'window._lmCore_render_backend_pref'),
-            'var profiles = [], chatCommand = {}, hotkeys = {}, hotkeysCommand = ' + J(HK_CMDS) + ';'].forEach((code) => vm.runInContext(code, t));
+            'var profiles = [], chatCommand = ' + J(CMD0) + ', hotkeys = {}, hotkeysCommand = ' + J(HK_CMDS) + ';\nfunction defineChatCommand() { }\nfunction $() { return { each: function () { } }; }'].forEach((code) => vm.runInContext(code, t));
         const app = vm.runInContext('({\n' + mainAst.span('loadSettings', 'exportSettings') + '\n})', t) as { loadSettings(): void; saveSettings(v: unknown, k: string): unknown };
         const theme = vm.runInContext('({\n' + mainAst.symbol('loadThemeSettings') + ',\n' + mainAst.symbol('saveThemeSettings') + ',\n_lmThemeLoadPending: true })', t) as { loadThemeSettings(): void; saveThemeSettings(): void };
         const hk = vm.runInContext('({\n' + mainAst.symbol('loadHotkeys') + ',\n' + mainAst.symbol('_lmCommitBindings') + ',\n' + opt('_lmHotkeyRows') + opt('_lmHotkeyMerge') +
-            mainAst.symbol('syncMessageKey') + ',\n' + mainAst.symbol('isMouseKey') + ',\n' + mainAst.symbol('loadDefaultHotkeys') +
-            ',\nmigrateBrowserSpecificHotkeys() { }, addMissingDefaultHotkeys() { }, migrateMouseControls() { return 0; }, defaultMessageKey: "ENTER", defaultFreeSpectateKey: "Q", _lmHotkeysLoadPending: true })', t) as { loadHotkeys(): void; _lmCommitBindings(): boolean };
+            mainAst.symbol('saveCommands') + ',\n' + mainAst.symbol('syncMessageKey') + ',\n' + mainAst.symbol('isMouseKey') + ',\n' + mainAst.symbol('loadDefaultHotkeys') +
+            ',\nmigrateBrowserSpecificHotkeys() { }, addMissingDefaultHotkeys() { }, migrateMouseControls() { return 0; }, defaultMessageKey: "ENTER", defaultFreeSpectateKey: "Q", _lmHotkeysLoadPending: true })', t) as { loadHotkeys(): void; _lmCommitBindings(): boolean; saveCommands(): void };
         return {
             t, S: t.defaultmapsettings, T: t.defaultSettings,
             load() { app.loadSettings(); theme.loadThemeSettings(); hk.loadHotkeys(); return this; },
             /* a refused save throws to its caller (the change stays in effect) */
             save() { try { return app.saveSettings(t.defaultmapsettings, 'ogarioSettings'); } catch (e) { return false; } },
             saveTheme() { try { theme.saveThemeSettings(); return true; } catch (e) { return false; } },
-            saveHk() { return hk._lmCommitBindings(); }
+            saveHk() { return hk._lmCommitBindings(); },
+            /* a refused save throws to its caller (saveHotkeys) */
+            saveCmd() { try { hk.saveCommands(); return true; } catch (e) { return false; } }
         };
     };
     const D0 = tab(), D = JSON.parse(J(D0.S)) as Bag, T0 = JSON.parse(J(D0.T)) as Bag;
@@ -5174,7 +5177,71 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         delete A.t.hotkeys.SPACE; A.t.hotkeys.E = 'hk-split'; A.saveHk(); same = same && mem.get('ogarioHotkeys') === J(A.t.hotkeys);
         r.oneTab = { same };
     }
-    check('#212 two tabs: settings, theme and hotkeys changed in two tabs both stay, the same key is the last tab\'s, a refused read or write at any step loses nothing and writes no part, an older version\'s whole save then this one keeps both, a Restore elsewhere stays, one tab writes the same bytes',
+    /* the other whole-object stores of one owner each: the chat commands (loadHotkeys / saveCommands), the gamepad
+     * buttons (gamepad.js load / save, per button) and the touch preferences (LMmobile.js readPrefs / savePrefs),
+     * each in two tabs: different keys both stay, the same key is the last tab's, a refused write or read keeps the
+     * stored text and the next save writes both tabs' changes, an older version's whole save (it lacks a key) then
+     * this one keeps both, a Restore elsewhere stays (the gamepad: this tab's whole map, as before), one tab writes
+     * the same bytes as before */
+    {
+        type BagTab = { load(): void; save(): void; set(k: string, v: unknown): void; whole(): string };
+        const lsStub = { lsRead(k: string) { try { return { ok: true, value: store.getItem(k) }; } catch (e) { return { ok: false, value: null }; } },
+            lsWritable(k: string) { const rd = lsStub.lsRead(k); return rd.ok && rd.value === null; } };
+        const bagRun = (key: string, init: Bag, mk: () => BagTab, inner: (o: Bag) => Bag, ks: [string, string, string], v: [unknown, unknown, unknown, unknown], restored: (s: Bag, A: BagTab) => boolean): Record<string, boolean> => {
+            const [k1, k2, k3] = ks;
+            const fresh = (): BagTab => { const x = mk(); x.load(); return x; };
+            const start = () => { reset(); mem.set(key, J(init)); };
+            const s = (): Bag => inner(got(key));
+            const res: Record<string, boolean> = {};
+            start();
+            { const A = fresh(), B = fresh(); A.set(k1, v[0]); A.save(); B.set(k2, v[1]); B.save(); A.set(k3, v[2]); A.save();
+                const o = s(); res.differentKeys = o[k1] === v[0] && o[k2] === v[1] && o[k3] === v[2]; }
+            start();
+            { const A = fresh(), B = fresh(); A.set(k1, v[0]); A.save(); B.set(k1, v[3]); B.save(); A.set(k2, v[1]); A.save();
+                const o = s(); res.sameKey = o[k1] === v[3] && o[k2] === v[1]; }
+            start();
+            { const A = fresh(), B = fresh(); B.set(k2, v[1]); B.save(); const before = mem.get(key);
+                A.set(k1, v[0]); failSet = true; A.save(); failSet = false; const writeKept = mem.get(key) === before;
+                failGet = true; A.save(); failGet = false; const readKept = mem.get(key) === before;
+                A.save(); const o = s();
+                res.refused = writeKept && readKept && o[k1] === v[0] && o[k2] === v[1] && Object.keys(o).length === Object.keys(inner(init)).length; }
+            start();
+            { const A = fresh(); A.set(k3, v[2]); A.save();
+                const older = JSON.parse(J(init)) as Bag, oi = inner(older); delete oi[k3]; oi[k2] = v[1]; mem.set(key, J(older));
+                A.set(k1, v[0]); A.save(); const o = s(); res.mixedVersions = o[k1] === v[0] && o[k2] === v[1] && o[k3] === v[2]; }
+            start();
+            { const A = fresh(); mem.delete(key); A.set(k1, v[0]); A.save(); res.restoreElsewhere = restored(got(key), A); }
+            start();
+            { const A = fresh(); let same = true;
+                for (const [k, x] of [[k1, v[0]], [k2, v[1]], [k1, inner(init)[k1]]] as [string, unknown][]) { A.set(k, x); A.save(); same = same && mem.get(key) === A.whole(); }
+                res.oneTab = same; }
+            return res;
+        };
+        r.commands = bagRun('ogarioCommands', CMD0, () => {
+            const x = tab();
+            return { load() { x.load(); }, save() { x.saveCmd(); }, set(k, v) { x.t.chatCommand[k] = v; }, whole() { return J(x.t.chatCommand); } };
+        }, (o) => o, ['comm1', 'comm2', 'comm3'], ['Go left', 'Go right', 'Wait', 'Go up'], (o) => J(o) === J({ comm1: 'Go left' }));
+        const gp = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/gamepad.js'), 'utf8'), 'gamepad.js');
+        const gpCode = '(function (window) {\nvar BUTTON_COUNT = 4, map = null, mapUnread = false;\nvar hasOwn = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };\nfunction storage() { return localStorage; }\n' +
+            ['STORE_KEY', 'START', 'DEFAULT_MAP', 'OLD_ACTIONS'].map((n) => gp.symbol(n)).join('\n') + '\n' + gp.through('cleanAction', 'cleanMap') + '\n' + gp.symbol('cleanConfig') + '\n' +
+            gp.through('load', 'save') + '\nreturn { load: load, save: save, map: function () { return map; } };\n})';
+        const PAD0 = { v: 1, map: { 0: 'hk-split', 1: 'hk-feed', 2: 'none', 3: 'menu' } };
+        r.gamepad = bagRun('lmGamepad', PAD0, () => {
+            const x = tab();
+            const pad = (vm.runInContext(gpCode, x.t) as (w: unknown) => { load(): void; save(): boolean; map(): Bag })({ lmUtil: lsStub });
+            return { load() { pad.load(); }, save() { pad.save(); }, set(k, v) { pad.map()[k] = v; }, whole() { return J({ v: 1, map: pad.map() }); } };
+        }, (o) => o.map as Bag, ['0', '1', '2'], ['hk-new', 'hk-chatMessage', 'hk-feed', 'menu'], (o, A) => J(o) === A.whole());
+        const mob = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMmobile/LMmobile.js'), 'utf8'), 'LMmobile.js');
+        const P0 = { jsSensitivity: 300, targetMode: false, quickCmds: false, pingBtn: false };
+        const mobCode = '(function (window) {\nvar prefs = ' + J(P0) + ', PREF_KEY = \'lm-mobile-prefs\', PREF_DEFAULTS = JSON.parse(JSON.stringify(prefs)), browserFeedback = false, feedbackOptions = [], prefsUnread = false;\n' +
+            mob.through('readPrefs', 'savePrefs') + '\nreturn { load: readPrefs, save: savePrefs, prefs: prefs };\n})';
+        r.mobilePrefs = bagRun('lm-mobile-prefs', P0, () => {
+            const x = tab();
+            const m = (vm.runInContext(mobCode, x.t) as (w: unknown) => { load(): void; save(): void; prefs: Bag })({ lmUtil: lsStub });
+            return { load() { m.load(); }, save() { m.save(); }, set(k, v) { m.prefs[k] = v; }, whole() { return J(m.prefs); } };
+        }, (o) => o, ['jsSensitivity', 'targetMode', 'quickCmds'], [200, true, true, 500], (o) => J(o) === J({ jsSensitivity: 200 }));
+    }
+    check('#212 two tabs: settings, theme and hotkeys changed in two tabs both stay, the same key is the last tab\'s, a refused read or write at any step loses nothing and writes no part, an older version\'s whole save then this one keeps both, a Restore elsewhere stays, one tab writes the same bytes; the same for the chat commands, the gamepad buttons and the touch preferences',
         Object.keys(r).every((k) => Object.values(r[k]).every(Boolean)), J(r));
 }
 

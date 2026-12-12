@@ -832,6 +832,9 @@
                 }
             }
             catch (e) { }
+            /* #212: the store and this tab's preferences as read: what savePrefs compares with (map-settings.js lmBagText) */
+            if (rd.ok && typeof lmBagNote === 'function')
+                lmBagNote(PREF_KEY, rd.value, lmBagRows(prefs));
         }
         readPrefs();
         function savePrefs() {
@@ -841,7 +844,15 @@
                 prefsUnread = false;
             }
             try {
-                localStorage.setItem(PREF_KEY, JSON.stringify(prefs));
+                /* #212: the preferences another tab changed stay (lmBagText); a refused read or write notes nothing */
+                if (typeof lmBagText === 'function') {
+                    var rows = lmBagRows(prefs), w = lmBagText(PREF_KEY, localStorage.getItem(PREF_KEY), prefs, rows);
+                    if (w.text !== null)
+                        localStorage.setItem(PREF_KEY, w.text);
+                    lmBagNote(PREF_KEY, w.text, rows, w.kept, w.gone);
+                }
+                else
+                    localStorage.setItem(PREF_KEY, JSON.stringify(prefs));
             }
             catch (e) { }
         }

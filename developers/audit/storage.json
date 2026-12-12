@@ -1526,6 +1526,56 @@
       "verdict": "no lost update inside one page: every writer either writes the whole current view or changes a field the view already holds. Two tabs of one site: saveSettings writes the whole view only while the store still holds the text this tab last read or wrote; otherwise it reads the store again and puts only the keys this tab changed since then over it (map-settings.ts lmBagText), so the last tab to change a key wins that key and keeps the other tab's (#212). ogarioThemeSettings (saveThemeSettings) and ogarioHotkeys (_lmCommitBindings, per command) save the same way."
     },
     {
+      "key": "ogarioCommands",
+      "writers": [
+        {
+          "file": "LMexpress/engine/core/input/hotkeys-setup.ts",
+          "how": "saveCommands: the chat commands as one object, with every hotkey save; refused while the stored commands were unreadable (_lmCommandsReadBlocked)"
+        },
+        {
+          "file": "LMexpress/engine/core/app/app-menu.ts",
+          "how": "import transaction (backup, rollback), then _lmImportCommandsLive reads them into the running commands"
+        },
+        {
+          "file": "LMexpress/modules/settings/settings-io.ts",
+          "how": "Settings History restore and the cross-site sync pull: written, then _lmImportCommandsLive reads them"
+        },
+        {
+          "file": "LMexpress/modules/settings/settings-sync-frame.ts",
+          "how": "the hub frame: a push of another site, only while this site's own sync is on"
+        }
+      ],
+      "verdict": "no lost update inside one page: the other writers write the store and the running commands are read from it again. Two tabs of one site: saveCommands writes the whole object only while the store still holds the text this tab last read or wrote; otherwise it reads the store again and puts only the commands this tab changed since then over it (map-settings.ts lmBagText, #212). A refused read or write writes nothing and notes nothing."
+    },
+    {
+      "key": "lmGamepad",
+      "writers": [
+        {
+          "file": "LMexpress/engine/gamepad.ts",
+          "how": "save: { v, map } with every button change, the Hotkeys window's commit and restore, the Gamepad window's Restore; nothing replaces a map whose read failed (lmUtil.lsWritable)"
+        },
+        {
+          "file": "LMexpress/engine/core/app/app-menu.ts",
+          "how": "import (LM_EXPORT_KEYS, lmImportExtras), then a reload"
+        }
+      ],
+      "verdict": "Two tabs of one site: save writes the whole object only while the store still holds the text this tab last read or wrote; otherwise it reads the store again and puts only the buttons this tab changed since then over the stored map (lmBagText with gamepad.ts mergeMap, #212); a stored map that is gone or damaged gets this tab's whole map, as before. A command both tabs put on different buttons stays on both (both run it)."
+    },
+    {
+      "key": "lm-mobile-prefs",
+      "writers": [
+        {
+          "file": "LMmobile/LMmobile.ts",
+          "how": "savePrefs: the whole preferences object with each control change; nothing replaces preferences whose read failed (lmUtil.lsWritable)"
+        },
+        {
+          "file": "LMexpress/engine/core/app/app-menu.ts",
+          "how": "import (LM_EXPORT_KEYS, lmImportExtras), then MH.reloadPrefs; the Settings reset removes it"
+        }
+      ],
+      "verdict": "Two tabs of one site: savePrefs writes the whole object only while the store still holds the text this tab last read or wrote; otherwise it reads the store again and puts only the preferences this tab changed since then over it (map-settings.ts lmBagText, #212)."
+    },
+    {
       "key": "languagemod",
       "writers": [
         {

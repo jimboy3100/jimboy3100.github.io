@@ -109,6 +109,9 @@ keys keep their established names; the catalogue records them, it moves nothing.
   wins that key; a refused read or write notes nothing, so the next save still writes the tab's changes; a
   Restore in another tab (the stored object removed) stays, the tab writes only what it changes after it. Other
   tabs' changes take effect in a tab when it loads again (there is no live sync between tabs).
+  The chat commands (`saveCommands`, `ogarioCommands`), the gamepad buttons (`gamepad.js` `save`, `lmGamepad`,
+  per button with its own `mergeMap`; a gone or damaged map gets the tab's whole map) and the touch preferences
+  (`LMmobile.js` `savePrefs`, `lm-mobile-prefs`) save the same way, with the same helper.
 - Sync: the hub page (`settings-sync-frame.js`) gives and takes settings only while its own site's
   Cross-domain settings sync is on (`settingsAutoSync`; unreadable or damaged stored settings count as off).
 - A new stored key: give it one owner, add its entry to `developers/audit/storage.json` (and to

@@ -200,7 +200,27 @@
         /* the named setups of older versions (settings profiles are removed): dropped once */
         var old = !!(c && typeof c === 'object' && Object.prototype.hasOwnProperty.call(c, 'profiles'));
         map = cleanConfig(c).map;
+        /* #212: the store and this tab's buttons as read: what a save compares with (map-settings.js lmBagText) */
+        if (rd.ok && typeof lmBagNote === 'function') lmBagNote(STORE_KEY, rd.value, lmBagRows(map));
         if (old) save();
+    }
+
+    /* #212 two tabs: the stored map with the buttons this tab changed since it last read or wrote it put
+     * over it (the tab that changes a button last wins it); a button the stored map lacks or cannot use is
+     * this tab's. Gone or damaged: this tab's map, as before. */
+    function mergeMap(stored: Record<string, unknown> | null, seen: LmBagSeen, m: Record<number, string>, rows: Record<string, string>): LmBagWrite {
+        var sm = stored ? stored['map'] : null;
+        if (!sm || typeof sm !== 'object' || Array.isArray(sm)) return { text: JSON.stringify({ v: 1, map: m }), kept: false, gone: null };
+        /* an object checked above: its own keys are read only */
+        var rec = sm as Readonly<Record<string, unknown>>, src = cleanMap(sm);
+        /** @type {Record<number, string>} */
+        var out: Record<number, string> = {}, kept = false;
+        for (var i = 0; i < BUTTON_COUNT; i++) {
+            var k = String(i);
+            if (rows[k] !== seen.rows[k] || !hasOwn(rec, k) || !cleanAction(rec[k])) out[i] = m[i];
+            else { out[i] = src[i]; if (src[i] !== m[i]) kept = true; }
+        }
+        return { text: JSON.stringify({ v: 1, map: out }), kept: kept, gone: null };
     }
 
     /* false when the storage is full or blocked, or its earlier read failed (the change still applies
@@ -211,7 +231,15 @@
         try {
             var ls = storage();
             if (!ls) return false;
-            ls.setItem(STORE_KEY, JSON.stringify({ v: 1, map: map }));
+            var cfg = { v: 1, map: map };
+            /* #212: the buttons another tab changed stay (map-settings.js lmBagText, mergeMap); a refused
+             * read or write notes nothing */
+            if (typeof lmBagText === 'function' && map) {
+                var m = map, rows = lmBagRows(m);
+                var w = lmBagText(STORE_KEY, ls.getItem(STORE_KEY), cfg, rows, function (stored, seen) { return mergeMap(stored, seen, m, rows); });
+                if (w.text !== null) ls.setItem(STORE_KEY, w.text);
+                lmBagNote(STORE_KEY, w.text, rows, w.kept, null);
+            } else ls.setItem(STORE_KEY, JSON.stringify(cfg));
             return true;
         } catch (e) { return false; }
     }
