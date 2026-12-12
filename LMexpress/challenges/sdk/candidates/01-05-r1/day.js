@@ -46,6 +46,8 @@ class January05 {
     }
     acceptMask(f) {
         const w = f.world, r = f.rank, o = f.observed, eats = f.combat, con = f.consumption;
+        // An explicitly incomplete observation family is an interruption, not an evaluator fault.
+        if (o && o.incomplete.length > 0) { this.resetContinuity(); return mask(this.p); }
         if (!w || !r || !o || !o.units || !o.party || !eats || !con ||
             w.intervalMs === undefined || r.listed === undefined || r.outside === undefined) throw Error('Missing solo evidence');
         if (!finiteMass(w.mass) || !Number.isInteger(w.count) || w.count < 0 || w.count > 16 ||
@@ -90,7 +92,7 @@ class January05 {
         }
         if (!solo) { this.resetContinuity(); return mask(this.p); }
         const old = this.prev, dt = old ? f.at - old.at : 0;
-        const adjacent = !!old && dt > 0 && dt <= 2000;
+        const adjacent = !!old && dt >= 0 && dt <= 2000;
         if (old && !adjacent) this.resetContinuity();
         // A whole-life challenge cannot restart within an already interrupted life.
         if (adjacent && this.lifeValid) this.lifeEnemy = Math.min(1e12,this.lifeEnemy + enemy);
@@ -99,7 +101,7 @@ class January05 {
         }
         // Five disjoint rolling 90-second windows. Bound memory; overflow rejects the attempt.
         if (!adjacent || losses > 0) this.attacks = [];
-        if (adjacent && losses === 0) {
+        if (adjacent && losses === 0 && captures.length > 0) {
             this.attacks = this.attacks.filter(a => f.at - a.at <= 90000);
             for (const e of captures) {
                 if (this.attacks.length >= 256) { this.attacks = []; break; }
@@ -132,7 +134,7 @@ class January05 {
             r.population >= 10 && w.mass >= 20000;
         if (this.lifeValid && r.fresh && r.outside && r.listed >= 10) this.outside = true;
         if (!this.lifeValid || !this.outside || !first || !adjacent || !old || !old.first || old.epoch !== r.epoch ||
-            w.intervalMs <= 0 || w.intervalMs > dt) this.firstMs = 0;
+            (dt > 0 && w.intervalMs <= 0) || w.intervalMs > dt) this.firstMs = 0;
         else this.firstMs += w.intervalMs;
         if (this.lifeValid && this.outside && !this.kingDone && this.firstMs >= 300000 && this.lifeEnemy >= 30000) {
             this.add('king'); this.kingDone = true;
