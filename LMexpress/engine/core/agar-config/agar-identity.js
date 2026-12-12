@@ -511,6 +511,40 @@ function readLocalStorageJSON(key, fallbackValue, throwReadError, seen) {
         evictingAudio: false,
         init: function () {
             var self = this;
+            /* LM-R01: an open request that answers neither success nor error (an upgrade blocked by
+             * another tab, a browser whose first IndexedDB open of a page never settles) kept ready
+             * false: every read waited in queue for the whole session, so the sounds (app-audio.js
+             * setSound sets a source only from this answer) stayed silent and the queue grew with
+             * every skin load. After 8 s the cache answers as empty (null: the network), the waiting
+             * reads at once; a late success still opens it for the reads after it. */
+            var openTimer = null;
+            /* ready; the waiting reads are answered from the open database, else with null (once each:
+             * a callback that throws does not strand the others) */
+            var answerQueue = function () {
+                if (openTimer !== null)
+                    clearTimeout(openTimer);
+                openTimer = null;
+                self.ready = true;
+                while (self.queue.length > 0) {
+                    var item = self.queue.shift();
+                    if (!item)
+                        break; /* never: the queue holds objects only */
+                    try {
+                        if (!self.db)
+                            item.cb(null);
+                        else if (item.type === "audio")
+                            self.getAudio(item.url, item.cb);
+                        else
+                            self.get(item.url, item.cb);
+                    }
+                    catch (e) { }
+                }
+            };
+            openTimer = setTimeout(function () {
+                openTimer = null;
+                if (!self.ready)
+                    answerQueue();
+            }, 8000);
             try {
                 // Version 3: Object format changes to { data: Blob, timestamp: number }
                 var req = indexedDB.open("LegendModSkinCache", 3);
@@ -533,7 +567,7 @@ function readLocalStorageJSON(key, fallbackValue, throwReadError, seen) {
                 };
                 req.onsuccess = function (e) {
                     self.db = (e.target).result;
-                    self.ready = true;
+                    answerQueue();
                     if (navigator.storage && navigator.storage.persist) {
                         navigator.storage.persisted().then(function (already) {
                             if (already) {
@@ -552,30 +586,13 @@ function readLocalStorageJSON(key, fallbackValue, throwReadError, seen) {
                             });
                         });
                     }
-                    while (self.queue.length > 0) {
-                        var item = self.queue.shift();
-                        if (!item)
-                            break; /* never: the queue holds objects only */
-                        if (item.type === "audio") {
-                            self.getAudio(item.url, item.cb);
-                        }
-                        else {
-                            self.get(item.url, item.cb);
-                        }
-                    }
                 };
                 req.onerror = function () {
-                    self.ready = true;
-                    while (self.queue.length > 0) {
-                        var item = self.queue.shift();
-                        if (!item)
-                            break; /* never: the queue holds objects only */
-                        item.cb(null);
-                    }
+                    answerQueue();
                 };
             }
             catch (e) {
-                self.ready = true;
+                answerQueue();
             }
         },
         _touch: function (storeName, url) {

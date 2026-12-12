@@ -1104,7 +1104,8 @@ interface LmLogout {
     apply(receiver: unknown, args: IArguments): void;
 }
 /* agar-identity.js window.LMSkinStorage: the IndexedDB skin and audio cache (LegendModSkinCache;
- * records { data, timestamp }); get / getAudio called before the database opened wait in queue.
+ * records { data, timestamp }); get / getAudio called before the database opened wait in queue (at
+ * most 8 s: an open that has not answered by then leaves the reads to the network, null).
  * The audio store holds the data: URLs app/app-audio.js reads its sounds into (FileReader
  * readAsDataURL); null: not stored */
 type LmSkinStorageWait =

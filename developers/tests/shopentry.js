@@ -3505,6 +3505,56 @@ async function runRest() {
         appS._lmSkinJobsSchedule = origSchedule;
         check('skin loader LM-B14: a throw after the job was registered drops the half-made job and the next ask submits again', cleanAfterReg && retried, { err2, cleanAfterReg, retried });
     }
+    /* LM-R01: the IndexedDB skin and audio cache (agar-identity.js LMSkinStorage) whose open never answers
+     * (a blocked upgrade, a browser whose first open of a page never settles) kept every read waiting for
+     * the session: the sounds of setSound got no source. Its 8 s open deadline answers them with null (the
+     * network) and later reads at once; a late success still serves the reads after it. */
+    {
+        const idSrc = rd('LMexpress/engine/core/agar-config/agar-identity.js');
+        const sa = idSrc.indexOf('/* ─── Persistent Skin & Audio Storage (IndexedDB) ─── */');
+        const sb = sa < 0 ? -1 : idSrc.indexOf('/* Hostname, not URL text', sa);
+        if (sa < 0 || sb < 0)
+            throw new Error('agar-identity.js: the LMSkinStorage block was not found');
+        const stTimers = new Map();
+        let stTid = 0;
+        const opens = [];
+        const stCtx = {
+            console: { log() { }, warn() { }, error() { } }, navigator: {},
+            setTimeout: (fn) => { stTimers.set(++stTid, fn); return stTid; },
+            clearTimeout: (id) => { stTimers.delete(id); },
+            indexedDB: { open: () => { const r = {}; opens.push(r); return r; } }
+        };
+        stCtx['window'] = stCtx;
+        vm.createContext(stCtx);
+        vm.runInContext(idSrc.slice(sa, sb), stCtx, { filename: 'agar-identity.js' });
+        const store = stCtx['LMSkinStorage'];
+        const answers = [];
+        store.getAudio('https://www.legendmod.ml/LMexpress/assets/sounds/notification_01.mp3', (d) => { answers.push('audio:' + d); });
+        store.get('https://skins.example/waiting.png', (d) => { answers.push('skin:' + d); });
+        const beforeDeadline = answers.length;
+        const due = [...stTimers.values()];
+        stTimers.clear();
+        due.forEach((f) => f());
+        const atDeadline = answers.join(',');
+        store.get('https://skins.example/after.png', (d) => { answers.push('after:' + d); });
+        /* the open answers late: the reads after it use the database */
+        const dbGets = [];
+        const fakeDb = {
+            objectStoreNames: { contains: () => true },
+            transaction: () => ({ objectStore: () => ({ get: (u) => { const r = {}; dbGets.push({ url: u, req: r }); return r; } }) })
+        };
+        if (opens[0] && opens[0].onsuccess)
+            opens[0].onsuccess({ target: { result: fakeDb } });
+        store.get('https://skins.example/stored.png', (d) => { answers.push('db:' + d); });
+        const dbGet = dbGets[0];
+        if (dbGet) {
+            dbGet.req.result = { data: 'STORED' };
+            if (dbGet.req.onsuccess)
+                dbGet.req.onsuccess();
+        }
+        check('LM-R01 skin storage: an IndexedDB open that never answers settles the waiting sound and skin reads with null at its 8 s deadline (later reads at once); a late open serves the reads after it', beforeDeadline === 0 && atDeadline === 'audio:null,skin:null' && answers.join(',') === 'audio:null,skin:null,after:null,db:STORED' &&
+            store.queue.length === 0 && dbGets.length === 1 && !!dbGet && dbGet.url === 'https://skins.example/stored.png', { beforeDeadline, atDeadline, answers, queued: store.queue.length, dbGets: dbGets.map((g) => g.url) });
+    }
     /* #146 LM-B16 & LM-B17: Pixi skin decode per-GL-generation isolation and negative node retry */
     {
         class FakeHtmlImg {
