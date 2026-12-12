@@ -43,8 +43,13 @@
     }
     /* One spelling per arena (no scheme, query, :443 or trailing slash): _lmServerKey(value, true) of
      * stats/history-badges.js, which loads before this file */
+    /* Streamer Mode is shown (mini-scripts.js, the class on <html>) */
+    function sbPrivate() { return document.documentElement.classList.contains('lm-streamer-active'); }
     /** @param {string} host @returns {string} */
     function sbHostTail(host) {
+        /* #195 review MS-R02: Streamer Mode shows no server address (labels, tooltips, details) */
+        if (sbPrivate())
+            return '\u2022\u2022\u2022';
         var parts = _lmServerKey(host, true).split('/');
         return parts[parts.length - 1] || String(host || '');
     }
@@ -457,9 +462,10 @@
     }
     /* A failed switch or join is said in a toast: the finder row has no status line */
     /** @param {string} text */
-    function sbWarn(text) {
+    /** @param {string} text @param {boolean} [priv] it names a server (Streamer Mode hides it, notifications.js lmPrivate) */
+    function sbWarn(text, priv) {
         if (window.toastr)
-            toastr.warning(_lmG2Tag('servers') + sbEscHtml(text));
+            toastr.warning(_lmG2Tag('servers') + sbEscHtml(text), '', priv ? { lmPrivate: 'server' } : undefined);
     }
     /* ---------- current server ---------- */
     /** @param {LmSbContext} ctx */
@@ -1316,7 +1322,7 @@
             sbJoin.startedAt = Date.now();
         }
         else if (Date.now() - sbJoin.startedAt > SB.joinTimeoutMs) {
-            sbWarn(lmT('game2.sbJoinFailed', [sbJoin.alias]));
+            sbWarn(lmT('game2.sbJoinFailed', [sbJoin.alias]), true);
             sbRecordFailure(sbJoin, m && m.connectionGeneration !== sbJoin.generation ? 'fail' : 'timeout');
             sbJoin = null;
         }
@@ -1435,7 +1441,7 @@
             var current = list && list.servers.get(ctx.currentHost);
             var count = sbCurrentCount(ctx);
             var partyToken = window.master && window.master.partyToken;
-            var name = ctx.mode === ':party' ? (partyToken ? lmT('game2.modeParty') + ' ' + partyToken : lmT('game2.sbPartyServer'))
+            var name = ctx.mode === ':party' ? (partyToken && !sbPrivate() ? lmT('game2.modeParty') + ' ' + partyToken : lmT('game2.sbPartyServer'))
                 : current ? current.alias : lmT('game2.sbThisServer');
             currentItem = {
                 value: ctx.currentHost,
@@ -2228,6 +2234,9 @@
             window.LMEvents.on('connectionReady', sbOnReady);
             sbReadyHooked = true;
         }
+        /* Streamer Mode on or off: the row and the Browse window draw again with or without the private values */
+        if (window._lmHooks)
+            window._lmHooks.on('streamerChange', function () { sbRender(); });
         if (window._lmHooks)
             window._lmHooks.on('menuVisibility', function (d) {
                 sbMenuShown = d.visible;

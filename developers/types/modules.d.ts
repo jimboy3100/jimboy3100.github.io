@@ -126,6 +126,9 @@ interface LmHookMap {
     /* the menu theme changed (modules/theme/theme-sync.js themeChanged, after a colour drag settles): the windows
      * whose stylesheet is built from the theme values restyle (modules/shop/shop-modal.js) */
     themeChange: undefined;
+    /* Streamer Mode shown or taken off (modules/ui/mini-scripts.js applyStreamer, its one owner): the displays that
+     * mask private values in their own text (ui/server-browser.js: a party code, a server address) draw again */
+    streamerChange: { readonly on: boolean };
     /* the user asked for the shop (app/app-ui-bindings.js .vanilla-skin-preview: tab 'skins';
      * app/app-skin-upload.js .quick-custom-skin: tab 'upload'); modules/shop/shop-loader.js opens it
      * (window.SpecialDeals or window.BeforeSpecialDeals). The sender toasts when nothing listens */
@@ -436,7 +439,7 @@ type LmMiniRelay = 'off' | 'connecting' | 'open' | 'ready' | 'room';
 type LmMiniDiagKind = 'gameDown' | 'gameReady' | 'worldGap' | 'worldOk' | 'fpsDrop' | 'fpsOk' | 'pingHigh' | 'pingOk' | 'relayDown' | 'relayOk' | 'hidden' | 'mark';
 type LmMiniDiagStop = 'manual' | 'deadline' | 'context' | 'pagehide';
 type LmMiniDiagState = 'idle' | 'recording' | 'stopped';
-type LmMiniDiagWhy = 'none' | 'game' | 'both' | 'world' | 'frames' | 'relay';
+type LmMiniDiagWhy = 'none' | 'game' | 'both' | 'world' | 'frames' | 'relay' | 'latency';
 interface LmMiniStats { n: number; min: number | null; median: number | null; mean: number | null; max: number | null }
 interface LmMiniDiagSample { t: number; fps: number | null; ping: number | null; pps: number | null; worldAge: number | null; relay: LmMiniRelay }
 interface LmMiniDiagEvent { t: number; kind: LmMiniDiagKind; value: number | null }

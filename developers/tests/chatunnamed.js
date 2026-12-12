@@ -4725,6 +4725,36 @@ function miniScriptsChecks() {
     const noHiddenStart = !rec.start(60) && rec.state() === 'idle';
     hidden = false;
     check('#195 Connection Diagnostics: 100 start / stop / reset cycles leave no timer or listener; leaving the live game stops it; a hidden tab cannot start it', noLeak && ctxStop && noHiddenStart, JSON.stringify({ attached, detached, timers: timers.size, ctxStop, noHiddenStart }));
+    /* #195 review MS-R04: a ping that stays high (native pongs) is the conclusion when nothing else went wrong;
+     * an approximate pong is no point of the ping series */
+    {
+        let n2 = 0, st2 = { fpsAt: 0, pingAt: 0, ppsAt: 0, ppsWall: 0 };
+        const t2 = new Map();
+        let seq2 = 0;
+        const rd2 = { fps: 60, ping: 180, pingApprox: false, pps: 10, worldAge: 50, gameOpen: true, relay: 'room' };
+        const rec2 = core.createDiagRecorder({
+            now: () => n2, hidden: () => false, live: () => true, wallStart: () => 0, stamps: () => st2, read: () => rd2,
+            setTimer: (fn) => { const id = ++seq2; t2.set(id, fn); return id; }, clearTimer: (id) => { t2.delete(id); },
+            attach: () => () => { }, changed: () => { }
+        });
+        const run2 = () => { const fns = [...t2.values()]; t2.clear(); fns.forEach((f) => f()); };
+        rec2.start(60);
+        for (let s2 = 1; s2 <= 4; s2++) {
+            n2 = s2 * 1000;
+            st2 = { fpsAt: n2 - 10, pingAt: n2 - 5, ppsAt: n2, ppsWall: n2 };
+            run2();
+        }
+        rd2.pingApprox = true;
+        n2 = 5000;
+        st2 = { fpsAt: n2 - 10, pingAt: n2 - 5, ppsAt: n2, ppsWall: n2 };
+        run2();
+        rec2.stop();
+        const rp = rec2.report();
+        const latency = rp.summary.conclusion === 'latency';
+        const approxOut = rp.samples.length >= 2 && rp.samples[rp.samples.length - 1].ping === null && rp.samples.slice(0, -1).some((x) => x.ping === 180);
+        const why = fs.readFileSync(path.join(_root, 'developers/i18n/src/lmx.json'), 'utf8').indexOf('"lmx.mini.why.latency"') > 0;
+        check('#195 review MS-R04: four high native pings with good frames, world and relay conclude "latency" (its own text), not "no lasting problem"; an approximate pong is not in the ping series', latency && approxOut && why, JSON.stringify({ conclusion: rp.summary.conclusion, approxOut, why, samples: rp.samples.map((x) => x.ping) }));
+    }
     /* --- Leaderboard History with the Director's boardChanges --- */
     const dctx = {
         addEventListener() { }, removeEventListener() { }, requestAnimationFrame: () => 0, setTimeout: () => 0, clearTimeout() { },
@@ -4795,6 +4825,26 @@ function miniScriptsChecks() {
         hLive = false;
         const noReplayStart = !hist.start();
         check('#195 Leaderboard History: the first board is a baseline; 256 changes and 15 minutes at most; a board of a new connection clears and disarms it; 100 start / stop cycles release every listener; no start outside a live game', baselineQuiet && capped && expired && resetOnNewConn && restartNewGen && histNoLeak && noReplayStart, JSON.stringify({ baselineQuiet, capped, expired, resetOnNewConn, restartNewGen, histNoLeak, noReplayStart }));
+        /* #195 review MS-R03: a stopped history is dropped when read after a reconnect or outside the live game */
+        const staleRun = (change) => {
+            gen = 1;
+            hLive = true;
+            hNow = 0;
+            hist.start();
+            hist.accept(['A', 'B'], 1);
+            hNow = 1000;
+            hist.accept(['B', 'A'], 1);
+            hist.stop();
+            const kept = hist.read().length === 2 && hist.state() === 'stopped';
+            change();
+            const out = kept && hist.read().length === 0 && hist.state() === 'idle';
+            gen = 1;
+            hLive = true;
+            return out;
+        };
+        const staleGen = staleRun(() => { gen = 2; }), staleCtx = staleRun(() => { hLive = false; });
+        const sameCtxKept = (() => { hist.start(); hist.accept(['A', 'B'], 1); hist.accept(['B', 'A'], 1); hist.stop(); return hist.read().length === 2 && hist.state() === 'stopped'; })();
+        check('#195 review MS-R03: a stopped Leaderboard History is dropped when read after a new connection or a replay / practice, and kept in the same live game', staleGen && staleCtx && sameCtxKept, JSON.stringify({ staleGen, staleCtx, sameCtxKept }));
     }
     /* --- the one Streamer Mode (owner decision 2026-12-12): the saved streamMode is its state --- */
     const s = mui.streamer;
@@ -4860,6 +4910,28 @@ function miniScriptsChecks() {
     vm.runInContext(fs.readFileSync(path.join(modDir, 'ui', 'mini-scripts.js'), 'utf8'), vm.createContext(lctx));
     const onAtLoad = loadCls.has('lm-streamer-active') && lctx['LM'].ui.streamer.isActive();
     check('#195 one Streamer Mode: a saved streamMode is the mode after a reload (on from the load of mini-scripts.js; application.setStreamMode shows the saved value both ways without writing it)', restoredOn && restoredOff && onAtLoad, JSON.stringify({ restoredOn, restoredOff, onAtLoad, settingWrites }));
+    /* #195 review MS-R01/R02/R06/R07: the private room window's current room hidden by the layer; the server browser
+     * masks its address and party code and draws again on streamerChange; its failed join toast is private; the
+     * history is masked at once and kept up to date by one timer of the open panel */
+    {
+        const css = jsOf('LMexpress/css/ogario.v3.css');
+        const sb = jsOf('LMexpress/engine/core/ui/server-browser.ts');
+        const ms = jsOf('LMexpress/modules/ui/mini-scripts.ts');
+        const roomIds = ['lm-room-curname', 'lm-room-curcode', 'lm-room-link', 'lm-room-qr', 'lm-room-copy', 'lm-room-copylink', 'lm-room-share', 'lm-room-qrbtn', 'lm-room-ownname'];
+        const ruleOf = (id) => new RegExp('html\\.lm-streamer-active #' + id + '[,{][^}]*?visibility:hidden!important;pointer-events:none!important').test(css);
+        const r = {
+            room: roomIds.every(ruleOf),
+            hostMasked: /function sbHostTail\(host: string\): string \{\s*\/\*[^*]*\*\/\s*if \(sbPrivate\(\)\) return/.test(sb),
+            partyMasked: sb.indexOf("partyToken && !sbPrivate() ? lmT('game2.modeParty') + ' ' + partyToken") > 0,
+            redraw: sb.indexOf("window._lmHooks.on('streamerChange', function () { sbRender(); })") > 0 &&
+                /if \(changed && window\._lmHooks && window\._lmHooks\.has\('streamerChange'\)\) window\._lmHooks\.emit\('streamerChange', \{ on: on \}\);/.test(ms),
+            joinFailPrivate: sb.indexOf("sbWarn(lmT('game2.sbJoinFailed', [sbJoin.alias]), true);") > 0 && sb.indexOf("priv ? { lmPrivate: 'server' } : undefined") > 0,
+            maskNow: /if \(changed && view === 'history'\) paint\(\);/.test(ms),
+            oneTimer: /histTimerOff\(\);\s*var wait = lbHist\.recording \? 1000 : items\.length \? Math\.max\(250, items\[0\]!\.at \+ HIST_TTL - performance\.now\(\) \+ 50\) : 0;/.test(ms) &&
+                /function closeView\(\) \{[^}]*\}\s*histTimerOff\(\);/.test(ms)
+        };
+        check('#195 review MS-R01/R02/R06/R07: Streamer Mode hides the private room window\'s current room, code, link, QR and their buttons; the server browser masks addresses and the party code and redraws on the change; a failed join toast is private; the open history is masked at once and refreshed by one panel timer', Object.values(r).every(Boolean), JSON.stringify(r));
+    }
     /* the Streamer preset: its values through the preset's own setOpt (setSettings, then setStreamMode) */
     const buildJs = jsOf('LMexpress/engine/core/app/app-menu-build.js');
     const presetSet = vm.runInContext('(' + (/streamer: \{ key: 'lmPresetStreamer'[^\n]*?set: (\{[^}]*\})/.exec(buildJs) || ['', 'null'])[1] + ')', vm.createContext({}));

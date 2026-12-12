@@ -223,7 +223,8 @@
                 add('relayOk');
             relayPrev = latest.relay;
             if (samples.length < DIAG_SAMPLE_CAP) {
-                samples.push({ t: rel(now), fps: latest.fps, ping: latest.ping, pps: latest.pps, worldAge: latest.worldAge, relay: latest.relay });
+                /* an approximate pong is no round trip: not in the ping series (counted apart, pingApprox) */
+                samples.push({ t: rel(now), fps: latest.fps, ping: latest.pingApprox ? null : latest.ping, pps: latest.pps, worldAge: latest.worldAge, relay: latest.relay });
             }
         }
         function schedule(owner) {
@@ -354,6 +355,9 @@
                 why = 'frames';
             else if (counts.relayDown)
                 why = 'relay';
+            /* #195 review MS-R04: a ping that stayed high is a finding too (after the frame, world and relay ones) */
+            else if (counts.pingHigh)
+                why = 'latency';
             return { fps: stats(obs.fps), ping: stats(obs.ping), pingApprox: obs.pingApprox, pps: stats(obs.pps), worldMax: worldMax, counts: counts, overflow: overflow, why: why };
         }
         /* the report: fixed fields, numbers and the enums above, nothing read from a socket or a name */
@@ -436,6 +440,18 @@
             }
             catch (e) { }
         } }
+        /* #195 review MS-R03: what was seen belongs to its connection and the live game: a stopped history (its
+         * listeners off) is dropped when it is read after a reconnect, another server, a replay or practice */
+        function dropStale() {
+            if (gen === null || (env.generation() === gen && env.live()))
+                return;
+            unbind();
+            state = 'idle';
+            items = [];
+            base = null;
+            gen = null;
+            startedAt = stoppedAt = 0;
+        }
         /* a new connection, another server, a replay or practice: what was seen belongs to the old one */
         function reset() {
             unbind();
@@ -449,8 +465,8 @@
                 env.changed();
         }
         var api = {
-            get recording() { return state === 'recording' || state === 'waiting'; },
-            state: function () { return state; },
+            get recording() { dropStale(); return state === 'recording' || state === 'waiting'; },
+            state: function () { dropStale(); return state; },
             start: function () {
                 if (api.recording || !env.live())
                     return false;
@@ -537,6 +553,7 @@
                 }
             },
             read: function () {
+                dropStale();
                 prune(env.now());
                 return items.map(function (e) { return { at: e.at, seq: e.seq, kind: e.kind, nick: e.nick, from: e.from, to: e.to }; });
             },
@@ -712,8 +729,11 @@
         if (changed && on)
             retireVisible();
         syncStreamerControls();
+        /* #195 review MS-R06: the names in an open history are masked now, not a moment later */
         if (changed && view === 'history')
-            paintSoon();
+            paint();
+        if (changed && window._lmHooks && window._lmHooks.has('streamerChange'))
+            window._lmHooks.emit('streamerChange', { on: on });
     }
     function savedOn() {
         return typeof defaultmapsettings !== 'undefined' && !!defaultmapsettings && defaultmapsettings.streamMode === true;
@@ -1228,7 +1248,19 @@
         }
         if (!items.length && st !== 'idle')
             list.appendChild(el('li', 'lm-mini-empty', T('lmx.mini.hist.empty')));
+        /* #195 review MS-R06: while the history is open, one timer: the recording's clock each second, else the
+         * next entry that gets too old (15 minutes); none with the panel closed or nothing to update */
+        histTimerOff();
+        var wait = lbHist.recording ? 1000 : items.length ? Math.max(250, items[0].at + HIST_TTL - performance.now() + 50) : 0;
+        if (wait > 0)
+            histTimer = window.setTimeout(function () { histTimer = null; if (view === 'history')
+                paint(); }, wait);
     }
+    var histTimer = null;
+    function histTimerOff() { if (histTimer !== null) {
+        window.clearTimeout(histTimer);
+        histTimer = null;
+    } }
     function paint() {
         if (paintTimer !== null) {
             window.clearTimeout(paintTimer);
@@ -1286,6 +1318,7 @@
             window.clearTimeout(paintTimer);
             paintTimer = null;
         }
+        histTimerOff();
         if (view) {
             window.removeEventListener('keydown', onKey, true);
             window.removeEventListener('resize', onResize);

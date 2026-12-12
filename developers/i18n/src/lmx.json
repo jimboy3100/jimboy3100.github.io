@@ -14798,5 +14798,23 @@
     "id": "",
     "ja": "",
     "it": ""
+  },
+  "lmx.mini.why.latency": {
+    "en": "The ping stayed high (a slow connection to the server) while the frames and the world kept up.",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
   }
 }
