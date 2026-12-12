@@ -107,6 +107,10 @@
   "expanding-land-tools": {
    "paths": ["developers/tests/lib/expanding-land-*.ts", "developers/tests/lib/expanding-land-*.js", "developers/tests/fixtures/expanding-land-fixture.ts", "developers/tests/fixtures/expanding-land-fixture.js", "developers/tests/lib/process-supervision.ts", "developers/tests/lib/process-supervision.js"],
    "tests": ["generated"]
+  },
+  "moderation": {
+   "paths": ["LMexpress/modules/admin/ban-system.js", "LMexpress/modules/server/snez-api.js", "server/lm-server/moderation.js", "server/lm-server/server.js"],
+   "tests": ["fblogin"]
   }
  }
 }
