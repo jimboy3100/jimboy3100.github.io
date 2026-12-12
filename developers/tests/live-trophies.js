@@ -25,7 +25,9 @@ const FIXTURE = 'developers/tests/fixtures/live-day-fixture.js', FIXTURE3 = 'dev
  * revised by the #223 per-slot reachability review (REVISED), 1 otherwise */
 const PUBLISHED = Array.from({ length: 31 }, (_, i) => '01-' + String(i + 1).padStart(2, '0'));
 const REVISED = ['01-11', '01-12', '01-14', '01-16', '01-24', '01-25', '01-28', '01-30', '01-31'];
-const REVISION = (category) => REVISED.indexOf(category) >= 0 ? 2 : 1;
+/* revised twice: revision 3 (the #223 settled-stall review: a stall the accounting settled complete ends no attempt) */
+const THIRD = ['01-14'];
+const REVISION = (category) => THIRD.indexOf(category) >= 0 ? 3 : REVISED.indexOf(category) >= 0 ? 2 : 1;
 let fail = 0;
 const check = (n, c, info) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || info === undefined ? '' : '  [' + JSON.stringify(info) + ']')); if (!c)
     fail++; };
