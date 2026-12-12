@@ -1375,7 +1375,9 @@
         var i = watch.indexOf(nick);
         if (i < 0) return false;
         watch.splice(i, 1);
-        if (st.watchIdx >= watch.length) st.watchIdx = watch.length - 1;
+        /* the entries after it move up one: the position of Next / Prev moves with them (it stayed, so
+         * after removing an entry before the followed one Next and Prev chose the followed one again) */
+        if (i <= st.watchIdx) st.watchIdx--;
         saveWatch();
         refresh();
         return true;
@@ -1384,6 +1386,17 @@
     function watchPlayer(nick: string) {
         if (!nick) return;
         setManual({ type: 'player', nick: nick, color: undefined });
+    }
+    /* Go on a row of the camera list: that row's group (its key), with its colour, as the auto camera
+     * tells two players of one nick apart; by nick alone the camera went to the biggest of them. A row
+     * whose group is no longer ranked follows the nick as before. */
+    /** @param {string} key @param {string} nick */
+    function watchCand(key: string, nick: string) {
+        for (var i = 0; i < st.ranked.length; i++) {
+            var c = st.ranked[i];
+            if (c.key === key && c.nick) { setManual({ type: 'player', nick: c.nick, color: c.color }); return; }
+        }
+        watchPlayer(nick);
     }
     /** @param {number} dir */
     function cycleWatch(dir: number) {
@@ -2113,7 +2126,7 @@
                 case 'auto': setAuto(!st.auto); break;
                 case 'release': release(); setAuto(false); break;
                 case 'freespec': freeSpectate(LM); break;
-                case 'cand': watchPlayer(b.getAttribute('data-n') || ''); break;
+                case 'cand': watchCand(b.getAttribute('data-k') || '', b.getAttribute('data-n') || ''); break;
                 case 'addnick': this.addNick(); break;
                 case 'pick': setPicking(!st.picking); break;
                 case 'wprev': cycleWatch(-1); break;
@@ -2213,8 +2226,10 @@
                     if (c.split > 1) tags.push(t('split'));
                     if (c.change > 1) tags.push(t('change'));
                     if (c.top) tags.push('#1');
+                    var go = this.ibtn(t('go'), 'cand', i, c.nick);
+                    go.setAttribute('data-k', c.key); /* the row's group: watchCand */
                     rows.push(this.row(nickText(c.nick), shortMass(c.mass) + ' \u00b7 ' + Math.round(c.score) + (tags.length ? ' \u00b7 ' + tags.join(', ') : ''),
-                        [this.ibtn(t('go'), 'cand', i, c.nick)], c.key === fk, typeof c.color === 'string' ? c.color : null));
+                        [go], c.key === fk, typeof c.color === 'string' ? c.color : null));
                 }
                 this.list('cands', rows, sig);
             } else if (this.tab === 'watch') {
