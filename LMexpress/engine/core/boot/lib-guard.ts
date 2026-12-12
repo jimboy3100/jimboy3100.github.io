@@ -255,7 +255,7 @@ interface LmGuardSwitchConstructor {
         /* none from the packets Replay Studio handles again to rebuild (see lmReplayChatCut) */
         if (!a || !a.length || window._lmReplayQuiet) return;
         a = a.slice();
-        if (data && typeof data === 'object' && !Object.isFrozen(data) && data.context === undefined) data.context = context();
+        if (data && typeof data === 'object' && !Object.isFrozen(data) && data['context'] === undefined) data['context'] = context();
         freeze(data);
         for (var i = 0; i < a.length; i++) {
             try { a[i].call(null, data); } catch (e) {

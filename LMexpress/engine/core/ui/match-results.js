@@ -98,7 +98,7 @@
                 function schedule(ms) {
                     var el = card;
                     if (!el || !isCurrent() || phase === 'fading' ||
-                        (el.dataset && el.dataset.lmInteracted === '1'))
+                        (el.dataset && el.dataset['lmInteracted'] === '1'))
                         return;
                     invalidate();
                     phase = 'waiting';
@@ -121,7 +121,7 @@
                     invalidate();
                     phase = 'idle';
                     if (el.dataset)
-                        el.dataset.lmInteracted = '1';
+                        el.dataset['lmInteracted'] = '1';
                     if (wasFading) {
                         el.style.animation = 'none';
                         el.style.transition = '';
@@ -139,7 +139,7 @@
                         retire();
                         return;
                     }
-                    if (el.dataset && el.dataset.lmInteracted === '1')
+                    if (el.dataset && el.dataset['lmInteracted'] === '1')
                         return;
                     el.style.pointerEvents = 'none';
                     var x = typeof el.querySelector === 'function' ? el.querySelector('#lm-go-close') : document.getElementById('lm-go-close');

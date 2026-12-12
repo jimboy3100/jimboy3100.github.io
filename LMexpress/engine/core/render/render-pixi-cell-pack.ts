@@ -1142,7 +1142,7 @@
         _lmJellyPack(cellsArray) {
                 /* PixiJS (#74 C3): see _lmCellPack */
                 var _pxJPack = this._lmPixi, _pxJSlotCell = !!(_pxJPack && this._lmPxOrd);
-                if (_pxJPack) _pxJPack.packSlot = false;
+                if (_pxJPack) _pxJPack['packSlot'] = false;
                 /* #201: viruses and ejected mass keep their flat look in the sphere mode (skin layer -1.25) */
                 var _lm25Ej = this._lm25Req === true;
                 var showSkins =
@@ -1694,14 +1694,14 @@
                         /* PixiJS (#74 C3): a canvas of its own in an ordered frame (_lmCellPack) */
                         if (_pxJSlotCell) {
                             cell._lmFgLab = this._glSkinFrame;
-                            if (_pxJPack) _pxJPack.packSlot = true;
+                            if (_pxJPack) _pxJPack['packSlot'] = true;
                             continue;
                         }
                         if (skinRes.video && this._lmPixiVideoCan && this._lmPixiVideoCan()) {
                             videoIncomplete = true;
                             continue;
                         }
-                        if (_pxJPack) _pxJPack.packSlot = true;
+                        if (_pxJPack) _pxJPack['packSlot'] = true;
                         return this._lmAbortCellBatch(cellsArray, Math.min(jellyIdxValid, jellyDrawCount));
                     }
                     var nativeVideo = !!(skinRes.video && skinRes.layer >= 0);
@@ -1946,7 +1946,7 @@
                         z;
                 }
                 if (videoIncomplete) {
-                    if (_pxJPack) _pxJPack.packSlot = true;
+                    if (_pxJPack) _pxJPack['packSlot'] = true;
                     return this._lmAbortCellBatch(cellsArray, Math.min(jellyIdxValid, jellyDrawCount));
                 }
                 /*
@@ -1995,7 +1995,7 @@
              * one. An ordered frame sets P.packSlot too: it tells whether the ordered gate hint
              * of _lmPixiCanScene was still needed (#115 G01). */
             var _pxPack = this._lmPixi, _pxSlotCell = !!(_pxPack && this._lmPxOrd);
-            if (_pxPack) _pxPack.packSlot = false;
+            if (_pxPack) _pxPack['packSlot'] = false;
             /* #201: ejected mass keeps its flat look in the sphere mode (skin layer -1.25: no skin, no virus) */
             var _lm25Ej = this._lm25Req === true;
             var count =
@@ -2398,10 +2398,10 @@
                         /* the backend has no skin layers yet (PixiJS, before P2) */
                         if (_pxSlotCell) {
                             cell._lmFgLab = this._glSkinFrame;
-                            if (_pxPack) _pxPack.packSlot = true;
+                            if (_pxPack) _pxPack['packSlot'] = true;
                             continue;
                         }
-                        if (_pxPack) _pxPack.packSlot = true;
+                        if (_pxPack) _pxPack['packSlot'] = true;
                         this._lmPackNoSkin = true;
                         return this._lmAbortCellBatch(cellsArray);
                     }
@@ -2416,10 +2416,10 @@
                                 if (!this._lmPixiVideoCan || !this._lmPixiVideoCan()) {
                                     if (_pxSlotCell) {
                                         cell._lmFgLab = this._glSkinFrame;
-                                        if (_pxPack) _pxPack.packSlot = true;
+                                        if (_pxPack) _pxPack['packSlot'] = true;
                                         continue;
                                     }
-                                    if (_pxPack) _pxPack.packSlot = true;
+                                    if (_pxPack) _pxPack['packSlot'] = true;
                                     return this._lmAbortCellBatch(cellsArray);
                                 }
                                 mappedLayer = this._lmPixiVideoLayer(skinUrl, cell, false);
@@ -2429,7 +2429,7 @@
                                 if (mappedLayer < 0) {
                                     if (_pxSlotCell) {
                                         cell._lmFgLab = this._glSkinFrame;
-                                        if (_pxPack) _pxPack.packSlot = true;
+                                        if (_pxPack) _pxPack['packSlot'] = true;
                                         continue;
                                     }
                                     videoIncomplete = true;
@@ -2459,10 +2459,10 @@
                             if (!(mappedLayer >= 0) && this.glSkinMap[activeKey] === -1) {
                                 if (_pxSlotCell) {
                                     cell._lmFgLab = this._glSkinFrame;
-                                    if (_pxPack) _pxPack.packSlot = true;
+                                    if (_pxPack) _pxPack['packSlot'] = true;
                                     continue;
                                 }
-                                if (_pxPack) _pxPack.packSlot = true;
+                                if (_pxPack) _pxPack['packSlot'] = true;
                                 return this._lmAbortCellBatch(cellsArray);
                             }
                         }
@@ -2575,10 +2575,10 @@
                 if (cell.isVirus && _lmDlVirus && noSkins) {
                     if (_pxSlotCell) {
                         cell._lmFgLab = this._glSkinFrame;
-                        if (_pxPack) _pxPack.packSlot = true;
+                        if (_pxPack) _pxPack['packSlot'] = true;
                         continue;
                     }
-                    if (_pxPack) _pxPack.packSlot = true;
+                    if (_pxPack) _pxPack['packSlot'] = true;
                     this._lmPackNoSkin = true;
                     return this._lmAbortCellBatch(cellsArray);
                 }
@@ -2637,7 +2637,7 @@
                     true;
             }
             if (videoIncomplete) {
-                if (_pxPack) _pxPack.packSlot = true;
+                if (_pxPack) _pxPack['packSlot'] = true;
                 return this._lmAbortCellBatch(cellsArray);
             }
             var _contourHW = defaultmapsettings.cellContours ? 10 : 0;

@@ -425,7 +425,7 @@
         },
         _lmPixiWaveCtx(waves, now) {
             var P = this._lmPixi;
-            if (!P || !P.fxProg || !P.fxProg.ann)
+            if (!P || !P.fxProg || !P.fxProg['ann'])
                 return null;
             var split = defaultSettings.splitRangeColor || '#00e6ff';
             if (!this._lmPixiRgba(split))
@@ -446,7 +446,7 @@
         },
         _lmPixiBattleCtx() {
             var P = this._lmPixi, br = window.legendmod && window.legendmod.battleRoyale;
-            if (!P || !P.fxProg || !P.fxProg.danger || !br || !br.state)
+            if (!P || !P.fxProg || !P.fxProg['danger'] || !br || !br.state)
                 return null;
             var lm = window.legendmod;
             if (!(br.radius === br.maxRadius || br.radius <= 0)) {
@@ -626,10 +626,10 @@
                 return null;
             if (lm && lm.isLegendWorld) {
                 /* the deformed border: a polyline, its glow in strips (#74 O8) */
-                if (this.isLegendWorldMapDeformationVisible && this.isLegendWorldMapDeformationVisible() && !P.fxProg.bstrip)
+                if (this.isLegendWorldMapDeformationVisible && this.isLegendWorldMapDeformationVisible() && !P.fxProg['bstrip'])
                     return null;
             }
-            else if (!P.fxProg.bglow || x1 - x0 <= 4 * lw || y1 - y0 <= 4 * lw) {
+            else if (!P.fxProg['bglow'] || x1 - x0 <= 4 * lw || y1 - y0 <= 4 * lw) {
                 return null;
             }
             var c = this._lmPixiIdentityCtx(1);

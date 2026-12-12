@@ -967,7 +967,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
             _lmLoTimes.push(_lmLoNow);
             if (_lmLoTimes.length === 1) window._lmLogoutBurstLogged = false;
             var _lmLoDebug = false;
-            try { _lmLoDebug = localStorage.lmDebugLogout === '1'; } catch (e) { }
+            try { _lmLoDebug = localStorage['lmDebugLogout'] === '1'; } catch (e) { }
             var _lmLoBurst = _lmLoTimes.length > 2 && !window._lmLogoutBurstLogged;
             if (_lmLoBurst) window._lmLogoutBurstLogged = true;
             if (_lmLoDebug || _lmLoBurst) console.warn('[LM LOGOUT] logout() called' + (_lmLoBurst ? ' (' + _lmLoTimes.length + ' times in 10 s)' : ''), { manual: !!window._isUserManualLogout, privateSwitch: !!window._isChangingToPrivateServer, reconnecting: !!window._lwReconnecting, authRetrying: !!window._lwAuthRetrying, server: window.legendmod && window.legendmod.ws }, new Error('logout caller').stack);

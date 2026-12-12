@@ -475,9 +475,9 @@ function _lmRoomKeys() {
             return;
         }
         var e = Object(rawEntry);
-        var t = Number(e.t);
-        if (_lmRoomCode(c) === c && _lmRoomKeyOk(e.k) && t > 0 && now - t < _lmRoomKeyTtl && t - now < 60000)
-            out[c] = { k: e.k, t: t };
+        var t = Number(e['t']);
+        if (_lmRoomCode(c) === c && _lmRoomKeyOk(e['k']) && t > 0 && now - t < _lmRoomKeyTtl && t - now < 60000)
+            out[c] = { k: e['k'], t: t };
         else
             dropped = true;
     });
@@ -918,7 +918,7 @@ function _lmRoomOpen(tab, code) {
         return i;
     };
     /* Create */
-    var pc_ = panes.create;
+    var pc_ = panes['create'];
     var selMode = el('select', inCss);
     selMode.id = 'lm-room-mode';
     [['ffa', 'FFA'], ['teams', _lmMhT('roomTeams', 'Teams')]].forEach(function (o) { var op = el('option', 'color:#000;', o[1]); op.value = o[0]; selMode.appendChild(op); });
@@ -945,7 +945,7 @@ function _lmRoomOpen(tab, code) {
     bCreate.type = 'button';
     pc_.appendChild(bCreate);
     /* Join */
-    var pj = panes.join;
+    var pj = panes['join'];
     var jCode = text('lm-room-code', 6, 'ABC234', 'text');
     jCode.style.textTransform = 'uppercase';
     jCode.style.letterSpacing = '3px';
@@ -969,7 +969,7 @@ function _lmRoomOpen(tab, code) {
     bJoin.type = 'button';
     pj.appendChild(bJoin);
     /* Public rooms */
-    var pl = panes.list;
+    var pl = panes['list'];
     var bRefresh = el('button', btn2Css + 'margin-bottom:8px;', '⟳ ' + _lmMhT('roomRefresh', 'Refresh'));
     bRefresh.id = 'lm-room-refresh';
     bRefresh.type = 'button';
@@ -1092,7 +1092,7 @@ function _lmRoomOpen(tab, code) {
                 if (!r || typeof r !== 'object')
                     return false;
                 var rec = Object(r);
-                return typeof rec.id === 'string' || typeof rec.id === 'number';
+                return typeof rec['id'] === 'string' || typeof rec['id'] === 'number';
             };
             var rooms = rawRooms.filter(isRoomListItem).slice(0, 100);
             if (!rooms.length) {

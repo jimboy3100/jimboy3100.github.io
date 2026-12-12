@@ -361,8 +361,8 @@ function _lmRoomKeys(): Record<string, LmRoomKey> {
         var rawEntry = obj[c];
         if (!rawEntry || typeof rawEntry !== 'object') { dropped = true; return; }
         var e: Record<string, unknown> = Object(rawEntry);
-        var t = Number(e.t);
-        if (_lmRoomCode(c) === c && _lmRoomKeyOk(e.k) && t > 0 && now - t < _lmRoomKeyTtl && t - now < 60000) out[c] = { k: e.k, t: t };
+        var t = Number(e['t']);
+        if (_lmRoomCode(c) === c && _lmRoomKeyOk(e['k']) && t > 0 && now - t < _lmRoomKeyTtl && t - now < 60000) out[c] = { k: e['k'], t: t };
         else dropped = true;
     });
     if (dropped) _lmRoomKeysSave(out);
@@ -687,7 +687,7 @@ function _lmRoomOpen(tab?: string, code?: string): LmRoomModal {
         return i;
     };
     /* Create */
-    var pc_ = panes.create;
+    var pc_ = panes['create'];
     var selMode = el('select', inCss);
     selMode.id = 'lm-room-mode';
     [['ffa', 'FFA'], ['teams', _lmMhT('roomTeams', 'Teams')]].forEach(function (o) { var op = el('option', 'color:#000;', o[1]); op.value = o[0]; selMode.appendChild(op); });
@@ -707,7 +707,7 @@ function _lmRoomOpen(tab?: string, code?: string): LmRoomModal {
     bCreate.id = 'lm-room-create'; bCreate.type = 'button';
     pc_.appendChild(bCreate);
     /* Join */
-    var pj = panes.join;
+    var pj = panes['join'];
     var jCode = text('lm-room-code', 6, 'ABC234', 'text');
     jCode.style.textTransform = 'uppercase';
     jCode.style.letterSpacing = '3px';
@@ -725,7 +725,7 @@ function _lmRoomOpen(tab?: string, code?: string): LmRoomModal {
     bJoin.id = 'lm-room-join'; bJoin.type = 'button';
     pj.appendChild(bJoin);
     /* Public rooms */
-    var pl = panes.list;
+    var pl = panes['list'];
     var bRefresh = el('button', btn2Css + 'margin-bottom:8px;', '⟳ ' + _lmMhT('roomRefresh', 'Refresh'));
     bRefresh.id = 'lm-room-refresh'; bRefresh.type = 'button';
     pl.appendChild(bRefresh);
@@ -829,7 +829,7 @@ function _lmRoomOpen(tab?: string, code?: string): LmRoomModal {
             var isRoomListItem = function (r: unknown): r is LmRoomListItem {
                 if (!r || typeof r !== 'object') return false;
                 var rec: Record<string, unknown> = Object(r);
-                return typeof rec.id === 'string' || typeof rec.id === 'number';
+                return typeof rec['id'] === 'string' || typeof rec['id'] === 'number';
             };
             var rooms: LmRoomListItem[] = rawRooms.filter(isRoomListItem).slice(0, 100);
             if (!rooms.length) { list.appendChild(el('div', 'padding:12px;text-align:center;color:' + tc2 + ';', _lmMhT('roomNone', 'No public rooms right now.'))); return; }

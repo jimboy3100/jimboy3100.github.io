@@ -22,21 +22,21 @@
         _lmPxRasterIn(k, paint, sc) {
             var R = this, P = R._lmPixi, main = R.ctx, cv0 = R.canvas;
             if (!P || !main || !cv0 || typeof main.getTransform !== 'function') return false;
-            var ink = P.inkCtx as { _lmPxInk?: boolean; _lmPxInkOwner?: unknown } | null | undefined;
+            var ink = P['inkCtx'] as { _lmPxInk?: boolean; _lmPxInkOwner?: unknown } | null | undefined;
             if (!ink || ink !== main || !ink._lmPxInk || ink._lmPxInkOwner !== P || (k < 4 && P.ink !== 0)) return false;
             var W = cv0.width, H = cv0.height, cw = R.canvasWidth, ch = R.canvasHeight, s = R.scale, cx = R.camX, cy = R.camY;
             if (!(W > 0 && H > 0 && cw > 0 && ch > 0 && s > 0 && Number.isFinite(cx) && Number.isFinite(cy))) return false;
             var c = sc || R._lmPixiCtxFor(k) as unknown as LmFxAdapterContext | null;
             if (!c || !c.L) return false;
-            var f = P.frameN || 0, used = (P.layerRasterN || (P.layerRasterN = [])) as number[];
-            if (P.layerRasterF !== f) {
-                P.layerRasterF = f;
+            var f = P.frameN || 0, used = (P['layerRasterN'] || (P['layerRasterN'] = [])) as number[];
+            if (P['layerRasterF'] !== f) {
+                P['layerRasterF'] = f;
                 used.length = 0;
             }
             var n = used[k] || 0;
             if (n >= 3) return false;
             used[k] = n + 1;
-            var store = (P.layerRaster || (P.layerRaster = [])) as { cv: LmMarkSource; x: CanvasRenderingContext2D }[][];
+            var store = (P['layerRaster'] || (P['layerRaster'] = [])) as { cv: LmMarkSource; x: CanvasRenderingContext2D }[][];
             var list = store[k] || (store[k] = []);
             var e = list[n];
             if (!e) {
@@ -694,11 +694,11 @@
             this._skinHalf = (_now % 60000) >= 30000; /* animated skin frame toggle: 30 seconds per frame (vanilla Agar.io) */
             /* Reuse the same object instead of allocating a new one every frame */
             var _ds = this._drawSettings || (this._drawSettings = {});
-            _ds.optimizedNames = defaultmapsettings.optimizedNames;
-            _ds.shortMass = defaultmapsettings.shortMass;
-            _ds.virMassShots = defaultmapsettings.virMassShots;
-            _ds.namesStroke = defaultmapsettings.namesStroke;
-            _ds.massStroke = defaultmapsettings.massStroke;
+            _ds['optimizedNames'] = defaultmapsettings.optimizedNames;
+            _ds['shortMass'] = defaultmapsettings.shortMass;
+            _ds['virMassShots'] = defaultmapsettings.virMassShots;
+            _ds['namesStroke'] = defaultmapsettings.namesStroke;
+            _ds['massStroke'] = defaultmapsettings.massStroke;
             /* no 2D context (setCanvas found no canvas): nothing below can be drawn; it threw here
              * before (render() caught and logged it) */
             if (!this.ctx) { if (window.clientProfiler && window.clientProfiler.netOn) window.clientProfiler.net.prob(1); return; }
@@ -1632,7 +1632,7 @@
              * (P.inkClip, _lmPixiInkOut: transform, shadow, composite; P.inkOff instead), so a frame
              * whose only #canvas draws land outside it does not upload the bridge (_lmPixiPresent). Only
              * these cells are tested: the test reads the 2D transform, ~1 us a call. */
-            var _pxInk = _dcCull && this._lmPixi && this._lmPixi.bridge ? this._lmPixi : null;
+            var _pxInk = _dcCull && this._lmPixi && this._lmPixi['bridge'] ? this._lmPixi : null;
             /* the slot context and inkClip are put back however the loop ends: a cell paint
              * that throws leaves neither set for what follows (PX-FRAME-STATE-BOUNDARY) */
             try {

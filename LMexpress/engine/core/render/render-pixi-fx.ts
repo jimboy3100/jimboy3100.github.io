@@ -177,7 +177,7 @@
                 });
                 maskB = this._lmPixiFxMesh(S as unknown as LmPixiFxBatchState, 'disc', false) as unknown as LmGhostGpuState['maskB'];
                 maskB.mesh.visible = true;
-                maskB.mesh.shader.resources.lmDisc = maskU;
+                maskB.mesh.shader.resources['lmDisc'] = maskU;
                 maskContainer = new X.Container();
                 maskContainer.label = 'lm-ghost-mask-c';
                 maskContainer.addChild(maskB.mesh);
@@ -330,9 +330,9 @@
                 oldH.source.pixelWidth !== w || oldH.source.pixelHeight !== h;
             if (needAlloc) {
                 var newM: LmGhostRenderTarget | null = null, newH: LmGhostRenderTarget | null = null;
-                var prevHMask = G.hMesh.shader.resources.u_mask;
-                var prevFMask = G.fMesh.shader.resources.u_mask;
-                var prevFHBlur = G.fMesh.shader.resources.u_hblur;
+                var prevHMask = G.hMesh.shader.resources['u_mask'];
+                var prevFMask = G.fMesh.shader.resources['u_mask'];
+                var prevFHBlur = G.fMesh.shader.resources['u_hblur'];
                 try {
                     newM = X.RenderTexture.create({ width: w, height: h, resolution: 1 });
                     newH = X.RenderTexture.create({ width: w, height: h, resolution: 1 });
@@ -345,15 +345,15 @@
                         newH.source.style.scaleMode = 'linear';
                         newH.source.style.addressMode = 'clamp-to-edge';
                     }
-                    G.hMesh.shader.resources.u_mask = newM.source;
-                    G.fMesh.shader.resources.u_mask = newM.source;
-                    G.fMesh.shader.resources.u_hblur = newH.source;
+                    G.hMesh.shader.resources['u_mask'] = newM.source;
+                    G.fMesh.shader.resources['u_mask'] = newM.source;
+                    G.fMesh.shader.resources['u_hblur'] = newH.source;
                     G.maskRT = newM;
                     G.hRT = newH;
                 } catch (e) {
-                    try { G.hMesh.shader.resources.u_mask = prevHMask; } catch (r1) { }
-                    try { G.fMesh.shader.resources.u_mask = prevFMask; } catch (r2) { }
-                    try { G.fMesh.shader.resources.u_hblur = prevFHBlur; } catch (r3) { }
+                    try { G.hMesh.shader.resources['u_mask'] = prevHMask; } catch (r1) { }
+                    try { G.fMesh.shader.resources['u_mask'] = prevFMask; } catch (r2) { }
+                    try { G.fMesh.shader.resources['u_hblur'] = prevFHBlur; } catch (r3) { }
                     G.maskRT = oldM;
                     G.hRT = oldH;
                     try { if (newM && !newM.destroyed && newM.destroy) newM.destroy(true); } catch (e1) { }
@@ -364,9 +364,9 @@
                 try { if (oldH && !oldH.destroyed && oldH.destroy) oldH.destroy(true); } catch (e4) { }
             } else {
                 try {
-                    if (G.hMesh.shader.resources.u_mask !== oldM!.source) G.hMesh.shader.resources.u_mask = oldM!.source;
-                    if (G.fMesh.shader.resources.u_mask !== oldM!.source) G.fMesh.shader.resources.u_mask = oldM!.source;
-                    if (G.fMesh.shader.resources.u_hblur !== oldH!.source) G.fMesh.shader.resources.u_hblur = oldH!.source;
+                    if (G.hMesh.shader.resources['u_mask'] !== oldM!.source) G.hMesh.shader.resources['u_mask'] = oldM!.source;
+                    if (G.fMesh.shader.resources['u_mask'] !== oldM!.source) G.fMesh.shader.resources['u_mask'] = oldM!.source;
+                    if (G.fMesh.shader.resources['u_hblur'] !== oldH!.source) G.fMesh.shader.resources['u_hblur'] = oldH!.source;
                 } catch (e5) {
                     return this._lmPixiGhostRaster(Ly, rect, discs, n, fillStyle, shadowColor, a, blur);
                 }
@@ -374,14 +374,14 @@
             var S = P as LmFxGhostState;
             var dx = W / cw, dy = H / ch;
             var v = G.maskU.uniforms;
-            (v.u_viewCenter as Float32Array)[0] = this.camX + ((x0 + w * 0.5) / dx - cw * 0.5) / s;
-            (v.u_viewCenter as Float32Array)[1] = this.camY + ((y0 + h * 0.5) / dy - ch * 0.5) / s;
-            (v.u_viewScale as Float32Array)[0] = 2 * s * dx / w;
-            (v.u_viewScale as Float32Array)[1] = 2 * s * dy / h;
-            v.u_px = s * dx;
-            v.u_pad = 1 / (v.u_px as number);
+            (v['u_viewCenter'] as Float32Array)[0] = this.camX + ((x0 + w * 0.5) / dx - cw * 0.5) / s;
+            (v['u_viewCenter'] as Float32Array)[1] = this.camY + ((y0 + h * 0.5) / dy - ch * 0.5) / s;
+            (v['u_viewScale'] as Float32Array)[0] = 2 * s * dx / w;
+            (v['u_viewScale'] as Float32Array)[1] = 2 * s * dy / h;
+            v['u_px'] = s * dx;
+            v['u_pad'] = 1 / (v['u_px'] as number);
             G.maskU.update();
-            G.maskB.mesh.shader.resources.lmDisc = G.maskU;
+            G.maskB.mesh.shader.resources['lmDisc'] = G.maskU;
             var B = G.maskB, need = n * 7;
             if (B.data.length < need) B.data = new Float32Array(Math.max(need, B.data.length * 2));
             for (var i = 0; i < n; i++) {
@@ -395,17 +395,17 @@
             B.geom.instanceCount = n;
             var sigma = blur * 0.5, rad = blur > 0 ? Math.min(80, Math.ceil(4 * sigma)) : 0;
             var hu = G.hU.uniforms;
-            (hu.u_inv as Float32Array)[0] = 1 / w; (hu.u_inv as Float32Array)[1] = 1 / h;
-            hu.u_sigma = sigma; hu.u_radius = rad;
+            (hu['u_inv'] as Float32Array)[0] = 1 / w; (hu['u_inv'] as Float32Array)[1] = 1 / h;
+            hu['u_sigma'] = sigma; hu['u_radius'] = rad;
             G.hU.update();
             var fu = G.fU.uniforms;
-            (fu.u_rect as Float32Array)[0] = x0; (fu.u_rect as Float32Array)[1] = y0; (fu.u_rect as Float32Array)[2] = w; (fu.u_rect as Float32Array)[3] = h;
-            (fu.u_viewport as Float32Array)[0] = W; (fu.u_viewport as Float32Array)[1] = H;
-            (fu.u_inv as Float32Array)[0] = 1 / w; (fu.u_inv as Float32Array)[1] = 1 / h;
-            fu.u_sigma = sigma; fu.u_radius = rad;
+            (fu['u_rect'] as Float32Array)[0] = x0; (fu['u_rect'] as Float32Array)[1] = y0; (fu['u_rect'] as Float32Array)[2] = w; (fu['u_rect'] as Float32Array)[3] = h;
+            (fu['u_viewport'] as Float32Array)[0] = W; (fu['u_viewport'] as Float32Array)[1] = H;
+            (fu['u_inv'] as Float32Array)[0] = 1 / w; (fu['u_inv'] as Float32Array)[1] = 1 / h;
+            fu['u_sigma'] = sigma; fu['u_radius'] = rad;
             var ba = c[3] * a;
-            (fu.u_body as Float32Array)[0] = c[0]; (fu.u_body as Float32Array)[1] = c[1]; (fu.u_body as Float32Array)[2] = c[2]; (fu.u_body as Float32Array)[3] = ba;
-            (fu.u_shadow as Float32Array)[0] = sh[0]; (fu.u_shadow as Float32Array)[1] = sh[1]; (fu.u_shadow as Float32Array)[2] = sh[2]; (fu.u_shadow as Float32Array)[3] = sh[3] * ba;
+            (fu['u_body'] as Float32Array)[0] = c[0]; (fu['u_body'] as Float32Array)[1] = c[1]; (fu['u_body'] as Float32Array)[2] = c[2]; (fu['u_body'] as Float32Array)[3] = ba;
+            (fu['u_shadow'] as Float32Array)[0] = sh[0]; (fu['u_shadow'] as Float32Array)[1] = sh[1]; (fu['u_shadow'] as Float32Array)[2] = sh[2]; (fu['u_shadow'] as Float32Array)[3] = sh[3] * ba;
             G.fU.update();
             G.readyFrame = S.frameN || 0;
             this._lmPxAdd(Ly.c, G.fMesh);
@@ -519,5 +519,5 @@
             return true;
         }
     });
-    (window as unknown as Record<string, boolean>)._lmCore_render_pixi_fx = true;
+    window._lmCore_render_pixi_fx = true;
 })();

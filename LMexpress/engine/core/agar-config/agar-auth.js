@@ -993,7 +993,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
                 window._lmLogoutBurstLogged = false;
             var _lmLoDebug = false;
             try {
-                _lmLoDebug = localStorage.lmDebugLogout === '1';
+                _lmLoDebug = localStorage['lmDebugLogout'] === '1';
             }
             catch (e) { }
             var _lmLoBurst = _lmLoTimes.length > 2 && !window._lmLogoutBurstLogged;

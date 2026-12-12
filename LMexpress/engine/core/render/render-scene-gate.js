@@ -579,7 +579,7 @@
             /* Variable-length Delta-style jelly geometry: the PixiJS jelly meshes
              * (render-pixi-cells.js); fixed circle/SDF geometry: its body mesh (_lmPixiCan) */
             if ((defaultmapsettings.jellyPhisycs || defaultmapsettings.cellPhysicsMode === 'liquid') &&
-                !(this._lmPixi && this._lmPixi.jelly)) {
+                !(this._lmPixi && this._lmPixi['jelly'])) {
                 return this._lmNoGL(this.GLW.PIXI_TODO);
             }
             /*

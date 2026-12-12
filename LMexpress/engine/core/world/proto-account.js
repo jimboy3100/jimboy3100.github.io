@@ -630,7 +630,7 @@
                     window.lmIdentitySet({ _friendListData: { friends: friendArr, totalOnline: totalOnline } }, 'friend-list');
                     /* this.user is created by the login response; do not let an early push skip the event */
                     if (this.user)
-                        this.user.friendList = friendArr;
+                        this.user['friendList'] = friendArr;
                     this._lmUiDocEvent('friendListUpdate', { friends: friendArr, totalOnline: totalOnline });
                 }
             }
@@ -734,8 +734,8 @@
                     /* Our rank, when the server filled it in on our entry. */
                     var myEntry = isMe(passedBy) ? passedBy : (isMe(passedWho) ? passedWho : null);
                     if (myEntry && Number(myEntry.rank) > 0 && this.user) {
-                        this.user.leaguePosition = Number(myEntry.rank);
-                        console.log("[LM] New league position: " + this.user.leaguePosition);
+                        this.user['leaguePosition'] = Number(myEntry.rank);
+                        console.log("[LM] New league position: " + this.user['leaguePosition']);
                     }
                     this._lmUiDocEvent('leaguesPassUpdate', lpu);
                 }
@@ -934,7 +934,7 @@
             catch (e) {
                 console.error('[LW 102] displayActiveBoosts error:', e);
             }
-            this.user.stats = u.userStats;
+            this.user['stats'] = u.userStats;
             try {
                 this.displayStats(u.userStats);
             }
@@ -951,9 +951,9 @@
             catch (e) {
                 console.error('[LW 102] updateEvents error:', e);
             }
-            if (!window._lmTimedEventState.hourlyBonus) {
+            if (!window._lmTimedEventState['hourlyBonus']) {
                 var _hbNow = Date.now();
-                window._lmTimedEventState.hourlyBonus = { eventId: 'hourlyBonus', nextAvailableInSeconds: 0, receivedAt: _hbNow, readyAt: _hbNow, raw: null };
+                window._lmTimedEventState['hourlyBonus'] = { eventId: 'hourlyBonus', nextAvailableInSeconds: 0, receivedAt: _hbNow, readyAt: _hbNow, raw: null };
                 window.hourlyBonusFinalTimer = _hbNow;
             }
             try {
@@ -1036,7 +1036,7 @@
                 console.error('[LW 102] updatePotions error:', e);
             }
             if (u.userUnapprovedSkinsIds && u.userUnapprovedSkinsIds.length) {
-                this.user.unapprovedSkins = u.userUnapprovedSkinsIds;
+                this.user['unapprovedSkins'] = u.userUnapprovedSkinsIds;
             }
             /* Refresh after both identifiers and profile data have been set. */
             if (typeof window._lmRefreshIdentityUI === 'function')

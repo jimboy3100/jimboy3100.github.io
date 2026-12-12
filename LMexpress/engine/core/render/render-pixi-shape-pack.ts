@@ -305,7 +305,7 @@
             urgent
         ) {
             /* the PixiJS ring meshes (render-pixi-world.js) */
-            if (this._lmPixi && this._lmPixi.rings && this._lmPixiActive()) {
+            if (this._lmPixi && this._lmPixi['rings'] && this._lmPixiActive()) {
                 return this.drawPixiRings(dashed, players, scaleOffset, colorHex, alphaVal, sizeMultiplier, canvasLineWidth, urgent);
             }
             /* the canvas backend, a PixiJS stage without ring meshes, or the Canvas2D painters */

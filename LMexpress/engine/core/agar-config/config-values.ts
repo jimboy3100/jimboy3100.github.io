@@ -488,28 +488,25 @@ window.getAgarVisualLeague =
         var parsed =
             window
                 .parseAgarLeagueColor(
-                    row.outlineColor
+                    row['outlineColor']
                 );
 
         return {
             leagueName:
-                row
-                    .leagueName,
+                row['leagueName'],
 
             localeTag:
-                row
-                    .localeTag ||
+                row['localeTag'] ||
                 null,
 
             icon:
-                row
-                    .icon ||
+                row['icon'] ||
                 null,
 
             isTiered:
                 window
                     .parseAgarConfigBoolean(
-                        row.isTiered,
+                        row['isTiered'],
                         false
                     ),
 
@@ -541,8 +538,8 @@ function lmAgarScalarSetting(section: 'visualMinimapSettingByKey' | 'helpSetting
     var map = index && index[section];
     if (!map) return fallback;
     var row = map[key];
-    if (!row || window.isAgarUnavailableConfigValue(row.value)) return fallback;
-    return row.value;
+    if (!row || window.isAgarUnavailableConfigValue(row['value'])) return fallback;
+    return row['value'];
 }
 
 /** @param {string} key @param {unknown} fallback */

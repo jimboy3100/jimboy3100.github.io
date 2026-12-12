@@ -206,8 +206,8 @@
             u.u_atlasInv[1] = 1 / e.h;
             u.u_alpha = a;
             S.u.update();
-            if (S.shader.resources.u_own !== e.pxSrc)
-                S.shader.resources.u_own = e.pxSrc;
+            if (S.shader.resources['u_own'] !== e.pxSrc)
+                S.shader.resources['u_own'] = e.pxSrc;
             e.pxPinned = P.frameN;
             this._lmPxAdd(T ? T.into : P.textPool, S.rc);
             if (!T && this._lmPxOrdOn && this._lmPxO) {

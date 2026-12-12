@@ -95,7 +95,7 @@
                 function schedule(ms: number) {
                     var el = card;
                     if (!el || !isCurrent() || phase === 'fading' ||
-                        (el.dataset && el.dataset.lmInteracted === '1')) return;
+                        (el.dataset && el.dataset['lmInteracted'] === '1')) return;
                     invalidate();
                     phase = 'waiting';
                     var token = revision, life = conn._lmLife;
@@ -114,7 +114,7 @@
                     var wasFading = phase === 'fading';
                     invalidate();
                     phase = 'idle';
-                    if (el.dataset) el.dataset.lmInteracted = '1';
+                    if (el.dataset) el.dataset['lmInteracted'] = '1';
                     if (wasFading) {
                         el.style.animation = 'none';
                         el.style.transition = '';
@@ -126,7 +126,7 @@
                     var el = card;
                     if (!el || !isCurrent()) { retire(); return; }
                     if (phase === 'fading') { retire(); return; }
-                    if (el.dataset && el.dataset.lmInteracted === '1') return;
+                    if (el.dataset && el.dataset['lmInteracted'] === '1') return;
                     el.style.pointerEvents = 'none';
                     var x = typeof el.querySelector === 'function' ? el.querySelector('#lm-go-close') as HTMLElement | null : document.getElementById('lm-go-close');
                     if (x) x.style.pointerEvents = 'auto';

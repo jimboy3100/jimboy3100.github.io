@@ -93,7 +93,7 @@
         /* (the context the label atlas and text textures live in: _lmTextGl, render-pixi-gl.js) */
         /* labels can be made and drawn: the PixiJS label meshes */
         _lmTextOk() {
-            return !!(this._lmPixi && this._lmPixi.text && !this._lmPixi.lost);
+            return !!(this._lmPixi && this._lmPixi['text'] && !this._lmPixi.lost);
         },
         /* the atlas of this context (made when first needed), or null: labels then keep their own
          * textures, as before */

@@ -187,20 +187,20 @@ function lmMbAccClean(v, now) {
     if (!v || typeof v !== 'object')
         return null;
     var o = v;
-    var provider = o.provider === 'google' ? 'google' : o.provider === 'facebook' ? 'facebook' : null;
-    var id = typeof o.id === 'string' && o.id.length <= 200 ? o.id : '';
+    var provider = o['provider'] === 'google' ? 'google' : o['provider'] === 'facebook' ? 'facebook' : null;
+    var id = typeof o['id'] === 'string' && o['id'].length <= 200 ? o['id'] : '';
     if (!provider || !id || id.indexOf(provider === 'google' ? 'g:' : 'f:') !== 0)
         return null;
     var str = function (x, max) { return typeof x === 'string' ? x.slice(0, max) : ''; };
-    var exp = typeof o.exp === 'number' && isFinite(o.exp) ? o.exp : 0;
-    var token = typeof o.token === 'string' && o.token.length <= 8192 ? o.token : '';
+    var exp = typeof o['exp'] === 'number' && isFinite(o['exp']) ? o['exp'] : 0;
+    var token = typeof o['token'] === 'string' && o['token'].length <= 8192 ? o['token'] : '';
     /* an expired token is dropped on load */
     if (!token || exp <= now) {
         token = '';
         exp = 0;
     }
-    var by = typeof o.by === 'string' && /^P\d{1,2}$/.test(o.by) ? o.by : '';
-    return { id: id, provider: provider, name: str(o.name, 80), email: provider === 'google' ? str(o.email, 200) : '', token: token, exp: exp, used: typeof o.used === 'number' && isFinite(o.used) ? o.used : 0, by: by };
+    var by = typeof o['by'] === 'string' && /^P\d{1,2}$/.test(o['by']) ? o['by'] : '';
+    return { id: id, provider: provider, name: str(o['name'], 80), email: provider === 'google' ? str(o['email'], 200) : '', token: token, exp: exp, used: typeof o['used'] === 'number' && isFinite(o['used']) ? o['used'] : 0, by: by };
 }
 /* writes the list (the persisted fields only; tokens past their expiry are left out) and shows it */
 function lmMbAccStore() {

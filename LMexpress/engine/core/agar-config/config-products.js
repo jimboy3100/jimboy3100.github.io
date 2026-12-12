@@ -61,8 +61,8 @@ window.resolveAmountVariablePrice =
         for (var ri = 0; ri < rules.length; ri++) {
             var rule = rules[ri];
             if (!rule ||
-                !rule.actionCounter ||
-                !rule.purchaseId) {
+                !rule['actionCounter'] ||
+                !rule['purchaseId']) {
                 continue;
             }
             /*
@@ -71,25 +71,22 @@ window.resolveAmountVariablePrice =
              * Config uses "skins_created";
              * protobuf uses "skinsCreated".
              */
-            var counterName = String(rule.actionCounter);
+            var counterName = String(rule['actionCounter']);
             var counterValue = 0;
             if (counterName ===
                 'skins_created') {
                 counterValue =
-                    Number(counters
-                        .skinsCreated) || 0;
+                    Number(counters['skinsCreated']) || 0;
             }
             else if (counterName ===
                 'potions_obtained') {
                 counterValue =
-                    Number(counters
-                        .potionsObtained) || 0;
+                    Number(counters['potionsObtained']) || 0;
             }
             else if (counterName ===
                 'quests_completed') {
                 counterValue =
-                    Number(counters
-                        .questsCompleted) || 0;
+                    Number(counters['questsCompleted']) || 0;
             }
             else {
                 /*
@@ -99,8 +96,8 @@ window.resolveAmountVariablePrice =
                 counterValue =
                     Number(counters[counterName]) || 0;
             }
-            var from = Number(rule.from) || 0;
-            var to = Number(rule.to);
+            var from = Number(rule['from']) || 0;
+            var to = Number(rule['to']);
             /*
              * The range is [from, to).
              * If `to` is absent / NaN, treat the rule
@@ -109,7 +106,7 @@ window.resolveAmountVariablePrice =
             if (counterValue >= from &&
                 (isNaN(to) ||
                     counterValue < to)) {
-                return String(rule.purchaseId);
+                return String(rule['purchaseId']);
             }
         }
         /*
@@ -143,7 +140,7 @@ window.getAgarCustomSkinPurchaseId =
             .customSkinSettingByKey['createUserSkinsPurchaseID'];
         var basePurchaseId = null;
         if (setting) {
-            var val = setting.value;
+            var val = setting['value'];
             if (typeof val ===
                 'string') {
                 /*
@@ -219,13 +216,12 @@ window.getAgarRewardInfo =
             return null;
         }
         return {
-            bonusId: bonus.bonusId,
-            bundleId: bonus.bundleId,
-            productUpdateOrigin: bonus
-                .productUpdateOrigin ||
+            bonusId: bonus['bonusId'],
+            bundleId: bonus['bundleId'],
+            productUpdateOrigin: bonus['productUpdateOrigin'] ||
                 '',
             products: window
-                .getAgarBundleProducts(bonus.bundleId),
+                .getAgarBundleProducts(bonus['bundleId']),
             raw: bonus
         };
     };
@@ -316,9 +312,8 @@ window.getAgarBoostInfo =
             return null;
         }
         var purchaseId = shop &&
-            shop.purchaseId
-            ? shop
-                .purchaseId
+            shop['purchaseId']
+            ? shop['purchaseId']
             : null;
         var purchase = purchaseId
             ? (index
@@ -333,11 +328,10 @@ window.getAgarBoostInfo =
          *   position 1 = 2x, position 2 = 3x.
          */
         var boostMultiplier = gameplay
-            ? (Number(gameplay
-                .multiplier) || 1)
+            ? (Number(gameplay['multiplier']) || 1)
             : 1;
         var boostType = gameplay
-            ? gameplay.type
+            ? gameplay['type']
             : (String(productId)
                 .indexOf('mass_') === 0
                 ? 'mass'
@@ -355,8 +349,7 @@ window.getAgarBoostInfo =
                  */
                 var catPosition = boostMultiplier - 1;
                 for (var ci = 0; ci < catList.length; ci++) {
-                    if (Number(catList[ci]
-                        .position) ===
+                    if (Number(catList[ci]['position']) ===
                         catPosition) {
                         category =
                             catList[ci];
@@ -371,37 +364,32 @@ window.getAgarBoostInfo =
             type: boostType,
             multiplier: boostMultiplier,
             durationMins: gameplay
-                ? (Number(gameplay
-                    .durationMins) || 0)
+                ? (Number(gameplay['durationMins']) || 0)
                 : 0,
             price: purchase
-                ? (Number(purchase
-                    .currencyAmount) || 0)
+                ? (Number(purchase['currencyAmount']) || 0)
                 : null,
             currency: purchase
-                ? purchase
-                    .currencyProductId
+                ? purchase['currencyProductId']
                 : null,
             bestDeal: !!(shop &&
-                String(shop
-                    .bestDealSticker)
+                String(shop['bestDealSticker'])
                     .toUpperCase() ===
                     'YES'),
             /*
              * Official Shop - Boost Category presentation.
              */
             categoryTitle: category
-                ? category.title
+                ? category['title']
                 : null,
             categoryDescription: category
-                ? category.description
+                ? category['description']
                 : null,
             categoryImage: category
-                ? category.image
+                ? category['image']
                 : null,
             categoryPosition: category
-                ? (Number(category
-                    .position) || 0)
+                ? (Number(category['position']) || 0)
                 : null,
             rawGameplay: gameplay,
             rawShop: shop,
@@ -423,13 +411,11 @@ window.getAgarBoostCatalog =
         var result = [];
         for (var i = 0; i < gameplay.length; i++) {
             if (!gameplay[i] ||
-                !gameplay[i]
-                    .productId) {
+                !gameplay[i]['productId']) {
                 continue;
             }
             var info = window
-                .getAgarBoostInfo(gameplay[i]
-                .productId);
+                .getAgarBoostInfo(gameplay[i]['productId']);
             if (info &&
                 info.purchaseId &&
                 info.currency != null &&
@@ -581,10 +567,8 @@ window.getAgarPotionInfo =
                 null)
             : null;
         var purchaseId = slotPurchase &&
-            slotPurchase
-                .purchaseId
-            ? slotPurchase
-                .purchaseId
+            slotPurchase['purchaseId']
+            ? slotPurchase['purchaseId']
             : null;
         var purchase = purchaseId
             ? (index
@@ -600,19 +584,17 @@ window.getAgarPotionInfo =
          * timedEventId is "potionSkipBrew" for every potion and slot. */
         if (!variable &&
             index.timeVariablePriceByEventId &&
-            index.timeVariablePriceByEventId.potionSkipBrew &&
-            index.timeVariablePriceByEventId.potionSkipBrew.length) {
+            index.timeVariablePriceByEventId['potionSkipBrew'] &&
+            index.timeVariablePriceByEventId['potionSkipBrew'].length) {
             variable =
-                index.timeVariablePriceByEventId.potionSkipBrew[0];
+                index.timeVariablePriceByEventId['potionSkipBrew'][0];
         }
         var totalSeconds = timer
-            ? ((Number(timer
-                .timeToBrewMins) || 0) *
+            ? ((Number(timer['timeToBrewMins']) || 0) *
                 60)
             : 0;
         var currentPrice = purchase
-            ? (Number(purchase
-                .currencyAmount) || 0)
+            ? (Number(purchase['currencyAmount']) || 0)
             : null;
         if (currentPrice != null &&
             variable &&
@@ -621,8 +603,7 @@ window.getAgarPotionInfo =
             var remaining = Math.max(0, Number(secondsRemaining));
             var elapsed = Math.max(0, totalSeconds -
                 remaining);
-            var intervalSeconds = (Number(variable
-                .everyXMins) || 0) *
+            var intervalSeconds = (Number(variable['everyXMins']) || 0) *
                 60;
             if (intervalSeconds >
                 0) {
@@ -630,8 +611,7 @@ window.getAgarPotionInfo =
                     intervalSeconds);
                 currentPrice -=
                     parts *
-                        (Number(variable
-                            .decreaseCurrencyAmountBy) || 0);
+                        (Number(variable['decreaseCurrencyAmountBy']) || 0);
             }
         }
         if (currentPrice !==
@@ -648,21 +628,17 @@ window.getAgarPotionInfo =
             totalBrewSeconds: totalSeconds,
             purchaseId: purchaseId,
             basePrice: purchase
-                ? (Number(purchase
-                    .currencyAmount) || 0)
+                ? (Number(purchase['currencyAmount']) || 0)
                 : null,
             currentPrice: currentPrice,
             currency: purchase
-                ? purchase
-                    .currencyProductId
+                ? purchase['currencyProductId']
                 : null,
             priceDecreaseEveryMins: variable
-                ? (Number(variable
-                    .everyXMins) || 0)
+                ? (Number(variable['everyXMins']) || 0)
                 : 0,
             priceDecreaseAmount: variable
-                ? (Number(variable
-                    .decreaseCurrencyAmountBy) || 0)
+                ? (Number(variable['decreaseCurrencyAmountBy']) || 0)
                 : 0,
             rawTimer: timer,
             rawSlotPurchase: slotPurchase,
@@ -692,39 +668,39 @@ window.getAgarPremiumPotionInfo =
             ? index.visualPotionHelpByProductId[id] : null;
         if (!typeRow && !shopRow && !visualRow)
             return null;
-        var purchaseId = (shopRow && shopRow.purchaseId)
-            ? String(shopRow.purchaseId).trim() : '';
+        var purchaseId = (shopRow && shopRow['purchaseId'])
+            ? String(shopRow['purchaseId']).trim() : '';
         var purchase = (purchaseId && index.softPurchaseById)
             ? (index.softPurchaseById[purchaseId] || null) : null;
-        var price = (purchase && purchase.currencyAmount !== undefined && purchase.currencyAmount !== null)
-            ? Number(purchase.currencyAmount) : null;
+        var price = (purchase && purchase['currencyAmount'] !== undefined && purchase['currencyAmount'] !== null)
+            ? Number(purchase['currencyAmount']) : null;
         if (price !== null && !Number.isFinite(price))
             price = null;
-        var orderInShop = (shopRow && shopRow.orderInShop !== undefined && shopRow.orderInShop !== null)
-            ? Number(shopRow.orderInShop) : 999;
+        var orderInShop = (shopRow && shopRow['orderInShop'] !== undefined && shopRow['orderInShop'] !== null)
+            ? Number(shopRow['orderInShop']) : 999;
         if (!Number.isFinite(orderInShop))
             orderInShop = 999;
-        var skinPieces = (visualRow && visualRow.skinPieces !== undefined && visualRow.skinPieces !== null)
-            ? Number(visualRow.skinPieces) : 0;
+        var skinPieces = (visualRow && visualRow['skinPieces'] !== undefined && visualRow['skinPieces'] !== null)
+            ? Number(visualRow['skinPieces']) : 0;
         if (!Number.isFinite(skinPieces))
             skinPieces = 0;
-        var minSpecialPieces = (visualRow && visualRow.minSpecialPieces !== undefined && visualRow.minSpecialPieces !== null)
-            ? Number(visualRow.minSpecialPieces) : 0;
+        var minSpecialPieces = (visualRow && visualRow['minSpecialPieces'] !== undefined && visualRow['minSpecialPieces'] !== null)
+            ? Number(visualRow['minSpecialPieces']) : 0;
         if (!Number.isFinite(minSpecialPieces))
             minSpecialPieces = 0;
-        var coinText = (visualRow && visualRow.coinText)
-            ? String(visualRow.coinText).trim() : '';
+        var coinText = (visualRow && visualRow['coinText'])
+            ? String(visualRow['coinText']).trim() : '';
         if (coinText.toLowerCase() === 'na')
             coinText = '';
         return {
             productId: id,
-            type: (typeRow && typeRow.type) ? String(typeRow.type) : '',
+            type: (typeRow && typeRow['type']) ? String(typeRow['type']) : '',
             purchaseId: purchaseId,
             price: price,
-            currency: (purchase && purchase.currencyProductId) ? String(purchase.currencyProductId) : '',
-            family: (purchase && purchase.family) ? String(purchase.family) : '',
+            currency: (purchase && purchase['currencyProductId']) ? String(purchase['currencyProductId']) : '',
+            family: (purchase && purchase['family']) ? String(purchase['family']) : '',
             orderInShop: orderInShop,
-            visibility: (shopRow && shopRow.visibility) ? String(shopRow.visibility) : '',
+            visibility: (shopRow && shopRow['visibility']) ? String(shopRow['visibility']) : '',
             coinText: coinText,
             skinPieces: Math.max(0, skinPieces),
             minSpecialPieces: Math.max(0, minSpecialPieces),
@@ -932,9 +908,7 @@ window.formatAgarReward =
             var product = reward
                 .products[i];
             parts.push(window
-                .formatAgarProduct(product
-                .productId, product
-                .quantity));
+                .formatAgarProduct(product['productId'], product['quantity']));
         }
         return parts.join(' + ');
     };

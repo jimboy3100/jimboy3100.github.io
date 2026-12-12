@@ -150,10 +150,10 @@ window.getAgarProductInfo =
         var visualKey =
             (
                 wallet &&
-                wallet.visual
+                wallet['visual']
             )
                 ? String(
-                    wallet.visual
+                    wallet['visual']
                 )
                 : '';
 
@@ -201,27 +201,27 @@ window.getAgarProductInfo =
             type:
                 (
                     wallet &&
-                    wallet.type != null
+                    wallet['type'] != null
                 )
-                    ? wallet.type
+                    ? wallet['type']
                     : '',
 
             productFamily:
                 (
                     wallet &&
-                    wallet.productFamily !=
+                    wallet['productFamily'] !=
                         null
                 )
-                    ? wallet.productFamily
+                    ? wallet['productFamily']
                     : '',
 
             localizedName:
                 (
                     wallet &&
-                    wallet.localizedName !=
+                    wallet['localizedName'] !=
                         null
                 )
-                    ? wallet.localizedName
+                    ? wallet['localizedName']
                     : '',
 
             walletVisualKey:
@@ -230,15 +230,15 @@ window.getAgarProductInfo =
             imageType:
                 (
                     visual &&
-                    visual.imageType !=
+                    visual['imageType'] !=
                         null
                 )
-                    ? visual.imageType
+                    ? visual['imageType']
                     : '',
 
             visualSource:
                 visual
-                    ? visual.visualSource
+                    ? visual['visualSource']
                     : null,
 
             visualUrl:
@@ -387,10 +387,10 @@ window._readAgarBalanceRecord =
         }
 
         var recordId =
-            record.productId !=
+            record['productId'] !=
                 null
-                ? record.productId
-                : record.id;
+                ? record['productId']
+                : record['id'];
 
         if (
             recordId ==
@@ -682,10 +682,10 @@ window.getAgarLiveProductBalance =
                 ];
 
             var containers = [
-                user.wallet,
-                user.products,
-                user.inventory,
-                user.items
+                user['wallet'],
+                user['products'],
+                user['inventory'],
+                user['items']
             ];
 
             for (
@@ -837,7 +837,7 @@ window.evaluateAgarBundleConditions =
                 String(
                     (
                         row &&
-                        row.productId
+                        row['productId']
                     ) ||
                     ''
                 ).trim();
@@ -847,7 +847,7 @@ window.evaluateAgarBundleConditions =
                     0,
                     Number(
                         row &&
-                        row.quantity
+                        row['quantity']
                     ) ||
                     0
                 );
@@ -883,7 +883,7 @@ window.evaluateAgarBundleConditions =
             /* "=<" rows mean "must not own more than quantity" (e.g. not own the skin yet). */
             var compareOp =
                 String(
-                    (row && row.compareOp) || '>='
+                    (row && row['compareOp']) || '>='
                 ).trim();
 
             /* known: numericBalance is a number (the casts only tell the checker) */

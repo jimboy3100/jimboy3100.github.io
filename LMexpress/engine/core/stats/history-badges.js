@@ -255,9 +255,9 @@ function _lmEventBanner(data) {
                 if (ev && typeof ev === 'object') {
                     var r = Object(ev);
                     list.push({
-                        start: typeof r.start === 'number' || typeof r.start === 'string' ? r.start : 0,
-                        end: typeof r.end === 'number' || typeof r.end === 'string' ? r.end : 0,
-                        name: typeof r.name === 'string' ? r.name : (r.name != null ? String(r.name) : '')
+                        start: typeof r['start'] === 'number' || typeof r['start'] === 'string' ? r['start'] : 0,
+                        end: typeof r['end'] === 'number' || typeof r['end'] === 'string' ? r['end'] : 0,
+                        name: typeof r['name'] === 'string' ? r['name'] : (r['name'] != null ? String(r['name']) : '')
                     });
                 }
             });
@@ -949,14 +949,14 @@ function _lmBadgesMetrics(user) {
         life: el ? null : t, alive: el ? t : null, level: /* > 0 is false */ (lv) > 0 ? lv : null, top: null, hunt: null };
     var h = window._lmServerMatchHistory;
     if (el && h && h.at && Array.isArray(h.games)) {
-        m.top = 0;
-        m.hunt = 0;
+        m['top'] = 0;
+        m['hunt'] = 0;
         /* top and hunt are set to 0 just above */
         h.games.forEach(function (g) {
             if (+g.topPosition === 1)
                 (m).top++;
-            if (+g.playersEaten > (m.hunt))
-                m.hunt = +g.playersEaten;
+            if (+g.playersEaten > (m['hunt']))
+                m['hunt'] = +g.playersEaten;
         });
     }
     return { el: el, m: m };

@@ -644,7 +644,7 @@
             } finally {
                 c._lmFeat = false;
             }
-            if (!c._fMiss || c._fTaint || !P.inkCtx) return true;
+            if (!c._fMiss || c._fTaint || !P['inkCtx']) return true;
             c._close();
             c.into = null;
             box._lmPxN = mark;
@@ -657,7 +657,7 @@
          * no ink yet this frame), else on #canvas itself (the bridge, P.fxBridge) */
         _lmPixiFeatureOut(c: LmFxRuntimeContext, paint: (x: CanvasRenderingContext2D) => void): void {
             const P = this._lmPixi as LmPixiState | null | undefined;
-            const main = P && P.inkCtx as unknown as CanvasRenderingContext2D | null | undefined;
+            const main = P && P['inkCtx'] as unknown as CanvasRenderingContext2D | null | undefined;
             if (!P || !main) return;
             P.fxRouted = (P.fxRouted || 0) + 1;
             const draw = (x: CanvasRenderingContext2D): void => {

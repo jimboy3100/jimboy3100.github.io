@@ -169,7 +169,7 @@
                     legendmod.botNicks = [];
                     ArrayLeaderboardCount.forEach((element) => {
                         botcounter = element.occurrence;
-                        if (_lmLbBotGroup(element.nick, botcounter)) {
+                        if (_lmLbBotGroup(element['nick'], botcounter)) {
                             counterNicks += botcounter;
                             howmanytypesofbots++;
                             legendmod.botNicks[counter] = element;

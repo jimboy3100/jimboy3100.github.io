@@ -158,9 +158,9 @@
         return function (sectionRows, index) {
             for (var sectionIndex = 0; sectionIndex < sectionRows.length; sectionIndex++) {
                 var sectionRow = sectionRows[sectionIndex];
-                if (!sectionRow || sectionRow.key === undefined || sectionRow.key === null)
+                if (!sectionRow || sectionRow['key'] === undefined || sectionRow['key'] === null)
                     continue;
-                var sectionKey = String(sectionRow.key).trim();
+                var sectionKey = String(sectionRow['key']).trim();
                 if (!sectionKey)
                     continue;
                 index[target][sectionKey] = sectionRow;
@@ -175,7 +175,7 @@
         var shopKeys = Object.keys(index.boostCategoryByShopId);
         for (var i = 0; i < shopKeys.length; i++) {
             index.boostCategoryByShopId[shopKeys[i]].sort(function (a, b) {
-                return (Number(a.position) || 0) - (Number(b.position) || 0);
+                return (Number(a['position']) || 0) - (Number(b['position']) || 0);
             });
         }
     }
@@ -183,8 +183,8 @@
     function buildPotionPurchaseForSlot(list, index) {
         for (var i = 0; i < list.length; i++) {
             var row = list[i];
-            if (row && row.potionId && row.slot) {
-                index.potionPurchaseByKey[String(row.potionId) + '|' + String(row.slot)] = row;
+            if (row && row['potionId'] && row['slot']) {
+                index.potionPurchaseByKey[String(row['potionId']) + '|' + String(row['slot'])] = row;
             }
         }
     }
@@ -194,11 +194,11 @@
             var row = list[i];
             if (!row)
                 continue;
-            if (row.purchaseIdForTimedEvent) {
-                index.timeVariablePriceByPurchaseId[String(row.purchaseIdForTimedEvent)] = row;
+            if (row['purchaseIdForTimedEvent']) {
+                index.timeVariablePriceByPurchaseId[String(row['purchaseIdForTimedEvent'])] = row;
             }
-            if (row.timedEventId) {
-                addTo(index.timeVariablePriceByEventId, String(row.timedEventId), row);
+            if (row['timedEventId']) {
+                addTo(index.timeVariablePriceByEventId, String(row['timedEventId']), row);
             }
         }
     }
@@ -213,8 +213,8 @@
         Object.keys(index.achievementsByType).forEach(function (achievementType) {
             var lowerIsBetter = achievementType === 'top_position' || achievementType === 'final_position';
             index.achievementsByType[achievementType].sort(function (a, b) {
-                var aGoal = Number(a && a.goal) || 0;
-                var bGoal = Number(b && b.goal) || 0;
+                var aGoal = Number(a && a['goal']) || 0;
+                var bGoal = Number(b && b['goal']) || 0;
                 return lowerIsBetter ? (bGoal - aGoal) : (aGoal - bGoal);
             });
         });
@@ -223,9 +223,9 @@
     function buildVisualLeagues(list, index) {
         for (var i = 0; i < list.length; i++) {
             var row = list[i];
-            if (!row || !row.leagueName)
+            if (!row || !row['leagueName'])
                 continue;
-            var visualLeagueKey = String(row.leagueName).trim().toLowerCase();
+            var visualLeagueKey = String(row['leagueName']).trim().toLowerCase();
             if (!visualLeagueKey)
                 continue;
             index.visualLeagueRows.push(row);
@@ -237,10 +237,10 @@
     function buildPopupPriorities(list, index) {
         for (var i = 0; i < list.length; i++) {
             var row = list[i];
-            if (!row || row.popupId === undefined || row.popupId === null || row.stateId === undefined || row.stateId === null)
+            if (!row || row['popupId'] === undefined || row['popupId'] === null || row['stateId'] === undefined || row['stateId'] === null)
                 continue;
-            var popupId = String(row.popupId);
-            var popupStateId = String(row.stateId);
+            var popupId = String(row['popupId']);
+            var popupStateId = String(row['stateId']);
             index.popupPriorityRows.push(row);
             addTo(index.popupPriorityByCompositeKey, popupStateId + ':' + popupId, row);
             addTo(index.popupPrioritiesByPopupId, popupId, row);
@@ -252,23 +252,23 @@
     function buildSpineAnimations(list, index) {
         for (var i = 0; i < list.length; i++) {
             var row = list[i];
-            if (!row || !row.productId)
+            if (!row || !row['productId'])
                 continue;
-            var spineProductId = String(row.productId).trim();
+            var spineProductId = String(row['productId']).trim();
             if (!spineProductId)
                 continue;
             addTo(index.spineAnimationsByProductId, spineProductId, row);
             if (!index.spineAnimationByProductAndAction[spineProductId]) {
                 index.spineAnimationByProductAndAction[spineProductId] = Object.create(null);
             }
-            if (row.action !== undefined && row.action !== null) {
-                var spineAction = String(row.action).trim();
+            if (row['action'] !== undefined && row['action'] !== null) {
+                var spineAction = String(row['action']).trim();
                 if (spineAction)
                     index.spineAnimationByProductAndAction[spineProductId][spineAction] = row;
             }
             /* every animation of one product normally points to the same Spine file: the first one is kept */
-            if (row.spineFileName && !index.spineFileByProductId[spineProductId]) {
-                index.spineFileByProductId[spineProductId] = row.spineFileName;
+            if (row['spineFileName'] && !index.spineFileByProductId[spineProductId]) {
+                index.spineFileByProductId[spineProductId] = row['spineFileName'];
             }
         }
     }
@@ -276,7 +276,7 @@
     function buildCellColors(list, index) {
         for (var i = 0; i < list.length; i++) {
             var row = list[i];
-            if (!row || row.origin === undefined || row.origin === null)
+            if (!row || row['origin'] === undefined || row['origin'] === null)
                 continue;
             index.cellColorRows.push(row);
         }
@@ -288,8 +288,8 @@
             if (!row)
                 continue;
             index.freeSkinRows.push(row);
-            if (row.id !== undefined && row.id !== null) {
-                var freeSkinId = String(row.id).trim();
+            if (row['id'] !== undefined && row['id'] !== null) {
+                var freeSkinId = String(row['id']).trim();
                 if (freeSkinId) {
                     index.freeSkinById[freeSkinId] = row;
                     index.freeSkinById[freeSkinId.toLowerCase()] = row;
@@ -302,10 +302,10 @@
     function buildMysterySkinTypes(list, index) {
         for (var i = 0; i < list.length; i++) {
             var row = list[i];
-            if (!row || !row.productIdForGrouping)
+            if (!row || !row['productIdForGrouping'])
                 continue;
-            var mysteryGroupingId = String(row.productIdForGrouping).trim();
-            var mysteryType = String(row.type || '').trim().toLowerCase();
+            var mysteryGroupingId = String(row['productIdForGrouping']).trim();
+            var mysteryType = String(row['type'] || '').trim().toLowerCase();
             if (!mysteryGroupingId)
                 continue;
             index.mysterySkinTypeRows.push(row);
@@ -320,7 +320,7 @@
     function buildLeagueTiers(list, index) {
         for (var i = 0; i < list.length; i++) {
             var row = list[i];
-            if (!row || !row.leagueName)
+            if (!row || !row['leagueName'])
                 continue;
             index.leagueTiers.push(row);
         }
@@ -330,8 +330,8 @@
     function buildLocalizationOverrides(list, index) {
         for (var i = 0; i < list.length; i++) {
             var row = list[i];
-            if (row && row.origin && row.override) {
-                index.localizationOverrideByOrigin[String(row.origin)] = String(row.override);
+            if (row && row['origin'] && row['override']) {
+                index.localizationOverrideByOrigin[String(row['origin'])] = String(row['override']);
             }
         }
     }
@@ -343,10 +343,10 @@
             if (!row)
                 continue;
             index.shopSkinGroups.push(row);
-            if (row.productIdForGrouping) {
-                addTo(index.shopSkinGroupsByGroupingId, String(row.productIdForGrouping), row);
+            if (row['productIdForGrouping']) {
+                addTo(index.shopSkinGroupsByGroupingId, String(row['productIdForGrouping']), row);
             }
-            var skinGroupEndpoints = [row.productIdSkinFrom, row.productIdSkinTo];
+            var skinGroupEndpoints = [row['productIdSkinFrom'], row['productIdSkinTo']];
             for (var skinEndpointIndex = 0; skinEndpointIndex < skinGroupEndpoints.length; skinEndpointIndex++) {
                 if (!skinGroupEndpoints[skinEndpointIndex])
                     continue;
@@ -359,21 +359,21 @@
     function buildShopSkinsTabs(list, index) {
         for (var i = 0; i < list.length; i++) {
             var row = list[i];
-            if (!row || !row.tabDescription)
+            if (!row || !row['tabDescription'])
                 continue;
             index.skinTabs.push(row);
-            index.skinTabByDescription[String(row.tabDescription)] = row;
+            index.skinTabByDescription[String(row['tabDescription'])] = row;
         }
         index.skinTabs.sort(function (a, b) {
-            var aOrder = Number(a && a.tabOrder);
-            var bOrder = Number(b && b.tabOrder);
+            var aOrder = Number(a && a['tabOrder']);
+            var bOrder = Number(b && b['tabOrder']);
             if (!Number.isFinite(aOrder))
                 aOrder = Number.MAX_SAFE_INTEGER;
             if (!Number.isFinite(bOrder))
                 bOrder = Number.MAX_SAFE_INTEGER;
             if (aOrder !== bOrder)
                 return aOrder - bOrder;
-            return String((a && a.tabDescription) || '').localeCompare(String((b && b.tabDescription) || ''));
+            return String((a && a['tabDescription']) || '').localeCompare(String((b && b['tabDescription']) || ''));
         });
     }
     /* Visual - Skin Editor Colors (colorPositionId, rCell / gCell / bCell, rBorder / gBorder / bBorder): the
@@ -381,13 +381,13 @@
     function buildSkinEditorColors(list, index) {
         for (var i = 0; i < list.length; i++) {
             var row = list[i];
-            if (!row || row.colorPositionId === undefined || row.colorPositionId === null)
+            if (!row || row['colorPositionId'] === undefined || row['colorPositionId'] === null)
                 continue;
             index.skinEditorColors.push(row);
-            index.skinEditorColorByPositionId[String(row.colorPositionId)] = row;
+            index.skinEditorColorByPositionId[String(row['colorPositionId'])] = row;
         }
         index.skinEditorColors.sort(function (a, b) {
-            return (Number(a && a.colorPositionId) || 0) - (Number(b && b.colorPositionId) || 0);
+            return (Number(a && a['colorPositionId']) || 0) - (Number(b && b['colorPositionId']) || 0);
         });
     }
     function sectionTable() {

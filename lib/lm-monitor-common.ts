@@ -142,7 +142,7 @@
             const b=document.createElement('button');
             b.type = 'button';
             b.textContent=label;
-            b.dataset.page=String(page);
+            b.dataset['page']=String(page);
             b.disabled=disabled;
             if (active) {
                 b.className = 'active';
@@ -172,14 +172,14 @@
         const to=Math.min((current+1)*PAGE_SIZE,totalItems);
         fragment.appendChild(info(from+'–'+to+' of '+totalItems));
         const focused = document.activeElement;
-        const focusPage = focused?.parentElement === container ? (focused as HTMLButtonElement).dataset.page : undefined;
+        const focusPage = focused?.parentElement === container ? (focused as HTMLButtonElement).dataset['page'] : undefined;
         const focusLabel = focused?.textContent;
         container.replaceChildren(fragment);
         state.first = container.children[0];
         state.count = container.children.length;
         pagerStates.set(container, state);
         if (focusPage !== undefined) {
-            const next = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(b => b.dataset.page === focusPage && b.textContent === focusLabel);
+            const next = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(b => b.dataset['page'] === focusPage && b.textContent === focusLabel);
             const fallback = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(b => b.className === 'active');
             (next && !next.disabled ? next : fallback)?.focus({ preventScroll: true });
         }

@@ -79,30 +79,30 @@
     function cleanEntry(id: string, e: unknown): LmMobileControlPos | null {
         var c = own(CTL, id) ? CTL[id] : null;
         if (!c || !isObj(e)) return null;
-        var cx = num(e.cx, 0, 1), cy = num(e.cy, 0, 1);
+        var cx = num(e['cx'], 0, 1), cy = num(e['cy'], 0, 1);
         if (cx === null || cy === null) return null;
         var out: LmMobileControlPos = { cx: cx, cy: cy };
         if (c.zone) {
-            var w = num(e.w, LIM.zw[0], LIM.zw[1]), h = num(e.h, LIM.zh[0], LIM.zh[1]);
+            var w = num(e['w'], LIM.zw[0], LIM.zw[1]), h = num(e['h'], LIM.zh[0], LIM.zh[1]);
             if (w === null || h === null) return null;
             out.w = w; out.h = h;
             return out;
         }
-        var s = num(e.s, LIM.s[0], LIM.s[1]);
+        var s = num(e['s'], LIM.s[0], LIM.s[1]);
         out.s = s === null ? 1 : s;
-        var o = e.o === undefined || e.o === null ? null : num(e.o, LIM.o[0], LIM.o[1]);
+        var o = e['o'] === undefined || e['o'] === null ? null : num(e['o'], LIM.o[0], LIM.o[1]);
         if (o !== null) out.o = o;
         /* only an explicit choice hides a control, and only one that may be hidden */
-        if (c.hide && e.hide === true) out.hide = true;
+        if (c.hide && e['hide'] === true) out.hide = true;
         return out;
     }
     function cleanLayout(l: unknown): LmMobileLayout | null {
-        if (!isObj(l) || !isObj(l.controls)) return null;
+        if (!isObj(l) || !isObj(l['controls'])) return null;
         var out: LmMobileLayout = { controls: {} }, n = 0;
         CONTROLS.forEach(function (c) {
-            if (!own(l.controls, c.id)) return;
+            if (!own(l['controls'], c.id)) return;
             /* l.controls: an object (isObj above) */
-            var e = cleanEntry(c.id, ((l.controls) as { [id: string]: unknown })[c.id]);
+            var e = cleanEntry(c.id, ((l['controls']) as { [id: string]: unknown })[c.id]);
             if (e) { out.controls[c.id] = e; n++; }
         });
         return n ? out : null;
@@ -117,7 +117,7 @@
     }
     function cleanPair(p: unknown): LmMobileLayoutPair {
         if (!isObj(p)) return { landscape: null, portrait: null };
-        return { landscape: cleanLayout(p.landscape), portrait: cleanLayout(p.portrait) };
+        return { landscape: cleanLayout(p['landscape']), portrait: cleanLayout(p['portrait']) };
     }
     function emptyStore(): LmMobileLayoutStore {
         return { v: 1, current: { landscape: null, portrait: null }, named: {}, active: null, snap: true, barBottom: false };
@@ -127,22 +127,22 @@
         var st = emptyStore(), text = typeof raw === 'string' ? raw : '';
         if (typeof raw === 'string') { try { raw = JSON.parse(raw); } catch (e) { raw = null; } }
         if (!isObj(raw)) { if (broken && text) broken(text); return st; }
-        st.current = cleanPair(raw.current);
-        if (isObj(raw.named)) {
+        st.current = cleanPair(raw['current']);
+        if (isObj(raw['named'])) {
             var n = 0;
-            Object.keys(raw.named).forEach(function (k) {
+            Object.keys(raw['named']).forEach(function (k) {
                 if (n >= MAX_NAMED) return;
                 var nm = cleanName(k);
                 /* raw.named: an object (isObj above) */
-                if (!nm || own(st.named, nm) || !isObj(((raw.named) as { [name: string]: unknown })[k])) return;
-                st.named[nm] = cleanPair(((raw.named) as { [name: string]: unknown })[k]);
+                if (!nm || own(st.named, nm) || !isObj(((raw['named']) as { [name: string]: unknown })[k])) return;
+                st.named[nm] = cleanPair(((raw['named']) as { [name: string]: unknown })[k]);
                 n++;
             });
         }
-        var a = cleanName(raw.active);
+        var a = cleanName(raw['active']);
         st.active = a && own(st.named, a) ? a : null;
-        if (typeof raw.snap === 'boolean') st.snap = raw.snap;
-        if (typeof raw.barBottom === 'boolean') st.barBottom = raw.barBottom;
+        if (typeof raw['snap'] === 'boolean') st.snap = raw['snap'];
+        if (typeof raw['barBottom'] === 'boolean') st.barBottom = raw['barBottom'];
         return st;
     }
     function hasLayout(st: LmMobileLayoutStore | null | undefined) {
@@ -436,7 +436,7 @@
             setStyle(slot, 'transform', 'scale(' + s.toFixed(3) + ')');
             setStyle(slot, 'opacity', String(e.o !== undefined ? e.o : H.prefs.btnOpacity));
         });
-        var z = lay && lay.controls.joystick;
+        var z = lay && lay.controls['joystick'];
         if (z) {
             var zr = entryRect(z, null, v.w, v.h);
             if (H.fitRect) zr = H.fitRect(zr);

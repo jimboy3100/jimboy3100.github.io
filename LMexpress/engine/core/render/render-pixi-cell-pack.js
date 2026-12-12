@@ -1011,7 +1011,7 @@
             /* PixiJS (#74 C3): see _lmCellPack */
             var _pxJPack = this._lmPixi, _pxJSlotCell = !!(_pxJPack && this._lmPxOrd);
             if (_pxJPack)
-                _pxJPack.packSlot = false;
+                _pxJPack['packSlot'] = false;
             /* #201: viruses and ejected mass keep their flat look in the sphere mode (skin layer -1.25) */
             var _lm25Ej = this._lm25Req === true;
             var showSkins = lmSkinsShown();
@@ -1413,7 +1413,7 @@
                     if (_pxJSlotCell) {
                         cell._lmFgLab = this._glSkinFrame;
                         if (_pxJPack)
-                            _pxJPack.packSlot = true;
+                            _pxJPack['packSlot'] = true;
                         continue;
                     }
                     if (skinRes.video && this._lmPixiVideoCan && this._lmPixiVideoCan()) {
@@ -1421,7 +1421,7 @@
                         continue;
                     }
                     if (_pxJPack)
-                        _pxJPack.packSlot = true;
+                        _pxJPack['packSlot'] = true;
                     return this._lmAbortCellBatch(cellsArray, Math.min(jellyIdxValid, jellyDrawCount));
                 }
                 var nativeVideo = !!(skinRes.video && skinRes.layer >= 0);
@@ -1582,7 +1582,7 @@
             }
             if (videoIncomplete) {
                 if (_pxJPack)
-                    _pxJPack.packSlot = true;
+                    _pxJPack['packSlot'] = true;
                 return this._lmAbortCellBatch(cellsArray, Math.min(jellyIdxValid, jellyDrawCount));
             }
             /*
@@ -1622,7 +1622,7 @@
              * of _lmPixiCanScene was still needed (#115 G01). */
             var _pxPack = this._lmPixi, _pxSlotCell = !!(_pxPack && this._lmPxOrd);
             if (_pxPack)
-                _pxPack.packSlot = false;
+                _pxPack['packSlot'] = false;
             /* #201: ejected mass keeps its flat look in the sphere mode (skin layer -1.25: no skin, no virus) */
             var _lm25Ej = this._lm25Req === true;
             var count = 0;
@@ -1931,11 +1931,11 @@
                         if (_pxSlotCell) {
                             cell._lmFgLab = this._glSkinFrame;
                             if (_pxPack)
-                                _pxPack.packSlot = true;
+                                _pxPack['packSlot'] = true;
                             continue;
                         }
                         if (_pxPack)
-                            _pxPack.packSlot = true;
+                            _pxPack['packSlot'] = true;
                         this._lmPackNoSkin = true;
                         return this._lmAbortCellBatch(cellsArray);
                     }
@@ -1952,11 +1952,11 @@
                                     if (_pxSlotCell) {
                                         cell._lmFgLab = this._glSkinFrame;
                                         if (_pxPack)
-                                            _pxPack.packSlot = true;
+                                            _pxPack['packSlot'] = true;
                                         continue;
                                     }
                                     if (_pxPack)
-                                        _pxPack.packSlot = true;
+                                        _pxPack['packSlot'] = true;
                                     return this._lmAbortCellBatch(cellsArray);
                                 }
                                 mappedLayer = this._lmPixiVideoLayer(skinUrl, cell, false);
@@ -1967,7 +1967,7 @@
                                     if (_pxSlotCell) {
                                         cell._lmFgLab = this._glSkinFrame;
                                         if (_pxPack)
-                                            _pxPack.packSlot = true;
+                                            _pxPack['packSlot'] = true;
                                         continue;
                                     }
                                     videoIncomplete = true;
@@ -1999,11 +1999,11 @@
                                 if (_pxSlotCell) {
                                     cell._lmFgLab = this._glSkinFrame;
                                     if (_pxPack)
-                                        _pxPack.packSlot = true;
+                                        _pxPack['packSlot'] = true;
                                     continue;
                                 }
                                 if (_pxPack)
-                                    _pxPack.packSlot = true;
+                                    _pxPack['packSlot'] = true;
                                 return this._lmAbortCellBatch(cellsArray);
                             }
                         }
@@ -2107,11 +2107,11 @@
                     if (_pxSlotCell) {
                         cell._lmFgLab = this._glSkinFrame;
                         if (_pxPack)
-                            _pxPack.packSlot = true;
+                            _pxPack['packSlot'] = true;
                         continue;
                     }
                     if (_pxPack)
-                        _pxPack.packSlot = true;
+                        _pxPack['packSlot'] = true;
                     this._lmPackNoSkin = true;
                     return this._lmAbortCellBatch(cellsArray);
                 }
@@ -2168,7 +2168,7 @@
             }
             if (videoIncomplete) {
                 if (_pxPack)
-                    _pxPack.packSlot = true;
+                    _pxPack['packSlot'] = true;
                 return this._lmAbortCellBatch(cellsArray);
             }
             var _contourHW = defaultmapsettings.cellContours ? 10 : 0;

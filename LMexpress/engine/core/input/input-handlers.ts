@@ -237,7 +237,7 @@
             if (resized) region.style.maxHeight = mh;
             /* the plugin's thumb and range follow the list's content too (a list that scrolls
              * natively while the plugin is missing needs nothing) */
-            var psFn = typeof $ === 'function' && $.fn ? $.fn.perfectScrollbar : null, sh = region.scrollHeight;
+            var psFn = typeof $ === 'function' && $.fn ? $.fn['perfectScrollbar'] : null, sh = region.scrollHeight;
             if (resized || (typeof psFn === 'function' && !psFn._lmStandIn && (region !== st.psRegion || sh !== st.psSH))) {
                 try { $(region).perfectScrollbar('update'); } catch (e) { }
                 st.psRegion = region;
@@ -522,8 +522,8 @@
     function _lmReleaseHeldInputs() {
         /* the radial menu closes without running anything: released below, its key ran the
          * command pointed at as if the player had let go there */
-        if (window.LMSmallTools && typeof window.LMSmallTools.radialClose === 'function') {
-            try { window.LMSmallTools.radialClose(); } catch (e) { }
+        if (window.LMSmallTools && typeof window.LMSmallTools['radialClose'] === 'function') {
+            try { window.LMSmallTools['radialClose'](); } catch (e) { }
         }
         _lmReleaseHeldKeys();
         /* Mouse buttons held while focus leaves never get mouseup either: replay it. */
@@ -768,7 +768,7 @@
         if (window._lmSettingsReload) return;
         /* any player of ours alive (P1 or a multibox unit: lmMbLiving, the one rule), not only P1 */
         if (ogario.play || (typeof lmMbLiving === 'function' && lmMbLiving() > 0)) {
-            return textLanguage.exit;
+            return textLanguage['exit'];
         } else {
             return;
         }

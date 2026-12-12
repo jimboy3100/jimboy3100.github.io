@@ -222,7 +222,7 @@ function irenderfromagario() {
     var labelPainter = drawRender;
     /* a line of drawRender._chatLookup (application.chatHistory / commandHistory: LmChatLine) with a text */
     function lmBubbleLine(ce) {
-        return !!ce && typeof ce.message === 'string' && ce.message !== '';
+        return !!ce && typeof ce['message'] === 'string' && ce['message'] !== '';
     }
     ( /** @this {LmCell} */function () {
         /** @this {LmCell} @param {number} mass @returns {boolean} */
@@ -590,7 +590,7 @@ function irenderfromagario() {
             if (!lmBubbleLine(ce))
                 return null;
             var age = LM.time - ce.time;
-            return age >= 0 && (ce.voiceActivity === true || age < 15000) ? ce : null;
+            return age >= 0 && (ce['voiceActivity'] === true || age < 15000) ? ce : null;
         };
         /* Draws the bubble of chat line ce, last of the cell's text (as before). Placed from the
          * nick layout whether or not the nick is shown, so hiding names does not move it.

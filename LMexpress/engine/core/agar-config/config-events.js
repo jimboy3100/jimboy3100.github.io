@@ -23,9 +23,9 @@ window.getAgarTimedEventInfo =
         if (!timed) {
             return null;
         }
-        var reward = timed.bonusId
+        var reward = timed['bonusId']
             ? window
-                .getAgarRewardInfo(timed.bonusId)
+                .getAgarRewardInfo(timed['bonusId'])
             : null;
         var variables = index
             .timeVariablePriceByEventId[eventId] ||
@@ -40,8 +40,7 @@ window.getAgarTimedEventInfo =
             ? variables[0]
             : null;
         var purchaseId = variable
-            ? variable
-                .purchaseIdForTimedEvent
+            ? variable['purchaseIdForTimedEvent']
             : null;
         var purchase = purchaseId
             ? window
@@ -51,8 +50,7 @@ window.getAgarTimedEventInfo =
             ? (Number(purchase
                 .currencyAmount) || 0)
             : null;
-        var intervalMins = Number(timed
-            .intervalMins);
+        var intervalMins = Number(timed['intervalMins']);
         var totalSeconds = Number.isFinite(intervalMins)
             ? (intervalMins *
                 60)
@@ -64,8 +62,7 @@ window.getAgarTimedEventInfo =
             var remaining = Math.max(0, Number(secondsRemaining));
             var elapsed = Math.max(0, totalSeconds -
                 remaining);
-            var everySeconds = (Number(variable
-                .everyXMins) || 0) *
+            var everySeconds = (Number(variable['everyXMins']) || 0) *
                 60;
             if (everySeconds >
                 0) {
@@ -73,8 +70,7 @@ window.getAgarTimedEventInfo =
                     everySeconds);
                 currentPrice -=
                     steps *
-                        (Number(variable
-                            .decreaseCurrencyAmountBy) || 0);
+                        (Number(variable['decreaseCurrencyAmountBy']) || 0);
             }
         }
         if (currentPrice !==
@@ -87,11 +83,11 @@ window.getAgarTimedEventInfo =
         }
         return {
             eventId: eventId,
-            type: timed.type,
-            action: timed.action,
-            intervalMins: timed.intervalMins,
-            resetStrategy: timed.resetStrategy,
-            bonusId: timed.bonusId,
+            type: timed['type'],
+            action: timed['action'],
+            intervalMins: timed['intervalMins'],
+            resetStrategy: timed['resetStrategy'],
+            bonusId: timed['bonusId'],
             reward: reward,
             purchaseId: purchaseId,
             basePrice: purchase
@@ -104,12 +100,10 @@ window.getAgarTimedEventInfo =
                     .currencyProductId
                 : null,
             priceDecreaseEveryMins: variable
-                ? (Number(variable
-                    .everyXMins) || 0)
+                ? (Number(variable['everyXMins']) || 0)
                 : 0,
             priceDecreaseAmount: variable
-                ? (Number(variable
-                    .decreaseCurrencyAmountBy) || 0)
+                ? (Number(variable['decreaseCurrencyAmountBy']) || 0)
                 : 0,
             raw: timed,
             rawVariablePrice: variable,
@@ -169,10 +163,10 @@ window.getAgarLeagueTierFromLevel =
             var row = index
                 .leagueTiers[i];
             if (!row ||
-                !row.leagueName) {
+                !row['leagueName']) {
                 continue;
             }
-            var name = String(row.leagueName)
+            var name = String(row['leagueName'])
                 .trim();
             var id = name
                 .toLowerCase();
@@ -185,8 +179,8 @@ window.getAgarLeagueTierFromLevel =
                 id === 'friends') {
                 continue;
             }
-            var levelFrom = Number(row.levelFrom);
-            var levelTo = Number(row.levelTo);
+            var levelFrom = Number(row['levelFrom']);
+            var levelTo = Number(row['levelTo']);
             if (!Number.isFinite(levelFrom) ||
                 !Number.isFinite(levelTo)) {
                 continue;
@@ -204,9 +198,9 @@ window.getAgarLeagueTierFromLevel =
                             ' League' /* i18n-ok: league tier suffix strip */),
                     levelFrom: levelFrom,
                     levelTo: levelTo,
-                    spread: Number(row.spread) ||
+                    spread: Number(row['spread']) ||
                         0,
-                    topSize: Number(row.topSize) ||
+                    topSize: Number(row['topSize']) ||
                         0,
                     raw: row
                 };

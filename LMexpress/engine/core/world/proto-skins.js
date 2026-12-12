@@ -332,8 +332,7 @@
                             var customSkinExists = customSkinConfig
                                 .some(function (item) {
                                 return (item &&
-                                    item
-                                        .productId ===
+                                    item['productId'] ===
                                         createdSkinId);
                             });
                             if (!customSkinExists) {

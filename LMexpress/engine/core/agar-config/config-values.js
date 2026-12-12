@@ -259,18 +259,15 @@ window.getAgarVisualLeague =
             return null;
         }
         var parsed = window
-            .parseAgarLeagueColor(row.outlineColor);
+            .parseAgarLeagueColor(row['outlineColor']);
         return {
-            leagueName: row
-                .leagueName,
-            localeTag: row
-                .localeTag ||
+            leagueName: row['leagueName'],
+            localeTag: row['localeTag'] ||
                 null,
-            icon: row
-                .icon ||
+            icon: row['icon'] ||
                 null,
             isTiered: window
-                .parseAgarConfigBoolean(row.isTiered, false),
+                .parseAgarConfigBoolean(row['isTiered'], false),
             outlineColor: parsed,
             css: parsed.valid
                 ? parsed.css
@@ -293,9 +290,9 @@ window.getAgarVisualLeague =
         if (!map)
             return fallback;
         var row = map[key];
-        if (!row || window.isAgarUnavailableConfigValue(row.value))
+        if (!row || window.isAgarUnavailableConfigValue(row['value']))
             return fallback;
-        return row.value;
+        return row['value'];
     }
     /** @param {string} key @param {unknown} fallback */
     window.getAgarMinimapSetting = function (key, fallback) {

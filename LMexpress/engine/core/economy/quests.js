@@ -22,8 +22,7 @@
              * GameConfiguration owns conversion.
              */
             var divisor = visual
-                ? Number(visual
-                    .serverConversionDivisor)
+                ? Number(visual['serverConversionDivisor'])
                 : 1;
             if (!Number.isFinite(divisor) ||
                 divisor <= 0) {
@@ -59,9 +58,9 @@
              * Prefer the exact configured user-facing description.
              */
             if (visual &&
-                visual.description) {
+                visual['description']) {
                 description =
-                    String(visual.description);
+                    String(visual['description']);
                 if (description.indexOf('{0}') !== -1) {
                     description =
                         description.replace(/\{0\}/g, String(displayGoal));
@@ -215,13 +214,13 @@
                     var now = Date.now(), raws = [];
                     for (var qi = 0; qi < list.length; qi++) {
                         var q = list[qi];
-                        if (!q || !q.raw)
+                        if (!q || !q['raw'])
                             continue;
                         var qExpiresAt = Number(q.expiresAt) || 0;
                         var left = Math.ceil((qExpiresAt - now) / 1000);
                         if (left <= 0)
                             continue;
-                        raws.push(Object.assign({}, q.raw, { expiresInSeconds: left, _lmExpiresAt: qExpiresAt }));
+                        raws.push(Object.assign({}, q['raw'], { expiresInSeconds: left, _lmExpiresAt: qExpiresAt }));
                     }
                     _lmQuestApp.displayActiveQuests(raws);
                 }, Math.min(30000, Math.max(1000, questNextExpiry - Date.now() + 250)));

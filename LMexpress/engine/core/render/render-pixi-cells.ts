@@ -113,8 +113,8 @@
                 var geom = new X.Geometry({ attributes: attrs, indexBuffer: ib, topology: 'triangle-list' });
                 var res: LmPixiCellShader["resources"] = { lmJelly: P.jellyU };
                 if (!stroke) {
-                    res.u_skinArray = P.skinNone;
-                    res.u_skinArray2 = P.skinNone;
+                    res['u_skinArray'] = P.skinNone;
+                    res['u_skinArray2'] = P.skinNone;
                 }
                 var prog = new X.GlProgram({ vertex: stroke ? G.strokeVs : G.fillVs, fragment: stroke ? G.strokeFs : G.fillFs, name: stroke ? 'lm-jelly-band' : 'lm-jelly' });
                 var m = new X.Mesh({ geometry: geom, shader: new X.Shader({ glProgram: prog, resources: res }) });
@@ -233,8 +233,8 @@
             P.jellyU.update();
             if (ord) P.jellyFill.mesh.visible = P.jellyBand.mesh.visible = false;
             var ss = this._lmSkinSrc, s0 = (ss && ss[0]) || P.skinNone, s1 = (ss && ss[1]) || s0, res = P.jellyFill.mesh.shader.resources;
-            if (res.u_skinArray !== s0) res.u_skinArray = s0;
-            if (res.u_skinArray2 !== s1) res.u_skinArray2 = s1;
+            if (res['u_skinArray'] !== s0) res['u_skinArray'] = s0;
+            if (res['u_skinArray2'] !== s1) res['u_skinArray2'] = s1;
         },
         /* the skin upload program of this context and the first skin texture array (a PixiJS texture
          * array source, _lmGlSkinArrayMake); the upload queue and layers are the WebGL ones */
@@ -331,7 +331,7 @@
             /* (jelly: that pack changed the counts the uploaded index lists are compared with) */
             this._lmAbortCellBatch(cellsArray, jelly ? 0 : undefined);
             if (!this._lmPixiCanScene(cellsArray)) {
-                P.packSlot = false;
+                P['packSlot'] = false;
                 this._lmPackNoSkin = false;
                 return -1;
             }
@@ -1009,7 +1009,7 @@
             if (!S || !S.ctx || !S.src || !S.sprite || !S.used || S.lastF !== f) return null;
             var frame = P.frameN || 0;
             if (S.nativeBodyF === frame || (P.liveSuffixJournal && P.liveSuffixJournal.has(S))) {
-                P.linkFail = 'Pixi ordered slot reused after native suffix';
+                P['linkFail'] = 'Pixi ordered slot reused after native suffix';
                 return null;
             }
             var t = O.t, x = S.ctx;
@@ -1055,7 +1055,7 @@
                 P.liveSuffixJournal.forEach(function (tx) { if (tx && !tx.bailed && tx.ops.length > 0) openJournal = true; });
                 P.liveSuffixJournal.clear();
                 if (openJournal) {
-                    P.linkFail = 'unfinalized live suffix journal before sync';
+                    P['linkFail'] = 'unfinalized live suffix journal before sync';
                     return;
                 }
             }
@@ -1155,12 +1155,12 @@
                 var ordJ = !!this._lmPxOrd;
                 var jn = this._lmJellyPack(cellsArray);
                 /* (#115 G01) ordered by the hint but no cell needed its slot: as without the hint */
-                if (ordJ && P.ordHintF === this._glSkinFrame && jn >= 0 && P.packSlot !== true) {
+                if (ordJ && P.ordHintF === this._glSkinFrame && jn >= 0 && P['packSlot'] !== true) {
                     jn = this._lmPixiOrdHintMiss(cellsArray, true);
                     ordJ = !!this._lmPxOrd;
                 }
                 /* a cell only Canvas2D can draw (C3, _lmCellPack): the frame as an ordered one */
-                if (jn < 0 && !ordJ && P.packSlot === true && this._lmPixiOrdOk()) {
+                if (jn < 0 && !ordJ && P['packSlot'] === true && this._lmPixiOrdOk()) {
                     /* (_lmPixiCanScene's second try: the gate again with the ordered mode) */
                     this._lmPxOrd = true;
                     if (this.canUseWebGLScene(cellsArray)) {
@@ -1197,17 +1197,17 @@
                 P.cellData = bigger;
                 P.cellMax = grown;
                 var cellArenas = (P as { arenas?: Record<string, LmPixiTextArena> | null }).arenas;
-                if (cellArenas && cellArenas.cells) cellArenas.cells.data = bigger;
+                if (cellArenas && cellArenas['cells']) cellArenas['cells'].data = bigger;
             }
             /* skins only once the arrays are there (_lmPixiSkinsMake) */
             var n = this._lmCellPack(cellsArray, P.cellData, P.cellMax, !this.glSkinArray);
             /* (#115 G01) ordered by the hint but no cell needed its slot: as without the hint */
-            if (this._lmPxOrd && P.ordHintF === this._glSkinFrame && n >= 0 && P.packSlot !== true) {
+            if (this._lmPxOrd && P.ordHintF === this._glSkinFrame && n >= 0 && P['packSlot'] !== true) {
                 n = this._lmPixiOrdHintMiss(cellsArray, false);
             }
             /* a cell whose skin or video only Canvas2D can draw (#74 PX-04a/B41 C3): this frame
              * again as an ordered one, that cell on a canvas of its own in its place */
-            if (n < 0 && !this._lmPxOrd && P.packSlot === true && this._lmPixiOrdOk()) {
+            if (n < 0 && !this._lmPxOrd && P['packSlot'] === true && this._lmPixiOrdOk()) {
                 /* (_lmPixiCanScene's second try: the gate again with the ordered mode) */
                 this._lmPxOrd = true;
                 if (this.canUseWebGLScene(cellsArray)) {
@@ -1257,8 +1257,8 @@
             var ss = this._lmSkinSrc, s0 = (ss && ss[0]) || P.skinNone, s1 = (ss && ss[1]) || s0;
             for (var k = 0; k < 2; k++) {
                 var res = (k ? P.cellsGlow : P.cells).shader.resources;
-                if (res.u_skinArray !== s0) res.u_skinArray = s0;
-                if (res.u_skinArray2 !== s1) res.u_skinArray2 = s1;
+                if (res['u_skinArray'] !== s0) res['u_skinArray'] = s0;
+                if (res['u_skinArray2'] !== s1) res['u_skinArray2'] = s1;
             }
             /* (the ordered runs draw from it too: _lmPixiOrdSeg) */
             if (n > 0) P.cellBuf.update(n * 40);
@@ -1475,7 +1475,7 @@
         _lmPixiSuffixTarget(cell: LmCell, style: CanvasRenderingContext2D, allowShadow: boolean, allowJelly: boolean, mirror = false, allowSpecialHue = false): { tx: LmLiveSuffixTx; target: LmLiveTailTarget } | null {
             var P = this._lmPixi as LmPixiCellState | null | undefined, O = this._lmPxO, LM = window.legendmod;
             var ms = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null;
-            if (!P || P.linkFail || !P.fxOk || !P.renderer || !P.canvas || !P.textPool || !O || !LM || !this._lmPixiActive()) return null;
+            if (!P || P['linkFail'] || !P.fxOk || !P.renderer || !P.canvas || !P.textPool || !O || !LM || !this._lmPixiActive()) return null;
             /* #74 C5 (B44): replay, Expanding Land and the 'The Dying Light' nick take this route too.
              * A replay colour filter is the slot context's filter (Cell.draw), refused below; the
              * Expanding Land deformation moves cell.x/y or translates the slot context while
@@ -1566,7 +1566,7 @@
         },
         _lmPixiLiveMaskReserveAbort(t: LmLiveTailTarget, nodes: LmPixiWorldNode[], spriteBefore: number, graphicBefore: number, operationActiveN: number): void {
             var P = t.P, pool = t.pool, layer = t.layer;
-            if (P.linkFail) return;
+            if (P['linkFail']) return;
             var active = pool._lmPxN || 0;
             var safe = active === operationActiveN;
             type Owned = LmPixiWorldNode & {
@@ -1597,7 +1597,7 @@
                 } catch (e) { safe = false; }
             }
             if (!safe) {
-                P.linkFail = 'B42 reserve rollback could not prove safe ownership';
+                P['linkFail'] = 'B42 reserve rollback could not prove safe ownership';
                 return;
             }
             layer.spriteN = spriteBefore;
@@ -1605,9 +1605,9 @@
         },
         _lmPixiLiveTailInsert(t: LmLiveTailTarget, nodes: LmPixiWorldNode[], configure: () => void): 'committed' | 'failed' {
             var pool = t.pool, ch = pool.children, activeN = pool._lmPxN ?? 0;
-            if (t.P.linkFail || !nodes.length) return 'failed';
+            if (t.P['linkFail'] || !nodes.length) return 'failed';
             if (!Number.isSafeInteger(activeN) || activeN < 0 || activeN > ch.length) {
-                t.P.linkFail = 'B36 invalid active prefix length';
+                t.P['linkFail'] = 'B36 invalid active prefix length';
                 return 'failed';
             }
             var anchorIdx = ch.indexOf(t.anchor);
@@ -1626,7 +1626,7 @@
                 return true;
             };
             if (new Set(prefix).size !== activeN || !valid([], activeN)) {
-                t.P.linkFail = 'B36 invalid original active prefix';
+                t.P['linkFail'] = 'B36 invalid original active prefix';
                 return 'failed';
             }
             if (anchorIdx < 0 || anchorIdx >= activeN) return 'failed';
@@ -1639,7 +1639,7 @@
                 var parent = (nd as NodeState).parent;
                 if (parent && parent !== pool) return 'failed';
                 if ((parent === pool) !== ch.includes(nd)) {
-                    t.P.linkFail = 'B36 inconsistent borrowed node parent';
+                    t.P['linkFail'] = 'B36 inconsistent borrowed node parent';
                     return 'failed';
                 }
             }
@@ -1696,7 +1696,7 @@
                     // Restore count only if the original active order is exactly intact.
                     var count = pool._lmPxN ?? 0;
                     if (!valid([], count)) unsafe = true;
-                    if (unsafe) t.P.linkFail = 'B36 live suffix rollback could not prove original prefix';
+                    if (unsafe) t.P['linkFail'] = 'B36 live suffix rollback could not prove original prefix';
                     else pool._lmPxN = activeN;
                 }
             }
@@ -1737,7 +1737,7 @@
                     var shSp = this._lmPixiRemovedReserve(layer, op.img);
                     var bodySp = this._lmPixiRemovedReserve(layer, op.img);
                     if (!shSp || !bodySp || shSp === bodySp || shSp.destroyed || bodySp.destroyed) {
-                        if (!P.linkFail) this._lmPixiPolygonShadowRollback(P, shMark);
+                        if (!P['linkFail']) this._lmPixiPolygonShadowRollback(P, shMark);
                         return false;
                     }
                     if (this._lmPixiLiveTailInsert(t, [shSp as unknown as LmPixiWorldNode, bodySp as unknown as LmPixiWorldNode], function () {
@@ -1760,7 +1760,7 @@
                         bodySp!.alpha = st.globalAlpha;
                         bodySp!.filters = null;
                     }) !== 'committed') {
-                        if (!P.linkFail) this._lmPixiPolygonShadowRollback(P, shMark);
+                        if (!P['linkFail']) this._lmPixiPolygonShadowRollback(P, shMark);
                         return false;
                     }
                     (layer.removedFiltered || (layer.removedFiltered = [])).push(shSp);
@@ -1782,7 +1782,7 @@
                 ok = true;
                 return true;
             } finally {
-                if (!ok && !P.linkFail && t.pool._lmPxN === t.beforeN) layer.spriteN = before;
+                if (!ok && !P['linkFail'] && t.pool._lmPxN === t.beforeN) layer.spriteN = before;
             }
         },
         _lmPixiLivePictureCommit(t: LmLiveTailTarget, op: LmLiveSuffixPicture): boolean {
@@ -1835,7 +1835,7 @@
                 ok = true;
                 return true;
             } finally {
-                if (!ok && !P.linkFail && t.pool._lmPxN === t.beforeN) layer.spriteN = before;
+                if (!ok && !P['linkFail'] && t.pool._lmPxN === t.beforeN) layer.spriteN = before;
             }
         },
         _lmPixiLiveCircleCommit(t: LmLiveTailTarget, x: number, y: number, r: number, width: number, rgba: number[], st: LmLiveSuffixState, isFill: boolean, shadowPlan: LmPolygonShadowPlan | null, jelly?: LmLiveSuffixJelly): boolean {
@@ -1941,8 +1941,8 @@
                 return false;
             } finally {
                 if (!ok) {
-                    if (!P.linkFail && t.pool._lmPxN === t.beforeN) layer.virusGraphicN = gBefore;
-                    if (!P.linkFail) this._lmPixiPolygonShadowRollback(P, shMark);
+                    if (!P['linkFail'] && t.pool._lmPxN === t.beforeN) layer.virusGraphicN = gBefore;
+                    if (!P['linkFail']) this._lmPixiPolygonShadowRollback(P, shMark);
                 }
             }
         },
@@ -2061,7 +2061,7 @@
                     } else if (op.kind === 'clippedSkin' || op.kind === 'clippedVideo') {
                         if (!op.clip || !this._lmPixiLiveClipSourceValid(op)) {
                             var P2 = this._lmPixi as LmPixiCellState | null | undefined;
-                            if (P2) P2.linkFail = 'B41 clipped source changed before replay';
+                            if (P2) P2['linkFail'] = 'B41 clipped source changed before replay';
                             throw new Error('B41 clipped source changed before replay');
                         }
                         ctx.clip(op.clip.path);
@@ -2069,7 +2069,7 @@
                     } else if (op.kind === 'special') {
                         if (!this._lmPixiLiveSpecialSourceValid(op)) {
                             var P3 = this._lmPixi as LmPixiCellState | null | undefined;
-                            if (P3) P3.linkFail = 'B43 special source changed before replay';
+                            if (P3) P3['linkFail'] = 'B43 special source changed before replay';
                             throw new Error('B43 special source changed before replay');
                         }
                         ctx.drawImage(op.img as unknown as CanvasImageSource, op.x, op.y, op.w, op.h);
@@ -2079,7 +2079,7 @@
                         op.kind === 'merge' || op.kind === 'chat') {
                         if (!this._lmPixiLiveSourceValid(op)) {
                             var P = this._lmPixi as LmPixiCellState | null | undefined;
-                            if (P) P.linkFail = 'live suffix raster source mutated before replay';
+                            if (P) P['linkFail'] = 'live suffix raster source mutated before replay';
                             throw new Error('live suffix raster source mutated');
                         }
                         // Preserve the original 3-argument Canvas call for indicators.
@@ -2108,7 +2108,7 @@
             var tx = journal && journal.get(S);
             if (!tx) return;
             if (tx.cell !== cell || tx.frame !== (P.frameN || 0)) {
-                if (!P.linkFail) P.linkFail = 'B38 live suffix barrier owner mismatch';
+                if (!P['linkFail']) P['linkFail'] = 'B38 live suffix barrier owner mismatch';
                 return;
             }
             if (tx.bailed) return;
@@ -2121,7 +2121,7 @@
                 // A replay can fail after painting earlier operations. Retrying
                 // would blend them twice. Existing B36 pre-render guards retire
                 // this incomplete stage; leave the journal sealed until finish.
-                if (!P.linkFail) P.linkFail = 'B38 live suffix barrier replay failed';
+                if (!P['linkFail']) P['linkFail'] = 'B38 live suffix barrier replay failed';
             }
         },
         _lmPixiSuffixCommitOp(t: LmLiveTailTarget, op: LmLiveSuffixOp, mirror = false): boolean {
@@ -2165,7 +2165,7 @@
         },
         _lmPixiMirrorReady(P: LmPixiCellState, S: LmPixiRasterSlot, tx: LmLiveSuffixTx, f: number, expectedVisible = true): boolean {
             if (!this._lmPixiMirrorOwned(P, S, tx, f) ||
-                P.linkFail || !P.liveJellyRasterProbe || !P.liveJellyNativeProbe ||
+                P['linkFail'] || !P.liveJellyRasterProbe || !P.liveJellyNativeProbe ||
                 tx.bailed || !tx.rasterBacked || !tx.rasterBodyPainted ||
                 tx.rasterPainted !== tx.ops.length ||
                 S.suffixBarrierF === f || S.nativeBodyF === tx.frame ||
@@ -2243,7 +2243,7 @@
                         bad(n);
                 } catch (e) { bad(n); }
             }
-            if (unsafe && !P.linkFail) P.linkFail = 'B39D native rollback unsafe';
+            if (unsafe && !P['linkFail']) P['linkFail'] = 'B39D native rollback unsafe';
         },
         _lmPixiMirrorFinish(P: LmPixiCellState, S: LmPixiRasterSlot, tx: LmLiveSuffixTx, f: number): void {
             var t: LmLiveTailTarget | null = null;
@@ -2253,7 +2253,7 @@
             var slotSprite = S.sprite;
             try {
                 if (!this._lmPixiMirrorOwned(P, S, tx, f) || !slotSprite || slotSprite.visible !== true || S.nativeBodyF === tx.frame) {
-                    if (!P.linkFail) P.linkFail = 'B39D original raster ownership lost';
+                    if (!P['linkFail']) P['linkFail'] = 'B39D original raster ownership lost';
                     return;
                 }
                 if (!this._lmPixiMirrorReady(P, S, tx, f)) return;
@@ -2267,13 +2267,13 @@
                 var count = pool._lmPxN ?? 0;
                 if (!Number.isSafeInteger(count) || count < 0 || count > pool.children.length ||
                     pool.children.indexOf(slotSprite) < 0 || pool.children.indexOf(slotSprite) >= count) {
-                    if (!P.linkFail) P.linkFail = 'B39D invalid original prefix';
+                    if (!P['linkFail']) P['linkFail'] = 'B39D invalid original prefix';
                     return;
                 }
                 originalPrefix = pool.children.slice(0, count);
                 if (new Set(originalPrefix).size !== count ||
                     originalPrefix.some(n => (n as LmPixiWorldNode & { parent?: unknown }).parent !== pool)) {
-                    if (!P.linkFail) P.linkFail = 'B39D inconsistent original prefix';
+                    if (!P['linkFail']) P['linkFail'] = 'B39D inconsistent original prefix';
                     return;
                 }
                 t = {
@@ -2289,14 +2289,14 @@
                     if (!this._lmPixiMirrorReady(P, S, tx, f) ||
                         tx.ops.length !== ops.length ||
                         tx.ops.some((o, i) => o !== ops[i])) return;
-                    if (!this._lmPixiSuffixCommitOp(t, op, true) || P.linkFail) return;
+                    if (!this._lmPixiSuffixCommitOp(t, op, true) || P['linkFail']) return;
                 }
                 if (!this._lmPixiMirrorReady(P, S, tx, f) ||
                     tx.ops.length !== ops.length ||
                     tx.ops.some((o, i) => o !== ops[i]) ||
                     S.sprite !== slotSprite) return;
                 if (!t.committed.length || !this._lmPixiMirrorPrefixIntact(t, originalPrefix, slotSprite)) {
-                    if (!P.linkFail) P.linkFail = 'B39E inconsistent complete native prefix';
+                    if (!P['linkFail']) P['linkFail'] = 'B39E inconsistent complete native prefix';
                     return;
                 }
                 slotSprite.visible = false;
@@ -2310,7 +2310,7 @@
                 S.nativeBodyF = tx.frame;
                 published = true;
             } catch (e) {
-                if (!P.linkFail) P.linkFail = 'B39D mirror finalization exception';
+                if (!P['linkFail']) P['linkFail'] = 'B39D mirror finalization exception';
             } finally {
                 if (!published) {
                     if (P.liveClipCheckF === (P.frameN || 0) && P.liveClipChecks) {
@@ -2323,13 +2323,13 @@
                             try {
                                 this._lmPixiMirrorRollback(t);
                                 if (!originalPrefix || !this._lmPixiMirrorPrefixIntact(t, originalPrefix, slotSprite!)) {
-                                    if (!P.linkFail) P.linkFail = 'B39E rollback prefix invalid';
+                                    if (!P['linkFail']) P['linkFail'] = 'B39E rollback prefix invalid';
                                 }
                             } catch (e) {
-                                if (!P.linkFail) P.linkFail = 'B39E rollback exception';
+                                if (!P['linkFail']) P['linkFail'] = 'B39E rollback exception';
                             }
-                        } else if (!P.linkFail) {
-                            P.linkFail = 'B39E stale native rollback';
+                        } else if (!P['linkFail']) {
+                            P['linkFail'] = 'B39E stale native rollback';
                         }
                     }
                     if (this._lmPixiMirrorOwned(P, S, tx, f) && slotSprite && S.sprite === slotSprite) {
@@ -2338,10 +2338,10 @@
                             if (!slotSprite.visible) throw Error('restore failed');
                             if (S.nativeBodyF === tx.frame) S.nativeBodyF = -1;
                         } catch (e) {
-                            if (!P.linkFail) P.linkFail = 'B39D original raster restore failed';
+                            if (!P['linkFail']) P['linkFail'] = 'B39D original raster restore failed';
                         }
-                    } else if (!P.linkFail) {
-                        P.linkFail = 'B39D stale mirror rollback';
+                    } else if (!P['linkFail']) {
+                        P['linkFail'] = 'B39D stale mirror rollback';
                     }
                 }
                 if (attempted && P.mirrorPool === (t && (t.pool as unknown))) P.mirrorPool = null;
@@ -2362,7 +2362,7 @@
                     return;
                 }
                 if (tx.bailed || !tx.ops.length) return;
-                if (P.linkFail) {
+                if (P['linkFail']) {
                     tx.bailed = true;
                     this._lmPixiSuffixReplay(tx);
                     return;
@@ -2408,11 +2408,11 @@
                 try {
                     for (var i = 0; i < tx.ops.length; i++) {
                         var op = tx.ops[i];
-                        if (!this._lmPixiSuffixCommitOp(t, op, false) || P.linkFail) { ok = false; break; }
+                        if (!this._lmPixiSuffixCommitOp(t, op, false) || P['linkFail']) { ok = false; break; }
                     }
                 } catch (nativeErr) {
                     ok = false;
-                    P.linkFail = 'B36 unexpected live suffix native commit failure';
+                    P['linkFail'] = 'B36 unexpected live suffix native commit failure';
                 }
                 if (ok && this._lmPixiSuffixHasBody(tx)) {
                     if (S.bodyAcquireF !== tx.frame || S.nativeBodyF === tx.frame) {
@@ -2424,7 +2424,7 @@
                             S.nativeBodyF = tx.frame;
                         } catch (he) {
                             ok = false;
-                            try { S.sprite!.visible = true; } catch (re) { P.linkFail = 'placeholder restore failed'; }
+                            try { S.sprite!.visible = true; } catch (re) { P['linkFail'] = 'placeholder restore failed'; }
                         }
                     }
                 }
@@ -2432,18 +2432,18 @@
                     for (var c = 0; c < t.committed.length; c++) {
                         try {
                             t.committed[c].visible = false;
-                            if (t.committed[c].visible) P.linkFail = 'live suffix failed node remained visible';
+                            if (t.committed[c].visible) P['linkFail'] = 'live suffix failed node remained visible';
                         } catch (hc) {
-                            P.linkFail = 'live suffix hide failed';
+                            P['linkFail'] = 'live suffix hide failed';
                         }
                     }
                     for (var c2 = 0; c2 < t.committed.length; c2++) {
                         var cnode = t.committed[c2] as LmPixiWorldNode & { mask?: LmFxGraphic | null; filters?: unknown[] | null };
                         try {
                             if ('mask' in cnode) cnode.mask = null;
-                            if (cnode.mask != null) P.linkFail = 'B41 committed mask remained attached';
+                            if (cnode.mask != null) P['linkFail'] = 'B41 committed mask remained attached';
                         } catch (mc) {
-                            P.linkFail = 'B41 committed mask cleanup failed';
+                            P['linkFail'] = 'B41 committed mask cleanup failed';
                         }
                     }
                     if (P.liveClipCheckF === (P.frameN || 0) && P.liveClipChecks) {
@@ -2457,7 +2457,7 @@
                 // A failed replay may have painted a partial raster. Never retry
                 // it in this frame or submit the incomplete GPU stage.
                 tx.bailed = true;
-                P.linkFail = 'B36 live suffix finalization/replay failed';
+                P['linkFail'] = 'B36 live suffix finalization/replay failed';
             } finally {
                 if (journal.get(S) === tx) journal.delete(S);
             }
@@ -2535,7 +2535,7 @@
         },
         _lmPixiJellyRasterProbeEnabled(): boolean {
             var P = this._lmPixi as LmPixiCellState | null | undefined;
-            return !!(P && P.liveJellyRasterProbe === true && !P.linkFail);
+            return !!(P && P.liveJellyRasterProbe === true && !P['linkFail']);
         },
         _lmPixiConfirmJellyRasterBody(cell: LmCell, style: CanvasRenderingContext2D): void {
             var P = this._lmPixi as LmPixiCellState | null | undefined;
@@ -2565,7 +2565,7 @@
             var tx = P.liveSuffixJournal.get(S);
             if (!tx || !tx.rasterBacked) return null;
             if (tx.cell !== cell || tx.S !== S || tx.frame !== (P.frameN || 0)) {
-                if (!P.linkFail) P.linkFail = 'B39C raster journal owner mismatch';
+                if (!P['linkFail']) P['linkFail'] = 'B39C raster journal owner mismatch';
                 return null;
             }
             return tx;
@@ -2574,7 +2574,7 @@
             var P = this._lmPixi as LmPixiCellState | null | undefined;
             var S = tx.S, f = this._glSkinFrame;
             var ordinal = tx.ops.length - 1;
-            if (!P || P.linkFail || !P.liveJellyRasterProbe ||
+            if (!P || P['linkFail'] || !P.liveJellyRasterProbe ||
                 !P.slots || !P.liveSuffixJournal ||
                 cell._lmPxSlotF !== f || P.slots[cell._lmPxSlotK] !== S ||
                 P.liveSuffixJournal.get(S) !== tx ||
@@ -2603,7 +2603,7 @@
                 P.slots[cell._lmPxSlotK] !== S ||
                 P.liveSuffixJournal?.get(S) !== tx) {
                 tx.bailed = true;
-                if (!P.linkFail) P.linkFail = 'B39C stale raster confirmation';
+                if (!P['linkFail']) P['linkFail'] = 'B39C stale raster confirmation';
                 return false;
             }
             if (tx.bailed) return false;
@@ -2618,7 +2618,7 @@
                     op.kind === 'nick' || op.kind === 'mass' ||
                     op.kind === 'merge' || op.kind === 'chat')
                     sourceOK = this._lmPixiLiveSourceValid(op);
-                if (!painted || P.linkFail || !P.liveJellyRasterProbe ||
+                if (!painted || P['linkFail'] || !P.liveJellyRasterProbe ||
                     tx.rasterPainted !== ordinal ||
                     tx.ops.length !== ordinal + 1 ||
                     tx.ops[ordinal] !== op ||
@@ -2699,7 +2699,7 @@
         },
         _lmPixiLiveJellySkinCommit(t: LmLiveTailTarget, op: LmLiveSuffixJellySkin): boolean {
             var { P, S, layer, budget } = t, st = op.state, body = op.body;
-            if (P.linkFail || !P.liveJellyNativeProbe ||
+            if (P['linkFail'] || !P.liveJellyNativeProbe ||
                 !P.liveJellyRasterProbe || !this._lmPixiLiveSourceValid(op.picture)) return false;
             var pos = this._lmPixiLiveRectPlacement(P, S, st,
                 op.picture.x, op.picture.y, op.picture.w, op.picture.h);
@@ -2792,7 +2792,7 @@
                 budget.n += 4; budget.pixels += cost;
                 return true;
             } catch (e) {
-                if (!P.linkFail) P.linkFail = 'B39C jelly skin native exception';
+                if (!P['linkFail']) P['linkFail'] = 'B39C jelly skin native exception';
                 return false;
             }
         },
@@ -2988,7 +2988,7 @@
                 return true;
             } catch (e) {
                 if (sp && t.committed.includes(sp as unknown as LmPixiWorldNode)) {
-                    P.linkFail = 'B41 clipped picture publication failed';
+                    P['linkFail'] = 'B41 clipped picture publication failed';
                 }
                 return false;
             } finally {
@@ -3369,7 +3369,7 @@
                 return true;
             } catch (e) {
                 if (sp && t.committed.includes(sp as unknown as LmPixiWorldNode)) {
-                    P.linkFail = 'B43 special sprite publication failed';
+                    P['linkFail'] = 'B43 special sprite publication failed';
                 }
                 return false;
             } finally {
@@ -3741,11 +3741,11 @@
                     if (!G) return null;
                     var X = window.PIXI as LmPixiApi, c0 = P.cells.shader, r0 = c0.resources;
                     var cell = new X.Shader({ glProgram: new X.GlProgram({ vertex: G.cellVs, fragment: G.cellFs, name: 'lm-cell-sphere' }),
-                        resources: { lmCell: P.cellU, lmPass: r0.lmPass, u_skinArray: r0.u_skinArray, u_skinArray2: r0.u_skinArray2 } });
+                        resources: { lmCell: P.cellU, lmPass: r0['lmPass'], u_skinArray: r0['u_skinArray'], u_skinArray2: r0['u_skinArray2'] } });
                     var j0 = P.jelly && P.jellyFill ? P.jellyFill.mesh.shader : null, jelly = null;
                     if (j0) {
                         jelly = new X.Shader({ glProgram: new X.GlProgram({ vertex: G.jellyVs, fragment: G.jellyFs, name: 'lm-jelly-sphere' }),
-                            resources: { lmJelly: P.jellyU, u_skinArray: j0.resources.u_skinArray, u_skinArray2: j0.resources.u_skinArray2 } });
+                            resources: { lmJelly: P.jellyU, u_skinArray: j0.resources['u_skinArray'], u_skinArray2: j0.resources['u_skinArray2'] } });
                     }
                     /* (gen -1: no link started yet) */
                     S = P.lm25 = { cell: cell, jelly: jelly, cell0: c0, jelly0: j0, cellOn: false, jellyOn: false, gen: -1, links: null, fail: false };

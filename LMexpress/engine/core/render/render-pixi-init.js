@@ -77,7 +77,7 @@
         },
         /* the backend a PixiJS state was made for (a state made before backends had kinds: WebGL2) */
         _lmPixiBackendOf(P) {
-            var k = P.backend || P.kind;
+            var k = P['backend'] || P['kind'];
             return k === 'webgpu' || k === 'canvas' ? k : 'webgl';
         },
         /* the renderer setting changed (app-menu.js; it decides from now on, over this page's
@@ -738,7 +738,7 @@
             each([P.cellBuf, P.cellQuad, P.bandBuf, P.fxQuad, P.textQuad,
                 P.foodQuad, P.ringQuad, P.ringAnn], function (b) { add(bufs, b); });
             /* LIFE-PIXI-SOAK: P's GlPrograms (its shaders' ones, kept by Shader.destroy(false), and its program tables), each destroyed once */
-            var progs = new Set([P.foodProg, P.landProg, P.textProg, P.textOwnProg, gm && gm.hProg, gm && gm.fProg].concat(P.fxProg ? Object.values(P.fxProg) : [], Array.isArray(P.ringProg) ? P.ringProg : []));
+            var progs = new Set([P['foodProg'], P['landProg'], P.textProg, P.textOwnProg, gm && gm.hProg, gm && gm.fProg].concat(P.fxProg ? Object.values(P.fxProg) : [], Array.isArray(P['ringProg']) ? P['ringProg'] : []));
             shaders.forEach(function (s) { if ('glProgram' in s)
                 progs.add(s.glProgram); });
             nodes.forEach(function (n) { kill(n, false); });
@@ -1111,7 +1111,7 @@
              * glbatch --pixi cases of the route (V1-19, V1-20) pass with it, and no other case of that
              * run (V1-1 references) changes with it on. After a shader link failure (P.linkFail) the
              * route declines (render-pixi-cells.js) */
-            P.liveJellyRasterProbe = P.liveJellyNativeProbe = true;
+            P['liveJellyRasterProbe'] = P['liveJellyNativeProbe'] = true;
             if (typeof this._lmPixiTextBuild === 'function')
                 this._lmPixiTextBuild(P);
             if (typeof this._lmPixiFxBuild === 'function')
@@ -2243,7 +2243,7 @@
                 attrs = { a_unitPos: q, a_startPos: at(0, 'float32x2'), a_endPos: at(8, 'float32x2'), a_color: at(16, 'float32x4') };
                 u = new X.UniformGroup({ u_halfLineWidth: { value: 1, type: 'f32' }, u_dashed: { value: 0, type: 'i32' }, u_dashLength: { value: 1, type: 'f32' }, u_gapLength: { value: 0, type: 'f32' },
                     u_lmHw: { value: 1, type: 'f32' } });
-                res.lmLine = u;
+                res['lmLine'] = u;
             }
             else if (kind === 'ring') {
                 attrs = { a_unitPos: q, a_center: at(0, 'float32x2'), a_radius: at(8, 'float32'), a_inner: at(12, 'float32'), a_color: at(16, 'float32x4'), a_z: at(32, 'float32') };
@@ -2439,7 +2439,7 @@
         /* a closed batch to the GPU: its instances (or triangles: an index list 0..n) and counts */
         _lmPixiFxSubmit(b) {
             /* in a group (a texture): the y flipped view */
-            var P = this._lmPixi, res = b.mesh.shader.resources, fl = !!b.into, key = res.lmDisc ? 'lmDisc' : 'lmView';
+            var P = this._lmPixi, res = b.mesh.shader.resources, fl = !!b.into, key = res['lmDisc'] ? 'lmDisc' : 'lmView';
             var want = key === 'lmDisc' ? (fl ? P.fxDiscF : P.fxDisc) : (fl ? P.fxViewF : P.fxView);
             if (res[key] !== want)
                 res[key] = want;

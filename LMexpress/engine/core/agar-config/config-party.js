@@ -29,11 +29,11 @@ window.getAgarPartySetting =
                 null)
             : null;
         if (!row ||
-            row.value ===
+            row['value'] ===
                 undefined) {
             return fallbackValue;
         }
-        return row.value;
+        return row['value'];
     };
 /*
  * Full Party configuration as one plain object.
@@ -55,10 +55,10 @@ window.getAgarPartySettings =
             var row = index
                 .partySettingByKey[key];
             if (row &&
-                row.value !==
+                row['value'] !==
                     undefined) {
                 output[key] =
-                    row.value;
+                    row['value'];
             }
         });
         return output;

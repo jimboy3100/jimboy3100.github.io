@@ -577,7 +577,7 @@
                     this.friends++;
                 }
                 let friend = LM.fbOnline.length ? _lmFbFriend(LM.fbOnline, id) : undefined;
-                friend != undefined ? isFBFriend = friend.fbId : isFBFriend = false;
+                friend != undefined ? isFBFriend = friend['fbId'] : isFBFriend = false;
                 this.leaderboard.push({
                     nick: nick,
                     id: id,

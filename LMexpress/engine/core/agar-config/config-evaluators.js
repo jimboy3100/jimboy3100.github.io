@@ -54,8 +54,8 @@ window.getAgarRushBoostInfo =
             return null;
         }
         var purchaseId = shop &&
-            shop.purchaseId
-            ? String(shop.purchaseId)
+            shop['purchaseId']
+            ? String(shop['purchaseId'])
             : '';
         var purchase = (purchaseId &&
             index.softPurchaseById)
@@ -64,23 +64,22 @@ window.getAgarRushBoostInfo =
                 null)
             : null;
         var addition = gameplay &&
-            gameplay.addition !==
+            gameplay['addition'] !==
                 undefined &&
-            gameplay.addition !==
+            gameplay['addition'] !==
                 null
-            ? Number(gameplay.addition)
+            ? Number(gameplay['addition'])
             : 0;
         if (!Number.isFinite(addition)) {
             addition =
                 0;
         }
         var price = purchase &&
-            purchase.currencyAmount !==
+            purchase['currencyAmount'] !==
                 undefined &&
-            purchase.currencyAmount !==
+            purchase['currencyAmount'] !==
                 null
-            ? Number(purchase
-                .currencyAmount)
+            ? Number(purchase['currencyAmount'])
             : null;
         if (price !== null &&
             !Number.isFinite(price)) {
@@ -93,21 +92,20 @@ window.getAgarRushBoostInfo =
             purchaseId: purchaseId,
             price: price,
             currency: purchase &&
-                purchase.currencyProductId
-                ? String(purchase
-                    .currencyProductId)
+                purchase['currencyProductId']
+                ? String(purchase['currencyProductId'])
                 : '',
             family: purchase &&
-                purchase.family
-                ? String(purchase.family)
+                purchase['family']
+                ? String(purchase['family'])
                 : '',
             position: shop &&
-                shop.position
-                ? String(shop.position)
+                shop['position']
+                ? String(shop['position'])
                 : '',
             visibility: shop &&
-                shop.visibility
-                ? String(shop.visibility)
+                shop['visibility']
+                ? String(shop['visibility'])
                 : '',
             rawGameplay: gameplay,
             rawShop: shop,
@@ -543,14 +541,14 @@ window.getAgarVipInfo =
         return {
             type: subscriptionType,
             configured: !!subscription,
-            purchaseId: subscription && subscription.purchaseId ? String(subscription.purchaseId) : '',
-            customSkinPurchaseId: subscription && subscription.purchaseForCustomSkinToken
-                ? String(subscription.purchaseForCustomSkinToken) : '',
+            purchaseId: subscription && subscription['purchaseId'] ? String(subscription['purchaseId']) : '',
+            customSkinPurchaseId: subscription && subscription['purchaseForCustomSkinToken']
+                ? String(subscription['purchaseForCustomSkinToken']) : '',
             availability: {
-                android: subscription && subscription.availabilityAndroid !== undefined
-                    ? String(subscription.availabilityAndroid) : '',
-                ios: subscription && subscription.availabilityIOS !== undefined
-                    ? String(subscription.availabilityIOS) : ''
+                android: subscription && subscription['availabilityAndroid'] !== undefined
+                    ? String(subscription['availabilityAndroid']) : '',
+                ios: subscription && subscription['availabilityIOS'] !== undefined
+                    ? String(subscription['availabilityIOS']) : ''
             },
             status: status,
             dailyEvent: resolveTimedEvent('weeklySubscriptionDaily'),

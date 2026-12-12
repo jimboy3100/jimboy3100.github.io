@@ -19,8 +19,8 @@
                     ? v.toNumber() : Number(v);
             };
             var exactScore = s._lmAllTimeScoreExact ?? s.allTimeScore;
-            if (exactScore == null && window.application && window.application.user && window.application.user.stats) {
-                var cached = window.application.user.stats;
+            if (exactScore == null && window.application && window.application.user && window.application.user['stats']) {
+                var cached = window.application.user['stats'];
                 exactScore = cached._lmAllTimeScoreExact ?? cached.allTimeScore;
             }
             var util = window.lmUtil;
@@ -111,8 +111,8 @@
              * seeded with 1000 (or the previous level's value) at login, which made
              * the bar show e.g. 2000% for a level-30 player.
              */
-            var nextLevelXp = (gcEntry && gcEntry.xpToNextLevel > 0
-                ? gcEntry.xpToNextLevel
+            var nextLevelXp = (gcEntry && gcEntry['xpToNextLevel'] > 0
+                ? gcEntry['xpToNextLevel']
                 : 0)
                 || (this.user && this.user.level === level && this.user.nextLevelXp)
                 || this.agarExp(level);
@@ -137,25 +137,24 @@
                         String(i.userId).trim();
                 }
                 if (i.displayName) {
-                    this.user.displayName =
+                    this.user['displayName'] =
                         String(i.displayName).trim();
-                    this.user.name =
-                        this.user
-                            .displayName;
+                    this.user['name'] =
+                        this.user['displayName'];
                 }
                 if (i.latestCountryCode) {
-                    this.user.country =
+                    this.user['country'] =
                         String(i.latestCountryCode).trim()
                             .toLowerCase();
-                    this.user.countryCode =
-                        this.user.country;
+                    this.user['countryCode'] =
+                        this.user['country'];
                 }
                 if (i.realmInfo &&
                     i.realmInfo.avatarUrl) {
-                    this.user.picture =
+                    this.user['picture'] =
                         i.realmInfo
                             .avatarUrl;
-                    this.user.avatarUrl =
+                    this.user['avatarUrl'] =
                         i.realmInfo
                             .avatarUrl;
                 }

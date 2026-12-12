@@ -200,10 +200,10 @@ window.evaluateAgarChallenges =
                 var definition = definitions[thresholdIndex];
                 if (!definition)
                     continue;
-                var goal = Number(definition.goal);
+                var goal = Number(definition['goal']);
                 if (!Number.isFinite(goal))
                     continue;
-                var divisor = Number(definition.serverConversionDivisor);
+                var divisor = Number(definition['serverConversionDivisor']);
                 if (!Number.isFinite(divisor) || divisor <= 0)
                     divisor = 1;
                 if (thresholdIndex === 0)
@@ -233,7 +233,7 @@ window.evaluateAgarChallenges =
                 var threshold = {
                     type: type,
                     goal: goal,
-                    playGamesId: definition.playGamesId ? String(definition.playGamesId) : '',
+                    playGamesId: definition['playGamesId'] ? String(definition['playGamesId']) : '',
                     serverConversionDivisor: divisor,
                     rawValue: metric.known ? metric.rawValue : null,
                     displayValue: displayValue,

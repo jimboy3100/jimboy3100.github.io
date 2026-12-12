@@ -14,19 +14,19 @@
         /* the context the skin texture arrays live in */
         _lmSkinGl(peek) {
             var P = this._lmPixi;
-            if (!P || !P.skins || P.lost)
+            if (!P || !P['skins'] || P.lost)
                 return null;
             if (!peek)
-                P.rawGl = true;
+                P['rawGl'] = true;
             return /** @type {WebGL2RenderingContext} */ (P.gl);
         },
         /* the context the label atlas and text textures live in */
         _lmTextGl(peek) {
             var P = this._lmPixi;
-            if (!P || !P.text || P.lost)
+            if (!P || !P['text'] || P.lost)
                 return null;
             if (!peek)
-                P.rawGl = true;
+                P['rawGl'] = true;
             return (P.gl);
         },
         /* PixiJS's state cache reset after raw GL calls on its context (rawGl), counted (lmCounters pixiResets) */
@@ -271,7 +271,7 @@
                 saved[i] = g[names[i]];
             }
             var none = function () { };
-            g.createProgram = function () { taken = true; return prog; };
+            g['createProgram'] = function () { taken = true; return prog; };
             for (i = 1; i < names.length; i++)
                 g[names[i]] = none;
             try {

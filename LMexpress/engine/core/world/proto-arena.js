@@ -182,7 +182,7 @@
                  * an empty one used to reset the stats panel to zeros. */
                 if (u.userStats) {
                     if (this.user)
-                        this.user.stats = u.userStats;
+                        this.user['stats'] = u.userStats;
                     this.displayStats(u.userStats);
                 }
                 var challengeFinalLevel = null;
@@ -199,8 +199,8 @@
                     var gXp = Number(iXp.finalXpForLevel) || 0;
                     challengeFinalLevel = gLevel;
                     var gcEntry = window.getAgarXpEntry ? window.getAgarXpEntry(gLevel) : null;
-                    var gNextXp = (gcEntry && gcEntry.xpToNextLevel > 0)
-                        ? gcEntry.xpToNextLevel : this.agarExp(gLevel);
+                    var gNextXp = (gcEntry && gcEntry['xpToNextLevel'] > 0)
+                        ? gcEntry['xpToNextLevel'] : this.agarExp(gLevel);
                     var exp = gLevel >= 150 ? 100 : ~~(gXp * 100 / gNextXp);
                     if (this.user) {
                         this.user.level = gLevel;

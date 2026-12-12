@@ -746,7 +746,7 @@
             finally {
                 c._lmFeat = false;
             }
-            if (!c._fMiss || c._fTaint || !P.inkCtx)
+            if (!c._fMiss || c._fTaint || !P['inkCtx'])
                 return true;
             c._close();
             c.into = null;
@@ -760,7 +760,7 @@
          * no ink yet this frame), else on #canvas itself (the bridge, P.fxBridge) */
         _lmPixiFeatureOut(c, paint) {
             const P = this._lmPixi;
-            const main = P && P.inkCtx;
+            const main = P && P['inkCtx'];
             if (!P || !main)
                 return;
             P.fxRouted = (P.fxRouted || 0) + 1;

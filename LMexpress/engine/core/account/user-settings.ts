@@ -176,7 +176,7 @@
                 app.urlReplaces[url] = newURL;
                 var _lmOwnSkin = app.user && app.user.skins && app.user.skins[url];
                 if (_lmOwnSkin) {
-                    _lmOwnSkin.url = newURL;
+                    _lmOwnSkin['url'] = newURL;
                 }
                 app.getImg(url, name, callback, at + 1);
                 return newURL;

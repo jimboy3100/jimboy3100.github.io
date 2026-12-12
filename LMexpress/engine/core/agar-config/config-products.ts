@@ -103,8 +103,8 @@ window.resolveAmountVariablePrice =
 
             if (
                 !rule ||
-                !rule.actionCounter ||
-                !rule.purchaseId
+                !rule['actionCounter'] ||
+                !rule['purchaseId']
             ) {
                 continue;
             }
@@ -117,7 +117,7 @@ window.resolveAmountVariablePrice =
              */
             var counterName =
                 String(
-                    rule.actionCounter
+                    rule['actionCounter']
                 );
 
             var counterValue = 0;
@@ -128,8 +128,7 @@ window.resolveAmountVariablePrice =
             ) {
                 counterValue =
                     Number(
-                        counters
-                            .skinsCreated
+                        counters['skinsCreated']
                     ) || 0;
             } else if (
                 counterName ===
@@ -137,8 +136,7 @@ window.resolveAmountVariablePrice =
             ) {
                 counterValue =
                     Number(
-                        counters
-                            .potionsObtained
+                        counters['potionsObtained']
                     ) || 0;
             } else if (
                 counterName ===
@@ -146,8 +144,7 @@ window.resolveAmountVariablePrice =
             ) {
                 counterValue =
                     Number(
-                        counters
-                            .questsCompleted
+                        counters['questsCompleted']
                     ) || 0;
             } else {
                 /*
@@ -164,12 +161,12 @@ window.resolveAmountVariablePrice =
 
             var from =
                 Number(
-                    rule.from
+                    rule['from']
                 ) || 0;
 
             var to =
                 Number(
-                    rule.to
+                    rule['to']
                 );
 
             /*
@@ -185,7 +182,7 @@ window.resolveAmountVariablePrice =
                 )
             ) {
                 return String(
-                    rule.purchaseId
+                    rule['purchaseId']
                 );
             }
         }
@@ -235,7 +232,7 @@ window.getAgarCustomSkinPurchaseId =
 
         if (setting) {
             var val: LmAgarConfigValue =
-                setting.value;
+                setting['value'];
 
             if (
                 typeof val ===
@@ -350,20 +347,19 @@ window.getAgarRewardInfo =
 
         return {
             bonusId:
-                bonus.bonusId,
+                bonus['bonusId'],
 
             bundleId:
-                bonus.bundleId,
+                bonus['bundleId'],
 
             productUpdateOrigin:
-                bonus
-                    .productUpdateOrigin ||
+                bonus['productUpdateOrigin'] ||
                 '',
 
             products:
                 window
                     .getAgarBundleProducts(
-                        bonus.bundleId
+                        bonus['bundleId']
                     ),
 
             raw:
@@ -545,9 +541,8 @@ window.getAgarBoostInfo =
 
         var purchaseId =
             shop &&
-            shop.purchaseId
-                ? shop
-                    .purchaseId
+            shop['purchaseId']
+                ? shop['purchaseId']
                 : null;
 
         var purchase =
@@ -573,15 +568,14 @@ window.getAgarBoostInfo =
             gameplay
                 ? (
                     Number(
-                        gameplay
-                            .multiplier
+                        gameplay['multiplier']
                     ) || 1
                 )
                 : 1;
 
         var boostType =
             gameplay
-                ? gameplay.type
+                ? gameplay['type']
                 : (
                     String(
                         productId
@@ -625,8 +619,7 @@ window.getAgarBoostInfo =
                 ) {
                     if (
                         Number(
-                            catList[ci]
-                                .position
+                            catList[ci]['position']
                         ) ===
                         catPosition
                     ) {
@@ -656,8 +649,7 @@ window.getAgarBoostInfo =
                 gameplay
                     ? (
                         Number(
-                            gameplay
-                                .durationMins
+                            gameplay['durationMins']
                         ) || 0
                     )
                     : 0,
@@ -666,24 +658,21 @@ window.getAgarBoostInfo =
                 purchase
                     ? (
                         Number(
-                            purchase
-                                .currencyAmount
+                            purchase['currencyAmount']
                         ) || 0
                     )
                     : null,
 
             currency:
                 purchase
-                    ? purchase
-                        .currencyProductId
+                    ? purchase['currencyProductId']
                     : null,
 
             bestDeal:
                 !!(
                     shop &&
                     String(
-                        shop
-                            .bestDealSticker
+                        shop['bestDealSticker']
                     )
                         .toUpperCase() ===
                         'YES'
@@ -694,25 +683,24 @@ window.getAgarBoostInfo =
              */
             categoryTitle:
                 category
-                    ? category.title
+                    ? category['title']
                     : null,
 
             categoryDescription:
                 category
-                    ? category.description
+                    ? category['description']
                     : null,
 
             categoryImage:
                 category
-                    ? category.image
+                    ? category['image']
                     : null,
 
             categoryPosition:
                 category
                     ? (
                         Number(
-                            category
-                                .position
+                            category['position']
                         ) || 0
                     )
                     : null,
@@ -761,8 +749,7 @@ window.getAgarBoostCatalog =
         ) {
             if (
                 !gameplay[i] ||
-                !gameplay[i]
-                    .productId
+                !gameplay[i]['productId']
             ) {
                 continue;
             }
@@ -770,8 +757,7 @@ window.getAgarBoostCatalog =
             var info =
                 window
                     .getAgarBoostInfo(
-                        gameplay[i]
-                            .productId
+                        gameplay[i]['productId']
                     );
 
             if (
@@ -1030,10 +1016,8 @@ window.getAgarPotionInfo =
 
         var purchaseId =
             slotPurchase &&
-            slotPurchase
-                .purchaseId
-                ? slotPurchase
-                    .purchaseId
+            slotPurchase['purchaseId']
+                ? slotPurchase['purchaseId']
                 : null;
 
 
@@ -1065,11 +1049,11 @@ window.getAgarPotionInfo =
         if (
             !variable &&
             index.timeVariablePriceByEventId &&
-            index.timeVariablePriceByEventId.potionSkipBrew &&
-            index.timeVariablePriceByEventId.potionSkipBrew.length
+            index.timeVariablePriceByEventId['potionSkipBrew'] &&
+            index.timeVariablePriceByEventId['potionSkipBrew'].length
         ) {
             variable =
-                index.timeVariablePriceByEventId.potionSkipBrew[0];
+                index.timeVariablePriceByEventId['potionSkipBrew'][0];
         }
 
 
@@ -1078,8 +1062,7 @@ window.getAgarPotionInfo =
                 ? (
                     (
                         Number(
-                            timer
-                                .timeToBrewMins
+                            timer['timeToBrewMins']
                         ) || 0
                     ) *
                     60
@@ -1091,8 +1074,7 @@ window.getAgarPotionInfo =
             purchase
                 ? (
                     Number(
-                        purchase
-                            .currencyAmount
+                        purchase['currencyAmount']
                     ) || 0
                 )
                 : null;
@@ -1128,8 +1110,7 @@ window.getAgarPotionInfo =
             var intervalSeconds =
                 (
                     Number(
-                        variable
-                            .everyXMins
+                        variable['everyXMins']
                     ) || 0
                 ) *
                 60;
@@ -1150,8 +1131,7 @@ window.getAgarPotionInfo =
                     parts *
                     (
                         Number(
-                            variable
-                                .decreaseCurrencyAmountBy
+                            variable['decreaseCurrencyAmountBy']
                         ) || 0
                     );
             }
@@ -1192,8 +1172,7 @@ window.getAgarPotionInfo =
                 purchase
                     ? (
                         Number(
-                            purchase
-                                .currencyAmount
+                            purchase['currencyAmount']
                         ) || 0
                     )
                     : null,
@@ -1203,16 +1182,14 @@ window.getAgarPotionInfo =
 
             currency:
                 purchase
-                    ? purchase
-                        .currencyProductId
+                    ? purchase['currencyProductId']
                     : null,
 
             priceDecreaseEveryMins:
                 variable
                     ? (
                         Number(
-                            variable
-                                .everyXMins
+                            variable['everyXMins']
                         ) || 0
                     )
                     : 0,
@@ -1221,8 +1198,7 @@ window.getAgarPotionInfo =
                 variable
                     ? (
                         Number(
-                            variable
-                                .decreaseCurrencyAmountBy
+                            variable['decreaseCurrencyAmountBy']
                         ) || 0
                     )
                     : 0,
@@ -1269,41 +1245,41 @@ window.getAgarPremiumPotionInfo =
 
         if (!typeRow && !shopRow && !visualRow) return null;
 
-        var purchaseId = (shopRow && shopRow.purchaseId)
-            ? String(shopRow.purchaseId).trim() : '';
+        var purchaseId = (shopRow && shopRow['purchaseId'])
+            ? String(shopRow['purchaseId']).trim() : '';
 
         var purchase = (purchaseId && index.softPurchaseById)
             ? (index.softPurchaseById[purchaseId] || null) : null;
 
-        var price = (purchase && purchase.currencyAmount !== undefined && purchase.currencyAmount !== null)
-            ? Number(purchase.currencyAmount) : null;
+        var price = (purchase && purchase['currencyAmount'] !== undefined && purchase['currencyAmount'] !== null)
+            ? Number(purchase['currencyAmount']) : null;
         if (price !== null && !Number.isFinite(price)) price = null;
 
-        var orderInShop = (shopRow && shopRow.orderInShop !== undefined && shopRow.orderInShop !== null)
-            ? Number(shopRow.orderInShop) : 999;
+        var orderInShop = (shopRow && shopRow['orderInShop'] !== undefined && shopRow['orderInShop'] !== null)
+            ? Number(shopRow['orderInShop']) : 999;
         if (!Number.isFinite(orderInShop)) orderInShop = 999;
 
-        var skinPieces = (visualRow && visualRow.skinPieces !== undefined && visualRow.skinPieces !== null)
-            ? Number(visualRow.skinPieces) : 0;
+        var skinPieces = (visualRow && visualRow['skinPieces'] !== undefined && visualRow['skinPieces'] !== null)
+            ? Number(visualRow['skinPieces']) : 0;
         if (!Number.isFinite(skinPieces)) skinPieces = 0;
 
-        var minSpecialPieces = (visualRow && visualRow.minSpecialPieces !== undefined && visualRow.minSpecialPieces !== null)
-            ? Number(visualRow.minSpecialPieces) : 0;
+        var minSpecialPieces = (visualRow && visualRow['minSpecialPieces'] !== undefined && visualRow['minSpecialPieces'] !== null)
+            ? Number(visualRow['minSpecialPieces']) : 0;
         if (!Number.isFinite(minSpecialPieces)) minSpecialPieces = 0;
 
-        var coinText = (visualRow && visualRow.coinText)
-            ? String(visualRow.coinText).trim() : '';
+        var coinText = (visualRow && visualRow['coinText'])
+            ? String(visualRow['coinText']).trim() : '';
         if (coinText.toLowerCase() === 'na') coinText = '';
 
         return {
             productId: id,
-            type: (typeRow && typeRow.type) ? String(typeRow.type) : '',
+            type: (typeRow && typeRow['type']) ? String(typeRow['type']) : '',
             purchaseId: purchaseId,
             price: price,
-            currency: (purchase && purchase.currencyProductId) ? String(purchase.currencyProductId) : '',
-            family: (purchase && purchase.family) ? String(purchase.family) : '',
+            currency: (purchase && purchase['currencyProductId']) ? String(purchase['currencyProductId']) : '',
+            family: (purchase && purchase['family']) ? String(purchase['family']) : '',
             orderInShop: orderInShop,
-            visibility: (shopRow && shopRow.visibility) ? String(shopRow.visibility) : '',
+            visibility: (shopRow && shopRow['visibility']) ? String(shopRow['visibility']) : '',
             coinText: coinText,
             skinPieces: Math.max(0, skinPieces),
             minSpecialPieces: Math.max(0, minSpecialPieces),
@@ -1623,10 +1599,8 @@ window.formatAgarReward =
             parts.push(
                 window
                     .formatAgarProduct(
-                        product
-                            .productId,
-                        product
-                            .quantity
+                        product['productId'],
+                        product['quantity']
                     )
             );
         }

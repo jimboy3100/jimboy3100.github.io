@@ -265,8 +265,8 @@ window.lmIsReplayConn = lmIsReplayConn;
  * the module reads no private connection member: the orientation (vnr) it was taken in and whether
  * the Expanding Land Teams state was this socket's. No socket is stored. */
 function lmReplayCarryStamp(l, o) {
-    o._lmCarryVnr = l.vnr;
-    o._lmCarryTeams = !!(l.socket && l._lmElTeamsSocket === l.socket);
+    o['_lmCarryVnr'] = l.vnr;
+    o['_lmCarryTeams'] = !!(l.socket && l._lmElTeamsSocket === l.socket);
 }
 /* [flipX, flipY] of each vnr (app-ppv7.js _resetRotationVectorTable) */
 var LM_REPLAY_VNR_FLIPS = [[0, 0], [1, 0], [1, 1], [0, 1]];
@@ -277,39 +277,39 @@ var LM_REPLAY_VNR_FLIPS = [[0, 0], [1, 0], [1, 1], [0, 1]];
  * copies: the stored checkpoint never changes. The full border comes back only for this connection
  * (its epoch), the Teams state only on the same socket; isLegendWorld through its one writer. */
 function lmReplayCarryRestore(l, o, u, sameSocket) {
-    var ov = o._lmCarryVnr, cv = l.vnr;
+    var ov = o['_lmCarryVnr'], cv = l.vnr;
     var vnrOk = function (v) { return typeof v === 'number' && (v | 0) === v && v >= 0 && v <= 3; };
     var fin = function (v) { return typeof v === 'number' && isFinite(v); };
     if (!vnrOk(ov) || !vnrOk(cv))
         return false;
     var fx = LM_REPLAY_VNR_FLIPS[ov][0] ^ LM_REPLAY_VNR_FLIPS[cv][0], fy = LM_REPLAY_VNR_FLIPS[ov][1] ^ LM_REPLAY_VNR_FLIPS[cv][1];
-    var x0 = o.mapMinX, x1 = o.mapMaxX, y0 = o.mapMinY, y1 = o.mapMaxY;
+    var x0 = o['mapMinX'], x1 = o['mapMaxX'], y0 = o['mapMinY'], y1 = o['mapMaxY'];
     var sx = fin(x0) && fin(x1) && x1 > x0 ? x0 + x1 : NaN, sy = fin(y0) && fin(y1) && y1 > y0 ? y0 + y1 : NaN;
     if ((fx && !isFinite(sx)) || (fy && !isFinite(sy)))
         return false;
     if (fx || fy) {
         var mx = function (v) { return fx && typeof v === 'number' ? sx - v : v; };
         var my = function (v) { return fy && typeof v === 'number' ? sy - v : v; };
-        u.viewX = mx(u.viewX);
-        u.viewXTrue = mx(u.viewXTrue);
-        u.viewY = my(u.viewY);
-        u.viewYTrue = my(u.viewYTrue);
-        if (Array.isArray(u.ghostCells))
-            u.ghostCells = u.ghostCells.map(function (c) {
+        u['viewX'] = mx(u['viewX']);
+        u['viewXTrue'] = mx(u['viewXTrue']);
+        u['viewY'] = my(u['viewY']);
+        u['viewYTrue'] = my(u['viewYTrue']);
+        if (Array.isArray(u['ghostCells']))
+            u['ghostCells'] = u['ghostCells'].map(function (c) {
                 if (!c || typeof c !== 'object')
                     return c;
                 var g = c;
                 return Object.assign({}, c, { x: mx(g.x), y: my(g.y) });
             });
     }
-    var fb = u._lmFullBorder && typeof u._lmFullBorder === 'object' ? u._lmFullBorder : null;
+    var fb = u['_lmFullBorder'] && typeof u['_lmFullBorder'] === 'object' ? u['_lmFullBorder'] : null;
     if (!fb || fb.epoch !== (l._connectSeq || 0))
-        u._lmFullBorder = u._lmBorderCX = u._lmBorderCY = u._lmBorderKX = u._lmBorderKY = null;
+        u['_lmFullBorder'] = u['_lmBorderCX'] = u['_lmBorderCY'] = u['_lmBorderKX'] = u['_lmBorderKY'] = null;
     if ('isLegendWorld' in u && typeof lmSetLegendWorld === 'function') {
-        delete u.isLegendWorld;
-        lmSetLegendWorld(o.isLegendWorld === true, 'replay seek', l);
+        delete u['isLegendWorld'];
+        lmSetLegendWorld(o['isLegendWorld'] === true, 'replay seek', l);
     }
-    l._lmElTeamsSocket = o._lmCarryTeams === true && sameSocket && l.socket ? l.socket : null;
+    l._lmElTeamsSocket = o['_lmCarryTeams'] === true && sameSocket && l.socket ? l.socket : null;
     return true;
 }
 /* The replay connection (token replay^<key>) is open: empty the world and let Replay Studio
@@ -438,7 +438,7 @@ function lmReplayBarTick() {
         bar.style.display = '';
     /* higher while a HUD layout puts the stats line at the bottom centre, under the bar */
     var _lmHe = window.LMHudEditor, _lmLay = _lmHe && _lmHe.owns('stats') ? _lmHe.get(_lmHe.active()) : null;
-    var _lmSt = _lmLay && _lmLay.c ? _lmLay.c.stats : null;
+    var _lmSt = _lmLay && _lmLay.c ? _lmLay.c['stats'] : null;
     var _lmBb = _lmSt && _lmSt.h === 'c' && _lmSt.v === 'b' ? '40px' : '14px';
     if (bar.style.bottom !== _lmBb)
         bar.style.bottom = _lmBb;
@@ -478,7 +478,7 @@ function findOcc(arr, key) {
     if (key === 'nick') {
         const counts = new Map();
         arr.forEach((x) => {
-            const nick = x.nick;
+            const nick = x['nick'];
             if (nick !== nick) {
                 arr2.push({ nick: nick, occurrence: 1 });
                 return;

@@ -613,8 +613,7 @@
                 window
                     ._lmTimedEventState &&
                 window
-                    ._lmTimedEventState
-                    .hourlyBonus;
+                    ._lmTimedEventState['hourlyBonus'];
 
 
             if (

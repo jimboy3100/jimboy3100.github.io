@@ -619,7 +619,7 @@
          */
         drawPixiLegendWorldMapMaterial() {
             /* (PixiJS: the material meshes go to the grid layer) */
-            if (this._lmPixi) this._lmPixi.landTo = 0;
+            if (this._lmPixi) this._lmPixi['landTo'] = 0;
             if (
                 !this.isLegendWorldMapDeformationVisible ||
                 !this.isLegendWorldMapDeformationVisible()
@@ -2520,7 +2520,7 @@
                  * only while #canvas's own instrumented context (_lmPixiInk) proves there is none,
                  * else Canvas2D draws the food on #canvas over that ink. */
                 var P = this._lmPixi;
-                var ink =  ((P.inkCtx) as { _lmPxInk?: boolean; _lmPxInkOwner?: unknown } | null | undefined);
+                var ink =  ((P['inkCtx']) as { _lmPxInk?: boolean; _lmPxInkOwner?: unknown } | null | undefined);
                 if (!ink || ink !== this.ctx || !ink._lmPxInk || ink._lmPxInkOwner !== P || P.ink !== 0) return false;
                 return true;
             }
@@ -2540,7 +2540,7 @@
          */
         drawPixiLegendWorldMapDebris() {
             /* (PixiJS: the debris meshes go over the food) */
-            if (this._lmPixi) this._lmPixi.landTo = 1;
+            if (this._lmPixi) this._lmPixi['landTo'] = 1;
             if (
                 !this.isLegendWorldMapDeformationVisible ||
                 !this.isLegendWorldMapDeformationVisible()

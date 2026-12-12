@@ -83,37 +83,37 @@
         var c = own(CTL, id) ? CTL[id] : null;
         if (!c || !isObj(e))
             return null;
-        var cx = num(e.cx, 0, 1), cy = num(e.cy, 0, 1);
+        var cx = num(e['cx'], 0, 1), cy = num(e['cy'], 0, 1);
         if (cx === null || cy === null)
             return null;
         var out = { cx: cx, cy: cy };
         if (c.zone) {
-            var w = num(e.w, LIM.zw[0], LIM.zw[1]), h = num(e.h, LIM.zh[0], LIM.zh[1]);
+            var w = num(e['w'], LIM.zw[0], LIM.zw[1]), h = num(e['h'], LIM.zh[0], LIM.zh[1]);
             if (w === null || h === null)
                 return null;
             out.w = w;
             out.h = h;
             return out;
         }
-        var s = num(e.s, LIM.s[0], LIM.s[1]);
+        var s = num(e['s'], LIM.s[0], LIM.s[1]);
         out.s = s === null ? 1 : s;
-        var o = e.o === undefined || e.o === null ? null : num(e.o, LIM.o[0], LIM.o[1]);
+        var o = e['o'] === undefined || e['o'] === null ? null : num(e['o'], LIM.o[0], LIM.o[1]);
         if (o !== null)
             out.o = o;
         /* only an explicit choice hides a control, and only one that may be hidden */
-        if (c.hide && e.hide === true)
+        if (c.hide && e['hide'] === true)
             out.hide = true;
         return out;
     }
     function cleanLayout(l) {
-        if (!isObj(l) || !isObj(l.controls))
+        if (!isObj(l) || !isObj(l['controls']))
             return null;
         var out = { controls: {} }, n = 0;
         CONTROLS.forEach(function (c) {
-            if (!own(l.controls, c.id))
+            if (!own(l['controls'], c.id))
                 return;
             /* l.controls: an object (isObj above) */
-            var e = cleanEntry(c.id, (l.controls)[c.id]);
+            var e = cleanEntry(c.id, (l['controls'])[c.id]);
             if (e) {
                 out.controls[c.id] = e;
                 n++;
@@ -134,7 +134,7 @@
     function cleanPair(p) {
         if (!isObj(p))
             return { landscape: null, portrait: null };
-        return { landscape: cleanLayout(p.landscape), portrait: cleanLayout(p.portrait) };
+        return { landscape: cleanLayout(p['landscape']), portrait: cleanLayout(p['portrait']) };
     }
     function emptyStore() {
         return { v: 1, current: { landscape: null, portrait: null }, named: {}, active: null, snap: true, barBottom: false };
@@ -155,26 +155,26 @@
                 broken(text);
             return st;
         }
-        st.current = cleanPair(raw.current);
-        if (isObj(raw.named)) {
+        st.current = cleanPair(raw['current']);
+        if (isObj(raw['named'])) {
             var n = 0;
-            Object.keys(raw.named).forEach(function (k) {
+            Object.keys(raw['named']).forEach(function (k) {
                 if (n >= MAX_NAMED)
                     return;
                 var nm = cleanName(k);
                 /* raw.named: an object (isObj above) */
-                if (!nm || own(st.named, nm) || !isObj((raw.named)[k]))
+                if (!nm || own(st.named, nm) || !isObj((raw['named'])[k]))
                     return;
-                st.named[nm] = cleanPair((raw.named)[k]);
+                st.named[nm] = cleanPair((raw['named'])[k]);
                 n++;
             });
         }
-        var a = cleanName(raw.active);
+        var a = cleanName(raw['active']);
         st.active = a && own(st.named, a) ? a : null;
-        if (typeof raw.snap === 'boolean')
-            st.snap = raw.snap;
-        if (typeof raw.barBottom === 'boolean')
-            st.barBottom = raw.barBottom;
+        if (typeof raw['snap'] === 'boolean')
+            st.snap = raw['snap'];
+        if (typeof raw['barBottom'] === 'boolean')
+            st.barBottom = raw['barBottom'];
         return st;
     }
     function hasLayout(st) {
@@ -518,7 +518,7 @@
             setStyle(slot, 'transform', 'scale(' + s.toFixed(3) + ')');
             setStyle(slot, 'opacity', String(e.o !== undefined ? e.o : H.prefs.btnOpacity));
         });
-        var z = lay && lay.controls.joystick;
+        var z = lay && lay.controls['joystick'];
         if (z) {
             var zr = entryRect(z, null, v.w, v.h);
             if (H.fitRect)

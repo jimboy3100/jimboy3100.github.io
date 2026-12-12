@@ -327,8 +327,8 @@ function lmWorldDom(op: 'token' | 'specShow' | 'specStatus', noSp?: boolean): st
         if (button.getAttribute('aria-pressed') !== pressed) {
             button.setAttribute('aria-pressed', pressed);
         }
-        if (button.dataset && button.dataset.lmFullmapStatus !== st.state) {
-            button.dataset.lmFullmapStatus = st.state;
+        if (button.dataset && button.dataset['lmFullmapStatus'] !== st.state) {
+            button.dataset['lmFullmapStatus'] = st.state;
         }
         if (button.classList) button.classList.toggle('lm-fullmap-requested', requested);
         return true;

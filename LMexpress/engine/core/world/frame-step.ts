@@ -174,7 +174,7 @@ function lmWorldChatAnchors(map: LmFrameView['_chatLookup'], anchors: Map<string
     cells: ArrayLike<LmCell | null | undefined>): void {
     anchors.clear();
     for (var [nick, line] of map) {
-        if (line.ownCellChat === true) anchors.set(nick, null);
+        if (line['ownCellChat'] === true) anchors.set(nick, null);
     }
     if (!anchors.size) return;
     var lm = window.legendmod;

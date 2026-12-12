@@ -382,7 +382,7 @@
                 }
                 if (this._subN !== 8 || x1 - x0 <= 8 * hw || y1 - y0 <= 8 * hw) return false;
                 var R = this.R, P = R._lmPixi;
-                if (!P || !P.fxProg || !P.fxProg.bglow) return false;
+                if (!P || !P.fxProg || !P.fxProg['bglow']) return false;
                 var cw = P.canvas && P.canvas.width ? P.canvas.width : (R.canvasWidth || 1);
                 var dw = R.canvasWidth || cw || 1;
                 var px = (R.scale || 1) * (cw / dw);
@@ -416,10 +416,10 @@
                     var v = U['u_seg' + j], aoi = j * 4;
                     v[0] = axes[aoi]; v[1] = axes[aoi + 1]; v[2] = axes[aoi + 2]; v[3] = axes[aoi + 3];
                 }
-                U.u_len0[0] = lens[0]; U.u_len0[1] = lens[1]; U.u_len0[2] = lens[2]; U.u_len0[3] = lens[3];
-                U.u_len1[0] = lens[4]; U.u_len1[1] = lens[5]; U.u_len1[2] = lens[6]; U.u_len1[3] = lens[7];
-                U.u_border[0] = hw; U.u_border[1] = sigma; U.u_border[2] = inv; U.u_border[3] = 0;
-                U.u_shadow[0] = sh[0]; U.u_shadow[1] = sh[1]; U.u_shadow[2] = sh[2]; U.u_shadow[3] = a;
+                U['u_len0'][0] = lens[0]; U['u_len0'][1] = lens[1]; U['u_len0'][2] = lens[2]; U['u_len0'][3] = lens[3];
+                U['u_len1'][0] = lens[4]; U['u_len1'][1] = lens[5]; U['u_len1'][2] = lens[6]; U['u_len1'][3] = lens[7];
+                U['u_border'][0] = hw; U['u_border'][1] = sigma; U['u_border'][2] = inv; U['u_border'][3] = 0;
+                U['u_shadow'][0] = sh[0]; U['u_shadow'][1] = sh[1]; U['u_shadow'][2] = sh[2]; U['u_shadow'][3] = a;
                 B.shadowU.update();
                 var data = this._room(B, n);
                 for (var z = 0; z < n; z++) {
@@ -438,7 +438,7 @@
              * (_lmGlslBorderStrip); false (nothing drawn): not a polyline it can take */
             LP._lmBorderPolyGlow = function (this: LmFxDrawContext, s: LmFxSubpath, hw: number, sh: number[], a: number, blur: number): boolean {
                 var R = this.R, P = R._lmPixi;
-                if (!P || !P.fxProg || !P.fxProg.bstrip) return false;
+                if (!P || !P.fxProg || !P.fxProg['bstrip']) return false;
                 var cw = P.canvas && P.canvas.width ? P.canvas.width : (R.canvasWidth || 1);
                 var dw = R.canvasWidth || cw || 1;
                 var px = (R.scale || 1) * (cw / dw);
@@ -456,10 +456,10 @@
                     this._close();
                     return false;
                 }
-                var U = B.shadowU.uniforms, us = U.u_segs;
+                var U = B.shadowU.uniforms, us = U['u_segs'];
                 for (var i = 0; i < n * 4; i++) us[i] = segs[i];
-                U.u_border[0] = hw; U.u_border[1] = sigma; U.u_border[2] = inv; U.u_border[3] = n;
-                U.u_shadow[0] = sh[0]; U.u_shadow[1] = sh[1]; U.u_shadow[2] = sh[2]; U.u_shadow[3] = a;
+                U['u_border'][0] = hw; U['u_border'][1] = sigma; U['u_border'][2] = inv; U['u_border'][3] = n;
+                U['u_shadow'][0] = sh[0]; U['u_shadow'][1] = sh[1]; U['u_shadow'][2] = sh[2]; U['u_shadow'][3] = a;
                 B.shadowU.update();
                 var data = this._room(B, n);
                 for (var j = 0; j < n * 10; j++) data[j] = strips[j];

@@ -82,9 +82,9 @@ window.getAgarRushBoostInfo =
 
         var purchaseId =
             shop &&
-            shop.purchaseId
+            shop['purchaseId']
                 ? String(
-                    shop.purchaseId
+                    shop['purchaseId']
                 )
                 : '';
 
@@ -104,12 +104,12 @@ window.getAgarRushBoostInfo =
 
         var addition =
             gameplay &&
-            gameplay.addition !==
+            gameplay['addition'] !==
                 undefined &&
-            gameplay.addition !==
+            gameplay['addition'] !==
                 null
                 ? Number(
-                    gameplay.addition
+                    gameplay['addition']
                 )
                 : 0;
 
@@ -124,13 +124,12 @@ window.getAgarRushBoostInfo =
 
         var price =
             purchase &&
-            purchase.currencyAmount !==
+            purchase['currencyAmount'] !==
                 undefined &&
-            purchase.currencyAmount !==
+            purchase['currencyAmount'] !==
                 null
                 ? Number(
-                    purchase
-                        .currencyAmount
+                    purchase['currencyAmount']
                 )
                 : null;
 
@@ -159,34 +158,33 @@ window.getAgarRushBoostInfo =
 
             currency:
                 purchase &&
-                purchase.currencyProductId
+                purchase['currencyProductId']
                     ? String(
-                        purchase
-                            .currencyProductId
+                        purchase['currencyProductId']
                     )
                     : '',
 
             family:
                 purchase &&
-                purchase.family
+                purchase['family']
                     ? String(
-                        purchase.family
+                        purchase['family']
                     )
                     : '',
 
             position:
                 shop &&
-                shop.position
+                shop['position']
                     ? String(
-                        shop.position
+                        shop['position']
                     )
                     : '',
 
             visibility:
                 shop &&
-                shop.visibility
+                shop['visibility']
                     ? String(
-                        shop.visibility
+                        shop['visibility']
                     )
                     : '',
 
@@ -963,14 +961,14 @@ window.getAgarVipInfo =
         return {
             type: subscriptionType,
             configured: !!subscription,
-            purchaseId: subscription && subscription.purchaseId ? String(subscription.purchaseId) : '',
-            customSkinPurchaseId: subscription && subscription.purchaseForCustomSkinToken
-                ? String(subscription.purchaseForCustomSkinToken) : '',
+            purchaseId: subscription && subscription['purchaseId'] ? String(subscription['purchaseId']) : '',
+            customSkinPurchaseId: subscription && subscription['purchaseForCustomSkinToken']
+                ? String(subscription['purchaseForCustomSkinToken']) : '',
             availability: {
-                android: subscription && subscription.availabilityAndroid !== undefined
-                    ? String(subscription.availabilityAndroid) : '',
-                ios: subscription && subscription.availabilityIOS !== undefined
-                    ? String(subscription.availabilityIOS) : ''
+                android: subscription && subscription['availabilityAndroid'] !== undefined
+                    ? String(subscription['availabilityAndroid']) : '',
+                ios: subscription && subscription['availabilityIOS'] !== undefined
+                    ? String(subscription['availabilityIOS']) : ''
             },
             status: status,
             dailyEvent: resolveTimedEvent('weeklySubscriptionDaily'),

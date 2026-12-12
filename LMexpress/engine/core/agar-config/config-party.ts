@@ -47,13 +47,13 @@ window.getAgarPartySetting =
 
         if (
             !row ||
-            row.value ===
+            row['value'] ===
                 undefined
         ) {
             return fallbackValue;
         }
 
-        return row.value;
+        return row['value'];
     };
 
 
@@ -94,11 +94,11 @@ window.getAgarPartySettings =
 
                     if (
                         row &&
-                        row.value !==
+                        row['value'] !==
                             undefined
                     ) {
                         output[key] =
-                            row.value;
+                            row['value'];
                     }
                 }
             );

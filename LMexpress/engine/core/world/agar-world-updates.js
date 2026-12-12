@@ -1371,7 +1371,7 @@
                 /* AP-05: an account without a friend clears the previous one's fbID (it stayed;
                  * undefined as on a new cell: its readers test !== undefined) */
                 if (friend !== undefined)
-                    cellUpdateCells.fbID = friend.fbId;
+                    cellUpdateCells.fbID = friend['fbId'];
                 else if (cellUpdateCells.fbID !== undefined)
                     cellUpdateCells.fbID = undefined;
             }

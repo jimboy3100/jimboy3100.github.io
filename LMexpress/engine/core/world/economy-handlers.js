@@ -473,8 +473,7 @@
             var state = window
                 ._lmTimedEventState &&
                 window
-                    ._lmTimedEventState
-                    .hourlyBonus;
+                    ._lmTimedEventState['hourlyBonus'];
             if (state &&
                 state.readyAt) {
                 return Math.max(0, state.readyAt -

@@ -80,8 +80,8 @@
 
                     for (var fs = 0; fs < freeSource.length; fs++) {
                         var freeSkin = freeSource[fs];
-                        if (freeSkin && freeSkin.id && freeSkin.image) {
-                            resolverCache.free[String(freeSkin.id).toLowerCase()] = freeSkin.image;
+                        if (freeSkin && freeSkin['id'] && freeSkin['image']) {
+                            resolverCache.free[String(freeSkin['id']).toLowerCase()] = freeSkin['image'];
                         }
                     }
                     window._lmVanillaSkinResolverCache = resolverCache;

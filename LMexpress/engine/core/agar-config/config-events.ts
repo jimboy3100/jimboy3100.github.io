@@ -41,10 +41,10 @@ window.getAgarTimedEventInfo =
 
 
         var reward =
-            timed.bonusId
+            timed['bonusId']
                 ? window
                     .getAgarRewardInfo(
-                        timed.bonusId
+                        timed['bonusId']
                     )
                 : null;
 
@@ -71,8 +71,7 @@ window.getAgarTimedEventInfo =
 
         var purchaseId =
             variable
-                ? variable
-                    .purchaseIdForTimedEvent
+                ? variable['purchaseIdForTimedEvent']
                 : null;
 
 
@@ -98,8 +97,7 @@ window.getAgarTimedEventInfo =
 
         var intervalMins =
             Number(
-                timed
-                    .intervalMins
+                timed['intervalMins']
             );
 
 
@@ -144,8 +142,7 @@ window.getAgarTimedEventInfo =
             var everySeconds =
                 (
                     Number(
-                        variable
-                            .everyXMins
+                        variable['everyXMins']
                     ) || 0
                 ) *
                 60;
@@ -166,8 +163,7 @@ window.getAgarTimedEventInfo =
                     steps *
                     (
                         Number(
-                            variable
-                                .decreaseCurrencyAmountBy
+                            variable['decreaseCurrencyAmountBy']
                         ) || 0
                     );
             }
@@ -196,19 +192,19 @@ window.getAgarTimedEventInfo =
                 eventId,
 
             type:
-                timed.type,
+                timed['type'],
 
             action:
-                timed.action,
+                timed['action'],
 
             intervalMins:
-                timed.intervalMins,
+                timed['intervalMins'],
 
             resetStrategy:
-                timed.resetStrategy,
+                timed['resetStrategy'],
 
             bonusId:
-                timed.bonusId,
+                timed['bonusId'],
 
             reward:
                 reward,
@@ -239,8 +235,7 @@ window.getAgarTimedEventInfo =
                 variable
                     ? (
                         Number(
-                            variable
-                                .everyXMins
+                            variable['everyXMins']
                         ) || 0
                     )
                     : 0,
@@ -249,8 +244,7 @@ window.getAgarTimedEventInfo =
                 variable
                     ? (
                         Number(
-                            variable
-                                .decreaseCurrencyAmountBy
+                            variable['decreaseCurrencyAmountBy']
                         ) || 0
                     )
                     : 0,
@@ -373,7 +367,7 @@ window.getAgarLeagueTierFromLevel =
 
             if (
                 !row ||
-                !row.leagueName
+                !row['leagueName']
             ) {
                 continue;
             }
@@ -381,7 +375,7 @@ window.getAgarLeagueTierFromLevel =
 
             var name =
                 String(
-                    row.leagueName
+                    row['leagueName']
                 )
                     .trim();
 
@@ -406,13 +400,13 @@ window.getAgarLeagueTierFromLevel =
 
             var levelFrom =
                 Number(
-                    row.levelFrom
+                    row['levelFrom']
                 );
 
 
             var levelTo =
                 Number(
-                    row.levelTo
+                    row['levelTo']
                 );
 
 
@@ -459,13 +453,13 @@ window.getAgarLeagueTierFromLevel =
 
                     spread:
                         Number(
-                            row.spread
+                            row['spread']
                         ) ||
                         0,
 
                     topSize:
                         Number(
-                            row.topSize
+                            row['topSize']
                         ) ||
                         0,
 

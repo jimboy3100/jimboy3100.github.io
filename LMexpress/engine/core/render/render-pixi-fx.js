@@ -212,7 +212,7 @@
                 });
                 maskB = this._lmPixiFxMesh(S, 'disc', false);
                 maskB.mesh.visible = true;
-                maskB.mesh.shader.resources.lmDisc = maskU;
+                maskB.mesh.shader.resources['lmDisc'] = maskU;
                 maskContainer = new X.Container();
                 maskContainer.label = 'lm-ghost-mask-c';
                 maskContainer.addChild(maskB.mesh);
@@ -440,9 +440,9 @@
                 oldH.source.pixelWidth !== w || oldH.source.pixelHeight !== h;
             if (needAlloc) {
                 var newM = null, newH = null;
-                var prevHMask = G.hMesh.shader.resources.u_mask;
-                var prevFMask = G.fMesh.shader.resources.u_mask;
-                var prevFHBlur = G.fMesh.shader.resources.u_hblur;
+                var prevHMask = G.hMesh.shader.resources['u_mask'];
+                var prevFMask = G.fMesh.shader.resources['u_mask'];
+                var prevFHBlur = G.fMesh.shader.resources['u_hblur'];
                 try {
                     newM = X.RenderTexture.create({ width: w, height: h, resolution: 1 });
                     newH = X.RenderTexture.create({ width: w, height: h, resolution: 1 });
@@ -456,23 +456,23 @@
                         newH.source.style.scaleMode = 'linear';
                         newH.source.style.addressMode = 'clamp-to-edge';
                     }
-                    G.hMesh.shader.resources.u_mask = newM.source;
-                    G.fMesh.shader.resources.u_mask = newM.source;
-                    G.fMesh.shader.resources.u_hblur = newH.source;
+                    G.hMesh.shader.resources['u_mask'] = newM.source;
+                    G.fMesh.shader.resources['u_mask'] = newM.source;
+                    G.fMesh.shader.resources['u_hblur'] = newH.source;
                     G.maskRT = newM;
                     G.hRT = newH;
                 }
                 catch (e) {
                     try {
-                        G.hMesh.shader.resources.u_mask = prevHMask;
+                        G.hMesh.shader.resources['u_mask'] = prevHMask;
                     }
                     catch (r1) { }
                     try {
-                        G.fMesh.shader.resources.u_mask = prevFMask;
+                        G.fMesh.shader.resources['u_mask'] = prevFMask;
                     }
                     catch (r2) { }
                     try {
-                        G.fMesh.shader.resources.u_hblur = prevFHBlur;
+                        G.fMesh.shader.resources['u_hblur'] = prevFHBlur;
                     }
                     catch (r3) { }
                     G.maskRT = oldM;
@@ -502,12 +502,12 @@
             }
             else {
                 try {
-                    if (G.hMesh.shader.resources.u_mask !== oldM.source)
-                        G.hMesh.shader.resources.u_mask = oldM.source;
-                    if (G.fMesh.shader.resources.u_mask !== oldM.source)
-                        G.fMesh.shader.resources.u_mask = oldM.source;
-                    if (G.fMesh.shader.resources.u_hblur !== oldH.source)
-                        G.fMesh.shader.resources.u_hblur = oldH.source;
+                    if (G.hMesh.shader.resources['u_mask'] !== oldM.source)
+                        G.hMesh.shader.resources['u_mask'] = oldM.source;
+                    if (G.fMesh.shader.resources['u_mask'] !== oldM.source)
+                        G.fMesh.shader.resources['u_mask'] = oldM.source;
+                    if (G.fMesh.shader.resources['u_hblur'] !== oldH.source)
+                        G.fMesh.shader.resources['u_hblur'] = oldH.source;
                 }
                 catch (e5) {
                     return this._lmPixiGhostRaster(Ly, rect, discs, n, fillStyle, shadowColor, a, blur);
@@ -516,14 +516,14 @@
             var S = P;
             var dx = W / cw, dy = H / ch;
             var v = G.maskU.uniforms;
-            v.u_viewCenter[0] = this.camX + ((x0 + w * 0.5) / dx - cw * 0.5) / s;
-            v.u_viewCenter[1] = this.camY + ((y0 + h * 0.5) / dy - ch * 0.5) / s;
-            v.u_viewScale[0] = 2 * s * dx / w;
-            v.u_viewScale[1] = 2 * s * dy / h;
-            v.u_px = s * dx;
-            v.u_pad = 1 / v.u_px;
+            v['u_viewCenter'][0] = this.camX + ((x0 + w * 0.5) / dx - cw * 0.5) / s;
+            v['u_viewCenter'][1] = this.camY + ((y0 + h * 0.5) / dy - ch * 0.5) / s;
+            v['u_viewScale'][0] = 2 * s * dx / w;
+            v['u_viewScale'][1] = 2 * s * dy / h;
+            v['u_px'] = s * dx;
+            v['u_pad'] = 1 / v['u_px'];
             G.maskU.update();
-            G.maskB.mesh.shader.resources.lmDisc = G.maskU;
+            G.maskB.mesh.shader.resources['lmDisc'] = G.maskU;
             var B = G.maskB, need = n * 7;
             if (B.data.length < need)
                 B.data = new Float32Array(Math.max(need, B.data.length * 2));
@@ -542,31 +542,31 @@
             B.geom.instanceCount = n;
             var sigma = blur * 0.5, rad = blur > 0 ? Math.min(80, Math.ceil(4 * sigma)) : 0;
             var hu = G.hU.uniforms;
-            hu.u_inv[0] = 1 / w;
-            hu.u_inv[1] = 1 / h;
-            hu.u_sigma = sigma;
-            hu.u_radius = rad;
+            hu['u_inv'][0] = 1 / w;
+            hu['u_inv'][1] = 1 / h;
+            hu['u_sigma'] = sigma;
+            hu['u_radius'] = rad;
             G.hU.update();
             var fu = G.fU.uniforms;
-            fu.u_rect[0] = x0;
-            fu.u_rect[1] = y0;
-            fu.u_rect[2] = w;
-            fu.u_rect[3] = h;
-            fu.u_viewport[0] = W;
-            fu.u_viewport[1] = H;
-            fu.u_inv[0] = 1 / w;
-            fu.u_inv[1] = 1 / h;
-            fu.u_sigma = sigma;
-            fu.u_radius = rad;
+            fu['u_rect'][0] = x0;
+            fu['u_rect'][1] = y0;
+            fu['u_rect'][2] = w;
+            fu['u_rect'][3] = h;
+            fu['u_viewport'][0] = W;
+            fu['u_viewport'][1] = H;
+            fu['u_inv'][0] = 1 / w;
+            fu['u_inv'][1] = 1 / h;
+            fu['u_sigma'] = sigma;
+            fu['u_radius'] = rad;
             var ba = c[3] * a;
-            fu.u_body[0] = c[0];
-            fu.u_body[1] = c[1];
-            fu.u_body[2] = c[2];
-            fu.u_body[3] = ba;
-            fu.u_shadow[0] = sh[0];
-            fu.u_shadow[1] = sh[1];
-            fu.u_shadow[2] = sh[2];
-            fu.u_shadow[3] = sh[3] * ba;
+            fu['u_body'][0] = c[0];
+            fu['u_body'][1] = c[1];
+            fu['u_body'][2] = c[2];
+            fu['u_body'][3] = ba;
+            fu['u_shadow'][0] = sh[0];
+            fu['u_shadow'][1] = sh[1];
+            fu['u_shadow'][2] = sh[2];
+            fu['u_shadow'][3] = sh[3] * ba;
             G.fU.update();
             G.readyFrame = S.frameN || 0;
             this._lmPxAdd(Ly.c, G.fMesh);

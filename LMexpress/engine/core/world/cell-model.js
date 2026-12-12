@@ -435,8 +435,8 @@ function lmAccessoryPaint(style, img, name, a, x, y, w, h) {
                         imgRef._failed = true;
                         return;
                     }
-                    if (drawRender._lmPixi && !drawRender._lmPixi.linkFail) {
-                        drawRender._lmPixi.linkFail = 'B43 special paint bookkeeping failure';
+                    if (drawRender._lmPixi && !drawRender._lmPixi['linkFail']) {
+                        drawRender._lmPixi['linkFail'] = 'B43 special paint bookkeeping failure';
                     }
                     if (!this.removed && typeof drawRender._lmPixiSuffixBarrier === 'function') {
                         try {
@@ -1705,8 +1705,8 @@ function lmAccessoryPaint(style, img, name, a, x, y, w, h) {
                                         }
                                         finally {
                                             if (jsTicket) {
-                                                if (jsSaved && !jsRestoreOK && !jsTicket.P.linkFail) {
-                                                    jsTicket.P.linkFail = 'B39C original jelly skin restore failed';
+                                                if (jsSaved && !jsRestoreOK && !jsTicket.P['linkFail']) {
+                                                    jsTicket.P['linkFail'] = 'B39C original jelly skin restore failed';
                                                 }
                                                 drawRender._lmPixiRasterConfirm(jsTicket, jsImageOK && jsStrokeOK && jsRestoreOK);
                                             }

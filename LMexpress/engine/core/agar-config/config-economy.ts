@@ -68,12 +68,12 @@ function _initGameConfigSectionsBody(gc: LmGameConfiguration) {
         const spineAnims = sections["Visual - Prod. Spine Animations"];
         if (spineAnims) {
             const spineRows: Record<string, unknown> = Object(spineAnims);
-            for (var s = 0; s < Number(spineRows.length); s++) {
+            for (var s = 0; s < Number(spineRows['length']); s++) {
                 const rawRow = spineRows[s];
                 if (rawRow == null) throw new TypeError('Invalid spine animation row');
                 const row: Record<string, unknown> = Object(rawRow);
-                if (row.productId && row.spineFileName) {
-                    window.SpineSkinMap[String(row.productId)] = row.spineFileName;
+                if (row['productId'] && row['spineFileName']) {
+                    window.SpineSkinMap[String(row['productId'])] = row['spineFileName'];
                 }
             }
         }
@@ -86,11 +86,11 @@ function _initGameConfigSectionsBody(gc: LmGameConfiguration) {
     window.FreeSkins = freeSkins;
     if (freeSkins == null) throw new TypeError('GameConfiguration Free Skins section is missing');
     const freeRows: Record<string, unknown> = Object(freeSkins);
-    for (var player = 0; player < Number(freeRows.length); player++) {
+    for (var player = 0; player < Number(freeRows['length']); player++) {
         const rawRow = freeRows[player];
         if (rawRow == null) throw new TypeError('Invalid Free Skins row');
         const row: Record<string, unknown> = Object(rawRow);
-        window.FreskinsMap[player] = row.id;
+        window.FreskinsMap[player] = row['id'];
     }
 
     /* ── Vanilla Skin URL Map (must run after FreeSkins + SpineSkinMap are ready) ── */
@@ -227,17 +227,16 @@ function _initGameConfigSectionsBody(gc: LmGameConfiguration) {
 
             if (
                 freeSkinProjectionRow &&
-                freeSkinProjectionRow.id !==
+                freeSkinProjectionRow['id'] !==
                     undefined &&
-                freeSkinProjectionRow.id !==
+                freeSkinProjectionRow['id'] !==
                     null
             ) {
                 window
                     .FreskinsMap[
                         freeSkinProjectionIndex
                     ] =
-                    freeSkinProjectionRow
-                        .id;
+                    freeSkinProjectionRow['id'];
             }
         }
         _lmBuildVanillaSkinUrlMap();
@@ -338,7 +337,7 @@ function userLeaguesInfoResponse() {
                     level: players[i].level ? parseInt(String(players[i].level), 10) || 1 : 1,
                     country: String(players[i].country || 'us').toLowerCase().replace(/[^a-z]/g, ''),
                     icon: players[i].icon || 'https://www.legendmod.ml/LMexpress/assets/icons/profilepic_guest.png',
-                    socialid: players[i].socialid || '',
+                    socialid: players[i]['socialid'] || '',
                     rank: entries.length + 1,
                     score: players[i].score || players[i].winnings || 0
                 });

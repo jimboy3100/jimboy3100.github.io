@@ -768,8 +768,8 @@ function lmAccessoryPaint(style: CanvasRenderingContext2D, img: CanvasImageSourc
                         imgRef._failed = true;
                         return;
                     }
-                    if (drawRender._lmPixi && !drawRender._lmPixi.linkFail) {
-                        drawRender._lmPixi.linkFail = 'B43 special paint bookkeeping failure';
+                    if (drawRender._lmPixi && !drawRender._lmPixi['linkFail']) {
+                        drawRender._lmPixi['linkFail'] = 'B43 special paint bookkeeping failure';
                     }
                     if (!this.removed && typeof drawRender._lmPixiSuffixBarrier === 'function') {
                         try { drawRender._lmPixiSuffixBarrier(this); } catch (_be) { }
@@ -2091,8 +2091,8 @@ function lmAccessoryPaint(style: CanvasRenderingContext2D, img: CanvasImageSourc
                                             }
                                         } finally {
                                             if (jsTicket) {
-                                                if (jsSaved && !jsRestoreOK && !jsTicket.P.linkFail) {
-                                                    jsTicket.P.linkFail = 'B39C original jelly skin restore failed';
+                                                if (jsSaved && !jsRestoreOK && !jsTicket.P['linkFail']) {
+                                                    jsTicket.P['linkFail'] = 'B39C original jelly skin restore failed';
                                                 }
                                                 drawRender._lmPixiRasterConfirm(jsTicket, jsImageOK && jsStrokeOK && jsRestoreOK);
                                             }

@@ -188,7 +188,7 @@ function lmWorldChatLookup(map, now, myNick) {
 function lmWorldChatAnchors(map, anchors, cells) {
     anchors.clear();
     for (var [nick, line] of map) {
-        if (line.ownCellChat === true)
+        if (line['ownCellChat'] === true)
             anchors.set(nick, null);
     }
     if (!anchors.size)

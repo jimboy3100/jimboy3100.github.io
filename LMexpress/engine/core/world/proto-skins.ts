@@ -464,8 +464,7 @@
                                         ) {
                                             return (
                                                 item &&
-                                                item
-                                                    .productId ===
+                                                item['productId'] ===
                                                 createdSkinId
                                             );
                                         }

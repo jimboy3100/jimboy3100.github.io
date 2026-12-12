@@ -1021,6 +1021,7 @@ interface Window {
     _lmCore_render_pixi_skin_gpu?: boolean;             /* the loaded flag of engine/core/render/render-pixi-skin-gpu.js */
     _lmCore_render_pixi_deathfx?: boolean;        /* the loaded flag of engine/core/render/render-pixi-deathfx.js */
     _lmCore_render_frame_layers?: boolean;        /* the loaded flag of engine/core/render/render-frame-layers.js */
+    _lmCore_render_pixi_fx?: boolean;             /* the loaded flag of engine/core/render/render-pixi-fx.js */
 }
 
 /* TYPE-W3: the window globals engine/core/agar-config reads or writes, under the file(s) that write

@@ -598,7 +598,7 @@
                 if (el.textContent !== label)
                     el.textContent = label;
                 el.style.setProperty('--lm-mb-slot', col);
-                el.dataset.state = state;
+                el.dataset['state'] = state;
                 el.classList.toggle('sel', sel);
                 el.classList.toggle('pend', pend);
                 el.setAttribute('aria-pressed', String(sel));
@@ -791,7 +791,7 @@
             var w = 48, h = 48, g = 8;
             var H = window._lmMobileHost, c = H ? H.controls() : null;
             var obstacles = mbCollectObstacles(c, false);
-            var f = mbVisibleRect(c && c.feed), s = mbVisibleRect(c && c.split);
+            var f = mbVisibleRect(c && c['feed']), s = mbVisibleRect(c && c['split']);
             var a = f || s, cand = [];
             var v = mbViewport(a ? { x: (a.left + a.right) / 2, y: (a.top + a.bottom) / 2 } : undefined);
             if (a) {
@@ -926,8 +926,8 @@
                 mbFace.style.width = fs === 32 ? '' : fs + 'px';
                 mbFace.style.height = fs === 32 ? '' : fs + 'px';
                 bMb.style.setProperty('--lm-mb-slot', col);
-                bMb.dataset.pending = p ? String(p) : '';
-                bMb.dataset.connecting = connecting ? String(connecting) : '';
+                bMb.dataset['pending'] = p ? String(p) : '';
+                bMb.dataset['connecting'] = connecting ? String(connecting) : '';
                 bMb.hidden = !show;
                 const description = n > 1
                     ? T('misc.mobile.mbControlled', [label]) + (p ? ', ' + T('misc.mobile.mbPending', [p]) : '')

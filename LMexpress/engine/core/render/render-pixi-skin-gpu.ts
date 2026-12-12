@@ -805,7 +805,7 @@
         },
         _lmPixiVideoCan() {
             var P = this._lmPixi;
-            return !!(P && P.skins && !P.lost && this.glSkinArray &&
+            return !!(P && P['skins'] && !P.lost && this.glSkinArray &&
                 this._lmSkinPut && defaultmapsettings.videoSkins && this._lmPixiActive());
         },
         _lmVideoCrop(w, h, cover, out) {

@@ -252,10 +252,10 @@ window._lmApplyDailyChallenges = function (msg) {
         if (!c)
             return;
         list.push({
-            slot: Number(c.slot) || 0, type: String(c.type || ''), goal: Number(c.goal) || 0,
-            progress: Number(c.progress) || 0, lowerIsBetter: !!c.lowerIsBetter,
-            rewardCoins: Number(c.rewardCoins) || 0, rewardDna: Number(c.rewardDna) || 0,
-            completed: !!c.completed, claimed: !!c.claimed
+            slot: Number(c['slot']) || 0, type: String(c['type'] || ''), goal: Number(c['goal']) || 0,
+            progress: Number(c['progress']) || 0, lowerIsBetter: !!c['lowerIsBetter'],
+            rewardCoins: Number(c['rewardCoins']) || 0, rewardDna: Number(c['rewardDna']) || 0,
+            completed: !!c['completed'], claimed: !!c['claimed']
         });
     });
     var now = Date.now(), left = Math.max(0, Number(msg.secondsLeft) || 0);
@@ -1737,7 +1737,7 @@ window.getAgarXpEntry = function (level) {
     }
     for (var k = 0; k < xpList.length; k++) {
         if (xpList[k] &&
-            Number(xpList[k].level) === lvl) {
+            Number(xpList[k]['level']) === lvl) {
             return xpList[k];
         }
     }
