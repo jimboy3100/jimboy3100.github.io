@@ -10339,6 +10339,7 @@ pending.push((async () => {
             const store = new Map<string, string>();
             const events = new Map<string, (d: { key: string }) => void>();
             const gum = { n: 0 };
+            const winL = new Map<string, () => void>();
             const p = page(false);
             Object.assign(p.win, {
                 RTCPeerConnection: BasePc,
@@ -10358,7 +10359,7 @@ pending.push((async () => {
                         }
                     }
                 },
-                addEventListener() {}
+                addEventListener(ev: string, fn: () => void) { winL.set(ev, fn); }
             });
             Object.assign(p.win['document'] as Record<string, unknown>, {
                 readyState: 'complete', hidden: false, body: mk('body'), head: mk('head'),
@@ -10366,7 +10367,7 @@ pending.push((async () => {
                 createElement: mk,
                 addEventListener() {}
             });
-            return { p, mic, spk, clicks, events, gum, els };
+            return { p, mic, spk, clicks, events, gum, els, store, winL };
         };
         type VMesh = {
             mode: string; membershipConfirmed: boolean; playbackBlocked: boolean; peers: Map<string, { audio: Record<string, unknown>; pc: BasePc }>;
@@ -10437,6 +10438,23 @@ pending.push((async () => {
         check('#192 VR-N14: a listen join without TURN reply or confirmation is retried twice with a backoff and then told once; identical availability adds nothing; one TURN request at a time; a change of availability or speaker starts over',
             oneRequest && latched && turnBounded && joined && offAfterTimeout && listenBounded && rejoin,
             JSON.stringify({ oneRequest, latched, turnBounded, joined, offAfterTimeout, listenBounded, rejoin, reqs: turnReqs(), joins: joins(), toasts: b.p.toasts }));
+
+        /* review 7644391648 lease edge: this tab speaks; the tab named in the shared lease stops and empties it (a
+         * storage event here): this tab writes it again at once, so a newly opened tab does not auto-restore */
+        b.clicks.get(b.mic)!(); await tick();
+        const lease = () => String(b.store.get('lmVoiceMicLease') || '');
+        const ownLease = lease();
+        const me = ownLease.slice(0, ownLease.indexOf(':'));
+        b.store.set('lmVoiceMicLease', '');
+        const onStorage = b.winL.get('storage');
+        if (onStorage) onStorage();
+        const rewritten = bMesh.mode === 'speak' && !!me && lease().indexOf(me + ':') === 0;
+        b.store.set('lmVoiceMicLease', 'otherTab:' + String(Date.now() + 60000));
+        if (onStorage) onStorage();
+        const keptOther = lease().indexOf('otherTab:') === 0;
+        b.clicks.get(b.mic)!();
+        check('#192 review lease edge: a speaking tab rewrites the microphone lease another tab emptied (a valid lease of another tab is left as it is)',
+            rewritten && keptOther, JSON.stringify({ ownLease, rewritten, keptOther, mode: bMesh.mode }));
 
         const V = (b.p.win['LM'] as VoiceApi).voice._room;
         const errs: string[] = [];
