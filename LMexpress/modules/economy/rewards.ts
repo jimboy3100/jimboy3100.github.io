@@ -209,7 +209,9 @@
         if (st.textContent !== extra) st.textContent = extra;
         var nowReady = extra === ' \u25CF';
         var remind = window.lmUtil.lsGet('lmClaimRemind') === '1';
-        var playing = !!(window.legendmod && window.legendmod.play);
+        /* in a game while any player of ours lives (lmMbLiving, mb-players.js): the main player dead or
+         * spectating, a multibox unit plays on; the reminder waits until the game is left */
+        var playing = !!(window.legendmod && window.legendmod.play) || (typeof lmMbLiving === 'function' && lmMbLiving() > 0);
         if (window._lmClaimWasReady === undefined) { window._lmClaimWasReady = nowReady; return; }
         if (playing && nowReady && !window._lmClaimWasReady) return;
         if (nowReady && !window._lmClaimWasReady && remind && window.toastr && !force) {

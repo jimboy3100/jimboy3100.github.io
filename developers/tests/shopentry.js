@@ -3255,6 +3255,23 @@ async function runRest() {
         check('#146 RA-17-03: a dispatched gift has neither a success toast nor a confirmed checkmark before opcode 101', noPrematureSuccess && noPrematureCheck && sentEnv.toasts.indexOf('success') < 0, { toasts: sentEnv.toasts, noPrematureCheck });
         const sentOk = sentEnv.gifts() === 1 && sentEnv.sent.length === 1;
         check('#146 LM-ECON-02/03: Claim All without an application keeps the gift and shows no success; a sent gift claim waits for the answer and is not sent twice; the label is ready (' + label + ') for the gift', noAppOk && sentOk && label === ' ●', { noApp: [noApp.gifts(), noApp.toasts], sent: [sentEnv.gifts(), sentEnv.sent.length], label });
+        /* the reminder (lmClaimRemind on) waits while a game is played: also with the main player dead and a multibox
+         * unit playing on (lmMbLiving), and comes once the game is left */
+        const remEnv = mk(() => true);
+        remEnv.rctx['lmUtil'] = testHelpers.realLmUtil({ getItem: (k) => (k === 'lmClaimRemind' ? '1' : null), setItem() { } });
+        remEnv.rctx['legendmod'] = { play: false };
+        const remGifts = remEnv.rctx['_lmUserGifts'], remGift = remGifts.claimable.slice();
+        const remLabel = remEnv.rctx['_lmUpdateClaimLabel'];
+        remGifts.claimable = [];
+        remLabel(false);
+        let remLiving = 1;
+        remEnv.rctx['lmMbLiving'] = () => remLiving;
+        remGifts.claimable = remGift;
+        remLabel(false);
+        const remInGame = remEnv.toasts.slice();
+        remLiving = 0;
+        remLabel(false);
+        check('MB combo: the Claim All reminder stays quiet while the main player is dead and a multibox unit plays on (lmMbLiving), and shows once that game is left', remInGame.length === 0 && remEnv.toasts.join() === 'info', { remInGame, after: remEnv.toasts });
         /* Claim All while its connection or login is replaced (a reconnect, a token refresh) or the account is
          * reset (logout): the button is given back without a ✓; it kept ⏳ and stayed disabled for good */
         const mkClaim = () => {
