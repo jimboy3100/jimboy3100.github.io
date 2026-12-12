@@ -45,6 +45,8 @@ interface Window {
     /* modules/replaystudio.js: performance.now() until which drawRender.render keeps the last frame
      * (a seek rebuilds the world in slices); 0 when no rebuild runs */
     _lmReplayHoldUntil?: number;
+    /* #222: Replay Studio's played-world epoch (a start, seek, stop or rebuild adds one; replaystudio.js nextEpoch) */
+    _lmReplayEpoch?: number;
     /* modules/smalltools.js afterFrame: run by drawRender.render right after the next frame */
     _lmAfterFrame?: (() => void) | undefined;
     /* world/cell-model.js: true once the animated WhiteArrow special skin has drawn (its reach drops) */
@@ -911,6 +913,8 @@ interface LmPixiTextArena {
     indexed?: false; inst: LmPixiInstanceAttr[]; lowFrames: number; lowPeak: number;
     /* a borrowed arena (own false, n 0): the instances its owner packed this frame (_lmPxRunDraw) */
     live?: number;
+    /* #222: an instance stream of another buffer (the cell orientations), pointed at each run's first instance too */
+    ext?: { buf: LmPixiWorldBuffer<Float32Array>; name: string; size: number; stride: number };
 }
 interface LmPixiTextBaseRun {
     A: LmPixiTextArena; shader: LmPixiTextShader; state: LmPixiTextDrawState;
@@ -1044,20 +1048,23 @@ interface LmSphereState { on: boolean; why: string; frames: number; classic: num
 interface LmPixiSphere3d extends LmPixiSphere {
     text: LmPixiWorldShader | null; textU: LmPixiWorldUniformGroup<LmPixiTextUniforms> | null; textRun: LmPixiTextBaseRun | null;
 }
-/* #222: what the 3D Graphics setting asks (want) and what was drawn: on in the last cell scene, why
- * not ('off', 'backend', 'preparing', 'shader', 'ordered'), frames drawn 3D and left classic */
-interface LmLegend3dState { want: boolean; on: boolean; why: string; frames: number; classic: number }
+/* #222: what the 3D Graphics setting asks (want) and what was drawn: on in the last drawn frame, why
+ * not ('off', 'backend', 'preparing', 'shader'), frames drawn 3D, left classic and drawn 3D in the
+ * ordered mode (their nicks upright), variant makes and links started (once per context generation) */
+interface LmLegend3dState { want: boolean; on: boolean; why: string; frames: number; classic: number; ordered: number; attempts: number }
 /* #222: one ball's roll (_lm3dRoll): the cell id and frame it was stepped in, its time, drawn place
  * and radius, the coordinate revision (Rotate Map), the orientation quaternion (w >= 0) and whether
  * the frame drew it still (an animated skin keeps the upright mapping) */
 interface LmRoll3d {
-    id: CellId | number; f: number; t: number; x: number; y: number; r: number; rev: number;
+    id: CellId | number; f: number; t: number; x: number; y: number; r: number; rev: number; vnr: number; ep: number;
     qx: number; qy: number; qz: number; qw: number; s: boolean;
 }
 interface LmPixiCellState extends LmPixiTextState, LmPixiFxBatchState {
     lm25?: LmPixiSphere | null; lm25T?: LmGlTilt | null;
     /* #222: the 3D Graphics variants and the body mesh's orientation stream */
     lm3d?: LmPixiSphere3d | null; cellOri?: LmPixiWorldBuffer<Float32Array>;
+    /* #222: the context generation whose 3D variants failed (not tried again until a new one) */
+    lm3dBad?: number;
     /* #201: PixiJS's program build of the WebGL backend (_lm25Ready hands it a linked program) */
     renderer: LmPixiTextState['renderer'] & { shader?: { _getProgramData?(program: LmPixiWorldProgram): unknown } };
     fxProg: LmPixiFxBatchState['fxProg'];
@@ -1215,7 +1222,7 @@ interface LmPixiOwnedRun {
 }
 interface LmPixiOwnedPool {
     mesh?: LmPixiOwnedMesh; meshes?: LmPixiOwnedMesh[];
-    geom?: LmPixiOwnedGeometry; buf?: LmPixiDestroyable; vb?: LmPixiDestroyable; ib?: LmPixiDestroyable | null;
+    geom?: LmPixiOwnedGeometry; buf?: LmPixiDestroyable; vb?: LmPixiDestroyable; ib?: LmPixiDestroyable | null; ori?: LmPixiDestroyable | null;
 }
 interface LmPixiOwnedFx {
     pools?: Record<string, LmPixiOwnedPool[]>;
@@ -1357,7 +1364,7 @@ interface LmPixiInitState extends LmPixiState {
         links?: readonly unknown[] | null } | null;
     /* #222: the 3D Graphics variant shaders and the classic ones (as lm25), the nick program; the orientation stream */
     lm3d?: { cell?: LmPixiDestroyable | null; jelly?: LmPixiDestroyable | null; cell0?: LmPixiDestroyable | null; jelly0?: LmPixiDestroyable | null;
-        text?: LmPixiDestroyable | null; links?: readonly unknown[] | null } | null;
+        text?: LmPixiDestroyable | null; textRun?: LmPixiOwnedRun | null; links?: readonly unknown[] | null } | null;
     cellOri?: LmPixiDestroyable | null;
     /* #196: the angled view's raw objects (_lmRawGlTiltFree) */
     lm25T?: LmGlTilt | null;
@@ -2056,7 +2063,9 @@ interface DrawRender {
     _lm25TN?: { on: number; classic: number }; _lm25TOn?: boolean; _lm25Uv?: { x: number; y: number }; _lmTiltCaps?: number[];
     /* #222 Legend 3D (render-pixi-cells.js): the 3D Graphics setting's mode (see lm3dState there) */
     lm3dState(): LmLegend3dState;
-    _lm3dMake(P: LmPixiCellState): LmPixiSphere3d | null;
+    _lm3dMake(P: LmPixiCellState): LmPixiSphere3d | string;
+    _lm3dFree(list: (LmPixiDestroyable | null | undefined)[]): void;
+    _lm3dCellArena(P: LmPixiCellState): void;
     _lm3dPut(P: LmPixiCellState): void;
     _lm3dPrep(P: LmPixiCellState, jelly: boolean): boolean;
     _lm3dFrame(P: LmPixiCellState, jelly: boolean, ord: boolean, n: number): void;
@@ -2071,7 +2080,9 @@ interface DrawRender {
     _lmVariantLink(gl: WebGL2RenderingContext, S: LmPixiSphere, progs: LmPixiWorldProgram[]): boolean;
     /* the frame (_glSkinFrame) the packers write orientations in and the nicks are printed in (0:
      * none); why the last scene was classic; frames drawn 3D and classic; the one console note */
-    _lm3dOnF?: number; _lm3dText?: number; _lm3dWhy?: string; _lm3dN?: { on: number; classic: number }; _lm3dNoted?: boolean;
+    _lm3dOnF?: number; _lm3dText?: number; _lm3dWhy?: string; _lm3dN?: { on: number; classic: number; ordered: number; made: number };
+    /* the frame (_jellyFrameId) last drawn 3D, and the one _lm3dWhy was decided in */
+    _lm3dDrawnF?: number; _lm3dWhyF?: number; _lm3dNoted?: boolean;
     /* the orientation arrays (body instances, jelly fill vertices) and the queued nicks */
     _lm3dCO?: Float32Array; _lm3dJO?: Float32Array; _lm3dNickN?: number; _lm3dNickData?: Float32Array;
     _lmPixiAbortCellScene?(P: LmPixiState): void;

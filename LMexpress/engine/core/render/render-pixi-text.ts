@@ -375,9 +375,10 @@
                 else {
                     this._lmTextPassCells(cellsArray);
                     this._lmTextFlush();
-                    /* #222: the nicks printed on their balls, after the pass's labels */
-                    if (this._lm3dNickN) this._lm3dNickFlush(P as LmPixiCellState);
                 }
+                /* #222: the nicks printed on their balls, after the pass's labels and bodies (in the
+                 * ordered mode too: depth tested against the bodies in front of them) */
+                if (this._lm3dNickN) this._lm3dNickFlush(P as LmPixiCellState);
             } finally {
                 this._lmPxOrdOn = false;
                 /* (after a throw: what was staged still goes into its slots; batch flags always clear even if flush throws) */

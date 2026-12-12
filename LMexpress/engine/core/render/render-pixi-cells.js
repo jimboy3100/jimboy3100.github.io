@@ -7,8 +7,8 @@
      * the far one); m, the zoom at the centre, the least that keeps the whole screen covered by the
      * flat frame: (1 + p) / cos(tilt). [m, m cos(tilt), p] */
     var LM25_P = 0.18, LM25_M = (1 + LM25_P) / Math.cos(35 * Math.PI / 180), LM25_K = [LM25_M, 1 + LM25_P, LM25_P];
-    /* #222 Legend 3D: the most a ball turns in one frame (radians; a tiny ball flying faster would strobe) */
-    var LM3D_STEP = 1.0;
+    /* #222 Legend 3D: the fastest turn (rad/s) and the longest frame gap rolled over (s): _lm3dRoll */
+    var LM3D_SPIN = 30, LM3D_GAP = 0.25;
     window._lmMergeDescriptors(drawRender, {
         _lmPixiLargeSpecialName(name) {
             return name === 'iconSpecialSkinEffectsHero1' ||
@@ -1445,7 +1445,7 @@
                     return true;
                 /* (#222: the nicks printed on the balls when the 3D fill draws this frame) */
                 if (this._lm3dOnF)
-                    this._lm3dText = !ordJ && P.lm3d && P.lm3d.text ? this._lm3dOnF : 0;
+                    this._lm3dText = P.lm3d && P.lm3d.text ? this._lm3dOnF : 0;
                 if (this._lmPixiTextReady() && !this.drawPixiTextPass(cellsArray, ordJ)) {
                     if (typeof this._lmPixiAbortCellScene === 'function')
                         this._lmPixiAbortCellScene(P);
@@ -1516,7 +1516,7 @@
                 return true;
             /* (#222: the nicks printed on the balls when the 3D bodies draw this frame) */
             if (this._lm3dOnF)
-                this._lm3dText = !ord && P.lm3d && P.lm3d.text ? this._lm3dOnF : 0;
+                this._lm3dText = P.lm3d && P.lm3d.text ? this._lm3dOnF : 0;
             /* the labels and marks of these cells (render-pixi-text.js); one it cannot draw: Canvas2D */
             if (this._lmPixiTextReady() && !this.drawPixiTextPass(cellsArray, ord)) {
                 if (typeof this._lmPixiAbortCellScene === 'function')
@@ -4982,33 +4982,46 @@
          * drawn classic as a whole and lm3dState tells why; the setting is never changed by it.
          * Off: one read of the setting per cell scene, no state, no orientation written or uploaded. */
         lm3dState() {
-            var N = this._lm3dN;
-            return { want: !!defaultmapsettings.graphics3d, on: !!this._lm3dOnF && this._lm3dOnF === this._glSkinFrame && !this._lm3dWhy,
-                why: defaultmapsettings.graphics3d ? this._lm3dWhy || '' : 'off', frames: N ? N.on : 0, classic: N ? N.classic : 0 };
+            var N = this._lm3dN, f = this._jellyFrameId || 0, on = !!this._lm3dDrawnF && this._lm3dDrawnF === f;
+            /* (what this frame drew: one no PixiJS cell scene drew is 'backend'; 'idle': ready, no
+             * body drawn) */
+            var why = !defaultmapsettings.graphics3d ? 'off' : on ? '' : this._lm3dWhyF !== f ? 'backend' : this._lm3dWhy || 'idle';
+            return { want: !!defaultmapsettings.graphics3d, on: on, why: why, frames: N ? N.on : 0, classic: N ? N.classic : 0,
+                ordered: N ? N.ordered : 0, attempts: N ? N.made : 0 };
         },
-        /* the variant shaders of this context, made when first needed (linked again in a new context
-         * generation); they share the meshes' uniform groups and skin arrays. Their programs link
-         * without waiting (_lmVariantLink); _lm25Ready hands them to PixiJS once linked. null: no
-         * variant (a failed link declines at once in this context) */
+        /* the variant shaders of this context, made when first needed and linked again in each new
+         * context generation (_lmGlGen: a restored context retries); they share the meshes' uniform
+         * groups and skin arrays. Their programs link without waiting (_lmVariantLink); _lm25Ready
+         * hands them to PixiJS once linked. A string: no variant this frame, 'backend' for a passing
+         * state (no context, lost, no shader system: asked again), 'shader' for a failure of this
+         * generation (a variant PixiJS would not make, a link that could not start or failed), kept
+         * (P.lm3dBad) so it is not tried again every frame; what was made of it is let go */
         _lm3dMake(P) {
             var gen = this._lmGlGen || 0, S = P.lm3d, gl = P.gl;
-            if (S && (S.fail || S.gen === gen))
-                return S.fail ? null : S;
             if (!gl || this._lmRawGlLost(gl))
-                return null;
+                return 'backend';
+            if (P.lm3dBad === gen)
+                return 'shader';
+            if (S && S.gen === gen)
+                return S.fail ? 'shader' : S;
             var sys = P.renderer ? P.renderer.shader : null;
             if (!sys || typeof sys._getProgramData !== 'function')
-                return null;
-            try {
-                if (!S) {
+                return 'backend';
+            var N = this._lm3dN;
+            if (!S) {
+                var made = [];
+                N.made++;
+                try {
                     var X = window.PIXI, c0 = P.cells.shader, r0 = c0.resources, C = this._lmGlslCell(true);
                     var cell = new X.Shader({ glProgram: new X.GlProgram({ vertex: C.vs, fragment: C.fs, name: 'lm-cell-3d' }),
                         resources: { lmCell: P.cellU, lmPass: r0['lmPass'], u_skinArray: r0['u_skinArray'], u_skinArray2: r0['u_skinArray2'] } });
+                    made.push(cell);
                     var j0 = P.jelly && P.jellyFill ? P.jellyFill.mesh.shader : null, jelly = null;
                     if (j0) {
                         var J = this._lmGlslJelly(true);
                         jelly = new X.Shader({ glProgram: new X.GlProgram({ vertex: J.fillVs, fragment: J.fillFs, name: 'lm-jelly-3d' }),
                             resources: { lmJelly: P.jellyU, u_skinArray: j0.resources['u_skinArray'], u_skinArray2: j0.resources['u_skinArray2'] } });
+                        made.push(jelly);
                     }
                     var text = null, tu = null;
                     if (P.text && P.textNone) {
@@ -5024,37 +5037,77 @@
                         for (var b = 0; b < banks; b++)
                             tr['u_atlas' + b] = P.textNone;
                         text = new X.Shader({ glProgram: new X.GlProgram({ vertex: T.vs, fragment: T.fs, name: 'lm-text-3d' }), resources: tr });
+                        made.push(text);
                     }
-                    /* (gen -1: no link started yet) */
-                    S = P.lm3d = { cell: cell, jelly: jelly, cell0: c0, jelly0: j0, cellOn: false, jellyOn: false, gen: -1, links: null, fail: false,
-                        text: text, textU: tu, textRun: null };
                 }
+                catch (e) {
+                    /* (a variant PixiJS would not make: what was made goes, the classic programs stay,
+                     * not tried again in this context generation) */
+                    this._lm3dFree(made);
+                    P.lm3dBad = gen;
+                    return 'shader';
+                }
+                /* (gen -1: no link started yet) */
+                S = P.lm3d = { cell: cell, jelly: jelly, cell0: c0, jelly0: j0, cellOn: false, jellyOn: false, gen: -1, links: null, fail: false,
+                    text: text, textU: tu, textRun: null };
             }
-            catch (e) {
-                /* (a variant PixiJS would not make: declined, the classic programs stay) */
-                return null;
-            }
+            else
+                N.made++;
+            /* (a new generation: the programs PixiJS had are gone with the old context, linked again) */
+            S.fail = false;
             var progs = [S.cell.glProgram];
             if (S.jelly)
                 progs.push(S.jelly.glProgram);
             if (S.text)
                 progs.push(S.text.glProgram);
-            if (!this._lmVariantLink(gl, S, progs))
-                return null;
+            if (!this._lmVariantLink(gl, S, progs)) {
+                /* (a link that could not start: lost meanwhile is passing, else this generation fails) */
+                if (this._lmRawGlLost(gl))
+                    return 'backend';
+                P.lm3dBad = gen;
+                return 'shader';
+            }
             P.rawGl = true;
             return S;
         },
-        /* the classic shaders back on the meshes (every cell scene starts with them) */
+        /* shaders made for a variant that is given up, each destroyed once with its program */
+        _lm3dFree(list) {
+            for (var i = 0; i < list.length; i++) {
+                var o = list[i];
+                if (!o)
+                    continue;
+                var gp = o.glProgram;
+                try {
+                    if (!o.destroyed && typeof o.destroy === 'function')
+                        o.destroy(false);
+                }
+                catch (e) { }
+                try {
+                    if (gp && !gp.destroyed && typeof gp.destroy === 'function')
+                        gp.destroy();
+                }
+                catch (e) { }
+            }
+        },
+        /* the classic shaders back on the meshes and on the ordered runs (every cell scene starts with them) */
         _lm3dPut(P) {
-            var S = P.lm3d;
+            var S = P.lm3d, i;
             if (!S)
                 return;
             if (S.cellOn) {
                 P.cells.shader = S.cell0;
+                if (P.ordSegs)
+                    for (i = 0; i < P.ordSegs.length; i++)
+                        if (P.ordSegs[i].body.shader === S.cell)
+                            P.ordSegs[i].body.shader = S.cell0;
                 S.cellOn = false;
             }
             if (S.jellyOn && S.jelly0) {
                 P.jellyFill.mesh.shader = S.jelly0;
+                if (P.ordJSegs)
+                    for (i = 0; i < P.ordJSegs.length; i++)
+                        if (P.ordJSegs[i].fill.shader === S.jelly)
+                            P.ordJSegs[i].fill.shader = S.jelly0;
                 S.jellyOn = false;
             }
         },
@@ -5065,17 +5118,18 @@
             this._lm3dText = 0;
             if (!defaultmapsettings.graphics3d)
                 return false;
-            var N = this._lm3dN || (this._lm3dN = { on: 0, classic: 0 });
-            var why = '', S = null;
+            var N = this._lm3dN || (this._lm3dN = { on: 0, classic: 0, ordered: 0, made: 0 });
+            var why = '', S = 'backend';
             if (!P.gl || P.lost || P.state !== 'ready' || !this._lmPixiActive())
                 why = 'backend';
-            else if (!(S = this._lm3dMake(P)))
-                why = 'shader';
+            else if (typeof (S = this._lm3dMake(P)) === 'string')
+                why = S;
             else {
                 var rd = S.links ? this._lm25Ready(P, S) : !S.fail && S.gen === (this._lmGlGen || 0) ? 1 : -1;
                 why = rd < 0 ? 'shader' : !rd ? 'preparing' : jelly && !S.jelly ? 'shader' : '';
             }
             this._lm3dWhy = why;
+            this._lm3dWhyF = this._jellyFrameId || 0;
             if (why) {
                 N.classic++;
                 /* once per page: the setting stays on, the cells are drawn classic */
@@ -5089,23 +5143,26 @@
             return this._lm3dOnF > 0;
         },
         /* drawPixiCellScene, after the packers and the label pass, before the meshes are submitted:
-         * the 3D program on the body (or jelly fill) mesh with the orientations of this frame, or the
-         * frame classic (an ordered frame: its runs draw the classic programs) */
+         * the 3D program on the body (or jelly fill) mesh with the orientations of this frame. An
+         * ordered frame (P7: transparency, shadows, the replay filter, marks over the cells) draws its
+         * bodies 3D too: its body runs read the same instances and orientations (the cell arena's
+         * a_orient, pointed at each run's first instance by _lmPxRunDraw), its jelly fill runs the
+         * fill's vertices; its nicks are printed after the pass as in a normal frame (depth tested
+         * against the bodies in front of them) */
         _lm3dFrame(P, jelly, ord, n) {
-            var S = P.lm3d, N = this._lm3dN;
+            var S = P.lm3d, N = this._lm3dN, i;
             if (!S || this._lm3dOnF !== (this._glSkinFrame || 0))
                 return;
-            if (ord) {
-                N.classic++;
-                this._lm3dWhy = 'ordered';
-                return;
-            }
             if (jelly) {
                 var jo = this._lm3dJO, ori = P.jellyFill.ori;
                 if (!S.jelly || !jo || !ori)
                     return;
                 this._lmPixiJellyUpload(ori, jo, 0, (this._glJellyVertexCount || 0) * 4, P.jellyFill.geom);
                 P.jellyFill.mesh.shader = S.jelly;
+                if (ord && P.ordJSegs)
+                    for (i = 0; i < P.ordJSegs.length; i++)
+                        if (P.ordJSegs[i].fill.shader === S.jelly0)
+                            P.ordJSegs[i].fill.shader = S.jelly;
                 S.jellyOn = true;
             }
             else {
@@ -5117,42 +5174,71 @@
                 else if (n > 0)
                     P.cellOri.update(n * 16);
                 P.cells.shader = S.cell;
+                if (ord) {
+                    this._lm3dCellArena(P);
+                    if (P.ordSegs)
+                        for (i = 0; i < P.ordSegs.length; i++)
+                            if (P.ordSegs[i].body.shader === S.cell0)
+                                P.ordSegs[i].body.shader = S.cell;
+                }
                 S.cellOn = true;
             }
             N.on++;
+            if (ord)
+                N.ordered++;
             this._lm3dWhy = '';
+            this._lm3dDrawnF = this._jellyFrameId || 0;
+        },
+        /* the ordered runs' cell arena with the orientation stream (once: an attribute only the 3D
+         * program reads; the classic one's vertex array leaves it out) */
+        _lm3dCellArena(P) {
+            var A = this._lmPixiCellArena(P);
+            if (A.ext || !P.cellOri)
+                return;
+            A.geom.addAttribute('a_orient', { buffer: P.cellOri, format: 'float32x4', stride: 16, offset: 0, instance: true });
+            A.ext = { buf: P.cellOri, name: 'a_orient', size: 4, stride: 16 };
         },
         /* The roll of a cell's ball, once per frame (_jellyFrameId) by the packer that draws it: the
          * drawn displacement of the cell since the last frame (its interpolated x, y: no camera, zoom,
          * cursor or screen value) turns the ball about the ground axis across it, angle = distance /
          * radius (the mean of the two frames' radii: a radius change alone turns nothing; at most
-         * LM3D_STEP a frame, so a tiny fast ball does not strobe). Ground frame: x right, y down,
+         * LM3D_SPIN radians a second, about 4.8 turns: a ball moving under 30 radii a second, every
+         * walk and all but the first instants of a split or an eject, turns exactly; a tiny ball
+         * flying faster turns at that rate, so its skin does not strobe. A rate, not a step per
+         * frame: the same move turns a ball as far at 30, 60 or 144 frames a second). Ground frame: x right, y down,
          * z into the arena; a move (dx, dy) turns about (dy, -dx, 0) / d, so the top of the ball goes
          * the way the cell goes. The turn is composed onto the orientation quaternion (dq * q),
          * renormalised, w >= 0. A new life of the object (another id, reset), a cell not drawn the
-         * frame before, a coordinate flip (Rotate Map: LM._lmCoordRev), time going back or a jump
-         * faster than a split flies (a teleport, a replay seek, a recycled object) turn nothing: the
-         * ball continues from its new place (a new life starts upright). No relation to a split
+         * frame before (off screen, another Multibox or Full Map copy drawn), a coordinate flip
+         * (Rotate Map: LM._lmCoordRev, LM.vnr), a Replay Studio start, seek or stop
+         * (window._lmReplayEpoch), no time or more than LM3D_GAP between the frames (a stall, a hidden
+         * tab, a held frame) or a jump faster than a split flies (a teleport) turn nothing: the ball
+         * continues from its new place (a new life starts upright). No relation to a split
          * parent is guessed. State: one object per cell object, made at its first 3D frame. */
         _lm3dRoll(cell) {
             var st = cell._lm3d, f = this._jellyFrameId || 0, LM = window.legendmod;
             if (!st)
-                st = cell._lm3d = { id: -1, f: -1, t: 0, x: 0, y: 0, r: 0, rev: 0, qx: 0, qy: 0, qz: 0, qw: 1, s: false };
-            if (st.f === f)
+                st = cell._lm3d = { id: -1, f: -1, t: 0, x: 0, y: 0, r: 0, rev: 0, vnr: 0, ep: 0, qx: 0, qy: 0, qz: 0, qw: 1, s: false };
+            /* the coordinate system the place is in: a Rotate Map flip (_lmCoordRev, the map's vnr) or
+             * a Replay Studio start, seek or stop (_lmReplayEpoch) moves every cell without a move */
+            var rev = LM ? (LM._lmCoordRev || 0) | 0 : 0, vnr = LM && Number.isFinite(LM.vnr) ? LM.vnr | 0 : 0, ep = window._lmReplayEpoch || 0;
+            /* (asked again in the same frame: the same object, life and coordinates, already stepped) */
+            if (st.f === f && st.id === cell.id && st.rev === rev && st.vnr === vnr && st.ep === ep)
                 return st;
             var now = LM && typeof LM._lmMoveT === 'number' ? LM._lmMoveT : Date.now();
-            var x = cell.x, y = cell.y, r = cell.size, rev = LM ? (LM._lmCoordRev || 0) | 0 : 0, dt = (now - st.t) / 1000;
+            var x = cell.x, y = cell.y, r = cell.size, dt = (now - st.t) / 1000;
             if (st.id !== cell.id) {
                 st.qx = st.qy = st.qz = 0;
                 st.qw = 1;
             }
-            else if (st.f === f - 1 && st.rev === rev && dt >= 0 && Number.isFinite(x) && Number.isFinite(y) && r > 0 && st.r > 0) {
+            else if (st.f === f - 1 && st.rev === rev && st.vnr === vnr && st.ep === ep && dt > 0 && dt <= LM3D_GAP &&
+                Number.isFinite(x) && Number.isFinite(y) && r > 0 && st.r > 0) {
                 var dx = x - st.x, dy = y - st.y, d = Math.sqrt(dx * dx + dy * dy);
-                /* (a move in no time, or faster than 10000 units/s: a jump, nothing turns) */
-                if (d > 0 && dt > 0 && d / dt <= 1e4) {
+                /* (faster than 10000 units/s: a jump, nothing turns) */
+                if (d > 0 && d / dt <= 1e4) {
                     var a = d / ((st.r + r) * 0.5);
-                    if (a > LM3D_STEP)
-                        a = LM3D_STEP;
+                    if (a > LM3D_SPIN * dt)
+                        a = LM3D_SPIN * dt;
                     var h = a * 0.5, sn = Math.sin(h) / d, c = Math.cos(h), ax = dy * sn, ay = -dx * sn;
                     var qx = st.qx, qy = st.qy, qz = st.qz, qw = st.qw;
                     var nw = c * qw - ax * qx - ay * qy, nx = c * qx + ax * qw + ay * qz, ny = c * qy + ay * qw - ax * qz, nz = c * qz + ax * qy - ay * qx;
@@ -5174,6 +5260,8 @@
             st.y = y;
             st.r = r;
             st.rev = rev;
+            st.vnr = vnr;
+            st.ep = ep;
             return st;
         },
         /* the orientation array of the body mesh (4 floats per instance, made once for max instances) */

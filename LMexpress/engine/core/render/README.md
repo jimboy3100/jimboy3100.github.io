@@ -453,21 +453,31 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   `_lmGlslTextAtlas(banks, true)` add one per-instance (per-vertex for the jelly fill) `a_orient` and the
   functions of `_lmGlsl3d` to the classic sources, which stay byte for byte those of before (the OFF path
   draws the classic programs, writes no orientation and allocates nothing). The variants link off the frame
-  (`_lmVariantLink`, as the #201 sphere did); until then, on another backend, in an ordered frame
-  (transparency, shadows, slot cells) or after a failed link the frame is classic and the setting stays as
-  the player chose it (`lm3dState()`: want / on / why). The roll (`_lm3dRoll`, `cell._lm3d`) is a quaternion
-  turned by the drawn world move: angle = distance / mean radius about the ground axis across the move, once
-  per frame, at most 1 rad a frame; a recycled object starts upright, and no frame gap, coordinate flip
-  (Rotate Map), time going back or jump over 10000 units/s turns it. Camera, zoom and map rotation never turn
-  it. Lighting (`lm3dShade`, in linear light, from the view normal so it never rolls): wrapped Lambert
-  (n.L + 0.3) / 1.3 from the upper left, hemispheric ambient 0.30 + 0.16 facing, Blinn-Phong specular
-  pow(n.H, 48) x 0.18, rim (1 - facing)^3 x 0.05; no outline is added. The skin is printed on the ball (the
-  far half mirrored, one seam at the material equator); an animated skin stays upright but lit. The nick is
-  printed on the ball from the label atlas (`_lm3dNick`, one more draw of the label pass) where it fits at
-  half its size or more, and fades out across the far side; mass, clan tags, badges, Multibox marks, timers
-  and indicators stay upright. Viruses and contour rings keep the classic look; WebGPU and the canvas
-  backend draw classic. While it is on, the #196 tilt and #201 sphere experiments decline ('3d').
-  `glbatch.js --self-test` and `settings.js` check it (#222).
+  (`_lmVariantLink`, as the #201 sphere did); until then, on another backend or after a failure the frame is
+  classic and the setting stays as the player chose it (`lm3dState()`: want / on / why / frames / classic /
+  ordered / attempts, of the frame drawn last). A failure (a variant PixiJS will not make, a link that cannot
+  start or fails) is kept for the context generation (`P.lm3dBad`, `S.fail`: no retry each frame; what was
+  made of it is destroyed); a restored context links again. Ordered frames (P7: transparency, shadows, the
+  replay filter, marks over the cells) draw 3D too: the ordered body runs take the variant and read the
+  orientations from the cell arena's `a_orient` (`_lmPxRunDraw` points it at each run's first instance), the
+  jelly fill runs from the fill's vertices. The teardown (`_lmPixiFreeOwnedDraws`) destroys the variants, the
+  nick program, the orientation streams and the pending links once. The roll (`_lm3dRoll`, `cell._lm3d`) is
+  a quaternion turned by the drawn world move: angle = distance / mean radius about the ground axis across
+  the move, once per frame, at most 30 rad a second (a rate: the same turn at any frame rate; a ball moving
+  under 30 radii a second turns exactly, a tiny fast eject is held at the rate so it does not strobe). A
+  recycled object starts upright; no turn across a frame the cell was not drawn in, over 250 ms between
+  frames, a coordinate flip (Rotate Map: `_lmCoordRev`, `vnr`), a Replay Studio start, seek or stop
+  (`window._lmReplayEpoch`), time going back or a jump over 10000 units/s. Camera, zoom and map rotation
+  never turn it. Lighting (`lm3dShade`, in linear light, from the view normal so it never rolls): wrapped
+  Lambert (n.L + 0.3) / 1.3 from the upper left, hemispheric ambient 0.30 + 0.16 facing, Blinn-Phong
+  specular pow(n.H, 48) x 0.18, rim (1 - facing)^3 x 0.05; no outline is added. The skin is printed on the
+  ball (the far half mirrored, one seam at the material equator); an animated skin stays upright but lit.
+  The nick is printed on the ball from the label atlas (`_lm3dNick`, one more draw after the label pass,
+  depth tested against the bodies in front, in ordered frames too) where it fits at half its size or more,
+  and fades out across the far side; mass, clan tags, badges, Multibox marks, timers and indicators stay
+  upright. Viruses and contour rings keep the classic look; WebGPU and the canvas backend draw classic.
+  While it is on, the #196 tilt and #201 sphere experiments decline ('3d'). `glbatch.js --self-test`
+  and `settings.js` check it (#222).
   Multibox glow on removed cells uses the original lmMbShadowColor ownership rule, only
   after the body shadow has been cleared. It renders actual image alpha with the same
   separable Gaussian function as the ghost mask, at half physical resolution (sigma 10

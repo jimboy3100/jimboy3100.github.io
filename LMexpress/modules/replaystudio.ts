@@ -1195,6 +1195,12 @@
      * at the end is only the transport inside it. base, cpRec: the starting states (see CARRY) */
     var P: RsPlay = { driving: false, playing: false, pos: 0, speed: 1, dir: 1, stopAt: 0, baseWall: 0, baseT: 0, timer: 0, ff: null, pending: null, warnCount: 0, inMs: null, outMs: null, base: null, cpRec: null, cpN: 0, chatTo: 0, resumeT: null, origin: null };
     var playEpoch = 0;
+    /* a new epoch of the played world (a start, a seek, a stop, a rebuild): also told to the renderer
+     * (window._lmReplayEpoch, #222: the cells moved there are not rolled as moves) */
+    function nextEpoch() {
+        playEpoch++;
+        window._lmReplayEpoch = (window._lmReplayEpoch || 0) + 1;
+    }
     type RsInFlight = {
         at: number;
         rec: RsRec;
@@ -1324,7 +1330,7 @@
      * Close and Back to game differ only in what follows: closing leaves the stopped replay world on
      * screen until a server is joined, Back to game joins the previous server. Safe to call again. */
     function dispose(reason: string) {
-        playEpoch++;
+        nextEpoch();
         stopTimers();
         P.driving = false;
         P.playing = false;
@@ -1685,7 +1691,7 @@
         var wasPlaying = resume == null ? (P.playing || !!(P.ff && P.ff.resume)) : resume;
         if (P.stopAt && target >= P.stopAt) P.stopAt = 0;
         var hadInFlight = inFlightProto;
-        playEpoch++;
+        nextEpoch();
         stopTimers();
         P.playing = false;
         P.seekFailed = false;
@@ -1898,7 +1904,7 @@
         var p = rsNeed(P.pending);
         P.pending = null;
         if (P.driving && REC && REC.key !== key) dispose('stopped');
-        playEpoch++;
+        nextEpoch();
         stopTimers();
         openRec(key);
         P.driving = true;
@@ -2658,7 +2664,7 @@
              * before the job stops; never a partial index), the type set on that world, then read again up to there.
              * Starting states kept at "clear all" packets were read the other way too. No new session or replayStart */
             var rec = REC, at = shownPos(), go = P.playing || !!(P.ff && P.ff.resume);
-            playEpoch++;
+            nextEpoch();
             stopTimers();
             P.playing = false;
             P.resumeT = null;
