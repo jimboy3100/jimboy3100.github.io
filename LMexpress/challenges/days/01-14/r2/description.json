@@ -1,0 +1,52 @@
+{
+  "date": "01-14",
+  "revision": 2,
+  "apiVersion": 3,
+  "title": "Survive the Darkness",
+  "introduction": "Five solo trials for official Agar.io FFA, worth 15 trophies, on the 14th UTC day of each month, played under Legend Mod's Dying Light theme with its day and night cycle on (Immersive or Nightmare). The cycle is local scenery on your own screen, ten minutes long: day, dusk at 3:00, night at 4:00, deep night at 8:00 and dawn at 9:00. It is not a server game mode and changes nothing for other players. Sound and scares are optional. A pause, a hidden tab, a change of the Dying Light preset or cycle, a gap or a death ends the current night. Ejected mass you eat during a night does not end it, but it never counts toward the night's mass goals. Cells consumed are cells, not eliminated players. No Practice, Replay, Party or Multibox.",
+  "capabilities": [
+    "combat.eats",
+    "consumption.own",
+    "lifecycle",
+    "observe.dyinglight",
+    "observe.party",
+    "observe.units",
+    "ownership",
+    "rank.fresh",
+    "source.agario.live",
+    "world.interval",
+    "world.mass"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "The Last Light",
+      "instructions": "Observe dusk turn to night and survive another 60 credited seconds in the same life.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "Zombie Hunter",
+      "instructions": "Capture five distinct independent enemy cells worth at least 100 mass each during a single continuously observed night segment. These are cell captures, not player eliminations.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "Deep Night",
+      "instructions": "Enter deep night with at least 1,500 mass and hold at least 1,500 mass until the observed dawn in the same life, without losing any cell to another player.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "Until Dawn",
+      "instructions": "Survive the complete five-minute night, including deep night, from observed nightfall to observed dawn in one life.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "The Nightmare Run",
+      "instructions": "Complete an entire night in one life, reach at least 2,000 mass, capture five distinct independent enemy cells worth at least 100 mass each, and reach a fresh top-ten leaderboard with at least ten listed players during that night.",
+      "trophies": 5
+    }
+  ]
+}

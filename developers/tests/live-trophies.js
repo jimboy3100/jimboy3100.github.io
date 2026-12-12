@@ -21,9 +21,11 @@ const BASE = 'https://www.legendmod.ml/';
 const FIXTURE = 'developers/tests/fixtures/live-day-fixture.js', FIXTURE3 = 'developers/tests/fixtures/trophy-day-fixture.js';
 /* the published days (manifest.json): January 1 and 2 (owner approval 2026-12-08), the whole January
  * calendar since #223 (owner approval 2026-12-12, after the automated certification); one revision per
- * category: revision 2 for January 11 and 12 (January 12 revision 1 is never published), 1 otherwise */
+ * category: revision 2 for January 11 and 12 (January 12 revision 1 is never published) and for the categories
+ * revised by the #223 per-slot reachability review (REVISED), 1 otherwise */
 const PUBLISHED = Array.from({ length: 31 }, (_, i) => '01-' + String(i + 1).padStart(2, '0'));
-const REVISION = (category) => category === '01-11' || category === '01-12' ? 2 : 1;
+const REVISED = ['01-11', '01-12', '01-14'];
+const REVISION = (category) => REVISED.indexOf(category) >= 0 ? 2 : 1;
 let fail = 0;
 const check = (n, c, info) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || info === undefined ? '' : '  [' + JSON.stringify(info) + ']')); if (!c)
     fail++; };
@@ -1737,7 +1739,7 @@ function sourceTests() {
     check('S7 the Profile line loads live-game.js as the spawn loader does and is read only when the profile stats open', fl.indexOf("L.load('liveGame', 'https://www.legendmod.ml/LMexpress/challenges/core/live-game.js?v=' + v())") > 0 && /var v = function \(\) \{ return window\.OgVer \|\| ''; \}/.test(fl) &&
         show > 0 && call > show && call - show < 300);
     const manifest = JSON.parse(fs.readFileSync(path.join(root, 'LMexpress/challenges/manifest.json'), 'utf8'));
-    check('S5 the publication manifest lists exactly the owner-approved days: the 31 January categories in date order, revision 2 for January 11 and 12, 1 otherwise (monthly cadence)', manifest.cadence === 'monthly' && JSON.stringify(manifest.days) === JSON.stringify(PUBLISHED.map(date => ({ date, revision: REVISION(date) }))), manifest.days);
+    check('S5 the publication manifest lists exactly the owner-approved days: the 31 January categories in date order, revision 2 for January 11 and 12 and the revised categories, 1 otherwise (monthly cadence)', manifest.cadence === 'monthly' && JSON.stringify(manifest.days) === JSON.stringify(PUBLISHED.map(date => ({ date, revision: REVISION(date) }))), manifest.days);
     const daysDir = path.join(root, 'LMexpress/challenges/days');
     let dirs = 0;
     const other = [], published = {};
@@ -1765,9 +1767,12 @@ function sourceTests() {
      * the reserved empty folders, .gitkeep: revision 1 of both stayed a candidate in sdk/candidates/) */
     const complete = (files, r) => ['day.ts', 'day.js', 'description.json', 'banner/index.html', 'banner/style.css', 'banner/banner.webp'].every(f => files.indexOf(r + '/' + f) >= 0) &&
         files.filter(f => f.split('/')[0] === r).every(f => /^r[1-9]\/(day\.(ts|js)|description\.json|banner\/|README\.md$|tests\.js$)/.test(f));
-    check('S6 31 active monthly categories, each holding exactly one package, complete, of its manifest revision (day, description, banner; a README and tests.js allowed); no other file under days/ (.gitkeep aside)', dirs === 31 && other.length === 0 && PUBLISHED.every(d => {
-        const files = published[d] || [];
-        return complete(files, 'r' + REVISION(d)) && files.every(f => f.split('/')[0] === 'r' + REVISION(d));
+    /* a revised category keeps its superseded revision (released URLs stay served, LIVE.md "Publication"): a
+     * complete package below the manifest revision, never one above it */
+    check('S6 31 active monthly categories, each holding a complete package of its manifest revision (day, description, banner; a README and tests.js allowed) and only complete superseded revisions below it; no other file under days/ (.gitkeep aside)', dirs === 31 && other.length === 0 && PUBLISHED.every(d => {
+        const files = published[d] || [], rev = REVISION(d);
+        const revs = [...new Set(files.map(f => f.split('/')[0]))];
+        return complete(files, 'r' + rev) && revs.every(r => /^r[1-9][0-9]*$/.test(r) && Number(r.slice(1)) <= rev && complete(files, r));
     }), [other.slice(0, 5), published]);
 }
 /* ---- the collector's observation families (contract 1.3.0, sdk/adapters/legend-mod/README.md
