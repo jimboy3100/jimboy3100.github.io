@@ -1643,7 +1643,7 @@
         },
         {
           "file": "LMmobile/LMmobile.ts",
-          "how": "the share code's import (Settings > Mobile / Touch, importFromBox): the decoded layouts, checked per entry by map-settings.ts lmTouchLayoutsFit (a failing code writes nothing), written over the stored ones with the device's named layouts kept (mergeShareLayouts: the code's named ones added first, its current layout, active name, snap and bar place applied), then LMMobileEditor.reload"
+          "how": "the share code's import (Settings > Mobile / Touch, importFromBox): the decoded layouts, checked per entry by map-settings.ts lmTouchLayoutsFit (a failing code writes nothing), written over the stored ones with the device's named layouts kept (mergeShareLayouts: the code's named ones added first, its current layout, active name, snap and bar place applied; more named layouts together than the editor keeps, map-settings.ts lmTouchNamedKept over LM_TOUCH_MAX_NAMED, refuse the code with misc.editor.maxNamed and write nothing), then LMMobileEditor.reload"
         },
         {
           "file": "LMexpress/engine/core/app/app-menu.ts",

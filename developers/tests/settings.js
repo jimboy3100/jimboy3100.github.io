@@ -5022,14 +5022,14 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
                     throw new Error('quota'); store[k] = v; },
                 removeItem: (k) => { delete store[k]; }
             },
-            shareToast: (kind, key) => { toasts.push(kind + ':' + key); },
+            shareToast: (kind, key, vars) => { toasts.push(kind + ':' + key + (vars === undefined ? '' : ':' + J(vars))); },
             reloads: 0, saves: 0, psSel: { value: '' }, prefs: { powerSaver: 'off' }, syncPowerSaver() { },
             window: { LMMobileEditor: { reload() { } } }, loadEditor() { }
         };
         ictx['reloadPrefs'] = () => { ictx['reloads']++; };
         ictx['savePrefs'] = () => { ictx['saves']++; };
         vm.createContext(ictx);
-        vm.runInContext(['lmIsRec', 'LM_TOUCH_CONTROL_IDS', 'lmTouchNum', 'lmTouchLayoutFits', 'lmTouchLayoutsFit'].map((n) => mapAst.symbol(n)).join('\n') + '\n' + mob.symbol('/boot/mergeShareLayouts') + '\n' +
+        vm.runInContext(['lmIsRec', 'LM_TOUCH_CONTROL_IDS', 'lmTouchNum', 'lmTouchLayoutFits', 'LM_TOUCH_MAX_NAMED', 'lmTouchLayoutName', 'lmTouchLayoutsFit', 'lmTouchNamedKept'].map((n) => mapAst.symbol(n)).join('\n') + '\n' + mob.symbol('/boot/mergeShareLayouts') + '\n' +
             mob.symbol('/boot/importFromBox') + '\nimportFromBox();', ictx);
         return { store, toasts, box: ictx['shareBox'].value, reloads: ictx['reloads'], gen: ictx['shareGen'] };
     };
@@ -5074,13 +5074,25 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
             const older = impRun(null, { v: 1, current: pair(0.6) }, dev);
             const both = impRun(null, { v: 1, current: pair(0.7), named: { Theirs: pair(0.8), Both: pair(0.9) }, active: 'Theirs' }, dev);
             const bad = impRun(null, { v: 1, current: pair(0.7), named: { Two: 5 } }, dev);
+            /* #212 F03: a valid code whose named layouts and this device's are more than the editor keeps (12) is refused
+             * with the editor's own message, nothing written, the code kept; exactly 12 (a shared name counted once) goes in */
+            const full = {};
+            for (let i = 0; i < 12; i++)
+                full['Local' + i] = pair(i / 20);
+            const devFull = J({ v: 1, current: pair(0.1), named: full, active: 'Local0', snap: true });
+            const over = impRun(null, { v: 1, current: pair(0.7), named: { Theirs: pair(0.8) }, active: 'Theirs' }, devFull);
+            const fits = impRun(null, { v: 1, current: pair(0.7), named: { Local11: pair(0.9), ' Local3 ': pair(0.95) }, active: 'Local11' }, devFull);
             const e = lay(empty), o = lay(older), b = lay(both);
             return {
                 shareEmptyKeeps: J(e['named']) === J({ Mine: pair(0.2), Both: pair(0.3) }) && J(e['current']) === J(pair(0.5)) && e['active'] === null && e['snap'] === false,
                 shareOlderKeeps: J(o['named']) === J({ Mine: pair(0.2), Both: pair(0.3) }) && J(o['current']) === J(pair(0.6)),
                 shareAddsFirst: J(b['named']) === J({ Theirs: pair(0.8), Both: pair(0.9), Mine: pair(0.2) }) && b['active'] === 'Theirs',
                 shareBadRefused: bad.store['lm-mobile-layouts'] === dev && bad.store['lm-mobile-prefs'] === '{"old":1}' && bad.box === 'CODE' &&
-                    J(bad.toasts) === J(['warning:misc.mobile.shareInvalid'])
+                    J(bad.toasts) === J(['warning:misc.mobile.shareInvalid']),
+                shareOverRefused: over.store['lm-mobile-layouts'] === devFull && over.store['lm-mobile-prefs'] === '{"old":1}' && over.box === 'CODE' &&
+                    over.reloads === 0 && J(over.toasts) === J(['warning:misc.editor.maxNamed:[12]']),
+                shareTwelveIn: Object.keys(lay(fits)['named']).length === 13 && fits.box === '' &&
+                    J(fits.toasts) === J(['success:misc.mobile.shareImported'])
             };
         })()
     };
@@ -5154,7 +5166,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     loadNow();
     const shownOpens = J(runs) === J(['shown']) && roList.every((o) => !o.on);
     const r15 = { oneScript, dupOnce, closedNothing, failTold, retried, tabAwayBack, hiddenAtEnd, shownOpens };
-    check('#198 review UI198-R13/R14/R15: the share fallback needs the share row and the newest request, a failed copy is told; a share import stores both parts or nothing (restored, told, code kept); a Settings editor request opens once, not after the menu closed, a failed load is told and retried; #212 share code layouts are checked per entry by the settings import rule and keep the named layouts of the device (an empty or missing set erased them)', Object.values(r13).every(Boolean) && Object.values(r14).every(Boolean) && Object.values(r15).every(Boolean), J({ r13, r14, r15 }));
+    check('#198 review UI198-R13/R14/R15: the share fallback needs the share row and the newest request, a failed copy is told; a share import stores both parts or nothing (restored, told, code kept); a Settings editor request opens once, not after the menu closed, a failed load is told and retried; #212 share code layouts are checked per entry by the settings import rule and keep the named layouts of the device (an empty or missing set erased them); F03: more named layouts together than the editor keeps refuse the code with its message, nothing written', Object.values(r13).every(Boolean) && Object.values(r14).every(Boolean) && Object.values(r15).every(Boolean), J({ r13, r14, r15 }));
     /* UI198-R05: the section's buttons, lists and code box use the theme (menu text colour, ui-kit button / field
      * colours), not the fixed dark blue and white */
     const spCss = boot.slice(boot.indexOf("'#lm-sp{display:flex"), boot.indexOf("'.lm-jo{"));
@@ -7100,6 +7112,11 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
             rv['importEntries'] = {
                 agree: agree.every((a) => !/false/.test(a)), fixtures: fixtures.every(Boolean), refusedAlone: J(setK) === J(['lmSmallTools']), emptyAndOlderIn: okIn.length === 7,
                 exportUnchanged: J(exported['lmThemeWorkshop']) === J({ v: 1, themes: [null] }), touchControlsSame: ctlIds === edOwn.ids,
+                /* #212 F03: the share code's count of kept named layouts is the real cleanStore's (up to its limit) on every
+                 * touch case, and its limit is the editor's */
+                touchKeptSame: contract.filter(([k]) => k === 'lm-mobile-layouts')[0][1].concat([{ named: { A: { landscape: T1 }, ' A ': {}, B: 5, C: {} } }])
+                    .every((v) => Math.min(ctx.lmTouchNamedKept(v.named), 12) === Object.keys(edClean(v).named).length) &&
+                    ctx['LM_TOUCH_MAX_NAMED'] === 12 && Object.keys(edClean({ v: 1, named: many }).named).length === 12,
                 touchRefused: !rule('lm-mobile-layouts')({ v: 1, named: { Bad: { landscape: { controls: { split: { cx: 'bad', cy: 0.5 } } } } } }) &&
                     !rule('lm-mobile-layouts')({ v: 1, named: many }) && !rule('lm-mobile-layouts')({ v: 1, named: { A: { landscape: T1 }, ' A ': { portrait: T1 } } }) &&
                     rule('lm-mobile-layouts')({ v: 1, named: { Good: { landscape: T1, portrait: null } } })

@@ -1287,9 +1287,9 @@
         mmNeed(sp.querySelector('#lm-preset-std')).addEventListener('click', function () { applyMobilePreset('std'); });
         mmNeed(sp.querySelector('#lm-preset-cmp')).addEventListener('click', function () { applyMobilePreset('cmp'); });
         mmNeed(sp.querySelector('#lm-preset-pro')).addEventListener('click', function () { applyMobilePreset('pro'); });
-        function shareToast(kind, key) {
+        function shareToast(kind, key, vars) {
             var u = window.LM && window.LM.ui;
-            var msg = T(key);
+            var msg = T(key, vars);
             if (u && typeof u.toast === 'function')
                 u.toast(kind, msg);
             else if (window.toastr && typeof window.toastr[kind] === 'function')
@@ -1399,7 +1399,8 @@
         }
         /* #212: a code's layouts over the stored ones. The code's current layout, active name, snap and bar place apply as
          * before; its named layouts are added to this device's (a code from a device without named layouts carried an empty
-         * set, which wiped them). The code's go first: the editor keeps the first 12 (cleanStore), so its active one stays.
+         * set, which wiped them). The code's go first, and on a name both have the code's wins. More named layouts than the
+         * editor keeps (12, cleanStore) refuse the code in importFromBox (#212 F03): none of them is dropped.
          * A stored value without named layouts (none, damaged, an older one): the code's as it is. */
         function mergeShareLayouts(code, storedRaw) {
             var stored = null;
@@ -1454,6 +1455,13 @@
                 shareToast('warning', 'misc.mobile.shareImportFailed');
                 return;
             }
+            /* #212 F03: the code's named layouts and this device's together are more than the editor keeps (its cleanStore
+             * would drop the device's last ones): the editor's own message, nothing written, the code stays to try again */
+            var newL = dec.l ? mergeShareLayouts(dec.l, oldL) : null;
+            if (newL && typeof lmTouchNamedKept === 'function' && lmTouchNamedKept(newL['named']) > LM_TOUCH_MAX_NAMED) {
+                shareToast('warning', 'misc.editor.maxNamed', [LM_TOUCH_MAX_NAMED]);
+                return;
+            }
             var newP = JSON.stringify(dec.p), okP = true, okL = true;
             try {
                 localStorage.setItem(PREF_KEY, newP);
@@ -1462,9 +1470,9 @@
                 okP = false;
             }
             /* a refused layouts write left the stored layouts as they were */
-            if (okP && dec.l) {
+            if (okP && newL) {
                 try {
-                    localStorage.setItem('lm-mobile-layouts', JSON.stringify(mergeShareLayouts(dec.l, oldL)));
+                    localStorage.setItem('lm-mobile-layouts', JSON.stringify(newL));
                 }
                 catch (e) {
                     okL = false;
