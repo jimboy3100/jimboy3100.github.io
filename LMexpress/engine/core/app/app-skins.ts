@@ -156,11 +156,13 @@
                         if (memSize[0] >= memSize[1] * 1.5) animated = true;
                         /* published together with its canvases from the frame budget, as a
                          * finished download (_lmSkinJobAdd); pending until then */
-                        submitSkinJob(memImg, !!isPriority);
-                        return;
+                        if (submitSkinJob(memImg, !!isPriority)) return;
+                        /* #214 MS-R06: a refused submission is not retried from this entry at every later ask:
+                         * it is forgotten and the URL loads as usual now (a download that cannot be submitted
+                         * either ends in the negative cache and its growing cooldown) */
                     }
-                    /* not a finished picture: never published; this entry (not a newer one) is
-                     * forgotten and the URL loads as usual, with no negative cache */
+                    /* not a finished picture (or not submitted): never published; this entry (not a newer one)
+                     * is forgotten and the URL loads as usual, with no negative cache */
                     if (memCache.get(url) === memImg) memCache.delete(url);
                 }
             }
@@ -217,28 +219,6 @@
                     return false;
                 }
 
-                /*
-                 * A valid candidate completes the URL request: clear any stale failure
-                 * timestamp. The image is published (img[url]) together with its canvases
-                 * by _lmSkinJobRun, from the frame budget; the URL stays pending until then
-                 * so draws keep treating it as loading (no half-made skin is drawn).
-                 */
-                if (
-                    app._failedSkinURLs &&
-                    app._failedSkinURLs[url]
-                ) {
-                    delete app._failedSkinURLs[
-                        url
-                    ];
-                }
-                if (app._failedSkinRetries) {
-                    delete app._failedSkinRetries[url];
-                }
-                if (app._failedSkinCors) {
-                    delete app._failedSkinCors[url];
-                }
-                if (app._failedSkinBlank) delete app._failedSkinBlank[url];
-
                 var memNow = window._skinMemoryCache || memCache; /* made or kept above; nothing removes it */
                 if (memNow.has(url)) {
                     memNow.delete(url);
@@ -272,7 +252,36 @@
                     animated = true;
                 }
 
-                submitSkinJob(imageObj, isPriority || (req.prioritySeen !== undefined && Date.now() - req.prioritySeen <= 1000));
+                /* #214 MS-R06: a candidate whose CPU job cannot be submitted is not accepted: no job would ever
+                 * publish it, so it leaves the memory cache again (no later ask retries it from there), keeps the
+                 * URL's failure history and fails as a candidate (the request's other places, then the negative
+                 * cache with its growing cooldown) */
+                if (!submitSkinJob(imageObj, isPriority || (req.prioritySeen !== undefined && Date.now() - req.prioritySeen <= 1000))) {
+                    if (memNow.get(url) === imageObj) memNow.delete(url);
+                    return false;
+                }
+
+                /*
+                 * A submitted candidate completes the URL request: clear any stale failure
+                 * timestamp. The image is published (img[url]) together with its canvases
+                 * by _lmSkinJobRun, from the frame budget; the URL stays pending until then
+                 * so draws keep treating it as loading (no half-made skin is drawn).
+                 */
+                if (
+                    app._failedSkinURLs &&
+                    app._failedSkinURLs[url]
+                ) {
+                    delete app._failedSkinURLs[
+                        url
+                    ];
+                }
+                if (app._failedSkinRetries) {
+                    delete app._failedSkinRetries[url];
+                }
+                if (app._failedSkinCors) {
+                    delete app._failedSkinCors[url];
+                }
+                if (app._failedSkinBlank) delete app._failedSkinBlank[url];
 
                 return true;
             };

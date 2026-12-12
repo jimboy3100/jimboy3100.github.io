@@ -2685,6 +2685,8 @@ async function runRest() {
             const revoked = [], revokedAtCheck = [], fetched = [], jobs = [];
             /* #214 MS-R04: URLs answered 404 (fetch and the direct Image) */
             const notFound = new Set();
+            /* #214 MS-R06: URLs whose CPU job submission throws */
+            const jobThrow = new Set();
             class BlobImage {
                 constructor() {
                     this.onload = null;
@@ -2726,7 +2728,8 @@ async function runRest() {
                 _skinLoadQueue: { push(run) { run(() => { }); } },
                 application: {
                     _failedSkinURLs: fails, _failedSkinRetries: retries, _failedSkinBlank: blankMarks, customSkinsCache: {},
-                    _lmSkinJobAdd(_img, _url, _obj, animated) { jobs.push(animated); }
+                    _lmSkinJobAdd(_img, _url, _obj, animated) { if (jobThrow.has(_url))
+                        throw new Error('job'); jobs.push(animated); }
                 }
             };
             bCtx['window'] = bCtx;
@@ -2806,6 +2809,29 @@ async function runRest() {
             check('#214 MS-R04: a 404 then a Blob picture drawn blank once takes the direct Image (not dropped for good); blank, 404, blank is not two blanks in a row', nf1.fail !== undefined && nf1.blank === undefined && !nf1.pending &&
                 nf2.blank === undefined && nf2.fail === undefined && nf2.jobs === 1 &&
                 runAfter.blank === undefined && runAfter.fail, { nf1, nf2, runAfter });
+            /* (6) #214 MS-R06: a valid download whose CPU job cannot be submitted is not accepted: no pending left, not kept in
+             * the memory cache (no later ask retries it from there), the request fails as a whole into the negative cache
+             * (its earlier retry count kept and counted on), so asks during the cooldown fetch nothing; past it, with the
+             * submission working, the URL is submitted and its history cleared */
+            const sub = 'https://skins.example/b214sub.png', mem = bCtx['_skinMemoryCache'];
+            jobThrow.add(sub);
+            fails[sub] = at - 61000;
+            retries[sub] = 1;
+            const subJobs = jobs.length;
+            ba.loadSkin(ba.customSkinsCache, sub, undefined, true);
+            await settle();
+            const sub1 = { fail: fails[sub] === at, retries: retries[sub], pending: ba._pendingSkinLoads.has(sub), mem: mem.has(sub), published: !!ba.customSkinsCache[sub], jobs: jobs.length - subJobs };
+            const subFetch = fetched.length;
+            at += 1000;
+            ba.loadSkin(ba.customSkinsCache, sub, undefined, true);
+            const sub2 = { fetched: fetched.length - subFetch, pending: ba._pendingSkinLoads.has(sub) };
+            jobThrow.delete(sub);
+            at += 700000;
+            ba.loadSkin(ba.customSkinsCache, sub, undefined, true);
+            await settle();
+            const sub3 = { jobs: jobs.length - subJobs, fail: fails[sub], retries: retries[sub], mem: mem.has(sub) };
+            check('#214 MS-R06: a download whose skin job cannot be submitted is not accepted (no pending, not in the memory cache, the negative cache with its retry count); asks in the cooldown fetch nothing; past it the URL is submitted and its history cleared', sub1.fail && sub1.retries === 2 && !sub1.pending && !sub1.mem && !sub1.published && sub1.jobs === 0 &&
+                sub2.fetched === 0 && !sub2.pending && sub3.jobs === 1 && sub3.fail === undefined && sub3.retries === undefined && sub3.mem, { sub1, sub2, sub3 });
             /* (4) core.registerSkin (core-init.js) with an animated flag; cacheCustomSkin loads the URL without one */
             ba.cacheCustomSkin = function (_nick, _color, u) { if (!Object.prototype.hasOwnProperty.call(ba.customSkinsCache, u))
                 ba.loadSkin(ba.customSkinsCache, u); };
@@ -3689,14 +3715,27 @@ async function runRest() {
         const origSchedule = appS._lmSkinJobsSchedule;
         appS._lmSkinJobsSchedule = () => { throw new Error('after registration'); };
         let err2 = '';
+        /* (no download here: the URL loads as usual after the refused entry, into a queue that never runs) */
+        memCtx['_skinLoadQueue'] = { queue: [], push() { } };
         try {
             app.loadSkin(app.customSkinsCache, url2);
         }
         catch (e) {
             err2 = String(e);
         }
-        const cleanAfterReg = !err2 && !app._pendingSkinLoads.has(url2) && !(app._lmSkinJobMap && app._lmSkinJobMap.has(url2));
+        const memC = memCtx['_skinMemoryCache'];
+        /* #214 MS-R06: the refused entry is forgotten (no later ask retries it from the memory cache) and the URL loads as
+         * usual: pending only for that open request */
+        const reqs = app._lmSkinRequests;
+        const openReq = reqs ? reqs.get(url2) : undefined;
+        const cleanAfterReg = !err2 && !(app._lmSkinJobMap && app._lmSkinJobMap.has(url2)) && !memC.has(url2) &&
+            app._pendingSkinLoads.has(url2) === (!!openReq && openReq.state === 'open');
         appS._lmSkinJobsSchedule = function () { };
+        /* that download ends and puts a picture in the memory cache again: the next ask submits it */
+        if (reqs)
+            reqs.clear();
+        app._pendingSkinLoads.delete(url2);
+        memC.set(url2, { width: 256, height: 256, naturalWidth: 256, naturalHeight: 256, complete: true });
         app.loadSkin(app.customSkinsCache, url2);
         const retried = app._pendingSkinLoads.has(url2) && !!app._lmSkinJobMap && app._lmSkinJobMap.has(url2);
         appS._lmSkinJobsSchedule = origSchedule;
