@@ -307,8 +307,8 @@ function envConfigParseChecks(): void {
         const calls: Array<{ url: string; opts: { success?: (t: unknown) => void } }> = [];
         const chain = { done: () => chain, fail: () => chain, then: () => chain };
         const el: Record<string, () => unknown> = {};
-        el.removeAttr = el.attr = el.text = el.show = el.hide = () => el;
-        el.val = () => '';
+        el['removeAttr'] = el['attr'] = el['text'] = el['show'] = el['hide'] = () => el;
+        el['val'] = () => '';
         const jq = Object.assign(() => el, {
             ajax: (a: string | { url: string }, b?: { success?: (t: unknown) => void }) => {
                 calls.push({ url: typeof a === 'string' ? a : a.url, opts: b || {} });
@@ -321,7 +321,7 @@ function envConfigParseChecks(): void {
             document: { URL: 'https://agar.io/' },
             localStorage: { getItem: () => null, setItem: (k: string, v: unknown) => { writes.push([k, String(v)]); } }
         };
-        ctx.window = ctx; ctx.self = ctx;
+        ctx['window'] = ctx; ctx['self'] = ctx;
         vm.createContext(ctx);
         testHelpers.loadNamespace(ctx); /* window.lmUtil: utils/_namespace.js comes before master-config.js */ vm.runInContext(mcSrc, ctx, { filename: 'master-config.js' });
         const before = ctx.EnvConfig;
@@ -333,10 +333,10 @@ function envConfigParseChecks(): void {
         'master_url: "https://webbouncer-live-v8-0.agario.miniclippt.com", configVersion: "3", custom_skins_url: \'https://cdn/x/\', }');
     const env = good.ctx.EnvConfig || {};
     check('SEC-10b: master-config.js reads a real-shaped agar.io EnvConfig literal as data (all keys kept, four stored)',
-        good.fetched && env !== good.before && env.fb_app_id === 677505792353827 &&
-        env.google_client_id === 'x.apps.googleusercontent.com' &&
-        env.master_url === 'https://webbouncer-live-v8-0.agario.miniclippt.com' && env.configVersion === '3' &&
-        env.custom_skins_url === 'https://cdn/x/' && good.writes.length === 4 && good.warns.length === 0,
+        good.fetched && env !== good.before && env['fb_app_id'] === 677505792353827 &&
+        env['google_client_id'] === 'x.apps.googleusercontent.com' &&
+        env['master_url'] === 'https://webbouncer-live-v8-0.agario.miniclippt.com' && env['configVersion'] === '3' &&
+        env['custom_skins_url'] === 'https://cdn/x/' && good.writes.length === 4 && good.warns.length === 0,
         { env, writes: good.writes, warns: good.warns });
     for (const bad of ['EnvConfig = { a: (globalThis.__lmPwn = 1) }', 'EnvConfig = { a: "x" + y }', 'EnvConfig = { __proto__: "x" }']) {
         const r = run(bad);
@@ -1018,8 +1018,8 @@ async function runRest(): Promise<void> {
             vm.runInContext(paySrc, ctx, { filename: 'shop-payment.js' });
             return {
                 ctx, toasts, transports, regs, cfgA,
-                skinHandler: () => els['skin-confirm-buy'].on.click[0],
-                confirmSkin: () => els['skin-confirm-buy'].on.click[0]({ preventDefault() { }, stopPropagation() { } }),
+                skinHandler: () => els['skin-confirm-buy'].on['click'][0],
+                confirmSkin: () => els['skin-confirm-buy'].on['click'][0]({ preventDefault() { }, stopPropagation() { } }),
                 confirmDeal: () => { if (dealConfirmCb) dealConfirmCb(); }
             };
         };
@@ -1530,7 +1530,7 @@ async function runRest(): Promise<void> {
 
             env.ctx._lmShopConfigUrlChosen = false;
             env.ctx.agarversion = 'v15/13000/';
-            env.ctx.master.GameConfiguration = mkCfg('untagged-master', 'b_old', 99);
+            env.ctx.master['GameConfiguration'] = mkCfg('untagged-master', 'b_old', 99);
             env.ctx.LMGameConfiguration = cfgLive; /* tagged for v12k, NOT v13k! */
             env.ctx.LoadGameConfiguration!(); /* must fetch urlLiveV2 */
             const followDestUpdated = env.ctx.MiniclipConfigDestination === urlLiveV2 && env.urlInputVal() === urlLiveV2;
@@ -2038,14 +2038,14 @@ async function runRest(): Promise<void> {
             { productId: 'skin_b2', gameplayId: 1000 }
         ];
         const firstVisit = getNew(sample, 10);
-        const cutoffOk = store.lm_lastSeenMaxGameplayId === '970' && firstVisit.map((s) => s.productId).join(',') === 'skin_b2,skin_b1';
-        store.lm_lastSeenMaxGameplayId = '970';
+        const cutoffOk = store['lm_lastSeenMaxGameplayId'] === '970' && firstVisit.map((s) => s.productId).join(',') === 'skin_b2,skin_b1';
+        store['lm_lastSeenMaxGameplayId'] = '970';
         const seenRun = getNew(sample.concat([{ productId: 'skin_new', gameplayId: 1001 }]), 2);
         const capAndTieOk = seenRun.map((s) => s.productId).join(',') === 'skin_new,skin_b2';
-        store.lm_lastSeenMaxGameplayId = '0';
+        store['lm_lastSeenMaxGameplayId'] = '0';
         const zeroMaxOk = getNew([{ productId: 'skin_zero', gameplayId: 0 }, { productId: 'skin_nan2', gameplayId: 'x' }]).length === 0;
         const refObj = { productId: 'skin_dup', gameplayId: 2000 };
-        store.lm_lastSeenMaxGameplayId = '1500';
+        store['lm_lastSeenMaxGameplayId'] = '1500';
         const dupOk = getNew([refObj, refObj], 5).length === 2;
         check('#78 C24: getNewestSkins pre-filters, computes 97% cutoff, breaks ties desc idx & caps cleanly',
             cutoffOk && capAndTieOk && zeroMaxOk && dupOk,
@@ -2318,7 +2318,7 @@ async function runRest(): Promise<void> {
                 const configs = [states()[i % n], states()[Math.floor(i / n) % n], states()[Math.floor(i / (n * n))]];
                 const before = JSON.stringify(configs);
                 keys.forEach((k, j) => { c[k] = configs[j]; });
-                const want = configs.map((v) => v?.gameConfig?.test).find((v) => v !== null && v !== undefined) ?? null;
+                const want = configs.map((v) => v?.gameConfig?.['test']).find((v) => v !== null && v !== undefined) ?? null;
                 const got = c.getAgarConfigSection!('test'), missing = c.getAgarConfigSection!('missing');
                 if (got !== want || missing !== null || JSON.stringify(configs) !== before || keys.some((k, j) => c[k] !== configs[j])) bad = { i, want, got, missing };
                 runs++;
@@ -2387,9 +2387,9 @@ async function runRest(): Promise<void> {
             vm.runInContext(loaderSrc, c, { filename: 'shop-config-loader.js' });
             vm.runInContext(gridSrc.slice(fa, fb) + '\nLM.shop._fetchConfigFallback = _fetchConfigFallback;', c, { filename: 'skin-grid-helpers.js#_fetchConfigFallback' });
             const shop = c.LM.shop;
-            shop.populateSD = () => { calls.push('populateSD'); };
-            shop.populateDealsGrid = () => { calls.push('deals'); };
-            shop.populateSkins = () => { calls.push('skins'); };
+            shop['populateSD'] = () => { calls.push('populateSD'); };
+            shop['populateDealsGrid'] = () => { calls.push('deals'); };
+            shop['populateSkins'] = () => { calls.push('skins'); };
             return { c, shop, reqs, calls, warns };
         };
         if (fa < 0 || fb < 0 || ia < 0 || ib < 0) {
@@ -2729,7 +2729,7 @@ async function runRest(): Promise<void> {
         const sentText = title.textContent;
         /* a newer token's banner: the old claim's delayed 'sent' does not write it */
         title.textContent = '🎁 redeem'; timers.length = 0; claim();
-        banner.dataset.token = 'newer'; title.textContent = '🎁 newer';
+        banner.dataset['token'] = 'newer'; title.textContent = '🎁 newer';
         timers.forEach(f => f());
         check('#146 B63: the promo banner says sent only after a dispatched request (refused/undefined/throwing/missing sends restore the banner; a newer token is not overwritten)',
             refusedOk && pending.indexOf('claimingPromo') !== -1 && sentText.indexOf('promoSent') !== -1 && title.textContent === '🎁 newer',
@@ -2773,13 +2773,13 @@ async function runRest(): Promise<void> {
             MutationObserver: function (this: { observe(t: unknown): void }, cb: (list: unknown[]) => void) { moCb = cb; this.observe = (t: unknown) => { observed.push(t); }; },
             addEventListener() { }
         };
-        wCtx.window = wCtx;
+        wCtx['window'] = wCtx;
         vm.createContext(wCtx);
         vm.runInContext(rd('LMexpress/modules/winstack.js'), wCtx, { filename: 'winstack.js' });
         const watched = observed.indexOf(late) !== -1;
         late.display = 'block';
         if (moCb) (moCb as (list: unknown[]) => void)([{ type: 'attributes', target: late }]);
-        const stackIds = (wCtx.LMWinStack as { _stack(): WEl[] })._stack().map((e) => e.id);
+        const stackIds = (wCtx['LMWinStack'] as { _stack(): WEl[] })._stack().map((e) => e.id);
         check('#146 B58 (winstack): a window hidden in the page when winstack.js loads is observed and, shown later, comes in front of the open one',
             watched && stackIds.join(',') === 'old,late' && zOf(late) > zOf(old),
             { watched, stackIds, zOld: zOf(old), zLate: zOf(late) });
@@ -2816,30 +2816,30 @@ async function runRest(): Promise<void> {
             LoadGameConfiguration: () => { loads++; },
             LM: { shop: { getShopTheme: () => ({ tc2: '#aaa' }), _lmsdT: (k: string, v?: string[]) => k + ':' + (v || []).join(), _lmsdE: (k: string) => k } }
         };
-        dCtx.window = dCtx; dCtx.self = dCtx;
+        dCtx['window'] = dCtx; dCtx['self'] = dCtx;
         vm.createContext(dCtx);
         vm.runInContext(rd('LMexpress/modules/shop/skin-shop-core.js'), dCtx, { filename: 'skin-shop-core.js' });
         vm.runInContext(rd('LMexpress/modules/shop/shop-deals-grid.js'), dCtx, { filename: 'shop-deals-grid.js' });
         const shop = dCtx.LM.shop as { filterDealsGrid?: () => void; populateDealsGrid?: () => void; foldSkinName?: (s: string) => string };
-        const shown = () => grid.children.filter((e) => e.classList.contains('deal-card') && e.style.display !== 'none').map((e) => e === a ? 'a' : e === b ? 'b' : 'c').join('');
+        const shown = () => grid.children.filter((e) => e.classList.contains('deal-card') && e.style['display'] !== 'none').map((e) => e === a ? 'a' : e === b ? 'b' : 'c').join('');
         const note = () => grid.children.find((e) => e.className === 'lm-deals-nomatch');
         /* populateDealsGrid (no config: it asks for one) binds the input once; typing filters after the debounce */
         shop.populateDealsGrid!(); shop.populateDealsGrid!();
         input.value = '  BAD boy ';
-        (input.on.input || []).forEach((f) => f());
+        (input.on['input'] || []).forEach((f) => f());
         timers.splice(0).forEach((f) => f());
-        const typed = shown() === 'a' && heading.style.display === 'none' && (input.on.input || []).length === 1 && loads === 2;
+        const typed = shown() === 'a' && heading.style['display'] === 'none' && (input.on['input'] || []).length === 1 && loads === 2;
         input.value = 'pokemon'; shop.filterDealsGrid!();
         const byTitle = shown() === 'c';
         input.value = 'zzz'; shop.filterDealsGrid!();
         const none = shown() === '' && !!note() && note()!.textContent === 'lmx.sd.nomatch:zzz';
         input.value = ''; shop.filterDealsGrid!();
-        const cleared = shown() === 'abc' && heading.style.display === '' && !note();
+        const cleared = shown() === 'abc' && heading.style['display'] === '' && !note();
         /* a grid with no card (loading, no deals) is left as it is */
         const loading = new FakeEl('', 'Loading deals');
         grid.children.splice(0, grid.children.length, loading);
         input.value = 'superstar'; shop.filterDealsGrid!();
-        const noCards = loading.style.display !== 'none' && !note();
+        const noCards = loading.style['display'] !== 'none' && !note();
         check('deals search: typing (debounced, bound once) shows the cards whose text or skin names hold the query, accents and case folded (\'pokemon\' finds Pokémon); headings hidden while searching; no card says so; empty query shows all; a grid with no card is left',
             typed && byTitle && none && cleared && noCards && shop.foldSkinName!('Pokémon') === 'pokemon',
             { typed, byTitle, none, cleared, noCards, shown: shown(), loads });
@@ -2872,7 +2872,7 @@ async function runRest(): Promise<void> {
             } },
             LM: { shop: { getShopTheme: () => ({ mc: '#fff', pc2: '#111', tc2: '#aaa', b1: '#0af', b3: '#fa0', btc: '#000' }), _lmsdT: (k: string) => k, _lmsdE: (k: string) => k } }
         };
-        gCtx.window = gCtx; gCtx.self = gCtx;
+        gCtx['window'] = gCtx; gCtx['self'] = gCtx;
         vm.createContext(gCtx);
         for (const f of ['shop-deal-card.js', 'deal-skin-helpers.js', 'skin-discovery.js', 'shop-deals-grid.js']) {
             vm.runInContext(rd('LMexpress/modules/shop/' + f), gCtx, { filename: f });
@@ -2907,7 +2907,7 @@ async function runRest(): Promise<void> {
                 application: { lastSentNick: '', setLocalSpecialEffect: (id: string) => { sent = id; return true; } },
                 SpecialEffectPlayers: {}, animateCustomSkin() { }
             };
-            tCtx.window = tCtx;
+            tCtx['window'] = tCtx;
             vm.createContext(tCtx);
             testHelpers.loadNamespace(tCtx); /* the stored effect through window.lmUtil.lsGet */
             (vm.runInContext('(' + fnSrc + ')', tCtx) as () => void)();
@@ -2945,7 +2945,7 @@ async function runRest(): Promise<void> {
                 createTextNode: (t: string) => el('#text', t)
             }
         };
-        pCtx.window = pCtx;
+        pCtx['window'] = pCtx;
         vm.createContext(pCtx);
         testHelpers.loadNamespace(pCtx); /* window.lmUtil: utils/_namespace.js comes first in the module list */
         vm.runInContext(rd('LMexpress/modules/boot/premium.js'), pCtx, { filename: 'premium.js' });
@@ -3070,10 +3070,10 @@ async function runRest(): Promise<void> {
             _lmTeamboardSkinSrc(u: unknown): string;
             _failedSkinURLs?: Record<string, number>;
         }
-        sCtx.minimapCell = function (this: TeamMate, id: number, nick: string, _skinID: string, skinURL: string) {
+        sCtx['minimapCell'] = function (this: TeamMate, id: number, nick: string, _skinID: string, skinURL: string) {
             this.id = id; this.nick = nick; this.skinURL = skinURL;
         };
-        (sCtx.minimapCell as { prototype: object }).prototype = { setPosition() { }, setColor() { } };
+        (sCtx['minimapCell'] as { prototype: object }).prototype = { setPosition() { }, setColor() { } };
         for (const f of ['LMexpress/engine/core/protocols/ppv7', 'LMexpress/engine/core/app/app-skin-lookup', 'LMexpress/engine/core/app/app-hud']) vm.runInContext(rd(f + '.js'), sCtx, { filename: f + '.js' });
         vm.runInContext('application.checkSkinURL = ({' + testHelpers.needBlock(rd('LMexpress/engine/core/app/app-menu-visibility.js'), 'checkSkinURL: function (url) {', 'app-menu-visibility.js') + '}).checkSkinURL;', sCtx);
         /* checkSkinURL matches the scheme case-insensitively: a link typed "Https://..." or "HTTP://..." is
@@ -3125,15 +3125,15 @@ async function runRest(): Promise<void> {
         app.customSkinsCache[ready] = { width: 512, height: 512, naturalWidth: 512, naturalHeight: 512, complete: true };
         const tb: Record<string, string> = {};
         for (let i = 0; i < 50; i++) {
-            tb.failed = tApp._lmTeamboardSkinSrc(failed);
-            tb.cut = tApp._lmTeamboardSkinSrc('data:image/png;base64,iVBORw0KGgo');
-            tb.bad = tApp._lmTeamboardSkinSrc('%doge');
+            tb['failed'] = tApp._lmTeamboardSkinSrc(failed);
+            tb['cut'] = tApp._lmTeamboardSkinSrc('data:image/png;base64,iVBORw0KGgo');
+            tb['bad'] = tApp._lmTeamboardSkinSrc('%doge');
         }
-        tb.loading = tApp._lmTeamboardSkinSrc(loading);
-        tb.ready = tApp._lmTeamboardSkinSrc(ready);
+        tb['loading'] = tApp._lmTeamboardSkinSrc(loading);
+        tb['ready'] = tApp._lmTeamboardSkinSrc(ready);
         const failedAsked = !!(app._pendingSkinLoads && app._pendingSkinLoads.has(failed));
         check('teamboard: a teammate skin that failed, is malformed or still loads shows the Legend icon (no broken image), a ready one its picture; a failed URL is not asked again during its cooldown',
-            tb.failed === '' && tb.cut === '' && tb.bad === '' && tb.loading === '' && tb.ready === ready && !failedAsked, { tb, failedAsked });
+            tb['failed'] === '' && tb['cut'] === '' && tb['bad'] === '' && tb['loading'] === '' && tb['ready'] === ready && !failedAsked, { tb, failedAsked });
 
         /* bh17: a URL that failed before the wall clock was set back a minute (its failure time now in the
          * future): the negative time since it kept it in its cooldown for the whole jump; it is asked again */
@@ -3155,8 +3155,8 @@ async function runRest(): Promise<void> {
                 registerSkinId(id: string, url: string, vanilla: boolean): void;
                 _lmTeamboardSkinUrl(p: { nick: string; color?: string; skin?: string; gameSkin?: string }): string;
             }
-            sCtx._RE_CLAN_TAG = /^\[.*?\]\s*/g;
-            sCtx.lmTeamSkinFor = (): null => null;
+            sCtx['_RE_CLAN_TAG'] = /^\[.*?\]\s*/g;
+            sCtx['lmTeamSkinFor'] = (): null => null;
             const bApp = app as unknown as BoardApp;
             bApp.customSkinsMap = Object.create(null) as Record<string, string>;
             const drawnA = 'https://configs.agario.miniclippt.com/live/custom_skins/skin_custom_aaa_bbb.png';
@@ -3189,12 +3189,12 @@ async function runRest(): Promise<void> {
             const drawn = 'https://configs.agario.miniclippt.com/live/custom_skins/skin_custom_eee_fff.png';
             const fetched: string[] = [];
             const corsImages: string[] = [];
-            sCtx.fetch = (u: string): Promise<never> => { fetched.push(u); return Promise.reject(new TypeError('Failed to fetch')); };
-            sCtx.Image = class {
+            sCtx['fetch'] = (u: string): Promise<never> => { fetched.push(u); return Promise.reject(new TypeError('Failed to fetch')); };
+            sCtx['Image'] = class {
                 crossOrigin: string | null = null;
                 set src(v: string) { if (this.crossOrigin) corsImages.push(v); }
             };
-            sCtx._lmSkinRes = () => ({ resolve: (u: string) => ({ key: u, cands: [u] }), isOfficialCustomUrl: (u: string) => /\/live\/custom_skins\/skin_custom_/.test(u) });
+            sCtx['_lmSkinRes'] = () => ({ resolve: (u: string) => ({ key: u, cands: [u] }), isOfficialCustomUrl: (u: string) => /\/live\/custom_skins\/skin_custom_/.test(u) });
             const sq = sCtx._skinLoadQueue as unknown as { activeCount: number; maxConcurrent: number } | undefined;
             if (sq) sq.maxConcurrent = sq.activeCount + 1; /* a free slot: this download starts first (asked with priority); the waiting ones follow it */
             app.loadSkin(app.customSkinsCache, drawn, undefined, true);
@@ -3271,10 +3271,10 @@ async function runRest(): Promise<void> {
                     _skinLoadQueue: { push(run: (done: () => void) => void, _priority: boolean, cancel: () => void) { queued.push({ run, cancel }); } },
                     application: { _failedSkinURLs: fails, _failedSkinRetries: retries, _failedSkinCors: cors }
                 };
-                capCtx.window = capCtx;
+                capCtx['window'] = capCtx;
                 vm.createContext(capCtx);
                 vm.runInContext(rd('LMexpress/engine/core/app/app-skins.js'), capCtx);
-                const a = capCtx.application as {
+                const a = capCtx['application'] as {
                     loadSkin(img: object, url: string, animated: undefined, priority: boolean): void;
                     _pendingSkinLoads: Set<string>;
                 };
@@ -3319,15 +3319,15 @@ async function runRest(): Promise<void> {
                 findOwnedVanillaSkin(): void;
             }
             const socks: RelaySock[] = [];
-            sCtx.WebSocket = class {
+            sCtx['WebSocket'] = class {
                 static CONNECTING = 0;
                 readyState = 0; onopen = null; onerror = null; onclose = null; onmessage = null; binaryType = '';
                 constructor() { socks.push(this); }
                 close(): void { this.readyState = 3; }
             };
-            sCtx.consoleMsgLM = '[LM]';
-            sCtx.chat = { clearMessages() { } };
-            sCtx.ogario = { play: true, playerColor: '#ff0000' };
+            sCtx['consoleMsgLM'] = '[LM]';
+            sCtx['chat'] = { clearMessages() { } };
+            sCtx['ogario'] = { play: true, playerColor: '#ff0000' };
             const downloads: string[] = [];
             const fakeCanvas = (): unknown => ({
                 width: 32, height: 32,
@@ -3336,29 +3336,29 @@ async function runRest(): Promise<void> {
                     getImageData: () => ({ data: new Uint8ClampedArray([255, 80, 40, 255, 10, 20, 30, 255, 40, 50, 60, 255, 70, 80, 90, 255]) })
                 })
             });
-            sCtx.document = { hidden: false, addEventListener() { }, createElement: fakeCanvas };
-            sCtx.createImageBitmap = async () => ({ width: 32, height: 32, close() { } });
-            sCtx.fetch = async (u: string) => {
+            sCtx['document'] = { hidden: false, addEventListener() { }, createElement: fakeCanvas };
+            sCtx['createImageBitmap'] = async () => ({ width: 32, height: 32, close() { } });
+            sCtx['fetch'] = async (u: string) => {
                 downloads.push(u);
                 return { ok: true, status: 200, blob: async () => ({ size: 64, type: 'image/png' }) };
             };
             vm.runInContext(rd('LMexpress/engine/skinresolver.js'), sCtx, { filename: 'skinresolver.js' });
-            const resolver = sCtx.LMSkinResolver as {
+            const resolver = sCtx['LMSkinResolver'] as {
                 buildVanillaMap(rows: unknown, spine: unknown, free?: unknown): Record<string, string>;
                 officialCustomUrl(id: unknown): string;
             };
-            sCtx._lmSkinRes = () => sCtx.LMSkinResolver;
-            sCtx.EquippableSkins = [{ productId: 'skin_banana', image: 'Banana.png' }];
-            sCtx.FreeSkins = [{ id: 'doge', image: 'Doge.png' }, { id: 'poland', image: 'poland.png' }];
-            sCtx.VanillaSkinUrlMap = resolver.buildVanillaMap(sCtx.EquippableSkins, {}, sCtx.FreeSkins);
-            sCtx.defaultmapsettings = { customSkins: true, vanillaSkins: true, ownVanillaSkin: true };
-            sCtx.LowerCase = (s: string): string => s.toLowerCase();
-            sCtx.legendflags = ['greece', 'turkey'];
+            sCtx['_lmSkinRes'] = () => sCtx['LMSkinResolver'];
+            sCtx['EquippableSkins'] = [{ productId: 'skin_banana', image: 'Banana.png' }];
+            sCtx['FreeSkins'] = [{ id: 'doge', image: 'Doge.png' }, { id: 'poland', image: 'poland.png' }];
+            sCtx['VanillaSkinUrlMap'] = resolver.buildVanillaMap(sCtx['EquippableSkins'], {}, sCtx['FreeSkins']);
+            sCtx['defaultmapsettings'] = { customSkins: true, vanillaSkins: true, ownVanillaSkin: true };
+            sCtx['LowerCase'] = (s: string): string => s.toLowerCase();
+            sCtx['legendflags'] = ['greece', 'turkey'];
             const world = { gameMode: ':ffa' } as { gameMode: string; vanillaskins(name: string, skin: string | null, color: string): void };
-            sCtx.legendmod = world;
-            sCtx.ogarcopythelb = { nick: 'OwnPlayer', skinURL: '' };
+            sCtx['legendmod'] = world;
+            sCtx['ogarcopythelb'] = { nick: 'OwnPlayer', skinURL: '' };
             sCtx.defaultSettings = Object.assign(sCtx.defaultSettings || { graphics: 'low' }, { customSkins: true, vanillaSkins: true, ownVanillaSkin: true });
-            sCtx.UserVanillaSkin = 'doge';
+            sCtx['UserVanillaSkin'] = 'doge';
             vm.runInContext(rd('LMexpress/engine/core/world/world-cell-updates.js'), sCtx, { filename: 'world-cell-updates.js' });
             vm.runInContext(rd('LMexpress/engine/core/app/app-profile-identity.js'), sCtx, { filename: 'app-profile-identity.js' });
             const partyState = rd('LMexpress/engine/core/app/app-party-state.js');
@@ -3421,7 +3421,7 @@ async function runRest(): Promise<void> {
             fail();
             const relayDown = socks.length === 3 && !!relay.socket && relay.socket.readyState === 3 &&
                 relay.customSkinsMap === sharedMap && relay.customSkinsMap['ExistingCustom'] === 'https://i.imgur.com/alreadyCached.png' &&
-                (sCtx.ogario as { play: boolean }).play === true && !!startupCached && !!onlineCached &&
+                (sCtx['ogario'] as { play: boolean }).play === true && !!startupCached && !!onlineCached &&
                 downloads.indexOf(onlineUrl) >= 0;
             world.vanillaskins('Davut', '%custom_aaa_ccc', '#ff0000');
             world.vanillaskins('SkinCustom2Player', '%skin_custom_2', '#ff1122');
@@ -3433,8 +3433,8 @@ async function runRest(): Promise<void> {
             wApp.cacheCustomSkin('Me', '#123456', 'https://i.imgur.com/ownSkin.png');
             wApp.findOwnedVanillaSkin();
             /* also test explicit cell FreeSkin fallback when VanillaSkinUrlMap lacks FreeSkins */
-            delete (sCtx.VanillaSkinUrlMap as Record<string, string>)['%poland'];
-            delete (sCtx.VanillaSkinUrlMap as Record<string, string>)['poland'];
+            delete (sCtx['VanillaSkinUrlMap'] as Record<string, string>)['%poland'];
+            delete (sCtx['VanillaSkinUrlMap'] as Record<string, string>)['poland'];
             world.vanillaskins('BABANIz AMED21', '%poland', '#00aa00');
             await settleSkinJobs();
             const keys = [
@@ -3522,13 +3522,13 @@ async function runRest(): Promise<void> {
             Image: function (this: Img) { this.src = ''; this.onload = null; this.onerror = null; imgs.push(this); },
             encodeSkinWithinLimit: (_c: unknown, img: Img) => new Promise((resolve) => { encodes.push({ src: img.src, resolve }); })
         }) as vm.Context & Record<string, unknown>;
-        uctx.window = uctx;
+        uctx['window'] = uctx;
         vm.runInContext('var processed = null; function _setProcessed(b) { processed = b; } function _getProcessed() { return processed; }\n' +
             'function validateAgarPNG8() { return { valid: true, paletteEntries: 4 }; } function lmSkinMaxPngBytes() { return 1e9; }\n' +
             'function _syncState() { } function _t(k) { return k; } function _theme() { return {}; }\n' +
             upAst.symbol('_newSkinJob') + '\n' + upAst.symbol('handleEncodedPNG8') + '\n' + upAst.symbol('processAndFormatModal'), uctx, { filename: 'shop-uploader.js#select' });
-        const pick = uctx.processAndFormatModal as (src: string) => void;
-        const buf = () => { const p = uctx.processed as Uint8Array | null; return p ? String.fromCharCode(p[0]!) : 'null'; };
+        const pick = uctx['processAndFormatModal'] as (src: string) => void;
+        const buf = () => { const p = uctx['processed'] as Uint8Array | null; return p ? String.fromCharCode(p[0]!) : 'null'; };
         const img = (src: string) => imgs.filter((i) => i.src === src).pop()!;
         const enc = async (src: string) => { const e = encodes.filter((x) => x.src === src).pop(); if (e) e.resolve({ png: new Uint8Array([src.charCodeAt(0)]) }); for (let i = 0; i < 3; i++) await new Promise<void>((r) => setImmediate(r)); };
         /* A then B: B decodes and encodes first, A later */
@@ -3542,7 +3542,7 @@ async function runRest(): Promise<void> {
         img('D').onerror!();
         const de = buf();
         /* C chosen, Clear (a new job, the buffer emptied as the Clear button does) before C decodes */
-        pick('C'); (uctx as { _lmSkinEncodeJobId: number })._lmSkinEncodeJobId++; uctx.processed = null;
+        pick('C'); (uctx as { _lmSkinEncodeJobId: number })._lmSkinEncodeJobId++; uctx['processed'] = null;
         img('C').onload!(); await enc('C');
         const cleared = buf();
         check('#146 LM-MED-UPLOAD-INTENT: the skin buffer Save uploads is the latest choice\'s (A then B: ' + ab + ', E then D\'s error: ' + de + ', C then Clear: ' + cleared + ')',
@@ -3559,7 +3559,7 @@ async function runRest(): Promise<void> {
         const run = (sendOk: boolean[], answer: Record<string, unknown>, slots = [1, 2]) => {
             const updates: Array<Array<{ slot: number; status: number }>> = [], events: string[] = [];
             const pctx = vm.createContext({ console: { log() { }, warn() { } }, Date, Math, Number, Array, Object, legendmod: { socket: {}, _connectSeq: 1 }, lmT: (k: string) => k, _lmG2Tag: () => '' }) as vm.Context & Record<string, unknown>;
-            pctx.window = pctx;
+            pctx['window'] = pctx;
             let i = 0;
             const o = vm.runInContext('({' + appAst.symbol('openPotion') + ',' + ecoAst.symbol('_lmProtoOpenPotion') + '})', pctx) as Record<string, unknown>;
             Object.assign(o, {
@@ -3568,9 +3568,9 @@ async function runRest(): Promise<void> {
                 updateProducts() { }, updatePotions: (l: Array<{ slot: number; status: number }>) => { updates.push(l); },
                 _lmUiNotice() { }, _lmUiDocEvent: (n: string) => { events.push(n); }, _lmRefreshPurchaseUi() { }
             });
-            const open = o.openPotion as (s: number, u?: boolean) => boolean;
+            const open = o['openPotion'] as (s: number, u?: boolean) => boolean;
             const sent = slots.map((slot, index) => open.call(o, slot, index === 0));
-            (o._lmProtoOpenPotion as (u: unknown) => void).call(o, answer);
+            (o['_lmProtoOpenPotion'] as (u: unknown) => void).call(o, answer);
             return { updates, events, sent, attempts: i };
         };
         const notReady = run([true, true], { result: 2 });
@@ -3590,7 +3590,7 @@ async function runRest(): Promise<void> {
             mesega: { encode: () => ({ finish: () => [8] }) },
             core: { proxyMobileData: () => { attempts++; return transport; } }
         }) as vm.Context & Record<string, unknown>;
-        transportCtx.window = transportCtx;
+        transportCtx['window'] = transportCtx;
         const sender = vm.runInContext('({' + appAst.symbol('sendProto') + '})', transportCtx) as { sendProto(type: number, payload: object): boolean };
         const refused = sender.sendProto(124, {});
         transport = true;
@@ -3623,12 +3623,12 @@ async function runRest(): Promise<void> {
                 _lmUserGifts: { claimable: [{ facebookIdFrom: 'fb1' }] },
                 claimGifts: (ids: unknown) => { sent.push(ids); return claim(); }
             }) as vm.Context & Record<string, unknown>;
-            rctx.window = rctx;
+            rctx['window'] = rctx;
             vm.runInContext(rd('LMexpress/modules/economy/rewards.js'), rctx, { filename: 'rewards.js' });
-            return { rctx, toasts, sent, st, btn, timers, gifts: () => (rctx._lmUserGifts as { claimable: unknown[] }).claimable.length };
+            return { rctx, toasts, sent, st, btn, timers, gifts: () => (rctx['_lmUserGifts'] as { claimable: unknown[] }).claimable.length };
         };
         const noApp = mk(() => undefined);
-        (noApp.rctx.claimAllRewardsAndGifts as () => void)();
+        (noApp.rctx['claimAllRewardsAndGifts'] as () => void)();
         const noAppOk = noApp.gifts() === 1 && noApp.toasts.indexOf('success') < 0;
 
     /* RA-16-04 follow-up / LM-PERSIST-03: open succeeds, but a cache read stalls or aborts. */
@@ -3673,14 +3673,14 @@ async function runRest(): Promise<void> {
             { reads: reads.length, fetched, updates });
     }
         const sentEnv = mk(() => true);
-        (sentEnv.rctx._lmUpdateClaimLabel as (f: boolean) => void)(true);
+        (sentEnv.rctx['_lmUpdateClaimLabel'] as (f: boolean) => void)(true);
         const label = sentEnv.st.textContent;
-        (sentEnv.rctx.claimAllRewardsAndGifts as () => void)();
+        (sentEnv.rctx['claimAllRewardsAndGifts'] as () => void)();
         const noPrematureSuccess = sentEnv.toasts.indexOf('success') < 0;
         const restore = sentEnv.timers.find((t) => t.ms === 1200);
         if (restore) restore.fn();
         const noPrematureCheck = !!restore && !sentEnv.btn.innerHTML.includes('✓');
-        (sentEnv.rctx.claimAllRewardsAndGifts as () => void)();
+        (sentEnv.rctx['claimAllRewardsAndGifts'] as () => void)();
         check('#146 RA-17-03: a dispatched gift has neither a success toast nor a confirmed checkmark before opcode 101',
             noPrematureSuccess && noPrematureCheck && sentEnv.toasts.indexOf('success') < 0, { toasts: sentEnv.toasts, noPrematureCheck });
         const sentOk = sentEnv.gifts() === 1 && sentEnv.sent.length === 1;
@@ -3732,13 +3732,13 @@ async function runRest(): Promise<void> {
             document: { getElementById: (id: string): unknown => areas[id] || null, querySelector: (): null => null, addEventListener() { } },
             _lmUR: (k: string): string => k, _lmUE: (k: string): string => k
         };
-        lCtx.window = lCtx;
-        lCtx.lmWinGet = (n: string): unknown => lCtx[n];
-        lCtx.lmWinSet = (n: string, v: unknown): void => { lCtx[n] = v; };
+        lCtx['window'] = lCtx;
+        lCtx['lmWinGet'] = (n: string): unknown => lCtx[n];
+        lCtx['lmWinSet'] = (n: string, v: unknown): void => { lCtx[n] = v; };
         vm.createContext(lCtx);
         vm.runInContext(rd('LMexpress/modules/utils/html-escape.js'), lCtx, { filename: 'html-escape.js' });
         type LeagueRender = (tab: number, d: object) => void;
-        const lm = lCtx.LM as { theme?: object, ui?: object, leagues?: { renderLeaguesContent?: LeagueRender, _renderLastWeekContent?: (d: object) => void } };
+        const lm = lCtx['LM'] as { theme?: object, ui?: object, leagues?: { renderLeaguesContent?: LeagueRender, _renderLastWeekContent?: (d: object) => void } };
         lm.theme = { getModalTheme: () => ({ tc: '#fff', tc2: '#ccc', b1: '#111', b2: '#222', btc: '#fff', mc: '#0f0', pc: '#000', pc2: '#000' }) };
         lm.ui = { ensureModalCSS() { } };
         for (const f of ['leagues-core', 'leagues-views', 'leagues-modal']) vm.runInContext(rd('LMexpress/modules/leagues/' + f + '.js'), lCtx, { filename: f + '.js' });
@@ -3777,9 +3777,9 @@ async function runRest(): Promise<void> {
                     LM: { auth: { isLoggedIn: () => true }, theme: { getModalTheme: () => ({ tc2: '#ccc', mc: '#0f0' }) } },
                     renderFriendsList: (d: unknown) => { rendered.push(d); }
                 }) as vm.Context & Record<string, unknown>;
-                fctx.window = fctx;
+                fctx['window'] = fctx;
                 vm.runInContext(fAst.symbol('refreshFriendsList'), fctx, { filename: 'friends.js#refresh' });
-                (fctx.refreshFriendsList as () => void)();
+                (fctx['refreshFriendsList'] as () => void)();
                 return { rendered, text: text(content), spinner: !!find(content) };
             };
             const prev = { friends: [{ userId: 'u1', status: 1 }], totalOnline: 1 };
@@ -3809,12 +3809,12 @@ async function runRest(): Promise<void> {
                 document: { getElementById: (id: string): unknown => (id === 'lm-leagues-modal' || id === 'lm-lastweek-modal' ? {} : null), querySelector: (): null => null, addEventListener() { } },
                 requestLeaguesInfo: (type: number) => { sends.push([type, clock]); return true; }
             };
-            qCtx.window = qCtx;
-            qCtx.lmWinGet = (n: string): unknown => qCtx[n];
-            qCtx.lmWinSet = (n: string, v: unknown): void => { qCtx[n] = v; };
+            qCtx['window'] = qCtx;
+            qCtx['lmWinGet'] = (n: string): unknown => qCtx[n];
+            qCtx['lmWinSet'] = (n: string, v: unknown): void => { qCtx[n] = v; };
             vm.createContext(qCtx);
             vm.runInContext(rd('LMexpress/modules/utils/html-escape.js'), qCtx, { filename: 'html-escape.js' });
-            const qlm = qCtx.LM as { theme?: object, ui?: object, leagues?: { _lmSendLeaguesRequest?: (t: number) => number } };
+            const qlm = qCtx['LM'] as { theme?: object, ui?: object, leagues?: { _lmSendLeaguesRequest?: (t: number) => number } };
             qlm.theme = lm.theme; qlm.ui = lm.ui;
             for (const f of ['leagues-core', 'leagues-views', 'leagues-modal']) vm.runInContext(rd('LMexpress/modules/leagues/' + f + '.js'), qCtx, { filename: f + '.js' });
             const req = (qlm.leagues && qlm.leagues._lmSendLeaguesRequest) || (() => -1);
@@ -3863,14 +3863,14 @@ async function runRest(): Promise<void> {
             application: { user: {} }, lmAccountReady: () => true,
             changeSkin: (id: string) => { changed.push(id); }
         };
-        sctx.window = sctx;
+        sctx['window'] = sctx;
         vm.createContext(sctx);
         vm.runInContext(rd('LMexpress/modules/utils/_namespace.js'), sctx);
         vm.runInContext(rd('LMexpress/modules/shop/skin-equip.js'), sctx);
         let thrown = '';
-        try { (sctx.equipSkin as (id: string, img?: string) => void)('skin_bh21', 'bh21.png'); } catch (e) { thrown = (e as Error).name; }
+        try { (sctx['equipSkin'] as (id: string, img?: string) => void)('skin_bh21', 'bh21.png'); } catch (e) { thrown = (e as Error).name; }
         check('bh21: a full storage: equipping a skin still sends the equip request (changeSkin) and does not throw',
-            !thrown && changed.join() === 'skin_bh21' && sctx.serverEquippedSkinId === 'skin_bh21', { thrown, changed });
+            !thrown && changed.join() === 'skin_bh21' && sctx['serverEquippedSkinId'] === 'skin_bh21', { thrown, changed });
         const quotaBanner = bannerName === 'Bh21' && unequipVisible;
         /* bhshop: a blocked storage (reading window.localStorage throws a SecurityError): the banner sync and
          * the server sync read it directly and threw out of equipSkin, unequipSkin and the shop's refreshes */
@@ -3878,14 +3878,14 @@ async function runRest(): Promise<void> {
         const blockedThrows: string[] = [];
         const tryRun = (name: string, f: () => void): void => { try { f(); } catch (e) { blockedThrows.push(name + ': ' + String(e)); } };
         changed.length = 0;
-        tryRun('equip', () => (sctx.equipSkin as (id: string, img?: string) => void)('skin_bh22', 'bh22.png'));
+        tryRun('equip', () => (sctx['equipSkin'] as (id: string, img?: string) => void)('skin_bh22', 'bh22.png'));
         const blockedEquip = String(bannerName) === 'Bh22' && unequipVisible;
-        tryRun('unequip', () => (sctx.unequipSkin as () => void)());
+        tryRun('unequip', () => (sctx['unequipSkin'] as () => void)());
         const blockedUnequip = String(bannerName) === 'lmx.sd.noneDefaultSkin' && !unequipVisible;
-        sctx._lmSkinEquipId = ''; sctx._lmSkinEquipTime = 0; sctx.serverEquippedSkinId = '';
-        tryRun('banner (server: none)', () => (sctx.updateEquippedSkinUI as () => void)());
-        sctx.serverEquippedSkinId = 'skin_bh23';
-        tryRun('banner (server: a skin)', () => (sctx.updateEquippedSkinUI as () => void)());
+        sctx['_lmSkinEquipId'] = ''; sctx['_lmSkinEquipTime'] = 0; sctx['serverEquippedSkinId'] = '';
+        tryRun('banner (server: none)', () => (sctx['updateEquippedSkinUI'] as () => void)());
+        sctx['serverEquippedSkinId'] = 'skin_bh23';
+        tryRun('banner (server: a skin)', () => (sctx['updateEquippedSkinUI'] as () => void)());
         check('bhshop: a blocked storage: equip, unequip and the equipped-skin banner (both server syncs) do not throw; both requests are sent',
             !blockedThrows.length && changed.join() === 'skin_bh22,skin_empty', { blockedThrows, changed });
         check('#146 RA-17-05: quota and blocked storage preserve the runtime equipped skin banner, its unequip button and explicit unequip',
@@ -3918,7 +3918,7 @@ async function runRest(): Promise<void> {
             legendmod: { _lmUiNotice() { }, _lmRefreshPurchaseUi() { } },
             _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s))
         };
-        sctx.window = sctx;
+        sctx['window'] = sctx;
         vm.createContext(sctx);
         vm.runInContext(rd('LMexpress/modules/utils/_namespace.js'), sctx);
         vm.runInContext(rd('LMexpress/modules/shop/skin-equip.js'), sctx);
@@ -3927,26 +3927,26 @@ async function runRest(): Promise<void> {
         const aa = rd('LMexpress/engine/core/agar-config/agar-actions.js');
         const csFrom = aa.indexOf('window.changeSkin = function'), csTo = aa.indexOf('\n}', csFrom);
         vm.runInContext(aa.slice(csFrom, csTo + 2), sctx);
-        ((sctx.LM as { shop: Record<string, unknown> }).shop).findSkinInConfig = (id: string) => config[id] || null;
-        const lm = sctx.legendmod as { updateUserSettings(s: unknown[]): void; _lmProtoSkinDelete(r: unknown): void; user?: unknown };
+        ((sctx['LM'] as { shop: Record<string, unknown> }).shop)['findSkinInConfig'] = (id: string) => config[id] || null;
+        const lm = sctx['legendmod'] as { updateUserSettings(s: unknown[]): void; _lmProtoSkinDelete(r: unknown): void; user?: unknown };
         lm.user = undefined;
-        const shop = (sctx.LM as { shop: { equipSkin(id: string, img?: string): void; unequipSkin(): void; deleteCustomSkin(id: string): void; updateEquippedSkinUI(): void } }).shop;
+        const shop = (sctx['LM'] as { shop: { equipSkin(id: string, img?: string): void; unequipSkin(): void; deleteCustomSkin(id: string): void; updateEquippedSkinUI(): void } }).shop;
         const reset = (id: string, img: string | null): void => {
             store.clear(); store.set('equippedSkinId', id); if (img) store.set('equippedSkinImage', img);
-            sctx.serverEquippedSkinId = id; sctx._lmSkinEquipId = ''; sctx._lmSkinEquipTime = 0; toasts.length = 0; sent.length = 0; timers.length = 0;
+            sctx['serverEquippedSkinId'] = id; sctx['_lmSkinEquipId'] = ''; sctx['_lmSkinEquipTime'] = 0; toasts.length = 0; sent.length = 0; timers.length = 0;
         };
         /* 01: refused equip, then the server's own value is accepted; refused unequip; a sent equip is pending */
         reset('skin_old', 'old.png');
         shop.equipSkin('skin_new', 'new.png');
         const refusedEquip = sent.length === 1 && store.get('equippedSkinId') === 'skin_old' && store.get('equippedSkinImage') === 'old.png'
-            && sctx.serverEquippedSkinId === 'skin_old' && !sctx._lmSkinEquipId && toasts.indexOf('lmx.sd.equipSendFailed') !== -1;
+            && sctx['serverEquippedSkinId'] === 'skin_old' && !sctx['_lmSkinEquipId'] && toasts.indexOf('lmx.sd.equipSendFailed') !== -1;
         lm.updateUserSettings([{ key: 1, valueString: 'skin_old' }]);
-        const serverKept = sctx.serverEquippedSkinId === 'skin_old' && store.get('equippedSkinId') === 'skin_old';
+        const serverKept = sctx['serverEquippedSkinId'] === 'skin_old' && store.get('equippedSkinId') === 'skin_old';
         shop.unequipSkin();
-        const refusedUnequip = store.get('equippedSkinId') === 'skin_old' && sctx.serverEquippedSkinId === 'skin_old' && !sctx._lmSkinEquipId;
+        const refusedUnequip = store.get('equippedSkinId') === 'skin_old' && sctx['serverEquippedSkinId'] === 'skin_old' && !sctx['_lmSkinEquipId'];
         sendOk = true;
         shop.equipSkin('skin_new', 'new.png');
-        const sentEquip = store.get('equippedSkinId') === 'skin_new' && store.get('equippedSkinImage') === 'new.png' && sctx._lmSkinEquipId === 'skin_new';
+        const sentEquip = store.get('equippedSkinId') === 'skin_new' && store.get('equippedSkinImage') === 'new.png' && sctx['_lmSkinEquipId'] === 'skin_new';
         /* 02: refused delete */
         reset('skin_old', 'old.png'); sendOk = false;
         shop.deleteCustomSkin('skin_custom_x');
@@ -3956,19 +3956,19 @@ async function runRest(): Promise<void> {
         lm.updateUserSettings([{ key: 1, valueString: 'skin_other' }]);
         shop.updateEquippedSkinUI();
         const imgDropped = store.get('equippedSkinId') === 'skin_other' && !store.has('equippedSkinImage');
-        config.skin_other = { image: 'other.png' };
+        config['skin_other'] = { image: 'other.png' };
         shop.updateEquippedSkinUI();
         const imgFound = store.get('equippedSkinImage') === 'other.png';
         /* 04: the equipped custom skin is deleted; the shop's next sync keeps it unequipped */
         reset('skin_custom_old', 'skin_custom_old.png');
         lm._lmProtoSkinDelete({ skinId: 'skin_custom_old' });
         shop.updateEquippedSkinUI();
-        const stayGone = !store.has('equippedSkinId') && sctx.serverEquippedSkinId === '';
+        const stayGone = !store.has('equippedSkinId') && sctx['serverEquippedSkinId'] === '';
         /* deleting another skin keeps the equipped one */
         reset('skin_custom_a', 'skin_custom_a.png');
         lm._lmProtoSkinDelete({ skinId: 'skin_custom_b' });
         shop.updateEquippedSkinUI();
-        const otherKept = store.get('equippedSkinId') === 'skin_custom_a' && sctx.serverEquippedSkinId === 'skin_custom_a';
+        const otherKept = store.get('equippedSkinId') === 'skin_custom_a' && sctx['serverEquippedSkinId'] === 'skin_custom_a';
         check('#146 LM-CONCEPT-SKIN-01..04: a refused equip/unequip/delete send commits nothing and is told; a new server skin drops the old image and finds its own; a deleted equipped skin stays unequipped',
             refusedEquip && serverKept && refusedUnequip && sentEquip && refusedDelete && imgDropped && imgFound && stayGone && otherKept,
             { refusedEquip, serverKept, refusedUnequip, sentEquip, refusedDelete, imgDropped, imgFound, stayGone, otherKept, toasts });
@@ -4005,32 +4005,32 @@ async function runRest(): Promise<void> {
             _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
             legendmod: {}, lmT: (k: string) => k, _lmG2Tag: () => ''
         };
-        sctx.window = sctx;
+        sctx['window'] = sctx;
         vm.createContext(sctx);
         vm.runInContext(rd('LMexpress/modules/utils/_namespace.js'), sctx);
         vm.runInContext(rd('LMexpress/modules/shop/skin-equip.js'), sctx);
         vm.runInContext(rd('LMexpress/engine/core/world/proto-skins.js'), sctx);
-        sctx.serverEquippedSkinId = 'skin_old';
+        sctx['serverEquippedSkinId'] = 'skin_old';
         let thrown = '';
-        try { (sctx.unequipSkin as () => void)(); } catch (e) { thrown = (e as Error).message; }
-        const unequipOk = changed.join() === 'skin_empty' && sctx.serverEquippedSkinId === '';
-        const del = sctx.deleteCustomSkin as (id: string) => void;
+        try { (sctx['unequipSkin'] as () => void)(); } catch (e) { thrown = (e as Error).message; }
+        const unequipOk = changed.join() === 'skin_empty' && sctx['serverEquippedSkinId'] === '';
+        const del = sctx['deleteCustomSkin'] as (id: string) => void;
         lastFilterId = 'skin_custom_A'; del('skin_custom_A');
         lastFilterId = 'skin_custom_B'; del('skin_custom_B');
-        const resp = (sctx.legendmod as { _lmProtoSkinDelete(this: unknown, s: unknown): void })._lmProtoSkinDelete;
+        const resp = (sctx['legendmod'] as { _lmProtoSkinDelete(this: unknown, s: unknown): void })._lmProtoSkinDelete;
         let notices = 0, refreshes = 0;
         const self = { user: { skins: { skin_custom_A: {} } }, getLink: () => null, _lmUiNotice() { notices++; }, createSkinsHTML() { }, _lmRefreshPurchaseUi() { refreshes++; } };
-        sctx.serverEquippedSkinId = 'skin_custom_A'; sctx._lmSkinEquipId = 'skin_custom_A'; sctx._lmSkinEquipTime = 1;
+        sctx['serverEquippedSkinId'] = 'skin_custom_A'; sctx['_lmSkinEquipId'] = 'skin_custom_A'; sctx['_lmSkinEquipTime'] = 1;
         readThrows = true;
         resp.call(self, { skinId: 'skin_custom_A' });
-        const ackRead = sctx.serverEquippedSkinId === '' && sctx._lmSkinEquipId === null && sctx._lmSkinEquipTime === 0 && !('skin_custom_A' in self.user.skins) && notices === 1 && refreshes === 1;
+        const ackRead = sctx['serverEquippedSkinId'] === '' && sctx['_lmSkinEquipId'] === null && sctx['_lmSkinEquipTime'] === 0 && !('skin_custom_A' in self.user.skins) && notices === 1 && refreshes === 1;
         readThrows = false; storedSkin = 'skin_custom_A';
-        sctx.serverEquippedSkinId = 'skin_custom_A'; sctx._lmSkinEquipId = 'skin_custom_A'; sctx._lmSkinEquipTime = 1;
+        sctx['serverEquippedSkinId'] = 'skin_custom_A'; sctx['_lmSkinEquipId'] = 'skin_custom_A'; sctx['_lmSkinEquipTime'] = 1;
         lastFilterId = 'skin_custom_A'; del('skin_custom_A');
         resp.call(self, { skinId: 'skin_custom_A' });
-        const ackRemove = sctx.serverEquippedSkinId === '' && sctx._lmSkinEquipId === null && sctx._lmSkinEquipTime === 0 && Number(notices) === 2 && Number(refreshes) === 2;
+        const ackRemove = sctx['serverEquippedSkinId'] === '' && sctx['_lmSkinEquipId'] === null && sctx['_lmSkinEquipTime'] === 0 && Number(notices) === 2 && Number(refreshes) === 2;
         resp.call(self, {});                                            /* no id: settles nothing */
-        const pending = Object.keys((sctx._lmSkinDeleteTimers as Record<string, number>) || {}).join();
+        const pending = Object.keys((sctx['_lmSkinDeleteTimers'] as Record<string, number>) || {}).join();
         for (const f of Array.from(timers.values())) f();               /* the 10 s recovery timers fire */
         check('#146 LM-SHOP-OP-01/02: a blocked storage still sends the unequip; the delete response for A leaves B\'s recovery timer (only B recovers)',
             unequipOk && pending === 'skin_custom_B' && recovered.join() === 'skin_custom_B',
@@ -4063,13 +4063,13 @@ async function runRest(): Promise<void> {
             _skinMemoryCache: new Map<string, MemSkinSrc>(),
             application: {} as MemSkinApp
         };
-        memCtx.window = memCtx;
+        memCtx['window'] = memCtx;
         vm.createContext(memCtx);
         for (const f of ['app-helpers', 'app-skins', 'app-skin-jobs']) vm.runInContext(rd('LMexpress/engine/core/app/' + f + '.js'), memCtx, { filename: f + '.js' });
-        const app = memCtx.application as MemSkinApp;
+        const app = memCtx['application'] as MemSkinApp;
         Object.assign(app, { customSkinsCache: {}, cacheQueue: [], cacheQueue2: [], cacheQueue3: [], cacheQueue4: [], cacheQueueSkinAnimated: [], _lmTrimSkinCache() { } });
         const url = 'https://skins.example/memfail.png';
-        (memCtx._skinMemoryCache as Map<string, MemSkinSrc>).set(url, { width: 256, height: 256, naturalWidth: 256, naturalHeight: 256, complete: true });
+        (memCtx['_skinMemoryCache'] as Map<string, MemSkinSrc>).set(url, { width: 256, height: 256, naturalWidth: 256, naturalHeight: 256, complete: true });
         const origJobAdd = app._lmSkinJobAdd;
         app._lmSkinJobAdd = () => { throw new Error('boom'); };
         let err = '';
@@ -4078,7 +4078,7 @@ async function runRest(): Promise<void> {
             !err && !app._pendingSkinLoads.has(url), { err, pending: app._pendingSkinLoads.has(url) });
         /* a throw after the job was registered (its schedule): the half-made job goes too, and the next ask submits */
         const url2 = 'https://skins.example/memfail2.png';
-        (memCtx._skinMemoryCache as Map<string, MemSkinSrc>).set(url2, { width: 256, height: 256, naturalWidth: 256, naturalHeight: 256, complete: true });
+        (memCtx['_skinMemoryCache'] as Map<string, MemSkinSrc>).set(url2, { width: 256, height: 256, naturalWidth: 256, naturalHeight: 256, complete: true });
         app._lmSkinJobAdd = origJobAdd; /* the real one of app-skin-jobs.js again */
         const appS = app as MemSkinApp & { _lmSkinJobsSchedule(): void; _lmSkinJobs?: unknown[] };
         const origSchedule = appS._lmSkinJobsSchedule;
@@ -4129,13 +4129,13 @@ async function runRest(): Promise<void> {
             },
             legendmod: {}
         };
-        pxCtx.window = pxCtx;
+        pxCtx['window'] = pxCtx;
         vm.createContext(pxCtx);
         vm.runInContext(rd('LMexpress/engine/core/render/render-pixi-skin-upload.js'), pxCtx);
         const packJs = rd('LMexpress/engine/core/render/render-pixi-cell-pack.js');
         const packAst = sourceAst.symbols(packJs, 'render-pixi-cell-pack.js');
         vm.runInContext('window._lmMergeDescriptors(drawRender, {' + packAst.members('_lmSkinLayerOf') + '});', pxCtx);
-        const dr = pxCtx.drawRender as {
+        const dr = pxCtx['drawRender'] as {
             _lmGlGen: number; _lmSkinBmpN?: number;
             _lmQueueSkinUpload(n: unknown, k: string, own: boolean): boolean;
             _lmSkinPend?: { nodes: WeakMap<object, unknown>; keys: Record<string, unknown> };
@@ -4151,8 +4151,8 @@ async function runRest(): Promise<void> {
         const gen2Active = !!dr._lmSkinPend && dr._lmSkinPend.nodes.has(gen2Img);
 
         /* B16-R1: canvas-only generations do not allocate empty _lmSkinGenBmp entries */
-        const FakeCanvas = pxCtx.HTMLCanvasElement as new () => { width: number; height: number };
-        const fakeCanvasCtor = pxCtx.HTMLCanvasElement = class { width = 128; height = 128; };
+        const FakeCanvas = pxCtx['HTMLCanvasElement'] as new () => { width: number; height: number };
+        const fakeCanvasCtor = pxCtx['HTMLCanvasElement'] = class { width = 128; height = 128; };
         void FakeCanvas;
         for (let cg = 10; cg < 110; cg++) {
             dr._lmGlGen = cg;
@@ -4192,10 +4192,10 @@ async function runRest(): Promise<void> {
             drawRender: { _lmGlGen: 1, glSkinTexSize: 256, _glSkinFrame: 1, _lmScheduleSkinUploads() { } },
             legendmod: {}
         };
-        bCtx.window = bCtx;
+        bCtx['window'] = bCtx;
         vm.createContext(bCtx);
         vm.runInContext(rd('LMexpress/engine/core/render/render-pixi-skin-upload.js'), bCtx);
-        const bd = bCtx.drawRender as { _glSkinFrame: number; _lmSkinBmpN?: number; _lmSkinReady?: Array<{ sync?: boolean }>; _lmQueueSkinUpload(n: unknown, k: string, own: boolean): boolean };
+        const bd = bCtx['drawRender'] as { _glSkinFrame: number; _lmSkinBmpN?: number; _lmSkinReady?: Array<{ sync?: boolean }>; _lmQueueSkinUpload(n: unknown, k: string, own: boolean): boolean };
         for (let i = 0; i < 12; i++) bd._lmQueueSkinUpload(new FakeHtmlImg(), 'b_' + i, false);
         const busyNoSync = bd._lmSkinBmpN === 8 && (bd._lmSkinReady || []).length === 0;
         bd._glSkinFrame = 2; tNow += 1000;
@@ -4260,11 +4260,11 @@ async function runRest(): Promise<void> {
             },
             legendmod: {}
         };
-        b17Ctx.window = b17Ctx;
+        b17Ctx['window'] = b17Ctx;
         vm.createContext(b17Ctx);
         vm.runInContext(rd('LMexpress/engine/core/render/render-pixi-skin-upload.js'), b17Ctx);
         vm.runInContext('window._lmMergeDescriptors(drawRender, {' + packAst.members('_lmSkinLayerOf') + ',' + gpuSym17.members('_lmSkinSized') + ',' + gpuSym17.members('_lmUploadSkinJob') + '});', b17Ctx);
-        const bd17 = b17Ctx.drawRender as {
+        const bd17 = b17Ctx['drawRender'] as {
             glSkinMap: Record<string, number>; glSkinNodeMap: WeakMap<object, number>;
             _lmSkinLayerOf(k: string, node: unknown, own: boolean): number | undefined;
             _lmUploadSkinJob(j: { node: unknown; keys: string[]; gen: number; sync: boolean }, b: unknown): void;
@@ -4300,14 +4300,14 @@ async function runRest(): Promise<void> {
             },
             legendmod: {}
         };
-        gCtx.window = gCtx;
+        gCtx['window'] = gCtx;
         vm.createContext(gCtx);
         vm.runInContext(rd('LMexpress/engine/core/render/render-pixi-skin-upload.js'), gCtx);
         const gpuJs = rd('LMexpress/engine/core/render/render-pixi-skin-gpu.js');
         const gpuAst = sourceAst.symbols(gpuJs, 'render-pixi-skin-gpu.js');
         vm.runInContext('window._lmMergeDescriptors(drawRender, {' + gpuAst.members('uploadSkinTexture') + ',' + gpuAst.members('_lmSkinStale') + '});', gCtx);
         type GJob = { node: unknown; seen: number; sync?: boolean; keys: string[] };
-        const gd = gCtx.drawRender as {
+        const gd = gCtx['drawRender'] as {
             _glSkinFrame: number; _lmSkinBmpN?: number; _lmSkinReady?: GJob[];
             _lmSkinPend?: { nodes: WeakMap<object, GJob>; keys: Record<string, GJob> };
             uploadSkinTexture(k: string, node: unknown, own?: boolean): number;
@@ -4349,11 +4349,11 @@ async function runRest(): Promise<void> {
                     drawRender: { _lmGlGen: 1, glSkinTexSize: 256, _glSkinFrame: 1, glSkinArray: {}, glSkinMap: {} },
                     legendmod: {}
                 };
-                context.window = context;
+                context['window'] = context;
                 vm.createContext(context);
                 vm.runInContext(rd('LMexpress/engine/core/render/render-pixi-skin-upload.js'), context);
                 vm.runInContext(rd('LMexpress/engine/core/render/render-pixi-skin-gpu.js'), context);
-                const d = context.drawRender as {
+                const d = context['drawRender'] as {
                     _glSkinFrame: number; _lmSkinBmpN: number; _lmSkinQBytes: number; _lmSkinReady: TestJob[];
                     _lmSkinPend: { nodes: WeakMap<object, TestJob>; keys: Record<string, TestJob> };
                     glSkinMap: Record<string, number>; glSkinNodeMap: WeakMap<object, number>;
@@ -4387,19 +4387,19 @@ async function runRest(): Promise<void> {
                 if (resident) bDone = await finish(1, false);
                 d._glSkinFrame = 2;
                 d.uploadSkinTexture('K', b, true); d.uploadSkinTexture('K', b, true);
-                const moved = old.keys.join() === 'A' && old.seen === 1 && d._lmSkinPend.keys.A === old &&
-                    (resident ? d._lmSkinPend.keys.K === undefined && d.glSkinMap.K === d.glSkinMap.L :
-                        d._lmSkinPend.keys.K === next && next.keys.join() === 'L,K' && next.own);
+                const moved = old.keys.join() === 'A' && old.seen === 1 && d._lmSkinPend.keys['A'] === old &&
+                    (resident ? d._lmSkinPend.keys['K'] === undefined && d.glSkinMap['K'] === d.glSkinMap['L'] :
+                        d._lmSkinPend.keys['K'] === next && next.keys.join() === 'L,K' && next.own);
                 const reserved = d._lmSkinBmpN === (resident ? 1 : 2) &&
                     d._lmSkinQBytes === (resident ? 1 : 2) * 256 * 256 * 4 && pending.length === 2;
                 if (!resident && newFirst) bDone = await finish(1, false);
                 const aDone = await finish(0, failOld);
-                const oldCannotPublish = !newFirst && !resident ? d.glSkinMap.K === undefined :
-                    d.glSkinMap.K === d.glSkinMap.L;
+                const oldCannotPublish = !newFirst && !resident ? d.glSkinMap['K'] === undefined :
+                    d.glSkinMap['K'] === d.glSkinMap['L'];
                 if (!resident && !newFirst) bDone = await finish(1, false);
                 return bothReserved && moved && reserved && aDone && bDone && oldCannotPublish &&
-                    d.glSkinMap.K === d.glSkinMap.L && d.glSkinMap.K === d.glSkinNodeMap.get(b) &&
-                    d.glSkinMap.A === (failOld ? -1 : d.glSkinNodeMap.get(a)) &&
+                    d.glSkinMap['K'] === d.glSkinMap['L'] && d.glSkinMap['K'] === d.glSkinNodeMap.get(b) &&
+                    d.glSkinMap['A'] === (failOld ? -1 : d.glSkinNodeMap.get(a)) &&
                     d._lmSkinBmpN === 0 && d._lmSkinQBytes === 0 && closes === 2;
             }
             const aliasCases = [await aliasCase(false, false, false), await aliasCase(true, false, false),
@@ -4424,7 +4424,7 @@ async function runRest(): Promise<void> {
             _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
             drawRender: { _lmPixi: {}, _glSkinFrame: 1, _lmMkClean: () => true }
         };
-        vCtx.window = vCtx;
+        vCtx['window'] = vCtx;
         vm.createContext(vCtx);
         const vMembers = [
             sourceAst.symbols(rd('LMexpress/engine/core/render/render-2d-pixi-removed.js'), 'render-2d-pixi-removed.js').members('_lmPixiRemovedVideoFrame'),
@@ -4432,7 +4432,7 @@ async function runRest(): Promise<void> {
             gpuAst.members('_lmPixiVideoQuality')
         ];
         vm.runInContext('window._lmMergeDescriptors(drawRender, {' + vMembers.join(',') + '});', vCtx);
-        const vd = vCtx.drawRender as { _glSkinFrame: number; _lmPixiRemovedVideoFrame(u: string, v: unknown): unknown; _lmPixiFxSprite(L: unknown, img: unknown, tile: boolean, fv?: unknown): unknown };
+        const vd = vCtx['drawRender'] as { _glSkinFrame: number; _lmPixiRemovedVideoFrame(u: string, v: unknown): unknown; _lmPixiFxSprite(L: unknown, img: unknown, tile: boolean, fv?: unknown): unknown };
         const video = {
             tagName: 'VIDEO', readyState: 4, seeking: false, videoWidth: 64, videoHeight: 64, currentSrc: 'https://v.example/a.mp4', currentTime: 1,
             getVideoPlaybackQuality: () => (vCount == null ? null : { totalVideoFrames: vCount, droppedVideoFrames: 0 })
@@ -4484,10 +4484,10 @@ async function runRest(): Promise<void> {
             _lmUR: (k: string, a?: unknown[]) => k + (a ? '(' + a.join(',') + ')' : ''),
             getAgarBoostCatalog: () => catalog, _lmGetBoostInventory: () => ({})
         };
-        bCtx.window = bCtx;
+        bCtx['window'] = bCtx;
         vm.createContext(bCtx);
         vm.runInContext(rd('LMexpress/modules/profile/boost-dropdown.js'), bCtx);
-        const init = bCtx.initBoostDropdown as (force?: boolean) => void;
+        const init = bCtx['initBoostDropdown'] as (force?: boolean) => void;
         init(false);
         const first = box.opts[1] ? box.opts[1].attrs['data-purchase-id'] : '';
         init(false);
@@ -4523,19 +4523,19 @@ async function runRest(): Promise<void> {
             MutationObserver: function (fn: () => void) { observed = fn; return { observe(_t: unknown, o: Record<string, unknown>) { observeOpts = o; }, disconnect() { } }; },
             setTimeout: () => 0
         };
-        pCtx.window = pCtx;
-        pCtx.lmWinGet = (n: string) => pCtx[n];
-        pCtx.lmWinSet = (n: string, v: unknown) => { pCtx[n] = v; };
+        pCtx['window'] = pCtx;
+        pCtx['lmWinGet'] = (n: string) => pCtx[n];
+        pCtx['lmWinSet'] = (n: string, v: unknown) => { pCtx[n] = v; };
         vm.createContext(pCtx);
         vm.runInContext(rd('LMexpress/modules/ui/popup-queue.js'), pCtx);
-        const enqueue = pCtx.enqueueAgarConfigPopup as (o: { open(): boolean }) => string | null;
+        const enqueue = pCtx['enqueueAgarConfigPopup'] as (o: { open(): boolean }) => string | null;
         enqueue({ open() { opened++; return true; } });
         const heldByVisible = opened === 0;
         overlay.shown = false;
         if (observed) (observed as () => void)();
         for (let i = 0; i < 5; i++) await Promise.resolve();
         check('popup queue (#146 LM-SOFT-POPUP-01): a visible LM modal holds a queued popup back; once it is hidden (not removed) the popup opens, and the observer watches style/class changes',
-            heldByVisible && opened === 1 && !!observeOpts && (observeOpts as Record<string, unknown>).attributes === true,
+            heldByVisible && opened === 1 && !!observeOpts && (observeOpts as Record<string, unknown>)['attributes'] === true,
             { heldByVisible, opened, observeOpts });
     }
 
@@ -4581,20 +4581,20 @@ async function runRest(): Promise<void> {
         };
         const timers: Array<{ fn: () => void; ms: number }> = [];
         const head = { added: [] as Array<Record<string, unknown>>, throws: false,
-            appendChild(s: Record<string, unknown>) { if (head.throws) throw new Error('append refused'); s.parentNode = head; head.added.push(s); return s; },
-            removeChild(s: Record<string, unknown>) { s.parentNode = null; head.added.splice(head.added.indexOf(s), 1); return s; } };
+            appendChild(s: Record<string, unknown>) { if (head.throws) throw new Error('append refused'); s['parentNode'] = head; head.added.push(s); return s; },
+            removeChild(s: Record<string, unknown>) { s['parentNode'] = null; head.added.splice(head.added.indexOf(s), 1); return s; } };
         const sCtx: Record<string, unknown> = {
             console: { log() { }, warn() { }, error() { } }, Object, Array, JSON, Math, Uint8Array, DataView, Promise, Error, String, Number,
             setTimeout: (fn: () => void, ms: number) => { timers.push({ fn, ms }); return timers.length; }, clearTimeout() { },
             document: { head, getElementById: () => null, createElement: () => ({}) },
             module: 'page module', require: 'page require'
         };
-        sCtx.window = sCtx;
+        sCtx['window'] = sCtx;
         vm.createContext(sCtx);
         vm.runInContext(rd('LMexpress/modules/shop/shop-uploader.js'), sCtx);
-        const shop = (sCtx.LM as { shop: { validateAgarPNG8(b: unknown): { valid: boolean }; ensureAgarUPNG(): Promise<unknown> } }).shop;
-        const inCtx = (a: number[]): unknown => new (sCtx.Uint8Array as Uint8ArrayConstructor)(a);
-        const subGood = (new (sCtx.Uint8Array as Uint8ArrayConstructor)([0, 0, 0, 0, ...good])).subarray(4);
+        const shop = (sCtx['LM'] as { shop: { validateAgarPNG8(b: unknown): { valid: boolean }; ensureAgarUPNG(): Promise<unknown> } }).shop;
+        const inCtx = (a: number[]): unknown => new (sCtx['Uint8Array'] as Uint8ArrayConstructor)(a);
+        const subGood = (new (sCtx['Uint8Array'] as Uint8ArrayConstructor)([0, 0, 0, 0, ...good])).subarray(4);
         const shopBad = Object.keys(bad).filter((k) => shop.validateAgarPNG8(inCtx(bad[k]!)).valid);
         check('#146 LM-ENC-02 / RA-17-04: the shop\'s PNG8 check keeps a whole/Adam7/nonzero-offset indexed PNG and refuses broken critical/interlace/chunk structures',
             shop.validateAgarPNG8(inCtx(good)).valid && shop.validateAgarPNG8(inCtx(adam7Good)).valid && shop.validateAgarPNG8(subGood).valid && shop.validateAgarPNG8(inCtx(realPng)).valid && shopBad.length === 0, { shopBad });
@@ -4603,17 +4603,17 @@ async function runRest(): Promise<void> {
          * the script gone and a retry possible; an append that throws gives them back too */
         let stalled = '';
         const p1 = shop.ensureAgarUPNG().then(() => { stalled = 'resolved'; }, (e: Error) => { stalled = e.message; });
-        const hidden = sCtx.module === undefined && sCtx.require === undefined && head.added.length === 1;
+        const hidden = sCtx['module'] === undefined && sCtx['require'] === undefined && head.added.length === 1;
         const bound = timers.filter((t) => t.ms === 15000);
         bound.forEach((t) => t.fn());
         if (bound.length) await p1; /* the old loader set no bound: its promise never settles */
-        const back = sCtx.module === 'page module' && sCtx.require === 'page require' && head.added.length === 0 && sCtx._lmAgarUPNGLoadPromise === null;
+        const back = sCtx['module'] === 'page module' && sCtx['require'] === 'page require' && head.added.length === 0 && sCtx['_lmAgarUPNGLoadPromise'] === null;
         head.throws = true;
         let thrown = '';
         if (back) await shop.ensureAgarUPNG().then(() => { thrown = 'resolved'; }, (e: Error) => { thrown = e.message; });
         check('#146 LM-ENC-01: the encoder library load is bounded (15 s): a stalled one rejects, the page\'s module / require come back and the script goes; a throwing append gives them back too',
-            hidden && bound.length === 1 && /Timed out/.test(stalled) && back && thrown === 'append refused' && sCtx.module === 'page module' && sCtx.require === 'page require',
-            { hidden, bound: bound.length, stalled, back, thrown, module: sCtx.module });
+            hidden && bound.length === 1 && /Timed out/.test(stalled) && back && thrown === 'append refused' && sCtx['module'] === 'page module' && sCtx['require'] === 'page require',
+            { hidden, bound: bound.length, stalled, back, thrown, module: sCtx['module'] });
 
         /* the upload preflight (app-skin-upload.js uploadCustomSkin): refused before the account step */
         const errors: string[] = [];
@@ -4625,20 +4625,20 @@ async function runRest(): Promise<void> {
             Settings: {}, drawRender: {}, hotkeysSetup: {}, core: {}, ogario: {}, defaultmapsettings: {}, application: {},
             lmAccountReady: () => false
         };
-        uCtx.window = uCtx;
-        uCtx.self = uCtx;
+        uCtx['window'] = uCtx;
+        uCtx['self'] = uCtx;
         vm.createContext(uCtx);
         vm.runInContext(['app-chat-upload', 'app-audio', 'app-targeting', 'app-skin-upload'].map((n) => rd('LMexpress/engine/core/app/' + n + '.js')).join('\n'), uCtx);
         const upload = (bytes: number[]): string => {
             errors.length = 0;
-            (uCtx.application as { uploadCustomSkin(b: unknown, n: string, c: string): unknown }).uploadCustomSkin(new (vm.runInContext('Uint8Array', uCtx) as Uint8ArrayConstructor)(bytes), 'n', '#ffffff');
+            (uCtx['application'] as { uploadCustomSkin(b: unknown, n: string, c: string): unknown }).uploadCustomSkin(new (vm.runInContext('Uint8Array', uCtx) as Uint8ArrayConstructor)(bytes), 'n', '#ffffff');
             return errors.join();
         };
         const reachesAccount = upload(good);
         const uploadSub = (() => {
             errors.length = 0;
             const buf = new (vm.runInContext('Uint8Array', uCtx) as Uint8ArrayConstructor)([0, 0, 0, ...good]);
-            (uCtx.application as { uploadCustomSkin(b: unknown, n: string, c: string): unknown }).uploadCustomSkin(buf.subarray(3), 'n', '#ffffff');
+            (uCtx['application'] as { uploadCustomSkin(b: unknown, n: string, c: string): unknown }).uploadCustomSkin(buf.subarray(3), 'n', '#ffffff');
             return errors.join();
         })();
         const uploadBad = Object.keys(bad).filter((k) => upload(bad[k]!) === 'game1.tag.skin:game1.skin.loginUpload');
@@ -4673,34 +4673,34 @@ async function runRest(): Promise<void> {
             _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
             lmT: (k: string) => k, _lmG2Tag: () => '', changeSkin() { }
         };
-        sctx.window = sctx;
+        sctx['window'] = sctx;
         vm.createContext(sctx);
         vm.runInContext(rd('LMexpress/modules/utils/_namespace.js'), sctx);
         vm.runInContext(rd('LMexpress/modules/shop/skin-equip.js'), sctx);
         vm.runInContext(rd('LMexpress/engine/core/world/proto-skins.js'), sctx);
         vm.runInContext(rd('LMexpress/engine/core/world/proto-economy.js'), sctx);
 
-        const shop = (sctx.LM as { shop: { _getEquippedSkinState(): { status: string; id: string }; updateEquippedSkinUI(): void } }).shop;
-        sctx.serverEquippedSkinId = undefined;
+        const shop = (sctx['LM'] as { shop: { _getEquippedSkinState(): { status: string; id: string }; updateEquippedSkinUI(): void } }).shop;
+        sctx['serverEquippedSkinId'] = undefined;
         const stUnknown = shop._getEquippedSkinState();
         shop.updateEquippedSkinUI();
         const bannerUnknown = bannerText;
-        sctx.serverEquippedSkinId = 'skin_empty';
+        sctx['serverEquippedSkinId'] = 'skin_empty';
         const stNone = shop._getEquippedSkinState();
-        sctx.serverEquippedSkinId = 'skin_ok';
+        sctx['serverEquippedSkinId'] = 'skin_ok';
         const stEq = shop._getEquippedSkinState();
         const eqStateOk = stUnknown.status === 'unknown' && bannerUnknown === 'lmx.sd.unknown' &&
             stNone.status === 'none' && stEq.status === 'equipped' && stEq.id === 'skin_ok';
 
         /* timerId 0 cleared cleanly by _lmProtoSkinDelete even when toast threw on delete */
-        (sctx.deleteCustomSkin as (id: string) => void)('skin_custom_zero');
-        const hadZero = (sctx._lmSkinDeleteTimers as Record<string, number>).skin_custom_zero === 0 && timers.has(0);
-        sctx.serverEquippedSkinId = 'skin_custom_zero';
-        (sctx.legendmod as { _lmProtoSkinDelete(this: { user: { skins: Record<string, unknown> }; _lmVanillaPreviewSync?(): void; createSkinsHTML?(): void; _lmRefreshPurchaseUi?(): void }, s: unknown): void })._lmProtoSkinDelete.call(
+        (sctx['deleteCustomSkin'] as (id: string) => void)('skin_custom_zero');
+        const hadZero = (sctx['_lmSkinDeleteTimers'] as Record<string, number>)['skin_custom_zero'] === 0 && timers.has(0);
+        sctx['serverEquippedSkinId'] = 'skin_custom_zero';
+        (sctx['legendmod'] as { _lmProtoSkinDelete(this: { user: { skins: Record<string, unknown> }; _lmVanillaPreviewSync?(): void; createSkinsHTML?(): void; _lmRefreshPurchaseUi?(): void }, s: unknown): void })._lmProtoSkinDelete.call(
             { user: { skins: { skin_custom_zero: {} } }, createSkinsHTML() { throw new Error('ui err'); }, _lmRefreshPurchaseUi() { throw new Error('ui err'); }, _lmVanillaPreviewSync() { } },
             { skinId: 'skin_custom_zero' }
         );
-        const delZeroOk = hadZero && !timers.has(0) && sctx.serverEquippedSkinId === '';
+        const delZeroOk = hadZero && !timers.has(0) && sctx['serverEquippedSkinId'] === '';
 
         /* >=15s potion queue expiry without shifting younger slot 2; legacy fallback ignored */
         const potUpdates: Array<Array<{ slot: number; status: number }>> = [];
@@ -4710,39 +4710,39 @@ async function runRest(): Promise<void> {
             updatePotions: (l: Array<{ slot: number; status: number }>) => { potUpdates.push(l); },
             updateProducts() { potProdUpdates++; }, _lmUiNotice() { }, _lmUiDocEvent() { }, _lmRefreshPurchaseUi() { }
         };
-        sctx._lmPotionOpens = [{ slot: 1, at: clock - 16000, user: true }, { slot: 2, at: clock - 1000, user: false }];
-        sctx._lmLastPotionOpen = { slot: 3, at: clock };
-        sctx._userInitiatedPotionOpen = true;
-        (sctx.legendmod as { _lmProtoOpenPotion(this: unknown, u: unknown): void })._lmProtoOpenPotion.call(potCtx, { result: 2 });
-        const expiredNoShift = potUpdates.length === 0 && (sctx._lmPotionOpens as Array<{ slot: number }>).map((o) => o.slot).join(',') === '2';
-        (sctx.legendmod as { _lmProtoOpenPotion(this: unknown, u: unknown): void })._lmProtoOpenPotion.call(potCtx, { result: 2 });
+        sctx['_lmPotionOpens'] = [{ slot: 1, at: clock - 16000, user: true }, { slot: 2, at: clock - 1000, user: false }];
+        sctx['_lmLastPotionOpen'] = { slot: 3, at: clock };
+        sctx['_userInitiatedPotionOpen'] = true;
+        (sctx['legendmod'] as { _lmProtoOpenPotion(this: unknown, u: unknown): void })._lmProtoOpenPotion.call(potCtx, { result: 2 });
+        const expiredNoShift = potUpdates.length === 0 && (sctx['_lmPotionOpens'] as Array<{ slot: number }>).map((o) => o.slot).join(',') === '2';
+        (sctx['legendmod'] as { _lmProtoOpenPotion(this: unknown, u: unknown): void })._lmProtoOpenPotion.call(potCtx, { result: 2 });
         const potOk = expiredNoShift && potUpdates.length === 1 && potUpdates[0]!.map((p) => p.slot + ':' + p.status).join(',') === '1:3,2:2,3:3';
         /* Obsolete-epoch head drains BEFORE updateProducts and does not contaminate active account */
-        Object.assign(sctx.legendmod as object, { socket: sctx.legendmod, _connectSeq: 2, _lmAccountResponseEpoch: 2 });
-        sctx._lmPotionOpens = [{ slot: 1, at: clock - 500, user: true, sock: sctx.legendmod, seq: 2, epoch: 1 }];
+        Object.assign(sctx['legendmod'] as object, { socket: sctx['legendmod'], _connectSeq: 2, _lmAccountResponseEpoch: 2 });
+        sctx['_lmPotionOpens'] = [{ slot: 1, at: clock - 500, user: true, sock: sctx['legendmod'], seq: 2, epoch: 1 }];
         const prodBeforePotEpoch = potProdUpdates;
-        (sctx.legendmod as { _lmProtoOpenPotion(this: unknown, u: unknown): void })._lmProtoOpenPotion.call(potCtx, { result: 1, productUpdates: [{ origin: 14 }], userPotions: [] });
-        const potEpochDrained = potProdUpdates === prodBeforePotEpoch && (sctx._lmPotionOpens as unknown[]).length === 0;
-        Object.assign(sctx.legendmod as object, { socket: undefined, _connectSeq: 0, _lmAccountResponseEpoch: 0 });
+        (sctx['legendmod'] as { _lmProtoOpenPotion(this: unknown, u: unknown): void })._lmProtoOpenPotion.call(potCtx, { result: 1, productUpdates: [{ origin: 14 }], userPotions: [] });
+        const potEpochDrained = potProdUpdates === prodBeforePotEpoch && (sctx['_lmPotionOpens'] as unknown[]).length === 0;
+        Object.assign(sctx['legendmod'] as object, { socket: undefined, _connectSeq: 0, _lmAccountResponseEpoch: 0 });
 
         /* _lmProtoClaimGifts requires nonempty productUpdates, drains stale tombstones before updateProducts, and settles after >=30s same-socket */
         const g1 = { facebookIdFrom: 'fb1' };
-        sctx._lmUserGifts = { claimable: [g1] };
-        sctx._lmGiftClaimPending = { from: 'fb1', at: clock, list: sctx._lmUserGifts, items: [g1], ownerCurrent: () => false };
+        sctx['_lmUserGifts'] = { claimable: [g1] };
+        sctx['_lmGiftClaimPending'] = { from: 'fb1', at: clock, list: sctx['_lmUserGifts'], items: [g1], ownerCurrent: () => false };
         let prodUpdated = 0;
-        (sctx.legendmod as { _lmProtoClaimGifts(this: unknown, u: unknown): void })._lmProtoClaimGifts.call({
+        (sctx['legendmod'] as { _lmProtoClaimGifts(this: unknown, u: unknown): void })._lmProtoClaimGifts.call({
             updateProducts() { prodUpdated++; }, _lmUiNotice() { }, _lmRefreshPurchaseUi() { }
         }, { productUpdates: [{ origin: 1 }] });
-        const staleKept = prodUpdated === 0 && sctx._lmGiftClaimPending === null && (sctx._lmUserGifts as { claimable: unknown[] }).claimable.length === 1;
-        sctx._lmGiftClaimPending = { from: 'fb1', at: clock - 40000, list: sctx._lmUserGifts, items: [g1], ownerCurrent: () => true };
-        (sctx.legendmod as { _lmProtoClaimGifts(this: unknown, u: unknown): void })._lmProtoClaimGifts.call({
+        const staleKept = prodUpdated === 0 && sctx['_lmGiftClaimPending'] === null && (sctx['_lmUserGifts'] as { claimable: unknown[] }).claimable.length === 1;
+        sctx['_lmGiftClaimPending'] = { from: 'fb1', at: clock - 40000, list: sctx['_lmUserGifts'], items: [g1], ownerCurrent: () => true };
+        (sctx['legendmod'] as { _lmProtoClaimGifts(this: unknown, u: unknown): void })._lmProtoClaimGifts.call({
             updateProducts() { prodUpdated++; }, _lmUiNotice() { }, _lmRefreshPurchaseUi() { }
         }, { productUpdates: [] });
-        const emptyNoSettle = (sctx._lmUserGifts as { claimable: unknown[] }).claimable.length === 1;
-        (sctx.legendmod as { _lmProtoClaimGifts(this: unknown, u: unknown): void })._lmProtoClaimGifts.call({
+        const emptyNoSettle = (sctx['_lmUserGifts'] as { claimable: unknown[] }).claimable.length === 1;
+        (sctx['legendmod'] as { _lmProtoClaimGifts(this: unknown, u: unknown): void })._lmProtoClaimGifts.call({
             updateProducts() { prodUpdated++; }, _lmUiNotice() { }, _lmRefreshPurchaseUi() { }
         }, { productUpdates: [{ origin: 1 }] });
-        const validSettled = prodUpdated >= 1 && (sctx._lmUserGifts as { claimable: unknown[] }).claimable.length === 0;
+        const validSettled = prodUpdated >= 1 && (sctx['_lmUserGifts'] as { claimable: unknown[] }).claimable.length === 0;
 
         check('#146 RA-17-01/R1 + RA-17-02 + RA-17-03 + RA-17-05-R1: normalized equipment state, timerId 0 delete settlement, >=15s potion expiry without shift, and gift ownership settlement',
             eqStateOk && delZeroOk && potOk && potEpochDrained && staleKept && emptyNoSettle && validSettled,
@@ -4758,7 +4758,7 @@ async function runRest(): Promise<void> {
             console: { log() { }, warn() { } }, Date, Object, Array, Set, lmT: (k: string) => k, _lmG2Tag: () => '',
             legendmod: { socket: sockA, _connectSeq: 1, _lmAccountResponseEpoch: 1, _lmAccountResponseContext: () => { const ep = gEpoch; return () => gEpoch === ep; } }
         }) as vm.Context & Record<string, unknown>;
-        gCtx.window = gCtx;
+        gCtx['window'] = gCtx;
         const gObj = vm.runInContext('({' + appAstClaim.symbol('claimGifts') + ',' + ecoAstClaim.symbol('_lmProtoClaimGifts') + '})', gCtx) as {
             claimGifts(ids: string[], m?: unknown): boolean; _lmProtoClaimGifts(u: unknown): void; sendProto(): boolean; updateProducts(): void; _lmUiNotice(): void;
         };
@@ -4767,18 +4767,18 @@ async function runRest(): Promise<void> {
             updateProducts: () => { gProdUpdates++; },
             _lmUiNotice: () => { gClaimedNotices++; }
         });
-        const failRolledBack = gObj.claimGifts(['g1']) === false && gCtx._lmGiftClaimPending === null;
+        const failRolledBack = gObj.claimGifts(['g1']) === false && gCtx['_lmGiftClaimPending'] === null;
         gTransport = true;
-        const firstSent = gObj.claimGifts(['g1']) === true && !!gCtx._lmGiftClaimPending;
+        const firstSent = gObj.claimGifts(['g1']) === true && !!gCtx['_lmGiftClaimPending'];
         const secondBlocked = gObj.claimGifts(['g1']) === false && gSendCount === 2;
         gEpoch = 2; /* Account switched on same socket A before opcode 101 arrives: stale request blocks & drains cleanly */
         const tombBlocked = gObj.claimGifts(['g2']) === false;
         gObj._lmProtoClaimGifts({ productUpdates: [{ origin: 1 }] });
-        const tombDrainedCleanly = gCtx._lmGiftClaimPending === null && gProdUpdates === 0 && gClaimedNotices === 0;
+        const tombDrainedCleanly = gCtx['_lmGiftClaimPending'] === null && gProdUpdates === 0 && gClaimedNotices === 0;
         /* New socket replaces any stuck same-socket tombstone */
-        (gCtx._lmGiftClaimPending as unknown) = { at: Date.now(), sock: sockA, seq: 1, epoch: 2, ownerCurrent: () => false };
-        (gCtx.legendmod as { socket: unknown; _connectSeq: number }).socket = sockB;
-        (gCtx.legendmod as { socket: unknown; _connectSeq: number })._connectSeq = 2;
+        (gCtx['_lmGiftClaimPending'] as unknown) = { at: Date.now(), sock: sockA, seq: 1, epoch: 2, ownerCurrent: () => false };
+        (gCtx['legendmod'] as { socket: unknown; _connectSeq: number }).socket = sockB;
+        (gCtx['legendmod'] as { socket: unknown; _connectSeq: number })._connectSeq = 2;
         const newSockSent = gObj.claimGifts(['g3']) === true;
         check('A07-03: direct claimGifts rollback, single-flight blocking, same-socket epoch tombstone drain, and reconnect recovery',
             failRolledBack && firstSent && secondBlocked && tombBlocked && tombDrainedCleanly && newSockSent,
@@ -4816,7 +4816,7 @@ async function runRest(): Promise<void> {
             }
             return m;
         };
-        const matchOne = (el: MiniEl, c: Compound): boolean => (!c.tag || el.tagName === c.tag) && (!c.id || el.attrs.id === c.id) &&
+        const matchOne = (el: MiniEl, c: Compound): boolean => (!c.tag || el.tagName === c.tag) && (!c.id || el.attrs['id'] === c.id) &&
             c.cls.every((k) => el.classList.contains(k)) && c.attrs.every(([k, v]) => k in el.attrs && (v === null || el.attrs[k] === v));
         const matches = (el: MiniEl, sel: string): boolean => {
             const parts = sel.trim().split(/\s+/).map(compound);
@@ -4837,34 +4837,34 @@ async function runRest(): Promise<void> {
                 style: {} as Record<string, string>, ls: {} as Record<string, Array<{ fn: (e: unknown) => void; cap: boolean }>>,
                 value: '', disabled: false
             } as unknown as MiniEl;
-            const cls = (): string[] => (el.attrs.class || '').split(/\s+/).filter(Boolean);
+            const cls = (): string[] => (el.attrs['class'] || '').split(/\s+/).filter(Boolean);
             el.classList = {
-                add: (...c: string[]) => { el.attrs.class = Array.from(new Set(cls().concat(c))).join(' '); },
-                remove: (...c: string[]) => { el.attrs.class = cls().filter((k) => !c.includes(k)).join(' '); },
+                add: (...c: string[]) => { el.attrs['class'] = Array.from(new Set(cls().concat(c))).join(' '); },
+                remove: (...c: string[]) => { el.attrs['class'] = cls().filter((k) => !c.includes(k)).join(' '); },
                 toggle: (c: string, on?: boolean) => { const want = on === undefined ? !cls().includes(c) : on; if (want) el.classList.add(c); else el.classList.remove(c); return want; },
                 contains: (c: string) => cls().includes(c)
             };
             Object.defineProperties(el, {
-                id: { get: () => el.attrs.id || '' },
-                className: { get: () => el.attrs.class || '', set: (v: string) => { el.attrs.class = v; } },
-                title: { get: () => el.attrs.title || '', set: (v: string) => { el.attrs.title = String(v); } },
-                alt: { get: () => el.attrs.alt || '', set: (v: string) => { el.attrs.alt = String(v); } },
+                id: { get: () => el.attrs['id'] || '' },
+                className: { get: () => el.attrs['class'] || '', set: (v: string) => { el.attrs['class'] = v; } },
+                title: { get: () => el.attrs['title'] || '', set: (v: string) => { el.attrs['title'] = String(v); } },
+                alt: { get: () => el.attrs['alt'] || '', set: (v: string) => { el.attrs['alt'] = String(v); } },
                 firstChild: { get: () => el.children[0] || null },
-                textContent: { get: () => el.text + el.children.map((c) => c.textContent).join(''), set: (v: string) => { el.children = []; el.text = String(v); } },
+                textContent: { get: () => el.text + el.children.map((c) => c['textContent']).join(''), set: (v: string) => { el.children = []; el.text = String(v); } },
                 isConnected: { get: () => { let p: MiniEl | null = el; while (p) { if (docRef && p === docRef.body) return true; p = p.parentNode; } return false; } }
             });
-            el.getAttribute = (k: string) => (k in el.attrs ? el.attrs[k] : null);
-            el.setAttribute = (k: string, v: string) => { el.attrs[k] = String(v); };
-            el.removeAttribute = (k: string) => { delete el.attrs[k]; };
+            el['getAttribute'] = (k: string) => (k in el.attrs ? el.attrs[k] : null);
+            el['setAttribute'] = (k: string, v: string) => { el.attrs[k] = String(v); };
+            el['removeAttribute'] = (k: string) => { delete el.attrs[k]; };
             el.appendChild = (c: MiniEl) => { if (c.parentNode) c.parentNode.removeChild(c); c.parentNode = el; el.children.push(c); return c; };
             el.removeChild = (c: MiniEl) => { el.children = el.children.filter((k) => k !== c); c.parentNode = null; return c; };
             el.querySelectorAll = (s: string) => all(el, s);
             el.querySelector = (s: string) => all(el, s)[0] || null;
-            el.closest = (s: string) => { let p: MiniEl | null = el; while (p) { if (matches(p, s)) return p; p = p.parentNode; } return null; };
-            el.contains = (o: MiniEl | null) => { let p = o; while (p) { if (p === el) return true; p = p.parentNode; } return false; };
-            el.addEventListener = (t: string, fn: (e: unknown) => void, cap?: boolean) => { (el.ls[t] = el.ls[t] || []).push({ fn, cap: !!cap }); };
-            el.removeEventListener = (t: string, fn: (e: unknown) => void) => { el.ls[t] = (el.ls[t] || []).filter((l) => l.fn !== fn); };
-            el.focus = () => { if (docRef) docRef.activeElement = el; };
+            el['closest'] = (s: string) => { let p: MiniEl | null = el; while (p) { if (matches(p, s)) return p; p = p.parentNode; } return null; };
+            el['contains'] = (o: MiniEl | null) => { let p = o; while (p) { if (p === el) return true; p = p.parentNode; } return false; };
+            el['addEventListener'] = (t: string, fn: (e: unknown) => void, cap?: boolean) => { (el.ls[t] = el.ls[t] || []).push({ fn, cap: !!cap }); };
+            el['removeEventListener'] = (t: string, fn: (e: unknown) => void) => { el.ls[t] = (el.ls[t] || []).filter((l) => l.fn !== fn); };
+            el['focus'] = () => { if (docRef) docRef.activeElement = el; };
             el.cloneNode = () => {
                 const c = mk(tag, el.attrs);
                 c.text = el.text;
@@ -4896,7 +4896,7 @@ async function runRest(): Promise<void> {
         const body = mk('body');
         const otherBackdrop = mk('div', { class: 'modal-backdrop' });
         body.appendChild(otherBackdrop);
-        body.attrs.class = 'modal-open';
+        body.attrs['class'] = 'modal-open';
         const doc = {
             body, activeElement: null as MiniEl | null, hidden: false,
             getElementById: (id: string) => all(body, '#' + id)[0] || null,
@@ -4973,8 +4973,8 @@ async function runRest(): Promise<void> {
             _lmShopOpenId: 1,
             skins: []
         };
-        shopCtx.window = shopCtx;
-        shopCtx.LM = shopCtx.legendmod;
+        shopCtx['window'] = shopCtx;
+        shopCtx['LM'] = shopCtx['legendmod'];
         vm.createContext(shopCtx);
         const appCode = ['_lmIsSpfxFormatValid', '_lmSpfxCatalogReady', '_lmIsSpfxIdValid', '_lmCanUseSpecialEffect',
             '_lmSetSpfxSlot', '_lmApplySpfxBindings', 'setLocalSpecialEffect', 'syncSpecialEffect', 'sendPlayerNick']
@@ -4994,20 +4994,20 @@ async function runRest(): Promise<void> {
         /* a stale open (a newer one started) binds nothing; then the real one, once */
         W._lmShopOpenId = 2;
         W._lmShopInit(1);
-        const staleIgnored = !(shop.ls.click || []).length;
+        const staleIgnored = !(shop.ls['click'] || []).length;
         W._lmShopOpenId = 1;
         W._lmShopInit(1);
         W._lmShopInit(1);
-        const initOnce = (shop.ls.click || []).length === 1 && (winLs.keydown || []).length === 1;
+        const initOnce = (shop.ls['click'] || []).length === 1 && (winLs['keydown'] || []).length === 1;
         const one = (s: string): MiniEl => shop.querySelector(s)!;
-        const catalogue = (): string => Object.keys(CAT).map((id) => id + ':' + one('#' + id).querySelectorAll('.skin-box img').map((i) => i.attrs.name).join(',')).join('|');
+        const catalogue = (): string => Object.keys(CAT).map((id) => id + ':' + one('#' + id).querySelectorAll('.skin-box img').map((i) => i.attrs['name']).join(',')).join('|');
         const before = catalogue();
-        const pick = (name: string): void => fire(shop.querySelectorAll('[data-lm-cat] img').filter((i) => i.attrs.name === name)[0]!, 'click');
+        const pick = (name: string): void => fire(shop.querySelectorAll('[data-lm-cat] img').filter((i) => i.attrs['name'] === name)[0]!, 'click');
         const use = (): void => fire(one('#UseEffect'), 'click');
         const stop = (): void => fire(one('#UseEffect2'), 'click');
         const inUseNames = (): string[] => one('[data-lm-inuse]').querySelectorAll('.skin-box').map((b) => b.attrs['data-name'] || '');
         const marked = (cls: string): string[] => shop.querySelectorAll('[data-lm-cat] .skin-box').filter((b) => b.classList.contains(cls)).map((b) => b.attrs['data-name'] || '');
-        const appFull = shopCtx.application as {
+        const appFull = shopCtx['application'] as {
             lastSentNick: string; _lmLocalSpfx?: string;
             _lmCanUseSpecialEffect(id: string): boolean; _lmIsSpfxIdValid(id: string): boolean;
             setLocalSpecialEffect(id: string | null): boolean; sendPlayerNick(): void;
@@ -5015,24 +5015,24 @@ async function runRest(): Promise<void> {
 
         /* the #182 checks through the window's own controls */
         throwSet = true;
-        shopCtx.ogarioWS = null;
+        shopCtx['ogarioWS'] = null;
         pick('Byzantium'); use();
         const freeWithStorageErr = specialEffectPlayers['ShopTester'] === 'Byzantium';
         throwRem = true;
         stop();
         const stopWithStorageErr = !('ShopTester' in specialEffectPlayers);
         throwSet = false; throwRem = false;
-        shopCtx.ogarioWS = { readyState: 1, sendSpfxNow: (b: ArrayBuffer) => { spfxOutSent.push(b); return true; } };
-        (shopCtx.application as { socket?: unknown }).socket = shopCtx.ogarioWS;
+        shopCtx['ogarioWS'] = { readyState: 1, sendSpfxNow: (b: ArrayBuffer) => { spfxOutSent.push(b); return true; } };
+        (shopCtx['application'] as { socket?: unknown }).socket = shopCtx['ogarioWS'];
         toasts.length = 0;
         pick('Hat'); use();
         const premiumBlocked = !('ShopTester' in specialEffectPlayers) && toasts.join() === 'w:shop.notPremium' && marked('lm-shop-locked').includes('Hat');
-        shopCtx.proLicenceUID = 'LIC1';
+        shopCtx['proLicenceUID'] = 'LIC1';
         use();
         const premiumWithLic = specialEffectPlayers['ShopTester'] === 'Hat' && spfxOutSent.length > 0;
         pick('bomb'); use();
         const animUsed = specialEffectPlayers['ShopTester'] === 'bomb' && (animatedSkins['ShopTester'] as { id?: string })?.id === 'bomb';
-        shopCtx.proLicenceUID = null;
+        shopCtx['proLicenceUID'] = null;
         pick('SantaHat'); use();
         const repeatFreeSwitch = specialEffectPlayers['ShopTester'] === 'SantaHat' && animatedSkins['ShopTester'] === null &&
             !!(animatedSkins['bomb'] as { id?: string })?.id && !!(animatedSkins['legend_clan'] as { id?: string })?.id;
@@ -5041,15 +5041,15 @@ async function runRest(): Promise<void> {
         throwRem = true;
         spfxOutSent.length = 0;
         stop();
-        (shopCtx.repeatSendingSpecialSkins as () => void)();
-        (shopCtx.repeatSendingSpecialSkins as () => void)();
+        (shopCtx['repeatSendingSpecialSkins'] as () => void)();
+        (shopCtx['repeatSendingSpecialSkins'] as () => void)();
         const stopPermanent = !('ShopTester' in specialEffectPlayers) && !spfxOutSent.some((b) => new DataView(b).byteLength > 2);
         throwRem = false;
         throwSet = true;
-        shopCtx.proLicenceUID = 'LIC1';
+        shopCtx['proLicenceUID'] = 'LIC1';
         pick('King'); use();
-        (shopCtx.repeatSendingSpecialSkins as () => void)();
-        (shopCtx.repeatSendingSpecialSkins as () => void)();
+        (shopCtx['repeatSendingSpecialSkins'] as () => void)();
+        (shopCtx['repeatSendingSpecialSkins'] as () => void)();
         const switchResilient = specialEffectPlayers['ShopTester'] === 'King';
         const spfxR01Ok = stopPermanent && switchResilient;
         /* SPFX-R02 */
@@ -5058,19 +5058,19 @@ async function runRest(): Promise<void> {
         appFull.setLocalSpecialEffect('Hat');
         appFull.setLocalSpecialEffect('Hat');
         appFull.setLocalSpecialEffect('Hat');
-        (shopCtx.repeatSendingSpecialSkins as () => void)();
+        (shopCtx['repeatSendingSpecialSkins'] as () => void)();
         appFull.sendPlayerNick();
         appFull.sendPlayerNick();
         const spfxR02Ok = spfxOutSent.length === 1;
         /* SPFX-R04 */
         appFull.lastSentNick = 'ShopTester';
-        (shopCtx.ogarcopythelb as { nick: string }).nick = 'FreshNick';
+        (shopCtx['ogarcopythelb'] as { nick: string }).nick = 'FreshNick';
         nickVal = 'FreshNick';
-        shopCtx.proLicenceUID = null;
+        shopCtx['proLicenceUID'] = null;
         appFull.setLocalSpecialEffect('SantaHat');
         const spfxR04Ok = specialEffectPlayers['FreshNick'] === 'SantaHat' && !('ShopTester' in specialEffectPlayers);
         appFull.setLocalSpecialEffect(null);
-        (shopCtx.ogarcopythelb as { nick: string }).nick = 'ShopTester';
+        (shopCtx['ogarcopythelb'] as { nick: string }).nick = 'ShopTester';
         nickVal = 'ShopTester';
         appFull.lastSentNick = 'ShopTester';
         nickVal = 'Shop℄'; clanVal = 'ZZX';
@@ -5089,7 +5089,7 @@ async function runRest(): Promise<void> {
 
         /* #209 SHOP-R02/R03/R08/R09: 36 Use / switch / Stop steps over every category; the catalogue keeps
          * its tiles, order and categories, "In use" holds one copy of the effect in use, the marks follow */
-        shopCtx.proLicenceUID = 'LIC1';
+        shopCtx['proLicenceUID'] = 'LIC1';
         const seq = ['Hat', 'King', 'Close', 'bomb', 'Byzantium', 'SantaHat'];
         let marksOk = true;
         for (let i = 0; i < 36; i++) {
@@ -5114,10 +5114,10 @@ async function runRest(): Promise<void> {
         const refused = appFull._lmLocalSpfx === usedNow && J(toasts) === J(['w:shop.useFailed']) && !toasts.some((t) => t.indexOf('shop.activated') >= 0);
         /* the effect in use is not offered in this Shop: its name in "In use", no catalogue tile marked */
         appFull.setLocalSpecialEffect('Vip');
-        (shopCtx.startSpecialEffectSkin as () => void)();
+        (shopCtx['startSpecialEffectSkin'] as () => void)();
         const foreign = J(inUseNames()) === J(['Vip']) && marked('lm-shop-equipped').length === 0;
         /* the shop is still open after all of it, tiles keep their pictures (lazy loading by the browser) */
-        const stillOpen = shop.isConnected && shop.querySelectorAll('[data-lm-cat] img').every((i) => i.attrs.loading === 'lazy' && !!i.attrs.src);
+        const stillOpen = shop.isConnected && shop.querySelectorAll('[data-lm-cat] img').every((i) => i.attrs['loading'] === 'lazy' && !!i.attrs['src']);
         check('#209 SHOP-R02/R03/R08/R09 36 Use / switch / Stop steps: catalogue tiles stay (order, categories), "In use" is a copy from the state, selected and used marked apart, a refused or foreign effect handled, the window stays open',
             marksOk && catalogueKept && selApart && refused && foreign && stillOpen && staleIgnored && initOnce,
             { marksOk, catalogueKept, selApart, refused, foreign, stillOpen, staleIgnored, initOnce, toasts: toasts.slice(-2) });
@@ -5126,9 +5126,9 @@ async function runRest(): Promise<void> {
          * window's backdrop and the body's modal-open stay; the focus goes back; a second close is harmless */
         const navLinks = one('#nav').querySelectorAll('a');
         fire(navLinks[2]!, 'click');
-        const catSwitch = one('#animatedLikeGif').style.display === '' && one('#imgur').style.display === 'none' && navLinks[2]!.attrs['aria-selected'] === 'true';
-        (winLs.keydown || []).slice().forEach((f) => f({ key: 'Escape', keyCode: 27 }));
-        const escClosed = !shop.isConnected && !(winLs.keydown || []).length && otherBackdrop.isConnected &&
+        const catSwitch = one('#animatedLikeGif').style['display'] === '' && one('#imgur').style['display'] === 'none' && navLinks[2]!.attrs['aria-selected'] === 'true';
+        (winLs['keydown'] || []).slice().forEach((f) => f({ key: 'Escape', keyCode: 27 }));
+        const escClosed = !shop.isConnected && !(winLs['keydown'] || []).length && otherBackdrop.isConnected &&
             body.classList.contains('modal-open') && doc.activeElement === opener;
         W._lmShopClose();
         shop = buildShop(2);
@@ -5137,7 +5137,7 @@ async function runRest(): Promise<void> {
         W._lmShopInit(2);
         const reopenMarks = J(inUseNames()) === J(['Vip']);
         W._lmShopClose();
-        const closed = !shop.isConnected && !(winLs.keydown || []).length;
+        const closed = !shop.isConnected && !(winLs['keydown'] || []).length;
         check('#209 SHOP-R05 scoped close: Esc / close remove only the Shop and its key listener, other backdrops and body classes stay, focus returns; categories switch; a reopen restores the marks from the state',
             catSwitch && escClosed && closed && reopenMarks, { catSwitch, escClosed, closed, reopenMarks });
 
@@ -5168,14 +5168,14 @@ async function runRest(): Promise<void> {
             _lmLoader: { load: () => new Promise(() => { }) },
             OgVer: '9.9'
         };
-        sctx.window = sctx;
+        sctx['window'] = sctx;
         vm.createContext(sctx);
-        const arrRef = sctx.tempAnimatedCoolArray;
+        const arrRef = sctx['tempAnimatedCoolArray'];
         for (let i = 0; i < 3; i++) vm.runInContext(shopJs, sctx, { filename: 'shop.js' });
         const html = appended[appended.length - 1] || '';
         const css = rd('LMexpress/css/specialeffects.css');
         const cssRules = css.replace(/\/\*[\s\S]*?\*\//g, '').split('}').map((r) => r.split('{')[0]!.trim()).filter(Boolean);
-        const r10 = { arr: sctx.tempAnimatedCoolArray, same: sctx.tempAnimatedCoolArray === arrRef, tiles: (html.match(/name="bomb"/g) || []).length };
+        const r10 = { arr: sctx['tempAnimatedCoolArray'], same: sctx['tempAnimatedCoolArray'] === arrRef, tiles: (html.match(/name="bomb"/g) || []).length };
         const shopJsOk = {
             r10: J(r10.arr) === J(['bomb', 'star']) && r10.same && r10.tiles === 1,
             body: appended.length === 3 && !appended.some((h) => h.indexOf('AFTER:') === 0) && closes === 3,
