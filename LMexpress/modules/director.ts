@@ -798,8 +798,17 @@
     /* ═══ Stored data ═══ */
 
     var KEY_CFG = 'lm-director', KEY_MARKS = 'lm-director-bookmarks', KEY_WATCH = 'lm-director-watch';
-    /* the shared storage read and JSON write (utils/_namespace.js): a blocked or full storage gives null / false */
-    var read = W.lmUtil.lsGet, write = W.lmUtil.lsSetJson;
+    /* the shared storage read and JSON write (utils/_namespace.js): a full storage gives false. A key
+     * whose read failed (the storage threw, #212) keeps its defaults for this session and is written
+     * again only when lmUtil.lsWritable says nothing unread would be replaced. */
+    var unread: Record<string, boolean> = {};
+    /** @param {string} k */
+    function read(k: string): string | null { var rd = W.lmUtil.lsRead(k); unread[k] = !rd.ok; return rd.value; }
+    /** @param {string} k @param {unknown} v */
+    function write(k: string, v: unknown): boolean {
+        if (unread[k]) { if (!W.lmUtil.lsWritable(k)) return false; unread[k] = false; }
+        return W.lmUtil.lsSetJson(k, v);
+    }
     var cfg = parseConfig(read(KEY_CFG));
     var marks = parseBookmarks(read(KEY_MARKS));
     var watch = parseWatch(read(KEY_WATCH));

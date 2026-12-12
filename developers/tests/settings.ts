@@ -4646,7 +4646,8 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         const kept = mem[key] === oldText;
         const o2 = run('b');
         o2.load();
-        const loaded = J(o2.value()) === J(JSON.parse(oldText).map || JSON.parse(oldText));
+        const old = JSON.parse(oldText) as unknown;
+        const loaded = J(o2.value()) === J(old && !Array.isArray(old) && (old as { map?: unknown }).map ? (old as { map: unknown }).map : old);
         o2.save();
         const o3 = run('c');
         o3.load();
@@ -4739,8 +4740,21 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         });
         results.mobileLayouts.toast = toasts.length === 1 && toasts[0] === 'misc.editor.saveFailed';
     }
+    /* the Director: its read / write of lm-director, lm-director-bookmarks and lm-director-watch */
+    {
+        const dr = syms('LMexpress/modules/director.js');
+        const code = 'var unread = {};\n' + dr.symbol('/read') + '\n' + dr.symbol('/write');
+        results.director = survive('lm-director-bookmarks', J([{ name: 'Mid', x: 10, y: 20 }]), () => {
+            const c: Record<string, unknown> = { W: uctx, JSON };
+            vm.createContext(c);
+            vm.runInContext(code, c);
+            const d = c as Record<string, unknown> & { read(k: string): string | null; write(k: string, v: unknown): boolean };
+            let cur: unknown = null;
+            return { load() { const r = d.read('lm-director-bookmarks'); cur = r ? JSON.parse(r) : []; }, save() { d.write('lm-director-bookmarks', cur); }, value() { return cur; }, set(v) { cur = [{ name: v }]; } };
+        });
+    }
     const allOk = Object.keys(results).every((k) => Object.values(results[k]).every(Boolean));
-    check('#212 failed reads: Practice, gamepad, Theme Workshop, touch prefs and layouts keep the stored data after a failed read (old save, failed load, refused save, load, save, reload), and write once nothing is stored',
+    check('#212 failed reads: Practice, gamepad, Theme Workshop, touch prefs and layouts, Director keep the stored data after a failed read (old save, failed load, refused save, load, save, reload), and write once nothing is stored',
         helperOk && allOk, J({ helperOk, results }));
 }
 

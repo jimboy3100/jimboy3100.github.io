@@ -1391,6 +1391,7 @@
     "LMexpress/modules/boot/init.ts": "field map of legacy inputs, discwebhook1-2",
     "LMexpress/modules/chat/chat-emphasis.ts": "discwebhook1-2 by field",
     "LMexpress/modules/chat/chat-media.ts": "pic / yt families",
+    "LMexpress/modules/director.ts": "its read / write over KEY_CFG, KEY_MARKS, KEY_WATCH (lm-director*), failed reads guarded (#212)",
     "LMexpress/modules/notifications.ts": "its two keys by variable",
     "LMexpress/modules/plugins.ts": "Userscript families and lmPluginSettings.<id>",
     "LMexpress/modules/settings/cloud-settings.ts": "export keys by list",
