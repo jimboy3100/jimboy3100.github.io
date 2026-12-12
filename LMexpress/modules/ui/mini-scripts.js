@@ -953,19 +953,35 @@
         var hud = document.getElementById('minimap-hud');
         var r = hud ? hud.getBoundingClientRect() : null;
         var vw = window.innerWidth || 800, vh = window.innerHeight || 600;
-        var right = 8, bottom = 8;
+        var right = 8, bottom = 8, below = -1;
+        /* the panel's width (290 px, at most the screen less 16 px): a minimap moved to the left (a HUD layout, the HUD
+         * Editor) keeps the panel on the screen (#195 browser check: it opened 64 px past the left edge) */
+        var pw = panel.offsetWidth || Math.min(290, vw - 16);
         if (r && r.width > 0 && r.height > 0) {
-            right = Math.max(8, Math.round(vw - r.right));
+            right = Math.max(8, Math.min(Math.round(vw - r.right), Math.round(vw - pw - 8)));
             /* just above its row (#scripting-hud, above the minimap; the toolbar is on the sector label's
-             * line, #199), or above the minimap when the row is not shown */
+             * line, #199), or above the minimap when the row is not shown; below the minimap when it sits at the top
+             * and there is more room below (it was squeezed to 120 px over the minimap) */
             var row = document.getElementById('scripting-hud');
             var rr = row && row.getClientRects().length ? row.getBoundingClientRect() : null;
             var top = rr && rr.height > 0 ? Math.min(rr.top, r.top) : r.top;
-            bottom = Math.max(8, Math.min(vh - 120, Math.round(vh - top + 4)));
+            var bot = rr && rr.height > 0 ? Math.max(rr.bottom, r.bottom) : r.bottom;
+            if (top - 12 < 160 && vh - bot - 12 > top - 12)
+                below = Math.round(bot + 4);
+            else
+                bottom = Math.max(8, Math.min(vh - 120, Math.round(vh - top + 4)));
         }
         panel.style.right = right + 'px';
-        panel.style.bottom = bottom + 'px';
-        panel.style.maxHeight = Math.max(120, vh - bottom - 8) + 'px';
+        if (below >= 0) {
+            panel.style.top = below + 'px';
+            panel.style.bottom = 'auto';
+            panel.style.maxHeight = Math.max(120, vh - below - 8) + 'px';
+        }
+        else {
+            panel.style.top = '';
+            panel.style.bottom = bottom + 'px';
+            panel.style.maxHeight = Math.max(120, vh - bottom - 8) + 'px';
+        }
     }
     function onKey(e) {
         if (!(e.key === 'Escape' || e.keyCode === 27) || !panel || !view)

@@ -5420,6 +5420,31 @@ function miniScriptsChecks(): void {
         check('#195 MS-R10 / MS-R11: events past the 64 kept still decide the conclusion (game, latency); too little measured is "insufficient", not "no lasting problem"; a conclusion names other measures as fine only when measured; the not measured ones are listed',
             overflowGame && overflowLatency && instant && approxOnly && hiddenEnd && worldOnly && latencyOnly && worldFull && texts,
             JSON.stringify({ overflowGame, overflowLatency, instant, approxOnly, hiddenEnd, worldOnly, latencyOnly, worldFull, texts, a: aRep.summary, b: bRep.summary, c: cRep.summary, d: dRep.summary, e: eRep.summary, f: f.rep().summary, g: g.rep().summary, h: h.rep().summary }));
+        /* #195 browser check (settings-menu probe): the panel opened by a minimap moved to the left or the top (a HUD
+         * layout, the HUD Editor) stays on the screen: the real place() against minimap boxes, no resize needed */
+        const pm = /function place\(\) \{[\s\S]*?\n    \}\r?\n(?=    function onKey)/.exec(msSrc);
+        const placeAt = (vw: number, vh: number, mm: { left: number; top: number; right: number; bottom: number }) => {
+            const style: Record<string, string> = {};
+            const pctx: Record<string, unknown> = {
+                panel: { offsetWidth: Math.min(290, vw - 16), style },
+                window: { innerWidth: vw, innerHeight: vh },
+                document: { getElementById: (id: string) => (id === 'minimap-hud' ? { getBoundingClientRect: () => ({ ...mm, width: mm.right - mm.left, height: mm.bottom - mm.top }) } : null) }
+            };
+            vm.runInContext((pm ? pm[0] : '') + '\nplace();', vm.createContext(pctx));
+            const w = Math.min(290, vw - 16), right = parseFloat(style['right'] || 'NaN');
+            const top = style['top'] ? parseFloat(style['top']) : vh - parseFloat(style['bottom'] || 'NaN') - parseFloat(style['maxHeight'] || 'NaN');
+            const box = { left: vw - right - w, right: vw - right, top, bottom: top + parseFloat(style['maxHeight'] || 'NaN') };
+            const on = box.left >= 0 && box.right <= vw && box.top >= 0 && box.bottom <= vh + 0.5;
+            const overMm = !(box.right <= mm.left || box.left >= mm.right || box.bottom <= mm.top || box.top >= mm.bottom);
+            return { on, overMm, box: [box.left, box.top, box.right, box.bottom].map(Math.round).join(',') };
+        };
+        const pTL = placeAt(1584, 749, { left: 4, top: 4, right: 230, bottom: 230 });
+        const pTLphone = placeAt(915, 412, { left: 4, top: 4, right: 160, bottom: 160 });
+        const pBR = placeAt(1584, 749, { left: 1354, top: 519, right: 1580, bottom: 745 });
+        const pMid = placeAt(1584, 749, { left: 732, top: 314, right: 958, bottom: 540 });
+        const placeOk = !!pm && pTL.on && !pTL.overMm && pTLphone.on && !pTLphone.overMm && pBR.on && !pBR.overMm && pMid.on && !pMid.overMm;
+        check('#195 Mini Scripts panel: opened with the minimap moved to the top left (desktop and phone), the middle or its default corner, it is on the screen and off the minimap',
+            placeOk, JSON.stringify({ found: !!pm, pTL, pTLphone, pBR, pMid }));
     }
 
     /* --- Leaderboard History with the Director's boardChanges --- */

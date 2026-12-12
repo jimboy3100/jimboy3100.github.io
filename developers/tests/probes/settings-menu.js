@@ -349,6 +349,7 @@
             const spots = [['drawn', NaN, NaN], ['bottom-right', vw - 4 - r0.width, vh - 4 - r0.height], ['bottom-left', 4, vh - 4 - r0.height],
                 ['top-left', 4, 4], ['top-right', vw - 4 - r0.width, 4], ['mid', Math.round((vw - r0.width) / 2), Math.round((vh - r0.height) / 2)]];
             const seen = {};
+            const r12Neighbours = {}, r12Label = {};
             for (const [name, x, y] of spots) {
                 if (!isNaN(x)) {
                     mm.style.setProperty('position', 'fixed');
@@ -388,10 +389,59 @@
                 }
                 if (meets(rq, bq) || meets(rq, pq))
                     fail.push('#199 R07 ' + name + ': the Icons row covers the bar or the picture-in-picture button');
+                /* #199 MM-R12 (review 7657300212): the applied boxes against each other and their neighbours, measured as drawn:
+                 * the sector label (app-minimap.js: its band --lm-mm-band, its room from the right --lm-mm-lbl, the label from that
+                 * room's left + 4 px, in the minimap's own px, scaled), the HUD boxes and the phone's controls outside the minimap
+                 * (fitToolbar's obstacles: not 4x / 16x, which their owner places above the toolbar after it) */
+                {
+                    const mr = mm.getBoundingClientRect(), mw = mm.offsetWidth || mr.width, sc = mw > 0 ? mr.width / mw : 1;
+                    const cs = getComputedStyle(mm), bandSet = parseFloat(cs.getPropertyValue('--lm-mm-band')) || 0, lblSet = parseFloat(cs.getPropertyValue('--lm-mm-lbl')) || 0;
+                    /* written by the minimap's draw only once a sector label is drawn (a world; none offline): else the stylesheet's defaults, the room it keeps for the label */
+                    const band = bandSet || 22, lbl = lblSet || band * 2 + 4;
+                    const labelQ = band > 0 && lbl > 0 ? new DOMRect(mr.left + (mw - lbl + 4) * sc, mr.top, Math.max(1, (lbl - 10) * sc), band * sc) : null;
+                    const btns = kids(bar).concat(pq ? [pq] : []), rowBtns = kids(row);
+                    const hits = [];
+                    if (labelQ) {
+                        const onLabel = btns.concat(rowBtns).filter((q) => meets(q, labelQ)).length;
+                        if (onLabel)
+                            hits.push(onLabel + ' on the sector label');
+                    }
+                    const crossed = rowBtns.filter((q) => btns.some((b) => meets(q, b))).length;
+                    if (crossed)
+                        hits.push(crossed + ' row button(s) over the bar');
+                    const host = window._lmMobileHost;
+                    const ctl = host && typeof host.controls === 'function' ? host.controls() : {};
+                    const nb = [];
+                    document.querySelectorAll('#leaderboard-hud, #top5-hud, #stats-hud, #time-hud, #target-panel-hud').forEach((el) => { nb.push(['#' + el.id, el]); });
+                    for (const k in ctl) {
+                        const el = ctl[k];
+                        if (el && k !== 'x4' && k !== 'x16')
+                            nb.push([k, el]);
+                    }
+                    const nbHits = [];
+                    for (const [nm, el] of nb) {
+                        if (mm.contains(el))
+                            continue;
+                        const q = shown(el);
+                        if (!q || meets(q, mr))
+                            continue;
+                        const n = btns.concat(rowBtns).filter((b) => meets(b, q)).length;
+                        if (n)
+                            nbHits.push(nm + ':' + n);
+                    }
+                    const key = name;
+                    if (hits.length)
+                        fail.push('#199 R12 ' + key + ': ' + hits.join(', '));
+                    /* a neighbour hit is a failure only where the screen had the room (a free place of the bar's size is checked by
+                     * fitToolbar itself; here it is listed for the record) */
+                    if (nbHits.length)
+                        r12Neighbours[key] = nbHits.join(' ');
+                    r12Label[key] = (bandSet ? 'drawn ' : 'default ') + (labelQ ? [Math.round(labelQ.left), Math.round(labelQ.top), Math.round(labelQ.right), Math.round(labelQ.bottom)].join(',') : '-');
+                }
                 const box = (q) => q ? [Math.round(q.left), Math.round(q.top), Math.round(q.right), Math.round(q.bottom)].join(',') : '-';
                 seen[name] = 'mm ' + box(mm.getBoundingClientRect()) + ' bar ' + box(bq) + ' pip ' + box(pq) + ' row ' + box(rq);
             }
-            info['toolbar199'] = { viewport: vw + 'x' + vh, coarse, spots: seen };
+            info['toolbar199'] = { viewport: vw + 'x' + vh, coarse, spots: seen, label: r12Label, neighbours: r12Neighbours };
             if (st0 === null)
                 mm.removeAttribute('style');
             else
@@ -410,6 +460,70 @@
     }
     catch (e) {
         fail.push('#199 R07 probe: ' + e);
+    }
+    // #195 Mini Scripts: the Connection Diagnostics and Leaderboard History panels open on the screen above the minimap's row,
+    // Escape (a real keydown) closes them and gives the focus back to their row button; a minimap moved (as a HUD layout puts
+    // it) and the panel opened again stays on the screen; a stopped recording with nothing measured says so (MS-R11)
+    try {
+        const ms = window.LM && window.LM.ui && window.LM.ui.miniScripts, mm = document.getElementById('minimap-hud');
+        if (ms && mm && typeof ms.select === 'function') {
+            const w8 = (ms2) => new Promise((r) => { setTimeout(r, ms2); });
+            const vw = window.innerWidth, vh = window.innerHeight;
+            const st0 = mm.getAttribute('style');
+            if (mm.getBoundingClientRect().width < 1)
+                mm.style.display = 'block';
+            const res = {};
+            for (const [spot, x, y] of [['drawn', NaN, NaN], ['top-left', 4, 4], ['mid', Math.round(vw / 2 - 60), Math.round(vh / 2 - 60)]]) {
+                if (!isNaN(x)) {
+                    mm.style.setProperty('position', 'fixed');
+                    mm.style.setProperty('right', 'auto');
+                    mm.style.setProperty('bottom', 'auto');
+                    mm.style.setProperty('left', x + 'px');
+                    mm.style.setProperty('top', y + 'px');
+                }
+                for (const v of ['diagnostics', 'history']) {
+                    ms.select(v);
+                    await w8(80);
+                    const pn = document.getElementById('lm-mini-panel');
+                    const q = pn ? pn.getBoundingClientRect() : null;
+                    if (!q || q.width < 1) {
+                        fail.push('#195 ' + spot + ' ' + v + ': the panel is not shown');
+                        continue;
+                    }
+                    if (q.left < -0.5 || q.top < -0.5 || q.right > vw + 0.5 || q.bottom > vh + 0.5)
+                        fail.push('#195 ' + spot + ' ' + v + ': the panel is off the ' + vw + 'x' + vh + ' screen (' + [q.left, q.top, q.right, q.bottom].map(Math.round).join(',') + ')');
+                    res[spot + ' ' + v] = [q.left, q.top, q.right, q.bottom].map(Math.round).join(',');
+                    const btn = document.getElementById(v === 'diagnostics' ? 'lm-mini-diagnostics' : 'lm-mini-history');
+                    const first = pn.querySelector('button');
+                    if (first)
+                        first.focus();
+                    (document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true, cancelable: true }));
+                    await w8(60);
+                    if (ms.current() !== null)
+                        fail.push('#195 ' + spot + ' ' + v + ': Escape did not close the panel');
+                    if (btn && btn.getClientRects().length && document.activeElement !== btn)
+                        fail.push('#195 ' + spot + ' ' + v + ': the focus did not go back to its row button');
+                }
+            }
+            if (st0 === null)
+                mm.removeAttribute('style');
+            else
+                mm.setAttribute('style', st0);
+            /* MS-R11 in the page: a recording stopped with nothing measured (the offline page) */
+            const dg = window.LM && window.LM.ui && window.LM.ui.miniDiag;
+            if (dg && typeof dg.summary === 'function') {
+                const sm = dg.summary();
+                res['summaryIdle'] = sm.why + ' / ' + (sm.unseen || []).join(',');
+                if (sm.why === 'none' && (sm.unseen || []).length === 3)
+                    fail.push('#195 MS-R11 nothing measured but the summary says no problem');
+            }
+            info['mini195'] = res;
+        }
+        else
+            info['mini195Skipped'] = 'no Mini Scripts';
+    }
+    catch (e) {
+        fail.push('#195 probe: ' + e);
     }
     // #200 review UI200-R04: Settings History is a dialog with the focus in it; a language change rewrites its title; Esc
     // (pressed in it, a real keydown) closes it before the game's handler, the menu stays and the focus goes back

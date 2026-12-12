@@ -164,6 +164,41 @@
     catch (e) {
         fail.push('#197 review probe: ' + e);
     }
+    // #197 R09: on a phone (LMmobile loaded) a dismissal that hides only the menu inside #overlays (MC's hideMenu, the start of a
+    // Play fade) is "hidden" for LMmobile at once: lm-menu off, lm-mobile-playing on for a touch-only phone; shown again: back
+    try {
+        const host = window._lmMobileHost, hc = document.getElementById('helloContainer'), ov = document.getElementById('overlays');
+        const app = window.application;
+        if (host && hc && ov && app && typeof app._lmMenuVisibleNow === 'function') {
+            const w8 = (ms) => new Promise((r) => { setTimeout(r, ms); });
+            const ovWas = ov.style.display, hcWas = hc.style.display;
+            ov.style.display = 'block';
+            hc.style.display = 'block';
+            await w8(200);
+            const before = { core: app._lmMenuVisibleNow(), menu: document.body.classList.contains('lm-menu') };
+            hc.style.display = 'none';
+            await w8(200);
+            const hidden = { core: app._lmMenuVisibleNow(), menu: document.body.classList.contains('lm-menu'), ovLaidOut: ov.getClientRects().length > 0 };
+            hc.style.display = 'block';
+            await w8(200);
+            const again = { core: app._lmMenuVisibleNow(), menu: document.body.classList.contains('lm-menu') };
+            ov.style.display = ovWas;
+            hc.style.display = hcWas;
+            await w8(200);
+            info['r197R09'] = { before, hidden, again };
+            if (!before.core || !before.menu)
+                fail.push('#197 R09 the shown menu is not lm-menu: ' + JSON.stringify(before));
+            if (hidden.core || hidden.menu)
+                fail.push('#197 R09 the menu inside hidden (overlay laid out) still counts as shown on the phone: ' + JSON.stringify(hidden));
+            if (!again.core || !again.menu)
+                fail.push('#197 R09 the menu shown again is not lm-menu: ' + JSON.stringify(again));
+        }
+        else
+            info['r197R09Skipped'] = 'no LMmobile host';
+    }
+    catch (e) {
+        fail.push('#197 R09 probe: ' + e);
+    }
     if (fail.length > 20)
         fail = fail.slice(0, 20).concat(['...']);
     return { fail, info };
