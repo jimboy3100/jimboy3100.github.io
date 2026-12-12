@@ -29,6 +29,11 @@ each new award is inserted unless one with its key exists. Therefore:
 - a second writer (another tab without the lease, a stale page) gets `conflict` and stops: stale
   in-memory state is never merged over newer stored state.
 
+Reads: `read(key)` (one day and its awarded slots) and `awards(scope)` (every award of a scope). The
+browser store also has the optional `page(scope, before, limit)`: at most `limit` (1-500) awards of a scope,
+newest id first, from a cursor, so a host's history view reads a long history in pages. The SDK core
+never calls it; rendering a history never writes.
+
 The API 3 runtime writes the record it read plus its own `group` and stages: API 2 slot checkpoints
 are kept byte for byte, and the API 2 runtime keeps an existing `group` when it writes. Migration
 from API 2 never duplicates an award, because both APIs use the same award keys.

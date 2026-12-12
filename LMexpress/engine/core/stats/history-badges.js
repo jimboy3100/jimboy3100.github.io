@@ -533,10 +533,11 @@ if (window.LMi18n && typeof window.LMi18n.onChange === 'function')
             _lmRoomButton();
         }
         catch (e) { }
-        /* #205: the Badges button and an open badge window in the new language and number grouping */
+        /* #223 B6: the Daily Challenges entry and an open window in the new language */
         try {
-            if (_lmBadgesState.m && document.getElementById('lm-badges'))
-                _lmBadgesRender(_lmBadgesState.m, _lmBadgesState.earned);
+            if (document.getElementById('lm-daily-challenges'))
+                _lmLiveTrophiesProfile();
+            _lmDailyRefresh();
         }
         catch (e) { }
     });
@@ -775,22 +776,16 @@ function _lmMatchHistoryServerReply(msg) {
     var m = /* list this file makes */ (document.getElementById('lm-mh-view'));
     if (m && m._lmServerRefresh)
         m._lmServerRefresh();
-    /* Champion / Hunter badges read these games */
-    _lmBadgesSchedule();
 }
 window._lmMatchHistoryServerReply = _lmMatchHistoryServerReply;
-/* Badges (client only): computed from the account numbers the server already sends: userStats of the
- * login and game over replies, the account level and, on Expanding Land, the server match history
- * (type 1081, the last 50 games). On Expanding Land longestTimeAlive is the total time alive
- * (proto102.c), on agar.io the longest single life, so each one has its own badge. A badge whose
- * number is missing is hidden. localStorage 'lmBadges' keeps per account (key: a hash of the account
- * id, nothing else of the account) the earned badge ids and which numbers were seen: the first stats
- * of an account and a number seen for the first time never toast; later, one toast per update.
- * #205: the tiers after the first 3 (v 2: Player 10,000 / 50,000 / 100,000 games, Heavyweight 100,000 /
- * 200,000 mass (both games allow 16 cells of 22,500), Glutton 100,000,000 / 1,000,000,000 consumed,
- * Survivor 2 h / 3 h in one life, agar.io only) keep the ids of their place (games4 ...). An account
- * whose record was last evaluated before them (no v) gets the ones it already deserves silently. */
-var _lmBadgeVer = 2;
+/* Legacy badges (read only since #223 B6, owner decision D14). Until then they were computed from the
+ * account numbers the server sends (userStats, the account level, the Expanding Land match history) and
+ * kept per account in localStorage 'lmBadges' (key: a hash of the account id, 'ag' or 'el' per game; the
+ * earned ids, the numbers seen and the badge version, #205). Daily Challenges replaced them as the
+ * profile's badges: nothing evaluates, writes or toasts them any more. The record of each account is
+ * kept as it is (never converted into Daily Challenge awards, never counted as trophies) and shown in the
+ * read-only "Legacy badges" tab of the Daily Challenges window. The definitions stay for their names and
+ * needs, with the ids of their place (games1 ...). */
 var _lmBadgeDefs = (function () {
     /* id, name key, name, need key, need, icon, thresholds, how many of them version 1 had (all when omitted) */
     var fams = [
@@ -815,23 +810,6 @@ var _lmBadgeDefs = (function () {
     });
     return out;
 })();
-/* a number of the server's JSON or protobuf reply: a number, a decimal string of digits or a Long (toNumber).
- * Anything else (true, ' ', [], [100000], '0x186a0', '1e5', a negative or infinite value) is unknown, not a
- * value that could satisfy a badge (#205 review R2) */
-function _lmBdgNum(v) {
-    var n;
-    if (typeof v === 'number')
-        n = v;
-    else if (typeof v === 'string')
-        n = /^\d+$/.test(v) ? Number(v) : null;
-    else if (v && typeof v === 'object' && !Array.isArray(v)) {
-        var obj = v;
-        n = typeof obj.toNumber === 'function' ? obj.toNumber() : null;
-    }
-    else
-        n = null;
-    return typeof n === 'number' && isFinite(n) && n >= 0 ? n : null;
-}
 function _lmBdgName(d) { return _lmMhT(d.nameKey, d.name) + (d.tier ? ' ' + d.tier : ''); }
 /* a badge number as its need reads: a time as "2 h" / "1 h 20 min" / "45 min", another number grouped
  * in the chosen language (lmUtil.fmtCount) */
@@ -843,27 +821,7 @@ function _lmBdgVal(d, v) {
     var s = Math.max(0, Math.floor(v)), h = Math.floor(s / 3600), mi = Math.floor(s % 3600 / 60);
     return h ? fmt(h) + ' h' + (mi ? ' ' + mi + ' min' : '') : mi + ' min';
 }
-function _lmBdgTip(d) {
-    return _lmBdgName(d) + ': ' + _lmMhT(d.reqKey, d.req).replace('{n}', _lmBdgVal(d, d.n));
-}
-/* #205: the next badge of each family: its first tier not earned yet whose number is known */
-function _lmBdgNext(m, earned) {
-    var next = {};
-    _lmBadgeDefs.forEach(function (d) {
-        if (!next[d.m] && m[d.m] !== null && m[d.m] !== undefined && earned.indexOf(d.id) === -1)
-            next[d.m] = d;
-    });
-    return next;
-}
-/* "67,996 / 100,000" and a bar of the share reached (below 100 % until it is earned) */
-function _lmBdgProgress(d, cur) {
-    var pct = Math.max(0, Math.min(99, Math.floor(cur / d.n * 100))) || 0;
-    var text = _lmBdgVal(d, cur) + ' / ' + _lmBdgVal(d, d.n);
-    return '<span class="lm-badge-progress" style="display:block;margin-top:3px;">' +
-        '<span role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '" aria-valuetext="' + _lmG1e(text) + '" style="display:block;height:4px;border-radius:2px;background:rgba(255,255,255,0.15);overflow:hidden;">' +
-        '<span style="display:block;height:100%;width:' + pct + '%;background:var(--lm-mc,#01d9cc);"></span></span>' +
-        '<span style="font-size:10px;opacity:0.85;">' + _lmG1e(text) + '</span></span>';
-}
+function _lmBdgNeed(d) { return _lmMhT(d.reqKey, d.req).replace('{n}', _lmBdgVal(d, d.n)); }
 /* FNV-1a of the account id: the store never holds the id itself */
 /* the account object of the login reply (server JSON) */
 function _lmBdgAcct(user, el) {
@@ -878,270 +836,405 @@ function _lmBdgAcct(user, el) {
     }
     return (el ? 'el' : 'ag') + h.toString(36);
 }
-/* #212: the last read of lmBadges was refused (the storage threw): its {} holds no other account's
- * badges, so _lmBdgSave writes only once the key reads as not there (lmUtil.lsWritable) */
-var _lmBdgUnread = false;
-function _lmBdgLoad() {
-    var raw = null;
-    _lmBdgUnread = false;
+/* lmBadges as stored, read only: a refused or broken read shows nothing and changes nothing */
+function _lmBdgRead() {
     try {
-        raw = localStorage.getItem('lmBadges');
+        var o = JSON.parse(localStorage.getItem('lmBadges') || '{}');
+        return o && typeof o === 'object' && !Array.isArray(o) ? o : {};
     }
     catch (e) {
-        _lmBdgUnread = true;
         return {};
     }
-    try {
-        var o = JSON.parse(raw || '{}');
-        if (o && typeof o === 'object' && !Array.isArray(o))
-            return o;
-    }
-    catch (e) { }
-    _lmHbKeepBroken('lmBadges', raw);
-    return {};
 }
-function _lmBdgSave(o) {
-    try {
-        if (_lmBdgUnread) {
-            if (!window.lmUtil.lsWritable('lmBadges'))
-                return;
-            _lmBdgUnread = false;
-        }
-        var keys = Object.keys(o).sort(function (a, b) { return ((o[b] && o[b].t) || 0) - ((o[a] && o[a].t) || 0); });
-        keys.slice(10).forEach(function (k) { delete o[k]; });
-        localStorage.setItem('lmBadges', JSON.stringify(o));
-    }
-    catch (e) { }
+/* the current account's legacy badges (its game's record), in their definition order */
+function _lmBdgLegacy() {
+    var lm = window.legendmod, el = !!(lm && lm.isLegendWorld);
+    var acct = _lmBdgAcct(lm ? lm.user : null, el), rec = acct ? _lmBdgRead()[acct] : null;
+    var ids = rec && Array.isArray(rec.e) ? rec.e : [];
+    return { acct: acct, earned: _lmBadgeDefs.filter(function (d) { return ids.indexOf(d.id) !== -1; }) };
 }
-/* the stats and the account object of the last displayStats (server JSON) */
-var _lmBadgeTimer = 0, _lmBadgeStats = null, _lmBadgeStatsUser = null;
-/* displayStats(stats, user) and the 1081 reply call this; one evaluation per burst */
-/* userStats of the login / game over reply (server JSON)
- * the account object (server JSON) */
-function _lmBadgesSchedule(stats, user) {
-    if (stats) {
-        _lmBadgeStats = stats;
-        _lmBadgeStatsUser = user || null;
-    }
-    if (_lmBadgeTimer)
-        return;
-    _lmBadgeTimer = setTimeout(function () {
-        _lmBadgeTimer = 0;
-        try {
-            _lmBadgesUpdate();
-        }
-        catch (e) {
-            console.warn('[LM] badges:', e);
-        }
-    }, 0);
-}
+/* Public names kept for older callers (userscripts, installed copies): the stats of a login or game over
+ * (user-info.js called it) and the Expanding Land match history no longer evaluate anything */
+function _lmBadgesSchedule(_stats, _user) { }
 window._lmBadgesSchedule = _lmBadgesSchedule;
-/* the account object (server JSON) */
-function _lmBadgesMetrics(user) {
-    var el = !!(window.legendmod && window.legendmod.isLegendWorld);
-    var rawStats = (user && user.stats && typeof user.stats === 'object')
-        ? user.stats
-        : (_lmBadgeStatsUser === user ? _lmBadgeStats : null);
-    var s = (rawStats && typeof rawStats === 'object') ? Object(rawStats) : {};
-    var t = _lmBdgNum(s.longestTimeAlive), lv = user ? _lmBdgNum(user.level) : null;
-    /* mass consumed: its exact uint64 digits when the decoder kept them (as the profile, #204) */
-    var m = { games: _lmBdgNum(s.gamesPlayed), mass: _lmBdgNum(s.highestMass), eat: _lmBdgNum(s._lmMassConsumedExact ?? s.massConsumed),
-        life: el ? null : t, alive: el ? t : null, level: /* > 0 is false */ (lv) > 0 ? lv : null, top: null, hunt: null };
-    var h = window._lmServerMatchHistory;
-    if (el && h && h.at && Array.isArray(h.games)) {
-        m['top'] = 0;
-        m['hunt'] = 0;
-        /* top and hunt are set to 0 just above */
-        h.games.forEach(function (g) {
-            if (+g.topPosition === 1)
-                (m).top++;
-            if (+g.playersEaten > (m['hunt']))
-                m['hunt'] = +g.playersEaten;
-        });
-    }
-    return { el: el, m: m };
-}
-function _lmBadgesUpdate() {
-    /* the login / game over handler and displayStats(s) live on legendmod (this.user) */
-    var user = (window.legendmod && window.legendmod.user) || _lmBadgeStatsUser;
-    var r = _lmBadgesMetrics(user), m = r.m;
-    var acct = _lmBdgAcct(user, r.el), store = _lmBdgLoad(), rawRec = acct ? store[acct] : null;
-    var validRec = !!(rawRec && Array.isArray(rawRec.e) && Array.isArray(rawRec.f));
-    var rec = rawRec && Array.isArray(rawRec.e) && Array.isArray(rawRec.f) ? rawRec : { e: [], f: [] }, first = !validRec;
-    var fresh = [];
-    _lmBadgeDefs.forEach(function (d) {
-        if (m[d.m] !== null && /* null: checked just before */ (m[d.m]) >= d.n && /* above when missing */ (rec).e.indexOf(d.id) === -1)
-            fresh.push(d);
+/* the old Badges window: the Legacy badges tab of the Daily Challenges window */
+function _lmBadgesOpen() { _lmDailyOpen('legacy'); }
+window._lmBadgesOpen = _lmBadgesOpen;
+/* Daily Challenges in the profile stats (#user-stats, #223 B6): one compact entry, a button with
+ * today's trials (of 5) and trophies (of 15) and this month, this year and all time. It opens the Daily
+ * Challenges window: Today (banner, date and reset, the five trials with their reward, live counters
+ * while this page tracks today, completed, pending and unavailable), Collection (the 155 badges, earned
+ * and locked, by day of the month, with counts and dates), History (the awards, newest first, 20 per
+ * page) and Legacy badges (read only). The entry replaced the Badges button and the trophy line. Its data
+ * is read through challenges/core/live-game.js (LMLiveGame.profile / daily: read only, the current
+ * scope, on request), loaded the first time with the same id and address as its spawn loader in
+ * feature-loaders.js; without the loader or that file it says 'not available'. Every result is shown only
+ * while its window generation and its scope are still the current ones. */
+var _lmDcGen = 0;
+var _lmDcView = { tab: 'today', day: 0, show: 'all', hist: [], next: null, histScope: '' };
+var _lmDcTabs = ['today', 'collection', 'history', 'legacy'];
+var _lmDcHistPage = 20, _lmDcHistMax = 500;
+/* modules.daily.* of the packs, escaped */
+// i18n-ok: the key is completed by each caller with a literal name of modules.daily (all in the packs)
+function _lmDcE(key, vars) { return _lmG1e(lmT('modules.daily.' + key, vars)); }
+function _lmDcGame() {
+    var G = window.LMLiveGame, L = window._lmLoader;
+    if (G)
+        return Promise.resolve(G);
+    if (!L || !L.load)
+        return Promise.reject(new Error('Loader missing'));
+    return L.load('liveGame', 'https://www.legendmod.ml/LMexpress/challenges/core/live-game.js?v=' + (window.OgVer || '')).then(function () {
+        var g = window.LMLiveGame;
+        if (!g)
+            throw new Error('Runtime missing');
+        return g;
     });
-    /* toast only for numbers already seen in an earlier update of this account, and for a badge that
-     * existed when that number was last seen (#205: an upgrade grants the new tiers already reached without
-     * toasts). Per number (mv): a number missing from the first update after the upgrade still gets its new
-     * tiers silently when it comes (review R1); a record without mv counts every number as seen before them */
-    var mv = rec.mv && typeof rec.mv === 'object' && !Array.isArray(rec.mv) ? rec.mv : {};
-    var seenVer = function (k) { var x = mv[k]; return typeof x === 'number' && x > 0 ? x : 1; };
-    var toast = first ? [] : fresh.filter(function (d) { return (rec).f.indexOf(d.m) !== -1 && d.v <= seenVer(d.m); });
-    if (acct) {
-        fresh.forEach(function (d) { (rec).e.push(d.id); });
-        Object.keys(m).forEach(function (k) {
-            if (m[k] === null)
-                return;
-            if ((rec).f.indexOf(k) === -1)
-                (rec).f.push(k);
-            mv[k] = _lmBadgeVer;
-        });
-        rec.mv = mv;
-        rec.v = _lmBadgeVer;
-        rec.t = Date.now();
-        store[acct] = rec;
-        _lmBdgSave(store);
-    }
-    _lmBadgesRender(m, acct ? rec.e : fresh.map(function (d) { return d.id; }));
-    if (toast.length && window.toastr) {
-        var last = toast[toast.length - 1];
-        toastr.success('<b>' + last.icon + '</b> ' + _lmG1e(_lmMhT('badgeUnlocked', 'Badge unlocked: {name}').replace('{name}', _lmBdgName(last))) + (toast.length > 1 ? ' (+' + (toast.length - 1) + ')' : ''));
-    }
-    window._lmBadgesLast = { earned: acct ? rec.e.slice() : fresh.map(function (d) { return d.id; }), toasted: toast.map(function (d) { return d.id; }) };
 }
-/* Badges in the profile stats (#user-stats): one small "Badges 3/14" button (the grid took a lot of
- * room in the profile tab); it opens a window with every badge, its name and what it needs. */
-var _lmBadgesState = { m: null, earned: [] };
-/* * */
-function _lmBadgesShown(m, earned) {
-    return _lmBadgeDefs.filter(function (d) { return m[d.m] !== null || earned.indexOf(d.id) !== -1; });
-}
-/* * */
-function _lmBadgesRender(m, earned) {
-    _lmBadgesState = { m: m, earned: earned };
+function _lmLiveTrophiesProfile() {
     var host = document.getElementById('user-stats');
     if (!host)
         return;
-    var box = /* button made below */ (document.getElementById('lm-badges'));
-    if (!box) {
-        box = document.createElement('button');
-        box.type = 'button';
-        box.id = 'lm-badges';
-        box.style.cssText = 'display:inline-block;vertical-align:top;margin:6px 0 0 6px;cursor:pointer;font:inherit;font-size:11px;min-height:26px;padding:3px 10px;border-radius:var(--lm-radius-s,4px);' +
-            'border:1px solid var(--lm-pc2,rgba(255,255,255,0.15));background:rgba(255,255,255,0.06);color:inherit;touch-action:manipulation;';
-        box.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); _lmBadgesOpen(); });
-        host.appendChild(box);
+    var btn = document.getElementById('lm-daily-challenges'), txt = document.getElementById('lm-daily-challenges-text');
+    if (!btn || !txt) {
+        if (btn && btn.parentNode)
+            btn.parentNode.removeChild(btn);
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.id = 'lm-daily-challenges';
+        b.style.cssText = 'display:block;clear:both;width:100%;box-sizing:border-box;margin-top:6px;text-align:left;cursor:pointer;font:inherit;font-size:12px;min-height:26px;padding:4px 10px;' +
+            'border-radius:var(--lm-radius-s,4px);border:1px solid var(--lm-pc2,rgba(255,255,255,0.15));background:rgba(255,255,255,0.06);color:inherit;touch-action:manipulation;';
+        var head = document.createElement('span');
+        head.style.cssText = 'display:block;font-weight:700;';
+        head.innerHTML = '<i class="fa fa-trophy" aria-hidden="true"></i> ' + _lmG1s('modules.daily.title');
+        var t = document.createElement('span');
+        t.id = 'lm-daily-challenges-text';
+        t.setAttribute('role', 'status');
+        t.style.cssText = 'display:block;white-space:pre-line;font-size:11px;opacity:0.85;';
+        b.appendChild(head);
+        b.appendChild(t);
+        b.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); _lmDailyOpen('today'); });
+        host.appendChild(b);
+        txt = t;
     }
-    var shown = _lmBadgesShown(m, earned);
-    box.style.display = shown.length ? 'inline-block' : 'none';
-    var got = shown.filter(function (d) { return earned.indexOf(d.id) !== -1; }).length;
-    box.textContent = '🏅 ' + _lmMhT('badges', 'Badges') + ' ' + got + '/' + shown.length;
-    if (document.getElementById('lm-badges-modal'))
-        _lmBadgesOpen();
+    var box = txt;
+    _lmDcGame().then(function (G) { return G.profile(box); }).catch(function () { box.textContent = lmT('modules.live.profileOff'); });
 }
-/* the badges window (standard Legend window chrome: lmPromoChrome); earned ones coloured, others dimmed */
-function _lmBadgesOpen() {
-    var m = _lmBadgesState.m, earned = _lmBadgesState.earned;
-    if (!m)
-        return;
-    var shown = _lmBadgesShown(m, earned);
-    var old = document.getElementById('lm-badges-modal');
-    var list = '', next = _lmBdgNext(m, earned);
-    shown.forEach(function (d) {
-        var on = earned.indexOf(d.id) !== -1, isNext = !on && next[d.m] === d;
-        list += '<div class="lm-badge' + (on ? ' lm-badge-on' : '') + (isNext ? ' lm-badge-next' : '') + '" data-badge="' + d.id + '" style="display:flex;align-items:center;gap:8px;padding:4px 6px;border-radius:var(--lm-radius,6px);background:rgba(0,0,0,0.18);' + (on ? '' : isNext ? 'opacity:0.8;' : 'opacity:0.45;') + '">' +
-            '<span style="position:relative;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;font-size:16px;border-radius:var(--lm-radius,6px);box-sizing:border-box;' +
-            (on ? 'border:2px solid ' + d.col + ';background:rgba(255,255,255,0.08);' : 'border:2px solid rgba(255,255,255,0.15);filter:grayscale(100%);') + '">' + d.icon +
-            (d.tier ? '<span style="position:absolute;right:1px;bottom:0;font-size:8px;font-weight:700;color:' + (on ? d.col : '#fff') + ';text-shadow:0 0 2px #000;">' + d.tier + '</span>' : '') + '</span>' +
-            '<span style="flex:1 1 auto;min-width:0;font-size:11px;line-height:1.3;"><b>' + _lmG1e(_lmBdgName(d)) + '</b><br><span style="opacity:0.75;">' + _lmG1e(_lmBdgTip(d).slice(_lmBdgName(d).length + 2)) + '</span>' +
-            (isNext ? _lmBdgProgress(d, /* known: _lmBdgNext */ (m[d.m])) : '') + '</span></div>';
+window._lmLiveTrophiesProfile = _lmLiveTrophiesProfile;
+/* the time until the next UTC midnight: "5 h 12 min" */
+function _lmDcLeft(ms) {
+    var m = Math.max(0, Math.ceil(ms / 60000)), h = Math.floor(m / 60);
+    return (h ? h + ' h ' : '') + (m % 60) + ' min';
+}
+function _lmDcNote(html) { return '<div role="note" style="margin:6px 0;padding:6px 8px;border-radius:var(--lm-radius,6px);background:rgba(0,0,0,0.25);">' + html + '</div>'; }
+function _lmDcRow(mark, body, dim) {
+    return '<div style="display:flex;align-items:flex-start;gap:8px;padding:5px 6px;margin-top:4px;border-radius:var(--lm-radius,6px);background:rgba(0,0,0,0.18);' + (dim ? 'opacity:0.6;' : '') + '">' +
+        '<span style="padding-top:2px;">' + mark + '</span><span style="flex:1 1 auto;min-width:0;line-height:1.35;">' + body + '</span></div>';
+}
+function _lmDcPlus(n) { return _lmDcE(n === 1 ? 'plusOne' : 'plus', { n: n }); }
+function _lmDcTotals(s) {
+    return _lmDcE('entryTotals', { month: s.month.trophies, year: s.year, yearTotal: s.yearTotals.trophies, all: s.capped ? s.all.trophies + '+' : s.all.trophies });
+}
+/* why today does not count here (the reasons live-game.js names) */
+var _lmDcReasons = ['source', 'server', 'mode', 'practice', 'replay', 'assisted', 'unsupported', 'otherTab', 'storage'];
+function _lmDcToday(G, d, s) {
+    var dd = +d.date.slice(3) || 1, done = d.awarded, html = '';
+    var got = done.reduce(function (n, x) { return n + x; }, 0);
+    if (d.day && d.day.banner)
+        html += '<img src="' + _lmG1e(d.day.banner) + '" alt="' + _lmG1e(d.day.title) + '" loading="lazy" decoding="async" style="display:block;width:100%;height:auto;max-height:180px;object-fit:cover;border-radius:var(--lm-radius,6px);margin-bottom:6px;">';
+    html += '<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 10px;"><b>' + (d.day ? _lmG1e(d.day.title) : _lmDcE('noDay')) + '</b><span>' +
+        _lmDcE('dateUtc', { date: d.year + '-' + d.date }) + '</span></div>';
+    html += '<div style="opacity:0.8;">' + _lmDcE('resetIn', { time: _lmDcLeft(d.resetAt - Date.now()) }) + '</div>';
+    html += '<div style="margin-top:4px;"><b>' + _lmDcE('entryToday', { done: done.length, trophies: got, max: s.dayMax }) + '</b></div>';
+    if (!d.day)
+        return html + _lmDcNote(_lmDcE('unavailable'));
+    var why = d.reason && _lmDcReasons.indexOf(d.reason) >= 0 ? d.reason : '';
+    // i18n-ok: only the reasons of _lmDcReasons, each a modules.live.not.* key of the packs
+    var whyText = why ? lmT('modules.live.not.' + why) : '';
+    if (whyText)
+        html += _lmDcNote(_lmG1e(whyText));
+    else if (!d.live && done.length < 5)
+        html += _lmDcNote(_lmDcE('playToSee'));
+    var next = 0;
+    d.day.trials.forEach(function (tr) {
+        var on = done.indexOf(tr.slot) !== -1, lv = d.live ? d.live.filter(function (x) { return x.slot === tr.slot; })[0] : undefined;
+        if (!on && !next && !(lv && lv.disabled))
+            next = tr.slot;
+        var state = on ? '<b style="color:var(--lm-mc,#01d9cc);">' + _lmDcE('completed') + '</b>' : lv && lv.disabled ? _lmG1e(lmT('modules.live.slotOff')) :
+            next === tr.slot ? '<b>' + _lmDcE('next') + '</b>' : _lmDcE('pending');
+        var counters = !on && lv && lv.progress.length ? '<span style="display:block;font-size:11px;">' + lv.progress.map(function (p) {
+            return _lmG1e(p.label) + ': ' + Math.floor(p.current) + ' / ' + Math.floor(p.target) + (p.done ? ' ✓' : '');
+        }).join('<br>') + '</span>' : '';
+        html += _lmDcRow(G.daily.badge(dd, tr.slot, on), '<b>' + _lmG1e(tr.title) + '</b> · ' + _lmDcPlus(tr.trophies) + ' · ' + state +
+            '<span style="display:block;font-size:11px;opacity:0.75;">' + _lmG1e(tr.instructions) + '</span>' + counters, !on && next !== tr.slot);
     });
-    var got = shown.filter(function (d) { return earned.indexOf(d.id) !== -1; }).length;
-    var html = '<div class="modal-backdrop fade in" data-lm-close="1"></div>' +
-        '<div class="modal-dialog" style="width:440px;max-width:calc(100vw - 20px);"><div class="modal-content">' +
-        '<div class="modal-header"><button type="button" class="close" data-lm-close="1"><span aria-hidden="true">&#10005;</span></button>' +
-        '<h4 class="modal-title">🏅 ' + _lmG1e(_lmMhT('badges', 'Badges')) + ' ' + got + '/' + shown.length + '</h4></div>' +
-        '<div class="modal-body" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px;max-height:calc(100vh - 140px);overflow-y:auto;">' + list + '</div>' +
-        '</div></div>';
-    if (old) {
-        old.innerHTML = html;
-        return;
-    }
-    var w = document.createElement('div');
-    w.className = 'modal fade in';
-    w.id = 'lm-badges-modal';
-    w.setAttribute('aria-hidden', 'false');
-    w.style.display = 'block';
-    w.innerHTML = html;
-    w.addEventListener('click', function (e) {
-        /* a click in the window: its target is an element (closest is checked) */
-        var c = e.target && (e.target).closest ? (e.target).closest('[data-lm-close]') : null;
-        if (c) {
-            e.preventDefault();
-            if (w.parentNode)
-                w.parentNode.removeChild(w);
+    return html + '<div style="margin-top:6px;font-size:11px;opacity:0.7;">' + _lmDcE('localNote') + '</div>';
+}
+function _lmDcCollection(G, s, desc) {
+    var v = _lmDcView, earned = Object.keys(s.badges).length, html = '';
+    html += '<div><b>' + _lmDcE('earnedOf', { n: earned, max: 155 }) + '</b> · ' + _lmDcE('awardsAll', { n: s.all.awards }) + '</div><div style="opacity:0.8;">' + _lmDcTotals(s) + '</div>';
+    var opt = function (val, label, sel) { return '<option value="' + val + '"' + (sel ? ' selected' : '') + '>' + label + '</option>'; };
+    var days = opt('0', _lmDcE('allDays'), v.day === 0);
+    for (var i = 1; i <= 31; i++)
+        days += opt(String(i), _lmDcE('day', { d: i }), v.day === i);
+    html += '<div style="display:flex;flex-wrap:wrap;gap:6px;margin:6px 0;"><select data-lm-filter="day" aria-label="' + _lmDcE('filterDay') + '">' + days + '</select>' +
+        '<select data-lm-filter="show" aria-label="' + _lmDcE('filterShow') + '">' + opt('all', _lmDcE('showAll'), v.show === 'all') + opt('earned', _lmDcE('showEarned'), v.show === 'earned') +
+        opt('locked', _lmDcE('showLocked'), v.show === 'locked') + '</select></div>';
+    var shown = function (on) { return v.show === 'all' || (v.show === 'earned') === on; };
+    if (!v.day) {
+        var rows = '';
+        for (var d = 1; d <= 31; d++) {
+            var marks = '';
+            for (var sl = 1; sl <= 5; sl++) {
+                var b = s.badges[d + '|' + sl], on = !!b;
+                if (!shown(on))
+                    continue;
+                marks += '<span title="' + _lmG1e(lmT('modules.daily.trial', { n: sl }) + ' · ' + (b ? lmT('modules.daily.earnedTimes', { n: b.n }) : lmT('modules.daily.locked'))) + '" style="display:inline-flex;align-items:center;gap:2px;margin-right:6px;">' +
+                    G.daily.badge(d, sl, on) + (b && b.n > 1 ? '<small>×' + b.n + '</small>' : '') + '</span>';
+            }
+            if (marks)
+                rows += '<div style="display:flex;align-items:center;flex-wrap:wrap;gap:4px;padding:3px 0;border-top:1px solid rgba(255,255,255,0.08);"><span style="width:56px;flex:0 0 auto;">' + _lmDcE('day', { d: d }) + '</span>' + marks + '</div>';
         }
-    });
-    var hc = document.getElementById('helloContainer');
-    if (hc && hc.parentNode)
-        hc.parentNode.insertBefore(w, hc.nextSibling);
-    else
-        document.body.appendChild(w);
-    if (typeof window.lmPromoChrome === 'function')
-        window.lmPromoChrome('#lm-badges-modal');
-}
-window._lmBadgesOpen = _lmBadgesOpen;
-/* A logout (master-oauth.js continuelogout, every logout and account-domain switch passes it): the last
- * account's badge numbers and earned list are forgotten, a pending evaluation is dropped, and the Badges
- * button, an open badge window and the daily trophy line leave the profile stats. They stayed there with
- * the previous account's badges and trophies (a click opened its badge window, a language change drew it
- * again) until the next account's stats came. The next displayStats or profile open makes them again. */
-function _lmBadgesReset() {
-    if (_lmBadgeTimer) {
-        clearTimeout(_lmBadgeTimer);
-        _lmBadgeTimer = 0;
+        return html + (rows || _lmDcNote(_lmDcE('noneShown')));
     }
-    _lmBadgeStats = null;
-    _lmBadgeStatsUser = null;
-    _lmBadgesState = { m: null, earned: [] };
-    ['lm-badges', 'lm-badges-modal', 'lm-live-trophies-profile'].forEach(function (id) {
+    if (desc)
+        html += '<div style="margin-top:4px;"><b>' + _lmG1e(desc.title) + '</b></div>';
+    var any = false;
+    for (var k = 1; k <= 5; k++) {
+        var bb = s.badges[v.day + '|' + k], got = !!bb, slot = k;
+        if (!shown(got))
+            continue;
+        any = true;
+        var tr = desc ? desc.trials.filter(function (x) { return x.slot === slot; })[0] : undefined;
+        var body = '<b>' + _lmG1e(tr ? tr.title : lmT('modules.daily.trial', { n: k })) + '</b> · ' + _lmDcPlus(tr ? tr.trophies : k) + ' · ' +
+            (bb ? '<b>' + _lmDcE('earnedTimes', { n: bb.n }) + '</b>' : _lmDcE('locked'));
+        if (bb)
+            body += '<span style="display:block;font-size:11px;opacity:0.8;">' + _lmDcE('dates', { dates: bb.dates.join(', ') }) + (bb.n > bb.dates.length ? ' ' + _lmDcE('older', { n: bb.n - bb.dates.length }) : '') + '</span>';
+        if (tr)
+            body += '<span style="display:block;font-size:11px;opacity:0.75;">' + _lmG1e(tr.instructions) + '</span>';
+        html += _lmDcRow(G.daily.badge(v.day, k, got), body, !got);
+    }
+    return html + (any ? '' : _lmDcNote(_lmDcE('noneShown')));
+}
+function _lmDcHistory(G) {
+    var v = _lmDcView;
+    if (!v.hist.length)
+        return _lmDcNote(_lmDcE('historyEmpty'));
+    var html = '';
+    v.hist.forEach(function (a) {
+        var t = new Date(a.at), dd = +a.date.slice(3) || 1;
+        html += _lmDcRow(G.daily.badge(dd, a.slot, true), '<b>' + _lmG1e(a.year + '-' + a.date) + '</b> · ' + _lmDcE('day', { d: dd }) + ' · ' +
+            _lmDcE('trial', { n: a.slot }) + ' · ' + _lmDcPlus(a.trophies) + (isNaN(t.getTime()) ? '' : '<span style="display:block;font-size:11px;opacity:0.7;">' + _lmG1e(t.toLocaleString()) + '</span>'));
+    });
+    if (v.next !== null && v.hist.length < _lmDcHistMax)
+        html += '<button type="button" class="btn btn-default btn-xs" data-lm-more="1" style="margin-top:6px;">' + _lmDcE('more') + '</button>';
+    return html;
+}
+function _lmDcLegacyHtml() {
+    var l = _lmBdgLegacy(), html = _lmDcNote(_lmDcE('legacyNote'));
+    if (!l.acct)
+        return html + '<p>' + _lmDcE('legacyNoAccount') + '</p>';
+    if (!l.earned.length)
+        return html + '<p>' + _lmDcE('legacyNone') + '</p>';
+    html += '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px;">';
+    l.earned.forEach(function (d) {
+        html += '<div class="lm-badge lm-badge-on" data-badge="' + d.id + '" style="display:flex;align-items:center;gap:8px;padding:4px 6px;border-radius:var(--lm-radius,6px);background:rgba(0,0,0,0.18);">' +
+            '<span style="position:relative;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;font-size:16px;border-radius:var(--lm-radius,6px);box-sizing:border-box;border:2px solid ' + d.col + ';background:rgba(255,255,255,0.08);">' + d.icon +
+            (d.tier ? '<span style="position:absolute;right:1px;bottom:0;font-size:8px;font-weight:700;color:' + d.col + ';text-shadow:0 0 2px #000;">' + d.tier + '</span>' : '') + '</span>' +
+            '<span style="flex:1 1 auto;min-width:0;font-size:11px;line-height:1.3;"><b>' + _lmG1e(_lmBdgName(d)) + '</b><br><span style="opacity:0.75;">' + _lmG1e(_lmBdgNeed(d)) + '</span></span></div>';
+    });
+    return html + '</div>';
+}
+/* a result is shown only in the window that asked for it, for the scope it was read for */
+function _lmDcCurrent(gen, G, scope) {
+    return gen === _lmDcGen && !!document.getElementById('lm-daily-modal') && G.daily.scope() === scope;
+}
+function _lmDcPaint(gen) {
+    var body = document.getElementById('lm-daily-body');
+    if (!body)
+        return;
+    var el = body, tab = _lmDcView.tab;
+    if (tab === 'legacy') {
+        el.innerHTML = _lmDcLegacyHtml();
+        return;
+    }
+    el.innerHTML = '<p role="status">' + _lmDcE('loading') + '</p>';
+    var off = function () { if (gen === _lmDcGen)
+        el.innerHTML = _lmDcNote(_lmG1e(lmT('modules.live.profileOff'))); };
+    _lmDcGame().then(function (G) {
+        var scope = G.daily.scope();
+        if (tab === 'today')
+            return Promise.all([G.daily.today(), G.daily.summary()]).then(function (r) {
+                if (_lmDcCurrent(gen, G, scope) && r[0].scope === scope && r[1].scope === scope)
+                    el.innerHTML = _lmDcToday(G, r[0], r[1]);
+            });
+        if (tab === 'collection') {
+            var day = _lmDcView.day;
+            var desc = day ? G.daily.describe('01-' + (day < 10 ? '0' : '') + day).catch(function () { return null; }) : Promise.resolve(null);
+            return Promise.all([G.daily.summary(), desc]).then(function (r) {
+                if (_lmDcCurrent(gen, G, scope) && r[0].scope === scope)
+                    el.innerHTML = _lmDcCollection(G, r[0], r[1]);
+            });
+        }
+        var v = _lmDcView;
+        if (v.histScope === scope && v.hist.length) {
+            el.innerHTML = _lmDcHistory(G);
+            return undefined;
+        }
+        return G.daily.history(null, _lmDcHistPage).then(function (p) {
+            if (!_lmDcCurrent(gen, G, scope) || p.scope !== scope)
+                return;
+            v.histScope = scope;
+            v.hist = p.awards.slice();
+            v.next = p.next;
+            el.innerHTML = _lmDcHistory(G);
+        });
+    }).catch(off);
+}
+/* History: the next page after the last shown (one request at a time) */
+var _lmDcMoreBusy = false;
+function _lmDcMore() {
+    var v = _lmDcView, gen = _lmDcGen, before = v.next;
+    if (_lmDcMoreBusy || before === null)
+        return;
+    var after = before;
+    _lmDcMoreBusy = true;
+    _lmDcGame().then(function (G) {
+        var scope = G.daily.scope();
+        if (scope !== v.histScope)
+            return undefined;
+        return G.daily.history(after, _lmDcHistPage).then(function (p) {
+            if (!_lmDcCurrent(gen, G, scope) || p.scope !== scope || _lmDcView !== v || v.histScope !== scope || v.next !== after)
+                return;
+            v.hist = v.hist.concat(p.awards).slice(0, _lmDcHistMax);
+            v.next = p.next;
+            var body = document.getElementById('lm-daily-body');
+            if (body && v.tab === 'history')
+                body.innerHTML = _lmDcHistory(G);
+        });
+    }).catch(function () { }).then(function () { _lmDcMoreBusy = false; });
+}
+function _lmDcClose() {
+    _lmDcGen++;
+    var w = document.getElementById('lm-daily-modal');
+    if (w && w.parentNode)
+        w.parentNode.removeChild(w);
+    var b = document.getElementById('lm-daily-challenges');
+    if (b && typeof b.focus === 'function') {
+        try {
+            b.focus();
+        }
+        catch (e) { }
+    }
+}
+function _lmDailyOpen(tab) {
+    var v = _lmDcView;
+    v.tab = tab && _lmDcTabs.indexOf(tab) >= 0 ? tab : 'today';
+    var gen = ++_lmDcGen;
+    if (!document.getElementById('lm-daily-modal')) {
+        var m = document.createElement('div');
+        m.className = 'modal fade in';
+        m.id = 'lm-daily-modal';
+        m.setAttribute('role', 'dialog');
+        m.setAttribute('aria-modal', 'true');
+        m.setAttribute('aria-labelledby', 'lm-daily-title');
+        m.style.display = 'block';
+        m.innerHTML = '<div class="modal-backdrop fade in" data-lm-close="1"></div>' +
+            '<div class="modal-dialog" style="width:520px;max-width:calc(100vw - 20px);"><div class="modal-content">' +
+            '<div class="modal-header"><button type="button" class="close" data-lm-close="1"' + _lmG1a('aria-label', 'modules.daily.close') + '><span aria-hidden="true">&#10005;</span></button>' +
+            '<h4 class="modal-title" id="lm-daily-title"><i class="fa fa-trophy" aria-hidden="true"></i> ' + _lmG1s('modules.daily.title') + '</h4>' +
+            '<div role="tablist" id="lm-daily-tabs" style="display:flex;flex-wrap:wrap;gap:4px;margin-top:8px;"></div></div>' +
+            '<div class="modal-body" id="lm-daily-body" style="max-height:calc(100vh - 170px);overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y pinch-zoom;font-size:12px;"></div>' +
+            '</div></div>';
+        m.addEventListener('click', function (e) {
+            /* a click in the window: its target is an element (closest is checked) */
+            var t = e.target && e.target.closest ? e.target : null;
+            if (!t)
+                return;
+            if (t.closest('[data-lm-close]')) {
+                e.preventDefault();
+                _lmDcClose();
+                return;
+            }
+            var tb = t.closest('[data-lm-tab]');
+            if (tb) {
+                e.preventDefault();
+                _lmDailyOpen(tb.getAttribute('data-lm-tab') || 'today');
+                return;
+            }
+            if (t.closest('[data-lm-more]')) {
+                e.preventDefault();
+                _lmDcMore();
+            }
+        });
+        m.addEventListener('change', function (e) {
+            /* one of the collection's two filters (a select of this window) */
+            var s = e.target, f = s && s.getAttribute ? s.getAttribute('data-lm-filter') : null;
+            if (!s || !f)
+                return;
+            if (f === 'day')
+                _lmDcView.day = Math.max(0, Math.min(31, parseInt(s.value, 10) || 0));
+            else
+                _lmDcView.show = s.value === 'earned' || s.value === 'locked' ? s.value : 'all';
+            _lmDailyOpen('collection');
+        });
+        m.addEventListener('keydown', function (e) { if (e.key === 'Escape') {
+            e.preventDefault();
+            _lmDcClose();
+        } });
+        var hc = document.getElementById('helloContainer');
+        if (hc && hc.parentNode)
+            hc.parentNode.insertBefore(m, hc.nextSibling);
+        else
+            document.body.appendChild(m);
+        if (typeof window.lmPromoChrome === 'function')
+            window.lmPromoChrome('#lm-daily-modal');
+    }
+    var tabs = document.getElementById('lm-daily-tabs');
+    if (tabs) {
+        tabs.innerHTML = _lmDcTabs.map(function (t) {
+            var on = t === v.tab;
+            return '<button type="button" role="tab" class="btn btn-xs ' + (on ? 'btn-primary' : 'btn-default') + '" aria-selected="' + on + '" data-lm-tab="' + t + '">' +
+                _lmDcE('tab' + t.charAt(0).toUpperCase() + t.slice(1)) + '</button>';
+        }).join('');
+        var sel = tabs.querySelector('[aria-selected="true"]');
+        if (sel && typeof sel.focus === 'function') {
+            try {
+                sel.focus();
+            }
+            catch (e) { }
+        }
+    }
+    _lmDcPaint(gen);
+}
+window._lmDailyOpen = _lmDailyOpen;
+/* an award committed on this page (live-game.js) and a language change: an open window reads the ledger again
+ * (the entry is read again each time the profile stats open: nothing is read for it while playing) */
+function _lmDailyRefresh() {
+    if (!document.getElementById('lm-daily-modal'))
+        return;
+    if (_lmDcView.tab === 'history') {
+        _lmDcView.hist = [];
+        _lmDcView.next = null;
+        _lmDcView.histScope = '';
+    }
+    _lmDailyOpen(_lmDcView.tab);
+}
+window._lmDailyRefresh = _lmDailyRefresh;
+/* A logout (master-oauth.js continuelogout, every logout and account-domain switch passes it): the Daily
+ * Challenges entry and window leave the profile stats with the previous account's numbers, a pending
+ * read is dropped (a new generation) and the history is forgotten. The next profile open makes them
+ * again for the next account. The ids of the old Badges button, its window and the trophy line are
+ * removed too (a page updated while they were shown). */
+function _lmBadgesReset() {
+    _lmDcGen++;
+    _lmDcView = { tab: 'today', day: 0, show: 'all', hist: [], next: null, histScope: '' };
+    ['lm-daily-challenges', 'lm-daily-modal', 'lm-badges', 'lm-badges-modal', 'lm-live-trophies-profile'].forEach(function (id) {
         var e = document.getElementById(id);
         if (e && e.parentNode)
             e.parentNode.removeChild(e);
     });
 }
 window._lmBadgesReset = _lmBadgesReset;
-/* Legend Mod daily trophies (#140) in the profile stats (#user-stats), below the badges: one read-only
- * line with this browser's trophies of the current account, today (of 15), this year and all time.
- * Separate from the official trophy wallet (#trophy). Filled each time the stats open (the profile
- * picture, app-ui-bindings.js), never at boot or in a game: challenges/core/live-game.js reads the
- * ledger (LMLiveGame.profile) and is loaded here the first time, with the same id and address as its
- * spawn loader in feature-loaders.js. Without the loader or that file the line says 'not available'. */
-function _lmLiveTrophiesProfile() {
-    var host = document.getElementById('user-stats');
-    if (!host)
-        return;
-    var el = document.getElementById('lm-live-trophies-profile');
-    if (!el) {
-        el = document.createElement('div');
-        el.id = 'lm-live-trophies-profile';
-        el.setAttribute('role', 'status');
-        el.style.cssText = 'clear:both;font-size:12px;margin-top:6px;white-space:pre-line;';
-        host.appendChild(el);
-    }
-    var box = el;
-    var off = function () { box.textContent = lmT('modules.live.profile') + '\n' + lmT('modules.live.profileOff'); };
-    var G = window.LMLiveGame, L = window._lmLoader;
-    if (G) {
-        void G.profile(box);
-        return;
-    }
-    if (!L || !L.load) {
-        off();
-        return;
-    }
-    L.load('liveGame', 'https://www.legendmod.ml/LMexpress/challenges/core/live-game.js?v=' + (window.OgVer || '')).then(function () {
-        var g = window.LMLiveGame;
-        if (g)
-            return g.profile(box);
-        off();
-        return undefined;
-    }).catch(off);
-}
-window._lmLiveTrophiesProfile = _lmLiveTrophiesProfile;
 /* The profile's vanilla skin preview (.vanilla-skin-preview) showed the guest picture even when logged
  * in: nothing set it since the profile panel was rebuilt. It now shows the account's equipped skin: the
  * skin read at login (UserVanillaSkin), else the one the server confirmed (userSettings key 1), else the

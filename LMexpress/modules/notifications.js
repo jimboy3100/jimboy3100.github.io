@@ -131,8 +131,17 @@
         }
         return 'other';
     }
-    /** @param {string} type @param {unknown} message @param {unknown} title @param {number} id @param {number} now @returns {NfItem} */
-    function makeItem(type, message, title, id, now) {
+    /* the category a caller names in its toastr options (lmCategory, one of CATEGORIES): a toast whose
+     * text is translated (the Daily Challenges unlock, #223) is filed by it and not by its words */
+    /** @param {unknown} options a toastr call's third argument @returns {string} '' when none is named */
+    function namedCategory(options) {
+        if (!options || typeof options !== 'object')
+            return '';
+        var c = options.lmCategory;
+        return typeof c === 'string' && CATEGORIES.indexOf(c) >= 0 ? c : '';
+    }
+    /** @param {string} type @param {unknown} message @param {unknown} title @param {number} id @param {number} now @param {string} [cat] @returns {NfItem} */
+    function makeItem(type, message, title, id, now, cat) {
         var msg = stripHtml(message);
         var ttl = typeof title === 'string' ? stripHtml(title, 80) : '';
         var text = ttl && msg ? ttl + ': ' + msg : (ttl || msg);
@@ -142,7 +151,7 @@
             id: id,
             t: now,
             ty: TYPES.indexOf(type) >= 0 ? type : 'info',
-            c: detectCategory(typeof message === 'string' ? message : '', msg),
+            c: cat && CATEGORIES.indexOf(cat) >= 0 ? cat : detectCategory(typeof message === 'string' ? message : '', msg),
             m: text
         };
     }
@@ -549,11 +558,11 @@
             return;
         saveTimer = setTimeout(saveNow, 1000);
     }
-    /** @param {string} type @param {unknown} message @param {unknown} [title] */
-    function record(type, message, title) {
+    /** @param {string} type @param {unknown} message @param {unknown} [title] @param {unknown} [options] its lmCategory files it */
+    function record(type, message, title, options) {
         load();
         compactIds(ntNeed(state), prefs);
-        var it = makeItem(type, message, title, ntNeed(state).nextId, now());
+        var it = makeItem(type, message, title, ntNeed(state).nextId, now(), namedCategory(options));
         if (!it.m)
             return null;
         ntNeed(state).nextId++;
@@ -612,7 +621,7 @@
                 var it = null;
                 if (enabled()) {
                     try {
-                        it = record(type, message, title);
+                        it = record(type, message, title, options);
                     }
                     catch (e) {
                         it = null;
@@ -653,7 +662,7 @@
         var fn = show._lmOriginal || show;
         if (fn !== show && enabled()) {
             try {
-                record(type, message, title);
+                record(type, message, title, options);
             }
             catch (e) { }
         }
@@ -1388,7 +1397,7 @@
             unreadCount: unreadCount, filterItems: filterItems, mixVolume: mixVolume, vol: vol, candidateSpots: candidateSpots, pickSpot: pickSpot,
             wrapToastr: wrapToastr, saveNow: saveNow, catLabel: catLabel, typeLabel: typeLabel, MAX_ITEMS: MAX_ITEMS, MAX_TEXT: MAX_TEXT, MAX_BYTES: MAX_BYTES,
             DUCK_LEVEL: DUCK_LEVEL, DUCK_MS: DUCK_MS, DUCK_MAX_MS: DUCK_MAX_MS, gainOf: gainOf,
-            STREAMER_PRIVATE: STREAMER_PRIVATE.slice(), isPrivate: isPrivate
+            STREAMER_PRIVATE: STREAMER_PRIVATE.slice(), isPrivate: isPrivate, namedCategory: namedCategory
         }
     };
     root.LMNotifications = api;

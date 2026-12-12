@@ -938,6 +938,10 @@ interface TrophyLedgerStore {
     read(key: string): Promise<{ readonly record: TrophyDayRecord | null; readonly awarded: readonly number[] }>;
     write(w: TrophyLedgerWrite): Promise<'ok' | 'conflict'>;
     awards(scope: string): Promise<readonly TrophyAward[]>;
+    /** Optional, read only, never called by the SDK core: one page of a scope's awards for a host's
+     * history view, newest id first. before: the id the previous page ended with (null: from the
+     * newest); limit: 1-500. next: the last id returned when more may follow, else null. */
+    page?(scope: string, before: string | null, limit: number): Promise<{ readonly awards: readonly TrophyAward[]; readonly next: string | null }>;
 }
 
 /* ---------------------------------------------------------------- runtime (spec/lifecycle-and-clocks.md) */

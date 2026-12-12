@@ -170,12 +170,22 @@ a crash loses at most that, never an award that was shown (an award is shown onl
 A failed write shows "not saved yet" and retries (2 s, 4 s, ... up to 60 s); a corrupt record stops
 tracking without touching it. Nothing is sent over the network.
 
-The Profile shows these totals: opening the profile stats (the profile picture) adds one read-only
-line below the badges (`engine/core/stats/history-badges.ts`, `LMLiveGame.profile`) with the
-current scope's trophies today (of 15), this UTC year and all time. Only then are `core/live-game.js`
-and `core/live.js` loaded and the ledger read; nothing is written. Without the runtime or IndexedDB
-the line says "Not available" and the next open tries again. It is separate from the official
-trophy wallet.
+The Profile shows these totals (#223 B6): opening the profile stats (the profile picture) adds one
+Daily Challenges entry (`engine/core/stats/history-badges.ts`, `LMLiveGame.profile`) with the current
+scope's trials today (of 5) and trophies (of 15), this month, this UTC year and all time. It opens the
+Daily Challenges window (Today, Collection, History, Legacy badges; `LMLiveGame.daily`). Only then are
+`core/live-game.js` and the SDK core and browser services loaded and the ledger read, page by page
+(the browser store's `page`, at most 40 pages of 250 for the totals, 20 per History page), and only
+today's description is read; nothing is written. Totals are cached per scope for a minute and dropped by
+an award; a result is shown only while its scope is still the current one. Without the runtime or
+IndexedDB the entry says "Not available" and the next open tries again. It is separate from the
+official trophy wallet. The older profile badges (localStorage `lmBadges`) are shown read only in the
+Legacy badges tab and no longer change (owner decision D14).
+
+An award is announced only after its write committed (`awarded`, the SDK's `onAward`): the awards of one
+commit in one toast (Notification centre category `achievements`, named by `lmCategory`), each award id
+once per page, never one of another scope or made more than 2 minutes before; with all five done the
+toast adds "Day complete". Reopening, reconnecting, another tab and the profile only read the ledger.
 
 ## Activation and cost
 

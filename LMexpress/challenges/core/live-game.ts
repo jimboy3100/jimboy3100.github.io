@@ -1,7 +1,8 @@
 /* Live daily trophies: the game adapter (#140). Loaded by feature-loaders.js (L.load 'liveGame') at the
  * main player's first spawn on an Agar.io server; window.LMLiveGame.spawn(conn) is then called at
- * every spawn of the main connection. The Profile's trophy line (history-badges.js) loads it too, with
- * the same id and address, when the profile stats open; loading it starts nothing (profile, below).
+ * every spawn of the main connection. The Profile's Daily Challenges entry (history-badges.js) loads it
+ * too, with the same id and address, when the profile stats open; loading it starts nothing (profile and
+ * daily, below: read only).
  *
  * Activation (once per UTC day and page): LMChallengeSDK reads manifest.json and today's
  * description.json (metadata transport, 64 KiB, cancelled after 15 s). Unpublished day, a version 1
@@ -1141,6 +1142,8 @@
                 readJson: (path, signal) => /(^|\/)manifest\.json$/.test(path) ? Promise.resolve({ schemaVersion: 1, days: [{ date: sd.date, revision: sd.revision }] }) : transport.readJson(path, signal),
                 loadScript: (id, path) => transport.loadScript(id, path)
             }, sd.date, controller.signal) : await LMChallengeSDK.readDay(transport, date, controller.signal);
+            /* a staged package is no published day: it is never kept for the Profile */
+            if (meta && !sd) remember(date, meta);
             if (g !== gen) return;
             if (sd && (!meta || meta.apiVersion !== 3)) { closedDay = date; reason = 'unsupported'; return; }
             if (meta && meta.apiVersion === 3) { await activateGrouped(conn, g, now, scope, meta); return; }
@@ -1255,9 +1258,76 @@
         }
         if (notices) notices.tell(why);
     }
+    /* ---- Daily Challenges (#223 B6): the unlock notice and the profile entry's data ----
+     * The notice: the SDK calls awarded (onAward) for each award only after the write that holds it
+     * committed (trophy-core.ts and live.ts save: a failed or conflicting write calls nothing). The
+     * awards of one commit arrive in one synchronous loop and are announced together in one toast on
+     * the next microtask (coalesced). An id announced once on this page is never announced again (a
+     * repeated callback), an award of another scope (the account changed meanwhile) or one made more
+     * than 2 minutes away from now (a replay of stored awards) is kept in the ledger silently. Other
+     * tabs, reopening, reconnecting and the profile only read the ledger: they never call awarded.
+     * The toast is a toastr success of the Notification centre's 'achievements' category
+     * (lmCategory): the player's mute of that category, the Notification centre and Streamer Mode
+     * apply as to every toast; no sound; no motion with prefers-reduced-motion. */
+    const ANNOUNCED_MAX = 64, FRESH_MS = 120000;
+    const TIERS = ['#cd7f32', '#c0c8d0', '#ffd700', '#4fc3f7', '#ff6f91'];
+    const announced: string[] = [];
+    let queued: LmLiveAward[] = [];
     function awarded(a: LmLiveAward): void {
         hudDirty = true;
-        try { if (typeof toastr !== 'undefined') toastr.success(esc(text('modules.live.awarded', { n: a.trophies }))); } catch (e) { }
+        /* the cached profile totals are older than this award */
+        summaries.clear();
+        if (!a || typeof a.id !== 'string' || announced.indexOf(a.id) >= 0 || queued.some(q => q.id === a.id)) return;
+        queued.push(a);
+        if (queued.length === 1) void Promise.resolve().then(announce);
+    }
+    /* the day of the month of an award (its badge's category) */
+    function dayOf(date: string): number { const d = Number(String(date).slice(3)); return d >= 1 && d <= 31 ? d : 1; }
+    function slotOf(n: number): number { return Math.max(1, Math.min(5, Math.floor(n) || 1)); }
+    /* a badge's mark: its day of the month in the ring of its trial's tier (1-5); markup of numbers only */
+    function badge(day: number, slot: number, earned: boolean): string {
+        const d = Math.max(1, Math.min(31, Math.floor(day) || 1)), s = slotOf(slot), col = TIERS[s - 1] as string;
+        return '<span class="lm-dc-badge' + (earned ? ' lm-dc-on' : '') + '" aria-hidden="true" style="position:relative;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;' +
+            'width:28px;height:28px;border-radius:50%;box-sizing:border-box;font-weight:700;font-size:11px;line-height:1;' +
+            (earned ? 'border:2px solid ' + col + ';background:rgba(255,255,255,0.1);color:#fff;' : 'border:2px dashed rgba(255,255,255,0.3);color:rgba(255,255,255,0.5);') + '">' + d +
+            '<span style="position:absolute;right:-4px;bottom:-4px;font-size:8px;line-height:1;padding:1px 2px;border-radius:4px;background:' + (earned ? col : 'rgba(255,255,255,0.25)') + ';color:#000;">' + s + '\u2605</span></span>';
+    }
+    /* the names of an award: today's description when it is the activated day (no request), else the day */
+    function namesOf(a: LmLiveAward): { theme: string; trial: string } {
+        const d = known.get(a.date), t = d ? d.trials.find(x => x.slot === a.slot) : undefined;
+        return { theme: d ? d.title : text('modules.daily.day', { d: dayOf(a.date) }), trial: t ? t.title : text('modules.daily.trial', { n: a.slot }) };
+    }
+    function trophies(n: number): string { return text(n === 1 ? 'modules.daily.plusOne' : 'modules.daily.plus', { n }); }
+    function reducedMotion(): boolean {
+        try { return typeof W.matchMedia === 'function' && W.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; }
+    }
+    function announce(): void {
+        const list = queued, scope = scopeOf(), now = Date.now();
+        queued = [];
+        for (const a of list) announced.push(a.id);
+        if (announced.length > ANNOUNCED_MAX) announced.splice(0, announced.length - ANNOUNCED_MAX);
+        const fresh = list.filter(a => a.scope === scope && a.slot >= 1 && a.slot <= 5 && Math.abs(now - a.at) <= FRESH_MS).sort((x, y) => x.slot - y.slot);
+        if (!fresh.length || typeof toastr === 'undefined') return;
+        const sum = fresh.reduce((s, a) => s + slotOf(a.trophies), 0);
+        const icon = (a: LmLiveAward): string => '<i class="fa fa-trophy" aria-hidden="true" style="color:' + TIERS[slotOf(a.slot) - 1] + ';margin-right:6px;"></i>';
+        let html: string;
+        if (fresh.length === 1) {
+            const a = fresh[0] as LmLiveAward, n = namesOf(a);
+            html = icon(a) + '<b>' + esc(text('modules.daily.unlocked', { name: n.trial })) + '</b> \u00b7 ' + esc(trophies(slotOf(a.trophies))) +
+                '<br><small>' + esc(n.theme) + ' \u00b7 ' + esc(text('modules.daily.day', { d: dayOf(a.date) })) + '</small>';
+        } else {
+            html = '<b>' + esc(text('modules.daily.unlockedMany', { count: fresh.length })) + '</b> \u00b7 ' + esc(trophies(sum)) +
+                fresh.map(a => { const n = namesOf(a); return '<br>' + icon(a) + esc(n.trial) + ' \u00b7 ' + esc(trophies(slotOf(a.trophies))); }).join('') +
+                '<br><small>' + esc(namesOf(fresh[0] as LmLiveAward).theme) + ' \u00b7 ' + esc(text('modules.daily.day', { d: dayOf((fresh[0] as LmLiveAward).date) })) + '</small>';
+        }
+        /* all five of today committed (this page's tracked day): one short line in the same toast */
+        const a0 = fresh[0] as LmLiveAward, v = act && act.scope === scope && act.date === a0.date && act.year === a0.year ? act.view() : null;
+        if (v && v.slots.length === 5 && v.slots.every(s => s.completed)) html += '<br>' + esc(text('modules.daily.dayComplete'));
+        const opts: LmToastrOptions = { lmCategory: 'achievements', onclick() { if (typeof W._lmDailyOpen === 'function') W._lmDailyOpen('today'); } };
+        if (reducedMotion()) { opts['showMethod'] = 'show'; opts['hideMethod'] = 'hide'; opts['showDuration'] = 0; opts['hideDuration'] = 0; }
+        try { toastr.success(html, '', opts); } catch (e) { /* a notice never reaches the game */ }
+        /* an open Daily Challenges window reads the ledger again (history-badges.js) */
+        try { if (typeof W._lmDailyRefresh === 'function') W._lmDailyRefresh(); } catch (e) { }
     }
     function box(): HTMLElement | null {
         if (hud && hud.isConnected) return hud;
@@ -1293,33 +1363,169 @@
         el.style.whiteSpace = 'pre-line';
         el.style.display = life ? 'block' : 'none';
     }
-    /* The Profile's line (history-badges.js _lmLiveTrophiesProfile, each time the profile stats open):
-     * the trophies of this browser's ledger for the current scope, today (of the 15 a day can give),
-     * this UTC year and all time, each derived from the unique awards (DailyTrophies.totals). Read
-     * only and on request: it loads the SDK core and browser services and opens the ledger then,
-     * never at boot or on a gameplay path, and writes nothing. Without them or IndexedDB it says 'not
-     * available'; a later open tries again. Only the latest request writes the line. */
-    const DAY_MAX = 15;
+    /* The Profile's Daily Challenges entry (history-badges.js _lmLiveTrophiesProfile, each time the
+     * profile stats open, and its window _lmDailyOpen). Everything is read from this browser's ledger
+     * (IndexedDB lmLiveTrophies, stores days and awards, the SDK's commits) for the current scope:
+     * there is no other list of badges. Read only and on request: the SDK core and browser services
+     * and the ledger are opened then, never at boot or on a gameplay path, and nothing is written.
+     * - summary: today (of 5 trials and 15 trophies), this month, this year and all time
+     *   (DailyTrophies.totals of each page) and, per badge (day of the month and trial), how often
+     *   and the last 12 dates. Read page by page (at most 40 pages of 250), cached per scope (4) for
+     *   a minute and dropped by every award of this page.
+     * - today: today's description (only today's: one manifest and one description read, none when
+     *   the day was activated here), its stored awards and, when this page tracks it, the evaluators'
+     *   counters (never a percentage).
+     * - history: one page (at most 50) of awards, newest first.
+     * - describe: one day's description, read when asked (the collection's day filter), cached.
+     * Every result names its scope: a view shows it only while that is still the current scope. */
+    const DAY_MAX = 15, SUMMARY_TTL = 60000, SUMMARY_PAGE = 250, SUMMARY_PAGES = 40, DATES_MAX = 12, SCOPES_MAX = 4, DESCRIBED_MAX = 40;
     let profileStore: Promise<LmLiveStore> | null = null, profileGen = 0;
+    const summaries = new Map<string, { at: number; date: string; p: Promise<LmDailySummary> }>();
+    /* today's description as activated (actual date -> description): the notice's names */
+    const known = new Map<string, LmDailyDescription>();
+    const described = new Map<string, Promise<LmDailyDescription | null>>();
+    function keep<K, V>(m: Map<K, V>, k: K, v: V, max: number): void {
+        m.delete(k);
+        m.set(k, v);
+        while (m.size > max) { const first = m.keys().next(); if (first.done) break; m.delete(first.value); }
+    }
+    function descOf(meta: LmChallengeDayV1): LmDailyDescription {
+        const S = typeof LMChallengeSDK !== 'undefined' ? LMChallengeSDK : null;
+        return Object.freeze({
+            category: meta.date, title: meta.title, banner: S ? BASE + S.bannerPath(meta.date, meta.revision) : '',
+            trials: Object.freeze(meta.trials.map(t => Object.freeze({ slot: t.slot, title: t.title, instructions: t.instructions, trophies: t.trophies })))
+        });
+    }
+    /* the activation read today's description (date: the actual UTC date) */
+    function remember(date: string, meta: LmChallengeDayV1): void {
+        if (meta.apiVersion === 1) return;
+        const d = descOf(meta);
+        keep(known, date, d, 4);
+        keep(described, date, Promise.resolve(d), DESCRIBED_MAX);
+    }
+    function describe(date: string): Promise<LmDailyDescription | null> {
+        if (!/^\d\d-\d\d$/.test(date)) return Promise.resolve(null);
+        const hit = described.get(date);
+        if (hit) return hit;
+        const p = (async function (): Promise<LmDailyDescription | null> {
+            await load('challengeSdk', 'LMexpress/challenges/core/sdk.js');
+            if (typeof LMChallengeSDK === 'undefined') throw new Error('SDK missing');
+            const c = new AbortController(), t = setTimeout(function () { c.abort(); }, 15000);
+            try {
+                const meta = await LMChallengeSDK.readDay(LMChallengeSDK.metadataTransport(BASE), date, c.signal);
+                return meta && meta.apiVersion !== 1 ? descOf(meta) : null;
+            } finally { clearTimeout(t); }
+        })();
+        keep(described, date, p, DESCRIBED_MAX);
+        /* a failed read is read again next time */
+        p.catch(function () { if (described.get(date) === p) described.delete(date); });
+        return p;
+    }
+    async function ledger(): Promise<LmLiveStore> {
+        await loadSdk(false);
+        if (!profileStore) profileStore = DailyTrophiesBrowser.indexedDbStore();
+        try { return await profileStore; } catch (e) { profileStore = null; throw e; }
+    }
+    /* one page of a scope's awards, newest first (the browser store's cursor; another store's list) */
+    async function pageOf(store: LmLiveStore, scope: string, before: string | null, limit: number): Promise<{ readonly awards: readonly LmLiveAward[]; readonly next: string | null }> {
+        try {
+            if (store.page) return await store.page(scope, before, limit);
+            const all = (await store.awards(scope)).slice().sort((a, b) => a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
+            if (before !== null && before.slice(0, scope.length + 1) !== scope + '|') return { awards: [], next: null };
+            const from = before === null ? 0 : all.findIndex(a => a.id < before);
+            if (from < 0) return { awards: [], next: null };
+            const out = all.slice(from, from + limit);
+            return { awards: out, next: from + limit < all.length && out.length ? (out[out.length - 1] as LmLiveAward).id : null };
+        } catch (e) {
+            /* a closed or failed connection: the next read opens the ledger again */
+            profileStore = null;
+            throw e;
+        }
+    }
+    function valid(a: LmLiveAward | null | undefined, scope: string): a is LmLiveAward {
+        return !!a && a.scope === scope && typeof a.id === 'string' && a.slot >= 1 && a.slot <= 5 && /^\d\d-\d\d$/.test(String(a.date));
+    }
+    function summary(): Promise<LmDailySummary> {
+        const scope = scopeOf(), now = Date.now(), date = utcDate(now), hit = summaries.get(scope);
+        if (hit && hit.date === date && now >= hit.at && now - hit.at < SUMMARY_TTL) return hit.p;
+        const p = buildSummary(scope, now);
+        keep(summaries, scope, { at: now, date, p }, SCOPES_MAX);
+        p.catch(function () { const h = summaries.get(scope); if (h && h.p === p) summaries.delete(scope); });
+        return p;
+    }
+    async function buildSummary(scope: string, now: number): Promise<LmDailySummary> {
+        const store = await ledger();
+        const L = DailyTrophies, d = L.utcDay(now), month = d.date.slice(0, 2);
+        const sums = { today: [0, 0], month: [0, 0], year: [0, 0], all: [0, 0] };
+        const add = (k: number[], list: readonly LmLiveAward[]): void => { const t = L.totals(list); k[0] = (k[0] || 0) + t.trophies; k[1] = (k[1] || 0) + t.slots; };
+        const badges: Record<string, { n: number; dates: string[] }> = {};
+        const todaySlots: number[] = [];
+        let before: string | null = null, pages = 0, capped = false;
+        do {
+            const pg = await pageOf(store, scope, before, SUMMARY_PAGE);
+            const list = pg.awards.filter(a => valid(a, scope));
+            add(sums.all, list);
+            const yr = list.filter(a => a.year === d.year), td = yr.filter(a => a.date === d.date);
+            add(sums.year, yr);
+            add(sums.month, yr.filter(a => a.date.slice(0, 2) === month));
+            add(sums.today, td);
+            for (const a of td) if (todaySlots.indexOf(a.slot) < 0) todaySlots.push(a.slot);
+            for (const a of list) {
+                const k = dayOf(a.date) + '|' + a.slot, b = badges[k] || (badges[k] = { n: 0, dates: [] });
+                b.n++;
+                if (b.dates.length < DATES_MAX) b.dates.push(a.year + '-' + a.date);
+            }
+            before = pg.next;
+            if (++pages >= SUMMARY_PAGES && before !== null) { capped = true; break; }
+        } while (before !== null);
+        const tot = (k: number[]): LmDailyTotals => Object.freeze({ trophies: k[0] || 0, awards: k[1] || 0 });
+        return Object.freeze({
+            scope, year: d.year, date: d.date, todaySlots: Object.freeze(todaySlots.sort()), dayMax: DAY_MAX,
+            today: tot(sums.today), month: tot(sums.month), yearTotals: tot(sums.year), all: tot(sums.all), badges: Object.freeze(badges), capped
+        });
+    }
+    async function today(): Promise<LmDailyToday> {
+        const scope = scopeOf(), now = Date.now();
+        const store = await ledger();
+        const L = DailyTrophies, d = L.utcDay(now);
+        let read: { readonly awarded: readonly number[] };
+        try { read = await store.read(L.key(scope, d.year, d.date)); } catch (e) { profileStore = null; throw e; }
+        let day: LmDailyDescription | null = null;
+        try { day = await describe(d.date); } catch (e) { day = null; }
+        const a = act;
+        let live: LmDailyToday['live'] = null, state = '';
+        /* a staged run (developer console) counts a package of its own: never shown as today's */
+        if (a && stageDay === null && a.scope === scope && a.year === d.year && a.date === d.date) {
+            const v = a.view();
+            if (v) { live = v.slots; state = v.status; }
+        }
+        return Object.freeze({
+            scope, year: d.year, date: d.date, resetAt: d.end, day, live, state,
+            awarded: Object.freeze(read.awarded.filter(s => s >= 1 && s <= 5).slice().sort()),
+            reason: live ? '' : (reason || (day ? '' : 'unpublished'))
+        });
+    }
+    async function history(before: string | null, limit: number): Promise<LmDailyPage> {
+        const scope = scopeOf(), store = await ledger();
+        const pg = await pageOf(store, scope, before, Math.max(1, Math.min(50, Math.floor(limit) || 1)));
+        const awards = pg.awards.filter(a => valid(a, scope)).map(a => Object.freeze({ id: a.id, year: a.year, date: a.date, slot: a.slot, trophies: a.trophies, at: a.at }));
+        return Object.freeze({ scope, awards: Object.freeze(awards), next: pg.next });
+    }
+    /* The entry's two lines (the latest request only; never another scope's: when the account changed
+     * while the ledger was read, the line is read again for the current one) */
     async function profile(el: HTMLElement): Promise<void> {
-        const g = ++profileGen, scope = scopeOf(), now = Date.now();
+        const g = ++profileGen, scope = scopeOf();
         let line: string;
         try {
-            await loadSdk(false);
-            const L = DailyTrophies, today = L.utcDay(now);
-            if (!profileStore) profileStore = DailyTrophiesBrowser.indexedDbStore();
-            const list = await (await profileStore).awards(scope);
-            const year = list.filter(a => a && a.year === today.year);
-            line = text('modules.live.profileTotals', {
-                today: L.totals(year.filter(a => a.date === today.date)).trophies, max: DAY_MAX,
-                year: today.year, yearTotal: L.totals(year).trophies, all: L.totals(list).trophies
-            });
+            const s = await summary();
+            line = text('modules.daily.entryToday', { done: s.todaySlots.length, trophies: s.today.trophies, max: DAY_MAX }) + '\n' +
+                text('modules.daily.entryTotals', { month: s.month.trophies, year: s.year, yearTotal: s.yearTotals.trophies, all: s.capped ? s.all.trophies + '+' : s.all.trophies });
         } catch (e) {
-            profileStore = null;
             line = text('modules.live.profileOff');
         }
         if (g !== profileGen) return;
-        el.textContent = text('modules.live.profile') + '\n' + line;
+        if (scopeOf() !== scope) { el.textContent = ''; void profile(el); return; }
+        el.textContent = line;
     }
     /* the staging switch (above): false for a malformed date or revision; ends any tracking now */
     function stage(date: string | null, revision = 1): boolean {
@@ -1329,5 +1535,6 @@
         void deactivate('stage');
         return true;
     }
-    W.LMLiveGame = Object.freeze({ spawn, reason: function () { return reason; }, stop: function () { return deactivate('stop'); }, profile, stage });
+    const daily: LmDailyApi = Object.freeze({ scope: scopeOf, summary, today, history, describe, badge });
+    W.LMLiveGame = Object.freeze({ spawn, reason: function () { return reason; }, stop: function () { return deactivate('stop'); }, profile, stage, daily });
 })();

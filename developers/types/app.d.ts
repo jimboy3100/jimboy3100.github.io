@@ -1191,9 +1191,8 @@ interface LmServerGame {
 }
 /* the Replays window's match history list (#lm-mh-view) */
 interface LmMhView extends HTMLElement { _lmRepaint(): void; _lmServerRefresh(): void }
-/* a badge (m: the metric it needs, n: how much, v: the badge version that added it) and the numbers they are checked against (null: unknown) */
+/* a legacy badge (read only since #223 B6; m: the metric it needed, n: how much, v: the badge version that added it) */
 interface LmBadgeDef { id: string; m: string; nameKey: string; name: string; reqKey: string; req: string; icon: string; n: number; tier: string; col: string; v: number }
-type LmBadgeMetrics = Record<string, number | null>;
 /* localStorage lmBadges per account: earned ids, metrics seen, last update, the badge version last evaluated (none: 1) */
 interface LmBadgeRec { e: string[]; f: string[]; t?: number; v?: number; /* #205: the badge version each number was last evaluated with */ mv?: Record<string, number> }
 
@@ -1448,9 +1447,12 @@ interface Window {
     _lmSplitDelay: (n?: number) => number;
     _lmPopSplitDelay: () => number;
     lmHudBg: LmHudBgApi;
-    _lmBadgesLast?: { earned: string[]; toasted: string[] };
-    /* a logout forgets the last account's badges and removes its Badges button, window and trophy line */
+    /* a logout forgets the last account and removes its Daily Challenges entry and window */
     _lmBadgesReset: () => void;
+    /* #223 B6: the Daily Challenges window (tab: today, collection, history, legacy) */
+    _lmDailyOpen?: (tab?: string) => void;
+    /* #223 B6: an open Daily Challenges window reads the ledger again (an award of this page, a language change) */
+    _lmDailyRefresh?: () => void;
     _lmEventState: LmElEventState | null;
     _lmEventTimer: number | null;
 }

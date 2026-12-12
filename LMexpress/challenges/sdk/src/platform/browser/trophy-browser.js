@@ -143,6 +143,31 @@ const DailyTrophiesBrowser = (function () {
                         const r = tx.objectStore('awards').index('scope').getAll(scope);
                         r.onsuccess = function () { list = r.result; };
                         return done(tx, () => list);
+                    },
+                    /* a host's history page (read only): a cursor over the ids 'scope|...' newest first,
+                     * stopped after limit awards, so a long history is never read at once */
+                    page(scope, before, limit) {
+                        const n = Math.max(1, Math.min(500, Math.floor(limit) || 1)), lo = scope + '|';
+                        if (before !== null && (before.slice(0, lo.length) !== lo || before.length === lo.length))
+                            return Promise.resolve({ awards: [], next: null });
+                        const tx = db.transaction(['awards'], 'readonly');
+                        const out = [];
+                        let more = false;
+                        const r = tx.objectStore('awards').openCursor(IDBKeyRange.bound(lo, before === null ? lo + '￿' : before, false, before !== null), 'prev');
+                        r.onsuccess = function () {
+                            const c = r.result;
+                            if (!c)
+                                return;
+                            if (out.length >= n) {
+                                more = true;
+                                return;
+                            }
+                            const v = c.value;
+                            if (v && v.scope === scope)
+                                out.push(v);
+                            c.continue();
+                        };
+                        return done(tx, () => ({ awards: out, next: more && out.length ? out[out.length - 1].id : null }));
                     }
                 }));
             };

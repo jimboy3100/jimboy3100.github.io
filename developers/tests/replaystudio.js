@@ -3942,7 +3942,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     LMc.play = true;
 }
 /* The account's server match history (Match history view, Expanding Land; stats/history-badges.js):
- * the Champion / Hunter badges read its last reply's games, also while a new request waits. */
+ * its last reply's games are kept, also while a new request waits. */
 {
     const timers = [];
     const hb = {
@@ -3954,31 +3954,33 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     hb['window'] = hb;
     vm.createContext(hb);
     vm.runInContext(_lmReadSource('LMexpress/engine/core/stats/history-badges.js'), hb);
-    const metrics = () => hb['_lmBadgesMetrics'](null).m;
+    const games = () => { const h = hb['_lmServerMatchHistory']; return h && h.games ? h.games : []; };
     const reply = hb['_lmMatchHistoryServerReply'];
     /* an answer with no request of this account (sent before a logout): not taken */
     reply({ games: [{ topPosition: 1, playersEaten: 9 }] });
-    check('match history: an answer with no request of this account is not kept', hb['_lmServerMatchHistory'] === undefined && metrics().top === null);
+    check('match history: an answer with no request of this account is not kept', hb['_lmServerMatchHistory'] === undefined && games().length === 0);
     hb['Date'] = { now: () => Date.now() - 5000 };
     hb['_lmMatchHistoryServerRequest']();
     hb['Date'] = Date;
     reply({ games: [{ topPosition: 1, playersEaten: 6 }] });
     const sent = hb['_lmMatchHistoryServerRequest']();
-    const m = metrics();
-    check('match history: a new request keeps the last reply\'s games for the Champion / Hunter badges (' + m.top + ' / ' + m.hunt + ')', sent && m.top === 1 && m.hunt === 6);
+    const g0 = games()[0];
+    check('match history: a new request keeps the last reply\'s games', sent && !!g0 && g0.topPosition === 1 && g0.playersEaten === 6);
 }
-/* #205 badges (stats/history-badges.js): the tiers after the first 3 keep stable ids and the original
- * ones, an upgrade grants the ones already reached without a toast, a later crossing toasts once,
- * accounts and games stay apart, and the badge window shows the next tier's progress. */
+/* #223 B6 (owner decision D14): the legacy badges (stats/history-badges.js) are read only. Their ids, needs and
+ * tiers stay (#205); the stats of a login or game over no longer evaluate, write or toast anything; lmBadges keeps
+ * every account's record byte for byte (never converted into Daily Challenge awards); the Legacy badges tab of the
+ * Daily Challenges window shows the current account's earned badges of its game. */
 {
     const store = new Map();
-    const toasts = [];
+    const toasts = [], writes = [];
     const hb = {
         console: { log() { }, warn() { }, error() { } }, Date, Math, JSON, Number, String, Array, Object, isFinite,
         setTimeout: () => 0, clearTimeout() { }, addEventListener() { },
         location: { hostname: 'x' }, document: { getElementById: () => null },
-        localStorage: { getItem: (k) => store.has(k) ? store.get(k) : null, setItem: (k, v) => { store.set(k, String(v)); }, removeItem: (k) => { store.delete(k); } },
+        localStorage: { getItem: (k) => store.has(k) ? store.get(k) : null, setItem: (k, v) => { writes.push(k); store.set(k, String(v)); }, removeItem: (k) => { writes.push(k); store.delete(k); } },
         toastr: { success: (h) => { toasts.push(h); } },
+        lmT: (k) => k,
         LMi18n: { lang: () => 'en' },
         legendmod: { isLegendWorld: false }
     };
@@ -3988,132 +3990,56 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     vm.runInContext(_lmReadSource('LMexpress/engine/core/stats/history-badges.js'), hb);
     const defs = vm.runInContext('_lmBadgeDefs', hb);
     const byId = (id) => defs.find((d) => d.id === id);
-    const ids = defs.map((d) => d.id).join(',');
     const original = ['games', 'mass', 'eat', 'life', 'alive', 'level'].every((f, i) => [1, 2, 3].every((t) => byId(f + t).n === [[10, 100, 1000], [1000, 10000, 50000], [100000, 1000000, 10000000], [600, 1800, 3600], [3600, 36000, 360000], [10, 50, 100]][i][t - 1] &&
         byId(f + t).tier === ['I', 'II', 'III'][t - 1] && byId(f + t).col === ['#cd7f32', '#c0c8d0', '#ffd700'][t - 1] && byId(f + t).v === 1));
     const added = byId('games4').n === 10000 && byId('games6').n === 100000 && byId('games6').tier === 'VI' && byId('mass5').n === 200000 && byId('eat5').n === 1e9 &&
         byId('life5').n === 10800 && byId('games4').v === 2 && byId('alive3').v === 1 && !defs.some((d) => d.id === 'alive4' || d.id === 'level4') && byId('top1').tier === '' && byId('hunt2').v === 1;
-    check('#205 badges: stable ids, original thresholds/tiers/colours untouched, new tiers IV-VI on Player, Heavyweight, Glutton and Survivor only (' + defs.length + ')', original && added && defs.length === 30 && new Set(defs.map((d) => d.id)).size === 30);
-    if (!(original && added))
-        console.log('  ids: ' + ids);
+    check('#205 / #223 legacy badges: stable ids, thresholds, tiers and colours (' + defs.length + ')', original && added && defs.length === 30 && new Set(defs.map((d) => d.id)).size === 30);
     const lm = hb['legendmod'];
-    const update = () => { vm.runInContext('_lmBadgesUpdate', hb)(); return hb['_lmBadgesLast']; };
-    /* an account record written before #205 (no v): its 15 agar.io badges */
     const acct = vm.runInContext('_lmBdgAcct', hb)({ userId: 'owner' }, false);
     const old15 = ['games1', 'games2', 'games3', 'mass1', 'mass2', 'mass3', 'eat1', 'eat2', 'eat3', 'life1', 'life2', 'life3', 'level1', 'level2', 'level3'];
-    store.set('lmBadges', JSON.stringify({ [acct]: { e: old15, f: ['games', 'mass', 'eat', 'life', 'level'], t: 1 } }));
-    const stats = { gamesPlayed: 67996, highestMass: 120000, massConsumed: { low: 0, high: 0, toNumber: () => 150000000, toString: () => '150000000' }, longestTimeAlive: 4800 };
-    lm.user = { userId: 'owner', level: 80, stats };
-    const up = update();
-    const rec1 = JSON.parse(store.get('lmBadges'))[acct];
-    const upgradeOk = old15.every((id) => up.earned.includes(id)) && ['games4', 'games5', 'mass4', 'eat4'].every((id) => up.earned.includes(id)) &&
-        !up.earned.includes('games6') && !up.earned.includes('life4') && up.toasted.length === 0 && toasts.length === 0 && rec1.v === 2 && rec1.e.length === 19;
-    update();
-    const reloadOk = toasts.length === 0 && hb['_lmBadgesLast'].earned.length === 19;
-    stats.gamesPlayed = 99999;
-    const below = update().toasted.length === 0;
-    stats.gamesPlayed = 100000;
-    const crossed = update();
-    const crossOk = crossed.toasted.join() === 'games6' && toasts.length === 1 && toasts[0].includes('Player VI');
-    /* uint64 mass consumed far above 2^53 (Long): every Glutton tier, one toast for the new one */
-    stats.massConsumed = { low: 0, high: 0, toNumber: () => 18446744073709552000, toString: () => '18446744073709551615' };
-    const huge = update();
-    const hugeOk = huge.earned.includes('eat5') && huge.toasted.join() === 'eat5' && toasts.length === 2;
-    /* another account, the same browser: its own record, nothing toasted on its first stats */
-    lm.user = { userId: 'second', level: 5, stats: { gamesPlayed: 50000, highestMass: 0, massConsumed: 0, longestTimeAlive: 0 } };
-    const second = update();
-    const isoOk = second.earned.join() === 'games1,games2,games3,games4,games5' && second.toasted.length === 0 && toasts.length === 2;
-    /* the same id on Expanding Land is another record; Survivor is agar.io only, Veteran Expanding Land only */
+    const raw = JSON.stringify({ [acct]: { e: old15.concat(['games4']), f: ['games', 'mass', 'eat', 'life', 'level'], t: 1, v: 2, mv: { games: 2 } }, ag1: { e: ['hunt1'], f: ['hunt'], t: 2 } });
+    store.set('lmBadges', raw);
+    lm.user = { userId: 'owner', level: 100, stats: { gamesPlayed: 100000, highestMass: 200000, massConsumed: 1e9, longestTimeAlive: 10800 } };
+    /* the callers of before (user-info.js displayStats, the 1081 reply) call the kept names */
+    hb['_lmBadgesSchedule'](lm.user.stats, lm.user);
+    vm.runInContext('_lmMatchHistoryServerRequest', hb)();
+    hb['_lmMatchHistoryServerReply']({ games: [{ topPosition: 1, playersEaten: 30 }] });
+    const legacy = vm.runInContext('_lmBdgLegacy', hb);
+    const html = vm.runInContext('_lmDcLegacyHtml', hb);
+    const mine = legacy(), shown = html();
+    const listOk = mine.acct === acct && mine.earned.map((d) => d.id).join() === ['games1', 'games2', 'games3', 'games4', 'mass1', 'mass2', 'mass3', 'eat1', 'eat2', 'eat3', 'life1', 'life2', 'life3', 'level1', 'level2', 'level3'].join() &&
+        /modules\.daily\.legacyNote/.test(shown) && shown.indexOf('Player IV') >= 0 && shown.indexOf('Survivor III') >= 0 && shown.indexOf('Survivor IV') < 0 && (shown.match(/data-badge="/g) || []).length === 16;
     lm.isLegendWorld = true;
-    lm.user = { userId: 'owner', level: 80, stats: { gamesPlayed: 10, highestMass: 0, massConsumed: 0, longestTimeAlive: 4800 } };
-    const el = update();
-    const elOk = el.earned.join() === 'games1,alive1,level1,level2' && el.toasted.length === 0 && Object.keys(JSON.parse(store.get('lmBadges'))).length === 3;
+    const elNone = legacy().earned.length === 0 && /modules\.daily\.legacyNone/.test(html());
     lm.isLegendWorld = false;
-    check('#205 badges: upgrade keeps the 15, grants the reached new tiers silently; reload, boundary, one toast per crossing, uint64 Long, account and game isolation', upgradeOk && reloadOk && below && crossOk && hugeOk && isoOk && elOk);
-    if (!(upgradeOk && reloadOk && below && crossOk && hugeOk && isoOk && elOk))
-        console.log('  ' + JSON.stringify({ upgradeOk, reloadOk, below, crossOk, hugeOk, isoOk, elOk, up, toasts }));
-    /* progress toward the next tier in the badge window */
-    const next = vm.runInContext('_lmBdgNext', hb)({ games: 67996, mass: 120000, eat: null, life: 4800, alive: null, level: 100, top: null, hunt: null }, ['games1', 'games2', 'games3', 'games4', 'games5', 'mass1', 'mass2', 'mass3', 'mass4', 'life1', 'life2', 'life3', 'level1', 'level2', 'level3']);
-    const prog = vm.runInContext('_lmBdgProgress', hb);
-    const pGames = prog(next['games'], 67996), pLife = prog(next['life'], 4800);
-    const tip = vm.runInContext('_lmBdgTip', hb)(byId('life1'));
-    const progOk = next['games'].id === 'games6' && next['mass'].id === 'mass5' && next['life'].id === 'life4' && !next['eat'] && !next['level'] && !next['top'] &&
-        pGames.includes('67,996 / 100,000') && pGames.includes('aria-valuenow="67"') && pGames.includes('width:67%') &&
-        pLife.includes('1 h 20 min / 2 h') && pLife.includes('aria-valuenow="66"') && prog(byId('games6'), 99999.9).includes('aria-valuenow="99"') && tip === 'Survivor I: Stay alive 10 min in one life';
-    check('#205 badges: the next tier per family, its progress (grouped, time units, below 100 % until earned), unknown numbers show none', progOk);
-    if (!progOk)
-        console.log('  ' + JSON.stringify({ next: Object.keys(next).map((k) => next[k].id), pGames, pLife, tip }));
-    /* review 7644340530 R1: the first update after the upgrade lacks some numbers (mass, consumed, longest life); when
-     * they come later, the tiers they reached long before are credited silently (one record version per number), a
-     * later real crossing still toasts once */
-    {
-        const acct3 = vm.runInContext('_lmBdgAcct', hb)({ userId: 'partial' }, false);
-        const all = JSON.parse(store.get('lmBadges'));
-        all[acct3] = { e: old15, f: ['games', 'mass', 'eat', 'life', 'level'], t: Date.now() + 1000 };
-        store.set('lmBadges', JSON.stringify(all));
-        const t0 = toasts.length;
-        lm.user = { userId: 'partial', level: 100, stats: { gamesPlayed: 67996 } };
-        const p1 = update();
-        const st3 = { gamesPlayed: 67996, highestMass: 200000, massConsumed: 1000000000, longestTimeAlive: 10800 };
-        lm.user = { userId: 'partial', level: 100, stats: st3 };
-        const p2 = update();
-        const p3 = update();
-        st3['gamesPlayed'] = 100000;
-        const p4 = update();
-        const partialOk = p1.earned.length === 17 && p1.toasted.length === 0 && p2.earned.length === 23 && p2.toasted.length === 0 &&
-            p3.toasted.length === 0 && p4.toasted.join() === 'games6' && toasts.length === t0 + 1;
-        check('#205 R1 badges: numbers missing from the first update after the upgrade get their old tiers silently later (Heavyweight, Glutton, Survivor IV-V), no toast flood; a real crossing toasts once', partialOk);
-        if (!partialOk)
-            console.log('  ' + JSON.stringify({ p1, p2, p3, p4, toasts: toasts.slice(t0) }));
-    }
-    /* R2: only numbers, digit strings and Longs are numbers; malformed values are unknown (no badge, no progress);
-     * the thresholds of the new tiers at -1 / exact; the exact mass consumed digits are read first */
-    {
-        const num = vm.runInContext('_lmBdgNum', hb);
-        const bad = [true, ' ', '', [], [100000], '0x186a0', '1e5', '-5', -5, NaN, Infinity, '12x', {}, null, undefined].map(num);
-        const good = [num(0), num(100000), num('100000'), num({ toNumber: () => 1e9 }), num(1.5)];
-        const malformedOk = bad.every((x) => x === null) && good.join() === '0,100000,100000,1000000000,1.5';
-        const acct4 = { userId: 'bounds' };
-        const at = (st) => { lm.user = Object.assign({ level: 0, stats: st }, acct4); return update().earned; };
-        const edge = (stat, id, n) => !at({ [stat]: n - 1 }).includes(id) && at({ [stat]: n }).includes(id);
-        store.delete('lmBadges');
-        const bounds = edge('gamesPlayed', 'games4', 10000) && edge('gamesPlayed', 'games6', 100000) && edge('highestMass', 'mass4', 100000) && edge('highestMass', 'mass5', 200000) &&
-            edge('massConsumed', 'eat4', 100000000) && edge('massConsumed', 'eat5', 1000000000) && edge('longestTimeAlive', 'life4', 7200) && edge('longestTimeAlive', 'life5', 10800);
-        store.delete('lmBadges');
-        const junk = at({ gamesPlayed: [100000], highestMass: true, massConsumed: '0x3b9aca00', longestTimeAlive: ' ' });
-        const exact = at({ massConsumed: 5, _lmMassConsumedExact: '1000000000' }).includes('eat5');
-        check('#205 R2 badges: malformed numbers are unknown (no badge), digit strings and Longs count; each new tier at its threshold -1 / exact; the exact mass consumed digits first', malformedOk && bounds && junk.length === 0 && exact);
-        if (!(malformedOk && bounds && junk.length === 0 && exact))
-            console.log('  ' + JSON.stringify({ malformedOk, bad, good, bounds, junk, exact }));
-    }
-    /* a logout (continuelogout calls _lmBadgesReset): the previous account's Badges button, its open badge window
-     * and the daily trophy line leave #user-stats, its numbers are forgotten (a language change draws nothing) and
-     * an evaluation scheduled before the logout does not run */
+    lm.user = null;
+    const noAcct = legacy().acct === '' && /modules\.daily\.legacyNoAccount/.test(html());
+    store.set('lmBadges', '{broken');
+    lm.user = { userId: 'owner' };
+    const broken = legacy().earned.length === 0 && store.get('lmBadges') === '{broken';
+    store.set('lmBadges', raw);
+    const untouched = store.get('lmBadges') === raw && writes.length === 0 && toasts.length === 0;
+    check('#223 B6 legacy badges read only: login / game over stats and the match history evaluate, write and toast nothing; lmBadges stays byte for byte; the Legacy tab lists the account\'s earned badges of its game (none for the other game or without an account; a broken record shows none and is not rewritten)', listOk && elNone && noAcct && broken && untouched);
+    if (!(listOk && elNone && noAcct && broken && untouched))
+        console.log('  ' + JSON.stringify({ listOk, elNone, noAcct, broken, untouched, writes, toasts, ids: mine.earned.map((d) => d.id) }));
+    /* a logout (continuelogout calls _lmBadgesReset): the Daily Challenges entry and window (and the ids of the
+     * old Badges button, its window and the trophy line) leave #user-stats; a pending read is dropped (new generation) */
     {
         const host = new Map();
         const put = (id) => { const e = { id, parentNode: { removeChild: (x) => { host.delete(x.id); x.parentNode = null; } } }; host.set(id, e); };
-        ['lm-badges', 'lm-badges-modal', 'lm-live-trophies-profile', 'stats-content'].forEach(put);
-        const pending = [];
-        let cleared = 0;
-        const doc = hb['document'], st = hb['setTimeout'], ct = hb['clearTimeout'];
+        ['lm-daily-challenges', 'lm-daily-modal', 'lm-badges', 'lm-badges-modal', 'lm-live-trophies-profile', 'stats-content'].forEach(put);
+        const doc = hb['document'];
         hb['document'] = { getElementById: (id) => host.get(id) || null };
-        hb['setTimeout'] = (fn) => { pending.push(fn); return pending.length; };
-        hb['clearTimeout'] = () => { cleared++; pending.length = 0; };
-        lm.user = { userId: 'owner', level: 80, stats: { gamesPlayed: 100000 } };
-        vm.runInContext('_lmBadgesSchedule', hb)({ gamesPlayed: 100000 }, lm.user);
-        const scheduled = pending.length === 1;
-        lm.user = null;
+        const gen0 = vm.runInContext('_lmDcGen', hb);
+        vm.runInContext("_lmDcView.hist = [{ id: 'x' }]; _lmDcView.histScope = 'agario:1';", hb);
         hb['_lmBadgesReset']();
-        const state = vm.runInContext('_lmBadgesState', hb);
-        const gone = !host.has('lm-badges') && !host.has('lm-badges-modal') && !host.has('lm-live-trophies-profile') && host.has('stats-content');
-        const forgotten = state.m === null && state.earned.length === 0 && vm.runInContext('_lmBadgeStats === null && _lmBadgeStatsUser === null && _lmBadgeTimer === 0', hb) === true;
-        const noRun = scheduled && cleared === 1 && pending.length === 0;
+        const gone = ['lm-daily-challenges', 'lm-daily-modal', 'lm-badges', 'lm-badges-modal', 'lm-live-trophies-profile'].every((id) => !host.has(id)) && host.has('stats-content');
+        const forgotten = vm.runInContext('_lmDcGen', hb) > gen0 && vm.runInContext("_lmDcView.hist.length === 0 && _lmDcView.histScope === ''", hb) === true;
         hb['document'] = doc;
-        hb['setTimeout'] = st;
-        hb['clearTimeout'] = ct;
-        check('#205 badges after a logout: the previous account\'s Badges button, badge window and daily trophy line removed, its numbers forgotten, a scheduled evaluation dropped', gone && forgotten && noRun);
-        if (!(gone && forgotten && noRun))
-            console.log('  ' + JSON.stringify({ gone, forgotten, noRun, left: [...host.keys()], state }));
+        check('#223 B6 after a logout: the Daily Challenges entry and window (and the old Badges ids) removed, a pending read dropped, the history forgotten', gone && forgotten);
+        if (!(gone && forgotten))
+            console.log('  ' + JSON.stringify({ gone, forgotten, left: [...host.keys()] }));
     }
 }
 /* #146 LM-MED-CLIP-OWNER / LM-MED-CLIP-END: the real pickVideoMime, stopVideoClip and toggleVideoClip of

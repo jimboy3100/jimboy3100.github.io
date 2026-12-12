@@ -67,8 +67,6 @@
             this._lmStatsView = { allTimeScore: allTimeScore, gamesPlayed: gamesPlayed, avgMass: _lmAvgMass, highestMass: highestMass,
                 longestTimeAlive: longestTimeAlive, massConsumed: massConsumed, mostCellsEaten: mostCellsEaten };
             this._lmRenderStats();
-            /* badges grid in the profile and at most one "Badge unlocked" toast (computed after this update) */
-            try { if (typeof window._lmBadgesSchedule === 'function') window._lmBadgesSchedule(s, this.user); } catch (e) { }
         },
         /* #204: a profile number in the chosen language (lmUtil.fmtCount: grouped, every digit of a
          * uint64 decimal string kept, a dash stays a dash); as it is on a page whose lmUtil is older */

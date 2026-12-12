@@ -406,6 +406,9 @@ interface LmToastrOptions {
     closeButton?: boolean; preventDuplicates?: boolean; onclick?: (() => void) | null;
     /* Legend Mod's, toastr ignores it: the toast is private (held while Streamer Mode is on) */
     lmPrivate?: LmToastPrivate;
+    /* Legend Mod's, toastr ignores it: the Notification centre category it is filed in (notifications.js
+     * CATEGORIES), whatever its translated text says */
+    lmCategory?: string;
     [opt: string]: unknown;
 }
 /* a toastr call (message, title, options): the toast's jQuery element (the vendor, lib-guard's stand-in

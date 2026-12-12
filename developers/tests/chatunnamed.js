@@ -5460,6 +5460,17 @@ function miniScriptsChecks() {
     const unknownKinds = [...used].filter((k) => kinds.indexOf(k) < 0);
     const allKinds = ['chat', 'mention', 'invite', 'server', 'account', 'party'].every((k) => used.has(k));
     check('#195 Streamer Mode toasts: while on, only the toasts their callers name private (lmPrivate: chat, mention, invite, server, account, party) are held; game and system notices (Brewing, respawn, connection, the Multibox login notice, errors) still show; off, a private toast shows marked lm-private-toast; every lmPrivate in the page scripts is a held kind', gameShown && privateHeld && offShown && unknownKinds.length === 0 && allKinds, JSON.stringify({ gameShown, privateHeld, offShown, unknownKinds, used: [...used], shown, marked }));
+    /* #223 B6: a toast filed by the category its caller names (lmCategory), whatever its translated text says; an
+     * unknown one falls back to the words. The Daily Challenges unlock (live-game.js) names 'achievements'. */
+    {
+        const nc = NA._core;
+        const named = nc.namedCategory({ lmCategory: 'achievements' }) === 'achievements' && nc.namedCategory({ lmCategory: 'nope' }) === '' && nc.namedCategory(null) === '';
+        const filed = nc.makeItem('success', 'Abzeichen freigeschaltet: Tag 12', '', 1, 0, 'achievements').c === 'achievements' &&
+            nc.makeItem('success', 'Abzeichen freigeschaltet: Tag 12', '', 2, 0, '').c === 'other' && nc.makeItem('success', 'Badge unlocked', '', 3, 0, 'bogus').c === 'achievements';
+        const lg = fs.readFileSync(path.join(_root, 'LMexpress/challenges/core/live-game.ts'), 'utf8');
+        const caller = /lmCategory: 'achievements'/.test(lg) && /toastr\.success\(html, '', opts\)/.test(lg);
+        check('#223 B6 Notification centre: a toast naming its category (lmCategory) is filed there whatever its language; an unknown category falls back to its words; the Daily Challenges unlock names achievements', named && filed && caller, JSON.stringify({ named, filed, caller }));
+    }
     /* --- panel-toggles closes the Mini Scripts panel with its row; Copy Names is gone --- */
     let closed = 0;
     const ptStates2 = {};
