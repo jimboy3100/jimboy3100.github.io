@@ -153,10 +153,13 @@
             var raw = localStorage.getItem(FAKE_LS_KEY);
             if (!raw)
                 return;
+            /* the stored text is untrusted: either the rows array or the { clearPending, rows }
+             * record saveFakeLocal writes while a clear is pending */
             var arr = JSON.parse(raw);
             /* A clear that has not committed must survive a reload. The same record holds only
              * post-clear observations, so there is no split marker/mirror write window. */
-            if (arr && arr.clearPending === true && Array.isArray(arr.rows)) {
+            if (typeof arr === 'object' && arr !== null && 'clearPending' in arr && arr.clearPending === true
+                && 'rows' in arr && Array.isArray(arr.rows)) {
                 _fakeClearPending = true;
                 endFakeObs();
                 arr = arr.rows;
