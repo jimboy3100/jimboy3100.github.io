@@ -1,4 +1,4 @@
-/* PRO GAMING, candidate revision 1 for monthly category 01-22 (#223: moved from 01-06, where Clan Warfare
+/* PRO GAMING, candidate revision 1 for monthly category 01-22 (#223: retargeted from 01-06, where Clan Warfare
  * of #221 is the owner-requested day; unpublished until the owner accepts the date). Pure grouped-day
  * rules; no shared SDK changes. */
 (function () {

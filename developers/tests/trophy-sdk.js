@@ -1138,9 +1138,9 @@ async function candidateTests() {
         descs.every((d, i) => d.date === '01-0' + (i + 1) && d.revision === 1 && d.apiVersion === 3 && d.trials.length === 5 &&
             [...d.capabilities].sort().join() === days[i].requiredCapabilities.map(c => c.id).sort().join()) &&
         ['day.ts', 'day.js', 'description.json'].every(f => !fs.existsSync(path.join(root, 'LMexpress/challenges/days/01-03/r1', f))), [manifest, descs.map(d => d.capabilities)]);
-    /* PRO GAMING (#223): moved from 01-06 to the unpublished candidate 01-22; never in the manifest */
-    const pro = await C.loadDay('01-22', 1, async () => { new Function('DailyTrophies', read('LMexpress/challenges/sdk/candidates/01-22-r1/day.js'))(C); });
-    const proDesc = json('LMexpress/challenges/sdk/candidates/01-22-r1/description.json');
+    /* PRO GAMING (#223): retargeted from 01-06 to category 01-22, an unpublished candidate (folder candidates/01-06-r1); never in the manifest */
+    const pro = await C.loadDay('01-22', 1, async () => { new Function('DailyTrophies', read('LMexpress/challenges/sdk/candidates/01-06-r1/day.js'))(C); });
+    const proDesc = json('LMexpress/challenges/sdk/candidates/01-06-r1/description.json');
     check('K4b the PRO GAMING candidate (01-22) negotiates, matches its description and is not published', C.negotiate(pro.requiredCapabilities, A.descriptor, A.mode).ok && manifest.days.every(d => d.date !== '01-22') && proDesc.date === '01-22' && proDesc.revision === 1 && proDesc.apiVersion === 3 && proDesc.capabilities.join() === pro.requiredCapabilities.map(x => x.id).join() && proDesc.trials.length === 5 && proDesc.trials.every((t, i) => t.slot === i + 1 && t.trophies === i + 1), proDesc);
     /* through the SDK runtime with an adapter that offers everything they need: frames they accept */
     for (let i = 0; i < 3; i++) {
