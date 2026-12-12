@@ -958,19 +958,25 @@ async function candidateTests(): Promise<void> {
     const gaps = days.map(d => C.negotiate(d.requiredCapabilities, A.descriptor, A.mode));
     check('K2 on Legend Mod all three candidates negotiate; January 3 remains unpublished',
         gaps.every((g, i) => g.ok === !JAN_MISSING_ON_LM[i] && g.missing.map(m => m.id).sort().join() === JAN_MISSING_ON_LM[i] && g.missing.every(m => m.reason === 'declared' && m.detail.length > 10)), gaps.map(g => g.missing.map(m => m.id + ':' + m.reason)));
-    /* the published days (manifest.json): January 1 and 2; each description is API 3 and
-     * declares the capabilities its package requires; January 3 (alternative rules pending approval) is not published */
+    /* the published days (manifest.json): the whole January calendar (#223, owner approval 2026-12-12), one
+     * revision per category: revision 2 for January 11 and 12 (January 12 revision 1 must never be published:
+     * it would negotiate observe.input@2 with another meaning), revision 1 for every other day; the January 1
+     * and 2 descriptions are API 3 and declare the capabilities their packages require */
     const manifest = json('LMexpress/challenges/manifest.json') as { schemaVersion: number; days: { date: string; revision: number }[] };
     const descs = [0, 1].map(i => json('LMexpress/challenges/days/01-0' + (i + 1) + '/r1/description.json') as { date: string; revision: number; apiVersion: number; capabilities: string[]; trials: { slot: number }[] });
-    check('K4 January 1 and 2 are published (manifest revision 1, API 3 descriptions listing their requirements, five trials); January 3 is not (its package days/01-03/r1 is staged, #223 B2)',
-        manifest.schemaVersion === 1 && manifest.days.map(d => d.date + '/r' + d.revision).join() === '01-01/r1,01-02/r1' &&
+    const calendar = Array.from({ length: 31 }, (_, i) => '01-' + String(i + 1).padStart(2, '0'));
+    check('K4 the 31 January categories are published once each in date order (revision 2 for January 11 and 12, never January 12 revision 1, revision 1 otherwise); January 1 and 2 are API 3 descriptions listing their requirements, five trials',
+        manifest.schemaVersion === 1 && manifest.days.map(d => d.date + '/r' + d.revision).join() === calendar.map(d => d + '/r' + (d === '01-11' || d === '01-12' ? 2 : 1)).join() &&
         descs.every((d, i) => d.date === '01-0' + (i + 1) && d.revision === 1 && d.apiVersion === 3 && d.trials.length === 5 &&
             [...d.capabilities].sort().join() === (days[i] as TrophyGroupedDay).requiredCapabilities.map(c => c.id).sort().join()) &&
-        manifest.days.every(d => d.date !== '01-03'), [manifest, descs.map(d => d.capabilities)]);
-    /* PRO GAMING (#223): retargeted from 01-06 to category 01-22, an unpublished candidate (folder candidates/01-06-r1); never in the manifest */
+        !manifest.days.some(d => d.date === '01-12' && d.revision === 1) &&
+        manifest.days.every(d => fs.existsSync(path.join(root, 'LMexpress/challenges/days', d.date, 'r' + d.revision, 'day.js'))), [manifest, descs.map(d => d.capabilities)]);
+    /* PRO GAMING (#223): retargeted from 01-06 to category 01-22, an unpublished candidate (folder candidates/01-06-r1);
+     * category 01-22 publishes its own package (days/01-22/r1, The Art of Precision, D2), never the candidate */
     const pro = await C.loadDay('01-22',1,async()=>{new Function('DailyTrophies',read('LMexpress/challenges/sdk/candidates/01-06-r1/day.js'))(C);});
     const proDesc = json('LMexpress/challenges/sdk/candidates/01-06-r1/description.json') as {date:string;revision:number;apiVersion:number;capabilities:string[];trials:{slot:number;trophies:number}[]};
-    check('K4b the PRO GAMING candidate (01-22) negotiates, matches its description and is not published', C.negotiate(pro.requiredCapabilities,A.descriptor,A.mode).ok && manifest.days.every(d => d.date !== '01-22') && proDesc.date === '01-22' && proDesc.revision === 1 && proDesc.apiVersion === 3 && proDesc.capabilities.join() === pro.requiredCapabilities.map(x=>x.id).join() && proDesc.trials.length === 5 && proDesc.trials.every((t,i)=>t.slot===i+1&&t.trophies===i+1), proDesc);
+    const day22 = json('LMexpress/challenges/days/01-22/r1/description.json') as {title:string};
+    check('K4b the PRO GAMING candidate (01-22) negotiates and matches its description; category 01-22 publishes its own package, not the candidate', C.negotiate(pro.requiredCapabilities,A.descriptor,A.mode).ok && manifest.days.some(d => d.date === '01-22' && d.revision === 1) && day22.title !== (proDesc as unknown as {title:string}).title && proDesc.date === '01-22' && proDesc.revision === 1 && proDesc.apiVersion === 3 && proDesc.capabilities.join() === pro.requiredCapabilities.map(x=>x.id).join() && proDesc.trials.length === 5 && proDesc.trials.every((t,i)=>t.slot===i+1&&t.trophies===i+1), proDesc);
     /* through the SDK runtime with an adapter that offers everything they need: frames they accept */
     for (let i = 0; i < 3; i++) {
         const day = days[i] as TrophyGroupedDay, ids = JAN[i] as readonly string[];
@@ -2733,8 +2739,10 @@ async function clanFfaRuleTests(): Promise<void> {
         JSON.stringify(description.capabilities) === JSON.stringify(day.requiredCapabilities.map(r => r.id)) && description.trials.length === 5 &&
         description.trials.every((t, i) => t.slot === i + 1 && t.trophies === i + 1) &&
         !day.requiredCapabilities.some(r => r.id === 'observe.party' || r.id === 'party.ownership'));
-    const manifest = json('LMexpress/challenges/manifest.json') as { days: { date: string }[] };
-    check('JAN6 R26 not published: the manifest does not list 01-06 (thresholds need real clan play first)', !manifest.days.some(x => x.date === '01-06'));
+    const manifest = json('LMexpress/challenges/manifest.json') as { days: { date: string; revision: number }[] };
+    const menu = read('LMexpress/engine/core/app/app-menu-build.ts'), settingsSrc = read('LMexpress/engine/core/settings/map-settings.ts');
+    check('JAN6 R26 published as revision 1 (#223, owner approval 2026-12-12) and still opt-in: clanTrophyReports defaults off and has its switch in Settings > Chat',
+        manifest.days.some(x => x.date === '01-06' && x.revision === 1) && /clanTrophyReports: false,/.test(settingsSrc) && /"agarToolTeam", "clanTrophyReports"/.test(menu));
 }
 
 /* negotiation: the Legend Mod adapter of contract 1.4.0 offers the family; an adapter of 1.3.0 does not */

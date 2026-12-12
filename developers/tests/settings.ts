@@ -2416,7 +2416,8 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         for (const f of fs.readdirSync(path.join(root, d))) {
             const p = d + '/' + f;
             if (fs.statSync(path.join(root, p)).isDirectory()) { if (!/^(vendor|extension|node_modules)$/.test(f)) walk(p, out); }
-            else if (/\.js$/.test(f) && !/sniff|\.user\.js$/.test(f)) out.push(p);
+            /* a day package's tests.js (LMexpress/challenges) is a node test, not runtime code: it reads no setting of the page */
+            else if (/\.js$/.test(f) && !/sniff|\.user\.js$/.test(f) && !(f === 'tests.js' && /^LMexpress\/challenges\//.test(d))) out.push(p);
         }
         return out;
     };

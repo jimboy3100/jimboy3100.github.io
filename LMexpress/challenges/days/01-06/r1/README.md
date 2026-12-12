@@ -14,7 +14,7 @@ identity. The family, its builder rules and its canonical validation are specifi
 `../../../sdk/spec/evidence.md` ("clanFfa") and `../../../sdk/spec/observations.md` ("clan"); Legend
 Mod's source is `../../../core/clan-ffa.ts` (`../../../sdk/adapters/legend-mod/README.md` "Clan").
 
-- Opt-in (`clanTrophyReports`, off by default; no menu control before publication), a logged-in
+- Opt-in (`clanTrophyReports`, off by default; its switch is in Settings > Chat), a logged-in
   Agar.io account, a clan tag and the official FFA server: otherwise the family is unavailable and
   nothing counts (fail closed).
 - One report per account about once a second, from the earning player's main connection only (no
@@ -66,7 +66,12 @@ through the Legend Mod adapter and the attachment P1-P4, the participants source
 `node developers/tests/live-trophies.js` S6 (the staged folder); the relay's Rust test
 `opcode47_clan_report_room_and_rate_bounds` (`server/lm-team-relay`).
 
-## Before publication
+## Publication (#223, 2026-12-12)
+
+Published as revision 1 with the January calendar (owner decisions of 2026-12-12: D1 option (a), D15
+automated certification; `../../../INVENTORY.md` "Certification"). The reports stay opt-in: the
+switch "Clan Warfare trophies: send my progress to my clan room" (Settings > Chat) is off by default.
+The steps that led there:
 
 1. Agile relay with command 16 (`server/lm-team-relay`): **deployed 2026-12-12** (`lm-team-relay.service`,
    master source 0d3e35e269, its 31 Rust tests passing; an automated two-client check relayed command 16
@@ -76,5 +81,7 @@ through the Legend Mod adapter and the attachment P1-P4, the participants source
    staging path (`../../../LIVE.md` "Staging": `LMLiveGame.stage('01-06', 1)` on each tester's page): no manifest
    entry and no production trophy. Intervals are fractional milliseconds (monotonic clock, #221 JAN6-R01): the
    evaluator accepts them, keeps the fraction in memory and persists whole milliseconds only.
-3. Owner approval; then add the menu control for the opt-in and `{ "date": "01-06", "revision": 1 }`
-   to the manifest.
+3. Owner approval (2026-12-12); the menu control for the opt-in and `{ "date": "01-06", "revision": 1 }`
+   in the manifest are in place. The thresholds were checked by the automated certification only: real
+   clan play may still show they need tuning, which a revision 2 would do (a published revision never
+   changes in place).

@@ -430,6 +430,11 @@
       "owner": "respawn",
       "default": false
     },
+    "clanTrophyReports": {
+      "label": "Clan Warfare trophies: send my progress to my clan room",
+      "owner": "daily trophies (challenges/core/live-game, clan-ffa)",
+      "default": false
+    },
     "animatedRainbowColor": {
       "label": "Animated rainbow colors",
       "owner": "cells",

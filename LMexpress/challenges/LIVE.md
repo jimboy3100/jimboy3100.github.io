@@ -1,12 +1,13 @@
 # Live daily trophies: external package API v2
 
-Status (#143): `manifest.json` lists January 1 and January 2 (`days/01-01/r1/`, `days/01-02/r1/`),
-both grouped days of the Daily Trophy SDK (API 3, `sdk/`), published with the owner's approval of
-2026-12-08 while the certification of the Legend Mod adapter's offers on official captures is still
-pending (`sdk/adapters/legend-mod/README.md`). January 6 (Clan Warfare, #221, `days/01-06/r1/`,
-`observe.clan-ffa`) is staged in its folder but not listed: its thresholds wait for calibration in
-real clan play. The other categories (January 3-31) are candidates or not written yet: INVENTORY.md lists
-each one, its evidence, gaps and owner decisions (#223). No version 2 day is published. Each day's package
+Status (#143, #223): `manifest.json` lists the whole calendar, January 1 to 31 (`days/01-DD/rN/`,
+revision 2 for January 11 and 12, revision 1 otherwise), all grouped days of the Daily Trophy SDK (API 3,
+`sdk/`). January 1 and 2 were published with the owner's approval of 2026-12-08, the other 29 days
+with the approval of 2026-12-12 after their automated certification (INVENTORY.md "Certification": an
+offline browser run of every staged package, the Practice engine's reachability estimates and the
+cross-calendar balance check). Certification of the Legend Mod adapter's offers on official captures is
+still pending (`sdk/adapters/legend-mod/README.md`). January 6 (Clan Warfare, #221) counts only for
+players who turn its reports on (`clanTrophyReports`, Settings > Chat). No version 2 day is published. Each day's package
 (rules, thresholds, tests, texts, banner) is authored separately and published only after owner
 approval.
 

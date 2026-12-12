@@ -25,7 +25,7 @@ the owner's approval.
   update and the 5 s after it; credited at the first update 5 s after the capture.
 - Slot 3 Target Selection: four precision captures of at least 300 within 30 s (first to fourth); a credited
   selection clears the window; five selections.
-- Slot 4 Controlled Chaos: precision captures by four different own cells within 30 s; a credited chain clears
+- Slot 4 Precision Under Pressure: precision captures by four different own cells within 30 s; a credited chain clears
   the window; three chains.
 - Slot 5 The Professional: in one run without hostile loss, 20 precision captures and 15,000 enemy mass, then
   a fresh rank 1 to 3 of the earning life with at least ten listed rows before the run ends.

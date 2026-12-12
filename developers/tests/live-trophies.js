@@ -19,12 +19,11 @@ const testHelpers = require("./lib/test-helpers");
 const root = path.join(__dirname, '..', '..');
 const BASE = 'https://www.legendmod.ml/';
 const FIXTURE = 'developers/tests/fixtures/live-day-fixture.js', FIXTURE3 = 'developers/tests/fixtures/trophy-day-fixture.js';
-/* the published days (manifest.json, owner approval 2026-12-08) */
-const PUBLISHED = ['01-01', '01-02'];
-/* staged in its date folder, complete but not in the manifest: January 6, Clan Warfare (#221: its
- * thresholds need real clan play first); the #223 batch B4 packages (each with its tests.js), staged
- * until certification on official captures and the owner's approval */
-const STAGED = ['01-06', '01-18', '01-19', '01-20', '01-21', '01-22', '01-23', '01-24'];
+/* the published days (manifest.json): January 1 and 2 (owner approval 2026-12-08), the whole January
+ * calendar since #223 (owner approval 2026-12-12, after the automated certification); one revision per
+ * category: revision 2 for January 11 and 12 (January 12 revision 1 is never published), 1 otherwise */
+const PUBLISHED = Array.from({ length: 31 }, (_, i) => '01-' + String(i + 1).padStart(2, '0'));
+const REVISION = (category) => category === '01-11' || category === '01-12' ? 2 : 1;
 let fail = 0;
 const check = (n, c, info) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || info === undefined ? '' : '  [' + JSON.stringify(info) + ']')); if (!c)
     fail++; };
@@ -1099,29 +1098,33 @@ async function partyLocalCandidateTests() {
 }
 async function publishedTests() {
     const at = (date) => Date.UTC(2027, Number(date.slice(0, 2)) - 1, Number(date.slice(3)), 12);
-    for (const date of [...PUBLISHED, '02-01', '06-02', '12-01', '12-02']) {
-        const category = '01-' + date.slice(3);
+    /* FFA days (their own revision, the monthly reuse of a category in another month); the mode-bound
+     * days (7 Experimental, 8 Party, 9 Teams/BR, 10 Expanding Land) are covered by their package tests
+     * and the collector's mode checks */
+    for (const date of ['01-01', '01-02', '01-31', '02-01', '06-02', '12-01', '12-12']) {
+        const category = '01-' + date.slice(3), rev = 'r' + REVISION(category);
         const p = page([], 'free', undefined, { wall: at(date) });
         const a = own(p, 91, 60);
         p.conn.play = true;
         p.conn._lmLife = 1;
         p.game().spawn(p.conn);
-        await until(() => !!p.hooks() && p.loads.indexOf('trophyDay:' + category + '/r1') >= 0);
+        await until(() => !!p.hooks() && p.loads.indexOf('trophyDay:' + category + '/' + rev) >= 0);
         await quiet();
         for (let i = 0; i < 3; i++)
             p.packet(h => { h.eat(p.conn, 91, a, 750 + i, { id: 750 + i, targetSize: 10, size: 10, isFood: true }); });
         await quiet();
         p.intervals.forEach(f => f());
         const hud = p.created[p.created.length - 1], text = hud ? String(hud['textContent']) : '';
-        const desc = JSON.parse(fs.readFileSync(path.join(root, 'LMexpress/challenges/days/' + category + '/r1/description.json'), 'utf8'));
-        check('J' + date + ' on ' + date + ' (UTC) the published day loads (SDK, adapter, its day.js; no API 2 runtime), negotiates with Legend Mod and tracks: the collector is on, the HUD shows its five slots', desc.apiVersion === 3 && p.loads.join() === 'challengeSdk,trophyCore,trophyBrowser,trophyAdapter,trophyDay:' + category + '/r1' && p.game().reason() === '' &&
+        const desc = JSON.parse(fs.readFileSync(path.join(root, 'LMexpress/challenges/days/' + category + '/' + rev + '/description.json'), 'utf8'));
+        check('J' + date + ' on ' + date + ' (UTC) the published day loads (SDK, adapter, its day.js; no API 2 runtime), negotiates with Legend Mod and tracks: the collector is on, the HUD shows its five slots', desc.apiVersion === 3 && p.loads.join() === 'challengeSdk,trophyCore,trophyBrowser,trophyAdapter,trophyDay:' + category + '/' + rev && p.game().reason() === '' &&
             !p.toasts.some(t => /not\./.test(t)) && new RegExp('modules\\.live\\.title ' + date).test(text) && [1, 2, 3, 4, 5].every(s => text.indexOf(s + '★ ') >= 0), [p.loads, p.game().reason(), p.toasts, text]);
         await p.game().stop();
     }
-    /* January 3 (the FFA alternative is unpublished pending owner approval) and a date
-     * of no day: one manifest read, no runtime, no package, no collector */
+    /* every UTC date has a published category now (the empty manifest is C1); a manifest that does not
+     * list the date's category: one manifest read, no runtime, no package, no collector */
     for (const date of ['01-03', '06-15', '12-31']) {
-        const p = page([], 'free', undefined, { wall: at(date) });
+        const p = page([{ date: '01-01', revision: 1 }], 'free');
+        p.setWall(at(date));
         own(p, 92, 60);
         p.conn.play = true;
         p.conn._lmLife = 1;
@@ -1129,7 +1132,7 @@ async function publishedTests() {
         await until(() => p.game().reason() === 'unpublished');
         p.game().spawn(p.conn);
         await settle();
-        check('J' + date + ' on ' + date + ' (no published day) only the metadata reader loads: one manifest read, the runtime stays unloaded, no collector', p.loads.join() === 'challengeSdk' && p.fetches.length === 1 && /manifest\.json$/.test(p.fetches[0] || '') && !p.hooks() && p.game().reason() === 'unpublished', [p.loads, p.fetches]);
+        check('J' + date + ' on ' + date + ' (its category not listed) only the metadata reader loads: one manifest read, the runtime stays unloaded, no collector', p.loads.join() === 'challengeSdk' && p.fetches.length === 1 && /manifest\.json$/.test(p.fetches[0] || '') && !p.hooks() && p.game().reason() === 'unpublished', [p.loads, p.fetches]);
     }
 }
 const JIM_SRC = () => sourcePaths.readSource(sourcePaths.resolvePath('ogario/ogario.v4.js')).replace(/\r\n/g, '\n');
@@ -1734,10 +1737,10 @@ function sourceTests() {
     check('S7 the Profile line loads live-game.js as the spawn loader does and is read only when the profile stats open', fl.indexOf("L.load('liveGame', 'https://www.legendmod.ml/LMexpress/challenges/core/live-game.js?v=' + v())") > 0 && /var v = function \(\) \{ return window\.OgVer \|\| ''; \}/.test(fl) &&
         show > 0 && call > show && call - show < 300);
     const manifest = JSON.parse(fs.readFileSync(path.join(root, 'LMexpress/challenges/manifest.json'), 'utf8'));
-    check('S5 the publication manifest lists exactly the owner-approved days: January 1 and 2, revision 1 (monthly cadence)', manifest.cadence === 'monthly' && JSON.stringify(manifest.days) === JSON.stringify(PUBLISHED.map(date => ({ date, revision: 1 }))), manifest.days);
+    check('S5 the publication manifest lists exactly the owner-approved days: the 31 January categories in date order, revision 2 for January 11 and 12, 1 otherwise (monthly cadence)', manifest.cadence === 'monthly' && JSON.stringify(manifest.days) === JSON.stringify(PUBLISHED.map(date => ({ date, revision: REVISION(date) }))), manifest.days);
     const daysDir = path.join(root, 'LMexpress/challenges/days');
     let dirs = 0;
-    const other = [], published = {}, staged = {};
+    const other = [], published = {};
     for (const d of fs.readdirSync(daysDir)) {
         if (d === 'README.md')
             continue;
@@ -1754,23 +1757,18 @@ function sourceTests() {
         walk(path.join(daysDir, d));
         if (PUBLISHED.indexOf(d) >= 0)
             published[d] = files;
-        else if (STAGED.indexOf(d) >= 0 || (/^01-/.test(d) && files.length))
-            staged[d] = files;
         else
             other.push(...files.map(f => d + '/' + f));
     }
-    /* any date folder that holds files and is not published is a staged package of a #223 batch
-     * (days/README.md): one revision folder rN holds the day, its description and its banner page; a
-     * staged one may add its README and its package tests; never in the manifest until approved */
-    const complete = (files, extra) => {
-        const revs = [...new Set(files.map(f => f.split('/')[0]))], r = revs[0] || '';
-        return revs.length === 1 && /^r[1-9]$/.test(r) &&
-            ['day.ts', 'day.js', 'description.json', 'banner/index.html', 'banner/style.css', 'banner/banner.webp'].every(f => files.indexOf(r + '/' + f) >= 0) &&
-            files.every(f => /^r[1-9]\/(day\.(ts|js)|description\.json|banner\/)/.test(f) || (!!extra && /^r[1-9]\/(README\.md|tests\.js)$/.test(f)));
-    };
-    const listed = manifest.days.map(x => x.date);
-    check('S6 31 active monthly categories: only the published January 1 and 2 hold a published package and every staged date (January 6 and the #223 batches) one complete package (day, description, banner; a README and tests.js allowed, no manifest entry); every other day folder only .gitkeep', dirs === 31 && other.length === 0 && PUBLISHED.every(d => complete(published[d] || [])) && STAGED.every(d => !!staged[d]) &&
-        Object.keys(staged).every(d => complete(staged[d] || [], true) && listed.indexOf(d) < 0), [other.slice(0, 5), published, staged]);
+    /* days/README.md: a revision folder rN holds the day, its description and its banner page, and may add
+     * its README and its package tests; it is the manifest's revision (January 11 and 12 revision 1 are only
+     * the reserved empty folders, .gitkeep: revision 1 of both stayed a candidate in sdk/candidates/) */
+    const complete = (files, r) => ['day.ts', 'day.js', 'description.json', 'banner/index.html', 'banner/style.css', 'banner/banner.webp'].every(f => files.indexOf(r + '/' + f) >= 0) &&
+        files.filter(f => f.split('/')[0] === r).every(f => /^r[1-9]\/(day\.(ts|js)|description\.json|banner\/|README\.md$|tests\.js$)/.test(f));
+    check('S6 31 active monthly categories, each holding exactly one package, complete, of its manifest revision (day, description, banner; a README and tests.js allowed); no other file under days/ (.gitkeep aside)', dirs === 31 && other.length === 0 && PUBLISHED.every(d => {
+        const files = published[d] || [];
+        return complete(files, 'r' + REVISION(d)) && files.every(f => f.split('/')[0] === 'r' + REVISION(d));
+    }), [other.slice(0, 5), published]);
 }
 /* ---- the collector's observation families (contract 1.3.0, sdk/adapters/legend-mod/README.md
  * "Families"): built only while the day's plan requests them, from the existing hooks ---- */

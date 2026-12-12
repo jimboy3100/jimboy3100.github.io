@@ -33,7 +33,7 @@ var defaultmapsettings: LmSettingsValues = {
     autoResp: false,
     deathParticles: true,         /* particle burst when a cell is eaten */
     eatPulse: true,               /* brief size pulse on the eater cell */
-    clanTrophyReports: false,     /* #221 opt-in: on a tracked day requiring observe.clan-ffa (January 6, Clan Warfare), send this player's Clan Warfare report to the clan room of the Agile relay (core/clan-ffa.js); no menu control before the day is published */
+    clanTrophyReports: false,     /* #221 opt-in: on a tracked day requiring observe.clan-ffa (January 6, Clan Warfare), send this player's Clan Warfare report to the clan room of the Agile relay (core/clan-ffa.js); its switch is in Settings > Chat (published with the day, #223) */
     animatedRainbowColor: false,
     autoZoom: false,
     highDPI: true,                /* backing store at the screen's pixel ratio, at most 2x (resizeCanvas); off: CSS pixels, stretched (soft edges at 125-150 % scaling). The Battery saver preset turns it off; phones use the ratio either way */
