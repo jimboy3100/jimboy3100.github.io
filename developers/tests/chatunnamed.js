@@ -3047,6 +3047,32 @@ const msgText = (html) => {
     const fit = draws[2];
     check('cell chat: long label fits diameter without stretching or changing anchor', fit.w === 200 && fit.h === 40 && fit.x === -50 && fit.y === 20 && ctx.globalAlpha === 0.8);
 }
+/* #208 ACC-R04: a label raster (cell-labels.js drawTxt, text only) is marked clean for each revision it
+ * draws, so the Pixi stand-in's drawImage (_lmMkClean, render-pixi-label-atlas.js) never probes it with a
+ * 1x1 getImageData (a GPU readback of about 6 ms): a cell on the 2D route whose mass changes redrew its
+ * mass label, and every new revision was probed (500 tilted-accessory bodies: 7 fps against 53) */
+{
+    const labelSrc = fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'world', 'cell-labels.js'), 'utf8');
+    const atlasSrc = fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'render', 'render-pixi-label-atlas.js'), 'utf8');
+    const drawTxtSrc = fnFrom(labelSrc.slice(labelSrc.indexOf('this.drawTxt = ')), 'function (customTxt)');
+    const drawTxt = vm.runInNewContext('(' + drawTxtSrc + ')', { window: { LM_DPR: 1, _lmFontRev: 0 } });
+    let probes = 0;
+    const probe = { width: 0, height: 0, getContext: () => ({ drawImage() { }, getImageData() { probes++; return { data: [0, 0, 0, 0] }; } }) };
+    const mk = vm.runInNewContext('({' + fnFrom(atlasSrc, '_lmMkClean(src) {') + '})', {
+        document: { createElement: () => probe }, HTMLImageElement: function () { }
+    });
+    const cv = { width: 0, height: 0 };
+    const tctx = { scale() { }, strokeText() { }, fillText() { }, measureText: () => ({ width: 10 }) };
+    const label = {
+        txt: '1234', redraw: true, remeasure: true, fontSize: 16, margin: 0, strokeWidth: 2, stroke: true, font: '700 16px Ubuntu',
+        color: '#fff', strokeColor: '#000', txtCanvas: cv, txtCtx: tctx, createCanvas() { }, measureWidth() { return 40; }, measureWidthCustom() { return 40; }
+    };
+    const r1 = drawTxt.call(label), ok1 = mk._lmMkClean(r1);
+    label.txt = '1250';
+    label.redraw = true;
+    const r2 = drawTxt.call(label), ok2 = mk._lmMkClean(r2), again = mk._lmMkClean(r2);
+    check('#208 ACC-R04: a mass label redrawn twice is clean for each revision without a getImageData probe (' + probes + ' probes)', r1 === cv && r2 === cv && r2._lmDrawn === 2 && ok1 && ok2 && again && probes === 0);
+}
 /* "/fr text" (app-chat-upload.js sendChatMessage) sends the line once translateOutgoing settles
  * (i18n/chat-translation.js): a translation request that never answers sends it untranslated after
  * the wait, instead of never; an answer in time sends the translation */
