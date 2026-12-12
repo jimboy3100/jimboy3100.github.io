@@ -98,15 +98,45 @@ On 2026-12-12 five proposals each claimed contract 1.4.0, and three of them fami
 | observe.clan-ffa (Day 6, #221) | master 2a23a351bd | 1.4.0, bit 9 | **1.4.0, bit 9** (first on master; adapter 5) |
 | observe.mode-competition (Day 9) | challenges | 1.4.0, view `competition` | **1.5.0**, no family bit; refused below minor 5 |
 | source.agario.party-local (Day 8 r2) | challenges | 1.4.0 | **1.5.0** (eligibility; opt-in descriptor `6-party-local`) |
-| observe.dyinglight (Day 14) | local branch `jan14-integration-safety` | 1.4.0, bit 9 | reserved **1.6.0, bit 10** |
-| observe.strategy-local (Day 11 r2) | jan11 worktree (staged) | 1.4.0, bit 9 | reserved **1.7.0, bit 11** |
-| assistance.none (Day 15) | lm-january15-candidate (uncommitted) | "since 1.3.0", view `assistance` | reserved **1.8.0**, new view, no family bit |
+| observe.dyinglight (Day 14) | local branch `jan14-integration-safety` | 1.4.0, bit 9 | **1.6.0, bit 10** (landed, B1) |
+| observe.strategy-local (Day 11 r2) | jan11 worktree (staged) | 1.4.0, bit 9 | **1.7.0, bit 11** (landed, B1) |
+| assistance.none (Day 15) | lm-january15-candidate (uncommitted) | "since 1.3.0", view `assistance` | **1.8.0**, new view, no family bit (landed, B1) |
 | presentation.configuration (Master Your Mod) | candidate only | unregistered | only if the owner keeps Master Your Mod: next free minor |
 
-Contract now: 1.5.0, adapter version 6 (`supportedMinor` 5). Nothing existing moved: capability ids,
-revisions, family bits 0-9, messages and checkpoint schemas are unchanged, so every 1.0-1.4 adapter, day,
-checkpoint and award stays valid. The reserved minors are assigned in landing order by the SDK owner
-(batch B1); a proposal that lands out of order takes the next free minor and bit, never a used one.
+Phase 2 (batch B1) landed the reserved minors in order and four more:
+
+| Contract | Addition | Family bit | Adapter (`supportedMinor`) | For |
+| --- | --- | --- | --- | --- |
+| 1.6.0 | `observe.dyinglight` (Dying Light cycle, lives, hits) | 10 | 7 (8) | Day 14 (B3) |
+| 1.7.0 | `observe.strategy-local` (local strategy samples, `sdk/adapters/legend-mod/strategy-source.ts`) | 11 | 7 (8) | Day 11 r2 (B3) |
+| 1.8.0 | `assistance.none` (view `assistance`: no assist feature used this life; a passive audit) | none | 7 (8) | Day 15 (B3) |
+| 1.9.0 | `source.agario.experimental` (requires `source.agario.live`), offered in mode `agario.experimental` only | none | 8 (9) | Day 7 (B2) |
+| 1.10.0 | `source.expandingland.live` (requires `lifecycle`), mode `expandingland.ffa` on the official Expanding Land server; read only: EL daily rewards and `claimDailyChallenge` are untouched | none | 9 (10) | Day 10 (B3) |
+| 1.11.0 | revision 2 of `observe.source` (`border`: the raw map border of the observe.* positions, so a day computes canonical world coordinates) and of `observe.input` (`device`: touch, mouse, pen, keyboard or unknown, from the trusted input event, never the screen size or user agent) | none | 10 (11) | Days 20, 23, 27 (B4, B5) |
+
+Contract now: 1.11.0, Legend Mod adapter version 10 (`supportedMinor` 11); the Party-local descriptor
+`6-party-local` stays at revision 1 offers (`rank.fresh` at 2). Nothing existing moved: capability ids,
+revisions 1, family bits 0-9, messages and checkpoint schemas are unchanged, so every 1.0-1.10 adapter, day,
+checkpoint and award stays valid. A revision 2 is refused below minor 11 (negotiation gap, subscribe throws).
+A later proposal takes the next free minor and bit, never a used one.
+
+What the day batches can use now (B1 also changed the collector, `core/live-game.ts`):
+
+- **B2:** Day 7 must require `source.agario.experimental` (it is offered only in Experimental, so the day
+  stops negotiating on FFA). Day 6 (#221): JAN6-R01 is fixed (fractional `intervalMs` carried exactly, checks
+  JAN6 F1/F2); JAN6-R02 needs nothing at 01-06 after L2.
+- **B3:** Day 10 requires `source.expandingland.live`; Days 12 r2 and 13 share one units rule (1-16 own
+  playing cells of the current generation with fresh world data, mass the sum of floor(r²/100), else 0/0/0 and
+  an incomplete `units` gap); Day 11 r2, 14 and 15 switch to 1.7.0, 1.6.0 and 1.8.0.
+- **B4, B5:** positions: `observe.source@2` border gives canonical coordinates
+  (`(x - (minX+maxX)/2) * 14142.135623730952 / (maxX-minX)`), and `observe.consumption` already carries the
+  eater's pre-eat position (`ex`, `ey`); input source: `observe.input@2` `device` (Day 23). Their
+  conformance checks are trophy-sdk.js B1-9 and B1-10.
+- **Every batch:** a UTC rollover during a live game now ends the old day and starts the next category in the
+  same game, with no retroactive progress (live-trophies G4r, trophy-sdk B1-8); a day package can be tried in
+  a live game without the manifest and without touching the player's trophies:
+  `LMLiveGame.stage('2027-01-06', 1)` (own database `lmLiveTrophiesStaging`, no toast;
+  `LMLiveGame.stage(null)` ends it; LIVE.md "Staging").
 `sdk/spec/versioning.md` ("The 1.x version line") and `sdk/spec/CHANGELOG.md` record it;
 `developers/tests/trophy-sdk.js` S2b checks it.
 
