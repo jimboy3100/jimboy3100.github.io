@@ -1,5 +1,7 @@
 # Day 17: The Art of Survival
 
+**Staged package (#223 B3):** the canonical day is [days/01-17/r1](../../../days/01-17/r1/) (day.ts, description.json, banner and tests.js). This folder is the frozen candidate snapshot it came from; the staged package holds the current rules, and the changes are listed in the decision log of INVENTORY.md.
+
 Monthly category 17, unpublished API 3 candidate. Five slots, 15 trophies. See description.json for the rules. No adapter, renderer, game input, storage or calendar changes. The manifest is untouched.
 
 - Official FFA, one local unit, no known party. Unknown party membership is not proof of no collusion or absence of external helpers.
