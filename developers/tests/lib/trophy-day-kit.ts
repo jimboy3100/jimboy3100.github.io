@@ -89,6 +89,8 @@ export function contract(k: Kit, modes: readonly { readonly label: string; reado
     for (let s = 1 as TrophySlot; s <= 5; s = (s + 1) as TrophySlot) {
         const rows = k.day.create(null).progress(s);
         k.check('slot ' + s + ' objectives start at zero and not done', rows.length > 0 && rows.every(r => r.current === 0 && !r.done && r.target > 0), rows);
+        /* the SDK's own row rule (progressRows): a row it refuses faults the day at its first save */
+        k.check('slot ' + s + ' objective ids and labels pass the SDK row rule', rows.every(r => /^[a-z0-9][a-z0-9_-]{0,31}$/.test(r.id) && r.label.trim().length > 0 && r.label.length <= 80 && r.unit.length <= 16), rows.map(r => r.id));
     }
 }
 

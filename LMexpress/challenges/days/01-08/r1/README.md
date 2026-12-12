@@ -1,0 +1,53 @@
+# January 8, revision 1: Party Domination (staged)
+
+Grouped day (API 3) of the Daily Trophy SDK. **Staged, not published**: `../../../manifest.json` lists it only
+after the owner certifies it on official Party captures (`../../../INVENTORY.md` D15). Five trials, 15 trophies;
+the canonical text is `description.json`, the rules are `day.ts` (built to `day.js` by
+`developers/tools/build-typescript.js`).
+
+## Origin and decision
+
+Owner decision D4: the candidate r2 design, personal contributions in Party context
+(`../../../sdk/candidates/01-08-r2/` @ 83dff5e2b7), packaged as the first released revision (r1 here; the
+candidates `01-08-r1` strict cooperation, never runnable, and `01-08-r2` stay as the candidate record).
+
+## Party context, never proof
+
+The day needs `source.agario.party-local` (the Legend Mod Party-local descriptor and mode only): official Party
+mode, a party token and at least one fresh relay claim of a teammate (membership `claimed`). A relay claim is
+what Legend Mod clients report about themselves, not server-proven membership: it gates the context and is
+never treated as proof of who is in the party. No trial claims a recipient, a teammate's rank or an enemy:
+
+- eject requests are intent, not delivered mass or a recipient;
+- a captured player cell may belong to a teammate (the protocol does not tell, so a party could feed each other
+  for slot 3; documented, not prevented);
+- leaderboard ranks are the player's own.
+
+One local life (no Multibox); an eaten or lost own-unit cell, an input of another life, a missing family or a
+gap ends the attempt.
+
+## Changes from the candidate r2 (INVENTORY.md decision log B2-5)
+
+- slots 4 and 5 need a fresh leaderboard of at least 5 players: first or top three in a near-empty Party room
+  proves nothing;
+- slot 5 holds the top three with 5,000 personal mass for three consecutive minutes (the candidate's 3,000 for
+  one minute was easier than slot 1's five minutes);
+- the slot 3 objective id is `capture-mass`: the SDK refuses upper-case ids, so the candidate's `captureMass`
+  row faulted the day at its first save through the ledger.
+
+The other thresholds are the candidate's, provisional until certification. Checkpoint schema 1.
+
+## Tests
+
+`node LMexpress/challenges/days/01-08/r1/tests.js` (seconds; shared harness
+`developers/tests/lib/trophy-day-kit.js`): every slot below, at and above its threshold; no claim, no
+`claimed` membership, no token, an FFA source, Multibox, another life's input, own-unit mass or a missing
+family give no credit; duplicate, older and unknown evidence, sequence gaps, boundaries, deaths, a new stream,
+reloads, foreign checkpoints; negotiation (Party-local only); the SDK runtime and ledger in the Party-local
+mode over two page loads and a replay. `developers/tests/live-trophies.js` P8 still drives the candidate
+through the real collector.
+
+## Certification still needed (D15)
+
+Official Party captures with permission: the relay claim freshness, the board population of Party rooms, the
+thresholds and the evaluator cost on the packet path. Banner: `banner/` (original artwork, 1200 x 400 WebP).
