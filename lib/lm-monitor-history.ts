@@ -76,25 +76,25 @@
     function decodePlayer(value:unknown):HistoryPlayer {
         const p=requireRecord(value);
         return {
-            player_id:scalar(p.player_id),nickname:str(p.nickname),
-            first_nickname:str(p.first_nickname),first_name:str(p.first_name),
-            last_name:str(p.last_name),aid:scalar(p.aid),agario_uid:scalar(p.agario_uid),
-            agario_level:scalar(p.agario_level),country:str(p.country),
-            tag:str(p.tag),tagPlain:str(p.tagPlain),total_play_secs:num(p.total_play_secs),
-            total_sessions:num(p.total_sessions),first_seen:num(p.first_seen),
-            last_seen:num(p.last_seen)
+            player_id:scalar(p['player_id']),nickname:str(p['nickname']),
+            first_nickname:str(p['first_nickname']),first_name:str(p['first_name']),
+            last_name:str(p['last_name']),aid:scalar(p['aid']),agario_uid:scalar(p['agario_uid']),
+            agario_level:scalar(p['agario_level']),country:str(p['country']),
+            tag:str(p['tag']),tagPlain:str(p['tagPlain']),total_play_secs:num(p['total_play_secs']),
+            total_sessions:num(p['total_sessions']),first_seen:num(p['first_seen']),
+            last_seen:num(p['last_seen'])
         };
     }
     function decodeSession(value:unknown):HistorySession {
         const p=requireRecord(value);
         return {
-            player_id:scalar(p.player_id),session_id:scalar(p.session_id),
-            nickname:str(p.nickname),aid:scalar(p.aid),started_at:num(p.started_at),
-            ended_at:num(p.ended_at),duration_secs:num(p.duration_secs),
-            server:str(p.server),region:str(p.region),mode:str(p.mode),
-            agario_level:scalar(p.agario_level),country:str(p.country),
-            tag:str(p.tag),tagPlain:str(p.tagPlain),
-            incomplete:!!p.incomplete,ongoing:!!p.ongoing
+            player_id:scalar(p['player_id']),session_id:scalar(p['session_id']),
+            nickname:str(p['nickname']),aid:scalar(p['aid']),started_at:num(p['started_at']),
+            ended_at:num(p['ended_at']),duration_secs:num(p['duration_secs']),
+            server:str(p['server']),region:str(p['region']),mode:str(p['mode']),
+            agario_level:scalar(p['agario_level']),country:str(p['country']),
+            tag:str(p['tag']),tagPlain:str(p['tagPlain']),
+            incomplete:!!p['incomplete'],ongoing:!!p['ongoing']
         };
     }
     function decodeRows<T>(value:unknown,decode:(row:unknown)=>T):T[] {
@@ -321,7 +321,7 @@ function closeIpPop() {
     ipPopKey = '';
 }
 function openIpPop(btn:HTMLElement):void {
-    const d = { ip: btn.dataset.ip || '', pid: btn.dataset.pid || '', sid: btn.dataset.sid || '', cc: ccOf(btn.dataset.cc), hidden: btn.dataset.hidden === '1' };
+    const d = { ip: btn.dataset['ip'] || '', pid: btn.dataset['pid'] || '', sid: btn.dataset['sid'] || '', cc: ccOf(btn.dataset['cc']), hidden: btn.dataset['hidden'] === '1' };
     const key = [d.ip, d.pid, d.sid, d.cc].join('|');
     if (ipPop && ipPopKey === key) { closeIpPop(); return; }
     closeIpPop();
@@ -378,35 +378,35 @@ const modeColors:Record<string,string> = Object.assign(Object.create(null), { ff
     }
     function decodePopulation(value:unknown):PopulationData|null {
         const root = record(value);
-        if (!root || root.schema !== 1 || !Array.isArray(root.hours) || !Array.isArray(root.days) || !Array.isArray(root.heat))
+        if (!root || root['schema'] !== 1 || !Array.isArray(root['hours']) || !Array.isArray(root['days']) || !Array.isArray(root['heat']))
             return null;
-        const from = populationInteger(root.from), to = populationInteger(root.to), coverage = populationInteger(root.coverageFrom);
-        const unique = populationInteger(root.unique), sessions = populationInteger(root.sessions), peak = populationInteger(root.peak);
-        const seconds = populationInteger(root.connectionSeconds), excluded = populationInteger(root.excludedOpen);
+        const from = populationInteger(root['from']), to = populationInteger(root['to']), coverage = populationInteger(root['coverageFrom']);
+        const unique = populationInteger(root['unique']), sessions = populationInteger(root['sessions']), peak = populationInteger(root['peak']);
+        const seconds = populationInteger(root['connectionSeconds']), excluded = populationInteger(root['excludedOpen']);
         if (from === null || to === null || coverage === null || to <= from || to-from > 30*86400 ||
             coverage < from || coverage > to || to > 253402300799 || unique === null || sessions === null || seconds === null || excluded === null ||
-            root.hours.length > 721 || root.days.length > 31 || root.heat.length !== 168)
+            root['hours'].length > 721 || root['days'].length > 31 || root['heat'].length !== 168)
             return null;
         const hours:PopulationHour[] = [];
-        for (const raw of root.hours) {
+        for (const raw of root['hours']) {
             const row = record(raw);
-            const start = populationInteger(row?.start), duration = populationInteger(row?.seconds), peak = populationInteger(row?.peak);
+            const start = populationInteger(row?.['start']), duration = populationInteger(row?.['seconds']), peak = populationInteger(row?.['peak']);
             if (start === null || duration === null || duration > 3600 || (duration > 0 && peak === null))
                 return null;
             hours.push({start,seconds:duration,peak:duration ? peak : null});
         }
         const days:PopulationDay[] = [];
-        for (const raw of root.days) {
+        for (const raw of root['days']) {
             const row = record(raw);
-            const start = populationInteger(row?.start), duration = populationInteger(row?.seconds), unique = populationInteger(row?.unique);
+            const start = populationInteger(row?.['start']), duration = populationInteger(row?.['seconds']), unique = populationInteger(row?.['unique']);
             if (start === null || duration === null || duration > 86400 || (duration > 0 && unique === null))
                 return null;
             days.push({start,seconds:duration,unique:duration ? unique : null});
         }
         const heat:PopulationHeat[] = [];
-        for (const raw of root.heat) {
+        for (const raw of root['heat']) {
             const row = record(raw);
-            const seconds = populationInteger(row?.seconds), connectionSeconds = populationInteger(row?.connectionSeconds);
+            const seconds = populationInteger(row?.['seconds']), connectionSeconds = populationInteger(row?.['connectionSeconds']);
             if (seconds === null || connectionSeconds === null)
                 return null;
             heat.push({seconds,connectionSeconds});
@@ -419,29 +419,29 @@ const modeColors:Record<string,string> = Object.assign(Object.create(null), { ff
     interface RetentionData { newIds:number; returningIds:number; excludedEphemeral:number; d1:RetentionSummary; d7:RetentionSummary; days:RetentionDay[]; cohorts:RetentionCohort[]; }
     function decodeRetention(value:unknown):RetentionData|null {
         const root=record(value);
-        if(!root||root.schema!==1||!Array.isArray(root.days)||root.days.length>31||!Array.isArray(root.cohorts)||root.cohorts.length>30)
+        if(!root||root['schema']!==1||!Array.isArray(root['days'])||root['days'].length>31||!Array.isArray(root['cohorts'])||root['cohorts'].length>30)
             return null;
-        const newIds=populationInteger(root.newIds),returningIds=populationInteger(root.returningIds),excludedEphemeral=populationInteger(root.excludedEphemeral);
+        const newIds=populationInteger(root['newIds']),returningIds=populationInteger(root['returningIds']),excludedEphemeral=populationInteger(root['excludedEphemeral']);
         if(newIds===null||returningIds===null||excludedEphemeral===null) return null;
         const summaries:RetentionSummary[]=[];
         for(const key of ['d1','d7']){
             const row=record(root[key]);
-            const eligible=populationInteger(row?.eligible),returned=populationInteger(row?.returned);
+            const eligible=populationInteger(row?.['eligible']),returned=populationInteger(row?.['returned']);
             if(eligible===null||returned===null||returned>eligible) return null;
             summaries.push({eligible,returned});
         }
         const days:RetentionDay[]=[];
-        for(const raw of root.days){
-            const row=record(raw),start=populationInteger(row?.start),fresh=populationInteger(row?.newIds),returning=populationInteger(row?.returningIds);
-            if(start===null||start>253402300799||start%86400!==0||fresh===null||returning===null||typeof row?.partial!=='boolean'||typeof row?.available!=='boolean') return null;
-            days.push({start,newIds:fresh,returningIds:returning,partial:row.partial,available:row.available});
+        for(const raw of root['days']){
+            const row=record(raw),start=populationInteger(row?.['start']),fresh=populationInteger(row?.['newIds']),returning=populationInteger(row?.['returningIds']);
+            if(start===null||start>253402300799||start%86400!==0||fresh===null||returning===null||typeof row?.['partial']!=='boolean'||typeof row?.['available']!=='boolean') return null;
+            days.push({start,newIds:fresh,returningIds:returning,partial:row['partial'],available:row['available']});
         }
         const cohorts:RetentionCohort[]=[];
-        for(const raw of root.cohorts){
-            const row=record(raw),start=populationInteger(row?.start),size=populationInteger(row?.size);
-            const d1=populationInteger(row?.d1),d7=populationInteger(row?.d7);
+        for(const raw of root['cohorts']){
+            const row=record(raw),start=populationInteger(row?.['start']),size=populationInteger(row?.['size']);
+            const d1=populationInteger(row?.['d1']),d7=populationInteger(row?.['d7']);
             if(start===null||start>253402300799||start%86400!==0||size===null||size===0||
-                (row?.d1!==null&&(d1===null||d1>size))||(row?.d7!==null&&(d7===null||d7>size))) return null;
+                (row?.['d1']!==null&&(d1===null||d1>size))||(row?.['d7']!==null&&(d7===null||d7>size))) return null;
             cohorts.push({start,size,d1,d7});
         }
         return {newIds,returningIds,excludedEphemeral,d1:summaries[0],d7:summaries[1],days,cohorts};
@@ -457,7 +457,7 @@ const modeColors:Record<string,string> = Object.assign(Object.create(null), { ff
     function renderRetention(value:unknown,hasCoverage:boolean):void {
         clearRetention();
         if(!hasCoverage){required('lm-ret-status').textContent=_lmMonT('site.monitor.history.ret.noCoverage','No recorded history coverage.');return;}
-        if(record(value)?.error==='range_too_large'){required('lm-ret-status').textContent=_lmMonT('site.monitor.history.ret.tooManyStarts','Too many connection starts; select a shorter period.');return;}
+        if(record(value)?.['error']==='range_too_large'){required('lm-ret-status').textContent=_lmMonT('site.monitor.history.ret.tooManyStarts','Too many connection starts; select a shorter period.');return;}
         const data=decodeRetention(value);
         if(!data){required('lm-ret-status').textContent=_lmMonT('site.monitor.history.ret.unavailableApi','Retention analytics unavailable on this API version.');return;}
         required('lm-ret-new').textContent=String(data.newIds);
@@ -545,42 +545,42 @@ const modeColors:Record<string,string> = Object.assign(Object.create(null), { ff
     let historicalVersions: HistoricalVersions | null = null;
     function decodeVersionHistory(value: unknown): HistoricalVersions | null {
         const root = record(value);
-        if (!root || root.schema !== 1 || root.interval !== 900 || !Array.isArray(root.days) || root.days.length > 31)
+        if (!root || root['schema'] !== 1 || root['interval'] !== 900 || !Array.isArray(root['days']) || root['days'].length > 31)
             return null;
-        const from = populationInteger(root.from), to = populationInteger(root.to);
+        const from = populationInteger(root['from']), to = populationInteger(root['to']);
         if (from === null || to === null || to <= from || to - from > 30 * 86400 || to > 253402300799)
             return null;
         const days: HistoricalVersionDay[] = [];
         let last = -1;
-        for (const raw of root.days) {
-            const r = record(raw), start = populationInteger(r?.start), samples = populationInteger(r?.samples), expected = populationInteger(r?.expected),
-                total = populationInteger(r?.total), buildKnown = populationInteger(r?.buildKnown), loaderKnown = populationInteger(r?.loaderKnown);
+        for (const raw of root['days']) {
+            const r = record(raw), start = populationInteger(r?.['start']), samples = populationInteger(r?.['samples']), expected = populationInteger(r?.['expected']),
+                total = populationInteger(r?.['total']), buildKnown = populationInteger(r?.['buildKnown']), loaderKnown = populationInteger(r?.['loaderKnown']);
             if (!r || start === null || start % 86400 !== 0 || start <= last || start + 86400 <= from || start >= to ||
                 samples === null || expected === null || expected > 96 || samples > expected || total === null ||
                 buildKnown === null || loaderKnown === null || buildKnown > total || loaderKnown > total ||
-                typeof r.buildComplete !== 'boolean' || typeof r.loaderComplete !== 'boolean' || (!samples && total))
+                typeof r['buildComplete'] !== 'boolean' || typeof r['loaderComplete'] !== 'boolean' || (!samples && total))
                 return null;
             last = start;
             const groups: HistoricalVersionRow[][] = [];
             for (const key of ['build', 'loader']) {
-                const values = r[key], known = key === 'build' ? buildKnown : loaderKnown, complete = key === 'build' ? r.buildComplete : r.loaderComplete;
+                const values = r[key], known = key === 'build' ? buildKnown : loaderKnown, complete = key === 'build' ? r['buildComplete'] : r['loaderComplete'];
                 if (!Array.isArray(values) || values.length > 50)
                     return null;
                 const list: HistoricalVersionRow[] = [], seen = new Set<string>();
                 let sum = 0;
                 for (const rawRow of values) {
-                    const item = record(rawRow), count = populationInteger(item?.count);
-                    if (!item || typeof item.version !== 'string' || !/^\d{1,5}(?:\.\d{1,5}){1,3}$/.test(item.version) || seen.has(item.version) || count === null || count === 0)
+                    const item = record(rawRow), count = populationInteger(item?.['count']);
+                    if (!item || typeof item['version'] !== 'string' || !/^\d{1,5}(?:\.\d{1,5}){1,3}$/.test(item['version']) || seen.has(item['version']) || count === null || count === 0)
                         return null;
-                    seen.add(item.version);
+                    seen.add(item['version']);
                     sum += count;
-                    list.push({ version: item.version, count });
+                    list.push({ version: item['version'], count });
                 }
                 if (sum > known || (complete && sum !== known))
                     return null;
                 groups.push(list.sort((a, b) => b.count - a.count || a.version.localeCompare(b.version)));
             }
-            days.push({ start, samples, expected, total, buildKnown, loaderKnown, buildComplete: r.buildComplete, loaderComplete: r.loaderComplete, build: groups[0], loader: groups[1] });
+            days.push({ start, samples, expected, total, buildKnown, loaderKnown, buildComplete: r['buildComplete'], loaderComplete: r['loaderComplete'], build: groups[0], loader: groups[1] });
         }
         return { from, to, days };
     }
@@ -684,15 +684,15 @@ const modeColors:Record<string,string> = Object.assign(Object.create(null), { ff
     interface OperationalHistory { from:number;to:number;days:OperationalDay[]; }
     function decodeOperationalHistory(value: unknown): OperationalHistory | null {
         const root = record(value);
-        if (!root || root.schema !== 1 || root.interval !== 900 || !Array.isArray(root.days) || root.days.length > 31)
+        if (!root || root['schema'] !== 1 || root['interval'] !== 900 || !Array.isArray(root['days']) || root['days'].length > 31)
             return null;
-        const from = populationInteger(root.from), to = populationInteger(root.to);
+        const from = populationInteger(root['from']), to = populationInteger(root['to']);
         if (from === null || to === null || to <= from || to - from > 30 * 86400 || to > 253402300799)
             return null;
         const days: OperationalDay[] = [];
         const fields = ['start','samples','expected','socketSum','intervals','observedSeconds','statsOk','statsFailed','processingMicros','heartbeatTimeouts','dbWriteErrors','pressureRejects','restarts'];
         let next = Math.floor(from / 86400) * 86400;
-        for (const raw of root.days) {
+        for (const raw of root['days']) {
             const r = record(raw);
             if (!r)
                 return null;
@@ -701,10 +701,10 @@ const modeColors:Record<string,string> = Object.assign(Object.create(null), { ff
             if (values.length !== fields.length)
                 return null;
             const [start,samples,expected,socketSum,intervals,observedSeconds,statsOk,statsFailed,processingMicros,heartbeatTimeouts,dbWriteErrors,pressureRejects,restarts] = values;
-            const peakSockets = populationInteger(r.peakSockets);
+            const peakSockets = populationInteger(r['peakSockets']);
             if (start !== next || start >= to || expected > 96 || samples > expected || intervals > Math.max(0,samples-1) ||
                 observedSeconds > 86400 || (!intervals && (observedSeconds || statsOk || statsFailed || processingMicros || heartbeatTimeouts || dbWriteErrors || pressureRejects)) ||
-                (samples ? peakSockets === null || socketSum < peakSockets || socketSum > peakSockets*samples : r.peakSockets !== null || socketSum !== 0))
+                (samples ? peakSockets === null || socketSum < peakSockets || socketSum > peakSockets*samples : r['peakSockets'] !== null || socketSum !== 0))
                 return null;
             next += 86400;
             days.push({start,samples,expected,socketSum,peakSockets,intervals,observedSeconds,statsOk,statsFailed,processingMicros,heartbeatTimeouts,dbWriteErrors,pressureRejects,restarts});
@@ -764,9 +764,9 @@ const modeColors:Record<string,string> = Object.assign(Object.create(null), { ff
     let aggregateExport:AggregateExport|null = null;
     function buildAggregateExport(data:PopulationData, raw:unknown):AggregateExport {
         const root = record(raw);
-        const versions = decodeVersionHistory(root?.versionHistory);
-        const operations = decodeOperationalHistory(record(root?.versionHistory)?.operations);
-        const retention = decodeRetention(root?.retention);
+        const versions = decodeVersionHistory(root?.['versionHistory']);
+        const operations = decodeOperationalHistory(record(root?.['versionHistory'])?.['operations']);
+        const retention = decodeRetention(root?.['retention']);
         const aligned = <T extends {from:number;to:number}>(value:T|null):T|null => value && value.from === data.from && value.to === data.to ? value : null;
         const covered = data.coverage < data.to;
         return {schema:1,timezone:'UTC',range:{from:data.from,to:data.to,coverageFrom:data.coverage},
@@ -1134,7 +1134,7 @@ const modeColors:Record<string,string> = Object.assign(Object.create(null), { ff
             const response=await apiFetch(API+'/history/population?days='+days, options);
             const raw=await readJson(response, options);
             if (!current()) return;
-            if (record(raw)?.error==='range_too_large') {
+            if (record(raw)?.['error']==='range_too_large') {
                 required('lm-pop-status').textContent=_lmMonT('site.monitor.history.pop.tooManySessions','Too many recorded sessions for this range. Select a shorter period.');
                 return;
             }
@@ -1144,9 +1144,9 @@ const modeColors:Record<string,string> = Object.assign(Object.create(null), { ff
                 return;
             }
             renderPopulation(data,days);
-            renderRetention(record(raw)?.retention,data.coverage<data.to);
-            renderVersionHistory(record(raw)?.versionHistory);
-            renderOperationalHistory(record(record(raw)?.versionHistory)?.operations);
+            renderRetention(record(raw)?.['retention'],data.coverage<data.to);
+            renderVersionHistory(record(raw)?.['versionHistory']);
+            renderOperationalHistory(record(record(raw)?.['versionHistory'])?.['operations']);
             setAggregateExport(buildAggregateExport(data,raw));
         } catch (_) {
             if (current()) required('lm-pop-status').textContent=_lmMonT('site.monitor.history.pop.loadFailed','Aggregate history could not be loaded.');
@@ -1170,11 +1170,11 @@ async function loadStats():Promise<void> {
         const resp = await apiFetch(API + '/history/stats', options);
         const data=requireRecord(await readJson(resp, options));
         if(!current())return;
-        const sessions=num(data.total_sessions)||0;
-        const total=num(data.total_play_secs)||0;
-        required('stat-players').textContent=String(num(data.total_players)||0);
+        const sessions=num(data['total_sessions'])||0;
+        const total=num(data['total_play_secs'])||0;
+        required('stat-players').textContent=String(num(data['total_players'])||0);
         required('stat-sessions').textContent=String(sessions);
-        required('stat-events').textContent=String(num(data.total_events)||0);
+        required('stat-events').textContent=String(num(data['total_events'])||0);
         const avgSecs=sessions>0?Math.round(total/sessions):0;
         required('stat-avgsession').textContent = formatDuration(avgSecs);
         required('stat-playtime').textContent = formatDuration(total);
@@ -1326,7 +1326,7 @@ async function doSearch():Promise<void> {
             const resp = await apiFetch(API + '/history/play-sessions?' + params, options);
             if(!resp.ok) {
                 let errCode = '';
-                try { const errBody = record(await gate.readJson(resp, options)); errCode = typeof errBody?.error === 'string' ? errBody.error : ''; } catch (_) {}
+                try { const errBody = record(await gate.readJson(resp, options)); errCode = typeof errBody?.['error'] === 'string' ? errBody['error'] : ''; } catch (_) {}
                 if (errCode === 'range_too_large') {
                     if(!current())return;
                     const msg = _lmMonT('site.monitor.history.rangeTooLarge', 'Time range is too large for play-session search. Narrow From and To dates and try again.');
@@ -1338,7 +1338,7 @@ async function doSearch():Promise<void> {
             }
             const raw = await gate.readJson(resp, options);
             if(!current())return;
-            if(record(raw)?.error==='range_too_large') {
+            if(record(raw)?.['error']==='range_too_large') {
                 const msg = _lmMonT('site.monitor.history.rangeTooLarge', 'Time range is too large for play-session search. Narrow From and To dates and try again.');
                 setSearchModeNote(msg, true);
                 tbody.innerHTML = '<tr><td colspan="20" class="no-results"><div class="emoji">❌</div>' + esc(msg) + '</td></tr>';
@@ -1447,7 +1447,7 @@ function renderResultsPage() {
     const renderedResults = lastSearchResults, renderedPage = resultsPage;
     document.querySelectorAll<HTMLElement>('tr.clickable').forEach(tr => {
         tr.addEventListener('click', () => {
-            const id = tr.dataset.pid;
+            const id = tr.dataset['pid'];
             if (id && renderedResults === lastSearchResults && renderedPage === resultsPage) {
                 void loadPlayer(id);
             }
@@ -1486,13 +1486,13 @@ async function loadPlayer(playerId:string):Promise<void> {
         if (!current()) return;
         const data = requireRecord(rawProfile);
 
-        if (!data.profile) {
+        if (!data['profile']) {
             detailHeader.innerHTML = '<p>' + _lmMonT('site.monitor.history.playerNotFound', 'Player not found') + '</p>';
             return;
         }
 
-        const p=decodePlayer(data.profile);
-        const nicknames=Array.isArray(data.nicknames)?data.nicknames.filter((n:unknown):n is string=>typeof n==='string'):[];
+        const p=decodePlayer(data['profile']);
+        const nicknames=Array.isArray(data['nicknames'])?data['nicknames'].filter((n:unknown):n is string=>typeof n==='string'):[];
         const playSessions=rawSessions==null?[]:decodeRows(rawSessions,decodeSession);
         const name = [p.first_name, p.last_name].filter(Boolean).join(' ');
 

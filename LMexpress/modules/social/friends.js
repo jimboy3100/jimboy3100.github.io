@@ -59,20 +59,20 @@
     document.addEventListener('logout', resetFriends);
     /** @param {unknown} data the friend list (server data) */
     function renderFriendsList(data) {
-        var t = /** @type {() => Record<string, string>} */ ( /** @type {Record<string, unknown>} */(LM.theme).getModalTheme)();
+        var t = /** @type {() => Record<string, string>} */ ( /** @type {Record<string, unknown>} */(LM.theme)['getModalTheme'])();
         var content = document.getElementById('lm-friends-content');
         var summary = document.getElementById('lm-friends-summary');
         if (!content)
             return;
         /** @type {Record<string, unknown>[]} the friend records (server data) */
-        var friends = Array.isArray(data && data.friends) ? /** @type {unknown[]} */ ((data.friends)).filter(function (f) { return f && typeof f === 'object'; }) : [];
-        var totalOnline = Math.max(0, Math.floor(Number(data && data.totalOnline) || 0));
+        var friends = Array.isArray(data && data['friends']) ? /** @type {unknown[]} */ ((data['friends'])).filter(function (f) { return f && typeof f === 'object'; }) : [];
+        var totalOnline = Math.max(0, Math.floor(Number(data && data['totalOnline']) || 0));
         if (!Number.isFinite(totalOnline))
             totalOnline = 0;
         if (summary) {
             if (friends.length === 0) {
                 var sumHint = document.createElement('span');
-                sumHint.style.color = t.mc;
+                sumHint.style.color = t['mc'];
                 sumHint.textContent = _ur('lmx.ui.loginFbForFriends');
                 summary.replaceChildren(document.createTextNode(_ur('lmx.ui.noFriendsFoundShort') + ' \u2022 '), sumHint);
             }
@@ -85,15 +85,15 @@
         }
         if (friends.length === 0) {
             var emptyWrap = document.createElement('div');
-            emptyWrap.style.cssText = 'text-align:center;padding:30px;color:' + t.tc2 + ';';
+            emptyWrap.style.cssText = 'text-align:center;padding:30px;color:' + t['tc2'] + ';';
             var emptyIcon = document.createElement('div');
             emptyIcon.style.cssText = 'font-size:40px;margin-bottom:12px;opacity:0.5;';
             emptyIcon.textContent = '👥';
             var emptyTitle = document.createElement('div');
-            emptyTitle.style.cssText = 'font-size:14px;font-weight:700;color:' + t.tc + ';margin-bottom:6px;';
+            emptyTitle.style.cssText = 'font-size:14px;font-weight:700;color:' + t['tc'] + ';margin-bottom:6px;';
             emptyTitle.textContent = _ur('lmx.ui.noFriendsFound');
             var emptySub = document.createElement('div');
-            emptySub.style.cssText = 'font-size:12px;color:' + t.tc2 + ';line-height:1.6;';
+            emptySub.style.cssText = 'font-size:12px;color:' + t['tc2'] + ';line-height:1.6;';
             var fbParts = _ur('lmx.ui.friendsFromFb').split(/<br\s*\/?>/i);
             for (var pi = 0; pi < fbParts.length; pi++) {
                 if (pi > 0)
@@ -107,16 +107,16 @@
             return;
         }
         friends.sort(function (a, b) {
-            return (a.status === 1 ? 0 : 1) - (b.status === 1 ? 0 : 1);
+            return (a['status'] === 1 ? 0 : 1) - (b['status'] === 1 ? 0 : 1);
         });
         var html = '';
         for (var i = 0; i < friends.length; i++) {
             var f = friends[i];
-            var isOnline = (f.status === 1);
-            var userId = f.userId || f.user_id || '';
+            var isOnline = (f['status'] === 1);
+            var userId = f['userId'] || f['user_id'] || '';
             userId = typeof userId === 'string' || typeof userId === 'number' ? String(userId) : '';
-            var realm = f.realmInfo || f.realm_info || null;
-            var avatarUrl = (realm && (realm.avatarUrl || realm.avatar_url)) || '';
+            var realm = f['realmInfo'] || f['realm_info'] || null;
+            var avatarUrl = (realm && (realm['avatarUrl'] || realm['avatar_url'])) || '';
             try {
                 var parsedAvatar = new URL(String(avatarUrl));
                 avatarUrl = /^https?:$/.test(parsedAvatar.protocol) && !parsedAvatar.username && !parsedAvatar.password ? parsedAvatar.href : '';
@@ -129,7 +129,7 @@
             var realmText = '';
             if (realm) {
                 var realmName = '';
-                switch (realm.realm || 0) {
+                switch (realm['realm'] || 0) {
                     case 2:
                         realmName = 'Facebook';
                         break;
@@ -159,7 +159,7 @@
                     '<div style="flex:1;min-width:0;">' +
                     '<div style="display:flex;align-items:center;gap:6px;">' +
                     '<div style="width:8px;height:8px;border-radius:50%;background:' + statusColor + ';flex-shrink:0;' + (isOnline ? 'box-shadow:0 0 6px ' + statusColor + ';' : '') + '"></div>' +
-                    '<span style="font-weight:700;font-size:13px;color:' + t.tc + ';overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + _esc(displayId) + '</span>' +
+                    '<span style="font-weight:700;font-size:13px;color:' + t['tc'] + ';overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + _esc(displayId) + '</span>' +
                     '</div>' +
                     '<div style="font-size:10px;color:' + statusColor + ';font-weight:600;">' + statusText + '</div>' +
                     realmText +
@@ -179,13 +179,13 @@
             return;
         }
         var content = document.getElementById('lm-friends-content');
-        var t = /** @type {() => Record<string, string>} */ ( /** @type {Record<string, unknown>} */(LM.theme).getModalTheme)();
+        var t = /** @type {() => Record<string, string>} */ ( /** @type {Record<string, unknown>} */(LM.theme)['getModalTheme'])();
         if (content && (!window._friendListData || !window._friendListData.friends || !window._friendListData.friends.length)) {
             var loadBox = document.createElement('div');
-            loadBox.style.cssText = 'text-align:center;padding:40px;color:' + t.tc2 + ';';
+            loadBox.style.cssText = 'text-align:center;padding:40px;color:' + t['tc2'] + ';';
             var loadSpin = document.createElement('div');
             loadSpin.className = 'spinner';
-            loadSpin.style.cssText = 'width:30px;height:30px;border:3px solid rgba(255,255,255,0.1);border-top-color:' + t.mc + ';border-radius:50%;animation:spin 0.8s linear infinite;margin:0 auto 12px;';
+            loadSpin.style.cssText = 'width:30px;height:30px;border:3px solid rgba(255,255,255,0.1);border-top-color:' + t['mc'] + ';border-radius:50%;animation:spin 0.8s linear infinite;margin:0 auto 12px;';
             loadBox.appendChild(loadSpin);
             loadBox.appendChild(document.createTextNode(_ur('lmx.ui.requestingFriends')));
             content.replaceChildren(loadBox);
@@ -203,7 +203,7 @@
                 return;
             }
             var box = document.createElement('div');
-            box.style.cssText = 'text-align:center;padding:40px;color:' + t.tc2 + ';';
+            box.style.cssText = 'text-align:center;padding:40px;color:' + t['tc2'] + ';';
             box.textContent = _ur('lmx.ui.unavailable');
             body.replaceChildren(box);
         };
@@ -281,19 +281,19 @@
                 toastr.error('<b>[' + _lmUE('lmx.ui.tagFriendsUpper') + ']:</b> ' + _lmUE('lmx.ui.friendsNoServer'));
             return;
         }
-        var t = /** @type {() => Record<string, string>} */ ( /** @type {Record<string, unknown>} */(LM.theme).getModalTheme)();
+        var t = /** @type {() => Record<string, string>} */ ( /** @type {Record<string, unknown>} */(LM.theme)['getModalTheme'])();
         releaseModal(activeModal);
-        var modal = /** @type {(id: string, zIndex?: number) => HTMLDivElement} */ ( /** @type {Record<string, unknown>} */(LM.ui).createModalOverlay)('lm-friends-modal', 1000000);
+        var modal = /** @type {(id: string, zIndex?: number) => HTMLDivElement} */ ( /** @type {Record<string, unknown>} */(LM.ui)['createModalOverlay'])('lm-friends-modal', 1000000);
         var container = document.createElement('div');
         container.className = 'lm-modal-container';
-        container.style.cssText = 'background:' + t.pc + ';width:420px;';
+        container.style.cssText = 'background:' + t['pc'] + ';width:420px;';
         var header = document.createElement('div');
         header.className = 'lm-modal-header';
-        header.style.cssText = 'background:' + t.pc2 + ';padding:14px 20px;border-bottom:1px solid rgba(255,255,255,0.1);';
+        header.style.cssText = 'background:' + t['pc2'] + ';padding:14px 20px;border-bottom:1px solid rgba(255,255,255,0.1);';
         var headerInner = document.createElement('div');
         headerInner.style.cssText = 'width:100%;text-align:center;position:relative;';
         var titleSpan = document.createElement('span');
-        titleSpan.style.cssText = 'font-size:17px;font-weight:900;color:' + t.tc + ';';
+        titleSpan.style.cssText = 'font-size:17px;font-weight:900;color:' + t['tc'] + ';';
         var titleIcon = document.createElement('i');
         titleIcon.className = 'fa fa-users';
         titleSpan.appendChild(titleIcon);
@@ -302,7 +302,7 @@
         closeBtn.type = 'button';
         closeBtn.setAttribute('aria-label', _ur('close'));
         closeBtn.className = 'lm-modal-close';
-        closeBtn.style.cssText = 'position:absolute;right:0;top:-4px;color:' + t.tc + ';';
+        closeBtn.style.cssText = 'position:absolute;right:0;top:-4px;color:' + t['tc'] + ';';
         closeBtn.textContent = '\u00D7';
         closeBtn.onclick = function () { modal.remove(); };
         headerInner.appendChild(titleSpan);
@@ -311,26 +311,26 @@
         container.appendChild(header);
         var summaryDiv = document.createElement('div');
         summaryDiv.id = 'lm-friends-summary';
-        summaryDiv.style.cssText = 'padding:8px 20px;text-align:center;font-size:12px;color:' + t.tc2 + ';font-weight:600;background:rgba(255,255,255,0.03);border-bottom:1px solid rgba(255,255,255,0.06);';
+        summaryDiv.style.cssText = 'padding:8px 20px;text-align:center;font-size:12px;color:' + t['tc2'] + ';font-weight:600;background:rgba(255,255,255,0.03);border-bottom:1px solid rgba(255,255,255,0.06);';
         container.appendChild(summaryDiv);
         var bodyDiv = document.createElement('div');
         bodyDiv.id = 'lm-friends-content';
         bodyDiv.className = 'lm-modal-body';
         bodyDiv.style.cssText = 'padding:12px 16px;min-height:200px;max-height:400px;overflow-y:auto;';
         var initLoad = document.createElement('div');
-        initLoad.style.cssText = 'text-align:center;padding:40px;color:' + t.tc2 + ';';
+        initLoad.style.cssText = 'text-align:center;padding:40px;color:' + t['tc2'] + ';';
         var initSpin = document.createElement('div');
         initSpin.className = 'spinner';
-        initSpin.style.cssText = 'width:30px;height:30px;border:3px solid rgba(255,255,255,0.1);border-top-color:' + t.mc + ';border-radius:50%;animation:spin 0.8s linear infinite;margin:0 auto 12px;';
+        initSpin.style.cssText = 'width:30px;height:30px;border:3px solid rgba(255,255,255,0.1);border-top-color:' + t['mc'] + ';border-radius:50%;animation:spin 0.8s linear infinite;margin:0 auto 12px;';
         initLoad.appendChild(initSpin);
         initLoad.appendChild(document.createTextNode(_ur('lmx.ui.requestingFriendsServer')));
         bodyDiv.appendChild(initLoad);
         container.appendChild(bodyDiv);
         var footer = document.createElement('div');
-        footer.style.cssText = 'padding:12px 20px;text-align:center;background:' + t.pc2 + ';border-top:1px solid rgba(255,255,255,0.1);display:flex;gap:8px;justify-content:center;';
+        footer.style.cssText = 'padding:12px 20px;text-align:center;background:' + t['pc2'] + ';border-top:1px solid rgba(255,255,255,0.1);display:flex;gap:8px;justify-content:center;';
         var refreshBtn = document.createElement('button');
         refreshBtn.id = 'lm-friends-refresh-btn';
-        refreshBtn.style.cssText = 'background:' + t.b1 + ';color:' + t.btc + ';font-weight:800;padding:8px 20px;border-radius:var(--lm-radius,6px);border:none;cursor:pointer;font-size:12px;';
+        refreshBtn.style.cssText = 'background:' + t['b1'] + ';color:' + t['btc'] + ';font-weight:800;padding:8px 20px;border-radius:var(--lm-radius,6px);border:none;cursor:pointer;font-size:12px;';
         /* #200: a Font Awesome 4.7 icon (the bundled set), not an emoji */
         var refreshIcon = document.createElement('i');
         refreshIcon.className = 'fa fa-refresh';
@@ -339,7 +339,7 @@
         refreshBtn.appendChild(document.createTextNode(' ' + _ur('roomRefresh')));
         refreshBtn.onclick = function () { refreshFriendsList(); };
         var footerCloseBtn = document.createElement('button');
-        footerCloseBtn.style.cssText = 'background:rgba(255,255,255,0.08);color:' + t.tc + ';font-weight:800;padding:8px 20px;border-radius:var(--lm-radius,6px);border:1px solid rgba(255,255,255,0.15);cursor:pointer;font-size:12px;';
+        footerCloseBtn.style.cssText = 'background:rgba(255,255,255,0.08);color:' + t['tc'] + ';font-weight:800;padding:8px 20px;border-radius:var(--lm-radius,6px);border:1px solid rgba(255,255,255,0.15);cursor:pointer;font-size:12px;';
         footerCloseBtn.textContent = _ur('close');
         footerCloseBtn.onclick = function () { modal.remove(); };
         footer.appendChild(refreshBtn);

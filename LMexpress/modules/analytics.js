@@ -157,45 +157,45 @@
     function sanitizeGame(r) {
         if (!r || typeof r !== 'object' || Array.isArray(r))
             return null;
-        var rec = Object(r), t = num(rec.t, 0, 4102444800000, 0);
+        var rec = Object(r), t = num(rec['t'], 0, 4102444800000, 0);
         if (!t)
             return null;
         /* the src 'lm' fields are set below */
         var g = ({
-            v: SCHEMA, src: rec.src === 'mh' ? 'mh' : 'lm', t: t,
-            ms: Math.round(num(rec.ms, 0, 6 * 3600000, 0)),
-            peak: Math.round(num(rec.peak, 0, 1e9, 0)),
-            srv: str(rec.srv, 80), mode: str(rec.mode, 30), st: str(rec.st, 20)
+            v: SCHEMA, src: rec['src'] === 'mh' ? 'mh' : 'lm', t: t,
+            ms: Math.round(num(rec['ms'], 0, 6 * 3600000, 0)),
+            peak: Math.round(num(rec['peak'], 0, 1e9, 0)),
+            srv: str(rec['srv'], 80), mode: str(rec['mode'], 30), st: str(rec['st'], 20)
         });
         if (g.src === 'lm') {
-            g.end = Math.min(g.peak, Math.round(num(rec.end, 0, 1e9, 0)));
-            g.map = Math.round(num(rec.map, 0, 1e7, 0));
-            g.bestPos = Math.round(num(rec.bestPos, 0, 1000, 0));
-            g.lastPos = Math.round(num(rec.lastPos, 0, 1000, 0));
-            g.first = Math.round(num(rec.first, 0, g.ms, 0));
-            g.spl = Math.round(num(rec.spl, 0, 100000, 0));
-            g.splBad = Math.min(g.spl, Math.round(num(rec.splBad, 0, 100000, 0)));
-            g.splLoss = g.spl ? num(rec.splLoss, 0, 1, 0) : 0;
+            g.end = Math.min(g.peak, Math.round(num(rec['end'], 0, 1e9, 0)));
+            g.map = Math.round(num(rec['map'], 0, 1e7, 0));
+            g.bestPos = Math.round(num(rec['bestPos'], 0, 1000, 0));
+            g.lastPos = Math.round(num(rec['lastPos'], 0, 1000, 0));
+            g.first = Math.round(num(rec['first'], 0, g.ms, 0));
+            g.spl = Math.round(num(rec['spl'], 0, 100000, 0));
+            g.splBad = Math.min(g.spl, Math.round(num(rec['splBad'], 0, 100000, 0)));
+            g.splLoss = g.spl ? num(rec['splLoss'], 0, 1, 0) : 0;
             /* Old records have no coverage evidence. Keep their original counters, but do not
              * interpret them as observed outcomes. Only an explicit count can establish coverage. */
-            if (typeof rec.splKnown === 'number' && Number.isInteger(rec.splKnown) && rec.splKnown >= 0 && rec.splKnown <= g.spl) {
-                g.splKnown = rec.splKnown;
+            if (typeof rec['splKnown'] === 'number' && Number.isInteger(rec['splKnown']) && rec['splKnown'] >= 0 && rec['splKnown'] <= g.spl) {
+                g.splKnown = rec['splKnown'];
                 g.splBad = Math.min(g.splKnown, g.splBad);
                 if (!g.splKnown)
                     g.splLoss = 0;
             }
-            g.cov = Math.round(num(rec.cov, 0, 64, 0));
-            g.edge = num(rec.edge, 0, 1, 0);
-            g.n = Math.round(num(rec.n, 0, MAX_SAMPLES, 0));
-            g.loss20 = num(rec.loss20, 0, 1, 0);
+            g.cov = Math.round(num(rec['cov'], 0, 64, 0));
+            g.edge = num(rec['edge'], 0, 1, 0);
+            g.n = Math.round(num(rec['n'], 0, MAX_SAMPLES, 0));
+            g.loss20 = num(rec['loss20'], 0, 1, 0);
         }
-        var sl = Math.floor(num(rec.slot, 0, 99, 0));
+        var sl = Math.floor(num(rec['slot'], 0, 99, 0));
         if (sl >= 2 && sl <= 6)
             g.slot = sl;
         /* mk: the game mode kind (MODE_KEYS), recorded since the Coach keeps baselines per mode;
          * older records have none and are read from st and mode (modeKind) */
-        if (typeof rec.mk === 'string' && MODE_KEYS.indexOf(rec.mk) !== -1)
-            g.mk = rec.mk;
+        if (typeof rec['mk'] === 'string' && MODE_KEYS.indexOf(rec['mk']) !== -1)
+            g.mk = rec['mk'];
         return g;
     }
     /* a life recorded here with its whole trace (positions, splits, leaderboard, final mass): the
@@ -274,13 +274,13 @@
         if (!r || typeof r !== 'object' || Array.isArray(r))
             return null;
         var rec = Object(r);
-        var t = num(rec.t, 0, 4102444800000, 0);
-        if (!t || !validCells(rec.p, MAX_SAMPLES * 2))
+        var t = num(rec['t'], 0, 4102444800000, 0);
+        if (!t || !validCells(rec['p'], MAX_SAMPLES * 2))
             return null;
         return {
-            v: SCHEMA, t: t, map: Math.round(num(rec.map, 0, 1e7, 0)), shape: rec.shape === 'c' ? 'c' : 's', p: rec.p,
-            s: validCells(rec.s, 2) ? rec.s : '', d: validCells(rec.d, 2) ? rec.d : '',
-            frame: rec.frame === 'server' ? 'server' : 'legacy'
+            v: SCHEMA, t: t, map: Math.round(num(rec['map'], 0, 1e7, 0)), shape: rec['shape'] === 'c' ? 'c' : 's', p: rec['p'],
+            s: validCells(rec['s'], 2) ? rec['s'] : '', d: validCells(rec['d'], 2) ? rec['d'] : '',
+            frame: rec['frame'] === 'server' ? 'server' : 'legacy'
         };
     }
     /* { v: 1, games: [...] }; anything else (other version, broken JSON) reads as empty.
@@ -323,7 +323,7 @@
                 var r = o[i];
                 if (!r || typeof r !== 'object')
                     continue;
-                var g = sanitizeGame({ src: 'mh', t: r.t, ms: r.ms, peak: r.mass, srv: r.server, mode: r.mode, slot: r.slot });
+                var g = sanitizeGame({ src: 'mh', t: r['t'], ms: r['ms'], peak: r['mass'], srv: r['server'], mode: r['mode'], slot: r['slot'] });
                 if (g)
                     out.push(g);
             }
@@ -714,22 +714,22 @@
         if (!r || typeof r !== 'object')
             return null;
         var rec = Object(r);
-        if (typeof rec.type !== 'string' || GOAL_TYPES.indexOf(rec.type) === -1)
+        if (typeof rec['type'] !== 'string' || GOAL_TYPES.indexOf(rec['type']) === -1)
             return null;
-        var target = Number(rec.target);
+        var target = Number(rec['target']);
         if (!(target >= 1))
             return null;
-        target = Math.round(Math.min(target, GOAL_MAX[rec.type]));
-        var g = { id: str(rec.id, 40) || (rec.type + ':' + target), type: rec.type, target: target };
-        if (rec.type === 'big') {
-            g.mass = Math.round(num(rec.mass, 0, 1e9, 0));
+        target = Math.round(Math.min(target, GOAL_MAX[rec['type']]));
+        var g = { id: str(rec['id'], 40) || (rec['type'] + ':' + target), type: rec['type'], target: target };
+        if (rec['type'] === 'big') {
+            g.mass = Math.round(num(rec['mass'], 0, 1e9, 0));
             if (!(g.mass >= 1))
                 return null;
         }
         if (custom)
-            g.since = num(rec.since, 0, 4102444800000, 0);
-        if (typeof rec.mk === 'string' && MODE_KEYS.indexOf(rec.mk) !== -1)
-            g.mk = rec.mk;
+            g.since = num(rec['since'], 0, 4102444800000, 0);
+        if (typeof rec['mk'] === 'string' && MODE_KEYS.indexOf(rec['mk']) !== -1)
+            g.mk = rec['mk'];
         return g;
     }
     /* Daily objectives fitted to the player (playerProfile), from their own last 50 lives of one game
@@ -1002,7 +1002,7 @@
             /* a parsed JSON value: read only after the object check */
             var o = JSON.parse((lsGet('lmPersonalBests'))); /* null parses as null */
             if (o && typeof o === 'object')
-                return { m: num(o.m, 0, 1e9, 0), t: num(o.t, 0, 6 * 3600000, 0) };
+                return { m: num(o['m'], 0, 1e9, 0), t: num(o['t'], 0, 6 * 3600000, 0) };
         }
         catch (e) { }
         return { m: 0, t: 0 };
@@ -1022,16 +1022,16 @@
                 o = null;
             }
             /* #212: objectives that are not JSON or of another version read as none: one raw copy first */
-            if (rawGoals && !(o && o.v === SCHEMA))
+            if (rawGoals && !(o && o['v'] === SCHEMA))
                 keepBroken(KEY_GOALS)(rawGoals);
-            if (o && o.v === SCHEMA) {
+            if (o && o['v'] === SCHEMA) {
                 /* test() reads it as a string (as it always did); a value that passes is kept as stored */
-                s.day = /^\d{4}-\d\d-\d\d$/.test(o.day) ? o.day : '';
+                s.day = /^\d{4}-\d\d-\d\d$/.test(o['day']) ? o['day'] : '';
                 /* filter(Boolean) drops the nulls */
-                s.daily = ((Array.isArray(o.daily) ? o.daily : []).slice(0, 5).map(/* a stored objective */ function (g) { return sanitizeGoal(g, false); }).filter(Boolean));
-                s.custom = ((Array.isArray(o.custom) ? o.custom : []).slice(0, MAX_CUSTOM).map(function (g) { return sanitizeGoal(g, true); }).filter(Boolean));
-                if (o.done && typeof o.done === 'object')
-                    Object.keys(o.done).slice(0, 50).forEach(function (k) { if (o.done[k] === 1)
+                s.daily = ((Array.isArray(o['daily']) ? o['daily'] : []).slice(0, 5).map(/* a stored objective */ function (g) { return sanitizeGoal(g, false); }).filter(Boolean));
+                s.custom = ((Array.isArray(o['custom']) ? o['custom'] : []).slice(0, MAX_CUSTOM).map(function (g) { return sanitizeGoal(g, true); }).filter(Boolean));
+                if (o['done'] && typeof o['done'] === 'object')
+                    Object.keys(o['done']).slice(0, 50).forEach(function (k) { if (o['done'][k] === 1)
                         s.done[k.slice(0, 40)] = 1; });
             }
         }

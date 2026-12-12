@@ -413,7 +413,7 @@
     }
     function cleanState(raw) {
         var s = record(raw);
-        return { x: clamp(s.x, -2, 2, 0), y: clamp(s.y, -2, 2, 0), zoom: clamp(s.zoom, ZOOM_MIN, ZOOM_MAX, 1), rot: normRot(s.rot || 0), flipX: s.flipX === true, flipY: s.flipY === true, brightness: clamp(s.brightness, 0, 200, 100), contrast: clamp(s.contrast, 0, 200, 100), saturation: clamp(s.saturation, 0, 200, 100), hue: clamp(s.hue, -180, 180, 0), grayscale: clamp(s.grayscale, 0, 100, 0), sepia: clamp(s.sepia, 0, 100, 0), invert: clamp(s.invert, 0, 100, 0), vignette: clamp(s.vignette, 0, 100, 0), background: hexColor(s.background, ''), borderColor: hexColor(s.borderColor, '#ffffff'), borderWidth: clamp(s.borderWidth, 0, 12, 0), overlayText: cleanName(s.overlayText), overlayColor: hexColor(s.overlayColor, '#ffffff'), overlaySize: clamp(s.overlaySize, 5, 40, 16), overlayY: clamp(s.overlayY, -35, 35, 20), keyEnabled: s.keyEnabled === true, keyColor: hexColor(s.keyColor, '#ffffff'), keyTolerance: clamp(s.keyTolerance, 0, 100, 12), keySoftness: clamp(s.keySoftness, 0, 100, 8), keyScope: s.keyScope === 'edges' ? 'edges' : 'all', backgroundGradient: s.backgroundGradient === true, backgroundSecond: hexColor(s.backgroundSecond, '#000000'), borderGradient: s.borderGradient === true, borderSecond: hexColor(s.borderSecond, '#01d9cc'), gradientAngle: normRot(s.gradientAngle), overlayFont: s.overlayFont === 'serif' || s.overlayFont === 'mono' ? s.overlayFont : 'sans', overlayItalic: s.overlayItalic === true, overlayShadow: s.overlayShadow === true, overlayOutline: clamp(s.overlayOutline, 0, 25, 12), overlayOutlineColor: hexColor(s.overlayOutlineColor, '#000000') };
+        return { x: clamp(s['x'], -2, 2, 0), y: clamp(s['y'], -2, 2, 0), zoom: clamp(s['zoom'], ZOOM_MIN, ZOOM_MAX, 1), rot: normRot(s['rot'] || 0), flipX: s['flipX'] === true, flipY: s['flipY'] === true, brightness: clamp(s['brightness'], 0, 200, 100), contrast: clamp(s['contrast'], 0, 200, 100), saturation: clamp(s['saturation'], 0, 200, 100), hue: clamp(s['hue'], -180, 180, 0), grayscale: clamp(s['grayscale'], 0, 100, 0), sepia: clamp(s['sepia'], 0, 100, 0), invert: clamp(s['invert'], 0, 100, 0), vignette: clamp(s['vignette'], 0, 100, 0), background: hexColor(s['background'], ''), borderColor: hexColor(s['borderColor'], '#ffffff'), borderWidth: clamp(s['borderWidth'], 0, 12, 0), overlayText: cleanName(s['overlayText']), overlayColor: hexColor(s['overlayColor'], '#ffffff'), overlaySize: clamp(s['overlaySize'], 5, 40, 16), overlayY: clamp(s['overlayY'], -35, 35, 20), keyEnabled: s['keyEnabled'] === true, keyColor: hexColor(s['keyColor'], '#ffffff'), keyTolerance: clamp(s['keyTolerance'], 0, 100, 12), keySoftness: clamp(s['keySoftness'], 0, 100, 8), keyScope: s['keyScope'] === 'edges' ? 'edges' : 'all', backgroundGradient: s['backgroundGradient'] === true, backgroundSecond: hexColor(s['backgroundSecond'], '#000000'), borderGradient: s['borderGradient'] === true, borderSecond: hexColor(s['borderSecond'], '#01d9cc'), gradientAngle: normRot(s['gradientAngle']), overlayFont: s['overlayFont'] === 'serif' || s['overlayFont'] === 'mono' ? s['overlayFont'] : 'sans', overlayItalic: s['overlayItalic'] === true, overlayShadow: s['overlayShadow'] === true, overlayOutline: clamp(s['overlayOutline'], 0, 25, 12), overlayOutlineColor: hexColor(s['overlayOutlineColor'], '#000000') };
     }
     function transform(state, iw, ih, out) {
         var s = cleanState(state);
@@ -473,12 +473,12 @@
         var seen = new Set();
         for (var i = 0; i < arr.length && out.length < MAX_SAVED; i++) {
             var e = record(arr[i]);
-            var data = e.d;
+            var data = e['d'];
             if (!isPngDataUrl(data) || seen.has(data))
                 continue;
             seen.add(data);
-            var t = Number(e.t);
-            out.push({ n: cleanName(e.n) || 'Skin', d: data, t: isFinite(t) && t > 0 ? Math.round(t) : 0 });
+            var t = Number(e['t']);
+            out.push({ n: cleanName(e['n']) || 'Skin', d: data, t: isFinite(t) && t > 0 ? Math.round(t) : 0 });
         }
         return out;
     }
@@ -2442,10 +2442,10 @@
         if (!hash.startsWith('#design=') || hash.length > 10000)
             return null;
         try {
-            var d = record(JSON.parse(decodeURIComponent(hash.slice(8)))), url = shareableSource(d.url);
-            if (d.v !== 1 || !url || (d.mode !== 'image' && d.mode !== 'video'))
+            var d = record(JSON.parse(decodeURIComponent(hash.slice(8)))), url = shareableSource(d['url']);
+            if (d['v'] !== 1 || !url || (d['mode'] !== 'image' && d['mode'] !== 'video'))
                 return null;
-            return { v: 1, url: url, mode: d.mode, state: cleanState(d.state), nick: cleanName(d.nick), color: hexColor(d.color, ''), time: clamp(d.time, 0, 86400, 0), resolution: validResolution(d.resolution) };
+            return { v: 1, url: url, mode: d['mode'], state: cleanState(d['state']), nick: cleanName(d['nick']), color: hexColor(d['color'], ''), time: clamp(d['time'], 0, 86400, 0), resolution: validResolution(d['resolution']) };
         }
         catch (_) {
             return null;
@@ -2612,18 +2612,18 @@
             if (!file.size || file.size > 65536)
                 throw new Error('size');
             var data = record(JSON.parse(await file.text()));
-            if (data.version !== 1 || !Array.isArray(data.styles) || data.styles.length > STYLE_LIMIT)
+            if (data['version'] !== 1 || !Array.isArray(data['styles']) || data['styles'].length > STYLE_LIMIT)
                 throw new Error('schema');
             var incoming = [], seen = new Set();
-            for (var raw of data.styles) {
+            for (var raw of data['styles']) {
                 var item = record(raw);
-                if (typeof item.name !== 'string' || typeof item.artwork !== 'object' || !item.artwork || Array.isArray(item.artwork))
+                if (typeof item['name'] !== 'string' || typeof item['artwork'] !== 'object' || !item['artwork'] || Array.isArray(item['artwork']))
                     throw new Error('entry');
-                var name = cleanName(item.name);
+                var name = cleanName(item['name']);
                 if (!name || seen.has(name))
                     throw new Error('name');
                 seen.add(name);
-                incoming.push({ name: name, artwork: artworkOnly(item.artwork) });
+                incoming.push({ name: name, artwork: artworkOnly(item['artwork']) });
             }
             // Read current storage only after asynchronous parsing, merge without overwriting.
             var next = readStyles(), names = new Set(next.map(function (item) { return item.name; }));
@@ -2653,11 +2653,11 @@
                 return [];
             var result = [], seen = new Set();
             for (var entry of data.slice(0, STYLE_LIMIT)) {
-                var item = record(entry), name = cleanName(item.name);
+                var item = record(entry), name = cleanName(item['name']);
                 if (!name || seen.has(name))
                     continue;
                 seen.add(name);
-                result.push({ name: name, artwork: artworkOnly(item.artwork) });
+                result.push({ name: name, artwork: artworkOnly(item['artwork']) });
             }
             return result;
         }
@@ -2824,9 +2824,9 @@
     }
     function normalizeProject(value) {
         var p = record(value);
-        if (!p || p.v !== 1 || !(p.source instanceof Blob) || p.source.size <= 0 || p.source.size > MAX_FILE || !isValidProjectShape(p.kind, p.mode))
+        if (!p || p['v'] !== 1 || !(p['source'] instanceof Blob) || p['source'].size <= 0 || p['source'].size > MAX_FILE || !isValidProjectShape(p['kind'], p['mode']))
             return null;
-        return { v: 1, source: p.source, kind: p.kind, mode: p.mode, state: cleanState(p.state), nick: cleanName(p.nick), color: hexColor(p.color, ''), time: clamp(p.time, 0, 86400, 0), resolution: validResolution(p.resolution) };
+        return { v: 1, source: p['source'], kind: p['kind'], mode: p['mode'], state: cleanState(p['state']), nick: cleanName(p['nick']), color: hexColor(p['color'], ''), time: clamp(p['time'], 0, 86400, 0), resolution: validResolution(p['resolution']) };
     }
     var DB_COUNT = 50;
     var DB_BYTES = 50 * 1024 * 1024;
@@ -3133,11 +3133,11 @@
         draftStatus.value = studioText(key, args);
     }
     function draftRecordRev(rec) {
-        if (!rec.project)
+        if (!rec['project'])
             return '';
-        if (typeof rec.rev === 'string' && rec.rev)
-            return rec.rev;
-        return String(typeof rec.t === 'number' ? rec.t : 0) + ':' + String(typeof rec.tabId === 'string' ? rec.tabId : '');
+        if (typeof rec['rev'] === 'string' && rec['rev'])
+            return rec['rev'];
+        return String(typeof rec['t'] === 'number' ? rec['t'] : 0) + ':' + String(typeof rec['tabId'] === 'string' ? rec['tabId'] : '');
     }
     async function readDraft() {
         const db = await openCollection();
@@ -3147,11 +3147,11 @@
             var request = db.transaction('meta', 'readonly').objectStore('meta').get(DRAFT_KEY);
             request.onsuccess = function () {
                 var rec = record(request.result);
-                var proj = normalizeProject(rec.project);
+                var proj = normalizeProject(rec['project']);
                 resolve({
                     project: proj,
-                    updatedAt: typeof rec.t === 'number' && isFinite(rec.t) ? rec.t : 0,
-                    tabId: typeof rec.tabId === 'string' ? rec.tabId : '',
+                    updatedAt: typeof rec['t'] === 'number' && isFinite(rec['t']) ? rec['t'] : 0,
+                    tabId: typeof rec['tabId'] === 'string' ? rec['tabId'] : '',
                     rev: proj ? draftRecordRev(rec) : ''
                 });
             };
@@ -3178,7 +3178,7 @@
             var checkReq = store.get(DRAFT_KEY);
             checkReq.onsuccess = function () {
                 var existing = record(checkReq.result);
-                var existingProj = !!existing.project;
+                var existingProj = !!existing['project'];
                 var existingRev = existingProj ? draftRecordRev(existing) : '';
                 /* Compare local write baseline against storage (never passively bumped on focus):
                  * block overwriting pre-existing unseen drafts (baseDraftRev === null), foreign updates,
@@ -3426,13 +3426,13 @@
         if (!length || length > MAX_PROJECT_HEADER || 12 + length >= file.size)
             throw new Error('header length');
         var data = record(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await file.slice(12, 12 + length).arrayBuffer())));
-        if (data.v !== 1 || (data.mode !== 'image' && data.mode !== 'video') || (data.kind !== 'media' && data.kind !== 'snapshot'))
+        if (data['v'] !== 1 || (data['mode'] !== 'image' && data['mode'] !== 'video') || (data['kind'] !== 'media' && data['kind'] !== 'snapshot'))
             throw new Error('schema');
-        var mime = typeof data.mime === 'string' ? portableMime(data.mime, data.mode) : '';
+        var mime = typeof data['mime'] === 'string' ? portableMime(data['mime'], data['mode']) : '';
         var size = file.size - 12 - length;
-        if (!mime || data.size !== size || size > MAX_FILE || (data.kind === 'snapshot' && data.mode !== 'image'))
+        if (!mime || data['size'] !== size || size > MAX_FILE || (data['kind'] === 'snapshot' && data['mode'] !== 'image'))
             throw new Error('payload');
-        return { v: 1, source: file.slice(12 + length, file.size, mime), mode: data.mode, kind: data.kind, state: cleanState(data.state), nick: cleanName(data.nick), color: hexColor(data.color, ''), time: clamp(data.time, 0, 86400, 0), resolution: validResolution(data.resolution) };
+        return { v: 1, source: file.slice(12 + length, file.size, mime), mode: data['mode'], kind: data['kind'], state: cleanState(data['state']), nick: cleanName(data['nick']), color: hexColor(data['color'], ''), time: clamp(data['time'], 0, 86400, 0), resolution: validResolution(data['resolution']) };
     }
     async function exportPortable() {
         if (!img || !canExport() || portableBusy)
@@ -3647,7 +3647,7 @@
         if (!length || length > MAX_COLLECTION_HEADER || 12 + length > file.size)
             throw new Error('manifest length');
         var manifest = record(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await file.slice(12, 12 + length).arrayBuffer())));
-        if (manifest.v !== 1 || !Array.isArray(manifest.items) || manifest.items.length > DB_COUNT)
+        if (manifest['v'] !== 1 || !Array.isArray(manifest['items']) || manifest['items'].length > DB_COUNT)
             throw new Error('manifest');
         var cursor = 12 + length, result = [], ids = new Set();
         function readPart(raw, type, max) {
@@ -3657,16 +3657,16 @@
             cursor += raw;
             return b;
         }
-        for (var raw of manifest.items) {
+        for (var raw of manifest['items']) {
             var m = record(raw);
-            if (typeof m.id !== 'string' || !/^[a-zA-Z0-9-]{1,128}$/.test(m.id) || ids.has(m.id))
+            if (typeof m['id'] !== 'string' || !/^[a-zA-Z0-9-]{1,128}$/.test(m['id']) || ids.has(m['id']))
                 throw new Error('id');
-            ids.add(m.id);
-            var image = readPart(m.image, 'image/png', DB_BYTES), thumbnail = readPart(m.thumb, 'image/png', DB_BYTES);
+            ids.add(m['id']);
+            var image = readPart(m['image'], 'image/png', DB_BYTES), thumbnail = readPart(m['thumb'], 'image/png', DB_BYTES);
             await validatePng(image);
             await validatePng(thumbnail);
-            var part = readPart(m.project, 'application/octet-stream', MAX_FILE + MAX_PROJECT_HEADER + 12);
-            var item = { id: m.id, n: cleanName(m.n), t: clamp(m.t, 0, 8640000000000000, 0), favorite: m.favorite === true, image: image, thumbnail: thumbnail };
+            var part = readPart(m['project'], 'application/octet-stream', MAX_FILE + MAX_PROJECT_HEADER + 12);
+            var item = { id: m['id'], n: cleanName(m['n']), t: clamp(m['t'], 0, 8640000000000000, 0), favorite: m['favorite'] === true, image: image, thumbnail: thumbnail };
             if (part.size)
                 item.project = await unpackPortable(part);
             result.push(item);
@@ -4402,6 +4402,6 @@
 })();
 </script>
 <!-- lm-skinchecker:end -->
-        <script src="/lib/lm-knowledge-assistant.js?v=8653dd608e20" defer></script>
+        <script src="/lib/lm-knowledge-assistant.js?v=7f2bc7c5474c" defer></script>
 </body>
 </html>

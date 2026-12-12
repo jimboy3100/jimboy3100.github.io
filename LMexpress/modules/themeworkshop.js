@@ -213,15 +213,15 @@
     function cleanBody(b, info) {
         if (!isObj(b))
             return null;
-        var theme = cleanThemeMap(b.theme, info);
+        var theme = cleanThemeMap(b['theme'], info);
         if (!theme || !Object.keys(theme).length)
             return null;
         /** @type {TwBody} */
         var out = { theme: theme };
-        var s = cleanSounds(b.sounds, info);
+        var s = cleanSounds(b['sounds'], info);
         if (s)
             out.sounds = s;
-        var l = b.hudLayout != null ? cleanLayout(b.hudLayout) : undefined;
+        var l = b['hudLayout'] != null ? cleanLayout(b['hudLayout']) : undefined;
         if (l)
             out.hudLayout = l;
         return out;
@@ -242,17 +242,17 @@
                 return { ok: false, error: 'notJson' };
             }
         }
-        if (!isObj(raw) || raw.format !== FORMAT)
+        if (!isObj(raw) || raw['format'] !== FORMAT)
             return { ok: false, error: 'notTheme' };
-        if (raw.version !== VERSION)
-            return { ok: false, error: typeof raw.version === 'number' && raw.version > VERSION ? 'newer' : 'notTheme' };
+        if (raw['version'] !== VERSION)
+            return { ok: false, error: typeof raw['version'] === 'number' && raw['version'] > VERSION ? 'newer' : 'notTheme' };
         /** @type {TwInfo} */
         var info = { dropped: [] };
         Object.keys(raw).forEach(function (k) { if (!own.call(TOP_KEYS, k))
             info.dropped.push(k); });
         if (info.dropped.length > MAX_INPUT_KEYS)
             return { ok: false, error: 'tooBig' };
-        var theme = cleanThemeMap(raw.theme, info);
+        var theme = cleanThemeMap(raw['theme'], info);
         if (!theme)
             return { ok: false, error: 'tooBig' };
         /* the optional cursor / background of the package are its theme's cursor / background */
@@ -270,24 +270,24 @@
         /** @type {TwBody} */
         var body = { theme: theme };
         if (own.call(raw, 'sounds')) {
-            var s = cleanSounds(raw.sounds, info);
+            var s = cleanSounds(raw['sounds'], info);
             if (s)
                 body.sounds = s;
-            else if (!isObj(raw.sounds))
+            else if (!isObj(raw['sounds']))
                 info.dropped.push('sounds');
         }
         if (own.call(raw, 'hudLayout')) {
-            var l = cleanLayout(raw.hudLayout);
+            var l = cleanLayout(raw['hudLayout']);
             if (l)
                 body.hudLayout = l;
             else
                 info.dropped.push('hudLayout');
         }
         var pkg = {
-            name: cleanText(raw.name, NAME_MAX) || tx('defaultName'),
-            author: cleanText(raw.author, AUTHOR_MAX),
-            description: cleanText(raw.description, DESC_MAX),
-            created: toTime(raw.created, Date.now()),
+            name: cleanText(raw['name'], NAME_MAX) || tx('defaultName'),
+            author: cleanText(raw['author'], AUTHOR_MAX),
+            description: cleanText(raw['description'], DESC_MAX),
+            created: toTime(raw['created'], Date.now()),
             body: body
         };
         return { ok: true, pkg: pkg, dropped: info.dropped, urls: bodyUrls(body) };
@@ -330,9 +330,9 @@
         }
         out.theme = theme;
         if (b.theme && has(b.theme, 'customCursor'))
-            out.cursor = b.theme.customCursor;
+            out.cursor = b.theme['customCursor'];
         if (b.theme && has(b.theme, 'customBackground'))
-            out.background = b.theme.customBackground;
+            out.background = b.theme['customBackground'];
         if (b.sounds)
             out.sounds = clone(b.sounds);
         if (b.hudLayout)
@@ -440,39 +440,39 @@
     var SRC_RE = /^(g:[a-z0-9-]{1,40}|import|saved)$/;
     /** @param {unknown} e @returns {TwEntry | null} */
     function cleanEntry(e) {
-        if (!isObj(e) || typeof e.id !== 'string' || !ID_RE.test(e.id))
+        if (!isObj(e) || typeof e['id'] !== 'string' || !ID_RE.test(e['id']))
             return null;
-        var body = cleanBody(e.body);
+        var body = cleanBody(e['body']);
         if (!body)
             return null;
         var now = Date.now();
         /** @type {TwEntry} */
         var out = {
-            id: e.id,
-            name: cleanText(e.name, NAME_MAX) || tx('defaultName'),
-            author: cleanText(e.author, AUTHOR_MAX),
-            description: cleanText(e.description, DESC_MAX),
-            created: toTime(e.created, now),
-            updated: toTime(e.updated, now),
+            id: e['id'],
+            name: cleanText(e['name'], NAME_MAX) || tx('defaultName'),
+            author: cleanText(e['author'], AUTHOR_MAX),
+            description: cleanText(e['description'], DESC_MAX),
+            created: toTime(e['created'], now),
+            updated: toTime(e['updated'], now),
             body: body,
             history: []
         };
-        if (typeof e.src === 'string' && SRC_RE.test(e.src))
-            out.src = e.src;
-        if (Array.isArray(e.history)) {
-            e.history.slice(0, MAX_HISTORY).forEach(function (h) {
+        if (typeof e['src'] === 'string' && SRC_RE.test(e['src']))
+            out.src = e['src'];
+        if (Array.isArray(e['history'])) {
+            e['history'].slice(0, MAX_HISTORY).forEach(function (h) {
                 if (!isObj(h))
                     return;
-                var hb = cleanBody(h.body);
+                var hb = cleanBody(h['body']);
                 if (hb)
-                    out.history.push({ t: toTime(h.t, out.created), body: hb });
+                    out.history.push({ t: toTime(h['t'], out.created), body: hb });
             });
         }
         return out;
     }
     /** @param {unknown} raw @returns {TwStore} */
     function cleanStore(raw) {
-        var list = isObj(raw) && Array.isArray(raw.themes) ? raw.themes : [];
+        var list = isObj(raw) && Array.isArray(raw['themes']) ? raw['themes'] : [];
         var out = [], ids = {};
         for (var i = 0; i < list.length && i < MAX_THEMES * 2 && out.length < MAX_THEMES; i++) {
             var e = cleanEntry(list[i]);
@@ -659,10 +659,10 @@
     /* the catalogue's themes, each checked like an imported package */
     /** @param {unknown} raw @returns {TwGallery[] | null} */
     function cleanCatalogue(raw) {
-        if (!isObj(raw) || raw.format !== 'lm-theme-catalogue' || !Array.isArray(raw.themes))
+        if (!isObj(raw) || raw['format'] !== 'lm-theme-catalogue' || !Array.isArray(raw['themes']))
             return null;
         var out = [], ids = {};
-        raw.themes.slice(0, MAX_CATALOGUE_THEMES).forEach(function (t) {
+        raw['themes'].slice(0, MAX_CATALOGUE_THEMES).forEach(function (t) {
             var r = parsePackage(t);
             if (!r.ok)
                 return;
@@ -691,7 +691,7 @@
             Object.entries(src).forEach(function ([key, preset]) {
                 if (!isObj(preset) || !/^[a-z0-9]+$/i.test(key))
                     return;
-                out.push({ bid: set[0] + '-' + key.toLowerCase(), kind: set[0], key: key, name: cleanText(preset.name, NAME_MAX) || key });
+                out.push({ bid: set[0] + '-' + key.toLowerCase(), kind: set[0], key: key, name: cleanText(preset['name'], NAME_MAX) || key });
             });
         });
         return out;
@@ -821,9 +821,9 @@
          * it with the preset: applied the same way here */
         var set = BUILTIN_SETS.filter(function (x) { return x[0] === b.kind; })[0], setSrc = W.lmWinGet(set[1]), p = isObj(setSrc) ? setSrc[b.key] : null;
         if (isObj(p) && own.call(p, 'lbTeammateColor') && has(d, 'lbTeammateColor')) {
-            var lv = W.lmThemeValue('lbTeammateColor', p.lbTeammateColor);
+            var lv = W.lmThemeValue('lbTeammateColor', p['lbTeammateColor']);
             if (lv !== undefined)
-                t.lbTeammateColor = lv;
+                t['lbTeammateColor'] = lv;
         }
         return t;
     }
@@ -1350,12 +1350,12 @@
     /** @param {TwBody | null} body */
     function previewPic(body) {
         var $ = jq(), e = effectiveTheme(body, T());
-        var p = $('<div class="lm-tw-prev" aria-hidden="true"></div>').css({ background: e.bgColor, borderColor: e.bordersColor });
+        var p = $('<div class="lm-tw-prev" aria-hidden="true"></div>').css({ background: e['bgColor'], borderColor: e['bordersColor'] });
         // i18n-ok: sample letters on the cell of the small theme picture (aria-hidden)
-        $('<span class="c">Aa</span>').css({ background: e.mainColor, color: e.namesColor }).appendTo(p);
-        [[38, 8], [70, 38], [30, 38]].forEach(function (xy) { $('<span class="f"></span>').css({ left: xy[0] + 'px', top: xy[1] + 'px', background: e.foodColor }).appendTo(p); });
-        $('<span class="v"></span>').css({ background: e.virusColor, borderColor: e.virusStrokeColor }).appendTo(p);
-        $('<span class="m"></span>').css({ background: e.menuPanelColor, borderBottomColor: e.menuMainColor }).appendTo(p);
+        $('<span class="c">Aa</span>').css({ background: e['mainColor'], color: e['namesColor'] }).appendTo(p);
+        [[38, 8], [70, 38], [30, 38]].forEach(function (xy) { $('<span class="f"></span>').css({ left: xy[0] + 'px', top: xy[1] + 'px', background: e['foodColor'] }).appendTo(p); });
+        $('<span class="v"></span>').css({ background: e['virusColor'], borderColor: e['virusStrokeColor'] }).appendTo(p);
+        $('<span class="m"></span>').css({ background: e['menuPanelColor'], borderBottomColor: e['menuMainColor'] }).appendTo(p);
         return p;
     }
     function render() {
@@ -1822,29 +1822,29 @@
             setTimeout(boot, 500);
     }
     setTimeout(boot, 0);
-    api.open = open;
-    api.close = close;
-    api.toggle = toggle;
-    api.isOpen = isOpen;
+    api['open'] = open;
+    api['close'] = close;
+    api['toggle'] = toggle;
+    api['isOpen'] = isOpen;
     /* for scripts and the smoke test */
-    api.previewing = previewing;
-    api.preview = /** @param {unknown} body @param {unknown} name @param {number} [ms] */ function (body, name, ms) { return startPreview(cleanBody(body), cleanName(name) || tx('script'), ms); };
-    api.keep = function () { endPreview(true); };
-    api.revert = function () { endPreview(false); };
+    api['previewing'] = previewing;
+    api['preview'] = /** @param {unknown} body @param {unknown} name @param {number} [ms] */ function (body, name, ms) { return startPreview(cleanBody(body), cleanName(name) || tx('script'), ms); };
+    api['keep'] = function () { endPreview(true); };
+    api['revert'] = function () { endPreview(false); };
     /* Before something else changes the settings (a settings preset, import, restore):
      * ends a running preview (back to the theme from before it), so its timer never rolls the
      * newer change back. Returns whether a preview was running. */
     /* A sync which has durably replaced gameplay settings will load them immediately after
      * settling. Reverting the preview's sounds must not save the old gameplay bag over that write. */
-    api.settle = function (gameplayReplaced) {
+    api['settle'] = function (gameplayReplaced) {
         if (!preview)
             return false;
         endPreview(false, false, false, false, gameplayReplaced === true);
         return true;
     };
-    api.cleanGameplayView = cleanGameplayView;
-    api.cleanThemeView = cleanThemeView;
-    api.list = function () { return loadStore().themes.map(function (e) { return { id: e.id, name: e.name, src: e.src || '' }; }); };
-    api.importText = importText;
-    api.exportPackage = /** @param {string} [id] */ function (id) { var e = exportEntry(id ? 'm:' + id : 'cur'); return e ? toPackage(e) : null; };
+    api['cleanGameplayView'] = cleanGameplayView;
+    api['cleanThemeView'] = cleanThemeView;
+    api['list'] = function () { return loadStore().themes.map(function (e) { return { id: e.id, name: e.name, src: e.src || '' }; }); };
+    api['importText'] = importText;
+    api['exportPackage'] = /** @param {string} [id] */ function (id) { var e = exportEntry(id ? 'm:' + id : 'cur'); return e ? toPackage(e) : null; };
 })();

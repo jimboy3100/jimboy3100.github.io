@@ -165,17 +165,17 @@
                 value.forEach(v=>visit(v,name,parent,depth+1)); return;
             }
             const rec = value as Record<string, unknown>;
-            const title = rec.question || rec.name || rec.term || rec.action || rec.version || rec.title || rec.file || rec.id || name;
-            const body = rec.answer || rec.definition || (rec.input && rec.action ? rec.input+' — '+rec.action+(rec.notes?'\n'+rec.notes:'') : describe(rec));
+            const title = rec['question'] || rec['name'] || rec['term'] || rec['action'] || rec['version'] || rec['title'] || rec['file'] || rec['id'] || name;
+            const body = rec['answer'] || rec['definition'] || (rec['input'] && rec['action'] ? rec['input']+' — '+rec['action']+(rec['notes']?'\n'+rec['notes']:'') : describe(rec));
             const hasRecords = Object.values(rec).some(v=>Array.isArray(v)&&v.some(x=>x && typeof x==='object'));
-            if (!hasRecords || rec.question || rec.name || rec.term || rec.action) add(title,body,parent,rec.url||rec.installUrl, rec.question?2:0);
+            if (!hasRecords || rec['question'] || rec['name'] || rec['term'] || rec['action']) add(title,body,parent,rec['url']||rec['installUrl'], rec['question']?2:0);
             for (const [k,v] of Object.entries(rec)) {
                 if(meta.has(k)||v==null||(path==='/knowledge/settings.json'&&['schemaFacts','presetFacts','behaviorFacts'].includes(k))||(path==='/knowledge/controls.json'&&k==='legendModHotkeys')) continue;
                 if (Array.isArray(v) && v.every(scalar)) {
-                    if (k==='settings') v.forEach(setting=>add(setting,setting+'\n'+(rec.name? 'Settings category: '+rec.name:'')+(rec.description?'\n'+rec.description:''),String(title),rec.url,-8));
-                    else if(hasRecords && !rec.name) add(label(k),describe(v),String(title));
+                    if (k==='settings') v.forEach(setting=>add(setting,setting+'\n'+(rec['name']? 'Settings category: '+rec['name']:'')+(rec['description']?'\n'+rec['description']:''),String(title),rec['url'],-8));
+                    else if(hasRecords && !rec['name']) add(label(k),describe(v),String(title));
                 } else if (typeof v==='object') visit(v,label(k),String(title),depth+1);
-                else if (hasRecords && !rec.name && !rec.question && !rec.term && !rec.action) add(label(k),String(v),String(title));
+                else if (hasRecords && !rec['name'] && !rec['question'] && !rec['term'] && !rec['action']) add(label(k),String(v),String(title));
             }
         }
         visit(data,category,'',0);
@@ -1195,21 +1195,21 @@
         const record=(title:string,body:string,url:string):KaRecord=>({title,body,context:'Public GitHub metadata retrieved at '+updated+'; not verified deployment or resolution status',source:url,link:url,updated,rank:0});
         if(kind==='release'){
             if(!value||typeof value!=='object')throw Error('Invalid release');
-            const r=value as Record<string,unknown>, tag=clean(r.tag_name,120), date=clean(r.published_at,40);
-            if(!tag||r.draft!==false||r.prerelease!==false||!Number.isFinite(Date.parse(date)))throw Error('Invalid release metadata');
-            const title=clean(r.name,160)||tag;
+            const r=value as Record<string,unknown>, tag=clean(r['tag_name'],120), date=clean(r['published_at'],40);
+            if(!tag||r['draft']!==false||r['prerelease']!==false||!Number.isFinite(Date.parse(date)))throw Error('Invalid release metadata');
+            const title=clean(r['name'],160)||tag;
             return [record(title,'Published GitHub release: '+tag+'\nPublished: '+date+'\nThis is the latest published GitHub release, not proof of the version currently served or installed.',githubRoot+'/releases/tag/'+encodeURIComponent(tag))];
         }
         if(!Array.isArray(value)||value.length>10)throw Error('Invalid issue list');
         const result:KaRecord[]=[];
         for(const item of value){
             if(!item||typeof item!=='object')continue;
-            const r=item as Record<string,unknown>, title=clean(r.title,160);
-            if(r.pull_request||r.state!=='open'||!Number.isSafeInteger(r.number)||Number(r.number)<1||!title)continue;
+            const r=item as Record<string,unknown>, title=clean(r['title'],160);
+            if(r['pull_request']||r['state']!=='open'||!Number.isSafeInteger(r['number'])||Number(r['number'])<1||!title)continue;
             // Do not surface sensitive implementation/security issue details in public AI help.
             if(/\b(?:security|vulnerab\w*|exploit\w*|bypass\w*|captcha|credential\w*|password\w*|token\w*|auth\w*|injection|protocol|packet\w*|cipher|relay|socket\w*)\b/i.test(title))continue;
-            if(Array.isArray(r.labels)&&(r.labels as ReadonlyArray<unknown>).some(l=>l&&typeof l==='object'&&typeof (l as {name?:unknown}).name==='string'&&/security|vulnerab|exploit/i.test((l as {name:string}).name)))continue;
-            result.push(record('#'+r.number+' '+title,'Open public issue. Last updated: '+(clean(r.updated_at,40)||'Not reported')+'. An open issue is not proof of a confirmed defect.',githubRoot+'/issues/'+r.number));
+            if(Array.isArray(r['labels'])&&(r['labels'] as ReadonlyArray<unknown>).some(l=>l&&typeof l==='object'&&typeof (l as {name?:unknown}).name==='string'&&/security|vulnerab|exploit/i.test((l as {name:string}).name)))continue;
+            result.push(record('#'+r['number']+' '+title,'Open public issue. Last updated: '+(clean(r['updated_at'],40)||'Not reported')+'. An open issue is not proof of a confirmed defect.',githubRoot+'/issues/'+r['number']));
             if(result.length>=5)break;
         }
         return result;
@@ -1267,8 +1267,8 @@
     function reviewSettings(raw:unknown,schema:KaRawData):KaSettingReview|null{
         // Only the canonical ogarioSettings section is examined. Notes, profiles,
         // scripts, server addresses and every other section are never returned.
-        if(!objectRecord(raw)||!Object.hasOwn(raw,'ogarioSettings')||!objectRecord(raw.ogarioSettings))return null;
-        const bag=raw.ogarioSettings, rows:KaSettingReviewRow[]=[];
+        if(!objectRecord(raw)||!Object.hasOwn(raw,'ogarioSettings')||!objectRecord(raw['ogarioSettings']))return null;
+        const bag=raw['ogarioSettings'], rows:KaSettingReviewRow[]=[];
         const approvedOwners=new Set(['graphics','cells','camera','food','map','mass','skins','multibox','hud','stats','minimap','names','merge','sounds']);
         const approved=new Map<string,boolean|number|string>();
         let checked=0,invalid=0,different=0;
@@ -1867,8 +1867,8 @@
     // Multiple keyboard/mouse bindings can be intentional; a free-spectate
     // overlap is not a gameplay collision. Never display arbitrary export data.
     function reviewHotkeyMap(raw:unknown,schema:KaRawData):KaHotkeyReview|null{
-        if(!objectRecord(raw)||!Object.hasOwn(raw,'ogarioHotkeys')||!objectRecord(raw.ogarioHotkeys))return null;
-        const map=raw.ogarioHotkeys,commands=schema.legendModHotkeys;
+        if(!objectRecord(raw)||!Object.hasOwn(raw,'ogarioHotkeys')||!objectRecord(raw['ogarioHotkeys']))return null;
+        const map=raw['ogarioHotkeys'],commands=schema.legendModHotkeys;
         if(!commands||Object.keys(map).length>512||Object.keys(commands).length>512)return null;
         const byCommand=new Map<string,string[]>(),byKey=new Map<string,string>();
         const mouse=(key:string)=>/^MOUSE (LEFT|WHEEL|RIGHT|4|5)$/.test(key);
@@ -1889,7 +1889,7 @@
         }
         const expected=(byCommand.get('hk-chatMessage')||[]).find(k=>!mouse(k))||'';
         const chatMismatch=Object.hasOwn(map,'spec-messageKey')&&map['spec-messageKey']!==expected;
-        const stickyMouse=objectRecord(raw.ogarioSettings)&&raw.ogarioSettings.stickyCell===true&&(byKey.has('MOUSE LEFT')||byKey.has('MOUSE RIGHT'));
+        const stickyMouse=objectRecord(raw['ogarioSettings'])&&raw['ogarioSettings']['stickyCell']===true&&(byKey.has('MOUSE LEFT')||byKey.has('MOUSE RIGHT'));
         return {rows,bound:byCommand.size,ignored,chatMismatch,stickyMouse};
     }
     function releaseVersion(value:unknown):number|null{
@@ -1951,13 +1951,13 @@
     }
     const paletteKeys=['mainColor','bgColor','gridColor','foodColor'] as const;
     function applyPaletteCopy(original:unknown,palette:unknown):Record<string,unknown>|null{
-        if(!objectRecord(original)||!Object.hasOwn(original,'ogarioThemeSettings')||!objectRecord(original.ogarioThemeSettings)||!objectRecord(palette))return null;
+        if(!objectRecord(original)||!Object.hasOwn(original,'ogarioThemeSettings')||!objectRecord(original['ogarioThemeSettings'])||!objectRecord(palette))return null;
         const patch:Record<string,string>={};
         // These four documented theme keys accept plain six-digit RGB colors
         // in lmThemeValue. This intentionally supports a narrower subset, not
         // a second theme schema or importer.
         for(const key of paletteKeys){const value=palette[key];if(!Object.hasOwn(palette,key)||typeof value!=='string'||!/^#[0-9a-f]{6}$/i.test(value))return null;patch[key]=value;}
-        return {...original,ogarioThemeSettings:{...original.ogarioThemeSettings,...patch}};
+        return {...original,ogarioThemeSettings:{...original['ogarioThemeSettings'],...patch}};
     }
 
 
@@ -2009,14 +2009,14 @@
     interface KaPresetRow {key:string;label:string;value:boolean|number|string;default:boolean|number|string}
     interface KaPresetDelta extends KaPresetRow {state:'match'|'change'|'missing'|'invalid';current?:boolean|number|string}
     function presetDelta(original:unknown,schema:KaRawData,id:string):KaPresetDelta[]{
-        if(!objectRecord(original)||!Object.hasOwn(original,'ogarioSettings')||!objectRecord(original.ogarioSettings))return [];
-        const bag=original.ogarioSettings;
+        if(!objectRecord(original)||!Object.hasOwn(original,'ogarioSettings')||!objectRecord(original['ogarioSettings']))return [];
+        const bag=original['ogarioSettings'];
         return presetPreview(schema,id).map(row=>{
             const fact=schema.schemaFacts![row.key]!;
             let present=Object.hasOwn(bag,row.key),value=present?bag[row.key]:undefined;
             // Match the canonical legacy fold only when the canonical key is absent.
             if(!present&&row.key==='virMassType'&&Object.hasOwn(bag,'virMassShots')){
-                present=true;value=typeof bag.virMassShots==='boolean'?(bag.virMassShots?2:1):undefined;
+                present=true;value=typeof bag['virMassShots']==='boolean'?(bag['virMassShots']?2:1):undefined;
             }
             if(!present)return {...row,state:'missing'};
             const valid=typeof value===typeof row.default&&
@@ -2039,11 +2039,11 @@
     }
     function applyPresetSelection(original:unknown,schema:KaRawData,id:string,keys:readonly string[]):Record<string,unknown>|null{
         const rows=presetPreview(schema,id);
-        if(!rows.length||!objectRecord(original)||!Object.hasOwn(original,'ogarioSettings')||!objectRecord(original.ogarioSettings)||
+        if(!rows.length||!objectRecord(original)||!Object.hasOwn(original,'ogarioSettings')||!objectRecord(original['ogarioSettings'])||
             !keys.length||keys.length>rows.length||new Set(keys).size!==keys.length||keys.some(k=>!rows.some(r=>r.key===k)))return null;
         const patch=Object.fromEntries(rows.filter(r=>keys.includes(r.key)).map(r=>[r.key,r.value]));
-        if(Object.hasOwn(patch,'virMassType')&&Object.hasOwn(original.ogarioSettings,'virMassShots'))patch.virMassShots=patch.virMassType===2;
-        return {...original,ogarioSettings:{...original.ogarioSettings,...patch}};
+        if(Object.hasOwn(patch,'virMassType')&&Object.hasOwn(original['ogarioSettings'],'virMassShots'))patch['virMassShots']=patch['virMassType']===2;
+        return {...original,ogarioSettings:{...original['ogarioSettings'],...patch}};
     }
     // A quiz round always contains the correct declared key and only distinct
     // alternatives from the chosen lesson. The quiz never handles game input.
@@ -2672,26 +2672,26 @@
     function isValidJsonDoc(value: unknown, path?: string | boolean): boolean {
         if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
         const obj = value as Record<string, unknown>;
-        if (path === true || path === '/knowledge/api.json') return Array.isArray(obj.resources) && obj.resources.length > 0;
+        if (path === true || path === '/knowledge/api.json') return Array.isArray(obj['resources']) && obj['resources'].length > 0;
         switch (path) {
             case '/knowledge/project-pages.json': return validProjectPages(obj);
-            case '/knowledge/changelog.json': return Array.isArray(obj.changelog);
-            case '/knowledge/compatibility.json': return Array.isArray(obj.supportedGames) && Array.isArray(obj.platforms);
-            case '/knowledge/controls.json': return Array.isArray(obj.controls);
-            case '/knowledge/extension.json': return typeof obj.version === 'string' && Array.isArray(obj.features);
-            case '/knowledge/faq.json': return Array.isArray(obj.faq);
-            case '/knowledge/features.json': return Array.isArray(obj.features);
-            case '/knowledge/game.json': return typeof obj.version === 'string' && typeof obj.officialWebsite === 'string';
-            case '/knowledge/glossary.json': return Array.isArray(obj.glossary);
+            case '/knowledge/changelog.json': return Array.isArray(obj['changelog']);
+            case '/knowledge/compatibility.json': return Array.isArray(obj['supportedGames']) && Array.isArray(obj['platforms']);
+            case '/knowledge/controls.json': return Array.isArray(obj['controls']);
+            case '/knowledge/extension.json': return typeof obj['version'] === 'string' && Array.isArray(obj['features']);
+            case '/knowledge/faq.json': return Array.isArray(obj['faq']);
+            case '/knowledge/features.json': return Array.isArray(obj['features']);
+            case '/knowledge/game.json': return typeof obj['version'] === 'string' && typeof obj['officialWebsite'] === 'string';
+            case '/knowledge/glossary.json': return Array.isArray(obj['glossary']);
             case '/knowledge/graph.jsonld': return Array.isArray(obj['@graph']);
-            case '/knowledge/languages.json': return Array.isArray(obj.languages);
-            case '/knowledge/mechanics.json': return Array.isArray(obj.mechanics);
-            case '/knowledge/modes.json': return Array.isArray(obj.modes);
-            case '/knowledge/modules.json': return Array.isArray(obj.modules);
-            case '/knowledge/presets.json': return !!obj.presets && typeof obj.presets === 'object' && !Array.isArray(obj.presets);
-            case '/knowledge/resources.json': return Array.isArray(obj.resources);
-            case '/knowledge/settings.json': return Array.isArray(obj.categories);
-            case '/knowledge/techniques.json': return Array.isArray(obj.techniques);
+            case '/knowledge/languages.json': return Array.isArray(obj['languages']);
+            case '/knowledge/mechanics.json': return Array.isArray(obj['mechanics']);
+            case '/knowledge/modes.json': return Array.isArray(obj['modes']);
+            case '/knowledge/modules.json': return Array.isArray(obj['modules']);
+            case '/knowledge/presets.json': return !!obj['presets'] && typeof obj['presets'] === 'object' && !Array.isArray(obj['presets']);
+            case '/knowledge/resources.json': return Array.isArray(obj['resources']);
+            case '/knowledge/settings.json': return Array.isArray(obj['categories']);
+            case '/knowledge/techniques.json': return Array.isArray(obj['techniques']);
             default: return Object.keys(obj).length > 0;
         }
     }
@@ -3480,20 +3480,20 @@
         const checkboxes=new Map<string,HTMLInputElement>();
         const paint=(field:HTMLElement,state:Record<string,boolean>,scale:number)=>{
             field.replaceChildren();
-            field.classList.toggle('lm-help-visual-grid',state.showGrid===true);
+            field.classList.toggle('lm-help-visual-grid',state['showGrid']===true);
             const world=el('div','lm-help-visual-world');world.style.transform='scale('+scale+')';field.append(world);
             for(let i=0;i<18;i++){
-                const dot=el('span','lm-help-visual-food');dot.style.left=(5+(i*37)%90)+'%';dot.style.top=(8+(i*29)%82)+'%';dot.style.backgroundColor=state.rainbowFood?['#6bcfa4','#e4bc62','#9f8cfe'][i%3]!:'#b7d1df';world.append(dot);
+                const dot=el('span','lm-help-visual-food');dot.style.left=(5+(i*37)%90)+'%';dot.style.top=(8+(i*29)%82)+'%';dot.style.backgroundColor=state['rainbowFood']?['#6bcfa4','#e4bc62','#9f8cfe'][i%3]!:'#b7d1df';world.append(dot);
             }
             const cells=[{x:36,y:51,size:36,color:'#169b8e',label:'Player',mass:'800'},{x:75,y:34,size:23,color:'#9763c9',label:'Opponent',mass:'320'},{x:73,y:78,size:15,color:'#d57573',label:'Opponent',mass:'120'}];
             for(const cell of cells){
-                const node=el('div','lm-help-visual-cell');node.style.left=cell.x+'%';node.style.top=cell.y+'%';node.style.width=cell.size+'%';node.style.backgroundColor=state.cellContours?'transparent':state.noColors?'#64748b':cell.color;node.style.borderColor=state.noColors?'#aab8ca':cell.color;node.style.opacity=state.transparentCells?'0.55':'1';
-                if(!state.noNames)node.append(el('span','',ui(cell.label)));
-                if(state.showMass)node.append(el('span','',cell.mass));
+                const node=el('div','lm-help-visual-cell');node.style.left=cell.x+'%';node.style.top=cell.y+'%';node.style.width=cell.size+'%';node.style.backgroundColor=state['cellContours']?'transparent':state['noColors']?'#64748b':cell.color;node.style.borderColor=state['noColors']?'#aab8ca':cell.color;node.style.opacity=state['transparentCells']?'0.55':'1';
+                if(!state['noNames'])node.append(el('span','',ui(cell.label)));
+                if(state['showMass'])node.append(el('span','',cell.mass));
                 world.append(node);
             }
-            if(state.showMiniMap){const map=el('div','lm-help-visual-minimap');map.setAttribute('aria-label',ui('Example minimap'));map.append(el('span',''));field.append(map);}
-            if(state.showStats)field.append(el('small','lm-help-visual-stats',ui('Example mass: 800')));
+            if(state['showMiniMap']){const map=el('div','lm-help-visual-minimap');map.setAttribute('aria-label',ui('Example minimap'));map.append(el('span',''));field.append(map);}
+            if(state['showStats'])field.append(el('small','lm-help-visual-stats',ui('Example mass: 800')));
         };
         const refresh=()=>paint(current,values,Number(zoom.value)/100);
         for(const [key,label] of visualControls){
@@ -3825,9 +3825,9 @@
             try{
                 const original:unknown=JSON.parse(await file.text());if(!valid())return;
                 const changed=applyPaletteCopy(original,snapshot);
-                if(!changed||!objectRecord(original)||!objectRecord(original.ogarioThemeSettings)){result.textContent=ui('A valid settings export with an ogarioThemeSettings object is required.');return;}
+                if(!changed||!objectRecord(original)||!objectRecord(original['ogarioThemeSettings'])){result.textContent=ui('A valid settings export with an ogarioThemeSettings object is required.');return;}
                 result.replaceChildren(el('h3','',ui('Review the four color changes before downloading.')),el('small','',ui('The preview below captures the palette at the time you select the file. Re-select the file after changing colors. No live settings are modified.')));
-                for(const key of paletteKeys){const old=original.ogarioThemeSettings[key],before=typeof old==='string'&&/^#[0-9a-f]{3,8}$/i.test(old)?old:ui('Not set');result.append(el('p','',key+': '+before+' ? '+snapshot[key]));}
+                for(const key of paletteKeys){const old=original['ogarioThemeSettings'][key],before=typeof old==='string'&&/^#[0-9a-f]{3,8}$/i.test(old)?old:ui('Not set');result.append(el('p','',key+': '+before+' ? '+snapshot[key]));}
                 toolButton(result,'Download unchanged backup',()=>{if(valid())downloadConfigCopy('legend-settings-original.json',original);});
                 toolButton(result,'Download palette-adjusted settings copy',()=>{if(valid()){downloadConfigCopy('legend-settings-palette.json',changed);result.append(el('p','',ui("Settings copy downloaded. Import manually using Legend Mod's existing settings importer.")));}});
                 toolButton(result,'Discard changes',()=>{if(valid()){seq++;result.replaceChildren();}});
@@ -4005,12 +4005,12 @@
             // Reuse the status owner and its last displayed values. Never add a poller.
             const badge=document.getElementById('el-status-badge');
             const panel=document.getElementById('Scripts');
-            if(!badge||!panel?.getClientRects().length||!['online','offline'].includes(badge.dataset.state||'')){
+            if(!badge||!panel?.getClientRects().length||!['online','offline'].includes(badge.dataset['state']||'')){
                 m.append(el('p','',t('SupportServerUnavailable')));
             }else{
-                const state=badge.dataset.state==='online'?'SupportServerOnline':'SupportServerOffline';
+                const state=badge.dataset['state']==='online'?'SupportServerOnline':'SupportServerOffline';
                 m.append(el('p','',t(state)));
-                if(badge.dataset.state==='online')for(const [id,key] of [['el-alive','SupportAlive'],['el-spectators','SupportSpectators'],['el-uptime','SupportUptime'],['el-map','SupportMap']] as const){
+                if(badge.dataset['state']==='online')for(const [id,key] of [['el-alive','SupportAlive'],['el-spectators','SupportSpectators'],['el-uptime','SupportUptime'],['el-map','SupportMap']] as const){
                     const value=document.getElementById(id)?.textContent?.trim();
                     if(value)m.append(el('p','',t(key)+': '+value.slice(0,40)));
                 }

@@ -96,7 +96,7 @@ declare var module: { exports: unknown } | undefined;
     function sanitizeConfig(c: unknown): LmSimConfig {
         /* a plain object: each field is read as unknown and checked */
         var o = (c && typeof c === 'object' ? c : {}) as Record<string, unknown>;
-        var exercise = o.exercise, splitMode = o.splitMode, name = o.name;
+        var exercise = o['exercise'], splitMode = o['splitMode'], name = o['name'];
         var ex = typeof exercise === 'string' && EX_IDS.indexOf(exercise) !== -1 ? exercise : 'free';
         var d = EXERCISES[ex].defaults, uses = EXERCISES[ex].uses, out = /** @type {LmSimConfig} */ (({ exercise: ex }) as LmSimConfig); /* the other fields are set below */
         /** @type {LmSimField[]} */ ((Object.keys(FIELDS)) as LmSimField[]).forEach(function (k) {
@@ -108,7 +108,7 @@ declare var module: { exports: unknown } | undefined;
         });
         out.splitMode = typeof splitMode === 'string' && SPLIT_MODES.indexOf(splitMode) !== -1 && uses.indexOf('splitMode') !== -1 ? splitMode : (d.splitMode || 'single');
         out.name = typeof name === 'string' ? name.replace(/[\u0000-\u001f}{]/g, '').slice(0, 30) : '';
-        var col = o.color;
+        var col = o['color'];
         out.color = Array.isArray(col) && col.length === 3 && col.every(function (v) { return isNum(v) && v >= 0 && v <= 255; }) ? col.map(Math.round) : [80, 170, 255];
         return out;
     }
@@ -116,8 +116,8 @@ declare var module: { exports: unknown } | undefined;
     function withDefaults(c: Record<string, unknown>, ex: string) {
         var o: Record<string, unknown> = {}, k;
         for (k in c) if (Object.prototype.hasOwnProperty.call(c, k)) o[k] = c[k];
-        o.exercise = ex;
-        var d: Record<string, unknown> = (EXERCISES[ex] || EXERCISES.free).defaults;
+        o['exercise'] = ex;
+        var d: Record<string, unknown> = (EXERCISES[ex] || EXERCISES['free']).defaults;
         for (k in d) o[k] = d[k];
         return sanitizeConfig(o);
     }
@@ -187,7 +187,7 @@ declare var module: { exports: unknown } | undefined;
         w.virusMax = opts.bare ? 0 : Math.round(area / 36e6 * 15 * [0, 0.5, 1, 2, 4][conf.viruses]);
         newPlayer(w, { human: true, name: conf.name || nameT('you'), color: conf.color });
         if (!opts.bare) {
-            (EXERCISE_IMPL[conf.exercise] || EXERCISE_IMPL.free).setup(w);
+            (EXERCISE_IMPL[conf.exercise] || EXERCISE_IMPL['free']).setup(w);
             spawnFood(w, w.foodMax);
             spawnViruses(w, w.virusMax);
         }
@@ -799,7 +799,7 @@ declare var module: { exports: unknown } | undefined;
     }
     /** @type {Record<string, LmSimExercise>} */
     var EXERCISE_IMPL: Record<string, LmSimExercise> = {};
-    EXERCISE_IMPL.free = {
+    EXERCISE_IMPL['free'] = {
         setup: function (w) {
             var s = freeSpot(w, 0, null, 1);
             addCell(w, K_PLAYER, human(w), s.x * 0.5, s.y * 0.5, w.cfg.startMass);
@@ -815,7 +815,7 @@ declare var module: { exports: unknown } | undefined;
             };
         }
     };
-    EXERCISE_IMPL.escape = {
+    EXERCISE_IMPL['escape'] = {
         setup: function (w) {
             addCell(w, K_PLAYER, human(w), 0, 0, w.cfg.startMass);
             addBots(w, w.cfg.bots, w.cfg.oppMass, w.cfg.difficulty, { hunt: true, minDist: 1400, exact: true });
@@ -826,10 +826,10 @@ declare var module: { exports: unknown } | undefined;
             return { ok: ok, score: t * 10 + (ok ? 500 : 0) + (c ? c.m / 10 : 0), lines: [['survived', Math.round(t) + ' / ' + w.cfg.duration + ' s'], ['mass', c ? Math.round(c.m) : 0]] };
         }
     };
-    EXERCISE_IMPL.split = {
+    EXERCISE_IMPL['split'] = {
         setup: function (w) {
             w.ex = { round: 0, phase: 'gap', until: 0, log: [], cur: null, target: null, allowDeath: false };
-            w.ex.targetP = newPlayer(w, { name: nameT('target'), ai: { lvl: 1, mode: 'dummy' }, passive: true, noLb: true });
+            w.ex['targetP'] = newPlayer(w, { name: nameT('target'), ai: { lvl: 1, mode: 'dummy' }, passive: true, noLb: true });
             resetHuman(w, w.cfg.startMass, 0, 0);
             /** @param {LmSimSplitWorld} w2 @param {LmSimPlayer} p @param {number} _n */
             w.ex.onSplit = function (w2: LmSimSplitWorld, p: LmSimPlayer, _n: number) {
@@ -901,10 +901,10 @@ declare var module: { exports: unknown } | undefined;
             return { ok: hits.length >= Math.ceil(log.length * 0.7) && log.length > 0, score: s, lines: [['hits', hits.length + ' / ' + log.length], ['avgTime', avg + ' ms'], ['technique', tech + ' / ' + log.length]], rounds: log.map(function (r) { return { ok: r.ok, ms: r.ms, splits: r.splits, delay: r.delay, score: r.score }; }) };
         }
     };
-    EXERCISE_IMPL.virus = {
+    EXERCISE_IMPL['virus'] = {
         setup: function (w) {
             w.ex = { round: 0, phase: 'gap', until: 0, log: [], cur: null };
-            w.ex.targetP = newPlayer(w, { name: nameT('target'), ai: { lvl: 1, mode: 'dummy' }, passive: true, noLb: true });
+            w.ex['targetP'] = newPlayer(w, { name: nameT('target'), ai: { lvl: 1, mode: 'dummy' }, passive: true, noLb: true });
             resetHuman(w, w.cfg.startMass, 0, 0);
             /** @param {LmSimVirusWorld} w2 @param {LmSimPlayer} p */
             w.ex.onEject = function (w2: LmSimVirusWorld, p: LmSimPlayer) { if (p.human && w2.ex.cur) w2.ex.cur.ejects++; };
@@ -955,7 +955,7 @@ declare var module: { exports: unknown } | undefined;
             return { ok: hits.length >= Math.ceil(log.length * 0.6) && log.length > 0, score: s, lines: [['hits', hits.length + ' / ' + log.length], ['feedsPerShot', hits.length ? (ej / hits.length).toFixed(1) : '-'], ['selfPops', log.filter(function (r) { return r.selfPop; }).length]] };
         }
     };
-    EXERCISE_IMPL.dodge = {
+    EXERCISE_IMPL['dodge'] = {
         setup: function (w) {
             var h = w.half, goals = [];
             for (var i = 0; i < 6; i++) goals.push({ x: -h * 0.75 + i * (h * 1.5 / 5) + (w.rnd() - 0.5) * h * 0.1, y: (i % 2 ? 1 : -1) * h * (0.45 + w.rnd() * 0.25), r: 90 });
@@ -1011,7 +1011,7 @@ declare var module: { exports: unknown } | undefined;
         }
         return best;
     }
-    EXERCISE_IMPL.path = {
+    EXERCISE_IMPL['path'] = {
         setup: function (w) {
             w.foodMax = 0;
             var pts = makePath(w);
@@ -1035,7 +1035,7 @@ declare var module: { exports: unknown } | undefined;
             return { ok: ex.eaten >= ex.total * 0.9, score: ex.eaten * 20 + (all ? left * 5 : 0) - Math.max(0, dev - 30) * 2, lines: [['pellets', ex.eaten + ' / ' + ex.total], ['deviation', Math.round(dev)], ['time', secs(w).toFixed(1) + ' s']] };
         }
     };
-    EXERCISE_IMPL.feed = {
+    EXERCISE_IMPL['feed'] = {
         setup: function (w) {
             var mate = newPlayer(w, { name: nameT('teammate'), ai: { lvl: 1, mode: 'dummy' }, passive: true, shield: true, color: [120, 230, 90] });
             w.ex = { mate: mate, got: 0, shots: 0, moveAt: 0 };
@@ -1046,7 +1046,7 @@ declare var module: { exports: unknown } | undefined;
             w.ex.onEject = function (w2: LmSimFeedWorld, p: LmSimPlayer, n: number) { if (p.human) w2.ex.shots += n; };
             /** @param {LmSimFeedWorld} w2 @param {LmSimCell} A @param {LmSimCell} B */
             w.ex.onEjectEaten = function (w2: LmSimFeedWorld, A: LmSimCell, B: LmSimCell) { if (A.o === mate.idx && B.src === HUMAN) w2.ex.got += B.m; };
-            w.ex.moveAt = w.tick + [0, 0, 125, 75, 75][w.cfg.difficulty];
+            w.ex['moveAt'] = w.tick + [0, 0, 125, 75, 75][w.cfg.difficulty];
         },
         /** @param {LmSimFeedWorld} w */
         update: function (w: LmSimFeedWorld) {
@@ -1067,7 +1067,7 @@ declare var module: { exports: unknown } | undefined;
             return { ok: acc >= 0.7 && ex.got >= 300, score: ex.got + acc * 500, lines: [['fed', Math.round(ex.got)], ['accuracy', Math.round(acc * 100) + '%'], ['shots', ex.shots]] };
         }
     };
-    EXERCISE_IMPL.merge = {
+    EXERCISE_IMPL['merge'] = {
         setup: function (w) {
             var p = human(w), n = 8, m = w.cfg.startMass / n, r = radius(m), ring = r * 2.6;
             for (var i = 0; i < n; i++) {
@@ -1287,18 +1287,18 @@ declare var module: { exports: unknown } | undefined;
         var s = emptyStore();
         if (!o || typeof o !== 'object') return s;
         /* plain objects: each field is read as unknown and checked */
-        var f = o as Record<string, unknown>, best = f.best, hist = f.hist;
-        if (f.v !== 1) return s;
+        var f = o as Record<string, unknown>, best = f['best'], hist = f['hist'];
+        if (f['v'] !== 1) return s;
         if (best && typeof best === 'object' && !Array.isArray(best)) {
             var bests = best as Record<string, unknown>;
             Object.keys(bests).forEach(function (k) {
                 var e = bests[k];
                 if (!KEY_RE.test(k) || !e || typeof e !== 'object') return;
-                var b = e as Record<string, unknown>, d = b.d;
-                if (!isNum(b.s) || b.s < 0 || b.s > 1e7 || !isNum(b.t) || b.t < 0) return;
-                var g = b.g == null ? [] : cleanGhost(b.g);
+                var b = e as Record<string, unknown>, d = b['d'];
+                if (!isNum(b['s']) || b['s'] < 0 || b['s'] > 1e7 || !isNum(b['t']) || b['t'] < 0) return;
+                var g = b['g'] == null ? [] : cleanGhost(b['g']);
                 if (!g) return;
-                s.best[k] = { s: Math.round(b.s), t: b.t, ok: !!b.ok, d: isNum(d) && Number.isInteger(d) && d >= 0 ? d : 0, g: g };
+                s.best[k] = { s: Math.round(b['s']), t: b['t'], ok: !!b['ok'], d: isNum(d) && Number.isInteger(d) && d >= 0 ? d : 0, g: g };
             });
             var keys = Object.keys(s.best);
             if (keys.length > MAX_BESTS) keys.sort(function (a, b) { return s.best[b].t - s.best[a].t; }).slice(MAX_BESTS).forEach(function (k) { delete s.best[k]; });
@@ -1307,10 +1307,10 @@ declare var module: { exports: unknown } | undefined;
             var list: unknown[] = hist;
             s.hist = list.filter(function (h: unknown): h is { k: string; s: number; t: number; ok?: unknown } {
                 if (!h || typeof h !== 'object') return false;
-                var r = h as Record<string, unknown>, k = r.k, hs = r.s;
-                return typeof k === 'string' && KEY_RE.test(k) && isNum(hs) && hs >= 0 && hs <= 1e7 && isNum(r.t);
+                var r = h as Record<string, unknown>, k = r['k'], hs = r['s'];
+                return typeof k === 'string' && KEY_RE.test(k) && isNum(hs) && hs >= 0 && hs <= 1e7 && isNum(r['t']);
             })
-                .slice(-MAX_HIST).map(function (h) { var e: { k: string, s: number, t: number, ok: boolean, a?: true } = { k: h.k, s: Math.round(h.s), t: h.t, ok: !!h.ok }; if ((h as Record<string, unknown>).a === true) e.a = true; return e; });
+                .slice(-MAX_HIST).map(function (h) { var e: { k: string, s: number, t: number, ok: boolean, a?: true } = { k: h.k, s: Math.round(h.s), t: h.t, ok: !!h.ok }; if ((h as Record<string, unknown>)['a'] === true) e.a = true; return e; });
         }
         return s;
     }

@@ -743,7 +743,7 @@
         ] as const;
         if (browserFeedback) {
             for (const [key, , value] of feedbackOptions) prefs[key] = value;
-            prefs.hapticDuration = 'normal';
+            prefs['hapticDuration'] = 'normal';
         }
         /* removed option (a saved value is skipped): the joystick dead zone (always 8 px) */
         /* the built-in values; readPrefs() starts from them, so a key missing in storage (a
@@ -769,43 +769,43 @@
                         v = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
                         return typeof v === 'number' && isFinite(v) ? Math.min(max, Math.max(min, v)) : def;
                     };
-                    if (saved.jsSensitivity !== undefined) prefs.jsSensitivity = num(saved.jsSensitivity, 100, 600, prefs.jsSensitivity);
-                    if (saved.btnOpacity !== undefined) prefs.btnOpacity = num(saved.btnOpacity, 0.2, 1, prefs.btnOpacity);
-                    if (saved.btnScale !== undefined) prefs.btnScale = num(saved.btnScale, 0.5, 1.5, prefs.btnScale);
-                    if (saved.hudFade !== undefined) prefs.hudFade = num(saved.hudFade, 0, 1, prefs.hudFade);
-                    if (saved.targetMode !== undefined) prefs.targetMode = !!saved.targetMode;
-                    if (saved.swipeSplit !== undefined) prefs.swipeSplit = !!saved.swipeSplit;
-                    if (saved.muteVibration !== undefined) prefs.muteVibration = !!saved.muteVibration;
-                    if (saved.tapHaptic !== undefined) prefs.tapHaptic = !!saved.tapHaptic;
+                    if (saved['jsSensitivity'] !== undefined) prefs.jsSensitivity = num(saved['jsSensitivity'], 100, 600, prefs.jsSensitivity);
+                    if (saved['btnOpacity'] !== undefined) prefs.btnOpacity = num(saved['btnOpacity'], 0.2, 1, prefs.btnOpacity);
+                    if (saved['btnScale'] !== undefined) prefs.btnScale = num(saved['btnScale'], 0.5, 1.5, prefs.btnScale);
+                    if (saved['hudFade'] !== undefined) prefs.hudFade = num(saved['hudFade'], 0, 1, prefs.hudFade);
+                    if (saved['targetMode'] !== undefined) prefs.targetMode = !!saved['targetMode'];
+                    if (saved['swipeSplit'] !== undefined) prefs.swipeSplit = !!saved['swipeSplit'];
+                    if (saved['muteVibration'] !== undefined) prefs.muteVibration = !!saved['muteVibration'];
+                    if (saved['tapHaptic'] !== undefined) prefs.tapHaptic = !!saved['tapHaptic'];
                     if (browserFeedback) {
-                        prefs.hapticSplit = prefs.tapHaptic;
-                        prefs.hapticFeed = prefs.tapHaptic;
+                        prefs['hapticSplit'] = prefs.tapHaptic;
+                        prefs['hapticFeed'] = prefs.tapHaptic;
                         /* "No vibration" chosen on the old path (the native apps until #202, pen phones): its
                          * events stay silent here too until switched on one by one (Split / Feed followed Tap vibration) */
                         if (prefs.muteVibration) for (const [key] of feedbackOptions) if (key !== 'hapticSplit' && key !== 'hapticFeed') prefs[key] = false;
                         for (const [key] of feedbackOptions) {
                             if (typeof saved[key] === 'boolean') prefs[key] = saved[key];
                         }
-                        if (typeof saved.hapticDuration === 'string' && /^(short|normal|long)$/.test(saved.hapticDuration)) prefs.hapticDuration = saved.hapticDuration;
+                        if (typeof saved['hapticDuration'] === 'string' && /^(short|normal|long)$/.test(saved['hapticDuration'])) prefs['hapticDuration'] = saved['hapticDuration'];
                     }
-                    if (saved.quickCmds !== undefined) prefs.quickCmds = !!saved.quickCmds;
-                    if (typeof saved.mbMode === 'string' && /^(auto|instant|hold)$/.test(saved.mbMode)) prefs.mbMode = saved.mbMode;
-                    if (saved.mbSwipe !== undefined) prefs.mbSwipe = saved.mbSwipe === true;
+                    if (saved['quickCmds'] !== undefined) prefs.quickCmds = !!saved['quickCmds'];
+                    if (typeof saved['mbMode'] === 'string' && /^(auto|instant|hold)$/.test(saved['mbMode'])) prefs.mbMode = saved['mbMode'];
+                    if (saved['mbSwipe'] !== undefined) prefs.mbSwipe = saved['mbSwipe'] === true;
                     for (var k of ['tacticalRadial', 'penAim', 'touchRipple', 'voiceTactical']) {
                         if (saved[k] !== undefined) prefs[k] = saved[k] === true;
                     }
-                    if (saved.stopOnRelease !== undefined) prefs.stopOnRelease = !!saved.stopOnRelease;
-                    if (saved.pingBtn !== undefined) prefs.pingBtn = !!saved.pingBtn;
-                    if (saved.fixedJoystick !== undefined) prefs.fixedJoystick = !!saved.fixedJoystick;
-                    if (saved.lbCompact !== undefined) prefs.lbCompact = !!saved.lbCompact;
+                    if (saved['stopOnRelease'] !== undefined) prefs.stopOnRelease = !!saved['stopOnRelease'];
+                    if (saved['pingBtn'] !== undefined) prefs.pingBtn = !!saved['pingBtn'];
+                    if (saved['fixedJoystick'] !== undefined) prefs.fixedJoystick = !!saved['fixedJoystick'];
+                    if (saved['lbCompact'] !== undefined) prefs.lbCompact = !!saved['lbCompact'];
                     /* test() reads the stored value as text (a string in every stored prefs) */
-                    if (saved.jsResponseCurve !== undefined && /^(linear|ease|aggressive)$/.test(saved.jsResponseCurve as string)) prefs.jsResponseCurve = saved.jsResponseCurve as string;
-                    if (saved.jsSize !== undefined) prefs.jsSize = num(saved.jsSize, 0.5, 2, prefs.jsSize);
-                    if (saved.jsOpacity !== undefined) prefs.jsOpacity = num(saved.jsOpacity, 0.2, 1, prefs.jsOpacity);
-                    if (saved.respawnBtn !== undefined) prefs.respawnBtn = !!saved.respawnBtn;
-                    if (saved.zoomBtns !== undefined) prefs.zoomBtns = !!saved.zoomBtns;
-                    if (saved.freeSpecBtn !== undefined) prefs.freeSpecBtn = !!saved.freeSpecBtn;
-                    if (typeof saved.powerSaver === 'string' && /^(auto|on|off)$/.test(saved.powerSaver)) prefs.powerSaver = saved.powerSaver;
+                    if (saved['jsResponseCurve'] !== undefined && /^(linear|ease|aggressive)$/.test(saved['jsResponseCurve'] as string)) prefs.jsResponseCurve = saved['jsResponseCurve'] as string;
+                    if (saved['jsSize'] !== undefined) prefs.jsSize = num(saved['jsSize'], 0.5, 2, prefs.jsSize);
+                    if (saved['jsOpacity'] !== undefined) prefs.jsOpacity = num(saved['jsOpacity'], 0.2, 1, prefs.jsOpacity);
+                    if (saved['respawnBtn'] !== undefined) prefs.respawnBtn = !!saved['respawnBtn'];
+                    if (saved['zoomBtns'] !== undefined) prefs.zoomBtns = !!saved['zoomBtns'];
+                    if (saved['freeSpecBtn'] !== undefined) prefs.freeSpecBtn = !!saved['freeSpecBtn'];
+                    if (typeof saved['powerSaver'] === 'string' && /^(auto|on|off)$/.test(saved['powerSaver'])) prefs.powerSaver = saved['powerSaver'];
                 }
             } catch (e) {
                 /* #212: stored text that is not JSON reads as the defaults and the next save replaces it: one raw copy first */
@@ -894,7 +894,7 @@
                     '<label>' + spLbl('misc.mobile.feedback.title', 'lm-t') + '</label>' +
                     (!canVibrate() ? '<label>' + spLbl('misc.mobile.feedback.unsupported', 'lm-t') + '</label>' : '') +
                     '<label>' + spLbl('misc.mobile.feedback.duration', 'lm-t') + ' <select id="lm-haptic-duration"' + (!canVibrate() ? ' disabled' : '') + '>' +
-                    ['short', 'normal', 'long'].map(function (v) { return '<option data-i18n="misc.mobile.feedback.' + v + '" value="' + v + '"' + (prefs.hapticDuration === v ? ' selected' : '') + '>' + escH(T('misc.mobile.feedback.' + v)) + '</option>'; }).join('') + '</select></label>' +
+                    ['short', 'normal', 'long'].map(function (v) { return '<option data-i18n="misc.mobile.feedback.' + v + '" value="' + v + '"' + (prefs['hapticDuration'] === v ? ' selected' : '') + '>' + escH(T('misc.mobile.feedback.' + v)) + '</option>'; }).join('') + '</select></label>' +
                     feedbackOptions.map(function ([key, label]) {
                         return '<label><input type="checkbox" id="lm-' + key + '"' + (prefs[key] ? ' checked' : '') +
                             (!canVibrate() ? ' disabled' : '') + '> ' + spLbl('misc.mobile.feedback.' + label, 'lm-t') + '</label>';
@@ -1066,8 +1066,8 @@
             ctl('#lm-lbc').checked = prefs.lbCompact;
             ctl('#lm-taphap').checked = prefs.tapHaptic;
             if (browserFeedback && kind !== 'cmp') {
-                prefs.hapticSplit = prefs.tapHaptic;
-                prefs.hapticFeed = prefs.tapHaptic;
+                prefs['hapticSplit'] = prefs.tapHaptic;
+                prefs['hapticFeed'] = prefs.tapHaptic;
                 ctl('#lm-hapticSplit').checked = prefs.tapHaptic;
                 ctl('#lm-hapticFeed').checked = prefs.tapHaptic;
             }
@@ -1271,7 +1271,7 @@
                 });
             }
             const durationEl = mmNeed(mmAsType(sp.querySelector('#lm-haptic-duration'), window.HTMLSelectElement));
-            durationEl.addEventListener('change', function () { prefs.hapticDuration = durationEl.value; savePrefs(); });
+            durationEl.addEventListener('change', function () { prefs['hapticDuration'] = durationEl.value; savePrefs(); });
         }
         ctl('#lm-stoprel').addEventListener('change', function () { prefs.stopOnRelease = this.checked; savePrefs(); });
         /* Direction on touch (like agar.io): the touch point is the cursor, no joystick
@@ -1868,7 +1868,7 @@
             if (browserFeedback) {
                 for (const [key] of feedbackOptions) { const el = q('lm-' + key); if (el) el.checked = !!prefs[key]; }
                 const durationEl = mmAsType(sp.querySelector('#lm-haptic-duration'), window.HTMLSelectElement);
-                if (durationEl) durationEl.value = String(prefs.hapticDuration);
+                if (durationEl) durationEl.value = String(prefs['hapticDuration']);
                 stopBrowserFeedback();
             }
             /* sync response curve and power saver dropdowns */
@@ -3088,7 +3088,7 @@
             const now = performance.now();
             if ((feedbackLast[kind] !== undefined && now - feedbackLast[kind] < cooldown) ||
                 (now < feedbackBusyUntil && priority <= feedbackPriority)) return false;
-            const scale = prefs.hapticDuration === 'short' ? 0.6 : prefs.hapticDuration === 'long' ? 1.5 : 1;
+            const scale = prefs['hapticDuration'] === 'short' ? 0.6 : prefs['hapticDuration'] === 'long' ? 1.5 : 1;
             const pulses = (Array.isArray(pattern) ? pattern : [pattern]).map(function (ms) { return Math.max(1, Math.round(ms * scale)); });
             feedbackLast[kind] = now;
             feedbackBusyUntil = now + pulses.reduce(function (a, b) { return a + b; }, 0);
@@ -3191,7 +3191,7 @@
                 if (he && he.owns && he.owns('minimap')) { he.boost('minimap', expanded ? 2 : 0); return; }
                 // collapse back to the base scale (0.5, or the tablet value set by tabletAware)
                 /* (mm: checked above) */
-                mmNeed(mm).style.setProperty('transform', expanded ? 'scale(1)' : 'scale(' + (mmNeed(mm).dataset.lmBaseScale || '0.5') + ')', 'important');
+                mmNeed(mm).style.setProperty('transform', expanded ? 'scale(1)' : 'scale(' + (mmNeed(mm).dataset['lmBaseScale'] || '0.5') + ')', 'important');
             }, { passive: true });
         })();
 
@@ -3467,9 +3467,9 @@
                 if (!el) return;
                 if (he && he.owns && he.owns(comp)) {
                     /* preserve HUD Editor transform; clear only mobile-applied override (#146 RA-19-01) */
-                    if (el.dataset && el.dataset.lmMobileTabTransform === '1') {
+                    if (el.dataset && el.dataset['lmMobileTabTransform'] === '1') {
                         el.style.removeProperty('transform');
-                        delete el.dataset.lmMobileTabTransform;
+                        delete el.dataset['lmMobileTabTransform'];
                     }
                     return;
                 }
@@ -3478,33 +3478,33 @@
                 if (tab) {
                     var tf = (sel === '#time-hud' ? 'translateX(-50%) ' : '') + 'scale(0.9)';
                     if (el.style.getPropertyValue('transform') !== tf) el.style.setProperty('transform', tf, 'important');
-                    if (el.dataset) el.dataset.lmMobileTabTransform = '1';
-                } else if (changed || (el.dataset && el.dataset.lmMobileTabTransform === '1')) {
+                    if (el.dataset) el.dataset['lmMobileTabTransform'] = '1';
+                } else if (changed || (el.dataset && el.dataset['lmMobileTabTransform'] === '1')) {
                     el.style.removeProperty('transform'); /* back to the stylesheet's phone size */
-                    if (el.dataset) delete el.dataset.lmMobileTabTransform;
+                    if (el.dataset) delete el.dataset['lmMobileTabTransform'];
                 }
             });
             /* fitLeaderboard shrinks from this size */
             var lbh: HTMLElement | null = document.querySelector('#leaderboard-hud');
-            if (lbh) { if (tab) lbh.dataset.lmBaseScale = '0.9'; else delete lbh.dataset.lmBaseScale; }
+            if (lbh) { if (tab) lbh.dataset['lmBaseScale'] = '0.9'; else delete lbh.dataset['lmBaseScale']; }
             var mm: HTMLElement | null = document.querySelector('#minimap-hud');
             if (mm) {
                 if (he && he.owns && he.owns('minimap')) {
-                    if (mm.dataset && mm.dataset.lmMobileTabTransform === '1') {
+                    if (mm.dataset && mm.dataset['lmMobileTabTransform'] === '1') {
                         mm.style.removeProperty('transform');
-                        delete mm.dataset.lmMobileTabTransform;
+                        delete mm.dataset['lmMobileTabTransform'];
                     }
                     return;
                 }
-                if (tab) mm.dataset.lmBaseScale = '0.65'; else delete mm.dataset.lmBaseScale;
+                if (tab) mm.dataset['lmBaseScale'] = '0.65'; else delete mm.dataset['lmBaseScale'];
                 /* a minimap enlarged by a tap stays enlarged (its next tap collapses it to the new base) */
                 if (mm.style.getPropertyValue('transform') !== 'scale(1)') {
                     if (tab) {
                         if (mm.style.getPropertyValue('transform') !== 'scale(0.65)') mm.style.setProperty('transform', 'scale(0.65)', 'important');
-                        if (mm.dataset) mm.dataset.lmMobileTabTransform = '1';
-                    } else if (changed || (mm.dataset && mm.dataset.lmMobileTabTransform === '1')) {
+                        if (mm.dataset) mm.dataset['lmMobileTabTransform'] = '1';
+                    } else if (changed || (mm.dataset && mm.dataset['lmMobileTabTransform'] === '1')) {
                         mm.style.removeProperty('transform');
-                        if (mm.dataset) delete mm.dataset.lmMobileTabTransform;
+                        if (mm.dataset) delete mm.dataset['lmMobileTabTransform'];
                     }
                 }
             }
@@ -3611,7 +3611,7 @@
              * scaling is skipped but row visibility still applies */
             if (!hudOwns) {
                 /* no data-lm-base-scale: parseFloat(undefined) is NaN, so 0.75 (the cast) */
-                var base = parseFloat(/** @type {string} */ ((lb.dataset.lmBaseScale) as string)) || 0.75, s = base;
+                var base = parseFloat(/** @type {string} */ ((lb.dataset['lmBaseScale']) as string)) || 0.75, s = base;
                 var r = lb.getBoundingClientRect();
                 if (!(r.width >= 1 && r.height >= 1)) return; /* leaderboard turned off */
                 var data = document.getElementById('leaderboard-data');

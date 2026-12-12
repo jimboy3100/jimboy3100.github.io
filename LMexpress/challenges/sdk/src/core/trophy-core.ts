@@ -471,23 +471,23 @@ const DailyTrophies: TrophySdkGlobal = (function () {
     function copyWorld(raw: unknown, cells: boolean, interval: boolean): TrophyWorldView {
         const v = obj(raw);
         return Object.freeze({
-            mass: mass(v.mass), count: count(v.count),
+            mass: mass(v['mass']), count: count(v['count']),
             ...(cells ? {
-                births: count(v.births),
-                cells: Object.freeze(list(v.cells, limits.ownCellsMax).map(function (c): TrophyOwnedCell { const o = obj(c); return Object.freeze({ id: tok(o.id), mass: mass(o.mass), owner: tok(o.owner) }); }))
+                births: count(v['births']),
+                cells: Object.freeze(list(v['cells'], limits.ownCellsMax).map(function (c): TrophyOwnedCell { const o = obj(c); return Object.freeze({ id: tok(o['id']), mass: mass(o['mass']), owner: tok(o['owner']) }); }))
             } : {}),
-            ...(interval ? { intervalMs: time(v.intervalMs) } : {})
+            ...(interval ? { intervalMs: time(v['intervalMs']) } : {})
         });
     }
     /* marker: the day requires rank.fresh revision 2 (listed and the outside marker, evidence.md
      * "rank"); a revision 1 day gets exactly the revision 1 view */
     function copyRank(raw: unknown, marker: boolean): TrophyRankView {
         const v = obj(raw);
-        const rank = v.rank === null ? null : count(v.rank);
+        const rank = v['rank'] === null ? null : count(v['rank']);
         if (rank === 0) throw bad();
-        const base = { owner: v.owner === null ? null : tok(v.owner), rank, fresh: bool(v.fresh), population: count(v.population), epoch: count(v.epoch) };
+        const base = { owner: v['owner'] === null ? null : tok(v['owner']), rank, fresh: bool(v['fresh']), population: count(v['population']), epoch: count(v['epoch']) };
         if (!marker) return Object.freeze(base);
-        const listed = count(v.listed), outside = bool(v.outside);
+        const listed = count(v['listed']), outside = bool(v['outside']);
         /* outside: a fresh board of listed rows without the player (the exact rank stays unknown) */
         if (listed > 1000 || (outside && (rank !== null || !base.fresh || listed < 1)) || (rank !== null && rank > listed)) throw bad();
         return Object.freeze({ ...base, listed, outside });
@@ -496,19 +496,19 @@ const DailyTrophies: TrophySdkGlobal = (function () {
         return Object.freeze(list(raw, limits.combatMax).map(function (x): TrophyCombatEat {
             const v = obj(x);
             return Object.freeze({
-                victim: tok(v.victim), eater: tok(v.eater), victimOwner: tok(v.victimOwner), eaterOwner: v.eaterOwner === null ? null : tok(v.eaterOwner),
-                kind: oneOf(v.kind, ['enemy', 'loss', 'merge', 'unknown-loss'] as const), mass: mass(v.mass)
+                victim: tok(v['victim']), eater: tok(v['eater']), victimOwner: tok(v['victimOwner']), eaterOwner: v['eaterOwner'] === null ? null : tok(v['eaterOwner']),
+                kind: oneOf(v['kind'], ['enemy', 'loss', 'merge', 'unknown-loss'] as const), mass: mass(v['mass'])
             });
         }));
     }
     function copySplit(raw: unknown): readonly TrophySplitInteraction[] {
         return Object.freeze(list(raw, limits.splitMax).map(function (x): TrophySplitInteraction {
             const v = obj(x);
-            switch (v.kind) {
-                case 'split': return Object.freeze({ kind: 'split' as const, owner: tok(v.owner), action: tok(v.action), children: tokens(v.children, limits.ownCellsMax), beforeMass: mass(v.beforeMass), beforeCount: count(v.beforeCount) });
-                case 'loss': return Object.freeze({ kind: 'loss' as const, victimOwner: tok(v.victimOwner), eaterOwner: tok(v.eaterOwner), victim: tok(v.victim), eater: tok(v.eater), mass: mass(v.mass), eaterMass: mass(v.eaterMass) });
-                case 'virus': return Object.freeze({ kind: 'virus' as const, eaterOwner: tok(v.eaterOwner), eater: tok(v.eater), virus: tok(v.virus), beforeMass: mass(v.beforeMass), ordinaryNearby: bool(v.ordinaryNearby) });
-                case 'capture': return Object.freeze({ kind: 'capture' as const, victimOwner: tok(v.victimOwner), eaterOwner: tok(v.eaterOwner), victim: tok(v.victim), eater: tok(v.eater), mass: mass(v.mass) });
+            switch (v['kind']) {
+                case 'split': return Object.freeze({ kind: 'split' as const, owner: tok(v['owner']), action: tok(v['action']), children: tokens(v['children'], limits.ownCellsMax), beforeMass: mass(v['beforeMass']), beforeCount: count(v['beforeCount']) });
+                case 'loss': return Object.freeze({ kind: 'loss' as const, victimOwner: tok(v['victimOwner']), eaterOwner: tok(v['eaterOwner']), victim: tok(v['victim']), eater: tok(v['eater']), mass: mass(v['mass']), eaterMass: mass(v['eaterMass']) });
+                case 'virus': return Object.freeze({ kind: 'virus' as const, eaterOwner: tok(v['eaterOwner']), eater: tok(v['eater']), virus: tok(v['virus']), beforeMass: mass(v['beforeMass']), ordinaryNearby: bool(v['ordinaryNearby']) });
+                case 'capture': return Object.freeze({ kind: 'capture' as const, victimOwner: tok(v['victimOwner']), eaterOwner: tok(v['eaterOwner']), victim: tok(v['victim']), eater: tok(v['eater']), mass: mass(v['mass']) });
                 case 'unknown-loss': return Object.freeze({ kind: 'unknown-loss' as const });
                 default: throw bad();
             }
@@ -516,41 +516,41 @@ const DailyTrophies: TrophySdkGlobal = (function () {
     }
     function copyCooperative(raw: unknown): TrophyCooperativeView {
         const v = obj(raw);
-        const events = Object.freeze(list(v.events, limits.cooperativeMax).map(function (x): TrophyCooperativeEvent {
-            const e = obj(x), lo = time(e.lo), hi = time(e.hi);
+        const events = Object.freeze(list(v['events'], limits.cooperativeMax).map(function (x): TrophyCooperativeEvent {
+            const e = obj(x), lo = time(e['lo']), hi = time(e['hi']);
             if (hi < lo) throw bad();
-            switch (e.kind) {
-                case 'begin': return Object.freeze({ kind: 'begin' as const, lo, hi, attacker: tok(e.attacker), donor: tok(e.donor), enemyOwner: tok(e.enemyOwner), target: tok(e.target), root: tok(e.root), initialMass: mass(e.initialMass), targetMass: mass(e.targetMass) });
+            switch (e['kind']) {
+                case 'begin': return Object.freeze({ kind: 'begin' as const, lo, hi, attacker: tok(e['attacker']), donor: tok(e['donor']), enemyOwner: tok(e['enemyOwner']), target: tok(e['target']), root: tok(e['root']), initialMass: mass(e['initialMass']), targetMass: mass(e['targetMass']) });
                 case 'donor-split': {
-                    const c = tokens(e.children, 2);
+                    const c = tokens(e['children'], 2);
                     if (c.length !== 2) throw bad();
-                    return Object.freeze({ kind: 'donor-split' as const, lo, hi, owner: tok(e.owner), parent: tok(e.parent), children: Object.freeze([c[0] as string, c[1] as string] as const) });
+                    return Object.freeze({ kind: 'donor-split' as const, lo, hi, owner: tok(e['owner']), parent: tok(e['parent']), children: Object.freeze([c[0] as string, c[1] as string] as const) });
                 }
-                case 'jump': return Object.freeze({ kind: 'jump' as const, lo, hi, owner: tok(e.owner), action: tok(e.action), cell: tok(e.cell), totalBefore: mass(e.totalBefore), cellMass: mass(e.cellMass) });
-                case 'transfer': return Object.freeze({ kind: 'transfer' as const, lo, hi, victimOwner: tok(e.victimOwner), eaterOwner: tok(e.eaterOwner), victim: tok(e.victim), eater: tok(e.eater), action: tok(e.action), mass: mass(e.mass), inJump: bool(e.inJump) });
-                case 'kill': return Object.freeze({ kind: 'kill' as const, lo, hi, eaterOwner: tok(e.eaterOwner), victim: tok(e.victim), owner: tok(e.owner), eater: tok(e.eater), action: tok(e.action), mass: mass(e.mass), eaterMass: mass(e.eaterMass), inJump: bool(e.inJump) });
+                case 'jump': return Object.freeze({ kind: 'jump' as const, lo, hi, owner: tok(e['owner']), action: tok(e['action']), cell: tok(e['cell']), totalBefore: mass(e['totalBefore']), cellMass: mass(e['cellMass']) });
+                case 'transfer': return Object.freeze({ kind: 'transfer' as const, lo, hi, victimOwner: tok(e['victimOwner']), eaterOwner: tok(e['eaterOwner']), victim: tok(e['victim']), eater: tok(e['eater']), action: tok(e['action']), mass: mass(e['mass']), inJump: bool(e['inJump']) });
+                case 'kill': return Object.freeze({ kind: 'kill' as const, lo, hi, eaterOwner: tok(e['eaterOwner']), victim: tok(e['victim']), owner: tok(e['owner']), eater: tok(e['eater']), action: tok(e['action']), mass: mass(e['mass']), eaterMass: mass(e['eaterMass']), inJump: bool(e['inJump']) });
                 case 'interference': return Object.freeze({ kind: 'interference' as const, lo, hi });
                 default: throw bad();
             }
         }));
-        return Object.freeze({ events, alive: tokens(v.alive, limits.cooperativeMax), donorLeaves: tokens(v.donorLeaves, limits.cooperativeMax) });
+        return Object.freeze({ events, alive: tokens(v['alive'], limits.cooperativeMax), donorLeaves: tokens(v['donorLeaves'], limits.cooperativeMax) });
     }
     function copyConsumption(raw: unknown): readonly TrophyConsumption[] {
         return Object.freeze(list(raw, limits.consumptionMax).map(function (x): TrophyConsumption {
             const v = obj(x);
-            switch (v.kind) {
-                case 'eat': return Object.freeze({ kind: 'eat' as const, target: oneOf(v.target, ['food', 'virus', 'ejected', 'cell', 'ownUnit'] as const), mass: mass(v.mass) });
-                case 'loss': return Object.freeze({ kind: 'loss' as const, by: oneOf(v.by, ['cell', 'virus', 'ownUnit', 'unknown'] as const), mass: mass(v.mass) });
-                case 'merge': return Object.freeze({ kind: 'merge' as const, mass: mass(v.mass) });
-                case 'own.added': case 'own.removed': return Object.freeze({ kind: v.kind, mass: mass(v.mass) });
+            switch (v['kind']) {
+                case 'eat': return Object.freeze({ kind: 'eat' as const, target: oneOf(v['target'], ['food', 'virus', 'ejected', 'cell', 'ownUnit'] as const), mass: mass(v['mass']) });
+                case 'loss': return Object.freeze({ kind: 'loss' as const, by: oneOf(v['by'], ['cell', 'virus', 'ownUnit', 'unknown'] as const), mass: mass(v['mass']) });
+                case 'merge': return Object.freeze({ kind: 'merge' as const, mass: mass(v['mass']) });
+                case 'own.added': case 'own.removed': return Object.freeze({ kind: v['kind'], mass: mass(v['mass']) });
                 default: throw bad();
             }
         }));
     }
     function copyBoard(raw: unknown): TrophyBoardView {
-        const v = obj(raw), listed = count(v.listed), rank = count(v.rank);
+        const v = obj(raw), listed = count(v['listed']), rank = count(v['rank']);
         if (listed < 1 || listed > 1000 || rank > listed) throw bad();
-        return Object.freeze({ rank, listed, intervalMs: time(v.intervalMs), worst: count(v.worst) });
+        return Object.freeze({ rank, listed, intervalMs: time(v['intervalMs']), worst: count(v['worst']) });
     }
     /* the observed view (evidence.md "observed"): only the families of mask, each bounded; a family the
      * adapter could not send is absent or empty only with its gap listed */
@@ -561,7 +561,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
     type Mutable<T> = { -readonly [K in keyof T]: T[K] };
     function copyObserved(raw: unknown, mask: number): TrophyObservedView {
         const v = obj(raw);
-        const incRaw = list(v.incomplete, 16), incLen = incRaw.length;
+        const incRaw = list(v['incomplete'], 16), incLen = incRaw.length;
         let incArr: TrophyFamilyGap[];
         if (incLen === 0) {
             incArr = [];
@@ -569,7 +569,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
             incArr = new Array(incLen);
             for (let i = 0; i < incLen; i++) {
                 const g = obj(incRaw[i]);
-                incArr[i] = Object.freeze({ family: oneOf(g.family, OBSERVE_IDS), reason: oneOf(g.reason, ['unavailable', 'overflow', 'missing'] as const) });
+                incArr[i] = Object.freeze({ family: oneOf(g['family'], OBSERVE_IDS), reason: oneOf(g['reason'], ['unavailable', 'overflow', 'missing'] as const) });
             }
         }
         const incomplete = Object.freeze(incArr);
@@ -579,76 +579,76 @@ const DailyTrophies: TrophySdkGlobal = (function () {
         };
         const out: Mutable<TrophyObservedView> = { incomplete };
         if (mask & F_SOURCE) {
-            if (v.source === undefined) { if (!gapped('observe.source')) throw bad(); } else {
-                const s = obj(v.source), b = s.border === null ? null : obj(s.border);
-                const fRaw = list(s.features, 16), feats: string[] = new Array(fRaw.length);
+            if (v['source'] === undefined) { if (!gapped('observe.source')) throw bad(); } else {
+                const s = obj(v['source']), b = s['border'] === null ? null : obj(s['border']);
+                const fRaw = list(s['features'], 16), feats: string[] = new Array(fRaw.length);
                 for (let i = 0; i < fRaw.length; i++) feats[i] = word(fRaw[i]);
                 out.source = Object.freeze({
-                    revision: count(s.revision), game: word(s.game), protocol: word(s.protocol), mode: word(s.mode), cellsMax: count(s.cellsMax),
-                    features: Object.freeze(feats), border: b ? Object.freeze({ minX: coord(b.minX), minY: coord(b.minY), maxX: coord(b.maxX), maxY: coord(b.maxY) }) : null
+                    revision: count(s['revision']), game: word(s['game']), protocol: word(s['protocol']), mode: word(s['mode']), cellsMax: count(s['cellsMax']),
+                    features: Object.freeze(feats), border: b ? Object.freeze({ minX: coord(b['minX']), minY: coord(b['minY']), maxX: coord(b['maxX']), maxY: coord(b['maxY']) }) : null
                 });
             }
         }
         if (mask & F_UNITS) {
-            const uRaw = list(v.units, limits.ownersMax), uOut: TrophyLocalUnit[] = new Array(uRaw.length);
+            const uRaw = list(v['units'], limits.ownersMax), uOut: TrophyLocalUnit[] = new Array(uRaw.length);
             for (let i = 0; i < uRaw.length; i++) {
                 const u = obj(uRaw[i]);
-                uOut[i] = Object.freeze({ life: tok(u.life), earning: bool(u.earning), state: oneOf(u.state, ['alive', 'dead', 'connecting', 'reconnecting', 'unknown'] as const), input: bool(u.input), cells: count(u.cells), mass: mass(u.mass) });
+                uOut[i] = Object.freeze({ life: tok(u['life']), earning: bool(u['earning']), state: oneOf(u['state'], ['alive', 'dead', 'connecting', 'reconnecting', 'unknown'] as const), input: bool(u['input']), cells: count(u['cells']), mass: mass(u['mass']) });
             }
             out.units = Object.freeze(uOut);
         }
         if (mask & F_OWN) {
-            const oRaw = list(v.ownCells, limits.ownCellsMax), oOut: TrophyCellState[] = new Array(oRaw.length);
+            const oRaw = list(v['ownCells'], limits.ownCellsMax), oOut: TrophyCellState[] = new Array(oRaw.length);
             for (let i = 0; i < oRaw.length; i++) {
                 const c = obj(oRaw[i]);
-                oOut[i] = Object.freeze({ id: tok(c.id), x: coord(c.x), y: coord(c.y), r: mass(c.r), mass: mass(c.mass) });
+                oOut[i] = Object.freeze({ id: tok(c['id']), x: coord(c['x']), y: coord(c['y']), r: mass(c['r']), mass: mass(c['mass']) });
             }
             out.ownCells = Object.freeze(oOut);
         }
         if (mask & F_DELTAS) {
-            const cRaw = list(v.cells, limits.deltasMax), cOut: TrophyCellDelta[] = new Array(cRaw.length);
+            const cRaw = list(v['cells'], limits.deltasMax), cOut: TrophyCellDelta[] = new Array(cRaw.length);
             for (let i = 0; i < cRaw.length; i++) {
                 const c = obj(cRaw[i]);
-                const d: Mutable<TrophyCellDelta> = { id: tok(c.id), change: oneOf(c.change, ['add', 'update', 'removed', 'eaten'] as const), type: oneOf(c.type, CELL_TYPES), owner: ownerOf(c.owner) };
-                if (c.x !== undefined) d.x = coord(c.x);
-                if (c.y !== undefined) d.y = coord(c.y);
-                if (c.r !== undefined) d.r = mass(c.r);
-                if (c.mass !== undefined) d.mass = mass(c.mass);
+                const d: Mutable<TrophyCellDelta> = { id: tok(c['id']), change: oneOf(c['change'], ['add', 'update', 'removed', 'eaten'] as const), type: oneOf(c['type'], CELL_TYPES), owner: ownerOf(c['owner']) };
+                if (c['x'] !== undefined) d.x = coord(c['x']);
+                if (c['y'] !== undefined) d.y = coord(c['y']);
+                if (c['r'] !== undefined) d.r = mass(c['r']);
+                if (c['mass'] !== undefined) d.mass = mass(c['mass']);
                 cOut[i] = Object.freeze(d);
             }
             out.cells = Object.freeze(cOut);
         }
         if (mask & F_EATS) {
-            const eRaw = list(v.eats, limits.eatsMax), eOut: TrophyObservedEat[] = new Array(eRaw.length);
+            const eRaw = list(v['eats'], limits.eatsMax), eOut: TrophyObservedEat[] = new Array(eRaw.length);
             for (let i = 0; i < eRaw.length; i++) {
                 const e = obj(eRaw[i]);
                 const d: Mutable<TrophyObservedEat> = {
-                    victim: tok(e.victim), eater: ownerOf(e.eater), victimType: oneOf(e.victimType, CELL_TYPES), eaterType: e.eaterType === null ? null : oneOf(e.eaterType, CELL_TYPES),
-                    victimOwner: ownerOf(e.victimOwner), eaterOwner: ownerOf(e.eaterOwner), mass: mass(e.mass), eaterMass: e.eaterMass === null ? null : mass(e.eaterMass)
+                    victim: tok(e['victim']), eater: ownerOf(e['eater']), victimType: oneOf(e['victimType'], CELL_TYPES), eaterType: e['eaterType'] === null ? null : oneOf(e['eaterType'], CELL_TYPES),
+                    victimOwner: ownerOf(e['victimOwner']), eaterOwner: ownerOf(e['eaterOwner']), mass: mass(e['mass']), eaterMass: e['eaterMass'] === null ? null : mass(e['eaterMass'])
                 };
-                if (e.vx !== undefined) d.vx = coord(e.vx);
-                if (e.vy !== undefined) d.vy = coord(e.vy);
-                if (e.ex !== undefined) d.ex = coord(e.ex);
-                if (e.ey !== undefined) d.ey = coord(e.ey);
+                if (e['vx'] !== undefined) d.vx = coord(e['vx']);
+                if (e['vy'] !== undefined) d.vy = coord(e['vy']);
+                if (e['ex'] !== undefined) d.ex = coord(e['ex']);
+                if (e['ey'] !== undefined) d.ey = coord(e['ey']);
                 eOut[i] = Object.freeze(d);
             }
             out.eats = Object.freeze(eOut);
         }
         if (mask & F_INPUT) {
-            const iRaw = list(v.inputs, limits.inputsMax), iOut: TrophyInputIntent[] = new Array(iRaw.length);
+            const iRaw = list(v['inputs'], limits.inputsMax), iOut: TrophyInputIntent[] = new Array(iRaw.length);
             for (let i = 0; i < iRaw.length; i++) {
                 const inp = obj(iRaw[i]);
-                const d: Mutable<TrophyInputIntent> = { action: oneOf(inp.action, ['split', 'eject', 'aim'] as const), life: tok(inp.life), t: time(inp.t) };
-                if (inp.x !== undefined) d.x = coord(inp.x);
-                if (inp.y !== undefined) d.y = coord(inp.y);
+                const d: Mutable<TrophyInputIntent> = { action: oneOf(inp['action'], ['split', 'eject', 'aim'] as const), life: tok(inp['life']), t: time(inp['t']) };
+                if (inp['x'] !== undefined) d.x = coord(inp['x']);
+                if (inp['y'] !== undefined) d.y = coord(inp['y']);
                 iOut[i] = Object.freeze(d);
             }
             out.inputs = Object.freeze(iOut);
         }
         if (mask & F_PARTY) {
-            if (v.party === undefined) { if (!gapped('observe.party')) throw bad(); } else {
-                const p = obj(v.party);
-                out.party = Object.freeze({ mode: word(p.mode), token: bool(p.token), relayClaims: count(p.relayClaims), membership: oneOf(p.membership, ['claimed', 'unknown'] as const) });
+            if (v['party'] === undefined) { if (!gapped('observe.party')) throw bad(); } else {
+                const p = obj(v['party']);
+                out.party = Object.freeze({ mode: word(p['mode']), token: bool(p['token']), relayClaims: count(p['relayClaims']), membership: oneOf(p['membership'], ['claimed', 'unknown'] as const) });
             }
         }
         return Object.freeze(out);
@@ -966,9 +966,9 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                     trust = false;
                 }
                 const wObj: Record<string, unknown> = { mass, count };
-                if (s.cells && cells) { wObj.births = births; wObj.cells = Object.freeze(cells); }
-                if (s.interval) wObj.intervalMs = dt;
-                tx.world = Object.freeze(wObj);
+                if (s.cells && cells) { wObj['births'] = births; wObj['cells'] = Object.freeze(cells); }
+                if (s.interval) wObj['intervalMs'] = dt;
+                tx['world'] = Object.freeze(wObj);
             }
             if (s.rank) {
                 const rk = rankView(t, !death && count > 0);
@@ -979,15 +979,15 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                     !(rk.rank !== null && rk.rank > rk.listed))) {
                     trust = false;
                 }
-                tx.rank = rk;
+                tx['rank'] = rk;
             }
-            if (s.combat) tx.combat = Object.freeze(combatBuf.slice());
-            if (s.split) tx.splitInteractions = Object.freeze(split ? [split as TrophySplitInteraction, ...splitBuf] : splitBuf.slice());
-            if (s.consumption) tx.consumption = Object.freeze(buffer.slice());
-            if (s.observe) tx.observed = observed(s.observe, death);
-            tx.generation = s.generation;
-            tx.seq = ++s.seq;
-            tx.at = at;
+            if (s.combat) tx['combat'] = Object.freeze(combatBuf.slice());
+            if (s.split) tx['splitInteractions'] = Object.freeze(split ? [split as TrophySplitInteraction, ...splitBuf] : splitBuf.slice());
+            if (s.consumption) tx['consumption'] = Object.freeze(buffer.slice());
+            if (s.observe) tx['observed'] = observed(s.observe, death);
+            tx['generation'] = s.generation;
+            tx['seq'] = ++s.seq;
+            tx['at'] = at;
             const msg = Object.freeze(tx) as unknown as TrophyEvidenceMessage;
             if (trust && !fGaps.length && !fInputsOver) {
                 /* check unit tokens did not overflow identity length when trusted */
@@ -995,7 +995,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                     for (let i = 0; i < fUnits.length; i++) if ((fUnits[i] as TrophyLocalUnit).life.length > 160) { trust = false; break; }
                 }
                 if (trust && (s.observe & F_INPUT)) {
-                    const inps = (tx.observed as TrophyObservedView).inputs;
+                    const inps = (tx['observed'] as TrophyObservedView).inputs;
                     if (inps) for (let i = 0; i < inps.length; i++) if ((inps[i] as TrophyInputIntent).life.length > 160) { trust = false; break; }
                 }
                 if (trust) trustedTx.set(msg, {
@@ -1665,10 +1665,10 @@ const DailyTrophies: TrophySdkGlobal = (function () {
             const rows: readonly unknown[] = raw;
             return Object.freeze(rows.map(function (x): TrophyObjective {
                 const o = obj(x);
-                if (typeof o.id !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,31}$/.test(o.id) || typeof o.label !== 'string' || !o.label.trim() || o.label.length > 80 ||
-                    typeof o.current !== 'number' || !Number.isFinite(o.current) || typeof o.target !== 'number' || !Number.isFinite(o.target) || typeof o.done !== 'boolean' ||
-                    typeof o.unit !== 'string' || o.unit.length > 16) throw new Error('Invalid progress');
-                return Object.freeze({ id: o.id, label: o.label, current: o.current, target: o.target, done: o.done, unit: o.unit });
+                if (typeof o['id'] !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,31}$/.test(o['id']) || typeof o['label'] !== 'string' || !o['label'].trim() || o['label'].length > 80 ||
+                    typeof o['current'] !== 'number' || !Number.isFinite(o['current']) || typeof o['target'] !== 'number' || !Number.isFinite(o['target']) || typeof o['done'] !== 'boolean' ||
+                    typeof o['unit'] !== 'string' || o['unit'].length > 16) throw new Error('Invalid progress');
+                return Object.freeze({ id: o['id'], label: o['label'], current: o['current'], target: o['target'], done: o['done'], unit: o['unit'] });
             }));
         }
 
@@ -1949,8 +1949,8 @@ const DailyTrophies: TrophySdkGlobal = (function () {
         }
         function onStatus(m: TrophyStatusMessage): void {
             const v = obj(m);
-            if (!identity(v.session) || typeof v.scope !== 'string' || v.scope.length > 160 || typeof v.mode !== 'string' || v.mode.length > 64) throw bad();
-            const next: TrophyStatusMessage = Object.freeze({ kind: 'status' as const, generation: m.generation, seq: m.seq, at: m.at, session: v.session, scope: v.scope, mode: v.mode, eligible: bool(v.eligible), reason: oneOf(v.reason, REASONS) });
+            if (!identity(v['session']) || typeof v['scope'] !== 'string' || v['scope'].length > 160 || typeof v['mode'] !== 'string' || v['mode'].length > 64) throw bad();
+            const next: TrophyStatusMessage = Object.freeze({ kind: 'status' as const, generation: m.generation, seq: m.seq, at: m.at, session: v['session'], scope: v['scope'], mode: v['mode'], eligible: bool(v['eligible']), reason: oneOf(v['reason'], REASONS) });
             const prev = status;
             status = next;
             const g = group;
@@ -1969,19 +1969,19 @@ const DailyTrophies: TrophySdkGlobal = (function () {
         }
         function onLifecycle(m: TrophyLifecycleMessage): void {
             const v = obj(m);
-            switch (v.transition) {
+            switch (v['transition']) {
                 case 'life.start': {
-                    tok(v.stream); tok(v.life); bool(v.spawnConfirmed);
+                    tok(v['stream']); tok(v['life']); bool(v['spawnConfirmed']);
                     /* a released group receives no transaction: midnight is seen here */
                     const g = live();
                     if (g && !g.need) rolled(g);
                     maybeActivate();
                     return;
                 }
-                case 'life.end': tok(v.stream); tok(v.life); oneOf(v.cause, ['death', 'disconnect', 'reset', 'ineligible', 'rollover', 'stop'] as const); brk('life-end'); boundary(); return;
-                case 'reset': oneOf(v.reason, ['world', 'server', 'connection'] as const); brk('reset'); boundary(); return;
+                case 'life.end': tok(v['stream']); tok(v['life']); oneOf(v['cause'], ['death', 'disconnect', 'reset', 'ineligible', 'rollover', 'stop'] as const); brk('life-end'); boundary(); return;
+                case 'reset': oneOf(v['reason'], ['world', 'server', 'connection'] as const); brk('reset'); boundary(); return;
                 case 'combat.settled': {
-                    const stream = tok(v.stream), life = tok(v.life), complete = bool(v.complete), h = hdr;
+                    const stream = tok(v['stream']), life = tok(v['life']), complete = bool(v['complete']), h = hdr;
                     brk('combat-settled', complete && !!h && h.stream === stream && h.life === life);
                     return;
                 }
@@ -1993,21 +1993,21 @@ const DailyTrophies: TrophySdkGlobal = (function () {
             if (!g || !st) return;
             if (rolled(g)) return;
             const v = obj(m);
-            const source = oneOf(v.source, ['world', 'board'] as const);
+            const source = oneOf(v['source'], ['world', 'board'] as const);
             if (source === 'board' && !g.views.has('board')) return;
-            tok(v.session); tok(v.server); count(v.connection); count(v.epoch); count(v.packet);
-            if (v.scope !== st.scope) throw bad();
-            const stream = tok(v.stream), life = tok(v.life), owners = obj(v.owners), local = tok(owners.local);
-            const units = tokens(owners.units, limits.ownersMax - 1);
-            const listed = bool(owners.complete);
+            tok(v['session']); tok(v['server']); count(v['connection']); count(v['epoch']); count(v['packet']);
+            if (v['scope'] !== st.scope) throw bad();
+            const stream = tok(v['stream']), life = tok(v['life']), owners = obj(v['owners']), local = tok(owners['local']);
+            const units = tokens(owners['units'], limits.ownersMax - 1);
+            const listed = bool(owners['complete']);
             if (local !== life) throw bad();
             const ownedLives = Object.freeze([local].concat(units));
             if (!validOwnership({ localLife: local, ownedLives })) throw bad();
             /* ownership promises owners.complete on every transaction (capabilities.md): without it an
              * omitted local unit could pass for an independent player, so the packet did not deliver what
              * the offered capabilities promise and is incomplete (evidence.md "transaction"): no continuity */
-            const complete = bool(v.complete) && (listed || !g.owned), spawnConfirmed = bool(v.spawnConfirmed);
-            if (v.time !== null) { const t = obj(v.time); if (time(t.hi) < time(t.lo)) throw bad(); }
+            const complete = bool(v['complete']) && (listed || !g.owned), spawnConfirmed = bool(v['spawnConfirmed']);
+            if (v['time'] !== null) { const t = obj(v['time']); if (time(t['hi']) < time(t['lo'])) throw bad(); }
             const has = (view: string): boolean => g.views.has(view);
             const tr = source === 'world' ? trustedTx.get(m) : undefined;
             const fast = !!tr &&
@@ -2020,27 +2020,27 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                 !has('cooperativeMotion');
             let frame: Pending;
             if (source === 'board') {
-                frame = Object.freeze({ kind: 'frame' as const, version: 1 as const, stream, life, at: m.at, localLife: local, ownedLives, eligible: st.eligible, continuity: complete, spawnConfirmed, board: copyBoard(v.board) });
+                frame = Object.freeze({ kind: 'frame' as const, version: 1 as const, stream, life, at: m.at, localLife: local, ownedLives, eligible: st.eligible, continuity: complete, spawnConfirmed, board: copyBoard(v['board']) });
             } else if (fast) {
                 const p: Mutable<Pending> = { kind: 'frame', version: 1, stream, life, at: m.at, localLife: local, ownedLives, eligible: st.eligible, continuity: complete, spawnConfirmed };
-                if (has('world')) p.world = v.world as TrophyWorldView;
-                if (has('rank')) p.rank = g.rankMarker ? v.rank as TrophyRankView : copyRank(v.rank, false);
-                if (has('combat')) p.combat = v.combat as readonly TrophyCombatEat[];
-                if (has('splitInteractions')) p.splitInteractions = v.splitInteractions as readonly TrophySplitInteraction[];
-                if (has('consumption')) p.consumption = v.consumption as readonly TrophyConsumption[];
-                if (has('observed')) p.observed = v.observed as TrophyObservedView;
+                if (has('world')) p.world = v['world'] as TrophyWorldView;
+                if (has('rank')) p.rank = g.rankMarker ? v['rank'] as TrophyRankView : copyRank(v['rank'], false);
+                if (has('combat')) p.combat = v['combat'] as readonly TrophyCombatEat[];
+                if (has('splitInteractions')) p.splitInteractions = v['splitInteractions'] as readonly TrophySplitInteraction[];
+                if (has('consumption')) p.consumption = v['consumption'] as readonly TrophyConsumption[];
+                if (has('observed')) p.observed = v['observed'] as TrophyObservedView;
                 frame = Object.freeze(p);
             } else {
                 const base = { kind: 'frame' as const, version: 1 as const, stream, life, at: m.at, localLife: local, ownedLives, eligible: st.eligible, continuity: complete, spawnConfirmed };
                 frame = Object.freeze({
                     ...base,
-                    ...(has('world') ? { world: copyWorld(v.world, g.cells, g.interval) } : {}),
-                    ...(has('rank') ? { rank: copyRank(v.rank, g.rankMarker) } : {}),
-                    ...(has('combat') ? { combat: copyCombat(v.combat) } : {}),
-                    ...(has('splitInteractions') ? { splitInteractions: copySplit(v.splitInteractions) } : {}),
-                    ...(has('cooperativeMotion') ? { cooperativeMotion: copyCooperative(v.cooperativeMotion) } : {}),
-                    ...(has('consumption') ? { consumption: copyConsumption(v.consumption) } : {}),
-                    ...(has('observed') ? { observed: copyObserved(v.observed, g.observe) } : {})
+                    ...(has('world') ? { world: copyWorld(v['world'], g.cells, g.interval) } : {}),
+                    ...(has('rank') ? { rank: copyRank(v['rank'], g.rankMarker) } : {}),
+                    ...(has('combat') ? { combat: copyCombat(v['combat']) } : {}),
+                    ...(has('splitInteractions') ? { splitInteractions: copySplit(v['splitInteractions']) } : {}),
+                    ...(has('cooperativeMotion') ? { cooperativeMotion: copyCooperative(v['cooperativeMotion']) } : {}),
+                    ...(has('consumption') ? { consumption: copyConsumption(v['consumption']) } : {}),
+                    ...(has('observed') ? { observed: copyObserved(v['observed'], g.observe) } : {})
                 });
             }
             hdr = Object.freeze({ stream, life, localLife: local, ownedLives, at: m.at });

@@ -30,15 +30,15 @@ const LMChallengeSDK = (function () {
     function today(now = new Date()) { return now.toISOString().slice(5, 10); }
     async function readCalendar(transport, signal) {
         const m = record(await transport.readJson(base + 'manifest.json', signal));
-        if (signal.aborted || m.schemaVersion !== 1 || !Array.isArray(m.days) || m.days.length > 365)
+        if (signal.aborted || m['schemaVersion'] !== 1 || !Array.isArray(m['days']) || m['days'].length > 365)
             throw new Error('Invalid or cancelled calendar');
         const out = new Map();
-        for (const raw of m.days) {
-            const item = record(raw), date = string(item.date, 5);
+        for (const raw of m['days']) {
+            const item = record(raw), date = string(item['date'], 5);
             checkDate(date);
             if (out.has(date))
                 throw new Error('Duplicate annual date');
-            out.set(date, revision(item.revision));
+            out.set(date, revision(item['revision']));
         }
         return out;
     }
@@ -48,19 +48,19 @@ const LMChallengeSDK = (function () {
         if (rev === undefined)
             return null;
         const d = record(await transport.readJson(directory(date, rev) + 'description.json', signal));
-        const api = d.apiVersion;
-        if (signal.aborted || d.date !== date || d.revision !== rev || (api !== 1 && api !== 2 && api !== 3) || !Array.isArray(d.trials) || d.trials.length !== 5 || !Array.isArray(d.capabilities) || d.capabilities.length > 32)
+        const api = d['apiVersion'];
+        if (signal.aborted || d['date'] !== date || d['revision'] !== rev || (api !== 1 && api !== 2 && api !== 3) || !Array.isArray(d['trials']) || d['trials'].length !== 5 || !Array.isArray(d['capabilities']) || d['capabilities'].length > 32)
             throw new Error('Invalid daily package');
-        const capabilities = Object.freeze(d.capabilities.map(v => string(v, 64)));
+        const capabilities = Object.freeze(d['capabilities'].map(v => string(v, 64)));
         if (new Set(capabilities).size !== capabilities.length || capabilities.some(v => !/^[a-z][a-z0-9.-]*$/.test(v)))
             throw new Error('Invalid capabilities');
-        const trials = Object.freeze(d.trials.map((raw, i) => {
+        const trials = Object.freeze(d['trials'].map((raw, i) => {
             const t = record(raw);
-            if (t.slot !== i + 1 || t.trophies !== i + 1)
+            if (t['slot'] !== i + 1 || t['trophies'] !== i + 1)
                 throw new Error('Invalid trial slot or reward');
-            return Object.freeze({ slot: i + 1, title: string(t.title, 100), instructions: string(t.instructions, 2000), trophies: i + 1 });
+            return Object.freeze({ slot: i + 1, title: string(t['title'], 100), instructions: string(t['instructions'], 2000), trophies: i + 1 });
         }));
-        return Object.freeze({ date, revision: rev, apiVersion: api, title: string(d.title, 100), introduction: string(d.introduction, 4000), capabilities, trials });
+        return Object.freeze({ date, revision: rev, apiVersion: api, title: string(d['title'], 100), introduction: string(d['introduction'], 4000), capabilities, trials });
     }
     function register(expansion) {
         const id = key(expansion.date, expansion.revision);
