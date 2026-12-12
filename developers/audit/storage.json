@@ -567,11 +567,10 @@
       "domain": "history",
       "export": "no",
       "contract": [
-        "_lmBdgLoad",
-        "_lmBdgSave"
+        "_lmBdgRead"
       ],
-      "recovery": "lmBroken",
-      "note": "player records: device-local"
+      "recovery": "guard",
+      "note": "legacy profile badges, read only since #223 B6 (never written again): device-local"
     },
     {
       "key": "lmBleedingModAudio",
@@ -1677,13 +1676,6 @@
       "domain": "account",
       "export": "no",
       "sensitive": true
-    },
-    {
-      "key": "lmBadges",
-      "owner": "LMexpress/engine/core/stats/history-badges.ts",
-      "domain": "history",
-      "export": "no",
-      "note": "legacy profile badges, read only since #223 B6 (never written again): device-local"
     }
   ],
   "families": [
