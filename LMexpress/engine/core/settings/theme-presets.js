@@ -6,15 +6,6 @@
 window.playerCellsId = [];
 /* core.registerSkin's skins by name: a map (a name such as "length" threw on an Array) */
 window.customskinsarray = Object.create(null);
-//window.counterCell=0;
-//window.customskinsname;
-//window.customskinsurl;
-/*core.registerSkin('fly', null, 'https://i.imgur.com/poFMdZd.png', 1, null)
-core.registerSkin = function(a, b, c, d, e){
-    window.customskinsname=a;
-    window.customskinsurl=c;
-}
-*/
 function UpperCase(str) {
     return str.toUpperCase();
 }
@@ -1188,116 +1179,6 @@ var lmSpecialStaticReady;
             img.naturalHeight === owner.asset.h;
     };
 })();
-/*
-iconSpecialSkinEffectsCrown = new Image;
-iconSpecialSkinEffectsCrown.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsCrown.png';
-iconSpecialSkinEffectsMask = new Image;
-iconSpecialSkinEffectsMask.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsMask.png';
-iconSpecialSkinEffectsHat3 = new Image;
-iconSpecialSkinEffectsHat3.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsHat3.png';
-iconSpecialSkinEffectsVip = new Image;
-iconSpecialSkinEffectsVip.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsVip.png';
-iconSpecialSkinEffectsDdev = new Image;
-iconSpecialSkinEffectsDdev.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsDdev.png';
-iconSpecialSkinEffectsSunGlasses = new Image;
-iconSpecialSkinEffectsSunGlasses.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsSunGlasses.png';
-iconSpecialSkinEffectsYoutube = new Image;
-iconSpecialSkinEffectsYoutube.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsYoutube.png';
-iconSpecialSkinEffectsJellyFish = new Image;
-iconSpecialSkinEffectsJellyFish.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsJellyFish.png';
-iconSpecialSkinEffectsModerator = new Image;
-iconSpecialSkinEffectsModerator.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsModerator.png';
-iconSpecialSkinEffectsUSA = new Image;
-iconSpecialSkinEffectsUSA.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsUSA.png';
-iconSpecialSkinEffectsHeart = new Image;
-iconSpecialSkinEffectsHeart.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsHeart.png';
-iconSpecialSkinEffectsSword = new Image;
-iconSpecialSkinEffectsSword.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsSword.png';
-iconSpecialSkinEffectsSmoke = new Image;
-iconSpecialSkinEffectsSmoke.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsSmoke.png';
-iconSpecialSkinEffectsLegendclan = new Image;
-iconSpecialSkinEffectsLegendclan.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsLegendclan.png';
-iconSpecialSkinEffectsLegendclan2 = new Image;
-iconSpecialSkinEffectsLegendclan2.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsLegendclan2.png';
-iconSpecialSkinEffectsShiro = new Image;
-iconSpecialSkinEffectsShiro.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsShiro.png';
-iconSpecialSkinEffectsBird = new Image;
-iconSpecialSkinEffectsBird.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsBird.png';
-iconSpecialSkinEffectsButterfly = new Image;
-iconSpecialSkinEffectsButterfly.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsButterfly.png';
-iconSpecialSkinEffectsMouse = new Image;
-iconSpecialSkinEffectsMouse.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsMouse.png';
-iconSpecialSkinEffectsTurtle = new Image;
-iconSpecialSkinEffectsTurtle.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsTurtle.png';
-iconSpecialSkinEffectsAbsolutVodka = new Image;
-iconSpecialSkinEffectsAbsolutVodka.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsAbsolutVodka.png';
-iconSpecialSkinEffectsChemistry = new Image;
-iconSpecialSkinEffectsChemistry.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsChemistry.png';
-iconSpecialSkinEffectsJapan = new Image;
-iconSpecialSkinEffectsJapan.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsJapan.png';
-iconSpecialSkinEffectsJapan2 = new Image;
-iconSpecialSkinEffectsJapan2.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsJapan2.png';
-iconSpecialSkinEffectsKebab = new Image;
-iconSpecialSkinEffectsKebab.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsKebab.png';
-iconSpecialSkinEffectsMeditation = new Image;
-iconSpecialSkinEffectsMeditation.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsMeditation.png';
-iconSpecialSkinEffectsSplash = new Image;
-iconSpecialSkinEffectsSplash.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsSplash.png';
-iconSpecialSkinEffectsByzantium = new Image;
-iconSpecialSkinEffectsByzantium.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsByzantium.png';
-iconSpecialSkinEffectsClose = new Image;
-iconSpecialSkinEffectsClose.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsClose.png';
-iconSpecialSkinEffectsEarth = new Image;
-iconSpecialSkinEffectsEarth.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsEarth.png';
-iconSpecialSkinEffectsFootStep = new Image;
-iconSpecialSkinEffectsFootStep.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsFootStep.png';
-iconSpecialSkinEffectsForward = new Image;
-iconSpecialSkinEffectsForward.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsForward.png';
-iconSpecialSkinEffectsFriendsForever = new Image;
-iconSpecialSkinEffectsFriendsForever.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsFriendsForever.png';
-iconSpecialSkinEffectsFriendsForever2 = new Image;
-iconSpecialSkinEffectsFriendsForever2.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsFriendsForever2.png';
-iconSpecialSkinEffectsFriendsForever3 = new Image;
-iconSpecialSkinEffectsFriendsForever3.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsFriendsForever3.png';
-iconSpecialSkinEffectsPolice = new Image;
-iconSpecialSkinEffectsPolice.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsPolice.png';
-iconSpecialSkinEffectsPolice2 = new Image;
-iconSpecialSkinEffectsPolice2.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsPolice2.png';
-iconSpecialSkinEffectsUnrest = new Image;
-iconSpecialSkinEffectsUnrest.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsUnrest.png';
-iconSpecialSkinEffectsEagle = new Image;
-iconSpecialSkinEffectsEagle.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsEagle.png';
-iconSpecialSkinEffectsBobMarley = new Image;
-iconSpecialSkinEffectsBobMarley.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsBobMarley.png';
-iconSpecialSkinEffectsEinstein = new Image;
-iconSpecialSkinEffectsEinstein.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsEinstein.png';
-iconSpecialSkinEffectsDeadTable = new Image;
-iconSpecialSkinEffectsDeadTable.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsDeadTable.png';
-iconSpecialSkinEffectsBabyBoss = new Image;
-iconSpecialSkinEffectsBabyBoss.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsBabyBoss.png';
-iconSpecialSkinEffectsBabyBoss1 = new Image;
-iconSpecialSkinEffectsBabyBoss1.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsBabyBoss1.png';
-iconSpecialSkinEffectsGladiator = new Image;
-iconSpecialSkinEffectsGladiator.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsGladiator.png';
-iconSpecialSkinEffectsHero = new Image;
-iconSpecialSkinEffectsHero.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsHero.png';
-iconSpecialSkinEffectsHero1 = new Image;
-iconSpecialSkinEffectsHero1.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsHero1.png';
-iconSpecialSkinEffectsHero2 = new Image;
-iconSpecialSkinEffectsHero2.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsHero2.png';
-iconSpecialSkinEffectsKey = new Image;
-iconSpecialSkinEffectsKey.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsKey.png';
-iconSpecialSkinEffectsMetalOfHonor = new Image;
-iconSpecialSkinEffectsMetalOfHonor.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsMetalOfHonor.png';
-iconSpecialSkinEffectsPeaceMaker = new Image;
-iconSpecialSkinEffectsPeaceMaker.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsPeaceMaker.png';
-iconSpecialSkinEffectsSurvivor = new Image;
-iconSpecialSkinEffectsSurvivor.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsSurvivor.png';
-iconSpecialSkinEffectsTiger = new Image;
-iconSpecialSkinEffectsTiger.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsTiger.png';
-iconSpecialSkinEffectsPanicAtDisco = new Image;
-iconSpecialSkinEffectsPanicAtDisco.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsPanicAtDisco.png';
-*/
 /* The death FX (particles, eat pulse and screen shake settings, the Expanding Land death cinematic):
  * render/render-pixi-deathfx.js. */
 /* The Expanding Land Teams state (_lmElTeamsActive), chat helpers, _isExpandingLandClient and the

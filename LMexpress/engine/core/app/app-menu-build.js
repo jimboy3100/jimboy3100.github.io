@@ -1069,12 +1069,6 @@
             catch (e) { }
             $('body').append('<ul id="messages"></ul>');
             /* LW: show debug/spectate buttons on legendmod.ml too */
-            //if (window.legendModFromWebsite && !window.expandingLand) {
-            //    $('#set-debug').hide();
-            //    $('#set-fullSpectator').hide();
-            //    $('#set-ingameSpectator').hide();
-            //    $('#Bino').hide();
-            //}
             $("body").append('<div id="message-box"><div id="chat-emoticons"></div><div id="message-menu"><a href="#" class="chat-sound-notifications ogicon-volume-high"></a><a href="#" class="chat-active-users ogicon-user-check"></a><a href="#" class="chat-muted-users ogicon-user-minus"></a><a href="#" class="show-chat-emoticons ogicon-smile"></a></div><input type="text" id="message" class="form-control" placeholder="' +
                 this.escapeHTML(textLanguage.enterChatMsg) + '..." maxlength="80"></div>');
             $("body").append('<div id="chat-box"></div>');

@@ -556,12 +556,6 @@ function lmAccessoryPaint(style, img, name, a, x, y, w, h) {
                 }
                 else if (first === "AbsolutVodka" || second === "AbsolutVodka") {
                     this.drawImageSpecialSkin("iconSpecialSkinEffectsAbsolutVodka", this.x + 0.1 * y, this.y + 0.15 * y, y / 1.5, y / 1, style, preview);
-                    //style.drawImage(iconSpecialSkinEffectsAbsolutVodka, this.x + 0.1 * y, this.y + 0.15 * y, y / 1.5, y / 1);
-                    //style.drawImage(iconSpecialSkinEffectsAbsolutVodka, this.x - window.xx1 * y, this.y - window.xx2 * y, y / window.xx3, y / window.xx4;							
-                    //if (!window.xx1) window.xx1 = -0.1
-                    //if (!window.xx2) window.xx2= -0.15
-                    //if (!window.xx3) window.xx3 = 1.5
-                    //if (!window.xx4) window.xx4 = 1			
                 }
                 else if (first === "Chemistry" || second === "Chemistry") {
                     this.drawImageSpecialSkin("iconSpecialSkinEffectsChemistry", this.x + 0.3 * y, this.y - 1.1 * y, y / 2, y / 2, style, preview);
@@ -573,13 +567,6 @@ function lmAccessoryPaint(style, img, name, a, x, y, w, h) {
                 }
                 else if (first === "Japan2" || second === "Japan2") {
                     this.drawImageSpecialSkin("iconSpecialSkinEffectsJapan2", this.x - 0.5 * y, this.y + 0.47 * y, y / 1, y / 1, style, preview);
-                    //style.drawImage(iconSpecialSkinEffectsJapan2, this.x - 0.5 * y, this.y + 0.47 * y, y / 1, y / 1);
-                    /*style.drawImage(iconSpecialSkinEffectsJapan2, this.x - window.xx1 * y, this.y - window.xx2 * y, y / window.xx3, y / window.xx4);
-                        if (!window.xx1) window.xx1= 0.5
-                        if (!window.xx2) window.xx2= -0.47
-                        if (!window.xx3) window.xx3 = 1
-                        if (!window.xx4) window.xx4 = 1
-                        */
                 }
                 else if (first === "Byzantium" || second === "Byzantium") {
                     this.drawImageSpecialSkin("iconSpecialSkinEffectsByzantium", this.x + 0.6 * y, this.y + 0.7 * y, y / 3, y / 3, style, preview);
@@ -688,21 +675,9 @@ function lmAccessoryPaint(style, img, name, a, x, y, w, h) {
                 }
                 else if (first === "LegendHeroes" || second === "LegendHeroes") {
                     this.drawImageSpecialSkin("iconSpecialSkinEffectsLegendclan", this.x - 0.95 * y, this.y - 5.3 / 4 * y, y / 0.5, y / 4, style, preview);
-                    //style.drawImage(iconSpecialSkinEffectsLegendclan, this.x - 0.95 * y, this.y - 5.3 / 4 * y, y / 0.5, y / 4);
-                    /*style.drawImage(iconSpecialSkinEffectsLegendclan, this.x - window.xx1 * y, this.y - window.xx2 * y, y/window.xx3, y/window.xx4);
-                    if (!window.xx1) window.xx1 = 0.95
-                    if (!window.xx2) window.xx2 = 5.3/4
-                    if (!window.xx3) window.xx3 = 0.5
-                    if (!window.xx4) window.xx4 = 4*/
                 }
                 else if (first === "LegendClan" || second === "LegendClan") {
                     this.drawImageSpecialSkin("iconSpecialSkinEffectsLegendclan2", this.x - 1 / 3 * y, this.y - 5.3 / 4 * y, y / 1.5, y / 6, style, preview);
-                    //style.drawImage(iconSpecialSkinEffectsLegendclan2, this.x - 1 / 3 * y, this.y - 5.3 / 4 * y, y / 1.5, y / 6);
-                    /*style.drawImage(iconSpecialSkinEffectsLegendclan2, this.x - window.xx5 * y, this.y - window.xx6 * y, y/window.xx7, y/window.xx8);
-                    if (!window.xx5) window.xx5 = 1/3
-                    if (!window.xx6) window.xx6 = 5.3/4
-                    if (!window.xx7) window.xx7 = 1.5
-                    if (!window.xx8) window.xx8 = 6*/
                 }
                 else if (first === "BabyBoss" || second === "BabyBoss") {
                     if (this.mass < 3000) {
@@ -797,12 +772,6 @@ function lmAccessoryPaint(style, img, name, a, x, y, w, h) {
                 }
                 else if (first === "HappyNewYear" || second === "HappyNewYear") {
                     this.drawImageSpecialSkin("iconSpecialSkinEffectsHappyNewYear", this.x + 0.2 * y, this.y + 0.3 * y, y / 1.5, y / 1, style, preview);
-                    //style.drawImage(iconSpecialSkinEffectsHappyNewYear, this.x + 0.1 * y, this.y + 0.15 * y, y / 1.5, y / 1);
-                    //style.drawImage(iconSpecialSkinEffectsHappyNewYear, this.x - window.xx1 * y, this.y - window.xx2 * y, y / window.xx3, y / window.xx4;							
-                    //if (!window.xx1) window.xx1 = -0.1
-                    //if (!window.xx2) window.xx2= -0.15
-                    //if (!window.xx3) window.xx3 = 1.5
-                    //if (!window.xx4) window.xx4 = 1	
                 }
                 else if (first === "Coffee" || second === "Coffee") {
                     this.drawImageSpecialSkin("iconSpecialSkinEffectsCoffee", this.x + 0.2 * y, this.y + 0.3 * y, y / 1.5, y / 1, style, preview);
