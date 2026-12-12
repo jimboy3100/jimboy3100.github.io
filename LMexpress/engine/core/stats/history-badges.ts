@@ -685,8 +685,8 @@ function _lmBdgLoad(): Record<string, LmBadgeRec> {
     try { var o = JSON.parse(raw || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (e) { return {}; }
 }
 function _lmBdgSave(o: Record<string, LmBadgeRec>) {
-    if (_lmBdgUnread) { if (!window.lmUtil.lsWritable('lmBadges')) return; _lmBdgUnread = false; }
     try {
+        if (_lmBdgUnread) { if (!window.lmUtil.lsWritable('lmBadges')) return; _lmBdgUnread = false; }
         var keys = Object.keys(o).sort(function (a, b) { return ((o[b] && o[b].t) || 0) - ((o[a] && o[a].t) || 0); });
         keys.slice(10).forEach(function (k) { delete o[k]; });
         localStorage.setItem('lmBadges', JSON.stringify(o));

@@ -139,7 +139,7 @@
             el.value = storedVal && storedVal !== 'null' ? storedVal : ''; /* null or serialized 'null': empty */
             /* #212: a refused read is marked on the field: its blur setter (hud-bg.js, chat-media.js) keeps
              * the value for this session and writes the key only once it reads as not there */
-            if (storedRd.ok) el.removeAttribute('data-lm-unread'); else el.setAttribute('data-lm-unread', '1');
+            if (!storedRd.ok) el.setAttribute('data-lm-unread', '1');
             var setter = $('#' + item[0]).val() !== '' ? window.lmWinGet(item[2]) : undefined;
             if (typeof setter === 'function') setter.call(window);
         });

@@ -5017,7 +5017,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         const initSrc = fs.readFileSync(path.join(root, 'LMexpress/modules/boot/init.ts'), 'utf8');
         const domSrc = fs.readFileSync(path.join(root, 'LMexpress/modules/boot/dom-setup.ts'), 'utf8');
         results.marks = {
-            init: /var storedRd = window\.lmUtil\.lsRead\(item\[1\]\)/.test(initSrc) && /storedRd\.ok\) el\.removeAttribute\('data-lm-unread'\); else el\.setAttribute\('data-lm-unread', '1'\)/.test(initSrc),
+            init: /var storedRd = window\.lmUtil\.lsRead\(item\[1\]\)/.test(initSrc) && /if \(!storedRd\.ok\) el\.setAttribute\('data-lm-unread', '1'\)/.test(initSrc),
             notes: /lsRead\('note' \+ n\)/.test(domSrc) && /attr\('data-lm-unread', noteRd\.ok \? null : '1'\)/.test(domSrc) &&
                 /hasAttribute\('data-lm-unread'\)\) \{ if \(!window\.lmUtil\.lsWritable\(el\.id\)\) return;/.test(domSrc)
         };
