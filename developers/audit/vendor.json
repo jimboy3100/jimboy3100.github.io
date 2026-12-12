@@ -399,6 +399,30 @@
       "notice": "none in the file (upstream LICENSE of npm:socket.io-client)",
       "consumers": [],
       "externalConsumers": "AgarPacketSniffer v2 userscripts installed from ExampleScripts/ before bd316285e @require this address (developers/audit/public-urls.json)."
+    },
+    {
+      "path": "css/website/normalize.css",
+      "name": "normalize.css",
+      "version": "3.0.2",
+      "upstream": "npm:normalize.css@3.0.2/normalize.css",
+      "match": "modified",
+      "changes": "Three vendor-prefixed declarations removed: -moz-box-sizing: content-box of hr, and -moz-box-sizing and -webkit-box-sizing: content-box of input[type=\"search\"] (whose two comment markers now stand on one line); every other byte is the upstream file.",
+      "sha256": "cc05deb16561331001daa8e140f96f0d12ae6c3388c0add2e226c6376930bc32",
+      "license": "MIT",
+      "notice": "header",
+      "consumers": ["index.html", "Lc/Lc.html"]
+    },
+    {
+      "path": "css/website/help-normalize.css",
+      "name": "normalize.css (minified)",
+      "version": "5.0.0",
+      "upstream": "https://cdnjs.cloudflare.com/ajax/libs/normalize/5.0.0/normalize.min.css",
+      "match": "modified",
+      "changes": "The upstream file after one added first line, the version and licence header of npm:normalize.css@5.0.0/normalize.css; the minified rules are the upstream bytes.",
+      "sha256": "c720229152687fca636bca4ad2b1361a77c6e212988d5ce37c3e21b02568b910",
+      "license": "MIT",
+      "notice": "css/website/help-normalize-LICENSE.txt",
+      "consumers": ["Lc/members.html", "extras/legendffa.html"]
     }
   ],
   "external": [
