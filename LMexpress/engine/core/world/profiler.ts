@@ -562,6 +562,7 @@
                     for (var k = 0; k < NAMES.length; k++) o[NAMES[k]] = base[k] + v[NAMES[k]];
                     return o;
                 },
+                value: function (name) { var k = NAMES.indexOf(name); return k < 0 ? 0 : base[k] + v[name]; },
                 snapshotAndReset: function () {
                     var o = snapshot();
                     for (var k = 0; k < NAMES.length; k++) { base[k] += v[NAMES[k]]; v[NAMES[k]] = 0; }
@@ -587,6 +588,8 @@
         })(),
         /* the role timing: core/world/profiler-net.js (loaded right before this file; its doc there) */
         net: window._lmProfilerNet,
+        /* #225 3B: the freeze recorder of the role timing (profiler-net.js): start / stop / mark / report / export / reset */
+        freeze: window._lmProfilerNet.freeze,
         netOn: false,
         /* 115 P22: the GPU time of three labelled partial scopes of the PixiJS present (the grid's render
          * texture, the ghost mask, the main stage): WebGL2 with EXT_disjoint_timer_query_webgl2 only;
@@ -742,6 +745,8 @@
             }
             var api: LmProfileCapture = {
                 get state() { due(); return state; },
+                /* the context now (the freeze recorder's incidents take it when they are sealed, #225 3B) */
+                context: context,
                 start: function (o) {
                     var p = P(), ms = o && typeof o.ms === 'number' && o.ms > 0 ? Math.min(3600000, Math.max(100, Math.round(o.ms))) : 0, g = o ? o.gpu : undefined;
                     disarm();
@@ -793,6 +798,8 @@
                         build: typeof window.OgVer === 'number' ? window.OgVer : null,
                         context: { start: start, end: end }, comparable: !!start && !changed.length, incomparable: changed,
                         net: net, gpu: gpuMode ? p.gpu.report() : null, legacy: legacy, counters: d,
+                        /* #225 3B: the freeze recorder's summary (its incidents' analyses; the raw rings only in freeze.export()) */
+                        freeze: p.freeze && (p.freeze.on || p.freeze.report().incidents.length) ? p.freeze.report() : null,
                         notes: 'net: the role timing (its labels and units); gpu: partial WebGL2 scopes only; legacy: the HUD rows, the last 120 samples each (Render CPU Occupancy is not the total CPU load); counters: lmCounters during the capture. RAF and submission are not physical presentation; no server latency, packet loss, GPU load or GPU memory is measured.' // i18n-ok: developer report JSON
                     };
                 }

@@ -432,6 +432,423 @@ window._lmProfilerNet = (function () {
             exclusive: { frames: exN, callbackMs: r3(exCb), unattributedMs: r3(exSum[16] + exSum[18]), clamped: exClamp, scopes: scopes }
         };
     }
+    /* #225 3B: the freeze recorder (opt-in: freeze.start(), never with the HUD or the developer mode). While on, the
+     * role timing's own hooks (they run only while a capture is on) also write, with no allocation, into two fixed
+     * rings: per frame callback (FR) its RAF time, entry, foreground interval, CPU (-1: skipped), kind (0 drawn,
+     * 1 FPS-limit skip, 2 Replay hold, 3 failed), the texture uploads in it and its exclusive scopes (EXC); and per
+     * event (ER) its kind (EVK), start, duration and one number (a queue depth, the input's dispatch delay, KiB).
+     * A visible RAF interval of triggerMs or more (or mark()) opens an incident from preMs before the stall to
+     * postMs after it; one one-shot timer seals it (a copy of its slice of both rings); a stall inside an open
+     * incident joins it. At most maxIncidents are kept (then the smallest stall gives way, or the new one is
+     * dropped). The analysis (overlaps with the stall, merged spans, the largest observed contributor, the
+     * unattributed interval and the confidence) is made on demand, by report() or export(), never in a frame.
+     * Numbers only: no packet bodies, chat, coordinates, nicks, addresses or ids; times relative to the stall. */
+    var FR = 2048, ER = 8192, FC = 4 + EXN;
+    var EVK = ['cb.main', 'cb.unitCtl', 'cb.unit', 'cb.spect', 'cb.tile', 'apply.main', 'apply.unitCtl', 'apply.unit', 'apply.spect', 'apply.tile',
+        'commit', 'tick', 'tileQueue', 'input', 'longTask', 'visibility', 'outBuffered', 'captcha', 'action', 'mark'];
+    var fzOn = false, fzOwn = false, fzTrig = 250, fzMax = 4, fzPre = 5000, fzPost = 2000, fzTmr = 0, fzDrop = 0, fzRuns = 0;
+    var frT = null, frIn = null, frD = null, frH = 0, frW = 0;
+    var evT = null, evV = null, evW = null, evK = null, evH = 0, evW2 = 0;
+    /* this callback's RAF time and foreground interval (-1: none), a failure in it, lmCounters' uploads at its start */
+    var cuTs = 0, cuGap = -1, cuFail = false, cuTex = -1;
+    /* the open incident: its stall [pS0, pS1], window [pFrom, pUntil], stalls in it, by hand */
+    var pOn = false, pS0 = 0, pS1 = 0, pFrom = 0, pUntil = 0, pN = 0, pMan = false;
+    var incs = [], ltObs = null, ltSup = false;
+    function texV() { var c = window.lmCounters; return c && typeof c.value === 'function' ? c.value('textureUploads') : -1; }
+    /* an event of kind k from t0 for d ms with the number w (only while the recorder is on) */
+    function ev(k, t0, d, w) {
+        if (!evT || !evV || !evW || !evK)
+            return;
+        var i = evH;
+        evT[i] = t0;
+        evV[i] = d;
+        evW[i] = w;
+        evK[i] = k;
+        evH = i + 1 === ER ? 0 : i + 1;
+        evW2++;
+    }
+    /* the frame callback that entered at t0 ends (cpu -1: skipped, its kind) */
+    function frRec(t0, cpu, kind) {
+        if (!frT || !frIn || !frD)
+            return;
+        var i = frH, o = i * FC, tx = cuTex >= 0 ? texV() - cuTex : 0;
+        frT[i] = cuTs;
+        frIn[i] = t0;
+        frD[o] = cuGap;
+        frD[o + 1] = cpu;
+        frD[o + 2] = cuFail ? 3 : kind;
+        frD[o + 3] = tx > 0 ? tx : 0;
+        for (var k = 0; k < EXN; k++)
+            frD[o + 4 + k] = cpu >= 0 ? exA[k] : 0;
+        frH = i + 1 === FR ? 0 : i + 1;
+        frW++;
+    }
+    function fzDisarm() { if (fzTmr && typeof window.clearTimeout === 'function')
+        window.clearTimeout(fzTmr); fzTmr = 0; }
+    function fzArm(d) {
+        fzDisarm();
+        if (typeof window.setTimeout === 'function')
+            fzTmr = window.setTimeout(function () { fzTmr = 0; try {
+                fzDue();
+            }
+            catch (e) { } }, Math.max(0, d));
+    }
+    /* the open incident past its window is sealed (the timer, report(), export(), stop) */
+    function fzDue() { if (pOn && performance.now() >= pUntil)
+        fzSeal(false); }
+    /* a stall [s0, s1] (manual: a mark with its window [from, until]) */
+    function fzTrigger(s0, s1, manual, from, until) {
+        if (pOn) {
+            if (s0 <= pUntil && !manual && !pMan) {
+                pN++;
+                if (s1 - s0 > pS1 - pS0) {
+                    pS0 = s0;
+                    pS1 = s1;
+                }
+                /* the window grows with a later stall, to at most 5 s past the default span */
+                if (s1 + fzPost > pUntil && s1 + fzPost - pFrom <= fzPre + fzPost + 5000) {
+                    pUntil = s1 + fzPost;
+                    fzArm(pUntil - performance.now());
+                }
+                return;
+            }
+            fzSeal(true);
+        }
+        pOn = true;
+        pS0 = s0;
+        pS1 = s1;
+        pFrom = from;
+        pUntil = until;
+        pN = 1;
+        pMan = manual;
+        fzArm(pUntil - performance.now());
+    }
+    /* the entries of a ring of n (head h, w written) whose time t (and duration d) meet [a, b]: its indexes, oldest first */
+    function slice(T, D, n, h, w, a, b, out) {
+        var m = w < n ? w : n, i = w < n ? 0 : h;
+        for (var k = 0; k < m; k++, i = i + 1 === n ? 0 : i + 1) {
+            var t = T[i], e = D ? t + Math.max(0, D[i]) : t;
+            if (e >= a && t <= b)
+                out.push(i);
+        }
+        /* the oldest entry kept starts after a: the window's start was overwritten */
+        return w > n && T[h] > a;
+    }
+    function fzSeal(partial) {
+        if (!pOn)
+            return;
+        pOn = false;
+        fzDisarm();
+        if (!frT || !frIn || !frD || !evT || !evV || !evW || !evK)
+            return;
+        var fi = [], ei = [], j, k;
+        var trF = slice(frT, null, FR, frH, frW, pFrom, pUntil, fi), trE = slice(evT, evV, ER, evH, evW2, pFrom, pUntil, ei);
+        var fT = new Float64Array(fi.length), fIn = new Float64Array(fi.length), fD = new Float32Array(fi.length * FC);
+        for (j = 0; j < fi.length; j++) {
+            var x = fi[j];
+            fT[j] = frT[x];
+            fIn[j] = frIn[x];
+            for (k = 0; k < FC; k++)
+                fD[j * FC + k] = frD[x * FC + k];
+        }
+        var eT = new Float64Array(ei.length), eV = new Float32Array(ei.length), eW = new Float32Array(ei.length), eK = new Uint8Array(ei.length);
+        for (j = 0; j < ei.length; j++) {
+            var y = ei[j];
+            eT[j] = evT[y];
+            eV[j] = evV[y];
+            eW[j] = evW[y];
+            eK[j] = evK[y];
+        }
+        var P = window.clientProfiler, cx = null;
+        try {
+            cx = P && P.capture && typeof P.capture.context === 'function' ? P.capture.context() : null;
+        }
+        catch (e) {
+            cx = null;
+        }
+        var inc = { manual: pMan, s0: pS0, s1: pS1, from: pFrom, until: pUntil, stalls: pN, partial: partial, truncFrames: trF, truncEvents: trE,
+            context: cx, fT: fT, fIn: fIn, fD: fD, eT: eT, eV: eV, eW: eW, eK: eK, analysis: null };
+        if (incs.length < fzMax) {
+            incs.push(inc);
+            return;
+        }
+        /* full: the smallest stall gives way to a larger one */
+        var lo = 0;
+        for (j = 1; j < incs.length; j++)
+            if (incs[j].s1 - incs[j].s0 < incs[lo].s1 - incs[lo].s0)
+                lo = j;
+        if (inc.s1 - inc.s0 > incs[lo].s1 - incs[lo].s0)
+            incs[lo] = inc;
+        fzDrop++;
+    }
+    function ov(a, b, s0, s1) { var x = Math.max(a, s0), y = Math.min(b, s1); return y > x ? y - x : 0; }
+    /* the top-level span kinds (their own tasks: never inside a frame callback or another one) and their contributor name */
+    function evCat(k) { return k < 5 ? 'socket.' + ROLES[k] : k === 11 ? 'tick' : k === 12 ? 'tileQueue' : k === 13 ? 'input' : k === 17 ? 'captcha' : ''; }
+    function fzAnalyze(inc) {
+        if (inc.analysis)
+            return inc.analysis;
+        var a = inc.s0, b = inc.s1, D = b - a, cat = {}, iv = [], j, k, o, x;
+        var add = function (n, v) { if (v > 0)
+            cat[n] = (cat[n] || 0) + v; };
+        var fr = { n: 0, drawn: 0, limited: 0, held: 0, failed: 0, maxGapMs: 0, maxCpuMs: 0, textureUploads: 0, textureUploadsInStall: 0 };
+        for (j = 0; j < inc.fT.length; j++) {
+            o = j * FC;
+            var cpu = inc.fD[o + 1], kd = inc.fD[o + 2], t0 = inc.fIn[j];
+            fr.n++;
+            if (kd === 1)
+                fr.limited++;
+            else if (kd === 2)
+                fr.held++;
+            else if (kd === 3)
+                fr.failed++;
+            else
+                fr.drawn++;
+            if (inc.fD[o] > fr.maxGapMs)
+                fr.maxGapMs = inc.fD[o];
+            fr.textureUploads += inc.fD[o + 3];
+            if (!(cpu >= 0))
+                continue;
+            if (cpu > fr.maxCpuMs)
+                fr.maxCpuMs = cpu;
+            x = ov(t0, t0 + cpu, a, b);
+            if (!x)
+                continue;
+            fr.textureUploadsInStall += inc.fD[o + 3];
+            iv.push([Math.max(t0, a), Math.min(t0 + cpu, b)]);
+            /* the scopes' places inside the callback are not recorded: a callback partly in the stall gives each its share */
+            for (k = 0; k < EXN; k++)
+                add('frame.' + EXC[k], inc.fD[o + 4 + k] * (cpu > 0 ? x / cpu : 0));
+        }
+        var sock = {}, lt = { count: 0, inStall: 0, ms: 0 }, cm = { count: 0, maxGapMs: 0, ageAtStallEndMs: null };
+        var tq = { slices: 0, maxDepth: 0, maxMs: 0 }, inp = { n: 0, maxDispatchMs: null, maxHandlerMs: 0 }, obMax = null, vis = 0, lastCm = 0, prevCm = 0;
+        for (j = 0; j < inc.eT.length; j++) {
+            var t = inc.eT[j], d = inc.eV[j], w = inc.eW[j], kk = inc.eK[j], c = evCat(kk);
+            if (kk < 5) {
+                var s = sock[ROLES[kk]] || (sock[ROLES[kk]] = { messages: 0, maxMs: 0 });
+                s.messages++;
+                if (d > s.maxMs)
+                    s.maxMs = d;
+            }
+            else if (kk === 10) {
+                cm.count++;
+                if (prevCm && t - prevCm > cm.maxGapMs)
+                    cm.maxGapMs = t - prevCm;
+                prevCm = t;
+                if (t <= b)
+                    lastCm = t;
+            }
+            else if (kk === 12) {
+                tq.slices++;
+                if (w > tq.maxDepth)
+                    tq.maxDepth = w;
+                if (d > tq.maxMs)
+                    tq.maxMs = d;
+            }
+            else if (kk === 13) {
+                inp.n++;
+                if (w >= 0 && (inp.maxDispatchMs === null || w > inp.maxDispatchMs))
+                    inp.maxDispatchMs = w;
+                if (d > inp.maxHandlerMs)
+                    inp.maxHandlerMs = d;
+            }
+            else if (kk === 14) {
+                lt.count++;
+                x = ov(t, t + d, a, b);
+                if (x) {
+                    lt.inStall++;
+                    lt.ms += x;
+                }
+            }
+            else if (kk === 15)
+                vis++;
+            else if (kk === 16) {
+                if (obMax === null || w > obMax)
+                    obMax = w;
+            }
+            if (!c)
+                continue;
+            x = ov(t, t + d, a, b);
+            if (!x)
+                continue;
+            add(c, x);
+            iv.push([Math.max(t, a), Math.min(t + d, b)]);
+        }
+        if (lastCm)
+            cm.ageAtStallEndMs = b - lastCm;
+        /* the measured spans merged (never counted twice), the rest of the stall unattributed */
+        iv.sort(function (p, q) { return p[0] - q[0]; });
+        var measured = 0, ce = -Infinity;
+        for (j = 0; j < iv.length; j++) {
+            var p0 = iv[j][0], p1 = iv[j][1];
+            if (p0 > ce) {
+                measured += p1 - p0;
+                ce = p1;
+            }
+            else if (p1 > ce) {
+                measured += p1 - ce;
+                ce = p1;
+            }
+        }
+        var top = '', topMs = 0, n2;
+        for (n2 in cat)
+            if (cat[n2] > topMs) {
+                topMs = cat[n2];
+                top = n2;
+            }
+        var share = D > 0 ? topMs / D : 0, inFrameRest = top === 'frame.renderOther' || top === 'frame.callbackOther';
+        var conf = !topMs ? 'none' : inc.truncFrames || inc.truncEvents ? 'low' : share >= 0.5 && !inFrameRest ? 'high' : share >= 0.25 ? 'medium' : 'low';
+        var contrib = {};
+        for (n2 in cat)
+            contrib[n2] = r3(cat[n2]);
+        fr.maxGapMs = r3(fr.maxGapMs);
+        fr.maxCpuMs = r3(fr.maxCpuMs);
+        for (n2 in sock)
+            sock[n2].maxMs = r3(sock[n2].maxMs);
+        return inc.analysis = {
+            stallMs: r3(D), stalls: inc.stalls, measuredMs: r3(Math.min(measured, D)), unattributedMs: r3(Math.max(0, D - measured)),
+            largest: top ? { name: top, ms: r3(topMs), share: r3(share) } : null, confidence: conf, contributors: contrib,
+            frames: fr, sockets: sock, commits: { count: cm.count, maxGapMs: r3(cm.maxGapMs), ageAtStallEndMs: cm.ageAtStallEndMs === null ? null : r3(cm.ageAtStallEndMs) },
+            tileQueue: { slices: tq.slices, maxDepth: tq.maxDepth, maxMs: r3(tq.maxMs) }, input: { n: inp.n, maxDispatchMs: inp.maxDispatchMs === null ? null : r3(inp.maxDispatchMs), maxHandlerMs: r3(inp.maxHandlerMs) },
+            outBufferedMaxKiB: obMax === null ? null : r3(obMax), visibilityChanges: vis,
+            longTasks: { supported: ltSup, count: lt.count, inStall: lt.inStall, ms: r3(lt.ms) }
+        };
+    }
+    function fzIncReport(inc) {
+        return { manual: inc.manual, stallMs: r3(inc.s1 - inc.s0), windowMs: r3(inc.until - inc.from), preMs: r3(inc.s0 - inc.from), stalls: inc.stalls, partial: inc.partial,
+            truncated: { frames: inc.truncFrames, events: inc.truncEvents }, sizes: { frames: inc.fT.length, events: inc.eT.length }, context: inc.context, analysis: fzAnalyze(inc) };
+    }
+    function ltStart() {
+        if (ltObs)
+            return;
+        try {
+            var PO = typeof PerformanceObserver === 'function' ? PerformanceObserver : null, sup = PO ? PO.supportedEntryTypes : null;
+            ltSup = !!sup && sup.indexOf('longtask') >= 0;
+            if (!PO || !ltSup)
+                return;
+            ltObs = new PO(function (l) { if (!fzOn)
+                return; var es = l.getEntries(); for (var i = 0; i < es.length; i++)
+                ev(14, es[i].startTime, es[i].duration, 0); });
+            ltObs.observe({ type: 'longtask' });
+        }
+        catch (e) {
+            ltObs = null;
+        }
+    }
+    function ltStop() { if (ltObs) {
+        try {
+            ltObs.disconnect();
+        }
+        catch (e) { }
+        ltObs = null;
+    } }
+    function clampN(v, d, lo, hi) { return typeof v === 'number' && v === v ? Math.min(hi, Math.max(lo, Math.round(v))) : d; }
+    /* the recorder ends: an open incident is sealed now (partial), the observer and the timer go */
+    function fzStop() {
+        if (!fzOn)
+            return;
+        fzOn = false;
+        if (pOn) {
+            if (performance.now() >= pUntil)
+                fzSeal(false);
+            else
+                fzSeal(true);
+        }
+        fzDisarm();
+        ltStop();
+    }
+    var freeze = {
+        get on() { return fzOn; },
+        start: function (o) {
+            fzTrig = clampN(o && o.triggerMs, 250, 50, 5000);
+            fzMax = clampN(o && o.maxIncidents, 4, 1, 8);
+            fzPre = clampN(o && o.preMs, 5000, 1000, 5000);
+            fzPost = clampN(o && o.postMs, 2000, 500, 2000);
+            if (!frT) {
+                frT = new Float64Array(FR);
+                frIn = new Float64Array(FR);
+                frD = new Float32Array(FR * FC);
+                evT = new Float64Array(ER);
+                evV = new Float32Array(ER);
+                evW = new Float32Array(ER);
+                evK = new Uint8Array(ER);
+            }
+            if (fzOn)
+                return;
+            frH = 0;
+            frW = 0;
+            evH = 0;
+            evW2 = 0;
+            cuTex = -1;
+            fzRuns++;
+            /* the hooks run only while a capture is on: one by hand when none runs (stopped with the recorder) */
+            fzOwn = !isOn();
+            if (fzOwn)
+                api.start();
+            fzOn = true;
+            ltStart();
+        },
+        stop: function () {
+            var own = fzOwn;
+            fzStop();
+            fzOwn = false;
+            if (own && isOn())
+                api.stop();
+        },
+        /* a problem noticed by hand: an incident now, around the largest foreground RAF interval of the last preMs
+         * (none: the last second) */
+        mark: function () {
+            if (!fzOn)
+                return false;
+            var now = performance.now(), s0 = now - 1000, s1 = now, g = 0;
+            if (frT && frD)
+                for (var j = 0, m = frW < FR ? frW : FR; j < m; j++) {
+                    var i = (frH - 1 - j + FR) % FR, t = frT[i], gp = frD[i * FC];
+                    if (t < now - fzPre)
+                        break;
+                    if (gp > g) {
+                        g = gp;
+                        s0 = t - gp;
+                        s1 = t;
+                    }
+                }
+            ev(19, now, 0, 0);
+            fzTrigger(s0, s1, true, now - fzPre, now + fzPost);
+            return true;
+        },
+        report: function () {
+            fzDue();
+            var list = [];
+            for (var j = 0; j < incs.length; j++)
+                list.push(fzIncReport(incs[j]));
+            return { on: fzOn, collecting: fzOn && isOn(), settings: { triggerMs: fzTrig, maxIncidents: fzMax, preMs: fzPre, postMs: fzPost },
+                capacity: { frames: FR, events: ER }, pending: pOn, dropped: fzDrop, longTaskSupported: ltSup, incidents: list };
+        },
+        /* the local report on demand (a JSON string; nothing is sent, stored or logged): numbers only, times in ms
+         * from each stall's start */
+        export: function () {
+            fzDue();
+            var out = [], j, k;
+            for (j = 0; j < incs.length; j++) {
+                var inc = incs[j], fr = [], es = [];
+                for (k = 0; k < inc.fT.length; k++) {
+                    var rw = [r3(inc.fT[k] - inc.s0), r3(inc.fIn[k] - inc.s0)];
+                    for (var c = 0; c < FC; c++)
+                        rw.push(r3(inc.fD[k * FC + c]));
+                    fr.push(rw);
+                }
+                for (k = 0; k < inc.eT.length; k++)
+                    es.push([EVK[inc.eK[k]], r3(inc.eT[k] - inc.s0), r3(inc.eV[k]), r3(inc.eW[k])]);
+                out.push(Object.assign(fzIncReport(inc), { frames: fr, events: es }));
+            }
+            return JSON.stringify({ schema: 'lm-freeze', version: 1, build: typeof window.OgVer === 'number' ? window.OgVer : null,
+                settings: { triggerMs: fzTrig, maxIncidents: fzMax, preMs: fzPre, postMs: fzPost }, capacity: { frames: FR, events: ER },
+                frameColumns: ['rafTime', 'entry', 'interval', 'cpu', 'kind', 'textureUploads'].concat(EXC), eventColumns: ['kind', 'start', 'ms', 'value'],
+                dropped: fzDrop, longTaskSupported: ltSup, incidents: out,
+                notes: 'times in ms from each stall start; kind 0 drawn, 1 FPS-limit skip, 2 Replay hold, 3 failed; contributors are observed overlaps, not root causes; the unattributed interval includes the idle wait for the next refresh' // i18n-ok: developer report JSON
+            });
+        },
+        reset: function () { pOn = false; fzDisarm(); incs = []; fzDrop = 0; frH = 0; frW = 0; evH = 0; evW2 = 0; }
+    };
     /** @type {LmClientNet} */
     var api = {
         roles: ROLES.slice(), extra: EXTRA.slice(), stages: STAGES.slice(), phases: PH.slice(),
@@ -439,6 +856,8 @@ window._lmProfilerNet = (function () {
         get epoch() { return epoch; },
         /* the histogram sets of another owner (profiler.js gpu): made once, cleared, filled, read */
         histNew: hNew, histClear: hClear, histPut: hPut, histRow: hRow, histInvalid: hInvalid,
+        /* #225 3B: the freeze recorder (its doc above) */
+        freeze: freeze,
         /* a new capture; auto: the developer mode's switch (sync), which leaves one started by hand on and
          * never replaces a stopped one's report (#225 PROF-06) */
         start: function (auto) {
@@ -460,6 +879,8 @@ window._lmProfilerNet = (function () {
             if (auto && manual)
                 return;
             var was = isOn();
+            /* the freeze recorder's hooks end with the capture */
+            fzStop();
             kept = !auto && was;
             manual = false;
             setOn(false);
@@ -478,8 +899,11 @@ window._lmProfilerNet = (function () {
             if (t0 < since)
                 return;
             var r = role(c);
-            put(r * 3, performance.now() - t0);
+            var pn = performance.now();
+            put(r * 3, pn - t0);
             bytes[r] += v && v.byteLength > 0 ? v.byteLength : 0;
+            if (fzOn)
+                ev(r, t0, pn - t0, 0);
         },
         error: function (c) { errs[role(c)]++; },
         /* a socket message of c arrived (quarantined: a #116 quarantined tile's, counted apart);
@@ -522,6 +946,8 @@ window._lmProfilerNet = (function () {
                 put(CGAP, now - v.cm);
             v.cm = now;
             lastCommit = now;
+            if (fzOn)
+                ev(10, now, 0, 0);
             cmSrc = c;
             cmGen = c._connectSeq || 0;
             cmSock = c.socket;
@@ -539,8 +965,10 @@ window._lmProfilerNet = (function () {
             /* the main role's only inside a main socket message (not a Replay / Practice feed) */
             if (r === 0 && cur !== c)
                 return;
-            var v = st(c, r);
-            put(r * 3 + 1, performance.now() - t0);
+            var v = st(c, r), an = performance.now();
+            put(r * 3 + 1, an - t0);
+            if (fzOn)
+                ev(5 + r, t0, an - t0, 0);
             if (v.at > 0)
                 put(r * 3 + 2, t0 - v.at);
             v.at = t0;
@@ -573,6 +1001,8 @@ window._lmProfilerNet = (function () {
                 }
             }
             put(IHND, now - h);
+            if (fzOn)
+                ev(13, h, now - h, k === 4 ? -1 : h - ts);
             if (!inAt) {
                 inAt = ts;
                 inFocus = focusNow();
@@ -640,6 +1070,8 @@ window._lmProfilerNet = (function () {
             var s = c.socket, q = s && s._lmPractice !== true ? s.bufferedAmount : undefined;
             if (typeof q === 'number' && isFinite(q) && q >= 0) {
                 put(OB + r, q / 1024);
+                if (fzOn)
+                    ev(16, now, 0, q / 1024);
                 if (q >= 16384)
                     obOver[r]++;
             }
@@ -708,6 +1140,14 @@ window._lmProfilerNet = (function () {
             exStep = 0;
             exRender = -1;
             inF = true;
+            cuTs = ts > 0 ? ts : now;
+            cuGap = -1;
+            cuFail = false;
+            if (fzOn) {
+                cuTex = texV();
+                if (!fzTmr)
+                    fzDue();
+            }
             if (!(ts > 0))
                 return now;
             if (fgTs > 0) {
@@ -716,6 +1156,10 @@ window._lmProfilerNet = (function () {
                 if (fg >= 0 && !hidden()) {
                     put(FGR, fg);
                     fgMs += fg;
+                    cuGap = fg;
+                    /* #225 3B: a significant visible stall opens (or joins) an incident */
+                    if (fzOn && fg >= fzTrig)
+                        fzTrigger(ts - fg, ts, false, ts - fg - fzPre, ts + fzPost);
                     if (fg > fgWorst)
                         fgWorst = fg;
                     for (var si = 0; si < STH.length; si++)
@@ -814,22 +1258,29 @@ window._lmProfilerNet = (function () {
                     rafHold++;
                     fgSubTs = 0;
                 }
+                if (fzOn)
+                    frRec(t0, -1, skipped === 2 ? 2 : 1);
             }
             else {
                 var cb = performance.now() - t0;
                 put(RCPU, cb);
                 overBudget(-1, cb);
                 excEnd(cb);
+                if (fzOn)
+                    frRec(t0, cb, 0);
             }
         },
         /* a drawn frame that failed (no prepared scene): no submission (#225 PROF-09) */
-        rafFail: function () { rafFail++; },
+        rafFail: function () { rafFail++; if (inF)
+            cuFail = true; },
         /* the page was hidden or shown: the RAF chain broke (a visibility break), the loop probe's baseline too */
         rafBreak: function () {
             rafCut();
             rafVis++;
             fgTs = 0;
             fgSubTs = 0;
+            if (fzOn)
+                ev(15, performance.now(), 0, hidden() ? 1 : 0);
             probeAt = 0;
             /* PROF-02: an accepted world before the page was hidden is not timed to a frame after it */
             if (cmN) {
@@ -855,11 +1306,29 @@ window._lmProfilerNet = (function () {
         tileQWait: function (ms, at) { if (!(at !== undefined && at < since))
             put(X + 6, ms); },
         /* a tile queue slice: messages queued at its start, its ms, its overdue messages */
-        tileQSlice: function (depth, ms, late) { put(X + 7, depth); put(X + 8, ms); tqSlices++; tqLate += late; },
+        tileQSlice: function (depth, ms, late) {
+            put(X + 7, depth);
+            put(X + 8, ms);
+            tqSlices++;
+            tqLate += late;
+            if (fzOn && ms >= 0) {
+                var tn = performance.now();
+                ev(12, tn - ms, ms, depth);
+            }
+        },
         /* the shared 40 ms net tick (net-tick.js, #136 LAT-00): a whole run's ms and one entry's ms (the
          * delay a later rank waits for, and which entry is expensive); called only while a capture is on */
-        tickRun: function (ms) { put(TRUN, ms); if (inF && ms >= 0)
-            exA[0] += ms; },
+        tickRun: function (ms) {
+            put(TRUN, ms);
+            if (inF) {
+                if (ms >= 0)
+                    exA[0] += ms;
+            }
+            else if (fzOn && ms >= 0) {
+                var tn = performance.now();
+                ev(11, tn - ms, ms, 0);
+            }
+        },
         tickEntry: function (ms) { put(TRUN + 1, ms); },
         /* the one reCAPTCHA v3 widget (engine/captcha.js, #136 DEP-01): a check's wait from its request to
          * its execute() now (t0: the request; cls: its queue class, 0 the player you control), and an
@@ -872,8 +1341,14 @@ window._lmProfilerNet = (function () {
             if (cls === 0)
                 put(CWAIT + 1, ms);
         },
-        captchaExec: function (t0) { if (t0 >= since)
-            put(CWAIT + 2, performance.now() - t0); },
+        captchaExec: function (t0) {
+            if (!(t0 >= since))
+                return;
+            var tn = performance.now();
+            put(CWAIT + 2, tn - t0);
+            if (fzOn)
+                ev(17, t0, tn - t0, 0);
+        },
         report: function () {
             var o = {
                 on: isOn(), epoch: epoch, sinceMs: since ? Math.round((stopAt || performance.now()) - since) : null, roles: {}, cursorSends: sends[0], cursorNoSend: sends[1], tileQOverdue: tqLate,

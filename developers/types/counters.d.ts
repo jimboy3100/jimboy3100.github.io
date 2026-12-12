@@ -15,6 +15,8 @@ interface LmCounters {
     snapshotAndReset(): LmCounterValues;
     /* #225 PROF-06: every counter since the page loaded (the resets of snapshotAndReset added back) */
     total(): LmCounterValues;
+    /* #225 3B: one counter's total (as total()[name]) without making an object (the freeze recorder, per frame) */
+    value(name: LmCounterName): number;
     /* the counters, ms since the last reset, and the main connection's timing (ms ago, null: never) */
     report(): {
         counters: LmCounterValues;

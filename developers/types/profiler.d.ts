@@ -308,6 +308,56 @@ interface LmClientNet {
     captchaExec(t0: number): void;
     report(): LmNetReport;
     reset(): void;
+    /* #225 3B: the freeze recorder */
+    freeze: LmFreezeRecorder;
+}
+
+/* #225 3B: the freeze recorder (profiler-net.js). One sealed incident: its stall [s0, s1] (performance.now() ms),
+ * window [from, until], the stalls that joined it, sealed before its window ended (partial), a ring overwritten
+ * before the window's start (truncFrames / truncEvents), the context at the seal, its copy of the two rings
+ * (frames: RAF time, entry, and FC numbers each; events: start, ms, value, kind) and its analysis once made */
+interface LmFreezeIncident {
+    manual: boolean; s0: number; s1: number; from: number; until: number; stalls: number; partial: boolean; truncFrames: boolean; truncEvents: boolean;
+    context: LmProfileContext | null;
+    fT: Float64Array; fIn: Float64Array; fD: Float32Array; eT: Float64Array; eV: Float32Array; eW: Float32Array; eK: Uint8Array;
+    analysis: LmFreezeAnalysis | null;
+}
+/* the stall against what was measured in it: measuredMs (the merged spans), unattributedMs (the rest, the idle wait for
+ * the next refresh included), the largest observed contributor (its overlap and share of the stall), the confidence
+ * and every contributor's overlap ms; the window's frames, socket messages per role, accepted main worlds (their
+ * largest gap, the world's age at the stall's end), tile queue slices, inputs, the send backlog, visibility changes
+ * and long tasks (where the browser reports them) */
+interface LmFreezeAnalysis {
+    stallMs: number; stalls: number; measuredMs: number; unattributedMs: number;
+    largest: { name: string; ms: number; share: number } | null; confidence: 'high' | 'medium' | 'low' | 'none'; contributors: Record<string, number>;
+    frames: { n: number; drawn: number; limited: number; held: number; failed: number; maxGapMs: number; maxCpuMs: number; textureUploads: number; textureUploadsInStall: number };
+    sockets: Record<string, { messages: number; maxMs: number }>;
+    commits: { count: number; maxGapMs: number; ageAtStallEndMs: number | null };
+    tileQueue: { slices: number; maxDepth: number; maxMs: number };
+    input: { n: number; maxDispatchMs: number | null; maxHandlerMs: number };
+    outBufferedMaxKiB: number | null; visibilityChanges: number;
+    longTasks: { supported: boolean; count: number; inStall: number; ms: number };
+}
+interface LmFreezeIncidentReport {
+    manual: boolean; stallMs: number; windowMs: number; preMs: number; stalls: number; partial: boolean;
+    truncated: { frames: boolean; events: boolean }; sizes: { frames: number; events: number };
+    context: LmProfileContext | null; analysis: LmFreezeAnalysis;
+}
+interface LmFreezeReport {
+    on: boolean; collecting: boolean; settings: { triggerMs: number; maxIncidents: number; preMs: number; postMs: number };
+    capacity: { frames: number; events: number }; pending: boolean; dropped: number; longTaskSupported: boolean; incidents: LmFreezeIncidentReport[];
+}
+interface LmFreezeRecorder {
+    readonly on: boolean;
+    /* triggerMs 50..5000 (250), maxIncidents 1..8 (4), preMs 1000..5000 (5000), postMs 500..2000 (2000) */
+    start(o?: { triggerMs?: number; maxIncidents?: number; preMs?: number; postMs?: number }): void;
+    stop(): void;
+    /* an incident now, by hand (false: the recorder is off) */
+    mark(): boolean;
+    report(): LmFreezeReport;
+    /* the local versioned JSON (schema lm-freeze), only when asked */
+    export(): string;
+    reset(): void;
 }
 
 /* clientProfiler.gpu (115 P22): the GPU time of the present's labelled partial scopes (profiler.js) */
@@ -381,6 +431,8 @@ interface LmClientProfiler {
     gpu: LmClientGpu;
     /* #225 section 2: the one capture contract and its versioned report */
     capture: LmProfileCapture;
+    /* #225 3B: the freeze recorder (= net.freeze) */
+    freeze: LmFreezeRecorder;
     isEnabled(): boolean;
     sync(): void;
     /* the developer mode's last switch state sync acted on (#225 PROF-06: on its changes only) */
@@ -440,10 +492,14 @@ interface LmProfileReport {
     net: LmNetReport; gpu: LmGpuReport | null; legacy: Record<string, LmProfileLegacyRow> | null;
     /* lmCounters' changes during the capture (only the nonzero ones) */
     counters: Record<string, number>;
+    /* #225 3B: the freeze recorder's report when it is on or holds incidents (else null) */
+    freeze: LmFreezeReport | null;
     notes: string;
 }
 interface LmProfileCapture {
     readonly state: 'idle' | 'capturing' | 'stopped';
+    /* the context now (#225 3B) */
+    context(): LmProfileContext;
     /* ms: a bounded capture (100 .. 3 600 000); gpu: also a GPU capture (true, or its own options) */
     start(o?: { ms?: number; gpu?: boolean | { frames?: number; ms?: number } }): void;
     stop(): void;

@@ -1732,6 +1732,143 @@ function profiler225Failures(root) {
         want('render(): rafIn runs in a try that drops only the timing', fs.existsSync(ov) && /if \(_lmN\) \{ try \{ _lmT0 = _lmN\.rafIn\([^)]*\); \} catch \(\w+\) \{ _lmN = null; \} \}/.test(fs.readFileSync(ov, 'utf8')));
         return true;
     });
+    /* #225 3B: the freeze recorder. Opt-in; a visible stall over its trigger opens an incident from 5 s before to 2 s after,
+     * sealed by one timer; its analysis merges the overlapping measured spans (a socket message, the net tick in its own
+     * task, the frame callbacks; an apply inside its message is never counted twice), names the largest observed
+     * contributor with its share and confidence and leaves the rest unattributed; the rings and the incidents stay
+     * within their capacities under stress (truncation marked, the smallest stall gives way); the export is numbers
+     * only; mark() by hand; stop and repeated start / stop leave no timer or capture behind */
+    check('3B freeze recorder: trigger, window, merged spans, largest contributor, bounds under stress, privacy, safe stop', (want) => {
+        const E = netEnv(root);
+        if (!E)
+            return false;
+        const { net, clock, W, doc } = E, Z = net.freeze;
+        if (!Z)
+            return false;
+        const tm = new Map();
+        let nextId = 1;
+        W['setTimeout'] = (fn, d) => { tm.set(nextId, { fn, at: clock.t + d }); return nextId++; };
+        W['clearTimeout'] = (id) => { tm.delete(id); };
+        const fire = () => { for (const [id, t] of [...tm.entries()])
+            if (t.at <= clock.t) {
+                tm.delete(id);
+                t.fn();
+            } };
+        const lm = E.W['legendmod'];
+        Object.assign(lm, { nick: 'SECRETNICK', ws: 'wss://secret.example:443/?token=T0KEN', socket: { readyState: 1 } });
+        let ts = 20000;
+        /* a drawn frame dt after the last, of cpu ms (move: its world step phase) */
+        const frame = (dt, cpu = 2, move = 0.5) => {
+            ts += dt;
+            clock.t = ts + 0.25;
+            const t0 = net.rafIn(ts, 0);
+            net.phase('move', move);
+            net.phase('step', move);
+            net.rafSubmit(ts, clock.t);
+            clock.t += cpu;
+            net.rafOut(t0, false);
+        };
+        const frames = (ms, dt = 1000 / 60) => { const end = ts + ms; while (ts + dt <= end) {
+            frame(dt);
+            fire();
+        } };
+        const inc = () => Z.report()['incidents'];
+        const an = (i) => inc()[i]['analysis'];
+        want('off by default: no capture, no incident', !Z.on && !(E.P.netOn) && inc().length === 0, [Z.on, E.P.netOn]);
+        Z.start({ triggerMs: 100, maxIncidents: 2 });
+        want('start: on, a capture started by hand for its hooks', Z.on && E.P.netOn, [Z.on, E.P.netOn]);
+        frames(6000);
+        /* the stall: the frame at T (2 ms), a 400 ms main socket message from T+10 (its apply inside it), the net tick in
+         * its own task from T+405 for 50 ms, the next frame at T+600 */
+        const T = ts;
+        clock.t = T + 10;
+        const rx = net.receive(lm);
+        clock.t = T + 20;
+        const a0 = clock.t;
+        clock.t = T + 300;
+        net.apply(lm, a0);
+        net.commit(lm);
+        clock.t = T + 410;
+        net.packet(lm, rx, null);
+        clock.t = T + 455;
+        net.tickRun(50);
+        frame(600);
+        want('a 600 ms visible stall: one incident open (pending), one seal timer', Z.report()['pending'] === true && inc().length === 0 && tm.size === 1, [Z.report()['pending'], tm.size]);
+        frames(2100);
+        const i0 = inc()[0], a = i0 ? an(0) : {};
+        want('sealed 2 s after: 1 incident, a 5 s pre window, not truncated, no timer left', !!i0 && i0['preMs'] === 5000 && i0['partial'] === false && !i0['truncated']['frames'] &&
+            !i0['truncated']['events'] && tm.size === 0 && i0['sizes']['frames'] > 400, i0 && [i0['preMs'], i0['truncated'], i0['sizes'], tm.size]);
+        const lg = a['largest'];
+        want('analysis: stall 600, measured 447 (2 + 400 + 45 merged), unattributed 153; largest socket.main 400 (0.667), high; the apply not counted; tick 50', a['stallMs'] === 600 && a['measuredMs'] === 447 && a['unattributedMs'] === 153 && !!lg && lg['name'] === 'socket.main' && lg['ms'] === 400 && lg['share'] === 0.667 && a['confidence'] === 'high' &&
+            a['contributors']['tick'] === 50 && !Object.keys(a['contributors']).some((k) => /apply/.test(k)), a);
+        want('correlates: main socket 1 message (400 ms), 1 accepted world, world age at the stall end 300, long tasks unsupported here', a['sockets']['main']['messages'] === 1 && a['commits']['count'] === 1 && a['commits']['ageAtStallEndMs'] === 300 &&
+            a['longTasks']['supported'] === false, [a['sockets'], a['commits']]);
+        /* a stalled frame callback: 300 ms of the world step's move phase */
+        frames(3000);
+        frame(1000 / 60, 300, 250);
+        frame(1000 / 60 + 300);
+        frames(2100);
+        const a1 = an(1), l1 = a1['largest'];
+        want('a 300 ms callback: the second incident, largest frame.move (250 of the stall), its rest frame.callbackOther', inc().length === 2 && !!l1 && l1['name'] === 'frame.move' && l1['ms'] === 250 && a1['contributors']['frame.callbackOther'] === 50, [l1, a1['contributors']]);
+        /* privacy of the export: numbers, kind names and context keys only */
+        const x = Z.export(), j = JSON.parse(x);
+        want('export: schema lm-freeze v1, 2 incidents with frames and events, no nick, address or token', j['schema'] === 'lm-freeze' && j['version'] === 1 && j['incidents'].length === 2 &&
+            Array.isArray(j['incidents'][0]['events']) && !/SECRETNICK|secret\.example|wss:|T0KEN/.test(x), [j['schema'], x.length]);
+        const evs = j['incidents'][0]['events'];
+        want('export events: a kind name and three finite numbers each', evs.length > 0 && evs.every((e) => typeof e[0] === 'string' && e.slice(1).every((n) => typeof n === 'number' && isFinite(n))), evs[0]);
+        /* stress: 30 000 socket messages and 3000 frames in one window: the rings keep their capacity, truncation marked;
+         * more incidents than maxIncidents: the smallest stall gives way */
+        frames(2000);
+        for (let k = 0; k < 30000; k++) {
+            clock.t = ts + 0.001 * k;
+            net.packet(lm, net.receive(lm), null);
+        }
+        for (let k = 0; k < 3000; k++)
+            frame(1);
+        frame(900);
+        frames(2100);
+        const big = inc(), s0 = big.map((b) => b['stallMs']);
+        const tr = big.find((b) => b['stallMs'] === 900);
+        want('stress: kept the 2 largest stalls (900, 600), dropped 1; the 900 one capped at 2048 frames and 8192 events, truncated', big.length === 2 && s0.indexOf(900) >= 0 && s0.indexOf(600) >= 0 && Z.report()['dropped'] === 1 &&
+            !!tr && tr['sizes']['frames'] <= 2048 && tr['sizes']['events'] <= 8192 && tr['truncated']['events'] === true, [s0, Z.report()['dropped'], tr && tr['sizes'], tr && tr['truncated']]);
+        want('a truncated incident is at most low confidence', !!tr && ['low', 'none'].indexOf(tr['analysis']['confidence']) >= 0, tr && tr['analysis']['confidence']);
+        /* hidden: no trigger; mark by hand around the largest gap of the last 5 s */
+        Z.reset();
+        frames(1000);
+        doc.hidden = true;
+        net.rafBreak();
+        ts += 4000;
+        doc.hidden = false;
+        net.rafBreak();
+        frame(0);
+        frames(500);
+        const hidN = inc().length + (Z.report()['pending'] ? 1 : 0);
+        frame(80);
+        frames(200);
+        const mk = Z.mark();
+        frames(2100);
+        const m0 = inc()[0];
+        want('a hidden page opens no incident; mark(): a manual incident around the largest gap (80 ms) of the last 5 s', hidN === 0 && mk && !!m0 && m0['manual'] === true && m0['stallMs'] === 80, [hidN, mk, m0 && m0['stallMs']]);
+        /* stop while an incident is open: sealed partial, no timer, the capture it started stopped; 50 start / stop cycles */
+        frame(500);
+        Z.stop();
+        const last = inc()[inc().length - 1];
+        want('stop with an incident open: sealed partial, no timer, the capture stopped', last['partial'] === true && tm.size === 0 && !E.P.netOn && !Z.on, [last['partial'], tm.size, E.P.netOn]);
+        for (let k = 0; k < 50; k++) {
+            Z.start();
+            frame(16);
+            frame(200);
+            Z.stop();
+        }
+        want('50 start / stop cycles with stalls: no timer, no capture left, incidents bounded by maxIncidents (4)', tm.size === 0 && !E.P.netOn && inc().length <= 4 && E.cleared >= 50, [tm.size, E.P.netOn, inc().length]);
+        net.start();
+        Z.start();
+        net.stop();
+        want('a capture stopped under the recorder ends it too', !Z.on, Z.on);
+        delete W['setTimeout'];
+        delete W['clearTimeout'];
+        return true;
+    });
     /* section 2: clientProfiler.capture, one contract over the owners: bounded duration, frozen stopped snapshot,
      * versioned report with its context at start and end, incomparable keys, counter deltas, GPU mode, the developer
      * mode independent, no player-identifying data, the old APIs unchanged */

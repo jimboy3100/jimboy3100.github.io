@@ -308,6 +308,28 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   callback CPU), `unattributedMs` = `renderOther` + `callbackOther` (the profiler's own cost included)
   and `clamped` (a parent shorter than its children). Socket messages, the Full Map tile queue and
   timers run in tasks of their own, never inside a frame callback.
+- Freeze recorder (#225 3B; off by default, never with the HUD or the developer mode):
+  `clientProfiler.freeze.start({ triggerMs: 250, maxIncidents: 4, preMs: 5000, postMs: 2000 })` (it starts a
+  capture by hand when none runs, and stops it again with `freeze.stop()`; a capture stopped under it ends
+  it). While on, the role timing's own hooks also fill two fixed rings with numbers only (2048 frame
+  callbacks: RAF time, entry, foreground interval, CPU, kind, texture uploads, the exclusive scopes;
+  8192 events: socket messages and world applies per role, accepted main worlds, the net tick and the
+  tile queue slices in their own tasks, mousemove handlers with their dispatch delay, the send backlog,
+  reCAPTCHA executes, visibility changes and long tasks where the browser reports them). A visible RAF
+  interval of `triggerMs` or more opens an incident from `preMs` before the stall to `postMs` after it,
+  sealed by one one-shot timer (a later stall inside it joins it); `freeze.mark()` opens one by hand
+  around the largest interval of the last `preMs`. At most `maxIncidents` are kept (the smallest stall
+  gives way: `dropped`). `freeze.report()` (also in `capture.snapshot().freeze`) gives each incident's
+  analysis, made on demand, never in a frame: the stall's measured time (the overlapping spans merged,
+  an apply inside its message never counted twice; a callback only partly in the stall gives its scopes
+  their share), the unattributed rest (the idle wait for the next refresh included), the largest
+  observed contributor with its share and `confidence` (high: half the stall or more; low when a ring
+  was overwritten before the window's start or the contributor is a frame's unattributed rest), and
+  the window's frames, socket messages, accepted-world age, tile queue depth, input delay, send backlog,
+  texture uploads, visibility changes, long tasks and the context at the seal (renderer, visibility,
+  units, tiles). `freeze.export()` returns the versioned local JSON (`schema: 'lm-freeze'`, times in ms
+  from the stall's start); nothing is sent, stored or logged, and no packet body, chat, coordinate,
+  nick, address or id is recorded.
 
 ## Verification
 
