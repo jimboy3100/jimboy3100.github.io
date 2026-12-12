@@ -420,6 +420,9 @@
         _lmYtAutoplay(html) {
             var embedSrc = /src="(https:\/\/www\.youtube\.com\/embed\/[\w-]{11}\?rel=0&amp;playsinline=1)((?:&amp;[\w-]+=[^"&]*)*)"/;
             if (typeof html !== 'string' || !embedSrc.test(html)) return html;
+            /* #193 SH-V04: a player the user is in now is kept, and then the new line does not autoplay
+             * (one playing video); the next video after the user left it stops it */
+            var keptUser = false;
             if (typeof document !== 'undefined' && document && typeof document.querySelectorAll === 'function') {
                 var prev = document.querySelectorAll('iframe[data-lm-yt-auto], iframe[data-lm-yt-user]');
                 for (var pi = 0; pi < prev.length; pi++) {
@@ -428,6 +431,7 @@
                         if (document.activeElement === pf) {
                             /* the user is in it now: kept, and still tracked for the next video */
                             pf.setAttribute('data-lm-yt-user', '1');
+                            keptUser = true;
                             continue;
                         }
                         pf.removeAttribute('data-lm-yt-auto');
@@ -436,6 +440,7 @@
                     } catch (_eYt) { }
                 }
             }
+            if (keptUser) return html;
             return html.replace(embedSrc, 'src="$1&amp;autoplay=1&amp;mute=1$2" data-lm-yt-auto="1"');
         },
         /* #193 SH-V02 / SH-V03: the chat players' one watcher, added with the first chat video (once).
@@ -445,7 +450,12 @@
          *   player API's handshake) at most 10 times, 1 s apart, until it answers. An onError from it
          *   (private, deleted, not embeddable, configuration error) or no answer at all after the last
          *   try (the embed was refused or blocked) shows the Watch on YouTube link (_lmYtFallback).
-         *   A reload or a removed player ends its tries (generation per load); nothing waits on it. */
+         *   A reload or a removed player ends its tries (generation per load); nothing waits on it.
+         * - #193 SH-V05: a message counts only for the player's current load: its id must be the id this
+         *   load's handshake sent (the player API's widget protocol echoes it). Only onReady or
+         *   initialDelivery (the player's answer to the handshake) end the tries, and then a link of an
+         *   earlier failed load goes; onError shows the link; other events and messages without the
+         *   current id (an earlier load, none) change nothing. */
         _lmYtWatch() {
             if (this._lmYtWatchOn || typeof document === 'undefined' || !document || typeof document.addEventListener !== 'function' ||
                 typeof window === 'undefined' || !window || typeof window.addEventListener !== 'function') return;
@@ -489,18 +499,24 @@
                 var isErr = e.data.indexOf('"onError"') !== -1;
                 /* the playing players' updates: nothing to do */
                 if (!isErr && !pending.length) return;
-                var msg: { event?: unknown } | null = null;
-                try { msg = JSON.parse(e.data) as { event?: unknown }; } catch (_eJ) { return; }
+                var msg: { event?: unknown; id?: unknown } | null = null;
+                try { msg = JSON.parse(e.data) as { event?: unknown; id?: unknown }; } catch (_eJ) { return; }
                 if (!msg || typeof msg.event !== 'string') return;
+                var isReady = msg.event === 'onReady' || msg.event === 'initialDelivery';
+                if (!isReady && msg.event !== 'onError') return;
                 var found: HTMLIFrameElement | null = null;
                 for (var qi = 0; qi < pending.length && !found; qi++) if (pending[qi]!.frame.contentWindow === e.source) found = pending[qi]!.frame;
                 if (!found && msg.event === 'onError' && typeof document.querySelectorAll === 'function') {
                     var all = document.querySelectorAll('.lm-chat-yt-box iframe');
                     for (var ai = 0; ai < all.length && !found; ai++) if ((all[ai] as HTMLIFrameElement).contentWindow === e.source) found = all[ai] as HTMLIFrameElement;
                 }
-                if (!found) return;
+                if (!found || typeof msg.id !== 'number' || genOf.get(found) !== msg.id) return;
                 drop(found);
-                if (msg.event === 'onError') self._lmYtFallback(found);
+                if (msg.event === 'onError') { self._lmYtFallback(found); return; }
+                /* answered: a link left by an earlier failed load of this player goes */
+                var okBox = typeof found.closest === 'function' ? found.closest('.lm-chat-yt-box') : null;
+                var oldLink = okBox && typeof okBox.querySelector === 'function' ? okBox.querySelector('.lm-chat-yt-fallback') : null;
+                if (oldLink && oldLink.parentNode) oldLink.parentNode.removeChild(oldLink);
             });
             window.addEventListener('blur', function () {
                 setTimeout(function () {

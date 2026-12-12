@@ -17,8 +17,12 @@
                     var heNick = he.nickHtml != null ? he.nickHtml : this.escapeHTML(String(he.nick || ''));
                     var heMsg = he.messageHtml != null ? he.messageHtml : this.escapeHTML(String(he.message || ''));
                     /* #193 SH-V01: a line with a video or picture is parsed again with the media settings of
-                     * now (switched off: its text only), not shown with the markup made when it came */
-                    if (he.rawText != null && typeof this.parseMessage === 'function' && /lm-chat-yt-box|lm-chat-img/.test(heMsg)) {
+                     * now (switched off: its text only), not shown with the markup made when it came.
+                     * #193 SH-V06: also a line that came while they were off (its text was kept, the
+                     * shortcode is in its raw text): switched on again, its media show. A line of a picture
+                     * or video only that came while they were off was never kept (nothing to show). */
+                    if (he.rawText != null && typeof this.parseMessage === 'function' &&
+                        (/lm-chat-yt-box|lm-chat-img/.test(heMsg) || /\[(img|yt)\][^\[]+\[\/\1\]/i.test(String(he.rawText)))) {
                         heMsg = this.parseMessage(String(he.rawText));
                     }
                     $('#messages').append('<li><span class="message-nick">' + heNick + ': </span><span class="message-text">' + heMsg + '</span></li>');

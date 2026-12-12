@@ -782,6 +782,8 @@ interface LmChatModule {
     safeChatImgUrl?: (value: unknown) => string | null;
     markAgileMediaSeen?: (nick: string, legacyBody: string) => void;
     consumeAgileMediaSeen?: (nick: string, legacyBody: string) => boolean;
+    /* #193 SH-V07: forget the remembered media copies (a connection change of the main connection) */
+    resetMediaSeen?: () => void;
     /* a chat line as HTML with its links (plain: escape + emoticons of the other parts), what a link
      * text is, and the click of a join link (asks first; true when it asked) */
     linkify?: (raw: unknown, plain?: (s: string) => string) => string;

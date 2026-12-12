@@ -58,14 +58,26 @@
         return SAFE_CHAT_IMG_RE.test(norm) ? norm : null;
     }
 
-    var mediaSeenBuckets: Record<string, Map<string, number>> = { agile: new Map(), delta: new Map() };
+    /* #193 media over both relays (Agile op 47 13/14 and a legacy [img]/[yt] line over Delta): a copy that
+     * came over one is remembered for MEDIA_SEEN_MS so its copy over the other is shown once. The legacy line
+     * has only the nick, so the pair is nick + body (two players with the same nick sending the same picture
+     * or video within the window, one over each relay only, still pair: unavoidable without an id both relays
+     * share). #193 SH-V07: each copy is counted (a key holds the times of its copies, at most
+     * MEDIA_SEEN_PER_KEY), so a repeat sent twice (A A, then the two other copies B B) is shown twice, not
+     * three times; at most MEDIA_SEEN_KEYS keys; a connection change of the main connection (another server
+     * or room) forgets them, so nothing pairs across rooms. */
+    var MEDIA_SEEN_MS = 4000, MEDIA_SEEN_KEYS = 100, MEDIA_SEEN_PER_KEY = 4;
+    var mediaSeenBuckets: Record<string, Map<string, number[]>> = { agile: new Map(), delta: new Map() };
     function markMediaSeen(bucket: 'agile' | 'delta', senderNick: string, legacyBody: string) {
         var map = mediaSeenBuckets[bucket]!;
         var key = String(senderNick || '') + '\0' + String(legacyBody || '');
         var now = Date.now();
+        var times = (map.get(key) || []).filter(function (t) { return now - t <= MEDIA_SEEN_MS; });
+        times.push(now);
+        if (times.length > MEDIA_SEEN_PER_KEY) times.splice(0, times.length - MEDIA_SEEN_PER_KEY);
         map.delete(key);
-        map.set(key, now);
-        while (map.size > 100) {
+        map.set(key, times);
+        while (map.size > MEDIA_SEEN_KEYS) {
             var first = map.keys().next().value;
             if (first === undefined) break;
             map.delete(first);
@@ -74,10 +86,24 @@
     function consumeMediaSeen(bucket: 'agile' | 'delta', senderNick: string, legacyBody: string): boolean {
         var map = mediaSeenBuckets[bucket]!;
         var key = String(senderNick || '') + '\0' + String(legacyBody || '');
-        var at = map.get(key);
-        if (at == null) return false;
-        map.delete(key);
-        return (Date.now() - at) <= 4000;
+        var times = map.get(key);
+        if (!times) return false;
+        var now = Date.now();
+        var live = times.filter(function (t) { return now - t <= MEDIA_SEEN_MS; });
+        /* the oldest copy pairs first */
+        var hit = live.length > 0;
+        if (hit) live.shift();
+        if (live.length) map.set(key, live); else map.delete(key);
+        return hit;
+    }
+    function resetMediaSeen() {
+        mediaSeenBuckets['agile']!.clear();
+        mediaSeenBuckets['delta']!.clear();
+    }
+    if (window._lmHooks && typeof window._lmHooks.on === 'function') {
+        window._lmHooks.on('worldFlush', function (d: { conn?: unknown; connectionLevel?: boolean } | undefined) {
+            if (d && d.connectionLevel && d.conn === window.legendmod) resetMediaSeen();
+        });
     }
 
     /* Links in chat lines (linkify, called by application._lmChatText): a plain http(s) link opens in a
@@ -948,6 +974,7 @@
     LM.chat.safeChatImgUrl     = _lmSafeChatImgUrl;
     LM.chat.markAgileMediaSeen = function (nick: string, body: string) { markMediaSeen('delta', nick, body); };
     LM.chat.consumeAgileMediaSeen = function (nick: string, body: string) { return consumeMediaSeen('agile', nick, body); };
+    LM.chat.resetMediaSeen = resetMediaSeen;
     LM.chat.linkify            = _lmChatLinkify;
     LM.chat.linkTarget         = _lmChatLinkTarget;
     LM.chat.joinFromChat       = _lmJoinFromChat;
