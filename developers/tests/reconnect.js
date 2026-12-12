@@ -1071,7 +1071,7 @@ pending.push((async () => {
         const elemMap = {};
         const mkEl = (id) => (elemMap[id] || (elemMap[id] = {
             id, value: '', listeners: {}, style: {}, parentNode: { insertBefore() { } }, nextSibling: null,
-            addEventListener(t, fn) { (this.listeners[t] = this.listeners[t] || []).push(fn); }
+            addEventListener(t, fn) { (this.listeners[t] = this.listeners[t] || []).push(fn); }, remove() { delete elemMap[id]; }
         }));
         const $ = (sel) => ({
             val(v) { if (v === undefined)

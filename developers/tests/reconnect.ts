@@ -959,6 +959,8 @@ pending.push((async () => {
         onload?: () => void;
         onerror?: () => void;
         addEventListener(t: string, fn: () => void): void;
+        /* Element.remove: a logout closes an open Challenges window (continuelogout) */
+        remove?(): void;
     }
     interface HarnessXhr {
         key: string;
@@ -1091,7 +1093,7 @@ pending.push((async () => {
         const elemMap: Record<string, HarnessEl> = {};
         const mkEl = (id: string): HarnessEl => (elemMap[id] || (elemMap[id] = {
             id, value: '', listeners: {}, style: {}, parentNode: { insertBefore() { } }, nextSibling: null,
-            addEventListener(t, fn) { (this.listeners[t] = this.listeners[t] || []).push(fn); }
+            addEventListener(t, fn) { (this.listeners[t] = this.listeners[t] || []).push(fn); }, remove() { delete elemMap[id]; }
         }));
         const $ = (sel: string) => ({
             val(v?: string) { if (v === undefined) return elemMap[sel] ? elemMap[sel].value : 'me'; elemMap[sel] = elemMap[sel] || mkEl(sel); elemMap[sel].value = v; return this; },

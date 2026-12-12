@@ -432,12 +432,24 @@ const ok = (token: string, expiresIn?: number): FbAnswer => ({ status: 'connecte
     f.s['_isUserManualLogout'] = true;
     let badgeResets = 0;
     f.s['_lmBadgesReset'] = () => { badgeResets++; };
+    /* the account's last game: its challenge results and an open Challenges window */
+    f.s['_lmLastChallengeEvaluation'] = { metThresholdCount: 2, knownThresholdCount: 5 };
+    f.s['_lmLastGameOverField'] = { gameSessionStats: { timeTotal: 60 } };
+    const fDoc = f.s['document'] as { getElementById(id: string): unknown };
+    const fGet = fDoc.getElementById;
+    let challengesClosed = 0;
+    fDoc.getElementById = (id: string): unknown => (id === 'lm-challenges-modal' ? { remove() { challengesClosed++; } } : fGet(id));
     call(f, 'logout');
+    fDoc.getElementById = fGet;
     check('    ... a logout forgets the account\'s Facebook friends (the next account\'s opcode 103 sent them)',
         isRecord(mf) && Array.isArray(mf['fbUsers']) && mf['fbUsers'].length === 0, JSON.stringify(isRecord(mf) ? mf['fbUsers'] : null));
     /* #205: and its badges (button, window) and daily trophy line in the profile stats (history-badges.js) */
     check('    ... a logout removes the account\'s badges and daily trophy line from the profile stats (_lmBadgesReset, once)',
         badgeResets === 1, String(badgeResets));
+    /* #205: and its last game's challenge results; an open Challenges window (which showed them) closes */
+    check('    ... a logout forgets the account\'s last challenge results (_lmLastChallengeEvaluation, _lmLastGameOverField) and closes an open Challenges window',
+        f.s['_lmLastChallengeEvaluation'] === null && !('_lmLastGameOverField' in f.s) && challengesClosed === 1,
+        JSON.stringify({ evaluation: f.s['_lmLastChallengeEvaluation'], gameOver: f.s['_lmLastGameOverField'], challengesClosed }));
     /* a full storage: saving the login threw inside the popup's answer, before the login itself ran */
     const full = page({ fb: 'before' });
     const ls = full.s['localStorage'];
