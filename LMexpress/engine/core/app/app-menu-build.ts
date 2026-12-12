@@ -344,6 +344,12 @@
                     empty.toggle(shown === 0 && !!q && !crossHits);
                 };
                 inp.on('input', function () { clearTimeout(timer); timer = setTimeout(apply, 120); });
+                /* #217: a language change renames the rows (and the hints): a typed query is matched again against the
+                 * new texts (the rows shown were those of the old language) */
+                if (window.LMi18n && typeof window.LMi18n.onChange === 'function') window.LMi18n.onChange(function () {
+                    if (!norm(inp.val()).trim()) return;
+                    clearTimeout(timer); timer = setTimeout(apply, 120);
+                });
                 /* keys typed here are text, not hotkeys (the hotkey handler skips inputs) */
                 if (!document.getElementById('lm-ss-style')) {
                     var st = document.createElement('style');
