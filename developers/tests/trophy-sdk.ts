@@ -1031,7 +1031,7 @@ async function candidateTests(): Promise<void> {
     const descs = [0, 1].map(i => json('LMexpress/challenges/days/01-0' + (i + 1) + '/r1/description.json') as { date: string; revision: number; apiVersion: number; capabilities: string[]; trials: { slot: number }[] });
     const calendar = Array.from({ length: 31 }, (_, i) => '01-' + String(i + 1).padStart(2, '0'));
     check('K4 the 31 January categories are published once each in date order (revision 2 for January 11 and 12 and the categories revised by the #223 reachability review, never January 12 revision 1, revision 1 otherwise); January 1 and 2 are API 3 descriptions listing their requirements, five trials',
-        manifest.schemaVersion === 1 && manifest.days.map(d => d.date + '/r' + d.revision).join() === calendar.map(d => d + '/r' + (['01-14', '01-24', '01-25', '01-28', '01-30', '01-31'].indexOf(d) >= 0 ? 3 : ['01-03', '01-04', '01-11', '01-12', '01-14', '01-15', '01-16', '01-17', '01-19', '01-20', '01-21', '01-22', '01-23', '01-24', '01-25', '01-28', '01-30', '01-31'].indexOf(d) >= 0 ? 2 : 1)).join() &&
+        manifest.schemaVersion === 1 && manifest.days.map(d => d.date + '/r' + d.revision).join() === calendar.map(d => d + '/r' + (['01-14', '01-24', '01-25', '01-28', '01-30', '01-31'].indexOf(d) >= 0 ? 3 : ['01-03', '01-04', '01-06', '01-08', '01-09', '01-11', '01-12', '01-14', '01-15', '01-16', '01-17', '01-19', '01-20', '01-21', '01-22', '01-23', '01-24', '01-25', '01-28', '01-30', '01-31'].indexOf(d) >= 0 ? 2 : 1)).join() &&
         descs.every((d, i) => d.date === '01-0' + (i + 1) && d.revision === 1 && d.apiVersion === 3 && d.trials.length === 5 &&
             [...d.capabilities].sort().join() === (days[i] as TrophyGroupedDay).requiredCapabilities.map(c => c.id).sort().join()) &&
         !manifest.days.some(d => d.date === '01-12' && d.revision === 1) &&
@@ -2838,8 +2838,8 @@ async function clanFfaRuleTests(): Promise<void> {
         !day.requiredCapabilities.some(r => r.id === 'observe.party' || r.id === 'party.ownership'));
     const manifest = json('LMexpress/challenges/manifest.json') as { days: { date: string; revision: number }[] };
     const menu = read('LMexpress/engine/core/app/app-menu-build.ts'), settingsSrc = read('LMexpress/engine/core/settings/map-settings.ts');
-    check('JAN6 R26 published as revision 1 (#223, owner approval 2026-12-12) and still opt-in: clanTrophyReports defaults off and has its switch in Settings > Chat',
-        manifest.days.some(x => x.date === '01-06' && x.revision === 1) && /clanTrophyReports: false,/.test(settingsSrc) && /"agarToolTeam", "clanTrophyReports"/.test(menu));
+    check('JAN6 R26 published (revision 1 with the owner approval of 2026-12-12, revision 2 since the #223 reachability review R6-1; these tests keep revision 1) and still opt-in: clanTrophyReports defaults off and has its switch in Settings > Chat',
+        manifest.days.some(x => x.date === '01-06' && x.revision === 2) && /clanTrophyReports: false,/.test(settingsSrc) && /"agarToolTeam", "clanTrophyReports"/.test(menu));
 }
 
 /* negotiation: the Legend Mod adapter of contract 1.4.0 offers the family; an adapter of 1.3.0 does not */

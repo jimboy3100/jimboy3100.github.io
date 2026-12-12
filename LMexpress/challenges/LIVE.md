@@ -1,8 +1,8 @@
 # Live daily trophies: external package API v2
 
 Status (#143, #223): `manifest.json` lists the whole calendar, January 1 to 31 (`days/01-DD/rN/`,
-revision 3 for January 14, 24, 25, 28, 30 and 31 (the #223 settled-stall review, INVENTORY.md R14-2, R24-2, R-STALL, R25-2 to R31-2), revision 2 for January 3, 4, 11, 12, 15,
-16, 17, 19, 20, 21, 22 and 23 (3, 4 and 15-31: the #223 reachability and settled-stall reviews, INVENTORY.md R3-1, R4-1, R15-1 to R23-1, R16-1, R24-1,
+revision 3 for January 14, 24, 25, 28, 30 and 31 (the #223 settled-stall review, INVENTORY.md R14-2, R24-2, R-STALL, R25-2 to R31-2), revision 2 for January 3, 4, 6, 8, 9, 11, 12, 15,
+16, 17, 19, 20, 21, 22 and 23 (3, 4, 6, 8, 9 and 15-31: the #223 reachability and settled-stall reviews, INVENTORY.md R3-1, R4-1, R6-1, R8-1, R9-1, R15-1 to R23-1, R16-1, R24-1,
 R25-R31), revision 1 otherwise), all grouped days of the Daily Trophy SDK (API 3,
 `sdk/`). January 1 and 2 were published with the owner's approval of 2026-12-08, the other 29 days
 with the approval of 2026-12-12 after their automated certification (INVENTORY.md "Certification": an

@@ -22,7 +22,7 @@ const FIXTURE = 'developers/tests/fixtures/live-day-fixture.js', FIXTURE3 = 'dev
  * category: revision 2 for January 11 and 12 (January 12 revision 1 is never published) and for the categories
  * revised by the #223 per-slot reachability review (REVISED), 1 otherwise */
 const PUBLISHED: readonly string[] = Array.from({ length: 31 }, (_, i) => '01-' + String(i + 1).padStart(2, '0'));
-const REVISED: readonly string[] = ['01-03', '01-04', '01-11', '01-12', '01-14', '01-15', '01-16', '01-17', '01-19', '01-20', '01-21', '01-22', '01-23', '01-24', '01-25', '01-28', '01-30', '01-31'];
+const REVISED: readonly string[] = ['01-03', '01-04', '01-06', '01-08', '01-09', '01-11', '01-12', '01-14', '01-15', '01-16', '01-17', '01-19', '01-20', '01-21', '01-22', '01-23', '01-24', '01-25', '01-28', '01-30', '01-31'];
 /* revised twice: revision 3 (the #223 settled-stall review: a stall the accounting settled complete ends no attempt) */
 const THIRD: readonly string[] = ['01-14', '01-24', '01-25', '01-28', '01-30', '01-31'];
 const REVISION = (category: string): number => THIRD.indexOf(category) >= 0 ? 3 : REVISED.indexOf(category) >= 0 ? 2 : 1;

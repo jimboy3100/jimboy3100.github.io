@@ -1766,6 +1766,10 @@
       "output": "LMexpress/challenges/days/01-06/r1/day.js"
     },
     {
+      "source": "LMexpress/challenges/days/01-06/r2/day.ts",
+      "output": "LMexpress/challenges/days/01-06/r2/day.js"
+    },
+    {
       "source": "LMexpress/challenges/days/01-10/r1/day.ts",
       "output": "LMexpress/challenges/days/01-10/r1/day.js"
     },
@@ -1962,8 +1966,16 @@
       "output": "LMexpress/challenges/days/01-08/r1/day.js"
     },
     {
+      "source": "LMexpress/challenges/days/01-08/r2/day.ts",
+      "output": "LMexpress/challenges/days/01-08/r2/day.js"
+    },
+    {
       "source": "LMexpress/challenges/days/01-09/r1/day.ts",
       "output": "LMexpress/challenges/days/01-09/r1/day.js"
+    },
+    {
+      "source": "LMexpress/challenges/days/01-09/r2/day.ts",
+      "output": "LMexpress/challenges/days/01-09/r2/day.js"
     },
     {
       "source": "LMexpress/challenges/sdk/candidates/01-03-r1/day.ts",
