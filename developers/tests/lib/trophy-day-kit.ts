@@ -212,8 +212,14 @@ export async function ledger(k: Kit, mode: string, runs: readonly (readonly Fixt
     };
     let counters: TrophyIngressCounters | null = null;
     for (const run of runs) {
-        let sink: TrophyEvidenceSink | null = null, gen = '', seq = 0, packet = 0, life = '', stream = '';
-        const header = (): TrophyMessageHeader => { mono += 40; return { generation: gen, seq: ++seq, at: mono }; };
+        let sink: TrophyEvidenceSink | null = null, gen = '', seq = 0, packet = 0, life = '', stream = '', offset: number | null = null;
+        /* a fixture with a time keeps its spacing (a day may compare world.intervalMs with the elapsed
+         * time), shifted once per run so that the clock never goes back across runs */
+        const header = (at?: number): TrophyMessageHeader => {
+            if (at === undefined) mono += 40;
+            else { if (offset === null) offset = mono + 40 - at; mono = Math.max(mono, at + offset); }
+            return { generation: gen, seq: ++seq, at: mono };
+        };
         const adapter: TrophyGameEvidenceAdapter = {
             descriptor,
             subscribe(req, s) {
@@ -229,9 +235,9 @@ export async function ledger(k: Kit, mode: string, runs: readonly (readonly Fixt
             const st = f.stream || 'stream';
             if (f.life !== life || st !== stream) {
                 life = f.life; stream = st;
-                send({ ...header(), kind: 'lifecycle', transition: 'life.start', stream, life, spawnConfirmed: f.spawnConfirmed === true });
+                send({ ...header(f.at), kind: 'lifecycle', transition: 'life.start', stream, life, spawnConfirmed: f.spawnConfirmed === true });
             }
-            const h = header();
+            const h = header(f.at);
             const body: Record<string, unknown> = {
                 ...h, kind: 'transaction', source: f.competition ? 'competition' : 'world', session: 's', scope: 'u', server: 'srv', connection: 1, epoch: 1,
                 packet: ++packet, stream, life, owners: { local: life, units: (f.ownedLives || [life]).filter(x => x !== life), complete: true },
