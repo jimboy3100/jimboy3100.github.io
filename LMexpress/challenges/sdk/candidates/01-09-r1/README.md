@@ -1,24 +1,26 @@
-# January 9 candidate — Conquer & Survive
+# January 9 candidate: Conquer & Survive
 
-Unpublished API 3 rules, five slots / 15 trophies, based on the January 5 candidate layout. Canonical objectives: description.json. Tests: `node developers/../LMexpress/challenges/sdk/candidates/01-09-r1/tests.js` from repository root.
+Unpublished API 3 rules, five slots / 15 trophies. Canonical objectives: description.json.
 
-## Explicit integration blocker
+## Integration
 
-The existing SDK registry and Legend Mod adapter offer official FFA only. This candidate deliberately requires the proposed `observe.mode-competition` capability; the current registry rejects it. No FFA or mock facts are treated as Teams or Battle Royale, and the manifest remains unchanged. The typed candidate frame extension is not part of the current production contract.
+SDK 1.4 registers and validates observe.mode-competition. The Legend Mod adapter advertises it for official Teams and Battle Royale, not FFA or Party. The live collector forwards committed game observations using the existing packet and life-cycle hooks. The same daily ledger retains completed counters when changing modes.
 
-Before activation, register the new capability (including its dependencies, schema, runtime canonical validation/projection and demand plan) and offer it in BOTH official Teams and Battle Royale. It must provide a discriminated complete competition view; unrelated modes remain ineligible. Preserve the same daily ledger scope across mode switches. No day code may access engine globals, networking or storage.
+- Teams: fresh opcode-50 shares and exact server RGB, never rendered colors or nickname affiliation. Verified hostile cell captures and bounded personal mass/interval observations. Unknown or invalid evidence interrupts progress.
+- Battle Royale: observed opcode-177 start, opcode-178 active population and opcode-180 own final position. A count of at least 20 in an active round is a conservative lower bound on starting population. It does not establish distinct human participants. Cell death does not itself close an observed competition round; duplicates and incomplete rounds cannot award wins.
+- No new network traffic. No day code accesses engine globals, networking or storage.
 
-- Teams: use committed personal mass/count and bounded credited interval; fresh server team shares (opcode 50), own team and hostile victim classification from certified server observations, not rendered colors, nicknames or a guessed relationship. The capture list contains each qualifying hostile victim's mass once, not a count of distinct people. Unknown evidence, multibox, packet loss or an unverified team change interrupts attempts. Team comeback is credited once per observed life; 60% dominance requires both adjacent samples and credited intervals.
-- Battle Royale: use authoritative round-start (opcode 177), lobby/remaining player state (178) and complete own final position (180). A start includes an authoritative initial population and a unique round token. Never infer a final place from remaining players. The adapter must deliver the final result before closing the competition life/stream (even if the player's cells died earlier); otherwise the candidate deliberately refuses it. An aborted or uncertain observed round breaks the win streak. Low-population rounds (under 20) earn nothing; they are not eligible matches. Two consecutive eligible wins must be observed in the same running evaluator; the in-progress streak is not saved across reloads. Completed counters only are persisted. Prevent duplicate start/result observations at the adapter and ensure unique IDs within a stream.
-- Exclude private servers, bots/autoplay, Practice, replay, spectators, Multibox and ineligible accounts. No new network traffic. Do not change January 1–8 packages or their capability semantics.
-- Reconcile branch changes before shared registry/build registration. Capture official sessions in both modes, check participant threshold and mass targets against real rounds, test result ordering, mode switches, ledger reload, malformed packets, no false awards, and before publication run the repository TypeScript/generated and SDK suites. Original preview SVG is candidate artwork, not the published WebP banner.
+## Repeatable tests
 
-## Verification
+From repository root:
 
-27 synthetic checks passed in an isolated JS execution against the actual challenges branch trophy-core.js and adapter descriptor (candidate load, five slot paths, threshold near misses, duplicate/latest result, abort, gaps, ownership, checkpoint and actual negotiation rejection). These are not a live adapter integration or full repository compilation. day.js is a candidate JavaScript counterpart of day.ts; official build registration and compilation remain pending. No manifest entry.
+```sh
+node LMexpress/challenges/sdk/candidates/01-09-r1/tests.js
+node LMexpress/challenges/sdk/candidates/01-09-r1/integration-tests.js
+```
 
-## Mode evidence follow-up
+27 rule checks passed. The synthetic end-to-end fixture uses the actual collector, adapter, SDK, day and ledger interface. All five awards persisted exactly once (15 trophies), across Teams and Battle Royale, including duplicate results and a sub-threshold round.
 
-The isolated JS prototype `competition-evidence.js` normalizes already committed official primary-player observations for a future extension of the existing adapter. It checks exact unscaled server RGB (`_lmServerColor`) against the official opcode-50 palette, rejects unknown affiliation, stale or invalid shares, and duplicate packets/victims. Live captures must confirm the palette relationship. No rendered colors, nicknames or relays are used. The opcode-177 start contains a timestamp, not a participant count; the prototype conservatively requires a committed active-round opcode-178 count of at least 20 (a lower bound on starting population, not proof of distinct humans), followed by an opcode-180 own result. Cell death alone must not end round observation. An invalid or aborted round cannot credit a win. The future caller must abort and break streak continuity on invalid observations, reset and eligibility changes; a null output is not itself a canonical boundary. No game callback is installed and no SDK capability is advertised.
+## Release gates
 
-36 synthetic normalizer checks passed. The previous 27 candidate rule tests also passed in a separate checkout on the developer machine. Strict TypeScript compilation of day.ts with the actual core source and public declarations passed (ES2020). Registry/schema extension, canonical projection, round lifecycle, collector wiring, live certification and full integration are still required. No changes to the publication manifest.
+Official live protocol capture and balance verification remain required. Confirm exact server palette matching, opcode ordering and population semantics in both modes. Regenerate JavaScript using the pinned compiler and run the complete repository TypeScript/generated-file checks on the final shared-branch merge. The merged JavaScript was exercised in the fixture, but generated-file parity and the full merged SDK suite have not been independently confirmed. Do not publish until these checks and owner approval. The manifest is unchanged; the preview SVG is candidate artwork, not the published WebP banner.
