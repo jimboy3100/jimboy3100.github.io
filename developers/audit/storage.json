@@ -456,7 +456,7 @@
       "owner": "LMexpress/engine/core/stats/history-badges.ts",
       "domain": "history",
       "export": "no",
-      "note": "player records: device-local"
+      "note": "legacy profile badges, read only since #223 B6 (never written again): device-local"
     },
     {
       "key": "lmBleedingModAudio",

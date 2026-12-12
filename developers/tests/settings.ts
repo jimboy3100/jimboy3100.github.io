@@ -5567,8 +5567,8 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         const hb = syms('LMexpress/engine/core/stats/history-badges.js');
         const c: Record<string, unknown> = { window: uctx, localStorage: ls, sessionStorage: ls, JSON, Math, Array, Object, String, document: undefined, lmT: (k: string) => k };
         vm.createContext(c);
-        vm.runInContext('var _lmBdgUnread = false;\n' + ['_lmHbKeepBroken', '_lmPersonalBests', '_lmMatchHistory', '_lmSessionStats', '_lmBdgLoad', '_lmBdgSave'].map((n) => hb.symbol(n)).join('\n'), c);
-        const h = c as Record<string, unknown> & { _lmPersonalBests(u?: unknown): unknown; _lmMatchHistory(a?: unknown): unknown; _lmSessionStats(u?: unknown): string; _lmBdgLoad(): Record<string, unknown>; _lmBdgSave(o: Record<string, unknown>): void };
+        vm.runInContext(['_lmHbKeepBroken', '_lmPersonalBests', '_lmMatchHistory', '_lmSessionStats', '_lmBdgRead'].map((n) => hb.symbol(n)).join('\n'), c);
+        const h = c as Record<string, unknown> & { _lmPersonalBests(u?: unknown): unknown; _lmMatchHistory(a?: unknown): unknown; _lmSessionStats(u?: unknown): string; _lmBdgRead(): Record<string, unknown> };
         const one = (key: string, oldText: string, run: () => void): Record<string, boolean> => {
             Object.keys(mem).forEach((k) => delete mem[k]);
             mem[key] = oldText;
@@ -5586,16 +5586,13 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         const badges: Record<string, boolean> = {};
         Object.keys(mem).forEach((k) => delete mem[k]);
         mem['lmBadges'] = J({ ag1: { e: ['games1'], t: 1 } });
-        readBlocked = true; const b1 = h._lmBdgLoad(); readBlocked = false;
-        b1['ag2'] = { e: ['mass1'], t: 2 };
-        h._lmBdgSave(b1);
-        badges['kept'] = mem['lmBadges'] === J({ ag1: { e: ['games1'], t: 1 } }) && J(b1) === J({ ag2: { e: ['mass1'], t: 2 } });
-        const b2 = h._lmBdgLoad(); b2['ag2'] = { e: ['mass1'], t: 2 }; h._lmBdgSave(b2);
-        badges['merged'] = J(Object.keys(JSON.parse(mem['lmBadges']) as object).sort()) === J(['ag1', 'ag2']);
+        /* #223 B6: the legacy badges are read only (never written again): a refused read shows none and leaves the record */
+        readBlocked = true; const b1 = h._lmBdgRead(); readBlocked = false;
+        badges['kept'] = mem['lmBadges'] === J({ ag1: { e: ['games1'], t: 1 } }) && J(b1) === '{}';
+        badges['read'] = J(h._lmBdgRead()) === J({ ag1: { e: ['games1'], t: 1 } }) && mem['lmBadges'] === J({ ag1: { e: ['games1'], t: 1 } });
+        mem['lmBadges'] = '{broken';
+        badges['brokenLeft'] = J(h._lmBdgRead()) === '{}' && mem['lmBadges'] === '{broken';
         delete mem['lmBadges'];
-        readBlocked = true; const b3 = h._lmBdgLoad(); readBlocked = false;
-        b3['ag3'] = { e: [], t: 3 }; h._lmBdgSave(b3);
-        badges['freshWritten'] = typeof mem['lmBadges'] === 'string';
         results['badges'] = badges;
     }
     /* the notification list (notifications.js saveNow merges the stored list with this tab's new items):
