@@ -1147,6 +1147,140 @@ function verifyBootBarrier() {
     dup.tickInterval();
     assert.equal(dup.pctx._lmBootStatus.executionFailed, 0, 'ambiguous duplicate URL not attributed');
     assert.equal(dup.pctx._lmBootStatus.pending, 2);
+    /* vendor boot recovery (owner decision 2026-12-12): a failed page tag of a vendor plugin lib-guard.js downloads
+     * again waits for that download's verdict (_lmBootRecover) instead of failing the boot before lib-guard.js
+     * runs: recovered when the plugin is really there after it, failed when the download fails, and failed by the
+     * stall bound when it never settles. Other vendor files fail at once, as before */
+    const guardSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/boot/lib-guard.js'), 'utf8').replace(/\r\n/g, '\n');
+    const guardStart = guardSrc.indexOf('/* Library guard.'), guardEnd = guardSrc.indexOf('/* Suppress noisy ad-SDK');
+    assert(guardStart >= 0 && guardEnd > guardStart, 'lib-guard.js vendor guard found');
+    const vendorGuard = guardSrc.slice(guardStart, guardEnd);
+    const guardFiles = ['perfect-scrollbar.jquery.min.js', 'bootstrap-colorpicker.min.js', 'rangeslider.min.js', 'bootstrap-3.4.1.min.js', 'toastr.min.js', 'switchery.min.js'];
+    assert.deepEqual([...new Set(vendorGuard.match(/[\w.-]+\.min\.js/g) || [])].sort(), [...guardFiles].sort(), 'the boot screen holds exactly the vendor files lib-guard.js downloads again');
+    const fileOwner = {
+        'perfect-scrollbar.jquery.min.js': ['perfectScrollbar'], 'bootstrap-colorpicker.min.js': ['colorpicker'], 'rangeslider.min.js': ['rangeslider'],
+        'bootstrap-3.4.1.min.js': ['tooltip', 'popover', 'modal'], 'toastr.min.js': ['toastr'], 'switchery.min.js': ['Switchery']
+    };
+    /* the page with one vendor file's tag failed, lib-guard.js run after it with that file missing */
+    function vendorBoot(file) {
+        const boot = runPlayBoot({ mainMenu: true });
+        const original = boot.add('https://www.legendmod.ml/LMexpress/vendor/' + file + '?v=fixture');
+        boot.fire('error', original);
+        const replayed = [];
+        const coll = { toggleClass() { return coll; }, addClass() { return coll; }, removeClass() { return coll; } };
+        const jq = Object.assign(() => coll, { fn: {} });
+        const gctx = {
+            jQuery: jq, OgVer: 'fixture', console: { warn() { } },
+            _lmBootRecover: boot.pctx._lmBootRecover,
+            Object, Array
+        };
+        const missing = fileOwner[file];
+        const realPlugin = (n) => function () { replayed.push(n); };
+        for (const n of ['perfectScrollbar', 'colorpicker', 'rangeslider', 'tooltip', 'popover', 'modal'])
+            if (!missing.includes(n))
+                jq.fn[n] = realPlugin(n);
+        const realToastr = { info() { replayed.push('toastr'); }, success() { }, warning() { }, error() { }, options: {} };
+        const RealSwitchery = function () { replayed.push('Switchery'); };
+        RealSwitchery.prototype = {};
+        if (!missing.includes('toastr'))
+            gctx['toastr'] = realToastr;
+        if (!missing.includes('Switchery'))
+            gctx['Switchery'] = RealSwitchery;
+        const reloads = [];
+        gctx['document'] = {
+            createElement: (t) => t === 'script'
+                ? { tagName: 'SCRIPT', src: '', async: true, onload: null, onerror: null, hasAttribute: () => false }
+                : { id: '', textContent: '' },
+            head: { appendChild(el) { if (el.tagName === 'SCRIPT') {
+                    reloads.push(el);
+                    boot.pctx.document.scripts.push(el);
+                } } }
+        };
+        gctx['window'] = gctx;
+        vm.runInNewContext(vendorGuard, gctx);
+        assert.equal(reloads.length, 1, file + ': lib-guard.js downloads it again once');
+        /* a call made on the stand-in before the real file is there (replayed on it) */
+        if (missing.includes('toastr'))
+            gctx['toastr'].info('early');
+        else if (missing.includes('Switchery'))
+            new gctx['Switchery']({ parentNode: {} }, {});
+        else
+            jq.fn[missing[0]].call(coll);
+        const reload = reloads[0];
+        return {
+            boot, original, reload, replayed,
+            succeed(only) {
+                boot.fire('load', reload);
+                for (const n of only || missing) {
+                    if (n === 'toastr')
+                        gctx['toastr'] = realToastr;
+                    else if (n === 'Switchery')
+                        gctx['Switchery'] = RealSwitchery;
+                    else
+                        jq.fn[n] = realPlugin(n);
+                }
+                reload.onload({ type: 'load' });
+            },
+            fail() { boot.fire('error', reload); reload.onerror({ type: 'error' }); }
+        };
+    }
+    /* the checks markRequiredFailure('', true) (feature-loaders.js, ogario.v4.js, the master) makes */
+    const pageFailed = (st) => !!st && (st.stage === 'failed' || st.stage === 'stalled' || st.failed > 0 || st.executionFailed > 0);
+    /* (1) the page tag fails, the download succeeds: no required failure, the boot screen hides */
+    for (const file of guardFiles) {
+        const vb = vendorBoot(file);
+        const st = () => vb.boot.pctx._lmBootStatus;
+        assert.equal(st().failed, 0, file + ': the failed tag waits for lib-guard.js');
+        assert.equal(pageFailed(st()), false, file + ': the engine and master readiness checks see no failure while it waits');
+        vb.boot.dcl();
+        vb.boot.tickInterval();
+        assert.notEqual(vb.boot.bootEl.style['opacity'], '0', file + ': the boot screen waits for the verdict');
+        assert.equal(vb.boot.appended(), 0, file + ': no failure UI while waiting');
+        vb.succeed();
+        assert.equal(st().failed, 0, file + ': recovered');
+        assert.equal(st().recovered, 1, file + ': one recovery');
+        assert.equal(st().recoveries[0].originalFailure, 'error', file + ': the diagnostics keep the original failure');
+        assert.equal(vb.boot.pctx.LM.boot.initState, 'ready');
+        assert(!vb.boot.pctx.LM.boot.requiredFailed, file + ': no requiredFailed');
+        assert.equal(vb.replayed.length, 1, file + ': the stand-in call is replayed on the real plugin');
+        vb.boot.tickInterval();
+        assert.equal(st().stage, 'ready', file + ': the boot continues');
+        assert.equal(vb.boot.bootEl.style['opacity'], '0', file + ': the boot screen hides');
+    }
+    /* (2) the page tag and the download fail: the boot fails as before */
+    const bothFail = vendorBoot('toastr.min.js');
+    bothFail.boot.dcl();
+    bothFail.fail();
+    bothFail.boot.tickInterval();
+    assert.equal(bothFail.boot.pctx._lmBootStatus.stage, 'failed', 'failed download: the boot fails');
+    assert(bothFail.boot.pctx._lmBootStatus.failures.includes('www.legendmod.ml/LMexpress/vendor/toastr.min.js'), 'the failed file is named');
+    assert.equal(bothFail.boot.pctx._lmBootStatus.recovered, 0);
+    assert.equal(bothFail.boot.appended(), 1, 'the Reload button is shown');
+    assert.equal(bothFail.replayed.length, 0, 'no replay without the real plugin');
+    /* a download that loads without every plugin of its file is no recovery */
+    const partial = vendorBoot('bootstrap-3.4.1.min.js');
+    partial.boot.dcl();
+    partial.succeed(['tooltip']);
+    partial.boot.tickInterval();
+    assert.equal(partial.boot.pctx._lmBootStatus.recovered, 0, 'bootstrap without popover and modal is not recovered');
+    assert.equal(partial.boot.pctx._lmBootStatus.stage, 'failed', 'a download without the plugin fails the boot');
+    /* another vendor file (no second download) fails at once, as before */
+    const plain = runPlayBoot({ mainMenu: true });
+    plain.fire('error', 'https://www.legendmod.ml/LMexpress/vendor/protobuf.min.js?v=fixture');
+    assert.equal(plain.pctx._lmBootStatus.failed, 1, 'a vendor file lib-guard.js does not download again fails at once');
+    /* (3) the download never settles: failed by the stall bound (30 s without progress), a late success changes nothing */
+    const hung = vendorBoot('bootstrap-3.4.1.min.js');
+    hung.boot.dcl();
+    hung.boot.tickInterval(29000);
+    assert.equal(hung.boot.pctx._lmBootStatus.stage, 'loading', 'still waiting inside the bound');
+    assert.equal(hung.boot.pctx._lmBootStatus.failed, 0);
+    hung.boot.tickInterval(1000);
+    assert.equal(hung.boot.pctx._lmBootStatus.stage, 'failed', 'a download that never settles fails the boot, bounded');
+    assert(hung.boot.pctx._lmBootStatus.failed >= 1);
+    assert.equal(hung.boot.appended(), 1, 'the Reload button is shown');
+    hung.succeed();
+    assert.equal(hung.boot.pctx._lmBootRecover('/LMexpress/vendor/bootstrap-3.4.1.min.js'), false, 'a late recovery after the visible failure changes nothing');
+    assert.notEqual(hung.boot.bootEl.style['opacity'], '0', 'the failed boot screen stays');
     /* #81 CE-09: an ordered-runner placeholder (a batch not inserted yet) keeps discovery open after
      * DOMContentLoaded: no 'initializing' stage; queued work is included in the startup progress */
     const queued = runPlayBoot({ mainMenu: true });

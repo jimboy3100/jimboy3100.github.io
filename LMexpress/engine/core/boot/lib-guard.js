@@ -72,6 +72,26 @@
         return;
     /* jQuery plugins used while the mod starts: name -> file */
     var plugins = { perfectScrollbar: 'perfect-scrollbar.jquery.min.js', colorpicker: 'bootstrap-colorpicker.min.js', rangeslider: 'rangeslider.min.js', tooltip: 'bootstrap-3.4.1.min.js', popover: 'bootstrap-3.4.1.min.js', modal: 'bootstrap-3.4.1.min.js' };
+    /* boot recovery (owner decision 2026-12-12): the boot screen holds a failed page tag of these files
+     * (its recoverableVendor list) until this download's verdict, given to its one recovery owner as the
+     * language fallback does: recovered only when everything of the file is really there after it */
+    var bootVerdict = function (file, ok) {
+        var recover = window._lmBootRecover;
+        if (typeof recover !== 'function')
+            return;
+        try {
+            recover('/LMexpress/vendor/' + file, ok);
+        }
+        catch (er) {
+            console.warn('[LM] ' + file + ':', er);
+        }
+    };
+    var pluginsReal = function (file) {
+        return Object.keys(plugins).every(function (n) {
+            var f = $.fn[n];
+            return plugins[n] !== file || (typeof f === 'function' && !f._lmStandIn);
+        });
+    };
     Object.keys(plugins).forEach(function (name) {
         if (typeof $.fn[name] === 'function')
             return;
@@ -109,6 +129,7 @@
             awaiting = false;
             if (!ok || typeof real !== 'function' || real._lmStandIn) {
                 calls.length = 0;
+                bootVerdict(plugins[name], false);
                 return;
             }
             /* the real plugin hides the native scrollbar itself (.ps-container): no second scrollbar */
@@ -122,6 +143,7 @@
             }
             catch (er) { } });
             calls.length = 0;
+            bootVerdict(plugins[name], pluginsReal(plugins[name]));
         });
     });
     /* globals the mod uses at start */
@@ -141,6 +163,7 @@
             awaitingToast = false;
             if (!ok || !real || real._lmStandIn) {
                 queued.length = 0;
+                bootVerdict('toastr.min.js', false);
                 return;
             }
             try {
@@ -152,6 +175,7 @@
             }
             catch (er) { } });
             queued.length = 0;
+            bootVerdict('toastr.min.js', true);
         });
     }
     /* A click on a switch whose box is in a <label> (every Settings switch): Switchery sent a
@@ -184,6 +208,7 @@
             awaitingSwitch = false;
             if (!ok || !real || real._lmStandIn) {
                 made.length = 0;
+                bootVerdict('switchery.min.js', false);
                 return;
             }
             fixSwitchery(real);
@@ -193,6 +218,7 @@
             }
             catch (er) { } });
             made.length = 0;
+            bootVerdict('switchery.min.js', true);
         });
     }
 })();

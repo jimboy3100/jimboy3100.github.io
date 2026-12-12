@@ -5,6 +5,10 @@
         required: boolean;
         state: ScriptState;
         path: string;
+        /* the URL path without host and query (recoverableVendor) */
+        pathname: string;
+        /* a failed vendor file lib-guard.js downloads again: pending until its verdict (_lmBootRecover) or giveUp */
+        awaitingRecovery?: boolean;
         /* the state an acknowledged recovery (_lmBootRecover) replaced: kept for the diagnostics */
         originalFailure?: 'pending' | 'error';
     }
@@ -149,6 +153,18 @@
             return true;
         } catch (e) { return false; }
     };
+    /* the vendor plugins engine/core/boot/lib-guard.js downloads again (with stand-ins) when they are missing
+     * (owner decision 2026-12-12): a failed tag of one waits for that download's verdict, given to
+     * _lmBootRecover, instead of failing the boot before lib-guard.js runs; giveUp's stall bound fails it */
+    var recoverableVendor = /^\/LMexpress\/vendor\/(?:perfect-scrollbar\.jquery|bootstrap-colorpicker|rangeslider|bootstrap-3\.4\.1|toastr|switchery)\.min\.js$/i;
+    /* no verdict by giveUp: a failure waiting for its recovery stands (true: one did) */
+    var expireRecoveries = function (): boolean {
+        var expired = false;
+        scripts.forEach(function (r) {
+            if (r.awaitingRecovery && r.state === 'pending') { r.awaitingRecovery = false; r.state = 'error'; expired = true; }
+        });
+        return expired;
+    };
     var bootState = function () { return w.LM && w.LM.boot; };
     var bootInitFailed = function () {
         var state = bootState();
@@ -156,13 +172,13 @@
     };
     var observe = function (t: HTMLScriptElement): void {
         if (!t || !t.src || scripts.has(t)) return;
-        var path = name(t.src);
+        var path = name(t.src), pathname = '';
         try {
             var u = new URL(t.src, location.href);
-            if (/^https?:$/.test(u.protocol)) path = /^(?:www\.)?legendmod\.ml$|^jimboy3100\.github\.io$|^delt\.io$|^connect\.facebook\.net$/i.test(u.hostname) ? u.hostname + u.pathname : u.hostname;
+            if (/^https?:$/.test(u.protocol)) { path = /^(?:www\.)?legendmod\.ml$|^jimboy3100\.github\.io$|^delt\.io$|^connect\.facebook\.net$/i.test(u.hostname) ? u.hostname + u.pathname : u.hostname; pathname = u.pathname; }
             else path = u.protocol;
         } catch (e) { path = 'unknown'; }
-        scripts.set(t, { required: isRequiredBootScript(t), state: 'pending', path: path });
+        scripts.set(t, { required: isRequiredBootScript(t), state: 'pending', path: path, pathname: pathname });
     };
     var snapshot = function (stage?: LmBootStage): LmBootStatus {
         var all = document.scripts || [], queued = 0;
@@ -271,8 +287,9 @@
         if (gone || !scriptTag(t) || !t.src || (e.type !== 'load' && e.type !== 'error')) return;
         observe(t);
         var r = scripts.get(t);
-        if (!r || r.state !== 'pending') return;
-        r.state = e.type;
+        if (!r || r.state !== 'pending' || r.awaitingRecovery) return;
+        if (e.type === 'error' && !stuck && r.required && recoverableVendor.test(r.pathname)) r.awaitingRecovery = true;
+        else r.state = e.type;
         if (r.required) lastProgress = now();
         if (r.state === 'load') remember(r);
         var cur = snapshot();
@@ -368,14 +385,21 @@
         completeReady();
     };
     w._lmBootHide = hide;
-    w._lmBootRecover = function (srcPath: string): boolean {
+    /* ok false: the recovery of srcPath failed, a failure waiting for it (awaitingRecovery) stands */
+    w._lmBootRecover = function (srcPath: string, ok?: boolean): boolean {
         if (gone || fatalStuck || !srcPath) return false;
         snapshot();
         var changed = false;
         scripts.forEach(function (r, t) {
             var cleanS = String((t && t.src) || '').split(/[?#]/)[0];
-            if (r.state !== 'load' && r.state !== 'execution-error' && (cleanS.slice(-srcPath.length) === srcPath || r.path.slice(-srcPath.length) === srcPath)) {
-                r.originalFailure = r.state;
+            if (!(cleanS.slice(-srcPath.length) === srcPath || r.path.slice(-srcPath.length) === srcPath)) return;
+            if (ok === false) {
+                if (r.awaitingRecovery && r.state === 'pending') { r.awaitingRecovery = false; r.state = 'error'; changed = true; }
+                return;
+            }
+            if (r.state !== 'load' && r.state !== 'execution-error') {
+                r.originalFailure = r.awaitingRecovery ? 'error' : r.state;
+                r.awaitingRecovery = false;
                 r.state = 'load';
                 remember(r);
                 changed = true;
@@ -436,6 +460,7 @@
         var counts = snapshot();
         if (ready(counts)) { hide(); return; }
         stuck = true;
+        if (expireRecoveries()) counts = snapshot();
         fatalStuck = !!(counts.failed || counts.executionFailed || bootInitFailed());
         counts = snapshot(fatalStuck ? 'failed' : 'stalled');
         if (wait !== null) clearInterval(wait); wait = null;

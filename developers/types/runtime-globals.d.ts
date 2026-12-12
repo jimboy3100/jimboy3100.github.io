@@ -96,7 +96,8 @@ interface Window {
     _lmBootLang?: number;
     _lmBootStatus?: LmBootStatus;
     _lmBootHide?: () => void;
-    _lmBootRecover?: (srcPath: string) => boolean;
+    /* ok false: the recovery failed, a failure waiting for it stands (lib-guard.js vendor downloads) */
+    _lmBootRecover?: (srcPath: string, ok?: boolean) => boolean;
     /* modules/boot/inline/analytics-compat.js: the no-op ga() of the pages (Universal Analytics removed) */
     ga?: (...args: unknown[]) => unknown;
     /* engine/core/agar-config/agar-identity.js: the one official account ID normalisation */
