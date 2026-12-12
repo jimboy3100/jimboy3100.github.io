@@ -1558,8 +1558,12 @@
         var d = (overBudget || k >= 300) ? 0 : (rsNeed(REC).t[P.pos] - vt) / P.speed;
         P.timer = setTimeout(tick, Math.max(0, Math.min(250, d)));
     }
-    /* dir: 1 forwards, -1 backwards, none: the direction it played last */
-    function play(dir?: number) {
+    /* dir: 1 forwards, -1 backwards, none: the direction it played last. afterSeek: a seek asked to
+     * go on playing (finishSeek): its target is where the playback goes on, also at the end of that
+     * way (the tick stops there, or waits at the live edge of a recording still made), never the
+     * other end (a +5 s or a drag to the end while playing began the replay again, a -5 s to the
+     * start while playing backwards went on from the end) */
+    function play(dir?: number, afterSeek?: boolean) {
         cancelPendingSelection();
         urlJob.cancel();
         /* a turn while playing goes on from the playback's time now (the clock of the old direction,
@@ -1570,15 +1574,18 @@
         if (!REC) return;
         if (!P.driving || !active()) {
             var at = P.driving ? P.pos : (P.pos || REC.side.start || 0);
-            startReplay(REC.key, P.dir < 0 && at <= 1 ? REC.n : at, true);
+            /* Play at the end (the session stopped there): from the start again, as below; the join's
+             * seek goes on from its target (afterSeek) */
+            refreshRec();
+            startReplay(REC.key, P.dir < 0 && at <= 1 ? REC.n : P.dir > 0 && REC.n && at >= REC.n ? REC.side.start || 0 : at, true);
             return;
         }
         if (P.ff) { P.ff.resume = true; P.ff.held = false; return; }
         /* at the end again from the other side; nothing to play that way (a replay of no packet
          * forwards, of one backwards): the end, not the same seek and play again without end */
-        if (P.dir > 0 && P.pos >= REC.n) { if (REC.n) seekTo(REC.side.start || 0, true); else atEnd(); return; }
+        if (!afterSeek && P.dir > 0 && P.pos >= REC.n) { if (REC.n) seekTo(REC.side.start || 0, true); else atEnd(); return; }
         /* backwards from the start: from the end, like the old replay window's negative delay */
-        if (P.dir < 0 && P.pos <= 1) { if (REC.n > 1) seekTo(REC.n, true); else atEnd(); return; }
+        if (!afterSeek && P.dir < 0 && P.pos <= 1) { if (REC.n > 1) seekTo(REC.n, true); else atEnd(); return; }
         setPaused(false);
         P.playing = true;
         /* resumed where the pause stopped the clock, not at the last packet's time */
@@ -1629,7 +1636,7 @@
         setPos(P.pos);
         dlSync(true);
         if (job.resume && job.rev && P.dir < 0) revStepDone(job);
-        else if (job.resume) play(); else ui();
+        else if (job.resume) play(undefined, true); else ui();
         overlayOn();
     }
     /* run packets until target (packets handled), in slices of ~25 ms; rev: a step of playing backwards */

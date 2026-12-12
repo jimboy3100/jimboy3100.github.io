@@ -865,6 +865,41 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             });
             check('a one-packet replay played backwards and an empty one forwards stop at the end (' + out.join(', ') + ')', out.join() === 'ok/true/false/false/1,ok/true/false/false/0');
         }
+        /* a seek past the end while playing (+5 s or a drag to the end in the last seconds, the replay bar's
+         * seek command), and to the start while playing backwards: the playback stops there, paused, as
+         * playing up to it does; it began the replay again from the other end. Play pressed at the end
+         * still starts it again, also after the session stopped there (the Studio closed) */
+        {
+            const out = [];
+            [1, -1].forEach((dir) => {
+                const e = driverEnv();
+                const list = [pk(1, 1, 10, 5)];
+                for (let i = 0; i < 40; i++)
+                    list.push(pk(4, 1, i));
+                const k = e.add('wss://ends.example/' + (dir > 0 ? 'f' : 'b'), list);
+                e.start(k, dir > 0 ? 5 : 35, false);
+                e.RS.drive.play(dir);
+                e.advance(100);
+                e.RS.command('seek', dir * 1000);
+                e.advance(400);
+                const s = e.st();
+                out.push(dir + ':' + [s.pos, s.playing, s.seeking, !!e.g._lmReplayPaused, sig(e.l) === e.ref(s.pos)].join('/'));
+                if (dir > 0) {
+                    /* Play at the end begins again; so does Play after the session ended at the end */
+                    e.RS.drive.play(1);
+                    e.advance(200);
+                    const again = e.st();
+                    e.RS.drive.seek(list.length, false);
+                    e.advance(100);
+                    e.RS.dispose('stopped');
+                    e.RS.drive.play(1);
+                    e.advance(300);
+                    const rejoined = e.st();
+                    out.push('again:' + [again.playing, again.pos < 10, rejoined.driving, rejoined.playing, rejoined.pos > 0 && rejoined.pos < 15].join('/'));
+                }
+            });
+            check('a seek past the end while playing (and to the start while playing backwards) stops there, paused; Play at the end begins again (' + out.join(', ') + ')', out.join() === '1:41/false/false/true/true,again:true/true/true/true/true,-1:0/false/false/true/true');
+        }
         /* add/remove/eat/spawn/border expand+shrink/multibox with checkpoints, both map kinds */
         const big = [pk(64, 50), pk(49, 3, 1), pk(17, 5, 10)];
         for (let i = 1; i <= 12; i++)
