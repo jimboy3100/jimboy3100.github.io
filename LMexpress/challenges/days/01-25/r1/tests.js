@@ -1,0 +1,112 @@
+'use strict';
+/* The Minimalist (category 01-25 r1): positive and negative fixtures for all five trials.
+ * Run from the repository root: node LMexpress/challenges/days/01-25/r1/tests.js */
+const fs = require('node:fs'), path = require('node:path');
+const read = p => fs.readFileSync(path.join(__dirname, p), 'utf8');
+async function run() {
+    const sdk = new Function(read('../../../sdk/src/core/trophy-core.js') + '\nreturn DailyTrophies;')();
+    const adapter = new Function('DailyTrophies', read('../../../sdk/adapters/legend-mod/legend-mod-adapter.js') + '\nreturn LMTrophyAdapter;')(sdk);
+    const day = await sdk.loadDay('01-25', 1, async () => new Function('DailyTrophies', read('day.js'))(sdk));
+    const desc = JSON.parse(read('description.json'));
+    let passed = 0;
+    function eq(label, actual, expected) { if (actual !== expected) throw Error(label + ': ' + actual + ' != ' + expected); passed++; }
+    eq('Legend Mod negotiation (agario.ffa)', sdk.negotiate(day.requiredCapabilities, adapter.descriptor, adapter.mode).ok, true);
+    eq('description capability parity', JSON.stringify(day.requiredCapabilities.map(x => x.id)), JSON.stringify(desc.capabilities));
+    eq('rank.fresh revision 2 required', day.requiredCapabilities.find(x => x.id === 'rank.fresh').minimumRevision, 2);
+    eq('description api 3, five trials', desc.apiVersion === 3 && desc.date === '01-25' && desc.revision === 1 && desc.trials.length === 5 &&
+        desc.trials.every((t, i) => t.slot === i + 1 && t.trophies === i + 1 && t.title && t.instructions), true);
+
+    function driver(cp = null) {
+        const m = day.create(cp);
+        let seq = 0, at = 0, life = 0, next = 0, stream = 1, cells = [], epoch = 0, key = '';
+        let rank = { rank: null, listed: 10, outside: false, fresh: true };
+        const local = () => 'life' + life;
+        const total = () => cells.reduce((s, c) => s + c.mass, 0);
+        function frame({ combat = [], births = 0, dt = 500, interval, cont = true, eligible = true, spawn = false, skip = false, newStream = false, repeat = false, mutate = null } = {}) {
+            if (newStream) stream++;
+            if (skip) seq++;
+            if (!repeat) { seq++; at += dt; }
+            const k = JSON.stringify(rank); if (k !== key) { epoch++; key = k; }
+            const l = local();
+            const msg = { kind: 'frame', version: 1, stream: 's' + stream, life: l, localLife: l, ownedLives: [l], seq, at, eligible, continuity: cont, spawnConfirmed: spawn,
+                world: { mass: total(), count: cells.length, births, cells: cells.map(c => ({ id: c.id, mass: c.mass, owner: l })), intervalMs: interval === undefined ? Math.min(dt, 1000) : interval },
+                rank: { owner: rank.rank === null ? null : l, rank: rank.rank, fresh: rank.fresh, population: rank.listed, epoch, listed: rank.fresh ? rank.listed : 0, outside: rank.outside },
+                combat };
+            if (mutate) mutate(msg);
+            return m.acceptMask(msg);
+        }
+        function spawn(mass = 20, { confirmed = true } = {}) { life++; cells = [{ id: 'c' + (++next), mass }]; rank = { rank: null, listed: 10, outside: false, fresh: true }; return frame({ spawn: confirmed, births: confirmed ? 1 : 0 }); }
+        function split(n = 1) { const born = []; for (const c of cells.slice(0, n)) { const h = Math.floor(c.mass / 2); c.mass -= h; born.push({ id: 'c' + (++next), mass: h }); } cells.push(...born); return frame({ births: born.length }); }
+        function merge() { const g = cells.pop(); cells[0].mass += g.mass; return frame({ combat: [{ kind: 'merge', victim: g.id, eater: cells[0].id, victimOwner: local(), eaterOwner: local(), mass: g.mass }] }); }
+        function eat(mass, opts = {}) { cells[0].mass += mass; return frame({ combat: [{ kind: 'enemy', victim: 'v' + (++next), eater: cells[0].id, victimOwner: 'remote' + next, eaterOwner: local(), mass }], ...opts }); }
+        function grow(to) { const add = to - total(); cells[0].mass += add; return frame(); }
+        function setRank(r, extra = {}) { rank = { rank: r, listed: 10, outside: false, fresh: true, ...extra }; }
+        function hold(ms, dt = 1000) { for (let t = 0; t < ms; t += dt) frame({ dt }); }
+        function die() { cells = []; return frame(); }
+        return { m, frame, spawn, split, merge, eat, grow, setRank, hold, die, cells: () => cells, p: () => m.checkpoint().data };
+    }
+    let d;
+    // Slot 1: 20 captures of 100+ mass while at most two cells (both bounding updates).
+    d = driver(); d.spawn(500); for (let i = 0; i < 20; i++) d.eat(100); eq('twenty captures', d.p().captures, 20);
+    eq('slot 1 complete', d.m.progress(1)[0].done, true);
+    d = driver(); d.spawn(500); d.eat(99); eq('99 mass is not a capture', d.p().captures, 0);
+    d = driver(); d.spawn(500); d.split(); d.eat(100); eq('capture with two cells', d.p().captures, 1);
+    d = driver(); d.spawn(4000); d.split(); d.split(1); eq('third cell', d.cells().length, 3); d.eat(100); eq('capture with three cells not counted', d.p().captures, 0);
+    d.merge(); d.eat(100); eq('back to two: first update after the third cell not counted', d.p().captures, 0); d.eat(100); eq('then counted again', d.p().captures, 1);
+    d = driver(); d.spawn(4000); d.split(); d.split(2); eq('two births from two cells is four', d.cells().length, 4);
+    d = driver(); d.spawn(4000); d.split(); d.cells().pop(); d.cells().push({ id: 'c900', mass: 100 }); d.frame({ births: 1 }); eq('two cells + one birth may be three inside the packet', d.m.progress(2)[0].current, 0);
+    d.eat(100); eq('capture after the possible third cell not counted', d.p().captures, 0);
+    d = driver(); d.spawn(500); d.eat(100, { dt: 2500 }); eq('capture right after a time gap not counted', d.p().captures, 0); d.eat(100); eq('next one counted', d.p().captures, 1);
+    d = driver(); d.spawn(500); d.eat(100, { skip: true }); eq('capture right after a sequence gap not counted', d.p().captures, 0);
+    d = driver(); d.spawn(500); d.eat(100, { mutate: x => { x.combat[0].victimOwner = x.localLife; } }); eq('own victim is no enemy', d.p().captures, 0);
+
+    // Slot 2: three whole confirmed-spawn lives reaching 5,000 with at most two cells.
+    d = driver(); for (let i = 0; i < 3; i++) { d.spawn(); d.split(); d.grow(5000); } eq('three lives', d.p().lives, 3);
+    d = driver(); d.spawn(); d.grow(4999); eq('4,999 is not 5,000', d.p().lives, 0); d.grow(5000); eq('5,000 counts once', d.p().lives, 1); d.grow(6000); eq('once per life', d.p().lives, 1);
+    d = driver(); d.spawn(); d.split(); d.split(1); d.merge(); d.grow(5000); eq('a life that had three cells', d.p().lives, 0);
+    d = driver(); d.spawn(20, { confirmed: false }); d.grow(5000); eq('a joined life is not whole', d.p().lives, 0);
+    d = driver(); d.spawn(); d.frame({ skip: true }); d.grow(5000); eq('a life with a gap is not whole', d.p().lives, 0);
+    d = driver(); d.spawn(); d.frame({ cont: false }); d.grow(5000); eq('an incomplete update breaks the life', d.p().lives, 0);
+    d = driver(); d.spawn(); d.frame({ eligible: false }); d.grow(5000); eq('ineligibility breaks the life', d.p().lives, 0);
+    d = driver(); d.spawn(); d.grow(2000); d.die(); d.spawn(); d.grow(5000); eq('a new life after a death is whole again', d.p().lives, 1);
+
+    // Slot 3: two minutes as exactly two cells of 2,000+ in one run.
+    d = driver(); d.spawn(4000); d.split(); d.hold(120000); eq('two minutes of pairs', d.p().pairMs, 120000); eq('slot 3 complete', d.m.progress(3)[0].done, true);
+    d = driver(); d.spawn(4000); d.split(); d.hold(119000); eq('119 s is not two minutes', d.m.progress(3)[0].done, false);
+    d = driver(); d.spawn(3998); d.split(); d.hold(130000); eq('1,999 cells are no pair', d.p().pairMs, 0);
+    d = driver(); d.spawn(4000); d.split(); d.hold(60000); d.merge(); d.hold(5000); d.split(); d.hold(60000); eq('one run sums the pair time across a merge', d.p().pairMs, 120000);
+    d = driver(); d.spawn(4000); d.split(); d.hold(60000); d.split(1); d.merge(); d.hold(60000); eq('a third cell restarts the run (best kept)', d.p().pairMs, 60000);
+    d = driver(); d.spawn(4000); d.split(); d.hold(60000); d.frame({ dt: 3000 }); d.hold(60000); eq('a gap restarts the run', d.p().pairMs < 120000, true);
+    d = driver(); d.spawn(4000); d.split(); d.hold(60000, 1000); d.hold(1000, 1000); for (let i = 0; i < 59; i++) d.frame({ dt: 1000, interval: 0 }); eq('no credited interval, no time', d.p().pairMs, 61000);
+
+    // Slot 4: 20,000 enemy mass in one whole two-cell life.
+    d = driver(); d.spawn(); for (let i = 0; i < 20; i++) d.eat(1000); eq('20,000 enemy mass in a whole life', d.p().lifeEnemy, 20000);
+    d = driver(); d.spawn(); for (let i = 0; i < 19; i++) d.eat(1000); d.eat(999); eq('19,999 near miss', d.m.progress(4)[0].done, false);
+    d = driver(); d.spawn(); for (let i = 0; i < 10; i++) d.eat(1000); d.split(); d.split(1); d.merge(); for (let i = 0; i < 10; i++) d.eat(1000); eq('the third cell ends the life (best before it)', d.p().lifeEnemy, 10000);
+    d = driver(); d.spawn(); for (let i = 0; i < 10; i++) d.eat(1000); d.die(); d.spawn(); for (let i = 0; i < 10; i++) d.eat(1000); eq('two lives are not one', d.p().lifeEnemy, 10000);
+
+    // Slot 5: 20,000 mass and five minutes in a fresh Top 3 in one whole two-cell life.
+    function legend(d, { mass = 20000, ms = 300000, rank = 2, listed = 10 } = {}) { d.spawn(); d.grow(mass); d.setRank(rank, { listed }); d.frame(); d.hold(ms); }
+    d = driver(); legend(d); eq('two-cell legend', d.p().legend, 1);
+    d = driver(); legend(d, { ms: 299000 }); eq('299 s near miss', d.p().legend, 0);
+    d = driver(); legend(d, { mass: 19999 }); eq('19,999 mass near miss', d.p().legend, 0);
+    d = driver(); legend(d, { rank: 4 }); eq('rank 4 is not Top 3', d.p().legend, 0);
+    d = driver(); legend(d, { listed: 9 }); eq('nine listed rows are not enough', d.p().legend, 0);
+    d = driver(); d.spawn(); d.grow(20000); d.setRank(1); d.frame(); d.hold(150000); d.setRank(3); d.hold(150000); eq('a rank change loses one interval', d.p().legend, 0); d.hold(2000); eq('then completes', d.p().legend, 1);
+    d = driver(); d.spawn(); d.grow(20000); d.setRank(1); d.frame(); d.hold(150000); d.setRank(null, { fresh: false }); d.hold(5000); d.setRank(1); d.hold(155000); eq('stale rank time not counted', d.p().legend, 1);
+    d = driver(); d.spawn(); d.split(); d.split(1); d.merge(); d.grow(20000); d.setRank(1); d.frame(); d.hold(300000); eq('not after a third cell', d.p().legend, 0);
+
+    // Reload: durable values persist, a running life does not.
+    d = driver(); d.spawn(); d.eat(100); d.eat(100); const cp = d.m.checkpoint();
+    d = driver(cp); eq('restored captures', d.p().captures, 2); d.spawn(100, { confirmed: false }); d.grow(5000); eq('a life is not restored', d.p().lives, 0);
+    let rejected = 0;
+    for (const bad of [{ ...cp.data, captures: 21 }, { ...cp.data, extra: 1 }, { ...cp.data, pairMs: 0.5 }, { ...cp.data, legend: -1 }, null]) { try { day.create({ ...cp, data: bad }); } catch (e) { rejected++; } }
+    eq('bad checkpoints rejected', rejected, 5);
+    let faulted = false; try { day.create({ ...cp, schema: 2 }); } catch (e) { faulted = true; } eq('other schema rejected', faulted, true);
+    d = driver(); d.spawn(); faulted = false; try { d.frame({ mutate: x => { x.world.cells = []; } }); } catch (e) { faulted = true; } eq('cells and count disagree: fault', faulted, true);
+    faulted = false; try { d.frame(); } catch (e) { faulted = /faulted/.test(e.message); } eq('faulted machine stays faulted', faulted, true);
+    d = driver(); d.spawn(); faulted = false; try { d.frame({ mutate: x => { delete x.rank.outside; } }); } catch (e) { faulted = true; } eq('rank revision 1 view faults', faulted, true);
+    d = driver(); d.spawn(500); d.eat(100); eq('one capture', d.p().captures, 1); eq('duplicate seq returns 0', d.frame({ repeat: true }), 0); eq('no double credit', d.p().captures, 1);
+    console.log('The Minimalist (01-25 r1): ' + passed + ' checks passed');
+}
+run().catch(e => { console.error(e); process.exitCode = 1; });

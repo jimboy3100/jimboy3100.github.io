@@ -1,0 +1,49 @@
+{
+  "date": "01-29",
+  "revision": 1,
+  "apiVersion": 3,
+  "title": "The Marathon",
+  "introduction": "Earn up to 15 trophies in eligible live official Agar.io FFA on UTC day 29 of each month (and on February 29 in leap years) by staying in the game through the whole day. Everything adds up over the UTC day across lives, servers and sessions, so take breaks whenever you like. Active play is time alive while you keep eating: food, viruses, ejected mass or other players' cells, never your own units. Time stops counting 15 seconds after your last eat, so idle, background or away time does not count. Enemy cells count from 100 mass. Ranks are fresh leaderboard ranks with at least ten listed rows. No Practice, Replay, bots or autoplay. The original banner shows a cell's long trail winding across the arena from dawn to night.",
+  "capabilities": [
+    "combat.eats",
+    "consumption.own",
+    "lifecycle",
+    "ownership",
+    "rank.fresh",
+    "source.agario.live",
+    "world.interval",
+    "world.mass"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "Endurance",
+      "instructions": "Play 20 active minutes.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "Persistent Hunter",
+      "instructions": "Play 40 active minutes and eat 50 enemy cells of at least 100 mass.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "Long-Distance Predator",
+      "instructions": "Play 60 active minutes and consume 50,000 enemy mass.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "Sustained Excellence",
+      "instructions": "Spend 30 minutes in the Top 5 and consume 75,000 enemy mass.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "Marathon Legend",
+      "instructions": "Play 90 active minutes, consume 150,000 enemy mass, eat 200 enemy cells of at least 100 mass and spend 15 minutes in first place.",
+      "trophies": 5
+    }
+  ]
+}
