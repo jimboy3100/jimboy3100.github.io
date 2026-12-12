@@ -1177,6 +1177,9 @@
          * told and the next tap tries again. The triple tap of the menu button (gameplay) keeps its own route */
         var edAsk = 0;
         var edOff = function () { };
+        /* #198 UI198-R18: a request made stale (a newer one, the menu closed) lets its watch go at once; each request
+         * also lets its own watch go when it settles, never a newer request's */
+        function edStale() { edAsk++; var off = edOff; edOff = function () { }; off(); }
         /* #198 review follow-up: a request waiting for something (the editor download, a share sheet) that came from a
          * control of this section is stale once that control is hidden, also when it is shown again before the answer
          * (another Settings tab, a search that filters it out, the menu closed). One ResizeObserver per kind, only while
@@ -1213,20 +1216,23 @@
         /* from: the control that asked (UI198-R15 follow-up: the editor opens only while that control is still on screen
          * and has not been hidden since) */
         function settingsEditor(run, from) {
-            var gen = ++edAsk;
-            edOff();
-            edOff = from ? watchHidden(from, function () { return gen === edAsk; }, function () { edAsk++; }) : function () { };
+            edStale();
+            var gen = edAsk;
+            var myOff = from ? watchHidden(from, function () { return gen === edAsk; }, function () { edAsk++; }) : function () { };
+            edOff = myOff;
+            var settle = function () { myOff(); if (edOff === myOff)
+                edOff = function () { }; };
             loadEditor(function () {
+                settle();
                 if (gen !== edAsk)
                     return;
-                edOff();
                 if (!isMenuVisible() || (from && (!from.isConnected || !from.getClientRects().length)))
                     return;
                 run();
             }, function () {
+                settle();
                 if (gen !== edAsk)
                     return;
-                edOff();
                 shareToast('warning', 'misc.mobile.editorLoadFailed');
             });
         }
@@ -1390,6 +1396,9 @@
         var shareGen = 0;
         /* the watch of the pending native share's row (watchHidden) */
         var shareOff = function () { };
+        /* #198 UI198-R18: a share made stale (an Import or Export tap, a newer share, the menu closed) lets its row watch go
+         * at once; a share also lets its own watch go when it settles, never a newer share's */
+        function shareStale() { shareGen++; var off = shareOff; shareOff = function () { }; off(); }
         shareBox.addEventListener('keydown', function (e) {
             e.stopPropagation();
             if (e.key === 'Enter') {
@@ -1441,7 +1450,7 @@
         }
         function importFromBox() {
             /* any Import tap (also the one that only opens the empty box) makes a pending share's answer stale */
-            shareGen++;
+            shareStale();
             if (shareBox.style.display === 'none' || !shareBox.value.trim()) {
                 shareBox.style.display = 'block';
                 shareBox.focus();
@@ -1536,42 +1545,44 @@
             shareToast('success', 'misc.mobile.shareImported');
         }
         mmNeed(sp.querySelector('#lm-share-exp')).addEventListener('click', function () {
-            shareGen++;
+            shareStale();
             showShareCode(encodeShareCode(prefs, readSavedLayout()));
         });
         var nativeShare = sp.querySelector('#lm-share-native');
         if (nativeShare)
-            nativeShare.addEventListener('click', function () {
-                /* #198 review UI198-R13: this share's own number: a later share, an export, an import or the menu closing
-                 * (menuVisibility) makes its late answer stale */
-                var gen = ++shareGen;
-                var code = encodeShareCode(prefs, readSavedLayout());
-                /* Invoke the share sheet before any focus or asynchronous operation. */
-                try {
-                    var data = { text: code };
-                    if (typeof navigator.share === 'function' && (!navigator.canShare || navigator.canShare(data))) {
-                        var pend = navigator.share(data);
-                        /* UI198-R13 follow-up: the share row hidden while the sheet is open (another tab, a search, the
-                         * menu), even if shown again before the answer, makes the answer stale */
-                        shareOff();
-                        shareOff = watchHidden(sp.querySelector('.lm-sp-share'), function () { return gen === shareGen; }, function () { shareGen++; });
-                        pend.then(function () { if (gen === shareGen)
-                            shareOff(); }, function (err) {
-                            if (gen === shareGen)
-                                shareOff();
-                            if (err instanceof DOMException && err.name === 'AbortError')
-                                return;
-                            /* No stale panel/keyboard changes after leaving the page, closing the menu or
-                             * leaving the Settings tab (or the section filtered out) while the sheet was open. */
-                            if (gen === shareGen && shareSectionShown())
-                                showShareCode(code);
-                        });
-                        return;
-                    }
+            nativeShare.addEventListener('click', function () { shareNative(); });
+        function shareNative() {
+            /* #198 review UI198-R13: this share's own number: a later share, an export, an import or the menu closing
+             * (menuVisibility) makes its late answer stale */
+            shareStale();
+            var gen = shareGen;
+            var code = encodeShareCode(prefs, readSavedLayout());
+            /* Invoke the share sheet before any focus or asynchronous operation. */
+            try {
+                var data = { text: code };
+                if (typeof navigator.share === 'function' && (!navigator.canShare || navigator.canShare(data))) {
+                    var pend = navigator.share(data);
+                    /* UI198-R13 follow-up: the share row hidden while the sheet is open (another tab, a search, the
+                     * menu), even if shown again before the answer, makes the answer stale */
+                    var myOff = watchHidden(sp.querySelector('.lm-sp-share'), function () { return gen === shareGen; }, function () { shareGen++; });
+                    shareOff = myOff;
+                    var settle = function () { myOff(); if (shareOff === myOff)
+                        shareOff = function () { }; };
+                    pend.then(function () { settle(); }, function (err) {
+                        settle();
+                        if (err instanceof DOMException && err.name === 'AbortError')
+                            return;
+                        /* No stale panel/keyboard changes after leaving the page, closing the menu or
+                         * leaving the Settings tab (or the section filtered out) while the sheet was open. */
+                        if (gen === shareGen && shareSectionShown())
+                            showShareCode(code);
+                    });
+                    return;
                 }
-                catch (e) { /* Fall back to the existing export control. */ }
-                showShareCode(code);
-            });
+            }
+            catch (e) { /* Fall back to the existing export control. */ }
+            showShareCode(code);
+        }
         /* the share row is on screen: the page shown, the menu open, the Settings tab active and the share
          * block itself not filtered out by the settings search (no box from a display:none ancestor) */
         function shareSectionShown() {
@@ -3561,11 +3572,21 @@
                 return true;
             return !!el.closest('.lm-modal-container,.lm-modal-overlay,.modal.lm-promo,#exp-imp');
         }
+        /* #197 R09: the menu's effective visibility has one owner, the core's detector
+         * (app-menu-visibility.js, application._lmMenuVisibleNow: #overlays laid out and the menu inside it,
+         * #helloContainer, shown), so an MC dismissal or the start of a Play fade (the menu inside hidden,
+         * #overlays still laid out) is "hidden" here too. Before the core is there (early boot): the same test. */
         function isMenuVisible() {
+            var app = window.application;
+            if (app && typeof app._lmMenuVisibleNow === 'function')
+                return !!app._lmMenuVisibleNow();
             var ov = document.getElementById('overlays');
             if (!ov)
                 return false;
             if (ov.style.display === 'none')
+                return false;
+            var hc = document.getElementById('helloContainer');
+            if (hc && hc !== ov && hc.style.display === 'none')
                 return false;
             // overlays is hidden via .stop().hide() when in-game
             return ov.offsetParent !== null || ov.offsetHeight > 0;
@@ -4796,8 +4817,9 @@
         document.documentElement.classList.toggle('lm-mobile-playing', _lmmTouchOnly && !_prevMenuVisible);
         hudTaps();
         checkOrientation();
-        function _syncMenuState() {
-            var nowVisible = isMenuVisible();
+        /** @param {boolean} [shown] the menuVisibility event's state (the core's effective visibility) */
+        function _syncMenuState(shown) {
+            var nowVisible = typeof shown === 'boolean' ? shown : isMenuVisible();
             document.body.classList.toggle('lm-menu', !!nowVisible);
             document.documentElement.classList.toggle('lm-mobile-playing', _lmmTouchOnly && !nowVisible);
             hudTaps();
@@ -4823,10 +4845,11 @@
             }
         }
         /* EVT-5: the core detector sends menuVisibility once per real change of the menu */
+        /* #197 R09: the event's own state is used (the same predicate as isMenuVisible, read once) */
         if (window._lmHooks)
-            window._lmHooks.on('menuVisibility', function () { mountMobileSettings(); _syncMenuState(); syncPowerSaver(); /* #198 review: the menu closed: a pending share answer or Settings editor request is stale */ /* #198 review: the menu closed: a pending share answer or Settings editor request is stale */ if (!isMenuVisible()) {
-                shareGen++;
-                edAsk++;
+            window._lmHooks.on('menuVisibility', function (d) { var shown = d && typeof d.visible === 'boolean' ? d.visible : isMenuVisible(); mountMobileSettings(); _syncMenuState(shown); syncPowerSaver(); /* #198 review: the menu closed: a pending share answer or Settings editor request is stale */ /* #198 review: the menu closed: a pending share answer or Settings editor request is stale */ if (!shown) {
+                shareStale();
+                edStale();
             } });
         /* tilt aim and shake zoom stop when the tab is hidden (the wake lock is asked again by the core) */
         document.addEventListener('visibilitychange', function () {
