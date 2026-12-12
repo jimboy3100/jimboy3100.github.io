@@ -145,6 +145,10 @@
          * its own box shadow, which the scale shrinks too, so the shadow's spread grows by the same factor
          * and still covers the screen */
         'html.lm-ui-scaled #exp-imp{scale:var(--lm-win-scale,1);transform-origin:0 0;box-shadow:0 0 0 calc(100vmax / var(--lm-win-scale,1)) rgba(0,0,0,.55),0 8px 32px rgba(0,0,0,.5)}' +
+        /* Settings History (UI219-R03, settings-ui.js: a dialog box in a full-screen backdrop of its own under body)
+         * follows the same scale: the box only, centred by its backdrop (flex), so it shrinks about its centre; the
+         * backdrop keeps covering the screen */
+        'html.lm-ui-scaled #lm-history-box{scale:var(--lm-win-scale,1)}' +
         /* ── Export/Import modal: stacks cleanly and stays inside any phone viewport (Hotkeys is a menu tab, #197) ── */
         '#exp-imp{top:8px!important;bottom:8px!important;left:50%!important;right:auto!important;transform:translateX(-50%)!important;-webkit-transform:translateX(-50%)!important;width:min(700px,calc(100vw - 16px))!important;max-width:calc(100vw - 16px)!important;max-height:calc(100vh - 16px)!important;overflow-y:auto!important;overflow-x:hidden!important}' +
         '#exp-imp-menu,#exp-imp-settings{position:relative!important;top:auto!important;bottom:auto!important;left:auto!important;right:auto!important;width:100%!important;height:auto!important;box-sizing:border-box!important}' +
@@ -3027,7 +3031,7 @@
             if (!el || typeof el.closest !== 'function') return false;
             if (el.closest('input,select,textarea,[contenteditable="true"]')) return false;
             if (menuOpen && el.closest('#overlays')) return true;
-            return !!el.closest('.lm-modal-container,.lm-modal-overlay,.modal.lm-promo,#exp-imp');
+            return !!el.closest('.lm-modal-container,.lm-modal-overlay,.modal.lm-promo,#exp-imp,#lm-history-backdrop');
         }
         /* #197 R09: the menu's effective visibility has one owner, the core's detector
          * (app-menu-visibility.js, application._lmMenuVisibleNow: #overlays laid out and the menu inside it,
@@ -3646,6 +3650,9 @@
         function placedWindowsOnScreen() {
             var rs = window.LMReplayStudio, ui = rs && rs.ui;
             if (ui && typeof ui.keepOnScreen === 'function') { try { ui.keepOnScreen(); } catch (e) { } }
+            /* UI219-R05: an open themed dialog (promo.js) the player did not drag is centred again for its new drawn height */
+            var lmUi = window.LM && window.LM.ui;
+            if (lmUi && typeof lmUi.promoRecentre === 'function') { try { lmUi.promoRecentre(); } catch (e) { } }
         }
         function uiScaleTf(base: number): string { return 'scale(' + Math.round(base * uiRel() * 1000) / 1000 + ')'; }
         /* A rotation or a resize can change the screen's HUD scale top (_lmHudScaleLimit) and so the interface

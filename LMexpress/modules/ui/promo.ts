@@ -30,13 +30,26 @@
      */
     /** @param {string} sel */
     function promoCentre(sel: string) {
-        var d = $(sel).last().find('.modal-dialog');
+        centre($(sel).last().find('.modal-dialog'));
+    }
+    /** @param {LmJQuery} d a dialog */
+    function centre(d: LmJQuery) {
         /* #219 the drawn height: a phone draws the dialog at the interface scale (LMmobile.js, from its top
          * centre), so the layout height put a smaller dialog above the centre */
         var r = d[0] ? d[0].getBoundingClientRect().height : 0;
         var h = r || d.outerHeight() || 0;
         if (!h) return;
         d.css('top', Math.max(0, Math.round((window.innerHeight - h) / 2) - 30) + 'px');
+    }
+    /* #219 UI219-R05: a phone interface scale change draws an open dialog at another height (the scale only, no
+     * resize): LMmobile.js' coalesced refit (placedWindowsOnScreen) centres again each shown themed dialog, but
+     * not one the player dragged (data-lm-dragged, set when a drag ends): that one keeps its place */
+    function promoRecentre() {
+        $('.modal.lm-promo').each(/** @this {HTMLElement} */ function (this: HTMLElement) {
+            if (!$(this).is(':visible')) return;
+            var d = $(this).find('.modal-dialog').first();
+            if (d.length && !d.attr('data-lm-dragged')) centre(d);
+        });
     }
 
     /* ---- promoChrome --------------------------------------------------- */
@@ -84,7 +97,7 @@
         var m = $(sel).last().addClass('lm-promo');
         var d = m.find('.modal-dialog');
         promoCentre(sel);
-        if (typeof d.draggable === 'function') d.draggable({ handle: '.modal-header', cancel: '.close' });
+        if (typeof d.draggable === 'function') d.draggable({ handle: '.modal-header', cancel: '.close', stop: function () { d.attr('data-lm-dragged', '1'); } });
 
         /* Send theme to any iframes inside this modal */
         var sendToIframes = (LM.theme && LM.theme.themeSendToModalIframes) || window.lmThemeSendToModalIframes;
@@ -119,6 +132,7 @@
 
     LM.ui.promoCentre = promoCentre;
     LM.ui.promoChrome = promoChrome;
+    LM.ui.promoRecentre = promoRecentre;
     LM.ui.ffaPromo    = ffaPromo;
 
     /* ---- backward-compat window globals -------------------------------- */

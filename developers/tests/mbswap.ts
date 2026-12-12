@@ -6600,7 +6600,9 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         slider: !at(el('.lm-modal-container', 'input'), false), select: !at(el('#overlays', 'select'), true), menuClosed: !at(el('#overlays'), false),
         game: !at(el(), false), editor: !at(el('#lm-ctl-editor'), true), none: !at(null, true),
         /* UI219-R01: Export/Import is a window too, its text boxes keep their own touch */
-        expImp: at(el('#exp-imp'), false), expImpText: !at(el('#exp-imp', 'textarea'), false)
+        expImp: at(el('#exp-imp'), false), expImpText: !at(el('#exp-imp', 'textarea'), false),
+        /* UI219-R03: Settings History (its box in its own backdrop) with the menu open and closed; its fields keep their touch */
+        history: at(el('#lm-history-backdrop', '#lm-history-box'), false) && at(el('#lm-history-backdrop'), true) && !at(el('#lm-history-backdrop', 'input'), false)
     };
     /* a rotation that changes the interface scale publishes it again once (setHudScale), an unchanged one does not */
     win['lmUiScale'] = () => 1; vm.runInContext('uiScaleSync(); uiScaleSync();', ctx);
@@ -6621,7 +6623,9 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
          * full-screen dim (its box shadow) grown by the same factor */
         expImp: src.indexOf("'html.lm-ui-scaled #exp-imp{scale:var(--lm-win-scale,1);transform-origin:0 0;box-shadow:0 0 0 calc(100vmax / var(--lm-win-scale,1)) rgba(0,0,0,.55),0 8px 32px rgba(0,0,0,.5)}'") > 0
     };
-    const sheetOk = sheet.hud.length === 0 && !sheet.fixedLeft && sheet.windows && sheet.expImp;
+    /* UI219-R03: the Settings History box (not its backdrop) at the same scale, about its centre (the backdrop centres it) */
+    const history = src.indexOf("'html.lm-ui-scaled #lm-history-box{scale:var(--lm-win-scale,1)}'") > 0 && !/lm-ui-scaled #lm-history-backdrop\{/.test(src);
+    const sheetOk = sheet.hud.length === 0 && !sheet.fixedLeft && sheet.windows && sheet.expImp && history;
     /* the inline sizes: the fitted leaderboard, the tablet boxes and a collapsed minimap times the scale; one pinch
      * owner for the menu and the windows (the old #overlays listeners are gone); the phone HUD refits on a change */
     const fitLb = ast.symbol('fitLeaderboard'), tab = ast.symbol('tabletAware');
@@ -6636,14 +6640,45 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     /* UI219-R02: the same refit puts a window the player placed back on screen through its own owner (Replay
      * Studio's keepOnScreen); none loaded, or one that throws, changes nothing else */
     vm.runInContext(ast.symbol('placedWindowsOnScreen'), ctx);
-    let kept = 0;
+    let kept = 0, recentred = 0;
     vm.runInContext('placedWindowsOnScreen();', ctx);
     win['LMReplayStudio'] = { ui: { keepOnScreen: () => { kept++; } } };
+    /* UI219-R05: and centres the open themed dialogs again (promo.js promoRecentre); a throwing one changes nothing else */
+    win['LM'] = { ui: { promoRecentre: () => { recentred++; } } };
     vm.runInContext('placedWindowsOnScreen();', ctx);
+    win['LM'] = { ui: { promoRecentre: () => { throw new Error('fixture'); } } };
     win['LMReplayStudio'] = { ui: { keepOnScreen: () => { throw new Error('fixture'); } } };
     vm.runInContext('placedWindowsOnScreen();', ctx);
     delete win['LMReplayStudio'];
-    inline.refit = inline.refit && kept === 1;
+    delete win['LM'];
+    inline.refit = inline.refit && kept === 1 && recentred === 1;
+    /* UI219-R05: the real promoRecentre / centre of promo.js: an open dialog the player did not drag is centred for its new
+     * drawn height (400 px screen: 300 -> top 20, then drawn 100 -> top 120); a dragged one and a hidden one keep their top */
+    {
+        const psrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'modules', 'ui', 'promo.js'), 'utf8');
+        const past = sourceAst.symbols(psrc, 'promo.js');
+        type Dlg = { h: number, dragged: string | undefined, top: string };
+        type Modal = { visible: boolean, dlg: Dlg };
+        const mk = (visible: boolean, dragged?: string): Modal => ({ visible, dlg: { h: 300, dragged, top: 'x' } });
+        const modals = [mk(true), mk(true, '1'), mk(false)];
+        const wrapDlg = (d: Dlg) => ({ length: 1, 0: { getBoundingClientRect: () => ({ height: d.h }) }, first() { return this; }, attr: (k: string) => (k === 'data-lm-dragged' ? d.dragged : undefined), outerHeight: () => d.h, css: (k: string, v: string) => { if (k === 'top') d.top = v; } });
+        const fakeJq = (q: unknown) => q === '.modal.lm-promo'
+            ? { each(f: (this: Modal) => void) { modals.forEach((m) => f.call(m)); } }
+            : { is: (x: string) => x === ':visible' && (q as Modal).visible, find: () => wrapDlg((q as Modal).dlg) };
+        const pctx = vm.createContext({ $: fakeJq, Math, window: { innerHeight: 400 } });
+        let prc: Record<string, string> = {};
+        try {
+            vm.runInContext(past.symbol('centre') + '\n' + past.symbol('promoRecentre'), pctx);
+            vm.runInContext('promoRecentre()', pctx);
+            const first = modals[0]!.dlg.top;
+            modals.forEach((m) => { m.dlg.h = 100; });
+            vm.runInContext('promoRecentre()', pctx);
+            prc = { first, after: modals[0]!.dlg.top, dragged: modals[1]!.dlg.top, hidden: modals[2]!.dlg.top };
+        } catch (e) { prc = { error: String(e) }; }
+        check('#219 UI219-R05 an open themed dialog is centred again after a scale change (not a dragged or hidden one); the drag end marks it dragged: ' + JSON.stringify(prc),
+            prc['first'] === '20px' && prc['after'] === '120px' && prc['dragged'] === 'x' && prc['hidden'] === 'x' &&
+            /stop: function \(\) \{\s*d\.attr\('data-lm-dragged', '1'\);\s*\}/.test(psrc));
+    }
     check('#219 phone interface scale: a two-finger pinch on the menu or a window (not a field, slider, the game or an editor) has one owner; the HUD boxes, tablet sizes, fitted leaderboard and collapsed minimap are their phone size times the interface scale once; windows follow --lm-win-scale',
         Object.values(pinch).every(Boolean) && syncOk && scaleOk && sheetOk && Object.values(inline).every(Boolean), JSON.stringify({ pinch, pubs, scale, sheet, inline }));
     /* the real fitLeaderboard: a HUD layout that takes the phone leaderboard also takes away the tighter rows

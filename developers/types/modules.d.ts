@@ -377,6 +377,7 @@ interface LmUi {
     BUTTON_SELECTORS?: string[];
     /* ui/promo.js */
     promoCentre?: (sel: string) => void;
+    promoRecentre?: () => void;
     promoChrome?: (sel: string) => void;
     ffaPromo?: () => void;
     /* ui/hud-fixes.js: true once the element is there (done) */
