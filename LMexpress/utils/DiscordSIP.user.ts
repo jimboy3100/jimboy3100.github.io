@@ -192,9 +192,6 @@ function _lmNormalizeDiscordWebhook(url: string | null): string | null {
 	if (!m) return null;
 	return 'https://' + m[1].toLowerCase() + m[2];
 }
-function _lmIsDiscordWebhook(url: string | null): url is string {
-	return _lmNormalizeDiscordWebhook(url) !== null;
-}
 
 function _lmSafeHttpUrl(val: unknown): string | null {
 	try {

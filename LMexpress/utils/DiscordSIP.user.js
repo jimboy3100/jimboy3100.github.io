@@ -223,9 +223,6 @@ function _lmNormalizeDiscordWebhook(url) {
         return null;
     return 'https://' + m[1].toLowerCase() + m[2];
 }
-function _lmIsDiscordWebhook(url) {
-    return _lmNormalizeDiscordWebhook(url) !== null;
-}
 function _lmSafeHttpUrl(val) {
     try {
         var s = String(val || '').trim();

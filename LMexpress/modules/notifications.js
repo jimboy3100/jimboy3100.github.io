@@ -1362,8 +1362,6 @@
         play: play,
         categories: CATEGORIES.slice(),
         _avoidRects: avoidRects,
-        _bellPlace: function () { return ui.placedAt; },
-        _pollOn: function () { return !!pollTimer; },
         _core: {
             stripHtml: stripHtml, decodeEntities: decodeEntities, detectCategory: detectCategory, makeItem: makeItem,
             sanitizeItems: sanitizeItems, parseStore: parseStore, serializeStore: serializeStore, parsePrefs: parsePrefs,

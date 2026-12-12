@@ -575,24 +575,13 @@ function _lmMbOutranks(a: LmCell, ca: number, b: LmCell, cb: number): boolean {
     if (sa !== sb) return sa;
     return ca < cb;
 }
-/* Squared distance between two copies of one cell, or -1 when they are not copies of one
- * cell. With anyOrder the drawing order (which copy is drawn, hidden copies) is not checked:
- * used for the mutual nearest test. anyOrder 2: is other a verified connection's copy of cell
- * (_lmMbVerifiedNear: cell may be a draw-only cell or a copy that just left; 1.5 times the
- * tolerance). keep: the copy it hid behind last frame (1.5 times the tolerance, so a copy does
- * not flicker in and out at the edge of it). */
 var _lmMbPosB = { x: 0, y: 0 };
-/** @param {LmCell} cell
- * @param {LmCell | null | undefined} other
- * @param {number | undefined} radius
- * @param {boolean | 2} anyOrder
- * @param {boolean} keep
- * @returns {number} */
-function _lmMbTwinDist2(cell: LmCell, other: LmCell | null | undefined, radius: number | undefined, anyOrder: boolean | 2, keep: boolean): number {
-    return _lmMbTwinTest(cell, other, anyOrder, keep, radius) ? _lmMbD2[0] : -1;
-}
-/* The same test for the hide step's searches: true or false, the squared distance of a match in
- * _lmMbD2[0]. A number returned from a call that is not inlined is a new heap number, and so is
+/* Are two cells copies of one cell: true or false, the squared distance of a match in
+ * _lmMbD2[0]. With anyOrder the drawing order (which copy is drawn, hidden copies) is not
+ * checked: used for the mutual nearest test. anyOrder 2: is other a verified connection's copy
+ * of cell (_lmMbVerifiedNear: cell may be a draw-only cell or a copy that just left; 1.5 times
+ * the tolerance). keep: the copy it hid behind last frame (1.5 times the tolerance, so a copy
+ * does not flicker in and out at the edge of it). A number returned from a call that is not inlined is a new heap number, and so is
  * a radius passed in: the radius is the cell's own (_lmMbCellRadius) unless one is given.
  * _lmMbD2[1]: the squared distance of the copy _lmMbNearest returned last. */
 var _lmMbD2 = new Float64Array(2);

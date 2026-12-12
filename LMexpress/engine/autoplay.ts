@@ -958,16 +958,6 @@ function calcDist(x: number, y: number): number {
 }
 
 /**
- * @param {number} x
- * @param {number} y
- * @param {number} vx
- * @param {number} vy
- */
-function calcDistVirus(x: number, y: number, vx: number, vy: number): number {
-    return Math.round(Math.sqrt(Math.pow(vx - x, 2) + Math.pow(vy - y, 2)));
-}
-
-/**
  * @param {string} x a nick
  * @param {string} y a nick
  */

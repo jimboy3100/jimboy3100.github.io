@@ -1056,11 +1056,6 @@ function getParameterByName(name, url) {
 function kFormatter(num) {
     return num > 999 ? (num / 1000).toFixed(1) + "k" : num;
 }
-function timernow() {
-    var today = new Date();
-    var time = today.getHours() + ":" + today.getMinutes() + ":" + today.getSeconds() + ":" + today.getMilliseconds();
-    return time;
-}
 /* Chat box: Up/Down recall your last sent messages. Only when the box is empty or still
  * shows a recalled message unchanged, so arrows keep working while you edit text. */
 $(document).on('keydown', '#message', /** @this {HTMLInputElement} @param {KeyboardEvent} e */ function (e) {

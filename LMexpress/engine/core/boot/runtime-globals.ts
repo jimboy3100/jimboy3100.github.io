@@ -1634,13 +1634,6 @@ function removeEmojis(string: string): string {
     return string.replace(_RE_EMOJI, '');
 }
 
-/** @param {string} str @returns {string} */
-function makeUpperCaseAfterUnderline(str: string): string {
-    return str.replace(/_\s*([a-z])/g, /** @param {string} _d @param {string} e */ function (_d: string, e: string) {
-        return "_" + e.toUpperCase()
-    });
-}
-
 /* Skin asset resolver (engine/skinresolver.js): the one definition of skin URLs, their cache
  * identity, the places to try and the skin kinds (custom, vanilla, premium, level, flag). Every
  * entry loads it before this file: play.html in order

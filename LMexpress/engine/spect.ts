@@ -609,18 +609,6 @@ class Spect {
         return this._lmWorldRectDisplay(this._lmServerViewWorld(_lmSvWorld, anyAge), out);
     }
 
-    /** @returns {number[] | null} */
-    /* The tile centre in the main connection's display space (world -> main frame with its
-     * centre and scale, then Rotate Map), where getX draws this connection's cells; null until
-     * the main border is fixed. */
-    _lmTileDisplay(): number[] | null {
-        var LM = legendmod;
-        if (this.staticX == null || this.staticY == null || !LM || !LM.mapOffsetFixed) return null;
-        var x = lmDisplayFlip(lmMainCentre(0) + this.staticX / lmMainScale(0), 0);
-        var y = lmDisplayFlip(lmMainCentre(1) + this.staticY / lmMainScale(1), 1);
-        return (Number.isFinite(x) && Number.isFinite(y)) ? [x, y] : null;
-    }
-
     /** @param {number} [now] @param {number[]} [out] @returns {number[] | null} */
     /* The tile centre in this connection's raw frame (what opcode 16 carries); null until this
      * connection's border is fixed too, and until its orientation is verified or

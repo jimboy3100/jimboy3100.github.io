@@ -1030,15 +1030,6 @@ function calcDist(x, y) {
     return Math.round(Math.sqrt(Math.pow(_apMe.x - x, 2) + Math.pow(_apMe.y - y, 2)));
 }
 /**
- * @param {number} x
- * @param {number} y
- * @param {number} vx
- * @param {number} vy
- */
-function calcDistVirus(x, y, vx, vy) {
-    return Math.round(Math.sqrt(Math.pow(vx - x, 2) + Math.pow(vy - y, 2)));
-}
-/**
  * @param {string} x a nick
  * @param {string} y a nick
  */

@@ -365,17 +365,4 @@ function setLevelProgressBar() {
     window.updateLegendXpPanel();
 }
 
-function resetLevelProgressBar() {
-    var officialXpPanel = $('#exp-bar').eq(0);
-    var legendXpPanel = $('.progress-bar-striped2').closest('#exp-bar');
-    officialXpPanel.find('.progress-bar-striped').css({
-        "transition": "5s",
-        "width": "0%"
-    });
-    legendXpPanel.find('.progress-bar-striped2').css({
-        "transition": "5s",
-        "width": "0%"
-    });
-}
-
 window._lmCore_xp_panel = true;
