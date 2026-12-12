@@ -1443,11 +1443,9 @@
         if (v && v.slots.length === 5 && v.slots.every(s => s.completed)) html += '<div class="lm-dc-t-done">' + esc(text('modules.daily.dayComplete')) + '</div>';
         /* its own container at the top centre (toastr containerId), styled by toastCss: never in the bottom-left
          * column of the chat and the other toasts, where a phone's left thumb steers; while a game is played the
-         * pointer passes through it (no tap or mouse aim is taken), in the menu a click opens Today. A game is
-         * played while any player of ours lives (lmMbLiving, mb-players.js): with the main player dead or
-         * spectating, a multibox unit plays on and takes the taps, and no menu is shown over it */
+         * pointer passes through it (no tap or mouse aim is taken), in the menu a click opens Today (noticePlaying) */
         toastCss();
-        const playing = !!(W.legendmod && W.legendmod.play) || (typeof lmMbLiving === 'function' && lmMbLiving() > 0);
+        const playing = noticePlaying();
         const opts: LmToastrOptions = {
             lmCategory: 'achievements', containerId: 'lm-dc-toasts', positionClass: 'lm-dc-toasts' + (playing ? ' lm-dc-passive' : ''), toastClass: 'toast lm-dc-toast',
             newestOnTop: false, closeButton: false, progressBar: false, timeOut: 7000, extendedTimeOut: 2000, tapToDismiss: !playing,
@@ -1457,9 +1455,26 @@
         try {
             toastr.success(html, '', opts);
             /* the container stays while it holds a notice: its pass-through follows the newest one's state */
-            const box = typeof document !== 'undefined' && document.getElementById ? document.getElementById('lm-dc-toasts') : null;
-            if (box && box.classList) box.classList.toggle('lm-dc-passive', playing);
+            noticePassive(playing);
         } catch (e) { /* a notice never reaches the game */ }
+        /* a notice shown in the menu (an award committed at a death) is still up when Play hides the menu: from
+         * then its taps belong to the game, and a notice shown in a game is clickable once the menu is back
+         * (menuVisibility of app-menu-visibility.js; one listener per page, nothing while no notice is up) */
+        if (!noticeMenuHooked && W._lmHooks) {
+            noticeMenuHooked = true;
+            W._lmHooks.on('menuVisibility', function (d) { noticePassive(!d.visible || noticePlaying()); });
+        }
+    }
+    let noticeMenuHooked = false;
+    /* a game is played while any player of ours lives (lmMbLiving, mb-players.js): with the main player dead
+     * or spectating, a multibox unit plays on and takes the taps, and no menu is shown over it */
+    function noticePlaying(): boolean {
+        return !!(W.legendmod && W.legendmod.play) || (typeof lmMbLiving === 'function' && lmMbLiving() > 0);
+    }
+    /* the pointer passes through the notices' container (lm-dc-passive) or not; no container, nothing */
+    function noticePassive(on: boolean): void {
+        const box = typeof document !== 'undefined' && document.getElementById ? document.getElementById('lm-dc-toasts') : null;
+        if (box && box.classList) box.classList.toggle('lm-dc-passive', on);
     }
     /* the notice's look (once per page): the theme's window panel, its accent on top, top centre below the
      * top HUD line; on a phone a little lower and narrower; no motion of its own */

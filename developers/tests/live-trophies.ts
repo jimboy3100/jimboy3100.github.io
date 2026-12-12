@@ -1678,12 +1678,23 @@ async function noticeTests(): Promise<void> {
     wTsr.success = (m, t2, o2) => { wOpts.push(o2 || {}); return wSuccess0(m, t2, o2); };
     w.conn.play = false;
     w.ctx['lmMbLiving'] = () => 1;
+    /* the notices' container (its pass-through class) */
+    const wBox = new Set<string>(), wDoc = w.ctx['document'] as { getElementById(id: string): unknown };
+    const wGet = wDoc.getElementById;
+    wDoc.getElementById = (id: string) => id === 'lm-dc-toasts' ? { classList: { toggle: (c: string, on: boolean) => { if (on) wBox.add(c); else wBox.delete(c); } } } : wGet(id);
     w.idb.state.fail = false;
     await until(() => success(w).length > 0);
     await quiet();
     check('N1c the main player dead and a multibox unit playing on (lmMbLiving): the notice lets the pointer through and is not tapped away, as while the main player plays',
-        wOpts.length === 1 && / lm-dc-passive$/.test(String(wOpts[0]!['positionClass'])) && wOpts[0]!['tapToDismiss'] === false, wOpts);
+        wOpts.length === 1 && / lm-dc-passive$/.test(String(wOpts[0]!['positionClass'])) && wOpts[0]!['tapToDismiss'] === false && wBox.has('lm-dc-passive'), [wOpts, [...wBox]]);
     w.ctx['lmMbLiving'] = undefined;
+    /* the game ends while the notice is up (the menu comes): clickable; Play hides the menu again: taps go to the game */
+    w.emit('menuVisibility', { visible: true });
+    const wMenu = wBox.has('lm-dc-passive');
+    w.emit('menuVisibility', { visible: false });
+    check('N1d a notice still up when the menu comes back is clickable there, and lets the pointer through again once Play hides the menu (a notice shown in the menu at a death stayed over the next game)',
+        !wMenu && wBox.has('lm-dc-passive'), [wMenu, [...wBox]]);
+    wDoc.getElementById = wGet;
     check('N3 a failed write announces nothing (no award stored); the retry that commits announces the badge once',
         whileFailing === 0 && storedWhileFailing === 0 && success(w).length === 1 && success(w)[0]!.indexOf(inToast('modules.daily.unlocked', { name: 'T1' })) >= 0 &&
         success(w)[0]!.indexOf('modules.daily.plusOne') >= 0 && (w.idb.data.get('awards') || new Map()).size === 1, [whileFailing, storedWhileFailing, success(w)]);
