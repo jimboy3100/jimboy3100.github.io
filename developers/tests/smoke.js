@@ -54,6 +54,8 @@ const mobile = process.argv[6] === 'mobile';
 const swaps = {};
 String(process.env['SMOKE_SWAP'] || '').split(';').forEach(p => { const i = p.indexOf('='); if (i > 0)
     swaps[p.slice(0, i).trim().replace(/^\//, '')] = p.slice(i + 1).trim(); });
+/* routes set by a probe (__lmInput type 'route'): a repository file served late (delay ms) or failed */
+const routes = {};
 const blocked = String(process.env['SMOKE_BLOCK'] || '').split(',').map(h => h.trim().toLowerCase()).filter(h => /^[a-z0-9.-]+$/.test(h));
 if (!repo || !out) {
     console.log('usage: node smoke.js <repoDir> <outDir> [seconds] [url] [mobile]');
@@ -254,6 +256,13 @@ function probeMark(name) {
             if (rel === '')
                 rel = 'index.html';
             const swap = swaps[rel];
+            const route = routes[rel];
+            if (route && route.fail) {
+                send('Fetch.failRequest', { requestId: params.requestId, errorReason: 'ConnectionRefused' });
+                return;
+            }
+            if (route && route.delay > 0)
+                await sleep(route.delay);
             const file = swap || path.join(repo, rel);
             if ((u.hostname === 'jimboy3100.github.io' || u.hostname === 'www.legendmod.ml' || u.hostname === 'legendmod.ml') && fs.existsSync(file) && fs.statSync(file).isFile()) {
                 served++;
@@ -297,6 +306,9 @@ function probeMark(name) {
             /* a probe asks for a real click or tap (trusted input, like a player's): window.__lmInput(JSON
              * { id, type: 'click' | 'tap', x, y }) in viewport pixels, or a real key press on the focused
              * element: { id, type: 'key', key, code, keyCode, shift }; window.__lmInputDone(id) is called after.
+             * Also: { type: 'shot', name } (a screenshot to <outDir>/<name>.png), { type: 'viewport', width, height, dpr, mobile }
+             * (another screen; mobile: touch and coarse pointer) { type: 'route', path, delay, fail } (a repository file served late or failed) and
+             * { type: 'touch', phase, points: [{ x, y, id }] } (one phase of a multi-touch sequence).
              * A key with text: '3' types it. Held input: type 'keydown' / 'keyup' (one half of a key press; ctrl / alt / shift modifiers, also on mouse buttons),
              * 'move' { x, y }, 'mousedown' / 'mouseup' { x, y, button: 'left' | 'middle' | 'right' | 'back' | 'forward' } */
             let q = null;
@@ -311,7 +323,33 @@ function probeMark(name) {
             const btnKey = typeof q.button === 'string' && BTN[q.button] ? q.button : 'left';
             /* modifiers held with the input (a mouse button with Shift: Shift + left click) */
             const mods = (q.alt ? 1 : 0) | (q.ctrl ? 2 : 0) | (q.shift ? 8 : 0);
-            if (q.type === 'key' || q.type === 'keydown' || q.type === 'keyup') {
+            if (q.type === 'shot') {
+                /* a screenshot now: <outDir>/<name>.png (letters, digits, - and _ only) */
+                const nm = String(q.name || 'shot').replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 80);
+                const sh = await Promise.race([send('Page.captureScreenshot', { format: 'png' }), sleep(15000)]);
+                if (sh && sh.data)
+                    fs.writeFileSync(path.join(out, nm + '.png'), Buffer.from(sh.data, 'base64'));
+            }
+            else if (q.type === 'viewport') {
+                /* another screen: width x height at dpr; mobile: touch, coarse pointer and no hover (a phone), else a desktop */
+                const mob = !!q.mobile, w = Number(q.width) || 915, h = Number(q.height) || 412;
+                await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: Number(q.dpr) > 0 ? Number(q.dpr) : 1, mobile: mob,
+                    screenOrientation: { type: w >= h ? 'landscapePrimary' : 'portraitPrimary', angle: w >= h ? 90 : 0 } });
+                await send('Emulation.setTouchEmulationEnabled', { enabled: mob, maxTouchPoints: mob ? 5 : 0 });
+                await send('Emulation.setEmulatedMedia', { features: mob ? [{ name: 'pointer', value: 'coarse' }, { name: 'any-pointer', value: 'coarse' }, { name: 'hover', value: 'none' }, { name: 'any-hover', value: 'none' }]
+                        : [{ name: 'pointer', value: 'fine' }, { name: 'any-pointer', value: 'fine' }, { name: 'hover', value: 'hover' }, { name: 'any-hover', value: 'hover' }] });
+            }
+            else if (q.type === 'route') {
+                /* a repository path (as served, e.g. LMexpress/modules/shop/shop.js) served after delay ms, or failed; delay 0 and no fail: normal again */
+                const rp = String(q.path || '').replace(/^\//, '');
+                if (rp) {
+                    if (q.fail || Number(q.delay) > 0)
+                        routes[rp] = { delay: Number(q.delay) || 0, fail: !!q.fail };
+                    else
+                        delete routes[rp];
+                }
+            }
+            else if (q.type === 'key' || q.type === 'keydown' || q.type === 'keyup') {
                 const k = { key: String(q.key || ''), code: String(q.code || q.key || ''), windowsVirtualKeyCode: Number(q.keyCode) || 0, nativeVirtualKeyCode: Number(q.keyCode) || 0, modifiers: mods };
                 /* text: the key also types it into the focused field (a rawKeyDown types nothing) */
                 if (q.type !== 'keyup')
@@ -328,6 +366,13 @@ function probeMark(name) {
             }
             else if (q.type === 'mouseup') {
                 await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: btnKey, buttons: 0, clickCount: 1, modifiers: mods });
+            }
+            else if (q.type === 'touch') {
+                /* a touch phase with several fingers (touchStart / touchMove / touchEnd / touchCancel), points [{ x, y, id }]:
+                 * a real multi-touch sequence, a finger held, or a touch that never ends */
+                const ph = String(q.phase || ''), pts = Array.isArray(q.points) ? q.points : [];
+                if (/^touch(Start|Move|End|Cancel)$/.test(ph))
+                    await send('Input.dispatchTouchEvent', { type: ph, touchPoints: pts.map(p => ({ x: Number(p.x) || 0, y: Number(p.y) || 0, id: Number(p.id) || 0 })) });
             }
             else if (q.type === 'tap') {
                 await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
