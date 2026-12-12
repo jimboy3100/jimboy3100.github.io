@@ -23,6 +23,7 @@
     const corners = ['patrolA', 'patrolB', 'patrolC', 'patrolD'];
     const CORNER_SECTORS = [0, 2, 6, 8];
     const cornerNames = ['North-west corner captures', 'North-east corner captures', 'South-west corner captures', 'South-east corner captures'];
+    const cornerIds = ['patrol-nw', 'patrol-ne', 'patrol-sw', 'patrol-se'];
     // the eight outer sectors in ring order (clockwise from the north-west corner)
     const RING = [0, 1, 2, 5, 8, 7, 6, 3];
     const WIDTH = 14142.135623730952, MARGIN = 300, HOLD_MS = 5000, MAX_GAP_MS = 2000;
@@ -218,8 +219,9 @@
         date: '01-20', revision: 1, schema: 1, capabilities, revisions: { 'observe.source': 2, 'rank.fresh': 2 },
         create: initial => new January20(initial), restore, project: f => f,
         objectives: (p, slot) => {
+            /* objective ids follow the SDK's row rule (lower case, digits, - and _): the checkpoint keys patrolA-D are not ids */
             if (slot === 2)
-                return corners.map((k, i) => ({ id: k, label: cornerNames[i], current: p[k], target: PATROL, done: p[k] >= PATROL, unit: 'count' }));
+                return corners.map((k, i) => ({ id: cornerIds[i], label: cornerNames[i], current: p[k], target: PATROL, done: p[k] >= PATROL, unit: 'count' }));
             const k = ['explorer', '', 'hunter', 'traveller', 'master'][slot - 1];
             return [{ id: k, label: labels[slot - 1], current: p[k], target: 1, done: p[k] >= 1, unit: 'count' }];
         }

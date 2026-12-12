@@ -977,6 +977,21 @@ async function candidateTests(): Promise<void> {
     const proDesc = json('LMexpress/challenges/sdk/candidates/01-06-r1/description.json') as {date:string;revision:number;apiVersion:number;capabilities:string[];trials:{slot:number;trophies:number}[]};
     const day22 = json('LMexpress/challenges/days/01-22/r1/description.json') as {title:string};
     check('K4b the PRO GAMING candidate (01-22) negotiates and matches its description; category 01-22 publishes its own package, not the candidate', C.negotiate(pro.requiredCapabilities,A.descriptor,A.mode).ok && manifest.days.some(d => d.date === '01-22' && d.revision === 1) && day22.title !== (proDesc as unknown as {title:string}).title && proDesc.date === '01-22' && proDesc.revision === 1 && proDesc.apiVersion === 3 && proDesc.capabilities.join() === pro.requiredCapabilities.map(x=>x.id).join() && proDesc.trials.length === 5 && proDesc.trials.every((t,i)=>t.slot===i+1&&t.trophies===i+1), proDesc);
+    /* every published day's progress rows pass the runtime's row rule (trophy-core.ts progressRows: id lower case,
+     * digits, - and _, at most 32; a label of at most 80; a unit of at most 16; at most 8 rows a slot): a row that
+     * does not faults the day at its first save (#223 certification: Day 20's patrolA ids; B2-5: Day 8's captureMass) */
+    const rowBad: string[] = [];
+    for (const d of manifest.days) {
+        const C2 = core(), file = 'LMexpress/challenges/days/' + d.date + '/r' + d.revision + '/day.js';
+        const g = await C2.loadDay(d.date, d.revision, async () => { new Function('DailyTrophies', read(file))(C2); });
+        const m = g.create(null);
+        for (const slot of [1, 2, 3, 4, 5] as const) {
+            const rows = m.progress(slot);
+            if (rows.length < 1 || rows.length > 8) rowBad.push(d.date + '/' + slot + ' rows ' + rows.length);
+            for (const o of rows) if (!/^[a-z0-9][a-z0-9_-]{0,31}$/.test(o.id) || !o.label.trim() || o.label.length > 80 || o.unit.length > 16) rowBad.push(d.date + '/' + slot + ' ' + o.id);
+        }
+    }
+    check('K4c every published day (31) gives progress rows the runtime accepts in all five slots (ids, labels, units, row count)', rowBad.length === 0 && manifest.days.length === 31, rowBad);
     /* through the SDK runtime with an adapter that offers everything they need: frames they accept */
     for (let i = 0; i < 3; i++) {
         const day = days[i] as TrophyGroupedDay, ids = JAN[i] as readonly string[];
