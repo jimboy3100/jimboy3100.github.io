@@ -25,13 +25,13 @@ function loadCineVm(withDom) {
         tAt: (pos) => pos * 40,
         shownPos: () => 0,
         seekTime: () => { },
-        setSpeed: (v) => { coreObj.P.speed = v; },
-        play: () => { coreObj.P.playing = true; },
-        pause: () => { coreObj.P.playing = false; },
+        setSpeed: (v) => { coreObj['P'].speed = v; },
+        play: () => { coreObj['P'].playing = true; },
+        pause: () => { coreObj['P'].playing = false; },
         fmtTime: (ms) => Math.round(ms) + 'ms'
     };
     const tracked = { tracksStopped: 0, downloads: 0, ctxClosed: 0, recStopped: 0, warnCalls: 0, toasts: [], bgThrows: true, gameTainted: false, recCtorThrows: false, drawCalls: 0, canvasAlloc: 0, activeCanvasTag: 'none' };
-    coreObj.toast = (kind, text) => { if (kind === 'warning')
+    coreObj['toast'] = (kind, text) => { if (kind === 'warning')
         tracked.warnCalls++; tracked.toasts.push({ k: String(kind), text: String(text || '') }); };
     let bgCv = null;
     let gameCv = null;
@@ -117,8 +117,8 @@ function loadCineVm(withDom) {
         bgCv = makeCanvas('bg', 1920, 1080);
         gameCv = makeCanvas('canvas', 1920, 1080);
         pixiCv = makeCanvas('pixi', 1920, 1080);
-        ctx.HTMLCanvasElement = FakeHTMLCanvasElement;
-        ctx.document = {
+        ctx['HTMLCanvasElement'] = FakeHTMLCanvasElement;
+        ctx['document'] = {
             hidden: false,
             activeElement: null,
             head: { appendChild() { } },
@@ -151,12 +151,12 @@ function loadCineVm(withDom) {
             } },
             createTextNode: (t) => ({ textContent: t })
         };
-        ctx.MediaRecorder = FakeMediaRecorder;
-        ctx.Blob = Blob;
-        ctx.URL = { createObjectURL: () => 'blob:mock', revokeObjectURL: () => { } };
-        ctx.requestAnimationFrame = (fn) => { const id = rafId++; rafQueue.set(id, fn); return id; };
-        ctx.cancelAnimationFrame = (id) => { rafQueue.delete(id); };
-        ctx.AudioContext = class {
+        ctx['MediaRecorder'] = FakeMediaRecorder;
+        ctx['Blob'] = Blob;
+        ctx['URL'] = { createObjectURL: () => 'blob:mock', revokeObjectURL: () => { } };
+        ctx['requestAnimationFrame'] = (fn) => { const id = rafId++; rafQueue.set(id, fn); return id; };
+        ctx['cancelAnimationFrame'] = (id) => { rafQueue.delete(id); };
+        ctx['AudioContext'] = class {
             constructor() {
                 this.currentTime = 0;
             }
@@ -169,16 +169,16 @@ function loadCineVm(withDom) {
     }
     /* the session override layer the Cinematic tools force their settings through: the real
      * setting-writer.js (lmSettingsOverride / lmSettingsOverrideView), its schema helpers stubbed */
-    ctx.lmSettingValue = (_k, v) => v;
-    ctx.lmCellPhysicsSync = () => { };
-    ctx.lmSchemaBoolean = (v) => !!v;
-    ctx.lmCellPhysicsFromJelly = () => undefined;
-    ctx.window = ctx;
+    ctx['lmSettingValue'] = (_k, v) => v;
+    ctx['lmCellPhysicsSync'] = () => { };
+    ctx['lmSchemaBoolean'] = (v) => !!v;
+    ctx['lmCellPhysicsFromJelly'] = () => undefined;
+    ctx['window'] = ctx;
     vm.createContext(ctx);
     vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress', 'engine', 'core', 'settings', 'setting-writer.js'), 'utf8'), ctx);
     const code = fs.readFileSync(path.join(ROOT, 'LMexpress', 'modules', 'replaystudio', 'replaystudio-cine.js'), 'utf8');
     vm.runInContext(code, ctx);
-    const rs = ctx.LMReplayStudio;
+    const rs = ctx['LMReplayStudio'];
     return { ctx, rs, cine: rs.cine, pure: rs.cine._pure, coreObj, tracked, bgCv, gameCv, pixiCv, rafQueue, makeCanvas };
 }
 /* 1. Camera track interpolation, cuts, clamping & determinism */
@@ -264,28 +264,28 @@ function loadCineVm(withDom) {
     const { ctx, pure } = loadCineVm(false);
     const okReplay = pure.canEnterCinematic();
     /* in a replay legendmod is the replay connection: play is the recorded life being watched */
-    ctx.legendmod.play = true;
+    ctx['legendmod']['play'] = true;
     const okRecordedLife = pure.canEnterCinematic();
-    ctx.legendmod.play = false;
+    ctx['legendmod']['play'] = false;
     check('mode guards: a replay whose recorded player is alive (replay connection play) stays usable', okRecordedLife.ok === true, okRecordedLife.reason);
-    ctx.lmSessionType = () => 'live';
+    ctx['lmSessionType'] = () => 'live';
     const blkSession = pure.canEnterCinematic();
-    ctx.lmSessionType = () => 'replay';
-    ctx.legendmod.play = true;
-    ctx.LMReplayStudio && (ctx.LMReplayStudio.core.inReplay = () => false);
+    ctx['lmSessionType'] = () => 'replay';
+    ctx['legendmod']['play'] = true;
+    ctx['LMReplayStudio'] && (ctx['LMReplayStudio'].core.inReplay = () => false);
     const blkMain = pure.canEnterCinematic();
-    ctx.legendmod.play = false;
-    ctx.spects.push({ player: true, playerCellIDs: [1] });
+    ctx['legendmod']['play'] = false;
+    ctx['spects'].push({ player: true, playerCellIDs: [1] });
     const blkUnit = pure.canEnterCinematic();
-    ctx.spects.length = 0;
-    ctx.LMPractice.on = true;
+    ctx['spects'].length = 0;
+    ctx['LMPractice']['on'] = true;
     const blkPrac = pure.canEnterCinematic();
     check('mode guards: permits pure replay, blocks live session, P1 alive, active multibox unit alive, and Practice arena', okReplay.ok && !blkSession.ok && !blkMain.ok && !blkUnit.ok && !blkPrac.ok);
 }
 /* 7. Compositor source selection (PixiJS vs Canvas2D), CORS taint safety, export cancellation & cleanup */
 {
     const env = loadCineVm(true);
-    const doc = env.ctx.document;
+    const doc = env.ctx['document'];
     const origCreate = doc.createElement;
     const btns = new Map();
     doc.createElement = function (tag) {
@@ -301,12 +301,12 @@ function loadCineVm(withDom) {
         return node;
     };
     const host = doc.createElement('div');
-    const dr = env.ctx.drawRender;
+    const dr = env.ctx['drawRender'];
     dr._lmPixi = { state: 'ready', lost: false, canvas: env.pixiCv };
-    env.coreObj.P.speed = 1.75;
-    env.coreObj.P.dir = -1;
-    env.coreObj.P.inMs = 1500;
-    env.coreObj.P.outMs = 9500;
+    env.coreObj['P'].speed = 1.75;
+    env.coreObj['P'].dir = -1;
+    env.coreObj['P'].inMs = 1500;
+    env.coreObj['P'].outMs = 9500;
     env.cine.mount(host);
     const firstChildRef = host.children[1];
     env.cine.paint();
@@ -321,17 +321,17 @@ function loadCineVm(withDom) {
     if (exportBtn)
         exportBtn.click();
     const busyDuringExport = env.cine.isBusy();
-    const forcedDirDuringExport = env.coreObj.P.dir === 1;
+    const forcedDirDuringExport = env.coreObj['P'].dir === 1;
     const firstRaf = env.rafQueue.values().next().value;
     if (firstRaf)
         firstRaf();
-    env.coreObj.P.speed = 3.5;
+    env.coreObj['P'].speed = 3.5;
     env.cine.cancel('stopped');
     const busyAfterCancel = env.cine.isBusy();
-    const pAfter = env.coreObj.P;
-    const dsAfter = env.ctx.defaultmapsettings;
+    const pAfter = env.coreObj['P'];
+    const dsAfter = env.ctx['defaultmapsettings'];
     const restoredTransport = pAfter.speed === 1.75 && pAfter.dir === -1 && pAfter.inMs === 1500 && pAfter.outMs === 9500 &&
-        !pAfter.playing && !dsAfter.noNames && !dsAfter.hideChat && env.ctx._lmReplayCineCam === null;
+        !pAfter.playing && !dsAfter.noNames && !dsAfter.hideChat && env.ctx['_lmReplayCineCam'] === null;
     env.cine.onDispose('left');
     check('compositor & cleanup: PixiJS selected over #canvas, CORS background skipped safely, MediaRecorder export starts/cancels cleanly', pickedPixiAfterMount && warnedOnTaint && busyDuringExport && forcedDirDuringExport && !busyAfterCancel &&
         env.tracked.tracksStopped >= 1 && env.tracked.recStopped >= 1 && env.tracked.downloads === 0);
@@ -341,9 +341,9 @@ function loadCineVm(withDom) {
 {
     const env = loadCineVm(true);
     let nowMs = 1000;
-    env.ctx.performance.now = () => nowMs;
-    env.coreObj.P.ff = { pending: true };
-    const doc = env.ctx.document;
+    env.ctx['performance'].now = () => nowMs;
+    env.coreObj['P'].ff = { pending: true };
+    const doc = env.ctx['document'];
     const origCreate = doc.createElement;
     const btns = [];
     doc.createElement = function (tag) {
@@ -371,7 +371,7 @@ function loadCineVm(withDom) {
 /* 9. Recording switch or deletion cancels active export cleanly */
 {
     const env = loadCineVm(true);
-    const doc = env.ctx.document;
+    const doc = env.ctx['document'];
     const origCreate = doc.createElement;
     const btns = [];
     doc.createElement = function (tag) {
@@ -390,7 +390,7 @@ function loadCineVm(withDom) {
     if (expBtn)
         expBtn.click();
     const busyBeforeSwitch = env.cine.isBusy();
-    env.coreObj.REC = { key: 'wss://us.arena:2', n: 80, endT: 12000, marks: [], side: { s: [] } };
+    env.coreObj['REC'] = { key: 'wss://us.arena:2', n: 80, endT: 12000, marks: [], side: { s: [] } };
     env.cine.paint();
     check('recording switch guard: switching active REC immediately cancels running export with zero downloads', busyBeforeSwitch && !env.cine.isBusy() && env.tracked.downloads === 0 && env.tracked.tracksStopped >= 1);
 }
@@ -398,7 +398,7 @@ function loadCineVm(withDom) {
  * cancels the export nor locks the panel (it did: the guard read it as live play) */
 {
     const env = loadCineVm(true);
-    const doc = env.ctx.document;
+    const doc = env.ctx['document'];
     const origCreate = doc.createElement;
     const btns = [];
     doc.createElement = function (tag) {
@@ -418,7 +418,7 @@ function loadCineVm(withDom) {
     if (expBtn)
         expBtn.click();
     runRafs(); /* beginCapture: the recorder starts */
-    env.ctx.legendmod.play = true; /* the recorded spawn packet */
+    env.ctx['legendmod'].play = true; /* the recorded spawn packet */
     runRafs(); /* a composed frame */
     env.cine.paint(); /* Replay Studio's 250 ms repaint */
     const stillExporting = env.cine.isBusy() && env.tracked.recStopped === 0 && env.tracked.drawCalls > 0;
@@ -430,13 +430,13 @@ function loadCineVm(withDom) {
 {
     const env = loadCineVm(true);
     let nowMs = 1000;
-    env.ctx.performance.now = () => nowMs;
+    env.ctx['performance'].now = () => nowMs;
     const recs = [];
-    const OrigMR = env.ctx.MediaRecorder;
-    env.ctx.MediaRecorder = class extends OrigMR {
+    const OrigMR = env.ctx['MediaRecorder'];
+    env.ctx['MediaRecorder'] = class extends OrigMR {
         constructor(s, o) { super(s, o); recs.push(this); }
     };
-    const doc = env.ctx.document;
+    const doc = env.ctx['document'];
     const origCreate = doc.createElement;
     const btns = [];
     doc.createElement = function (tag) {
@@ -479,11 +479,11 @@ function loadCineVm(withDom) {
     store[curKey] = env.pure.makeDefaultProject(curKey, 20000);
     for (let i = 0; i < 14; i++)
         store['wss://old.arena:' + i + ':10'] = env.pure.makeDefaultProject('wss://old.arena:' + i + ':10', 20000);
-    env.ctx.lmUtil = {
+    env.ctx['lmUtil'] = {
         lsGetJson: () => JSON.parse(JSON.stringify(store)),
         lsSetJson: (_k, v) => { store = JSON.parse(JSON.stringify(v)); }
     };
-    const doc = env.ctx.document;
+    const doc = env.ctx['document'];
     const origCreate = doc.createElement;
     const btns = [];
     doc.createElement = function (tag) {
@@ -500,7 +500,7 @@ function loadCineVm(withDom) {
     const lbBtn = btns.find((b) => String(b.textContent || '').includes('cineLetterboxFull'));
     if (lbBtn)
         lbBtn.click(); /* an edit of the first stored project */
-    env.coreObj.REC = { key: 'wss://new.arena:7', n: 30, endT: 15000, marks: [], side: { s: [] } };
+    env.coreObj['REC'] = { key: 'wss://new.arena:7', n: 30, endT: 15000, marks: [], side: { s: [] } };
     env.cine.paint();
     if (lbBtn)
         lbBtn.click(); /* an edit of a new recording: 16 projects, one goes */
@@ -520,14 +520,14 @@ function loadCineVm(withDom) {
         { sourceMs: 9000, x: 0, y: 0, zoom: 0.8, easing: 'smoothstep', followCam: true, auto: true }
     ];
     let store = { [curKey]: proj };
-    env.ctx.lmUtil = {
+    env.ctx['lmUtil'] = {
         lsGetJson: () => JSON.parse(JSON.stringify(store)),
         lsSetJson: (_k, v) => { store = JSON.parse(JSON.stringify(v)); }
     };
-    env.coreObj.REC.marks = [
+    env.coreObj['REC'].marks = [
         { k: 'kill', t: 1000, v: 500, n: 1 }, { k: 'virus', t: 5500, v: 0, n: 1 }, { k: 'split', t: 12000, v: 0, n: 2 }
     ];
-    const doc = env.ctx.document;
+    const doc = env.ctx['document'];
     const origCreate = doc.createElement;
     const btns = [];
     doc.createElement = function (tag) {
@@ -564,8 +564,8 @@ function loadCineVm(withDom) {
     /* C02: Live session (mixed replay + a live multibox unit: the units keep their own live sockets)
      * must do ZERO drawImage calls and ZERO canvas allocations */
     const liveEnv = loadCineVm(true);
-    liveEnv.ctx.spects.push({ player: true, playerCellIDs: [7] });
-    const host = liveEnv.ctx.document.createElement('div');
+    liveEnv.ctx['spects'].push({ player: true, playerCellIDs: [7] });
+    const host = liveEnv.ctx['document'].createElement('div');
     const allocBefore = liveEnv.tracked.canvasAlloc;
     const drawBefore = liveEnv.tracked.drawCalls;
     liveEnv.cine.mount(host);
@@ -577,7 +577,7 @@ function loadCineVm(withDom) {
     /* C09 + C11 + C12: tainted game canvas rejected cleanly; shared recorder lock blocks concurrent capture; visibilitychange aborts export */
     const expEnv = loadCineVm(true);
     expEnv.tracked.gameTainted = true;
-    const doc = expEnv.ctx.document;
+    const doc = expEnv.ctx['document'];
     const origCreate = doc.createElement;
     const btns = [];
     doc.createElement = function (tag) {
@@ -597,11 +597,11 @@ function loadCineVm(withDom) {
         expBtn.click();
     const blockedTainted = !expEnv.cine.isBusy() && expEnv.tracked.warnCalls >= 1;
     expEnv.tracked.gameTainted = false;
-    expEnv.ctx.LMReplayStudio.isRecorderBusy = () => true;
+    expEnv.ctx['LMReplayStudio'].isRecorderBusy = () => true;
     if (expBtn)
         expBtn.click();
     const blockedSharedLock = !expEnv.cine.isBusy();
-    expEnv.ctx.LMReplayStudio.isRecorderBusy = () => false;
+    expEnv.ctx['LMReplayStudio'].isRecorderBusy = () => false;
     if (expBtn)
         expBtn.click();
     const startedNow = expEnv.cine.isBusy();
@@ -615,27 +615,27 @@ function loadCineVm(withDom) {
 {
     const env = loadCineVm(true);
     let playCalls = 0, pauseCalls = 0;
-    env.coreObj.play = (dir) => {
+    env.coreObj['play'] = (dir) => {
         playCalls++;
-        env.coreObj.P.playing = true;
+        env.coreObj['P'].playing = true;
         if (dir)
-            env.coreObj.P.dir = dir;
+            env.coreObj['P'].dir = dir;
     };
-    env.coreObj.pause = () => {
+    env.coreObj['pause'] = () => {
         pauseCalls++;
-        env.coreObj.P.playing = false;
+        env.coreObj['P'].playing = false;
     };
-    env.coreObj.seekTime = (t, autoPlay) => {
-        env.coreObj.P._seekTarget = t;
+    env.coreObj['seekTime'] = (t, autoPlay) => {
+        env.coreObj['P']._seekTarget = t;
         if (autoPlay)
-            env.coreObj.P.playing = true;
+            env.coreObj['P'].playing = true;
     };
-    env.coreObj.P.playing = false;
-    env.coreObj.P.dir = -1;
-    env.coreObj.P.speed = 2.0;
-    env.coreObj.P.inMs = 1200;
-    env.coreObj.P.outMs = 8200;
-    const doc = env.ctx.document;
+    env.coreObj['P'].playing = false;
+    env.coreObj['P'].dir = -1;
+    env.coreObj['P'].speed = 2.0;
+    env.coreObj['P'].inMs = 1200;
+    env.coreObj['P'].outMs = 8200;
+    const doc = env.ctx['document'];
     const origCreate = doc.createElement;
     const btns = [];
     doc.createElement = function (tag) {
@@ -654,11 +654,11 @@ function loadCineVm(withDom) {
     const prevBtn = findBtn('Preview');
     if (prevBtn)
         prevBtn.click();
-    const playingDuringPreview = env.coreObj.P.playing;
+    const playingDuringPreview = env.coreObj['P'].playing;
     const stopBtn = findBtn('Stop');
     if (stopBtn)
         stopBtn.click();
-    const p1 = env.coreObj.P;
+    const p1 = env.coreObj['P'];
     const restoredPausedAfterStop = !p1.playing && p1.dir === -1 && p1.speed === 2.0 && p1.inMs === 1200 && p1.outMs === 8200 && pauseCalls >= 1 && playCalls === 0;
     /* Start Export directly while Preview is active, then cancel -> pre-preview transport survives */
     const prevBtn2 = findBtn('Preview');
@@ -668,7 +668,7 @@ function loadCineVm(withDom) {
     if (expBtn)
         expBtn.click();
     env.cine.cancel('stopped');
-    const p2 = env.coreObj.P;
+    const p2 = env.coreObj['P'];
     const restoredPrePreviewAfterExport = !p2.playing && p2.dir === -1 && p2.speed === 2.0 && p2.inMs === 1200 && p2.outMs === 8200;
     check('preview/export state machine: Stop Preview pauses when originally paused & Export during Preview keeps pre-preview transport', playingDuringPreview && restoredPausedAfterStop && restoredPrePreviewAfterExport);
 }
@@ -676,14 +676,14 @@ function loadCineVm(withDom) {
 {
     const env = loadCineVm(true);
     let nowMs = 1000;
-    env.ctx.performance.now = () => nowMs;
+    env.ctx['performance'].now = () => nowMs;
     let seekCount = 0;
-    env.coreObj.seekTime = (t) => {
+    env.coreObj['seekTime'] = (t) => {
         seekCount++;
-        env.coreObj.P._seekTarget = t;
+        env.coreObj['P']._seekTarget = t;
     };
-    env.coreObj.tAt = () => 0; /* simulate drift */
-    const doc = env.ctx.document;
+    env.coreObj['tAt'] = () => 0; /* simulate drift */
+    const doc = env.ctx['document'];
     const origCreate = doc.createElement;
     const btns = [];
     doc.createElement = function (tag) {
@@ -716,9 +716,9 @@ function loadCineVm(withDom) {
     nowMs = 1500; /* +500ms moderate drift -> gently speeds up replay without seekTime() or clock split */
     const drawsBeforeTrim = env.tracked.drawCalls;
     drainNextRaf();
-    const speedAdjusted = env.coreObj.P.speed > 1.2 && env.tracked.drawCalls > drawsBeforeTrim && seekCount === 1;
+    const speedAdjusted = env.coreObj['P'].speed > 1.2 && env.tracked.drawCalls > drawsBeforeTrim && seekCount === 1;
     /* Mid-export P.ff blocking seek > 600ms aborts export cleanly with zero downloads */
-    env.coreObj.P.ff = { pending: true };
+    env.coreObj['P'].ff = { pending: true };
     nowMs = 1600;
     drainNextRaf();
     nowMs = 2300; /* 700ms stuck in P.ff (> 600ms desync cap) */
@@ -730,7 +730,7 @@ function loadCineVm(withDom) {
 {
     /* C25: sticky taint on failed probe does NOT poison subsequent valid export */
     const env = loadCineVm(true);
-    const doc = env.ctx.document;
+    const doc = env.ctx['document'];
     const origCreate = doc.createElement;
     const btns = [];
     const sels = [];
@@ -762,20 +762,20 @@ function loadCineVm(withDom) {
     const recoveredAfterTaint = env.cine.isBusy();
     env.cine.cancel('reset');
     /* C27: failed MediaRecorder construction leaves NO stale backup from earlier attempt */
-    env.coreObj.P.speed = 2.5;
+    env.coreObj['P'].speed = 2.5;
     env.tracked.recCtorThrows = true;
     if (expBtn)
         expBtn.click();
     const failedCtorNotBusy = !env.cine.isBusy();
     env.tracked.recCtorThrows = false;
-    env.coreObj.P.speed = 1.5;
+    env.coreObj['P'].speed = 1.5;
     if (expBtn)
         expBtn.click();
     env.cine.cancel('done');
-    const c27CurrentSpeedRestored = env.coreObj.P.speed === 1.5;
+    const c27CurrentSpeedRestored = env.coreObj['P'].speed === 1.5;
     /* C22: 60fps capability check warns on <48 fps & lifts/restores fpsLimit */
-    env.ctx.drawRender.fps = 30;
-    env.ctx.defaultmapsettings.fpsLimit = 30;
+    env.ctx['drawRender'].fps = 30;
+    env.ctx['defaultmapsettings'].fpsLimit = 30;
     const warnBeforeFps = env.tracked.warnCalls;
     const fpsSel = sels[1];
     if (fpsSel && fpsSel._ch) {
@@ -785,16 +785,16 @@ function loadCineVm(withDom) {
     const warnedLowFps = env.tracked.warnCalls > warnBeforeFps;
     if (expBtn)
         expBtn.click();
-    const liftedFpsLimitDuring60 = env.ctx.defaultmapsettings.fpsLimit === 0;
+    const liftedFpsLimitDuring60 = env.ctx['defaultmapsettings'].fpsLimit === 0;
     /* a settings save during the export (a hotkey toggle, pagehide) stores the player's values:
      * lmSettingsUserView reads the override layer; a direct write of defaultmapsettings stored
      * the forced chat/names/fps limit as the player's for good */
-    const savedView = env.ctx.lmSettingsOverrideView();
+    const savedView = env.ctx['lmSettingsOverrideView']();
     const forcedNotSaved = savedView.fpsLimit === 30 && savedView.hideChat === false &&
-        env.ctx.defaultmapsettings.hideChat === true;
+        env.ctx['defaultmapsettings'].hideChat === true;
     check('privacy & fps limit during an export: forced through the override layer, a save meanwhile keeps the player\'s values', forcedNotSaved, JSON.stringify({ fpsLimit: savedView.fpsLimit, hideChat: savedView.hideChat }));
     env.cine.cancel('done');
-    const restoredFpsLimit = env.ctx.defaultmapsettings.fpsLimit === 30;
+    const restoredFpsLimit = env.ctx['defaultmapsettings'].fpsLimit === 30;
     /* C23: identity-safe cell tracking rejects imposter / missing cell */
     const keysC23 = [{ sourceMs: 0, x: 100, y: 100, zoom: 1, easing: 'linear', followCellId: 77, followNick: 'Hero' }];
     const hitC23 = env.pure.evaluateCameraAt(keysC23, 0, { x: 0, y: 0, zoom: 1 }, null, (id, nk) => id === 77 && nk === 'Hero' ? { x: 320, y: 440 } : null);
@@ -818,9 +818,9 @@ void (async function () {
     };
     const env = loadCineVm(true);
     let nowMs = 1000;
-    env.ctx.performance.now = () => nowMs;
-    env.ctx.lmUtil.lsGetJson = () => stored;
-    env.ctx.lmUtil.lsSetJson = (_k, v) => {
+    env.ctx['performance'].now = () => nowMs;
+    env.ctx['lmUtil'].lsGetJson = () => stored;
+    env.ctx['lmUtil'].lsSetJson = (_k, v) => {
         Object.assign(stored, v);
     };
     let confirmAnswer = false;
@@ -830,13 +830,13 @@ void (async function () {
         return confirmAnswer;
     };
     const scheduledTimeouts = [];
-    const origSetTimeout = env.ctx.setTimeout;
+    const origSetTimeout = env.ctx['setTimeout'];
     env.ctx.setTimeout = (fn, _ms) => {
         scheduledTimeouts.push(fn);
         return origSetTimeout(() => { }, 0);
     };
-    env.ctx.legendmod.playerCells = [{ id: 88, name: 'Alice', isPlayerCell: true, x: 500, y: 600 }];
-    const doc = env.ctx.document;
+    env.ctx['legendmod'].playerCells = [{ id: 88, name: 'Alice', isPlayerCell: true, x: 500, y: 600 }];
+    const doc = env.ctx['document'];
     const origCreate = doc.createElement;
     const btns = [];
     const sels = [];
@@ -893,10 +893,10 @@ void (async function () {
         scheduledTimeouts[scheduledTimeouts.length - 1]();
     const c29TimeoutAbortedCleanly = !env.cine.isBusy() && env.tracked.downloads === 0;
     /* C28: completed 60fps export reports compositor FPS wording rather than encoded FPS */
-    const OrigMR = env.ctx.MediaRecorder;
+    const OrigMR = env.ctx['MediaRecorder'];
     let lastRec = null;
     let terminalBytes = 128;
-    env.ctx.MediaRecorder = class extends OrigMR {
+    env.ctx['MediaRecorder'] = class extends OrigMR {
         constructor(s, o) {
             super(s, o);
             lastRec = this;
@@ -974,7 +974,7 @@ void (async function () {
     terminalBytes = 128;
     const createBeforeFailure = doc.createElement;
     let revoked = 0;
-    env.ctx.URL.revokeObjectURL = () => { revoked++; };
+    env.ctx['URL'].revokeObjectURL = () => { revoked++; };
     doc.createElement = function (tag) {
         const node = createBeforeFailure.call(this, tag);
         if (tag === 'a')
@@ -1089,14 +1089,14 @@ void (async function () {
         console.log('LM-B29 diag:', JSON.stringify({ afterA, afterB, undoMetaA, undoShowsMissing, undoExpWarned, redoMatchesB, legacyDeclinedMissing, info: infoSpan ? infoSpan.textContent : '', busy: env.cine.isBusy() }));
     check('audit guard LM-B29: content digest prevents same-name/size/duration collisions and legacy import declines unverified filename match', b29Ok);
     // Same import with an unavailable WebCrypto backend still produces the canonical digest.
-    env.ctx.crypto = { subtle: { digest: () => Promise.reject(new Error('unsupported')) } };
+    env.ctx['crypto'] = { subtle: { digest: () => Promise.reject(new Error('unsupported')) } };
     audInp.files = [mkAudFile('sameTrack.wav', 2, 111)];
     if (audInp._ch)
         audInp._ch.forEach((f) => f());
     await new Promise((r) => origSetTimeout(() => r(undefined), 15));
     check('RA-11-03 rejected WebCrypto falls back to the same canonical identity', stored[key].audio.assetSig === expectedSig(2));
     let closed = 0;
-    env.ctx.AudioContext = class {
+    env.ctx['AudioContext'] = class {
         decodeAudioData() { throw new Error('injected sync decode refusal'); }
         close() { closed++; return Promise.reject(new Error('injected close refusal')); }
     };
@@ -1118,16 +1118,16 @@ void (async function () {
             }
         };
         const env15 = loadCineVm(true);
-        env15.ctx.lmUtil.lsGetJson = () => stored15;
-        env15.ctx.lmUtil.lsSetJson = (_k, v) => {
+        env15.ctx['lmUtil'].lsGetJson = () => stored15;
+        env15.ctx['lmUtil'].lsSetJson = (_k, v) => {
             Object.assign(stored15, v);
         };
         let playheadMs = 2000;
         let seekedMs = -1;
         let seekResumeArg = 'unset';
-        env15.coreObj.tAt = () => playheadMs;
-        env15.coreObj.seekTime = (ms, res) => { seekedMs = ms; seekResumeArg = res; playheadMs = ms; };
-        const doc15 = env15.ctx.document;
+        env15.coreObj['tAt'] = () => playheadMs;
+        env15.coreObj['seekTime'] = (ms, res) => { seekedMs = ms; seekResumeArg = res; playheadMs = ms; };
+        const doc15 = env15.ctx['document'];
         const origCreate15 = doc15.createElement;
         const btns15 = [];
         const sels15 = [];
@@ -1197,14 +1197,14 @@ void (async function () {
         const audioMixOk = Math.abs(audMix.gain - 1.2) < 1e-6 && audMix.trimMs === 2500 && audMix.fadeInMs === 900 && audMix.fadeOutMs === 1500;
         /* Scoped keyboard shortcuts on wrapEl (K adds cam key, [ nudges, typing inside input is ignored, Delete removes) */
         const wrapDiv = divs15.find((d) => !!d._cbs && !!d._cbs['keydown']);
-        const dr15 = env15.ctx.drawRender;
+        const dr15 = env15.ctx['drawRender'];
         dr15.camX = 9500;
         dr15.camY = 200; /* beyond [-7000..7000] map bounds -> triggers out-of-bounds warning */
         let keyPrevented = 0;
         wrapDiv._cbs['keydown'].forEach((fn) => fn({ key: 'k', target: wrapDiv, preventDefault() { keyPrevented++; }, stopPropagation() { } }));
         const camAddedByKey = stored15[key15].cameraTrack.length === 1;
         const covDiv = divs15.find((d) => String(d.textContent || '') === 'cineOutOfBounds');
-        const covWarnShown = covDiv.style.display === '';
+        const covWarnShown = covDiv.style['display'] === '';
         /* Easing selector edits selected cam key */
         const easeSel = sels15.find((s) => s.options.some((o) => o.value === 'cubic'));
         easeSel.value = 'cubic';
@@ -1219,7 +1219,7 @@ void (async function () {
         /* Delete removes selected camera key and hides bounds warning */
         wrapDiv._cbs['keydown'].forEach((fn) => fn({ key: 'Delete', target: wrapDiv, preventDefault() { keyPrevented++; }, stopPropagation() { } }));
         const keyDeleted = stored15[key15].cameraTrack.length === 0;
-        const covWarnCleared = covDiv.style.display === 'none';
+        const covWarnCleared = covDiv.style['display'] === 'none';
         const ok15 = timelineSeekOk && speedAdded && speedEdited && nudgedOk && audioMixOk &&
             camAddedByKey && covWarnShown && easeUpdated && inputIgnored && keyNudged && keyDeleted && covWarnCleared && keyPrevented >= 3;
         if (!ok15)
@@ -1230,10 +1230,10 @@ void (async function () {
     {
         const env16 = loadCineVm(true);
         let nowMs = 1000;
-        env16.ctx.performance.now = () => nowMs;
-        env16.ctx.Blob = function () { return { size: 0 }; };
+        env16.ctx['performance'].now = () => nowMs;
+        env16.ctx['Blob'] = function () { return { size: 0 }; };
         const toasts16 = env16.tracked.toasts;
-        const doc16 = env16.ctx.document;
+        const doc16 = env16.ctx['document'];
         const origCreate16 = doc16.createElement;
         const btns16 = [];
         doc16.createElement = function (tag) {
@@ -1256,7 +1256,7 @@ void (async function () {
         const emptyNoSuccess = env16.tracked.downloads === 0 &&
             toasts16.every((t) => t.k !== 'success') &&
             toasts16.some((t) => t.text.includes('cineExportFailed'));
-        env16.coreObj.P.seekFailed = true;
+        env16.coreObj['P'].seekFailed = true;
         expBtn16.click();
         runRafs();
         const seekFailBlocked = !env16.cine.isBusy() && toasts16.some((t) => t.text === 'recNoSup');
@@ -1265,7 +1265,7 @@ void (async function () {
     /* 17. C33 codec fallback across MediaRecorder ctor rejections + C34 soundtrack failure notifications */
     {
         const env17 = loadCineVm(true);
-        const doc17 = env17.ctx.document;
+        const doc17 = env17.ctx['document'];
         const origCreate17 = doc17.createElement;
         const btns17 = [];
         const inputs17 = [];
@@ -1286,8 +1286,8 @@ void (async function () {
         };
         const triedMimes = [];
         const startedMimes = [];
-        const OrigMR17 = env17.ctx.MediaRecorder;
-        env17.ctx.MediaRecorder = class extends OrigMR17 {
+        const OrigMR17 = env17.ctx['MediaRecorder'];
+        env17.ctx['MediaRecorder'] = class extends OrigMR17 {
             static isTypeSupported(m) { return m === 'video/mp4;codecs=avc1' || m === 'video/webm;codecs=vp9' || m === 'video/webm;codecs=vp8'; }
             constructor(s, o) {
                 super(s, o);
@@ -1318,10 +1318,10 @@ void (async function () {
         env17.cine.cancel();
         /* C34: import real soundtrack so activeMusicBuffer(proj) is active, then force AudioContext ctor failure on export */
         const stored17 = {};
-        env17.ctx.lmUtil.lsGetJson = () => stored17;
-        env17.ctx.lmUtil.lsSetJson = (_k, v) => { Object.assign(stored17, v); };
+        env17.ctx['lmUtil'].lsGetJson = () => stored17;
+        env17.ctx['lmUtil'].lsSetJson = (_k, v) => { Object.assign(stored17, v); };
         let throwExportAudio = false;
-        env17.ctx.AudioContext = function () {
+        env17.ctx['AudioContext'] = function () {
             if (throwExportAudio)
                 throw new Error('AudioContext disabled on export');
             return {
@@ -1349,14 +1349,14 @@ void (async function () {
     {
         const env18 = loadCineVm(true);
         const stored18 = {};
-        env18.ctx.lmUtil.lsGetJson = () => stored18;
-        env18.ctx.lmUtil.lsSetJson = (_k, v) => { Object.assign(stored18, v); };
+        env18.ctx['lmUtil'].lsGetJson = () => stored18;
+        env18.ctx['lmUtil'].lsSetJson = (_k, v) => { Object.assign(stored18, v); };
         let playheadMs = 10000;
         const winListeners = {};
-        env18.ctx.addEventListener = (ev, fn) => {
+        env18.ctx['addEventListener'] = (ev, fn) => {
             (winListeners[ev] = winListeners[ev] || []).push(fn);
         };
-        env18.ctx.removeEventListener = (ev, fn) => {
+        env18.ctx['removeEventListener'] = (ev, fn) => {
             const a = winListeners[ev];
             if (a) {
                 const i = a.indexOf(fn);
@@ -1364,10 +1364,10 @@ void (async function () {
                     a.splice(i, 1);
             }
         };
-        env18.coreObj.REC = { key: 'wss://eu', n: 2, endT: 20000, side: 14000, marks: [] };
-        env18.coreObj.tAt = () => playheadMs;
-        env18.coreObj.seekTime = (ms) => { playheadMs = ms; };
-        const doc18 = env18.ctx.document;
+        env18.coreObj['REC'] = { key: 'wss://eu', n: 2, endT: 20000, side: 14000, marks: [] };
+        env18.coreObj['tAt'] = () => playheadMs;
+        env18.coreObj['seekTime'] = (ms) => { playheadMs = ms; };
+        const doc18 = env18.ctx['document'];
         const origCreate18 = doc18.createElement;
         const btns18 = [];
         const divs18 = [];
@@ -1392,18 +1392,18 @@ void (async function () {
             return n;
         };
         env18.cine.mount(doc18.createElement('div'));
-        const lg18 = env18.ctx.legendmod;
-        const dr18 = env18.ctx.drawRender;
+        const lg18 = env18.ctx['legendmod'];
+        const dr18 = env18.ctx['drawRender'];
         /* C35: recorded server viewport is only [-1500..1500], even though mapMin/Max is [-7000..7000] */
-        lg18.srvViewMinX = -1500;
-        lg18.srvViewMaxX = 1500;
-        lg18.srvViewMinY = -1500;
-        lg18.srvViewMaxY = 1500;
-        dr18.camX = 2400;
-        dr18.camY = 0;
+        lg18['srvViewMinX'] = -1500;
+        lg18['srvViewMaxX'] = 1500;
+        lg18['srvViewMinY'] = -1500;
+        lg18['srvViewMaxY'] = 1500;
+        dr18['camX'] = 2400;
+        dr18['camY'] = 0;
         btns18.find((b) => b.textContent === 'cineAddCam').click();
         const covDiv18 = divs18.find((d) => d.textContent === 'cineOutOfBounds');
-        const c35Ok = covDiv18.style.display === '';
+        const c35Ok = covDiv18.style['display'] === '';
         /* C36: focus on marker button stays intact across repaint without recreating DOM marker */
         const markers1 = btns18.filter((b) => b.className === 'lm-rs-mk');
         createdMarkerCount = markers1.length;
@@ -1439,13 +1439,13 @@ void (async function () {
             key18.cameraTrack[0].sourceMs === beforeHideMs;
         check('cine.onHide(): active timeline marker drag listeners removed cleanly without leaking window mousemove', dragCleanedOnHide, JSON.stringify({ moves: (winListeners['mousemove'] || []).length, ups: (winListeners['mouseup'] || []).length }));
         /* startPreview() stops rAF loop & clears overrides when short (<1000ms) playback ends or pauses */
-        env18.coreObj.REC = { key: 'wss://short', n: 1, endT: 560, side: 14000, marks: [] };
+        env18.coreObj['REC'] = { key: 'wss://short', n: 1, endT: 560, side: 14000, marks: [] };
         playheadMs = 0;
-        env18.coreObj.P.playing = true;
+        env18.coreObj['P'].playing = true;
         btns18.find((b) => b.textContent === 'cinePreview').click();
         const pvStarted = env18.cine.isBusy() && env18.rafQueue.size === 1;
         playheadMs = 560;
-        env18.coreObj.P.playing = false;
+        env18.coreObj['P'].playing = false;
         const pvFrame = Array.from(env18.rafQueue.values())[0];
         env18.rafQueue.clear();
         pvFrame();
@@ -1467,12 +1467,12 @@ void (async function () {
             };
             let saves = 0;
             const envD = loadCineVm(true);
-            envD.ctx.lmUtil.lsGetJson = () => storedD;
-            envD.ctx.lmUtil.lsSetJson = (_k, v) => {
+            envD.ctx['lmUtil'].lsGetJson = () => storedD;
+            envD.ctx['lmUtil'].lsSetJson = (_k, v) => {
                 saves++;
                 Object.assign(storedD, v);
             };
-            const docD = envD.ctx.document;
+            const docD = envD.ctx['document'];
             const origD = docD.createElement;
             const dBtns = [];
             const dInputs = [];
@@ -1526,7 +1526,7 @@ void (async function () {
                 await settle();
             }
             else if (boundary === 'rec') {
-                envD.coreObj.REC = Object.assign({}, envD.coreObj.REC);
+                envD.coreObj['REC'] = Object.assign({}, envD.coreObj['REC']);
             }
             const savesBefore = saves;
             const toastsBefore = envD.tracked.toasts.length;
@@ -1572,14 +1572,14 @@ void (async function () {
                         audio: { enabled: false, fileName: '', trimMs: 0, fadeInMs: 600, fadeOutMs: 1200, gain: 0.85, mute: false, mixReplaySfx: false }
                     }
                 };
-                envE.ctx.lmUtil.lsGetJson = () => storedE;
-                envE.ctx.lmUtil.lsSetJson = (_k, v) => {
+                envE.ctx['lmUtil'].lsGetJson = () => storedE;
+                envE.ctx['lmUtil'].lsSetJson = (_k, v) => {
                     Object.assign(storedE, v);
                 };
                 envE.ctx.removeEventListener = () => { };
                 let clockE = 1000;
-                envE.ctx.performance.now = () => clockE;
-                const docE = envE.ctx.document;
+                envE.ctx['performance'].now = () => clockE;
+                const docE = envE.ctx['document'];
                 const origE = docE.createElement;
                 const eBtns = [];
                 const eInputs = [];

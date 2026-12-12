@@ -108,15 +108,15 @@ function page(opts) {
         core: { sendFbToken: (t) => { sent.push(t); }, sendGplusToken() { } },
         legendmod: { loginConfirmed: false, accessTokenSent: false, serverType: 'agario' }
     };
-    s.window = s;
-    s.self = s;
+    s['window'] = s;
+    s['self'] = s;
     if (opts.fb === 'before')
-        s.FB = fb;
+        s['FB'] = fb;
     /* the loader's boot status (_lmBootStatus) and LM.boot when the page's boot failed */
     if (opts.bootStatus)
-        s._lmBootStatus = opts.bootStatus;
+        s['_lmBootStatus'] = opts.bootStatus;
     if (opts.boot)
-        s.LM = { boot: opts.boot };
+        s['LM'] = { boot: opts.boot };
     /* the page scripts' bare names: the page's (s), else the built-ins */
     const scope = new Proxy(s, {
         has: () => true,
@@ -138,7 +138,7 @@ function page(opts) {
     };
     return {
         s, fb,
-        m: () => { const m = s.master; if (!isMaster(m))
+        m: () => { const m = s['master']; if (!isMaster(m))
             throw new Error('window.master was not created'); return m; }, toasts, logs, attrs, storage, scripts, timers, sent, advance,
         docEvent: (type, target) => (docListeners[type] || []).forEach((fn) => fn({ target, type })),
         stored: () => { const v = JSON.parse(storage.get('storeObjectInfo') || '{}'); return isRecord(v) ? v : {}; }
@@ -167,7 +167,7 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
         p.fb.logins[0].cb(ok('late-tok'));
     check('1. late SDK (FB in the page before master-oauth.js): our FB.init runs at once, the button opens the popup and logs in', initsAtLoad === 1 && opened && p.m().accessToken === 'late-tok' && p.m().context === 'facebook' && hello(p) === '1', JSON.stringify({ initsAtLoad, logins: p.fb.logins.length, toasts: p.toasts, token: p.m().accessToken }));
     const lo = p.fb.logins[0] && p.fb.logins[0].opts;
-    check('    ... the popup asks what agar.io\'s own client asks (agario/bundle_start.js): public_profile,email,user_friends, auth_type rerequest', isRecord(lo) && lo.scope === 'public_profile,email,user_friends' && lo.auth_type === 'rerequest', JSON.stringify(lo));
+    check('    ... the popup asks what agar.io\'s own client asks (agario/bundle_start.js): public_profile,email,user_friends, auth_type rerequest', isRecord(lo) && lo['scope'] === 'public_profile,email,user_friends' && lo['auth_type'] === 'rerequest', JSON.stringify(lo));
     call(p, 'fbAsyncInit');
     check('    ... the SDK calling fbAsyncInit afterwards does not init it twice', p.fb.inits.length === 1, p.fb.inits.length);
     /* a returning Facebook player: the saved login is checked once, not again when the SDK calls fbAsyncInit */
@@ -176,14 +176,14 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
     rp.fb.statuses.forEach((x) => x.cb({ status: 'unknown', authResponse: null }));
     check('    ... nor checks the saved login twice (one getLoginStatus, one console line)', rp.fb.statuses.length === 1 && rp.logs.filter((x) => /not available at load/.test(x)).length === 1, rp.fb.statuses.length);
     const q = page({ fb: 'none' });
-    q.s.FB = q.fb;
+    q.s['FB'] = q.fb;
     call(q, 'fbAsyncInit');
     call(q, 'facebookLogin');
     check('    ... the usual order (the SDK after master-oauth.js calls fbAsyncInit): FB.init once, the popup opens', q.fb.inits.length === 1 && q.fb.logins.length === 1 && !q.toasts.length, JSON.stringify(q.toasts));
     /* a returning Facebook player; the SDK came later but agar.io's own fbAsyncInit replaced ours: the
      * 10 s check runs our init instead of calling the saved login blocked */
     const r = page({ fb: 'none', stored: { loginIntent: '1', context: 'facebook', userInfo: {} } });
-    r.s.FB = r.fb;
+    r.s['FB'] = r.fb;
     r.advance(10000);
     check('    ... the SDK there after 10 s without calling our fbAsyncInit: our init runs, no "blocked", the saved login is checked', r.fb.inits.length === 1 && !warned(r, /blocked/i) && r.fb.statuses.length === 1 && hello(r) === '1', JSON.stringify({ inits: r.fb.inits.length, toasts: r.toasts, statuses: r.fb.statuses.length }));
 }
@@ -224,15 +224,15 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
     nth(p.fb.logins, 0, 'FB.login').cb({ status: 'unknown', authResponse: null });
     const after = p.stored();
     const again = page({ fb: 'none', ...(p.storage.has('storeObjectInfo') ? { stored: p.stored() } : {}) });
-    check('3. a guest cancels the Facebook popup: nothing saved as Facebook, the login buttons visible, also after a reload', during.context !== 'facebook' && after.context !== 'facebook' && after.loginIntent !== '1' && hello(p) === '0' && hello(again) !== '1', JSON.stringify({ during, after, hello: hello(p), reload: hello(again) }));
+    check('3. a guest cancels the Facebook popup: nothing saved as Facebook, the login buttons visible, also after a reload', during['context'] !== 'facebook' && after['context'] !== 'facebook' && after['loginIntent'] !== '1' && hello(p) === '0' && hello(again) !== '1', JSON.stringify({ during, after, hello: hello(p), reload: hello(again) }));
     const g = page({ fb: 'before', stored: { loginIntent: '1', context: 'google', userInfo: {} } });
-    g.s.loggedIn = true;
+    g.s['loggedIn'] = true;
     call(g, 'facebookLogin');
     nth(g.fb.logins, 0, 'FB.login').cb(null);
-    check('    ... a Google player closes the Facebook popup: Google stays the saved login, the session and its menu unchanged', g.stored().context === 'google' && g.stored().loginIntent === '1' && hello(g) === '1', JSON.stringify({ stored: g.stored(), hello: hello(g) }));
+    check('    ... a Google player closes the Facebook popup: Google stays the saved login, the session and its menu unchanged', g.stored()['context'] === 'google' && g.stored()['loginIntent'] === '1' && hello(g) === '1', JSON.stringify({ stored: g.stored(), hello: hello(g) }));
     call(g, 'facebookLogin');
     nth(g.fb.logins, 1, 'FB.login').cb(ok('fb-ok'));
-    check('    ... the popup answers with a token: Facebook is saved then', g.stored().context === 'facebook' && g.stored().loginIntent === '1' && g.m().accessToken === 'fb-ok', JSON.stringify(g.stored()));
+    check('    ... the popup answers with a token: Facebook is saved then', g.stored()['context'] === 'facebook' && g.stored()['loginIntent'] === '1' && g.m().accessToken === 'fb-ok', JSON.stringify(g.stored()));
 }
 /* 4. A returning player whose browser blocks third-party cookies: getLoginStatus answers unknown /
  * not_authorized on every load. The login buttons come back (data-logged-in 0), the saved picture stays as
@@ -244,8 +244,8 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
         const logs0 = p.logs.length;
         nth(p.fb.statuses, 0, 'FB.getLoginStatus').cb({ status, authResponse: null });
         const lines = p.logs.slice(logs0).filter((l) => /facebook/i.test(l));
-        check('4. getLoginStatus ' + status + ' at load: the login buttons again (data-logged-in 0), not logged in, the saved picture kept, one console line and no toast', shown === '1' && hello(p) === '0' && !p.s.loggedIn && !p.m().accessToken && p.attrs['.agario-profile-picture:src'] === 'https://pic/me.png' &&
-            lines.length === 1 && !p.toasts.length && p.stored().context === 'facebook', JSON.stringify({ shown, hello: hello(p), lines, toasts: p.toasts }));
+        check('4. getLoginStatus ' + status + ' at load: the login buttons again (data-logged-in 0), not logged in, the saved picture kept, one console line and no toast', shown === '1' && hello(p) === '0' && !p.s['loggedIn'] && !p.m().accessToken && p.attrs['.agario-profile-picture:src'] === 'https://pic/me.png' &&
+            lines.length === 1 && !p.toasts.length && p.stored()['context'] === 'facebook', JSON.stringify({ shown, hello: hello(p), lines, toasts: p.toasts }));
     }
 }
 /* 5. The token refresh follows the token's own lifetime (authResponse.expiresIn, minus 60 s), not a 5-minute
@@ -279,7 +279,7 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
     call(q, 'facebookLogin');
     nth(q.fb.logins, 0, 'FB.login').cb(ok('tok-1', 3600));
     q.advance(3540 * 1000);
-    const qm = q.s.master, logout = isRecord(qm) ? qm.logout : null;
+    const qm = q.s['master'], logout = isRecord(qm) ? qm['logout'] : null;
     if (typeof logout === 'function')
         Reflect.apply(logout, qm, []);
     const qToasts = q.toasts.length;
@@ -295,22 +295,22 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
     const unit = { name: 'P2' };
     Object.assign(p.s, {
         MultiPending: unit,
-        lmMbLoginReq: (provider) => (p.s.MultiPending ? { unit: p.s.MultiPending, id: 1, provider } : null),
+        lmMbLoginReq: (provider) => (p.s['MultiPending'] ? { unit: p.s['MultiPending'], id: 1, provider } : null),
         lmMbLoginDone: (r) => { if (r)
             done.push(r); return !!r; },
-        lmMbLoginCancelled: (r) => { if (!r || r.provider !== 'facebook' || p.s.MultiPending !== r.unit)
-            return false; cancelled.push(r); p.s.MultiPending = null; return true; }
+        lmMbLoginCancelled: (r) => { if (!r || r.provider !== 'facebook' || p.s['MultiPending'] !== r.unit)
+            return false; cancelled.push(r); p.s['MultiPending'] = null; return true; }
     });
     call(p, 'facebookLogin');
     nth(p.fb.logins, 0, 'FB.login').cb(ok('main-tok'));
-    const mm = p.s.master;
-    check('6. the main Facebook button while a unit waits: the MAIN player logs in, the unit gets nothing, its wait let go with a notice', p.m().accessToken === 'main-tok' && p.m().context === 'facebook' && isRecord(mm) && !mm.accessTokenFB && !done.length && cancelled.length === 1 &&
+    const mm = p.s['master'];
+    check('6. the main Facebook button while a unit waits: the MAIN player logs in, the unit gets nothing, its wait let go with a notice', p.m().accessToken === 'main-tok' && p.m().context === 'facebook' && isRecord(mm) && !mm['accessTokenFB'] && !done.length && cancelled.length === 1 &&
         p.toasts.filter((t) => /fbUnitCancelled/.test(t.msg)).length === 1, JSON.stringify({ token: p.m().accessToken, done: done.length, cancelled: cancelled.length, toasts: p.toasts }));
-    p.s.MultiPending = unit;
-    if (isRecord(mm) && typeof mm.facebookLogin === 'function')
-        Reflect.apply(mm.facebookLogin, mm, ['multibox']);
+    p.s['MultiPending'] = unit;
+    if (isRecord(mm) && typeof mm['facebookLogin'] === 'function')
+        Reflect.apply(mm['facebookLogin'], mm, ['multibox']);
     nth(p.fb.logins, 1, 'FB.login').cb(ok('unit-tok'));
-    check('    ... the unit\'s own flow (master.facebookLogin("multibox")): its token goes to the unit, the main player keeps its login', p.m().accessToken === 'main-tok' && isRecord(mm) && mm.accessTokenFB === 'unit-tok' && done.length === 1, JSON.stringify({ token: p.m().accessToken, done: done.length }));
+    check('    ... the unit\'s own flow (master.facebookLogin("multibox")): its token goes to the unit, the main player keeps its login', p.m().accessToken === 'main-tok' && isRecord(mm) && mm['accessTokenFB'] === 'unit-tok' && done.length === 1, JSON.stringify({ token: p.m().accessToken, done: done.length }));
 }
 /* 7. An answer dropped because the login generation moved on (a logout, a newer login) while the popup was
  * open: one console line, and a short "interrupted, try again" notice when the player's own click (not a
@@ -319,9 +319,9 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
     const interrupted = (p) => p.toasts.filter((t) => /fbInterrupted/.test(t.msg)).length;
     const p = page({ fb: 'before' });
     call(p, 'facebookLogin');
-    p.s._isUserManualLogout = true;
+    p.s['_isUserManualLogout'] = true;
     call(p, 'logout');
-    p.s._isUserManualLogout = false;
+    p.s['_isUserManualLogout'] = false;
     const logs0 = p.logs.length;
     nth(p.fb.logins, 0, 'FB.login').cb(ok('late-tok'));
     const lines = p.logs.slice(logs0).filter((l) => /dropped/i.test(l));
@@ -345,9 +345,9 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
 {
     const p = page({ fb: 'before' });
     const lm = { loginConfirmed: false, accessTokenSent: false, serverType: 'agario', open: true, clientKey: true };
-    p.s.legendmod = lm;
+    p.s['legendmod'] = lm;
     const tried = [];
-    p.s.core = { sendFbToken: (t) => { tried.push(t); if (lm.open && lm.clientKey && !lm.accessTokenSent) {
+    p.s['core'] = { sendFbToken: (t) => { tried.push(t); if (lm.open && lm.clientKey && !lm.accessTokenSent) {
             lm.accessTokenSent = true;
             p.sent.push(t);
         } }, sendGplusToken() { } };
@@ -356,8 +356,8 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
     check('8. the popup logs in on an open connection with its client key: the token is sent at once, not at the next Play', p.sent.join() === 'now-tok', JSON.stringify({ sent: p.sent, tried }));
     const q = page({ fb: 'before' });
     const lq = { loginConfirmed: false, accessTokenSent: false, serverType: 'agario', open: true, clientKey: false };
-    q.s.legendmod = lq;
-    q.s.core = { sendFbToken: (t) => { if (lq.open && lq.clientKey && !lq.accessTokenSent) {
+    q.s['legendmod'] = lq;
+    q.s['core'] = { sendFbToken: (t) => { if (lq.open && lq.clientKey && !lq.accessTokenSent) {
             lq.accessTokenSent = true;
             q.sent.push(t);
         } }, sendGplusToken() { } };
@@ -365,43 +365,43 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
     nth(q.fb.logins, 0, 'FB.login').cb(ok('wait-tok'));
     const early = q.sent.length;
     lq.clientKey = true;
-    const mq = q.s.master;
-    if (isRecord(mq) && typeof mq.login === 'function')
-        Reflect.apply(mq.login, mq, []);
+    const mq = q.s['master'];
+    if (isRecord(mq) && typeof mq['login'] === 'function')
+        Reflect.apply(mq['login'], mq, []);
     check('    ... before the client key: nothing sent yet; the 241 packet\'s master.login() sends it', early === 0 && q.sent.join() === 'wait-tok', JSON.stringify({ early, sent: q.sent }));
     const r = page({ fb: 'before' });
-    r.s.legendmod = { loginConfirmed: true, accessTokenSent: true, serverType: 'agario' };
+    r.s['legendmod'] = { loginConfirmed: true, accessTokenSent: true, serverType: 'agario' };
     call(r, 'facebookLogin');
     nth(r.fb.logins, 0, 'FB.login').cb(ok('again-tok'));
     check('    ... a connection already logged in: no second token on it (agar.io drops a session that gets one)', !r.sent.length, JSON.stringify(r.sent));
     /* Google (GIS / gapi.auth2 call master.doLoginWithGPlus): the same, its token went out only at the next Play */
     const g = page({ fb: 'before' });
     const lg = { loginConfirmed: false, accessTokenSent: false, serverType: 'agario', open: true, clientKey: true };
-    g.s.legendmod = lg;
+    g.s['legendmod'] = lg;
     const gSent = [];
-    g.s.core = { sendFbToken() { }, sendGplusToken: (t) => { if (lg.open && lg.clientKey && !lg.accessTokenSent) {
+    g.s['core'] = { sendFbToken() { }, sendGplusToken: (t) => { if (lg.open && lg.clientKey && !lg.accessTokenSent) {
             lg.accessTokenSent = true;
             gSent.push(t);
         } } };
-    const mg = g.s.master;
-    if (isRecord(mg) && typeof mg.doLoginWithGPlus === 'function')
-        Reflect.apply(mg.doLoginWithGPlus, mg, ['g-tok']);
+    const mg = g.s['master'];
+    if (isRecord(mg) && typeof mg['doLoginWithGPlus'] === 'function')
+        Reflect.apply(mg['doLoginWithGPlus'], mg, ['g-tok']);
     check('    ... a Google login on an open connection with its client key: its token is sent at once too', gSent.join() === 'g-tok' && g.m().context === 'google', JSON.stringify({ sent: gSent, context: g.m().context }));
     /* a logout forgets the Facebook friends of its account: opcode 103 of the next account sent them (sendFBIDS) */
     const f = page({ fb: 'before' });
     call(f, 'facebookLogin');
     nth(f.fb.logins, 0, 'FB.login').cb(ok('a-tok'));
-    const mf = f.s.master;
+    const mf = f.s['master'];
     if (isRecord(mf))
-        mf.fbUsers = [{ id: 'friend-of-a' }];
-    f.s._isUserManualLogout = true;
+        mf['fbUsers'] = [{ id: 'friend-of-a' }];
+    f.s['_isUserManualLogout'] = true;
     call(f, 'logout');
-    check('    ... a logout forgets the account\'s Facebook friends (the next account\'s opcode 103 sent them)', isRecord(mf) && Array.isArray(mf.fbUsers) && mf.fbUsers.length === 0, JSON.stringify(isRecord(mf) ? mf.fbUsers : null));
+    check('    ... a logout forgets the account\'s Facebook friends (the next account\'s opcode 103 sent them)', isRecord(mf) && Array.isArray(mf['fbUsers']) && mf['fbUsers'].length === 0, JSON.stringify(isRecord(mf) ? mf['fbUsers'] : null));
     /* a full storage: saving the login threw inside the popup's answer, before the login itself ran */
     const full = page({ fb: 'before' });
-    const ls = full.s.localStorage;
+    const ls = full.s['localStorage'];
     if (isRecord(ls))
-        ls.setItem = () => { throw new Error('QuotaExceededError'); };
+        ls['setItem'] = () => { throw new Error('QuotaExceededError'); };
     call(full, 'facebookLogin');
     let thrown = '';
     try {
@@ -422,18 +422,18 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
         ['failed=1', { stage: 'loading', failed: 1, executionFailed: 0, optionalFailed: 0 }],
         ['stage=stalled', { stage: 'stalled', failed: 0, executionFailed: 0, optionalFailed: 0 }]]) {
         const p = page({ fb: 'before', bootStatus: bs, stored: { loginIntent: '1', context: 'facebook', userInfo: {} } });
-        const m = p.s.master;
+        const m = p.s['master'];
         let threw = '';
         try {
-            if (!isRecord(m) || typeof m.facebookLogin !== 'function')
+            if (!isRecord(m) || typeof m['facebookLogin'] !== 'function')
                 throw new Error('master.facebookLogin is missing');
-            Reflect.apply(m.facebookLogin, m, []);
+            Reflect.apply(m['facebookLogin'], m, []);
         }
         catch (e) {
             threw = String(e);
         }
-        check('9. boot failed (' + label + '): master-oauth.js stops (no FB.init, the page stays failed), the Facebook button shows ONE "reload the page" notice, no error', !threw && p.fb.inits.length === 0 && !p.fb.logins.length && p.s._lmMasterBootReady === false && unavailable(p) === 1, JSON.stringify({ threw, inits: p.fb.inits.length, ready: p.s._lmMasterBootReady, toasts: p.toasts }));
-        const gen0 = isRecord(m) ? Number(m.authGeneration || 0) : 0;
+        check('9. boot failed (' + label + '): master-oauth.js stops (no FB.init, the page stays failed), the Facebook button shows ONE "reload the page" notice, no error', !threw && p.fb.inits.length === 0 && !p.fb.logins.length && p.s['_lmMasterBootReady'] === false && unavailable(p) === 1, JSON.stringify({ threw, inits: p.fb.inits.length, ready: p.s['_lmMasterBootReady'], toasts: p.toasts }));
+        const gen0 = isRecord(m) ? Number(m['authGeneration'] || 0) : 0;
         let lthrew = '';
         try {
             call(p, 'logout');
@@ -441,13 +441,13 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
         catch (e) {
             lthrew = String(e);
         }
-        check('    ... logout() works: the saved login forgotten, the login buttons back, older login answers invalidated, the notice', !lthrew && !p.storage.has('storeObjectInfo') && hello(p) === '0' && isRecord(m) && Number(m.authGeneration || 0) === gen0 + 1 && unavailable(p) === 2, JSON.stringify({ lthrew, stored: p.storage.get('storeObjectInfo'), hello: hello(p), toasts: p.toasts }));
+        check('    ... logout() works: the saved login forgotten, the login buttons back, older login answers invalidated, the notice', !lthrew && !p.storage.has('storeObjectInfo') && hello(p) === '0' && isRecord(m) && Number(m['authGeneration'] || 0) === gen0 + 1 && unavailable(p) === 2, JSON.stringify({ lthrew, stored: p.storage.get('storeObjectInfo'), hello: hello(p), toasts: p.toasts }));
     }
     const q = page({ fb: 'before', boot: { requiredFailed: true } });
     let qthrew = '';
     try {
         call(q, 'facebookLogin');
-        q.s._lmQuietLogout = true;
+        q.s['_lmQuietLogout'] = true;
         call(q, 'logout');
     }
     catch (e) {
@@ -488,7 +488,7 @@ class BanEl {
     removeChild(c) { const i = this.children.indexOf(c); if (i >= 0)
         this.children.splice(i, 1); c.parentNode = null; return c; }
     focus() { }
-    click() { for (const fn of this.listeners.click || [])
+    click() { for (const fn of this.listeners['click'] || [])
         fn({ stopPropagation() { } }); }
 }
 class BanXhr {
@@ -544,9 +544,9 @@ function banPage(stored, uid) {
         agarioUID: uid,
         console: { log() { }, warn: (...a) => { logs.push(a.map(String).join(' ')); }, error() { } }
     };
-    s.window = s;
-    s.lmWinGet = (n) => s[n];
-    s.lmWinSet = (n, v) => { s[n] = v; };
+    s['window'] = s;
+    s['lmWinGet'] = (n) => s[n];
+    s['lmWinSet'] = (n, v) => { s[n] = v; };
     const scope = new Proxy(s, {
         has: () => true,
         get: (t, k) => (k === Symbol.unscopables ? undefined : typeof k === 'string' && k in t ? t[k] : Reflect.get(globalThis, k))
@@ -556,17 +556,17 @@ function banPage(stored, uid) {
     run(banSrc('LMexpress/modules/server/snez-api.js'));
     run(banSrc('LMexpress/modules/admin/ban-system.js'));
     const admin = () => {
-        const lm = s.LM;
-        if (!isRecord(lm) || !isRecord(lm.admin))
+        const lm = s['LM'];
+        if (!isRecord(lm) || !isRecord(lm['admin']))
             throw new Error('LM.admin is missing');
-        return lm.admin;
+        return lm['admin'];
     };
     const last = () => nth(xhrs, xhrs.length - 1, 'request');
     return {
         s, xhrs, toasts, logs, storage, hooks, admin, last, run,
         find: (id) => find(body, id),
         reloads: () => reloads,
-        list: () => { const l = s.bannedUserUIDs; return Array.isArray(l) ? l.join() : 'none'; },
+        list: () => { const l = s['bannedUserUIDs']; return Array.isArray(l) ? l.join() : 'none'; },
         reply: (x, status, text) => { x.status = status; x.responseText = text || ''; (status ? x.onload : x.onerror)?.call(x); },
         expire: (x) => { x.ontimeout?.call(x); }
     };
@@ -575,12 +575,12 @@ function banPage(stored, uid) {
     const p = banPage({}, '');
     p.admin().loadBannedUIDs();
     p.admin().loadBannedUIDs();
-    const arr = p.s.bannedUserUIDs;
+    const arr = p.s['bannedUserUIDs'];
     check('10. ban list: two loads send ONE GET (with an 8 s deadline)', p.xhrs.length === 1 && p.last().method === 'GET' && p.last().timeout === 8000, p.xhrs.length);
     p.reply(p.last(), 200, JSON.stringify(['aaaa-1111', 'bbbb-2222', 'cccc-3333']));
     p.admin().resyncBanList();
     p.reply(p.last(), 200, JSON.stringify(['aaaa-1111', 'cccc-3333']));
-    check('    ... [A,B,C] then [A,C]: B is gone, in the same window.bannedUserUIDs array, the list is fresh', p.list() === 'aaaa-1111,cccc-3333' && p.s.bannedUserUIDs === arr && p.admin().banListStatus().fresh, p.list());
+    check('    ... [A,B,C] then [A,C]: B is gone, in the same window.bannedUserUIDs array, the list is fresh', p.list() === 'aaaa-1111,cccc-3333' && p.s['bannedUserUIDs'] === arr && p.admin().banListStatus().fresh, p.list());
     const bad = [['malformed JSON', 200, '[1,'], ['an object with a non-numeric key', 200, '{"x":"aaaa-1111"}'],
         ['a string', 200, '"aaaa-1111"'], ['403', 403, 'Forbidden'], ['500', 500, ''], ['a network error', 0, ''], ['a timeout', -1, ''],
         ['50001 entries', 200, JSON.stringify(Array.from({ length: 50001 }, (_, i) => 'uid-' + i + '-xxxx'))]];
@@ -591,7 +591,7 @@ function banPage(stored, uid) {
             p.expire(p.last());
         else
             p.reply(p.last(), status, text);
-        if (p.list() !== 'aaaa-1111,cccc-3333' || p.admin().banListStatus().fresh || p.s.AgarBannedUIDsAdded !== true)
+        if (p.list() !== 'aaaa-1111,cccc-3333' || p.admin().banListStatus().fresh || p.s['AgarBannedUIDsAdded'] !== true)
             kept.push(label + ': ' + p.list());
     }
     check('    ... ' + bad.map((b) => b[0]).join(', ') + ': the last list stays, marked stale, never an empty list', !kept.length, kept.join('; '));
@@ -641,10 +641,10 @@ function banPage(stored, uid) {
     q.admin().loadBannedUIDs();
     q.reply(q.last(), 200, '["bbbb-2222"]');
     const before = !q.find('lm-ban-notice');
-    q.s.agarioUID = 'bbbb-2222';
-    q.hooks.accountChanged?.({ uid: 'bbbb-2222' });
+    q.s['agarioUID'] = 'bbbb-2222';
+    q.hooks['accountChanged']?.({ uid: 'bbbb-2222' });
     check('    ... a later login of a listed account (accountChanged): the panel at once from the loaded list, and ONE own-status request', before && !!q.find('lm-ban-notice') && q.xhrs.length === 2 && /subject=bbbb-2222$/.test(q.last().url), q.xhrs.length);
-    q.hooks.accountChanged?.({ uid: 'bbbb-2222' });
+    q.hooks['accountChanged']?.({ uid: 'bbbb-2222' });
     check('    ... the same account again while that request runs: no second request', q.xhrs.length === 2, q.xhrs.length);
 }
 {
@@ -687,15 +687,15 @@ function banPage(stored, uid) {
     p.admin().removeBannedUID('qqqq-9999');
     p.reply(p.last(), 200, JSON.stringify({ items: [] }));
     check('    ... removing a UID that has no active restriction: no POST, a notice', p.last().method === 'GET' && p.toasts.some((t) => /banNotOnList/.test(t.msg)));
-    p.s.AdminRights = 1;
+    p.s['AdminRights'] = 1;
     p.admin().addBannedUID('cccc-3333');
     p.reply(p.last(), 403, JSON.stringify({ error: 'wrong admin key' }));
-    check('    ... 403 (wrong key): the stored key is forgotten, "wrong key", the admin tools lose their rights', !p.storage.has('lmBanAdminKey') && p.toasts.some((t) => /banWrongKey/.test(t.msg)) && p.s.AdminRights === 0);
+    check('    ... 403 (wrong key): the stored key is forgotten, "wrong key", the admin tools lose their rights', !p.storage.has('lmBanAdminKey') && p.toasts.some((t) => /banWrongKey/.test(t.msg)) && p.s['AdminRights'] === 0);
 }
 {
     /* the modal's reason and duration (add), the revoke reason, and its rows as text (BAN-12) */
     const p = banPage({ lmBanAdminKey: 'test-key' }, 'zzzz-0000');
-    p.s.Option = function (text, value) { this.text = text; this.value = value; };
+    p.s['Option'] = function (text, value) { this.text = text; this.value = value; };
     const sel = Object.assign(new BanEl('select'), { options: [], value: '', title: '' });
     sel.id = 'ss-select-BannedUIDS';
     p.find('helloContainer')?.parentNode?.appendChild(sel);
@@ -731,7 +731,7 @@ function banPage(stored, uid) {
     const typed = p.last();
     p.reply(typed, 0);
     verify('wrong-key', (s) => { states.push(s); });
-    p.s.AdminRights = 1;
+    p.s['AdminRights'] = 1;
     p.reply(p.last(), 403, JSON.stringify({ error: 'wrong admin key' }));
     const keptAfterOtherWrong = p.storage.get('lmBanAdminKey');
     verify('', (s) => { states.push(s); });
@@ -740,7 +740,7 @@ function banPage(stored, uid) {
     verify('', (s) => { states.push(s); });
     const adminSrc = banSrc('LMexpress/modules/admin/admin.ts') + banSrc('LMexpress/modules/admin/admin.js');
     check('12b. admin tools unlock: the stored key is checked by the server (GET /moderation/bans, header x-lm-admin): ok; no answer: unavailable; 403: rejected, rights 0', probe.method === 'GET' && probe.url === 'https://api.legendmod.ml/moderation/bans?status=active&limit=1' && probe.headers['x-lm-admin'] === 'stored-key' &&
-        typed.headers['x-lm-admin'] === 'typed-key' && states.join() === 'ok,unavailable,rejected,rejected,none' && p.s.AdminRights === 0, states.join());
+        typed.headers['x-lm-admin'] === 'typed-key' && states.join() === 'ok,unavailable,rejected,rejected,none' && p.s['AdminRights'] === 0, states.join());
     check('    ... a wrong typed key keeps the stored one; the stored key rejected (401) is forgotten; nothing stored: no request', keptAfterOtherWrong === 'stored-key' && !p.storage.has('lmBanAdminKey') && p.xhrs.length === n, String(keptAfterOtherWrong));
     check('    ... admin.js has no password (no LEGEND69, no base64 of it, no AdminPassword gate) and unlocks through verifyBanAdminKey', !/LEGEND69|TEVHRU5ENjk|AdminPassword\.val|window\.AdminPassword/.test(adminSrc) && /verifyBanAdminKey/.test(adminSrc));
 }
@@ -751,7 +751,7 @@ function banPage(stored, uid) {
     p.admin().UIDcontroller();
     check('13. own status: the first account UID asks the moderation store for that UID only; the legacy list is not downloaded', p.xhrs.length === 1 && p.last().url === meUrl('cccc-3333'), p.xhrs.map((x) => x.url).join());
     p.reply(p.last(), 200, status('cccc-3333', true));
-    check('    ... restricted: the panel shows, the flag names the account', !!p.find('lm-ban-notice') && p.storage.get('bannedUIDFor') === 'cccc-3333' && p.s.AgarBannedUIDsAdded === true);
+    check('    ... restricted: the panel shows, the flag names the account', !!p.find('lm-ban-notice') && p.storage.get('bannedUIDFor') === 'cccc-3333' && p.s['AgarBannedUIDsAdded'] === true);
     p.find('lm-ban-notice-again')?.click();
     p.reply(p.last(), 500, '');
     check('    ... a failed refresh keeps the last answer (stale, said so); no legacy download', !!p.find('lm-ban-notice') && p.xhrs.length === 2 && p.find('lm-ban-notice-status')?.textContent === 'lmx.ex.banUnavailable');
@@ -767,8 +767,8 @@ function banPage(stored, uid) {
     const q = banPage({}, 'aaaa-1111');
     q.admin().UIDcontroller();
     const first = q.last();
-    q.s.agarioUID = 'bbbb-2222';
-    q.hooks.accountChanged?.({ uid: 'bbbb-2222' });
+    q.s['agarioUID'] = 'bbbb-2222';
+    q.hooks['accountChanged']?.({ uid: 'bbbb-2222' });
     q.reply(first, 200, status('aaaa-1111', true));
     check('    ... login A, then B while A\'s answer is pending: A\'s answer never restricts B', !q.find('lm-ban-notice') && !q.storage.has('bannedUID') && q.last().url === meUrl('bbbb-2222'));
     const r = banPage({}, 'dddd-4444');
@@ -817,13 +817,13 @@ function banPage(stored, uid) {
     const strict = [call('POST', '/moderation/bans', { subjectId: 'aaaa-1111', duration: 60000 }, admin('key-00009')),
         call('POST', '/moderation/bans', { subjectId: 'aaaa-1111', expectedRevision: 1 }, admin('key-00010')),
         call('POST', '/moderation/bans', ['aaaa-1111'], admin('key-00011'))];
-    check('    ... 400 for a body field the route does not know (a misspelt "duration" is no permanent ban) and for a body that is no object', strict.every((x) => x.status === 400) && /unknown field "duration"/.test(String(strict[0]?.body.error)) && count('SELECT COUNT(*) AS n FROM moderation_restrictions') === 0, strict.map((x) => x.status + ' ' + JSON.stringify(x.body)).join(' | '));
+    check('    ... 400 for a body field the route does not know (a misspelt "duration" is no permanent ban) and for a body that is no object', strict.every((x) => x.status === 400) && /unknown field "duration"/.test(String(strict[0]?.body['error'])) && count('SELECT COUNT(*) AS n FROM moderation_restrictions') === 0, strict.map((x) => x.status + ' ' + JSON.stringify(x.body)).join(' | '));
     const made = call('POST', '/moderation/bans', { ...ban, reason: 'cheating', note: 'private evidence' }, admin('key-create1'));
-    const rec = made.body.restriction;
+    const rec = made.body['restriction'];
     const replay = call('POST', '/moderation/bans', { ...ban, reason: 'cheating', note: 'private evidence' }, admin('key-create1'));
-    check('    ... create: 201 with the stored record (UID trimmed, reason, note, created time, permanent, not revoked, revision 1); the same key and request again replays it: one row, one audit event, one commit', made.status === 201 && rec.subjectId === 'aaaa-1111' && rec.expiresAt === null && rec.revision === 1 && rec.active === true &&
-        rec.reason === 'cheating' && rec.note === 'private evidence' && rec.createdAt === 1000000 && rec.revokedAt === null && rec.revokeReason === '' &&
-        replay.status === 201 && replay.body.restriction.id === rec.id && replay.headers?.['Idempotent-Replayed'] === 'true' &&
+    check('    ... create: 201 with the stored record (UID trimmed, reason, note, created time, permanent, not revoked, revision 1); the same key and request again replays it: one row, one audit event, one commit', made.status === 201 && rec['subjectId'] === 'aaaa-1111' && rec['expiresAt'] === null && rec['revision'] === 1 && rec['active'] === true &&
+        rec['reason'] === 'cheating' && rec['note'] === 'private evidence' && rec['createdAt'] === 1000000 && rec['revokedAt'] === null && rec['revokeReason'] === '' &&
+        replay.status === 201 && replay.body['restriction']['id'] === rec['id'] && replay.headers?.['Idempotent-Replayed'] === 'true' &&
         count('SELECT COUNT(*) AS n FROM moderation_restrictions') === 1 && count("SELECT COUNT(*) AS n FROM moderation_events WHERE action = 'create'") === 1 &&
         commits.join() === 'aaaa-1111', JSON.stringify(made.body));
     const reused = call('POST', '/moderation/bans', { subjectId: 'bbbb-2222' }, admin('key-create1')).status;
@@ -831,25 +831,25 @@ function banPage(stored, uid) {
     check('    ... the same Idempotency-Key with another request 409; a second active restriction of the subject 409', reused === 409 && dup === 409, reused + ' ' + dup);
     const me = call('GET', '/moderation/me?provider=agar&subject=aaaa-1111', null);
     const other = call('GET', '/moderation/me?subject=bbbb-2222', null);
-    const r0 = me.body.restrictions[0] || {};
-    check('    ... own status: only that subject, only public fields (no note, no list), no key needed', me.status === 200 && me.body.restricted === true && Object.keys(me.body).sort().join() === 'provider,restricted,restrictions,revision,serverTime,subjectId' &&
-        Object.keys(r0).sort().join() === 'createdAt,expiresAt,id,reason,revision,scope' && r0.reason === 'cheating' && !JSON.stringify(me.body).includes('private') &&
-        other.body.restricted === false && other.body.restrictions.length === 0 && call('GET', '/moderation/me?subject=', null).status === 400, JSON.stringify(me.body));
+    const r0 = me.body['restrictions'][0] || {};
+    check('    ... own status: only that subject, only public fields (no note, no list), no key needed', me.status === 200 && me.body['restricted'] === true && Object.keys(me.body).sort().join() === 'provider,restricted,restrictions,revision,serverTime,subjectId' &&
+        Object.keys(r0).sort().join() === 'createdAt,expiresAt,id,reason,revision,scope' && r0['reason'] === 'cheating' && !JSON.stringify(me.body).includes('private') &&
+        other.body['restricted'] === false && other.body['restrictions'].length === 0 && call('GET', '/moderation/me?subject=', null).status === 400, JSON.stringify(me.body));
     const relay1 = store.relayUpdate('aaaa-1111', '');
     const relay2 = store.relayUpdate('aaaa-1111', relay1.sent);
     const quiet = store.relayUpdate('cccc-3333', '');
     check('    ... relay: a restricted UID gets ONE restriction event (its own public state), not again while unchanged; an unrestricted socket hears nothing', relay1.packet?.type === 'restriction' && relay1.packet.restricted === true && relay1.packet.subjectId === 'aaaa-1111' && !JSON.stringify(relay1.packet).includes('private') &&
         relay2.packet === null && quiet.packet === null && quiet.sent === '', JSON.stringify(relay1));
-    const id = String(rec.id);
+    const id = String(rec['id']);
     const stale = call('POST', '/moderation/bans/' + id + '/revoke', { expectedRevision: 5 }, admin('key-revoke0'));
     const revoked = call('POST', '/moderation/bans/' + id + '/revoke', { expectedRevision: 1, reason: 'appeal accepted' }, admin('key-revoke1'));
     const again = call('POST', '/moderation/bans/' + id + '/revoke', {}, admin('key-revoke2'));
     const replayRevoke = call('POST', '/moderation/bans/' + id + '/revoke', { expectedRevision: 1, reason: 'appeal accepted' }, admin('key-revoke1'));
     const relay3 = store.relayUpdate('aaaa-1111', relay1.sent);
-    const revRec = (revoked.body.restriction || {});
-    check('    ... the revoked record keeps its reason and note and returns revokedAt and the revoke reason (also in the audit trail)', revRec.reason === 'cheating' && revRec.note === 'private evidence' && revRec.revokedAt === 1000000 && revRec.revokeReason === 'appeal accepted' &&
-        revRec.active === false && count("SELECT COUNT(*) AS n FROM moderation_events WHERE action = 'revoke' AND detail = 'appeal accepted'") === 1, JSON.stringify(revRec));
-    check('    ... revoke: a stale revision 409, then 200 (revision 2, kept with revoked_at), a second revoke 409, its replay the same answer; the relay says once that it ended', stale.status === 409 && revoked.status === 200 && revoked.body.restriction.revision === 2 && again.status === 409 &&
+    const revRec = (revoked.body['restriction'] || {});
+    check('    ... the revoked record keeps its reason and note and returns revokedAt and the revoke reason (also in the audit trail)', revRec['reason'] === 'cheating' && revRec['note'] === 'private evidence' && revRec['revokedAt'] === 1000000 && revRec['revokeReason'] === 'appeal accepted' &&
+        revRec['active'] === false && count("SELECT COUNT(*) AS n FROM moderation_events WHERE action = 'revoke' AND detail = 'appeal accepted'") === 1, JSON.stringify(revRec));
+    check('    ... revoke: a stale revision 409, then 200 (revision 2, kept with revoked_at), a second revoke 409, its replay the same answer; the relay says once that it ended', stale.status === 409 && revoked.status === 200 && revoked.body['restriction']['revision'] === 2 && again.status === 409 &&
         replayRevoke.status === 200 && replayRevoke.headers?.['Idempotent-Replayed'] === 'true' && !store.status('agar', 'aaaa-1111').restricted &&
         count('SELECT COUNT(*) AS n FROM moderation_restrictions WHERE revoked_at IS NOT NULL') === 1 && relay3.packet?.restricted === false && relay3.sent === '' &&
         commits.join() === 'aaaa-1111,aaaa-1111', [stale.status, revoked.status, again.status, replayRevoke.status].join());
@@ -860,20 +860,20 @@ function banPage(stored, uid) {
     clock = 2060000;
     const after = store.status('agar', 'aaaa-1111').restricted;
     const activeList = call('GET', '/moderation/bans?status=active', null, { 'x-lm-admin': 'right-key' });
-    const expiredRows = (call('GET', '/moderation/bans?status=all&subject=aaaa-1111', null, { 'x-lm-admin': 'right-key' }).body.items || []);
-    const expired = expiredRows.find((x) => x.id === temp.body.restriction.id) || {};
+    const expiredRows = (call('GET', '/moderation/bans?status=all&subject=aaaa-1111', null, { 'x-lm-admin': 'right-key' }).body['items'] || []);
+    const expired = expiredRows.find((x) => x['id'] === temp.body['restriction']['id']) || {};
     const renewed = call('POST', '/moderation/bans', { subjectId: 'aaaa-1111' }, admin('key-renew1')).status;
-    check('    ... expiry by the server clock: active 1 ms before expiresAt, not at it (no timer), gone from the active list; an expired one does not block a new one', temp.status === 201 && before && !after && activeList.body.items.length === 0 && renewed === 201, [temp.status, before, after, renewed].join());
-    check('    ... the temporary record stores expiresAt = created + durationMs; once expired, status=all still lists it, inactive and not revoked', temp.body.restriction.expiresAt === 2060000 && temp.body.restriction.createdAt === 2000000 &&
-        expired.expiresAt === 2060000 && expired.active === false && expired.revokedAt === null, JSON.stringify(expired));
+    check('    ... expiry by the server clock: active 1 ms before expiresAt, not at it (no timer), gone from the active list; an expired one does not block a new one', temp.status === 201 && before && !after && activeList.body['items'].length === 0 && renewed === 201, [temp.status, before, after, renewed].join());
+    check('    ... the temporary record stores expiresAt = created + durationMs; once expired, status=all still lists it, inactive and not revoked', temp.body['restriction']['expiresAt'] === 2060000 && temp.body['restriction']['createdAt'] === 2000000 &&
+        expired['expiresAt'] === 2060000 && expired['active'] === false && expired['revokedAt'] === null, JSON.stringify(expired));
     for (const uid of ['dddd-0001', 'dddd-0002', 'dddd-0003'])
         call('POST', '/moderation/bans', { subjectId: uid }, admin('key-' + uid));
     const page1 = call('GET', '/moderation/bans?status=active&limit=2', null, { 'x-lm-admin': 'right-key' });
-    const page2 = call('GET', '/moderation/bans?status=active&limit=2&cursor=' + String(page1.body.nextCursor), null, { 'x-lm-admin': 'right-key' });
+    const page2 = call('GET', '/moderation/bans?status=active&limit=2&cursor=' + String(page1.body['nextCursor']), null, { 'x-lm-admin': 'right-key' });
     const all = call('GET', '/moderation/bans?status=all&limit=200', null, { 'x-lm-admin': 'right-key' });
     const one = call('GET', '/moderation/bans?subject=dddd-0002', null, { 'x-lm-admin': 'right-key' });
-    const ids = (a) => a.body.items.map((x) => x.subjectId).join();
-    check('    ... admin list: newest first in pages of limit (a cursor to the next), status=all with the revoked and expired, a subject filter; private note only here', ids(page1) === 'dddd-0003,dddd-0002' && ids(page2) === 'dddd-0001,aaaa-1111' && all.body.items.length === 6 && ids(one) === 'dddd-0002' &&
+    const ids = (a) => a.body['items'].map((x) => x['subjectId']).join();
+    check('    ... admin list: newest first in pages of limit (a cursor to the next), status=all with the revoked and expired, a subject filter; private note only here', ids(page1) === 'dddd-0003,dddd-0002' && ids(page2) === 'dddd-0001,aaaa-1111' && all.body['items'].length === 6 && ids(one) === 'dddd-0002' &&
         JSON.stringify(all.body).includes('private evidence'), ids(page1) + ' / ' + ids(page2));
     const badQuery = ['cursor=1e3', 'cursor=0x10', 'cursor=-1', 'cursor=%205', 'limit=abc', 'limit=2.5', 'limit=0']
         .map((q) => call('GET', '/moderation/bans?' + q, null, { 'x-lm-admin': 'right-key' }).status);
@@ -901,7 +901,7 @@ function banPage(stored, uid) {
     const restarted = mod.createModeration(db, { adminKey: 'right-key', now: () => clock, log: () => { } });
     const replayAfter = restarted.handle({ method: 'POST', path: '/moderation/bans', query: new URLSearchParams(), headers: admin('key-create1'), body: JSON.stringify({ ...ban, reason: 'cheating', note: 'private evidence' }), ip: '198.51.100.1' });
     check('    ... after a restart: the same revision and restrictions, an old Idempotency-Key replays its answer, no dangling audit reference', restarted.status('agar', 'gggg-7777').revision === store.status('agar', 'gggg-7777').revision && restarted.status('agar', 'gggg-7777').restricted &&
-        replayAfter.status === 201 && replayAfter.headers?.['Idempotent-Replayed'] === 'true' && replayAfter.body.restriction.id === rec.id &&
+        replayAfter.status === 201 && replayAfter.headers?.['Idempotent-Replayed'] === 'true' && replayAfter.body['restriction']['id'] === rec['id'] &&
         db.prepare('PRAGMA foreign_key_check').all().length === 0, replayAfter.status + ' ' + JSON.stringify(replayAfter.body).slice(0, 120));
     const legacyText = '{"0":"aaaa-1111","1":"eeee-5555","3":"eeee-5555","4":"null","5":7,"6":"ffff-6666"}';
     const entries = mod.decodeLegacyList(legacyText) || [];

@@ -133,9 +133,9 @@ const originalConfig={ogarioSettings:{fpsLimit:120,highDPI:true,untouched:true},
 const snapshot=JSON.stringify(originalConfig);
 const copy=tools.applyPresetCopy(originalConfig,settingSchema,'battery');
 assert(copy);assert.equal(JSON.stringify(originalConfig),snapshot,'original must not change');
-assert.equal((copy.ogarioSettings as Record<string,unknown>).fpsLimit,60);
-assert.equal((copy.ogarioSettings as Record<string,unknown>).untouched,true);
-assert.deepEqual(copy.other,originalConfig.other);
+assert.equal((copy['ogarioSettings'] as Record<string,unknown>)['fpsLimit'],60);
+assert.equal((copy['ogarioSettings'] as Record<string,unknown>)['untouched'],true);
+assert.deepEqual(copy['other'],originalConfig.other);
 assert.equal(tools.applyPresetCopy({},settingSchema,'battery'),null);
 assert.equal(tools.applyPresetCopy(originalConfig,invalidPreset,'battery'),null);
 const coachInput={ogarioSettings:{fpsLimit:120,highDPI:false,cellPhysicsMode:'unapproved-private-text',virMassShots:true,untouched:true},other:{marker:'preserved'}};
@@ -154,11 +154,11 @@ assert.equal(fits.length,5);
 for(const fit of fits)assert.equal(fit.matched+fit.changed+fit.missing+fit.invalid,fit.total);
 const selectedCopy=tools.applyPresetSelection(coachInput,settingSchema,'battery',['fpsLimit']);
 assert(selectedCopy);assert.equal(JSON.stringify(coachInput),coachBefore);
-assert.deepEqual(selectedCopy.ogarioSettings,{...coachInput.ogarioSettings,fpsLimit:60});
-assert.deepEqual(selectedCopy.other,coachInput.other);
+assert.deepEqual(selectedCopy['ogarioSettings'],{...coachInput.ogarioSettings,fpsLimit:60});
+assert.deepEqual(selectedCopy['other'],coachInput.other);
 for(const keys of [[],['fpsLimit','fpsLimit'],['unknown'],['constructor'],['__proto__']])assert.equal(tools.applyPresetSelection(coachInput,settingSchema,'battery',keys),null);
 const aliasCopy=tools.applyPresetSelection({ogarioSettings:{virMassShots:false,virMassType:1}},settingSchema,'competitive',['virMassType']);
-assert.deepEqual(aliasCopy?.ogarioSettings,{virMassShots:true,virMassType:2});
+assert.deepEqual(aliasCopy?.['ogarioSettings'],{virMassShots:true,virMassType:2});
 assert.equal(tools.presetFit({},settingSchema).length,0);
 assert.notDeepEqual(tools.themePalette('ocean blue'),tools.themePalette('neon purple'));
 assert(Object.values(tools.themePalette('url(evil)')).every(v=>/^#[0-9a-f]{6}$/i.test(v)));
@@ -716,7 +716,7 @@ check('nickname generator regions retain shared native source ownership and mode
         };
         const sandbox: Record<string, unknown> = {
             window: win, HTMLInputElement: FakeInput, Event: class { type: string; constructor(t: string) { this.type = t; } },
-            lmT: win.lmT, Math: win.Math, AbortController,
+            lmT: win['lmT'], Math: win['Math'], AbortController,
             DOMException: class extends Error { constructor(m: string, name: string) { super(m); this.name = name; } },
             setTimeout, clearTimeout,
             document: {
@@ -730,7 +730,7 @@ check('nickname generator regions retain shared native source ownership and mode
         };
         vm.runInNewContext(nickJs, sandbox, { timeout: 1000 });
         if (onWin) onWin(win);
-        (win.generateNick as (v: string) => boolean)(value);
+        (win['generateNick'] as (v: string) => boolean)(value);
         return result.children.map(p => p.children.length ? p.children[0].textContent : p.textContent);
     };
     const modAbc = runMode('modern', 'Abc');
@@ -750,8 +750,8 @@ check('nickname generator regions retain shared native source ownership and mode
         });
         const calls: string[] = [];
         runMode(mode, '', [button('combo'), button('urban'), button(null)], (w) => {
-            w.generateWordComboName = () => { calls.push('combo'); return Promise.resolve(); };
-            w.generateNameWithUrbanWord = () => { calls.push('urban'); return Promise.resolve(); };
+            w['generateWordComboName'] = () => { calls.push('combo'); return Promise.resolve(); };
+            w['generateNameWithUrbanWord'] = () => { calls.push('urban'); return Promise.resolve(); };
         });
         assert.deepEqual(Object.keys(clicks).sort(), ['click:combo', 'click:urban'], mode + ': one click listener per generator button');
         clicks['click:combo'][0](); clicks['click:urban'][0]();
@@ -983,7 +983,7 @@ function monitorSandbox(options: { denied?: boolean; inputs?: readonly string[];
     const clickable: MonitorFakeEl[] = [];
     const headers = (options.headers || []).map(col => {
         const th = new MonitorFakeEl('', 'th');
-        th.dataset.col = col;
+        th.dataset['col'] = col;
         th.textContent = col;
         return th;
     });
@@ -1016,7 +1016,7 @@ function monitorSandbox(options: { denied?: boolean; inputs?: readonly string[];
         clickable.length = 0;
         for (const m of el('results-body').innerHTML.matchAll(/<tr class="clickable" data-pid="([^"]*)">/g)) {
             const row = new MonitorFakeEl('', 'tr');
-            row.dataset.pid = m[1].replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+            row.dataset['pid'] = m[1].replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
             clickable.push(row);
         }
         return [...clickable];
@@ -1066,7 +1066,7 @@ function monitorSandbox(options: { denied?: boolean; inputs?: readonly string[];
         document: docObj,
         scrollX: 0, scrollY: 0, innerHeight: 800
     };
-    context.window = context;
+    context['window'] = context;
     vm.createContext(context);
     return {
         els, storage, context, el, body, clickable, headers, appended, timers, sockets,
@@ -1077,7 +1077,7 @@ function monitorSandbox(options: { denied?: boolean; inputs?: readonly string[];
 }
 function monitorCommon(box: MonitorSandbox): MonitorCommonApi {
     box.run('lib/lm-monitor-common.js');
-    const api = box.context.LMMonitorCommon as MonitorCommonApi | undefined;
+    const api = box.context['LMMonitorCommon'] as MonitorCommonApi | undefined;
     assert(api);
     return api;
 }
@@ -1171,13 +1171,13 @@ checkAsync('monitor gate fake transport: validation, superseded logins, stale 40
     // Wrong user name: no request, error shown, password cleared
     let t = setup('live');
     t.gate.bind(); t.gate.bind();
-    assert.equal(t.box.el('login-btn').listeners.click.length, 1, 'bind is idempotent');
-    assert.equal(t.box.el('login-pass').listeners.keydown.length, 1);
+    assert.equal(t.box.el('login-btn').listeners['click'].length, 1, 'bind is idempotent');
+    assert.equal(t.box.el('login-pass').listeners['keydown'].length, 1);
     assert.equal(t.gate.checkAuth(), false);
-    assert.equal(t.box.el('main-content').style.display, 'none', 'no content before authorization');
+    assert.equal(t.box.el('main-content').style['display'], 'none', 'no content before authorization');
     t.login('Other', 'k1');
     assert.equal(t.calls.length, 0);
-    assert.equal(t.box.el('login-error').style.display, 'block');
+    assert.equal(t.box.el('login-error').style['display'], 'block');
     assert.equal(t.box.el('login-pass').value, '');
 
     // Failed then successful validation (Enter key path)
@@ -1188,15 +1188,15 @@ checkAsync('monitor gate fake transport: validation, superseded logins, stale 40
     t.calls[0].d.resolve(fakeResponse(403));
     await flush();
     assert.deepEqual(t.events, []);
-    assert.equal(t.box.el('login-error').style.display, 'block');
+    assert.equal(t.box.el('login-error').style['display'], 'block');
     t.box.el('login-user').value = 'Jan'; t.box.el('login-pass').value = ' k1 ';
     t.box.el('login-pass').fire('keydown', { key: 'Enter' });
     t.calls[1].d.resolve(fakeResponse(200));
     await flush();
     assert.deepEqual(t.events, ['authorized']);
     assert.equal(t.gate.monitorKey(), 'k1');
-    assert.equal(t.box.el('login-error').style.display, 'none');
-    assert.equal(t.box.el('main-content').style.display, '');
+    assert.equal(t.box.el('login-error').style['display'], 'none');
+    assert.equal(t.box.el('main-content').style['display'], '');
     assert.equal(t.gate.checkAuth(), true);
 
     // Superseded login attempts: only the latest commits, older success and failure are ignored
@@ -1215,7 +1215,7 @@ checkAsync('monitor gate fake transport: validation, superseded logins, stale 40
     await flush();
     t.calls[2].d.reject(Error('network'));
     await flush();
-    assert.equal(t.box.el('login-error').style.display, 'none', 'stale failure shows no error');
+    assert.equal(t.box.el('login-error').style['display'], 'none', 'stale failure shows no error');
     assert.equal(t.gate.monitorKey(), 'newest');
 
     // 401 for the current session invalidates once; an older rejection after a new validated
@@ -1237,8 +1237,8 @@ checkAsync('monitor gate fake transport: validation, superseded logins, stale 40
     await assert.rejects(b, /unauthorized/);
     assert.equal(t.events.filter(e => e === 'unauthorized').length, 1, 'one accepted 401');
     assert.equal(t.gate.monitorKey(), '');
-    assert.equal(t.box.el('login-overlay').style.display, 'flex');
-    assert.equal(t.box.el('main-content').style.display, 'none');
+    assert.equal(t.box.el('login-overlay').style['display'], 'flex');
+    assert.equal(t.box.el('main-content').style['display'], 'none');
     const ok = t.gate.apiFetch('/history/stats');
     assert.equal(t.calls[8].url, 'https://api.legendmod.ml/history/stats');
     t.calls[8].d.resolve(fakeResponse(500));
@@ -1254,7 +1254,7 @@ checkAsync('monitor gate fake transport: validation, superseded logins, stale 40
     t = setup('live', true);
     assert.equal(t.gate.monitorKey(), '');
     assert.equal(t.gate.checkAuth(), false);
-    assert.equal(t.box.el('login-overlay').style.display, 'flex');
+    assert.equal(t.box.el('login-overlay').style['display'], 'flex');
     t.login('Jan', 'k');
     t.calls[0].d.resolve(fakeResponse(200));
     await flush();
@@ -1297,13 +1297,13 @@ checkAsync('live monitor rows, sorting, pagination, socket and dialogs (syntheti
         if (stored) box.storage.items.set('lm_monitor_key', 'k1');
         const calls: Array<{ url: string; d: Deferred<FakeResponse> }> = [];
         const view: string[] = [];
-        box.context.fetch = (url: string): Promise<FakeResponse> => { const d = deferred<FakeResponse>(); calls.push({ url, d }); return d.promise; };
-        box.context.LMMonitorView = {
+        box.context['fetch'] = (url: string): Promise<FakeResponse> => { const d = deferred<FakeResponse>(); calls.push({ url, d }); return d.promise; };
+        box.context['LMMonitorView'] = {
             durations: (): void => undefined,
             activity: (total: number, playing: number) => view.push('activity ' + total + '/' + playing),
             refreshError: (failed: boolean) => view.push('error ' + failed)
         };
-        if (extra.lmT) box.context.lmT = extra.lmT;
+        if (extra.lmT) box.context['lmT'] = extra.lmT;
         box.run('lib/lm-monitor-common.js');
         box.run('lib/lm-monitor-live.js');
         const nicks = (): string[] => [...box.el('players-body').innerHTML.matchAll(/<span class="nick (?:playing|idle)">([^<]*)<\/span>/g)].map(m => m[1]);
@@ -1330,8 +1330,8 @@ checkAsync('live monitor rows, sorting, pagination, socket and dialogs (syntheti
     // The pinned comparator: enriched server fields, lower-case text, parseInt for level and time, stable ties
     const oracle = (rows: Array<Record<string, unknown>>, col: string, asc: boolean, parse: (s: string) => { id: string; region: string; mode: string }): string[] => {
         const enriched = rows.map((p): Record<string, unknown> => {
-            const s = parse(String(p.server));
-            const build = [p.game_build, p.loader_version].filter(Boolean).join(' / ');
+            const s = parse(String(p['server']));
+            const build = [p['game_build'], p['loader_version']].filter(Boolean).join(' / ');
             return { ...p, server_id: s.id, region: s.region, mode: s.mode, build };
         });
         const value = (p: Record<string, unknown>): string | number => {
@@ -1343,14 +1343,14 @@ checkAsync('live monitor rows, sorting, pagination, socket and dialogs (syntheti
             if (va < vb) return asc ? -1 : 1;
             if (va > vb) return asc ? 1 : -1;
             return 0;
-        }).map(p => String(p.nickname || '—'));
+        }).map(p => String(p['nickname'] || '—'));
     };
 
     let t = start(true);
     assert.equal(t.box.sockets.length, 1);
     assert.deepEqual(t.box.timers.filter(x => !x.cancelled && x.kind === 'interval').map(x => x.kind + x.ms), ['interval5000']);
     const intervalTimer = (): { fn: () => void } => t.box.timers.find(x => !x.cancelled && x.kind === 'interval')!;
-    const parse = (t.box.context.LMMonitorCommon as { parseServer(v: string): { id: string; region: string; mode: string } }).parseServer;
+    const parse = (t.box.context['LMMonitorCommon'] as { parseServer(v: string): { id: string; region: string; mode: string } }).parseServer;
     for (const count of [0, 1, 50, 51, 100]) {
         const rows = Array.from({ length: count }, (_, i) => row(i));
         if (!t.calls.length) intervalTimer().fn(); // the start request answers first
@@ -1359,9 +1359,9 @@ checkAsync('live monitor rows, sorting, pagination, socket and dialogs (syntheti
         assert.equal(shown.length, Math.min(count, 50), 'rows ' + count);
         assert.deepEqual(shown, oracle(rows, 'nickname', true, parse).slice(0, 50), 'default order ' + count);
         assert.equal(t.box.el('online-count').textContent, String(count));
-        assert.equal(t.box.el('server-count').textContent, String(new Set(rows.map(r => String(r.server)).filter(s => s.length > 5)).size));
-        assert.equal(t.box.el('country-count').textContent, String(new Set(rows.map(r => String(r.country).toLowerCase()).filter(c => /^[a-z]{2}$/.test(c))).size));
-        assert.equal(t.view[t.view.length - 2], 'activity ' + count + '/' + rows.filter(r => r.isPlaying).length);
+        assert.equal(t.box.el('server-count').textContent, String(new Set(rows.map(r => String(r['server'])).filter(s => s.length > 5)).size));
+        assert.equal(t.box.el('country-count').textContent, String(new Set(rows.map(r => String(r['country']).toLowerCase()).filter(c => /^[a-z]{2}$/.test(c))).size));
+        assert.equal(t.view[t.view.length - 2], 'activity ' + count + '/' + rows.filter(r => r['isPlaying']).length);
         if (!count) assert(t.box.el('players-body').innerHTML.includes('No players online'));
     }
     const rows = Array.from({ length: 100 }, (_, i) => row(i));
@@ -1380,13 +1380,13 @@ checkAsync('live monitor rows, sorting, pagination, socket and dialogs (syntheti
     assert(t.box.el('lm-live-feat-totals').innerHTML.includes('Full Map:') &&
         t.box.el('lm-live-feat-totals').innerHTML.includes('Bots:') &&
         t.box.el('lm-live-feat-totals').innerHTML.includes('Multibox:') &&
-        t.box.el('lm-live-feat-totals').innerHTML.includes('Autoplay: <strong>' + rows.filter(r => (Number(r.features) & 8) !== 0).length + '</strong>') &&
-        t.box.el('lm-live-feat-totals').innerHTML.includes('App: <strong>' + rows.filter(r => (Number(r.features) & 16) !== 0).length + '</strong>') &&
-        t.box.el('lm-live-feat-totals').innerHTML.includes('Delta: <strong>' + rows.filter(r => (Number(r.features) & 32) !== 0).length + '</strong>'), 'live feature totals rendered');
+        t.box.el('lm-live-feat-totals').innerHTML.includes('Autoplay: <strong>' + rows.filter(r => (Number(r['features']) & 8) !== 0).length + '</strong>') &&
+        t.box.el('lm-live-feat-totals').innerHTML.includes('App: <strong>' + rows.filter(r => (Number(r['features']) & 16) !== 0).length + '</strong>') &&
+        t.box.el('lm-live-feat-totals').innerHTML.includes('Delta: <strong>' + rows.filter(r => (Number(r['features']) & 32) !== 0).length + '</strong>'), 'live feature totals rendered');
     const actFilter = t.box.el('lm-live-activity');
     for (const [val, bit] of [['fullmap', 1], ['bots', 2], ['multibox', 4], ['autoplay', 8], ['app', 16], ['delta', 32]] as const) {
         actFilter.value = val; actFilter.fire('change');
-        assert.equal(t.nicks().length, Math.min(rows.filter(r => (Number(r.features) & bit) !== 0).length, 50), 'filter ' + val);
+        assert.equal(t.nicks().length, Math.min(rows.filter(r => (Number(r['features']) & bit) !== 0).length, 50), 'filter ' + val);
     }
     actFilter.value = ''; actFilter.fire('change');
     // All eleven columns, ascending then descending, header marks and the single sort direction
@@ -1394,7 +1394,7 @@ checkAsync('live monitor rows, sorting, pagination, socket and dialogs (syntheti
         const th = t.box.headers[COLS.indexOf(col)];
         for (const asc of col === 'nickname' ? [false, true] : [true, false]) {
             th.fire('click');
-            assert.equal(t.box.context.sortAsc, asc, col);
+            assert.equal(t.box.context['sortAsc'], asc, col);
             assert.deepEqual(t.nicks(), oracle(rows, col, asc, parse).slice(0, 50), col + (asc ? ' asc' : ' desc'));
             assert(th.classList.contains('sorted') && th.textContent === col + (asc ? ' ▼' : ' ▲'), col + ' header');
             assert.equal(t.box.headers.filter(h => h.classList.contains('sorted')).length, 1);
@@ -1449,7 +1449,7 @@ checkAsync('live monitor rows, sorting, pagination, socket and dialogs (syntheti
     // IP popover: Escape closes it and drops its pending answer; skin lightbox opens and closes
     const flag = new MonitorFakeEl('', 'button');
     flag.className = 'country-cell flag-btn';
-    flag.dataset.ip = '192.0.2.1'; flag.dataset.pid = 'pid1'; flag.dataset.uid = 'uid1'; flag.dataset.aid = 'aid1'; flag.dataset.build = '3.7091'; flag.dataset.loader = '1.92'; flag.dataset.cc = 'gr';
+    flag.dataset['ip'] = '192.0.2.1'; flag.dataset['pid'] = 'pid1'; flag.dataset['uid'] = 'uid1'; flag.dataset['aid'] = 'aid1'; flag.dataset['build'] = '3.7091'; flag.dataset['loader'] = '1.92'; flag.dataset['cc'] = 'gr';
     const ev = (target: unknown): unknown => ({ target, preventDefault: (): void => undefined, stopPropagation: (): void => undefined });
     t.box.fireDocument('click', ev(flag));
     const info = t.calls.shift();
@@ -1462,7 +1462,7 @@ checkAsync('live monitor rows, sorting, pagination, socket and dialogs (syntheti
     assert(!pop.innerHTML.includes('Synthetic') && !t.box.body.children.includes(pop));
     const thumb = new MonitorFakeEl('', 'img');
     thumb.className = 'skin-thumb';
-    thumb.dataset.skinUrl = 'https://skins.example/1.png'; thumb.dataset.skinNick = 'Nick01';
+    thumb.dataset['skinUrl'] = 'https://skins.example/1.png'; thumb.dataset['skinNick'] = 'Nick01';
     t.box.fireDocument('click', ev(thumb));
     const lightbox = t.box.body.children.find(c => c.className === 'skin-lightbox');
     assert(lightbox && lightbox.children[0].src === 'https://skins.example/1.png' && lightbox.children[1].textContent === 'Nick01');
@@ -1475,7 +1475,7 @@ checkAsync('live monitor rows, sorting, pagination, socket and dialogs (syntheti
     // 401 stops interval & socket cleanly; logging in again runs exactly one active interval and one socket
     intervalTimer().fn();
     await t.answer({}, 401);
-    assert.equal(t.box.el('login-overlay').style.display, 'flex');
+    assert.equal(t.box.el('login-overlay').style['display'], 'flex');
     assert.equal(t.box.storage.items.has('lm_monitor_key'), false);
     assert.equal(t.box.timers.filter(x => !x.cancelled && x.kind === 'interval').length, 0);
     assert.equal(t.box.sockets[1].closed, true);
@@ -1490,7 +1490,7 @@ checkAsync('live monitor rows, sorting, pagination, socket and dialogs (syntheti
     // Denied storage: no request, no socket, the login stays; translation fallback for the empty list
     t = start(true, { denied: true });
     assert.equal(t.calls.length + t.box.sockets.length + t.box.timers.length, 0);
-    assert.equal(t.box.el('main-content').style.display, 'none');
+    assert.equal(t.box.el('main-content').style['display'], 'none');
     t = start(true, { lmT: (k: string) => k === 'site.monitor.noPlayersOnline' ? 'Niemand online' : k });
     await t.answer([]);
     assert(t.box.el('players-body').innerHTML.includes('Niemand online'));
@@ -1525,13 +1525,13 @@ checkAsync('history monitor rejects stale search, detail and session commits (sy
         if (authorized) box.storage.items.set('lm_monitor_key', 'k1');
         const calls: Call[] = [];
         const durations: unknown[] = [];
-        box.context.fetch = (url: string, init: { headers: Record<string, string> }): Promise<FakeResponse> => {
+        box.context['fetch'] = (url: string, init: { headers: Record<string, string> }): Promise<FakeResponse> => {
             const d = deferred<FakeResponse>();
             calls.push({ url, key: init.headers['x-monitor-key'], d });
             return d.promise;
         };
-        box.context.LMMonitorView = { durations: (rows: unknown) => durations.push(rows), activity: (): void => undefined, refreshError: (): void => undefined };
-        if (lmT) box.context.lmT = lmT;
+        box.context['LMMonitorView'] = { durations: (rows: unknown) => durations.push(rows), activity: (): void => undefined, refreshError: (): void => undefined };
+        if (lmT) box.context['lmT'] = lmT;
         box.run('lib/lm-monitor-common.js');
         box.run('lib/lm-monitor-history.js');
         const take = (part: string): Call => {
@@ -1631,7 +1631,7 @@ checkAsync('history monitor rejects stale search, detail and session commits (sy
     assert(!t.body().includes('Stale'), 'superseded search is not published');
 
     // Row click loads details; Back during the pending detail drops its answer
-    assert.deepEqual(t.box.clickable.map(r => r.dataset.pid), ['p1', 'p2', '7']);
+    assert.deepEqual(t.box.clickable.map(r => r.dataset['pid']), ['p1', 'p2', '7']);
     t.box.clickable[2].fire('click');
     const prof = t.take('/history/player?id=7'), sess = t.take('/history/play-sessions?player=7');
     assert.equal(t.box.el('player-detail').className, 'player-detail active');
@@ -1657,7 +1657,7 @@ checkAsync('history monitor rejects stale search, detail and session commits (sy
     gNick.d.resolve(fakeResponse(200, [player(null, 'NoId')]));
     gProf.d.resolve(fakeResponse(200, []));
     await flush();
-    assert.deepEqual(t.box.clickable.map(r => r.dataset.pid), ['']);
+    assert.deepEqual(t.box.clickable.map(r => r.dataset['pid']), ['']);
     t.box.clickable[0].fire('click');
     assert.equal(t.calls.length, 0, 'a row without an ID loads nothing');
 
@@ -1715,12 +1715,12 @@ checkAsync('history monitor rejects stale search, detail and session commits (sy
     // the IP popover opened before authorization loss
     const flag = new MonitorFakeEl('', 'button');
     flag.className = 'country-cell flag-btn';
-    flag.dataset.pid = 'p1'; flag.dataset.cc = 'gr';
+    flag.dataset['pid'] = 'p1'; flag.dataset['cc'] = 'gr';
     t.box.fireDocument('click', { target: flag, preventDefault: (): void => undefined, stopPropagation: (): void => undefined });
     const info = t.take('/history/ip-info?player=p1');
     eNick.d.resolve(fakeResponse(401));
     await flush();
-    assert.equal(t.box.el('login-overlay').style.display, 'flex');
+    assert.equal(t.box.el('login-overlay').style['display'], 'flex');
     assert(t.body().includes('Search by nickname') && t.box.el('stat-players').textContent === '—');
     assert.equal(t.box.el('search-q').value, 'eps', 'filters are kept');
     eProf.d.resolve(fakeResponse(200, [player('x', 'AfterLogout')]));
@@ -1743,7 +1743,7 @@ checkAsync('history monitor rejects stale search, detail and session commits (sy
     zProf.d.resolve(fakeResponse(200, []));
     await flush();
     assert(!t.body().includes('OldSession'), 'response of the previous session is not published');
-    assert.equal(t.box.el('main-content').style.display, '');
+    assert.equal(t.box.el('main-content').style['display'], '');
 
     // Translation fallback: page texts use lmT when it knows the key, English otherwise
     t = start(true, (k: string) => k === 'site.monitor.history.noPlayersFound' ? 'Keine Spieler' : k);
@@ -1795,7 +1795,7 @@ check('emoji inline product is the exact canonical output and keeps the pinned p
                 picker: (fn: (emoji: string | undefined) => void) => { order.push('picker ' + selector); hook.callback = fn; }
             })
         };
-        ctx.window = ctx;
+        ctx['window'] = ctx;
         vm.runInNewContext(src, ctx, { timeout: 1000 });
         const registered = hook.callback;
         assert(registered);
@@ -1895,7 +1895,7 @@ class MiniEl {
     getClientRects(): unknown[] { return new Array(this.rects); }
     focus(): void { this.focused++; }
     showModal(): void { this.open = true; }
-    close(): void { if (!this.open) return; this.open = false; for (const fn of this.listeners.close || []) fn.call(this, new MiniEvent('close', this)); }
+    close(): void { if (!this.open) return; this.open = false; for (const fn of this.listeners['close'] || []) fn.call(this, new MiniEvent('close', this)); }
 }
 class MiniEvent {
     type: string; target: unknown; defaultPrevented = false; button = 0; ctrlKey = false; metaKey = false; shiftKey = false; altKey = false;
@@ -1988,10 +1988,10 @@ check('Clan page controller: routing, frames, slideshow and dialogs (synthetic D
             LMPublicTheme: { subscribe: (fn: (dark: boolean) => void) => { themeListeners.push(fn); fn(false); return (): void => undefined; }, toggle: () => calls.push('toggle') },
             LMi18n: { lang: () => 'el', onChange: (fn: (code: string) => void) => langListeners.push(fn) }
         };
-        ctx.window = ctx;
+        ctx['window'] = ctx;
         vm.runInNewContext(theme, ctx, { timeout: 1000 });
         vm.runInNewContext(pageJs, ctx, { timeout: 1000 });
-        const shown = (): string[] => root.querySelectorAll('.skins-wrapper[id]').filter(p => p.style.display === 'block').map(p => p.id);
+        const shown = (): string[] => root.querySelectorAll('.skins-wrapper[id]').filter(p => p.style['display'] === 'block').map(p => p.id);
         const current = (): string[] => nav.querySelectorAll('a[href^="#"]').filter(a => a.attrs.get('aria-current') === 'page').map(a => a.name);
         const activeTabs = (): string[] => nav.querySelectorAll('a[href^="#"]').filter(a => a.classList.contains('active')).map(a => a.name);
         const click = (el: MiniEl, init: Partial<Pick<MiniEvent, 'button' | 'ctrlKey'>> = {}): MiniEvent => { const ev = new MiniEvent('click', el, init); el.dispatch(ev); return ev; };
@@ -2035,7 +2035,7 @@ check('Clan page controller: routing, frames, slideshow and dialogs (synthetic D
     const joinus = t.nav.querySelector('a[name="Joinus"]');
     assert(joinus && !t.click(joinus).defaultPrevented);
     t.u.hash = '#Gallery';
-    t.winListeners.hashchange.forEach(fn => fn());
+    t.winListeners['hashchange'].forEach(fn => fn());
     assert.deepEqual(t.shown(), ['Gallery']);
     // Same-origin Rules frame: language follows the page without saving it
     t.rulesFrame.dispatch(new MiniEvent('load', t.rulesFrame));
@@ -2077,19 +2077,19 @@ check('Clan page controller: routing, frames, slideshow and dialogs (synthetic D
     const stillPause = still.slideshow.querySelector('[data-lc-pause]');
     assert(stillPause && stillPause.attrs.get('aria-label') === 'Play slideshow', 'reduced motion starts paused');
     // Video and gallery dialogs: validated id, media load and unload, focus and overflow restored
-    t.body.style.overflow = 'auto';
+    t.body.style['overflow'] = 'auto';
     assert.equal(t.click(t.badVideo).defaultPrevented, false);
     assert.equal(t.click(t.videoLink).defaultPrevented, true);
     const videoDialog = t.root.getElementById('video-lightbox');
     assert(videoDialog && videoDialog.open);
-    assert.equal(t.body.style.overflow, 'hidden');
+    assert.equal(t.body.style['overflow'], 'hidden');
     assert(t.calls.includes('load video https://www.youtube-nocookie.com/embed/abcdefghij_?autoplay=1'));
     assert.equal(t.click(t.galleryLink).defaultPrevented, false, 'one dialog at a time');
     const close = videoDialog.querySelector('.close-btn');
     assert(close);
     t.click(close);
     assert(!videoDialog.open && t.videoLink.focused === 1);
-    assert.equal(t.body.style.overflow, 'auto', 'previous overflow restored');
+    assert.equal(t.body.style['overflow'], 'auto', 'previous overflow restored');
     assert.equal(t.calls[t.calls.length - 1], 'unload video');
     t.click(t.galleryLink);
     assert.equal(t.galleryImg.src, '/img/one.jpg');
@@ -2098,13 +2098,13 @@ check('Clan page controller: routing, frames, slideshow and dialogs (synthetic D
     t.click(galleryDialog);
     assert(!galleryDialog.open && !t.galleryImg.hasAttribute('src') && t.galleryLink.focused === 1);
     t.click(t.videoLink);
-    t.winListeners.pagehide.forEach(fn => fn());
+    t.winListeners['pagehide'].forEach(fn => fn());
     assert(!videoDialog.open);
     assert.deepEqual(t.calls.slice(-2), ['unload video', 'unload video']);
     /* WEB-109: pagehide also closes open galleryDialog and clears image src */
     t.click(t.galleryLink);
     assert(galleryDialog.open && t.galleryImg.src === '/img/one.jpg');
-    t.winListeners.pagehide.forEach(fn => fn());
+    t.winListeners['pagehide'].forEach(fn => fn());
     assert(!galleryDialog.open && !t.galleryImg.hasAttribute('src'), 'WEB-109: pagehide closes gallery modal symmetrically');
     /* WEB-050: pause/play sync updates translation key attributes */
     assert.equal(pause.attrs.get('data-i18n-aria-label'), 'site.lc.playSlideshow');
@@ -2118,7 +2118,7 @@ check('Clan page controller: routing, frames, slideshow and dialogs (synthetic D
     backTest.click(vidsTab);
     assert.deepEqual(backTest.shown(), ['Videos']);
     backTest.u.hash = '';
-    backTest.winListeners.popstate.forEach(fn => fn());
+    backTest.winListeners['popstate'].forEach(fn => fn());
     assert.deepEqual(backTest.shown(), ['Members'], 'WEB-051: popstate resolves ?nav instead of Clan or stale storage');
     // Hover previews stay static until a non-touch pointer enters and reset on leave or pagehide
     assert.equal(t.hoverImg.src, '/img/still.jpg');
@@ -2130,7 +2130,7 @@ check('Clan page controller: routing, frames, slideshow and dialogs (synthetic D
     assert.equal(t.hoverImg.src, '/img/still.jpg');
     t.hoverImg.dispatch(new MiniEvent('pointerenter', t.hoverImg, { pointerType: 'mouse' }));
     assert.equal(t.hoverImg.src, '/img/move.gif');
-    t.winListeners.pagehide.forEach(fn => fn());
+    t.winListeners['pagehide'].forEach(fn => fn());
     assert.equal(t.hoverImg.src, '/img/still.jpg');
 });
 
@@ -2233,8 +2233,8 @@ check('FFA status badge, Clan Party timer and video skins media keep the pinned 
         const poller = { repaint: (): void => { trace.push('repaint'); }, start: (): void => { trace.push('start'); } };
         const LMServerStatus = { createPoller: (o: { render: (s: Record<string, unknown>) => void }) => { render = o.render; trace.push('createPoller'); return poller; } };
         const ctx: Record<string, unknown> = { document: { getElementById: (id: string) => els.get(id) ?? null }, LMServerStatus, lmT };
-        if (withI18n) ctx.LMi18n = { ready: (fn: unknown) => trace.push('ready ' + (fn === poller.repaint)), onChange: (fn: unknown) => trace.push('onChange ' + (fn === poller.repaint)) };
-        ctx.window = ctx;
+        if (withI18n) ctx['LMi18n'] = { ready: (fn: unknown) => trace.push('ready ' + (fn === poller.repaint)), onChange: (fn: unknown) => trace.push('onChange ' + (fn === poller.repaint)) };
+        ctx['window'] = ctx;
         vm.runInNewContext(src, ctx, { timeout: 1000 });
         const states: Array<Record<string, unknown>> = [
             { state: 'checking' }, { state: 'online', alive: 3, spectators: 0 }, { state: 'online', alive: 3, spectators: 0 },
@@ -2255,7 +2255,7 @@ check('FFA status badge, Clan Party timer and video skins media keep the pinned 
     const unavailTrace: string[] = [];
     const uEl = (id: string) => ({ dataset: { set state(v: string) { unavailTrace.push(id + '.state=' + v); } }, set textContent(v: string) { unavailTrace.push(id + '=' + v); }, get textContent() { return ''; } });
     const uCtx: Record<string, unknown> = { document: { getElementById: (id: string) => ['hs-status', 'hs-text', 'hs-info'].includes(id) ? uEl(id) : null }, lmT: (k: string) => 'T:' + k };
-    uCtx.window = uCtx;
+    uCtx['window'] = uCtx;
     vm.runInNewContext(newBadge, uCtx, { timeout: 1000 });
     assert(unavailTrace.includes('hs-status.state=unavailable') && unavailTrace.includes('hs-text=T:site.help.unavailable'), 'WEB-064: FFA badge falls back to unavailable');
     // WEB-062: Clan Party keeps descriptive page title and sets image/png icon MIME
@@ -2281,11 +2281,11 @@ check('FFA status badge, Clan Party timer and video skins media keep the pinned 
     // Video skins: one synchronous registration with the page's own document and window
     const seen: unknown[][] = [];
     const ctx: Record<string, unknown> = { document: { id: 'doc' } };
-    ctx.window = ctx;
-    ctx.LMPublicMedia = { watch: (...args: unknown[]) => seen.push(args) };
+    ctx['window'] = ctx;
+    ctx['LMPublicMedia'] = { watch: (...args: unknown[]) => seen.push(args) };
     vm.createContext(ctx);
     vm.runInContext(read('lib/lm-videoskins-page.js'), ctx, { timeout: 1000 });
-    assert(seen.length === 1 && seen[0][0] === ctx.document && seen[0][1] === vm.runInContext('globalThis', ctx));
+    assert(seen.length === 1 && seen[0][0] === ctx['document'] && seen[0][1] === vm.runInContext('globalThis', ctx));
 });
 
 class MiniDetails extends MiniEl {}
@@ -2378,16 +2378,16 @@ check('homepage regions behave like the pinned index.html scripts (synthetic DOM
             },
             lmT: opts.lmT || ((k: string, v?: unknown) => k + (v === undefined ? '' : JSON.stringify(v)))
         };
-        if (opts.observer) ctx.IntersectionObserver = class { constructor(fn: (entries: unknown[]) => void) { hooks.intersect = fn; } observe(n: MiniEl): void { trace.push('observe ' + (n.id || n.className)); } };
-        ctx.window = ctx;
+        if (opts.observer) ctx['IntersectionObserver'] = class { constructor(fn: (entries: unknown[]) => void) { hooks.intersect = fn; } observe(n: MiniEl): void { trace.push('observe ' + (n.id || n.className)); } };
+        ctx['window'] = ctx;
         vm.createContext(ctx);
         const fire = (list: Array<(ev?: unknown) => void> | undefined, ev?: unknown): void => { for (const fn of list || []) fn(ev); };
         return {
             u, trace, root, body, timers, store, hooks, ctx,
             run: (src: string) => vm.runInContext(src, ctx, { timeout: 1000 }),
             click: (el: MiniEl, init: Partial<Pick<MiniEvent, 'button' | 'ctrlKey'>> = {}) => { const ev = new MiniEvent('click', el, init); el.dispatch(ev); trace.push('prevented ' + ev.defaultPrevented); },
-            hash: (h: string) => { u.hash = h; fire(winListeners.hashchange); },
-            pop: () => fire(winListeners.popstate),
+            hash: (h: string) => { u.hash = h; fire(winListeners['hashchange']); },
+            pop: () => fire(winListeners['popstate']),
             doc: (type: string) => fire(docListeners[type]),
             state: () => ({ trace: [...trace], dom: miniSnapshot(root), store: [...store], timers: timers.map(t => t[1]) })
         };
@@ -2400,7 +2400,7 @@ check('homepage regions behave like the pinned index.html scripts (synthetic DOM
         return fresh;
     };
     const el = (e: Env, id: string): MiniEl => { const n = e.root.getElementById(id); assert(n, id); return n; };
-    const shown = (e: Env): string[] => e.root.querySelectorAll('.skins-wrapper[id]').filter(p => p.style.display === 'block').map(p => p.id);
+    const shown = (e: Env): string[] => e.root.querySelectorAll('.skins-wrapper[id]').filter(p => p.style['display'] === 'block').map(p => p.id);
 
     // Navigation: WEB-001 history sync + FAQ aliases, nested details, unknown hashes, ?nav fallback, popstate
     for (const href of ['', '#Features', '#lm-faq-whyIsLegendMod', '#lm-faq-howDoIFix', '#Changelog&lm=abc', '#bogus', '#lm-install',
@@ -2451,12 +2451,12 @@ check('homepage regions behave like the pinned index.html scripts (synthetic DOM
     replay.hooks.watch?.onSync(false, () => false);
     replay.click(el(replay, 'LMiframeBtn'));
     replay.hooks.watch?.onSync(true, () => true);
-    (replay.ctx.JoinLcPartyMode as () => void)();
+    (replay.ctx['JoinLcPartyMode'] as () => void)();
     replay.click(el(replay, 'theme-toggle'));
     assert(replay.trace.includes('open https://www.legendmod.ml/LMexpress/LMexpress.user.js') && el(replay, 'LMiframeBtn').focused === 1);
     assert.equal(el(replay, 'lm-replay-host').children.length, 0);
     const replayNoMedia = env({});
-    delete replayNoMedia.ctx.LMPublicMedia;
+    delete replayNoMedia.ctx['LMPublicMedia'];
     replayNoMedia.run(newOf('replay'));
     replayNoMedia.click(el(replayNoMedia, 'LMiframeBtn'));
     assert.equal(el(replayNoMedia, 'lm-replay-host').children.length, 1);
@@ -2478,15 +2478,15 @@ check('homepage regions behave like the pinned index.html scripts (synthetic DOM
     }
     compare('status', { loading: true }, e => e.doc('DOMContentLoaded'));
     const homeStatusFallback = env({});
-    delete homeStatusFallback.ctx.LMServerStatus;
+    delete homeStatusFallback.ctx['LMServerStatus'];
     homeStatusFallback.run(newOf('status'));
-    assert.equal(el(homeStatusFallback, 'el-status-badge').dataset.state, 'unavailable', 'WEB-064: home status sets unavailable when dependency absent');
+    assert.equal(el(homeStatusFallback, 'el-status-badge').dataset['state'], 'unavailable', 'WEB-064: home status sets unavailable when dependency absent');
     assert.equal(el(homeStatusFallback, 'el-status-text').textContent, 'Status unavailable');
 
     // Motion: document visibility, with and without IntersectionObserver
     for (const observer of [false, true]) {
         compare('motion', { observer }, e => {
-            (e.ctx.document as { hidden: boolean }).hidden = true;
+            (e.ctx['document'] as { hidden: boolean }).hidden = true;
             e.doc('visibilitychange');
             e.hooks.intersect?.([{ target: e.root.querySelector('.lm-brand-motion'), isIntersecting: true }, { target: el(e, 'expanding-land-promo'), isIntersecting: false }]);
         });
@@ -2740,7 +2740,7 @@ function nickEnv(mode: NickMode, src: string, opts: NickOptions = {}) {
             getElementById: (id: string) => root.getElementById(id), querySelector: (s: string) => miniQuery(root, s)[0] ?? null,
             querySelectorAll: (s: string) => miniQuery(root, s), createElement: (tag: string) => new MiniHtml(tag)
         },
-        HTMLInputElement: miniTagClass('input'), Event: MiniDomEvent, AbortController, DOMException: (globalThis as unknown as Record<string, unknown>).DOMException,
+        HTMLInputElement: miniTagClass('input'), Event: MiniDomEvent, AbortController, DOMException: (globalThis as unknown as Record<string, unknown>)['DOMException'],
         // A seeded Math.random that counts its draws
         Math: Object.assign(Object.create(Math) as Math, { random: (): number => { draws++; seed = seed * 16807 % 2147483647; return (seed - 1) / 2147483646; } }),
         setTimeout: (fn: () => void, ms: number): number => timers.push({ fn, ms, state: 'pending' }),
@@ -2748,16 +2748,16 @@ function nickEnv(mode: NickMode, src: string, opts: NickOptions = {}) {
         fetch: (url: string, init?: { signal?: AbortSignal }): Promise<unknown> => request(url, init?.signal),
         console: { error: (): void => undefined, log: (): void => undefined }
     };
-    if (opts.axios !== false) ctx.axios = { get: (url: string): Promise<unknown> => request(url) };
-    if (opts.lmT !== null) ctx.lmT = opts.lmT ?? ((k: string): string => '[' + k + ']');
-    ctx.window = ctx;
+    if (opts.axios !== false) ctx['axios'] = { get: (url: string): Promise<unknown> => request(url) };
+    if (opts.lmT !== null) ctx['lmT'] = opts.lmT ?? ((k: string): string => '[' + k + ']');
+    ctx['window'] = ctx;
     vm.createContext(ctx);
     vm.runInContext(src, ctx, { timeout: 2000 });
-    const generator = (): Record<string, unknown> => ctx.nickGenerator as Record<string, unknown>;
+    const generator = (): Record<string, unknown> => ctx['nickGenerator'] as Record<string, unknown>;
     const state = (): unknown => ({
         dom: miniSnapshot(root), draws, outcomes: [...outcomes], timers: timers.map(t => t.ms + ' ' + t.state),
         requests: requests.map(r => r.url + (r.answered ? ' answered' : '')),
-        generator: [generator().selStart, generator().selEnd, generator().maxLength, generator().input === input]
+        generator: [generator()['selStart'], generator()['selEnd'], generator()['maxLength'], generator()['input'] === input]
     });
     const payload = (body: unknown): unknown => mode === 'modern' ? fakeResponse(200, body) : { data: body };
     return {
@@ -2967,7 +2967,7 @@ function rotatorEnv(sources: readonly string[], opts: RotatorOptions = {}) {
         lmT: (k: string): string => language[k] ?? k,
         console: { log: (...args: unknown[]): void => { log.push('console ' + args.join(' ')); } }
     };
-    ctx.window = ctx;
+    ctx['window'] = ctx;
     vm.createContext(ctx);
     // One step: inline handlers run in the page context; the mutation observers see the step's changes
     const step = (fn: () => void): void => {
@@ -2979,7 +2979,7 @@ function rotatorEnv(sources: readonly string[], opts: RotatorOptions = {}) {
     const state = (): unknown => ({
         dom: miniSnapshot(root), store: [...store], cookies: [...cookies], log: [...log],
         timers: timers.map(t => t.ms + (t.repeat ? ' every ' : ' once ') + t.state),
-        versions: JSON.stringify(ctx.agarversionDestinations), started: ctx.started, url: ctx.urlVersion
+        versions: JSON.stringify(ctx['agarversionDestinations']), started: ctx['started'], url: ctx['urlVersion']
     });
     return {
         root, errors, marks,
@@ -3062,7 +3062,7 @@ check('Skin Rotator page behaves like the pinned skinrotator.html scripts (fake 
         e.click(tile(128)); e.mark();
         assert(code().startsWith('var version="v16/100";var skin="rot_') && !code().includes('var skins=['), 'one skin');
         e.click(tile(127)); e.click(tile(126)); e.mark();
-        assert(code().includes('var skins=[') && e.el('speed').style.display === 'block', 'many skins');
+        assert(code().includes('var skins=[') && e.el('speed').style['display'] === 'block', 'many skins');
         for (let i = 0; i < 4; i++) e.fire(500);
         e.mark();
         e.input(e.el('speed'), '200'); e.fire(200); e.fire(200); e.mark();
@@ -3486,9 +3486,9 @@ check('#132 batch 2a: Themes download (WEB-042..045) & Skin Rotator hardening (W
         lmT: (k: string, args?: unknown[]) => k + (args ? ':' + args.join(',') : ''),
         window: {} as Record<string, unknown>
     };
-    themeCtx.window = themeCtx;
+    themeCtx['window'] = themeCtx;
     vm.runInNewContext(themeJs, themeCtx);
-    const runDl = themeCtx.SNEZOgarDownload as () => void;
+    const runDl = themeCtx['SNEZOgarDownload'] as () => void;
 
     // WEB-044: raw JSON with '%' must NOT be URI-decoded
     const rawWithPct = JSON.stringify({ theme: 'neon', note: '50% off %22ok%22 %u0041' });
@@ -3611,11 +3611,11 @@ check('#132 batch 2a: Themes download (WEB-042..045) & Skin Rotator hardening (W
     assert(tmOut.startsWith('// ==UserScript=='), 'WEB-007: tm tab activated cleanly');
     assert.doesNotThrow(() => new vm.Script(tmOut, { filename: 'exported-tm.user.js' }), 'WEB-015: exported TM script with quotes/backticks parses cleanly');
     rFail.click(rFail.el('copy'));
-    assert.equal(rFail.el('copy').style.background, '#00FF00', 'WEB-006: copy with mock execCommand sets success background');
+    assert.equal(rFail.el('copy').style['background'], '#00FF00', 'WEB-006: copy with mock execCommand sets success background');
     // Failed copy (empty textarea) must NOT show green success
     rFail.click(rFail.el('clear'));
     rFail.click(rFail.el('copy'));
-    assert.notEqual(rFail.el('copy').style.background, '#00FF00', 'WEB-006: failed empty copy does not show fake green');
+    assert.notEqual(rFail.el('copy').style['background'], '#00FF00', 'WEB-006: failed empty copy does not show fake green');
 });
 
 checkAsync('#132 batch 2b: Skin Checker hardening (WEB-022..029, WEB-040..041, WEB-053..058, WEB-096..107)', async () => {
@@ -3751,7 +3751,7 @@ checkAsync('#132 batch 2b: Skin Checker hardening (WEB-022..029, WEB-040..041, W
             AbortController, URL, Blob, File, Uint8Array, Uint32Array, DataView, TextEncoder, TextDecoder, atob, btoa, navigator: {},
             window: {} as Record<string, unknown>
         };
-        ctx.window = ctx;
+        ctx['window'] = ctx;
         vm.runInNewContext(checkerJs, ctx, { filename: 'skinchecker-page.js' });
         return { elems, timers, store, closedDbs, fireTimeout: (ms: number) => {
             for (const t of timers) if (!t.cleared && t.ms === ms) { t.cleared = true; t.fn(); }
@@ -3773,19 +3773,19 @@ checkAsync('#132 batch 2b: Skin Checker hardening (WEB-022..029, WEB-040..041, W
         close() { closedList.push(id); },
         transaction(_store: string, _mode: string) {
             const tx: Record<string, unknown> = {
-                abort() { (tx.onabort as (() => void) | undefined)?.(); },
+                abort() { (tx['onabort'] as (() => void) | undefined)?.(); },
                 objectStore: () => ({
                     put: () => ({}),
                     getAll: () => {
                         const r: Record<string, unknown> = {};
                         Promise.resolve().then(() => {
                             if (readShouldFail && _mode === 'readonly') {
-                                r.error = new Error('read failed');
-                                (r.onerror as (() => void) | undefined)?.();
+                                r['error'] = new Error('read failed');
+                                (r['onerror'] as (() => void) | undefined)?.();
                             } else {
-                                r.result = [];
-                                (r.onsuccess as (() => void) | undefined)?.();
-                                Promise.resolve().then(() => { (tx.oncomplete as (() => void) | undefined)?.(); });
+                                r['result'] = [];
+                                (r['onsuccess'] as (() => void) | undefined)?.();
+                                Promise.resolve().then(() => { (tx['oncomplete'] as (() => void) | undefined)?.(); });
                             }
                         });
                         return r;
@@ -3793,9 +3793,9 @@ checkAsync('#132 batch 2b: Skin Checker hardening (WEB-022..029, WEB-040..041, W
                     get: () => {
                         const r: Record<string, unknown> = {};
                         Promise.resolve().then(() => {
-                            r.result = undefined;
-                            (r.onsuccess as (() => void) | undefined)?.();
-                            Promise.resolve().then(() => { (tx.oncomplete as (() => void) | undefined)?.(); });
+                            r['result'] = undefined;
+                            (r['onsuccess'] as (() => void) | undefined)?.();
+                            Promise.resolve().then(() => { (tx['oncomplete'] as (() => void) | undefined)?.(); });
                         });
                         return r;
                     }
@@ -3809,8 +3809,8 @@ checkAsync('#132 batch 2b: Skin Checker hardening (WEB-022..029, WEB-040..041, W
         idbOpen: ({ req, attempt }) => {
             reqByAttempt.push(req);
             if (attempt >= 2) {
-                req.result = fakeDb('db-' + attempt);
-                (req.onsuccess as (() => void) | undefined)?.();
+                req['result'] = fakeDb('db-' + attempt);
+                (req['onsuccess'] as (() => void) | undefined)?.();
             }
         }
     });
@@ -3818,8 +3818,8 @@ checkAsync('#132 batch 2b: Skin Checker hardening (WEB-022..029, WEB-040..041, W
     // Expire attempt #1 via 3000ms timer, then deliver late onsuccess for expired attempt #1
     dbEnv.fireTimeout(3000);
     await new Promise(r => setImmediate(r));
-    reqByAttempt[0].result = fakeDb('expired-db-1');
-    (reqByAttempt[0].onsuccess as (() => void) | undefined)?.();
+    reqByAttempt[0]['result'] = fakeDb('expired-db-1');
+    (reqByAttempt[0]['onsuccess'] as (() => void) | undefined)?.();
     await new Promise(r => setImmediate(r));
     assert(closedList.includes('expired-db-1'), 'WEB-041: expired late DB connection closed immediately');
     assert(dbEnv.store.has('lmSkinCheckerSaved'), 'WEB-041: expired attempt must NEVER migrate/delete legacy list');
@@ -3887,13 +3887,13 @@ check('#146 i18n runtime: LM-SOFT-LANG-01, LM-B87, LM-B88, LM-B89, LM-B90', () =
             setTimeout: () => 0, clearTimeout: () => undefined,
             addEventListener: (ev: string, fn: (e: unknown) => void) => { if (ev === 'message') msg.push(fn); }
         };
-        ctx.window = ctx;
+        ctx['window'] = ctx;
         vm.runInNewContext(readRepo(file), ctx);
         /* the script tags not loaded yet: loaded (their file ran) or failed */
         const settle = (how: 'onload' | 'onerror'): void => {
             for (let i = 0; i < scripts.length; i++) { const s = scripts[i]; if (s.fired) continue; s.fired = true; const f = s[how]; if (f) f(); }
         };
-        return { ctx, api: ctx.LMi18n as RtApi, scripts, posts, msg, parentWin, settle };
+        return { ctx, api: ctx['LMi18n'] as RtApi, scripts, posts, msg, parentWin, settle };
     };
     /* the game's runtime */
     const g = make('languages/lm-i18n.js');
@@ -3970,13 +3970,13 @@ check('#146 i18n runtime: LM-SOFT-LANG-01, LM-B87, LM-B88, LM-B89, LM-B90', () =
 
     /* #146 RA-20-03: legacy shims loaded when LMi18n is absent coalesce bootstrap and honor newest intent / explicit menu choice */
     const bootHost = make('languages/lm-i18n.js');
-    bootHost.ctx.LMi18n = undefined;
+    bootHost.ctx['LMi18n'] = undefined;
     bootHost.scripts.length = 0;
     vm.runInNewContext(readRepo('languages/LanguagePackGreek.js'), bootHost.ctx);
     vm.runInNewContext(readRepo('languages/LanguagePackItalian.js'), bootHost.ctx);
     assert.equal(bootHost.scripts.length, 1, 'RA-20-03: duplicate legacy shims before runtime loads coalesce to a single runtime script');
     vm.runInNewContext(readRepo('languages/lm-i18n.js'), bootHost.ctx);
-    const bootRt = bootHost.ctx.LMi18n as RtApi;
+    const bootRt = bootHost.ctx['LMi18n'] as RtApi;
     bootRt.add('en', { 'x.hello': 'Hello' }, 'mod');
     bootRt.add('el', { 'x.hello': 'Geia' }, 'mod');
     bootRt.add('it', { 'x.hello': 'Ciao' }, 'mod');
@@ -3984,11 +3984,11 @@ check('#146 i18n runtime: LM-SOFT-LANG-01, LM-B87, LM-B88, LM-B89, LM-B90', () =
     assert.equal(bootRt.lang(), 'it', 'RA-20-03: coalesced bootstrap applies newest shim language (it, not older el)');
 
     const bootMenuOverride = make('languages/lm-i18n.js');
-    bootMenuOverride.ctx.LMi18n = undefined;
+    bootMenuOverride.ctx['LMi18n'] = undefined;
     bootMenuOverride.scripts.length = 0;
     vm.runInNewContext(readRepo('languages/LanguagePackGreek.js'), bootMenuOverride.ctx);
     vm.runInNewContext(readRepo('languages/lm-i18n.js'), bootMenuOverride.ctx);
-    const overRt = bootMenuOverride.ctx.LMi18n as RtApi;
+    const overRt = bootMenuOverride.ctx['LMi18n'] as RtApi;
     overRt.add('en', { 'x.hello': 'Hello' }, 'mod');
     overRt.add('el', { 'x.hello': 'Geia' }, 'mod');
     overRt.add('de', { 'x.hello': 'Hallo' }, 'mod');
@@ -4035,17 +4035,17 @@ checkAsync('#132 batch 3a: i18n, Theme Bridge, Knowledge Assistant & Nicknames (
         addEventListener: (ev: string, fn: (e: unknown) => void) => { (anchors as unknown as Record<string, unknown>)[ev] = fn; },
         window: {} as Record<string, unknown>
     };
-    i18nCtx.parent = i18nCtx;
-    i18nCtx.window = i18nCtx;
+    i18nCtx['parent'] = i18nCtx;
+    i18nCtx['window'] = i18nCtx;
     vm.runInNewContext(i18nJs, i18nCtx);
-    const LMi18n = i18nCtx.LMi18n as {
+    const LMi18n = i18nCtx['LMi18n'] as {
         add(c: string, d: Record<string, string>, b?: string): void;
         setLang(c: unknown, opts?: unknown, cb?: (code: string) => void): boolean;
         lang(): string;
         chosen(): string | null;
         onChange(fn: (c: string, p: string, f: string) => void): void;
     };
-    const msgHandler = (anchors as unknown as Record<string, (e: unknown) => void>).message;
+    const msgHandler = (anchors as unknown as Record<string, (e: unknown) => void>)['message'];
     LMi18n.add('en', { hello: 'Hello' }, 'site');
     // WEB-094: explicit choice propagates via chosen() even when localStorage throws
     LMi18n.setLang('fr');
@@ -4059,8 +4059,8 @@ checkAsync('#132 batch 3a: i18n, Theme Bridge, Knowledge Assistant & Nicknames (
     assert.equal(cbCount, 1, 'WEB-093: superseded first A callback in ABA suppressed');
     // WEB-091 & WEB-092: peer switching back to pending/browser language uses wanted || current and saves preference
     LMi18n.setLang('en');
-    msgHandler({ origin: 'https://expanding.land', source: i18nCtx.parent, data: { type: 'lm-lang', lang: 2 } }); // el pending
-    msgHandler({ origin: 'https://expanding.land', source: i18nCtx.parent, data: { type: 'lm-lang', lang: 1 } }); // back to en before el arrives
+    msgHandler({ origin: 'https://expanding.land', source: i18nCtx['parent'], data: { type: 'lm-lang', lang: 2 } }); // el pending
+    msgHandler({ origin: 'https://expanding.land', source: i18nCtx['parent'], data: { type: 'lm-lang', lang: 1 } }); // back to en before el arrives
     LMi18n.add('el', { hello: 'Γεια2' }, 'site');
     assert.equal(LMi18n.lang(), 'en', 'WEB-091: last-choice-wins compares against wanted, not stale current');
 
@@ -4096,13 +4096,13 @@ checkAsync('#132 batch 3a: i18n, Theme Bridge, Knowledge Assistant & Nicknames (
         assert(begin >= 0 && end > begin, 'native assistant provider boundary');
         const sandbox: Record<string, unknown> = { AbortController, setTimeout, clearTimeout };
         vm.runInNewContext(kaJs.slice(0, end) + 'globalThis.nativeRun=nativeAnswer;})();', sandbox);
-        const run = sandbox.nativeRun as
+        const run = sandbox['nativeRun'] as
             (question: string, prior: string, answer: {docs: Array<{title: string; body: string; context: string; source: string}>}, controller: AbortController) => Promise<string | null>;
         const evidence = {docs:[{title:'Multibox',body:'Supports 2 to 6 players.',context:'Legend Mod',source:'/knowledge/features.json'}]};
         const ask = (controller = new AbortController()) => run('How many players?', '', evidence, controller);
         assert.equal(await ask(), null, 'unsupported browser falls back');
         let created = 0, destroyed = 0;
-        sandbox.LanguageModel = {
+        sandbox['LanguageModel'] = {
             availability: async () => 'downloadable',
             create: async () => { created++; throw Error('unexpected download'); }
         };
@@ -4110,12 +4110,12 @@ checkAsync('#132 batch 3a: i18n, Theme Bridge, Knowledge Assistant & Nicknames (
         assert.equal(created, 0, 'questions never start a model download');
         // Use the fake clock so a browser availability promise that never settles does not slow this suite.
         let expire: (() => void) | undefined;
-        sandbox.setTimeout = (fn: () => void, ms: number) => {
+        sandbox['setTimeout'] = (fn: () => void, ms: number) => {
             if(ms===2000)expire=fn;
             return 1;
         };
-        sandbox.clearTimeout = () => undefined;
-        sandbox.LanguageModel = {
+        sandbox['clearTimeout'] = () => undefined;
+        sandbox['LanguageModel'] = {
             availability: () => new Promise(()=>undefined),
             create: async () => { created++; throw Error('unexpected download'); }
         };
@@ -4125,9 +4125,9 @@ checkAsync('#132 batch 3a: i18n, Theme Bridge, Knowledge Assistant & Nicknames (
         expire();
         assert.equal(await unavailable, null, 'stalled capability probe falls back');
         assert.equal(created, 0);
-        sandbox.setTimeout = setTimeout;
-        sandbox.clearTimeout = clearTimeout;
-        sandbox.LanguageModel = {
+        sandbox['setTimeout'] = setTimeout;
+        sandbox['clearTimeout'] = clearTimeout;
+        sandbox['LanguageModel'] = {
             availability: async () => 'available',
             create: async () => ({prompt: async (input: string) => {
                 assert(input.includes(evidence.docs[0]!.body));
@@ -4137,20 +4137,20 @@ checkAsync('#132 batch 3a: i18n, Theme Bridge, Knowledge Assistant & Nicknames (
         assert.equal(await ask(), '2 to 6 players.');
         assert.equal(destroyed, 1, 'release successful session');
         for (const response of ['UNKNOWN', '']) {
-            sandbox.LanguageModel = {
+            sandbox['LanguageModel'] = {
                 availability: async () => 'available',
                 create: async () => ({prompt: async () => response, destroy: () => { destroyed++; }})
             };
             assert.equal(await ask(), null, 'unusable answer falls back');
         }
-        sandbox.LanguageModel = {
+        sandbox['LanguageModel'] = {
             availability: async () => 'available',
             create: async () => ({prompt: async () => {throw Error('inference failed');}, destroy: () => { destroyed++; }})
         };
         assert.equal(await ask(), null);
         assert.equal(destroyed, 4);
         let release: ((session: {prompt: () => Promise<string>; destroy: () => void}) => void) | undefined;
-        sandbox.LanguageModel = {availability: async () => 'available', create: () => new Promise(resolve => { release = resolve; })};
+        sandbox['LanguageModel'] = {availability: async () => 'available', create: () => new Promise(resolve => { release = resolve; })};
         const controller = new AbortController(), pending = ask(controller);
         await new Promise<void>(resolve => setImmediate(resolve));
         assert(release, 'session creation pending');
@@ -4172,7 +4172,7 @@ checkAsync('#132 batch 3a: i18n, Theme Bridge, Knowledge Assistant & Nicknames (
         const api = vm.runInNewContext(kaJs.slice(0,end) +
             'globalThis.nativeTest={collect,collectText,createIndex,planAnswer,nativeRetrieve};})();',sandbox) as unknown;
         void api;
-        const test = sandbox.nativeTest as {
+        const test = sandbox['nativeTest'] as {
             collect(data: unknown, path: string): Doc[];
             collectText(text: string): Doc[];
             createIndex(records: Doc[]): unknown;
@@ -4202,7 +4202,7 @@ checkAsync('#132 batch 3a: i18n, Theme Bridge, Knowledge Assistant & Nicknames (
         vm.runInNewContext(kaJs.slice(0,end)+'globalThis.projectTest={collect,createIndex,planAnswer,nativeRetrieve,validProjectPages};})();',sandbox);
         type Doc={title:string;body:string;link:string;context:string;source:string};
         type Answer={kind:string;docs:Doc[]};
-        const api=sandbox.projectTest as {
+        const api=sandbox['projectTest'] as {
             collect(data:unknown,path:string):Doc[];
             createIndex(records:Doc[]):unknown;
             planAnswer(idx:unknown,q:string,prior:string):Answer;
@@ -4264,7 +4264,7 @@ checkAsync('#132 batch 3a: i18n, Theme Bridge, Knowledge Assistant & Nicknames (
         type Doc={title:string;body:string;link:string};
         type Facts={online:boolean|null;logicalCores:number|null;localAI:boolean;translation:boolean;webgpu:boolean;secure:boolean};
         type Review={checked:number;invalid:number;different:number;rows:Array<{key:string;value:string;valid:boolean}>;presetDifferences:Array<{label:string;count:number;compared:number}>};
-        const api=sandbox.supportTest as {
+        const api=sandbox['supportTest'] as {
             languageTag(s:unknown):string;
             questionLanguage(q:string,p:string,s:AbortSignal):Promise<string>;
             localTranslate(t:string,a:string,b:string,s:AbortSignal):Promise<string|null>;
@@ -4282,20 +4282,20 @@ checkAsync('#132 batch 3a: i18n, Theme Bridge, Knowledge Assistant & Nicknames (
         assert.equal(await api.questionLanguage('Πώς λειτουργεί το Multibox;','en',ctrl.signal),'el');
         assert.equal(await api.localTranslate('hello','en','el',ctrl.signal),null);
         let created=0,destroyed=0;
-        sandbox.LanguageDetector={
+        sandbox['LanguageDetector']={
             availability:async()=> 'available',
             create:async()=>({detect:async()=>[{detectedLanguage:'fr',confidence:0.99}],destroy:()=>{destroyed++;}})
         };
         assert.equal(await api.questionLanguage('Comment jouer?','en',ctrl.signal),'fr');
-        sandbox.Translator={availability:async()=> 'downloadable',create:async()=>{created++;throw Error('must not download');}};
+        sandbox['Translator']={availability:async()=> 'downloadable',create:async()=>{created++;throw Error('must not download');}};
         assert.equal(await api.localTranslate('hello','en','el',ctrl.signal),null);
         assert.equal(created,0);
-        sandbox.Translator={availability:async()=> 'available',create:async()=>{created++;return {translate:async()=> 'translated',destroy:()=>{destroyed++;}};}};
+        sandbox['Translator']={availability:async()=> 'available',create:async()=>{created++;return {translate:async()=> 'translated',destroy:()=>{destroyed++;}};}};
         assert.equal(await api.localTranslate('hello','en','el',ctrl.signal),'translated');
         assert.equal(created,1);assert.equal(destroyed,2);
         // Pending translation must settle on cancellation even if the native provider never returns.
         const abort=new AbortController();
-        sandbox.Translator={availability:async()=> 'available',create:async()=>({translate:()=>new Promise(()=>undefined),destroy:()=>{destroyed++;}})};
+        sandbox['Translator']={availability:async()=> 'available',create:async()=>({translate:()=>new Promise(()=>undefined),destroy:()=>{destroyed++;}})};
         const pending=api.localTranslate('hello','en','el',abort.signal);
         await new Promise<void>(resolve=>setImmediate(resolve));
         abort.abort();assert.equal(await pending,null);assert.equal(destroyed,3);
@@ -4315,7 +4315,7 @@ checkAsync('#132 batch 3a: i18n, Theme Bridge, Knowledge Assistant & Nicknames (
         assert.equal(issues.length,1);assert(issues[0]!.link.endsWith('/issues/42'));
         assert(!JSON.stringify(issues).includes('SECRET BODY'));
         const requested:string[]=[];
-        sandbox.fetch=async (url:string,options:{credentials:string;redirect:string})=>{
+        sandbox['fetch']=async (url:string,options:{credentials:string;redirect:string})=>{
             requested.push(url);assert.equal(options.credentials,'omit');assert.equal(options.redirect,'error');
             return new Response(JSON.stringify(release));
         };
@@ -4323,7 +4323,7 @@ checkAsync('#132 batch 3a: i18n, Theme Bridge, Knowledge Assistant & Nicknames (
         assert((await api.fetchLiveMetadata('release',ctrl.signal))?.length===1);
         assert.equal(requested.length,1,'fresh public metadata uses the five minute cache');
         assert.equal(requested[0],'https://api.github.com/repos/jimboy3100/jimboy3100.github.io/releases/latest');
-        sandbox.fetch=async()=>{requested.push('failure');return new Response('',{status:403});};
+        sandbox['fetch']=async()=>{requested.push('failure');return new Response('',{status:403});};
         assert.equal(await api.fetchLiveMetadata('issues',ctrl.signal),null);
         assert.equal(await api.fetchLiveMetadata('issues',ctrl.signal),null);
         assert.equal(requested.length,2,'failed public API calls are throttled');
@@ -4369,7 +4369,7 @@ checkAsync('#132 batch 3a: i18n, Theme Bridge, Knowledge Assistant & Nicknames (
             }};
         vm.runInNewContext(kaJs.slice(0,end)+'globalThis.codeTest={publicCodePath,validCodeIndex,technicalQuestion,codeCandidates,codeExcerpt,readPublicCodeText,nativeCodeEvidence,repositoryEvidence,catalogRecords,editorialExcerpt};})();',sandbox);
         type SourceDoc={title:string;body:string;source:string;link:string;context:string};
-        const api=sandbox.codeTest as {
+        const api=sandbox['codeTest'] as {
             publicCodePath(v:unknown):boolean;
             validCodeIndex(v:unknown):boolean;
             technicalQuestion(q:string):boolean;
@@ -4515,7 +4515,7 @@ checkAsync('#132 Batch 3b contracts: monitor transport/lifecycle (WEB-065..072) 
         callsA[0].d.resolve(fakeResponse(401));
         await assert.rejects(reqA, /unauthorized/);
         assert.equal(shared.items.get('lm_monitor_key'), 'k2', 'WEB-069: stale Tab A 401 preserves Tab B replacement key');
-        assert.equal(boxA.el('login-overlay').style.display, 'flex', 'WEB-069: stale Tab A requires revalidation');
+        assert.equal(boxA.el('login-overlay').style['display'], 'flex', 'WEB-069: stale Tab A requires revalidation');
     }
 
     // WEB-066 & WEB-067 & WEB-070: Coalesced live refresh, visibility suspend/resume, map reference failure never wedges busy
@@ -4525,13 +4525,13 @@ checkAsync('#132 Batch 3b contracts: monitor transport/lifecycle (WEB-065..072) 
         box.storage.items.set('lm_monitor_key', 'k1');
         const statsCalls: Array<Deferred<FakeResponse>> = [];
         const geoCalls: Array<Deferred<FakeResponse>> = [];
-        box.context.fetch = (url: string): Promise<FakeResponse> => {
+        box.context['fetch'] = (url: string): Promise<FakeResponse> => {
             const d = deferred<FakeResponse>();
             if (url.includes('geo-cities.json')) geoCalls.push(d);
             else statsCalls.push(d);
             return d.promise;
         };
-        box.context.LMMonitorView = { durations: () => undefined, activity: () => undefined, refreshError: () => undefined };
+        box.context['LMMonitorView'] = { durations: () => undefined, activity: () => undefined, refreshError: () => undefined };
         box.run('lib/lm-monitor-common.js');
         box.run('lib/lm-monitor-live.js');
         assert.equal(statsCalls.length, 1);
@@ -4553,11 +4553,11 @@ checkAsync('#132 Batch 3b contracts: monitor transport/lifecycle (WEB-065..072) 
         assert.equal(geoCalls.length, 2, 'WEB-070: worldMapRefreshNames retries cleanly after error/close');
 
         // WEB-067: hidden stops socket/poll; visible restores once
-        (box.context.document as { hidden: boolean }).hidden = true;
+        (box.context['document'] as { hidden: boolean }).hidden = true;
         box.fireDocument('visibilitychange', {});
         assert.equal(box.timers.filter(t => !t.cancelled && t.kind === 'interval').length, 0);
         assert.equal(box.sockets[0].closed, true);
-        (box.context.document as { hidden: boolean }).hidden = false;
+        (box.context['document'] as { hidden: boolean }).hidden = false;
         box.fireDocument('visibilitychange', {});
         assert.equal(box.timers.filter(t => !t.cancelled && t.kind === 'interval').length, 1);
         assert.equal(box.sockets.length, 2);
@@ -4568,11 +4568,11 @@ checkAsync('#132 Batch 3b contracts: monitor transport/lifecycle (WEB-065..072) 
         const box = monitorSandbox({ inputs: ['search-q', 'search-from', 'search-to', 'lm-vh-cut'], selects: ['search-region', 'lm-pop-window'], now: Date.UTC(2026, 5, 1, 12, 0, 0) });
         box.storage.items.set('lm_monitor_key', 'k1');
         const urls: string[] = [];
-        box.context.fetch = (url: string): Promise<FakeResponse> => {
+        box.context['fetch'] = (url: string): Promise<FakeResponse> => {
             urls.push(url);
             return Promise.resolve(fakeResponse(200, url.includes('stats') ? { total_players: 0, total_sessions: 0, total_events: 0, total_play_secs: 0 } : []));
         };
-        box.context.LMMonitorView = { durations: () => undefined, activity: () => undefined, refreshError: () => undefined };
+        box.context['LMMonitorView'] = { durations: () => undefined, activity: () => undefined, refreshError: () => undefined };
         box.run('lib/lm-monitor-common.js');
         box.run('lib/lm-monitor-history.js');
         await flush();
@@ -4650,26 +4650,26 @@ checkAsync('#132 Batch 3b contracts: monitor transport/lifecycle (WEB-065..072) 
                 addEventListener: (t: string, fn: (ev: unknown) => void): void => { (winListeners[t] ||= []).push(fn); },
                 removeEventListener: (t: string, fn: (ev: unknown) => void): void => { if (winListeners[t]) winListeners[t] = winListeners[t].filter(f => f !== fn); }
             };
-            ctx.window = ctx;
+            ctx['window'] = ctx;
             vm.runInNewContext(relayJs, ctx, { filename: 'lib/lm-discord-relay.js' });
             return {
                 byId, posted, bcPosted, timeouts,
                 isClosed: () => closed,
                 fireAckBc(data: unknown): void { activeBc?.onmessage?.({ data }); },
-                fireAckMsg(ev: unknown): void { for (const fn of winListeners.message || []) fn(ev); },
-                fireStorage(ev: unknown): void { for (const fn of winListeners.storage || []) fn(ev); }
+                fireAckMsg(ev: unknown): void { for (const fn of winListeners['message'] || []) fn(ev); },
+                fireStorage(ev: unknown): void { for (const fn of winListeners['storage'] || []) fn(ev); }
             };
         };
 
         // WEB-074: OAuth error handled without echoing params; malformed/untrusted states show non-empty error-text & send nothing
         const errCase = runRelay('?error=access_denied&error_description=User+denied+secret_param');
-        assert.equal(errCase.byId['error-msg'].style.display, 'block');
+        assert.equal(errCase.byId['error-msg'].style['display'], 'block');
         assert(!errCase.byId['error-text'].textContent.includes('secret_param'), 'WEB-074: OAuth error never echoes raw params');
         assert.equal(errCase.bcPosted.length + errCase.posted.length, 0);
 
         for (const badState of ['', 'notsplitnonce', 'https://evil.example|abc12345', 'https://www.legendmod.ml|']) {
             const bad = runRelay('?code=secretcode999&state=' + encodeURIComponent(badState));
-            assert.equal(bad.byId['error-msg'].style.display, 'block', 'WEB-074: error panel for state ' + badState);
+            assert.equal(bad.byId['error-msg'].style['display'], 'block', 'WEB-074: error panel for state ' + badState);
             assert(bad.byId['error-text'].textContent.trim().length > 0, 'WEB-074: error-text non-empty for state ' + badState);
             assert(!bad.byId['error-text'].textContent.includes('secretcode999'), 'WEB-074: error text does not leak code');
             assert.equal(bad.bcPosted.length + bad.posted.length, 0, 'WEB-074: no delivery attempted on bad state');
@@ -4677,7 +4677,7 @@ checkAsync('#132 Batch 3b contracts: monitor transport/lifecycle (WEB-065..072) 
 
         // WEB-073: blocked channels -> shows deliveryFailed, does not auto-close
         const failed = runRelay('?code=mycode123&state=' + encodeURIComponent('https://www.legendmod.ml|nonce12345'), { throwBc: true, throwStorage: true });
-        assert.equal(failed.byId['error-msg'].style.display, 'block');
+        assert.equal(failed.byId['error-msg'].style['display'], 'block');
         assert(failed.byId['error-text'].textContent.includes('Could not reach'));
         assert.equal(failed.timeouts.length, 0);
 
@@ -4803,17 +4803,17 @@ checkAsync('#132 WEB-R01 post-audit regressions: R06, WEB-034, WEB-040, WEB-053,
                     objectStore: () => ({
                         getAll: () => {
                             const r: Record<string, unknown> = {};
-                            Promise.resolve().then(() => { r.result = []; (r.onsuccess as (() => void) | undefined)?.(); });
+                            Promise.resolve().then(() => { r['result'] = []; (r['onsuccess'] as (() => void) | undefined)?.(); });
                             return r;
                         },
                         get: () => {
                             const r: Record<string, unknown> = {};
-                            Promise.resolve().then(() => { r.result = undefined; (r.onsuccess as (() => void) | undefined)?.(); });
+                            Promise.resolve().then(() => { r['result'] = undefined; (r['onsuccess'] as (() => void) | undefined)?.(); });
                             return r;
                         }
                     }),
-                    set oncomplete(fn: () => void) { tx.oncomplete = fn; Promise.resolve().then(() => fn()); },
-                    get oncomplete() { return tx.oncomplete as () => void; }
+                    set oncomplete(fn: () => void) { tx['oncomplete'] = fn; Promise.resolve().then(() => fn()); },
+                    get oncomplete() { return tx['oncomplete'] as () => void; }
                 };
             }
         };
@@ -4841,16 +4841,16 @@ checkAsync('#132 WEB-R01 post-audit regressions: R06, WEB-034, WEB-040, WEB-053,
             AbortController, URL, Blob, File, Uint8Array, Uint32Array, DataView, TextEncoder, TextDecoder, atob, btoa, navigator: {},
             window: {} as Record<string, unknown>
         };
-        ckCtx.window = ckCtx;
+        ckCtx['window'] = ckCtx;
         vm.runInNewContext(checkerJs, ckCtx);
         await new Promise(r => setImmediate(r));
         // WEB-040: initial missing indexedDB resolves null without caching settled null promise; later indexedDB opens cleanly
         idbEnabled = true;
-        ckCtx.indexedDB = {
+        ckCtx['indexedDB'] = {
             open() {
                 opens++;
                 const req: Record<string, unknown> = { result: fakeDbObj };
-                Promise.resolve().then(() => (req.onsuccess as (() => void) | undefined)?.());
+                Promise.resolve().then(() => (req['onsuccess'] as (() => void) | undefined)?.());
                 return req;
             }
         };
@@ -4900,12 +4900,12 @@ checkAsync('#132 WEB-R01 post-audit regressions: R06, WEB-034, WEB-040, WEB-053,
             URL, WeakMap, JSON, atob, btoa, Uint8Array, TextDecoder, TextEncoder,
             window: {} as Record<string, unknown>
         };
-        tbCtx.top = tbCtx; tbCtx.self = tbCtx; tbCtx.window = tbCtx;
+        tbCtx['top'] = tbCtx; tbCtx['self'] = tbCtx; tbCtx['window'] = tbCtx;
         vm.runInNewContext(readRepo('lib/lm-theme-bridge.js'), tbCtx);
         // Simulate click on plain link (bridge mutates plain), never touching authored link
-        (docListeners.click || []).forEach(fn => fn({ target: plain }));
+        (docListeners['click'] || []).forEach(fn => fn({ target: plain }));
         assert(plain.href.includes('#lm='), 'R06: bridge decorates navigated link');
-        const lmThemeBridge = tbCtx.lmThemeBridge as { reset(): void };
+        const lmThemeBridge = tbCtx['lmThemeBridge'] as { reset(): void };
         lmThemeBridge.reset();
         assert.equal(authored.href, 'https://www.legendmod.ml/nicks/#lm=eyJ0IjoiMSIsImxhbmciOiJlbiJ9', 'R06: authored link preserved untouched');
         assert.equal(plain.href, 'https://www.legendmod.ml/skins/', 'R06: bridge-mutated link restored to exact original href');
@@ -4974,7 +4974,7 @@ checkAsync('#132 WEB-R01 post-audit regressions: R06, WEB-034, WEB-040, WEB-053,
             lmT: (k: string) => k, LMi18n: null, LMPublicTheme: null,
             Array, Promise, setTimeout: () => 1, clearTimeout() {}, window: {} as Record<string, unknown>
         };
-        nCtx.window = nCtx;
+        nCtx['window'] = nCtx;
         vm.runInNewContext(readRepo('nicks/nick-ui.js'), nCtx);
         clickListeners.forEach(fn => fn({ target: Object.assign(aItem.btn, { closest: () => aItem.btn }) }));
         clickListeners.forEach(fn => fn({ target: Object.assign(bItem.btn, { closest: () => bItem.btn }) }));
@@ -5073,13 +5073,13 @@ checkAsync('#132 WEB-R01 post-audit regressions: R06, WEB-034, WEB-040, WEB-053,
             lmT: (k: string) => k, LMi18n: null, LMPublicTheme: null,
             window: {} as Record<string, unknown>
         };
-        kaCtx.window = kaCtx;
+        kaCtx['window'] = kaCtx;
         const assistantSource=readRepo('lib/lm-knowledge-assistant.js');
         const assistantTestSource=assistantSource.replace(/\}\)\(\);\s*$/,'globalThis.answerTest={ask,seed(records){index=records?createIndex(records):null;nativeReady=!!records;panel.hidden=!records;previous="Legend Clan: Who We Are";},renderNativeSources,renderSkinBrowser,getSkinCache(){return skinCatalogueCache;}};})();');
         assert.notEqual(assistantTestSource,assistantSource);
         vm.runInNewContext(assistantTestSource,kaCtx);
         type RenderDoc={title:string;body:string;context:string;source:string;link:string;updated:string;rank:number};
-        const assistant=kaCtx.answerTest as {ask(q:string):Promise<void>;seed(rows:RenderDoc[]|null):void;renderNativeSources(parent:FakeKaEl,rows:RenderDoc[]):void;renderSkinBrowser(m:FakeKaEl,raw:string):void;getSkinCache():unknown};
+        const assistant=kaCtx['answerTest'] as {ask(q:string):Promise<void>;seed(rows:RenderDoc[]|null):void;renderNativeSources(parent:FakeKaEl,rows:RenderDoc[]):void;renderSkinBrowser(m:FakeKaEl,raw:string):void;getSkinCache():unknown};
         const flatten=(node:FakeKaEl):string=>[node.textContent,...(node.children||[]).map(flatten)].join(' ');
         const tree=(node:FakeKaEl):FakeKaEl[]=>[node,...(node.children||[]).flatMap(tree)];
         const log=kaCreated.find(e=>e.className==='lm-help-log')!;
@@ -5090,7 +5090,7 @@ checkAsync('#132 WEB-R01 post-audit regressions: R06, WEB-034, WEB-040, WEB-053,
         const headerTool=kaCreated.find(e=>e.className==='lm-help-tool-launch')!;
         const open=kaCreated.find(e=>e.className==='lm-help-launch')!;
         const resetChat=kaCreated.find(e=>e.className==='lm-help-reset')!;
-        const press=(node:FakeKaEl)=>{for(const fn of node.listeners.click||[])fn();};
+        const press=(node:FakeKaEl)=>{for(const fn of node.listeners['click']||[])fn();};
         const toolsInTray=()=>tree(choiceList).filter(n=>n.className==='lm-help-tool-button');
         press(open);
         assert.equal(log.children.length,1,'welcome must not contain a second tool menu');
@@ -5125,7 +5125,7 @@ checkAsync('#132 WEB-R01 post-audit regressions: R06, WEB-034, WEB-040, WEB-053,
         const doc={title:'Legend Clan: The birth of the clan',body:'The clan was founded on 12/11/2016. DOCUMENT BODY MUST NOT REPEAT.',context:'Legend Clan | Published historical account; not proof of current status',source:'/knowledge/project-pages.json',link:'https://www.legendmod.ml/Lc/Afewthings.html',updated:'',rank:0};
         assistant.seed([doc]);
         let prompts=0;
-        kaCtx.LanguageModel={availability:async()=> 'available',create:async()=>({prompt:async (p:string)=>{prompts++;assert(p.includes('You are Legend AI'));return 'The published clan history dates its founding to 12 November 2016.';},destroy(){}})};
+        kaCtx['LanguageModel']={availability:async()=> 'available',create:async()=>({prompt:async (p:string)=>{prompts++;assert(p.includes('You are Legend AI'));return 'The published clan history dates its founding to 12 November 2016.';},destroy(){}})};
         await assistant.ask('who are you?');
         assert(flatten(log.children[log.children.length-1]!).includes('assistantIdentity'));
         assert(launcher.hidden,'submitting a question closes the launcher');
@@ -5149,10 +5149,10 @@ checkAsync('#132 WEB-R01 post-audit regressions: R06, WEB-034, WEB-040, WEB-053,
         await assistant.ask('who are you?');
         assert(flatten(log.children[log.children.length-1]!).includes('assistantIdentity'));
         assert.equal(prompts,1,'identity still bypasses inference after clan discussion');
-        kaCtx.LanguageModel={availability:async()=> 'available',create:async()=>({prompt:async()=> 'UNKNOWN',destroy(){}})};
+        kaCtx['LanguageModel']={availability:async()=> 'available',create:async()=>({prompt:async()=> 'UNKNOWN',destroy(){}})};
         await assistant.ask('When was Legend Clan founded?');
         assert(flatten(log.children[log.children.length-1]!).includes('DOCUMENT BODY MUST NOT REPEAT'),'documentation remains the fallback if AI cannot answer');
-        delete kaCtx.LanguageModel;
+        delete kaCtx['LanguageModel'];
 
         // PR #188 lifecycle, theme backup reopen, clipboard manual fallback, and skin cache tests
         await assistant.ask('Open theme designer');
@@ -5167,7 +5167,7 @@ checkAsync('#132 WEB-R01 post-audit regressions: R06, WEB-034, WEB-040, WEB-053,
         const picker1 = tree(fs1).find(n => n.tagName === 'INPUT' && n.type === 'file')!;
         let resolveBackup1!: (s: string) => void;
         picker1.files = [{ size: 128, text: () => new Promise<string>(r => { resolveBackup1 = r; }) }];
-        (picker1.listeners.change || []).forEach(fn => fn());
+        (picker1.listeners['change'] || []).forEach(fn => fn());
         assert.equal(picker1.disabled, true, 'PR #188: picker disabled while reading backup');
         await assistant.ask('who are you?');
         assert.equal(fs1.disabled, true, 'PR #188: asking another question disables retired theme fieldset');
@@ -5185,7 +5185,7 @@ checkAsync('#132 WEB-R01 post-audit regressions: R06, WEB-034, WEB-040, WEB-053,
         assert.equal(fs2.disabled, false);
         const picker2 = tree(fs2).find(n => n.tagName === 'INPUT' && n.type === 'file')!;
         picker2.files = [{ size: 128, text: async () => JSON.stringify({ ogarioThemeSettings: { mainColor: '#445566' } }) }];
-        (picker2.listeners.change || []).forEach(fn => fn());
+        (picker2.listeners['change'] || []).forEach(fn => fn());
         await flush();
         assert(flatten(fs2).includes('#445566'), 'PR #188: reopened theme designer processes second backup file cleanly');
 
@@ -5201,7 +5201,7 @@ checkAsync('#132 WEB-R01 post-audit regressions: R06, WEB-034, WEB-040, WEB-053,
         const kaForm = kaCreated.find(e => e.tagName === 'FORM')!;
         const kaInput = kaCreated.find(e => e.tagName === 'INPUT')!;
         kaInput.value = 'how do presets work';
-        (kaForm.listeners.submit || []).forEach(fn => fn({ preventDefault() {} }));
+        (kaForm.listeners['submit'] || []).forEach(fn => fn({ preventDefault() {} }));
         await flush();
         const deadline12s = kaTimers.filter(t => !t.cleared && t.ms === 12000);
         assert(deadline12s.length > 0, 'WEB-034: 12000ms deadline timer remains armed while response.json() body pends without AbortSignal.timeout');
@@ -5301,9 +5301,9 @@ checkAsync('#132 WEB-R01 post-audit regressions: R06, WEB-034, WEB-040, WEB-053,
             addEventListener: (t: string, fn: (e?: unknown) => void) => { (winHandlers[t] ||= []).push(fn); },
             window: {} as Record<string, unknown>,
         };
-        mCtx.window = mCtx;
+        mCtx['window'] = mCtx;
         vm.runInNewContext(monSrc, mCtx);
-        const common = mCtx.LMMonitorCommon as { createGate(o: Record<string, unknown>): {
+        const common = mCtx['LMMonitorCommon'] as { createGate(o: Record<string, unknown>): {
             checkAuth(): boolean; isAuthorized(): boolean; monitorKey(): string; doLogin(): void; bind(): void; apiFetch(u: string): Promise<unknown>;
         } };
         let fetchResp = { ok: true, status: 200, json: async () => ({}) };
@@ -5319,7 +5319,7 @@ checkAsync('#132 WEB-R01 post-audit regressions: R06, WEB-034, WEB-040, WEB-053,
         assert.equal(gate.checkAuth(), true, 'monitor initial persisted auth passes');
         assert.equal(gate.isAuthorized(), true, 'monitor isAuthorized true after checkAuth');
         storeMap.set('lm_monitor_key', 'other-tab-key');
-        (winHandlers.storage || []).forEach(fn => fn({ key: 'lm_monitor_key', storageArea: fakeLs }));
+        (winHandlers['storage'] || []).forEach(fn => fn({ key: 'lm_monitor_key', storageArea: fakeLs }));
         assert.equal(gate.isAuthorized(), false, 'monitor cross-tab storage event revokes local session even if replacement key stored');
         /* Re-test memory-only 401 does not remove persisted key in localStorage */
         let throwSet = true;
