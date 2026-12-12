@@ -142,8 +142,9 @@ interface LmStaticVirusBodyCapture {
     y: number;
     size: number;
 }
-/* cell-model.js irenderfromagario: its label canvas (_lmDrawn: pictures drawn, for the WebGL copy) */
-type LmTxtCanvas = HTMLCanvasElement & { _lmDrawn?: number };
+/* cell-model.js irenderfromagario: its label canvas (_lmDrawn: pictures drawn, for the WebGL copy; _lmCl..: marked
+ * clean for that revision, text only, as LmMarkSource reads it in _lmMkClean) */
+type LmTxtCanvas = HTMLCanvasElement & { _lmDrawn?: number; _lmCl?: boolean; _lmClV?: number; _lmClU?: string; _lmClW?: number; _lmClH?: number };
 /* multibox/mb-food-dedup.js (checked): the food box and the reconciled food list (lmFoodBoxAdd,
  * lmFoodBoxDrop, lmFoodAdd, lmFoodRemove), the look lists (lmMbLookLeave), the frame counter
  * (_lmMbFrame), the gone fade (_lmMbGoneT), lmMbHandoff and lmObsUntrack are typed by its JSDoc */

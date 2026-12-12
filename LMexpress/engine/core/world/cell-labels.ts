@@ -264,6 +264,17 @@ interface irenderfromagario {
                 /* published only after a complete raster: a new picture, so the WebGL copy of a chat
                  * bubble is made again (_lmGlMarkQuad) */
                 cv._lmDrawn = (cv._lmDrawn || 0) + 1;
+                /* text only (no picture drawn into it): it cannot be tainted, so it is marked clean for
+                 * this revision, as the Pixi text rasters are (render-pixi-fx.ts). Unmarked, the Pixi
+                 * stand-in's drawImage (_lmMkClean) probed each new revision with a 1x1 getImageData, a
+                 * GPU readback of about 6 ms: a cell on the 2D route (an accessory turned by Accessory
+                 * physics, #208 ACC-R04) whose mass changed probed its mass label in every frame (500
+                 * bodies in a crowd: 7 fps against 53 with the setting off) */
+                cv._lmCl = true;
+                cv._lmClV = cv._lmDrawn;
+                cv._lmClU = '';
+                cv._lmClW = cv.width;
+                cv._lmClH = cv.height;
                 this._lmRasterDpr = _dpr;
                 this._lmRasterRev = _rev;
                 this._lmRasterValue = value;
