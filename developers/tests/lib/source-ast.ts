@@ -378,7 +378,7 @@ function reformat(ts: TsCompiler, text: string, file: string): string {
 const symbolCache = new Map<string, SymbolSource>();
 
 function symbols(source: string, file: string = 'source.js'): SymbolSource {
-    const reformatted = process.env.LM_AST_REFORMAT === '1';
+    const reformatted = process.env['LM_AST_REFORMAT'] === '1';
     const key = (reformatted ? 'R' : '') + '\0' + file + '\0' + source;
     const hit = symbolCache.get(key);
     if (hit) return hit;

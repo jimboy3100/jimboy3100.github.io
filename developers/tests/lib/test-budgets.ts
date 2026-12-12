@@ -39,21 +39,21 @@ export function parseTestBudgets(data: unknown, known?: ReadonlySet<string>): Te
     if (!isRecord(data)) throw new Error('test budgets: not an object');
     const extra = Object.keys(data).filter(k => !['about', 'quickSeconds', 'jobsFactor', 'slow'].includes(k));
     if (extra.length) throw new Error('test budgets: unknown field ' + extra.join(', '));
-    const quickSeconds = positive(data.quickSeconds, 'test budgets: "quickSeconds"');
-    const jobsFactor = positive(data.jobsFactor, 'test budgets: "jobsFactor"');
+    const quickSeconds = positive(data['quickSeconds'], 'test budgets: "quickSeconds"');
+    const jobsFactor = positive(data['jobsFactor'], 'test budgets: "jobsFactor"');
     if (jobsFactor < 1) throw new Error('test budgets: "jobsFactor" must be at least 1');
-    if (!isRecord(data.slow)) throw new Error('test budgets: "slow" must be an object');
+    if (!isRecord(data['slow'])) throw new Error('test budgets: "slow" must be an object');
     const slow = new Map<string, SlowEntry>();
-    for (const [test, row] of Object.entries(data.slow)) {
+    for (const [test, row] of Object.entries(data['slow'])) {
         const at = 'test budgets: slow "' + test + '"';
         if (!isRecord(row)) throw new Error(at + ': not an object');
         const more = Object.keys(row).filter(k => !['seconds', 'why'].includes(k));
         if (more.length) throw new Error(at + ': unknown field ' + more.join(', '));
-        const seconds = positive(row.seconds, at + ': "seconds"');
+        const seconds = positive(row['seconds'], at + ': "seconds"');
         if (seconds <= quickSeconds) throw new Error(at + ': ' + seconds + ' s is within quickSeconds; remove the entry');
-        if (typeof row.why !== 'string' || !row.why.trim()) throw new Error(at + ': "why" must be a non-empty string');
+        if (typeof row['why'] !== 'string' || !row['why'].trim()) throw new Error(at + ': "why" must be a non-empty string');
         if (TOOL.test(test) ? !toolExists(test) : known && !known.has(test)) throw new Error(at + ': no such node test');
-        slow.set(test, { seconds, why: row.why });
+        slow.set(test, { seconds, why: row['why'] });
     }
     return { quickSeconds, jobsFactor, slow };
 }

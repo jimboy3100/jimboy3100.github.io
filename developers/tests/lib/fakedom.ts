@@ -207,8 +207,8 @@ function makeEnv(settings?: Record<string, unknown>, extra?: Record<string, unkn
         defaultmapsettings: Object.assign({}, settings || {}),
         LMEvents: events
     }, extra || {});
-    ctx.window = ctx;
-    ctx.legendmod5 = ctx.defaultmapsettings;
+    ctx['window'] = ctx;
+    ctx['legendmod5'] = ctx['defaultmapsettings'];
     vm.createContext(ctx);
     const flush = (): void => { for (let n = 0; n < 5 && timeouts.length; n++) timeouts.splice(0).forEach(f => { try { f(); } catch (_e) { } }); };
     /* one period of each running interval */

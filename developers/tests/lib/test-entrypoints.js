@@ -32,14 +32,14 @@ function generatorRecord(value) {
 }
 /* the top-level runtime outputs (.js, .cjs) of the native-typescript-tests generator */
 function registeredTestOutputs(fixture) {
-    const generators = generatorRecord(fixture).generators;
+    const generators = generatorRecord(fixture)['generators'];
     if (!Array.isArray(generators))
         throw new Error('Missing generators');
-    const owners = generators.map(generatorRecord).filter(row => row.id === 'native-typescript-tests');
+    const owners = generators.map(generatorRecord).filter(row => row['id'] === 'native-typescript-tests');
     const owner = owners[0];
     if (owners.length !== 1 || !owner)
         throw new Error('Expected one native-typescript-tests owner');
-    const outputs = owner.outputs;
+    const outputs = owner['outputs'];
     if (!Array.isArray(outputs) || !outputs.every((p) => typeof p === 'string'))
         throw new Error('Invalid native test outputs');
     const typed = outputs;

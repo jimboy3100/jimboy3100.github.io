@@ -124,19 +124,19 @@ function world(ownCells: TCell[], others: TCell[], food?: TCell[], o?: TOpts): T
         /* the log of the real transport (sendPosition of ws-aim-auth.js, the manual-input checks) */
         _tLog: (s: string) => { log.push(s); }
     };
-    if (opt.maxPlayerCells !== undefined) ctx.getAgarGameplayCapabilities = () => ({ maxPlayerCells: opt.maxPlayerCells });
-    ctx.window = ctx;
+    if (opt.maxPlayerCells !== undefined) ctx['getAgarGameplayCapabilities'] = () => ({ maxPlayerCells: opt.maxPlayerCells });
+    ctx['window'] = ctx;
     vm.createContext(ctx);
     vm.runInContext(src, ctx, { filename: 'autoplay.js' });
     vm.runInContext(mergeDescriptors + '\n' + cellStyle, ctx, { filename: 'app-cell-style.js' });
-    ctx.legendmod = LM;
+    ctx['legendmod'] = LM;
     if (opt.piecesSeen !== undefined) {
-        const app = ctx.application as { lmPieceCount?: (p: TLm, n: number) => void };
+        const app = ctx['application'] as { lmPieceCount?: (p: TLm, n: number) => void };
         if (typeof app.lmPieceCount === 'function') app.lmPieceCount(LM, opt.piecesSeen);
     }
-    ctx.teammatenicks = opt.mates || [];
+    ctx['teammatenicks'] = opt.mates || [];
     if (opt.units) {
-        ctx.spects = opt.units;
+        ctx['spects'] = opt.units;
         vm.runInContext(ownership, ctx, { filename: 'ownership.js' });
     }
     return {
@@ -295,7 +295,7 @@ function perms<T>(a: T[]): T[][] {
         const sLm: Record<string, unknown> = { serverType: 'ffa', gameMode: ':ffa', _connectSeq: 1, playerX: 0 };
         const sCtx: Record<string, unknown> = { Object, Number, isFinite, Date, legendmod: sLm, defaultmapsettings: { x16Sound: true, non16Sound: true },
             application: { playSound: (s: string) => { sounds.push(s); }, _lmOptSound: (k: string) => k } };
-        sCtx.window = sCtx;
+        sCtx['window'] = sCtx;
         vm.createContext(sCtx);
         vm.runInContext(mergeDescriptors + '\n' + cellStyle + '\n' + pieceSound, sCtx);
         const step = vm.runInContext('(function (n, alive) { lmPieceSound(legendmod, n, alive); })', sCtx) as (n: number, alive: boolean) => void;
@@ -303,7 +303,7 @@ function perms<T>(a: T[]): T[][] {
         step(0, false);
         [4, 16, 32].forEach((n) => step(n, true));
         const life2 = sounds.join();
-        sLm._connectSeq = 2;
+        sLm['_connectSeq'] = 2;
         step(0, false);
         sounds.length = 0;
         [4, 16].forEach((n) => step(n, true));
@@ -557,11 +557,11 @@ function perms<T>(a: T[]): T[][] {
         };
         ownCells.forEach((c) => { c.spectator = n; c.isPlayerCell = c.isPlayerCellMulti = true; c._lmOwner = u as unknown as TUnit; });
         seen.forEach((c) => { c.spectator = n; });
-        const sps = (w.ctx.spects as TSpect[] | undefined) || [];
+        const sps = (w.ctx['spects'] as TSpect[] | undefined) || [];
         sps.push(u);
-        w.ctx.spects = sps;
-        w.ctx.lmObsOfSource = (src: number): Set<TCell> | null => { const s = sps.find((x) => x.number === src); return s ? new Set(s.own.concat(s.seen)) : null; };
-        w.ctx.multiboxPlayerEnabled = 0;
+        w.ctx['spects'] = sps;
+        w.ctx['lmObsOfSource'] = (src: number): Set<TCell> | null => { const s = sps.find((x) => x.number === src); return s ? new Set(s.own.concat(s.seen)) : null; };
+        w.ctx['multiboxPlayerEnabled'] = 0;
         w.ctx['_u' + n] = u;
         w.run('window.autoPlay = true;');
         return u;
@@ -586,9 +586,9 @@ function perms<T>(a: T[]): T[][] {
     check('#137 the same cell when P1 does not play: a danger, P2 flees', /^true: u2 aim -?\d+,-?\d+$/.test(notP1) && notP1 !== 'true: u2 aim 1400,1050', notP1);
     w = world([own(0, 0, 200)], []);
     u = unitOf(w, 2, [own(3000, 0, 200)], [cell(3200, 30, 50, 'Prey')]);
-    w.ctx.multiboxPlayerEnabled = 2;
+    w.ctx['multiboxPlayerEnabled'] = 2;
     check('#137 the unit you control: autoplay leaves it to you (the cursor loop steers it)', tick(w, u) === 'false: ', w.log.join('; '));
-    w.ctx.multiboxPlayerEnabled = 0;
+    w.ctx['multiboxPlayerEnabled'] = 0;
     w.run('window.autoPlay = false;');
     check('#137 autoplay off: no unit is driven', tick(w, u) === 'false: ', w.log.join('; '));
     w.run('window.autoPlay = true;');
@@ -617,7 +617,7 @@ function perms<T>(a: T[]): T[][] {
     {
         const wh = world([own(0, 0, 100)], []);
         unitOf(wh, 2, [own(3000, 0, 100)], []);
-        const seenBy = (c: TCell): unknown => { c.spectator = 2; wh.ctx._hc = c; return wh.run('(function () { _apU = _u2; _apFriends(); var r = _apSeen(_hc); _apU = null; return r; })()'); };
+        const seenBy = (c: TCell): unknown => { c.spectator = 2; wh.ctx['_hc'] = c; return wh.run('(function () { _apU = _u2; _apFriends(); var r = _apSeen(_hc); _apU = null; return r; })()'); };
         const virus = seenBy(cell(25, 0, 100, '', { isVirus: true }));
         const ejected = seenBy(Object.assign(cell(25, 0, 100, ''), { isEjected: true }));
         const copy = seenBy(cell(25, 0, 100, 'Me'));
@@ -658,7 +658,7 @@ function perms<T>(a: T[]): T[][] {
             lockPosition: false,
             _lmLockBy: null as unknown,
             _lmActiveUnit: { target: { tag: 1 } },
-            lmActiveUnit: () => iaCtx._lmActiveUnit,
+            lmActiveUnit: () => iaCtx['_lmActiveUnit'],
             _lmSplitDelay: () => 50,
             core: {
                 doubleSplit: () => {
@@ -672,32 +672,32 @@ function perms<T>(a: T[]): T[][] {
             application: {},
             _lmMergeDescriptors: (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d))
         };
-        iaCtx.window = iaCtx;
+        iaCtx['window'] = iaCtx;
         vm.createContext(iaCtx);
         const iaSrc = _lmReadSource('LMexpress/engine/core/app/app-input-actions.js');
         const crazySym = sourceAst.symbols(iaSrc, 'app-input-actions.js').symbol('crazyDoubleSplit');
         const iaApp = vm.runInContext('({' + crazySym + '})', iaCtx) as { crazyDoubleSplit(): void };
 
         iaApp.crazyDoubleSplit();
-        const falseClean = iaCtx.lockPosition === false && iaCtx._lmLockBy === null && timers.length === 0;
+        const falseClean = iaCtx['lockPosition'] === false && iaCtx['_lmLockBy'] === null && timers.length === 0;
 
         dblThrow = true;
         let threw = false;
         try { iaApp.crazyDoubleSplit(); } catch (e) { threw = true; }
         dblThrow = false;
-        const throwClean = threw && iaCtx.lockPosition === false && iaCtx._lmLockBy === null && timers.length === 0;
+        const throwClean = threw && iaCtx['lockPosition'] === false && iaCtx['_lmLockBy'] === null && timers.length === 0;
 
         dblRes = true;
         nested = () => {
-            iaCtx._lmActiveUnit = { target: { tag: 2 } };
+            iaCtx['_lmActiveUnit'] = { target: { tag: 2 } };
             iaApp.crazyDoubleSplit();
         };
-        const outerTok = iaCtx._lmLockBy = null;
+        const outerTok = iaCtx['_lmLockBy'] = null;
         void outerTok;
         iaApp.crazyDoubleSplit();
         if (timers[1]) timers[1].fn(); /* timer[0] is inner, timer[1] is stale outer timer; must NOT unlock nested tag 2 */
-        const nestedKept = timers.length === 2 && iaCtx.lockPosition === true &&
-            !!iaCtx._lmLockBy && ((iaCtx._lmLockBy as { to?: { tag?: number } }).to?.tag === 2);
+        const nestedKept = timers.length === 2 && iaCtx['lockPosition'] === true &&
+            !!iaCtx['_lmLockBy'] && ((iaCtx['_lmLockBy'] as { to?: { tag?: number } }).to?.tag === 2);
         check('#146 RA-08-V02: crazyDoubleSplit unlocks without timer on false/throw and preserves nested replacement lock ownership',
             falseClean && throwClean && nestedKept, JSON.stringify({ falseClean, throwClean, nestedKept, timers: timers.length }));
     }
@@ -708,7 +708,7 @@ function perms<T>(a: T[]): T[][] {
         const waCtx: Record<string, unknown> = {
             console: { log() { }, warn() { }, error() { } },
             Date, Math, Number, DataView, ArrayBuffer,
-            lmMbFocused: () => waCtx.lm,
+            lmMbFocused: () => waCtx['lm'],
             lmMbInactiveMode: () => 'hold',
             lmPlayerPoint: () => null,
             lmSendViewBytes: () => true,
@@ -720,7 +720,7 @@ function perms<T>(a: T[]): T[][] {
             userBots: { startedBots: false, isAlive: false },
             window: null as unknown
         };
-        waCtx.window = waCtx;
+        waCtx['window'] = waCtx;
         vm.createContext(waCtx);
         const lmStub = {
             play: true, socket: { readyState: 1 }, _connectSeq: 1, _lmLife: 1, protocolKey: 1, integrity: false,
@@ -731,14 +731,14 @@ function perms<T>(a: T[]): T[][] {
             createView: (n: number) => new DataView(new ArrayBuffer(n)),
             sendMessage: () => true
         };
-        waCtx.legendmod = lmStub;
-        waCtx.lm = lmStub;
-        waCtx._lmMergeDescriptors = (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d));
+        waCtx['legendmod'] = lmStub;
+        waCtx['lm'] = lmStub;
+        waCtx['_lmMergeDescriptors'] = (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d));
         vm.runInContext(waSrc, waCtx, { filename: 'ws-aim-auth.js' });
 
         let hook: (() => void) | null = null;
         let sendRes = true;
-        const lmConn = waCtx.legendmod as typeof lmStub & {
+        const lmConn = waCtx['legendmod'] as typeof lmStub & {
             cursorX: number; cursorY: number; _lmLastCursorX?: number | undefined; _lmLastCursorY?: number | undefined;
             sendPosition(c?: unknown, t?: unknown, sc?: unknown, p?: boolean, fa?: boolean): unknown;
         };

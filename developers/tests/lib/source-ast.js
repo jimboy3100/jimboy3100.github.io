@@ -330,7 +330,7 @@ function reformat(ts, text, file) {
 }
 const symbolCache = new Map();
 function symbols(source, file = 'source.js') {
-    const reformatted = process.env.LM_AST_REFORMAT === '1';
+    const reformatted = process.env['LM_AST_REFORMAT'] === '1';
     const key = (reformatted ? 'R' : '') + '\0' + file + '\0' + source;
     const hit = symbolCache.get(key);
     if (hit)

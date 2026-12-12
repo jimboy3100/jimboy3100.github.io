@@ -38,7 +38,7 @@ function today(now = new Date()) {
 function parseKnownFailures(data, known) {
     if (typeof data !== 'object' || data === null || Array.isArray(data))
         throw new Error('known failures: not an object');
-    const list = data.failures;
+    const list = data['failures'];
     if (!Array.isArray(list))
         throw new Error('known failures: "failures" must be an array');
     const table = new Map();
@@ -56,10 +56,10 @@ function parseKnownFailures(data, known) {
         if (!DATE.test(expiry) || today(new Date(expiry + 'T00:00:00Z')) !== expiry)
             throw new Error(at + ': "expiry" must be a date YYYY-MM-DD');
         let lines;
-        if (row.lines !== undefined) {
-            if (!Array.isArray(row.lines) || !row.lines.length || !row.lines.every((l) => typeof l === 'string' && l))
+        if (row['lines'] !== undefined) {
+            if (!Array.isArray(row['lines']) || !row['lines'].length || !row['lines'].every((l) => typeof l === 'string' && l))
                 throw new Error(at + ': "lines" must be a non-empty array of patterns');
-            lines = row.lines;
+            lines = row['lines'];
             for (const l of lines) {
                 try {
                     new RegExp(l);

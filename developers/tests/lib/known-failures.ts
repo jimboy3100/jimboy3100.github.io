@@ -44,7 +44,7 @@ export function today(now: Date = new Date()): string {
 /* the checked table, by test id; known: the test ids that exist (an entry naming another fails) */
 export function parseKnownFailures(data: unknown, known?: ReadonlySet<string>): KnownTable {
     if (typeof data !== 'object' || data === null || Array.isArray(data)) throw new Error('known failures: not an object');
-    const list = (data as Record<string, unknown>).failures;
+    const list = (data as Record<string, unknown>)['failures'];
     if (!Array.isArray(list)) throw new Error('known failures: "failures" must be an array');
     const table = new Map<string, KnownFailure>();
     list.forEach((raw: unknown, i: number) => {
@@ -58,10 +58,10 @@ export function parseKnownFailures(data: unknown, known?: ReadonlySet<string>): 
         const expiry = text(row, 'expiry', at);
         if (!DATE.test(expiry) || today(new Date(expiry + 'T00:00:00Z')) !== expiry) throw new Error(at + ': "expiry" must be a date YYYY-MM-DD');
         let lines: string[] | undefined;
-        if (row.lines !== undefined) {
-            if (!Array.isArray(row.lines) || !row.lines.length || !row.lines.every((l: unknown) => typeof l === 'string' && l))
+        if (row['lines'] !== undefined) {
+            if (!Array.isArray(row['lines']) || !row['lines'].length || !row['lines'].every((l: unknown) => typeof l === 'string' && l))
                 throw new Error(at + ': "lines" must be a non-empty array of patterns');
-            lines = row.lines as string[];
+            lines = row['lines'] as string[];
             for (const l of lines) { try { new RegExp(l); } catch (_e) { throw new Error(at + ': bad pattern in "lines": ' + l); } }
         }
         if (table.has(test)) throw new Error(at + ': listed twice');
