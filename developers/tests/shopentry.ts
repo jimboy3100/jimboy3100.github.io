@@ -3616,7 +3616,7 @@ async function runRest(): Promise<void> {
                 console: { log() { }, warn() { } }, Date, Math, Array, Object, String, $: jq,
                 document: { getElementById: (id: string) => (id === 'lm-claim-all-btn' ? btn : null), createElement: () => st, addEventListener() { }, hidden: false },
                 setInterval: () => 0, setTimeout: (fn: () => void, ms: number) => { timers.push({ fn, ms }); return timers.length; }, _lmUE: (k: string) => k, _lmUR: (k: string) => k,
-                lmUtil: { lsGet: () => null }, toastr: { success: () => toasts.push('success'), info: () => toasts.push('info') },
+                lmUtil: testHelpers.realLmUtil({ getItem: () => null, setItem() { } }), toastr: { success: () => toasts.push('success'), info: () => toasts.push('info') },
                 LM: { economy: {} }, application: { activateTimedEvent: () => false },
                 getLiveTimedEventSecondsRemaining: () => 500,
                 getAgarConfigSection: () => [{ key: 'fictionalPlayerFbId', value: 'fb1' }, { key: 'fictionalGiftRequestId', value: 'g1' }],
@@ -4956,7 +4956,7 @@ async function runRest(): Promise<void> {
                 error: (m: string) => { toasts.push('e:' + m); }
             },
             lmT: (k: string) => k,
-            lmUtil: { lsGet: (k: string) => { try { return k in store ? store[k] : null; } catch { return null; } } },
+            lmUtil: testHelpers.realLmUtil(() => shopCtx['localStorage']), /* the real window.lmUtil over this localStorage */
             ogarioWS: { readyState: 1, sendSpfxNow: (b: ArrayBuffer) => { spfxOutSent.push(b); return true; } },
             LMPractice: { on: false },
             lmSessionType: () => 'live',

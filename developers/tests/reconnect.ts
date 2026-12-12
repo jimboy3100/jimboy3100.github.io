@@ -8896,10 +8896,10 @@ pending.push((async () => {
             ogarioWS: p.relay,
             defaultmapsettings: prefs,
             lmSettingSet(k: keyof typeof prefs, v: boolean) { prefs[k] = v; return true; },
-            lmUtil: {
-                lsGet(k: string) { storageReadsAtLoad++; if (k === 'lmVoiceDirectConsent') return '1'; return null; },
-                lsSet() {}
-            },
+            lmUtil: testHelpers.realLmUtil({
+                getItem(k: string) { storageReadsAtLoad++; if (k === 'lmVoiceDirectConsent') return '1'; return null; },
+                setItem() {}
+            }),
             navigator: {
                 permissions: { query: async () => ({ state: 'granted' }) },
                 mediaDevices: {
@@ -9140,7 +9140,7 @@ pending.push((async () => {
             ogarioWS: p2.relay,
             defaultmapsettings: prefs,
             lmSettingSet(k: keyof typeof prefs, v: boolean) { prefs[k] = v; return true; },
-            lmUtil: { lsGet: () => null, lsSet() {} },
+            lmUtil: testHelpers.realLmUtil({ getItem: () => null, setItem() { } }),
             navigator: {
                 permissions: { query: async () => ({ state: 'granted' }) },
                 mediaDevices: {
@@ -9308,7 +9308,7 @@ pending.push((async () => {
             ogarioWS: pU.relay,
             defaultmapsettings: prefs,
             lmSettingSet(k: keyof typeof prefs, v: boolean) { prefs[k] = v; return true; },
-            lmUtil: { lsGet: () => null, lsSet() {} },
+            lmUtil: testHelpers.realLmUtil({ getItem: () => null, setItem() { } }),
             navigator: {
                 permissions: { query: async () => ({ state: 'granted' }) },
                 mediaDevices: {
@@ -9432,7 +9432,7 @@ pending.push((async () => {
             ogarioWS: pL.relay,
             defaultmapsettings: prefs,
             lmSettingSet(k: keyof typeof prefs, v: boolean) { prefs[k] = v; return true; },
-            lmUtil: { lsGet: (k: string) => lsStore[k] ?? null, lsSet: (k: string, v: string) => { lsStore[k] = v; } },
+            lmUtil: testHelpers.realLmUtil({ getItem: (k: string) => lsStore[k] ?? null, setItem: (k: string, v: string) => { lsStore[k] = v; } }),
             navigator: {
                 permissions: { query: async () => ({ state: 'granted' }) },
                 mediaDevices: {
@@ -9517,7 +9517,7 @@ pending.push((async () => {
             TextEncoder, TextDecoder, Promise, RangeError,
             ogarioWS: pR.relay, defaultmapsettings: rPrefs,
             lmSettingSet(k: keyof typeof rPrefs, v: boolean) { rPrefs[k] = v; return true; },
-            lmUtil: { lsGet: () => null, lsSet() {} },
+            lmUtil: testHelpers.realLmUtil({ getItem: () => null, setItem() { } }),
             navigator: (pL.win as Record<string, unknown>).navigator,
             addEventListener() {}
         });
@@ -9622,7 +9622,7 @@ pending.push((async () => {
             ogarioWS: pM.relay,
             defaultmapsettings: { voiceMicrophone: false, voiceSpeaker: true },
             lmSettingSet() { return true; },
-            lmUtil: { lsGet: (k: string) => k === 'lmVoiceDirectConsent' ? '1' : null, lsSet() {} },
+            lmUtil: testHelpers.realLmUtil({ getItem: (k: string) => k === 'lmVoiceDirectConsent' ? '1' : null, setItem() {} }),
             navigator: { permissions: { query: async () => ({ state: 'granted' }) }, mediaDevices: { async getUserMedia() { return { getTracks: () => [], getAudioTracks: () => [] }; } } },
             addEventListener() {}
         });
@@ -9698,7 +9698,7 @@ pending.push((async () => {
             ogarioWS: pS.relay,
             defaultmapsettings: sPrefs,
             lmSettingSet(k: keyof typeof sPrefs, v: boolean) { sPrefs[k] = v; return true; },
-            lmUtil: { lsGet: () => null, lsSet() { throw new Error('blocked'); } },
+            lmUtil: testHelpers.realLmUtil({ getItem: () => null, setItem() {} }, { lsSet(): boolean { throw new Error('blocked'); } }),
             confirm() { confirmCalls++; return true; },
             navigator: {
                 permissions: { query: async () => ({ state: 'prompt' }) },
@@ -10018,7 +10018,7 @@ pending.push((async () => {
             ogarioWS: pN.relay,
             defaultmapsettings: nPrefs,
             lmSettingSet(k: keyof typeof nPrefs, v: boolean) { nPrefs[k] = v; return true; },
-            lmUtil: { lsGet: (k: string) => store.get(k) ?? null, lsSet: (k: string, v: string) => { store.set(k, v); } },
+            lmUtil: testHelpers.realLmUtil({ getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); } }),
             navigator: {
                 permissions: { query: async () => ({ state: 'granted' }) },
                 mediaDevices: {

@@ -718,7 +718,7 @@ function createAudioEnv(opts?: {
         console, Date: { now: () => now },
         defaultmapsettings: { audioDucking: true, volMaster: 1, notificationCentre: false },
         _lmVol01: (v: unknown) => { const n = Number(v); return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 1; },
-        lmUtil: { pad2: (n: number) => (n < 10 ? '0' : '') + n },
+        lmUtil: testHelpers.realLmUtil(),
         setTimeout: () => 0, clearTimeout() { }, setInterval: () => 0, clearInterval() { }
     };
     nCtx['window'] = nCtx;
@@ -795,7 +795,7 @@ let duckA06Run: Promise<void> = Promise.resolve();
             console, Date: { now: () => 1000 },
             defaultmapsettings: { audioDucking: true, volMaster: 1, notificationCentre: false },
             _lmVol01: (v: unknown) => { const n = Number(v); return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 1; },
-            lmUtil: { pad2: (n: number) => (n < 10 ? '0' : '') + n },
+            lmUtil: testHelpers.realLmUtil(),
             setTimeout: () => 0, clearTimeout() { }, setInterval: () => 0, clearInterval() { }
         };
         dCtx['window'] = dCtx;
@@ -894,7 +894,7 @@ let duckA06Run: Promise<void> = Promise.resolve();
     let blocked = false;
     const nc: Record<string, unknown> = {
         console, defaultmapsettings: { notificationCentre: false },
-        lmUtil: { pad2: (n: number) => String(n).padStart(2, '0') },
+        lmUtil: testHelpers.realLmUtil(() => nc['localStorage']),
         localStorage: {
             getItem(k: string) { if (blocked && k === 'lmNotificationPrefs') throw new Error('refused'); return data[k] ?? null; },
             setItem(k: string, v: string) { data[k] = String(v); }
@@ -932,7 +932,7 @@ let duckA06Run: Promise<void> = Promise.resolve();
     const mkTab = () => {
         const c: Record<string, unknown> = {
             console, defaultmapsettings: { notificationCentre: false },
-            lmUtil: { pad2: (n: number) => String(n).padStart(2, '0') },
+            lmUtil: testHelpers.realLmUtil(() => c['localStorage']),
             localStorage: {
                 getItem: (k: string) => sharedStore[k] ?? null,
                 setItem: (k: string, v: string) => { sharedStore[k] = String(v); }
@@ -1000,7 +1000,7 @@ let duckA06Run: Promise<void> = Promise.resolve();
         const mkQTab = () => {
             const c: Record<string, unknown> = {
                 console, defaultmapsettings: { notificationCentre: false },
-                lmUtil: { pad2: (n: number) => String(n).padStart(2, '0') },
+                lmUtil: testHelpers.realLmUtil(() => c['localStorage']),
                 localStorage: {
                     getItem: (k: string) => qStore[k] ?? null,
                     setItem: (k: string, v: string) => {
@@ -1057,7 +1057,7 @@ let duckA06Run: Promise<void> = Promise.resolve();
         const mkPrefTab = () => {
             const c: Record<string, unknown> = {
                 console: { log() { }, warn() { }, error() { } }, Date, Math, JSON, Object, Array, Number, String,
-                defaultmapsettings: { notificationCentre: true }, lmUtil: { pad2: (n: number) => String(n).padStart(2, '0') },
+                defaultmapsettings: { notificationCentre: true }, lmUtil: testHelpers.realLmUtil(() => c['localStorage']),
                 _lmVol01: () => 1, setTimeout: () => 1, clearTimeout() { }, setInterval: () => 1, clearInterval() { },
                 localStorage: {
                     getItem: (k: string) => {

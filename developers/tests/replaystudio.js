@@ -3234,7 +3234,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     const drSrc3 = _lmReadSource('LMexpress/modules/deathrecap.js').replace(/\r\n/g, '\n');
     const c = {
         Date, Math, Array, Float64Array, Uint16Array, Int32Array, Object, String,
-        lmUtil: { fmtInt: (n) => String(n) },
+        lmUtil: testHelpers.realLmUtil(),
         _lmEvReplayOn: true,
         _lmReplayQuiet: false,
         LMPractice: { on: false },

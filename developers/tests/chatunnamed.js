@@ -913,10 +913,7 @@ const msgText = (html) => {
     /* the sent lines are kept across reloads: _lmSentHistory reads localStorage lmChatSentHist once (only
      * non-empty strings, the newest 100), _lmSentHistSave writes the list back */
     const store = { lmChatSentHist: JSON.stringify(['old1', 2, '', 'old2']) };
-    const lmUtil = {
-        lsGetJson: (k) => (store[k] ? JSON.parse(store[k]) : null),
-        lsSetJson: (k, v) => { store[k] = JSON.stringify(v); return true; }
-    };
+    const lmUtil = testHelpers.realLmUtil({ getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; } });
     const hctx = vm.createContext({ window: { lmUtil }, JSON, Array });
     const happ = vm.runInContext('({ ' + mainAst.members('_lmSentHistory') + ',\n' + mainAst.members('_lmSentHistSave') + ' })', hctx);
     const h1 = happ._lmSentHistory();
@@ -1760,7 +1757,7 @@ const msgText = (html) => {
     mObj.self = mObj;
     mObj.lmWinGet = (k) => store[k];
     mObj.lmWinSet = (k, v) => { store[k] = v; };
-    mObj.lmUtil = { lsSet: () => { } };
+    mObj.lmUtil = testHelpers.realLmUtil({ getItem: () => null, setItem() { } });
     mObj.jQuery = mObj.$ = (sel) => ({ val: () => (sel === '#yt1url' ? input.value : sel === '#clantag' ? 'TAG' : ''), length: 0 });
     const warned = [], chat = [];
     mObj.toastr = { warning: (m) => { warned.push(m); }, info: () => { } };
@@ -2458,7 +2455,7 @@ const msgText = (html) => {
         LM: { admin: { refreshOwnStatus: () => { refreshCalls++; } }, server: {} }
     };
     sCtx.window = sCtx;
-    sCtx.lmUtil = { lsGet: () => 'sess-1', lsSet: () => true };
+    sCtx.lmUtil = testHelpers.realLmUtil({ getItem: () => 'sess-1', setItem() { } });
     vm.createContext(sCtx);
     vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'server', 'snez-relay.js'), 'utf8'), sCtx);
     const sApi = sCtx.LM;
@@ -4230,7 +4227,7 @@ async function subsystemBugAuditChecks() {
         const sWin = {
             WebSocket: FakeSnezWs,
             LM: {},
-            lmUtil: { lsGet: () => null, lsSet: () => false },
+            lmUtil: testHelpers.realLmUtil(null),
             _lmxT: (k) => k,
             _lmServerKey: (t) => t,
             document: { getElementById: (id) => (id === 'log' ? logNode : null), createElement: mkNode, createTextNode: (s) => s },
@@ -4350,7 +4347,7 @@ async function subsystemBugAuditChecks() {
             console, Object, Array, String, Number, Date, Math, JSON, Map, Set, RegExp, URL, encodeURIComponent, decodeURIComponent,
             setTimeout: () => 1, clearTimeout() { },
             LM: { theme: { themeUrl: (u) => u } },
-            lmUtil: { lsGet: () => null, lsSet: () => false }, /* blocked storage */
+            lmUtil: testHelpers.realLmUtil(null), /* blocked storage */
             _lmxT: (k) => k, _lmxE: (k) => k,
             _lmEscHtml: (s) => String(s),
             AdminRights: 0, AgarBannedUIDsAdded: true,
@@ -4447,7 +4444,7 @@ async function subsystemBugAuditChecks() {
         const empLs = {};
         const empWin = {
             console: { warn() { } },
-            lmUtil: { lsSet: (k, v) => { empLs[k] = v; return true; }, lsGet: (k) => empLs[k] ?? null },
+            lmUtil: testHelpers.realLmUtil({ getItem: (k) => empLs[k] ?? null, setItem: (k, v) => { empLs[k] = v; } }),
             lmWinSet: (k, v) => { empWin[k] = v; },
             lmWinGet: (k) => empWin[k],
             $: () => ({ val: () => undefined, length: 0, attr() { } }),
@@ -4814,7 +4811,7 @@ function miniScriptsChecks() {
     const mkShow = (type) => (msg) => { shown.push(type + ':' + msg); return { addClass(c) { marked.push(msg + '>' + c); } }; };
     const nctx = {
         console, Date, defaultmapsettings: { notificationCentre: false }, setTimeout: () => 0, clearTimeout() { }, setInterval: () => 0, clearInterval() { },
-        lmUtil: { pad2: (n) => (n < 10 ? '0' : '') + n },
+        lmUtil: testHelpers.realLmUtil(),
         jQuery: () => ({ held: true }),
         LM: { ui: { streamer: { isActive: () => streamerActive } } },
         toastr: { success: mkShow('success'), info: mkShow('info'), warning: mkShow('warning'), error: mkShow('error') }

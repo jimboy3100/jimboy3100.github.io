@@ -144,12 +144,12 @@ interface LmUtilReal {
  * harness, so a module that starts calling it does not meet a stub without it. Every storage helper
  * (lsGet, lsSet, lsRead, lsWritable, lsGetJson, lsSetJson) reads and writes `storage` at each call, as
  * the page's helpers read localStorage: a storage stand-in, or a function that returns the one in use
- * (a harness whose storage is swapped or blocked during a check); null, or a function that returns
- * none, is a storage that cannot be used (reads null or { ok: false }, writes false); omitted, an empty
+ * (the localStorage of the harness's own context, swapped or blocked during a check); null, or a
+ * function that returns none, is a storage that cannot be used (reads null or { ok: false }, writes false); omitted, an empty
  * storage of its own. `over` replaces only the helpers a check controls (a helper that throws, a time
  * format); the storage helpers it leaves read the same storage. */
-function realLmUtil(storage?: LmStorageLike | null | (() => LmStorageLike | null | undefined), over?: Partial<LmUtilReal>): LmUtilReal {
-    let use: () => LmStorageLike | null | undefined;
+function realLmUtil(storage?: LmStorageLike | null | (() => unknown), over?: Partial<LmUtilReal>): LmUtilReal {
+    let use: () => unknown;
     if (typeof storage === 'function') use = storage;
     else if (storage !== undefined) use = () => storage;
     else {

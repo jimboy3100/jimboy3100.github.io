@@ -8,6 +8,7 @@ const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 const crypto = require("crypto");
+const testHelpers = require("./lib/test-helpers");
 const ROOT = path.resolve(__dirname, '..', '..');
 let failed = 0;
 function check(name, ok, detail) {
@@ -102,7 +103,7 @@ function loadCineVm(withDom) {
         console, Math, Date, JSON, Number, String, Object, Array, RegExp, Error, Promise,
         performance: { now: () => 1000 },
         setTimeout, clearTimeout,
-        lmUtil: { lsGetJson: () => null, lsSetJson: () => { } },
+        lmUtil: testHelpers.realLmUtil({ getItem: () => null, setItem() { } }),
         lmSessionType: () => 'replay',
         legendmod: { play: false, mapMinX: -7000, mapMaxX: 7000, mapMinY: -7000, mapMaxY: 7000, viewX: 0, viewY: 0 },
         drawRender: { camX: 0, camY: 0, scale: 1, _lmPixi: null },
@@ -513,10 +514,7 @@ function loadCineVm(withDom) {
     store[curKey] = env.pure.makeDefaultProject(curKey, 20000);
     for (let i = 0; i < 14; i++)
         store['wss://old.arena:' + i + ':10'] = env.pure.makeDefaultProject('wss://old.arena:' + i + ':10', 20000);
-    env.ctx['lmUtil'] = {
-        lsGetJson: () => JSON.parse(JSON.stringify(store)),
-        lsSetJson: (_k, v) => { store = JSON.parse(JSON.stringify(v)); }
-    };
+    env.ctx['lmUtil'] = testHelpers.realLmUtil({ getItem: () => JSON.stringify(store), setItem: (_k, v) => { store = JSON.parse(v); } });
     const doc = env.ctx['document'];
     const origCreate = doc.createElement;
     const btns = [];
@@ -554,10 +552,7 @@ function loadCineVm(withDom) {
         { sourceMs: 9000, x: 0, y: 0, zoom: 0.8, easing: 'smoothstep', followCam: true, auto: true }
     ];
     let store = { [curKey]: proj };
-    env.ctx['lmUtil'] = {
-        lsGetJson: () => JSON.parse(JSON.stringify(store)),
-        lsSetJson: (_k, v) => { store = JSON.parse(JSON.stringify(v)); }
-    };
+    env.ctx['lmUtil'] = testHelpers.realLmUtil({ getItem: () => JSON.stringify(store), setItem: (_k, v) => { store = JSON.parse(v); } });
     env.coreObj['REC'].marks = [
         { k: 'kill', t: 1000, v: 500, n: 1 }, { k: 'virus', t: 5500, v: 0, n: 1 }, { k: 'split', t: 12000, v: 0, n: 2 }
     ];

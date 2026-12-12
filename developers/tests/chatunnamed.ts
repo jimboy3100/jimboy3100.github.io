@@ -965,10 +965,7 @@ const msgText = (html: string): string | null => {
     /* the sent lines are kept across reloads: _lmSentHistory reads localStorage lmChatSentHist once (only
      * non-empty strings, the newest 100), _lmSentHistSave writes the list back */
     const store: Record<string, string> = { lmChatSentHist: JSON.stringify(['old1', 2, '', 'old2']) };
-    const lmUtil = {
-        lsGetJson: (k: string) => (store[k] ? JSON.parse(store[k]) : null),
-        lsSetJson: (k: string, v: unknown) => { store[k] = JSON.stringify(v); return true; }
-    };
+    const lmUtil = testHelpers.realLmUtil({ getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; } });
     const hctx = vm.createContext({ window: { lmUtil }, JSON, Array });
     const happ = vm.runInContext('({ ' + mainAst.members('_lmSentHistory') + ',\n' + mainAst.members('_lmSentHistSave') + ' })', hctx) as {
         _lmSentHistory(): string[]; _lmSentHistSave(): void; _lmSentHist?: string[];
@@ -1800,7 +1797,7 @@ const msgText = (html: string): string | null => {
     mObj.window = mObj; mObj.self = mObj;
     mObj.lmWinGet = (k: string) => store[k];
     mObj.lmWinSet = (k: string, v: unknown) => { store[k] = v; };
-    mObj.lmUtil = { lsSet: () => { } };
+    mObj.lmUtil = testHelpers.realLmUtil({ getItem: () => null, setItem() { } });
     mObj.jQuery = mObj.$ = (sel: string) => ({ val: () => (sel === '#yt1url' ? input.value : sel === '#clantag' ? 'TAG' : ''), length: 0 });
     const warned: string[] = [], chat: string[] = [];
     mObj.toastr = { warning: (m: string) => { warned.push(m); }, info: () => { } };
@@ -2527,7 +2524,7 @@ const msgText = (html: string): string | null => {
         LM: { admin: { refreshOwnStatus: () => { refreshCalls++; } }, server: {} }
     };
     sCtx.window = sCtx;
-    sCtx.lmUtil = { lsGet: () => 'sess-1', lsSet: () => true };
+    sCtx.lmUtil = testHelpers.realLmUtil({ getItem: () => 'sess-1', setItem() { } });
     vm.createContext(sCtx);
     vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'server', 'snez-relay.js'), 'utf8'), sCtx);
     const sApi = sCtx.LM as { server: { startRelay(): void; searchRelay(ifcalled?: string, term?: string | null): { onCloseCallback?: () => void; connect(): void } } };
@@ -4254,7 +4251,7 @@ async function subsystemBugAuditChecks() {
         const sWin: Record<string, unknown> = {
             WebSocket: FakeSnezWs,
             LM: {},
-            lmUtil: { lsGet: () => null, lsSet: () => false },
+            lmUtil: testHelpers.realLmUtil(null),
             _lmxT: (k: string) => k,
             _lmServerKey: (t: string) => t,
             document: { getElementById: (id: string) => (id === 'log' ? logNode : null), createElement: mkNode, createTextNode: (s: string) => s },
@@ -4372,7 +4369,7 @@ async function subsystemBugAuditChecks() {
             console, Object, Array, String, Number, Date, Math, JSON, Map, Set, RegExp, URL, encodeURIComponent, decodeURIComponent,
             setTimeout: () => 1, clearTimeout() { },
             LM: { theme: { themeUrl: (u: string) => u } },
-            lmUtil: { lsGet: () => null, lsSet: () => false }, /* blocked storage */
+            lmUtil: testHelpers.realLmUtil(null), /* blocked storage */
             _lmxT: (k: string) => k, _lmxE: (k: string) => k,
             _lmEscHtml: (s: unknown) => String(s),
             AdminRights: 0, AgarBannedUIDsAdded: true,
@@ -4453,7 +4450,7 @@ async function subsystemBugAuditChecks() {
         const empLs: Record<string, string> = {};
         const empWin: Record<string, unknown> = {
             console: { warn() { } },
-            lmUtil: { lsSet: (k: string, v: string) => { empLs[k] = v; return true; }, lsGet: (k: string) => empLs[k] ?? null },
+            lmUtil: testHelpers.realLmUtil({ getItem: (k: string) => empLs[k] ?? null, setItem: (k: string, v: string) => { empLs[k] = v; } }),
             lmWinSet: (k: string, v: unknown) => { empWin[k] = v; },
             lmWinGet: (k: string) => empWin[k],
             $: () => ({ val: () => undefined, length: 0, attr() { } }),
@@ -4821,7 +4818,7 @@ function miniScriptsChecks(): void {
     const mkShow = (type: string) => (msg: string) => { shown.push(type + ':' + msg); return { addClass(c: string) { marked.push(msg + '>' + c); } }; };
     const nctx: Record<string, unknown> = {
         console, Date, defaultmapsettings: { notificationCentre: false }, setTimeout: () => 0, clearTimeout() { }, setInterval: () => 0, clearInterval() { },
-        lmUtil: { pad2: (n: number) => (n < 10 ? '0' : '') + n },
+        lmUtil: testHelpers.realLmUtil(),
         jQuery: () => ({ held: true }),
         LM: { ui: { streamer: { isActive: () => streamerActive } } },
         toastr: { success: mkShow('success'), info: mkShow('info'), warning: mkShow('warning'), error: mkShow('error') }

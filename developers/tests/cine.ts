@@ -6,6 +6,7 @@ import fs = require('fs');
 import path = require('path');
 import vm = require('vm');
 import crypto = require('crypto');
+import testHelpers = require('./lib/test-helpers');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 let failed = 0;
@@ -113,7 +114,7 @@ function loadCineVm(withDom?: boolean) {
         console, Math, Date, JSON, Number, String, Object, Array, RegExp, Error, Promise,
         performance: { now: () => 1000 },
         setTimeout, clearTimeout,
-        lmUtil: { lsGetJson: () => null, lsSetJson: () => { } },
+        lmUtil: testHelpers.realLmUtil({ getItem: () => null, setItem() { } }),
         lmSessionType: () => 'replay',
         legendmod: { play: false, mapMinX: -7000, mapMaxX: 7000, mapMinY: -7000, mapMaxY: 7000, viewX: 0, viewY: 0 },
         drawRender: { camX: 0, camY: 0, scale: 1, _lmPixi: null as unknown },
@@ -534,10 +535,7 @@ function loadCineVm(withDom?: boolean) {
     const curKey = 'wss://eu.arena:1:50';
     store[curKey] = env.pure.makeDefaultProject(curKey, 20000);
     for (let i = 0; i < 14; i++) store['wss://old.arena:' + i + ':10'] = env.pure.makeDefaultProject('wss://old.arena:' + i + ':10', 20000);
-    env.ctx['lmUtil'] = {
-        lsGetJson: () => JSON.parse(JSON.stringify(store)),
-        lsSetJson: (_k: string, v: unknown) => { store = JSON.parse(JSON.stringify(v)) as Record<string, unknown>; }
-    };
+    env.ctx['lmUtil'] = testHelpers.realLmUtil({ getItem: () => JSON.stringify(store), setItem: (_k: string, v: string) => { store = JSON.parse(v) as Record<string, unknown>; } });
     const doc = env.ctx['document'] as { createElement: (t: string) => unknown };
     const origCreate = doc.createElement;
     const btns: Array<{ click(): void; textContent?: string }> = [];
@@ -575,10 +573,7 @@ function loadCineVm(withDom?: boolean) {
         { sourceMs: 9000, x: 0, y: 0, zoom: 0.8, easing: 'smoothstep', followCam: true, auto: true }
     ];
     let store: Record<string, unknown> = { [curKey]: proj };
-    env.ctx['lmUtil'] = {
-        lsGetJson: () => JSON.parse(JSON.stringify(store)),
-        lsSetJson: (_k: string, v: unknown) => { store = JSON.parse(JSON.stringify(v)) as Record<string, unknown>; }
-    };
+    env.ctx['lmUtil'] = testHelpers.realLmUtil({ getItem: () => JSON.stringify(store), setItem: (_k: string, v: string) => { store = JSON.parse(v) as Record<string, unknown>; } });
     (env.coreObj['REC'] as { marks: unknown[] }).marks = [
         { k: 'kill', t: 1000, v: 500, n: 1 }, { k: 'virus', t: 5500, v: 0, n: 1 }, { k: 'split', t: 12000, v: 0, n: 2 }
     ];
