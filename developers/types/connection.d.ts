@@ -84,7 +84,7 @@ interface LmConnection {
 type LmProtocolFamily = 'agario' | 'legacy' | 'raga' | 'garix' | 'sigmally' | 'senpa';
 /* #213 the team orientation state of one game connection (application._lmOriState, updatevnr): gen its
  * generation; why how the frame was set ('': pending); joined: a teammate shares it (a founder no longer
- * gives way); ownQ / ownN our raw quadrant and its ticks in a row; cand / candN the vnr the evidence leads
+ * gives way); ownQ / ownN our raw quadrant and its ticks in a row, ownSeq counts its changes; cand / candN the vnr the evidence leads
  * to and its ticks in a row; aloneN ticks with nobody in a frame; commits / flips: alignment commits and
  * those that changed vnr */
 interface LmOriState {
@@ -93,6 +93,7 @@ interface LmOriState {
     joined: boolean;
     ownQ: number;
     ownN: number;
+    ownSeq: number;
     cand: number;
     candN: number;
     aloneN: number;

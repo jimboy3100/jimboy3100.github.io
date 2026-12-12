@@ -441,10 +441,13 @@ world transform under it (`spect.js` `getX` / `convertX` read `vnr`). Nothing el
   and a teammate of a manually rotated player was aligned to a frame that player did not draw in.
 - Who follows (#213): one frame per team, set once per game connection. A pending player (`setrot` false: a new
   connection, `_lmConnResetOrientation`, which also counts `_lmOriGen` up) sends no quadrant (opcode 43 255), so
-  only teammates in the team frame give evidence. When every teammate with a quadrant leads to the same `vnr`,
-  theirs and our `bgpi` each the same on two team ticks in a row, on two ticks in a row, `setvnr` turns us into
-  it once and locks (a no-op when we are in it already). Nobody with a quadrant for six ticks while the relay is
-  open and our `bgpi` is known: our frame is the team's (founder), nothing turns. Once locked nothing turns again
+  only teammates in the team frame give evidence. Evidence is fresh only: the relay open, a living teammate
+  heard in the last 3 s, its quadrant counted once per packet that came after our own `bgpi` last changed (a
+  cached value read again, a dead or silent teammate's old quadrant and one from before our reference moved are
+  no samples). When every such teammate leads to the same `vnr`, theirs in two packets in a row and our `bgpi`
+  the same on two team ticks, on two ticks in a row, `setvnr` turns us into it once and locks (a no-op when we
+  are in it already). Nobody with a quadrant for six ticks in a row while the relay is open and our `bgpi` is
+  known on each: our frame is the team's (founder), nothing turns. Once locked nothing turns again
   in that connection: no bigger teammate (the mass rule is gone: it turned players again whenever a quadrant was
   read at another moment than ours), no mass, leaderboard or top-player change, death, late relay packet, lost
   relay, multibox focus or Full Map tile. Two founders at once: the one with the higher relay id gives way once,
@@ -453,6 +456,11 @@ world transform under it (`spect.js` `getX` / `convertX` read `vnr`). Nothing el
   quadrant then) sets its own frame; a teammate with a lower relay id that is in another frame turns it once only
   while nobody joined it yet, else the two frames stay apart until the next connection. An older build that
   sends its quadrant is taken as a teammate in a frame; it may still turn itself after a bigger teammate.
+  Opcode 43 carries a quadrant only, no reference identity: a teammate that reports, steadily and freshly, a
+  quadrant of another reference than ours (another top player) cannot be told apart from a teammate in another
+  frame, so we align to it (once). Proving the reference would need metadata the relay does not carry; the
+  owner decided on 2026-12-12 that the client side is enough (no relay room epoch). A pending player still
+  sends its positions (opcode 30) in its raw frame for the few ticks before it aligns, as a Delta player does.
   A manual rotation (`rotateminimapsectors`) is refused while a teammate shares a quadrant (a toast); for a team
   without one (Delta players) it still turns ours, locks it until the next connection and newcomers align to it.
 - Not known: a teammate without opcode 43 (Delta, an older build) gives nothing to follow; its points are

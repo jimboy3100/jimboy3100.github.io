@@ -448,10 +448,14 @@ interface LmTeamMateExtra {
     _lmTeamWY?: number;
     _elRawCoords?: boolean;
     /* #213 updatevnr: the orientation generation (_lmOri.gen) the next two were counted in, the quadrant
-     * seen last (-1: none) and on how many team ticks in a row */
+     * seen last (-1: none) and in how many fresh packets in a row */
     _lmOriG?: number;
     _lmOriQ?: number;
     _lmOriN?: number;
+    /* the ownSeq of our quadrant (LmOriState) and the updateTime of the last packet that counted: a sample counts
+     * once, after our quadrant last changed */
+    _lmOriS?: number;
+    _lmOriT?: number;
     /* an AgarTool player (modules/agartool.js), not a relay teammate */
     _lmAgarTool?: boolean;
     /* the colour is the teammate's own (gui-context-chat.js): only then it colours cells (world-cell-updates.js, spect.js) */

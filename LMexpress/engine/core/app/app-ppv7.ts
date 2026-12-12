@@ -3001,7 +3001,7 @@
             var gen = Number(lm._lmOriGen) || 0;
             var o = lm._lmOri;
             if (!o || o.gen !== gen) {
-                o = lm._lmOri = { gen: gen, why: '', joined: false, ownQ: -1, ownN: 0, cand: -1, candN: 0, aloneN: 0, commits: 0, flips: 0 };
+                o = lm._lmOri = { gen: gen, why: '', joined: false, ownQ: -1, ownN: 0, ownSeq: 0, cand: -1, candN: 0, aloneN: 0, commits: 0, flips: 0 };
             }
             return o;
         },
@@ -3030,9 +3030,14 @@
          *   one. When every teammate with a quadrant leads to the same vnr,
          *   and theirs and ours (bgpi) were each the same on two ticks in a
          *   row, on two ticks in a row, setvnr turns us into it and locks.
+         *   Evidence is a fresh observation only: a living teammate whose
+         *   last packet is under 3 s old, the relay open, and a quadrant
+         *   counts once per packet received after our own quadrant last
+         *   changed (a cached value read again is no second sample).
          *   Teammates that disagree: we wait. Nobody with a quadrant for six
-         *   ticks with the relay open and our own fingerprint known: our
-         *   frame is the team's (founder), locked as it is, nothing turns.
+         *   ticks in a row with the relay open and our own fingerprint known
+         *   on each: our frame is the team's (founder), locked as it is,
+         *   nothing turns.
          * - Locked: nothing turns again in this connection: not a bigger
          *   teammate, a mass or leaderboard change, a death, a late relay
          *   packet, a multibox focus or a Full Map tile. Only a founder no
@@ -3086,14 +3091,23 @@
             var own = Number(lm.bgpi);
             var ownOk = Number.isInteger(own) && own >= 0 && own <= 3;
             if (!ownOk) {
+                if (ori.ownQ !== -1) ori.ownSeq++;
                 ori.ownQ = -1;
                 ori.ownN = 0;
+                /* founding needs six valid ticks in a row, not six in all */
+                ori.aloneN = 0;
             } else if (ori.ownQ === own) {
                 ori.ownN++;
             } else {
                 ori.ownQ = own;
                 ori.ownN = 1;
+                ori.ownSeq++;
             }
+            /* teammate evidence only through an open relay, from a living teammate heard in the last 3 s (the
+             * age-out of updateTeamPlayers, which runs after this): a cached quadrant of a dead, gone or
+             * silent teammate is no observation */
+            var relayOpen = typeof this.isSocketOpen === 'function' && !!this.isSocketOpen();
+            var now = Date.now();
             var locked = !!lm.setrot || !!window.manualRotationLocked;
             var myId = Number(this.playerID) || 0;
             var anyValid = false, agree = false, conflict = false, cand = -1, candQ = -1;
@@ -3103,13 +3117,22 @@
                 var p = this.teamPlayers[i];
                 if (!p) continue;
                 var q = Number(p.lbgpi);
-                var ok = Number.isInteger(q) && q >= 0 && q <= 3;
+                var at = typeof p.updateTime === 'number' ? p.updateTime : 0;
+                var fresh = relayOpen && !!p.alive && p.mass > 0 && at > 0 && now - at < 3000;
+                var ok = fresh && Number.isInteger(q) && q >= 0 && q <= 3;
                 var seenQ = ok ? q : -1;
-                if (p._lmOriG !== ori.gen || p._lmOriQ !== seenQ) {
+                /* a sample is one packet (updateTime moves), counted after our quadrant last changed
+                 * (ownSeq): both observations then refer to the same reference at compatible times. A
+                 * new quadrant came in a packet of its own and counts; the one held when our quadrant
+                 * changed, or from an older connection, waits for the next packet */
+                if (p._lmOriG !== ori.gen || p._lmOriQ !== seenQ || p._lmOriS !== ori.ownSeq) {
+                    p._lmOriN = ok && p._lmOriG === ori.gen && p._lmOriS === ori.ownSeq ? 1 : 0;
                     p._lmOriG = ori.gen;
                     p._lmOriQ = seenQ;
-                    p._lmOriN = ok ? 1 : 0;
-                } else if (ok) {
+                    p._lmOriS = ori.ownSeq;
+                    p._lmOriT = at;
+                } else if (ok && at !== p._lmOriT) {
+                    p._lmOriT = at;
                     p._lmOriN = (p._lmOriN || 0) + 1;
                 }
                 if (!ok) continue;
@@ -3185,7 +3208,7 @@
                 return;
             }
             if (anyValid) return;
-            if (!(typeof this.isSocketOpen === 'function' && this.isSocketOpen())) {
+            if (!relayOpen) {
                 ori.aloneN = 0;
                 return;
             }

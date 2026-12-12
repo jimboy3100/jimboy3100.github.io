@@ -4800,14 +4800,14 @@ pending.push((async () => {
 })();
 
 /* Team relay orientation (app-ppv7.js updatevnr, setvnr and _applyAbsoluteVnr, the real code): a teammate's
- * orientation (lbgpi) turns the live arena once it was the same on two team ticks in a row, never Practice
+ * orientation (lbgpi) turns the live arena once it was the same in two fresh packets in a row, never Practice
  * (it starts at vnr 0 and keeps the bgpi of the arena before it) or a replay (it carries its own vnr). */
 (() => {
     const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     const ppv7 = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
     const body = ['updatevnr', 'setvnr', '_lmVnrFor', '_lmOriState', '_lmOriCommit', '_applyAbsoluteVnr', '_getRotationMatrix', '_resetRotationVectorTable']
         .map((n) => ppv7.symbol('application/' + n)).join(',\n');
-    interface VnrApp { teamPlayers: unknown[]; updatevnr(): void }
+    interface VnrApp { teamPlayers: { updateTime?: number }[]; updatevnr(): void }
     const run = (session: string): number => {
         const lm = { ws: 'wss://live-arena-abc.agar.io:443', bgpi: 0, vnr: 0, play: false, playerMass: 0, setrot: false, rotcnt: 0, vector: [] as unknown[] };
         const win = { legendmod: lm, manualRotationLocked: false };
@@ -4817,7 +4817,8 @@ pending.push((async () => {
             teamPlayers: [{ id: 3, alive: true, lbgpi: 1, mass: 5000 }],
             _retranslateAllOnFlip() { }
         }) as unknown as VnrApp;
-        for (let i = 0; i < 4; i++) app.updatevnr();
+        /* a packet of the teammate before each tick (#213: a quadrant read again counts once) */
+        for (let i = 0; i < 4; i++) { app.teamPlayers[0]!.updateTime = Date.now() - 10 + i; app.updatevnr(); }
         return lm.vnr;
     };
     const live = run('live'), practice = run('practice'), replay = run('replay');
@@ -4847,12 +4848,16 @@ pending.push((async () => {
         Waves: { x: number; y: number }[]; _lmPings: { x: number; y: number; type: number }[]; _lmOri?: Ori; _lmOriGen?: number;
         sendWaves(x: number, y: number): void;
     }
-    interface Mate { id: number; alive: boolean; mass: number; lbgpi: number; color: string }
+    interface Mate { id: number; alive: boolean; mass: number; lbgpi: number; color: string; updateTime?: number }
     interface RotApp {
         playerID: number; teamPlayers: Mate[]; isSocketOpen(): boolean;
         sendPlayerPosition(): void; updatevnr(): void; _applyAbsoluteVnr(n: number): boolean; _lmShownBgpi(raw: unknown, vnr: unknown): number;
         sendTeamPing(type: number, x?: number, y?: number): void; readWavePing(v: DataView, route?: string): void;
     }
+    /* the clock of every client (Date.now of the real code): a team tick is one second; a delivered packet
+     * stamps its teammate's updateTime (the relay handler's freshness, read by updatevnr) */
+    const clock = { t: 1000000 };
+    const FakeDate = { now: () => clock.t };
     /* x and y mirrored by a vnr (centred coordinates: a mirror is a sign change; self-inverse) */
     const MAT = [[0, 0], [1, 0], [1, 1], [0, 1]];
     const flip = (p: Pt, vnr: number): Pt => { const m = MAT[vnr]!; return [m[0] ? -p[0] : p[0], m[1] ? -p[1] : p[1]]; };
@@ -4871,8 +4876,8 @@ pending.push((async () => {
         const out: DataView[] = [];
         const pinged: [number, number, number][] = [];
         const st = { relay: true, vnrChanges: 0, q: 255 };
-        const app = Object.assign((new Function('window', 'LM', 'ogario', 'lmSessionType', 'lmT', 'defaultSettings', 'defaultmapsettings', 'ogarcopythelb',
-            'return ({' + body + '});') as (...a: unknown[]) => object)(win, lm, lm, () => 'live', (k: string) => k, { splitRangeColor: '#00e6ff' }, {}, { color: '#ff0000' }), {
+        const app = Object.assign((new Function('window', 'LM', 'ogario', 'lmSessionType', 'lmT', 'defaultSettings', 'defaultmapsettings', 'ogarcopythelb', 'Date',
+            'return ({' + body + '});') as (...a: unknown[]) => object)(win, lm, lm, () => 'live', (k: string) => k, { splitRangeColor: '#00e6ff' }, {}, { color: '#ff0000' }, FakeDate), {
             playerID: id, socket: {}, teamPlayers: [] as Mate[],
             isSocketOpen: () => st.relay, createView: (n: number) => new DataView(new ArrayBuffer(n)),
             sendBuffer: (v: DataView) => { out.push(v); return true; },
@@ -4886,6 +4891,7 @@ pending.push((async () => {
     /* the relay between all of them (a lost relay: nothing in or out), then one team tick each
      * (updateTeamPlayers: the position with opcode 43, then updatevnr); tq: the top player's true quadrant */
     const tick = (cs: Client[], tq: number, opts?: { bgpi?: Record<number, number>; hold43?: number }) => {
+        clock.t += 1000;
         for (const c of cs) c.lm.bgpi = opts && opts.bgpi && opts.bgpi[c.app.playerID] !== undefined ? opts.bgpi[c.app.playerID]! : qFlip(tq, c.mirror);
         for (const src of cs) {
             src.out.length = 0;
@@ -4899,7 +4905,7 @@ pending.push((async () => {
                 if (dst === src || !dst.st.relay) continue;
                 let tm = dst.app.teamPlayers.find((p) => p.id === src.app.playerID);
                 if (!tm) dst.app.teamPlayers.push(tm = { id: src.app.playerID, alive: false, mass: 0, lbgpi: src.st.q <= 3 ? src.st.q : -1, color: '#123456' });
-                tm.alive = !!pos; tm.mass = pos ? pos.getUint32(13, true) : 0;
+                tm.alive = !!pos; tm.mass = pos ? pos.getUint32(13, true) : 0; tm.updateTime = clock.t;
                 if (!pos) tm.lbgpi = -1;
                 if (q43 && !(opts && opts.hold43 === src.app.playerID)) { const q = q43.getUint8(1); tm.lbgpi = q <= 3 ? q : -1; }
             }
@@ -5045,7 +5051,58 @@ pending.push((async () => {
     E.app.teamPlayers = [{ id: 99, alive: true, mass: 9000, lbgpi: -1, color: '#123456' }];
     for (let i = 0; i < 8; i++) { E.lm.bgpi = 1; E.app.updatevnr(); }
     r['delta'] = E.lm.vnr === 0 && E.st.vnrChanges === 0 && ori(E).why === 'founder';
-    check('#213 one team orientation: the first player sets it without turning; newcomers of all four raw mirrors turn once (none when already in it); no turn after the lock (masses, moving top player, late/contradicting quadrants); founder gone; lost relay; two founders at once; new connection; Delta teammate; pings land',
+    /* 10. (review 7644252552) only fresh observations are evidence. One pending client and one teammate entry set by
+     * hand (its packets: updateTime), our raw quadrant 0, the teammate's 2 (a turn if it counted): */
+    const lone = (mate: Partial<Mate>, relay: boolean, ticks: number, step?: (i: number, m: Mate) => void): Client => {
+        const c = mk(120, 0, 1000);
+        const m: Mate = Object.assign({ id: 121, alive: true, mass: 5000, lbgpi: 2, color: '#123456' }, mate);
+        c.app.teamPlayers = [m];
+        c.st.relay = relay;
+        for (let i = 0; i < ticks; i++) { clock.t += 1000; c.lm.bgpi = 0; if (step) step(i, m); c.app.updatevnr(); }
+        return c;
+    };
+    const unturned = (c: Client) => !c.lm.setrot && c.lm.vnr === 0 && c.st.vnrChanges === 0 && ori(c).commits === 0;
+    /* a dead teammate with a 60 s old cached quadrant, the relay down (the review's case); the same alive but
+     * silent for 60 s; alive and fresh but the relay down; alive with the relay up but one packet only, read
+     * again on every tick (a cached value, no second sample): nothing turns */
+    r['staleDead'] = unturned(lone({ alive: false, mass: 0, updateTime: clock.t - 60000 }, false, 4));
+    /* a dead teammate whose packets still come (the relay sends its life) but whose old quadrant stayed */
+    r['deadFresh'] = unturned(lone({ alive: false, mass: 0 }, true, 5, (_i, m) => { m.updateTime = clock.t; }));
+    r['staleSilent'] = unturned(lone({ updateTime: clock.t - 60000 }, true, 4));
+    r['staleRelayDown'] = unturned(lone({}, false, 4, (_i, m) => { m.updateTime = clock.t; }));
+    r['cachedRead'] = (() => {
+        const c = lone({}, true, 0);
+        c.app.teamPlayers[0]!.updateTime = clock.t + 500;
+        for (let i = 0; i < 5; i++) { clock.t += 500; c.lm.bgpi = 0; c.app.updatevnr(); }
+        return unturned(c);
+    })();
+    /* fresh packets every tick: it turns once (the same harness does turn) */
+    r['freshTurns'] = (() => { const c = lone({}, true, 4, (_i, m) => { m.updateTime = clock.t; }); return c.lm.setrot === 1 && c.lm.vnr !== 0 && ori(c).commits === 1; })();
+    /* our quadrant changes: the teammate's quadrant held from before that change waits for a packet after it
+     * (two ticks with packets, then our quadrant moves on a tick without one: the held quadrant does not count,
+     * so the two packets after the move and two ticks of the candidate commit on the sixth tick, not the fifth) */
+    r['afterOwnChange'] = (() => {
+        const c = lone({}, true, 0);
+        const m = c.app.teamPlayers[0]!;
+        const at = (own: number, pkt: boolean) => { clock.t += 1000; c.lm.bgpi = own; if (pkt) m.updateTime = clock.t; c.app.updatevnr(); };
+        at(3, true); at(3, true); at(0, false); at(0, true); at(0, true);
+        const waited = !c.lm.setrot;
+        at(0, true);
+        return waited && c.lm.setrot === 1 && ori(c).commits === 1;
+    })();
+    /* the founder's six ticks are six in a row: five valid, twenty unknown (bgpi 4), one valid set nothing; six
+     * valid then found */
+    r['founderInARow'] = (() => {
+        const c = mk(130, 0, 1000);
+        const at = (b: number) => { clock.t += 1000; c.lm.bgpi = b; c.app.updatevnr(); };
+        for (let i = 0; i < 5; i++) at(0);
+        for (let i = 0; i < 20; i++) at(4);
+        at(0);
+        const notYet = !c.lm.setrot && ori(c).why === '';
+        for (let i = 0; i < 5; i++) at(0);
+        return notYet && ori(c).why === 'founder' && c.st.vnrChanges === 0;
+    })();
+    check('#213 one team orientation: the first player sets it without turning; newcomers of all four raw mirrors turn once (none when already in it); no turn after the lock (masses, moving top player, late/contradicting quadrants); founder gone; lost relay; two founders at once; new connection; Delta teammate; pings land; only fresh evidence (dead, dead with packets, silent, relay down, a cached value, a quadrant from before ours changed); founding needs six valid ticks in a row',
         Object.keys(r).every((k) => r[k] === true), JSON.stringify(r));
 })();
 
