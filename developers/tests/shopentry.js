@@ -5040,6 +5040,31 @@ async function runRest() {
         t['currentStillTimesOut'] = toasts.length === 3 && !added[5].parentNode;
         check('Shop button (LM-R01): each shop.js request has a 20 s limit; a stall is told, its tag removed and the next click asks again; an ended or superseded request\'s late error or timer changes nothing', Object.values(t).every(Boolean), t);
     }
+    /* the Daily Deal after a logout: agar.io's offers component (#mainui-offers) keeps the old account's
+     * promo_badge_create; the account reset (agar-auth.js _clearAccountDomainRuntime) empties it, so
+     * openDailyDealsModal (daily-deals.js) no longer rebuilds the old account's offer from it */
+    {
+        const authJs = rd('LMexpress/engine/core/agar-config/agar-auth.js');
+        const a = authJs.indexOf('    window._clearAccountDomainRuntime = function'), b = authJs.indexOf('\n    };', a);
+        const opened = [];
+        const offersVm = { promoId: 'old-offer', promoConfig: { id: 1 }, promoDelegate: {}, promoSystem: {},
+            promoCallback: () => { opened.push('old-offer'); } };
+        const offersEl = { __vue__: offersVm, parentElement: null };
+        const doc = { getElementById: (id) => (id === 'mainui-offers' ? offersEl : null), querySelector: () => null,
+            querySelectorAll: () => [], dispatchEvent() { }, addEventListener() { } };
+        const pctx = vm.createContext({ document: doc, console: { log() { }, warn() { }, error() { } }, setTimeout: () => 0, clearTimeout() { },
+            clearInterval() { }, localStorage: { removeItem() { } }, CustomEvent: function CustomEvent() { }, Object, Array, Date,
+            lmIdentitySet() { }, toastr: { info() { }, error() { } }, _lmUE: String,
+            LM: { auth: { isLoggedIn: () => true } } });
+        pctx['window'] = pctx;
+        vm.runInContext(authJs.slice(a, b + '\n    };'.length), pctx, { filename: 'agar-auth.js' });
+        pctx['_lmOfficialPromotion'] = { offerId: 'old-offer', callback: () => { opened.push('captured'); } };
+        pctx['_clearAccountDomainRuntime']('logout');
+        vm.runInContext(rd('LMexpress/modules/store/daily-deals.js'), pctx, { filename: 'daily-deals.js' });
+        const result = pctx['openDailyDealsModal']();
+        check('Daily Deal after a logout: the account reset empties agar.io\'s offers component, so the next account is not shown the old account\'s offer', a >= 0 && b > a && result === false && opened.length === 0 && offersVm['promoId'] === 0 && offersVm['promoConfig'] === null &&
+            offersVm['promoCallback'] === null && pctx['_lmOfficialPromotion'] === null, { a, b, result, opened, promoId: offersVm['promoId'], hasCallback: typeof offersVm['promoCallback'] });
+    }
     console.log(fail ? fail + ' FAILED' : 'all shop entry & validation checks passed');
     process.exit(fail ? 1 : 0);
 }

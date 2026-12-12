@@ -600,7 +600,7 @@ declare var _sdEscHtml: (value: unknown) => string;
  * modules read (shop-promo.js, store/daily-deals.js), each checked before it is used */
 interface LmAgarVueVm {
     $children?: ArrayLike<LmAgarVueVm>;
-    promoCallback?: () => unknown;
+    promoCallback?: (() => unknown) | null;
     onPromoClick?: () => unknown;
     promoId?: unknown;
     promoConfig?: unknown;
