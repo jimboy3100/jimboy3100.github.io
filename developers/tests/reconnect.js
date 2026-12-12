@@ -11779,7 +11779,7 @@ pending.push((async () => {
         const app = Object.assign(new Function('window', 'LM', 'ogario', 'ogarcopythelb', 'defaultSettings', 'LMPractice', 'lmSessionType', 'lmT', 'SpecialEffectPlayers', 'animatedskins', 'animateCustomSkin', 'proLicenceUID', 'clanTagLc', 'tempAnimatedCoolArray', 'master', 'lmSetGameMode', '$', 'application', 'return ({' + cmdSyms.map((n) => ppv7Ast.symbol('application/' + n)).join(',\n') + '});')(Object.assign(p.win, { LM: { chat: { receiveAgileCommand: (cmd, nick, payload, pid) => received.push({ cmd, nick, payload, pid }) } } }), { isLegendWorld: false, chat: { receiveAgileCommand: (cmd, nick, payload) => received.push({ cmd, nick, payload }) } }, { serverIP: 'ws://1.2.3.4:443', serverToken: 'roomCmd', gameMode: ':ffa', ws: 'ws://1.2.3.4:443', region: 'EU-London', play: false, socket: p.relay }, { nick: 'Commander', clanTag: 'T', customColor: '#ff0000', customSkin: '' }, { splitRangeColor: '#00cc88' }, { on: false }, () => curSess, (k) => k, {}, {}, () => { }, null, '', [], { setRegionCopies() { } }, { copy() { } }, () => ({ val: () => 'EU-London' }), {}), {
             socket: p.relay, lastSentNick: 'Commander', teamPlayers: [{ id: 777, nick: 'DeltaPeer777' }, { id: 505, nick: 'AgileFailover505' }],
             playerID: 42, readSpecialEffect() { }, readPpv7() { }, updateTeamPlayer() { }, updateTeamPlayerPosition() { }, readPlayerRemove() { }, _lmReadExtTeamUnits() { },
-            lmMdReceive(nick, payload, pid) { md15.push({ nick, payload, pid: pid || 0 }); return true; }
+            lmMdReceive(nick, payload, pid, chatPid) { md15.push({ nick, payload, pid: pid || 0, chatPid: chatPid === undefined ? -1 : chatPid }); return true; }
         });
         p.relay.onmessage = (ev) => app.handleMessage(ev);
         /* Before Agile opens: lazy-opens s1 cleanly, zero op 47 sent to Delta s0 */
@@ -11875,7 +11875,12 @@ pending.push((async () => {
         p.recv(s0, hex(mkCmdIn(889, 777, 16, 'SpoofDelta', clan16)));
         p.recv(s1, hex(mkCmdIn(504, 0, 16, 'Member', clan16)));
         delete p.win._lmClanFfa;
-        const drawRecvOk = md15.length === 1 && md15[0].nick === 'Drawer' && md15[0].payload === draw15 && md15[0].pid === 502 &&
+        /* #194 AGV-R14: a drawing keeps the relay's id for its rate bucket and gets the chat-space id for the mutes
+         * apart: none for the unverified extras sender 502 (its Agile id is no Delta id), the verified Delta alias
+         * 777 (op 16 pair above) with its Delta nick for the Agile sender 501 */
+        p.recv(s1, hex(mkCmdIn(501, 0, 15, 'Alias501', draw15)));
+        const drawRecvOk = md15.length === 2 && md15[0].nick === 'Drawer' && md15[0].payload === draw15 && md15[0].pid === 502 &&
+            md15[0].chatPid === 0 && md15[1].pid === 501 && md15[1].chatPid === 777 && md15[1].nick === 'DeltaPeer777' &&
             received.length === chatBefore15 && clanGot.length === 1 && clanGot[0][0] === 504 && clanGot[0][1] === clan16;
         check('minimap drawings: command 15 travels only on Agile (255 bytes at most), never on Delta or a primary-only relay; received on Agile it reaches lmMdReceive (not the chat), spoofed on Delta or in Practice it is dropped. Clan Warfare reports (#221): command 16 goes on Agile only (64 bytes at most, 17 refused) and a received one reaches only window._lmClanFfa, never the chat', drawAgileOnly && drawTooLong && cmd16Refused && drawPrimaryRefused && drawRecvOk, JSON.stringify({ drawSent, s1DrawHex, drawTooLong, clanSent, cmd16Refused, drawPrimaryRefused, md15, chatBefore15, clanGot }));
     }
@@ -11899,10 +11904,11 @@ pending.push((async () => {
         const dms = { showMiniMapDrawings: true };
         let K = 1.005, agileUp = true;
         const muted = new Set(['Muted']);
+        const mutedIds = new Set();
         const md = Object.assign(new Function('LM', 'ogario', 'defaultSettings', 'defaultmapsettings', 'window', 'lmSessionType', 'toastr', '_lmG1tag', 'ogarcopythelb', 'Date', 'return ({' + mdSyms.map((n) => mmAst.symbol('application/' + n)).join(',\n') + '});')(LMd, og, { miniMapWidth: 158, miniMapTop: 24 }, dms, { ogarioWS: ws }, () => sess, { warning: (m) => warns.push(m), info() { } }, (_t, k) => k, { color: '#12abef' }, { now: () => clock }), {
             miniMap: null, _lmMdBind() { },
             lmTeamScale: () => K, lmWaveOffsetX: () => og.mapOffsetX, lmWaveOffsetY: () => og.mapOffsetY,
-            isChatUserMuted: () => false, isChatNickMuted: (_id, nick) => muted.has(nick),
+            isChatUserMuted: (id) => mutedIds.has(id), isChatNickMuted: (_id, nick) => muted.has(nick),
             sendAgileCommand(c, p) { if (!agileUp)
                 return false; sent.push([c, p]); return true; }
         });
@@ -11957,6 +11963,23 @@ pending.push((async () => {
         const rOther = md.lmMdReceive('Other', p1, 9);
         const recvOk = !rMuted && !rOff && !rPrac && !rRep && !rBad && rOk && !rFast && rOther && md._lmMd.strokes.length === 2 &&
             md._lmMd.strokes[0].color === '#ff0000' && md._lmMd.strokes.every((s) => !s.own);
+        /* #194 AGV-R14: the mutes look at the chat-space id (chatPid), the rate at the relay's id: a verified alias
+         * (Agile 501 -> Delta 777) muted as 777 is dropped; an unverified extras sender (no chat id) whose Agile id 505
+         * equals a muted Delta player's is shown; its nick mute still holds; full Agile (no chatPid) mutes its own id;
+         * two unverified senders keep their own rate buckets */
+        mutedIds.add(777);
+        mutedIds.add(505);
+        mutedIds.add(600);
+        clock += 1000;
+        const r14Alias = md.lmMdReceive('Mate777', p1, 501, 777);
+        const r14Collide = md.lmMdReceive('Agile505', p1, 505, 0);
+        const r14Nick = md.lmMdReceive('Muted', p1, 506, 0);
+        const r14Full = md.lmMdReceive('Full600', p1, 600);
+        const r14A = md.lmMdReceive('U701', p1, 701, 0), r14B = md.lmMdReceive('U702', p1, 702, 0);
+        clock += 100;
+        const r14AFast = md.lmMdReceive('U701', p1, 701, 0);
+        const r14 = !r14Alias && r14Collide && !r14Nick && !r14Full && r14A && r14B && !r14AFast;
+        mutedIds.clear();
         /* 12 strokes at most (the oldest goes), gone after 4 s, faded in the last second, cleared on a room or connection change */
         for (let i = 0; i < 14; i++)
             md.lmMdReceive('P' + i, md.lmMdEncode(2, i, [i, 0, i + 100, 100]), 100 + i);
@@ -12038,6 +12061,7 @@ pending.push((async () => {
         check('minimap drawings: payload round trip, malformed / too many points / out of range dropped, the encoder refuses the same', roundTrip && malformedDropped && encRefused, JSON.stringify({ enc, roundTrip, malformedDropped, encRefused }));
         check('minimap drawings: sender rate limit (1 a second, 5 in 10 s) and no Agile: not sent, not shown, a warning', rateOk && noAgile, JSON.stringify({ okAt, sentN: sent.length, noAgile, warns }));
         check('minimap drawings: receivers drop muted users, the setting off, Practice / Replay, malformed payloads and a too fast sender', recvOk, JSON.stringify({ rMuted, rOff, rPrac, rRep, rBad, rOk, rFast, rOther }));
+        check('#194 AGV-R14: minimap drawings check mutes by the chat-space id and rate by the relay id: a verified alias muted by its Delta id is dropped, an unverified Agile id equal to a muted Delta id is shown, nick mutes and full Agile id mutes hold, unverified senders keep separate rate buckets', r14, JSON.stringify({ r14Alias, r14Collide, r14Nick, r14Full, r14A, r14B, r14AFast }));
         check('minimap drawings: 12 strokes at most, faded in the last second, gone after 4 s, cleared on a room or connection change; own strokes shown with the setting off', capped && faded && expired && roomCleared && connCleared && ownStillShown, JSON.stringify({ capped, faded, alphas, expired, roomCleared, connCleared, ownStillShown }));
         check('minimap drawings: a drawn point comes back to its pixel and stays on the teammates\' frame under a mirrored local offset (Rotate Map)', pixelBack && aligned, JSON.stringify({ xy, back, pixelBack, aligned }));
         check('minimap drawings: straight drag = arrow, curved = line of at most 24 points, held still = circle, a tap sends nothing', arrowOk && lineOk && circleOk && tapOk, JSON.stringify({ arrowOk, lineOk, circleOk, tapOk }));

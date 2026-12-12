@@ -11618,7 +11618,7 @@ pending.push((async () => {
             'lmWaveSenderIndex', 'readWavePing', 'sendTeamWave', 'sendTeamPing', 'sendWavePing', 'lmWaveRoute', 'lmMarkerPoint'
         ];
         const received: Array<{ cmd: number; nick: string; payload: string; pid?: number | undefined }> = [];
-        const md15: Array<{ nick: string; payload: string; pid: number }> = [];
+        const md15: Array<{ nick: string; payload: string; pid: number; chatPid: number }> = [];
         let curSess = 'live';
         const p = page(false), s0 = p.made[0]!;
         p.open(s0);
@@ -11641,7 +11641,7 @@ pending.push((async () => {
         ), {
             socket: p.relay, lastSentNick: 'Commander', teamPlayers: [{ id: 777, nick: 'DeltaPeer777' }, { id: 505, nick: 'AgileFailover505' }],
             playerID: 42, readSpecialEffect() { }, readPpv7() { }, updateTeamPlayer() { }, updateTeamPlayerPosition() { }, readPlayerRemove() { }, _lmReadExtTeamUnits() { },
-            lmMdReceive(nick: string, payload: string, pid?: number) { md15.push({ nick, payload, pid: pid || 0 }); return true; }
+            lmMdReceive(nick: string, payload: string, pid?: number, chatPid?: number) { md15.push({ nick, payload, pid: pid || 0, chatPid: chatPid === undefined ? -1 : chatPid }); return true; }
         }) as unknown as {
             sendAgileCommand(c: number, p?: string): boolean;
             handleMessage(ev: { data: ArrayBuffer }): void;
@@ -11753,7 +11753,12 @@ pending.push((async () => {
         p.recv(s0, hex(mkCmdIn(889, 777, 16, 'SpoofDelta', clan16)));
         p.recv(s1, hex(mkCmdIn(504, 0, 16, 'Member', clan16)));
         delete (p.win as { _lmClanFfa?: { receive(pid: number, payload: string): void } })._lmClanFfa;
-        const drawRecvOk = md15.length === 1 && md15[0]!.nick === 'Drawer' && md15[0]!.payload === draw15 && md15[0]!.pid === 502 &&
+        /* #194 AGV-R14: a drawing keeps the relay's id for its rate bucket and gets the chat-space id for the mutes
+         * apart: none for the unverified extras sender 502 (its Agile id is no Delta id), the verified Delta alias
+         * 777 (op 16 pair above) with its Delta nick for the Agile sender 501 */
+        p.recv(s1, hex(mkCmdIn(501, 0, 15, 'Alias501', draw15)));
+        const drawRecvOk = md15.length === 2 && md15[0]!.nick === 'Drawer' && md15[0]!.payload === draw15 && md15[0]!.pid === 502 &&
+            md15[0]!.chatPid === 0 && md15[1]!.pid === 501 && md15[1]!.chatPid === 777 && md15[1]!.nick === 'DeltaPeer777' &&
             received.length === chatBefore15 && clanGot.length === 1 && clanGot[0]![0] === 504 && clanGot[0]![1] === clan16;
         check('minimap drawings: command 15 travels only on Agile (255 bytes at most), never on Delta or a primary-only relay; received on Agile it reaches lmMdReceive (not the chat), spoofed on Delta or in Practice it is dropped. Clan Warfare reports (#221): command 16 goes on Agile only (64 bytes at most, 17 refused) and a received one reaches only window._lmClanFfa, never the chat',
             drawAgileOnly && drawTooLong && cmd16Refused && drawPrimaryRefused && drawRecvOk,
@@ -11780,11 +11785,12 @@ pending.push((async () => {
         const dms = { showMiniMapDrawings: true };
         let K = 1.005, agileUp = true;
         const muted = new Set<string>(['Muted']);
+        const mutedIds = new Set<number>();
         type MdApp = {
             _lmMd?: { strokes: Array<{ kind: number; color: string; pts: number[]; t: number; own: boolean }>; cur: unknown; mode: boolean; sent: number[] };
             lmMdEncode(k: number, rgb: number, pts: number[]): string | null;
             lmMdDecode(s: string): { kind: number; rgb: number; pts: number[] } | null;
-            lmMdReceive(nick: string, payload: string, pid?: number): boolean;
+            lmMdReceive(nick: string, payload: string, pid?: number, chatPid?: number): boolean;
             lmMdSend(k: number, pts: number[]): boolean;
             _lmMdFrame(): [number, number, number] | null;
             lmMdToWorld(px: number, py: number, f: [number, number, number], out: [number, number]): [number, number];
@@ -11801,7 +11807,7 @@ pending.push((async () => {
         ), {
             miniMap: null, _lmMdBind() { },
             lmTeamScale: () => K, lmWaveOffsetX: () => og.mapOffsetX, lmWaveOffsetY: () => og.mapOffsetY,
-            isChatUserMuted: () => false, isChatNickMuted: (_id: unknown, nick: string) => muted.has(nick),
+            isChatUserMuted: (id: number) => mutedIds.has(id), isChatNickMuted: (_id: unknown, nick: string) => muted.has(nick),
             sendAgileCommand(c: number, p: string) { if (!agileUp) return false; sent.push([c, p]); return true; }
         }) as unknown as MdApp;
 
@@ -11846,6 +11852,20 @@ pending.push((async () => {
         const rOther = md.lmMdReceive('Other', p1, 9);
         const recvOk = !rMuted && !rOff && !rPrac && !rRep && !rBad && rOk && !rFast && rOther && md._lmMd!.strokes.length === 2 &&
             md._lmMd!.strokes[0]!.color === '#ff0000' && md._lmMd!.strokes.every((s) => !s.own);
+        /* #194 AGV-R14: the mutes look at the chat-space id (chatPid), the rate at the relay's id: a verified alias
+         * (Agile 501 -> Delta 777) muted as 777 is dropped; an unverified extras sender (no chat id) whose Agile id 505
+         * equals a muted Delta player's is shown; its nick mute still holds; full Agile (no chatPid) mutes its own id;
+         * two unverified senders keep their own rate buckets */
+        mutedIds.add(777); mutedIds.add(505); mutedIds.add(600);
+        clock += 1000;
+        const r14Alias = md.lmMdReceive('Mate777', p1, 501, 777);
+        const r14Collide = md.lmMdReceive('Agile505', p1, 505, 0);
+        const r14Nick = md.lmMdReceive('Muted', p1, 506, 0);
+        const r14Full = md.lmMdReceive('Full600', p1, 600);
+        const r14A = md.lmMdReceive('U701', p1, 701, 0), r14B = md.lmMdReceive('U702', p1, 702, 0);
+        clock += 100; const r14AFast = md.lmMdReceive('U701', p1, 701, 0);
+        const r14 = !r14Alias && r14Collide && !r14Nick && !r14Full && r14A && r14B && !r14AFast;
+        mutedIds.clear();
 
         /* 12 strokes at most (the oldest goes), gone after 4 s, faded in the last second, cleared on a room or connection change */
         for (let i = 0; i < 14; i++) md.lmMdReceive('P' + i, md.lmMdEncode(2, i, [i, 0, i + 100, 100])!, 100 + i);
@@ -11914,6 +11934,8 @@ pending.push((async () => {
             rateOk && noAgile, JSON.stringify({ okAt, sentN: sent.length, noAgile, warns }));
         check('minimap drawings: receivers drop muted users, the setting off, Practice / Replay, malformed payloads and a too fast sender',
             recvOk, JSON.stringify({ rMuted, rOff, rPrac, rRep, rBad, rOk, rFast, rOther }));
+        check('#194 AGV-R14: minimap drawings check mutes by the chat-space id and rate by the relay id: a verified alias muted by its Delta id is dropped, an unverified Agile id equal to a muted Delta id is shown, nick mutes and full Agile id mutes hold, unverified senders keep separate rate buckets',
+            r14, JSON.stringify({ r14Alias, r14Collide, r14Nick, r14Full, r14A, r14B, r14AFast }));
         check('minimap drawings: 12 strokes at most, faded in the last second, gone after 4 s, cleared on a room or connection change; own strokes shown with the setting off',
             capped && faded && expired && roomCleared && connCleared && ownStillShown, JSON.stringify({ capped, faded, alphas, expired, roomCleared, connCleared, ownStillShown }));
         check('minimap drawings: a drawn point comes back to its pixel and stays on the teammates\' frame under a mirrored local offset (Rotate Map)',
