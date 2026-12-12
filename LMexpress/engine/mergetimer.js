@@ -409,6 +409,32 @@ window.ExternalScripts = true;
             }
         }
     }
+    /* Legend 3D (#222): the pieces of a confirmed split or pop whose group has one parent take that
+     * parent's visual turn (drawRender._lm3dInherit), then roll on their own; a group of several
+     * parents names none, its pieces start upright. Nothing while 3D Graphics is off (one read). */
+    /** @param {LmMergeOwnerState} st @param {number[]} uf @param {number} g @param {number} P @param {number} F */
+    function rollInherit(st, uf, g, P, F) {
+        var dr = window.drawRender;
+        if (!dr || typeof dr._lm3dInherit !== 'function' || typeof defaultmapsettings === 'undefined' || !defaultmapsettings.graphics3d)
+            return;
+        var one = null, a, j;
+        for (a = 0; a < P; a++) {
+            if (root(uf, a) !== g)
+                continue;
+            if (one)
+                return;
+            one = st.cCell[st.pend[a].j] || null;
+        }
+        if (!one)
+            return;
+        for (j = 0; j < F; j++)
+            if (root(uf, P + j) === g) {
+                try {
+                    dr._lm3dInherit(st.cCell[st.fresh[j]], one);
+                }
+                catch (e) { }
+            }
+    }
     /** @param {number[]} uf @param {number} a @returns {number} */
     function root(uf, a) {
         while (uf[a] !== a) {
@@ -508,8 +534,10 @@ window.ExternalScripts = true;
                 armCell(st, cCell[pend[a].j], cMass[pend[a].j], at, seq, kind);
                 pend[a].until = -1;
             }
-            if (kind === 'split' || kind === 'pop')
+            if (kind === 'split' || kind === 'pop') {
                 liquidSplit(st, uf, i, P, F, kind === 'pop');
+                rollInherit(st, uf, i, P, F);
+            }
         }
         /* the parents of an armed group are no longer pending */
         for (i = 0; i < P; i++)

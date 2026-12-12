@@ -447,13 +447,13 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   jump over 10000 units/s start again at rest; the attachment follows the radius-relative placement, not
   the jelly or liquid surface; a replay speed change is a change of the drawn motion and swings them.
   `glbatch.js --self-test` checks it (#208).
-  Legend 3D (#222, setting `graphics3d`, "3D Graphics", off by default, Settings > Animation; in review on
-  `feature/legend-3d`): on the PixiJS WebGL2 backend the cell bodies are drawn as lit spheres that roll. It is
+  Legend 3D (#222, setting `graphics3d`, "3D Graphics", off by default, Settings > Animation): on the PixiJS
+  WebGL2 backend the cell bodies are drawn as lit spheres that roll. It is
   a variant of the classic programs, not a second renderer: `_lmGlslCell(true)`, `_lmGlslJelly(true)` and
   `_lmGlslTextAtlas(banks, true)` add one per-instance (per-vertex for the jelly fill) `a_orient` and the
   functions of `_lmGlsl3d` to the classic sources, which stay byte for byte those of before (the OFF path
   draws the classic programs, writes no orientation and allocates nothing). The variants link off the frame
-  (`_lmVariantLink`, as the #201 sphere did); until then, on another backend or after a failure the frame is
+  (`_lmVariantLink`, `_lmVariantReady`); until then, on another backend or after a failure the frame is
   classic and the setting stays as the player chose it (`lm3dState()`: want / on / why / frames / classic /
   ordered / attempts, of the frame drawn last). A failure (a variant PixiJS will not make, a link that cannot
   start or fails) is kept for the context generation (`P.lm3dBad`, `S.fail`: no retry each frame; what was
@@ -475,9 +475,19 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   The nick is printed on the ball from the label atlas (`_lm3dNick`, one more draw after the label pass,
   depth tested against the bodies in front, in ordered frames too) where it fits at half its size or more,
   and fades out across the far side; mass, clan tags, badges, Multibox marks, timers and indicators stay
-  upright. Viruses and contour rings keep the classic look; WebGPU and the canvas backend draw classic.
-  While it is on, the #196 tilt and #201 sphere experiments decline ('3d'). `glbatch.js --self-test`
-  and `settings.js` check it (#222).
+  upright. A virus (orientation w 2) is lit as a dome under the same light, its body and Dying Light picture
+  fully and its stroke and spikes a third, with no turn; the jelly fill's normal is divided by each vertex's
+  distance from the centre (w - 1 = 1 / s, `_lm3dJellyPut`), so the light and the print follow the
+  membrane's outline (a bulge or a dent is the ball's rim, Jelly and Liquid alike). Food (`_lmGlslFood(true)`,
+  linked with the other variants, its shader made once per food mesh and run pair: `_lm3dFoodProg`) is a small
+  lit ball while a pellet is over 2.5 device pixels in radius; smaller (far zoom) and Expanding Land pellets
+  stay flat. Ejected mass is drawn as the other balls (it rolls). A piece of a confirmed own split or pop whose
+  group has one parent (mergetimer.js `rollInherit`, main and Multibox units) takes the parent's turn
+  (`_lm3dInherit`, only in its first 2 frames), then rolls on its own; several parents or a spectated split
+  name none (the piece starts upright). Contour rings and the jelly bands (the skin border, virus stroke and
+  glow bands) keep their classic programs (unlit); WebGPU and the canvas backend draw classic. The #196 angled
+  view and #201 Spherical Spectator experiments it replaced are retired (no Director switch, full-frame copy
+  or aim unmap left). `glbatch.js --self-test` and `settings.js` check it (#222).
   Multibox glow on removed cells uses the original lmMbShadowColor ownership rule, only
   after the body shadow has been cleared. It renders actual image alpha with the same
   separable Gaussian function as the ghost mask, at half physical resolution (sigma 10

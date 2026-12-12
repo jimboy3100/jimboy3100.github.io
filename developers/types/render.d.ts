@@ -871,7 +871,8 @@ interface LmPixiWorldFoodRun {
     data: Float32Array; buf: LmPixiWorldBuffer<Float32Array>; geom: LmPixiWorldGeometry; mesh: LmPixiWorldMesh & { shader: LmPixiWorldShader };
     ctr: LmPixiCellContainer; af: LmFxAlphaFilter | null;
 }
-interface LmPixiWorldFoodBatch extends LmPixiWorldBatch { S: LmFoodInstSlot; box?: LmPixiWorldContainer; runs?: LmPixiWorldFoodRun[]; runsOk?: boolean; }
+/* sh0 / sh3 (#222): the mesh's classic shader and its 3D food one (made when first drawn 3D) */
+interface LmPixiWorldFoodBatch extends LmPixiWorldBatch { S: LmFoodInstSlot; box?: LmPixiWorldContainer; runs?: LmPixiWorldFoodRun[]; runsOk?: boolean; sh0?: LmPixiWorldShader; sh3?: LmPixiWorldShader; }
 interface LmPixiWorldLandBatch extends LmPixiWorldBatch { ib: LmPixiWorldBuffer<Uint32Array>; }
 interface LmPixiWorldRingBatch {
     buf: LmPixiWorldBuffer<Float32Array>; data: Float32Array; cap: number;
@@ -893,6 +894,8 @@ interface LmPixiWorldState extends LmPixiState {
     /* the translucent runs' uniforms (y flipped: drawn into their filter's texture) and the two
      * shaders of the runs [screen, filter] (_lmPixiFoodRuns) */
     foodUF?: LmPixiWorldUniformGroup<LmPixiWorldFoodUniforms> | null; foodSh?: LmPixiWorldShader[] | null;
+    /* #222: the runs' two shaders with the 3D food program */
+    foodSh3?: LmPixiWorldShader[] | null;
     ringPad: boolean; ringProg: LmPixiWorldProgram[]; ringQuad: LmPixiWorldBuffer<Float32Array>;
     ringAnn: LmPixiWorldBuffer<Float32Array> | null; ringData: Float32Array;
     ringSegs: LmPixiWorldRingBatch[]; ringN: number; ringPx: number; rings: boolean;
@@ -1040,16 +1043,19 @@ interface LmGlLinkJob { prog: WebGLProgram; vs: WebGLShader | null; fs: WebGLSha
  * (LmPixiSphere), the nick program on the label atlas, its uniforms and its run */
 interface LmPixiSphere3d extends LmPixiSphere {
     text: LmPixiWorldShader | null; textU: LmPixiWorldUniformGroup<LmPixiTextUniforms> | null; textRun: LmPixiTextBaseRun | null;
+    /* the food program (drawPixiFood makes each food mesh's shader with it) */
+    food: LmPixiWorldProgram | null;
 }
 /* #222: what the 3D Graphics setting asks (want) and what was drawn: on in the last drawn frame, why
  * not ('off', 'backend', 'preparing', 'shader'), frames drawn 3D, left classic and drawn 3D in the
  * ordered mode (their nicks upright), variant makes and links started (once per context generation) */
 interface LmLegend3dState { want: boolean; on: boolean; why: string; frames: number; classic: number; ordered: number; attempts: number }
-/* #222: one ball's roll (_lm3dRoll): the cell id and frame it was stepped in, its time, drawn place
+/* #222: one ball's roll (_lm3dRoll): the cell id, the frame it was stepped in and the one its life
+ * began in (b: a split piece inherits only in its first frames, _lm3dInherit), its time, drawn place
  * and radius, the coordinate revision (Rotate Map), the orientation quaternion (w >= 0) and whether
  * the frame drew it still (an animated skin keeps the upright mapping) */
 interface LmRoll3d {
-    id: CellId | number; f: number; t: number; x: number; y: number; r: number; rev: number; vnr: number; ep: number;
+    id: CellId | number; f: number; b: number; t: number; x: number; y: number; r: number; rev: number; vnr: number; ep: number;
     qx: number; qy: number; qz: number; qw: number; s: boolean;
 }
 interface LmPixiCellState extends LmPixiTextState, LmPixiFxBatchState {
@@ -1337,7 +1343,7 @@ interface LmPixiInitState extends LmPixiState {
     inkCtx?: LmPixiInkContext | null; inkN?: number;
     /* renderFrame's #canvas clear (_lmPixiInkClear, 115 G04): the last whole clear (null: the next is made), the clears left out */
     inkClear?: LmPixiInkClear | null; inkClearSkip?: number;
-    food?: (LmPixiOwnedPool & { S?: LmFoodInstSlot; box?: LmPixiDestroyable; runs?: (LmPixiOwnedPool & { ctr: LmPixiDestroyable & { filters: unknown }; af: LmPixiDestroyable | null })[] })[] | null;
+    food?: (LmPixiOwnedPool & { S?: LmFoodInstSlot; sh0?: LmPixiDestroyable; sh3?: LmPixiDestroyable; box?: LmPixiDestroyable; runs?: (LmPixiOwnedPool & { ctr: LmPixiDestroyable & { filters: unknown }; af: LmPixiDestroyable | null })[] })[] | null;
     fx?: LmPixiOwnedFx[] | null; arenas?: Record<string, LmPixiTextArena> | null;
     pxSeq?: LmPixiInitContainer[] | null;
     ghostMask?: LmPixiGhostOwned | null;
@@ -1353,8 +1359,10 @@ interface LmPixiInitState extends LmPixiState {
     /* #222: the 3D Graphics variant shaders and the classic ones, the nick program, the raw programs
      * still linking (_lmVariantUnlink lets them go with the state); the orientation stream */
     lm3d?: { cell?: LmPixiDestroyable | null; jelly?: LmPixiDestroyable | null; cell0?: LmPixiDestroyable | null; jelly0?: LmPixiDestroyable | null;
-        text?: LmPixiDestroyable | null; textRun?: LmPixiOwnedRun | null; links?: readonly unknown[] | null } | null;
+        text?: LmPixiDestroyable | null; textRun?: LmPixiOwnedRun | null; links?: readonly unknown[] | null; food?: LmPixiDestroyable | null } | null;
     cellOri?: LmPixiDestroyable | null;
+    /* #222: the runs' two shaders with the 3D food program (the classic pair is foodSh) */
+    foodSh?: LmPixiDestroyable[] | null; foodSh3?: LmPixiDestroyable[] | null;
     cellGeom?: LmPixiOwnedGeometry | null; bandGeom?: LmPixiOwnedGeometry | null;
     cellBuf?: LmPixiDestroyable | null; cellQuad?: LmPixiDestroyable | null; bandBuf?: LmPixiDestroyable | null;
     fxQuad?: LmPixiDestroyable | null; textQuad?: LmPixiDestroyable | null; foodQuad?: LmPixiDestroyable | null;
@@ -1663,7 +1671,7 @@ interface DrawRender {
     _lmUpPremul: boolean;
     /* ---- render-pixi-land-pack.js: Expanding Land map material (border, grid, sectors) and food on
      * the PixiJS land meshes, the GPU food of every server, map debris ---- */
-    _lmGlslFood(): LmGlslPair;
+    _lmGlslFood(sphere?: boolean): LmGlslPair;
     /* the GLSL of the Expanding Land map material program (shared with the PixiJS land meshes) */
     _lmGlslElMap(): LmGlslPair;
     ensureLegendWorldMapMaterialWebGL(): boolean;
@@ -2015,15 +2023,17 @@ interface DrawRender {
     lm3dState(): LmLegend3dState;
     _lm3dMake(P: LmPixiCellState): LmPixiSphere3d | string;
     _lm3dFree(list: (LmPixiDestroyable | null | undefined)[]): void;
+    _lm3dFoodProg(P: LmPixiWorldState): LmPixiWorldProgram | null;
     _lm3dCellArena(P: LmPixiCellState): void;
     _lm3dPut(P: LmPixiCellState): void;
     _lm3dPrep(P: LmPixiCellState, jelly: boolean): boolean;
     _lm3dFrame(P: LmPixiCellState, jelly: boolean, ord: boolean, n: number): void;
     _lm3dRoll(cell: LmCell): LmRoll3d;
+    _lm3dInherit(piece: LmCell, parent: LmCell): void;
     _lm3dCells(max: number): Float32Array;
     _lm3dJelly(cap: number): Float32Array;
     _lm3dPut4(o: Float32Array, k: number, cell: LmCell, lit: boolean, still: boolean): void;
-    _lm3dJellyPut(o: Float32Array, v0: number, fill: number, v1: number, cell: LmCell, lit: boolean, still: boolean): void;
+    _lm3dJellyPut(o: Float32Array, v0: number, fill: number, v1: number, cell: LmCell, lit: boolean, still: boolean, d: Float32Array, stride: number): void;
     /* the nick printed on its ball (render-pixi-text.js) */
     _lm3dNick(e: LmTextEntry, cell: LmCell, offY: number, worldH: number, z: number): boolean;
     _lm3dNickFlush(P: LmPixiCellState): void;
@@ -2533,7 +2543,7 @@ interface DrawRender {
     _lmJellyPack(cellsArray: ArrayLike<LmCell | null | undefined>): number;
     _lmJellyU: LmJellyFrame | undefined;
     /* a stroke band (points: _lmJellyPacked; toFill: into the fill buffer): 1 when a band was written, 0 when n < 3 (normalsReady: reuse glJellyNormX/Y of the previous band of the same cell and points) */
-    writeWebGLJellyStrokeBand(cell: LmCell, points: LmJellyPacked, innerOffset: number, outerOffset: number, r: number, g: number, b: number, innerA: number, outerA: number, z: number, toFill?: boolean, normalsReady?: boolean): number;
+    writeWebGLJellyStrokeBand(cell: LmCell, points: LmJellyPacked, innerOffset: number, outerOffset: number, r: number, g: number, b: number, innerA: number, outerA: number, z: number, toFill?: boolean, normalsReady?: boolean, lit?: number): number;
     _isDuplicateWebGLSpectatorCell(cell: LmCell | null | undefined): boolean;
     /* the skin of a jelly cell (one reused result object) */
     _resolveWebGLJellySkin(cell: LmCell, isParty: boolean, skinArrayAtStart: LmSkinArray | null): LmJellySkinResult;

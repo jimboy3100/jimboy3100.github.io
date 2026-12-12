@@ -1244,7 +1244,15 @@ ${add(this._lmGlsl3d())}
                                 );
                         }
 
-                        premultiplied =
+${add(`                        /* #222: a virus (w 2) is lit as a dome under the same light: its body and
+                         * Dying Light picture fully, its stroke and spikes a third (the spikes, their
+                         * colour and the glow stay what they are; no roll) */
+                        if (v_orient.w > 1.5) {
+                            premultiplied = lm3dShade(premultiplied / max(outAlpha, 0.00001), lm3dN) * outAlpha;
+                            strokeRgb = mix(strokeRgb, lm3dShade(strokeRgb, lm3dN), 0.35);
+                        }
+
+`)}                        premultiplied =
                             u_virusGlowColor *
                             glowAlpha +
                             premultiplied *

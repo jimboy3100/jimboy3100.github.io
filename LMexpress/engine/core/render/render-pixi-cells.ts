@@ -3762,6 +3762,13 @@
                             resources: { lmJelly: P.jellyU, u_skinArray: j0.resources['u_skinArray'], u_skinArray2: j0.resources['u_skinArray2'] } });
                         made.push(jelly);
                     }
+                    /* the food variant (a program only: each food mesh makes its shader, drawPixiFood) */
+                    var fp = (P as unknown as LmPixiWorldState).foodProg, food = null;
+                    if (fp) {
+                        var F = this._lmGlslFood(true);
+                        food = new X.GlProgram({ vertex: F.vs, fragment: F.fs, name: 'lm-food-3d' });
+                        made.push(food);
+                    }
                     var text = null, tu = null;
                     if (P.text && P.textNone) {
                         var banks = this.glTextAtlasBanks || 8, T = this._lmGlslTextAtlas(banks, true);
@@ -3786,13 +3793,14 @@
                 }
                 /* (gen -1: no link started yet) */
                 S = P.lm3d = { cell: cell, jelly: jelly, cell0: c0, jelly0: j0, cellOn: false, jellyOn: false, gen: -1, links: null, fail: false,
-                    text: text, textU: tu, textRun: null };
+                    text: text, textU: tu, textRun: null, food: food };
             } else N.made++;
             /* (a new generation: the programs PixiJS had are gone with the old context, linked again) */
             S.fail = false;
             var progs = [S.cell.glProgram];
             if (S.jelly) progs.push(S.jelly.glProgram);
             if (S.text) progs.push(S.text.glProgram);
+            if (S.food) progs.push(S.food);
             if (!this._lmVariantLink(gl, S, progs)) {
                 /* (a link that could not start: lost meanwhile is passing, else this generation fails) */
                 if (this._lmRawGlLost(gl)) return 'backend';
@@ -3801,6 +3809,13 @@
             }
             P.rawGl = true;
             return S;
+        },
+        /* #222: the 3D food program while the 3D programs draw (the setting on, this context's variants
+         * linked and handed to PixiJS, not failed), else null (drawPixiFood, _lmPixiFoodRuns) */
+        _lm3dFoodProg(P: LmPixiWorldState): LmPixiWorldProgram | null {
+            if (!defaultmapsettings.graphics3d) return null;
+            var C = P as unknown as LmPixiCellState, S = C.lm3d, gen = this._lmGlGen || 0;
+            return S && S.food && !S.links && !S.fail && S.gen === gen && C.lm3dBad !== gen && !C.lost ? S.food : null;
         },
         /* shaders made for a variant that is given up, each destroyed once with its program */
         _lm3dFree(list: (LmPixiDestroyable | null | undefined)[]): void {
@@ -3916,7 +3931,7 @@
          * parent is guessed. State: one object per cell object, made at its first 3D frame. */
         _lm3dRoll(cell: LmCell): LmRoll3d {
             var st = cell._lm3d, f = this._jellyFrameId || 0, LM = window.legendmod;
-            if (!st) st = cell._lm3d = { id: -1, f: -1, t: 0, x: 0, y: 0, r: 0, rev: 0, vnr: 0, ep: 0, qx: 0, qy: 0, qz: 0, qw: 1, s: false };
+            if (!st) st = cell._lm3d = { id: -1, f: -1, b: 0, t: 0, x: 0, y: 0, r: 0, rev: 0, vnr: 0, ep: 0, qx: 0, qy: 0, qz: 0, qw: 1, s: false };
             /* the coordinate system the place is in: a Rotate Map flip (_lmCoordRev, the map's vnr) or
              * a Replay Studio start, seek or stop (_lmReplayEpoch) moves every cell without a move */
             var rev = LM ? (LM._lmCoordRev || 0) | 0 : 0, vnr = LM && Number.isFinite(LM.vnr) ? LM.vnr | 0 : 0, ep = window._lmReplayEpoch || 0;
@@ -3927,6 +3942,7 @@
             if (st.id !== cell.id) {
                 st.qx = st.qy = st.qz = 0;
                 st.qw = 1;
+                st.b = f;
             } else if (st.f === f - 1 && st.rev === rev && st.vnr === vnr && st.ep === ep && dt > 0 && dt <= LM3D_GAP &&
                 Number.isFinite(x) && Number.isFinite(y) && r > 0 && st.r > 0) {
                 var dx = x - st.x, dy = y - st.y, d = Math.sqrt(dx * dx + dy * dy);
@@ -3955,6 +3971,21 @@
             st.ep = ep;
             return st;
         },
+        /* A split piece takes its parent's turn (mergetimer.js: the pieces of a confirmed own split or
+         * pop whose group has one parent, main or Multibox unit), then rolls on its own. Only a piece
+         * not drawn yet or born within the last 2 frames (it is drawn as a new ball at most that
+         * long: no visible jump later), from a parent whose turn belongs to its life; the piece's
+         * place is taken at its next drawn frame, so the inheritance itself turns nothing */
+        _lm3dInherit(piece: LmCell, parent: LmCell): void {
+            if (!defaultmapsettings.graphics3d || !piece || !parent || piece === parent) return;
+            var ps = parent._lm3d, f = this._jellyFrameId || 0;
+            if (!ps || ps.id !== parent.id || ps.f < f - 2) return;
+            var st = piece._lm3d;
+            if (st && st.id === piece.id && f - st.b > 2) return;
+            if (!st) st = piece._lm3d = { id: -1, f: -1, b: 0, t: 0, x: 0, y: 0, r: 0, rev: 0, vnr: 0, ep: 0, qx: 0, qy: 0, qz: 0, qw: 1, s: false };
+            if (st.id !== piece.id) { st.id = piece.id; st.f = -1; st.b = f; }
+            st.qx = ps.qx; st.qy = ps.qy; st.qz = ps.qz; st.qw = ps.qw;
+        },
         /* the orientation array of the body mesh (4 floats per instance, made once for max instances) */
         _lm3dCells(max: number): Float32Array {
             var o = this._lm3dCO;
@@ -3967,13 +3998,14 @@
             if (!o || o.length < cap * 4) o = this._lm3dJO = new Float32Array(cap * 4);
             return o;
         },
-        /* one body instance's orientation at o[k..k+3] (the cell rolled first): lit 1 for a ball (0: a
-         * virus, drawn classic); still: an animated skin (GIF, video) keeps the upright mapping, its
-         * frames stay where they are drawn (the ball is lit, its nick too stays upright on it) */
+        /* one body instance's orientation at o[k..k+3] (the cell rolled first): w 1 for a ball, 2 for a
+         * virus (not a ball: lit as a dome, its spikes kept, no turn and no state); still: an animated
+         * skin (GIF, video) keeps the upright mapping, its frames stay where they are drawn (the ball is
+         * lit, its nick too stays upright on it) */
         _lm3dPut4(o: Float32Array, k: number, cell: LmCell, lit: boolean, still: boolean): void {
             if (!lit) {
-                /* (a virus: no ball, no state) */
-                o[k] = o[k + 1] = o[k + 2] = o[k + 3] = 0;
+                o[k] = o[k + 1] = o[k + 2] = 0;
+                o[k + 3] = 2;
                 return;
             }
             var st = this._lm3dRoll(cell);
@@ -3983,18 +4015,26 @@
             o[k + 2] = still ? 0 : st.qz;
             o[k + 3] = 1;
         },
-        /* a jelly body's vertices v0 .. v1 - 1: those before fill (its contour ring) unlit, the fill's
-         * with the cell's orientation as _lm3dPut4 */
-        _lm3dJellyPut(o: Float32Array, v0: number, fill: number, v1: number, cell: LmCell, lit: boolean, still: boolean): void {
-            var v;
+        /* a jelly body's vertices v0 .. v1 - 1: those before fill (its contour ring) unlit (0), the fill's
+         * (the centre at fill, then the outline) with the cell's turn (_lm3dPut4; a virus none) and w
+         * 1 + 1 / s, s the vertex's distance from the centre in skin radii (its uv in the fill's vertex
+         * data d, stride floats each, at 2 and 3; at least 0.05): the fill program divides by s, so
+         * the outline is the ball's rim wherever the membrane bulges or dents and the light and
+         * the print follow it; the centre takes the outline's mean 1 / s */
+        _lm3dJellyPut(o: Float32Array, v0: number, fill: number, v1: number, cell: LmCell, lit: boolean, still: boolean, d: Float32Array, stride: number): void {
+            var v, k;
             for (v = v0; v < fill; v++) o[v * 4] = o[v * 4 + 1] = o[v * 4 + 2] = o[v * 4 + 3] = 0;
             if (v1 <= fill) return;
             this._lm3dPut4(o, fill * 4, cell, lit, still);
-            var qx = o[fill * 4]!, qy = o[fill * 4 + 1]!, qz = o[fill * 4 + 2]!, w = o[fill * 4 + 3]!;
+            var qx = o[fill * 4]!, qy = o[fill * 4 + 1]!, qz = o[fill * 4 + 2]!, sum = 0;
             for (v = fill + 1; v < v1; v++) {
-                var k = v * 4;
-                o[k] = qx; o[k + 1] = qy; o[k + 2] = qz; o[k + 3] = w;
+                k = v * stride;
+                var u = d[k + 2]! - 0.5, w = d[k + 3]! - 0.5, s = 2 * Math.sqrt(u * u + w * w), inv = 1 / (s > 0.05 ? s : 0.05);
+                sum += inv;
+                k = v * 4;
+                o[k] = qx; o[k + 1] = qy; o[k + 2] = qz; o[k + 3] = 1 + inv;
             }
+            o[fill * 4 + 3] = 1 + (v1 > fill + 1 ? sum / (v1 - fill - 1) : 1);
         },
         _lmPixiVirusGlowShift(out: number[] | Float32Array, px: number): void {
             var ms = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null;

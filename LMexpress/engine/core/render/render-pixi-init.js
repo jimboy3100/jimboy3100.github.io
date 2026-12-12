@@ -665,8 +665,10 @@
             each(P.textSegs, run);
             each(P.textOwnSegs, run);
             each(P.ordShSh, function (s) { add(shaders, s); });
-            /* #222: the 3D Graphics variants (the nick program's run and its arena's geometry too), their
-             * raw programs still linking and the orientation streams (each once: Sets) */
+            /* #222: the 3D Graphics variants (the nick program's run and its arena's geometry too, the food
+             * program with the programs below), their raw programs still linking and the orientation
+             * streams (each once: Sets) */
+            var food3 = P.lm3d ? P.lm3d.food : null;
             if (P.lm3d) {
                 add(shaders, P.lm3d.cell);
                 add(shaders, P.lm3d.jelly);
@@ -677,6 +679,10 @@
                 if (P.lm3d.links && P.gl)
                     this._lmVariantUnlink(P.lm3d, P.gl);
             }
+            /* (the food meshes' shaders of both programs, the runs' pairs) */
+            each(P.food, function (f) { add(shaders, f.sh0); add(shaders, f.sh3); });
+            each(P.foodSh, function (s) { add(shaders, s); });
+            each(P.foodSh3, function (s) { add(shaders, s); });
             add(bufs, P.cellOri);
             if (P.jellyFill)
                 add(bufs, P.jellyFill.ori);
@@ -739,7 +745,7 @@
             each([P.cellBuf, P.cellQuad, P.bandBuf, P.fxQuad, P.textQuad,
                 P.foodQuad, P.ringQuad, P.ringAnn], function (b) { add(bufs, b); });
             /* LIFE-PIXI-SOAK: P's GlPrograms (its shaders' ones, kept by Shader.destroy(false), and its program tables), each destroyed once */
-            var progs = new Set([P['foodProg'], P['landProg'], P.textProg, P.textOwnProg, gm && gm.hProg, gm && gm.fProg].concat(P.fxProg ? Object.values(P.fxProg) : [], Array.isArray(P['ringProg']) ? P['ringProg'] : []));
+            var progs = new Set([P['foodProg'], food3, P['landProg'], P.textProg, P.textOwnProg, gm && gm.hProg, gm && gm.fProg].concat(P.fxProg ? Object.values(P.fxProg) : [], Array.isArray(P['ringProg']) ? P['ringProg'] : []));
             shaders.forEach(function (s) { if ('glProgram' in s)
                 progs.add(s.glProgram); });
             nodes.forEach(function (n) { kill(n, false); });

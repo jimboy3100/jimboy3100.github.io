@@ -7,8 +7,13 @@
     var drawRender = window.drawRender;
     window._lmMergeDescriptors(drawRender, {
         /* GLSL of the instanced food program: the PixiJS food meshes (render-pixi-world.js,
-         * render-2d-pixi-ctx.js) */
-        _lmGlslFood() {
+         * render-2d-pixi-ctx.js). sphere (#222 Legend 3D): the variant of the 3D Graphics setting, the
+         * same source with a pellet lit as a small ball under the bodies' light (_lmGlsl3d; no turn:
+         * food stands still) once it is more than 2.5 device pixels across its radius; a smaller one
+         * (far zoom) and Expanding Land's (u_px 0) stay flat. Without it the source is the classic
+         * one, unchanged */
+        _lmGlslFood(sphere) {
+            var S = sphere === true, add = function (s) { return S ? s : ''; };
             return {
                 vs: `#version 300 es
                     precision highp float;
@@ -64,7 +69,7 @@
                     in vec2 v_unitPosition;
                     in vec4 v_color;
                     in float v_rpx;
-                    out vec4 fragColor;
+                    out vec4 fragColor;${S ? this._lmGlsl3d() : ''}
                     void main() {
                         float distanceFromCenter =
                             length(
@@ -105,9 +110,10 @@
                         ) {
                             discard;
                         }
-                        fragColor =
+${add(`                        vec3 lm3dRgb = v_rpx > 2.5 ? lm3dShade(v_color.rgb, lm3dNormal(v_unitPosition)) : v_color.rgb;
+`)}                        fragColor =
                             vec4(
-                                v_color.rgb,
+                                ${S ? 'lm3dRgb' : 'v_color.rgb'},
                                 v_color.a *
                                 bodyAlpha
                             );

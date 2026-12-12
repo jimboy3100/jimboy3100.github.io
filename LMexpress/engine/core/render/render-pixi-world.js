@@ -562,6 +562,16 @@
             u.u_pad = 1 / px;
             u.u_px = px;
             P.foodU.update();
+            /* #222 Legend 3D: the pellets lit as small balls while the 3D programs draw (_lm3dFoodProg; its
+             * shader made once per mesh, the classic one kept to go back to) */
+            var f3 = this._lm3dFoodProg(P);
+            if (f3 || Fd.sh3) {
+                if (!Fd.sh0)
+                    Fd.sh0 = Fd.mesh.shader;
+                if (f3 && !Fd.sh3)
+                    Fd.sh3 = new window.PIXI.Shader({ glProgram: f3, resources: { lmFood: P.foodU } });
+                Fd.mesh.shader = f3 ? Fd.sh3 : Fd.sh0;
+            }
             if (T.tr)
                 return this._lmPixiFoodRuns(P, Fd, T, fill);
             Fd.geom.instanceCount = S.n;
@@ -599,6 +609,13 @@
                 P.foodSh = [new X.Shader({ glProgram: P.foodProg, resources: { lmFood: P.foodU } }),
                     new X.Shader({ glProgram: P.foodProg, resources: { lmFood: P.foodUF } })];
             }
+            /* #222: the same two with the 3D food program while it draws */
+            var f3 = this._lm3dFoodProg(P);
+            if (f3 && !P.foodSh3) {
+                P.foodSh3 = [new X.Shader({ glProgram: f3, resources: { lmFood: P.foodU } }),
+                    new X.Shader({ glProgram: f3, resources: { lmFood: P.foodUF } })];
+            }
+            var shs = f3 && P.foodSh3 ? P.foodSh3 : P.foodSh;
             var u = P.foodU.uniforms, uf = P.foodUF.uniforms;
             uf.u_viewCenter[0] = u.u_viewCenter[0];
             uf.u_viewCenter[1] = u.u_viewCenter[1];
@@ -639,7 +656,7 @@
                     }
                 }
                 r.geom.instanceCount = len;
-                r.mesh.shader = P.foodSh[tr ? 1 : 0];
+                r.mesh.shader = shs[tr ? 1 : 0];
                 if (tr) {
                     var af = r.af || (r.af = new X.AlphaFilter({ alpha: a, resolution: 'inherit' }));
                     af.alpha = a;

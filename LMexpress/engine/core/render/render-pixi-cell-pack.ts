@@ -137,7 +137,8 @@
                 in float a_skinAlpha;
                 in float a_z;${add(`
                 in vec4 a_orient;
-                flat out vec4 v_orient;`)}
+                flat out vec4 v_orient;
+                out float v_shape;`)}
                 uniform vec2 u_viewCenter;
                 uniform vec2 u_viewScale;
                 out vec2 v_uv;
@@ -163,7 +164,8 @@
                         a_skinLayer;
                     v_skinAlpha =
                         a_skinAlpha;${add(`
-                    v_orient = a_orient;`)}
+                    v_orient = a_orient;
+                    v_shape = a_orient.w;`)}
                 }`,
                 fillFs: `#version 300 es
                 precision highp float;
@@ -175,15 +177,18 @@
                 uniform sampler2DArray u_skinArray;
                 uniform sampler2DArray u_skinArray2;
                 out vec4 fragColor;${add(`
-                flat in vec4 v_orient;` + this._lmGlsl3d())}
+                flat in vec4 v_orient;
+                in float v_shape;` + this._lmGlsl3d())}
                 void main() {
                     /* the skin's texture coordinate gradients, taken in uniform control flow
                      * (before the branches and the discard): the skin layers have mip levels
                      * and are sampled with these (textureGrad, #141 item 5) */
                     vec2 uvGx = dFdx(v_uv);
                     vec2 uvGy = dFdy(v_uv);${add(`
-                    /* #222: the view normal of the ball, the turned skin coordinates and their gradients */
-                    vec3 lm3dN = lm3dNormal(v_uv * 2.0 - 1.0);
+                    /* #222: the view normal of the ball, the turned skin coordinates and their gradients.
+                     * The normal follows the membrane: w - 1 is 1 / (a vertex's distance from the centre
+                     * in skin radii), so every outline vertex lies on the ball's rim (_lm3dJellyPut) */
+                    vec3 lm3dN = lm3dNormal((v_uv * 2.0 - 1.0) * max(v_shape - 1.0, 0.0));
                     vec2 lm3dUv = lm3dToMaterial(v_orient.xyz, lm3dN).xy * 0.5 + 0.5;
                     vec2 lm3dGx = dFdx(lm3dUv);
                     vec2 lm3dGy = dFdy(lm3dUv);
@@ -674,7 +679,8 @@ ${add(`                    if (lm3dOn) rgb = lm3dShade(rgb, lm3dN);
             outerA,
             z,
             toFill,
-            normalsReady
+            normalsReady,
+            lit
         ) {
             var n =
                 points && cell && cell.points
@@ -897,6 +903,12 @@ ${add(`                    if (lm3dOn) rgb = lm3dShade(rgb, lm3dN);
                 this._glJellyOffX || 0;
             var offY =
                 this._glJellyOffY || 0;
+            /* #222 Legend 3D: in a frame the 3D fill draws, a band of a ball (lit: how much of the light,
+             * 1 the skin border, 0.35 a virus stroke, 0 a glow) takes the ball's light at its rim (the
+             * shader's lm3dShade for a normal on the horizon: ambient 0.30, wrapped Lambert x 0.62,
+             * rim 0.05; per vertex on the CPU, no other program); else the colour as given */
+            var l3 = lit && lit > 0 && this._lm3dOnF && this._lm3dOnF === this._glSkinFrame ? lit : 0;
+            var cr = r, cg = g, cb = b;
             for (
                 var e = 0;
                 e <
@@ -907,20 +919,26 @@ ${add(`                    if (lm3dOn) rgb = lm3dShade(rgb, lm3dN);
                     points[e * 3];
                 var epy =
                     points[e * 3 + 1];
+                if (l3) {
+                    var nl = (-0.3815 * nx[e]! - 0.5220 * ny[e]! + 0.3) / 1.3, kd = 0.30 + 0.62 * (nl < 0 ? 0 : nl > 1 ? 1 : nl);
+                    cr = r + (Math.sqrt(Math.min(1, r * r * kd + 0.05)) - r) * l3;
+                    cg = g + (Math.sqrt(Math.min(1, g * g * kd + 0.05)) - g) * l3;
+                    cb = b + (Math.sqrt(Math.min(1, b * b * kd + 0.05)) - b) * l3;
+                }
                 d[o] = epx + nx[e] * innerOffset + offX;
                 d[o + 1] = epy + ny[e] * innerOffset + offY;
-                d[o + 2] = r;
-                d[o + 3] = g;
-                d[o + 4] = b;
+                d[o + 2] = cr;
+                d[o + 3] = cg;
+                d[o + 4] = cb;
                 d[o + 5] = innerA;
                 d[o + 6] = z;
                 o +=
                     stride;
                 d[o] = epx + nx[e] * outerOffset + offX;
                 d[o + 1] = epy + ny[e] * outerOffset + offY;
-                d[o + 2] = r;
-                d[o + 3] = g;
-                d[o + 4] = b;
+                d[o + 2] = cr;
+                d[o + 3] = cg;
+                d[o + 4] = cb;
                 d[o + 5] = outerA;
                 d[o + 6] = z;
                 o +=
@@ -1828,7 +1846,7 @@ ${add(`                    if (lm3dOn) rgb = lm3dShade(rgb, lm3dN);
                             packedSkinAlpha,
                             z
                         );
-                    if (_l3o) this._lm3dJellyPut(_l3o, _l3v0, fillStart, this._glJellyVertexCount, cell, !cell.isVirus, nativeVideo || skinRes.anim === true);
+                    if (_l3o) this._lm3dJellyPut(_l3o, _l3v0, fillStart, this._glJellyVertexCount, cell, !cell.isVirus, nativeVideo || skinRes.anim === true, this.glJellyVertexData, this.glJellyStride);
                     var strokeStart =
                         this
                             ._glJellyStrokeVertexCount;
@@ -1899,7 +1917,8 @@ ${add(`                    if (lm3dOn) rgb = lm3dShade(rgb, lm3dN);
                                     1.0,
                                     z,
                                     false,
-                                    jellyBands > 0
+                                    jellyBands > 0,
+                                    0.35
                                 );
                         }
                     }
@@ -1928,7 +1947,8 @@ ${add(`                    if (lm3dOn) rgb = lm3dShade(rgb, lm3dN);
                                 skinRes.alpha,
                                 z,
                                 false,
-                                jellyRing > 0
+                                jellyRing > 0,
+                                1
                             );
                     }
                     /*

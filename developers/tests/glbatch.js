@@ -6948,7 +6948,7 @@ function legend3dChecks(check) {
     sb['window'] = sb;
     vm.createContext(sb);
     const srcs = {};
-    for (const f of ['render-pixi-glsl.js', 'render-pixi-cell-pack.js', 'render-pixi-label-atlas.js', 'render-pixi-text.js', 'render-pixi-cells.js']) {
+    for (const f of ['render-pixi-glsl.js', 'render-pixi-cell-pack.js', 'render-pixi-label-atlas.js', 'render-pixi-text.js', 'render-pixi-cells.js', 'render-pixi-land-pack.js']) {
         srcs[f] = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', f), 'utf8');
         vm.runInContext(srcs[f], sb, { filename: f });
     }
@@ -6956,14 +6956,21 @@ function legend3dChecks(check) {
     /* the GLSL: classic unchanged (sha1 of the sources of master 1607f9a916), the variants composed from it */
     const sha = (s) => crypto.createHash('sha1').update(s).digest('hex');
     const C0 = R._lmGlslCell(), C3 = R._lmGlslCell(true), J0 = R._lmGlslJelly(), J3 = R._lmGlslJelly(true), T0 = R._lmGlslTextAtlas(8), T3 = R._lmGlslTextAtlas(8, true);
-    check('#222 3D GLSL: the classic body, jelly and label programs are byte for byte those of before (OFF draws the same programs)', sha(C0.vs + '\n' + C0.fs) === '0cd8e90db022ee0a8c798031d56e5dda69a52f7a' &&
+    const F0 = R._lmGlslFood(), F3 = R._lmGlslFood(true);
+    check('#222 3D GLSL: the classic body, jelly, label and food programs are byte for byte those of before (OFF draws the same programs)', sha(C0.vs + '\n' + C0.fs) === '0cd8e90db022ee0a8c798031d56e5dda69a52f7a' &&
         sha(J0.fillVs + '\n' + J0.fillFs + '\n' + J0.strokeVs + '\n' + J0.strokeFs) === '3ecb847c0bc94bd097a7d10133f769c19eadb370' &&
-        sha(T0.vs + '\n' + T0.fs) === '2029a6c11917c2ba26b8e3c1efcf5f70dbfc2563');
+        sha(T0.vs + '\n' + T0.fs) === '2029a6c11917c2ba26b8e3c1efcf5f70dbfc2563' && sha(F0.vs + '\n' + F0.fs) === '40f2a9bfc5ce50200d090829f071772949fdb53c');
     const cnt = (src, s) => src.split(s).length - 1;
-    check('#222 3D GLSL: each variant names the orientation once, defines the sphere functions once and lights the composed colour (body skin and contour skin, fill, nick); no classic source names them; the bands keep theirs', cnt(C3.vs, 'in vec4 a_orient;') === 1 && cnt(C3.fs, 'vec3 lm3dShade(') === 1 && cnt(C3.fs, 'lm3dShade(') === 3 && cnt(C3.fs, 'vec3 lm3dToMaterial(') === 1 &&
+    check('#222 3D GLSL: each variant names the orientation once, defines the sphere functions once and lights the composed colour (body skin and contour skin, fill, nick); no classic source names them; the bands keep theirs', cnt(C3.vs, 'in vec4 a_orient;') === 1 && cnt(C3.fs, 'vec3 lm3dShade(') === 1 && cnt(C3.fs, 'lm3dShade(') === 5 && cnt(C3.fs, 'vec3 lm3dToMaterial(') === 1 &&
         cnt(J3.fillVs, 'in vec4 a_orient;') === 1 && cnt(J3.fillFs, 'lm3dShade(') === 2 && cnt(T3.vs, 'in vec4 a_orient;') === 1 && cnt(T3.fs, 'lm3dShade(') === 2 &&
-        [C0.vs, C0.fs, J0.fillVs, J0.fillFs, T0.vs, T0.fs].every((s) => s.indexOf('lm3d') < 0 && s.indexOf('a_orient') < 0) &&
+        cnt(F3.fs, 'lm3dShade(') === 2 && F0.vs === F3.vs &&
+        [C0.vs, C0.fs, J0.fillVs, J0.fillFs, T0.vs, T0.fs, F0.fs].every((s) => s.indexOf('lm3d') < 0 && s.indexOf('a_orient') < 0) &&
         J3.strokeVs === J0.strokeVs && J3.strokeFs === J0.strokeFs);
+    /* stage 5: the virus lit as a dome (w 2: body and picture fully, stroke a third, no roll); the jelly fill's
+     * normal divided by its outline distance (v_shape); a pellet over 2.5 device pixels lit, a smaller one flat */
+    check('#222 stage 5 GLSL: viruses (w 2) light their body fully and their stroke a third; the jelly fill normal follows the membrane (w - 1 = 1 / s); food is lit above 2.5 device pixels', /if \(v_orient\.w > 1\.5\) \{\s*premultiplied = lm3dShade\(premultiplied \/ max\(outAlpha, 0\.00001\), lm3dN\) \* outAlpha;\s*strokeRgb = mix\(strokeRgb, lm3dShade\(strokeRgb, lm3dN\), 0\.35\);/.test(C3.fs) &&
+        /v_shape = a_orient\.w;/.test(J3.fillVs) && /lm3dNormal\(\(v_uv \* 2\.0 - 1\.0\) \* max\(v_shape - 1\.0, 0\.0\)\)/.test(J3.fillFs) &&
+        /vec3 lm3dRgb = v_rpx > 2\.5 \? lm3dShade\(v_color\.rgb, lm3dNormal\(v_unitPosition\)\) : v_color\.rgb;/.test(F3.fs));
     /* the roll */
     const frame = (dtMs) => { dr._jellyFrameId++; LM._lmMoveT += dtMs === undefined ? 1000 / 60 : dtMs; };
     const mk = (id, size) => ({ id: id, x: 0, y: 0, size: size });
@@ -7171,10 +7178,50 @@ function legend3dChecks(check) {
     R._lm3dPut4(o, 8, c12, true, false);
     const jv = new Float32Array(40);
     jv.fill(9);
-    R._lm3dJellyPut(jv, 2, 4, 7, c12, true, false);
-    check('#222 orientations: a virus is unlit with no state; an animated skin is lit upright; a ball carries its turn; a jelly body\'s contour ring is unlit and its fill vertices all carry the turn', cv._lm3d === undefined && o.slice(0, 4).join() === '0,0,0,0' && o.slice(4, 8).join() === '0,0,0,1' && o[9] < 0 && o[11] === 1 &&
-        jv.slice(8, 16).join() === '0,0,0,0,0,0,0,0' && jv.slice(16, 20).join() === o.slice(8, 12).join() && jv.slice(24, 28).join() === o.slice(8, 12).join() &&
+    /* the fill's vertices (stride 11, uv at 2 and 3): the centre (4), one outline vertex on the skin radius (5), one 1.2 out (6) */
+    const jd = new Float32Array(11 * 8);
+    jd[4 * 11 + 2] = 0.5;
+    jd[4 * 11 + 3] = 0.5;
+    jd[5 * 11 + 2] = 1;
+    jd[5 * 11 + 3] = 0.5;
+    jd[6 * 11 + 2] = 0.5;
+    jd[6 * 11 + 3] = 1.1;
+    R._lm3dJellyPut(jv, 2, 4, 7, c12, true, false, jd, 11);
+    const near = (x, y) => Math.abs(x - y) < 1e-5;
+    check('#222 orientations: a virus is a lit dome (w 2) with no turn and no state; an animated skin is lit upright; a ball carries its turn; a jelly body\'s contour ring is unlit, its fill vertices carry the turn and 1 + 1 / s (s: the distance from the centre in skin radii; the centre the outline\'s mean)', cv._lm3d === undefined && o.slice(0, 4).join() === '0,0,0,2' && o.slice(4, 8).join() === '0,0,0,1' && o[9] < 0 && o[11] === 1 &&
+        jv.slice(8, 16).join() === '0,0,0,0,0,0,0,0' && jv.slice(16, 19).join() === o.slice(8, 11).join() && jv.slice(24, 27).join() === o.slice(8, 11).join() &&
+        near(jv[23], 2) && near(jv[27], 1 + 1 / 1.2) && near(jv[19], 1 + (1 + 1 / 1.2) / 2) &&
         jv[28] === 9 && jv[7] === 9, Array.from(o).join() + ' / ' + Array.from(jv).join());
+    /* split inheritance (mergetimer.js rollInherit, one parent): a piece not drawn yet or born within 2 frames takes the
+     * parent's turn, then rolls on its own from its place; an older piece keeps its own; off: nothing */
+    const par = mk(41, 120);
+    R._lm3dRoll(par);
+    move(par, 6, 10, 5);
+    const pq = q(par), kid = mk(42, 60);
+    kid.x = par.x + 200;
+    kid.y = par.y;
+    ms['graphics3d'] = false;
+    R._lm3dInherit(kid, par);
+    const offNone = kid._lm3d === undefined;
+    ms['graphics3d'] = true;
+    R._lm3dInherit(kid, par);
+    const took = q(kid) === pq && kid._lm3d.f === -1;
+    frame();
+    R._lm3dRoll(kid);
+    const still1 = q(kid) === pq;
+    frame();
+    kid.x += 30;
+    R._lm3dRoll(kid);
+    const rolls = q(kid) !== pq;
+    const old = mk(43, 60);
+    R._lm3dRoll(old);
+    move(old, 4, 0, 0);
+    const oq = q(old);
+    R._lm3dInherit(old, par);
+    ms['graphics3d'] = false;
+    check('#222 split (stage 5): a new piece of a one-parent split takes its parent\'s turn, is placed without a turn on its first frame and then rolls on its own; a piece drawn for more than 2 frames keeps its own; with the setting off nothing is written', offNone && took && still1 && rolls && q(old) === oq, JSON.stringify({ offNone, took, still1, rolls, pq, kid: q(kid) }));
+    const mtSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'mergetimer.js'), 'utf8');
+    check('#222 split (stage 5): mergetimer.js gives the turn only for a confirmed split or pop whose group has one parent (no guess for several)', /if \(kind === 'split' \|\| kind === 'pop'\) \{\s*liquidSplit\(st, uf, i, P, F, kind === 'pop'\);\s*rollInherit\(st, uf, i, P, F\);\s*\}/.test(mtSrc) && /if \(one\)\s*return;/.test(mtSrc) && (mtSrc.match(/rollInherit\(/g) || []).length === 2);
     /* the mode: asked apart from what is drawn */
     check('#222 off: the state says off', !R.lm3dState().want && R.lm3dState().why === 'off');
     /* stage 8: the #196 / #201 experiments 3D Graphics replaces are gone (no Director switch, full-frame copy, tilt pass or aim unmap) */
@@ -7322,6 +7369,23 @@ function legend3dChecks(check) {
     dr._lmRawGlLinkFree = linkFree;
     check('#222 teardown (L3D-R04): the 3D variants, the classic shaders they stand in for and their programs are destroyed once each, the orientation streams once, the links still pending let go, the state emptied', teardown, JSON.stringify({ lm3d: P6.lm3d, oriKills, jOriKills, freed: freed.length, pend: pend.length, killed: killed.length, uniq: new Set(killed).size }));
     R._lmPixi = P;
+    /* the food program while the 3D programs draw only */
+    const SF = P.lm3d, fprog = { id: 'food3' };
+    SF.food = fprog;
+    SF.gen = dr._lmGlGen;
+    ms['graphics3d'] = true;
+    const fOn = R._lm3dFoodProg(P) === fprog;
+    SF.links = [{}];
+    const fLinking = R._lm3dFoodProg(P) === null;
+    SF.links = null;
+    SF.fail = true;
+    const fFail = R._lm3dFoodProg(P) === null;
+    SF.fail = false;
+    ms['graphics3d'] = false;
+    const fOff = R._lm3dFoodProg(P) === null;
+    ms['graphics3d'] = true;
+    const worldSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-pixi-world.js'), 'utf8');
+    check('#222 food (stage 5): the food meshes and translucent runs take the 3D food program only while the 3D programs draw (on, linked, not failed); the classic shader is kept to go back to', fOn && fLinking && fFail && fOff && /Fd\.mesh\.shader = f3 \? Fd\.sh3 : Fd\.sh0;/.test(worldSrc) && /var shs = f3 && P\.foodSh3 \? P\.foodSh3 : P\.foodSh;/.test(worldSrc), JSON.stringify({ fOn, fLinking, fFail, fOff }));
     /* the nick printed on its ball */
     const atlas = { code: [5] };
     R._lmTextAtlas = atlas;
