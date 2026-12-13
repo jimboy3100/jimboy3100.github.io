@@ -474,7 +474,7 @@
             if (slowT) { clearTimeout(slowT); slowT = null; }
             var note = slowNote;
             slowNote = null;
-            try { if (note && window.toastr && typeof toastr.clear === 'function') toastr.clear(note as LmJQuery); } catch (e) { }
+            try { if (note && window.toastr && typeof toastr.clear === 'function') toastr.clear(note as LmJQuery, { force: true }); } catch (e) { }
         }
         /** @param {boolean} ok */
         function settle(ok: boolean) {

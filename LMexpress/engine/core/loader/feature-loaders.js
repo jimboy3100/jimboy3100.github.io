@@ -561,7 +561,7 @@
             slowNote = null;
             try {
                 if (note && window.toastr && typeof toastr.clear === 'function')
-                    toastr.clear(note);
+                    toastr.clear(note, { force: true });
             }
             catch (e) { }
         }
