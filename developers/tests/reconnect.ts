@@ -2341,7 +2341,7 @@ pending.push((async () => {
         const authPiece = (from: string) => { const a = authJs.indexOf(from), b = authJs.indexOf('\n    };', a); if (a < 0 || b < 0) throw new Error('agar-auth.js: ' + from + ' not found'); return authJs.slice(a, b + '\n    };'.length); };
         const authWrapSrc = authPiece('    window._lmHasLoginSession = function') + '\n' + authPiece('    var _origLogout = window.logout;');
         const ARCTIDA = 'wss://arctida.imsolo.pro:443';
-        const elToPrivate = (provider: '' | 'google') => {
+        const elToPrivate = (provider: '' | 'google', target: string = ARCTIDA) => {
             const hp = createMasterHarness();
             const obj = (new Function('window', 'setTimeout', 'clearTimeout', 'console',
                 'return {' + connectPrefix + ',\n' + differential.method(wsSrc, '_lmClearWorldSpectatePending') + '};') as (...a: unknown[]) => {
@@ -2363,7 +2363,7 @@ pending.push((async () => {
             const profile = () => (hp.s['lmIdentitySet'] as (v: Record<string, string>, src: string) => void)({ expandingLandUID: 'el-uid-1' }, 'user-info');
             profile();
             hp.coreConnects.length = 0;
-            hp.s.core.connect(ARCTIDA);
+            hp.s.core.connect(target);
             /* the old Expanding Land socket, still open in the wait, sends its profile again */
             hp.s.setTimeout(profile, 100);
             hp.advance(500);
@@ -2379,6 +2379,17 @@ pending.push((async () => {
         const google = elToPrivate('google');
         check('owner 12-13: the same from a logged-in Expanding Land account: connects to Arctida, one logout and one "Logged out!"',
             google.ws === ARCTIDA && google.logouts === 1 && google.loggedOutToasts === 1 && !google.pending, JSON.stringify(google));
+        /* #231 IM-R01: each of the five ImSolo entries' own addresses (the Private list's fallbacks) and a load
+         * balancer's game server, from Expanding Land, as a guest and logged in: one logout, then that server */
+        const imsoloTargets = ['wss://arctida.ws.imsolo.pro/', 'wss://dagestan.ws.imsolo.pro/', 'wss://rookery.ws.imsolo.pro/',
+            'wss://maxisplit.ws.imsolo.pro/', 'wss://exprookery.ws.imsolo.pro/', 'wss://eu-7.ws.imsolo.pro:2101/'];
+        const imsoloSwitch = imsoloTargets.map((u) => {
+            const g = elToPrivate('', u), a = elToPrivate('google', u);
+            return g.ws === u && g.logouts === 1 && g.loggedOutToasts === 0 && !g.pending && g.connects.every((x) => x === u) &&
+                a.ws === u && a.logouts === 1 && a.loggedOutToasts === 1 && !a.pending && a.connects.every((x) => x === u);
+        });
+        check('#231 IM-R01: Expanding Land -> each ImSolo address (Arctida, Dagestan, Rookery, Maxisplit, Exp Rookery, a load balancer server), guest and logged in: one logout, then that server, no loop',
+            imsoloSwitch.every(Boolean), JSON.stringify(imsoloSwitch));
     }
 
     /* 18. AUTH-R01: 5s open socket without world update (guest) or loginConfirmed (account) must NOT reset realm recovery */
@@ -3992,6 +4003,118 @@ pending.push((async () => {
     c.LMo.gameMode = ':expandingland';
     partyHost.setParty.call(appF12);
     check('#229 F12: ...and setParty on Expanding Land FFA (5001) keeps the beacon\'s :expandingland', c.LMo.gameMode === ':expandingland' && appF12.gameMode === '5001', String(c.LMo.gameMode));
+
+    /* #231 IM-R02..R04: the five ImSolo entries of the Private list with a mocked load balancer (no request leaves
+     * the test; no AbortController here, so the 8 s deadline is the timer's own). Each pick connects the game server
+     * of a successful reply whose gameurl is a wss:// address of imsolo.pro, else the mode's own address with a
+     * status toast; a stale reply (a newer pick or join) connects nothing; the 100 ms timer of the list keeps a pick */
+    type Reply = { ok: boolean; status: number; json: () => Promise<unknown> };
+    const IM: Array<[string, string, string]> = [['6', 'selfeed', 'wss://arctida.ws.imsolo.pro/'], ['7', 'megasplit', 'wss://dagestan.ws.imsolo.pro/'],
+        ['8', 'rookery', 'wss://rookery.ws.imsolo.pro/'], ['9', 'maxisplit', 'wss://maxisplit.ws.imsolo.pro/'], ['10', 'exprookery', 'wss://exprookery.ws.imsolo.pro/']];
+    const imRun = (saved?: string) => {
+        const h = run('https://www.legendmod.ml/play.html');
+        const answers: Array<{ url: string; settle: (r: Reply | Error) => void }> = [], toasts: string[] = [];
+        const timed: Array<{ ms: number; f: () => void }> = [];
+        h.LMo._connectSeq = 1;
+        Object.assign(h.ctx, {
+            URL, _lmAddrHostIs: HOST._lmAddrHostIs, toastr: { error() { }, info: (m: string) => toasts.push(m) },
+            /* the list's 100 ms timer is run by the test (h.timers); the 8 s deadline separately (timed) */
+            setTimeout: (f: () => void, ms?: number) => { if (ms === 8000) { timed.push({ ms, f }); return 1000 + timed.length; } h.timers.push(f); return h.timers.length; },
+            fetch: (u: string) => { h.fetched.push(u); return new Promise<Reply>((res, rej) => answers.push({ url: u, settle: (r) => r instanceof Error ? rej(r) : res(r) })); },
+            localStorage: { getItem: (k: string) => k === 'lmLastPrivateServer' && saved ? saved : null, setItem() { } }
+        });
+        h.dom.region = 'Private';
+        const pick = (v: string): void => { h.dom.gm = v; h.dom.handlers.forEach((f) => f({ isTrigger: 0 })); };
+        return { h, answers, toasts, timed, pick };
+    };
+    const ok = (body: unknown, status = 200): Reply => ({ ok: status >= 200 && status < 300, status, json: () => Promise.resolve(body) });
+    const flush = async (): Promise<void> => { for (let i = 0; i < 6; i++) await tick(); };
+    pending.push((async () => {
+        const cases: Record<string, string[]> = {};
+        const one = async (name: string, v: string, reply: (lbUrl: string) => Reply | Error | 'timeout', expect: (fb: string) => string, toast: boolean) => {
+            const t = imRun();
+            t.h.ctx.deleteGamemode!();
+            t.h.timers.splice(0);
+            t.h.connects.length = 0;
+            t.pick(v);
+            const a = t.answers[0];
+            if (!a) { (cases[name] = cases[name] || []).push(v + ': no request'); return; }
+            const r = reply(a.url);
+            if (r === 'timeout') t.timed.forEach((x) => x.f()); else a.settle(r);
+            await flush();
+            const fb = IM.find((x) => x[0] === v)![2], want = expect(fb);
+            const lbOk = a.url === 'https://loadbalancer.static.imsolo.pro/getserver/' + IM.find((x) => x[0] === v)![1];
+            const good = lbOk && t.h.connects.join() === want && t.h.LMo.gameMode === ':ffa' && (t.toasts.length === (toast ? 1 : 0)) &&
+                (!toast || t.toasts[0] === 'game2.imsoloFinderFailed');
+            if (!good) (cases[name] = cases[name] || []).push(v + ': ' + JSON.stringify({ lb: a.url, connects: t.h.connects, gm: t.h.LMo.gameMode, toasts: t.toasts }));
+        };
+        for (const [v] of IM) {
+            await one('success', v, () => ok({ gameurl: 'wss://eu-' + v + '.ws.imsolo.pro:2101/' }), () => 'wss://eu-' + v + '.ws.imsolo.pro:2101/', false);
+            await one('HTTP error with a gameurl', v, () => ok({ gameurl: 'wss://eu-1.ws.imsolo.pro:2101/' }, 503), (fb) => fb, true);
+            await one('invalid JSON', v, () => ({ ok: true, status: 200, json: () => Promise.reject(new SyntaxError('Unexpected token <')) }), (fb) => fb, true);
+            await one('empty response', v, () => ok(null), (fb) => fb, true);
+            await one('no gameurl', v, () => ok({}), (fb) => fb, true);
+            for (const bad of ['wss://imsolo.pro.evil.example/', 'ws://arctida.ws.imsolo.pro/', 'wss://u:p@arctida.ws.imsolo.pro/', 'https://arctida.ws.imsolo.pro/', 'wss://evilimsolo.pro/', 'wss://imsolo.pro.replay:2000', 'javascript:alert(1)', 7]) {
+                await one('unsupported URL ' + String(bad), v, () => ok({ gameurl: bad }), (fb) => fb, true);
+            }
+            await one('network error', v, () => new TypeError('Failed to fetch'), (fb) => fb, true);
+            await one('timeout (8 s, no AbortController)', v, () => 'timeout', (fb) => fb, true);
+        }
+        const bad = Object.keys(cases);
+        check('#231 IM-R02/R04: each of the five ImSolo picks (6-10) asks its load balancer and connects a successful reply\'s imsolo.pro wss:// game server; an HTTP error (even with a gameurl), invalid JSON, an empty reply, no or an unsupported gameurl, a network error or the 8 s timeout connect the mode\'s own address once with the status toast (no other server)',
+            bad.length === 0, JSON.stringify(cases));
+
+        /* IM-R03 stale: a newer join (the ?sip= link, the Join box, history: _lmJoinSeq) before the reply */
+        const staleRes = await Promise.all(IM.map(async ([v]) => {
+            const t = imRun();
+            t.h.ctx.deleteGamemode!(); t.h.timers.splice(0); t.h.connects.length = 0;
+            t.pick(v);
+            (t.h.LMo as { _lmJoinSeq?: number })._lmJoinSeq = ((t.h.LMo as { _lmJoinSeq?: number })._lmJoinSeq || 0) + 1;
+            t.answers[0]!.settle(ok({ gameurl: 'wss://eu-1.ws.imsolo.pro:2101/' }));
+            const t2 = imRun();
+            t2.h.ctx.deleteGamemode!(); t2.h.timers.splice(0); t2.h.connects.length = 0;
+            t2.pick(v);
+            (t2.h.LMo as { _lmJoinSeq?: number })._lmJoinSeq = 5;
+            t2.timed.forEach((x) => x.f());
+            await flush();
+            return t.h.connects.length === 0 && t2.h.connects.length === 0 && t2.toasts.length === 0;
+        }));
+        check('#231 IM-R03: a load balancer reply (or its timeout) after a newer join connects nothing for any of the five ImSolo picks', staleRes.every(Boolean), JSON.stringify(staleRes));
+
+        /* rapid switch: Arctida, then Rookery, then Exp Rookery; the replies arrive in reverse order: only the last pick connects */
+        const rs = imRun();
+        rs.h.ctx.deleteGamemode!(); rs.h.timers.splice(0); rs.h.connects.length = 0;
+        rs.pick('6'); rs.pick('8'); rs.pick('10');
+        rs.answers[2]!.settle(ok({ gameurl: 'wss://eu-10.ws.imsolo.pro:2101/' }));
+        rs.answers[1]!.settle(ok({ gameurl: 'wss://eu-8.ws.imsolo.pro:2101/' }));
+        rs.answers[0]!.settle(new TypeError('Failed to fetch'));
+        await flush();
+        check('#231 IM-R03: a rapid switch (Arctida -> Rookery -> Exp Rookery, replies in reverse order) connects only the last pick\'s server, once',
+            rs.answers.length === 3 && rs.h.connects.join() === 'wss://eu-10.ws.imsolo.pro:2101/' && rs.toasts.length === 0, JSON.stringify({ n: rs.answers.length, connects: rs.h.connects }));
+
+        /* the list's 100 ms timer: an ImSolo pick made before it fires (its load balancer not answered yet) stays;
+         * with no pick it still selects and connects Expanding Land FFA (EN-1) */
+        const it = imRun();
+        it.h.ctx.deleteGamemode!();
+        it.pick('7');
+        it.h.timers.splice(0).forEach((f) => f());
+        const afterTimer = { gm: it.h.dom.gm, connects: it.h.connects.slice() };
+        it.answers[0]!.settle(ok({ gameurl: 'wss://eu-7.ws.imsolo.pro:2101/' }));
+        await flush();
+        check('#231 IM-R03: an ImSolo pick within the Private list\'s first 100 ms is not replaced by Expanding Land FFA (5001) before its load balancer answers; then its server is joined',
+            afterTimer.gm === '7' && afterTimer.connects.length === 0 && it.h.connects.join() === 'wss://eu-7.ws.imsolo.pro:2101/', JSON.stringify({ afterTimer, connects: it.h.connects }));
+
+        /* saved selection (the region picker: deleteGamemode(true, true)): each saved ImSolo entry is selected and joined */
+        const savedRes = await Promise.all(IM.map(async ([v, , fb]) => {
+            const t = imRun(v);
+            (t.h.ctx['deleteGamemode'] as (temp?: boolean, restoreLast?: boolean) => void)(true, true);
+            const req = t.answers.length;
+            t.answers[0]?.settle(ok({}));
+            await flush();
+            return req === 1 && t.h.dom.gm === v && t.h.connects.join() === fb;
+        }));
+        check('#231: a saved ImSolo pick (6-10) is selected again and joined through its load balancer (here: its own address)', savedRes.every(Boolean), JSON.stringify(savedRes));
+    })());
 })();
 
 /* #229 F10: Rotate Map by hand is refused while a teammate shares the team frame (#213). Only a teammate

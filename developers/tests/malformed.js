@@ -32,6 +32,7 @@ const childProcess = require("child_process");
 const sourcePaths = require("./lib/source-paths");
 const sourceAst = require("./lib/source-ast");
 const testHelpers = require("./lib/test-helpers");
+const hostHelpers = require("./lib/host-helpers");
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 const { codeBlock } = testHelpers;
 const _root = path.join(__dirname, '..', '..');
@@ -5180,9 +5181,62 @@ async function ragaFetchDeadline() {
     check('#141 item 15: a Raga.pw config body that stalls after the headers ends at the 8 s deadline (the config is asked again later)', ok);
     /* the ImSolo load balancer of the Private list goes through the same deadline: one that never answered
      * left the pick without a connection and its fallback server unused */
-    const imsoloAt = src.indexOf('function connectImsolo(');
-    const imsolo = imsoloAt < 0 ? '' : src.slice(imsoloAt, src.indexOf('})(parseInt(', imsoloAt));
-    check('Private list: the ImSolo load balancer request has the same 8 s deadline (its fallback server then)', imsolo.length > 0 && /_lmFetchWithin\(cfg\.url,/.test(imsolo) && !/\bfetch\(cfg\.url/.test(imsolo));
+    const imsoloAt = src.indexOf('function lmImsoloConnect(');
+    const imsolo = imsoloAt < 0 ? '' : src.slice(imsoloAt, src.indexOf('\n}\n', imsoloAt));
+    check('Private list: the ImSolo load balancer request has the same 8 s deadline (its fallback server then)', imsolo.length > 0 && /_lmFetchWithin\(mode\.lb,/.test(imsolo) && !/\bfetch\(/.test(imsolo));
+    await imsoloDiscovery(src.slice(from, to));
+}
+/* ---- #231 IM-R02/R04: the ImSolo load balancer of the Private list (runtime-globals.js lmImsoloConnect) on
+ * malformed and stalled replies, in a page without AbortController: the deadline still settles at 8 s (the
+ * request only ran on and the pick stayed without a connection), and only a successful reply's wss:// address
+ * of imsolo.pro is joined; anything else joins the mode's own address. No request leaves the test. ---- */
+async function imsoloDiscovery(block) {
+    const host = hostHelpers.hostHelpers();
+    const run = async (v, reply) => {
+        const timers = [], connects = [], toasts = [];
+        const g = vm.createContext({
+            Promise, Date, URL, encodeURIComponent, console: { log: () => undefined },
+            setTimeout: (f) => timers.push(f), clearTimeout: (id) => { timers[id - 1] = null; },
+            fetch: () => reply === 'stall' ? new Promise(() => undefined)
+                : reply === 'stall-body' ? Promise.resolve({ ok: true, status: 200, json: () => new Promise(() => undefined) })
+                    : Promise.resolve({ ok: reply.ok, status: reply.status, json: reply.body }),
+            _lmAddrHostIs: host._lmAddrHostIs, core: { connect: (u) => connects.push(u) },
+            toastr: { info: (m) => toasts.push(m) }, lmT: (k) => k
+        });
+        vm.runInContext(block, g);
+        let done = 'pending';
+        g['lmImsoloConnect'](v, () => false).then((u) => { done = u; });
+        const tick = () => new Promise((r) => setImmediate(r));
+        for (let i = 0; i < 4; i++)
+            await tick();
+        const before = done;
+        timers.forEach((f) => { if (f)
+            f(); });
+        for (let i = 0; i < 4; i++)
+            await tick();
+        return { before, done, connects, toasts, armed: timers.length };
+    };
+    const own = 'wss://rookery.ws.imsolo.pro/';
+    const okBody = (b) => ({ ok: true, status: 200, body: () => Promise.resolve(b) });
+    const stall = await run(8, 'stall'), stallBody = await run(8, 'stall-body');
+    const deadlineOk = [stall, stallBody].every((r) => r.before === 'pending' && r.done === own && r.connects.join() === own && r.toasts.length === 1 && r.armed === 1);
+    if (!deadlineOk)
+        console.log(JSON.stringify({ stall, stallBody }));
+    check('#231 IM-R04: without AbortController an ImSolo load balancer that never answers (or stalls its body) settles at the 8 s deadline: the mode\'s own address, once, with the status toast', deadlineOk);
+    const bad = [[{ gameurl: 'wss://eu.ws.imsolo.pro/' }], 'wss://eu.ws.imsolo.pro/', 42, { gameurl: 'wss://eu.ws.imsolo.pro/' + 'a'.repeat(300) },
+        { gameurl: 'wss://eu.ws.imsolo.pro/\u0000x' }, { gameurl: 'wss://eu.ws.imsolo.pro/"><script>' }, { gameurl: 'wss://eu.ws.imsolo.pro\\@evil.example/' },
+        { gameurl: 'wss://xn--imsolo.pro/' }, { gameurl: 'wss://imsolo.pro.' + 'evil.example/' }, { gameurl: ' wss://eu.ws.imsolo.pro/' }, { gameurl: null }];
+    const badRes = [];
+    for (const b of bad) {
+        const r = await run(8, okBody(b));
+        if (r.connects.join() !== own || r.toasts.length !== 1)
+            badRes.push(JSON.stringify(b).slice(0, 60) + ' -> ' + JSON.stringify(r.connects));
+    }
+    const good = await run(8, okBody({ gameurl: 'wss://EU-3.ws.imsolo.pro:2103/' }));
+    const okRes = good.connects.join() === 'wss://EU-3.ws.imsolo.pro:2103/' && good.toasts.length === 0;
+    if (badRes.length || !okRes)
+        console.log(JSON.stringify({ badRes, good: good.connects }));
+    check('#231 IM-R02: malformed load balancer replies (an array, a string, a number, an overlong, control-character, markup, backslash, look-alike or padded gameurl, null) join the mode\'s own address; a valid imsolo.pro one is joined as given', badRes.length === 0 && okRes);
 }
 testHelpers.finishPromise(lz4WasmSame().catch((e) => check('LAT-06: the WASM pass ran (' + String(e) + ')', false))
     .then(() => ragaFetchDeadline()).catch((e) => check('#141 item 15: the Raga.pw deadline pass ran (' + String(e) + ')', false))

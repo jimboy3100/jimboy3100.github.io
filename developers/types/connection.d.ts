@@ -335,6 +335,8 @@ interface LmConnection {
     /* the server the retries gave up on (the 'online' listener reopens it) */
     _lmReconnGaveUpWs?: string | null;
     _lmAutoReconnect?: boolean;
+    /* the joins of this connection: connect() calls but its own automatic retries (ws-client.js) */
+    _lmJoinSeq?: number;
     _connOpenTime?: number;
     /* account-domain switch (official agar.io <-> Expanding Land): the logout wait and its target */
     _accountDomainSwitchTimer?: number | null;
