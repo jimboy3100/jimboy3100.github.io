@@ -269,7 +269,6 @@
         $('#menu-footer').text('').css('position', 'relative');
         $('#menu-footer').prepend(
             '<span style="float: left; font-size: 13px;"><a target="_blank" href="https://jimboy3100.github.io" style="color: #ffffff;" data-toggle="tooltip" data-title="' + _lmxE('lmx.ex.website') + '" data-placement="left">v' + esc(modVersion) + '</a></span>' +
-            '<span class="lm-footer-fps" style="position: absolute; left: 50%; top: 5px; transform: translateX(-50%); white-space: nowrap; font-size: 13px;"><a id="MorefpsText" href="https://www.legendmod.ml/?nav=FPS" data-toggle="tooltip" data-title="' + _lmxE('lmx.ex.improvePerformance') + '" data-placement="top" style ="font-size: 13px"; target="_blank">' + _lmxE('pack.moreFps') + '</a></span>' +
             '<a style="float: right;  margin-top: -2px" target="_blank" href="https://www.buymeacoffee.com/legendmod">☕︎</a>'
         );
 

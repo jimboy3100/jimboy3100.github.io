@@ -431,7 +431,6 @@ if (window.LM && window.LM.voice && typeof window.LM.voice.roomInit === 'functio
 }
 $("#donationbtn").attr("data-original-title", Languageletter358);
 $("#opennamechars").attr("data-original-title", Languageletter359);
-$("#MorefpsText").text(Languageletter361);
 
 $("#TemplatesBtn").text(Externalletter2);
 
