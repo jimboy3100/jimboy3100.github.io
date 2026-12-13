@@ -1868,11 +1868,13 @@ function verifyStartupCoordination() {
     let nextTimerId = 1;
     const clearedTimers = [], addedTimers = [];
     /* PERF-09: the cursor is an entry of the shared 40 ms run (spect/net-tick.js lmNetTick) */
+    const wcDocListeners = {};
+    const wcDoc = { body: {}, hidden: false, addEventListener(type, fn) { wcDocListeners[type] = fn; } };
     const wcEnv = {
         window: null,
         addEventListener() { },
         navigator: { userAgent: 'Chrome' },
-        document: { body: {}, addEventListener() { } },
+        document: wcDoc,
         lmNetTick: {
             RANK_MAIN: 0,
             add: (_fn, every, rank) => { addedTimers.push(every + '@' + rank); return nextTimerId++; },
@@ -1882,8 +1884,17 @@ function verifyStartupCoordination() {
     };
     wcEnv.window = wcEnv;
     wcEnv.master = { clientVersion: 1 };
-    const wcObj = vm.runInNewContext('({' + wcInitText + ', setZoom(){}, setClientVersion(){ throw new Error("ver boom"); } })', wcEnv);
+    const wcObj = vm.runInNewContext('({' + wcInitText + ', setZoom(){}, setClientVersion(){ throw new Error("ver boom"); }, ' +
+        'released: [], releaseScanTrickInput(){ this.released.push("scan"); }, stopLineSplit(){ this.released.push("line"); } })', wcEnv);
     assert.throws(() => wcObj.init(), /ver boom/);
+    /* #233 DLM-08: the page hidden without a blur releases the Scan Trick input and the line split as a blur does */
+    const wcVis = wcDocListeners['visibilitychange'];
+    assert(typeof wcVis === 'function', 'DLM-08: LM.init listens for the page being hidden');
+    wcVis();
+    assert.equal(wcObj.released.join(','), '', 'DLM-08: a page shown again releases nothing');
+    wcDoc.hidden = true;
+    wcVis();
+    assert.equal(wcObj.released.join(',') + '/' + wcObj._lmPointerOut, 'scan,line/true', 'DLM-08: the page hidden releases the Scan Trick input and the line split, the pointer counts as out');
     assert.equal(wcObj._lmCursorInitState, 'failed');
     assert.equal(addedTimers.join(','), '40@0', 'PERF-09: LM.init adds its cursor to the shared run, every 40 ms, first (rank 0)');
     assert.equal(clearedTimers.join(','), '1', 'AK2: failed LM.init cleans its newly allocated 40ms timer');

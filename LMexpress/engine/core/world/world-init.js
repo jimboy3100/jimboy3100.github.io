@@ -118,6 +118,17 @@
                     if (e.target === window)
                         app._lmPointerOut = true;
                 }, true);
+                /* The page hidden (a tab or phone app switch) without a window blur: the hotkeys release their held keys and
+                 * replay the held buttons' window.onmouseup then (input-handlers.js), which never reaches the mouseup listener
+                 * above, so the Scan Trick's LMB stayed held (its next use snapped to 16 directions without LMB) and a line
+                 * split kept its lock. Released here as on a blur (#233 DLM-08). */
+                document.addEventListener('visibilitychange', function () {
+                    if (!document.hidden)
+                        return;
+                    app.releaseScanTrickInput();
+                    app.stopLineSplit();
+                    app._lmPointerOut = true;
+                });
                 /* The pointer left the page (out of the window or its frame) or the window lost the
                  * focus (Alt+Tab, another app): its last place is not a held direction. World Spectate
                  * pans the camera from the cursor (render-frame), and the cursor parked at an edge on
