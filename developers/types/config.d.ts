@@ -1040,6 +1040,12 @@ interface LmAgarMinimapColor { valid: boolean; css: string | null; raw: unknown;
 interface LmAgarExperimentValue { default?: unknown; configDefault?: unknown; Control?: unknown; A?: unknown; name?: unknown; [field: string]: unknown; }
 type LmAgarConfigValue = string | number | boolean | null | undefined | LmAgarExperimentValue;
 type LmAgarConfigRows = LmAgarConfigRow[];
+/* config-events.js getAgarLeagueTierFromLevel / getAgarLeagueTierFromName: one validated "Leagues - Tiers" row
+ * (#227 L1-03: spread / topSize null when the row has no valid value) */
+interface LmAgarLeagueTier {
+    id: string; configName: string; name: string; levelFrom: number; levelTo: number;
+    spread: number | null; topSize: number | null; raw: LmGcField;
+}
 type LmAgarConfigByKey = Record<string, LmAgarConfigRow>;
 type LmAgarConfigGroups = Record<string, LmAgarConfigRow[]>;
 interface LmAgarConfigIndex {
@@ -1385,16 +1391,9 @@ interface Window {
     };
     refreshAgarVipStatus: (force: unknown) => LmAgarVipStatus;
     /* engine/core/agar-config/config-events.js */
-    getAgarLeagueTierFromLevel: (level: unknown) => {
-        id: string;
-        configName: string;
-        name: string;
-        levelFrom: number;
-        levelTo: number;
-        spread: number;
-        topSize: number;
-        raw: LmGcField;
-    } | null;
+    getAgarLeagueTierFromLevel: (level: unknown) => LmAgarLeagueTier | null;
+    /* #227 L1-02: the tier row of a weekly league name (Fox, fox_league, Fox League); null for a scope or an unknown name */
+    getAgarLeagueTierFromName: (leagueName: unknown) => LmAgarLeagueTier | null;
     getAgarTimedEventInfo(eventId: unknown, secondsRemaining?: unknown): {
         eventId: string | number;
         type: LmGcField;

@@ -1,5 +1,5 @@
 // @ts-check
-/* Legend Mod — Weekly Leagues core helpers, identity resolution, and prize resolver
+/* Legend Mod — Weekly Leagues core helpers, identity resolution, board projection and prize resolver
  * (extracted from LMexpress/lm_extended_ui.js L417-1824).
  *
  * Exposes on LM.leagues and window.*:
@@ -8,25 +8,35 @@
  *   _normalizeLeagueIdentityId, _normalizeLeagueIdentityName,
  *   _getLeagueEntryIdentityId, _getLeagueEntryIdentityName,
  *   _captureLeagueCurrentUserIdentity, _isLeagueCurrentUser,
- *   _normalizeLeagueAvatarUrl, _resolveOfficialLeaguePrizeData
+ *   _normalizeLeagueAvatarUrl, _resolveOfficialLeaguePrizeData,
+ *   _leagueAccountIds, _leagueAccountKey, _currentLeagueIdentity, _projectLeagueBoard,
+ *   _leagueRowsHtml, _ensureLeagueCSS, _normalizeLeaguePrizeSchedule, _leaguePrizePodiumHtml
  * and on LM.leagues only: getLeagueTierFromName
  *
+ * #227 (seven-agent audit): one tier resolver (config-events.js), one board projection
+ * (_projectLeagueBoard: the server's rank, level and trophies as they came or unknown, never invented),
+ * one account-bound identity (_leagueAccountIds: the confirmed account's ids, never a name or a position)
+ * and one validated prize schedule (_normalizeLeaguePrizeSchedule) for the header and More Prizes.
+ *
  * Depends on: LM namespace (_namespace.js), LM.utils.escapeHtml (html-escape.js),
- *             LM.theme.getModalTheme (modal-chrome.js), _lmUR / lmT (i18n)
+ *             LM.theme.getModalTheme (modal-chrome.js), _lmUR / _lmUE / lmT (i18n)
  */
 (function () {
     'use strict';
     if (window._lmLeaguesCoreLoaded) return;
-    window._lmLeaguesCoreLoaded = true;
 
     /* window.LM, and this file's namespace made here (Object.assign: LmModules with LM.leagues present) */
     var LM = Object.assign(window.LM = window.LM || {}, { leagues: window.LM.leagues || {} });
-    /* Canonical owners, checked: theme/ui/auth/utils (modal-chrome.js, html-escape.js) load before leagues-core.js */
+    /* Canonical owners, checked: theme/ui/auth/utils (modal-chrome.js, html-escape.js) load before leagues-core.js.
+     * #227 L7-01: the loaded flag is set only after they are there, so a later run once they loaded registers it */
     if (!LM.theme || !LM.theme.getModalTheme) throw new Error('leagues-core.js: theme/modal-chrome.js loads first');
     var getTheme = LM.theme.getModalTheme;
     if (!LM.utils || !LM.utils.escapeHtml) throw new Error('leagues-core.js: utils/html-escape.js loads first');
     var escapeLeagueText = LM.utils.escapeHtml;
+    window._lmLeaguesCoreLoaded = true;
     var _lmUR = window._lmUR;
+    var _lmUE = window._lmUE;
+    var GUEST_AVATAR = 'https://www.legendmod.ml/LMexpress/assets/icons/profilepic_guest.png';
 
     // ─── Component 1: 🏆 Leaderboards & Weekly Leagues Modal ───
     if (window.currentLeagueTab === undefined) {
@@ -35,255 +45,75 @@
 
     /*
      * ═════════════════════════════════════════════════════════════════════
-     * CONFIG-DRIVEN LEAGUE TIER PRESENTATION
-     * ═════════════════════════════════════════════════════════════════════
-     *
-     * RANGE / NAME:
-     *
-     *      Leagues - Tiers
-     *
-     * PRESENTATION:
-     *
-     *      LM theme layer
-     *
-     * Do not hardcode account-level thresholds here anymore.
-     */
-
-
-    /*
-     * ═════════════════════════════════════════════════════════════════════
      * CONFIG-DRIVEN LEAGUE TIER + VISUAL PRESENTATION
      * ═════════════════════════════════════════════════════════════════════
      *
-     * LEVEL RANGE:
+     * LEVEL RANGE / NAME:  Leagues - Tiers (config-events.js, the one validated resolver)
+     * COLOR / ICON / LOCALE: Visual - Leagues
+     * WEEKLY RANK / PRIZES:  the official Agar.io league response only
      *
-     *      Leagues - Tiers
-     *
-     * COLOR / ICON / LOCALE:
-     *
-     *      Visual - Leagues
-     *
-     * WEEKLY RANK / PRIZES:
-     *
-     *      official Agar.io league response only
-     *
-     * _resolveOfficialLeaguePrizeData() remains completely untouched.
+     * Do not hardcode account-level thresholds here.
      */
-    /** @param {unknown} level the account level */
-    function getLeagueTierFromLevel(level: unknown) {
-        var configuredTier =
-            typeof window
-                .getAgarLeagueTierFromLevel ===
-                'function'
-                ? window
-                    .getAgarLeagueTierFromLevel(
-                        level
-                    )
-                : null;
-
-
-        var theme =
-            getTheme();
-
-
-        if (
-            !configuredTier
-        ) {
+    /* the presentation of a resolved "Leagues - Tiers" row; null: the neutral unknown tier (theme colours) */
+    function presentLeagueTier(configuredTier: LmAgarLeagueTier | null): LmLeagueTierInfo {
+        var theme = getTheme();
+        if (!configuredTier) {
             return {
-                id:
-                    'unknown',
-
-                configName:
-                    '',
-
-                name:
-                    _lmUR('lmx.ui.league'),
-
-                localeTag:
-                    '',
-
-                color:
-                    theme.mc,
-
-                gradient:
-                    (
-                        'linear-gradient(135deg, ' +
-                        theme.mc +
-                        ' 0%, ' +
-                        theme.pc2 +
-                        ' 100%)'
-                    ),
-
-                icon:
-                    null,
-
-                isTiered:
-                    false,
-
-                levelFrom:
-                    null,
-
-                levelTo:
-                    null,
-
-                spread:
-                    0,
-
-                topSize:
-                    0,
-
-                raw:
-                    null,
-
-                rawVisual:
-                    null
+                id: 'unknown',
+                configName: '',
+                name: _lmUR('lmx.ui.league'),
+                localeTag: '',
+                color: theme.mc,
+                gradient: 'linear-gradient(135deg, ' + theme.mc + ' 0%, ' + theme.pc2 + ' 100%)',
+                icon: null,
+                isTiered: false,
+                levelFrom: null,
+                levelTo: null,
+                spread: null,
+                topSize: null,
+                raw: null,
+                rawVisual: null
             };
         }
-
-
-        var visualLookupName =
-            configuredTier
-                .configName ||
-            configuredTier
-                .name ||
-            configuredTier
-                .id ||
-            '';
-
-
-        var visual =
-            typeof window
-                .getAgarVisualLeague ===
-                'function'
-                ? window
-                    .getAgarVisualLeague(
-                        visualLookupName
-                    )
-                : null;
-
-
-        /*
-         * Do not recreate the old fly/wasp/bat/... hardcoded palette.
-         */
-        var visualColor =
-            (
-                visual &&
-                visual.outlineColor &&
-                visual.outlineColor.valid &&
-                visual.outlineColor.css
-            )
-                ? visual.outlineColor.css
-                : theme.mc;
-
-
-        var gradientEnd =
-            theme.pc2;
-
-
-        if (
-            visual &&
-            visual.outlineColor &&
-            visual.outlineColor.valid
-        ) {
-            gradientEnd =
-                (
-                    'rgba(' +
-                    visual.outlineColor.r +
-                    ',' +
-                    visual.outlineColor.g +
-                    ',' +
-                    visual.outlineColor.b +
-                    ',0.42)'
-                );
-        }
-
-
+        var visual = typeof window.getAgarVisualLeague === 'function'
+            ? window.getAgarVisualLeague(configuredTier.configName || configuredTier.name || configuredTier.id || '')
+            : null;
+        /* Do not recreate the old fly/wasp/bat/... hardcoded palette. */
+        var outline = visual && visual.outlineColor && visual.outlineColor.valid ? visual.outlineColor : null;
+        var visualColor = outline && outline.css ? outline.css : theme.mc;
+        var gradientEnd = outline ? 'rgba(' + outline.r + ',' + outline.g + ',' + outline.b + ',0.42)' : theme.pc2;
         return {
-            id:
-                configuredTier.id,
-
-            configName:
-                configuredTier
-                    .configName,
-
-            /*
-             * Keep the tier resolver's configured name as the visible
-             * fallback until LM's localization layer resolves localeTag.
-             */
-            name:
-                configuredTier
-                    .name,
-
-            localeTag:
-                visual
-                    ? visual.localeTag
-                    : '',
-
-            color:
-                visualColor,
-
-            gradient:
-                (
-                    'linear-gradient(135deg, ' +
-                    visualColor +
-                    ' 0%, ' +
-                    gradientEnd +
-                    ' 100%)'
-                ),
-
-            icon:
-                visual
-                    ? visual.icon
-                    : null,
-
-            isTiered:
-                visual
-                    ? visual.isTiered
-                    : true,
-
-            levelFrom:
-                configuredTier
-                    .levelFrom,
-
-            levelTo:
-                configuredTier
-                    .levelTo,
-
-            spread:
-                configuredTier
-                    .spread,
-
-            topSize:
-                configuredTier
-                    .topSize,
-
-            raw:
-                configuredTier
-                    .raw,
-
-            rawVisual:
-                visual
-                    ? visual.raw
-                    : null
+            id: configuredTier.id,
+            configName: configuredTier.configName,
+            /* the resolver's configured name until LM's localization resolves localeTag */
+            name: configuredTier.name,
+            localeTag: visual ? visual.localeTag : '',
+            color: visualColor,
+            gradient: 'linear-gradient(135deg, ' + visualColor + ' 0%, ' + gradientEnd + ' 100%)',
+            icon: visual ? visual.icon : null,
+            isTiered: visual ? visual.isTiered : true,
+            levelFrom: configuredTier.levelFrom,
+            levelTo: configuredTier.levelTo,
+            spread: configuredTier.spread,
+            topSize: configuredTier.topSize,
+            raw: configuredTier.raw,
+            rawVisual: visual ? visual.raw : null
         };
+    }
+    /** @param {unknown} level the account level (an estimate of the weekly league, which the server assigns) */
+    function getLeagueTierFromLevel(level: unknown) {
+        return presentLeagueTier(typeof window.getAgarLeagueTierFromLevel === 'function' ? window.getAgarLeagueTierFromLevel(level) : null);
     }
 
     /*
-     * The tier of a weekly league name (Fox, fox_league, "Fox League"): its "Leagues - Tiers" row read
-     * through getLeagueTierFromLevel at the row's first level, so the name, colour and icon are the ones
-     * that level shows. null when the name is not a configured tier.
+     * The tier of a weekly league name (Fox, fox_league, "Fox League"): its own "Leagues - Tiers" row
+     * (#227 L1-02: it was read back through the row's first level, so an overlapping range or a scope
+     * name showed another tier). null when the name is not exactly one configured tier.
      */
     /** @param {unknown} leagueName */
     function getLeagueTierFromName(leagueName: unknown) {
-        var key = String(leagueName || '').replace(/_/g, ' ').trim().replace(/\s*\bleague$/i, '').toLowerCase();
-        var index = key && typeof window.getAgarConfigIndex === 'function' ? window.getAgarConfigIndex() : null;
-        var rows = index && Array.isArray(index.leagueTiers) ? index.leagueTiers : [];
-        for (var i = 0; i < rows.length; i++) {
-            if (rows[i] && String(rows[i]['leagueName'] || '').trim().toLowerCase() === key && Number.isFinite(Number(rows[i]['levelFrom']))) {
-                return getLeagueTierFromLevel(rows[i]['levelFrom']);
-            }
-        }
-        return null;
+        var configured = typeof window.getAgarLeagueTierFromName === 'function' ? window.getAgarLeagueTierFromName(leagueName) : null;
+        return configured ? presentLeagueTier(configured) : null;
     }
 
     /** @param {unknown} value @returns {string} '' unless a string or number */
@@ -292,1174 +122,458 @@
         return escapeLeagueText(value);
     }
 
+    /* #227 L2-07: a two-letter country code (and a flag-icons subdivision such as gb-eng), lower case;
+     * '' when missing or malformed: an unknown country is shown as unknown, never as the US */
     /** @param {unknown} value @returns {string} */
     function _normalizeLeagueCountryCode(value: unknown): string {
-        if (typeof value !== 'string') {
-            return 'us';
-        }
-
+        if (typeof value !== 'string') return '';
         var normalized = value.trim().toLowerCase();
-
-        return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(normalized)
-            ? normalized
-            : 'us';
+        return /^[a-z]{2}(?:-[a-z]{3})?$/.test(normalized) ? normalized : '';
     }
 
     /*
-     * The current-user identity is resolved exactly once from the authoritative
-     * My League rows and is then reused across every leaderboard category.
-     *
-     * Never independently guess the user again in Country, World or Friends.
+     * Identity (#227 L2-01..10): the player's rows are the rows whose userId is one of the confirmed
+     * account's ids (login: agarioUID; Expanding Land: expandingLandUID; the official bridge's user on
+     * agar.io pages). Names, row markers, the array position and an unscoped cache never identify him.
+     * _leagueCurrentUserIdentity keeps only this week's metadata of his My League row (its weekly tier),
+     * bound to the account it was taken for.
      */
-    window._leagueCurrentUserIdentity =
-        window._leagueCurrentUserIdentity ||
-        null;
+    window._leagueCurrentUserIdentity = window._leagueCurrentUserIdentity || null;
 
+    /* a row or account id: a string, an optional provider prefix (google$, facebook$, ...) removed, the
+     * case kept; '' for a non-string, a sentinel (undefined, null, guest, 0) or a malformed prefix */
     /** @param {unknown} value @returns {string} */
     function _normalizeLeagueIdentityId(value: unknown): string {
-        if (
-            value === undefined ||
-            value === null
-        ) {
-            return '';
-        }
-
-        var normalized =
-            String(value).trim();
-
-        if (!normalized) {
-            return '';
-        }
-
-        /*
-         * Some account sources contain:
-         *
-         *     google$UUID
-         *     facebook$UUID
-         *     discord$UUID
-         *
-         * League rows normally contain only the UUID section.
-         */
-        var dollarIndex =
-            normalized.lastIndexOf('$');
-
-        if (
-            dollarIndex !== -1 &&
-            dollarIndex + 1 <
-                normalized.length
-        ) {
-            normalized =
-                normalized.substring(
-                    dollarIndex + 1
-                );
-        }
-
-        return normalized
-            .trim()
-            .toLowerCase();
+        if (typeof value !== 'string') return '';
+        var normalized = value.trim();
+        var parts = normalized.split('$');
+        if (parts.length > 2 || (parts.length === 2 && !/^[A-Za-z]+$/.test(parts[0] || ''))) return '';
+        normalized = (parts[parts.length - 1] || '').trim();
+        if (!normalized || normalized.length > 256 || /^(undefined|null|nan|guest|0+)$/i.test(normalized)) return '';
+        return normalized;
     }
 
-    /** @param {unknown} value @returns {string} */
+    /** @param {unknown} value @returns {string} (kept for callers: names are display text, never identity) */
     function _normalizeLeagueIdentityName(value: unknown): string {
-        if (
-            value === undefined ||
-            value === null
-        ) {
-            return '';
-        }
-
-        return String(value)
-            .trim()
-            .toLowerCase();
+        return typeof value === 'string' ? value.trim().toLowerCase() : '';
     }
 
     /** @param {LmLeagueEntry | null | undefined} entry @returns {string} */
     function _getLeagueEntryIdentityId(entry: unknown): string {
-        if (!entry) {
-            return '';
-        }
-
+        if (!entry || typeof entry !== 'object') return '';
         const row: Record<string, unknown> = Object(entry);
-        return window
-            ._normalizeLeagueIdentityId(
-                row['userId'] ||
-                row['uid'] ||
-                row['id'] ||
-                ''
-            );
+        return _normalizeLeagueIdentityId(row['userId'] || row['uid'] || row['id'] || '');
     }
 
     /** @param {LmLeagueEntry | null | undefined} entry @returns {string} */
     function _getLeagueEntryIdentityName(entry: LmLeagueEntry | null | undefined): string {
-        if (!entry) {
-            return '';
-        }
-
-        return window
-            ._normalizeLeagueIdentityName(
-                entry.displayName ||
-                entry.name ||
-                ''
-            );
+        if (!entry) return '';
+        return _normalizeLeagueIdentityName(entry.displayName || entry.name || '');
     }
 
-    /*
-     * Capture the real user exclusively from My League.
-     *
-     * Other categories must never redefine the identity. In particular, an
-     * isUser flag found in Country or World is not trusted independently.
-     */
-    /** @param {LmLeagueResponse | null | undefined} data a league response (only My League, type 1, sets the identity) */
-    function _captureLeagueCurrentUserIdentity(data: LmLeagueResponse | null | undefined) {
-        data =
-            data || {};
-
-        if (
-            Number(
-                data.leagueRequestType
-            ) !== 1
-        ) {
-            return window
-                ._leagueCurrentUserIdentity;
+    /* the confirmed account's ids (none for a guest or before the server confirmed the login) */
+    function _leagueAccountIds(): string[] {
+        var ids: string[] = [];
+        function add(value: unknown) {
+            var id = _normalizeLeagueIdentityId(value);
+            if (id && ids.indexOf(id) === -1) ids.push(id);
         }
-
-        /* the rows of the server JSON (LmLeagueEntry: fields the code checks before it compares them) */
-        var leagueRows: LmLeagueEntry[] =
-            Array.isArray(data.league)
-                ? data.league
-                : [];
-
-        if (!leagueRows.length) {
-            return window
-                ._leagueCurrentUserIdentity;
-        }
-
-        /* a cast, so the flow does not keep it null: selectRow below sets it */
-        var selectedRow = /** @type {LmLeagueEntry | null} */ ((
-            null) as LmLeagueEntry | null);
-
-        var selectedSource =
-            '';
-
-        /** @type {string[]} */
-        var knownIds: string[] =
-            [];
-
-        /** @param {unknown} value */
-        function addKnownId(value: unknown) {
-            var normalized =
-                window
-                    ._normalizeLeagueIdentityId(
-                        value
-                    );
-
-            if (
-                normalized &&
-                knownIds.indexOf(
-                    normalized
-                ) === -1
-            ) {
-                knownIds.push(
-                    normalized
-                );
-            }
-        }
-
-        /** @param {LmLeagueEntry | null | undefined} row @param {string} source */
-        function selectRow(
-            row: LmLeagueEntry | null | undefined,
-            source: string
-        ) {
-            if (
-                selectedRow ||
-                !row
-            ) {
-                return;
-            }
-
-            selectedRow =
-                row;
-
-            selectedSource =
-                source || '';
-        }
-
-        /*
-         * 1. Read authoritative account IDs.
-         */
-        var officialUser =
-            null;
-
+        add(window.agarioUID);
+        add(window.expandingLandUID);
         try {
-            if (
-                window.agarApp &&
-                window.agarApp.API &&
-                typeof window.agarApp.API
-                    .getUserInfo ===
-                    'function'
-            ) {
-                officialUser =
-                    window.agarApp.API
-                        .getUserInfo();
+            var api = window.agarApp && window.agarApp.API;
+            var official = api && typeof api.getUserInfo === 'function' ? api.getUserInfo() : null;
+            if (official && typeof official === 'object') {
+                const view: Record<string, unknown> = Object(official);
+                add(view['id'] || view['userId']);
             }
-        } catch (
-            officialUserError
-        ) {
-            officialUser =
-                null;
-        }
-
-        if (officialUser) {
-            addKnownId(
-                officialUser.id
-            );
-
-            addKnownId(
-                officialUser.userId
-            );
-
-            if (
-                officialUser.userInfo
-            ) {
-                addKnownId(
-                    officialUser
-                        .userInfo
-                        .id
-                );
-
-                addKnownId(
-                    officialUser
-                        .userInfo
-                        .userId
-                );
-            }
-        }
-
-        var applicationUser =
-            window.application &&
-            window.application.user
-                ? window.application.user
-                : null;
-
-        if (applicationUser) {
-            addKnownId(
-                applicationUser.userId
-            );
-
-            addKnownId(
-                applicationUser['id']
-            );
-        }
-
-        try {
-            if (
-                window.Core &&
-                window.Core.user
-            ) {
-                addKnownId(
-                    window.Core.user.id
-                );
-
-                addKnownId(
-                    window.Core.user.userId
-                );
-
-                if (
-                    window.Core.user
-                        .userInfo
-                ) {
-                    addKnownId(
-                        window.Core.user
-                            .userInfo
-                            .id
-                    );
-
-                    addKnownId(
-                        window.Core.user
-                            .userInfo
-                            .userId
-                    );
-                }
-            }
-        } catch (
-            coreIdentityError
-        ) {
-        }
-
-        addKnownId(
-            window.agarioUID
-        );
-
-        addKnownId(
-            window.expandingLandUID
-        );
-
-        /*
-         * Match a known account ID against My League.
-         */
-        for (
-            var idIndex = 0;
-            idIndex <
-                knownIds.length &&
-            !selectedRow;
-            idIndex++
-        ) {
-            for (
-                var rowIndex = 0;
-                rowIndex <
-                    leagueRows.length;
-                rowIndex++
-            ) {
-                var row =
-                    leagueRows[
-                        rowIndex
-                    ];
-
-                if (
-                    window
-                        ._getLeagueEntryIdentityId(
-                            row
-                        ) ===
-                    knownIds[idIndex]
-                ) {
-                    selectRow(
-                        row,
-                        'account-id'
-                    );
-
-                    break;
-                }
-            }
-        }
-
-        /*
-         * 2. Use Agar.io's cached My League row, if available.
-         */
-        if (!selectedRow) {
-            var cachedLeagueRow: unknown = null;
-
-            try {
-                if (
-                    window.agarApp &&
-                    window.agarApp.API &&
-                    typeof window.agarApp.API
-                        .getCachedDataLeague ===
-                        'function'
-                ) {
-                    cachedLeagueRow =
-                        window.agarApp.API
-                            .getCachedDataLeague();
-                } else if (
-                    window.MC &&
-                    typeof window.MC
-                        .getCachedDataLeague ===
-                        'function'
-                ) {
-                    cachedLeagueRow =
-                        window.MC
-                            .getCachedDataLeague();
-                }
-            } catch (
-                cachedLeagueError
-            ) {
-                cachedLeagueRow =
-                    null;
-            }
-
-            var cachedLeagueId =
-                window
-                    ._getLeagueEntryIdentityId(
-                        cachedLeagueRow
-                    );
-
-            if (cachedLeagueId) {
-                for (
-                    var cachedIndex = 0;
-                    cachedIndex <
-                        leagueRows.length;
-                    cachedIndex++
-                ) {
-                    if (
-                        window
-                            ._getLeagueEntryIdentityId(
-                                leagueRows[
-                                    cachedIndex
-                                ]
-                            ) ===
-                        cachedLeagueId
-                    ) {
-                        selectRow(
-                            leagueRows[
-                                cachedIndex
-                            ],
-                            'official-cache'
-                        );
-
-                        break;
-                    }
-                }
-            }
-        }
-
-        /*
-         * 3. Accept an explicit marker only inside My League.
-         *
-         * Require exactly one marked row. Multiple marked rows are treated
-         * as invalid instead of arbitrarily selecting the first row.
-         */
-        if (!selectedRow) {
-            var markedRows =
-                [];
-
-            for (
-                var markerIndex = 0;
-                markerIndex <
-                    leagueRows.length;
-                markerIndex++
-            ) {
-                var markerRow =
-                    leagueRows[
-                        markerIndex
-                    ];
-
-                if (
-                    markerRow &&
-                    (
-                        markerRow.isUser ===
-                            true ||
-                        markerRow.isCurrentUser ===
-                            true
-                    )
-                ) {
-                    markedRows.push(
-                        markerRow
-                    );
-                }
-            }
-
-            if (
-                markedRows.length === 1
-            ) {
-                selectRow(
-                    markedRows[0],
-                    'my-league-marker'
-                );
-            }
-        }
-
-        /*
-         * 4. Use the authenticated display name only when it identifies
-         * exactly one My League row.
-         */
-        if (!selectedRow) {
-            /** @type {string[]} */
-            var knownNames: string[] =
-                [];
-
-            /** @param {unknown} value */
-            function addKnownName(
-                value: unknown
-            ) {
-                var normalizedName =
-                    window
-                        ._normalizeLeagueIdentityName(
-                            value
-                        );
-
-                if (
-                    normalizedName &&
-                    normalizedName !==
-                        'guest' &&
-                    normalizedName !==
-                        'you' &&
-                    knownNames.indexOf(
-                        normalizedName
-                    ) === -1
-                ) {
-                    knownNames.push(
-                        normalizedName
-                    );
-                }
-            }
-
-            if (officialUser) {
-                addKnownName(
-                    officialUser.displayName
-                );
-
-                addKnownName(
-                    officialUser.name
-                );
-
-                if (
-                    officialUser.userInfo
-                ) {
-                    addKnownName(
-                        officialUser
-                            .userInfo
-                            .displayName
-                    );
-
-                    addKnownName(
-                        officialUser
-                            .userInfo
-                            .name
-                    );
-                }
-            }
-
-            if (applicationUser) {
-                addKnownName(
-                    applicationUser['displayName']
-                );
-
-                addKnownName(
-                    applicationUser['name']
-                );
-            }
-
-            try {
-                if (
-                    window.Core &&
-                    window.Core.user &&
-                    window.Core.user
-                        .userInfo
-                ) {
-                    addKnownName(
-                        window.Core.user
-                            .userInfo
-                            .displayName
-                    );
-
-                    addKnownName(
-                        window.Core.user
-                            .userInfo
-                            .name
-                    );
-                }
-            } catch (
-                coreNameError
-            ) {
-            }
-
-            addKnownName(
-                window.agarioProfileName
-            );
-
-            var profileNameElement =
-                document.querySelector(
-                    '.agario-profile-name'
-                );
-
-            if (profileNameElement) {
-                addKnownName(
-                    profileNameElement
-                        .textContent
-                );
-            }
-
-            var nameMatches =
-                [];
-
-            for (
-                var nameRowIndex = 0;
-                nameRowIndex <
-                    leagueRows.length;
-                nameRowIndex++
-            ) {
-                var candidateName =
-                    window
-                        ._getLeagueEntryIdentityName(
-                            leagueRows[
-                                nameRowIndex
-                            ]
-                        );
-
-                if (
-                    candidateName &&
-                    knownNames.indexOf(
-                        candidateName
-                    ) !== -1
-                ) {
-                    nameMatches.push(
-                        leagueRows[
-                            nameRowIndex
-                        ]
-                    );
-                }
-            }
-
-            if (
-                nameMatches.length === 1
-            ) {
-                selectRow(
-                    nameMatches[0],
-                    'unique-profile-name'
-                );
-            }
-        }
-
-        /*
-         * 5. Last authoritative fallback: the response's My League rank.
-         */
-        if (
-            !selectedRow &&
-            data.userPosition !==
-                undefined &&
-            data.userPosition !==
-                null
-        ) {
-            var userPosition =
-                Number(
-                    data.userPosition
-                );
-
-            if (
-                Number.isFinite(
-                    userPosition
-                ) &&
-                userPosition >= 1
-            ) {
-                for (
-                    var positionIndex = 0;
-                    positionIndex <
-                        leagueRows.length;
-                    positionIndex++
-                ) {
-                    if (
-                        Number(
-                            leagueRows[
-                                positionIndex
-                            ].rank
-                        ) ===
-                        userPosition
-                    ) {
-                        selectRow(
-                            leagueRows[
-                                positionIndex
-                            ],
-                            'user-position-rank'
-                        );
-
-                        break;
-                    }
-                }
-
-                if (
-                    !selectedRow &&
-                    leagueRows[
-                        userPosition - 1
-                    ]
-                ) {
-                    selectRow(
-                        leagueRows[
-                            userPosition - 1
-                        ],
-                        'user-position-index'
-                    );
-                }
-            }
-        }
-
-        if (!selectedRow) {
-            console.warn(
-                '[LM LEAGUES] Could not resolve current user from My League.'
-            );
-
-            return window
-                ._leagueCurrentUserIdentity;
-        }
-
-        window._leagueCurrentUserIdentity = {
-            normalizedId:
-                window
-                    ._getLeagueEntryIdentityId(
-                        selectedRow
-                    ),
-
-            userId:
-                selectedRow.userId ||
-                selectedRow.uid ||
-                selectedRow.id ||
-                '',
-
-            displayName:
-                selectedRow.displayName ||
-                selectedRow.name ||
-                '',
-
-            level:
-                selectedRow.level,
-
-            countryCode:
-                selectedRow.countryCode ||
-                selectedRow.country ||
-                '',
-
-            avatarUrl:
-                selectedRow.avatarUrl ||
-                selectedRow.icon ||
-                selectedRow.avatar ||
-                '',
-
-            /* the weekly tier of his row: it stays for the week while his level changes */
-            leagueName:
-                selectedRow.leagueName ||
-                '',
-
-            source:
-                selectedSource,
-
-            capturedAt:
-                Date.now()
-        };
-
-        return window
-            ._leagueCurrentUserIdentity;
+        } catch (officialUserError) { }
+        return ids;
+    }
+    /* the account a league snapshot belongs to ('' without a confirmed account) */
+    function _leagueAccountKey(): string {
+        return _leagueAccountIds().join('|');
     }
 
     /** @param {LmLeagueEntry | null | undefined} entry @param {unknown} _currentUserName @param {unknown} _isOfficialEntry @returns {boolean} */
-    function _isLeagueCurrentUser(
-        entry: LmLeagueEntry | null | undefined,
-        _currentUserName: unknown,
-        _isOfficialEntry: unknown
-    ): boolean {
-        if (!entry) {
-            return false;
+    function _isLeagueCurrentUser(entry: LmLeagueEntry | null | undefined, _currentUserName: unknown, _isOfficialEntry: unknown): boolean {
+        var entryId = _getLeagueEntryIdentityId(entry);
+        return !!entryId && _leagueAccountIds().indexOf(entryId) !== -1;
+    }
+
+    /* the stored identity when it belongs to the account now confirmed; an old account's is dropped (L2-05) */
+    var capturedResponse: unknown = null;
+    var capturedKey = '';
+    function _currentLeagueIdentity(): LmLeagueIdentity | null {
+        var identity = window._leagueCurrentUserIdentity;
+        if (!identity) return null;
+        if (identity.accountKey !== _leagueAccountKey()) {
+            window._leagueCurrentUserIdentity = null;
+            capturedResponse = null;
+            return null;
         }
+        return identity;
+    }
 
-        var identity =
-            window
-                ._leagueCurrentUserIdentity;
-
-        if (!identity) {
-            return false;
+    /*
+     * Take this week's metadata of the player's own My League row from an accepted current-week
+     * response (type 1). One row whose id is the account's: his weekly tier, level, country and avatar.
+     * None or more than one (a conflicting duplicate): no identity for this week, nothing guessed.
+     */
+    /** @param {LmLeagueResponse | null | undefined} data a league response (only My League, type 1, sets the identity) */
+    function _captureLeagueCurrentUserIdentity(data: LmLeagueResponse | null | undefined) {
+        data = data || {};
+        var current = _currentLeagueIdentity();
+        if (Number(data.leagueRequestType) !== 1) return current;
+        var key = _leagueAccountKey();
+        /* once per accepted response and account (the listener and every tab render ask) */
+        if (data === capturedResponse && key === capturedKey) return current;
+        capturedResponse = data;
+        capturedKey = key;
+        var board = _projectLeagueBoard(data.league);
+        var row = board.selfIndex >= 0 ? board.rows[board.selfIndex] : null;
+        if (!row || !key) {
+            window._leagueCurrentUserIdentity = null;
+            return null;
         }
-
-        var entryId =
-            window
-                ._getLeagueEntryIdentityId(
-                    entry
-                );
-
-        var identityId =
-            identity.normalizedId ||
-            '';
-
-        /*
-         * IDs are authoritative.
-         *
-         * When either side has an ID, never fall back to a name comparison.
-         * This prevents another player with a similar or duplicated name
-         * from receiving the green "(You)" marker.
-         */
-        if (
-            identityId ||
-            entryId
-        ) {
-            return !!(
-                identityId &&
-                entryId &&
-                identityId ===
-                    entryId
-            );
-        }
-
-        /*
-         * Name matching exists only for legacy responses with no IDs.
-         */
-        var entryName =
-            window
-                ._getLeagueEntryIdentityName(
-                    entry
-                );
-
-        var identityName =
-            window
-                ._normalizeLeagueIdentityName(
-                    identity.displayName
-                );
-
-        return !!(
-            entryName &&
-            identityName &&
-            entryName ===
-                identityName
-        );
+        window._leagueCurrentUserIdentity = {
+            normalizedId: row.userId,
+            userId: row.userId,
+            displayName: row.name,
+            level: row.level,
+            countryCode: row.country,
+            avatarUrl: row.avatar,
+            /* the weekly tier of his row: it stays for the week while his level changes */
+            leagueName: row.leagueName,
+            source: 'account-id',
+            capturedAt: Date.now(),
+            accountKey: key
+        };
+        return window._leagueCurrentUserIdentity;
     }
 
     /** @param {unknown} value @returns {string} */
     function _normalizeLeagueAvatarUrl(value: unknown): string {
-        var fallback =
-            'https://www.legendmod.ml/LMexpress/assets/icons/profilepic_guest.png';
-
-        if (typeof value !== 'string') {
-            return fallback;
-        }
-
+        if (typeof value !== 'string') return GUEST_AVATAR;
         var url = value.trim();
-        if (!url) {
-            return fallback;
-        }
-
-        /*
-         * Recover a valid URL if a binary prefix, account ID or control
-         * character was accidentally placed before the real URL.
-         */
-        var embeddedUrl = url.match(
-            /https?:\/\/[^\u0000-\u0020"'<>]+/i
-        );
-
-        if (embeddedUrl) {
-            url = embeddedUrl[0];
-        }
-
+        if (!url) return GUEST_AVATAR;
+        /* Recover a valid URL if a binary prefix, account ID or control character was accidentally
+         * placed before the real URL. */
+        var embeddedUrl = url.match(/https?:\/\/[^\u0000- "'<>]+/i);
+        if (embeddedUrl) url = embeddedUrl[0];
         try {
             var parsed = new URL(url);
-
-            if (
-                parsed.protocol !== 'https:' &&
-                parsed.protocol !== 'http:'
-            ) {
-                return fallback;
-            }
-
-            /*
-             * Reject malformed relative requests such as:
-             * https://agar.io/<id>%1Ahttps://platform-lookaside...
-             */
-            if (
-                parsed.hostname === window.location.hostname &&
-                /https?:\/\//i.test(
-                    parsed.pathname + parsed.search
-                )
-            ) {
-                return fallback;
-            }
-
+            if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return GUEST_AVATAR;
+            /* Reject malformed relative requests such as https://agar.io/<id>%1Ahttps://platform-lookaside... */
+            if (parsed.hostname === window.location.hostname && /https?:\/\//i.test(parsed.pathname + parsed.search)) return GUEST_AVATAR;
             return parsed.href;
         } catch (error) {
-            return fallback;
+            return GUEST_AVATAR;
         }
     }
 
     /*
-     * Resolve League prizes exclusively through Agar.io's official
-     * MiniclipAPI instance.
-     *
-     * The original Agar.io bundle exposes that same instance through:
-     *   window.agarApp.API
-     *   window.MC
-     *
-     * No manual GameConfiguration parsing and no hardcoded quantities
-     * are permitted in this resolver.
+     * ═════════════════════════════════════════════════════════════════════
+     * BOARD PROJECTION (#227 Agent 4; L1-05/06/07, L4-01/02/05/07/10, L5-06)
+     * ═════════════════════════════════════════════════════════════════════
+     * One reading of a board's rows for the current week, last week and the prize resolver. A row's rank,
+     * level and trophies are the server's whole numbers or unknown (null): a missing rank is not the list
+     * position, a missing level not 100, missing trophies not 0. A decoded protobuf row reads its
+     * omitted trophies as the field default 0, which is the protocol's own value. The server order is
+     * kept (ties and gaps too); nothing is sorted or ranked here. The same id twice: an exact copy is
+     * shown once, two different rows both stay and neither is marked as the player.
+     */
+    function leagueUint(value: unknown, min: number): number | null {
+        return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= 0xffffffff ? value : null;
+    }
+    function leagueText(value: unknown): string {
+        return typeof value === 'string' ? value.trim() : '';
+    }
+    /** @param {unknown} rows a board of a league response (league, country, world or friends) @returns {LmLeagueBoard} */
+    function _projectLeagueBoard(rows: unknown): LmLeagueBoard {
+        if (!Array.isArray(rows)) return { state: 'absent', rows: [], selfIndex: -1 };
+        if (!rows.length) return { state: 'empty', rows: [], selfIndex: -1 };
+        var out: LmLeagueBoardRow[] = [];
+        var byId: Record<string, LmLeagueBoardRow> = Object.create(null);
+        for (var i = 0; i < rows.length; i++) {
+            var raw: unknown = rows[i];
+            if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+            var entry: LmLeagueEntry = Object(raw);
+            var userId = _getLeagueEntryIdentityId(entry);
+            var name = leagueText(entry.displayName) || leagueText(entry.name);
+            if (!userId && !name) continue;
+            var row: LmLeagueBoardRow = {
+                userId: userId,
+                name: name,
+                rank: leagueUint(entry.rank, 1),
+                level: leagueUint(entry.level, 1),
+                trophies: leagueUint(entry.trophies, 0),
+                country: _normalizeLeagueCountryCode(entry.countryCode || entry.country),
+                avatar: _normalizeLeagueAvatarUrl(entry.avatarUrl || entry.icon || entry.avatar),
+                leagueName: leagueText(entry.leagueName),
+                self: false,
+                conflict: false
+            };
+            if (userId) {
+                var first = byId[userId];
+                if (first) {
+                    if (first.rank === row.rank && first.trophies === row.trophies && first.name === row.name &&
+                        first.level === row.level && first.country === row.country && first.leagueName === row.leagueName) continue;
+                    first.conflict = true;
+                    row.conflict = true;
+                } else {
+                    byId[userId] = row;
+                }
+            }
+            out.push(row);
+        }
+        var ids = _leagueAccountIds(), selfIndex = -1, selfCount = 0;
+        for (var j = 0; ids.length && j < out.length; j++) {
+            var candidate = out[j] as LmLeagueBoardRow;
+            if (candidate.userId && ids.indexOf(candidate.userId) !== -1) {
+                selfCount++;
+                selfIndex = candidate.conflict ? -1 : j;
+            }
+        }
+        if (selfCount !== 1 || selfIndex < 0) selfIndex = -1;
+        else (out[selfIndex] as LmLeagueBoardRow).self = true;
+        return { state: out.length ? 'rows' : 'invalid', rows: out, selfIndex: selfIndex };
+    }
+
+    /* the league windows' own layout (#227 L6-01/02/05/12/13): wrapping banner and tabs, one grid for the
+     * column heads and the rows (a long name or a big number never pushes the score out of the window),
+     * no hover movement, no animation with reduced motion. Nothing is hidden on a small screen. */
+    function _ensureLeagueCSS() {
+        if (document.getElementById('lm-leagues-styles')) return;
+        var style = document.createElement('style');
+        style.id = 'lm-leagues-styles';
+        style.textContent = // i18n-ok: stylesheet CSS only, no UI text
+            '.lm-lg-box{width:680px;max-width:94vw;}' +
+            '.lm-lg-box .lm-modal-body{min-height:0;}' +
+            '.lm-lg-head-row{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-width:0;}' +
+            '.lm-lg-title{margin:0;font-size:17px;font-weight:800;color:var(--lm-mc,#01d9cc);text-transform:uppercase;letter-spacing:1px;min-width:0;overflow-wrap:anywhere;}' +
+            /* the title takes the focus when a window opens (screen readers start there): no focus ring on it */
+            '.lm-lg-title[tabindex="-1"]:focus{outline:none;}' +
+            '.lm-lg-sub{font-size:11px;font-weight:600;color:var(--lm-tc2,#8096a7);margin-top:2px;}' +
+            '.lm-lg-banner{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;margin-bottom:12px;border-radius:var(--lm-radius,6px);color:#fff;}' +
+            '.lm-lg-banner-main{display:flex;align-items:center;gap:12px;min-width:0;flex:1 1 200px;}' +
+            '.lm-lg-banner-icon{flex:none;font-size:24px;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,0.15);display:flex;align-items:center;justify-content:center;}' +
+            '.lm-lg-banner-title{font-size:17px;font-weight:800;text-shadow:0 1px 3px rgba(0,0,0,0.4);overflow-wrap:anywhere;}' +
+            '.lm-lg-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;flex:1 1 260px;min-width:0;}' +
+            '.lm-lg-prizes{background:rgba(0,0,0,0.3);padding:5px 10px;border-radius:var(--lm-radius,6px);border:1px solid rgba(255,255,255,0.2);font-size:11px;text-align:center;}' +
+            '.lm-lg-btn{font-weight:800;font-size:11px;padding:6px 10px;border-radius:var(--lm-radius,6px);border:none;cursor:pointer;white-space:normal;}' +
+            '.lm-lg-tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;}' +
+            '.lm-lg-tabs .lm-tab-btn{flex:1 1 110px;min-width:0;padding:8px 10px;border-radius:var(--lm-radius,6px);font-weight:700;font-size:12px;cursor:pointer;}' +
+            '.lm-lg-cols,.lm-lg-row{display:grid;grid-template-columns:minmax(40px,60px) minmax(0,1fr) minmax(56px,auto);align-items:center;gap:8px;}' +
+            '.lm-lg-cols{padding:4px 12px;margin-bottom:6px;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.5px;}' +
+            '.lm-lg-row{padding:6px 12px;margin-bottom:6px;border-radius:var(--lm-radius,6px);background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.06);}' +
+            '.lm-lg-row.lm-lg-self{background:rgba(0,230,118,0.15);border:2px solid #00e676;}' +
+            '.lm-lg-rank .lm-rank-badge{width:28px;height:28px;font-size:13px;}' +
+            '.lm-lg-rankpill{display:inline-block;padding:3px 8px;border-radius:var(--lm-radius,6px);font-weight:800;font-size:12px;}' +
+            '.lm-lg-player{display:flex;align-items:center;gap:8px;min-width:0;}' +
+            '.lm-lg-avatar{flex:none;width:30px;height:30px;border-radius:50%;object-fit:cover;border:1px solid rgba(255,255,255,0.2);}' +
+            '.lm-lg-level{flex:none;background:#00e676;color:#000;font-size:10px;font-weight:900;border-radius:50%;min-width:22px;height:22px;padding:0 2px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;}' +
+            '.lm-lg-flag{flex:none;}' +
+            '.lm-lg-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;font-size:13px;}' +
+            '.lm-lg-score{text-align:end;white-space:nowrap;font-weight:800;font-size:13px;font-variant-numeric:tabular-nums;}' +
+            '.lm-lg-status{font-size:12px;font-weight:600;text-align:center;margin:0 0 8px;}' +
+            '.lm-lg-status:empty{display:none;}' +
+            '.lm-lg-note{text-align:center;padding:30px 16px;font-size:14px;font-weight:600;line-height:1.6;}' +
+            '@media (max-width:480px){.lm-lg-avatar{width:24px;height:24px;}.lm-lg-row,.lm-lg-cols{padding-left:8px;padding-right:8px;gap:6px;}}' +
+            '@media (prefers-reduced-motion:reduce){.lm-lg-overlay{animation:none !important;}}';
+        (document.head || document.documentElement).appendChild(style);
+    }
+
+    /* the rows of a projected board (current week and last week alike), escaped */
+    /** @param {LmLeagueBoard} board @returns {string} HTML */
+    function _leagueRowsHtml(board: LmLeagueBoard): string {
+        var t = getTheme();
+        var html = '';
+        board.rows.forEach(function (row: LmLeagueBoardRow) {
+            var rank = row.rank;
+            var badge;
+            if (rank === 1 || rank === 2 || rank === 3) {
+                badge = '<span class="lm-rank-badge lm-rank-' + rank + '">' + rank + '</span>';
+            } else if (rank === null) {
+                badge = '<span class="lm-lg-rankpill" style="background:rgba(255,255,255,0.08);color:' + t.tc2 + ';" title="' +
+                    _lmUE('game2.unknown') + '">–</span>';
+            } else {
+                badge = '<span class="lm-lg-rankpill" style="background:' + t.b1 + ';color:' + t.btc + ';">#' + _escapeLeagueHtmlText(String(rank)) + '</span>';
+            }
+            /* a row without a name: a generic label, never its account id (L2-09, L4-10) */
+            var name = row.name || _lmUR('game2.player');
+            var shownName = row.self ? _lmUE('lmx.ui.nameYou', [name]) : _escapeLeagueHtmlText(name);
+            var level = row.level === null ? '' :
+                '<span class="lm-lg-level" title="' + _lmUE('lmx.ui.goalLevel', [row.level]) + '">' + _escapeLeagueHtmlText(String(row.level)) + '</span>';
+            var flag = row.country ? '<span class="lm-lg-flag country-icon flag-icon flag-icon-' + row.country + '" role="img" aria-label="' +
+                _escapeLeagueHtmlText(row.country.toUpperCase()) + '" title="' + _escapeLeagueHtmlText(row.country.toUpperCase()) + '"></span>' : '';
+            var score = row.trophies === null ? '–' : _escapeLeagueHtmlText(row.trophies.toLocaleString());
+            html += '<div class="lm-lg-row' + (row.self ? ' lm-lg-self' : '') + '" role="listitem">' +
+                '<div class="lm-lg-rank">' + badge + '</div>' +
+                '<div class="lm-lg-player">' +
+                    /* the URL normaliser keeps a quote in a host name: escaped for the attribute; one fallback */
+                    '<img class="lm-lg-avatar" alt="" src="' + _escapeLeagueHtmlText(row.avatar) + '" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.onerror=null; this.src=\'' + GUEST_AVATAR + '\';">' +
+                    level + flag +
+                    '<bdi class="lm-lg-name" dir="auto" title="' + _escapeLeagueHtmlText(name) + '" style="color:' + (row.self ? '#00e676' : t.tc) + ';">' + shownName + '</bdi>' +
+                '</div>' +
+                '<div class="lm-lg-score" style="color:' + (row.self ? '#00e676' : t.tc) + ';"><bdi dir="ltr">' + score + '</bdi> <i class="fa fa-trophy" aria-hidden="true" style="color:' + t.mc + ';"></i></div>' +
+            '</div>';
+        });
+        return html;
+    }
+
+    /*
+     * ═════════════════════════════════════════════════════════════════════
+     * PRIZES (#227 L5-02/03): one validated schedule for the header and More Prizes
+     * ═════════════════════════════════════════════════════════════════════
+     * A row needs whole positive positionFrom <= positionTo, a whole quantity and the coin or dna
+     * currency. A null, negative or fractional value, an overlapping range or a non-object row makes the
+     * schedule invalid; a 0 quantity or another currency unsupported: nothing is shown as 0 or as rank 1.
+     */
+    function prizeInt(value: unknown, min: number): number | null {
+        var n = typeof value === 'number' ? value
+            : (typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value.trim()) : NaN);
+        return Number.isSafeInteger(n) && n >= min ? n : null;
+    }
+    /** @param {unknown} raw what getLeaguesPrizes returned @returns {LmLeaguePrizeSchedule} */
+    function _normalizeLeaguePrizeSchedule(raw: unknown): LmLeaguePrizeSchedule {
+        if (!Array.isArray(raw)) return { status: 'unavailable', rows: [] };
+        if (!raw.length) return { status: 'empty', rows: [] };
+        var rows: LmLeaguePrizeRow[] = [];
+        var unsupported = false;
+        for (var i = 0; i < raw.length; i++) {
+            var value: unknown = raw[i];
+            if (!value || typeof value !== 'object' || Array.isArray(value)) return { status: 'invalid', rows: [] };
+            var prize: LmLeaguePrize = Object(value);
+            var from = prizeInt(prize.positionFrom, 1), to = prizeInt(prize.positionTo, 1), quantity = prizeInt(prize.price, 0);
+            if (from === null || to === null || from > to || quantity === null) return { status: 'invalid', rows: [] };
+            var currency = typeof prize.currency === 'string' ? prize.currency.trim().toLowerCase() : '';
+            if (quantity === 0 || (currency !== 'coin' && currency !== 'dna')) { unsupported = true; continue; }
+            rows.push({
+                positionFrom: from,
+                positionTo: to,
+                price: quantity,
+                currency: currency === 'coin' ? 'coin' : 'dna',
+                place: typeof prize.place === 'string' && prize.place.trim() ? prize.place.trim() : (from === to ? '#' + from : '#' + from + '–' + to)
+            });
+        }
+        if (unsupported) return { status: 'unsupported', rows: [] };
+        var byRank = rows.slice().sort(function (a, b) { return a.positionFrom - b.positionFrom || a.positionTo - b.positionTo; });
+        for (var k = 1; k < byRank.length; k++) {
+            if ((byRank[k] as LmLeaguePrizeRow).positionFrom <= (byRank[k - 1] as LmLeaguePrizeRow).positionTo) return { status: 'invalid', rows: [] };
+        }
+        return { status: 'ok', rows: rows };
+    }
+    /* a prize's currency sprite (the official More Prizes classes) with its name for screen readers */
+    function _leagueCurrencyHtml(currency: string): string {
+        if (currency === 'coin') return '<i class="Coins_S sprite-common coins" role="img" aria-label="' + _lmUE('lmx.ui.coins') + '"></i>';
+        if (currency === 'dna') return '<i class="DNA_S sprite-common dna" role="img" aria-label="' + _lmUE('lmx.ui.dna') + '"></i>';
+        return '';
+    }
+    /* the header's top three: the prize of rank 1, 2 and 3 from the band that holds each rank (a 4-10 band
+     * is never shown as rank 1); '—' when none */
+    /** @param {LmLeaguePrizeRow[]} rows a validated schedule @returns {string} HTML */
+    function _leaguePrizePodiumHtml(rows: LmLeaguePrizeRow[]): string {
+        var parts: string[] = [];
+        [1, 2, 3].forEach(function (rank) {
+            var band = rows.filter(function (r) { return r.positionFrom <= rank && rank <= r.positionTo; })[0];
+            if (band) parts.push(rank + '. ' + _escapeLeagueHtmlText(band.price.toLocaleString()) + ' ' + _leagueCurrencyHtml(band.currency));
+        });
+        return parts.join(' &nbsp; ') || '—';
+    }
+
+    /*
+     * Resolve League prizes exclusively through Agar.io's official MiniclipAPI instance
+     * (window.agarApp.API or window.MC). No manual GameConfiguration parsing and no hardcoded
+     * quantities. My League asks for the weekly tier of the player's own row (his account id) in this
+     * week's response; the prizes returned are validated (_normalizeLeaguePrizeSchedule).
      */
     /** @param {unknown} tabType 1 my league, 2 country, 3 world, 4 friends @param {LmLeagueResponse | null | undefined} response @returns {LmLeaguePrizeData} */
-    function _resolveOfficialLeaguePrizeData(
-        tabType: unknown,
-        response: LmLeagueResponse | null | undefined
-    ): LmLeaguePrizeData {
-        /** @type {LmLeaguePrizeData} */
+    function _resolveOfficialLeaguePrizeData(tabType: unknown, response: LmLeagueResponse | null | undefined): LmLeaguePrizeData {
         var result: LmLeaguePrizeData = {
-            ok: false,
-            reason: '',
-            api: null,
-            user: null,
-            userTier: '',
-            league: '',
-            total: 100,
-            entries: [],
-            prizes: []
+            ok: false, reason: '', api: null, user: null, userTier: '', league: '', total: 100,
+            totalIsEstimate: false, entries: [], prizes: []
         };
-
         var api: LmMiniclipApi | null = null;
-
-        if (
-            window.agarApp &&
-            window.agarApp.API &&
-            typeof window.agarApp.API
-                .getLeaguesPrizes === 'function'
-        ) {
-            api =
-                window.agarApp.API;
-        } else if (
-            window.MC &&
-            typeof window.MC
-                .getLeaguesPrizes === 'function'
-        ) {
-            /*
-             * Official bundle:
-             *   agarApp.API = MC;
-             *   window.MC = MC;
-             */
-            api =
-                window.MC;
+        if (window.agarApp && window.agarApp.API && typeof window.agarApp.API.getLeaguesPrizes === 'function') {
+            api = window.agarApp.API;
+        } else if (window.MC && typeof window.MC.getLeaguesPrizes === 'function') {
+            /* Official bundle: agarApp.API = MC; window.MC = MC; */
+            api = window.MC;
         }
-
         if (!api) {
-            result.reason =
-                'api-unavailable';
-
+            result.reason = 'api-unavailable';
             return result;
         }
-
-        result.api =
-            api;
-
+        result.api = api;
         try {
-            if (
-                typeof api.getUserInfo ===
-                'function'
-            ) {
-                result.user =
-                    api.getUserInfo();
-            }
+            if (typeof api.getUserInfo === 'function') result.user = api.getUserInfo();
         } catch (userError) {
-            console.warn(
-                '[LM LEAGUES] Official getUserInfo failed:',
-                userError
-            );
+            console.warn('[LM LEAGUES] Official getUserInfo failed:', userError);
         }
-
         /* never null after this (|| {}); the cast keeps the any window value from widening it */
-        response = /** @type {LmLeagueResponse} */ ((
-            response ||
-            window.currentLeaguesResponse ||
-            {}) as LmLeagueResponse);
-
-        var officialUserId = '';
-
-        if (result.user) {
-            const officialUserView: Record<string, unknown> = Object(result.user);
-            officialUserId =
-                String(
-                    officialUserView['id'] ||
-                    officialUserView['userId'] ||
-                    ''
-                ).trim();
-        }
-
-        if (
-            !officialUserId &&
-            typeof window.agarioUID ===
-                'string'
-        ) {
-            officialUserId =
-                window.agarioUID.trim();
-        }
-
-        /*
-         * Match official Agar.io:
-         * derive the user's weekly tier from their row in res.league.
-         *
-         * Do not derive it from current account level because the weekly
-         * tier can remain fixed while the account level changes.
-         */
-        var userLeagueEntry: unknown = null;
-
-        if (Array.isArray(response.league)) {
-            for (
-                var leagueIndex = 0;
-                leagueIndex <
-                    response.league.length;
-                leagueIndex++
-            ) {
-                var candidate: LmLeagueEntry | null | undefined =
-                    response.league[
-                        leagueIndex
-                    ];
-
-                if (!candidate) {
-                    continue;
-                }
-
-                var candidateId =
-                    String(
-                        candidate.userId ||
-                        candidate.id ||
-                        candidate.uid ||
-                        ''
-                    ).trim();
-
-                if (
-                    officialUserId &&
-                    candidateId ===
-                        officialUserId
-                ) {
-                    userLeagueEntry =
-                        candidate;
-
-                    break;
-                }
-
-                if (
-                    !officialUserId &&
-                    candidate.isUser === true
-                ) {
-                    userLeagueEntry =
-                        candidate;
-
-                    break;
-                }
-            }
-        }
-
-        /*
-         * Official cached-row fallback.
-         * This still uses Agar.io's own Leagues model.
-         */
-        if (
-            !userLeagueEntry &&
-            typeof api.getCachedDataLeague ===
-                'function'
-        ) {
-            try {
-                userLeagueEntry =
-                    api.getCachedDataLeague() ||
-                    null;
-            } catch (
-                cachedLeagueError
-            ) {
-                console.warn(
-                    '[LM LEAGUES] Official cached league lookup failed:',
-                    cachedLeagueError
-                );
-            }
-        }
-
-        const weeklyRow: Record<string, unknown> | null = userLeagueEntry ? Object(userLeagueEntry) : null;
-        if (
-            weeklyRow &&
-            weeklyRow['leagueName']
-        ) {
-            /*
-             * Preserve the exact official value.
-             * Do not lowercase it or strip "League".
-             */
-            result.userTier =
-                String(
-                    weeklyRow['leagueName']
-                ).trim();
-        }
-
-        var currentTab =
-            Number(tabType) || 1;
-
-        switch (currentTab) {
-            case 2:
-                result.league =
-                    'country';
-
-                result.entries =
-                    Array.isArray(
-                        response.country
-                    )
-                        ? response.country
-                        : [];
-                break;
-
-            case 3:
-                result.league =
-                    'world';
-
-                result.entries =
-                    Array.isArray(
-                        response.world
-                    )
-                        ? response.world
-                        : [];
-                break;
-
-            case 4:
-                result.league =
-                    'friends';
-
-                result.entries =
-                    Array.isArray(
-                        response.friends
-                    )
-                        ? response.friends
-                        : [];
-                break;
-
-            case 1:
-            default:
-                result.league =
-                    result.userTier;
-
-                result.entries =
-                    Array.isArray(
-                        response.league
-                    )
-                        ? response.league
-                        : [];
-                break;
-        }
-
-        if (!result.league) {
-            result.reason =
-                'tier-unavailable';
-
+        response = ((response || window.currentLeaguesResponse || {}) as LmLeagueResponse);
+        /* #227 L5-04: last week's response is not this week's prize input */
+        if (response.leagueRequestType !== undefined && response.leagueRequestType !== null && Number(response.leagueRequestType) !== 1) {
+            result.reason = 'not-current';
             return result;
         }
-
         /*
-         * Exact official fallback:
-         * if no selected records exist, pass 100, not zero.
+         * Match official Agar.io: the user's weekly tier is the leagueName of his own row in res.league
+         * (his account id, not his level: the weekly tier stays fixed while the level changes). The
+         * official cached row counts only when it is his account's row (#227 L2-10, L5-04).
          */
-        result.total =
-            result.entries.length > 0
-                ? result.entries.length
-                : 100;
-
+        var board = _projectLeagueBoard(response.league);
+        var selfRow = board.selfIndex >= 0 ? board.rows[board.selfIndex] : null;
+        var tierName = selfRow ? selfRow.leagueName : '';
+        if (!tierName && typeof api.getCachedDataLeague === 'function') {
+            try {
+                var cached: unknown = api.getCachedDataLeague();
+                var cachedId = _getLeagueEntryIdentityId(cached);
+                if (cachedId && _leagueAccountIds().indexOf(cachedId) !== -1) {
+                    const cachedRow: Record<string, unknown> = Object(cached);
+                    tierName = leagueText(cachedRow['leagueName']);
+                }
+            } catch (cachedLeagueError) {
+                console.warn('[LM LEAGUES] Official cached league lookup failed:', cachedLeagueError);
+            }
+        }
+        /* the exact official value: not lowercased, "League" not stripped */
+        result.userTier = tierName;
+        var currentTab = Number(tabType) || 1;
+        function boardOf(rows: unknown): LmLeagueEntry[] { return Array.isArray(rows) ? rows : []; }
+        switch (currentTab) {
+            case 2: result.league = 'country'; result.entries = boardOf(response.country); break;
+            case 3: result.league = 'world'; result.entries = boardOf(response.world); break;
+            case 4: result.league = 'friends'; result.entries = boardOf(response.friends); break;
+            case 1:
+            default: result.league = result.userTier; result.entries = boardOf(response.league); break;
+        }
+        if (!result.league) {
+            result.reason = 'tier-unavailable';
+            return result;
+        }
+        /* Exact official fallback: with no selected records, 100 is passed, not zero. It is the official
+         * client's display assumption, not a player count (#227 L5-05): totalIsEstimate says so. */
+        result.totalIsEstimate = result.entries.length === 0;
+        result.total = result.totalIsEstimate ? 100 : result.entries.length;
+        var rawPrizes: unknown;
         try {
             if (typeof api.getLeaguesPrizes !== 'function') throw new TypeError('MC.getLeaguesPrizes is not a function');
-            const rawPrizes: unknown = api.getLeaguesPrizes(result.league, result.total);
-            /* The existing consumer validates row fields when rendering. Keep the array
-             * itself, including order and identity, and retain the old empty result. */
-            result.prizes = Array.isArray(rawPrizes) ? rawPrizes : [];
+            rawPrizes = api.getLeaguesPrizes(result.league, result.total);
         } catch (prizeError) {
-            result.reason =
-                'lookup-failed';
-
-            result.error =
-                prizeError;
-
-            console.error(
-                '[LM LEAGUES] Official getLeaguesPrizes failed:',
-                {
-                    league:
-                        result.league,
-
-                    total:
-                        result.total,
-
-                    error:
-                        prizeError
-                }
-            );
-
+            result.reason = 'lookup-failed';
+            result.error = prizeError;
+            console.error('[LM LEAGUES] Official getLeaguesPrizes failed:', { league: result.league, total: result.total, error: prizeError });
             return result;
         }
-
-        if (
-            !Array.isArray(
-                result.prizes
-            ) ||
-            result.prizes.length === 0
-        ) {
-            result.reason =
-                'empty';
-
-            result.prizes =
-                [];
-
+        var schedule = _normalizeLeaguePrizeSchedule(rawPrizes);
+        if (schedule.status !== 'ok') {
+            result.reason = schedule.status === 'unavailable' ? 'empty' : schedule.status;
             return result;
         }
-
-        result.ok =
-            true;
-
+        result.prizes = schedule.rows;
+        result.ok = true;
         return result;
     }
 
@@ -1478,6 +592,15 @@
     LM.leagues._isLeagueCurrentUser             = _isLeagueCurrentUser;
     LM.leagues._normalizeLeagueAvatarUrl        = _normalizeLeagueAvatarUrl;
     LM.leagues._resolveOfficialLeaguePrizeData  = _resolveOfficialLeaguePrizeData;
+    LM.leagues._leagueAccountIds                = _leagueAccountIds;
+    LM.leagues._leagueAccountKey                = _leagueAccountKey;
+    LM.leagues._currentLeagueIdentity           = _currentLeagueIdentity;
+    LM.leagues._projectLeagueBoard              = _projectLeagueBoard;
+    LM.leagues._leagueRowsHtml                  = _leagueRowsHtml;
+    LM.leagues._ensureLeagueCSS                 = _ensureLeagueCSS;
+    LM.leagues._normalizeLeaguePrizeSchedule    = _normalizeLeaguePrizeSchedule;
+    LM.leagues._leaguePrizePodiumHtml           = _leaguePrizePodiumHtml;
+    LM.leagues._leagueCurrencyHtml              = _leagueCurrencyHtml;
 
     /* ---- backward-compat window globals -------------------------------- */
 
@@ -1493,7 +616,16 @@
         _captureLeagueCurrentUserIdentity: _captureLeagueCurrentUserIdentity,
         _isLeagueCurrentUser:             _isLeagueCurrentUser,
         _normalizeLeagueAvatarUrl:        _normalizeLeagueAvatarUrl,
-        _resolveOfficialLeaguePrizeData:  _resolveOfficialLeaguePrizeData
+        _resolveOfficialLeaguePrizeData:  _resolveOfficialLeaguePrizeData,
+        _leagueAccountIds:                _leagueAccountIds,
+        _leagueAccountKey:                _leagueAccountKey,
+        _currentLeagueIdentity:           _currentLeagueIdentity,
+        _projectLeagueBoard:              _projectLeagueBoard,
+        _leagueRowsHtml:                  _leagueRowsHtml,
+        _ensureLeagueCSS:                 _ensureLeagueCSS,
+        _normalizeLeaguePrizeSchedule:    _normalizeLeaguePrizeSchedule,
+        _leaguePrizePodiumHtml:           _leaguePrizePodiumHtml,
+        _leagueCurrencyHtml:              _leagueCurrencyHtml
     };
     Object.keys(globals).forEach(function (name) {
         if (typeof window.lmWinGet(name) === 'undefined') {

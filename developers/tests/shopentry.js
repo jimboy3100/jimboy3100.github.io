@@ -3347,16 +3347,19 @@ async function runRest() {
     /* ═══ 18. the Leagues window next to the shop (profile buttons): its rows come from the game server's
      * answer (opcode 131). The avatar normaliser keeps a quote in a host name (the URL parser's
      * new URL('http:x"a').href is http://x"a/), so the real leagues-modal.js escapes the URL for the src
-     * attribute as it does the name: the player's own row (World tab, he is not in the list) took his
-     * My League avatar with one normalisation only */
+     * attribute as it does the name (one row renderer for this week and last week, #227) */
     {
-        const areas = {
-            'lm-leagues-content-area': { innerHTML: '', style: {} }, 'lm-lastweek-content': { innerHTML: '', style: {} }
+        const mkArea = () => {
+            const attrs = {};
+            return { innerHTML: '', style: {}, closest: () => null, querySelector: () => null,
+                setAttribute: (k, v) => { attrs[k] = v; }, getAttribute: (k) => (k in attrs ? attrs[k] : null) };
         };
+        const areas = { 'lm-leagues-content-area': mkArea(), 'lm-lastweek-content': mkArea() };
         const lCtx = {
             console: { log() { }, warn() { }, error() { }, info() { } }, URL, Number, Array, Object, String, JSON, Math, Error, TypeError, Date,
-            location: { hostname: 'www.legendmod.ml' },
-            document: { getElementById: (id) => areas[id] || null, querySelector: () => null, addEventListener() { } },
+            location: { hostname: 'www.legendmod.ml' }, agarioUID: 'u1', lmIdentitySet() { },
+            document: { getElementById: (id) => areas[id] || null, querySelector: () => null, addEventListener() { },
+                createElement: () => ({}), head: { appendChild() { } } },
             _lmUR: (k) => k, _lmUE: (k) => k
         };
         lCtx['window'] = lCtx;
@@ -3473,18 +3476,295 @@ async function runRest() {
             at(10200, 1);
             at(15200, 2);
             runDue(40000, false);
-            /* two queued requests whose timers fire late, together (a background tab) */
+            /* two queued requests whose timers fire late, together (a background tab); #227 L3-04: a request of
+             * a week within 5 s of its send reuses it (10200 and 15200 send nothing), so the second current-week
+             * request comes after that */
             at(50000, 1);
             at(50050, 2);
-            at(50100, 1);
+            at(55050, 1);
             runDue(70000, true);
             runDue(90000, false);
             const gaps = sends.slice(1).map((s, i) => s[1] - sends[i][1]);
-            check('#146 LM-LEAGUE-QUEUE-COOLDOWN: queued current/last week league requests keep the 5100 ms cooldown between sends (' + sends.map((s) => s[0] + '@' + s[1]).join(' ') + ')', sends.length >= 6 && gaps.every((g) => g >= 5100), { sends, gaps });
+            check('#146 LM-LEAGUE-QUEUE-COOLDOWN: queued current/last week league requests keep the 5100 ms cooldown between sends (' + sends.map((s) => s[0] + '@' + s[1]).join(' ') + ')', sends.length >= 5 && gaps.every((g) => g >= 5100), { sends, gaps });
         }
         const cur = areas['lm-leagues-content-area'].innerHTML, last = areas['lm-lastweek-content'].innerHTML;
-        const safe = (h) => h.indexOf('<img src="http') !== -1 && !/onerror="alert|<img src=x/.test(h) && h.indexOf('&lt;img src=x onerror=alert(2)&gt;') !== -1;
-        check('leagues: a server avatar URL with a quote in its host (the player\'s own row too) and a name with markup stay text in the Leagues and Last week rows (no onerror attribute)', !!lg.renderLeaguesContent && safe(cur) && cur.indexOf('&quot;onerror=&quot;alert(1)&quot;') !== -1 && safe(last), { cur: cur.slice(cur.indexOf('lm-leagues-list-container')).replace(/\s+/g, ' ').slice(0, 900), last: last.slice(0, 300) });
+        const safe = (h) => /<img [^>]*src="http/.test(h) && !/onerror="alert|<img src=x/.test(h) && h.indexOf('&lt;img src=x onerror=alert(2)&gt;') !== -1;
+        check('leagues: a server avatar URL with a quote in its host and a name with markup stay text in the Leagues and Last week rows (no onerror attribute)', !!lg.renderLeaguesContent && safe(cur) && cur.indexOf('&quot;onerror=&quot;alert(1)&quot;') !== -1 && safe(last), { cur: cur.slice(cur.indexOf('lm-leagues-list-container')).replace(/\s+/g, ' ').slice(0, 900), last: last.slice(0, 300) });
+    }
+    /* ═══ 18b. #227 Weekly Leagues audit: the one tier resolver (config-events.js), the one board projection and
+     * prize schedule (leagues-core.js), the request lifecycle (leagues-modal.js), the reset deadline
+     * (private-rooms.js), the account reset (agar-auth.js) and the pass toast (proto-account.js) */
+    {
+        const theme = { getModalTheme: () => ({ tc: '#fff', tc2: '#ccc', b1: '#111', b2: '#222', btc: '#fff', mc: '#0f0', pc: '#000', pc2: '#000' }) };
+        const fmt = (k, a) => k + (a && a.length ? '(' + a.join(',') + ')' : '');
+        const harness = (extra, skipLoad) => {
+            const els = {};
+            const listeners = {};
+            const timers = [];
+            const h = { clock: 1000000, sends: [], refuse: false };
+            let tid = 0;
+            const mk = (id) => {
+                const attrs = {};
+                const e = { id, innerHTML: '', style: {}, removed: false, remove() { e.removed = true; delete els[id]; }, closest: () => null, querySelector: () => null,
+                    setAttribute(k, v) { attrs[k] = v; }, getAttribute: (k) => (k in attrs ? attrs[k] : null) };
+                els[id] = e;
+                return e;
+            };
+            class FakeDate extends Date {
+                static now() { return h.clock; }
+            }
+            const ctx = {
+                console: { log() { }, warn() { }, error() { }, info() { } }, URL, Number, Array, Object, String, JSON, Math, Error, TypeError, isFinite, Date: FakeDate,
+                location: { hostname: 'www.legendmod.ml' }, _lmUR: fmt, _lmUE: fmt, lmIdentitySet() { },
+                setTimeout: (fn, ms) => { timers.push({ at: h.clock + Math.max(0, ms), fn, id: ++tid }); return tid; },
+                clearTimeout: (id) => { const i = timers.findIndex((t) => t.id === id); if (i >= 0)
+                    timers.splice(i, 1); },
+                setInterval: () => 0, clearInterval() { },
+                document: { getElementById: (id) => els[id] || null, querySelector: () => null, createElement: () => ({}),
+                    head: { appendChild() { } }, addEventListener: (t, f) => { (listeners[t] = listeners[t] || []).push(f); } },
+                requestLeaguesInfo: (type) => { h.sends.push([type, h.clock]); return !h.refuse; },
+                ...extra
+            };
+            ctx['window'] = ctx;
+            ctx['lmWinGet'] = (n) => ctx[n];
+            ctx['lmWinSet'] = (n, v) => { ctx[n] = v; };
+            vm.createContext(ctx);
+            vm.runInContext(rd('LMexpress/modules/utils/html-escape.js'), ctx, { filename: 'html-escape.js' });
+            const LMx = ctx['LM'];
+            LMx.theme = theme;
+            LMx.ui = { ensureModalCSS() { } };
+            if (!skipLoad)
+                for (const f of ['leagues-core', 'leagues-views', 'leagues-modal'])
+                    vm.runInContext(rd('LMexpress/modules/leagues/' + f + '.js'), ctx, { filename: f + '.js' });
+            const lg = () => LMx.leagues || {};
+            const call = (name, ...a) => { const f = lg()[name]; return f ? f(...a) : undefined; };
+            const runTo = (to) => {
+                for (;;) {
+                    timers.sort((a, b) => a.at - b.at);
+                    const t = timers[0];
+                    if (!t || t.at > to)
+                        break;
+                    timers.shift();
+                    h.clock = t.at;
+                    t.fn();
+                }
+                h.clock = to;
+            };
+            const fire = (type, detail) => { (listeners[type] || []).forEach((f) => f({ detail })); };
+            return { h, mk, els, ctx, LMx, call, runTo, fire };
+        };
+        /* L1-01/02/03: one validated tier reader, no level coercion, no first-match precedence, no 0 for a missing spread */
+        {
+            const rows = [
+                { leagueName: 'Bronze', levelFrom: 1, levelTo: 10, spread: '', topSize: null },
+                { leagueName: 'silver_league', levelFrom: 11, levelTo: 20, spread: 5, topSize: 3 },
+                { leagueName: 'Gold', levelFrom: 18, levelTo: 30 },
+                { leagueName: 'country', levelFrom: 31, levelTo: 40 },
+                { leagueName: 'Kraken', levelFrom: 41, levelTo: 'x' }
+            ];
+            const cctx = { console: { log() { }, warn() { } }, Number, Array, Object, String, Math, JSON, getAgarConfigIndex: () => ({ leagueTiers: rows }) };
+            cctx['window'] = cctx;
+            vm.createContext(cctx);
+            vm.runInContext(rd('LMexpress/engine/core/agar-config/config-events.js'), cctx, { filename: 'config-events.js' });
+            const byLevel = (cctx['getAgarLeagueTierFromLevel'] || (() => 'missing'));
+            const byName = (cctx['getAgarLeagueTierFromName'] || (() => 'missing'));
+            const id = (t) => (t && typeof t === 'object' ? t.id : t);
+            const res = {
+                bad: [0, -1, 39.9, true, undefined, NaN, '7a'].map((v) => id(byLevel(v))),
+                edges: [1, 10, 11, 20, 30].map((v) => id(byLevel(v))),
+                overlap: id(byLevel(19)), scope: id(byLevel(35)), noRange: id(byLevel(45)),
+                bronze: byLevel(5), silver: byLevel(12),
+                name: byName('Silver League'), world: byName('World'), country: byName('country')
+            };
+            check('#227 L1-01/02/03: the config tier resolver rejects 0, -1, 39.9, true, missing and NaN levels, keeps range edges, returns no tier for an overlap, a scope row or a broken range, and keeps a missing spread/topSize null', res.bad.every((v) => v === null) && JSON.stringify(res.edges) === JSON.stringify(['bronze', 'bronze', 'silver', null, 'gold']) &&
+                res.overlap === null && res.scope === null && res.noRange === null &&
+                !!res.bronze && res.bronze.spread === null && res.bronze.topSize === null && !!res.silver && res.silver.spread === 5 && res.silver.topSize === 3 &&
+                !!res.name && res.name.levelFrom === 11 && res.world === null && res.country === null, res);
+        }
+        /* L1-05/06, L2-01..05/09, L4-01/02/04/05/10: the one board projection: server values or unknown, self by account id only */
+        {
+            const { call } = harness({ agarioUID: 'google$ME1', application: { user: { displayName: 'Dup' } } });
+            const board = (call('_projectLeagueBoard', [
+                { userId: 'ME1', displayName: 'Me', rank: 0, level: 0, trophies: -1, countryCode: 'usa!' },
+                { userId: 'u2', displayName: 'Dup', rank: 2, level: 5, trophies: 10, countryCode: 'gr' },
+                { userId: 'u2', displayName: 'Dup', rank: 3, level: 5, trophies: 10 },
+                { userId: 'u4', rank: 4, trophies: 1 }, null, 'x'
+            ]) || { state: 'missing', selfIndex: -2, rows: [] });
+            const r0 = board.rows[0];
+            const html = String(call('_leagueRowsHtml', board) || '');
+            const byName = (call('_projectLeagueBoard', [{ userId: 'zz', displayName: 'Dup', rank: 1, trophies: 1 }]) || { selfIndex: -2 });
+            check('#227 board projection: a 0 rank / level and a -1 trophy count are unknown (not #index, 100 or 0), no US flag is invented, conflicting duplicate ids are not "you", a nameless row is not its id, and a same-name row of another account is not "you"', board.state === 'rows' && board.rows.length === 4 && !!r0 && r0.rank === null && r0.level === null && r0.trophies === null && r0.country === '' &&
+                r0.self && board.selfIndex === 0 && board.rows[1].conflict && board.rows[2].conflict && !board.rows[1].self &&
+                html.indexOf('flag-icon-us') === -1 && html.indexOf('>u4<') === -1 && html.indexOf('game2.player') !== -1 && html.indexOf('lmx.ui.nameYou(Me)') !== -1 &&
+                byName.selfIndex === -1, { board, html: html.slice(0, 400), byName: byName.selfIndex });
+        }
+        /* L1-04/07, L4-03/06/11, L1-09: the current-week renderer: weekly tier, scoped self, trophies, no legacy rows */
+        {
+            const { call, mk } = harness({
+                agarioUID: 'ME1', RecordPlayers: [{ displayName: 'RecordRow', rank: 1 }],
+                application: { user: { level: 101, displayName: 'Me' } },
+                getAgarLeagueTierFromLevel: (lv) => (lv === 101 ? { id: 'kraken', name: 'Kraken League', levelFrom: 101, levelTo: 200 } : null)
+            });
+            const area = mk('lm-leagues-content-area');
+            call('renderLeaguesContent', 3, { leagueEntries: [{ displayName: 'LegacyRow', rank: 1 }] });
+            const legacy = area.innerHTML;
+            call('renderLeaguesContent', 3, { leagueRequestType: 1, userPosition: 7, userScore: 98765, league: [], world: [{ userId: 'u9', displayName: 'W', rank: 1, trophies: 3 }] });
+            const typed = area.innerHTML;
+            call('renderLeaguesContent', 1, { leagueRequestType: 1, league: [{ userId: 'u9', displayName: 'W', rank: 1, trophies: 3 }], world: [] });
+            const mine = area.innerHTML;
+            check('#227 Leagues window: legacy flat rows are not shown as a board, the account level does not title the weekly league, no unscoped position footer (says the player is not in the rows) and the column is Trophies', legacy.indexOf('LegacyRow') === -1 && legacy.indexOf('RecordRow') === -1 && typed.indexOf('RecordRow') === -1 &&
+                mine.indexOf('Kraken') === -1 && mine.indexOf('lm-lg-banner-title">lmx.ui.myLeague<') !== -1 && typed.indexOf('98765') === -1 && typed.indexOf('#7') === -1 &&
+                typed.indexOf('lmx.ui.lbSelfNotListed') !== -1 && typed.indexOf('lmx.ui.trophies') !== -1 && typed.indexOf('colWeeklyWinnings') === -1, { legacy: legacy.replace(/\s+/g, ' ').slice(-300), typed: typed.replace(/\s+/g, ' ').slice(-700), mine: mine.replace(/\s+/g, ' ').slice(0, 300) });
+        }
+        /* L5-02/03/04, L7-06: one validated prize schedule; last week is not this week's prize input; a cached row of another account is no tier */
+        {
+            let prizes = [{ positionFrom: 4, positionTo: 10, price: 50, currency: 'coin', place: '4-10' }];
+            let cachedRow = { userId: 'other', leagueName: 'Gold' };
+            const api = { getLeaguesPrizes: () => prizes, getCachedDataLeague: () => cachedRow, getUserInfo: () => null };
+            const { call, mk } = harness({ agarioUID: 'ME1', agarApp: { API: api } });
+            const st = (raw) => String((call('_normalizeLeaguePrizeSchedule', raw) || {}).status);
+            const statuses = [
+                st([{ positionFrom: 1, positionTo: 1, price: null, currency: 'coin' }]), st([{ positionFrom: 1, positionTo: 3, price: 5, currency: 'dna' }, { positionFrom: 3, positionTo: 4, price: 1, currency: 'dna' }]),
+                st([{ positionFrom: 1, positionTo: 1, price: 0, currency: 'coin' }]), st([null]), st([]), st(undefined), st(prizes)
+            ];
+            const podium = String(call('_leaguePrizePodiumHtml', [{ positionFrom: 4, positionTo: 10, price: 50, currency: 'coin', place: '4-10' }]));
+            const self = { userId: 'ME1', displayName: 'Me', rank: 5, trophies: 2, leagueName: 'Silver' };
+            const lastWeek = (call('_resolveOfficialLeaguePrizeData', 1, { leagueRequestType: 2, league: [self] }) || {});
+            const foreign = (call('_resolveOfficialLeaguePrizeData', 1, { leagueRequestType: 1, league: [] }) || {});
+            cachedRow = { userId: 'google$ME1', leagueName: 'Gold' };
+            const own = (call('_resolveOfficialLeaguePrizeData', 1, { leagueRequestType: 1, league: [] }) || {});
+            const area = mk('lm-leagues-content-area');
+            prizes = [null, { positionFrom: 1, positionTo: 1, price: 9, currency: 'coin' }];
+            let threw = '';
+            try {
+                call('renderLeaguesContent', 1, { leagueRequestType: 1, league: [self] });
+            }
+            catch (e) {
+                threw = String(e);
+            }
+            prizes = [{ positionFrom: 4, positionTo: 10, price: 50, currency: 'coin', place: '4-10' }];
+            call('renderLeaguesContent', 1, { leagueRequestType: 1, league: [self] });
+            check('#227 prizes: null, overlapping, 0 and non-object rows are not shown; a 4-10 band is not rank 1; last week\'s response and another account\'s cached row give no prize tier; a null prize row does not break the window', JSON.stringify(statuses) === JSON.stringify(['invalid', 'invalid', 'unsupported', 'invalid', 'empty', 'unavailable', 'ok']) && podium === '—' &&
+                lastWeek.ok === false && lastWeek.reason === 'not-current' && foreign.ok === false && foreign.reason === 'tier-unavailable' &&
+                own.ok === true && own.userTier === 'Gold' && !threw && area.innerHTML.indexOf('1. 50') === -1 && area.innerHTML.indexOf('Silver') !== -1, { statuses, podium, lastWeek, foreign, own, threw });
+        }
+        /* L3-01/02/04: every request settles from its real send; a reopen reuses the one in flight; a cache is the account's own */
+        {
+            const a = harness({});
+            const T = a.h.clock;
+            const seen = [];
+            a.call('_lmSendLeaguesRequest', 1, (s, at) => { seen.push([s, at]); });
+            a.h.clock = T + 1000;
+            a.call('_lmSendLeaguesRequest', 1, (s, at) => { seen.push([s, at]); });
+            a.runTo(T + 20000);
+            const dedup = a.h.sends.filter((s) => s[0] === 1).length;
+            const b = harness({});
+            b.mk('lm-leagues-modal');
+            const U = b.h.clock;
+            const late = [];
+            b.call('_lmSendLeaguesRequest', 2);
+            b.h.clock = U + 100;
+            b.h.refuse = true;
+            b.call('_lmSendLeaguesRequest', 1, (s, at) => { late.push([s, at]); });
+            b.runTo(U + 9000);
+            const c = harness({ agarioUID: 'ME1' });
+            c.mk('lm-leagues-modal');
+            c.mk('lm-leagues-content-area');
+            const status = c.mk('lm-leagues-status');
+            c.fire('leaguesInfoUpdate', { leagueRequestType: 1, league: [{ userId: 'ME1', displayName: 'Me', rank: 1, trophies: 5 }], world: [], country: [], friends: [] });
+            const V = c.h.clock;
+            c.call('_lmSendLeaguesRequest', 2);
+            c.h.clock = V + 1000;
+            c.ctx['_leaguesRequestState'] = 'idle';
+            c.call('_startCurrentLeaguesRequest');
+            c.runTo(V + 5100 + 4999);
+            const before = c.ctx['_leaguesRequestState'];
+            c.runTo(V + 5100 + 5000);
+            const after = c.ctx['_leaguesRequestState'];
+            const cachedMine = c.call('_hasUsableCurrentLeaguesCache');
+            c.ctx['agarioUID'] = 'OTHER';
+            const cachedOther = c.call('_hasUsableCurrentLeaguesCache');
+            check('#227 L3-01/02/04/06: a reopen within the answer time reuses the request in flight (one send), a queued send that is refused settles then, a cached refresh times out 5 s after its real send with a visible notice, and the cache is not another account\'s', dedup === 1 && JSON.stringify(seen) === JSON.stringify([[true, T], [true, T]]) &&
+                JSON.stringify(late) === JSON.stringify([[false, U + 5100]]) &&
+                before === 'loading' && after === 'timeout' && status.innerHTML.indexOf('lmx.ui.lbRefreshFailed') !== -1 && cachedMine === true && cachedOther === false, { sends: a.h.sends, seen, late, before, after, status: status.innerHTML, cachedMine, cachedOther });
+        }
+        /* L7-04, L6-06, L3-10: an account reset closes all four league windows and drops the old session's reserved slot */
+        {
+            const d = harness({});
+            const ids = ['lm-leagues-modal', 'lm-lastweek-modal', 'lm-prizes-modal', 'lm-leaguesinfo-modal'];
+            const wins = ids.map((id) => d.mk(id));
+            const W = d.h.clock;
+            d.call('_lmSendLeaguesRequest', 1);
+            d.h.clock = W + 100;
+            d.call('_lmSendLeaguesRequest', 2);
+            const reserved = d.ctx['_lmLastLeaguesRequestAt'];
+            d.fire('accountDomainRuntimeReset', {});
+            const afterReset = d.ctx['_lmLastLeaguesRequestAt'];
+            d.runTo(W + 20000);
+            check('#227 L7-04/L3-10: an account reset closes Leagues, Last week, More Prizes and Information, cancels the queued request and keeps only the real last send as the cooldown', wins.every((w) => w.removed) && reserved === W + 5100 && afterReset === W && d.h.sends.length === 1, { removed: wins.map((w) => w.id + ':' + w.removed), reserved, afterReset, sends: d.h.sends });
+        }
+        /* L7-01: a league file loaded before its owners is not marked loaded (a later load registers it) */
+        {
+            const e = harness({}, true);
+            delete e.LMx.theme;
+            delete e.LMx.ui;
+            const errs = [];
+            for (const f of ['leagues-core', 'leagues-views', 'leagues-modal']) {
+                try {
+                    vm.runInContext(rd('LMexpress/modules/leagues/' + f + '.js'), e.ctx, { filename: f + '.js' });
+                }
+                catch (err) {
+                    errs.push(f);
+                }
+            }
+            e.LMx.theme = theme;
+            e.LMx.ui = { ensureModalCSS() { } };
+            for (const f of ['leagues-core', 'leagues-views', 'leagues-modal'])
+                vm.runInContext(rd('LMexpress/modules/leagues/' + f + '.js'), e.ctx, { filename: f + '.js' });
+            const lgs = e.LMx.leagues || {};
+            check('#227 L7-01: leagues-core/views/modal loaded before modal-chrome.js throw and register on the next load (not marked loaded empty)', errs.length === 3 && typeof lgs['_projectLeagueBoard'] === 'function' && typeof lgs['showMorePrizesModal'] === 'function' && typeof lgs['showLeaguesModal'] === 'function', { errs, keys: Object.keys(lgs).length });
+        }
+        /* L1-08: a reply with no positive reset time keeps the known deadline */
+        {
+            const prJs = rd('LMexpress/engine/core/rooms/private-rooms.js');
+            const start = prJs.indexOf('window._lmNoteLeaguesReset =');
+            const src = start >= 0 ? prJs.slice(start, prJs.indexOf('\n};', start) + 3) : '';
+            class FixedDate extends Date {
+                static now() { return 5000; }
+            }
+            const pctx = { Number, isFinite, Date: FixedDate, _lmLeaguesResetAt: 99999 };
+            pctx['window'] = pctx;
+            vm.createContext(pctx);
+            vm.runInContext(src, pctx, { filename: 'private-rooms.js#_lmNoteLeaguesReset' });
+            const note = (pctx['_lmNoteLeaguesReset'] || (() => { }));
+            note({ secondsUntilReset: 0 });
+            const z = pctx['_lmLeaguesResetAt'];
+            note({});
+            const m = pctx['_lmLeaguesResetAt'];
+            note({ secondsUntilReset: 60 });
+            const p = pctx['_lmLeaguesResetAt'];
+            check('#227 L1-08: a leagues reply without a positive secondsUntilReset keeps the reset deadline (it was cleared)', !!src && z === 99999 && m === 99999 && p === 65000, { z, m, p });
+        }
+        /* L2-06: the account reset clears the picture / country aliases the Leagues window reads */
+        {
+            const auth = rd('LMexpress/engine/core/agar-config/agar-auth.js');
+            const list = auth.slice(auth.indexOf("'countryCode',"), auth.indexOf("'leagueName'"));
+            check('#227 L2-06: the account reset clears user.picture and user.country with avatarUrl / countryCode', /'picture'/.test(list) && /'country'/.test(list));
+        }
+        /* L7-08: "passed you" only when this account is the passed player */
+        {
+            const paAst = sourceAst.symbols(rd('LMexpress/engine/core/world/proto-account.js'), 'proto-account.js');
+            const notices = [];
+            const pctx = vm.createContext({ console: { log() { }, warn() { } }, Number, String, window: {}, lmT: (k) => k, _lmTH: (k) => k + ' {name}', _lmG2Tag: () => '',
+                application: { escapeHTML: (s) => s } });
+            const host = vm.runInContext('({' + paAst.symbol('_lmProtoLeaguesPass') + '})', pctx);
+            Object.assign(host, { user: { userId: 'google$ME' }, _lmUiNotice: (_t, m) => { notices.push(m); }, _lmUiDocEvent() { } });
+            const pass = host['_lmProtoLeaguesPass'];
+            pass.call(host, { leagueType: 1, playerThatPassed: { userId: 'A', displayName: 'A' }, playerThatWasPassed: { userId: 'B', displayName: 'B' } });
+            const unrelated = notices.length;
+            pass.call(host, { leagueType: 1, playerThatPassed: { userId: 'A', displayName: 'A' }, playerThatWasPassed: { userId: 'facebook$ME', displayName: 'Me' } });
+            check('#227 L7-08: a pass update between two other players makes no "passed you" toast; one that passed this account does', unrelated === 0 && notices.length === 1, notices);
+        }
     }
     /* bh21: a full (QuotaExceededError) or blocked storage: equipping a skin in the shop threw at the saved id
      * before changeSkin (no equip request reached the server), and the banner sync threw out of equipSkin.

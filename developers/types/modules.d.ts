@@ -1686,6 +1686,17 @@ interface Window {
     _resolveOfficialLeaguePrizeData: (tabType: unknown, response: LmLeagueResponse | null | undefined) => LmLeaguePrizeData;
     currentLeagueTab?: number;
     getLeagueTierFromLevel: (level: unknown) => LmLeagueTierInfo;
+    /* #227: the confirmed account's ids / key, its identity, the one board projection, the shared row HTML,
+     * the league stylesheet and the one validated prize schedule */
+    _leagueAccountIds: () => string[];
+    _leagueAccountKey: () => string;
+    _currentLeagueIdentity: () => LmLeagueIdentity | null;
+    _projectLeagueBoard: (rows: unknown) => LmLeagueBoard;
+    _leagueRowsHtml: (board: LmLeagueBoard) => string;
+    _ensureLeagueCSS: () => void;
+    _normalizeLeaguePrizeSchedule: (raw: unknown) => LmLeaguePrizeSchedule;
+    _leaguePrizePodiumHtml: (rows: LmLeaguePrizeRow[]) => string;
+    _leagueCurrencyHtml: (currency: string) => string;
     /* modules/leagues/leagues-modal.js */
     _hasRenderableCurrentLeagueRows: (rows: ArrayLike<LmLeagueEntry | null> | null | undefined) => boolean;
     _hasUsableCurrentLeaguesCache: () => boolean;
@@ -1699,7 +1710,11 @@ interface Window {
     _lmLeaguesModalLoaded?: boolean;
     _lmLeaguesPending?: Record<number, number>;
     _lmLeaguesResetTimer?: null | number;
-    _lmSendLeaguesRequest: (requestType: number) => number;
+    /* onSent(sent, sentAt): once, when the request went out (or the one in flight is reused) or could not be sent */
+    _lmSendLeaguesRequest: (requestType: number, onSent?: (sent: boolean, sentAt: number) => void) => number;
+    _hasUsableLastWeekCache: () => boolean;
+    closeLeaguesModal?: () => void;
+    _openLeagueDialog: (overlay: HTMLElement, onClose?: () => void) => (why?: string) => void;
     _renderCurrentLeaguesRequestState: (icon: string, message: string, withRetry?: boolean | undefined) => void;
     _startCurrentLeaguesRequest: () => void;
     renderLeaguesContent: (tabType: number | undefined, data: LmLeagueResponse | null | undefined) => void;

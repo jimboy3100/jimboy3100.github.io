@@ -306,171 +306,99 @@ window.getAgarVisualQuest =
  * resolver.
  */
 
-window.getAgarLeagueTierFromLevel =
-    /** @param {unknown} level */
-    function (
-        level: unknown
-    ) {
-        var index =
-            window
-                .getAgarConfigIndex();
-
-
-        if (
-            !index ||
-            !Array.isArray(
-                index.leagueTiers
-            )
-        ) {
-            return null;
-        }
-
-
-        var numericLevel =
-            Number(
-                level
-            );
-
-
-        if (
-            !Number.isFinite(
-                numericLevel
-            )
-        ) {
-            numericLevel =
-                1;
-        }
-
-
-        numericLevel =
-            Math.max(
-                1,
-                Math.floor(
-                    numericLevel
-                )
-            );
-
-
-        for (
-            var i = 0;
-            i < index
-                .leagueTiers
-                .length;
-            i++
-        ) {
-            var row =
-                index
-                    .leagueTiers[
-                        i
-                    ];
-
-
-            if (
-                !row ||
-                !row['leagueName']
-            ) {
-                continue;
-            }
-
-
-            var name =
-                String(
-                    row['leagueName']
-                )
-                    .trim();
-
-
-            var id =
-                name
-                    .toLowerCase();
-
-
-            /*
-             * These are leaderboard categories/scopes, not player
-             * account-level tiers.
-             */
-            if (
-                id === 'country' ||
-                id === 'world' ||
-                id === 'friends'
-            ) {
-                continue;
-            }
-
-
-            var levelFrom =
-                Number(
-                    row['levelFrom']
-                );
-
-
-            var levelTo =
-                Number(
-                    row['levelTo']
-                );
-
-
-            if (
-                !Number.isFinite(
-                    levelFrom
-                ) ||
-                !Number.isFinite(
-                    levelTo
-                )
-            ) {
-                continue;
-            }
-
-
-            if (
-                numericLevel >=
-                    levelFrom &&
-                numericLevel <=
-                    levelTo
-            ) {
-                return {
-                    id:
-                        id,
-
-                    configName:
-                        name,
-
-                    name:
-                        /\bleague$/i.test(
-                            name
-                        )
-                            ? name
-                            : (
-                                name +
-                                ' League' /* i18n-ok: league tier suffix strip */
-                            ),
-
-                    levelFrom:
-                        levelFrom,
-
-                    levelTo:
-                        levelTo,
-
-                    spread:
-                        Number(
-                            row['spread']
-                        ) ||
-                        0,
-
-                    topSize:
-                        Number(
-                            row['topSize']
-                        ) ||
-                        0,
-
-                    raw:
-                        row
-                };
-            }
-        }
-
-
-        return null;
+/*
+ * #227 L1-01/02/03: one validated reader of the "Leagues - Tiers" rows for both lookups. A row counts
+ * only with a tier name (not one of the country / world / friends scopes, not a sentinel) and whole
+ * positive level bounds in order; spread / topSize stay null when the row has no valid value (they were
+ * read as 0). A level is a whole positive number (a digit string from the config too); anything else
+ * (missing, 0, -1, 39.9, true, NaN) is no tier, it is not level 1. A level or a name that two valid rows
+ * claim (overlapping ranges, a repeated name) is no tier either: no precedence is guessed. No level range
+ * is written here: they all come from the config, without a highest level.
+ */
+(function () {
+    type LeagueTierRow = {
+        id: string;
+        configName: string;
+        name: string;
+        levelFrom: number;
+        levelTo: number;
+        spread: number | null;
+        topSize: number | null;
+        raw: LmGcField;
     };
+    function tierInt(value: unknown, min: number): number | null {
+        var n = typeof value === 'number' ? value
+            : (typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value.trim()) : NaN);
+        return Number.isSafeInteger(n) && n >= min ? n : null;
+    }
+    /* Fox, fox_league, "Fox League" and "  FOX league " are one tier key: fox */
+    function tierKey(value: unknown): string {
+        if (typeof value !== 'string') return '';
+        return value.replace(/_/g, ' ').trim().replace(/\s+/g, ' ')
+            .replace(/\s*\bleague$/i, '').trim().toLowerCase();
+    }
+    function isScopeKey(key: string): boolean {
+        return key === 'country' || key === 'world' || key === 'friends';
+    }
+    function readTier(row: LmAgarConfigRow | null | undefined): LeagueTierRow | null {
+        if (!row || typeof row !== 'object') return null;
+        var leagueName = row['leagueName'];
+        if (typeof leagueName !== 'string') return null;
+        var configName = leagueName.trim();
+        var id = tierKey(configName);
+        var levelFrom = tierInt(row['levelFrom'], 1);
+        var levelTo = tierInt(row['levelTo'], 1);
+        if (!id || isScopeKey(id) || id === 'undefined' || id === 'null' || id === 'na' ||
+            levelFrom === null || levelTo === null || levelFrom > levelTo) return null;
+        var spaced = configName.replace(/_/g, ' ');
+        return {
+            id: id,
+            configName: configName,
+            name: /\bleague$/i.test(spaced) ? spaced : spaced + ' League', /* i18n-ok: config tier name, the league word of the config */
+            levelFrom: levelFrom,
+            levelTo: levelTo,
+            spread: tierInt(row['spread'], 0),
+            topSize: tierInt(row['topSize'], 1),
+            raw: row
+        };
+    }
+    function validTiers(): LeagueTierRow[] {
+        var index = typeof window.getAgarConfigIndex === 'function' ? window.getAgarConfigIndex() : null;
+        var rows = index && Array.isArray(index.leagueTiers) ? index.leagueTiers : [];
+        var tiers: LeagueTierRow[] = [];
+        for (var i = 0; i < rows.length; i++) {
+            var tier = readTier(rows[i]);
+            if (tier) tiers.push(tier);
+        }
+        return tiers;
+    }
+    function only(tiers: LeagueTierRow[], match: (tier: LeagueTierRow) => boolean): LeagueTierRow | null {
+        var found: LeagueTierRow | null = null;
+        for (var i = 0; i < tiers.length; i++) {
+            var tier = tiers[i] as LeagueTierRow;
+            if (!match(tier)) continue;
+            if (found) return null;
+            found = tier;
+        }
+        return found;
+    }
+    function uniqueName(tiers: LeagueTierRow[], tier: LeagueTierRow | null): LeagueTierRow | null {
+        return tier && only(tiers, function (t) { return t.id === tier.id; }) === tier ? tier : null;
+    }
+    /* the account level's tier (an estimate of the weekly league, which the server assigns) */
+    window.getAgarLeagueTierFromLevel = function (level: unknown) {
+        var lv = tierInt(level, 1);
+        if (lv === null) return null;
+        var tiers = validTiers();
+        var at = lv;
+        return uniqueName(tiers, only(tiers, function (t) { return at >= t.levelFrom && at <= t.levelTo; }));
+    };
+    /* the tier of a weekly league name from the server (its own row, not the row of its first level) */
+    window.getAgarLeagueTierFromName = function (leagueName: unknown) {
+        var key = tierKey(leagueName);
+        if (!key || isScopeKey(key)) return null;
+        return only(validTiers(), function (t) { return t.id === key; });
+    };
+})();
 
 window._lmCore_config_events = true;

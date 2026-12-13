@@ -459,8 +459,22 @@ interface LmLeaguePrize {
 /* _resolveOfficialLeaguePrizeData (leagues-core.js); api / user: agar.io's API and getUserInfo() (untyped game code) */
 interface LmLeaguePrizeData {
     ok: boolean; reason: string; api: LmMiniclipApi | null; user: LmAgarOfficialUser | null | undefined; userTier: string; league: string; total: number;
+    /* #227 L5-05: total is the official client's 100 for an empty board, not a player count */
+    totalIsEstimate: boolean;
     entries: LmLeagueEntry[]; prizes: LmLeaguePrize[]; error?: unknown;
 }
+/* #227 L5-02/03: a validated prize row (_normalizeLeaguePrizeSchedule): whole positive positions, a whole quantity, coin or dna */
+type LmLeaguePrizeRow = { positionFrom: number; positionTo: number; price: number; currency: 'coin' | 'dna'; place: string };
+interface LmLeaguePrizeSchedule { status: 'ok' | 'unavailable' | 'empty' | 'invalid' | 'unsupported'; rows: LmLeaguePrizeRow[]; }
+/* #227 (Agent 4): a board row as _projectLeagueBoard reads it: the server's numbers or null (unknown), a
+ * two-letter country or '', the player's own row (self) only by his account id and only once (conflict: the
+ * same id came with other values) */
+interface LmLeagueBoardRow {
+    userId: string; name: string; rank: number | null; level: number | null; trophies: number | null;
+    country: string; avatar: string; leagueName: string; self: boolean; conflict: boolean;
+}
+/* absent: no array; empty: []; invalid: rows that were none readable; selfIndex: -1 unless one own row */
+interface LmLeagueBoard { state: 'absent' | 'empty' | 'rows' | 'invalid'; rows: LmLeagueBoardRow[]; selfIndex: number; }
 /* window._leagueCurrentUserIdentity (leagues-core.js _captureLeagueCurrentUserIdentity): the player's
  * own row of My League, resolved once; the row's fields as they come, the source of the match and
  * when it was taken (ms) */
@@ -468,13 +482,15 @@ interface LmLeagueIdentity {
     normalizedId: string; userId: LmLeagueField; displayName: LmLeagueField; level: LmLeagueField;
     countryCode: LmLeagueField; avatarUrl: LmLeagueField; leagueName: LmLeagueField;
     source: string; capturedAt: number;
+    /* #227 L2-05: the account (_leagueAccountKey) it was taken for; another account's is dropped */
+    accountKey: string;
 }
 interface LmLeagues {
     /* leagues-core.js; currentLeagueTab: the open tab as switchLeagueTab (leagues-modal.js) last set it
      * (also window.currentLeagueTab): 1 my league, 2 country, 3 world, 4 friends */
     currentLeagueTab?: number;
     getLeagueTierFromLevel?: (level: unknown) => unknown;
-    getLeagueTierFromName?: (leagueName: unknown) => { name: unknown; gradient: string; [field: string]: unknown } | null;
+    getLeagueTierFromName?: (leagueName: unknown) => LmLeagueTierInfo | null;
     _escapeLeagueHtmlText?: (value: unknown) => string;
     _normalizeLeagueCountryCode?: (value: unknown) => string;
     _normalizeLeagueIdentityId?: (value: unknown) => string;
@@ -485,6 +501,15 @@ interface LmLeagues {
     _isLeagueCurrentUser?: (entry: LmLeagueEntry | null | undefined, currentUserName: unknown, isOfficialEntry: unknown) => boolean;
     _normalizeLeagueAvatarUrl?: (value: unknown) => string;
     _resolveOfficialLeaguePrizeData?: (tabType: unknown, response: LmLeagueResponse | null | undefined) => LmLeaguePrizeData;
+    _leagueAccountIds?: () => string[];
+    _leagueAccountKey?: () => string;
+    _currentLeagueIdentity?: () => LmLeagueIdentity | null;
+    _projectLeagueBoard?: (rows: unknown) => LmLeagueBoard;
+    _leagueRowsHtml?: (board: LmLeagueBoard) => string;
+    _ensureLeagueCSS?: () => void;
+    _normalizeLeaguePrizeSchedule?: (raw: unknown) => LmLeaguePrizeSchedule;
+    _leaguePrizePodiumHtml?: (rows: LmLeaguePrizeRow[]) => string;
+    _leagueCurrencyHtml?: (currency: string) => string;
     /* leagues-modal.js */
     renderLeaguesContent?: (tabType: number | undefined, data: LmLeagueResponse | null | undefined) => void;
     _hasRenderableCurrentLeagueRows?: (rows: ArrayLike<LmLeagueEntry | null> | null | undefined) => boolean;
@@ -492,7 +517,10 @@ interface LmLeagues {
     _renderCurrentLeaguesRequestState?: (icon: string, message: string, withRetry?: boolean) => void;
     _leaguesNoDataMessage?: (message: string) => string;
     retryCurrentLeaguesRequest?: () => void;
-    _lmSendLeaguesRequest?: (requestType: number) => number;
+    _lmSendLeaguesRequest?: (requestType: number, onSent?: (sent: boolean, sentAt: number) => void) => number;
+    _hasUsableLastWeekCache?: () => boolean;
+    closeLeaguesModal?: () => void;
+    _openLeagueDialog?: (overlay: HTMLElement, onClose?: () => void) => (why?: string) => void;
     _startCurrentLeaguesRequest?: () => void;
     switchLeagueTab?: (tabType: unknown) => void;
     showLeaguesModal?: () => void;

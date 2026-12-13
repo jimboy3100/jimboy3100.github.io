@@ -652,6 +652,10 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
                 'equippedSkin',
                 'avatarUrl',
                 'countryCode',
+                /* #227 L2-06: the aliases user-info.js fills next to avatarUrl / countryCode, which the
+                 * Leagues window reads first: cleared with them, not left from the old account */
+                'picture',
+                'country',
                 'leagueName'
             ].forEach(function (key) {
                 if (key in user) {

@@ -684,7 +684,8 @@
                         if (lpuType) this._lmUiNotice('info', _lmG2Tag('league') + lpuSay('leaguePassMe', '', application.escapeHTML(String(passedWho.displayName))), '', LPU_PRIVATE);
                         else
                         this._lmUiNotice('info', _lmG2Tag('league') + lmT('game2.leaguePassMe', [application.escapeHTML(String(passedWho.displayName))]), '', LPU_PRIVATE);
-                    } else if (passedBy && passedBy.displayName && !isMe(passedBy)) {
+                    /* #227 L7-08: "passed you" only when the passed player is this account (it was any pair) */
+                    } else if (passedBy && passedBy.displayName && !isMe(passedBy) && isMe(passedWho)) {
                         if (lpuType) this._lmUiNotice('info', _lmG2Tag('league') + lpuSay('leaguePassYou', '', application.escapeHTML(String(passedBy.displayName))), '', LPU_PRIVATE);
                         else
                         this._lmUiNotice('info', _lmG2Tag('league') + lmT('game2.leaguePassYou', [application.escapeHTML(String(passedBy.displayName))]), '', LPU_PRIVATE);

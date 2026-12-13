@@ -1059,8 +1059,11 @@ if (typeof window.lmT !== 'function') window.lmT =  function (key: string) { ret
 /* League reset countdown: secondsUntilReset (login field 19, leagues reply field 6) kept as an absolute time. */
 window._lmNoteLeaguesReset = /* login field 19 / leagues reply (server data) */ function (info: { secondsUntilReset?: unknown } | null | undefined) {
     if (!info) return;
-    var secs = Number(info.secondsUntilReset) || 0;
-    window._lmLeaguesResetAt = secs > 0 ? Date.now() + secs * 1000 : 0;
+    var secs = Number(info.secondsUntilReset);
+    /* #227 L1-08: a reply without a positive time (the field left out decodes as 0) says nothing about the
+     * reset: it keeps the known deadline instead of clearing it (an account reset clears it, agar-auth.js) */
+    if (!(secs > 0 && isFinite(secs))) return;
+    window._lmLeaguesResetAt = Date.now() + secs * 1000;
 };
 /* Chat popups had no limit: a spammer could cover the screen for 15 s per message.
  * Keep the newest 6 chat/command popups (system popups are not touched). */

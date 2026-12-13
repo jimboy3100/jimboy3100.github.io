@@ -55,7 +55,7 @@ load as classic core scripts, in this order in `play.html` and the
   reward formatting (`getAgarSoftPurchaseInfo`, `getAgarBoostInfo`, `getAgarPotionInfo`,
   `buyAgarPremiumPotion`, `formatAgarProduct`, `formatAgarReward`).
 - `config-events.js`: timed events, visual quests and the config-driven league tier
-  (`getAgarTimedEventInfo`, `getAgarVisualQuest`, `getAgarLeagueTierFromLevel`).
+  (`getAgarTimedEventInfo`, `getAgarVisualQuest`, `getAgarLeagueTierFromLevel`, `getAgarLeagueTierFromName`: the one validated "Leagues - Tiers" reader).
 - `config-economy.js`: the GameConfiguration init (`_initGameConfigSections`): `window.LMAgarGameConfiguration`,
   `window.GameConfiguration` and the derived globals (`EquippableSkins`, `FreeSkins`, `LeaguesTiersConfig`,
   `WalletSoftPurchasesConfig` and the others); the leagues response bridge (`userLeaguesInfoResponse`) and
