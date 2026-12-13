@@ -2341,8 +2341,27 @@ function hudUnitTests() {
     check('HU1 the HUD shows a time objective (unit ms or seconds) as m:ss or h:mm:ss, every other unit and an API 2 row as the whole number; never the raw milliseconds', want.every(w => lines.indexOf(w) >= 0) && !/1800000|600000|5400000/.test(lines), lines);
     check('HU2 the profile\'s Today view and the HUD share one row text (objectiveText)', B.objectiveText(row('Qualified clan play', 0, 1800000, 'ms')) === 'Qualified clan play: 0:00 / 30:00', B.objectiveText(row('Qualified clan play', 0, 1800000, 'ms')));
 }
-function cloudPage(server, uid, user) {
-    const p = profilePage();
+function serverMerge(old, body) {
+    const inc = JSON.parse(body);
+    if (inc.v !== 1 || typeof inc.scope !== 'string' || !Array.isArray(inc.awards))
+        return { status: 400, responseText: 'Bad record' };
+    const all = new Map();
+    if (old !== undefined && old.trim() !== '') {
+        const o = JSON.parse(old);
+        if (o.v !== 1 || o.scope !== inc.scope)
+            return { status: 409, responseText: 'Record of another scope or format' };
+        for (const t of o.awards)
+            if (!all.has(t[0] + '|' + t[1] + '|' + t[2]))
+                all.set(t[0] + '|' + t[1] + '|' + t[2], t);
+    }
+    for (const t of inc.awards)
+        if (!all.has(t[0] + '|' + t[1] + '|' + t[2]))
+            all.set(t[0] + '|' + t[1] + '|' + t[2], t);
+    const list = [...all.values()].sort((a, b) => a[0] !== b[0] ? b[0] - a[0] : a[1] !== b[1] ? (a[1] < b[1] ? 1 : -1) : b[2] - a[2]).slice(0, 2000);
+    return { status: 200, responseText: JSON.stringify({ v: 1, scope: inc.scope, awards: list }) };
+}
+function cloudPage(server, uid, user, base) {
+    const p = base || profilePage();
     if (uid !== null) {
         p.ctx['loggedIn'] = true;
         p.ctx['agarioUID'] = uid;
@@ -2368,8 +2387,28 @@ function cloudPage(server, uid, user) {
             cloudRequest(method, headers, body, cb, timeout) {
                 server.calls.push({ method, headers: { ...headers }, body, timeout });
                 const key = headers['username'] + '|' + (headers['lm-record'] || '');
-                if (server.mode === 'hang') {
+                if (server.mode === 'hang' || (method === 'POST' && server.mode === 'ok' && server.post === 'hang')) {
                     server.hung.push(cb);
+                    return;
+                }
+                if (method === 'GET' && server.mode === 'ok' && server.holdGets) {
+                    const r = server.records.get(key);
+                    server.gated.push(() => cb(r === undefined ? { status: 404, responseText: 'Not Found' } : { status: 200, responseText: r }));
+                    return;
+                }
+                /* a held write is applied (merged or replaced) when it is released, in the order the test picks */
+                if (method === 'POST' && server.mode === 'ok' && server.post === 'ok' && server.holdPosts) {
+                    server.gated.push(() => {
+                        if (!server.merge) {
+                            server.records.set(key, String(body));
+                            cb({ status: 200, responseText: 'OK' });
+                            return;
+                        }
+                        const m = serverMerge(server.records.get(key), String(body));
+                        if (m.status === 200)
+                            server.records.set(key, m.responseText);
+                        cb(m);
+                    });
                     return;
                 }
                 void Promise.resolve().then(() => {
@@ -2379,6 +2418,17 @@ function cloudPage(server, uid, user) {
                     }
                     if (server.mode === '401') {
                         cb({ status: 401, responseText: 'Login not verified' });
+                        return;
+                    }
+                    if (method === 'POST' && server.post === '503') {
+                        cb({ status: 503, responseText: 'Service Unavailable' });
+                        return;
+                    }
+                    if (method === 'POST' && server.merge) {
+                        const m = serverMerge(server.records.get(key), String(body));
+                        if (m.status === 200)
+                            server.records.set(key, m.responseText);
+                        cb(m);
                         return;
                     }
                     if (method === 'POST') {
@@ -2393,7 +2443,7 @@ function cloudPage(server, uid, user) {
         } };
     return cp;
 }
-function newServer() { return { records: new Map(), calls: [], mode: 'ok', hung: [] }; }
+function newServer() { return { records: new Map(), calls: [], mode: 'ok', hung: [], post: 'ok', merge: false, holdGets: false, holdPosts: false, gated: [] }; }
 const awardIds = (p) => [...(p.idb.data.get('awards') || new Map()).keys()].sort();
 /* one sync: the open's timer fired, then everything it started has settled */
 async function cloudSyncNow(c, open = true) {
@@ -2534,6 +2584,235 @@ async function cloudTests() {
     const awardedFn = lg.slice(lg.indexOf('function awarded('), lg.indexOf('function refreshViews('));
     const spawnFn = lg.slice(lg.indexOf('function spawn('), lg.indexOf('/* ---- display ---- */'));
     check('CS7 an award is written back a little after it is earned (debounced, a timer only) and a spawn only starts the timer (no request, no wait on the game path)', /cloudSoon\(CLOUD_AWARD_MS\)/.test(awardedFn) && /CLOUD_AWARD_MS = 10000/.test(lg) && /cloudOpen\(\);/.test(spawnFn) && !/await|cloudSync\(|cloudRequest\(/.test(spawnFn), [awardedFn.length, spawnFn.length]);
+    await cloudReviewTests();
+}
+/* #223 review 7674885147: DC-R01 two devices at once, DC-R02 a failed write, DC-R03 an account change
+ * during a sync, DC-R04 the tracked day's awards from another device after its tracker detached */
+const recIds = (srv, key = 'g1|daily-challenges') => {
+    const r = srv.records.get(key);
+    return r === undefined ? [] : JSON.parse(r).awards.map(t => t.slice(0, 3).join('|') + '@' + t[5]).sort();
+};
+const ledgerOf = (p) => JSON.stringify([...(p.idb.data.get('awards') || new Map()).entries()]);
+/* both devices read the record as it is before either writes; then their writes reach the server in
+ * the given order (X's first, or Y's first) */
+async function crossing(srv, X, Y, yFirst) {
+    srv.holdGets = true;
+    srv.holdPosts = true;
+    await X.p.game().profile(line());
+    await Y.p.game().profile(line());
+    X.fire(3000);
+    Y.fire(3000);
+    await quiet();
+    const gets = srv.gated.splice(0);
+    srv.holdGets = false;
+    /* X's read answered, its write held; then Y's */
+    for (const g of gets) {
+        g();
+        await quiet();
+        await settle();
+        await quiet();
+    }
+    const posts = srv.gated.splice(0);
+    srv.holdPosts = false;
+    for (const w of yFirst ? posts.slice().reverse() : posts) {
+        w();
+        await quiet();
+        await settle();
+        await quiet();
+    }
+}
+async function cloudReviewTests() {
+    /* DC-R01: from the same (empty) record, X and Y write their own award at once */
+    const runPair = async (merge, yFirst, initial, x, y) => {
+        const srv = newServer();
+        srv.merge = merge;
+        if (initial !== null)
+            srv.records.set('g1|daily-challenges', initial);
+        const X = cloudPage(srv, 'u1', 'g1'), Y = cloudPage(srv, 'u1', 'g1');
+        storeAwards(X.p, x);
+        storeAwards(Y.p, y);
+        await crossing(srv, X, Y, yFirst);
+        return { srv, X, Y, posts: srv.calls.filter(c => c.method === 'POST').length };
+    };
+    const legacy = await runPair(false, false, null, [award('agario:u1', 2027, '06-15', 1, 11)], [award('agario:u1', 2027, '06-14', 2, 22)]);
+    const pair = await runPair(true, false, null, [award('agario:u1', 2027, '06-15', 1, 11)], [award('agario:u1', 2027, '06-14', 2, 22)]);
+    const pairIds = recIds(pair.srv), xIds = awardIds(pair.X.p), yIds = awardIds(pair.Y.p);
+    check('CS8 DC-R01 two devices write at once from the same empty record: with the deployed merge both awards stay in the shared record (a plain replace kept one); the device that wrote second gets the other\'s award from the answer, no toast', recIds(legacy.srv).length === 1 && legacy.posts === 2 && pair.posts === 2 &&
+        pairIds.join() === '2027|06-14|2@22,2027|06-15|1@11' && xIds.indexOf('agario:u1|2027|06-15|1') >= 0 && yIds.indexOf('agario:u1|2027|06-14|2') >= 0 &&
+        xIds.length === 1 && yIds.length === 2 && !pair.X.p.toasts.length && !pair.Y.p.toasts.length, [recIds(legacy.srv), pairIds, xIds, yIds]);
+    /* existing awards, overlapping ids, the other order */
+    const initial = JSON.stringify({ v: 1, scope: 'agario:u1', awards: [[2027, '01-01', 1, 1, 1, 7]] });
+    const xs = [award('agario:u1', 2027, '01-01', 1, 99), award('agario:u1', 2027, '06-10', 2, 10)];
+    const ys = [award('agario:u1', 2027, '06-10', 2, 20), award('agario:u1', 2027, '06-11', 3, 30)];
+    const over = await runPair(true, true, initial, xs, ys);
+    const oIds = recIds(over.srv), xLed = over.X.p.idb.data.get('awards');
+    check('CS9 DC-R01 with stored awards and overlapping ids, the second device first: one copy per id, the stored copy of an id kept (01-01 at 7), the first write\'s copy of 06-10 (Y, at 20), Y\'s 06-11 added; X\'s own copies stay as they are', oIds.join() === '2027|01-01|1@7,2027|06-10|2@20,2027|06-11|3@30' &&
+        (xLed.get('agario:u1|2027|01-01|1') || {})['at'] === 99 && (xLed.get('agario:u1|2027|06-10|2') || {})['at'] === 10, [oIds, [...xLed.keys()]]);
+    /* failed writes: nothing stored, both ledgers unchanged, both keep their write due */
+    const fsrv = newServer();
+    fsrv.merge = true;
+    fsrv.post = '503';
+    const FX = cloudPage(fsrv, 'u1', 'g1'), FY = cloudPage(fsrv, 'u1', 'g1');
+    storeAwards(FX.p, [award('agario:u1', 2027, '06-15', 1, 1)]);
+    storeAwards(FY.p, [award('agario:u1', 2027, '06-14', 2, 2)]);
+    const fxB = ledgerOf(FX.p), fyB = ledgerOf(FY.p);
+    await crossing(fsrv, FX, FY, false);
+    check('CS10 DC-R01 failed writes (503) at once: the record stays absent, both local ledgers are unchanged and both keep their write due (a retry timer)', !fsrv.records.has('g1|daily-challenges') && ledgerOf(FX.p) === fxB && ledgerOf(FY.p) === fyB && FX.held().indexOf(30000) >= 0 && FY.held().indexOf(30000) >= 0, [fsrv.calls.map(c => c.method), FX.held(), FY.held()]);
+    /* DC-R02: the read works, the write fails (503, then a timeout): not synced, retried by the timer, then accepted */
+    const r2 = newServer(), H = cloudPage(r2, 'u1', 'g1');
+    r2.merge = true;
+    r2.post = '503';
+    storeAwards(H.p, [award('agario:u1', 2027, '06-15', 1, 1)]);
+    await cloudSyncNow(H);
+    const c503 = r2.calls.map(c => c.method).join(), held503 = H.held().join();
+    await H.p.game().profile(line()); /* reopened: the retry timer stays the one sync due */
+    const heldReopen = H.held().join();
+    r2.post = 'hang';
+    H.fire(30000);
+    await quiet();
+    const hungPost = r2.hung.length, backstop = H.fire(16000);
+    await quiet();
+    await settle();
+    await quiet();
+    const heldTimeout = H.held().join();
+    r2.post = 'ok';
+    const k = r2.calls.length;
+    H.fire(60000);
+    await quiet();
+    await settle();
+    await quiet();
+    const accepted = r2.calls.slice(k).map(c => c.method).join(), recH = recIds(r2);
+    await H.p.game().profile(line()); /* now synced: no sync is started */
+    const heldFresh = H.held().join();
+    /* a server that keeps failing: the timer tries at most 4 times (30, 60, 120, 240 s), then waits for a trigger */
+    const r2b = newServer(), J = cloudPage(r2b, 'u1', 'g1');
+    r2b.mode = 'fail';
+    storeAwards(J.p, [award('agario:u1', 2027, '06-15', 1, 1)]);
+    await cloudSyncNow(J);
+    const tries = [];
+    for (const ms of [30000, 60000, 120000, 240000]) {
+        tries.push(String(J.fire(ms)));
+        await quiet();
+        await settle();
+        await quiet();
+    }
+    check('CS11 DC-R02 a read that works and a write refused (503) or timed out leave the scope unsynced: the same timer retries (30 s, then 60 s), a reopen adds no sync, the accepted write stores the award and only then is the scope synced; a failing server is retried at most 4 times', c503 === 'GET,POST' && held503 === '30000' && heldReopen === '30000' && hungPost === 1 && backstop === 1 && heldTimeout === '60000' &&
+        accepted === 'GET,POST' && recH.join() === '2027|06-15|1@1' && heldFresh === '' &&
+        tries.join() === '1,1,1,1' && J.held().length === 0 && r2b.calls.length === 5, [c503, held503, heldReopen, hungPost, backstop, heldTimeout, accepted, recH, heldFresh, tries, J.held(), r2b.calls.length]);
+    /* DC-R03: A's sync runs, the account changes to B and the profile opens: B syncs once after it, with B's login only */
+    const r3 = newServer();
+    r3.records.set('g1|daily-challenges', JSON.stringify({ v: 1, scope: 'agario:u1', awards: [[2027, '06-15', 1, 1, 1, 5]] }));
+    r3.records.set('g2|daily-challenges', JSON.stringify({ v: 1, scope: 'agario:u2', awards: [[2027, '06-14', 2, 2, 1, 6]] }));
+    const M = cloudPage(r3, 'u1', 'g1');
+    const toB = () => { M.p.ctx['agarioUID'] = 'u2'; M.login = { user: 'g2', auth: 'google:g2' }; };
+    r3.mode = 'hang';
+    await M.p.game().profile(line());
+    M.fire(3000);
+    await quiet();
+    toB();
+    await M.p.game().profile(line());
+    await M.p.game().profile(line()); /* repeated opens: still one follow-up */
+    const heldBusy = M.held().filter(ms => ms !== 16000).join(); /* (16000: the hanging read's backstop) */
+    r3.mode = 'ok';
+    r3.hung.splice(0).forEach(cb => cb({ status: 200, responseText: r3.records.get('g1|daily-challenges') }));
+    await quiet();
+    await settle();
+    await quiet();
+    const heldAfterA = M.held().join(), fired = M.fire(3000);
+    await quiet();
+    await settle();
+    await quiet();
+    const bCalls = r3.calls.map(c => c.headers['username'] + ' ' + c.method).join(), mIds = awardIds(M.p);
+    /* A -> B -> A: A's sync completes for A, nothing for B, no second sync */
+    const N = cloudPage(r3, 'u1', 'g1');
+    const nToB = () => { N.p.ctx['agarioUID'] = 'u2'; N.login = { user: 'g2', auth: 'google:g2' }; };
+    const nToA = () => { N.p.ctx['agarioUID'] = 'u1'; N.login = { user: 'g1', auth: 'google:g1' }; };
+    const n0 = r3.calls.length;
+    r3.mode = 'hang';
+    await N.p.game().profile(line());
+    N.fire(3000);
+    await quiet();
+    nToB();
+    await N.p.game().profile(line());
+    nToA();
+    await N.p.game().profile(line());
+    r3.mode = 'ok';
+    r3.hung.splice(0).forEach(cb => cb({ status: 200, responseText: r3.records.get('g1|daily-challenges') }));
+    await quiet();
+    await settle();
+    await quiet();
+    const abaHeld = N.held().join(), abaCalls = r3.calls.slice(n0).map(c => c.headers['username'] + ' ' + c.method).join(), nIds = awardIds(N.p);
+    /* logout during the sync: it ends, no follow-up */
+    const O = cloudPage(r3, 'u1', 'g1');
+    const o0 = r3.calls.length;
+    r3.mode = 'hang';
+    await O.p.game().profile(line());
+    O.fire(3000);
+    await quiet();
+    O.p.ctx['loggedIn'] = false;
+    O.p.ctx['agarioUID'] = null;
+    O.login = null;
+    await O.p.game().profile(line());
+    r3.mode = 'ok';
+    r3.hung.splice(0).forEach(cb => cb({ status: 200, responseText: r3.records.get('g1|daily-challenges') }));
+    await quiet();
+    await settle();
+    await quiet();
+    const outHeld = O.held().join(), outCalls = r3.calls.slice(o0).length, oIds2 = awardIds(O.p);
+    check('CS12 DC-R03 an account change and profile opens during a sync: A\'s sync ends unmerged, B syncs once afterwards with B\'s own login and record (no click or spawn); A->B->A completes A only with no second sync; a logout ends it with no follow-up; no account\'s awards reach another', heldBusy === '' && heldAfterA === '3000' && fired === 1 && bCalls === 'g1 GET,g2 GET' && mIds.join() === 'agario:u2|2027|06-14|2' &&
+        abaHeld === '' && abaCalls === 'g1 GET' && nIds.join() === 'agario:u1|2027|06-15|1' &&
+        outHeld === '' && outCalls === 1 && oIds2.length === 0 &&
+        JSON.parse(r3.records.get('g1|daily-challenges') || '{}').scope === 'agario:u1' && JSON.parse(r3.records.get('g2|daily-challenges') || '{}').scope === 'agario:u2', [heldBusy, heldAfterA, fired, bCalls, mIds, abaHeld, abaCalls, nIds, outHeld, outCalls, oIds2]);
+    /* DC-R04: device A earned today's slot 3; B tracks today (06-15): the award waits for B's tracker, then appears once after it detaches */
+    const r4 = newServer();
+    r4.records.set('g1|daily-challenges', JSON.stringify({ v: 1, scope: 'agario:u1', awards: [[2027, '06-15', 3, 3, 1, 5], [2027, '06-01', 1, 1, 1, 4]] }));
+    const tracked = () => {
+        const c = cloudPage(r4, 'u1', 'g1', page([{ date: '06-15', revision: 1 }], 'none'));
+        c.p.ctx['lmT'] = vars;
+        return c;
+    };
+    const T = tracked();
+    T.p.conn.play = true;
+    T.p.conn._lmLife = 1;
+    T.p.game().spawn(T.p.conn);
+    await until(() => !!T.p.hooks());
+    await quiet();
+    const t0 = r4.calls.length;
+    T.fire(3000); /* the spawn's sync */
+    await quiet();
+    await settle();
+    await quiet();
+    const whileTracked = awardIds(T.p), heldTracked = T.held().indexOf(3000) >= 0;
+    await T.p.game().stop();
+    await quiet();
+    const followed = T.fire(3000);
+    await quiet();
+    await settle();
+    await quiet();
+    const afterIds = awardIds(T.p), tCalls = r4.calls.slice(t0).map(c => c.method).join(), again4 = T.fire(3000);
+    const tDays = (T.p.idb.data.get('days') || new Map());
+    /* the account changes before the tracker detaches: nothing is added for the old account */
+    const U = tracked();
+    U.p.conn.play = true;
+    U.p.conn._lmLife = 1;
+    U.p.game().spawn(U.p.conn);
+    await until(() => !!U.p.hooks());
+    await quiet();
+    U.fire(3000);
+    await quiet();
+    await settle();
+    await quiet();
+    U.p.ctx['agarioUID'] = 'u9';
+    const u0 = r4.calls.length;
+    await U.p.game().stop();
+    await quiet();
+    const uFired = U.fire(3000);
+    await quiet();
+    await settle();
+    await quiet();
+    check('CS13 DC-R04 another device\'s award of the tracked day waits for the tracker (never inserted under it), then one sync after the tracker detaches adds it once (no toast, no day record changed, no further sync); an account change before the detach drops the follow-up', whileTracked.join() === 'agario:u1|2027|06-01|1' && !heldTracked && followed === 1 && afterIds.join() === 'agario:u1|2027|06-01|1,agario:u1|2027|06-15|3' &&
+        tCalls === 'GET,GET' && again4 === 0 && !T.p.toasts.some(t => /^success:/.test(t)) && ![...tDays.keys()].some(d => /\|06-15\|3$/.test(d)) &&
+        uFired === 0 && r4.calls.length === u0 && awardIds(U.p).join() === 'agario:u1|2027|06-01|1', [whileTracked, heldTracked, followed, afterIds, tCalls, again4, T.p.toasts, [...tDays.keys()], uFired, r4.calls.length - u0, awardIds(U.p)]);
 }
 async function trophyDbCloseTests() {
     const idb = fakeIndexedDB({ fail: false });

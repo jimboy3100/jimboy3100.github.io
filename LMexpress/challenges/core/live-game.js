@@ -1581,8 +1581,10 @@
         }
         finally {
             clearTimeout(timer);
-            if (g === gen)
+            if (g === gen) {
                 checking = false;
+                cloudReleased();
+            }
         }
     }
     /* API 3, another tab tracks: off the SDK's callback stack, and only while activation g is still
@@ -1596,8 +1598,10 @@
         const a = act;
         gen++;
         checking = false;
-        if (!a)
+        if (!a) {
+            cloudReleased();
             return;
+        }
         endLife('stop');
         act = null;
         competitionDay = false;
@@ -1638,6 +1642,8 @@
             await a.stop();
         }
         catch (e) { /* stopping never reaches the game */ }
+        /* detached, its lease released: the awards of its day from another device (a timer only) */
+        cloudReleased();
     }
     /* UTC midnight during a live game (#223 B1): today's tracking ends (its last update is not counted), then the
      * next UTC day's category starts in the same game, without waiting for a respawn. Its first life is a joined
@@ -2267,21 +2273,36 @@
      * settings backup and its import and export. One sync: read the record, add its awards this ledger
      * lacks (store.merge: never replaces or deletes, no day record, no toast), then write the union back
      * when this ledger has an award the record lacks. Idempotent: a second sync adds and writes nothing.
+     * - atomic union (#223 DC-R01): the server merges a write into the stored record under that
+     *   record's lock (read, union by award id, newest CLOUD_AWARDS kept, write) and answers with the
+     *   merged record, so two devices writing at once both keep their awards; this page adds the
+     *   answer's awards it lacks as it adds the read ones.
      * - when: CLOUD_OPEN_MS after a spawn or a profile open of a scope not synced on this page in the
      *   last CLOUD_FRESH_MS (a page open, a login, an account switch), and CLOUD_AWARD_MS after the
-     *   last award (debounced); one sync at a time, a request meanwhile runs once after it.
+     *   last award (debounced); one sync at a time, a request meanwhile runs once after it. A profile
+     *   open or spawn of another account while a sync runs, or a sync the account change ended, gets
+     *   one follow-up for the account current then (DC-R03).
+     * - synced (fresh) only when the record was read and the write it needed was accepted (DC-R02):
+     *   a failed or timed-out read or write is tried again by the same timer after CLOUD_RETRY_MS,
+     *   doubling, at most CLOUD_RETRIES times; then the next trigger tries again. A refusal (400, 401,
+     *   403, 409, 413) or a record of another account or format is not retried by the timer.
      * - bounds: the newest CLOUD_AWARDS awards (a year of 5 a day) and CLOUD_BYTES of JSON; each browser
      *   keeps its whole history, the record the newest. Each request ends after CLOUD_TIMEOUT_MS.
      * - never on the game's path (LM-R01): a spawn and a profile open only start a timer, nothing waits
      *   for the server; a failure, a timeout, a 401, a record of another account or of an unknown format
-     *   changes nothing (no merge, no write) and the next trigger tries again; the account changing
-     *   while a sync runs ends it. The day this page tracks (or is activating) is left to its tracker:
-     *   its awards from another device are added by a later sync.
-     * - not a verification: the server keeps what the client sends; the footer says so. */
+     *   changes nothing (no merge, no write); the account changing while a sync runs ends it. The day
+     *   this page tracks (or is activating) is left to its tracker: its awards from another device are
+     *   added by one sync after that tracker detached and released its lease (DC-R04, cloudReleased),
+     *   unless the account changed meanwhile.
+     * - not a verification: the server keeps what the client sends. */
     const CLOUD_RECORD = 'daily-challenges', CLOUD_AWARDS = 2000, CLOUD_BYTES = 131072, CLOUD_TIMEOUT_MS = 15000;
-    const CLOUD_OPEN_MS = 3000, CLOUD_AWARD_MS = 10000, CLOUD_FRESH_MS = 600000;
-    let cloudTimer = null, cloudBusy = false, cloudAgain = false;
+    const CLOUD_OPEN_MS = 3000, CLOUD_AWARD_MS = 10000, CLOUD_FRESH_MS = 600000, CLOUD_RETRY_MS = 30000, CLOUD_RETRIES = 4;
+    let cloudTimer = null, cloudDue = 0, cloudBusy = false, cloudAgain = false, cloudFollow = false;
+    /* the scope the running sync is for, and the scope whose awards of a tracked day wait for its tracker to detach */
+    let cloudBusyScope = '', cloudHeld = '';
     const cloudSynced = new Map();
+    /* per scope: the failed syncs in a row and the time of the timer's next try */
+    const cloudFailed = new Map();
     function cloudLogin() {
         const S = W.LM && W.LM.settings;
         try {
@@ -2296,14 +2317,45 @@
             return;
         if (cloudTimer !== null)
             clearTimeout(cloudTimer);
+        cloudDue = Date.now() + ms;
         cloudTimer = setTimeout(function () { cloudTimer = null; void cloudSync(); }, ms);
+    }
+    /* a sync within ms at the latest: a timer due sooner is kept (one already overdue, held back by
+     * the browser, is replaced) */
+    function cloudBy(ms) {
+        const now = Date.now();
+        if (cloudTimer !== null && cloudDue >= now && cloudDue <= now + ms)
+            return;
+        cloudSoon(ms);
     }
     /* a spawn or a profile open: a scope not synced lately on this page is synced soon */
     function cloudOpen() {
-        const at = cloudSynced.get(scopeOf());
-        if (cloudTimer !== null || cloudBusy || (at !== undefined && Date.now() - at >= 0 && Date.now() - at < CLOUD_FRESH_MS))
+        const scope = scopeOf(), now = Date.now(), at = cloudSynced.get(scope), failed = cloudFailed.get(scope);
+        if (at !== undefined && now - at >= 0 && now - at < CLOUD_FRESH_MS)
             return;
-        cloudSoon(CLOUD_OPEN_MS);
+        /* another account opened while a sync runs: one follow-up after it, for the account current then */
+        if (cloudBusy) {
+            if (scope !== cloudBusyScope)
+                cloudFollow = true;
+            return;
+        }
+        /* a failed sync of this scope waits for its retry (the timer is there unless another scope's replaced it) */
+        if (failed && failed.at > now) {
+            cloudBy(failed.at - now);
+            return;
+        }
+        cloudBy(CLOUD_OPEN_MS);
+    }
+    /* the tracker of this page detached (its lease released) or an activation ended without one: the
+     * awards of the tracked day that a sync left to it are added by one sync now (DC-R04); an account
+     * change meanwhile drops it */
+    function cloudReleased() {
+        if (cloudHeld === '' || act || checking)
+            return;
+        const scope = cloudHeld;
+        cloudHeld = '';
+        if (scopeOf() === scope)
+            cloudSoon(CLOUD_OPEN_MS);
     }
     function cloudCurrent(scope, login) {
         const now = cloudLogin();
@@ -2403,44 +2455,45 @@
         if (scope === 'local' || !login)
             return;
         cloudBusy = true;
+        cloudBusyScope = scope;
+        let end = 'retry';
         try {
-            await cloudRun(scope, login);
+            end = await cloudRun(scope, login);
         }
         catch (e) { /* a failed sync changes nothing and never reaches the game */ }
         finally {
             cloudBusy = false;
+            cloudBusyScope = '';
+            if (end === 'retry') {
+                const was = cloudFailed.get(scope), n = (was ? was.n : 0) + 1, ms = CLOUD_RETRY_MS * Math.pow(2, n - 1);
+                /* after CLOUD_RETRIES tries of the timer, the next trigger tries again (at 0: at once) */
+                keep(cloudFailed, scope, { n, at: n <= CLOUD_RETRIES ? Date.now() + ms : 0 }, SCOPES_MAX);
+                if (n <= CLOUD_RETRIES && scopeOf() === scope)
+                    cloudBy(ms);
+            }
+            else if (end === 'done')
+                cloudFailed.delete(scope);
+            const follow = cloudFollow || end === 'moved';
+            cloudFollow = false;
             if (cloudAgain) {
                 cloudAgain = false;
                 cloudSoon(CLOUD_OPEN_MS);
             }
+            else if (follow)
+                cloudOpen();
         }
     }
-    async function cloudRun(scope, login) {
-        const got = await cloudRequest(login, 'GET', null);
-        if (!got || (got.status !== 200 && got.status !== 404) || !cloudCurrent(scope, login))
-            return;
-        const remote = got.status === 404 ? [] : cloudParse(got.text, scope);
-        if (remote === null)
-            return;
-        const store = await ledger();
-        if (!cloudCurrent(scope, login))
-            return;
-        /* this ledger's newest awards, page by page (never the whole history at once) */
-        const local = [];
-        let before = null;
-        do {
-            const pg = await pageOf(store, scope, before, 500);
-            for (const a of pg.awards)
-                if (valid(a, scope))
-                    local.push(a);
-            before = pg.next;
-        } while (before !== null && local.length < CLOUD_AWARDS);
-        if (!cloudCurrent(scope, login))
-            return;
-        const mine = new Set(local.map(a => a.id)), theirs = new Set(remote.map(a => a.id));
+    /* a status worth trying again later: no answer, the deadline, a server error, too many requests */
+    function cloudRetryable(r) {
+        return !r || r.status === 0 || r.status === 408 || r.status === 429 || r.status >= 500;
+    }
+    /* adds the record's awards this ledger lacks (never under the tracker of their day: those wait
+     * for cloudReleased); a merged award raises no toast, the views refresh */
+    async function cloudAdd(store, scope, remote, mine) {
         const now = Date.now(), year = new Date(now).getUTCFullYear(), date = utcDate(now), a0 = act;
         const held = (a) => (!!a0 && a0.scope === scope && a0.year === a.year && a0.date === a.date) || (checking && a.year === year && a.date === date);
-        const add = remote.filter(a => !mine.has(a.id) && !held(a));
+        const missing = remote.filter(a => !mine.has(a.id)), add = missing.filter(a => !held(a));
+        cloudHeld = add.length < missing.length ? scope : '';
         if (add.length && typeof store.merge === 'function') {
             const n = await store.merge(add);
             if (n > 0) {
@@ -2452,7 +2505,36 @@
                 }
             }
         }
-        keep(cloudSynced, scope, Date.now(), SCOPES_MAX);
+        /* the tracker detached meanwhile: its day's awards are added by the next sync */
+        if (cloudHeld !== '')
+            cloudReleased();
+    }
+    async function cloudRun(scope, login) {
+        const got = await cloudRequest(login, 'GET', null);
+        if (!cloudCurrent(scope, login))
+            return 'moved';
+        if (!got || (got.status !== 200 && got.status !== 404))
+            return cloudRetryable(got) ? 'retry' : 'stop';
+        const remote = got.status === 404 ? [] : cloudParse(got.text, scope);
+        if (remote === null)
+            return 'stop';
+        const store = await ledger();
+        if (!cloudCurrent(scope, login))
+            return 'moved';
+        /* this ledger's newest awards, page by page (never the whole history at once) */
+        const local = [];
+        let before = null;
+        do {
+            const pg = await pageOf(store, scope, before, 500);
+            for (const a of pg.awards)
+                if (valid(a, scope))
+                    local.push(a);
+            before = pg.next;
+        } while (before !== null && local.length < CLOUD_AWARDS);
+        if (!cloudCurrent(scope, login))
+            return 'moved';
+        const mine = new Set(local.map(a => a.id)), theirs = new Set(remote.map(a => a.id));
+        await cloudAdd(store, scope, remote, mine);
         const union = new Map();
         for (const a of remote)
             union.set(a.id, a);
@@ -2460,10 +2542,27 @@
             if (!union.has(a.id))
                 union.set(a.id, a);
         const out = cloudKeep(scope, [...union.values()]);
-        /* written only when it holds an award the record lacks */
-        if (!out.kept.some(a => !theirs.has(a.id)) || !cloudCurrent(scope, login))
-            return;
-        await cloudRequest(login, 'POST', out.text);
+        /* written only when it holds an award the record lacks; until the write is accepted the scope
+         * is not synced (a read alone never makes it fresh while a write is due) */
+        if (!out.kept.some(a => !theirs.has(a.id))) {
+            keep(cloudSynced, scope, Date.now(), SCOPES_MAX);
+            return 'done';
+        }
+        if (!cloudCurrent(scope, login))
+            return 'moved';
+        const put = await cloudRequest(login, 'POST', out.text);
+        if (!put || put.status !== 200)
+            return cloudRetryable(put) ? 'retry' : 'stop';
+        keep(cloudSynced, scope, Date.now(), SCOPES_MAX);
+        if (!cloudCurrent(scope, login))
+            return 'moved';
+        /* the merged record the server answers (another device's awards written meanwhile); an older
+         * server answers OK, which adds nothing */
+        const merged = cloudParse(put.text, scope);
+        /* (store.merge adds an id only when absent: the awards just added are not added twice) */
+        if (merged && merged.length)
+            await cloudAdd(store, scope, merged, mine);
+        return 'done';
     }
     /* the staging switch (above): false for a malformed date or revision; ends any tracking now */
     function stage(date, revision = 1) {
