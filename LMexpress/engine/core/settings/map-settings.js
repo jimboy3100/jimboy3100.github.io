@@ -20,9 +20,11 @@ var defaultmapsettings = {
     /* the cell look (Settings > Animation "Cell physics", #126): classic (round bodies), jelly (Jelly
      * physics, cell-jelly.js) or liquid (Liquid physics, world-state.js); one at a time */
     cellPhysicsMode: 'jelly',
-    /* Accessory physics (#208): with Jelly or Liquid physics, Shop accessories swing with their cell's
-     * motion (cell-model.js lmAccessoryFrame; visual only); off: drawn as before */
-    accessoryPhysics: false,
+    /* Accessory physics (#208): Shop accessories swing with their cell's motion, with any cell physics
+     * (cell-model.js lmAccessoryFrame; visual only); on by default (owner 2026-12-13; an older save gets it
+     * on once: lmFoldAccessoryOn); off: drawn as before */
+    accessoryPhysics: true,
+    _accPhysOn: true, /* no switch: the save had the one-time Accessory physics step (lmFoldAccessoryOn); a save or export without it is from before */
     /* 3D Graphics (#222 Legend 3D): cells drawn as rolling, lit spheres by the PixiJS WebGL2 renderer
      * (render-pixi-cells.js _lm3dPrep; visual only); off: drawn as before */
     graphics3d: false,
@@ -375,7 +377,8 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     jellyPhisycs: { owner: 'graphics', alias: 'cellPhysicsMode', consumers: ['app-menu-build', 'render-2d-pixi-removed', 'render-el-map', 'render-pixi-cells', 'render-scene-gate', 'render-pixi-skin-gpu', 'render-pixi-shape-pack', 'render-pixi-label-atlas', 'map-settings', 'cell-model', 'app-menu'] },
     menuSounds: { owner: 'sounds', consumers: ['app-audio', 'app-ui-bindings'] },
     cellPhysicsMode: { owner: 'graphics', choices: ['classic', 'jelly', 'liquid'], from: ['jellyPhisycs'], consumers: ['app-menu', 'app-menu-build', 'map-settings', 'setting-writer', 'auto-join', 'render-2d-pixi-removed', 'render-el-map', 'render-pixi-cells', 'render-pixi-label-atlas', 'render-pixi-shape-pack', 'render-pixi-skin-gpu', 'render-scene-gate', 'cell-model', 'mergetimer'] },
-    accessoryPhysics: { owner: 'effects', consumers: ['cell-model', 'app-menu-build'] },
+    accessoryPhysics: { owner: 'effects', consumers: ['cell-model', 'app-menu-build', 'map-settings'] },
+    _accPhysOn: { owner: 'effects', consumers: ['map-settings'] },
     graphics3d: { owner: 'graphics', consumers: ['render-pixi-cells', 'render-pixi-init', 'app-menu-build', 'mergetimer'] },
     virusSound: { owner: 'sounds', from: ['virusPopSound', 'virusEatSound'], consumers: ['app-core', 'app-menu-build', 'render-pixi-cell-pack', 'map-settings', 'cell-labels', 'agar-world-updates'] },
     virusFeedSound: { owner: 'sounds', consumers: ['app-audio', 'render-pixi-cell-pack', 'cell-labels'] },
@@ -758,7 +761,8 @@ function lmSettingNames(keys) {
  * gets its choice from the old key once, before the values are checked; then the copy is
  * written from the choice. The same for the renderer (lmFoldRenderBackend, render-backend-pref.js).
  * The same for the cell physics (lmFoldCellPhysics). Also folds the old video volume and the virus pop / eat sounds, and takes the one-time High DPI
- * step (lmFoldHiDpiOn; undo: the preset Undo copy that belongs to s).
+ * step (lmFoldHiDpiOn; undo: the preset Undo copy that belongs to s) and the one-time Accessory physics step
+ * (lmFoldAccessoryOn).
  * Returns true when s changed. */
 /** @param {LmStoredSettings | null | undefined} s @param {unknown} [undo] @returns {boolean} */
 function lmFoldLegacySettings(s, undo) {
@@ -774,6 +778,8 @@ function lmFoldLegacySettings(s, undo) {
         changed = true;
     }
     if (lmFoldHiDpiOn(s, undo))
+        changed = true;
+    if (lmFoldAccessoryOn(s))
         changed = true;
     /* the bubble tracker is the bubble look of Cursor tracking now; older versions drew it on its
      * own: such a set gets Cursor tracking on, so the same bubble is drawn (and nothing else) */
@@ -969,6 +975,20 @@ function lmFoldHiDpiOn(s, undo) {
     }
     if (!(n > 0 && same * 2 > n))
         s['highDPI'] = true;
+    return true;
+}
+/* Accessory physics (accessoryPhysics, #208) was off by default and is on now (owner 2026-12-13); every save
+ * holds every setting, so an older save has it off because that was the default. Once per stored or imported
+ * set (one without the mark _accPhysOn; the step sets it, and every save writes it after, as defaultmapsettings
+ * has it on, so an Accessory physics the player turns off later stays off), a saved off (false or "false") is
+ * turned on. A set with it on or without it is left as it is (without it, the default, on, applies).
+ * Returns true when s changed. */
+/** @param {LmStoredSettings | null | undefined} s @returns {boolean} */
+function lmFoldAccessoryOn(s) {
+    if (!s || typeof s !== 'object' || Object.prototype.hasOwnProperty.call(s, '_accPhysOn') || !(s['accessoryPhysics'] === false || s['accessoryPhysics'] === 'false'))
+        return false;
+    s['_accPhysOn'] = true;
+    s['accessoryPhysics'] = true;
     return true;
 }
 /* "Inactive unit keeps moving" (multiKeepMoving, on by default) and "Freeze inactive multibox unit"

@@ -635,7 +635,7 @@
              * is one choice of three in a dropdown (#126; it was the Jelly physics switch). */
             this.addOptions(["highDPI", "glAntialias", "suckAnimation"], "animationGroup");
             this.addChoiceBox(".animationGroup", "cellPhysicsMode", "settings.cellPhysicsMode", [['classic', 'settings.cellPhysicsClassic'], ['jelly', 'settings.jellyPhisycs'], ['liquid', 'settings.cellPhysicsLiquid']]);
-            /* Shop accessories swing with Jelly or Liquid physics (#208, off by default) */
+            /* Shop accessories swing with any cell physics (#208, on by default since 2026-12-13) */
             this.addOptionTo(".animationGroup", "accessoryPhysics");
             /* 3D Graphics: rolling, lit spheres (#222 Legend 3D, off by default; the PixiJS WebGL2 renderer) */
             this.addOptionTo(".animationGroup", "graphics3d");

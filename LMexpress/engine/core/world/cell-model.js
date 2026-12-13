@@ -80,10 +80,9 @@ function lmAccessorySlotFree(slot) {
     slot.f = -1;
 }
 /* This frame's state of a cell's accessories (sampled and stepped once per frame), null while the
- * setting, Jelly / Liquid physics or the cell's life says no motion */
+ * setting or the cell's life says no motion */
 function lmAccessoryFrame(cell) {
-    var ms = defaultmapsettings;
-    if (!ms.accessoryPhysics || !(ms.jellyPhisycs || ms.cellPhysicsMode === 'liquid') || cell.removed)
+    if (!defaultmapsettings.accessoryPhysics || cell.removed)
         return null;
     var dr = window.drawRender, f = dr ? dr._jellyFrameId || 0 : 0;
     var st = cell._lmAcc;

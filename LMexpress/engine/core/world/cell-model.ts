@@ -323,12 +323,14 @@ window.lmIdxFilter = lmIdxFilter;
 window.lmIdxClear = lmIdxClear;
 window.ogarbasicassembly = ogarbasicassembly as LmCellConstructor;
 
-/* Accessory physics (#208, setting accessoryPhysics, off by default): with Jelly or Liquid physics a
- * Shop accessory swings a little as its cell speeds up, brakes and turns, then settles in the place
+/* Accessory physics (#208, setting accessoryPhysics, on by default since 2026-12-13): with any cell physics
+ * (Classic, Jelly or Liquid: it reads none of their state) a Shop accessory swings a little as its cell speeds up, brakes and turns, then settles in the place
  * drawSpecialSkin has always given it. Visual only: it reads the cell's drawn centre (cell.x, cell.y,
  * already moved by moveCell for this frame) and the cells' frame time, in world units, so the camera,
  * zoom, map rotation and spectating cause no swing, and it writes nothing but its own state. The cell,
- * its jelly or liquid body, the input and the server are untouched.
+ * its jelly or liquid body, the input and the server are untouched. The frame (drawRender._jellyFrameId,
+ * counted at every renderFrame start) and the frame time (LM._lmMoveT, set by every frame step) run with
+ * any cell physics.
  * One spring per accessory, a turn about its attachment point: a change of the cell's velocity kicks
  * it across the lever from that point to the accessory's weight (a hat tilts back as the cell speeds
  * up, a hanging medal swings back), the damped spring brings it back exactly (the same motion at 30,
@@ -439,10 +441,9 @@ function lmAccessorySlotFree(slot: LmAccessorySlot): void {
     slot.f = -1;
 }
 /* This frame's state of a cell's accessories (sampled and stepped once per frame), null while the
- * setting, Jelly / Liquid physics or the cell's life says no motion */
+ * setting or the cell's life says no motion */
 function lmAccessoryFrame(cell: LmCell): LmAccessoryState | null {
-    var ms = defaultmapsettings;
-    if (!ms.accessoryPhysics || !(ms.jellyPhisycs || ms.cellPhysicsMode === 'liquid') || cell.removed) return null;
+    if (!defaultmapsettings.accessoryPhysics || cell.removed) return null;
     var dr = window.drawRender, f = dr ? dr._jellyFrameId || 0 : 0;
     var st = cell._lmAcc;
     if (!st) {

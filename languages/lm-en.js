@@ -4169,7 +4169,7 @@
 "settings.voiceShowSpeaking": "Show who is speaking",
 "settings.statsEstimateNote": "BSTE, BMTE, MTE, STE, TTE and PTE are estimates from the mass of your selected cell (smallest or biggest), not guaranteed outcomes.",
 "settings.ssNoMatch": "No setting matches the search",
-"settings.accessoryPhysics": "Accessory physics (Jelly and Liquid)",
+"settings.accessoryPhysics": "Accessory physics",
 "settings.hk-serverSearch": "Open server search",
 "settings.graphics3d": "3D Graphics (rolling spheres with realistic lighting)",
 "settings.clanTrophyReports": "Clan Warfare trophies: send my progress to my clan room",

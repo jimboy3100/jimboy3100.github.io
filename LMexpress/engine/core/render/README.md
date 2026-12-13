@@ -446,8 +446,9 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   retain whole-list fallback. PanicAtDisco is native: the preview names its picture only,
   and the paint runs its dancer (skin map, waves) once. The WhiteArrow startup ring goes
   through lmDrawSpecialArrow; its preview reads the clock but sets nothing (#74 O3).
-  Accessory physics (#208, setting `accessoryPhysics`, off by default, Settings > Animation): with Jelly or
-  Liquid physics the first five accessories (ChristmasHat, King's crown, Sword, MetalOfHonor, SunGlasses) turn
+  Accessory physics (#208, setting `accessoryPhysics`, on by default since 2026-12-13, an older save gets it on
+  once through `lmFoldAccessoryOn`; Settings > Animation): with any cell physics (Classic, Jelly or Liquid) the
+  first five accessories (ChristmasHat, King's crown, Sword, MetalOfHonor, SunGlasses) turn
   about their attachment point as their cell speeds up, brakes and turns (`lmAccessoryFrame` / `lmAccessoryAngle`
   in `world/cell-model.js`: one damped spring per accessory, driven by the drawn centre in world units and the
   cells' frame time, exact at any frame rate, at most two slots per cell, stepped once per frame). It writes no

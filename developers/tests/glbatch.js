@@ -6502,8 +6502,8 @@ function removedBodyChecks(check) {
     check('removed fade body over 8192 physical px radius: the list keeps Canvas2D (no native ink, no bitmap, no texture)', huge === null && made.length === 0 && reserved.length === 0, JSON.stringify({ huge: !!huge, made, reserved: reserved.length }));
 }
 /* #208 Accessory physics (cell-model.js lmAccessory*): on the real functions and the real
- * drawImageSpecialSkin in Node. Off (the setting, or Classic physics): no state, the drawing of before
- * (the same drawImage and the same PixiJS suffix attempt). On: a stationary cell's accessories stay at
+ * drawImageSpecialSkin in Node. Off (the setting): no state, the drawing of before (the same drawImage
+ * and the same PixiJS suffix attempt). On, with any cell physics (Classic too): a stationary cell's accessories stay at
  * exactly 0, a steady pace with uneven packets and frames swings none; speeding up tilts a hat back and swings a hanging medal back, braking the other way, and
  * each settles to exactly 0, within its largest tilt; the same swing at 30, 60 and 144 frames per second;
  * a jump, a stall, a recycled id and a removed cell start at rest; a context that cannot turn a picture
@@ -6575,15 +6575,21 @@ function accessoryChecks(check) {
         if (frame(60, c0, [HAT, MEDAL]).some((a) => a !== 0))
             offZero = false;
     }
+    check('#208 off (setting off): angle 0 and no state made', offZero && c0._lmAcc === undefined, 'state ' + JSON.stringify(c0._lmAcc));
+    /* on with Classic physics (owner 2026-12-13: always enabled): the hat swings as with Jelly or Liquid */
     ms.accessoryPhysics = true;
     ms.jellyPhisycs = false;
     ms.cellPhysicsMode = 'classic';
-    for (let i = 0; i < 30; i++) {
-        c0.x += 20 * (i & 3);
-        if (frame(60, c0, [HAT]).some((a) => a !== 0))
-            offZero = false;
+    const cc = mk(4);
+    for (let i = 0; i < 5; i++)
+        frame(60, cc, [HAT]);
+    let classicSwing = false;
+    for (let i = 0; i < 20; i++) {
+        cc.x += 10;
+        if (frame(60, cc, [HAT])[0] !== 0)
+            classicSwing = true;
     }
-    check('#208 off (setting off, or on with Classic physics): angle 0 and no state made', offZero && c0._lmAcc === undefined, 'state ' + JSON.stringify(c0._lmAcc));
+    check('#208 on with Classic physics: speeding up swings the hat (no Jelly or Liquid needed)', classicSwing && !!cc._lmAcc, 'state ' + JSON.stringify(cc._lmAcc));
     ms.jellyPhisycs = true;
     ms.cellPhysicsMode = 'jelly';
     /* a picture that does not move (a badge): no state either */

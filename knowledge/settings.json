@@ -391,9 +391,9 @@
       ]
     },
     "accessoryPhysics": {
-      "label": "Accessory physics (Jelly and Liquid)",
+      "label": "Accessory physics",
       "owner": "effects",
-      "default": false
+      "default": true
     },
     "graphics3d": {
       "label": "3D Graphics (rolling spheres with realistic lighting)",

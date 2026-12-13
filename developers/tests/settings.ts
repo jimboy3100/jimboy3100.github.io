@@ -657,6 +657,27 @@ app.loadSettings();
 const reSaved2 = JSON.parse(ctx.localStorage.getItem('ogarioSettings')!) as Record<string, unknown>;
 check('load: an old save with the pop sound on has the virus sound on, the old keys are not loaded, the pass toast is read', S.virusSound === true && !('virusPopSound' in reSaved2) && !('virusPopSound' in S) && S.lbPassToast === true);
 S.lbPassToast = D.lbPassToast;
+/* Accessory physics (#208): on by default since 2026-12-13; an older save's off (the old default) is turned on once
+ * (lmFoldAccessoryOn, mark _accPhysOn), a later off of the player is kept */
+check('Accessory physics: on by default, with its one-time mark', D['accessoryPhysics'] === true && D['_accPhysOn'] === true);
+check('fold: an older set (no mark) with Accessory physics off ("false" too) gets it on and the mark; on, absent or marked is left',
+    J(lfold({ accessoryPhysics: false })) === J({ accessoryPhysics: true, _accPhysOn: true }) && J(lfold({ accessoryPhysics: 'false' })) === J({ accessoryPhysics: true, _accPhysOn: true }) &&
+    J(lfold({ accessoryPhysics: true })) === J({ accessoryPhysics: true }) && J(lfold({ showMass: true })) === J({ showMass: true }) &&
+    J(lfold({ accessoryPhysics: false, _accPhysOn: true })) === J({ accessoryPhysics: false, _accPhysOn: true }));
+{
+    const old: Record<string, unknown> = Object.assign({}, saved, { accessoryPhysics: false });
+    delete old['_accPhysOn'];
+    ctx.localStorage.setItem('ogarioSettings', JSON.stringify(old));
+    app.loadSettings();
+    const accOn = S['accessoryPhysics'], accStored = JSON.parse(ctx.localStorage.getItem('ogarioSettings')!) as Record<string, unknown>;
+    ctx.localStorage.setItem('ogarioSettings', JSON.stringify(Object.assign({}, saved, { accessoryPhysics: false })));
+    app.loadSettings();
+    const accKept = S['accessoryPhysics'];
+    check('load: an older save with Accessory physics off loads it on once (saved with the mark); a marked save keeps the player\'s off',
+        accOn === true && accStored['accessoryPhysics'] === true && accStored['_accPhysOn'] === true && accKept === false, J([accOn, accStored['accessoryPhysics'], accStored['_accPhysOn'], accKept]));
+    ctx.localStorage.setItem('ogarioSettings', JSON.stringify(saved));
+    app.loadSettings();
+}
 check('Inactive players: Keep moving by default (as the shipped switches: keep moving on, freeze off), choices target / move / stay only',
     D.mbInactive === 'move' && J(SCH['mbInactive'].choices) === J(['target', 'move', 'stay']) && V('mbInactive', 'stay') === 'stay' && V('mbInactive', 'target') === 'target' &&
     V('mbInactive', 'freeze') === undefined && V('mbInactive', true) === undefined && V('mbInactive', 'Target') === undefined);
