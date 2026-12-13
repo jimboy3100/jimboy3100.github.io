@@ -321,7 +321,7 @@ if (!window.recovery) {
                 return;
             pushRelayClose({
                 role: isAlt ? 'agile' : 'primary', wrapper: relayGen, gen: so._lmConnGen || 0, at: Math.round(relayNow()), kind: 'planned', by: by,
-                code: 0, clean: true, openMs: so._lmOpenedAt ? Date.now() - so._lmOpenedAt : -1, ready: !!so._lmProtoReady, retryMs: -1, capped: false, recoveredMs: -1
+                code: 0, clean: true, openMs: so._lmOpenedAt ? Math.round(relayNow() - so._lmOpenedAt) : -1, ready: !!so._lmProtoReady, retryMs: -1, capped: false, recoveredMs: -1
             });
         }
         /* the role's socket of this wrapper has its ID again: the time since that wrapper's last unplanned close of the role */
@@ -950,6 +950,9 @@ if (!window.recovery) {
         function replayMasterRecovery(so) {
             if (_lmClosed || so.readyState !== 1)
                 return;
+            /* #230 DR-03: these direct writes are not counted by the drain check: its window restarts at the next
+             * counted send, whose snapshot holds them */
+            clearDrainTimer(so);
             masterSentSeq = stateSeq;
             for (var hs = 0; hs < 2; hs++) {
                 var hc = hs === 0 ? 0 : 5;
@@ -2113,7 +2116,7 @@ if (!window.recovery) {
                     if (_lmClosed || self.sockets[i] !== so)
                         return;
                     openedAt = Date.now();
-                    so._lmOpenedAt = openedAt;
+                    so._lmOpenedAt = relayNow();
                     /* #225 3E: the relay socket's recovery (its close to this open) for Legend Mod's role timing */
                     var _lmCPo = window.clientProfiler;
                     if (_lmCPo && _lmCPo.netOn) {
@@ -2249,7 +2252,7 @@ if (!window.recovery) {
                     var capped = !isAlt && primaryRefusedRun >= 5;
                     if (capped)
                         _lmDelay = Math.max(_lmDelay, 300000);
-                    noteRelayClose(so, isAlt, ev, openedAt ? Date.now() - openedAt : -1, wasReady, _lmDelay, capped);
+                    noteRelayClose(so, isAlt, ev, so._lmOpenedAt ? Math.round(relayNow() - so._lmOpenedAt) : -1, wasReady, _lmDelay, capped);
                     if (so._lmRetryTimer !== null)
                         clearTimeout(so._lmRetryTimer);
                     so._lmRetryTimer = setTimeout(function () {

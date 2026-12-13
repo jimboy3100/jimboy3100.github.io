@@ -9352,7 +9352,8 @@ pending.push((async () => {
         const afterOk = rl.getRelayCloseLog().slice(-1)[0];
         const resetOk = !afterOk.capped && afterOk.retryMs === 60000;
         check('#230 retry cap: 5 refused primary attempts in a row stretch its retry to 5 min (capped, no toast); one that gets its ID returns to the normal backoff', capOk && resetOk && p4.toasts.length === 0, JSON.stringify({ refusals, afterOk, toasts: p4.toasts }));
-        const p5 = page(false, undefined, { now: 1000 });
+        const clock5 = { now: 1000 };
+        const p5 = page(false, undefined, clock5);
         const w1 = p5.relay;
         const a0 = w1.sockets[0];
         p5.open(a0);
@@ -9361,12 +9362,18 @@ pending.push((async () => {
         a0.onclose({ code: 1008, wasClean: true });
         const policyRec = w1.getRelayCloseLog().slice(-1)[0];
         p5.fire(5000);
+        clock5.now += 5000;
         const a1 = w1.sockets[0];
         p5.open(a1);
+        p5.recv(a1, '0096100000');
+        const recBeforeDup = w1.getRelayCloseLog().filter((r) => r.kind === 'policy').slice(-1)[0].recoveredMs;
+        clock5.now += 3000;
         p5.recv(a1, '0096100000');
         a1.readyState = 3;
         a1.onclose({ code: 1000, wasClean: true });
         const remoteRec = w1.getRelayCloseLog().slice(-1)[0];
+        /* a1's ID again (a duplicate ID event): the policy close keeps its first recovery time */
+        const policyRecovered = w1.getRelayCloseLog().filter((r) => r.kind === 'policy').slice(-1)[0].recoveredMs;
         const madeBeforeTeardown = p5.made.length;
         p5.fire(10000);
         const a2 = w1.sockets[0];
@@ -9405,8 +9412,54 @@ pending.push((async () => {
             p5.fire(last.retryMs);
         }
         const bounded = w2.getRelayCloseLog().length === 20;
-        check('#230 review DR-R01/R02: planned closes recorded once without retry; recovery bound to its wrapper; policy 1008 and clean remote close told apart; the list keeps 20', policyRec.kind === 'policy' && policyRec.code === 1008 && remoteRec.kind === 'remote' && remoteRec.recoveredMs === -1 &&
-            plannedOk && noCrossRecovery && bounded, JSON.stringify({ policyRec, remoteRec, plannedRec, plannedOk, oldRecs, bounded }));
+        const dupIdOk = recBeforeDup === 5000 && policyRecovered === recBeforeDup;
+        /* both roles: an Agile close is recovered by the next Agile ID only, not by the primary's */
+        const p6 = page(false, undefined, { now: 1000 });
+        const w6 = p6.relay;
+        const c0 = p6.made[0];
+        p6.open(c0);
+        p6.recv(c0, '0098100000');
+        p6.relay.send(new Uint8Array([43, 1]).buffer);
+        const g0 = p6.made[1];
+        p6.open(g0);
+        p6.recv(g0, '00f6010000');
+        g0.readyState = 3;
+        g0.onclose({ code: 1006, wasClean: false });
+        p6.recv(c0, '0098100000');
+        const agileAfterPrimaryId = w6.getRelayCloseLog().slice(-1)[0];
+        p6.fire(5000);
+        const g1 = p6.made[2];
+        p6.open(g1);
+        p6.recv(g1, '00f7010000');
+        const agileAfterAgileId = w6.getRelayCloseLog().slice(-1)[0];
+        const rolesOk = agileAfterPrimaryId.role === 'agile' && agileAfterPrimaryId.kind === 'abnormal' && agileAfterPrimaryId.recoveredMs === -1 &&
+            agileAfterAgileId.recoveredMs >= 0;
+        /* DR-03 recovery/registration interleaving: the primary reopens while Agile carries the team, replays the room and
+         * gets its ID; its direct writes (the recovery replay, the 20 restore) do not leave a drain window that a drained
+         * and refilled queue fails; the frames sent are unchanged */
+        const p7 = page(false, undefined, { now: 1000 });
+        const d0 = p7.made[0];
+        const db0 = d0;
+        p7.open(d0);
+        p7.recv(d0, '0099100000');
+        p7.relay.send(p7.C.write20(0, 'Legend', '', '#ff0000', '#ff8800').buffer);
+        d0.readyState = 3;
+        db0.onclose({ code: 1006, wasClean: false });
+        p7.fire(5000);
+        const d1 = p7.made.filter((m) => m.url.indexOf('chat.delt.io') >= 0).slice(-1)[0];
+        const db1 = d1;
+        db1.bufferedAmount = 40;
+        p7.open(d1); /* the recovery replay's writes, not counted out yet */
+        p7.recv(d1, '009a100000'); /* its ID: back to the primary, the 20 restore goes out */
+        const recOps = d1.sent.map((b) => (typeof b === 'number' ? -1 : new DataView(b).getUint8(0)));
+        db1.bufferedAmount = 0;
+        db1.bufferedAmount = 17;
+        p7.relay.send(lmPos()); /* drained, then a new position */
+        p7.fire(6000);
+        const interleaveOk = d1.readyState === 1 && recOps.indexOf(20) >= 0 && recOps[0] === 0 &&
+            p7.relay._lmAltFullMode !== true;
+        check('#230 review DR-R01/R02/DR-03: planned closes recorded once without retry; recovery bound to its wrapper and role, a duplicate ID changes nothing; policy 1008 and clean remote close told apart; the list keeps 20; a recovery interleaving leaves no false drain failover', policyRec.kind === 'policy' && policyRec.code === 1008 && remoteRec.kind === 'remote' && remoteRec.recoveredMs === -1 &&
+            plannedOk && noCrossRecovery && bounded && dupIdOk && rolesOk && interleaveOk, JSON.stringify({ policyRec, remoteRec, plannedRec, plannedOk, oldRecs, bounded, dupIdOk, rolesOk, agileAfterPrimaryId, agileAfterAgileId, interleaveOk, recOps }));
     }
     {
         /* 11. #181 TAC-F01..F05: Agile tactical waves (op 45 types 9..11): no delayed pendingAltWave replay, room registration readiness,
