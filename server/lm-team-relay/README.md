@@ -12,7 +12,14 @@ The client wrapper in `LMexpress/standby-server.ts` supports two Agile modes:
 - **Delta primary / Agile extras:** Delta handles the legacy team relay while
   Agile supplies rotation, extended teammate metadata, shop effects and Agile
   commands. The client maintains separate transport identities and associates
-  Delta aliases with Agile records where supported.
+  Delta aliases with Agile records where supported. Since #228 Option 2
+  (2026-12-13) such a client also sends its metadata (20) and plain position
+  (30) to Agile, but only after its Delta alias went out on that Agile
+  connection, so Agile-only teammates see it. A client on both relays shows an
+  Agile teammate whose record has no Delta alias (its opcode 16 carries none,
+  or a second position arrives without one) by its Agile ID, and keeps one with
+  an alias hidden because Delta already delivers it. The relay itself is
+  unchanged: it forwards these records like any other.
 - **Agile full mode:** Agile carries legacy team traffic as well as extras.
   When the existing auxiliary socket is promoted, the client replays its
   registration/state and requests a room snapshot using opcode 4. A reconnect

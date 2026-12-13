@@ -9234,6 +9234,127 @@ pending.push((async () => {
         check('REL-09 + REL-10 + restore: native pSkin removal sends empty opcode 44 and clears _lmGameSkin, accountId stays 0, sendPlayerSpawn resets _lmSentBgpi', setOk && appliedSkin && clearSentOk && clearedOnPeer && respawnResetsQ, JSON.stringify({ setOk, appliedSkin, clearSentOk, clearedOnPeer, respawnResetsQ }));
     }
     {
+        /* #228 Option 2 (owner 2026-12-13): players on both relays (Delta primary + Agile extras) and players on Agile
+         * only see each other's positions, each exactly once. Sender: our 20 and plain 30 also go to Agile (our Agile id),
+         * only after this Agile connection carries our Delta alias; Delta's frames stay the same. Receiver: an Agile
+         * teammate with no Delta alias (its 16 has none, or a second position without one) is shown by its Agile id;
+         * one with an alias stays hidden (heard over Delta); leave, a later alias, an id a Delta teammate uses and a
+         * room change take the Agile-only one away again */
+        const pos30 = (pid, x) => {
+            const v = new DataView(lmPos());
+            v.setUint32(1, pid, true);
+            v.setInt32(5, x, true);
+            return Buffer.from(v.buffer).toString('hex');
+        };
+        const rec16 = (pids) => {
+            const d = [16];
+            for (const id of pids)
+                d.push(id & 255, id >>> 8, 8, 2);
+            d.push(0, 0);
+            return Buffer.from(Uint8Array.from(d)).toString('hex');
+        };
+        const leave12 = (pid) => Buffer.from(Uint8Array.from([12, pid & 255, pid >>> 8, 0, 0])).toString('hex');
+        /* a 43 or 44 on Agile that carries Delta id 4242 (the alias) */
+        const isAlias4242 = (f) => {
+            const v = new DataView(f);
+            return (v.getUint8(0) === 43 && v.byteLength >= 6 && v.getUint32(2, true) === 4242) ||
+                (v.getUint8(0) === 44 && v.byteLength >= 12 && v.getUint32(1, true) === 4242);
+        };
+        /* sender: mirrors once its alias went out on Agile; the Delta socket gets exactly its legacy frames */
+        const p = page(false), s0 = p.made[0];
+        const meta20 = (pid, nick) => Buffer.from(p.C.write20(pid, nick, '', '#00ff00', '').buffer).toString('hex');
+        p.open(s0);
+        p.recv(s0, '0092100000'); /* Delta id 4242 */
+        p.relay.send(new Uint8Array([43, 1]).buffer);
+        const s1 = p.made[1];
+        p.open(s1);
+        p.recv(s1, '00f5010000'); /* Agile id 501 */
+        const aliasFirst = s1.sent.some(isAlias4242);
+        const d0 = s0.sent.length, a0 = s1.sent.length;
+        p.relay.send(p.C.write20(0, 'Me', '', '#00ff00', '').buffer);
+        p.relay.send(lmPos());
+        const delta = s0.sent.slice(d0).map(hex), agile = s1.sent.slice(a0).map(hex);
+        const senderOk = aliasFirst && delta.join() === [meta20(4242, 'Me'), pos30(4242, 100)].join() &&
+            agile.join() === [meta20(501, 'Me'), pos30(501, 100)].join();
+        /* the metadata goes once per version: a second position mirrors only the position */
+        const a1 = s1.sent.length;
+        p.relay.send(lmPos());
+        const onceMeta = s1.sent.slice(a1).map(hex).join() === pos30(501, 100);
+        /* no alias yet (Agile has its id before Delta): nothing is mirrored; Delta's id: alias, then metadata */
+        const q = page(false), q0 = q.made[0];
+        q.open(q0);
+        q.relay.send(new Uint8Array([43, 1]).buffer);
+        const q1 = q.made[1];
+        q.open(q1);
+        q.recv(q1, '00f5010000');
+        const qa = q1.sent.length;
+        q.relay.send(q.C.write20(0, 'Me', '', '#00ff00', '').buffer);
+        q.relay.send(lmPos());
+        const noMirrorBeforeAlias = q1.sent.slice(qa).every((f) => { const op = new Uint8Array(f)[0]; return op !== 20 && op !== 30; });
+        const qb = q1.sent.length;
+        q.recv(q0, '0092100000');
+        const afterIdFrames = q1.sent.slice(qb), afterId = afterIdFrames.map(hex);
+        const gatedOk = noMirrorBeforeAlias && afterId.length === 2 && isAlias4242(afterIdFrames[0]) && afterId[1] === meta20(501, 'Me');
+        /* receiver */
+        p.got.length = 0;
+        const dSent = s0.sent.length;
+        /* Agile-only B (777): 20, then its 16 without alias: shown with its quadrant; its positions pass */
+        p.recv(s1, meta20(777, 'AgileOnly'));
+        const bHidden = p.got.length === 0;
+        p.recv(s1, rec16([777]));
+        p.recv(s1, pos30(777, 5));
+        const bOk = bHidden && p.got.join() === [meta20(777, 'AgileOnly'), rec16([777]), pos30(777, 5)].join();
+        /* combined C (Agile 601, Delta 4343): Delta 20; Agile snapshot 20, 30, 16 [601, 4343]; more Agile positions */
+        p.got.length = 0;
+        p.recv(s0, meta20(4343, 'Combo'));
+        p.recv(s1, meta20(601, 'Combo'));
+        p.recv(s1, pos30(601, 7));
+        p.recv(s1, rec16([601, 4343]));
+        p.recv(s1, pos30(601, 8));
+        p.recv(s1, pos30(601, 9));
+        p.recv(s0, pos30(4343, 9));
+        const cOk = p.got.join() === [meta20(4343, 'Combo'), rec16([4343]), pos30(4343, 9)].join();
+        /* Agile-only D (778) with no 16: hidden after one position (a snapshot's), shown at the second */
+        p.got.length = 0;
+        p.recv(s1, meta20(778, 'NoQuad'));
+        p.recv(s1, pos30(778, 1));
+        const dHidden = p.got.length === 0;
+        p.recv(s1, pos30(778, 2));
+        const dShown = dHidden && p.got.join() === [meta20(778, 'NoQuad'), pos30(778, 2)].join();
+        /* D gets a Delta alias later (it is heard over Delta now): its Agile copy leaves */
+        p.got.length = 0;
+        p.recv(s1, rec16([778, 4444]));
+        const dLeaves = p.got.join() === leave12(778);
+        /* Agile-only 780 whose id a Delta teammate also gets: the Agile one leaves before the Delta one comes */
+        p.recv(s1, meta20(780, 'Clash'));
+        p.recv(s1, rec16([780]));
+        p.got.length = 0;
+        p.recv(s0, meta20(780, 'DeltaMate'));
+        const clashOk = p.got.join() === [leave12(780), meta20(780, 'DeltaMate')].join();
+        /* old combined sender (alias, a multibox 30, no 20 on Agile): never shown by its Agile id */
+        p.got.length = 0;
+        p.recv(s1, rec16([602, 4545]));
+        const ext = new DataView(new ArrayBuffer(20));
+        new Uint8Array(ext.buffer).set(Buffer.from(pos30(602, 3), 'hex'));
+        ext.setUint8(17, 0x4C);
+        ext.setUint8(18, 1);
+        ext.setUint8(19, 0);
+        p.recv(s1, Buffer.from(ext.buffer).toString('hex'));
+        p.recv(s1, Buffer.from(ext.buffer).toString('hex'));
+        const oldSenderHidden = p.got.length === 0;
+        /* B leaves Agile; a room change takes the other Agile-only ones (781) away */
+        p.got.length = 0;
+        p.recv(s1, leave12(777));
+        const bLeaves = p.got.join() === leave12(777);
+        p.recv(s1, meta20(781, 'Room'));
+        p.recv(s1, rec16([781]));
+        p.got.length = 0;
+        p.relay.send(str(11, 'XY'));
+        const roomOk = p.got.join() === leave12(781);
+        const deltaUnchanged = s0.sent.slice(dSent).map(hex).join() === '0b58005900';
+        check('#228 Option 2: combined (Delta + Agile) and Agile-only teammates see each other once; Delta frames unchanged; alias-gated mirror; old senders hidden as before', senderOk && onceMeta && gatedOk && bOk && cOk && dShown && dLeaves && clashOk && oldSenderHidden && bLeaves && roomOk && deltaUnchanged, JSON.stringify({ senderOk, delta, agile, onceMeta, gatedOk, afterId, bOk, cOk, dShown, dLeaves, clashOk, oldSenderHidden, bLeaves, roomOk, deltaUnchanged, got: p.got }));
+    }
+    {
         /* 10. Dual-record alias dedup + REL-11 mixed-mode isolation + REL-12 drain & 246/247 pong watchdog */
         const p = page(false), s0 = p.made[0];
         p.open(s0);

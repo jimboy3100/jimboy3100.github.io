@@ -181,8 +181,13 @@ if (!window.recovery) {
         var relayNow = function () { return typeof performance !== 'undefined' && performance ? performance.now() : Date.now(); };
         var masterPeers = {};
         var altPeers = {};
+        /* an Agile teammate seen while Delta carries the team. #228 Option 2 (owner 2026-12-13): one with no Delta
+         * alias (noAlias: its 16 has none; posSeen: its positions, a room snapshot holds one before its 16) is on
+         * Agile only and is shown by its Agile id (agileOnly); one with an alias is heard over Delta and stays hidden */
         var altBufferedPeers = {};
         var altBufferedCount = 0;
+        /* the version of self.cached[20]; the extras mode mirrors each version once to Agile (mirrorAltMeta) */
+        var metaSeq = 0;
         var roomSeq = 0;
         /* changes only when the room itself changes (server token, clan tag or party token, as the
          * relay keys it: voiceRoomKeyChanged); getRelayState().roomRev, read by the minimap drawings */
@@ -505,6 +510,39 @@ if (!window.recovery) {
                 !!alt._lmProtoReady && !!alt.playerID &&
                 roomSeq > 0 && altRoomReadySeq === roomSeq && hasRoomRegBuf();
         }
+        /* #228 Option 2: an Agile teammate with no Delta alias is shown by its Agile id, with its stored metadata,
+         * quadrant and position (as deliverAltBufferedPeers in the full mode). Not one whose id a Delta teammate
+         * or we use (the two relays count ids apart), nor one with no metadata yet. true: shown now */
+        function promoteAgileOnly(pid) {
+            var e = altBufferedPeers[pid];
+            if (!e || e.agileOnly || !e.meta || e.deltaAlias || !(e.noAlias || (e.posSeen || 0) >= 2))
+                return false;
+            var head = self.sockets[0];
+            var ownPid = typeof head === 'object' && head !== null && head.playerID ? (head.playerID >>> 0) : 0;
+            if (!pid || pid > 0xFFFF || masterPeers[pid] || pid === ownPid)
+                return false;
+            e.agileOnly = true;
+            emitSynthetic(e.meta);
+            if (e.quad)
+                emitSynthetic(e.quad);
+            if (e.pos)
+                emitSynthetic(e.pos);
+            return true;
+        }
+        /* it leaves the team list: it left Agile, got a Delta alias, its id came to a Delta teammate, the room changed */
+        function retireAgileOnly(pid) {
+            var e = altBufferedPeers[pid];
+            if (!e || !e.agileOnly)
+                return;
+            e.agileOnly = false;
+            emitSynthetic(buildPidFrame(12, pid, 5));
+        }
+        function retireAllAgileOnly() {
+            for (var k in altBufferedPeers) {
+                if (Object.prototype.hasOwnProperty.call(altBufferedPeers, k))
+                    retireAgileOnly(Number(k));
+            }
+        }
         function flushPendingMasterExtrasFor(pid) {
             var buf = pendingMasterExtras[pid];
             if (!buf)
@@ -613,6 +651,36 @@ if (!window.recovery) {
                 markAltAliasSent(alt, pkt);
             }
             catch (e) { }
+        }
+        /* #228 Option 2 (owner 2026-12-13): in the extras mode our metadata 20 and plain position 30 also go to
+         * Agile, so that teammates on Agile only see us. Only once this Agile connection carries our Delta id (the
+         * alias of 43/44, sent before on the same connection): a teammate on both relays then knows we are heard
+         * over Delta and keeps the Agile copy hidden, so nobody sees us twice. Delta gets nothing new. Our Delta
+         * id while mirroring, else 0 */
+        function altMirrorPid(alt) {
+            if (_lmClosed || self._lmClosed || self._lmAltFullMode || !isCurrentReadyAlt(alt))
+                return 0;
+            var head = self.sockets[0];
+            var deltaPid = typeof head === 'object' && head !== null && head.isOpened() && head._lmProtoReady && head.playerID ? (head.playerID >>> 0) : 0;
+            /* the relay's 16 carries an alias of up to 16 bits only */
+            return deltaPid && deltaPid <= 0xFFFF && alt._lmAliasSentPid === deltaPid ? deltaPid : 0;
+        }
+        /* each version of our metadata once per Agile connection, before the positions that follow it */
+        function mirrorAltMeta(alt) {
+            if (!altMirrorPid(alt) || typeof alt !== 'object' || alt === null || !self.cached[20] || alt._lmMetaMirrorSeq === metaSeq)
+                return;
+            if ((alt.bufferedAmount || 0) > 262144)
+                return;
+            var out = packetForSocket(self.cached[20].buffer, alt);
+            if (!out)
+                return;
+            try {
+                alt.send(out);
+                alt._lmMetaMirrorSeq = metaSeq;
+            }
+            catch (e) {
+                closeByLm(alt, 'send-error');
+            }
         }
         function sendAltExtPos30(data) {
             if (_lmClosed || self._lmClosed || Object.prototype.toString.call(data) !== '[object ArrayBuffer]')
@@ -1303,6 +1371,7 @@ if (!window.recovery) {
                                 if (altIdx >= 0) {
                                     var keptAlt = self.sockets[altIdx];
                                     announceAltAlias(keptAlt);
+                                    mirrorAltMeta(keptAlt);
                                     if (wasAltFull && isCurrentReadyAlt(keptAlt))
                                         try {
                                             keptAlt.send(new Uint8Array([4]).buffer);
@@ -1376,6 +1445,8 @@ if (!window.recovery) {
                                 delete altPeers[pid12];
                                 var left = altBufferedPeers[pid12];
                                 if (left) {
+                                    if (masterOpen)
+                                        retireAgileOnly(pid12);
                                     var alias = left.deltaAlias;
                                     if (alias && pendingMasterExtras[alias]) {
                                         delete pendingMasterExtras[alias];
@@ -1443,11 +1514,26 @@ if (!window.recovery) {
                                 else {
                                     if (!masterPeers[pid32])
                                         newlySeenMasterPid = pid32;
+                                    retireAgileOnly(pid32);
                                     masterPeers[pid32] = true;
                                 }
                             }
                         }
                         if (isAltSock && masterOpen) {
+                            /* #228 Option 2: a teammate on Agile only, shown by its Agile id */
+                            var agilePid = message.byteLength >= 5 ? message.getUint32(1, true) : 0;
+                            var agileEntry = agilePid && masterActive ? altBufferedPeers[agilePid] : undefined;
+                            if (agileEntry) {
+                                if (agileEntry.agileOnly) {
+                                    if (typeof self.settedOnmsg === 'function')
+                                        self.settedOnmsg(event);
+                                    return;
+                                }
+                                if (opcode === 30)
+                                    agileEntry.posSeen = Math.min(2, (agileEntry.posSeen || 0) + 1);
+                                if (promoteAgileOnly(agilePid))
+                                    return;
+                            }
                             if (validExtPos30 && masterActive) {
                                 var extPid32 = message.getUint32(1, true);
                                 var extAlias = altBufferedPeers[extPid32];
@@ -1476,15 +1562,19 @@ if (!window.recovery) {
                                 if (b16 && b16.records) {
                                     for (var ri = 0; ri < b16.records.length; ri++) {
                                         var recId = b16.records[ri].playerID;
-                                        if (recId)
+                                        if (recId) {
+                                            retireAgileOnly(recId);
                                             masterPeers[recId] = true;
+                                        }
                                     }
                                 }
                             }
                             else if (message.byteLength >= 3) {
                                 var mp16 = message.getUint16(1, true);
-                                if (mp16)
+                                if (mp16) {
+                                    retireAgileOnly(mp16);
                                     masterPeers[mp16] = true;
+                                }
                             }
                         }
                         else if (!masterOpen && self._lmAltFullMode) {
@@ -1538,6 +1628,16 @@ if (!window.recovery) {
                                         entry.deltaAlias = nextAlias;
                                     else
                                         delete entry.deltaAlias;
+                                    /* #228 Option 2: an alias means heard over Delta (its Agile copy leaves); none, Agile only */
+                                    entry.noAlias = !nextAlias;
+                                    if (nextAlias)
+                                        retireAgileOnly(canonicalId);
+                                    else if (entry.agileOnly) {
+                                        emitSynthetic(canon.single);
+                                        return;
+                                    }
+                                    else if (promoteAgileOnly(canonicalId))
+                                        return;
                                 }
                                 if (walked.length === 2) {
                                     var cand = walked[1];
@@ -1757,6 +1857,11 @@ if (!window.recovery) {
             var protoReady = !!(active && transportOpen && active._lmProtoReady && active.playerID);
             var roomRegistered = !!(protoReady && roomSeq > 0 && hasRoomRegBuf() && (!usingAlt || altRoomReadySeq === roomSeq));
             var peerCount = usingAlt ? Object.keys(altPeers).length : Object.keys(masterPeers).length;
+            /* #228 Option 2: and the Agile-only teammates shown in the extras mode */
+            if (!usingAlt)
+                for (var pk in altBufferedPeers)
+                    if (altBufferedPeers[Number(pk)].agileOnly)
+                        peerCount++;
             var agileReady = !!altSock && isCurrentReadyAlt(altSock);
             return {
                 mode: mode,
@@ -1885,6 +1990,7 @@ if (!window.recovery) {
                     else
                         completeMeta.defaultColor = value;
                     self.cached[20] = lmPpv7Codec.write20(completeMeta.id, completeMeta.nick, completeMeta.skinURL, completeMeta.customColor, completeMeta.defaultColor);
+                    metaSeq++;
                 }
             }
             switch (opcode) {
@@ -1919,6 +2025,8 @@ if (!window.recovery) {
                 case 20:
                     self.cached[opcode] = new DataView(message.buffer.slice(0));
                     stateSeq++;
+                    if (opcode === 20)
+                        metaSeq++;
                     break;
             }
             if (opcode === 9 || opcode === 13 || opcode === 14) {
@@ -1926,6 +2034,7 @@ if (!window.recovery) {
             }
             if (opcode === 9 || opcode === 11 || opcode === 15 || opcode === 16 || opcode === 17 || opcode === 18) {
                 roomSeq++;
+                retireAllAgileOnly();
                 altBufferedPeers = {};
                 altBufferedCount = 0;
                 pendingMasterExtras = {};
@@ -1955,7 +2064,11 @@ if (!window.recovery) {
                 if (!isAltSock && self._lmAltFullMode && !masterCanRoute)
                     return;
                 if (isAltSock && !altFull) {
-                    if (opcode !== 2 && opcode !== 3 && opcode !== 9 && opcode !== 11 && opcode !== 15 && opcode !== 16 && opcode !== 17 && opcode !== 18 && opcode !== 43 && opcode !== 44 && !(opcode === 10 && (altSpfxBuf !== null || voiceReadySocket !== null)))
+                    /* #228 Option 2: our plain position also goes to Agile once mirroring is on, after our metadata */
+                    var mirrorPos = opcode === 30 && !!altMirrorPid(s);
+                    if (mirrorPos)
+                        mirrorAltMeta(s);
+                    if (opcode !== 2 && opcode !== 3 && opcode !== 9 && opcode !== 11 && opcode !== 15 && opcode !== 16 && opcode !== 17 && opcode !== 18 && opcode !== 43 && opcode !== 44 && !mirrorPos && !(opcode === 10 && (altSpfxBuf !== null || voiceReadySocket !== null)))
                         return;
                 }
                 if (s.readyState !== undefined && s.readyState !== 1) {
@@ -2030,6 +2143,7 @@ if (!window.recovery) {
                 }
                 if (altIdx >= 0 && s === self.sockets[altIdx]) {
                     announceAltAlias(s);
+                    mirrorAltMeta(s);
                     emitVoiceReady(s);
                 }
             });
@@ -2056,6 +2170,7 @@ if (!window.recovery) {
                 so._lmAltFullActive = false;
                 so._lmProtoReady = false;
                 so._lmAliasSentPid = 0;
+                so._lmMetaMirrorSeq = -1;
                 so._lmSpfxNickSent = false;
                 so._lmConnGen = ++_lmRelaySockSeq;
                 if (so._lmConnGen > maxInnerGen)
@@ -2209,6 +2324,7 @@ if (!window.recovery) {
                     so._lmAltFullActive = false;
                     so._lmProtoReady = false;
                     so._lmAliasSentPid = 0;
+                    so._lmMetaMirrorSeq = -1;
                     so._lmSpfxNickSent = false;
                     so.playerID = 0;
                     if (isAlt) {
@@ -2221,8 +2337,10 @@ if (!window.recovery) {
                         // disconnected generation. Extras mode must not flush Delta.
                         if (self._lmAltFullMode)
                             flushTrackedPeers(altPeers);
-                        else
+                        else {
                             altPeers = {};
+                            retireAllAgileOnly();
+                        }
                         altBufferedPeers = {};
                         altBufferedCount = 0;
                         pendingMasterExtras = {};
