@@ -4466,7 +4466,7 @@ async function botsCoreDeadline(): Promise<void> {
  *    mode, and a skin of the config, once it is loaded. */
 {
     const src = _lmReadSource(srcFile).replace(/\r\n/g, '\n');
-    const from = src.indexOf('/* Raga.pw (LMexpress/protocols/Raga.md): its game modes'), to = src.indexOf('/* restoreLast: only from the region picker');
+    const from = src.indexOf('/* Raga.pw (LMexpress/protocols/Raga.md): the skins of its config'), to = src.indexOf('/* restoreLast: only from the region picker');
     const P = client(src), g = P.g as unknown as vm.Context & Record<string, unknown>;
     const fetched: string[] = [];
     g['fetch'] = (u: string) => { fetched.push(u); return new Promise(() => { }); };
@@ -4509,12 +4509,42 @@ async function botsCoreDeadline(): Promise<void> {
     const parseOk = !!cfg && JSON.stringify(cfg.modes) === '[{"id":1,"type":"ffa-16x","label":"FFA 16x"},{"id":3,"type":"party","label":"PTY"}]' &&
         JSON.stringify(Object.keys(cfg.skins)) === '["a"]' && parse(null) === null && parse({}) === null && parse({ gameModes: 'x' }) === null;
     g['_lmRagaCfg'] = cfg;
-    const listMode = fn<(v: unknown) => string>('lmRagaListMode'), skinUrl = fn<(s: string) => string>('lmRagaSkinUrl');
-    const loadedOk = listMode('11003') === 'party' && listMode(11001) === 'ffa-16x' && listMode(11002) === '' && listMode(10022) === '' &&
+    /* #231: Raga.pw's modes left the Private list (no list value of a mode, no findServer) */
+    const skinUrl = fn<(s: string) => string>('lmRagaSkinUrl');
+    const loadedOk = g['lmRagaListMode'] === undefined && g['lmRagaFindServer'] === undefined &&
         skinUrl('%a') === 'https://i.example/a.png' && skinUrl('%zz') === '%zz' && skinUrl('plain') === 'plain' && skinUrl('%rm_a b') === '%rm_a b' && fetched.length === 1;
     const ragaOk = worldOk && op102Ok && keyOk && parseOk && loadedOk;
     if (!ragaOk) console.log(JSON.stringify({ worldOk, op102Ok, keyOk, parseOk, loadedOk, s71: c71 && c71.skin, s72: c72 && c72.skin, fetched, ragaMobile, mobile, keyArgs }));
     check('#141 item 15: Raga.pw world update (agar.io layout, %rm_ skin address, config asked once), its 102 not read as agar.io\'s, its 241 key from the hello host, its config parsed strictly', ragaOk);
+}
+
+/* ---- #231: the Garix handshake of the Private list's Garix entries (protocols/garix.js onOpen, the dispatcher's
+ * 172 and 220), a fake socket and the exchange of Delta's GarixProtocol.ts (sendHandshake: 171, u32 1, u32 the
+ * time in s; on 172 seed: 205 with 1 ^ time ^ 0x6f67, then 187 with seed ^ 1; on 220: 221 as a guest) ---- */
+{
+    const src = _lmReadSource(srcFile).replace(/\r\n/g, '\n');
+    const P = client(src), g = P.g as unknown as vm.Context & Record<string, unknown>;
+    vm.runInContext(_lmReadSource(path.join(_root, 'LMexpress/engine/core/protocols/garix.js')), g);
+    const adapter = (g['lmProtocolAdapters'] as Record<string, { onOpen(c: unknown): void }>)['garix'];
+    const out: number[][] = [];
+    const T = 1765600000;
+    g['Date'] = { now: () => T * 1000 + 250 };
+    reset(P, 'garix');
+    Object.assign(P, {
+        createView: (n: number) => new DataView(new ArrayBuffer(n)),
+        sendBuffer: (v: DataView) => { out.push([...new Uint8Array(v.buffer, v.byteOffset, v.byteLength)]); return true; },
+        _startGarixPing() { }, garixHandshakeDone: false
+    });
+    const u32 = (n: number): number[] => { const b = new DataView(new ArrayBuffer(4)); b.setUint32(0, n >>> 0, true); return [...new Uint8Array(b.buffer)]; };
+    adapter.onOpen(P);
+    const seed = 0x12345678;
+    P.handleMessage(view([172].concat(u32(seed))));
+    P.handleMessage(view([220]));
+    g['Date'] = Date;
+    const want = [[171].concat(u32(1), u32(T)), [205].concat(u32(1 ^ T ^ 0x6f67)), [187].concat(u32(seed ^ 1)), [221]];
+    const garixOk = JSON.stringify(out) === JSON.stringify(want) && P['garixHandshakeDone'] === true && P['connectionOpened'] === true;
+    if (!garixOk) console.log(JSON.stringify({ out, want }));
+    check('#231: Garix handshake with a fake socket: 171 hello, 205 key and 187 answer on the 172 seed, 221 on 220, as Delta\'s GarixProtocol.ts', garixOk);
 }
 
 /* ---- opcode 64 (packet-dispatcher.js _lmOp64) with an invalid border: an Expanding Land border whose
@@ -4622,7 +4652,7 @@ async function lz4WasmSame(): Promise<void> {
  * read, so the config request settles (null, asked again later) and findServer rejects when it fires ---- */
 async function ragaFetchDeadline(): Promise<void> {
     const src = _lmReadSource(srcFile).replace(/\r\n/g, '\n');
-    const from = src.indexOf('/* Raga.pw (LMexpress/protocols/Raga.md): its game modes'), to = src.indexOf('/* restoreLast: only from the region picker');
+    const from = src.indexOf('/* Raga.pw (LMexpress/protocols/Raga.md): the skins of its config'), to = src.indexOf('/* restoreLast: only from the region picker');
     if (from < 0 || to < from) { check('#141 item 15: the Raga.pw block of runtime-globals.js is found (deadline)', false); return; }
     type Sig = { addEventListener(type: string, f: () => void): void };
     const timers: ((() => void) | null)[] = [];
@@ -4637,20 +4667,20 @@ async function ragaFetchDeadline(): Promise<void> {
         _lmAddrHostIs: () => true
     }) as vm.Context & Record<string, unknown>;
     vm.runInContext(src.slice(from, to), g);
-    let cfgDone: unknown = 'pending', srvDone = 'pending';
+    let cfgDone: unknown = 'pending';
     (g['lmRagaConfig'] as () => Promise<unknown>)().then((v) => { cfgDone = v; });
-    (g['lmRagaFindServer'] as (t: string) => Promise<string>)('ffa').then(() => { srvDone = 'resolved'; }, () => { srvDone = 'rejected'; });
     const tick = (): Promise<void> => new Promise<void>((r) => setImmediate(r));
     await tick(); await tick();
     const armed = timers.filter(Boolean).length;
     timers.forEach((f) => { if (f) f(); });
     for (let i = 0; i < 5; i++) await tick();
-    const ok = armed === 2 && cfgDone === null && srvDone === 'rejected' && g['_lmRagaCfgReq'] === null;
-    if (!ok) console.log(JSON.stringify({ armed, cfgDone, srvDone, req: g['_lmRagaCfgReq'] === null }));
-    check('#141 item 15: a Raga.pw config or findServer body that stalls after the headers ends at the 8 s deadline (the config is asked again later)', ok);
+    const ok = armed === 1 && cfgDone === null && g['_lmRagaCfgReq'] === null;
+    if (!ok) console.log(JSON.stringify({ armed, cfgDone, req: g['_lmRagaCfgReq'] === null }));
+    check('#141 item 15: a Raga.pw config body that stalls after the headers ends at the 8 s deadline (the config is asked again later)', ok);
     /* the ImSolo load balancer of the Private list goes through the same deadline: one that never answered
      * left the pick without a connection and its fallback server unused */
-    const imsolo = src.slice(src.indexOf('function connectImsolo('), src.indexOf('function connectRaga('));
+    const imsoloAt = src.indexOf('function connectImsolo(');
+    const imsolo = imsoloAt < 0 ? '' : src.slice(imsoloAt, src.indexOf('})(parseInt(', imsoloAt));
     check('Private list: the ImSolo load balancer request has the same 8 s deadline (its fallback server then)',
         imsolo.length > 0 && /_lmFetchWithin\(cfg\.url,/.test(imsolo) && !/\bfetch\(cfg\.url/.test(imsolo));
 }

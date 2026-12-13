@@ -674,11 +674,17 @@ function _lmTokenBoxValue(id: string): string {
     return String($('#' + id).val() || '');
 }
 /* The Private list entries with a fixed address (the load-balanced ones get theirs on each pick).
- * delt.io list from Delta's client (servers/feeds.ts). */
+ * delt.io and Garix lists from Delta's client (servers/feeds.ts, its public entries). */
 /** @type {Record<string, string>} */
 var _lmPrivateListUrls: Record<string, string> = {
     5001: 'wss://ffa.legendmod.ml:8080',
     5002: 'wss://api.legendmod.ml/el-teams',
+    9001: 'wss://ffa.garix.io',
+    9002: 'wss://instant.garix.io',
+    9003: 'wss://teams.garix.io',
+    9004: 'wss://mega.garix.io',
+    9005: 'wss://dual.garix.io',
+    9006: 'wss://macro.garix.io',
     10020: 'wss://party.delt.io',
     10021: 'wss://party2.delt.io',
     10022: 'wss://ffa.delt.io',
@@ -706,20 +712,27 @@ function _lmSyncPrivateList(url: unknown) {
 window._lmSyncPrivateList = _lmSyncPrivateList;
 
 /* The game mode a Private list entry plays: the delt.io party servers (10020, 10021, 10024) party,
- * the others FFA. Used by the list's change handler and by ?sip= links (auto-join.js joinSIPonstart1). */
-/** @param {unknown} val the list entry's value @returns {':party' | ':ffa'} */
-function _lmPrivateGameMode(val: unknown): ':party' | ':ffa' {
+ * Garix Teams (9003) teams, the others FFA. Used by the list's change handler and by ?sip= links
+ * (auto-join.js joinSIPonstart1). */
+/** @param {unknown} val the list entry's value @returns {':party' | ':teams' | ':ffa'} */
+function _lmPrivateGameMode(val: unknown): ':party' | ':teams' | ':ffa' {
     var v = parseInt(String(val), 10);
-    return v === 10020 || v === 10021 || v === 10024 ? ':party' : ':ffa';
+    return v === 10020 || v === 10021 || v === 10024 ? ':party' : v === 9003 ? ':teams' : ':ffa';
 }
+/* delt.io's game servers take only Delta's own client protocol: since Delta's server commit 92df5473
+ * (2026-11-27, kept by 03beceed on 2026-12-01: NodeServer.ts disable_protocol of its Legacy, Senpa and
+ * Imsolo protocols) the 254 / 255 hello Legend Mod sends is closed as 'Invalid protocol'. Its list
+ * entries stay, disabled and marked unavailable (a saved pick of one starts on 5001); a direct link or
+ * the Join box still tries the address. false: the entries are enabled again. */
+var LM_DELTIO_LIST_UNAVAILABLE = true;
 
-/* Raga.pw (LMexpress/protocols/Raga.md): its game modes and skins from its config (one request,
- * kept for the page; after a failed one the next use asks again, at most every 30 s) and the game
- * server of a mode (findServer). Each mode is the Private list entry LM_RAGA_LIST_BASE + its id.
- * Nothing on a gameplay path waits for them: the list gets the modes when they are there, and a skin
- * id not known yet stays as it is (lmRagaSkinUrl). Both requests end after 8 s at the latest. */
+/* Raga.pw (LMexpress/protocols/Raga.md): the skins of its config (one request, kept for the page;
+ * after a failed one the next use asks again, at most every 30 s), asked only by a Raga connection's
+ * world update (lmRagaSkinUrl): nothing on a gameplay path waits for it, a skin id not known yet stays
+ * as it is. The request ends after 8 s at the latest. Its modes are not in the Private list (owner
+ * 2026-12-13, #231: Raga, Sigmally, Senpa.io and Gota.io are not offered there; a direct link or the
+ * Join box still plays a Raga address). */
 var LM_RAGA_API = 'https://minions.raga.pw/ragamode/';
-var LM_RAGA_LIST_BASE = 11000;
 interface LmRagaMode { readonly id: number; readonly type: string; readonly label: string }
 interface LmRagaConfig { readonly modes: readonly LmRagaMode[]; readonly skins: Readonly<Record<string, string>> }
 var _lmRagaCfg: LmRagaConfig | null = null;
@@ -751,7 +764,7 @@ function lmRagaParseConfig(raw: unknown): LmRagaConfig | null {
 }
 /* fetch and read its body with an 8 s deadline over both (the abort ends a stalled body too; without
  * AbortController the request runs on). read gets the response and returns what its body gives. The
- * Private list's requests: Raga.pw's config and findServer, the ImSolo load balancer; the browser bots'
+ * Private list's ImSolo load balancer; Raga.pw's config (lmRagaConfig); the browser bots'
  * core (agar-actions.js LMBotsWorkerSocket); a sound to store (app-audio.js setSound). */
 /** @template T @param {string} url @param {RequestInit} init @param {(r: Response) => Promise<T>} read @returns {Promise<T>} */
 function _lmFetchWithin<T>(url: string, init: RequestInit, read: (r: Response) => Promise<T>): Promise<T> {
@@ -775,38 +788,6 @@ function lmRagaConfig(): Promise<LmRagaConfig | null> {
             return (_lmRagaCfg = cfg);
         }, failed);
     return _lmRagaCfgReq;
-}
-/* The game server address of a Raga mode (findServer); rejects unless it is a ws(s) address on a
- * raga.pw host, the servers Legend Mod speaks Raga's protocol with (ws-client.js _lmConnResolve). */
-/** @param {string} type @returns {Promise<string>} */
-function lmRagaFindServer(type: string): Promise<string> {
-    return _lmFetchWithin(LM_RAGA_API + 'findServer', {
-        cache: 'no-store', method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: 'gameMode=' + encodeURIComponent(type)
-    }, function (r) {
-        return r.text().then(function (t) {
-            var ws = String(t || '').trim();
-            if (!r.ok || !/^wss?:\/\/[^\s]+$/i.test(ws) || !_lmAddrHostIs(ws, 'raga.pw')) throw new Error('Raga.pw: no server for ' + type);
-            return ws;
-        });
-    });
-}
-/* The Raga mode type of a Private list value, or '' (not a Raga entry, or its config is not loaded) */
-/** @param {unknown} val @returns {string} */
-function lmRagaListMode(val: unknown): string {
-    var v = parseInt(String(val), 10) - LM_RAGA_LIST_BASE;
-    if (!_lmRagaCfg || !(v >= 0 && v < 1000)) return '';
-    for (var i = 0; i < _lmRagaCfg.modes.length; i++) if (_lmRagaCfg.modes[i].id === v) return _lmRagaCfg.modes[i].type;
-    return '';
-}
-/* The Raga modes in the Private list (#gamemode while the region is Private), each once */
-function _lmRagaListAdd() {
-    if (!_lmRagaCfg || typeof $ !== 'function' || $('#region').val() !== 'Private') return;
-    _lmRagaCfg.modes.forEach(function (m) {
-        var v = String(LM_RAGA_LIST_BASE + m.id);
-        if (!$('#gamemode option[value="' + v + '"]').length) $('#gamemode').append(new Option('Raga.pw ' + m.label, v));
-    });
 }
 /* A skin id of a Raga cell as the address to draw: %rm_<name> its uploaded skins, another %<ident> the
  * config's skin of that ident; anything else as it is (also while the config is not loaded: asked for
@@ -882,21 +863,40 @@ function deleteGamemode(temp?: boolean, restoreLast?: boolean) {
         }, {
             text: 'Delta Arctida',
             value: 10028
+        }, {
+            /* Garix: Delta's public entries (feeds.ts CUSTOM_STATIC), its own protocol (protocols/garix.js) */
+            text: 'NA-Garix FFA',
+            value: 9001
+        }, {
+            text: 'NA-Garix Instant',
+            value: 9002
+        }, {
+            text: 'NA-Garix Teams',
+            value: 9003
+        }, {
+            text: 'NA-Garix Mega',
+            value: 9004
+        }, {
+            text: 'NA-Garix Dual',
+            value: 9005
+        }, {
+            text: 'NA-Garix Macro',
+            value: 9006
         }
     ];
     if (!window.gamemodeBackup) {
         window.gamemodeBackup = $("#gamemode").html();
     }
     $('#gamemode').empty();
+    /* Raga.pw, Sigmally, Senpa.io and Gota.io are not in this list and nothing here asks for theirs (#231) */
     $.each(privateModOptions, /** @param {number} _i @param {{ text: string, value: number, disabled?: boolean }} el */ function (_i: number, el: { text: string, value: number, disabled?: boolean }) {
+        var _lmDtOff = LM_DELTIO_LIST_UNAVAILABLE && el.value >= 10020 && el.value <= 10028;
         /* the number becomes the option's value text */
-        var opt = new Option(el.text, /** @type {string} */ ((/** @type {unknown} */ (((el.value)) as unknown)) as string));
-        if (el.disabled) opt.disabled = true;
+        var opt = new Option(_lmDtOff ? lmT('game2.privateListUnavailable', [el.text]) : el.text, /** @type {string} */ ((/** @type {unknown} */ (((el.value)) as unknown)) as string));
+        if (el.disabled || _lmDtOff) opt.disabled = true;
+        if (_lmDtOff) opt.title = lmT('game2.deltioLegacyClosed');
         $('#gamemode').append(opt);
     });
-    /* Raga.pw's modes after them: now when its config is there, else when it comes (asked for here) */
-    if (_lmRagaCfg) _lmRagaListAdd();
-    else lmRagaConfig().then(function () { _lmRagaListAdd(); });
     /* the saved server must still be in the list and enabled, otherwise 5001 as before */
     var _lmStartPs = (_lmSavedPs && $('#gamemode option[value="' + _lmSavedPs + '"]:not(:disabled)').length) ? _lmSavedPs : '5001';
     $('#gamemode').val(_lmStartPs);
@@ -939,9 +939,9 @@ function deleteGamemode(temp?: boolean, restoreLast?: boolean) {
                 try { window.localStorage.setItem('lmLastPrivateServer', String($('#gamemode').val() || '')); } catch (e) { }
             }
         } else { }
-        // Reset gameMode to FFA (default), a delt.io server (10020-10028, below) to its own: one write
+        // Reset gameMode to FFA (default), a delt.io or Garix server (below) to its own: one write
         var _lmGmVal = $('#gamemode').val(), _lmGmPick = parseInt(_lmGmVal);
-        lmSetGameMode(_lmGmPick >= 10020 && _lmGmPick <= 10028 ? _lmPrivateGameMode(_lmGmVal) : ':ffa', 'private list');
+        lmSetGameMode(_lmPrivateGameMode(_lmGmVal), 'private list');
         // Expanding Land FFA - only active private server
         if ($('#gamemode').val() == 5001) {
             core.connect(_lmPrivateListUrls[5001]);
@@ -980,23 +980,9 @@ function deleteGamemode(temp?: boolean, restoreLast?: boolean) {
                 });
             })(parseInt($('#gamemode').val()));
         }
-        // delt.io servers (10020-10028), list from Delta's client (servers/feeds.ts)
-        else if (parseInt($('#gamemode').val()) >= 10020 && parseInt($('#gamemode').val()) <= 10028) {
-            var deltioMap = _lmPrivateListUrls;
-            core.connect(deltioMap[parseInt($('#gamemode').val())]);
-        }
-        // Raga.pw modes (LM_RAGA_LIST_BASE + its mode id): the mode's server from Raga's findServer
-        else if (lmRagaListMode($('#gamemode').val())) {
-            (/** @param {number} val */ function connectRaga(val: number) {
-                lmRagaFindServer(lmRagaListMode(val)).then(function (ws) {
-                    if (_lmGmStale(val)) return;
-                    core.connect(ws);
-                }, /** @param {unknown} err */ function (err: unknown) {
-                    if (_lmGmStale(val)) return;
-                    console.warn('[Raga.pw] ' + (err instanceof Error ? err.message : String(err)));
-                    if (window.toastr) toastr.warning(lmT('game2.ragaNoServer'));
-                });
-            })(parseInt($('#gamemode').val()));
+        // delt.io servers (10020-10028) and Garix servers (9001-9006), lists from Delta's client (servers/feeds.ts)
+        else if ((_lmGmPick >= 10020 && _lmGmPick <= 10028) || (_lmGmPick >= 9001 && _lmGmPick <= 9006)) {
+            core.connect(_lmPrivateListUrls[_lmGmPick]);
         } else {
             if (typeof LM !== 'undefined' && LM) lmSetLegendWorld(false, 'mode pick', LM);
             if (typeof ogario !== 'undefined' && ogario) lmSetLegendWorld(false, 'mode pick', ogario);

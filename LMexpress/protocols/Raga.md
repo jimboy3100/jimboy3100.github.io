@@ -15,12 +15,13 @@ nothing of Delta is changed or copied.
 
 Legend Mod (`LMexpress/engine/core/boot/runtime-globals.ts`):
 
-- the Private list (region Private) asks for the config once per page (after a failed request at most
-  every 30 s) and shows each mode as the entry `11000 + id` (`lmRagaParseConfig` keeps modes with an id
-  0-999 and a type of letters, digits, `-` and `_`, and https skins);
-- picking an entry asks `findServer` for that mode's type and connects to the address when it is a
-  `ws(s)://` address on a `raga.pw` host (`lmRagaFindServer`); otherwise a notice (`game2.ragaNoServer`);
-- both requests end after 8 s at the latest; nothing on a gameplay path waits for them.
+- Raga.pw is not in the Private list (owner 2026-12-13, #231): the list neither shows its modes nor asks
+  for its config or `findServer`; a saved Raga pick starts on Expanding Land FFA (5001). A Raga address
+  joined by a direct link (`?sip=`) or the Join box still plays with the protocol below;
+- a Raga connection's world update asks for the config once per page (after a failed request at most
+  every 30 s) for its skins (`lmRagaSkinUrl`; `lmRagaParseConfig` keeps modes with an id 0-999 and a type
+  of letters, digits, `-` and `_`, and https skins); the request ends after 8 s at the latest and nothing
+  on a gameplay path waits for it.
 
 A game server is recognised by its host name (`raga.pw` or a subdomain: `_lmConnResolve` in
 `ws-client.ts`, server type `raga`). The connection uses the agar.io keys (`connectionIntegrity`) but is

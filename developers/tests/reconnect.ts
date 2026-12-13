@@ -3872,7 +3872,8 @@ pending.push((async () => {
             }
             const m = typeof sel === 'string' ? /^#gamemode option\[value="([^"]+)"\]/.exec(sel) : null;
             if (m) {
-                const has = dom.opts.some((x) => x.value === m[1]);
+                const enabledOnly = /:not\(:disabled\)$/.test(String(sel));
+                const has = dom.opts.some((x) => x.value === m[1] && !(enabledOnly && (x as { disabled?: boolean }).disabled));
                 const o = { length: has ? 1 : 0, prop: () => o, change: () => { dom.gm = m[1]; dom.handlers.forEach((f) => f({ isTrigger: 3 })); return o; } };
                 return o;
             }
@@ -3894,11 +3895,13 @@ pending.push((async () => {
         vm.createContext(ctx);
         testHelpers.loadNamespace(ctx);
         vm.runInContext(_lmReadSource('LMexpress/engine/master/master-client.js'), ctx);
-        /* the mode of a Private list entry (one helper for the list and ?sip= links) */
-        const gmHelper = rg.indexOf('function _lmPrivateGameMode(val) {') >= 0 ? block(rg, 'function _lmPrivateGameMode(val) {') + '\n' : '';
-        /* #141 item 15: Raga.pw's modes join the list (their config request, never answered here) */
-        const ragaFrom = rg.indexOf('/* Raga.pw (LMexpress/protocols/Raga.md): its game modes'), ragaTo = rg.indexOf('/* restoreLast: only from the region picker');
+        /* #141 item 15: the Raga.pw block (its config request, never answered here); #231: nothing of it
+         * is asked for by the list */
+        const ragaFrom = rg.indexOf('/* Raga.pw (LMexpress/protocols/Raga.md): the skins of its config'), ragaTo = rg.indexOf('/* restoreLast: only from the region picker');
         const ragaBlock = ragaFrom >= 0 && ragaTo > ragaFrom ? rg.slice(ragaFrom, ragaTo) : '';
+        /* the mode of a Private list entry (one helper for the list and ?sip= links) and the delt.io flag after it */
+        const gmFrom = rg.indexOf('function _lmPrivateGameMode(val) {');
+        const gmHelper = gmFrom >= 0 && ragaFrom > gmFrom ? rg.slice(gmFrom, ragaFrom) + '\n' : '';
         vm.runInContext(sourcePaths.readWorldSetters() + gmHelper + ragaBlock + block(rg, 'var _lmPrivateListUrls = {') + ';\n' + block(rg, 'function deleteGamemode(temp, restoreLast) {') + '\n'
             + aj + '\nwindow.deleteGamemode = deleteGamemode;', ctx);
         return { ctx, dom, connects, timers, LMo, fetched };
@@ -3920,8 +3923,45 @@ pending.push((async () => {
     b.timers.splice(0).forEach((f) => f());
     check('EN-1: deleteGamemode() with no connect within 100 ms still connects Expanding Land FFA (5001)',
         b.connects.length === 1 && b.connects[0] === 'wss://ffa.legendmod.ml:8080' && b.dom.gm === '5001', JSON.stringify(b.connects) + ' ' + b.dom.gm);
-    check('#141 item 15: the Private list asks for Raga.pw\'s modes once and waits for nothing (no answer here: the list and its connect stay as before)',
-        b.fetched.length === 1 && b.fetched[0] === 'https://minions.raga.pw/ragamode/config' && !b.dom.opts.some((o) => Number(o.value) >= 11000), JSON.stringify(b.fetched));
+    /* #231: the Private list offers no Raga.pw, Sigmally, Senpa.io or Gota.io entry and asks for none (Raga's
+     * config was requested and its modes appended when the list was built); its values are unique */
+    const hiddenRe = /raga|sigmally|senpa|gota/i;
+    check('#231: building the Private list asks for nothing (no Raga.pw config request) and lists no Raga.pw, Sigmally, Senpa.io or Gota.io entry',
+        b.fetched.length === 0 && b.dom.opts.length > 0 && !b.dom.opts.some((o) => hiddenRe.test(o.text) || Number(o.value) >= 11000), JSON.stringify(b.fetched) + ' ' + JSON.stringify(b.dom.opts.map((o) => o.text)));
+    const values = b.dom.opts.map((o) => o.value);
+    check('#231: the Private list values are unique', new Set(values).size === values.length, JSON.stringify(values));
+    /* #231: the six public Garix entries of Delta's catalog (feeds.ts), each to its address through the
+     * existing Garix adapter (host garix.io), Teams in :teams; ImSolo, Expanding Land and the room stay */
+    const garix: Array<[string, string, string, string]> = [['9001', 'NA-Garix FFA', 'wss://ffa.garix.io', ':ffa'], ['9002', 'NA-Garix Instant', 'wss://instant.garix.io', ':ffa'],
+        ['9003', 'NA-Garix Teams', 'wss://teams.garix.io', ':teams'], ['9004', 'NA-Garix Mega', 'wss://mega.garix.io', ':ffa'],
+        ['9005', 'NA-Garix Dual', 'wss://dual.garix.io', ':ffa'], ['9006', 'NA-Garix Macro', 'wss://macro.garix.io', ':ffa']];
+    const garixSeen = garix.map(([v, text, url, mode]) => {
+        const opt = b.dom.opts.find((o) => o.value === v) as { text: string; value: string; disabled?: boolean } | undefined;
+        b.connects.length = 0;
+        b.dom.gm = v;
+        b.dom.handlers.forEach((f) => f({ isTrigger: 0 }));
+        return !!opt && opt.text === text && !opt.disabled && b.connects.length === 1 && b.connects[0] === url && b.LMo.gameMode === mode;
+    });
+    check('#231: the six Garix entries are listed with Delta\'s names and each connects its own address (Teams plays :teams)', garixSeen.every(Boolean), JSON.stringify(garixSeen));
+    check('#231: ImSolo (6-10), Expanding Land (5001, 5002) and the private room (5003) stay in the list',
+        ['5001', '5002', '5003', '6', '7', '8', '9', '10'].every((v) => values.indexOf(v) >= 0), JSON.stringify(values));
+    /* #231: delt.io takes only Delta's own protocol now (its legacy hello is refused): its nine entries stay,
+     * disabled and marked unavailable, so none is picked or restored */
+    const dt = b.dom.opts.filter((o) => Number(o.value) >= 10020 && Number(o.value) <= 10028) as Array<{ text: string; value: string; disabled?: boolean; title?: string }>;
+    check('#231: the nine delt.io entries stay, disabled and marked unavailable with the reason',
+        dt.length === 9 && dt.every((o) => o.disabled === true && o.text === 'game2.privateListUnavailable' && o.title === 'game2.deltioLegacyClosed'), JSON.stringify(dt));
+    /* #231: a saved pick that is no longer offered (a Raga.pw mode 11003, a disabled delt.io entry) starts on
+     * 5001; a saved Garix pick is restored */
+    const saved = (v: string): string => {
+        const s = run('https://www.legendmod.ml/play.html');
+        s.dom.region = 'Private';
+        Object.assign(s.ctx, { localStorage: { getItem: (k: string) => k === 'lmLastPrivateServer' ? v : null, setItem() { } } });
+        (s.ctx['deleteGamemode'] as (t?: boolean, r?: boolean) => void)(true, true);
+        return s.connects.join() + ' ' + s.dom.gm + ' ' + s.fetched.length;
+    };
+    const rRaga = saved('11003'), rDelt = saved('10022'), rGarix = saved('9004');
+    check('#231: a saved Raga.pw or delt.io pick falls back to Expanding Land FFA (5001); a saved Garix pick is restored; nothing is asked for',
+        rRaga === 'wss://ffa.legendmod.ml:8080 5001 0' && rDelt === 'wss://ffa.legendmod.ml:8080 5001 0' && rGarix === 'wss://mega.garix.io 9004 0', JSON.stringify([rRaga, rDelt, rGarix]));
 })();
 
 /* #78 C08: keepalive cleanup consolidation & onClose disconnect-subscriber reentrancy */

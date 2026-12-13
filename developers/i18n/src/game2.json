@@ -5452,5 +5452,41 @@
     "id": "",
     "ja": "",
     "it": ""
+  },
+  "game2.privateListUnavailable": {
+    "en": "{0} (unavailable)",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
+  },
+  "game2.deltioLegacyClosed": {
+    "en": "delt.io servers now accept only the Delta client, so Legend Mod cannot join them",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
   }
 }
