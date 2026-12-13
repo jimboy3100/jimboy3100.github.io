@@ -14,8 +14,17 @@
         switchMenuTabs(t, e) {
             var i = t.parent();
             /* every main tab goes this one way, API/Tools (#legend) and Hotkeys (#hotkeys) too (#197) */
-            if ('menu-panel' === e) {
-                i.hasClass('profile-tab') && this.setBlockPopups();
+            if ('menu-panel' === e && i.hasClass('profile-tab')) {
+                this.setBlockPopups();
+                /* the Daily Challenges entry (history-badges.js): made as the Profile tab opens, since a
+                 * logged-out player sees only it of the profile panel (ogario.v3.css), not the picture
+                 * that opens the stats; once made it stays, so a later logout on this tab shows it too */
+                if (typeof window._lmLiveTrophiesProfile === 'function') {
+                    try {
+                        window._lmLiveTrophiesProfile();
+                    }
+                    catch (error) { }
+                }
             }
             t.addClass('active'),
                 i.addClass('active'),

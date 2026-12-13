@@ -1816,6 +1816,26 @@ input.hide-url::selection,input.stream-mode::selection{
 #user-stats {
    top: 4px !important;
 }
+/* Profile tab, logged out (owner request 2026-12-13): only the Daily Challenges entry of the agar.io profile
+   panel shows; the rest of the panel shows once logged in. The login state is #helloContainer[data-logged-in]
+   (agar-auth.ts, master-oauth.ts; a logout removes it or sets "0"). The panel stays as the entry's frame; its
+   other parts are hidden, and #user-stats (where history-badges.ts puts the entry, made by switchMenuTabs
+   when the tab opens) is kept open with only the entry in it. The login buttons are on the Home tab. */
+#helloContainer:not([data-logged-in="1"]) #profile .agario-profile-panel:not(#exp-bar) > :not(:first-child),
+#helloContainer:not([data-logged-in="1"]) #profile .agario-profile-panel:not(#exp-bar) > .clearfix:first-child > :not(#user-stats),
+#helloContainer:not([data-logged-in="1"]) #profile #user-stats > :not(#lm-daily-challenges) {
+   display: none !important;
+}
+#helloContainer:not([data-logged-in="1"]) #profile .agario-profile-panel:not(#exp-bar) > .clearfix:first-child {
+   margin-bottom: 0 !important;
+}
+#helloContainer:not([data-logged-in="1"]) #profile #user-stats {
+   display: block !important;
+   top: 0 !important;
+}
+#helloContainer:not([data-logged-in="1"]) #profile #user-stats > #lm-daily-challenges {
+   margin-top: 0;
+}
 #profile #lm-extended-menu-btns {
    margin: 6px 0 !important;
 }
