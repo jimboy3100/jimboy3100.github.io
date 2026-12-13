@@ -161,6 +161,12 @@ centred on it. Design:
   next packet goes on from where it is drawn); a size the other copy does not have yet (a split, a
   merge, an eat one packet apart) is drawn at once. Input
   (`lmMbCanSteer`) does not read packet age.
+- The main view of the hide step (a tile copy that matches no copy well inside it is late or stale) and of
+  the food stale sweep is `lmMainSrvView` (`mb-food-store.js`): the box of the main socket's own pellets
+  now, from the same world updates as its cells. Not `LM.srvViewMin/Max`: calMinMax writes that under the
+  cells, after the hide step, grown by the camera point, so a jump of the spectated view hid the cells the
+  tiles alone saw in the old view for a frame, and a camera applied before its world update those between
+  the two (FM-VIEW, `mbswap.js`).
 - A Full Map tile stalled for `Spect.LM_TILE_RENEW_MS` (10 s) is renewed (its socket closed, onclose's
   backoff reconnects it). The grid's health is computed once per tile tick round (`Spect._lmTileGroupNow`,
   no timer of its own; `lmFullMapHealth().group`): when at least half of the tiles go silent together (3 or more, or 2 with the main socket

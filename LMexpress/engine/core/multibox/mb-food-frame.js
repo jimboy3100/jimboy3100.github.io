@@ -161,9 +161,10 @@ function _lmFoodStaleSweep(spects, now) {
     var q = ++_lmFoodFreshQ;
     _lmFoodSweepAt = now;
     /* the main view as the hide step takes it (agar.io layout, world updates fresh) */
-    if (LM && LM.integrity && lmSrcMainFresh(now)) {
+    var mv = LM && LM.integrity && lmSrcMainFresh(now) ? lmMainSrvView(_lmFoodCovR) : null;
+    if (mv) {
         e = LM_FOOD_MAIN_EDGE;
-        var x0 = LM.srvViewMinX, y0 = LM.srvViewMinY, x1 = LM.srvViewMaxX, y1 = LM.srvViewMaxY;
+        var x0 = mv[0], y0 = mv[1], x1 = mv[2], y1 = mv[3];
         if (x1 - x0 > 2 * e && y1 - y0 > 2 * e) {
             cov[n++] = x0 + e;
             cov[n++] = y0 + e;

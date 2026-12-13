@@ -794,7 +794,12 @@ function lmMbFrameHide(): void {
     _lmMbSrcQ.ctl = ctlUnit && _lmMbFeed[ctl] === true && _lmMbSrcQ.low[ctl] !== true ? ctl : 0;
     if (drawOnly) _lmMbDrawOnlyCover(sps, now);
     else _lmMbDoCov.length = 0;
-    var vx0 = LM.srvViewMinX, vy0 = LM.srvViewMinY, vx1 = LM.srvViewMaxX, vy1 = LM.srvViewMaxY;
+    /* the main server view now (lmMainSrvView: its pellets' box, from the same world updates as its
+     * cells; FM-VIEW); LM.srvViewMin/Max (one frame old, grown by the camera point) only without the
+     * food store */
+    var mv = typeof lmMainSrvView === 'function' ? lmMainSrvView(_lmMbMainV) : undefined;
+    var vx0 = mv === undefined ? LM.srvViewMinX : mv ? mv[0] : NaN, vy0 = mv === undefined ? LM.srvViewMinY : mv ? mv[1] : NaN,
+        vx1 = mv === undefined ? LM.srvViewMaxX : mv ? mv[2] : NaN, vy1 = mv === undefined ? LM.srvViewMaxY : mv ? mv[3] : NaN;
     var mainView = Number.isFinite(vx0) && Number.isFinite(vy0) && Number.isFinite(vx1) && Number.isFinite(vy1);
     /* agar.io sends the main socket every cell in its view: while its updates are fresh, a tile
      * copy well inside that view that matches no copy there is late or stale */
@@ -1029,8 +1034,8 @@ function lmMbFrameHide(): void {
 /** @type {boolean[]} */
 var _lmMbTile: boolean[] = [];
 var LM_MB_MAINVIEW_EDGE = 100;
-/* the main server view of this frame (minX minY maxX maxY, set by the hide step) */
-var _lmMbView = new Float64Array(4);
+/* the main server view of this frame (minX minY maxX maxY, set by the hide step) and lmMainSrvView's scratch */
+var _lmMbView = new Float64Array(4), _lmMbMainV = [0, 0, 0, 0];
 /** is the cell more than LM_MB_MAINVIEW_EDGE inside the main server view (_lmMbView)
  * @param {LmCell} cell
  * @returns {boolean} */

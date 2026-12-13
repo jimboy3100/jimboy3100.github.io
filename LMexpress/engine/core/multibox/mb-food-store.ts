@@ -95,6 +95,74 @@ function lmFoodBoxDrop(arr: LmCell[], c: LmCell): void {
     /* a pellet on the box's edge (or not a number): the box is made again */
     if (!c.spectator && !(c.x > B.x0 && c.x < B.x1 && c.y > B.y0 && c.y < B.y1)) B.ok = false;
 }
+/** the box of food's own pellets (not a spectator's) now: _lmFoodBox while it is that box, else
+ * made again from food (the one scan: calMinMax and lmMainSrvView). With no own pellet x0 > x1.
+ * @param {LmCell[]} food
+ * @returns {LmFoodBox} */
+function lmFoodBoxNow(food: LmCell[]): LmFoodBox {
+    var B = _lmFoodBox;
+    if (B.ok && B.arr === food && B.len === food.length) return B;
+    var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    var len = food.length, i = 0, len4 = len & ~3;
+    for (; i < len4; i += 4) {
+        var f0 = food[i], f1 = food[i + 1], f2 = food[i + 2], f3 = food[i + 3];
+        if (!f0 || !f1 || !f2 || !f3) continue;
+        if (!f0.spectator) {
+            var x0 = f0.x, y0 = f0.y;
+            if (x0 < minX) minX = x0; if (x0 > maxX) maxX = x0;
+            if (y0 < minY) minY = y0; if (y0 > maxY) maxY = y0;
+        }
+        if (!f1.spectator) {
+            var x1 = f1.x, y1 = f1.y;
+            if (x1 < minX) minX = x1; if (x1 > maxX) maxX = x1;
+            if (y1 < minY) minY = y1; if (y1 > maxY) maxY = y1;
+        }
+        if (!f2.spectator) {
+            var x2 = f2.x, y2 = f2.y;
+            if (x2 < minX) minX = x2; if (x2 > maxX) maxX = x2;
+            if (y2 < minY) minY = y2; if (y2 > maxY) maxY = y2;
+        }
+        if (!f3.spectator) {
+            var x3 = f3.x, y3 = f3.y;
+            if (x3 < minX) minX = x3; if (x3 > maxX) maxX = x3;
+            if (y3 < minY) minY = y3; if (y3 > maxY) maxY = y3;
+        }
+    }
+    for (; i < len; i++) {
+        var f = food[i];
+        if (!f || f.spectator) continue;
+        var x = f.x, y = f.y;
+        if (x < minX) minX = x; if (x > maxX) maxX = x;
+        if (y < minY) minY = y; if (y > maxY) maxY = y;
+    }
+    B.x0 = minX; B.x1 = maxX;
+    B.y0 = minY; B.y1 = maxY;
+    B.arr = food;
+    B.len = len;
+    B.ok = true;
+    return B;
+}
+/** The main socket's server view now (minX minY maxX maxY into out, null: none): the box of its
+ * own pellets in LM.food (lmFoodBoxNow) padded by a pellet's radius, as calMinMax pads it. It
+ * comes from the same world updates as the main socket's cells, so the hide step's main view rule
+ * (lmMbFrameHide) and the food stale sweep read where the main socket sees now. LM.srvViewMin/Max
+ * (calMinMax, drawn under the cells after the hide step) is the previous frame's box grown by the
+ * camera point: after a jump of the main view (a new spectated player, a zoom) it still held the
+ * old view for a frame, and a camera (opcode 17) applied before its world update grew it over
+ * the cells between the two, so cells only Full Map tiles saw there were hidden as late copies,
+ * drawn by no connection (FM-VIEW).
+ * @param {number[]} out
+ * @returns {number[] | null} */
+function lmMainSrvView(out: number[]): number[] | null {
+    var LM = window.legendmod, food = LM && LM.food;
+    if (!food || !food.length) return null;
+    var B = lmFoodBoxNow(food);
+    if (!(B.x1 >= B.x0) || !(B.y1 >= B.y0)) return null;
+    var pad = 10 + (typeof defaultSettings !== 'undefined' && defaultSettings && defaultSettings.foodSize > 0 ? defaultSettings.foodSize : 0);
+    out[0] = B.x0 - pad; out[1] = B.y0 - pad; out[2] = B.x1 + pad; out[3] = B.y1 + pad;
+    out.length = 4;
+    return out;
+}
 /** a pellet's connection (0: the main socket)
  * @param {LmCell} c
  * @returns {ConnectionId} */

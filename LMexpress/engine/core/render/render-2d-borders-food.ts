@@ -333,57 +333,16 @@
              * player, which the "show viewports" button draws (LM.srvViewMin/Max). The camera box is grown
              * by it afterwards, as before. */
             var foodOffset = 10 + defaultSettings.foodSize;
-            /* the pellets' own box is kept between frames (_lmFoodBox: grown as pellets come, made
-             * again when one on its edge goes); the camera point is added each frame */
-            /* without mb-food-dedup.js: a box of this frame only (ok false: filled below) */
-            var B = typeof _lmFoodBox !== 'undefined' ? _lmFoodBox : /** @type {typeof _lmFoodBox} */ (({ ok: false }) as typeof _lmFoodBox);
-            var fresh = !B.ok || B.arr !== food || B.len !== food.length;
-            var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-            var len = fresh ? food.length : 0;
-
-            var i = 0, len4 = len & ~3;
-            for (; i < len4; i += 4) {
-                var f0 = food[i], f1 = food[i + 1], f2 = food[i + 2], f3 = food[i + 3];
-                if (!f0 || !f1 || !f2 || !f3) continue;
-                if (!f0.spectator) {
-                    var x0 = f0.x, y0 = f0.y;
-                    if (x0 < minX) minX = x0; if (x0 > maxX) maxX = x0;
-                    if (y0 < minY) minY = y0; if (y0 > maxY) maxY = y0;
-                }
-                if (!f1.spectator) {
-                    var x1 = f1.x, y1 = f1.y;
-                    if (x1 < minX) minX = x1; if (x1 > maxX) maxX = x1;
-                    if (y1 < minY) minY = y1; if (y1 > maxY) maxY = y1;
-                }
-                if (!f2.spectator) {
-                    var x2 = f2.x, y2 = f2.y;
-                    if (x2 < minX) minX = x2; if (x2 > maxX) maxX = x2;
-                    if (y2 < minY) minY = y2; if (y2 > maxY) maxY = y2;
-                }
-                if (!f3.spectator) {
-                    var x3 = f3.x, y3 = f3.y;
-                    if (x3 < minX) minX = x3; if (x3 > maxX) maxX = x3;
-                    if (y3 < minY) minY = y3; if (y3 > maxY) maxY = y3;
-                }
+            /* the pellets' own box (lmFoodBoxNow: _lmFoodBox, kept between frames, grown as pellets come,
+             * made again when one on its edge goes; the one scan of it); the camera point is added each frame.
+             * The hide step reads the box without that point (lmMainSrvView) */
+            if (typeof lmFoodBoxNow !== 'function') {
+                LM.srvViewMinX = LM.srvViewMinY = LM.srvViewMaxX = LM.srvViewMaxY = NaN;
+                return;
             }
-            for (; i < len; i++) {
-                var f = food[i];
-                if (!f) continue;
-                if (!f.spectator) {
-                    var x = f.x, y = f.y;
-                    if (x < minX) minX = x; if (x > maxX) maxX = x;
-                    if (y < minY) minY = y; if (y > maxY) maxY = y;
-                }
-            }
-            if (fresh) {
-                B.x0 = minX; B.x1 = maxX;
-                B.y0 = minY; B.y1 = maxY;
-                B.arr = food;
-                B.len = food.length;
-                B.ok = true;
-            }
-            minX = B.x0 < tempX ? B.x0 : tempX; maxX = B.x1 > tempX ? B.x1 : tempX;
-            minY = B.y0 < tempY ? B.y0 : tempY; maxY = B.y1 > tempY ? B.y1 : tempY;
+            var B = lmFoodBoxNow(food);
+            var minX = B.x0 < tempX ? B.x0 : tempX, maxX = B.x1 > tempX ? B.x1 : tempX;
+            var minY = B.y0 < tempY ? B.y0 : tempY, maxY = B.y1 > tempY ? B.y1 : tempY;
             /* own names: LM.viewMin/Max hold the server's map border (opcode 64), which the visibility
              * restore and the beacon re-apply; writing the food box there shrank the map (3.614-3.627) */
             /* padded by the food radius on both sides (only the min side was, so the box sat

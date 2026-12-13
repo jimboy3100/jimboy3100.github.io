@@ -6824,5 +6824,76 @@ const p1Lobby = (c) => {
     const lbFit = { free: fitRun(), owned: (owns = true, fitRun()), ended: (owns = false, fitRun()) };
     check('#219 a HUD layout that takes the phone leaderboard drops the fit\'s tighter rows (lm-lb-fit) and leaves its transform to the layout; the layout ended, the fit applies again', lbFit.free.fit && lbFit.free.tfs === 1 && !lbFit.owned.fit && lbFit.owned.tfs === 1 && lbFit.ended.fit && lbFit.ended.tfs === 2, JSON.stringify(lbFit));
 }
+/* FM-VIEW (owner report 2026-12-12: spectating the whole map with Full Map, no Multibox, no 3D, cells
+ * that exist hidden and shown again). The hide step hides a Full Map tile's copy that matches no copy
+ * well inside the main server view (the main socket has every cell there: a late or stale copy). It
+ * read that view from LM.srvViewMin/Max, which calMinMax writes under the cells, after the hide step:
+ * the previous frame's pellet box grown by the camera point. A jump of the spectated view (a new top
+ * player, a zoom) left the old view there for a frame, and a camera (opcode 17) applied a frame before
+ * its world update grew it over the cells between the two: cells only the tiles saw there were drawn
+ * by no connection. The real hide step (mbplayers scene: the main socket spectating, 4 tiles), the
+ * real food store and the real calMinMax, run in render()'s order; the main socket's pellets change
+ * the box as cell-index.js does (lmFoodBoxAdd / lmFoodBoxDrop). A and B fail on the old source. */
+{
+    const s = MB.scene({ players: 1, fullMap: true, v4: process.argv[2], sp: process.argv[3] });
+    const c = s.ctx;
+    const L = s.LM;
+    const root = path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core');
+    vm.runInContext(fs.readFileSync(path.join(root, 'multibox', 'mb-food-store.js'), 'utf8'), c);
+    const cm = block(fs.readFileSync(path.join(root, 'render', 'render-2d-borders-food.js'), 'utf8').replace(/\r\n/g, '\n'), '        calMinMax() {');
+    vm.runInContext('var defaultSettings = window.defaultSettings = { foodSize: 5 }; var _fvDr = ({' + cm + '});', c);
+    Object.assign(L, { integrity: true, play: false, viewXTrue: 0, viewYTrue: 0 });
+    /* one frame as render() runs it: the world step (its hide step), then calMinMax under the cells */
+    const frame = () => { L['_lmLastWorldUpdate'] = Date.now(); s.step(); vm.runInContext('_fvDr.calMinMax()', c); };
+    const view = (cx) => {
+        const out = [];
+        for (let x = -1000; x <= 1000; x += 250)
+            for (let y = -600; y <= 600; y += 200) {
+                const p = s.food({ x: cx + x, y, seenBy: [0] });
+                c.lmFoodBoxAdd(L.food, p.copies.get(0));
+                out.push(p);
+            }
+        return out;
+    };
+    const drop = (ps) => { for (const p of ps) {
+        const m = p.copies.get(0);
+        s.gone(p);
+        c.lmFoodBoxDrop(L.food, m);
+    } };
+    const vis = (e) => [...e.copies.values()].filter((x) => !x.invisible && !x.removed).map((x) => x._lmSrc).join('+') || 'none';
+    let pel = view(0);
+    const e = s.enemy({ x: 400, y: 100, size: 60, name: 'E', seenBy: [0, 3] });
+    frame();
+    frame();
+    const before = vis(e);
+    /* the spectated view jumps to x 4000: one world update takes view A (E's main copy, its pellets) out and puts view B in */
+    drop(pel);
+    s.unobserve(e, 0);
+    pel = view(4000);
+    L['viewXTrue'] = 4000;
+    frame();
+    const a1 = vis(e);
+    frame();
+    const a2 = vis(e);
+    /* B: the camera (opcode 17) applied a frame before its world update (the world still at x 4000) */
+    L['viewXTrue'] = -4000;
+    frame();
+    const g = s.enemy({ x: 1500, y: 100, size: 60, name: 'G', seenBy: [3] });
+    frame();
+    const b = vis(g), shown = Math.round(L['srvViewMinX']);
+    /* C (kept): a tile copy well inside the main view now that the main socket has no copy of is not drawn */
+    const st = s.enemy({ x: 4300, y: 100, size: 60, name: 'S', seenBy: [3] });
+    frame();
+    const cc = vis(st);
+    /* D: a cell in the seam of tiles 3 and 4 that one of them stops seeing is drawn by the other at once */
+    const x = s.enemy({ x: -2500, y: 900, size: 40, name: 'X', seenBy: [3, 4] });
+    frame();
+    const d0 = vis(x);
+    s.unobserve(x, +d0);
+    frame();
+    const d1 = vis(x);
+    const fv = { before, a1, a2, b, shown, cc, d0, d1 };
+    check('FM-VIEW: the hide step reads the main server view of now (the main socket\'s pellets, lmMainSrvView): A, a cell the main view left in a jump is drawn by its tile in the first frame after; B, a camera applied before its world update hides no tile-only cell between them; C, a tile copy well inside the main view that the main socket lacks stays hidden; D, a seam cell one tile drops is drawn by the other at once; the drawn viewport box keeps the camera point', before === '0' && a1 === '3' && a2 === '3' && b === '3' && shown < -4000 && cc === 'none' && (d0 === '3' || d0 === '4') && d1 === (d0 === '3' ? '4' : '3'), JSON.stringify(fv));
+}
 console.log(failed ? failed + ' failed' : 'all multiboxSwap checks passed');
 process.exit(failed ? 1 : 0);
