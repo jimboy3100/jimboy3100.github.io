@@ -211,7 +211,7 @@
                 max = _lmRule[1];
                 step = _lmRule[2] > 0 ? _lmRule[2] : 'any';
             }
-            $(id).append('<div class=\"slider-box\"><div class=\"box-label\"><span class=\"value-label\" data-lm-key=\"' + this.escapeHTML(name) + '\">' + this.escapeHTML(textLanguage[name]) + ': </span><span id=\"' + this.escapeHTML(name) + '-value\" class=\"value\"></span></div><input id=\"' + this.escapeHTML(name) + '-slider\" type=\"range\" min=\"' + Number(min) + '\" max=\"' + Number(max) + '\" step=\"' + (step === 'any' ? 'any' : Number(step)) + '\"></div>');
+            $(id).append('<div class=\"slider-box\"><div class=\"box-label\"><span class=\"value-label\" data-lm-key=\"' + this.escapeHTML(name) + '\">' + this.escapeHTML(this._lmMenuText(name)) + ': </span><span id=\"' + this.escapeHTML(name) + '-value\" class=\"value\"></span></div><input id=\"' + this.escapeHTML(name) + '-slider\" type=\"range\" min=\"' + Number(min) + '\" max=\"' + Number(max) + '\" step=\"' + (step === 'any' ? 'any' : Number(step)) + '\"></div>');
             var app = this;
             /* The slider's range is the setting's valid range: a stored or imported value outside
              * it (animation delay -10, gamepad dead zone 4) or between its steps is brought onto

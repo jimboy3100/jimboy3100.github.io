@@ -160,7 +160,13 @@ label{
     font-weight:700 
 }
 label .switchery,label input{
-    float:right 
+    float:right
+}
+/* #233 DLM-12: the keyboard focus of a menu switch and of a slider (its input is hidden by rangeslider.js,
+   so the knob shows it) is shown in the menu colour, as on the phone's Mobile / Touch rows */
+.switchery:focus-visible,input[type=range]:focus-visible+.rangeslider .rangeslider__handle{
+    outline:2px solid var(--lm-mc,#01d9cc);
+    outline-offset:2px
 }
 label:hover{
     background-color:#002f52 

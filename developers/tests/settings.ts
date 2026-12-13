@@ -1532,11 +1532,12 @@ check('setSettings on and off: two events, the new value each time', J(events) =
     interface RsState { updates: unknown[]; knob: number; round: boolean }
     interface SliderEl { id: string; value: string; text: string; h: Record<string, () => void>; rs?: RsState | null }
     const els: Record<string, SliderEl> = {};
+    let lastHtml = '';
     const fakeQ = (x: unknown) => {
         const el = typeof x === 'string' && x.charAt(0) === '#' ? els[x.slice(1)] : (x && typeof x === 'object' ? (x as SliderEl) : null);
         const w = {
             length: el ? 1 : 0,
-            append(html: unknown) { String(html).replace(/id="([^"]+)"/g, (_m, id: string) => { els[id] = { id, value: '', text: '', h: {} }; return ''; }); return w; },
+            append(html: unknown) { lastHtml = String(html); String(html).replace(/id="([^"]+)"/g, (_m, id: string) => { els[id] = { id, value: '', text: '', h: {} }; return ''; }); return w; },
             val(v?: unknown) { if (v === undefined) return el ? el.value : undefined; if (el) el.value = String(v); return w; },
             text(v?: unknown) { if (el && v !== undefined) el.text = String(v); return w; },
             on(ev: string, fn: () => void) { if (el) el.h[ev] = fn; return w; },
@@ -1562,6 +1563,9 @@ check('setSettings on and off: two events, the new value each time', J(events) =
     A3.setProfileCount = () => { counts++; };
     A3._lmLoadOptSounds = function () { };
     A3.escapeHTML = (s: unknown) => String(s == null ? '' : s);
+    /* the real label lookup of the switches (app-menu-controls.js _lmMenuText) */
+    const menuText = (vm.runInContext('({' + mainAst.symbol('_lmMenuText') + '})', ctx) as { _lmMenuText(k: string): string })._lmMenuText;
+    A3['_lmMenuText'] = menuText;
     if (!ctx.textLanguage) ctx.textLanguage = {};
     const q0 = ctx.$, st0 = ctx.setTimeout, ael0 = ctx.addEventListener;
     const hide: Array<() => void> = [];
@@ -1569,6 +1573,16 @@ check('setSettings on and off: two events, the new value each time', J(events) =
     ctx.addEventListener = (t: string, f: () => void) => { if (t === 'pagehide') hide.push(f); };
     try {
         S.macroFeeding = 5; S.profileNumber = 15;
+        /* #233 DLM-12: a slider's name comes from the switches' lookup (_lmMenuText): a language without the
+         * text shows the English one or the key, never "undefined" */
+        {
+            const tl = ctx.textLanguage as Record<string, unknown>, had = Object.prototype.hasOwnProperty.call(tl, 'leaderboardlimit'), keep = tl['leaderboardlimit'];
+            delete tl['leaderboardlimit'];
+            try { A3.addSliderBox('.boardGroup', 'leaderboardlimit', 10, 30, 5); } finally { if (had) tl['leaderboardlimit'] = keep; }
+            const want = menuText.call(A3, 'leaderboardlimit');
+            check('#233 a slider whose text the language lacks is named like a switch (English or the key, not "undefined")',
+                lastHtml.indexOf('data-lm-key="leaderboardlimit">' + want + ': </span>') > 0 && !/undefined/.test(lastHtml) && !!want, lastHtml.slice(0, 160));
+        }
         A3.addSliderBox('.macroGroup', 'macroFeeding', 1, 160, 1, '_lmTestFeedCb');
         A3.addSliderBox('.profiles', 'profileNumber', 10, 54, 1, 'setProfileCount');
         const sl = fakeQ('#macroFeeding-slider');
@@ -1607,6 +1621,61 @@ check('setSettings on and off: two events, the new value each time', J(events) =
     } finally {
         ctx.$ = q0; ctx.setTimeout = st0; ctx.addEventListener = ael0;
         S.macroFeeding = D.macroFeeding; S.profileNumber = D.profileNumber;
+    }
+}
+
+// ── #233 DLM-13: a setting's text box (the real addInputBox, through setSettings since #232 ARCH-01) run end to end:
+// the typed text, the schema, the box, the setter and settingApplied (#232's check below reads the sources)
+{
+    const anchor = main.indexOf("customBgSectorsSymbol: 'settings.customBgSectorsSymbol'");
+    const a = main.lastIndexOf('        addInputBox(', anchor), b = main.indexOf('        _lmAddInputReset(', anchor);
+    check('#233 the Settings text box builder (addInputBox) found', anchor > 0 && a > 0 && b > a);
+    interface BoxEl { id: string; tagName: string; type: string; value: string; h: Record<string, (this: BoxEl) => void> }
+    const els: Record<string, BoxEl> = {};
+    const fakeQ = (x: unknown) => {
+        const el = typeof x === 'string' && x.charAt(0) === '#' ? els[x.slice(1)] : null;
+        const w = {
+            length: el ? 1 : 0,
+            append(html: unknown) { String(html).replace(/<input id="([^"]+)"/g, (_m, id: string) => { els[id] = { id, tagName: 'INPUT', type: 'text', value: '', h: {} }; return ''; }); return w; },
+            val(v?: unknown) { if (v === undefined) return el ? el.value : undefined; if (el) el.value = String(v); return w; },
+            on(ev: string, fn: (this: BoxEl) => void) { if (el) el.h[ev] = fn; return w; }
+        };
+        return w;
+    };
+    const A4 = vm.runInContext('({\n' + ss + main.slice(a, b) + '\n})', ctx) as AppMenuObj;
+    let saves = 0, sets = 0;
+    const applied: string[] = [];
+    A4.saveSettings = function (this: AppMenuObj, o: unknown, n: string) { saves++; return app.saveSettings.call(this, o, n); };
+    A4._lmLoadOptSounds = function () { };
+    A4.escapeHTML = (s: unknown) => String(s == null ? '' : s);
+    A4['_lmAddInputReset'] = function () { };
+    A4['setMessageSound'] = () => { sets++; };
+    const keep = { $: ctx.$, doc: ctx.document, g1a: ctx['_lmG1a'], st: ctx.setTimeout, msg: S.messageSound };
+    const H = ctx._lmHooks as unknown as { on(n: string, f: (d: { key: string }) => void): void; off(n: string, f: (d: { key: string }) => void): void };
+    const onApplied = (d: { key: string }) => { if (d.key === 'messageSound') applied.push(d.key); };
+    const addBox = A4['addInputBox'] as (id: string, name: string, holder: string, cb: string) => void;
+    ctx.$ = fakeQ; ctx.document = { getElementById: (id: string) => els[id] || null }; ctx['_lmG1a'] = () => '';
+    ctx.setTimeout = () => 1;
+    H.on('settingApplied', onApplied);
+    try {
+        addBox.call(A4, '.soundsGroup', 'messageSound', 'game1.ph.soundUrl', 'setMessageSound');
+        const box = els['messageSound'];
+        check('#233 the box shows the setting', !!box && box.value === String(S.messageSound));
+        /* an old sound address (the sounds/ folder before it moved under LMexpress/assets/): the schema puts it where it is served now */
+        const old = 'https://www.legendmod.ml/sounds/chat-message.mp3', now = (ctx['lmAssetAddress'] as (v: string) => string)(old);
+        saves = 0;
+        box.value = old; box.h['change']!.call(box);
+        check('#233 a typed old sound address is checked by the schema like an import (lmSettingValue): stored and shown where it is served now',
+            now !== old && S.messageSound === now && box.value === now && saves === 1, String(S.messageSound) + ' | ' + box.value);
+        check('#233 the box\'s change runs the setting\'s own setter once and sends settingApplied (it skipped the event before)', sets === 1 && applied.length === 1, sets + '/' + applied.length);
+        box.h['change']!.call(box);
+        check('#233 the same text again: the setter does not run a second time', sets === 1 && applied.length === 2);
+        const def = String(D.messageSound);
+        box.value = def; box.h['change']!.call(box);
+        check('#233 the default back (the box\'s reset): stored, setter once more', S.messageSound === def && sets === 2);
+    } finally {
+        H.off('settingApplied', onApplied);
+        ctx.$ = keep.$; ctx.document = keep.doc; ctx['_lmG1a'] = keep.g1a; ctx.setTimeout = keep.st; S.messageSound = keep.msg;
     }
 }
 
@@ -2251,6 +2320,34 @@ check('No skins on: custom, vanilla and own vanilla skins dimmed, naming No skin
 }
 depRun({ noSkins: false });
 check('No skins off: the skin switches are not dimmed', ['customSkins', 'vanillaSkins', 'ownVanillaSkin'].every((k) => depWhy(k) === ''));
+/* #233 DLM-02: the dependencies found in their readers (each child is read only while its parent is on, or
+ * not at all while it is on); dimmed and explained, never changed or locked */
+{
+    const pairs: Array<[string, string]> = [['cursorTracking', 'mbMultiCursorTracking'], ['splitRange', 'mbMultiSplitRange'], ['showMapBorders', 'borderGlow'],
+        ['showBgSectors', 'customBgSectorsSymbol'], ['showTop5', 'top5skins'], ['showTop5', 'teamboardlimit'], ['showTime', 'timeHudTemplate'],
+        ['virusSound', 'virusSoundurl'], ['chatSounds', 'messageSound'], ['chatSounds', 'commandSound'], ['mbOffscreenArrows', 'mbOffscreenDistance']];
+    const off: Record<string, boolean> = {}, on: Record<string, boolean> = {};
+    pairs.forEach(([p]) => { off[p] = false; on[p] = true; });
+    const want = Object.assign({}, D, off) as Record<string, unknown>;
+    depRun(off);
+    const dimOff = pairs.filter(([p, c]) => depWhy(c) !== 'Needs: ' + p);
+    const unchanged = Object.keys(want).every((k) => J((dmsDep as Record<string, unknown>)[k]) === J(want[k]));
+    depRun(on);
+    const dimOn = pairs.filter(([, c]) => depWhy(c) !== '');
+    check('#233 parent off: each child dimmed with "Needs: <parent>"; parent on: none dimmed; no setting changed',
+        !dimOff.length && !dimOn.length && unchanged, J(dimOff) + ' | ' + J(dimOn));
+    depRun({ middleMultiView: true, noNames: true });
+    const onW = [depWhy('middleMultiViewWhenClose'), depWhy('hideMyName')];
+    depRun({ middleMultiView: false, noNames: false });
+    check('#233 "middle of all" on: "middle when close" dimmed; No names on: Hide my name dimmed (both off: neither)',
+        onW[0] === 'pkg.hor0w.depOffWhile middleMultiView' && onW[1] === 'pkg.hor0w.depOffWhile noNames' && depWhy('middleMultiViewWhenClose') === '' && depWhy('hideMyName') === '', J(onW));
+    /* the readers: what each child does is decided inside its parent's test (source checks of the real code) */
+    const rf = _lmReadSource('LMexpress/engine/core/render/render-frame.js'), hh = _lmReadSource('LMexpress/modules/hudhelpers.js');
+    check('#233 the readers: middle of all wins over middle when close; the distance only with the off-screen arrows',
+        /defaultmapsettings\.middleMultiView \? 2 : defaultmapsettings\.middleMultiViewWhenClose \? 1 : 0/.test(rf) &&
+        /if \(!s\.mbOffscreenArrows \|\| [^\n]*\)\s*return null;[\s\S]{0,300}?!!s\.mbOffscreenDistance/.test(hh));
+    depRun({});
+}
 /* the note of a GPU-only option (glAntialias) on the Canvas 2D renderer comes from a translated text with
  * the renderer's name (an English-only text stayed English in every language: smoke zzzz-i18n) */
 {

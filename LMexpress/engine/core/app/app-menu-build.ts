@@ -814,17 +814,43 @@
                     /* Settings > Helpers: the bubble style of the opponent rings and the bubble look of
                      * Cursor tracking are drawn only with these on */
                     oppRings: ['bubbleInd'],
-                    cursorTracking: ['bubbleCursorTracker'],
-                    /* the rainbow colour is used only where the map border is drawn */
+                    /* both looks of the split guide for every unit are drawn inside Cursor tracking
+                     * (render-2d-guides.js drawPostCellOverlays, drawMiscRings) */
+                    cursorTracking: ['bubbleCursorTracker', 'mbMultiCursorTracking'],
+                    /* the split range of every unit is read only inside Split range (drawHelpers) */
+                    splitRange: ['mbMultiSplitRange'],
                     showGhostCells: ['ghostCellsNames'],
-                    showMapBorders: ['rainbowMapBorders']
+                    /* the rainbow colour and the glow are used only where the map border is drawn
+                     * (render-frame.js and the Expanding Land border of render-pixi-land-pack.js) */
+                    showMapBorders: ['rainbowMapBorders', 'borderGlow'],
+                    /* the custom sector name replaces the background sector names only (drawSectors
+                     * type true, the Expanding Land sector labels), both drawn only with them on */
+                    showBgSectors: ['customBgSectorsSymbol'],
+                    /* team skins and the team list's length are read only while the team list is shown
+                     * (app-hud.js displayTop5) */
+                    showTop5: ['top5skins', 'teamboardlimit'],
+                    /* the clock format is read only while the clock is shown (displayTime) */
+                    showTime: ['timeHudTemplate'],
+                    /* the sound files play only with their switch on (the virus sound: cell-labels.js,
+                     * render-pixi-cell-pack.js, agar-world-updates.js; the chat and command sounds:
+                     * app-chat-upload.js) */
+                    virusSound: ['virusSoundurl'],
+                    chatSounds: ['messageSound', 'commandSound'],
+                    /* the distance is a part of the off-screen arrows' label (hudhelpers.js ownOffscreen) */
+                    mbOffscreenArrows: ['mbOffscreenDistance']
                 };
                 /* the other way round: options that do nothing while this switch is ON. No skins
                  * hides every custom, agar.io and own agar.io skin (lmSkinsShown, the core's skins
                  * off); the Dying Light skins are not these options and still draw */
                 /** @type {Record<string, string[]>} */
                 var DEPS_ON: Record<string, string[]> = {
-                    noSkins: ['customSkins', 'vanillaSkins', 'ownVanillaSkin']
+                    noSkins: ['customSkins', 'vanillaSkins', 'ownVanillaSkin'],
+                    /* "middle of all players" wins over "middle when close" (render-frame.js: mode 2
+                     * before mode 1) */
+                    middleMultiView: ['middleMultiViewWhenClose'],
+                    /* the own name is hidden by No names already (cell-labels.js, cell-model.js and
+                     * render-pixi-label-atlas.js read Hide my name only with names shown) */
+                    noNames: ['hideMyName']
                 };
                 /* option -> the server types it works on (checked against the code): the merge sound
                  * needs the merge times of agar.io or Expanding Land (hudhelpers.js mergeFrame:
@@ -941,6 +967,8 @@
             $('#messageSound').closest('.input-box').insertAfter($('#volChat-slider').closest('.slider-box'));
             $('#commandSound').closest('.input-box').insertAfter($('#volCommands-slider').closest('.slider-box'));
             $('#virusSoundurl').closest('.input-box').insertAfter($('#virusSound').closest('label'));
+            /* the "Needs: ..." notes of the boxes made after the first check (the sound files, the sector name) */
+            if (typeof this._lmDepRefresh === 'function') this._lmDepRefresh();
             $("body").append('<div id="overlays-hud" data-gamemode=":ffa"><div id="stats-hud" class="hud hud-top stats-hud-color"></div> <div id="top5-hud" class="hud"><h5 class="hud-main-color" style="font-size: 19px">' + _lmG1s('game1.menu.team') + '<span class="team-top"></span></h5><ol id="top5-pos"></ol><div id="top5-total"><span class="hud-main-color ogicon-users"></span> ' + //<div class="hud-main-color team-top-menu"><a href="#" data-limit="5" class="team-top-limit active">5</a> | <a href="#" data-limit="10" class="team-top-limit">10</a> | <a href="#" data-limit="100" class="team-top-limit">100</a></div><ol id="top5-pos"></ol><div id="top5-total"><span class="hud-main-color ogicon-users"></span> ' +
                 this.escapeHTML(textLanguage['totalPartyPlayers']) + ': <span id="top5-total-players" class="top5-mass-color">0</span>   <span class="hud-main-color ogicon-pacman"></span> ' +
                 this.escapeHTML(textLanguage['totalPartyMass']) + ': <span id="top5-total-mass" class="top5-mass-color">0</span></div></div> <div id="time-hud" class="hud time-hud-color"></div> <div id="pause-hud" class="hud">' +
