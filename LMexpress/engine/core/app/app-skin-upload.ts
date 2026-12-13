@@ -120,7 +120,11 @@
             var curOwner = lm && typeof lm._lmAccountResponseContext === 'function' ? lm._lmAccountResponseContext() : null;
             var prevPend = window._lmGiftClaimPending || null;
             if (prevPend) {
-                if (prevPend.sock !== undefined && (prevPend.sock !== curSock || (prevPend.seq || 0) !== curSeq)) {
+                /* #229 E1: a claim the server has not answered in 30 s (or a clock that went back) counts as
+                 * failed, so it no longer blocks a new claim until a reconnect; its late answer, if any,
+                 * still updates the wallet through updateProducts */
+                var pendAge = Date.now() - (prevPend.at || 0);
+                if ((prevPend.sock !== undefined && (prevPend.sock !== curSock || (prevPend.seq || 0) !== curSeq)) || pendAge < 0 || pendAge >= 30000) {
                     window._lmGiftClaimPending = null;
                 } else {
                     return false;

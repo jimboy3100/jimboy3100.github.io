@@ -14542,5 +14542,41 @@
     "id": "",
     "ja": "",
     "it": ""
+  },
+  "modules.replaystudio.recStopped": {
+    "en": "recording stopped at its limit",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
+  },
+  "modules.replaystudio.onlyMain": {
+    "en": "A replay holds the main player's game only: Multibox units (P2-P6) and Full Map tiles are not recorded.",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
   }
 }

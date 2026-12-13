@@ -1002,15 +1002,19 @@
                     potion.status ===
                         1
                 ) {
+                    /* #229 E3: the 5 s in-flight mark the potion panel and the strip use
+                     * (_lmPotionBusy, cleared by lm-potions-updated): one opcode 122 per slot */
+                    var brewSlot = Number(potion.slot);
+                    var busy = window._lmPotionBusy = window._lmPotionBusy || {};
+                    var busyAge = Date.now() - (busy[brewSlot] || 0);
                     if (
                         typeof window
                             .brewPotion ===
-                            'function'
+                            'function' &&
+                        !(busyAge >= 0 && busyAge < 5000)
                     ) {
-                        window
-                            .brewPotion(
-                                potion.slot
-                            );
+                        busy[brewSlot] = Date.now();
+                        if (window.brewPotion(potion.slot) === false) delete busy[brewSlot];
                     }
 
                     break;

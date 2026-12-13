@@ -460,6 +460,12 @@ window._lmRecCur = function (x: number, y: number) {
     var m = window._lmRecM(), n = Date.now();
     if (!m || n - m.ct < 100 || m.c.length > 120000 || !isFinite(x) || !isFinite(y)) return;
     m.ct = n;
+    /* #229 R1: x, y are in the client frame (Rotate Map: legendmod.vector[vnr] flips an axis); a recording
+     * with cf 1 keeps them in server coordinates, so the Studio paints them in the playback's frame.
+     * translateX/translateY are self-inverse. */
+    var lm = window.legendmod, ax = m.cf === 1 && lm && lm.vector ? lm.vector[lm.vnr] : null;
+    if (ax && ax[0]) x = lm.translateX(x);
+    if (ax && ax[1]) y = lm.translateY(y);
     m.c.push(n - m.t0, Math.round(x), Math.round(y));
 };
 /** @param {LmConnection} lm */

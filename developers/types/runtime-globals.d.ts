@@ -24,14 +24,14 @@ interface LmRecording extends Array<DataView> {
 /* a recording's Studio data as modules/replaystudio.js keeps it (its RsLive and RsSide): packet times
  * (ms), samples, events, cursor, Dying Light changes and the protocol; the sidecar also says whether
  * the times are estimated (est) and where the recording starts */
-interface LmRecordingLive { t: number[]; s: number[]; e: (number | string)[]; c: number[]; dl?: LmRecDlEntry[] | null; p?: string }
+interface LmRecordingLive { t: number[]; s: number[]; e: (number | string)[]; c: number[]; dl?: LmRecDlEntry[] | null; p?: string; cf?: number }
 /* a recording's ._lm while it records (world/ws-replay.js makes it, boot/runtime-globals.js _lmRecM hands it out): the
  * format version, the recording's start (Date.now()), the times of the last cursor and sample entries and of the
  * last Dying Light clock entry (dlt) */
 interface LmRecordingMeta extends LmRecordingLive { v: number; t0: number; ct: number; st: number; dlt?: number }
 interface LmRecordingSide {
     t: number[] | null; est: boolean; s: number[]; e: (number | string)[]; c: number[]; start: number;
-    p?: string; dl: LmRecDlEntry[] | null; live?: LmRecordingLive;
+    p?: string; dl: LmRecDlEntry[] | null; live?: LmRecordingLive; cf?: number;
 }
 /* a skin core.registerSkin (boot/core-init.js) registered: the name, the URL and the animated flag as
  * the caller passed it (addons pass their own values, VidMod 3; loadSkin tells only true,

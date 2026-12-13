@@ -2658,6 +2658,26 @@
             }
 
             /*
+             * 1d. #229 F11: own minimap drawings (app-minimap.js lmMdSend), kept in world units of
+             * the frame they were drawn in (lmMdToWorld: (local + lmWaveOffset) * lmTeamScale), like
+             * own pings and waves turn with our local frame. A teammate's stroke came from the relay
+             * in the team frame our world is being aligned to: it stays, as teamPlayers do.
+             */
+            var md = this._lmMd;
+            if (md && md.strokes && md.strokes.length && (xFlipped || yFlipped)) {
+                var mdKX = this.lmTeamScale(0), mdKY = this.lmTeamScale(1);
+                var mdOffX = this.lmWaveOffsetX(), mdOffY = this.lmWaveOffsetY();
+                for (var mi = 0; mi < md.strokes.length; mi++) {
+                    var sk = md.strokes[mi];
+                    if (!sk || !sk.own || !sk.pts) continue;
+                    for (var mj = 0; mj + 1 < sk.pts.length; mj += 2) {
+                        if (xFlipped) sk.pts[mj] = Math.round((legendmod.translateX(sk.pts[mj]! / mdKX - mdOffX) + mdOffX) * mdKX);
+                        if (yFlipped) sk.pts[mj + 1] = Math.round((legendmod.translateY(sk.pts[mj + 1]! / mdKY - mdOffY) + mdOffY) * mdKY);
+                    }
+                }
+            }
+
+            /*
              * 2. Ghost cells.
              */
             if (

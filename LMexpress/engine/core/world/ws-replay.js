@@ -76,7 +76,8 @@
                 window.RecordedProtocol[window.temporaryRecordedProtocol] = [];
                 /* Replay Studio times and samples (see window._lmRecM) */
                 lmSetRecLive(true, 'recording');
-                window.RecordedProtocol[window.temporaryRecordedProtocol]._lm = { v: 1, t0: Date.now(), ct: 0, st: 0, t: [], s: [], e: [], c: [] };
+                /* cf 1: the cursor is kept in server coordinates (window._lmRecCur, #229 R1) */
+                window.RecordedProtocol[window.temporaryRecordedProtocol]._lm = { v: 1, t0: Date.now(), ct: 0, st: 0, t: [], s: [], e: [], c: [], cf: 1 };
                 /* the server's protocol, so a replay is read the same way whatever its file is called */
                 if (window.LM_REPLAY_PROTOCOLS && window.LM_REPLAY_PROTOCOLS.indexOf(/** @type {LmReplayProtocol} */ (this.serverType)) !== -1) /* undefined: not in it */
                     window.RecordedProtocol[window.temporaryRecordedProtocol]._lm.p = this.serverType;

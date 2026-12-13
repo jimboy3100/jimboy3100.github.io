@@ -1128,11 +1128,12 @@ type RsDlLook = { t?: number, on: number, i?: string | undefined, cy?: number | 
 /* a Dying Light point as a file, an entry or the page gives it (untrusted: each field is checked by cleanDl) */
 type RsDlIn = { t?: unknown, on?: unknown, i?: unknown, cy?: unknown, ck?: unknown, ps?: unknown };
 /* a recording's ._lm while it records (window._lmRecM in ogario.v4.js) */
-type RsLive = { t: number[], s: number[], e: RsFlat, c: number[], dl?: RsDl[] | null, p?: string };
+/* cf 1: the cursor c is in server coordinates (#229 R1); absent (older recordings): in the client frame of its time */
+type RsLive = { t: number[], s: number[], e: RsFlat, c: number[], dl?: RsDl[] | null, p?: string, cf?: number };
 /* the Studio data in memory (readSidecar, or a live recording's: live set) */
-type RsSide = { t: number[] | null, est: boolean, s: number[], e: RsFlat, c: number[], start: number, p?: string, dl: RsDl[] | null, live?: RsLive };
+type RsSide = { t: number[] | null, est: boolean, s: number[], e: RsFlat, c: number[], start: number, p?: string, dl: RsDl[] | null, live?: RsLive, cf?: number };
 /* the stored form (files, library entries): t holds deltas; older files may lack any field */
-type RsStored = { lmrs: number, t?: number[] | null, s?: number[], e?: RsFlat, c?: number[], start?: number, p?: string, dl?: RsDlLook[] };
+type RsStored = { lmrs: number, t?: number[] | null, s?: number[], e?: RsFlat, c?: number[], start?: number, p?: string, dl?: RsDlLook[], cf?: number };
 type RsMarkSrc = { s?: number[] | null, e?: RsFlat | null };
 type RsMark = { t: number, k: string, v: number, n: number };
 type RsCutOpts = { checkpoints?: number[], carry?: RsFlat, own?: number[], compact?: boolean, isCell?: (i: number) => boolean, warmMs?: number };
@@ -1208,6 +1209,7 @@ interface RsCore {
     recKeys(): string[];
     recArr(key: string | null | undefined): RsRecording | null;
     liveKey(): string | null;
+    stoppedKey(): string | null;
     inReplay(): boolean;
     serverLabel(key: string | null | undefined): string;
     fmtTime(ms: unknown, round?: boolean): string;

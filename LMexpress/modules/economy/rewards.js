@@ -6,7 +6,7 @@
  * Claim All status indicator + reminder toast, and opcode 125 potion reward modal.
  *
  * Note: keep the exact `window._lmUpdateClaimLabel = function (force) {` ... 30s
- * setInterval structure inside this module so `developers/tests/claimremind.js`
+ * setInterval structure inside this module so `developers/tests/shopentry.js`
  * can verify the real claim reminder state machine cleanly in vm.
  */
 (function () {
@@ -30,8 +30,8 @@
     /* The fake-user gift Claim All can claim now, one rule for the button and its label (#146 LM-ECON-03):
      * the configured gift request id and sender ('Gifting - Fake User'), when a claimable gift of the
      * login (world/proto-account.js) is from that sender and no claim of it waits for the server's answer
-     * (world/proto-economy.js _lmProtoClaimGifts takes the gift off then; #146 RA-17-03 retains unresolved
-     * same-socket pending across expiry until authoritative recovery or transport replacement). */
+     * (world/proto-economy.js _lmProtoClaimGifts takes the gift off then; #146 RA-17-03 retains an unresolved
+     * same-socket claim until the answer, a new transport or, #229 E1, 30 s without an answer). */
     function claimableFakeGift() {
         /** @type {Record<string, unknown>} the 'Gifting - Fake User' key/value rows */
         var fake = {};
@@ -48,7 +48,9 @@
         var pend = (window._lmGiftClaimPending || null);
         if (pend) {
             var own = _giftOwnerSnapshot();
-            if (pend.sock !== undefined && (pend.sock !== own.sock || (pend.seq || 0) !== own.seq)) {
+            /* #229 E1: the same 30 s bound as application.claimGifts: an unanswered claim no longer blocks */
+            var pendAge = Date.now() - (pend.at || 0);
+            if ((pend.sock !== undefined && (pend.sock !== own.sock || (pend.seq || 0) !== own.seq)) || pendAge < 0 || pendAge >= 30000) {
                 window._lmGiftClaimPending = null;
             }
             else {
@@ -70,7 +72,9 @@
             btn.disabled = true;
             btn.innerHTML = '⏳ ' + _lmUE('lmx.ui.claiming');
         }
-        var _claimed = [], _waiting = [], _giftSent = false;
+        /* #229 E4: the hourly bonus and the daily quest are only sent here; as for gifts (#146 RA-17-03),
+         * dispatch is not confirmation: the server's answer (opcode 111 / 115) shows the result */
+        var _sent = [], _waiting = [], _giftSent = false;
         /** @param {number} s seconds */
         var _fmtLeft = function (s) {
             var mins = Math.ceil(Math.max(0, s) / 60);
@@ -83,7 +87,7 @@
             var _hourlySecs = _secs('hourlyBonus');
             if (_hourlySecs === 0) {
                 if (window.application.activateTimedEvent('hourlyBonus'))
-                    _claimed.push(_lmUE('itemHourly'));
+                    _sent.push(_lmUE('itemHourly'));
             }
             else if (_hourlySecs !== null && _hourlySecs > 0) {
                 _waiting.push(_lmUE('itemIn').replace('{0}', _lmUE('itemHourly')).replace('{1}', _fmtLeft(_hourlySecs)));
@@ -92,7 +96,7 @@
             var _noQuest = !(LM.economy.isQuestRunning && LM.economy.isQuestRunning());
             if (_noQuest && (_dailySecs === 0 || _dailySecs === null) && typeof window.questActivationReq === 'function') {
                 if (window.questActivationReq() !== false)
-                    _claimed.push(_lmUE('itemDaily'));
+                    _sent.push(_lmUE('itemDaily'));
             }
             else if (!_noQuest) {
                 _waiting.push(_lmUE('dailyRunning'));
@@ -144,8 +148,8 @@
         }
         try {
             if (window.toastr) {
-                if (_claimed.length) {
-                    toastr.success('<b>[' + _lmUE('lmx.ui.tagClaim') + ']:</b> ' + _lmUE('claimed').replace('{0}', _claimed.join(', ')) + (_waiting.length ? '. ' + _lmUE('claimWaiting').replace('{0}', _waiting.join(', ')) : '') + '.');
+                if (_sent.length) {
+                    toastr.info('<b>[' + _lmUE('lmx.ui.tagClaim') + ']:</b> ' + _lmUE('lmx.ui.claimSent').replace('{0}', _sent.join(', ')) + (_waiting.length ? '. ' + _lmUE('claimWaiting').replace('{0}', _waiting.join(', ')) : '') + '.');
                 }
                 else if (!_dchSent && !_giftSent) {
                     toastr.info('<b>[' + _lmUE('lmx.ui.tagClaim') + ']:</b> ' + _lmUE('nothingToClaim') + (_waiting.length ? ': ' + _waiting.join(', ') : '') + '. ' + _lmUE('levelRewardsNote'));
@@ -166,7 +170,7 @@
             var curBtn = btn;
             if (curBtn && document.getElementById('lm-claim-all-btn') === curBtn && curBtn.isConnected !== false) {
                 curBtn.disabled = false;
-                curBtn.innerHTML = '🎁 <span data-i18n="claimAll">' + _lmUE('claimAll') + '</span>' + (_claimed.length ? ' ✓' : '');
+                curBtn.innerHTML = '🎁 <span data-i18n="claimAll">' + _lmUE('claimAll') + '</span>';
                 setTimeout(function () {
                     if (myGen !== _claimGen)
                         return;

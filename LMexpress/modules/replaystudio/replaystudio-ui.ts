@@ -475,6 +475,10 @@
         W.info = el('span', 'flex:1 1 auto;margin-left:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;', '', { 'class': 'lm-rs-dim' });
         r1.appendChild(W.info);
         pv.appendChild(r1);
+        /* #229 R3: a replay holds the main connection only (the Multibox units and Full Map tiles have sockets of their own) */
+        var onlyMain = el('div', 'margin:0 0 2px;font-size:11px;', T('onlyMain'), { 'class': 'lm-rs-dim' });
+        L(function () { onlyMain.textContent = T('onlyMain'); });
+        pv.appendChild(onlyMain);
         /* timeline */
         var tr = W.track = el('div', '', null, { 'class': 'lm-rs-track', dir: 'ltr' });
         W.io = el('div', 'display:none;', null, { 'class': 'lm-rs-io' });
@@ -844,7 +848,7 @@
         /** @param {unknown} v */
         var si = function (v: unknown) { return typeof v === 'string' && v ? ' \u00b7 ' + v.slice(0, 40) : ''; };
         W.info.textContent = (d ? d.toLocaleString() + ' \u00b7 ' : '') + serverLabel(C.REC.key) + si(spec[2]) + si(spec[1]) + si(spec[3]) +
-            ' \u00b7 ' + T('packets', [C.REC.n]) + (C.REC.side.est ? ' \u00b7 ' + T('est') : '') + (C.REC.key === liveKey() ? ' \u00b7 ' + T('live') : '') +
+            ' \u00b7 ' + T('packets', [C.REC.n]) + (C.REC.side.est ? ' \u00b7 ' + T('est') : '') + (C.REC.key === liveKey() ? ' \u00b7 ' + T('live') : C.REC.key === C.stoppedKey() ? ' \u00b7 ' + T('recStopped') : '') +
             (libId(C.REC.arr) ? ' \u00b7 ' + T('saved') : '');
         var total = Math.max(1, C.REC.endT);
         /* a step of playing backwards shows where it goes, not the rebuild running up to it */

@@ -3153,6 +3153,47 @@ async function runRest() {
         const unauthorized = sender.sendProto(100, {});
         check('#146 RA-17-02/03: canonical sendProto reports actual transport result and preserves the authorization gate', refused === false && accepted === true && unauthorized === false && attempts === 2, { refused, accepted, unauthorized, attempts });
     }
+    /* #229 E2/E3: the real autobrew (economy/potions.js), the potion drinker (agar-config/agar-actions.js) and
+     * the potion strip's click handler (app/app-ui-bindings.js). E2: with "Auto-brew potions" off the drinker
+     * brews nothing (it used to brew slot 1 on its own); on, it brews through autobrew. E3: a strip click, a
+     * second click and autobrew in the same 5 s send one opcode 122 (the strip had no in-flight mark). */
+    {
+        const potAst = sourceAst.symbols(rd('LMexpress/engine/core/economy/potions.js'), 'potions.js');
+        const actAst = sourceAst.symbols(rd('LMexpress/engine/core/agar-config/agar-actions.js'), 'agar-actions.js');
+        const ub = rd('LMexpress/engine/core/app/app-ui-bindings.js').replace(/\r\n/g, '\n');
+        const stripM = /\$\(document\)\.on\(`click`, `#potions`, (?:\/\*\*[^*]*\*\/ )?(\(event\) => \{[\s\S]*?\n {12}\})\);/.exec(ub);
+        const brewRun = (autobrewing) => {
+            const brews = [];
+            const user = { potionsStatus: { potion1: { slot: 1, status: 1 }, potion2: { slot: 2, status: 0 }, potion3: { slot: 3, status: 0 } } };
+            const lm = { user };
+            const pctx = vm.createContext({
+                console: { log() { }, warn() { } }, Date, Number, Object, Math,
+                defaultmapsettings: { autobrewing }, _lmHasLoginSession: () => true, lmAccountReady: () => true,
+                LM: lm, legendmod: lm, $: (t) => ({ closest: () => ({ length: 0 }), t }),
+                setTimeout: (fn) => { fn(); return 0; },
+                openPotion: () => true,
+                brewPotion: (s) => { brews.push(s); return true; }
+            });
+            pctx['window'] = pctx;
+            Object.assign(lm, vm.runInContext('({' + potAst.symbol('autobrew') + '})', pctx));
+            vm.runInContext(actAst.symbol('autoRandomPotionDigger') + '\n' + actAst.symbol('_autoRandomPotionStep') + '\n' + actAst.symbol('_lmPotionSlot'), pctx);
+            pctx['autoRandomPotionDigger']();
+            const drinker = brews.length;
+            pctx['_lmPotionBusy'] = {};
+            brews.length = 0;
+            const strip = stripM ? vm.runInContext('(' + stripM[1] + ')', pctx) : null;
+            const ev = { preventDefault() { }, target: { id: 'b', parentNode: { id: 'potion1' } } };
+            if (strip) {
+                strip(ev);
+                strip(ev);
+            }
+            lm['autobrew']();
+            return { drinker, stripAndAuto: brews.length };
+        };
+        const off = brewRun(false), on = brewRun(true);
+        check('#229 E2: with Auto-brew potions off the potion drinker brews nothing; on, it brews once through autobrew', off.drinker === 0 && on.drinker === 1, { off: off.drinker, on: on.drinker });
+        check('#229 E3: two potion strip clicks and autobrew within 5 s send one opcode 122', !!stripM && off.stripAndAuto === 1 && on.stripAndAuto === 1, { found: !!stripM, off: off.stripAndAuto, on: on.stripAndAuto });
+    }
     /* #146 LM-ECON-02/03: the real rewards.js. Claim All with a claimable fake-user gift: no application
      * (claimGifts gives undefined) sends nothing, keeps the gift and shows no success; a sent claim keeps the
      * gift until the server answers and is not sent twice meanwhile; the Claim All label shows ready for
@@ -3255,6 +3296,12 @@ async function runRest() {
         check('#146 RA-17-03: a dispatched gift has neither a success toast nor a confirmed checkmark before opcode 101', noPrematureSuccess && noPrematureCheck && sentEnv.toasts.indexOf('success') < 0, { toasts: sentEnv.toasts, noPrematureCheck });
         const sentOk = sentEnv.gifts() === 1 && sentEnv.sent.length === 1;
         check('#146 LM-ECON-02/03: Claim All without an application keeps the gift and shows no success; a sent gift claim waits for the answer and is not sent twice; the label is ready (' + label + ') for the gift', noAppOk && sentOk && label === ' ●', { noApp: [noApp.gifts(), noApp.toasts], sent: [sentEnv.gifts(), sentEnv.sent.length], label });
+        /* #229 E1: Claim All's own admission has the same 30 s bound: an unanswered claim no longer blocks it */
+        const e1RewPend = sentEnv.rctx['_lmGiftClaimPending'];
+        if (e1RewPend)
+            e1RewPend.at = Date.now() - 31000;
+        sentEnv.rctx['claimAllRewardsAndGifts']();
+        check('#229 E1: Claim All claims the gift again once its unanswered claim is 30 s old', !!e1RewPend && sentEnv.sent.length === 2, { pend: !!e1RewPend, sent: sentEnv.sent.length });
         /* the reminder (lmClaimRemind on) waits while a game is played: also with the main player dead and a multibox
          * unit playing on (lmMbLiving), and comes once the game is left */
         const remEnv = mk(() => true);
@@ -3279,6 +3326,7 @@ async function runRest() {
             const timers = [];
             const st = { textContent: '', className: '' };
             const btn = { disabled: false, innerHTML: 'Claim', get textContent() { return this.innerHTML.replace(/<[^>]*>/g, ''); }, querySelector: () => (st.className ? st : null), appendChild() { } };
+            const toasts = [];
             let ownerOk = true;
             const jqc = new Proxy(function () { }, { get: (_t, k) => (k === 'length' ? 0 : () => jqc), apply: () => jqc });
             const cctx = vm.createContext({
@@ -3286,7 +3334,8 @@ async function runRest() {
                 document: { getElementById: (id) => (id === 'lm-claim-all-btn' ? btn : null), createElement: () => st,
                     addEventListener: (n, f) => { (listeners[n] = listeners[n] || []).push(f); }, hidden: false },
                 setInterval: () => 0, setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, _lmUE: (k) => k, _lmUR: (k) => k,
-                lmUtil: testHelpers.realLmUtil({ getItem: () => null, setItem() { } }), toastr: { success() { }, info() { } },
+                lmUtil: testHelpers.realLmUtil({ getItem: () => null, setItem() { } }),
+                toastr: { success: (m) => { toasts.push('success:' + m); }, info: (m) => { toasts.push('info:' + m); } },
                 LM: { economy: {} }, application: { activateTimedEvent: () => true },
                 getLiveTimedEventSecondsRemaining: () => 0,
                 legendmod: { _lmAccountResponseContext: () => () => ownerOk }
@@ -3297,8 +3346,14 @@ async function runRest() {
             const busy = btn.disabled && btn.textContent.indexOf('⏳') >= 0;
             const settle = () => { const t = timers.find((x) => x.ms === 1200); if (t)
                 t.fn(); };
-            return { btn, busy, settle, listeners, replaceOwner: () => { ownerOk = false; } };
+            return { btn, busy, settle, listeners, toasts, replaceOwner: () => { ownerOk = false; } };
         };
+        /* #229 E4: a sent hourly bonus is listed as sent (the opcode 111 answer confirms it), with no success
+         * toast and no ✓ (it used to say "Claimed" and show ✓ on send) */
+        const claimSent = mkClaim();
+        claimSent.settle();
+        check('#229 E4: Claim All lists a sent hourly bonus as sent, without a success toast or ✓ before the server answers', claimSent.toasts.length === 1 && claimSent.toasts[0].indexOf('info:') === 0 && claimSent.toasts[0].indexOf('lmx.ui.claimSent') >= 0 &&
+            claimSent.btn.innerHTML.indexOf('✓') < 0, { toasts: claimSent.toasts, btn: claimSent.btn.innerHTML });
         const claimReset = mkClaim();
         (claimReset.listeners['accountDomainRuntimeReset'] || []).forEach((f) => f());
         claimReset.settle();
@@ -4851,6 +4906,16 @@ async function runRest() {
         gCtx['legendmod']._connectSeq = 2;
         const newSockSent = gObj.claimGifts(['g3']) === true;
         check('A07-03: direct claimGifts rollback, single-flight blocking, same-socket epoch tombstone drain, and reconnect recovery', failRolledBack && firstSent && secondBlocked && tombBlocked && tombDrainedCleanly && newSockSent, { failRolledBack, firstSent, secondBlocked, tombBlocked, tombDrainedCleanly, newSockSent });
+        /* #229 E1: an unanswered claim on the same socket blocks for 30 s only (it used to block until a reconnect) */
+        const e1Pend = gCtx['_lmGiftClaimPending'];
+        e1Pend.at = Date.now() - 29000;
+        const e1Young = gObj.claimGifts(['g4']) === false && gCtx['_lmGiftClaimPending'] === e1Pend;
+        e1Pend.at = Date.now() - 31000;
+        const e1Sends = gSendCount;
+        const e1Old = gObj.claimGifts(['g4']) === true && gSendCount === e1Sends + 1 && gCtx['_lmGiftClaimPending'] !== e1Pend;
+        gCtx['_lmGiftClaimPending'].at = Date.now() + 60000;
+        const e1Clock = gObj.claimGifts(['g5']) === true;
+        check('#229 E1: an unanswered gift claim blocks a new one for 30 s on the same socket, then counts as failed (also a clock that went back)', e1Young && e1Old && e1Clock, { e1Young, e1Old, e1Clock });
     }
     /* ═══ 21. #182 / #209 the special-effects Shop window (shop.js + shopscript.js + team-panels.js + app-ppv7.js):
      * Use / Stop through application.setLocalSpecialEffect (storage-resilient, immediate local visual without

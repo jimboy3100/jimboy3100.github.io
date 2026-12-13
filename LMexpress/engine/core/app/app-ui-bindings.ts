@@ -59,7 +59,14 @@
                     var potion = LM.user.potionsStatus[id];
                     if (!potion) return;
                     if (potion.status === 1) {
-                        window.brewPotion(potion.slot);
+                        /* #229 E3: the potion panel's in-flight mark (_lmPotionBusy, 5 s or until
+                         * lm-potions-updated), so the strip, the panel and autobrew send one opcode 122 */
+                        var brewSlot = Number(potion.slot);
+                        var busy = window._lmPotionBusy = window._lmPotionBusy || {};
+                        var busyAge = Date.now() - (busy[brewSlot] || 0);
+                        if (busyAge >= 0 && busyAge < 5000) return;
+                        busy[brewSlot] = Date.now();
+                        if (window.brewPotion(potion.slot) === false) delete busy[brewSlot];
                     } else if (potion.status === 3 || (potion.status === 2 && Number(potion.expires) - Date.now() < 0)) {
                         window.openPotion(potion.slot);
                     }

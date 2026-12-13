@@ -1693,6 +1693,40 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             check('replay overlay: native PixiJS FX layer 3 avoids DOM canvas and removes stale fallback (' + JSON.stringify({ domEnsures, domRemoves, pxLayers, pxArcs }) + ')',
                 afterDomFallback && afterPixiNative);
         }
+        {
+            /* #229 R1: the recorded cursor of a recording with cf 1 (server coordinates) is drawn in the playback's
+             * frame (Rotate Map flipped x: legendmod.vector[vnr] = [1, 0]); an older one (no cf) as it was kept */
+            const arcAt = (c: number[], cf: number | null): string => {
+                const e = driverEnv();
+                const k = e.add('wss://ovr.example/1', small);
+                const arcs: string[] = [];
+                const pxCtx = {
+                    save() {}, restore() {}, setTransform() {}, globalAlpha: 1, globalCompositeOperation: 'source-over',
+                    setLineDash() {}, lineCap: 'butt', lineJoin: 'miter', lineWidth: 1, strokeStyle: '', fillStyle: '', font: '', textAlign: '',
+                    beginPath() {}, moveTo() {}, lineTo() {}, arc(x: number, y: number) { arcs.push(x.toFixed(3) + ',' + y.toFixed(3)); }, stroke() {}, fillText() {}
+                };
+                const dRen = { scale: 0.5, camX: 0, camY: 0, canvasWidth: 1600, canvasHeight: 900, _lmReplayOverlayFrame: null as (() => void) | null, _lmPixiCtxFor() { return pxCtx; } };
+                e.g.drawRender = dRen;
+                const lw = e.l as unknown as Record<string, unknown>;
+                Object.assign(lw, { playerCells: [], vector: [[0, 0], [1, 0], [1, 1], [0, 1]], vnr: 1, translateX: (x: number) => 400 - x, translateY: (y: number) => 600 - y });
+                e.start(k, 0, true);
+                e.advance(200);
+                const rec = e.g.RecordedProtocol![k];
+                if (rec && rec._lmSide) {
+                    rec._lmSide.c = c;
+                    rec._lmSide.e = [];
+                    if (cf === 1) (rec._lmSide as { cf?: number }).cf = 1; else delete (rec._lmSide as { cf?: number }).cf;
+                }
+                e.RS.drive.seek(0, false);
+                e.advance(50);
+                if (dRen._lmReplayOverlayFrame) dRen._lmReplayOverlayFrame();
+                e.RS.close();
+                return arcs[0] || '';
+            };
+            const legacy = arcAt([0, 100, 50], null), server = arcAt([0, 100, 50], 1), mirrored = arcAt([0, 300, 50], null);
+            check('#229 R1: a cursor recorded in server coordinates (cf 1) is drawn in the playback frame after a Rotate Map flip; an older recording without cf as it was kept (' + JSON.stringify({ legacy, server, mirrored }) + ')',
+                !!legacy && !!server && server === mirrored && server !== legacy);
+        }
         if (connSrc) {
             /* R13-1: replay^<key> of a recording no longer in memory joined while replay A plays: connect()
              * runs on the replay URL and empties the world, playReplayLM finds nothing to play; the Studio
@@ -2995,6 +3029,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         RecordedProtocolArenas?: string[];
         temporaryRecordedProtocol?: string;
         _lmRecLive?: boolean;
+        _lmRecM?: () => unknown;
         application?: { customSkinsMap: Record<string, string> };
         location?: { href: string };
         fetch?: () => Promise<unknown>;
@@ -3054,6 +3089,56 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             check('the recorded game: Save, Export and a clip keep its custom skins, its game info is not changed',
                 saved && has(got && got.data && got.data.spec) && has(file && file[file.length - 1]) && has(clip && clip.spec) && (s.e.ctx['RecordedArenasSpecifications'] as Record<string, unknown[]>)[key].length === 4);
         })());
+    }
+    /* #229 R1: cf (cursor in server coordinates) is kept through Save (makeSidecar), a file read (readSidecar),
+     * the stored form (sideOut) and a clip (cutSide); an older file has none; the recorder (boot/runtime-globals.js
+     * _lmRecCur) keeps the cursor in server coordinates (the flipped axis translated back) when cf is 1 */
+    {
+        type Cf = { cf?: number };
+        const LC = L as unknown as {
+            makeSidecar(m: unknown, n: number): Cf; readSidecar(s: unknown, n: number): Cf & { s: number[]; e: Array<number | string>; c: number[] };
+            sideOut(rs: unknown, n: number): Cf; cutSide(side: unknown, b: number, f: number, t: number): Cf;
+        };
+        const stored = LC.makeSidecar({ t: [0, 10], s: [], e: [], c: [0, 5, 6], cf: 1 }, 2);
+        const read = LC.readSidecar(JSON.parse(JSON.stringify(stored)), 2);
+        const kept = stored.cf === 1 && read.cf === 1 && LC.sideOut(read, 2).cf === 1 && LC.cutSide(read, 0, 0, 10).cf === 1;
+        const legacy = LC.readSidecar({ lmrs: 1, c: [0, 5, 6] }, 2).cf === undefined && LC.readSidecar({ lmrs: 1, cf: 'x' }, 2).cf === undefined &&
+            LC.makeSidecar({ t: [0, 10], s: [], e: [], c: [] }, 2).cf === undefined;
+        const rg = sourceAst.symbols(fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'boot', 'runtime-globals.js'), 'utf8'), 'runtime-globals.js');
+        const m = { cf: 1, c: [] as number[], ct: 0, t0: 0 };
+        const rctx = vm.createContext({ Date: { now: () => 1000 }, Math, isFinite, legendmod: { vector: [[0, 0], [1, 0], [1, 1], [0, 1]], vnr: 1, translateX: (x: number) => 400 - x, translateY: (y: number) => 600 - y } }) as vm.Context & Record<string, unknown>;
+        rctx['window'] = rctx;
+        rctx['_lmRecM'] = () => m;
+        vm.runInContext(rg.symbol('window._lmRecCur'), rctx);
+        (rctx['_lmRecCur'] as (x: number, y: number) => void)(100, 50);
+        const recorded = m.c.join() === '1000,300,50';
+        check('#229 R1: cf is kept through Save, a file read, the stored form and a clip (older files have none); the recorder keeps the cursor in server coordinates (' + m.c.join() + ')',
+            kept && legacy && recorded);
+    }
+    /* #229 R2 / R3: a recording a limit stopped (no record from _lmRecM) is not "recording" any more (liveKey null, the
+     * window says it stopped); the window says once that a replay holds the main player's game only */
+    {
+        const key = 'wss://cap.example:8080';
+        const rec = [] as unknown as DataView[] & { _lm?: Record<string, unknown> };
+        for (let i = 0; i < 40; i++) rec.push(new DataView(new Uint8Array([16, i]).buffer));
+        rec._lm = { v: 1, t0: Date.now(), ct: 0, st: 0, t: rec.map((_, i) => i * 40), s: [], e: [], c: [] };
+        let room = true;
+        const s = studio({
+            RecordedProtocol: { [key]: rec }, RecordedArenasSpecifications: { [key]: [1700000000000] }, RecordedProtocolArenas: [key],
+            temporaryRecordedProtocol: key, _lmRecLive: true, _lmRecM: () => (room ? rec._lm : null)
+        });
+        s.RS.run('open', key);
+        const core = (s.RS as unknown as { core: { liveKey(): string | null; stoppedKey(): string | null } }).core;
+        const liveBefore = core.liveKey() === key && core.stoppedKey() === null;
+        room = false;
+        const stopped = core.liveKey() === null && core.stoppedKey() === key;
+        interface WalkEl { textContent?: string; children?: WalkEl[] }
+        const texts: string[] = [];
+        (function walk(n: WalkEl): void { (n.children || []).forEach((c2) => { texts.push(c2.textContent || ''); walk(c2); }); })(s.e.doc.body as unknown as WalkEl);
+        const lmT = s.e.ctx['lmT'] as (k2: string) => string;
+        const onlyMain = texts.some((t2) => t2 === lmT('modules.replaystudio.onlyMain'));
+        check('#229 R2: a recording a limit stopped is no longer "recording" (liveKey) and the Studio can say it stopped (stoppedKey)', liveBefore && stopped);
+        check('#229 R3: the Studio says that a replay holds the main player\'s game only (Multibox units and Full Map tiles are not recorded)', onlyMain);
     }
     /* ARCH-A19: the core without its window plays and answers state (open() draws nothing and throws
      * nothing); its window file run a second time keeps the first window part */

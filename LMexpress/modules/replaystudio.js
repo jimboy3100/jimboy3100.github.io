@@ -207,6 +207,8 @@
         var dl = cleanDl(meta && meta.dl);
         if (dl.length)
             side.dl = dl;
+        if (meta && meta.cf === 1)
+            side.cf = 1;
         return side;
     }
     /* dl: Dying Light during the recording (window._lmRecDl in ogario.v4.js), a list of
@@ -304,6 +306,9 @@
         if (protoOk(p))
             r.p = p;
         r.dl = cleanDl(f['dl']);
+        /* #229 R1: the cursor in server coordinates; absent (older files): in the client frame */
+        if (f['cf'] === 1)
+            r.cf = 1;
         return r;
     }
     /* readSidecar's form (an in-memory recording) back to the stored form */
@@ -317,6 +322,8 @@
             o.p = rs.p;
         if (rs.dl && rs.dl.length)
             o.dl = cleanDl(rs.dl);
+        if (rs.cf === 1)
+            o.cf = 1;
         return o;
     }
     function findSidecar(spec) {
@@ -593,7 +600,7 @@
             }
             return out;
         };
-        return { s: f(side.s, 4), e: f(side.e, 3), c: f(side.c, 3), dl: cutDl(side.dl || (side.live && side.live.dl), base, fromT, toT) };
+        return { s: f(side.s, 4), e: f(side.e, 3), c: f(side.c, 3), dl: cutDl(side.dl || (side.live && side.live.dl), base, fromT, toT), cf: side.cf === 1 ? 1 : 0 };
     }
     /* Library entries (metadata only; the packets are stored separately) */
     function cleanText(v, max) {
@@ -1306,7 +1313,15 @@
     }
     function liveKey() {
         var k = window.temporaryRecordedProtocol, a = recArr(k);
-        return window._lmRecLive && a && k != null ? k : null; /* a: k is a key */
+        /* #229 R2: a recording a limit stopped (lmRecRoom: 90000 packets, 100 MiB, the memory budget) is
+         * no longer recorded: _lmRecM (boot/runtime-globals.js) hands out no record for it */
+        var room = typeof window._lmRecM !== 'function' || !!window._lmRecM();
+        return window._lmRecLive && a && k != null && room ? k : null; /* a: k is a key */
+    }
+    /* #229 R2: the connection's recording that a limit stopped (still the current one, no longer recorded) */
+    function stoppedKey() {
+        var k = window.temporaryRecordedProtocol;
+        return window._lmRecLive && k != null && recArr(k) && liveKey() !== k ? k : null;
     }
     /* RP-HOST: the replay connection (its state, or the exact host imsolo.pro.replay), never "replay" anywhere in a live address */
     function inReplay() { var l = LM(); return typeof lmIsReplayConn === 'function' ? lmIsReplayConn(l) : !!(l && typeof _lmAddrParts === 'function' && _lmAddrParts(l.ws || '').host === 'imsolo.pro.replay'); }
@@ -1334,6 +1349,8 @@
         if (!side) {
             var meta = arr._lm;
             side = meta ? { t: null, est: false, s: meta.s, e: meta.e, c: meta.c, dl: meta.dl || null, start: 0, live: meta } : readSidecar(findSidecar(spec), arr.length);
+            if (meta && meta.cf === 1)
+                side.cf = 1;
             if (!meta && !side.t)
                 side.est = true;
             arr._lmSide = side;
@@ -2591,7 +2608,15 @@
         if (OPT.cur && side.c && side.c.length) {
             var i = lastIdx(side.c, 3, vt);
             if (i >= 0 && vt - side.c[i * 3] < 1500) {
-                var px = sx(side.c[i * 3 + 1]), py = sy(side.c[i * 3 + 2]);
+                /* #229 R1: a cursor in server coordinates (cf 1) is drawn in the playback's frame, the one its
+                 * cells are in (Rotate Map flips an axis: legendmod.vector[vnr]); an older one as it was kept */
+                var curX = side.c[i * 3 + 1], curY = side.c[i * 3 + 2];
+                var ax = side.cf === 1 && l.vector ? l.vector[l.vnr] : null;
+                if (ax && ax[0])
+                    curX = l.translateX(curX);
+                if (ax && ax[1])
+                    curY = l.translateY(curY);
+                var px = sx(curX), py = sy(curY);
                 ctx.lineWidth = 2 * u;
                 ctx.strokeStyle = 'rgba(255,255,255,0.85)';
                 if (cn) {
@@ -3025,7 +3050,7 @@
                     : a0._lmSide || readSidecar(findSidecar(specs[oldKey]), a0.length);
                 var fields = function (rs) {
                     return [rs.est ? null : rs.t, !!rs.est, rs.s || [], rs.e || [],
-                        rs.c || [], rs.start || 0, rs.p || '', rs.dl || []];
+                        rs.c || [], rs.start || 0, rs.p || '', rs.dl || [], rs.cf === 1 ? 1 : 0];
                 };
                 equal = oldKey !== liveKey() && a0.length === packets.length &&
                     JSON.stringify(savedSpec(oldKey, specs[oldKey]).filter(function (v) {
@@ -3472,6 +3497,8 @@
         var side = { lmrs: 1, t: encodeTimes(cut.times), s: cs.s, e: cs.e, c: cs.c };
         if (cs.dl.length)
             side.dl = cs.dl;
+        if (cs.cf === 1)
+            side.cf = 1;
         if (cut.start > 0)
             side.start = cut.start;
         /* a clip comes from the same server */
@@ -3588,7 +3615,7 @@
     RS.core = {
         get REC() { return REC; }, get tab() { return tab; }, get selGen() { return selectionGeneration; }, get epoch() { return playEpoch; }, P: P, OPT: OPT, KIND: KIND, VIEWS: VIEWS, SPEEDS: SPEEDS, FX: FX,
         urlJob: urlJob, T: T, K: K, toast: toast, need: rsNeed, isNum: isNum, ui: ui, select: select, setTab: setTab, close: close, refreshRec: refreshRec, recKeys: recKeys,
-        recArr: recArr, liveKey: liveKey, inReplay: inReplay, serverLabel: serverLabel, fmtTime: fmtTime, fmtMass: fmtMass, fmtBytes: fmtBytes, tAt: tAt, shownPos: shownPos,
+        recArr: recArr, liveKey: liveKey, stoppedKey: stoppedKey, inReplay: inReplay, serverLabel: serverLabel, fmtTime: fmtTime, fmtMass: fmtMass, fmtBytes: fmtBytes, tAt: tAt, shownPos: shownPos,
         seekTo: seekTo, seekTime: seekTime, stepPacket: stepPacket, play: play, pause: pause, setSpeed: setSpeed, makeClip: makeClip, memoryFile: memoryFile, memoryFileCooperative: memoryFileCooperative,
         hasPendingProto: hasPendingProto,
         unpackPackets: unpackPackets, lmFileParts: lmFileParts, lmFilePartsCooperative: lmFilePartsCooperative, parseLmText: parseLmText, parseLmTextAsync: parseLmTextAsync, fileSpec: fileSpec, buildEntry: buildEntry, libPut: libPut, libList: libList, libGet: libGet, libDelete: libDelete,

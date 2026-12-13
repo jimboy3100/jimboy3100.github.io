@@ -786,7 +786,12 @@
     window.addEventListener('blur', leave);
     document.addEventListener('visibilitychange', function () {
         if (document.hidden) leave();
+        else start();
     });
+    /* #229 G2: a frame where getGamepads() listed no pad ends the loop while the pad stays connected
+     * (no new gamepadconnected comes): the page getting the focus back or shown again starts it once
+     * more (start() does nothing while it runs or with no pad: no polling) */
+    window.addEventListener('focus', function () { start(); });
 
     function start() {
         if (running || !pads().length) return;
@@ -984,7 +989,7 @@
         canVibrate: canVibrate,
         pads: pads,
         openWindow: openWindow,
-        /* checks and pure helpers (developers/tests/gamepad.js) */
+        /* checks and pure helpers (developers/tests/mbswap.js) */
         _cleanConfig: cleanConfig,
         _cleanOpt: cleanOpt,
         _stickOffset: stickOffset,

@@ -568,7 +568,15 @@
             }
             catch (err) {
                 if (op === this.operation) {
-                    this.reset();
+                    // #229 V1: a refused microphone drops only the microphone. A listen session goes on
+                    // (its peers and membership stay); an unconfirmed one keeps its bounded confirmation.
+                    if (this.mode === 'listen') {
+                        if (!this.membershipConfirmed)
+                            this.armConfirmTimer(op);
+                    }
+                    else {
+                        this.reset();
+                    }
                     this.onErrorFn(err instanceof Error ? err.message : tr('lmx.vr.micBlocked'));
                 }
                 return;
@@ -1814,7 +1822,35 @@
         }
         // 'turn': relay-only without a usable TURN server (a request may be pending); 'denied': no
         // consent for a direct route. A non-interactive restore keeps the saved preference on 'turn'.
-        function preflightPrivacy(pass, interactive, waitKind) {
+        // Whether a join with this passphrase takes the direct route (needs the consent below).
+        function directRouteFor(pass) {
+            return !(ensureTurnCfg().policy === 'relay' || !currentTagAndTrusted(pass));
+        }
+        // The first-use consent for a direct route: given before, or asked now when prompt is true
+        // (only inside a press: a window.confirm blocks the page).
+        function directConsent(prompt) {
+            var consented = sessionDirectConsent;
+            try {
+                if (!consented && window.lmUtil && window.lmUtil.lsGet(PRIVACY_CONSENT_KEY) === '1')
+                    consented = true;
+            }
+            catch (_) { }
+            if (consented)
+                return true;
+            if (!prompt || typeof window.confirm !== 'function')
+                return false;
+            if (!window.confirm(tr('lmx.vr.directConsent')))
+                return false;
+            sessionDirectConsent = true;
+            try {
+                window.lmUtil && window.lmUtil.lsSet(PRIVACY_CONSENT_KEY, '1');
+            }
+            catch (_) { }
+            return true;
+        }
+        // noPrompt: a press continued later (the relay connected after it, #229 V2) never opens the
+        // consent window during play; the press itself asked before the relay connect.
+        function preflightPrivacy(pass, interactive, waitKind, noPrompt) {
             var cfg = ensureTurnCfg();
             var trusted = currentTagAndTrusted(pass);
             var relayOnly = cfg.policy === 'relay' || !trusted;
@@ -1856,26 +1892,8 @@
                 typeof serverTurnCfg.expiresAt === 'number' && Date.now() >= serverTurnCfg.expiresAt - TURN_RENEW_BEFORE_MS) {
                 requestServerTurnCfg();
             }
-            if (!relayOnly) {
-                var consented = sessionDirectConsent;
-                try {
-                    if (!consented && window.lmUtil && window.lmUtil.lsGet(PRIVACY_CONSENT_KEY) === '1')
-                        consented = true;
-                }
-                catch (_) { }
-                if (!consented) {
-                    if (!interactive || typeof window.confirm !== 'function')
-                        return 'denied';
-                    var ok = window.confirm(tr('lmx.vr.directConsent'));
-                    if (!ok)
-                        return 'denied';
-                    sessionDirectConsent = true;
-                    try {
-                        window.lmUtil && window.lmUtil.lsSet(PRIVACY_CONSENT_KEY, '1');
-                    }
-                    catch (_) { }
-                }
-            }
+            if (!relayOnly && !directConsent(interactive && !noPrompt))
+                return 'denied';
             return 'ok';
         }
         function setOutput() {
@@ -1909,13 +1927,21 @@
             renderHud();
             maybeListen(false);
         }
-        function startMicrophone(interactive) {
+        function startMicrophone(interactive, deferred) {
             clearVoiceConnectWait();
             clearTurnWait();
             if (mesh.mode === 'speak' || pendingOperation === mesh.operation)
                 return;
             if (!relayReady()) {
                 var ws = window.ogarioWS;
+                if (interactive && ws && typeof ws.ensureVoiceSocket === 'function') {
+                    // #229 V2 (LM-R01): the first-use consent is asked here, inside the press, before the
+                    // relay connect; the continuation in onRoomReady never opens it during play.
+                    if (directRouteFor(mesh.passphrase) && !directConsent(true)) {
+                        renderHud();
+                        return;
+                    }
+                }
                 if (interactive && ws && typeof ws.ensureVoiceSocket === 'function' && ws.ensureVoiceSocket()) {
                     pendingVoiceConnectAction = 'mic';
                     var vt = setTimeout(function () {
@@ -1942,7 +1968,7 @@
             }
             // A restore waits for server TURN like a press does (the reply resumes it); missing TURN
             // keeps the saved preference, only a real denial clears it.
-            var privacy = preflightPrivacy(mesh.passphrase, interactive, 'mic');
+            var privacy = preflightPrivacy(mesh.passphrase, interactive, 'mic', deferred);
             if (privacy !== 'ok') {
                 if (!interactive && privacy === 'denied')
                     rememberMic(false);
@@ -2004,7 +2030,7 @@
                 return;
             if (pendingVoiceConnectAction === 'mic') {
                 clearVoiceConnectWait();
-                startMicrophone(true);
+                startMicrophone(true, true);
                 return;
             }
             maybeListen(false);

@@ -4911,7 +4911,7 @@ const p1Lobby = (c) => {
         const tgt = { tagName: 'CANVAS', className: '' };
         const doc = c['document'];
         return {
-            log, st, pad, ov, ctx: c,
+            log, st, pad, ov, ctx: c, pads, on, raf: () => raf,
             press,
             connect: (index, event = true) => {
                 const p = pads[index] = mkPad(index);
@@ -4971,6 +4971,21 @@ const p1Lobby = (c) => {
         t.btn(1, true);
         t.frame(); /* the pad still works */
         check('#229: a pad command that throws releases the held Feed and the pad loop goes on (the next press feeds again)', !threw && afterThrow === 'feed:down:P1,feed:up:P1' && t.log.join() === 'feed:down:P1,feed:up:P1,feed:down:P1', JSON.stringify({ threw, afterThrow, log: t.log.join() }));
+    }
+    /* #229 G2: getGamepads() lists no pad for one frame while the pad stays connected (no gamepadconnected
+     * follows): the loop ended for good; the page getting the focus back or shown again starts it once more */
+    for (const how of ['focus', 'visibilitychange']) {
+        const t = build(null);
+        t.pads[0] = null;
+        t.frame(); /* one empty frame: the loop ends */
+        const ended = t.raf() === null;
+        t.pads[0] = t.pad;
+        (t.on[how === 'focus' ? 'win:focus' : 'doc:visibilitychange'] || []).forEach((f) => f({}));
+        const restarted = t.raf() !== null;
+        (t.on[how === 'focus' ? 'win:focus' : 'doc:visibilitychange'] || []).forEach((f) => f({}));
+        t.btn(1, true);
+        t.frame(); /* the pad works again */
+        check('#229 G2: after a frame with no pad listed, the window ' + how + ' restarts the pad loop once (a second one adds no loop) and the pad works', ended && restarted && t.log.join() === 'feed:down:P1', JSON.stringify({ ended, restarted, log: t.log.join() }));
     }
     /* B62: pad X on Dance, D on Dance */
     const rows = [];

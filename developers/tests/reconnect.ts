@@ -6726,6 +6726,20 @@ pending.push((async () => {
     check('115 P13 B007 the focused reconnecting (unplaced) unit\'s frame follows the reflected box',
         f.n === 1 && f.boxes[0].x === 350 && f.boxes[0].y === -650 && f.boxes[0].minX === 245 && f.boxes[0].maxX === 495 && f.boxes[0].minY === -780 && f.boxes[0].maxY === -595 && f.boxes[0].size === 100,
         JSON.stringify(f.boxes[0]));
+    /* #229 F11: own minimap drawings (world units of the frame they were drawn in: (local + lmWaveOffset) *
+     * lmTeamScale) turn with the map like the death markers; a teammate's stroke (the team frame) stays */
+    {
+        flipWin.spects = [];
+        const own = { own: true, pts: [100, 210, -300, 42] }, mate = { own: false, pts: [100, 210, -300, 42] };
+        const mdApp = { _lmMd: { strokes: [own, mate] }, lmTeamScale: (a: number) => (a ? 3 : 2), lmWaveOffsetX: () => 10, lmWaveOffsetY: () => -20 };
+        const fx = (w: number) => Math.round((LM.translateX(w / 2 - 10) + 10) * 2), fy = (w: number) => Math.round((LM.translateY(w / 3 + 20) - 20) * 3);
+        flipper._retranslateAllOnFlip.call(mdApp, 0, 0, VEC[2]);
+        const turned = own.pts.join() === [fx(100), fy(210), fx(-300), fy(42)].join() && mate.pts.join() === '100,210,-300,42';
+        flipper._retranslateAllOnFlip.call(mdApp, 1, 1, VEC[0]);
+        const back = own.pts.join() === '100,210,-300,42';
+        check('#229 F11: Rotate Map turns own minimap drawings with the map (both axes, round trip) and keeps a teammate\'s stroke in the team frame',
+            turned && back, JSON.stringify({ own: own.pts, mate: mate.pts }));
+    }
 
     /* the unit's closeConnection: the box goes first, also when a later step throws */
     const us = sourceAst.symbols(rd('LMexpress/engine/spect/unit-socket.js'), 'unit-socket.js');
@@ -11498,6 +11512,63 @@ pending.push((async () => {
                 quiet && pressAsks, JSON.stringify({ quiet, pressAsks, asked: asked.n, joins: frames48(cA, 1, 1), mode: cMesh.mode }));
             cMesh.leave();
             (c.p.relay as unknown as { close(): void }).close();
+        }
+
+        /* #229 V2 (LM-R01): a clan room (direct route), no consent yet, the Agile socket not open. The microphone press
+         * asks the consent inside the click, before the socket connect; the socket becoming ready (onRoomReady, up to
+         * 4 s later, during play) opens no window.confirm and starts the microphone. A No in the click connects nothing */
+        {
+            const v = rig({ voiceMicrophone: false, voiceSpeaker: false }, 'CLAN1');
+            const asked = { n: 0, answer: true };
+            (v.p.win as Record<string, unknown>)['confirm'] = () => { asked.n++; return asked.answer; };
+            const v0 = v.p.made[0]!; v.p.open(v0); v.p.recv(v0, '0092100000');
+            vm.runInContext(rd('LMexpress/modules/voice/voice-room.js'), v.p.win);
+            asked.answer = false;
+            v.clicks.get(v.mic)!();
+            const noConnects = asked.n === 1 && v.p.made.length === 1;
+            asked.answer = true;
+            v.clicks.get(v.mic)!();
+            const askedInClick = asked.n === 2 && v.p.made.length === 2;
+            const vA = v.p.made[1]!; v.p.open(vA); v.p.recv(vA, '0059000000');
+            await tick();
+            const vMesh = (v.p.win['LM'] as VoiceApi).voice._room.mesh;
+            const noLatePrompt = asked.n === 2 && vMesh.mode === 'speak' && frames48(vA, 1, 2) === 1;
+            check('#229 V2: the first-use direct-route consent is asked inside the microphone press, before the Agile connect; the relay becoming ready opens no prompt during play; a No connects nothing',
+                noConnects && askedInClick && noLatePrompt, JSON.stringify({ noConnects, askedInClick, noLatePrompt, asked: asked.n, made: v.p.made.length, mode: vMesh.mode }));
+            vMesh.leave();
+            (v.p.relay as unknown as { close(): void }).close();
+        }
+
+        /* #229 V1: a confirmed listen session with a peer; the microphone press is refused by the browser. The listen
+         * session goes on: no peer closed, no OFF, no new listen join, the error is told */
+        {
+            const l = rig({ voiceMicrophone: false, voiceSpeaker: true }, 'CLAN1');
+            l.store.set('lmVoiceDirectConsent', '1');
+            const l0 = l.p.made[0]!; l.p.open(l0); l.p.recv(l0, '0092100000');
+            l.p.relay.send(new Uint8Array([43, 2]).buffer);
+            const lA = l.p.made[1]!; l.p.open(lA); l.p.recv(lA, '0058000000'); l.p.recv(lA, '01');
+            vm.runInContext(rd('LMexpress/modules/voice/voice-room.js'), l.p.win);
+            await tick();
+            l.p.recv(lA, '3003010101');
+            const lp = new TextEncoder().encode(JSON.stringify({ epoch: 'el', revision: 1, self: 'a0', active: true, phase: 'active', trusted: true,
+                peers: [{ id: 'a0', mode: 'listen', nick: 'Me' }, { id: 'b1', mode: 'speak', nick: 'Mate' }] }));
+            const lf = new Uint8Array(2 + lp.length); lf[0] = 48; lf[1] = 2; lf.set(lp, 2);
+            l.p.recv(lA, Buffer.from(lf).toString('hex'));
+            await tick();
+            const lMesh = (l.p.win['LM'] as VoiceApi).voice._room.mesh;
+            const listening = lMesh.mode === 'listen' && lMesh.membershipConfirmed && lMesh.peers.size === 1;
+            const peer = Array.from(lMesh.peers.values())[0];
+            const joins0 = frames48(lA, 1, 1), offs0 = frames48(lA, 1, 0);
+            ((l.p.win['navigator'] as { mediaDevices: { getUserMedia(): Promise<unknown> } }).mediaDevices).getUserMedia = async () => { throw new Error('mic refused'); };
+            l.clicks.get(l.mic)!();
+            await tick();
+            const kept = lMesh.mode === 'listen' && lMesh.peers.size === 1 && !!peer && !peer.pc.closed &&
+                frames48(lA, 1, 1) === joins0 && frames48(lA, 1, 0) === offs0 && l.p.toasts.indexOf('lmx.vr.micBlocked') >= 0;
+            check('#229 V1: a refused microphone keeps a working listen session (no peer closed, no OFF, no new join) and tells the error',
+                listening && kept, JSON.stringify({ listening, kept, mode: lMesh.mode, peers: lMesh.peers.size, closed: peer ? peer.pc.closed : null,
+                    joins: [joins0, frames48(lA, 1, 1)], offs: [offs0, frames48(lA, 1, 0)], toasts: l.p.toasts }));
+            lMesh.leave();
+            (l.p.relay as unknown as { close(): void }).close();
         }
 
         /* #192 voice hunt: Relay-Only kept with the server's TURN. A clan room, Relay-Only stored (lmVoiceTurnCfg policy

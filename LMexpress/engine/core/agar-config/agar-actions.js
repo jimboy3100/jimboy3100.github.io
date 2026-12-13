@@ -32,18 +32,11 @@ function _autoRandomPotionStep() {
             }
         }
         else if (step === 4) {
-            var brewing = false, obtained = 0;
-            for (var n = 1; n <= 3; n++) {
-                var pot = _lmPotionSlot(n);
-                if (!pot)
-                    continue;
-                if (pot.status === 2 && Number(pot.readyAt) > Date.now())
-                    brewing = true;
-                if (pot.status === 1 && !obtained)
-                    obtained = n;
-            }
-            if (!brewing && obtained)
-                brewPotion(obtained);
+            /* #229 E2: "Randomly drink Potions" only drinks; a brew goes through the one autobrew path
+             * (economy/potions.js), which does nothing while "Auto-brew potions" (autobrewing) is off */
+            var lmBrew = window.legendmod;
+            if (lmBrew && typeof lmBrew.autobrew === 'function')
+                lmBrew.autobrew();
         }
         if (window.autoRandomPotion < 4) {
             _autoRandomPotionStep();
