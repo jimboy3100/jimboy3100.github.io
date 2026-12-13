@@ -1267,6 +1267,29 @@ input.hide-url::selection,input.stream-mode::selection{
 #target-panel-hud a[data-lm-fullmap-status="active"]{
     color:#01d9cc
 }
+/* #228 Team Target: the actions of the one entry (#lm-target-btn), in the target box under it */
+#lm-target-actions{
+    display:none;
+    padding-top:4px;
+    font-size:110%;
+    pointer-events:auto 
+}
+#lm-target-actions a{
+    display:block;
+    color:#fff;
+    text-decoration:none;
+    padding:3px 8px;
+    white-space:nowrap;
+    text-align:left 
+}
+#lm-target-actions a.active,#lm-target-actions a:hover,#lm-target-actions a:focus-visible{
+    color:#01d9cc
+}
+#lm-target-actions a[aria-disabled="true"]{
+    opacity:.45;
+    cursor:default 
+}
+@media (pointer:coarse){#lm-target-actions a{min-height:40px;line-height:34px}}
 #btl-hud{
     font-size:80%;
     bottom:10px;

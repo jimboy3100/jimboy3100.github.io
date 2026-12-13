@@ -159,11 +159,13 @@
         },
         setTargetingHUD() {
             if (defaultmapsettings.showTargeting) {
-                $('#target-hud, #target-panel-hud').show();
+                $('#target-panel-hud').show();
             }
             else {
-                $('#target-hud, #target-panel-hud').hide();
+                $('#target-panel-hud').hide();
             }
+            /* #228: the target box only with a selected teammate or its open actions (app-targeting.js decides) */
+            this._lmTargetHudSync();
         },
         setShowTime() {
             /* setSettings shows the clock (displayTime hides it when off) */

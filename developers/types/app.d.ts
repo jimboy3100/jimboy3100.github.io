@@ -232,6 +232,19 @@ interface LmApplication {
     changeTarget(): void;
     /* lbgpi: the target's quadrant / source info when the caller has it */
     updateTarget(nick: string | null | undefined, skinUrl: string | null | undefined, x: number, y: number, mass: number, color: string | null | undefined, lbgpi?: number | null): void;
+    /* #228 Team Target (app-targeting.js): the entry's actions open / closed; the selected teammate's entry
+     * after a relay changed it; its nick, skin and colour; the status and summary lines; the one HUD decision;
+     * the controlled player's mass (0: none plays); the teammate's point again after a pause */
+    toggleTargetMenu(): void;
+    /* one '#id' of the HUD: what ('shown', 'html', 'class:<name>', 'attr:<name>') written only when value changed */
+    _lmTgSet(sel: string, what: string, value: string): void;
+    _lmTargetable(tp: LmTeamMate | null | undefined): boolean;
+    _lmTargetFeed(tp: LmTeamMate | null | undefined): void;
+    _lmTargetIdentity(nick: string | null | undefined, skinUrl: string | null | undefined, color: string | null | undefined): void;
+    _lmTargetSummary(): void;
+    _lmTargetHudSync(): void;
+    _lmTargetMyMass(): number;
+    _lmTargetReapply(): void;
     /* protobuf varint bytes */
     writeVarint(value: number): number[];
     /* the plist footer field of a skin upload: [tag 18, length varint, XML bytes] */
@@ -297,6 +310,12 @@ interface LmApplication {
     _targetRequestedSkin?: string;
     _lmTargetSkinEl?: LmJQuery; _lmTargetImgEl?: LmJQuery; _lmTargetBg?: string; // updateTarget: cached #target-skin, its img, the background written
     targetLbgpi?: number | undefined;
+    /* #228: the target's last valid position (relay frame, null: none), its last valid mass, the actions open,
+     * lmPlayerPoint's buffer for _lmTargetMyMass */
+    _lmTargetPos?: { x: number; y: number } | null;
+    _lmTargetMass?: number;
+    _lmTargetMenuOpen?: boolean;
+    _lmTgMePt?: { x: number; y: number; mass: number };
     _lmSentBgpi?: number | undefined;
     _lmSentExtras?: string | undefined;
 }

@@ -428,6 +428,11 @@
                 event.preventDefault();
                 app.setIngameSpectator();
             });
+            /* #228 Team Target: one entry (#lm-target-btn) opens its actions below the target box */
+            $(document).on("click", "#lm-target-btn", /** @param {LmJqEvent} event */ function (event: LmJqEvent) {
+                event.preventDefault();
+                app.toggleTargetMenu();
+            });
             $(document).on("click", "#set-targeting", /** @param {LmJqEvent} event */ function (event: LmJqEvent) {
                 event.preventDefault();
                 app.setTargeting();
@@ -448,7 +453,8 @@
                 event.preventDefault();
                 /* the team list with skins makes every row a target link: with Show targeting off it targets nothing (the plain list has no link then) */
                 if (!defaultmapsettings.showTargeting) return;
-                app.setTarget(parseInt($(this).attr("data-user-id")));
+                /* chatUserIdOf: an AgarTool teammate's id is text (parseInt made it NaN) */
+                app.setTarget(app.chatUserIdOf($(this).attr("data-user-id")));
             });
             $(document).on("click", ".mute-user", /** @this {HTMLElement} @param {LmJqEvent} event */ function (this: HTMLElement, event: LmJqEvent) {
                 event.preventDefault();

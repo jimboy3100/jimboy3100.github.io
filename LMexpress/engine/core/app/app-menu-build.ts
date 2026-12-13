@@ -946,17 +946,21 @@
                 this.escapeHTML(textLanguage['totalPartyMass']) + ': <span id="top5-total-mass" class="top5-mass-color">0</span></div></div> <div id="time-hud" class="hud time-hud-color"></div> <div id="pause-hud" class="hud">' +
                 //textLanguage.pause + '</div> <div id="leaderboard-hud" class="hud-b"><h5 class="hud-main-color">jimboy3100.github.io</h5><div id="leaderboard-data"></div><div id="leaderboard-positions"></div></div> <div id="btl-leaderboard-hud"><div class="hud hud-c"><span id="btl-players-status">Players ready</span>: <span id="btl-players-count">0</span></div></div> <div id="minimap-hud" class="hud-b"><canvas id="minimap-sectors"></canvas><canvas id="minimap"></canvas></div><div id="target-hud" class="hud"><div id="target-player"><span id="target-skin"><img src="https://www.legendmod.ml/LMexpress/assets/icons/static/img/blank.png" alt=""> </span><span id="target-nick"></span><span id="target-status" class="hud-main-color">' + //class="hud-main-color">[' +
                 this.escapeHTML(textLanguage['pause']) + '</div> <div id="leaderboard-hud" class="hud-b"><h5 class="hud-main-color">' + this.escapeHTML(textLanguage['leaderboard']) + '</h5><div id="leaderboard-data"></div><div id="leaderboard-positions"></div></div> <div id="btl-leaderboard-hud"><div class="hud hud-c"></div></div> <div id="minimap-hud" class="hud-b"><canvas id="minimap-sectors"></canvas><canvas id="minimap"></canvas></div><div id="target-hud" class="hud"><div id="target-player"><span id="target-skin"><img src="https://www.legendmod.ml/LMexpress/assets/icons/static/img/blank.png" alt=""> </span><span id="target-nick"></span><span id="target-status" class="hud-main-color">' + //class="hud-main-color">[' +
-                this.escapeHTML(textLanguage['targetNotSet']) + '</span></div><div id="target-summary"></div></div><div id="target-panel-hud" class="hud">' +
+                this.escapeHTML(textLanguage['targetNotSet']) + '</span></div><div id="target-summary"></div>' +
+                /* #228 Team Target: the actions of the one entry (#lm-target-btn below), shown by app-targeting.js */
+                '<div id="lm-target-actions" role="group"' + _lmG1a('aria-label', 'teamtarget.title') + '>' +
+                '<a href="#" id="set-targeting" role="button" aria-pressed="false"><span class="ogicon-target" aria-hidden="true"></span> ' + _lmG1s('pack.startStopTargetingFollowing') + '</a>' +
+                '<a href="#" id="change-target" role="button"><span class="ogicon-arrow-right" aria-hidden="true"></span> ' + _lmG1s('pack.changeTarget') + '</a>' +
+                '<a href="#" id="set-private-minimap" role="button" aria-pressed="false"><span class="ogicon-location2" aria-hidden="true"></span> ' + _lmG1s('teamtarget.selectedOnly') + '</a>' +
+                '<a href="#" id="cancel-targeting" role="button"><span class="ogicon-cancel-circle" aria-hidden="true"></span> ' + _lmG1s('pack.cancelTargeting') + '</a>' +
+                '</div></div><div id="target-panel-hud" class="hud">' +
                 '<a href="#" id="set-debug" class="ogicon-location"></a>' +
                 '<a href="#" id="set-fullSpectator" class="ogicon-eye"  style="display: none"></a>' +
                 '<a href="#" id="set-ingameSpectator" class="ogicon-power"  style="display: none"></a>' +
                 '<a href="#" id="fullscreenBtn" onclick="toggleFullScreen();"  class="ogicon-display"></a>' +
                 '<a href="#" id="RotateLeft" onclick="rotateminimapsectors();"  class="ogicon-loop2"></a>' +
                 '<a href="#" id="Bino" onclick="legendmod.sendFreeSpectate()"  class="ogicon-pacman"></a>' +
-                '<a href="#" id="set-targeting" class="ogicon-target"></a>' +
-                '<a href="#" id="set-private-minimap" class="ogicon-location2"></a>' +
-                '<a href="#" id="cancel-targeting" class="ogicon-cancel-circle"></a>' +
-                '<a href="#" id="change-target" class="ogicon-arrow-right"></a></div>' +
+                '<a href="#" id="lm-target-btn" class="ogicon-target" role="button" aria-expanded="false" aria-controls="lm-target-actions"' + _lmG1a('title', 'teamtarget.title') + _lmG1a('aria-label', 'teamtarget.title') + '></a></div>' +
                 '<div id="btl-hud" class="hud"></div></div>');
             /* the saved Theme > HUD images at once, not only at the end of LMexpress.js's start */
             try { window.lmHudBg.restore(); } catch (e) { }

@@ -16647,6 +16647,270 @@ pending.push((async () => {
         check('#186 R09: gameStats emits even when secondary spawn cancels EL stats timer or packet 62 beats last cell removal', timerQueued && timerCancelledCleanly && earlyPacketEmitted, JSON.stringify({ timerQueued, timerCancelledCleanly, earlyPacketEmitted, emittedCount: emitted09.length, modalShows09 }));
     }
 })();
+/* #228 Team Target: the real app-targeting.js with the real relay readers of app-ppv7.js (readMessage, opcode 30
+ * updateTeamPlayerPosition, updateTeamPlayers, checkPlayerID), the target point (world-init.js
+ * setTargetPosition / resetTargetPosition), lmPlayerPoint (mb-camera-hud.js), the sector (app-minimap.js
+ * calculateMapSector), Pause (app-spectator-controls.js setPause) and the relay flush (app-party-state.js).
+ * Selection, availability, explicit OFF, invalid coordinates, dead / respawn / stale / removed teammates,
+ * cycling and the empty list, cancel, the pause hold, the Delta and Agile routes, the controlled Multibox
+ * player's mass and distance, and the one HUD decision with its writes only on a change. */
+{
+    const rdT = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    let sources = null;
+    try {
+        const ppv7 = sourceAst.symbols(rdT('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
+        const wi = sourceAst.symbols(rdT('LMexpress/engine/core/world/world-init.js'), 'world-init.js');
+        const sc = sourceAst.symbols(rdT('LMexpress/engine/core/app/app-spectator-controls.js'), 'app-spectator-controls.js');
+        const ps = sourceAst.symbols(rdT('LMexpress/engine/core/app/app-party-state.js'), 'app-party-state.js');
+        const vis = sourceAst.symbols(rdT('LMexpress/engine/core/app/app-visibility.js'), 'app-visibility.js');
+        sources = {
+            tg: rdT('LMexpress/engine/core/app/app-targeting.js'),
+            ppv7: ['application/checkPlayerID', 'application/readMessage', 'application/updateTeamPlayerPosition', 'application/updateTeamPlayers'].map((s) => ppv7.symbol(s)).join(',\n'),
+            wi: wi.symbol('setTargetPosition') + ',\n' + wi.symbol('resetTargetPosition'),
+            pp: sourceAst.symbols(rdT('LMexpress/engine/core/multibox/mb-camera-hud.js'), 'mb-camera-hud.js').symbol('lmPlayerPoint'),
+            mm: sourceAst.symbols(rdT('LMexpress/engine/core/app/app-minimap.js'), 'app-minimap.js').symbol('calculateMapSector'),
+            sc: sc.symbol('setPause'),
+            ps: ps.symbol('_lmRelayFlush'),
+            vis: vis.symbol('setTargetingHUD')
+        };
+    }
+    catch (e) {
+        check('#228 Team Target: the real targeting, relay, target point, sector, pause and flush code loads', false, e instanceof Error ? e.message : String(e));
+    }
+    const make = () => {
+        const src = sources;
+        const nodes = {};
+        const node = (sel) => nodes[sel] || (nodes[sel] = { shown: false, html: '', cls: new Set(), attrs: {}, writes: 0, isConnected: true });
+        const $ = (sel) => {
+            const list = typeof sel === 'string' ? sel.split(',').map((s) => node(s.trim())) : [];
+            const w = {
+                length: list.length,
+                show() { list.forEach((n) => { n.shown = true; n.writes++; }); return w; },
+                hide() { list.forEach((n) => { n.shown = false; n.writes++; }); return w; },
+                html(h) { if (h === undefined)
+                    return list[0] ? list[0].html : ''; list.forEach((n) => { n.html = String(h); n.writes++; }); return w; },
+                text(h) { if (h === undefined)
+                    return list[0] ? list[0].html : ''; list.forEach((n) => { n.html = String(h); n.writes++; }); return w; },
+                addClass(c) { list.forEach((n) => { n.cls.add(c); n.writes++; }); return w; },
+                removeClass(c) { list.forEach((n) => { n.cls.delete(c); n.writes++; }); return w; },
+                attr(k, v) { if (v === undefined)
+                    return list[0] ? list[0].attrs[k] : undefined; list.forEach((n) => { n.attrs[k] = String(v); n.writes++; }); return w; },
+                css() { return w; }
+            };
+            list.forEach((n, i) => { w[i] = n; });
+            return w;
+        };
+        const world = {
+            play: true, pause: false, targeting: false, mapOffsetX: 0, mapOffsetY: 0, mapOffset: 7071, mapOffsetFixed: true, mapSize: 14142, isLegendWorld: false,
+            playerX: -1000, playerY: 0, viewXTrue: -1000, viewYTrue: 0, playerMass: 300, playerCells: [{}], playerSize: 1, targetX: 0, targetY: 0, targetDistance: 0, delstate: -1
+        };
+        const slot = { player: true, playerCellIDs: [1], playerX: 500, playerY: 0, playerMass: 800, transformReady: () => true };
+        const g = {
+            console: { log() { }, warn() { }, error() { } }, $, legendmod: world, ogario: world, LM: world, application: {},
+            defaultmapsettings: { showTargeting: true }, defaultSettings: {}, textLanguage: { targetDistance: 'Distance', targetMass: 'Total Mass', targetNotSet: '' },
+            Languageletter369: 'Dead', lmT: (k) => ({ 'teamtarget.noTarget': 'No teammate selected', 'teamtarget.noTeammate': 'No living teammate' }[k] || k),
+            multiboxPlayerEnabled: null, getActiveSpect: (n) => (n === 2 ? slot : null), autoPlay: false
+        };
+        g['window'] = g;
+        const ctx = vm.createContext(g);
+        vm.runInContext(sourcePaths.readMergeDescriptors(), ctx);
+        vm.runInContext(src.pp, ctx);
+        vm.runInContext('Object.assign(legendmod, {' + src.wi + '});', ctx);
+        vm.runInContext(src.tg, ctx, { filename: 'app-targeting.js' });
+        vm.runInContext('Object.assign(application, {' + [src.ppv7, src.mm, src.sc, src.ps, src.vis].join(',\n') + '});', ctx);
+        const app = g['application'];
+        Object.assign(app, {
+            teamPlayers: [], top5: [], chatUsers: {}, targetID: 0, targetStatus: 0, targeting: false, privateMiniMap: false, pause: false,
+            escapeHTML: (s) => String(s), shortMassFormat: (m) => String(m),
+            lmTeamWorldIn: () => false, lmTeamScale: () => 1, sendPlayerPosition() { }, updatevnr() { }, isChatUserMuted: () => false, addChatUser() { },
+            _lmTeamUnitsTick() { }, displayTop5() { }, _lmSyncPauseHud() { }, flushPartyData() { }, flushChatData() { }
+        });
+        const mate = (id, nick, alive, x, y, mass) => ({
+            id, nick, skinURL: '', x, y, mass, alive, color: '#00ff00', lbgpi: 0, updateTime: Date.now(),
+            setPosition(px, py) { this.x = px; this.y = py; }
+        });
+        /* an opcode 30 position packet (id, x, y, mass) as either route brings it */
+        const pos30 = (id, x, y, mass) => {
+            const v = new DataView(new ArrayBuffer(17));
+            v.setUint8(0, 30);
+            v.setUint32(1, id, true);
+            v.setInt32(5, x, true);
+            v.setInt32(9, y, true);
+            v.setUint32(13, mass, true);
+            return v;
+        };
+        return { app, world, nodes, node, mate, pos30, g };
+    };
+    const scen = (name, fn) => {
+        if (!sources)
+            return;
+        try {
+            const r = fn();
+            check('#228 Team Target: ' + name, r.ok, JSON.stringify(r.info));
+        }
+        catch (e) {
+            check('#228 Team Target: ' + name, false, e instanceof Error ? e.stack : String(e));
+        }
+    };
+    scen('selecting a living teammate turns targeting on with its live data (distance from the controlled player, sector, combined mass)', () => {
+        const { app, world, node, mate } = make();
+        app.teamPlayers = [mate(11, 'A', true, 2000, 0, 500), mate(12, 'B', false, 900, 900, 400)];
+        app.setTarget(11);
+        const info = { status: app.targetStatus, targeting: app.targeting, wTargeting: world.targeting, tx: world.targetX, dist: world.targetDistance, summary: node('#target-summary').html, sumShown: node('#target-summary').shown, hud: node('#target-hud').shown, btn: [...node('#lm-target-btn').cls] };
+        return {
+            ok: app.targetStatus === 1 && app.targeting && world.targeting && world.targetX === 2000 && world.targetDistance === 3000 &&
+                /3000 \[C4\]/.test(info.summary) && /Total Mass: <span class="hud-main-color">800</.test(info.summary) && info.sumShown && info.hud && info.btn.indexOf('active') >= 0,
+            info
+        };
+    });
+    scen('selecting a dead teammate goes straight to unavailable (no transient live status, no position, no distance shown)', () => {
+        const { app, world, node, mate } = make();
+        app.teamPlayers = [mate(12, 'B', false, 900, 900, 400)];
+        const seq = [];
+        const orig = app.setTargetStatus;
+        app.setTargetStatus = function (n) { seq.push(n); return orig.call(this, n); };
+        app.setTarget(12);
+        const info = { seq, status: app.targetStatus, tx: world.targetX, targeting: app.targeting, statusHtml: node('#target-status').html, sumShown: node('#target-summary').shown };
+        return { ok: seq.join() === '2' && app.targetStatus === 2 && world.targetX === -1000 && app.targeting && info.statusHtml === '[Dead]' && !info.sumShown, info };
+    });
+    scen('explicit OFF: relay updates of the target change neither targeting nor the target point; ON again takes the teammate as it is now', () => {
+        const { app, world, mate, pos30 } = make();
+        app.teamPlayers = [mate(11, 'A', true, 2000, 0, 500)];
+        app.setTarget(11);
+        app.setTargeting();
+        app.readMessage(pos30(11, 2500, 0, 520), { route: 'delta' });
+        app.readMessage(pos30(11, 2600, 0, 530), { route: 'agile' });
+        const offOk = !app.targeting && !world.targeting && world.targetX === 2000 && app.targetStatus === 1;
+        app.setTargeting();
+        const info = { offOk, targeting: app.targeting, tx: world.targetX, status: app.targetStatus };
+        return { ok: offOk && app.targeting && world.targetX === 2600 && app.targetStatus === 1, info };
+    });
+    scen('invalid coordinates are never used: the last valid position stays; none at all makes the target unavailable without a distance', () => {
+        const { app, world, node, mate } = make();
+        app.teamPlayers = [mate(11, 'A', true, 2000, 0, 500), mate(13, 'C', true, NaN, NaN, 300)];
+        app.setTarget(11);
+        app.updateTarget('A', '', NaN, Infinity, NaN, '#00ff00');
+        const kept = world.targetX === 2000 && world.targetDistance === 3000 && app.targetStatus === 1 && /3000 \[C4\]/.test(node('#target-summary').html);
+        app.setTarget(13);
+        const info = { kept, status: app.targetStatus, tx: world.targetX, sumShown: node('#target-summary').shown, summary: node('#target-summary').html };
+        return { ok: kept && app.targetStatus === 2 && world.targetX !== 0 && !info.sumShown, info };
+    });
+    scen('dead, stale, respawned and removed targets; a reused id is not targeted again', () => {
+        const { app, world, mate, pos30 } = make();
+        app.teamPlayers = [mate(11, 'A', true, 2000, 0, 500), mate(13, 'C', true, -3000, 0, 200)];
+        app.setTarget(11);
+        app.teamPlayers[0].updateTime = Date.now() - 5000;
+        app.updateTeamPlayers();
+        const stale = app.targetStatus === 2 && app.targeting && !app._lmTargetPos;
+        app.readMessage(pos30(11, 3000, 0, 600), { route: 'delta' });
+        const respawn = app.targetStatus === 1 && world.targetX === 3000;
+        app.privateMiniMap = true;
+        app.teamPlayers.splice(0, 1); /* AgarTool's player left / an entry made room */
+        app.updateTeamPlayers();
+        const removed = app.targetID === 0 && !app.targeting && !app.privateMiniMap && app.targetStatus === 0;
+        app.teamPlayers.push(mate(11, 'Z', true, 100, 100, 100));
+        app.readMessage(pos30(11, 120, 100, 110), { route: 'delta' });
+        const info = { stale, respawn, removed, reuse: { id: app.targetID, targeting: app.targeting } };
+        return { ok: stale && respawn && removed && app.targetID === 0 && !app.targeting, info };
+    });
+    scen('Next teammate cycles only living teammates with a valid position, wraps around, and keeps the selection when none is left', () => {
+        const { app, node, mate } = make();
+        app.teamPlayers = [mate(11, 'A', true, 2000, 0, 500), mate(12, 'B', false, 0, 0, 400), mate(13, 'C', true, -3000, 0, 200), mate(14, 'D', true, NaN, 0, 300)];
+        app.changeTarget();
+        const first = app.targetID;
+        app.changeTarget();
+        const second = app.targetID;
+        app.changeTarget();
+        const wrapped = app.targetID;
+        app.teamPlayers.forEach((p) => { if (p.id !== 11)
+            p.alive = false; });
+        app._lmTargetHudSync();
+        const nextOff = node('#change-target').attrs['aria-disabled'];
+        app.teamPlayers[0].alive = false;
+        app.changeTarget();
+        const info = { first, second, wrapped, nextOff, kept: app.targetID, open: app._lmTargetMenuOpen };
+        return { ok: first === 11 && second === 13 && wrapped === 11 && nextOff === 'true' && app.targetID === 11 && app._lmTargetMenuOpen === true, info };
+    });
+    scen('empty team list: the actions say so and are disabled; no silent no-op', () => {
+        const { app, node } = make();
+        app.setTargeting();
+        const info = { hud: node('#target-hud').shown, actions: node('#lm-target-actions').shown, status: node('#target-status').html, dis: ['#set-targeting', '#change-target', '#set-private-minimap', '#cancel-targeting'].map((s) => node(s).attrs['aria-disabled']) };
+        return { ok: info.hud && info.actions && info.status === 'No living teammate' && info.dis.every((d) => d === 'true') && app.targetID === 0 && !app.targeting, info };
+    });
+    scen('cancel and a relay flush (server or room change) clear identity, point, distance and private minimap but keep the pause hold', () => {
+        const { app, world, node, mate } = make();
+        app.teamPlayers = [mate(11, 'A', true, 2000, 0, 500)];
+        app.setTarget(11);
+        app.setPrivateMiniMap();
+        const pm = app.privateMiniMap && node('#set-private-minimap').cls.has('active');
+        app.setPause(true);
+        const hold = world.targetX;
+        app.cancelTargeting();
+        const c1 = app.targetID === 0 && !app.targeting && !world.targeting && !app.privateMiniMap && world.targetDistance === 0 && !app._lmTargetPos &&
+            world.targetX === hold && world.pause && !node('#target-hud').shown && !node('#set-private-minimap').cls.has('active');
+        app.setPause(false);
+        app.setTarget(11);
+        app._lmRelayFlush();
+        const info = { pm, hold, c1, afterFlush: { id: app.targetID, targeting: app.targeting } };
+        return { ok: pm && hold === -1000 && c1 && app.targetID === 0 && !app.targeting, info };
+    });
+    scen('Pause holds its point while target updates arrive; the teammate is the point again after the pause', () => {
+        const { app, world, mate, pos30 } = make();
+        app.teamPlayers = [mate(11, 'A', true, 2000, 0, 500)];
+        app.setTarget(11);
+        app.setPause(true);
+        app.readMessage(pos30(11, 4000, 0, 500), { route: 'delta' });
+        const held = world.targetX === -1000 && world.targetDistance === 5000;
+        app.setPause(false);
+        const info = { held, tx: world.targetX };
+        return { ok: held && world.targetX === 4000, info };
+    });
+    scen('Delta only, Agile only and both: the same target data; an Agile extra-units copy never moves the target twice', () => {
+        const run = (packets) => {
+            const { app, world, mate, pos30 } = make();
+            app.teamPlayers = [mate(11, 'A', true, 2000, 0, 500)];
+            app.setTarget(11);
+            packets.forEach(([x, meta]) => app.readMessage(pos30(11, x, 0, 700), meta));
+            return world.targetX + '/' + world.targetDistance + '/' + app.teamPlayers[0].mass;
+        };
+        const delta = run([[2400, { route: 'delta' }]]);
+        const agile = run([[2400, { route: 'agile' }]]);
+        const both = run([[2400, { route: 'delta' }], [9999, { route: 'agile', extPosOnly: true, altColorPid: 0 }]]);
+        const info = { delta, agile, both };
+        return { ok: delta === '2400/3400/700' && agile === delta && both === delta, info };
+    });
+    scen('Multibox: distance and combined mass follow the controlled player; none alive shows no combined mass', () => {
+        const { app, world, node, mate, pos30, g } = make();
+        app.teamPlayers = [mate(11, 'A', true, 2000, 0, 500)];
+        g['multiboxPlayerEnabled'] = 2;
+        app.setTarget(11);
+        const slotOk = world.targetDistance === 1500 && /Total Mass: <span class="hud-main-color">1300</.test(node('#target-summary').html);
+        g['multiboxPlayerEnabled'] = null;
+        world.play = false;
+        world.playerCells = [];
+        app.readMessage(pos30(11, 2100, 0, 500), { route: 'delta' });
+        const info = { slotOk, summary: node('#target-summary').html };
+        return { ok: slotOk && !/Total Mass/.test(info.summary), info };
+    });
+    scen('HUD: one decision (Show targeting, HUD rebuild), unchanged values are not written again', () => {
+        const { app, nodes, node, mate, pos30, g } = make();
+        app.teamPlayers = [mate(11, 'A', true, 2000, 0, 500)];
+        app.setTarget(11);
+        app.readMessage(pos30(11, 2200, 0, 500), { route: 'delta' });
+        const w1 = node('#target-summary').writes + node('#target-status').writes + node('#target-hud').writes;
+        app.readMessage(pos30(11, 2200, 0, 500), { route: 'delta' });
+        const w2 = node('#target-summary').writes + node('#target-status').writes + node('#target-hud').writes;
+        g['defaultmapsettings']['showTargeting'] = false;
+        app.setTargetingHUD();
+        const hidden = !node('#target-hud').shown && !node('#target-panel-hud').shown;
+        g['defaultmapsettings']['showTargeting'] = true;
+        Object.keys(nodes).forEach((k) => { delete nodes[k]; }); /* the HUD was built again */
+        app.setTargetingHUD();
+        const rebuilt = node('#target-hud').shown && node('#target-summary').shown && /2200|3200/.test(node('#target-summary').html) && node('#lm-target-btn').cls.has('active');
+        const info = { w1, w2, hidden, rebuilt };
+        return { ok: w1 === w2 && hidden && rebuilt, info };
+    });
+}
 testHelpers.finishPromise(Promise.all(pending).catch((e) => check('the checks that wait for promises ran to the end', false, e && typeof e === 'object' && 'stack' in e ? e.stack : String(e))), () => {
     console.log(fail ? 'FAILED ' + fail : 'all ok');
     process.exit(fail ? 1 : 0);

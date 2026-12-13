@@ -20,13 +20,19 @@
         },
         /** @param {number} t @param {number} e */
         setTargetPosition(t, e) {
-            this.targetX = t - this.mapOffsetX;
-            this.targetY = e - this.mapOffsetY;
+            var tx = t - this.mapOffsetX, ty = e - this.mapOffsetY;
+            /* #228: a pause holds its own point (resetTargetPosition, sent every 40 ms while paused): a
+             * teammate's update ran the paused player to the teammate. The distance is still measured;
+             * application._lmTargetReapply sets the teammate's point again when the pause ends. */
+            if (!this.pause) {
+                this.targetX = tx;
+                this.targetY = ty;
+            }
             /* from the player you control (lmPlayerPoint), not playerX/Y: the camera, between the
              * players with "View on middle of the players" */
             var me = typeof lmPlayerPoint === 'function' ? lmPlayerPoint(false, false, this._lmMePt || (this._lmMePt = { x: 0, y: 0, mass: 0 })) : null;
             var meX = me ? me.x : this.playerX, meY = me ? me.y : this.playerY;
-            this.targetDistance = Math.round(Math.sqrt(Math.pow(meX - this.targetX, 2) + Math.pow(meY - this.targetY, 2)));
+            this.targetDistance = Math.round(Math.sqrt(Math.pow(meX - tx, 2) + Math.pow(meY - ty, 2)));
             window.targetDistance = this.targetDistance;
         },
         resetTargetPosition() {

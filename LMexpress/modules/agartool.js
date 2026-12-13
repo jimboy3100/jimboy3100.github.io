@@ -592,6 +592,9 @@
             else {
                 p.alive = false;
             }
+            /* #228: the selected teammate's state follows its updates here too (the relays' owner, app-targeting.js) */
+            if (a.targeting && a.targetID && String(a.targetID) === key && typeof a._lmTargetFeed === 'function')
+                a._lmTargetFeed(p);
         });
         for (i = list.length - 1; i >= 0; i--) {
             var id = list[i].id;

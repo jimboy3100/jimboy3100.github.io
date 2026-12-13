@@ -646,13 +646,9 @@
 
                     /* Same target tracking as opcode 30: without it a target that only
                      * arrives through PPv7 kept its first position and status. */
-                    if (this.targeting && this.targetID && playerID === this.targetID) {
-                        var _lmTp = this.teamPlayers[existingIdx];
-                        if (isAlive === false) {
-                            if (this.targetStatus !== 2) this.setTargetStatus(2);
-                        } else if (posX !== undefined && _lmTp.alive) {
-                            this.updateTarget(_lmTp.nick, _lmTp.skinURL, _lmTp.x, _lmTp.y, _lmTp.mass, _lmTp.color, _lmTp.lbgpi);
-                        }
+                    if (this.targeting && this.targetID && playerID === this.targetID && (isAlive === false || posX !== undefined)) {
+                        /* #228: the one owner of the target's state (app-targeting.js) */
+                        this._lmTargetFeed(this.teamPlayers[existingIdx]);
                     }
 
                     /*
@@ -2046,7 +2042,7 @@
                     n.mass = a,
                     n.alive = true,
                     n.updateTime = Date.now(),
-                    this.targeting && this.targetID && e === this.targetID && this.updateTarget(n.nick, n.skinURL, s, o, n.mass, n.color, n.lbgpi);
+                    this.targeting && this.targetID && e === this.targetID && this._lmTargetFeed(n);
                 /* #141 item 12: the teammate's other players, behind the 17 bytes (_lmTeamUnitsOut) */
                 if (message.byteLength > 17) this._lmTeamUnitsIn(message, n);
             }
@@ -3330,6 +3326,15 @@
                 //if (window.legendmod.delstate > 3) window.legendmod.delstate = -1; //Sonia3
                 if (window.legendmod.delstate > 3) window.legendmod.delstate = -1; //Sonia3
             } //Sonia3
+            /* #228: a target no longer in the team list (AgarTool's player left, an entry made room) is
+             * cleared at once: its id may come back as another player */
+            if (this.targetID) {
+                var _lmTgIn = false;
+                for (var _lmTgI = 0; _lmTgI < this.teamPlayers.length && !_lmTgIn; _lmTgI++) {
+                    if (this.teamPlayers[_lmTgI] && this.teamPlayers[_lmTgI].id === this.targetID) _lmTgIn = true;
+                }
+                if (!_lmTgIn) this.cancelTargeting();
+            }
             /* A target that left the party or disconnected stayed on "[dead]" until cancelled by
              * hand. A dead target normally comes back alive on respawn; clear it after 60 s. */
             if (this.targetStatus === 2 && this.targetID) {
@@ -3377,6 +3382,8 @@
                 return conf.mass - row.mass;
             });
             this.displayTop5();
+            /* #228: the open Team Target actions follow who can be selected now (only changed values are written) */
+            if (this._lmTargetMenuOpen) this._lmTargetHudSync();
 
         },
         updateParties(t) {

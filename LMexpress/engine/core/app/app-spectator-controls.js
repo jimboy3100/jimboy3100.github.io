@@ -83,6 +83,10 @@
             if (next) {
                 ogario.resetTargetPosition();
             }
+            else if (typeof this._lmTargetReapply === 'function') {
+                /* #228: the live teammate target's point again (the pause held its own) */
+                this._lmTargetReapply();
+            }
             this._lmSyncPauseHud();
             var H = window._lmHooks;
             if (H && H.has('pauseChange'))

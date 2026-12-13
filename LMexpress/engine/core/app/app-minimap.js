@@ -519,7 +519,11 @@
                                 _tmMargin = _tm._elRawCoords ? ogario.mapOffsetX : 0;
                             }
                             /* a null colour (none received yet) leaves fillStyle as it was */
-                            _lmTeam[c].drawPosition(this.miniMapCtx, _tmMargin, n, this.privateMiniMap, this.targetID, /** @type {string} */ (_lmTeam[c].color));
+                            /* #228 Show selected teammate only: the selected teammate's other players (units) stay too */
+                            var _tmShowId = this.targetID;
+                            if (_lmTl === 1 && this.privateMiniMap && this.targetID && _lmTeam[c]._lmTeamOwner === this.targetID)
+                                _tmShowId = _lmTeam[c].id;
+                            _lmTeam[c].drawPosition(this.miniMapCtx, _tmMargin, n, this.privateMiniMap, _tmShowId, /** @type {string} */ (_lmTeam[c].color));
                         }
                     }
                     if (LM._lmPings && LM._lmPings.length)
