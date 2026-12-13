@@ -235,10 +235,17 @@
             for (var length = 0; length < str.length; length++) view.setUint16(1 + 2 * length, str.charCodeAt(length), true);
             return view;
         },
-        sendBuffer(value) {
+        /* agileOnly: to the Agile relay only (the relay wrapper's sendAgileOnly), never to Delta's socket (#230); without
+         * the wrapper not sent */
+        sendBuffer(value, agileOnly?: boolean) {
             if (!value || !this.socket || this.socket.readyState !== 1) return false;
             var s = this.socket as { isFake?: boolean; url?: unknown };
             var r = window.ogarioWS;
+            if (agileOnly) {
+                if (!r || this.socket !== r || typeof r.sendAgileOnly !== 'function') return false;
+                r.sendAgileOnly(value.buffer);
+                return true;
+            }
             var isRelayWrapper = (r && this.socket === r) || s.isFake === true;
             var isDirectExternal = !isRelayWrapper && (!!r || typeof s.url === 'string');
             if (isDirectExternal && typeof value.getUint8 === 'function' && value.byteLength > 0) {
@@ -355,7 +362,7 @@
 
                 case 1:
                     this._lmMetaSentKey = null;
-                    this.sendPlayerUpdate();
+                    this.sendPlayerUpdate(true);
                     break;
 
                 case 12:
@@ -1302,11 +1309,12 @@
                 this.sendServerGameMode();
             }
             /* the room (9) of the new server (_lmConnAfterSocket): only sendPartyData sent it, so the
-             * relay kept the previous server's room until the next Play, Spectate or Join */
+             * relay kept the previous server's room until the next Play, Spectate or Join. Agile only:
+             * Delta's socket gets the room at Play, Spectate or Join, as on 2026-11-23 (#230) */
             this._lmSentBgpi = -1;
             this._lmSentExtras = undefined;
             this._lmMetaSentKey = null;
-            this.sendDeltaRoom();
+            this.sendDeltaRoom(true);
             var nextSrv = String(this.serverToken || '');
             if (this._lmSpfxServerKey !== nextSrv) {
                 this._lmSpfxServerKey = nextSrv;
@@ -1316,16 +1324,21 @@
                 if (this._lmLocalSpfx) this.syncSpecialEffect(true);
             }
         },
-        sendDeltaRoom() {
+        /** @param {boolean} [agileOnly] to the Agile relay only, never to Delta's socket (the relay wrapper's sendAgileOnly) */
+        sendDeltaRoom(agileOnly?: boolean) {
             var ws = window.ogarioWS || (this.isSocketOpen() ? this.socket : null);
             if (!ws || ws.readyState !== 1) return;
+            var wrapper = window.ogarioWS;
+            if (agileOnly && !(wrapper && ws === wrapper && typeof wrapper.sendAgileOnly === 'function')) return;
             var serverToken = (this.serverToken || ($("#server-token").val() as string) || '').substring(0, 255);
             var clanTag = (ogarcopythelb.clanTag || '').substring(0, 255);
             var region = (this.region || ($('#region').val() as string) || '').substring(0, 255);
             var gamemode = (this.gameMode || ($('#gamemode').val() as string) || '').substring(0, 255);
             var partyToken = (this.partyToken || '').substring(0, 255);
 
-            ws.send(lmPpv7Codec.write9(serverToken, clanTag, region, gamemode, partyToken).buffer);
+            var room = lmPpv7Codec.write9(serverToken, clanTag, region, gamemode, partyToken).buffer;
+            if (agileOnly && wrapper && wrapper.sendAgileOnly) wrapper.sendAgileOnly(room);
+            else ws.send(room);
         },
         sendPartyData() {
             this.sendPlayerClanTag();
@@ -1352,7 +1365,9 @@
             return String(this.playerID || 0) + '\0' + String(this._lmRelaySockGen || 0) + '\0' +
                 String(this._lmSpawnGen || 0) + '\0' + n + '\0' + s + '\0' + c + '\0' + p;
         },
-        sendPlayerUpdate() {
+        /** @param {boolean} [onRequest] Delta's update request (opcode 1): to Delta's socket too. Otherwise (a spawn,
+         * a metadata change) to the Agile relay only: Delta got its player info 20 only on its request on 2026-11-23 (#230) */
+        sendPlayerUpdate(onRequest?: boolean) {
             if (window.LMPractice && window.LMPractice.on) return false; /* practice arena: nothing for the team relay */
             var sock = this.socket;
             var relayReady = !(typeof this._lmRelayOpen === 'function' && sock && (sock as { isFake?: boolean }).isFake === true && !this._lmRelayOpen(sock));
@@ -1391,7 +1406,7 @@
                     ogario.play ? ogario.playerColor || "" : ""
                 );
 
-            var sent = this.sendBuffer(lmPpv7Codec.write20(this.playerID, nick, skinURL, customColor, playerColor));
+            var sent = this.sendBuffer(lmPpv7Codec.write20(this.playerID, nick, skinURL, customColor, playerColor), !onRequest);
             if (sent && typeof this._lmMetaSyncKey === 'function') {
                 this._lmMetaSentKey = this._lmMetaSyncKey(nick, skinURL, customColor, playerColor);
             }

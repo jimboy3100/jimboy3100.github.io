@@ -9127,14 +9127,15 @@ pending.push((async () => {
         check('#194 relay backoff: a primary relay socket that opens and closes at once keeps the growing delay (10 s, not 5 s); one open over 60 s starts it again at 5 s', !!s1 && noEarlyRetry && !!s2 && primary().length === 4, JSON.stringify({ primaries: primary().length, noEarlyRetry }));
     }
     {
-        /* 5. REL-06: unresponsive still-open primary fails over after 8s without opcode 0 */
+        /* 5. REL-06, #230 (owner 2026-12-13): an open Delta socket with no opcode 0 yet is left alone, as on 2026-11-23
+         * (acdaf5eff): Legend Mod closed it after 8 s and connected again (a new connection and registration each time) */
         const p = page(false), s0 = p.made[0];
         p.open(s0);
         const before8s = p.made.length;
         p.fire(8000);
-        const openedAfterTimeout = before8s === 1 && p.made.length === 2 && s0.readyState === 3 && p.made[1].url === 'wss://api.legendmod.ml/team-ws' &&
-            p.relay._lmAltFullMode === true;
-        check('REL-06: open primary that fails to complete opcode 0 within 8s closes cleanly and triggers Rust failover', openedAfterTimeout, JSON.stringify({ before8s, made: p.made.map((m) => [m.url, m.readyState]), full: p.relay._lmAltFullMode }));
+        const leftOpen = before8s === 1 && p.made.length === 1 && s0.readyState === 1 &&
+            p.relay._lmAltFullMode === false;
+        check('REL-06 / #230: an open Delta socket without opcode 0 after 8 s is not closed by Legend Mod (no reconnect, no extra socket)', leftOpen, JSON.stringify({ before8s, made: p.made.map((m) => [m.url, m.readyState]), full: p.relay._lmAltFullMode }));
     }
     {
         /* 6. Extended Delta v7 extras: opcode 44 (pSkin + accountId + clientID) and 246/247 binary ping/pong */
@@ -9200,16 +9201,21 @@ pending.push((async () => {
         check('REL-08 + alias clear: room switch during recovery before opcode 0 is reconciled onto Delta on handover, and promotion sends deltaPid=0 on 43', aliasClearedOnPromo && newRoomAfterOpen && recoveryComplete, JSON.stringify({ clearedAliasHex, newRoomAfterOpen, recoveryComplete }));
     }
     {
-        /* 8. Unresponsive still-open primary AFTER registration: 6s blackhole on outbound chat/wave triggers failover */
+        /* 8. #230 (owner 2026-12-13): a chat line Delta does not echo within 6 s leaves its socket open, as on 2026-11-23
+         * (the echo check closed it and connected again); a stuck send buffer neither (the drain check) */
         const p = page(false), s0 = p.made[0];
         p.open(s0);
         p.recv(s0, '0092100000'); /* registered cleanly */
+        s0.bufferedAmount = 300000;
         p.relay.send(lmChat(101, 0, 'hello into blackhole'));
+        p.relay.send(lmPos());
         const before6s = p.made.length;
         p.fire(6000);
-        const failedOver = before6s === 1 && p.made.length === 2 && s0.readyState === 3 &&
-            p.made[1].url === 'wss://api.legendmod.ml/team-ws' && p.relay._lmAltFullMode === true;
-        check('post-registration zombie Delta: outbound chat/wave unacknowledged for 6s closes primary cleanly and fails over to Rust relay', failedOver, JSON.stringify({ before6s, made: p.made.map((m) => [m.url, m.readyState]), full: p.relay._lmAltFullMode }));
+        p.fire(25000);
+        p.fire(6000);
+        const leftOpen = before6s === 1 && p.made.length === 1 && s0.readyState === 1 &&
+            p.relay._lmAltFullMode === false && s0.sent.map(hex).indexOf('n:1') >= 0;
+        check('#230: an unechoed chat line and a stuck send buffer do not close Delta\'s socket (no reconnect, no extra socket; the keepalive goes on)', leftOpen, JSON.stringify({ before6s, made: p.made.map((m) => [m.url, m.readyState]), full: p.relay._lmAltFullMode }));
     }
     {
         /* 9. REL-09 & REL-10 & metadata restoration: real app-ppv7 _lmSendTeamExtras, sendPlayerSkinURL, sendPlayerSpawn, sendDeltaRoom, readPpv7 */
@@ -9481,18 +9487,18 @@ pending.push((async () => {
         const s1AliveBefore6s = s1.readyState === 1;
         p.fire(6000);
         const altPongClosed = s1AliveBefore6s && s1.readyState === 3;
-        /* REL-12(b): silent primary socket with stuck bufferedAmount > 0 across 6s drain watchdog fails over without chat/wave */
+        /* REL-12(b), #230 (owner 2026-12-13): a silent Delta socket with a stuck send buffer stays open, as on 2026-11-23
+         * (the drain check closed it and connected again); only Agile's own pong check closes Agile */
         const p2 = page(false), m0 = p2.made[0];
         p2.open(m0);
         p2.recv(m0, '0092100000');
         m0.bufferedAmount = 64;
-        p2.fire(25000); /* silent imAlive sees bufferedAmount > 0 -> arms 6s drain timer */
+        p2.fire(25000);
         const stillOpenBefore6s = m0.readyState === 1;
         p2.fire(6000);
-        const drainFailoverOk = stillOpenBefore6s && m0.readyState === 3 &&
-            p2.made.length === 2 && p2.made[1].url === 'wss://api.legendmod.ml/team-ws' &&
-            p2.relay._lmAltFullMode === true;
-        check('alias dedup + REL-11 mixed-mode isolation + REL-12 pong/drain silent-session watchdogs', aliasCleanOk && noDupToRust && altIsolatedWhileMaster && altPongClosed && drainFailoverOk, JSON.stringify({ aliasCleanOk, noDupToRust, altIsolatedWhileMaster, altPongClosed, drainFailoverOk, gotIds }));
+        const drainFailoverOk = stillOpenBefore6s && m0.readyState === 1 && p2.made.length === 1 &&
+            p2.relay._lmAltFullMode === false;
+        check('alias dedup + REL-11 mixed-mode isolation + REL-12 Agile pong watchdog; #230: no drain watchdog on Delta\'s socket', aliasCleanOk && noDupToRust && altIsolatedWhileMaster && altPongClosed && drainFailoverOk, JSON.stringify({ aliasCleanOk, noDupToRust, altIsolatedWhileMaster, altPongClosed, drainFailoverOk, gotIds }));
         const clock = { now: 1000 };
         const p3 = page(false, undefined, clock), q0 = p3.made[0];
         const qb = q0;
@@ -9514,15 +9520,17 @@ pending.push((async () => {
         p3.relay.send(lmPos());
         clock.now += 42000;
         p3.fire(6000);
-        const stuckFailover = q0.readyState === 3 && p3.made.length === 2 &&
-            p3.relay._lmAltFullMode === true;
-        /* the browser's close event of that local close (1005, no status) */
+        const stuckFailover = q0.readyState === 1 && p3.made.length === 1 &&
+            p3.relay._lmAltFullMode !== true;
+        /* then the server closes it (1005, no status): Agile takes over */
+        q0.readyState = 3;
         qb.onclose({ code: 1005, wasClean: true });
         const logs1 = p3.relay.getRelayCloseLog();
         const localRec = logs1[logs1.length - 1];
-        const localOk = logs1.length === logBefore + 1 && !!localRec && localRec.role === 'primary' && localRec.kind === 'local' &&
-            localRec.by === 'drain' && localRec.code === 1005 && localRec.clean && localRec.openMs === 42000 && localRec.ready &&
-            localRec.retryMs === 5000 && localRec.recoveredMs === -1 && p3.logs.some((l) => /closed by Legend Mod \(drain\)/.test(l));
+        const localOk = logs1.length === logBefore + 1 && !!localRec && localRec.role === 'primary' && localRec.kind === 'remote' &&
+            localRec.by === '' && localRec.code === 1005 && localRec.clean && localRec.openMs === 42000 && localRec.ready &&
+            localRec.retryMs === 5000 && localRec.recoveredMs === -1 && !p3.logs.some((l) => /closed by Legend Mod/.test(l)) &&
+            p3.relay._lmAltFullMode === true;
         /* the reopened primary gets its ID: the record tells the recovery; then a network close (1006) is not Legend Mod's */
         p3.fire(5000);
         const q1 = p3.made[2];
@@ -9535,7 +9543,7 @@ pending.push((async () => {
         const netOk = netRec.kind === 'abnormal' && netRec.by === '' && netRec.code === 1006 && !netRec.clean && netRec.retryMs === 10000;
         const logShape = JSON.stringify(p3.relay.getRelayCloseLog());
         const noIdentifiers = !/wss?:|delt|legendmod|fp-test|4242/.test(logShape);
-        check('#230 DR-01/03: a drained and refilled quiet primary stays open; a stuck one fails over; each close is recorded (local check vs network, code, open time, retry, recovery), bounded and without addresses or ids', refilledKept && stuckFailover && localOk && recovered && netOk && noIdentifiers, JSON.stringify({ refilledKept, stuckFailover, localOk, recovered, netOk, noIdentifiers, logShape }));
+        check('#230 DR-01/03: a drained and refilled quiet primary stays open, a stuck one too (no Legend Mod close); its server close fails over to Agile; each close is recorded (local check vs network, code, open time, retry, recovery), bounded and without addresses or ids', refilledKept && stuckFailover && localOk && recovered && netOk && noIdentifiers, JSON.stringify({ refilledKept, stuckFailover, localOk, recovered, netOk, noIdentifiers, logShape }));
         const p4 = page(false, undefined, { now: 1000 });
         const rl = p4.relay;
         const primaryNow = () => rl.sockets[0];
@@ -9643,8 +9651,7 @@ pending.push((async () => {
         const rolesOk = agileAfterPrimaryId.role === 'agile' && agileAfterPrimaryId.kind === 'abnormal' && agileAfterPrimaryId.recoveredMs === -1 &&
             agileAfterAgileId.recoveredMs >= 0;
         /* DR-03 recovery/registration interleaving: the primary reopens while Agile carries the team, replays the room and
-         * gets its ID; its direct writes (the recovery replay, the 20 restore) do not leave a drain window that a drained
-         * and refilled queue fails; the frames sent are unchanged */
+         * gets its ID; a drained and refilled queue does not close it */
         const p7 = page(false, undefined, { now: 1000 });
         const d0 = p7.made[0];
         const db0 = d0;
@@ -9664,7 +9671,8 @@ pending.push((async () => {
         db1.bufferedAmount = 17;
         p7.relay.send(lmPos()); /* drained, then a new position */
         p7.fire(6000);
-        const interleaveOk = d1.readyState === 1 && recOps.indexOf(20) >= 0 && recOps[0] === 0 &&
+        /* #230 (owner 2026-12-13): the open burst only (handshake, server, party data, room, spawn), no player info 20 restore */
+        const interleaveOk = d1.readyState === 1 && recOps.join() === '0,5,16,3,11,12,13,10,9,1' &&
             p7.relay._lmAltFullMode !== true;
         check('#230 review DR-R01/R02/DR-03: planned closes recorded once without retry; recovery bound to its wrapper and role, a duplicate ID changes nothing; policy 1008 and clean remote close told apart; the list keeps 20; a recovery interleaving leaves no false drain failover', policyRec.kind === 'policy' && policyRec.code === 1008 && remoteRec.kind === 'remote' && remoteRec.recoveredMs === -1 &&
             plannedOk && noCrossRecovery && bounded && dupIdOk && rolesOk && interleaveOk, JSON.stringify({ policyRec, remoteRec, plannedRec, plannedOk, oldRecs, bounded, dupIdOk, rolesOk, agileAfterPrimaryId, agileAfterAgileId, interleaveOk, recOps }));
@@ -13759,10 +13767,15 @@ pending.push((async () => {
         .map((n) => ppv7.symbol('application/' + n)).join(',\n');
     const app = Object.assign(new Function('window', 'ogario', 'ogarcopythelb', 'lmPpv7Codec', 'return ({' + methods + '});')(win, og, oc, codec), {
         playerID: 7, serverToken: 'live-arena-1', tokenNeedToBtoa: false, lastSentServerToken: null,
-        socket: { readyState: 1, OPEN: 1, send(b) { sent.push(b instanceof ArrayBuffer ? { op: new Uint8Array(b)[0] } : b); } },
+        socket: {
+            readyState: 1, OPEN: 1, send(b) { sent.push(b instanceof ArrayBuffer ? { op: new Uint8Array(b)[0] } : b); },
+            /* the relay wrapper's Agile-only send (#230) */
+            sendAgileOnly(b) { sent.push(Object.assign({}, b, { agile: true })); }
+        },
         createView: (n) => new DataView(new ArrayBuffer(n)),
         strToBuff: (op, s) => ({ buffer: { op, s } })
     });
+    win['ogarioWS'] = app.socket;
     const inputs = { LeaderboardInput1: 'Fake ★', LeaderboardInput2: '' };
     const placed = [];
     const $ = (sel) => {
@@ -13800,8 +13813,9 @@ pending.push((async () => {
         btn.click({ preventDefault() { prevented = true; } });
     const ops20 = sent.filter((p) => p.op === 20);
     const first = ops20[0], last = ops20[ops20.length - 1];
-    const sentOk = ops20.length === 2 && !!first && first.nick === 'Fake ★' && /iconfake1\.png$/.test(String(first.skin)) &&
-        !!last && last.nick === 'Me' && last.skin === 'https://skin.example/me.png';
+    /* #230: the report goes to Delta's socket too (as on 2026-11-23), our own update after it to Agile only */
+    const sentOk = ops20.length === 2 && !!first && first.nick === 'Fake ★' && /iconfake1\.png$/.test(String(first.skin)) && !first.agile &&
+        !!last && last.nick === 'Me' && last.skin === 'https://skin.example/me.png' && last.agile === true;
     const restored = oc['nick'] === 'Me' && oc['skinURL'] === 'https://skin.example/me.png' && og.play === false && og.playerColor === '#ff0000' &&
         oc['nickBefore'] === null && oc['skinURLBefore'] === null;
     const toldOk = toasts.length === 1 && toasts[0] === 'success lmx.ex.fakeReportSent:Fake ★';
@@ -14408,7 +14422,7 @@ pending.push((async () => {
     const fixture = path.join(root, 'developers', 'tests', 'fixtures', 'relay-ws-golden.json');
     const rd = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     const started = Date.now();
-    const run = () => {
+    const run = (opts = {}) => {
         /* the fake clock and timers (setInterval keeps its period) */
         const clock = { t: 1767225600000 };
         const timers = [];
@@ -14442,23 +14456,25 @@ pending.push((async () => {
             const u = ArrayBuffer.isView(d) ? new Uint8Array(d.buffer, d.byteOffset, d.byteLength) : new Uint8Array(d);
             return Buffer.from(u).toString('hex');
         };
-        const socks = [];
+        /* Delta's sockets '#n', Agile's 'agile#n' (their own counts, so Delta's trace is the same with Agile on) */
+        const socks = [], agileSocks = [];
         function NativeWs(url, protocol) {
             this.url = String(url);
             this.readyState = 0;
             this.OPEN = 1;
-            this.n = socks.length;
-            socks.push(this);
-            log.push('new #' + this.n + ' ' + this.url + (protocol !== undefined ? ' protocol=' + JSON.stringify(protocol) : ''));
+            const list = this.url.indexOf('/team-ws') >= 0 ? agileSocks : socks, tag = list === agileSocks ? 'agile#' : '#';
+            this.n = list.length;
+            list.push(this);
+            log.push('new ' + tag + this.n + ' ' + this.url + (protocol !== undefined ? ' protocol=' + JSON.stringify(protocol) : ''));
             /* as a browser: sending while connecting throws, after the close it is dropped */
             this.send = function (d) {
                 if (this.readyState === 0)
                     throw new Error('InvalidStateError');
                 if (this.readyState === 1)
-                    log.push('#' + this.n + ' > ' + hex(d));
+                    log.push(tag + this.n + ' > ' + hex(d));
             };
             this.close = function () { if (this.readyState < 2)
-                log.push('#' + this.n + ' close'); this.readyState = 3; };
+                log.push(tag + this.n + ' close'); this.readyState = 3; };
         }
         Object.assign(NativeWs, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 });
         const box = { '#party-token': '', '#gamemode': ':ffa', '#region': 'EU-London', '#clantag': 'LM', '#server-token': '' };
@@ -14487,7 +14503,7 @@ pending.push((async () => {
         const units = [];
         const ctl = { session: 'live', el: false };
         const g = {
-            WebSocket: NativeWs, localStorage: { fnp2: 'fp-test' }, _lmAltRelayUrl: '', document: { body: { innerText: '', innerHTML: '' }, hidden: false },
+            WebSocket: NativeWs, localStorage: { fnp2: 'fp-test' }, _lmAltRelayUrl: opts.agile ? 'wss://api.legendmod.ml/team-ws' : '', document: { body: { innerText: '', innerHTML: '' }, hidden: false },
             console: { log: noop, warn: noop, error: noop, debug: noop, info: noop },
             setTimeout: setT(false), setInterval: setT(true), clearTimeout: clr, clearInterval: clr, btoa: (s) => Buffer.from(s, 'latin1').toString('base64'),
             consoleMsgLM: '[LM]', legendmod: LM, ogario, application: {}, drawRender: { camX: 100, camY: -250 }, __clock: clock,
@@ -14516,8 +14532,9 @@ pending.push((async () => {
             throw new Error('the server codec (runtime-globals.js ranges, app-server-session.js lm-server-codec) is not found');
         vm.runInContext(rg.slice(ra, rb) + '\n' + ss.slice(ca, cb) + '\nwindow.deriveServerIdentity = deriveServerIdentity;', ctx);
         for (const f of ['LMexpress/standby-server', 'LMexpress/engine/core/protocols/ppv7', 'LMexpress/engine/core/app/app-core', 'LMexpress/engine/core/app/app-party-state',
-            'LMexpress/engine/core/app/app-chat-upload', 'LMexpress/engine/core/app/app-ppv7'])
-            vm.runInContext(rd(f + '.js'), ctx, { filename: f + '.js' });
+            'LMexpress/engine/core/app/app-chat-upload', 'LMexpress/engine/core/app/app-ppv7']) {
+            vm.runInContext(f === 'LMexpress/standby-server' && opts.standby ? fs.readFileSync(opts.standby, 'utf8') : rd(f + '.js'), ctx, { filename: f + '.js' });
+        }
         const ssAst = sourceAst.symbols(ss, 'app-server-session.js');
         const skAst = sourceAst.symbols(rd('LMexpress/engine/core/app/app-skin-lookup.js'), 'app-skin-lookup.js');
         /* sendChatMessage hands a typed line to the real "/fr text" helper first (app-chat-state.js) */
@@ -14547,17 +14564,50 @@ pending.push((async () => {
         const le = (v, n) => { const o = []; for (let i = 0; i < n; i++)
             o.push((v >>> (8 * i)) & 255); return o; };
         const steps = [];
-        const step = (name, fn) => { log = []; fn(); steps.push({ name, frames: log }); };
+        /* at the end of each step a new Agile socket opens and gets its ID (up) or is refused (down) */
+        let agileId = 9000;
+        const settleAgile = () => {
+            for (const a of agileSocks) {
+                if (a.readyState !== 0)
+                    continue;
+                if (opts.agile === 'up') {
+                    a.readyState = 1;
+                    if (a.onopen)
+                        a.onopen();
+                    if (a.onmessage)
+                        a.onmessage({ data: ab([0].concat(le(++agileId, 4))) });
+                }
+                else {
+                    a.readyState = 3;
+                    if (a.onclose)
+                        a.onclose({ code: 1006 });
+                }
+            }
+        };
+        const step = (name, fn) => { log = []; fn(); if (opts.agile)
+            settleAgile(); steps.push({ name, frames: log }); };
         /* the relay half of a game connect (_lmConnAfterSocket: getWS's createServerToken, sendServerJoin, sendServerData) */
         const server = (url) => { app.ws = url; app.createServerToken(); app.sendServerJoin(); app.sendServerData(); };
         const spawn = () => { ogario.play = true; ogario.playerColor = '#33cc66'; };
         const state = {};
+        if (opts.deltaDown) {
+            /* Delta refused, Agile up: Agile carries the team (the application's onopen, chat, positions); Delta's socket
+             * is retried with its backoff and gets nothing while it is not open */
+            step('connect', () => { app.connect(); });
+            step('server join while connecting (agar.io FFA), then a spawn', () => { server('wss://web-arenas-live-v25-0.agario.miniclippt.com/eu-west-2/18-133-34-11'); spawn(); });
+            step('Delta refused: Agile takes over', () => { drop(0); });
+            step('chat 101 and a position 30', () => { app.lastMessageSentTime = 0; app.sendChatMessage(101, 'over agile'); app.sendPlayerPosition(); });
+            step('Delta retried after 5 s, refused again', () => { advance(5000); drop(1); });
+            return { about: '', steps, state };
+        }
         step('connect', () => { app.connect(); });
         step('server join while connecting (agar.io FFA), then a spawn', () => { server('wss://web-arenas-live-v25-0.agario.miniclippt.com/eu-west-2/18-133-34-11'); spawn(); });
         step('open: handshake 0/5, server 16/3/17/18, party data, room 9, spawn', () => { open(0); });
         step('ID 0, then update request 1 (player info 20)', () => { recv(0, [0].concat(le(4242, 4))); recv(0, [1]); });
+        step('player info 20 Delta did not ask for (a spawn, a metadata change): Agile only', () => { app.sendPlayerUpdate(); });
         units.push({ player: true, active: true, slotId: 2, playerCellIDs: [1], playerX: 900, playerY: 1400, playerMass: 300, nick: 'Two', transformReady: () => true }, { player: true, active: true, slotId: 3, playerCellIDs: [1], playerX: -2500, playerY: 400, playerMass: 800, nick: 'Three', transformReady: () => true });
         step('position 30 with the multibox block (P1 sends P2, P3)', () => { app.sendPlayerPosition(); });
+        step('position 30 with the multibox block again, once Agile is open: the block goes to Agile only', () => { app.sendPlayerPosition(); });
         step('positions 30 after the units died (an empty block, then plain)', () => { units.length = 0; app.sendPlayerPosition(); app.sendPlayerPosition(); });
         step('chat 101, a line within 500 ms (not sent), command 102', () => {
             app.lastMessageSentTime = 0;
@@ -14637,6 +14687,16 @@ pending.push((async () => {
             steps, state
         };
     };
+    const otherStandby = process.argv.find((a) => a.indexOf('--relay-golden-standby=') === 0);
+    if (otherStandby) {
+        /* another wrapper (an older standby-server.js) on the same session: its trace, for a comparison by hand */
+        try {
+            console.log(JSON.stringify(run({ standby: otherStandby.slice('--relay-golden-standby='.length) }).steps, null, 1));
+        }
+        catch (e) {
+            console.log('RELAY-GOLDEN standby run failed: ' + (e instanceof Error ? e.stack : String(e)));
+        }
+    }
     let got;
     try {
         got = run();
@@ -14694,10 +14754,81 @@ pending.push((async () => {
     const life = (frames) => { const l = frames.filter((f) => f === '01' || f === '02' || f === '03'); return l.length ? l[l.length - 1] : ''; };
     const openSent = sent('open: handshake', '#0');
     check('relay fix 2: after the first open and after an inner reopen the relay was last told a living player\'s spawn (01), not the join (03)', life(openSent) === '01' && life(reopenSent) === '01', JSON.stringify({ open: life(openSent), reopen: life(reopenSent) }));
-    /* the server change itself (before Play's party data, which starts with the clan tag 11) tells the new room 9 */
+    /* #230 (owner 2026-12-13): on Delta's socket a server change tells token 16, join 3, region 17 and mode 18 and the
+     * room 9 comes with Play's party data (after the clan tag 11), as on 2026-11-23 (acdaf5eff); the room 9 at the
+     * server change itself (relay fix 3, 2026-12-09) goes to Agile only (checked below with Agile up) */
     const roomFirst = (frames) => { const r = frames.findIndex((f) => f.slice(0, 2) === '09'), t = frames.findIndex((f) => f.slice(0, 2) === '0b'); return r >= 0 && t >= 0 && r < t; };
     const partySent = sent('server change: an agar.io party', '#0');
-    check('relay fix 3: a server change sends the new room 9 with its region 17 and mode 18 (not only at the next Play)', roomFirst(partySent) && roomFirst(elSent), JSON.stringify({ partySent, elSent }));
+    const has0 = (frames, ops) => ops.every((op) => frames.some((f) => f.slice(0, 2) === op));
+    check('relay fix 3 / #230: a server change tells Delta 16, 3, 17, 18 and its room 9 only with Play\'s party data (no room 9 before the clan tag 11)', !roomFirst(partySent) && !roomFirst(elSent) && has0(partySent, ['10', '03', '11', '12', '09']) && has0(elSent, ['10', '03', '11', '12', '09']), JSON.stringify({ partySent, elSent }));
+    /* #230: Delta's socket carries the same bytes whatever Agile does (up, or refused at each attempt), and only the
+     * 2026-11-23 opcodes in their 2026-11-23 layouts; what moved to Agile reaches Agile in its format, unchanged */
+    const deltaOnly = (g) => g.steps.map((s) => [s.name].concat(s.frames.filter((f) => f.indexOf('agile#') < 0)));
+    let up = null, down = null, dDown = null, runErr = '';
+    try {
+        up = run({ agile: 'up' });
+        down = run({ agile: 'down' });
+        dDown = run({ agile: 'up', deltaDown: true });
+    }
+    catch (e) {
+        runErr = e instanceof Error ? e.stack || e.message : String(e);
+    }
+    const base = deltaOnly(got);
+    const firstDiff = (g) => {
+        if (!g)
+            return 'no run';
+        const d = deltaOnly(g);
+        for (let i = 0; i < Math.max(d.length, base.length); i++) {
+            const a = d[i] || [], b = base[i] || [];
+            for (let k = 0; k < Math.max(a.length, b.length); k++)
+                if (a[k] !== b[k])
+                    return String(b[0]) + ' frame ' + k + ': ' + String(a[k]) + ', want ' + String(b[k]);
+        }
+        return '';
+    };
+    const upDiff = firstDiff(up), downDiff = firstDiff(down);
+    /* every frame sent on a Delta socket: an opcode of 2026-11-23 in its layout (the keepalive is the text '1') */
+    const novLayout = (h) => {
+        if (h === 'text:1')
+            return true;
+        const b = Buffer.from(h, 'hex'), op = b[0], n = b.length;
+        if (op === 0 || op === 5)
+            return n === 3;
+        if (op === 1 || op === 2 || op === 3)
+            return n === 1;
+        if (op === 9 || op === 20)
+            return n > 5;
+        if ((op >= 10 && op <= 13) || (op >= 15 && op <= 18))
+            return (n - 1) % 2 === 0;
+        if (op === 30)
+            return n === 17;
+        if (op === 41)
+            return n === 3;
+        if (op === 42)
+            return n === 6;
+        if (op === 100)
+            return n >= 10 && (n - 10) % 2 === 0;
+        return false;
+    };
+    const allDelta = [got, up, down, dDown].filter((g) => !!g)
+        .flatMap((g) => g.steps.flatMap((s) => s.frames.filter((f) => /^#\d+ > /.test(f)).map((f) => f.replace(/^#\d+ > /, ''))));
+    const badDelta = allDelta.filter((h) => !novLayout(h));
+    const agileOf = (g, name) => g ? (g.steps.find((s) => s.name.indexOf(name) === 0) || { frames: [] }).frames
+        .filter((f) => /^agile#\d+ > /.test(f)).map((f) => f.replace(/^agile#\d+ > /, '')) : [];
+    const deltaOf = (g, name) => g ? (g.steps.find((s) => s.name.indexOf(name) === 0) || { frames: [] }).frames
+        .filter((f) => /^#\d+ > /.test(f)).map((f) => f.replace(/^#\d+ > /, '')) : [];
+    /* moved to Agile: the server change's room 9, waves and pings 45 (14 bytes), the multibox position 30 ('L' block) */
+    const upRoom = agileOf(up, 'server change: an agar.io party').some((f) => f.slice(0, 2) === '09');
+    const upWaves = agileOf(up, 'wave 45').filter((f) => f.slice(0, 2) === '2d' && f.length === 28).length === 2;
+    const upExt30 = agileOf(up, 'position 30 with the multibox block again').some((f) => f.slice(0, 2) === '1e' && f.length > 34 && f.slice(34, 36) === '4c');
+    const no20Delta = deltaOf(got, 'player info 20 Delta did not ask for').length === 0 && deltaOf(up, 'player info 20 Delta did not ask for').length === 0;
+    check('#230 RELAY-GOLDEN: Delta\'s socket carries the same frames with Agile up and with Agile refused, only 2026-11-23 opcodes and layouts; the room 9 of a server change, waves 45 and the multibox 30 reach Agile; an unasked 20 never goes to Delta', !runErr && !upDiff && !downDiff && badDelta.length === 0 && upRoom && upWaves && upExt30 && no20Delta, JSON.stringify({ runErr: runErr.slice(0, 300), upDiff, downDiff, badDelta: badDelta.slice(0, 5), upRoom, upWaves, upExt30, no20Delta }));
+    /* Agile up, Delta refused: Agile carries the handshake, chat and position; Delta's sockets send nothing */
+    const ddAll = dDown ? dDown.steps.flatMap((s) => s.frames) : [];
+    const ddDeltaSent = ddAll.filter((f) => /^#\d+ > /.test(f));
+    const ddAgile = ddAll.filter((f) => /^agile#\d+ > /.test(f)).map((f) => f.replace(/^agile#\d+ > /, ''));
+    const ddRetry = ddAll.filter((f) => /^new #\d+ /.test(f)).length === 2;
+    check('#230: Delta refused, Agile up: Agile carries the handshake 0, the chat line 100 and the position 30; Delta\'s socket is retried once in 5 s and sends nothing', !!dDown && ddDeltaSent.length === 0 && ddRetry && ddAgile.some((f) => f.slice(0, 6) === '009101') && ddAgile.some((f) => f.slice(0, 4) === '6465') && ddAgile.some((f) => f.slice(0, 2) === '1e'), JSON.stringify({ ddDeltaSent, ddRetry, ddAgile: ddAgile.map((f) => f.slice(0, 12)) }));
     /* Under AG-01, no outgoing waves (opcode 45) ever touch the Delta /ws socket, before OR after opcode 0;
      * position 30 after the new ID carries 4343 (f710) */
     const dropFrames = framesOf('inner socket drop'), beforeAt = dropFrames.indexOf('-- wave before the ID'), afterAt = dropFrames.indexOf('-- wave after the ID');

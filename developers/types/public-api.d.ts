@@ -234,6 +234,8 @@ interface LmOgarioWs {
     ensureVoiceSocket?(): boolean;
     canSendChat?(): boolean;
     sendChatNow?(data: ArrayBuffer): boolean;
+    /* #230: cached and sent to Agile only, never to Delta's socket */
+    sendAgileOnly?(data: ArrayBuffer): void;
     hasLegacyDeltaPeers?(): boolean;
     /* the relay wrapper's readiness (standby-server.js LmRelayReadiness): its route and room revision */
     getRelayState?(): { mode: 'primary' | 'alt' | 'none'; roomRev: number; transportOpen?: boolean; protoReady?: boolean; roomRegistered?: boolean; agileGen?: number; agileRoomSeq?: number };

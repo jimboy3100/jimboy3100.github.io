@@ -199,6 +199,8 @@ if (!window.recovery) {
         var _lmAppOpenFired = false;
         var stateSeq = 0;
         var masterSentSeq = -1;
+        /* #230 (owner 2026-12-13): one send of the application goes to Agile only, never to Delta's socket (sendAgileOnly) */
+        var agileOnlySend = false;
         /* #230: primary attempts in a row that closed before their ID (refused, or never opened); from 5 on the
          * primary retries every 5 min until a connection gets its ID (Agile carries the team meanwhile) */
         var primaryRefusedRun = 0;
@@ -341,36 +343,9 @@ if (!window.recovery) {
                 return;
             }
         }
-        /* The primary's stall check after a send (sent: that send's bytes). A queue that drained and was refilled by
-         * newer sends is progress (#230: bufferedAmount at least the snapshot, a position or keepalive sent since and
-         * not yet counted out by the browser, closed a healthy primary on a quiet room, as on a server join); a stall
-         * is nothing of the snapshot and of the bytes sent after it gone out in 6 s. An empty buffer after a send:
-         * everything before it went out */
-        function armDrainTimer(so, sent) {
-            if (_lmClosed || !altUrl)
-                return;
-            var snapshotBuf = so.bufferedAmount || 0;
-            if (so._lmDrainTimer !== null && so._lmDrainTimer !== undefined) {
-                if (snapshotBuf > 0)
-                    so._lmDrainSent = (so._lmDrainSent || 0) + (sent > 0 ? sent : 0);
-                else
-                    clearDrainTimer(so);
-                return;
-            }
-            if (!(snapshotBuf > 0))
-                return;
-            so._lmDrainSent = 0;
-            so._lmDrainTimer = setTimeout(function () {
-                so._lmDrainTimer = null;
-                if (_lmClosed || self.sockets[0] !== so || so.readyState !== 1 || !so._lmProtoReady || self._lmAltFullMode)
-                    return;
-                var nowBuf = so.bufferedAmount || 0;
-                if (nowBuf > 0 && nowBuf >= snapshotBuf + (so._lmDrainSent || 0)) {
-                    triggerPrimaryFailover();
-                    closeByLm(so, 'drain');
-                }
-            }, 6000);
-        }
+        /* #230 (owner 2026-12-13): Delta's socket is closed by Delta or the network only, as on 2026-11-23
+         * (acdaf5eff): Legend Mod's own stall, echo, ID and send checks closed it and reconnected it (a new
+         * connection and registration each time). Agile takes over when it closes (onclose) */
         function buildSingleRecord16(raw, start, end) {
             var segLen = Math.max(0, end - start);
             var out = new ArrayBuffer(1 + segLen + 2);
@@ -557,17 +532,6 @@ if (!window.recovery) {
                 return;
             clearTimeout(so._lmEchoTimer);
             so._lmEchoTimer = null;
-        }
-        function armEchoTimer(so) {
-            if (_lmClosed || !altUrl || so._lmEchoTimer !== null && so._lmEchoTimer !== undefined)
-                return;
-            so._lmEchoTimer = setTimeout(function () {
-                so._lmEchoTimer = null;
-                if (_lmClosed || self.sockets[0] !== so || so.readyState !== 1 || !so._lmProtoReady || self._lmAltFullMode)
-                    return;
-                triggerPrimaryFailover();
-                closeByLm(so, 'echo');
-            }, 6000);
         }
         function masterProtoReady() {
             var head = self.sockets[0];
@@ -1015,27 +979,33 @@ if (!window.recovery) {
             catch (e) { }
             emitVoiceReady(so);
         }
-        function replayMasterRecovery(so) {
+        /* Delta's socket reopened while Agile carries the team (the application's sends skip it until its ID): the
+         * open burst of the application's onopen (app-ppv7.js connect), from the last frame of each: handshake 0/5,
+         * the server (token 16, join 3, region 17, mode 18), the party data (clan tag 11, skin 12, colour 13, party
+         * 15, nick 10), the room 9 and a living player's spawn 1. At its ID (atId), only when that state changed after
+         * the open (a server change while Agile carried the team), the same without the handshake: as the 2026-11-23
+         * wrapper, whose queue gave Delta the sends made while it was down once it was open again. Nothing else
+         * (#230: no player info 20 after the ID; Delta asks for 20 with its 1) */
+        function replayMasterRecovery(so, atId) {
             if (_lmClosed || so.readyState !== 1)
                 return;
-            /* #230 DR-03: these direct writes are not counted by the drain check: its window restarts at the next
-             * counted send, whose snapshot holds them */
-            clearDrainTimer(so);
             masterSentSeq = stateSeq;
-            for (var hs = 0; hs < 2; hs++) {
-                var hc = hs === 0 ? 0 : 5;
-                var hb = altStateBufs[hc] || (self.cached[hc] && self.cached[hc].buffer);
-                if (hb)
-                    try {
-                        so.send(hb);
-                    }
-                    catch (e) {
-                        return;
-                    }
-            }
-            var seq = [16, 17, 18, 11, 15];
-            for (var k = 0; k < seq.length; k++) {
-                var buf = altRoomBufs[seq[k]] || (self.cached[seq[k]] && self.cached[seq[k]].buffer);
+            var last = function (op) {
+                if (op === 9)
+                    return altRoomBufs[9] || null;
+                return altStateBufs[op] || altRoomBufs[op] || (self.cached[op] ? self.cached[op].buffer : null);
+            };
+            var order = atId ? [] : [0, 5];
+            if (last(16))
+                order.push(16, -3, 17, 18);
+            order.push(11, 12, 13, 15, 10, 9);
+            for (var k = 0; k < order.length; k++) {
+                var op = order[k];
+                var buf = op === -3 ? new Uint8Array([3]).buffer : last(op);
+                /* a fresh socket holds no party: an empty party token 15 is not sent at the open, as the
+                 * application's onopen skips it (sendPlayerData) */
+                if (buf && op === 15 && !atId && buf.byteLength <= 1)
+                    continue;
                 if (buf)
                     try {
                         so.send(buf);
@@ -1044,26 +1014,12 @@ if (!window.recovery) {
                         return;
                     }
             }
-            if (altRoomBufs[9]) {
+            var life = self.cached[3];
+            if (life && life.byteLength === 1 && life.getUint8(0) === 1)
                 try {
-                    so.send(altRoomBufs[9]);
+                    so.send(life.buffer.slice(0));
                 }
-                catch (e) {
-                    return;
-                }
-            }
-            var tail = [10, 12, 13, 14, 3];
-            for (var j = 0; j < tail.length; j++) {
-                var tc = tail[j];
-                var tb = altStateBufs[tc] || (self.cached[tc] && self.cached[tc].buffer);
-                if (tb)
-                    try {
-                        so.send(tb);
-                    }
-                    catch (e) {
-                        return;
-                    }
-            }
+                catch (e) { }
         }
         function deliverAltBufferedPeers() {
             for (var k in altBufferedPeers) {
@@ -1310,9 +1266,8 @@ if (!window.recovery) {
                                 altBufferedCount = 0;
                                 pendingMasterExtras = {};
                                 pendingMasterExtrasCount = 0;
-                                if (masterSentSeq !== stateSeq) {
-                                    replayMasterRecovery(this);
-                                }
+                                if (masterSentSeq !== stateSeq)
+                                    replayMasterRecovery(this, true);
                             }
                             if (altIdx >= 0) {
                                 var altSock = self.sockets[altIdx];
@@ -1381,15 +1336,6 @@ if (!window.recovery) {
                             }
                             if (typeof self.settedOnmsg === 'function') {
                                 self.settedOnmsg(event);
-                            }
-                            if (wasAltFull && self.cached[20]) {
-                                var restore20 = packetForSocket(self.cached[20].buffer, this);
-                                if (restore20)
-                                    try {
-                                        this.send(restore20);
-                                        armDrainTimer(this, restore20.byteLength);
-                                    }
-                                    catch (e) { }
                             }
                             return;
                         }
@@ -1906,20 +1852,11 @@ if (!window.recovery) {
                 try {
                     s.send(pkt);
                     sentCount++;
-                    if (self.sockets[0] === s && s._lmProtoReady && !self._lmAltFullMode) {
-                        var sentView = new DataView(pkt);
-                        if (sentView.byteLength >= 10 && sentView.getUint32(6, true) === 0) {
-                            armEchoTimer(s);
-                        }
-                        armDrainTimer(s, pkt.byteLength);
-                    }
                 }
                 catch (e) {
-                    var brokenIdx = self.sockets.indexOf(s);
-                    if (brokenIdx === masterid && altUrl) {
-                        triggerPrimaryFailover();
-                    }
-                    closeByLm(s, (s.bufferedAmount || 0) > 262144 ? 'backpressure' : 'send-error');
+                    /* Delta's socket: never closed by Legend Mod (#230) */
+                    if (self.sockets.indexOf(s) !== masterid)
+                        closeByLm(s, (s.bufferedAmount || 0) > 262144 ? 'backpressure' : 'send-error');
                 }
             }
             return sentCount > 0;
@@ -2024,12 +1961,13 @@ if (!window.recovery) {
                 case 18:
                 case 20:
                     self.cached[opcode] = new DataView(message.buffer.slice(0));
-                    stateSeq++;
-                    if (opcode === 20)
+                    if (opcode !== 20)
+                        stateSeq++;
+                    else
                         metaSeq++;
                     break;
             }
-            if (opcode === 9 || opcode === 13 || opcode === 14) {
+            if (opcode === 9 || opcode === 13) {
                 stateSeq++;
             }
             if (opcode === 9 || opcode === 11 || opcode === 15 || opcode === 16 || opcode === 17 || opcode === 18) {
@@ -2059,7 +1997,7 @@ if (!window.recovery) {
                     return;
                 var s = entry;
                 var isAltSock = altIdx >= 0 && idx === altIdx;
-                if (!isAltSock && (opcode === 43 || opcode === 44))
+                if (!isAltSock && (opcode === 43 || opcode === 44 || agileOnlySend))
                     return;
                 if (!isAltSock && self._lmAltFullMode && !masterCanRoute)
                     return;
@@ -2084,6 +2022,20 @@ if (!window.recovery) {
                 s.queue.push(message.buffer);
             });
             this.sendAll();
+        }.bind(this);
+        /* #230 (owner 2026-12-13): a send the application added after 2026-11-23 (the room 9 at a server change, the
+         * player info 20 that Delta did not ask for): cached and routed as send() does, for Agile only; Delta's socket
+         * gets only what it got on 2026-11-23 (acdaf5eff). Agile down: it is only cached */
+        this.sendAgileOnly = function (data) {
+            if (_lmClosed || self._lmClosed || Object.prototype.toString.call(data) !== '[object ArrayBuffer]')
+                return;
+            agileOnlySend = true;
+            try {
+                self.send(data);
+            }
+            finally {
+                agileOnlySend = false;
+            }
         }.bind(this);
         this.sendAll = function () {
             if (_lmClosed)
@@ -2110,9 +2062,6 @@ if (!window.recovery) {
                         }
                     }
                     try {
-                        if (self.sockets[0] === s && (s.bufferedAmount || 0) > 262144) {
-                            throw new Error('Relay socket backpressure stalled');
-                        }
                         s.send(out);
                         if (altIdx >= 0 && s === self.sockets[altIdx]) {
                             var sentAltOp = new DataView(out).getUint8(0);
@@ -2120,21 +2069,11 @@ if (!window.recovery) {
                                 altRoomReadySeq = roomSeq;
                             }
                         }
-                        if (self.sockets[0] === s && s._lmProtoReady && !self._lmAltFullMode) {
-                            var sentView = new DataView(out);
-                            var sentOp = sentView.getUint8(0);
-                            if (sentOp === 45 || (sentOp === 100 && sentView.byteLength >= 10 && sentView.getUint32(6, true) === 0)) {
-                                armEchoTimer(s);
-                            }
-                            armDrainTimer(s, out.byteLength);
-                        }
                     }
                     catch (e) {
-                        var brokenIdx = self.sockets.indexOf(s);
-                        if (brokenIdx === masterid && altUrl) {
-                            triggerPrimaryFailover();
-                        }
-                        closeByLm(s, (s.bufferedAmount || 0) > 262144 ? 'backpressure' : 'send-error');
+                        /* Delta's socket: never closed by Legend Mod (#230) */
+                        if (self.sockets.indexOf(s) !== masterid)
+                            closeByLm(s, (s.bufferedAmount || 0) > 262144 ? 'backpressure' : 'send-error');
                         break;
                     }
                 }
@@ -2197,12 +2136,7 @@ if (!window.recovery) {
                         if (_lmClosed || self.sockets[i] !== so || so.readyState !== 1)
                             return;
                         try {
-                            if (!isAlt && altUrl && (so.bufferedAmount || 0) > 262144) {
-                                throw new Error('Relay socket keepalive backpressure stalled');
-                            }
                             so.send(1);
-                            if (!isAlt && altUrl)
-                                armDrainTimer(so, 1);
                             if (isAlt) {
                                 var p246 = new DataView(new ArrayBuffer(5));
                                 p246.setUint8(0, 246);
@@ -2222,7 +2156,11 @@ if (!window.recovery) {
                             so.imAlive();
                         }
                         catch (e) {
-                            closeByLm(so, (so.bufferedAmount || 0) > 262144 ? 'backpressure' : 'send-error');
+                            /* Delta's socket: never closed by Legend Mod, its keepalive goes on (#230, as on 2026-11-23) */
+                            if (isAlt)
+                                closeByLm(so, (so.bufferedAmount || 0) > 262144 ? 'backpressure' : 'send-error');
+                            else
+                                so.imAlive();
                         }
                     }, 25 * 1000);
                 };
@@ -2253,19 +2191,8 @@ if (!window.recovery) {
                             so.imAlive();
                         return;
                     }
-                    if (altUrl) {
-                        clearProtoTimer(so);
-                        clearEchoTimer(so);
-                        clearPongTimer(so);
-                        clearDrainTimer(so);
-                        so._lmProtoTimer = setTimeout(function () {
-                            so._lmProtoTimer = null;
-                            if (_lmClosed || self.sockets[i] !== so || so.readyState !== 1 || so._lmProtoReady)
-                                return;
-                            triggerPrimaryFailover();
-                            closeByLm(so, 'no-id');
-                        }, 8000);
-                    }
+                    /* Delta's socket has no ID watchdog (#230: it closed a socket whose opcode 0 came late and
+                     * connected again); Agile takes over when Delta's socket closes */
                     if (self._lmAltFullMode) {
                         /* Primary reopened while Rust is active: prove readiness (opcode 0) before switching back */
                         replayMasterRecovery(so);

@@ -64,7 +64,8 @@
             /* a colour for the report (sendPlayerUpdate sends String(playerColor): 'true') */
             og.playerColor = 'true';
             app.sendServerJoin();
-            app.sendPlayerUpdate();
+            /* the report itself goes to Delta's socket too, as on 2026-11-23; our own update after it to Agile only (#230) */
+            app.sendPlayerUpdate(true);
             app.sendPlayerJoin();
             ok = true;
         }
