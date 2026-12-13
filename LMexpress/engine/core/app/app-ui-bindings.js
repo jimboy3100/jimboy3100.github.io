@@ -103,9 +103,14 @@
                     app.leaveParty();
                 }
                 var modeVal = dummy;
-                /* the application's copy first, then legendmod's (world-state.js owns the mode, STATE-5) */
+                /* the application's copy first, then legendmod's (world-state.js owns the mode, STATE-5).
+                 * A Private list entry (5001, 10020, ...): the application's copy keeps the entry (the
+                 * chat server is told it), legendmod's mode stays the one the list's own handler
+                 * (runtime-globals.js deleteGamemode, run just before this one) gave it, e.g. ':party'
+                 * for party.delt.io, not the raw number (#229 F12) */
                 lmSetGameMode.copy(modeVal, 'app', app);
-                lmSetGameMode(modeVal, 'mode pick');
+                if (!/^\d+$/.test(String(dummy)))
+                    lmSetGameMode(modeVal, 'mode pick');
                 /* the Battle Royale button and HUD follow the mode */
                 app.syncQuickPanels();
                 if (typeof LM !== 'undefined' && LM)

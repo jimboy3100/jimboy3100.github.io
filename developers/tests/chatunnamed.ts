@@ -1377,6 +1377,26 @@ const msgText = (html: string): string | null => {
     check('unknown caller with no mute button: public', source(b.toasts.at(-1)) === 'public');
 }
 
+/* #229 F6: media need no clan tag, so in a room without one the Delta copy of an Agile picture is a public
+ * line: it is paired with its Agile copy (chat-embeds.js) as a tagged one is, not shown a second time. */
+{
+    const b = boot();
+    const pic = '[img]https://i.imgur.com/abcdefg.png[/img]';
+    const asked: string[] = [], marked: string[] = [];
+    (b.ctx.LM as Record<string, unknown>)['chat'] = {
+        consumeAgileMediaSeen: (_n: string, body: string) => { asked.push(body); return body === pic; },
+        markAgileMediaSeen: (_n: string, body: string) => { marked.push(body); }
+    };
+    const before = b.box.length;
+    b.relay('Bob: ' + pic);
+    const dupHidden = b.box.length === before;
+    const other = '[img]https://i.imgur.com/hijklmn.png[/img]';
+    b.relay('Bob: ' + other);
+    check('#229 F6: in a room without a clan tag the Delta copy of an Agile picture is shown once (paired), another picture is shown and remembered',
+        dupHidden && asked.join() === pic + ',' + other && marked.join() === other && b.box.length === before + 1,
+        JSON.stringify({ dupHidden, asked, marked, lines: b.box.length - before }));
+}
+
 /* Repeated lines: the same text again from the same sender is counted on its first line (×N): one chat
  * box line, one history entry, one popup, also with other lines in between; another text, another
  * sender or 30 s of quiet start a new line; replayed lines are never grouped. */
@@ -2826,6 +2846,12 @@ const msgText = (html: string): string | null => {
     if (flushFn) flushFn({ conn: cMain, connectionLevel: true });
     const roomOk = !!flushFn && keptOther && deltaShows('Room', V7) === true;
     if (seenChat.resetMediaSeen) seenChat.resetMediaSeen();
+    /* #229 F7: a Multibox P2 sends: the Delta line carries the P2 profile nick, the Agile copy the relay's nick */
+    const p2Before = mediaChatShown.length;
+    msgCmd.chat.receiveAgileCommand(13, 'MainNick', 'https://i.imgur.com/p2pairs.png', 606);
+    const p2Ok = mediaChatShown.length - p2Before === 1 && deltaShows('UnitTwo', '[img]https://i.imgur.com/p2pairs.png[/img]') === false;
+    if (seenChat.resetMediaSeen) seenChat.resetMediaSeen();
+    check('#229 F7: the Delta copy of a Multibox P2 picture (P2 profile nick) pairs with its Agile copy (relay nick): shown once', p2Ok);
     check('#193 SH-V07: Agile / Delta media copies pair one to one (A A B B shown twice, both orders), same-nick senders each shown once, a connection change forgets the copies',
         aaShown >= 2 && aabbOk && bbaaOk && sameNickOk && roomOk,
         JSON.stringify({ aaShown, aabbOk, bbaaOk, sameNickOk, roomOk, hasHook: !!flushFn }));

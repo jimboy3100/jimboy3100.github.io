@@ -6407,6 +6407,39 @@ async function runRest(): Promise<void> {
         check('Shop: the buttonless free coins claim (claimFreeCoins, #claimFreeCoinsBtn, _freeCoinsTimeout) stays removed', left.length === 0, left);
     }
 
+    /* #229 F5: Jelly / Liquid physics (the jelly pack's skin resolver) with no skin texture array (it failed
+     * in this GPU context, _lmSkinGpuNo): a named skinned cell goes to Canvas2D or a slot of its own, as in
+     * _lmCellPack (noSkins), not into the GPU batch as a body without its skin */
+    {
+        const packAst = sourceAst.symbols(rd('LMexpress/engine/core/render/render-pixi-cell-pack.js'), 'render-pixi-cell-pack.js');
+        const jctx = vm.createContext({
+            Object, String, Math,
+            lmSkinsShown: () => true, LM: { gameMode: ':ffa' }, defaultmapsettings: { gifSkins: false, videoSkins: true },
+            defaultSettings: { skinsAlpha: 0.7 },
+            lmWorldSkinKey: (_c: unknown, k: string | null) => k,
+            application: {
+                customSkinsCache: { 'https://i.imgur.com/skinabc.png': {} }, customSkinKey: () => 'https://i.imgur.com/skinabc.png',
+                loadSkin() { }, _lmTouchSkin() { }, _lmUrlKeys: () => null
+            }
+        }) as vm.Context & Record<string, unknown>;
+        const dr = vm.runInContext('({' + packAst.members('_resolveWebGLJellySkin') + '})', jctx) as Record<string, unknown> & {
+            _resolveWebGLJellySkin(c: unknown, party: boolean, arr: unknown): { requested: boolean; layer: number; canvasOnly: boolean; video: boolean };
+        };
+        Object.assign(dr, {
+            glSkinArray: null, glSkinMap: {}, _glSkinFrame: 1, _lm3dOnF: 0, _lmSkinFrameNode: null,
+            _lmVideoUrl: () => false, _lmSkinFrame: (u: string) => u, _lmSkinLayerOf: () => -1, _lmSkinLayerUsed() { }, _lmSkinFades: () => false
+        });
+        const cell = { targetNick: 'Skinned', color: '#ff0000', skin: '', isPlayerCell: false };
+        const r = dr._resolveWebGLJellySkin(cell, false, null);
+        const noArray = { requested: r.requested, layer: r.layer, canvasOnly: r.canvasOnly };
+        dr['glSkinArray'] = {};
+        const r2 = dr._resolveWebGLJellySkin(cell, false, dr['glSkinArray']);
+        const loading = { requested: r2.requested, layer: r2.layer, canvasOnly: r2.canvasOnly };
+        check('#229 F5: Jelly/Liquid with no skin array sends a skinned cell to Canvas2D or its own slot (canvasOnly), as the classic pack does; with the array a skin still loading stays a body in the batch',
+            noArray.requested && noArray.layer < 0 && noArray.canvasOnly && loading.requested && loading.layer < 0 && !loading.canvasOnly,
+            { noArray, loading });
+    }
+
     console.log(fail ? fail + ' FAILED' : 'all shop entry & validation checks passed');
     process.exit(fail ? 1 : 0);
 }

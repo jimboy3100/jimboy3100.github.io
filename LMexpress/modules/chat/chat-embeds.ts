@@ -59,18 +59,20 @@
     }
 
     /* #193 media over both relays (Agile op 47 13/14 and a legacy [img]/[yt] line over Delta): a copy that
-     * came over one is remembered for MEDIA_SEEN_MS so its copy over the other is shown once. The legacy line
-     * has only the nick, so the pair is nick + body (two players with the same nick sending the same picture
+     * came over one is remembered for MEDIA_SEEN_MS so its copy over the other is shown once. The two relays
+     * share no sender id and not always the nick (#229 F7: the Delta line carries the Multibox unit's profile
+     * nick, the Agile copy the relay's), so the pair is the body alone (two players sending the same picture
      * or video within the window, one over each relay only, still pair: unavoidable without an id both relays
-     * share). #193 SH-V07: each copy is counted (a key holds the times of its copies, at most
+     * share; players sending over both relays each pair with their own copies, as every copy is counted).
+     * #193 SH-V07: each copy is counted (a key holds the times of its copies, at most
      * MEDIA_SEEN_PER_KEY), so a repeat sent twice (A A, then the two other copies B B) is shown twice, not
      * three times; at most MEDIA_SEEN_KEYS keys; a connection change of the main connection (another server
      * or room) forgets them, so nothing pairs across rooms. */
     var MEDIA_SEEN_MS = 4000, MEDIA_SEEN_KEYS = 100, MEDIA_SEEN_PER_KEY = 4;
     var mediaSeenBuckets: Record<string, Map<string, number[]>> = { agile: new Map(), delta: new Map() };
-    function markMediaSeen(bucket: 'agile' | 'delta', senderNick: string, legacyBody: string) {
+    function markMediaSeen(bucket: 'agile' | 'delta', _senderNick: string, legacyBody: string) {
         var map = mediaSeenBuckets[bucket]!;
-        var key = String(senderNick || '') + '\0' + String(legacyBody || '');
+        var key = String(legacyBody || '');
         var now = Date.now();
         var times = (map.get(key) || []).filter(function (t) { return now - t <= MEDIA_SEEN_MS; });
         times.push(now);
@@ -83,9 +85,9 @@
             map.delete(first);
         }
     }
-    function consumeMediaSeen(bucket: 'agile' | 'delta', senderNick: string, legacyBody: string): boolean {
+    function consumeMediaSeen(bucket: 'agile' | 'delta', _senderNick: string, legacyBody: string): boolean {
         var map = mediaSeenBuckets[bucket]!;
-        var key = String(senderNick || '') + '\0' + String(legacyBody || '');
+        var key = String(legacyBody || '');
         var times = map.get(key);
         if (!times) return false;
         var now = Date.now();

@@ -834,7 +834,9 @@
                         }
                         return;
                     }
-                    if (_lmChatSource === 'team' && 101 === caseof && !this._lmRenderingAgileMedia &&
+                    /* the Delta copy of an Agile picture or video (chat-embeds.js pairs them): also in a
+                     * room without a clan tag, where the line is public (media need no tag; #229 F6) */
+                    if (_lmChatSource !== 'replay' && 101 === caseof && !this._lmRenderingAgileMedia &&
                         /^\[(?:img|yt)\][\s\S]+\[\/(?:img|yt)\]$/i.test(String(rawText || '').trim()) &&
                         window.LM && window.LM.chat) {
                         var _lmMediaBody = String(rawText || '').trim();

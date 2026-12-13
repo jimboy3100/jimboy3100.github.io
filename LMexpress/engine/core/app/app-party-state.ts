@@ -23,7 +23,10 @@
              * legendmod's (lmSetGameMode, world-state.js: its gameModeChange sees both) */
             var gmMode = _lmElTeamsActive(ogario) ? ':teams' : gmVal;
             lmSetGameMode.copy(gmMode, 'app', this);
-            lmSetGameMode(gmMode, 'party');
+            /* a Private list entry (5001, 10020, ...): the application's copy keeps the entry, legendmod
+             * keeps the mode the list, the launch link or the server gave it (':party' for
+             * party.delt.io, ':expandingland' from the Expanding Land beacon), not the raw number (#229 F12) */
+            if (gmMode !== gmVal || !/^\d+$/.test(String(gmVal))) lmSetGameMode(gmMode, 'party');
             /* the Battle Royale button and HUD follow the mode */
             this.syncQuickPanels();
             if (this.gameMode !== ':party' || !value) {

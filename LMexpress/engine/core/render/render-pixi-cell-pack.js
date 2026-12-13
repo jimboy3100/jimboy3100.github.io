@@ -929,8 +929,10 @@ ${add(`                    if (lm3dOn) rgb = lm3dShade(rgb, lm3dN);
                 layer = this.glSkinMap[skinUrl];
             }
             /* -1 = the loaded skin could not be uploaded (tainted, e.g. agar.io custom skins
-             * loaded without CORS): only Canvas2D can draw it, like a video skin */
-            if (!(layer >= 0) && this.glSkinMap[activeKey] === -1) {
+             * loaded without CORS): only Canvas2D can draw it, like a video skin. No skin array
+             * (it failed in this GPU context, _lmSkinGpuNo, or is not made yet): the same, as
+             * _lmCellPack's noSkins, not a body without its skin (#229 F5) */
+            if (!(layer >= 0) && (this.glSkinMap[activeKey] === -1 || !this.glSkinArray)) {
                 result.canvasOnly = true;
             }
             /*

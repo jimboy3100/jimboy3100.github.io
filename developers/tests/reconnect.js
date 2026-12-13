@@ -3831,6 +3831,34 @@ pending.push((async () => {
     };
     const rRaga = saved('11003'), rDelt = saved('10022'), rGarix = saved('9004');
     check('#231: a saved Raga.pw or delt.io pick falls back to Expanding Land FFA (5001); a saved Garix pick is restored; nothing is asked for', rRaga === 'wss://ffa.legendmod.ml:8080 5001 0' && rDelt === 'wss://ffa.legendmod.ml:8080 5001 0' && rGarix === 'wss://mega.garix.io 9004 0', JSON.stringify([rRaga, rDelt, rGarix]));
+    /* #229 F12: a player's pick in the Private list runs two change handlers, the list's own (bound on
+     * #gamemode by deleteGamemode) and then the page's delegated one (app-ui-bindings.js setUI). The
+     * delegated one wrote the raw entry ('9003') over the list's ':teams', and setParty (Play, join,
+     * reconnect) wrote it again, also over the Expanding Land beacon's ':expandingland'. */
+    const c = run('https://www.legendmod.ml/play.html');
+    c.dom.region = 'Private';
+    c.ctx.deleteGamemode();
+    c.timers.splice(0).forEach((f) => f());
+    const ub = _lmReadSource('LMexpress/engine/core/app/app-ui-bindings.js').replace(/\r\n/g, '\n');
+    const ps = _lmReadSource('LMexpress/engine/core/app/app-party-state.js').replace(/\r\n/g, '\n');
+    const gmAt = ub.indexOf('$(document).on("change", "#gamemode"');
+    const delegated = gmAt < 0 ? null : vm.runInContext('(' + block(ub.slice(ub.indexOf('function (', gmAt)), 'function (') + ')', c.ctx);
+    const partyHost = vm.runInContext('({' + block(ps, 'setParty() {') + '})', c.ctx);
+    const appF12 = { gameMode: '', leaves: 0, leaveParty() { this.leaves++; }, syncQuickPanels() { } };
+    Object.assign(c.ctx, { app: appF12, ogario: {}, _lmElTeamsActive: () => false });
+    c.dom.gm = '9003';
+    c.dom.handlers.forEach((f) => f({ isTrigger: 0 }));
+    const afterList = c.LMo.gameMode;
+    if (delegated)
+        delegated.call({ value: '9003' });
+    const afterPick = c.LMo.gameMode;
+    partyHost.setParty.call(appF12);
+    const afterPlay = c.LMo.gameMode;
+    check('#229 F12: a Private list pick of NA-Garix Teams (9003) plays :teams after both change handlers and setParty (Play), not the raw entry; the application\'s copy keeps the entry for the chat server', !!delegated && afterList === ':teams' && afterPick === ':teams' && afterPlay === ':teams' && appF12.gameMode === '9003' && c.connects[c.connects.length - 1] === 'wss://teams.garix.io', JSON.stringify({ found: !!delegated, afterList, afterPick, afterPlay, app: appF12.gameMode, connects: c.connects }));
+    c.dom.gm = '5001';
+    c.LMo.gameMode = ':expandingland';
+    partyHost.setParty.call(appF12);
+    check('#229 F12: ...and setParty on Expanding Land FFA (5001) keeps the beacon\'s :expandingland', c.LMo.gameMode === ':expandingland' && appF12.gameMode === '5001', String(c.LMo.gameMode));
 })();
 /* #78 C08: keepalive cleanup consolidation & onClose disconnect-subscriber reentrancy */
 (() => {
