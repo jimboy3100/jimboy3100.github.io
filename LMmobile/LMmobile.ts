@@ -159,6 +159,15 @@
         /* User Scripts window switches ("Runs at start"): the menu is drawn at about 0.6
          * on a phone, which made them 11 px; larger here, so they stay a thumb's size on the screen */
         'label.lm-us-tg{min-height:52px!important}label.lm-us-tg input{width:32px!important;height:32px!important}' +
+        /* #233 DLM-17 the icon-only menu tabs, the quick buttons beside the skin and the side links (Themes,
+         * Mod Info, Help): the menu drawn at about 0.5 on a portrait phone made them 29 x 18, 20 x 20 and
+         * 30 x 20 px on the screen (0.49 at 360 px wide). A larger tap area (padding; the icons keep their
+         * size) makes each at least 24 x 24 there; the two quick buttons of each side move 5 px apart, so
+         * their circles keep a gap; the Tools tab's own 2 px offset is dropped so it is as tall as the others */
+        '#main-menu>.menu-tabs{height:50px!important}#main-menu>.menu-tabs a{height:50px!important;margin-top:0!important;padding-top:16px!important;padding-bottom:0!important}' +
+        '#main-panel>.quick{width:50px!important;height:50px!important;padding-top:17px!important;top:10px!important}' +
+        '#main-panel>.quick-menu{left:6px!important}#main-panel>.quick-skins{right:6px!important}' +
+        '#quick-menu a{height:50px!important;padding-top:13px!important}' +
         /* the HUD laid out for a phone (its safe area, sizes and places, the compact stats line, the
          * chat and popups, the target HUD and the menu-time taps): a touch laptop keeps its desktop HUD */
         '@supports(padding:env(safe-area-inset-top)){' +
