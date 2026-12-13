@@ -1094,7 +1094,12 @@
         head.appendChild(title);
         head.appendChild(x);
         p.appendChild(head);
-        p.appendChild(el('p', 'lm-mini-note', T(v === 'diagnostics' ? 'lmx.mini.diag.note' : 'lmx.mini.hist.note')));
+        /* one short line; the privacy and reading limits open under it (a native disclosure: a tap,
+         * Enter or Space opens it, no hover) (#229 N02) */
+        var note = el('details', 'lm-mini-note');
+        note.appendChild(el('summary', '', T(v === 'diagnostics' ? 'lmx.mini.diag.summary' : 'lmx.mini.hist.summary')));
+        note.appendChild(el('div', '', T(v === 'diagnostics' ? 'lmx.mini.diag.note' : 'lmx.mini.hist.note')));
+        p.appendChild(note);
         var row = el('div', 'lm-mini-row');
         if (v === 'diagnostics') {
             var sel = el('select', 'lm-mini-select');

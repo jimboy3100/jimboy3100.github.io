@@ -72,7 +72,7 @@
     "it": ""
   },
   "pkg.obs.intro": {
-    "en": "Shows only your own numbers in a small separate window, for an OBS Studio Window Capture source. It is off until you press Start: no setting, profile, preset or import starts it, and nothing is sent to any server.",
+    "en": "Your own numbers in a small window for an OBS Studio Window Capture source. Off until you press Start; nothing is sent to any server.",
     "el": "",
     "es": "",
     "bg": "",

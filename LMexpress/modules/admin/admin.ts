@@ -119,7 +119,8 @@
             '<input id="AdminClanSymbol" class="form-control" placeholder="' + xE('lmx.ex.clanSymbol') + '" value="" style="margin-top: 2px; margin-right: 2px; width: 40%; display: inline;" data-toggle="tooltip" data-placement="top" data-original-title="' + xE('lmx.ex.clanSymbolTip') + '" >' +
             '<input id="AdminKey" type="password" autocomplete="off" class="form-control" placeholder="' + xE('lmx.ex.adminKeyPlaceholder') + '" value="" style="margin-top: 2px; margin-left: 2px; width: 40%; display: inline;" data-toggle="tooltip" data-placement="top" data-original-title="' + (typeof window._lmxE === 'function' ? window._lmxE('lmx.ex.banKeyPrompt', ['/etc/lm-settings/admin.key']) : '') + '" >' +
             '<p id="AdminKeyStatus" align="middle" aria-live="polite"></p>' +
-            '</div><p align="middle">' + xE('lmx.ex.adminNotice') + '</p>' +
+            /* no standing "admins only" notice: the key check answers a refused key (#229 N02) */
+            '</div>' +
             '</div></div>'
         );
         $('#administrationtoolshud').after('<button id="AdminBacktomenu" onclick="administrationtools(); return false" class="btn btn-danger" style="margin-left: 10px;" data-original-title="" title="">' + xE('pack.close') + '</button>');

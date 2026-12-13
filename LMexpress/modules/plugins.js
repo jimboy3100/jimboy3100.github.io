@@ -1301,7 +1301,6 @@
                 '#Userscriptshud2.lm-us-alt #lm-us-ext{display:block}' +
                 '#lm-us-info{text-align:left;color:var(--lm-tc,#fff);font-size:11px;line-height:1.4;margin:4px 0 2px;padding:4px 6px;background:rgba(0,0,0,.25);border-radius:var(--lm-radius-s,3px)}' +
                 '.lm-us-warn{border-left:3px solid #e6a23c;background:rgba(230,162,60,.15);padding:4px 7px;margin:0 0 6px;font-size:11px;line-height:1.4}' +
-                '.lm-us-note{opacity:.75;font-size:11px;margin:2px 0 6px}' +
                 '.lm-us-item{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 8px;padding:6px 4px;border-top:1px solid var(--lm-pc2,rgba(255,255,255,.15))}' +
                 '.lm-us-main{flex:1;min-width:180px;word-break:break-word}' +
                 '.lm-us-name{font-weight:600;font-size:12px}' +
@@ -1499,7 +1498,8 @@
     /** @param {HTMLElement} body */
     function renderPlugins(body) {
         body.appendChild(el('div', 'lm-us-warn', tx('warn')));
-        body.appendChild(el('div', 'lm-us-note', tx('offNote')));
+        /* no standing "reload to unload" note: turning a running slot off says it once (offToast) and its
+         * row keeps saying it (stStopped / stReloadOn) (#229 N03) */
         var exps = experiments(), all = slots(), shown = Object.create(null);
         all.forEach(function (s) {
             var row = el('div', 'lm-us-item'), main = el('div', 'lm-us-main');

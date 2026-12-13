@@ -1982,6 +1982,8 @@ input.hide-url::selection,input.stream-mode::selection{
 .lm-mini-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;font-weight:700;font-size:13px}
 .lm-mini-x{background:none;border:0;color:inherit;font-size:18px;line-height:1;padding:0 4px;cursor:pointer;min-width:28px;min-height:28px}
 .lm-mini-note{margin:0 0 6px;opacity:.75}
+.lm-mini-note>summary{display:list-item;cursor:pointer}
+.lm-mini-note>div{margin-top:2px}
 .lm-mini-row{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-bottom:6px}
 .lm-mini-btn{min-height:26px;padding:2px 8px;color:var(--lm-tc,#fff);background:var(--lm-w-btn,rgba(255,255,255,.12));border:1px solid var(--lm-pc2,rgba(255,255,255,.2));border-radius:var(--lm-radius-s,4px)}
 .lm-mini-btn:hover,.lm-mini-btn:focus{color:var(--lm-tc,#fff);background:var(--lm-w-btn-h,rgba(255,255,255,.2))}

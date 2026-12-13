@@ -527,9 +527,11 @@
         body.appendChild(mk('div', 'font-weight:700;margin:0 0 2px;', t('preview')));
         body.appendChild(prev);
         showPreview();
-        /* setup help */
-        body.appendChild(mk('div', 'font-weight:700;margin:0 0 2px;', t('helpTitle')));
-        ['help1', 'help2', 'help3', 'help4'].forEach(function (k) { body.appendChild(mk('p', 'margin:0 0 6px;opacity:.85;', t(k))); });
+        /* setup help, closed until asked for (a native disclosure: a tap, Enter or Space opens it) (#229 N03) */
+        var help = mk('details', 'margin:0 0 4px;');
+        help.appendChild(mk('summary', 'display:list-item;font-weight:700;margin:0 0 4px;cursor:pointer;', t('helpTitle')));
+        ['help1', 'help2', 'help3', 'help4'].forEach(function (k) { help.appendChild(mk('p', 'margin:0 0 6px;opacity:.85;', t(k))); });
+        body.appendChild(help);
         (document.body || document.documentElement).appendChild(ov);
     }
 
