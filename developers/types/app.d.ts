@@ -232,7 +232,8 @@ interface LmApplication {
     changeTarget(): void;
     /* lbgpi: the target's quadrant / source info when the caller has it */
     /* x, y, mass as a relay has them: only finite numbers are used (_lmTgNum) */
-    updateTarget(nick: string | null | undefined, skinUrl: string | null | undefined, x: unknown, y: unknown, mass: unknown, color: string | null | undefined, lbgpi?: number | null): void;
+    /* observedAt: when the relay observed x, y and mass (the teammate's _lmPosAt); none: now */
+    updateTarget(nick: string | null | undefined, skinUrl: string | null | undefined, x: unknown, y: unknown, mass: unknown, color: string | null | undefined, lbgpi?: number | null, observedAt?: number): void;
     /* #228 Team Target (app-targeting.js): the entry's actions open / closed; the selected teammate's entry
      * after a relay changed it; its nick, skin and colour; the status and summary lines; the one HUD decision;
      * the controlled player's mass (0: none plays); the teammate's point again after a pause */

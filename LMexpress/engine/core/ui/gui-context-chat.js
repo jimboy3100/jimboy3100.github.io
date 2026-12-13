@@ -447,6 +447,9 @@ function minimapCell(envId, cb, i, s) {
     this.setPosition = function (px, py) {
         this.x = px;
         this.y = py;
+        /* when this position was observed (#228 TT-R08: the target's position expires by it; a record
+         * without a position, which refreshes updateTime, does not change it) */
+        this._lmPosAt = Date.now();
         if (!this.positionInitialized) {
             this.lastX = px;
             this.lastY = py;

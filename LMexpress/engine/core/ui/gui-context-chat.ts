@@ -331,7 +331,7 @@ function setGUIEvents() {
  * @param {string} i skin id
  * @param {string} s skin URL
  */
-interface minimapCell { id: string | number; nick: string; skinID: string; skinURL: string; lbgpi: number; x: number; y: number; lastX: number; lastY: number; positionInitialized: boolean; mass: number; clanTag: string; color: string | null; customColor: string; alive: boolean; updateTime: number | null; pi2: number; _nickCache: HTMLCanvasElement | null; _nickCacheKey: string | null; setColor(i: unknown, inRevIdx: unknown): void; setPosition(px: number, py: number): void; _buildNickCacheKey(): string; _renderNickCache(): void; drawPosition(options: CanvasRenderingContext2D, margin: number, mult: number, startcode: unknown, endcode: unknown, value: string): void; }
+interface minimapCell { id: string | number; nick: string; skinID: string; skinURL: string; lbgpi: number; x: number; y: number; lastX: number; lastY: number; positionInitialized: boolean; _lmPosAt?: number; mass: number; clanTag: string; color: string | null; customColor: string; alive: boolean; updateTime: number | null; pi2: number; _nickCache: HTMLCanvasElement | null; _nickCacheKey: string | null; setColor(i: unknown, inRevIdx: unknown): void; setPosition(px: number, py: number): void; _buildNickCacheKey(): string; _renderNickCache(): void; drawPosition(options: CanvasRenderingContext2D, margin: number, mult: number, startcode: unknown, endcode: unknown, value: string): void; }
 function minimapCell(this: minimapCell, envId: number | string, cb: string, i: string, s: string) {
     this.id = envId;
     this.nick = cb;
@@ -419,6 +419,9 @@ function minimapCell(this: minimapCell, envId: number | string, cb: string, i: s
     this.setPosition = function (this: minimapCell, px: number, py: number) {
         this.x = px;
         this.y = py;
+        /* when this position was observed (#228 TT-R08: the target's position expires by it; a record
+         * without a position, which refreshes updateTime, does not change it) */
+        this._lmPosAt = Date.now();
         if (!this.positionInitialized) {
             this.lastX = px;
             this.lastY = py;

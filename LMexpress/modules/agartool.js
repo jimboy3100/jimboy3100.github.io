@@ -592,8 +592,10 @@
             else {
                 p.alive = false;
             }
-            /* #228: the selected teammate's state follows its updates here too (the relays' owner, app-targeting.js) */
-            if (a.targeting && a.targetID && String(a.targetID) === key && typeof a._lmTargetFeed === 'function')
+            /* #228: the selected teammate's state follows its updates here too (the relays' owner, app-targeting.js),
+             * with targeting on or off (TT-R06). Its entries are real minimapCells, alive only together with a
+             * position (setPosition: positionInitialized and _lmPosAt), so the observed-position rule holds here */
+            if (a.targetID && String(a.targetID) === key && typeof a._lmTargetFeed === 'function')
                 a._lmTargetFeed(p);
         });
         for (i = list.length - 1; i >= 0; i--) {

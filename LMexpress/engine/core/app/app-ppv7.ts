@@ -652,8 +652,9 @@
                     ].updateTime = Date.now();
 
                     /* Same target tracking as opcode 30: without it a target that only
-                     * arrives through PPv7 kept its first position and status. */
-                    if (this.targeting && this.targetID && playerID === this.targetID && (isAlive === false || posX !== undefined)) {
+                     * arrives through PPv7 kept its first position and status. #228 TT-R06: with targeting
+                     * off too, and an alive-only record (a respawn with no position yet) as well as a death */
+                    if (this.targetID && playerID === this.targetID && (isAlive !== undefined || posX !== undefined)) {
                         /* #228: the one owner of the target's state (app-targeting.js) */
                         this._lmTargetFeed(this.teamPlayers[existingIdx]);
                     }
@@ -2057,7 +2058,7 @@
                     n.mass = a,
                     n.alive = true,
                     n.updateTime = Date.now(),
-                    this.targeting && this.targetID && e === this.targetID && this._lmTargetFeed(n);
+                    this.targetID && e === this.targetID && this._lmTargetFeed(n);
                 /* #141 item 12: the teammate's other players, behind the 17 bytes (_lmTeamUnitsOut) */
                 if (message.byteLength > 17) this._lmTeamUnitsIn(message, n);
             }
@@ -3390,7 +3391,8 @@
                 if (e.alive && (Date.now() - /** @type {number} */ ((e.updateTime) as number) >= 3000 || 0 === e.mass ||
                     (typeof lmTempTeammateExpired === 'function' && lmTempTeammateExpired(e, Date.now())))) {
                     e.alive = false;
-                    if (this.targeting && this.targetID && e.id === this.targetID && this.targetStatus !== 2) {
+                    /* #228 TT-R06: with targeting off too (it stays off; the point is not moved) */
+                    if (this.targetID && e.id === this.targetID && this.targetStatus !== 2) {
                         this.setTargetStatus(2);
                     }
                 }

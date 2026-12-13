@@ -764,6 +764,7 @@ if (!window.recovery) {
         var voiceKeyServer = null;
         var voiceKeyClan = null;
         var voiceKeyParty = null;
+        var ROOM_KEY_TEAM = 1, ROOM_KEY_VOICE = 2;
         function utf16Field(m, start, end) {
             var s = '';
             for (var i = start; i + 1 < end; i += 2)
@@ -774,6 +775,9 @@ if (!window.recovery) {
         // tag or party token changes (relay.rs opcode 9 and 11/15/16). Resending identical values keeps
         // the server's voice membership, so the client must keep its voice session too. A payload
         // that cannot be read counts as a change, which keeps the previous, conservative reset.
+        // Returns ROOM_KEY_TEAM when the team room itself changed (server token or clan tag: relay.rs
+        // switch_room keys the room by these two and does nothing, and sends no new roster, for the same
+        // room) and ROOM_KEY_VOICE when the voice room changed (those or the party token).
         function voiceRoomKeyChanged(opcode, m) {
             var server = voiceKeyServer;
             var clan = voiceKeyClan;
@@ -794,7 +798,7 @@ if (!window.recovery) {
                 }
                 if (fields.length !== 5 || off !== len) {
                     voiceKeyServer = voiceKeyClan = voiceKeyParty = null;
-                    return true;
+                    return ROOM_KEY_TEAM | ROOM_KEY_VOICE;
                 }
                 server = fields[0];
                 clan = fields[1];
@@ -803,7 +807,7 @@ if (!window.recovery) {
             else {
                 if (len < 1 || (len - 1) % 2 !== 0) {
                     voiceKeyServer = voiceKeyClan = voiceKeyParty = null;
-                    return true;
+                    return ROOM_KEY_TEAM | ROOM_KEY_VOICE;
                 }
                 var end = len >= 3 && m.getUint16(len - 2, true) === 0 ? len - 2 : len;
                 var value = utf16Field(m, 1, end);
@@ -814,12 +818,12 @@ if (!window.recovery) {
                 else
                     server = value;
             }
-            var changed = server === null || clan === null || party === null ||
-                server !== voiceKeyServer || clan !== voiceKeyClan || party !== voiceKeyParty;
+            var team = server === null || clan === null || server !== voiceKeyServer || clan !== voiceKeyClan;
+            var changed = team || party === null || party !== voiceKeyParty;
             voiceKeyServer = server;
             voiceKeyClan = clan;
             voiceKeyParty = party;
-            return changed;
+            return (team ? ROOM_KEY_TEAM : 0) | (changed ? ROOM_KEY_VOICE : 0);
         }
         function emitVoiceReset(kind, connGen) {
             voiceReadySocket = null;
@@ -1972,13 +1976,20 @@ if (!window.recovery) {
             }
             if (opcode === 9 || opcode === 11 || opcode === 15 || opcode === 16 || opcode === 17 || opcode === 18) {
                 roomSeq++;
-                retireAllAgileOnly();
-                altBufferedPeers = {};
-                altBufferedCount = 0;
-                pendingMasterExtras = {};
-                pendingMasterExtrasCount = 0;
-                if ((opcode === 9 || opcode === 11 || opcode === 15 || opcode === 16) &&
-                    voiceRoomKeyChanged(opcode, message)) {
+                var roomKeyChange = (opcode === 9 || opcode === 11 || opcode === 15 || opcode === 16) ? voiceRoomKeyChanged(opcode, message) : 0;
+                /* #228 TT-R09: the Agile peers (Agile-only teammates shown, their metadata and the Delta aliases) belong
+                 * to the team room; only a real change of it (server token or clan tag) clears them. The relay sends
+                 * no new roster for the same room (relay.rs switch_room), so a Play, Spectate or re-registration of
+                 * the same room (the party token, region and mode do not key it) keeps them and the target. A new
+                 * Agile connection or Delta's recovery clears them at the transport (onclose, opcode 0) */
+                if (roomKeyChange & ROOM_KEY_TEAM) {
+                    retireAllAgileOnly();
+                    altBufferedPeers = {};
+                    altBufferedCount = 0;
+                    pendingMasterExtras = {};
+                    pendingMasterExtrasCount = 0;
+                }
+                if (roomKeyChange & ROOM_KEY_VOICE) {
                     roomRev++;
                     emitVoiceReset('room', relayGen);
                 }

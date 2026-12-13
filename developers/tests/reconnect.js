@@ -9592,6 +9592,161 @@ pending.push((async () => {
         check('#228 Option 2: combined (Delta + Agile) and Agile-only teammates see each other once; Delta frames unchanged; alias-gated mirror; old senders hidden as before', senderOk && onceMeta && gatedOk && bOk && cOk && dShown && dLeaves && clashOk && oldSenderHidden && bLeaves && roomOk && deltaUnchanged, JSON.stringify({ senderOk, delta, agile, onceMeta, gatedOk, afterId, bOk, cOk, dShown, dLeaves, clashOk, oldSenderHidden, bLeaves, roomOk, deltaUnchanged, got: p.got }));
     }
     {
+        /* #228 TT-R09: the Agile peers (Agile-only teammates shown, their metadata, the Delta aliases, the roster count)
+         * belong to the team room. relay.rs keys it by the server token and the clan tag and sends no new roster for the
+         * same room (switch_room), so a Play, Spectate or re-registration of the same room (also its party token, region
+         * or mode) keeps them: no synthetic leave, no lost metadata or alias. A real room change, a new Agile connection
+         * and Delta's recovery still clear them; leave, a later alias and an id clash still take one away; the cap holds. */
+        const le16 = (n) => Buffer.from(Uint16Array.of(n).buffer).toString('hex');
+        const pos30 = (pid, x) => {
+            const v = new DataView(lmPos());
+            v.setUint32(1, pid, true);
+            v.setInt32(5, x, true);
+            return Buffer.from(v.buffer).toString('hex');
+        };
+        const rec16 = (pids) => '10' + pids.map((id) => le16(id) + '0802').join('') + '0000';
+        const leave12 = (pid) => '0c' + le16(pid) + '0000';
+        const waveIn = (pid) => '2d' + le16(pid) + le16(pid) + '04' + '64000000' + 'c8000000';
+        const p = page(false), s0 = p.made[0];
+        const meta20 = (pid, nick) => Buffer.from(p.C.write20(pid, nick, '', '#00ff00', '').buffer).toString('hex');
+        const waves = [];
+        p.relay.onmessage = (e) => {
+            p.got.push(hex(e.data));
+            if (new Uint8Array(e.data)[0] === 45)
+                waves.push(e.lmAltColorPid || 0);
+        };
+        /* what reached the application of the team list: leave 12, metadata 20, PPv7 16, position 30 */
+        const team = () => p.got.filter((h) => /^(0c|14|10|1e)/.test(h)).join();
+        const relayX = p.relay;
+        /* what sendPartyData / sendDeltaRoom send again on a Play, a Spectate or a join of the same room (onopen's values) */
+        const w9 = (party, region = 'EU-London', mode = ':ffa') => p.C.write9('6aav8jr', 'LM', region, mode, party).buffer;
+        const sameRoom = () => {
+            p.relay.send(str(11, 'LM'));
+            p.relay.send(str(15, ''));
+            p.relay.send(str(16, '6aav8jr'));
+            p.relay.send(str(17, 'EU-London'));
+            p.relay.send(str(18, ':ffa'));
+            p.relay.send(w9(''));
+            relayX.sendAgileOnly(w9(''));
+        };
+        p.open(s0);
+        p.recv(s0, '0092100000'); /* Delta id 4242 */
+        p.relay.send(new Uint8Array([43, 1]).buffer);
+        const s1 = p.made[1];
+        p.open(s1);
+        p.recv(s1, '00f5010000'); /* Agile id 501 */
+        /* Agile-only B (777) shown; combined C (Agile 601, Delta 4343) hidden behind its alias */
+        p.recv(s1, meta20(777, 'AgileOnly'));
+        p.recv(s1, rec16([777]));
+        p.recv(s1, pos30(777, 5));
+        p.recv(s0, meta20(4343, 'Combo'));
+        p.recv(s1, meta20(601, 'Combo'));
+        p.recv(s1, pos30(601, 7));
+        p.recv(s1, rec16([601, 4343]));
+        p.got.length = 0;
+        waves.length = 0;
+        const d0n = s0.sent.length;
+        sameRoom();
+        sameRoom();
+        p.relay.send(str(15, 'PARTY1'));
+        relayX.sendAgileOnly(w9('PARTY1', 'EU-Paris', ':teams'));
+        const noLeave = team() === '';
+        p.recv(s1, pos30(777, 6));
+        p.recv(s1, pos30(601, 8));
+        p.recv(s1, waveIn(601));
+        /* B still shown (its position passes, its metadata never needed again); C's Agile copy hidden, its wave verified by the alias */
+        const kept = team() === pos30(777, 6) && waves.join() === '4343';
+        /* Delta's socket got its legacy frames only (no 4x, no Agile-only 9) */
+        const deltaLegacy = s0.sent.slice(d0n).every((f) => typeof f === 'number' || [4, 43, 44, 45, 46, 47, 48].indexOf(new Uint8Array(f)[0]) < 0);
+        /* B leaves Agile; an Agile-only 780 shown, then a Delta teammate gets 780: the Agile one leaves first */
+        p.got.length = 0;
+        p.recv(s1, leave12(777));
+        const bLeaves = team() === leave12(777);
+        p.recv(s1, meta20(780, 'Clash'));
+        p.recv(s1, rec16([780]));
+        sameRoom();
+        p.got.length = 0;
+        p.recv(s0, meta20(780, 'DeltaMate'));
+        const clash = team() === [leave12(780), meta20(780, 'DeltaMate')].join();
+        /* an Agile-only 782 that gets a Delta alias later (after a same-room registration): its Agile copy leaves */
+        p.recv(s1, meta20(782, 'Later'));
+        p.recv(s1, rec16([782]));
+        sameRoom();
+        p.got.length = 0;
+        p.recv(s1, rec16([782, 4646]));
+        const aliasLater = team() === leave12(782);
+        /* a real room change (another server token): the Agile-only ones leave */
+        p.recv(s1, meta20(783, 'Room'));
+        p.recv(s1, rec16([783]));
+        p.got.length = 0;
+        p.relay.send(str(16, 'otherSrv'));
+        const roomChange = team() === leave12(783);
+        p.relay.send(str(16, '6aav8jr'));
+        /* the new room's roster (Agile's snapshot), then the Agile socket closes: they leave (a new connection), and come
+         * back with the new connection's snapshot */
+        p.recv(s1, meta20(784, 'Back'));
+        p.recv(s1, rec16([784]));
+        p.got.length = 0;
+        s1.readyState = 3;
+        s1.onclose();
+        const agileGone = team() === leave12(784);
+        p.fire(5000);
+        const a1 = p.made.filter((m) => m.url === 'wss://api.legendmod.ml/team-ws').pop();
+        p.open(a1);
+        p.recv(a1, '00f6010000');
+        p.got.length = 0;
+        p.recv(a1, meta20(784, 'Back'));
+        p.recv(a1, rec16([784]));
+        sameRoom();
+        const agileBack = a1 !== s1 && team() === [meta20(784, 'Back'), rec16([784])].join();
+        /* Delta lost (Agile carries the team: full mode) and back: a same-room registration in either state takes nobody away */
+        p.got.length = 0;
+        s0.readyState = 3;
+        s0.onclose();
+        const fullMode = p.relay._lmAltFullMode === true;
+        const fullStart = team();
+        sameRoom();
+        const fullKept = team() === fullStart;
+        p.fire(5000);
+        const d1 = p.made.filter((m) => m.url.indexOf('chat.delt.io') > 0).pop();
+        p.open(d1);
+        p.recv(d1, '0093100000');
+        p.recv(a1, meta20(784, 'Back'));
+        p.recv(a1, rec16([784]));
+        p.got.length = 0;
+        sameRoom();
+        p.recv(a1, pos30(784, 9));
+        const recovered = d1 !== s0 && p.relay._lmAltFullMode === false && team() === pos30(784, 9);
+        check('#228 TT-R09: a same-room Play / Spectate / re-registration (token, clan, party, region, mode; combined and full mode) keeps the Agile-only teammates, metadata and aliases; a real room change, a new Agile connection and leave / later alias / id clash still take them away; Delta gets its legacy frames only', noLeave && kept && deltaLegacy && bLeaves && clash && aliasLater && roomChange && agileGone && agileBack && fullMode && fullKept && recovered, JSON.stringify({ noLeave, kept, deltaLegacy, bLeaves, clash, aliasLater, roomChange, agileGone, agileBack, fullMode, fullKept, recovered, waves, got: p.got }));
+        /* the roster cap (250): kept across a same-room registration (the count is not reset with the table any more) */
+        const q = page(false), q0 = q.made[0];
+        q.open(q0);
+        q.recv(q0, '0092100000');
+        q.relay.send(new Uint8Array([43, 1]).buffer);
+        const q1 = q.made[1];
+        q.open(q1);
+        q.recv(q1, '00f5010000');
+        const m20 = (pid) => Buffer.from(q.C.write20(pid, 'P' + pid, '', '#00ff00', '').buffer).toString('hex');
+        for (let i = 0; i < 250; i++) {
+            q.recv(q1, m20(1000 + i));
+            q.recv(q1, rec16([1000 + i]));
+        }
+        const shown250 = q.got.filter((h) => h.indexOf('14') === 0).length === 250;
+        q.got.length = 0;
+        q.relay.send(str(16, '6aav8jr'));
+        q.relay.send(q.C.write9('6aav8jr', 'LM', 'EU-London', ':ffa', '').buffer);
+        const capKept = q.got.length === 0;
+        q.recv(q1, m20(2000));
+        q.recv(q1, rec16([2000]));
+        const overCap = q.got.length === 0;
+        q.recv(q1, leave12(1000));
+        q.got.length = 0;
+        q.recv(q1, m20(2000));
+        q.recv(q1, rec16([2000]));
+        const roomAgain = q.got.join() === [m20(2000), rec16([2000])].join();
+        check('#228 TT-R09: the 250 Agile peer cap holds across a same-room registration; a leave makes room', shown250 && capKept && overCap && roomAgain, JSON.stringify({ shown250, capKept, overCap, roomAgain, got: q.got.slice(0, 6) }));
+    }
+    {
         /* 10. Dual-record alias dedup + REL-11 mixed-mode isolation + REL-12 drain & 246/247 pong watchdog */
         const p = page(false), s0 = p.made[0];
         p.open(s0);
@@ -9913,8 +10068,10 @@ pending.push((async () => {
         const lmFake = { mapOffsetFixed: true, mapOffsetX: 100, mapOffsetY: -50, isLegendWorld: false, cursorX: 999, cursorY: 999, viewScale: 1, canvasWidth: 1000, canvasHeight: 800,
             Waves: [], _lmPings: [],
             sendWaves(x, y, color) { this.Waves.push({ x, y, color }); } };
-        const appObj = Object.assign(new Function('window', 'LM', 'ogario', 'ogarcopythelb', 'defaultSettings', 'LMPractice', 'lmSessionType', 'lmT', 'return ({' + ['handleMessage', 'readMessage', 'lmPingLabel', 'lmPingColor', 'addLmPing', 'lmWaveOffsetX', 'lmWaveOffsetY', 'lmTeamScale', 'lmWaveStats', 'lmWaveSeen', 'lmWaveSenderIndex', 'checkPlayerID', 'readWavePing', 'sendTeamWave', 'sendTeamPing', 'sendWavePing', '_lmRelayOpen', 'lmWaveRoute', 'lmMarkerPoint']
-            .map((n) => ast.symbol('application/' + n)).join(',\n') + '});')({ legendmod: lmFake, LM: lmFake, ogarioWS: p.relay, LMPractice: { on: false }, drawRender: { camX: 0, camY: 0 } }, lmFake, lmFake, { color: '#00cc88' }, { splitRangeColor: '#00cc88' }, { on: false }, () => curSess, (k) => k === 'game2.ctxAttack' ? 'Attack' : k === 'game2.ctxFight' ? 'Fight' : k === 'game2.ctxRun' ? 'Run' : k), { playerID: 4242, teamPlayers: [{ id: 4242, color: '#33aaff' }], _lmWaveSent: [], _lmWaveRecv: [] });
+        /* defaultmapsettings: readWavePing reads teammatePingSound for a typed ping (off, its default; without it every
+         * typed ping threw and the relay's handler logged a ReferenceError) */
+        const appObj = Object.assign(new Function('window', 'LM', 'ogario', 'ogarcopythelb', 'defaultSettings', 'LMPractice', 'lmSessionType', 'lmT', 'defaultmapsettings', 'return ({' + ['handleMessage', 'readMessage', 'lmPingLabel', 'lmPingColor', 'addLmPing', 'lmWaveOffsetX', 'lmWaveOffsetY', 'lmTeamScale', 'lmWaveStats', 'lmWaveSeen', 'lmWaveSenderIndex', 'checkPlayerID', 'readWavePing', 'sendTeamWave', 'sendTeamPing', 'sendWavePing', '_lmRelayOpen', 'lmWaveRoute', 'lmMarkerPoint']
+            .map((n) => ast.symbol('application/' + n)).join(',\n') + '});')({ legendmod: lmFake, LM: lmFake, ogarioWS: p.relay, LMPractice: { on: false }, drawRender: { camX: 0, camY: 0 } }, lmFake, lmFake, { color: '#00cc88' }, { splitRangeColor: '#00cc88' }, { on: false }, () => curSess, (k) => k === 'game2.ctxAttack' ? 'Attack' : k === 'game2.ctxFight' ? 'Fight' : k === 'game2.ctxRun' ? 'Run' : k, { teammatePingSound: false }), { playerID: 4242, teamPlayers: [{ id: 4242, color: '#33aaff' }], _lmWaveSent: [], _lmWaveRecv: [] });
         appObj.sendTeamWave(NaN, 15); /* explicit NaN MUST reject rather than falling back to cursorX/Y */
         appObj.sendTeamWave(77, 88); /* valid captured right-click wave 4 -> sends ONLY via Agile s1 */
         appObj.sendTeamPing(9, NaN, 20); /* explicit NaN MUST reject rather than falling back to cursorX/Y */
@@ -10061,8 +10218,8 @@ pending.push((async () => {
             const lmR = { mapOffsetFixed: true, mapOffsetX: 0, mapOffsetY: 0, isLegendWorld: false, cursorX: 0, cursorY: 0, viewScale: 1, canvasWidth: 1000, canvasHeight: 800,
                 Waves: [], _lmPings: [],
                 sendWaves(x, y, color) { this.Waves.push({ x, y, color }); } };
-            const appR = Object.assign(new Function('window', 'LM', 'ogario', 'ogarcopythelb', 'defaultSettings', 'LMPractice', 'lmSessionType', 'lmT', 'return ({' + ['handleMessage', 'readMessage', 'lmPingLabel', 'lmPingColor', 'addLmPing', 'lmWaveOffsetX', 'lmWaveOffsetY', 'lmTeamScale', 'lmWaveStats', 'lmWaveSeen', 'lmWaveSenderIndex', 'checkPlayerID', 'readWavePing', 'sendTeamWave', 'sendWavePing', '_lmRelayOpen', 'lmWaveRoute', 'lmMarkerPoint']
-                .map((n) => ppv7Ast.symbol('application/' + n)).join(',\n') + '});')({ legendmod: lmR, LM: lmR, ogarioWS: null, LMPractice: { on: false }, drawRender: { camX: 0, camY: 0 } }, lmR, lmR, { color: '#00cc88' }, { splitRangeColor: '#00cc88' }, { on: false }, () => 'live', (k) => k), { playerID: 4242, teamPlayers: [{ id: 4242, color: '#ff00ff' }], _lmWaveSent: [], _lmWaveRecv: [] });
+            const appR = Object.assign(new Function('window', 'LM', 'ogario', 'ogarcopythelb', 'defaultSettings', 'LMPractice', 'lmSessionType', 'lmT', 'defaultmapsettings', 'return ({' + ['handleMessage', 'readMessage', 'lmPingLabel', 'lmPingColor', 'addLmPing', 'lmWaveOffsetX', 'lmWaveOffsetY', 'lmTeamScale', 'lmWaveStats', 'lmWaveSeen', 'lmWaveSenderIndex', 'checkPlayerID', 'readWavePing', 'sendTeamWave', 'sendWavePing', '_lmRelayOpen', 'lmWaveRoute', 'lmMarkerPoint']
+                .map((n) => ppv7Ast.symbol('application/' + n)).join(',\n') + '});')({ legendmod: lmR, LM: lmR, ogarioWS: null, LMPractice: { on: false }, drawRender: { camX: 0, camY: 0 } }, lmR, lmR, { color: '#00cc88' }, { splitRangeColor: '#00cc88' }, { on: false }, () => 'live', (k) => k, { teammatePingSound: false }), { playerID: 4242, teamPlayers: [{ id: 4242, color: '#ff00ff' }], _lmWaveSent: [], _lmWaveRecv: [] });
             const w4same = new ArrayBuffer(14), wv = new DataView(w4same);
             wv.setUint8(0, 45);
             wv.setUint16(1, 4242, true);
@@ -17474,7 +17631,12 @@ pending.push((async () => {
         const vis = sourceAst.symbols(rdT('LMexpress/engine/core/app/app-visibility.js'), 'app-visibility.js');
         sources = {
             tg: rdT('LMexpress/engine/core/app/app-targeting.js'),
-            ppv7: ['application/checkPlayerID', 'application/readMessage', 'application/updateTeamPlayerPosition', 'application/updateTeamPlayers'].map((s) => ppv7.symbol(s)).join(',\n'),
+            /* the PPv7 reader (readPpv7 through readMessage) and the leave 12 (readPlayerRemove) too: #228 TT-R06..R08 */
+            ppv7: ['application/checkPlayerID', 'application/readMessage', 'application/updateTeamPlayerPosition', 'application/updateTeamPlayers',
+                'application/readPpv7', 'application/_lmTeamRoom', 'application/readPlayerRemove'].map((s) => ppv7.symbol(s)).join(',\n'),
+            codec: rdT('LMexpress/engine/core/protocols/ppv7.js'),
+            /* the real teammate entry (positionInitialized, setPosition's observation time _lmPosAt) */
+            cell: sourceAst.symbols(rdT('LMexpress/engine/core/ui/gui-context-chat.js'), 'gui-context-chat.js').symbol('/minimapCell'),
             wi: wi.symbol('setTargetPosition') + ',\n' + wi.symbol('resetTargetPosition'),
             pp: sourceAst.symbols(rdT('LMexpress/engine/core/multibox/mb-camera-hud.js'), 'mb-camera-hud.js').symbol('lmPlayerPoint'),
             mm: sourceAst.symbols(rdT('LMexpress/engine/core/app/app-minimap.js'), 'app-minimap.js').symbol('calculateMapSector'),
@@ -17486,7 +17648,8 @@ pending.push((async () => {
     catch (e) {
         check('#228 Team Target: the real targeting, relay, target point, sector, pause and flush code loads', false, e instanceof Error ? e.message : String(e));
     }
-    const make = () => {
+    /* clock: a fake Date.now for the page code (the team tick, the observation times); none: the real one */
+    const make = (clock) => {
         const src = sources;
         const nodes = {};
         const node = (sel) => nodes[sel] || (nodes[sel] = { shown: false, html: '', cls: new Set(), attrs: {}, writes: 0, isConnected: true });
@@ -17520,12 +17683,16 @@ pending.push((async () => {
         const g = {
             console: { log() { }, warn() { }, error() { } }, $, legendmod: world, ogario: world, LM: world, application: {},
             defaultmapsettings: { showTargeting: true }, defaultSettings: {}, textLanguage: { targetDistance: 'Distance', targetMass: 'Total Mass', targetNotSet: '' },
-            Languageletter369: 'Dead', lmT: (k) => ({ 'teamtarget.noTarget': 'No teammate selected', 'teamtarget.noTeammate': 'No living teammate' }[k] || k),
+            Languageletter369: 'Dead', lmT: (k) => ({ 'teamtarget.noTarget': 'No teammate selected', 'teamtarget.noTeammate': 'No living teammate', 'teamtarget.noPosition': 'No position' }[k] || k),
             multiboxPlayerEnabled: null, getActiveSpect: (n) => slots[n] || null, autoPlay: false
         };
+        if (clock)
+            g['Date'] = { now: () => clock.now };
         g['window'] = g;
         const ctx = vm.createContext(g);
         vm.runInContext(sourcePaths.readMergeDescriptors(), ctx);
+        vm.runInContext(src.codec, ctx);
+        vm.runInContext(src.cell, ctx);
         vm.runInContext(src.pp, ctx);
         vm.runInContext('Object.assign(legendmod, {' + src.wi + '});', ctx);
         vm.runInContext(src.tg, ctx, { filename: 'app-targeting.js' });
@@ -17538,7 +17705,8 @@ pending.push((async () => {
             _lmTeamUnitsTick() { }, displayTop5() { }, _lmSyncPauseHud() { }, flushPartyData() { }, flushChatData() { },
             /* the skin cache: nothing ready; loadSkin counts the requests */
             customSkinsCache: {}, _pendingSkinLoads: new Set(), _failedSkinURLs: {}, _lmSkinShown: () => null, skinLoads: 0,
-            loadSkin() { this['skinLoads']++; }
+            loadSkin() { this['skinLoads']++; },
+            _lmTeamSkinUrl: (u) => (typeof u === 'string' ? u : ''), cacheCustomSkin() { }, gameMode: ':ffa'
         });
         const mate = (id, nick, alive, x, y, mass) => ({
             id, nick, skinURL: '', x, y, mass, alive, color: '#00ff00', lbgpi: 0, updateTime: Date.now(),
@@ -17554,7 +17722,28 @@ pending.push((async () => {
             v.setUint32(13, mass, true);
             return v;
         };
-        return { app, world, nodes, node, mate, pos30, g, slots, ctx };
+        /* a real teammate entry (ui/gui-context-chat.js minimapCell: x/y 0 and positionInitialized false until setPosition) */
+        const cell = (id, nick) => vm.runInContext('new minimapCell(' + id + ', ' + JSON.stringify(nick) + ', ' + JSON.stringify(nick) + ', "")', ctx);
+        /* one PPv7 record (protocols/ppv7.js): top & 2 position (i16 x, i16 y, u32 mass), & 4 alive, & 8 quadrant */
+        const rec16 = (id, o) => {
+            const d = [16, id & 255, id >>> 8];
+            d.push((o.pos ? 2 : 0) | (o.alive !== undefined ? 4 : 0) | (o.quad !== undefined ? 8 : 0));
+            if (o.pos) {
+                const b = new DataView(new ArrayBuffer(8));
+                b.setInt16(0, o.pos[0], true);
+                b.setInt16(2, o.pos[1], true);
+                b.setUint32(4, o.pos[2], true);
+                d.push(...new Uint8Array(b.buffer));
+            }
+            if (o.alive !== undefined)
+                d.push(o.alive ? 1 : 0);
+            if (o.quad !== undefined)
+                d.push(o.quad & 255);
+            d.push(0, 0);
+            return new DataView(Uint8Array.from(d).buffer);
+        };
+        const leave12 = (id) => new DataView(Uint8Array.from([12, id & 255, id >>> 8, 0, 0]).buffer);
+        return { app, world, nodes, node, mate, pos30, g, slots, ctx, cell, rec16, leave12 };
     };
     /* the HUD built again: the old nodes leave the page, new empty ones come */
     const rebuildHud = (nodes) => { Object.keys(nodes).forEach((k) => { nodes[k].isConnected = false; delete nodes[k]; }); };
@@ -17757,8 +17946,9 @@ pending.push((async () => {
             const { app, world, node, mate } = make();
             app.teamPlayers = [setRaw(mate(11, 'A', true, 0, 0, 0), x, y, x)];
             app.setTarget(11);
+            /* a living teammate without a position: "no position", not [Dead] (TT-R10) */
             return app.targetStatus === 2 && !app._lmTargetPos && app._lmTargetMass === null && world.targetX === -1000 && world.targetDistance === 0 &&
-                !node('#target-summary').shown && node('#target-status').html === '[Dead]';
+                !node('#target-summary').shown && node('#target-status').html === '[No position]';
         });
         const z = make();
         z.app.teamPlayers = [z.mate(11, 'A', true, 0, 0, 500)];
@@ -17785,7 +17975,7 @@ pending.push((async () => {
         app._lmTargetPosAt = (app._lmTargetPosAt || 0) - 4000;
         app._lmTargetMassAt = (app._lmTargetMassAt || 0) - 4000;
         feed(null, undefined, null);
-        const stale = app.targetStatus === 2 && !app._lmTargetPos && app._lmTargetMass === null && world.targetX === -1000 && !node('#target-summary').shown && node('#target-status').html === '[Dead]';
+        const stale = app.targetStatus === 2 && !app._lmTargetPos && app._lmTargetMass === null && world.targetX === -1000 && !node('#target-summary').shown && node('#target-status').html === '[No position]';
         feed(2200, 0, null);
         const back = app.targetStatus === 1 && world.targetX === 2200 && !node('#target-status').shown && !/Total Mass/.test(node('#target-summary').html);
         feed(2200, 0, 600);
@@ -17898,6 +18088,190 @@ pending.push((async () => {
                 paused === hold + '|1500/1300' && world.targetX === 2000 && app.targetID === 11 && app.targetStatus === 1,
             info
         };
+    });
+    /* the re-review of 2026-12-13 evening (TT-R06..R08, R10): real teammate entries (minimapCell) through the real PPv7
+     * reader (readMessage 16), opcode 30, the leave 12 and the team tick, on a fake clock */
+    const raw = (m) => m;
+    scen('TT-R06: OFF -> dead -> alive with no position (PPv7) -> ON: nothing of the earlier life; OFF stays off through every record, the point does not move, Pause unchanged', () => {
+        const clock = { now: 100000 };
+        const { app, world, node, cell, rec16 } = make(clock);
+        app.teamPlayers = [cell(11, 'A')];
+        app.readMessage(rec16(11, { pos: [2000, 3000, 500], alive: true }));
+        app.setTarget(11);
+        const live = app.targetStatus === 1 && world.targetX === 2000 && world.targetY === 3000;
+        app.setTargeting();
+        const pt = world.targetX + ',' + world.targetY;
+        clock.now += 500;
+        app.readMessage(rec16(11, { alive: false }));
+        const offDead = !app.targeting && !world.targeting && app.targetStatus === 2 && !app._lmTargetPos && app._lmTargetMass === null &&
+            world.targetX + ',' + world.targetY === pt && node('#target-status').html === '[Dead]';
+        clock.now += 500;
+        app.readMessage(rec16(11, { alive: true }));
+        const offPartial = !app.targeting && app.targetStatus === 2 && !app._lmTargetPos && world.targetX + ',' + world.targetY === pt &&
+            node('#target-status').html === '[No position]';
+        app.setTargeting();
+        const on = { status: app.targetStatus, pos: app._lmTargetPos, mass: app._lmTargetMass, tx: world.targetX, ty: world.targetY, sum: node('#target-summary').shown, st: node('#target-status').html };
+        const onOk = app.targeting && app.targetStatus === 2 && !app._lmTargetPos && app._lmTargetMass === null && world.targetX === -1000 && world.targetY === 0 &&
+            !on.sum && on.st === '[No position]' && !world.pause;
+        /* its first position of the new life: live again */
+        clock.now += 300;
+        app.readMessage(rec16(11, { pos: [2200, 0, 400], alive: true }));
+        const respawn = app.targetStatus === 1 && world.targetX === 2200 && app._lmTargetMass === 400;
+        const info = { live, offDead, offPartial, on, respawn, pause: world.pause };
+        return { ok: live && offDead && offPartial && onOk && respawn && !world.pause, info };
+    });
+    scen('TT-R06: OFF -> stale (team tick) and OFF -> disconnect (12); a valid respawn while OFF; Pause holds through OFF, death, respawn and ON', () => {
+        const clock = { now: 200000 };
+        const s = make(clock);
+        s.app.teamPlayers = [s.cell(11, 'A')];
+        s.app.readMessage(s.pos30(11, 2000, 0, 500), { route: 'delta' });
+        s.app.setTarget(11);
+        s.app.setTargeting();
+        clock.now += 3500;
+        s.app.updateTeamPlayers();
+        const stale = !s.app.targeting && s.app.targetStatus === 2 && !s.app._lmTargetPos && s.world.targetX === 2000 && s.node('#target-status').html === '[Dead]';
+        s.app.setTargeting();
+        const staleOn = s.app.targeting && s.app.targetStatus === 2 && s.world.targetX === -1000;
+        s.app.setTargeting();
+        s.app.readMessage(s.leave12(11));
+        const gone = s.app.targetID === 0 && !s.app.targeting && s.app.targetStatus === 0;
+        /* a valid respawn while off: ON takes the new life's position (observed then, not stamped at ON) */
+        const r = make(clock);
+        r.app.teamPlayers = [r.cell(12, 'B')];
+        r.app.readMessage(r.rec16(12, { pos: [1500, 0, 300], alive: true }));
+        r.app.setTarget(12);
+        r.app.setTargeting();
+        clock.now += 100;
+        r.app.readMessage(r.rec16(12, { alive: false }));
+        clock.now += 100;
+        r.app.readMessage(r.rec16(12, { pos: [2500, 100, 350], alive: true }));
+        const seenAt = clock.now;
+        const offRespawn = !r.app.targeting && r.app.targetStatus === 1 && r.world.targetX === 1500;
+        clock.now += 1000;
+        r.app.setTargeting();
+        const respawnOn = r.app.targetStatus === 1 && r.world.targetX === 2500 && r.world.targetY === 100 && r.app._lmTargetPosAt === seenAt;
+        /* Pause: its hold point stays through OFF, death, respawn and ON; released, the teammate is the point */
+        const p = make(clock);
+        p.app.teamPlayers = [p.cell(13, 'C')];
+        p.app.readMessage(p.rec16(13, { pos: [1000, 0, 300], alive: true }));
+        p.app.setTarget(13);
+        p.app.setPause(true);
+        const hold = p.world.targetX;
+        p.app.setTargeting();
+        clock.now += 100;
+        p.app.readMessage(p.rec16(13, { alive: false }));
+        clock.now += 100;
+        p.app.readMessage(p.rec16(13, { pos: [3000, 0, 300], alive: true }));
+        p.app.setTargeting();
+        const held = p.world.pause && p.world.targetX === hold && p.app.targetStatus === 1;
+        p.app.setPause(false);
+        const info = { stale, staleOn, gone, offRespawn, respawnOn, hold, held, after: p.world.targetX };
+        return { ok: stale && staleOn && gone && offRespawn && respawnOn && hold === -1000 && held && p.world.targetX === 3000, info };
+    });
+    scen('TT-R07: only an observed position counts (selection and feed): an alive-only record before any position, death then alive-only with the old coordinates; an observed (0,0) and a legacy entry without the flag do', () => {
+        const { app, world, node, cell, rec16, mate } = make();
+        const fresh = cell(21, 'New');
+        app.teamPlayers = [fresh];
+        app.readMessage(rec16(21, { alive: true }));
+        const placeholder = fresh.alive && fresh.x === 0 && fresh.y === 0 && raw(fresh)['positionInitialized'] === false && !app._lmTargetable(fresh);
+        app.setTarget(21);
+        const sel1 = app.targetStatus === 2 && !app._lmTargetPos && world.targetX === -1000 && world.targetDistance === 0 && node('#target-status').html === '[No position]';
+        app.cancelTargeting();
+        const old = cell(22, 'Old');
+        app.teamPlayers = [old];
+        app.readMessage(rec16(22, { pos: [2000, 0, 500], alive: true }));
+        app.setTarget(22);
+        const wasLive = app.targetStatus === 1 && world.targetX === 2000;
+        app.readMessage(rec16(22, { alive: false }));
+        app.readMessage(rec16(22, { alive: true }));
+        const feedOld = old.x === 2000 && old.alive && app.targetStatus === 2 && !app._lmTargetPos && world.targetX === -1000 && !app._lmTargetable(old) &&
+            node('#target-status').html === '[No position]';
+        app.cancelTargeting();
+        app.setTarget(22);
+        const selOld = app.targetStatus === 2 && !app._lmTargetPos;
+        /* Next teammate passes over both */
+        app.cancelTargeting();
+        app.teamPlayers = [fresh, old];
+        app.changeTarget();
+        const nextNone = app.targetID === 0;
+        const z = cell(23, 'Zero');
+        app.teamPlayers = [z];
+        app.readMessage(rec16(23, { pos: [0, 0, 500], alive: true }));
+        app.setTarget(23);
+        const zero = app.targetStatus === 1 && world.targetX === 0 && world.targetY === 0 && world.targetDistance === 1000;
+        app.cancelTargeting();
+        app.teamPlayers = [mate(24, 'Legacy', true, 1200, 0, 300)];
+        app.setTarget(24);
+        const legacy = app.targetStatus === 1 && world.targetX === 1200;
+        const info = { placeholder, sel1, wasLive, feedOld, selOld, nextNone, zero, legacy };
+        return { ok: placeholder && sel1 && wasLive && feedOld && selOld && nextNone && zero && legacy, info };
+    });
+    scen('TT-R08: the position and mass expire by their own observed time at the team tick, at reapply and at re-enable; a record without a position does not extend them; a cancel leaves no camera point unless paused', () => {
+        const clock = { now: 300000 };
+        const s = make(clock);
+        s.app.teamPlayers = [s.cell(31, 'A')];
+        s.app.readMessage(s.rec16(31, { pos: [2000, 3000, 500], alive: true }));
+        s.app.setTarget(31);
+        /* quadrant-only records keep the teammate fresh (updateTime), not its position */
+        clock.now += 1500;
+        s.app.readMessage(s.rec16(31, { quad: 2 }));
+        clock.now += 1500;
+        s.app.readMessage(s.rec16(31, { quad: 2 }));
+        clock.now += 500;
+        s.app.updateTeamPlayers();
+        const tick = { alive: s.app.teamPlayers[0].alive, status: s.app.targetStatus, pos: s.app._lmTargetPos, mass: s.app._lmTargetMass, tx: s.world.targetX, st: s.node('#target-status').html, sum: s.node('#target-summary').shown };
+        const tickOk = tick.alive === true && tick.status === 2 && !tick.pos && tick.mass === null && tick.tx === -1000 && tick.st === '[No position]' && !tick.sum;
+        /* a partial update, then reapply 4 s after the observation (the reviewer's fixture) */
+        const r = make(clock);
+        const a = r.mate(32, 'B', true, 2000, 3000, 500);
+        r.app.teamPlayers = [a];
+        const t0 = clock.now;
+        r.app.setTarget(32);
+        clock.now = t0 + 1000;
+        r.app._lmTargetFeed(setRaw(a, null, '', null));
+        const kept = r.app.targetStatus === 1 && r.world.targetX === 2000;
+        clock.now = t0 + 4000;
+        r.app._lmTargetReapply();
+        const reapplyOk = r.app.targetStatus === 2 && !r.app._lmTargetPos && r.app._lmTargetMass === null && r.world.targetX === -1000;
+        /* re-enable: the observation time is kept (not now); OFF over 3 s, ON: expired */
+        const e = make(clock);
+        e.app.teamPlayers = [e.cell(33, 'C')];
+        e.app.readMessage(e.rec16(33, { pos: [1000, 0, 200], alive: true }));
+        const seen = clock.now;
+        e.app.setTarget(33);
+        e.app.setTargeting();
+        clock.now += 2000;
+        e.app.setTargeting();
+        const reOn = e.app.targetStatus === 1 && e.app._lmTargetPosAt === seen && e.world.targetX === 1000;
+        e.app.setTargeting();
+        clock.now += 1500;
+        e.app.readMessage(e.rec16(33, { quad: 1 }));
+        e.app.setTargeting();
+        const reOnStale = e.app.targetStatus === 2 && !e.app._lmTargetPos && e.world.targetX === -1000;
+        /* paused: the expiry keeps the hold point; released, no stale teammate point */
+        const p = make(clock);
+        p.app.teamPlayers = [p.cell(34, 'D')];
+        p.app.readMessage(p.rec16(34, { pos: [1800, 0, 200], alive: true }));
+        p.app.setTarget(34);
+        p.app.setPause(true);
+        p.world['playerX'] = -500;
+        p.world.viewXTrue = -500;
+        clock.now += 3200;
+        p.app.readMessage(p.rec16(34, { quad: 1 }));
+        p.app.updateTeamPlayers();
+        const pausedExpire = p.app.targetStatus === 2 && p.world.targetX === -1000;
+        p.app.setPause(false);
+        const released = p.world.targetX === -1000;
+        /* a cancel while not paused: no teammate point left; while paused the hold point stays (earlier check) */
+        const c = make(clock);
+        c.app.teamPlayers = [c.cell(35, 'E')];
+        c.app.readMessage(c.rec16(35, { pos: [2600, 0, 200], alive: true }));
+        c.app.setTarget(35);
+        const before = c.world.targetX;
+        c.app.cancelTargeting();
+        const cancelOk = before === 2600 && c.world.targetX === -1000 && c.world.targetY === 0;
+        const info = { tick, tickOk, kept, reapplyOk, reOn, reOnStale, pausedExpire, released, before, after: c.world.targetX };
+        return { ok: tickOk && kept && reapplyOk && reOn && reOnStale && pausedExpire && released && cancelOk, info };
     });
 }
 testHelpers.finishPromise(Promise.all(pending).catch((e) => check('the checks that wait for promises ran to the end', false, e && typeof e === 'object' && 'stack' in e ? e.stack : String(e))), () => {
