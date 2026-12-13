@@ -228,7 +228,10 @@
                 else if (once) {
                     voiceIdle();
                 }
-                else if (event && event.error !== 'no-speech' && event.error !== 'aborted') {
+                else if (event && event.error !== 'no-speech') {
+                    /* 'aborted' counts too: our own abort (voiceIdle) is never owned here, so this one came
+                     * from the browser (another tab or app took recognition), and each restarted it 500 ms
+                     * later with no end (#229) */
                     failsInRow++;
                     if (failsInRow >= MAX_FAILS) {
                         failsInRow = 0;

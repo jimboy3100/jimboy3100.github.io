@@ -4949,6 +4949,29 @@ const p1Lobby = (c) => {
     g.frame(); /* let go, pressed again */
     const fresh = g.log.join();
     check('#146 B61: a pad hold cut by the menu does not start again on the player the focus moved to; a new press does', noRearm === 'feed:down:P1,feed:up:P1' && fresh === 'feed:down:P1,feed:up:P1,feed:down:P2', noRearm + ' | ' + fresh);
+    /* #229 gamepad audit: a command that throws (here the menu Start opens) ended the pad loop for the page
+     * (no next animation frame, a later gamepadconnected found it still running) and left Feed held */
+    {
+        const t = build(null);
+        t.btn(1, true);
+        t.frame(); /* B (Feed) held */
+        t.ctx['application'].showMenu = () => { throw new Error('menu failed'); };
+        t.btn(9, true);
+        let threw = false;
+        try {
+            t.frame();
+        }
+        catch (e) {
+            threw = true;
+        } /* Start: the menu throws */
+        const afterThrow = t.log.join();
+        t.btn(9, false);
+        t.btn(1, false);
+        t.frame();
+        t.btn(1, true);
+        t.frame(); /* the pad still works */
+        check('#229: a pad command that throws releases the held Feed and the pad loop goes on (the next press feeds again)', !threw && afterThrow === 'feed:down:P1,feed:up:P1' && t.log.join() === 'feed:down:P1,feed:up:P1,feed:down:P1', JSON.stringify({ threw, afterThrow, log: t.log.join() }));
+    }
     /* B62: pad X on Dance, D on Dance */
     const rows = [];
     for (const order of ['key-first', 'pad-first']) {

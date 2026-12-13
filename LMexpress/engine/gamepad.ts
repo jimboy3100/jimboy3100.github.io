@@ -621,9 +621,24 @@
         try { return document.hasFocus ? !document.hasFocus() : false; } catch (e) { return false; }
     }
 
+    /* one sample per animation frame; a command that throws (menu, Multibox switch, aim point) ends
+     * neither the loop nor leaves a held command down: its holds are released and the next frame
+     * reads the pads again (#229, LM-R01: one failing command cannot stop the pad for the page) */
     function frame() {
+        var again = false;
+        try {
+            again = sample();
+        } catch (e) {
+            try { cancelHolds(); } catch (e2) { }
+            again = running;
+        }
+        if (again) requestAnimationFrame(frame);
+    }
+
+    /* reads every pad once: false when no pad is left (the loop ends) */
+    function sample(): boolean {
         var list = pads();
-        if (!list.length) { running = false; release(); watchDeath(); return; }
+        if (!list.length) { running = false; release(); watchDeath(); return false; }
         if (!map) load();
         var m = /** @type {Record<number, string>} */ ((map) as Record<number, string>);
         var off = away() || suspended;
@@ -754,7 +769,7 @@
             window._lmPadInputTs = padTs;
             try { setHolds(holdWanted); } finally { window._lmPadInputTs = 0; }
         }
-        requestAnimationFrame(frame);
+        return true;
     }
 
     /* Focus lost while Feed (or another held hotkey) is held: the frames stop with the tab

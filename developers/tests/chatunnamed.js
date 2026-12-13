@@ -4071,6 +4071,16 @@ unnamedLeaderboard();
         n.runTimers();
     }
     check('#146 B57: a recognizer that keeps failing (network) stops after 3 starts with a message; no-speech keeps restarting', failStarts === 3 && failState === null && failWarn && n.rec.starts === 6 && n.c['voiceStarted'] === true, JSON.stringify({ failStarts, failState, failWarn, noSpeechStarts: n.rec.starts }));
+    /* #229 Legend Voice audit: 'aborted' from the browser (another tab or app took recognition; our own abort
+     * is never owned) restarted every 500 ms with no end */
+    const ab = voice('ok');
+    ab.click();
+    for (let i = 0; i < 5; i++) {
+        ab.fire('error', { error: 'aborted' });
+        ab.fire('end');
+        ab.runTimers();
+    }
+    check('#229: a recognizer the browser keeps aborting stops after 3 starts with a message, as another failure', ab.rec.starts === 3 && ab.c['voiceStarted'] === null && ab.warns.indexOf('lmx.vo.failed') !== -1, JSON.stringify({ starts: ab.rec.starts, state: ab.c['voiceStarted'], warns: ab.warns }));
     /* #146 RA-15-02: stop + immediate restart before prior recognizer end fires ignores old results/end/errors,
      * and permission errors without an end event clear green UI immediately */
     const makePerInstanceVoice = () => {

@@ -367,7 +367,12 @@
         },
         refreshRegionInfo() {
             var that = this;
+            /* only the newest request's counts are shown: an older reply that comes late never writes
+             * over newer counts (#229 F13; the request itself ends within makeMasterSimpleRequest's 10 s) */
+            var seq = this._lmInfoSeq = (this._lmInfoSeq || 0) + 1;
             this.makeMasterSimpleRequest("info", "text", /* the /info text, then its JSON (server data) */ function (data) {
+                if (seq !== that._lmInfoSeq)
+                    return;
                 /* a non-JSON answer (proxy/error page) left the counts stale with an exception */
                 try {
                     data = JSON.parse(data);
@@ -673,6 +678,8 @@
                 success(nextModel) {
                     success(nextModel);
                 },
+                /* a request ends (error) within 10 s, as makeMasterRequest's */
+                timeout: 10000,
                 dataType: dataType,
                 method: "GET",
                 cache: false,

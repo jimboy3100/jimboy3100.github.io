@@ -526,6 +526,8 @@ interface LmMaster {
     setServerToken(token: string): void;
     checkRegion(): void;
     refreshRegionInfo(): void;
+    /** the newest refreshRegionInfo request (an older reply is not shown) */
+    _lmInfoSeq?: number;
     getRegionNames(): void;
     setGameMode(mode: string, reconnect?: boolean): void;
     applyGameMode(mode: string): void;

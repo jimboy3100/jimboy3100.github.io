@@ -3993,6 +3993,56 @@ pending.push((async () => {
     check('#229 F12: ...and setParty on Expanding Land FFA (5001) keeps the beacon\'s :expandingland', c.LMo.gameMode === ':expandingland' && appF12.gameMode === '5001', String(c.LMo.gameMode));
 })();
 
+/* #229 F10: Rotate Map by hand is refused while a teammate shares the team frame (#213). Only a teammate
+ * updatevnr counts holds it (alive, with mass, heard in the last 3 s): the cached quadrant of one who died or
+ * went silent (its entry stays until the age-out) refused the turn too. */
+(() => {
+    const rot = sourceAst.symbols(_lmReadSource('LMexpress/engine/core/ui/team-panels.js'), 'team-panels.js').symbol('rotateminimapsectors');
+    const run = (mate: Record<string, unknown>) => {
+        const out = { toasts: 0, turns: [] as number[] };
+        const ctx: Record<string, unknown> = {
+            Number, Date, console: { log() { } }, consoleMsgLM: '', lmT: (k: string) => k,
+            toastr: { info() { out.toasts++; } },
+            legendmod: { vnr: 0 },
+            application: { teamPlayers: [mate], settechvnr(v: number) { out.turns.push(v); } }
+        };
+        ctx['window'] = ctx;
+        vm.createContext(ctx);
+        vm.runInContext(rot + '\nrotateminimapsectors();', ctx);
+        return out;
+    };
+    const now = Date.now();
+    const live = run({ lbgpi: 2, alive: true, mass: 50, updateTime: now - 500 });
+    const dead = run({ lbgpi: 2, alive: false, mass: 50, updateTime: now - 500 });
+    const silent = run({ lbgpi: 2, alive: true, mass: 50, updateTime: now - 5000 });
+    check('#229 F10: a living teammate in the team frame refuses Rotate Map; the cached quadrant of a dead or silent one does not',
+        live.toasts === 1 && !live.turns.length && dead.toasts === 0 && dead.turns.join() === '3' && silent.toasts === 0 && silent.turns.join() === '3',
+        JSON.stringify({ live, dead, silent }));
+})();
+
+/* #229 F13: the region player counts (refreshRegionInfo, every 180 s) asked /info with no time limit and no
+ * order: a reply slower than the next request wrote its older counts over the newer ones. */
+(() => {
+    const calls: Array<{ url: string; o: { success(d: unknown): void; timeout?: number } }> = [];
+    const texts: string[] = [];
+    const $ = Object.assign((_sel: unknown) => ({ filter: () => ({ text: (t: string) => { texts.push(t); } }) }),
+        { ajax: (url: string, o: { success(d: unknown): void; timeout?: number }) => { calls.push({ url, o }); } });
+    const ctx: Record<string, unknown> = { $, LMagarioheaders: { master_url: 'master.test' }, _lmMaster_config: true, JSON, Object, String, Number, Math, Date, console: { log() { } } };
+    ctx['window'] = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(_lmReadSource('LMexpress/engine/master/master-client.js'), ctx);
+    const m = ctx['master'] as { regionNames: Record<string, string>; refreshRegionInfo(): void };
+    m.regionNames = { 'EU-London': 'London' };
+    m.refreshRegionInfo();
+    m.refreshRegionInfo();
+    const reply = (n: number) => JSON.stringify({ regions: { 'EU-London': { numPlayers: n } } });
+    if (calls[1]) calls[1].o.success(reply(200));
+    if (calls[0]) calls[0].o.success(reply(100));
+    check('#229 F13: region counts: a late older /info reply does not overwrite the newer counts, and the request has a 10 s limit',
+        calls.length === 2 && texts.join() === 'London (200)' && calls.every((c) => c.o.timeout === 10000),
+        JSON.stringify({ n: calls.length, texts, timeouts: calls.map((c) => c.o.timeout) }));
+})();
+
 /* #78 C08: keepalive cleanup consolidation & onClose disconnect-subscriber reentrancy */
 (() => {
     const clearedIntervals: number[] = [];

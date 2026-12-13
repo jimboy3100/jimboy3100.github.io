@@ -280,12 +280,16 @@ function rotateminimapsectors() {
      * frame (application.updatevnr); a turn by hand would put our
      * positions, waves and pings into another frame than theirs. By hand
      * it still aligns a team without one (Delta players, an older build).
+     * Only a teammate updatevnr counts holds the frame: alive, with mass and
+     * heard in the last 3 s; the cached quadrant of a dead or silent one
+     * (its entry stays until the age-out) does not refuse the turn (#229 F10).
      */
-    var mates = application && application.teamPlayers;
+    var mates = application && application.teamPlayers, mNow = Date.now();
     if (mates) for (var mi = 0; mi < mates.length; mi++) {
         var mate = mates[mi];
         var mq = mate ? Number(mate.lbgpi) : -1;
-        if (Number.isInteger(mq) && mq >= 0 && mq <= 3) {
+        var mFresh = !!mate && !!mate.alive && mate.mass > 0 && typeof mate.updateTime === 'number' && mNow - mate.updateTime < 3000;
+        if (mFresh && Number.isInteger(mq) && mq >= 0 && mq <= 3) {
             if (window.toastr) toastr.info(lmT('game2.rotateTeamFrame'));
             return;
         }
@@ -385,14 +389,9 @@ function rotateminimapsectors() {
 
 
     /*
-     * Explicit user rotation wins over automatic teammate reconciliation.
-     *
-     * updatevnr() in the new implementation already contains:
-     *
-     *      if (window.manualRotationLocked) {
-     *          return;
-     *      }
-     *
+     * Explicit user rotation wins over automatic teammate reconciliation:
+     * updatevnr() reads window.manualRotationLocked as a locked frame
+     * (its `locked`), until the next server connection.
      * The old button never actually SET that state, making the check useless.
      */
     window.manualRotationLocked =
