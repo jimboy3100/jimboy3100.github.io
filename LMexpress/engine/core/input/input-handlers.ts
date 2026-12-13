@@ -408,10 +408,25 @@
          * its controls' Tab / Enter / Space too: Tab moved no focus there and ran the multibox swap, which hid the menu */
         if (!ov) {
             var mi = e.closest('#legendhelper') as HTMLElement | null;
-            return !!mi && mi.getClientRects().length > 0;
+            if (mi) return mi.getClientRects().length > 0;
+            /* A control of another shown window owns them too, as the menu's: a modal dialog (a Bootstrap .modal such as the
+             * Daily Challenges window, which focuses its tab when it opens, or aria-modal) while it is shown, a window of the
+             * menu's pages (.lm-modal-container, .lm-modal-overlay, Export / Import #exp-imp: Practice, the server browser...)
+             * while the menu is shown. Tab there moved no focus and ran the multibox swap, which with no unit started one and
+             * Play. With the menu hidden a window's control (still focused after a click) lets every key play, as a HUD icon does. */
+            var win = e.closest('.modal, [aria-modal="true"], .lm-modal-container, .lm-modal-overlay, #exp-imp') as HTMLElement | null;
+            if (!win || !e.getClientRects().length) return false;
+            if (e.closest('.modal, [aria-modal="true"]')) return true;
+            return _lmMenuShownNow(null);
         }
+        return _lmMenuShownNow(ov);
+    }
+    /* the menu's effective visibility (app-menu-visibility.js), before the core is there #overlays laid out
+     * (ov: #overlays when the caller has it) */
+    function _lmMenuShownNow(ov: HTMLElement | null): boolean {
         if (application && typeof application._lmMenuVisibleNow === 'function') return application._lmMenuVisibleNow();
-        return ov.style.display !== 'none' && ov.getClientRects().length > 0;
+        var el = ov || document.getElementById('overlays');
+        return !!el && el.style.display !== 'none' && el.getClientRects().length > 0;
     }
     document.onkeydown = function (event) {
         var pressedKey = hotkeysSetup.getPressedKey(event);

@@ -1769,7 +1769,8 @@ const msgText = (html) => {
     /* #199 browser check (phone 915x412): the picture-in-picture button stands on the minimap's label line, partly above
      * its box (the phone has no shortcut row since 2026-12-12); 4x / 16x went above the box only, over that button */
     {
-        const mkEl = (r, extra) => Object.assign({ style: {}, getBoundingClientRect: () => r }, extra || {});
+        /* (querySelectorAll: no drawn buttons in the groups, so drawnBox of 65ef53e042 finds none and moves nothing) */
+        const mkEl = (r, extra) => Object.assign({ style: {}, getBoundingClientRect: () => r, querySelectorAll: () => [] }, extra || {});
         const pip = mkEl(rect(850, 253, 46, 44), { id: 'lm-pip-btn', classList: { contains: () => false } });
         const mm = mkEl(rect(800, 286, 111, 122), { children: [pip] });
         const rootR = mkEl(rect(690, 180, 102, 228)), smallR = mkEl(rect(0, 0, 0, 0)), drawer = mkEl(rect(4, 360, 200, 50));
@@ -1781,7 +1782,7 @@ const msgText = (html) => {
         };
         ctx['window'] = ctx;
         vm.createContext(ctx);
-        vm.runInContext(fnFrom(mob, 'function repositionButtons('), ctx);
+        vm.runInContext(fnFrom(mob, 'function drawnBox(') + '\n' + fnFrom(mob, 'function repositionButtons('), ctx);
         vm.runInContext('repositionButtons()', ctx);
         check('#199 phone: 4x / 16x go above the picture-in-picture button that stands partly above the minimap (bottom 165px; 132px put them over it)', smallR.style['bottom'] === '165px', smallR.style['bottom']);
     }
@@ -3788,6 +3789,53 @@ unnamedLeaderboard();
         const miClosedPlays = tabMiClosed && cmdsFired.join() === 'mb';
         cmdsFired.length = 0;
         check('#218: a focused control of the open Mod Info owns Tab / Enter / Space (no multibox swap, Tab not cancelled); Mod Info closed, Tab plays', miOwns && miClosedPlays, JSON.stringify({ tabMi, miOwns, tabMiClosed, miClosedPlays }));
+        /* the same for the other windows: a control of a shown modal dialog (the Daily Challenges window, a Bootstrap .modal
+         * that focuses its tab when it opens) owns Tab / Enter / Space while it is shown; a control of a menu page's window
+         * (.lm-modal-container: Practice) owns them while the menu is shown. Tab there ran the multibox swap (with no
+         * unit: a unit and Play). The menu hidden, the window's control lets every key play */
+        const WIN_SEL = '.modal, [aria-modal="true"], .lm-modal-container, .lm-modal-overlay, #exp-imp', MODAL_SEL = '.modal, [aria-modal="true"]';
+        const winCtl = (modal, box) => ({
+            id: '', tagName: 'BUTTON',
+            matches: (sel) => /button/.test(sel),
+            getClientRects: () => ({ length: box.rects }),
+            closest: (sel) => (sel === WIN_SEL || (modal && sel === MODAL_SEL) ? box : null)
+        });
+        const fireOnCtl = (ctl, key, keyCode) => {
+            let defPrev = false;
+            ihDown({ key, keyCode, target: ctl, repeat: false, preventDefault() { defPrev = true; }, stopPropagation() { } });
+            for (const k of Object.keys(ihCtx['keyBlind']))
+                delete ihCtx['keyBlind'][k];
+            ihCtx['_lmHeldByCode'] = {};
+            ihCtx['_lmHeldCmd'] = {};
+            return defPrev;
+        };
+        const appWin = ihCtx['application'];
+        let winMenu = false;
+        appWin._lmMenuVisibleNow = () => winMenu;
+        const dailyBox = { rects: 1 }, dailyBtn = winCtl(true, dailyBox);
+        cmdsFired.length = 0;
+        const tabDaily = fireOnCtl(dailyBtn, 'Tab', 9);
+        fireOnCtl(dailyBtn, ' ', 32);
+        fireOnCtl(dailyBtn, 'Enter', 13);
+        const dailyOwns = !tabDaily && cmdsFired.length === 0;
+        dailyBox.rects = 0;
+        cmdsFired.length = 0;
+        const dailyClosedPlays = fireOnCtl(dailyBtn, 'Tab', 9) && cmdsFired.join() === 'mb';
+        const prBox = { rects: 1 }, prBtn = winCtl(false, prBox);
+        winMenu = true;
+        cmdsFired.length = 0;
+        const tabPr = fireOnCtl(prBtn, 'Tab', 9);
+        fireOnCtl(prBtn, ' ', 32);
+        fireOnCtl(prBtn, 'Enter', 13);
+        const prMenuOwns = !tabPr && cmdsFired.length === 0;
+        winMenu = false;
+        cmdsFired.length = 0;
+        const tabPrPlay = fireOnCtl(prBtn, 'Tab', 9);
+        fireOnCtl(prBtn, ' ', 32);
+        const prPlayPlays = tabPrPlay && cmdsFired.join() === 'mb,split';
+        delete appWin._lmMenuVisibleNow;
+        cmdsFired.length = 0;
+        check('windows: a focused control of a shown modal dialog (Daily Challenges) owns Tab / Enter / Space, of a menu page\'s window (Practice) while the menu is shown; closed, or the menu hidden, every key plays', dailyOwns && dailyClosedPlays && prMenuOwns && prPlayPlays, JSON.stringify({ tabDaily, dailyOwns, dailyClosedPlays, tabPr, prMenuOwns, tabPrPlay, prPlayPlays }));
         delete ihCtx['hotkeys']['W'];
         cmdsFired.length = 0;
         check('#197 review R06: a focused keyboard control of the shown menu owns Tab / Enter / Space (no gameplay command, Tab not cancelled), another bound key still plays, the menu hidden every key plays', menuOwns && otherPlays && hiddenPlays, JSON.stringify({ tabMenu, spMenu, enMenu, menuOwns, otherPlays, hiddenPlays }));
