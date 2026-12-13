@@ -12,6 +12,8 @@
 interface LmLeaguesInfoDetail extends LmProtoFields {
     isLastWeek?: boolean;
     leagueRequestType?: number;
+    /* #227: a typed reply no request waited for, checked whole for this account and week (proto-account.js) */
+    unrequested?: boolean;
     /* the legacy bridge's rows: league table rows (LmLeagueEntry, shop.d.ts) */
     leagueEntries?: LmLeagueEntry[];
 }

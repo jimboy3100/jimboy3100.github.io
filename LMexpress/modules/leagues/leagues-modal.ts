@@ -652,11 +652,14 @@
         var type = Number(detail.leagueRequestType);
         /* #227 L4-06, L5-07: only a typed official response is a week's snapshot (legacy flat rows no longer) */
         if (type !== 1 && type !== 2) return;
-        delete inFlight[type];
+        /* #227 (owner decision 2026-12-13): an unrequested reply (checked whole for this account and week by
+         * proto-account.js) refreshes the accepted snapshot only: no request settles from it */
+        var refresh = detail.unrequested === true;
+        if (!refresh) delete inFlight[type];
         var owner = window._leagueAccountKey();
         if (detail.isLastWeek || type === 2) {
             if (type !== 2) return;
-            if (window._lastWeekTimeoutTimer) {
+            if (!refresh && window._lastWeekTimeoutTimer) {
                 clearTimeout(window._lastWeekTimeoutTimer);
                 window._lastWeekTimeoutTimer = null;
             }
@@ -668,11 +671,13 @@
             }
             return;
         }
-        if (window._leaguesTimeoutTimer) {
-            clearTimeout(window._leaguesTimeoutTimer);
-            window._leaguesTimeoutTimer = null;
+        if (!refresh) {
+            if (window._leaguesTimeoutTimer) {
+                clearTimeout(window._leaguesTimeoutTimer);
+                window._leaguesTimeoutTimer = null;
+            }
+            window._leaguesRequestState = 'success';
         }
-        window._leaguesRequestState = 'success';
         /* Preserve one exact accepted opcode-131 response for every tab, with its account and reset deadline. */
         window.currentLeaguesResponse = detail;
         window.lmIdentitySet({ lastLeaguesResponse: detail }, 'leagues-modal');

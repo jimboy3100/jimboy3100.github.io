@@ -4357,6 +4357,59 @@ async function runRest(): Promise<void> {
             check('#227 L2-06: the account reset clears user.picture and user.country with avatarUrl / countryCode', /'picture'/.test(list) && /'country'/.test(list));
         }
 
+        /* #227 owner decision 2026-12-13: an unrequested typed 131 reply is taken only whole and of this account and
+         * week, as a refresh that settles no request; a wrong account, week or malformed reply is dropped and counted */
+        {
+            const paAst2 = sourceAst.symbols(rd('LMexpress/engine/core/world/proto-account.js'), 'proto-account.js');
+            const events: Array<Record<string, unknown>> = [];
+            let pending = 0, notices = 0;
+            class FixedDate2 extends Date { static override now() { return 1000000; } }
+            const w: Record<string, unknown> = {
+                console: { log() { }, warn() { }, debug() { } }, Number, isFinite, Math, Array, Object, String, Date: FixedDate2,
+                agarioUID: 'google$ACCOUNT0001', _lmLeaguesResetAt: 1000000 + 3600000,
+                _lmNormalizeOfficialUID: (v: unknown) => (typeof v === 'string' ? v.replace(/^(google|facebook)\$/i, '') : ''),
+                _lmTakePendingLeagueRequest: (t?: number) => (t && t === pending ? t : 0),
+                _lmNoteLeaguesReset() { }, lmIdentitySet() { }
+            };
+            w['window'] = w;
+            const pctx2 = vm.createContext(w);
+            let faultSrc = '';
+            try { faultSrc = paAst2.symbol('_lmLeaguesReplyFault'); } catch (e) { faultSrc = ''; }
+            const host = vm.runInContext('({' + (faultSrc ? faultSrc + ',' : '') + paAst2.symbol('_lmProtoLeaguesInfo') + '})', pctx2) as Record<string, unknown>;
+            Object.assign(host, { accessTokenSent: true, user: { userId: 'google$ACCOUNT0001' },
+                _lmUiDocEvent: (_n: string, d: Record<string, unknown>) => { events.push(d); }, _lmUiNotice: () => { notices++; } });
+            const info = host['_lmProtoLeaguesInfo'] as (r: unknown) => void;
+            const reply = (over: Record<string, unknown>) => ({ leagueRequestType: 1, userLeaguesInfo: { secondsUntilReset: 3600 },
+                league: [{ userId: 'ACCOUNT0001', displayName: 'Me', rank: 3, trophies: 0 }], country: [], world: [], friends: [], ...over });
+            const run = (r: unknown): Record<string, unknown> | null => { const n = events.length; info.call(host, r); return events.length > n ? events[events.length - 1]! : null; };
+            const ok = run(reply({}));
+            const wrongWeek = run(reply({ userLeaguesInfo: { secondsUntilReset: 3600 + 86400 } }));
+            host['user'] = { userId: 'google$OTHERACCT99' };
+            const wrongAccount = run(reply({}));
+            host['user'] = { userId: 'google$ACCOUNT0001' };
+            const malformed = run(reply({ world: [{ userId: 'x', rank: -1 }] }));
+            const nullRow = run(reply({ friends: [null] }));
+            pending = 1;
+            const requested = run(reply({ userLeaguesInfo: { secondsUntilReset: 99 } }));
+            pending = 0;
+            /* the Leagues window: an unrequested refresh updates the snapshot, the request in flight still waits */
+            const u = harness({ agarioUID: 'ME1' });
+            u.mk('lm-leagues-modal'); u.mk('lm-leagues-content-area'); u.mk('lm-leagues-status');
+            u.ctx['_leaguesRequestState'] = 'idle';
+            u.call('_startCurrentLeaguesRequest');
+            u.fire('leaguesInfoUpdate', { leagueRequestType: 1, unrequested: true, league: [{ userId: 'ME1', displayName: 'Me', rank: 1, trophies: 5 }], world: [], country: [], friends: [] });
+            const stateAfterRefresh = u.ctx['_leaguesRequestState'];
+            const cachedAfterRefresh = u.call('_hasUsableCurrentLeaguesCache');
+            u.runTo(u.h.clock + 5000);
+            const stateAtDeadline = u.ctx['_leaguesRequestState'];
+            check('#227 unrequested 131 reply: taken whole for this account and week as a refresh (no request settles, no toast); a wrong account, a wrong week or a malformed row is dropped and counted',
+                !!ok && ok['unrequested'] === true && !wrongWeek && !wrongAccount && !malformed && !nullRow && !!requested && requested['unrequested'] !== true &&
+                w['_lmLeaguesUnrequestedDropped'] === 4 && notices === 0 &&
+                stateAfterRefresh === 'loading' && cachedAfterRefresh === true && stateAtDeadline === 'timeout',
+                { ok: !!ok, wrongWeek: !!wrongWeek, wrongAccount: !!wrongAccount, malformed: !!malformed, nullRow: !!nullRow, requested: !!requested,
+                    dropped: w['_lmLeaguesUnrequestedDropped'], notices, stateAfterRefresh, cachedAfterRefresh, stateAtDeadline });
+        }
+
         /* L7-08: "passed you" only when this account is the passed player */
         {
             const paAst = sourceAst.symbols(rd('LMexpress/engine/core/world/proto-account.js'), 'proto-account.js');

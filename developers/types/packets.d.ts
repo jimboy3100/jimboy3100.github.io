@@ -194,6 +194,8 @@ type LmProtoFields = {
      * active (get_active); a product update's wallet item and its product id under the older names
      * (walletItem, id) */
     isLastWeek?: boolean;
+    /* #227: a typed 131 reply no request waited for, taken whole for this account and week (proto-account.js) */
+    unrequested?: boolean;
     get_active?: () => number[] | null | undefined;
     walletItem?: LmProtoFields | null;
     id?: string;
@@ -384,6 +386,8 @@ interface LmConnection {
     _lmProtoOpenPotion(u: LmProtoFields | null | undefined): void;
     _lmProtoFriendList(flu: LmProtoFields | null | undefined): void;
     _lmProtoLeaguesInfo(lr: LmProtoFields | null | undefined): void;
+    /* #227: why an unrequested typed 131 reply is dropped ('' = taken) */
+    _lmLeaguesReplyFault(lr: LmProtoFields): string;
     _lmProtoLeaguesPass(lpu: LmProtoFields | null | undefined): void;
     _lmProtoPartyMembership(pmu: LmProtoFields | null | undefined): void;
     _lmProtoMatchHistory(lmh: LmProtoFields | null | undefined): void;

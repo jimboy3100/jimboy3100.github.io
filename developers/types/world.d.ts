@@ -281,6 +281,8 @@ interface Window {
     testobjects102default?: unknown;
     /* native-proto.js: takes the oldest pending league request of a type (league-modal.js asks) */
     _lmTakePendingLeagueRequest: (type?: number, queueType?: number) => number;
+    /* proto-account.js (#227): unrequested 131 replies dropped so far (a debug count) */
+    _lmLeaguesUnrequestedDropped?: number;
     /* native-proto.js: Date.now() when the agar.io ping started */
     agarpingstarted?: number;
     /* native-proto.js: the protobuf envelope type (Data) of the official messages; undefined when the

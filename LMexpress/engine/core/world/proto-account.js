@@ -652,6 +652,47 @@
                 console.warn("[LM] Error parsing friend list update:", fluErr);
             }
         },
+        /*
+         * #227: why an unrequested typed 131 reply is not taken ('' = it is whole and of this account and week).
+         * Account: the user logged in on this connection is the confirmed account (agarioUID / expandingLandUID).
+         * Week: its secondsUntilReset names the reset deadline already known (within 2 min).
+         * Whole: the four boards are lists of rows with a userId; a rank, level or trophy count is a whole
+         * number >= 0. A requested reply is not checked here (it answers its request as before).
+         */
+        _lmLeaguesReplyFault(lr) {
+            var norm = function (v) { return typeof window._lmNormalizeOfficialUID === 'function' ? window._lmNormalizeOfficialUID(v) : ''; };
+            var mine = norm(this.user && this.user.userId);
+            if (!this.accessTokenSent || !mine || (mine !== norm(window.agarioUID) && mine !== norm(window.expandingLandUID)))
+                return 'account';
+            var data = Object(lr);
+            var info = Object(data['userLeaguesInfo'] || {});
+            var secs = Number(info['secondsUntilReset']);
+            var resetAt = Number(window._lmLeaguesResetAt) || 0;
+            var now = Date.now();
+            if (!(secs > 0 && isFinite(secs)) || !(resetAt > now) || Math.abs(now + secs * 1000 - resetAt) > 120000)
+                return 'week';
+            var lists = ['league', 'country', 'world', 'friends'];
+            for (var i = 0; i < lists.length; i++) {
+                var rows = data[lists[i]];
+                if (!Array.isArray(rows))
+                    return 'malformed';
+                for (var j = 0; j < rows.length; j++) {
+                    var row = rows[j];
+                    if (!row || typeof row !== 'object' || Array.isArray(row))
+                        return 'malformed';
+                    var fields = Object(row);
+                    if (typeof fields['userId'] !== 'string' || !fields['userId'])
+                        return 'malformed';
+                    var bad = ['rank', 'level', 'trophies'].some(function (k) {
+                        var v = fields[k];
+                        return v != null && !(typeof v === 'number' && Number.isSafeInteger(v) && v >= 0);
+                    });
+                    if (bad)
+                        return 'malformed';
+                }
+            }
+            return '';
+        },
         /* #80 C4: leagues info response (unpackageMessage case 131) */
         _lmProtoLeaguesInfo(lr) {
             // Leagues info response — classify and store the complete official response
@@ -659,14 +700,28 @@
                 if (lr) {
                     var responseRequestType = Number(lr.leagueRequestType);
                     if (responseRequestType === 1 || responseRequestType === 2) {
-                        window._lmTakePendingLeagueRequest(responseRequestType);
+                        /* #227 (owner decision 2026-12-13): a typed reply no request is waiting for is taken
+                         * only when it is whole and of this account and week (a refresh of the shown week:
+                         * it settles no request, leagues-modal.js); otherwise dropped, counted */
+                        if (window._lmTakePendingLeagueRequest(responseRequestType) !== responseRequestType) {
+                            var fault = this._lmLeaguesReplyFault(lr);
+                            if (fault) {
+                                window._lmLeaguesUnrequestedDropped = (window._lmLeaguesUnrequestedDropped || 0) + 1;
+                                console.debug('[LM] Unrequested leagues reply dropped (' + fault + '), ' + window._lmLeaguesUnrequestedDropped + ' so far');
+                                return;
+                            }
+                            lr.unrequested = true;
+                        }
                     }
                     else {
                         /* Missing in the reply (decodes as 0): this is the answer to the
                          * oldest pending request. Dropping it left "Please wait..." forever. */
                         responseRequestType = window._lmTakePendingLeagueRequest();
-                        if (!responseRequestType)
+                        if (!responseRequestType) {
+                            window._lmLeaguesUnrequestedDropped = (window._lmLeaguesUnrequestedDropped || 0) + 1;
+                            console.debug('[LM] Unrequested leagues reply dropped (no type), ' + window._lmLeaguesUnrequestedDropped + ' so far');
                             return;
+                        }
                         lr.leagueRequestType = responseRequestType;
                     }
                     try {

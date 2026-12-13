@@ -21,7 +21,7 @@ var compressed = window._lmProtoRoot ? window._lmProtoRoot.lookupType("uncompres
  * read leagueRequestType in the 131 reply (the server can leave it out, which
  * decodes as 0): the reply answers the request it registered for.
  *   _lmTakePendingLeagueRequest(0, type)  -> queue a sent request
- *   _lmTakePendingLeagueRequest(type)     -> remove that type, return it
+ *   _lmTakePendingLeagueRequest(type)     -> remove that type, return it (0 if none was pending)
  *   _lmTakePendingLeagueRequest()         -> remove and return the oldest (0 if none)
  * Entries older than 30 s were never answered and are dropped.
  */
@@ -43,13 +43,14 @@ window._lmTakePendingLeagueRequest = function (type, queueType) {
         return queueType;
     }
     if (type === 1 || type === 2) {
+        /* #227: 0 when no request of that type was pending (an unrequested reply, proto-account.js) */
         for (var i = 0; i < list.length; i++) {
             if (list[i].type === type) {
                 list.splice(i, 1);
-                break;
+                return type;
             }
         }
-        return type;
+        return 0;
     }
     return list.length ? list.shift().type : 0;
 };
