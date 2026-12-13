@@ -220,8 +220,13 @@
                 _previousDomain &&
                 _nextDomain &&
                 _previousDomain !== _nextDomain);
-            /* A replay (wss://imsolo.pro.replay) reaches no server: keep the account logged in. */
-            var _joiningUnsupportedServer = _earlyType !== 'agario' &&
+            /* A replay (wss://imsolo.pro.replay) reaches no server: keep the account logged in.
+             * The resume of this switch connects: its logout ran. Checked again, any login sign set again
+             * during the 500 ms wait (a UID in a profile the old server, still open, sends) logged out
+             * and waited once more, without end: the server never changed, and a login that came back
+             * showed "Logged out!" again every 3 s. */
+            var _joiningUnsupportedServer = !_resumeAccountDomainSwitch &&
+                _earlyType !== 'agario' &&
                 _earlyType !== 'expandingland' &&
                 r.host !== 'imsolo.pro.replay';
             if (!_crossingAccountDomain && !_joiningUnsupportedServer)
@@ -305,9 +310,8 @@
                     return;
                 if (masterGen !== null && window.master && window.master.connectionGeneration !== masterGen)
                     return;
-                if (_crossingAccountDomain) {
-                    self._resumeAccountDomainSwitchTarget = t;
-                }
+                /* both reasons: the connect below passes the switch once */
+                self._resumeAccountDomainSwitchTarget = t;
                 if (_wasDirectMasterTarget && window.master && typeof window.master.connectionGeneration === 'number') {
                     window.master.connectionGeneration++;
                     window.master.curValidFindServer++;

@@ -2332,6 +2332,53 @@ pending.push((async () => {
             h.m.reconnect(true) === true &&
             h.coreConnects[h.coreConnects.length - 1] === 'wss://direct-el-switch.agar.io:443',
             JSON.stringify({ lmWs: h.s.legendmod.ws, dg: h.m._lmDirectGen, cg: h.m.connectionGeneration, dWs: h.m._lmDirectWs, connects: h.coreConnects }));
+
+        /* Owner 2026-12-13: from an Expanding Land server to another private server (the Private region's
+         * Arctida) through the page's real logout (agar-auth.js wrapper over master-oauth.js). The old server
+         * stays open in the 500 ms wait and its profile sets the UID again: the resume connects (one logout),
+         * it does not log out and wait again for ever ("Logged out!" every 3 s, the server never changed). */
+        const authJs = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'agar-config', 'agar-auth.js'), 'utf8').replace(/\r\n/g, '\n');
+        const authPiece = (from: string) => { const a = authJs.indexOf(from), b = authJs.indexOf('\n    };', a); if (a < 0 || b < 0) throw new Error('agar-auth.js: ' + from + ' not found'); return authJs.slice(a, b + '\n    };'.length); };
+        const authWrapSrc = authPiece('    window._lmHasLoginSession = function') + '\n' + authPiece('    var _origLogout = window.logout;');
+        const ARCTIDA = 'wss://arctida.imsolo.pro:443';
+        const elToPrivate = (provider: '' | 'google') => {
+            const hp = createMasterHarness();
+            const obj = (new Function('window', 'setTimeout', 'clearTimeout', 'console',
+                'return {' + connectPrefix + ',\n' + differential.method(wsSrc, '_lmClearWorldSpectatePending') + '};') as (...a: unknown[]) => {
+                connect(u: string): void; _lmClearWorldSpectatePending(): void; _lmConnResolve(u: string): unknown; _lmConnAccountSwitch(u: string, r: unknown): boolean;
+            })(hp.s, hp.s.setTimeout, hp.s.clearTimeout, hp.s.console);
+            Object.assign(hp.s.legendmod, {
+                _lmClearWorldSpectatePending: obj._lmClearWorldSpectatePending, _lmConnResolve: obj._lmConnResolve, _lmConnAccountSwitch: obj._lmConnAccountSwitch,
+                ws: 'wss://ffa.legendmod.ml:8080', serverType: 'expandingland', _lmLastAccountDomain: 'expandingland',
+                connect(this: unknown, u: string) { hp.coreConnects.push(u); return obj.connect.call(this, u); }
+            });
+            hp.s._lwResetAuthState = () => { };
+            vm.runInNewContext(authWrapSrc, { window: hp.s, document: { getElementById: () => null, dispatchEvent() { } }, localStorage: hp.s.localStorage,
+                legendmod: hp.s.legendmod, console: hp.s.console, toastr: hp.s.toastr, setTimeout: hp.s.setTimeout, MAX_LOGIN_RETRIES: 3, _lmG1tag: () => '',
+                CustomEvent: function CustomEvent() { } });
+            const realLogout = hp.s.logout as () => void;
+            let logouts = 0;
+            hp.s.logout = () => { logouts++; realLogout(); };
+            if (provider) { hp.m.context = provider; hp.m.accessToken = 'g-tok'; } else { hp.m.context = ''; hp.m.accessToken = null; }
+            const profile = () => (hp.s['lmIdentitySet'] as (v: Record<string, string>, src: string) => void)({ expandingLandUID: 'el-uid-1' }, 'user-info');
+            profile();
+            hp.coreConnects.length = 0;
+            hp.s.core.connect(ARCTIDA);
+            /* the old Expanding Land socket, still open in the wait, sends its profile again */
+            hp.s.setTimeout(profile, 100);
+            hp.advance(500);
+            hp.s.setTimeout(profile, 100);
+            hp.advance(5000);
+            const loggedOutToasts = hp.toasts.filter((t) => t.msg.indexOf('Logged out') >= 0).length;
+            return { ws: hp.s.legendmod.ws, logouts, loggedOutToasts, connects: hp.coreConnects.slice(), pending: !!hp.s.legendmod['_accountDomainSwitchTimer'] };
+        };
+        const guest = elToPrivate('');
+        check('owner 12-13: Expanding Land -> another private server (Arctida) as a guest: connects to it, one quiet logout, no "Logged out!" (the UID sent again in the wait does not restart the switch)',
+            guest.ws === ARCTIDA && guest.logouts === 1 && guest.loggedOutToasts === 0 && !guest.pending &&
+            guest.connects.length === 2 && guest.connects.every((u) => u === ARCTIDA), JSON.stringify(guest));
+        const google = elToPrivate('google');
+        check('owner 12-13: the same from a logged-in Expanding Land account: connects to Arctida, one logout and one "Logged out!"',
+            google.ws === ARCTIDA && google.logouts === 1 && google.loggedOutToasts === 1 && !google.pending, JSON.stringify(google));
     }
 
     /* 18. AUTH-R01: 5s open socket without world update (guest) or loginConfirmed (account) must NOT reset realm recovery */
