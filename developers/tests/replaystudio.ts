@@ -487,6 +487,8 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         playerCellIDs: number[];
         cellcolors: Record<string, string>;
         play: boolean;
+        /* the life counted at each spawn (packet-dispatcher.js _lmOp32), onPlayerDeath's one death per life */
+        _lmLife?: number;
         mapMinX: number;
         mapMaxX: number;
         mapSize: number;
@@ -722,7 +724,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             if (w.playerCellIDs.indexOf(a) === -1) w.playerCellIDs.push(a);
             const x = w.indexedCells[a];
             if (x && w.playerCells.indexOf(x) === -1) { x.isPlayerCell = true; w.playerCells.push(x); }
-            if (!w.play) { w.play = true; if (env) env.spawned(); }
+            if (!w.play) { w._lmLife = (w._lmLife || 0) + 1; w.play = true; if (env) env.spawned(); }
         } else if (op === 20) { w.playerCellIDs = []; w.playerCells = []; }
         else if (op === 18) {
             w.indexedCells = {}; w.cells = []; w.playerCells = [];
@@ -2506,17 +2508,17 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             vm.createContext(g);
             const app = vm.runInContext('with (__env) { ({' + coreSrc.death!.replace(/,\s*$/, '') + '}) }', g) as {
                 _lmLifeStartAt?: number;
-                _lmLastDeathAt?: number;
+                _lmDeathOf?: unknown;
                 onPlayerDeath(): void;
             };
             Object.assign(app, { _lmLifeStartAt: Date.now() - 5000, sendPlayerDeath: noop, updateDeathLocations: noop, unlockButtons: noop, autoResp: noop });
             g._lmEvReplayOn = true;
             app.onPlayerDeath();
             const inReplay = calls.slice();
-            calls.length = 0; g._lmEvReplayOn = false; app._lmLastDeathAt = 0; g.ogario.play = true; app._lmLifeStartAt = Date.now() - 5000;
+            calls.length = 0; g._lmEvReplayOn = false; app._lmDeathOf = null; g.ogario.play = true; app._lmLifeStartAt = Date.now() - 5000;
             app.onPlayerDeath();
             const liveRes = calls.slice();
-            calls.length = 0; g.defaultmapsettings = { recordReplays: false, matchHistory: true }; app._lmLastDeathAt = 0; g.ogario.play = true; app._lmLifeStartAt = Date.now() - 5000;
+            calls.length = 0; g.defaultmapsettings = { recordReplays: false, matchHistory: true }; app._lmDeathOf = null; g.ogario.play = true; app._lmLifeStartAt = Date.now() - 5000;
             app.onPlayerDeath();
             check('death in a replay: no session stats, personal best or match history (' + inReplay.join(',') + '); a live death has them (' + liveRes.join(',') + ')', !inReplay.length && liveRes.join() === 'stats,best,history');
             check('an old saved recordReplays false: a live death still has session stats, personal bests and match history: ' + calls.join(','), calls.join() === 'stats,best,history');

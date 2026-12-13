@@ -223,8 +223,10 @@ interface LmApplication {
     _lmColorWaitGen?: number;
     /* one more at each death: a spawn retry of an older life stops */
     _lmSpawnGen?: number;
-    /* Date.now() of the last death; the life (_lmLifeStartAt) whose spawn event / record was sent */
-    _lmLastDeathAt?: number;
+    /* #232 ARCH-03: the main player's life whose death onPlayerDeath finalised (its connection and
+     * _lmLife): a second report of that death is dropped; flushData (a life ended without a death) clears it */
+    _lmDeathOf?: { conn: LmConnection | null; life: number } | null;
+    /* the life (_lmLifeStartAt) whose spawn event / record was sent */
     _lmEvSpawnLife?: number;
     _lmRecSpawnLife?: number;
     _lmNewBest?: LmNewBest;

@@ -407,6 +407,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                 w.playerCells.push(x);
             }
             if (!w.play) {
+                w._lmLife = (w._lmLife || 0) + 1;
                 w.play = true;
                 if (env)
                     env.spawned();
@@ -2412,14 +2413,14 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             const inReplay = calls.slice();
             calls.length = 0;
             g._lmEvReplayOn = false;
-            app._lmLastDeathAt = 0;
+            app._lmDeathOf = null;
             g.ogario.play = true;
             app._lmLifeStartAt = Date.now() - 5000;
             app.onPlayerDeath();
             const liveRes = calls.slice();
             calls.length = 0;
             g.defaultmapsettings = { recordReplays: false, matchHistory: true };
-            app._lmLastDeathAt = 0;
+            app._lmDeathOf = null;
             g.ogario.play = true;
             app._lmLifeStartAt = Date.now() - 5000;
             app.onPlayerDeath();

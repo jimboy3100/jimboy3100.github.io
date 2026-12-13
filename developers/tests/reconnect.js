@@ -14616,10 +14616,12 @@ pending.push((async () => {
  * and a life counted elsewhere (stale generation). */
 (function elDeferredDeath() {
     const rd = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
-    let src = '';
+    let src = '', flushSrc = '';
     try {
         src = rd('LMexpress/engine/core/world/packet-dispatcher.js') + '\n' + rd('LMexpress/engine/core/world/own-cell-lifecycle.js') + '\n' +
             rd('LMexpress/engine/core/app/app-life-events.js');
+        /* #232 ARCH-03 items 2 / 4: the real flushData (app-party-state.js), where a life ends without a death */
+        flushSrc = sourceAst.symbols(rd('LMexpress/engine/core/app/app-party-state.js'), 'app-party-state.js').symbol('application/flushData');
     }
     catch (e) {
         check('#232 ARCH-03 D5: the real scripts load', false, e instanceof Error ? e.message : String(e));
@@ -14630,13 +14632,15 @@ pending.push((async () => {
         const timers = [];
         const log = [];
         const el = { on: true };
+        /* the death's scope (lmDeathScope): 'unit' while a multibox unit of ours lives */
+        const scope = { v: 'all' };
         const lm = {
             serverType: 'expandingland', multiBoxPlayerExists: multibox, play: true, _lmLife: 1, _connectSeq: 1, socket: { id: 1 },
             removePlayerCell: false, playerCells: [{}], playerCellIDs: [], indexedCells: {}, playerX: 0, playerY: 0, playerColor: '#ff0000',
-            playerScore: 500, _lmSpawnEndsSpectate() { }
+            playerScore: 500, _lmSpawnEndsSpectate() { }, _lmWorldReset() { log.push('mainOnlyReset'); }
         };
         const app = {
-            _lmLifeStartAt: 9000, _lmLastDeathAt: 0, _lmSpawnGen: 0,
+            _lmLifeStartAt: 9000, _lmSpawnGen: 0,
             sendPlayerDeath() { log.push('relayDeath@' + lm._lmLife); }, sendPlayerSpawn() { log.push('relaySpawn@' + lm._lmLife); },
             autoResp() { log.push('autoResp'); }, showMenu() { log.push('showMenu'); }, hideMenu() { }, agarStatsAfterDeath: () => false,
             updateDeathLocations() { }, unlockButtons() { }
@@ -14662,7 +14666,8 @@ pending.push((async () => {
             _DEATH_SLOWMO_ANIM: 600, _isExpandingLandClient: () => el.on,
             lmOpcodeReaders: { ownCell32: (d, s) => (d.byteLength >= s + 4 ? d.getUint32(s, true) : null) },
             lmCounters: { inc() { } }, consoleMsgLM: '', _lmReplayQuiet: 0,
-            lmTimeAlive: () => 100, pauseVideos() { }, lmDeathScope: () => 'all', lmKillerShown: () => null, _lmHostOnly: () => '',
+            lmTimeAlive: () => 100, pauseVideos() { }, lmDeathScope: () => scope.v, lmKillerShown: () => null, _lmHostOnly: () => '',
+            LegendModDeath() { log.push('gameOver'); }, lmMbPlayers: { setMainHeld() { } },
             _lmSessionStats() { }, _lmPersonalBests: () => ({}), _lmMatchHistoryRefreshOpen() { },
             _lmMatchHistory() { log.push('history@' + lm._lmLife); },
             LMEvents: { _has: (n) => n === 'death', emit: (n) => { log.push('ev:' + n + '@' + lm._lmLife); } },
@@ -14676,7 +14681,8 @@ pending.push((async () => {
         vm.createContext(g);
         vm.runInContext(src, g);
         /* the input a life ends (held feed, macro) is not this check's */
-        Object.assign(app, { _lmLifeInputEnd() { } });
+        Object.assign(app, { _lmLifeInputEnd() { }, flushPartyData() { }, flushSkinsMap() { }, flushChatData() { }, cancelTargeting() { } });
+        vm.runInContext('application.flushData = ({' + flushSrc + '}).flushData;', g);
         const runMs = (ms) => {
             const end = nowMs + ms;
             for (;;) {
@@ -14698,7 +14704,10 @@ pending.push((async () => {
             lm.playerCells = [{}];
             lm.removePlayerCell = false;
         };
-        return { lm, app, log, el, runMs, die, spawn, now: () => nowMs };
+        /* the official game-over packet (opcode 102, message 62) */
+        const gameOver = () => { lm._lmOp102GameOver({}); };
+        const quiet = (q) => { g['_lmReplayQuiet'] = q; };
+        return { lm, app, log, el, scope, runMs, die, spawn, gameOver, quiet, now: () => nowMs };
     };
     const death1 = 'history@1,ev:death@1,playerDied@1,relayDeath@1,lifeEnded@1';
     const r = {};
@@ -14776,6 +14785,97 @@ pending.push((async () => {
     }
     catch (err) {
         check('#232 ARCH-03 D5: the deferred death fixture runs', false, err instanceof Error ? (err.stack || err.message) : String(err));
+    }
+    /* #232 ARCH-03 contract item 2: one death per life, recorded against the life it ends (the main
+     * connection's _lmLife), not a 3 s window: a second report of a death is dropped however late it comes,
+     * a new life's death however soon. Item 4: a life that ends with flushData (a server change, a replay's
+     * world reset) is lost, not dead. Other servers than Expanding Land: the death at once (cell removal or
+     * game-over packet, the real _lmOwnDeathCheck and _lmOp102GameOver). */
+    const q = {};
+    try {
+        /* another server (not Expanding Land): no deferred death */
+        const other = () => { const x = make(); x.el.on = false; x.lm.serverType = 'agario'; return x; };
+        const dead = (log) => log.filter((x) => /^(history|ev:death|playerDied|relayDeath|lifeEnded|autoResp)/.test(x)).join();
+        const deathOf = (n) => 'history@' + n + ',ev:death@' + n + ',playerDied@' + n + ',relayDeath@' + n + ',lifeEnded@' + n + ',autoResp';
+        /* the last own cell removed, the game-over packet 5 s later (two reports of one death, over 3 s apart) */
+        const a = other();
+        a.die();
+        a.runMs(5000);
+        a.gameOver();
+        a.runMs(1000);
+        q['cellsThen62'] = a.log.join();
+        const cellsThen62 = dead(a.log) === deathOf(1) && a.log.indexOf('gameOver') > 0;
+        /* the game-over packet first (still playing), the last cell removed 4 s later */
+        const b = other();
+        b.gameOver();
+        b.runMs(4000);
+        b.die();
+        q['gameOverThenCells'] = b.log.join();
+        const gameOverThenCells = dead(b.log) === deathOf(1);
+        /* a death right after its spawn (spawn kill), then a quick third life; late reports of each are dropped */
+        const c = other();
+        c.die();
+        c.runMs(150);
+        c.spawn(31);
+        c.runMs(50);
+        c.die();
+        c.gameOver();
+        c.runMs(100);
+        c.spawn(32);
+        c.runMs(10);
+        c.gameOver();
+        c.die();
+        c.runMs(5000);
+        c.gameOver();
+        q['quick'] = c.log.join();
+        const quick = dead(c.log) === [deathOf(1), deathOf(2), deathOf(3)].join();
+        /* P1 dies while a multibox unit of ours lives (scope 'unit': the main-only reset): its second report is
+         * dropped, its next life's death handled; every event is the main connection's */
+        const d = other();
+        d.scope.v = 'unit';
+        d.die();
+        d.runMs(4000);
+        d.gameOver();
+        d.spawn(41);
+        d.die();
+        d.gameOver();
+        q['unit'] = d.log.join();
+        const unit = dead(d.log) === [deathOf(1), deathOf(2)].join() && d.log.filter((x) => x === 'mainOnlyReset').length === 2 &&
+            d.log.every((x) => x.indexOf(':other') < 0);
+        /* lost, not dead: a server change (flushData) ends life 1 without any death consequence; life 2's death once */
+        const e = other();
+        e.app.flushData();
+        e.runMs(100);
+        const lostQuiet = e.log.length === 0 && e.lm.play === false;
+        e.spawn(51);
+        e.die();
+        e.gameOver();
+        q['lost'] = e.log.join();
+        const lost = lostQuiet && dead(e.log) === deathOf(2);
+        /* Replay Studio: a seek back before the death (the world reset's flushData, the checkpoint's play, the
+         * same life) plays that death again, once; a quiet seek over a death skips it and its other report */
+        const f = other();
+        const seekBack = () => { f.app.flushData(true); f.lm.play = true; f.lm.playerCells = [{}]; f.lm.removePlayerCell = false; };
+        f.die();
+        f.gameOver();
+        f.quiet(1);
+        seekBack();
+        f.quiet(0);
+        f.die();
+        f.gameOver();
+        f.quiet(1);
+        seekBack();
+        f.die();
+        f.quiet(0);
+        f.gameOver();
+        f.runMs(5000);
+        f.gameOver();
+        q['replay'] = f.log.join();
+        const replay = dead(f.log) === [deathOf(1), deathOf(1)].join() && f.lm._lmLife === 1;
+        check('#232 ARCH-03 one death per life: two reports of a death 4-5 s apart (cells, game over, either order) handled once; a spawn kill and a quick next life each once, late reports dropped; P1 beside a living unit; a lost life (flushData) has no death and the next life\'s death once; a replay seek back plays the death again once, a quiet seek over it skips its other report', cellsThen62 && gameOverThenCells && quick && unit && lost && replay, JSON.stringify(q));
+    }
+    catch (err) {
+        check('#232 ARCH-03 one death per life: the fixture runs', false, err instanceof Error ? (err.stack || err.message) : String(err));
     }
 })();
 /* #146 LM-CONCEPT-PARTY-01..03, the party of the game server's address (the real createServerToken of

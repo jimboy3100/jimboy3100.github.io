@@ -14,7 +14,7 @@
         onPlayerSpawn() {
             /* a spawn Replay Studio handles again to rebuild (lmReplayChatCut): the playing state
              * only, no spawn handling, effects, events or retries */
-            if (window._lmReplayQuiet) { ogario.play = true; this._lmLastDeathAt = 0; return; }
+            if (window._lmReplayQuiet) { ogario.play = true; return; }
             var app = this;
             var spawnConn = window.legendmod;
             if (!spawnConn) return;
@@ -38,10 +38,8 @@
                     spawnConn.socket === spawnSock && spawnConn._lmLife === spawnLife &&
                     (app._lmSpawnGen || 0) === spawnGen && !!ogario.play;
             };
-            /* a new life: its death must be handled even within 3 s of the previous one
-             * (the 3 s window only merges the two reports of the SAME death; a spawn-kill
-             * got no death handling: no auto-respawn, no menu) */
-            this._lmLastDeathAt = 0;
+            /* a new life (_lmLife counted by the spawn): its death is handled however soon it comes
+             * (onPlayerDeath merges only the reports of the same life's death) */
             if (window.legendmod) legendmod._lmKiller = null;
             if (window.legendmod) { legendmod._lmSpecLb = null; legendmod._lmSpecCell = null; }
             if (!this._lmLifeStartAt) { this._lmLifeStartAt = Date.now(); this._lmMassHist = []; this._lmMassStride = 1; this._lmMassAcc = 0; this._lmMassAccN = 0; }
@@ -242,18 +240,26 @@
             this._lmSpawnTries = 0;
             var _drDeath = (typeof drawRender !== 'undefined' && drawRender) || (typeof window !== 'undefined' && window.drawRender);
             if (_drDeath && typeof _drDeath._lmClearPendingSpawn === 'function') _drDeath._lmClearPendingSpawn(1);
+            /* #232 ARCH-03: one death per life. updateCells (last own cell removed) and the official
+             * game-over packet (protobuf 62) both report the same death, at any interval: it is handled
+             * once, for the life it ends (the main connection's _lmLife, counted at each spawn). A
+             * later report of that life is dropped however late it comes (no 3 s window any more); a
+             * new life's death, however soon after its spawn, is always handled. flushData (the life
+             * ended without a death: a server change, a replay's world reset) clears the record. */
+            var _lmDeathConn = window.legendmod || null, _lmDeathLife = _lmDeathConn ? (+_lmDeathConn._lmLife || 0) : 0;
+            var _lmDeathDone = this._lmDeathOf;
+            var _lmDeathSeen = !!_lmDeathDone && _lmDeathDone.conn === _lmDeathConn && _lmDeathDone.life === _lmDeathLife;
+            this._lmDeathOf = { conn: _lmDeathConn, life: _lmDeathLife };
             /* a death Replay Studio handles again to rebuild (lmReplayChatCut): the playing state
-             * only, no death handling, events or respawn */
+             * only, no death handling, events or respawn. That life's death is skipped over, not
+             * pending: a later report of it (the other packet) is not handled either */
             if (window._lmReplayQuiet) {
                 ogario.play = false; ogario.playerColor = null; ogario.playerMass = 0; ogario.playerScore = 0;
                 this._lmLifeStartAt = 0;
                 return;
             }
-            /* updateCells (last own cell removed) and the official game-over packet
-             * (protobuf 62) both report the same death; handle it once. */
+            if (_lmDeathSeen) return;
             var _lmNow = Date.now();
-            if (this._lmLastDeathAt && _lmNow - this._lmLastDeathAt < 3000 && !ogario.play) return;
-            this._lmLastDeathAt = _lmNow;
             /* this life's time alive: first own cell to none left (the game-over packet can come
              * before the last cell goes; the life ends here then) */
             var _lmAliveMs = lmTimeAlive(window.legendmod, 0, _lmNow);

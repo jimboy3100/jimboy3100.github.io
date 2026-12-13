@@ -82,6 +82,9 @@
             if (!keepSkins) this.flushSkinsMap();
             this.flushChatData();
             this.cancelTargeting();
+            /* the life ends here without a death (lost, #232 ARCH-03): a death handled before is no
+             * longer this life's record, so a replay seek that plays it again handles it again */
+            this._lmDeathOf = null;
             ogario.play = false;
             ogario.playerColor = null;
         },
