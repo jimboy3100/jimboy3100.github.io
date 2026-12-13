@@ -90,7 +90,7 @@
                 document.head.appendChild(st);
             }
         },
-        addInputBox(id, name, holder, callback) {
+        addInputBox(id, name, holder, _callback) {
             var _i18nMap: Record<string, string> = { customBgSectorsSymbol: 'settings.customBgSectorsSymbol' };
             var _i18nKey = _i18nMap[name] || '';
             var _lbl = textLanguage[name] || (_i18nKey ? lmT(_i18nKey) : '') || name;
@@ -104,12 +104,15 @@
             /** @type {number | null} */
             var _lmT: number | null = null;
             /** @param {HTMLInputElement} el */
+            /* #232 ARCH-01: through setSettings like a switch: the value fitted (lmSettingWrite: an old sound
+             * address mapped), the player's choice under an override, the copy in ogario, settingApplied, the
+             * save; the key's case there runs the box's setter (_callback) when the value changed (each box
+             * has one: settings.js checks it). The text was written here unchecked, and the setter and a
+             * save ran even for the same text. */
             var apply = function (el: HTMLInputElement) {
                 clearTimeout(_lmT);
                 _lmT = null;
-                /** @type {LmSettingsByName} */ ((defaultmapsettings) as LmSettingsByName)[/** @type {string} */ ((name) as string)] = el.value;
-                app[callback]();
-                app.saveSettings(defaultmapsettings, 'ogarioSettings');
+                app.setSettings(name, el.value);
             };
             $('#' + name).on('input', /** @this {HTMLInputElement} */ function (this: HTMLInputElement) {
                 var el = this;
@@ -203,9 +206,8 @@
                 var _lmFit = lmSettingValue(name, _lmCur);
                 if (_lmFit === undefined) _lmFit = LM_SETTINGS_DEFAULTS[name];
                 else if (!_lmRule && typeof _lmFit === 'number') _lmFit = Math.min(_lmMax, Math.max(_lmMin, _lmFit));
-                if (_lmFit !== _lmCur) {
-                    /** @type {LmSettingsByName} */ ((defaultmapsettings) as LmSettingsByName)[/** @type {string} */ ((name) as string)] = _lmFit;
-                    if (ogario.hasOwnProperty(name)) ogario[String(name)] = _lmFit;
+                /* a repair (#232 ARCH-01 lmSettingWrite: with its copy in ogario), then saved */
+                if (_lmFit !== _lmCur && lmSettingWrite(name, _lmFit, 'repair')) {
                     try { app.saveSettings(defaultmapsettings, 'ogarioSettings'); } catch (eFit) { }
                 }
             }

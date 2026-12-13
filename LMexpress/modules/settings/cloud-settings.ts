@@ -62,26 +62,38 @@
         return false;
     }
 
+    /* #232 ARCH-04: the deadline of a request of the settings buttons (the upload, the download and its
+     * legacy copies, the clearing of the legacy copies after an upload): one whole export (some hundred kB
+     * at most) over a slow phone connection; a request with no answer by then ends like a network error,
+     * so no button's request waits for good. The Daily Challenges award copy (live-game.ts) gives its own. */
+    var CLOUD_REQUEST_MS = 30000;
     /** @param {string} method @param {Record<string, string>} headers @param {string | null} body
      * @param {(x: XMLHttpRequest | null) => void} cb
-     * @param {number} [timeoutMs] a deadline (the Daily Challenges award copy, live-game.ts): after it cb gets
-     *        null, like a network error; without it the request waits as before (the settings buttons).
-     *        cb is called once. */
-    function _lmCloudRequest(method: string, headers: Record<string, string>, body: string | null, cb: (x: XMLHttpRequest | null) => void, timeoutMs?: number) {
-        var done = false;
+     * @param {number} [timeoutMs] the deadline (default CLOUD_REQUEST_MS): after it cb gets null, like a
+     *        network error. cb is called once: the answer, an error or the deadline, whichever comes first
+     *        (a late answer calls nothing); cancel() (a newer download) ends the request without calling cb. */
+    function _lmCloudRequest(method: string, headers: Record<string, string>, body: string | null, cb: (x: XMLHttpRequest | null) => void, timeoutMs?: number): LmCloudRequestHandle {
+        var done = false, req: XMLHttpRequest | null = null;
         var once = function (x: XMLHttpRequest | null) { if (done) return; done = true; cb(x); };
         try {
             var x = new XMLHttpRequest();
+            req = x;
             x.open(method, 'https://api.legendmod.ml/lm-settings', true);
             for (var h in headers) x.setRequestHeader(h, headers[h]);
             x.onload = function () { once(x); };
             x.onerror = function () { once(null); };
-            if (timeoutMs && timeoutMs > 0) {
-                x.timeout = timeoutMs;
-                x.ontimeout = function () { once(null); };
-            }
+            x.onabort = function () { once(null); };
+            x.timeout = timeoutMs && timeoutMs > 0 ? timeoutMs : CLOUD_REQUEST_MS;
+            x.ontimeout = function () { once(null); };
             x.send(body == null ? null : body);
         } catch (e) { once(null); }
+        return {
+            cancel: function () {
+                if (done) return;
+                done = true;
+                try { if (req) req.abort(); } catch (e) { }
+            }
+        };
     }
 
     /** @param {boolean} expired */
@@ -114,9 +126,13 @@
                 if (!x) { toastr.error(_lmxT('lmx.ex.cloudUploadNetwork')); return; }
                 if (x.status === 401) { _lmCloudNeedLogin(true); return; }
                 if (x.status !== 200) { toastr.error(_lmxT('lmx.ex.cloudUploadFailed', [x.status])); return; }
-                /* login: checked before the request (the closure loses the narrowing) */
-                postSNEZ("https://api.legendmod.ml/lm-settings", /** @type {LmCloudLogin} */ ((login) as LmCloudLogin).user, _lmCloudPass(''), '{}');
-                if (code) postSNEZ("https://api.legendmod.ml/lm-settings", /** @type {LmCloudLogin} */ ((login) as LmCloudLogin).user, _lmCloudPass(code), '{}');
+                /* login: checked before the request (the closure loses the narrowing). The legacy copies are
+                 * cleared through the same request (the same address and headers postSNEZ sent), so they end
+                 * by the deadline too; their answer changes nothing */
+                var user = /** @type {LmCloudLogin} */ ((login) as LmCloudLogin).user;
+                var cleared = function () { };
+                _lmCloudRequest('POST', { username: user, password: _lmCloudPass('') }, '{}', cleared);
+                if (code) _lmCloudRequest('POST', { username: user, password: _lmCloudPass(code) }, '{}', cleared);
                 toastr.info(_lmxT('lmx.ex.cloudSaved', [/** @type {LmCloudLogin} */ ((login) as LmCloudLogin).auth.indexOf('google:') === 0 ? 'Google' : 'Facebook']));
             }
         );
@@ -154,23 +170,43 @@
     /* the latest download: an older one's answer (or its legacy fallback) arriving later imports
      * nothing and asks nothing (#146 LM-ORG-01); it imported over the newer one and cleared its consent */
     var _downloadGen = 0;
+    /* #232 ARCH-04: ends the latest download's open request and its wait for an import; a newer download
+     * calls it first, so the older one's work stops instead of only being ignored when it answers */
+    var _downloadStop: (() => void) | null = null;
 
     function SNEZOgarDownload() {
         IdfromLegendmod();
         var login = _lmCloudLogin();
         if (!login) { _lmCloudNeedLogin(false); return; }
+        if (_downloadStop) { var stopOld = _downloadStop; _downloadStop = null; stopOld(); }
         var gen = ++_downloadGen;
         var superseded = function () { return gen !== _downloadGen; };
+        var open: LmCloudRequestHandle | null = null, unwait: (() => void) | null = null;
+        _downloadStop = function () {
+            if (open) open.cancel();
+            open = null;
+            if (unwait) unwait();
+            unwait = null;
+        };
         var empty = /** @param {XMLHttpRequest} x */ function (x: XMLHttpRequest) {
             var b = String(x.response || '').trim();
             return x.status === 404 || (x.status === 200 && (b === '' || b === '{}' || b === '%7B%7D'));
         };
         var apply = /** @param {XMLHttpRequest} x */ function (x: XMLHttpRequest) {
-            if (superseded()) return;
-            if (LM.settings && typeof LM.settings.isImportPending === 'function' && LM.settings.isImportPending() && typeof setTimeout === 'function') {
-                setTimeout(function () { apply(x); }, 30);
+            open = null;
+            /* the request and the account again before it waits, and again when the wait ends (below) */
+            if (superseded() || !cloudLoginStillCurrent(/** @type {LmCloudLogin} */ ((login) as LmCloudLogin))) return;
+            var S = LM.settings;
+            if (S && typeof S.isImportPending === 'function' && S.isImportPending()) {
+                /* an import is in its transaction (settings-ui.ts, its 100 ms timer): this download's consent
+                 * and import wait for its end (afterImport: once it completed or was rolled back), not a 30 ms
+                 * poll; the consent of that import is its own. A settings-ui without afterImport (never on the
+                 * page: the two files load together): nothing imported */
+                if (typeof S.afterImport !== 'function') { toastr.error(_lmxT('lmx.ex.cloudLoadFailed')); return; }
+                unwait = S.afterImport(function () { unwait = null; apply(x); });
                 return;
             }
+            if (gen === _downloadGen) _downloadStop = null;
             var _decoded;
             try { _decoded = decodeURIComponent(x.response); } catch (_e) { _decoded = unescape(x.response); }
             var filtered = _lmCloudSettingsFilter(_decoded);
@@ -199,13 +235,15 @@
             if (superseded() || !cloudLoginStillCurrent(/** @type {LmCloudLogin} */ ((login) as LmCloudLogin))) return;
             if (!legacy.length) { toastr.warning(_lmxT('lmx.ex.cloudNone')); return; }
             /* login: checked above; legacy: not empty (checked just before) */
-            _lmCloudRequest('GET', { username: /** @type {LmCloudLogin} */ ((login) as LmCloudLogin).user, password: /** @type {string} */ ((legacy.shift()) as string) }, null, function (x) {
+            open = _lmCloudRequest('GET', { username: /** @type {LmCloudLogin} */ ((login) as LmCloudLogin).user, password: /** @type {string} */ ((legacy.shift()) as string) }, null, function (x) {
+                open = null;
                 if (superseded() || !cloudLoginStillCurrent(/** @type {LmCloudLogin} */ ((login) as LmCloudLogin))) return;
                 if (!x || x.status !== 200 || empty(x)) return nextLegacy();
                 apply(x);
             });
         };
-        _lmCloudRequest('GET', { username: login.user, 'lm-auth': login.auth }, null, function (x) {
+        open = _lmCloudRequest('GET', { username: login.user, 'lm-auth': login.auth }, null, function (x) {
+            open = null;
             if (superseded() || !cloudLoginStillCurrent(/** @type {LmCloudLogin} */ ((login) as LmCloudLogin))) return;
             if (!x) { toastr.error(_lmxT('lmx.ex.cloudLoadNetwork')); return; }
             if (x.status === 401) { _lmCloudNeedLogin(true); return; }

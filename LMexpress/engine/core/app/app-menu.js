@@ -493,9 +493,8 @@
                 if (Array.isArray(profiles) && profiles.length >= 10 && profiles.length <= 54) {
                     if (defaultmapsettings.profileNumber !== profiles.length)
                         fail('profileNumber');
+                    /* with its copy in ogario (lmSettingWrite) */
                     lmSettingSet('profileNumber', profiles.length, 'import', false);
-                    if (ogario.hasOwnProperty('profileNumber'))
-                        ogario.profileNumber = profiles.length;
                     try {
                         $('#profileNumber-slider').val(profiles.length);
                         $('#profileNumber-value').text(profiles.length);
@@ -538,7 +537,9 @@
                                     fail(k);
                             }
                             catch (e) {
-                                /** @type {LmSettingsByName} */ (defaultmapsettings)[k] = sv[k];
+                                /* its effects threw: the value is still taken, through the one validated write
+                                 * (#232 ARCH-01: the raw imported value was written here, unchecked) */
+                                lmSettingWrite(k, sv[k], 'user');
                                 fail(k);
                             }
                             finally {
@@ -1000,41 +1001,24 @@
             function isSettingKey(k) {
                 return Object.prototype.hasOwnProperty.call(LM_SETTINGS_DEFAULTS, k);
             }
-            /* Mass format 0 of older scripts: "as Short mass", i.e. the 12.3k or exact it shows now.
-             * Only the number 0 or the text "0": false, " " or [] also made 0 and switched an
-             * auto mass format to 12.3k; they are refused below like any other wrong value. */
-            if (id === 'massFormat' && (checked === 0 || (typeof checked === 'string' && checked.trim() !== '' && Number(checked) === 0)))
-                checked = defaultmapsettings.massFormat === 1 ? 1 : 2;
-            /* "Jelly physics" of older scripts, imports and Undo copies: the cell physics choice it
-             * gives (true Jelly; false Classic from Jelly, else unchanged: lmCellPhysicsFromJelly, #126) */
-            if (id === 'jellyPhisycs' && null !== checked) {
-                var _lmJm = lmCellPhysicsFromJelly(checked, defaultmapsettings.cellPhysicsMode);
-                if (_lmJm === undefined)
-                    return;
-                id = 'cellPhysicsMode';
-                checked = _lmJm;
-            }
-            /* scripts call this too: a known setting takes only a value that fits it (LM_SETTINGS_SCHEMA) */
-            if (null !== checked && isSettingKey(id)) {
-                checked = lmSettingValue(id, checked);
-                if (checked === undefined)
-                    return;
-            }
-            if (defaultmapsettings.hasOwnProperty(id) && null !== checked) {
-                //switch (defaultmapsettings[id] = checked, ogario.hasOwnProperty(id) && (ogario[id] = checked), id) {
+            /* #232 ARCH-01: the one validated write (lmSettingWrite, setting-writer.js) maps the old keys and
+             * values ("Jelly physics" of older scripts, imports and Undo copies: the cell physics choice it
+             * gives, #126; Mass format 0: the 12.3k or exact it shows now), fits the value to the setting
+             * (scripts call this too: LM_SETTINGS_SCHEMA), writes it with its copies (the old switch, ogario)
+             * and keeps it as the player's choice under a session override; a value it refuses changes
+             * nothing. This method adds what a change by the player does: the effects, settingApplied, the
+             * slider and the save. */
+            var _lmW = null === checked ? null : lmSettingWrite(id, checked, 'user');
+            if (_lmW) {
+                id = _lmW.key;
+                checked = _lmW.value;
                 /* the value before this call: a press of a Settings switch sends its old value first
                  * (Switchery in a label), so a notice is given only for a real change */
-                var _lmSetWas = /** @type {LmSettingsByName} */ (defaultmapsettings)[id];
-                /** @type {LmSettingsByName} */ (defaultmapsettings)[id] = checked;
-                if (ogario.hasOwnProperty(id)) {
-                    ogario[id] = checked;
-                }
-                if (typeof lmSettingsHeldChoice === 'function')
-                    lmSettingsHeldChoice(id, checked);
+                var _lmSetWas = _lmW.previous;
                 /* the same value again (a script, a profile, an older caller): the effects that
                  * belong to a change (canvas resize, HUD shown, notices) are not run again; the
                  * save below still stores it */
-                var _lmSame = _lmSetWas === checked;
+                var _lmSame = _lmW.same;
                 /* its switch or dropdown shows the value without running anything (a slider: below) */
                 this._lmOptionUi(id);
                 switch (id) {
@@ -1233,14 +1217,10 @@
                     case 'massFormat':
                         this._lmChoiceSync('massFormat');
                         break;
-                    /* the cell physics (#126): its copy jellyPhisycs follows (also in ogario), the player's
-                     * choice under an override (autoplay), its dropdown; the renderer reads it per frame
-                     * (render-frame.js _lmFrameJelly), so a switch needs no reload */
+                    /* the cell physics (#126): its copy jellyPhisycs (also in ogario) and the player's choice
+                     * under an override (autoplay) followed in lmSettingWrite; here its dropdown. The renderer
+                     * reads it per frame (render-frame.js _lmFrameJelly), so a switch needs no reload */
                     case 'cellPhysicsMode':
-                        lmCellPhysicsSync(defaultmapsettings);
-                        if (ogario.hasOwnProperty('jellyPhisycs'))
-                            ogario['jellyPhisycs'] = defaultmapsettings.jellyPhisycs;
-                        lmSettingsHeldChoice('cellPhysicsMode', checked);
                         this._lmChoiceSync('cellPhysicsMode');
                         break;
                     case 'virMassShots':

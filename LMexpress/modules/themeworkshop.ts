@@ -786,7 +786,10 @@
         if (!s || !map) return changed;
         SOUND_KEYS.forEach(function (k) {
             if (!has(map, k) || s[k] === map[k]) return;
-            s[k] = map[k];
+            /* #232 ARCH-01: a preview through the one validated write (not the player's choice, copy in
+             * ogario); the values passed soundValue (the same lmSettingValue) already */
+            if (typeof W.lmSettingWrite === 'function') { if (!W.lmSettingWrite(k, map[k], 'preview')) return; }
+            else s[k] = map[k];
             changed.push(k);
             try { $('#' + k).val(map[k]); } catch (e) { }
             try { if (app && typeof app[SOUND_SETTERS[k]] === 'function') app[SOUND_SETTERS[k]](); } catch (e) { }

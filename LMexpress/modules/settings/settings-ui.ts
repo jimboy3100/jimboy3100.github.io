@@ -155,6 +155,25 @@
      * Legend Mod part again over the first one's transaction (no language switch, no Reload offer,
      * the wrong backup) and ran the main import twice */
     var importPending = false;
+    /* #232 ARCH-04: what waits for the end of the import in its transaction (a cloud download that came
+     * meanwhile: cloud-settings.ts), told once it completed or was rolled back and its consent cleared, in
+     * the order they came; at most IMPORT_WAITERS_MAX (the oldest goes: only the latest download imports) */
+    var IMPORT_WAITERS_MAX = 4;
+    var importWaiters: Array<() => void> = [];
+    /* fn now when no import waits for its timer, else at its end; returns what takes fn off the list */
+    function afterImport(fn: () => void): () => void {
+        if (!importPending) { fn(); return function () { }; }
+        importWaiters.push(fn);
+        if (importWaiters.length > IMPORT_WAITERS_MAX) importWaiters.shift();
+        return function () { importWaiters = importWaiters.filter(function (f) { return f !== fn; }); };
+    }
+    function importSettled() {
+        var ws = importWaiters;
+        importWaiters = [];
+        for (var i = 0; i < ws.length; i++) {
+            try { ws[i]!(); } catch (e) { }
+        }
+    }
     /* a Switchery instance */
     function LegendSettingsImport(switcheryLegendSwitch2: { isChecked?(): boolean } | undefined) {
         if (importPending) return;
@@ -202,6 +221,7 @@
                     // If the main handler never took ownership, undo this partial import.
                     if (LM.settings && typeof LM.settings.importTx === 'function') LM.settings.importTx(true);
                     window._lmCloudConfirmedScripts = {};
+                    importSettled();
                 }
             }, 100);
         } else {
@@ -538,6 +558,7 @@
 
     LM.settings.initUI         = LegendSettingsfirst;
     LM.settings.isImportPending = function () { return importPending; };
+    LM.settings.afterImport    = afterImport;
     LM.settings.firstAPI       = LegendSettingsfirstAPI;
     LM.settings.importSettings = LegendSettingsImport;
     if (typeof window.LegendSettingsfirst !== 'function')    window.LegendSettingsfirst    = LegendSettingsfirst;

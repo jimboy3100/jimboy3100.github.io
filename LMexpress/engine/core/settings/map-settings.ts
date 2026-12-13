@@ -375,7 +375,7 @@ var LM_SETTINGS_DEFAULTS: Readonly<LmSettingsValues> = Object.freeze(Object.assi
 /** @type {Readonly<Record<LmSettingKey, LmSettingRule>>} */
 var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.freeze({
     webgl2Acceleration: { owner: 'graphics', alias: 'renderBackend', consumers: ['render-backend-pref'] },
-    jellyPhisycs: { owner: 'graphics', alias: 'cellPhysicsMode', consumers: ['app-menu-build', 'render-2d-pixi-removed', 'render-el-map', 'render-pixi-cells', 'render-scene-gate', 'render-pixi-skin-gpu', 'render-pixi-shape-pack', 'render-pixi-label-atlas', 'map-settings', 'cell-model', 'app-menu'] },
+    jellyPhisycs: { owner: 'graphics', alias: 'cellPhysicsMode', consumers: ['app-menu-build', 'render-2d-pixi-removed', 'render-el-map', 'render-pixi-cells', 'render-scene-gate', 'render-pixi-skin-gpu', 'render-pixi-shape-pack', 'render-pixi-label-atlas', 'map-settings', 'cell-model'] },
     menuSounds: { owner: 'sounds', consumers: ['app-audio', 'app-ui-bindings'] },
     cellPhysicsMode: { owner: 'graphics', choices: ['classic', 'jelly', 'liquid'], from: ['jellyPhisycs'], consumers: ['app-menu', 'app-menu-build', 'map-settings', 'setting-writer', 'auto-join', 'render-2d-pixi-removed', 'render-el-map', 'render-pixi-cells', 'render-pixi-label-atlas', 'render-pixi-shape-pack', 'render-pixi-skin-gpu', 'render-scene-gate', 'cell-model', 'mergetimer'] },
     accessoryPhysics: { owner: 'effects', consumers: ['cell-model', 'app-menu-build', 'map-settings'] },
@@ -498,7 +498,7 @@ var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.f
     hudEdgeTeammates: { owner: 'hud helpers (modules/hudhelpers)', consumers: ['hudhelpers'] },
     hudEdgeThreats: { owner: 'hud helpers (modules/hudhelpers)', consumers: ['hudhelpers'] },
     /* 0 ("as Short mass") of older versions is folded before the check (lmFoldLegacySettings) */
-    massFormat: { owner: 'mass', range: [1, 3, 1], from: ['shortMass'], consumers: ['app-menu', 'app-minimap', 'app-menu-build', 'render-scene-gate', 'render-pixi-label-atlas', 'map-settings', 'cell-labels', 'match-results', 'hudhelpers'] },
+    massFormat: { owner: 'mass', range: [1, 3, 1], from: ['shortMass'], consumers: ['app-menu', 'app-minimap', 'app-menu-build', 'render-scene-gate', 'render-pixi-label-atlas', 'map-settings', 'cell-labels', 'match-results', 'hudhelpers', 'setting-writer'] },
     virusesRange: { owner: 'helpers', consumers: ['app-menu-build', 'render-frame', 'agar-world-updates', 'private-world-updates', 'senpa', 'spect', 'auto-join'] },
     namesStroke: { owner: 'names', consumers: ['render-2d-overlays', 'render-frame', 'render-scene-gate', 'render-pixi-label-atlas', 'cell-labels'] },
     fitLongNames: { owner: 'names', consumers: ['render-pixi-label-atlas', 'render-2d-overlays', 'cell-labels'] },

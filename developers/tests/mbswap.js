@@ -6277,6 +6277,12 @@ const p1Lobby = (c) => {
     menuRec['lmEffectiveAutoRespawn'] = () => e02.ctx.defaultmapsettings.autoResp && e02.ctx.defaultmapsettings.mbAutoRespawn;
     menuRec['LM_SETTINGS_DEFAULTS'] = { autoResp: false, mbAutoRespawn: false };
     menuRec['lmSettingValue'] = (_k, v) => v;
+    /* setting-writer.js lmSettingWrite (#232 ARCH-01), the one write setSettings makes: here only the write */
+    menuRec['lmSettingWrite'] = (k, v) => {
+        const s = e02.ctx.defaultmapsettings, p = s[k];
+        s[k] = v;
+        return { key: k, value: v, previous: p, same: p === v };
+    };
     menuRec['ogario'] = {};
     menuRec['lmT'] = (k) => k;
     vm.runInContext('var appMenuTest = { setAutoResp() {}, _lmOptionUi() {}, _lmSettingsSaveSoon() {}, saveSettings() {},\n' + setSettingsBody + ' };', e02.ctx);

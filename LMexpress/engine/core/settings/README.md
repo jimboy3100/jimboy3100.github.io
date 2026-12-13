@@ -14,7 +14,16 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
   `lmSettingsOverride(owner, map)` forces values that readers see while `lmSettingsUserView()` (save,
   load commit, export) keeps the player's, `lmSettingsClearOverrides(owner)` gives them back; autoplay
   (`lmSetAutoPlay`, `auto-join.js`) is its owner (the `?autoplayplayer=` launch settings; autoplay forces no
-  display, #129).
+  display, #129). `lmSettingWrite(key, value, mode)` (#232 ARCH-01) is the one validated write under every
+  writer (`lmSettingSet`, `application.setSettings`, `loadSettings`, a slider fitted to its range,
+  `syncHotkeyOption`, the gamepad tuning, the Dying Light options, the old mouse switch migration, the Theme
+  Workshop's sound preview): it maps the old keys and values (`jellyPhisycs`, Mass format 0), fits the value
+  (`lmSettingValue`), writes it with its copies (the old Jelly switch, `window.ogario`) and runs nothing else.
+  `mode` is what the write is: `load` (a stored value: a held key keeps its forced value unless the player's
+  stored one changed), `repair` (the owner fits or puts back a value), `preview` (shown for a while, not the
+  player's), `user` (the player's choice, kept under an override). Effects and `settingApplied` stay in
+  `setSettings` (once per call), the save and the one `settingsChange` per changed key in `saveSettings`, a
+  batch (preset, Undo, import, hotkey toggles) saves once at its end.
 - `render-backend-pref.js` (loaded just after `setting-writer.js`): the renderer setting `renderBackend`:
   `lmRenderBackendPref`, its fold `lmFoldRenderBackend` (called by `lmFoldLegacySettings`) and notice
   `lmRenderBackendNote`, the Renderer select (`lmRenderBackendMenu`) and its change (a `settingApplied` listener of
@@ -30,7 +39,10 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
   same `Settings` object (ARCH-A16), so this folder stays data-only (boundaries rule `settings-dom`).
 - Saving: `application.saveSettings(option, name)` in `../app/app-settings-storage.js`.
 - Export / import and cloud copies: `LMexpress/modules/settings/` (`settings-io.js`, `settings-ui.js`,
-  `cloud-settings.js`).
+  `cloud-settings.js`). Every cloud request ends by a deadline (30 s for the settings buttons, the Daily
+  Challenges award copy gives its own) with one outcome; a download answered during an import waits for that
+  import's end (`LM.settings.afterImport`, settings-ui.js) and checks the account again before it asks for
+  consent or imports; a newer download ends the older one's request and wait (#232 ARCH-04).
 
 ## Responsibilities
 
@@ -53,7 +65,8 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
   (`lmFoldLegacySettings`, `from`; old mouse switches: `hotkeysSetup.migrateMouseControls` in
   `../input/hotkeys-setup.js`). A new migration is another fold of this kind (and a `from` entry),
   never a second loader; an old key read by scripts stays as an `alias`.
-- Every change path (switch, slider, text box, select, hotkey toggle, preset, gamepad, import) saves
+- Every change path (switch, slider, text box, select, hotkey toggle, preset, gamepad, import) writes
+  through `lmSettingWrite` (no file writes `defaultmapsettings` itself: `settings.js` checks it) and saves
   through `application.saveSettings(defaultmapsettings, 'ogarioSettings')`; `lmSettingsCommit` compares
   with the last save and emits `settingsChange` only for changed keys.
   A slider being dragged and the setting toggles of hotkeys, the gamepad and HUD buttons

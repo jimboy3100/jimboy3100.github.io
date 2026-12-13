@@ -158,11 +158,11 @@
         /* key: one of OPT_KEYS from here on (checked above) */
         /** @type {boolean | number | string | undefined} */
         var v = el.type === 'checkbox' ? !!el.checked : el.type === 'range' ? Number(el.value) / 100 : String(el.value);
-        if (typeof window.lmSettingValue === 'function')
-            v = window.lmSettingValue(/** @type {LmDlOptKey} */ (key), v);
-        if (v === undefined)
+        /* #232 ARCH-01: the one validated write (fitted: lmSettingValue; the player's choice), then saved */
+        var w = lmSettingWrite(/** @type {LmDlOptKey} */ (key), v, 'user');
+        if (!w)
             return false;
-        /** @type {Record<LmDlOptKey, unknown>} */ (defaultmapsettings)[ /** @type {LmDlOptKey} */(key)] = v;
+        v = w.value;
         try {
             application.saveSettings(defaultmapsettings, 'ogarioSettings');
         }

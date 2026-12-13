@@ -264,13 +264,18 @@
             this.syncMessageKey();
             if (this._lmHotkeysReadBlocked || (window.application && application._lmSettingsReadBlocked) || !this._lmCommitBindings())
                 return bound;
-            on.forEach(function (m) { s[m[0]] = false; });
+            /* a migration and its rollback: repairs of the one validated write (#232 ARCH-01) */
+            var put = function (k, v) { if (typeof lmSettingWrite === 'function')
+                lmSettingWrite(k, v, 'repair');
+            else
+                s[k] = v; };
+            on.forEach(function (m) { put(m[0], false); });
             try {
                 if (window.application && typeof application.saveSettings === 'function' && application.saveSettings(s, 'ogarioSettings') === false)
                     throw new Error('Settings persistence blocked');
             }
             catch (e) {
-                on.forEach(function (m) { s[m[0]] = true; });
+                on.forEach(function (m) { put(m[0], true); });
                 /* the refused save had announced them off (settingsChange): announce them on again */
                 try {
                     lmSettingsCommit(lmSettingsUserView());

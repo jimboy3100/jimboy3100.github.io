@@ -8,7 +8,6 @@
 (function () {
     var application = /** @type {LmApplication} */ (window.application);
     var Settings = window.Settings;
-    var ogario = window.ogario;
     window._lmMergeDescriptors(application, {
         loadSettings() {
             this._lmSettingsLoadPending = false;
@@ -95,19 +94,14 @@
             }
             for (const option in defaultmapsettings) {
                 if (defaultmapsettings.hasOwnProperty(option)) {
-                    if (settings && Object.prototype.hasOwnProperty.call(settings, option)) {
-                        /* a stored "false" was truthy and a stored NaN broke the maths: such a value keeps the default */
-                        var _lmLoaded = lmSettingValue(option, settings[option]);
-                        /* a key a session override holds keeps its forced value unless the player's stored value changed (STATE-10) */
-                        if (_lmLoaded !== undefined && typeof lmSettingsHeldKeep === 'function' && lmSettingsHeldKeep(option, _lmLoaded))
-                            _lmLoaded = undefined;
-                        /* option: a key of defaultmapsettings (hasOwnProperty) */
-                        if (_lmLoaded !== undefined) /** @type {Record<LmSettingKey, unknown>} */
-                            (defaultmapsettings)[ /** @type {LmSettingKey} */(option)] = _lmLoaded;
-                    }
-                    if (ogario.hasOwnProperty(option)) {
-                        ogario[option] = defaultmapsettings[ /** @type {LmSettingKey} */(option)];
-                    }
+                    /* #232 ARCH-01: through the one validated write (lmSettingWrite, setting-writer.js) as a load:
+                     * a stored "false" was truthy and a stored NaN broke the maths, so a value that does not fit
+                     * keeps the default; a key a session override holds keeps its forced value unless the
+                     * player's stored value changed (STATE-10); the copy on ogario follows */
+                    if (settings && Object.prototype.hasOwnProperty.call(settings, option) && lmSettingWrite(option, settings[option], 'load'))
+                        continue;
+                    /* not stored, refused or kept: the copy on ogario still shows the value in effect */
+                    lmSettingMirror(/** @type {LmSettingKey} */ (option));
                 }
             }
             /* the key of the removed stopwatch (the old Tools tab button "Show Timer Calc.") is not used any more */

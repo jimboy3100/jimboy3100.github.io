@@ -155,9 +155,10 @@
         /* key: one of OPT_KEYS from here on (checked above) */
         /** @type {boolean | number | string | undefined} */
         var v: boolean | number | string | undefined = el.type === 'checkbox' ? !!el.checked : el.type === 'range' ? Number(el.value) / 100 : String(el.value);
-        if (typeof window.lmSettingValue === 'function') v = window.lmSettingValue(/** @type {LmDlOptKey} */ ((key) as LmDlOptKey), v);
-        if (v === undefined) return false;
-        /** @type {Record<LmDlOptKey, unknown>} */ ((defaultmapsettings) as Record<LmDlOptKey, unknown>)[/** @type {LmDlOptKey} */ ((key) as LmDlOptKey)] = v;
+        /* #232 ARCH-01: the one validated write (fitted: lmSettingValue; the player's choice), then saved */
+        var w = lmSettingWrite(/** @type {LmDlOptKey} */ ((key) as LmDlOptKey), v, 'user');
+        if (!w) return false;
+        v = w.value as boolean | number | string;
         try { application.saveSettings(defaultmapsettings, 'ogarioSettings'); } catch (e) { }
         var api = window.LMDyingLight;
         if (key === 'dyingLightIntensity' && api && api._lm === 1) api.setIntensity(String(v));

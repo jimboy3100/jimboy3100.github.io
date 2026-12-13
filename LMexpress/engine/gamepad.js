@@ -327,8 +327,13 @@
         if (!s)
             return;
         var c = /** @type {Record<string, number | boolean>} */ (cleanOpts(o));
-        for (var k in c)
-            s[k] = c[k];
+        /* #232 ARCH-01: the one validated write (the player's choice under an override, the copy in ogario) */
+        for (var k in c) {
+            if (typeof window.lmSettingWrite === 'function')
+                window.lmSettingWrite(k, c[k], 'user');
+            else
+                s[k] = c[k];
+        }
         try {
             var a = window.application;
             if (a && a.saveSettings)

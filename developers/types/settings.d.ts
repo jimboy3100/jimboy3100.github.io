@@ -21,6 +21,17 @@ declare var defaultmapsettings: LmSettingsValues;
 /* lmSettingValue (a stored or imported value made to fit the setting, undefined when it cannot be used)
  * is typed where it is defined (map-settings.js, JSDoc @overload): a declaration here and the checked
  * function there would be two definitions of one function. */
+/* lmSettingWrite (setting-writer.js, #232 ARCH-01): what a write of a gameplay setting is. 'load': a stored
+ * value read again; 'repair': the owner fits or puts back a value; 'preview': a value shown for a while,
+ * not the player's; 'user': the player's (a script's, a preset's, an import's, Undo's) choice */
+type LmSettingWriteMode = 'load' | 'repair' | 'preview' | 'user';
+/* a write done: the key written (cellPhysicsMode for the old jellyPhisycs), the value, the one before, unchanged */
+interface LmSettingWriteResult {
+    readonly key: LmSettingKey;
+    readonly value: unknown;
+    readonly previous: unknown;
+    readonly same: boolean;
+}
 
 /* window.Settings (alias of the bare global Settings, engine/core/boot/lib-guard.js): the theme
  * object. settings-theme.js merges these members into it (_lmMergeDescriptors) and sets the few

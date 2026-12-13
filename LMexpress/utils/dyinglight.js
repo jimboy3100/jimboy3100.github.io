@@ -166,7 +166,11 @@
          * refused (application's _lmSettingsUnsaved, e.g. the settings turned it off) or the old
          * flag still there (a second turn-off would remove it unkept) */
         if (s.dyingLight !== on || W._lmSettingsUnsaved === true || flag !== null) {
-            s.dyingLight = on;
+            /* #232 ARCH-01: the one validated write where the engine is there */
+            if (typeof W.lmSettingWrite === 'function')
+                W.lmSettingWrite('dyingLight', on, 'user');
+            else
+                s.dyingLight = on;
             try {
                 if (W.application.saveSettings(s, 'ogarioSettings') === false)
                     ok = false;
@@ -649,11 +653,16 @@
                     /* the intensity chosen is its setting, saved like the control under the banner does */
                     var ms = W.defaultmapsettings;
                     if (yes && ms && typeof ms === 'object' && ms.dyingLightIntensity !== pick && !W._lmSettingsReload) {
-                        ms.dyingLightIntensity = /** @type {LmDlIntensity} one of INTENSITIES (names or the setting) */ (pick);
-                        try {
-                            W.application.saveSettings(ms, 'ogarioSettings');
+                        /* #232 ARCH-01: the one settings writer (fitted, the player's choice, saved) */
+                        if (typeof W.lmSettingSet === 'function')
+                            W.lmSettingSet('dyingLightIntensity', pick, 'dying light');
+                        else {
+                            ms.dyingLightIntensity = /** @type {LmDlIntensity} one of INTENSITIES (names or the setting) */ (pick);
+                            try {
+                                W.application.saveSettings(ms, 'ogarioSettings');
+                            }
+                            catch (e) { }
                         }
-                        catch (e) { }
                     }
                     resolve(!!yes);
                 }

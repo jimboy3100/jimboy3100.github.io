@@ -3438,9 +3438,195 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     x0.status = 200; x0.onload();
     req('GET', { username: 'u1' }, null, (x) => got.push(x));
     const x1 = xhrs[1] as FakeXhr;
-    check('#223 cloud request with a deadline: timeout set, a timed-out request calls back null once (its late answer nothing), headers as given; without one nothing changes',
-        x0.timeout === 15000 && got.length === 1 && got[0] === null && x0.headers['lm-record'] === 'daily-challenges' && x0.headers['lm-auth'] === 'facebook:tok' &&
-        x1.timeout === 0 && x1.ontimeout === null, J([x0.timeout, got, x0.headers, x1.timeout]));
+    /* #232 ARCH-04: a request of the settings buttons gets the default deadline (30 s) and ends once too */
+    x1.status = 200;
+    if (x1.ontimeout) x1.ontimeout();
+    x1.onload();
+    check('#223 cloud request with a deadline: timeout set, a timed-out request calls back null once (its late answer nothing), headers as given; #232 ARCH-04: without one the default 30 s deadline, one outcome',
+        x0.timeout === 15000 && got.length === 2 && got[0] === null && got[1] === null && x0.headers['lm-record'] === 'daily-challenges' && x0.headers['lm-auth'] === 'facebook:tok' &&
+        x1.timeout === 30000 && typeof x1.ontimeout === 'function', J([x0.timeout, got, x0.headers, x1.timeout]));
+}
+/* #232 ARCH-04: the real cloud-settings.js with fake requests and an import transaction (afterImport, as settings-ui.js
+ * gives it): a download answered during an import waits for that import's end (no timer, no poll) and asks and
+ * imports only then; the account is checked before the wait and again when it ends (a switch or a logout imports
+ * and asks nothing); a newer download ends the older one's request and wait; the consent of the import in progress
+ * is its own; a refused consent strips the scripts; every request has a deadline and one outcome (a late answer
+ * after the deadline imports nothing); the upload clears the legacy copies through the same bounded request */
+{
+    type FX = {
+        onload: () => void; onabort: (() => void) | null; ontimeout: (() => void) | null; timeout: number; status: number; response: string;
+        headers: Record<string, string>; method: string; body: unknown; aborted: boolean;
+    };
+    const xhrs: FX[] = [], timers: unknown[] = [], imports: string[] = [], asked: string[] = [], toasts: string[] = [];
+    let pending = false, consentAnswer = true, field = '';
+    let waiters: Array<() => void> = [];
+    const c6: Record<string, unknown> = {
+        JSON, Object, String, encodeURIComponent, decodeURIComponent, unescape,
+        setTimeout: (fn: unknown) => { timers.push(fn); return timers.length; },
+        master: { accessToken: 'tok', context: 'facebook' }, userid: 'u1', lmUtil: { lsGet: () => '' },
+        toastr: { warning(m: string) { toasts.push('w:' + m); }, error(m: string) { toasts.push('e:' + m); }, info(m: string) { toasts.push('i:' + m); } },
+        _lmxT: (k: string) => k,
+        confirm: (m: string) => { asked.push(m); return consentAnswer; },
+        XMLHttpRequest: class {
+            onload = () => { }; onerror = () => { }; onabort: (() => void) | null = null; ontimeout: (() => void) | null = null; timeout = 0; status = 0; response = '';
+            headers: Record<string, string> = {}; method = ''; body: unknown = null; aborted = false;
+            open(m: string) { this.method = m; } setRequestHeader(k: string, v: string) { this.headers[k] = v; }
+            send(b: unknown) { this.body = b; xhrs.push(this as unknown as FX); } abort() { this.aborted = true; if (this.onabort) this.onabort(); }
+        },
+        document: { getElementById: () => null },
+        $: (sel: string) => ({
+            val(v?: string) { if (v === undefined) return sel === '#export-settings' ? J({ ogarioSettings: { a: 1 } }) : field; if (sel === '#import-settings') field = v; return this; },
+            click() { }
+        })
+    };
+    c6['LM'] = { settings: {
+        isImportPending: () => pending,
+        afterImport: (fn: () => void) => { if (!pending) { fn(); return () => { }; } waiters.push(fn); return () => { waiters = waiters.filter((f) => f !== fn); }; },
+        importSettings: () => { imports.push(J([JSON.parse(field), c6['_lmCloudConfirmedScripts']])); }
+    } };
+    c6['window'] = c6;
+    c6['lmWinGet'] = (n: string) => c6[n];
+    c6['lmWinSet'] = (n: string, v: unknown) => { c6[n] = v; };
+    vm.createContext(c6);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/cloud-settings.js'), 'utf8'), c6, { filename: 'cloud-settings.js' });
+    const dl = c6['SNEZOgarDownload'] as () => void;
+    const last = (): FX => xhrs[xhrs.length - 1]!;
+    const answer = (x: FX, note: string, script?: string) => {
+        x.status = 200;
+        x.response = encodeURIComponent(J(script ? { note, legendSettings: { Userscript1: script } } : { note }));
+        x.onload();
+    };
+    const release = () => { pending = false; const w = waiters; waiters = []; w.forEach((f) => f()); };
+    /* a delayed import: the answer waits (no timer), its consent is not asked while the import in progress holds its own */
+    pending = true;
+    c6['_lmCloudConfirmedScripts'] = { Userscript9: 'mine' };
+    dl(); answer(last(), 'a', 'x');
+    const waited = waiters.length === 1 && !timers.length && !asked.length && !imports.length && J(c6['_lmCloudConfirmedScripts']) === J({ Userscript9: 'mine' });
+    c6['_lmCloudConfirmedScripts'] = {};
+    release();
+    const delayedOk = waited && asked.length === 1 && imports.length === 1 && imports[0] === J([{ note: 'a', legendSettings: { Userscript1: 'x' } }, { Userscript1: 'x' }]);
+    /* an account switch, then a logout, during the wait: nothing asked or imported, the switch is told */
+    pending = true; dl(); answer(last(), 'b', 'y');
+    c6['master'] = { accessToken: 'tok2', context: 'facebook' };
+    release();
+    const switchOk = asked.length === 1 && imports.length === 1 && toasts.indexOf('w:lmx.ex.cloudLoginChanged') >= 0;
+    c6['master'] = { accessToken: 'tok', context: 'facebook' };
+    pending = true; dl(); answer(last(), 'c');
+    c6['master'] = null;
+    release();
+    const logoutOk = imports.length === 1;
+    c6['master'] = { accessToken: 'tok', context: 'facebook' };
+    /* a newer download: the older one's wait and open request end; only the newest imports, a late answer of an ended request nothing */
+    pending = true;
+    dl(); answer(last(), 'd1');
+    const oneWaiting = waiters.length === 1;
+    dl();
+    const x2 = last();
+    const waitEnded = waiters.length === 0;
+    dl();
+    const x3 = last();
+    answer(x2, 'd2');
+    answer(x3, 'd3');
+    release();
+    const newerOk = oneWaiting && waitEnded && x2.aborted && !x3.aborted && imports.length === 2 && (JSON.parse(imports[1]!) as [{ note: string }])[0].note === 'd3';
+    /* the deadline: 30 s, then the network error once; the late answer imports nothing */
+    dl();
+    const x4 = last();
+    if (x4.ontimeout) x4.ontimeout();
+    answer(x4, 'late');
+    const timeoutOk = x4.timeout === 30000 && imports.length === 2 && toasts.filter((t) => t === 'e:lmx.ex.cloudLoadNetwork').length === 1;
+    /* a refused consent: the scripts are taken out of the import, no consent kept */
+    consentAnswer = false;
+    dl(); answer(last(), 'e', 'z');
+    const refusedImp = imports.length === 3 ? JSON.parse(imports[2]!) as [{ note: string; legendSettings: Record<string, unknown> }, Record<string, unknown>] : null;
+    const refusedOk = !!refusedImp && refusedImp[0].note === 'e' && !('Userscript1' in refusedImp[0].legendSettings) && J(refusedImp[1]) === J({});
+    consentAnswer = true;
+    /* the upload: its legacy copy cleared through the same request, with the deadline */
+    const nBefore = xhrs.length;
+    (c6['SNEZOgarUpload'] as () => void)();
+    const up = last();
+    up.status = 200; up.onload();
+    const clear = xhrs.length === nBefore + 2 ? last() : null;
+    const uploadOk = up.method === 'POST' && up.headers['lm-auth'] === 'facebook:tok' && up.timeout === 30000 && !!clear && clear.method === 'POST' &&
+        clear.headers['password'] === 'LMSettings' && clear.headers['username'] === 'u1' && clear.body === '{}' && clear.timeout === 30000 && toasts.indexOf('i:lmx.ex.cloudSaved') >= 0;
+    check('#232 ARCH-04 cloud download: waits for the import (no poll), account checked before and after the wait, newer download ends the older, deadline and one outcome, consent isolated, refused consent strips scripts; upload clears legacy copies with a deadline',
+        delayedOk && switchOk && logoutOk && newerOk && timeoutOk && refusedOk && uploadOk,
+        J({ delayedOk, switchOk, logoutOk, newerOk, timeoutOk, refusedOk, uploadOk, imports, toasts }));
+}
+/* #232 ARCH-07: the real lmStateCell (lib-guard.js) and the identity cells (agar-identity.js): a set made while the
+ * cell notifies is applied at once but told after the change in progress, so every listener and the event see the
+ * changes in generation order; the same value and a refused step tell nothing; a listener removed during a change
+ * still gets that one, not the next; a throwing listener stops nobody; a listener that keeps setting ends after
+ * 32 changes (refused, counted); the window identity names (accessors over the cells) keep the order too */
+{
+    type Cell = { get(): unknown; set(v: unknown, why: string): boolean; onChange(fn: (v: unknown, p: unknown, w: string) => void): () => void; readonly generation: number };
+    const counts: Record<string, number> = {}, evs: unknown[] = [];
+    const c7: Record<string, unknown> = { console: { warn() { }, log() { } }, Date, Object, Array, String, Number, isFinite };
+    c7['window'] = c7;
+    c7['lmCounters'] = { inc(n: string) { counts[n] = (counts[n] || 0) + 1; } };
+    c7['LMEvents'] = { _has: () => true, emit: (_n: string, d: { value: unknown; from: unknown; generation: number }) => { evs.push([d.value, d.from, d.generation]); } };
+    vm.createContext(c7);
+    vm.runInContext(sourcePaths.readStateTable() + '\nwindow.lmStateCell = lmStateCell;\n', c7);
+    const mk = c7['lmStateCell'] as (n: string, init: unknown, o?: Record<string, unknown>) => Cell;
+    /* nested set, ordering, the event, synchronous value inside the listener */
+    const n = mk('t.nested', 0, { event: 'lmTestCell' });
+    const a: unknown[] = [], cSeen: unknown[] = [];
+    let inside: unknown = null;
+    n.onChange((v, p) => { a.push([v, p]); });
+    n.onChange((v) => { if (v === 1) { n.set(2, 'nested'); inside = [n.get(), n.generation]; } });
+    n.onChange((v, p) => { cSeen.push([v, p, n.get()]); });
+    const outer = n.set(1, 'outer');
+    const nestedOk = outer && J(a) === J([[1, 0], [2, 1]]) && J(cSeen) === J([[1, 0, 2], [2, 1, 2]]) && J(evs) === J([[1, 0, 1], [2, 1, 2]]) &&
+        J(inside) === J([2, 2]) && n.get() === 2 && n.generation === 2;
+    /* the same value: no change, nothing told */
+    const told = a.length;
+    const sameOk = n.set(2, 'again') === false && a.length === told && n.generation === 2;
+    /* a refused step (table) during a notification: false, counted, nothing told */
+    const tb = mk('t.table', 'a', { table: [['a', 'go', 'b'], ['b', 'go', 'c']] });
+    const tSeen: unknown[] = [];
+    let refusedInner: unknown = null;
+    tb.onChange((v) => { if (v === 'b') refusedInner = tb.set('z', 'bad'); });
+    tb.onChange((v) => { tSeen.push(v); });
+    const refusedBefore = counts['stateCellRefused'] || 0;
+    tb.set('b', 'go');
+    const rejectOk = refusedInner === false && J(tSeen) === J(['b']) && tb.get() === 'b' && (counts['stateCellRefused'] || 0) === refusedBefore + 1;
+    /* a listener removed during a change still gets it, not the next; a throwing listener stops nobody */
+    const r = mk('t.remove', 0);
+    const rSeen: unknown[] = [], after: unknown[] = [];
+    let offC: () => void = () => { };
+    r.onChange((v) => { if (v === 1) { offC(); r.set(2, 'nested'); } });
+    r.onChange(() => { throw new Error('listener'); });
+    offC = r.onChange((v) => { rSeen.push(v); });
+    r.onChange((v) => { after.push(v); });
+    r.set(1, 'outer');
+    const removeOk = J(rSeen) === J([1]) && J(after) === J([1, 2]) && r.get() === 2;
+    /* bounded: a listener that always sets again ends after 32 changes; the cell works after it */
+    const p = mk('t.pingpong', 0);
+    let calls = 0;
+    p.onChange((v) => { calls++; p.set((v as number) + 1, 'again'); });
+    const refusedB = counts['stateCellRefused'] || 0;
+    p.set(1, 'start');
+    const boundOk = p.get() === 32 && calls === 32 && (counts['stateCellRefused'] || 0) === refusedB + 1;
+    const fresh: unknown[] = [];
+    const p2 = mk('t.after', 0);
+    p2.onChange((v) => { fresh.push(v); });
+    p2.set(7, 'x');
+    /* the identity cells: a listener that writes the window name again (a consumer re-entering through the accessor) */
+    vm.runInContext(sourcePaths.readIdentityOwner(), c7);
+    const idSet = c7['lmIdentitySet'] as ((p: Record<string, unknown>, why: string) => string[]) & { store: Record<string, Cell> | null };
+    const store = idSet.store;
+    const idSeen: unknown[] = [];
+    let idOk = false;
+    if (store) {
+        store['agarioUID']!.onChange((v) => { if (v === 'u3') c7['agarioUID'] = 'u4'; });
+        store['agarioUID']!.onChange((v, prev) => { idSeen.push([v, prev]); });
+        const changed = idSet({ agarioUID: 'u3', agarioEncodedUID: '' }, 'test');
+        idOk = J(changed) === J(['agarioUID']) && c7['agarioUID'] === 'u4' && J(idSeen) === J([['u3', ''], ['u4', 'u3']]) &&
+            (c7['agarioUID'] = null, c7['agarioUID'] === '');
+    }
+    check('#232 ARCH-07 lmStateCell re-entrant sets: told in generation order (listeners and event), same value and refused step tell nothing, removed/throwing listeners, bounded at 32, identity accessors keep the order',
+        nestedOk && sameOk && rejectOk && removeOk && boundOk && J(fresh) === J([7]) && idOk,
+        J({ nestedOk, sameOk, rejectOk, removeOk, boundOk, fresh, idOk, a, cSeen, evs, idSeen, counts }));
 }
 
 // ── the big minimap hotkey (settings-theme.js lmToggleBigMinimap) is temporary: the theme applied again
@@ -4398,11 +4584,28 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     uiCtx['_lmCloudConfirmedScripts'] = { Userscript1: 'x' };
     lms.importSettings({ isChecked: () => false });
     const clearedUnchecked = Object.keys(uiCtx['_lmCloudConfirmedScripts'] as Record<string, unknown>).length === 0 && mainImpClicks === 1;
+    /* #232 ARCH-04: the import's transaction tells its end (afterImport): at once while none waits; else once its
+     * timer ran (imported or rolled back), after its consent was cleared, in order, and a waiter taken off is not told */
+    const lmsA = lms as unknown as { afterImport(fn: () => void): () => void; isImportPending(): boolean };
+    const toldA: string[] = [];
+    lmsA.afterImport(() => toldA.push('now'));
+    lms.importSettings({ isChecked: () => true });
+    const impTimer = uiTimers[uiTimers.length - 1];
+    const pendingA = lmsA.isImportPending();
+    lmsA.afterImport(() => toldA.push('w1:' + String(lmsA.isImportPending()) + ':' + Object.keys(uiCtx['_lmCloudConfirmedScripts'] as Record<string, unknown>).length));
+    const offA = lmsA.afterImport(() => toldA.push('gone'));
+    lmsA.afterImport(() => toldA.push('w3'));
+    uiCtx['_lmCloudConfirmedScripts'] = { Userscript1: 'x' };
+    offA();
+    const beforeEnd = J(toldA);
+    if (impTimer) impTimer();
+    const afterImportOk = pendingA && beforeEnd === J(['now']) && J(toldA) === J(['now', 'w1:false:0', 'w3']) && mainImpClicks === 2 && !lmsA.isImportPending();
 
     /* 2. cloud-settings IdfromLegendmod missing element + _lmCloudLogin without bare userid + concurrent SNEZOgarDownload */
     const clXhrs: Array<{ onload: () => void; status: number; response: string }> = [];
     const clTimers: Array<() => void> = [];
     let clPending = true;
+    const clWaiters: Array<() => void> = [];
     let clField = '';
     const clLs = makeStorage();
     clLs.setItem('userid', 'orig-uid');
@@ -4416,7 +4619,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         toastr: { warning() { }, error() { }, info() { } }, _lmxT: (k: string) => k, confirm: () => true,
         XMLHttpRequest: class { onload = () => { }; onerror = () => { }; status = 0; response = ''; open() { } setRequestHeader() { } send() { clXhrs.push(this); } },
         document: { getElementById: (id: string) => id === 'import-settings-btn2' ? { id } : null },
-        LM: { settings: { isImportPending: () => clPending } },
+        LM: { settings: { isImportPending: () => clPending, afterImport: (fn: () => void) => { if (!clPending) { fn(); return () => { }; } clWaiters.push(fn); return () => { const i = clWaiters.indexOf(fn); if (i >= 0) clWaiters.splice(i, 1); }; } } },
         $: (sel: string) => ({ val(v?: string) { if (v === undefined) return sel === '#UserProfileID2a' ? undefined : clField; if (sel === '#import-settings') clField = v; return this; }, click() { } })
     };
     clCtx['window'] = clCtx;
@@ -4430,13 +4633,16 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     (clCtx['SNEZOgarDownload'] as () => void)();
     clXhrs[0]!.status = 200; clXhrs[0]!.response = encodeURIComponent(J({ note: 'deferred' }));
     clXhrs[0]!.onload(); /* while isImportPending() === true -> must defer instead of clobbering */
-    const deferredBefore = clField === '' && clTimers.length === 1;
+    /* #232 ARCH-04: it waits for the import's end (afterImport), no 30 ms poll */
+    const deferredBefore = clField === '' && clTimers.length === 0 && clWaiters.length === 1;
     clPending = false;
-    clTimers[0]!();
+    clWaiters.splice(0).forEach((f) => f());
     const appliedAfterClear = clField === J({ note: 'deferred' });
     check('settings-ui & cloud-settings lifecycle: openHistoryModal cleans old keydown listener, unchecked import clears confirmed scripts, missing #UserProfileID2a preserves uid & pending import defers download',
         histNoLeak && clearedUnchecked && keptMissingUid && deferredBefore && appliedAfterClear,
         J({ histNoLeak, docKeyListeners, trapsMade, trapsLive, clearedUnchecked, keptMissingUid, deferredBefore, appliedAfterClear }));
+    check('#232 ARCH-04 settings-ui afterImport: at once without an import; else told in order after its transaction ended (consent cleared, nothing pending), a waiter taken off is not told',
+        afterImportOk, J({ toldA, pendingA, mainImpClicks }));
 }
 
 /* #197: Hotkeys and API/Tools are native menu tabs: six tabs in one order, one panel each, one shared
@@ -8163,6 +8369,89 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const kinds = ctls.reduce((a: Record<string, number>, c) => { a[c.kind] = (a[c.kind] || 0) + 1; return a; }, {});
     check('#211 item 4: every Theme tab control (' + ctls.length + ', from the real setThemeMenu) changes what it claims: its real setter writes its CSS variable, rule, inline style, class or redraw for a non-default value; a control without a setter is read by a renderer or consumer each frame',
         ctls.length > 120 && bad.length === 0, J({ kinds, bad }));
+}
+
+/* #232 ARCH-01: one validated write of a gameplay setting (setting-writer.js lmSettingWrite) under every writer:
+ * a refused (invalid, unknown) value writes nothing, the same value is reported same, the old keys and values are
+ * mapped (not on a load, which is folded already), the copy in ogario follows every write (lmSettingSet too), the
+ * modes keep the override contract (user: the player's choice; repair and preview: not; load: a held key keeps its
+ * forced value unless the stored player's value changed), lmSettingSet and loadSettings and setSettings go through
+ * it; no first-party file writes defaultmapsettings itself; each Settings text box's key has the setSettings case
+ * that runs its setter (addInputBox applies through setSettings) */
+{
+    const X = ctx as unknown as Record<string, unknown>;
+    type WR = { key: string; value: unknown; previous: unknown; same: boolean } | null;
+    const LW = X['lmSettingWrite'] as (k: string, v: unknown, m: string) => WR;
+    const run = (code: string) => vm.runInContext(code, ctx) as unknown;
+    const S1 = ctx.defaultmapsettings as unknown as Record<string, unknown>;
+    const keepS = J(S1), ogKeep = ctx.ogario, storedKeep = ctx.localStorage.getItem('ogarioSettings');
+    const og: Record<string, unknown> = { showGrid: null, jellyPhisycs: null, macroFeeding: null, profileNumber: null };
+    ctx.ogario = og;
+    const gridWas = S1['showGrid'];
+    const invalidOk = LW('showGrid', 'maybe', 'user') === null && LW('noSuchSetting', 1, 'user') === null && S1['showGrid'] === gridWas && og['showGrid'] === null;
+    const sameR = LW('showGrid', gridWas, 'user');
+    const sameOk = !!sameR && sameR.same && og['showGrid'] === gridWas;
+    const chR = LW('showGrid', !gridWas, 'repair');
+    const changeOk = !!chR && !chR.same && chR.previous === gridWas && S1['showGrid'] === !gridWas && og['showGrid'] === !gridWas;
+    S1['cellPhysicsMode'] = 'liquid'; S1['jellyPhisycs'] = false;
+    const j1 = LW('jellyPhisycs', false, 'user'), j2 = LW('jellyPhisycs', true, 'user'), j3 = LW('jellyPhisycs', 'x', 'user');
+    const jellyOk = !!j1 && j1.key === 'cellPhysicsMode' && j1.value === 'liquid' && !!j2 && j2.value === 'jelly' && S1['jellyPhisycs'] === true && og['jellyPhisycs'] === true && j3 === null;
+    S1['massFormat'] = 1; const m1 = LW('massFormat', 0, 'user');
+    S1['massFormat'] = 3; const m2 = LW('massFormat', '0', 'user');
+    const m3 = LW('massFormat', false, 'user');
+    const massOk = !!m1 && m1.value === 1 && !!m2 && m2.value === 2 && m3 === null && S1['massFormat'] === 2;
+    const ld = LW('jellyPhisycs', false, 'load');
+    const loadRawOk = !!ld && ld.key === 'jellyPhisycs' && S1['cellPhysicsMode'] === 'jelly' && S1['jellyPhisycs'] === false;
+    S1['jellyPhisycs'] = true;
+    S1['macroFeeding'] = 5;
+    run("lmSettingsOverride('t232', { macroFeeding: 3 })");
+    LW('macroFeeding', 3, 'preview');
+    const viewPreview = (run('lmSettingsUserView()') as Record<string, unknown>)['macroFeeding'];
+    LW('macroFeeding', 3, 'repair');
+    const viewRepair = (run('lmSettingsUserView()') as Record<string, unknown>)['macroFeeding'];
+    const keptLoad = LW('macroFeeding', 5, 'load'), liveKept = S1['macroFeeding'];
+    LW('macroFeeding', 3, 'user');
+    const viewUser = (run('lmSettingsUserView()') as Record<string, unknown>)['macroFeeding'];
+    const newLoad = LW('macroFeeding', 7, 'load');
+    run("lmSettingsClearOverrides('t232')");
+    const overrideOk = viewPreview === 5 && viewRepair === 5 && keptLoad === null && liveKept === 3 && viewUser === 3 && !!newLoad && S1['macroFeeding'] === 7;
+    const setOk = run("lmSettingSet('profileNumber', 20, 'test', false)") === true && og['profileNumber'] === 20 && run("lmSettingSet('showGrid', 'maybe', 'test', false)") === false;
+    /* the load: fitted through the write, a refused value keeps the one in effect, the copy follows */
+    ctx.localStorage.setItem('ogarioSettings', J({ showGrid: gridWas, macroFeeding: 'x' }));
+    S1['macroFeeding'] = 9;
+    app.loadSettings();
+    const loadOk = S1['showGrid'] === gridWas && og['showGrid'] === gridWas && S1['macroFeeding'] === 9 && og['macroFeeding'] === 9;
+    /* the sources: the writers go through it; nobody writes defaultmapsettings itself */
+    const srcOf = (p: string) => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n');
+    const setSrc = mainAst.symbol('setSettings'), loadSrc = mainAst.symbol('loadSettings');
+    const sw = srcOf('LMexpress/engine/core/settings/setting-writer.ts');
+    const routedOk = /lmSettingWrite\(id, checked, 'user'\)/.test(setSrc) && !/\(defaultmapsettings\) as LmSettingsByName\)\[id\] =/.test(setSrc) &&
+        /lmSettingWrite\(option, settings\[option\], 'load'\)/.test(loadSrc) && /function lmSettingSet[\s\S]*?lmSettingWrite\(key, value/.test(sw);
+    const direct: string[] = [];
+    const walk = (dir: string) => {
+        for (const e of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
+            const p = dir + '/' + e.name;
+            if (e.isDirectory()) { if (e.name !== 'vendor' && e.name !== 'node_modules') walk(p); continue; }
+            if (!/\.ts$/.test(e.name) || /\.d\.ts$/.test(e.name) || p === 'LMexpress/engine/core/settings/setting-writer.ts') continue;
+            srcOf(p).split('\n').forEach((line, i) => {
+                const code = line.replace(/\/\*.*?\*\//g, '').replace(/\/\/.*$/, '');
+                if (/\b(?:defaultmapsettings|legendmod5)\s*(?:\.[\w$]+|\[[^\]]*\])\s*=(?!=)|\(\(defaultmapsettings\) as \w+\)\[[^\]]*\]\s*=(?!=)/.test(code)) direct.push(p + ':' + (i + 1));
+            });
+        }
+    };
+    walk('LMexpress');
+    /* reviewed: the slider of a name that is no gameplay setting (no setSettings for it) */
+    const directOk = direct.length === 1 && /app-menu-controls\.ts:\d+$/.test(direct[0]!) && /if \(callback\) app\[callback\]\(\);/.test(srcOf('LMexpress/engine/core/app/app-menu-controls.ts'));
+    const boxes = Array.from(srcOf('LMexpress/engine/core/app/app-menu-build.ts').matchAll(/this\.addInputBox\("[^"]*", "(\w+)", "[^"]*", "(\w+)"\)/g)).map((m) => [m[1]!, m[2]!]);
+    const noCase = boxes.filter((b) => !new RegExp("case '" + b[0] + "':\\s*if \\(!_lmSame\\)\\s*this\\." + b[1] + '\\(\\);').test(setSrc));
+    const boxesOk = boxes.length === 4 && noCase.length === 0 && /app\.setSettings\(name, el\.value\)/.test(srcOf('LMexpress/engine/core/app/app-menu-controls.ts'));
+    ctx.ogario = ogKeep;
+    Object.assign(S1, JSON.parse(keepS) as Record<string, unknown>);
+    if (storedKeep === null) ctx.localStorage.removeItem('ogarioSettings'); else ctx.localStorage.setItem('ogarioSettings', storedKeep);
+    events.length = 0;
+    check('#232 ARCH-01 lmSettingWrite: refused/unknown write nothing, same value, the old Jelly switch and Mass format 0 mapped (not on a load), the copy in ogario, the override modes (user/repair/preview/load), lmSettingSet, loadSettings and setSettings go through it, no other direct write, each text box key has its setSettings case',
+        invalidOk && sameOk && changeOk && jellyOk && massOk && loadRawOk && overrideOk && setOk && loadOk && routedOk && directOk && boxesOk,
+        J({ invalidOk, sameOk, changeOk, jellyOk, massOk, loadRawOk, overrideOk, setOk, loadOk, routedOk, directOk, direct, boxesOk, boxes, noCase }));
 }
 
 console.log(fail ? fail + ' settings check(s) FAILED' : 'all settings checks passed');

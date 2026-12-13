@@ -6200,6 +6200,12 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     menuRec['lmEffectiveAutoRespawn'] = () => (e02.ctx.defaultmapsettings as { autoResp: boolean; mbAutoRespawn: boolean }).autoResp && (e02.ctx.defaultmapsettings as { autoResp: boolean; mbAutoRespawn: boolean }).mbAutoRespawn;
     menuRec['LM_SETTINGS_DEFAULTS'] = { autoResp: false, mbAutoRespawn: false };
     menuRec['lmSettingValue'] = (_k: string, v: unknown) => v;
+    /* setting-writer.js lmSettingWrite (#232 ARCH-01), the one write setSettings makes: here only the write */
+    menuRec['lmSettingWrite'] = (k: string, v: unknown) => {
+        const s = e02.ctx.defaultmapsettings as Record<string, unknown>, p = s[k];
+        s[k] = v;
+        return { key: k, value: v, previous: p, same: p === v };
+    };
     menuRec['ogario'] = {};
     menuRec['lmT'] = (k: string) => k;
     vm.runInContext('var appMenuTest = { setAutoResp() {}, _lmOptionUi() {}, _lmSettingsSaveSoon() {}, saveSettings() {},\n' + setSettingsBody + ' };', e02.ctx);

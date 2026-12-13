@@ -59,10 +59,8 @@
             if (!defaultmapsettings.hasOwnProperty(key)) return;
             /* the setting's switch (an input) */
             var v = defaultmapsettings[key], el = /** @type {HTMLInputElement | null} */ ((document.getElementById(key)) as HTMLInputElement | null);
-            if (typeof v === 'boolean') {
-                /** @type {Record<LmSettingKey, unknown>} */ ((defaultmapsettings) as Record<LmSettingKey, unknown>)[key] = el && el.type === 'checkbox' ? !!el.checked : !v;
-                if (ogario.hasOwnProperty(key)) ogario[String(key)] = defaultmapsettings[key];
-            }
+            /* the old value put back (a repair of the one write, #232 ARCH-01: with its copy in ogario) */
+            if (typeof v === 'boolean') lmSettingWrite(key, el && el.type === 'checkbox' ? !!el.checked : !v, 'repair');
             this._lmSetSoon(key, v);
         },
         /* A setting toggle of a hotkey, the gamepad or a HUD button: setSettings applies it at

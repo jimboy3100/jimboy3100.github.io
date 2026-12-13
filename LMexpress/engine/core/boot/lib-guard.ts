@@ -396,12 +396,35 @@ interface LmGuardSwitchConstructor {
  * the event named (an LMEvents event, only while it has a listener: nothing is built otherwise)
  * with { cell, value, from, why, generation }; value and from are undefined when they are objects,
  * since LMEvents freezes what it passes. Not a second event bus: onChange is for the owner's own
- * follow-ups, user scripts listen on LMEvents. A classic script's top-level function: window.lmStateCell. */
+ * follow-ups, user scripts listen on LMEvents. A classic script's top-level function: window.lmStateCell.
+ * A set during a notification (#232 ARCH-07: an onChange or event listener that sets the cell again) is
+ * applied at once (get, generation and why are current inside the listener, as before), but its
+ * notification waits until the one in progress has reached every listener and the event: each change is
+ * told whole and in generation order, so no listener sees a later value before an earlier one (it saw 2
+ * and then 1). The waiting changes are told before the outermost set returns (synchronous for its
+ * caller); a listener a change removes still gets that change (the list is taken when it starts), not the
+ * ones after it. Bounded: one outermost set and the sets made during its notifications apply at most
+ * NESTED_MAX changes; one more is refused like an invalid value (counted, warned once), so two listeners
+ * that keep setting the cell end. The identity cells (agar-identity.ts) are the cells in use; none has an
+ * onChange listener or an event yet, so no current consumer depended on the old order. lmStateTable below
+ * has no listeners of its own (only the event, which no table names yet). */
 function lmStateCell<T>(name: string, initial: T, opts?: LmStateCellOptions<T>): LmStateCell<T> {
     var o: LmStateCellOptions<T> = opts || {};
     var value = initial, gen = 0, why = 'initial', at = Date.now();
     var subs: LmStateCellListener<T>[] = [];
     var warned: Record<string, boolean> = Object.create(null);
+    /* the changes of the notification in progress (null: none), told one after the other */
+    var NESTED_MAX = 32;
+    var chain: Array<{ next: T; prev: T; why: string; gen: number }> | null = null;
+    function notify(c: { next: T; prev: T; why: string; gen: number }) {
+        var s = subs.slice();
+        for (var i = 0; i < s.length; i++) {
+            try { s[i](c.next, c.prev, c.why); } catch (e) {
+                try { console.warn('[LM] state ' + name + ': a change listener failed:', e); } catch (e2) { }
+            }
+        }
+        if (o.event) lmStateCell._event(o.event, name, c.next, c.prev, c.why, c.gen);
+    }
     function refuse(step: string, reason: string): false {
         var c = window.lmCounters;
         if (c) c.inc(o.counter || 'stateCellRefused');
@@ -431,18 +454,21 @@ function lmStateCell<T>(name: string, initial: T, opts?: LmStateCellOptions<T>):
             }
             if (!valid) return refuse('invalid value', w);
             if (!inTable(next, w)) return refuse(String(value) + ' > ' + String(next), w);
+            if (chain && chain.length >= NESTED_MAX) return refuse('nested change', w);
             var prev = value;
             value = next;
             var g = ++gen;
             why = w;
             at = Date.now();
-            var s = subs.slice();
-            for (var i = 0; i < s.length; i++) {
-                try { s[i](next, prev, w); } catch (e) {
-                    try { console.warn('[LM] state ' + name + ': a change listener failed:', e); } catch (e2) { }
-                }
+            var c = { next: next, prev: prev, why: w, gen: g };
+            /* during a notification: told after it (see above) */
+            if (chain) { chain.push(c); return true; }
+            chain = [c];
+            try {
+                for (var k = 0; k < chain.length; k++) notify(chain[k]!);
+            } finally {
+                chain = null;
             }
-            if (o.event) lmStateCell._event(o.event, name, next, prev, w, g);
             return true;
         },
         get generation() { return gen; },

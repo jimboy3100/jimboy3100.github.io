@@ -1,5 +1,6 @@
 // @ts-check
-/* setting-writer.js — the one writer of a gameplay setting (centralized-state STATE-11): lmSettingSet;
+/* setting-writer.js — the one writer of a gameplay setting (centralized-state STATE-11): lmSettingSet and
+ * the validated write every writer shares, lmSettingWrite (#232 ARCH-01);
  * and the session override layer (STATE-10): lmSettingsOverride, lmSettingsClearOverrides.
  * Loaded just after map-settings.js (defaultmapsettings, lmSettingValue are there by then); it runs
  * later only (a click, a hotkey, the load and import of settings), so application is there too. */
@@ -10,19 +11,67 @@
  * failed save returns false (the value stays in effect for this session, as saveSettings keeps it). */
 /** @template {LmSettingKey} K @param {K} key @param {unknown} value @param {string} why @param {boolean} [save] */
 function lmSettingSet<K extends LmSettingKey>(key: K, value: unknown, why: string, save?: boolean): boolean {
-    /* the old Jelly physics switch writes the cell physics choice (lmCellPhysicsFromJelly, #126) */
-    if ((key as LmSettingKey) === 'jellyPhisycs') {
-        var m = lmCellPhysicsFromJelly(value, defaultmapsettings.cellPhysicsMode);
-        if (m !== undefined) return lmSettingSet('cellPhysicsMode', m, why, save);
-    }
-    var v = lmSettingValue(key, value);
-    if (v === undefined) { try { console.warn('[LM] setting ' + key + ': value refused (' + why + ')'); } catch (e) { } return false; }
-    defaultmapsettings[key] = v;
-    /* the choice is the player's also when it equals a value an override forces (lmSettingsHeldChoice) */
-    if ((key as LmSettingKey) === 'cellPhysicsMode') lmCellPhysicsSync(defaultmapsettings);
-    if (why !== 'load' && why !== 'repair' && why !== 'revert') lmSettingsHeldChoice(key, v);
+    /* the load, a repair and a rollback are not the player's choice (no override records them) */
+    var w = lmSettingWrite(key, value, why === 'load' || why === 'repair' || why === 'revert' ? 'repair' : 'user');
+    if (!w) { try { console.warn('[LM] setting ' + key + ': value refused (' + why + ')'); } catch (e) { } return false; }
     if (save === false) return true;
     try { return window.application.saveSettings(defaultmapsettings, 'ogarioSettings') !== false; } catch (e) { return false; }
+}
+/* #232 ARCH-01: the one validated write of a gameplay setting, which every writer shares: lmSettingSet,
+ * application.setSettings (the switches, sliders, lists and text boxes, presets and their Undo, the import,
+ * profiles, scripts, the hotkey, gamepad and HUD toggles through _lmSetSoon, the settings history and the
+ * sync pull), application.loadSettings, a slider fitted to its range, syncHotkeyOption and the Theme
+ * Workshop's sound preview. It maps the old keys and values (jellyPhisycs: the cell physics choice it gives,
+ * lmCellPhysicsFromJelly, #126; massFormat 0 of older scripts: the 12.3k or exact it shows), fits the value
+ * (lmSettingValue: a value that does not fit is refused and nothing changes), writes it with its copies
+ * (the old Jelly switch, the copy on window.ogario) and does nothing else: no effect, no settingApplied,
+ * no save and no settingsChange, so a silent write runs nothing expensive. Those stay with the callers:
+ * setSettings runs a setting's effects and settingApplied once per call, application.saveSettings is the
+ * one save and announcement (lmSettingsCommit: one settingsChange per changed key), a batch (a preset,
+ * Undo, an import, the hotkey toggles) saves once at its end (_lmBatchSave, _lmSettingsSaveSoon).
+ * mode (the session override layer below):
+ *   'load'    a stored value read again (loadSettings, the sync pull): folded already (lmFoldLegacySettings),
+ *             so no old key is mapped; a key an owner holds keeps its forced value unless the stored
+ *             player's value changed (lmSettingsHeldKeep: then null, nothing written);
+ *   'repair'  the owner fits or puts back a value (a slider onto its range, the profile count onto its
+ *             list, a rollback, the old value before a hotkey applies the new one): not the player's choice;
+ *   'preview' a value shown for a while (the Theme Workshop's sounds, kept out of saves by its
+ *             cleanGameplayView): not the player's choice;
+ *   'user'    the player's choice (also a script's, a preset's, an import's, Undo's): under an override it
+ *             is the player's value, also when it equals the forced one (lmSettingsHeldChoice).
+ * The override itself is lmSettingsOverride (its owner forces a value, the player's stays under it).
+ * Returns { key, value, previous, same } (key: the one written, cellPhysicsMode for jellyPhisycs) or null. */
+function lmSettingWrite(key: string, value: unknown, mode: LmSettingWriteMode): LmSettingWriteResult | null {
+    var live = defaultmapsettings as LmSettingsByName;
+    if (mode !== 'load') {
+        if (key === 'jellyPhisycs') {
+            var m = lmCellPhysicsFromJelly(value, defaultmapsettings.cellPhysicsMode);
+            if (m === undefined) return null;
+            key = 'cellPhysicsMode';
+            value = m;
+        } else if (key === 'massFormat' && (value === 0 || (typeof value === 'string' && value.trim() !== '' && Number(value) === 0))) {
+            /* only the number 0 or the text "0": false, " " or [] are refused below like any other wrong value */
+            value = defaultmapsettings.massFormat === 1 ? 1 : 2;
+        }
+    }
+    var v = lmSettingValue(key, value);
+    if (v === undefined || !Object.prototype.hasOwnProperty.call(live, key)) return null;
+    if (mode === 'load' && lmSettingsHeldKeep(key, v)) return null;
+    var k = key as LmSettingKey, previous = live[key];
+    live[key] = v;
+    lmSettingMirror(k);
+    if (k === 'cellPhysicsMode') {
+        /* the old switch is the copy of the choice */
+        lmCellPhysicsSync(defaultmapsettings);
+        lmSettingMirror('jellyPhisycs');
+    }
+    if (mode === 'user') lmSettingsHeldChoice(k, v);
+    return { key: k, value: v, previous: previous, same: previous === v };
+}
+/* the copy of a setting on window.ogario (the connection object: older scripts read some settings there) */
+function lmSettingMirror(k: LmSettingKey): void {
+    var og = window.ogario as unknown as Record<string, unknown> | undefined;
+    if (og && Object.prototype.hasOwnProperty.call(og, k)) og[k] = defaultmapsettings[k];
 }
 /* STATE-10: the session override layer. An owner forces some settings for a while (autoplay: the
  * ?autoplayplayer= launch settings, auto-join.js);

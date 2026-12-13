@@ -840,6 +840,8 @@ interface LmSettingsImportTx {
     lang: string | null;
     off: number[];
 }
+/* a request of cloud-settings.js (#232 ARCH-04): cancel() ends it without its callback (a newer download) */
+interface LmCloudRequestHandle { cancel(): void; }
 /* window.LM.settings */
 interface LmSettingsModule {
     /* settings/cloud-settings.js: the cloud settings backup */
@@ -847,7 +849,7 @@ interface LmSettingsModule {
     cloudCode?: () => string;
     cloudPass?: (code: string) => string;
     cloudLogin?: () => { user: string, auth: string } | null;
-    cloudRequest?: (method: string, headers: Record<string, string>, body: string | null, cb: (x: XMLHttpRequest | null) => void, timeoutMs?: number) => void;
+    cloudRequest?: (method: string, headers: Record<string, string>, body: string | null, cb: (x: XMLHttpRequest | null) => void, timeoutMs?: number) => LmCloudRequestHandle;
     cloudNeedLogin?: (expired: boolean) => void;
     cloudUpload?: () => void;
     cloudSettingsFilter?: (text: string) => string;
@@ -887,6 +889,8 @@ interface LmSettingsModule {
     /* settings/settings-ui.js (switch: the Switchery of the Legend part) */
     initUI?: () => void;
     isImportPending?: () => boolean;
+    /* fn at the end of the import in its transaction (at once when none waits); returns what takes fn off (#232 ARCH-04) */
+    afterImport?: (fn: () => void) => () => void;
     firstAPI?: (LegendJSON: unknown, switcheryLegendSwitch: { isChecked?(): boolean } | undefined) => object | undefined;
     importSettings?: (switcheryLegendSwitch2: { isChecked?(): boolean } | undefined) => void;
 }

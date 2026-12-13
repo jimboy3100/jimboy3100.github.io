@@ -82,9 +82,8 @@
                 profiles = profiles.slice(0, count);
                 while (profiles.length < count)
                     profiles.push({ nick: 'Profile #' + (profiles.length + 1), clanTag: '', skinURL: '', color: defaultSettings.mainColor });
+                /* with its copy in ogario (lmSettingWrite) */
                 lmSettingSet('profileNumber', profiles.length, 'repair', false);
-                if (typeof ogario !== 'undefined' && ogario.hasOwnProperty('profileNumber'))
-                    ogario.profileNumber = profiles.length;
             }
             else {
                 this._lmSkinCollectionsToProfiles();
@@ -350,8 +349,6 @@
             var app = this;
             var revertCount = function () {
                 lmSettingSet('profileNumber', old, 'revert', false);
-                if (ogario.hasOwnProperty('profileNumber'))
-                    ogario.profileNumber = old;
                 $('#profileNumber-slider').val(old);
                 $('#profileNumber-value').text(old);
                 app._lmSliderKnob('profileNumber');
