@@ -231,7 +231,8 @@ interface LmApplication {
     setTargetStatus(type: number): void;
     changeTarget(): void;
     /* lbgpi: the target's quadrant / source info when the caller has it */
-    updateTarget(nick: string | null | undefined, skinUrl: string | null | undefined, x: number, y: number, mass: number, color: string | null | undefined, lbgpi?: number | null): void;
+    /* x, y, mass as a relay has them: only finite numbers are used (_lmTgNum) */
+    updateTarget(nick: string | null | undefined, skinUrl: string | null | undefined, x: unknown, y: unknown, mass: unknown, color: string | null | undefined, lbgpi?: number | null): void;
     /* #228 Team Target (app-targeting.js): the entry's actions open / closed; the selected teammate's entry
      * after a relay changed it; its nick, skin and colour; the status and summary lines; the one HUD decision;
      * the controlled player's mass (0: none plays); the teammate's point again after a pause */
@@ -239,6 +240,11 @@ interface LmApplication {
     /* one '#id' of the HUD: what ('shown', 'html', 'class:<name>', 'attr:<name>') written only when value changed (true: written) */
     _lmTgSet(sel: string, what: string, value: string): boolean;
     _lmTargetable(tp: LmTeamMate | null | undefined): boolean;
+    /* a relay's coordinate or mass when a finite number, else null; a time of this life's last valid value still fresh (3 s) */
+    _lmTgNum(v: unknown): number | null;
+    _lmTgFresh(at: number | undefined): boolean;
+    /* the status line's HTML ('' none): no target and why, [dead], the live teammate's known mass */
+    _lmTargetStatusText(): string;
     /* the open actions out of the minimap toolbar's band (below it, else above it); its resize listener is bound once */
     _lmTargetActionsPlace(): void;
     _lmTgResizeBound?: boolean;
@@ -313,10 +319,12 @@ interface LmApplication {
     _targetRequestedSkin?: string;
     _lmTargetSkinEl?: LmJQuery; _lmTargetImgEl?: LmJQuery; _lmTargetBg?: string; // updateTarget: cached #target-skin, its img, the background written
     targetLbgpi?: number | undefined;
-    /* #228: the target's last valid position (relay frame, null: none), its last valid mass, the actions open,
-     * lmPlayerPoint's buffer for _lmTargetMyMass */
+    /* #228: the target's last valid position (relay frame, null: none) and its time, its last valid mass (null:
+     * unknown) and its time, the actions open, lmPlayerPoint's buffer for _lmTargetMyMass */
     _lmTargetPos?: { x: number; y: number } | null;
-    _lmTargetMass?: number;
+    _lmTargetPosAt?: number;
+    _lmTargetMass?: number | null;
+    _lmTargetMassAt?: number;
     _lmTargetMenuOpen?: boolean;
     _lmTgMePt?: { x: number; y: number; mass: number };
     _lmSentBgpi?: number | undefined;

@@ -38,8 +38,9 @@
          *    off (setTargeting) and nothing a relay sends turns it on again;
          *  - privateMiniMap: "Show selected teammate only" on the minimap (app-minimap.js).
          * The relays (opcode 30 and PPv7 of the Delta and the Agile routes, AgarTool) hand the selected teammate's
-         * entry to _lmTargetFeed; a position that is not a finite number is never used (the last valid one stays;
-         * none: no distance and no sector). What the HUD shows is decided in one place, _lmTargetHudSync.
+         * entry to _lmTargetFeed; a position or mass that is not a finite number is never used (null, '', true:
+         * never 0): this life's last valid one stays while fresh (3 s), else the teammate is unavailable (no
+         * distance, no sector, no mass). What the HUD shows is decided in one place, _lmTargetHudSync.
          * Targeting moves nothing while you play: ws-aim-auth.js sends targetX/Y only while spectating (the camera
          * follows the teammate) or paused (the hold point, which a teammate update never moves: world-init.js).
          *
@@ -61,6 +62,17 @@
         /* a teammate the target can be: alive with a finite position */
         _lmTargetable(tp) {
             return !!(tp && tp.alive && Number.isFinite(tp.x) && Number.isFinite(tp.y));
+        },
+        /* a relay's coordinate or mass: only a finite number (all three relays read numbers; no null, '',
+         * true or text ever becomes 0), else null */
+        _lmTgNum(v) {
+            return typeof v === 'number' && Number.isFinite(v) ? v : null;
+        },
+        /* a value kept from this life's last valid update is fresh for 3 s: the team list's own bound
+         * (updateTeamPlayers: an alive teammate without an update for 3 s is gone) */
+        _lmTgFresh(at) {
+            var age = Date.now() - (at || 0);
+            return !!at && age >= 0 && age < 3000;
         },
         /* the Team Target entry (#lm-target-btn): opens or closes its actions */
         toggleTargetMenu() {
@@ -176,7 +188,7 @@
                 this.targetStatus = 0;
                 this._targetRequestedSkin = '';
                 this._lmTargetPos = null;
-                this._lmTargetMass = 0;
+                this._lmTargetMass = null;
                 this.targetLbgpi = (teamPlayer.lbgpi !== undefined && teamPlayer.lbgpi !== null) ? teamPlayer.lbgpi : undefined;
             }
             /* selecting a teammate is the choice to target it */
@@ -211,7 +223,7 @@
                     this._targetRequestedSkin = '';
                     this.targetLbgpi = undefined;
                     this._lmTargetPos = null;
-                    this._lmTargetMass = 0;
+                    this._lmTargetMass = null;
                     this.targeting = false;
                     ogario.targeting = false;
                     this.privateMiniMap = false;
@@ -224,22 +236,24 @@
                     break;
                 case 2:
                     this.targetStatus = 2;
-                    /* no position of a dead teammate is kept: after the respawn a valid one is needed again */
+                    /* nothing of a dead life is kept: after the respawn a valid position and mass are needed again */
                     this._lmTargetPos = null;
+                    this._lmTargetMass = null;
                     /* the camera's point while spectating; a pause keeps its own hold point */
                     if (!ogario.pause) ogario.resetTargetPosition();
             }
             this._lmTargetHudSync();
         },
-        /* the next living teammate after the selected one, in the team list's order, wrapping around; none: the
-         * selection stays and the actions say so */
+        /* the next living teammate after the selected one, in the team list's order, wrapping around, never the
+         * selected one itself; none: nothing changes (an explicit OFF stays off: the disabled Next teammate is
+         * inert however it is pressed, the mouse, a tap or the keyboard all arrive here) and the actions say so */
         changeTarget() {
             var list = this.teamPlayers || [];
             var cur = this.targetID ? this.checkPlayerID(this.targetID) : null;
             var n = list.length;
             for (var k = 1; k <= n; k++) {
                 var tp = list[cur === null ? k - 1 : (cur + k) % n];
-                if (tp && this._lmTargetable(tp)) {
+                if (tp && (!this.targetID || tp.id !== this.targetID) && this._lmTargetable(tp)) {
                     this.setTarget(/** @type {number} */ ((tp.id) as number));
                     return;
                 }
@@ -267,14 +281,30 @@
                 var sector = this.calculateMapSector(pos.x, pos.y);
                 html = this.escapeHTML(textLanguage['targetDistance']) + ': <span class="hud-main-color">' +
                     (Number.isFinite(dist) ? dist : '') + (sector ? ' [' + this.escapeHTML(sector) + ']' : '') + '</span>';
-                var mine = this._lmTargetMyMass();
-                if (mine > 0) {
+                var mine = this._lmTargetMyMass(), theirs = this._lmTargetMass;
+                /* the combined mass only with both known: none is made up from a missing mass */
+                if (mine > 0 && typeof theirs === 'number') {
                     html += ' | ' + this.escapeHTML(textLanguage['targetMass']) + ': <span class="hud-main-color">' +
-                        this.escapeHTML(this.shortMassFormat((this._lmTargetMass || 0) + mine)) + '</span>';
+                        this.escapeHTML(this.shortMassFormat(theirs + mine)) + '</span>';
                 }
             }
             this._lmTgSet('#target-summary', 'html', html);
-            if (this.targetStatus === 1 && this.targeting) this._lmTgSet('#target-status', 'html', '[' + this.escapeHTML(this.shortMassFormat(this._lmTargetMass || 0)) + ']');
+            var st = this._lmTargetStatusText();
+            this._lmTgSet('#target-status', 'shown', st ? '1' : '0');
+            if (st) this._lmTgSet('#target-status', 'html', st);
+        },
+        /* the status line: why there is no target, [dead], or the live teammate's mass (none while unknown) */
+        _lmTargetStatusText() {
+            if (!this.targetID) {
+                var list = this.teamPlayers || [], other = false;
+                for (var i = 0; i < list.length && !other; i++) if (this._lmTargetable(list[i])) other = true;
+                var key = other ? 'teamtarget.noTarget' : 'teamtarget.noTeammate', text = typeof lmT === 'function' ? lmT(key) : '';
+                return this.escapeHTML(text === key ? '' : text);
+            }
+            if (this.targetStatus === 2) return '[' + this.escapeHTML(typeof Languageletter369 === 'string' ? Languageletter369 : '') + ']';
+            var m = this._lmTargetMass;
+            if (this.targeting && this.targetStatus === 1 && typeof m === 'number') return '[' + this.escapeHTML(this.shortMassFormat(m)) + ']';
+            return '';
         },
         /* The one place that decides what the Team Target HUD shows (Show targeting, the selection, its
          * availability, targeting on/off, the open actions), after every change of them and a HUD rebuild. */
@@ -299,10 +329,19 @@
             this._lmTgSet('#target-nick', 'shown', has ? '1' : '0');
             this._lmTgSet('#target-summary', 'shown', live ? '1' : '0');
             this._lmTgSet('#lm-target-actions', 'shown', open ? '1' : '0');
-            var status = '';
-            if (!has) { var emptyKey = other ? 'teamtarget.noTarget' : 'teamtarget.noTeammate', emptyText = typeof lmT === 'function' ? lmT(emptyKey) : ''; status = this.escapeHTML(emptyText === emptyKey ? '' : emptyText); }
-            else if (this.targetStatus === 2) status = '[' + this.escapeHTML(typeof Languageletter369 === 'string' ? Languageletter369 : '') + ']';
-            else if (this.targeting && this.targetStatus === 1) status = '[' + this.escapeHTML(this.shortMassFormat(this._lmTargetMass || 0)) + ']';
+            if (has) {
+                /* a rebuilt HUD (new nodes: no memo of the nick, the skin node left the page) gets the selected
+                 * teammate's nick, skin and colour again, whether targeting is on, off or the teammate dead; the
+                 * skin from the cache or the request already made (_lmTargetIdentity asks for none twice) */
+                var nickNode = $('#target-nick')[0] as (HTMLElement & { _lmTg?: Record<string, string> }) | undefined;
+                var skinNode: Node | undefined = this._lmTargetSkinEl ? this._lmTargetSkinEl[0] : undefined;
+                if ((nickNode && !(nickNode._lmTg && typeof nickNode._lmTg['html'] === 'string')) || !skinNode || skinNode.isConnected === false) {
+                    var ti = this.checkPlayerID(this.targetID), tm = ti !== null ? list[ti] : null;
+                    if (tm) this._lmTargetIdentity(tm.nick, tm.skinURL, tm.color);
+                    else this._lmTargetIdentity(this.targetNick, this.targetSkinURL, this._lmTargetBg);
+                }
+            }
+            var status = this._lmTargetStatusText();
             this._lmTgSet('#target-status', 'shown', status ? '1' : '0');
             if (status) this._lmTgSet('#target-status', 'html', status);
             if (live) this._lmTargetSummary();
@@ -321,18 +360,21 @@
             if (open) this._lmTargetActionsPlace();
         },
         /* after a pause ends: the live teammate's last valid position is the camera's point again (a pause
-         * kept its hold point while the updates came) */
+         * kept its hold point while the updates came). The team list's tick (updateTeamPlayers, once a second)
+         * runs it too: the distance and the combined mass follow the player you control (a Multibox switch, its
+         * death, a slot removed) without waiting for the teammate's next update; a pause keeps its hold point. */
         _lmTargetReapply() {
             var pos = this._lmTargetPos;
-            if (pos && this.targeting && this.targetStatus === 1 && typeof ogario.setTargetPosition === 'function') ogario.setTargetPosition(pos.x, pos.y);
+            if (!pos || !this.targeting || this.targetStatus !== 1) return;
+            if (typeof ogario.setTargetPosition === 'function') ogario.setTargetPosition(pos.x, pos.y);
+            this._lmTargetSummary();
         },
         /* the selected teammate's nick, skin and colour on the HUD */
         _lmTargetIdentity(nick, skinUrl, color) {
             var safeNick = nick == null ? '' : String(nick);
-            if (this.targetNick !== safeNick) {
-                this.targetNick = safeNick;
-                $('#target-nick').html(this.escapeHTML(safeNick));
-            }
+            this.targetNick = safeNick;
+            /* the memo is the node's own: a rebuilt #target-nick is written again, an unchanged one not */
+            this._lmTgSet('#target-nick', 'html', this.escapeHTML(safeNick));
 
             var safeColor = color || '#000000';
 
@@ -406,8 +448,8 @@
 
         /*
          * The selected teammate's data on the HUD and its position as the target point. Changes no state of
-         * the selection (_lmTargetFeed does): a position or mass that is not a valid number is not used (the
-         * last valid one stays; none: no distance and no sector are shown).
+         * the selection (_lmTargetFeed does): a position or mass that is not a finite number is not used (this
+         * life's last valid one stays while fresh; else none: no distance, no sector, no mass are shown).
          */
         updateTarget(
             nick,
@@ -419,13 +461,23 @@
             lbgpi
         ) {
             this._lmTargetIdentity(nick, skinUrl, color);
-            var px = Number(x), py = Number(y), m = Number(mass);
-            if (Number.isFinite(px) && Number.isFinite(py)) {
+            /* both coordinates finite numbers, or the position is not used (one alone is no position) */
+            var px = this._lmTgNum(x), py = this._lmTgNum(y), m = this._lmTgNum(mass);
+            if (px !== null && py !== null) {
                 this._lmTargetPos = { x: px, y: py };
+                this._lmTargetPosAt = Date.now();
                 /* the targeting point (spectator camera) and the distance from the player you control */
                 if (ogario && typeof ogario.setTargetPosition === 'function') ogario.setTargetPosition(px, py);
+            } else if (this._lmTargetPos && !this._lmTgFresh(this._lmTargetPosAt)) {
+                /* this life's last valid position, no longer fresh: unavailable (_lmTargetFeed), no distance */
+                this._lmTargetPos = null;
             }
-            if (Number.isFinite(m) && m >= 0) this._lmTargetMass = m;
+            if (m !== null && m >= 0) {
+                this._lmTargetMass = m;
+                this._lmTargetMassAt = Date.now();
+            } else if (typeof this._lmTargetMass === 'number' && !this._lmTgFresh(this._lmTargetMassAt)) {
+                this._lmTargetMass = null;
+            }
             /*
              * Preserve the optional source/quadrant information for callers
              * that supply lbgpi, without making it required.

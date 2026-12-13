@@ -3207,9 +3207,12 @@
                 return conf.mass - row.mass;
             });
             this.displayTop5();
-            /* #228: the open Team Target actions follow who can be selected now (only changed values are written) */
+            /* #228: the open Team Target actions follow who can be selected now (only changed values are written);
+             * the live target's distance and combined mass follow the player you control now (app-targeting.js) */
             if (this._lmTargetMenuOpen)
                 this._lmTargetHudSync();
+            if (typeof this._lmTargetReapply === 'function')
+                this._lmTargetReapply();
         },
         updateParties(t) {
             this.parties = [];

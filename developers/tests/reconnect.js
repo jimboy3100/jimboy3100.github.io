@@ -16956,7 +16956,8 @@ pending.push((async () => {
                 removeClass(c) { list.forEach((n) => { n.cls.delete(c); n.writes++; }); return w; },
                 attr(k, v) { if (v === undefined)
                     return list[0] ? list[0].attrs[k] : undefined; list.forEach((n) => { n.attrs[k] = String(v); n.writes++; }); return w; },
-                css() { return w; }
+                css(k, v) { if (typeof k === 'string' && v !== undefined)
+                    list.forEach((n) => { n.attrs['css:' + k] = String(v); }); return w; }
             };
             list.forEach((n, i) => { w[i] = n; });
             return w;
@@ -16966,11 +16967,13 @@ pending.push((async () => {
             playerX: -1000, playerY: 0, viewXTrue: -1000, viewYTrue: 0, playerMass: 300, playerCells: [{}], playerSize: 1, targetX: 0, targetY: 0, targetDistance: 0, delstate: -1
         };
         const slot = { player: true, playerCellIDs: [1], playerX: 500, playerY: 0, playerMass: 800, transformReady: () => true };
+        /* the Multibox slots P2 and P6 (P1 is the main client: world) */
+        const slots = { 2: slot, 6: { player: true, playerCellIDs: [1], playerX: 1000, playerY: 0, playerMass: 100, transformReady: () => true } };
         const g = {
             console: { log() { }, warn() { }, error() { } }, $, legendmod: world, ogario: world, LM: world, application: {},
             defaultmapsettings: { showTargeting: true }, defaultSettings: {}, textLanguage: { targetDistance: 'Distance', targetMass: 'Total Mass', targetNotSet: '' },
             Languageletter369: 'Dead', lmT: (k) => ({ 'teamtarget.noTarget': 'No teammate selected', 'teamtarget.noTeammate': 'No living teammate' }[k] || k),
-            multiboxPlayerEnabled: null, getActiveSpect: (n) => (n === 2 ? slot : null), autoPlay: false
+            multiboxPlayerEnabled: null, getActiveSpect: (n) => slots[n] || null, autoPlay: false
         };
         g['window'] = g;
         const ctx = vm.createContext(g);
@@ -16984,7 +16987,10 @@ pending.push((async () => {
             teamPlayers: [], top5: [], chatUsers: {}, targetID: 0, targetStatus: 0, targeting: false, privateMiniMap: false, pause: false,
             escapeHTML: (s) => String(s), shortMassFormat: (m) => String(m),
             lmTeamWorldIn: () => false, lmTeamScale: () => 1, sendPlayerPosition() { }, updatevnr() { }, isChatUserMuted: () => false, addChatUser() { },
-            _lmTeamUnitsTick() { }, displayTop5() { }, _lmSyncPauseHud() { }, flushPartyData() { }, flushChatData() { }
+            _lmTeamUnitsTick() { }, displayTop5() { }, _lmSyncPauseHud() { }, flushPartyData() { }, flushChatData() { },
+            /* the skin cache: nothing ready; loadSkin counts the requests */
+            customSkinsCache: {}, _pendingSkinLoads: new Set(), _failedSkinURLs: {}, _lmSkinShown: () => null, skinLoads: 0,
+            loadSkin() { this['skinLoads']++; }
         });
         const mate = (id, nick, alive, x, y, mass) => ({
             id, nick, skinURL: '', x, y, mass, alive, color: '#00ff00', lbgpi: 0, updateTime: Date.now(),
@@ -17000,7 +17006,25 @@ pending.push((async () => {
             v.setUint32(13, mass, true);
             return v;
         };
-        return { app, world, nodes, node, mate, pos30, g };
+        return { app, world, nodes, node, mate, pos30, g, slots, ctx };
+    };
+    /* the HUD built again: the old nodes leave the page, new empty ones come */
+    const rebuildHud = (nodes) => { Object.keys(nodes).forEach((k) => { nodes[k].isConnected = false; delete nodes[k]; }); };
+    /* the four action handlers exactly as app-ui-bindings.js binds them (a mouse click, a tap and Enter on the
+     * href="#" anchor all arrive as this one click handler) */
+    const actionHandlers = (ctx, app) => {
+        const ub = rdT('LMexpress/engine/core/app/app-ui-bindings.js');
+        const body = ['#set-targeting', '#change-target', '#set-private-minimap', '#cancel-targeting'].map((sel) => {
+            const m = new RegExp('\\$\\(document\\)\\.on\\("click", "' + sel + '",[^\\n]*\\n[\\s\\S]*?\\n\\s*\\}\\);').exec(ub);
+            if (!m)
+                throw new Error('handler of ' + sel + ' not found in app-ui-bindings.js');
+            return m[0];
+        }).join('\n');
+        const fn = vm.runInContext('(function (app) { var h = {}; var document = {}; var $ = function () { return { on: function (ev, sel, f) { h[sel] = f; } }; };\n' + body + '\nreturn h; })', ctx);
+        return fn(app);
+    };
+    const press = (h, how) => {
+        h({ type: 'click', pointerType: how === 'keyboard' ? '' : how, detail: how === 'keyboard' ? 0 : 1, key: how === 'keyboard' ? 'Enter' : undefined, preventDefault() { } });
     };
     const scen = (name, fn) => {
         if (!sources)
@@ -17170,6 +17194,162 @@ pending.push((async () => {
         const rebuilt = node('#target-hud').shown && node('#target-summary').shown && /2200|3200/.test(node('#target-summary').html) && node('#lm-target-btn').cls.has('active');
         const info = { w1, w2, hidden, rebuilt };
         return { ok: w1 === w2 && hidden && rebuilt, info };
+    });
+    /* the re-review of 2026-12-13 (TT-R01..R04) and the Multibox / Pause gates */
+    const setRaw = (m, x, y, mass) => {
+        const r = m;
+        r['x'] = x;
+        r['y'] = y;
+        r['mass'] = mass;
+        return m;
+    };
+    scen('TT-R01: null, undefined, empty and whitespace strings, booleans and one coordinate alone are no position (never 0,0) and no mass; a valid 0 is one', () => {
+        const bad = [[null, null], [undefined, undefined], ['', ''], ['   ', ' '], [true, true], [false, false], [2000, null], [undefined, 0], ['2000', '0']];
+        const res = bad.map(([x, y]) => {
+            const { app, world, node, mate } = make();
+            app.teamPlayers = [setRaw(mate(11, 'A', true, 0, 0, 0), x, y, x)];
+            app.setTarget(11);
+            return app.targetStatus === 2 && !app._lmTargetPos && app._lmTargetMass === null && world.targetX === -1000 && world.targetDistance === 0 &&
+                !node('#target-summary').shown && node('#target-status').html === '[Dead]';
+        });
+        const z = make();
+        z.app.teamPlayers = [z.mate(11, 'A', true, 0, 0, 500)];
+        z.app.setTarget(11);
+        const zero = z.app.targetStatus === 1 && z.world.targetX === 0 && z.world.targetY === 0 && z.world.targetDistance === 1000 && /1000/.test(z.node('#target-summary').html);
+        const u = make();
+        u.app.teamPlayers = [setRaw(u.mate(11, 'A', true, 0, 0, 0), 2000, 0, null)];
+        u.app.setTarget(11);
+        const noMass = u.app.targetStatus === 1 && u.world.targetX === 2000 && !u.node('#target-status').shown && !/Total Mass/.test(u.node('#target-summary').html);
+        const info = { res, zero, noMass };
+        return { ok: res.every(Boolean) && zero && noMass, info };
+    });
+    scen('TT-R02: missing fields keep this life\'s last valid position and mass while fresh, then unavailable; death and respawn start again; Pause holds', () => {
+        const { app, world, node, mate } = make();
+        const a = mate(11, 'A', true, 2000, 0, 500);
+        app.teamPlayers = [a];
+        app.setTarget(11);
+        const feed = (x, y, mass) => app._lmTargetFeed(setRaw(a, x, y, mass));
+        feed(null, '', null);
+        const fresh = app.targetStatus === 1 && world.targetX === 2000 && world.targetDistance === 3000 && node('#target-status').html === '[500]' &&
+            /Total Mass: <span class="hud-main-color">800</.test(node('#target-summary').html);
+        feed(2100, null, 500);
+        const partial = world.targetX === 2000 && !!app._lmTargetPos && app._lmTargetPos.x === 2000;
+        app._lmTargetPosAt = (app._lmTargetPosAt || 0) - 4000;
+        app._lmTargetMassAt = (app._lmTargetMassAt || 0) - 4000;
+        feed(null, undefined, null);
+        const stale = app.targetStatus === 2 && !app._lmTargetPos && app._lmTargetMass === null && world.targetX === -1000 && !node('#target-summary').shown && node('#target-status').html === '[Dead]';
+        feed(2200, 0, null);
+        const back = app.targetStatus === 1 && world.targetX === 2200 && !node('#target-status').shown && !/Total Mass/.test(node('#target-summary').html);
+        feed(2200, 0, 600);
+        const mass = node('#target-status').html === '[600]';
+        a.alive = false;
+        app._lmTargetFeed(a);
+        const died = app.targetStatus === 2 && app._lmTargetMass === null && !app._lmTargetPos;
+        a.alive = true;
+        feed(2300, 0, null);
+        const respawn = app.targetStatus === 1 && world.targetX === 2300 && !node('#target-status').shown;
+        app.setPause(true);
+        const hold = world.targetX;
+        feed(null, null, null);
+        feed(2500, 0, 600);
+        const held = world.targetX === hold && world.targetDistance === 3500;
+        app.setPause(false);
+        const info = { fresh, partial, stale, back, mass, died, respawn, hold, held, after: world.targetX };
+        return { ok: fresh && partial && stale && back && mass && died && respawn && hold === -1000 && held && world.targetX === 2500, info };
+    });
+    scen('TT-R03: a rebuilt HUD gets the nick, the skin fallback, its colour and the selected state again (on, off, dead), with no second skin request', () => {
+        const { app, nodes, node, mate } = make();
+        const a = mate(11, 'Mate', true, 2000, 0, 500);
+        a.skinURL = 'https://skins.example.org/mate.png';
+        a.color = '#123456';
+        app.teamPlayers = [a];
+        app.setTarget(11);
+        const blank = 'https://www.legendmod.ml/LMexpress/assets/icons/static/img/blank.png';
+        const look = () => ({
+            nick: node('#target-nick').html, nickShown: node('#target-nick').shown, bg: node('#target-skin').attrs['css:background-color'], src: node('#target-skin img').attrs['src'],
+            btn: node('#lm-target-btn').cls.has('active'), pressed: node('#set-targeting').attrs['aria-pressed'], status: node('#target-status').html
+        });
+        const before = look(), loads = app.skinLoads;
+        rebuildHud(nodes);
+        app.setTargetingHUD();
+        const on = look();
+        app.setTargeting();
+        rebuildHud(nodes);
+        app.setTargetingHUD();
+        const off = look();
+        app.setTargeting();
+        a.alive = false;
+        app._lmTargetFeed(a);
+        rebuildHud(nodes);
+        app.setTargetingHUD();
+        const dead = look();
+        const info = { before, on, off, dead, loads, loadsAfter: app.skinLoads };
+        const same = (s) => s.nick === 'Mate' && s.nickShown && s.bg === '#123456' && s.src === blank;
+        return {
+            ok: same(before) && same(on) && on.btn && on.pressed === 'true' && same(off) && !off.btn && off.pressed === 'false' &&
+                same(dead) && dead.status === '[Dead]' && loads === 1 && app.skinLoads === 1,
+            info
+        };
+    });
+    scen('TT-R04: the disabled Next teammate is inert by mouse, tap and keyboard (OFF stays off, never itself); no selection, wrap and another teammate are intentional', () => {
+        const s = make();
+        const h = actionHandlers(s.ctx, s.app);
+        s.app.teamPlayers = [s.mate(11, 'A', true, 2000, 0, 500), s.mate(12, 'B', false, 900, 900, 400), s.mate(13, 'C', true, NaN, 0, 300)];
+        s.app.setTarget(11);
+        s.app.setTargeting();
+        const dis = s.node('#change-target').attrs['aria-disabled'];
+        const ways = ['mouse', 'touch', 'keyboard'].map((how) => { press(h['#change-target'], how); return s.app.targetID === 11 && !s.app.targeting && !s.world.targeting; });
+        const e = make();
+        const he = actionHandlers(e.ctx, e.app);
+        const empty = ['mouse', 'touch', 'keyboard'].every((how) => {
+            ['#set-targeting', '#change-target', '#set-private-minimap', '#cancel-targeting'].forEach((sel) => press(he[sel], how));
+            return e.app.targetID === 0 && !e.app.targeting && !e.world.targeting && !e.app.privateMiniMap;
+        }) && e.node('#target-status').html === 'No living teammate' && e.app._lmTargetMenuOpen === true;
+        const c = make();
+        const hc = actionHandlers(c.ctx, c.app);
+        c.app.teamPlayers = [c.mate(11, 'A', true, 2000, 0, 500), c.mate(12, 'B', true, 900, 900, 400), c.mate(13, 'C', true, -3000, 0, 300)];
+        press(hc['#change-target'], 'mouse');
+        const first = c.app.targetID;
+        c.app.setTarget(13);
+        press(hc['#change-target'], 'touch');
+        const wrapped = c.app.targetID;
+        c.app.setTargeting();
+        press(hc['#change-target'], 'keyboard');
+        const info = { dis, ways, empty, first, wrapped, other: { id: c.app.targetID, on: c.app.targeting } };
+        return { ok: dis === 'true' && ways.every(Boolean) && empty && first === 11 && wrapped === 11 && c.app.targetID === 12 && c.app.targeting && c.world.targeting, info };
+    });
+    scen('Multibox P1-P6: a switch, the slot\'s death and its removal move the distance and combined mass on the team tick without a teammate update; Pause keeps its hold', () => {
+        const { app, world, node, mate, g, slots } = make();
+        app.teamPlayers = [mate(11, 'A', true, 2000, 0, 500)];
+        app.setTarget(11);
+        const read = () => world.targetDistance + '/' + ((/Total Mass: <span class="hud-main-color">(\d+)</.exec(node('#target-summary').html) || [])[1] || '-');
+        const p1 = read();
+        g['multiboxPlayerEnabled'] = 2;
+        app.updateTeamPlayers();
+        const p2 = read();
+        g['multiboxPlayerEnabled'] = 6;
+        app.updateTeamPlayers();
+        const p6 = read();
+        slots[6].player = false;
+        slots[6].playerCellIDs = [];
+        app.updateTeamPlayers();
+        const p6dead = read();
+        delete slots[6];
+        app.updateTeamPlayers();
+        const removed = read();
+        g['multiboxPlayerEnabled'] = null;
+        app.setPause(true);
+        const hold = world.targetX;
+        g['multiboxPlayerEnabled'] = 2;
+        app.updateTeamPlayers();
+        const paused = world.targetX + '|' + read();
+        app.setPause(false);
+        const info = { p1, p2, p6, p6dead, removed, hold, paused, after: world.targetX, id: app.targetID, status: app.targetStatus };
+        return {
+            ok: p1 === '3000/800' && p2 === '1500/1300' && p6 === '1000/600' && p6dead === '3000/800' && removed === '3000/800' &&
+                paused === hold + '|1500/1300' && world.targetX === 2000 && app.targetID === 11 && app.targetStatus === 1,
+            info
+        };
     });
 }
 testHelpers.finishPromise(Promise.all(pending).catch((e) => check('the checks that wait for promises ran to the end', false, e && typeof e === 'object' && 'stack' in e ? e.stack : String(e))), () => {
