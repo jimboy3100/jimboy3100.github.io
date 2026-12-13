@@ -51,10 +51,10 @@
         _lmTgSet(sel, what, value) {
             var el = $(sel), node = el[0];
             if (!node)
-                return;
+                return false;
             var memo = node._lmTg || (node._lmTg = {});
             if (memo[what] === value)
-                return;
+                return false;
             memo[what] = value;
             if (what === 'shown') {
                 if (value === '1')
@@ -72,6 +72,7 @@
             }
             else if (what.indexOf('attr:') === 0)
                 el.attr(what.slice(5), value);
+            return true;
         },
         /* a teammate the target can be: alive with a finite position */
         _lmTargetable(tp) {
@@ -94,7 +95,7 @@
         },
         /* #228 follow-up: the open actions never share the minimap toolbar's band (its rows and the picture-in-picture
          * button, as panel-toggles.js placed them): when they would, they go below it, else above it, else below with a
-         * scroll. Nothing is hidden. Runs on open, each sync while open (the team list's tick, once a second) and a
+         * scroll; past the team list too when there is room. Nothing is hidden. Runs on open, each sync while open (the team list's tick, once a second) and a
          * resize: a few measurements, never per frame. */
         _lmTargetActionsPlace() {
             if (typeof document === 'undefined' || typeof document.getElementById !== 'function')
@@ -119,21 +120,41 @@
                 bottom = Math.max(bottom, q.bottom);
             });
             var GAP = 10;
-            if (!(bottom > top) || r.bottom + GAP <= top || r.top >= bottom + GAP)
-                return;
+            var h = r.height;
             var vh = window.innerHeight || document.documentElement.clientHeight || 0;
+            var hasBand = bottom > top;
+            /** @param {number} y a top on the page */
+            var clearsBand = function (y) { return !hasBand || y + h + GAP <= top || y >= bottom + GAP; };
+            /** @param {number} y */
+            var fits = function (y) { return y >= 4 && y + h <= vh - 4; };
+            var to = r.top, scroll = false;
+            if (!clearsBand(to)) {
+                if (fits(bottom + GAP))
+                    to = bottom + GAP;
+                else if (fits(top - GAP - h))
+                    to = top - GAP - h;
+                else {
+                    to = bottom + GAP;
+                    scroll = true;
+                }
+            }
+            /* the team list (#top5-hud, a phone held upright puts it under the panel): below it, only where there is
+             * room for that and it keeps clear of the toolbar's band; else the open panel stays over it */
+            var tl = scroll ? null : document.getElementById('top5-hud');
+            if (tl && tl.getClientRects().length) {
+                var q = tl.getBoundingClientRect();
+                if (q.width > 0 && q.height > 0 && r.left < q.right && r.right > q.left && to < q.bottom && to + h > q.top &&
+                    fits(q.bottom + GAP) && clearsBand(q.bottom + GAP))
+                    to = q.bottom + GAP;
+            }
+            if (to === r.top && !scroll)
+                return;
             /* the HUD may be drawn scaled (HUD scale, the HUD editor): page px back to the panel's own px */
-            var s = el.offsetHeight > 0 ? r.height / el.offsetHeight : 1;
+            var s = el.offsetHeight > 0 ? h / el.offsetHeight : 1;
             if (!(s > 0))
                 s = 1;
             var base = parseFloat(getComputedStyle(el).marginTop) || 0;
-            var to;
-            if (bottom + GAP + r.height <= vh - 4)
-                to = bottom + GAP;
-            else if (top - GAP - r.height >= 4)
-                to = top - GAP - r.height;
-            else {
-                to = bottom + GAP;
+            if (scroll) {
                 el.style.maxHeight = Math.max(40, (vh - 4 - to) / s) + 'px';
                 el.style.overflowY = 'auto';
             }
@@ -310,7 +331,12 @@
                     other = true;
             }
             var live = has && this.targeting && this.targetStatus === 1 && !!this._lmTargetPos;
-            this._lmTgSet('#target-hud', 'shown', show && (has || open) ? '1' : '0');
+            if (this._lmTgSet('#target-hud', 'shown', show && (has || open) ? '1' : '0')) {
+                /* the minimap toolbar keeps off the target box (panel-toggles.js OBSTACLES): placed again when it comes or goes */
+                var ui = window.LM && window.LM.ui;
+                if (ui && typeof ui.fitToolbarSoon === 'function')
+                    ui.fitToolbarSoon();
+            }
             this._lmTgSet('#target-skin', 'shown', has ? '1' : '0');
             this._lmTgSet('#target-nick', 'shown', has ? '1' : '0');
             this._lmTgSet('#target-summary', 'shown', live ? '1' : '0');

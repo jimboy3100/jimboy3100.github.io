@@ -236,8 +236,8 @@ interface LmApplication {
      * after a relay changed it; its nick, skin and colour; the status and summary lines; the one HUD decision;
      * the controlled player's mass (0: none plays); the teammate's point again after a pause */
     toggleTargetMenu(): void;
-    /* one '#id' of the HUD: what ('shown', 'html', 'class:<name>', 'attr:<name>') written only when value changed */
-    _lmTgSet(sel: string, what: string, value: string): void;
+    /* one '#id' of the HUD: what ('shown', 'html', 'class:<name>', 'attr:<name>') written only when value changed (true: written) */
+    _lmTgSet(sel: string, what: string, value: string): boolean;
     _lmTargetable(tp: LmTeamMate | null | undefined): boolean;
     /* the open actions out of the minimap toolbar's band (below it, else above it); its resize listener is bound once */
     _lmTargetActionsPlace(): void;

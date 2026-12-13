@@ -370,7 +370,9 @@
     var FIT_MARGIN = 4;
     /** css px a wrapped row is wider than its c buttons: rounding never pushes the last one to the next line */
     var WRAP_SLACK = 0.5;
-    var OBSTACLES = '#leaderboard-hud, #top5-hud, #stats-hud, #time-hud, #target-panel-hud';
+    /* #228: the Team Target box's lines too (the teammate and its distance, shown only with a selected teammate), not its open
+     * actions: those keep off the toolbar themselves (app-targeting.js), and with them the box left the toolbar no place */
+    var OBSTACLES = '#leaderboard-hud, #top5-hud, #stats-hud, #time-hud, #target-panel-hud, #target-player, #target-summary';
     var fitTimer = 0;
     /** @param {Element | null} el */
     function shownRect(el) {
