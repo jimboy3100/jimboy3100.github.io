@@ -202,6 +202,9 @@ if (!(window as LmStandbyWindow).recovery) {
         var _lmAppOpenFired = false;
         var stateSeq = 0;
         var masterSentSeq = -1;
+        /* #230: primary attempts in a row that closed before their ID (refused, or never opened); from 5 on the
+         * primary retries every 5 min until a connection gets its ID (Agile carries the team meanwhile) */
+        var primaryRefusedRun = 0;
         this._lmAltFullMode = false;
         function emitSynthetic(buf: ArrayBuffer): void {
             if (_lmClosed || typeof self.settedOnmsg !== 'function') return;
@@ -282,7 +285,7 @@ if (!(window as LmStandbyWindow).recovery) {
             try { so.close(); } catch (e) { }
         }
         /* #230 DR-01: one close record (_lmRelayCloseLog, at most 20); Legend Mod's own close is also one console line */
-        function noteRelayClose(so: LmInnerSocket, isAlt: boolean, ev: CloseEvent | undefined, openMs: number, ready: boolean, retryMs: number): void {
+        function noteRelayClose(so: LmInnerSocket, isAlt: boolean, ev: CloseEvent | undefined, openMs: number, ready: boolean, retryMs: number, capped: boolean): void {
             var by: LmRelayCloseBy = so._lmCloseBy || '';
             so._lmCloseBy = '';
             var code = ev && typeof ev.code === 'number' ? ev.code : 0;
@@ -290,7 +293,7 @@ if (!(window as LmStandbyWindow).recovery) {
             var kind: LmRelayCloseRecord['kind'] = by ? 'local' : (code === 1008 ? 'policy' : (code === 1006 || !clean ? 'network' : 'remote'));
             var rec: LmRelayCloseRecord = {
                 role: isAlt ? 'agile' : 'primary', gen: so._lmConnGen || 0, at: Math.round(relayNow()), kind: kind, by: by,
-                code: code, clean: clean, openMs: openMs, ready: ready, retryMs: retryMs, recoveredMs: -1
+                code: code, clean: clean, openMs: openMs, ready: ready, retryMs: retryMs, capped: capped, recoveredMs: -1
             };
             _lmRelayCloseLog.push(rec);
             if (_lmRelayCloseLog.length > 20) _lmRelayCloseLog.shift();
@@ -998,6 +1001,7 @@ if (!(window as LmStandbyWindow).recovery) {
                         this._lmProtoReady = true;
                         clearProtoTimer(this);
                         if (isAltSock || this === self.sockets[0]) noteRelayReady(isAltSock);
+                        if (!isAltSock && this === self.sockets[0]) primaryRefusedRun = 0;
                         if (!isAltSock && this === self.sockets[0]) {
                             var wasAltFull = !!self._lmAltFullMode;
                             if (wasAltFull) {
@@ -1863,7 +1867,11 @@ if (!(window as LmStandbyWindow).recovery) {
                     if (openedAt && Date.now() - openedAt >= (isAlt ? 25000 : 60000)) _lmRetryDelay = 0;
                     var _lmDelay = Math.min(60000, (_lmRetryDelay || 2500) * 2);
                     _lmRetryDelay = _lmDelay;
-                    noteRelayClose(so, isAlt, ev, openedAt ? Date.now() - openedAt : -1, wasReady, _lmDelay);
+                    /* #230: never a shorter retry than the backoff; 5 primary attempts in a row without an ID: 5 min */
+                    if (!isAlt && !wasReady) primaryRefusedRun++;
+                    var capped = !isAlt && primaryRefusedRun >= 5;
+                    if (capped) _lmDelay = Math.max(_lmDelay, 300000);
+                    noteRelayClose(so, isAlt, ev, openedAt ? Date.now() - openedAt : -1, wasReady, _lmDelay, capped);
                     if (so._lmRetryTimer !== null) clearTimeout(so._lmRetryTimer);
                     so._lmRetryTimer = setTimeout(function () {
                         so._lmRetryTimer = null;
@@ -2029,6 +2037,8 @@ interface LmRelayCloseRecord {
     openMs: number;
     ready: boolean;
     retryMs: number;
+    /* the primary's retry stretched to 5 min after 5 attempts in a row without an ID (#230) */
+    capped: boolean;
     /* ms from this close until the role's next socket had its ID (opcode 0); -1: not yet */
     recoveredMs: number;
 }

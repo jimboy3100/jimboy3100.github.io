@@ -9291,6 +9291,30 @@ pending.push((async () => {
         const logShape = JSON.stringify(p3.relay.getRelayCloseLog());
         const noIdentifiers = !/wss?:|delt|legendmod|fp-test|4242/.test(logShape);
         check('#230 DR-01/03: a drained and refilled quiet primary stays open; a stuck one fails over; each close is recorded (local check vs network, code, open time, retry, recovery), bounded and without addresses or ids', refilledKept && stuckFailover && localOk && recovered && netOk && noIdentifiers, JSON.stringify({ refilledKept, stuckFailover, localOk, recovered, netOk, noIdentifiers, logShape }));
+        const p4 = page(false, undefined, { now: 1000 });
+        const rl = p4.relay;
+        const primaryNow = () => rl.sockets[0];
+        const refuse = () => {
+            const s = primaryNow();
+            s.readyState = 3;
+            s.onclose({ code: 1006, wasClean: false });
+            const rec = rl.getRelayCloseLog().slice(-1)[0];
+            p4.fire(rec.retryMs);
+            return { retryMs: rec.retryMs, capped: rec.capped };
+        };
+        const refusals = [];
+        for (let k = 0; k < 6; k++)
+            refusals.push(refuse());
+        const capOk = refusals.slice(0, 4).every((r) => !r.capped && r.retryMs <= 60000) &&
+            refusals[4].capped && refusals[4].retryMs === 300000 && refusals[5].capped && refusals[5].retryMs === 300000;
+        const okSock = primaryNow();
+        p4.open(okSock);
+        p4.recv(okSock, '0094100000');
+        okSock.readyState = 3;
+        okSock.onclose({ code: 1006, wasClean: false });
+        const afterOk = rl.getRelayCloseLog().slice(-1)[0];
+        const resetOk = !afterOk.capped && afterOk.retryMs === 60000;
+        check('#230 retry cap: 5 refused primary attempts in a row stretch its retry to 5 min (capped, no toast); one that gets its ID returns to the normal backoff', capOk && resetOk && p4.toasts.length === 0, JSON.stringify({ refusals, afterOk, toasts: p4.toasts }));
     }
     {
         /* 11. #181 TAC-F01..F05: Agile tactical waves (op 45 types 9..11): no delayed pendingAltWave replay, room registration readiness,
