@@ -188,6 +188,18 @@
                 fail.push(deps[p] + ' mark does not match ' + p);
         });
         info['dimmed'] = $('#og-options .lm-dep-off').length;
+        /* #233 DLM-02: a text box or list dimmed under its parent (its row is the .input-box) */
+        const boxDeps = { chatSounds: 'messageSound', showBgSectors: 'customBgSectorsSymbol', showTime: 'timeHudTemplate' };
+        Object.keys(boxDeps).forEach((p) => {
+            const it = $('#' + boxDeps[p]).closest('.input-box');
+            if (!it.length) {
+                fail.push('#' + boxDeps[p] + ' has no .input-box row');
+                return;
+            }
+            const needs = it.hasClass('lm-dep-off') && String(it.attr('data-lm-why') || '').indexOf(application._lmMenuText('lmDepNeeds')) === 0;
+            if (needs !== !sRec[p])
+                fail.push(boxDeps[p] + ' mark does not match ' + p);
+        });
         /* a server without a feature: its note names the server (it said "(undefined)") */
         const LMc = window.legendmod;
         if (!LMc)
@@ -232,6 +244,25 @@
             if ($('#' + k).length)
                 fail.push('Game Over card part #' + k + ' has its own switch');
         });
+    }
+    /* #233 DLM-12: every Settings switch made so far is reached with Tab, is a switch named by its row and
+     * says its state */
+    {
+        let made = 0;
+        const bad = [];
+        $('#og-options input.js-switch').each(function () {
+            const sw = this.nextElementSibling;
+            if (!sw || !sw.classList.contains('switchery'))
+                return;
+            made++;
+            const lab = sw.getAttribute('aria-labelledby'), le = lab ? document.getElementById(lab) : null;
+            if (sw.getAttribute('tabindex') !== '0' || sw.getAttribute('role') !== 'switch' || sw.getAttribute('aria-checked') !== String(!!this.checked) ||
+                !le || !le.contains(this) || !String(le.textContent || '').trim())
+                bad.push(this.id);
+        });
+        info['a11ySwitches'] = made;
+        if (bad.length)
+            fail.push('switches without Tab, name or state: ' + bad.slice(0, 6).join(', '));
     }
     // the Streamer preset and the Streamer Mode button say what they do (language packs)
     const stTip = $('.lm-preset-btn[data-preset="streamer"]').attr('title') || '';
