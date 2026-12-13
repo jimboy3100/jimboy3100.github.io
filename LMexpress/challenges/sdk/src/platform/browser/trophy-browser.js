@@ -44,7 +44,8 @@ const DailyTrophiesBrowser = (function () {
         });
     }
     /* The browser ledger: database lmLiveTrophies, stores days (keyPath id) and awards (keyPath id,
-     * index scope). Separate from every official wallet; nothing is sent anywhere. write is one
+     * index scope). Separate from every official wallet; this file sends nothing anywhere (a host may
+     * keep its own copy and add it back with merge: Legend Mod's live-game.ts). write is one
      * readwrite transaction over both stores: the seq check, the record and the new awards commit
      * together or not at all. */
     function indexedDbStore(name) {
@@ -168,6 +169,21 @@ const DailyTrophiesBrowser = (function () {
                             c.continue();
                         };
                         return done(tx, () => ({ awards: out, next: more && out.length ? out[out.length - 1].id : null }));
+                    },
+                    /* a host's copy from another device (never the SDK core): each award whose id is not
+                     * stored is added; a stored one stays as it is; the day records are not touched */
+                    merge(list) {
+                        const tx = db.transaction(['awards'], 'readwrite');
+                        const awardStore = tx.objectStore('awards');
+                        let added = 0;
+                        list.forEach(function (award) {
+                            const g = awardStore.get(award.id);
+                            g.onsuccess = function () { if (g.result === undefined) {
+                                awardStore.put(award);
+                                added++;
+                            } };
+                        });
+                        return done(tx, () => added);
                     }
                 }));
             };

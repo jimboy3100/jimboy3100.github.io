@@ -32,7 +32,9 @@ each new award is inserted unless one with its key exists. Therefore:
 Reads: `read(key)` (one day and its awarded slots) and `awards(scope)` (every award of a scope). The
 browser store also has the optional `page(scope, before, limit)`: at most `limit` (1-500) awards of a scope,
 newest id first, from a cursor, so a host's history view reads a long history in pages. The SDK core
-never calls it; rendering a history never writes.
+never calls it; rendering a history never writes. The optional `merge(awards)` adds a host's copy of
+awards (another device of the same scope) in one transaction of the awards store: an id already stored
+stays as it is, nothing is replaced or deleted and no day record is touched; the SDK core never calls it.
 
 The API 3 runtime writes the record it read plus its own `group` and stages: API 2 slot checkpoints
 are kept byte for byte, and the API 2 runtime keeps an existing `group` when it writes. Migration

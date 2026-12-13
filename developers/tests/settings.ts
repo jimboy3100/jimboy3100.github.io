@@ -3387,6 +3387,36 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     check('cloud with a full or blocked storage: the upload is sent, the download imports (the account number kept for the page only)',
         !threw && sent === 1 && cctx4['userid'] === '42' && J(clicks) === J([body]), J([threw, sent, cctx4['userid'], clicks]));
 }
+/* #223 the Daily Challenges award copy (live-game.ts cloudSync) uses the same cloud request with a deadline:
+ * the request gets the timeout, a timed-out request calls back null once (its late answer calls nothing); the
+ * headers (lm-auth, lm-record) are sent as given. Without a deadline the settings buttons' request is unchanged. */
+{
+    type FakeXhr = { onload: () => void; onerror: () => void; ontimeout: (() => void) | null; timeout: number; status: number; headers: Record<string, string> };
+    const xhrs: FakeXhr[] = [];
+    const cctx5: Record<string, unknown> = {
+        JSON, Object, String, encodeURIComponent, decodeURIComponent, unescape,
+        master: { accessToken: 'tok', context: 'facebook' }, userid: 'u1', lmUtil: { lsGet: () => '' },
+        toastr: { warning() { }, error() { }, info() { } }, _lmxT: (k: string) => k, confirm: () => true,
+        XMLHttpRequest: class { onload = () => { }; onerror = () => { }; ontimeout = null; timeout = 0; status = 0; response = ''; headers: Record<string, string> = {}; open() { } setRequestHeader(k: string, v: string) { this.headers[k] = v; } send() { xhrs.push(this as unknown as FakeXhr); } },
+        $: () => ({ val() { return ''; }, click() { } })
+    };
+    cctx5['window'] = cctx5;
+    cctx5['lmWinGet'] = (n: string) => cctx5[n];
+    cctx5['lmWinSet'] = (n: string, v: unknown) => { cctx5[n] = v; };
+    vm.createContext(cctx5);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/cloud-settings.js'), 'utf8'), cctx5, { filename: 'cloud-settings.js' });
+    const req = (cctx5['_lmCloudRequest'] as (m: string, h: Record<string, string>, b: string | null, cb: (x: unknown) => void, t?: number) => void);
+    const got: unknown[] = [];
+    req('GET', { username: 'u1', 'lm-auth': 'facebook:tok', 'lm-record': 'daily-challenges' }, null, (x) => got.push(x), 15000);
+    const x0 = xhrs[0] as FakeXhr;
+    if (x0.ontimeout) x0.ontimeout();
+    x0.status = 200; x0.onload();
+    req('GET', { username: 'u1' }, null, (x) => got.push(x));
+    const x1 = xhrs[1] as FakeXhr;
+    check('#223 cloud request with a deadline: timeout set, a timed-out request calls back null once (its late answer nothing), headers as given; without one nothing changes',
+        x0.timeout === 15000 && got.length === 1 && got[0] === null && x0.headers['lm-record'] === 'daily-challenges' && x0.headers['lm-auth'] === 'facebook:tok' &&
+        x1.timeout === 0 && x1.ontimeout === null, J([x0.timeout, got, x0.headers, x1.timeout]));
+}
 
 // ── the big minimap hotkey (settings-theme.js lmToggleBigMinimap) is temporary: the theme applied again
 //    (setTheme -> setMiniMap: a Theme workshop preset, a sync pull, an Undo) keeps it, the save writes the

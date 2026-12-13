@@ -951,6 +951,10 @@ interface TrophyLedgerStore {
      * history view, newest id first. before: the id the previous page ended with (null: from the
      * newest); limit: 1-500. next: the last id returned when more may follow, else null. */
     page?(scope: string, before: string | null, limit: number): Promise<{ readonly awards: readonly TrophyAward[]; readonly next: string | null }>;
+    /** Optional, never called by the SDK core: adds the awards whose id is not stored yet (a host's
+     * copy of the same scope from another device), in one transaction of the awards store only. Never
+     * replaces or deletes an award and never touches a day record. Resolves to how many were added. */
+    merge?(awards: readonly TrophyAward[]): Promise<number>;
 }
 
 /* ---------------------------------------------------------------- runtime (spec/lifecycle-and-clocks.md) */

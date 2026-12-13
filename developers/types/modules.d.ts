@@ -847,7 +847,7 @@ interface LmSettingsModule {
     cloudCode?: () => string;
     cloudPass?: (code: string) => string;
     cloudLogin?: () => { user: string, auth: string } | null;
-    cloudRequest?: (method: string, headers: Record<string, string>, body: string | null, cb: (x: XMLHttpRequest | null) => void) => void;
+    cloudRequest?: (method: string, headers: Record<string, string>, body: string | null, cb: (x: XMLHttpRequest | null) => void, timeoutMs?: number) => void;
     cloudNeedLogin?: (expired: boolean) => void;
     cloudUpload?: () => void;
     cloudSettingsFilter?: (text: string) => string;

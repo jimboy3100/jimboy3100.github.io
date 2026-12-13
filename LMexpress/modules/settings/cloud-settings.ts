@@ -63,16 +63,25 @@
     }
 
     /** @param {string} method @param {Record<string, string>} headers @param {string | null} body
-     * @param {(x: XMLHttpRequest | null) => void} cb */
-    function _lmCloudRequest(method: string, headers: Record<string, string>, body: string | null, cb: (x: XMLHttpRequest | null) => void) {
+     * @param {(x: XMLHttpRequest | null) => void} cb
+     * @param {number} [timeoutMs] a deadline (the Daily Challenges award copy, live-game.ts): after it cb gets
+     *        null, like a network error; without it the request waits as before (the settings buttons).
+     *        cb is called once. */
+    function _lmCloudRequest(method: string, headers: Record<string, string>, body: string | null, cb: (x: XMLHttpRequest | null) => void, timeoutMs?: number) {
+        var done = false;
+        var once = function (x: XMLHttpRequest | null) { if (done) return; done = true; cb(x); };
         try {
             var x = new XMLHttpRequest();
             x.open(method, 'https://api.legendmod.ml/lm-settings', true);
             for (var h in headers) x.setRequestHeader(h, headers[h]);
-            x.onload = function () { cb(x); };
-            x.onerror = function () { cb(null); };
+            x.onload = function () { once(x); };
+            x.onerror = function () { once(null); };
+            if (timeoutMs && timeoutMs > 0) {
+                x.timeout = timeoutMs;
+                x.ontimeout = function () { once(null); };
+            }
             x.send(body == null ? null : body);
-        } catch (e) { cb(null); }
+        } catch (e) { once(null); }
     }
 
     /** @param {boolean} expired */

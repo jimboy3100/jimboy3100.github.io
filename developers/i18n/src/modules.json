@@ -13590,7 +13590,7 @@
     "it": ""
   },
   "modules.daily.localNote": {
-    "en": "Saved only in this browser, for this account: not checked by a server and not synced.",
+    "en": "Saved in this browser for this account, and synced across your devices while you are logged in with Google or Facebook. Not verified by a server.",
     "el": "",
     "es": "",
     "bg": "",

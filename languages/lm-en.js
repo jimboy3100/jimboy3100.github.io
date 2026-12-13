@@ -2666,7 +2666,7 @@
 "modules.daily.completed": "Completed",
 "modules.daily.next": "Next",
 "modules.daily.pending": "Not completed yet",
-"modules.daily.localNote": "Saved only in this browser, for this account: not checked by a server and not synced.",
+"modules.daily.localNote": "Saved in this browser for this account, and synced across your devices while you are logged in with Google or Facebook. Not verified by a server.",
 "modules.daily.earnedOf": "Badges earned: {n} / {max}",
 "modules.daily.awardsAll": "Trials completed: {n}",
 "modules.daily.allDays": "All days",

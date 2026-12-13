@@ -1658,6 +1658,8 @@
     function spawn(conn) {
         if (conn !== W.legendmod)
             return;
+        /* a timer only (cloudSync below): a login or account switch gets the other devices' awards */
+        cloudOpen();
         const now = Date.now(), date = utcDate(now), scope = scopeOf();
         if (act) {
             const today = DailyTrophies.utcDay(now);
@@ -1731,6 +1733,8 @@
             refreshQueued = true;
             void Promise.resolve().then(refreshViews);
         }
+        /* the copy on the player's devices (cloudSync below): written a little after the last award */
+        cloudSoon(CLOUD_AWARD_MS);
         if (!a || typeof a.id !== 'string' || announced.indexOf(a.id) >= 0 || queued.some(q => q.id === a.id))
             return;
         queued.push(a);
@@ -2007,7 +2011,8 @@
      * profile stats open, and its window _lmDailyOpen). Everything is read from this browser's ledger
      * (IndexedDB lmLiveTrophies, stores days and awards, the SDK's commits) for the current scope:
      * there is no other list of badges. Read only and on request: the SDK core and browser services
-     * and the ledger are opened then, never at boot or on a gameplay path, and nothing is written.
+     * and the ledger are opened then, never at boot or on a gameplay path, and the read writes nothing
+     * (a logged-in account's copy from its other devices is added apart from it: cloudSync below).
      * - summary: today (of 5 trials and 15 trophies), this month, this year and all time
      *   (DailyTrophies.totals of each page) and, per badge (day of the month and trial), how often
      *   and the last 12 dates. Read page by page (at most 40 pages of 250), cached per scope (4) for
@@ -2233,6 +2238,8 @@
     let profileEl = null;
     async function profile(el) {
         profileEl = el;
+        /* a timer only: the awards of the account's other devices are added after it (cloudSync) */
+        cloudOpen();
         const g = ++profileGen, scope = scopeOf(), e0 = ledgerEpoch;
         let line;
         try {
@@ -2252,6 +2259,211 @@
             return;
         }
         el.textContent = line;
+    }
+    /* ---- the award copy on the player's devices (#223, owner 2026-12-13: store it on the VPS with the existing mechanism) ----
+     * The awards of the logged-in account (scope agario:<UID>) are kept in the existing cloud settings
+     * store (cloud-settings.ts: api.legendmod.ml/lm-settings, the Google or Facebook login the server
+     * checks), in that account's named record daily-challenges (header lm-record), apart from the
+     * settings backup and its import and export. One sync: read the record, add its awards this ledger
+     * lacks (store.merge: never replaces or deletes, no day record, no toast), then write the union back
+     * when this ledger has an award the record lacks. Idempotent: a second sync adds and writes nothing.
+     * - when: CLOUD_OPEN_MS after a spawn or a profile open of a scope not synced on this page in the
+     *   last CLOUD_FRESH_MS (a page open, a login, an account switch), and CLOUD_AWARD_MS after the
+     *   last award (debounced); one sync at a time, a request meanwhile runs once after it.
+     * - bounds: the newest CLOUD_AWARDS awards (a year of 5 a day) and CLOUD_BYTES of JSON; each browser
+     *   keeps its whole history, the record the newest. Each request ends after CLOUD_TIMEOUT_MS.
+     * - never on the game's path (LM-R01): a spawn and a profile open only start a timer, nothing waits
+     *   for the server; a failure, a timeout, a 401, a record of another account or of an unknown format
+     *   changes nothing (no merge, no write) and the next trigger tries again; the account changing
+     *   while a sync runs ends it. The day this page tracks (or is activating) is left to its tracker:
+     *   its awards from another device are added by a later sync.
+     * - not a verification: the server keeps what the client sends; the footer says so. */
+    const CLOUD_RECORD = 'daily-challenges', CLOUD_AWARDS = 2000, CLOUD_BYTES = 131072, CLOUD_TIMEOUT_MS = 15000;
+    const CLOUD_OPEN_MS = 3000, CLOUD_AWARD_MS = 10000, CLOUD_FRESH_MS = 600000;
+    let cloudTimer = null, cloudBusy = false, cloudAgain = false;
+    const cloudSynced = new Map();
+    function cloudLogin() {
+        const S = W.LM && W.LM.settings;
+        try {
+            return S && typeof S.cloudLogin === 'function' ? S.cloudLogin() : null;
+        }
+        catch (e) {
+            return null;
+        }
+    }
+    function cloudSoon(ms) {
+        if (scopeOf() === 'local' || !cloudLogin())
+            return;
+        if (cloudTimer !== null)
+            clearTimeout(cloudTimer);
+        cloudTimer = setTimeout(function () { cloudTimer = null; void cloudSync(); }, ms);
+    }
+    /* a spawn or a profile open: a scope not synced lately on this page is synced soon */
+    function cloudOpen() {
+        const at = cloudSynced.get(scopeOf());
+        if (cloudTimer !== null || cloudBusy || (at !== undefined && Date.now() - at >= 0 && Date.now() - at < CLOUD_FRESH_MS))
+            return;
+        cloudSoon(CLOUD_OPEN_MS);
+    }
+    function cloudCurrent(scope, login) {
+        const now = cloudLogin();
+        return scopeOf() === scope && !!now && now.user === login.user && now.auth === login.auth;
+    }
+    /* one request of the record; null: no cloud settings module, a network error or the deadline */
+    function cloudRequest(login, method, body) {
+        return new Promise(function (resolve) {
+            const S = W.LM && W.LM.settings, request = S && S.cloudRequest;
+            if (typeof request !== 'function') {
+                resolve(null);
+                return;
+            }
+            let settled = false;
+            /* the request's own deadline, and this one should its callback never come */
+            const t = setTimeout(function () { end(null); }, CLOUD_TIMEOUT_MS + 1000);
+            function end(r) { if (!settled) {
+                settled = true;
+                clearTimeout(t);
+                resolve(r);
+            } }
+            try {
+                request(method, { username: login.user, 'lm-auth': login.auth, 'lm-record': CLOUD_RECORD }, body, function (x) {
+                    end(x ? { status: x.status, text: typeof x.responseText === 'string' ? x.responseText : '' } : null);
+                }, CLOUD_TIMEOUT_MS);
+            }
+            catch (e) {
+                end(null);
+            }
+        });
+    }
+    /* one stored tuple [year, 'MM-DD', slot, trophies, revision, at] as an award of the scope; null when malformed */
+    function cloudAward(scope, t) {
+        if (!Array.isArray(t) || t.length !== 6)
+            return null;
+        const v = t, year = v[0], date = v[1], slot = v[2], trophies = v[3], revision = v[4], at = v[5];
+        if (typeof year !== 'number' || !Number.isSafeInteger(year) || year < 2000 || year > 9999)
+            return null;
+        if (typeof date !== 'string' || !/^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/.test(date))
+            return null;
+        if (typeof slot !== 'number' || !Number.isSafeInteger(slot) || slot < 1 || slot > 5)
+            return null;
+        if (typeof trophies !== 'number' || !Number.isSafeInteger(trophies) || trophies < 0 || trophies > 100)
+            return null;
+        if (typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 1)
+            return null;
+        if (typeof at !== 'number' || !isFinite(at) || at < 0)
+            return null;
+        return Object.freeze({ id: scope + '|' + year + '|' + date + '|' + slot, scope, year, date, slot, trophies, revision, at });
+    }
+    /* the record's awards (an empty body: none); null for a record that is too long, unreadable, of
+     * another scope or of an unknown format: it is neither merged nor overwritten */
+    function cloudParse(text, scope) {
+        const s = text.trim();
+        if (s === '')
+            return [];
+        if (s.length > CLOUD_BYTES * 2)
+            return null;
+        let j;
+        try {
+            j = JSON.parse(s);
+        }
+        catch (e) {
+            return null;
+        }
+        if (!j || typeof j !== 'object')
+            return null;
+        const r = j;
+        if (r.v !== 1 || r.scope !== scope || !Array.isArray(r.awards))
+            return null;
+        const out = [];
+        for (const t of r.awards.slice(0, CLOUD_AWARDS)) {
+            const a = cloudAward(scope, t);
+            if (a)
+                out.push(a);
+        }
+        return out;
+    }
+    /* the record to write: newest first, at most CLOUD_AWARDS awards and CLOUD_BYTES characters */
+    function cloudKeep(scope, list) {
+        const sorted = list.slice().sort(function (a, b) { return a.year !== b.year ? b.year - a.year : a.date !== b.date ? (a.date < b.date ? 1 : -1) : b.slot - a.slot; });
+        let n = Math.min(sorted.length, CLOUD_AWARDS);
+        for (;;) {
+            const kept = sorted.slice(0, n);
+            const text = JSON.stringify({ v: 1, scope, awards: kept.map(a => [a.year, a.date, a.slot, a.trophies, Number(a.revision) || 1, a.at]) });
+            if (text.length <= CLOUD_BYTES || n === 0)
+                return { text, kept };
+            n = Math.floor(n * 0.9);
+        }
+    }
+    async function cloudSync() {
+        if (cloudBusy) {
+            cloudAgain = true;
+            return;
+        }
+        const scope = scopeOf(), login = cloudLogin();
+        if (scope === 'local' || !login)
+            return;
+        cloudBusy = true;
+        try {
+            await cloudRun(scope, login);
+        }
+        catch (e) { /* a failed sync changes nothing and never reaches the game */ }
+        finally {
+            cloudBusy = false;
+            if (cloudAgain) {
+                cloudAgain = false;
+                cloudSoon(CLOUD_OPEN_MS);
+            }
+        }
+    }
+    async function cloudRun(scope, login) {
+        const got = await cloudRequest(login, 'GET', null);
+        if (!got || (got.status !== 200 && got.status !== 404) || !cloudCurrent(scope, login))
+            return;
+        const remote = got.status === 404 ? [] : cloudParse(got.text, scope);
+        if (remote === null)
+            return;
+        const store = await ledger();
+        if (!cloudCurrent(scope, login))
+            return;
+        /* this ledger's newest awards, page by page (never the whole history at once) */
+        const local = [];
+        let before = null;
+        do {
+            const pg = await pageOf(store, scope, before, 500);
+            for (const a of pg.awards)
+                if (valid(a, scope))
+                    local.push(a);
+            before = pg.next;
+        } while (before !== null && local.length < CLOUD_AWARDS);
+        if (!cloudCurrent(scope, login))
+            return;
+        const mine = new Set(local.map(a => a.id)), theirs = new Set(remote.map(a => a.id));
+        const now = Date.now(), year = new Date(now).getUTCFullYear(), date = utcDate(now), a0 = act;
+        const held = (a) => (!!a0 && a0.scope === scope && a0.year === a.year && a0.date === a.date) || (checking && a.year === year && a.date === date);
+        const add = remote.filter(a => !mine.has(a.id) && !held(a));
+        if (add.length && typeof store.merge === 'function') {
+            const n = await store.merge(add);
+            if (n > 0) {
+                ledgerEpoch++;
+                summaries.clear();
+                if (!refreshQueued) {
+                    refreshQueued = true;
+                    void Promise.resolve().then(refreshViews);
+                }
+            }
+        }
+        keep(cloudSynced, scope, Date.now(), SCOPES_MAX);
+        const union = new Map();
+        for (const a of remote)
+            union.set(a.id, a);
+        for (const a of local)
+            if (!union.has(a.id))
+                union.set(a.id, a);
+        const out = cloudKeep(scope, [...union.values()]);
+        /* written only when it holds an award the record lacks */
+        if (!out.kept.some(a => !theirs.has(a.id)) || !cloudCurrent(scope, login))
+            return;
+        await cloudRequest(login, 'POST', out.text);
     }
     /* the staging switch (above): false for a malformed date or revision; ends any tracking now */
     function stage(date, revision = 1) {

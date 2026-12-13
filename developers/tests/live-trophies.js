@@ -2319,6 +2319,200 @@ function hudUnitTests() {
     check('HU1 the HUD shows a time objective (unit ms or seconds) as m:ss or h:mm:ss, every other unit and an API 2 row as the whole number; never the raw milliseconds', want.every(w => lines.indexOf(w) >= 0) && !/1800000|600000|5400000/.test(lines), lines);
     check('HU2 the profile\'s Today view and the HUD share one row text (objectiveText)', B.objectiveText(row('Qualified clan play', 0, 1800000, 'ms')) === 'Qualified clan play: 0:00 / 30:00', B.objectiveText(row('Qualified clan play', 0, 1800000, 'ms')));
 }
+function cloudPage(server, uid, user) {
+    const p = profilePage();
+    if (uid !== null) {
+        p.ctx['loggedIn'] = true;
+        p.ctx['agarioUID'] = uid;
+    }
+    const later = [];
+    let ids = 1e6;
+    const real = p.ctx['setTimeout'], realClear = p.ctx['clearTimeout'];
+    p.ctx['setTimeout'] = (fn, ms, ...a) => (ms || 0) >= 1000 ? (later.push({ id: ++ids, ms: ms || 0, fn }), ids) : real(fn, ms, ...a);
+    p.ctx['clearTimeout'] = (id) => { const i = later.findIndex(l => l.id === id); if (i >= 0)
+        later.splice(i, 1);
+    else
+        realClear(id); };
+    const cp = {
+        p, login: { user, auth: 'google:' + user },
+        fire(ms) { const due = later.filter(l => l.ms === ms); for (const l of due) {
+            later.splice(later.indexOf(l), 1);
+            l.fn();
+        } return due.length; },
+        held() { return later.map(l => l.ms); }
+    };
+    p.ctx['LM'] = { settings: {
+            cloudLogin: () => cp.login,
+            cloudRequest(method, headers, body, cb, timeout) {
+                server.calls.push({ method, headers: { ...headers }, body, timeout });
+                const key = headers['username'] + '|' + (headers['lm-record'] || '');
+                if (server.mode === 'hang') {
+                    server.hung.push(cb);
+                    return;
+                }
+                void Promise.resolve().then(() => {
+                    if (server.mode === 'fail') {
+                        cb(null);
+                        return;
+                    }
+                    if (server.mode === '401') {
+                        cb({ status: 401, responseText: 'Login not verified' });
+                        return;
+                    }
+                    if (method === 'POST') {
+                        server.records.set(key, String(body));
+                        cb({ status: 200, responseText: 'OK' });
+                        return;
+                    }
+                    const r = server.records.get(key);
+                    cb(r === undefined ? { status: 404, responseText: 'Not Found' } : { status: 200, responseText: r });
+                });
+            }
+        } };
+    return cp;
+}
+function newServer() { return { records: new Map(), calls: [], mode: 'ok', hung: [] }; }
+const awardIds = (p) => [...(p.idb.data.get('awards') || new Map()).keys()].sort();
+/* one sync: the open's timer fired, then everything it started has settled */
+async function cloudSyncNow(c, open = true) {
+    if (open)
+        await c.p.game().profile(line());
+    const n = c.fire(3000);
+    await quiet();
+    await settle();
+    await quiet();
+    return n;
+}
+async function cloudTests() {
+    const srv = newServer();
+    /* device A: two awards; device B: one other award; the same account (login g1, agario:u1) */
+    const A = cloudPage(srv, 'u1', 'g1'), B = cloudPage(srv, 'u1', 'g1');
+    storeAwards(A.p, [award('agario:u1', 2027, '06-15', 1, 100), award('agario:u1', 2027, '03-02', 5, 50)]);
+    storeAwards(B.p, [award('agario:u1', 2027, '06-14', 2, 70)]);
+    const firedA = await cloudSyncNow(A);
+    const recKey = 'g1|daily-challenges', rec1 = srv.records.get(recKey) || '';
+    const callsA = srv.calls.map(c => c.method).join();
+    await cloudSyncNow(B);
+    const callsB = srv.calls.slice(2).map(c => c.method).join(), rec2 = JSON.parse(srv.records.get(recKey) || '{}');
+    const bIds = awardIds(B.p), bDays = (B.p.idb.data.get('days') || new Map()).size;
+    const bHist = await daily(B.p).history(null, 50);
+    /* A again, after the freshness window: adds B's award and writes nothing (the record already has all of A's) */
+    A.p.setWall(Date.UTC(2027, 5, 15, 12) + 11 * 60000);
+    const n0 = srv.calls.length;
+    await cloudSyncNow(A);
+    const callsA2 = srv.calls.slice(n0).map(c => c.method).join(), aIds = awardIds(A.p);
+    /* idempotent: B again adds nothing and writes nothing */
+    B.p.setWall(Date.UTC(2027, 5, 15, 12) + 11 * 60000);
+    const n1 = srv.calls.length, bBefore = JSON.stringify([...B.p.idb.data.get('awards').entries()]);
+    await cloudSyncNow(B);
+    const callsB2 = srv.calls.slice(n1).map(c => c.method).join(), bAfter = JSON.stringify([...B.p.idb.data.get('awards').entries()]);
+    const first = srv.calls[0];
+    check('CS1 merge: a profile open syncs the account\'s named record (login headers, lm-record daily-challenges, a 15 s deadline): A writes its 2 awards, B adds them (the union by id, no day record, no toast) and writes the 3, A adds B\'s and writes nothing', firedA === 1 && callsA === 'GET,POST' && !!first && first.headers['lm-record'] === 'daily-challenges' && first.headers['lm-auth'] === 'google:g1' && first.headers['username'] === 'g1' && first.timeout === 15000 &&
+        JSON.parse(rec1).awards.length === 2 && callsB === 'GET,POST' && rec2.v === 1 && rec2.scope === 'agario:u1' && rec2.awards.length === 3 &&
+        bIds.join() === 'agario:u1|2027|03-02|5,agario:u1|2027|06-14|2,agario:u1|2027|06-15|1' && bDays === 0 && bHist.awards.length === 3 &&
+        callsA2 === 'GET' && aIds.join() === bIds.join() && !A.p.toasts.length && !B.p.toasts.length, [firedA, callsA, first, rec1, callsB, rec2, bIds, bDays, bHist.awards.length, callsA2, aIds, A.p.toasts, B.p.toasts]);
+    check('CS2 idempotent: a second sync with nothing new reads once, adds nothing and writes nothing', callsB2 === 'GET' && bAfter === bBefore, [callsB2]);
+    /* a stored award is never replaced by the record's copy (other at), and an award is written back a little after it is earned */
+    const C = cloudPage(srv, 'u1', 'g1');
+    storeAwards(C.p, [award('agario:u1', 2027, '06-15', 1, 999)]);
+    await cloudSyncNow(C);
+    const cKept = (C.p.idb.data.get('awards').get('agario:u1|2027|06-15|1') || {})['at'];
+    check('CS3 a stored award stays as it is (the record\'s copy of the same id does not replace it) and the record\'s other awards are added', cKept === 999 && awardIds(C.p).length === 3, [cKept, awardIds(C.p)]);
+    /* account isolation */
+    const iso = newServer();
+    iso.records.set('g1|daily-challenges', JSON.stringify({ v: 1, scope: 'agario:u1', awards: [[2027, '06-15', 1, 1, 1, 5]] }));
+    const D = cloudPage(iso, 'u2', 'g2'); /* another account: its own record (none) */
+    await cloudSyncNow(D);
+    const E = cloudPage(iso, 'u3', 'g1'); /* a record of another scope under this login */
+    await cloudSyncNow(E);
+    const eCalls = iso.calls.filter(c => c.headers['username'] === 'g1').map(c => c.method).join();
+    const F = cloudPage(iso, null, 'g1'); /* not logged in to Agar.io: the local scope is never synced */
+    await cloudSyncNow(F);
+    const G = cloudPage(iso, 'u1', 'g1'); /* the account changes while the record is read */
+    iso.mode = 'hang';
+    await G.p.game().profile(line());
+    G.fire(3000);
+    await quiet();
+    G.p.ctx['agarioUID'] = 'u9';
+    iso.mode = 'ok';
+    const hung = iso.hung.splice(0);
+    for (const cb of hung)
+        cb({ status: 200, responseText: iso.records.get('g1|daily-challenges') });
+    await quiet();
+    await settle();
+    await quiet();
+    check('CS4 account isolation: each login reads its own record; a record of another scope is neither merged nor overwritten; the local scope sends nothing; an account change during a sync ends it (nothing merged or written)', awardIds(D.p).length === 0 && iso.calls.some(c => c.headers['username'] === 'g2') && !iso.records.has('g2|daily-challenges') &&
+        awardIds(E.p).length === 0 && eCalls === 'GET' && JSON.parse(iso.records.get('g1|daily-challenges') || '{}').scope === 'agario:u1' &&
+        !iso.calls.some(c => c.headers['username'] === 'g1' && c.method === 'POST') && F.held().length === 0 &&
+        hung.length === 1 && awardIds(G.p).length === 0, [awardIds(D.p), eCalls, F.held(), hung.length, awardIds(G.p), iso.calls.map(c => c.headers['username'] + ' ' + c.method)]);
+    /* a failing, refusing, slow or corrupt server changes nothing and never holds the profile or a spawn */
+    const bad = newServer(), H = cloudPage(bad, 'u1', 'g1');
+    storeAwards(H.p, [award('agario:u1', 2027, '06-15', 1, 1)]);
+    const hBefore = JSON.stringify([...H.p.idb.data.get('awards').entries()]);
+    const outcomes = [];
+    for (const mode of ['fail', '401']) {
+        bad.mode = mode;
+        H.p.setWall(Date.UTC(2027, 5, 15, 12) + outcomes.length * 11 * 60000);
+        const k = bad.calls.length;
+        await cloudSyncNow(H);
+        outcomes.push(mode + ':' + bad.calls.slice(k).map(c => c.method).join());
+    }
+    bad.mode = 'ok';
+    for (const body of ['{garbage', JSON.stringify({ v: 2, scope: 'agario:u1', awards: [] }), 'x'.repeat(300000)]) {
+        bad.records.set('g1|daily-challenges', body);
+        H.p.setWall(Date.UTC(2027, 5, 15, 12) + (outcomes.length + 1) * 11 * 60000);
+        const k = bad.calls.length;
+        await cloudSyncNow(H);
+        outcomes.push(body.slice(0, 6) + ':' + bad.calls.slice(k).map(c => c.method).join() + ':' + (bad.records.get('g1|daily-challenges') === body));
+    }
+    const hMid = JSON.stringify([...H.p.idb.data.get('awards').entries()]);
+    /* slow: the record never answers; the profile entry is shown meanwhile, the backstop ends the sync, the next trigger syncs again */
+    bad.records.delete('g1|daily-challenges');
+    bad.mode = 'hang';
+    H.p.setWall(Date.UTC(2027, 5, 15, 12) + 80 * 60000);
+    await H.p.game().profile(line());
+    H.fire(3000);
+    await quiet();
+    const el = line();
+    await H.p.game().profile(el);
+    const shown = el.textContent, pending = bad.hung.length, backstop = H.fire(16000);
+    await quiet();
+    await settle();
+    await quiet();
+    bad.hung.splice(0).forEach(cb => cb({ status: 200, responseText: JSON.stringify({ v: 1, scope: 'agario:u1', awards: [[2027, '01-01', 1, 1, 1, 1]] }) }));
+    await quiet();
+    bad.mode = 'ok';
+    H.p.setWall(Date.UTC(2027, 5, 15, 12) + 95 * 60000);
+    const k2 = bad.calls.length;
+    await cloudSyncNow(H);
+    const again = bad.calls.slice(k2).map(c => c.method).join();
+    const hAfterIds = awardIds(H.p);
+    check('CS5 a failed, refused (401), unreadable, unknown or oversized record changes nothing (no merge, nothing overwritten); a hanging request never holds the profile, its backstop ends the sync (a late answer is ignored) and the next one runs', outcomes.join(' ') === 'fail:GET 401:GET {garba:GET:true {"v":2:GET:true xxxxxx:GET:true' && hMid === hBefore &&
+        shown === entryText(1, 1, 1, 1, 1) && pending === 1 && backstop === 1 &&
+        again === 'GET,POST' && hAfterIds.join() === 'agario:u1|2027|06-15|1' && !H.p.toasts.length, [outcomes, hMid === hBefore, shown, pending, backstop, again, hAfterIds]);
+    /* bounds: the newest 2000 awards of a long ledger are written (newest first, under 128 KiB), read by pages; a record of more than 2000 adds at most 2000 */
+    const big = newServer(), K = cloudPage(big, 'u1', 'g1');
+    const many = [];
+    for (let y = 2024; y <= 2027; y++)
+        for (let m = 1; m <= 12; m++)
+            for (let d = 1; d <= 28; d++)
+                for (let s = 1; s <= 5; s++)
+                    many.push(award('agario:u1', y, (m < 10 ? '0' : '') + m + '-' + (d < 10 ? '0' : '') + d, s, 1));
+    storeAwards(K.p, many);
+    const lists0 = K.p.idb.reads.lists;
+    await cloudSyncNow(K);
+    const kRec = big.records.get('g1|daily-challenges') || '', kj = JSON.parse(kRec || '{}'), kAw = kj.awards || [];
+    const L = cloudPage(big, 'u1', 'g1');
+    const tooMany = { v: 1, scope: 'agario:u1', awards: many.slice(0, 2500).map(a => [a.year, a.date, a.slot, a.trophies, 1, 1]) };
+    big.records.set('g1|daily-challenges', JSON.stringify(tooMany));
+    await cloudSyncNow(L);
+    check('CS6 bounds: of ' + many.length + ' awards the newest 2000 are written (newest first, at most 131072 characters), read by pages (never one whole list); a record of 2500 adds at most 2000', kAw.length === 2000 && JSON.stringify(kAw[0]) === '[2027,"12-28",5,5,1,1]' && kRec.length <= 131072 && K.p.idb.reads.lists === lists0 &&
+        awardIds(L.p).length === 2000, [kAw.length, kAw[0], kRec.length, K.p.idb.reads.lists - lists0, awardIds(L.p).length]);
+    const lg = fs.readFileSync(path.join(root, 'LMexpress/challenges/core/live-game.ts'), 'utf8');
+    const awardedFn = lg.slice(lg.indexOf('function awarded('), lg.indexOf('function refreshViews('));
+    const spawnFn = lg.slice(lg.indexOf('function spawn('), lg.indexOf('/* ---- display ---- */'));
+    check('CS7 an award is written back a little after it is earned (debounced, a timer only) and a spawn only starts the timer (no request, no wait on the game path)', /cloudSoon\(CLOUD_AWARD_MS\)/.test(awardedFn) && /CLOUD_AWARD_MS = 10000/.test(lg) && /cloudOpen\(\);/.test(spawnFn) && !/await|cloudSync\(|cloudRequest\(/.test(spawnFn), [awardedFn.length, spawnFn.length]);
+}
 async function trophyDbCloseTests() {
     const idb = fakeIndexedDB({ fail: false });
     let opens = 0;
@@ -2349,6 +2543,7 @@ async function trophyDbCloseTests() {
     await partyLocalCandidateTests();
     await certificationTests();
     await profileTests();
+    await cloudTests();
     await noticeTests();
     await trophyDbCloseTests();
     hudUnitTests();
