@@ -314,14 +314,14 @@ var WasmQuadTree = (function () {
             /* columns c0..c1 of one row are one contiguous run */
             for (var k = start[base + c0], e = start[base + c1 + 1]; k < e; k++) {
                 var o = k * 3;
-                var owner = packed[o + 2];
-                if (owner === ord)
-                    continue;
-                var qx = packed[o];
-                if (qx < ax || qx > axe)
-                    continue;
-                var qy = packed[o + 1];
-                if (qy < ay || qy > aye)
+                var owner = packed[o + 2], qx = packed[o], qy = packed[o + 1];
+                /* another cell's point inside the box. One test of the five comparisons, not a
+                 * branch each: whether a point is this cell's own or in the box changes from
+                 * point to point, and each mispredicted branch cost more than the comparisons
+                 * (#233 DLM-06: about 15 % of this function in a 1000-cell scene). Same answer:
+                 * the indexed positions and the box are finite here (rebuild skips non-finite
+                 * points, a NaN question leaves no bucket above). */
+                if ((+(owner !== ord) & +(qx >= ax) & +(qx <= axe) & +(qy >= ay) & +(qy <= aye)) === 0)
                     continue;
                 /* distance from the point's current position */
                 var dx, dy;
@@ -388,10 +388,9 @@ var WasmQuadTree = (function () {
             var base = row * cols;
             for (var k = start[base + c0], e = start[base + c1 + 1]; k < e; k++) {
                 var o = k * 3;
-                if (packed[o + 2] === ord)
-                    continue;
                 var qx = packed[o], qy = packed[o + 1];
-                if (qx >= ax && qx <= axe && qy >= ay && qy <= aye)
+                /* one test, as in touchesAt (box finite: a NaN question leaves no bucket above) */
+                if ((+(packed[o + 2] !== ord) & +(qx >= ax) & +(qx <= axe) & +(qy >= ay) & +(qy <= aye)) !== 0)
                     return true;
             }
         }
