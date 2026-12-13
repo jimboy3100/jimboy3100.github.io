@@ -374,7 +374,6 @@
     "extras/legendffa.html",
     "quarantine/extras-old/banneranimated3.html",
     "quarantine/extras-old/banneranimated4.html",
-    "LMexpress/pages/helper.html",
     "quarantine/extras-old/2020.html",
     "quarantine/extras-old/banneranimatedLegendmod2020.html",
     "quarantine/extras-old/banneranimated9.html",
@@ -481,7 +480,6 @@
     ],
     "h: in-game linked informational pages": [
       "LMexpress/olddeals.html",
-      "LMexpress/pages/helper.html",
       "developers/videoskins.html"
     ]
   },
@@ -554,7 +552,8 @@
     "quarantine/extras-old/index2.html": "no link anywhere (dead quarantine content, retired by REPO-O4 on 2026-12-06)",
     "quarantine/extras-old/index3.html": "no link anywhere (dead quarantine content, retired by REPO-O4 on 2026-12-06)",
     "quarantine/extras-old/LcHistory/LcHistoryWebsite.html": "no link anywhere (dead quarantine content, retired by REPO-O4 on 2026-12-06)",
-    "quarantine/extras-old/bannermembers.html": "no link anywhere (an old members banner kept as a historical record; retired on 2026-12-08)"
+    "quarantine/extras-old/bannermembers.html": "no link anywhere (an old members banner kept as a historical record; retired on 2026-12-08)",
+    "LMexpress/pages/helper.html": "the Quick guide of the Mod Info window, its only user; removed with Mod Info Templates on owner request (2026-12-13)"
   },
   "deletedAssets": {
     "banners/legendpromo2.jpg": "extras/banneranimated5Lc.html",

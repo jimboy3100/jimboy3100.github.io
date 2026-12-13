@@ -782,23 +782,21 @@ async function verifyModInfoPractice(): Promise<void> {
     const vars = /\nvar _lmMiSession = 0;/.test(src) && /\nvar _lmMiLaunch = 0;/.test(src) && /\nvar _lmMiLaunchAct = '';/.test(src) && !/_lmMiPracticeWait/.test(src);
     assert(vars, 'Mod Info session and launch state found');
     assert(!/_lmMiPracticeT|setTimeout\(wait/.test(src), 'no readiness polling timer left');
-    /* 218-R3: the templates are buttons (keyboard), Esc asks the window stack, the focus to give back
-     * is taken before the menu is hidden */
-    assert(!/onclick="(agariowhitesettings|nosoups|vanillabetter|galaxysettings|legenddefaultsettings|vanillalike)\(/.test(src), 'no clickable template pictures or underlined texts left');
-    assert.equal((src.match(/<button type="button" class="lm-mi-tpl" data-tpl="/g) || []).length, 6, 'six template buttons');
+    /* Templates and the Quick guide are removed (owner, 2026-12-13): one page, no other view, no frame */
+    assert(!/templatesIframe|_lmTemplateKeepPersonal|lm-mi-tpl|lm-mi-view|lm-mi-back|helper\.html|data-act="(templates|guide)"|\['(templates|guide)',/.test(src), 'no Templates or Quick guide left in Mod Info');
+    assert.deepEqual((src.match(/\['[a-z]+', 'fa-/g) || []).map((s) => s.slice(2, -7)), ['director', 'practice', 'changelog', 'community'], 'the Mod Info actions');
+    /* 218-R3: Esc asks the window stack, the focus to give back is taken before the menu is hidden */
     assert(/ws\.escFor\(document\.getElementById\('legendhelper'\), e\)/.test(src), 'Mod Info Esc asks LMWinStack.escFor');
     const openSrc = /\nfunction openLegendHelper\(\) \{[\s\S]*?\n\}\n/.exec(src);
     /* the shared modal Tab trap (modal-chrome.js LM.ui.trapFocus) is set on each open and released on close */
     const closeSrc = /\nfunction closeLegendHelper\(event\) \{[\s\S]*?\n\}\n/.exec(src);
     assert(openSrc && /_lmMiUntrap = lmUi\.trapFocus\(content, /.test(openSrc[0]) && closeSrc && /if \(_lmMiUntrap\) \{\s*_lmMiUntrap\(\);\s*_lmMiUntrap = null;\s*\}/.test(closeSrc[0]), 'Mod Info keeps Tab inside it (LM.ui.trapFocus) and releases it on close');
     assert(openSrc && openSrc[0].indexOf('_lmMiLastFocus =') >= 0 && openSrc[0].indexOf('_lmMiLastFocus =') < openSrc[0].indexOf('lmMenuPanelsHide()'), 'the focus is taken before the menu is hidden');
-    /* 218-R4: an open, a reopen and a close retire a pending launch; leaving the first page does too */
+    /* 218-R4: an open, a reopen and a close retire a pending launch */
     const retire = /_lmMiSession\+\+;\s*_lmMiLaunch\+\+;\s*_lmMiLaunchAct = '';/;
     assert(openSrc && retire.test(openSrc[0]) && closeSrc && retire.test(closeSrc[0]), 'an open and a close retire the pending launch');
-    const viewSrc = /\nfunction _lmMiView\(name\) \{[\s\S]*?\n\}\n/.exec(src);
-    assert(viewSrc && /if \(name !== 'home'\)\s*_lmMiLaunchStop\(\);/.test(viewSrc[0]), 'Templates and the Quick guide retire a pending launch');
     type Ctx = { window: Record<string, unknown>; states: string[]; closes: number; opens: string[]; prepares: Array<(ok: boolean) => void>; retries: Array<(ok: boolean) => void>;
-        _lmMiSession: number; press(): void; director(): void; view(n: string): void; reopen(): void };
+        _lmMiSession: number; press(): void; director(): void; reopen(): void };
     const ctx = { states: [] as string[], closes: 0, opens: [] as string[], prepares: [] as Array<(ok: boolean) => void>, retries: [] as Array<(ok: boolean) => void> } as unknown as Ctx;
     const lmPractice = Object.assign((a: string) => { ctx.opens.push(a); }, { prepare: () => new Promise<boolean>((res) => { ctx.prepares.push(res); }) });
     const directorApi = { open() { ctx.opens.push('director'); } };
@@ -807,8 +805,7 @@ async function verifyModInfoPractice(): Promise<void> {
     vm.runInNewContext('var _lmMiSession = 1; var _lmMiLaunch = 0; var _lmMiLaunchAct = "";' +
         'function _lmMiActState(id, k) { states.push(id + ":" + k); }' +
         'function closeLegendHelper() { closes++; _lmMiSession++; _lmMiLaunch++; _lmMiLaunchAct = ""; }' + fn![0] +
-        /* _lmMiView's launch step (checked above) and openLegendHelper's */
-        'view = function (name) { if (name !== "home") _lmMiLaunchStop(); };' +
+        /* openLegendHelper's launch step (checked above) */
         'reopen = function () { _lmMiSession++; _lmMiLaunch++; _lmMiLaunchAct = ""; };' +
         'press = _lmMiPractice; director = _lmMiDirector;', ctx);
     const tick = (): Promise<void> => new Promise<void>((r) => setTimeout(r));
@@ -844,24 +841,13 @@ async function verifyModInfoPractice(): Promise<void> {
     assert.deepEqual(ctx.opens, ['open', 'open'], 'loaded: opens at once');
     /* 218-R4 (review 7657345252): only the latest launch of the shown first page opens a window */
     const reset = () => { unload(); ctx.reopen(); ctx.opens.length = 0; ctx.closes = 0; ctx.states.length = 0; ctx.prepares.length = 0; ctx.retries.length = 0; };
-    /* 1. Practice loading, then Templates: the load ends, nothing opens, its busy state is cleared */
-    reset();
-    ctx.press(); ctx.view('templates');
-    assert.deepEqual(ctx.states, ['practice:misc.modInfo.loading', 'practice:'], 'Templates clears the pending Practice state');
-    ctx.window['LMPractice'] = { run() { } }; ctx.prepares[0]!(true); await tick();
-    assert.deepEqual([ctx.closes, ctx.opens], [0, []], 'Practice -> Templates: no close, no open');
-    /* Back to the first page does not revive it; a new press opens (already loaded) */
-    ctx.view('home');
-    assert.deepEqual([ctx.closes, ctx.opens], [0, []], 'Back does not revive the retired launch');
-    ctx.press();
-    assert.deepEqual([ctx.closes, ctx.opens], [1, ['open']], 'a new press after Back opens Practice');
-    /* 2. Director loading, then the Quick guide; a second Director press starts no second load */
+    /* 1. a second Director press while it loads starts no second load */
     reset();
     ctx.director(); ctx.director();
     assert.equal(ctx.retries.length, 1, 'a second Director press while it loads starts nothing');
-    ctx.view('guide'); ctx.retries[0]!(true); await tick();
-    assert.deepEqual([ctx.closes, ctx.opens], [0, []], 'Director -> Quick guide: no close, no open');
-    /* 3. Practice, then Director; Practice's load ends first: only the Director (the latest) opens */
+    ctx.retries[0]!(true); await tick();
+    assert.deepEqual([ctx.closes, ctx.opens], [1, ['director']], 'the Director opens once');
+    /* 2. Practice, then Director; Practice's load ends first: only the Director (the latest) opens */
     reset();
     ctx.press(); ctx.director();
     assert.deepEqual(ctx.states, ['practice:misc.modInfo.loading', 'practice:', 'director:misc.modInfo.loading'], 'the Director press clears the Practice state');
@@ -869,14 +855,14 @@ async function verifyModInfoPractice(): Promise<void> {
     assert.deepEqual([ctx.closes, ctx.opens], [0, []], 'the retired Practice load opens nothing');
     ctx.retries[0]!(true); await tick();
     assert.deepEqual([ctx.closes, ctx.opens], [1, ['director']], 'the Director, pressed last, opens');
-    /* 4. Director, then Practice; the Director's load ends first: only Practice opens */
+    /* 3. Director, then Practice; the Director's load ends first: only Practice opens */
     reset();
     ctx.director(); ctx.press();
     ctx.retries[0]!(true); await tick();
     assert.deepEqual([ctx.closes, ctx.opens], [0, []], 'the retired Director load opens nothing');
     ctx.window['LMPractice'] = { run() { } }; ctx.prepares[0]!(true); await tick();
     assert.deepEqual([ctx.closes, ctx.opens], [1, ['open']], 'Practice, pressed last, opens');
-    /* 5. a failed Director load, then a retry that loads */
+    /* 4. a failed Director load, then a retry that loads */
     reset();
     ctx.director(); ctx.retries[0]!(false); await tick();
     assert.equal(ctx.states[ctx.states.length - 1], 'director:misc.modInfo.unavailable', 'a failed Director load says so');
@@ -884,11 +870,11 @@ async function verifyModInfoPractice(): Promise<void> {
     assert.equal(ctx.retries.length, 2, 'the next Director press loads again at once');
     ctx.retries[1]!(true); await tick();
     assert.deepEqual([ctx.closes, ctx.opens], [1, ['director']], 'the retry opens the Director');
-    /* 6. closed and reopened while the Director loads: nothing opens */
+    /* 5. closed and reopened while the Director loads: nothing opens */
     reset();
     ctx.director(); ctx.reopen(); ctx.retries[0]!(true); await tick();
     assert.deepEqual([ctx.closes, ctx.opens], [0, []], 'a reopen retires the pending Director');
-    console.log('ok Mod Info Practice / Director (#218): load only on a cold press, no open after a close or reopen, one load per press, prompt retry; only the latest launch of the shown first page opens (Templates / guide / the other action retire it, Back does not revive it, both completion orders)');
+    console.log('ok Mod Info Practice / Director (#218): load only on a cold press, no open after a close or reopen, one load per press, prompt retry; only the latest launch of the shown window opens (the other action, a close or a reopen retires it, both completion orders)');
 }
 
 

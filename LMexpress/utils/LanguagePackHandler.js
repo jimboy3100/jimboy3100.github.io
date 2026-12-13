@@ -384,7 +384,6 @@ window.lmApplyLanguagePack = function () {
     }
     $("#donationbtn").attr("data-original-title", Languageletter358);
     $("#opennamechars").attr("data-original-title", Languageletter359);
-    $("#TemplatesBtn").text(Externalletter2);
     _lmLangTimer1 = setTimeout(function () {
         _lmLangTimer1 = 0;
         $("#Backtomenu").text(Languageletter283);

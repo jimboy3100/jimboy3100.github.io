@@ -28,7 +28,7 @@ interface LmRotatingSprite {
  * keeps on window (Languageletter*, Premadeletter*, Externalletter*; translator: the pack's author)
  * and the times-opened counter of modules/boot/boot-state.js (localStorage text, then counted up) */
 declare var timesopened: any; /* untyped page global: localStorage text that boot-state.js then counts up with ++ (any keeps its window.timesopened as before) */
-declare var Externalletter2: string, Externalletter6: string, Externalletter7: string, Externalletter8: string, Externalletter9: string, Languageletter0: string, Languageletter1: string, Languageletter2: string,
+declare var Externalletter6: string, Externalletter7: string, Externalletter8: string, Externalletter9: string, Languageletter0: string, Languageletter1: string, Languageletter2: string,
     Languageletter3: string, Languageletter4: string, Languageletter5: string, Languageletter6: string, Languageletter6a2: string, Languageletter7: string, Languageletter7a: string, Languageletter8: string,
     Languageletter8a: string, Languageletter9: string, Languageletter9a: string, Languageletter10: string, Languageletter11: string, Languageletter12: string, Languageletter12a: string, Languageletter13: string,
     Languageletter14: string, Languageletter15: string, Languageletter16: string, Languageletter17: string, Languageletter18: string, Languageletter19: string, Languageletter20: string, Languageletter21: string,
