@@ -3783,12 +3783,13 @@ pending.push((async () => {
         application: { onPlayerDeath() { calls.push('death screen'); } }
     };
     const noop = (): void => { };
-    const make = new Function('window', 'LM', 'legendmod', 'application', 'localStorage', '_lmBuildVanillaSkinUrlMap', '_isExpandingLandClient', 'lmT', 'console', 'setTimeout', 'clearTimeout',
+    /* document: the confirmed login marks #helloContainer logged in (owner 12-13, live-trophies S7d) */
+    const make = new Function('window', 'LM', 'legendmod', 'application', 'localStorage', '_lmBuildVanillaSkinUrlMap', '_isExpandingLandClient', 'lmT', 'console', 'setTimeout', 'clearTimeout', 'document',
         death + '\nreturn { serverType: \'agario\', user: null, updateWalletInfo() { this._wallet(); }, ' + login + ', ' + gameOver + ' };') as (...a: unknown[]) => {
             _wallet(): void; _lmProtoLogin(u: unknown): void; _lmOp102GameOver(node: unknown): void;
         };
     const pd = make(win, {}, { totalPlayerMass: 1234 }, win['application'], storage, () => { calls.push('skin map'); }, () => false, (k: string) => k,
-        { log: noop, warn: noop, error: noop }, () => 0, noop);
+        { log: noop, warn: noop, error: noop }, () => 0, noop, { getElementById: () => null });
     pd._wallet = () => { calls.push('wallet'); };
     const thrown: string[] = [];
     try { pd._lmProtoLogin({ latestConfiguration: 12345, userInfo: { userId: 'facebook$1' } }); } catch (e) { thrown.push('login: ' + (e as Error).name); }

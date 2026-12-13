@@ -1802,6 +1802,12 @@ function sourceTests(): void {
         tab > 0 && made > tab && made - tab < 600 &&
         css.indexOf(out + '.agario-profile-panel:not(#exp-bar) > :not(:first-child),\n' + out + '.agario-profile-panel:not(#exp-bar) > .clearfix:first-child > :not(#user-stats),\n' + out + '#user-stats > :not(#lm-daily-challenges) {\n   display: none !important;') > 0 &&
         css.indexOf(out + '#user-stats {\n   display: block !important;') > 0 && !/(?<!:not\()\[data-logged-in="1"\][^{]*\{[^}]*display:\s*none/.test(css));
+    /* owner 12-13: logged in after a server join, the Profile tab showed only Daily Challenges: the quiet logout set
+     * data-logged-in="0" and the saved-token re-login never set it back; the server-confirmed login (type 11) sets it */
+    const pa = fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/proto-account.ts'), 'utf8');
+    const conf = pa.indexOf('LM.loginConfirmed = true;'), mark = pa.indexOf("_lmHello.setAttribute('data-logged-in', '1');", conf);
+    check('S7d a server-confirmed login marks the menu logged in, so the whole Profile tab shows again after a server join',
+        conf > 0 && mark > conf && mark - conf < 700);
     const manifest = JSON.parse(fs.readFileSync(path.join(root, 'LMexpress/challenges/manifest.json'), 'utf8')) as { cadence?: string; days: unknown[] };
     check('S5 the publication manifest lists exactly the owner-approved days: the 31 January categories in date order, revision 2 for January 11 and 12 and the revised categories, 1 otherwise (monthly cadence)',
         manifest.cadence === 'monthly' && JSON.stringify(manifest.days) === JSON.stringify(PUBLISHED.map(date => ({ date, revision: REVISION(date) }))), manifest.days);
