@@ -2099,6 +2099,17 @@ const msgText = (html) => {
         newF.attrs['src'] === 'https://www.youtube.com/embed/dQw4w9WgXcQ?rel=0&playsinline=1' && !('data-lm-yt-auto' in newF.attrs) &&
         focusF.attrs['src'] === 'https://www.youtube.com/embed/UD-MkihnOXg?rel=0&playsinline=1' && !('data-lm-yt-auto' in focusF.attrs) && !('data-lm-yt-user' in focusF.attrs) &&
         userSrcSets.length === 1 && userSrcSets[0] === 'https://www.youtube.com/embed/9jK-NcRmVcw?rel=0&playsinline=1&enablejsapi=1' && !('data-lm-yt-user' in userAttrs), JSON.stringify({ afterBlurOut, newF: newF.attrs, focusF: focusF.attrs, userAttrs, userSrcSets }));
+    /* owner 2026-12-13: with sound by default once the page has had a user gesture (navigator.userActivation);
+     * the next video stops a with-sound autoplay as it stops a muted one */
+    const soundF = mkFrame('https://www.youtube.com/embed/UD-MkihnOXg?rel=0&playsinline=1&autoplay=1&mute=0');
+    const soundDoc = { activeElement: null, querySelectorAll: (q) => q === 'iframe[data-lm-yt-auto], iframe[data-lm-yt-user]' ? [soundF].filter((f) => 'data-lm-yt-auto' in f.attrs) : [] };
+    const autoSound = vm.runInContext('({' + mainAst.members('_lmYtAutoplay') + '})', vm.createContext({ String, document: soundDoc, navigator: { userActivation: { hasBeenActive: true } } }));
+    const soundOut = autoSound._lmYtAutoplay(pm.parseMessage('[yt]dQw4w9WgXcQ[/yt]'));
+    const autoNoGesture = vm.runInContext('({' + mainAst.members('_lmYtAutoplay') + '})', vm.createContext({ String, document: { activeElement: null, querySelectorAll: () => [] }, navigator: { userActivation: { hasBeenActive: false } } }));
+    const mutedOut = autoNoGesture._lmYtAutoplay(pm.parseMessage('[yt]dQw4w9WgXcQ[/yt]'));
+    check('owner 12-13 chat YouTube autoplay with sound after a user gesture, muted before one; the next video stops a with-sound autoplay', soundOut.indexOf('autoplay=1&amp;mute=0&amp;enablejsapi=1') !== -1 && soundOut.indexOf('mute=1') === -1 &&
+        mutedOut.indexOf('autoplay=1&amp;mute=1&amp;enablejsapi=1') !== -1 &&
+        soundF.attrs['src'] === 'https://www.youtube.com/embed/UD-MkihnOXg?rel=0&playsinline=1' && !('data-lm-yt-auto' in soundF.attrs), JSON.stringify({ soundOut, mutedOut, soundF: soundF.attrs }));
     /* #193 SH-V02 / SH-V03 (owner 2026-12-12): the chat players' watcher (_lmYtWatch). A focus into a chat player
      * marks it; a player that reports onError, or never answers the player API's handshake (10 tries, 1 s apart),
      * gets one Watch on YouTube link to the same video (noopener noreferrer, new tab); a player that answers, a

@@ -409,7 +409,7 @@
             return this._lmChatText(string);
         },
         /* a new live chat line (displayChatMessage, never the history or a replay): its YouTube embed
-         * autoplays muted (browsers allow autoplay without a tap only muted; the player unmutes). One
+         * autoplays with sound once the page has had a user gesture, muted before that. One
          * autoplaying video at a time: the embed that autoplayed before goes back to its plain src (it
          * stops and shows its cover), unless it is the element in focus (the user clicked into it).
          * #193 SH-V02 (owner 2026-12-12): one playing video. A player the user clicked into
@@ -436,12 +436,17 @@
                         }
                         pf.removeAttribute('data-lm-yt-auto');
                         pf.removeAttribute('data-lm-yt-user');
-                        pf.setAttribute('src', String(pf.getAttribute('src') || '').replace('&autoplay=1&mute=1', ''));
+                        pf.setAttribute('src', String(pf.getAttribute('src') || '').replace(/&autoplay=1&mute=[01]/, ''));
                     } catch (_eYt) { }
                 }
             }
             if (keptUser) return html;
-            return html.replace(embedSrc, 'src="$1&amp;autoplay=1&amp;mute=1$2" data-lm-yt-auto="1"');
+            /* owner 2026-12-13: with sound by default. Browsers allow autoplay with sound once the page has had
+             * a click, tap or key (navigator.userActivation, always so after Play); before that, or where the
+             * browser cannot tell, the embed still autoplays muted (the player's own button unmutes) */
+            var ua = typeof navigator !== 'undefined' && navigator ? navigator.userActivation : undefined;
+            var ytMute = ua && ua.hasBeenActive === true ? '0' : '1';
+            return html.replace(embedSrc, 'src="$1&amp;autoplay=1&amp;mute=' + ytMute + '$2" data-lm-yt-auto="1"');
         },
         /* #193 SH-V02 / SH-V03: the chat players' one watcher, added with the first chat video (once).
          * - focus: a focus that goes into a chat player (the window blurs, the player is the active
