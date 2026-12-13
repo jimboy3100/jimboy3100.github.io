@@ -769,7 +769,6 @@ function _lmDcCss() {
         '.lm-dc-small{font-size:11px;color:' + T2 + ';margin-top:4px}' +
         '.lm-dc-link{appearance:none;-webkit-appearance:none;background:none!important;border:0!important;padding:0!important;margin:0;color:' + AT + '!important;font:inherit;font-size:11px;font-weight:700;cursor:pointer;text-decoration:none}' +
         '.lm-dc-link:hover{text-decoration:underline}' +
-        '.lm-dc-foot{margin-top:12px;font-size:10.5px;color:' + T2 + '}' +
         '.lm-dc-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px;margin-bottom:8px}' +
         '.lm-dc-head .lm-dc-h{font-size:16px}' +
         '.lm-dc-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px}' +
@@ -956,7 +955,7 @@ function _lmDcToday(G: LmLiveGameApi, d: LmDailyToday, s: LmDailySummary) {
             '<div class="lm-dc-ins">' + _lmG1e(tr.instructions) + '</div><div class="lm-dc-ctr" data-lm-live="' + tr.slot + '">' + m.counters + '</div>' +
             '<div class="lm-dc-small"><button type="button" class="lm-dc-link" data-lm-detail="' + dd + '|' + tr.slot + '">' + _lmDcE('details') + ' &#8250;</button></div></div></div>';
     });
-    return html + '<div class="lm-dc-foot">' + _lmDcE('localNote') + '</div>';
+    return html;
 }
 /* the open Today view's live parts, changed in place (no ledger read; scroll and focus stay) */
 function _lmDcPatchToday(d: LmDailyToday) {
@@ -1101,7 +1100,7 @@ function _lmDcDetailHtml(G: LmLiveGameApi, day: number, slot: number, s: LmDaily
             (b ? '<div class="lm-dc-dates">' + _lmDcE('firstLast', { first: b.first, last: b.dates[0] || b.first }) + ' · ' + _lmDcE('periodCounts', { y: b.year, m: b.month }) +
                 (b.dates.length > 1 ? '<br>' + _lmDcE('dates', { dates: b.dates.join(', ') }) + (b.n > b.dates.length ? ' ' + _lmDcE('older', { n: b.n - b.dates.length }) : '') : '') + '</div>' : '') + '</div></div>';
     }
-    return html + '<div class="lm-dc-foot">' + _lmDcE('localNote') + '</div>';
+    return html;
 }
 function _lmDcLegacyHtml() {
     var l = _lmBdgLegacy(), html = _lmDcNote(_lmDcE('legacyNote'));

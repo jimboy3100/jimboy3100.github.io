@@ -13589,24 +13589,6 @@
     "ja": "",
     "it": ""
   },
-  "modules.daily.localNote": {
-    "en": "Saved in this browser for this account, and synced across your devices while you are logged in with Google or Facebook. Not verified by a server.",
-    "el": "",
-    "es": "",
-    "bg": "",
-    "fr": "",
-    "ar": "",
-    "zh": "",
-    "ru": "",
-    "de": "",
-    "tr": "",
-    "pl": "",
-    "nl": "",
-    "pt": "",
-    "id": "",
-    "ja": "",
-    "it": ""
-  },
   "modules.daily.earnedOf": {
     "en": "Badges earned: {n} / {max}",
     "el": "",
