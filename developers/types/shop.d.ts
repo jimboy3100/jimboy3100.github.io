@@ -473,8 +473,9 @@ interface LmLeagueBoardRow {
     userId: string; name: string; rank: number | null; level: number | null; trophies: number | null;
     country: string; avatar: string; leagueName: string; self: boolean; conflict: boolean;
 }
-/* absent: no array; empty: []; invalid: rows that were none readable; selfIndex: -1 unless one own row */
-interface LmLeagueBoard { state: 'absent' | 'empty' | 'rows' | 'invalid'; rows: LmLeagueBoardRow[]; selfIndex: number; }
+/* absent: no array; empty: []; invalid: rows that were none readable; selfIndex: -1 unless one own row;
+ * partial (#227 R02): a row was skipped as unreadable or two rows of one id contradict each other */
+interface LmLeagueBoard { state: 'absent' | 'empty' | 'rows' | 'invalid'; rows: LmLeagueBoardRow[]; selfIndex: number; partial: boolean; }
 /* window._leagueCurrentUserIdentity (leagues-core.js _captureLeagueCurrentUserIdentity): the player's
  * own row of My League, resolved once; the row's fields as they come, the source of the match and
  * when it was taken (ms) */
@@ -529,6 +530,7 @@ interface LmLeagues {
     showLastWeekResultsModal?: (tabType?: unknown) => void;
     _renderLastWeekNoResults?: () => void;
     _renderLastWeekContent?: (data: LmLeagueResponse | null | undefined) => void;
+    _renderLastWeekStatus?: (failKey?: string) => void;
     showLeaguesInfoModal?: () => void;
     _switchLeaguesInfoTab?: (tab: string) => void;
 }

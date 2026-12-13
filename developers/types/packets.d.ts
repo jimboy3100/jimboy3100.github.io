@@ -388,6 +388,8 @@ interface LmConnection {
     _lmProtoLeaguesInfo(lr: LmProtoFields | null | undefined): void;
     /* #227: why an unrequested typed 131 reply is dropped ('' = taken) */
     _lmLeaguesReplyFault(lr: LmProtoFields): string;
+    /* #227 R03: a newer request of that type still waits after a reply took the oldest one */
+    _lmLeagueOlderAnswer(type: number): boolean;
     _lmProtoLeaguesPass(lpu: LmProtoFields | null | undefined): void;
     _lmProtoPartyMembership(pmu: LmProtoFields | null | undefined): void;
     _lmProtoMatchHistory(lmh: LmProtoFields | null | undefined): void;

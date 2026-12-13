@@ -25,6 +25,10 @@ var compressed = window._lmProtoRoot ? window._lmProtoRoot.lookupType("uncompres
  *   _lmTakePendingLeagueRequest(type)     -> remove that type, return it (0 if none was pending)
  *   _lmTakePendingLeagueRequest()         -> remove and return the oldest (0 if none)
  * Entries older than 30 s were never answered and are dropped.
+ * #227 R03: the Leagues window stops waiting after 5 s but its entry stays here (retiring it would give a late
+ * answer of that request to a newer one). With an older and a newer request of a type pending, a reply takes
+ * the older and proto-account.js (_lmLeagueOlderAnswer) treats it as an unrequested refresh: it does not
+ * settle the newer request, which keeps its own deadline.
  */
 /** @type {Array<{ type: number, at: number, current: () => boolean }>} */
 window._lmPendingLeagueRequests = [];

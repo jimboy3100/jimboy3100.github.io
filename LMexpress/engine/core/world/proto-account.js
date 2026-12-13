@@ -541,7 +541,9 @@
                  * leagues request). Like the official LeaguesModel, any 22 while a
                  * leagues request is pending answers that request with "no data". */
                 var nprLeagueType = window._lmTakePendingLeagueRequest();
-                this._lmUiDocEvent('noProperResponse', { forType: nprFor, leagueRequestType: nprLeagueType });
+                /* #227 R03: it answered an older request while a newer one of that week still waits (a Retry after
+                 * the window's 5 s deadline): the newer one is not failed by it */
+                this._lmUiDocEvent('noProperResponse', { forType: nprFor, leagueRequestType: nprLeagueType, olderRequest: this._lmLeagueOlderAnswer(nprLeagueType) });
             }
             catch (nprErr) { }
         },
@@ -693,21 +695,43 @@
             }
             return '';
         },
+        /*
+         * #227 R03: after a reply (131 or 22) took the oldest pending request of a type, is a newer request of that
+         * type still waiting? Then two were sent (a Retry or a reopen after the window's 5 s answer time, while
+         * the native pending list keeps an entry for 30 s) and the reply cannot be told to be the newer one's: the
+         * protocol has no request id, the official order says it answers the older. It must not settle the newer.
+         */
+        _lmLeagueOlderAnswer(type) {
+            var list = window._lmPendingLeagueRequests;
+            if (!type || !Array.isArray(list))
+                return false;
+            for (var i = 0; i < list.length; i++) {
+                var entry = list[i];
+                if (entry && entry.type === type)
+                    return true;
+            }
+            return false;
+        },
         /* #80 C4: leagues info response (unpackageMessage case 131) */
         _lmProtoLeaguesInfo(lr) {
             // Leagues info response — classify and store the complete official response
             try {
                 if (lr) {
                     var responseRequestType = Number(lr.leagueRequestType);
+                    /* #227 R03: a reply to an older request while a newer one of that week waits is taken only as
+                     * an unrequested refresh is (checked whole, settles no request); the newer keeps its own deadline */
+                    var olderAnswer = false;
                     if (responseRequestType === 1 || responseRequestType === 2) {
                         /* #227 (owner decision 2026-12-13): a typed reply no request is waiting for is taken
                          * only when it is whole and of this account and week (a refresh of the shown week:
                          * it settles no request, leagues-modal.js); otherwise dropped, counted */
-                        if (window._lmTakePendingLeagueRequest(responseRequestType) !== responseRequestType) {
+                        var requested = window._lmTakePendingLeagueRequest(responseRequestType) === responseRequestType;
+                        olderAnswer = requested && this._lmLeagueOlderAnswer(responseRequestType);
+                        if (!requested || olderAnswer) {
                             var fault = this._lmLeaguesReplyFault(lr);
                             if (fault) {
                                 window._lmLeaguesUnrequestedDropped = (window._lmLeaguesUnrequestedDropped || 0) + 1;
-                                console.debug('[LM] Unrequested leagues reply dropped (' + fault + '), ' + window._lmLeaguesUnrequestedDropped + ' so far');
+                                console.debug('[LM] ' + (olderAnswer ? 'Older' : 'Unrequested') + ' leagues reply dropped (' + fault + '), ' + window._lmLeaguesUnrequestedDropped + ' so far');
                                 return;
                             }
                             lr.unrequested = true;
@@ -721,6 +745,15 @@
                             window._lmLeaguesUnrequestedDropped = (window._lmLeaguesUnrequestedDropped || 0) + 1;
                             console.debug('[LM] Unrequested leagues reply dropped (no type), ' + window._lmLeaguesUnrequestedDropped + ' so far');
                             return;
+                        }
+                        if (this._lmLeagueOlderAnswer(responseRequestType)) {
+                            var olderFault = this._lmLeaguesReplyFault(lr);
+                            if (olderFault) {
+                                window._lmLeaguesUnrequestedDropped = (window._lmLeaguesUnrequestedDropped || 0) + 1;
+                                console.debug('[LM] Older leagues reply dropped (' + olderFault + '), ' + window._lmLeaguesUnrequestedDropped + ' so far');
+                                return;
+                            }
+                            lr.unrequested = true;
                         }
                         lr.leagueRequestType = responseRequestType;
                     }

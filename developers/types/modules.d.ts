@@ -1727,6 +1727,10 @@ interface Window {
     _lmLeaguesViewsLoaded?: boolean;
     _renderLastWeekContent: (data: LmLeagueResponse | null | undefined) => void;
     _renderLastWeekNoResults: () => void;
+    /* #227 R01/R04: the Last week window's status line (failKey: the note when no rows are shown yet) and
+     * its request state (loading, success, failure, timeout) */
+    _renderLastWeekStatus: (failKey?: string) => void;
+    _lastWeekRequestState?: string;
     _switchLeaguesInfoTab: (tab: string) => void;
     /* modules/notifications.js */
     _lmNotificationsLoaded?: boolean;

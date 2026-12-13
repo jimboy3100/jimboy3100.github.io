@@ -279,9 +279,13 @@
      * One reading of a board's rows for the current week, last week and the prize resolver. A row's rank,
      * level and trophies are the server's whole numbers or unknown (null): a missing rank is not the list
      * position, a missing level not 100, missing trophies not 0. A decoded protobuf row reads its
-     * omitted trophies as the field default 0, which is the protocol's own value. The server order is
-     * kept (ties and gaps too); nothing is sorted or ranked here. The same id twice: an exact copy is
-     * shown once, two different rows both stay and neither is marked as the player.
+     * omitted trophies as the field default 0, which is the protocol's own value: userLeaguesPlayerInfo is
+     * proto3 (proto.decoder.js) and its uint32 fields have no presence, so a conforming sender leaves an
+     * explicit 0 out and the receiver cannot tell the two apart (#227 R06, checked with the bundled
+     * protobuf in shopentry.js). The server order is kept (ties and gaps too); nothing is sorted or ranked
+     * here. The same id twice: an exact copy is shown once, two different rows both stay, neither is marked
+     * as the player and both are drawn as unverified (#227 R02). partial: a row was skipped as unreadable or
+     * two rows contradict each other (the window says the list may be incomplete).
      */
     function leagueUint(value: unknown, min: number): number | null {
         return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= 0xffffffff ? value : null;
@@ -291,17 +295,18 @@
     }
     /** @param {unknown} rows a board of a league response (league, country, world or friends) @returns {LmLeagueBoard} */
     function _projectLeagueBoard(rows: unknown): LmLeagueBoard {
-        if (!Array.isArray(rows)) return { state: 'absent', rows: [], selfIndex: -1 };
-        if (!rows.length) return { state: 'empty', rows: [], selfIndex: -1 };
+        if (!Array.isArray(rows)) return { state: 'absent', rows: [], selfIndex: -1, partial: false };
+        if (!rows.length) return { state: 'empty', rows: [], selfIndex: -1, partial: false };
         var out: LmLeagueBoardRow[] = [];
         var byId: Record<string, LmLeagueBoardRow> = Object.create(null);
+        var partial = false;
         for (var i = 0; i < rows.length; i++) {
             var raw: unknown = rows[i];
-            if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+            if (!raw || typeof raw !== 'object' || Array.isArray(raw)) { partial = true; continue; }
             var entry: LmLeagueEntry = Object(raw);
             var userId = _getLeagueEntryIdentityId(entry);
             var name = leagueText(entry.displayName) || leagueText(entry.name);
-            if (!userId && !name) continue;
+            if (!userId && !name) { partial = true; continue; }
             var row: LmLeagueBoardRow = {
                 userId: userId,
                 name: name,
@@ -321,6 +326,7 @@
                         first.level === row.level && first.country === row.country && first.leagueName === row.leagueName) continue;
                     first.conflict = true;
                     row.conflict = true;
+                    partial = true;
                 } else {
                     byId[userId] = row;
                 }
@@ -337,7 +343,7 @@
         }
         if (selfCount !== 1 || selfIndex < 0) selfIndex = -1;
         else (out[selfIndex] as LmLeagueBoardRow).self = true;
-        return { state: out.length ? 'rows' : 'invalid', rows: out, selfIndex: selfIndex };
+        return { state: out.length ? 'rows' : 'invalid', rows: out, selfIndex: selfIndex, partial: partial };
     }
 
     /* the league windows' own layout (#227 L6-01/02/05/12/13): wrapping banner and tabs, one grid for the
@@ -368,6 +374,7 @@
             '.lm-lg-cols{padding:4px 12px;margin-bottom:6px;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.5px;}' +
             '.lm-lg-row{padding:6px 12px;margin-bottom:6px;border-radius:var(--lm-radius,6px);background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.06);}' +
             '.lm-lg-row.lm-lg-self{background:rgba(0,230,118,0.15);border:2px solid #00e676;}' +
+            '.lm-lg-row.lm-lg-conflict{border:1px dashed rgba(255,193,7,0.6);}' +
             '.lm-lg-rank .lm-rank-badge{width:28px;height:28px;font-size:13px;}' +
             '.lm-lg-rankpill{display:inline-block;padding:3px 8px;border-radius:var(--lm-radius,6px);font-weight:800;font-size:12px;}' +
             '.lm-lg-player{display:flex;align-items:center;gap:8px;min-width:0;}' +
@@ -388,11 +395,18 @@
     /** @param {LmLeagueBoard} board @returns {string} HTML */
     function _leagueRowsHtml(board: LmLeagueBoard): string {
         var t = getTheme();
-        var html = '';
+        /* #227 R02: skipped or contradictory rows: the list is said to be possibly incomplete (neutral) */
+        var html = board.partial
+            ? '<div class="lm-lg-status lm-lg-partial" style="color:' + t.tc2 + ';">' + _lmUE('lmx.ui.lbPartialRows') + '</div>'
+            : '';
         board.rows.forEach(function (row: LmLeagueBoardRow) {
             var rank = row.rank;
             var badge;
-            if (rank === 1 || rank === 2 || rank === 3) {
+            if (row.conflict) {
+                /* two different rows of one id: no medal, its rank is not shown as verified */
+                badge = '<span class="lm-lg-rankpill" style="background:rgba(255,193,7,0.15);color:#ffc107;" title="' + _lmUE('lmx.ui.lbRowConflict') + '">' +
+                    '<span aria-hidden="true">⚠ </span>' + (rank === null ? '–' : '#' + _escapeLeagueHtmlText(String(rank))) + '</span>';
+            } else if (rank === 1 || rank === 2 || rank === 3) {
                 badge = '<span class="lm-rank-badge lm-rank-' + rank + '">' + rank + '</span>';
             } else if (rank === null) {
                 badge = '<span class="lm-lg-rankpill" style="background:rgba(255,255,255,0.08);color:' + t.tc2 + ';" title="' +
@@ -408,7 +422,7 @@
             var flag = row.country ? '<span class="lm-lg-flag country-icon flag-icon flag-icon-' + row.country + '" role="img" aria-label="' +
                 _escapeLeagueHtmlText(row.country.toUpperCase()) + '" title="' + _escapeLeagueHtmlText(row.country.toUpperCase()) + '"></span>' : '';
             var score = row.trophies === null ? '–' : _escapeLeagueHtmlText(row.trophies.toLocaleString());
-            html += '<div class="lm-lg-row' + (row.self ? ' lm-lg-self' : '') + '" role="listitem">' +
+            html += '<div class="lm-lg-row' + (row.self ? ' lm-lg-self' : '') + (row.conflict ? ' lm-lg-conflict' : '') + '" role="listitem">' +
                 '<div class="lm-lg-rank">' + badge + '</div>' +
                 '<div class="lm-lg-player">' +
                     /* the URL normaliser keeps a quote in a host name: escaped for the attribute; one fallback */

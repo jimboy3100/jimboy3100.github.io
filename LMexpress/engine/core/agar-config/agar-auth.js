@@ -838,6 +838,15 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
         if (window.LM && window.LM.shop && typeof window.LM.shop.setProcessedSkinBuffer === 'function') {
             window.LM.shop.setProcessedSkinBuffer(null);
         }
+        /* #227 R05: the four league windows close through their own close owner first (leagues-modal.js): their
+         * focus traps are released, their timers and disposers run and the focus goes back, before the generic
+         * removal below (which removed them with their keydown listener still held) */
+        try {
+            var leaguesApi = window.LM && window.LM.leagues;
+            if (leaguesApi && typeof leaguesApi.closeLeaguesModal === 'function')
+                leaguesApi.closeLeaguesModal();
+        }
+        catch (leaguesCloseError) { }
         [
             'lm-friends-modal',
             'lm-potion-selector-modal',

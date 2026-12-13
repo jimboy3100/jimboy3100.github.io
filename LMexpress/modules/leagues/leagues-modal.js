@@ -15,7 +15,9 @@
  * with its answer deadline counted from the real send; one unanswered request per week at a time (a
  * reopen reuses it); a cached response is shown only for the account it came for and is marked when it
  * is older than the weekly reset or its refresh failed; closing or an account reset closes all four
- * league windows and clears their timers.
+ * league windows and clears their timers. R03: a reply or a 22 that answered an older request of a week while
+ * a newer one waits (proto-account.js) settles nothing here; R04: the reset tick also marks an open Last
+ * week window whose results came before the passed reset (leagues-views.js _renderLastWeekStatus).
  *
  * Depends on: jQuery ($), LM namespace (_namespace.js),
  *             LM.theme.getModalTheme & LM.ui.ensureModalCSS (modal-chrome.js),
@@ -688,6 +690,11 @@
                 window._startCurrentLeaguesRequest();
                 _renderLeaguesStatusLine();
             }
+            /* #227 R04: an open Last week window whose results came before the passed reset is marked (its
+             * status line, rewritten only when it changes); nothing is requested by itself */
+            if (document.getElementById('lm-lastweek-modal') && typeof window._renderLastWeekStatus === 'function') {
+                window._renderLastWeekStatus();
+            }
         };
         var resetTimer = setInterval(resetTick, 1000);
         window._lmLeaguesResetTimer = resetTimer;
@@ -733,9 +740,11 @@
         if (detail.isLastWeek || type === 2) {
             if (type !== 2)
                 return;
-            if (!refresh && window._lastWeekTimeoutTimer) {
-                clearTimeout(window._lastWeekTimeoutTimer);
+            if (!refresh) {
+                if (window._lastWeekTimeoutTimer)
+                    clearTimeout(window._lastWeekTimeoutTimer);
                 window._lastWeekTimeoutTimer = null;
+                window._lastWeekRequestState = 'success';
             }
             // Last week response — update last week modal if open
             window.lastWeekLeaguesResponse = detail;
@@ -776,6 +785,10 @@
         /* only a 22 that answered a pending leagues request (ogario fills leagueRequestType) */
         if (!detail.leagueRequestType)
             return;
+        /* #227 R03: it answered an older request of that week while a newer one still waits (proto-account.js):
+         * the newer request is not failed by it */
+        if (detail.olderRequest === true)
+            return;
         var nprType = Number(detail.leagueRequestType);
         delete inFlight[nprType];
         if (nprType === 2) {
@@ -783,17 +796,10 @@
                 return;
             clearTimeout(window._lastWeekTimeoutTimer);
             window._lastWeekTimeoutTimer = null;
-            var lastWeekArea = document.getElementById('lm-lastweek-content');
-            if (lastWeekArea && lastWeekArea.querySelector('[data-loading]')) {
-                var lt = getTheme();
-                lastWeekArea.innerHTML = `
-                    <div class="lm-lg-note" role="status" style="color: ${lt.tc2};">
-                        <div style="font-size: 24px; margin-bottom: 10px;" aria-hidden="true">⚠️</div>
-                        ${_lmUE('lmx.ui.noWeeklyResults')}
-                        <div style="margin-top: 14px;"><button type="button" class="btn" onclick="window.showLastWeekResultsModal(window._lastWeekLeagueTab);" style="background: ${lt.b1}; color: ${lt.btc}; font-weight: 800; padding: 6px 20px; border-radius:var(--lm-radius,6px); border: none; cursor: pointer;">${_lmUE('retry')}</button></div>
-                    </div>
-                `;
-            }
+            /* #227 R01: with rows shown they stay and the status line says the refresh failed */
+            window._lastWeekRequestState = 'failure';
+            if (typeof window._renderLastWeekStatus === 'function')
+                window._renderLastWeekStatus('lmx.ui.noWeeklyResults');
             return;
         }
         if (window._leaguesRequestState !== 'loading')

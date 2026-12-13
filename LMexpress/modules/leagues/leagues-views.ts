@@ -4,7 +4,7 @@
  *
  * Exposes on LM.leagues and window.*:
  *   showMorePrizesModal, showLastWeekResultsModal,
- *   _renderLastWeekNoResults, _renderLastWeekContent,
+ *   _renderLastWeekNoResults, _renderLastWeekContent, _renderLastWeekStatus,
  *   showLeaguesInfoModal, _switchLeaguesInfoTab
  *
  * #227: the windows open and close through leagues-modal.js's _openLeagueDialog (a dialog with its
@@ -147,6 +147,43 @@
         openWindow('lm-prizes-modal', title, currentTab === 1 ? '' : scopeLabel(currentTab), headerGradient(currentTab), 'lm-prizes-content', bodyHtml);
         return resolvedPrizeData.ok;
     }
+    /*
+     * The Last week window's status line (#227 R01/R04), apart from its rows: rows shown (a cached or a new
+     * response) stay, and the line says Updating, a failed refresh (with Retry) or that the weekly reset has
+     * passed since they came (with Retry; no request is sent by itself). With no rows shown yet, a failure
+     * replaces the waiting note (failKey, with Retry). window._lastWeekRequestState: loading, success,
+     * failure, timeout. The line is rewritten only when its text changes (the reset tick calls this each second).
+     */
+    var lastWeekShownResetAt = -1; /* -1: no rows shown in the open window; else the reset deadline known when shown */
+    var lastWeekLine = '';
+    var RETRY_LAST_WEEK = 'window.showLastWeekResultsModal(window._lastWeekLeagueTab);';
+    function _renderLastWeekStatus(failKey?: string) {
+        var area = document.getElementById('lm-lastweek-content');
+        var line = document.getElementById('lm-lastweek-status');
+        if (!area || !line) return;
+        var state = window._lastWeekRequestState;
+        var failed = state === 'failure' || state === 'timeout';
+        var html = '';
+        if (lastWeekShownResetAt < 0) {
+            if (failed && failKey) area.innerHTML = noteHtml('⚠️', _lmUE(failKey), RETRY_LAST_WEEK);
+        } else {
+            var t = getTheme();
+            var stale = lastWeekShownResetAt > 0 && Date.now() >= lastWeekShownResetAt;
+            var text = failed ? _lmUE('lmx.ui.lbRefreshFailed') : (stale ? _lmUE('lmx.ui.lbStaleReset') : (state === 'loading' ? _lmUE('lmx.ui.lbUpdating') : ''));
+            html = text + (failed || stale
+                ? ' <button type="button" class="btn lm-lg-btn" onclick="' + RETRY_LAST_WEEK + '" style="background:' + t.b1 + ';color:' + t.btc + ';">' + _lmUE('retry') + '</button>'
+                : '');
+        }
+        if (html !== lastWeekLine || line.innerHTML !== html) {
+            lastWeekLine = html;
+            line.innerHTML = html;
+        }
+    }
+    /* rows (or the no-results note) are now shown in the open window */
+    function lastWeekShown() {
+        lastWeekShownResetAt = Number(window._lmLeaguesResetAt) || 0;
+        _renderLastWeekStatus();
+    }
     /* 1..4 (default: the open tab) */
     function showLastWeekResultsModal(tabType?: unknown) {
         var lastWeekTab = tabOf(tabType || window.currentLeagueTab || 1);
@@ -159,9 +196,15 @@
             window._lastWeekTimeoutTimer = null;
         }
         var t = getTheme();
-        openWindow('lm-lastweek-modal', _lmUR('lmx.ui.weeklyResults'), scopeLabel(lastWeekTab), headerGradient(lastWeekTab), 'lm-lastweek-content',
-            '<div data-loading="true" class="lm-lg-note" role="status" style="color:' + t.tc2 + ';">' +
-                '<div style="font-size:24px;margin-bottom:10px;" aria-hidden="true">⏳</div>' + _lmUE('lmx.ui.loadingLastWeek') +
+        lastWeekShownResetAt = -1;
+        lastWeekLine = '';
+        window._lastWeekRequestState = 'loading';
+        openWindow('lm-lastweek-modal', _lmUR('lmx.ui.weeklyResults'), scopeLabel(lastWeekTab), headerGradient(lastWeekTab), 'lm-lastweek-body',
+            '<div id="lm-lastweek-status" class="lm-lg-status" role="status" aria-live="polite" style="color:' + t.tc2 + ';"></div>' +
+            '<div id="lm-lastweek-content">' +
+                '<div data-loading="true" class="lm-lg-note" role="status" style="color:' + t.tc2 + ';">' +
+                    '<div style="font-size:24px;margin-bottom:10px;" aria-hidden="true">⏳</div>' + _lmUE('lmx.ui.loadingLastWeek') +
+                '</div>' +
             '</div>',
             function () {
                 /* closing ends this generation's waiting (its answer is still stored when it comes) */
@@ -173,17 +216,17 @@
          * reset is two weeks old) */
         var cached = window._hasUsableLastWeekCache();
         if (cached) window._renderLastWeekContent(window.lastWeekLeaguesResponse);
-        function showFailure(messageKey: string) {
-            var area = document.getElementById('lm-lastweek-content');
-            if (!area || !area.querySelector('[data-loading]')) return;
-            area.innerHTML = noteHtml('⚠️', _lmUE(messageKey), 'window.showLastWeekResultsModal(window._lastWeekLeagueTab);');
+        /* #227 R01: a failed refresh is said with the cached rows kept (it was silent with a cache) */
+        function fail(kind: string, messageKey: string) {
+            window._lastWeekRequestState = kind;
+            _renderLastWeekStatus(messageKey);
         }
         /* refresh in the background with a cache too; the leaguesInfoUpdate listener re-renders this window.
          * #227 L3-02, L2-08: the answer is waited for from the real send; a refused send offers Retry */
         function onSent(sent: boolean, sentAt: number) {
             if (window._lastWeekModalToken !== lastWeekRequestToken || !document.getElementById('lm-lastweek-modal')) return;
             if (!sent) {
-                showFailure('lmx.ui.lastWeekRequestFailed');
+                fail('failure', 'lmx.ui.lastWeekRequestFailed');
                 return;
             }
             if (window._lastWeekTimeoutTimer) clearTimeout(window._lastWeekTimeoutTimer);
@@ -192,7 +235,7 @@
             window._lastWeekTimeoutTimer = setTimeout(function () {
                 if (window._lastWeekModalToken !== lastWeekRequestToken) return;
                 window._lastWeekTimeoutTimer = null;
-                showFailure('lmx.ui.weeklyResultsFailed');
+                fail('timeout', 'lmx.ui.weeklyResultsFailed');
             }, Math.max(0, sentAt + RESPONSE_MS - Date.now()));
         }
         try {
@@ -207,6 +250,7 @@
         var contentArea = document.getElementById('lm-lastweek-content');
         if (!contentArea) return;
         contentArea.innerHTML = noteHtml('', _lmUE('lmx.ui.noPreviousResults'));
+        lastWeekShown();
     }
     /* the last week response, rendered with the one board projection of the selected scope */
     function _renderLastWeekContent(data: LmLeagueResponse | null | undefined) {
@@ -236,6 +280,7 @@
             /* another board has results, this one is empty: not the global no-results state */
             contentArea.innerHTML = noteHtml('', _lmUE('lmx.ui.noResultsForBoard'));
         }
+        lastWeekShown();
     }
     // Leagues Information "?" modal (the original agar.io information popup: rules and trophies)
     function showLeaguesInfoModal() {
@@ -292,6 +337,7 @@
     LM.leagues.showLastWeekResultsModal = showLastWeekResultsModal;
     LM.leagues._renderLastWeekNoResults = _renderLastWeekNoResults;
     LM.leagues._renderLastWeekContent   = _renderLastWeekContent;
+    LM.leagues._renderLastWeekStatus    = _renderLastWeekStatus;
     LM.leagues.showLeaguesInfoModal     = showLeaguesInfoModal;
     LM.leagues._switchLeaguesInfoTab    = _switchLeaguesInfoTab;
     /* ---- backward-compat window globals -------------------------------- */
@@ -300,6 +346,7 @@
         showLastWeekResultsModal: showLastWeekResultsModal,
         _renderLastWeekNoResults: _renderLastWeekNoResults,
         _renderLastWeekContent:   _renderLastWeekContent,
+        _renderLastWeekStatus:    _renderLastWeekStatus,
         showLeaguesInfoModal:     showLeaguesInfoModal,
         _switchLeaguesInfoTab:    _switchLeaguesInfoTab
     };
