@@ -65,6 +65,7 @@
             if (typeof tag === 'string') profile.clanTag = tag.trim();
             if (typeof skin === 'string') profile.skinURL = this.checkSkinURL(skin.trim());
             if (typeof color === 'string' && 7 === color.length) profile.color = color;
+            if (typeof this._lmProfileLabels === 'function') this._lmProfileLabels(this.selectedProfile);
             if (!stageOnly) this.saveSettings(profiles, 'ogarioPlayerProfiles');
         },
         /* Expanding Land: send clan tag to game server via opcode 203 (0xCB),
@@ -117,6 +118,7 @@
                 profiles[this.selectedProfile].clanTag = ogarcopythelb.clanTag;
                 profiles[this.selectedProfile].skinURL = ogarcopythelb.skinURL;
                 profiles[this.selectedProfile].color = ogarcopythelb.color;
+                if (typeof this._lmProfileLabels === 'function') this._lmProfileLabels(this.selectedProfile);
             }
             this.saveSettings(profiles, 'ogarioPlayerProfiles');
             this.findOwnedVanillaSkin();

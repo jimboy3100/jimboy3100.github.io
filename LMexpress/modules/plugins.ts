@@ -1486,7 +1486,11 @@ declare var module: { exports: unknown } | undefined;
         opening = true;
         try {
             if ($ && $('#OpenuserScripts').length) $('#OpenuserScripts').trigger('click');
-            else if ($) { $('#main-menu, #skins-panel, #quick-menu, #exp-bar').hide(); $('#userscripts').show(); }
+            else if ($) {
+                if (typeof lmMenuPanelsHide === 'function') lmMenuPanelsHide();
+                else $('#main-menu, #skins-panel, #quick-menu, #exp-bar').hide();
+                $('#userscripts').show();
+            }
         } finally { opening = false; }
         mount();
         render();

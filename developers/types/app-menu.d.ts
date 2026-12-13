@@ -94,6 +94,11 @@ interface LmApplication {
     _lmFitProfiles(n: number, visibleRaw?: string | null, stage?: LmProfilePartitionStage): boolean;
     _lmCommitProfilePartition(next: LmPlayerProfile[], extra: LmPlayerProfile[], visibleRaw: string | null, extraRaw: string | null, extraChanged: boolean, hiddenFirst: boolean, tail?: LmProfileWrite[]): boolean;
     setProfileCount(): void;
+    /* the markup of profile circle i in #skins (setMenu, an import, the profile count) */
+    _lmProfileBoxHtml(i: number): string;
+    /* the profile's tag and nick on its circle (the box's tooltip, the circle's accessible name);
+     * no i: every circle */
+    _lmProfileLabels(i?: number): void;
     _lmHiddenSel?: LmHiddenSelection | null;
     /* t: the id of the element the marquee goes in */
     marqueeSkins(t: string): void;

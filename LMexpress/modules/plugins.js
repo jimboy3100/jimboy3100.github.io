@@ -1805,7 +1805,10 @@
             if ($ && $('#OpenuserScripts').length)
                 $('#OpenuserScripts').trigger('click');
             else if ($) {
-                $('#main-menu, #skins-panel, #quick-menu, #exp-bar').hide();
+                if (typeof lmMenuPanelsHide === 'function')
+                    lmMenuPanelsHide();
+                else
+                    $('#main-menu, #skins-panel, #quick-menu, #exp-bar').hide();
                 $('#userscripts').show();
             }
         }

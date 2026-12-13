@@ -32,7 +32,8 @@ module lists and the lazy features. Overview and load order: [ARCHITECTURE.md](.
   the OBS statistics output panel of #124; its one entry is the link at the end of Settings > Stats; its output
   starts only from the panel's Start button) load their file, which then puts its own object in
   their place. Calls made while loading run afterwards in order; a failed download says so and the
-  next call loads it again.
+  next call loads it again. A call whose download takes longer than 400 ms shows a "Loading..." notice
+  (`misc.modInfo.loading`) until the load ends (#233); `prepare()` shows none (its caller has its own state).
 - Scripts a module loads on demand go through `L.load` too, with their own id: `dyingLight`
   (modules/dyinglight), `specialDeals` (skinsAndDeals.js, shop/shop-loader.js), `legendHelper` then
   `legendHelperMirror` (Mod Info, engine/core/ui/team-panels.js), `bleedMod` / `rotatingMod`

@@ -78,6 +78,8 @@
                 profile.skinURL = this.checkSkinURL(skin.trim());
             if (typeof color === 'string' && 7 === color.length)
                 profile.color = color;
+            if (typeof this._lmProfileLabels === 'function')
+                this._lmProfileLabels(this.selectedProfile);
             if (!stageOnly)
                 this.saveSettings(profiles, 'ogarioPlayerProfiles');
         },
@@ -135,6 +137,8 @@
                 profiles[this.selectedProfile].clanTag = ogarcopythelb.clanTag;
                 profiles[this.selectedProfile].skinURL = ogarcopythelb.skinURL;
                 profiles[this.selectedProfile].color = ogarcopythelb.color;
+                if (typeof this._lmProfileLabels === 'function')
+                    this._lmProfileLabels(this.selectedProfile);
             }
             this.saveSettings(profiles, 'ogarioPlayerProfiles');
             this.findOwnedVanillaSkin();

@@ -2088,13 +2088,14 @@ check('and the next Alt+Q pops again', J(combo) === J(['pop', 'pop']));
     check('a key let go whose name another held key has (Alt under Ctrl, the second - key) ends nothing; that key\'s own keyup does', ctrlKept && minusKept && J(hold) === J(['down', 'up', 'down', 'up']) && !Object.keys(ctx.keyBlind).some((k) => ctx.keyBlind[k]), J(hold));
 }
 // ── S4 the profile count, live
-const dom = { nick: true, skins: [] };
+const dom = { nick: true, skins: [], labels: {} };
 const box = (sel) => {
     const o = {
         length: 0,
         append(_h) { },
         remove() { },
         closest: () => ({ remove() { } }),
+        attr(_k, _v) { },
         val() { }, addClass() { }, removeClass() { }, colorpicker() { }, css() { }
     };
     if (sel === '#nick')
@@ -2107,8 +2108,9 @@ const box = (sel) => {
     const pm = /^#(profile-\d+)$/.exec(sel);
     if (pm) {
         o.length = dom.skins.indexOf(pm[1]) >= 0 ? 1 : 0;
+        o.attr = (k, v) => { dom.labels[pm[1] + ' ' + k] = v; };
         o.closest = () => ({ remove() { const i = dom.skins.indexOf(pm[1]); if (i >= 0)
-                dom.skins.splice(i, 1); } });
+                dom.skins.splice(i, 1); }, attr(k, v) { dom.labels[pm[1] + ' box ' + k] = v; } });
     }
     return o;
 };
@@ -2168,6 +2170,29 @@ setCount(30);
 check('a profile the player picked meanwhile stays selected', P.selectedProfile === 5);
 setCount(54);
 check('30 -> 54: new default profiles after the kept ones', nicks().length === 54 && nicks()[30] === 'Profile #31' && J(nicks().slice(0, 30)) === J(range(0, 30)));
+{
+    /* #233 DLM-04: one profile circle markup (the menu build, an import and the count made their own copies),
+     * and each circle named by its profile's tag and nick (tooltip on the box, accessible name on the circle) */
+    const plist = vm.runInContext('profiles', ctx);
+    const html = P._lmProfileBoxHtml(7);
+    const markup = html === '<div class="skin-box"><a href="#profile-7" id="profile-7" data-profile="7"></a></div>';
+    const keep4 = Object.assign({}, plist[4]), keep9 = Object.assign({}, plist[9]);
+    plist[4].nick = '<b>x</b>';
+    plist[4].clanTag = ' T ';
+    plist[9].nick = '  ';
+    plist[9].clanTag = '';
+    dom.labels = {};
+    P._lmProfileLabels();
+    const all = dom.labels['profile-0 aria-label'] === '[T] P0' && dom.labels['profile-0 box title'] === '[T] P0' &&
+        dom.labels['profile-4 aria-label'] === '[T] <b>x</b>' && dom.labels['profile-9 aria-label'] === '#10' && dom.labels['profile-53 box title'] === 'Profile #54';
+    plist[4].nick = 'Renamed';
+    dom.labels = {};
+    P._lmProfileLabels(4);
+    const one = J(Object.keys(dom.labels).sort()) === J(['profile-4 aria-label', 'profile-4 box title']) && dom.labels['profile-4 aria-label'] === '[T] Renamed';
+    Object.assign(plist[4], keep4);
+    Object.assign(plist[9], keep9);
+    check('#233 profile circles: one markup, named by tag and nick as attributes (no markup), #N for an empty one, one circle on an edit', markup && all && one, J({ html, labels: dom.labels }));
+}
 const calls = P.setProfileCalls;
 setCount(54);
 S.profileNumber = 7;

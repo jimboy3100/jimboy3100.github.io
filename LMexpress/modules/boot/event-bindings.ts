@@ -312,7 +312,10 @@
          * setShowEverything): the Tools tab buttons SHOSHOBtn and HideAllBthn are gone */
 
         $('#OpenuserScripts').click(function () {
-            $('#main-menu, #skins-panel, #quick-menu, #exp-bar').hide();
+            /* the panels' owner (team-panels.js): Close gives back only the panels that were shown (the skins
+             * panel turned off in the settings, the experience bar of a logged-out player stayed visible) */
+            if (typeof lmMenuPanelsHide === 'function') lmMenuPanelsHide();
+            else $('#main-menu, #skins-panel, #quick-menu, #exp-bar').hide();
             $('#userscripts').show();
         });
     }

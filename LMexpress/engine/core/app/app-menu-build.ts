@@ -1029,12 +1029,13 @@
             /** @type {number} */
             var e: number = 0;
             for (; e < profiles.length; e++) {
-                $("#skins").append('<div class="skin-box"><a href="#profile-' + Number(e) + '" id="profile-' + Number(e) + '" data-profile="' + Number(e) + '"></a></div>');
+                $("#skins").append(this._lmProfileBoxHtml(e));
                 this.setSkinPreview(profiles[e].skinURL, "profile-" + e);
                 if (e === this.selectedProfile) {
                     $("#profile-" + e).addClass("selected");
                 }
             }
+            this._lmProfileLabels();
             this.setHideUserForms();
         },
     });

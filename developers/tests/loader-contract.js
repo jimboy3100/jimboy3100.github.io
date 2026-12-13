@@ -714,7 +714,54 @@ function verifyLazy() {
             assert.equal(n, 2);
         });
     }).then(() => {
-        console.log('ok lazy features: ordered queue, bound (128), timeout settlement, missing API, synchronous loader failure, action failure, failing notice, retry and prepare()');
+        /* #233 DLM-03: a press on a window whose file still downloads shows "Loading..." after 400 ms and takes it
+         * away when the load ends (success or failure); none when the load is quick, none for prepare(), one timer */
+        const timers = [];
+        const notes = [];
+        let cleared = 0;
+        const sctx = {
+            toastr: { error() { }, info(m) { notes.push(m); return { note: m }; }, clear(n) { if (n)
+                    cleared++; } },
+            lmT: (k) => k,
+            setTimeout(fn, ms) { const t = { fn, ms, live: true }; timers.push(t); return t; },
+            clearTimeout(t) { t.live = false; }
+        };
+        sctx['window'] = sctx;
+        const lazyS = vm.runInNewContext(fn[0] + 'lazy', sctx);
+        const fire = () => timers.filter((t) => t.live).forEach((t) => { t.live = false; t.fn(); });
+        let sReady = false, sRes = null, sRej = null;
+        const sRan = [];
+        const slow = lazyS(() => new Promise((res, rej) => { sRes = res; sRej = rej; }), () => sReady, (a) => sRan.push(String(a)), 'x.slow');
+        slow('open');
+        slow('open');
+        const oneTimer = timers.length === 1 && timers[0].ms === 400;
+        fire();
+        const shown = notes.length === 1 && notes[0] === 'misc.modInfo.loading';
+        sReady = true;
+        sRes();
+        return tick().then(() => {
+            assert.ok(oneTimer && shown && cleared === 1 && sRan.length === 2, 'slow load: one 400 ms timer, one "Loading..." notice, taken away when the window opens');
+            sReady = false;
+            const quick = lazyS(() => Promise.resolve(), () => sReady, (a) => sRan.push(String(a)), 'x.quick');
+            quick('open');
+            sReady = true;
+            return tick();
+        }).then(() => {
+            fire();
+            assert.equal(notes.length, 1, 'quick load: its timer is cleared, no notice');
+            const failing = lazyS(() => new Promise((_res, rej) => { sRej = rej; }), () => false, () => { }, 'x.fail');
+            failing('open');
+            fire();
+            sRej();
+            return tick();
+        }).then(() => {
+            assert.ok(notes.length === 2 && cleared === 2, 'failed load: the notice is taken away (the failure says so)');
+            const before = timers.length;
+            lazyS(() => new Promise(() => { }), () => false, () => { }, 'x.prep2').prepare();
+            assert.equal(timers.length, before, 'prepare(): no notice timer (its caller shows its own state)');
+        });
+    }).then(() => {
+        console.log('ok lazy features: ordered queue, bound (128), timeout settlement, missing API, synchronous loader failure, action failure, failing notice, retry, prepare() and the loading notice');
     });
 }
 /* #218 218-R2: Mod Info's Practice action on a cold load (legendhelper.js _lmMiPractice) only loads
@@ -6147,6 +6194,58 @@ function verifyModAnniversary() {
         vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/utils/LcHistory/LcHistoryBanner.js'), 'utf8'), lcCtx);
         vm.runInContext('closeLcHistoryBanner()', lcCtx);
         assert.equal(lcLog.join(), 'owner hide,add,owner restore,remove #lcHistoryBanner', 'the LC banner: the menu panels through lmMenuPanelsHide / lmMenuPanelsRestore, none shown by itself');
+    }
+    /* #233 DLM-03: User Scripts and the Admin tools hide the menu panels through their owner and give back only
+     * the ones that were shown (they showed all four: a skins panel turned off in the settings, the experience
+     * bar of a logged-out player); a window still open in the menu's place keeps them hidden */
+    {
+        const disp = {};
+        const mpQ = (sel) => {
+            const ids = typeof sel === 'string' ? sel.split(',').map((s) => s.trim().replace(/^#/, '')) : [sel.id];
+            const q = {
+                length: ids.filter((id) => id in disp).length,
+                ids,
+                hide() { ids.forEach((id) => { if (id in disp)
+                    disp[id] = 'none'; }); return q; },
+                show() { ids.forEach((id) => { if (id in disp)
+                    disp[id] = 'block'; }); return q; },
+                css(_k) { return ids.length && ids[0] in disp ? disp[ids[0]] : undefined; },
+                filter(fn) { return mpQ(ids.filter((id) => id in disp && fn.call({ id })).map((id) => '#' + id).join(',') || '#none'); }
+            };
+            return q;
+        };
+        const reset = () => {
+            Object.keys(disp).forEach((k) => delete disp[k]);
+            Object.assign(disp, { 'main-menu': 'block', 'skins-panel': 'none', 'quick-menu': 'block', 'exp-bar': 'none', userscripts: 'none', administrationtools: 'none', legendhelper: 'none' });
+        };
+        const tp = fs.readFileSync(path.join(root, 'LMexpress/engine/core/ui/team-panels.js'), 'utf8');
+        const owner = /\nvar LM_MENU_PANELS = [\s\S]*?\nfunction lmMenuPanelsRestore\(\) \{[\s\S]*?\n\}\n/.exec(tp);
+        const us = /\n {4}function closeuserscripts\(\) \{[\s\S]*?\n {4}\}\n/.exec(fs.readFileSync(path.join(root, 'LMexpress/modules/userscripts/userscripts.js'), 'utf8'));
+        const ad = /\n {4}function closeAdminWindow\(\) \{[\s\S]*?\n {4}\}\n/.exec(fs.readFileSync(path.join(root, 'LMexpress/modules/admin/admin.js'), 'utf8'));
+        assert.ok(owner && us && ad, 'the menu panel owner, closeuserscripts and closeAdminWindow found');
+        const eb = fs.readFileSync(path.join(root, 'LMexpress/modules/boot/event-bindings.js'), 'utf8');
+        const ebOpen = /\$\('#OpenuserScripts'\)\.click\(function \(\) \{[\s\S]*?\n {8}\}\);/.exec(eb);
+        assert.ok(ebOpen && /lmMenuPanelsHide\(\)/.test(ebOpen[0]), 'User Scripts opens through lmMenuPanelsHide');
+        const mpCtx = { $: mpQ };
+        mpCtx['window'] = mpCtx;
+        vm.createContext(mpCtx);
+        vm.runInContext(owner[0] + us[0] + ad[0], mpCtx);
+        const shown = () => ['main-menu', 'skins-panel', 'quick-menu', 'exp-bar'].filter((id) => disp[id] !== 'none').join();
+        reset();
+        vm.runInContext('lmMenuPanelsHide(); $("#userscripts").show();', mpCtx);
+        const hid = shown() === '';
+        vm.runInContext('closeuserscripts()', mpCtx);
+        assert.ok(hid && shown() === 'main-menu,quick-menu' && disp['userscripts'] === 'none', 'User Scripts Close: only the panels that were shown come back (' + shown() + ')');
+        reset();
+        vm.runInContext('lmMenuPanelsHide(); $("#userscripts").show(); lmMenuPanelsHide(); $("#legendhelper").show(); $("#legendhelper").hide(); lmMenuPanelsRestore();', mpCtx);
+        const keptHidden = shown() === '';
+        vm.runInContext('closeuserscripts()', mpCtx);
+        assert.ok(keptHidden && shown() === 'main-menu,quick-menu', 'Mod Info closed over User Scripts: the panels stay hidden until User Scripts closes');
+        reset();
+        vm.runInContext('closeAdminWindow()', mpCtx);
+        const notOpened = shown() === 'main-menu,quick-menu';
+        vm.runInContext('lmMenuPanelsHide(); $("#administrationtools").show(); closeAdminWindow();', mpCtx);
+        assert.ok(notOpened && shown() === 'main-menu,quick-menu' && disp['administrationtools'] === 'none', 'Admin tools: a key accepted with the window never opened shows nothing; Close gives back only the shown panels');
     }
     /* utils/key-event.js $.fn.replace (the language pack's label texts): only the replacement is markup, the
      * rest of the text node (an account name beside "Name") stays text; it went into innerHTML as it was */

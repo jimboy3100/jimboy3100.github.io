@@ -32,6 +32,20 @@
         if (line)
             line.textContent = key ? xT(key) : '';
     }
+    /* The admin window first, then only the menu panels that were shown when it opened (team-panels.js
+     * lmMenuPanelsRestore). It showed all four, also when the window had never opened (a key accepted at
+     * start) and over another window in the menu's place. */
+    function closeAdminWindow() {
+        var win = $('#administrationtools');
+        var wasOpen = win.length > 0 && win.css('display') !== 'none';
+        win.hide();
+        if (!wasOpen)
+            return;
+        if (typeof lmMenuPanelsRestore === 'function')
+            lmMenuPanelsRestore();
+        else
+            $('#main-menu, #skins-panel, #quick-menu, #exp-bar').show();
+    }
     /* The server accepted the key: the admin HUD (once) and the rights for the admin commands. */
     var verifiedAdminKey = '';
     var pendingTypedKey = null;
@@ -45,11 +59,7 @@
         if (window.toastr && typeof window.toastr.warning === 'function') {
             toastr.warning('<b>' + xT('lmx.ex.adminWelcome', ['<font color="yellow">' + $('<div>').text(nickVal).html() + '</font>']) + '</b>', '', { lmPrivate: 'account' });
         }
-        $('#main-menu').show();
-        $('#skins-panel').show();
-        $('#quick-menu').show();
-        $('#exp-bar').show();
-        $('#administrationtools').hide();
+        closeAdminWindow();
         var existingHud = document.getElementById('administrationtool-hud');
         if (existingHud)
             existingHud.style.display = 'block';
@@ -155,10 +165,10 @@
         $('#nick').blur(function () {
             if ($('#administrationtool-hud').is(':hidden') || $('#administrationtool-hud').length === 0) {
                 if ($('#nick').val() === '℄🌀Jimboy3100' || $('#nick').val() === '℄🌀JustWatchPro') {
-                    $('#main-menu').hide();
-                    $('#skins-panel').hide();
-                    $('#quick-menu').hide();
-                    $('#exp-bar').hide();
+                    if (typeof lmMenuPanelsHide === 'function')
+                        lmMenuPanelsHide();
+                    else
+                        $('#main-menu, #skins-panel, #quick-menu, #exp-bar').hide();
                     $('#administrationtools').show();
                 }
             }
@@ -215,11 +225,7 @@
         return false;
     }
     function administrationtools() {
-        $('#main-menu').show();
-        $('#skins-panel').show();
-        $('#quick-menu').show();
-        $('#exp-bar').show();
-        $('#administrationtools').hide();
+        closeAdminWindow();
     }
     LM.admin.adminStuff = adminstuff;
     LM.admin.adminClose = administrationtools;

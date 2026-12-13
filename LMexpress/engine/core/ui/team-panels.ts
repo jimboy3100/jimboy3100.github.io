@@ -158,6 +158,11 @@ function repeatSendingSpecialSkins() {
  * Closing them shows again only the panels that were shown: the skins panel turned off in the
  * settings, or the quick menu that the quick bots replace, stayed visible after a close. */
 var LM_MENU_PANELS = '#main-menu, #skins-panel, #quick-menu, #exp-bar';
+/* The windows shown in the menu's place (Mod Info, Nick characters, User Scripts, Admin tools). While one
+ * of them is still open the panels stay hidden: User Scripts open, Mod Info opened over it and closed
+ * brought the panels back beside User Scripts. A window closes itself (hidden or removed) before it
+ * calls lmMenuPanelsRestore. */
+var LM_MENU_PLACE_WINDOWS = '#legendhelper, #legendchars, #userscripts, #administrationtools';
 function lmMenuPanelsHide() {
     /* a second window opened over the first keeps the first one's record */
     if (!window._lmMenuPanelsShown) window._lmMenuPanelsShown = $(LM_MENU_PANELS).filter(/** @this {HTMLElement} */ function (this: HTMLElement) { return $(this).css('display') !== 'none'; });
@@ -165,8 +170,10 @@ function lmMenuPanelsHide() {
 }
 function lmMenuPanelsRestore() {
     var shown = window._lmMenuPanelsShown;
+    if (!shown) return;
+    if ($(LM_MENU_PLACE_WINDOWS).filter(/** @this {HTMLElement} */ function (this: HTMLElement) { return $(this).css('display') !== 'none'; }).length) return;
     window._lmMenuPanelsShown = null;
-    if (shown) shown.show();
+    shown.show();
 }
 var openhelper = (function () {
     var loading = false;

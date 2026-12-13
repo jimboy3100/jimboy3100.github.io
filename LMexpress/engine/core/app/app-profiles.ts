@@ -256,6 +256,28 @@
             }
             return true;
         },
+        /* One profile circle in #skins: the menu build, an import and the profile count each made their own copy */
+        _lmProfileBoxHtml(i: number): string {
+            var n = Number(i);
+            return '<div class="skin-box"><a href="#profile-' + n + '" id="profile-' + n + '" data-profile="' + n + '"></a></div>';
+        },
+        /* The profile's tag and nick on its circle: the box's tooltip and the circle's accessible name. Up to 54
+         * circles showed only their skins, so a profile was found by clicking through them. The circle's own
+         * title stays setSkinPreview's "could not load" mark. Set as attributes (no markup); no i: every circle. */
+        _lmProfileLabels(i?: number) {
+            if (typeof profiles === 'undefined' || !profiles || typeof $ !== 'function') return;
+            var from = typeof i === 'number' ? i : 0, to = typeof i === 'number' ? i + 1 : profiles.length;
+            for (var k = from; k < to; k++) {
+                var p = profiles[k], $a = $('#profile-' + k);
+                if (!p || !$a.length || typeof $a.attr !== 'function') continue;
+                var tag = typeof p.clanTag === 'string' ? p.clanTag.trim() : '', nick = typeof p.nick === 'string' ? p.nick.trim() : '';
+                var name = (tag ? '[' + tag + '] ' : '') + nick;
+                if (!name) name = '#' + (k + 1);
+                $a.attr('aria-label', name);
+                var $box = $a.closest('.skin-box');
+                if ($box && typeof $box.attr === 'function') $box.attr('title', name);
+            }
+        },
         /* Profile count slider: the list changes at
          * once (it changed only on the next load). The typed nick/skin are kept first; a selected
          * profile that is cut off gives way to the first one, as at loading, and is selected again
@@ -363,7 +385,7 @@
             if (list.length) {
                 for (var i = n; i < old; i++) $('#profile-' + i).closest('.skin-box').remove();
                 for (var j = old; j < n; j++) {
-                    list.append('<div class="skin-box"><a href="#profile-' + j + '" id="profile-' + j + '" data-profile="' + j + '"></a></div>');
+                    list.append(this._lmProfileBoxHtml(j));
                     this.setSkinPreview(profiles[j].skinURL, 'profile-' + j);
                 }
             }
@@ -403,6 +425,7 @@
 
             $('#skins a').removeClass('selected');
             $('#skins a[data-profile=\'' + this.selectedProfile + '\']').addClass('selected');
+            if (typeof this._lmProfileLabels === 'function') this._lmProfileLabels();
             /* the multibox slots follow the selected profiles, and are kept for the next load */
             if (allocated) this._lmPublishMbAllocation(this._lmMbWas || null);
             else this.ensureMbSlots();

@@ -622,7 +622,7 @@
             if (list.length) {
                 list.find('.skin-box').remove();
                 for (var e = 0; e < profiles.length; e++) {
-                    list.append('<div class="skin-box"><a href="#profile-' + e + '" id="profile-' + e + '" data-profile="' + e + '"></a></div>');
+                    list.append(this._lmProfileBoxHtml(e));
                     this.setSkinPreview(profiles[e].skinURL, 'profile-' + e);
                 }
             }

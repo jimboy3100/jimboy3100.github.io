@@ -533,8 +533,41 @@
         var queue = null;
         var prepared = null;
         var settlePrepared = null;
+        /* A window opened while its file still downloads showed nothing until the file came (up to L.load's
+         * 20 s): after 400 ms a "Loading..." notice, as Mod Info's actions show, taken away when the load ends.
+         * Only for a press (a call); prepare()'s caller shows its own state. One timer per load, no polling. */
+        var slowT = null;
+        var slowNote = null;
+        function slowStart() {
+            if (slowT || typeof setTimeout !== 'function')
+                return;
+            slowT = setTimeout(function () {
+                slowT = null;
+                if (!queue || !queue.length)
+                    return;
+                try {
+                    if (window.toastr && typeof toastr.info === 'function')
+                        slowNote = toastr.info(lmT('misc.modInfo.loading'));
+                }
+                catch (e) { }
+            }, 400);
+        }
+        function slowEnd() {
+            if (slowT) {
+                clearTimeout(slowT);
+                slowT = null;
+            }
+            var note = slowNote;
+            slowNote = null;
+            try {
+                if (note && window.toastr && typeof toastr.clear === 'function')
+                    toastr.clear(note);
+            }
+            catch (e) { }
+        }
         /** @param {boolean} ok */
         function settle(ok) {
+            slowEnd();
             var s = settlePrepared;
             settlePrepared = null;
             prepared = null;
@@ -581,6 +614,7 @@
             if (ready())
                 return run(action, arg);
             queue = [[action, arg]];
+            slowStart();
             start();
             return undefined;
         };

@@ -192,12 +192,14 @@
             $('[data-toggle="tooltip"]').tooltip();
         }
     }
+    /* the window first, then only the menu panels that were shown when it opened (team-panels.js
+     * lmMenuPanelsRestore): it showed all four, also a skins panel turned off in the settings */
     function closeuserscripts() {
-        $('#main-menu').show();
-        $('#skins-panel').show();
-        $('#quick-menu').show();
-        $('#exp-bar').show();
         $('#userscripts').hide();
+        if (typeof lmMenuPanelsRestore === 'function')
+            lmMenuPanelsRestore();
+        else
+            $('#main-menu, #skins-panel, #quick-menu, #exp-bar').show();
     }
     function userscriptpages() {
         var selected = Number($('#Userscriptpages3').val()) || 1;
