@@ -1740,6 +1740,19 @@ function _lmBadgesReset() {
         if (e && e.parentNode)
             e.parentNode.removeChild(e);
     });
+    /* logged out on agar.io or Expanding Land the entry is all of the account part that shows (ogario.v3.css,
+     * owner 2026-12-13): a logout on the open Profile tab makes it again at once (logged in, the stats render
+     * (user-info.js) or the next open makes it) */
+    setTimeout(function () {
+        try {
+            var hello = document.getElementById('helloContainer'), host = document.getElementById('user-stats');
+            if (!hello || hello.getAttribute('data-logged-in') === '1' || !host || !host.getClientRects().length)
+                return;
+            if (!document.getElementById('lm-daily-challenges'))
+                _lmLiveTrophiesProfile();
+        }
+        catch (e) { }
+    }, 0);
 }
 window._lmBadgesReset = _lmBadgesReset;
 /* The profile's vanilla skin preview (.vanilla-skin-preview) showed the guest picture even when logged

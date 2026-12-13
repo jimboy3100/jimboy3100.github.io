@@ -512,6 +512,13 @@
             /* bots button and panel: shown on agar.io only (every server switch passes here) */
             if (this === window.legendmod) application.displayPartyBots();
             this.serverType = r.type;
+            /* the menu's account domain (#helloContainer[data-account-domain]: official, expandingland or empty):
+             * logged out on agar.io or Expanding Land, the servers with accounts and levels, the Profile tab hides
+             * the account part of the profile panel (ogario.v3.css, owner 2026-12-13) */
+            if (this === window.legendmod) {
+                var _lmHcDom = document.getElementById('helloContainer');
+                if (_lmHcDom) _lmHcDom.setAttribute('data-account-domain', r.domain || '');
+            }
 
             if (keepWorldSpec) {
                 this._worldSpectatePending = true;

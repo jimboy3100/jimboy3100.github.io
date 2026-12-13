@@ -1793,11 +1793,21 @@ function sourceTests(): void {
     const mc = ui2.indexOf('stMostCells'), back = ui2.indexOf("!document.getElementById('lm-daily-challenges') && typeof window._lmLiveTrophiesProfile === 'function') window._lmLiveTrophiesProfile();", mc);
     check('S7b owner 12-13: the stats written again after the quiet logout and login of a server join make a missing Daily Challenges entry again while the stats are open',
         mc > 0 && back > mc && back - mc < 900 && ui2.lastIndexOf('(us.offsetWidth > 0 || us.offsetHeight > 0)', back) > mc);
-    /* owner 2026-12-13 (later): the logged-out "only Daily Challenges" view of the Profile tab is removed; logged in or
-     * out the whole profile panel shows, as before it */
-    const css = fs.readFileSync(path.join(root, 'LMexpress/css/ogario.v3.css'), 'utf8').replace(/\r\n/g, '\n');
-    check('S7c the Profile tab hides nothing by login state: no rule hides profile parts for a logged-out (or logged-in) player',
-        !/\[data-logged-in[^\]]*\][^{]*#profile[^{]*\{[^}]*display:\s*none/.test(css) && css.indexOf('#user-stats > :not(#lm-daily-challenges)') < 0);
+    /* owner 2026-12-13: logged out on official agar.io or Expanding Land only the account part at the top of the profile
+     * panel (its first .clearfix: login picture, name, skin picture, player information) is hidden, except the Daily
+     * Challenges entry (made as the Profile tab opens); the rest of the panel and every other server show everything */
+    const mp = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-menu-panels.ts'), 'utf8');
+    const tab = mp.indexOf("if ('menu-panel' === e && i.hasClass('profile-tab')) {"), made = mp.indexOf('window._lmLiveTrophiesProfile();', tab);
+    const css = fs.readFileSync(path.join(root, 'LMexpress/css/ogario.v3.css'), 'utf8').replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '');
+    const hideRules = css.match(/[^{}]*\[data-logged-in[^{}]*\{[^}]*display:\s*none[^}]*\}/g) || [];
+    const wsc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/ws-client.ts'), 'utf8');
+    const dom = (d: string): string => '#helloContainer:not([data-logged-in="1"])[data-account-domain="' + d + '"] #profile ';
+    check('S7c logged out on agar.io / Expanding Land: only the top account block of the profile panel hides (Daily Challenges stays, made as the tab opens); nothing else and no other server',
+        tab > 0 && made > tab && made - tab < 600 && hideRules.length === 1 &&
+        ['official', 'expandingland'].every(d => hideRules[0]!.indexOf(dom(d) + '.agario-profile-panel:not(#exp-bar) > .clearfix:first-child > :not(#user-stats)') >= 0 &&
+            hideRules[0]!.indexOf(dom(d) + '#user-stats > :not(#lm-daily-challenges)') >= 0) &&
+        hideRules[0]!.indexOf(':not(:first-child)') < 0 && (hideRules[0]!.match(/#helloContainer/g) || []).length === 4 &&
+        /this\.serverType = r\.type;[\s\S]{0,600}setAttribute\('data-account-domain', r\.domain \|\| ''\)/.test(wsc), hideRules);
     /* owner 12-13: logged in after a server join, the Profile tab showed only Daily Challenges: the quiet logout set
      * data-logged-in="0" and the saved-token re-login never set it back; the server-confirmed login (type 11) sets it */
     const pa = fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/proto-account.ts'), 'utf8');
