@@ -264,7 +264,11 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   (`_lmTimerBegin`): a ring of 8 that skips when full, never waits and never causes a renderer
   fallback. A result counts only for the issue it was made for (an id per issue, #225 PROF-04); the
   window and its drain end by elapsed time also without frames (PROF-05); `report().status`:
-  `not-started`, `capturing`, `draining`, `unavailable`, `no-samples` or `sealed`.
+  `not-started`, `capturing`, `draining`, `unavailable`, `no-samples` or `sealed`. A result first advances
+  the time (#229 PROF-A03: a window end or seal whose timer has not run yet, as after a stall or in a
+  background tab, or the renderer polling before `issue()`), then checks the slot's age: a result past the
+  seal or more than 1 s after its issue is that slot's `timeout`, counted once (a result of a slot already
+  dropped counts nothing more), never a sample.
 - One capture (#225 section 2), independent of the HUD and the developer mode:
   `clientProfiler.capture.start({ ms: 30000, gpu: false })` (`ms`: optional bound; `gpu`: also a GPU
   capture), `capture.stop()`, `capture.reset()`, `capture.snapshot()`: the versioned report (`schema:
@@ -274,6 +278,16 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   refresh's source, a few graphics settings; no nick, address, token, room, chat or position) and
   `incomparable` (the keys that changed, and a hidden page, a Replay hold or a focus switch). A stopped
   capture is frozen. The old calls (`net.start / report / stop`, `gpu.*`, `printClientProfile()`) stay.
+  #229 PROF-A01/A02: a stopped capture is one report made at its stop (`net`, `gpu`, `resources`, the context,
+  the counters, the HUD rows and the freeze summary); every `snapshot()` returns a detached copy, so a later
+  `net.start / reset`, GPU capture or resource snapshot never reaches it. Only its own GPU capture's drain (the
+  same GPU epoch) may still complete `gpu`; a later `gpu.start()` or `reset()` before the seal leaves the last
+  read and adds `gpuSuperseded`. A direct `net.start()` or `net.reset()` while the capture runs supersedes it at
+  the next call or watch look: stopped, `net: null`, incomparable `superseded`, the direct capture left
+  running. The compared context keys include `visibility` (also a page hidden at the start or the end, with no
+  frame to count a break), `refreshHz` and `refreshSource`, and `settings` holds the effective cell physics
+  mode (`lmCellPhysicsOf`: classic / jelly / liquid, not the old jelly switch). The watch looks once a second:
+  a change and back between two looks is seen only through the existing breaks (visibility, Replay hold, focus).
 - Measurement rules of the role timing (#225 PROF-01..12): percentiles are the largest sample of the
   bucket holding the q-th sample (8 buckets per octave, at most 9.05 % above the true value; `units`,
   `histogram`, `invalid` in the report; a sample that is not a finite number >= 0 is invalid, never 0);
@@ -405,7 +419,12 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   `boundedRetention`, `cumulative` for totals that only grow (`cumulative.*`: texture uploads, tile messages
   ever queued), `insufficient` below 3 values; the heap (before any collection) is judged, never listed as a leak. Take them at comparable points of join / play /
   leave cycles; a hint where to look, not a proof. Counts and bytes only; the comparison goes into
-  `capture.snapshot().resources` and `printReport()` once a snapshot was taken.
+  `capture.snapshot().resources` and `printReport()` once a snapshot was taken. #229 PROF-A05: `snapshot()`
+  and `list()` return detached copies (a caller's change never reaches the history or `compare()`);
+  `tileQ.peakBytes` is a high-water mark (`highWater`, never a leak); a lost renderer or no stage gives
+  `pixi.*` null (unknown), never 0; a walk cut at 20000 nodes in any record makes `pixi.nodes` / `pixi.shown`
+  `incomplete` (lower bounds, never a leak). Labels are the caller's text (32 characters, kept in the
+  comparison and the export): use plain local names such as `join1`, never a nick or a server.
 - Stopped captures and ownership (#225 review PROF-R13..R16). A stopped capture's `scale` and `transport`
   are made once at the stop and stay (`endpoint: 'stop'`: the unit and tile counts, the duplicate estimate,
   the relay and connection state and the timing marks up to the stop); idle (`endpoint: 'none'`) shows no

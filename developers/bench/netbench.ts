@@ -2067,8 +2067,13 @@ function profiler225Failures(root: string): [string, string[] | null][] {
         C.start(); C.stop();
         const withR = C.snapshot()['resources'] as Record<string, unknown> | null;
         R.reset();
+        /* #229 PROF-A01: a stopped capture keeps the comparison of its stop; a capture running after the reset has none */
+        const keptR = C.snapshot()['resources'] as Record<string, unknown> | null;
+        C.start();
         const noR = C.snapshot()['resources'];
-        want('the capture snapshot carries the comparison once snapshots were taken, null after a reset', !!withR && withR['schema'] === 'lm-resources' && noR === null && R.list().length === 0, [!!withR, noR]);
+        C.stop();
+        want('the capture snapshot carries the comparison once snapshots were taken (a stopped one keeps it after a reset), null in a capture after the reset', !!withR && withR['schema'] === 'lm-resources' &&
+            JSON.stringify(keptR) === JSON.stringify(withR) && noR === null && R.list().length === 0, [!!withR, !!keptR, noR]);
         return true;
     });
     /* #225 3G: the developer HUD's compact rows (net.hud(): null without a sample, never 0; the same HUD box with its theme
@@ -2182,7 +2187,268 @@ function profiler225Failures(root: string): [string, string[] | null][] {
         want('reset after a stop: idle, no duration; old APIs still answer (net.report, gpu.report, printReport)', C.state === 'idle' && C.snapshot()['durationMs'] === null && typeof CP.net.report().epoch === 'number' && !!CP.gpu.report() && (CP.printReport(), true), [C.state]);
         return true;
     });
+    profiler229Checks(root, check);
     return out;
+}
+/* #229 PROF-A01..A05 (the profiling and benchmark correctness audit, comment 7675262411), each failing on 85b42f80f: A01 a
+ * stopped capture read a later capture's net / GPU / resource data; A02 comparability held only the old jelly switch and
+ * left out the refresh and visibility; A03 a GPU result past its slot age or the seal counted while the timer had not
+ * run; A04 bench-client's profiler state did not see a GPU capture; A05 resource snapshots were shared mutable records, a
+ * high-water mark and a cut or lost stage walk were judged as live values */
+type Check229 = (id: string, run: (want: (what: string, c: boolean, got?: unknown) => void) => boolean) => void;
+interface Cap229 { readonly state: string; start(o?: object): void; stop(): void; reset(): void; snapshot(): Record<string, unknown>; export(): string; context(): Record<string, unknown> }
+type Gpu229 = PGpu;
+type GRep229 = PGpuReport & { status: string; samples: number };
+interface Res229Rec { label: string; values: Record<string, number | null> }
+interface Res229 { snapshot(l?: string): Res229Rec; list(): Res229Rec[]; compare(): Record<string, unknown>; reset(): void }
+function profiler229Checks(root: string, check: Check229): void {
+    /* a capture over a WebGL PixiJS renderer, visible page */
+    const capEnv = (E: ProfEnv): { C: Cap229; dr: Record<string, unknown> } => {
+        const dr: Record<string, unknown> = { _lmPixi: { lost: false }, _lmPixiBackendOf: (): string => 'webgl', canvasWidth: 800, canvasHeight: 600, _lmGlGen: 1 };
+        Object.assign(E.W, { drawRender: dr, devicePixelRatio: 1, OgVer: 3.6, spects: [] as object[] });
+        Object.assign(E.doc, { visibilityState: 'visible' });
+        return { C: E.CP['capture'] as Cap229, dr };
+    };
+    check('#229 PROF-A01 a stopped capture is one frozen report: later net / GPU / resource captures never leak in; a direct net.start / reset supersedes a running one', (want) => {
+        const E = profEnv(root);
+        if (!E || !E.CP['capture']) return false;
+        const { CP, clock } = E, { C } = capEnv(E), G = CP.gpu as Gpu229, N = CP.net, R = CP['resources'] as Res229;
+        const epOf = (s: Record<string, unknown>): number | null => s['net'] ? (s['net'] as PNetReport).epoch : null;
+        C.start(); const epA = N.epoch; clock.t += 100; C.stop();
+        const a1 = C.snapshot(), j1 = JSON.stringify(a1), x1 = C.export();
+        /* later captures B of every owner: the role timing (start, reset, stop), a GPU capture, resource snapshots and a reset */
+        N.start(); clock.t += 50; N.reset(); N.stop(); G.start(); R.snapshot('b'); R.reset(); R.snapshot('b2'); clock.t += 500;
+        const a2 = C.snapshot();
+        want('stopped A: its net epoch, duration and whole report unchanged after net.start / reset / stop B, gpu.start B and resource snapshots / reset; export repeatable',
+            epOf(a1) === epA && epOf(a2) === epA && a2['durationMs'] === 100 && a2['resources'] === null && JSON.stringify(a2) === j1 && C.export() === x1,
+            [epA, epOf(a1), epOf(a2), a2['durationMs'], a2['resources'] === null]);
+        const m = C.snapshot();
+        (m['net'] as Record<string, unknown>)['epoch'] = -1; ((m['context'] as Record<string, Record<string, unknown>>)['start']!)['width'] = -1; (m['incomparable'] as string[]).push('x');
+        want('a caller changing a read report never changes the next read (detached)', JSON.stringify(C.snapshot()) === j1);
+        G.reset(); R.reset(); C.reset();
+        /* a direct net.stop() ends it; a later net.start() B does not reach its report */
+        C.start(); const epS = N.epoch; clock.t += 20; N.stop();
+        const s0 = C.snapshot(); N.start(); clock.t += 20; const s1 = C.snapshot(); N.stop();
+        want('a direct net.stop(): stopped with its own epoch, unchanged after a net.start() B', s0['state'] === 'stopped' && epOf(s0) === epS && JSON.stringify(s1) === JSON.stringify(s0), [epS, epOf(s0), epOf(s1)]);
+        C.reset();
+        /* its own GPU drain completes the stopped report; a later GPU capture never does */
+        C.start({ gpu: true });
+        const gi = G.issue('stage', 1), gid = G.issueId(gi); G.ended(gi, gid); clock.t += 100; C.stop();
+        const d0 = C.snapshot()['gpu'] as Record<string, unknown>;
+        G.result(gi, 2e6, 1, gid);
+        const d1 = C.snapshot()['gpu'] as Record<string, unknown>;
+        G.start(); const bi = G.issue('stage', 1), bid = G.issueId(bi); G.ended(bi, bid); G.result(bi, 5e6, 1, bid);
+        const d2 = C.snapshot(), g2 = d2['gpu'] as Record<string, unknown>, st2 = (g2['scopes'] as Record<string, PNetRow | null>)['stage'];
+        want('GPU: its own drain completes the stopped report (draining, then 1 sample of 2 ms); a GPU capture B started before its seal is never read (same epoch and sample; gpuSuperseded, not comparable)',
+            d0['status'] === 'draining' && d1['samples'] === 1 && g2['epoch'] === d0['epoch'] && g2['samples'] === 1 && !!st2 && st2.max === 2 &&
+            (d2['incomparable'] as string[]).indexOf('gpuSuperseded') >= 0 && d2['comparable'] === false, [d0['status'], d1['samples'], d0['epoch'], g2['epoch'], st2, d2['incomparable']]);
+        G.reset(); C.reset();
+        C.start({ gpu: true }); clock.t += 100; C.stop(); clock.t += 1000;
+        const e1 = C.snapshot(); G.start(); clock.t += 10; const e2 = C.snapshot();
+        want('GPU drained and sealed: the stopped report keeps it; a later GPU capture changes nothing', (e1['gpu'] as Record<string, unknown>)['draining'] === false && JSON.stringify(e2) === JSON.stringify(e1),
+            [(e1['gpu'] as Record<string, unknown>)['status'], (e2['gpu'] as Record<string, unknown>)['status']]);
+        G.reset(); C.reset();
+        /* the developer mode's automatic start / stop leave a capture made by hand; a direct start or reset supersedes it */
+        C.start(); N.start(true); N.stop(true);
+        const autoSt = C.state;
+        clock.t += 10; N.start();
+        const sp = C.snapshot();
+        want('the automatic start / stop leave it capturing; a direct net.start() supersedes it: stopped, net null, incomparable superseded, the direct capture runs on',
+            autoSt === 'capturing' && C.state === 'stopped' && sp['net'] === null && (sp['incomparable'] as string[]).indexOf('superseded') >= 0 && sp['comparable'] === false && CP.netOn === true,
+            [autoSt, C.state, sp['net'] === null, sp['incomparable'], CP.netOn]);
+        N.stop(); C.reset();
+        C.start(); clock.t += 10; N.reset();
+        const rs = C.state, rn = C.snapshot()['net'];
+        want('a direct net.reset() supersedes it too', rs === 'stopped' && rn === null, [rs, rn === null]);
+        N.stop(); C.reset();
+        C.start(); clock.t += 10; C.stop();
+        want('its own stop still ends the role timing', !CP.netOn && C.state === 'stopped', [CP.netOn, C.state]);
+        C.reset();
+        return true;
+    });
+    check('#229 PROF-A02 comparability: the effective cell physics mode, the refresh, visibility at the ends and between', (want) => {
+        const E = profEnv(root);
+        if (!E || !E.CP['capture']) return false;
+        const { CP, clock, W } = E, { C, dr } = capEnv(E), dms = E.dms as unknown as Record<string, unknown>, doc = E.doc as unknown as Record<string, unknown>;
+        const iv = new Map<number, () => void>();
+        let nid = 1;
+        Object.assign(W, { setInterval: (fn: () => void): number => { iv.set(nid, fn); return nid++; }, clearInterval: (id: number): void => { iv.delete(id); } });
+        const look = (): void => { clock.t += 1000; for (const fn of [...iv.values()]) fn(); };
+        /* a capture with a() before its start and b() inside it: its incomparable keys */
+        const run = (a: () => void, b: () => void): string[] => { a(); C.start(); clock.t += 10; b(); clock.t += 10; C.stop(); const r = C.snapshot()['incomparable'] as string[]; C.reset(); return r; };
+        const mode = (m: string) => (): void => { dms['cellPhysicsMode'] = m; dms['jellyPhisycs'] = m === 'jelly'; };
+        const modes = ['classic', 'jelly', 'liquid'], bad: string[] = [];
+        for (const a of modes) for (const b of modes) { const r = run(mode(a), mode(b)); if (a === b ? r.length !== 0 : r.indexOf('settings') < 0) bad.push(a + '>' + b + ':' + r.join('/')); }
+        want('cell physics: every change between classic, jelly and liquid (both directions; classic and liquid share jellyPhisycs false) is incomparable [settings]; the same mode stays comparable', !bad.length, bad);
+        const GT = globalThis as unknown as Record<string, unknown>;
+        let calls = 0;
+        GT['lmCellPhysicsOf'] = (s: Record<string, unknown>): unknown => { calls++; return s['cellPhysicsMode']; };
+        mode('liquid')();
+        const ctx = C.context();
+        Reflect.deleteProperty(GT, 'lmCellPhysicsOf');
+        want('the settings owner\'s reader (map-settings.js lmCellPhysicsOf) gives the mode in the context', calls >= 1 && String(ctx['settings']).split(',').indexOf('liquid') >= 0, [calls, ctx['settings']]);
+        const N = CP.net as unknown as { expectedRafHz(): number | null }, hz0 = N.expectedRafHz;
+        let hz: number | null = 60;
+        N.expectedRafHz = (): number | null => hz;
+        const r60 = run(() => { hz = 60; }, () => { hz = 144; }), rUn = run(() => { hz = null; }, () => { hz = 144; }), rSame = run(() => { hz = 144; }, () => { });
+        N.expectedRafHz = hz0;
+        want('refresh: 60 -> 144 Hz incomparable [refreshHz]; unknown -> configured [refreshHz, refreshSource]; the same refresh comparable', r60.indexOf('refreshHz') >= 0 && rUn.indexOf('refreshSource') >= 0 && rSame.length === 0, [r60, rUn, rSame]);
+        const rh = run(() => { doc['visibilityState'] = 'hidden'; }, () => { });
+        doc['visibilityState'] = 'visible';
+        const rb = run(() => { }, () => { doc['visibilityState'] = 'hidden'; look(); doc['visibilityState'] = 'visible'; });
+        want('visibility: hidden at the start and the end with no frame, and hidden and back between two watch looks, are incomparable [visibility]', rh.indexOf('visibility') >= 0 && rb.indexOf('visibility') >= 0, [rh, rb]);
+        const rf = run(() => { dms['fpsLimit'] = 0; }, () => { dms['fpsLimit'] = 60; });
+        dms['fpsLimit'] = 0;
+        const ra = run(() => { dms['glAntialias'] = false; }, () => { dms['glAntialias'] = true; });
+        dms['glAntialias'] = false;
+        const rn = run(() => { }, () => { dr['_lmPixiBackendOf'] = (): string => 'canvas'; });
+        dr['_lmPixiBackendOf'] = (): string => 'webgl';
+        const px = dr['_lmPixi'] as Record<string, unknown>, rl = run(() => { }, () => { px['lost'] = true; });
+        px['lost'] = false;
+        const same = run(() => { }, () => { });
+        want('the FPS cap, anti-aliasing, the backend actually drawing (pixi-canvas) and a lost PixiJS (canvas2d) are incomparable; an identical workload stays comparable',
+            rf.indexOf('fpsCap') >= 0 && ra.indexOf('settings') >= 0 && rn.indexOf('renderer') >= 0 && rl.indexOf('renderer') >= 0 && same.length === 0, [rf, ra, rn, rl, same]);
+        want('no watch interval left', iv.size === 0, iv.size);
+        return true;
+    });
+    check('#229 PROF-A03 GPU results: the time advanced first; a result past its slot age or the seal never counts, its timeout counted once', (want) => {
+        const E = profEnv(root), glFile = path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-pixi-gl.js');
+        if (!E || !fs.existsSync(glFile)) return false;
+        const { CP, clock, W } = E, g = CP.gpu as Gpu229, R = (): GRep229 => g.report() as GRep229;
+        /* the one-shot timers are kept, never run (a stall, a background tab) */
+        let timers = 0;
+        Object.assign(W, { setTimeout: (): number => ++timers, clearTimeout: (): void => { } });
+        const one = (label: string): [number, number] => { const i = g.issue(label, 1), id = g.issueId(i); g.ended(i, id); return [i, id]; };
+        const t0 = clock.t;
+        g.start({ ms: 100 });
+        const [i0, id0] = one('stage');
+        clock.t = t0 + 1400; g.result(i0, 2e6, 1, id0);
+        const r0 = R();
+        want('the audit\'s case: a result 1400 ms after its issue (window end +100, seal due +1100, no timer run): no sample, sealed, timeout 1, late 0',
+            r0.samples === 0 && r0.scopes['stage'] === null && r0.sealed && r0.counters['timeout'] === 1 && r0.counters['late'] === 0, [r0.samples, r0.sealed, r0.counters]);
+        g.start();
+        const [i1, id1] = one('grid'); clock.t += 50; g.result(i1, 1e6, 1, id1);
+        want('a result before the deadline counts', R().samples === 1 && R().counters['timeout'] === 0, [R().samples, R().counters]);
+        const [i2, id2] = one('ghost'); clock.t += 1000; g.result(i2, 1e6, 1, id2);
+        const atAge = R().scopes['ghost'];
+        const [i3, id3] = one('stage'); clock.t += 1001; g.result(i3, 1e6, 1, id3);
+        const r3 = R();
+        want('slot age: a result at exactly 1 s counts; past 1 s it is the slot\'s timeout (once: no stale, no late), the window still open',
+            !!atAge && atAge.n === 1 && r3.scopes['stage'] === null && r3.counters['timeout'] === 1 && r3.counters['stale'] === 0 && r3.counters['late'] === 0 && r3.on, [atAge, r3.scopes['stage'], r3.counters]);
+        const [i4, id4] = one('grid'); clock.t += 1001; g.frame();
+        const to = R().counters['timeout'];
+        g.result(i4, 1e6, 1, id4);
+        want('a result of a slot the frame already timed out is counted nowhere again', R().counters['timeout'] === to && R().counters['stale'] === 0 && R().counters['late'] === 0, R().counters);
+        const t5 = clock.t;
+        g.start({ ms: 100 }); clock.t = t5 + 99;
+        const [i5, id5] = one('stage'), [i6, id6] = one('grid');
+        clock.t = t5 + 1099; g.result(i5, 1e6, 1, id5);
+        const drainN = R().samples, drainSt = R().status;
+        clock.t = t5 + 1100; g.result(i6, 1e6, 1, id6);
+        const r6 = R();
+        want('draining: a result 1 ms before the seal counts; one at the seal\'s time is the seal\'s timeout (no sample, not late)',
+            drainN === 1 && drainSt === 'draining' && r6.samples === 1 && r6.sealed && r6.counters['timeout'] === 1 && r6.counters['late'] === 0, [drainN, drainSt, r6.samples, r6.sealed, r6.counters]);
+        const tm = timers;
+        g.result(i6, 1e6, 1, id6); g.frame();
+        const iss = g.issue('stage', 1);
+        want('after the seal: no new issue, no sample, no new timer', iss === -1 && R().samples === 1 && timers === tm, [iss, R().samples, timers - tm]);
+        const [i7, id7] = (g.start(), one('ghost'));
+        g.reset(); g.result(i7, 1e6, 1, id7);
+        want('a result from before a reset is never a sample', R().samples === 0 && R().scopes['ghost'] === null, R());
+        /* the renderer polls before issue() (render-pixi-gl.js) after a stall: mocked WebGL2 as in PROF-04 */
+        const ext = { TIME_ELAPSED_EXT: 0x88bf, GPU_DISJOINT_EXT: 0x8fbb };
+        interface MQ { avail: boolean; ns: number }
+        const qs: MQ[] = [];
+        let active: MQ | null = null;
+        const gl = {
+            QUERY_RESULT_AVAILABLE: 0x8867, QUERY_RESULT: 0x8866, CURRENT_QUERY: 0x8865,
+            isContextLost: (): boolean => false, getExtension: (n: string): object | null => n === 'EXT_disjoint_timer_query_webgl2' ? ext : null,
+            getQuery: (): MQ | null => active, createQuery: (): MQ => { const q = { avail: false, ns: 0 }; qs.push(q); return q; },
+            beginQuery: (_t: number, q: MQ): void => { active = q; q.avail = false; }, endQuery: (): void => { active = null; },
+            getParameter: (): boolean => false, getQueryParameter: (q: MQ, p: number): boolean | number => p === 0x8867 ? q.avail : q.ns, deleteQuery: (): void => { }
+        };
+        const sb: Record<string, unknown> = { drawRender: {}, clientProfiler: CP, _lmMergeDescriptors: (t: object, s2: object): object => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s2)) };
+        sb['window'] = sb;
+        vm.createContext(sb);
+        vm.runInContext(fs.readFileSync(glFile, 'utf8'), sb, { filename: 'render-pixi-gl.js' });
+        const D = sb['drawRender'] as { _lmTimerBegin(P: object, l: string): number; _lmTimerEnd(P: object, i: number): void; _lmPixiBackendOf(): string; _lmGlGen: number };
+        D._lmPixiBackendOf = (): string => 'webgl'; D._lmGlGen = 1;
+        const P: Record<string, unknown> = { gl, frameN: 1, lost: false }, t8 = clock.t;
+        g.start({ ms: 100 });
+        const n0 = D._lmTimerBegin(P, 'stage');
+        if (n0 >= 0) D._lmTimerEnd(P, n0);
+        clock.t = t8 + 1400; qs[0]!.avail = true; qs[0]!.ns = 2e6;
+        P['frameN'] = 2;
+        const n1 = D._lmTimerBegin(P, 'grid'), r8 = R();
+        want('the renderer polling first after a stall (window and seal passed, no timer run): the result not counted, no new query, the capture sealed with its timeout',
+            n0 === 0 && n1 === -1 && r8.samples === 0 && r8.sealed && r8.counters['timeout'] === 1 && qs.length === 1, [n0, n1, r8.samples, r8.sealed, r8.counters, qs.length]);
+        g.reset();
+        return true;
+    });
+    check('#229 PROF-A04 bench-client profiler state: a GPU capture (capturing or draining), a capture between the reads or an unreadable state invalidates a repeat; CPU-profiled runs labelled', (want) => {
+        const bcFile = path.join(root, 'developers', 'tests', 'lib', 'bench-client.js');
+        if (!fs.existsSync(bcFile)) return false;
+        const BC = require(bcFile) as Record<string, unknown>;
+        const expr = BC['PROF_EXPR'] as string, parse = BC['parseProfiler'] as (v: unknown) => Record<string, unknown> | null;
+        const of = BC['profilerOf'] as (a: unknown, b: unknown) => Record<string, unknown> | null, on = BC['profilerOn'] as (p: unknown) => boolean, rv = BC['repeatValid'] as (x: object, runs: object[]) => boolean;
+        /* PROF_EXPR in a page with clientProfiler cp */
+        const page = (cp: unknown): Record<string, unknown> | null => { const sb: Record<string, unknown> = { clientProfiler: cp }; sb['window'] = sb; vm.createContext(sb); return parse(JSON.parse(vm.runInContext(expr, sb) as string)); };
+        const prof = (gpuOn: number, ne = 3, ge = 2): object => ({ isEnabled: (): boolean => false, netOn: false, gpuOn, net: { epoch: ne }, gpu: { report: (): object => ({ epoch: ge }) } });
+        const off = page(prof(0)), cap = page(prof(1)), drain = page(prof(2));
+        want('PROF_EXPR: a GPU-only capture, capturing or draining, is on; all off is off', !on(off) && on(cap) && on(drain), [off, cap, drain]);
+        const row = (p: unknown): Record<string, unknown> => ({ name: 's', fps: 100, frameMs: { p50: 10, p95: 15, p99: 20 }, renderMs: { p50: 5, p95: 10 }, backend: 'pixi-webgl', profiler: p });
+        const valid = (p: unknown): boolean => rv(row(p), [row(p)]);
+        want('repeatValid: off accepted (also an older record of hud / net only); GPU capturing or draining at either read rejected',
+            valid(of(off, off)) && valid({ hud: false, net: false }) && !valid(of(off, cap)) && !valid(of(drain, off)), [of(off, cap), of(drain, off)]);
+        const movedN = of(page(prof(0, 3, 2)), page(prof(0, 4, 2))), movedG = of(page(prof(0, 3, 2)), page(prof(0, 3, 5)));
+        want('a capture started and stopped between the two reads (the role timing or the GPU epoch moved): invalid', !valid(movedN) && !valid(movedG), [movedN, movedG]);
+        const un = parse(undefined), garbled = parse({ x: 1 });
+        want('a state that could not be read is unavailable (not proof of off): invalid; no profiler in the page (null) stays null', !valid(un) && !valid(garbled) && !valid(of(off, un)) && parse(null) === null && of(null, null) === null, [un, garbled]);
+        const ab = (BC['abSummary'] as (r: object[]) => Record<string, Record<string, unknown>>)([{ variant: 'A', results: [row(of(off, off))] }, { variant: 'B', results: [row(of(off, drain))] }]);
+        want('--ab: the GPU-instrumented row is left out as invalid', ab['s']!['invalid'] === 1, ab['s']);
+        const io = BC['instrumentedOf'] as ((c: boolean) => string[]) | undefined, ref = BC['abRefused'] as ((a: string[]) => string | null) | undefined;
+        const meta = { label: 'x', repo: 'r', head: 'h', browser: '1', gpu: 'G', canvas: '1x1', dpr: 1, scale: 1, vsync: false, warm: 1, measure: 1, repeat: 1, compare: null, calibrationMs: 1, calibrationGpuMs: 1,
+            settings: null, refreshHz: null, pixi: null, cpu: null, aa: null, adapter: null, errors: [], profiler: of(off, drain), instrumented: io ? io(true) : [] };
+        const md = (BC['summaryMd'] as (m: object, r: object[]) => string)(meta, []);
+        want('--profile runs: meta.instrumented cdp-cpu-profile, the report says instrumented and names a GPU-only profiler; --ab refuses --profile',
+            !!io && io(true).join() === 'cdp-cpu-profile' && io(false).length === 0 && /instrumented: cdp-cpu-profile/.test(md) && /live profiler: ON \(gpu\)/.test(md) &&
+            !!ref && !!ref(['--ab', 'x', '--profile']) && ref(['--ab', 'x']) === null, md.split('\n').filter((l) => /profiler|instrumented/.test(l)));
+        return true;
+    });
+    check('#229 PROF-A05 resource snapshots: detached records; a high-water mark and a cut stage walk are not live growth; unknown is null, never 0', (want) => {
+        const E = profEnv(root);
+        if (!E || !E.CP['resources']) return false;
+        const { CP, W } = E, R = CP['resources'] as Res229;
+        const s = R.snapshot('test');
+        s.values['world.cells'] = 999; s.label = 'changed';
+        R.list()[0]!.values['world.cells'] = 777; R.list()[0]!.label = 'changed2';
+        const k = (R.compare()['keys'] as Record<string, Record<string, unknown>>)['world.cells']!;
+        want('a caller changing snapshot() / list() results changes neither the history nor compare()', R.list()[0]!.values['world.cells'] === null && R.list()[0]!.label === 'test' && k['n'] === 0 && k['max'] === null, [R.list()[0], k]);
+        for (let i = 0; i < 33; i++) R.snapshot('s' + i);
+        const c34 = R.compare(), kept = R.list().length;
+        R.reset();
+        want('34 snapshots: 32 kept, 2 dropped; a reset empties the history', kept === 32 && c34['dropped'] === 2 && R.list().length === 0 && R.compare()['snapshots'] === 0, [kept, c34['dropped']]);
+        interface Node { children: Node[] }
+        const tree = (n: number): Node => { const r: Node = { children: [] }; for (let i = 1; i < n; i++) r.children.push({ children: [] }); return r; };
+        const px: Record<string, unknown> = { lost: true, stage: tree(50) };
+        W['drawRender'] = { _lmPixi: px };
+        const lostV = R.snapshot('lost').values;
+        px['lost'] = false; Reflect.deleteProperty(px, 'stage');
+        const noStage = R.snapshot('nostage').values;
+        want('a lost renderer or no stage: pixi.nodes / shown / walkCut null (unknown), never 0', lostV['pixi.nodes'] === null && lostV['pixi.shown'] === null && lostV['pixi.walkCut'] === null && noStage['pixi.nodes'] === null, [lostV['pixi.nodes'], noStage['pixi.nodes']]);
+        R.reset();
+        const TQ = { q: [] as unknown[], head: 0, n: 0, bytes: 0, peakBytes: 0 }, GT = globalThis as unknown as Record<string, unknown>;
+        GT['Spect'] = { _lmTQ: TQ };
+        for (let i = 0; i < 9; i++) { TQ.bytes = i * 300000; TQ.peakBytes = i * 300000; px['stage'] = tree(4000 * (i + 1)); R.snapshot('g' + i); }
+        Reflect.deleteProperty(GT, 'Spect');
+        const ck = R.compare(), keys = ck['keys'] as Record<string, { verdict: string }>, leaks = ck['potentialLeaks'] as string[];
+        want('a rising high-water mark (tileQ.peakBytes) is highWater, not a leak, while the live tileQ.bytes rising the same way stays potentialLeak; a stage walk cut at 20000 makes pixi.nodes / shown incomplete, not a leak',
+            keys['tileQ.peakBytes']!.verdict === 'highWater' && leaks.indexOf('tileQ.peakBytes') < 0 && keys['tileQ.bytes']!.verdict === 'potentialLeak' && leaks.indexOf('tileQ.bytes') >= 0 &&
+            keys['pixi.nodes']!.verdict === 'incomplete' && keys['pixi.shown']!.verdict === 'incomplete' && leaks.indexOf('pixi.nodes') < 0,
+            [keys['tileQ.peakBytes'], keys['tileQ.bytes'], keys['pixi.nodes'], leaks]);
+        R.reset(); Reflect.deleteProperty(W, 'drawRender');
+        return true;
+    });
 }
 /* the profiler's in-memory checks (--check and --profiler): clientProfiler.net and clientProfiler.gpu on a fake
  * clock, then the #225 regression checks; prints ok / FAIL lines, returns the number of failed checks */
@@ -2199,8 +2465,9 @@ function profilerChecks(root: string): number {
     else ok('clientProfiler.gpu (profiler.js) on a fake clock: off, the ring of 8, unavailable rows null, stale (generation, role timing epoch, capture), age timeout, the window (frames, ms), the seal and late results', !pgpuBad.length);
     for (const e of pgpuBad || []) console.log('     ' + e);
     for (const [id, fails] of profiler225Failures(root)) {
-        if (fails === null) { console.log('UNCHECKED (not in this root) #225 ' + id); continue; }
-        ok('#225 ' + id, !fails.length);
+        const name = id.charAt(0) === '#' ? id : '#225 ' + id;
+        if (fails === null) { console.log('UNCHECKED (not in this root) ' + name); continue; }
+        ok(name, !fails.length);
         for (const e of fails) console.log('     ' + e);
     }
     return bad;

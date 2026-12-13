@@ -757,6 +757,8 @@
             var st = new Uint8Array(RING), lab = new Uint8Array(RING), ep = new Uint32Array(RING), gen = new Float64Array(RING), at = new Float64Array(RING);
             /* each slot's issue id (PROF-04): one more at every issue, never reset */
             var sn = new Float64Array(RING), serial = 0;
+            /* #229 PROF-A03: each slot's last issue id that a drop already counted (a result for it later counts nothing more) */
+            var gone = new Float64Array(RING);
             var HS = H.histNew(LABELS.length);
             var epoch = 0, netEp = 0, reason = '', issued = 0, frames = 0, maxFrames = 600, ms = 10000, openAt = 0, sealAt = 0, sealed = false, started = false;
             /* PROF-05: the one pending one-shot timer (the window's end, then the seal; 0: none) */
@@ -848,6 +850,16 @@
                 ended: function (i, id) { if (st[i] === 1 && sn[i] === id)
                     st[i] = 2; },
                 result: function (i, ns, g, id) {
+                    /* #229 PROF-A03: the time first (a window end or a seal whose timer has not run yet: a stall, a
+                     * background tab, the renderer polling before issue()), then the slot's age: a result of an
+                     * expired slot is its timeout, counted once, whichever of the timer and the result runs first */
+                    var now = performance.now();
+                    tick(now);
+                    if (!sealed && st[i] && sn[i] === id && now - at[i] > AGE)
+                        api.drop(i, 'timeout', id);
+                    /* a drop (timeout, the seal, disjoint, lost) already counted this issue */
+                    if (gone[i] === id && !st[i])
+                        return;
                     /* after the seal nothing counts (the slots were dropped there): late */
                     if (sealed) {
                         if (sn[i] === id)
@@ -871,6 +883,7 @@
                 /* a slot dropped (id: only while it is still that issue's; none: the owner's own drop) */
                 drop: function (i, why, id) { if (st[i] && (id === undefined || sn[i] === id)) {
                     st[i] = 0;
+                    gone[i] = sn[i];
                     cnt[why]++;
                 } },
                 dropAll: function (why) { for (var i = 0; i < RING; i++)
@@ -950,14 +963,50 @@
             var gpuOpt, watch = 0, seen = {};
             var frLegacy = null, frFreeze = null;
             var ctx0 = null, ctx1 = null, c0 = null, c1 = null;
-            var KEYS = ['renderer', 'mode', 'units', 'tiles', 'dpr', 'width', 'height', 'fpsCap', 'glGen', 'connection', 'settings'];
+            /* #229 PROF-A02: refreshHz / refreshSource (setExpectedRafHz) and visibility are compared too; settings holds the
+             * effective cell physics mode (classic / jelly / liquid), not the old jelly switch (false for classic and liquid) */
+            var KEYS = ['renderer', 'mode', 'units', 'tiles', 'visibility', 'dpr', 'width', 'height', 'fpsCap', 'refreshHz', 'refreshSource', 'glGen', 'connection', 'settings'];
+            /* #229 PROF-A01: the report made once at the stop (later reads get a detached copy, never live owners' data);
+             * netEp: the role timing epoch this capture owns (a direct net.start() / net.reset() while it runs starts another
+             * epoch: this capture is then superseded, stopped without its net report and incomparable); gpuEp: its GPU
+             * capture's epoch at the stop: only that capture's own drain may still complete the frozen gpu report */
+            var frozen = null, netEp = -1, gpuEp = -1, gpuDone = true, superseded = false;
             function P() { return window.clientProfiler; }
             function disarm() { if (tmr && typeof window.clearTimeout === 'function')
                 window.clearTimeout(tmr); tmr = 0; }
             /* a bounded capture past its end stops now (the timer, or the next call without one); one whose role timing was
-             * stopped directly (net.stop()) ends with it */
-            function due() { if (state === 'capturing' && ((endAt && performance.now() >= endAt) || !P().netOn))
-                api.stop(); }
+             * stopped directly (net.stop()) ends with it; one whose role timing epoch moved (a direct net.start() / reset())
+             * is superseded */
+            function due() {
+                if (state !== 'capturing')
+                    return;
+                var p = P();
+                if (p.net.epoch !== netEp) {
+                    superseded = true;
+                    api.stop();
+                }
+                else if ((endAt && performance.now() >= endAt) || !p.netOn)
+                    api.stop();
+            }
+            /* a detached copy of report data (plain objects and arrays; numbers, strings, null as they are) */
+            function detach(v) { return dup(v, 0); }
+            function dup(v, d) {
+                if (v === null || typeof v !== 'object' || d > 32)
+                    return v;
+                if (Array.isArray(v)) {
+                    var a = [];
+                    for (var i = 0; i < v.length; i++)
+                        a.push(dup(v[i], d + 1));
+                    return a;
+                }
+                if (Object.getPrototypeOf(v) !== Object.prototype)
+                    return v;
+                var o = {}, s = v;
+                for (var k in s)
+                    if (Object.prototype.hasOwnProperty.call(s, k))
+                        o[k] = dup(s[k], d + 1);
+                return o;
+            }
             function unwatch() { if (watch && typeof window.clearInterval === 'function')
                 window.clearInterval(watch); watch = 0; }
             /* the context keys that differ from the start now (none before a start) */
@@ -1002,8 +1051,13 @@
                     dpr: +window.devicePixelRatio || 1, width: dr ? +dr.canvasWidth || 0 : 0, height: dr ? +dr.canvasHeight || 0 : 0,
                     fpsCap: dms ? +dms.fpsLimit || 0 : 0, refreshHz: hz, refreshSource: hz ? 'configured' : 'unknown',
                     glGen: dr ? +dr._lmGlGen || 0 : 0, connection: lm ? +(lm._connectSeq || 0) : 0,
-                    settings: dms ? [dms.renderBackend, !!dms.glAntialias, !!dms.jellyPhisycs, !!dms.dyingLight, !!dms.showGrid].join(',') : ''
+                    settings: dms ? [dms.renderBackend, !!dms.glAntialias, physicsOf(dms), !!dms.dyingLight, !!dms.showGrid].join(',') : ''
                 };
+            }
+            /* #229 PROF-A02: the effective cell physics mode, by the settings owner's reader (map-settings.js lmCellPhysicsOf) */
+            function physicsOf(dms) {
+                var m = typeof lmCellPhysicsOf === 'function' ? lmCellPhysicsOf(dms) : dms.cellPhysicsMode;
+                return m || '';
             }
             /* #225 3G: export(): the snapshot through a bounded copy: depth 10, 256 entries per array or object (the rest
              * counted in a '_cut' entry), strings of 200 characters, a key that may name a person or a place (nick,
@@ -1066,6 +1120,11 @@
                     disarm();
                     unwatch();
                     p.net.start();
+                    netEp = p.net.epoch;
+                    frozen = null;
+                    superseded = false;
+                    gpuEp = -1;
+                    gpuDone = true;
                     /* a GPU capture of the previous wrapper capture does not run on into one without GPU */
                     if (gpuMode && !g)
                         p.gpu.reset();
@@ -1103,7 +1162,9 @@
                     var p = P();
                     disarm();
                     unwatch();
-                    p.net.stop();
+                    /* superseded: the role timing is now another owner's capture (left running) */
+                    if (!superseded)
+                        p.net.stop();
                     if (gpuMode)
                         p.gpu.stop();
                     state = 'stopped';
@@ -1114,6 +1175,10 @@
                     /* the HUD windows and the freeze summary as they were at the stop (not their later rolling state) */
                     frLegacy = legacyRows(p);
                     frFreeze = freezeNow(p);
+                    /* #229 PROF-A01: the whole report once, detached (net, gpu, resources as they were at the stop) */
+                    frozen = detach(build(p));
+                    gpuEp = frozen.gpu ? frozen.gpu.epoch : -1;
+                    gpuDone = !frozen.gpu || !frozen.gpu.draining;
                 },
                 reset: function () {
                     var p = P();
@@ -1124,8 +1189,13 @@
                     seen = {};
                     frLegacy = null;
                     frFreeze = null;
+                    frozen = null;
+                    superseded = false;
+                    gpuEp = -1;
+                    gpuDone = true;
                     /* capturing: the capture goes on from now, its GPU capture too (started again) */
                     if (state === 'capturing') {
+                        netEp = p.net.epoch;
                         t0 = performance.now();
                         ctx0 = context();
                         c0 = p.counters.total();
@@ -1145,46 +1215,73 @@
                         ctx1 = null;
                         c0 = null;
                         c1 = null;
+                        netEp = -1;
                     }
                 },
                 snapshot: function () {
                     due();
-                    var p = P(), net = p.net.report(), end = ctx1 || context(), start = ctx0, cn = c1 || p.counters.total(), changed = [], k, d = {};
-                    if (state === 'capturing')
-                        look();
-                    /* a key that differs at the end, or that the watch saw change (and come back) */
-                    if (start)
-                        for (var i = 0; i < KEYS.length; i++) {
-                            k = KEYS[i];
-                            if (start[k] !== end[k] || seen[k])
-                                changed.push(k);
+                    var p = P();
+                    /* #229 PROF-A01: a stopped capture answers from its frozen report; only its own GPU capture's drain (the same
+                     * epoch) may still complete the gpu part, a later GPU capture or reset never (then gpuSuperseded) */
+                    if (state === 'stopped' && frozen) {
+                        if (!gpuDone && frozen.gpu) {
+                            var g = p.gpu.report();
+                            if (g.epoch === gpuEp) {
+                                frozen.gpu = detach(g);
+                                gpuDone = !g.draining;
+                            }
+                            else {
+                                gpuDone = true;
+                                frozen.comparable = false;
+                                frozen.incomparable.push('gpuSuperseded');
+                            }
                         }
-                    if (net.rafBreaks && net.rafBreaks.visibility)
-                        changed.push('visibility');
-                    if (net.rafHeld)
-                        changed.push('replayHold');
-                    if (net.aimDiscardedBy && net.aimDiscardedBy.focus)
-                        changed.push('focus');
-                    for (var n in cn) {
-                        var v = cn[n] - (c0 ? c0[n] : 0);
-                        if (v)
-                            d[n] = v;
+                        return detach(frozen);
                     }
-                    var stopped = state === 'stopped', legacy = stopped ? frLegacy : legacyRows(p);
-                    return {
-                        schema: 'lm-profile', version: 1, state: state,
-                        durationMs: t0 ? Math.round((t1 || performance.now()) - t0) : null, boundedMs: endAt ? Math.round(endAt - t0) : null,
-                        build: typeof window.OgVer === 'number' ? window.OgVer : null,
-                        context: { start: start, end: end }, comparable: !!start && !changed.length, incomparable: changed,
-                        net: net, gpu: gpuMode ? p.gpu.report() : null, legacy: legacy, counters: d,
-                        /* #225 3B: the freeze recorder's summary (its incidents' analyses; the raw rings only in freeze.export()) */
-                        freeze: stopped ? frFreeze : freezeNow(p),
-                        /* #225 3F: the resource snapshots' comparison (only when some were taken by hand) */
-                        resources: p.resources && p.resources.list().length ? p.resources.compare() : null,
-                        notes: 'net: the role timing (its labels and units); gpu: partial WebGL2 scopes only; legacy: the rolling windows of the HUD rows (the last 120 samples each, not owned by this capture; frozen at its stop; Render CPU Occupancy is not the total CPU load); incomparable also lists a context key the once-a-second watch saw change and come back; counters: lmCounters during the capture. RAF and submission are not physical presentation; no server latency, packet loss, GPU load or GPU memory is measured.' // i18n-ok: developer report JSON
-                    };
+                    return detach(build(p));
                 }
             };
+            /* the report from the owners now (capturing or idle), or from the stop's frozen pieces (stop() only) */
+            function build(p) {
+                var net = superseded ? null : p.net.report(), end = ctx1 || context(), start = ctx0, cn = c1 || p.counters.total(), changed = [], k, d = {};
+                if (state === 'capturing')
+                    look();
+                /* a key that differs at the end, or that the watch saw change (and come back) */
+                if (start)
+                    for (var i = 0; i < KEYS.length; i++) {
+                        k = KEYS[i];
+                        if (start[k] !== end[k] || seen[k])
+                            changed.push(k);
+                    }
+                /* #229 PROF-A02: a page hidden at the start or the end (a hidden page has no RAF break to count) */
+                if (start && (start.visibility === 'hidden' || end.visibility === 'hidden' || (net && net.rafBreaks && net.rafBreaks.visibility)) && changed.indexOf('visibility') < 0)
+                    changed.push('visibility');
+                if (net && net.rafHeld)
+                    changed.push('replayHold');
+                if (net && net.aimDiscardedBy && net.aimDiscardedBy.focus)
+                    changed.push('focus');
+                /* a direct net.start() / reset() took the role timing over: its data is not this capture's */
+                if (superseded)
+                    changed.push('superseded');
+                for (var n in cn) {
+                    var v = cn[n] - (c0 ? c0[n] : 0);
+                    if (v)
+                        d[n] = v;
+                }
+                var stopped = state === 'stopped', legacy = stopped ? frLegacy : legacyRows(p);
+                return {
+                    schema: 'lm-profile', version: 1, state: state,
+                    durationMs: t0 ? Math.round((t1 || performance.now()) - t0) : null, boundedMs: endAt ? Math.round(endAt - t0) : null,
+                    build: typeof window.OgVer === 'number' ? window.OgVer : null,
+                    context: { start: start, end: end }, comparable: !!start && !changed.length, incomparable: changed,
+                    net: net, gpu: gpuMode ? p.gpu.report() : null, legacy: legacy, counters: d,
+                    /* #225 3B: the freeze recorder's summary (its incidents' analyses; the raw rings only in freeze.export()) */
+                    freeze: stopped ? frFreeze : freezeNow(p),
+                    /* #225 3F: the resource snapshots' comparison (only when some were taken by hand) */
+                    resources: p.resources && p.resources.list().length ? p.resources.compare() : null,
+                    notes: 'net: the role timing (its labels and units; null when a direct net.start() / reset() superseded the capture); gpu: partial WebGL2 scopes only; legacy: the rolling windows of the HUD rows (the last 120 samples each, not owned by this capture; frozen at its stop; Render CPU Occupancy is not the total CPU load); a stopped capture is one report frozen at its stop (only its own GPU drain may still complete gpu); incomparable also lists a context key the once-a-second watch saw change and come back (a change shorter than that between two looks is not seen); counters: lmCounters during the capture. RAF and submission are not physical presentation; no server latency, packet loss, GPU load or GPU memory is measured.' // i18n-ok: developer report JSON
+                };
+            }
             return api;
         })(),
         /* #225 3F: low-frequency resource snapshots, taken by hand only (no timer, no listener, nothing per
@@ -1203,6 +1300,12 @@
             var MAX = 32, WALK = 20000, recs = [], dropped = 0, t0 = 0;
             /* bytes keys: a slack of 256 KiB; counts: 8 */
             function slackOf(k) { return /bytes|Bytes|tex\.|heap/.test(k) ? 262144 : 8; }
+            /* #229 PROF-A05: high-water marks (the largest value so far, not a live resource): verdict highWater, never a leak */
+            var HIGH = { 'tileQ.peakBytes': true };
+            /* a record's detached copy (its values too) */
+            function copy(r) {
+                return { label: r.label, atMs: r.atMs, mode: r.mode, conn: r.conn, playing: r.playing, values: Object.assign({}, r.values) };
+            }
             function walk(root) {
                 if (!root)
                     return [0, 0, false];
@@ -1271,10 +1374,12 @@
                 v['cache.removedTex'] = px && px.removedTex ? px.removedTex.size : null;
                 var app = window.application, sk = app ? app.customSkinsCache : null;
                 v['cache.skins'] = sk ? Object.keys(sk).length : null;
-                var w = walk(px && !px.lost ? px.stage : null);
-                v['pixi.nodes'] = px ? w[0] : null;
-                v['pixi.shown'] = px ? w[1] : null;
-                v['pixi.walkCut'] = px ? (w[2] ? 1 : 0) : null;
+                /* #229 PROF-A05: a lost renderer or no stage is unknown (null), never 0 nodes; a walk cut at WALK is a lower
+                 * bound (pixi.walkCut 1: compare() calls the pixi.* keys incomplete, never a leak) */
+                var stage = px && !px.lost ? px.stage : null, w = walk(stage);
+                v['pixi.nodes'] = stage ? w[0] : null;
+                v['pixi.shown'] = stage ? w[1] : null;
+                v['pixi.walkCut'] = stage ? (w[2] ? 1 : 0) : null;
                 v['cumulative.textureUploads'] = window.lmCounters ? window.lmCounters.value('textureUploads') : null;
                 /* the heap as it is (no collection forced from the page): it rises between collections */
                 var mem = typeof performance !== 'undefined' ? performance.memory : undefined;
@@ -1304,14 +1409,18 @@
                         recs.shift();
                         dropped++;
                     }
-                    return r;
+                    return copy(r);
                 },
-                list: function () { return recs.slice(); },
+                /* #229 PROF-A05: detached copies (a caller's change never reaches the history or a later compare()) */
+                list: function () { return recs.map(copy); },
                 compare: function () {
-                    var keys = {}, leaks = [], names = {};
-                    for (var i = 0; i < recs.length; i++)
+                    var keys = {}, leaks = [], names = {}, cut = false;
+                    for (var i = 0; i < recs.length; i++) {
                         for (var k in recs[i].values)
                             names[k] = true;
+                        if (recs[i].values['pixi.walkCut'] === 1)
+                            cut = true;
+                    }
                     for (var key in names) {
                         var xs = [];
                         for (var a = 0; a < recs.length; a++) {
@@ -1331,17 +1440,20 @@
                             for (var p = 0; p < 3; p++)
                                 o.floors.push(Math.min.apply(null, xs.slice(Math.floor(p * t), Math.max(Math.floor(p * t) + 1, Math.floor((p + 1) * t)))));
                             var f = o.floors;
-                            o.verdict = o.max - o.min <= sl ? 'stable' : key.indexOf('cumulative.') === 0 ? 'cumulative' : f[1] - f[0] > sl / 2 && f[2] - f[1] > sl / 2 ? 'potentialLeak' : 'boundedRetention';
-                            /* a heap without a forced collection is not listed (its floor rises between collections) */
-                            if (o.verdict === 'potentialLeak' && key.indexOf('heap.') !== 0)
-                                leaks.push(key);
+                            o.verdict = o.max - o.min <= sl ? 'stable' : key.indexOf('cumulative.') === 0 ? 'cumulative' : HIGH[key] ? 'highWater' : f[1] - f[0] > sl / 2 && f[2] - f[1] > sl / 2 ? 'potentialLeak' : 'boundedRetention';
                         }
+                        /* #229 PROF-A05: a stage walk cut in any record: the node counts are lower bounds, not judged */
+                        if (cut && (key === 'pixi.nodes' || key === 'pixi.shown'))
+                            o.verdict = 'incomplete';
+                        /* a heap without a forced collection is not listed (its floor rises between collections) */
+                        if (o.verdict === 'potentialLeak' && key.indexOf('heap.') !== 0)
+                            leaks.push(key);
                         keys[key] = o;
                     }
                     return {
                         schema: 'lm-resources', version: 1, snapshots: recs.length, dropped: dropped,
                         labels: recs.map(function (r) { return r.label; }), keys: keys, potentialLeaks: leaks,
-                        notes: 'counts and bytes from the existing owners at the snapshots taken by hand; tex.*: an RGBA8 estimate of the live textures, not GPU memory; heap: Chromium only, before any collection (never listed in potentialLeaks; bench-client --eval measures the heap after a forced GC); cumulative.*: totals that only grow; potentialLeak: the floor of each third of the snapshots rises past the slack (a hint, not a proof); boundedRetention: it varies but its floor does not keep rising' // i18n-ok: developer report JSON
+                        notes: 'counts and bytes from the existing owners at the snapshots taken by hand; tex.*: an RGBA8 estimate of the live textures, not GPU memory; heap: Chromium only, before any collection (never listed in potentialLeaks; bench-client --eval measures the heap after a forced GC); cumulative.*: totals that only grow; highWater (tileQ.peakBytes): the largest value so far, not a live resource; incomplete: pixi.nodes / pixi.shown when a stage walk was cut at 20000 nodes (lower bounds); null: not available (a lost renderer is null, never 0); potentialLeak: the floor of each third of the snapshots rises past the slack (a hint, not a proof); boundedRetention: it varies but its floor does not keep rising' // i18n-ok: developer report JSON
                     };
                 },
                 reset: function () { recs = []; dropped = 0; t0 = 0; }

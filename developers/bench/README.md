@@ -95,6 +95,9 @@ backend asked for and not drawn here (no WebGPU adapter, no WebGL) is NOT RUN (n
 optional graphics (Jelly / Liquid: `cellPhysicsMode`, accessories: `accessoryPhysics`, Legend 3D:
 `graphics3d`, Dying Light: `dyingLight`) are measured this way on the same scenes. A scene whose `--eval`
 returns an lm-profile capture (`clientProfiler.capture.snapshot()`) with `comparable: false` is not valid.
+`--profile` (a CDP CPU profile around the measured repeats) makes a diagnostic run: `meta.instrumented`
+lists `cdp-cpu-profile`, the report says so, and `--ab` refuses it (`--alloc-profile` samples a separate
+frozen window after the measured repeats and is not listed).
 
 The `protocol` preset (`lib/bench-scene.js` `matrix('protocol')`): one, two and three connections
 (`b100-f2000-s1`, `b1000-f10000-s1`, `b1000-f10000-s2`, `b1000-f10000-s3`), the crowd, Full Map with 16
@@ -127,8 +130,10 @@ What the numbers are:
   renderer, CPU threads and memory: information, not part of the same-machine check.
 
 A row is INVALID (kept in the report and the JSON, left out of the means) when: the live profiler was
-on (`clientProfiler` HUD or network capture: the bench's own stage timing and the profiler histograms
-never measure together), a present failed, the backend is not the one asked for (a fallback), fewer
+on (`clientProfiler` HUD, network capture or a GPU capture, capturing or draining: the bench's own stage
+timing and the profiler histograms never measure together, and timer queries change the workload), a
+capture was made between the reads before and after the scene (the role timing or GPU epoch moved:
+`between`), the profiler state could not be read (`unavailable`, never taken as off; #229 PROF-A04), a present failed, the backend is not the one asked for (a fallback), fewer
 sockets were made than asked for or the world size differs (workload mismatch), or the page or packets
 had errors. INCOMPARABLE: GPU, WebGPU adapter, anti-aliasing, browser major, canvas, DPR, vsync or schema
 differ between the runs. Invalidating a window when the tab was hidden and resumed, a replay seek or a

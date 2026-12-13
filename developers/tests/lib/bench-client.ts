@@ -34,9 +34,12 @@
  *                                 measured); without it the report says display unknown
  *   --raw-intervals               keep every RAF callback interval of the measured window (ms) in the
  *                                 scene's rafIntervalsMs (and in each repeat's); never stored in a baseline
- * Every scene records the page's clientProfiler state before and after it (profiler: hud, net): the
- * bench's own stage timing and the live profiler histograms never measure together, so a repeat with
- * either on is not valid (timings INVALID). meta also keeps PixiJS's
+ * Every scene records the page's clientProfiler state before and after it (profiler: hud, net, gpu, the
+ * capture epochs): the bench's own stage timing and the live profiler histograms never measure together,
+ * so a repeat with the HUD, the role timing or a GPU capture (capturing or draining) on, a capture made
+ * between the two reads (an epoch moved: between) or a state that could not be read (unavailable) is not
+ * valid (timings INVALID; #229 PROF-A04). --profile runs are labelled meta.instrumented and refused by
+ * --ab. meta also keeps PixiJS's
  * version and renderer, the CPU threads and device memory (information; not part of the same-machine
  * check).
  *   --profile                     also a CPU profile of each scene: the 25 functions with the most
@@ -208,9 +211,15 @@ interface BenchMeta {
     pixi?: { version: string | null; renderer: string | null } | null;
     cpu?: { cores: number | null; memoryGB: number | null } | null;
     profiler?: ProfilerState | null;
+    /* #229 PROF-A04: what instrumented the measured repeats (cdp-cpu-profile: --profile's sampling around them; empty:
+     * none). --alloc-profile samples a separate frozen window after them and is not listed */
+    instrumented?: string[];
 }
-/* the page's clientProfiler: the HUD's histograms (isEnabled) and the network capture (netOn) */
-interface ProfilerState { hud: boolean; net: boolean }
+/* the page's clientProfiler: the HUD's histograms (isEnabled) and the network capture (netOn); #229 PROF-A04: a GPU
+ * capture (gpuOn 1 capturing, 2 draining: its timer queries change the workload), the role timing and GPU epochs (a
+ * capture started and stopped between the two reads moves them: between), unavailable (the state could not be read:
+ * never proof that it was off). Older records have only hud and net. */
+interface ProfilerState { hud: boolean; net: boolean; gpu?: boolean; netEpoch?: number | null; gpuEpoch?: number | null; between?: boolean; unavailable?: boolean }
 /* the anti-aliasing of the context that drew (asked for: the setting when it was made; got: what the
  * browser gave, null where it is not known, as on WebGPU); null: no GPU context (Canvas2D) */
 interface AaIdentity { asked: boolean; got: boolean | null }
@@ -322,7 +331,8 @@ function summaryMd(meta: BenchMeta, results: readonly BenchResultRow[], prevByNa
     L.push('- display: ' + displayText(meta));
     const px = meta.pixi, cpu = meta.cpu;
     if (px || cpu) L.push('- PixiJS ' + ((px && px.version) || '?') + ' (' + ((px && px.renderer) || 'no renderer') + '), CPU ' + ((cpu && cpu.cores) || '?') + ' threads / ' + ((cpu && cpu.memoryGB) || '?') + ' GB');
-    if (meta.profiler) L.push('- live profiler: ' + (profilerOn(meta.profiler) ? 'ON (hud ' + meta.profiler.hud + ', net ' + meta.profiler.net + '): timings INVALID' : 'off'));
+    if (meta.profiler) L.push('- live profiler: ' + profilerText(meta.profiler));
+    if (meta.instrumented && meta.instrumented.length) L.push('- instrumented: ' + meta.instrumented.join(', ') + ' (diagnostic run: not a baseline speed result)');
     L.push('- anti-aliasing: ' + aaText(meta.aa));
     if (meta.adapter) L.push('- WebGPU adapter: ' + [meta.adapter.vendor, meta.adapter.architecture, meta.adapter.device, meta.adapter.description].filter(Boolean).join(' / ') + (meta.adapter.fallback ? ' (fallback adapter: numbers void)' : '') + ' (' + meta.adapter.source + ')');
     L.push('- page errors: ' + meta.errors.length, '');
@@ -418,18 +428,42 @@ function aaText(aa: AaIdentity | null | undefined): string {
 const AA_EXPR = '(function () { var d = window.drawRender, P = d && d._lmPixi, B = window.LMBenchDense;' +
     ' if (B && typeof B.detectBackend === "function" && B.detectBackend(d) === "canvas2d") return "null"; if (P && P.renderer && typeof P.aa === "boolean") return JSON.stringify({ asked: P.aa, got: typeof P.aaGot === "boolean" ? P.aaGot : null });' +
     ' return "null"; })()';
-/* the page expression for a scene's profiler state (null: no clientProfiler in the page) */
-const PROF_EXPR = '(function (p) { return JSON.stringify(p ? { hud: !!(p.isEnabled && p.isEnabled()), net: !!p.netOn } : null); })(window.clientProfiler)';
+/* the page expression for a scene's profiler state (null: no clientProfiler in the page): the HUD, the role timing, the
+ * GPU capture (capturing or draining) and both capture epochs (read, never started or stopped) */
+const PROF_EXPR = '(function (p) { if (!p) return JSON.stringify(null); var n = p.net, g = p.gpu, ge = null; try { ge = g && g.report ? g.report().epoch : null; } catch (e) { ge = null; }' +
+    ' return JSON.stringify({ hud: !!(p.isEnabled && p.isEnabled()), net: !!p.netOn, gpu: !!p.gpuOn, netEpoch: n && typeof n.epoch === "number" ? n.epoch : null, gpuEpoch: typeof ge === "number" ? ge : null }); })(window.clientProfiler)';
 /* the page expression for meta.pixi and meta.cpu (renderer.name as bench-scene.js detectBackend reads it) */
 const ENV_EXPR = 'JSON.stringify({ pixiVersion: (window.PIXI && PIXI.VERSION) || null, pixiRenderer: (window.drawRender && drawRender._lmPixi && drawRender._lmPixi.renderer && drawRender._lmPixi.renderer.name) || null,' +
     ' cores: navigator.hardwareConcurrency || null, memoryGB: navigator.deviceMemory || null })';
-/* the profiler of a scene from the states before and after it: on if it was on at either */
+/* the profiler of a scene from the states before and after it: on if it was on at either; between when an epoch moved
+ * from one read to the other (a capture made in the scene); unavailable when either read failed (#229 PROF-A04) */
 function profilerOf(before: ProfilerState | null, after: ProfilerState | null): ProfilerState | null {
     if (!before && !after) return null;
-    return { hud: !!((before && before.hud) || (after && after.hud)), net: !!((before && before.net) || (after && after.net)) };
+    const moved = (k: 'netEpoch' | 'gpuEpoch'): boolean => !!before && !!after && typeof before[k] === 'number' && typeof after[k] === 'number' && before[k] !== after[k];
+    const o: ProfilerState = { hud: !!((before && before.hud) || (after && after.hud)), net: !!((before && before.net) || (after && after.net)), gpu: !!((before && before.gpu) || (after && after.gpu)) };
+    const ep = after || before;
+    if (ep && ep.netEpoch !== undefined) o.netEpoch = ep.netEpoch;
+    if (ep && ep.gpuEpoch !== undefined) o.gpuEpoch = ep.gpuEpoch;
+    if (moved('netEpoch') || moved('gpuEpoch') || !!(before && before.between) || !!(after && after.between)) o.between = true;
+    if (!!(before && before.unavailable) || !!(after && after.unavailable)) o.unavailable = true;
+    return o;
 }
+/* PROF_EXPR's value: null (no clientProfiler in the page), the state, or unavailable (anything else: not proof of off) */
 function parseProfiler(v: unknown): ProfilerState | null {
-    return v && typeof v === 'object' && 'hud' in v && 'net' in v ? { hud: !!v.hud, net: !!v.net } : null;
+    if (v === null) return null;
+    if (!v || typeof v !== 'object' || !('hud' in v) || !('net' in v)) return { hud: false, net: false, unavailable: true };
+    const o = v as Record<string, unknown>, num = (x: unknown): number | null => (typeof x === 'number' && isFinite(x) ? x : null);
+    const s: ProfilerState = { hud: !!o['hud'], net: !!o['net'] };
+    if ('gpu' in o) s.gpu = !!o['gpu'];
+    if ('netEpoch' in o) s.netEpoch = num(o['netEpoch']);
+    if ('gpuEpoch' in o) s.gpuEpoch = num(o['gpuEpoch']);
+    return s;
+}
+/* the state's text for the reports (on: what was on) */
+function profilerText(p: ProfilerState): string {
+    if (!profilerOn(p)) return 'off';
+    const on = (['hud', 'net', 'gpu', 'between', 'unavailable'] as const).filter((k) => !!p[k]);
+    return 'ON (' + on.join(', ') + '): timings INVALID';
 }
 /* meta.pixi and meta.cpu from ENV_EXPR's value (anything missing: null) */
 function envMeta(v: unknown): { pixi: { version: string | null; renderer: string | null }; cpu: { cores: number | null; memoryGB: number | null } } {
@@ -437,8 +471,10 @@ function envMeta(v: unknown): { pixi: { version: string | null; renderer: string
     const s = (x: unknown): string | null => (typeof x === 'string' && x ? x : null), n = (x: unknown): number | null => (typeof x === 'number' && x > 0 ? x : null);
     return { pixi: { version: s(o['pixiVersion']), renderer: s(o['pixiRenderer']) }, cpu: { cores: n(o['cores']), memoryGB: n(o['memoryGB']) } };
 }
+/* instrumentation that makes a run not a speed measurement: the HUD, the role timing, a GPU capture (capturing or
+ * draining), a capture made between the reads, or a state that could not be read */
 function profilerOn(p: ProfilerState | null | undefined): boolean {
-    return !!(p && (p.hud || p.net));
+    return !!(p && (p.hud || p.net || p.gpu || p.between || p.unavailable));
 }
 /* a repeat that counts: no packet errors, no failed present, the backend most repeats had, no live
  * profiler (its histograms and the bench's stage timing never measure together) */
@@ -448,6 +484,10 @@ function repeatValid(x: BenchResultRow, runs: readonly BenchResultRow[]): boolea
     let main = '', best = -1;
     n.forEach((c, b) => { if (c > best) { best = c; main = b; } });
     return !x.errors && !(x.present && x.present.presentFailures) && (x.backend || '') === main && !profilerOn(x.profiler) && !(x.incomparable && x.incomparable.length);
+}
+/* #229 PROF-A04: the instrumentation of the measured repeats (meta.instrumented): --profile's CDP CPU sampling */
+function instrumentedOf(cpuProfile: boolean): string[] {
+    return cpuProfile ? ['cdp-cpu-profile'] : [];
 }
 /* #225 3G: an lm-profile capture (an --eval value) that is not comparable: its keys (null: not such a capture) */
 function profileIncomparable(v: unknown): string[] | null {
@@ -499,6 +539,11 @@ function abSummary(runs: readonly { variant: 'A' | 'B'; results: readonly BenchR
     });
     return out;
 }
+/* #229 PROF-A04: an A/B compares uninstrumented runs only (a CPU profile around the measured repeats is a diagnostic
+ * run): the reason --ab refuses its options (null: none) */
+function abRefused(args: readonly string[]): string | null {
+    return args.indexOf('--profile') >= 0 ? '--profile instruments the measured runs (CDP CPU profile); an A/B needs uninstrumented runs: run --profile separately' : null;
+}
 /* --ab: the rounds as runs of this script, then the comparison (0, 4: incomparable, 1: bad options) */
 function abMain(args: readonly string[], outRoot: string, label: string): number {
     const opt = (n: string): string => { const i = args.indexOf(n); return i >= 0 && i + 1 < args.length ? args[i + 1]! : ''; };
@@ -506,6 +551,8 @@ function abMain(args: readonly string[], outRoot: string, label: string): number
     const A = parts.length === 2 ? obj(parts[0]!) : null, B = parts.length === 2 ? obj(parts[1]!) : null;
     const base = opt('--settings') ? obj(opt('--settings')) : {};
     if (!A || !B || !base) { console.log('bench --ab: two JSON objects of settings, for example --ab \'{"cellPhysicsMode":"classic"}|{"cellPhysicsMode":"jelly"}\''); return 1; }
+    const refused = abRefused(args);
+    if (refused) { console.log('bench --ab: ' + refused); return 1; }
     const rounds = Math.min(10, Math.max(1, +opt('--rounds') | 0 || 3)), order = abOrder(rounds);
     const drop = new Set(['--ab', '--rounds', '--label', '--settings', '--compare']), pass: string[] = [];
     for (let i = 0; i < args.length; i++) { if (drop.has(args[i]!)) { i++; continue; } if (args[i] !== '--no-capture') pass.push(args[i]!); }
@@ -710,7 +757,7 @@ async function main(argv: readonly string[]): Promise<number> {
         try { head = cp.execSync('git -C "' + repo + '" rev-parse --short HEAD', { encoding: 'utf8' }).trim(); } catch (_e) { }
         const results: BenchResultRow[] = [];
         let gpu = '', canvas = '', dpr = 1, profAll: ProfilerState | null = null;
-        const profilerState = async (): Promise<ProfilerState | null> => { try { return parseProfiler(JSON.parse(await evalJs<string>(PROF_EXPR))); } catch (_e) { return null; } };
+        const profilerState = async (): Promise<ProfilerState | null> => { try { return parseProfiler(JSON.parse(await evalJs<string>(PROF_EXPR))); } catch (_e) { return parseProfiler(undefined); } };
         console.log('bench: ' + list.length + ' scene(s), ' + warm + ' ms warm-up + ' + measure + ' ms each' + (repeat > 1 ? ' x' + repeat : '') + ', out ' + outDir);
         for (const spec of list) {
             const runs: BenchResultRow[] = [];
@@ -819,7 +866,7 @@ async function main(argv: readonly string[]): Promise<number> {
         const backends = results.map((r) => r && r.backend).filter((b): b is string => !!b);
         const backend = backends.length ? backends[0] : queryBackend(query);
         const meta: BenchMeta = { label, repo, head, version: B.VERSION, backend, query: query || null, browser, gpu, canvas, dpr, scale: B.VIEW.scale, warm, measure, repeat, vsync, gpuInFlight: B.GPU_IN_FLIGHT, compare: cmp || null, setup, errors: [...new Set(errors)], date: new Date().toISOString(), calibrationMs, calibrationGpuMs, calibrationBeforeMs: calib[0][0], calibrationAfterMs: calib[1][0], adapter, settings, aa,
-            refreshHz, pixi, cpu, profiler: profAll };
+            refreshHz, pixi, cpu, profiler: profAll, instrumented: instrumentedOf(has('--profile')) };
         fs.writeFileSync(path.join(outRoot, 'bench-' + label + '.json'), JSON.stringify({ meta, results }, null, 1));
         fs.writeFileSync(path.join(outRoot, 'bench-' + label + '.md'), summaryMd(meta, results, prev ? prevByName : null));
         console.log('bench: wrote ' + path.join(outRoot, 'bench-' + label + '.json') + ' and .md');
@@ -831,7 +878,7 @@ async function main(argv: readonly string[]): Promise<number> {
 
 const api = { main, summaryMd, fmtRow, findChrome, topAllocations, queryBackend, wantsWebGPU, webgpuFlags, gpuFlags, settingsScript, aaText, within, repeatValid, pickRepeat,
     profileIncomparable, abOrder, abStat, abIncomparable, abNotRun, abSummary,
-    profilerOf, profilerOn, parseProfiler, envMeta, displayText, PROF_EXPR, ENV_EXPR, MEASURE_LABELS };
+    profilerOf, profilerOn, parseProfiler, profilerText, instrumentedOf, abRefused, envMeta, displayText, PROF_EXPR, ENV_EXPR, MEASURE_LABELS };
 Object.assign(module.exports, api);
 
 if (require.main === module) {

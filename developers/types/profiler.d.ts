@@ -612,7 +612,8 @@ interface LmProfileReport {
     context: { start: LmProfileContext | null; end: LmProfileContext };
     /* comparable: a start context and no change; incomparable: the context keys that changed, and visibility / replayHold / focus breaks */
     comparable: boolean; incomparable: string[];
-    net: LmNetReport; gpu: LmGpuReport | null; legacy: Record<string, LmProfileLegacyRow> | null;
+    /* net null: a direct net.start() / net.reset() superseded the capture (incomparable 'superseded', #229 PROF-A01) */
+    net: LmNetReport | null; gpu: LmGpuReport | null; legacy: Record<string, LmProfileLegacyRow> | null;
     /* lmCounters' changes during the capture (only the nonzero ones) */
     counters: Record<string, number>;
     /* #225 3B: the freeze recorder's report when it is on or holds incidents (else null) */
@@ -638,7 +639,8 @@ interface LmProfileCapture {
  * at most 32 kept), from the existing owners only: world lists, connections and their send backlog, the
  * Full Map tile queue, the PixiJS texture estimate and caches, the scene graph's node count (a bounded
  * walk), lmCounters' texture uploads and the JS heap where the browser reports it. null: not available */
-type LmResourceVerdict = 'stable' | 'boundedRetention' | 'potentialLeak' | 'cumulative' | 'insufficient';
+/* #229 PROF-A05: highWater (a largest-so-far mark such as tileQ.peakBytes), incomplete (pixi node counts of a cut walk) */
+type LmResourceVerdict = 'stable' | 'boundedRetention' | 'potentialLeak' | 'cumulative' | 'highWater' | 'incomplete' | 'insufficient';
 interface LmResourceRecord {
     label: string; atMs: number; mode: 'live' | 'practice' | 'replay'; conn: string; playing: boolean;
     values: Record<string, number | null>;
