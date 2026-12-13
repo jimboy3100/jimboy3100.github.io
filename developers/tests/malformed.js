@@ -5225,7 +5225,10 @@ async function imsoloDiscovery(block) {
     check('#231 IM-R04: without AbortController an ImSolo load balancer that never answers (or stalls its body) settles at the 8 s deadline: the mode\'s own address, once, with the status toast', deadlineOk);
     const bad = [[{ gameurl: 'wss://eu.ws.imsolo.pro/' }], 'wss://eu.ws.imsolo.pro/', 42, { gameurl: 'wss://eu.ws.imsolo.pro/' + 'a'.repeat(300) },
         { gameurl: 'wss://eu.ws.imsolo.pro/\u0000x' }, { gameurl: 'wss://eu.ws.imsolo.pro/"><script>' }, { gameurl: 'wss://eu.ws.imsolo.pro\\@evil.example/' },
-        { gameurl: 'wss://xn--imsolo.pro/' }, { gameurl: 'wss://imsolo.pro.' + 'evil.example/' }, { gameurl: ' wss://eu.ws.imsolo.pro/' }, { gameurl: null }];
+        { gameurl: 'wss://xn--imsolo.pro/' }, { gameurl: 'wss://imsolo.pro.' + 'evil.example/' }, { gameurl: ' wss://eu.ws.imsolo.pro/' }, { gameurl: null },
+        /* without a scheme: overlong, control character, markup, look-alike, padded */
+        { gameurl: 'a'.repeat(290) + '.imsolo.pro' }, { gameurl: 'eu.ws.imsolo.pro/\u0000x' }, { gameurl: 'eu.ws.imsolo.pro/"><script>' },
+        { gameurl: 'xn--imsolo.pro' }, { gameurl: 'eu.ws.imsolo.pro ' }];
     const badRes = [];
     for (const b of bad) {
         const r = await run(8, okBody(b));
@@ -5233,10 +5236,12 @@ async function imsoloDiscovery(block) {
             badRes.push(JSON.stringify(b).slice(0, 60) + ' -> ' + JSON.stringify(r.connects));
     }
     const good = await run(8, okBody({ gameurl: 'wss://EU-3.ws.imsolo.pro:2103/' }));
-    const okRes = good.connects.join() === 'wss://EU-3.ws.imsolo.pro:2103/' && good.toasts.length === 0;
+    const bare = await run(8, okBody({ gameurl: 'live_arena_n2tdss2k.ws.imsolo.pro' }));
+    const okRes = good.connects.join() === 'wss://EU-3.ws.imsolo.pro:2103/' && good.toasts.length === 0 &&
+        bare.connects.join() === 'wss://live_arena_n2tdss2k.ws.imsolo.pro' && bare.toasts.length === 0;
     if (badRes.length || !okRes)
-        console.log(JSON.stringify({ badRes, good: good.connects }));
-    check('#231 IM-R02: malformed load balancer replies (an array, a string, a number, an overlong, control-character, markup, backslash, look-alike or padded gameurl, null) join the mode\'s own address; a valid imsolo.pro one is joined as given', badRes.length === 0 && okRes);
+        console.log(JSON.stringify({ badRes, good: good.connects, bare: bare.connects }));
+    check('#231 IM-R02: malformed load balancer replies (an array, a string, a number, an overlong, control-character, markup, backslash, look-alike or padded gameurl, null; with or without wss://) join the mode\'s own address; a valid imsolo.pro one is joined as given, one without a scheme over wss://', badRes.length === 0 && okRes);
 }
 testHelpers.finishPromise(lz4WasmSame().catch((e) => check('LAT-06: the WASM pass ran (' + String(e) + ')', false))
     .then(() => ragaFetchDeadline()).catch((e) => check('#141 item 15: the Raga.pw deadline pass ran (' + String(e) + ')', false))

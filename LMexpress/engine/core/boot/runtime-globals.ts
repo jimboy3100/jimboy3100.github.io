@@ -818,20 +818,24 @@ function lmRagaSkinUrl(skin: string): string {
 
 /* ImSolo in the Private list (Arctida 6, Dagestan 7, Rookery 8, Maxisplit 9, Exp Rookery 10): the mode's load
  * balancer names its game server (gameurl); else the mode's own address (the one Delta's catalog lists,
- * feeds.ts CUSTOM_STATIC). A reply is used only when it is a success (HTTP 2xx) whose JSON gameurl is a
- * wss:// address of imsolo.pro or a subdomain (the host rule of ws-client.js _lmConnResolve, _lmAddrHostIs),
- * without a user name or password, at most 300 characters (#231 IM-R02). */
+ * feeds.ts CUSTOM_STATIC). The load balancer keys and addresses are those of ImSolo's own client
+ * (imsolo.pro/web main_out.js, EU region: selfeed, megasplit, rookery, x32 and bigbotsexp). A reply is used
+ * only when it is a success (HTTP 2xx) whose JSON gameurl is a wss:// address of imsolo.pro or a subdomain
+ * (the host rule of ws-client.js _lmConnResolve, _lmAddrHostIs), without a user name or password, at most 300
+ * characters (#231 IM-R02); a gameurl without a scheme (ImSolo's client reads it with or without wss://) is
+ * that host over wss://. */
 var LM_IMSOLO_LIST: Readonly<Record<number, { readonly lb: string, readonly fallback: string }>> = {
     6: { lb: 'https://loadbalancer.static.imsolo.pro/getserver/selfeed', fallback: 'wss://arctida.ws.imsolo.pro/' },
     7: { lb: 'https://loadbalancer.static.imsolo.pro/getserver/megasplit', fallback: 'wss://dagestan.ws.imsolo.pro/' },
     8: { lb: 'https://loadbalancer.static.imsolo.pro/getserver/rookery', fallback: 'wss://rookery.ws.imsolo.pro/' },
-    9: { lb: 'https://loadbalancer.static.imsolo.pro/getserver/maxisplit', fallback: 'wss://maxisplit.ws.imsolo.pro/' },
-    10: { lb: 'https://loadbalancer.static.imsolo.pro/getserver/exprookery', fallback: 'wss://exprookery.ws.imsolo.pro/' }
+    9: { lb: 'https://loadbalancer.static.imsolo.pro/getserver/x32', fallback: 'wss://maxisplit.ws.imsolo.pro/' },
+    10: { lb: 'https://loadbalancer.static.imsolo.pro/getserver/bigbotsexp', fallback: 'wss://exprookery.ws.imsolo.pro/' }
 };
 /** @param {unknown} data the load balancer's JSON @returns {string} its gameurl, or '' when it is none or not allowed */
 function lmImsoloGameUrl(data: unknown): string {
     if (!data || typeof data !== 'object') return '';
     var u = (data as { gameurl?: unknown }).gameurl;
+    if (typeof u === 'string' && /^[a-z0-9_.-]+(:\d{1,5})?(\/[^\s"'<>\\\u0000-\u001f\u007f]*)?$/i.test(u)) u = 'wss://' + u;
     if (typeof u !== 'string' || u.length > 300 || !/^wss:\/\/[^\s"'<>\\\u0000-\u001f\u007f]+$/i.test(u)) return '';
     try {
         var p = new URL(u);

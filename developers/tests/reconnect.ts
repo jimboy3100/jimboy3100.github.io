@@ -4010,7 +4010,7 @@ pending.push((async () => {
      * status toast; a stale reply (a newer pick or join) connects nothing; the 100 ms timer of the list keeps a pick */
     type Reply = { ok: boolean; status: number; json: () => Promise<unknown> };
     const IM: Array<[string, string, string]> = [['6', 'selfeed', 'wss://arctida.ws.imsolo.pro/'], ['7', 'megasplit', 'wss://dagestan.ws.imsolo.pro/'],
-        ['8', 'rookery', 'wss://rookery.ws.imsolo.pro/'], ['9', 'maxisplit', 'wss://maxisplit.ws.imsolo.pro/'], ['10', 'exprookery', 'wss://exprookery.ws.imsolo.pro/']];
+        ['8', 'rookery', 'wss://rookery.ws.imsolo.pro/'], ['9', 'x32', 'wss://maxisplit.ws.imsolo.pro/'], ['10', 'bigbotsexp', 'wss://exprookery.ws.imsolo.pro/']];
     const imRun = (saved?: string) => {
         const h = run('https://www.legendmod.ml/play.html');
         const answers: Array<{ url: string; settle: (r: Reply | Error) => void }> = [], toasts: string[] = [];
@@ -4050,6 +4050,11 @@ pending.push((async () => {
         };
         for (const [v] of IM) {
             await one('success', v, () => ok({ gameurl: 'wss://eu-' + v + '.ws.imsolo.pro:2101/' }), () => 'wss://eu-' + v + '.ws.imsolo.pro:2101/', false);
+            /* ImSolo's own client reads a gameurl with or without wss:// (its fallback addresses are bare hosts) */
+            await one('success, gameurl without a scheme', v, () => ok({ gameurl: 'live_arena_' + v + '.ws.imsolo.pro' }), () => 'wss://live_arena_' + v + '.ws.imsolo.pro', false);
+            for (const bareBad of ['evilimsolo.pro', 'imsolo.pro.evil.example', 'arctida.ws.imsolo.pro@evil.example', 'arctida.ws.imsolo.pro:2101 x']) {
+                await one('unsupported URL without a scheme ' + bareBad, v, () => ok({ gameurl: bareBad }), (fb) => fb, true);
+            }
             await one('HTTP error with a gameurl', v, () => ok({ gameurl: 'wss://eu-1.ws.imsolo.pro:2101/' }, 503), (fb) => fb, true);
             await one('invalid JSON', v, () => ({ ok: true, status: 200, json: () => Promise.reject(new SyntaxError('Unexpected token <')) }), (fb) => fb, true);
             await one('empty response', v, () => ok(null), (fb) => fb, true);
@@ -4061,7 +4066,7 @@ pending.push((async () => {
             await one('timeout (8 s, no AbortController)', v, () => 'timeout', (fb) => fb, true);
         }
         const bad = Object.keys(cases);
-        check('#231 IM-R02/R04: each of the five ImSolo picks (6-10) asks its load balancer and connects a successful reply\'s imsolo.pro wss:// game server; an HTTP error (even with a gameurl), invalid JSON, an empty reply, no or an unsupported gameurl, a network error or the 8 s timeout connect the mode\'s own address once with the status toast (no other server)',
+        check('#231 IM-R02/R04: each of the five ImSolo picks (6-10) asks its load balancer (the keys of ImSolo\'s own client: selfeed, megasplit, rookery, x32, bigbotsexp) and connects a successful reply\'s imsolo.pro wss:// game server (a gameurl without a scheme over wss://); an HTTP error (even with a gameurl), invalid JSON, an empty reply, no or an unsupported gameurl, a network error or the 8 s timeout connect the mode\'s own address once with the status toast (no other server)',
             bad.length === 0, JSON.stringify(cases));
 
         /* IM-R03 stale: a newer join (the ?sip= link, the Join box, history: _lmJoinSeq) before the reply */
