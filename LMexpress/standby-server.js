@@ -300,23 +300,36 @@ if (!window.recovery) {
             so._lmCloseBy = '';
             var code = ev && typeof ev.code === 'number' ? ev.code : 0;
             var clean = !!(ev && ev.wasClean);
-            var kind = by ? 'local' : (code === 1008 ? 'policy' : (code === 1006 || !clean ? 'network' : 'remote'));
+            var kind = by ? 'local' : (code === 1008 ? 'policy' : (code === 1006 || !clean ? 'abnormal' : 'remote'));
             var rec = {
-                role: isAlt ? 'agile' : 'primary', gen: so._lmConnGen || 0, at: Math.round(relayNow()), kind: kind, by: by,
+                role: isAlt ? 'agile' : 'primary', wrapper: relayGen, gen: so._lmConnGen || 0, at: Math.round(relayNow()), kind: kind, by: by,
                 code: code, clean: clean, openMs: openMs, ready: ready, retryMs: retryMs, capped: capped, recoveredMs: -1
             };
-            _lmRelayCloseLog.push(rec);
-            if (_lmRelayCloseLog.length > 20)
-                _lmRelayCloseLog.shift();
+            pushRelayClose(rec);
             if (by)
                 console.log('[Relay] ' + rec.role + ' socket closed by Legend Mod (' + by + ') after ' + Math.round(openMs / 1000) + ' s, retry in ' + Math.round(retryMs / 1000) + ' s');
         }
-        /* the role's socket has its ID again: the time since its last close */
+        function pushRelayClose(rec) {
+            _lmRelayCloseLog.push(rec);
+            if (_lmRelayCloseLog.length > 20)
+                _lmRelayCloseLog.shift();
+        }
+        /* a planned close (the wrapper's close, an Agile socket retired after the primary's recovery): its handlers
+         * are removed first, so no close event, retry or recovery follows; recorded here, once */
+        function notePlannedClose(so, isAlt, by) {
+            if (so.readyState >= 2)
+                return;
+            pushRelayClose({
+                role: isAlt ? 'agile' : 'primary', wrapper: relayGen, gen: so._lmConnGen || 0, at: Math.round(relayNow()), kind: 'planned', by: by,
+                code: 0, clean: true, openMs: so._lmOpenedAt ? Date.now() - so._lmOpenedAt : -1, ready: !!so._lmProtoReady, retryMs: -1, capped: false, recoveredMs: -1
+            });
+        }
+        /* the role's socket of this wrapper has its ID again: the time since that wrapper's last unplanned close of the role */
         function noteRelayReady(isAlt) {
             var role = isAlt ? 'agile' : 'primary';
             for (var k = _lmRelayCloseLog.length - 1; k >= 0; k--) {
                 var rec = _lmRelayCloseLog[k];
-                if (rec.role !== role)
+                if (rec.role !== role || rec.wrapper !== relayGen || rec.kind === 'planned')
                     continue;
                 if (rec.recoveredMs < 0)
                     rec.recoveredMs = Math.max(0, Math.round(relayNow()) - rec.at);
@@ -1154,6 +1167,7 @@ if (!window.recovery) {
                 if (s.imAliveTimer !== null)
                     clearTimeout(s.imAliveTimer);
                 s.imAliveTimer = null;
+                notePlannedClose(s, altIdx >= 0 && s === self.sockets[altIdx], 'teardown');
                 s.onopen = s.onmessage = s.onclose = s.onerror = null;
                 s.queue.length = 0;
                 if (s.readyState < 2) {
@@ -1267,6 +1281,7 @@ if (!window.recovery) {
                                                 if (altSock.imAliveTimer !== null)
                                                     clearTimeout(altSock.imAliveTimer);
                                                 altSock.imAliveTimer = null;
+                                                notePlannedClose(altSock, true, 'agile-retire');
                                                 altSock.onopen = altSock.onmessage = altSock.onclose = altSock.onerror = null;
                                                 altSock.queue.length = 0;
                                                 altSock.close();
@@ -1300,6 +1315,7 @@ if (!window.recovery) {
                                 if (restore20)
                                     try {
                                         this.send(restore20);
+                                        armDrainTimer(this, restore20.byteLength);
                                     }
                                     catch (e) { }
                             }
@@ -2097,6 +2113,7 @@ if (!window.recovery) {
                     if (_lmClosed || self.sockets[i] !== so)
                         return;
                     openedAt = Date.now();
+                    so._lmOpenedAt = openedAt;
                     /* #225 3E: the relay socket's recovery (its close to this open) for Legend Mod's role timing */
                     var _lmCPo = window.clientProfiler;
                     if (_lmCPo && _lmCPo.netOn) {

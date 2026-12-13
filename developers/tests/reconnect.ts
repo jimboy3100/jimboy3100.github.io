@@ -9224,7 +9224,7 @@ pending.push((async () => {
         q1.readyState = 3;
         (q1 as unknown as { onclose: (ev?: { code: number; wasClean: boolean }) => void }).onclose({ code: 1006, wasClean: false });
         const netRec = (p3.relay as unknown as RelayLog).getRelayCloseLog().slice(-1)[0]!;
-        const netOk = netRec.kind === 'network' && netRec.by === '' && netRec.code === 1006 && !netRec.clean && netRec.retryMs === 10000;
+        const netOk = netRec.kind === 'abnormal' && netRec.by === '' && netRec.code === 1006 && !netRec.clean && netRec.retryMs === 10000;
         const logShape = JSON.stringify((p3.relay as unknown as RelayLog).getRelayCloseLog());
         const noIdentifiers = !/wss?:|delt|legendmod|fp-test|4242/.test(logShape);
         check('#230 DR-01/03: a drained and refilled quiet primary stays open; a stuck one fails over; each close is recorded (local check vs network, code, open time, retry, recovery), bounded and without addresses or ids',
@@ -9258,6 +9258,61 @@ pending.push((async () => {
         const resetOk = !afterOk.capped && afterOk.retryMs === 60000;
         check('#230 retry cap: 5 refused primary attempts in a row stretch its retry to 5 min (capped, no toast); one that gets its ID returns to the normal backoff',
             capOk && resetOk && p4.toasts.length === 0, JSON.stringify({ refusals, afterOk, toasts: p4.toasts }));
+
+        /* #230 review DR-R01/R02: a planned close (the wrapper's close; Agile retired after the primary's recovery) is
+         * recorded once, with no retry; a recovery counts only within its own wrapper (a replacement's ID does not mark
+         * the old wrapper's close recovered); 1008 is 'policy', a clean server close 'remote'; the list keeps 20 */
+        type RecT = { role: string; wrapper: number; kind: string; by: string; code: number; retryMs: number; recoveredMs: number };
+        type LogW = { getRelayCloseLog(): RecT[]; close(): void; sockets: unknown[]; onopen: (() => void) | null };
+        const p5 = page(false, undefined, { now: 1000 });
+        const w1 = p5.relay as unknown as LogW;
+        const a0 = w1.sockets[0] as FakeWs;
+        p5.open(a0); p5.recv(a0, '0095100000');
+        a0.readyState = 3; (a0 as unknown as { onclose: (ev?: { code: number; wasClean: boolean }) => void }).onclose({ code: 1008, wasClean: true });
+        const policyRec = w1.getRelayCloseLog().slice(-1)[0]!;
+        p5.fire(5000);
+        const a1 = w1.sockets[0] as FakeWs;
+        p5.open(a1); p5.recv(a1, '0096100000');
+        a1.readyState = 3; (a1 as unknown as { onclose: (ev?: { code: number; wasClean: boolean }) => void }).onclose({ code: 1000, wasClean: true });
+        const remoteRec = w1.getRelayCloseLog().slice(-1)[0]!;
+        const madeBeforeTeardown = p5.made.length;
+        p5.fire(10000);
+        const a2 = w1.sockets[0] as FakeWs;
+        p5.open(a2);
+        const nBefore = w1.getRelayCloseLog().length;
+        w1.close();
+        const afterClose = w1.getRelayCloseLog();
+        const plannedRecs = afterClose.slice(nBefore);
+        const plannedRec = plannedRecs[0];
+        const madeAfterClose = p5.made.length;
+        p5.fire(5000); p5.fire(10000); p5.fire(20000);
+        /* the open primary and the Agile socket still connecting: one planned record each, no retry after */
+        const plannedOk = plannedRecs.length === 2 && plannedRecs.every((r) => r.kind === 'planned' && r.by === 'teardown' && r.retryMs === -1) &&
+            plannedRecs.map((r) => r.role).sort().join() === 'agile,primary' &&
+            p5.made.length === madeAfterClose && madeAfterClose === madeBeforeTeardown + 1;
+        /* a replacement wrapper (the application's reconnect) on the same page: its primary's ID leaves the old records alone */
+        const W2 = p5.win['_lmRelayWrapperCtor'] as new (u: string) => LogW;
+        const w2 = new W2('wss://wss.ogario.eu:3443');
+        w2.onopen = () => { };
+        const b0 = w2.sockets[0] as FakeWs;
+        p5.open(b0); p5.recv(b0, '0097100000');
+        const oldRecs = w2.getRelayCloseLog().filter((r) => r.wrapper === remoteRec.wrapper);
+        /* within w1: the policy close was recovered by a1's ID; a1's remote close never was (a2 got none before the
+         * teardown), and w2's ID must not count for it */
+        const noCrossRecovery = oldRecs.length === 4 && oldRecs[0]!.kind === 'policy' && oldRecs[0]!.recoveredMs >= 0 &&
+            oldRecs[1]!.kind === 'remote' && oldRecs[1]!.recoveredMs === -1 && oldRecs.slice(2).every((r) => r.recoveredMs === -1);
+        /* the bound: 25 more closes of w2's primary keep the last 20 */
+        for (let k = 0; k < 25; k++) {
+            const s = w2.sockets[0] as FakeWs;
+            s.readyState = 3; (s as unknown as { onclose: (ev?: { code: number; wasClean: boolean }) => void }).onclose({ code: 1006, wasClean: false });
+            const last = w2.getRelayCloseLog().slice(-1)[0]!;
+            p5.fire(last.retryMs);
+        }
+        const bounded = w2.getRelayCloseLog().length === 20;
+        check('#230 review DR-R01/R02: planned closes recorded once without retry; recovery bound to its wrapper; policy 1008 and clean remote close told apart; the list keeps 20',
+            policyRec.kind === 'policy' && policyRec.code === 1008 && remoteRec.kind === 'remote' && remoteRec.recoveredMs === -1 &&
+            plannedOk && noCrossRecovery && bounded,
+            JSON.stringify({ policyRec, remoteRec, plannedRec, plannedOk, oldRecs, bounded }));
     }
     {
         /* 11. #181 TAC-F01..F05: Agile tactical waves (op 45 types 9..11): no delayed pendingAltWave replay, room registration readiness,
