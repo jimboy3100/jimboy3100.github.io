@@ -622,6 +622,21 @@ function same(kind: string, pre: number[][], bad: number[]): boolean {
     delete L['handleMapEvent'];
     check('opcode 200 with a NaN, infinite or not positive map size changes nothing; a valid one is taken',
         me200Bad === 0 && L.g.errors.length === 0 && me200Calls.length === 1 && me200Calls[0][0] === 4 && me200Calls[0][2] === 14142 && me200Calls[0][7] === 3);
+    /* Expanding Land opcode 102 that does not decode (this harness has no protobuf decoder: every one fails):
+     * each is counted, the log is bounded (LM-R01): at most one every 5 s, with the first 64 bytes. Each one
+     * logged the whole message in hex (a string three times its size, up to a 32 MiB decompressed packet) */
+    {
+        const LP = L as MalformedClient & { _lmBadPktN?: number; _lmProto102FailAt?: number };
+        reset(L, 'expandingland');
+        delete LP._lmProto102FailAt;
+        const big102 = [102]; for (let k = 0; k < 4000; k++) big102.push((k * 37 + 11) & 255);
+        const bad0 = LP._lmBadPktN || 0;
+        feed(big102); feed(big102); feed(big102);
+        const logged = L.g.errors.filter(e => e.indexOf('[LW 102 DECODE FAIL]') === 0);
+        check('Expanding Land opcode 102 that does not decode: each counted, one bounded log every 5 s (' + logged.length + ' logs, ' + (logged[0] || '').length + ' chars)',
+            (LP._lmBadPktN || 0) - bad0 >= 3 && logged.length === 1 && logged[0]!.length < 600 && logged[0]!.indexOf('len=4000') > 0);
+        delete LP._lmProto102FailAt;
+    }
     /* Expanding Land beacon (opcode 240 'L' 'W'): the join entrance runs once per connection (connect()
      * clears LM._elWorldEntrance); a repeated beacon on the same socket, or a Replay Studio seek handling
      * the recording's beacon again, started the finished entrance over (the world faded out and scaled

@@ -58,9 +58,15 @@
                     this._lmRejectPkt();
                 else
                     window.lmCounters && window.lmCounters.inc('invalidPackets');
-                if (LM.isLegendWorld) {
-                    var hex = Array.from(new Uint8Array(msg)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join(' ');
-                    console.error('[LW 102 DECODE FAIL] len=' + msg.byteLength + ' hex=' + hex, decodeErr);
+                /* bounded (LM-R01): every one is counted above, the log is at most one every 5 s per connection,
+                 * with the first 64 bytes. The whole message in hex, every time, took a string three times
+                 * its size (up to the 32 MiB of a decompressed packet) on the main thread for each broken
+                 * Expanding Land 102 */
+                var _lmDfNow = Date.now();
+                if (LM.isLegendWorld && !(selfLM._lmProto102FailAt > _lmDfNow - 5000)) {
+                    selfLM._lmProto102FailAt = _lmDfNow;
+                    var hex = Array.from(msg.subarray(0, 64)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join(' ');
+                    console.error('[LW 102 DECODE FAIL] len=' + msg.byteLength + ' hex=' + hex + (msg.byteLength > 64 ? ' ...' : ''), decodeErr);
                 }
                 settle('failed', false, undefined, decodeErr);
                 return;

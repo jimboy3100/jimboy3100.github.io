@@ -321,6 +321,8 @@ interface LmConnection {
     /* a parser threw: a RangeError (cut-short packet) is counted and logged, anything else rethrown */
     _lmBadPacket(tag: string, opcode: number, bytes: number, e: unknown): void;
     _lmBadPacketAt?: number;
+    /* the last logged undecodable opcode 102 message of Expanding Land (proto-account.ts: one log every 5 s) */
+    _lmProto102FailAt?: number;
     _lmND?: LmNetDiag;
     /* the last hidden value _lmNetDiagVis was given (the _lmND record starts with it) */
     _lmNDHidden?: boolean;
