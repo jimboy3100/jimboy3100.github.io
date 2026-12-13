@@ -6,6 +6,7 @@
  *   - getModalTheme() (using getShopTheme / lmThemeEffective + compat aliases)
  *   - ensureModalCSS() (window._lmEnsureModalCSS, invokes lmUiKit + #lm-extended-ui-styles)
  *   - createModalOverlay(), createStoreHeader(), formatPrice(), getWalletBalances()
+ *   - closeModalOverlay(): the one idempotent close / dispose route of a modal window (#232 ARCH-05)
  *   - restoreWhenPurchaseSettled() (window._lmRestoreWhenPurchaseSettled)
  *   - Global .lm-modal-overlay backdrop click + Escape close routing
  *   - trapFocus(): Tab / Shift+Tab kept inside a modal window (LM.ui.trapFocus)
@@ -204,8 +205,47 @@
         (document.head || document.documentElement).appendChild(style);
     }
 
+    /*
+     * #232 ARCH-05: the one close / dispose route of a modal window (an .lm-modal-overlay or another window root).
+     * Replacement by id, Esc, the backdrop, the store header's close and the account reset (agar-auth.js) all close
+     * through it. A window with a close callback (_lmCloseCallback, e.g. the league dialogs: their focus trap,
+     * timers, disposer and focus return) is closed by that callback, once: a second close of the same element, also
+     * one asked from inside its callback, does nothing. A callback that throws is logged and its window removed. A
+     * window without one is removed (the plain ones release their own state when taken off the page). dispose: the
+     * element is taken off the page in any case (a callback that keeps it, a confirmation, does not keep it then).
+     * Only this element is touched: a window its callback opens again (the same id) stays.
+     * Returns false when there was nothing to close (no element, already closed or closing).
+     */
+    var closingOverlays = new WeakSet<HTMLElement>();
+    function closeModalOverlay(el: (HTMLElement & { _lmCloseCallback?: (why: string) => void }) | null | undefined, why?: string, dispose?: boolean): boolean {
+        if (!el || closingOverlays.has(el)) return false;
+        var callback = el._lmCloseCallback;
+        if (typeof callback !== 'function') {
+            if (el.isConnected === false) return false;
+            el.remove();
+            return true;
+        }
+        closingOverlays.add(el);
+        var failed = false;
+        try {
+            callback.call(el, why || 'close');
+        } catch (closeError) {
+            failed = true;
+            console.error('[LM MODAL] Close callback failed:', closeError);
+        }
+        if (failed || dispose || !el.isConnected) {
+            /* closed (or disposed): its callback is not run again by a later close */
+            if (el._lmCloseCallback === callback) delete el._lmCloseCallback;
+            if (el.isConnected !== false) el.remove();
+        } else {
+            /* the callback kept its window open (a confirmation): a later close asks it again */
+            closingOverlays.delete(el);
+        }
+        return true;
+    }
+
     /**
-     * Create a fresh modal overlay by id, removing any prior instance and
+     * Create a fresh modal overlay by id, closing any prior instance through its close route and
      * ensuring shared styles are active.
      * @param {string} id
      * @param {number | string | null} [zIndex]
@@ -213,8 +253,8 @@
      */
     function createModalOverlay(id: string, zIndex?: number | string | null): HTMLDivElement {
         ensureModalCSS();
-        var old = document.getElementById(id);
-        if (old) old.remove();
+        /* #232 ARCH-05: an open one of this id is closed by its owner (its close callback ran zero times when removed here) */
+        closeModalOverlay(document.getElementById(id), 'replace', true);
 
         var modal = /** @type {HTMLDivElement & { _lmEsc?: boolean, _lmEscTop?: boolean, _lmCloseCallback?: (why: string) => void }} */ ((document.createElement('div')) as HTMLDivElement & { _lmEsc?: boolean, _lmEscTop?: boolean, _lmCloseCallback?: (why: string) => void });
         modal.id = id;
@@ -232,13 +272,14 @@
              * below calls it. Removed here first, that handler no longer found the overlay on the page
              * and the callback was never called (#146 LM-B85). */
             if (typeof modal._lmCloseCallback === 'function' && modalCloseRouted) return;
-            modal.remove();
+            closeModalOverlay(modal, 'backdrop');
         });
         return modal;
     }
 
     LM.ui.ensureModalCSS     = ensureModalCSS;
     LM.ui.createModalOverlay = createModalOverlay;
+    LM.ui.closeModalOverlay  = closeModalOverlay;
 
     /**
      * Build a standard store modal header element (back button, title, DNA/Coins badges, close button).
@@ -305,7 +346,7 @@
             'cursor:pointer;font-weight:900;';
         closeBtn.onclick = opts.onClose || function () {
             var ov = header.closest('.lm-modal-overlay');
-            if (ov) ov.remove();
+            if (ov instanceof HTMLElement) closeModalOverlay(ov, 'button');
         };
         rightBox.appendChild(closeBtn);
 
@@ -369,17 +410,7 @@
             .off('click.lmModal', '.lm-modal-overlay')
             .on('click.lmModal', '.lm-modal-overlay', /** @this {HTMLElement & { _lmCloseCallback?: (why: string) => void }} @param {{ target: unknown }} e jQuery event */ function (this: HTMLElement & { _lmCloseCallback?: (why: string) => void }, e: { target: unknown }) {
                 if (e.target !== this) return;
-                var overlay = this;
-                if (typeof overlay._lmCloseCallback === 'function') {
-                    try {
-                        overlay._lmCloseCallback('backdrop');
-                    } catch (closeError) {
-                        console.error('[LM MODAL] Queue close callback failed:', closeError);
-                        $(overlay).remove();
-                    }
-                    return;
-                }
-                $(overlay).remove();
+                closeModalOverlay(this, 'backdrop');
             });
 
         $(document)
@@ -396,31 +427,12 @@
                     for (var j = 0; j < overlays.length; j++) {
                         var ov = overlays[j];
                         if (!ov || !ws.escFor(ov, e.originalEvent)) continue;
-                        if (typeof ov._lmCloseCallback === 'function') {
-                            try {
-                                ov._lmCloseCallback('escape');
-                                return;
-                            } catch (stackEscapeError) {
-                                console.error('[LM MODAL] Queue ESC close failed:', stackEscapeError);
-                            }
-                        }
-                        $(ov).remove();
+                        closeModalOverlay(ov, 'escape');
                         return;
                     }
                     return;
                 }
-                var top = overlays[0];
-                if (!top) return;
-                if (typeof top._lmCloseCallback === 'function') {
-                    try {
-                        top._lmCloseCallback('escape');
-                    } catch (queueEscapeError) {
-                        console.error('[LM MODAL] Queue ESC close failed:', queueEscapeError);
-                        $(top).remove();
-                    }
-                    return;
-                }
-                $(top).remove();
+                closeModalOverlay(overlays[0], 'escape');
             });
     }
 })();

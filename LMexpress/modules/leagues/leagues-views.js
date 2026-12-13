@@ -25,8 +25,9 @@
     var LM = Object.assign(window.LM = window.LM || {}, { leagues: window.LM.leagues || {} });
     /* Canonical owners (modal-chrome.js loads before leagues-views.js in lm_extended_ui.js); #227 L7-01: the
      * loaded flag only after them */
-    if (!LM.theme || !LM.theme.getModalTheme || !LM.ui || !LM.ui.ensureModalCSS)
+    if (!LM.theme || !LM.theme.getModalTheme || !LM.ui || !LM.ui.ensureModalCSS || !LM.ui.closeModalOverlay)
         throw new Error('leagues-views.js: theme/modal-chrome.js loads first');
+    var closeOverlay = LM.ui.closeModalOverlay;
     window._lmLeaguesViewsLoaded = true;
     var getTheme = LM.theme.getModalTheme;
     var injectStyles = LM.ui.ensureModalCSS;
@@ -56,13 +57,8 @@
         injectStyles();
         window._ensureLeagueCSS();
         var t = getTheme();
-        var old = document.getElementById(id);
-        if (old) {
-            if (typeof old._lmCloseCallback === 'function')
-                old._lmCloseCallback('owner');
-            else
-                old.remove();
-        }
+        /* an open one closes through the one close route (modal-chrome.js, #232 ARCH-05): its close callback once */
+        closeOverlay(document.getElementById(id), 'owner', true);
         var modal = document.createElement('div');
         modal.id = id;
         modal.className = 'lm-modal-overlay';
@@ -174,7 +170,7 @@
      * response) stay, and the line says Updating, a failed refresh (with Retry) or that the weekly reset has
      * passed since they came (with Retry; no request is sent by itself). With no rows shown yet, a failure
      * replaces the waiting note (failKey, with Retry). window._lastWeekRequestState: loading, success,
-     * failure, timeout. The line is rewritten only when its text changes (the reset tick calls this each second).
+     * failure, timeout, received (#227 R08: no failure line). The line is rewritten only when its text changes (the reset tick calls this each second).
      */
     var lastWeekShownResetAt = -1; /* -1: no rows shown in the open window; else the reset deadline known when shown */
     var lastWeekLine = '';
@@ -242,6 +238,7 @@
         var cached = window._hasUsableLastWeekCache();
         if (cached)
             window._renderLastWeekContent(window.lastWeekLeaguesResponse);
+        var heldSnap = window.lastWeekLeaguesResponse;
         /* #227 R01: a failed refresh is said with the cached rows kept (it was silent with a cache) */
         function fail(kind, messageKey) {
             window._lastWeekRequestState = kind;
@@ -264,6 +261,13 @@
                 if (window._lastWeekModalToken !== lastWeekRequestToken)
                     return;
                 window._lastWeekTimeoutTimer = null;
+                /* #227 R08: a checked last-week snapshot came meanwhile that could not be confirmed as this
+                 * request's answer (an unrequested refresh): its rows are shown as received, not as a failure */
+                if (window.lastWeekLeaguesResponse !== heldSnap && window._hasUsableLastWeekCache()) {
+                    window._lastWeekRequestState = 'received';
+                    _renderLastWeekStatus();
+                    return;
+                }
                 fail('timeout', 'lmx.ui.weeklyResultsFailed');
             }, Math.max(0, sentAt + RESPONSE_MS - Date.now()));
         }

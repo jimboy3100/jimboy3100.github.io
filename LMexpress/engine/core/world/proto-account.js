@@ -712,6 +712,28 @@
             }
             return false;
         },
+        /*
+         * #232 ARCH-06: the one accepted-snapshot commit of a week (1 current, 2 last), after the reply was classified
+         * and normalized: its metadata (the week, the account it was accepted for, the reset deadline known then) is
+         * written on it and the compatibility aliases are this one object: current week currentLeaguesResponse and
+         * lastLeaguesResponse (agar-identity.js), last week lastWeekLeaguesResponse. The Leagues window
+         * (leagues-modal.js) only reads them; its pending request and its rendering stay its own. Before the league
+         * files load the snapshot is kept with no account key (shown nowhere as the account's own); the account
+         * resets (agar-auth.js, ws-client.js) clear the aliases.
+         */
+        _lmCommitLeaguesSnapshot(lr, type) {
+            lr.leagueRequestType = type;
+            lr.isLastWeek = type === 2;
+            lr._lmAccountKey = typeof window._leagueAccountKey === 'function' ? window._leagueAccountKey() : '';
+            lr._lmResetAt = Number(window._lmLeaguesResetAt) || 0;
+            if (type === 2) {
+                window.lastWeekLeaguesResponse = lr;
+            }
+            else {
+                window.currentLeaguesResponse = lr;
+                window.lmIdentitySet({ lastLeaguesResponse: lr }, 'leagues-131');
+            }
+        },
         /* #80 C4: leagues info response (unpackageMessage case 131) */
         _lmProtoLeaguesInfo(lr) {
             // Leagues info response — classify and store the complete official response
@@ -764,13 +786,6 @@
                     console.log("[LM] Leagues response for " + (responseRequestType === 2 ? "last week" : "this week") +
                         ": league " + ((lr.league || []).length) + ", country " + ((lr.country || []).length) +
                         ", world " + ((lr.world || []).length) + ", friends " + ((lr.friends || []).length) + " rows");
-                    var isLastWeek = (responseRequestType === 2);
-                    if (isLastWeek) {
-                        window.lastWeekLeaguesResponse = lr;
-                    }
-                    else {
-                        window.lmIdentitySet({ lastLeaguesResponse: lr }, 'leagues-131');
-                    }
                     /* Field 8 is a realmInfo message; keep the flat avatarUrl/realm/realmId the UI reads. */
                     ['league', 'country', 'world', 'friends'].forEach(function (listName) {
                         (lr[listName] || []).forEach(/** @param {LmProtoFields} entry a decoded list entry */ function (entry) {
@@ -785,8 +800,9 @@
                                 entry.realmId = ri.realmId;
                         });
                     });
-                    // Preserve the existing UI event contract without synthesizing leagueEntries.
-                    lr.isLastWeek = isLastWeek;
+                    /* #232 ARCH-06: the one commit of the normalized, accepted snapshot of its week (before the UI
+                     * loads too), then the existing UI event without synthesizing leagueEntries */
+                    this._lmCommitLeaguesSnapshot(lr, responseRequestType);
                     this._lmUiDocEvent('leaguesInfoUpdate', lr);
                 }
             }

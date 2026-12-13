@@ -14,6 +14,11 @@ interface LmLeaguesInfoDetail extends LmProtoFields {
     leagueRequestType?: number;
     /* #227: a typed reply no request waited for, checked whole for this account and week (proto-account.js) */
     unrequested?: boolean;
+    /* #232 ARCH-06: set by its accepted-snapshot commit (proto-account.js _lmCommitLeaguesSnapshot): the account it
+     * was accepted for ('' before the league files loaded or without a confirmed account: not usable as the
+     * window's cache) and the weekly reset deadline known then */
+    _lmAccountKey?: string;
+    _lmResetAt?: number;
     /* the legacy bridge's rows: league table rows (LmLeagueEntry, shop.d.ts) */
     leagueEntries?: LmLeagueEntry[];
 }

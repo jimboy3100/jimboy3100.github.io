@@ -855,8 +855,13 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
             'iap-beta-risk-modal'
         ].forEach(function (id) {
             var element = document.getElementById(id);
-
-            if (element && element.parentNode) {
+            if (!element) return;
+            /* #232 ARCH-05: through the windows' one close route (modal-chrome.js): a close callback runs once,
+             * the window is taken off the page in any case (dispose); the plain removal only without that owner */
+            var ui = window.LM && window.LM.ui;
+            if (ui && typeof ui.closeModalOverlay === 'function') {
+                ui.closeModalOverlay(element, 'reset', true);
+            } else if (element.parentNode) {
                 element.parentNode.removeChild(element);
             }
         });

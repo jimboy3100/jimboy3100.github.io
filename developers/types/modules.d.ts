@@ -1706,6 +1706,7 @@ interface Window {
     _lastWeekTimeoutTimer?: null | number;
     _leaguesModalToken?: number;
     _leaguesNoDataMessage: (message: string) => string;
+    /* idle, loading, success, failure, timeout, received (#227 R08, as _lastWeekRequestState) */
     _leaguesRequestState?: string;
     _leaguesTimeoutTimer?: null | number;
     _lmLastLeaguesRequestAt: number;
@@ -1728,7 +1729,8 @@ interface Window {
     _renderLastWeekContent: (data: LmLeagueResponse | null | undefined) => void;
     _renderLastWeekNoResults: () => void;
     /* #227 R01/R04: the Last week window's status line (failKey: the note when no rows are shown yet) and
-     * its request state (loading, success, failure, timeout) */
+     * its request state (loading, success, failure, timeout; #227 R08 received: a checked snapshot came but could not
+     * be confirmed as the request's answer, shown as received, not as a failure) */
     _renderLastWeekStatus: (failKey?: string) => void;
     _lastWeekRequestState?: string;
     _switchLeaguesInfoTab: (tab: string) => void;

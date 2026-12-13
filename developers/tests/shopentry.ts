@@ -4014,6 +4014,12 @@ async function runRest(): Promise<void> {
             opens.length === 1 && fetched.length === 1 && !!last && last.finished, { opens: opens.length, fetched, updates });
     }
 
+    /* #232 ARCH-05: the real modal-chrome.js close route (closeModalOverlay and its closing set) made in a test context;
+     * the league files need it (they close their windows through it) */
+    const mcRouteAst = sourceAst.symbols(rd('LMexpress/modules/theme/modal-chrome.js'), 'modal-chrome.js');
+    const mcRouteSrc = 'var ' + mcRouteAst.symbol('closingOverlays').replace(/^var\s+/, '') + ';\n' + mcRouteAst.symbol('closeModalOverlay') + '\ncloseModalOverlay';
+    const realCloseRoute = (ctx: vm.Context): unknown => vm.runInContext(mcRouteSrc, ctx, { filename: 'modal-chrome.js#closeModalOverlay' });
+
     /* ═══ 18. the Leagues window next to the shop (profile buttons): its rows come from the game server's
      * answer (opcode 131). The avatar normaliser keeps a quote in a host name (the URL parser's
      * new URL('http:x"a').href is http://x"a/), so the real leagues-modal.js escapes the URL for the src
@@ -4040,7 +4046,7 @@ async function runRest(): Promise<void> {
         type LeagueRender = (tab: number, d: object) => void;
         const lm = lCtx['LM'] as { theme?: object, ui?: object, leagues?: { renderLeaguesContent?: LeagueRender, _renderLastWeekContent?: (d: object) => void } };
         lm.theme = { getModalTheme: () => ({ tc: '#fff', tc2: '#ccc', b1: '#111', b2: '#222', btc: '#fff', mc: '#0f0', pc: '#000', pc2: '#000' }) };
-        lm.ui = { ensureModalCSS() { } };
+        lm.ui = { ensureModalCSS() { }, closeModalOverlay: realCloseRoute(lCtx) };
         for (const f of ['leagues-core', 'leagues-views', 'leagues-modal']) vm.runInContext(rd('LMexpress/modules/leagues/' + f + '.js'), lCtx, { filename: f + '.js' });
         const bad = 'http:x"onerror="alert(1)"', named = '<img src=x onerror=alert(2)>';
         const lg = lm.leagues || {};
@@ -4156,6 +4162,7 @@ async function runRest(): Promise<void> {
         type LgFn = (...a: never[]) => unknown;
         const theme = { getModalTheme: () => ({ tc: '#fff', tc2: '#ccc', b1: '#111', b2: '#222', btc: '#fff', mc: '#0f0', pc: '#000', pc2: '#000' }) };
         const fmt = (k: string, a?: unknown[]): string => k + (a && a.length ? '(' + a.join(',') + ')' : '');
+        const commitSrc = sourceAst.symbols(rd('LMexpress/engine/core/world/proto-account.js'), 'proto-account.js').symbol('_lmCommitLeaguesSnapshot');
         const harness = (extra: Record<string, unknown>, skipLoad?: boolean) => {
             const els: Record<string, LgEl> = {};
             const listeners: Record<string, Array<(e: { detail?: unknown }) => void>> = {};
@@ -4217,10 +4224,17 @@ async function runRest(): Promise<void> {
             ctx['lmWinSet'] = (n: string, v: unknown): void => { ctx[n] = v; };
             vm.createContext(ctx);
             vm.runInContext(rd('LMexpress/modules/utils/html-escape.js'), ctx, { filename: 'html-escape.js' });
+            const fire = (type: string, detail: unknown) => { (listeners[type] || []).forEach((f) => f({ detail })); };
             const LMx = ctx['LM'] as { theme?: object, ui?: object, leagues?: Record<string, LgFn> };
             /* trapFocus: counted, its release too (#227 R05) */
-            LMx.theme = theme; LMx.ui = { ensureModalCSS() { }, trapFocus: () => { h.traps++; return () => { h.released++; }; } };
+            LMx.theme = theme; LMx.ui = { ensureModalCSS() { }, trapFocus: () => { h.traps++; return () => { h.released++; }; }, closeModalOverlay: realCloseRoute(ctx) };
             if (!skipLoad) for (const f of ['leagues-core', 'leagues-views', 'leagues-modal']) vm.runInContext(rd('LMexpress/modules/leagues/' + f + '.js'), ctx, { filename: f + '.js' });
+            /* #232 ARCH-06: a reply is committed by the real proto-account.js _lmCommitLeaguesSnapshot, then announced */
+            const commitHost = vm.runInContext('({' + commitSrc + '})', ctx) as { _lmCommitLeaguesSnapshot: (d: unknown, t: number) => void };
+            const accept = (detail: Record<string, unknown>) => {
+                commitHost._lmCommitLeaguesSnapshot(detail, Number(detail['leagueRequestType']));
+                fire('leaguesInfoUpdate', detail);
+            };
             const lg = (): Record<string, LgFn> => LMx.leagues || {};
             const call = (name: string, ...a: unknown[]): unknown => { const f = lg()[name] as ((...x: unknown[]) => unknown) | undefined; return f ? f(...a) : undefined; };
             const runTo = (to: number) => {
@@ -4234,10 +4248,10 @@ async function runRest(): Promise<void> {
                 }
                 h.clock = to;
             };
-            const fire = (type: string, detail: unknown) => { (listeners[type] || []).forEach((f) => f({ detail })); };
             const tick = () => { intervals.slice().forEach((t) => t.fn()); };
             const html = (id: string): string => (els[id] && els[id]!.isConnected ? els[id]!.innerHTML : '');
-            return { h, mk, els, ctx, LMx, call, runTo, fire, tick, html };
+            const counts = () => ({ timers: timers.length, intervals: intervals.length });
+            return { h, mk, els, ctx, LMx, call, runTo, fire, accept, tick, html, counts };
         };
 
         /* L1-01/02/03: one validated tier reader, no level coercion, no first-match precedence, no 0 for a missing spread */
@@ -4368,7 +4382,7 @@ async function runRest(): Promise<void> {
             const c = harness({ agarioUID: 'ME1' });
             c.mk('lm-leagues-modal'); c.mk('lm-leagues-content-area');
             const status = c.mk('lm-leagues-status');
-            c.fire('leaguesInfoUpdate', { leagueRequestType: 1, league: [{ userId: 'ME1', displayName: 'Me', rank: 1, trophies: 5 }], world: [], country: [], friends: [] });
+            c.accept({ leagueRequestType: 1, league: [{ userId: 'ME1', displayName: 'Me', rank: 1, trophies: 5 }], world: [], country: [], friends: [] });
             const V = c.h.clock;
             c.call('_lmSendLeaguesRequest', 2);
             c.h.clock = V + 1000;
@@ -4414,7 +4428,7 @@ async function runRest(): Promise<void> {
             for (const f of ['leagues-core', 'leagues-views', 'leagues-modal']) {
                 try { vm.runInContext(rd('LMexpress/modules/leagues/' + f + '.js'), e.ctx, { filename: f + '.js' }); } catch (err) { errs.push(f); }
             }
-            e.LMx.theme = theme; e.LMx.ui = { ensureModalCSS() { } };
+            e.LMx.theme = theme; e.LMx.ui = { ensureModalCSS() { }, closeModalOverlay: realCloseRoute(e.ctx) };
             for (const f of ['leagues-core', 'leagues-views', 'leagues-modal']) vm.runInContext(rd('LMexpress/modules/leagues/' + f + '.js'), e.ctx, { filename: f + '.js' });
             const lgs = e.LMx.leagues || {};
             check('#227 L7-01: leagues-core/views/modal loaded before modal-chrome.js throw and register on the next load (not marked loaded empty)',
@@ -4464,6 +4478,7 @@ async function runRest(): Promise<void> {
             let faultSrc = '';
             try { faultSrc = paAst2.symbol('_lmLeaguesReplyFault'); } catch (e) { faultSrc = ''; }
             try { faultSrc += (faultSrc ? ',' : '') + paAst2.symbol('_lmLeagueOlderAnswer'); } catch (e) { /* sources before #227 R03 */ }
+            faultSrc += (faultSrc ? ',' : '') + paAst2.symbol('_lmCommitLeaguesSnapshot');
             const host = vm.runInContext('({' + (faultSrc ? faultSrc + ',' : '') + paAst2.symbol('_lmProtoLeaguesInfo') + '})', pctx2) as Record<string, unknown>;
             Object.assign(host, { accessTokenSent: true, user: { userId: 'google$ACCOUNT0001' },
                 _lmUiDocEvent: (_n: string, d: Record<string, unknown>) => { events.push(d); }, _lmUiNotice: () => { notices++; } });
@@ -4486,15 +4501,16 @@ async function runRest(): Promise<void> {
             u.mk('lm-leagues-modal'); u.mk('lm-leagues-content-area'); u.mk('lm-leagues-status');
             u.ctx['_leaguesRequestState'] = 'idle';
             u.call('_startCurrentLeaguesRequest');
-            u.fire('leaguesInfoUpdate', { leagueRequestType: 1, unrequested: true, league: [{ userId: 'ME1', displayName: 'Me', rank: 1, trophies: 5 }], world: [], country: [], friends: [] });
+            u.accept({ leagueRequestType: 1, unrequested: true, league: [{ userId: 'ME1', displayName: 'Me', rank: 1, trophies: 5 }], world: [], country: [], friends: [] });
             const stateAfterRefresh = u.ctx['_leaguesRequestState'];
             const cachedAfterRefresh = u.call('_hasUsableCurrentLeaguesCache');
             u.runTo(u.h.clock + 5000);
             const stateAtDeadline = u.ctx['_leaguesRequestState'];
+            /* #227 R08: the refresh's rows were received while the request waited: shown as received, not as a failure */
             check('#227 unrequested 131 reply: taken whole for this account and week as a refresh (no request settles, no toast); a wrong account, a wrong week or a malformed row is dropped and counted',
                 !!ok && ok['unrequested'] === true && !wrongWeek && !wrongAccount && !malformed && !nullRow && !!requested && requested['unrequested'] !== true &&
                 w['_lmLeaguesUnrequestedDropped'] === 4 && notices === 0 &&
-                stateAfterRefresh === 'loading' && cachedAfterRefresh === true && stateAtDeadline === 'timeout',
+                stateAfterRefresh === 'loading' && cachedAfterRefresh === true && stateAtDeadline === 'received',
                 { ok: !!ok, wrongWeek: !!wrongWeek, wrongAccount: !!wrongAccount, malformed: !!malformed, nullRow: !!nullRow, requested: !!requested,
                     dropped: w['_lmLeaguesUnrequestedDropped'], notices, stateAfterRefresh, cachedAfterRefresh, stateAtDeadline });
         }
@@ -4507,7 +4523,9 @@ async function runRest(): Promise<void> {
         {
             const npJs = rd('LMexpress/engine/core/world/native-proto.js');
             const npStart = npJs.indexOf('window._lmPendingLeagueRequests = [];');
-            const npSrc = npStart >= 0 ? npJs.slice(npStart, npJs.indexOf('\n};', npStart) + 3) : '';
+            /* to the end of _lmLeaguePendingUntil (#227 R08), after _lmTakePendingLeagueRequest */
+            const npEnd = npJs.indexOf('\n};', Math.max(npStart, npJs.indexOf('window._lmLeaguePendingUntil')));
+            const npSrc = npStart >= 0 && npEnd > npStart ? npJs.slice(npStart, npEnd + 3) : '';
             const paAst3 = sourceAst.symbols(rd('LMexpress/engine/core/world/proto-account.js'), 'proto-account.js');
             const clk = { now: 2000000 };
             class ClockDate extends Date { static override now() { return clk.now; } }
@@ -4524,7 +4542,7 @@ async function runRest(): Promise<void> {
             if (npSrc) vm.runInContext(npSrc, nctx, { filename: 'native-proto.js#pending' });
             let older = '';
             try { older = paAst3.symbol('_lmLeagueOlderAnswer'); } catch (e) { older = ''; }
-            const host = vm.runInContext('({' + paAst3.symbol('_lmLeaguesReplyFault') + ',' + (older ? older + ',' : '') + paAst3.symbol('_lmProtoLeaguesInfo') + ',' +
+            const host = vm.runInContext('({' + paAst3.symbol('_lmLeaguesReplyFault') + ',' + (older ? older + ',' : '') + paAst3.symbol('_lmCommitLeaguesSnapshot') + ',' + paAst3.symbol('_lmProtoLeaguesInfo') + ',' +
                 paAst3.symbol('_lmProtoNoProperResponse') + '})', nctx) as Record<string, unknown>;
             Object.assign(host, { accessTokenSent: true, user: { userId: 'google$ACCOUNT0001' },
                 _lmUiDocEvent: (n: string, d: Record<string, unknown>) => { events.push([n, d]); }, _lmUiNotice() { } });
@@ -4567,7 +4585,7 @@ async function runRest(): Promise<void> {
             u.call('_startCurrentLeaguesRequest');
             u.fire('noProperResponse', { leagueRequestType: 1, olderRequest: true });
             const stateAfterOld22 = u.ctx['_leaguesRequestState'];
-            u.fire('leaguesInfoUpdate', { leagueRequestType: 1, unrequested: true, league: [{ userId: 'ME1', displayName: 'Me', rank: 1, trophies: 5 }], world: [], country: [], friends: [] });
+            u.accept({ leagueRequestType: 1, unrequested: true, league: [{ userId: 'ME1', displayName: 'Me', rank: 1, trophies: 5 }], world: [], country: [], friends: [] });
             const stateAfterOldReply = u.ctx['_leaguesRequestState'];
             u.fire('noProperResponse', { leagueRequestType: 1, olderRequest: false });
             const stateAfterOwn22 = u.ctx['_leaguesRequestState'];
@@ -4591,7 +4609,7 @@ async function runRest(): Promise<void> {
         {
             const lw = (name: string) => ({ leagueRequestType: 2, league: [{ userId: 'u7', displayName: name, rank: 2, trophies: 9 }], world: [], country: [], friends: [] });
             const r = harness({ agarioUID: 'ME1', _lmLeaguesResetAt: 1000000 + 3600000 });
-            r.fire('leaguesInfoUpdate', lw('Prev'));
+            r.accept(lw('Prev'));
             const T0 = r.h.clock;
             r.h.refuse = true;
             r.call('showLastWeekResultsModal', 1);
@@ -4609,7 +4627,7 @@ async function runRest(): Promise<void> {
             r.call('showLastWeekResultsModal', 1);
             const reopened = r.html('lm-lastweek-status');
             r.runTo(r.h.clock + 1000);
-            r.fire('leaguesInfoUpdate', lw('Fresh'));
+            r.accept(lw('Fresh'));
             const retried = { rows: r.html('lm-lastweek-content'), line: r.html('lm-lastweek-status'), state: r.ctx['_lastWeekRequestState'] };
             const opened = r.h.traps;
             r.fire('accountDomainRuntimeReset', {});
@@ -4638,12 +4656,12 @@ async function runRest(): Promise<void> {
             const RESET = 1000000 + 60000;
             const s = harness({ agarioUID: 'ME1', _lmLeaguesResetAt: RESET });
             const rows = [{ userId: 'u7', displayName: 'Prev', rank: 2, trophies: 9 }];
-            s.fire('leaguesInfoUpdate', { leagueRequestType: 1, league: rows, world: [], country: [], friends: [] });
-            s.fire('leaguesInfoUpdate', { leagueRequestType: 2, league: rows, world: [], country: [], friends: [] });
+            s.accept({ leagueRequestType: 1, league: rows, world: [], country: [], friends: [] });
+            s.accept({ leagueRequestType: 2, league: rows, world: [], country: [], friends: [] });
             s.call('showLeaguesModal');
             s.call('showLastWeekResultsModal', 1);
             s.runTo(s.h.clock + 5100);
-            s.fire('leaguesInfoUpdate', { leagueRequestType: 2, league: rows, world: [], country: [], friends: [] });
+            s.accept({ leagueRequestType: 2, league: rows, world: [], country: [], friends: [] });
             s.tick();
             const before = s.html('lm-lastweek-status');
             const lastWeekSends = () => s.h.sends.filter((x) => x[0] === 2).length;
@@ -4723,27 +4741,201 @@ async function runRest(): Promise<void> {
             const rows = [{ userId: 'A1', displayName: 'A', rank: 1, trophies: 1 }, { userId: 'E9', displayName: 'E', rank: 2, trophies: 1 }];
             const cur = { leagueRequestType: 1, league: rows, world: [], country: [], friends: [] };
             const selfOf = () => ((a.call('_projectLeagueBoard', rows) || { selfIndex: -2 }) as { selfIndex: number }).selfIndex;
-            a.fire('leaguesInfoUpdate', cur);
+            a.accept(cur);
             const mine = [a.call('_hasUsableCurrentLeaguesCache'), selfOf()];
             a.ctx['agarioUID'] = 'google$B2';
             const distinct = [a.call('_hasUsableCurrentLeaguesCache'), selfOf()];
             a.ctx['agarioUID'] = 'google$A1'; a.ctx['expandingLandUID'] = 'E9';
-            a.fire('leaguesInfoUpdate', cur);
+            a.accept(cur);
             const pooled = [a.call('_hasUsableCurrentLeaguesCache'), selfOf()];
             a.ctx['expandingLandUID'] = '';
             const aliasGone = [a.call('_hasUsableCurrentLeaguesCache'), selfOf()];
             a.ctx['agarioUID'] = '';
             const unresolved = [a.call('_hasUsableCurrentLeaguesCache'), selfOf(), a.call('_leagueAccountKey')];
-            a.fire('leaguesInfoUpdate', cur);
+            a.accept(cur);
             const unresolvedAccepted = a.call('_hasUsableCurrentLeaguesCache');
             a.ctx['agarioUID'] = 'google$A1';
-            a.fire('leaguesInfoUpdate', cur);
+            a.accept(cur);
+            /* #232 ARCH-06: the snapshots are the aliases; the account reset owner clears them before its event
+             * (agar-auth.js _clearAccountDomainRuntime, checked in its source here), as done below */
+            const authSrc = rd('LMexpress/engine/core/agar-config/agar-auth.js');
+            const rs = authSrc.indexOf('window._clearAccountDomainRuntime = function'), ev = authSrc.indexOf("'accountDomainRuntimeReset'", rs);
+            const clearsAliases = rs >= 0 && ['window.currentLeaguesResponse =', 'window.lastWeekLeaguesResponse =', 'lastLeaguesResponse: null']
+                .every((s) => { const i = authSrc.indexOf(s, rs); return i > rs && i < ev; });
+            a.ctx['currentLeaguesResponse'] = null; a.ctx['lastWeekLeaguesResponse'] = null;
             a.fire('accountDomainRuntimeReset', { previousDomain: 'agario' });
-            const domainChanged = [a.call('_hasUsableCurrentLeaguesCache'), a.call('_hasUsableLastWeekCache')];
+            const domainChanged = [a.call('_hasUsableCurrentLeaguesCache'), a.call('_hasUsableLastWeekCache'), clearsAliases];
             const res = { mine, distinct, pooled, aliasGone, unresolved, unresolvedAccepted, domainChanged };
             check('#227 R07: another id, an expired alias, an unresolved login and the same id after a domain-change reset do not reuse a snapshot; the player is matched by his own ids only',
                 JSON.stringify(res) === JSON.stringify({ mine: [true, 0], distinct: [false, -1], pooled: [true, -1], aliasGone: [false, 0], unresolved: [false, -1, ''],
-                    unresolvedAccepted: false, domainChanged: [false, false] }), res);
+                    unresolvedAccepted: false, domainChanged: [false, false, true] }), res);
+        }
+
+        /* #227 R08 (review 7680040556), #232 ARCH-06: the real native pending list (native-proto.js), the real 131 / 22
+         * handlers and snapshot commit (proto-account.js) and the real league windows on one fake clock */
+        const npJs8 = rd('LMexpress/engine/core/world/native-proto.js');
+        const np8Start = npJs8.indexOf('window._lmPendingLeagueRequests = [];');
+        const np8End = npJs8.indexOf('\n};', Math.max(np8Start, npJs8.indexOf('window._lmLeaguePendingUntil')));
+        const np8Src = np8Start >= 0 && np8End > np8Start ? npJs8.slice(np8Start, np8End + 3) : '';
+        const pa8 = sourceAst.symbols(rd('LMexpress/engine/core/world/proto-account.js'), 'proto-account.js');
+        const host8Src = '({' + ['_lmLeaguesReplyFault', '_lmLeagueOlderAnswer', '_lmCommitLeaguesSnapshot', '_lmProtoLeaguesInfo', '_lmProtoNoProperResponse']
+            .map((n) => pa8.symbol(n)).join(',') + '})';
+        const RESET8 = 1000000 + 3600000;
+        const env8 = (skipLoad?: boolean) => {
+            const idSets: Array<[unknown, unknown]> = [];
+            const events: Array<[string, Record<string, unknown>]> = [];
+            let self: ReturnType<typeof harness> | null = null;
+            const e = harness({
+                agarioUID: 'google$ACCOUNT0001', _lmLeaguesResetAt: RESET8, _lmNoteLeaguesReset() { },
+                _lmNormalizeOfficialUID: (v: unknown) => (typeof v === 'string' ? v.replace(/^(google|facebook)\$/i, '') : ''),
+                legendmod: { _lmAccountResponseContext: () => () => true },
+                /* each publication of the identity alias, with the first row's avatar at that moment (normalized?) */
+                lmIdentitySet: (v: Record<string, unknown>) => {
+                    if (!('lastLeaguesResponse' in v)) return;
+                    const lr = v['lastLeaguesResponse'] as { league?: Array<{ avatarUrl?: unknown }> } | null;
+                    idSets.push([lr, lr && lr.league && lr.league[0] ? lr.league[0].avatarUrl : undefined]);
+                },
+                requestLeaguesInfo: (t: number) => {
+                    if (!self) return false;
+                    self.h.sends.push([t, self.h.clock]);
+                    (self.ctx['_lmTakePendingLeagueRequest'] as (a: number, b: number) => number)(0, t);
+                    return true;
+                }
+            }, skipLoad);
+            self = e;
+            if (np8Src) vm.runInContext(np8Src, e.ctx, { filename: 'native-proto.js#pending' });
+            const host = vm.runInContext(host8Src, e.ctx) as Record<string, unknown>;
+            Object.assign(host, { accessTokenSent: true, user: { userId: 'google$ACCOUNT0001' }, _lmUiNotice() { },
+                _lmUiDocEvent: (n: string, d: Record<string, unknown>) => { events.push([n, d]); e.fire(n, d); } });
+            const info = (r: unknown) => (host['_lmProtoLeaguesInfo'] as (a: unknown) => void).call(host, r);
+            const npr = () => (host['_lmProtoNoProperResponse'] as (a: unknown) => void).call(host, { __for: 1 });
+            const reply = (type: number, name: string) => ({ leagueRequestType: type, userLeaguesInfo: { secondsUntilReset: Math.round((RESET8 - e.h.clock) / 1000) },
+                league: [{ userId: 'ACCOUNT0001', displayName: name, rank: 3, trophies: 0, realmInfo: { avatarUrl: 'https://example.test/a.png' } }],
+                country: [], world: [], friends: [] });
+            const pend = (): number => ((e.ctx['_lmPendingLeagueRequests'] as unknown[]) || []).length;
+            const queue = (t: number) => (e.ctx['_lmTakePendingLeagueRequest'] as (a: number, b: number) => number)(0, t);
+            return { e, idSets, events, info, npr, reply, pend, queue };
+        };
+        {
+            /* week 1 through the Leagues window (Retry button), week 2 through the Last week window (its Retry reopens it) */
+            const run8 = (week: number, answer: string, lateA: boolean) => {
+                const v = env8();
+                const st = (): string => String(v.e.ctx[week === 2 ? '_lastWeekRequestState' : '_leaguesRequestState']);
+                const open = () => { if (week === 2) v.e.call('showLastWeekResultsModal', 1); else v.e.call('showLeaguesModal'); };
+                const retry = () => { if (week === 2) v.e.call('showLastWeekResultsModal', 1); else v.e.call('retryCurrentLeaguesRequest'); };
+                const sends = (): number => v.e.h.sends.filter((s) => s[0] === week).length;
+                const t0 = v.e.h.clock;
+                open();
+                v.e.runTo(t0 + 5000);
+                const first = st();
+                /* repeated retries while A (never answered so far) is pending: waited on, nothing sent again */
+                const during: string[] = [];
+                for (let k = 1; k <= 5; k++) { v.e.runTo(t0 + 5100 * k); retry(); during.push(st() + ':' + sends() + ':' + v.pend()); }
+                /* A never answers: past its 30 s a Retry sends B */
+                if (!lateA) { v.e.runTo(t0 + 30100); retry(); }
+                const sent = sends();
+                v.e.runTo(v.e.h.clock + 500);
+                const n = v.events.length;
+                if (answer === '22') v.npr(); else v.info(v.reply(answer === 'untyped' ? 0 : week, 'Answer'));
+                const ev: Record<string, unknown> = v.events.length > n ? v.events[v.events.length - 1]![1] : {};
+                return { first, during: [...new Set(during)].join(), sent, final: st(), left: v.pend(), unrequested: ev['unrequested'] === true, older: ev['olderRequest'] === true };
+            };
+            const res: Record<string, unknown> = {};
+            const want: Record<string, unknown> = {};
+            for (const week of [1, 2]) {
+                for (const answer of ['typed', 'untyped', '22']) {
+                    for (const lateA of [false, true]) {
+                        const key = week + ':' + answer + ':' + (lateA ? 'A late' : 'A never, B');
+                        res[key] = run8(week, answer, lateA);
+                        want[key] = { first: 'timeout', during: 'loading:1:1', sent: lateA ? 1 : 2, final: answer === '22' ? 'failure' : 'success', left: 0, unrequested: false, older: false };
+                    }
+                }
+            }
+            /* a checked snapshot that came while the request could not be confirmed (A dropped after 30 s, then its late
+             * answer: unrequested) is shown as received, not as a failure, in both weeks */
+            const recv = (week: number) => {
+                const v = env8();
+                if (week === 2) v.e.call('showLastWeekResultsModal', 1); else v.e.call('showLeaguesModal');
+                const t0 = v.e.h.clock;
+                v.e.runTo(t0 + 5000);
+                const failed = String(v.e.ctx[week === 2 ? '_lastWeekRequestState' : '_leaguesRequestState']);
+                v.e.runTo(t0 + 30500);
+                v.info(v.reply(week, 'LateRows'));
+                const line = v.e.html(week === 2 ? 'lm-lastweek-status' : 'lm-leagues-status');
+                const rows = v.e.html(week === 2 ? 'lm-lastweek-content' : 'lm-leagues-content-area');
+                return [failed, String(v.e.ctx[week === 2 ? '_lastWeekRequestState' : '_leaguesRequestState']), line === '' && rows.indexOf('LateRows') !== -1 && rows.indexOf('Failed') === -1];
+            };
+            res['received'] = [recv(1), recv(2)];
+            want['received'] = [['timeout', 'received', true], ['timeout', 'received', true]];
+            /* the same at the deadline in the Last week window: a refresh came while it waited */
+            const lw = harness({ agarioUID: 'ME1', _lmLeaguesResetAt: RESET8 });
+            lw.call('showLastWeekResultsModal', 1);
+            lw.runTo(lw.h.clock + 1000);
+            lw.accept({ leagueRequestType: 2, unrequested: true, league: [{ userId: 'ME1', displayName: 'Refresh', rank: 2, trophies: 1 }], world: [], country: [], friends: [] });
+            const lwLoading = lw.ctx['_lastWeekRequestState'];
+            lw.runTo(lw.h.clock + 5000);
+            res['lastWeekDeadline'] = [lwLoading, lw.ctx['_lastWeekRequestState'], lw.html('lm-lastweek-status')];
+            want['lastWeekDeadline'] = ['loading', 'received', ''];
+            check('#227 R08: no second request of a week goes out while one is pending (30 s, no request id): Retries wait on it; A answering late settles it; A never answering, a Retry past 30 s sends B and B\'s typed, untyped or 22 answer settles it (both weeks); a checked snapshot that came unconfirmed shows as received, not as a failure',
+                !!np8Src && JSON.stringify(res) === JSON.stringify(want), { res, want });
+        }
+
+        /* #232 ARCH-06: one normalized accepted-snapshot commit per week (proto-account.js), before and after the league
+         * files load; the aliases are that object; the window publishes nothing again; weeks and accounts apart */
+        {
+            const v = env8(true);
+            v.queue(1); v.info(v.reply(1, 'Pre'));
+            const pre = v.e.ctx['currentLeaguesResponse'] as Record<string, unknown> | null;
+            const preEvent = v.events.length ? v.events[v.events.length - 1]![1] : null;
+            v.queue(2); v.info(v.reply(2, 'Prev'));
+            const last = v.e.ctx['lastWeekLeaguesResponse'] as Record<string, unknown> | null;
+            const isolated = v.e.ctx['currentLeaguesResponse'] === pre && !!last && last !== pre && last['isLastWeek'] === true;
+            /* a reply dropped by the checks changes no alias */
+            v.info({ ...v.reply(1, 'Bad'), world: [{ userId: 'x', rank: -1 }] });
+            const keptOnDrop = v.e.ctx['currentLeaguesResponse'] === pre;
+            /* the league files load after: the snapshot stays (no account key: not this window's cache) */
+            for (const f of ['leagues-core', 'leagues-views', 'leagues-modal']) vm.runInContext(rd('LMexpress/modules/leagues/' + f + '.js'), v.e.ctx, { filename: f + '.js' });
+            const preKept = v.e.ctx['currentLeaguesResponse'] === pre && v.e.call('_hasUsableCurrentLeaguesCache') === false;
+            v.queue(1); v.info(v.reply(1, 'Post'));
+            const post = v.e.ctx['currentLeaguesResponse'] as Record<string, unknown> | null;
+            const res = {
+                preAlias: !!pre && pre === preEvent && v.idSets.length >= 1 && v.idSets[0]![0] === pre,
+                normalizedAtPublication: v.idSets.length ? v.idSets[0]![1] : 'none',
+                preMeta: pre ? [pre['_lmAccountKey'], pre['isLastWeek'], pre['_lmResetAt'] === RESET8] : null,
+                isolated, keptOnDrop, preKept,
+                postMeta: post ? [post !== pre, post['_lmAccountKey'], v.e.call('_hasUsableCurrentLeaguesCache')] : null,
+                onePublicationPerReply: v.idSets.length, lastWeekKept: v.e.ctx['lastWeekLeaguesResponse'] === last
+            };
+            check('#232 ARCH-06: each week\'s reply is committed once, normalized (realmInfo flattened before the alias is published), with its account and reset; current and last week apart; a dropped reply changes nothing; the pre-UI snapshot stays but is no account\'s cache; the Leagues window publishes nothing again',
+                JSON.stringify(res) === JSON.stringify({ preAlias: true, normalizedAtPublication: 'https://example.test/a.png', preMeta: ['', false, true],
+                    isolated: true, keptOnDrop: true, preKept: true, postMeta: [true, 'ACCOUNT0001', true], onePublicationPerReply: 2, lastWeekKept: true }), res);
+        }
+
+        /* #232 ARCH-05 in the league windows: their close goes through the one route (modal-chrome.js closeModalOverlay):
+         * a nested window (Last week over Leagues) closed twice, by its parent and by a logout and the account reset's
+         * generic removal, releases its focus trap and returns the focus once; one stale close callback called later does
+         * nothing; no league timer or interval is left */
+        {
+            const g = harness({ agarioUID: 'ME1' });
+            let focused = 0;
+            const opener = g.mk('lm-opener');
+            (opener as unknown as { focus: () => void }).focus = () => { focused++; };
+            (g.ctx['document'] as Record<string, unknown>)['activeElement'] = opener;
+            g.call('showLeaguesModal');
+            g.call('showLastWeekResultsModal', 1);
+            const route = (g.LMx.ui as { closeModalOverlay: (el: unknown, why?: string, dispose?: boolean) => boolean }).closeModalOverlay;
+            const lastWin = g.els['lm-lastweek-modal'] as unknown as { _lmCloseCallback?: (w: string) => void } | undefined;
+            const stale = lastWin && lastWin._lmCloseCallback;
+            const opened = g.h.traps;
+            g.fire('logout', {});
+            const afterLogout = { released: g.h.released, focused };
+            /* the account reset's generic removal list then finds them gone; asking the route again does nothing */
+            const again = ['lm-leagues-modal', 'lm-lastweek-modal'].map((id) => route(g.els[id], 'reset', true));
+            if (stale) stale('escape');
+            const res = { opened, afterLogout, again, after: { released: g.h.released, focused }, counts: g.counts(), resetTimer: g.ctx['_lmLeaguesResetTimer'] };
+            check('#232 ARCH-05: league windows closed by their parent, a logout, the reset\'s removal and a stale callback release each focus trap and return the focus once; no league timer or interval is left',
+                JSON.stringify(res) === JSON.stringify({ opened: 2, afterLogout: { released: 2, focused: 2 }, again: [false, false], after: { released: 2, focused: 2 },
+                    counts: { timers: 0, intervals: 0 }, resetTimer: null }), res);
         }
 
         /* L7-08: "passed you" only when this account is the passed player */

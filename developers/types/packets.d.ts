@@ -390,6 +390,8 @@ interface LmConnection {
     _lmLeaguesReplyFault(lr: LmProtoFields): string;
     /* #227 R03: a newer request of that type still waits after a reply took the oldest one */
     _lmLeagueOlderAnswer(type: number): boolean;
+    /* #232 ARCH-06: the one accepted-snapshot commit of a week (its metadata and the compatibility aliases) */
+    _lmCommitLeaguesSnapshot(lr: LmLeaguesInfoDetail, type: number): void;
     _lmProtoLeaguesPass(lpu: LmProtoFields | null | undefined): void;
     _lmProtoPartyMembership(pmu: LmProtoFields | null | undefined): void;
     _lmProtoMatchHistory(lmh: LmProtoFields | null | undefined): void;

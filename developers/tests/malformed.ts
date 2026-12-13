@@ -1097,6 +1097,101 @@ compressedLimits('');
         check('modal Escape fallback (no LMWinStack): closes only topmost overlay without skipping to underlying modal (' + JSON.stringify({ topRemoved: topPlain.removed, lowerRemoved: lower.removed, lowerWhy }) + ')',
             topPlain.removed && !lower.removed && lowerWhy.length === 0);
     }
+
+    /* #232 ARCH-05: the one close / dispose route (modal-chrome.js closeModalOverlay). Replacement by id runs the old
+     * window's close callback once (it ran zero times: removed directly); a double close and a close asked from inside
+     * the callback run it once; a throwing callback is logged and its window removed (once); a callback that keeps its
+     * window (a confirmation) is asked again by a later close and a dispose removes the window; a window the callback
+     * reopens synchronously under the same id is not touched; with the window stack one Esc closes only the window in
+     * front, through its callback, and a backdrop click closes once */
+    {
+        type Win = { id: string; className: string; style: Record<string, string>; isConnected: boolean; removed: number; listeners: Array<(e: { target: unknown }) => void>;
+            addEventListener(t: string, fn: (e: { target: unknown }) => void): void; remove(): void; _lmCloseCallback?: (why: string) => void };
+        const page: Record<string, Win> = {};
+        const mkWin = (): Win => ({ id: '', className: '', style: {}, isConnected: false, removed: 0, listeners: [],
+            addEventListener(_t, fn) { this.listeners.push(fn); },
+            remove() { if (this.isConnected) this.removed++; this.isConnected = false; if (page[this.id] === this) delete page[this.id]; } });
+        const put = (w: Win, id: string): Win => { w.id = id; w.isConnected = true; page[id] = w; return w; };
+        let order: Win[] = [];
+        let escOwner: Win | null = null;
+        const keys: Array<(e: { which: number; key: string }) => void> = [];
+        let backdrop: ((this: unknown, e: { target: unknown }) => void) | null = null;
+        const $r = (x: unknown) => {
+            const api = {
+                off: () => api,
+                on: (ev: string, a?: unknown, b?: unknown) => {
+                    const fn = typeof a === 'function' ? a : b;
+                    if (ev === 'keydown.lmModal' && typeof fn === 'function') keys.push(fn as (e: { which: number; key: string }) => void);
+                    if (ev === 'click.lmModal' && typeof fn === 'function') backdrop = fn as (this: unknown, e: { target: unknown }) => void;
+                    return api;
+                },
+                toArray: () => order.filter((w) => w.isConnected),
+                remove: () => { (x as Win).remove(); return api; }
+            };
+            return api;
+        };
+        const mcR = ui('theme/modal-chrome.js', { $: $r, LMWinStack: { escFor: (w: Win) => w === escOwner },
+            document: { getElementById: (id: string) => (id === 'lm-extended-ui-styles' ? {} : page[id] || null), createElement: mkWin } });
+        const create = mcR.LM.ui['createModalOverlay'] as (id: string) => Win;
+        const close = mcR.LM.ui['closeModalOverlay'] as (w: Win | null, why?: string, dispose?: boolean) => boolean;
+        /* replacement by id */
+        const whys: string[] = [];
+        const old = put(create('lm-r'), 'lm-r');
+        old._lmCloseCallback = (w) => { whys.push(w); old.remove(); };
+        const fresh = put(create('lm-r'), 'lm-r');
+        const replaced = { whys: whys.join(), oldRemoved: old.removed, fresh: page['lm-r'] === fresh && fresh.isConnected };
+        /* double and re-entrant close */
+        let dn = 0;
+        const d = put(create('lm-d'), 'lm-d');
+        d._lmCloseCallback = () => { dn++; close(d, 'inner'); d.remove(); };
+        const twice = { first: close(d, 'button'), second: close(d, 'escape'), calls: dn, removed: d.removed };
+        /* a callback that throws */
+        let tn = 0;
+        const t = put(create('lm-t'), 'lm-t');
+        t._lmCloseCallback = () => { tn++; throw new Error('close failed'); };
+        close(t, 'escape'); close(t, 'escape');
+        const thrown = { calls: tn, removed: t.removed };
+        /* a confirmation keeps its window: asked again; a dispose removes it, then nothing more */
+        let kn = 0;
+        const k = put(create('lm-k'), 'lm-k');
+        k._lmCloseCallback = () => { kn++; };
+        close(k, 'escape'); close(k, 'escape');
+        const kept = { calls: kn, open: k.isConnected };
+        close(k, 'reset', true); close(k, 'reset', true);
+        const disposed = { calls: kn, removed: k.removed };
+        /* the callback reopens its window synchronously (the same id) */
+        let reopened: Win | null = null;
+        const s = put(create('lm-s'), 'lm-s');
+        s._lmCloseCallback = () => { reopened = put(create('lm-s'), 'lm-s'); };
+        close(s, 'replace', true);
+        const re = reopened as Win | null;
+        const reopen = { oldRemoved: s.removed, newOpen: !!re && re.isConnected && re.removed === 0 && page['lm-s'] === re };
+        /* one Esc closes the window in front only (the window stack), through its callback; a backdrop click once */
+        const escCalls = { lower: 0, top: 0 };
+        const lower = put(create('lm-lower'), 'lm-lower'), top = put(create('lm-top'), 'lm-top');
+        lower._lmCloseCallback = () => { escCalls.lower++; lower.remove(); };
+        top._lmCloseCallback = () => { escCalls.top++; top.remove(); };
+        order = [lower, top];
+        escOwner = top;
+        keys.forEach((fn) => fn({ which: 27, key: 'Escape' }));
+        const afterFirstEsc = { ...escCalls, lowerOpen: lower.isConnected };
+        let bn = 0;
+        const b = put(create('lm-b'), 'lm-b');
+        b._lmCloseCallback = () => { bn++; b.remove(); };
+        const click = backdrop as ((this: unknown, e: { target: unknown }) => void) | null;
+        if (click) { click.call(b, { target: b }); click.call(b, { target: b }); }
+        const res = { replaced, twice, thrown, kept, disposed, reopen, afterFirstEsc, backdrop: [bn, b.removed] };
+        check('#232 ARCH-05 modal close route: replacement runs the old close callback once, a double / re-entrant close once, a throwing callback is removed once, a kept window is asked again and a dispose removes it, a synchronous reopen is kept, one Esc closes the front window only, a backdrop click once (' + JSON.stringify(res) + ')',
+            JSON.stringify(res) === JSON.stringify({
+                replaced: { whys: 'replace', oldRemoved: 1, fresh: true },
+                twice: { first: true, second: false, calls: 1, removed: 1 },
+                thrown: { calls: 1, removed: 1 },
+                kept: { calls: 2, open: true }, disposed: { calls: 3, removed: 1 },
+                reopen: { oldRemoved: 1, newOpen: true },
+                afterFirstEsc: { lower: 0, top: 1, lowerOpen: true },
+                backdrop: [1, 1]
+            }));
+    }
 }
 
 /* ---- 5b2. the fake detector of the opcode 53 board (modules/ui/hud-logs.js): one entry per wire id

@@ -29,16 +29,28 @@ var compressed = window._lmProtoRoot ? window._lmProtoRoot.lookupType("uncompres
  * answer of that request to a newer one). With an older and a newer request of a type pending, a reply takes
  * the older and proto-account.js (_lmLeagueOlderAnswer) treats it as an unrequested refresh: it does not
  * settle the newer request, which keeps its own deadline.
+ * #227 R08: the protocol ambiguity. A 130 carries no request id and the 131 / 22 answering it names none, so
+ * two requests of one week pending together cannot be told apart: when only one of them is ever answered,
+ * nothing on the wire says which. The Leagues window (leagues-modal.js _lmSendLeaguesRequest) therefore never
+ * sends a second request of a week while one of that week is pending here: a Retry or reopen waits on the
+ * pending one (_lmLeaguePendingUntil) until it is answered or dropped at 30 s; only then may a new one go out.
  */
 /** @type {Array<{ type: number, at: number, current: () => boolean }>} */
 window._lmPendingLeagueRequests = [];
+/* the native pending lifetime: an entry not answered within it is dropped */
+var LM_LEAGUE_PENDING_MS = 30000;
+/* drops the entries past their lifetime or of another connection / account; returns the list */
+function _lmPrunePendingLeagues(now: number): Array<{ type: number, at: number, current: () => boolean }> {
+    var list = window._lmPendingLeagueRequests;
+    for (var i = list.length - 1; i >= 0; i--) {
+        if (now - list[i].at > LM_LEAGUE_PENDING_MS || !list[i].current()) list.splice(i, 1);
+    }
+    return list;
+}
 /** @param {number} [type] @param {number} [queueType] @returns {number} */
 window._lmTakePendingLeagueRequest = function (type?: number, queueType?: number): number {
-    var list = window._lmPendingLeagueRequests;
     var now = Date.now();
-    for (var i = list.length - 1; i >= 0; i--) {
-        if (now - list[i].at > 30000 || !list[i].current()) list.splice(i, 1);
-    }
+    var list = _lmPrunePendingLeagues(now);
     if (queueType) {
         var owner = window.legendmod;
         if (!owner || typeof owner._lmAccountResponseContext !== 'function') return 0;
@@ -53,6 +65,16 @@ window._lmTakePendingLeagueRequest = function (type?: number, queueType?: number
         return 0;
     }
     return list.length ? ((list.shift() as { type: number, at: number, current: () => boolean })).type : 0;
+};
+/* #227 R08: until when a request of that week stays pending here (the newest one's send + 30 s; it is dropped
+ * after that), 0 when none is pending. Reads the list only (entries of another connection or account go first). */
+/** @param {number} type @returns {number} */
+window._lmLeaguePendingUntil = function (type: number): number {
+    var list = _lmPrunePendingLeagues(Date.now()), until = 0;
+    for (var i = 0; i < list.length; i++) {
+        if (list[i].type === type) until = Math.max(until, list[i].at + LM_LEAGUE_PENDING_MS);
+    }
+    return until;
 };
 
 /** Bounded decompressed payload limit (16 MiB), concurrent inflate cap, and global waiter cap for opcode 102. */

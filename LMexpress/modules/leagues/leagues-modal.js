@@ -17,7 +17,10 @@
  * is older than the weekly reset or its refresh failed; closing or an account reset closes all four
  * league windows and clears their timers. R03: a reply or a 22 that answered an older request of a week while
  * a newer one waits (proto-account.js) settles nothing here; R04: the reset tick also marks an open Last
- * week window whose results came before the passed reset (leagues-views.js _renderLastWeekStatus).
+ * week window whose results came before the passed reset (leagues-views.js _renderLastWeekStatus). R08: no
+ * second request of a week goes out while one is pending (nativePendingAt; the protocol has no request id) and a
+ * checked snapshot that came but could not be confirmed as the answer is shown as received ('received').
+ * #232 ARCH-06: the week snapshots are committed once by proto-account.js (_lmCommitLeaguesSnapshot); read here.
  *
  * Depends on: jQuery ($), LM namespace (_namespace.js),
  *             LM.theme.getModalTheme & LM.ui.ensureModalCSS (modal-chrome.js),
@@ -32,11 +35,12 @@
     var LM = Object.assign(window.LM = window.LM || {}, { leagues: window.LM.leagues || {} });
     /* Canonical owners (modal-chrome.js loads before leagues-modal.js in lm_extended_ui.js); #227 L7-01: the
      * loaded flag only after them */
-    if (!LM.theme || !LM.theme.getModalTheme || !LM.ui || !LM.ui.ensureModalCSS)
+    if (!LM.theme || !LM.theme.getModalTheme || !LM.ui || !LM.ui.ensureModalCSS || !LM.ui.closeModalOverlay)
         throw new Error('leagues-modal.js: theme/modal-chrome.js loads first');
     window._lmLeaguesModalLoaded = true;
     var getTheme = LM.theme.getModalTheme;
     var injectStyles = LM.ui.ensureModalCSS;
+    var closeOverlay = LM.ui.closeModalOverlay;
     var _lmUR = window._lmUR;
     var _lmUE = window._lmUE;
     /* the answer of a sent request is waited for this long (from the real send, #227 L3-02) */
@@ -101,28 +105,40 @@
         });
         return close;
     }
+    /* through the one close route (modal-chrome.js closeModalOverlay, #232 ARCH-05): its close callback once */
     function closeLeagueWindow(id) {
         var el = document.getElementById(id);
         if (!el)
             return;
-        if (typeof el._lmCloseCallback === 'function')
-            el._lmCloseCallback('owner');
-        else
-            el.remove();
+        closeOverlay(el, 'owner', true);
     }
     function tabOf(value) {
         var n = Number(value);
         return n === 2 || n === 3 || n === 4 ? n : 1;
     }
-    /* ---- the accepted snapshots: their account and the reset deadline known when they came ---- */
-    var currentSnap = { data: null, key: '', resetAt: 0 };
-    var lastWeekSnap = { data: null, key: '', resetAt: 0 };
-    function snapUsable(snap, held) {
-        return !!snap.data && snap.data === held && !!snap.key && snap.key === window._leagueAccountKey();
+    /*
+     * ---- the accepted snapshots (#232 ARCH-06): read only. proto-account.js commits each week's normalized
+     * snapshot once (_lmCommitLeaguesSnapshot): the alias itself, with the account it was accepted for and the
+     * reset deadline known then. The account resets clear the aliases (agar-auth.js, ws-client.js). ----
+     */
+    function snapOf(type) {
+        var snap = type === 2 ? window.lastWeekLeaguesResponse : window.currentLeaguesResponse;
+        return snap && Number(snap.leagueRequestType) === type ? snap : null;
+    }
+    /* the week's snapshot was accepted for the account now confirmed */
+    function snapUsable(type) {
+        var snap = snapOf(type);
+        return !!snap && !!snap._lmAccountKey && snap._lmAccountKey === window._leagueAccountKey();
     }
     /* #227 L3-07, L1-08: a snapshot taken before the weekly reset that has now passed */
     function snapStale(snap) {
-        return snap.resetAt > 0 && Date.now() >= snap.resetAt;
+        var resetAt = snap ? Number(snap._lmResetAt) || 0 : 0;
+        return resetAt > 0 && Date.now() >= resetAt;
+    }
+    /* #227 R08: a usable snapshot of that week other than the one held when a request started came meanwhile */
+    function snapCameSince(type, before) {
+        var snap = snapOf(type);
+        return !!snap && snap !== before && snapUsable(type);
     }
     /* 1 my league, 2 country, 3 world, 4 friends (default: the open tab) */
     function renderLeaguesContent(tabType, data) {
@@ -268,7 +284,7 @@
             text = _lmUE('lmx.ui.lbRefreshFailed');
             retry = true;
         }
-        else if (cached && snapStale(currentSnap))
+        else if (cached && snapStale(snapOf(1)))
             text = _lmUE('lmx.ui.lbStaleReset');
         else if (cached && state === 'loading')
             text = _lmUE('lmx.ui.lbUpdating');
@@ -288,11 +304,11 @@
     }
     /* #227 L3-06: an accepted current-week response of the account now confirmed (legacy rows no longer count) */
     function _hasUsableCurrentLeaguesCache() {
-        return snapUsable(currentSnap, window.currentLeaguesResponse) && Number(currentSnap.data && currentSnap.data.leagueRequestType) === 1;
+        return snapUsable(1);
     }
     /* the same for last week (leagues-views.js shows it only then); one from before the passed reset is two weeks old */
     function _hasUsableLastWeekCache() {
-        return snapUsable(lastWeekSnap, window.lastWeekLeaguesResponse) && !snapStale(lastWeekSnap);
+        return snapUsable(2) && !snapStale(snapOf(2));
     }
     /* HTML */
     function _renderCurrentLeaguesRequestState(icon, message, withRetry) {
@@ -370,6 +386,18 @@
                 (!current || (current.socket === socket && current._connectSeq === generation));
         };
     }
+    /*
+     * #227 R08: the protocol has no request id (native-proto.js): with two requests of a week pending, an answer to
+     * only one of them cannot be told to be the newer one's, so the retry stayed unconfirmed and the answer counted
+     * one request behind. No second request of a week goes on the wire while one of that week is pending in the
+     * native list (its 30 s lifetime): a Retry or reopen waits on it, its answer time counted from now and ending at
+     * the latest with that entry. The send time to settle the waiter with, or -1 when none is pending (or the engine's
+     * list is not there: the 5 s reuse above only). After the entry is answered or dropped a new request may go out.
+     */
+    function nativePendingAt(requestType, now) {
+        var until = typeof window._lmLeaguePendingUntil === 'function' ? window._lmLeaguePendingUntil(requestType) : 0;
+        return until > 0 && now <= until ? Math.min(now, until - RESPONSE_MS) : -1;
+    }
     function settleWaiters(waiters, sent, sentAt) {
         waiters.splice(0).forEach(function (fn) {
             try {
@@ -401,8 +429,7 @@
         window._leaguesModalToken = (window._leaguesModalToken || 0) + 1;
         window._lastWeekModalToken = (window._lastWeekModalToken || 0) + 1;
         window._leaguesRequestState = 'idle';
-        currentSnap = { data: null, key: '', resetAt: 0 };
-        lastWeekSnap = { data: null, key: '', resetAt: 0 };
+        /* the snapshots are the account reset owner's to clear (#232 ARCH-06: their aliases, agar-auth.js) */
         /* #227 L7-04, L6-06: all four league windows (More Prizes and Information were left open) */
         LEAGUE_WINDOW_IDS.forEach(closeLeagueWindow);
     }
@@ -441,6 +468,13 @@
         if (flight && flight.matches() && now - flight.at >= 0 && now - flight.at < RESPONSE_MS) {
             if (onSent)
                 onSent(true, flight.at);
+            return 0;
+        }
+        /* #227 R08: one still pending past that answer time (a Retry): waited on, not sent again (see nativePendingAt) */
+        var waitOn = nativePendingAt(requestType, now);
+        if (waitOn >= 0) {
+            if (onSent)
+                onSent(true, waitOn);
             return 0;
         }
         delete inFlight[requestType];
@@ -503,6 +537,11 @@
                 _lmSendLeaguesRequest(requestType, function (s, at) { settleWaiters(carried, s, at); });
                 return;
             }
+            var queuedWaitOn = nativePendingAt(requestType, Date.now());
+            if (queuedWaitOn >= 0) {
+                settleWaiters(queued.waiters, true, queuedWaitOn);
+                return;
+            }
             var delayedSent = false;
             try {
                 delayedSent = send();
@@ -529,6 +568,7 @@
         if (!document.getElementById('lm-leagues-modal') || window._leaguesRequestState !== 'idle')
             return;
         var requestToken = window._leaguesModalToken;
+        var heldSnap = window.currentLeaguesResponse;
         window._leaguesRequestState = 'loading';
         _renderLeaguesStatusLine();
         var settled = false;
@@ -549,6 +589,13 @@
                 if (window._leaguesModalToken !== requestToken || window._leaguesRequestState !== 'loading')
                     return;
                 window._leaguesTimeoutTimer = null;
+                /* #227 R08: a checked snapshot of this week came meanwhile that could not be confirmed as this
+                 * request's answer (an unrequested refresh): its rows are shown as received, not as a failure */
+                if (snapCameSince(1, heldSnap)) {
+                    window._leaguesRequestState = 'received';
+                    _renderLeaguesStatusLine();
+                    return;
+                }
                 failCurrentRequest('timeout');
             }, Math.max(0, sentAt + RESPONSE_MS - Date.now()));
         }
@@ -683,9 +730,11 @@
             el.style.display = txt ? '' : 'none';
             /* #227 L3-07, L1-08: the reset passed while the window is open: the shown week is marked and
              * one refresh starts (once per deadline, through the same request owner; no polling) */
-            if (_hasUsableCurrentLeaguesCache() && snapStale(currentSnap) && refreshedForReset !== currentSnap.resetAt &&
+            var shownSnap = snapOf(1);
+            var shownResetAt = shownSnap ? Number(shownSnap._lmResetAt) || 0 : 0;
+            if (_hasUsableCurrentLeaguesCache() && snapStale(shownSnap) && refreshedForReset !== shownResetAt &&
                 window._leaguesRequestState !== 'loading') {
-                refreshedForReset = currentSnap.resetAt;
+                refreshedForReset = shownResetAt;
                 window._leaguesRequestState = 'idle';
                 window._startCurrentLeaguesRequest();
                 _renderLeaguesStatusLine();
@@ -731,12 +780,17 @@
         /* #227 L4-06, L5-07: only a typed official response is a week's snapshot (legacy flat rows no longer) */
         if (type !== 1 && type !== 2)
             return;
+        /* #232 ARCH-06: only the week's committed snapshot is settled on and shown (an uncommitted detail is not) */
+        if (snapOf(type) !== detail)
+            return;
         /* #227 (owner decision 2026-12-13): an unrequested reply (checked whole for this account and week by
          * proto-account.js) refreshes the accepted snapshot only: no request settles from it */
         var refresh = detail.unrequested === true;
         if (!refresh)
             delete inFlight[type];
-        var owner = window._leagueAccountKey();
+        /* #232 ARCH-06: the snapshot was committed by proto-account.js before this event; settling and rendering only.
+         * #227 R08: a refresh after the window's request failed or timed out shows its rows as received */
+        var unconfirmed = function (state) { return state === 'failure' || state === 'timeout'; };
         if (detail.isLastWeek || type === 2) {
             if (type !== 2)
                 return;
@@ -746,9 +800,10 @@
                 window._lastWeekTimeoutTimer = null;
                 window._lastWeekRequestState = 'success';
             }
+            else if (unconfirmed(window._lastWeekRequestState)) {
+                window._lastWeekRequestState = 'received';
+            }
             // Last week response — update last week modal if open
-            window.lastWeekLeaguesResponse = detail;
-            lastWeekSnap = { data: detail, key: owner, resetAt: Number(window._lmLeaguesResetAt) || 0 };
             if (document.getElementById('lm-lastweek-modal')) {
                 window._renderLastWeekContent(detail);
             }
@@ -761,10 +816,9 @@
             }
             window._leaguesRequestState = 'success';
         }
-        /* Preserve one exact accepted opcode-131 response for every tab, with its account and reset deadline. */
-        window.currentLeaguesResponse = detail;
-        window.lmIdentitySet({ lastLeaguesResponse: detail }, 'leagues-modal');
-        currentSnap = { data: detail, key: owner, resetAt: Number(window._lmLeaguesResetAt) || 0 };
+        else if (unconfirmed(window._leaguesRequestState)) {
+            window._leaguesRequestState = 'received';
+        }
         /* Resolve the player's own My League row (his account id) before rendering the selected category. */
         try {
             window._captureLeagueCurrentUserIdentity(detail);

@@ -66,6 +66,9 @@ interface LmShopStoreHeaderOptions {
 interface LmUi {
     ensureModalCSS?: () => void;
     createModalOverlay?: (id: string, zIndex?: number | string | null) => HTMLDivElement;
+    /* #232 ARCH-05: the one idempotent close / dispose route of a modal window (its _lmCloseCallback once, else removed;
+     * dispose: off the page in any case); false when there was nothing to close */
+    closeModalOverlay?: (el: (HTMLElement & { _lmCloseCallback?: (why: string) => void }) | null | undefined, why?: string, dispose?: boolean) => boolean;
     createStoreHeader?: (opts: LmShopStoreHeaderOptions) => HTMLDivElement;
     /* restore() once the soft purchase is no longer pending (or after 30 s) */
     restoreWhenPurchaseSettled?: (purchaseId: unknown, restore: () => void) => void;

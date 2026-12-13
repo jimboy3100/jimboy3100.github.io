@@ -209,8 +209,10 @@ interface Window {
     _lmLoginResponseAt?: number;
     _lmLoginHasLeaguesInfo?: boolean | undefined;
     _wasLoggedInOfficial?: boolean;
-    /* proto-account.js: the league responses (config-economy.js and leagues-modal.js store theirs too) and the pass;
-     * lastLeaguesResponse and _friendListData: accessors of agar-identity.js, written through lmIdentitySet (STATE-9b) */
+    /* proto-account.js: the league responses, one accepted-snapshot commit per week (#232 ARCH-06,
+     * _lmCommitLeaguesSnapshot; the legacy bridge config-economy.js stores its untyped rows; the account resets clear
+     * them) and the pass; lastLeaguesResponse and _friendListData: accessors of agar-identity.js, written through
+     * lmIdentitySet (STATE-9b) */
     lastLeaguesResponse: LmLeaguesInfoDetail | null;
     lastWeekLeaguesResponse: LmLeaguesInfoDetail | null;
     lastLeaguesPassUpdate: LmProtoFields | null;
@@ -281,6 +283,9 @@ interface Window {
     testobjects102default?: unknown;
     /* native-proto.js: takes the oldest pending league request of a type (league-modal.js asks) */
     _lmTakePendingLeagueRequest: (type?: number, queueType?: number) => number;
+    /* native-proto.js (#227 R08): until when a request of that week stays pending (0: none); leagues-modal.js
+     * sends no second request of a week before (optional: that window also runs without the engine) */
+    _lmLeaguePendingUntil?: (type: number) => number;
     /* proto-account.js (#227): unrequested 131 replies dropped so far (a debug count) */
     _lmLeaguesUnrequestedDropped?: number;
     /* native-proto.js: Date.now() when the agar.io ping started */
