@@ -9598,6 +9598,58 @@ pending.push((async () => {
             shown250 && capKept && overCap && roomAgain, JSON.stringify({ shown250, capKept, overCap, roomAgain, got: q.got.slice(0, 6) }));
     }
     {
+        /* #228 / #232: a new party on the same server (createServerToken) empties the application's team list while the
+         * team room (server token, clan tag) stays, and the relay sends no new roster for it. replayAgileOnlyPeers gives
+         * the application its Agile-only teammates again (stored metadata, record 16, position), not one Delta carries (alias),
+         * and sends nothing to either relay; nothing after a real room change or in the full mode. */
+        const le16 = (n: number): string => Buffer.from(Uint16Array.of(n).buffer).toString('hex');
+        const le32 = (n: number): string => Buffer.from(Uint32Array.of(n).buffer).toString('hex');
+        const pos30 = (pid: number, x: number): string => {
+            const v = new DataView(lmPos()); v.setUint32(1, pid, true); v.setInt32(5, x, true); return Buffer.from(v.buffer).toString('hex');
+        };
+        const rec16 = (pids: number[]): string => '10' + pids.map((id) => le16(id) + '0802').join('') + '0000';
+        const leave12 = (pid: number): string => '0c' + le16(pid) + '0000';
+        const p = page(false), s0 = p.made[0]!;
+        const meta20 = (pid: number, nick: string): string => Buffer.from(p.C.write20(pid, nick, '', '#00ff00', '').buffer as ArrayBuffer).toString('hex');
+        const relayX = p.relay as unknown as Relay & { sendAgileOnly(d: ArrayBuffer): void; replayAgileOnlyPeers(): number; _lmAltFullMode?: boolean };
+        p.open(s0); p.recv(s0, '0092100000'); /* Delta id 4242 */
+        p.relay.send(new Uint8Array([43, 1]).buffer);
+        const s1 = p.made[1]!;
+        p.open(s1); p.recv(s1, '00f5010000'); /* Agile id 501 */
+        p.recv(s1, meta20(777, 'AgileOnly')); p.recv(s1, rec16([777])); p.recv(s1, pos30(777, 5));
+        p.recv(s0, meta20(4343, 'Combo')); p.recv(s1, meta20(601, 'Combo')); p.recv(s1, pos30(601, 7)); p.recv(s1, rec16([601, 4343]));
+        /* the application's party data and room for the new party (app-ppv7.ts sendPartyData / sendDeltaRoom) */
+        p.relay.send(str(15, 'PARTY2')); p.relay.send(str(16, '6aav8jr'));
+        relayX.sendAgileOnly(p.C.write9('6aav8jr', 'LM', 'EU-London', ':ffa', 'PARTY2').buffer as ArrayBuffer);
+        const noLeave = p.got.every((h) => h !== leave12(777));
+        p.got.length = 0;
+        const d0n = s0.sent.length, a0n = s1.sent.length;
+        /* -1: a wrapper without it */
+        const replayPeers = (): number => (typeof relayX.replayAgileOnlyPeers === 'function' ? relayX.replayAgileOnlyPeers() : -1);
+        const n1 = replayPeers();
+        const replay1 = p.got.slice();
+        const replayed = n1 === 1 && replay1.length === 3 && replay1[0] === meta20(777, 'AgileOnly') && replay1[1] === rec16([777]) &&
+            replay1[2]!.indexOf('1e' + le32(777)) === 0;
+        const n2 = replayPeers();
+        const repeatable = n2 === 1 && p.got.length === 6;
+        const nothingSent = s0.sent.length === d0n && s1.sent.length === a0n;
+        /* a real room change (another server token): retired, nothing to give again */
+        p.got.length = 0;
+        p.relay.send(str(16, 'otherSrv'));
+        const retired = p.got.join() === leave12(777);
+        p.got.length = 0;
+        const afterRoom = replayPeers() === 0 && p.got.length === 0;
+        /* full mode (Delta lost): Agile carries the whole team, nothing is replayed */
+        p.relay.send(str(16, '6aav8jr'));
+        p.recv(s1, meta20(778, 'Again')); p.recv(s1, rec16([778]));
+        s0.readyState = 3; s0.onclose!();
+        p.got.length = 0;
+        const fullNone = relayX._lmAltFullMode === true && replayPeers() === 0 && p.got.length === 0;
+        check('#228 / #232: after a same-server party change the Agile-only teammates are given to the emptied application list again (metadata, record 16, position; not a Delta-carried alias), nothing is sent to either relay; none after a real room change or in the full mode',
+            noLeave && replayed && repeatable && nothingSent && retired && afterRoom && fullNone,
+            JSON.stringify({ noLeave, n1, replay1, replayed, n2, repeatable, nothingSent, retired, afterRoom, fullNone, got: p.got }));
+    }
+    {
         /* 10. Dual-record alias dedup + REL-11 mixed-mode isolation + REL-12 drain & 246/247 pong watchdog */
         const p = page(false), s0 = p.made[0]!;
         p.open(s0);
@@ -14302,6 +14354,150 @@ pending.push((async () => {
         exOk, expired.join(' '));
 })();
 
+/* #232 ARCH-03 D5: on Expanding Land without multibox the death waits 650 ms (own-cell-lifecycle.js
+ * _lmOwnDeathCheck). A respawn acknowledged inside that window (opcode 32) left the old life without
+ * onPlayerDeath: no stats, match history, death / playerDied events, relay death or lifeEnded, and its start
+ * time carried into the new life. The real packet-dispatcher.js (_lmOp32), own-cell-lifecycle.js and
+ * app-life-events.js (onPlayerDeath, onPlayerSpawn) on a fake window and clock: the death is finalised once,
+ * for the life it ended, before the new life (no death screen, no auto-respawn then); the timer gives nothing
+ * more. Also: a respawn after the window, multibox on, a double death report, a server change, a reconnect
+ * and a life counted elsewhere (stale generation). */
+(function elDeferredDeath(): void {
+    const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    let src = '';
+    try {
+        src = rd('LMexpress/engine/core/world/packet-dispatcher.js') + '\n' + rd('LMexpress/engine/core/world/own-cell-lifecycle.js') + '\n' +
+            rd('LMexpress/engine/core/app/app-life-events.js');
+    } catch (e) {
+        check('#232 ARCH-03 D5: the real scripts load', false, e instanceof Error ? e.message : String(e));
+        return;
+    }
+    interface ElConn {
+        play: boolean; _lmLife: number; _connectSeq: number; socket: object; playerCells: object[]; removePlayerCell: boolean;
+        _lmElDeathLife?: number | null; _lmOwnDeathCheck(): void; _lmOp32(d: DataView): void;
+    }
+    interface ElApp { _lmLifeStartAt: number }
+    const make = (multibox = false) => {
+        let nowMs = 10000;
+        const timers: Array<{ id: number; fn: () => void; due: number; done: boolean }> = [];
+        const log: string[] = [];
+        const el = { on: true };
+        const lm = {
+            serverType: 'expandingland', multiBoxPlayerExists: multibox, play: true, _lmLife: 1, _connectSeq: 1, socket: { id: 1 },
+            removePlayerCell: false, playerCells: [{}], playerCellIDs: [], indexedCells: {}, playerX: 0, playerY: 0, playerColor: '#ff0000',
+            playerScore: 500, _lmSpawnEndsSpectate() { }
+        } as unknown as ElConn;
+        const app = {
+            _lmLifeStartAt: 9000, _lmLastDeathAt: 0, _lmSpawnGen: 0,
+            sendPlayerDeath() { log.push('relayDeath@' + lm._lmLife); }, sendPlayerSpawn() { log.push('relaySpawn@' + lm._lmLife); },
+            autoResp() { log.push('autoResp'); }, showMenu() { log.push('showMenu'); }, hideMenu() { }, agarStatsAfterDeath: () => false,
+            updateDeathLocations() { }, unlockButtons() { }
+        } as unknown as ElApp;
+        const jq = (sel: string): Record<string, () => unknown> => {
+            const o: Record<string, () => unknown> = {
+                stop: () => o, hide: () => o, text: () => '', val: () => '',
+                show: () => { if (sel === '#overlays') log.push('deathUI'); return o; }
+            };
+            return o;
+        };
+        const g: Record<string, unknown> = {
+            console: { log() { }, warn() { }, error() { }, debug() { } }, Math, Number, String, Object, Array, DataView, ArrayBuffer, Uint8Array, JSON, TextDecoder,
+            Date: { now: () => nowMs },
+            setTimeout: (fn: () => void, ms: number) => { const id = timers.length + 1; timers.push({ id, fn, due: nowMs + (ms || 0), done: false }); return id; },
+            clearTimeout: (id: number) => { const t = timers[id - 1]; if (t) t.done = true; },
+            $: jq, document: { getElementById: () => null },
+            legendmod: lm, LM: lm, ogario: lm, application: app, drawRender: {}, core: {},
+            defaultmapsettings: { autoResp: false }, ogarcopythelb: { nick: 'P1' }, profiles: [],
+            userBots: { isAlive: true, startedBots: false }, connectionBots: { send() { } }, smartbotslimited: false, agarCaptcha: { requestCaptcha() { } },
+            _DEATH_SLOWMO_ANIM: 600, _isExpandingLandClient: () => el.on,
+            lmOpcodeReaders: { ownCell32: (d: DataView, s: number) => (d.byteLength >= s + 4 ? d.getUint32(s, true) : null) },
+            lmCounters: { inc() { } }, consoleMsgLM: '', _lmReplayQuiet: 0,
+            lmTimeAlive: () => 100, pauseVideos() { }, lmDeathScope: () => 'all', lmKillerShown: () => null, _lmHostOnly: () => '',
+            _lmSessionStats() { }, _lmPersonalBests: () => ({}), _lmMatchHistoryRefreshOpen() { },
+            _lmMatchHistory() { log.push('history@' + lm._lmLife); },
+            LMEvents: { _has: (n: string) => n === 'death', emit: (n: string) => { log.push('ev:' + n + '@' + lm._lmLife); } },
+            lmMbPlayerEvent: (k: string, c: ElConn) => { log.push(k + '@' + c._lmLife + (c === lm ? '' : ':other')); },
+            _lmHooks: { emit: (n: string) => { if (n === 'lifeEnded') log.push('lifeEnded@' + lm._lmLife); } },
+            LegendModSpawn() { },
+            _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s))
+        };
+        g['window'] = g;
+        vm.createContext(g);
+        vm.runInContext(src, g);
+        /* the input a life ends (held feed, macro) is not this check's */
+        Object.assign(app, { _lmLifeInputEnd() { } });
+        const runMs = (ms: number): void => {
+            const end = nowMs + ms;
+            for (;;) {
+                const next = timers.filter((t) => !t.done && t.due <= end).sort((a, b) => a.due - b.due || a.id - b.id)[0];
+                if (!next) break;
+                nowMs = next.due; next.done = true; next.fn();
+            }
+            nowMs = end;
+        };
+        const die = (): void => { lm.playerCells = []; lm.removePlayerCell = true; lm._lmOwnDeathCheck(); };
+        const spawn = (id: number): void => {
+            const v = new DataView(new ArrayBuffer(5)); v.setUint8(0, 32); v.setUint32(1, id, true);
+            lm._lmOp32(v);
+            lm.playerCells = [{}]; lm.removePlayerCell = false;
+        };
+        return { lm, app, log, el, runMs, die, spawn, now: () => nowMs };
+    };
+    const death1 = 'history@1,ev:death@1,playerDied@1,relayDeath@1,lifeEnded@1';
+    const r: Record<string, unknown> = {};
+    try {
+        /* respawn acknowledged 300 ms after the death: the old life's death first, once, then the new life */
+        const a = make();
+        a.die();
+        const aWaits = a.log.length === 0;
+        a.runMs(300);
+        a.spawn(11);
+        const aAt = a.now();
+        a.runMs(2000);
+        r['inWindow'] = { log: a.log.join(), life: a.lm._lmLife, play: a.lm.play, start: a.app._lmLifeStartAt === aAt, pending: a.lm._lmElDeathLife };
+        const inWindow = aWaits && a.log.join() === death1 + ',relaySpawn@2,playerSpawned@2' && a.lm._lmLife === 2 && a.lm.play === true &&
+            a.app._lmLifeStartAt === aAt && a.lm._lmElDeathLife == null;
+        /* respawn after the window: the timer's death (auto-respawn, death screen), unchanged; nothing again at the spawn */
+        const b = make();
+        b.die(); b.runMs(700); b.spawn(12); b.runMs(2000);
+        r['after'] = b.log.join();
+        const after = b.log.join() === death1 + ',autoResp,deathUI,relaySpawn@2,playerSpawned@2';
+        /* multibox on: no deferral, the death at once; the respawn adds none */
+        const c = make(true);
+        c.die(); c.runMs(300); c.spawn(13); c.runMs(2000);
+        r['multibox'] = c.log.join();
+        const multibox = c.log.join() === death1 + ',autoResp,showMenu,relaySpawn@2,playerSpawned@2';
+        /* the death reported twice (same life), respawn in the window, then the new life dies and waits out its window */
+        const d = make();
+        d.die(); d.runMs(100); d.die(); d.runMs(200); d.spawn(14); d.runMs(300); d.die(); d.runMs(2000);
+        const dDeaths = d.log.filter((x) => x.indexOf('relayDeath') === 0).join();
+        r['double'] = d.log.join();
+        const double = dDeaths === 'relayDeath@1,relayDeath@2' && d.log.filter((x) => x === 'deathUI').length === 1 &&
+            d.log.indexOf('relayDeath@1') < d.log.indexOf('relaySpawn@2') && d.log.indexOf('relaySpawn@2') < d.log.indexOf('relayDeath@2');
+        /* a server change in the window (not Expanding Land any more): that life was lost, not finalised as a death */
+        const e = make();
+        e.die(); e.runMs(200); e.el.on = false; e.spawn(15); e.runMs(2000);
+        r['serverChange'] = e.log.join();
+        const serverChange = e.log.join() === 'relaySpawn@2,playerSpawned@2';
+        /* a reconnect to the same Expanding Land server in the window: the death once, for life 1, before the new socket's spawn */
+        const f = make();
+        f.die(); f.runMs(100); f.lm.socket = { id: 2 }; f.lm._connectSeq = 2; f.spawn(16); f.runMs(2000);
+        r['reconnect'] = f.log.join();
+        const reconnect = f.log.join() === death1 + ',relaySpawn@2,playerSpawned@2';
+        /* a life counted elsewhere before the timer (stale generation): the old death is never applied to it */
+        const h = make();
+        h.die(); h.lm._lmLife = 2; h.runMs(2000);
+        r['stale'] = h.log.join();
+        const stale = h.log.length === 0 && h.lm._lmElDeathLife == null;
+        /* P1-P6: every life event is the main connection's (no unit's event, units keep their own lives) */
+        const own = [a, b, c, d, f].every((x) => x.log.every((y) => y.indexOf(':other') < 0));
+        check('#232 ARCH-03 D5: an Expanding Land respawn inside the 650 ms deferred death finalises the old life\'s death once, before the new life (stats, history, death / playerDied, relay death, lifeEnded; no death screen or auto-respawn; the start time does not carry over); after the window, multibox on, a double report, a server change, a reconnect and a stale life as before',
+            inWindow && after && multibox && double && serverChange && reconnect && stale && own, JSON.stringify(r));
+    } catch (err) {
+        check('#232 ARCH-03 D5: the deferred death fixture runs', false, err instanceof Error ? (err.stack || err.message) : String(err));
+    }
+})();
+
 /* #146 LM-CONCEPT-PARTY-01..03, the party of the game server's address (the real createServerToken of
  * app-server-session.js with its server codec, app-party-state.js setParty and the flushes):
  * 03: another party_id on the same arena kept the old party's roster, chat users, target and skins (only a
@@ -14318,6 +14514,8 @@ pending.push((async () => {
     const box: Record<string, string> = { '#party-token': '', '#gamemode': ':party' };
     const events: string[] = [];
     let app: PApp | null = null;
+    /* #228 / #232: the relay wrapper's replayAgileOnlyPeers, called with the team list's length at that moment */
+    const replays: number[] = [];
     const ogario = { play: true, playerColor: '#ff0000' };
     try {
         const g: Record<string, unknown> = {
@@ -14338,7 +14536,8 @@ pending.push((async () => {
         app = g['application'] as PApp;
         Object.assign(app, {
             serverToken: '', partyToken: '', teamPlayers: [], chatUsers: {}, cells: {}, customSkinsMap: {},
-            syncQuickPanels() { }, cancelTargeting() { events.push('cancelTargeting'); }
+            syncQuickPanels() { }, cancelTargeting() { events.push('cancelTargeting'); },
+            socket: { replayAgileOnlyPeers: (): number => { replays.push(app ? app.teamPlayers.length : -1); return 0; } }
         });
     } catch (e) {
         check('#146 LM-CONCEPT-PARTY: the real createServerToken and setParty load', false, e instanceof Error ? e.message : String(e));
@@ -14367,6 +14566,13 @@ pending.push((async () => {
     const left = { party: a.partyToken, stale: !!(a._lmRelayStale && a._lmRelayStale['lastSentPartyToken']), sent: a.lastSentPartyToken, roster: a.teamPlayers.length };
     check('#146 LM-CONCEPT-PARTY-02: leaving the party on the same arena marks the relay\'s party stale (the empty party goes out once); a reconnect to the same party resets nothing',
         same && left.party === '' && left.stale && left.sent === '' && left.roster === 0, JSON.stringify({ same, left }));
+    /* the first join (a server change) and the reconnect to the same party gave none; the two party changes on the arena
+     * one each, after the list was emptied; another server (flushData) gives none */
+    const partyReplays = replays.join();
+    join('wss://live-arena-xyz.agar.io/?party_id=QQQQQQ');
+    check('#228 / #232: a party change on the same server gives the relay wrapper\'s Agile-only teammates to the emptied team list again (once per change); a server change or the same party does not',
+        partyReplays === '0,0' && replays.join() === '0,0', JSON.stringify({ partyReplays, replays }));
+    join('wss://live-arena-abc.agar.io/');
     join('wss://live-arena-abc.agar.io/?party_id=ABCDEF');
     fill();
     box['#party-token'] = 'XY';

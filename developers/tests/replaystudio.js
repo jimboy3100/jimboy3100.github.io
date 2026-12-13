@@ -311,7 +311,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         eviction: cut4('function lmRecCanEvict(', '/* called every MiB of recorded packets'),
         /* the Join box value replayfunctions names the recording after (missing in older cores) */
         tbv: cut4('function _lmTokenBoxValue(id) {', '/* The Private list entries') || '',
-        death: cut4('        onPlayerDeath() {\n', '        findOwnedVanillaSkin() {')
+        death: cut4('        onPlayerDeath(late) {\n', '        findOwnedVanillaSkin() {')
     };
     check('game replay hooks found in ogario.v4.js', Object.values(coreSrc).every(Boolean));
     /* the main client's connect() (realConnect below) */
@@ -328,7 +328,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         chat: cut4('        displayChatMessage(time, caseof, plId, msg, unnamed, srvName, teamCommand, localOwn) {\n', '        displayUserList('),
         /* playSound with its volume lookup (_lmSoundChannel), up to the next method; not the commented-out copy before it */
         sound: cut4('\n        playSound(audio) {\n', '        setFBIDs() {'),
-        spawn: cut4('        onPlayerSpawn() {\n', '        onPlayerDeath() {\n'),
+        spawn: cut4('        onPlayerSpawn() {\n', '        onPlayerDeath(late) {\n'),
         playTrig: cut4('        _lmPlayButton(sel) {\n', '        _lmQuickAudit('),
         resp: cut4('        autoResp() {\n', '        setAutoResp() {'),
         menu: cut4('        showMenu(value) {\n', '        escapeHTML: function'),

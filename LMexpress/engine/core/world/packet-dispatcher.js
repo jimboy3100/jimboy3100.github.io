@@ -387,6 +387,14 @@
                     this._lmRejectPkt();
                 return;
             }
+            /* #232 ARCH-03 D5: a respawn within Expanding Land's 650 ms deferred death finalises
+             * that death first, for the life it ended (own-cell-lifecycle.ts _lmElDeathFlush) */
+            if (!this.play && this._lmElDeathLife != null) {
+                var _lmFlushSock = this.socket, _lmFlushSeq = this._connectSeq;
+                this._lmElDeathFlush();
+                if (this.socket !== _lmFlushSock || this._connectSeq !== _lmFlushSeq)
+                    return;
+            }
             /* Grey-cell fix: when spawn confirmation arrives, flush
              * ALL remaining stale cells and open the gate so the
              * next opcode-16 (force_full_diff from server) populates

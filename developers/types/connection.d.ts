@@ -921,6 +921,9 @@ interface LmConnection {
     _lmPingWait?: { seq: number; socket: WebSocket | null; sent: Record<string, number>; count: number; hist?: number[] | undefined } | undefined;
     /* LMexpress/engine/core/world/own-cell-lifecycle.ts */
     _elDeathUiTimer?: number | null | undefined;
+    /* #232 ARCH-03 D5: the life whose deferred Expanding Land death is still to be finalised */
+    _lmElDeathLife?: number | null | undefined;
+    _lmElDeathFlush(): boolean;
     _lmOwnCellAdopt(cell: LmCell, color: string | null, rawServerColor: string | null): void;
     _lmOwnColorsRestore(): void;
     _lmOwnDeathCheck(): void;

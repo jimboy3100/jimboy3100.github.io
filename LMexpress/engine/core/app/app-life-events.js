@@ -248,7 +248,10 @@
             }
             waitForPlayerColor();
         },
-        onPlayerDeath() {
+        /* late (#232 ARCH-03 D5): Expanding Land's deferred death of the ended life, finalised
+         * because a respawn was acknowledged first (own-cell-lifecycle.ts _lmElDeathFlush): its
+         * consequences, but no auto-respawn (the player respawns already) */
+        onPlayerDeath(late) {
             /* Cancels a pending onPlayerSpawn() retry and pending spawn effect from this life. */
             this._lmSpawnGen = (this._lmSpawnGen || 0) + 1;
             this._lmMetaSentKey = null;
@@ -414,7 +417,7 @@
                         console.log('[MB] Main player died, auto-switched to spect ' + window.multiboxPlayerEnabled);
                         if ((typeof lmEffectiveAutoRespawn === 'function' ? lmEffectiveAutoRespawn() :
                             (typeof defaultmapsettings !== 'undefined' && defaultmapsettings.autoResp === true && defaultmapsettings.mbAutoRespawn === true)) &&
-                            !window._lmReplayQuiet &&
+                            !window._lmReplayQuiet && !late &&
                             typeof this.autoResp === 'function') {
                             this.autoResp();
                         }
@@ -423,7 +426,8 @@
                 }
             }
             // No surviving spects — solo death handling
-            this.autoResp();
+            if (!late)
+                this.autoResp();
         },
         /* The life of the player you control ended (the main player's or a multibox unit's,
          * spect.js terminate), or nothing of ours lives any more: Pause (R) and permanent feed end

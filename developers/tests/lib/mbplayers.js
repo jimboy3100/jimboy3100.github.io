@@ -92,7 +92,7 @@ function scene(o) {
         'var application = window.application = { menuShown: 0, menuHidden: 0, autoResps: 0, mbSlots: [0, 1], selectedProfile: 0, selectedOldProfile: 1, skins: [], preloaded: [],\n' +
         ' showMenu() { this.menuShown++; }, hideMenu() { this.menuHidden++; }, autoResp() { this.autoResps++; }, cacheCustomSkin(nick) { this.skins.push(nick); },\n' +
         ' setPlayerSettings() { }, saveProfileFields() { }, setProfile() { this.ensureMbSlots(); }, setProfileboxShadow() { }, eraseProfileboxShadow() { },\n' +
-        ' onPlayerDeath() {\n' + C.deathSwitch + '\nthis.autoResp();\n}' + (opts.app ? ',\n' + C.app : '') + ' };\n' +
+        ' onPlayerDeath(late) {\n' + C.deathSwitch + '\nif (!late) this.autoResp();\n}' + (opts.app ? ',\n' + C.app : '') + ' };\n' +
         'window.Unit = class Unit { constructor(n, player, op) { this.number = n; this.player = player === true; this.active = null; this.playerCellIDs = [];\n' +
         ' this.slotId = this.player && op && op.slotId >= 2 ? op.slotId : 0; this.slotEpoch = this.slotId ? op.slotEpoch : 0;\n' +
         ' this.connectionGeneration = 1; this.openSecond = false; this.playerScore = 0; this.open = true; this.spawnRequests = 0; this.connects = 0; this.socket = {}; this.connectionOpened = true; }\n' +

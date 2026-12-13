@@ -61,6 +61,19 @@
                     var _elDeadClient =
                         this;
 
+                    /*
+                     * #232 ARCH-03 D5: the life this death ends. Its death is
+                     * finalised once and for this life only: by the timer
+                     * below, or at once by _lmElDeathFlush when a respawn is
+                     * acknowledged within the 650 ms (opcode 32, before the
+                     * new life is counted). Never for the new life.
+                     */
+                    var _elDeadLife =
+                        this._lmLife || 0;
+
+                    this._lmElDeathLife =
+                        _elDeadLife;
+
 
                     /*
                      * Regardless of which death packet arrived first,
@@ -153,11 +166,31 @@
 
 
                                 /*
+                                 * Finalised already: a respawn came first
+                                 * (_lmElDeathFlush), or a later death took
+                                 * this timer's place.
+                                 */
+                                if (
+                                    _elDeadClient
+                                        ._lmElDeathLife !==
+                                    _elDeadLife
+                                ) {
+                                    return;
+                                }
+
+                                _elDeadClient
+                                    ._lmElDeathLife =
+                                    null;
+
+
+                                /*
                                  * If already alive again, this death belongs
                                  * to an old generation. Do nothing.
                                  */
                                 if (
                                     _elDeadClient.play ||
+                                    (_elDeadClient._lmLife || 0) !==
+                                        _elDeadLife ||
                                     !_isExpandingLandClient(
                                         _elDeadClient
                                     )
@@ -318,6 +351,25 @@
                     }
                 }
             }
+        },
+        /* #232 ARCH-03 D5: a respawn acknowledged (opcode 32) while Expanding Land's deferred death
+         * (650 ms, _lmOwnDeathCheck) still waits. That death belongs to the ended life: it is
+         * finalised now, once, before the new life is counted (stats, match history, the death and
+         * playerDied events, the relay death, lifeEnded), without the death screen or auto-respawn
+         * (the player respawns already). A server change in between ends that life without a death,
+         * as the timer does. Returns whether a death was finalised. */
+        _lmElDeathFlush() {
+            var deadLife = this._lmElDeathLife;
+            if (deadLife == null || this.play) return false;
+            this._lmElDeathLife = null;
+            if (this._elDeathUiTimer) {
+                clearTimeout(this._elDeathUiTimer);
+                this._elDeathUiTimer = null;
+            }
+            window._elDeathUiLockedUntil = 0;
+            if ((this._lmLife || 0) !== deadLife || !_isExpandingLandClient(this)) return false;
+            application.onPlayerDeath(true);
+            return true;
         },
         /* "My custom colour" turned off: the own cells got the profile colour when they were
          * added and the server sends a cell's colour only then, so they kept it until the next

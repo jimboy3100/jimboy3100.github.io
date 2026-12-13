@@ -200,7 +200,8 @@ interface LmApplication {
     create(): void;
     onCreate(): void;
     onPlayerSpawn(): void;
-    onPlayerDeath(): void;
+    /* late: Expanding Land's deferred death finalised after a respawn was acknowledged (no auto-respawn) */
+    onPlayerDeath(late?: boolean): void;
     /* lost: the life ended (not only the focus moved) */
     _lmLifeInputEnd(lost?: boolean): void;
     _lmCreateTimer?: number;

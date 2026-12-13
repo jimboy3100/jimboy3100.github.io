@@ -473,6 +473,8 @@ interface LmRelaySocket extends WebSocket {
     _lmOpenOwner?: boolean;
     _lmAltFullMode?: boolean;
     sockets?: readonly (string | { readonly readyState: number; readonly isOpened?: () => boolean } | null | undefined)[];
+    /* #228: the wrapper's Agile-only teammates given to the application again (its list emptied, the room stayed) */
+    replayAgileOnlyPeers?(): number;
 }
 /* a way to the team relay: window.ogarioWS (the standby-server wrapper, page global) or our socket */
 interface LmRelayRoute { readonly readyState: number; send(data: ArrayBuffer): void; sendWaveNow?(data: ArrayBuffer): LmWaveSubmission | null; sendExtPos30Now?(data: ArrayBuffer): boolean; sendSpfxNow?(data: ArrayBuffer): boolean; sendAltCmdNow?(data: ArrayBuffer): boolean; sendVoiceNow?(data: ArrayBuffer): boolean; canSendChat?(): boolean; sendChatNow?(data: ArrayBuffer): boolean; sendAgileOnly?(data: ArrayBuffer): void; hasLegacyDeltaPeers?(): boolean }

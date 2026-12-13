@@ -1887,6 +1887,29 @@ if (!window.recovery) {
             }
             return false;
         }.bind(this);
+        /* #228: the application emptied its team list while the team room stays (a new party on the same
+         * server: app-server-session.ts createServerToken). The relay keys the room by server token and clan tag
+         * and sends no new roster for the same room, so the Agile-only teammates still shown here are given to
+         * the application again: their stored metadata, quadrant and position, as at their promotion. Nothing is
+         * sent to either relay. Returns how many (at most the 250 Agile peers). */
+        this.replayAgileOnlyPeers = function () {
+            if (_lmClosed || self._lmClosed || self._lmAltFullMode)
+                return 0;
+            var shown = 0;
+            var keys = Object.keys(altBufferedPeers);
+            for (var ri = 0; ri < keys.length; ri++) {
+                var e = altBufferedPeers[Number(keys[ri])];
+                if (!e || !e.agileOnly || !e.meta)
+                    continue;
+                emitSynthetic(e.meta);
+                if (e.quad)
+                    emitSynthetic(e.quad);
+                if (e.pos)
+                    emitSynthetic(e.pos);
+                shown++;
+            }
+            return shown;
+        }.bind(this);
         this.send = function (data) {
             var message = new DataView(data);
             if (self._lmClosed || !message.byteLength)

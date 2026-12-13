@@ -173,6 +173,11 @@
                      * too, goes out again), chat users and target; the world's cells and the game's life stay */
                     this._lmRelayFlush();
                     this.flushSkinsMap();
+                    /* #228: the team room (server token, clan tag) stays and the relay sends no new roster for it:
+                     * the Agile-only teammates the relay wrapper shows come back to the emptied list */
+                    var relay = this.socket;
+                    if (relay && typeof relay.replayAgileOnlyPeers === 'function')
+                        relay.replayAgileOnlyPeers();
                 }
             }
             else {
