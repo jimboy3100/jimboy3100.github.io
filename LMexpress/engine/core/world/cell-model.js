@@ -911,7 +911,14 @@ function lmAccessoryPaint(style, img, name, a, x, y, w, h) {
             },
             /* draw's Canvas2D paint (a GPU-drawn cell: only what goes around its GPU body) */
             this.paint = /** @this {LmCell} @param {CanvasRenderingContext2D} style @param {boolean} [cellMoved] */ function (style, cellMoved) {
-                style.save();
+                /* the save of style that the finally below restores. A live GPU-drawn cell writes to
+                 * style itself only where _lmSv is set below (badge or effect, teammate indicator,
+                 * merge timer or chat bubble with no overlay canvas; its opponent band saves on its
+                 * own): its save is made there, so a dense frame's cells skip one save and restore
+                 * each (a pair with no change between gives back the same state) (#233 DLM-06) */
+                var _lmSv = !this._webglRendered || !!this.removed;
+                if (_lmSv)
+                    style.save();
                 try {
                     if (this.removed) {
                         style.globalAlpha *= 1 - this.alpha;
@@ -961,6 +968,10 @@ function lmAccessoryPaint(style, img, name, a, x, y, w, h) {
                         var _onFg = drawRender._lmLabelsOnFg(this);
                         if (_fbImg || _spFx) {
                             var _fg1 = drawRender._lmFgFor(style), _c1 = _fg1 || style;
+                            if (!_fg1 && !_lmSv) {
+                                style.save();
+                                _lmSv = true;
+                            }
                             try {
                                 if (_fbImg) {
                                     var _a1 = _c1.globalAlpha;
@@ -1900,6 +1911,10 @@ function lmAccessoryPaint(style, img, name, a, x, y, w, h) {
                         /* WebGL cell: on the overlay canvas above the GL layer (this.ctx is
                          * below it), with this cell's transform and alpha */
                         var _fgT = _wasWebGL ? drawRender._lmFgFor(style) : null;
+                        if (!_fgT && !_lmSv) {
+                            style.save();
+                            _lmSv = true;
+                        }
                         try {
                             drawRender.drawTeammatesInd(_fgT || style, this.x, this.y, y, this);
                         }
@@ -1982,6 +1997,10 @@ function lmAccessoryPaint(style, img, name, a, x, y, w, h) {
                             if (_mergeOn)
                                 _mergeOn = this.setMass(this.size);
                             var _fg2 = drawRender._lmFgFor(style), _c2 = _fg2 || style;
+                            if (!_fg2 && !_lmSv) {
+                                style.save();
+                                _lmSv = true;
+                            }
                             var _a2 = _c2.globalAlpha;
                             try {
                                 if (defaultSettings.textAlpha != 1)
@@ -2017,7 +2036,8 @@ function lmAccessoryPaint(style, img, name, a, x, y, w, h) {
                                 _fgN.restore();
                         }
                         finally {
-                            style.restore();
+                            if (_lmSv)
+                                style.restore();
                         }
                     }
                 }
