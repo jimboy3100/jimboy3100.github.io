@@ -4029,6 +4029,10 @@ const p1Lobby = (c) => {
         const src = fs.readFileSync(path.join(_lmResolvePath('LMexpress'), 'engine/spect/unit-own.js'), 'utf8').replace(/\r\n/g, '\n');
         const at = src.indexOf('        _lmCellOf(ids, rawId, id) {'), body = at >= 0 ? src.slice(at, src.indexOf('\n        },', at)) : '';
         check('long sessions: Spect._lmCellOf reads LM.indexedCells with Reflect.get (no keyed load of a new id string: its feedback kept every string in Chrome)', !!body && /Reflect\.get\(legendmod\.indexedCells, '' \+ id\)/.test(body) && !/indexedCells\[/.test(body), body.slice(0, 120));
+        /* the same in _lmIdsFor's check of the raw map against a replaced index: its callback's keyed
+         * load of each entry's new id string held 24090 strings after the bench world's start */
+        const at2 = src.indexOf('        _lmIdsFor() {'), body2 = at2 >= 0 ? src.slice(at2, src.indexOf('\n        },', at2)) : '';
+        check('long sessions: Spect._lmIdsFor checks its raw map against a replaced LM.indexedCells with Reflect.get (no keyed load of a new id string)', !!body2 && /Reflect\.get\(idx, '' \+ c\.id\)/.test(body2) && !/idx\[/.test(body2), body2.slice(0, 160));
     }
     /* SP-10..SP-13: relay close independence, delayed multibox calibration raw-frame preservation,
      * duplicate spawn pending cleanup, and real gameplay closeConnection isolation */
