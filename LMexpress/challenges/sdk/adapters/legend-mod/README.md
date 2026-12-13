@@ -13,7 +13,7 @@ It reports raw observations (`../../spec/observations.md`) to the core's evidenc
 (`DailyTrophies.evidenceBuilder`), which builds every canonical message. What stays here is Legend
 Mod's and Agar.io's:
 
-- the descriptor (offers, mode `agario.ffa` plus `agario.teams` and `agario.battleroyale` for competition, adapter version 10, `supportedMinor` 11; `agario.experimental` for Experimental days, `expandingland.ffa` for Expanding Land days) and the reasons
+- the descriptor (offers, mode `agario.ffa` plus `agario.teams` and `agario.battleroyale` for competition, adapter version 11, `supportedMinor` 11; `agario.experimental` for Experimental days, `expandingland.ffa` for Expanding Land days) and the reasons
   for what is unavailable (below);
 - Agar.io's numbers: at most 16 own cells, a split request's new cells within 1 s, a virus pop's
   within 500 ms, the own row of a leaderboard fresh for 3 s (the collector's `RANK_GAP`);
@@ -34,7 +34,7 @@ one transaction in each of two seeded sessions, and D17's new steps).
 `LMTrophyAdapter.v2Descriptor` holds the API 2 collector's offers (`source.agario.ffa`, `evidence.*`),
 negotiated by `live-game.ts` for API 2 days, so Legend Mod's offers have one place.
 
-## Offers (mode `agario.ffa`, revision 1 except `rank.fresh`, `observe.source` and `observe.input` revision 2, adapter version 10, `supportedMinor` 11)
+## Offers (mode `agario.ffa`, revision 1 except `rank.fresh`, `observe.source` and `observe.input` revision 2, adapter version 11, `supportedMinor` 11)
 
 | Capability | From the collector |
 | --- | --- |
@@ -254,9 +254,16 @@ it only while the main connection plays official Agar.io Experimental (`gameMode
 The same hooks, lives and records as FFA apply. Offered there as well: `lifecycle`, `ownership`, `source.agario.live`,
 `world.mass`, `world.cells`, `world.interval`, `consumption.own`, `rank.fresh`, `rank.listed`, the families `observe.source`,
 `observe.units`, `observe.own-cells`, `observe.cell-deltas`, `observe.consumption`, `observe.input`, `observe.dyinglight`,
-`observe.strategy-local` and `assistance.none`. Not offered there: `combat.*`, `merge.natural`, `interference`, `split.confirmed`
-and `virus.remote` (their checks treat every spiked cell as a virus, and Experimental's mothercells are spiked cells
-the protocol does not tell apart), `observe.clan-ffa` (an FFA arena), `observe.party` and the competition view.
+`observe.strategy-local` and `assistance.none`, and since adapter 11 (#223 stall-modes) `combat.eats` and `combat.accounting`.
+Not offered there: `merge.natural`, `interference`, `split.confirmed` and `virus.remote` (their checks treat every spiked
+cell as a virus, and Experimental's mothercells are spiked cells the protocol does not tell apart), `observe.clan-ffa`
+(an FFA arena), `observe.party` and the competition view.
+
+Why the accounting is correct in Experimental: its records name only player and own cells (`enemy`, `merge`, `loss`),
+never a spiked cell, so the virus/mothercell ambiguity does not reach them. A spiked cell that eats an own cell is an
+eater of role `other` (a flaw): that transaction, and the settlement of its segment, is incomplete. An own cell that
+leaves without an eat record makes its update incomplete as well (`unexplained`). A stall is a late world update over
+the same ordered WebSocket, never a lost one, so a stall after complete transactions settles complete exactly as in FFA.
 
 ## Expanding Land (contract 1.10.0, `source.expandingland.live`, #223)
 
@@ -274,9 +281,15 @@ else the reason is `server` or `mode`. Agar.io days are never tracked there, and
   for a whole board of a LegendWorld connection only (`packet-dispatcher.ts` `_lmOp49`); `rank.fresh` keeps its 3 s bound.
 - Offered there: `lifecycle`, `ownership`, `world.mass`, `world.cells`, `world.interval`, `consumption.own`, `rank.fresh`,
   `rank.listed`, `observe.source` (game `expandingland`, border `null`: the map grows by tier), `observe.own-cells`,
-  `observe.dyinglight` and `assistance.none`. Not offered: the combat, split and virus guarantees and the unit, cell
-  delta, consumption and input families (not certified on Expanding Land), clan, party, competition and the Full Map
-  strategy sample.
+  `observe.dyinglight` and `assistance.none`, and since adapter 11 (#223 stall-modes) `combat.eats` and
+  `combat.accounting`: the same world update path as Agar.io (opcode 16 sends an eat record for every eat, merges
+  included), so a stall after complete transactions settles complete and an own cell that leaves unseen, or is eaten
+  by a spiked cell (a mothercell can eat player cells), makes the settlement incomplete. Caveat: `enemy` proves only a
+  remote cell that is not food, a virus or ejected mass; a server bot's cell, and the rare potion loot cell (three per
+  hourly wave, one minute each), arrive as ordinary cells and count as such (no published day reads Expanding Land
+  combat records; Day 10 r3 requires the accounting only for its settled-stall rule). Not offered: the split and virus
+  guarantees, `merge.natural` and `interference`, and the unit, cell delta, consumption and input families (not
+  certified on Expanding Land), clan, party, competition and the Full Map strategy sample.
 - Read only: the collector reads the connection as it does on Agar.io and sends nothing. Expanding Land's own daily
   rewards and challenges (`agar-actions.ts` `_lmDailyChallenges` / `claimDailyChallenge`, `proto-account.ts`,
   `modules/economy/`) are not touched, and neither is the LegendWorld protocol.
@@ -284,6 +297,8 @@ else the reason is `server` or `mode`. Agar.io days are never tracked there, and
 ## Opt-in Party-local descriptor (contract 1.5.0, #223)
 
 Only API 3 days explicitly requiring source.agario.party-local select partyLocalDescriptor and mode agario.party. Own mass, own rank, consumption and sent input observations use the same collector, with a party token and a count of recent alive non-self relay entries. Claims are not game ownership. A token change ends the current observed life; the FFA and API 2 paths are unchanged. Strict cooperative capabilities remain unavailable. Official Party capture certification is pending.
+
+Version 7-party-local (#223 stall-modes) adds `combat.eats` and `combat.accounting`, from the same world update path as FFA: a teammate is a remote owner like any other (nothing proves party membership), a spiked eater of an own cell or an own cell that leaves without an eat record makes the transaction and its segment's settlement incomplete, and a stall after complete transactions settles complete. The collector still selects this descriptor only for a day requiring `source.agario.party-local`, so the static match of an FFA day's requirements here (Day 5 since 7-party-local) tracks nothing in Party.
 
 ## Competition (contract 1.5.0, `observe.mode-competition`, #223)
 

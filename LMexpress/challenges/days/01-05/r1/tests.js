@@ -14,7 +14,7 @@ const kit = require('../../../../../developers/tests/lib/trophy-day-kit.js');
         { label: 'in Legend Mod FFA', descriptor: A.descriptor, mode: A.mode, ok: true },
         { label: 'in Experimental', descriptor: A.descriptor, mode: A.experimentalMode, ok: false },
         { label: 'in Teams', descriptor: A.descriptor, mode: 'agario.teams', ok: false },
-        { label: 'with the Party-local descriptor', descriptor: A.partyLocalDescriptor, mode: A.partyLocalMode, ok: false }
+        { label: 'with the Party-local descriptor (static match since adapter 7-party-local; the collector selects that descriptor only for a day requiring source.agario.party-local, so this day is never tracked in Party)', descriptor: A.partyLocalDescriptor, mode: A.partyLocalMode, ok: true }
     ]);
     k.eq('rank.fresh is required at revision 2 (the outside-the-top-ten marker)', day.requiredCapabilities.find(c => c.id === 'rank.fresh').minimumRevision, 2);
 

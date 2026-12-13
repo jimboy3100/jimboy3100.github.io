@@ -60,7 +60,8 @@ const LM_CLAN: readonly string[] = ['observe.clan-ffa'];
 const LM_B1: readonly string[] = ['assistance.none', 'observe.dyinglight', 'observe.strategy-local'];
 interface LmAdapterApi {
     readonly mode: string; readonly experimentalMode: string; readonly expandingLandMode: string; readonly descriptor: TrophyAdapterDescriptor; readonly v2Descriptor: TrophyAdapterDescriptor;
-    createLegendModAdapter(o: { session: string; mono(): number; status(): LmStatus; assistance?(): TrophyAssistanceView }): LmHandle;
+    readonly partyLocalMode: string; readonly partyLocalDescriptor: TrophyAdapterDescriptor;
+    createLegendModAdapter(o: { session: string; partyLocal?: boolean; mono(): number; status(): LmStatus; assistance?(): TrophyAssistanceView }): LmHandle;
 }
 /* the adapter with the core it builds on (one realm); while trace is set every message an adapter
  * publishes is appended to it in canonical form (E: the equivalence golden) */
@@ -69,7 +70,7 @@ function lmAdapter(): LmAdapterApi {
     const A = (new Function(read(CORE + '.js') + '\n' + read(ADAPTER + '.js') + '\nreturn LMTrophyAdapter;') as () => unknown)() as LmAdapterApi;
     return Object.freeze({
         ...A,
-        createLegendModAdapter(o: { session: string; mono(): number; status(): LmStatus; assistance?(): TrophyAssistanceView }): LmHandle {
+        createLegendModAdapter(o: { session: string; partyLocal?: boolean; mono(): number; status(): LmStatus; assistance?(): TrophyAssistanceView }): LmHandle {
             const h = A.createLegendModAdapter(o), tag = 'h' + (++traced) + ' ';
             const adapter: TrophyGameEvidenceAdapter = Object.freeze({
                 descriptor: h.adapter.descriptor,
@@ -1031,7 +1032,7 @@ async function candidateTests(): Promise<void> {
     const descs = [0, 1].map(i => json('LMexpress/challenges/days/01-0' + (i + 1) + '/r1/description.json') as { date: string; revision: number; apiVersion: number; capabilities: string[]; trials: { slot: number }[] });
     const calendar = Array.from({ length: 31 }, (_, i) => '01-' + String(i + 1).padStart(2, '0'));
     check('K4 the 31 January categories are published once each in date order (revision 2 for January 11 and 12 and the categories revised by the #223 reachability review, never January 12 revision 1, revision 1 otherwise); January 1 and 2 are API 3 descriptions listing their requirements, five trials',
-        manifest.schemaVersion === 1 && manifest.days.map(d => d.date + '/r' + d.revision).join() === calendar.map(d => d + '/r' + (['01-11', '01-14', '01-24', '01-25', '01-28', '01-30', '01-31'].indexOf(d) >= 0 ? 3 : ['01-01', '01-02', '01-03', '01-04', '01-05', '01-06', '01-07', '01-08', '01-09', '01-10', '01-11', '01-12', '01-14', '01-15', '01-16', '01-17', '01-19', '01-20', '01-21', '01-22', '01-23', '01-24', '01-25', '01-28', '01-30', '01-31'].indexOf(d) >= 0 ? 2 : 1)).join() &&
+        manifest.schemaVersion === 1 && manifest.days.map(d => d.date + '/r' + d.revision).join() === calendar.map(d => d + '/r' + (['01-07', '01-08', '01-10', '01-11', '01-14', '01-24', '01-25', '01-28', '01-30', '01-31'].indexOf(d) >= 0 ? 3 : ['01-01', '01-02', '01-03', '01-04', '01-05', '01-06', '01-07', '01-08', '01-09', '01-10', '01-11', '01-12', '01-14', '01-15', '01-16', '01-17', '01-19', '01-20', '01-21', '01-22', '01-23', '01-24', '01-25', '01-28', '01-30', '01-31'].indexOf(d) >= 0 ? 2 : 1)).join() &&
         descs.every((d, i) => d.date === '01-0' + (i + 1) && d.revision === 1 && d.apiVersion === 3 && d.trials.length === 5 &&
             [...d.capabilities].sort().join() === (days[i] as TrophyGroupedDay).requiredCapabilities.map(c => c.id).sort().join()) &&
         !manifest.days.some(d => d.date === '01-12' && d.revision === 1) &&
@@ -1073,7 +1074,7 @@ async function candidateTests(): Promise<void> {
     for (const date of ['02-30', '04-31', '06-31', '13-01']) { try { await S.readDay(fileT, date, sig); cycle.push(date + ' accepted'); } catch (e) { /* no such date */ } }
     const mid = Date.UTC(2026, 11, 13);
     if (S.today(new Date(mid - 1)) !== '12-12' || S.today(new Date(mid)) !== '12-13' || S.today(new Date(Date.UTC(2027, 0, 1) - 1)) !== '12-31' || S.today(new Date(Date.UTC(2027, 0, 1))) !== '01-01') cycle.push('utc midnight');
-    check('K4d the monthly cycle: day N of any month resolves category 01-N of the manifest at its revision (12-13 -> 01-13, 1 at r2, 12 at r2, 11, 28, 30 and 31 at r3, February, 29-31, year end); no category for a date a month lacks; the day changes at 00:00 UTC', cycle.length === 0, cycle);
+    check('K4d the monthly cycle: day N of any month resolves category 01-N of the manifest at its revision (12-13 -> 01-13, 1 at r2, 12 at r2, 7, 8, 10, 11, 14, 24, 25, 28, 30 and 31 at r3, February, 29-31, year end); no category for a date a month lacks; the day changes at 00:00 UTC', cycle.length === 0, cycle);
     /* through the SDK runtime with an adapter that offers everything they need: frames they accept */
     for (let i = 0; i < 3; i++) {
         const day = days[i] as TrophyGroupedDay, ids = JAN[i] as readonly string[];
@@ -3269,16 +3270,16 @@ async function b1CapabilityTests(): Promise<void> {
     check('B1-6 source.agario.experimental (1.9.0): needs minor 9; offered by Legend Mod in agario.experimental only, with the Experimental set; January 7 plus it negotiates in Experimental, never in FFA; January 1 and 2 negotiate in FFA as before',
         C.negotiate(REQ(['source.agario.experimental']), xOffer, 'm').ok && !C.negotiate(REQ(['source.agario.experimental']), { ...xOffer, supportedMinor: 8 }, 'm').ok &&
         A.descriptor.capabilities.find(c => c.id === 'source.agario.experimental')!.modes.join() === 'agario.experimental' &&
-        exp === 'assistance.none,consumption.own,lifecycle,observe.cell-deltas,observe.consumption,observe.dyinglight,observe.input,observe.own-cells,observe.source,observe.strategy-local,observe.units,ownership,rank.fresh,rank.listed,source.agario.experimental,source.agario.live,world.cells,world.interval,world.mass' &&
+        exp === 'assistance.none,combat.accounting,combat.eats,consumption.own,lifecycle,observe.cell-deltas,observe.consumption,observe.dyinglight,observe.input,observe.own-cells,observe.source,observe.strategy-local,observe.units,ownership,rank.fresh,rank.listed,source.agario.experimental,source.agario.live,world.cells,world.interval,world.mass' &&
         C.negotiate(xNeed, A.descriptor, 'agario.experimental').ok && !C.negotiate(xNeed, A.descriptor, 'agario.ffa').ok && !C.negotiate(xNeed, A.descriptor, 'agario.teams').ok &&
         A.experimentalMode === 'agario.experimental' && olds.every(dd => C.negotiate(dd.requiredCapabilities, A.descriptor, A.mode).ok), exp);
     /* contract 1.10.0 (#223, Day 10): the official Expanding Land FFA server, its own mode */
     const land = A.descriptor.capabilities.filter(c => c.modes.includes('expandingland.ffa')).map(c => c.id).sort().join();
     const lNeed = REQ(['consumption.own', 'lifecycle', 'ownership', 'rank.fresh', 'source.expandingland.live', 'world.interval', 'world.mass']);
-    check('B1-7 source.expandingland.live (1.10.0): needs minor 10; offered by Legend Mod in expandingland.ffa only, with the Expanding Land set (no Agar.io source, combat, split, virus, units, clan, party, competition or Full Map sample); a day requiring it never negotiates on Agar.io, and Agar.io days never in expandingland.ffa',
+    check('B1-7 source.expandingland.live (1.10.0): needs minor 10; offered by Legend Mod in expandingland.ffa only, with the Expanding Land set (no Agar.io source, merge.natural, interference, split, virus, units, clan, party, competition or Full Map sample; combat.eats and combat.accounting since adapter 11); a day requiring it never negotiates on Agar.io, and Agar.io days never in expandingland.ffa',
         C.negotiate(REQ(['source.expandingland.live']), offer(['source.expandingland.live'], 10), 'm').ok && !C.negotiate(REQ(['source.expandingland.live']), offer(['source.expandingland.live'], 9), 'm').ok &&
         A.descriptor.capabilities.find(c => c.id === 'source.expandingland.live')!.modes.join() === 'expandingland.ffa' && A.expandingLandMode === 'expandingland.ffa' &&
-        land === 'assistance.none,consumption.own,lifecycle,observe.dyinglight,observe.own-cells,observe.source,ownership,rank.fresh,rank.listed,source.expandingland.live,world.cells,world.interval,world.mass' &&
+        land === 'assistance.none,combat.accounting,combat.eats,consumption.own,lifecycle,observe.dyinglight,observe.own-cells,observe.source,ownership,rank.fresh,rank.listed,source.expandingland.live,world.cells,world.interval,world.mass' &&
         C.negotiate(lNeed, A.descriptor, 'expandingland.ffa').ok && ['agario.ffa', 'agario.experimental', 'agario.teams'].every(m => !C.negotiate(lNeed, A.descriptor, m).ok) &&
         olds.every(dd => !C.negotiate(dd.requiredCapabilities, A.descriptor, 'expandingland.ffa').ok), land);
     /* #223 B1: the UTC day boundaries a rollover in a live game relies on (live-trophies.js G4r: the same-game restart) */
@@ -3319,6 +3320,41 @@ async function b1CapabilityTests(): Promise<void> {
         C.negotiate([{ id: 'observe.input', minimumRevision: 2 }, { id: 'observe.source', minimumRevision: 2 }], A.descriptor, A.mode).ok, [ins(d2), ins(d1), ins(dOld), devValid]);
     check('B1-10 observe.source revision 2 (1.11.0): the border reaches the day in the frame of the positions (raw minX, minY, maxX, maxY), for revision 1 days too (it was always allowed); positions are placed on the map from it',
         bord(d2) === '-7071,-7000,7071,7142' && bord(d1) === '-7071,-7000,7071,7142', [bord(d2), bord(d1)]);
+    /* #223 stall-modes: combat.accounting in Experimental, Expanding Land and Party-local (adapter 11, 7-party-local). The
+     * same builder settles a segment complete at a stall after complete transactions only: a spiked cell (role other)
+     * eating an own cell, or an own cell that left without an eat record, makes the segment incomplete */
+    const settleRun = (mode: string, partyLocal: boolean, source: string): string => {
+        const clock = { t: 1000 }, raw: TrophyEvidenceMessage[] = [];
+        const st: LmStatus = { scope: 'local', mode, eligible: true, reason: '' };
+        const h = A.createLegendModAdapter({ session: 'M', mono: () => clock.t, status: () => st, ...(partyLocal ? { partyLocal: true } : {}) });
+        const ids = ['combat.accounting', 'combat.eats', 'lifecycle', 'ownership', source];
+        if (!C.negotiate(REQ(ids), h.adapter.descriptor, mode).ok) return 'refused';
+        h.adapter.subscribe({ contractMajor: 1, contractMinor: h.adapter.descriptor.supportedMinor, generation: 'sm' + mode, capabilities: REQ(ids) }, { publish(m) { raw.push(m); } });
+        const r = lmDriver(h, raw, clock);
+        r.rec({ kind: 'life.start', joined: false });
+        pk(r, 1, [1, 100]); pk(r, 2, [1, 100], [eatX(7, 1, 'player', 'own', 20)]);
+        r.wait(700); r.rec({ kind: 'gap', reason: 'stall' });
+        pk(r, 3, [1, 120]); pk(r, 4, [1, 120, 2, 50]); pk(r, 5, [1, 120], [eatX(2, 9, 'own', 'other', 50)]);
+        r.wait(700); r.rec({ kind: 'gap', reason: 'stall' });
+        pk(r, 6, [1, 120, 3, 40]); pk(r, 7, [1, 120], [], { unexplained: true });
+        r.wait(700); r.rec({ kind: 'gap', reason: 'stall' });
+        pk(r, 8, [1, 120]);
+        return raw.filter(m => m.kind === 'lifecycle' && m.transition === 'combat.settled').map(m => m.kind === 'lifecycle' && m.transition === 'combat.settled' ? String(m.complete) : '').join();
+    };
+    const sx = settleRun(A.experimentalMode, false, 'source.agario.experimental'), sl = settleRun(A.expandingLandMode, false, 'source.expandingland.live');
+    const sp = settleRun(A.partyLocalMode, true, 'source.agario.party-local');
+    const modeOf = (d: TrophyAdapterDescriptor, id: string): string => (d.capabilities.find(c => c.id === id) || { modes: [] as readonly string[] }).modes.join();
+    const r3 = ['01-07', '01-08', '01-10'].map(date => (json('LMexpress/challenges/days/' + date + '/r3/description.json') as { capabilities: string[] }).capabilities);
+    check('B1-11 combat.accounting in Experimental, Expanding Land and Party-local (adapter 11, 7-party-local): offered there with combat.eats (merge.natural and interference still not); a stall after complete transactions settles complete, a spiked eater of an own cell (role other) or an unexplained own removal settles incomplete; Days 7, 8 and 10 r3 negotiate in their modes only',
+        [sx, sl, sp].every(x => x === 'true,false,false') && A.descriptor.adapterVersion === '11' && A.partyLocalDescriptor.adapterVersion === '7-party-local' &&
+        modeOf(A.descriptor, 'combat.accounting') === 'agario.ffa,agario.experimental,expandingland.ffa' && modeOf(A.descriptor, 'combat.eats') === 'agario.ffa,agario.experimental,expandingland.ffa' &&
+        modeOf(A.descriptor, 'merge.natural') === 'agario.ffa' && modeOf(A.descriptor, 'interference') === 'agario.ffa' &&
+        modeOf(A.partyLocalDescriptor, 'combat.accounting') === 'agario.party' && modeOf(A.partyLocalDescriptor, 'combat.eats') === 'agario.party' &&
+        C.negotiate(REQ(r3[0] as string[]), A.descriptor, A.experimentalMode).ok && C.negotiate(REQ(r3[1] as string[]), A.partyLocalDescriptor, A.partyLocalMode).ok &&
+        C.negotiate(REQ(r3[2] as string[]), A.descriptor, A.expandingLandMode).ok &&
+        r3.every(c => [A.mode, 'agario.teams'].every(m => !C.negotiate(REQ(c), A.descriptor, m).ok)) && !C.negotiate(REQ(r3[0] as string[]), A.descriptor, A.expandingLandMode).ok &&
+        !C.negotiate(REQ(r3[2] as string[]), A.descriptor, A.experimentalMode).ok && !C.negotiate(REQ(r3[1] as string[]), A.descriptor, A.partyLocalMode).ok,
+        [sx, sl, sp, modeOf(A.descriptor, 'combat.accounting'), modeOf(A.partyLocalDescriptor, 'combat.accounting')]);
 }
 
 async function main(): Promise<void> {

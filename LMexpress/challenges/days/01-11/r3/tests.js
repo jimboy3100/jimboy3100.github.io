@@ -17,7 +17,7 @@ const read=p=>fs.readFileSync(path.join(__dirname,p),'utf8');
  eq(desc.trials.reduce((n,t,i)=>n+(t.slot===i+1&&t.trophies===i+1?t.trophies:100),0),15,'five trophy tiers');
  eq(C.negotiate(day.requiredCapabilities,A.descriptor,A.mode).ok,true,'official FFA negotiation (combat.accounting with observe.strategy-local)');
  eq(C.negotiate(day.requiredCapabilities,A.descriptor,'agario.party').ok,false,'Party not negotiated');
- eq(C.negotiate(day.requiredCapabilities,A.descriptor,'agario.experimental').ok,false,'Experimental not negotiated');
+ eq(C.negotiate(day.requiredCapabilities,A.descriptor,'agario.experimental').ok,true,'Experimental matches statically since adapter 11; the collector tracks a day without source.agario.experimental only in FFA');
  eq(day.requiredCapabilities.find(x=>x.id==='observe.strategy-local').minimumRevision,1,'strategy-local revision 1 (contract 1.7.0)');
  function driver(cp=null){
   const m=day.create(cp);let seq=0,at=0,id=0,stream=1;

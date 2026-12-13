@@ -26,7 +26,7 @@ const FIXTURE = 'developers/tests/fixtures/live-day-fixture.js', FIXTURE3 = 'dev
 const PUBLISHED = Array.from({ length: 31 }, (_, i) => '01-' + String(i + 1).padStart(2, '0'));
 const REVISED = ['01-01', '01-02', '01-03', '01-04', '01-05', '01-06', '01-07', '01-08', '01-09', '01-10', '01-11', '01-12', '01-14', '01-15', '01-16', '01-17', '01-19', '01-20', '01-21', '01-22', '01-23', '01-24', '01-25', '01-28', '01-30', '01-31'];
 /* revised twice: revision 3 (the #223 settled-stall review: a stall the accounting settled complete ends no attempt) */
-const THIRD = ['01-11', '01-14', '01-24', '01-25', '01-28', '01-30', '01-31'];
+const THIRD = ['01-07', '01-08', '01-10', '01-11', '01-14', '01-24', '01-25', '01-28', '01-30', '01-31'];
 const REVISION = (category) => THIRD.indexOf(category) >= 0 ? 3 : REVISED.indexOf(category) >= 0 ? 2 : 1;
 let fail = 0;
 const check = (n, c, info) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || info === undefined ? '' : '  [' + JSON.stringify(info) + ']')); if (!c)
@@ -902,6 +902,46 @@ async function collectorTests() {
     await until(() => (el.idb.data.get('awards') || new Map()).size > 0);
     check('G4l an Expanding Land day (source.expandingland.live): nothing on Agar.io FFA or on a LegendWorld server of another host; on the official Expanding Land FFA server (mode expandingland.ffa) the same collector, adapter and SDK award slot 1', elAgar === 0 && elPrivate === 0 && [...(el.idb.data.get('awards') || new Map()).keys()].join() === 'local|2027|06-15|1', [elAgar, elPrivate, el.game().reason()]);
     await el.game().stop();
+    /* #223 stall-modes (adapter 11, 7-party-local): combat.accounting with combat.eats in Experimental, Expanding Land and
+     * Party-local, from the same world update path as FFA. A stall after complete updates settles complete (the day's next
+     * frame is seq + 2, nothing lost); a spiked eater of an own cell (a virus or an Expanding Land mothercell) settles the
+     * next stall incomplete. Before adapter 11 these days were refused as unsupported and saw no frame */
+    const stallModes = [];
+    for (const m of ['experimental', 'expandingland', 'party']) {
+        const src = m === 'experimental' ? ['source.agario.experimental', 'source.agario.live'] : m === 'expandingland' ? ['source.expandingland.live'] : ['source.agario.live', 'source.agario.party-local'];
+        const sm = page([{ date: '06-15', revision: 1 }], 'none', ['combat.accounting', 'combat.eats', 'lifecycle', 'ownership', ...src, 'world.interval', 'world.mass'].sort());
+        if (m === 'party')
+            sm.ctx['application'] = { partyToken: 'stall-room', playerID: 1, teamPlayers: [] };
+        if (m === 'expandingland') {
+            sm.conn.serverType = 'expandingland';
+            sm.conn.isLegendWorld = true;
+            sm.conn._lmElTokenHost = true;
+        }
+        sm.conn.gameMode = ':' + m;
+        const sa = own(sm, 41, 50), sb = own(sm, 42, 40);
+        sm.conn.play = true;
+        sm.conn._lmLife = 1;
+        sm.game().spawn(sm.conn);
+        await until(() => !!sm.hooks() || sm.game().reason() === 'unsupported', 5000);
+        await quiet();
+        const s0 = sm.sink.length;
+        sm.packet(h => { h.eat(sm.conn, 41, sa, 960, { id: 960, targetSize: 10, size: 10, isFood: true }); });
+        sm.packet();
+        sm.tick(1500);
+        sm.packet();
+        const spike = { id: 970, targetSize: 100, size: 100, isVirus: true };
+        sm.packet(h => { h.eat(sm.conn, 970, spike, 42, sb); sm.conn.playerCells = sm.conn.playerCells.filter(c => c !== sb); sm.conn._playerCellIDSet.delete(42); });
+        sm.tick(1500);
+        sm.packet();
+        await quiet();
+        const out = sm.sink.slice(s0).filter(e => e['kind'] === 'frame' || (e['kind'] === 'boundary' && e['reason'] === 'combat-settled'));
+        const first = out.findIndex(e => e['kind'] === 'boundary');
+        const before = out[first - 1], after = out[first + 1];
+        stallModes.push(m + ':' + out.filter(e => e['kind'] === 'boundary').map(e => String(e['complete'])).join('/') +
+            ':' + (!!before && !!after && after['kind'] === 'frame' && after['seq'] === Number(before['seq']) + 2));
+        await sm.game().stop();
+    }
+    check('G4m combat.accounting in Experimental, Expanding Land and Party-local: a stall after complete updates settles complete and the next frame is seq + 2 (nothing lost); a spiked eater of an own cell settles the next stall incomplete', stallModes.join() === 'experimental:true/false:true,expandingland:true/false:true,party:true/false:true', stallModes);
     /* no adapter (#143): its script fails to load, or loads without defining window.LMTrophyAdapter.
      * Nothing is tracked and nothing waits for it: no collector, no HUD interval, no toast, no write,
      * no evidence, no exception; the next spawn loads nothing again (the existing 5 minute retry) */

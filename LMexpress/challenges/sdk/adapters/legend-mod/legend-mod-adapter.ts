@@ -98,17 +98,23 @@ const LMTrophyAdapter: LmTrophyAdapterApi = (function () {
     const REVISION: Readonly<Record<string, number>> = Object.freeze({ 'rank.fresh': 2, 'observe.source': 2, 'observe.input': 2 });
     const competitionModes = ['agario.teams', 'agario.battleroyale'];
     /* contract 1.9.0: official Experimental (README.md "Experimental"). Offered there: what does not depend on
-     * telling a virus from a mothercell (the protocol flags both as spiked cells); not the combat, split and
-     * virus guarantees, the FFA clan arena, the party state or the competition view */
+     * telling a virus from a mothercell (the protocol flags both as spiked cells); not merge.natural, interference,
+     * the split and virus guarantees, the FFA clan arena, the party state or the competition view. Adapter 11 (#223
+     * stall-modes): combat.eats and combat.accounting too. Their records name only player cells and own cells, a
+     * spiked eater of an own cell is no kind of the contract (the update is incomplete), and the accounting settles a
+     * segment complete only when every own cell that left it was eaten by a known eater (live-game.ts commit: an own
+     * cell removed without an eat record is unexplained, an incomplete update), the same proof as in FFA */
     const EXPERIMENTAL_MODE = 'agario.experimental';
-    const EXPERIMENTAL: readonly string[] = Object.freeze(['assistance.none', 'consumption.own', 'lifecycle', 'observe.cell-deltas', 'observe.consumption',
+    const EXPERIMENTAL: readonly string[] = Object.freeze(['assistance.none', 'combat.accounting', 'combat.eats', 'consumption.own', 'lifecycle', 'observe.cell-deltas', 'observe.consumption',
         'observe.dyinglight', 'observe.input', 'observe.own-cells', 'observe.source', 'observe.strategy-local', 'observe.units', 'ownership', 'rank.fresh',
         'rank.listed', 'source.agario.live', 'world.cells', 'world.interval', 'world.mass']);
     /* contract 1.10.0: the official Expanding Land FFA server (README.md "Expanding Land"): the same committed own
-     * cells, eats and leaderboard rows (opcode 49, once a second), read only; not the Agar.io source, combat, split
-     * or virus guarantees, units, clan, party, competition or the Full Map strategy sample */
+     * cells, eats and leaderboard rows (opcode 49, once a second), read only; not the Agar.io source, merge.natural,
+     * interference, split or virus guarantees, units, clan, party, competition or the Full Map strategy sample.
+     * Adapter 11 (#223 stall-modes): combat.eats and combat.accounting, from the same world update path and eat records
+     * as Agar.io (a cell of a server bot is a remote cell: independent of every local life, never more) */
     const LAND_MODE = 'expandingland.ffa';
-    const LAND: readonly string[] = Object.freeze(['assistance.none', 'consumption.own', 'lifecycle', 'observe.dyinglight', 'observe.own-cells', 'observe.source',
+    const LAND: readonly string[] = Object.freeze(['assistance.none', 'combat.accounting', 'combat.eats', 'consumption.own', 'lifecycle', 'observe.dyinglight', 'observe.own-cells', 'observe.source',
         'ownership', 'rank.fresh', 'rank.listed', 'world.cells', 'world.interval', 'world.mass']);
     const offer = (id: string): TrophyCapabilityOffer => Object.freeze({ id, revision: REVISION[id] || 1,
         modes: Object.freeze(id === 'observe.mode-competition' ? competitionModes.slice() : id === 'source.agario.experimental' ? [EXPERIMENTAL_MODE] :
@@ -136,18 +142,21 @@ const LMTrophyAdapter: LmTrophyAdapterApi = (function () {
      * source.agario.experimental and the Experimental offers above; 1.10.0: source.expandingland.live; 1.11.0:
      * observe.source revision 2 (the raw map border) and observe.input revision 2 (the input device) */
     const descriptor: TrophyAdapterDescriptor = Object.freeze({
-        adapterId: 'legend-mod', adapterVersion: '10', contractMajor: 1, supportedMinor: 11,
+        adapterId: 'legend-mod', adapterVersion: '11', contractMajor: 1, supportedMinor: 11,
         capabilities: Object.freeze(['combat.accounting', 'combat.eats', 'consumption.own', 'interference', 'lifecycle', 'merge.natural', 'observe.cell-deltas', 'observe.clan-ffa', 'observe.consumption',
             'observe.input', 'observe.own-cells', 'observe.party', 'observe.source', 'observe.units', 'ownership', 'rank.fresh', 'rank.listed',
             'source.agario.live', 'split.confirmed', 'virus.remote', 'world.cells', 'world.interval', 'world.mass', 'observe.mode-competition',
             'observe.dyinglight', 'observe.strategy-local', 'assistance.none', 'source.agario.experimental', 'source.expandingland.live'].map(offer)),
         unavailable: Object.freeze(UNAVAILABLE.map(([id, reason]) => Object.freeze({ id, reason })))
     });
-    /* Separate opt-in descriptor: FFA days and strict cooperative days keep their original offers. */
+    /* Separate opt-in descriptor: FFA days and strict cooperative days keep their original offers. Version
+     * 7-party-local (#223 stall-modes): combat.eats and combat.accounting, from the FFA world update path; a teammate is
+     * a remote owner like any other (independent of the local lives, no party membership: party.ownership stays
+     * unavailable) */
     const PARTY_LOCAL_MODE = 'agario.party';
     const partyLocalDescriptor: TrophyAdapterDescriptor = Object.freeze({
-        ...descriptor, adapterVersion: '6-party-local', supportedMinor: 5,
-        capabilities: Object.freeze(["consumption.own","lifecycle","observe.input","observe.party","observe.source","observe.units","ownership","rank.fresh","source.agario.live","source.agario.party-local","world.interval","world.mass"].map(id => Object.freeze({ id, revision: id === 'rank.fresh' ? 2 : 1, modes: Object.freeze([PARTY_LOCAL_MODE]) }))),
+        ...descriptor, adapterVersion: '7-party-local', supportedMinor: 5,
+        capabilities: Object.freeze(["combat.accounting","combat.eats","consumption.own","lifecycle","observe.input","observe.party","observe.source","observe.units","ownership","rank.fresh","source.agario.live","source.agario.party-local","world.interval","world.mass"].map(id => Object.freeze({ id, revision: id === 'rank.fresh' ? 2 : 1, modes: Object.freeze([PARTY_LOCAL_MODE]) }))),
         unavailable: Object.freeze(UNAVAILABLE.map(([id, reason]) => Object.freeze({ id, reason: id === 'source.agario.party' ? 'strict cooperative Party requires server-proven membership; local Party evidence does not establish it' : reason })))
     });
     /* the API 2 collector: the main player (P1) of an official Agar.io FFA server */
