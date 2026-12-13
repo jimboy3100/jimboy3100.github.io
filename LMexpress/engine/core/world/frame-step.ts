@@ -47,7 +47,8 @@ function lmWorldFrameStep(now: number, cells: ArrayLike<LmCell | null | undefine
     /* Background-tab recovery: if >1s since last rendered frame (separate from packet arrival LM.time),
      * snap live cells cleanly to their finite targets (and sync start state so moveCell does not
      * interpolate back from the pre-stall origin while preserving authoritative updateTime). */
-    if (LM._lmRenderAt && (now - LM._lmRenderAt) > 1000) {
+    var stalled = !!LM._lmRenderAt && (now - LM._lmRenderAt) > 1000;
+    if (stalled) {
         for (i = 0; i < cells.length; i++) {
             cell = cells[i];
             if (!cell || cell.removed) continue;
@@ -58,11 +59,10 @@ function lmWorldFrameStep(now: number, cells: ArrayLike<LmCell | null | undefine
                 cell.time = now;
             }
         }
-        /* Also snap camera to current view to avoid drifting from old position */
-        if (Number.isFinite(LM.viewX) && Number.isFinite(LM.viewY)) {
-            view.camX = LM.viewX;
-            view.camY = LM.viewY;
-        }
+        /* The camera is snapped too (no glide from the old place), by setView below onto this
+         * frame's own target: LM.viewX/Y is that target only while it follows the server's view.
+         * Snapped to viewX, World Spectate (its mouse pan is added to viewX) jumped back to the
+         * unpanned centre and took ~2 s to glide back to where the player had panned (#233 DLM-09). */
     }
     LM._lmRenderAt = now;
     /* No duplicate-id pass over LM.cells here: each id is listed once by
@@ -81,7 +81,7 @@ function lmWorldFrameStep(now: number, cells: ArrayLike<LmCell | null | undefine
         cell.moveCell();
     }
     if (prof) t = prof.recordPhase('move', t);
-    view.setView(frameAt);
+    view.setView(frameAt, stalled);
     var invScale = 1.0 / (view.scale || 1);
     LM.camMinX = view.camX - view.canvasWidth * 0.5 * invScale;
     LM.camMinY = view.camY - view.canvasHeight * 0.5 * invScale;

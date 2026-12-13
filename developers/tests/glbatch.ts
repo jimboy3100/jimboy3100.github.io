@@ -7340,6 +7340,67 @@ function frameClockChecks(check: (name: string, ok: boolean, info?: string) => v
     const pSteps = steps(pxs);
     check('frame clock: a packet handled after the refresh began moves its cell in that frame too (even steps, no zero step)',
         pSteps.every((d) => Math.abs(d - 6.6668) < 0.01), 'steps ' + pSteps.map((v) => v.toFixed(3)).join(' '));
+    suckRateChecks(check, sb, L, cell);
+    /* #233 DLM-09: the frame after a stall of over 1 s (a hidden tab) snaps the camera onto this frame's target. It
+     * snapped to the server's view (viewX), so World Spectate, whose mouse pan is added to it, jumped back to the
+     * unpanned centre and glided ~2 s back to where the player had panned to. */
+    const ws = LM as unknown as Record<string, unknown>;
+    Object.assign(ws, { _isWorldSpectating: true, isLegendWorld: true, play: false, _worldSpecPanX: 3000, _worldSpecPanY: 0, clientX: 400, clientY: 300 });
+    L.cells = [];
+    dr.camX = 100; dr.camY = 100;
+    const wsT = clk.perf + 50;
+    frame(wsT, 2, OFF2);
+    const glideX = dr.camX;
+    frame(wsT + 2000, 2, OFF2);
+    const snapX = dr.camX;
+    frame(wsT + 2000 + 16.667, 2, OFF2);
+    check('camera: the frame after a stall goes straight to its target, World Spectate\'s pan included (' + glideX.toFixed(1) + ' after a normal frame, ' +
+        snapX.toFixed(1) + ' after the stall, target 3100)', glideX > 100 && glideX < 1000 && snapX === 3100 && dr.camX === 3100 && dr.camY === 100,
+        'glide ' + glideX + ' snap ' + snapX + ' next ' + dr.camX);
+    Object.assign(ws, { _isWorldSpectating: false, isLegendWorld: false, _worldSpecPanX: 0 });
+}
+/* #233 DLM-10: "Suck animation" (on by default) eases the size by min(1, t / 800) of its gap per 60 fps frame (t: since
+ * the glide began). It took that step once per drawn frame, so the size closed its gap faster the higher the refresh
+ * rate and a long frame took a short frame's step. Now each frame takes its share of a 60 fps frame: the same steps as
+ * before at 60 fps, the same curve at 144 and 240 Hz and under uneven frames, and no step for a second move in a frame. */
+function suckRateChecks(check: (name: string, ok: boolean, info?: string) => void, sb: Record<string, unknown>, L: FcLm,
+    cell: (x: number, at: number) => FcCell): void {
+    const dms = sb['defaultmapsettings'] as Record<string, unknown>, prevAnim = dms['animation'];
+    dms['suckAnimation'] = true;
+    dms['animation'] = 120;
+    const T0 = 5e6, END = 1000 / 12; /* 83.3 ms: a frame time of all three rates */
+    /* the frame times after the packet at T0 (offsets; the cell was drawn on the same rhythm before it) */
+    const grid = (hz: number): number[] => { const o: number[] = []; for (let k = -12; k * 1000 / hz <= END + 1e-6; k++) o.push(k * 1000 / hz); return o; };
+    /* uneven frames (8 .. 30 ms) that also end at END */
+    const uneven = [-50, -25, -10, 0, 10, 40, 45.3333, 70.3333, END];
+    /* the size at the last frame of a 100 -> 200 change; old: the step before (min(1, t / 800) once per frame) */
+    const run = (offs: number[], old?: boolean, twice?: boolean): number => {
+        const c = cell(0, T0 - 1000);
+        c.size = c.startSize = c.targetSize = 100;
+        c.targetX = c.startX = c.x = 0;
+        let s = 100;
+        for (const o of offs) {
+            if (o > 0 && c.targetSize !== 200) { c.startSize = c.size; c.targetSize = 200; c.updateTime = c.time = T0; }
+            if (old) { if (o > 0) s += (200 - s) * Math.min(1, o / 800); continue; }
+            L.time = L._lmMoveT = T0 + o;
+            c.moveCell();
+            if (twice) c.moveCell();
+        }
+        return old ? s : c.size;
+    };
+    const hz60 = run(grid(60)), hz144 = run(grid(144)), hz240 = run(grid(240)), unev = run(uneven);
+    const o60 = run(grid(60), true), o144 = run(grid(144), true), o240 = run(grid(240), true), oUnev = run(uneven, true);
+    const spread = (a: number[]): number => Math.max(...a) - Math.min(...a);
+    const sNew = spread([hz60, hz144, hz240, unev]), sOld = spread([o60, o144, o240, oUnev]);
+    const info = 'new 60/144/240 Hz/uneven ' + [hz60, hz144, hz240, unev].map((v) => v.toFixed(3)).join(' ') +
+        ', before ' + [o60, o144, o240, oUnev].map((v) => v.toFixed(3)).join(' ');
+    check('suck animation: 60 fps takes the same steps as before (' + hz60.toFixed(4) + ' at 83 ms, before ' + o60.toFixed(4) + ')',
+        Math.abs(hz60 - o60) < 1e-3, info);
+    check('suck animation: about the same size at 60, 144, 240 Hz and uneven frames (83 ms into a 100-unit change: spread ' +
+        sNew.toFixed(2) + ' units, before ' + sOld.toFixed(2) + ')', sNew < 1 && sOld > 5, info);
+    check('suck animation: a second move in the same frame takes no second step', Math.abs(run(grid(60), false, true) - hz60) < 1e-9);
+    dms['suckAnimation'] = false;
+    dms['animation'] = prevAnim;
 }
 
 /* #142: the teams pie of a GPU frame is a PixiJS sprite of its own canvas over the overlay, not drawn on the

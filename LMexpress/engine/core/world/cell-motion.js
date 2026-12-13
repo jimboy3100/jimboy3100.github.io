@@ -247,6 +247,8 @@
             var at = LM._lmMoveT;
             var now = at !== undefined && at <= LM.time ? at : LM.time;
             var time = now - this._lmMoveFrom(now);
+            /* the time of the frame that moved it last ("Suck animation" below) */
+            var movedBefore = this._lmMovedAt;
             this._lmMovedAt = now;
             var delay = time / anim;
             if (delay < 0) {
@@ -309,9 +311,23 @@
             }
             else {
                 /* time is the total time since the last update, not a frame delta: clamp the
-                 * factor so it never exceeds 1 (it overshot and diverged after ~0.8-1.6 s). */
+                 * factor so it never exceeds 1 (it overshot and diverged after ~0.8-1.6 s).
+                 * That factor is the step of one 60 fps frame. Taken once per drawn frame, the size
+                 * closed its gap faster the higher the refresh rate (83 ms into a change: 28 % of it at
+                 * 60 Hz, 50 % at 144 Hz, 68 % at 240 Hz) and a long frame (a missed refresh) took a
+                 * short frame's step. Now a frame takes its share (dt / 16.667, capped at 100 ms like
+                 * the camera; the first move one 60 fps step) of the step of the 60 fps frame with the
+                 * same middle: the same step as before at 60 fps, the same curve at every refresh rate
+                 * and under uneven frames (glbatch.js --self-test, #233 DLM-10). A second move in the
+                 * same frame takes no second step. */
+                var suckDt = movedBefore === undefined ? 16.667 : Math.min(100, Math.max(0, now - movedBefore));
+                var suckF = suckDt / 16.667;
+                /* the factor of the 60 fps frame with this frame's middle (time itself at 60 fps) */
+                var suckK = Math.min(1, Math.max(0, (suckF === 1 ? time : time + (16.667 - suckDt) / 2) / 800));
+                if (suckF !== 1)
+                    suckK = suckF > 0 ? 1 - Math.pow(1 - suckK, suckF) : 0;
                 this.size +=
-                    (this.targetSize - this.size) * Math.min(1, Math.max(0, time / 800));
+                    (this.targetSize - this.size) * suckK;
                 if (this.size < 0)
                     this.size = 0;
             }

@@ -77,11 +77,14 @@
             c._placeSprite(sp, cx - cw / (2 * s), cy - ch / (2 * s), cw / s, ch / s, 1);
             return true;
         },
-        setView(frameAt) {
+        setView(frameAt, snap) {
             /* Frame-time factor (1.0 at 60 fps): camera, zoom and World Spectate pan move alike at every refresh rate, capped
              * at 100 ms (a hidden tab does not jump). frameAt: the frame's preparation time (renderFrame's start, performance.now
              * clock); none: read the clock. Time never goes back: the same or an earlier time is f = 0 (nothing moves) and keeps
-             * _lmViewT, the newest time (undefined, not 0: the first frame). setScale runs once below, with the multibox frame. */
+             * _lmViewT, the newest time (undefined, not 0: the first frame). setScale runs once below, with the multibox frame.
+             * snap (the first frame after a stall of over 1 s, frame-step.js, which also snaps the cells): the camera goes
+             * straight to this frame's target, whatever that is (the server's view, the multibox frame, the weighted centre,
+             * World Spectate's pan), and does not glide there from where it stood before the stall. The zoom glides as always. */
             var _lmViewNow = frameAt !== undefined && Number.isFinite(frameAt) && frameAt >= 0 ? frameAt : performance.now();
             var _lmViewPrev = this._lmViewT;
             var _lmViewDt = _lmViewPrev === undefined ? 16.667 : Math.min(100, Math.max(0, _lmViewNow - _lmViewPrev));
@@ -210,7 +213,7 @@
                 targetCamY = Number.isFinite(this.camY) ? this.camY : 0;
             var camInvalid = !Number.isFinite(this.camX) || !Number.isFinite(this.camY);
             if (activeHasCells) {
-                if (camInvalid || (this.camX == null && this.camY == null) || Math.hypot(targetCamX - this.camX, targetCamY - this.camY) > 1500 || (_lmCamSwitched && (!defaultmapsettings.cameraSmoothLerp || (defaultmapsettings.mbSkipCameraScroll && !defaultmapsettings.middleMultiView)))) {
+                if (snap || camInvalid || (this.camX == null && this.camY == null) || Math.hypot(targetCamX - this.camX, targetCamY - this.camY) > 1500 || (_lmCamSwitched && (!defaultmapsettings.cameraSmoothLerp || (defaultmapsettings.mbSkipCameraScroll && !defaultmapsettings.middleMultiView)))) {
                     this.camX = targetCamX;
                     this.camY = targetCamY;
                 }
@@ -226,7 +229,7 @@
                 this.camX = targetCamX;
                 this.camY = targetCamY;
             }
-            else if (camInvalid) {
+            else if (camInvalid || snap) {
                 this.camX = targetCamX;
                 this.camY = targetCamY;
             }
@@ -240,12 +243,12 @@
                 var rcx = Number.isFinite(this._lmRecCamX) ? this._lmRecCamX : this.camX;
                 var rcy = Number.isFinite(this._lmRecCamY) ? this._lmRecCamY : this.camY;
                 if (activeHasCells) {
-                    var kRec = Math.hypot(targetCamX - rcx, targetCamY - rcy) > 1500 ? 1 : (1 - Math.pow(1 / 3, _lmF));
+                    var kRec = snap || Math.hypot(targetCamX - rcx, targetCamY - rcy) > 1500 ? 1 : (1 - Math.pow(1 / 3, _lmF));
                     rcx += (targetCamX - rcx) * kRec;
                     rcy += (targetCamY - rcy) * kRec;
                 }
                 else {
-                    var kSpecR = (_lmDirWS || !Number.isFinite(rcx)) ? 1 : (1 - Math.pow(29 / 30, _lmF));
+                    var kSpecR = (snap || _lmDirWS || !Number.isFinite(rcx)) ? 1 : (1 - Math.pow(29 / 30, _lmF));
                     rcx += (targetCamX - rcx) * kSpecR;
                     rcy += (targetCamY - rcy) * kSpecR;
                 }

@@ -2616,7 +2616,8 @@ interface DrawRender {
     /* ---- render-frame.js: the camera (setView, setScale, getMultiboxFrame) and renderFrame ---- */
     /* frameAt: the frame's time (performance.now clock: the requestAnimationFrame timestamp, else
      * renderFrame's start, _lmFrameClock); absent: reads the clock */
-    setView(frameAt?: number): void;
+    /* snap: the camera goes straight to this frame's target (the frame after a stall, frame-step.js) */
+    setView(frameAt?: number, snap?: boolean): void;
     /* unitPlaying: a multibox unit plays (its own zoom rule) */
     getTargetScale(size: number, unitPlaying?: boolean): number;
     /* fit (0..1): zoom out to keep the multibox players on screen */
