@@ -217,7 +217,7 @@
             gl.attachShader(prog, vs);
             gl.attachShader(prog, fs);
             Object.getPrototypeOf(gl).linkProgram.call(gl, prog);
-            return { prog: prog, vs: vs, fs: fs, par: par };
+            return { prog: prog, vs: vs, fs: fs, par: par, sort: !/^[ \t]*#[ \t]*version[ \t]+300[ \t]+es[ \t]*$/m.test(vsSource) };
         },
         /* where the link of job is: 0 still linking (asked without waiting; without the extension a
          * link is not asked before wait is set, and then the question waits for it), 1 linked (the
@@ -228,6 +228,24 @@
             if (job.par ? !gl.getProgramParameter(job.prog, 0x91B1 /* COMPLETION_STATUS_KHR */) : !wait)
                 return 0;
             var ok = !gl.isContextLost() && !!gl.getProgramParameter(job.prog, gl.LINK_STATUS);
+            if (ok && job.sort) {
+                /* #225: PixiJS's build of a program whose vertex source is not GLSL ES 3.00 binds its
+                 * attributes in name order and links it again (extractAttributesFromGlProgram), a link
+                 * _lmRawGlAdoptProgram makes do nothing: the same binding and link here, without
+                 * waiting (0: linking again) */
+                job.sort = false;
+                var names = [], n = gl.getProgramParameter(job.prog, gl.ACTIVE_ATTRIBUTES);
+                for (var i = 0; i < n; i++) {
+                    var a = gl.getActiveAttrib(job.prog, i);
+                    if (a && a.name.indexOf('gl_') !== 0)
+                        names.push(a.name);
+                }
+                names.sort(function (x, y) { return x > y ? 1 : -1; });
+                for (i = 0; i < names.length; i++)
+                    gl.bindAttribLocation(job.prog, i, names[i]);
+                Object.getPrototypeOf(gl).linkProgram.call(gl, job.prog);
+                return 0;
+            }
             if (!ok)
                 console.warn('[LegendMod WebGL] experimental program link failed: ' + String(gl.getProgramInfoLog(job.prog) || gl.getShaderInfoLog(job.fs) || gl.getShaderInfoLog(job.vs) || '').slice(0, 160));
             try {

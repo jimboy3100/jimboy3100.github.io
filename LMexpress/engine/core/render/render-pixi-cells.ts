@@ -355,9 +355,9 @@
             var O = this._lmPxO || (this._lmPxO = {
                 from: 0, to: 0, fl: 0, tb: new Float64Array(256), tn: 0, bb: new Float64Array(256), bn: 0,
                 tu: [0, 0, 0, 0], bu: [0, 0, 0, 0], sh: false, ring: false, shD: new Float32Array(13 * 64), shN: 0, shC: null,
-                shBlur: 0, shOx: 0, shOy: 0, px: 1, segN: 0, sdN: 0, slotN: 0, t: null
+                shBlur: 0, shOx: 0, shOy: 0, px: 1, segN: 0, sdN: 0, slotN: 0, slotK: 0, slotK2: 0, slotCurF: 0, slotPrevF: 0, t: null
             });
-            O.from = O.to = O.tn = O.bn = O.shN = O.segN = O.sdN = O.slotN = 0;
+            O.from = O.to = O.tn = O.bn = O.shN = O.segN = O.sdN = O.slotN = O.slotK = O.slotK2 = 0;
             O.vsN = O.vPic = O.vDisc = 0;
             P.vshSpN = 0;
             var ds = defaultSettings, ms = defaultmapsettings;
@@ -976,7 +976,35 @@
             var box = O.slotBox || (O.slotBox = new Float64Array(4));
             if (!this._lmPixiSlotBounds(c, P, O, box)) return;
             var x0 = box[0], y0 = box[1], bw = box[2] - x0, bh = box[3] - y0;
-            var W = P.canvas.width, f = this._glSkinFrame, slots = P.slots || (P.slots = []), k = O.slotN++;
+            var W = P.canvas.width, f = this._glSkinFrame, slots = P.slots || (P.slots = []), k = c._lmPxSlotK;
+            /* #225: the slot this cell had last, while no other cell had it since: its canvas and texture
+             * keep their size. Else the first slot no cell had in this frame or the last one with slots
+             * (O.slotPrevF; _glSkinFrame does not count frames one by one), so no slot is taken from a
+             * cell that may still come; else a new one while there are fewer slots than cells in a frame
+             * so far (P.slotHigh), else the first slot no cell had in this frame: never more slots than
+             * handing them out in draw order made. That way a slot went to a cell of another size every
+             * frame and was made again (_lmPixiRasterResize: about 90 new canvases and textures a frame
+             * with 500 accessory wearers) */
+            if (O.slotCurF !== f) {
+                O.slotPrevF = O.slotCurF || 0;
+                O.slotCurF = f;
+            }
+            if (O.slotN + 1 > (P.slotHigh || 0)) P.slotHigh = O.slotN + 1;
+            var Sp = c._lmPxSlotF! > 0 ? slots[k] : undefined;
+            if (!Sp || Sp.lastF !== c._lmPxSlotF || Sp.lastF === f) {
+                var prev = O.slotPrevF || 0;
+                /* (the cursors stay within the slots: a new one goes at the end, never past it) */
+                k = Math.min(O.slotK || 0, slots.length);
+                while (k < slots.length && ((slots[k]!.lastF || 0) === f || (prev > 0 && (slots[k]!.lastF || 0) >= prev))) k++;
+                O.slotK = k + 1;
+                if (k >= slots.length && slots.length >= (P.slotHigh || 0)) {
+                    /* (its cell, if it comes later in this frame, takes the next one) */
+                    k = Math.min(O.slotK2 || 0, slots.length);
+                    while (k < slots.length && (slots[k]!.lastF || 0) === f) k++;
+                    O.slotK2 = k + 1;
+                }
+            }
+            O.slotN++;
             var S = slots[k] || (slots[k] = { canvas: null, ctx: null, src: null, sprite: null, cw: 0, ch: 0, uw: 0, uh: 0, paintF: -1, lowFrame: 0 });
             var nw = Math.ceil(bw / 64) * 64, nh = Math.ceil(bh / 64) * 64;
             if (this._lmPixiSlotShouldResize(S, bw, bh, nw, nh, f, P.slotBytes || 0)) {
@@ -1096,6 +1124,7 @@
                 this._lmPixiSlotFree!(last);
             }
             P.slotBytes = bytes;
+            if ((P.slotHigh || 0) > sl.length) P.slotHigh = sl.length;
         },
         /* Roll back any partially queued or exposed cell-scene work on false/throw so Canvas2D fallback draws cleanly */
         _lmPixiAbortCellScene(P: LmPixiCellState) {

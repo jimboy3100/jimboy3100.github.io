@@ -1103,7 +1103,12 @@
                     continue;
                 }
                 var done = this._lmRawGlLinkPoll(gl, L.job, true);
-                if (!done) break;
+                if (!done) {
+                    /* (still linking; without the extension only a second link of a program whose
+                     * attributes it binds in name order: asked again 8 frames on) */
+                    if (!W.par) W.age = 0;
+                    break;
+                }
                 W.jobs.shift();
                 if (done < 0) { W.failed++; continue; }
                 var ok = false;

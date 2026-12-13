@@ -7425,7 +7425,7 @@ function pieSpriteChecks(check: (name: string, ok: boolean, info?: string) => vo
  * link and a lost context are let go */
 function shaderWarmChecks(check: (name: string, ok: boolean, info?: string) => void): void {
     interface WProg { _key: number; vertex: string; fragment: string }
-    interface WGlProg { id: number; warm: boolean; done: boolean; ok: boolean; deleted: boolean }
+    interface WGlProg { id: number; warm: boolean; done: boolean; ok: boolean; deleted: boolean; links: number; binds: string[] }
     interface WJobs { jobs: unknown[]; todo: unknown[] }
     interface WP {
         gl: object; renderer: { limits: { maxBatchableTextures: number }; shader: { _programDataHash: Record<string, unknown>; _getProgramData(p: WProg): unknown } };
@@ -7435,7 +7435,9 @@ function shaderWarmChecks(check: (name: string, ok: boolean, info?: string) => v
     }
     let keys = 0;
     class GlProgram implements WProg { _key = ++keys; vertex: string; fragment: string; constructor(o: { vertex: string; fragment: string }) { this.vertex = o.vertex; this.fragment = o.fragment; } }
+    /* (the batch program's vertex source is not GLSL ES 3.00, the stage's own programs' are) */
     const batchProg = new GlProgram({ vertex: 'batch-vs', fragment: 'batch-fs' });
+    const ES3 = '#version 300 es\n';
     class DefaultBatcher { shader = { glProgram: batchProg }; destroyed = false; destroy(): void { this.destroyed = true; } }
     const isb: Record<string, unknown> = {
         drawRender: {}, defaultmapsettings: { graphics3d: false }, console: { warn: (): void => { } },
@@ -7453,15 +7455,18 @@ function shaderWarmChecks(check: (name: string, ok: boolean, info?: string) => v
     const mk = (par: boolean): { gl: Record<string, unknown>; progs: WGlProg[]; n: { linkAsk: number; doneAsk: number; links: number; lost: boolean } } => {
         const progs: WGlProg[] = [], n = { linkAsk: 0, doneAsk: 0, links: 0, lost: false };
         const proto = {
-            VERTEX_SHADER: 0x8B31, FRAGMENT_SHADER: 0x8B30, LINK_STATUS: 0x8B82,
+            VERTEX_SHADER: 0x8B31, FRAGMENT_SHADER: 0x8B30, LINK_STATUS: 0x8B82, ACTIVE_ATTRIBUTES: 0x8B89,
             getExtension: (e: string): object | null => (par && e === 'KHR_parallel_shader_compile' ? {} : null),
             isContextLost: (): boolean => n.lost,
-            createShader: (): object => ({}), createProgram: (): WGlProg => { const p = { id: progs.length, warm: false, done: false, ok: true, deleted: false }; progs.push(p); return p; },
+            createShader: (): object => ({}), createProgram: (): WGlProg => { const p = { id: progs.length, warm: false, done: false, ok: true, deleted: false, links: 0, binds: [] }; progs.push(p); return p; },
             shaderSource: (): void => { }, compileShader: (): void => { }, attachShader: (): void => { }, detachShader: (): void => { }, deleteShader: (): void => { },
             deleteProgram: (p: WGlProg): void => { p.deleted = true; },
-            linkProgram: (): void => { n.links++; },
-            getProgramParameter: (p: WGlProg, q: number): boolean => {
+            linkProgram: (p: WGlProg): void => { n.links++; p.links++; },
+            getActiveAttrib: (_p: WGlProg, i: number): { name: string } => ({ name: ['aUV', 'gl_VertexID', 'aPosition', 'aColor'][i]! }),
+            bindAttribLocation: (p: WGlProg, i: number, name: string): void => { p.binds[i] = name; },
+            getProgramParameter: (p: WGlProg, q: number): boolean | number => {
                 if (q === 0x91B1) { n.doneAsk++; return p.done; }
+                if (q === 0x8B89) return 4;
                 n.linkAsk++;
                 return p.ok;
             },
@@ -7472,7 +7477,7 @@ function shaderWarmChecks(check: (name: string, ok: boolean, info?: string) => v
     /* PixiJS's program build: a program not built yet is made, linked and asked at once (sync counts
      * the ones not handed over by the warm-up) */
     const mkP = (gl: Record<string, unknown>): WP & { sync: string[] } => {
-        const prog = (v: string): WProg => new GlProgram({ vertex: v + '-vs', fragment: v + '-fs' });
+        const prog = (v: string): WProg => new GlProgram({ vertex: ES3 + v + '-vs', fragment: v + '-fs' });
         const hash: Record<string, unknown> = {}, sync: string[] = [];
         const shared = prog('food');
         const P = {
@@ -7480,7 +7485,7 @@ function shaderWarmChecks(check: (name: string, ok: boolean, info?: string) => v
             renderer: { limits: { maxBatchableTextures: 16 }, shader: { _programDataHash: hash, _getProgramData(p: WProg): unknown {
                 if (hash[p._key]) return hash[p._key];
                 const g = (gl['createProgram'] as () => WGlProg)();
-                if (!g.warm) { sync.push(p.vertex); (gl['linkProgram'] as (x: unknown) => void)(g); (gl['getProgramParameter'] as (x: unknown, q: number) => boolean)(g, 0x8B82); }
+                if (!g.warm) { sync.push(p.vertex.replace(ES3, '')); (gl['linkProgram'] as (x: unknown) => void)(g); (gl['getProgramParameter'] as (x: unknown, q: number) => boolean)(g, 0x8B82); }
                 return (hash[p._key] = { program: g });
             } } },
             parts: [{ shader: { glProgram: prog('grid') } }, { shader: { glProgram: shared } }, { shader: { glProgram: prog('cell') } }],
@@ -7502,12 +7507,21 @@ function shaderWarmChecks(check: (name: string, ok: boolean, info?: string) => v
         const none = Object.keys(P.renderer.shader._programDataHash).length === 0 && C.n.linkAsk === 0;
         C.progs.forEach((p) => { p.done = true; });
         call('_lmPixiWarmStep', P);
+        const relinkFrame = Object.keys(P.renderer.shader._programDataHash).length;
+        call('_lmPixiWarmStep', P);
         const perFrame = Object.keys(P.renderer.shader._programDataHash).length;
+        const bp = C.progs[0]!, mesh = C.progs.slice(1);
         for (let i = 0; i < 10 && P.warm; i++) call('_lmPixiWarmStep', P);
         draw(P);
         check('#225 shader warm-up: with KHR_parallel_shader_compile the stage\'s 11 programs (batch, meshes, food, rings, labels, fx, land; the shared food program once) start linking at the build without waiting, are handed to PixiJS at most 4 a frame once linked, and the first draws link nothing',
-            started === 11 && jobs === 11 && asked0 === 0 && none && perFrame === 4 && !P.warm && P.sync.length === 0 && !!P.warmDone && P.warmDone.adopted === 11 && !!P.rawGl,
-            JSON.stringify({ started, jobs, asked0, none, perFrame, sync: P.sync, done: P.warmDone }));
+            started === 11 && jobs === 11 && asked0 === 0 && none && relinkFrame === 0 && perFrame === 4 && !P.warm && P.sync.length === 0 && !!P.warmDone && P.warmDone.adopted === 11 && !!P.rawGl,
+            JSON.stringify({ started, jobs, asked0, none, relinkFrame, perFrame, sync: P.sync, done: P.warmDone }));
+        /* PixiJS's build binds the attributes of a program whose vertex source is not GLSL ES 3.00 in name order
+         * and links it again, a link the handover makes do nothing: the warm-up did both before (old source: the
+         * batch program handed over with the attribute locations of its first link) */
+        check('#225 shader warm-up: the batch program (vertex source not GLSL ES 3.00) has its attributes bound in name order (gl_ ones left out) and is linked again without waiting before PixiJS takes it; the GLSL ES 3.00 programs are linked once',
+            bp.links === 2 && JSON.stringify(bp.binds) === JSON.stringify(['aColor', 'aPosition', 'aUV']) && mesh.every((p) => p.links === 1 && p.binds.length === 0),
+            JSON.stringify({ batch: { links: bp.links, binds: bp.binds }, mesh: mesh.map((p) => p.links + ':' + p.binds.length) }));
     }
     /* 2. without the extension: one link at a time, asked only 8 frames after it started (no wait on a fresh link) */
     {
@@ -7519,11 +7533,16 @@ function shaderWarmChecks(check: (name: string, ok: boolean, info?: string) => v
         const early = C.n.linkAsk;
         call('_lmPixiWarmStep', P);
         const after8 = { asked: C.n.linkAsk, links: C.n.links, adopted: Object.keys(P.renderer.shader._programDataHash).length };
+        for (let i = 0; i < 7; i++) call('_lmPixiWarmStep', P);
+        const early2 = C.n.linkAsk;
+        call('_lmPixiWarmStep', P);
+        const after16 = { asked: C.n.linkAsk, links: C.n.links, adopted: Object.keys(P.renderer.shader._programDataHash).length };
         for (let i = 0; i < 200 && P.warm; i++) { C.progs.forEach((p) => { p.warm = true; }); call('_lmPixiWarmStep', P); }
         draw(P);
-        check('#225 shader warm-up without KHR_parallel_shader_compile: one link at a time, its status asked only from the 8th frame after its start, then the next started; all handed over, the first draws link nothing',
-            started === 1 && early === 0 && after8.asked === 1 && after8.links === 2 && after8.adopted === 1 && !P.warm && P.sync.length === 0,
-            JSON.stringify({ started, early, after8, sync: P.sync, done: P.warmDone }));
+        check('#225 shader warm-up without KHR_parallel_shader_compile: one link at a time, its status asked only from the 8th frame after its start (the batch program\'s second link too), then the next started; all handed over, the first draws link nothing',
+            started === 1 && early === 0 && after8.asked === 1 && after8.links === 2 && after8.adopted === 0 && early2 === 1 &&
+            after16.asked === 2 && after16.links === 3 && after16.adopted === 1 && !P.warm && P.sync.length === 0,
+            JSON.stringify({ started, early, after8, early2, after16, sync: P.sync, done: P.warmDone }));
     }
     /* 3. a program drawn before it is handed over (PixiJS's own build), a failed link: let go; the failed one is built by PixiJS's own link (its failure reported as before) */
     {
@@ -7567,6 +7586,68 @@ function shaderWarmChecks(check: (name: string, ok: boolean, info?: string) => v
     }
 }
 
+/* #225: the ordered mode's raster slots (render-pixi-cells.js _lmPixiSlotAdd) stay with their cells: cells of
+ * very different sizes drawn in another order each frame keep their slot, so no slot canvas is made again; a
+ * new cell takes a slot no cell had in the last frame (or a new one); no slot goes to two cells in a frame */
+function slotAffinityChecks(check: (name: string, ok: boolean, info?: string) => void): void {
+    interface SCell { id: number; w: number; _lmPxSlotF?: number; _lmPxSlotK?: number }
+    interface SSlot { cw: number; ch: number; ctx: object | null; src: object | null; sprite: { x: number; y: number; width: number; height: number; visible: boolean } | null; lastF?: number }
+    const sb: Record<string, unknown> = { drawRender: {}, legendmod: {}, defaultmapsettings: {}, PIXI: {},
+        _lmMergeDescriptors: (t: object, s2: object): object => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s2)) };
+    sb['window'] = sb;
+    vm.createContext(sb);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-pixi-cells.js'), 'utf8'), sb, { filename: 'render-pixi-cells.js' });
+    const R = sb['drawRender'] as Record<string, unknown> & { _glSkinFrame: number; _lmPxO: Record<string, unknown>; _lmPixi: { slots: SSlot[] | null } };
+    let resizes = 0;
+    Object.assign(R, {
+        _glSkinFrame: 10, canvasWidth: 1600,
+        _lmPixi: { canvas: { width: 1600 }, slots: null, textPool: {}, slotBytes: 0 },
+        _lmPxO: { slotN: 0, slotK: 0, t: {} },
+        _lmPixiSlotBounds: (c: SCell, _P: unknown, _O: unknown, out: Float64Array): boolean => { out[0] = 0; out[1] = 0; out[2] = c.w; out[3] = c.w; return true; },
+        _lmPixiRasterResize: (S: SSlot, _X: unknown, nw: number, nh: number): void => {
+            resizes++; S.ctx = {}; S.src = {}; S.sprite = { x: 0, y: 0, width: 0, height: 0, visible: false }; S.cw = nw; S.ch = nh;
+        },
+        _lmPixiOrdFlush: (): void => { }, _lmPxAdd: (): void => { }
+    });
+    const add = R['_lmPixiSlotAdd'] as (c: SCell) => void;
+    /* one ordered frame (_glSkinFrame steps by 2 between frames, as in the page); the slots it gave out, unique */
+    const frame = (cells: SCell[]): boolean => {
+        R._glSkinFrame += 2;
+        R._lmPxO['slotN'] = 0; R._lmPxO['slotK'] = 0; R._lmPxO['slotK2'] = 0;
+        for (const c of cells) add.call(R, c);
+        const ks = cells.map((c) => c._lmPxSlotK);
+        return new Set(ks).size === cells.length && cells.every((c) => c._lmPxSlotF === R._glSkinFrame);
+    };
+    const cells: SCell[] = [];
+    for (let i = 0; i < 8; i++) cells.push({ id: i, w: i % 2 ? 600 : 60 });
+    /* (a ninth cell in the first frame only: 9 cells in a frame so far) */
+    let unique = frame(cells.concat([{ id: 50, w: 60 }]));
+    const made = resizes;
+    for (let n = 0; n < 6; n++) {
+        const order = cells.slice();
+        if (n % 2) order.reverse(); else order.push(order.shift()!);
+        unique = frame(order) && unique;
+    }
+    const steady = resizes - made, keptK = cells.map((c) => c._lmPxSlotK).join();
+    /* a new cell next to the 8: a slot no cell had in the last frame (the ninth cell's), the others keep theirs */
+    const fresh: SCell = { id: 99, w: 60 };
+    unique = frame([fresh].concat(cells)) && unique;
+    const freshOk = fresh._lmPxSlotK === 8 && cells.map((c) => c._lmPxSlotK).join() === keptK;
+    /* 9 other cells in the next frame (a new view, Full Map rounds of new cells): the slots of the last frame
+     * are taken, none is added (never more slots than cells in a frame) */
+    const others: SCell[] = [];
+    for (let i = 0; i < 9; i++) others.push({ id: 200 + i, w: 120 });
+    unique = frame(others) && unique;
+    const total = (R._lmPixi.slots || []).length;
+    /* then 12 other cells: the 9 slots taken, 3 new ones at the end (no hole in the slots) */
+    const more: SCell[] = [];
+    for (let i = 0; i < 12; i++) more.push({ id: 300 + i, w: 120 });
+    unique = frame(more) && unique;
+    const sl = R._lmPixi.slots || [], dense = sl.length === 12 && sl.every((x) => !!x);
+    check('#225 ordered raster slots stay with their cells: 8 cells of 60 and 600 px in a new order each frame keep their slots (no slot made again after the first frame), a new cell takes a slot no cell had, a frame of other cells takes the slots there are (no more slots than cells, new ones at the end without a hole), no slot twice in a frame',
+        made === 9 && steady === 0 && freshOk && total === 9 && dense && unique, JSON.stringify({ made, steady, keptK, fresh: fresh._lmPxSlotK, total, n: sl.length, holes: sl.length - sl.filter((x) => !!x).length, unique }));
+}
+
 async function selfTest(): Promise<number> {
     let failed = 0;
     const check = (name: string, ok: boolean, info?: string): void => {
@@ -7581,6 +7662,7 @@ async function selfTest(): Promise<number> {
     try { accessoryChecks(check); } catch (e: unknown) { check('#208 accessory physics checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     try { legend3dChecks(check); } catch (e: unknown) { check('#222 Legend 3D checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     try { shaderWarmChecks(check); } catch (e: unknown) { check('#225 shader warm-up checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
+    try { slotAffinityChecks(check); } catch (e: unknown) { check('#225 raster slot checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     const tmp = os.tmpdir();
     const profiles = (): string[] => fs.readdirSync(tmp).filter((n) => n.startsWith('lm-glbatch-'));
     const before = new Set(profiles());

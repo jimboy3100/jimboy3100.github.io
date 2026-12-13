@@ -210,6 +210,9 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   waiting (`_lmRawGlLinkStart`), and each frame start hands the linked ones to PixiJS
   (`_lmPixiWarmStep`, `_lmRawGlAdoptProgram`, at most 4 a frame). With KHR_parallel_shader_compile all
   links run at once off the main thread; without it one at a time, asked only 8 frames after its start.
+  A program whose vertex source is not GLSL ES 3.00 (the batch program) gets its attributes bound in name
+  order and is linked a second time before the handover (`_lmRawGlLinkPoll`), as PixiJS's own build does
+  (the handover makes PixiJS's second link do nothing, so its attribute locations must already hold).
   Nothing waits for it: a program drawn first is built by PixiJS as before (its job let go), a failed link
   is let go and PixiJS's own link reports it (`_lmPixiLinkWatch`); a lost context ends it, a restore starts
   it again, the teardown lets it go. With 3D Graphics on, the variants start linking there too
@@ -554,6 +557,10 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   `Cell.draw` draws over the cells (labels on the overlay: an effect the label pass cannot draw, a cell
   outside the GPU view, a "Player 1 & 2" glow) gets a 2D canvas of its own in its place
   (`_lmPixiSlotAdd`; renderFrame's cell loop hands it to Cell.draw, `_lmFgFor` moves it to its box).
+  A cell keeps the slot it had in the last frame, so its canvas and texture keep their size (#225:
+  handed out in draw order, slots went to cells of other sizes and were made again, about 90 a frame
+  with 500 accessory wearers); a new cell takes a slot no cell had in the last frame, a new one while
+  there are fewer slots than cells in a frame so far (`P.slotHigh`), else one of the last frame's.
   A virus glow moved by the cell shadow offsets (Cell shadows and Virus glow on, #74 C1 B40.6): a
   circle virus moves its GPU glow by `u_glowShift`; a jelly virus, whose glow band has no shift, takes
   such a slot when `_lmPixiVirusSlotSafe` proves it (current jelly points, offsets up to 32 px, glow

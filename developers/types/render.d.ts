@@ -987,7 +987,7 @@ interface LmPixiJellyRuns { fill: LmPixiCellRun<LmPixiIndexedArena>; band: LmPix
 interface LmPixiOrderedState {
     from: number; to: number; fl: number; tb: Float64Array; tn: number; bb: Float64Array; bn: number;
     tu: number[]; bu: number[]; sh: boolean; ring: boolean; shD: Float32Array; shN: number; shC: number[] | null;
-    shBlur: number; shOx: number; shOy: number; px: number; segN: number; sdN: number; slotN: number;
+    shBlur: number; shOx: number; shOy: number; px: number; segN: number; sdN: number; slotN: number; slotK: number; slotK2: number; slotCurF: number; slotPrevF: number;
     slotBox?: Float64Array;
     /* the run's virus shadow sprites (vsN of them), its viruses with a picture / a disc, the last
      * picture's box (_lmPixiVirusShadowPic) */
@@ -1037,8 +1037,9 @@ interface LmPixiSphere {
     gen: number; links: { gp: LmPixiWorldProgram; job: LmGlLinkJob }[] | null; fail: boolean;
 }
 /* #201: a program link that does not wait (_lmRawGlLinkStart): its shaders until it is done (null
- * after), par: asked with KHR_parallel_shader_compile */
-interface LmGlLinkJob { prog: WebGLProgram; vs: WebGLShader | null; fs: WebGLShader | null; par: boolean }
+ * after), par: asked with KHR_parallel_shader_compile, sort: the vertex source is not GLSL ES 3.00, so its
+ * attributes are bound in name order and the program linked again before PixiJS takes it (#225) */
+interface LmGlLinkJob { prog: WebGLProgram; vs: WebGLShader | null; fs: WebGLShader | null; par: boolean; sort: boolean }
 /* #225: PixiJS's WebGL program build as the warm-up uses it (GlShaderSystem: _getProgramData builds a
  * program's data and keeps it by the program's key in _programDataHash) */
 interface LmPixiProgramBuild { _getProgramData(program: LmPixiWorldProgram): unknown; _programDataHash?: Record<string, unknown> | null }
@@ -1091,7 +1092,7 @@ interface LmPixiCellState extends LmPixiTextState, LmPixiFxBatchState {
     ordFrames?: number; ordSh?: LmPixiCellRun[]; ordShSh: LmPixiCellShader[];
     ordSegs?: LmPixiBodyRuns[]; ordJSegs?: LmPixiJellyRuns[];
     replayArea?: LmPixiReplayArea;
-    slots?: LmPixiRasterSlot[]; slotBytes?: number; mbRing?: { mesh: LmPixiWorldNode };
+    slots?: LmPixiRasterSlot[]; slotBytes?: number; slotHigh?: number; mbRing?: { mesh: LmPixiWorldNode };
     /* the virus shadow pictures by key and the frame's sprites of them (_lmPixiVirusShadowPic) */
     vshPics?: Map<string, LmPixiVirusShadowPic> | null; vshSprites?: LmPixiSlotSprite[] | null; vshSpN?: number;
     liveEffectBudget?: LmLiveEffectBudget | null;

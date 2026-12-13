@@ -4617,6 +4617,23 @@ let fmInflateProbe = () => Promise.resolve();
     gsReply(gsPosted[gsPosted.length - 1]);
     const gsC = !!gs.frame('c.gif', gsSrc, null) && gsPosted.length === 3;
     check('gif-skins: past the byte budget a playing animation is not freed for a new one (no decode loop); an idle one is', gsA && gsB && gsNoLoop && gsC);
+    /* #225: the cells of one rendered frame (drawRender._jellyFrameId) share one clock read: the same animation
+     * frame for all of them, the next rendered frame reads the clock again and moves on; outside a frame (no
+     * drawRender) every lookup reads it */
+    const gsFrame = gs.frame;
+    let gsReads = 0;
+    gsCtx['performance'].now = () => { gsReads++; return gsClock; };
+    const gsDr = { _jellyFrameId: 7, glSkinArray: null };
+    const gsK0 = (gsFrame('c.gif', gsSrc, gsDr) || { key: '' }).key;
+    gsClock += 100;
+    const gsK0b = (gsFrame('c.gif', gsSrc, gsDr) || { key: '' }).key, gsReads0 = gsReads;
+    gsDr._jellyFrameId = 8;
+    const gsK1 = (gsFrame('c.gif', gsSrc, gsDr) || { key: '' }).key, gsReads1 = gsReads;
+    gsFrame('c.gif', gsSrc, null);
+    gsFrame('c.gif', gsSrc, null);
+    check('gif-skins (#225): one clock read per rendered frame shared by its cells (the same animation frame), the next frame moves on; no drawRender: a read per lookup', !!gsK0 && gsK0b === gsK0 && gsReads0 === 1 && gsK1 !== gsK0 && gsReads1 === 2 && gsReads === 4);
+    if (!(gsReads0 === 1 && gsReads1 === 2))
+        console.log('     ' + JSON.stringify({ gsK0, gsK0b, gsK1, gsReads0, gsReads1, gsReads }));
 }
 /* #146 LM-ANIM-01..04: two decodes that never answer end at the job deadline (the stuck worker is replaced, a late
  * answer is dropped) instead of holding both slots for good; a queued animation freed by the sweep leaves the

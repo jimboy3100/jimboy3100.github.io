@@ -454,6 +454,20 @@
     function nowMs() {
         return typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
     }
+    /* #225: the time of a cell's frame lookup (frame): one clock read per rendered frame
+     * (drawRender._jellyFrameId, counted at each renderFrame start), shared by every cell of it; a
+     * lookup outside a frame (no drawRender) reads the clock. Every skinned cell asked the clock in
+     * every frame: with Dying Light's .webp skins on 1000 cells, 234 ms of a 6 s profile */
+    var clockF = -1, clockT = 0;
+    /** @param {DrawRender | null} dr @returns {number} */
+    function frameNow(dr) {
+        var f = dr ? dr._jellyFrameId : undefined;
+        if (typeof f === 'number' && f > 0 && f === clockF)
+            return clockT;
+        clockT = nowMs();
+        clockF = typeof f === 'number' && f > 0 ? f : -1;
+        return clockT;
+    }
     /* the skin canvas size of the cell frames (512 / graphics), as _lmSkinDepth */
     /** @returns {number} */
     function depth() {
@@ -753,7 +767,7 @@
      * @returns {LmGifPick | null}
      */
     function frame(url, src, dr) {
-        var t = nowMs();
+        var t = frameNow(dr);
         var e = entries.get(url), sourceId = 0;
         if (src && !src._failed) {
             var source = src._lmBlob || src;
