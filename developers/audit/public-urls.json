@@ -51,7 +51,10 @@
         { "glob": "languages/lm-site-gamble-*.js", "why": "Retired site-gamble translation area: only the dead quarantine/extras-old/gamble.html and game.html (robots.txt disallows /quarantine/) name it in data-areas" },
         { "glob": "languages/lm-site-lc-projetox-*.js", "why": "Retired site-lc-projetox translation area: its pages Lc/PROJETOX.HTML/* were retired by owner directive in 0dfe71952; no page names it" },
         { "path": "developers/i18n/src/site-gamble.json", "why": "Source of the retired site-gamble area; only the dead quarantine/extras-old/gamble.html and game.html name it" },
-        { "path": "developers/i18n/src/site-lc-projetox.json", "why": "Source of the retired site-lc-projetox area; its pages Lc/PROJETOX.HTML/* were retired in 0dfe71952" }
+        { "path": "developers/i18n/src/site-lc-projetox.json", "why": "Source of the retired site-lc-projetox area; its pages Lc/PROJETOX.HTML/* were retired in 0dfe71952" },
+        { "glob": "languages/lm-site-helper-*.js", "why": "Retired site-helper and site-helper-faq translation areas: their only page, LMexpress/pages/helper.html (the Mod Info Quick guide), was removed on owner request on 2026-12-13" },
+        { "path": "developers/i18n/src/site-helper.json", "why": "Source of the retired site-helper area (the Mod Info Quick guide page, removed 2026-12-13)" },
+        { "path": "developers/i18n/src/site-helper-faq.json", "why": "Source of the retired site-helper-faq area (no page names it; its page was the Mod Info Quick guide, removed 2026-12-13)" }
     ],
     "sitemaps": ["sitemap.xml"],
     "entryPoints": [
