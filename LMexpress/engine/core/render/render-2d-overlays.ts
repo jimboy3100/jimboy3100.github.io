@@ -727,6 +727,9 @@
                 drawRender.camX = LM.viewX;
                 drawRender.camY = LM.viewY;
             }
+            /* the next setView snaps onto its own target: viewX is not that target in World Spectate (its mouse pan is
+             * added) nor with the weighted centre, and the camera glided ~2 s back from viewX after a tab return (#233 DLM-09) */
+            drawRender._lmCamSnap = true;
         },
         init() {
             if (this._lmRenderInitState === 'scheduled' || this._lmRenderInitState === 'starting') return;

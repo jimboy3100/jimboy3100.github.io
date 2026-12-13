@@ -76,6 +76,8 @@
              * snap (the first frame after a stall of over 1 s, frame-step.js, which also snaps the cells): the camera goes
              * straight to this frame's target, whatever that is (the server's view, the multibox frame, the weighted centre,
              * World Spectate's pan), and does not glide there from where it stood before the stall. The zoom glides as always. */
+            /* a tab return (_lmResumeCam) asks the next frame to snap the same way */
+            if (this._lmCamSnap) { snap = true; this._lmCamSnap = false; }
             var _lmViewNow = frameAt !== undefined && Number.isFinite(frameAt) && frameAt >= 0 ? frameAt : performance.now();
             var _lmViewPrev = this._lmViewT;
             var _lmViewDt = _lmViewPrev === undefined ? 16.667 : Math.min(100, Math.max(0, _lmViewNow - _lmViewPrev));

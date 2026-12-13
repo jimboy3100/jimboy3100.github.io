@@ -7357,6 +7357,17 @@ function frameClockChecks(check: (name: string, ok: boolean, info?: string) => v
     check('camera: the frame after a stall goes straight to its target, World Spectate\'s pan included (' + glideX.toFixed(1) + ' after a normal frame, ' +
         snapX.toFixed(1) + ' after the stall, target 3100)', glideX > 100 && glideX < 1000 && snapX === 3100 && dr.camX === 3100 && dr.camY === 100,
         'glide ' + glideX + ' snap ' + snapX + ' next ' + dr.camX);
+    /* a tab return (render-2d-overlays _lmResumeCam: the cells snapped, _lmRenderAt reset, so no stall is seen) puts the
+     * camera on viewX and asks the next frame to snap: that frame lands on the panned target too, the one after glides */
+    const dw = dr as unknown as { _lmCamSnap?: boolean };
+    dr.camX = 100;
+    dw._lmCamSnap = true;
+    frame(wsT + 2000 + 33.333, 2, OFF2);
+    const resumeX = dr.camX, flagLeft = Reflect.get(dw, '_lmCamSnap') as boolean | undefined;
+    ws['_worldSpecPanX'] = 0;
+    frame(wsT + 2000 + 50, 2, OFF2);
+    check('camera: a tab return\'s snap request lands the next frame on its target (World Spectate pan included) once; the frame after glides',
+        resumeX === 3100 && flagLeft === false && dr.camX > 100 && dr.camX < 3100, 'resume ' + resumeX + ' flag ' + flagLeft + ' next ' + dr.camX);
     Object.assign(ws, { _isWorldSpectating: false, isLegendWorld: false, _worldSpecPanX: 0 });
 }
 /* #233 DLM-10: "Suck animation" (on by default) eases the size by min(1, t / 800) of its gap per 60 fps frame (t: since

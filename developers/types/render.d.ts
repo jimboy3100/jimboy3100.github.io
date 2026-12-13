@@ -2715,6 +2715,8 @@ interface DrawRender {
     _lmPiePx?: boolean;
     /* performance.now time of the newest camera step (high-water); undefined before the first */
     _lmViewT?: number;
+    /* the next setView snaps the camera onto its target (set by _lmResumeCam on a tab return) */
+    _lmCamSnap?: boolean;
     _skinHalf: boolean;
     _virusesRangeWasOn: boolean;
     renderStarted: number;
