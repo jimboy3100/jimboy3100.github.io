@@ -392,8 +392,7 @@
                 /* only with Sticky cell on (a target kept from before it was turned off) */
                 !defaultmapsettings.stickyCell ||
                 LM.selected == null ||
-                !LM.indexedCells[LM.selected] ||
-                !LM.playerCellIDs.length) {
+                !LM.indexedCells[LM.selected]) {
                 return;
             }
             /*
@@ -401,7 +400,17 @@
              *
              * Do not trust LM.playerCells array order.
              */
-            var playerCell = pickPlayerCellBySize(LM.playerCells, !!LM.selectBiggestCell);
+            /* the player you control: a multibox unit's own cells (lmUnitCellsInto, as the bubble cursor
+             * tracking). The main player's cells set the shared cursor, which the unit's cursor loop sends
+             * (spect/unit-send.js), beside P1: the unit ran there, and with P1 dead nothing aimed. */
+            var unitN = +(window.multiboxPlayerEnabled) || 0;
+            var unit = unitN ? getActiveSpect(unitN) : null;
+            if (unitN && !unit)
+                return;
+            var ownCells = unit ? lmUnitCellsInto(unitN, this._lmOwnCells || (this._lmOwnCells = [])) : (LM.playerCellIDs.length ? LM.playerCells : null);
+            if (!ownCells || !ownCells.length)
+                return;
+            var playerCell = pickPlayerCellBySize(ownCells, !!LM.selectBiggestCell);
             if (!playerCell) {
                 return;
             }
@@ -429,10 +438,14 @@
              * the 40 ms position timer runs; it went out every frame (144/s at 144 Hz). Now at
              * the timer's cadence: when nothing was sent for 35 ms, or when anything else sent
              * since this last did (that send may carry the mouse aim): at most ~2 per 40 ms. */
-            var _rmbNow = Date.now(), _rmbLast = LM._lmLastCursorAt || 0;
+            /* (a unit: its own aim send and its last send's time, _lmPosAt) */
+            var _rmbNow = Date.now(), _rmbLast = unit ? +unit._lmPosAt || 0 : LM._lmLastCursorAt || 0;
             if (_rmbLast !== this._lmRmbSentAt || _rmbNow - _rmbLast >= 35) {
-                LM.sendPosition();
-                this._lmRmbSentAt = LM._lmLastCursorAt || 0;
+                if (unit)
+                    unit._lmAimSend();
+                else
+                    LM.sendPosition();
+                this._lmRmbSentAt = unit ? +unit._lmPosAt || 0 : LM._lmLastCursorAt || 0;
             }
         },
         /* ctx: where renderFrame draws over the cells (the overlay in a WebGL frame) */

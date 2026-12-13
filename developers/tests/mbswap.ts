@@ -1320,6 +1320,69 @@ const p1Lobby = (c: SwapCtx): { n: number } => {
     }
 }
 
+/* Sticky cell + the right mouse button (drawRender.drawRMB) with a multibox unit in control: the aim is
+ * set beside the selected cell from the cells of the player you control and sent by that player. It
+ * used the main player's cells: the shared cursor the unit's cursor loop sends went beside P1 (the unit
+ * ran toward P1), and with P1 dead it aimed nothing. */
+{
+    const fns = ['function getActiveSpect(', 'function lmUnitCellsInto(', 'function pickPlayerCellBySize('].map((m) => block(v4, m));
+    const rmb = block(v4, '        drawRMB() {');
+    if (fns.some((f) => !f) || !rmb) check('Sticky cell right-button aim code found', false);
+    else {
+        interface RmbCell { targetX: number; targetY: number; size: number; spectator?: number; removed?: boolean }
+        interface RmbUnit { number: number; player: boolean; _lmPosAt: number; own: RmbCell[]; getOwnPlayerCells(): RmbCell[]; _lmAimSend(): boolean }
+        interface RmbCtx extends vm.Context {
+            window: RmbCtx;
+            spects: RmbUnit[];
+            multiboxPlayerEnabled: number | null;
+            legendmod: { selected: number; indexedCells: Record<number, RmbCell>; playerCellIDs: number[]; playerCells: RmbCell[]; cursorX: number; cursorY: number; selectBiggestCell: boolean; _lmLastCursorAt: number; sendPosition(): void };
+            R: { drawRMB(): void; _lmRmbSentAt: number; _lmOwnCells?: RmbCell[] };
+        }
+        const sent: string[] = [];
+        const ctx = { console, Date, Math } as unknown as RmbCtx;
+        ctx.window = ctx;
+        vm.createContext(ctx);
+        const unit: RmbUnit = {
+            number: 2, player: true, _lmPosAt: 0, own: [{ targetX: 6000, targetY: 4000, size: 100, spectator: 2 }],
+            getOwnPlayerCells() { return this.own; },
+            _lmAimSend() { sent.push('u2 ' + Math.round(ctx.legendmod.cursorX) + ',' + Math.round(ctx.legendmod.cursorY)); this._lmPosAt = Date.now(); return true; }
+        };
+        ctx.spects = [unit];
+        ctx.legendmod = {
+            selected: 9, indexedCells: { 9: { targetX: 3000, targetY: 0, size: 100 } }, playerCellIDs: [1], playerCells: [{ targetX: 0, targetY: 0, size: 100 }],
+            cursorX: 0, cursorY: 0, selectBiggestCell: true, _lmLastCursorAt: 0,
+            sendPosition() { sent.push('p1 ' + Math.round(ctx.legendmod.cursorX) + ',' + Math.round(ctx.legendmod.cursorY)); ctx.legendmod._lmLastCursorAt = Date.now(); }
+        };
+        vm.runInContext('var spects = window.spects, LM = window.legendmod, drawRender = { RMB: true }, defaultmapsettings = { stickyCell: true };\n' +
+            fns.join('\n') + '\nwindow.R = { _lmRmbSentAt: 0,\n' + rmb + ' };', ctx);
+        /* the aim: on the line from the player's cell to the selected one, their gap (edge to edge) from the player's centre */
+        const aimOf = (from: RmbCell, to: RmbCell): string => {
+            const d = Math.hypot(to.targetX - from.targetX, to.targetY - from.targetY) - (from.size + to.size), a = Math.atan2(to.targetY - from.targetY, to.targetX - from.targetX);
+            return Math.round(from.targetX + Math.cos(a) * d) + ',' + Math.round(from.targetY + Math.sin(a) * d);
+        };
+        const sel = ctx.legendmod.indexedCells[9];
+        ctx.multiboxPlayerEnabled = 2;
+        ctx.R.drawRMB();
+        const p1Alive = sent.join('|');
+        sent.length = 0;
+        ctx.legendmod.playerCellIDs = [];
+        ctx.legendmod.playerCells = [];
+        ctx.R._lmRmbSentAt = -1;
+        ctx.R.drawRMB();
+        const p1Dead = sent.join('|');
+        sent.length = 0;
+        ctx.multiboxPlayerEnabled = null;
+        ctx.legendmod.playerCellIDs = [1];
+        ctx.legendmod.playerCells = [{ targetX: 0, targetY: 0, size: 100 }];
+        ctx.R._lmRmbSentAt = -1;
+        ctx.R.drawRMB();
+        const p1Own = sent.join('|');
+        check('Sticky cell right button, unit 2 in control (P1 alive / dead): the aim is set from the unit\'s cell and sent by the unit; P1 in control: from P1\'s cell, sent by P1',
+            p1Alive === 'u2 ' + aimOf(unit.own[0]!, sel) && p1Dead === p1Alive && p1Own === 'p1 ' + aimOf(ctx.legendmod.playerCells[0]!, sel),
+            [p1Alive, p1Dead, p1Own].join(' / '));
+    }
+}
+
 /* quick respawn (Y, the pad's Y and the phone button: application.quickResp) with multibox units
  * open: only the player you control spawns again (a dead unit: its respawn(); the dead main
  * player: Play), the units stay. It reconnected the main socket, a connection-level flush that

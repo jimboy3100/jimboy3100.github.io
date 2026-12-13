@@ -1197,8 +1197,10 @@
         },
         /* ─── §4.16 Player State Sync ─── */
         sendPlayerState(state) {
-            /* Practice arena (LMexpress/modules/practice.js): its spawns and deaths are not the team's business */
-            if (window.LMPractice && window.LMPractice.on) return;
+            /* Practice arena (LMexpress/modules/practice.js) and a replay (its recorded life): their spawns and
+             * deaths are not the team's business (a replay's spawn marked us alive for teammates) */
+            var _lmSess = typeof lmSessionType === 'function' ? lmSessionType() : '';
+            if ((window.LMPractice && window.LMPractice.on) || _lmSess === 'practice' || _lmSess === 'replay') return;
             this._lmSentBgpi = -1;
             this._lmMetaSentKey = null;
             if (state !== 1) this._lmTeamUnitsSent = false;
@@ -1422,8 +1424,11 @@
             this.sendBuffer(view);
         },
         sendPlayerPosition() {
-            /* a practice arena position is not on any server: teammates must not see it */
-            if (window.LMPractice && window.LMPractice.on) return;
+            /* a practice arena or replay position is not on any server: teammates must not see it (a replay's
+             * recorded life went out as our live position, opcode 30, its colour and quadrant too; teammates
+             * drop us after 3 s without one, as for Practice) */
+            var _lmSess = typeof lmSessionType === 'function' ? lmSessionType() : '';
+            if ((window.LMPractice && window.LMPractice.on) || _lmSess === 'practice' || _lmSess === 'replay') return;
             var otherAlive = typeof lmDeathScope === 'function' ? lmDeathScope(0) === 'unit' : !!LM.playerCellsMulti.length;
             if (this.isSocketOpen() && (ogario.play || otherAlive) && this.playerID) {
                 var _isAltActive = !!(this.socket && (this.socket as { _lmAltFullMode?: boolean })._lmAltFullMode === true);

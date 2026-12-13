@@ -13292,7 +13292,7 @@ pending.push((async () => {
         const ppv7 = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
         const cellSrc = testHelpers.needBlock(rd('LMexpress/engine/core/ui/gui-context-chat.js'), 'function minimapCell(', 'gui-context-chat.js');
         MiniCell = new Function('defaultSettings', 'defaultmapsettings', 'window', cellSrc + '\nreturn minimapCell;')({ miniMapTeammatesColor: '#ffffff' }, {}, {});
-        const body = ['isSocketOpen', 'sendBuffer', 'createView', 'lmTeamScale', 'lmTeamWorldOut', 'lmTeamWorldXY', 'lmTeamWorldIn', 'sendPlayerPosition', '_lmShownBgpi', '_getRotationMatrix', '_lmTeamUnitsOut',
+        const body = ['isSocketOpen', 'sendBuffer', 'createView', 'lmTeamScale', 'lmTeamWorldOut', 'lmTeamWorldXY', 'lmTeamWorldIn', 'sendPlayerPosition', 'sendPlayerState', '_lmShownBgpi', '_getRotationMatrix', '_lmTeamUnitsOut',
             'checkPlayerID', 'readMessage', 'updateTeamPlayerPosition', '_lmTeamUnitsIn', '_lmTeamUnitsTick'].map((n) => ppv7.symbol('application/' + n)).join(',\n');
         const build = (playerID) => {
             const sent = [];
@@ -13368,15 +13368,24 @@ pending.push((async () => {
     const p6b = tick(), b6b = p6b.length === 2 ? block(p6b[1]) : null;
     const boundOk = !!b6 && b6.length === 5 && b6.every((r) => r.nick.length <= 15) && p6[1].byteLength <= 240 && !!b6b && b6b.length === 5 && b6b[0].slot === 1 && !b6b.some((r) => r.slot === 2);
     ctl.focus = 1;
-    /* Practice: nothing at all; a replay: no players (one empty block after some, then none) */
+    /* Practice and a replay: nothing at all, neither the position (opcode 30: a replay's recorded life went out
+     * as our live position) nor a spawn or death state (a replay's spawn marked us alive); teammates drop us
+     * after 3 s, as for Practice */
     win.LMPractice = { on: true };
     const pr = tick();
     win.LMPractice = null;
     ctl.session = 'replay';
     const rp1 = tick(), rp2 = tick();
+    sent.length = 0;
+    app.sendPlayerState(1);
+    app.sendPlayerState(2);
+    const rpState = sent.length;
     ctl.session = 'live';
-    const quietOk = pr.length === 0 && rp1.length === 2 && (block(rp1[1]) || [1]).length === 0 && rp2.length === 1;
-    check('#141 item 12 sender: behind the controlled player\'s opcode 30 a second one with the same 17 bytes and LM\'s block of the other living players (P1 while P2 is controlled), at the position cadence; a dead or closed one leaves it, one empty block follows the last, then nothing; at most 5 players, nicks of 15, 240 bytes; nothing in Practice or a replay', p1Ok && focusOk && deadOk && lastOk && boundOk && quietOk, JSON.stringify({ p1Ok, sameHead, b1, focusOk, b2, deadOk, b3, lastOk, b4, p5: p5.length, boundOk, quietOk, rp1: rp1.length, rp2: rp2.length }));
+    sent.length = 0;
+    app.sendPlayerState(1);
+    const liveState = sent.length;
+    const quietOk = pr.length === 0 && rp1.length === 0 && rp2.length === 0 && rpState === 0 && liveState === 1;
+    check('#141 item 12 sender: behind the controlled player\'s opcode 30 a second one with the same 17 bytes and LM\'s block of the other living players (P1 while P2 is controlled), at the position cadence; a dead or closed one leaves it, one empty block follows the last, then nothing; at most 5 players, nicks of 15, 240 bytes; nothing in Practice or a replay', p1Ok && focusOk && deadOk && lastOk && boundOk && quietOk, JSON.stringify({ p1Ok, sameHead, b1, focusOk, b2, deadOk, b3, lastOk, b4, p5: p5.length, boundOk, quietOk, rp1: rp1.length, rp2: rp2.length, rpState, liveState }));
     /* receiver: the packets of a sender with P1 controlled and P2, P3 alive */
     units.length = 0;
     units.push({ player: true, active: true, slotId: 2, playerCellIDs: [1], playerX: 1000, playerY: 1500, playerMass: 300, nick: 'Two', transformReady: () => true }, { player: true, active: true, slotId: 3, playerCellIDs: [1], playerX: -2500, playerY: 400, playerMass: 800, nick: '', transformReady: () => true });
