@@ -64,7 +64,53 @@
         /* the Team Target entry (#lm-target-btn): opens or closes its actions */
         toggleTargetMenu() {
             this._lmTargetMenuOpen = !this._lmTargetMenuOpen;
+            /* the panel takes the menu's theme (--lm-w-bg ...: theme/ui-kit.js), as the minimap's open row */
+            if (this._lmTargetMenuOpen && typeof window.lmUiKit === 'function') window.lmUiKit();
+            if (this._lmTargetMenuOpen && !this._lmTgResizeBound && typeof window.addEventListener === 'function') {
+                /* one listener for the page's life; it measures only while the panel is open */
+                this._lmTgResizeBound = true;
+                var self = this;
+                window.addEventListener('resize', function () { if (self._lmTargetMenuOpen) setTimeout(function () { self._lmTargetActionsPlace(); }, 120); });
+            }
             this._lmTargetHudSync();
+        },
+        /* #228 follow-up: the open actions never share the minimap toolbar's band (its rows and the picture-in-picture
+         * button, as panel-toggles.js placed them): when they would, they go below it, else above it, else below with a
+         * scroll. Nothing is hidden. Runs on open, each sync while open (the team list's tick, once a second) and a
+         * resize: a few measurements, never per frame. */
+        _lmTargetActionsPlace() {
+            if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return;
+            var el = document.getElementById('lm-target-actions');
+            if (!el) return;
+            el.style.marginTop = '';
+            el.style.maxHeight = '';
+            el.style.overflowY = '';
+            if (!this._lmTargetMenuOpen || !el.getClientRects().length) return;
+            var r = el.getBoundingClientRect();
+            var top = Infinity, bottom = -Infinity;
+            document.querySelectorAll('#minimap-hud > .lm-shortcut-row, #lm-pip-btn').forEach(function (b) {
+                if (!b.getClientRects().length) return;
+                var q = b.getBoundingClientRect();
+                if (q.height <= 0 || q.width <= 0) return;
+                top = Math.min(top, q.top);
+                bottom = Math.max(bottom, q.bottom);
+            });
+            var GAP = 10;
+            if (!(bottom > top) || r.bottom + GAP <= top || r.top >= bottom + GAP) return;
+            var vh = window.innerHeight || document.documentElement.clientHeight || 0;
+            /* the HUD may be drawn scaled (HUD scale, the HUD editor): page px back to the panel's own px */
+            var s = el.offsetHeight > 0 ? r.height / el.offsetHeight : 1;
+            if (!(s > 0)) s = 1;
+            var base = parseFloat(getComputedStyle(el).marginTop) || 0;
+            var to: number;
+            if (bottom + GAP + r.height <= vh - 4) to = bottom + GAP;
+            else if (top - GAP - r.height >= 4) to = top - GAP - r.height;
+            else {
+                to = bottom + GAP;
+                el.style.maxHeight = Math.max(40, (vh - 4 - to) / s) + 'px';
+                el.style.overflowY = 'auto';
+            }
+            el.style.marginTop = (base + (to - r.top) / s) + 'px';
         },
         /* Targeting on / off for the selected teammate. Without one the actions open and say why. */
         setTargeting() {
@@ -251,6 +297,7 @@
             this._lmTgSet('#set-private-minimap', 'attr:aria-disabled', has ? 'false' : 'true');
             this._lmTgSet('#cancel-targeting', 'attr:aria-disabled', has ? 'false' : 'true');
             this._lmTgSet('#change-target', 'attr:aria-disabled', other ? 'false' : 'true');
+            if (open) this._lmTargetActionsPlace();
         },
         /* after a pause ends: the live teammate's last valid position is the camera's point again (a pause
          * kept its hold point while the updates came) */

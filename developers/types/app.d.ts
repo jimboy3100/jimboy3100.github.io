@@ -239,6 +239,9 @@ interface LmApplication {
     /* one '#id' of the HUD: what ('shown', 'html', 'class:<name>', 'attr:<name>') written only when value changed */
     _lmTgSet(sel: string, what: string, value: string): void;
     _lmTargetable(tp: LmTeamMate | null | undefined): boolean;
+    /* the open actions out of the minimap toolbar's band (below it, else above it); its resize listener is bound once */
+    _lmTargetActionsPlace(): void;
+    _lmTgResizeBound?: boolean;
     _lmTargetFeed(tp: LmTeamMate | null | undefined): void;
     _lmTargetIdentity(nick: string | null | undefined, skinUrl: string | null | undefined, color: string | null | undefined): void;
     _lmTargetSummary(): void;

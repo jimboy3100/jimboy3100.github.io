@@ -1267,23 +1267,38 @@ input.hide-url::selection,input.stream-mode::selection{
 #target-panel-hud a[data-lm-fullmap-status="active"]{
     color:#01d9cc
 }
-/* #228 Team Target: the actions of the one entry (#lm-target-btn), in the target box under it */
+/* #228 Team Target: the actions of the one entry (#lm-target-btn), a compact panel under the target box in the
+ * theme of the minimap's open row (ui-kit.js variables); app-targeting.js keeps it out of the toolbar's band */
 #lm-target-actions{
     display:none;
-    padding-top:4px;
+    width:max-content;
+    max-width:calc(100vw - 16px);
+    margin:6px auto 0;
+    padding:3px;
+    box-sizing:border-box;
     font-size:110%;
+    text-align:left;
+    background:var(--lm-w-bg,var(--lm-pc,#00243e));
+    color:var(--lm-tc,#fff);
+    border:1px solid var(--lm-pc2,#002f52);
+    border-top:2px solid var(--lm-mc,#01d9cc);
+    border-radius:var(--lm-radius-s,4px);
+    box-shadow:0 4px 14px rgba(0,0,0,.4);
     pointer-events:auto 
 }
 #lm-target-actions a{
     display:block;
-    color:#fff;
+    color:inherit;
     text-decoration:none;
-    padding:3px 8px;
+    padding:3px 10px;
     white-space:nowrap;
-    text-align:left 
+    border-radius:var(--lm-radius-s,4px) 
+}
+#lm-target-actions a+a{
+    border-top:1px solid rgba(255,255,255,.08) 
 }
 #lm-target-actions a.active,#lm-target-actions a:hover,#lm-target-actions a:focus-visible{
-    color:#01d9cc
+    color:var(--lm-w-acc,var(--lm-mc,#01d9cc))
 }
 #lm-target-actions a[aria-disabled="true"]{
     opacity:.45;
