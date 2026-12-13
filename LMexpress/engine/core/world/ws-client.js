@@ -300,7 +300,11 @@
             if (window._lmHooks)
                 window._lmHooks.emit('quickConnectScope', _lmQs);
             var _lmQuickResume = _lmQs.quick;
-            var masterGen = (_wasDirectMasterTarget && window.master && typeof window.master.connectionGeneration === 'number')
+            /* master's connection attempt as of now (after the logout above): any deferred join, not only a
+             * direct agar.io target, stops when master starts a newer one in the wait (a region or mode
+             * pick, a party, Play after a give-up: master.reconnect). That newer choice owns the connection;
+             * the resume connected the server the player had left before it (#232 ARCH-02) */
+            var masterGen = (window.master && typeof window.master.connectionGeneration === 'number')
                 ? window.master.connectionGeneration : null;
             var resumeTimer = setTimeout(function () {
                 if (self._accountDomainSwitchTimer !== resumeTimer)

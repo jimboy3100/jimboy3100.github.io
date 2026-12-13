@@ -3528,6 +3528,25 @@ pending.push((async () => {
     d5.LM.connect(AG);
     const sameUrlSeqOk = d5.w.sockets.length === 3 && (d5.LM._connectSeq || 0) > seqPost;
     check('#48: 500ms _accountDomainSwitchTimer cancels on core.disconnect(), resists stale callbacks on supersede or master gen bump, and resumes cleanly once', discCancelOk && crossDiscOk && supersedeOk && masterSupOk && normalResumeOk && sameUrlSeqOk, JSON.stringify({ discCancelOk, crossDiscOk, supersedeOk, masterSupOk, normalResumeOk, sameUrlSeqOk, gen5: d5.win.master.connectionGeneration }));
+    /* #232 ARCH-02: a deferred join to a server without accounts (logged in on agar.io, 500 ms logout wait) and
+     * then a region or mode pick (master.reconnect: a newer master generation, its findServer still pending, so
+     * _connectSeq is unchanged): the resume no longer opens the server the player left, nor clears the resume
+     * target or bumps master; without the pick the deferred join still resumes once (master unchanged) */
+    const d6 = fxEnv(true);
+    d6.LM.connect(AG);
+    const seq6 = d6.LM._connectSeq || 0;
+    d6.LM.connect('wss://priv-b.example:8080');
+    const armed6 = !!d6.LM._accountDomainSwitchTimer && d6.w.sockets.length === 1;
+    d6.win.master.connectionGeneration++;
+    d6.run(600);
+    const pickWins = armed6 && d6.w.sockets.length === 1 && !d6.LM._accountDomainSwitchTimer && (d6.LM._connectSeq || 0) === seq6 &&
+        !d6.LM._resumeAccountDomainSwitchTarget && d6.win.master.connectionGeneration === 5;
+    const d7 = fxEnv(true);
+    d7.LM.connect(AG);
+    d7.LM.connect('wss://priv-b.example:8080');
+    d7.run(600);
+    const plainResume = d7.w.sockets.length === 2 && d7.w.sockets[1].url === 'wss://priv-b.example:8080' && d7.win.master.connectionGeneration === 4;
+    check('#232 ARCH-02: a region or mode pick (newer master generation) during a deferred private join\'s logout wait wins: the resume opens nothing; with no pick it resumes once', pickWins && plainResume, JSON.stringify({ pickWins, plainResume, s6: d6.w.sockets.map((s) => s.url), s7: d7.w.sockets.map((s) => s.url) }));
 })();
 /* AM-2: picking a region runs changeregion once (Private ran it twice: two deleteGamemode, two
  * synchronous connects). The pages' #region has no inline onchange; the delegated handler of setUI
