@@ -89,24 +89,6 @@
     "ja": "トリックスプリット、ダブル分裂、ポップスプリット",
     "it": "Tricksplit, Doublesplit, Popsplit"
   },
-  "site.features.cannonSplitLineSplit": {
-    "en": "Cannon Split, Line Split",
-    "el": "Cannon Split, Line Split",
-    "es": "Cannon Split, Line Split",
-    "bg": "Cannon Split, Line Split",
-    "fr": "Cannon Split, Line Split",
-    "ar": "Cannon Split وLine Split",
-    "zh": "Cannon Split、Line Split",
-    "ru": "Cannon Split, Line Split",
-    "de": "Cannon Split, Line Split",
-    "tr": "Cannon Split, Line Split",
-    "pl": "Cannon Split, Line Split",
-    "nl": "Cannon Split, Line Split",
-    "pt": "Cannon Split, Line Split",
-    "id": "Cannon Split, Line Split",
-    "ja": "キャノンスプリット、ラインスプリット",
-    "it": "Cannon Split, Line Split"
-  },
   "site.features.quickFeedingWSpam": {
     "en": "Quick Feeding (W spam)",
     "el": "Γρήγορο feed (W spam)",
@@ -142,24 +124,6 @@
     "id": "Bekukan Sel, Auto Respawn",
     "ja": "セルの固定、自動リスポーン",
     "it": "Blocca cellula, respawn automatico"
-  },
-  "site.features.reverseMovement": {
-    "en": "Reverse Movement",
-    "el": "Αντίστροφη κίνηση",
-    "es": "Movimiento inverso",
-    "bg": "Обратно движение",
-    "fr": "Mouvement inversé",
-    "ar": "الحركة العكسية",
-    "zh": "反向移動",
-    "ru": "Обратное движение",
-    "de": "Umgekehrte Bewegung",
-    "tr": "Ters Hareket",
-    "pl": "Odwrócony ruch",
-    "nl": "Omgekeerde beweging",
-    "pt": "Movimento invertido",
-    "id": "Gerakan Terbalik",
-    "ja": "逆方向移動",
-    "it": "Movimento inverso"
   },
   "site.features.autoCoinsCustomPatterns": {
     "en": "Auto Coins, Custom Patterns",
@@ -376,24 +340,6 @@
     "id": "Rendering sel dengan GPU lewat WebGL, aktif secara default",
     "ja": "WebGLによるGPUでのセル描画（初期設定でオン）",
     "it": "Rendering delle cellule via GPU con WebGL, attivo di default"
-  },
-  "site.features.wasmAccelerationNew": {
-    "en": "WASM acceleration <span class=\"badge badge-new\">New</span>",
-    "el": "Επιτάχυνση WASM <span class=\"badge badge-new\">Νέο</span>",
-    "es": "Aceleración WASM <span class=\"badge badge-new\">Nuevo</span>",
-    "bg": "WASM ускорение <span class=\"badge badge-new\">Ново</span>",
-    "fr": "Accélération WASM <span class=\"badge badge-new\">Nouveau</span>",
-    "ar": "تسريع WASM <span class=\"badge badge-new\">جديد</span>",
-    "zh": "WASM 加速 <span class=\"badge badge-new\">新功能</span>",
-    "ru": "WASM-ускорение <span class=\"badge badge-new\">Новое</span>",
-    "de": "WASM-Beschleunigung <span class=\"badge badge-new\">Neu</span>",
-    "tr": "WASM hızlandırma <span class=\"badge badge-new\">Yeni</span>",
-    "pl": "Akceleracja WASM <span class=\"badge badge-new\">Nowość</span>",
-    "nl": "WASM-versnelling <span class=\"badge badge-new\">Nieuw</span>",
-    "pt": "Aceleração WASM <span class=\"badge badge-new\">Novo</span>",
-    "id": "Akselerasi WASM <span class=\"badge badge-new\">Baru</span>",
-    "ja": "WASMによる高速化 <span class=\"badge badge-new\">新機能</span>",
-    "it": "Accelerazione WASM <span class=\"badge badge-new\">Nuovo</span>"
   },
   "site.features.optionalFpsLimitAnd": {
     "en": "Optional FPS limit (saves battery)",
@@ -2446,5 +2392,23 @@
     "id": "Replay yang direkam dengannya diputar dengan tampilannya",
     "ja": "有効時に録画したリプレイはその見た目で再生",
     "it": "I replay registrati con esso si riproducono con il suo aspetto"
+  },
+  "site.features.lineSplit": {
+    "en": "Line Split",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
   }
 }
