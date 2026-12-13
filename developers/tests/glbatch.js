@@ -7727,6 +7727,166 @@ function pieSpriteChecks(check) {
     c.frame();
     check('Teams pie while the death cinematic plays: on the overlay under it, no pie sprite', c.n.ovDraw === 1 && c.n.ovSync === 1 && !(c.P.pie && c.P.pie.sprite.visible) && !c.R._lmPiePx, JSON.stringify(c.n));
 }
+/* #225: the stage's programs are linked ahead of their first draw (render-pixi-init.js _lmPixiWarmStart /
+ * _lmPixiWarmStep, through render-pixi-gl.js's link helpers) on a recording GL context and a stand-in of
+ * PixiJS's program build: the first draws then link nothing at once; the work per frame is bounded; without
+ * KHR_parallel_shader_compile one link at a time is asked only when it is old; a program drawn first, a failed
+ * link and a lost context are let go */
+function shaderWarmChecks(check) {
+    let keys = 0;
+    class GlProgram {
+        constructor(o) {
+            this._key = ++keys;
+            this.vertex = o.vertex;
+            this.fragment = o.fragment;
+        }
+    }
+    const batchProg = new GlProgram({ vertex: 'batch-vs', fragment: 'batch-fs' });
+    class DefaultBatcher {
+        constructor() {
+            this.shader = { glProgram: batchProg };
+            this.destroyed = false;
+        }
+        destroy() { this.destroyed = true; }
+    }
+    const isb = {
+        drawRender: {}, defaultmapsettings: { graphics3d: false }, console: { warn: () => { } },
+        _lmMergeDescriptors: (t, s2) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s2)),
+        PIXI: { GlProgram: GlProgram, DefaultBatcher: DefaultBatcher }
+    };
+    isb['window'] = isb;
+    vm.createContext(isb);
+    for (const f of ['render-pixi-gl.js', 'render-pixi-init.js'])
+        vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', f), 'utf8'), isb, { filename: f });
+    const R = isb['drawRender'];
+    const call = (name, ...a) => { const fn = R[name]; if (typeof fn !== 'function')
+        throw new Error(name + ' is not in render-pixi-init.js / render-pixi-gl.js'); return fn.apply(R, a); };
+    /* a context: programs made by createProgram, linked by the prototype's linkProgram; the status
+     * questions counted (LINK_STATUS waits for a link; COMPLETION_STATUS_KHR does not) */
+    const mk = (par) => {
+        const progs = [], n = { linkAsk: 0, doneAsk: 0, links: 0, lost: false };
+        const proto = {
+            VERTEX_SHADER: 0x8B31, FRAGMENT_SHADER: 0x8B30, LINK_STATUS: 0x8B82,
+            getExtension: (e) => (par && e === 'KHR_parallel_shader_compile' ? {} : null),
+            isContextLost: () => n.lost,
+            createShader: () => ({}), createProgram: () => { const p = { id: progs.length, warm: false, done: false, ok: true, deleted: false }; progs.push(p); return p; },
+            shaderSource: () => { }, compileShader: () => { }, attachShader: () => { }, detachShader: () => { }, deleteShader: () => { },
+            deleteProgram: (p) => { p.deleted = true; },
+            linkProgram: () => { n.links++; },
+            getProgramParameter: (p, q) => {
+                if (q === 0x91B1) {
+                    n.doneAsk++;
+                    return p.done;
+                }
+                n.linkAsk++;
+                return p.ok;
+            },
+            getProgramInfoLog: () => 'bad', getShaderInfoLog: () => ''
+        };
+        return { gl: Object.create(proto), progs, n };
+    };
+    /* PixiJS's program build: a program not built yet is made, linked and asked at once (sync counts
+     * the ones not handed over by the warm-up) */
+    const mkP = (gl) => {
+        const prog = (v) => new GlProgram({ vertex: v + '-vs', fragment: v + '-fs' });
+        const hash = {}, sync = [];
+        const shared = prog('food');
+        const P = {
+            gl, lost: false, sync,
+            renderer: { limits: { maxBatchableTextures: 16 }, shader: { _programDataHash: hash, _getProgramData(p) {
+                        if (hash[p._key])
+                            return hash[p._key];
+                        const g = gl['createProgram']();
+                        if (!g.warm) {
+                            sync.push(p.vertex);
+                            gl['linkProgram'](g);
+                            gl['getProgramParameter'](g, 0x8B82);
+                        }
+                        return (hash[p._key] = { program: g });
+                    } } },
+            parts: [{ shader: { glProgram: prog('grid') } }, { shader: { glProgram: shared } }, { shader: { glProgram: prog('cell') } }],
+            foodProg: shared, ringProg: [prog('ring'), prog('ring-dashed')], textProg: prog('text'), textOwnProg: prog('text-own'),
+            fxProg: { line: prog('line'), disc: prog('disc') }, landProg: prog('land')
+        };
+        return P;
+    };
+    const all = (P) => [batchProg, ...P.parts.map((p) => p.shader.glProgram), P.ringProg[0], P.ringProg[1], P.textProg, P.textOwnProg, P.fxProg['line'], P.fxProg['disc'], P.landProg];
+    const draw = (P) => { for (const p of all(P))
+        P.renderer.shader._getProgramData(p); };
+    R._lmGlGen = 1;
+    /* 1. KHR_parallel_shader_compile: every link started at once, none waited for; handed over 4 a frame once linked */
+    {
+        const C = mk(true), P = mkP(C.gl);
+        call('_lmPixiWarmStart', P);
+        const started = C.n.links, jobs = P.warm ? P.warm.jobs.length : -1, asked0 = C.n.linkAsk;
+        C.progs.forEach((p) => { p.warm = true; });
+        call('_lmPixiWarmStep', P);
+        const none = Object.keys(P.renderer.shader._programDataHash).length === 0 && C.n.linkAsk === 0;
+        C.progs.forEach((p) => { p.done = true; });
+        call('_lmPixiWarmStep', P);
+        const perFrame = Object.keys(P.renderer.shader._programDataHash).length;
+        for (let i = 0; i < 10 && P.warm; i++)
+            call('_lmPixiWarmStep', P);
+        draw(P);
+        check('#225 shader warm-up: with KHR_parallel_shader_compile the stage\'s 11 programs (batch, meshes, food, rings, labels, fx, land; the shared food program once) start linking at the build without waiting, are handed to PixiJS at most 4 a frame once linked, and the first draws link nothing', started === 11 && jobs === 11 && asked0 === 0 && none && perFrame === 4 && !P.warm && P.sync.length === 0 && !!P.warmDone && P.warmDone.adopted === 11 && !!P.rawGl, JSON.stringify({ started, jobs, asked0, none, perFrame, sync: P.sync, done: P.warmDone }));
+    }
+    /* 2. without the extension: one link at a time, asked only 8 frames after it started (no wait on a fresh link) */
+    {
+        const C = mk(false), P = mkP(C.gl);
+        call('_lmPixiWarmStart', P);
+        const started = C.n.links;
+        C.progs.forEach((p) => { p.warm = true; });
+        for (let i = 0; i < 7; i++)
+            call('_lmPixiWarmStep', P);
+        const early = C.n.linkAsk;
+        call('_lmPixiWarmStep', P);
+        const after8 = { asked: C.n.linkAsk, links: C.n.links, adopted: Object.keys(P.renderer.shader._programDataHash).length };
+        for (let i = 0; i < 200 && P.warm; i++) {
+            C.progs.forEach((p) => { p.warm = true; });
+            call('_lmPixiWarmStep', P);
+        }
+        draw(P);
+        check('#225 shader warm-up without KHR_parallel_shader_compile: one link at a time, its status asked only from the 8th frame after its start, then the next started; all handed over, the first draws link nothing', started === 1 && early === 0 && after8.asked === 1 && after8.links === 2 && after8.adopted === 1 && !P.warm && P.sync.length === 0, JSON.stringify({ started, early, after8, sync: P.sync, done: P.warmDone }));
+    }
+    /* 3. a program drawn before it is handed over (PixiJS's own build), a failed link: let go; the failed one is built by PixiJS's own link (its failure reported as before) */
+    {
+        const C = mk(true), P = mkP(C.gl);
+        call('_lmPixiWarmStart', P);
+        C.progs.forEach((p) => { p.warm = true; });
+        const first = P.parts[0].shader.glProgram;
+        const warmProgs = C.progs.slice();
+        /* (PixiJS draws the grid before the warm-up handed it over: a program of its own) */
+        C.progs.forEach((p) => { p.warm = false; });
+        P.renderer.shader._getProgramData(first);
+        warmProgs.forEach((p) => { p.warm = true; p.done = true; });
+        warmProgs[warmProgs.length - 1].ok = false;
+        for (let i = 0; i < 10 && P.warm; i++)
+            call('_lmPixiWarmStep', P);
+        const d = P.warmDone;
+        draw(P);
+        check('#225 shader warm-up: a program PixiJS built first is not handed over (its link deleted), a failed link is let go (deleted) and that program is built by PixiJS itself on its first draw', !!d && d.built === 1 && d.failed === 1 && d.adopted === 9 && warmProgs[1].deleted && warmProgs[warmProgs.length - 1].deleted &&
+            JSON.stringify(P.sync) === JSON.stringify(['grid-vs', 'land-vs']), JSON.stringify({ d, sync: P.sync }));
+    }
+    /* 4. a lost context (or a new context generation) ends the warm-up without a GL call; the restore starts it again */
+    {
+        const C = mk(true), P = mkP(C.gl);
+        call('_lmPixiWarmStart', P);
+        C.n.lost = true;
+        const asks = C.n.doneAsk + C.n.linkAsk;
+        call('_lmPixiWarmStep', P);
+        const lostEnd = !P.warm && C.n.doneAsk + C.n.linkAsk === asks && C.progs.every((p) => !p.deleted);
+        C.n.lost = false;
+        call('_lmPixiWarmStart', P);
+        R._lmGlGen = 2;
+        call('_lmPixiWarmStep', P);
+        const genEnd = !P.warm;
+        R._lmGlGen = 1;
+        const src = String(R['_lmPixiBuild']) + String(R['_lmPixiFrameStart']) + String(R['_lmPixiLossWatch']) + String(R['_lmPixiFreeOwnedDraws']);
+        const wired = /_lmPixiWarmStart\(P\)/.test(String(R['_lmPixiBuild'])) && /_lmPixiWarmStep\(P\)/.test(String(R['_lmPixiFrameStart'])) &&
+            /_lmPixiWarmStart\(P\)/.test(String(R['_lmPixiLossWatch'])) && /_lmPixiWarmEnd\(P\)/.test(String(R['_lmPixiFreeOwnedDraws']));
+        check('#225 shader warm-up: a lost context ends it with no GL call, a new context generation ends it; the build and a restore start it, every frame start steps it, the teardown lets it go', lostEnd && genEnd && wired, JSON.stringify({ lostEnd, genEnd, wired, len: src.length }));
+    }
+}
 async function selfTest() {
     let failed = 0;
     const check = (name, ok, info) => {
@@ -7775,6 +7935,12 @@ async function selfTest() {
     }
     catch (e) {
         check('#222 Legend 3D checks ran', false, e instanceof Error ? e.stack || e.message : String(e));
+    }
+    try {
+        shaderWarmChecks(check);
+    }
+    catch (e) {
+        check('#225 shader warm-up checks ran', false, e instanceof Error ? e.stack || e.message : String(e));
     }
     const tmp = os.tmpdir();
     const profiles = () => fs.readdirSync(tmp).filter((n) => n.startsWith('lm-glbatch-'));

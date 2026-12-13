@@ -1039,6 +1039,16 @@ interface LmPixiSphere {
 /* #201: a program link that does not wait (_lmRawGlLinkStart): its shaders until it is done (null
  * after), par: asked with KHR_parallel_shader_compile */
 interface LmGlLinkJob { prog: WebGLProgram; vs: WebGLShader | null; fs: WebGLShader | null; par: boolean }
+/* #225: PixiJS's WebGL program build as the warm-up uses it (GlShaderSystem: _getProgramData builds a
+ * program's data and keeps it by the program's key in _programDataHash) */
+interface LmPixiProgramBuild { _getProgramData(program: LmPixiWorldProgram): unknown; _programDataHash?: Record<string, unknown> | null }
+/* #225: the stage's programs linked ahead of their first draw (_lmPixiWarmStart): the context generation,
+ * KHR_parallel_shader_compile, the programs not started yet, the links pending (oldest first), frames
+ * since the last start, and the counts: started, handed to PixiJS, built by PixiJS first, failed */
+interface LmPixiWarmCounts { started: number; adopted: number; built: number; failed: number }
+interface LmPixiWarm extends LmPixiWarmCounts {
+    gen: number; par: boolean; todo: LmPixiWorldProgram[]; jobs: { gp: LmPixiWorldProgram; job: LmGlLinkJob }[]; age: number;
+}
 /* #222 Legend 3D: the 3D Graphics variants of a context (_lm3dMake): the body and jelly fill programs
  * (LmPixiSphere), the nick program on the label atlas, its uniforms and its run */
 interface LmPixiSphere3d extends LmPixiSphere {
@@ -1343,6 +1353,8 @@ interface LmPixiInitState extends LmPixiState {
     unwatchLoss?: (() => void) | null; unwatchLink?: (() => void) | null;
     presentErr?: number; linkFail?: string; frames?: number; bridgeSkip?: number;
     rawGl?: boolean; text?: boolean; skins?: boolean; land?: boolean;
+    /* #225: the warm-up of the stage's programs while links are pending, and its counts once done */
+    warm?: LmPixiWarm | null; warmDone?: LmPixiWarmCounts | null;
     inkCtx?: LmPixiInkContext | null; inkN?: number;
     /* renderFrame's #canvas clear (_lmPixiInkClear, 115 G04): the last whole clear (null: the next is made), the clears left out */
     inkClear?: LmPixiInkClear | null; inkClearSkip?: number;
@@ -1952,6 +1964,9 @@ interface DrawRender {
     _lmPixiDrop(): void; _lmPixiBuild(P: LmPixiInitState): void;
     _lmPixiRefreshSpecialMaxTextureSize(P: LmPixiInitState): void;
     _lmPixiLossWatch(P: LmPixiInitState): void; _lmPixiLinkWatch(P: LmPixiInitState): void;
+    _lmPixiWarmStart(P: LmPixiInitState): void; _lmPixiWarmSys(P: LmPixiInitState): LmPixiProgramBuild | null;
+    _lmPixiWarmProgs(P: LmPixiInitState): LmPixiWorldProgram[]; _lmPixiWarmFill(P: LmPixiInitState, gl: WebGL2RenderingContext): void;
+    _lmPixiWarmStep(P: LmPixiInitState): void; _lmPixiWarmEnd(P: LmPixiInitState): void;
     _lmPxArenaReset(A: LmPixiTextArena): void;
     _lmPxRunDraw(r: LmPixiRunRenderer, D: LmPixiInitRun): void;
     _lmPxSettle(P: LmPixiInitState): void; _lmPxVisDefer(m: LmPixiInitPart): void;

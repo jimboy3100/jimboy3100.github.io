@@ -203,6 +203,17 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   the next frame without a reload (`_lmPixiSettingChanged`, `_lmPixiRechain`): a PixiJS of another
   backend than the new chain's first is let go (`_lmPixiDrop`) and that backend loads. Frames PixiJS
   cannot draw yet are Canvas2D.
+- Program warm-up (#225, WebGL2 only): PixiJS links a program the first time it draws it and waits for
+  the link, which put about 10 links (310-409 ms on a new browser profile) into the first world frames.
+  `_lmPixiBuild` starts the links of every program the build made (`_lmPixiWarmProgs`: PixiJS's batch
+  program, the meshes of `P.parts`, the food, ring, label, `P.fxProg` and Expanding Land programs) without
+  waiting (`_lmRawGlLinkStart`), and each frame start hands the linked ones to PixiJS
+  (`_lmPixiWarmStep`, `_lmRawGlAdoptProgram`, at most 4 a frame). With KHR_parallel_shader_compile all
+  links run at once off the main thread; without it one at a time, asked only 8 frames after its start.
+  Nothing waits for it: a program drawn first is built by PixiJS as before (its job let go), a failed link
+  is let go and PixiJS's own link reports it (`_lmPixiLinkWatch`); a lost context ends it, a restore starts
+  it again, the teardown lets it go. With 3D Graphics on, the variants start linking there too
+  (`_lm3dMake`). `P.warmDone` keeps the counts. `glbatch.js --self-test` checks it.
 - The canvas backend (#74 B6; `renderBackend` `canvas`, `?renderer=canvas` or `=pixi-canvas`, the end
   of every chain, and every device without WebGL2: WebGL1 only or none): PixiJS's `CanvasRenderer` on a 2D context of its own canvas at glCanvas's place (`P.kind` and
   `P.backend` `canvas`). The Canvas2D painters draw the whole frame on `#canvas` in the Canvas2D order

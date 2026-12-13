@@ -569,6 +569,8 @@
                 if (tub) add(bufs, tub);
                 if (P.lm3d.links && P.gl) this._lmVariantUnlink(P.lm3d as LmPixiSphere, P.gl);
             }
+            /* #225: the links started ahead of the first draws and not handed to PixiJS yet */
+            if (P.warm) this._lmPixiWarmEnd(P);
             /* (the food meshes' shaders of both programs, the runs' pairs) */
             each(P.food, function (f) { add(shaders, f.sh0); add(shaders, f.sh3); });
             each(P.foodSh, function (s) { add(shaders, s); });
@@ -901,6 +903,8 @@
             if (typeof this._lmPixiFxBuild === 'function') this._lmPixiFxBuild(P);
             /* the grid layers through one render texture under the map layer (render-pixi-world.js) */
             if (P.land && typeof this._lmPixiGridGroup === 'function') this._lmPixiGridGroup(P as unknown as LmPixiWorldState);
+            /* the stage's programs linked before the first world frames draw them (#225) */
+            this._lmPixiWarmStart(P);
             this._lmPixiLossWatch(P);
         },
         /* PixiJS restores its own objects (runners.contextChange); frames are Canvas2D meanwhile (not
@@ -953,6 +957,8 @@
                     self._lmPixiRefreshSpecialMaxTextureSize(P);
                     P.lost = false;
                     self._lmGlLost = false;
+                    /* (PixiJS builds its programs again in the restored context: linked ahead again, #225) */
+                    self._lmPixiWarmStart(P);
                 } catch (e) {
                     if (self._lmPixi === P) self._lmPixiFail(e);
                 }
@@ -995,6 +1001,134 @@
             }
             P.unwatchLink = unwatch;
             gl.linkProgram = wrapped;
+        },
+        /* #225: the programs of the stage are linked before the first world frames draw them. PixiJS
+         * builds a program the first time it is drawn, and waits for its link then: about 10 programs
+         * in the first world frames, 310-409 ms with a new browser profile (134 ms with Chrome's
+         * program cache). Here, when the stage is built, the link of each program the build made
+         * (_lmPixiWarmProgs) is started without waiting (_lmRawGlLinkStart; with
+         * KHR_parallel_shader_compile the driver links them off the main thread), and
+         * _lmPixiWarmStep hands each one to PixiJS once it is linked (_lmRawGlAdoptProgram), so its
+         * first draw finds it built. Nothing waits for it: a program drawn before it is handed over is
+         * built by PixiJS as before (its own link, through _lmPixiLinkWatch) and its job is let go; a
+         * link that fails is let go too, and PixiJS's own link of it then reports the failure as
+         * before. Legend 3D's variants start linking here too when the setting is on (_lm3dMake). */
+        _lmPixiWarmStart(P) {
+            var gl = P.gl, sys = this._lmPixiWarmSys(P);
+            if (!gl || !sys || this._lmRawGlLost(gl)) return;
+            if (P.warm) this._lmPixiWarmEnd(P);
+            var progs: LmPixiWorldProgram[] = [];
+            try { progs = this._lmPixiWarmProgs(P); } catch (e) { }
+            P.warm = { gen: this._lmGlGen || 0, par: false, todo: progs, jobs: [], age: 0,
+                started: 0, adopted: 0, built: 0, failed: 0 };
+            this._lmPixiWarmFill(P, gl);
+            /* (the 3D variants link with their own owner; its failure is kept there, the classic programs stay) */
+            if (defaultmapsettings.graphics3d && typeof this._lm3dMake === 'function') {
+                if (!this._lm3dN) this._lm3dN = { on: 0, classic: 0, ordered: 0, made: 0 };
+                try { this._lm3dMake(P as unknown as LmPixiCellState); } catch (e) { }
+            }
+        },
+        /* PixiJS's program build of P's context (GlShaderSystem: _getProgramData builds and keeps a
+         * program's data by its key), or null: not the WebGL backend */
+        _lmPixiWarmSys(P) {
+            var sys = P.renderer ? (P.renderer as unknown as { shader?: LmPixiProgramBuild | null }).shader : null;
+            return sys && typeof sys._getProgramData === 'function' ? sys : null;
+        },
+        /* the PixiJS programs the build made, each once, in the order the first world frames draw them
+         * first: PixiJS's batch program (sprites, the #canvas bridge; its batchers share one for the
+         * page: DefaultBatcher), the meshes of the stage (P.parts: grid, food, bodies, jelly, bands),
+         * the food, ring and label programs, the stand-in contexts' programs (P.fxProg) and the
+         * Expanding Land map. PixiJS names every GlProgram apart (SHADER_NAME), so each object is its
+         * own program: the warm-up takes the very objects the meshes and runs draw with */
+        _lmPixiWarmProgs(P) {
+            var X = window.PIXI as LmPixiApi, out: LmPixiWorldProgram[] = [], seen = new Set<number>();
+            function add(p: unknown) {
+                if (!p || typeof p !== 'object' || !X.GlProgram || !(p instanceof X.GlProgram) || seen.has(p._key)) return;
+                seen.add(p._key);
+                out.push(p);
+            }
+            var lim = P.renderer ? (P.renderer as unknown as { limits?: { maxBatchableTextures?: number } }).limits : null;
+            if (X.DefaultBatcher && lim && lim.maxBatchableTextures) {
+                /* (made only for its shader, PixiJS's own once one exists; its buffers are let go, the shader stays) */
+                var b = new X.DefaultBatcher({ maxTextures: lim.maxBatchableTextures });
+                add(b.shader && b.shader.glProgram);
+                try { b.destroy(); } catch (e) { }
+            }
+            for (var i = 0; i < P.parts.length; i++) {
+                var sh = P.parts[i]!.shader as { glProgram?: unknown } | null | undefined;
+                if (sh) add(sh.glProgram);
+            }
+            add(P['foodProg']);
+            var rp = P['ringProg'];
+            if (Array.isArray(rp)) rp.forEach(add);
+            add(P.textProg); add(P.textOwnProg);
+            if (P.fxProg) Object.keys(P.fxProg).forEach(function (k) { add((P.fxProg as Record<string, unknown>)[k]); });
+            add(P['landProg']);
+            return out;
+        },
+        /* the next links started: with KHR_parallel_shader_compile (known from the first job) all of
+         * them; without it one at a time (its link then runs in the GPU process, and asking for it
+         * waits: _lmPixiWarmStep asks only once it is old enough) */
+        _lmPixiWarmFill(P, gl) {
+            var W = P.warm!;
+            while (W.todo.length && (W.par || !W.jobs.length)) {
+                var gp = W.todo.shift()!, job = this._lmRawGlLinkStart(gl, gp.vertex || '', gp.fragment || '');
+                /* (null: the context is lost; nothing is left behind) */
+                if (!job) { this._lmPixiWarmEnd(P); return; }
+                W.jobs.push({ gp: gp, job: job });
+                W.par = job.par;
+                W.age = 0;
+                W.started++;
+            }
+        },
+        /* once per frame (_lmPixiFrameStart) while links are pending: at most 4 asked and handed over
+         * per frame; without KHR_parallel_shader_compile the one pending link is asked only after 8
+         * frames (by then the GPU process has linked it: the question does not wait). A program
+         * PixiJS built itself meanwhile is not handed over (its job is let go); a lost or restored
+         * context ends the warm-up (the restore starts it again) */
+        _lmPixiWarmStep(P) {
+            var W = P.warm, gl = P.gl, sys = this._lmPixiWarmSys(P);
+            if (!W) return;
+            if (!gl || !sys || P.lost || W.gen !== (this._lmGlGen || 0) || this._lmRawGlLost(gl)) { this._lmPixiWarmEnd(P); return; }
+            W.age++;
+            if (!W.par && W.age < 8) return;
+            var hash = sys._programDataHash || null;
+            for (var n = 0; n < 4 && W.jobs.length; n++) {
+                var L = W.jobs[0]!, gp = L.gp;
+                if (hash && hash[gp._key]) {
+                    /* (drawn before it was handed over: PixiJS has its own) */
+                    W.jobs.shift();
+                    this._lmRawGlLinkFree(gl, L.job);
+                    W.built++;
+                    continue;
+                }
+                var done = this._lmRawGlLinkPoll(gl, L.job, true);
+                if (!done) break;
+                W.jobs.shift();
+                if (done < 0) { W.failed++; continue; }
+                var ok = false;
+                P.rawGl = true;
+                try {
+                    ok = this._lmRawGlAdoptProgram(gl, L.job.prog, function () { sys!._getProgramData(gp); });
+                } catch (e) {
+                    /* (PixiJS kept no data for it: the program goes, its first draw builds it) */
+                    if (!(hash && hash[gp._key])) this._lmRawGlLinkFree(gl, L.job);
+                }
+                if (ok) W.adopted++;
+                else W.failed++;
+            }
+            this._lmPixiWarmFill(P, gl);
+            if (P.warm && !W.jobs.length && !W.todo.length) {
+                P.warmDone = { started: W.started, adopted: W.adopted, built: W.built, failed: W.failed };
+                P.warm = null;
+            }
+        },
+        /* the warm-up let go: the links not handed over are deleted (not on a lost context) */
+        _lmPixiWarmEnd(P) {
+            var W = P.warm, gl = P.gl;
+            P.warm = null;
+            if (!W || !gl || this._lmRawGlLost(gl)) return;
+            for (var i = 0; i < W.jobs.length; i++) this._lmRawGlLinkFree(gl, W.jobs[i]!.job);
         },
         /* An instance arena: one buffer and one geometry of a kind for the whole frame. The draws of
          * that kind whose number grows with the scene (the runs of the ordered mode, the label batches,
@@ -1535,6 +1669,8 @@
             var P = this._lmPixi as LmPixiInitState | null | undefined;
             if (!P) return;
             P.frameN = (P.frameN || 0) + 1;
+            /* the stage's programs still linking ahead of their first draw (#225; bounded per frame) */
+            if (P.warm) this._lmPixiWarmStep(P);
             P.textOwnPreparing = true;
             P.textOwnN = 0;
             P.textBadFrame = -1;
