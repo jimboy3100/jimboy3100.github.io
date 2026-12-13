@@ -5009,7 +5009,9 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         const r04 = {
             dialog: hist.indexOf("box.setAttribute('role', 'dialog');") > 0 && hist.indexOf("box.setAttribute('aria-labelledby', 'lm-history-title');") > 0,
             esc: hist.indexOf('ws.escFor(backdrop, ev)') > 0 && hist.indexOf("window.addEventListener('keydown', onKey, true);") > 0 && hist.indexOf("document.addEventListener('keydown', onKey)") < 0 &&
-                /if \(pvOpen\) closePreview\(pvOpen\);\s*else close\(\);/.test(hist),
+                /if \(pvOpen\) closePreview\(pvOpen\);\s*else close\(\);/.test(hist) &&
+                /* a window of the window stack (#209 browser check: untracked, one Esc over the Shop closed the Shop and left it open) */
+                hist.indexOf("box.className = 'lm-w lm-modal-container';") > 0,
             keys: hist.indexOf("box.addEventListener('keydown', function (ev) { if (ev.key !== 'Escape') ev.stopPropagation(); });") > 0,
             focus: hist.indexOf('closeBtn.focus({ preventScroll: true })') > 0 && /back\.isConnected && typeof back\.focus === 'function'/.test(hist),
             lang: /offLang = window\.LMi18n\.onChange\(function \(\) \{[\s\S]{0,200}title\.textContent = xT\('lmx\.ex\.historyTitle'\);/.test(hist) && hist.indexOf('if (offLang) { offLang(); offLang = null; }') > 0,

@@ -324,7 +324,9 @@
         backdrop._lmEsc = true;
         var box = document.createElement('div');
         box.id = 'lm-history-box';
-        box.className = 'lm-w';
+        /* #209 browser check: a window of the window stack (winstack.js tracks a body child that holds a
+         * .lm-modal-container). Untracked, one Esc over the Shop closed the Shop under it and left this open */
+        box.className = 'lm-w lm-modal-container';
         box.setAttribute('role', 'dialog');
         box.setAttribute('aria-modal', 'true');
         box.setAttribute('aria-labelledby', 'lm-history-title');
