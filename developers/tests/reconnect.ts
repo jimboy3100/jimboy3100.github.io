@@ -9096,6 +9096,53 @@ pending.push((async () => {
         check('alias dedup + REL-11 mixed-mode isolation + REL-12 pong/drain silent-session watchdogs',
             aliasCleanOk && noDupToRust && altIsolatedWhileMaster && altPongClosed && drainFailoverOk,
             JSON.stringify({ aliasCleanOk, noDupToRust, altIsolatedWhileMaster, altPongClosed, drainFailoverOk, gotIds }));
+
+        /* #230 DR-01/DR-03: a quiet primary (alone in the new room after a server join: nothing received clears the check)
+         * whose queue drained and was refilled by a newer position, which the browser has not counted out yet when the
+         * check runs (a busy page runs the 1 s position tick first), stays open; nothing goes out sent and stuck does
+         * fail over. Every close is recorded: Legend Mod's own (by) apart from a remote or network one */
+        type RelayLog = { getRelayCloseLog(): { role: string; kind: string; by: string; code: number; clean: boolean; openMs: number; ready: boolean; retryMs: number; recoveredMs: number }[] };
+        const clock = { now: 1000 };
+        const p3 = page(false, undefined, clock), q0 = p3.made[0]!;
+        const qb = q0 as unknown as { bufferedAmount: number; onclose: (ev?: { code: number; wasClean: boolean }) => void };
+        p3.open(q0);
+        p3.recv(q0, '0092100000');
+        const logBefore = (p3.relay as unknown as RelayLog).getRelayCloseLog().length;
+        qb.bufferedAmount = 17; p3.relay.send(lmPos()); /* the check's snapshot: this position, not counted out yet */
+        qb.bufferedAmount = 0; /* it went out */
+        qb.bufferedAmount = 17; p3.relay.send(lmPos()); /* the next tick's position, right before the check */
+        p3.fire(6000);
+        const refilledKept = q0.readyState === 1 && p3.made.length === 1 &&
+            (p3.relay as unknown as { _lmAltFullMode?: boolean })._lmAltFullMode !== true;
+        /* sent and stuck: the snapshot and a newer position both still queued after 6 s */
+        qb.bufferedAmount = 17; p3.relay.send(lmPos());
+        qb.bufferedAmount = 34; p3.relay.send(lmPos());
+        clock.now += 42000;
+        p3.fire(6000);
+        const stuckFailover = q0.readyState === 3 && p3.made.length === 2 &&
+            (p3.relay as unknown as { _lmAltFullMode?: boolean })._lmAltFullMode === true;
+        /* the browser's close event of that local close (1005, no status) */
+        qb.onclose({ code: 1005, wasClean: true });
+        const logs1 = (p3.relay as unknown as RelayLog).getRelayCloseLog();
+        const localRec = logs1[logs1.length - 1];
+        const localOk = logs1.length === logBefore + 1 && !!localRec && localRec.role === 'primary' && localRec.kind === 'local' &&
+            localRec.by === 'drain' && localRec.code === 1005 && localRec.clean && localRec.openMs === 42000 && localRec.ready &&
+            localRec.retryMs === 5000 && localRec.recoveredMs === -1 && p3.logs.some((l) => /closed by Legend Mod \(drain\)/.test(l));
+        /* the reopened primary gets its ID: the record tells the recovery; then a network close (1006) is not Legend Mod's */
+        p3.fire(5000);
+        const q1 = p3.made[2]!;
+        p3.open(q1);
+        p3.recv(q1, '0093100000');
+        const recovered = (p3.relay as unknown as RelayLog).getRelayCloseLog().slice(-1)[0]!.recoveredMs >= 0;
+        q1.readyState = 3;
+        (q1 as unknown as { onclose: (ev?: { code: number; wasClean: boolean }) => void }).onclose({ code: 1006, wasClean: false });
+        const netRec = (p3.relay as unknown as RelayLog).getRelayCloseLog().slice(-1)[0]!;
+        const netOk = netRec.kind === 'network' && netRec.by === '' && netRec.code === 1006 && !netRec.clean && netRec.retryMs === 10000;
+        const logShape = JSON.stringify((p3.relay as unknown as RelayLog).getRelayCloseLog());
+        const noIdentifiers = !/wss?:|delt|legendmod|fp-test|4242/.test(logShape);
+        check('#230 DR-01/03: a drained and refilled quiet primary stays open; a stuck one fails over; each close is recorded (local check vs network, code, open time, retry, recovery), bounded and without addresses or ids',
+            refilledKept && stuckFailover && localOk && recovered && netOk && noIdentifiers,
+            JSON.stringify({ refilledKept, stuckFailover, localOk, recovered, netOk, noIdentifiers, logShape }));
     }
     {
         /* 11. #181 TAC-F01..F05: Agile tactical waves (op 45 types 9..11): no delayed pendingAltWave replay, room registration readiness,

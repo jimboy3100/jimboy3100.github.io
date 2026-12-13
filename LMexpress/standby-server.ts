@@ -118,6 +118,10 @@ var LM_RELAY_PRIMARY_DEFAULT = 'wss://chat.delt.io/ws';
 var LM_RELAY_ALT_DEFAULT = 'wss://api.legendmod.ml/team-ws';
 var _lmRelayWrapperSeq = 0;
 var _lmRelaySockSeq = 0;
+/* #230 DR-01: the last relay socket closes of this page (getRelayCloseLog), at most 20: who closed it (Legend Mod's
+ * own check, by), the browser's close code, how long it was open and ready, the retry delay and how long the role
+ * took to be ready again. Only numbers and fixed words: no reason text, address, id or chat; never sent anywhere */
+var _lmRelayCloseLog: LmRelayCloseRecord[] = [];
 function isLmTeamRelayUrl(raw: unknown): boolean {
     var s = String(raw || '').toLowerCase();
     return s.indexOf('ogario') >= 0 ||
@@ -271,18 +275,59 @@ if (!(window as LmStandbyWindow).recovery) {
                 } as LmWaveMessageEvent);
             } catch (e) { }
         }
-        function armDrainTimer(so: LmInnerSocket): void {
-            if (_lmClosed || !altUrl || so._lmDrainTimer !== null && so._lmDrainTimer !== undefined) return;
+        /* #230 DR-01: Legend Mod closes a relay socket itself; its close record names the check */
+        function closeByLm(so: LmInnerSocket, by: LmRelayCloseBy): void {
+            if (so.readyState >= 2) return;
+            so._lmCloseBy = by;
+            try { so.close(); } catch (e) { }
+        }
+        /* #230 DR-01: one close record (_lmRelayCloseLog, at most 20); Legend Mod's own close is also one console line */
+        function noteRelayClose(so: LmInnerSocket, isAlt: boolean, ev: CloseEvent | undefined, openMs: number, ready: boolean, retryMs: number): void {
+            var by: LmRelayCloseBy = so._lmCloseBy || '';
+            so._lmCloseBy = '';
+            var code = ev && typeof ev.code === 'number' ? ev.code : 0;
+            var clean = !!(ev && ev.wasClean);
+            var kind: LmRelayCloseRecord['kind'] = by ? 'local' : (code === 1008 ? 'policy' : (code === 1006 || !clean ? 'network' : 'remote'));
+            var rec: LmRelayCloseRecord = {
+                role: isAlt ? 'agile' : 'primary', gen: so._lmConnGen || 0, at: Math.round(relayNow()), kind: kind, by: by,
+                code: code, clean: clean, openMs: openMs, ready: ready, retryMs: retryMs, recoveredMs: -1
+            };
+            _lmRelayCloseLog.push(rec);
+            if (_lmRelayCloseLog.length > 20) _lmRelayCloseLog.shift();
+            if (by) console.log('[Relay] ' + rec.role + ' socket closed by Legend Mod (' + by + ') after ' + Math.round(openMs / 1000) + ' s, retry in ' + Math.round(retryMs / 1000) + ' s');
+        }
+        /* the role's socket has its ID again: the time since its last close */
+        function noteRelayReady(isAlt: boolean): void {
+            var role = isAlt ? 'agile' : 'primary';
+            for (var k = _lmRelayCloseLog.length - 1; k >= 0; k--) {
+                var rec = _lmRelayCloseLog[k]!;
+                if (rec.role !== role) continue;
+                if (rec.recoveredMs < 0) rec.recoveredMs = Math.max(0, Math.round(relayNow()) - rec.at);
+                return;
+            }
+        }
+        /* The primary's stall check after a send (sent: that send's bytes). A queue that drained and was refilled by
+         * newer sends is progress (#230: bufferedAmount at least the snapshot, a position or keepalive sent since and
+         * not yet counted out by the browser, closed a healthy primary on a quiet room, as on a server join); a stall
+         * is nothing of the snapshot and of the bytes sent after it gone out in 6 s. An empty buffer after a send:
+         * everything before it went out */
+        function armDrainTimer(so: LmInnerSocket, sent: number): void {
+            if (_lmClosed || !altUrl) return;
             var snapshotBuf = so.bufferedAmount || 0;
+            if (so._lmDrainTimer !== null && so._lmDrainTimer !== undefined) {
+                if (snapshotBuf > 0) so._lmDrainSent = (so._lmDrainSent || 0) + (sent > 0 ? sent : 0);
+                else clearDrainTimer(so);
+                return;
+            }
             if (!(snapshotBuf > 0)) return;
+            so._lmDrainSent = 0;
             so._lmDrainTimer = setTimeout(function () {
                 so._lmDrainTimer = null;
                 if (_lmClosed || self.sockets[0] !== so || so.readyState !== 1 || !so._lmProtoReady || self._lmAltFullMode) return;
-                if ((so.bufferedAmount || 0) >= snapshotBuf && snapshotBuf > 0) {
+                var nowBuf = so.bufferedAmount || 0;
+                if (nowBuf > 0 && nowBuf >= snapshotBuf + (so._lmDrainSent || 0)) {
                     triggerPrimaryFailover();
-                    if (so.readyState < 2) {
-                        try { so.close(); } catch (e) { }
-                    }
+                    closeByLm(so, 'drain');
                 }
             }, 6000);
         }
@@ -423,9 +468,7 @@ if (!(window as LmStandbyWindow).recovery) {
                 so._lmEchoTimer = null;
                 if (_lmClosed || self.sockets[0] !== so || so.readyState !== 1 || !so._lmProtoReady || self._lmAltFullMode) return;
                 triggerPrimaryFailover();
-                if (so.readyState < 2) {
-                    try { so.close(); } catch (e) { }
-                }
+                closeByLm(so, 'echo');
             }, 6000);
         }
         function masterProtoReady(): boolean {
@@ -526,9 +569,7 @@ if (!(window as LmStandbyWindow).recovery) {
                 alt.send(outAlt);
                 return true;
             } catch (e) {
-                if (alt.readyState < 2) {
-                    try { alt.close(); } catch (eClose) { }
-                }
+                closeByLm(alt, 'send-error');
                 return false;
             }
         }
@@ -567,9 +608,7 @@ if (!(window as LmStandbyWindow).recovery) {
                 clearAltSpfxTimer();
                 return true;
             } catch (e) {
-                if (target.readyState < 2) {
-                    try { target.close(); } catch (eClose) { }
-                }
+                closeByLm(target, 'send-error');
                 scheduleAltSpfxRetry();
                 return false;
             }
@@ -600,9 +639,7 @@ if (!(window as LmStandbyWindow).recovery) {
                 alt.send(data);
                 return true;
             } catch (e) {
-                if (alt.readyState < 2) {
-                    try { alt.close(); } catch (eClose) { }
-                }
+                closeByLm(alt, 'send-error');
                 return false;
             }
         }
@@ -698,9 +735,7 @@ if (!(window as LmStandbyWindow).recovery) {
                 alt.send(data);
                 return true;
             } catch (e) {
-                if (alt.readyState < 2) {
-                    try { alt.close(); } catch (eClose) { }
-                }
+                closeByLm(alt, 'send-error');
                 return false;
             }
         }
@@ -808,7 +843,7 @@ if (!(window as LmStandbyWindow).recovery) {
                 so._lmProtoTimer = null;
                 if (_lmClosed || !self._lmAltFullMode || !so._lmAltFullActive || so.readyState !== 1 || so._lmProtoReady) return;
                 if (altIdx < 0 || self.sockets[altIdx] !== so) return;
-                try { so.close(); } catch (e) { }
+                closeByLm(so, 'no-id');
             }, 8000);
         }
         function activateAltFull(so: LmInnerSocket): void {
@@ -962,6 +997,7 @@ if (!(window as LmStandbyWindow).recovery) {
                         this.playerID = message.getUint32(1, true);
                         this._lmProtoReady = true;
                         clearProtoTimer(this);
+                        if (isAltSock || this === self.sockets[0]) noteRelayReady(isAltSock);
                         if (!isAltSock && this === self.sockets[0]) {
                             var wasAltFull = !!self._lmAltFullMode;
                             if (wasAltFull) {
@@ -1346,9 +1382,7 @@ if (!(window as LmStandbyWindow).recovery) {
                 alt.send(outAlt);
                 return { route: 'agile', senderID: alt.playerID >>> 0, relayGen: alt._lmConnGen || relayGen, roomSeq: roomSeq };
             } catch (e) {
-                if (alt.readyState < 2) {
-                    try { alt.close(); } catch (eClose) { }
-                }
+                closeByLm(alt, 'send-error');
                 return null;
             }
         }.bind(this);
@@ -1410,6 +1444,11 @@ if (!(window as LmStandbyWindow).recovery) {
             };
         }.bind(this);
 
+        /* #230 DR-01: copies of the page's last relay socket closes (oldest first), for a developer in the console */
+        this.getRelayCloseLog = function (): LmRelayCloseRecord[] {
+            return _lmRelayCloseLog.map(function (r) { return Object.assign({}, r); });
+        };
+
         this.sendChatNow = function (this: LmRelayWrapper, data: ArrayBuffer): boolean {
             if (_lmClosed || self._lmClosed || Object.prototype.toString.call(data) !== '[object ArrayBuffer]') return false;
             var view = new DataView(data);
@@ -1436,16 +1475,14 @@ if (!(window as LmStandbyWindow).recovery) {
                         if (sentView.byteLength >= 10 && sentView.getUint32(6, true) === 0) {
                             armEchoTimer(s);
                         }
-                        if ((s.bufferedAmount || 0) > 0) armDrainTimer(s);
+                        armDrainTimer(s, pkt.byteLength);
                     }
                 } catch (e) {
                     var brokenIdx = self.sockets.indexOf(s);
                     if (brokenIdx === masterid && altUrl) {
                         triggerPrimaryFailover();
                     }
-                    if (s.readyState < 2) {
-                        try { s.close(); } catch (eClose) { }
-                    }
+                    closeByLm(s, (s.bufferedAmount || 0) > 262144 ? 'backpressure' : 'send-error');
                 }
             }
             return sentCount > 0;
@@ -1628,16 +1665,14 @@ if (!(window as LmStandbyWindow).recovery) {
                                 if (sentOp === 45 || (sentOp === 100 && sentView.byteLength >= 10 && sentView.getUint32(6, true) === 0)) {
                                     armEchoTimer(s);
                                 }
-                                if ((s.bufferedAmount || 0) > 0) armDrainTimer(s);
+                                armDrainTimer(s, out.byteLength);
                             }
                         } catch (e) {
                             var brokenIdx = self.sockets.indexOf(s);
                             if (brokenIdx === masterid && altUrl) {
                                 triggerPrimaryFailover();
                             }
-                            if (s.readyState < 2) {
-                                try { s.close(); } catch (eClose) { }
-                            }
+                            closeByLm(s, (s.bufferedAmount || 0) > 262144 ? 'backpressure' : 'send-error');
                             break;
                         }
                     }
@@ -1701,9 +1736,7 @@ if (!(window as LmStandbyWindow).recovery) {
                                 throw new Error('Relay socket keepalive backpressure stalled');
                             }
                             so.send(1);
-                            if (!isAlt && altUrl && (so.bufferedAmount || 0) > 0) {
-                                armDrainTimer(so);
-                            }
+                            if (!isAlt && altUrl) armDrainTimer(so, 1);
                             if (isAlt) {
                                 var p246 = new DataView(new ArrayBuffer(5));
                                 p246.setUint8(0, 246);
@@ -1716,16 +1749,12 @@ if (!(window as LmStandbyWindow).recovery) {
                                 so._lmPongTimer = setTimeout(function () {
                                     so._lmPongTimer = null;
                                     if (_lmClosed || self.sockets[i] !== so || so.readyState !== 1) return;
-                                    if (so.readyState < 2) {
-                                        try { so.close(); } catch (eClose) { }
-                                    }
+                                    closeByLm(so, 'pong');
                                 }, 6000);
                             }
                             so.imAlive();
                         } catch (e) {
-                            if (so.readyState < 2) {
-                                try { so.close(); } catch (eClose) { }
-                            }
+                            closeByLm(so, (so.bufferedAmount || 0) > 262144 ? 'backpressure' : 'send-error');
                         }
                     }, 25 * 1000);
                 };
@@ -1757,7 +1786,7 @@ if (!(window as LmStandbyWindow).recovery) {
                             so._lmProtoTimer = null;
                             if (_lmClosed || self.sockets[i] !== so || so.readyState !== 1 || so._lmProtoReady) return;
                             triggerPrimaryFailover();
-                            try { so.close(); } catch (e) { }
+                            closeByLm(so, 'no-id');
                         }, 8000);
                     }
                     if (self._lmAltFullMode) {
@@ -1787,11 +1816,12 @@ if (!(window as LmStandbyWindow).recovery) {
                     self.sendAll();
                     if (!_lmClosed && self.sockets[i] === so && so.readyState === 1) so.imAlive();
                 };
-                so.onclose = function (): void {
+                so.onclose = function (ev?: CloseEvent): void {
                     if (_lmClosed || self.sockets[i] !== so) return;
                     //console.log('[Router]: disconnected', s);
                     var _lmCPc = window.clientProfiler;
                     if (_lmCPc && _lmCPc.netOn) { try { _lmCPc.net.relayClose(isAlt ? 1 : 0); } catch (eP) { } }
+                    var wasReady = !!so._lmProtoReady;
                     so._lmPingAt = 0;
                     clearProtoTimer(so);
                     clearEchoTimer(so);
@@ -1833,6 +1863,7 @@ if (!(window as LmStandbyWindow).recovery) {
                     if (openedAt && Date.now() - openedAt >= (isAlt ? 25000 : 60000)) _lmRetryDelay = 0;
                     var _lmDelay = Math.min(60000, (_lmRetryDelay || 2500) * 2);
                     _lmRetryDelay = _lmDelay;
+                    noteRelayClose(so, isAlt, ev, openedAt ? Date.now() - openedAt : -1, wasReady, _lmDelay);
                     if (so._lmRetryTimer !== null) clearTimeout(so._lmRetryTimer);
                     so._lmRetryTimer = setTimeout(function () {
                         so._lmRetryTimer = null;
@@ -1931,6 +1962,10 @@ interface LmInnerSocket {
     _lmEchoTimer?: ReturnType<typeof setTimeout> | null;
     _lmPongTimer?: ReturnType<typeof setTimeout> | null;
     _lmDrainTimer?: ReturnType<typeof setTimeout> | null;
+    /* #230: bytes sent on the primary since the drain check's snapshot */
+    _lmDrainSent?: number;
+    /* #230 DR-01: the check of Legend Mod that closed this socket ('': not closed by Legend Mod) */
+    _lmCloseBy?: LmRelayCloseBy;
     _lmOpened?: boolean;
     _lmAltFullActive?: boolean;
     _lmProtoReady?: boolean;
@@ -1979,6 +2014,24 @@ interface LmRelayReadiness {
     agileGen: number;
     agileRoomSeq: number;
 }
+/* #230 DR-01: what closed a relay socket. Legend Mod itself (by: the check that closed it; kind 'local'), or not:
+ * 'network' a close without a clean close handshake (1006: network, proxy or server gone, cause unknown), 'policy'
+ * the server's own policy close (1008), 'remote' any other close the server sent. A code alone proves no ban */
+type LmRelayCloseBy = '' | 'no-id' | 'echo' | 'drain' | 'backpressure' | 'send-error' | 'pong';
+interface LmRelayCloseRecord {
+    role: 'primary' | 'agile';
+    gen: number;
+    at: number;
+    kind: 'local' | 'network' | 'policy' | 'remote';
+    by: LmRelayCloseBy;
+    code: number;
+    clean: boolean;
+    openMs: number;
+    ready: boolean;
+    retryMs: number;
+    /* ms from this close until the role's next socket had its ID (opcode 0); -1: not yet */
+    recoveredMs: number;
+}
 interface LmRelayWrapper {
     isFake: boolean;
     WebSocket: typeof WebSocket;
@@ -2006,6 +2059,7 @@ interface LmRelayWrapper {
     ensureVoiceSocket?(): boolean;
     canSendChat(): boolean;
     getRelayState(): LmRelayReadiness;
+    getRelayCloseLog(): LmRelayCloseRecord[];
     sendChatNow(data: ArrayBuffer): boolean;
     hasLegacyDeltaPeers(): boolean;
     sendAll(): void;
