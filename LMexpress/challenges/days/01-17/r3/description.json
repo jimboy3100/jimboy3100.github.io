@@ -1,0 +1,56 @@
+{
+  "date": "01-17",
+  "revision": 3,
+  "apiVersion": 3,
+  "title": "The Art of Survival",
+  "introduction": "Five solo live FFA survival trials, worth 15 trophies, on the 17th UTC day of each month. No known party or additional local unit. Continuous attempts require complete committed evidence; a gap, a reconnect or uncertain evidence restarts an unfinished run. A short stall of your connection that loses no update does not, but its stalled time is not credited. A geometric escape describes observed separation from a nonlocal cell, not proven enemy intent or identity.",
+  "capabilities": [
+    "combat.accounting",
+    "combat.eats",
+    "consumption.own",
+    "lifecycle",
+    "observe.cell-deltas",
+    "observe.own-cells",
+    "observe.party",
+    "observe.source",
+    "observe.units",
+    "ownership",
+    "rank.fresh",
+    "source.agario.live",
+    "world.cells",
+    "world.interval",
+    "world.mass"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "Survivor",
+      "instructions": "Survive 10 consecutive credited minutes in one uninterrupted life.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "Close Calls",
+      "instructions": "Complete 5 observed danger escapes. Begin near a nonlocal cell at least 50% larger than your total mass; within 0.5-5 seconds move all your original surviving cells away from its starting position and reach at least three combined radii of separation from that same observed cell. No loss, merge or replacement; 5-second cooldown. Encounters, not unique human players.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "Untouchable",
+      "instructions": "Stay at 3,000 mass or more for five consecutive credited minutes in one uninterrupted life without losing any cell to another player or to an unseen eater.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "Escape Artist",
+      "instructions": "Complete 3 observed danger escapes while maintaining the same roster of at least 8 cells. The nearby nonlocal cell must be at least 50% larger than the nearest threatened fragment. Use the same movement, separation, no-loss and cooldown rules as Close Calls.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "Unbreakable",
+      "instructions": "Survive 30 consecutive credited minutes and reach a fresh, verified Top 5 leaderboard rank with at least ten ranked players during that same uninterrupted life.",
+      "trophies": 5
+    }
+  ]
+}

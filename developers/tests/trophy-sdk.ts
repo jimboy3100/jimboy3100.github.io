@@ -1032,7 +1032,7 @@ async function candidateTests(): Promise<void> {
     const descs = [0, 1].map(i => json('LMexpress/challenges/days/01-0' + (i + 1) + '/r1/description.json') as { date: string; revision: number; apiVersion: number; capabilities: string[]; trials: { slot: number }[] });
     const calendar = Array.from({ length: 31 }, (_, i) => '01-' + String(i + 1).padStart(2, '0'));
     check('K4 the 31 January categories are published once each in date order (revision 2 for January 11 and 12 and the categories revised by the #223 reachability review, never January 12 revision 1, revision 1 otherwise); January 1 and 2 are API 3 descriptions listing their requirements, five trials',
-        manifest.schemaVersion === 1 && manifest.days.map(d => d.date + '/r' + d.revision).join() === calendar.map(d => d + '/r' + (['01-07', '01-08', '01-10', '01-11', '01-14', '01-24', '01-25', '01-28', '01-30', '01-31'].indexOf(d) >= 0 ? 3 : ['01-01', '01-02', '01-03', '01-04', '01-05', '01-06', '01-07', '01-08', '01-09', '01-10', '01-11', '01-12', '01-14', '01-15', '01-16', '01-17', '01-19', '01-20', '01-21', '01-22', '01-23', '01-24', '01-25', '01-28', '01-30', '01-31'].indexOf(d) >= 0 ? 2 : 1)).join() &&
+        manifest.schemaVersion === 1 && manifest.days.map(d => d.date + '/r' + d.revision).join() === calendar.map(d => d + '/r' + (['01-07', '01-08', '01-10', '01-11', '01-14'].indexOf(d) >= 0 ? 4 : ['01-12', '01-15', '01-17', '01-24', '01-25', '01-28', '01-30', '01-31'].indexOf(d) >= 0 ? 3 : ['01-01', '01-02', '01-03', '01-04', '01-05', '01-06', '01-07', '01-08', '01-09', '01-10', '01-11', '01-12', '01-13', '01-14', '01-15', '01-16', '01-17', '01-19', '01-20', '01-21', '01-22', '01-23', '01-24', '01-25', '01-28', '01-30', '01-31'].indexOf(d) >= 0 ? 2 : 1)).join() &&
         descs.every((d, i) => d.date === '01-0' + (i + 1) && d.revision === 1 && d.apiVersion === 3 && d.trials.length === 5 &&
             [...d.capabilities].sort().join() === (days[i] as TrophyGroupedDay).requiredCapabilities.map(c => c.id).sort().join()) &&
         !manifest.days.some(d => d.date === '01-12' && d.revision === 1) &&
@@ -1067,14 +1067,14 @@ async function candidateTests(): Promise<void> {
     };
     const fileT = { readJson: async (p: string) => json(p), loadScript: async () => { throw new Error('no code'); } }, sig = new AbortController().signal;
     const cycle: string[] = [];
-    for (const [date, want] of [['12-13', '01-13/r1'], ['12-12', '01-12/r2'], ['11-11', '01-11/r3'], ['01-31', '01-31/r3'], ['02-01', '01-01/r2'], ['02-28', '01-28/r3'], ['02-29', '01-29/r1'], ['03-31', '01-31/r3'], ['04-30', '01-30/r3'], ['12-31', '01-31/r3']] as const) {
+    for (const [date, want] of [['12-13', '01-13/r2'], ['12-12', '01-12/r3'], ['11-11', '01-11/r4'], ['01-31', '01-31/r3'], ['02-01', '01-01/r2'], ['02-28', '01-28/r3'], ['02-29', '01-29/r1'], ['03-31', '01-31/r3'], ['04-30', '01-30/r3'], ['12-31', '01-31/r3']] as const) {
         const d = await S.readDay(fileT, date, sig);
         if (!d || d.date + '/r' + d.revision !== want || d.monthly !== true) cycle.push(date + ' -> ' + (d ? d.date + '/r' + d.revision : 'null'));
     }
     for (const date of ['02-30', '04-31', '06-31', '13-01']) { try { await S.readDay(fileT, date, sig); cycle.push(date + ' accepted'); } catch (e) { /* no such date */ } }
     const mid = Date.UTC(2026, 11, 13);
     if (S.today(new Date(mid - 1)) !== '12-12' || S.today(new Date(mid)) !== '12-13' || S.today(new Date(Date.UTC(2027, 0, 1) - 1)) !== '12-31' || S.today(new Date(Date.UTC(2027, 0, 1))) !== '01-01') cycle.push('utc midnight');
-    check('K4d the monthly cycle: day N of any month resolves category 01-N of the manifest at its revision (12-13 -> 01-13, 1 at r2, 12 at r2, 7, 8, 10, 11, 14, 24, 25, 28, 30 and 31 at r3, February, 29-31, year end); no category for a date a month lacks; the day changes at 00:00 UTC', cycle.length === 0, cycle);
+    check('K4d the monthly cycle: day N of any month resolves category 01-N of the manifest at its revision (12-13 -> 01-13 at r2, 1 at r2, 7, 8, 10, 11 and 14 at r4, 12, 15, 17, 24, 25, 28, 30 and 31 at r3, February, 29-31, year end); no category for a date a month lacks; the day changes at 00:00 UTC', cycle.length === 0, cycle);
     /* through the SDK runtime with an adapter that offers everything they need: frames they accept */
     for (let i = 0; i < 3; i++) {
         const day = days[i] as TrophyGroupedDay, ids = JAN[i] as readonly string[];

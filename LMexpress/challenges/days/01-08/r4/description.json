@@ -1,0 +1,55 @@
+{
+  "date": "01-08",
+  "revision": 4,
+  "apiVersion": 3,
+  "title": "Party Domination",
+  "introduction": "Earn up to 15 trophies with your own contributions in official Agar.io Party play: a party token and at least one fresh teammate claim reported through the Legend Mod relay are required. A relay claim is context, not proof that anyone is in your party. Local observations only: eject requests show intent, not who received mass; a captured cell may even belong to a teammate; leaderboard ranks are yours, not your team's, and need a fresh board of at least 5 players. One local life only (no Multibox), no bots, autoplay, Practice or Replay; a gap, a reconnect or missing evidence ends an attempt, but a life observed from its spawn keeps counting as such after a gap. A short stall of your connection that loses no update does not end a running attempt, but the stalled time and the wait for the next leaderboard are not credited. Completed progress carries across eligible matches on January 8 UTC.",
+  "capabilities": [
+    "combat.accounting",
+    "combat.eats",
+    "consumption.own",
+    "lifecycle",
+    "observe.input",
+    "observe.party",
+    "observe.source",
+    "observe.units",
+    "ownership",
+    "rank.fresh",
+    "source.agario.live",
+    "source.agario.party-local",
+    "world.interval",
+    "world.mass"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "Brothers in Arms",
+      "instructions": "Stay alive at 1,000 personal mass or more for five consecutive credited minutes while a fresh teammate claim is present. The same teammate is not required.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "The Lifeline",
+      "instructions": "In three separately observed lives, send 50 eject requests while staying at 300 personal mass or more, with a fresh teammate claim. Who received the mass is not verified.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "Partners in Crime",
+      "instructions": "Capture at least 20 player cells of other lives, each of at least 100 mass and 5,000 mass in all, while a fresh teammate claim is present. These are cells, not distinct players or confirmed enemies.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "Pass the Crown",
+      "instructions": "Reach first place on a fresh leaderboard of at least 5 players, then send 50 eject requests within five minutes while staying alive at 300 personal mass or more, with a fresh teammate claim. No claim is made about the recipient or their rank.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "Total Domination",
+      "instructions": "Hold your own top-three place on a fresh leaderboard of at least 5 players with at least 5,000 personal mass for three consecutive credited minutes while a fresh teammate claim is present.",
+      "trophies": 5
+    }
+  ]
+}

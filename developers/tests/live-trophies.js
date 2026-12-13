@@ -24,10 +24,13 @@ const FIXTURE = 'developers/tests/fixtures/live-day-fixture.js', FIXTURE3 = 'dev
  * category: revision 2 for January 11 and 12 (January 12 revision 1 is never published) and for the categories
  * revised by the #223 per-slot reachability review (REVISED), 1 otherwise */
 const PUBLISHED = Array.from({ length: 31 }, (_, i) => '01-' + String(i + 1).padStart(2, '0'));
-const REVISED = ['01-01', '01-02', '01-03', '01-04', '01-05', '01-06', '01-07', '01-08', '01-09', '01-10', '01-11', '01-12', '01-14', '01-15', '01-16', '01-17', '01-19', '01-20', '01-21', '01-22', '01-23', '01-24', '01-25', '01-28', '01-30', '01-31'];
+const REVISED = ['01-01', '01-02', '01-03', '01-04', '01-05', '01-06', '01-07', '01-08', '01-09', '01-10', '01-11', '01-12', '01-13', '01-14', '01-15', '01-16', '01-17', '01-19', '01-20', '01-21', '01-22', '01-23', '01-24', '01-25', '01-28', '01-30', '01-31'];
 /* revised twice: revision 3 (the #223 settled-stall review: a stall the accounting settled complete ends no attempt) */
-const THIRD = ['01-07', '01-08', '01-10', '01-11', '01-14', '01-24', '01-25', '01-28', '01-30', '01-31'];
-const REVISION = (category) => THIRD.indexOf(category) >= 0 ? 3 : REVISED.indexOf(category) >= 0 ? 2 : 1;
+const THIRD = ['01-07', '01-08', '01-10', '01-11', '01-12', '01-14', '01-15', '01-17', '01-24', '01-25', '01-28', '01-30', '01-31'];
+/* revised three times: revision 4 (the #223 dt-burst review R-BURST: the update after a settled stall and the equal-time
+ * updates of a burst of queued updates end no attempt) */
+const FOURTH = ['01-07', '01-08', '01-10', '01-11', '01-14'];
+const REVISION = (category) => FOURTH.indexOf(category) >= 0 ? 4 : THIRD.indexOf(category) >= 0 ? 3 : REVISED.indexOf(category) >= 0 ? 2 : 1;
 let fail = 0;
 const check = (n, c, info) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || info === undefined ? '' : '  [' + JSON.stringify(info) + ']')); if (!c)
     fail++; };
@@ -652,6 +655,21 @@ async function collectorTests() {
     await until(() => sink.slice(s0).filter(e => e['kind'] === 'world').length >= 2);
     const worlds = sink.slice(s0).filter(e => e['kind'] === 'world');
     check('C7 world dt 40 ms, then a 5 s stall: a gap and no credit', worlds[0]['dt'] === 40 && worlds[1]['dt'] === 0 && kinds(sink, s0) === 'world gap:stall world', kinds(sink, s0));
+    /* #223 R-BURST (INVENTORY.md): the updates queued during a stall are handled back to back. A world record carries
+     * the time its handling began, the stall's gap the time the stalled update was committed (0.5 ms of handling here),
+     * so the next update's dt exceeds the time after the gap; an update handled within the clock's resolution of the
+     * one before carries the same time and dt 0 */
+    s0 = at();
+    p.packet();
+    p.tick(5000);
+    p.packet(() => { p.tick(0.5); });
+    p.tick(-40);
+    p.packet();
+    p.tick(-40);
+    p.packet();
+    await until(() => sink.slice(s0).filter(e => e['kind'] === 'world').length >= 4);
+    const burst = sink.slice(s0).filter(e => e['kind'] === 'world' || e['kind'] === 'gap'), bt = (i) => Number(burst[i]['t']);
+    check('C7b a burst of queued updates after a stall: the gap at the stalled update\'s commit (0.5 ms after its world), the next update at the same time with dt 0.5, the one after it with the same time and dt 0', burst.map(e => e['kind']).join() === 'world,gap,world,world,world' && bt(1) - bt(2) === 0.5 && bt(3) === bt(1) && burst[3]['dt'] === 0.5 && bt(4) === bt(3) && burst[4]['dt'] === 0, burst.map(e => [e['kind'], e['t'], e['dt']]));
     /* rank: the own marker of committed boards, time only between fresh listed observations */
     s0 = at();
     p.conn.leaderboard = new Array(10).fill({});
